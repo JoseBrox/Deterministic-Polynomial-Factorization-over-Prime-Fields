@@ -1,0 +1,2936 @@
+\section{The shared large prime reduces the cleanup field degree}
+\label{sec:weighted-cleanup163}
+
+\begin{lemma}[A coefficient-field saving already forced by cleanup]
+\label{lem:large-prime-field163}
+In a large nonsemiprime cleanup call of
+Theorem~\ref{thm:cleanup161}, let $N$ be the atom degree, $a$ its
+least prime divisor, $D=a^{v_a(N)}$, $e=\namedop{ord}_a(p)$,
+and $E=eD$.  Retain the hard seed thresholds $\alpha,\gamma$,
+with $\lambda=(1-\alpha)/2$, $\alpha>1/3$, and $\gamma>1/2$.
+Then
+\[
+ E\le q^{\lambda-\alpha}N,
+ \qquad W\le aE,
+ \qquad D\le q^{-\alpha}N.
+\]
+Here the inequality is a genuine upper bound on the represented
+working-field degree, not a claim that an existing field operation
+can be performed without its coefficient coordinates.
+\end{lemma}
+\begin{proof}
+The atom and the maintained hard seed both exceed $q^\gamma>\sqrt q$.
+The equitable-row energy inequality forces a common prime divisor
+$\pi$, and every prime of the hard seed exceeds $q^\alpha$.
+The existing cleanup proof gives $a\le q^\lambda$ by removing
+one copy of $\pi$ from $N$ and bounding its remaining at least two
+prime factors.  Since $\alpha>1/3$, one has $\lambda<\alpha$,
+so $a\ne\pi$.  Thus $D\pi\mid N$ and
+\[
+ D\le N/\pi<q^{-\alpha}N,
+ \qquad E=eD<aN/\pi\le q^{\lambda-\alpha}N.
+\]
+The exact retained weight is
+$W=e(a-e+1)(D-1)\le a eD=aE$.
+No lower bound on $\pi$ stronger than $q^\alpha$ is used.
+\end{proof}
+
+\paragraph{Complete large-cleanup tariff.}
+The aggregate split base rank remains $\widetilde O(q^{3-\gamma})$;
+the number of calls and every geometric argument are unchanged.
+Substituting Lemma~\ref{lem:large-prime-field163} into every row of
+Proposition~\ref{prop:profile158} gives the following degree exponents.
+The semiprime column is retained unchanged.
+\begin{center}
+\begin{tabular}{lll}
+row & at least three prime factors & semiprime\\
+\hline
+norm, $L$ & $6-\gamma-\alpha+\lambda(2\omega+2)$ &
+$5-\gamma+\alpha(2\omega+3)$\\
+batch sum, $L$ & $5-\gamma+\omega+2\lambda-\alpha$ &
+$4-\gamma+\omega+3\alpha$\\
+labels, $L$ & $6-\gamma+\lambda(\omega+3)-\alpha$ &
+$5-\gamma+\alpha(\omega+4)$\\
+leaves, $L$ & $6-\gamma+5\lambda-\alpha$ &
+$5-\gamma+6\alpha$\\
+other $L$ & $6-\gamma+3\lambda-\alpha$ &
+$5-\gamma+4\alpha$\\
+ramified roots, $L^2$ & $6-\gamma+3\lambda-\alpha$ &
+$5-\gamma+4\alpha$\\
+second root row, $L^2$ & $5-\gamma+4\lambda$ &
+$5-\gamma+4\alpha$\\
+shared root preparation, $L^2$ & $4-\gamma+4\lambda-\alpha$ &
+$3-\gamma+5\alpha$\\
+\end{tabular}
+\end{center}
+For example, the first ramified-root row is
+$a e E N^2\le a^2 E N^2$ before multiplying by the aggregate rank.
+The second is $a^2e^2N^2\le a^4N^2$.  Their degree exponents differ
+by $1-\alpha-\lambda=\lambda>0$, so the first dominates.
+Shared preparation uses $a^4D$ and the stronger bound on $D$.
+
+The unchanged medium norm exponent is
+$2+\gamma(\omega+7/2)$; its $L^2$ row is $2+4\gamma$.
+The small-root calls still use the independently established
+baseline, with degree exponents $2+(\omega+11/2)/2$ for $L$ and
+$5$ for $L^2$.  Seed repairs have only the old aggregate rank
+$q^2$: the nonsemiprime norm exponent
+$5+(2\omega+1)/3$ is retained without applying the new common-prime
+bound before a hard seed exists.  Its remaining $L$ rows are
+$4+\omega+1/3$, $5+(\omega+2)/3$, $19/3$, and $17/3$;
+the $L^2$ rows are $17/3$ and $13/3$.
+The semiprime seed rows are obtained by subtracting $1-\gamma$
+from the semiprime large-cleanup column.  These unchanged seed
+charges are essential to the complete ledger.
+
+\begin{theorem}[Sharper universal supplied-table arithmetic]
+\label{thm:arithmetic163}
+Let $w$ be either $593/250$, or the limit $9/4$ when its separately
+proved matrix interface is used with an arbitrarily small positive
+exponent allowance.  Set
+\[
+ \alpha=\frac{w+2}{3w+5},\qquad
+ \lambda=\frac{1-\alpha}{2},\qquad
+ \gamma=\frac{3+\alpha(2w+3)}{w+9/2}.
+\]
+The large-characteristic split scalar arithmetic of degree $u$ has
+bit cost
+\[
+ \widetilde O_\varepsilon(u^{A+\varepsilon}L+u^D L^2),
+ \qquad
+ A=2+\gamma(w+7/2),\quad
+ D=6-\gamma+3\lambda-\alpha,
+\]
+with the following exact values:
+\begin{center}
+\begin{tabular}{lll}
+ & $w=593/250$ & $w=9/4$\\
+\hline
+$\alpha$ & $1093/3029$ & $17/47$\\
+$\lambda$ & $968/3029$ & $15/47$\\
+$\gamma$ & $2193899/2601911$ & $358/423$\\
+$A$ & $2260799616/325238875$ & $5809/846$\\
+ & $6.951197380694\ldots$ & $6.866430260047\ldots$\\
+$D$ & $14973216/2601911$ & $2432/423$\\
+ & $5.754699526617\ldots$ & $5.749408983451\ldots$\\
+\end{tabular}
+\end{center}
+The general-input supplied-table bound is
+$O_\varepsilon(B^{A+\varepsilon})$.  No new primary construction
+or analytic hypothesis is part of this improvement.
+\end{theorem}
+\begin{proof}
+The three leading $L$ exponents are now
+\[
+ 2+\gamma(w+7/2),\qquad
+ 6-\gamma-\alpha+\lambda(2w+2),\qquad
+ 5-\gamma+\alpha(2w+3).
+\]
+Equalizing the last two and using $2\lambda=1-\alpha$ gives
+$\alpha=(w+2)/(3w+5)$; equalizing with the first gives the
+displayed $\gamma$.  In both cases
+$\gamma>1/2$, $\alpha>1/3$, $\lambda<\alpha$, and
+$2(1-\gamma)<\alpha$.  The final strict lifting margin is
+$9451/200147$ for $w=593/250$ and $23/423$ for $w=9/4$.
+Thus the hard-profile triangle and negative-valency lift of the square-tariff construction
+remain valid without altering their proofs.
+
+Every remaining row above is smaller than the equalized maximum
+$A$ for $L$, or at most $D$ for $L^2$.  The seed norm margin
+$A-[5+(2w+1)/3]$ is respectively $285149/7805733$ and $14/423$,
+both strictly positive.  The additional unchanged global rows are
+the outer mixed exponent $w+9/2$, outer nonsquare prime-power
+exponent $4+(2w+2)/3$, inner nonsemiprime exponent
+$5+(2w+1)/3$, and top-level scalar composite exponent $w+4$.
+They all lie below $A$.  Their corresponding $L^2$ rows are at
+most $5$, $17/3$, and $9/2$, hence below $D$.
+The retained closure/moving bound $q^6L+q^4L^2$ already fits;
+the separate moving-map improvement is not needed to certify $A$.
+Likewise the older Berlekamp $b^{w+4}L$ overhead fits, even before
+the separate symbolic-discriminant improvement is adopted.
+
+The row substitutions and strict margins hold for exact rational
+exponents, separately for both powers of $L$.
+The smaller-child and balanced recursion arguments apply
+separately to each monomial by Theorem~\ref{thm:balanced109}.  The retained
+small-characteristic exponent $6+\varepsilon$ is below $A$ even
+without the independent cutoff reduction.  Hence the displayed
+scalar and general-input conclusions follow.
+\end{proof}
+
+\begin{proposition}[Exact limit of retuning this normalization ledger]
+\label{prop:retuning-floor163}
+For fixed $w\ge2$, consider only the three currently leading
+normalization bounds, with $\lambda=(1-\alpha)/2$:
+\[
+ F_1=2+\gamma(w+7/2),\quad
+ F_2=7+w-\gamma-\alpha(w+2),\quad
+ F_3=5-\gamma+\alpha(2w+3).
+\]
+The unconstrained minimum of $\max(F_1,F_2,F_3)$ over real
+$\alpha,\gamma$ is exactly the equalized value in
+Theorem~\ref{thm:arithmetic163}.  In particular, at $w=9/4$ no
+retuning of these thresholds makes this ledger certify an exponent
+below $5809/846$.  Even a hypothetical $w=2$ only gives $87/13>5$.
+This is an obstruction to these upper-bound formulas, not a lower
+bound on the running time of the factoring algorithm itself.
+\end{proposition}
+\begin{proof}
+Take nonnegative weights
+\[
+ t_1=\frac1{w+9/2},\quad
+ t_2=\frac{w+7/2}{w+9/2}\frac{2w+3}{3w+5},\quad
+ t_3=\frac{w+7/2}{w+9/2}\frac{w+2}{3w+5}.
+\]
+They sum to one and cancel both the $\alpha$ and $\gamma$
+coefficients in $t_1F_1+t_2F_2+t_3F_3$.
+That weighted average is therefore the constant equalized value
+$A(w)$, so every maximum is at least $A(w)$.
+The displayed thresholds attain equality; for the two theorem
+values they also satisfy every strict geometric constraint.
+At $w=9/4$ the weights are $(188,690,391)/1269$ and the average
+is $5809/846$.  At $w=2$ the weights are $(2,7,4)/13$ and the
+average is $87/13$.  All three rows increase with $w$ on the
+admissible positive-threshold region, so matrix exponent improvements
+alone cannot overcome this latter floor.
+\end{proof}
+
+\paragraph{Unresolved global cost.}
+The primary-table worst-case allowance remains
+$\widetilde O(n^7L^8+\cdots)$ on the retained analytic foundation.
+The new arithmetic maximum therefore does not prove a universal
+$k=7$, and does not establish $k=5$.  It is a strict improvement
+of the complete supplied-table arithmetic with an unchanged
+logical and analytic source boundary.
+
+
+% The conclusions below are proved relative to the fixed-depth tested
+\section{A fifth-power moving-map splitter}
+\label{sec:fpf163}
+
+\paragraph{Status.}
+This section replaces only the whole-chart fixed-point-free subroutine
+of Lemma~\ref{lem:fpf162}.  It does not construct the primary table,
+improve the normalization norm tariff, or establish a universal
+fifth-power factoring algorithm.  Its proof uses only the retained
+tested gcd, substitution, and supplied-primary-digit interfaces.
+
+\begin{lemma}[Baby--giant return search without an initial permutation promise]
+\label{lem:bg-return163}
+Let $A$ be a split reduced algebra of rank $M$ over $\mathbb F_p$,
+represented by a fixed-depth monic chart with a fixed number of
+coordinate functions which jointly distinguish its geometric points.
+Let $\phi$ be a represented fixed-point-free selfmap of those points.
+Assume that substitution by a represented selfmap costs
+$\widetilde O(M^2L)$ bits and a tested zero/unit decision for a
+coordinate difference costs $\widetilde O(ML)$ bits, returning a
+proper lower-modulus split whenever the difference is mixed.
+Then, at cost $\widetilde O(M^{5/2}L)$, one either obtains such a
+split, or obtains a represented map $\psi$ all of whose cycles have
+one common prime length $r$.  In the latter case $r\mid M$.
+\end{lemma}
+\begin{proof}
+Set $b=\lceil\sqrt M\rceil$ and $c=\lceil M/b\rceil$.
+Compute the baby maps $\phi^i$, $0\le i\le b$, and the giant maps
+$\phi^{jb}$, $1\le j\le c$, using $O(b+c)$ substitutions.
+Compare the two coordinate tuples of $\phi^{jb}$ and $\phi^i$
+for $1\le j\le c$ and $0\le i<b$.  A coordinate which is mixed
+already gives the required lower split.  Otherwise every coordinate
+difference is identically zero or a unit; a unit makes the two maps
+different at every point, while all-zero differences make them equal
+at every point.  There are $bc\le M+b$ tuple comparisons.
+
+Every finite selfmap has a cyclic point.  If one such point has
+period $t\le M$, choose $j=\lceil t/b\rceil$ and $i=jb-t$.
+Then $0\le i<b$, and the two maps coincide at that point.  Thus,
+unless a lower split occurs, some tested pair gives the global
+identity $\phi^{i+d}=\phi^i$, with $d=jb-i>0$ and $d<2M$.
+This is not yet an assertion that $\phi$ is a permutation.
+Restricted to any actual cycle, $\phi^i$ is invertible, so the
+identity shows that the cycle length divides $d$.  Consequently
+$\phi^d$ fixes every cyclic point.  Compute $\phi^d$ by binary
+composition and compare it with the identity map, again coordinate
+by coordinate.  Since a cyclic point makes every difference zero,
+none of these differences can be a unit.  Hence these tests either
+give a lower split or prove $\phi^d=1$ globally.  In the latter
+case $\phi$ is now proved to be a permutation.
+
+Factor the integer $d<2M$ by trial division.  For a prime divisor
+$r\mid d$, test $\phi^{d/r}$ against the identity.  An all-zero
+answer permits replacing $d$ by $d/r$; a mixed answer gives a lower
+split; otherwise some coordinate difference is a unit.  In that
+last case $\psi=\phi^{d/r}$ is fixed-point-free and satisfies
+$\psi^r=1$, so all its cycles have length exactly $r$.
+The process cannot finish at the identity, since the original
+$\phi$ was fixed-point-free.  In particular $r\mid M$.
+Only $O(\log^2 M)$ further substitutions and logarithmically many
+tests are required.  The main costs are $O(\sqrt M)$ substitutions
+and $O(M)$ tested comparisons, namely
+$\widetilde O(M^{5/2}L+M^2L)$.
+
+The order of an arbitrary permutation is not asserted to divide
+$M$; divisibility by $M$ is used only for the final free prime action.
+\end{proof}
+
+\begin{lemma}[One coordinate suffices for a free prime action]
+\label{lem:one-coordinate163}
+Suppose a split chart has a fixed number of jointly separating
+coordinates, and $\psi$ acts freely with prime order $r$.
+Using $O(r)$ substitutions and $O(r)$ tested zero/unit decisions,
+one either obtains a lower split or finds one coordinate $a$ whose
+values $a,\psi^*a,\ldots,(\psi^*)^{r-1}a$ are pairwise distinct
+at every point of the chart.
+\end{lemma}
+\begin{proof}
+For any coordinate $a$, the set
+$\{t\in\mathbb Z/r\mathbb Z:(\psi^*)^t a=a\}$ is a subgroup.
+Since $r$ is prime, it is either all of $\mathbb Z/r\mathbb Z$ or
+zero.  If every coordinate were fixed, the point-separating tuple
+would make $\psi$ the identity, contrary to freeness.  Test
+$\psi^*a-a$ on each coordinate until a unit is found, or a mixed
+test supplies a lower split.  Such a unit coordinate must exist if
+no split is returned.  For this coordinate test
+$(\psi^*)^t a-a$, $1\le t<r$.  A uniform zero for a nonzero $t$
+would, by the subgroup observation, imply $\psi^*a=a$, a
+contradiction.  Therefore these tests either split or are all units.
+Applying powers of the automorphism $\psi^*$ shows that every
+difference $(\psi^*)^i a-(\psi^*)^j a$ is a unit for $i\ne j$.
+\end{proof}
+
+\begin{lemma}[Univariate Fourier moments]
+\label{lem:univariate-moments163}
+Under the conclusion of Lemma~\ref{lem:one-coordinate163}, let
+$k=\mathbb F_{p^e}$ contain a supplied primitive $r$th root $\zeta$,
+and write $a_t=(\psi^*)^t a$.  The $r$ moments
+\[
+ z_j=\sum_{t=0}^{r-1}\zeta^t a_t^j,\qquad 0\le j<r,
+\]
+satisfy $\psi^*z_j=\zeta^{-1}z_j$ and have no common zero on the
+extension chart.  Tested gcds therefore return a lower split or a
+uniformly invertible eigenmoment.  Given the $a_t$, the moments
+cost $O(r^2)$ extension-chart operations by direct evaluation, or
+$\widetilde O(r)$ such operations using fast polynomial arithmetic.
+\end{lemma}
+\begin{proof}
+The transformation law follows by shifting the summation index.
+The Vandermonde matrix $(a_t^j)_{0\le j,t<r}$ is invertible because
+all its pairwise-difference factors are units.  Its product with the
+nonzero vector $(1,\zeta,\ldots,\zeta^{r-1})$ cannot vanish at any
+point.  Sequential zero/unit tests thus find a unit moment unless
+they give a lower split first.  Monic chart factors obtained over
+$k$ descend because their roots lie in the prime field.
+
+For the optional faster evaluation, form the rational power series
+\[
+ R(T)=\sum_{t=0}^{r-1}\frac{\zeta^t}{1-a_tT}\pmod{T^r}.
+\]
+Its coefficient of $T^j$ is $z_j$.  A product tree maintains pairs
+$(N,Q)$ and merges them by
+$(N_1Q_2+N_2Q_1,Q_1Q_2)$.  Every denominator has constant term one,
+so the final truncated division is always valid over the split
+coefficient algebra and requires no untested scalar inversion.
+The product tree and series division use
+$\widetilde O(r)$ coefficient-ring operations under the retained
+fast dense-polynomial arithmetic contract.  The elementary
+$O(r^2)$ construction already suffices for the final bound below.
+\end{proof}
+
+\begin{theorem}[Fifth-power whole-chart moving-map split]
+\label{thm:fpf163}
+In the setting of Lemma~\ref{lem:fpf162}, with $p>q$, $q$ prime, and rank
+$M=qh\le q^2$, a represented fixed-point-free selfmap produces a
+lower factor or proper chart mask, using the supplied primary table,
+in
+\[
+ \boxed{\widetilde O(q^5L+q^4L^2).}
+\]
+The same bound replaces the moving-map part of the packing exits.
+\end{theorem}
+\begin{proof}
+Apply Lemma~\ref{lem:bg-return163}.  Unless it already splits,
+the resulting prime $r$ divides $M=qh$, so $r\le q$ because
+$q$ is prime and $h\le q$.  Compute the orbit coordinates and
+apply Lemma~\ref{lem:one-coordinate163}.  Their substitution cost
+is $\widetilde O(M^2rL)$, and their tested equalities are cheaper.
+Take $e=\namedop{ord}_r(p)\le r-1$, with the usual $e=1$
+binary convention, and apply Lemma~\ref{lem:univariate-moments163}.
+Even the elementary moment construction costs only
+$\widetilde O(Mer^2L)$.
+
+Use the first-scalar primary chain of the square-tariff construction on the resulting unit
+eigenmoment: project to the $r$-primary subgroup, raise to $r$
+until the first scalar is reached, extract its promised scalar
+root using the supplied generator, and compare with the $r$
+possible roots.  This part is unchanged and costs
+$\widetilde O(Me^2L^2)$ together with smaller scalar and tested-gcd
+terms.  Its nonscalar predecessor ensures a proper output.  No
+unprovided scalar radical oracle is used.
+
+The full charge, even without the fast moment variant, is
+\[
+ \widetilde O\bigl((M^{5/2}+M^2r+Mer^2)L+Me^2L^2\bigr).
+\]
+Using $M\le q^2$, $r,e\le q$ gives the displayed bound.
+The $\widetilde O(q^4L^2)$ pair-image, inverse-map and auxiliary
+packing charges retained in the square-tariff construction fit it as well.
+\end{proof}
+
+\paragraph{Effect on the frontier.}
+This removes the sixth-power degree term from the moving-map
+subroutine. The later closure and cutoff sections separately improve
+those components. The higher normalization norm rows and the uniform
+primary construction remain barriers to a complete fifth-power bound.
+The following corollary strengthens the moving-map component itself.
+
+\begin{corollary}[Fourth-power moving-map split using triangular composition]
+\label{cor:fpf-ku163}
+In the same supplied-primary setting, add the deterministic
+fixed-tape triangular interface of
+Corollary~\ref{cor:triangular-power-tapes163}.  Under the active
+large-characteristic cutoff, the moving-map split has cost
+\[
+ O_\epsilon(q^{4+\epsilon}L^{1+o(1)})
+       +\widetilde O(q^4L^2).
+\]
+This conclusion concerns the moving-map component, including its
+packing exit, and does not construct the primary table.
+\end{corollary}
+\begin{proof}
+Compose each represented coordinate polynomial with a represented
+selfmap directly in the full fixed-depth triangular quotient.
+Both its quotient rank and coefficient volume are $O(M)$, so a
+substitution now costs
+$O_\epsilon(M^{1+\epsilon}L^{1+o(1)})$.
+The baby--giant construction therefore uses
+$O_\epsilon(M^{3/2+\epsilon}L^{1+o(1)})$.
+There are still $O(M)$ coordinate-tuple comparisons, each of
+cost $\widetilde O(ML)$; their total $\widetilde O(M^2L)$
+is retained, rather than treated as free.  The nonpermutation
+return-mask test, exact prime stripping and freeness argument in
+Lemma~\ref{lem:bg-return163} are unchanged.
+
+Orbit generation for the final free prime action costs
+$O_\epsilon(M^{1+\epsilon}rL^{1+o(1)})$.
+Use the fast rational-series variant of
+Lemma~\ref{lem:univariate-moments163}, not its elementary
+quadratic variant.  It costs $\widetilde O(MerL)$ bits for all
+$r$ Fourier moments.  All of their tested gcds cost the same
+order in aggregate.  The constant-term-one denominators make this
+valid over the extension chart without a division hypothesis.
+The already proved first-scalar primary chain still costs
+$\widetilde O(Me^2L^2)$.
+
+Thus the full cost is bounded by
+\[
+ O_\epsilon\bigl((M^{3/2+\epsilon}+M^{1+\epsilon}r)
+                     L^{1+o(1)}\bigr)
+ +\widetilde O((M^2+Mer)L+Me^2L^2).
+\]
+Since $M\le q^2$ and $r,e\le q$, this gives the stated bound
+after rescaling $\epsilon$.  The separately retained pair-image,
+inverse-map and packing charges are at most
+$\widetilde O(q^4L^2)$.
+
+The substitutions occur in the prime-field chart, of rank at most
+$q^2$.  The Fourier calculation uses its supplied degree-$e$
+field extension but only fast polynomial arithmetic there.  Each
+triangular degree is at most $q$, and every composition input
+volume is $O(q^2)$; the grid condition of the scalar interface
+is therefore covered by $p>CB^4$, with the prescribed bounded-size
+classical fallbacks.  No componentwise invocation over an unknown
+field is used.
+\end{proof}
+
+
+\section{Coherent refinement without scanning every atom at every product}
+\label{sec:closure163}
+
+\begin{lemma}[Testing a new bit mask by trace power projection]
+\label{lem:bit-refinement163}
+Let a fixed inner rectangle have two fibres of size $m$ over the
+rank-$q$ first-mark algebra.  Assume its current nonempty atoms
+$R_1,\ldots,R_k$, $k\le m$, are $0,1$ masks with uniform positive
+row and column degrees $d_1,\ldots,d_k$, and let $p>m$.
+Given a new $0,1$ mask $\delta$ on the rectangle, one can either
+return a lower factor/outer cut, or check and refine its intersection
+with the current partition, at cost
+\[
+ \widetilde O(qm^{(\omega+3)/2}L)
+\]
+plus $\widetilde O(qm^2L)$ for each atom actually split.
+The latter extra charge is paid at most $m-1$ times per rectangle
+over the entire refinement history.
+\end{lemma}
+\begin{proof}
+Store the current partition also by the label element
+$c=\sum_{j=1}^k jR_j$.  Let $C$ be the first-mark/source-point
+algebra, of rank $qm$, and represent the target coordinate by
+$C[Z]/g(Z)$ with $g$ monic of degree $m$.
+For the $C$-linear functional
+\[
+ \tau_\delta(u)=\namedop{Tr}_{C[Z]/g\,/C}(\delta u),
+\]
+compute its values on $1,Z,\ldots,Z^{m-1}$ using the retained
+monic trace contraction.  Equivalently, the trace power sums
+and the coefficients of $\delta$ form one Hankel convolution,
+so this costs $\widetilde O(m)$ operations in $C$.
+
+The map from the coefficients of a polynomial $f$ of degree below
+$m$ to $f(c)\bmod g$ has the deterministic Brent--Kung cost
+$\widetilde O(m^{(\omega+1)/2})$ operations over $C$
+\cite{BrentKung104}.  This remains valid over this commutative
+split algebra: the circuit uses monic reductions and matrix
+multiplications, not an untested inverse.  Freeze the precomputed
+powers of $c$ and transpose its linear coefficient circuit.
+The transposed circuit has the same asymptotic cost and computes
+\[
+ u_i=\tau_\delta(c^i),\qquad 0\le i<k,
+\]
+after padding to $m$ outputs if necessary.  The actual charge in
+bits is $\widetilde O(qm^{(\omega+3)/2}L)$.
+
+At every source point,
+$u_i=\sum_{j=1}^k j^i w_j$, where $w_j$ is the number of target
+points in $R_j\cap\delta$.  Recover all $w_j\in C$ without
+forming $k$ separate intersections.  One explicit fast inversion is
+to put $Q(T)=\prod_{j=1}^k(T-j)$ and take the polynomial part
+\[
+ P(T)=\namedop{pol}\left(Q(T)\sum_{i=0}^{k-1}u_iT^{-i-1}\right).
+\]
+Then $P(T)/Q(T)=\sum_j w_j/(T-j)$ to the necessary precision,
+and $w_j=P(j)/Q'(j)$.  One convolution and a product/remainder
+tree evaluate all these values in $\widetilde O(k)$ operations
+in $C$.  Every $Q'(j)$ is a known nonzero prime-field scalar.
+
+Inspect the represented coefficients of each $w_j$ to test whether
+it is a global scalar.  Their total coefficient volume is
+$O(qmk)\le O(qm^2)$.  If one is nonscalar, its integer values lie
+in $[0,d_j]\subseteq[0,m]$.  Apply the binary digit lookup
+polynomials on this grid, using Brent--Kung in the source
+coordinate over the rank-$q$ first-mark algebra.  Some digit is a
+nontrivial idempotent, so a tested monic gcd gives a lower split.
+This extra composition has cost
+$\widetilde O(qm^{(\omega+1)/2}L)$, within the stated allowance.
+
+Otherwise all $w_j$ are ordinary scalar integers in $[0,d_j]$.
+If $w_j=0$ or $d_j$, then $\delta$ is respectively zero or one
+everywhere on that atom: entries are $0,1$, and $p>m$ prevents
+a wrapped sum.  No intersection need be constructed in those cases.
+For each strict intermediate value $0<w_j<d_j$, form
+$S_j=\delta R_j$ and compute its column trace.  A nonuniform
+column count gives a lower split by the same integer lookup;
+otherwise replace $R_j$ by $S_j,R_j-S_j$ and append one of these
+as the new historical mask.  These operations have cost
+$\widetilde O(qm^2L)$ per genuine split, apart from a possible
+final lower-cut lookup which is already within the main allowance.
+The complement has uniform column degree because the old atom did.
+
+Give one descendant the old label $j$, and the other the new label
+$k+1$; updating $c$ requires only a scalar multiple of its new mask.
+There is no relabeling scan of the other atoms.  Each genuine split
+increases the dimension of the atom span by one.  Uniform positive
+row degrees imply at most $m$ atoms per rectangle, so the total
+number of these additional updates is at most $m-1$, including
+refinements inserted from other parts of the algorithm.
+\end{proof}
+
+\begin{theorem}[Improved cumulative coherent closure]
+\label{thm:closure163}
+In the fixed-depth tested split-monic model of
+Lemma~\ref{lem:closure158}, inner coherent closure over $s$ fibres
+of size $m$, $sm=q-1$, or a lower factor/proper outer cut, costs
+\[
+ \widetilde O\left(qs^3m^{(\omega+7)/2}L+q^4L\right)
+ \subseteq
+ \widetilde O\left(q^{(\omega+9)/2}L\right).
+\]
+This includes repeated insertion of separately constructed genuine
+proper cuts, provided that the historical-product queue is retained.
+The initial data are the standard outer colours and diagonal masks
+of the retained algorithm.  An arbitrary list of additional candidate
+masks incurs the per-mask testing charge of
+Lemma~\ref{lem:bit-refinement163}; redundant candidates cannot be
+supplied in unbounded number for free.
+Ordinary outer coherent closure has the corresponding bound
+$\widetilde O(q^{(\omega+7)/2}L)$.
+In particular, at $\omega=9/4+\varepsilon$ the inner degree
+exponent is $45/8+\varepsilon$, replacing six.
+\end{theorem}
+\begin{proof}
+For one compatible product, represent its kernel as $P$ on the
+two-coordinate rectangle.  Composition through the middle fibre
+is multiplication of its two coefficient matrices with the fixed
+monic trace Gram matrix between them.  Fast matrix multiplication
+therefore costs $\widetilde O(qm^\omega L)$, rather than the
+ordinary cubic implementation.  Its values are integers in $[0,m]$.
+Interpolate the binary lookup polynomials on that integer grid.
+For each bit, evaluate its degree-at-most-$m$ polynomial at $P$
+modulo the monic target-coordinate polynomial over the rank-$qm$
+source algebra, using Brent--Kung.  This costs
+$\widetilde O(qm^{(\omega+3)/2}L)$; if the lookup has degree
+exactly $m$, treat its leading term using one additional composition
+for $P^{m-1}$ and one multiplication by $P$, within the same bound.
+Apply Lemma~\ref{lem:bit-refinement163}
+to the resulting idempotent.  Since $\omega<3$, this composition
+bound dominates the kernel multiplication.  There are only
+$O(\log m)$ bits.
+
+The unchanged historical queue has at most $s^3m^2$ compatible
+products.  Once a product is constant on all current atoms, it
+remains constant under later refinements.
+Multiplying the per-product bound gives the first displayed term.
+The new-mask construction and column tests have cumulative cost
+$\widetilde O(qs^2m^3L)$, because only actual splits are charged.
+This is at most $\widetilde O(q^4L)$ under $sm=q-1$.
+Initialization uses the standard $s+1$ outer colours and the
+diagonal masks; their candidate formation, traces and genuine
+initial refinements have the retained $\widetilde O(q^4L)$
+allowance.  Forming transposes and moving their coefficients also
+fits that allowance.  Testing the at most $s^2m$ transposed
+historical masks costs
+$\widetilde O(qs^2m^{(\omega+5)/2}L)$, as does testing at most
+$s^2(m-1)$ externally supplied genuine cuts.  Both are dominated
+by the main product term, with ratio at most $1/(sm)$.
+
+Finally $qs^3m^{(\omega+7)/2}\le
+q^4m^{(\omega+1)/2}\le q^{(\omega+9)/2}$.
+For outer closure use coefficient rank one, one rectangle of
+size $q$, and at most $q^2$ historical products; the identical
+argument gives exponent $(\omega+7)/2$.
+\end{proof}
+
+\paragraph{What is not claimed.}
+The proof does not assume that a constant-size description of a
+mask makes its refinement free.  Its full coefficient movement
+and all genuinely new masks are charged.  It also does not apply
+the nonalgebraic Kedlaya--Umans algorithm componentwise to an
+unknown triangular split algebra.  The deterministic algebraic
+Brent--Kung circuit and its transpose suffice for the displayed
+bound.  The improved closure exponent is still greater than five;
+the global normalization norm rows remain larger still.  The same
+numerical exponent occurs as a further-composition option following
+the retained closure lemma; the present proof supplies a direct
+trace-and-moment implementation and explicit cumulative refinement
+accounting for that option.
+
+
+% This is an explicit repair of the RAM/tape boundary, not a claim that
+% arbitrary Boolean algorithms can be transposed.
+\section{Deterministic triangular power projection on a fixed number of tapes}
+\label{sec:triangular-turing163}
+
+The deterministic fixed-depth results used here are Theorems 4 and 5 of
+Poteaux--Schost, \emph{Modular composition modulo triangular sets and
+applications}, October 27, 2010, Section 3.  The Las Vegas qualifier in
+their introductory Theorem 1 belongs to the later arbitrary-depth
+primitive-element conversion.  It is absent from the direct fixed-depth
+algorithms.  The following implementation argument makes explicit the
+remaining Turing-model issue.  It uses the constructive transpose in
+Kedlaya--Umans, \emph{Fast polynomial factorization and modular
+composition}, Theorem 7.6, and the tape operations in van der
+Hoeven--Lecerf, \emph{Fast multivariate multi-point evaluation revisited},
+Sections 2 and 3.  It does not invoke a general transposition principle
+for Boolean computation.
+
+\begin{lemma}[Transposed multipoint evaluation on fixed tapes]
+\label{lem:mme-transpose-tapes163}
+Fix a positive integer $a$ and $\epsilon>0$.  Given a prime $p$,
+positive integers $d,N$, $N$ points $\alpha_j\in\mathbb F_p^a$, and $N$ weights
+$u_j\in\mathbb F_p$, all values
+\[
+ S_{\nu}=\sum_{j=1}^{N}u_j
+                  \prod_{i=1}^{a}\alpha_{j,i}^{\nu_i},
+ \qquad 0\le\nu_i<d,
+\]
+can be computed deterministically on a fixed number of tapes in
+\[
+ O_{a,\epsilon}\!\left(((d^a+N)\log(2p))^{1+\epsilon}\right)
+\]
+bit operations.  Points may repeat.  The analogous forward evaluation
+has the same bound.  The number of tapes is independent of $p,d,N$.
+More precisely, the bound can be written
+$(d^a+N)^{1+\epsilon}(\log(2p))^{1+o(1)}$; the weaker displayed
+bound avoids additional asymptotic notation.
+\end{lemma}
+\begin{proof}
+First consider $N=d^a=:E$.  The explicit algorithm of
+Kedlaya--Umans, Theorem 7.6, lifts the weights and coordinates to their
+nonnegative integer representatives.  It uses the same recursive
+multimodular reduction tree as the forward algorithm.  At a node with
+modulus $r$, a matrix entry is a product of at most $a(d-1)$ coordinates
+below $r$, and each output is a sum of $E$ products of such an entry
+with a weight below $r$.  Thus
+\[
+        0\le S_\nu^{\rm lift}
+          \le E(r-1)^{a(d-1)+1}.
+\]
+The identical bound is valid in the forward direction.  This is the
+reason for first using square instances.  Choose the product of child
+primes larger than this bound, exactly as in the cited construction.
+At every internal node, coordinatewise Chinese remaindering reconstructs
+the integer outputs of the transposed child maps, followed by reduction
+modulo the parent modulus.  Induction up the tree proves correctness.
+The lift and Chinese-remainder steps themselves are not transposed.
+
+At a terminal node, let $r$ denote its modulus.  The full Cartesian
+evaluation map is the tensor product of the univariate maps which
+evaluate degrees below $d$ at $0,\ldots,r-1$.  The requested evaluation
+map is this Cartesian map followed by a table lookup.  Its transpose
+is implemented as follows.
+\begin{enumerate}
+\item Sort the records $(\alpha_j,u_j)$ lexicographically by the
+coordinate tuple $\alpha_j$.  Sum weights for repeated tuples modulo
+$r$, and merge the resulting list with the lexicographically ordered
+Cartesian grid.  This produces the grid-indexed weight vector, inserting
+zeros for absent grid points.
+\item Apply the transposes of the univariate evaluation maps along
+the Cartesian coordinates, in reverse order.  These are the usual
+explicit transposed remainder-tree algorithms.  Their arithmetic
+consists of polynomial products, coefficient reversal/truncation, and
+fixed monic reductions, so their bit costs are quasi-linear in their
+dense input and output lengths.  At a change of coordinate, perform
+the corresponding dense-array permutation by the tape transpose
+algorithm of van der Hoeven--Lecerf, Lemma 2.3.
+\end{enumerate}
+For fixed $a$, this terminal computation costs
+\[
+ \widetilde O_a((E+r^a+N)\log(2r)),
+\]
+the same bound, up to logarithmic factors, as Cartesian evaluation and
+the forward sorted lookup.  In particular, no repeated scan of the
+whole table is charged separately to each queried point.  Repeated
+points require addition, rather than an inverse or an interpolation.
+
+All remaining operations in the multimodular tree are dense-array
+copies, integer multi-remaindering, Chinese remaindering, array
+transpositions, and deterministic generation of the auxiliary primes.
+Their fixed-tape implementations and soft-linear costs are given in
+van der Hoeven--Lecerf, Lemmas 2.3, 2.9--2.11 and 3.5, and
+Proposition 3.6.  Process the recursive calls sequentially, using
+the same recursion tree and work recurrence as the
+Kedlaya--Umans parameter choice.  Therefore replacing each
+terminal map by the displayed transpose changes the cost only by
+polylogarithmic factors.  The parameter choice in Kedlaya--Umans,
+Theorem 7.6 and its proof, gives
+$E^{1+\delta}(\log(2p))^{1+o(1)}$ for every fixed $\delta>0$.
+The extra factors in the dimension are absorbed by reducing $\delta$;
+the extra factors in $\log\log(2p)$ preserve the exponent $1+o(1)$
+on $\log(2p)$.  This proves the more precise assertion, and hence
+the displayed bound, for square instances.  This argument accounts for the
+nonsequential table operations explicitly; it is not a generic
+RAM-to-tape simulation claim.
+
+If $N<E$, pad the point list with arbitrary repeated points and zero
+weights.  If $N>E$, partition it into blocks of at most $E$ points,
+apply the square algorithm to each block, and sum the resulting
+$E$-vectors.  The cost is at most
+$O(\lceil N/E\rceil(E\log(2p))^{1+\delta})$, with linear additional
+input/output work, and is bounded by the claimed expression after
+renaming $\delta$.  The finitely many small values of $d$ excluded by
+the asymptotic parameter choice are handled by direct evaluation; their
+threshold depends only on $a,\epsilon$.
+\end{proof}
+
+\begin{corollary}[A large-prime fixed-depth triangular quotient]
+\label{cor:triangular-power-tapes163}
+Fix positive integers $s,m$ and $\epsilon>0$.  Let
+\[
+ A=\mathbb F_p[Y_1,\ldots,Y_s]/(T_1,\ldots,T_s)
+\]
+be presented by a reduced monic triangular set of multidegree
+$(d_1,\ldots,d_s)$ and rank $D=\prod_i d_i$.  Let
+$G_1,\ldots,G_m\in A$, let $e_1,\ldots,e_m\ge1$, and write
+$E=\prod_i e_i$.  The case $E=1$ is immediate.  For $E>1$, choose a
+sufficiently small fixed $\eta>0$ in terms of $s,m,\epsilon$, with
+$\eta\le1/16$, and put
+\[
+ b=\lceil E^\eta\rceil,\qquad
+ a=\sum_{i:e_i>1}\lceil\log_b e_i\rceil.
+\]
+Suppose the explicit grid condition
+\begin{equation}
+ p\ge\max_{1\le j\le s}\{a(b-1)(d_j-1)+1\}
+ \label{eq:triangular-grid163}
+\end{equation}
+holds.  The simpler condition $p\ge ab\max_jd_j$ is sufficient.
+Then both of the following tasks have a deterministic fixed-tape bit cost
+\[
+ O_{s,m,\epsilon}\!\left(((D+E)\log(2p))^{1+\epsilon}\right):
+\]
+\begin{itemize}
+\item Given $F$ with $\deg_{X_i}F<e_i$, compute
+$F(G_1,\ldots,G_m)$ in $A$.
+\item Given the values of an $\mathbb F_p$-linear functional
+$\lambda:A\to\mathbb F_p$ on the standard monomial basis, compute
+$\lambda(G_1^{a_1}\cdots G_m^{a_m})$ for all $0\le a_i<e_i$.
+\end{itemize}
+More precisely, the cost is
+$(D+E)^{1+\epsilon}(\log(2p))^{1+o(1)}$.
+No reducedness of the quotient, componentwise decomposition, primitive
+element, or irreducible polynomial construction is required.  Here
+``reduced monic triangular set'' means that each $T_i$ is monic in
+$Y_i$, belongs to $\mathbb F_p[Y_1,\ldots,Y_i]$, and its coefficients
+are reduced modulo the preceding triangular polynomials; it does not
+mean that the ideal is radical.
+\end{corollary}
+\begin{proof}
+The case $E=1$ is immediate.  Otherwise choose a sufficiently small
+fixed $\eta>0$ and let $b=\lceil E^\eta\rceil$.  For each $e_i>1$,
+write the exponent of $X_i$ in base $b$, with
+$\ell_i=\lceil\log_b e_i\rceil$ digits; omit variables with $e_i=1$.
+There are
+\[
+ a=\sum_i\ell_i\le\eta^{-1}+m
+\]
+new variables, hence a fixed number.  Coefficient reindexing and zero
+padding turn $F$ into a polynomial $F'$ of individual degrees below
+$b$, with dense size
+\[
+ E'=b^a\le E b^m=O_{m,\eta}(E^{1+m\eta}).
+\]
+Its arguments are $G_i^{b^j}$ for $0\le j<\ell_i$.  They can be
+computed in $O(\log E)$ multiplications in $A$ by binary powering.
+Fixed-depth monic triangular multiplication has soft-linear cost in
+$D\log(2p)$, with a constant depending on $s$.
+
+Each canonical representative of an argument has partial degree below
+$d_i$ in $Y_i$.  Consequently the unreduced composition belongs to a
+box of side lengths
+\[
+       d'_i=a(b-1)(d_i-1)+1\le ab d_i.
+\]
+The grid size satisfies
+\[
+       N'=\prod_i d'_i\le (ab)^sD
+                    =O_{s,m,\eta}(E^{s\eta}D).
+\]
+Condition~\eqref{eq:triangular-grid163} supplies $d'_i$ distinct elements of
+$\mathbb F_p$ for each grid coordinate; thus
+no extension field is built.  Evaluate the arguments at this grid by
+successive univariate evaluation.  Evaluate $F'$ at the resulting
+$N'$ points by Lemma~\ref{lem:mme-transpose-tapes163}.  Interpolate
+on the Cartesian grid and reduce modulo the monic triangular set.
+The grid operations and reduction cost $\widetilde O_s((E'+N'+D)
+\log(2p))$.  This is the direct construction of Poteaux--Schost,
+Theorem 4, with rectangular outer degrees handled by the explicit
+digit reindexing above.
+
+For the transposed task, keep the argument preparation and grid
+preparation fixed.  Reverse the four linear stages: transpose monic
+triangular reduction; transpose Cartesian interpolation coordinate by
+coordinate; apply the transposed multipoint evaluation from
+Lemma~\ref{lem:mme-transpose-tapes163}; and project the coefficient
+vector back through the digit reindexing.  The explicit transposes of
+monic division and univariate interpolation have the same soft-linear
+bit costs, as in Poteaux--Schost, Theorem 5.  Concretely, monic division
+is reversal and truncation, multiplication by a precomputed reciprocal
+series, followed by multiplication by the fixed modulus and
+subtraction.  Its transpose replaces these operations by
+reversal/padding and fixed-coefficient middle products.  The same
+description applies successively to the triangular variables.
+Univariate interpolation is a product-tree computation with fixed
+polynomials and fixed inverse derivative values; reversing its tree
+likewise uses fixed-coefficient products, scalings and projections.
+Dense middle products have the same soft-linear bit bound as
+multiplication by coefficient reversal and truncation, and every
+array permutation is performed with the already accounted logarithmic
+tape overhead.  Thus these linear stages do not require a random-access
+straight-line-program evaluator.  All transposition here is over
+the prime field.  The input functional is a single prime-field
+functional on the complete triangular quotient, rather than a list
+indexed by unknown components.
+
+Finally, $E'+N'=O((D+E)^{1+\max(m,s)\eta})$.  Choose $\eta$ and the
+error exponent in Lemma~\ref{lem:mme-transpose-tapes163} sufficiently
+small in terms of the desired $\epsilon$.  This proves both asserted
+bounds after absorbing the logarithmic preprocessing factors.
+\end{proof}
+
+\paragraph{Field-size consequence for the closure charts.}
+The stronger condition $p\ge C_{s,m,\epsilon}(D+E)^2$ would suffice,
+but is unnecessary and is not imposed.  In an application with fixed
+triangular depth, $d_i\le q$, and $E\le q^4$, taking $\eta\le1/16$
+gives
+\[
+       ab\max_i d_i\le C_{s,m,\epsilon}q^{5/4}.
+\]
+Consequently the active characteristic cutoff $p>C B^4$, with
+$q\le B$, supplies all the interpolation points after enlarging its
+constant.  This argument preserves the cutoff exponent $4$ and builds
+no auxiliary extension field.  If the previously chosen cutoff constant
+is to be kept exactly, use the grid algorithm for all sufficiently
+large $q$; the remaining bounded values of $q$ have bounded chart rank
+and are handled by classical composition and projection.  Their extra
+constant depends only on the fixed accuracy and does not change the
+stated asymptotic bounds.
+
+\paragraph{Source and scope record.}
+The exact public primary sources are
+\begin{itemize}
+\item Poteaux--Schost (2010), Section 3, Theorems 3--7:
+\url{https://cs.uwaterloo.ca/~eschost/publications/mulmodcomp.pdf}.
+\item Kedlaya--Umans (2011), Theorems 7.6--7.7 and the constructive
+proof on manuscript pages 25--27:
+\url{https://users.cms.caltech.edu/~umans/papers/KU08-final.pdf}.
+\item van der Hoeven--Lecerf (final February 2020), Sections 2--3,
+in particular Lemmas 2.3, 2.9--2.11 and Algorithm 3.1:
+\url{https://www.texmacs.org/joris/kucomp/kucomp.pdf}.
+\end{itemize}
+The fixed-tape transpose lemma above is the explicit combination of
+these constructions.  The 2020 paper does not itself state a power
+projection theorem.  No claim is made that faster power projection
+removes a separate dense matrix-contraction cost in the factoring
+algorithm, or that it resolves the universal primary-generator stage.
+
+
+\section{Relative power projection in a fixed triangular algebra}
+\label{sec:relative-projection163}
+
+\paragraph{Primary-source boundary.}
+Poteaux and Schost, \emph{Modular composition modulo triangular sets
+and applications}, manuscript dated 27 October 2010,
+\url{https://cs.uwaterloo.ca/~eschost/publications/mulmodcomp.pdf},
+Theorems 4 and 5, treat any fixed number of outer variables and any
+fixed triangular depth.  The outer degree bounds in those two
+theorems are equal.  Neither theorem assumes radicality or uses the
+random primitive-element conversion of the manuscript's later
+global results.  Their complexity model is Boolean RAM.  The
+fixed-tape realization used below is
+Corollary~\ref{cor:triangular-power-tapes163}, which explicitly
+implements the multimodular evaluation and its transpose; a generic
+Boolean transposition principle is not being assumed.
+
+\begin{lemma}[Unequal outer degrees at fixed depth]
+\label{lem:unequal-projection163}
+Suppose fixed-depth triangular composition and power projection
+with a fixed number of equal outer degree bounds have deterministic
+cost $(D+E)^{1+\epsilon}L^{1+o(1)}$, for every fixed
+$\epsilon>0$.  Here $D$ is the triangular rank and $E$ is the
+number of outer monomials.  The same conclusion holds for any fixed
+number $r$ of unequal positive bounds $e_1,\ldots,e_r$, with
+$E=\prod_i e_i$.
+\end{lemma}
+\begin{proof}
+Discard coordinates with bound one; the case $E=1$ is immediate.
+For a fixed small $\eta>0$, set $b=\lceil E^\eta\rceil$ and
+$\ell_i=\lceil\log_b e_i\rceil$.  Split the exponent of the
+$i$th outer variable into $\ell_i$ base-$b$ digits.  This injects
+the original coefficient array into a box with $r'=\sum_i\ell_i$
+variables, all of bound $b$.  We have
+\[
+ r'\le \eta^{-1}+r,
+ \qquad E'=b^{r'}\le b^rE\le 2^r E^{1+r\eta}.
+\]
+The new substituted elements are the powers
+$G_i^{b^j}$ in the triangular algebra.  Repeated powering takes
+$O(\log E)$ multiplications there, whose cost is quasi-linear for
+fixed triangular depth.  Apply the equal-bound theorem to the
+padded array.  For power projection, restrict the resulting array
+back to the original exponent box; the injection transposes to a
+coordinate projection.  Taking $\eta$ and the equal-bound
+theorem's accuracy sufficiently small proves the assertion.
+All padding, extraction and coefficient movement has size $E'$.
+\end{proof}
+
+\begin{lemma}[Fast monic Frobenius pairing]
+\label{lem:monic-frobenius163}
+Let $C$ be a fixed-depth monic triangular algebra of rank $R$ over
+$\mathbb F_p$, with its standard monomial basis $\mathcal B$.
+Let $\lambda_C$ extract the coefficient of the product of the
+highest permitted powers of the triangular variables.  The map
+\[
+ u\longmapsto\bigl(\lambda_C(bu)\bigr)_{b\in\mathcal B}
+\]
+and its inverse have quasi-linear cost in the represented rank.
+The pairing is perfect without a radicality assumption or a
+characteristic restriction.
+\end{lemma}
+\begin{proof}
+For one monic extension $A[X]/f$ of degree $d$, let $\lambda_X$
+extract the coefficient of $X^{d-1}$.  For $\deg u<d$,
+\[
+ \frac{u(X)}{f(X)}
+   =\sum_{i\ge0}\lambda_X(uX^i\bmod f)X^{-i-1}.
+\]
+Consequently the first $d$ pairing values are obtained by one
+truncated reciprocal/convolution, and the inverse is
+\[
+ u(X)=\namedop{pol}\left(
+       f(X)\sum_{i=0}^{d-1}v_iX^{-i-1}\right).
+\]
+Only the leading coefficient one is inverted.  Apply these
+transformations successively along the fixed triangular tower.
+At each level the aggregate coefficient volume is $O(R)$ up to
+logarithmic factors, and the depth is fixed.
+\end{proof}
+
+\begin{proposition}[One scalar projection yields all relative moments]
+\label{prop:relative-projection163}
+Let $C$ be as above and let $D=C[Z]/g(Z)$, with $g$ monic of
+degree $m$.  Given $c\in D$, a represented $C$-linear functional
+$\tau:D\to C$, and a positive integer $k$, all elements
+\[
+ \tau(1),\tau(c),\ldots,\tau(c^{k-1})
+\]
+can be computed at deterministic cost
+$(Rm+Rk)^{1+\epsilon}L^{1+o(1)}$, under the fixed-depth scalar
+composition/power-projection interface above.  In particular, for
+the closure chart $R=qm$ and $k\le m$, this is
+$(qm^2)^{1+\epsilon}L^{1+o(1)}$.
+\end{proposition}
+\begin{proof}
+Put $\Lambda=\lambda_C\circ\tau$.  Its values on the monomial
+basis of $D$ are obtained from the represented values $\tau(Z^j)$
+by the forward pairing transform of
+Lemma~\ref{lem:monic-frobenius163}, for total cost quasi-linear in
+$Rm$.  Apply a single scalar multivariate power projection in $D$
+to its base coordinate generators and $c$.  The outer bounds are
+the triangular degrees of $C$, followed by $k$; their product is
+$Rk$.  Lemma~\ref{lem:unequal-projection163} therefore gives all
+values
+\[
+ \Lambda(bc^i)=\lambda_C\bigl(b\tau(c^i)\bigr),
+ \qquad b\in\mathcal B,\quad 0\le i<k.
+\]
+Invert the monic Frobenius pairing separately for each $i$.
+Its total coefficient volume is $Rk$.  This reconstructs the
+desired elements of $C$; no enumeration of unknown components and
+no $R$ separate projections is involved.
+\end{proof}
+
+\paragraph{Closure use.}
+For $\tau(u)=\namedop{Tr}_{D/C}(\delta u)$, its values on
+$1,Z,\ldots,Z^{m-1}$ come from the retained monic trace contraction
+in quasi-linear time.  The relative moments in the proposition
+replace the Brent--Kung transpose in
+Lemma~\ref{lem:bit-refinement163}; the same Vandermonde inversion,
+uniformity tests, no-wrap argument and genuine-split amortization
+then apply with per-mask cost $(qm^2)^{1+\epsilon}L^{1+o(1)}$.
+
+\paragraph{Characteristic and field construction.}
+The explicit grid condition is
+Equation~\ref{eq:triangular-grid163}.  In the closure applications,
+every individual triangular degree is at most $q$ and the outer
+volume is $O(q^4)$.  Choosing the fixed digit-segmentation accuracy
+at most $1/16$ bounds each grid axis by $C_\epsilon q^{5/4}$.
+The active condition $p>CB^4$ therefore supplies the grids for all
+sufficiently large $q$; finitely bounded $q$ use classical
+composition/projection with a constant depending on $\epsilon$.
+No auxiliary extension or unknown field factor is constructed.
+
+
+\section{Valency-sensitive contraction by restriction and relative trace}
+\label{sec:valency-contraction163}
+
+The fixed-depth composition and power-projection algorithms used below
+are the direct algorithms of Poteaux--Schost, \emph{Modular composition
+modulo triangular sets and applications}, Section~3, Theorems~4 and~5
+(author text dated 27 October 2010,
+\url{https://cs.uwaterloo.ca/~eschost/publications/mulmodcomp.pdf}).
+They are applied over the scalar field $\mathbb F_p$ to the full
+represented triangular set. No unknown component is used as a base
+field, and no random primitive-element conversion or change-of-order
+algorithm is invoked. For any fixed number of variables and every
+$\epsilon>0$, the separately audited scalar-field interface costs
+$O_\epsilon((N+E)^{1+\epsilon}L^{1+o(1)})$ for quotient rank $N$
+and outer coefficient/output volume $E$. Throughout this section,
+these calls satisfy that interface's explicit interpolation-grid
+hypothesis, or use its classical bounded-size fallback. The hypothesis
+is automatic for the actual chart family in the large-characteristic
+branch, as explained below; it is not inferred from $p>N$ alone.
+Unequal outer degree bounds of fixed arity may be converted to equal
+bounds by digit segmentation; the arbitrarily small power overhead
+is absorbed into $\epsilon$.
+
+The main contraction below needs only modular composition: it restricts
+the already supplied second indicator to the smaller first neighbour
+algebra and takes a relative trace. The following zero-indicator lemma
+is an optional alternative when one instead works from two neighbour
+polynomials; it is not a dependency of the main contraction.
+
+\begin{lemma}[An optional simultaneous zero indicator without decomposition]
+\label{lem:global-zero163}
+Let $E$ be a split finite etale $\mathbb F_p$-algebra of rank $N$,
+represented by a monic triangular set of fixed depth, and let
+$\beta\in E$. Assume the fixed-depth composition and power-projection
+interface just specified is available for quotient rank $N$ and outer
+volume $N+1$. If $p>N$, the idempotent $h\in E$ whose value is
+one exactly where $\beta$ vanishes can be computed deterministically
+in $O_\epsilon(N^{1+\epsilon}L^{1+o(1)})$ bits. Independently of
+the inequality $p>N$, retained fixed-depth multiplication gives
+the bound $\widetilde O(NL^2)$ for this same task.
+\end{lemma}
+\begin{proof}
+Construct the coordinate vector of the scalar trace functional
+$\namedop{Tr}_{E/\mathbb F_p}$ using iterated monic traces.
+This costs $\widetilde O(N)$ scalar operations: each stage is a
+linear contraction by the known monic power sums, and transposing
+these fixed linear contractions gives their coordinate functional.
+Apply fixed-depth power projection to obtain
+\[
+ s_j=\namedop{Tr}_{E/\mathbb F_p}(\beta^j),
+                      \qquad 1\le j\le N.
+\]
+Their total cost is $O_\epsilon(N^{1+\epsilon}L^{1+o(1)})$.
+Newton identities recover the characteristic polynomial
+$\chi_\beta(U)$ in $\widetilde O(NL)$ bits: explicitly its reverse
+is
+\[
+ \exp\left(-\sum_{j=1}^N\frac{s_j}{j}V^j\right)
+                         \pmod {V^{N+1}}.
+\]
+All denominators are units since $p>N$.
+
+Remove the exact power of $U$ from this scalar polynomial,
+writing $\chi_\beta(U)=U^t g(U)$ with $g(0)\ne0$, and put
+\[
+                         h=\frac{g(\beta)}{g(0)}.
+\]
+One fixed-depth composition computes $h$ at the same cost.
+Since $E$ is split and reduced, its characteristic polynomial is
+$\prod_{\xi}(U-\beta(\xi))$. On a component where $\beta=0$,
+the displayed value is one. On any other component, its value is
+zero because that nonzero value is a root of $g$. Repeated nonzero
+values cause no difficulty. This includes $t=0$, where $h=0$,
+and $t=N$, where $g=1$ and $h=1$. No nonconstant coefficient is
+inverted, and no triangular branch is split or discarded.
+
+For the alternative bound, all component values lie in
+$\mathbb F_p$, so simply compute
+\[
+                              h=1-\beta^{p-1}.
+\]
+Binary powering needs $O(L)$ multiplications in the rank-$N$
+fixed-depth algebra, proving the asserted $\widetilde O(NL^2)$
+cost. This fallback does not depend on power projection or Newton
+identities.
+\end{proof}
+
+\begin{proposition}[A valency-sensitive matrix contraction]
+\label{prop:valency-product163}
+Over a rank-$q$ first-mark algebra, let the source, middle and
+target fibres all have size $m$. Suppose $A$ and $B$ are represented
+$0,1$ relation masks with uniform row and column degrees $a,b>0$,
+and their monic row and column neighbour polynomials are supplied.
+Put $v=\min(a,b)$ and $D=qm^2$. Assume the fixed-depth scalar
+composition interface stated above, including its grid condition, and
+let $p>m$. Their ordinary
+matrix product, represented as the simultaneous integer-valued
+function
+\[
+        P(y,z)=\sum_t A(y,t)B(t,z),
+\]
+can be computed in
+\[
+                O_\epsilon((Dv)^{1+\epsilon}L^{1+o(1)})
+\]
+bits. No characteristic-polynomial computation, power projection,
+mixed pivot, or gluing of dynamically split chart components is
+needed for this contraction.
+\end{proposition}
+\begin{proof}
+Assume first that $a\le b$. Let $R$ be the rank-$D$ source/target
+rectangle algebra and let
+\[
+ F_A(y,T)=\prod_{t:A(y,t)=1}(T-t)
+\]
+denote the supplied monic row-neighbour polynomial of degree $a$
+in $T$. This product describes the proof coordinates; the algorithm
+uses its polynomial normal form.
+Adjoin $T$ by the equation $F_A(y,T)=0$, giving
+\[
+                    E=R[T]/F_A(y,T),\qquad [E:\mathbb F_p]=Da.
+\]
+The equation is monic and squarefree in every component, because
+the selected neighbours are distinct middle roots. Thus $E$ is
+a split algebra of fixed depth, one level beyond $R$.
+
+Evaluate the already represented indicator polynomial $B(x,T,z)$
+in $E$, obtaining $\widetilde B$. As a scalar polynomial in the
+first mark, middle coordinate and target coordinate, its coefficient
+volume is $qm^2=D$. Fixed-arity modular composition in the full
+triangular set therefore computes $\widetilde B$ in
+$O_\epsilon((Da)^{1+\epsilon}L^{1+o(1)})$ bits. In particular,
+this input is not expanded into $m$ arbitrary rank-$D$ coefficients
+and reduced by a degree-$a$ Euclidean division. The equation $F_A$
+selects actual roots of the original middle-fibre polynomial, so
+$\widetilde B$ remains a $0,1$ indicator in every component of $E$.
+
+Apply the monic relative trace. Componentwise this gives
+\[
+ \namedop{Tr}_{E/R}(\widetilde B)(y,z)
+   =\sum_{t:A(y,t)=1}B(t,z)
+   =\sum_t A(y,t)B(t,z)=P(y,z).
+\]
+The trace costs $\widetilde O(DaL)$ and the output occupies $D$
+coefficients. Its values are ordinary integers between zero and
+$a$ when $p>a$, as in the large-characteristic branch.
+
+If $b<a$, attach $T$ by the column neighbour polynomial of $B$
+instead, and restrict the original indicator $A(x,y,T)$ to that
+algebra. Exchanging the independently
+adjoined source and target coordinates is a coefficient-array
+permutation, not a general change of triangular-variable order.
+This gives the bound with $v=\min(a,b)$. Every component is retained
+through restriction and trace; there is no dynamic-evaluation
+gluing assumption.
+\end{proof}
+
+\paragraph{Optional neighbour-polynomial version.}
+If one instead forms the degree-$b$ column-neighbour polynomial
+$G_B(z,T)$, its input volume is $O(qm(b+1))=O(D)$. Composing it
+into $E$ and applying Lemma~\ref{lem:global-zero163} gives the same
+restricted indicator, since $G_B(z,t)=0$ exactly when $B(t,z)=1$.
+Its relative trace gives the same product. The Newton implementation
+needs $p>Da$ and the power-projection interface; the Fermat
+implementation adds $\widetilde O(DaL^2)$ instead. This supplies
+an independently checked alternative to direct indicator restriction,
+without a mixed-pivot gcd algorithm.
+
+\paragraph{Characteristic and cumulative scope.}
+The maximum temporary rank is
+$Dv=qm^2v\le qm^3<q^4$. The main contraction needs only $p>m$
+for its integer interpretation. The already proved global
+large-characteristic cutoff $p>CB^4$ also covers the optional
+Newton divisions.
+Every individual triangular degree is at most $q$, and the outer
+volume is $O(q^4)$. The separately audited digit-segmentation
+construction needs an interpolation grid of size at most
+$C_\epsilon q^{5/4}$ in each variable. The same cutoff supplies
+these grids for all sufficiently large $q$; finitely bounded $q$
+are handled by classical composition and projection, with a constant
+depending on $\epsilon$. Thus the cutoff exponent does not increase.
+The optional Fermat-indicator version does not need this rank
+inequality and gives an independent $L^2$ fallback for the
+neighbour-polynomial formulation.
+
+If the historical-mask policy retains the smaller uniform child
+at each proper split, the separately proved valency ledger gives
+at most $m$ historical masks and total historical valency
+$O(m\log m)$ per rectangle. Hence the sum of $\min(a,b)$ over
+compatible historical pairs on one source/middle/target triple
+is $O(m^2\log m)$. Summing the displayed contraction tariff over
+$s^3$ triples costs
+\[
+ O_\epsilon(q^{1+\epsilon}s^3m^{4+\epsilon}L^{1+o(1)})
+       \subseteq O_\epsilon(q^{5+\epsilon}L^{1+o(1)})
+       \qquad(sm=q-1),
+\]
+after renaming the arbitrary positive $\epsilon$; the alternative
+adds $\widetilde O(qs^3m^4L^2)\subseteq\widetilde O(q^5L^2)$.
+Contraction is one part of coherent closure: a complete fifth-power
+closure theorem must also use and price its accelerated mask-refinement
+routine, initialization, neighbour-polynomial construction, transposes,
+and genuine externally supplied cuts. No conclusion about universal
+primary construction follows from this contraction lemma alone. The
+factor $L^{o(1)}$ is retained here, rather than replaced silently by
+a fixed polylogarithm. It is absorbed into the arbitrary positive
+epsilon in the global $B^{5+\epsilon}$ tariff.
+
+
+\section{Valency-weighted cumulative closure}
+\label{sec:valency-closure163}
+
+\begin{lemma}[Small-child historical bases]
+\label{lem:small-child-history163}
+Consider one rectangle between equal fibres of size $m$.  Suppose
+each current nonempty atom is a $0,1$ mask of uniform positive row
+and column degree, and the atoms partition the rectangle.  Retain
+the initial atoms as historical masks.  Whenever an atom of degree
+$d$ splits into degrees $a,d-a$, append only a child of smaller
+degree, retaining the historical parent representation.  Then the
+historical masks span the current atom space, their number is at
+most $m$, and their degrees satisfy
+\[
+ \sum_{H\text{ historical}}d_H
+ \le m+\frac m2\log_2m.
+\]
+This is independent of the order and origin of the genuine splits.
+\end{lemma}
+\begin{proof}
+The other child is the old atom minus the appended child, so the
+span assertion is preserved.  Each proper split increases the
+partition dimension and the historical list length by exactly one.
+Positive integral degrees summing to $m$ allow at most $m$ atoms.
+
+For the degree sum, attach potential $d\log_2d$ to an atom of
+degree $d$.  If $a\le d/2$, the potential drop on a split is
+$dH_2(a/d)\ge2a$, using the concavity of binary entropy on
+$[0,1/2]$ and its endpoint values.  The initial potential is at
+most $m\log_2m$, and the final potential is nonnegative.  Thus the
+sum of the degrees of all appended children is at most
+$(m/2)\log_2m$.  The initial atoms have total degree $m$.
+\end{proof}
+
+\begin{lemma}[Weighted compatible-pair bound]
+\label{lem:weighted-pairs163}
+For any two historical lists belonging to rectangles with a common
+middle fibre, the construction above gives
+\[
+ \sum_{A,B}\min(d_A,d_B)
+ \le m^2\left(1+\frac12\log_2m\right).
+\]
+Consequently this bound applies to all products ever placed on an
+adaptive retained historical queue.
+\end{lemma}
+\begin{proof}
+There are at most $m$ masks in the second list, and
+$\min(d_A,d_B)\le d_A$.  Sum first over the second list and then
+use Lemma~\ref{lem:small-child-history163}.  The same argument may
+be made with the lists reversed.  The adaptive queue is a subset
+of the Cartesian product of the final historical lists, so no
+advance knowledge of those lists is required.
+\end{proof}
+
+\paragraph{Neighbour-polynomial preparation.}
+For a historical mask $A(y,t)$ of degree $a$, retain
+\[
+ F_A(y,T)=\prod_{t:A(y,t)=1}(T-t),
+\]
+and retain the analogous polynomial for its columns.  They are
+monic and squarefree in each split component.  Their first $a$
+Newton power sums are the contractions
+$\namedop{Tr}(A t^j)$, available together by one Hankel
+convolution.  Newton series reconstruction uses only the known
+prime-field inverses $1,\ldots,a$, valid for $p>m$, and costs
+$\widetilde O(qm^2L)$ per historical mask.  There are at most
+$s^2m$ historical masks, giving cumulative
+$\widetilde O(qs^2m^3L)\subseteq\widetilde O(q^4L)$ preparation.
+
+\begin{theorem}[Fifth-power cumulative inner closure]
+\label{thm:valency-closure163}
+In the fixed-depth tested split-monic model, with the standard
+initial outer colours and diagonals and $p>CB^4$, inner closure,
+including all genuine separately supplied cuts, has deterministic
+cost $O_\epsilon(q^{5+\epsilon}L^{1+o(1)})$ for $sm=q-1$.
+Ordinary outer closure has corresponding bound
+$O_\epsilon(q^{4+\epsilon}L^{1+o(1)})$.
+In particular the complete inner-closure component costs
+$O_\epsilon(B^{5+\epsilon})$.  This theorem makes no assertion
+that the independent geometric normalization or primary-table
+construction has the same exponent.
+\end{theorem}
+\begin{proof}
+Use Corollary~\ref{cor:triangular-power-tapes163} for scalar
+composition/projection and
+Proposition~\ref{prop:valency-product163} for contraction.  The
+latter gives per-product cost
+$(qm^2\min(d_A,d_B))^{1+\epsilon}L^{1+o(1)}$.
+Its maximum temporary rank is at most $q^4$; every individual
+triangular degree is at most $q$ and every outer volume is
+$O(q^4)$.  Thus the explicit grid condition is covered by the
+stated cutoff, with bounded-size classical fallbacks as specified
+in the interface proof.
+
+Use the smaller-child historical basis on every rectangle, and
+retain the queue across every refinement.  A completed product
+is constant on the partition at that time and remains constant
+under refinement.  When a new historical mask is appended, enqueue
+only its compatible products not already completed.  Bilinearity
+and the spanning property ensure that closing the historical
+products closes the current atom span.
+
+For each of the $s^3$ fibre triples,
+Lemma~\ref{lem:weighted-pairs163} bounds the total base contraction
+size by $O(qm^4\log m)$.  Each individual size is at most $qm^3$,
+which is at most $q^4$.  Thus the accuracy loss contributes at most
+$q^{4\epsilon}$, and the aggregate is
+\[
+ \widetilde O(q^{1+4\epsilon}s^3m^4L^{1+o(1)})
+ \subseteq q^{5+5\epsilon}L^{1+o(1)}.
+\]
+Rescale the fixed accuracy parameter.  Digit masks of each product
+and their relative trace tests cost
+$(qm^2)^{1+\epsilon}L^{1+o(1)}$ per product, absorbed because
+$\min(d_A,d_B)\ge1$.  The mask testing uses
+Proposition~\ref{prop:relative-projection163}, followed by the
+unchanged scalar Vandermonde inversion and no-wrap tests.
+
+Only genuine proper cuts append historical generators.  There are
+at most $s^2(m-1)$ such refinements.  Their coefficient movement,
+neighbour-polynomial preparation, standard initial masks and
+transpose formation fit the $q^{4+\epsilon}$ allowance.  A
+transposed historical mask is used to refine the opposite
+rectangle; only smaller children of its actual atom splits are
+appended there.  It is not appended as an independent redundant
+generator.  There are at most $s^2m$ such transpose tests, also
+within $q^{4+\epsilon}L^{1+o(1)}$.  Arbitrarily many externally
+supplied redundant candidates require an explicit input/testing
+charge and are not part of this bound.
+
+For outer closure, take coefficient rank one, one rectangle of
+size $q$, and replace $qm^2$ by $q^2$.  The weighted sum of
+compatible pair degrees is $O(q^2\log q)$, yielding
+$q^{4+\epsilon}L^{1+o(1)}$.
+\end{proof}
+
+\paragraph{Contraction mechanism.}
+For $a=\min(d_A,d_B)$ use the neighbour polynomial of the smaller
+side to form the monic split algebra $E$ of rank $qm^2a$ over
+$\mathbb F_p$.  Evaluate the already represented mask on the
+other side in $E$ by fixed-depth composition.  Its relative trace
+is exactly the desired middle-fibre intersection count, as proved
+in Proposition~\ref{prop:valency-product163}.
+No online rectangular
+matrix-multiplication batching is needed for the weighted sum.
+
+
+\section{A symbolic discriminant search in the Berlekamp algebra}
+\label{sec:berlekamp163}
+
+\begin{proposition}[Two fewer powers in the separating-element overhead]
+\label{prop:berlekamp163}
+Let $h\in\mathbb F_p[X]$ be square-free, monic, and of degree $m$,
+and let its Berlekamp algebra have dimension $b$.  Suppose $p>b^3$.
+Using the deterministic polynomial-matrix determinant and rank
+algorithms retained in the manuscript, one can replace the
+separating-element term $b^{\omega+4}L$ of
+Proposition~\ref{prop:berlekamp109} by $b^{\omega+2}L$.
+Consequently, apart from completely factoring one square-free split
+polynomial of degree $b$, complete recovery has bit cost
+\[
+ \boxed{\widetilde O\bigl(m^\omega L+m^2L^2+mb^2L+
+ b^{\omega+2}L\bigr).}
+\]
+Here $\omega>2$ is any retained admissible matrix exponent.
+\end{proposition}
+\begin{proof}
+The construction of the Berlekamp kernel, an ordered basis
+$b_0,\ldots,b_{b-1}$, and its multiplication table is unchanged.
+Its charge is
+$\widetilde O(m^\omega L+m^2L^2+mb^2L+b^4L)$.
+For $b>1$, choose the basis with $b_0=1$ and replace each other
+basis vector $b_j$ by
+$b_j-b^{-1}\namedop{Tr}(b_j)1$, where the trace is the
+trace of its multiplication matrix on the Berlekamp algebra.
+This gives a basis of $\mathbb F_p1\oplus\ker\namedop{Tr}$;
+the division by $b$ is legal.  Its cost fits the multiplication-table
+allowance.  No component character vanishes on the entire
+trace-zero subspace: otherwise it would be a multiple of the sum
+of all $b$ component characters, contrary to their independence.
+Consequently the polynomial component values introduced below
+are all nonconstant.
+Write $M_j\in\mathbb F_p^{b\times b}$ for multiplication by $b_j$
+in that basis, and introduce the symbolic multiplication matrix
+\[
+ M(T)=\sum_{j=0}^{b-1}T^jM_j,
+ \qquad F(T,Z)=\det(ZI_b-M(T)).
+\]
+The matrix entries have $T$-degree at most $b-1$;
+$F$ has $Z$-degree $b$ and $T$-degree at most $b(b-1)$.
+
+First compute $F(T,z)$ at $b+1$ distinct prime-field scalars $z$.
+Each is a univariate polynomial-matrix determinant of order $b$
+and entry degree at most $b-1$, costing
+$\widetilde O(b^{\omega+1})$ field operations by the retained
+deterministic algorithm of Labahn--Neiger--Zhou
+\cite{LabahnNeigerZhou107}.  The trace-zero basis normalization
+ensures that every component value is a nonconstant polynomial
+in $T$, so $F(T,z)$ is nonzero for every scalar $z$.
+Thus all these polynomial matrices are nonsingular, as required
+even by a determinant interface restricted to nonsingular inputs.
+Interpolation in $Z$, coefficient by coefficient in $T$, recovers
+all of $F$ in another $\widetilde O(b^3)$ field operations.
+The total for this step is $\widetilde O(b^{\omega+2})$.
+
+Now compute
+\[
+ \Delta(T)=\namedop{Res}_Z(F(T,Z),\partial_ZF(T,Z)).
+\]
+The Sylvester matrix has order $2b-1$ and entries of $T$-degree
+at most $b(b-1)$.  Its deterministic polynomial determinant has
+cost $\widetilde O(b^{\omega+2})$ field operations, including
+input and output movement.  It is nonsingular by the nonzero
+discriminant argument which follows.
+
+For correctness, identify the Berlekamp algebra abstractly with
+$\mathbb F_p^b$, without supplying that identification to the
+algorithm.  Its distinct coordinate characters $\chi_1,\ldots,\chi_b$
+give
+\[
+ F(T,Z)=\prod_{i=1}^{b}\left(Z-v_i(T)\right),
+ \qquad v_i(T)=\sum_{j<b}T^j\chi_i(b_j).
+\]
+For $i\ne k$, the polynomial $v_i-v_k$ is nonzero: otherwise the
+characters would agree on a basis.  Therefore, up to the harmless
+resultant sign,
+\[
+ \Delta(T)=\prod_{i<k}(v_i(T)-v_k(T))^2\ne0,
+ \qquad \deg\Delta\le b(b-1)^2<b^3\quad(b>1).
+\]
+Evaluate $\Delta$ by a product/remainder tree on
+$0,1,\ldots,b(b-1)^2$.  These are distinct since $p>b^3$.
+At least one value is nonzero, and all evaluations together cost
+$\widetilde O(b^3)$ field operations.  Choose the first successful
+scalar $t$, specialize $F(t,Z)$, and form $v=\sum t^jb_j$.
+The polynomial $F(t,Z)$ is monic, square-free, and completely split;
+its $b$ distinct roots are precisely the component values of $v$.
+Thus the recovery gcds after its complete factorization are exactly
+those of Proposition~\ref{prop:berlekamp109}.
+
+Every symbolic coefficient, interpolation table, and Sylvester
+matrix fits within the stated polynomial-matrix operation bounds;
+the symbolic polynomial itself has only $O(b^3)$ coefficients.
+The retained $b^4L$ multiplication-table term is dominated by
+$b^{\omega+2}L$ because $\omega>2$.  This proves the result.
+The case $b=1$ returns the irreducible polynomial immediately.
+\end{proof}
+
+\paragraph{Use in a fifth-power target.}
+With $\omega=9/4+\varepsilon$, this preprocessing term has degree
+exponent $17/4+\varepsilon<5$.  It is independent of the unresolved
+primary-table construction and of the later geometric splitting
+tariff.  The existing full arithmetic maximum is therefore not
+replaced by $17/4$; only this separately charged overhead is reduced.
+
+
+\section{Reducing the characteristic cutoff}
+\label{sec:cutoff163}
+
+\paragraph{Exact inherited source.}
+The relevant bounds can be read directly from the individual steps. The earlier implementation lists its largest individual
+prime-subfield search as $O(B^4)$, its two trace interpolation axes
+as $O(B^3)$ and $O(B^2)$, the Berlekamp separator as $O(B^3)$,
+and the norm-solver root searches as $O(B^4)$.  It also records the
+source norm condition
+$(N+2D_G+1)^2=O(B^4)$ and explicitly states that the polynomial
+basis algorithms introduce no further characteristic restriction.
+The final use of $p>CB^8$ is therefore stronger than the inequalities
+proved there: that proof already permits $p>CB^4$.
+
+\begin{proposition}[Fourth-power cutoff for the active implementation]
+\label{prop:cutoff163}
+For the active the square-tariff construction supplied-table algorithm using the direct
+bounded-relation norm solver and the finite uniform representatives,
+the characteristic restriction can be replaced by
+\[
+ p>CB^4,\qquad B=20+(n+1)(L+1),
+\]
+after increasing the fixed constant $C$.  The complementary
+small-characteristic branch has deterministic bit cost
+$O_\varepsilon(B^{4+\varepsilon})$ by the retained Shoup bound.
+This statement concerns the active primitives listed below; it does
+not lower the hypotheses of every archived alternative algorithm.
+\end{proposition}
+\begin{proof}
+The inherited scalar-search and norm-correctness requirements are
+covered by the exact source proof just described.  We audit the
+later active operations separately, rather than replacing every
+appearance of a characteristic bound mechanically.  Write $N\le n$
+for a scalar geometric degree and $\ell\le N$ for its cover prime.
+All represented base ranks are paid as before; a nonuniform zero
+test gives a lower split, so a simultaneous search need not avoid
+the union of bad loci in every unknown component.
+
+\begin{center}
+\begin{tabular}{p{.34\linewidth}p{.54\linewidth}}
+Active operation & Required bound and reason\\
+\hline
+Cyclic norm correctness & The normalized target has
+$D_G=O(\ell N)$, so the source inequality
+$(N+2D_G+1)^2=O(\ell^2N^2)$ is $O(n^4)$.\\
+Short ideal frames, residue equations, and bounded norm relations &
+The normalized polynomial blocks have degree $<N$, true caps $<N$,
+and modulus determinant degree $O(\ell^2N)$.
+Their shift, relation, and rank algorithms work over arbitrary
+fields.  Taylor shifts and explicit leading-coefficient divisions
+require only integers within these bounds to be invertible.\\
+Uniform finite representatives and class operations &
+Individual finite degrees are $O(\ell N)$; norms and scalar
+support grids use these polynomial degrees.  Orbit partial sums
+and short-witness adapters use the conservative bound
+$O(\ell^2N)$ for integer multiplicities and scalar lookups.
+The older root-search bound $O(\ell^2N^2)$ remains sufficient.\\
+Batch sum of the actual final lifts &
+The family size is $M=N$, and each divisor degree is
+$D=O(\ell N)$.  The new no-wrap and multiplicity hypothesis is
+$p>MD=O(\ell N^2)$; all resulting support/interpolation degrees
+have that order or a smaller one.\\
+Berlekamp separating element &
+The retained requirement is $p>b^3$, with $b\le n$.
+The symbolic discriminant method also uses at most $b^3$ distinct
+parameters and divides only by nonzero integers at most $b$.\\
+Coherent closure, rotation, and moving charts &
+Their integer neighbor/intersection counts are at most $q^2$.
+The fixed-depth pair-image tensors have rank at most $q^4$;
+even a conservative requirement to invert every integer up to
+that rank is covered by $Cn^4$.
+Unit tests and ordinary dense polynomial arithmetic create no
+new restriction on the characteristic.\\
+Primary digits and extension fields &
+Only indices $r\le n$ need be prime to $p$.
+Extension degrees and long integer exponents affect cost, not
+the number of available distinct prime-field scalars.
+Auxiliary primes are not required to be smaller than $p$.\\
+\end{tabular}
+\end{center}
+
+The finite/divisor rows use exactly
+Theorem~\ref{thm:coefficient121},
+Theorem~\ref{thm:direct116},
+Theorem~\ref{thm:finite-output121},
+Corollary~\ref{cor:uniform-division121},
+Theorem~\ref{thm:postnorm116},
+the actual sum contract checked in
+Proposition~\ref{prop:batch-contract157}, and the moving-map construction scalar
+ideal algorithms.  Their proofs replace the older expanded
+divisors by degree-controlled finite representatives; no expanded
+correcting rational function is interpolated.  Correcting-circuit
+valuations are ordinary integers with their existing bit costs,
+not prime-subfield values requiring distinct scalar encodings.
+The newer coherent and lifting arguments require the displayed
+no-wrap bounds but no enlarged scalar grid.  Thus every listed
+requirement is strict once $p>CB^4$.  Any finitely many excluded
+matrix-specialization characteristics are absorbed by increasing
+$C$, exactly as in the inherited proof.
+
+For $p\le CB^4$, the retained independent Shoup algorithm takes
+$n^{2+o(1)}p^{1/2}(\log p)^2$ field operations, with an additional
+$\widetilde O(L)$ bit cost per operation.
+Here $p^{1/2}\le\sqrt C B^2$ and $L=O(\log B)$.
+Therefore its total is
+$\widetilde O(n^{2+o(1)}B^2)=O_\varepsilon(B^{4+\varepsilon})$.
+\end{proof}
+
+\paragraph{Scope of the gain.}
+The cutoff reduction does not improve the present maximum, which
+comes from the primary construction and the larger arithmetic norm
+rows.  It does remove the formerly retained sixth-power
+small-characteristic allowance from the path to $k=5$.
+
+
+% Linnik--CRT density argument. No universal exponent improvement claimed.
+\section{Valuation eligibility permits one-prime menus at large indices}
+\label{sec:density-eligibility163}
+
+\paragraph{Scope.}
+The primary table need not search for an auxiliary prime at an odd index
+$r$ when $b_r=v_r(p^{e_r}-1)=1$, where $e_r=\namedop{ord}_r(p)$.
+The inherited subgroup-chain construction first gives $K_r$ and
+$\zeta_r$ using only primary entries at primes dividing $r-1$; then
+$\zeta_r$ already generates the full $r$-primary subgroup. This remains
+true when $e_r=1$. Consequently the argument below needs no new analytic
+input beyond the Linnik-five theorem used in the square-tariff construction, and it does not need
+the rational Dirichlet GRH easy-entry construction. A single ordinary
+long menu handles the binary entry. The retained complete fallback and
+the supplied-table arithmetic exponent $A$ remain unchanged.
+
+Write $P=2^L$, $H=\log P=L\log2$, with natural logarithms unless a
+base is displayed. All menu lists below are functions only of $(L,r)$.
+The choice of whether an input characteristic needs a list is a separate
+explicit congruence test.
+
+\begin{lemma}[The valuation eligibility classes]
+\label{lem:eligibility163}
+Let $r$ be an odd prime and $r\nmid p$. Then
+\[
+ v_r(p^{r-1}-1)=v_r(p^{e_r}-1).
+\]
+In particular the condition $b_r>1$ is equivalent to
+\[
+                 p^{r-1}\equiv1\pmod{r^2}.
+ \tag{E}\label{eq:eligibility163}
+\]
+There are exactly $r-1$ residue classes modulo $r^2$ satisfying
+\eqref{eq:eligibility163}. Requiring also $e_r>1$ leaves exactly
+$r-2$ classes.
+\end{lemma}
+\begin{proof}
+The integer $(r-1)/e_r$ is coprime to $r$, so the valuation equality
+follows from lifting the exponent applied to $(p^{e_r})^{(r-1)/e_r}-1$.
+Alternatively, expand this power modulo $r^2$ for the equivalence.
+Every nonzero residue modulo $r$ is a root of $X^{r-1}-1$, and its
+derivative $(r-1)X^{r-2}$ is nonzero modulo $r$. It therefore has
+exactly one lift to a root modulo $r^2$. No multiple of $r$ is a root.
+The unique lift of the residue $1$ is $1$ itself; this is the unique
+eligible class having $e_r=1$.
+\end{proof}
+
+\begin{lemma}[Joint failure and eligibility count]
+\label{lem:eligible-crt163}
+Let $r$ be odd, and let $h_1,\ldots,h_J$ be distinct primes satisfying
+$h_j\equiv1\pmod{12r}$, with $J\ge1$. Put $M=\prod_{j\le J}h_j$.
+The number of integers $p$ in any interval of length at most $P$
+satisfying \eqref{eq:eligibility163} and
+\[
+              p^{(h_j-1)/r}\equiv1\pmod{h_j}
+              \qquad(1\le j\le J)
+\]
+is at most
+\[
+ \boxed{\displaystyle
+  \frac{P}{r^{J+1}}+M r^{1-J}.}
+ \tag{C}\label{eq:eligible-crt163}
+\]
+No bound on $M$ relative to $P$ is needed.
+\end{lemma}
+\begin{proof}
+The failure classes modulo $M$ have cardinality
+$\varphi(M)/r^J$, as in Lemma~\ref{lem:menus162}. Since $r^2$ and
+$M$ are coprime, the joint conditions occupy exactly
+\[
+        (r-1)\varphi(M)/r^J
+\]
+classes modulo $r^2M$. Each class contains at most $P/(r^2M)+1$
+integers of the interval. Thus the count is at most
+\[
+ \frac{P(r-1)\varphi(M)}{r^{J+2}M}
+ +\frac{(r-1)\varphi(M)}{r^J}
+ \le \frac{P}{r^{J+1}}+M r^{1-J}.
+\]
+In particular, eligibility and the failure tests have been counted
+jointly by CRT; no independence assumption about prime inputs is used.
+\end{proof}
+
+\begin{theorem}[An all-index exceptional set with cutoff exponent above six]
+\label{thm:eligible-density163}
+Fix $\tau>6$ and put $R=\lfloor P^{1/\tau}\rfloor$. Define the
+integer-computable quantities
+\[
+ D_r(L)=\left\lceil\log_2(2rL)\right\rceil,\qquad
+ J_r(L)=\max\left\{1,
+       \left\lfloor\frac{L}{100D_r(L)}\right\rfloor\right\}
+       \quad(r\text{ odd}),
+\]
+and use
+\[
+ J_2(L)=\max\left\{2,
+       \left\lfloor\frac{L}{100D_2(L)}\right\rfloor\right\}
+\]
+for the binary index. At each index the list consists of the first
+$J_r(L)$ primes congruent to $1$ modulo $12r$.
+
+For all sufficiently large $L$, every prime in these lists for $r\le R$
+is below $P/2$. Let $\mathcal E_L$ consist of the integers in $(P/2,P]$
+which either fail every binary-menu test or, for at least one odd prime
+$r\le R$, satisfy \eqref{eq:eligibility163} and fail every test in that
+index's list. There is an absolute $\kappa>0$ such that
+\[
+ \#\mathcal E_L
+ =O_\tau\left(P\exp\left(-\kappa\frac{H}{\log H}\right)\right).
+ \tag{D}\label{eq:eligible-density163}
+\]
+The threshold may depend on the fixed $\tau$ and on the absolute
+Linnik constant. The estimate counts all integers and hence also prime
+characteristics.
+\end{theorem}
+\begin{proof}
+Write $c=1/100$. The exact Linnik endpoint from
+Lemma~\ref{lem:menus162} is $h_{J_r}\le C(rJ_r)^5$ for an absolute
+$C$. For odd $r$ with $J_r\ge2$, the maximum in its definition does
+not bind, so $J_r\le L/(100D_r)\le L$. For all sufficiently large
+$L$, uniformly in $r$,
+\[
+ \begin{split}
+ \log M_r
+ &\le J_r\bigl(\log C+5\log(rJ_r)\bigr)\\
+ &\le6J_r\log(2rL)
+ \le6cH.
+ \end{split}
+\]
+Thus $M_r\le P^{6c}=P^{0.06}<P/2$. If $J_r=1$, then
+$M_r=h_1\le Cr^5\le CP^{5/\tau}<P/2$. The binary menu also
+satisfies $M_2\le P^{0.06}<P/2$ once $L$ is large, since its
+untruncated length tends to infinity. These facts in particular exclude
+$h_j=p$ throughout the dyadic interval.
+
+The product-error terms in \eqref{eq:eligible-crt163} satisfy
+\[
+ \sum_{\substack{r\le R\\J_r=1}}M_r
+       =O\left(\sum_{m\le R}m^5\right)=O(R^6),
+\]
+and, using $r^{1-J_r}\le r^{-1}$ when $J_r\ge2$,
+\[
+ \sum_{\substack{r\le R\\J_r\ge2}}M_r r^{1-J_r}
+       \le P^{0.06}\sum_{m\le R}\frac1m
+       =O(P^{0.06}\log(2R)).
+ \tag{R}\label{eq:eligible-remainders163}
+\]
+Replacing prime indices by integers only increases these bounds.
+
+For completeness, the main-term sum is small uniformly in $R$.
+The integer implementation gives
+\[
+ J_r+1>\frac{L}{100D_r}
+       >\frac{cH}{\log(8rH)}
+\]
+for all sufficiently large $H$, since
+$D_r\log2<\log(4rL)<\log(8rH)$. For $r\ge3$, the function
+$\log r/\log(8rH)$ is increasing in $r$. Hence
+\[
+ r^{-(J_r+1)}
+ \le \exp\left(-\frac{cH\log3}{\log(24H)}\right).
+\]
+Choose $\eta=c\log3/8$ and split the sum at
+$T=\exp(\eta H/\log H)$. As $\log(24H)\le2\log H$ for large
+$H$, the terms with $r\le T$ sum to at most
+\[
+ T\exp\left(-\frac{c\log3}{2}\frac{H}{\log H}\right)
+ =\exp\left(-\frac{3c\log3}{8}\frac{H}{\log H}\right).
+\]
+For $r>T$, use only $J_r\ge1$:
+\[
+ \sum_{r>T}r^{-(J_r+1)}
+ \le\sum_{m>T}m^{-2}=O(T^{-1}).
+\]
+Thus the total main term in \eqref{eq:eligible-crt163} is
+$O(P\exp(-\eta H/\log H))$.
+
+For the binary entry the ordinary the square-tariff construction CRT bound is
+$(P+M_2)2^{-J_2}$. Here
+$J_2>cH/\log(16H)-1$, so this too is
+$O(P\exp(-\eta_2H/\log H))$ for an absolute $\eta_2>0$.
+Finally $R^6\le P^{6/\tau}$, and $6/\tau<1$.
+Both remainders in \eqref{eq:eligible-remainders163} are therefore
+absorbed into \eqref{eq:eligible-density163} after reducing its absolute
+exponential constant. This proves the theorem.
+\end{proof}
+
+\begin{corollary}[All degrees with a seventh-power menu cutoff]
+\label{cor:eligible-alldegrees163}
+Relative to the retained factoring foundations, there is a fixed
+deterministic algorithm with the following property. Outside
+\[
+ O\left(2^L\exp\left(-c_*L/\log(2L)\right)\right)
+\]
+prime characteristics in each sufficiently large dyadic interval,
+every nonzero dense polynomial of every degree over $\mathbb F_p$ is
+factored in $O_\varepsilon(B^{A+\varepsilon})$ bit operations, where
+$B=20+(n+1)(L+1)$ and $A$ is either exponent in
+Theorem~\ref{thm:arithmetic163}, with its declared matrix interface.
+In particular one fixed sufficiently small positive loss gives
+$O(B^7)$. The small-characteristic branch need only use
+$p\le CB^7$, and has cost $O_\varepsilon(B^{11/2+\varepsilon})$.
+The retained $O_\varepsilon(B^{8+\varepsilon})$ worst-case fallback
+still applies to every input.
+\end{corollary}
+\begin{proof}
+Choose $\tau=7$ in Theorem~\ref{thm:eligible-density163}. If
+$p\le CB^7$, use the retained Shoup branch. Its tariff is
+$\widetilde O(n^{2+o(1)}\sqrt p\,L^3)$; here $L=O(\log B)$,
+so its bit bound is $O_\varepsilon(B^{11/2+\varepsilon})$.
+Otherwise $p>CB^7$ implies the active large-characteristic restriction
+$p>CB^4$ of Proposition~\ref{prop:cutoff163}. All needed primary indices are at most
+$n\le R$, after taking $C\ge1$.
+
+On the actual input construct only the required table through $n$
+(or its full dependency closure), in increasing prime order. For the
+binary entry run the specified long menu. For an odd entry $r$, test
+\eqref{eq:eligibility163}, construct $K_r,\zeta_r$ by the inherited
+subgroup chain using already completed smaller prime entries, and
+proceed as follows. If eligibility fails, then $b_r=1$ and set
+$\omega_r=\zeta_r$. If eligibility holds, run its fixed short list
+and use its first successful auxiliary prime to construct the retained
+period field and full primary generator. Outside $\mathcal E_L$ every
+list that is needed succeeds. This induction uses no geometric
+factorization call or unsupplied primary entry.
+
+Computing $p\bmod r^2$ and its $(r-1)$st power costs
+$\widetilde O(L)$ per tested index under $p>n$, and at most
+$\widetilde O(nL)$ in total; batching may reduce this further but is
+unnecessary. The field construction, integer valuations, smaller-index
+dependencies and period arithmetic retain the complete charges of
+Lemma~\ref{lem:menus162}. With $J=\max J_r=O(L)$, the successful
+table and all menu attempts cost
+\[
+ \widetilde O\bigl(n^5J^5+n^4J^{5/2}+n^5L+n^4L^2+nL+L^2\bigr)
+       =\widetilde O(B^5).
+\]
+Apply the supplied-table arithmetic theorem and the retained reduction
+to split scalar inputs. Since $11/2<A<7$, its exponent dominates both
+the table and the small-characteristic branch. The exceptional set
+was defined for all $r\le R$ using only the dyadic $L$, so the same
+set works simultaneously for every polynomial and every degree.
+No lists through $R$ are actually enumerated unless requested by the
+input degree. Bounded $L$ is absorbed by the finitely many
+small-characteristic algorithms.
+
+If any needed menu fails, invoke the retained complete primary search.
+The additional congruence tests and short scans fit below its existing
+worst-case bound. Thus failure affects the running time, not correctness.
+\end{proof}
+
+\paragraph{What is new and what remains open.}
+The square-tariff construction all-degree count used ordinary failure classes at every index,
+forced $J_r\ge2$, and had product remainder $O(R^9)$, leading to the
+choice $\tau=19/2$. The extra valuation congruence yields the main
+factor $r^{-(J_r+1)}$, permits $J_r=1$, and replaces that remainder
+by $O(R^6)$; the $J_r\ge2$ remainder is only
+$O(P^{0.06}\log(2R))$. Together with Proposition~\ref{prop:cutoff163}, the choice $\tau=7$
+reduces the small-characteristic allowance in this density theorem
+from $B^{27/4+\varepsilon}$ to $B^{11/2+\varepsilon}$. It does not improve the retained
+arithmetic exponent $A$, the order of the stated density bound, or the
+universal worst-case exponent. In particular the already proved
+infinite short-menu exceptional family is consistent with this result.
+
+If one elects to use the retained rational-Dirichlet easy-entry routine,
+one may test menus only at odd $r$ with $e_r>1,b_r>1$; the exact CRT
+count then has $r-2$ in place of $r-1$. The theorem above deliberately
+does not require that optional input.
+
+
+% All results below use only elementary algebra and the Linnik-five input
+\section{Primary construction: adversarial menus and a concrete lift problem}
+\label{sec:primary-descent163}
+
+The square-tariff construction arithmetic exponent is below seven, but the worst-case primary
+construction remains separate. The results here strengthen the obstruction
+for the particular short menus and give an exact algebraic form of one
+important remaining lift. They do not furnish a faster general primary
+construction or establish universal integer seven.
+
+\subsection{An unconditional adversarial-characteristic construction}
+
+\begin{proposition}[Finite menus can be defeated with a controlled characteristic]
+\label{prop:adversarial-menu163}
+Fix an odd prime $r$ and an integer $a\ge2$. Let $\mathcal S$ be any
+finite set of distinct primes $h\ne r$ with $h\equiv1\pmod r$, and put
+$M=\prod_{h\in\mathcal S}h$. There is a prime $p$ such that
+\[
+ p\equiv1\pmod M,\qquad p\equiv-1+r^a\pmod{r^{a+1}},
+ \qquad M<p\le C(Mr^{a+1})^5,
+\]
+where $C$ is the absolute constant from the Linnik exponent-five theorem
+already used in the square-tariff construction \cite{Xylouris163}. Consequently
+\[
+ \namedop{ord}_r(p)=2,\qquad v_r(p^2-1)=a,
+ \qquad p^{(h-1)/r}\equiv1\pmod h\quad(h\in\mathcal S).
+\]
+In particular, no rational Dirichlet GRH input is needed for these
+adversarial hard entries.
+\end{proposition}
+\begin{proof}
+The two moduli are coprime, and both prescribed residues are units.
+Their CRT combination is therefore a reduced residue class modulo
+$Mr^{a+1}$. Linnik supplies a prime in that class below the displayed
+bound. Since $p\equiv1\pmod M$ and $p$ is prime, $p\ge M+1$.
+The second congruence gives $p\equiv-1\pmod r$ and
+$p^2-1\equiv-2r^a\pmod{r^{a+1}}$. Since $r$ is odd, the valuation
+is exactly $a$. The menu tests fail because each residue is $1$.
+\end{proof}
+
+The same proof strengthens the triangle normalization Proposition~\ref{prop:crt160}:
+with $\mathcal S$ the primes $h\le Y$, $h\equiv1\pmod r$, the
+fixed-modulus prime number theorem gives $\log M\sim Y/(r-1)$.
+Thus $L=\lceil\log_2p\rceil=\Theta_{r,a}(Y)$ and infinitely many
+hard characteristics have least acceptable auxiliary prime
+$\Omega_{r,a}(L)$, using the classical Linnik theorem alone.
+This is only a linear lower bound; it does not rule out a uniform
+cutoff $L^{1+\delta}$, much less every polynomial-time construction.
+
+\begin{corollary}[The exact the square-tariff construction short-menu exceptional set is infinite]
+\label{cor:infinite-menu-exceptions163}
+For every fixed odd prime $r$ and $a\ge2$, infinitely many primes $p$
+have $\namedop{ord}_r(p)=2$, $v_r(p^2-1)=a$, and fail the
+implemented the square-tariff construction menu consisting of the first
+\[
+ J_r(L)=\max\left\{2,
+ \left\lfloor\frac{L}{100\lceil\log_2(2rL)\rceil}\right\rfloor\right\}
+\]
+primes congruent to $1$ modulo $12r$. In particular the exceptional
+set in the square-tariff construction menu theorem cannot be proved empty for this fixed
+menu rule. Its density-zero conclusion remains consistent with this
+infinite exceptional set.
+\end{corollary}
+\begin{proof}
+Let $h_1<h_2<\cdots$ be the primes in that progression and put
+$M_J=\prod_{j\le J}h_j$. Fixed-modulus prime asymptotics give
+$\log M_J=(1+o(1))J\log J$. Apply
+Proposition~\ref{prop:adversarial-menu163} to the first $J$ primes,
+obtaining $p_J$. Since $r,a$ are fixed,
+\[
+ \frac{1+o(1)}{\log2}J\log J
+ \le L_J:=\lceil\log_2p_J\rceil
+ \le\frac{5+o(1)}{\log2}J\log J.
+\]
+These two bounds show
+$\log_2(2rL_J)=(1+o(1))\log J/\log2$, uniformly over these
+choices of $p_J$. Consequently
+\[
+ J_r(L_J)\le(1/20+o(1))J<J
+\]
+for all sufficiently large $J$. Every prime in the actual menu is
+among the first $J$ primes and all its tests fail. Since
+$p_J>M_J\longrightarrow\infty$, the characteristics include an
+infinite subsequence of distinct primes. For every fixed input
+degree $n\ge r$, these characteristics eventually satisfy any
+fixed large-characteristic cutoff $p>C B^\tau$, since $B=O_n(L)$.
+This concerns the primary table when entry $r$ is requested; it is
+not a lower bound for algorithms that avoid requesting that entry.
+\end{proof}
+
+More generally the same argument defeats a first-prime menu of
+length at most $(c+o(1))L/\log_2L$ whenever $c<1/5$. No assertion
+is made here about larger constants, different adaptive menus, or
+an algorithm using information beyond these residue tests.
+
+\subsection{Exact reduction of the order-two case to split Dickson inversion}
+
+Define $D_j(X)=D_j(X,1)$ and $U_j(X)$ by
+\[
+ D_0=2,\quad D_1=X,\quad D_j=XD_{j-1}-D_{j-2},\qquad
+ U_0=1,\quad U_1=X,\quad U_j=XU_{j-1}-U_{j-2}.
+\]
+Thus $D_j(z+z^{-1})=z^j+z^{-j}$ and
+$z^j=zU_{j-1}(z+z^{-1})-U_{j-2}(z+z^{-1})$ for $j\ge2$.
+
+\begin{proposition}[A primary lift is an explicit split Dickson root problem]
+\label{prop:dickson-primary163}
+Let $p>r$ be odd primes, let $b=v_r(p+1)\ge2$, and work in the
+explicit quadratic field $K=\mathbb F_{p^2}$. Suppose
+$\alpha\in K$ has exact order $r^{j-1}$, where $2\le j\le b$.
+Put $c=\alpha+\alpha^{-1}\in\mathbb F_p$. Then
+\[
+                         D_r(X)-c
+\]
+is a squarefree completely split degree-$r$ polynomial over
+$\mathbb F_p$. From any one of its roots $x\in\mathbb F_p$, the
+formula
+\[
+ \boxed{\displaystyle
+ \beta=\frac{\alpha+U_{r-2}(x)}{U_{r-1}(x)}}
+\]
+is defined and produces an element of exact order $r^j$ satisfying
+$\beta^r=\alpha$. Conversely, such a $\beta$ gives a root
+$x=\beta+\beta^{-1}\in\mathbb F_p$.
+\end{proposition}
+\begin{proof}
+The $r$-primary subgroup of $K^*$ lies in the norm-one subgroup,
+because $r\nmid p-1$ and $r^b\mid p+1$. It is cyclic of order
+$r^b$. Hence $\alpha$ has exactly $r$ distinct $r$th roots there,
+each of exact order $r^j$. For every one, $\beta^p=\beta^{-1}$,
+so $x=\beta+\beta^{-1}$ belongs to $\mathbb F_p$ and
+$D_r(x)=\alpha+\alpha^{-1}$. Distinct $r$th roots of $\alpha$
+have distinct traces: equality of traces would make them equal
+or reciprocal, and reciprocity would imply $\alpha=\alpha^{-1}$,
+which is impossible for nontrivial odd order. This supplies $r$
+distinct roots of a monic degree-$r$ polynomial.
+
+For the root $x$ coming from $\beta$, the recurrence gives
+\[
+ \alpha=\beta U_{r-1}(x)-U_{r-2}(x),\qquad
+ (\beta-\beta^{-1})U_{r-1}(x)=\alpha-\alpha^{-1}\ne0.
+\]
+The denominator is therefore nonzero and the displayed formula
+recovers exactly $\beta$. Since every root $x$ is one of these
+traces, the conclusion holds for any root returned by an algorithm.
+\end{proof}
+
+Starting with the already constructed primitive $r$th root
+$\zeta_r$ and repeating this procedure for $j=2,\ldots,b$ constructs
+a full primary generator using $b-1$ root calls of degree exactly
+$r$. The polynomial $D_r$ is constructed once. For $p>r$, its
+coefficients can be produced in $O(r)$ scalar operations from
+\[
+ D_r(X)=\sum_{i=0}^{\lfloor r/2\rfloor}
+       (-1)^i\frac{r}{r-i}\binom{r-i}{i}X^{r-2i},
+\]
+using the successive coefficient ratio
+$-(r-2i+2)(r-2i+1)/(i(r-i))$ and batched inverses.
+Each recovery costs $O(r)$ field operations, apart from the root
+oracle. Since $b\log_2r\le\log_2(p+1)$, the extra arithmetic is
+$\widetilde O(rbL)$ bits. These estimates do not price the
+Dickson-root oracle. Applying the supplied-table general factoring
+algorithm to these polynomials without addressing its $r$-primary
+dependency would be circular.
+
+For example, at $r=3$ and the initial $\alpha=\zeta_3$, the first
+polynomial is the fixed cubic $X^3-3X+1$, and
+$\beta=(\alpha+x)/(x^2-1)$. This illustrates how restrictive the
+remaining root problem already is; the restriction itself is not
+a proof of a cheap deterministic solution.
+
+\begin{proposition}[A nontranslation normalizer already gives the lift]
+\label{prop:normalizer-primary163}
+In the setting of Proposition~\ref{prop:dickson-primary163}, consider
+the $r$ roots of $Z^r-\alpha$ over $K$ and the rotation
+$\tau(Z)=\zeta_rZ$. Suppose a permutation $\eta$ of these roots is
+given by a polynomial normal form in $K[Z]/(Z^r-\alpha)$ and satisfies
+$\eta\tau=\tau^a\eta$ for some $a\in\{2,\ldots,r-1\}$.
+Then the represented function $\eta(Z)/Z^a$ is a scalar
+$\lambda\in K$ satisfying
+\[
+ \lambda^r=\alpha^{1-a},\qquad \namedop{ord}(\lambda)=r^j.
+\]
+Thus construction of such a nontranslation normalizer supplies the
+missing primary lift by elementary arithmetic. Equivalently,
+$\eta$ has a unique fixed root, recovered by the linear gcd of
+$\eta(Z)-Z$ with $Z^r-\alpha$.
+\end{proposition}
+\begin{proof}
+Fix a mathematical root $\beta_0$ for the proof only. The relation
+gives $\eta(\zeta_r^t\beta_0)=\zeta_r^{at}\eta(\beta_0)$.
+Consequently the displayed quotient is independent of the root and
+is represented by its constant coefficient. Raising it to $r$
+gives $\alpha^{1-a}$. The latter has exact order $r^{j-1}$,
+since $r\nmid1-a$, so $\lambda$ has exact order $r^j$.
+If $c(1-a)\equiv1\pmod{r^{j-1}}$, then
+$(\lambda^c)^r=\alpha$, giving the desired lift with no discrete
+logarithm. Alternatively, on the cyclic root labels $\eta$ is
+$t\mapsto at+b$ and has exactly one fixed point because $a\ne1$.
+The corresponding gcd therefore has degree one. All these operations
+use the given representation, and $Z^{-1}=Z^{r-1}/\alpha$ is explicit.
+\end{proof}
+
+The trace-root model does not supply a free reflection: inversion
+$\beta\mapsto\beta^{-1}$ exchanges the $\alpha$ and
+$\alpha^{-1}$ fibres and acts trivially on their common trace.
+A reflection preserving the original fibre has multiplier
+$\lambda$ with $\lambda^r=\alpha^2$, which is precisely the
+same lift requirement. Adding marks can create involutions on
+ordered pairs, but a proper pair mask need not project to a proper
+unary factor. For example, modulo $71$ the split Dickson cubic
+$X^3-3X+1$ has roots $41,46,55$; its quadratic-digit tournament
+is the directed $3$-cycle, with every outdegree equal to one.
+Here $v_3(71^2-1)=2$. This is a counterexample to an automatic
+split from that binary refinement, not an obstruction to all
+possible marked-chart algorithms.
+
+\subsection{Why the obvious prime-power conductor replacement fails}
+
+\begin{proposition}[The unique degree-$r$ cyclotomic subfield has trivial Frobenius]
+\label{prop:prime-power-conductor163}
+Let $r$ be odd, $e=\namedop{ord}_r(p)$, and
+$b=v_r(p^e-1)\ge2$. In the unique degree-$r$ subfield of
+$\mathbb Q(\zeta_{r^{b+1}})$, the Frobenius of $p$ is the identity.
+Thus this field cannot replace the successful auxiliary-prime
+period field by providing a degree-$r$ finite-field extension at
+$p$, despite $\namedop{ord}_{r^{b+1}}(p)=er$.
+\end{proposition}
+\begin{proof}
+The unit group modulo $r^{b+1}$ is cyclic of order $(r-1)r^b$.
+Its unique quotient of order $r$ has kernel the subgroup of
+$r$th powers. By lifting the exponent,
+$\namedop{ord}_{r^{b+1}}(p)=er$. Since $b\ge2$ and
+$e\mid r-1$, this order divides $(r-1)r^{b-1}$, the order of
+that kernel. Therefore $p$ has trivial image in the degree-$r$
+quotient. The higher cyclotomic field still has nontrivial
+Frobenius of order $er$, but selecting an appropriate component
+after reduction has not supplied a free primary lift.
+\end{proof}
+
+\paragraph{Status.}
+The finite controls described here verify the explicit
+menu counterexample $p=237689$, $r=3$, $a=2$, $h=37,73$, and
+the Dickson lift identities over several small quadratic fields.
+The proofs above establish the general statements; the finite
+controls are not evidence of a universal running-time improvement.
+The universal primary-construction barrier is still open.
+
+
+\section{Further exact limits of direct primary constructions}
+\label{sec:primary-final163}
+
+The following checks concern the hard entries
+$e=\namedop{ord}_r(p)>1$ and $b=v_r(p^e-1)\ge2$.
+They isolate failures of particular proposed constructions; they are
+not lower bounds for general deterministic algorithms.
+
+\subsection{Prime-power cyclotomic inputs and generalized Stickelberger}
+
+Bhargava--Ivanyos--Mittal--Saxena, Theorem~1.2 and Property~1.1,
+construct $r$th roots from a supplied primitive $r$th root of unity
+and a squarefree polynomial having, for some $d$ divisible by $r$,
+a number of degree-$d$ irreducible factors not divisible by $r$.
+The following natural candidate family does not meet that criterion.
+
+\begin{proposition}[The multiplicity obstruction persists at every conductor]
+Let $r$ be an odd prime, $p\ne r$, $e=\namedop{ord}_r(p)$,
+and $b=v_r(p^e-1)\ge2$. For every $k\ge1$, the cyclotomic
+polynomial $\Phi_{r^k}$ over $\mathbb F_p$ fails the above
+factor-count criterion for $r$. The same holds over
+$K_r=\mathbb F_{p^e}$ and for any squarefree product of these
+cyclotomic polynomials.
+\end{proposition}
+\begin{proof}
+Since $p\ne r$, the polynomial is squarefree and all its irreducible
+factors have degree $d_k=\namedop{ord}_{r^k}(p)$. Lifting the
+exponent gives
+\[
+ d_k=\begin{cases}e,&k\le b,\\ e r^{k-b},&k>b.\end{cases}
+\]
+For $k\le b$, no factor degree is divisible by $r$, because
+$e\mid r-1$. For $k>b$, the common degree is divisible by $r$,
+but the number of factors is
+\[
+ \frac{\varphi(r^k)}{d_k}
+   =\frac{r-1}{e}\,r^{b-1},
+\]
+which is divisible by $r$. Over $K_r$, replace $e$ by $1$ in
+these formulas; the factor count becomes $(r-1)r^{b-1}$.
+Distinct conductors have disjoint roots, so taking a squarefree
+product only adds multiples of $r$ at each degree divisible by $r$.
+\end{proof}
+
+Selecting an appropriate individual factor of one of these
+polynomials would remove the multiplicity obstruction, but no such
+selection is supplied by the preceding construction. The already
+available field $K_r$ has degree $e$ coprime to $r$; its existence
+does not supply the degree-$r$ extension required by a Fourier
+nonresidue construction.
+
+\subsection{Cyclotomic units do not increase the available primary order}
+
+\begin{proposition}[A primary-order ceiling for conjugation-stable ideals]
+Let $r$ be an odd prime, $j\ge1$, $m=r^j$, and
+$K=\mathbb Q(\zeta_m)$. Let $p\equiv-1\pmod m$ be prime and
+$b=v_r(p+1)$. Suppose $\alpha\in\mathcal O_K$ is nonzero modulo
+a prime $\mathfrak p$ above $p$, and
+$(\alpha)=(\overline\alpha)$. Then the $r$-part of the order of
+$\alpha\bmod\mathfrak p\in\mathbb F_{p^2}^{\times}$ is at
+most $r^j$. In particular, if $b>j$, this reduction is an $r$th
+power. This applies to every algebraic unit of $K$.
+\end{proposition}
+\begin{proof}
+The quotient $u=\alpha/\overline\alpha$ is an algebraic unit.
+Every complex embedding of this cyclotomic field commutes with
+conjugation, so all conjugates of $u$ have absolute value one.
+For completeness, such a unit is a root of unity: the characteristic
+polynomials of all powers $u^t$ have integral coefficients bounded
+in terms of $[K:\mathbb Q]$ alone, because all their roots have
+absolute value one. There are only finitely many such polynomials,
+and hence finitely many possible powers $u^t$. Two powers coincide.
+The $r$-part of the order of $u$ is at most $r^j$, since otherwise
+$K$ would contain $\mathbb Q(\zeta_{r^{j+1}})$, whose degree is
+larger than $[K:\mathbb Q]$.
+
+The Frobenius of $p$ in $K$ is complex conjugation and has order
+two. Therefore
+\[
+  (\alpha\bmod\mathfrak p)^{p-1}
+     =\overline\alpha/\alpha\bmod\mathfrak p=u^{-1}\bmod\mathfrak p.
+\]
+Since $r\nmid p-1$, raising to $p-1$ preserves the $r$-part of
+the order. This proves the ceiling. The $r$-Sylow subgroup of
+$\mathbb F_{p^2}^{\times}$ has order $r^b$; if $b>j$, an element
+with $r$-part of order at most $r^j$ is an $r$th power.
+\end{proof}
+
+Thus cyclotomic units, rational elements, and elements supported on
+conjugation-stable ideals cannot provide the missing lift from
+conductor $r^j$ when $b>j$. This does not exclude arbitrary small
+elements: a sum of units need not be a unit, and an element with
+asymmetric prime-ideal support escapes the proposition. In the
+decisive $r=3,j=1$ example, the familiar ramified element
+$1-\zeta_3$ also has conjugation-stable principal ideal and cannot
+produce a full $3$-primary generator when $b\ge2$.
+
+\subsection{The natural Fermat point-count construction degenerates at order two}
+
+\begin{proposition}[Fermat Frobenius in the conjugation case]
+Let $m\ge3$ be odd and $p\equiv-1\pmod m$ be prime. The Fermat
+curve
+\[
+                 X^m+Y^m+Z^m=0
+\]
+has genus $g=(m-1)(m-2)/2$ and $p$-Frobenius characteristic
+polynomial $(T^2+p)^g$. Every diagonal twist by nonzero
+coefficients in $\mathbb F_p$ has the same polynomial.
+\end{proposition}
+\begin{proof}
+Put $d=(p+1)/m$. Coordinatewise $d$th powering gives a finite
+separable morphism from the Hermitian curve
+$U^{p+1}+V^{p+1}+W^{p+1}=0$ to the Fermat curve, defined over
+$\mathbb F_p$.
+The norm map from $\mathbb F_{p^2}$ to $\mathbb F_p$ has one
+preimage of zero and $p+1$ preimages of each nonzero value.
+Consequently the Hermitian curve has
+\[
+ 2(p+1)+(p-2)(p+1)^2+(p+1)=p^3+1
+\]
+points over $\mathbb F_{p^2}$, where the last term counts points
+at infinity. Its genus is $p(p-1)/2$, so this attains the
+Hasse--Weil upper bound. The Weil absolute-value theorem therefore
+forces every $p^2$-Frobenius eigenvalue on its first cohomology
+to equal $-p$.
+
+Pullback from a finite separable map injects the Fermat curve's
+first cohomology into that of the Hermitian curve: pullback
+followed by the trace is multiplication by the nonzero degree,
+which is invertible on rational $\ell$-adic cohomology for
+$\ell\ne p$. Thus every eigenvalue of $p$-Frobenius for the
+Fermat curve has square $-p$. Its characteristic polynomial lies
+in $\mathbb Z[T]$, and $T^2+p$ is irreducible over $\mathbb Q$.
+Dimension $2g$ gives $(T^2+p)^g$.
+
+Finally $\gcd(m,p-1)=1$, so every nonzero coefficient in
+$\mathbb F_p$ has a unique $m$th root, computed by exponentiation.
+Rescaling the coordinates identifies every indicated diagonal
+twist with the original Fermat curve over $\mathbb F_p$.
+\end{proof}
+
+For $m=9$ the genus is $28$ and the polynomial is
+$(T^2+p)^{28}$. These point counts, including the diagonal twists,
+therefore add no selection information for the three roots of
+$X^3-3X+1$ when $p\equiv-1\pmod9$. The proposition concerns
+this explicit Fermat construction, not every possible abelian
+variety or method using more than its Frobenius polynomial.
+
+\paragraph{Verified literature scope.}
+Pila's Theorem~A computes Frobenius characteristic polynomials in
+time polynomial in $\log q$ with exponent and constant depending
+on the supplied variety and its presentation. Theorem~D treats
+a fixed odd prime conductor $\ell$ and $p\equiv1\pmod\ell$,
+producing roots in the prime field. Neither statement supplies a
+uniform sub-seven tariff for the growing conductors $r^b$ or the
+order-two lift above. The Bhargava--Ivanyos--Mittal--Saxena criterion
+does give a valid alternative if a suitable polynomial is supplied;
+the elementary factor-count calculation explains why the full
+prime-power cyclotomic tower is not such a supply.
+
+\paragraph{Sources checked.}
+J.~Pila, \emph{Frobenius maps of abelian varieties and finding roots
+of unity in finite fields}, Math.~Comp.~55 (1990), 745--763,
+DOI \url{https://doi.org/10.1090/S0025-5718-1990-1035941-X};
+author text \url{https://people.maths.ox.ac.uk/pila/Frobenius.pdf},
+Theorems~A and D.
+V.~Bhargava, G.~Ivanyos, R.~Mittal and N.~Saxena,
+\emph{Irreducibility and deterministic r-th root finding over
+finite fields}, ISSAC 2017,
+DOI \url{https://doi.org/10.1145/3087604.3087620};
+author text
+\url{https://www.cse.iitk.ac.in/users/nitin/papers/irred-and-rth-root.pdf},
+Property~1.1 and Theorem~1.2.
+
+\paragraph{Status.}
+No new unproved analytic input is adopted, and no universal exponent
+improvement is claimed. A faster worst-case primary lift still
+requires a new construction or a stronger fully justified input;
+using the general factoring routine on the same Dickson torsor
+without resolving its $r$-primary dependency remains circular.
+
+
+\section{Why direct scalar lifting has not removed the simultaneous root algebra}
+\label{sec:scalar-lift-obstruction163}
+
+\paragraph{The geometrically valid simplification.}
+Write the cover prime as $\ell$, set $r=v_\ell(N)$,
+$m=1+(\ell-1)r$, $\lambda=1-\sigma$, and
+$\eta=(\sigma-1)\infty_0$.  The retained separation theorem
+requires only a scalar class $a_m\in J(k)$ satisfying
+$\lambda^m a_m=[N\eta]$.  It does not require a proof that this
+class was obtained by summing a particular family of root lifts.
+Likewise, the proof of the retained smaller-field theorem fixes
+the entire relative module $T_t$; it applies to every pair
+$(a,W)$ with $\lambda^t a=[W]$, not just to a chosen root label.
+
+Thus it is geometrically legitimate to start from
+\[
+ a_1=[(N/\ell)I_\infty-N\infty_0],
+ \qquad \lambda a_1=[N\eta],
+\]
+and ask for successive scalar $\lambda$-divisions in the same
+prescribed intermediate fields.  The initialization can be made
+finite and uniform by the retained moving lemma
+\ref{lem:moving125}: for any represented degree-zero $Z$, put
+$h=\lceil(2g+\ell-1)/\ell\rceil$ and prescribe nonzero values
+at every infinity sheet in $H^0(Z+hI_\infty)$.  This gives
+$Z\sim B-hI_\infty$ with $B$ finite effective and
+$\deg B\le(\ell-1)N$, within the retained
+$\widetilde O(\ell^{\omega+1}N)$ allowance for reduced $Z$.
+Neither existence of rational classes nor this initialization is
+the missing step.
+
+\paragraph{The unresolved computational step.}
+The retained class-division algorithm is supplied with a known
+ramification point $P=(t,0)$ fixed by $\sigma$.  From an adapted
+norm solution it computes an effective orbit maximum $V$ of degree
+$a$ and uses
+\[
+ V+uP-hI_\infty,\qquad
+ h=\lceil a/\ell\rceil,\quad u=\ell h-a,
+\]
+as the degree-zero division class.  This is exactly
+\ref{cor:uniform-division121}.  A scalar call without a root of
+$F$ cannot supply $P$.  Its equivalence to $V-aP$ uses the
+principal identity
+$\ell P-I_\infty=\namedop{div}(X-t)$.
+The replacement $V-a\infty_0$ instead
+satisfies
+\[
+ \lambda[V-a\infty_0]=[D]+a\eta,
+\]
+which changes the required target.  Subtracting
+$(a/\ell)I_\infty$ works only if $\ell\mid a$; the retained
+norm and finite-output theorems do not assert this divisibility.
+Lemma~\ref{lem:scalar-norm-constant163} below resolves the separate
+normalization of the scalar norm target; it does not resolve this
+degree correction.
+
+\paragraph{A concrete lattice warning.}
+For $\ell=3$, write infinity coefficient vectors in the order
+$(\infty_0,\infty_1,\infty_2)$, with $\sigma$ cycling this order.
+Then
+\[
+ \lambda(0,0,1)=(-1,0,1).
+\]
+The vector on the right has degree zero; every integral infinity
+preimage has degree $1$ modulo $3$, because the kernel of
+$\lambda$ on the full infinity lattice consists of multiples of
+$I_\infty$.  For a pure infinity target, its finite ideal norm is
+the constant one, so the scalar norm equation alone does not
+identify the degree-zero Jacobian division.  The missing invariant
+degree correction contains information not supplied by an
+arbitrary norm solution.
+
+An even more direct example works for every odd $\ell$: take
+$D=\eta=\infty_1-\infty_0$.  Its compressed finite norm is
+$j=1$, and $h=1$ solves the norm equation $N(h)=1$.
+The orbit maximum of its prefixes is
+$V=I_\infty-\infty_0$, of degree $\ell-1$.  Consequently
+\[
+ \lambda V=\eta,
+ \qquad
+ \lambda\bigl(V-(\ell-1)\infty_0\bigr)=\ell\eta\ne\eta
+ \quad\hbox{as integral infinity divisors}.
+\]
+The natural matched line bundle here is
+$\mathcal O_C(-\infty_0)$, of degree $-1$ modulo $\ell$.
+The adapted effective divisor arising from a line summand has
+degree $\deg\mathcal L-\ell c$, so merely prescribing full
+support at infinity does not change that degree residue.
+
+\begin{lemma}[Root-free normalization of the scalar norm constant]
+\label{lem:scalar-norm-constant163}
+Let $k=\mathbb F_{p^E}$ contain the supplied full
+$\ell$-primary generator $\omega$, and suppose a represented
+degree-zero divisor $D$ is promised to lie in $\lambda J(k)$.
+Let $j\in k(X)^*$ be its compressed norm, with numerator and
+denominator degrees $O(\ell N)$.  A scalar $c\in k^*$ such that
+$cj$ is a norm can be found without a supplied root of $F$, or a
+proper factor of $F$ returned, in
+\[
+ \widetilde O(NE^2L^2+\ell NEL)
+\]
+bits, with the supplied field and primary entry.  This does not
+perform the missing invariant degree correction.
+\end{lemma}
+\begin{proof}
+Use coefficient gcds and multiplicity strata on the numerator and
+denominator of $j$ against $F$.  If the valuations at the roots of
+$F$ are nonuniform, their strata give a proper factor.  Otherwise
+they have one common integer value $b$, and
+\[
+ v=(j/F^b)\bmod F\in A^*,\qquad A=k[T]/F(T),
+\]
+is computable by exact polynomial division and a tested unit
+inverse.  These operations cost $\widetilde O(\ell N)$ operations
+in $k$.
+
+The norm promise supplies, only existentially, $a_0$ and $c_0$
+with $N(a_0)=c_0j$.  At each ramification point,
+$c_0v_i$ is the $\ell$th power of the residue of $a_0/Y^b$.
+Writing $Q=p^E$, it follows that
+$v^{(Q-1)/\ell}$ is a global scalar in $\mu_\ell(k)$.
+Compute this element by binary powering in $A$, and let
+$\xi=\omega^{(Q-1)/\ell}$, a primitive $\ell$th root.
+Comparison with $1,\xi,\ldots,\xi^{\ell-1}$ determines its
+unique exponent $u$.  Set $c=\omega^{-u}$.  Then $c/c_0$ is an
+$\ell$th power in $k$, so $cj$ is a norm by scaling $a_0$.
+No branch point is selected.
+
+The exponent has $O(EL)$ bits.  A multiplication in the represented
+rank-$N$ algebra over $k$ costs $\widetilde O(NEL)$ bits, so
+powering costs $\widetilde O(NE^2L^2)$.  The scalar comparisons
+and construction of $\xi,c$ fit this allowance and the
+$\widetilde O(\ell NEL)$ coefficient preparation.  On the promise
+the character is scalar; any nonuniform character encountered in
+a tested implementation also gives a proper factor by gcd against
+the supplied roots of unity.
+\end{proof}
+
+\paragraph{Consequence for the complexity ledger.}
+No removal of the simultaneous rank-$N$ coefficient algebra is
+certified by this route.  A claimed saving must first give an
+algorithm that either returns a proper factor or performs the
+correct invariant degree correction without a known ramification
+point, with all representation and root costs charged.  The
+geometric existence proof alone is insufficient.  In particular,
+the norm-equation solver and the evaluation of a candidate norm
+must not be conflated: fast triangular power projection improves
+evaluation and characteristic-polynomial tasks, whereas the main
+$\ell^{2\omega}N^2W$ row solves the matched bounded relation
+problem with $\ell^2$ polynomial unknowns.  No faster solver for
+that relation problem is proved here.
+These observations are obstructions to the proposed use of existing
+interfaces; they are not arithmetic lower bounds.
+
+
+\section{Finite uniform input does not remove the scalar degree correction}
+\label{sec:scalar-degree-counterexample163}
+
+The scalar-path proposal correctly uses the separation theorem and
+the rationality of the entire module $T_t$. Its initial Riemann--Roch
+conversion is also justified by Lemma~\ref{lem:moving125}. The gap is
+that the retained norm solver does not select a degree-zero
+$\lambda$-preimage without the specified ramification point in
+Corollary~\ref{cor:uniform-division121}.
+
+\begin{proposition}[Finite uniform input with a nonzero degree defect]
+For any prime $p>13$, $p\equiv1\pmod3$, choose $\zeta$ of order
+three and put $a=\zeta^{-1}$. On
+\[
+ C:Y^3=X(X-1)(X-2),\qquad \sigma(Y)=\zeta Y,
+\]
+index infinity by $Y/X=\zeta^{-j}$ and put
+\[
+ I=\infty_0+\infty_1+\infty_2,\quad
+ H=-\infty_0-\infty_1,\quad W=\infty_2-\infty_0=\lambda H.
+\]
+Define
+\[
+ f=(Y-X)(Y-aX)+1,\qquad
+ u=X(Y-X)(Y-aX)+(1-a)X^2+1,
+\]
+and
+\[
+ D=W+\namedop{div}u,\quad A=H+2I+\namedop{div}f,
+ \quad h=u\,\sigma(f)/f,\quad G=N(u).
+\]
+Then $D=B-2I$ with $B$ finite effective of degree $6=\Delta$;
+the norm promise holds; and
+\[
+ N(h)=G,\qquad \namedop{div}h=D-\lambda A,
+ \qquad A\ge0,\quad\deg A=4\le\Delta,
+ \quad\namedop{supp}(A)\cap\{\infty_j\}=\varnothing.
+\]
+The section defining $A$ has nonzero value on every infinity sheet.
+The orbit maximum of $D-\namedop{div}h$ is exactly $V=A$,
+so $\deg V=4\not\equiv0\pmod3$.
+\end{proposition}
+\begin{proof}
+On the sheet with $Y/X=s\in\{1,a,\zeta\}$,
+\[
+ Y=s\left(X-1-\frac1{3X}+O(X^{-2})\right).
+\]
+The pole orders of $f$ are $(1,1,2)$ and its leading coefficients
+are $a-1$, $a(1-a)$, and $(\zeta-1)(\zeta-a)$, all nonzero.
+The pole orders of $u$ are $(1,2,3)$, with nonzero leading
+coefficients $(a+2)/3$, $1-a^2$, and $(\zeta-1)(\zeta-a)$.
+Thus $D$ has infinity coefficients $(-2,-2,-2)$, while $A$ has
+no infinity support. The functions are regular on the affine curve,
+proving effectivity, degrees and full support of the section at infinity.
+
+At the branch points $X=0,1,2$, the values of $f$ are
+$1,a+1,4a+1$, and those of $u$ are $1,2,4a+5$. They are nonzero:
+$4a+1=0$ would force $p=13$, and $4a+5=0$ would force
+$p\in\{3,7\}$, by $a^2+a+1=0$.
+The degree-zero divisor
+\[
+ D_0=2P_0-\infty_0-\infty_1
+\]
+satisfies $\lambda D_0=W$, so (N0) holds with $a_0=u$.
+This certifies existence; it does not supply a branch point to a
+general scalar algorithm. Telescoping proves $N(\sigma f/f)=1$,
+and $\lambda I=0$ proves the displayed divisor identity.
+Since $u(P_0)=1$, $G=N(u)$ is exactly the ramification-normalized
+target at $P_0$ after making the finite ideal norm monic.
+
+The divisor $A$ meets no branch point and contains no full
+unramified $\sigma$-orbit: at fixed $X$, $f$ is monic of degree
+two in $Y$, so cannot vanish at all three distinct cube roots.
+The exact certificate
+\[
+ \sum_{j=0}^2\zeta^{-2j}\sigma^j f=3Y^2
+\]
+gives the same conclusion. Hence $\min_j\sigma^j A=0$.
+The prefixes of $\lambda A$ are $A-\sigma^j A$, whose maximum
+is therefore $A$.
+\end{proof}
+
+\paragraph{Compatibility with the full-support global idempotent.}
+In the splitting representation $V=u\sigma$ of the cyclic algebra,
+use the divisor-matched order
+$\namedop{End}(\pi_*\mathcal O_C(H))$. Its finite line lattice
+is $O$ because $H$ is supported at infinity. The branch root choices
+$u(P_i)$ are admissible since $u(P_i)^3=G(x_i)$; the matching identity
+at infinity is precisely $D=\namedop{div}u+\lambda H$.
+The affine basis $1,Y-X,(Y-X)(Y-aX)$ has determinant one relative
+to $1,Y,Y^2$. It is an infinity-reduced basis of
+$\pi_*\mathcal O_C(H)$ with splitting degrees $(-1,-2,-2)$;
+its normalized leading matrix is
+\[
+ \begin{pmatrix}
+ 1&0&a-1\\
+ 1&a-1&a(1-a)\\
+ 0&0&(\zeta-1)(\zeta-a)
+ \end{pmatrix},
+\]
+with nonzero determinant. In this basis, the projection onto
+$f=1+(Y-X)(Y-aX)$ with retraction the third coefficient is the
+global rank-one idempotent
+\[
+ \begin{pmatrix}0&0&1\\0&0&0\\0&0&1\end{pmatrix}.
+\]
+Its image at infinity has nonzero projections on every sheet.
+Thus the full-support condition does not imply the required degree
+congruence. This is a counterexample to the proposed inference from
+the retained contracts, not a claim that a specified implementation
+must choose this idempotent or reach this input without an earlier factor.
+
+\paragraph{Relation to the proposed scalar tower and characteristic.}
+Here $N=3$, $r=1$, and the separation level is $m=3$.
+The prescribed lattice sequence has
+$W_2=I-3\infty_0$, $W_3=W$, $\lambda W_2=3e$, and
+$\lambda W_3=W_2$. Thus $W$ is the final target of an allowed
+scalar sequence beginning at $W_2$. The explicit principal move by
+$u$ gives precisely a finite uniform input at that target.
+This family works for arbitrarily large primes $p\equiv1\pmod3$,
+hence beyond every fixed source and global characteristic cutoff.
+The numerical fixtures at $31$ and $1009$ check identities only;
+they are not claimed to meet an unspecified absolute global-cutoff
+constant or to describe a complete factoring execution.
+
+\paragraph{The missing operation.}
+The retained correction inserts a specified ramification point:
+$V+(3\lceil\deg V/3\rceil-\deg V)P-
+\lceil\deg V/3\rceil I$. Replacing that correction by
+$V-(\deg V)\infty_0$ changes the $\lambda$-image by
+$(\deg V)e$ and is invalid.
+More generally, a represented $\sigma$-invariant divisor of degree
+not divisible by the cover prime already contains separating
+information: its nonbranch orbit contributions have degree divisible
+by that prime, so its branch valuations cannot all be congruent when
+the number of branch points is divisible by the prime. The retained
+valuation tests then give a proper factor. Such a correction is a
+substantive selection step, not free Riemann--Roch work.
+The proposed removal of the simultaneous factor $N$ is not adopted.
+
+
+% Exact local arithmetic on the eligible pure-field family.
+% This is a scope/ramification lemma, not a new zero-free theorem.
+\section{Exact conductor on the eligible pure-field family}
+\label{sec:eligible-conductor163}
+
+Let $r$ be an odd prime, let $p\ne r$ be prime, and put
+\[
+ P_r=\mathbb Q(\alpha),\quad \alpha^r=p,\qquad
+ C_r=\mathbb Q(\zeta_r),\qquad M_r=C_r(\alpha).
+\]
+The order-$r$ Hecke characters in this construction live over the
+cyclotomic base $C_r$. The pure field $P_r$ enters through the induced
+Artin factor $\zeta_{P_r}/\zeta_{\mathbb Q}$.
+
+\begin{lemma}[Local power criterion at the index prime]
+\label{lem:local-power163}
+For an odd prime $r$ and a unit $u\in\mathbb Z_r^*$,
+\[
+ u\in(\mathbb Q_r^*)^r
+       \quad\Longleftrightarrow\quad
+ u^{r-1}\equiv1\pmod{r^2}.
+\]
+\end{lemma}
+\begin{proof}
+An $r$th root of a unit is itself a unit. If $u=v^r$, then
+$v^{r-1}\equiv1\pmod r$, and raising this congruence to the $r$th
+power gives $u^{r-1}\equiv1\pmod{r^2}$.
+
+Conversely put $f(X)=X^r-u$ and assume the right-hand congruence.
+Then $f(u)=u(u^{r-1}-1)$ belongs to $r^2\mathbb Z_r$. Starting
+with $x_2=u$, suppose $x_m$ is a unit and $f(x_m)\equiv0\pmod{r^m}$
+for $m\ge2$. For $t\in\{0,\ldots,r-1\}$ the binomial expansion gives
+\[
+ f(x_m+t r^{m-1})
+ \equiv f(x_m)+t r^m x_m^{r-1}\pmod{r^{m+1}}.
+\]
+Indeed every intermediate binomial coefficient is divisible by $r$,
+and the final term has valuation at least $r(m-1)\ge m+1$.
+Since $x_m^{r-1}$ is a unit, there is a unique $t$ modulo $r$ which
+makes the displayed expression zero modulo $r^{m+1}$. Choose it and
+put $x_{m+1}=x_m+t r^{m-1}$. The sequence is Cauchy in
+$\mathbb Z_r$, remains a unit, and its limit $v$ satisfies $v^r=u$.
+This proves the converse directly, without invoking a global
+prime-distribution hypothesis.
+\end{proof}
+
+\begin{proposition}[The eligible family has conductor exactly $(p)$]
+\label{prop:eligible-conductor163}
+Assume
+\[
+                       p^{r-1}\equiv1\pmod{r^2}.
+ \tag{E}\label{eq:conductor-eligibility163}
+\]
+The extension $M_r/C_r$ is cyclic of degree $r$. Every one of its
+nontrivial characters, viewed by Artin reciprocity as a primitive
+finite-order Hecke character $\chi$ of $C_r$, has finite conductor
+\[
+           \boxed{\mathfrak f_\chi=p\mathcal O_{C_r},
+                  \qquad N\mathfrak f_\chi=p^{r-1}.}
+ \tag{F}\label{eq:exact-conductor163}
+\]
+More explicitly, the extension splits completely at the unique prime
+of $C_r$ above $r$, is tamely totally ramified at every prime of $C_r$
+above $p$, and is unramified at every other finite prime. There is no
+infinite conductor, since $C_r$ is totally imaginary.
+
+The discriminant of the pure field is exactly
+\[
+ \boxed{\displaystyle
+ \namedop{disc}(P_r)
+   =(-1)^{(r-1)/2}r^{r-2}p^{r-1}.}
+ \tag{D}\label{eq:eligible-discriminant163}
+\]
+\end{proposition}
+\begin{proof}
+The cyclotomic field $C_r$ has degree $r-1$ and is unramified at
+$p\ne r$. At each prime $\mathfrak p\mid p$ its valuation of $p$
+is therefore one. The polynomial $X^r-p$ is Eisenstein over the
+completion $(C_r)_{\mathfrak p}$, giving a totally ramified extension
+of degree $r$. In particular it is irreducible over $C_r$, so
+$[M_r:C_r]=r$; all its roots are present because $\zeta_r\in C_r$.
+The extension is thus cyclic of degree $r$.
+
+At these primes the residue characteristic is $p\ne r$, so the
+ramification is tame. Every nontrivial character of the cyclic
+group of prime order $r$ is faithful on its inertia group. In the
+Artin-conductor formula its tame term is therefore one and its
+Swan term is zero: the conductor exponent is exactly one at every
+$\mathfrak p\mid p$.
+
+By Lemma~\ref{lem:local-power163}, assumption
+\eqref{eq:conductor-eligibility163} gives an $r$th root of $p$ in
+$\mathbb Q_r$. The completion of $C_r$ at its unique prime above
+$r$ is $\mathbb Q_r(\zeta_r)$, so $X^r-p$ splits into $r$ distinct
+linear factors there. Consequently $M_r/C_r$ splits completely at
+that prime and its conductor exponent there is zero.
+
+The polynomial discriminant of $X^r-p$ is a unit away from $r$ and
+$p$, since its absolute value is $r^r p^{r-1}$. The local algebra
+defined by this polynomial is consequently etale at all other
+finite primes, so the extension is unramified there. This exhausts
+the possible finite ramification. Thus
+$\mathfrak f_\chi=\prod_{\mathfrak p\mid p}\mathfrak p
+=p\mathcal O_{C_r}$, because $p$ is unramified in $C_r$.
+Its norm is $p^{[C_r:\mathbb Q]}=p^{r-1}$.
+
+For completeness, the discriminant assertion can be obtained without
+an unspecified index computation. Over $\mathbb Q_p$, the pure
+polynomial is Eisenstein of tame degree $r$, so its field discriminant
+has $p$-valuation $r-1$. At $r$, use a root $v\in\mathbb Q_r$ of
+$v^r=p$ and substitute $X=vT$. Since $\Phi_r(T)$ is irreducible over
+$\mathbb Q_r$ (its translate $\Phi_r(1+T)$ is Eisenstein),
+\[
+ P_r\otimes_{\mathbb Q}\mathbb Q_r
+    \simeq\mathbb Q_r\times\mathbb Q_r(\zeta_r).
+\]
+The local cyclotomic discriminant has $r$-valuation $r-2$:
+with uniformizer $\zeta_r-1$, the derivative
+$\Phi_r'(\zeta_r)=r\zeta_r^{-1}/(\zeta_r-1)$ has normalized
+valuation $(r-1)-1=r-2$, and it generates the different of the
+monogenic cyclotomic integer ring. The rational factor has
+discriminant one. There is no discriminant contribution at other
+primes, by the polynomial discriminant argument above. Finally
+$P_r$ has one real embedding and $(r-1)/2$ conjugate complex pairs,
+which gives the sign in \eqref{eq:eligible-discriminant163}.
+\end{proof}
+
+\begin{proposition}[The abelian base does not give rational Dirichlet descent]
+\label{prop:nonabelian-scope163}
+For every pair of distinct primes $r,p$ with $r$ odd, including every
+eligible pair in Proposition~\ref{prop:eligible-conductor163},
+\[
+ \namedop{Gal}(M_r/\mathbb Q)
+       \simeq C_r^{\rm cyc}\rtimes(\mathbb Z/r\mathbb Z)^*,
+\]
+where $C_r^{\rm cyc}$ denotes the cyclic group of order $r$, and the
+second factor acts faithfully by multiplication. Its commutator
+subgroup is $C_r^{\rm cyc}$ and its maximal abelian subfield is the
+cyclotomic field $C_r$.
+
+For every nontrivial character $\chi$ of
+$N=\namedop{Gal}(M_r/C_r)$, the induced representation
+$\rho=\namedop{Ind}_N^{\namedop{Gal}(M_r/\mathbb Q)}\chi$
+is irreducible of dimension $r-1$ and
+\[
+ L_{C_r}(s,\chi)=L_{\mathbb Q}(s,\rho)
+        =\frac{\zeta_{P_r}(s)}{\zeta_{\mathbb Q}(s)}.
+ \tag{I}\label{eq:induced-pure163}
+\]
+This representation is not a sum or virtual combination of
+one-dimensional rational characters. Adjoining any finite abelian
+extension of $\mathbb Q$ does not remove the nonabelian quotient over
+$\mathbb Q$; the relative extension over that enlarged abelian base
+can still be cyclic.
+These statements rule out the proposed reduction by abelian
+class-field factorization; they do not assert logical independence
+of distinct Riemann hypotheses or rule out a new analytic argument.
+\end{proposition}
+\begin{proof}
+The degree computation in the preceding proof applies without the
+eligibility condition, giving $[M_r:\mathbb Q]=r(r-1)$.
+Explicit automorphisms are
+\[
+ \sigma(\alpha)=\zeta_r\alpha,\quad\sigma(\zeta_r)=\zeta_r,
+ \qquad
+ \tau_a(\alpha)=\alpha,\quad\tau_a(\zeta_r)=\zeta_r^a.
+\]
+They satisfy $\tau_a\sigma\tau_a^{-1}=\sigma^a$ and give the
+stated group. Its quotient by $N=\langle\sigma\rangle$ is abelian,
+and the commutator with $\tau_2$ already generates $N$. Thus the
+commutator subgroup is exactly $N$, proving the maximal-abelian
+assertion.
+
+The conjugates of a nontrivial $\chi$ under the complement are all
+$r-1$ nontrivial characters of $N$. Its induced character has values
+$r-1$ at the identity, $-1$ on $N\setminus\{1\}$, and zero outside
+$N$. Its character norm is
+\[
+ \frac{(r-1)^2+(r-1)}{r(r-1)}=1,
+\]
+so it is irreducible. The action of this affine group on the $r$
+roots of $X^r-p$ has permutation character $1+\rho$: a nonidentity
+translation has no fixed point, and an affine map with multiplier
+different from one has exactly one. The Artin induction and
+permutation identities for Euler factors give
+\eqref{eq:induced-pure163}.
+
+Every one-dimensional character of a group is trivial on its
+commutator subgroup. A virtual combination of such characters
+therefore has a constant character value on $N$, whereas $\rho$
+has values $r-1$ and $-1$ there. Hence the asserted representation
+cannot be obtained from rational degree-one characters. Equivalently,
+the nontrivial Hecke character is not a pullback of a rational
+Dirichlet character by the norm: such a pullback is invariant under
+$\namedop{Gal}(C_r/\mathbb Q)$, while $\chi$ has an orbit of
+length $r-1$.
+
+If $A/\mathbb Q$ is finite abelian, then $M_r\cap A$ is an abelian
+subextension of $M_r/\mathbb Q$, hence lies in $C_r$. After replacing
+$A$ by $AC_r$, still abelian, this intersection is exactly $C_r$.
+Thus $\namedop{Gal}(M_rA/A)$ retains the cyclic subgroup $N$,
+and $\namedop{Gal}(M_rA/\mathbb Q)$ still surjects onto the
+nonabelian group $\namedop{Gal}(M_r/\mathbb Q)$. Its rational
+one-dimensional characters cannot supply the inflated $\rho$ for
+the same commutator reason. This is the precise scope of the
+obstruction.
+\end{proof}
+
+\paragraph{Quantitative consequence for the current analytic endpoint.}
+The exact eligible discriminant improves the generic polynomial bound
+$r^r p^{r-1}$ by the factor $r^2$. However,
+\[
+ \log|\namedop{disc}(P_r)|
+       =(r-1)\log p+(r-2)\log r,
+ \qquad
+ \log N\mathfrak f_\chi=(r-1)\log p.
+\]
+For fixed $r$ both remain linear in $L=\lceil\log_2p\rceil$.
+Uniformly in the large-characteristic range $p>r$, their order is
+still $rL$. Consequently removing the conductor at $r$ does not
+change the $L$ exponent in the retained explicit-formula endpoint
+$x\ll(rL)^{1/(1-\theta)}$: at $\theta=7/8$ it is still eight.
+For fixed small $r$ the improvement changes constants or lower-order
+logarithmic terms, not eight to a number below seven. A smaller
+zero-free boundary, a sufficiently sparse individual low-height zero
+count, or a different generator construction is still required.
+
+
+\section{Uniform specialization of fixed arithmetic matrix algorithms}
+\label{sec:uniform-matrix-specialization-source-audit}
+
+The distinction between a fixed-field arithmetic exponent and a uniform
+prime-input bit algorithm can be removed without constructing extension
+fields at runtime.  This lemma concerns fixed positive exponent slack;
+it does not claim practical bounds for the resulting hardcoded constants.
+
+\begin{lemma}[Uniform prime-input specialization]
+Let $\gamma\ge2$.  Suppose that over $\mathbb C$ the square matrix
+multiplication exponent is at most $\gamma$, and that the same is true
+over $\mathbb F_\ell$ for every prime $\ell$.  Then, for every fixed
+$\varepsilon>0$, there is one deterministic algorithm which, on input a
+prime $p$ and two $n\times n$ matrices over $\mathbb F_p$, computes their
+product in $\widetilde O_\varepsilon(n^{\gamma+\varepsilon}\log p)$ bit
+operations.  Its constants are independent of $p$ and $n$.
+\end{lemma}
+
+\begin{proof}
+Fix $\varepsilon>0$.  By the usual tensor-rank formulation of the
+exponent, choose a fixed side length $b\ge2$ and an exact bilinear
+algorithm of rank $r<b^{\gamma+\varepsilon/4}$ over $\mathbb C$.
+The equations asserting that its coefficient arrays give the matrix
+multiplication tensor are finitely many polynomial equations over
+$\mathbb Q$.  Since they have a complex solution, the weak
+Nullstellensatz gives a solution over $\overline{\mathbb Q}$.  All its
+coefficients lie in one number field $E$.
+
+Choose an integral primitive element $\alpha$ of $E$, with monic minimal
+polynomial $g\in\mathbb Z[T]$ of degree $d$.  There is a positive
+integer $D$ such that every coefficient of the bilinear algorithm lies
+in $\mathbb Z[\alpha,1/D]$.  Here $b,r,d,D,g$ and the coefficient
+arrays are fixed data depending only on $\varepsilon$.  A tensor
+identity in $E$ is already an identity in this localized order.  To see
+this directly, expand each coefficient in the power basis and reduce
+all products by the monic polynomial $g$; the resulting remainder is
+zero in $\mathbb Q[T]$, hence has all coefficients zero in
+$\mathbb Z[1/D]$.
+
+For every prime $p\nmid D$, reduce this identity into the finite
+commutative algebra
+\[
+ A_p=\mathbb F_p[T]/(g\bmod p).
+\]
+It is unnecessary for $g\bmod p$ to be irreducible or square-free:
+the computation uses only polynomial tensor identities, additions and
+multiplications.  Embed the matrix entries through the scalar copy of
+$\mathbb F_p$ in $A_p$, apply the fixed bilinear recursion over $A_p$,
+and read the coefficient of $1$ in every output.  The tensor identity
+ensures that the outputs equal the embedded matrix product.  The
+algebra has the fixed dimension $d$, so one algebra operation costs
+$O_\varepsilon(1)$ operations in $\mathbb F_p$.
+
+Padding $n$ to a power of $b$, the usual recurrence has $r$ recursive
+products and $O_\varepsilon(n^2)$ scalar work at each level.  It gives
+$O_\varepsilon(n^{\gamma+\varepsilon/2})$ prime-field operations,
+allowing logarithmic overhead in a possible rank-$b^2$ boundary case.
+Coefficient denominators are inverted once modulo $p$; extended gcd
+has quasi-linear bit cost.  Fast integer arithmetic then gives the
+stated bit bound, with room in the exponent slack for logarithms in $n$.
+
+Only the finitely many prime divisors of $D$ have been excluded.  For
+each such fixed prime $\ell$, choose and hardcode a bilinear algorithm
+with exponent below $\gamma+\varepsilon/2$, using the assumed
+fixed-field bound.  These are finitely many fixed algorithms, so the
+maximum of their constants is again a constant depending only on
+$\varepsilon$.  Testing which case applies uses a fixed finite list of
+primes and has polynomial, in fact linear up to fixed constants, cost
+in the input bit length.  This completes uniformity in the prime input.
+\end{proof}
+
+\paragraph{Scope and relevance.}
+The proof does not require a primitive-root oracle, factoring a
+polynomial over $\mathbb F_p$, or finding an irreducible polynomial for
+$A_p$.  Algebraic coefficients may be hardcoded via $g$ and reduced
+coefficient arrays.  The lemma is an existence theorem for each fixed
+$\varepsilon$; no bound uniform in a variable input $1/\varepsilon$ is
+asserted.  The same specialization argument applies to any fixed
+bilinear tensor algorithm and consequently to fixed rectangular
+aspect ratios, after the standard tensor-power padding argument.
+
+\paragraph{Verified source inputs (28 November 2026).}
+Amanov, van den Berg and Zuiddam, \emph{Multiplying matrices via
+polynomials: exposition and barriers}, arXiv:2610.30054v1,
+Theorems 1.1 and 1.2 \cite{AVZ163}, give $\omega_F\le9/4$ over every field and the
+following rectangular upper bound for $a\ge b\ge c\ge0$:
+\[
+ \omega_F(a,b,c)\le
+ \begin{cases}
+ a+b,&c(a+b)\le ab,\\
+ (ab+bc+ca)^2/(4abc),&c(a+b)>ab.
+ \end{cases}
+\]
+The first case is exact.  This upper bound, rather than any claimed
+lower equality, is sufficient for algorithmic use.
+URL: \url{https://arxiv.org/html/2610.30054v1}.
+
+Shpilka, \emph{Exposition of OpenAI's Matrix Multiplication in Exponent
+$9/4$ (and an explicit algorithm)}, ECCC TR26-281, 27 October 2026 \cite{Shpilka163},
+gives explicit square algorithms with a base size bounded by
+$2^{(1/\varepsilon)^{O(1)}}$.  Section 7 explains descent from an
+algebraic closure to the prime field but phrases the resulting
+exponent as a fixed-field statement.  The preceding lemma supplies a
+uniform prime-input bit interpretation without runtime field
+construction.  URL: \url{https://eccc.weizmann.ac.il/report/2026/281/}.
+
+\subsection{Verification, unresolved work, and next mathematical targets}\label{sec:verification163}
+
+

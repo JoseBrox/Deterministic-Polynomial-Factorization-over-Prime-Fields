@@ -1,0 +1,1 @@
+Deterministic polynomial factorization over prime fields in Oε(B^(27/4+ε)) bit operations under the stated hypotheses, with proofs, a guide, and computational checks.

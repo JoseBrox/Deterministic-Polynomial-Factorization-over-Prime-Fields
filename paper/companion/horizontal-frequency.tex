@@ -1,0 +1,167 @@
+\section{Frequency selection in the physical ray algebra}
+\label{sec:ray-frequency}
+
+The input is the calibrated horizontal ray algebra
+\[
+ A=\mathbb F_p[J,X]/(H_0,T_\ell), \qquad
+ R=\dim_{\mathbb F_p}A=h_0(\ell-1)/2.
+\]
+Here \(r\) is the auxiliary prime index, \(\ell\) is the calibrated
+horizontal conductor prime, and \(h_0\) is the degree of the Hilbert
+algebra. The full residue action \(\delta\) has order
+\(rm=(\ell-1)/2\), with \(r\nmid m\). The action \(T=\delta^m\) has
+order \(r\) and acts freely on each horizontal fibre. We use the
+same verified reductions and ray maps as in the preceding construction,
+including the distinct horizontal \(X\)-values, the composition grids,
+and the monic coefficient model in which the forward and transposed
+maps are available. Let \(k=\mathbb F_{p^e}\) be the supplied
+constant field with primitive \(r\)th root \(\zeta_r\). Write
+\(L=\lceil\log_2p\rceil\).
+
+\subsection{Select one nonzero frequency over the physical field}
+
+On every geometric ray fibre the \(r\) successive \(X\)-values under
+\(T\) are distinct. In particular \(TX-X\ne0\) in \(A\). Scan the
+physical monic coefficient vector of this difference for a nonzero
+entry, and let \(\lambda:A\to\mathbb F_p\) read that coordinate.
+The sequence
+\[
+ a_j=\lambda(T^jX),\qquad 0\le j<r,
+\]
+is nonconstant, since \(a_0\ne a_1\).
+This does not require the selection of a geometric ray point or a
+factor of the ray algebra.
+
+Let \(b=\lceil\sqrt r\rceil\). Construct \(b\) coefficient columns
+\(T^iX\) for \(0\le i<b\), and \(b\) coefficient rows
+\(\lambda\circ(T^b)^h\) for \(0\le h<b\). Multiplying these panels
+gives
+\[
+ \bigl(\lambda\circ(T^b)^h\bigr)(T^iX)=a_{bh+i}
+ \qquad (bh+i<r).
+\]
+The remaining entries of the product may be discarded. The row update
+uses the transpose in the actual monic coefficient basis, not an
+assumed trace adjoint. The power \(T^b\) fixes \(J\); it is given by the
+known power of the torsion scalar, or obtained by binary composition of
+the represented map. In this fixed-depth model the forward and
+transposed calls and the movement of the two panels cost
+\(\widetilde O(bRL)\), with the retained arbitrarily small losses.
+Block the long inner dimension of the product into widths at most \(b\)
+and use the square matrix routine on each block. The product and
+accumulation cost
+\(\widetilde O(Rb^{\omega-1}L)\), since \(R\ge r\ge b\) and
+\(\omega\ge2\). Both panels and their product are over \(\mathbb F_p\).
+
+In \(k[Z]\), evaluate \(a(Z)=\sum_{j=0}^{r-1}a_jZ^j\) at the known
+points \(\zeta_r^{-t}\), \(1\le t<r\). A product tree and a remainder
+tree cost \(\widetilde O(reL)\); no roots are being sought. If all the
+values vanish, \(a(Z)\) is a scalar multiple of
+\(1+Z+\cdots+Z^{r-1}\), which contradicts \(a_0\ne a_1\).
+For a detected nonzero value, the \(k\)-linear extension of
+\(\lambda\) certifies
+\[
+ v_t=\sum_{j=0}^{r-1}\zeta_r^{-tj}T^jX\ne0
+ \quad\text{in }A\otimes_{\mathbb F_p}k,
+ \qquad
+ T(v_t)=\zeta_r^t v_t .
+\]
+The eigenidentity uses \(T^r=1\) and a cyclic shift of the sum.
+This selects a nonzero frequency after reduction, rather than assuming
+that a preselected Fourier projection survives reduction.
+
+Construct only that weighted sum in rank \(eR\) over the physical
+field. For any length \(u\ge0\), put
+\(V_u=\sum_{j<u}\zeta_r^{-tj}T^jX\). Then
+\[
+ V_{u+v}=V_u+\zeta_r^{-tu}T^uV_v .
+\]
+Binary prefix joins, using the true torsion powers or their represented
+composition, construct \(v_t=V_r\) in \(\widetilde O(eRL)\) with the
+retained losses. In particular one does not construct \(r\) full-rank
+vectors over \(k\).
+
+\subsection{Patch the selected eigenvector to a unit}
+
+Let \(z(v)\) be the exact idempotent of the zero support of \(v\).
+In the retained zero-mask construction the characteristic polynomial
+of multiplication by \(v\) has the form \(Z^s C(Z)\), where
+\(C(0)\ne0\). Since the algebra is \'{e}tale, \(C(v)/C(0)\) is \(1\)
+on the zero components and \(0\) on the other components. The
+characteristic-polynomial and mask routines use the original grid and
+the guard \(p>eR\); in particular Newton divisions are units. Their
+cost is \(\widetilde O(eRL)\) with the retained losses.
+
+An eigenvector of \(T\) with nonzero eigenvalue has \(T\)-invariant
+zero support. For a genuine ray generator \(g\) acting \(k\)-linearly,
+apply the replacement
+\[
+                  v\longmapsto v+z(v)\,g^a(v).
+\]
+It preserves the eigenvalue, since \(g\) commutes with \(T\) and
+\(T(z(v))=z(v)\). Its support is exactly the union of the old support
+and its \(g^a\)-translate: the two summands cannot cancel on any
+component because they have disjoint support. Starting with \(a=1\)
+and successively doubling \(a\) adds the translates over a doubling
+interval until the support is \(g\)-invariant. The known ray group
+order \(R\) bounds the required orbit length. Earlier invariance
+persists because the true ray maps commute.
+
+Apply this to the full residue generator \(\delta\) and the supplied
+lifts of generators of the CM base ideal action. The verified base
+action is transitive on the Hilbert points, and the residue action is
+free and transitive in each horizontal fibre. Together they are
+transitive on the geometric ray points, also after extension to \(k\).
+The patched nonzero eigenvector is therefore a unit. The number of
+mask calls and genuine generator powers is polylogarithmic in the
+represented sizes. The argument does not assert that every Weber
+projection is nonzero, or that the selected one initially has full
+support.
+
+For a prescribed nontrivial character with exponent \(t_0\) on \(T\),
+take the power \(t_0t^{-1}\pmod r\) of this unit. Then take the same
+prime-to-\(r\) complement norm and apply the prescribed correction
+exponent from the horizontal construction. A trivial character
+still uses the unit \(1\). The invariant Hilbert-algebra readout,
+cocycle gluing, Artin sign, scalar nonresidue and exact order
+verification are unchanged. The selector uses no modular polynomial
+factorization, primary root call, or additional constant field.
+
+\subsection{Bit cost and scope}
+
+Including the retained Hilbert gluing term, the horizontal
+eigenvector and gluing work at this index costs
+\[
+ \widetilde O_\varepsilon\!\left(
+ B^\varepsilon\left[
+ R\bigl(r^{(\omega-1)/2}+e\bigr)L+reL+h_0^3 e L
+ \right]\right).
+\]
+At the limiting matrix exponent \(\omega=9/4\), the physical panel
+product uses the power \(r^{5/8}\). The subsequent work at ray rank
+over \(k\) has the field-degree factor \(e\), not \(re\).
+With \(e<r\), \(h_0=\widetilde O_\varepsilon(L^{1+\varepsilon})\),
+and \(\ell=O(r^2L^2)\), this is
+\(\widetilde O_\varepsilon(B^\varepsilon r^3L^4)\), adjusting the
+arbitrarily small losses. The original normalized horizontal isogeny
+arithmetic at scale \(h_0\ell L\) fits this charge.
+
+This is a replacement for one horizontal component of the primary
+setup. Calibration and witness selection, principal ideals and shared
+setup, the ascending cyclotomic chains, fixed-discriminant
+alternatives, and the complete schedule must still be charged.
+A cheaper explicit model of the complement quotient of rank \(h_0r\)
+would require a verified primitive invariant after finite reduction;
+a nonvanishing complex period is not such a certificate. No new
+single-variable exponent follows from this component alone.
+
+\paragraph{Finite arithmetic checks.}
+Coefficient-frequency checks compare the physical transpose extraction
+with direct scalar extraction on four prime-degree \'{e}tale examples
+and verify the selected eigenidentities. One example has zero
+projection at the first inverse pair of characters. A separate
+two-fibre example over \(\mathbb F_{19}\) begins with a projector
+supported on just one of two free five-cycles; the commuting fibre
+action patches it to a unit over the degree-two constant field.
+These checks concern the stated arithmetic mechanisms, not the
+analytic prime search or a complete factorization run.

@@ -1,0 +1,18 @@
+\section{Introduction}
+Deterministic polynomial factorization is sensitive to the input representation. The characteristic $p$ is supplied in binary, so enumeration of all residues does not in general take time polynomial in the input bit length. Schoof used elliptic curves to extract square roots modulo $p$ in deterministic time polynomial in $\log p$ for a fixed radicand \cite{fp:schoof}. Under GRH, R\'onyai obtained deterministic polynomial time for polynomials with a bounded number of irreducible factors \cite{fp:ronyai}, and Evdokimov obtained a deterministic $(n^{\log n}\log q)^{O(1)}$ bound over a presented field of order $q$ \cite{fp:evdokimov}. Their hypotheses and input scopes differ from those below.
+
+OpenAI's October 2026 preprint gives the starting geometric reduction for dense prime-field input. Its Theorem~1.1 displays the deliberately generous exponent $10^{12}$; its proof accounts for $400{,}000{,}100$ in its internal size parameter \cite[Theorem~1.1 and Sections~9--10]{fp:openai}. That theorem invokes a companion Hecke zero-free result and is stated without GRH. We compare upper bounds, not implementations: the bound below uses the specific analytic and algorithmic inputs stated here, not an unconditional replacement of the earlier theorem on its own premises.
+
+Let $f\in\mathbb F_p[X]$ be nonzero and dense, $n=\deg f$, $L=\lceil\log_2p\rceil$, and $B=20+(n+1)(L+1)$. The output is the leading coefficient, the distinct monic irreducible factors, and their multiplicities. Constants have an empty factor list; the zero polynomial is reported separately. Costs are sequential bit operations; $B$ is a size parameter, not a count of field operations.
+
+\begin{theorem}[Complete factorization under the stated inputs]\label{thm:complete-factorization}
+Assume the CM Dedekind ERH input and rational Dirichlet GRH used in Section~\ref{sec:primary-setup}. Retain the source geometric construction, the marked affine solver with its required input and bounded output, the fixed-depth polynomial arithmetic and the all-field matrix interface at limiting exponent $9/4$, together with descent and exact output verification as specified in Section~\ref{sec:technical-companion}. Then for every fixed $\varepsilon>0$ the complete deterministic factoring algorithm has sequential bit bound
+\[
+ O_\varepsilon\!\left(B^\varepsilon\left[n^{27/4}L+n^{519/92}L^2+n^3L^4\right]\right)
+\]
+for every prime $p$ and every dense input of degree $n\ge1$. Constants and the zero case take their ordinary input/output cost.
+\end{theorem}
+
+The first two terms are the retained arithmetic and recursive driver costs; the third includes the complete, on-demand primary setup, including dependencies. The elementary small-characteristic branch covers the complement of the large-characteristic preconditions. Section~\ref{sec:primary-setup} proves the revised setup cost, and Section~\ref{sec:technical-companion} locates the inherited arithmetic, normalization, geometric and descent results. The matrix input is an upper-bound specialization for represented fields, not a matrix lower bound \cite{fp:openai-mm,fp:all-field-mm}. The theorem makes no claim of end-to-end formal verification.
+
+Since each term without $B^\varepsilon$ is $O(B^{27/4})$, the full bit bound is $O_\varepsilon(B^{27/4+\varepsilon})$. A fixed $0<\varepsilon<1/4$ gives a strict seventh-power bound. The algorithm and constants may depend on $\varepsilon$. This is neither a bound at the endpoint $\varepsilon=0$ nor an optimality claim.

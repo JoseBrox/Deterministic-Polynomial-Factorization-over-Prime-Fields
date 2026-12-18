@@ -1,0 +1,32 @@
+\section{The conductor compatibility criterion}\label{sec:conductor-compatibility}
+Let $K$ be imaginary quadratic of fundamental discriminant $-D$ and let $G=\mathrm{Cl}(O_K)$. Fix a prime $P$ above a rational prime $p$ which splits in $K$. Write $g=[P]$ and let $r\ne p$ be odd and prime to the order of $O_K^\times$. We use multiplicative notation for ideal classes here.
+
+The virtual-unit space
+\[
+ V=\{[\alpha]\in K^\times/K^{\times r}:
+                 v_{\mathfrak q}(\alpha)\equiv0\pmod r
+                 \text{ at every finite }\mathfrak q\}
+\]
+is isomorphic to $G[r]$ by sending $(\alpha)=A^r$ to $[A]$. The kernel is $O_K^\times/O_K^{\times r}=1$, and principality of $A^r$ for each $[A]\in G[r]$ proves surjectivity. Since $\mathrm{Nm}(\alpha)=\mathrm{Nm}(A)^r$, conjugation acts on $V$ by inversion; the ratio map $\alpha\mapsto\alpha/\bar\alpha$ therefore acts by the invertible scalar $2$.
+
+If $g\notin G^r$, the maximal order already supplies the required nondivisibility. Otherwise choose a root class $[A]^r=g$, set $(\alpha_0)=PA^{-r}$, and write $\beta_0=\alpha_0/\bar\alpha_0$. The norm-one ratio classes associated with all root classes of $g$ are exactly the affine space
+\[
+                  \mathcal B=[\beta_0]V
+                       \subset K^\times/K^{\times r}.
+\]
+Replacing $A$ by $AT$, with $[T]\in G[r]$, changes the ratio class by the inverse square of a virtual-unit class, and these changes exhaust $V$. Changing ideal representatives multiplies the ratio by an $r$th power. The valuations at $P$ and $\bar P$ are $1$ and $-1$ modulo $r$, so every class in $\mathcal B$ is nontrivial.
+
+For a rational prime $\ell\ne p,r$ unramified in $K$, let
+\[
+ A_\ell=(O_K/\ell O_K)^\times/\mathbb F_\ell^\times,
+ \qquad \epsilon_\ell=\left(\frac{-D}{\ell}\right).
+\]
+This is cyclic of order $\ell-\epsilon_\ell$; the ratio map gives an isomorphism onto the norm-one group. A radicand with valuations divisible by $r$ at the primes above $\ell$ can be made a local unit by removing local $r$th powers. Its class in $A_\ell/A_\ell^r$ is independent of these choices. Equivalently, choose the ideal representative prime to $\ell$ before forming the ratio. If $r\mid\ell-\epsilon_\ell$, the unit test is
+\[
+                         \beta^{(\ell-\epsilon_\ell)/r}=1
+\]
+in the quadratic residue algebra; if not, there is no condition. At a ramified $\ell\ne r$, the local quotient by scalar units is an $\ell$-group and imposes no $r$-condition.
+
+Let $f$ be a squarefree conductor prime to $pr$. A root class in $G$ lifts to an $r$th root of the class of $P$ in $\mathrm{Cl}(\mathbb Z+fO_K)$ if and only if its ratio class passes all the local tests at $\ell\mid f$. Indeed, represent the root by an ideal prime to $f$. In the ring class group, the principal quotient $PA^{-r}=(\alpha)$ can be killed by modifying $A$ by $(t)$ exactly when the residues of $\alpha/t^r$ are scalar modulo $f$, up to global units. The global units are already $r$th powers, and CRT combines the local choices of $t$. This is the usual prime-to-conductor ideal description of the ring class group; see \href{https://www.jmilne.org/math/CourseNotes/CFT.pdf}{Milne, \emph{Class Field Theory}}.
+
+More generally, increasing a conductor exponent at $\ell\ne r$ does not change this elementary $r$-obstruction, since the extra reduction kernel is an $\ell$-group. At $\ell=r$, the kernel beyond exponent three belongs to the $r$th powers of local units: Hensel at $1$ applied to $T^r-u$ gives an $r$th root for $u\in1+r^3 O_{K,r}$. The same conclusion holds after quotienting by scalar units. The prime witnesses used here are all distinct from $r$.

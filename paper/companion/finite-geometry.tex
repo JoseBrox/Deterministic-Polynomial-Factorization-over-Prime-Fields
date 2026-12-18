@@ -1,0 +1,1764 @@
+\clearpage
+\renewcommand{\thesection}{\arabic{section}}
+\renewcommand{\theHsection}{\arabic{section}}
+\setcounter{section}{0}
+\setcounter{equation}{0}
+\runningversion{Technical foundations}
+\part{Technical construction and retained estimates}\label{part:foundations242}
+\noindent Earlier estimates in this part have different premises and do not supersede the retained theorem.\par\medskip
+\section{The factoring theorem and the computational model}
+\label{sec:setting111}
+The input is a nonzero dense polynomial $f\in\mathbb F_p[X]$, together
+with the prime $p$ in binary. Write
+\[
+ n=\deg f,\qquad L=\lceil\log_2p\rceil,\qquad
+ B=20+(n+1)(L+1).
+\]
+The output consists of the leading coefficient, the distinct monic
+irreducible factors, and their positive integer multiplicities. The
+zero polynomial is excluded; constants are returned in $O(L)$ bits.
+The notation $\widetilde O$ suppresses fixed powers of logarithms of
+the represented parameters. An exponent $c+\epsilon$ means a family of
+algorithms, one fixed algorithm for each fixed $\epsilon>0$, with a
+constant independent of $p$ and $n$.
+
+\begin{theorem}[Complete deterministic factorization, the proper-cell construction]
+\label{thm:universal111}
+Using the stated retained source theorems, for every $\epsilon>0$
+complete factorization over every prime field has sequential bit
+complexity
+\[
+ \boxed{T(B)=O_\epsilon(B^{8+\epsilon}).}
+\]
+Consequently a fixed positive loss smaller than one gives
+$\boxed{T(B)=O(B^9)}$. The proof needs only a deterministic all-field
+matrix exponent below $5/2$, satisfied by the retained bound below
+$593/250$. No graph, cell-width, recurrence-rank, or factoring-trajectory
+promise is introduced. This is a deduction from the explicitly
+identified source theorems, with the inherited foundational proof
+boundary stated below.
+\end{theorem}
+
+The new proof is completed in Section~\ref{sec:global157}. The algorithm
+is specified in this document: auxiliary primes, primary fields and
+roots, divisor and norm operations, odd-degree separation, Berlekamp
+separation, and the complete recursion are all described here. There
+are no external TeX input files. As in an ordinary mathematical paper,
+proved analytic and polynomial-matrix theorems are cited rather than
+reproduced in full.
+
+\paragraph{Version convention.}
+The current source-status comparison is Theorem~\ref{thm:main158}.
+The retained-foundation universal conclusion is Theorem~\ref{thm:universal157}
+in Section~\ref{sec:global157}. Older version-specific ledgers and
+passages describing a former ``current bound'' are retained as
+historical algorithms or conditional alternatives, with their original
+hypotheses. They do not supersede the proper-cell construction theorem. In particular the
+old $19/2+\epsilon$ composition remains a correct fallback.
+
+\paragraph{Source theorems and proof status.}
+The analytic input is the principal-character specialization of
+Hu's Theorem~1.2\cite{Hu109}: every Dedekind zeta function is nonzero in
+$\Re s>7/8$, except for its allowed pole at one. This is a theorem of
+the cited preprint with a written proof, not a hypothesis such as GRH.
+We use the cyclic-cover geometric separation and rationality theorems
+of\cite{OAIOriginal107}, stated explicitly in
+Section~\ref{sec:geometry111}, and the divisor-matched maximal-order
+implementation of\cite{V103Pinned104}, developed in
+Section~\ref{sec:norm111}. The latter retains the deterministic
+polynomial relation, shifted reduction, and two-lattice theorems
+\cite{NeigerVu109,JeannerodNeigerVillard111,DarkaouiWeimann111}.
+These dependencies have not been independently formally verified here.
+Finite tests of identities or a successful typesetting run do not
+certify their proofs. In particular the theorem is a mathematical
+deduction from these stated source theorems, not a claim of a Lean
+kernel certificate for the entire algorithm.
+
+\subsection{Arithmetic and simultaneous execution}
+An element of $\mathbb F_p$ is stored as its canonical residue in
+$[0,p-1]$. Fast integer multiplication and division give
+$\widetilde O(L)$ bit arithmetic. Polynomials and explicit towers of
+monic finite-field quotients use dense coefficient arrays; polynomial
+multiplication, reduction, and extended gcd of length $d$ cost
+$\widetilde O(dL)$ bits. All lists, sorting, and copying are charged
+on a fixed multitape machine. The fast arithmetic and polynomial-matrix
+algorithms used below are deterministic\cite{BrentZimmermann111,
+LabahnNeigerZhou107,NeigerVu109,ZhouLabahn107}.
+
+\begin{lemma}[Simultaneous execution]
+\label{lem:simultaneous111}
+Let $A=k[T]/F(T)$, where $F$ is monic, square-free, and splits over $k$.
+A computation defined by arithmetic and scalar zero tests over $k$
+can be performed simultaneously on its unknown components in $A$.
+Whenever a zero or pivot test differs between components, a proper
+factor of $F$ is returned. Otherwise the same scalar computation is
+performed in all components. One such operation costs
+$\widetilde O(N)$ operations in $k$, where $N=\deg F$.
+\end{lemma}
+\begin{proof}
+An element $a\in A$ is represented by a polynomial of degree below $N$.
+The monic gcd $g=\gcd(F,a)$ is $1$ if $a$ is nonzero on every component,
+$F$ if it is zero everywhere, and a proper factor otherwise. In the
+first case extended gcd computes its inverse. Branches and pivots are
+chosen by a fixed deterministic order, so an execution that has not
+already returned a factor agrees in every component. Polynomial
+multiplication and gcd have the asserted sequential costs. The same
+argument applies to further polynomial modules over $A$ by checking
+each prospective scalar pivot in $A$ before division.
+\end{proof}
+
+\subsection{Matrix exponents and the characteristic cutoff}
+The source matrix theorem\cite{Matrix111} supplies
+$\omega_{\mathbb C}\le9/4$ and an all-field exponent below $593/250$.
+We always use a fixed exponent strictly greater than an infimum.
+For each fixed $\eta>0$, the complex theorem can be used uniformly in
+all but finitely many characteristics with exponent $9/4+\eta$.
+Here is the algebraic reason for this familiar specialization. Choose
+one finite bilinear algorithm realizing the desired strict exponent.
+Its finitely many algebraic coefficients lie in a number field after
+choosing an algebraic point of the polynomial equations for the
+algorithm. Clearing their finitely many denominators gives a finite
+free coefficient algebra over $\mathbb Z[1/a]$. Reduction modulo
+$p\nmid a$ preserves all polynomial identities of the algorithm.
+Computations in this fixed-dimensional algebra over $\mathbb F_p$
+have constant overhead, and the answer lies in the scalar subspace.
+Tensor powers supply the required uniform family. The finite excluded
+primes are handled by the independent small-characteristic method.
+The precise constructive transfer is also proved in\cite{V103Pinned104}.
+
+Choose a fixed constant $C$ large enough for all deterministic scalar
+sets, the tame curve constructions, and the finite specialization
+exceptions used here. The large-characteristic case is $p>CB^8$.
+The source characteristic audit proves that this inequality suffices
+for the norm and divisor procedures: their support, coefficient, and
+interpolation bounds are polynomial of degree at most eight in $B$.
+When a source statement uses the more conservative $p>B^{200000}$,
+only its explicit scalar inequalities, not that numerical exponent,
+are required\cite[Lemma \texttt{char-cutoff43}]{V103Pinned104}.
+
+\begin{lemma}[Small characteristic]
+\label{lem:small111}
+For $p\le CB^8$, deterministic complete factorization costs
+$O_\epsilon(B^{7+\epsilon})$ bits.
+\end{lemma}
+\begin{proof}
+Use Shoup's deterministic finite-field factorization algorithm
+\cite[Theorem 3.1]{Shoup111}, whose applicable bound is
+$n^{2+o(1)}p^{1/2}(\log p)^2$ field operations. Fast field arithmetic
+adds $\widetilde O(L)$ bits per operation. Now $p^{1/2}=O(B^4)$ and
+$n^2L^3\le(nL)^3\le B^3$ for $n\ge1$; allocate the positive losses
+in the displayed exponent. Constants and linear polynomials are
+handled directly. This algorithm is independent of all primary-table,
+curve, and norm constructions in the large-characteristic case.
+\end{proof}
+
+
+\section{Multiplicities and irreducible-degree decomposition}
+\label{sec:preprocess111}
+We describe the preprocessing in every characteristic, including
+polynomials whose derivative is zero. No part of it uses auxiliary
+primes or any nonlinear geometric routine.
+
+\begin{lemma}[Square-free decomposition]
+\label{lem:squarefree111}
+For a monic nonzero $f\in\mathbf F_p[X]$ of degree $n$, one can
+compute pairwise coprime monic square-free polynomials $F_e$ with
+$f=\prod_e F_e^e$ in $\widetilde O(n^2L^2)$ bits.
+\end{lemma}
+\begin{proof}
+If $f'=0$, write $f=g^p$ by retaining its coefficients in positions
+multiple of $p$, recursively decompose $g$, and multiply the
+reported exponents by $p$. This coefficient operation is exact
+because prime-field Frobenius is the identity. No loop of length
+$p$ is used. Otherwise put $c=\gcd(f,f')$, $w=f/c$, and $i=1$.
+While $w\ne1$, compute
+\[
+ y=\gcd(w,c),\qquad z=w/y,
+ \qquad w\leftarrow y,\quad c\leftarrow c/y.
+\]
+Report $z$ with exponent $i$ when $z\ne1$, and increment $i$.
+If the final $c$ is nonconstant, it has zero derivative; recurse
+on its exact $p$th root and multiply those exponents by $p$.
+
+To verify the algorithm, fix an irreducible factor $P$ of exponent
+$e$. If $p\nmid e$, then initially $v_P(w)=1$ and $v_P(c)=e-1$.
+Each iteration decreases the latter exponent by one until the
+iteration $i=e$, which reports exactly one copy of $P$ and removes
+it from $w$. If $p\mid e$, then $P$ occurs only in $c$, and is
+handled by the $p$th-root recursion. This proves the asserted
+multiplicities, square-freeness and coprimality. The loop has at
+most $n$ iterations with polynomial degrees at most $n$; fast gcd
+and division cost $\widetilde O(nL)$ bits per iteration. The
+remaining recursion degrees decrease by at least a factor two,
+so their squared-degree costs form a convergent geometric series.
+The stated conservative bit bound includes all exponent arithmetic.
+\end{proof}
+
+\begin{lemma}[Distinct degrees and observable group sizes]
+\label{lem:preprofile111}
+There is a deterministic $\widetilde O(n^2L^2)$-bit computation of
+\[
+ f=c\prod_{e,d}H_{e,d}^{\,e},\qquad
+ \deg H_{e,d}=d b_{e,d},\qquad
+ n=\sum_{e,d}ed b_{e,d},
+\]
+where the $H_{e,d}$ are monic, square-free and pairwise coprime, and
+all their irreducible factors have degree $d$. The integers
+$b_{e,d}$ are computed without finding those factors.
+\end{lemma}
+\begin{proof}
+Normalize by the leading coefficient and use
+Lemma~\ref{lem:squarefree111}. For a square-free component $F_e$
+of degree $m$, retain the fixed modulus $F_e$ and start with
+$U_0=X\bmod F_e$ and remainder $W=F_e$. For $j=1,2,\ldots$ form
+$U_j=U_{j-1}^p\bmod F_e$, put
+$H_{e,j}=\gcd(W,U_j-X)$, and replace $W$ by $W/H_{e,j}$.
+The roots of $X^{p^j}-X$ are exactly the elements of
+$\mathbf F_{p^j}$; its irreducible divisors have degrees dividing
+$j$. All smaller degrees have already been removed from $W$,
+so the gcd extracts exactly degree $j$. After this removal, a
+nonconstant remainder of degree less than $2(j+1)$ is irreducible:
+it cannot contain two factors of degrees at least $j+1$. Record it
+as the last group and stop. At most $m$ powers, each costing
+$\widetilde O(mL^2)$ bits, are used. Since $\sum_e\deg F_e\le n$,
+summing their squared-degree bounds proves the result. The quotient
+$\deg H_{e,d}/d$ is the required exact integer count.
+\end{proof}
+
+In the unrestricted algorithm square-free decomposition alone is
+sufficient. Distinct-degree decomposition is optional there and is
+used systematically for the cubic input classes in the companion
+paper. A one-factor group is already an explicit irreducible factor.
+
+
+\section{Auxiliary primes from normalized Dedekind zeta sums}
+\label{sec:aux109}
+The analytic input in this section is the principal-character
+case of Hu's Theorem~1.2~\cite{Hu109}: the Dedekind zeta function of
+every number field is nonzero in $\Re s>7/8$, apart from its permitted
+simple pole at one. We use the stated theorem of that preprint, not an
+assertion about numerical evidence. Its proof and the geometric foundations have not been independently formalized here.
+Neither infinite-order characters nor higher-dimensional Weil
+representations are needed for this application.
+
+\begin{lemma}[Uniform smooth prime-ideal estimate]\label{lem:smooth109}
+Fix $\theta\in[1/2,1)$ and a nonnegative, nonzero smooth function
+$\phi$ compactly supported in $(1,2)$. Suppose every nontrivial zero
+of $\zeta_E$ has real part at most $\theta$. Write $d_E=[E:\mathbf Q]$,
+let $D_E$ be the absolute discriminant, and put
+\[
+ \Psi_E(x)=\sum_{\mathfrak a}\Lambda_E(\mathfrak a)
+                       \phi(N\mathfrak a/x),\qquad
+ I_\phi=\int_0^\infty\phi(t)\,dt.
+\]
+For $x\ge2$, uniformly in the number field $E$,
+\[
+ \Psi_E(x)=I_\phi x+
+ O_\phi\bigl(x^\theta(\log D_E+d_E)\bigr).
+\]
+\end{lemma}
+\begin{proof}
+The uniform local zero count for the completed Dedekind zeta function is
+\[
+ \#\{\rho:0\le\Re\rho\le1,\ |\Im\rho-T|\le1\}
+ \ll \log D_E+d_E\log(|T|+3),
+\]
+including multiplicities. We recall its dependence on the field:
+the Euler product on $\Re s=2$ bounds the logarithm of $\zeta_E$
+above and below by $O(d_E)$; the functional equation and Stirling's
+estimate bound the conductor and gamma-factor ratios on fixed-size
+disks by $O(\log D_E+d_E\log(|T|+3))$. Jensen's formula, applied after
+removing the poles of the completed function, gives the displayed
+count with absolute constants. This is the local zero-count argument
+used in the smooth explicit formula; see also
+\cite[Section 9.4]{Hu109}.
+
+With $\widehat\phi(s)=\int_0^\infty\phi(t)t^{s-1}\,dt$, Mellin
+inversion and a contour shift for $-\zeta'_E/\zeta_E$ give
+\[
+ \Psi_E(x)=I_\phi x-\sum_\rho x^\rho\widehat\phi(\rho)
+       +O_\phi((\log D_E+d_E)\log(2x)).
+\]
+The remaining poles and gamma factors are covered by the last term.
+One first shifts between bounded-height lines avoiding the zeros,
+then lets their heights tend to infinity. Integration by parts gives
+$|\widehat\phi(\beta+i\gamma)|\ll_{\phi,A}(1+|\gamma|)^{-A}$
+uniformly for $0\le\beta\le1$. The local count therefore implies
+$\sum_\rho|\widehat\phi(\rho)|\ll_\phi\log D_E+d_E$.
+Use $|x^\rho|\le x^\theta$ and $\log(2x)\ll x^{1/2}$.
+Only the location of the zeros, not any field-dependent constant
+in a proof of their location, enters this argument.
+\end{proof}
+
+\begin{theorem}[Auxiliary primes for cyclic Kummer extensions]\label{thm:aux109}
+Let $m\ge2$ be an integer and $p$ a rational prime with $p\nmid12m$.
+Set $K=\mathbf Q(\mu_{12m})$, $d=\varphi(12m)$ and
+$H=1+\log(12mp)$. Using the principal-character cases of
+\cite[Theorem 1.2]{Hu109}, an absolute effective constant $C$ exists
+such that there is a prime $\ell$ satisfying
+\[
+ \ell\equiv1\pmod{12m},\quad \ell\nmid p,\quad
+ p^{(\ell-1)/m}\not\equiv1\pmod\ell,\quad
+ \ell\le C(dH)^8.
+\]
+In particular, for a prime index $q\le n<p$ in the large-characteristic
+algorithm, one has $\ell_q\ll(qL)^8$, where $L=\lceil\log_2p\rceil$.
+\end{theorem}
+\begin{proof}
+Let $M=K(p^{1/m})$. Since $p$ is unramified in $K$, the polynomial
+$X^m-p$ is Eisenstein at each prime of $K$ above $p$. Thus $[M:K]=m$,
+and $\mu_m\subset K$ makes this extension cyclic.
+The polynomial discriminant and the index-discriminant formula give
+\[
+ D_M\le D_K^m(m^m p^{m-1})^d,\qquad
+ \frac{\log D_M}{md}\le\frac{\log D_K}{d}
+                         +\log m+(1-1/m)\log p\ll H,
+\]
+using $\log D_K\le d\log(12m)$.
+
+Apply Lemma~\ref{lem:smooth109} with $\theta=7/8$ to both fields:
+\[
+ \Theta(x):=\frac1d\left(\Psi_K(x)-\frac1m\Psi_M(x)\right)
+   =\frac{1-1/m}{d}I_\phi x+O_\phi(Hx^{7/8}).
+ \label{eq:contrast109}
+\]
+In particular the error for $M$, as well as its main term, is
+divided by $m$. Its unnormalized field degree must not be charged again.
+
+For a prime $\mathfrak p$ of $K$, let $e,f$ be the relative
+ramification index and residue degree in $M$. There are $m/(ef)$
+primes above it. The coefficient at $(N\mathfrak p)^j$ in
+$\Psi_K-m^{-1}\Psi_M$ is therefore
+\[
+ \log N\mathfrak p\,(1-e^{-1}{\bf1}_{f\mid j})\ge0.
+\]
+At an unramified rational prime, degree-one primes of $K$ occur
+exactly for $\ell\equiv1\pmod{12m}$, in which case there are $d$.
+Their relative Frobenius is nonidentity precisely when
+$p^{(\ell-1)/m}\ne1$ modulo $\ell$:
+for $\beta=p^{1/m}$, $\beta^\ell/\beta=p^{(\ell-1)/m}$ in the residue
+extension. The degree-one terms of $\Theta$ are consequently
+\[
+ \sum_{\substack{\ell\equiv1\ (12m),\ \ell\nmid12mp\\
+            p^{(\ell-1)/m}\ne1\ (\ell)}}\log\ell\,\phi(\ell/x).
+\]
+For composite $m$, this argument tests nonidentity, not necessarily
+full order $m$, of Frobenius.
+
+All other terms are nonnegative and total at most
+\[
+ O_\phi\bigl(\sqrt x\log(2x)+H\log(2x)\bigr).
+ \label{eq:remainder109}
+\]
+Indeed the coefficient at a rational power $\ell^j$ in $\Psi_K/d$
+is at most $\log\ell$. Summing $j\ge2$ with
+$\ell\le(2x)^{1/j}$ gives the first term. Each prime dividing
+$12mp$ contributes at most $O_\phi(\log(2x))$ over all its powers;
+their number is $O(H)$.
+
+Choose $x=C_0(dH)^8$. The error in \eqref{eq:contrast109} relative
+to the main term is $O_\phi(C_0^{-1/8})$. The two corresponding
+ratios in \eqref{eq:remainder109} are bounded by constant multiples of
+$d\log(2x)/\sqrt x$ and $dH\log(2x)/x$. Since $\log d\le H$,
+one fixed sufficiently large effective $C_0$ makes their sum smaller
+than the remaining main term, uniformly in $m,p$. The degree-one
+sum is positive. Absorb the endpoint $2x$ into $C$.
+Finally $d=\varphi(12q)\le4q$ and $H\ll L$ when $q<p$.
+\end{proof}
+
+\begin{lemma}[Sequential simultaneous auxiliary-prime search]
+\label{thm:table109}
+For prime indices $q\le R<p$, the required auxiliary primes can be
+found in $\widetilde O((RL)^8)$ bits, without a geometric splitting
+call and without knowing the least-prime constant in advance.
+\end{lemma}
+\begin{proof}
+Search dyadic intervals in increasing order. Through an endpoint $E$,
+list the pairs $(\ell,q)$ with $q\le R$ prime and
+$\ell\equiv1\pmod{12q}$. There are
+$O(R+E\log(2R))$ pairs in one interval, because
+$\sum_{q\le R}q^{-1}\le1+\log R$.
+Generate the progressions sequentially and merge-sort their records.
+Use a balanced integer product/remainder tree to reduce the single
+$L$-bit integer $p$ at every candidate modulus, in
+$\widetilde O(L+R+E)$ bits. Duplicates and noncoprime moduli cause
+no difficulty in remaindering. Test primality deterministically and,
+for primes $\ell\ne p$, test
+$(p\bmod\ell)^{(\ell-1)/q}\ne1\bmod\ell$.
+Each test costs only a fixed power of $\log(2E+R)$.
+Once an index succeeds, remove it from subsequent intervals.
+Theorem~\ref{thm:aux109} ensures that all indices succeed before
+$E=O((RL)^8)$. The geometric sum of the interval costs and the
+repeated initial reductions of $p$ prove the bound. In particular,
+no instruction rereads all $L$ bits of $p$ for every candidate.
+The integer algorithms and deterministic primality test are the
+standard ones in\cite{BrentZimmermann111,AKS111}.
+\end{proof}
+
+
+\section{Explicit primary fields without geometric factorization}
+\label{sec:primary111}
+For each required odd prime $q<p$, a primary entry consists of
+\[
+ K_q=\mathbb F_p[Z]/g_q(Z),\quad e_q=\deg g_q=\namedop{ord}_q(p),
+ \quad\zeta_q=Z\bmod g_q,
+\]
+where $g_q$ is an irreducible factor of $\Phi_q$, and an element
+$\omega_q$ of exact order $q^{v_q(p^{e_q}-1)}$. For $q=2$ the entry
+is the full $2$-primary generator in $\mathbb F_p$. We give all steps
+of the construction and a closed bound; in particular the entry for
+$q$ never invokes the geometric factorization algorithm.
+
+\subsection{Scalar prime roots}
+\begin{lemma}[Prime roots from a primary generator]
+\label{lem:scalar-primary111}
+Let $k=\mathbb F_Q$, let $r<\namedop{char}k$ be prime, and let
+$Q-1=r^s t$ with $r\nmid t$. Suppose $u$ has order $r^s$. A promised
+$r$th-power unit $a$ can be given an $r$th root deterministically in
+$\widetilde O(\log Q+rs)$ field operations, after
+$\widetilde O(r^2+s r^2)$ scalar precomputation. The same algorithm
+works in a split reduced algebra over $k$, without identifying its
+components. For scalar inputs the digit tests can alternatively be
+performed by comparisons, without interpolation precomputation.
+\end{lemma}
+\begin{proof}
+The Chinese remainder exponents
+$e_r=t(t^{-1}\bmod r^s)$ and
+$e_t=r^s((r^s)^{-1}\bmod t)$ modulo $Q-1$ project onto the
+$r$-primary and prime-to-$r$ parts. Omit $e_t$ when $t=1$.
+To recover the primary logarithm to $u$, split its $s$ digits into
+blocks of lengths $b=\lfloor s/2\rfloor$ and $s-b$.
+Raising to $r^{s-b}$ leaves the lower $b$ digits with respect to
+$u^{r^{s-b}}$. Recursively recover them, remove their contribution,
+and recover the remaining block with generator $u^{r^b}$.
+At length one test the $r$ powers of the supplied primitive root
+$u^{r^{s-1}}$. In a product algebra implement this test by the unique
+polynomial $D$ of degree below $r$ taking $u^{c r^{s-1}}$ to $c$.
+Implement corrections by interpolation polynomials $P_j^\pm(c)=
+u^{\pm c r^j}$ for $0\le c<r$. Their denominators are nonzero scalars,
+since the interpolation nodes are distinct. A call of length $a$
+uses $O(a(r+\log r))$ ring operations, so divide and conquer costs
+$\widetilde O(sr)$. Precompute the powers by repeated $r$th powering
+and interpolate the scalar tables in the stated allowance.
+The promise makes the lowest primary digit zero. Shift the remaining
+digits down by one and multiply by
+$(a^{e_t})^{r^{-1}\bmod t}$. Its $r$th power is $a$.
+All exponentiation uses fixed integer exponents and all divisions are
+by scalars or by the fixed integers of the Euclidean algorithm.
+\end{proof}
+
+\subsection{Auxiliary period fields}
+Let $q,\ell$ be primes with $\ell\equiv1\pmod{12q}$ and
+$p^{(\ell-1)/q}\ne1\pmod\ell$. Put $h=(\ell-1)/q$,
+$H=(\mathbb F_\ell^*)^q$, and $C_i=p^iH$.
+In $\mathbb F_p[T]/(1+T+\cdots+T^{\ell-1})$ define
+$\eta_i=\sum_{a\in C_i}T^a$.
+
+\begin{lemma}[Period multiplication]
+\label{lem:period111}
+The invariant algebra spanned by $\eta_0,\ldots,\eta_{q-1}$ is a
+field of degree $q$, with $\eta_i^p=\eta_{i+1}$ and
+$1=-\sum_i\eta_i$. Set
+$u_{jk}=\#\{a\in H:p^k-a\in C_j\}$. Then
+\[
+ \eta_i\eta_j=\sum_{k=0}^{q-1}
+      (u_{j-i,k-i}-h\mathbf1_{i=j})\eta_k.                 \tag{P}
+\]
+The $q^2$ integer counts determine the multiplication table.
+\end{lemma}
+\begin{proof}
+The cyclotomic quotient is separable, since $p\ne\ell$. Over an
+algebraic closure it is the function algebra on the primitive
+$\ell$th roots. The $H$-orbits have number $q$, and Frobenius acts
+on them by the nontrivial element $pH$ of the cyclic group of order
+$q$. Thus the invariant algebra is one field of degree $q$.
+The monomials $T,\ldots,T^{\ell-1}$ form a basis, so their disjoint
+coset sums are independent. Counting the coefficient of $T^{p^k}$
+in $\eta_0\eta_j$ gives $u_{jk}$. Its constant coefficient is $h$
+when $j=0$ and zero otherwise, because $-1\in H$. Replace $1$ by
+$-\sum\eta_i$ and apply Frobenius to obtain (P).
+\end{proof}
+
+\begin{lemma}[A shorter block length for all required factorials]
+\label{lem:factorials111}
+All $(ih)!\bmod\ell$, $0\le i<q$, can be computed in
+$\widetilde O(\sqrt{q\ell}+q)$ bits, apart from reading an unrelated
+input $p$. No factorization of $\ell-1$ is needed.
+\end{lemma}
+\begin{proof}
+Choose $b=\max(1,\lceil\sqrt{\ell/q}\rceil)$ and construct
+$P(Z)=\prod_{v=1}^{b}(Z+v)$ over $\mathbb F_\ell$.
+Multipoint evaluation at $0,b,2b,\ldots,(a-1)b$, where
+$a=\lfloor (q-1)h/b\rfloor$, costs
+$\widetilde O(b+a)$ field operations. Running products give
+$(jb)!$ for $j\le a$. For $ih=j_ib+r_i$, append the at most $b-1$
+factors from $j_ib+1$ through $ih$. The total is
+$\widetilde O(b+\ell/b+qb)=\widetilde O(\sqrt{q\ell}+q)$ field
+operations; their bit lengths are $O(\log\ell)$. All products have
+arguments below $\ell$ and all required evaluation points are
+explicit. Subproduct and remainder trees stored by levels include
+sequential movement in the same bound.
+\end{proof}
+
+\begin{proposition}[Period construction by finite Fourier inversion]
+\label{prop:period-cost111}
+The integer counts in (P) can be computed in
+$\widetilde O(\sqrt{q\ell}+q^3+L)$ bits. Consequently a table through
+$R$ with auxiliary primes at most $E$ costs
+\[
+ \widetilde O(R^{3/2}\sqrt E+R^4+RL)
+\]
+for these counts. Writing their residues modulo $p$ costs a further
+$\widetilde O(R^3L)$, included in the full primary bound below.
+\end{proposition}
+\begin{proof}
+Put $b_0=p^h\bmod\ell$, of order $q$, and extend every power of
+$x^h$ by zero at $x=0$, including power zero. The finite Jacobi sums
+$J_{mn}=\sum_x x^{mh}(1-x)^{nh}$, with this convention, obey
+\[
+ J_{00}=-2,\qquad J_{m0}=J_{0m}=-1\ (m>0),
+\]
+\[
+ J_{mn}=0\ (m,n>0,m+n<q),\qquad
+ J_{mn}=-(-1)^{(q-m)h}\binom{nh}{(q-m)h}\ (m+n\ge q).
+\]
+These formulas follow by expanding $(1-x)^{nh}$: among the positive
+powers $mh+j<2(\ell-1)$ only $mh+j=\ell-1$ has nonzero sum over
+$\mathbb F_\ell$. All required binomial coefficients use the
+factorials in Lemma~\ref{lem:factorials111}, which are units.
+If $t_{rs}$ counts $x\ne0,1$ with $x^h=b_0^r$ and
+$(1-x)^h=b_0^s$, Fourier inversion gives
+\[
+ t_{rs}=q^{-2}\sum_{m,n<q}J_{mn}b_0^{-mr-ns}\pmod\ell,
+ \qquad u_{jk}=t_{-k,j-k}.
+\]
+Each count lies in $[0,\ell-2]$, so the canonical residue is the
+integer count, not just a congruence for it. Two ordinary matrix
+products compute the two Fourier transforms in $O(q^3)$ operations
+on $O(\log\ell)$-bit words. Reduce $p$ once modulo $\ell$.
+Summing $\sqrt q\le\sqrt R$ over at most $R$ indices gives the
+stated bound. The final field residues have $L$ bits; their total
+stored volume is $O(R^3L)$, not a unit-word output cost.
+\end{proof}
+
+\subsection{The root-of-unity field by a subgroup chain}
+Work in $A_q=\mathbb F_p[X]/\Phi_q$. For $G=(\mathbb Z/q)^*$ and
+$b\in G$ let $\sigma_b(X)=X^b$. The monomials $X^a$, $a\in G$,
+are a basis, with $1=-\sum_{a\in G}X^a$. For every subgroup $H'$
+the sums $\sum_{a\in cH'}X^a$ are a basis of $A_q^{H'}$.
+Let $H=\langle p\rangle$, of order $e_q$.
+
+\begin{lemma}[Kummer separation of a prime-index step]
+\label{lem:descent111}
+If $H\le H''\le H'\le G$ with prime index $[H':H'']=r$, a
+primitive idempotent of $A_q^{H'}$ can be refined to one of
+$A_q^{H''}$ using the already constructed primary entry for $r$.
+All steps through a subgroup chain from $G$ to $H$ give $g_q$ in
+$\widetilde O(q^4L+q^3L^2)$ bits.
+\end{lemma}
+\begin{proof}
+Frobenius acts trivially on $A_q^H$, so $A_q^H\simeq\mathbb F_p^{[G:H]}$.
+For a primitive idempotent $e$ of $A_q^{H'}$, the algebra
+$C=eA_q^{H''}\simeq\mathbb F_p^r$ has a cyclic automorphism $\tau$
+induced by a generator of $H'/H''$. A spanning list is provided by
+$e$ times the displayed orbit sums. In $C\otimes K_r$ consider
+\[
+ \rho(\theta)=\sum_{i=0}^{r-1}\zeta_r^{-i}\tau^i\theta.
+\]
+For some member of the spanning list this is nonzero: in split
+coordinates it is a nonzero Fourier functional. Its coordinates are
+$\rho_0,\zeta_r\rho_0,\ldots,\zeta_r^{r-1}\rho_0$. Thus
+$\rho^r=c e$, with $c\in K_r^*$ a promised $r$th power.
+Read $c$ from any fixed nonzero coordinate of the known $e$ and
+extract $\gamma^r=c$ by Lemma~\ref{lem:scalar-primary111}.
+For $v=\rho/\gamma$, the elements
+\[
+ e_j=\frac1r\left(e+\sum_{i=1}^{r-1}\zeta_r^{-ij}v^i\right)
+\]
+are the primitive idempotents. Their coordinates lie in the original
+$\mathbb F_p$ algebra and can be read off in its fixed basis.
+Choose one in deterministic order and continue.
+At the final subgroup $H$, the selected idempotent is also primitive
+in $A_q$, and $g_q=\gcd(\Phi_q,e-1)$ is its irreducible factor.
+Its degree is $e_q$ by Frobenius orbits.
+
+All prime indices divide $q-1$ and are strictly smaller than $q$.
+A product in $A_q\otimes K_r$ costs $\widetilde O(qr)$ prime-field
+operations by polynomial reduction. At most $q$ candidates, each
+using $r$ automorphisms and additions in at most $q^2$ coordinates,
+cost $O(q^4)$ operations per subgroup step. There are $O(\log q)$
+steps. The scalar root calculation over $K_r$, whose degree is at
+most $r$, costs $\widetilde O(r^3L^2)$ bits using the comparison
+variant of the lemma. The final Fourier idempotents and gcd are
+smaller. This proves the displayed complete bound, including all
+coefficient movement and integer trial division of $q-1$.
+\end{proof}
+
+\subsection{Primary generators and the complete table}
+For odd $q$, put $Q=p^{e_q}$ and $Q-1=q^{s_q}t_q$.
+If $s_q=1$, take $\omega_q=\zeta_q$. Otherwise let $U_q$ be the
+auxiliary period field above and form the field $K_q\otimes U_q$;
+it is a field since $e_q\mid q-1$ is coprime to $q$. Put
+\[
+ u=\sum_{i<q}\zeta_q^{-i}\eta_i,\qquad c=u^q,\qquad
+ \omega_q=c^{t_q}.
+\]
+The element $u$ is nonzero by period-basis independence, and
+$u^{p^{e_q}}=\zeta_q^{e_q}u$. Consequently $c\in K_q$ and $c$ is
+not a $q$th power in $K_q$: otherwise $u$ would belong to $K_q$,
+contradicting that eigenvalue. Cyclicity of $K_q^*$ proves that
+$c^{t_q}$ has order exactly $q^{s_q}$. Computing $u^q$ uses
+$O(\log q)$ products in the period algebra over $K_q$, each costing
+$O(q^3)$ operations in $K_q$; reading off $c$ and its final powering
+cost $\widetilde O(q^4L+q^2L^2)$ bits.
+For $q=2$, an auxiliary $\ell\equiv1\pmod{24}$ with $(p/\ell)=-1$
+has $(\ell/p)=-1$ by quadratic reciprocity. The odd part power of
+$\ell\bmod p$ is the required $2$-primary generator.
+
+\begin{theorem}[Closed primary-table construction]
+\label{thm:primary111}
+Given auxiliary primes at most $E$ through index $R$, all fields,
+roots of unity, and full primary generators are constructed in
+\[
+ \boxed{\widetilde O(R^{3/2}\sqrt E+R^4+R^5L+R^4L^2+RL).}
+\]
+Together with the simultaneous auxiliary search, this is
+$\widetilde O((RL)^8)$. The construction terminates in increasing
+prime order and makes no geometric factorization call.
+\end{theorem}
+\begin{proof}
+Sum Proposition~\ref{prop:period-cost111},
+Lemma~\ref{lem:descent111}, and the last generator construction over
+$q\le R$. Their only dependencies have prime index dividing $q-1$.
+Thus induction supplies every requested smaller entry. Substituting
+$E=O((RL)^8)$ gives $R^{11/2}L^4$ for the period term; it and all
+remaining terms are at most $(RL)^8$. The auxiliary search itself
+has that bound by Theorem~\ref{thm:table109}.
+\end{proof}
+
+An alternative implementation constructs an entry only on demand and
+recursively prepares the smaller prime indices dividing $q-1$. This
+also has no circular call. If a single requested entry of index $q$
+has cost $O((qL)^a)$ with $a>1$, the dependency tree is bounded by
+$O((qL)^a)$: its distinct prime children $r$ satisfy
+$\sum r\le q-1$ and $r\le q/2$ for odd $q>3$, so
+$\sum r^a\le2^{1-a}q^a$. Memoization only reduces this cost.
+The simultaneous table above is the version used for the input-sensitive
+bounds, so neither alternative changes a claimed exponent implicitly.
+
+
+\section{The cyclic curve, rational divisions, and separation}
+\label{sec:geometry111}
+Let $q$ be an odd prime, $q\ne p$, and let $K$ contain a primitive
+$q$th root $\zeta$. Let $F\in\mathbb F_p[X]$ be monic, square-free,
+and completely split, of degree $N$ divisible by $q$. Its roots
+$x_i$ index proofs but are not computational inputs. On the smooth
+projective curve $C:Y^q=F(X)$ write $P_i=(x_i,0)$.
+Put $d=N/q$ and $z=X^{-1}$. The $q$ infinity points are indexed so
+that $z^dY$ has value $\zeta^{-j}$ at $\infty_j$.
+We use $\sigma(Y)=\zeta Y$ on functions and the compatible action
+on divisors, so $\sigma\infty_j=\infty_{j+1}$ and
+$\namedop{div}(\sigma f)=\sigma\namedop{div}(f)$.
+The affine ring $O=K[X,Y]/(Y^q-F)$ is nonsingular and integrally
+closed. Tame Riemann--Hurwitz gives
+\[
+ g=\frac{(q-1)(N-2)}2,\qquad
+ \namedop{div}Y=\sum_iP_i-\frac Nq\sum_j\infty_j.
+\]
+At each branch point $Y$ is a uniformizer. Infinity is unramified,
+since $z^NF(z^{-1})$ has value one and its $q$th roots are simple.
+
+\subsection{An integral lattice and divisor classes}
+Let $J=\namedop{Pic}^0(C_{\overline K})$ and
+$\Lambda=\{\sum a_j\infty_j:\sum a_j=0\}$.
+The orbit sum $1+\sigma+\cdots+\sigma^{q-1}$ acts as zero on both:
+on $J$ it is pullback of a principal degree-zero divisor on
+$\mathbb P^1$; on $\Lambda$ this is immediate. Thus both are modules
+over $\mathbb Z[\xi]$, with $\xi$ acting as $\sigma$.
+Set $\lambda=1-\sigma$ and $e=(\sigma-1)\infty_0$.
+The map $\mathbb Z[\xi]\to\Lambda$, $a\mapsto ae$, is an isomorphism,
+since the conjugates of $e$ generate the augmentation lattice.
+In particular $\lambda$ is injective on $\Lambda$, and
+\[
+ q=U\lambda^{q-1},\qquad
+ U=\prod_{j=1}^{q-1}(1+\sigma+\cdots+\sigma^{j-1}),
+ \qquad \mathbb Z[\xi]/(1-\xi)=\mathbb F_q.
+\]
+Each factor defining $U$ is a unit in $\mathbb Z[\xi]$.
+The operator $\lambda$ is surjective on $J$, because multiplication
+by $q$, prime to the characteristic, is a surjective isogeny.
+
+For $t\ge1$ form
+\[
+ T_t=\frac{\{(a,W)\in J\times\Lambda:\lambda^t a=[W]\}}
+ {\{([W'],\lambda^tW'):W'\in\Lambda\}}.
+\]
+The maps $(a,W)\mapsto(a,\lambda W)$ identify $T_t$ with
+$T_{t+1}[\lambda^t]$. Indeed injectivity follows by cancelling
+$\lambda$ in the free lattice; conversely, if $\lambda^t(a,W)$
+is a defining relation, its second coordinate gives $W=\lambda W'$,
+so the pair comes from $T_t$. Hence $T_t$ is killed by $\lambda^t$
+and these modules give the corresponding filtration in every $T_m$.
+
+\begin{lemma}[Ramification labels]
+\label{lem:labels111}
+The elements $\epsilon_i=([P_i-\infty_0],e)$ generate $T_1$ over
+$\mathbb F_q$ and satisfy $\sum_i\epsilon_i=0$.
+If $\namedop{div}h=(1-\sigma)D-W$, with $\deg D=0$ and
+$W\in\Lambda$, then $N(h)$ is a nonzero constant. For
+$\gamma^q=N(h)$ the labels
+\[
+ l_i=v_{P_i}(D)+\log_\zeta(h(P_i)/\gamma)\pmod q
+\]
+satisfy $([D],W)=\sum_i l_i\epsilon_i$ in $T_1$.
+In particular equality of all labels makes this element zero.
+\end{lemma}
+\begin{proof}
+One has $\lambda[P_i-\infty_0]=[e]$.
+The displayed divisor of $Y$ gives
+$\sum_i[P_i-\infty_0]=[W']$, where
+$W'=(N/q)\sum_j\infty_j-N\infty_0$ and $\lambda W'=Ne$;
+this proves the relation among the $\epsilon_i$.
+For a general pair, the orbit sum of $\namedop{div}h$ is zero,
+so its norm is constant. Hilbert's Theorem 90 over $\overline K(C)$
+gives $h/\gamma=b/(\sigma b)$. Choose an integral infinity divisor
+$W_0$, not necessarily of degree zero, with $(1-\sigma)W_0=W$.
+Then $D-\namedop{div}b-W_0$ is invariant. At unramified orbits
+an invariant divisor is a pullback; at the branch points reduce
+its coefficients modulo $q$. Thus it equals
+$\sum_i a_iP_i+X^*D_0$ with $0\le a_i<q$.
+The degree condition and the fact that divisors of a fixed degree on
+$\mathbb P^1$ are equivalent prove the expansion in $T_1$.
+At $P_i$, $h$ is a unit and $h(P_i)^q=N(h)$.
+If $v_{P_i}(b)=v$, then $b/\sigma b$ has residue $\zeta^{-v}$,
+so $a_i\equiv v_{P_i}(D)+\log_\zeta(h(P_i)/\gamma)$.
+This establishes the stated convention for the signs as well.
+\end{proof}
+
+\begin{lemma}[Polynomial-degree rationality of all required lifts]
+\label{lem:lifts111}
+Put $r=v_q(N)$ and $m=1+(q-1)r$.
+Every successive $\lambda$-division, through level $m$, of
+$[P_i-\infty_0]$ is rational over the extension $k/K$ of degree $q^r$.
+The statement concerns all choices of division classes, not just one
+existential sequence.
+\end{lemma}
+\begin{proof}
+Let $\Pi$ be $|K|$-Frobenius. It fixes $T_1$ by the generating lemma
+and commutes with $\lambda$. Consequently $A=\Pi-1$ maps
+$T_j$ into $T_{j-1}$: applying $\lambda^{j-1}$ gives zero.
+For $1\le i\le q^r$,
+$v_q\binom{q^r}{i}\ge r-v_q(i)$; this follows from
+$\binom{q^r}{i}=(q^r/i)\binom{q^r-1}{i-1}$.
+Also $i-(q-1)v_q(i)\ge1$. In the expansion
+$(1+A)^{q^r}-1$, every term therefore kills $T_m$, because its
+$\lambda$-divisibility plus its filtration lowering is at least
+$(q-1)r+1=m$. Hence $\Pi^{q^r}$ fixes $T_m$.
+If a representing pair $(a,W)$ is fixed modulo the defining relations,
+the difference is $([W'],\lambda^mW')$. Frobenius fixes $W$,
+so $\lambda^mW'=0$ and injectivity on $\Lambda$ gives $W'=0$.
+It follows that $a$ itself is fixed. Surjectivity of $\lambda$ on
+$J$ supplies every lift, and the equation $\lambda^ta=[e]$ places
+it in this module. Over a finite field rational divisor classes have
+rational representatives and rational principal divisors have defining
+rational functions. This is the standard finite-field descent used
+in\cite[Lemma \texttt{geom:descent}]{OAIOriginal107}; the rational
+infinity point removes the degree obstruction, and the Brauer group
+of a finite field is zero. Thus the asserted rational representatives
+exist over $k$.
+\end{proof}
+
+\subsection{Absolute Frobenius and smaller fields for the successive divisions}
+\label{subsec:frobenius112}
+The fact that the roots of $F$ lie in the \emph{prime} field gives
+more information than rationality over $K_q$. In this subsection
+$q$ is odd, $p\ne q$, and $e_q=\namedop{ord}_q(p)$.
+The cyclotomic field in the algorithm is the minimal field
+$K_q=\mathbb F_{p^{e_q}}$. Write $T_j=T_m[\lambda^j]$, with
+$T_0=0$, for the modules used above.
+
+\begin{lemma}[A semilinear filtration calculation]
+\label{lem:semilinear112}
+Let a finite filtered $\mathbb Z[\xi]$-module $T$ have filtration
+$T_j=T[\lambda^j]$, where $\lambda=1-\xi$ and $\xi^q=1$.
+Let $a$ be prime to $q$, let $e=\namedop{ord}_q(a)$, and
+let $\mathcal F$ be an additive automorphism with
+$\mathcal F(\xi x)=\xi^a\mathcal F(x)$.
+Suppose $\mathcal F$ is the identity on $T_1$.
+Then
+\[
+ (\mathcal F^e-1)T_j\subseteq T_{\max(0,j-e)}.
+ \tag{112.1}\label{eq:filtration112}
+\]
+If multiplication by $q$ lowers this filtration by $q-1$, then
+$\mathcal F^{e q^v}$ is the identity on $T_{e+(q-1)v}$ for
+all integers $v\ge0$, interpreting $T_j=T$ beyond the end of
+the filtration.
+\end{lemma}
+\begin{proof}
+Set $u_a=(1-\xi^a)/(1-\xi)$, using the representative
+$1\le a<q$. This is a cyclotomic unit with residue $a$ modulo
+$\lambda$. The map $\lambda^{j-1}$ injects
+$T_j/T_{j-1}$ into $T_1$. The identity
+$\lambda^{j-1}\mathcal F=u_a^{-(j-1)}\mathcal F\lambda^{j-1}$
+therefore shows that $\mathcal F$ acts on this quotient by the
+scalar $a^{-(j-1)}\in\mathbb F_q^*$. In particular
+$B=\mathcal F^e-1$ lowers the filtration by at least one.
+
+Suppose it lowers it by $h$, where $1\le h<e$.
+The induced map from $T_j/T_{j-1}$ to
+$T_{j-h}/T_{j-h-1}$ commutes with $\mathcal F$, since $B$ does.
+The two scalar eigenvalues differ by the nontrivial factor $a^h$.
+Consequently that map is zero, and $B$ lowers the filtration by
+$h+1$. Induction proves \eqref{eq:filtration112}; indices at or
+below zero give zero modules.
+
+For $v\ge1$, expand $(1+B)^{q^v}-1$.
+For $1\le i\le q^v$,
+\[
+ v_q\binom{q^v}{i}\ge v-v_q(i),\qquad
+ ei-(q-1)v_q(i)\ge e.
+\]
+For the second inequality write $b=v_q(i)$ and use
+$i-1\ge q^b-1\ge(q-1)b$, followed by $e\ge1$.
+The $i$th term lowers the filtration by at least
+$(q-1)(v-v_q(i))+ei\ge(q-1)v+e$.
+Every term thus vanishes on the asserted module.
+The case $v=0$ is \eqref{eq:filtration112}.
+\end{proof}
+
+\begin{theorem}[Rationality over a smaller intermediate constant field]
+\label{thm:smaller-fields112}
+Let all roots of $F$ belong to $\mathbb F_p$, and let
+$r=v_q(N)$ and $m=1+(q-1)r$. Every successive division class at
+level $t$, $1\le t\le m$, has a divisor representative over
+\[
+ k_{v_t}=\mathbb F_{p^{e_q q^{v_t}}},\qquad
+ v_t=\max\left(0,\left\lceil\frac{t-e_q}{q-1}\right\rceil\right).
+ \tag{112.2}\label{eq:fields112}
+\]
+This assertion concerns every choice of the division classes.
+For levels $t\le e_q$ no extension of $K_q$ is required.
+\end{theorem}
+\begin{proof}
+Let $\Pi_p$ be absolute Frobenius on geometric divisor classes and
+on the infinity lattice. It satisfies
+$\Pi_p\sigma=\sigma^p\Pi_p$. Put
+$u=(1-\sigma^p)/(1-\sigma)$, interpreted in $\mathbb Z[\xi]$.
+Its representative may use $p\bmod q$, and it is a unit.
+On the numerator defining $T_t$ set
+\[
+ \mathcal F_t(d,W)=(\Pi_p d,u^{-t}\Pi_p W).
+\]
+Indeed $\lambda^t\Pi_p d=[u^{-t}\Pi_p W]$.
+The map respects the quotient relations and the inclusions
+$T_j\hookrightarrow T_t$: for these inclusions multiply the
+second coordinate by $\lambda^{t-j}$ and use
+$\Pi_p\lambda=u\lambda\Pi_p$. It is semilinear for
+$\xi\mapsto\xi^p$. Every generator
+$([P_i-\infty_0],(\sigma-1)\infty_0)$ of $T_1$ is fixed,
+since $P_i$ and $\infty_0$ are defined over $\mathbb F_p$ and
+$\Pi_p((\sigma-1)\infty_0)=u(\sigma-1)\infty_0$.
+
+The product of the $e_q$ conjugates of $u$ is
+$(1-\xi^{p^{e_q}})/(1-\xi)=1$. It follows that
+$\mathcal F_t^{e_q}$ acts on pairs by ordinary
+$\Pi_{p^{e_q}}$ on both coordinates, with no correction factor.
+Apply Lemma~\ref{lem:semilinear112} and
+$q=\text{unit}\cdot\lambda^{q-1}$.
+Thus $\Pi_{p^{e_q q^{v_t}}}$ fixes $T_t$.
+It fixes every infinity divisor as well. If a pair is fixed only
+modulo a quotient relation, that relation has second coordinate
+$\lambda^t W'=0$, so $W'=0$ by injectivity on the infinity lattice.
+The divisor class itself is therefore fixed.
+Finite-field descent, with the rational point at infinity, gives
+rational representatives and defining functions over $k_{v_t}$,
+as in Lemma~\ref{lem:lifts111}.
+\end{proof}
+
+\begin{corollary}[Total field degrees in an odd lifting sequence]
+\label{cor:weighted-fields112}
+Run the norm and subsequent class computation for the output at level
+$t$ over $k_{v_t}$. Its input, computed at the preceding level, embeds
+in this field. Every norm promise holds there by
+Theorem~\ref{thm:smaller-fields112}. The sum of the field degrees
+used by the $m-1$ divisions is exactly
+\[
+ \begin{split}
+ W(q,r,e_q)
+ &= e_q\left(e_q-1+(q-1)\sum_{v=1}^{r-1}q^v
+                              +(q-e_q)q^r\right)\\
+ &=e_q(q-e_q+1)(q^r-1).
+ \end{split}
+ \tag{112.3}\label{eq:weight112}
+\]
+The norm work, excluding branch roots, is consequently
+\[
+ \widetilde O\bigl(q^{2\omega}N^2 W(q,r,e_q)L\bigr)
+ \tag{112.4}\label{eq:normweight112}
+\]
+bit operations. Post-norm class extraction costs at most the same
+expression with $q^{2\omega}$ replaced by $q^4$.
+For $N=q$ and $e_q=q-1$, the norm bound becomes
+$\widetilde O(q^{2\omega+4}L)$ rather than
+$\widetilde O(q^{2\omega+5}L)$.
+\end{corollary}
+\begin{proof}
+There are $e_q-1$ output levels in $k_0$, $q-1$ in each of
+$k_1,\ldots,k_{r-1}$, and $q-e_q$ in $k_r$.
+This proves the first equality; summing the geometric series proves
+the second. One operation in $k_v[T_1]/F(T_1)$ costs
+$\widetilde O(Ne_q q^vL)$ bits, while one norm requires
+$\widetilde O(q^{2\omega}N)$ such operations. This gives
+\eqref{eq:normweight112}. The class assertion uses
+Theorem~\ref{thm:class-cost107} and $M=O(qN)$.
+
+The fields are explicit and nested: for $v\ge1$ take
+$k_v=K_q[U_v]/(U_v^{q^v}-\omega_q)$, with
+$U_{v-1}=U_v^q$ at a transition. Their primary generators are
+already known. Only the represented reduced divisor is transferred
+between levels. Its $q$-column basis and scalar denominator have
+$\widetilde O(q^3N)$ coefficient volume. All at most $r$ transfers
+therefore cost $\widetilde O(q^3Ne_q q^rL)$, which fits
+\eqref{eq:normweight112}.
+For $N=q$ and $e_q=q-1$, \eqref{eq:weight112} equals
+$2(q-1)^2$, proving the final exponent.
+\end{proof}
+
+\begin{remark}[Scope of the field reduction]
+No bound $W=O(q^2)$ holds for every cyclotomic degree at prime
+$N=q$. For example $e_q=(q-1)/2$ gives
+$W(q,1,e_q)=\Theta(q^3)$. The smaller-field construction therefore
+does not by itself lower the \emph{unrestricted} exponent $19/2$.
+It also does not assume that a norm solution over an extension
+can simply be reinterpreted over a subfield: the existence of the
+required division over the smaller field is proved first, and the
+algorithm is then executed in that field.
+\end{remark}
+
+
+\begin{theorem}[Forced separation by one scalar class sequence]
+\label{thm:separation111}
+Let $a_m\in J(k)$ satisfy $\lambda^ma_m=[Ne]$, and put
+$a_t=\lambda^{m-t}a_m$. Let
+$W_t\in\Lambda$ be determined by $\lambda^{t-1}W_t=Ne$.
+The statements $\lambda a_t=[W_t]$ hold on a nonempty initial segment
+of $1,\ldots,m$. At the last index in that segment the ramification
+labels are not all equal.
+\end{theorem}
+\begin{proof}
+The assertion at $t=1$ is the hypothesis, and the assertion at $t+1$
+implies that at $t$ by multiplying by $\lambda$.
+At a reached test the labels exist by Lemma~\ref{lem:labels111}.
+If they are equal, that lemma gives $a_t=[W']$ and $W_t=\lambda W'$
+for an integral $W'\in\Lambda$. For $t<m$, injectivity on the
+lattice yields $W'=W_{t+1}$ and hence the next assertion.
+For $t=m$ it is impossible: $W_m=(N/q^r)U^r e$ is a unit times
+$e$ modulo $\lambda\Lambda$, since $q\nmid N/q^r$.
+Thus the last reached label vector separates. The same argument
+allows binary search for that last reached index, using promise-free
+principality tests.
+\end{proof}
+
+\paragraph{The working field.}
+The primary entry for $q$ constructs
+$k=K_q[U]/(U^{q^r}-\omega_q)$. If
+$s_q=v_q(|K_q|-1)$, every root has order $q^{s_q+r}$, and the
+lifting-the-exponent identity shows that its degree over $K_q$ is
+exactly $q^r$. Thus this binomial quotient is a field and $U$ is its
+full primary generator. In particular
+$[k:\mathbb F_p]=e_qq^r\le qN$ and $m\le q^r\le N$.
+A field operation costs $\widetilde O(qNL)$ bits and one operation
+in $A=k[T]/F$ costs $\widetilde O(qN^2L)$ bits.
+
+
+\section{Effective divisor arithmetic and Riemann--Roch spaces}
+\label{sec:divisors111}
+For a divisor $D$ on $C$ put $\|D\|=\sum_P|v_P(D)|\deg P$.
+Its finite part is represented by
+\[
+ I(D)=\{f\in k(C):v_P(f)\ge v_P(D)\text{ at every finite }P\},
+\]
+a fractional ideal of $O=k[X,Y]/(Y^q-F)$, with a rational Hermite
+basis over $k[X]$. A monic two-sided bound $H$ satisfies
+$HO\subset I(D)\subset H^{-1}O$; retain it with the basis.
+The infinity part is the integer vector of its $q$ coefficients.
+In particular, the convention for $I(D)$ is the opposite sign to
+$\mathcal O_C(D)$.
+
+\subsection{Ideal operations and the representation}
+Valuation comparison in every discrete valuation ring gives
+\[
+ I(D+D')=I(D)I(D'),\quad I(\min(D,D'))=I(D)+I(D'),
+ \quad I(\max(D,D'))=I(D)\cap I(D'),
+\]
+\[
+ I(-D)=I(D)^{-1},\qquad I(\namedop{div}a)=aO.
+\]
+These equalities are also algorithms without factoring the support.
+After clearing monic denominators, a sum is the column space of the
+concatenated bases; a product is generated by all pairwise products
+of columns; an intersection is obtained by a polynomial kernel of
+$[B_I\mid-B_J]$ and projection. Hermite normalization and exact
+division return the prescribed representation.
+There is an especially simple inverse pairing. Let $J_q$ be the
+antidiagonal identity matrix. The bilinear form
+$(f,g)\mapsto[Y^{q-1}](fg)$ on $O$ has matrix $J_q$:
+for powers below $q$, no reduction by $Y^q-F$ creates a term of
+exponent $q-1$ except from exponent $q-1$ itself. Thus an inverse
+fractional ideal with column basis $B$ has basis $J_qB^{-\mathsf T}$.
+Indeed the pairing is associative, and $O$ is self-dual for it;
+the condition that it be integral on $xI$ is equivalent to $xI\subset O$
+since $I$ is stable under multiplication by $O$.
+This inverse must be computed by degree-controlled polynomial-matrix
+algorithms, rather than by expanding arbitrary rational Gaussian
+elimination expressions.
+
+The normalized ideal operations used below have the deterministic
+bound
+\[
+ \widetilde O(q^{\omega+1}(d+N))                         \tag{I}
+\]
+when the input two-sided bounds and normalized coordinates have
+size parameter $d$. Principal multiplications and sums of a bounded
+number of principal multiples improve to
+$\widetilde O(q^\omega(d+N))$.
+These are the explicit polynomial-module ideal algorithms of
+\cite[Theorem \texttt{fast-ideals52}]{V103Pinned104}.
+Their rectangular column-basis count retains the factor for the
+number of columns: for $q\times q^2$ product matrices it is not
+silently replaced by a square-matrix count.
+The identities above describe each module to be computed, and the
+bounds follow from the deterministic column-basis, kernel, and Hermite
+algorithms\cite{ZhouLabahn107,LabahnNeigerZhou107,NeigerVu109}, with
+monic denominator clearing and the supplied two-sided bounds.
+Bound (I) remains a conservative alternative. The following
+reconstruction proves a sharper degree-sensitive implementation, including
+the conversions that were not justified merely by the progress note.
+
+\subsection{Degree-sensitive ideal arithmetic and exact fractional conversion}
+\label{subsec:ideals116}
+The proposal in\cite{FiniteProjector113} is reconstructed here from its
+published progress note, with all conversions included. No unpublished
+proof draft is assumed. Put $d=N/q$, $s_i=id$ for $0\le i<q$,
+$S=(q-1)N/2$, and $D_I=\dim_k(O/I)$ for a nonzero integral ideal.
+
+\begin{lemma}[Degree sums of a weighted ideal basis]
+\label{lem:degrees116}
+For an $s$-column Popov basis $B_I$ of $I$, with columns ordered by
+pivot row,
+\[
+ \sum_j\namedop{cdeg}_s(B_I)_j=D_I+S,
+ \qquad \sum_i\namedop{rdeg}(B_I)_i=D_I.
+ \tag{116.1}\label{eq:degrees116}
+\]
+Also $\deg_s(uv)\le\deg_su+\deg_sv$ in $O$.
+\end{lemma}
+\begin{proof}
+Each row of a square column Popov basis contains one monic pivot;
+every other entry in that row has smaller ordinary degree. The sum
+of the pivot degrees is $\deg\det B_I=D_I$. This proves the ordinary
+row-degree assertion. Adding the pivot-row shifts gives the first
+assertion. Assign weight one to $X$ and weight $d$ to $Y$.
+Reduction by $Y^q=F$ does not increase weight, proving the product
+inequality. Zero entries are omitted in degree maxima.
+\end{proof}
+
+We retain the rectangular factor in the column-basis bound of
+\cite{ZhouLabahn107}: for an $a\times b$ polynomial matrix,
+$a\le b$, whose column-degree bounds sum to $T$, the cost is
+$\widetilde O(a^{\omega-1}(T+b))$.
+This is the bound in the abstract and the proof in Section 6; the
+isolated display of Theorem 6.2 in the author version suppresses
+the rectangular factor. Square arbitrary-shift Popov normalization
+has cost $\widetilde O(a^{\omega-1}(T+a))$ when the generic
+determinant-degree bound is at most $T$, by
+\cite[Theorem 1.3]{NeigerVu109}. Additive dimensions cover constant
+matrices throughout.
+
+\begin{lemma}[Zero-image modulus enlargement]
+\label{lem:padding116}
+A row-convention relation problem with modulus $H$ and input $A$
+is unchanged by
+$H'=\namedop{diag}(H,X^t)$ and $A'=[A\mid0]$.
+The first coordinates of every remainder are unchanged. For
+$O(q)$ rows and columns, a degree-$D$ input can consequently be
+reduced modulo a column-reduced $H$, of determinant degree $D_H$,
+in $\widetilde O(q^{\omega-1}(D_H+q(D+1)))$ operations.
+\end{lemma}
+\begin{proof}
+The new equation has zero image, independently of any common factors
+of $X^t$ and $\det H$. Its remainder is zero. Choose $t$ so the new
+determinant degree dominates $q(D+1)+q$ and apply
+\cite[Proposition 3.4]{NeigerVu109}, with its actual degree hypotheses.
+For a residual $PA\bmod H$ with $A$ already reduced, enlarge the
+modulus also to dominate $|\namedop{cdeg}P|$, and use
+Proposition 3.6 of that source. This padding changes the determinant
+bound used for the computation, not the desired relation module.
+\end{proof}
+
+\begin{theorem}[Integral ideal operations]
+\label{thm:integral116}
+Normalized bases of $I+J$, $IJ$, $I\cap J$, and $(I:J)\cap O$ are
+computed deterministically in
+\[
+ \widetilde O\bigl(q^\omega(D_I+D_J+qN+1)\bigr)
+ \tag{116.2}\label{eq:integral116}
+\]
+field operations and sequential coefficient movements.
+No prime-ideal factorization is used.
+\end{theorem}
+\begin{proof}
+Convert the input Hermite bases to $s$-Popov form; their row-degree
+sums bound the generic determinant degrees in the square algorithm.
+Let their shifted column degrees be $\delta_i,\epsilon_j$.
+The $q^2$ products of columns have total shifted degree at most
+$q(D_I+D_J+2S)$. Their formation by polynomial multiplication and
+reduction costs at most
+$\widetilde O(q^2(D_I+D_J+qN+1))$.
+The rectangular column-basis bound applied to their $q\times q^2$
+coordinate matrix proves the product bound. Subsequent normalization
+fits the same allowance. Concatenation proves the easier sum bound.
+
+For the integral quotient process the $q$ columns $c_j$ of the
+weighted basis of $J$, starting with $K_0=O$ and imposing
+\[
+ K_j=\{x\in K_{j-1}:c_jx\in I\}.
+\]
+Every $K_j$ contains $I$, hence $D_{K_j}\le D_I$. Store its basis
+in $s$-Popov form at every step. For the current basis $B$ and a
+Hermite basis $H$ of $I$, the multiplication matrix $M_{c_j}$ has
+degree at most $\epsilon_j+N$. Its construction and reduction
+modulo $H$ cost
+\[
+ \widetilde O(q^{\omega-1}D_I+q^\omega(\epsilon_j+N+1))
+\]
+by Lemma~\ref{lem:padding116}. In row convention the next residual
+has multiplier $B^{\mathsf T}$, whose column-degree sum is
+$D_{K_{j-1}}\le D_I$ by \eqref{eq:degrees116}.
+Proposition 3.6 of\cite{NeigerVu109}, with padding for small $D_I$,
+therefore computes $M_{c_j}B\bmod H$ in
+$\widetilde O(q^{\omega-1}(D_I+q))$.
+
+The relation theorem, with parameter shift
+$\namedop{cdeg}_s B$, computes its basis $U$ in the same bound.
+Predictable degrees show that $BU$ is an $s$-reduced basis of $K_j$,
+with shifted column-degree sum $D_{K_j}+S\le D_I+S$.
+The shifted multiplication theorem\cite[Theorem 2.3]{ZhouLabahn107}
+forms $BU$ in $\widetilde O(q^{\omega-1}(D_I+S+q))$.
+Normalize it to $s$-Popov form in that bound: its ordinary
+column-degree sum is at most $D_I+S$, and bounds its generic
+determinant degree. This restoration is essential; merely retaining
+a reduced basis would not supply the ordinary row-degree sum for
+the next residual. Summing over $j$ and using
+$\sum_j\epsilon_j=D_J+S$ proves \eqref{eq:integral116}.
+The final ideal is the claimed integral quotient because the $c_j$
+generate $J$ over $k[X]$. Finally $I\cap J=IJ:(I+J)$ by valuations,
+so a constant number of the proved operations gives the intersection.
+The case $I=O$ in the quotient can be returned immediately.
+\end{proof}
+
+\begin{theorem}[Canonical pairs and conversion in both directions]
+\label{thm:pairs116}
+A nonzero fractional ideal has a unique expression $L=IJ^{-1}$ with
+$I,J\subset O$ integral and $I+J=O$, namely
+\[
+ I=L\cap O,\qquad J=L^{-1}\cap O.
+ \tag{116.3}\label{eq:pairs116}
+\]
+Pair products, quotients, sums, and intersections, for total input
+colength $M$, cost $\widetilde O(q^\omega(M+qN+1))$.
+From $L=c^{-1}B k[X]^q$ with monic $c$, nonsingular polynomial $B$,
+and $\deg c,\deg B\le D$, its pair is computed in
+$\widetilde O(q^\omega(D+1))$.
+Conversely, a pair of total colength $M$ is converted to an ordinary
+fractional Hermite basis and a two-sided bound of degree at most $M$
+in $\widetilde O(q^\omega(M+N+1))$, provided $2M+1$ explicitly
+available distinct scalars exist in $k$.
+\end{theorem}
+\begin{proof}
+At each curve prime, if $v(L)=a$, the two valuations in
+\eqref{eq:pairs116} are $\max(a,0)$ and $\max(-a,0)$.
+This proves existence and uniqueness. To cancel any integral
+numerator and denominator $A,B$, divide both by $A+B$ using integral
+quotients. Pair operations use only a constant number of the integral
+operations above; for example the intersection of $I/J$ and $P/Q$
+is $(IQ\cap PJ)/(JQ)$ followed by cancellation. All intermediate
+colengths are at most a constant multiple of the total input colength.
+Inversion just interchanges the pair.
+
+The associative coefficient pairing
+$\beta(f,g)=[Y^{q-1}](fg)$ has constant antidiagonal matrix $J_q$ and
+makes $O$ self-dual. Integrality of $\beta(x,L)$ is equivalent to
+$xL\subset O$, because $L$ is stable under multiplication by $O$.
+Thus $L^{-1}$ has basis $cJ_qB^{-\mathsf T}$, and the two separate
+relations are
+\[
+ I=\{z:cz\in Bk[X]^q\},\qquad
+ J=\{z:B^{\mathsf T}J_qz=0\pmod c\}.
+ \tag{116.4}\label{eq:dualrelations116}
+\]
+Hermite normalization of $B$ and both relation calculations cost
+$\widetilde O(q^\omega(D+1))$: their modulus determinant degrees
+are at most $qD$, and input reduction uses
+Lemma~\ref{lem:padding116}. One relation does not replace the other.
+
+For the reverse conversion choose $\nu\in I$ with $\nu=1\pmod J$.
+Coprimality guarantees existence. Reduce $[B_I\mid-1]$ modulo a
+Hermite basis of $J$ and use shifts $(0^q,D_J+1)$ for its relation
+module. A solution with last coordinate one has its other coordinates
+reducible modulo $\det H_J$, which annihilates $O/J$; they can
+therefore have degrees below $D_J$. Predictable degrees imply the
+computed basis has a column of shifted degree at most $D_J+1$ with
+nonzero constant last coordinate. Scale it to one and form $\nu$.
+It has ordinary coordinate degree $O(M+1)$, at cost
+$\widetilde O(q^\omega(M+1))$. When $J=O$, use $\nu=0$.
+
+Local valuations give the exact identity $I/J=I+\nu/J$:
+above $J$ both $I$ and $\nu$ have valuation zero; away from $J$,
+$J^{-1}=O$ and $\nu\in I$. For $c=\det H_J$, a numerator basis is
+obtained from the polynomial columns
+\[
+ [\,cB_I\mid M_\nu J_q\namedop{adj}(H_J^{\mathsf T})\,].
+ \tag{116.5}\label{eq:reassembly116}
+\]
+This uses one square polynomial-matrix product, not $q^2$ independent
+fractional-ideal column products. The row-degree sum of $H_J$ is
+$D_J$, so every adjugate entry has degree at most $D_J$.
+Among $2D_J+1$ distinct scalars, at least $D_J+1$ give nonsingular
+specializations. Evaluate, invert, multiply by the determinants,
+and interpolate the adjugate, costing
+$\widetilde O(q^\omega(D_J+1))$.
+The matrix $M_\nu$ has degree $O(M+N+1)$, so multiplication and
+column normalization in \eqref{eq:reassembly116} fit the claimed
+bound. Since $cL\subset O$ and $c\det H_I O\subset cL$, the
+normalized Hermite entries have degree at most $M$.
+Also $c\det H_I$ is a two-sided bound for $L$, of degree $M$.
+In the simultaneous algebra, a specialization singular in some
+components but not others returns an early factor; otherwise the
+same singular-point bound applies componentwise.
+\end{proof}
+
+\begin{lemma}[Both principal parts from one polynomial kernel]
+\label{lem:principalpair116}
+For $a=\alpha/\beta\ne0$ with $\alpha,\beta\in O$ of coordinate
+degrees at most $D$, the canonical pair of $aO$ is computed in
+$\widetilde O(q^\omega(D+N+1))$ without expanding $N(\alpha)$ or
+$N(\beta)$, even when a large common factor is retained.
+\end{lemma}
+\begin{proof}
+Compute a polynomial kernel basis of $[M_\beta\mid-M_\alpha]$,
+with blocks $U,V$. Both projections are injective since multiplication
+by either nonzero function is invertible over $k(X)$.
+The equivalence $\beta x=\alpha y\Longleftrightarrow x=ay$ shows
+that their images are exactly $aO\cap O$ and $a^{-1}O\cap O$.
+These are polynomial-module bases, not just generic-field kernels.
+The input matrices have degree at most $D+N$. The minimal-kernel
+bounds\cite[Theorems 2.9 and 2.11]{ZhouLabahn107} give cost
+$\widetilde O(q^\omega(D+N+1))$ and output column-degree sum
+$O(q(D+N+1))$. Normalizing both projections fits the same bound.
+Their actual colengths are the finite degrees of the positive and
+negative parts of $\namedop{div}a$. This joint kernel is special
+to a principal ratio; it does not justify omitting either relation in
+\eqref{eq:dualrelations116} for a general fractional ideal.
+\end{proof}
+
+\begin{theorem}[Complete post-norm class division]
+\label{thm:postnorm116}
+Suppose a norm construction returns $a=\alpha/\beta$, of coordinate
+degrees $O(M+N)$, satisfying
+\[
+ \namedop{div}a=D-(1-\sigma)A,\quad A\ge0,\quad
+ \deg A=O(qN),\quad M=\|D\|=O(qN).
+\]
+A reduced $D'$ with $(1-\sigma)[D']=[D]$ is then computed in
+\[
+ \boxed{\widetilde O(q^{\omega+1}N)}
+ \tag{116.6}\label{eq:postnorm116}
+\]
+coefficient-algebra operations, including ordinary fractional-basis
+conversion and infinity data. Its contribution per proper odd split
+is $\widetilde O(N^{\omega+6}L)$, and over the complete balanced
+recursion is $\widetilde O(n^{\omega+6}L)$.
+The limiting exponent of this contribution is $33/4=8.25$.
+\end{theorem}
+\begin{proof}
+Compute canonical pairs for $D$ and $\namedop{div}a$ using the
+preceding theorems. The principal-ratio kernel avoids prematurely
+forming a norm denominator of degree $O(q(M+N))$. The adapted
+identity bounds the resulting colengths by $O(qN)$.
+Retain the two cyclic coefficients used in (N4). At infinity, the
+valuation of $a$ is their difference, with the known valuation of $G$
+added when $j=0$. Apply Lemma~\ref{lem:precision114} to those
+coefficients using their coefficient-divisor inclusions, rather than
+expanding an arbitrary numerator and denominator separately. Its proof
+requires only those inclusions and $O(qN)$ bounds, not the sharper
+constant in the previous highest-degree construction.
+
+Put $E=D-\namedop{div}a=(1-\sigma)A$. Its prefixes are
+$S_j=A-\sigma^jA$. Their partial maxima $V_l$ satisfy $0\le V_l\le A$.
+Compute the prefixes and maxima by doubling and binary concatenation:
+\[
+ S_{l+l'}=S_l+\sigma^lS_{l'},\qquad
+ V_{l+l'}=\max(V_l,S_l+\sigma^lV_{l'}).
+\]
+Every divisor here has absolute degree $O(qN)$, including the
+translated maximum, which lies between $-\sigma^lA$ and $A$.
+Canonical pair arithmetic keeps that true degree bound after each
+of the $O(\log q)$ updates. Each update costs
+$\widetilde O(q^{\omega+1}N)$. Automorphisms rescale monomial rows;
+infinity operations are integer permutations and maxima.
+Convert the final pair to an ordinary fractional basis and reduce
+$V_{q-1}-(\deg V_{q-1})P$ using Lemma~\ref{lem:rr111}.
+Since $(1-\sigma)V_{q-1}=E$, it has the required class.
+
+There are at most $N$ targets per odd split, and each operation in
+$A$ costs $\widetilde O(qN^2L)$ bits. The total is at most
+$\widetilde O(q^{\omega+2}N^4L)\le\widetilde O(N^{\omega+6}L)$.
+Theorem~\ref{thm:balanced109} sums these powers without an extra
+factor $n$. This replaces post-norm class work only.
+\end{proof}
+
+
+\subsection{Compression, local values, and reduction}
+For an integral ideal $I$, the monic polynomial
+$h_I=\det\namedop{Hermite}(I)$ is the characteristic polynomial
+of $X$ on $O/I$. It records the pushforward of its effective divisor,
+and $h_IO\subset I$ by Cayley--Hamilton. Positive and negative
+finite parts, together with the infinity vector, therefore construct
+$j\in k(X)^*$ with
+\[
+ \namedop{div}_C(j)=\sum_{a=0}^{q-1}\sigma^aD,
+ \qquad \max(\deg\namedop{num}j,\deg\namedop{den}j)\le\|D\|
+\]
+for a degree-zero $D$. Determinants are computed in the same
+polynomial-matrix bounds, not by arithmetic with unidentified points.
+
+At infinity use $Y=\zeta^{-j}z^{-N/q}S(z)$, where
+$S(z)^q=z^NF(z^{-1})$ and $S(0)=1$.
+Newton lifting, with $q$ invertible, gives any prescribed finite
+precision. Substitution, Fourier evaluation, and comparisons determine
+valuations and leading coefficients. At a known ramification point
+$P=(t,0)$ solve $F(X)=Y^q$ for $X$ as a power series in $Y$ using
+$F'(t)\ne0$. The pole-degree bound on the supplied rational
+presentation bounds the precision required to detect its first
+nonzero term. The same instruction over $A=k[T]/F(T)$ evaluates at
+all unknown ramification points, or returns an early factor.
+
+\subsection{Successive infinity degrees of a curve ideal}
+\label{subsec:minima118}
+The following degree estimate concerns an ideal of the curve order,
+not an arbitrary polynomial lattice. It gives a useful bound for a
+selected inverse column once a reduced ideal basis is available.
+It does not assert that this basis has already been computed cheaply.
+
+\begin{theorem}[A bound on consecutive reduced degrees]
+\label{thm:minima118}
+Let $k$ contain $\mu_q$, let $q$ be invertible in $k$, and let
+$F\in k[X]$ be monic and square-free of degree $N=qd>0$.
+Put $K=k(X,Y)$, $Y^q=F(X)$ and $O=k[X,Y]$.
+Let $I$ be a nonzero fractional $O$-ideal. At the $q$ points at
+infinity fix integers $a_j$, and put
+\[
+ \delta(f)=\max_{0\le j<q}\{-v_{\infty_j}(f)-a_j\}.
+\]
+Suppose $b_1,\ldots,b_q$ is a $k[X]$-basis of $I$ with the
+predictable-degree property for $\delta$. Order its degrees as
+$\gamma_1\le\cdots\le\gamma_q$. Then
+\[
+ \boxed{0\le\gamma_{i+1}-\gamma_i\le d\quad(1\le i<q).}
+ \label{eq:minima-gap118}
+\]
+The same assertion holds for any finite ideal lattice of a line bundle
+with its prescribed infinity lattice.
+\end{theorem}
+\begin{proof}
+At every point at infinity, $Y$ has valuation $-d$. Hence
+$\delta(Yf)=\delta(f)+d$. The ideal $I$ is stable under
+multiplication by $Y$. Suppose that $\gamma_{i+1}>\gamma_i+d$.
+For $j\le i$, write $Yb_j=\sum_\ell c_{\ell j}(X)b_\ell$.
+The predictable-degree identity gives
+$\deg c_{\ell j}+\gamma_\ell\le\gamma_j+d\le\gamma_i+d$ whenever
+$c_{\ell j}\ne0$. Thus $c_{\ell j}=0$ for $\ell>i$.
+The nonzero proper $k(X)$-subspace spanned by $b_1,\ldots,b_i$
+would consequently be stable under $Y$.
+This is impossible: $Z^q-F(X)$ is irreducible over $k(X)$,
+being Eisenstein at a simple irreducible factor of $F$, so for any
+nonzero $b\in K$ the $q$ vectors $b,Yb,\ldots,Y^{q-1}b$ are
+linearly independent over $k(X)$. A $Y$-stable nonzero subspace
+therefore has dimension $q$. This proves the upper bound; the lower
+bound is just the chosen ordering. Nothing in this argument assumes
+that the finite support of $I$ is factored or that its points are known.
+\end{proof}
+
+\begin{corollary}[Ordinary degrees in a weighted Popov ideal basis]
+\label{cor:ideal-height118}
+Suppose $I\subseteq O$ is integral of colength $D=\dim_k(O/I)$.
+In the monomial basis $1,Y,\ldots,Y^{q-1}$, give row $a$ weight
+$s_a=ad$. For an $s$-column Popov basis $B$ of $I$, its weighted
+column degrees satisfy
+\[
+ \sum_i\gamma_i=D+\frac{(q-1)N}{2},\qquad
+ \boxed{\frac Dq\le\gamma_i\le\frac Dq+(q-1)d.}
+ \label{eq:ideal-height118}
+\]
+In particular every polynomial entry of $B$ has degree at most
+$H=\lfloor D/q+(q-1)d\rfloor$. When $D=O(qN)$, one has $H=O(N)$.
+\end{corollary}
+\begin{proof}
+The norm with $a_j=0$ equals the weighted degree in the monomial
+basis. Indeed, the leading coefficients at all infinity points are a
+Fourier transform; its invertibility prevents cancellation at every
+point simultaneously. The nonsingular shifted leading matrix gives
+$\sum_i\gamma_i=\deg\det B+\sum_a s_a$; and
+$\deg\det B=D$ by the colength formula.
+By Theorem~\ref{thm:minima118},
+$\gamma_i\le\gamma_1+(i-1)d$, so the sum formula implies
+$D+\sum_a s_a\le q\gamma_1+\sum_a s_a$, giving $\gamma_1\ge D/q$.
+Similarly $\gamma_i\ge\gamma_q-(q-i)d$, giving
+$\gamma_q\le D/q+2\sum_a s_a/q=D/q+(q-1)d$.
+Finally $\deg B_{ai}\le\gamma_i-ad\le H$.
+\end{proof}
+
+\begin{proposition}[One inverse column and its Laurent expansion]
+\label{prop:selected-inverse118}
+Given the basis $B$ of Corollary~\ref{cor:ideal-height118}, and a
+constant coordinate vector $e_j$, one can compute $B^{-1}e_j$ as a
+common-denominator rational vector, and compute the first $\ell$ coefficients after extracting each nonzero
+coordinate's Laurent valuation at infinity, in
+\[
+ \boxed{\widetilde O(q^\omega(H+1)+q\ell)}
+ \label{eq:selected-inverse118}
+\]
+operations in $k$, including coefficient movement. The same bound
+holds for a selected row by transposition. If $D=O(qN)$, this is
+$\widetilde O(q^\omega N+q\ell)$. The given-basis hypothesis is part
+of the statement.
+\end{proposition}
+\begin{proof}
+Apply the deterministic degree-controlled polynomial kernel algorithm
+used elsewhere in this paper~\cite{ZhouThesis107,ZhouLabahn107}
+to $[B\mid-e_j]$.
+Since $B$ is nonsingular, its kernel has rank one and a nonzero
+kernel vector $(a_1,\ldots,a_q,c)$ has $c\ne0$ and
+$B(a_i)=ce_j$. Degree bounds for polynomial kernels, or Cramer's
+rule followed by cancellation, give a generator with degrees at most
+$qH+O(1)$. The cited kernel computation costs
+$\widetilde O(q^\omega(H+1))$; its output has $O(q^2(H+1))$
+coefficients, already within this bound.
+Reverse $c$ after removing its exact leading power. Its reversed
+series has nonzero constant term. Newton inversion of this one scalar
+series and multiplication by the reversed numerators computes the
+requested Laurent coefficients. Reading the rational vector costs
+$O(q^2(H+1))$ and the series operations cost
+$\widetilde O(q^2(H+1)+q\ell)$; valuations determine the necessary
+shifts and initial zeros exactly. The same argument applied to
+$B^{\mathsf T}$ gives a selected row without constructing $B^{-1}$.
+\end{proof}
+
+\begin{remark}[Actual prefix size and equivalent small ideals]
+A raw conjugate-prefix ideal can have colength $O(q^2N)$, so its full
+basis cannot be priced by the small-colength case merely because one
+column is requested. The constructions below instead keep a small
+\emph{equivalent} ideal and an explicit principal correction. All
+local data and selected output transport are charged separately.
+\end{remark}
+
+\subsection{Short generators and bounded representatives of ideal classes}
+\label{subsec:short121}
+Throughout this subsection put $N=qd$, $s_i=id$ for $0\le i<q$,
+$s_*=(q-1)d$, and $\Delta=q s_*=(q-1)N$.
+For a curve element $a$ write
+$\delta(a)=\max_j\{-v_{\infty_j}(a)\}$.
+In monomial coordinates this is $\max_i(\deg a_i+s_i)$.
+The hypotheses on the Kummer curve and its split infinity fiber are
+those of Section~\ref{sec:divisors111}.
+
+\begin{lemma}[An ideal member with equal leading values at infinity]
+\label{lem:uniform-member121}
+Let $B$ be an $s$-column reduced polynomial basis of a nonzero
+integral ideal $J\subset O$, of colength $D_J$. Write its column
+degrees as $\gamma_i$, and put $\gamma=\max_i\gamma_i$.
+There is an explicitly computed $f\in J$ such that
+\[
+ v_{\infty_j}(f)=-\gamma,\qquad
+ (X^{-\gamma}f)(\infty_j)=1\quad(0\le j<q).
+ \tag{121.1}\label{eq:uniform-member121}
+\]
+If $D_J=O(qN)$ and $B$ is in shifted Popov form, $B$ and $f$
+have ordinary coordinate degrees $O(N)$. Constructing $f$ from $B$
+costs $\widetilde O(q^\omega+q^2N)$ operations.
+\end{lemma}
+\begin{proof}
+Set $z=X^{-1}$ and
+\[
+ U(z)=\namedop{diag}(X^{s_i})B(X)
+                   \namedop{diag}(X^{-\gamma_i}),
+ \qquad X=z^{-1}.
+\]
+The matrix $U$ is integral at $z=0$ and $U(0)$ is invertible.
+Let $c=U(0)^{-1}(1,0,\ldots,0)^{\mathsf T}$ and define
+$f=\sum_i c_iX^{\gamma-\gamma_i}B_i$.
+All multipliers are polynomials. In the normalized monomial frame
+$1,YX^{-d},\ldots,Y^{q-1}X^{-s_*}$ its leading vector is
+$(1,0,\ldots,0)$, so its value on every infinity sheet is one.
+This proves both assertions in \eqref{eq:uniform-member121}.
+The degree bounds follow from Corollary~\ref{cor:ideal-height118}:
+$D_J/q\le\gamma_i\le D_J/q+s_*$ and the spread is at most $s_*$.
+A constant linear solve and the indicated polynomial linear
+combination have the claimed cost. No infinity point is searched for.
+\end{proof}
+
+\begin{lemma}[A short second generator]
+\label{lem:short-pair121}
+In the actual large-characteristic coefficient field, let an integral
+ideal $J$ of colength $O(qN)$ be given by a weighted Popov basis.
+Two curve elements $f,g$ with $J=fO+gO$ and ordinary coordinate
+degrees $O(N)$ can be computed in
+\[
+ \widetilde O(q^3N+q^\omega N)
+ \tag{121.2}\label{eq:short-pair121}
+\]
+coefficient-field operations, apart from roots of $O(qN)$ prime-field
+values on an interpolation grid. For $J\ne O$, the first generator is chosen to satisfy
+\eqref{eq:uniform-member121}; for $J=O$, use $(1,0)$. A zero
+second generator is allowed.
+The roots and their coefficient-field embeddings are charged separately.
+\end{lemma}
+\begin{proof}
+For $J=O$ use $(f,g)=(1,0)$. Otherwise obtain $f$ from the preceding
+lemma and put $H=N_{k(C)/k(X)}(f)$, made monic by a constant factor.
+Its degree is $q\gamma=O(qN)$; all its finite valuations are
+nonnegative. Since $f\in J$, $HO\subseteq fO\subseteq J$.
+Its computation is a polynomial determinant of order $q$ and degree
+$O(N)$, within $\widetilde O(q^\omega N)$.
+
+Let $u_0,\ldots,u_{q-1}$ be the given ideal columns and let
+$h_J$ be the monic ideal norm. Form
+\[
+ \Gamma(C,X)=\frac{N(\sum_{i<q}C^iu_i)}{h_J(X)}.
+\]
+This is polynomial: at every finite base prime the valuation of the
+numerator is at least the ideal-norm valuation, over the coefficient
+ring $k[C]$ as well. Its $C$-degree is at most $q(q-1)$ and its
+$X$-degree is $O(qN)$. The symbolic-norm construction already used
+in Lemma~\ref{lem:sum111} evaluates the $q$ basis columns on
+$O(qN)$ split $X$-fibers, multiplies the resulting polynomials in
+$C$, and interpolates the numerator before exact division by $h_J$.
+It costs $\widetilde O(q^3N)$ operations. In particular there is
+no division by a possibly zero specialized value of $h_J$.
+
+For a scalar $c$, $\Gamma(c,X)$ vanishes at a base prime exactly
+when $\nu_c=\sum c^iu_i$ fails to generate $J$ at at least one
+curve prime above it. At a fixed curve prime, failure is the
+vanishing of a nonzero polynomial in $c$ of degree at most $q-1$.
+There are at most $q$ curve primes above a base prime. Thus
+$q(q-1)+1$ distinct prime-field scalars suffice for every base prime.
+Evaluate all these candidates by polynomial multipoint evaluation.
+Gcds and modular powers assign disjoint full prime-power factors
+$H_c$ of $H$ to successful candidates, until $H=\prod_c H_c$.
+For example the full part supported on a gcd $a$ is
+$\gcd(H,a^{\deg H}\bmod H)$; no irreducible factorization is used.
+These operations cost $\widetilde O(q^2\deg H)$.
+
+Compute one polynomial $c_*(X)$ with
+$c_*\equiv c\pmod{H_c^2}$ for every nonempty assigned factor.
+Evaluate $\nu=\sum_i c_*^iu_i$ once, by Horner's rule modulo $H^2$.
+This costs $\widetilde O(q^2\deg H)$, not that cost for each
+candidate. The result belongs to $J$ because $H^2O\subseteq J$.
+At each prime over $H$ it has the same initial nonzero residue as
+the corresponding normal candidate: $H_c^2O$ has valuation strictly
+larger than that of $J$. Hence $\nu$ generates $J$ locally above
+$H$, and $J=(f,\nu)$. Its coordinate degrees are $O(qN)$.
+
+It remains to shorten $\nu$ without destroying the two-generator
+identity. Write $\nu/f=\sum_i r_i(X)Y^i$ and let $w\in O$ be
+obtained by taking the polynomial part at infinity of each rational
+coefficient $r_i$. Put $g=\nu-fw$. Then $(f,g)=(f,\nu)$ exactly.
+Each coefficient of $\nu/f-w$ has degree at most $-1$ at infinity,
+so its weighted degree is at most $s_*-1$. Multiplication by $f$
+adds exactly $\gamma$ to the infinity norm, by
+\eqref{eq:uniform-member121}. Therefore
+\[
+ \delta(g)\le\gamma+s_*-1=O(N),
+\]
+and $g\in J$ is polynomial.
+
+This polynomial-part computation does not require a large adjugate.
+Use $Y_0=z^dY$ and the monic relation
+$Y_0^q=z^NF(z^{-1})$. The series $z^\gamma f$ has constant term
+one in this rank-$q$ algebra. Its inverse to $O(qN)$ coefficients
+is obtained by Newton iteration with monic reduction, in
+$\widetilde O(q^2N)$ operations. Multiplication by the normalized
+$\nu$, shifting the $Y_0$ coordinates back, and retaining the
+polynomial parts gives $w$. The final product $fw$ has the same
+$\widetilde O(q^2N)$ cost. This proves \eqref{eq:short-pair121}.
+The interpolation grid and its roots depend on the curve and the
+fixed degree bounds, so they can be shared across norm targets.
+\end{proof}
+
+\begin{theorem}[Inverse-class reduction without an expanded inverse]
+\label{thm:inverse-reduce121}
+Let $B$ be an $s$-column reduced basis of an integral ideal $J$ of
+colength $D_J=O(qN)$, with entries of degree $O(N)$. Choose $f$
+by Lemma~\ref{lem:uniform-member121}. Then
+\[
+ J^\vee_f=fJ^{-1}\subseteq O,
+ \qquad \dim_k(O/J^\vee_f)=q\gamma-D_J\le\Delta.
+ \tag{121.3}\label{eq:inverse-reduce121}
+\]
+A polynomial basis of this ideal, including its infinity degrees,
+is computed in $\widetilde O(q^\omega N)$ operations. Its entries
+have degree at most $2s_*$. No full polynomial adjugate is formed.
+Two such reductions produce an integral ideal in the original ideal
+class, of colength at most $\Delta$, with an explicit principal
+correction whose poles at all infinity sheets have equal order and
+whose normalized leading values are all one.
+\end{theorem}
+\begin{proof}
+The associative coefficient pairing has antidiagonal matrix $J_q$,
+so a rational basis of $J^{-1}$ is $J_qB^{-\mathsf T}$. Thus a
+basis of $J^\vee_f$ is
+\[
+ K=M_fJ_qB^{-\mathsf T},
+ \tag{121.4}\label{eq:dual-basis121}
+\]
+where $M_f$ is multiplication by $f$ in monomial coordinates.
+It is polynomial because $f\in J$ implies $fJ^{-1}\subseteq O$.
+Its colength is $\deg N(f)-D_J=q\gamma-D_J$. The upper bound
+in Corollary~\ref{cor:ideal-height118} gives \eqref{eq:inverse-reduce121}.
+
+The actual computation uses only bounded precision. Write
+$S=\namedop{diag}(X^{s_i})$ and retain $U$ from the preceding
+lemma. Then $B=S^{-1}U\namedop{diag}(X^{\gamma_i})$ and
+$SJ_qS=X^{s_*}J_q$. Put
+$A_f=X^{-\gamma}SM_fS^{-1}$. Multiplication by $f$ has equal order
+at all infinity points, so $A_f$ is an invertible power-series
+matrix; indeed $A_f(0)=I_q$ for the chosen normalization.
+Consequently
+\[
+ SK=A_fJ_qU^{-\mathsf T}
+          \namedop{diag}(X^{\gamma+s_*-\gamma_i}).
+ \tag{121.5}\label{eq:dual-series121}
+\]
+The first matrix on the right is invertible at $z=0$. This proves
+column reducedness and gives the exact column degrees
+$\gamma+s_*-\gamma_i\le2s_*$.
+Since $K$ is known to be polynomial, the first $2s_*+1$ coefficients
+of $A_fJ_qU^{-\mathsf T}$ recover every entry of $K$ exactly.
+Newton inversion of $U^{\mathsf T}$ and polynomial matrix products
+at this precision cost $\widetilde O(q^\omega N)$.
+Polynomiality is supplied by the ideal identity, not guessed from
+truncated series. If a shifted Popov basis is desired, its further
+normalization has the same bound by
+\cite[Theorem 1.3]{NeigerVu109}.
+
+Apply the construction again to $K$, obtaining a uniformly
+normalized member $g\in K$ and the ideal
+$J' = gK^{-1}=(g/f)J$. Its colength is at most $\Delta$.
+Thus $J=(f/g)J'$, and $f/g$ has common infinity order
+$\gamma_f-\gamma_g$ and normalized leading value one on every
+sheet. All matrices in the second application also have degree
+$O(N)$, so both reductions fit the stated bound.
+\end{proof}
+
+\begin{corollary}[Products with a fixed ideal using short generators]
+\label{cor:product121}
+Let $J=(f,g)$ be supplied as in Lemma~\ref{lem:short-pair121}.
+Given a weighted Popov basis of an integral ideal $C$ of colength
+at most $\Delta$, one can compute a weighted reduced ideal $C'$ of
+colength at most $\Delta$ and two uniformly normalized curve elements
+$a,b$ such that
+\[
+ C J=(a/b)C'
+\]
+in $\widetilde O(q^\omega N)$ operations. The numerator and denominator
+have coordinate degrees $O(N)$. The same bound applies to $\sigma^iJ$.
+\end{corollary}
+\begin{proof}
+The product is generated by the $q\times2q$ matrix
+$[M_fB_C\mid M_gB_C]$, of degree $O(N)$, and not by $q^2$
+independent ideal products. Matrix construction and its column basis
+cost $\widetilde O(q^\omega N)$ using the rectangular column-basis
+algorithm~\cite{ZhouLabahn107}; its number of columns is $2q$.
+The column-basis degree theorem, restated in
+\cite[Theorem 7, Section 3.2]{LabahnNeigerZhou107}, bounds its
+column degrees by the largest $q$ column degrees of the input.
+In this case every such degree is $O(N)$. The resulting square
+basis therefore has generic determinant bound $O(qN)$, and its
+weighted Popov form has the same operation bound by
+\cite[Theorem 1.3]{NeigerVu109}. The entries of the resulting
+ideal basis are $O(N)$ by Corollary~\ref{cor:ideal-height118}.
+Apply the two inverse-class reductions of the preceding theorem.
+Conjugation rescales monomial coordinates and preserves the pole
+bounds and the normalization \eqref{eq:uniform-member121}.
+\end{proof}
+
+
+\begin{lemma}[Riemann--Roch computation and divisor reduction]
+\label{lem:rr111}
+For a represented degree-zero divisor $D$, one can compute the space
+$L(D+a\infty_0)$ and a nonzero member whenever the space is nonzero,
+by finite polynomial relations and infinity series. For the reduced
+sizes used in this paper, the cost is
+$\widetilde O(q^\omega(\|D\|+g+N)+q^2(\|D\|+g+N))$ operations.
+In particular, $a=g$ gives a divisor
+$D'=D+\namedop{div}f$ of absolute degree at most $2g$,
+with its correcting function retained. A reduced addition,
+subtraction, or $1-\sigma$ operation and reduction costs at most
+$\widetilde O(q^{\omega+2}N)$ field operations.
+\end{lemma}
+\begin{proof}
+The finite conditions are $f\in I(-D)$. After denominator clearing,
+its Hermite basis and the source pole bound give polynomial-coordinate
+caps $O(\|D\|+g+N)$. Substitution of the $q$ Hensel expansions at
+infinity imposes linear series congruences of that order at each
+infinity point, together with the individual coordinate caps.
+Reversal converts the bounded problem to a shifted approximant
+calculation, of rank $O(q)$ and total order
+$O(q(\|D\|+g+N))$. Deterministic arbitrary-shift algorithms give the
+stated cost\cite{JeannerodNeigerVillard111}; this is the effective
+Riemann--Roch construction in\cite[Section 4]{OAIOriginal107} and
+\cite[Lemma \texttt{reduction60}]{V103Pinned104}.
+The coordinate caps are retained throughout: a bounded Riemann--Roch
+space is not itself asserted to be a free $k[X]$-module.
+
+Riemann--Roch guarantees a nonzero $f$ for $a=g$.
+Then $D+g\infty_0+\namedop{div}f$ is effective of degree $g$,
+so $D'$ has the required bound. Compute its ideal by the principal
+multiplication $fI(D)$, canceling the known monic denominator; the
+integrality of the finite output prevents an artificial extra factor
+$q$ in its coordinate degree. The infinity vector is read from the
+local expansions. For two reduced divisors $\|D\|=O(g)=O(qN)$,
+combine (I) with this calculation. This gives the last bound, also
+including the correcting function and output movement.
+\end{proof}
+
+A degree-zero divisor is principal exactly when its Riemann--Roch
+space at $a=0$ is nonzero: an effective divisor of degree zero is
+zero. Thus the same routine tests principality without a promise.
+Multiplication, inversion, and automorphism circuits for correcting
+functions are kept as shared directed acyclic graphs. Each node
+stores its exact divisor identity. Valuations add under multiplication,
+change sign under inversion, and their leading nonzero residues are
+multiplied or inverted; automorphism nodes are treated in
+Section~\ref{sec:infinity107}.
+
+\subsection{The promised norm equation in class division}
+For a reduced $D$ promised to satisfy $[D]\in(1-\sigma)J(k)$,
+and a supplied branch point $P=(t,0)$, compute the preceding $j$.
+Let $b=v_{X=t}(j)$ and set
+\[
+ c=\left(\left.j/F^b\right|_{X=t}\right)^{-1},\qquad G=cj.
+\]
+There is an $a_0$ with
+$\namedop{div}a_0=D-(1-\sigma)D_0$ for a rational $D_0$.
+Its norm is $c_0j$ for some $c_0\in k^*$. The norm valuation formula
+at $P$ gives $v_P(a_0)=b$, and $N(Y)=F$ for odd $q$.
+Consequently $(c_0j/F^b)(t)$ is the $q$th power of the residue
+of $a_0/Y^b$. It follows that $c/c_0$ is a $q$th power in $k$.
+Thus $G$ is a norm. This proves the promise without computing
+$a_0$ or $D_0$. Its numerator and denominator degrees do not exceed
+$\|D\|<qN$.
+
+

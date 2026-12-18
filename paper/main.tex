@@ -1,0 +1,28 @@
+\documentclass[11pt]{article}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage[a4paper,margin=27mm]{geometry}
+\usepackage[expansion=false]{microtype}
+\usepackage{xurl}
+\usepackage[hidelinks]{hyperref}
+\newtheorem{theorem}{Theorem}
+\newcommand{\namedop}[1]{\mathop{\mathrm{#1}}\nolimits}
+\newcommand{\tightlist}{\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+\providecommand{\soft}{\widetilde O}
+\title{Deterministic Polynomial Factorization over Prime Fields\\\large A sequential bit bound with cubic-degree primary setup}
+\author{}
+\date{}
+\begin{document}
+\maketitle
+\begin{abstract}
+Let $n$ be the degree of a dense polynomial over $\mathbb F_p$, $L=\lceil\log_2 p\rceil$, and $B=20+(n+1)(L+1)$. Under the stated CM Dedekind ERH, rational Dirichlet GRH, geometric, and algorithmic inputs, complete deterministic factorization takes
+\[
+ O_\varepsilon\!\left(B^\varepsilon
+ [n^{27/4}L+n^{519/92}L^2+n^3L^4]\right)
+\]
+sequential bit operations. The cubic dependence on $n$ in the primary setup term does not change the single-variable exponent $27/4+\varepsilon$. We isolate the improved primary construction and identify the technical proof components retained unchanged.
+\end{abstract}
+\input{sections/intro}
+\input{sections/roadmap}
+\input{sections/primary-setup}
+\input{sections/bibliography}
+\end{document}

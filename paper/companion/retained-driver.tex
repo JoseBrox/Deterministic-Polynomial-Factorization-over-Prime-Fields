@@ -1,0 +1,235 @@
+\renewcommand{\thesection}{R\arabic{section}}
+\renewcommand{\theHsection}{current.\arabic{section}}
+\runningversion{Retained theorem and cost accounting}
+\part{Retained bound, pooling and degree estimates}
+\section{Complete factorization and its hypotheses}\label{sec:scope242}
+
+Given a nonzero dense polynomial $f\in\mathbb F_p[X]$ and a prime $p$
+in binary, return the leading coefficient, all distinct monic
+irreducible factors and their multiplicities. Constants cost $O(L)$ bits.
+We report the zero polynomial separately. All bounds below use a
+sequential bit model. A strict integer bound $k$ means that the
+exponent before an arbitrarily small fixed loss is strictly less
+than $k$, with a fixed positive margin. Every fixed loss may change
+the algorithm and the implied constant. Write $\soft$ for logarithmic
+overheads in the represented sizes.
+
+\begin{theorem}[Current source-relative bound]\label{thm:current242}
+Use the retained geometric construction, the marked affine solver
+with its full input, descent and verified-output conditions, the
+fixed-depth polynomial arithmetic and the all-field matrix interface
+at limiting exponent $9/4$. For primary construction use the stated
+CM Dedekind ERH input of the project and rational Dirichlet GRH, with
+the horizontal-ray construction described below. Then for each
+$\varepsilon>0$ the complete bit cost satisfies
+\[
+ T(n,p)=O_\varepsilon\!\left(B^\varepsilon
+    [n^{27/4}L+n^{519/92}L^2+B^4]\right).
+\]
+In particular $T=O_\varepsilon(B^{27/4+\varepsilon})$ and a fixed
+$\varepsilon<1/4$ gives integer seven.
+\end{theorem}
+
+\begin{proof}
+First use the normalized driver with its actual supplied entries.
+Theorem~\ref{thm:arithmetic164} gives the first two rows.
+The normalization uses the complete energy inequality
+$NS/\gcd(N,S)^2\le Q-N$ for a live seed of degree $S$ and target
+degree $N$ at a prime node $Q$. For an unseeded odd mixed degree,
+write $D_a=a^{v_a(N)}$ for each prime $a\mid N$ and minimize
+$a^{13}D_a^2$. The full argument including the two possible seed
+intersections is in Section~\ref{sec:energy-normalization164}.
+At $\alpha=17/50$ and $\gamma=19/23$ the medium and outer mixed
+rows both reach $27/4$. The largest two-$L$ exponent is
+$15/2-9\gamma/4=519/92$. It cannot simply be dropped when $L$ is
+large.
+
+The primary input used here is the per-index estimate
+$O_\varepsilon(B^\varepsilon(r^4+r)L^4)$ for a prime $r$, after
+its prerequisites and a shared $O_\varepsilon(L^{4+\varepsilon})$
+setup. The horizontal CM construction uses a witness with
+$v_r(\ell-1)=1$, normalized horizontal isogenies and projection to
+the order-$r$ subgroup followed by a norm over the prime-to-$r$
+complement. The precise ray-class, height and descent inputs are
+those of Section~\ref{sec:cm-horizontal},
+and the analytic boundary is in Section~\ref{sec:cm-calibration}.
+These are retained inputs to this deduction.
+
+The complete on-demand schedule is proved in Section~\ref{sec:primary-schedule}. Supply all relevant indices through
+$H_0=5\lceil\sqrt n\rceil+4$. Their fourth powers sum to
+$O(n^{5/2})$. The other prerequisites for $r$ are 2 and primes
+dividing $\namedop{ord}_r(p)\mid r-1$. At most one exceeds
+$H_0$, since the product of two would exceed $n$. An odd such
+prerequisite is smaller than $r/2$. Consequently each high chain
+costs at most $16r^4/15$ in fourth-power units. Repeated entries
+are stored once.
+
+For a composite norm call the minimizing prime is at most $\sqrt N$.
+Indeed a larger prime has exponent one and any competing prime
+power dividing its cofactor is smaller, contradicting minimality.
+The seeded and small-root requests are also inside the low table.
+At a prime node the relevant moving actions have rank $Q$ or $Qm$
+with $m\mid(Q-1)/2$. Their cycle lengths therefore require at most
+$Q$ and one additional large prime dividing $(Q-1)/2$. Valencies
+subsequently decrease by divisibility. Charge these requests to the
+balanced expensive nodes of Theorem~\ref{thm:balanced109} and their
+geometrically decreasing smaller children. At a fixed disjoint
+degree level $\sum_i Q_i^4\le(\sum_i Q_i)^4\le n^4$. Balanced
+levels and smaller-child recursion contribute only logarithmic
+overhead. This gives total setup $O_\varepsilon(B^{4+\varepsilon})$.
+The charge applies to the enumerated call sites. New auxiliary
+indices requested by an optional procedure require separate payment.
+
+For $p\le CB^4$, the elementary algorithm in
+Section~\ref{sec:pool242} suffices since $L=O(\log(2n))$ there,
+apart from bounded inputs. This also handles the complement of the
+large-characteristic assumptions. Finally, $n,L\ge1$ implies
+$n^aL^b\le B^{\max(a,b)}$. This proves both asserted bounds.
+\end{proof}
+
+\paragraph{Consequences and source boundary.}
+For any fixed $\delta>0$, substitution gives the following ranges.
+The first row allows an arbitrary small power loss.
+\[
+\begin{array}{c|c}
+\text{degree range}&\text{bit bound}\\ \hline
+n\le L^{12/11-\delta}&O_\varepsilon(B^{4+\varepsilon})\\
+n\le L^{16/7-\delta}&O(B^5)\\
+n\le L^{20/3-\delta}&O(B^6)
+\end{array}
+\]
+For example, the first row compares $n^{11/4}$ with $L^3$ and
+$n^{151/92}$ with $L^2$. With the project's alternative audited
+Liu input and its retained hypotheses, the older bound is
+$O_\varepsilon(B^{2500000000000000/316668406385237+\varepsilon})$,
+giving strict eight. Neither route uses a Dedekind ERH assumption outside its separately stated analytic input.
+
+\section{One scalar search for all irreducible factors}\label{sec:pool242}
+
+\begin{theorem}[Coefficient pooling]\label{thm:pool242}
+Over a presented field $E=\mathbb F_p[u]/P$ with $P$ monic irreducible
+of degree $s$, set $D=sn$ and $Q_0=p^s$. There is a deterministic
+reduction to a single split squarefree root problem over $\mathbb F_p$
+of degree $t\le\min(D,p)$, possibly empty. Apart from this search
+the cost is $\soft(D^2L^2)$ bits. The prime-field case takes $s=1$.
+\end{theorem}
+\begin{proof}
+Normalize and perform squarefree and distinct-degree decompositions.
+For each squarefree block $h$ with $b$ irreducibles of common degree
+$d$, put $m=db$, $A=E[X]/h$ and $x=X\bmod h$. Compute in $A[Y]$
+\[
+ V(Y)=\prod_{0\le i<d}(Y-x^{Q_0^i}).
+\]
+Its restriction modulo any irreducible $g\mid h$ is $g(Y)$.
+Each nonleading coefficient $c$ is therefore constant in $E$ on
+each field component, and the joint coefficient vector distinguishes
+the components. Use the $s$ prime-field labels
+$\namedop{Tr}_{E/\mathbb F_p}(u^j c)$, $0\le j<s$, computed
+componentwise by Frobenius sums. Nondegeneracy of the trace pairing
+makes the vector injective, including when $p\mid s$.
+There are $sd$ labels, each with at most $b$ values. Thus
+$\sum_h sdb\le D$.
+
+For $p\le b$, enumerate the $p$ possible values directly for each
+label of this block. Otherwise define
+$\theta=x^{d-1}/V'(x)$, where the derivative is in $Y$.
+Separability makes the denominator a unit. Interpolating $Y^{d-1}$
+at the roots of $g$ and comparing leading coefficients gives
+$\namedop{Tr}_{(E[X]/g)/E}(\theta)=1$. This avoids dividing by
+$d$. A label $a$ consequently gives
+\[
+ \namedop{Tr}_{A/E}(\theta a^j)=\sum_{g\mid h}a(g)^j
+ \quad(1\le j\le b),
+\]
+where the sum runs over the irreducible factors. Compute the trace
+of $v$ as $[X^{m-1}](vh'\bmod h)$. Newton identities are legal
+since $b<p$. Recover $\prod_g(Y-a(g))$ and divide by its gcd
+with its derivative. Every multiplicity is less than $p$, so this
+gives the squarefree value polynomial. The monic lcm over all
+non-enumerated labels divides $Y^p-Y$ and has degree at most $D$.
+If constant, skip the search.
+
+Route the roots back to each value polynomial. Intersect the gcd
+partitions induced on $h$ by $a-v$ over the resulting candidate
+values $v$. Each nonempty joint fibre contains exactly one
+irreducible. Restore multiplicities and the leading coefficient.
+The construction never presupposes a list of the irreducibles.
+
+For the cost, monic quotient arithmetic in $A$ costs $\soft(msL)$.
+There are $O(n)$ powers with exponents of $O(sL)$ bits in the
+elementary distinct-degree and orbit construction. Product trees
+in $Y$ cost near-linear time in the coefficient volume.
+For a coefficient $c$, a chain of $s$ successive $p$-powers
+costs $\soft(ms^2L^2)$. Obtain its $s$ labels simultaneously as
+the first $s$ coefficients in
+\[
+ \sum_{i=0}^{s-1}\frac{c^{p^i}}{1-u^{p^i}W}\pmod{W^s}.
+\]
+A product and sum tree and one series inversion cost
+$\soft(ms^2L)$, since the denominator has unit constant term.
+Moments, candidate tests and gcd recovery take
+$\soft(sdb\cdot msL)$ per block. Even quadratic Newton conversion
+fits as $b\le m$. Summing uses $\sum m^2\le n^2$. Squarefree
+decomposition, including inverse Frobenius on coefficients of
+$p$th powers, and filtering the pooled list fit the same total.
+The scalar block-search count is given below.
+\end{proof}
+
+\paragraph{Scalar block search.}
+For a nonempty pool $g$ of degree $t<p$, let
+$K=\lceil\sqrt{p/t}\rceil$ and form
+$R(Y)=\prod_{0\le j<K}g(Y+j)$. Evaluate at the multiples of $K$
+in $[0,p)$. A zero identifies a block containing a root modulo $p$.
+The complete blocks are disjoint, and the final incomplete block
+can cause at most one extra hit by wraparound. Test only legitimate
+integers in the hit blocks. There are at most $(t+1)K$ candidates.
+Fast shifts are legitimate since $t<p$. Product trees and multipoint
+evaluation cost $\soft((tK+\lceil p/K\rceil)L)=\soft(\sqrt{tp}\,L)$.
+For $t=p$ list the entire prime field. This is a scalar block product search. Its logarithms include logarithms of the actual search
+volume.
+
+For $B_E=20+(n+1)s(L+1)$ the resulting elementary algorithm takes
+$\soft(D^2L^2+\sqrt{Dp}\,L)$ bits. In particular, if
+$p\le D^{2k-1-\delta}$ for $k\in\{3,4,5,6\}$ and fixed
+$\delta>0$, the search row saves $\delta/2$ in degree and
+$L=O(\log(2D))$. This gives strict $k$ on each indicated band.
+The extension field must be supplied. On a completely split
+prime-field input with $d=1$, the label $-x$ can reproduce the
+original problem after a sign change.
+
+\section{The cost that determines the universal exponent}\label{sec:binding242}
+
+\subsection{The first fractional target}
+For this calculation return to the normalized driver. Retune
+$\alpha=67/200$, $\gamma=819/1000$. Then $\alpha>1/3$,
+$\gamma>4/5$ and $\alpha+\gamma>1$. Put $T_*=631/94$.
+The normalized-driver comparison uses the following exponents with $\rho_0=13/2$.
+\[
+\begin{array}{l|l}
+ \text{medium}&2+23\gamma/4\\
+ \text{one seed}&6+\rho_0/2-(\rho_0+6)\gamma/4\\
+ \text{both seeds}&\rho_0+6-(\rho_0+2)\gamma\\
+ \text{nonhard semiprime}&5-\gamma+\alpha(\rho_0+1)\\
+ \text{semiprime repair}&4+\alpha(\rho_0+1)\\
+ \text{unseeded mixed nonsemiprime repair}&631/94
+\end{array}
+\]
+Every displayed number is at most $T_*$. Retaining the other
+charges, the remaining obstruction is the outer mixed semiprime
+$N=qr\le Q$, $q<r$, with one-$L$ row $QN^2q^{15/2}$.
+The inequalities
+\[
+ 3+\frac{15}{2}\frac{349}{705}=T_*,
+ \qquad 1+\frac{23}{4}\frac{1074}{1081}=T_*
+\]
+show that only
+\[
+ \boxed{q>N^{349/705},\qquad N>Q^{1074/1081}}
+\]
+requires an improved uniform procedure for this comparison.
+There are then at most $Q^{7/1081}$ outer colours by the
+valency bound. Alternatively, for the complete lifting step with its
+other costs unchanged, a replacement $q^\nu$ for $q^{2\omega}$
+with $\nu\le208/47$ would give $9/2+\nu/2\le T_*$.
+This is a sufficient target. It still gives integer seven.
+

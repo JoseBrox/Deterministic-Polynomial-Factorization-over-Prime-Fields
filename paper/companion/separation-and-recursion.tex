@@ -1,0 +1,2041 @@
+\section{Integral cyclotomic formulas for the infinity divisors}
+
+\label{sec:infinity107}
+
+In this section $q$ is an odd prime. Let $\Lambda$ be the augmentation lattice of the $q$ points at infinity,
+with the cyclic action of $\sigma$, and write $\lambda=1-\sigma$.
+For $1\le j<q$ put
+\[
+ S_j=1+\sigma+\cdots+\sigma^{j-1},\qquad
+ U=\prod_{j=1}^{q-1}S_j\in\mathbf Z[\sigma].
+\]
+All identities in this section are integral identities. They require
+no division by $q$ on a represented divisor class.
+
+\begin{lemma}[An integral inverse formula]
+\label{lem:unit107}
+On $\Lambda$, $\lambda^{q-1}U=q$ and $\lambda$ is injective.
+Let $r=v_q(N)$, $m=1+r(q-1)$, and
+$e=(\sigma-1)\infty_0$. The unique integral infinity divisors satisfying
+$\lambda^{t-1}W_t=Ne$, for $1\le t\le m$, are
+\begin{equation}\label{eq:Wt107}
+ W_t=\frac{N}{q^r}\,U^r\lambda^{m-t}e.
+\end{equation}
+\end{lemma}
+\begin{proof}
+On $\Lambda\otimes\mathbf C$ the eigenvalues of $\sigma$ are the
+nontrivial $q$th roots of unity. For each such eigenvalue $\xi$,
+$\prod_{j=1}^{q-1}(1-\xi^j)=q$ and
+$1-\xi^j=(1-\xi)(1+\xi+\cdots+\xi^{j-1})$.
+The asserted identity follows over $\mathbf C$ and hence on the
+integral torsion-free lattice. A $\sigma$-invariant vector has all
+coordinates equal; in the augmentation lattice its coordinate sum
+forces it to be zero, proving injectivity of $\lambda$.
+Multiplying \eqref{eq:Wt107} by $\lambda^{t-1}$ now gives
+$(N/q^r)(\lambda^{q-1}U)^r e=Ne$.
+All coefficients of \eqref{eq:Wt107} are integral since $q^r\mid N$.
+Injectivity gives uniqueness. The same uniqueness identifies these
+with the infinity divisors in the original odd-degree procedure.
+\end{proof}
+
+\begin{theorem}[Evaluation on reduced divisors without coefficient expansion]
+\label{thm:circuit107}
+A reduced representative of $W_t$, together with a multiplication
+circuit for its correcting rational function, can be computed with
+\[
+ O\bigl(\log(2N)+rq\log(2q)\bigr)
+\]
+reduced divisor operations and applications of powers of $\sigma$.
+The rational function is not expanded as a product of all its factors.
+All scalar integer coefficients in the exact divisor have bit length
+$O(\log(2N)+rq\log(2q))$.
+\end{theorem}
+\begin{proof}
+For any divisor class $Z$, evaluate $S_jZ$ by repeated doubling:
+\[
+ S_{2a}Z=S_aZ+\sigma^a S_aZ,\qquad
+ S_{2a+1}Z=S_{2a}Z+\sigma^{2a}Z.
+\]
+This requires $O(\log(2j))$ reduced additions and automorphisms.
+Apply these procedures successively for $j=1,\ldots,q-1$, repeat the
+product $r$ times, apply $1-\sigma$ exactly $m-t$ times, and multiply
+by $N/q^r$ using its binary expansion. The count follows from
+$m-t\le r(q-1)$.
+After each operation reduce the divisor, storing its correcting
+function as one new leaf and its combination with preceding functions
+as multiplication, inversion, or automorphism nodes. Previously
+computed subexpressions are shared, so the circuit size is proportional
+to the number of operations, not to the expanded polynomial in
+$\sigma$. The identities between exact divisors and their reduced
+representatives are maintained at every node.
+Finally $\|U\|_1\le(q-1)!$, $\|\lambda^a\|_1\le2^a$, and
+$\|e\|_1=2$. Their product bounds the coefficient bit lengths stated.
+\end{proof}
+
+\begin{lemma}[Evaluation of a correcting-function circuit at ramification]
+\label{lem:circuit-eval107}
+Let $P$ be a fixed ramification point with uniformizer $Y$.
+For a nonzero rational function $f$ define
+$\namedop{lc}_P(f)=\namedop{res}_P(Y^{-v_P(f)}f)$.
+Then
+\[
+ v_P(\sigma^a f)=v_P(f),\qquad
+ \namedop{lc}_P(\sigma^a f)
+       =\zeta^{a v_P(f)}\namedop{lc}_P(f).
+\]
+Valuations and nonzero leading residues of the circuit in
+Theorem~\ref{thm:circuit107} can therefore be propagated without
+expanding any of its rational functions.
+\end{lemma}
+\begin{proof}
+Write $f=Y^v(c+Yh)$ locally, with $c\in k^*$.
+The automorphism fixes $P$ and its residue field and sends $Y$ to
+$\zeta Y$, giving the displayed formula. Products add valuations and
+multiply leading residues; inverses negate valuations and invert
+leading residues. These operations also apply simultaneously at the
+unknown ramification points, with the usual early factor extraction
+on a nonuniform scalar test. Integer valuations are stored in binary.
+Only their residues modulo $q$ are needed in the displayed power of
+$\zeta$. Their bit lengths are bounded by the circuit-size bound and
+the bit lengths of leaf valuations.
+\end{proof}
+
+
+
+\section{Frobenius and descent of primary logarithms}
+
+\label{sec:v104:roots}
+
+Throughout this section, $p$ and $q$ are primes, $q$ is odd,
+$q<p$, and $L=\lceil\log_2p\rceil$. Let
+\[
+ K=\mathbb F_{p^e},\quad P=p^e,\quad q\mid P-1,\quad
+ s_0=v_q(P-1),\quad D=q^r,\quad r\ge1.
+\]
+A generator $\omega$ of the full $q$-primary subgroup of $K^*$
+is supplied. Set
+\[
+ k=K[u],\qquad u^D=\omega,\qquad s=s_0+r.
+\]
+The field $K$ is supplied in a polynomial basis over $\mathbb F_p$;
+$k$ is represented in the basis $1,u,\ldots,u^{D-1}$ over $K$.
+In applications, $e\le q-1$ and $D\le N$.
+The notation $\widetilde O$ suppresses fixed powers of logarithms
+of the numerical size parameters, but never a power of $L$ itself.
+The constants in these estimates are uniform in $p,q,e,D,N$.
+
+The Frobenius recurrences below are related to the standard
+addition-chain evaluation of Frobenius expressions
+\cite[Section 2, Proposition 2]{BDDFS104}, which in turn credits
+von zur Gathen and Shoup. The primary-logarithm recursion is the
+split-algebra version of divided prime-power logarithms
+\cite{Sutherland104}. We give all algebraic identities needed here;
+no randomized isomorphism or root-finding algorithm from those
+references is invoked.
+
+\begin{lemma}[The Kummer field and its primary subgroup]
+\label{lem:v104:kummer}
+The polynomial $Z^D-\omega$ is irreducible over $K$.
+The element $u$ has order $q^{s_0+r}$, and generates the full
+$q$-primary subgroup of $k^*$. Moreover,
+\[
+ v_q(P^D-1)=s_0+r,\qquad
+ s_0\log_2q\le eL,\qquad r\log_2q=\log_2D.
+\]
+\end{lemma}
+\begin{proof}
+Every root $v$ of $Z^D-\omega$ has order exactly $q^{s_0+r}$:
+its $q^r$th power has order $q^{s_0}$ and it is a root of
+$Z^{q^{s_0+r}}-1$. For an odd prime $q$ and $P\equiv1\pmod q$,
+the binomial expansion, followed by induction, gives
+$v_q(P^m-1)=s_0+v_q(m)$ for positive $m$.
+Thus the least positive $m$ for which $v^{P^m}=v$ is $q^r$.
+The degree of $v$ over $K$ is therefore $D$, proving irreducibility.
+The same valuation formula at $m=D$ proves the assertion about
+the full primary subgroup. The inequalities follow from
+$q^{s_0}\le P-1<p^e\le2^{eL}$.
+\end{proof}
+
+\subsection{The coefficient fields of the branch algebras}
+
+Let $F\in\mathbb F_p[T]$ be monic, square-free, totally split,
+and of degree $N$. Put
+\[
+ \overline A=\mathbb F_p[T]/(F),\qquad A=k[T]/(F).
+\]
+Let $H\in A[X]$ be monic of degree $h\ge1$ and divide $F(X)$,
+and define $\mathcal R=A[X]/(H)$. This is the presentation used
+for a nonempty branch residue algebra. All assertions about
+components in the following proofs are proofs of identities;
+the algorithms never find or enumerate those components.
+
+\begin{lemma}[Descent of the defining equations]
+\label{lem:v104:fixed}
+Every coefficient of $H$ belongs to $\overline A\subset A$.
+Consequently
+\[
+ \mathcal R_0=(K[T]/(F))[X]/(H),\qquad
+ \mathcal R\simeq k\otimes_K\mathcal R_0.
+\]
+Both algebras are split and reduced over their coefficient fields,
+of rank $M=Nh$. In the monomial basis
+$T^iX^j$, $0\le i<N$, $0\le j<h$, the $P$th-power map acts
+only on the coefficients in $k$. An element of $\mathcal R$
+fixed by this map lies in $\mathcal R_0$ and is recovered there
+by retaining only the coefficient of $u^0$ in each $k$-coefficient.
+This descent requires no linear system and no factorization.
+\end{lemma}
+\begin{proof}
+Under the mathematical isomorphism $A\simeq k^N$, each component
+of $H$ is a monic divisor of the square-free polynomial $F(X)$.
+It is the product of a subset of linear factors whose roots belong
+to $\mathbb F_p$. Its coefficients therefore lie in $\mathbb F_p$.
+Thus each coefficient $c\in A$ of $H$ satisfies $c^p=c$.
+Writing $c=\sum_{i<N}c_iT^i$ uniquely and using $T^p=T$ gives
+$c_i^p=c_i$, so all $c_i\in\mathbb F_p$.
+This proves the assertion about the defining equations and base change.
+Monicity gives the displayed monomial basis; componentwise, $H$
+has $h$ distinct roots in the prime field, so the rank is $Nh$.
+
+In $\mathcal R$ one has $T^p=T$ and $X^p=X$, since both satisfy
+$F$ and $F$ divides $Z^p-Z$. Hence
+$(\sum c_{ij}T^iX^j)^{P}=\sum c_{ij}^{P}T^iX^j$.
+Uniqueness of normal form implies that a fixed element has each
+$c_{ij}\in K$, the fixed field of $x\mapsto x^P$ in $k$.
+Its given polynomial-basis representation then has zero
+$u^i$-coefficients for $i>0$. Scanning that representation and
+retaining the constant coefficients is the asserted algorithm.
+\end{proof}
+
+\begin{lemma}[Costed coefficient Frobenius]
+\label{lem:v104:frob}
+For any specified nonnegative integer $a$, a table of $D$
+permutations and scalars implements $x\mapsto x^{P^a}$ in $k$
+using $O(D)$ operations in $K$. Given $a\le D$, its construction
+costs $\widetilde O(De^2L^2)$ bits. After this construction, the
+same Frobenius on $\mathcal R$ costs $\widetilde O(MeDL)$ bits.
+One multiplication in $\mathcal R$, respectively $\mathcal R_0$,
+costs $\widetilde O(MeDL)$, respectively $\widetilde O(MeL)$, bits.
+\end{lemma}
+\begin{proof}
+Compute $E=P^a\bmod D(P-1)$ by integer binary powering.
+For $0\le i<D$ write $iE=Dv_i+j_i$, $0\le j_i<D$.
+Then
+\[
+ \left(\sum_{i<D}c_iu^i\right)^{P^a}
+       =\sum_{i<D}c_i\omega^{v_i}u^{j_i},\qquad c_i\in K.
+\]
+Replacing $P^a$ by $E$ changes each quotient $v_i$ by a multiple
+of $P-1$, which does not change the scalar. Since $(P,D)=1$,
+$i\mapsto j_i$ is a permutation. Each scalar is obtained by
+binary powering in $K$ with an exponent reduced modulo $P-1$.
+All integer operands have $O(eL+\log D)$ bits. In our application
+$N\le p$, $D\le N$, so this is $O(eL)$.
+There are $D$ such scalar powers, proving the construction bound.
+The table is independent of the element and of the norm target.
+
+Fast polynomial arithmetic in the supplied towers gives
+$\widetilde O(eL)$ bits for an operation in $K$ and
+$\widetilde O(eDL)$ bits for an operation in $k$.
+Polynomial multiplication and monic reduction over $A$, and then
+modulo $H$, cost $\widetilde O(Nh)$ operations in $k$.
+The same construction over $K$ gives the other cost.
+Monic reduction uses inverses only of formal series with constant
+coefficient one, so it is valid over these reduced product algebras.
+Sequential coefficient scans are bounded by the size of their arrays.
+Lemma~\ref{lem:v104:fixed} now proves the Frobenius bound.
+\end{proof}
+
+\subsection{Structured powers without a long binary exponent}
+
+For $m\ge0$ define the integer polynomials
+\[
+ S_m(Z)=\sum_{i=0}^{m-1}Z^i,\quad
+ W_m(Z)=\sum_{i=0}^{m-1}(m-1-i)Z^i,\quad
+ V_m(Z)=\sum_{i=0}^{m-1}\binom{m-1-i}{2}Z^i,
+\]
+where terms of weight zero and empty sums are omitted.
+
+\begin{lemma}[Weighted Frobenius products]
+\label{lem:v104:weighted}
+Let $x\in\mathcal R$, $a,m\ge1$, and $am\le D$.
+Given the coefficient Frobenius tables needed below, all three
+powers $x^{S_m(P^a)}$, $x^{W_m(P^a)}$, $x^{V_m(P^a)}$
+are computed using $O(\log^2(2m))$ multiplications of $\mathcal R$
+and $O(\log(2m))$ applications of specified Frobenius maps.
+Only $O(\log(2m))$ different maps are needed.
+\end{lemma}
+\begin{proof}
+Splitting the defining sums at $b$ gives, for $b,c\ge0$,
+\begin{align*}
+ S_{b+c}(Z)&=S_b(Z)+Z^bS_c(Z),\\
+ W_{b+c}(Z)&=W_b(Z)+cS_b(Z)+Z^bW_c(Z),\\
+ V_{b+c}(Z)&=V_b(Z)+cW_b(Z)+\binom c2S_b(Z)+Z^bV_c(Z).
+\end{align*}
+For the last identity use
+$\binom{b+c-1-i}{2}=\binom{b-1-i}{2}+c(b-1-i)+\binom c2$
+when $i<b$. Follow the ordinary binary addition chain for $m$:
+from a length $b$ double it, then append one when required.
+Doubling uses only the three already computed powers, their
+$P^{ab}$th powers, and fixed integer powers with exponents
+$b$ and $\binom b2$. Appending one uses
+\[
+ S_{b+1}=S_b+Z^b,\quad W_{b+1}=W_b+S_b,\quad V_{b+1}=V_b+W_b.
+\]
+All right-hand sides use the old values simultaneously.
+Each doubling costs $O(\log(2m))$ multiplications for the small
+integer powers. There are $O(\log(2m))$ steps. This is an
+addition-chain construction, not a recursion that recomputes
+both halves independently.
+\end{proof}
+
+\begin{lemma}[The prime-to-$q$ cofactor powers]
+\label{lem:v104:cofactor}
+Put
+\[
+ c=\frac{P-1}{q^{s_0}},\quad v=\frac{P-1}{q},\quad
+ t=\frac{P^D-1}{q^{s_0+r}},\quad
+ 1\le\ell<q,\quad \ell c\equiv-1\pmod q.
+\]
+For $x\in\mathcal R$, both $x^t$ and
+$x^{(\ell t+1)/q}$ can be computed using
+$\widetilde O(eL)$ multiplications of $\mathcal R$
+and a polylogarithmic number of coefficient Frobenius applications.
+The required Frobenius tables are common to all branch algebras
+and norm targets of the separator. The large integers $t$ and
+$(\ell t+1)/q$ need not be constructed.
+\end{lemma}
+\begin{proof}
+For $0\le j<r$ set $m=q^j$ and
+\[
+ A_j=\frac{S_q(P^m)}q,
+ \qquad
+ H_j=vS_m(P)\frac{q-1}{2}+[vS_m(P)]^2V_q(P^m).
+\]
+The exact polynomial identities
+\[
+ S_q(Z)=q+(Z-1)W_q(Z),\qquad
+ W_q(Z)=\binom q2+(Z-1)V_q(Z)
+\]
+and $P^m-1=qvS_m(P)$ imply $A_j=1+qH_j$.
+The integrality of $(q-1)/2$ is the reason for the odd-prime
+hypothesis. Telescoping geometric sums gives
+\[
+ C=\prod_{j<r}A_j=\frac{P^D-1}{D(P-1)},\qquad
+ C\equiv1\pmod q,\qquad t=cC.
+\]
+To apply the exponent $H_j$ to an element $z$, apply the
+exponent $vS_m(P)$ once to obtain $z_1$, and apply it again to
+$z_1$ to obtain $z_2$. Then
+\[
+ z^{H_j}=z_1^{(q-1)/2}\,z_2^{V_q(P^m)}.
+\]
+Here $z_2=z^{[vS_m(P)]^2}$: squaring the exponent must not be
+confused with squaring $z_1$. Binary powering by $v$ costs
+$O(eL)$ multiplications, and Lemma~\ref{lem:v104:weighted}
+handles every remaining exponent at polylogarithmic cost.
+
+Maintain $z=x^{C_j}$ and $w=x^{(C_j-1)/q}$, starting with
+$C_0=1$, $z=x$, $w=1$. If $y=z^{H_j}$, update
+\[
+ w\leftarrow wy,\qquad z\leftarrow zy^q.
+\]
+These are precisely the updates for $C_{j+1}=C_j(1+qH_j)$.
+At the end $z=x^C$ and $w=x^{(C-1)/q}$. Return
+\[
+ z^c=x^t,
+ \qquad
+ x^{(\ell c+1)/q}w^{\ell c}
+       =x^{(\ell t+1)/q}.
+\]
+All final scalar exponents have $O(eL+\log q)=O(eL)$ bits.
+The number $r$ and all addition-chain lengths are
+$O(\log(2N))$, giving the claimed soft bound. The indices
+of the required Frobenius maps never exceed $D$.
+\end{proof}
+
+\subsection{Primary logarithms over two coefficient fields}
+
+\begin{lemma}[Primary logarithms without finding components]
+\label{lem:v104:digits}
+Let $E$ be a finite field of characteristic greater than $q$,
+let $g\in E$ have order $q^a$, and let $\mathcal S$ be a split
+reduced $E$-algebra with explicitly represented multiplication.
+If $z\in\mathcal S^*$ has component orders dividing $q^a$, one
+can compute digit elements $d_0,\ldots,d_{a-1}\in\mathcal S$
+with component values in $\{0,\ldots,q-1\}$ such that
+$z=g^{\sum_jq^jd_j}$ componentwise. Horner evaluation gives
+\[
+ O(a\log(2a)(q+\log q))
+\]
+operations of $\mathcal S$, after $O(q^3+aq^2+a\log q)$
+operations of $E$ for shared interpolation tables.
+Only nonzero scalar elements of $E$ are inverted.
+\end{lemma}
+\begin{proof}
+Set $\zeta=g^{q^{a-1}}$. Interpolate $D(\zeta^i)=i$, and
+$P_j^-(i)=g^{-iq^j}$, for $0\le i<q$, $0\le j<a$;
+each polynomial has degree less than $q$.
+All interpolation nodes are distinct, because $\zeta$ has
+order $q$ and the characteristic exceeds $q$.
+Lagrange basis construction and coefficient summation cost
+$O(q^3+aq^2)$ scalar operations. Powers of the generator cost
+$O(a\log q)$ additional operations.
+
+For a logarithm to $g^{q^b}$ of remaining length $m=a-b$,
+let $c=\lfloor m/2\rfloor$. The power $z^{q^{m-c}}$
+has a length-$c$ logarithm to $g^{q^{b+m-c}}$ giving the
+lowest $c$ digits of the original logarithm. Remove them by
+multiplying $z$ by $\prod_{j<c}P_{b+j}^-(d_j)$ and recurse
+on the remaining subgroup generated by $g^{q^{b+c}}$.
+At length one, evaluate $D$.
+The recurrence is
+\[
+ T(m)\le T(\lfloor m/2\rfloor)+T(\lceil m/2\rceil)
+                     +O(m(q+\log q)).
+\]
+It yields the asserted bound. The description uses fixed integer
+powers and polynomial evaluations, not variable-exponent ring
+operations. Since every step is an identity on each field
+component, it holds in the algebra without identifying any
+component.
+\end{proof}
+
+\begin{theorem}[Prime roots by descent of the upper primary digits]
+\label{thm:v104:root}
+In the branch algebra $\mathcal R$ above, let $a\in\mathcal R^*$
+be promised to be a $q$th power. A deterministic $b\in\mathcal R$
+with $b^q=a$ is computable, after shared scalar and Frobenius
+precomputation, in
+\[
+ \boxed{\widetilde O\!\left(
+ M\left[e^2DL^2+eDqL+e^2qL^2\right]\right)}
+ \label{eq:v104:rootcost}
+\]
+bits. The algorithm never factors $F$ or $H$ and never inverts
+an arbitrary element of a reduced product algebra.
+\end{theorem}
+\begin{proof}
+Lemma~\ref{lem:v104:cofactor} gives
+\[
+ a_q=a^t,\qquad a_e=a^{(\ell t+1)/q}.
+\]
+The component orders of $a_q$ divide $q^s$.
+Write $a_q=u^d$ componentwise, choosing each integer logarithm
+$0\le d<q^s$. As $a$ is a promised $q$th power, $q\mid d$.
+The identity to be implemented is
+\[
+ b=a_eu^{-\ell d/q};\qquad
+ b^q=a^{\ell t+1}(a_q)^{-\ell}=a.
+ \label{eq:v104:rootidentity}
+\]
+The integer $d$ is only used in the proof.
+
+Compute $z=a_q^{q^{s_0}}$ by binary powering. It belongs to
+the subgroup generated by $u^{q^{s_0}}$ of order $q^r$.
+Apply Lemma~\ref{lem:v104:digits} to this generator and length
+$r$, obtaining the lowest digits $d_0,\ldots,d_{r-1}$ of $d$.
+Remove their contribution from $a_q$ using the degree-$<q$
+interpolation polynomials for the fixed scalar functions
+$c\mapsto u^{-cq^j}$. The result is
+\[
+ y=u^{d-\sum_{j<r}q^jd_j}=\omega^h,
+ \qquad d=\sum_{j<r}q^jd_j+D h.
+\]
+Every component of $y$ belongs to $K$, and
+Lemma~\ref{lem:v104:fixed} therefore recovers $y\in\mathcal R_0$
+by a coefficient scan. Compute its length-$s_0$ primary logarithm
+to $\omega$ \emph{in $\mathcal R_0$}, obtaining $h_0,\ldots,h_{s_0-1}$.
+
+As $d_0=0$, the correction in \eqref{eq:v104:rootidentity} is
+\[
+ \prod_{j=1}^{r-1}(u^{-\ell q^{j-1}})^{d_j}
+ \; (u^{-\ell q^{r-1}})^{h_0}
+ \;\prod_{j=1}^{s_0-1}(\omega^{-\ell q^{j-1}})^{h_j}.
+ \label{eq:v104:correction}
+\]
+Each variable exponent in this displayed proof identity is
+implemented by interpolation at the scalar nodes
+$0,\ldots,q-1$. The first product and the middle factor are
+evaluated in $\mathcal R$. The final product is evaluated in
+$\mathcal R_0$ and then embedded into $\mathcal R$.
+In particular, \emph{only one digit of the upper logarithm
+requires correction outside $K$}. Performing all $s_0$
+upper corrections in $k$ would lose the improvement.
+The formulas include $r=1$ and $s_0=1$ by empty-product conventions.
+
+The two cofactor powers and $z$ require
+$\widetilde O(eL)$ multiplications in $\mathcal R$:
+$s_0\log q\le eL$. Their cost is
+$\widetilde O(Me^2DL^2)$.
+The logarithm of length $r$ and its corrections require
+$\widetilde O(q)$ operations in $\mathcal R$, since
+$r=O(\log N)$; these cost $\widetilde O(MeDqL)$.
+The length-$s_0$ logarithm and all its remaining corrections
+require $\widetilde O(s_0q)$ operations in $\mathcal R_0$,
+at a cost of $\widetilde O(Me^2qL^2)$.
+All descents, embeddings and coefficient movements fit the same
+bounds. This proves \eqref{eq:v104:rootcost}.
+\end{proof}
+
+\begin{corollary}[Complete branch-root contribution]
+\label{cor:v104:aggregate}
+Use the root routine of Theorem~\ref{thm:v104:root} in the
+retained matched-order norm algorithm. Suppose, as in its
+proved branch representation, that $e\le q-1$, $D=q^r\le N$,
+and its branch moduli have degrees $h_i$ with $\sum_i h_i\le N$.
+Then one norm computation has total root cost
+\[
+ \widetilde O\!\left(N^2[e^2DL^2+eDqL+e^2qL^2]\right).
+ \label{eq:v104:normroot}
+\]
+With at most $N-1$ norm computations per odd separator and at
+most $n-1$ separators, the complete branch-root contribution is
+\[
+ \boxed{\widetilde O(n^7L^2)}.
+ \label{eq:v104:aggregate}
+\]
+This estimate does not require a matrix multiplication exponent
+smaller than three. The call counts, construction of the primary
+generators, and the norm algorithm itself are the retained proved
+inputs from the pinned manuscript \cite{V103Pinned104}; they are
+not replaced by the root theorem.
+\end{corollary}
+\begin{proof}
+Sum \eqref{eq:v104:rootcost} using $M_i=Nh_i$.
+Shared interpolation tables can conservatively be constructed
+using the older full-field allowance
+$\widetilde O((q^3+sq^2)eDL)$ per separator.
+Since $s=O(eL+\log N)$, $e\le q$ and $\log N\le L$,
+this is $\widetilde O(q^4DL^2)$.
+The polylogarithmically many Frobenius tables cost at most
+$\widetilde O(De^2L^2)$, which is smaller. Tables may be generated
+on demand and cached by their fixed scalar generator and exponent.
+They do not depend on a branch modulus or on a norm target.
+
+Multiply the per-norm bound by at most $N$ and sum at most $n$
+separator calls, bounding their parameters by $n$.
+The three resulting monomials are bounded respectively by
+$n^7L^2$, $n^7L$, and $n^7L^2$.
+Shared precomputation contributes at most $\widetilde O(n^6L^2)$.
+Reading the normal forms and the integer exponent arithmetic also
+fit these bounds. The claimed total follows. The same argument
+with the factor count $b$ replacing the original degree parameter
+in a Berlekamp separator gives $\widetilde O(b^7L^2)$ for that
+complete equal-degree subproblem.
+\end{proof}
+
+
+
+\subsection{Short integer quotients and prime-field Frobenius}
+\label{sec:v118:quotient}
+
+We retain the notation and explicit branch-algebra presentations of
+Section~\ref{sec:v104:roots}. The following identity gives a second
+algorithm for the powers used there. It improves their bit cost when
+$q^{s_0}$ is bounded by a fixed power of $L$, but makes no assertion
+that this restriction holds for all prime characteristics.
+
+\begin{lemma}[Powering by an integer quotient]
+\label{lem:v118:quotient}
+Let $\mathcal S$ be a commutative algebra of characteristic $p$, let
+$x\in\mathcal S$, and let $d\ge2$, $(d,p)=1$, and $e\ge1$.
+Suppose the maps $x\mapsto x^{p^j}$ for the required indices $j\le e$
+are available. Then $x^{\lfloor p^e/d\rfloor}$ can be computed with
+\[
+ O\bigl(L+e\log(2d)+\log(2e)\bigr)
+\]
+multiplications in $\mathcal S$ and $O(\log(2e))$ applications of
+these maps. No integer of length $eL$ is required as a powering
+exponent unless this is already within the displayed bound.
+The additional integer arithmetic costs
+$\widetilde O(L+e\log(2d))$ bits.
+\end{lemma}
+\begin{proof}
+Write $p=dv+r$, $0<r<d$, and define
+\[
+ T_m(p,r)=\sum_{i=0}^{m-1}p^i r^{m-1-i},\qquad T_0(p,r)=0.
+\]
+The exact identities
+\[
+ p^e-r^e=(p-r)T_e(p,r),\qquad
+ \left\lfloor\frac{p^e}{d}\right\rfloor
+   =vT_e(p,r)+\left\lfloor\frac{r^e}{d}\right\rfloor
+ \label{eq:v118:quotient}
+\]
+follow by telescoping; $p^e$ and $r^e$ have the same residue modulo $d$.
+Further,
+\[
+ T_{b+c}=r^cT_b+p^bT_c.
+\]
+Starting from $z=x=x^{T_1}$, follow the binary expansion of $e$.
+For doubling a current length $b$, replace
+$z$ by $z^{r^b}z^{p^b}$. For appending one, replace the result
+of length $m$ by $z^r x^{p^m}$. The latter formula uses the
+\emph{new} length after doubling. All Frobenius indices are at most $e$.
+The sum of the lengths $b$ used for doubling is $O(e)$, and there
+are $O(\log(2e))$ append operations. Binary powering by the integers
+$r^b$ therefore costs $O(e\log(2d)+\log(2e))$ multiplications.
+Return $z^v x^{\lfloor r^e/d\rfloor}$. The two remaining exponents
+have at most $L$ and $e\log_2 d$ bits, respectively.
+Repeated squaring constructs the required powers of $r$, with total
+bit cost bounded by the cost of the largest such integer up to
+logarithmic factors. Integer division has the stated cost as well.
+The identities hold even when $x$ is not a unit; exponent zero means
+the identity element. No division in $\mathcal S$ is used.
+\end{proof}
+
+\begin{lemma}[The absolute Frobenius on the supplied Kummer basis]
+\label{lem:v118:absolutefrob}
+In $k=K[u]$, $K=\mathbb F_p[\alpha]$ of degree $e$,
+$u^D=\omega$, the map $x\mapsto x^{p^j}$, $0\le j\le e$, has a
+representation requiring $O(e^2D)$ prime-field operations per
+application. After precomputation, its cost on a branch algebra of
+rank $M$ over $k$ is $\widetilde O(Me^2DL)$ bits. For each required
+$j$, precomputation costs $\widetilde O(De^2L^2)$ bits in the range
+$D\le N\le p$. The maps with exponents $P^a$, $a\le D$, retain the
+smaller cost of Lemma~\ref{lem:v104:frob}.
+\end{lemma}
+\begin{proof}
+On $K$, precompute the $e\times e$ matrix of the $\mathbb F_p$-linear
+map $c\mapsto c^{p^j}$ in the given polynomial basis. Compute
+$\alpha^{p^j}$ by binary powering, then its first $e$ powers.
+Since $j\le e$, this costs $\widetilde O(e^2L^2)$ bits; a matrix
+application takes $O(e^2)$ prime-field operations.
+For each $0\le i<D$, write
+$i p^j=Dv_i+t_i$, $0\le t_i<D$. Then
+\[
+ \left(\sum_{i<D}c_i u^i\right)^{p^j}
+   =\sum_{i<D}c_i^{p^j}\omega^{v_i}u^{t_i}.
+\]
+The indices form a permutation because $(p,D)=1$.
+Compute $p^j$ modulo $D(P-1)$ and reduce $v_i$ modulo $P-1$;
+this does not change any scalar. Precomputing the $D$ scalars by
+binary powering in $K$ costs $\widetilde O(De^2L^2)$ bits.
+Thereafter the coefficient matrices and scalar products cost
+$\widetilde O(e^2DL)$ bits. In the branch algebra, both variables
+satisfy $T^p=T$ and $X^p=X$, by Lemma~\ref{lem:v104:fixed}.
+Thus only the $M$ coefficients undergo this map. All coefficient
+movement is included by scanning these arrays. In particular,
+absolute Frobenius is \emph{not} treated as a free operation.
+\end{proof}
+
+\begin{theorem}[Branch roots with bounded primary valuations]
+\label{thm:v118:roots}
+Fix constants $\rho>0$ and $A>0$. In the branch representation of
+Theorem~\ref{thm:v104:root}, assume $q\le N$, $e\le q-1$,
+$D=q^r\le N\le p$, with $r\ge0$, and
+\[
+ q\le L^\rho,\qquad m=q^{s_0}\le q L^A.
+ \label{eq:v118:primarysize}
+\]
+After precomputation shared within each odd separator, a promised
+$q$th root in a branch algebra of rank $M$ over $k$ has bit cost
+\[
+ \boxed{\widetilde O_{\rho,A}
+       \bigl(M(eDL^2+eDqL)\bigr).}
+ \label{eq:v118:rootcost}
+\]
+With the retained call counts and branch degrees, the branch-root cost of one proper splitting call of degree $N$ is
+$\widetilde O_{\rho,A}(N^5L^2+N^6L)$. With the balanced recursion of
+Theorem~\ref{thm:balanced109}, the complete root contribution for a
+split polynomial of degree $b$ is
+\[
+ \boxed{\widetilde O_{\rho,A}(b^5L^2+b^6L).}
+ \label{eq:v118:aggregate}
+\]
+The algorithm uses ordinary Horner interpolation and dense
+prime-field matrices only; it does not require a faster matrix
+multiplication or modular-composition theorem for this bound.
+\end{theorem}
+\begin{proof}
+First suppose $r\ge1$. Use exactly the root correction of Theorem~\ref{thm:v104:root},
+changing only the evaluation of its integer powers. Put
+$c=(P-1)/m$ and $v=(P-1)/q$. Since $P\equiv1$ modulo $m$ and $q$,
+these are $\lfloor P/m\rfloor$ and $\lfloor P/q\rfloor$.
+Evaluate powers with either exponent by Lemma~\ref{lem:v118:quotient}.
+
+There is one additional exponent to check. Choose
+$1\le\ell<q$ with $\ell c\equiv-1\pmod q$, and write
+$P=qm a_0+b_0$, $0\le b_0<qm$. Then $b_0\equiv1\pmod m$,
+and
+\[
+ \frac{\ell c+1}{q}
+    =\ell a_0+\frac{\ell(b_0-1)/m+1}{q}.
+ \label{eq:v118:shortcorrection}
+\]
+The last quotient is an integer between zero and $q$.
+Powers with exponent $a_0=\lfloor P/(qm)\rfloor$ are again covered
+by the lemma, and the final scalar power costs $O(\log q)$
+multiplications. Powers with exponent $\ell c$ are evaluated by
+first powering by $c$, then by $\ell$. The residue $b_0$ and
+$\ell$ are obtained by integer modular powering and Euclid.
+
+Insert these evaluations into every occurrence of $v$, $c$ and
+$(\ell c+1)/q$ in Lemma~\ref{lem:v104:cofactor}. The weighted
+$P$-Frobenius products are unchanged. Only a polylogarithmic number
+of quotient powers occur, since $r\le\log_2N$.
+By \eqref{eq:v118:primarysize}, $\log(qm)=O_{\rho,A}(\log(2L))$. Thus the integer
+powering work uses $\widetilde O_{\rho,A}(L+e)$ multiplications
+in the full branch algebra, costing
+$\widetilde O(M(eDL^2+e^2DL))$ bits. Absolute Frobenius costs
+$\widetilde O(Me^2DL)$ by Lemma~\ref{lem:v118:absolutefrob}.
+The relative Frobenius products cost no more. Since $e\le q$,
+all these terms fit \eqref{eq:v118:rootcost}.
+
+The initial power $q^{s_0}=m$ has only $O_{\rho,A}(\log(2L))$
+bits. The low-digit logarithm has length $r=O(\log N)$, while
+the upper logarithm has length $s_0=O_{\rho,A}(\log(2L))$.
+Horner interpolation and the divided logarithm recursion therefore
+use $\widetilde O_{\rho,A}(q)$ operations over each of the two
+coefficient fields. Their bit costs are bounded by
+$\widetilde O(MeDqL)$ and $\widetilde O(MeqL)$, respectively.
+Only the single upper-digit correction from (104.3) is evaluated
+outside $K$. This proves \eqref{eq:v118:rootcost}.
+
+
+When $r=0$, the working field is $K$ itself; no lower logarithm or
+Kummer variable is used. Put $t=c=(P-1)/m$, choose
+$1\le\ell<q$ with $\ell c\equiv-1\pmod q$, and compute
+$a_q=a^c$ and $a_e=a^{(\ell c+1)/q}$ by the same quotient formulas.
+Use Lemma~\ref{lem:v104:digits} to compute the length-$s_0$
+logarithm of $a_q$ to $\omega$. Its first digit is zero by the root
+promise. The correction $\omega^{-\ell d/q}$ is obtained by
+interpolation, giving $b=a_e\omega^{-\ell d/q}$ and $b^q=a$.
+Here $s_0=O_{\rho,A}(\log(2L))$, so the cost is
+$\widetilde O_{\rho,A}(MeL^2+MeqL)$, exactly \eqref{eq:v118:rootcost} with $D=1$.
+This separate case is required for the smaller fields in
+Theorem~\ref{thm:order112}; it is not an empty-index substitution in
+an algorithm that uses a Kummer variable.
+
+For one norm computation, sum $M_i=Nh_i$ and use
+$\sum_i h_i\le N$. The cost is at most
+$\widetilde O(N^4L^2+N^5L)$. There are at most $N-1$ such computations per proper odd splitting call,
+giving $\widetilde O(N^5L^2+N^6L)$. Theorem~\ref{thm:balanced109}
+charges each such contribution by the same power of $b$ over the
+complete split factorization; it does not multiply this estimate by
+the number of calls. Its cheaper tournament and polynomial operations
+are separately included in the complete algorithm. This proves \eqref{eq:v118:aggregate}.
+For completeness, the older interpolation precomputation costs
+$O(q^3+(s_0+r)q^2)$ operations in $k$. Under \eqref{eq:v118:primarysize} it is
+$\widetilde O(q^3eDL)$ bits per separator, and hence costs at most $\widetilde O(N^5L)$ per proper call.
+Its complete balanced-recursion contribution is $\widetilde O(b^5L)$. The Frobenius tables cost at most
+$\widetilde O(De^2L^2)$ per separator, or $\widetilde O(N^3L^2)$ per proper call and
+$\widetilde O(b^3L^2)$ over the balanced recursion. Both are absorbed in \eqref{eq:v118:aggregate}.
+No primary generator construction, norm computation or divisor-class
+computation is omitted: they remain separate retained costs.
+\end{proof}
+
+\begin{remark}[Fixed coefficients alone do not imply descent]
+\label{rem:descent118}
+A root-extraction promise over the actual working field is essential.
+For a full $q$-primary generator $\omega\in K^*$, the equation
+$x^q=\omega$ has no solution in $K$, but has the solution $u$ in
+$K[u]/(u^q-\omega)$. For example, the nonzero cubes in $\mathbb F_7$
+are $1$ and $-1$, whereas $u^3=2$ in $\mathbb F_7[u]/(u^3-2)$.
+The coefficients of the equation being fixed by Galois do not put
+its solutions in the base field. The descent of upper primary digits
+uses their proved coordinate invariance, and the intermediate-field
+class construction uses its separate rationality theorem. Neither
+may be replaced by coefficient invariance alone. This limitation from
+the earlier root note is retained explicitly here.
+\end{remark}
+
+\section{Simultaneous divisor sums and odd-degree splitting}
+\label{sec:odd111}
+The lifting calculations take place over $A=k[T]/F(T)$, but their
+sum must be a divisor over $k$. In particular, a different divisor
+in each component cannot be substituted for the one scalar divisor
+required by Theorem~\ref{thm:separation111}.
+
+\subsection{Computing the sum without resolving the components}
+The following construction uses the norm of a known element of a
+split algebra. It is not an algorithm for a cyclic norm equation.
+
+\begin{lemma}[Coefficient ideals of a norm]
+\label{lem:content112}
+Let $O$ be a Dedekind domain, and let an integral ideal $J$ over
+$O\otimes_k A$, $A\simeq k^N$, be generated by $h,\nu$.
+Write $J_i=(h_i,\nu_i)$ for its component ideals. Then
+\[
+ \left([Z^j]N_{A/k}(h+Z\nu):0\le j\le N\right)_O
+                  =\prod_{i=1}^N J_i.
+ \tag{112.5}\label{eq:content112}
+\]
+Local generation by $\nu_i$ is needed only over the support of $h_i$,
+not over the union of the supports of all the $h_i$.
+\end{lemma}
+\begin{proof}
+At a prime of $O$, factor the minimum valuation
+$a_i=\min(v(h_i),v(\nu_i))$ out of the polynomial $h_i+Z\nu_i$.
+Its reduction is a nonzero polynomial over the residue field.
+The product of these reductions is nonzero, so the smallest valuation
+of a coefficient of their product is $\sum_i a_i$.
+This agrees with the valuation of $\prod J_i$ at every prime,
+proving the equality. No irreducible factor of the polynomial
+representing $A$ is required to compute the norm as a resultant.
+\end{proof}
+
+\begin{lemma}[Generating an ideal without expanding every monomial multiple]
+\label{lem:closure112}
+Let $O=k[X,Y]/(Y^q-F(X))$, and let $a_1,\ldots,a_s\in O$
+have $Y$-degree below $q$ and $X$-coordinate degrees at most $d$.
+A $k[X]$-basis of the ideal they generate is computable in
+\[
+ \widetilde O\bigl((s+q)q^{\omega-1}(d+N)\bigr)
+ \tag{112.6}\label{eq:closure112}
+\]
+field operations and coefficient movements.
+In particular it is unnecessary to first form all $qs$ columns
+$Y^j a_i$.
+\end{lemma}
+\begin{proof}
+If all generators vanish, return the empty basis of the zero ideal.
+Otherwise compute a column-reduced basis of their $k[X]$-span $M_1$ from the
+$q\times s$ coordinate matrix. The degree-controlled rectangular
+column-basis theorem\cite{ZhouThesis107,ZhouLabahn107} costs
+$\widetilde O((s+q)q^{\omega-1}(d+1))$, including the rank-deficient
+case. The basis has at most $q$ columns of degrees at most $d$.
+Put $M_l=\sum_{0\le j<l}Y^jM_1$. Compute powers-of-two blocks and
+then the binary prefix for $q$, using
+\[
+ M_{l+l'}=M_l+Y^lM_{l'}.
+\]
+Each update is a column-basis calculation with at most $2q$ columns.
+For $l<q$, multiplication by $Y^l$ is a monomial-coordinate shift
+with at most one factor $F$ in each entry. After the $O(\log q)$
+updates, degrees are at most $d+O(N\log q)$, by the column-degree
+bound at every normalization. Thus all these updates cost
+$\widetilde O(q^\omega(d+N))$. The resulting $M_q$ is stable under
+$Y$, since $Y^q=F\in k[X]$, and is exactly the required ideal.
+Normalize its square basis to Hermite form in the same allowance.
+The proof uses no factorization of $F$ or of an ideal support.
+\end{proof}
+
+\begin{lemma}[Two generators and the simultaneous divisor sum]
+\label{lem:sum111}
+A simultaneously represented family of reduced divisors $D_i$,
+each of absolute degree at most $2\Delta$, where $\Delta=(q-1)N$, has a reduced scalar sum
+computable with
+\[
+ \widetilde O(q^4N^2+q^2N^4+q^\omega N^3)
+ \tag{112.7}\label{eq:sum112}
+\]
+operations in the final working field $k$, and roots of
+$O(qN^2)$ prime-field values. In bits this is at most
+\[
+ \boxed{\widetilde O(N^8L+N^4L^2)}
+ \tag{112.8}\label{eq:sumbits112}
+\]
+per odd splitting call. All scalar grids and coefficient movements
+are included; the formula uses the retained large-characteristic
+hypotheses.
+\end{lemma}
+\begin{proof}
+Let $I$ be the simultaneous fractional ideal, and choose its monic
+two-sided bound $H$ of degree $O(g)$, so
+$HO\subseteq I\subseteq H^{-1}O$ componentwise. Set
+$J=HI\subseteq O$ and $h=H^2$. Then $hO\subseteq J$, a point
+that is essential when the input ideal is fractional.
+The normalized Hermite columns $u_0,\ldots,u_{q-1}$ of $J$ have
+coordinate degrees $d=O(g+N)=O(qN)$.
+
+Construct $\nu\in J$ normal above each component's own $h$.
+For $\nu_{Z_0}=\sum_{j<q}Z_0^j u_j$ compute the single polynomial
+\[
+ \Gamma(Z_0,X)=N_{k(C)/k(X)}(\nu_{Z_0})/\det\namedop{Hermite}(J).
+\]
+It is polynomial because every local valuation difference is
+nonnegative. Its $Z_0$-degree is at most $q(q-1)$, and the numerator
+has $X$-degree at most $q(d+N)$. At $O(q(d+N))$ prime-field
+$X$-values away from $F=0$, evaluate the $q$ basis columns at the
+$q$ roots of $Y^q=F(x)$ in $k$. Multiply the resulting $q$
+polynomials in $Z_0$, interpolate the numerator in $X$, and divide
+exactly by the monic ideal determinant. This costs
+$\widetilde O(q^3(d+N))$ operations in $A$, including tensor
+multipoint evaluation and polynomial output. There is no division
+by a specialized possibly zero determinant.
+
+Evaluate $\Gamma$ at $q(q-1)+1$ distinct scalar $Z_0$-values.
+At any curve prime, failure of normality is the vanishing of a
+nonzero polynomial of degree below $q$ in $Z_0$; above a base prime
+there are at most $q$ such primes. At most $q(q-1)$ trials fail.
+Gcds with modular powers separate the full bad part of $h$, and
+Chinese remaindering modulo squares patches good candidates.
+The resulting $\nu$ has coordinate degree $O(\deg h)=O(qN)$;
+reduction modulo $h^2$ preserves normality since $hO\subseteq J$.
+All trials and patching cost $\widetilde O(q^3(d+N+\deg h))$.
+Consequently $J=(h,\nu)$ and this stage costs
+$\widetilde O(q^4N^2)$ operations in $k$ after accounting for $A$.
+Nonuniform scalar pivots in $A$ return an early input factor.
+
+Now compute
+$W(Z)=N_{A/k}(h+Z\nu)\in O[Z]$ as a resultant in $T$.
+Its $Z$-degree is at most $N$, its reduced $Y$-degree is below $q$,
+and its $X$-coordinate degrees are $O(qN^2)$: before reduction
+products have $X$-degree $O(qN^2)$ and $Y$-degree $<qN$, and
+reduction adds at most $N^2$ to the $X$-degree.
+Use $O(qN^2)$ $X$-values, the $q$ roots in $Y$ at each such value,
+and $N+1$ scalar values of $Z$. Each scalar resultant in $T$ costs
+$\widetilde O(N)$ field operations. Fast multipoint evaluation,
+Fourier inversion in $Y$, and interpolation in $X,Z$ therefore
+cost $\widetilde O(q^2N^4)$ field operations in total.
+By Lemma~\ref{lem:content112}, the $N+1$ coefficients generate
+$\prod J_i$. Apply Lemma~\ref{lem:closure112} with
+$s=N+1$ and $d=O(qN^2)$. Its cost is
+$\widetilde O(q^\omega N^3)$; the additional factor $q$ from
+expanding all monomial multiples is not incurred.
+
+Divide the product ideal by $d_0=N_{A/k}H$, not by $N_{A/k}h$,
+to undo the original denominator clearing. The polynomial $d_0$
+is a two-sided bound of degree $O(qN^2)$ for $\prod I_i$.
+The true absolute degree of the sum is $O(gN)$.
+Its infinity coefficients are ordinary sums, and the final
+Riemann--Roch reduction costs
+$\widetilde O(q^{\omega+1}N^2+q^3N^2)$, within \eqref{eq:sum112}.
+
+Both interpolation stages together require $O(qN^2)$ roots of
+prime-field values. They exist in the final working extension,
+and Lemma~\ref{lem:scalar109} costs
+$\widetilde O(qL^2+qNL)$ bits per root.
+Also $[k:\mathbb F_p]\le qN$, so conversion of
+\eqref{eq:sum112} gives
+\[
+ \widetilde O((q^5N^3+q^3N^5+q^{\omega+1}N^4)L
+                   +q^2N^2L^2+q^2N^3L).
+\]
+For $q\le N$ and $\omega<5/2$, this is
+\eqref{eq:sumbits112}. The monic resultants, exact divisions, and
+bounded-degree column bases keep sequential storage in the same
+allowance throughout.
+\end{proof}
+
+
+\subsection{The precise proper splitting procedure}
+Let $F\in\mathbf F_p[X]$ be monic, square-free and completely split,
+$N\ge3$ odd, and let $q$ be its least prime divisor. Prepare the
+entry $(K_q,\zeta,\omega_q)$ and put
+\[
+ r=v_q(N),\quad m=1+(q-1)r,\quad
+ k=K_q[U]/(U^{q^r}-\omega_q),\quad A=k[T]/F(T).
+\]
+All references to $P_i$ below are implemented by $P_T=(T,0)$ in $A$.
+
+\paragraph{Lifting.}
+Start with $D=P_T-\infty_0$ over $K_q[T]/F(T)$.
+At output level $t=2$, use the field prescribed by
+\eqref{eq:fields112} and the normalized first target
+$G=F'(T)(X-T)$. The supplied-root construction described after
+Proposition~\ref{prop:linear111} handles the diagonal zero component.
+Proposition~\ref{prop:first121} gives a finite effective $A$ of degree
+$(q-1)N/2$, its polynomial ideal basis, and the division representative
+$A-((q-1)N/(2q))I_\infty$.
+
+For output levels $t=3,\ldots,m$, embed the preceding divisor into
+the prescribed intermediate field when necessary. It has the form
+$D=B-aI_\infty$ with $B$ effective and finite, $\deg B=qa\le\Delta$.
+Compute its finite ideal norm $h$, the source ramification-normalized
+$G=ch$, and the compact coefficient frames of
+Theorem~\ref{thm:coefficient121}. Solve the degree-bounded affine
+relation of Theorem~\ref{thm:direct116}, with the full-support
+infinity vector of Theorem~\ref{thm:finite-output121}. Extract the
+norm solution and form its finite orbit maximum. Apply
+Corollary~\ref{cor:uniform-division121} to obtain the next
+uniform representative.
+No final Riemann--Roch reduction is performed in these lifting steps.
+Each output has absolute degree at most $2\Delta=O(qN)$.
+
+A nonuniform inversion or rank decision returns the resulting proper
+gcd immediately. Otherwise these are rational division classes in
+every component, with $\lambda^m d_{i,m}=[e]$. The rational-lifting
+theorem verifies the promise for every successive choice. Enlarging
+fixed size constants from $2g$ to $2\Delta$ changes no operation
+exponent or characteristic-cutoff exponent; all scalar grids remain
+within the same large-characteristic branch.
+
+\paragraph{A scalar sum.}
+Embed the final reduced lifts into $k=k_r$ if necessary.
+Apply Lemma~\ref{lem:sum111} to the lifted family and reduce its
+sum, obtaining a divisor $D_m$ \emph{over $k$}. For $t=m-1,\ldots,1$
+reduce $(1-\sigma)D_{t+1}$ to get $D_t$. Form
+$W_t=\lambda^{-(t-1)}Ne$ using Section~\ref{sec:infinity107}.
+Then $d_t=[D_t]=\lambda^{m-t}d_m$ and
+$\lambda^md_m=[Ne]$.
+
+\paragraph{One separating label vector.}
+Find by binary search the largest $t$ for which
+$Z_t=(1-\sigma)D_t-W_t$ is principal. A test first uses reduced
+divisor operations to represent $Z_t$, without a principality
+promise, and then computes its degree-zero Riemann--Roch space.
+This space is nonzero exactly when $Z_t$ is principal. At the
+last successful $t$, retain a function $h$ with
+$\namedop{div}h=Z_t$ as a product circuit. Evaluate $h$ and
+$v_{P_T}D_t$ over $A$. The element $h(P_T)^q$ is a scalar
+$c\in k^*$: it is $N_{k(C)/k(X)}h$. Obtain a scalar root
+$\gamma^q=c$ by the proved root algorithm. Compute the labels
+\[
+ l_i=v_{P_i}D_t+\log_\zeta\bigl(h(P_i)/\gamma\bigr)\pmod q.
+                                                               \tag{S2}
+\]
+The plus sign agrees with our convention $\sigma(Y)=\zeta Y$.
+The forced-separation theorem says that these labels are not all equal.
+A proper gcd with $F$ for one label value is the output. Although
+calculations used $k$, that monic factor lies in $\mathbf F_p[X]$:
+its roots form a subset of the original prime-field roots.
+
+\begin{proposition}[Correctness of the odd splitting procedure]
+\label{prop:odd111}
+The procedure just specified deterministically returns a nontrivial
+proper monic divisor of $F$. It never invokes an irreducible
+factorization oracle in constructing its coefficient fields, its
+norm data, or its divisor representations.
+\end{proposition}
+\begin{proof}
+The primary table constructs the working field and its primary
+generator. The geometric rationality theorem supplies all lifting
+promises, and ramification normalization supplies each norm promise.
+The norm and direct-class theorems therefore justify every replacement.
+The simultaneous sum produces one scalar class with the exact
+hypothesis of the separation theorem. Its monotone principality
+lemma justifies binary search and supplies a nonconstant final label.
+All computations are polynomial arithmetic, deterministic matrix
+algorithms, root routines with supplied primary generators, and
+scalar tests. A nonuniform test already gives the required output;
+otherwise the simultaneous-execution lemma applies to the entire
+calculation. This proves correctness and termination.
+\end{proof}
+
+\begin{lemma}[Cost of the infinity and label operations in one call]
+\label{cor:labels107}
+Excluding norm construction, direct class extraction, simultaneous
+summation and scalar roots, the infinity and label operations in one
+odd splitting call cost
+\[
+ \widetilde O(N^{\omega+6}L+N^7L)
+\]
+bits. Correcting functions are retained and evaluated without
+expanding the integer infinity coefficients.
+\end{lemma}
+\begin{proof}
+The integral cyclotomic formula in Section~\ref{sec:infinity107}
+uses $\widetilde O(N)$ reduced operations for each of the
+$O(\log N)$ principality tests. Each reduced operation costs
+$\widetilde O(q^{\omega+2}N)$ operations in $k$; a $k$-operation
+costs $\widetilde O(qNL)$ bits. The resulting bound
+$\widetilde O(q^{\omega+3}N^3L)$ is at most the first term.
+The $m$ downward reductions and the final Riemann--Roch tests fit
+the same bound. The final correcting circuit has
+$\widetilde O(N)$ leaves. Its valuations and leading coefficients
+at $P_T$ are obtained with the ramified expansions of
+Section~\ref{sec:divisors111}, retaining the source bound
+$\widetilde O(q^3N)$ operations in $A$ per relevant collection of
+leaves, hence the conservative $\widetilde O(N^7L)$ allowance.
+At an automorphism node the valuation is unchanged and the leading
+coefficient is multiplied by $\zeta^{av}$, as proved in
+Lemma~\ref{lem:circuit-eval107}; it is not recomputed at all conjugates.
+All scalar roots are separately charged in the next complexity theorem.
+\end{proof}
+
+
+\section{Complete factorization of a split polynomial}
+\label{sec:balanced109}
+The degree of the original input is denoted by $n$. In this section
+$F\in\mathbf F_p[X]$ is monic, square-free and completely split,
+of degree $N<p$, and $p$ is odd. Its roots are not supplied.
+A generator $u$ of the full $2$-primary subgroup of $\mathbf F_p^*$
+is supplied once by the primary table.
+Write $p-1=2^s t$, with $t$ odd.
+
+\begin{lemma}[Primary digits without identifying components]
+\label{lem:binary109}
+Let $\mathcal R$ be a split reduced $\mathbf F_p$-algebra, possibly
+an idempotent summand with identity $e$. For an element whose
+component orders divide $2^s$, all binary logarithm digits to the
+generator $eu$ are computed using
+$O(s\log(2s))$ algebra operations after $O(s)$ scalar
+precomputation. No inversion of a nonunit of $\mathcal R$ occurs.
+\end{lemma}
+\begin{proof}
+Precompute $u^{\pm2^j}$ for $0\le j<s$ by squaring. To recover a
+logarithm of remaining length $m$ to $u^{2^a}$, where $a+m=s$,
+put $b=\lfloor m/2\rfloor$ and raise the input to $2^{m-b}$.
+Its logarithm to $u^{2^{a+m-b}}$ gives the lowest $b$ digits.
+If these are $d_0,\ldots,d_{b-1}$, remove their contribution by
+multiplying by
+\[
+ \prod_{j<b}\bigl(e+(u^{-2^{a+j}}-1)d_j\bigr).
+\]
+Each $d_j$ is an idempotent with values zero or one, so the
+factor equals $u^{-2^{a+j}d_j}$ componentwise. Recurse on the
+remaining subgroup with exponent $a+b$. At length one the
+generator is $-1$, and the required digit is $(e-z)/2$.
+Thus the cost satisfies
+$T(m)\le T(\lfloor m/2\rfloor)+T(\lceil m/2\rceil)+O(m)$.
+This proves the claim. All component exponents used in the proof
+are implemented by the displayed linear polynomials.
+\end{proof}
+
+\begin{lemma}[A tournament and its row degrees]\label{lem:tournament109}
+From $F$ and $u$ one can construct a tensor-algebra element
+\[
+ E(T,U)\in\mathbf F_p[T,U]/(F(T),F(U))
+\]
+and $c(T)\in\mathbf F_p[T]/F$ such that, for distinct roots $x,y$,
+\[
+ E(x,x)=0,\qquad E(x,y)\in\{0,1\},\qquad
+ E(x,y)+E(y,x)=1,\qquad c(x)=\sum_{F(y)=0}E(x,y).
+\]
+The cost is $\widetilde O(N^2L^2)$ bits. If $c$ is nonscalar,
+a nontrivial proper factor of $F$ is obtained with
+$\widetilde O(N^2L)$ further bits. If $c$ is scalar, $N$ is odd
+and all row degrees are $(N-1)/2$.
+\end{lemma}
+\begin{proof}
+Put $\Delta=T-U$ and $e=\Delta^{p-1}$. The idempotent $e$
+equals one on ordered pairs of distinct roots and zero on the
+diagonal. In the summand with identity $e$, the element
+$a=\Delta^t$ is a unit of $2$-power order. Apply
+Lemma~\ref{lem:binary109} and let $d_{s-1}$ be its highest digit.
+Set $E=e-d_{s-1}$. Replacing $(x,y)$ by $(y,x)$ negates $a$,
+because $t$ is odd. Multiplication by $-1=u^{2^{s-1}}$
+changes just the highest binary digit of its exponent modulo $2^s$.
+This proves all the orientation identities.
+
+Compute $c=(\namedop{id}\otimes\namedop{Tr})(E)$.
+The traces $\namedop{Tr}(U^j)$ for $j<N$ are the Newton
+power sums of $F$, computable from its coefficients in $O(N^2)$
+field operations. Pairing those sums with the coefficients of $E$
+also costs $O(N^2)$ operations. The tensor algebra has $N^2$
+coordinates and multiplication modulo the two monic polynomials
+costs $\widetilde O(N^2L)$ bits by polynomial multiplication and
+reduction. Binary powering and the digit algorithm use
+$\widetilde O(L)$ such operations, proving the stated bit cost.
+All arrays and trace sums are computed without a root representation.
+
+Each row degree is an integer between zero and $N-1$.
+Since $p>N$, distinct such integers remain distinct in the field.
+If $c$ is nonscalar, test $\gcd(F,c-j)$ for $0\le j<N$;
+some gcd is nonconstant and proper. If $c$ is scalar, all
+integer row degrees coincide. The sum of the row degrees is
+$N(N-1)/2$, so their common value is $(N-1)/2$, and $N$ must be odd.
+\end{proof}
+
+\begin{lemma}[Finding one root from a proper-factor algorithm]
+\label{lem:one-root109}
+Suppose a deterministic proper-factor algorithm is available for
+every completely split square-free polynomial of degree at most $N$,
+with the same supplied primary table. Suppose its one-call cost is
+bounded by a fixed sum
+\[
+ A(M,p)=\log^C(2+NL)\sum_{j=1}^h a_j M^{c_j}L^{b_j},
+ \qquad a_j>0,\quad c_j>0.
+\]
+Then one root of $F$ is found in
+\[
+ O\!\left(\log^C(2+NL)
+       \sum_j \frac{a_j N^{c_j}L^{b_j}}{1-2^{-c_j}}\right)
+\]
+bits, together with polynomial gcd and quotient costs of the
+same or smaller order in the application below.
+\end{lemma}
+\begin{proof}
+If the current polynomial is linear, read its root. Otherwise
+apply the proper-factor algorithm, form the complementary exact
+quotient, and continue only with the factor of smaller degree.
+Use a fixed coefficient-list order to break a tie.
+Every new degree is at most half its predecessor, independently
+of how unbalanced the returned proper factor was.
+Summing $N^{c_j},(N/2)^{c_j},\ldots$ proves the assertion.
+The algorithm neither enumerates field elements nor factors the
+discarded complementary factors at this stage.
+\end{proof}
+
+
+\begin{lemma}[Updating the row degrees after a factorization]
+\label{lem:update111}
+Fix the tournament function defined by the supplied primary generator.
+After computing $c_F$ once, its row-degree polynomials for every factor
+in a recursive decomposition of $F$ are obtained with total cost
+$\widetilde O(N^2L^2)$. The decomposition need not be balanced.
+\end{lemma}
+\begin{proof}
+Suppose $F=GH$ with $h=\deg H\le g=\deg G$ and the factors coprime.
+Compute the tournament on $H\times H$ and on $H\times G$ by
+Lemma~\ref{lem:tournament109}; their quotient dimensions are $h^2$
+and $hg$. Traces in the first quotient give $c_H$. For $x$ a root
+of $G$, the cross contribution from $H$ is
+\[
+ \sum_{H(y)=0}E(x,y)=h-\sum_{H(y)=0}E(y,x).
+\]
+The last sum is the trace over the $H$ variable of the second quotient.
+Hence $c_G=c_F\bmod G-h+\namedop{Tr}_{H}E$.
+All traces and remainders have the same or smaller cost. This update
+costs $\widetilde O(hgL^2)$, since $h^2\le hg$.
+For every binary decomposition into singleton leaves,
+\[
+ \sum_{F_v=G_vH_v}\deg G_v\deg H_v=\binom N2.
+\]
+Each unordered pair of roots is separated at exactly one vertex;
+equivalently, the identity follows inductively from
+$\binom{g+h}{2}=\binom g2+\binom h2+gh$.
+For a partial decomposition the sum is smaller. Initial computation
+costs $\widetilde O(N^2L^2)$, so the same total bound follows.
+A regular vertex that separates one root and two equal groups may
+be regarded as two binary factorizations for this accounting.
+\end{proof}
+
+\begin{lemma}[A row-degree split with one modular composition]
+\label{lem:threshold111}
+When $c_F$ is nonscalar and $M=\deg F$, a proper factor is computed
+in $\widetilde O(M^{(\omega+1)/2}L)$ bits.
+\end{lemma}
+\begin{proof}
+Put $a=\lfloor(M-1)/2\rfloor$ and
+$Q_M(Z)=\prod_{j=0}^a(Z-j)$. The average of the integer row degrees
+is $(M-1)/2$. If all degrees were at most $a$, then for odd $M$
+they would all equal the average, and for even $M$ the average
+would be smaller than required. If all were greater than $a$,
+the average would be too large. Thus both possibilities occur when
+$c_F$ is nonscalar. Since $p>M$, the polynomial
+$\gcd(F,Q_M(c_F)\bmod F)$ is nonconstant and proper.
+Construct $Q_M$ by a product tree and evaluate it by deterministic
+Brent--Kung modular composition\cite{BrentKung104}. The composition
+cost is $\widetilde O(M^{(\omega+1)/2})$ field operations, including
+movement of its coefficient arrays; the gcd is cheaper.
+This replaces a sequential search through all $M$ row-degree values.
+\end{proof}
+
+\begin{theorem}[A complete factorization with balanced expensive steps]
+\label{thm:balanced109}
+Assume the hypotheses of Lemma~\ref{lem:one-root109}, with
+$c_j>1$ for every cost term, and an admissible matrix exponent $2<\omega<3$. Completely factoring $F$ requires
+\[
+ O\!\left(\log^{C'}(2+NL)
+   \left[N^2L^2+N^{(\omega+3)/2}L+\sum_j a_j N^{c_j}L^{b_j}\right]\right)
+ \label{eq:balanced109}
+\]
+bits. In particular, complete factorization has no additional
+factor $N$ multiplying the one-call bound $A(N,p)$.
+\end{theorem}
+\begin{proof}
+At a current factor $G$ of degree $M>1$, maintain its row-degree
+polynomial by Lemma~\ref{lem:update111}. If its row-degree polynomial is
+nonscalar, make the proper gcd split of Lemma~\ref{lem:threshold111} and recurse
+on the two factors. This step may be unbalanced, but does not
+invoke the costly proper-factor routine.
+
+If its row-degree polynomial is scalar, the tournament is regular
+and $M$ is odd. Find one root $\alpha$ by
+Lemma~\ref{lem:one-root109}. Compute its row $E(\alpha,U)$ by the same primary-digit formula
+in the one-variable quotient; the diagonal value is set to zero. Then
+\[
+ G_1=\gcd(G,E(\alpha,U)-1),\qquad
+ G_2=\frac{G}{(X-\alpha)G_1}
+\]
+have degree $(M-1)/2$ each. Indeed the row at $\alpha$ has
+exactly that many ones, its diagonal value is zero, and all its
+other entries are zero or one. Return $X-\alpha$ and recursively
+factor $G_1,G_2$. Specialization and these gcds use only polynomial
+arithmetic. This proves correctness by induction on degree.
+
+We give an explicit cost induction to include arbitrarily many
+unbalanced inexpensive steps. For a fixed exponent $c>1$, set
+\[
+ A_c=(1-2^{-c})^{-1},\qquad
+ K_c=\frac{A_c}{1-2^{1-c}}.
+\]
+Charge $A_cM^c$ to the one-root search at each regular vertex
+of degree $M$ and zero to the other vertices. Let $W(M)$ be the
+largest possible sum of such charges in a degree-$M$ factorization.
+At an inexpensive split, $W(a)+W(M-a)\le K_cM^c$ by induction
+and $a^c+(M-a)^c\le M^c$. At a regular vertex, induction gives
+\[
+ A_cM^c+2K_c((M-1)/2)^c
+ \le(A_c+2^{1-c}K_c)M^c=K_cM^c.
+\]
+Thus $W(M)\le K_cM^c$ for all possible outputs of the proper-factor
+routine, including all early zero-test splits. Apply this estimate
+separately to each cost monomial.
+
+The total cost of maintaining the row degrees is
+$\widetilde O(N^2L^2)$ by Lemma~\ref{lem:update111}.
+At most $N-1$ nonscalar row-degree tests use the compositions of
+Lemma~\ref{lem:threshold111}, each of degree at most $N$;
+their total is $\widetilde O(N^{(\omega+3)/2}L)$.
+Computing the single rows at regular vertices, exact quotients,
+and the at most $2N-1$ output and copying operations fit
+$\widetilde O(N^2L^2)$ by the same crude vertex count.
+The smaller-factor searches have already been charged by the
+preceding geometric sums. This proves \eqref{eq:balanced109}.
+\end{proof}
+
+\begin{remark}[No balance assertion about the old splitter]
+The theorem does not claim that the norm algorithm, its divisor
+classes, or its labels give balanced factors. A singleton output
+is permitted. Such an output immediately supplies a root; on the
+regular polynomial that initiated the search, its tournament row
+then supplies the two equal-sized factors. The algorithm is
+different from the literal recursion in the source.
+\end{remark}
+
+\section{One separating element in each Berlekamp algebra}
+\label{sec:berlekamp109}
+\begin{proposition}[Complete recovery from a single separating element]
+\label{prop:berlekamp109}
+Let $h\in\mathbf F_p[X]$ be monic and square-free of degree $m$,
+with $b$ distinct irreducible factors. Suppose $p>b^3$ and let
+$2<\omega<3$ be an admissible deterministic matrix exponent.
+Apart from completely factoring one square-free, completely
+split polynomial of degree $b$, the complete factorization of $h$
+costs
+\[
+ \widetilde O(m^\omega L+m^2L^2+mb^2L+b^{\omega+4}L).
+ \label{eq:berlekamp109}
+\]
+No irreducible factor is assumed known in constructing that polynomial.
+\end{proposition}
+\begin{proof}
+The Frobenius-fixed algebra
+$\mathcal B_h=\{a\in\mathbf F_p[X]/h:a^p=a\}$
+is isomorphic to $\mathbf F_p^b$. Compute $X^p\bmod h$ by binary
+powering, its successive powers to obtain the Frobenius matrix,
+and the kernel of Frobenius minus the identity. This costs
+$\widetilde O(m^\omega L+m^2L^2)$ bits. It also determines $b$;
+if $b=1$, $h$ is irreducible.
+
+Let $b_0,\ldots,b_{b-1}$ be an ordered basis and choose $b$ coordinate
+rows in its $m\times b$ coefficient matrix forming an invertible
+minor. Products $b_i b_j\bmod h$, restricted to these rows and
+multiplied by the inverse minor, give their coordinates in
+$\mathcal B_h$. The entire multiplication table costs
+$\widetilde O(mb^2L+b^4L)$, including pivot selection and movement.
+
+For $t=0,\ldots,b^3$ form multiplication by
+$v_t=\sum_{j<b}t^jb_j$ on $\mathcal B_h$ and compute its
+characteristic polynomial $F_t$. The deterministic
+Faddeev--LeVerrier recursion uses $O(b)$ matrix multiplications;
+its divisions by $1,\ldots,b$ are legal since $p>b^3$.
+Each candidate costs $O(b^{\omega+1})$ field operations.
+For each pair of coordinates in $\mathbf F_p^b$, the difference
+of their values on $v_t$ is a nonzero polynomial of degree at most
+$b-1$. The total number of bad parameters is at most
+$\binom b2(b-1)<b^3$. Thus some candidate has square-free
+$F_t$, tested by $\gcd(F_t,F'_t)=1$.
+The full candidate search costs
+$\widetilde O(b^{\omega+4}L)$.
+This is the dimension-sensitive construction of
+\cite[Lemma \texttt{berlekamp-fast094}]{V103Pinned104},
+with its degree and dimension charges written separately.
+
+Fix the successful $v=v_t$ and completely factor $F_t$ by
+Theorem~\ref{thm:balanced109}. Its $b$ distinct roots are the
+distinct coordinates of $v$. For each root $\alpha$, the polynomial
+$\gcd(h,v-\alpha)$ is therefore exactly one irreducible factor of $h$.
+All $b$ gcds cost $\widetilde O(bmL)$ bits. There is no second
+Berlekamp computation on a child of $h$.
+\end{proof}
+
+
+\section{Bit complexity of the complete algorithm}
+\label{sec:composition109}
+\paragraph{Historical fallback.} This section preserves the v155--v156 composition. The stronger current bound and its complete new proof are in Section~\ref{sec:global157}.
+
+We use the direct norm construction of Section~\ref{sec:norm111} and
+the degree-sensitive post-norm class algorithm of
+Theorem~\ref{thm:postnorm116}. The rank-one fractional-ideal construction
+in Section~\ref{sec:direct107} remains an alternative.
+An odd splitting call has degree $N$, an odd prime $q\mid N$,
+$r=v_q(N)$, $D=q^r\le N$, and
+\[
+ e_q=[K_q:\mathbf F_p]\le q-1,\qquad
+ k=K_q[U]/(U^D-\omega_q),\qquad A=k[T]/F(T).
+\]
+It makes at most $N$ promised norm computations.
+An $A$-operation costs $\widetilde O(qN^2L)$ bits.
+All characteristic restrictions are those of the retained
+large-characteristic construction; in the universal theorem they
+hold when $p>CB^8$ after increasing the fixed constant $C$.
+
+\subsection{Scalar roots used by the simultaneous divisor sum}
+The following lemma makes the bit cost of the interpolation
+fibres explicit. A count in prime-field operations is not a bit count.
+
+\begin{lemma}[Roots of prime-field elements in the working field]
+\label{lem:scalar109}
+In the preceding working field, a $q$th root of any $a\in\mathbf F_p^*$
+can be computed deterministically in
+$\widetilde O(qL^2+qNL)$ bits, including writing a dense working-field
+representation. A common order-$q$ scalar table is reusable.
+\end{lemma}
+\begin{proof}
+If $q\nmid p-1$, compute $a^{q^{-1}\bmod(p-1)}$ in $\mathbf F_p$.
+This costs $\widetilde O(L^2)$ bits. If $q\mid p-1$, then $e_q=1$.
+Write $p-1=q^s t$, $q\nmid t$, and let $\omega_q$ have order $q^s$.
+Integer Chinese remaindering gives $a=a_q a_t$, where $a_q$ has
+$q$-power order and $a_t$ has order dividing $t$. Find the ordinary
+integer logarithm $j=\log_{\omega_q}a_q$.
+
+Here no unknown components occur. A scalar divide-and-conquer
+logarithm of length $s$ first raises the input to $q^{s-b}$,
+recovers its $b=\lfloor s/2\rfloor$ lowest digits recursively, removes
+them by one ordinary integer power of the generator, and recovers
+the remaining digits. The recurrence costs $O(s\log(2s)\log q)$
+scalar multiplications. At length one a sorted list of the $q$
+powers of a fixed primitive $q$th root of unity gives the digit.
+Constructing this list, its lookups, and the fixed powers of the
+generator fit $\widetilde O(qL^2)$ bits, since $s\log q\le L$.
+Write $j=qj_1+c$, $0\le c<q$. Then
+\[
+ a_t^{q^{-1}\bmod t}\,\omega_q^{j_1}\,
+                         U^{q^{r-1}c}
+\]
+is a $q$th root of $a$, with the first factor interpreted as one
+when $t=1$. This follows from $U^{q^r}=\omega_q$.
+The output is a single monomial before padding to the dense
+working-field representation. Padding and coefficient movement cost
+$O(DL)$, covered by the displayed bound. Zero fibre values can be
+handled separately by the root zero.
+\end{proof}
+
+\begin{proposition}[A fully charged proper splitting call]
+\label{prop:one-call109}
+Let $9/4<\omega<5/2$ be an admissible deterministic matrix exponent
+in the retained large-characteristic construction.
+One proper splitting call on a completely split polynomial of degree
+$N$ has bit cost
+\[
+ \widetilde O_\epsilon
+   \bigl(N^{2\omega+5+\epsilon}L+N^{\omega+6}L+N^6L^2\bigr).
+ \label{eq:one-call109}
+\]
+The main norm construction still costs
+$\widetilde O(q^{2\omega}N)$ operations in $A$ per norm equation.
+No smaller rank or faster individual norm solver is asserted.
+\end{proposition}
+\begin{proof}
+For odd $N$, charge its at most $N$ norm computations:
+\[
+ N\cdot\widetilde O(q^{2\omega}N)\cdot
+                       \widetilde O(qN^2L)
+ =\widetilde O(q^{2\omega+1}N^4L)
+ \le\widetilde O(N^{2\omega+5}L).
+\]
+This includes the separate coefficient lattices and their infinity data,
+the bounded affine relation of Theorem~\ref{thm:direct116}, and its
+single rank-one lift. Its source hypotheses are unchanged.
+
+For class division after each norm construction,
+Theorem~\ref{thm:postnorm116} gives
+$\widetilde O(q^{\omega+1}N)$ operations in $A$, including canonical
+pairs, ordinary conversion, the orbit maximum, and final reduction.
+Multiplying by the number of targets and bit cost per operation gives
+$\widetilde O(q^{\omega+2}N^4L)\le
+ \widetilde O(N^{\omega+6}L)$.
+
+For the ramified roots, \eqref{eq:v104:normroot} gives, per norm,
+\[
+ \widetilde O\bigl(
+ N^2[e_q^2DL^2+e_qDqL+e_q^2qL^2]\bigr).
+\]
+Multiplying by $N$ and using $e_q\le q\le N$, $D\le N$
+bounds this by $\widetilde O(N^6L^2)$ per odd call.
+Shared interpolation and Frobenius precomputation has the smaller
+bound $\widetilde O(q^4DL^2)\le\widetilde O(N^5L^2)$.
+Scalar promised roots in $k$ for the label test use the same root
+proof with algebra dimension one and fit this allowance.
+
+Lemma~\ref{lem:sum111} now gives
+$\widetilde O(N^8L+N^4L^2)$ for the simultaneous sum, including
+all interpolation roots and coefficient movements. Its proof uses
+normality only above each component's own ideal bound and obtains
+the product from the coefficient ideal of a norm. Both this sum and the new post-norm class bound are strictly below the
+norm contribution for the admissible matrix exponents.
+
+The intermediate-field schedule can only reduce the preceding
+norm and class charges. At its levels with $v_t=0$, the split
+primary-digit algorithm over $K_q$ gives at most
+$\widetilde O(N^2e_q^2qL^2)$ per norm; all such levels still
+fit $N^6L^2$. For $v_t\ge1$ the existing bound applies with
+$q^{v_t}\le N$. The field transfers are included in
+Corollary~\ref{cor:weighted-fields112}.
+
+The infinity and label construction of
+Lemma~\ref{cor:labels107}, before multiplying by the number of
+outer splitting calls, costs
+$\widetilde O_\epsilon(N^{\omega+6+\epsilon}L+N^7L)$.
+Its scalar roots were charged above. These powers are below
+$2\omega+5$ for $\omega>1$.
+The remaining downward-chain reductions, normalization, zero tests
+and integer arithmetic are included in these source bounds.
+For even $N$, the tournament construction itself gives a proper
+factor in $\widetilde O(N^2L^2)$ bits, since a regular tournament
+cannot have even order. Thus the same upper bound applies.
+All operations and coefficient movement are sequential.
+\end{proof}
+
+\begin{theorem}[Universal exponent below ten]\label{thm:main109}
+Let $p$ be any prime, let $f\in\mathbf F_p[X]$ be a nonzero dense
+polynomial of degree $n$, and put
+\[
+ L=\lceil\log_2p\rceil,\qquad B=20+(n+1)(L+1).
+\]
+Using the cited analytic and geometric theorems specified in this
+article, complete deterministic factorization satisfies
+\[
+ \boxed{T(B)=O_\epsilon(B^{19/2+\epsilon}).}
+ \label{eq:main109}
+\]
+In particular one fixed positive choice of the losses gives
+$T(B)=O(B^{10})$.
+Using only the retained all-field matrix exponent $\omega=593/250$,
+rather than its $9/4$ specialization, gives the independent bound
+\[
+ T(B)=O_\epsilon(B^{1218/125+\epsilon}),
+ \qquad 1218/125=9.744<10.
+\]
+No unproved conjecture such as GRH or randomized subroutine is used.
+These deductions retain their explicit published-preprint and
+inherited norm-solver dependencies; they are not independent formal
+verification of those theorems.
+\end{theorem}
+\begin{proof}
+Constants and linear polynomials require no table. For higher degree,
+use the retained deterministic square-free decomposition, including
+inverse coefficient Frobenius in inseparable cases. Its cost is
+$\widetilde O(n^2L^2)$.
+
+If $p\le CB^8$, the retained deterministic small-characteristic
+algorithm costs $O_\epsilon(B^{7+\epsilon})$. Otherwise construct
+the primary table once, in $\widetilde O(B^8)$ bits by
+Theorem~\ref{thm:primary111}. For each square-free component $h$,
+compute a single full separating element by
+Proposition~\ref{prop:berlekamp109}, completely factor its split
+polynomial by Theorem~\ref{thm:balanced109} using
+Proposition~\ref{prop:one-call109}, and recover all irreducible
+factors by the final gcds.
+
+The square-free component degrees sum to at most $n$. The sum of
+their factor counts is also at most $n$. For every real $a\ge1$,
+$\sum m_i^a\le(\sum m_i)^a$. Consequently all splitting work costs
+\[
+ \widetilde O_\epsilon(
+      n^{2\omega+5+\epsilon}L+n^{\omega+6}L+n^6L^2+n^2L^2+n^{(\omega+3)/2}L).
+\]
+The additional Berlekamp terms are bounded by
+$\widetilde O(n^\omega L+n^2L^2+n^3L+n^{\omega+4}L)$,
+strictly below the displayed main power.
+Together with the table this gives exponent
+$\max\{8,2\omega+5,\omega+6\}=2\omega+5$.
+The characteristic cutoff also ensures $p>b^3$ for all separating
+element searches and supplies every grid required by the inherited
+norm and class algorithms.
+
+The retained deterministic transfer of the proved complex matrix
+bound permits each fixed $\omega>9/4$, outside a finite set of
+characteristics. Its finite exceptions are absorbed by increasing
+the small-characteristic cutoff constant; over each of these fixed
+fields the independent fallback remains available.
+Choose the transfer and arithmetic losses sufficiently small in terms
+of the prescribed $\epsilon$. This proves \eqref{eq:main109}.
+Alternatively $\omega=593/250$ is already uniform over all fields
+and gives $2\omega+5=1218/125$.
+In both cases choose a fixed final loss smaller than the positive
+gap to ten to obtain the exact integer bound.
+\end{proof}
+
+
+
+\subsection{A smaller exponent under a cyclotomic-order condition}
+\label{subsec:ordercomplexity112}
+The following result has an explicit arithmetic restriction. It is
+not a smaller unrestricted exponent, and its characteristics are not
+asserted to have density one.
+
+\begin{theorem}[Factorization with small or maximal cyclotomic orders]
+\label{thm:order112}
+Fix a rational $0\le\theta<1/2$. Suppose that, for each odd prime
+$q\le n$ other than $p$, the input characteristic satisfies
+\[
+ \namedop{ord}_q(p)\le q^\theta
+ \quad\hbox{or}\quad \namedop{ord}_q(p)=q-1.
+ \tag{112.11}\label{eq:ordercondition112}
+\]
+The complete deterministic algorithm, using the intermediate fields
+of Theorem~\ref{thm:smaller-fields112} and the divisor sum of
+Lemma~\ref{lem:sum111}, then has bit complexity
+\[
+ \boxed{O_{\theta,\epsilon}(B^{17/2+\theta+\epsilon}).}
+ \tag{112.12}\label{eq:orderbound112}
+\]
+For $\theta=0$, the condition is that every such order is either
+$1$ or $q-1$, and the exponent is $8.5+\epsilon$.
+For each fixed $\theta<1/2$, choosing a sufficiently small fixed
+positive loss gives an integer exponent of nine.
+It suffices to impose \eqref{eq:ordercondition112} only on the prime
+separator degrees actually reached by the algorithm; the stated
+stronger condition is computable before factorization.
+\end{theorem}
+\begin{proof}
+Use the small-characteristic algorithm when $p\le CB^8$; its exponent
+is at most $7+\epsilon$. In the other branch, write $e=e_q$.
+At a prime separator degree $N=q$, formula \eqref{eq:weight112} gives
+$W\ll q^{2+\theta}$ when $e\le q^\theta$, and $W=2(q-1)^2$
+when $e=q-1$. Thus the norm and post-norm costs are respectively
+\[
+ \widetilde O(q^{2\omega+4+\theta}L),\qquad
+ \widetilde O(q^{8+\theta}L).
+\]
+If $N$ is composite, the least-prime policy gives $q\le\sqrt N$.
+Using the unreduced field bound is sufficient:
+\[
+ W\le(q-1)r\,e_q q^r\le r q^2N,
+ \qquad q^{2\omega}N^2W\le rN^{\omega+4}.
+\]
+The factor $r\le\log_3N$ is logarithmic. The analogous post-norm
+bound is at most $\widetilde O(N^7L)$.
+
+Root extraction is still at most $\widetilde O(N^6L^2)$ per odd call.
+For any intermediate field $k_v$ with $v\ge1$, the existing proof
+applies with $q^v\le N$, and the total number of divisions is at most
+$N$. At $v=0$, use the split primary-digit algorithm over $K_q$:
+the bit cost of one norm's branch roots is at most
+$\widetilde O(N^2e_q^2qL^2)$, since the algebra has at most $N^2$
+coordinates over $K_q$ and the number of ring operations is
+$\widetilde O(e_q qL)$. Even $N$ such calls fit $N^6L^2$.
+Precomputation may be cached within each intermediate field;
+there are at most $r+1$ fields. Scalar roots in the final label
+calculation use the retained full field.
+
+Lemma~\ref{lem:sum111} gives $\widetilde O(N^8L+N^4L^2)$ for the
+simultaneous sum. The scalar label and infinity computations still
+cost $\widetilde O(N^{\omega+6+\epsilon}L+N^7L)$, independently of
+which intermediate fields were used for lifting. Transfer the final
+reduced lifts to $k_r$ before summing them. These transfers were
+charged in Corollary~\ref{cor:weighted-fields112}.
+For any sufficiently small fixed $\omega-9/4>0$, all these costs
+fit $\widetilde O(N^{2\omega+4+\theta+\epsilon}L+N^6L^2)$.
+
+The cost induction of Theorem~\ref{thm:balanced109} applies to this
+proper-splitting bound, since both powers exceed two. It does not
+add another factor of $n$. The primary table remains
+$\widetilde O(B^8)$, with no geometric calls in its construction.
+The once-per-group Berlekamp and preprocessing costs are smaller.
+Letting the matrix and other losses be sufficiently small proves
+\eqref{eq:orderbound112}, including the retained finite exceptional
+characteristics. If only the actually encountered prime degrees obey
+the condition, the same proof is unchanged.
+
+The stronger precondition can be tested by factoring each integer
+$q-1$ by trial division and testing the orders of $p\bmod q$ by
+modular powers. This uses polynomially many bit operations with
+exponent below the displayed bound. For rational $\theta$, the
+comparison $e_q\le q^\theta$ is an exact integer comparison after
+raising to the fixed denominator of $\theta$.
+\end{proof}
+
+\begin{remark}[The remaining unrestricted case]
+At $N=q$ and $e_q=(q-1)/2$, the exact weighted sum remains of order
+$q^3$. Hence the general norm contribution remains
+$\widetilde O(q^{2\omega+5}L)$, while the new post-norm bound is
+$\widetilde O(q^{\omega+6}L)$. The simultaneous sum is no longer of that
+order, but removing it does not change the largest unrestricted
+exponent. Neither the field reduction nor the displacement identity
+proves that the general factorization problem requires this cost.
+\end{remark}
+
+
+
+\subsection{Complete costs, certified alternatives, and the remaining frontier}
+\label{v156:sec:frontier}
+\paragraph{Reconciliation with the recovered baseline (24 November 2026).}
+Lemma~\ref{lem:lifts111} and Corollary~\ref{cor:weighted-fields112}
+supply all-choices rationality and the actual nested field schedule;
+Lemma~\ref{lem:unit107} gives the integral infinity identities. The
+post-norm and complete costs are Theorem~\ref{thm:postnorm116} and
+Proposition~\ref{prop:one-call109}. The large-characteristic branch and
+its independent fallback are in Section~\ref{sec:setting111}.
+The full the baseline construction source was recovered at its recorded SHA-256. This
+reconciliation identifies the applicable statements and checks their
+cost interfaces; it is not a fresh audit of every inherited theorem.
+
+\begin{proposition}[Supplied-table cell interface]
+\label{v156:prop:recovered-cell}
+In the large-characteristic branch, with the primary table
+already supplied for all degrees at most $v$, a completely split
+square-free polynomial of degree $v$ can be completely factored in
+$\widetilde O_\epsilon(v^{19/2+\epsilon}L+v^{8+\epsilon}L^3)$ bits.
+The program admits the split-coefficient simulation required by
+Proposition~\ref{prop:v156:cell-profile}.
+\end{proposition}
+\begin{proof}
+Use Proposition~\ref{prop:one-call109} for the proper splitter and
+Lemma~\ref{lem:one-root109} followed by Theorem~\ref{thm:balanced109}
+for the complete factorization. The inherited monomials have degree
+exponents greater than one; the two extra balanced costs are
+$\widetilde O(v^2L^2+v^{(\omega+3)/2}L)$. Choosing an admissible
+$\omega>9/4$ sufficiently close to $9/4$ absorbs the positive losses
+into the stated bound. The first norm, auxiliary root searches and
+scalar roots are included in the cited one-call charge; the shared
+primary table is not reconstructed. Lemma~\ref{lem:simultaneous111}
+gives simulation until a nonuniform test, and the nested chart
+splitting and restart rule of Proposition~\ref{prop:v156:cell-profile}
+accounts for such tests. This checks the complete-cell interface
+previously left as a hypothesis in the standalone update; the
+small-cell condition on all actual prime nodes remains unproved.
+\end{proof}
+
+\begin{corollary}[Field-sensitive prime-node target]
+\label{v156:cor:field-sensitive}
+At a prime node $N=q$, let $e=\namedop{ord}_q(p)$,
+$h=\min(e,q-e+1)$, and let $V_{\max}$ be the maximum total vector
+count of the chosen compact recurrence algorithm on its actual
+requests. The variable norm cost is bounded by
+\[
+ \widetilde O\bigl(q^6 hL\min\{q^{2\omega-2},1+V_{\max}\}\bigr).
+\]
+A uniform bound $h\min\{q^{2\omega-2},1+V_{\max}\}=O(q^{3-\delta})$
+for some fixed $\delta>0$, on all relevant prime nodes including
+auxiliary calls, suffices for integer nine. It is enough to establish
+this bound on the nodes not already covered by a cheaper complete
+branch. For example $h=O(q^\gamma)$ and $1+V_{\max}=O(q^\alpha)$
+with $\gamma+\alpha<3$ suffice there.
+\end{corollary}
+\begin{proof}
+The exact full schedule has field-degree sum
+$W=e(q-e+1)(q-1)\le q^2h$ by Corollary~\ref{cor:weighted-fields112};
+early exits only reduce the sum. Use this in the weighted cost of
+Theorem~\ref{v156:t1:repair-cost} and
+Corollary~\ref{v156:t1:exponent}; their prefactor is $q^4L$.
+All preparation and other-stage exponents are at most
+$\max(8,\omega+6)+\epsilon$. At composite odd nodes use the least
+prime $q\le\sqrt N$ and the retained norm solver, giving
+$\widetilde O(N^{\omega+9/2}L)$ for its norm work. The remaining
+stages and small-characteristic fallback retain their old charges.
+Balanced aggregation from Theorem~\ref{thm:balanced109} therefore
+preserves the strict gap to nine. The estimate uses the actual
+accepted trajectory with the same field schedule, and includes all
+failed recurrence trials through the priced cutoff. It is conditional
+on the displayed uniform work bound, not a new unrestricted exponent.
+\end{proof}
+
+
+The new components do not establish a uniform exponent below ten.  This
+section makes their sufficient conditions precise, so that future work can
+target a quantitative statement rather than a change of presentation alone.
+All claims about the complete factoring algorithm in this section use the
+the baseline construction composition theorem as an inherited input.  They do not independently
+re-prove its analytic, field-construction, or geometric foundations.
+
+\subsubsection{The conversion from a complete norm cost to a bit bound}
+
+Let $N$ be a square-free split degree at a recursive node, let the odd prime
+$q$ divide $N$, and let $L=\lceil\log_2p\rceil$.  At target $t$ write
+$d_t=[k_t:\mathbb F_p]$.  The inherited schedule gives at most $N$ targets,
+$d_t\le qN$, and hence $\sum_t d_t\le qN^2$.  An operation in the
+simultaneous coefficient algebra costs $\widetilde O(Nd_tL)$ bits.
+Preparation, all affine requests, degree restrictions, reconstruction,
+and the actual selected output must be included in any replacement cost.
+
+\begin{proposition}[Complete-cost conversion]\label{v156:prop:conversion}
+Suppose a complete replacement at every relevant target costs
+$\widetilde O_\epsilon(q^\tau N)$ coefficient operations and movements.
+Keeping the baseline construction primary tables, other stages, and balanced recursion gives
+\[
+ T(B)=O_\epsilon\!\left(B^{\max\{8,\tau+5,\omega+6\}+\epsilon}\right),
+ \qquad B=20+(n+1)(L+1).
+\]
+Here $\omega>9/4$ is an admissible matrix exponent in the inherited
+specialization argument.  In particular a fixed $\tau<4$ suffices for
+integer exponent nine.  The endpoint $\tau=4$ by itself does not absorb
+the arbitrary positive exponent loss into an $O(B^9)$ bound.
+\end{proposition}
+\begin{proof}
+The target sum is bounded by
+\[
+ q^\tau N\cdot NL\sum_t d_t
+ \le q^{\tau+1}N^4L\le N^{\tau+5}L.
+\]
+The inherited remaining terms are bounded by the primary-table exponent
+eight and the post-norm exponent $\omega+6$, with their stated logarithmic
+factors.  The balanced recursive composition adds no power of $n$.
+Small characteristic is handled by the inherited fallback.  Taking a fixed
+$\omega$ sufficiently close to $9/4$, and then a fixed sufficiently small
+loss $\epsilon>0$, proves the last assertion.
+\end{proof}
+
+\subsubsection{Combining the compact representation and exact recurrences}
+
+For an actual affine request, let $V$ count all generated vectors in its
+deterministic primal--dual run: both directions, every doubling trial,
+rank repair, and row deletion are included.  It is the count for the new
+compact presentation; it is not the scalar recurrence degree of one trial.
+The audited complete bound is
+\begin{equation}\label{v156:eq:compact-cost}
+ \widetilde O\!\left(
+ (q^{\omega+1}+q^3)N+
+ \min\{q^{2\omega}N,\ q^2N(V+1)\}\right).
+\end{equation}
+At target $t$, absorb the logarithmic number of requests by taking their
+maximum $V_t$.  The variable bit charge at one node is
+\begin{equation}\label{v156:eq:weighted-work}
+ \widetilde O\!\left(q^2N^2L
+ \sum_t d_t\min\{q^{2\omega-2},1+V_t\}\right).
+\end{equation}
+Preparation contributes at most
+$\widetilde O((q^{\omega+2}+q^4)N^4L)$.
+Any supplied scalar-grid roots remain separately charged to the inherited
+outer schedule; the root-free ideal construction of
+Theorem~\ref{v156:t2:short-pair} can replace the corresponding refresh
+when its prescribed first-generator hypotheses hold.
+
+\begin{corollary}[A larger sufficient range for recurrence counts]
+\label{v156:cor:trajectory-frontier}
+If $1+V_t=O(q^\alpha)$, with uniform constants, for every request actually
+encountered at every node, the full algorithm has exponent
+\[
+ \max\{8,\omega+6,\min(2\omega+5,7+\alpha)\}+\epsilon.
+\]
+In the limit $\omega\downarrow9/4$ this is
+$\max\{33/4,\min(19/2,7+\alpha)\}+\epsilon$.
+Thus any fixed $\alpha<2$ suffices for integer nine.
+At prime nodes $N=q$, the weaker aggregate condition
+\[
+ \sum_t d_t\min\{q^{2\omega-2},1+V_t\}
+       =O(q^{5-\delta})\qquad(\delta>0)
+\]
+is enough for their variable cost to be below nine.  To turn a
+prime-node-only condition into a theorem for all inputs one must also
+retain a proved compatible bound for the composite nodes.
+\end{corollary}
+\begin{proof}
+Insert $\sum_t d_t\le qN^2$ into
+\eqref{v156:eq:weighted-work}, use $q\le N$, and apply the preceding
+composition.  At $N=q$ the prefactor is $q^4L$.
+All thresholds concern the actual requests after any preceding fallback
+choices.  No assertion that two algorithms follow the same outer
+trajectory is required or made.
+\end{proof}
+
+The retained-image alternative has a different parameter $\eta$, the
+number of accepted independent images.  With compact applications its
+elementary elimination term is $\widetilde O(q^2N(1+\eta)^2)$.
+Consequently $\eta=O(q^\alpha)$ gives the corresponding variable
+exponent $7+2\alpha$, subject to the same complete fixed costs and fallback.
+Neither this count nor the $V$ bound above is uniformly controlled by the
+submitted bundles.  A small first recurrence, fast multiplication, or a
+finite right inverse without the degree caps is not such a control.
+
+\subsubsection{A deterministic displacement alternative with an explicit input contract}
+
+A recent theorem of Khichane--Neiger\footnote{S. Khichane and V. Neiger,
+\emph{Matrices with displacement structure: a deterministic approach for
+linear systems and nullspace bases}, arXiv:2603.02425v2, 30 October 2026,
+Theorem 1.1 and Section 3.1,
+\url{https://arxiv.org/pdf/2603.02425v2}.}
+removes the randomization requirement for several classical displacement
+solvers.  Its useful application here is precise and conditional on a
+representation that has not yet been constructed uniformly.
+
+\begin{proposition}[Supplied displacement generators]
+\label{v156:prop:displacement-contract}
+Let $A:k^a\to k^b$ be an equivalent \emph{complete} bounded affine norm
+system, with $a+b=\widetilde O(q^2N)$.  Suppose invertible coordinate
+changes, their inverses, the transformed right side, and matrices
+$U\in k^{b\times r}$, $W\in k^{a\times r}$ are explicitly constructed
+at cost $P$, and
+\[
+ \widehat A-S_b\widehat A S_a^{\mathsf T}=UW^{\mathsf T}.
+\]
+Here $S_j$ is the nilpotent down-shift and $\widehat A$ is the transformed
+matrix.  Assume that the coordinate transport and the complete selected
+reconstruction have also been charged.  Then the system can be solved
+deterministically, or its inconsistency determined exactly, in
+\[
+ \widetilde O\!\left(P+(1+r)^{\omega-1}q^2N\right)
+\]
+operations, in addition to any separately stated common preparation.
+There is no generic-rank-profile hypothesis or field-size restriction on
+the structured linear algebra.  The analogous assertion holds for the
+paper's Vandermonde-like and Cauchy-like operators with their explicitly
+required distinct, respectively disjoint, point sets.
+
+If $P=\widetilde O((q^{\omega+1}+q^3)N)$ and
+$r=O(q^\rho)$ uniformly on all actual requests, the inherited global
+bound becomes
+\[
+ \max\{8,\omega+6,\min(2\omega+5,7+(\omega-1)\rho)\}+\epsilon.
+\]
+In particular $\rho<8/5$ suffices for integer nine when $\omega$ is
+chosen sufficiently close to $9/4$.
+\end{proposition}
+\begin{proof}
+The specified Stein displacement operator is invertible: its inverse is
+the finite sum $D\mapsto\sum_{j\ge0}S_b^jD(S_a^{\mathsf T})^j$.
+Theorem 1.1 of the cited paper therefore solves exactly this rectangular
+affine problem in $\widetilde O((1+r)^{\omega-1}(a+b))$ field operations;
+the added one covers zero displacement, whose unique matrix is zero.
+Coordinate transport restores the desired selected solution.  The
+generator volume $r(a+b)$ is included because $\omega>2$.  The inherited
+zero-divisor/early-factor convention supplies the simultaneous-field
+implementation.  Applying the complete-cost conversion with
+$\tau=2+(\omega-1)\rho$ and retaining the old solver as fallback gives
+the stated bound.  The strict threshold follows from
+$7+(5/4)\rho<9$.
+\end{proof}
+
+This proposition supplies a deterministic tool, not the missing small
+generator theorem.  Degree truncations, branch equations and affine
+boundary rows must all be present in $A$.  A small displacement identity
+for an unbounded module, an unspecified change of basis, or a generator
+computed by a more expensive dense calculation cannot be substituted for
+the contract.  The large cut ranks proved elsewhere in this update are
+not automatically lower bounds for this displacement rank.
+
+\subsubsection{A complete algorithm may exploit different shortcuts at different targets}
+
+\begin{proposition}[Certified local portfolio]\label{v156:prop:portfolio}
+At each actual target, fix a constant number of deterministic alternatives,
+including the complete the baseline construction fallback.  Each alternative either produces
+a verifiable solution of the original bounded request, produces a proper
+factor, or has not yet returned an answer.  Include conversion and
+verification in its operation count.  Interleaving their elementary
+instructions gives a complete procedure whose cost on that target is
+within a constant factor of the cheapest successful alternative's complete
+cost, plus the common preparation.  Each alternative's separate setup is
+part of its interleaved work; only genuinely shared preparation is paid
+outside this minimum.
+\end{proposition}
+\begin{proof}
+Keep each program's state and execute one elementary step of each in a
+fixed cyclic order.  Stop when an answer and its original-system check
+are complete.  If the cheapest successful program requires $T$ steps,
+all programs together execute at most a constant times $T$ steps.  The
+fallback guarantees termination.  Reading and writing program states
+are counted in the same instruction model as the individual algorithms.
+The next target is the one generated by the accepted answer, so every
+subsequent parameter is measured on that resulting trajectory.
+\end{proof}
+
+It is consequently enough to prove a bound on the \emph{weighted sum of
+actual best costs}.  A uniform improvement of every individual norm
+target is stronger than necessary.  The useful next goals are a
+subquadratic total recurrence count, an explicit small displacement
+representation with cheap transport, a genuinely subquartic solver for
+the short nonlinear norm ratio, or a graph/cell criterion that covers the
+remaining mandatory prime nodes.  The counterexamples in this update
+exclude several sufficient arguments; none is a lower bound on
+deterministic polynomial factorization.
+
+
+\section{Complete algorithm in execution order}
+\label{sec:algorithm111}
+This section collects the instructions in a single executable order;
+each subroutine is specified and justified in the preceding sections.
+The algorithm is deterministic once the matrix exponent, coefficient
+ordering, and integer tie rules are fixed.
+
+\paragraph{Input and small characteristic.}
+Read the prime $p$ and the dense nonzero polynomial $f$, return
+constants or linear inputs directly, and remove the leading
+coefficient. Compute $B=20+(n+1)(L+1)$. If $p\le CB^8$, run the
+independent deterministic procedure of Lemma~\ref{lem:small111}.
+Otherwise apply Lemma~\ref{lem:squarefree111} to obtain $f=c\prod F_e^e$.
+
+\paragraph{Fields and primary generators.}
+Sieve prime indices up to $n$, find their auxiliary primes by
+Lemma~\ref{thm:table109}, and construct the primary fields and
+generators by Theorem~\ref{thm:primary111}. The auxiliary periods,
+subgroup chains, resolvents, and scalar-root steps of that theorem
+are performed in increasing prime order. They invoke no geometric
+splitter. All entries are stored and reused, not reconstructed inside
+a factorization call. In the input-sensitive algorithm, do the
+distinct-degree preprocessing first and replace $n$ here by $R$.
+
+\paragraph{A square-free component.}
+Compute the Frobenius-fixed Berlekamp algebra of $F_e$.
+If its dimension is one, output $F_e$. Otherwise construct one full
+separating element and its square-free split polynomial by
+Proposition~\ref{prop:berlekamp109}. Factor that split polynomial
+using the following recursion. Finally the gcds with the separating
+element minus each obtained root give all irreducible factors of
+$F_e$. Associate multiplicity $e$ and restore the leading coefficient.
+
+\paragraph{Completely split recursion.}
+At degree one, read the root. Otherwise maintain the tournament row
+degrees using Lemma~\ref{lem:update111}. A nonscalar row-degree
+polynomial yields the proper threshold gcd of
+Lemma~\ref{lem:threshold111}; recursively factor both factors.
+At a scalar row-degree polynomial, find one root by repeatedly
+calling a proper splitter and continuing with the smaller factor.
+The proper splitter uses the tournament for even degree and
+Proposition~\ref{prop:odd111} for odd degree. Once the root is found,
+its tournament row splits the other roots into two equal groups;
+recurse on those groups. Update row degrees by cross traces rather
+than rebuilding every full tensor quotient.
+
+\paragraph{Odd splitter.}
+Use the explicit linear-target first division with full-support cyclic
+vector, then keep all lifting representatives effective and finite
+minus a uniform infinity divisor. For later norms use the small
+principal-corrected prefix ideals and the local frames of
+Theorem~\ref{thm:coefficient121}. For the norm-section step use
+Theorem~\ref{thm:adaptive134}. Start at vanishing order
+$\Delta_0=(q-1)N/q$ and test decreasing orders with deficits
+$0,d,2d,4d,\ldots$, where $d=N/q$ and the last deficit is truncated
+at $\Delta_0$. Delete each negative-bound polynomial coordinate.
+Generate only the remaining polynomial columns of the finite relation.
+Process their transposed rows in batches, computing and reducing a
+basis of $F k[X]^r+\namedop{im}R^{\mathsf T}$ as specified in
+Proposition~\ref{prop:compression-cost134}. Its degrees remain at
+most $N$ after every batch. A shifted relation calculation on this
+compressed basis gives an exact bounded-kernel decision and retains
+one nonzero vector when available. No scalar-width cutoff or scalar
+displacement generator is used in this version.
+
+The first nonzero kernel brackets the greatest vanishing order.
+Binary search that bracket and retain one section at the greatest
+order. Read its leading matrix $A$, choose a nonzero entry $A_{ij}$,
+and form $A_{*,j}A_{i,*}/A_{ij}$. Invert the constant leading maps
+and subtract the prescribed highest-degree monomials. The resulting
+lower-degree system is uniquely solvable. Homogenize its right side
+with a new coordinate of bound zero and use
+Theorem~\ref{thm:active-coordinate134}, retaining a bounded basis
+row with nonzero last coordinate and normalizing that scalar to one.
+Every original congruence and every degree bound is retained. The
+polynomial relation bases built inside these routines are fully charged;
+they are not priced by the size of the selected output.
+Reconstruct
+only that section through the factored coefficient frames and use
+its adjacent cyclic coefficients to obtain the norm preimage and
+adapted divisor. The homogeneous-basis construction and the
+trace-normalized rank reduction remain alternative fully specified
+procedures with the same proved exponent.
+If the effective divisor has infinity support, apply
+Lemma~\ref{lem:moving125}; otherwise the finite orbit maximum and the
+rounding in Corollary~\ref{cor:uniform-division121} suffice.
+In both cases the next representative has finite effective part and
+uniform infinity coefficients, with degree at most $(q-1)N$.
+After the lifts, compute the scalar simultaneous sum and the last
+principal infinity test by binary search as in
+Section~\ref{sec:odd111}. All nonuniform pivots return an early proper
+factor. All roots use the supplied primary data, and correcting
+functions retain their exact divisor identities.
+
+\paragraph{Optional audited the moving-map construction alternatives.}
+At each eligible norm request, use the equivalent compact complete
+query of Theorem~\ref{v156:t1:single-boundary} with the priced
+primal--dual cutoff of Theorem~\ref{v156:t1:repair-cost}; retain the
+original complete selected solver as fallback. The exact adapted
+output is given by Theorem~\ref{v156:t2:power} or, for a supplied
+short ratio, Theorem~\ref{v156:t2:short-adapter}. The root-free
+scalar sum and terminal certificates may be used only under their
+stated contracts. At an eligible prime node, graph tests and small
+charts may be attempted within their budgets, with the original
+odd splitter as fallback. Use Proposition~\ref{v156:prop:portfolio}
+for a fixed portfolio, including the cost of every separate setup,
+failed trial and check. Keep all inherited scalar-root charges.
+The unrestricted cost is still Theorem~\ref{thm:main109}; the
+improved complete conditional bounds appear in
+Corollaries~\ref{v156:cor:trajectory-frontier} and
+\ref{v156:cor:field-sensitive}.
+

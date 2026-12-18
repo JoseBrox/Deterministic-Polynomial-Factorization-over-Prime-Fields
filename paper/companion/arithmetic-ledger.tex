@@ -1,0 +1,710 @@
+\part{Proofs of the improved arithmetic estimates}\label{part:proof242}
+\noindent These three proofs use the notation of
+the earlier chapters. In the last unit the prime node is called $q$ and
+its covering prime $a$. Equation~\eqref{eq:arithmetic164} is the arithmetic
+estimate used in Part~I. Equation~\eqref{eq:complete164} includes the
+entire table before the on-demand improvement of Part~I.
+\par\medskip
+\section{Support projectors and partial inverses with nilpotents}
+\label{sec:nonreduced-calculus164}
+
+\begin{proposition}[Functional calculus in a monic triangular algebra]
+\label{prop:nonreduced-calculus164}
+Let $A$ be a commutative algebra of dimension $d$ over an explicitly
+represented finite field $k=\mathbb F_{p^e}$, in a fixed-depth monic
+triangular presentation.  Assume $p>d$ and the retained forward and
+transposed triangular-composition grid condition.  Given $a\in A$,
+its characteristic polynomial $H_a(T)$, its zero-residue support
+projector, and its inverse on the complementary support have bit
+cost $O_\epsilon((ed\log(2p))^{1+\epsilon})$.  No reducedness,
+primitive element or polynomial factorization is required.
+\end{proposition}
+\begin{proof}
+Prepare the regular trace by Lemma~\ref{lem:residue-trace164}.
+The relative projection argument of Theorem~\ref{thm:rational-trace164}
+gives all $\namedop{Tr}_{A/k}(a^j)$, $1\le j\le d$.
+Newton reconstruction gives $H_a$.  It works even when the regular
+trace pairing is degenerate; only the integer divisions through $d$
+are used, not an inverse of that pairing.  The separate monic
+Frobenius pairing used to recover the represented $k$ coordinates
+is always perfect.
+
+Write $H_a(T)=T^zR(T)$ with $R(0)\ne0$ by inspecting its
+coefficients.  If $z=0$, put $E(T)=0$; otherwise put
+\[
+ E(T)=R(T)\bigl(R(T)^{-1}\bmod T^z\bigr)\bmod H_a(T).
+\]
+If $R=1$, put $B(T)=0$; otherwise put
+\[
+ B(T)=T^z\bigl((T^{z+1})^{-1}\bmod R(T)\bigr)\bmod H_a(T).
+\]
+Set $e_0=E(a)$ and $a^\dagger=B(a)$.  In the polynomial Chinese
+remainder decomposition modulo $T^zR$, the pairs represented by
+$E$ and $B$ are respectively $(1,0)$ and $(0,T^{-1})$.
+Therefore, by Cayley--Hamilton,
+\[
+ e_0^2=e_0,\qquad a^ze_0=0,\qquad e_0a^\dagger=0,
+ \qquad aa^\dagger=1-e_0.
+\]
+On each geometric local factor, $e_0$ is one exactly when the
+residue of $a$ is zero.  On that factor $a$ is nilpotent; on the
+other factors $a^\dagger$ is its inverse.  The polynomial gcds
+and inverses above involve coprime polynomials over the represented
+field.  Two forward compositions complete the computation within
+the stated bound.  Newton requires $p>d$, not $p>ed$; the grid
+condition is separately retained.
+\end{proof}
+
+\paragraph{Why the etale shortcut does not generalize directly.}
+For an etale algebra, $R(a)/R(0)$ is the same support projector,
+as used in the horizontal-ray construction.  In a nonreduced
+algebra that formula can fail.  In
+$\mathbb F_5[X]/(X^2(X-1))$ with $a=X$, it gives $1-X$,
+which is not idempotent.  The corrected formulas give
+$e_0=1-X^2$ and $a^\dagger=X^2$.
+This is a genuine extension of the coefficient-arithmetic interface;
+it does not reduce the number of pivots or the cost of solving an
+arbitrary bounded polynomial relation.
+
+
+\section{Polynomial norms and rational traces without expanded quotients}
+\label{sec:batch-trace164}
+
+Let $k=\mathbb F_{p^E}$ be explicitly represented, and let $A$ be a
+commutative algebra of rank $M$ over $k$ given by a fixed-depth reduced
+monic triangular set.  ``Reduced'' here describes its normal forms;
+the algebra need not be reduced.  All bit bounds below use the retained
+fixed-tape composition and power-projection interface
+Corollary~\ref{cor:triangular-power-tapes163}, with its explicit grid
+condition.  They are not bounds in the abstract field-operation model.
+The number of triangular variables, including those for $k$, is fixed.
+
+\begin{lemma}[Monic residue and relative trace]
+\label{lem:residue-trace164}
+Let $d(U)\in A[U]$ be monic of degree $D\ge1$, put
+$C=A[U]/d(U)$, and let $\lambda_d:C\to A$ extract the
+$U^{D-1}$ coefficient.  For every $b\in A[U]$ of degree below $D$,
+one has the formal Laurent-series identity
+\[
+ \frac{b(X)}{d(X)}
+ =\sum_{t\ge0}\lambda_d(b(U)U^t)X^{-t-1}.
+ \tag{BT1}\label{eq:residue-series164}
+\]
+Also
+\[
+ \namedop{Tr}_{C/A}(c)=\lambda_d(d'(U)c).
+ \tag{BT2}\label{eq:monic-trace164}
+\]
+Neither assertion assumes that $A$ or $C$ is reduced.  For a monic
+triangular presentation $A=k[Y_1,\ldots,Y_s]/(T_1,\ldots,T_s)$,
+write $\lambda_A$ for its highest-monomial coefficient functional and
+$J_A=\prod_i\partial T_i/\partial Y_i$.  Then
+\[
+ \namedop{Tr}_{A/k}(a)=\lambda_A(J_Aa),\qquad
+ (\namedop{Tr}_{A/k}\circ\lambda_d)(c)=\lambda_C(J_Ac).
+ \tag{BT3}\label{eq:triangular-residue164}
+\]
+The represented functionals in these identities can be prepared in
+quasi-linear time in their full coefficient volume.
+\end{lemma}
+\begin{proof}
+The first identity is the monic Frobenius-pairing identity of
+Lemma~\ref{lem:monic-frobenius163}; it follows directly by expanding
+the reciprocal of $d$ at infinity.  For the second, work first with
+independent universal coefficients of a monic polynomial.  Over the
+fraction field that polynomial is separable, and Lagrange interpolation
+gives
+$\lambda_d(f)=\sum_{d(\alpha)=0}f(\alpha)/d'(\alpha)$.
+Substituting $f=d'c$ gives the trace.  Both sides are polynomial
+expressions with integer coefficients in the original coefficients,
+so the identity specializes to every commutative base ring, including
+inseparable and nonreduced cases.  Repeated trace transitivity proves
+the first formula in (BT3); $A$-linearity of $\lambda_d$ proves the
+second.  The product $J_A$ costs a fixed number of triangular
+multiplications.  Applying the monic Frobenius-pairing transform to
+$J_A$, or to $J_Ab$, supplies all basis values of the relevant
+functional, with quasi-linear coefficient movement.
+\end{proof}
+
+\begin{theorem}[Output-size polynomial norm and rational trace]
+\label{thm:rational-trace164}
+Let $d\in A[X]$ be monic of degree $D\ge1$, let $m=MD$, and assume
+$p>m$.  Set
+\[
+ \Delta(X)=\namedop{N}_{A[X]/k[X]}(d(X)).
+\]
+Under the stated fixed-depth grid condition one can compute $\Delta$,
+and for any supplied proper numerators $b_1,\ldots,b_h\in A[X]$ the
+polynomials $Q_j\in k[X]$ satisfying
+\[
+ \namedop{Tr}_{A(X)/k(X)}\!\left(\frac{b_j(X)}{d(X)}\right)
+       =\frac{Q_j(X)}{\Delta(X)},\qquad \deg Q_j<m,
+ \tag{BT4}\label{eq:rational-trace164}
+\]
+in
+\[
+ O_\epsilon\!\left((h+1)(EMD\log(2p))^{1+\epsilon}\right)
+ \tag{BT5}\label{eq:rational-trace-cost164}
+\]
+bit operations.  Here $A(X)=A\otimes_k k(X)$; the monic polynomial
+$d(X)$ is a unit there.  No factorization, component enumeration,
+separability of $d$, primitive-element conversion, or expanded
+$\Delta/d$ is needed.  If $\Delta$ is already supplied, the rational
+trace calculation itself needs no characteristic restriction beyond
+the composition grid condition.
+\end{theorem}
+\begin{proof}
+The algebra $C=A[U]/d(U)$ is free of rank $m$ over $k$.  The determinant
+identity for monic restriction of scalars gives
+\[
+ \det_k(XI-M_U\mid C)=\namedop{N}_{A[X]/k[X]}(d(X))=\Delta(X).
+\]
+One may prove it after using a generic split polynomial presentation,
+or directly by the companion matrix and determinant transitivity;
+both sides specialize as polynomial identities.  It remains true
+when the algebras have nilpotents.
+
+Use (BT2)--(BT3) to prepare $\namedop{Tr}_{C/k}$, and use the
+relative version of triangular power projection to compute
+$\namedop{Tr}_{C/k}(U^t)$ for $1\le t\le m$.
+Specifically, compose this $k$-linear functional with the highest-basis
+coefficient functional of the represented field $k$, project jointly
+against the base generators and $U$, and invert the monic Frobenius
+pairing on the $k$ coordinates.  This is the proof of
+Proposition~\ref{prop:relative-projection163}, with any fixed number
+of additional triangular levels; its input and output volumes are
+$O(Em)$.  It does not run $E$ separate projections.  Newton's identities,
+or the truncated identity
+\[
+ \det(1-ZM_U)=\exp\!\left(-\sum_{t=1}^{m}
+           \namedop{Tr}_{C/k}(U^t)Z^t/t\right)\pmod {Z^{m+1}},
+\]
+recover $\Delta$.  Only the integers $1,\ldots,m$ are divided by;
+one need not assume $p>Em$.
+
+For each $j$ apply power projection to the functional
+\[
+ \tau_j(c)=(\namedop{Tr}_{A/k}\circ\lambda_d)(b_j(U)c)
+           =\lambda_C(J_Ab_j(U)c)
+\]
+and obtain $s_{j,t}=\tau_j(U^t)$ for $0\le t<m$.
+Equation (BT1), followed by the coefficientwise relative trace, shows
+that these are the first $m$ Laurent coefficients of (BT4).
+Its denominator divides $\Delta$, for example by the adjugate of
+multiplication by $d(X)$ on $A(X)$.  That adjugate proves divisibility
+only; it is never formed.  Consequently the numerator is exactly
+\[
+ Q_j(X)=\namedop{pol}\!\left(
+       \Delta(X)\sum_{t=0}^{m-1}s_{j,t}X^{-t-1}\right).
+ \tag{BT6}\label{eq:trace-numerator164}
+\]
+Later Laurent coefficients contribute only strictly negative powers.
+The truncated product costs quasi-linear time in $Em\log p$.
+All asserted operations therefore satisfy (BT5).
+\end{proof}
+
+\begin{corollary}[Colliding simple supports]
+\label{cor:colliding-support164}
+Suppose $A$ is etale and every geometric specialization of $d$ is
+square-free, although distinct specializations may have common roots.
+Put $\delta=\namedop{rad}(\Delta)$.  Every rational trace (BT4)
+has only simple poles.  Thus $\Delta/\delta$ divides $Q_j$, and
+\[
+ \frac{Q_j}{\Delta}=\frac{\widetilde Q_j}{\delta},\qquad
+ \widetilde Q_j=Q_j/(\Delta/\delta).
+\]
+At a geometric root $x$ of $\delta$, the sum of all the individual
+residues is $\widetilde Q_j(x)/\delta'(x)$.
+No separation of the colliding supports is required.
+\end{corollary}
+\begin{proof}
+After a faithful scalar extension, the trace is a sum of proper
+rational functions whose denominators are square-free.  Such a sum
+has only simple poles, including when poles coincide or cancel.
+The numerator divisibility and residue formula follow; they descend
+because all polynomials used are defined over $k$.
+\end{proof}
+
+\begin{theorem}[Sharper batch divisor sum]
+\label{thm:batch-sum-trace164}
+Retain all inputs, factor exits and output guarantees of
+Theorem~\ref{v156:t2:batch-sum}.  In particular,
+$A=k[T]/P$ is the represented split square-free algebra of $M$ marks,
+and each effective divisor has degree $D_i\le D_0=O(qN)$ and an
+explicit weighted basis of degree $O(N)$.  In the active
+large-characteristic branch and on the retained triangular arithmetic
+foundations, its bit cost can be replaced by
+\[
+ O_\epsilon\!\left(Mq^\omega NE\log(2p)\,B^\epsilon\right).
+ \tag{BT7}\label{eq:batch-sum-trace164}
+\]
+Here $B$ dominates all original input parameters polynomially, as in
+the project, and subsidiary losses are chosen so their product is
+$B^\epsilon$.  For $M=N$ this is
+$O_\epsilon(q^\omega N^2E\log(2p)B^\epsilon)$, replacing
+$\widetilde O(qN^{\omega+1}E\log(2p))$.
+This changes the batch sum, not the complete bounded norm relation.
+\end{theorem}
+\begin{proof}
+Keep the original Hermite-stratum stage.  It supplies the monic
+characteristic polynomial $h_i$ of the base coordinate on each divisor,
+the square-free unramified support polynomial $d_i$, and the $q$
+proper numerators $p_{ij}$ such that
+\[
+ \frac{p_{ij}(X)}{d_i(X)}=\sum_x\frac{c_{ij}(x)}{X-x}.
+\]
+Their preparation costs $\widetilde O(Mq^\omega N)$ operations of
+$k$.  A nonuniform degree or failed component pivot takes the original
+proper-factor exit.  On the no-exit branch these polynomials are monic
+of common degrees, at most $D_0$, so they define fixed-depth monic
+quotients.  Degree-zero support is treated directly: $d_i=1$ has no
+unramified contribution.
+
+Apply Theorem~\ref{thm:rational-trace164} to $h_i$ to compute
+$H_*=\namedop{N}_{A/k}(h_i)$, without requiring $h_i$ to be
+square-free.  Apply it to $d_i$ and all $p_{ij}$ to compute
+$\Delta=\namedop{N}_{A/k}(d_i)$ and their rational traces.
+Corollary~\ref{cor:colliding-support164} recovers exactly the original
+summed moments on $\namedop{rad}(\Delta)$, even when supports
+collide.  This stage costs
+$O_\epsilon(qEMD_0\log(2p)B^\epsilon)$ bits and has only
+$O(qEMD_0)$ coefficient storage up to logarithmic factors.  It replaces
+the determinant, rational solve, and expanded-quotient contraction
+stage in the earlier proof.
+
+The rest of that proof is unchanged.  Multiplicity-level idempotents,
+Newton reconstruction of sheet factors, lifting and slotwise CRT cost
+$\widetilde O(qMD_0)$ operations.  Recovering the scalar ideal from
+the monic relation slots costs
+$\widetilde O(q^{\omega-1}(MD_0+q))$; its entries are reduced and
+the slot determinant degree is at most $MD_0$.  Uniform compression
+costs $\widetilde O(q^\omega(MD_0/q+N))$.  Since $D_0=O(qN)$,
+$M\ge1$ and $\omega>2$, all these costs, the original simultaneous
+preparation and the new trace stage are bounded by (BT7).
+
+For completeness the grid condition has not been hidden inside a
+field-operation claim.  The marked applications have $M=N$,
+$D_0=O(qN)$, $E\le qN$, and all individual triangular degrees are
+$O(n^2)$, even though the total prime-field rank can be $O(n^5)$.
+The outer power-projection volume is also $O(n^5)$.  Choosing its
+fixed digit parameter $\eta$ with $5\eta<2$ gives grid axes
+$O_\epsilon(n^{2+5\eta})$, supplied by $p>CB^4$ after the usual
+bounded-size convention.  Newton reconstruction needs $p>MD_0$,
+which is $O(n^3)$ here.  Extra retained outer split charts add a fixed
+number of levels and a fixed polynomial rank bound; reduce $\eta$
+accordingly.  No extension is built merely to provide the grids, and
+the represented outer coefficients are fully charged.
+\end{proof}
+
+
+\section{Covering-prime choice and full-energy normalization}
+\label{sec:energy-normalization164}
+
+The statements in this section use the retained source foundations and
+the active large-characteristic cutoff.  No analytic theorem is newly
+adopted.  Let $w=9/4$ denote the limiting retained matrix exponent,
+with arbitrarily small fixed losses understood.  Write $q$ for the
+prime degree of an outer node, $N$ for a composite degree to be split,
+and $a$ for its odd covering prime.  The letter $s$ remains reserved
+for the number of outer colors.  All fixed-depth coefficient ranks and
+extension degrees are charged as in the retained interfaces.
+
+\subsection{Choosing the covering prime from its entire multiplicity profile}
+
+\begin{lemma}[Freedom of covering-prime choice]
+\label{lem:cover-choice164}
+For an odd composite degree $N$, the marked geometric splitter may
+use any odd prime $a\mid N$.  Put
+\[
+ D=a^{v_a(N)},\qquad e=\namedop{ord}_a(p),\qquad E=eD,
+ \qquad W=e(a-e+1)(D-1)\le a^2D.
+\]
+With the revised scalar label and divisor-batch bounds, its one-proper-
+factor tariff has the following upper bound, with a subpower loss:
+\[
+ \bigl(N^2a^{\rho}D+aN^{(w+3)/2}\bigr)L+
+ \bigl(N^2a^3D+N^2a^4+a^4D\bigr)L^2,
+ \qquad \rho=2w+2.
+ \tag{164.1}\label{eq:cover-tariff164}
+\]
+Multiplication by the represented split coefficient-base rank is still
+required.  This is not a complete factoring or root-extraction tariff.
+\end{lemma}
+\begin{proof}
+The divisibility and rational-lifting theorems, terminal infinity
+nondivisibility, and intermediate-field schedule use $a\mid N$;
+being the least prime divisor was only the old driver's cost choice.
+The primary table contains every index $a\le n$.  The displayed
+weight is exactly Corollary~\ref{cor:weighted-fields112}.
+
+The norm row of Proposition~\ref{prop:profile158} is
+$a^{2w}N^2WL\le N^2a^{2w+2}DL$.  The sharper batch row from
+Theorem~\ref{thm:batch-sum-trace164} is $a^wN^2EL$.
+The revised marked adapted-output row is $a^{w+1}N^2EL$, and
+the scalar class/label work is $a^{w+1}NEL$.  Correcting leaves
+and the remaining one-$L$ root terms are smaller.  These all fit
+the first term in \eqref{eq:cover-tariff164}.  The original
+two-$L$ terms are $aeEN^2$, $a^2e^2N^2$, and $a^4D$;
+$e<a$ gives the three displayed bounds.
+
+For the first explicit linear division, retain the complete adapted
+output of Proposition~\ref{prop:first121}, including its original
+$N^{(w+1)/2}$ power-projection term per mark.  The first working
+field has degree at most $a$; after the $N$ marks this gives the
+separately displayed $aN^{(w+3)/2}L$ term.  The $a$-row matrix
+calculation and ideal output remain $\widetilde O(a^wN)$ and are
+covered by the principal lifting row.  For the cover choices used
+below, $a\le\sqrt N$; the extra projection term consequently has
+aggregate exponent at most $w/2+4=41/8$ over rank $q^2$.  We do not
+silently bound that term by the principal lifting row when $a$ is
+fixed and $N$ grows.
+\end{proof}
+
+\begin{lemma}[Exact multiplicity-profile minimization]
+\label{lem:prime-profile164}
+Let $N=\prod_i r_i^{v_i}$ have at least two distinct prime divisors
+and at least three prime factors counted with multiplicity.  For
+$\rho\ge3$ choose $a=r_j$ minimizing $r_i^{\rho+v_i}$ and put
+$D=a^{v_j}$.  Define
+\[
+ c(\rho)=\frac{(\rho+1)(\rho+2)}{3\rho+4},\qquad
+ \beta(\rho)=\frac{5(\rho+1)}{3\rho+4}.
+\]
+Then
+\[
+ a^\rho D\le N^{c(\rho)},\qquad
+ a^3D\le N^{\beta(\rho)},\qquad a^4\le N^{\beta(\rho)}.
+ \tag{164.2}\label{eq:prime-profile164}
+\]
+More precisely,
+\[
+ \min_i r_i^{\rho+v_i}
+ \le N^{\left(\sum_i v_i/(\rho+v_i)\right)^{-1}}.
+ \tag{164.3}\label{eq:multiplicity-profile164}
+\]
+These bounds concern the tariff, not lower bounds for actual inputs.
+\end{lemma}
+\begin{proof}
+If $M$ is the minimum in \eqref{eq:multiplicity-profile164}, then
+$r_i^{v_i}\ge M^{v_i/(\rho+v_i)}$; multiply these inequalities.
+The sum in its exponent is at least
+$2/(\rho+2)+1/(\rho+1)$.  Indeed if some multiplicity is at least
+two, retain that one and one other, and decrease them to $(2,1)$;
+the function $v/(\rho+v)$ is increasing.  Otherwise there are at
+least three multiplicities one, and the same lower bound holds.
+This proves the first assertion of \eqref{eq:prime-profile164}.
+
+Let the selected multiplicity be $v$ and set $x=\log a/\log N$.
+Minimality implies
+$(\rho+u)\log r_i\ge(\rho+v)\log a$ for every other
+multiplicity $u$.  Keeping one other prime shows, if $v\ge2$,
+\[
+ x\le\frac{\rho+1}{\rho+(\rho+2)v}.
+\]
+If $v=1$, the remaining multiplicities total at least two, and
+their sum of $u/(\rho+u)$ is at least $2/(\rho+2)$.  Thus
+$x\le(\rho+2)/(3\rho+4)$.  For $v\ge2$, the expression
+$(v+3)(\rho+1)/(\rho+(\rho+2)v)$ decreases with $v$, so its
+maximum is $\beta(\rho)$ at $v=2$.  For $v=1$ the corresponding
+value is $4(\rho+2)/(3\rho+4)\le\beta(\rho)$ since $\rho\ge3$.
+The bound for $a^4$ follows from the larger bound for $x$, namely
+the $v=1$ bound.  The shared-root term satisfies
+$a^4D\le N^2a^3D$ and needs no separate larger exponent.
+\end{proof}
+
+\begin{corollary}[Cheaper unseeded nonsemiprime calls]
+\label{cor:unseeded164}
+Odd mixed nonsemiprime degrees admit the supplied-table one-proper-
+factor tariff
+\[
+ \widetilde O_\epsilon
+ \left(N^{443/94+\epsilon}L+N^{169/47+\epsilon}L^2\right).
+\]
+In the aggregate rank-$q^2$ seed repairs and direct inner calls this
+becomes $q^{631/94+\epsilon}L+q^{263/47+\epsilon}L^2$.
+\end{corollary}
+\begin{proof}
+Use $\rho=13/2$, so $c(\rho)=255/94$ and
+$\beta(\rho)=75/47$, in Lemmas~\ref{lem:cover-choice164} and
+\ref{lem:prime-profile164}.  The selected-prime bounds also give
+$a\le\sqrt N$, so the separate first-division projection term has
+degree exponent at most $(w+4)/2=25/8$, below $443/94$.
+The prime is chosen exactly by comparing
+the integers $r_i^{13}D_i^2$.  Integer degree factorization and these
+fixed-power comparisons fit the tariff.  No field-polynomial
+factorization is used in making this choice.
+\end{proof}
+
+\subsection{Keeping the magnitude in the seed energy inequality}
+
+\begin{lemma}[Full-energy field-degree bound]
+\label{lem:seed-energy164}
+Retain the live homogeneous hard-seed policy of
+Theorem~\ref{thm:cleanup161}.  Suppose its current seed has degree
+$S=\pi\rho_0>q^\gamma$, with distinct primes
+$\pi,\rho_0>q^\alpha$, where
+\[
+ \gamma>1/2,\qquad \alpha>1/3,\qquad \alpha+\gamma>1.
+\]
+Let $N>q^\gamma$ be a nonhard mixed nonsemiprime target in the same
+source row.  Use its least prime $a$ as cover.  If
+$\gcd(N,S)=\pi$, then, writing $K=N/\pi$,
+\[
+ a\ne\pi,\quad a^2\le K,\quad D=a^{v_a(N)}\mid K,
+ \quad K<\sqrt{Nq^{1-\gamma}}\le q^{1-\gamma/2}.
+ \tag{164.4}\label{eq:one-seed-energy164}
+\]
+If both seed primes divide $N$, neither occurs twice, and the least
+prime lies outside $S$ with
+\[
+ a\le M=N/S<q^{1-\gamma},\qquad D\mid M.
+ \tag{164.5}\label{eq:both-seed-energy164}
+\]
+\end{lemma}
+\begin{proof}
+The target and seed cells are distinct.  Theorem~\ref{thm:energy160}
+gives the stronger statement
+\[
+ NS/\gcd(N,S)^2\le q-N.
+\]
+It first forces a common prime since $NS>q$.  In the one-prime case,
+if $a=\pi$ then all three prime factors counted with multiplicity
+are at least $\pi>q^\alpha$, impossible.  Hence $D\mid K$ and
+the at least two remaining factors give $a^2\le K$.
+The same energy inequality gives
+$\pi^2>Nq^{\gamma-1}$, proving \eqref{eq:one-seed-energy164}.
+This argument permits additional copies of $\pi$ in $N$.
+
+In the two-prime case an additional copy of either seed prime would
+make $N>q^{\gamma+\alpha}>q$.  The complement $M$ is nontrivial,
+since $N=S$ would already be hard, and is smaller than either seed
+prime.  Its least prime is consequently the least prime of $N$;
+its full primary power divides $M$.  This proves
+\eqref{eq:both-seed-energy164}.  In particular this case is not
+discarded as impossible: a small third prime is allowed.
+\end{proof}
+
+After the unchanged aggregate cleanup rank $q^{3-\gamma}$ is
+charged, the one-prime case of Lemma~\ref{lem:seed-energy164} has
+one-$L$ exponent
+\[
+ 6+\rho/2-(\rho+6)\gamma/4,
+ \tag{164.6}\label{eq:energy-leading164}
+\]
+and root exponents
+\[
+ 15/2-9\gamma/4,\qquad7-2\gamma,\qquad6-5\gamma/2.
+ \tag{164.7}\label{eq:energy-roots164}
+\]
+Indeed $a^\rho D\le K^{(\rho+2)/2}$, while
+$a^3D\le K^{5/2}$, $a^4\le K^2$, and $a^4D\le K^3$.
+The two-prime case has one-$L$ exponent
+$\rho+6-(\rho+2)\gamma$, root exponents $9-5\gamma$ for the
+first two terms, and $8-6\gamma$ for shared preparation.
+Nonhard semiprimes keep the exponents
+$5-\gamma+\alpha(\rho+1)$, $5-\gamma+4\alpha$, and
+$3-\gamma+5\alpha$.
+
+These are bounds for actual live seeds.  Repair a split seed by the
+original smaller-descendant policy and
+Corollary~\ref{cor:unseeded164}; its cumulative base rank remains
+$\widetilde O(q^2)$.  No old seed is retained as a fictitiously
+equitable union.  The original atom-count and matching-component
+potentials still give $O(s^2m/q^\gamma)$ large calls, each over
+rank $qm$, hence the stated aggregate $q^{3-\gamma}$.  No balanced
+large cut or permanent prime-avoidance mark is assumed.
+
+The first-division power-projection term is kept separate here as
+well.  With this larger aggregate rank its exponents are
+\[
+ 3-\gamma+(w+3)/2+(2-\gamma)/4,\quad
+ 4-2\gamma+(w+3)/2,\quad
+ 3-\gamma+(w+3)/2+\alpha
+\]
+in the one-prime, two-prime and semiprime cases, respectively.
+They are all at most $21/4$ at the actual and conditional thresholds
+below.  The $41/8$ bound is used only for rank-$q^2$ calls.
+
+\subsection{A stronger size bound in the outside triangle}
+
+\begin{lemma}[The triangle supplies its own larger modulus]
+\label{lem:triangle-size164}
+In the outside-triangle branch of Corollary~\ref{cor:triangle161},
+write its primes as $a<b<c$.  The exact equation
+$ab+ac-bc=1$ and the hard-degree condition $ab>q^\gamma$ imply
+\[
+ b<2a,\qquad a>q^{\gamma/2}/\sqrt2.
+\]
+Consequently the complete outside-triangle exclusion of
+Theorem~\ref{thm:squaregone162} needs only $\gamma>4/5$, in place
+of its old sufficient condition $2(1-\gamma)<\alpha$.
+The condition $\alpha>1/3$ for the support/CRT globalization is retained.
+\end{lemma}
+\begin{proof}
+The exact equation rewrites as $(b-a)(c-a)=a^2-1$.
+Since $0<b-a<c-a$, it gives $b-a<a$.  Thus
+$q^\gamma<ab<2a^2$.
+
+Use exactly the same signed integer matrices as in
+Theorem~\ref{thm:squaregone162}; their row bound is
+$R\le2q^{1-\gamma}+1$, while $|v|$ and the absolute trace are
+at most $q^{1-\gamma}$.  The congruence modulus is the smallest
+prime $a$, now bounded below as above.  The strict commutator
+condition $2R^2<a$ therefore follows for all sufficiently large $q$
+from $2(1-\gamma)<\gamma/2$, equivalently $\gamma>4/5$.
+The row and trace lifting conditions need only
+$1-\gamma<\gamma/2$, which is weaker.  All first-row, first-column
+and adjoint identities remain exact.  The negative-valency theorem
+again forces $s\le2$, and the retained prime-square outer-valency
+argument leaves only the bounded case $q=19$.
+The inside-triangle branch still uses Lemma~\ref{lem:converse162}.
+No new threshold is needed there.  Bounded nodes use the same fixed
+supplied-table fallback.
+\end{proof}
+
+\begin{theorem}[Universal supplied arithmetic of exponent $27/4$]
+\label{thm:arithmetic164}
+Retain the project's analytic, geometric, triangular arithmetic and
+matrix source foundations.  Complete supplied-table split arithmetic
+has the bit bound
+\[
+ \widetilde O_\epsilon
+ \left(n^{27/4+\epsilon}L+n^{519/92+\epsilon}L^2\right).
+ \tag{164.8}\label{eq:arithmetic164}
+\]
+With the retained horizontal-ray primary supplier and complementary
+characteristic branch, the complete source-relative bound is
+\[
+ O_\epsilon\!\left(B^\epsilon
+ [n^{27/4}L+n^{519/92}L^2+n^5L^4+B^4]\right).
+ \tag{164.9}\label{eq:complete164}
+\]
+Thus the universal fractional exponent improves to $27/4+\epsilon$;
+the strict universal integer remains seven.  For each fixed positive
+margin $\delta$, the strict fifth-power regime includes
+$1\le n\le L^{16/7-\delta}$, and the strict sixth-power regime
+includes $1\le n\le L^{20/3-\delta}$.
+\end{theorem}
+\begin{proof}
+Take $\alpha=17/50$, $\gamma=19/23$, and $\rho=13/2$.
+The strict inequalities $\alpha>1/3$, $\gamma>4/5$, and
+$\alpha+\gamma>1$ verify every new geometric hypothesis.
+The principal one-$L$ rows, with actual base ranks included, are
+\[
+\begin{array}{c|c}
+\text{medium descent}&27/4\\
+\text{large nonsemiprime, one seed prime}&1227/184\\
+\text{large nonsemiprime, both seed primes}&126/23\\
+\text{large semiprime}&3093/460\\
+\text{nonsemiprime seed/direct inner calls}&631/94\\
+\text{semiprime seed calls}&131/20\\
+\text{outer mixed calls}&27/4\\
+\text{outer nonsquare prime powers}&37/6\\
+\text{scalar composite calls}&25/4\\
+\text{retained small-root baseline}&47/8\\
+\text{inner closure}&21/4\\
+\text{outer closure and Berlekamp separation}&17/4\\
+\text{mask/equation construction}&5.
+\end{array}
+\]
+The medium row is $2+\gamma(w+7/2)$.  Outer mixed, nonsquare
+prime-power and scalar composite rows follow from the same retained
+rank counts with the prime-profile bounds; semiprimes and pure
+powers are treated separately, not by the mixed multiplicity formula.
+The explicit first-division remainder has exponent at most
+$w/2+4=41/8$ for rank-$q^2$ calls.  Its three separately charged
+seeded rows above are at most $21/4$ and also fit.
+
+The largest two-$L$ row is
+$15/2-9\gamma/4=519/92$.
+The unseeded nonsemiprime row $263/47$ is smaller; so are
+$7-2\gamma$, $6-5\gamma/2$, $9-5\gamma$, $8-6\gamma$,
+$5-\gamma+4\alpha$, $3-\gamma+5\alpha$,
+$4+4\alpha$, $2+4\gamma$, and the other retained global root
+rows, all at most five or $9/2$.
+The exact rational verification lists each row separately.
+
+The retained geometric normalization and complete square exclusion
+now apply by Lemma~\ref{lem:triangle-size164}.  Seed repairs keep
+their original halving potential.  The smaller-child root search and
+balanced complete-factor recursion apply separately to every monomial.
+Even degrees use Lemmas~\ref{lem:tournament109} and
+\ref{lem:update111} at cumulative cost $\widetilde O(n^2L^2)$;
+an even regular tournament is impossible, so no even Kummer cover is
+used.  The independent cutoff costs $B^{4+\epsilon}$.  This proves
+\eqref{eq:arithmetic164} and, after adding the retained primary table,
+\eqref{eq:complete164}.
+
+For $t=\log n/\log L$, take the maximum of
+$(27t/4+1)/(t+1)$, $(519t/92+2)/(t+1)$,
+$(5t+4)/(t+1)$ and $4$, with small sizes handled directly.
+The endpoints from the first row are $16/7$ for five and $20/3$
+for six.  The other rows have strict margins on the indicated
+fixed-margin bands.  Subsidiary losses are chosen within these
+positive margins.  No new analytic certification is asserted.
+\end{proof}
+
+\subsection{A sufficient complete relation interface for integer six}
+
+\begin{proposition}[Conditional integer-six target]
+\label{prop:relation-six164}
+Suppose the complete bounded affine relation of the retained norm
+construction can be solved in $\widetilde O_\epsilon(a^{w+\epsilon}N)$
+coefficient operations, with degree caps, infinity selection,
+active-coordinate recovery and tested factor exits unchanged.
+Keep the currently proved $\widetilde O(a^wN)$ compact preparation
+and adapted-divisor extraction; keep all ramification-root costs
+separate.  Then, on the same retained source foundations, complete
+factoring satisfies
+\[
+ O_\epsilon\!\left(B^\epsilon[
+ n^{1597/268}L+n^{13818/2479}L^2+n^5L^4+B^4]\right),
+\]
+and in particular strict universal integer six.  The relation
+algorithm in this hypothesis is not established here.
+\end{proposition}
+\begin{proof}
+The full per-target lifting cost now has exponent $\nu=w$; no
+preparation or extraction cost is deleted.  Put $\rho=\nu+2=17/4$.
+The new divisor batch costs $a^wN^2E$, hence at most
+$a^{w+1}DN^2$, below the leading $a^{\nu+2}DN^2$.
+The scalar class/label term $a^{w+1}NE$ has one fewer $N$ and
+also fits.  The first explicit division is covered as in
+Lemma~\ref{lem:cover-choice164}.  Thus all preceding profile and
+full-energy inequalities apply with this value of $\rho$.
+
+Choose $\gamma=2122/2479$ and $\alpha=17/50$.
+Here $c(\rho)=525/268$, and the medium row and direct-inner/seed
+row $4+c(\rho)$ both equal $1597/268<6$.
+Every large-cleanup row is smaller.  Outer mixed calls have exponent
+$45/8$, nonsquare prime powers $65/12$, scalar composite calls
+$41/8$, and the unchanged small-root baseline $47/8$.
+Closure remains $21/4$, rather than being assigned a hypothetical
+new matrix exponent.  The largest two-$L$ row is
+$15/2-9\gamma/4=13818/2479$; the seed row
+$4+\beta(17/4)=373/67$ is smaller by $17/2479$.
+The exact ledger checks every remaining global row.
+The complete prime-table and cutoff bounds are unchanged, proving
+the claim conditional on the stated complete relation contract.
+\end{proof}
+
+\paragraph{Scope of the new target.}
+Fast matrix application alone, a norm witness without adapted output,
+or an uncapped kernel basis does not meet
+Proposition~\ref{prop:relation-six164}.  In the same parameterization
+the direct-inner and seed row is below six if
+$c(\nu+2)<2$, equivalently
+$\nu<(\sqrt{33}-1)/2=2.372281\ldots$; the other revised rows have
+slack near this threshold.  The current full relation still has
+exponent $2w$, so this is a sharper research target and not an
+unconditional integer-six theorem.
+
+\paragraph{Verification.}
+Exact integer-power calculations verify the inequalities for 6025 odd mixed nonsemiprimes through
+ 30000 under each of the $\rho=13/2$, $\rho=17/4$ and $\rho=4$ policies, 112317
+finite multiplicity profiles, and all rational ledger rows.  These
+finite checks corroborate the proofs; they do not implement the
+complete fast geometric splitter, establish the hypothetical solver,
+or independently certify the retained deep source theorems.
+
+\clearpage\runningversion{References}\phantomsection\addcontentsline{toc}{section}{References}

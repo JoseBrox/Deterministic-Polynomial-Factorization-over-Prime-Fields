@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "If you use this work, please cite this repository. Cite the OpenAI preprint separately if you refer to the original construction."
+title: "Deterministic Polynomial Factorization over Prime Fields"
+type: software
+authors:
+  - name: "ChatGPT Astra"
+  - family-names: "Brox"
+    given-names: "Jose"
+repository-code: "https://github.com/JoseBrox/Deterministic-Polynomial-Factorization-over-Prime-Fields"
+license: CC-BY-4.0

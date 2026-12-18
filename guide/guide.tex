@@ -1,0 +1,278 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[margin=24mm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor,hyperref}
+\definecolor{ink}{HTML}{182B40}
+\definecolor{accent}{HTML}{176164}
+\hypersetup{colorlinks,linkcolor=accent,urlcolor=accent,
+ pdftitle={From factoring to finding roots},pdfsubject={A guide to deterministic polynomial factorization over prime fields}}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{7pt}
+\setlength{\emergencystretch}{2em}
+\newcommand{\F}{\mathbb F}
+\newcommand{\Z}{\mathbb Z}
+\newcommand{\Nm}{\mathrm{Nm}}
+\newcommand{\Tr}{\mathrm{Tr}}
+\newcommand{\ord}{\mathrm{ord}}
+\newcommand{\Div}{\mathrm{div}}
+\newcommand{\soft}{\widetilde O}
+\newcommand{\sectiontitle}[2]{\hypertarget{guide-#1}{}\section*{\textcolor{accent}{#1}\quad #2}}
+\newcommand{\smallhead}[1]{\par\textbf{#1}\quad}
+\newcommand{\contentslineguide}[2]{\textbf{#1}\hfill #2\par}
+\begin{document}
+{\color{accent}\sffamily\bfseries READER'S GUIDE\par}
+\vspace{2mm}
+{\color{ink}\huge\bfseries From factoring to finding roots\par}
+\vspace{2mm}
+{\large Deterministic polynomial factorization over prime fields\par}
+
+\sectiontitle{01}{What the theorem says}
+The input is a prime \(p\) in binary and a densely represented polynomial
+\(f\in\F_p[X]\). The output is its leading coefficient, all distinct monic
+irreducible factors, and their multiplicities. Constants and zero are dealt
+with separately. For nonconstant \(f\), put
+\[
+  n=\deg f,\qquad L=\lceil\log_2 p\rceil,\qquad B=20+(n+1)(L+1).
+\]
+Here \(B\) measures the input size in bits, not the number of field elements.
+
+\begin{center}
+\fcolorbox{accent}{accent!6}{\begin{minipage}{0.91\linewidth}
+\textbf{Complete deterministic bound under the stated hypotheses.}
+For each fixed \(\varepsilon>0\), the sequential bit cost is
+\[
+ O_\varepsilon\!\left(B^\varepsilon
+ \bigl[n^{27/4}L+n^{519/92}L^2+n^3L^4\bigr]\right).
+\]
+In the single variable \(B\) this gives \(O_\varepsilon(B^{27/4+\varepsilon})\),
+a strict seventh-power bound. It does not prove a sixth-power bound.
+\end{minipage}}
+\end{center}
+
+\smallhead{What is assumed?}
+The primary-field construction uses the stated CM Dedekind extended
+Riemann hypothesis and rational Dirichlet GRH. The proof also retains the
+project's geometric construction, the marked affine solver with its input,
+descent and verified-output conditions, the fixed-depth polynomial
+arithmetic interfaces, and the all-field matrix interface at limiting
+exponent \(9/4\). These qualifications apply to the complete bound.
+The elementary coefficient-pooling reduction below does not depend on
+these assumptions. See \href{../docs/ASSUMPTIONS.md}{Assumptions} for the
+precise scope.
+
+\smallhead{What is the central idea?}
+First turn factorization into the problem of finding the roots of
+\emph{one} polynomial already known to split. Then look for information
+that distinguishes some of its roots from others without naming them
+first. Nonuniform row counts can give a gcd; in the odd geometric routine,
+nonuniform labels at ramification points do the same job.
+
+\vfill
+\contentslineguide{\hyperlink{guide-02}{02\quad One pooled root problem}}{2}
+\contentslineguide{\hyperlink{guide-03}{03\quad Counts, gcds, and finding one root}}{3}
+\contentslineguide{\hyperlink{guide-04}{04\quad Why the odd-degree geometry gives a split}}{4}
+\contentslineguide{\hyperlink{guide-05}{05\quad What must be computed and paid for}}{5}
+\newpage
+
+\sectiontitle{02}{One pooled root problem}
+First use squarefree decomposition to record multiplicities, then split each
+squarefree part into blocks of common irreducible degree. These steps do not
+require factoring a block into irreducibles.
+
+Suppose \(H\) is a block with \(b\) irreducible factors of degree \(a\).
+Set \(A=\F_p[X]/(H)\) and let \(x\) be the class of \(X\). Compute
+\[
+   V(Z)=\prod_{j=0}^{a-1}\bigl(Z-x^{p^j}\bigr)\quad\text{in }A[Z].
+\]
+Modulo any irreducible \(g\mid H\), the factors on the right list its
+Frobenius orbit, so \(V\) equals \(g\) there. Thus the \(a\) nonleading
+coefficients of \(V\) are labels taking scalar values in \(\F_p\) on each
+component. Two different irreducibles have different coefficient vectors.
+
+\smallhead{Collect values without naming components.}
+For a label \(c\), the goal is its value polynomial:
+the squarefree product of \(Z-c(g)\) over the unknown components.
+When \(b<p\), compute its power sums by a weighted trace. The weight
+\(\theta=x^{a-1}/V'(x)\), with \(V'\) differentiated in \(Z\), has trace
+one on every component. Indeed, the coefficient of \(Z^{a-1}\) in the
+Lagrange interpolation of \(Z^{a-1}\) on the roots of \(g\) is one.
+So \(\Tr_{A/\F_p}(\theta c^j)=\sum_{g\mid H}c(g)^j\). Newton identities
+recover the multiset polynomial, and a derivative gcd removes repeated
+values. If \(b\ge p\), use the \(p\) possible scalars directly for this block.
+
+\smallhead{Pool and decode.}
+Take the monic lcm of all the value polynomials not already enumerated.
+It divides \(Z^p-Z\) and its degree is at most \(\sum_H ab\le n\).
+Find all its roots in one split-root problem. Route those values back to their
+labels. A gcd with \(c-v\) selects the components having value \(v\);
+intersect the partitions from all coefficient positions. A nonempty
+joint part contains exactly one irreducible. Finally restore multiplicities
+and the leading coefficient. The reduction and decoding cost
+\(\soft(n^2L^2)\) bits apart from the split-root search, with \(\soft\) suppressing logarithmic factors.
+
+\smallhead{Example over \(\F_5\).}
+Take \(f=(X-1)(X^2+2)\); \(X^2+2\) is irreducible since \(3\) is not
+a square. In the actual algorithm these factors are not yet named.
+Distinct-degree decomposition here gives blocks of degrees \(1\) and \(2\).
+In the quadratic block, \(x^2=3\) gives \(x^5=-x\), hence
+\[
+ (Z-x)(Z-x^5)=Z^2+2.
+\]
+The labels of this block are \(0,2\); the linear block contributes \(4\).
+The pooled polynomial is \(Z(Z-2)(Z-4)\). The known label values
+are sent back to their originating blocks, not interpreted as roots of
+the original \(f\). In a block with several irreducibles of the same
+degree, it is the joint coefficient vector that separates them.
+\newpage
+
+\sectiontitle{03}{Counts, gcds, and finding one root}
+The remaining polynomial \(F\) is monic, squarefree, and split over
+\(\F_p\), of some degree \(N\le n\). It is represented by coefficients.
+Writing its roots as \(x_1,\ldots,x_N\) explains the proof, but the
+algorithm need not know them. The algebra \(\F_p[T]/(F)\) represents
+one scalar value at each root without listing the roots.
+
+\smallhead{The gcd readout.}
+If \(u(T)\) is a represented label and \(\nu\) is a possible value,
+then \(\gcd(F,u-\nu)\) selects just the roots labelled \(\nu\).
+For a verified nonscalar label, a nonempty proper value fibre gives a
+proper factor. This is the final step of both the combinatorial and
+geometric routines.
+
+\smallhead{Orientation and row counts.}
+The supplied binary primary data give a rule choosing one of \(x\to y\)
+and \(y\to x\) for each pair of distinct roots. This is a
+\emph{tournament}; it can be represented in the corresponding finite
+product algebra. A componentwise trace counts outgoing neighbours.
+If the counts vary, a tested count threshold gives a proper gcd.
+If the counts are constant, they equal \((N-1)/2\);
+thus this case can occur only for odd \(N\).
+
+\smallhead{Why the one-root and proper-factor tasks both appear.}
+Repeated proper splits, keeping only the smaller factor, find a single
+root with degrees bounded by \(N,N/2,N/4,\ldots\).
+For a polynomial degree cost, that single-root search is a geometric
+series. Once a root of a regular tournament is found, the other roots
+divide into its incoming and outgoing groups of equal size.
+The priced driver uses balanced recursion at these expensive nodes
+and charges other refinements separately. One should not infer the
+complete bound by calling an arbitrary splitter \(N-1\) times at full
+degree.
+
+\smallhead{Small illustration over \(\F_7\).}
+Direct \(u\to v\) when \(v-u\) is one of \(1,2,4\), the nonzero squares
+modulo \(7\). This defines an orientation because \(-1\) is not a square.
+For \(F=X(X-1)(X-2)\), the outgoing counts at \(0,1,2\) are \(2,1,0\).
+Their interpolating polynomial is \(2-T\). Its zero-count gcd is
+\(\gcd(F,2-T)=X-2\). But the roots \(0,1,3\) form the cycle
+\(0\to1\to3\to0\): all counts are one, so this test finds no factor.
+That is precisely the type of obstruction for which another source of
+labels is needed. This example illustrates the count test, not a run of
+the complete large-characteristic driver.
+\newpage
+
+\sectiontitle{04}{Why the odd-degree geometry gives a split}
+In a geometric call choose an eligible odd prime \(q\mid N\), with
+\(q\ne p\), and a working constant field \(K\) containing a primitive
+\(q\)th root \(\zeta\). The smooth projective curve with equation
+\(Y^q=F(X)\) covers the \(X\)-line. Each old root gives one ramification
+point \(P_i=(x_i,0)\), and there are \(q\) split points at infinity.
+Let \(\sigma\) be the deck action induced by \(Y\mapsto\zeta Y\), and
+\(\lambda=1-\sigma\).
+
+\smallhead{A starting class at every mark.}
+Let \(J\) be the degree-zero divisor class group over an algebraic closure,
+and \(\Lambda\) the lattice of degree-zero divisors supported at infinity.
+Write \([D]\) for a divisor class and \(e_\infty=(\sigma-1)\infty_0\).
+The fixed point \(P_i\) gives
+\[
+ \lambda[P_i-\infty_0]=[e_\infty].
+\]
+The sum of deck operators annihilates both \(J\) and \(\Lambda\);
+on \(J\) this is pullback of a degree-zero divisor class on the
+projective line. The lattice \(\Lambda\) is a free rank-one module over
+the cyclotomic integer ring for this action, generated by \(e_\infty\).
+In this ring \(q=U\lambda^{q-1}\) for a unit \(U\).
+
+\smallhead{Divide at the marks, then sum once.}
+Set \(r=v_q(N)\) and \(m=1+(q-1)r\).
+Obtain successive \(\lambda\)-preimages of the marked classes up to depth
+\(m\). All marks can be handled in the algebra \(K[T]/(F)\), with
+the necessary constant fields supplied at each stage. The class used
+for separation is one \emph{scalar} sum \(a_m\), not the separate
+answers in the mark algebra. It satisfies
+\[
+ \lambda^m a_m=[Ne_\infty].
+\]
+The lower classes \(a_t\) are recovered by applying \(\lambda\).
+At level \(t\), compare \(\lambda a_t\) to \([W_t]\), where the integral
+infinity divisor \(W_t\) satisfies \(\lambda^{t-1}W_t=Ne_\infty\).
+
+\smallhead{Why some test has unequal labels.}
+The first comparison holds, and the comparisons that hold form an
+initial segment. When a comparison holds, a principal function for
+\(\lambda D-W_t\), with \([D]=a_t\), gives labels at the \(P_i\).
+Its norm is constant; after scalar normalization its value at a
+ramified point is a \(q\)th root of unity. The label combines the
+root-of-unity digit with \(v_{P_i}(D)\) modulo \(q\).
+The ramification-label lemma says that equal labels force the equality
+to come from an \emph{integral} infinity divisor one level deeper.
+But \(W_m=(N/q^r)U^r e_\infty\) is not in \(\lambda\Lambda\).
+Thus the last comparison that holds has unequal labels. These give a
+proper gcd in the original root algebra; the digits are represented and
+checked, not read from a list of the old roots.
+\newpage
+
+\sectiontitle{05}{What must be computed and paid for}
+\smallhead{The work behind a division.}
+Surjectivity of \(\lambda\) on the geometric class group is not an
+algorithm over the input field. For a represented divisor \(D\),
+the procedure forms a norm target \(G\) from its pushforward to the
+\(X\)-line. In the prescribed field it solves the cyclic equation
+\[
+    \Nm(h)= G,\qquad \Nm(h)=\prod_{j=0}^{q-1}\sigma^j(h).
+\]
+The recovered \(\Div(h)\) is subtracted from \(D\). The resulting
+sum-zero divisor on deck orbits gives a \(\lambda\)-preimage, with
+normalization and reduction to a bounded representative.
+The proof of the solver includes the local ramification conditions and
+the constraints at infinity. Dropping the infinity caps or counting an
+arbitrary raw norm solution as the required marked output is not valid.
+The handoff back to the prime field is likewise part of the proof.
+
+\smallhead{Three different costs.}
+The normalized split driver and marked norm computations are charged in
+the \(n^{27/4}L\) row; the separate \(n^{519/92}L^2\) row keeps the
+two-logarithm work of the arithmetic ledger, including branch-root
+work. The \(n^3L^4\) row accounts for shared auxiliary primary setup
+and bounds the required small-characteristic complement. Primary data
+include explicit fields and generators of the relevant prime-primary
+subgroups of the multiplicative groups. The schedule buys the needed
+entries and their dependencies, then caches them. Treating every
+field, norm, or branch digit as supplied would give a different claim.
+In particular, \(e_q=\ord_q(p)\) is the degree of the first constant
+field containing \(\zeta\). The driver charges the actual field degrees
+of the division steps; existence over a larger field alone would not
+justify doing arithmetic in the smaller one.
+
+\smallhead{Why the single-variable exponent is \(27/4\).}
+As \(B\) is comparable to \(nL\) for nonconstant inputs,
+\(n^{27/4}L\) is bounded by a constant times \(B^{27/4}\).
+The other rows have single-variable exponents at most \(519/92\)
+and \(4\), respectively. The improved setup row changes the
+two-parameter invoice, not the hardest degree-dominated exponent.
+The difficult remaining schedule includes near-balanced semiprime
+degrees; local shortcuts on selected covers do not bound that whole
+schedule.
+
+\smallhead{Reading the proofs.}
+Start with the opening theorem and coefficient pooling in the
+\href{../paper/main.pdf}{main paper}. The geometric steps above point
+to the ramification-label lemma, the scalar separation theorem,
+the direct marked norm-section theorem and the odd splitting
+procedure. The normalized arithmetic ledger is the place to check
+the first two rows. For the primary-setup refinement and the exact
+scope of the bound, see the proof material under \texttt{paper/} and
+\href{../docs/ASSUMPTIONS.md}{Assumptions}; for differently scoped
+bounds see \href{../Variants/variants.tex}{Variants}.
+\end{document}

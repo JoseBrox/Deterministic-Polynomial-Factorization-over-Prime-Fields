@@ -1,0 +1,18 @@
+\section{The complete driver and proof dependencies}\label{sec:technical-companion}
+The proof has two parts. The technical companion proves the retained norm and recursion estimates and enumerates the primary requests made on the resulting trajectory. Section~\ref{sec:primary-setup} here replaces only the price of constructing those entries. Throughout, the degree $n$ counts the input degree, not the degree of a chosen norm cover.
+
+\begin{enumerate}
+\item \textbf{Scalar reduction.} Apply squarefree and distinct-degree decompositions, retaining multiplicities. On a squarefree degree-$d$ component, use the fixed algebra of Frobenius and its represented field trace to separate distinct irreducible factors. The scalar reduction and verified pullback are described in the companion's sections on coefficient pooling, the Berlekamp algebra, and complete split factorization. The small-characteristic alternative, with the original cutoff $p\le C B^4$, uses the pooled scalar branch.
+\item \textbf{Marked norm division and descent.} The large-characteristic driver keeps the actual marked base and its split strata, works over the specified constant fields, and solves an affine polynomial system with its finite and infinity caps. The selected rank-one output is converted back to the marked divisor class and used for genuine separation. The companion retains effective divisor arithmetic, the affine norm construction, the local norm tests, the rationality field schedule, and the original descent and output checks.
+\item \textbf{Cost over recursion.} The energy normalization for a live seed of degree $S$ and target degree $N$ at a prime node $Q$ uses
+\[
+        NS/\gcd(N,S)^2\le Q-N.
+\]
+For an unseeded odd mixed degree, minimize $a^{13}D_a^2$ over primes $a\mid N$, with $D_a=a^{v_a(N)}$. At the normalized parameters $\alpha=17/50$, $\gamma=19/23$, the retained first row is $n^{27/4}L$ and the largest second row is $n^{15/2-9\gamma/4}L^2=n^{519/92}L^2$. The companion's theorem on the two-variable evaluation of the driver derives these rows using the same actual ranks and recursive restrictions; the change in primary supply neither reorders nor removes any norm call.
+\end{enumerate}
+
+\paragraph{Scope of the additive upgrade.}
+The scalar pooling branch handles all characteristics outside the large-characteristic test; the upgrade handles every primary index the original trajectory actually requests in the other branch. It does not pay for arbitrary new indices introduced by optional procedures. It also does not absorb either one- or two-logarithm arithmetic row into the primary setup term. In particular the near-balanced odd semiprime norm row remains the degree bottleneck. A proposed $631/94+\varepsilon$ comparison in the companion is a sufficient target for a faster retained norm, not an achieved universal theorem.
+
+\paragraph{Analytic and algorithmic inputs.}
+The CM Dedekind ERH input is the CM consequence of the cited AxiomMath theorem; the nonresidue and rational split-prime estimates take rational Dirichlet GRH. This proof neither assumes nor verifies the stronger all-number-field ERH. The retained matrix interface uses an all-field arithmetic exponent and the finite-template uniform specialization in the technical companion; neither a complex-only bound nor an arbitrary unit pivot over a product ring would be an adequate substitute. The comparison with a Hecke zero-free-strip fallback uses different hypotheses and is not repriced here.

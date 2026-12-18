@@ -1,0 +1,309 @@
+\documentclass[10pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage[hidelinks]{hyperref}
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}[theorem]{Proposition}
+\newcommand{\Fp}{\mathbb F_p}
+\newcommand{\softO}{\widetilde O}
+\newcommand{\ord}{\mathrm{ord}}
+\newcommand{\rad}{\mathrm{rad}}
+\title{Variants for Deterministic Polynomial Factorization over Prime Fields}
+\author{}
+\date{}
+\begin{document}
+\maketitle
+\begin{abstract}
+We distinguish a direct unconditional algorithm for small characteristic
+from two uses of the general conditional algorithm: a reduced primary-setup
+charge and an exact test for choosing the covering prime on a designated
+semiprime call. An additional splitting test applies to inputs accompanied
+by a verified two-power identity. None of the restricted tests is presented
+as a reduction of the general worst-case exponent.
+\end{abstract}
+
+\section{Conventions}
+The input is a dense polynomial over a prime field, with the prime
+given in binary. Write $n$ for its degree,
+$L=\lceil\log_2 p\rceil$, and $B=20+(n+1)(L+1)$.
+Time is measured in sequential bit operations; $\softO$ suppresses
+powers of logarithms in the represented sizes. Factorization returns the
+scalar leading coefficient, the monic irreducible factors and their
+multiplicities. The zero polynomial is reported separately. Standard
+fast univariate multiplication, division, gcd and multipoint evaluation
+may be implemented by ordered polynomial and product-tree traversals.
+In particular a monic quotient of degree $b$ over $\Fp$ has arithmetic
+cost $\softO(bL)$ per ring operation. No random field elements or scalar
+roots are assumed supplied below.
+
+\section{Unconditional: additive buckets}
+The procedure below trades search in the whole field for a single
+square-root-sized grid. It uses no multiplicative group information.
+
+\begin{proposition}[Scalar bucket splitting]\label{prop:bucket}
+Given a monic split square-free $D\in\Fp[Y]$ of degree $b\ge1$, its roots
+can be listed deterministically in $\softO((b+1)\sqrt p\,L)$ bits.
+\end{proposition}
+\begin{proof}
+Put $h=\lceil\sqrt p\rceil$, $u=\lfloor p/h\rfloor$, and
+$P(Z)=\prod_{0\le a<h}(Z-a)$. In $A=\Fp[Y]/(D)$ form
+$P(Y-hT)$ by a Taylor shift. The usual reverse-factorial convolution
+uses only factorials up to $h$, so this step is valid when $h<p$.
+(The prime $2$ can be handled directly.)
+Evaluate this polynomial at the field elements $0,1,\ldots,u-1$
+using a remainder tree over $A$. All evaluating divisors are monic;
+this requires no inversions in $A$. The gcd of $D$ with a resulting
+coefficient representative is precisely the product of the linear
+factors in that complete interval. The intervals, interpreted as ordinary
+integer representatives, do not wrap modulo $p$.
+The remaining interval $[uh,p)$ has fewer than $h$ elements:
+form its product in $\Fp[Y]$ and take one gcd with $D$.
+
+There are at most $b$ nonempty buckets. For each bucket polynomial
+of degree $b_j$ evaluate it at its at most $h$ public scalars over
+$\Fp$. A zero is an actual root, and all roots in the bucket are found.
+The sum of these evaluation charges is
+$\softO((b+bh)L)$. Building the first product and doing the shift and
+evaluation costs $\softO((b+1)hL)$, and the $u+1$ gcd tests have
+the same bound. The gcds can also be used as factors without listing
+the roots.
+\end{proof}
+
+\begin{theorem}[An elementary complete algorithm]\label{thm:small}
+For every prime $p$, complete factorization is deterministic and
+unconditional in
+\[
+  \softO\bigl(n^2L^2+n^2\sqrt p\,L\bigr)
+\]
+bits for $n\ge1$. In particular for every fixed $0\le a<2$ this
+gives a strict subcubic bound in dense input size on $p\le n^a$.
+\end{theorem}
+\begin{proof}
+First perform square-free factorization, extracting actual $p$-th
+powers when a derivative vanishes. The extraction retains only
+exponents divisible by $p$ and leaves coefficients unchanged, so
+the recursive degrees contract by a factor $p$. Next perform
+distinct-degree factorization with iterated Frobenius powers and gcds
+with $X^{p^j}-X$. Up to $n$ modular $p$-powers are enough;
+each power on degree at most $n$ costs $\softO(nL^2)$.
+The elementary gcd and exact-division loops, even without faster
+distinct-degree factoring, fit $\softO(n^2L^2)$.
+
+On a square-free block $H$ of degree $m$ whose irreducibles all have
+degree $d$, work in $A_H=\Fp[X]/(H)$ and form
+\[
+  \prod_{j=0}^{d-1}(U-X^{p^j})\in A_H[U].
+\]
+The terms require $d-1$ modular powers; a product tree computes all
+coefficients in $\softO(mdL)$ additional bits. Modulo each irreducible
+factor of $H$, this polynomial is exactly that monic factor, with $U$
+in place of $X$. Its coefficients are therefore scalar in every
+component, despite the quotient itself not being split over $\Fp$.
+
+For each of the $d$ non-leading coefficients $c(X)$, refine the
+current blocks as follows. In an owner quotient of degree $m'$
+compute the same $u$ complete bucket evaluations as in the
+proposition, substituting $c(X)$ for $Y$, and use gcds with the owner
+polynomial. This still tests exactly where the scalar coefficient lies
+in each bucket. Inside a nonempty bucket, test all of its at most $h$
+scalar labels by gcds with $c(X)-a$. This costs $\softO(m'hL)$
+summed over the bucket degrees; polynomial remainders for the
+restrictions can be obtained by a product and remainder tree.
+Every stage partitions the current owner into disjoint factors, so the
+sum of all owner degrees for one coefficient stays $m$.
+After all coefficients have been used, two irreducibles cannot remain
+in one owner: they have different coefficient vectors. Finally
+$\sum md\le n^2$ over all the distinct-degree blocks, including the
+blocks from square-free factorization. The saved multiplicities then
+give the requested answer. For $p\le n^a$, logarithmic factors are
+absorbed by an arbitrarily small fixed power of $B$ and
+$2+a/2<3$.
+\end{proof}
+
+\subsection{Pooling improves the unconditional search term}
+\begin{theorem}[One scalar search]\label{thm:pooled}
+Prime-field factorization has unconditional deterministic bit cost
+\[
+  \softO\bigl(n^2L^2+\sqrt{np}\,L\bigr).
+\]
+Thus, for fixed $\delta>0$ and $k\in\{3,4,5,6\}$, the algorithm
+gives strict $k$ on $p\le n^{2k-1-\delta}$, whenever that band
+contains input primes.
+\end{theorem}
+\begin{proof}
+Use the same orbit coefficients as in Theorem~\ref{thm:small}.
+In a block $H$ of degree $m=db$ (with $b$ irreducibles), directly
+enumerate field labels if $p\le b$, at cost $\softO(mdbL)$.
+Otherwise let $x=X\bmod H$, let $V(U)$ be the orbit polynomial,
+and set $\theta=x^{d-1}/V'(x)$ in the quotient. The denominator
+is invertible by separability. For each degree-$d$ component, Lagrange
+interpolation of $U^{d-1}$ at its conjugate roots shows that the
+component field trace of $\theta$ is $1$: compare the leading
+coefficient on each side. This does not divide by $d$.
+
+For an orbit coefficient $c$, the ordinary trace on $A_H$ of
+multiplication by $\theta c^j$ is consequently the sum of the $j$th
+powers of $c$ over the $b$ irreducible components, for
+$1\le j\le b$. To compute this trace on $\theta c^j$, multiply
+its representative by $H'$ modulo $H$, then take the
+$X^{m-1}$ coefficient, again by leading-coefficient interpolation.
+Power accumulation, these traces, Newton's identities (since
+$b<p$), and a gcd with the derivative give the monic square-free
+polynomial of actual $c$-values in $\softO(mbL)$ per coefficient.
+All value multiplicities before removing repetitions are at most
+$b<p$. The monic lcm of all resulting value polynomials divides
+$Y^p-Y$ and has degree $t\le\sum_H db\le n$, because a block
+contributes at most $db$ labels counted with repetitions.
+
+To solve the one pooled scalar problem, write its polynomial as $g$.
+If $t=0$ there is nothing to search; if $t=p$ list the field.
+Otherwise put $h=\lceil\sqrt{p/t}\rceil$. Form
+$\prod_{0\le j<h}g(Y+j)$, and evaluate it at the starts of the
+complete length-$h$ intervals. The shifts are fast since $t<p$,
+and the product/evaluation charge is $\softO((th+p/h)L)$.
+A hit identifies a block containing a root. There are at most
+$t$ hit complete blocks, so evaluate $g$ on the at most $th$
+points in those blocks and on the one incomplete interval.
+This identifies all roots in $\softO(\sqrt{tp}\,L)$ bits with no
+wraparound. The special case $t=p$ has the same bound.
+
+Route the scalar list back to each label by multipoint evaluation
+of the appropriate value polynomial on that list; at most $n$
+polynomials of total degree at most $n$ are involved. A value
+polynomial for a coefficient of a block of degree $m=db$
+receives at most $b$ genuine values, so the subsequent owner gcds
+fit $\softO(mdbL)$ per block, even with a separate pass for each
+genuine value. All these terms sum to $\softO(n^2L)$; the
+orbit and decomposition preprocessing fits $\softO(n^2L^2)$
+as before. This proves the claimed total and the strict bounds.
+\end{proof}
+
+\section{Under the general algorithm's hypotheses}
+This section retains the geometric driver, marked affine solver,
+fixed-depth arithmetic and all-field matrix interface at limiting
+exponent $9/4$, together with CM Dedekind ERH and rational
+Dirichlet GRH, exactly as specified in the main theorem of
+\cite{brox} and its primary-setup companion \cite{companion}.
+In particular the use of these sources is not an unconditional
+implementation of their inputs.
+
+\subsection{Cubic degree charge for the primary setup}
+The complete cost, with the improved setup from \cite{companion}, is
+\[
+ O_\varepsilon\!\left(B^\varepsilon
+    [n^{27/4}L+n^{519/92}L^2+n^3L^4]\right).
+\]
+Here is how the primary charge enters. A primary entry at prime
+index $r$ costs $O_\varepsilon(B^\varepsilon r^3L^4)$ after
+a shared setup and recursively required smaller entries. The entry
+includes an actual field model and scalar-order verifications.
+The two changes accounting for this price are selection of a
+single nonzero cyclotomic frequency before constructing its
+projector, and remainder-tree reduction of the fixed witnesses
+before scanning auxiliary conductors. In the cyclotomic step
+the scalar root is still found and charged; the residue-ring
+pretests on the conductors do not name a generator at every rejection.
+The hard ray construction and its analytic existence hypotheses are
+the ones specified in \cite{companion}.
+
+For completeness the summation is as follows. The full low-index table
+through $5\lceil\sqrt n\rceil+4$ has sum of cubes $O(n^2)$.
+A larger prime index $r$ has at most one prime divisor of $r-1$
+above that cutoff, since the product of two such primes exceeds $n$;
+a high predecessor is less than $r/2$. Consequently a dependency
+chain costs at most $(8/7)r^3$ in cube units, and a built entry is
+cached. The disjoint prime-node degrees have sum at most $n$ at each
+charged depth of the driver, so the cubes sum to at most $n^3$ per
+depth. The shared cost fits this bound. This is a replacement for the
+setup term only: in particular the general worst-case $B$ exponent
+remains $27/4+\varepsilon$.
+
+\subsection{A measured two-cover test}
+The following test applies to the designated square-free outer
+semiprime call of \cite{brox}, of degree $N=ab\le Q$, where $a<b$ are
+primes, $Q$ is the outer degree, and both marked cover presentations
+are valid for this call. For each cover $\ell\in\{a,b\}$ with
+$\ell\ne p$, put
+\[
+  e_\ell=\ord_\ell(p),\qquad
+  W_\ell=e_\ell(\ell-e_\ell+1)(\ell-1).
+\]
+The first log row at coefficient rank $M$ is
+$\softO(MN^2\ell^{2\omega}W_\ell L)$.
+Thus, if
+\begin{equation}\label{eq:gate}
+ N^{188}\ell^{423}W_\ell^{94}\le (QL)^{537},
+\end{equation}
+that row is within $O_\varepsilon((QL)^{631/94+\varepsilon})$
+when $M=O(Q)$ up to polylogarithmic factors, with a small fixed
+matrix loss. Indeed at limiting $\omega=9/4$, raising the claimed
+row inequality to the $94$th power and cancelling $(QL)^{94}$
+gives exactly \eqref{eq:gate}. For a coefficient-rank sum instead of
+one rank, the comparison is linear in each actual $M$; the same
+estimate applies if their sum is $\softO(Q)$ and the test succeeds
+for each row. This is a test of the stated row. It does not substitute
+for pricing setup, other rows, or failed procedures.
+
+One can compute $e_\ell$ by successive multiplication of $p\bmod\ell$
+until $1$ is reached, using fewer than $\ell$ products at $O(\log\ell)$
+bit precision plus the initial remainder of $p$. The powers in
+\eqref{eq:gate} have fixed exponents and can be compared over the
+integers. Consequently both affordability tests can be run before
+either marked solve, and the cheaper eligible cover can be chosen
+without buying both high-field computations. If neither passes, this
+test gives no new bound or cut; the original fallback is retained.
+The hypothesis that both marked presentations are valid is geometric,
+not a consequence of the two integer orders.
+
+\section{A certified structured cut}
+Some useful alternatives take a certificate as input. The following
+one merely checks that certificate and returns a factor; it does not
+assume a supplier exists for arbitrary inputs.
+
+\begin{proposition}[Two-power certificate]
+Let $F\in\Fp[X]$ be monic square-free of degree $N>1$, let
+$q\ne p$ be prime, and suppose polynomials $P,R,S\in\Fp[X]$,
+$S\ne0$, and $\alpha\in\Fp^*$ satisfy
+\[
+ FS^q=\alpha(P^q-R^q),\qquad \gcd(R,F)=1.
+\]
+Let $G\mid F$ be the current monic eligible divisor. If $G$ is
+physically split, $\xi\in\Fp$ is a supplied element of order $q$,
+$P/R$ is nonconstant, and $\deg G>d=\max(\deg P,\deg R)$,
+then there is a proper factor of $G$ among the gcds
+$\gcd(G,P-\xi^jR)$, $0\le j<q$.
+With explicit dense certificate height at most $D$, including $N$,
+verification and this scan take $\softO(qDL)$ bits.
+If just $\gcd(G,P-R)$ is already proper, no $\xi$ is required.
+\end{proposition}
+\begin{proof}
+At every root $x$ of $G$, $P(x)^q=R(x)^q$ and $R(x)\ne0$.
+Exactly one of the $q$ linear phase factors therefore vanishes.
+Each $P-\xi^jR$ is a nonzero polynomial of degree at most $d$,
+so no one phase contains all the $\deg G>d$ roots. A nonempty
+phase gcd is thus proper. The powers used to verify the identity
+have degree at most $(q+1)D$ and are formed by squaring and
+multiplication; the scalar and gcd checks fit the same bill.
+If no phase group is purchased, the phase-one gcd can simply
+be calculated and accepted only if it is proper. No step infers
+a proper factor from a failed certificate.
+\end{proof}
+
+The unconditional small-characteristic algorithm, the conditional
+setup improvement, the per-call affordability test, and the
+certificate-based cut have different input promises. In particular
+neither the semiprime test nor the two-power certificate proves
+that every call at the general worst-case bound can be replaced.
+
+\begin{thebibliography}{9}
+\bibitem{brox}
+\href{../paper/main.pdf}{\emph{Deterministic Polynomial Factorization over Prime Fields:
+A sequential bit bound with cubic-degree primary setup}}.
+Main theorem and the sections on marked field cost and the first
+fractional target. Accompanying paper in this release.
+\bibitem{companion}
+\emph{Primary construction and cubic setup}.
+The primary-setup section and its companion proofs in \cite{brox}.
+See also \href{../docs/ASSUMPTIONS.md}{Assumptions}.
+\end{thebibliography}
+\end{document}

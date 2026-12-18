@@ -1,0 +1,68 @@
+[
+  {
+    "path": "code/canonical/check_covering_prime_normalization.py",
+    "sha256": "223ee3035311bd1e6bbc0106df345572afd31eeefae640c9e997c54ca6cf89a9",
+    "interpreter": "python3",
+    "stdout": "{\n  \"selectors\": [\n    {\n      \"s\": \"13/2\",\n      \"limit\": 30000,\n      \"mixed_nonsemiprimes\": 6025,\n      \"selected_prime_not_least\": 37,\n      \"c\": \"255/94\",\n      \"root_beta\": \"75/47\"\n    },\n    {\n      \"s\": \"17/4\",\n      \"limit\": 30000,\n      \"mixed_nonsemiprimes\": 6025,\n      \"selected_prime_not_least\": 68,\n      \"c\": \"525/268\",\n      \"root_beta\": \"105/67\"\n    },\n    {\n      \"s\": \"4\",\n      \"limit\": 30000,\n      \"mixed_nonsemiprimes\": 6025,\n      \"selected_prime_not_least\": 75,\n      \"c\": \"15/8\",\n      \"root_beta\": \"25/16\"\n    }\n  ],\n  \"multiplicity_patterns\": 112317,\n  \"current_ledger\": {\n    \"s\": \"13/2\",\n    \"alpha\": \"17/47\",\n    \"gamma\": \"358/423\",\n    \"A\": \"5809/846\",\n    \"D\": \"2432/423\",\n    \"L_rows\": {\n      \"medium\": \"5809/846\",\n      \"large_nonsemiprime\": \"5809/846\",\n      \"large_semiprime\": \"5809/846\",\n      \"outer_mixed\": \"27/4\",\n      \"outer_nonsquare_prime_power\": \"37/6\",\n      \"inner_nonsemiprime\": \"631/94\",\n      \"scalar_composite\": \"25/4\",\n      \"first_division_projection\": \"41/8\",\n      \"small_root_baseline\": \"47/8\",\n      \"inner_closure\": \"21/4\",\n      \"outer_closure\": \"17/4\",\n      \"mask_and_equation\": \"5\",\n      \"Berlekamp\": \"17/4\",\n      \"cutoff\": \"4\"\n    },\n    \"L2_rows\": {\n      \"large_nonsemiprime_roots\": \"2432/423\",\n      \"large_semiprime_roots\": \"2369/423\",\n      \"medium_roots\": \"2278/423\",\n      \"small_roots\": \"5\",\n      \"outer_mixed_roots\": \"5\",\n      \"outer_nonsquare_prime_power_roots\": \"5\",\n      \"inner_nonsemiprime_roots\": \"263/47\",\n      \"scalar_composite_roots\": \"9/2\",\n      \"mask_and_moving\": \"4\"\n    }\n  },\n  \"conditional_complete_lift_ledger\": {\n    \"s\": \"4\",\n    \"alpha\": \"3/8\",\n    \"gamma\": \"39/44\",\n    \"A\": \"527/88\",\n    \"D\": \"999/176\",\n    \"L_rows\": {\n      \"medium\": \"527/88\",\n      \"large_nonsemiprime\": \"527/88\",\n      \"large_semiprime\": \"527/88\",\n      \"outer_mixed\": \"11/2\",\n      \"outer_nonsquare_prime_power\": \"16/3\",\n      \"inner_nonsemiprime\": \"47/8\",\n      \"scalar_composite\": \"5\",\n      \"first_division_projection\": \"41/8\",\n      \"small_root_baseline\": \"47/8\",\n      \"inner_closure\": \"21/4\",\n      \"outer_closure\": \"17/4\",\n      \"mask_and_equation\": \"5\",\n      \"Berlekamp\": \"17/4\",\n      \"cutoff\": \"4\"\n    },\n    \"L2_rows\": {\n      \"large_nonsemiprime_roots\": \"999/176\",\n      \"large_semiprime_roots\": \"247/44\",\n      \"medium_roots\": \"61/11\",\n      \"small_roots\": \"5\",\n      \"outer_mixed_roots\": \"5\",\n      \"outer_nonsquare_prime_power_roots\": \"5\",\n      \"inner_nonsemiprime_roots\": \"89/16\",\n      \"scalar_composite_roots\": \"9/2\",\n      \"mask_and_moving\": \"4\"\n    }\n  },\n  \"conditional_hypothesis\": \"Complete marked geometric lift, excluding separately charged branch-root data, has q^(2+epsilon) N cost including compact preparation, adapted divisor extraction, and uniformization.\",\n  \"improved_current_energy_ledger\": {\n    \"s\": \"13/2\",\n    \"alpha\": \"17/50\",\n    \"gamma\": \"19/23\",\n    \"A\": \"27/4\",\n    \"D\": \"519/92\",\n    \"L_rows\": {\n      \"medium\": \"27/4\",\n      \"large_nonsemiprime_one_seed_prime\": \"1227/184\",\n      \"large_nonsemiprime_both_seed_primes\": \"126/23\",\n      \"large_semiprime\": \"3093/460\",\n      \"seed_nonsemiprime\": \"631/94\",\n      \"seed_semiprime\": \"131/20\",\n      \"outer_mixed\": \"27/4\",\n      \"outer_nonsquare_prime_power\": \"37/6\",\n      \"inner_nonsemiprime\": \"631/94\",\n      \"scalar_composite\": \"25/4\",\n      \"first_division_projection\": \"41/8\",\n      \"large_first_projection_one_seed_prime\": \"937/184\",\n      \"large_first_projection_both_seed_primes\": \"915/184\",\n      \"large_first_projection_semiprime\": \"23639/4600\",\n      \"small_root_baseline\": \"47/8\",\n      \"inner_closure\": \"21/4\",\n      \"outer_closure\": \"17/4\",\n      \"mask_and_equation\": \"5\",\n      \"Berlekamp\": \"17/4\",\n      \"cutoff\": \"4\"\n    },\n    \"L2_rows\": {\n      \"large_one_prime_roots_1\": \"519/92\",\n      \"large_one_prime_roots_2\": \"123/23\",\n      \"large_one_prime_shared_roots\": \"181/46\",\n      \"large_both_primes_roots\": \"112/23\",\n      \"large_both_primes_shared_roots\": \"70/23\",\n      \"large_semiprime_roots\": \"3182/575\",\n      \"large_semiprime_shared_roots\": \"891/230\",\n      \"seed_nonsemiprime_roots\": \"263/47\",\n      \"seed_semiprime_roots\": \"134/25\",\n      \"medium_roots\": \"122/23\",\n      \"small_roots\": \"5\",\n      \"outer_mixed_roots\": \"5\",\n      \"outer_nonsquare_prime_power_roots\": \"5\",\n      \"inner_nonsemiprime_roots\": \"263/47\",\n      \"scalar_composite_roots\": \"9/2\",\n      \"mask_and_moving\": \"4\",\n      \"even_degree_tournament\": \"2\"\n    }\n  },\n  \"conditional_fast_relation_energy_ledger\": {\n    \"s\": \"17/4\",\n    \"alpha\": \"17/50\",\n    \"gamma\": \"2122/2479\",\n    \"A\": \"1597/268\",\n    \"D\": \"13818/2479\",\n    \"L_rows\": {\n      \"medium\": \"1597/268\",\n      \"large_nonsemiprime_one_seed_prime\": \"58817/9916\",\n      \"large_nonsemiprime_both_seed_primes\": \"48589/9916\",\n      \"large_semiprime\": \"2939603/495800\",\n      \"seed_nonsemiprime\": \"1597/268\",\n      \"seed_semiprime\": \"1157/200\",\n      \"outer_mixed\": \"45/8\",\n      \"outer_nonsquare_prime_power\": \"65/12\",\n      \"inner_nonsemiprime\": \"1597/268\",\n      \"scalar_composite\": \"41/8\",\n      \"first_division_projection\": \"41/8\",\n      \"large_first_projection_one_seed_prime\": \"100251/19832\",\n      \"large_first_projection_both_seed_primes\": \"97435/19832\",\n      \"large_first_projection_semiprime\": \"2533047/495800\",\n      \"small_root_baseline\": \"47/8\",\n      \"inner_closure\": \"21/4\",\n      \"outer_closure\": \"17/4\",\n      \"mask_and_equation\": \"5\",\n      \"Berlekamp\": \"17/4\",\n      \"cutoff\": \"4\"\n    },\n    \"L2_rows\": {\n      \"large_one_prime_roots_1\": \"13818/2479\",\n      \"large_one_prime_roots_2\": \"13109/2479\",\n      \"large_one_prime_shared_roots\": \"9569/2479\",\n      \"large_both_primes_roots\": \"11701/2479\",\n      \"large_both_primes_shared_roots\": \"7100/2479\",\n      \"large_semiprime_roots\": \"341111/61975\",\n      \"large_semiprime_shared_roots\": \"95293/24790\",\n      \"seed_nonsemiprime_roots\": \"373/67\",\n      \"seed_semiprime_roots\": \"134/25\",\n      \"medium_roots\": \"13446/2479\",\n      \"small_roots\": \"5\",\n      \"outer_mixed_roots\": \"5\",\n      \"outer_nonsquare_prime_power_roots\": \"5\",\n      \"inner_nonsemiprime_roots\": \"373/67\",\n      \"scalar_composite_roots\": \"9/2\",\n      \"mask_and_moving\": \"4\",\n      \"even_degree_tournament\": \"2\"\n    }\n  },\n  \"conditional_full_quadratic_lift_energy_ledger\": {\n    \"s\": \"4\",\n    \"alpha\": \"17/50\",\n    \"gamma\": \"31/36\",\n    \"A\": \"47/8\",\n    \"D\": \"89/16\",\n    \"L_rows\": {\n      \"medium\": \"47/8\",\n      \"large_nonsemiprime_one_seed_prime\": \"421/72\",\n      \"large_nonsemiprime_both_seed_primes\": \"29/6\",\n      \"large_semiprime\": \"1051/180\",\n      \"seed_nonsemiprime\": \"47/8\",\n      \"seed_semiprime\": \"57/10\",\n      \"outer_mixed\": \"11/2\",\n      \"outer_nonsquare_prime_power\": \"16/3\",\n      \"inner_nonsemiprime\": \"47/8\",\n      \"scalar_composite\": \"5\",\n      \"first_division_projection\": \"41/8\",\n      \"large_first_projection_one_seed_prime\": \"727/144\",\n      \"large_first_projection_both_seed_primes\": \"353/72\",\n      \"large_first_projection_semiprime\": \"9187/1800\",\n      \"small_root_baseline\": \"47/8\",\n      \"inner_closure\": \"21/4\",\n      \"outer_closure\": \"17/4\",\n      \"mask_and_equation\": \"5\",\n      \"Berlekamp\": \"17/4\",\n      \"cutoff\": \"4\"\n    },\n    \"L2_rows\": {\n      \"large_one_prime_roots_1\": \"89/16\",\n      \"large_one_prime_roots_2\": \"95/18\",\n      \"large_one_prime_shared_roots\": \"277/72\",\n      \"large_both_primes_roots\": \"169/36\",\n      \"large_both_primes_shared_roots\": \"17/6\",\n      \"large_semiprime_roots\": \"4949/900\",\n      \"large_semiprime_shared_roots\": \"691/180\",\n      \"seed_nonsemiprime_roots\": \"89/16\",\n      \"seed_semiprime_roots\": \"134/25\",\n      \"medium_roots\": \"49/9\",\n      \"small_roots\": \"5\",\n      \"outer_mixed_roots\": \"5\",\n      \"outer_nonsquare_prime_power_roots\": \"5\",\n      \"inner_nonsemiprime_roots\": \"89/16\",\n      \"scalar_composite_roots\": \"9/2\",\n      \"mask_and_moving\": \"4\",\n      \"even_degree_tournament\": \"2\"\n    }\n  }\n}"
+  },
+  {
+    "path": "code/canonical/check_rational_trace_batch.py",
+    "sha256": "6df5252dce002114f86f694f37a421f4de7ecdc60e98475461f82b66c673ce71",
+    "interpreter": "python3",
+    "stdout": "Exact quotient norm/rational-trace cases: 34\nIndependent symbolic determinant identities: 98\nColliding support and complete pole cancellation: passed\nNonreduced base and nonreduced upper quotient: passed\nRelative Newton characteristic p > MD with p <= EMD: passed\nAll rational trace controls passed; no fast-asymptotic timing claim."
+  },
+  {
+    "path": "code/canonical/verify_batched_maps.js",
+    "sha256": "d8a4488cb80e0c743e9996d41c85efcded612b4497ddc1e9dacabb7d1c70a071",
+    "interpreter": "node",
+    "stdout": "{\"checks\":58495,\"maps\":12,\"periods\":9,\"lowerCuts\":3,\"gcdQueries\":50,\"coordinatePeriods\":10,\"pushforwards\":4,\"groupoids\":4,\"facePatterns\":56862,\"chargeEvents\":295,\"halvings\":35,\"ledger\":10}"
+  },
+  {
+    "path": "code/canonical/verify_adaptive_small_field.js",
+    "sha256": "716acd441f68643c67a345602809e4900791fbd67ee8f5d4a3ed70a3a39d16ef",
+    "interpreter": "node",
+    "stdout": "Adaptive small-field controls {\"invariantCases\":3048,\"scheduleCases\":148,\"matrixCases\":189,\"noTrace\":27}\n{\"total\":1458,\"flat\":270,\"extractions\":216}"
+  },
+  {
+    "path": "code/canonical/verify_fixed_observables.js",
+    "sha256": "a05b2a848feded18d875d98d6af400f76a578e54352adec7018b07c3c5622a44",
+    "interpreter": "node",
+    "stdout": "{\"assertions\":76,\"p\":2393,\"roots\":[1305,1881,1600],\"ratios\":[[1,0],[1196,1682],[3,0],[1194,260],[1206,711],[1186,780],[31,1873]]}"
+  },
+  {
+    "path": "code/canonical/verify_prime_coefficient_pooling.js",
+    "sha256": "e7612d3b3d30243291fde6d075a0699e114a1aee0829274b054bec00ab98ce74",
+    "interpreter": "node",
+    "stdout": "Prime-field coefficient pooling controls {\"inputs\":1093,\"enumerated\":58,\"traceDegreeMultipleOfP\":413,\"sharedLabels\":2477,\"wrappedEmpty\":92,\"fullPool\":618}"
+  },
+  {
+    "path": "code/canonical/verify_marked_packet_depth.js",
+    "sha256": "5eb75471e9599f3326187279a7debcdf7a2e27490dac3f829bd5636754eea6d0",
+    "interpreter": "node",
+    "stdout": "{\"degree schedules\":9310,\"integral cyclotomic residues\":192,\"tame affine corrections\":12044,\"unit packet\":3,\"dual packet\":50,\"projected multiplier traces\":324,\"weighted log derivatives\":195,\"grid-free resultants\":1032,\"grid types\":3}"
+  },
+  {
+    "path": "code/canonical/verify_fast_pooling.py",
+    "sha256": "6c5debf61069f582c937c10c9ddfe3d5e1d7a8e55d8bc708803afb66c6625907",
+    "interpreter": "python3",
+    "stdout": "{'inputs': 60, 'ddf_blocks': 180, 'nontrivial_equal_degree_blocks': 180, 'output_factors': 360, 'exceptional_mixed_profiles': 5}"
+  },
+  {
+    "path": "code/primary/check-primary-cyclotomic-frequency.js",
+    "sha256": "9fdf42ba5e004550b06fa21649cb898ebd4a9898e9f78cf4e76e8d79179b2a85",
+    "interpreter": "node",
+    "stdout": "[\n  {\n    \"p\": 331,\n    \"q\": 11,\n    \"steps\": [\n      {\n        \"step\": 5,\n        \"frequency\": 1\n      },\n      {\n        \"step\": 2,\n        \"frequency\": 1\n      }\n    ],\n    \"factor\": [\n      246,\n      1\n    ],\n    \"degree\": 1\n  },\n  {\n    \"p\": 31,\n    \"q\": 11,\n    \"steps\": [\n      {\n        \"step\": 2,\n        \"frequency\": 1\n      }\n    ],\n    \"factor\": [\n      30,\n      9,\n      1,\n      30,\n      10,\n      1\n    ],\n    \"degree\": 5\n  }\n]"
+  },
+  {
+    "path": "code/primary/check-ray-frequency-bsgs.js",
+    "sha256": "ed3217c6cc2bfd4edf5ba12d187e681ec1b4f8cc0d49170530c0d75c9e3b85c9",
+    "interpreter": "node",
+    "stdout": "{\"p\":19,\"r\":5,\"irreducible\":[3,1,0,0,0],\"coordinate\":0,\"frequency\":1,\"scalarValues\":5}\n{\"p\":17,\"r\":3,\"irreducible\":[3,1,0],\"coordinate\":0,\"frequency\":1,\"scalarValues\":3}\n{\"p\":29,\"r\":5,\"irreducible\":[8,1,0,0,0],\"coordinate\":0,\"frequency\":1,\"scalarValues\":5}\n{\"p\":13,\"r\":7,\"irreducible\":[6,1,1,0,0,0,0],\"coordinate\":0,\"frequency\":2,\"scalarValues\":7}"
+  },
+  {
+    "path": "code/primary/check-ray-bsgs-support.js",
+    "sha256": "da663ca27d4c67883a11830c2cb5ef38297d5d33f44efc4d56398ba78a01a8b2",
+    "interpreter": "node",
+    "stdout": "{\n  X: [\n    2,  8, 15, 12,  1,\n    4, 17,  7, 11, 18\n  ],\n  i0: 0,\n  a: [ 0, 14, 2, 17, 5 ],\n  t: 1,\n  oldSupport: 5,\n  newSupport: 10\n}"
+  }
+]

@@ -1,0 +1,3178 @@
+\section{Local arithmetic of coherent cells and short auxiliary-prime menus}
+\label{sec:frontier159}
+
+\paragraph{Status and scope.}
+The analytic-input comparison notation and retained source interfaces are unchanged. In
+particular $L=\lceil\log_2 p\rceil$, $B=20+(n+1)(L+1)$ and the
+admissible all-field matrix exponent satisfies $2<\omega<593/250$.
+This section gives a new local integral invariant of all equitable
+partitions of prime-order antisymmetric association schemes, applies it
+to the exceptional inner semiprime norm profile, and supplies explicit
+cheap tests for outer prime-square cells. It also proves a short-menu
+theorem under the rational Dirichlet GRH source of v158. The theorem is
+an almost-all-characteristics result, with a deterministic test and a
+worst-case fallback, not a stronger uniform zero-free half-plane.
+We do not claim a new universal exponent, nor independently certify
+the November Hecke source theorems. All algorithmic deductions use the
+existing supplied-table interfaces and the large-characteristic branch
+$p>CB^8$; the retained small-characteristic fallback costs
+$O_\epsilon(B^{6+\epsilon})$.
+
+\subsection{An integral discriminant and a local pairing theorem}
+
+\begin{theorem}[Integral adjacency algebra away from the order]
+\label{thm:order159}
+Let $v$ be an odd prime, and let $A_0=I,A_1,\ldots,A_t$ be the
+adjacency matrices of a homogeneous association scheme on $v$ points.
+Assume every nonidentity relation is paired with a distinct transpose
+(as happens for every refinement of a tournament). Write $k$ for the
+common nonidentity valency, so $kt=v-1$ and $t$ is even. The rational
+adjacency algebra is $\mathbb Q\oplus K$, where $K$ is a CM number
+field of degree $t$. Write $\bar A_i$ for the image in $K$. Then
+\[
+ \mathcal O=\bigoplus_{i=1}^{t}\mathbb Z\bar A_i
+\]
+is an order with absolute discriminant $v^{t-1}$. In particular, at every
+rational prime $h\ne v$ it is the full unramified integral algebra
+$\mathcal O_K\otimes\mathbb Z_h$. The transpose on $K$ is its CM
+involution.
+\end{theorem}
+\begin{proof}
+The full Hanaki--Uno prime-order theorem \cite{HanakiUno157} gives commutativity, a single
+Galois orbit of nonprincipal characters, and multiplicity $k$ for each
+of them. These are also proved in the representation step of the
+the proper-cell construction prime-order theorem (the rational central-idempotent argument).
+Consequently the principal algebra is $\mathbb Q$ and the remaining
+rational algebra is a field $K$ of degree $t$. Since the transpose is
+complex conjugation on the simultaneous eigenspaces of the commuting
+normal matrices, it induces an involution $*$ that is complex
+conjugation at every embedding of $K$. It is nontrivial: $A_i-A_i^t$
+is nonzero and annihilates the principal part. Thus $K$ is CM, with
+maximal real subfield $K^+$. In particular no embedding of $K$ is real.
+
+The $\bar A_i$ for $i>0$ are independent: the kernel of projection
+onto $K$ is $\mathbb Q J$ and a linear combination of nonidentity
+relations has zero diagonal. The relation $\bar I=-\sum_{i>0}\bar A_i$
+and integral intersection numbers show that their integral span is
+unital and multiplicatively closed. They are algebraic integers,
+being eigenvalues of integral matrices. For $i,j>0$, the trace in the
+natural $v$-dimensional representation is $vk\delta_{ij}$ for
+$A_i A_j^t$, whereas the principal part contributes $k^2$ and the
+nonprincipal trace is $k\namedop{Tr}_{K/\mathbb Q}$.
+Hence
+\[
+ \namedop{Tr}_{K/\mathbb Q}(\bar A_i\bar A_j^*)
+       =v\delta_{ij}-k.
+\]
+The matrix $v I_t-kJ_t$ has eigenvalues $v$ with multiplicity $t-1$
+and $v-kt=1$. The involution permutes the given basis. Thus the usual
+trace discriminant has absolute value $v^{t-1}$. The discriminant-index
+identity shows that neither the index of the order nor the field
+discriminant has a prime divisor outside $v$. This proves the claimed
+local equality and unramifiedness.
+\end{proof}
+
+\begin{theorem}[Local elementary-divisor pairing]
+\label{thm:smith159}
+Under the hypotheses of Theorem~\ref{thm:order159}, let
+$\mathcal P=(C_1,\ldots,C_b)$ be any nontrivial equitable partition for
+all the adjacency matrices, and $d_i=|C_i|$. Equitable here means that
+the span of the indicator vectors is invariant under every adjacency
+matrix. For every rational prime $h$ and integer $a\ge1$,
+\[
+ \boxed{\#\{i:v_h(d_i)=a\}\ \text{is even}.}
+\]
+In particular $\prod_i d_i$ is an integer square. More generally the
+multiplicity of any positive elementary divisor exponent in the
+restriction of the ordinary dot product to an adjacency-stable
+integral lattice with nondegenerate restricted pairing and principal summand of unit determinant is even
+at $h\ne v$.
+\end{theorem}
+\begin{proof}
+We give the local argument for the indicator lattice, which also proves
+the last assertion with the stated lattice hypothesis. Let
+$M=\sum_i\mathbb Z_h\mathbf1_{C_i}\subset\mathbb Z_h^v$, and let
+$\langle\ ,\ \rangle$ be the standard dot product. Its Gram matrix in
+this basis is $\namedop{diag}(d_i)$. Equitability gives integral
+adjacency action on $M$: the coefficients in the indicator basis are
+ordinary counts. The adjoint of the action of $A$ is $A^t$. If $h=v$,
+all $d_i<v$ since the partition is nontrivial, and the assertion is
+immediate. Assume $h\ne v$. The projection $J/v$ preserves $M$ and
+splits it orthogonally into the principal summand
+$\mathbb Z_h\mathbf1$ (norm $v$, a unit) and the nonprincipal summand
+$M_0$. Here and below $\mathbb Z_h$ denotes the $h$-adic integers.
+
+By Theorem~\ref{thm:order159}, $M_0$ is a module over a product of
+unramified discrete valuation rings $\mathcal O_i$, with residue degrees
+$f_i$ over $\mathbb Z_h$. It is torsion-free and splits into free modules
+$M_i$ over the individual $\mathcal O_i$. Indeed any nonzero element of
+an individual ring is a unit times a power of $h$, so torsion-free over
+$\mathbb Z_h$ suffices; finite torsion-free modules over a DVR are free.
+The adjoint identity implies
+$\langle ax,y\rangle=\langle x,a^*y\rangle$. Applied to the factor
+idempotents, it pairs $M_i$ only with $M_{i^*}$.
+
+If $i^*\ne i$, the Gram matrix on the combined summands is, in integral
+bases, of the form $\left(\begin{smallmatrix}0&H\\H^t&0\end{smallmatrix}\right)$.
+The pairing is nondegenerate over $\mathbb Q_h$, so $H$ is square and
+nonsingular. Row permutation reduces it to two blocks $H,H^t$;
+each Smith exponent therefore occurs twice. More precisely, using the
+trace dual of $\mathcal O_i$ and identifying $\mathcal O_{i^*}$ by $*$,
+$H$ is the underlying pairing of an $\mathcal O_i$-linear map to a
+free-module dual. The trace pairing is perfect, so Smith exponents
+of this map are repeated $f_i$ times in $H$, and $2f_i$ times in
+the combined Gram matrix. If $i^*=i$, the CM
+involution is nontrivial on the unramified field factor. An
+unramified local extension has its automorphism group acting faithfully
+on the residue field, so $f_i$ is even. The trace pairing of the
+unramified ring over $\mathbb Z_h$ is perfect. It identifies the
+$\mathbb Z_h$-dual of the free module with its $\mathcal O_i$-dual;
+the Gram map, after composing with coefficient conjugation in an
+$\mathcal O_i$-basis, is an $\mathcal O_i$-linear map to this dual.
+This follows either from the adjoint identity or by writing the pairing
+as $\namedop{Tr}_{\mathcal O_i/\mathbb Z_h}(x^t H y^*)$.
+Perfectness of the trace ensures integral entries in $H$. Smith form
+over $\mathcal O_i$ gives powers of the uniformizer $h$. Each exponent
+is repeated $f_i$ times in $\mathbb Z_h$-Smith form, hence an even
+number of times. Orthogonal summation and the unit principal summand
+prove the result. In particular every positive exponent in
+$\namedop{diag}(d_i)$ has even multiplicity, not merely even sum.
+\end{proof}
+
+\begin{corollary}[Odd multiplicity in equitable partitions]
+\label{cor:odd159}
+In the same situation, the number of cells of any nontrivial equitable
+partition is $1+ut$ with $u$ a positive odd integer. This holds for
+arbitrary prime-order antisymmetric schemes, not only doubly regular
+tournaments or cyclotomic schemes.
+\end{corollary}
+\begin{proof}
+The rational indicator space is a $\mathbb Q\oplus K$-module with one
+principal copy and $u$ copies of $K$, so its dimension is $1+ut$.
+Choose one relation from every transpose pair and let $S$ be the
+skew adjacency matrix of their union, with entries $\pm1$ off the
+diagonal. Each row sum is zero. Modulo $2$ the matrix is $J+I$ of rank
+$v-1$, hence its rational kernel is precisely the constants.
+For the indicator matrix $U$ of an equitable partition, put
+$D=U^tU=\namedop{diag}(d_i)$ and $S U=U Q$. Then $DQ$ is skew
+and its kernel is the constants. Its adjugate is $c\mathbf1\mathbf1^t$
+with $c$ the nonzero square of an integral Pfaffian (a principal minor
+of the even-sized skew submatrix). Thus
+\[
+ \namedop{tr}\namedop{adj}(Q)=\frac{cv}{\prod_i d_i}.
+\]
+The left side is the product of the nonzero eigenvalues of $Q$, namely
+$R^u$ where $R=N_{K/\mathbb Q}(\bar S)$. Apply the same computation
+to the equitable relation partition around one vertex, of sizes
+$1,k,\ldots,k$. Its indicator space has $u=1$, hence
+$R=c_0v/k^t$ for a nonzero integer square $c_0$. Its $v$-adic valuation
+is odd; likewise $v_v(cv/\prod_i d_i)$ is odd, since no $d_i$ is
+$v$ or a multiple thereof. Therefore $u$ is odd.
+\end{proof}
+
+\subsection{The exceptional inner semiprime profile}
+
+\begin{theorem}[Exact common cofactor in the two-prime-power case]
+\label{thm:cofactor159}
+Consider the ordinary inner coherent configuration of v157--v158,
+with prime fibre size $m$, equal homogeneous nonidentity valency $k$,
+and cross rank $1+(m-1)/k$. The homogeneous schemes refine tournaments.
+Suppose $k=ab$ where $a,b>1$ are powers of distinct odd primes.
+In a cross rectangle without a matching, its two exceptional degrees
+and all the remaining degrees are necessarily
+\[
+ \boxed{d_1=bg,\qquad d_2=ag,\qquad d_3=\cdots=d_{1+(m-1)/k}=ab,}
+\]
+where
+\[
+  1<g<\min(a,b),\quad \gcd(g,ab)=1,\quad
+  g(a+b)=ab+1.
+\]
+In particular $g=(ab+1)/(a+b)$ must be an odd integer. If $g$ is prime,
+then the real character field $K^+$ of either homogeneous prime-fibre
+scheme has a residue-degree-one prime over $g$.
+\end{theorem}
+\begin{proof}
+Recall the cross congruences $k\mid d_i(d_i-1)$ and
+$k\mid d_i d_j$ for $i\ne j$, and $\sum d_i=m$. For each of $a,b$,
+exactly one degree is $1$ modulo that prime power, all others $0$.
+If the two distinguished degrees coincide, the minimum possible total
+of the $1+(m-1)/k$ positive degrees is $m$, with one of degree $1$ and
+all others $k$; hence there is a matching. Otherwise the two degrees
+are $d_1=bu$, $d_2=av$, $1\le u<a$, $1\le v<b$ and $bu+av=k+1$,
+with all others $k$. For completeness, their least positive CRT
+representatives sum to $k+1$ (their sum is $1$ modulo $k$ and exceeds
+one), and adding the minima $k$ of the other degrees uses up the
+entire total $m$. No positive multiples of $k$ can be added.
+
+Fix a point of the opposite fibre. The cross relations partition the
+chosen fibre into sets of exactly these sizes. This partition is
+equitable for the homogeneous scheme: products of a homogeneous
+adjacency with a cross adjacency are linear combinations of cross
+adjacencies. Theorem~\ref{thm:smith159} applies. If $h$ is the prime
+underlying $a=h^A$, $d_1$ is a unit at $h$, the ordinary degrees $k$
+have valuation $A$, and $v_h(d_2)=A+v_h(v)$. A strictly larger
+valuation occurs only once, which is impossible. So $h\nmid v$.
+The same argument at the prime underlying $b$ gives its absence from
+$u$. The CRT congruences already exclude the prime of $a$ from $u$
+and the prime of $b$ from $v$. For every other prime $h$, only $bu$
+and $av$ can have positive valuation; pairing forces
+$v_h(u)=v_h(v)$. Thus $u=v=g$, coprime to $ab$. The sum identity forces
+$g>1$, since $ab+1-a-b=(a-1)(b-1)>0$. By the analytic-input comparison odd-degree property (regularity of the induced
+tournament on each cross neighbor set), the degrees and $a,b$
+are odd, so $g$ is odd.
+
+If $g$ is prime, exactly two indicator sizes have positive
+$g$-valuation, both one. The local proof of
+Theorem~\ref{thm:smith159} shows that some conjugate pair of distinct
+field factors of residue degree $f=1$, or a fixed factor of residue
+degree $f=2$, accounts for these two elementary-divisor exponents.
+Indeed an exchanged pair has exponents repeated $2f$ (by the perfect
+unramified trace pairing, or Smith form over that factor); a fixed
+factor has repetitions $f$, with $f$ even. These are precisely a split
+or an inert place of the quadratic extension $K/K^+$ above a
+residue-degree-one place of $K^+$ at $g$. Here $g<m$, so all places
+are unramified. This proves the last assertion.
+\end{proof}
+
+\begin{corollary}[Elimination of most exceptional inner norm calls]
+\label{cor:inner159}
+At an inner step of the supplied-table algorithm, suppose the current
+common valency is $k=ab$ with $a<b$ distinct odd primes. Unless a
+matching is present, one can replace the potentially expensive
+semiprime proper-split call by a mixed degree with at least three
+prime factors counted with multiplicity, except possibly when
+\[
+  a,b,g\text{ are odd primes},\quad g<a<b,\quad
+  (a-g)(b-g)=g^2-1.
+\]
+This last exceptional profile also requires the residue-degree-one
+condition of Theorem~\ref{thm:cofactor159}. If any cross rectangle
+has a matching, the CRT congruences force all its other
+degrees to be $k$; a matching in one rectangle is not claimed to give
+a matching in every rectangle.
+\end{corollary}
+\begin{proof}
+Compute the common valency and cross degrees by traces as in v158.
+If a cross rectangle has no matching, apply
+Theorem~\ref{thm:cofactor159}. For composite $g$, the degree $bg$
+has at least three prime factors counted with multiplicity and
+contains both $b$ and some other prime. The scalar proper-split
+routine applied to that cross atom over the two-mark chart has the
+the analytic-input comparison mixed nonsemiprime tariff, multiplied by $qm\le q^2$. A lower
+split or a proper cross cut gives progress; the equal-dimension
+argument of the analytic-input comparison makes any genuine inner atom cut a strict decrease
+of the homogeneous valency. The resulting exponent is at most
+$\max\{\omega+9/2,5+(2\omega+1)/3,6\}+\epsilon$ if all other hard
+profiles have also been bypassed. For prime $g$, rewrite the sum
+identity as displayed. The statement about a matching follows already
+from the CRT minimum-total argument, without the local theorem.
+\end{proof}
+
+\paragraph{A computable local obstruction.}
+The real subfield residue test can be implemented without constructing
+a defining polynomial of large height. Use the integral adjacency
+multiplication table, project to $K$ via $\bar I=-\sum_{i>0}\bar A_i$,
+and take invariants of the permutation induced by transpose. At odd
+$g\ne m$, this gives the finite etale algebra of $K^+$ over
+$\mathbb F_g$, since division by two is allowed. A degree-one factor
+exists exactly when the subspace $\{x:x^g=x\}$ has a primitive
+idempotent whose generated full algebra has rank one. Alternatively,
+compute the kernel of the linear Frobenius-minus-identity map and
+split its idempotents by the usual Berlekamp procedure over the small
+field $\mathbb F_g$ (even enumerating all $g$ scalars is inexpensive
+here). The total algebra rank is at most $m$, multiplication constants
+are available as exact path counts (each at most $m$), and a conservative
+$\widetilde O(m^5)$ bit allowance covers dense linear algebra and
+small-field idempotent splitting. This is a necessary condition, not
+an existence criterion for a coherent configuration. In fact the
+numerical triple $(a,b,g)=(5,7,3)$, $m=71$, $q=569$, survives the
+integer constraints ($s=8$), with cross degrees $(21,15,35)$.
+No corresponding coherent configuration is asserted.
+
+\subsection{Cheap certified exits from the remaining norm profiles}
+
+\begin{proposition}[Imprimitive outer prime-square cell]
+\label{prop:blocks159}
+At a supplied-table prime node of degree $q$ with outer common valency
+$m=\ell^2$, $\ell$ prime, form the ordinary inner homogeneous closure
+on a selected neighbor fibre over the first-mark algebra of rank $q$.
+If it gives a lower split, a proper outer cut, or a nontrivial
+imprimitivity relation (an equivalence relation which is a union of
+its atoms), the outer prime-square norm call is unnecessary. The
+closure, detection, block-quotient construction, and quotient split
+together cost $\widetilde O(q^6L+q^6L^3)$ bits, with the supplied
+primary table. In particular this exit is strictly below exponent
+seven in $B$.
+\end{proposition}
+\begin{proof}
+Use the analytic-input comparison binary closure restricted to one neighbour fibre, in
+rank $qm^2$; its $s=1$ bound is $\widetilde O(qm^5L+q^4L)$.
+Any nonuniform count gives a split of the first-mark algebra or a
+proper cut of the original outer cell. Otherwise the diagonal is
+one relation and all nonempty relations have uniform row and column
+counts. Test for imprimitivity by taking each nonidentity atom with
+its transpose and the diagonal, and forming the equivalence relation
+it generates. Boolean squaring and support at most $m$ path counts
+per entry suffice in $O(\log m)$ steps. These support masks are
+polynomials in the counts on $0,\ldots,m$ (or use Fermat tests).
+Thus the detection cost is bounded by the closure allowance even
+with ordinary cubic matrix multiplication and an extra $L$ for
+Fermat masks. More explicitly this route costs
+$\widetilde O(qm^4L^2)$ including all $m$ trials; it fits the displayed
+bit allowance. Any nontrivial equivalence contains a nonidentity atom,
+and the equivalence generated by that atom is no larger, so the test
+is complete. Uniformity tests on the result either split or give
+blocks of common size $\ell$, with exactly $\ell$ blocks.
+
+For each marked point $y$ in the fibre, take the monic polynomial
+of its block, of degree $\ell$. Power-sum traces over the last
+variable, followed by Newton identities (the characteristic is
+larger than $m$), construct its coefficients over the rank-$qm$
+chart. They are constant on blocks; distinct blocks have distinct
+polynomials. Write their coefficient vector as $(c_1,\ldots,c_\ell)$.
+Try the scalar labels $b_t=\sum_{j=1}^{\ell}c_j t^{j-1}$ at
+$0,1,\ldots,\binom\ell2(\ell-1)$ in the prime field. In any one
+component at most $\binom\ell2(\ell-1)$ choices collide between
+blocks, by the root bound. For each trial form the characteristic
+polynomial of multiplication by $b_t$ in the rank-$m$ algebra over
+the first-mark base, using traces of powers and Newton identities.
+Its square-free quotient (computed with tested pivots) has degree at
+most $\ell$ and degree exactly $\ell$ precisely when it separates
+blocks. A nonuniform degree across first marks gives a lower factor.
+If all tested degrees are uniform, the one-component root bound
+ensures some successful trial. This procedure does not multiply the
+number of trials by the number of first marks. Each trial costs
+$\widetilde O(qm^2 L)$ by fast split-algebra multiplication, traces
+and quadratic Newton identities. The block polynomial preparation is
+at most $\widetilde O(qm^3L)$; all trials cost
+$\widetilde O(qm^{7/2}L)$.
+
+The resulting square-free quotient polynomial of degree $\ell$ is
+split over each component. The earlier supplied-table prime-node
+routine at degree $\ell$ over rank $q$ costs at most
+$\widetilde O(q(\ell^{\omega+11/2}L+\ell^7L^2+\ell^6L^3))$
+(allow also the inherited small-characteristic branch); $\ell\le\sqrt q$.
+Its proper factor pulls back via evaluation at $b_t$ to a genuine
+proper union of blocks, or a tested pivot has already split the
+first-mark base. Add the cut to the outer coherent closure; the old
+common degree $\ell^2$ is replaced by a proper divisor, at most $\ell$.
+No prime-square scalar norm call was used. The sum of the above
+charges is within the stated bound. The quotient routine is the
+previous terminating algorithm at smaller degree, not a new unproved
+recursion interface.
+\end{proof}
+
+\begin{proposition}[Matching graph and partial-list exit]
+\label{prop:match159}
+The ordinary inner closure and matching packing can be used also for
+composite outer valency $m$. Make a graph on the $s=(q-1)/m$ fibres
+by joining two when their cross rectangle contains a degree-one atom.
+If some connected component has $t_0$ fibres with
+$t_0(t_0+1)>s$, the supplied-table algorithm obtains a first-mark factor
+or a proper outer cut without a scalar norm call, in
+$\widetilde O(q^6L+q^6L^3)$ bits. A first-mark factor or an earlier
+nonuniform count also suffices. The resulting common valency after
+reclosure is a strict divisor of the old one; it need not be one.
+\end{proposition}
+\begin{proof}
+In the no-cut branch all degree-one cross atoms are bijections, by
+uniform equal row and column degrees on equal-sized fibres. Compose
+along a spanning tree of the component. Products of such bijection
+matrices again have degree one and are in the coherent span, hence
+are single atoms. On the chart consisting of $x$ and one neighbour
+$y$ in a chosen fibre of the component, unique endpoints of these
+matchings are obtained by weighted traces. They give $t_0$ distinct
+named neighbours, one in each fibre, and together with $x$ give
+$t_0+1$ named points. Of their $t_0(t_0+1)$ ordered distinct pairs,
+choose $s+1$ and apply the analytic-input comparison pair-image packing. Every image has
+size at most $qm$, so either it cuts an outer atom, or it is one
+whole atom and its pair map is bijective. In the latter case two
+images coincide, giving the fixed-point-free chart map from v157.
+The existing period/Fourier procedure gives a proper chart split
+or first-mark factor. Its prime index divides a period dividing $qm$
+and is at most $q$. A chart split at the second mark is a proper
+outer cut. Closure, image masks, traces and the Fourier-period
+procedure fit the cited the analytic-input comparison allowances; no hypothesis of prime
+$m$ is used in this packing. Reclosing a proper cut makes the new
+common valency a strict divisor by the prime-order outer theorem.
+\end{proof}
+
+\begin{remark}[Use of existing structure and conservative scope]
+In particular full cross matchings give an exit at any valency,
+not only prime valency. One may run the matching graph test before
+any costly outer composite call; its $\widetilde O(q^6L+q^6L^3)$
+charge fits the improved restricted ledger. This proof does not
+assert that a primitive homogeneous scheme of prime-square order
+has such matchings. The analytic-input comparison determinant argument for prime-power
+fibre size only identifies some equal-dimensional corners; it does
+not imply matchings. Nor does an arbitrary cross matching in the
+prime-fibre case guarantee the component-size inequality above.
+\end{remark}
+
+\begin{proposition}[A three-mark small-cell shortcut]
+\label{prop:small159}
+In the prime-fibre inner situation, suppose a cross atom has degree
+$d<k$. Over its three-mark chart $(x,y,z)$, suppose there is a
+represented nonempty cell of $h$ possible distinct points $w\ne z$
+in the same fibre as $z$, with constant size $h$ over the chart.
+For fixed $0<\gamma<4/(\omega+11/2)$, if $h\le q^\gamma$, a root
+of the cell or an earlier proper cut can be obtained, and a proper
+inner or outer cut follows, with supplied-table bit exponent at most
+\[
+ \max\{6,\ 3+\gamma(\omega+11/2)\}+\epsilon<7
+\]
+for sufficiently small $\epsilon$. The cell can for example be
+an intersection of an existing cross neighbor condition with a
+homogeneous color of $(z,w)$.
+\end{proposition}
+\begin{proof}
+The base rank is $qmd\le q^3$. For the stated intersection example,
+construct the mask in the fourth coordinate by substitution of
+represented polynomials and take traces for the row counts. A
+nonuniform count gives a split of one of the three base equations:
+in the first or second equation it is an earlier outer cut, and in
+the third it is a proper cross-atom cut. With constant size $h$,
+construct the monic polynomial of its roots by power-sum traces and
+Newton identities, costing at most $\widetilde O(qmd\,m^2 L^2)$
+bits including all mask formation (dense monic remainders for
+coordinate restrictions, or Fermat tests). A supplied arbitrary cell
+mask has its own construction charge. The existing supplied-table
+complete root search on degree $h$ over this fixed-depth split base
+has bit charge at most
+$\widetilde O(qmd(h^{\omega+11/2}L+h^7L^2+h^6L^3))$.
+Here we use the inherited smaller-child root recursion and the
+worst-case the proper-cell construction composite and prime tariffs; a lower-level split is
+also successful. The exponent in $B$ of this row is at most
+$3+\gamma(\omega+11/2)$, with the $L^2,L^3$ rows smaller since
+$\omega+11/2>7$ and $h\le q$.
+
+If an actual named $w$ is returned, form the image of $(z,w)$ in
+the homogeneous rectangle of their fibre over $x$. Equality masks
+and trace over the independent $y,z$ chart give the image in rank
+at most $qm^3d$, with $\widetilde O(qm^3d L^2)$ bits; the integer
+witness count per $x$ is at most $md<p$. Its nonempty offdiagonal
+image has size at most $md<mk$ over each $x$, so cannot be a union
+of whole homogeneous nonidentity atoms. Inserting its mask yields a
+proper inner atom cut or earlier nonuniformity. Closure is charged
+as before and forces the strict valency decrease.
+\end{proof}
+
+\begin{proposition}[Further certified favorable field and size profiles]
+\label{prop:profiles159}
+The analytic-input comparison exact-weight ledger also gives the following tests without
+any new norm-solver assumption. For an outer square $N=\ell^2$, put
+$e=\namedop{ord}_\ell(p)$. If
+$\min(e,\ell-e+1)=O(\ell^\eta)$ with fixed $\eta\ge0$, its complete
+proper-split charge including rank $q$ is at most
+\[
+ \widetilde O\left(q^{4+\omega+(1+\eta)/2}L+q^{11/2}L^2\right)
+\]
+for $0\le\eta\le1$ (as usual lower-order terms are included).
+Thus $\eta<5-2\omega$ suffices for sub-seven arithmetic; in particular
+$e=\ell-1$ is a cheap square case, with exponent $\omega+9/2$.
+For an inner residual triple $(a,b,g)$ of Corollary~\ref{cor:inner159},
+use the cross degree $ag$ with least prime $g$. If $g\le q^\alpha$
+with fixed $\alpha<3/(2\omega+3)$, that proper-split charge is
+strictly below exponent seven. For the retained $\omega<593/250$,
+these sufficient strict thresholds can be taken as $\eta<32/125$
+and $\alpha<375/968$, respectively. Both tests concern actual
+call parameters; neither is asserted on every input.
+\end{proposition}
+\begin{proof}
+For the square, $D=\ell^2=N$, $E=eN\le\ell N$, and
+$W=e(\ell-e+1)(N-1)=O(\ell^{1+\eta}N)$. The rank-$q$ norm row is
+at most $\widetilde O(q N^3\ell^{2\omega+1+\eta}L)$, yielding the
+stated degree power. The batch-sum, postnorm/label, correcting-leaf
+rows are bounded by $q^{\omega+4}L$, $q^{4+(\omega+3)/2}L$ and
+$q^{13/2}L$, respectively. All are at most the norm allowance
+for $\omega>2$, $\eta\ge0$. The root and shared-preparation rows
+fit $q^{11/2}L^2$ since $E\le\ell N$ and $e<\ell$.
+For the cross degree $N=ag$, $D=g$, $E\le g^2$, $W\le g^3$.
+The rank-$qm\le q^2$ norm row is at most
+$\widetilde O(q^4g^{2\omega+3}L)$; batch sum, labels and correcting
+leaves are at most $q^{\omega+3}g^3L$, $q^4g^{\omega+4}L$ and
+$q^4g^6L$. The root and shared-preparation rows fit
+$q^4g^4L^2$ and $g^5q^2L^2$. Substituting $g\le q^\alpha$ gives
+exponents all strictly below seven if
+$\alpha<3/(2\omega+3)$, since $2<\omega<593/250$.
+Finally $5-2(593/250)=32/125$ and
+$3/(2(593/250)+3)=375/968$.
+\end{proof}
+
+\paragraph{Remaining numerical barriers.}
+For example, the last shortcut can be tested on every intersection
+between the two exceptional cross neighbor sets of sizes $bg,ag$ in
+Theorem~\ref{thm:cofactor159}. Their disjointness ensures $w\ne z$.
+A cell of size at most $\sqrt q$ suffices with the retained matrix
+exponent. No theorem here ensures such a small nonempty intersection.
+If both exceptional norm calls must still be used, a mere matrix
+exponent improvement is not enough: replacing $2\omega$ in the norm
+row of the analytic-input comparison by a hypothetical exponent $\tau$ gives worst-case
+outer-square exponent $5+\tau/2$ and inner-semiprime exponent
+$11/2+\tau/2$ (use the actual weights $W$ and rank multipliers).
+Thus strict sub-seven requires respectively $\tau<4$ and $\tau<3$.
+For inner semiprimes the separate postnorm/label row may also reach
+$5+(\omega+2)/2>7$, and the correcting-leaf row may reach seven.
+They must not be dropped if the norm row alone is accelerated.
+
+\subsection{Short auxiliary-prime menus from rational Dirichlet GRH}
+
+\begin{theorem}[Short menus with an explicit exceptional set]
+\label{thm:menu159}
+Use rational Dirichlet GRH as in the analytic-input comparison \cite{Alpoge158,Rubinstein158}. Fix $A>0$, let $P$ tend to
+infinity, and put $H=\log P$ (natural logarithm in this theorem).
+For every odd prime $r\le H^A$ define
+\[
+ Y_r=C_A\left(\frac{rH\log(rH)}{\log r}
+                    +r^2\log^2(rH)\right).
+\]
+The constant can be taken uniform over these $r$ for fixed $A$.
+For all but $O_A(\sqrt P(1+\log H/\log r))$ primes
+$p\in(P/2,P]$, there is an auxiliary prime
+\[
+ h\le Y_r,\qquad h\equiv1\pmod r,\qquad
+ p^{(h-1)/r}\not\equiv1\pmod h.
+\]
+Simultaneously for all prime indices $r\le H^A$, the union of the
+exceptional sets contains at most $O_A(\sqrt P H^A/\log H)$ primes
+for sufficiently large $P$. The menu itself is found deterministically
+by progression enumeration and primality tests; it does not depend on
+$p$ in this interval. In the factoring algorithm a short search is
+certified by the displayed modular test, and a failed search must use
+the retained worst-case fallback.
+\end{theorem}
+\begin{proof}
+We use only rational Dirichlet characters and their smoothed explicit
+formula. Choose a fixed nonnegative smooth function supported on
+$[1/2,1]$, bounded by one and of positive integral. Averaging the
+explicit formula over Dirichlet characters modulo $r$, subtracting
+higher prime powers, and using GRH gives a lower bound
+\[
+ \sum_{\substack{h\text{ prime}\\h\equiv1\ (r)}}
+       (\log h)\phi(h/Y)
+ \ \ge\ \frac{cY}{r-1}-C\sqrt Y\log(rY)
+\]
+with absolute positive constants. The uniform error follows by
+rapid Mellin decay: the weighted sum of zeros is $O(1+\log r)$
+for each primitive character; imprimitive corrections, poles and
+prime powers fit the more generous error shown. Dividing by
+$\log Y$ gives a lower bound for the number of primes in the
+progression. Since $\log Y_r=O_A(\log(rH))$ and
+$Y_r\gg r^2\log^2(rH)$, choose $C_A$ large enough that there are at
+least
+\[
+ t_r=\left\lceil\frac{H}{2\log r}\right\rceil
+\]
+such primes $h_1,\ldots,h_{t_r}$ in the support. Here increasing
+$C_A$ only logarithmically changes $\log Y_r$, and the term
+$rH\log(rH)/\log r$ supplies the requested count. For large $P$,
+$Y_r<P/2$ uniformly, so none of these primes is $p$. All are also
+different from $r$. Put $M=\prod_i h_i$. The modulus satisfies
+$\log M\le t_r\log Y_r=O_A(H(1+\log H/\log r))$.
+
+For each $h_i$ choose an order-$r$ character $\chi_i$ of
+$(\mathbb Z/h_i\mathbb Z)^*$, extended by zero off its units, using
+the principal-character convention for power zero. For any integer
+$u$ coprime to $M$, the indicator of being an $r$th power at all
+the selected primes is exactly
+\[
+ I(u)=r^{-t_r}\sum_{0\le j_i<r}\prod_i\chi_i^{j_i}(u).
+\]
+With the zero extension it is also zero on nonunits. By the Chinese
+remainder theorem only the all-zero tuple gives a principal
+character modulo $M$. Use a fixed nonnegative smooth majorant
+$\psi$ of the indicator of $[1/2,1]$, supported in $[1/4,2]$.
+The GRH explicit formula gives, uniformly in any character modulo
+$M$, the corresponding smoothed von Mangoldt sum with error
+$O(\sqrt P(1+\log(MP)))$; an imprimitive character is reduced to its
+primitive inducer with omitted Euler factors contributing at most
+$O(\log M\log P)$, which fits this allowance. The principal term
+is $O(P)$, while the other tuples have no principal term. Averaging
+with the positive weights $r^{-t_r}$, the total error is still the
+same order, not multiplied by the number of tuples. The principal
+contribution is $O(P/r^{t_r})=O(\sqrt P)$. The weighted sum of $I(u)$
+is nonnegative and majorizes the weight of the exceptional primes,
+so division by $\log(P/2)$ gives the asserted per-index count.
+No enumeration of the characters or of the large modulus is part of
+the algorithm.
+
+For the union bound, sum $1+\log H/\log r$ over primes
+$r\le H^A$. The indices $r\le H^{A/2}$ contribute
+$O_A(H^{A/2}\log H)$, and for larger indices the summand is bounded
+by $1+2/A$. The elementary prime-count upper bound
+$\pi(X)=O(X/\log X)$ proves the claimed bound for large $H$.
+\end{proof}
+
+\begin{corollary}[Certified sub-seven primary construction on a density-one family]
+\label{cor:menu159}
+For primes $p\in(2^{L-1},2^L]$ and $n\le L^A$ (any fixed $A>0$),
+try the short menus of Theorem~\ref{thm:menu159} for every hard
+index, including all smaller-index dependencies. Outside at most
+$O_A(2^{L/2}L^A/\log L)$ primes in the interval, the complete table
+through $n$ has construction cost
+\[
+ \widetilde O(n^5 L+n^4L^2+n L^4+n^2\sqrt{L+n}+nL+n^2),
+\]
+so its bit exponent is at most $5+\epsilon$ in $B$. The
+auxiliary-prime search itself costs $\widetilde O(nL+n^2)$. These
+bounds apply to every individual input on which the short tests
+succeed, without probabilistic correctness. With the original
+worst-case fallback, the same bound holds in expectation (up to
+polylogarithms) for a uniformly chosen prime in the dyadic interval,
+for each fixed degree $n\le L^A$.
+\end{corollary}
+\begin{proof}
+Take $P=2^L$ and absorb the constant change of logarithm in $C_A$.
+For index $r$ enumerate the progression only, up to $Y_r$; each
+candidate has $O_A(\log L)$ bits, and use a product/remainder tree
+for the $L$-bit integer $p$. The total bit cost including primality
+and residue tests is $\widetilde O(L+Y_r/r)=\widetilde O(L+r)$.
+A successful prime has Gaussian-period cost
+$\widetilde O(\sqrt{rY_r}+r^3+L)$, which is
+$\widetilde O(r\sqrt{L+r}+r^3+L)$. Add the ordinary field and root
+construction rows $r^4L+r^3L^2$ and the $L^4$ easy-index cost
+from the analytic-input comparison, and sum over all primes through $n$, even summing over
+all integers if desired. All dependencies lie below their parent
+indices, and the union bound covers all of them. The case $r=2$ is
+handled by the rational Dirichlet GRH easy-entry routine for odd $p$.
+A certified short search is tried first and a failure calls the
+retained auxiliary construction. The number of primes in the dyadic
+interval is $\gg 2^L/L$ by the prime number theorem (or its GRH
+consequence), so the probability of a fallback is
+$O_A(2^{-L/2}L^{A+1}/\log L)$. The retained worst-case table cost is
+$\widetilde O((nL)^8)$, polynomial in $L$ for fixed $A$. Its expected
+contribution on this exceptional set is exponentially small. This
+argument concerns a distribution over prime characteristics, not
+randomized factoring on any fixed characteristic.
+\end{proof}
+
+\begin{remark}[Relation to the November average construction]
+Alderliefste's November preprint \cite{Alderliefste158}, Theorems
+1.12--1.14, already treats average construction by auxiliary primes.
+The above proof uses the same broad Dirichlet-character averaging
+idea, but chooses a menu of $\lceil\log P/(2\log r)\rceil$ primes,
+charges its progression length and period work explicitly, and
+keeps the modulus-dependent error to obtain the displayed
+$\sqrt P$ exceptional count with logarithmic factors. It is an
+independent derivation of the exact bounds needed here, not a claim
+of priority for the average-case method.
+\end{remark}
+
+\begin{corollary}[All degree ranges on almost all characteristics, using a new source]
+\label{cor:allrange159}
+In addition to rational Dirichlet GRH, take as a proved source the
+November 20 Liu boundary \cite{LiuNov20v158} used in the analytic-input comparison, with safe rational
+$\beta=6250000/791671<8$. For $n\ge L^{10}$, the proper-cell construction lazy
+primary construction along the retained balanced recursion has
+exponent at most
+\[
+ \beta-1+\frac1{11}+\epsilon
+   =6.985603\ldots+\epsilon<7
+\]
+for sufficiently small fixed $\epsilon$. Combining this with
+Corollary~\ref{cor:menu159} for $A=10$, the primary construction
+along that algorithm is strictly sub-seven in $B$ for every degree
+on all but $O(2^{L/2}L^{10}/\log L)$ prime characteristics in the
+dyadic interval. The large-degree bound holds even on that
+exceptional set. The November 20 analytic proof is still not
+independently certified; this corollary is source-relative to it.
+\end{corollary}
+\begin{proof}
+In the lazy the proper-cell construction proof replace the auxiliary endpoint $(rL)^8$ by
+$(rL)^\beta$. The progression search per index is
+$\widetilde O(L+r^{\beta-1}L^\beta)$ and period preparation is
+$\widetilde O(r^{(\beta+1)/2}L^{\beta/2})$. Children of an index
+$r$ are distinct prime divisors of $r-1$, with sum at most $r-1$
+and largest at most $r/2$ for $r>3$. Each of the degree powers is
+larger than one, so the complete dependency tree is covered by a
+geometric sum as in v157. The logarithmically many direct requests
+per proper split, smaller-child root search and balanced recursion
+preserve the degree-power bound. Thus along the retained algorithm
+primary work is
+$\widetilde O(n^{\beta-1}L^\beta+n^{(\beta+1)/2}L^{\beta/2}
++n^4L+n^3L^2+nL^4)$ (easy entries may instead be prepared together).
+For $n\ge L^{10}$, the first term is at most
+$B^{\beta-1+1/11}$ because $L\le(nL)^{1/11}$. All other terms
+have smaller exponents. This is a lazy bound along the retained
+factorization algorithm, not a claim about precomputing every entry
+through $n$ in advance. The short full table covers the other degree
+range. The finite loss gap follows from the exact inequality
+$6250000/791671<87/11$.
+\end{proof}
+
+\begin{proposition}[Limit of a rational congruence-only shortcut]
+\label{prop:abelian159}
+For a hard index $r>2$, no fixed finite collection of rational
+congruence conditions on unramified auxiliary primes alone can
+distinguish all desired primes $h\equiv1\pmod r$ with $p$ a
+non-$r$th-power from those with $p$ an $r$th-power, even if the
+moduli depend on $p,r$. This is an obstruction to a simple
+replacement by rational progression selection, not a lower bound
+on algorithms or an impossibility theorem about consequences of
+rational Dirichlet GRH.
+\end{proposition}
+\begin{proof}
+The normal closure $F=\mathbb Q(\zeta_r,p^{1/r})$ has group
+$C_r\rtimes\mathbb F_r^*$, with commutator subgroup $C_r$ and
+abelianization fixed field $\mathbb Q(\zeta_r)$. Take any common
+congruence modulus $M$ enlarged to include $r$ and use the
+compositum with $\mathbb Q(\zeta_M)$. The intersection is exactly
+$\mathbb Q(\zeta_r)$ because the latter contains it and every
+abelian subextension of $F$ lies in it. The identity and any
+nonidentity translation in $C_r$ therefore both extend to elements
+of the compositum group trivial on $\mathbb Q(\zeta_M)$, by the
+fibre-product description of this Galois group. The qualitative
+Chebotarev theorem supplies infinitely many unramified primes in
+each of these conjugacy classes, with the same residue $1$ modulo
+$M$. Identity restriction to $F$ means $p$ is an $r$th power in
+$\mathbb F_h$; a nontrivial translation means it is not. Hence the
+same congruence conditions cannot separate these two sets. The
+argument uses qualitative, not effective, Chebotarev.
+\end{proof}
+
+\subsection{Precisely what remains to reach integer seven}
+
+The local pairing theorem is a structural improvement of the previous
+cross-degree congruences and square-product tests. The resulting
+semiprime obstruction is now the explicit triple-prime equation of
+Corollary~\ref{cor:inner159}, with a real-field residue obstruction
+and certified small-cell and matching exits. The prime-square
+obstruction remains only after the imprimitive and matching exits
+fail. In particular we may use the analytic-input comparison profile exponent
+$2593/375+\epsilon<7$ on any supplied-table trajectory on which
+these residual hard calls never occur or are replaced by the
+block and matching exits. Including the small-cell shortcut changes
+this exponent to at most $\max\{2593/375,3+\gamma(\omega+11/2)\}
++\epsilon$, still below seven for fixed $\gamma$ in
+Proposition~\ref{prop:small159}. Favorable exact-weight profiles in
+Proposition~\ref{prop:profiles159} may likewise be included with their
+strictly sub-seven exponents and fixed positive gaps. A trajectory can be tested, but
+no uniform guarantee has been proved. A matching in just one
+rectangle must be used only when it supplies enough named points;
+if other rectangles lack matchings, the cofactor test applies there.
+
+The auxiliary-prime exponent is strictly below seven on the
+certified short-menu family, but no universal $\theta<6/7$ for the
+required pure fields has been proved or verified in this work.
+The rational congruence obstruction explains one failure mode of
+trying to import the rational GRH theorem directly. It does not
+exclude stronger methods using that theorem. The retained worst-case
+foundation still gives $8+\epsilon$, with the November 20 theorem
+as an unadopted source giving $6250000/791671+\epsilon$. Neither
+barrier has been completely eliminated, so integer seven is not
+claimed universally. All local claims concern genuine integer
+intersection counts, not congruences in the factoring field;
+$p>CB^8$ ensures the needed no-wrap tests. The accompanying exact
+controls verify finite examples and arithmetic consequences, not
+the analytic zero locations or a complete hidden-root implementation.
+
+
+
+\section{Spectral small-cell descent and square-fibre constraints}
+\label{sec:frontier160}
+\paragraph{Scope and status.}
+The local arithmetic construction local pairing theorem is used here with the outer prime-order
+scheme, rather than as an attempted classification of all abstract
+coherent configurations on prime-sized fibres. This proves a universal
+algorithmic bypass of the inner mixed-semiprime norm profile and lowers
+the supplied-table exponent by one half. It also produces a new
+structural exit from outer prime-square cells and more restrictive
+necessary conditions on some residual rows. Neither the general
+primitive-square obstruction nor the exceptional primary-menu problem
+is completely solved. No new analytic theorem is adopted.
+
+Throughout, $q$ is an odd prime node degree, $p$ is the input
+characteristic, $L=\lceil\log_2p\rceil$, and
+$B=20+(n+1)(L+1)$ for the original input degree $n$.
+We work in the retained large-characteristic branch $p>CB^8$,
+with the analytic-input comparison small-characteristic bound $B^{6+\epsilon}$ used
+otherwise. The full primary table is supplied for all arithmetic
+bounds until explicitly stated otherwise. The constants in the
+complexity estimates are uniform in $q,p,n$. Let $2<\omega<593/250$
+be a retained all-field matrix exponent. Every algorithm uses the
+split monic arithmetic and tested coefficient pivots of v157--v159.
+No unknown root coordinates are assumed available.
+
+\subsection{Interfaces and rotation without repeated stability scans}
+
+The inherited antisymmetric outer coherent scheme has nonidentity
+adjacency matrices $D_i$, $1\le i\le s$, common odd valency $m$,
+and $sm=q-1$, with $s$ even. Write $i^*$ for converse. The first
+mark ranges over the $q$ roots; a two-mark chart $C_i$ selects
+$y\in A_i(x)=\{y:D_i(x,y)=1\}$ and has rank $qm$.
+In the ordinary inner closure above $x$, the $s$ fibres have size $m$,
+all rectangle and diagonal constraints and the outer colors of $(y,z)$
+are retained. Before a successful lower cut, the row and column counts
+of every nonempty atom are uniform. The analytic-input comparison binary-level closure
+(\ref{lem:closure158}) costs $\widetilde O(q^5L)$ on the outer
+scheme and $\widetilde O(qs^3m^5L+q^4L)\subseteq\widetilde O(q^6L)$
+on the inner configuration. Historical indicator masks and all already
+processed products are retained, also after further cuts on a fixed
+set of fibres. A proper outer cut strictly decreases the common
+valency to a proper divisor, or gives a true factor earlier.
+
+We use a \emph{fixed, previously proved} scalar root algorithm of the proper-cell construction
+as a subroutine, not the new theorem recursively as an unproved bound.
+With $a_0=\omega+11/2<984/125$, one root of a degree-$h$ split
+square-free polynomial costs
+\begin{equation}
+ R(h,L)=\widetilde O_\epsilon\bigl(h^{a_0+\epsilon}L
+             +h^7L^2+h^6L^3\bigr).
+ \label{eq:root160}
+\end{equation}
+This is the supplied-table prime and composite bound of the proper-cell construction,
+with the smaller-child root recursion. The inherited labels are
+the stated estimate\allowbreak\texttt{table-frontier157}
+and the stated estimate\allowbreak\texttt{composite157}. Over a fixed-depth split base, either the base splits or
+the bit charge is multiplied by its rank. In particular, if
+$h=O(\sqrt q)$, total base ranks at most $q^2$ cost
+\begin{equation}
+ \widetilde O_\epsilon\bigl(q^{2+a_0/2+\epsilon}L
+                         +q^{11/2}L^2+q^5L^3\bigr).
+ \label{eq:small160}
+\end{equation}
+The largest degree exponent here is less than $742/125=5.936$.
+We retain the separate powers of $L$, including at very small $q$.
+A proper inner cut at prime $m$ strictly decreases $k$ to a proper
+divisor by the common-corner-rank argument
+(\ref{prop:crosscut158}); at composite $m$ we do not make that
+assertion. The moving-mark period/Fourier procedure and partial-list
+packing of the proper-cell construction are used with their retained
+$\widetilde O(q^6L^3)$ bound. In particular, on $C_i$, $t$ distinct
+names with $t(t-1)>s$ suffice: test $s+1$ ordered-pair images, each
+nonempty and of size at most $qm$. Either an image cuts an outer atom,
+or the maps onto full atoms are bijections, and two have the same
+image. Their quotient is fixed-point-free since the ordered pairs of
+positions differ and the names are distinct componentwise. The
+period/Fourier split yields a lower cut. These procedures use primary
+indices at most $q$ and do not request a factor of a new degree-$qm$
+scalar polynomial.
+
+\begin{lemma}[Rotation with the historical-indicator queue]
+\label{lem:rotation160}
+Suppose $m>1$ is prime. The rotated closure of
+\ref{sec:api5-rotate}, including the three-phase color, costs
+$\widetilde O(q^6L^3)$ bits, or produces a proper outer cut or factor.
+If $s\equiv2\pmod3$, it finishes the prime node within this bound.
+\end{lemma}
+\begin{proof}
+The inherited ternary arithmetic phase on distinct triples is
+computed using the supplied $3$-primary entry: select the first
+nonzero Fourier moment, project to the primary subgroup, and use
+its top digit. Cyclic rotation increases the phase by one modulo
+three. The full tensor has rank $q^3$ and the scalar extension degree
+is at most two, so the phase masks cost $\widetilde O(q^3L^2)$.
+Restrict them to the fibre rectangles and refine the initial inner
+partition, retaining all original outer colors. Monic remainder trees
+and uniform count tests as in the analytic-input comparison cover this initialization. In
+particular at most $s^2m$ nonempty atom masks can persist without
+an earlier cut.
+
+For each new historical indicator mask on the distinct-triple sector,
+queue its cyclically rotated image once, along with its transpose
+and its products with all earlier compatible historical masks.
+Historical masks span the current indicators: when an atom is split,
+retain the old atom and adjoin an independent piece. A processed
+rotation remains in the span after any subsequent refinement, since
+rotation is linear. Therefore repeated full scans of all rotated
+atoms are unnecessary. For each mask, expand the monic representation
+to the rank-$q^3$ tensor, multiplying the two fibre masks, permute the
+variables, and reduce into the target rectangle. Its three original
+outer pair labels identify that rectangle. Intersections with at most
+$m$ target atoms and the uniform-count tests cost
+$\widetilde O(q^3L+qm^3L)$ per queued mask. Since there are at most
+$s^2m$ such tasks, this additional bill is $\widetilde O(q^5L)$.
+The ordinary product queue has the analytic-input comparison bound $\widetilde O(q^6L)$.
+The phase construction and all initialization, including the diagonal
+and zero tests, fit the stated conservative bound.
+
+At closure rotation permutes atoms on the distinct-triple sector:
+its linear action preserves their span, as does its inverse, a
+second rotation. It preserves idempotent products and hence the atoms.
+All its atom orbits have length three because of the phase color.
+The prime-fibre nonsingularity argument gives common inner valency
+$k\mid m-1$ and cross rank $1+(m-1)/k$. If a prime $a\mid k$,
+the cross-degree congruences $k\mid d(d-1)$ and $k\mid dd'$ for
+distinct atoms, with the sum $m\equiv1\pmod a$, give exactly one
+cross atom of degree nonzero modulo $a$ per ordered unequal fibre
+pair. No off-diagonal same-fibre atom has this property. Each atom
+has global size $qm$ times its degree. Thus the selected set of
+$s(s-1)$ atoms is preserved by rotation and must have cardinality
+divisible by three, impossible for $s\equiv2\pmod3$. It follows that
+$k=1$. The resulting singleton cross cells give $s+1$ names on a
+single chart by traces; packing finishes. A proper outer cut, if
+encountered first, has new common degree one since $m$ is prime.
+\end{proof}
+
+\subsection{The inner semiprime obstruction disappears}
+
+\begin{lemma}[Spectral design forcing]
+\label{lem:design160}
+Suppose $m>1$ is prime and ordinary inner closure has common
+nonidentity homogeneous valency $k$. Put $H=\lceil\sqrt q\rceil$.
+If $k>4H+4$, all outer relations are symmetric designs in the sense
+\[
+ D_iD_i^t=mI+\lambda(J-I),\qquad
+ \lambda=\frac{m-1}{s}\in k\mathbb Z.
+\]
+For every $i,j,h>0$, the outer intersection number then satisfies
+$|p_{ij}^h-\lambda|<\sqrt q+1$.
+\end{lemma}
+\begin{proof}
+Use the prime-order equal-valency theorem and its commutativity and
+multiplicity conclusion (\ref{thm:prime-order157}, also
+\cite{HanakiUno157}). The nonprincipal eigencharacters $\chi$ have
+multiplicity $m$. Orthogonality from the trace form gives, for $i>0$,
+$\sum_\chi |\chi(D_i)|^2=q-m$, and, for $i,j,h>0$,
+\[
+ p_{ij}^h=\frac{m^2}{q}+
+ \frac1q\sum_\chi\chi(D_i)\chi(D_j)\overline{\chi(D_h)}.
+\]
+The sum in absolute value is at most $(q-m)^{3/2}$ by
+Cauchy--Schwarz and the maximum bound on the third factor. In
+particular the interval of possible intersection numbers has width
+less than $2\sqrt q$.
+
+For every $h>0$, the number of ordered distinct triples with a
+specified common $i$-neighbour and ordered outer pair of color $h$
+is $qm p_{ii^*}^h$. Reanchor at that neighbour. The other two
+vertices belong to the same $i^*$-fibre, and the given condition is
+a union of its off-diagonal inner atoms because outer colors were
+inserted in initialization. Each has size $qmk$, so $k\mid p_{ii^*}^h$.
+This double count does not require the partition to be invariant
+under rotation. The interval width and $k>4H+4$ imply that these
+numbers are independent of $h$. Summing row degrees gives the stated
+$\lambda$. Every nonprincipal $\chi$ satisfies
+$|\chi(D_i)|^2=m-\lambda=:A$. Since $q=sm+1$,
+$m^2/q-\lambda=A/q<1$. The intersection bound follows.
+\end{proof}
+
+\begin{theorem}[Uniform bypass of the inner two-prime-power tariff]
+\label{thm:inner160}
+Suppose $m>1$ is prime and $k>1$ is the current homogeneous inner
+valency. If $k=ab$ for powers $a,b>1$ of distinct primes, a
+proper factor, a proper outer cut, or a strict inner valency decrease
+can be obtained using only ordinary or rotated closure and the
+inherited supplied-table root routine on cells of size $O(\sqrt q)$.
+This includes every previously exceptional mixed semiprime. The
+additional bit bill per round is bounded by
+\[
+ \widetilde O_\epsilon\bigl(q^{2+a_0/2+\epsilon}L+q^{11/2}L^2
+                         +q^6L^3\bigr).
+\]
+\end{theorem}
+\begin{proof}
+For $s=2$ use Lemma~\ref{lem:rotation160}; hence assume $s\ge4$.
+If $k\le4H+4$, choose a nondiagonal homogeneous atom and extract a
+root from it over the two-mark chart. A proper lower cut suffices;
+otherwise the selected root is a singleton proper subset of the atom
+since $k>1$. Reclose. Its cost is (\ref{eq:small160}).
+
+Assume now $k>4H+4$, so Lemma~\ref{lem:design160} applies. By the
+the local arithmetic construction cofactor theorem (\ref{thm:cofactor159}), each cross rectangle
+has either one atom of degree one and all remaining degrees $k$,
+or exactly two exceptional degrees $d_1=ag,d_2=bg$, with
+$d_1+d_2=k+1$, and all remaining degrees $k$. Here $a,b$ are coprime
+prime powers, $1<g<\min(a,b)$, $\gcd(g,ab)=1$. This incorporates
+both the matching and nonmatching possibilities, which need not
+be the same in all rectangles. If any exceptional degree is at
+most $H+2$, extract a root in that atom and use its singleton
+proper cut, just as above. Such a degree exceeds one. Any proper
+inner atom cut, including a cross cut, forces a strict decrease
+of $k$ at prime $m$, or gives an earlier lower cut.
+
+It remains to show that not all the exceptional degrees can exceed
+$H+2$ (including the possibility that no exceptional pair is present).
+For $i,j,h>0$ and a fixed ordered pair $(x,z)$ of outer color $h$,
+$p_{ij}^h$ counts $y\in A_i(x)$ with $D_j(y,z)=1$.
+It is a sum of degrees of inner atoms, since the inner partition
+refines every outer color on $(y,z)$. In the same-fibre rectangle
+only multiples of $k$ contribute (the diagonal is excluded by
+$j>0$). In a cross rectangle the possible sums modulo $k$ are
+$0,1$ in the matching case and $0,1,d_1,d_2$ in the other case.
+In that other case the two exceptional residues have distance
+strictly larger than $H+1$ from $k\mathbb Z$, since their sum is
+$k+1$ and both exceed $H+2$. Lemma~\ref{lem:design160} and
+$\lambda\in k\mathbb Z$ consequently force
+\begin{equation}
+  p_{ij}^h\in\{\lambda,\lambda+1\}\qquad(i,j,h>0).
+ \label{eq:twoval160}
+\end{equation}
+The $k$-spacing rules out other representatives of the residues
+$0,1$ in the spectral interval. This argument uses exact integer
+intersection counts.
+
+Take $j=i$. Since the scheme is antisymmetric, $i\ne i^*$ and
+the diagonal of $D_i^2$ vanishes. Summing its row degree $m^2$ over
+nonidentity colors gives $\sum_{h>0}p_{ii}^h=m$.
+Since $s\lambda=m-1$, (\ref{eq:twoval160}) shows that exactly one
+$h$ has intersection number $\lambda+1$. Thus
+\[
+ D_i^2=\lambda(J-I)+D_h.
+\]
+For a nonprincipal $\chi$, $\chi(D_i)^2=\chi(D_h)-\lambda$,
+and every such nonidentity eigenvalue has modulus $\sqrt A$ by
+the design identities. The triangle inequality gives
+\[
+ A\le\sqrt A+\lambda,\qquad m-2\lambda\le\sqrt A\le\sqrt m.
+\]
+But $s\ge4$ implies
+$m-2\lambda\ge(m+1)/2>\sqrt m$ for $m>1$. This is a contradiction.
+Hence a small nontrivial atom exists, or we were in one of the
+already finishing cases. All cut extraction and reclosure operations
+fit the stated charge, and the positive divisor $k$ strictly
+decreases after a surviving cut. There are at most $\log_2 m$
+such rounds before the algorithm finishes or changes profile.
+\end{proof}
+
+\paragraph{Interpretation.}
+The proof actually needs only the two-exceptional-degree CRT profile
+and their sum, not the equality of the cofactors forced by local
+pairing. The local arithmetic construction pairing theorem supplies the stronger exact
+profile and is retained for further constraints. We have not proved
+that every abstract triple-prime coherent configuration is impossible;
+we have proved that none can force the old expensive inner norm call
+in our embedded prime-order algorithm. In the large-$k$ branch a
+configuration with no small exceptional cross cell is impossible.
+
+\subsection{An averaged tournament identity and equitable-row energy}
+
+\begin{theorem}[Averaged signed tournaments]
+\label{thm:energy160}
+Let an antisymmetric association scheme on a prime number $q$ of
+points have common nonidentity valency $m$, $s=(q-1)/m$.
+For each unordered converse pair choose a representative $i$, and
+independently choose a sign $\epsilon_i\in\{1,-1\}$. Define
+\[
+ S_\epsilon=\sum_{i\ {
+m representative}}\epsilon_i(D_i-D_i^t).
+\]
+Then the uniform average over signs satisfies the exact identity
+\[
+ \mathbb E_\epsilon[S_\epsilon S_\epsilon^t]=qI-J.
+\]
+For every equitable partition with positive cell sizes $c_1,\ldots,c_v$,
+all the $c_i$ are odd and each cell $C$ of size $c$ satisfies
+\begin{equation}
+ \boxed{\sum_{D\ne C}\frac{c|D|}{\gcd(c,|D|)^2}\le q-c.}
+ \label{eq:energy160}
+\end{equation}
+No cyclotomic or doubly regular tournament assumption is required.
+\end{theorem}
+\begin{proof}
+The principal eigencharacter sends every skew summand to zero.
+For a nonprincipal eigencharacter $\chi$, orthogonality gives
+$\sum_{i>0}|\chi(D_i)|^2=q-m$ as above. Also
+$\sum_{i>0}\chi(D_i)^2=-m$. Indeed let $P$ have rows indexed by
+eigencharacters and columns by relations. The trace form gives
+$P^*\namedop{diag}(m_\chi)P=q\namedop{diag}(k_i)$,
+where $m_\chi=m$ off the principal component, $k_0=1$, and $k_i=m$
+otherwise. Inverting gives row orthogonality with weights $1/k_i$.
+The two rows $\chi,\bar\chi$ are distinct by the CM involution
+of the local arithmetic construction adjacency-order theorem (\ref{thm:order159}). Their
+weighted inner product is $1+\sum_{i>0}\chi(D_i)^2/m=0$.
+Since the converse eigenvalues are conjugate, independence and
+mean zero of the signs give
+\begin{align*}
+ \mathbb E_\epsilon |\chi(S_\epsilon)|^2
+ &=\sum_{i\ {\rm representative}}|\chi(D_i)-\overline{\chi(D_i)}|^2\\
+ &=\sum_{i>0}|\chi(D_i)|^2-\namedop{Re}\sum_{i>0}\chi(D_i)^2=q.
+\end{align*}
+The commuting normal relation matrices are simultaneously diagonal,
+which proves the first assertion. In fact the sum of the products of
+the individual skew summands already equals $qI-J$; no sign
+enumeration is needed.
+
+Every $S_\epsilon$ is the signed adjacency of a regular tournament,
+and the induced tournament on an equitable cell is regular. Hence
+its size is odd. The real span of the normalized cell indicators
+$u_C=\mathbf1_C/\sqrt{|C|}$ is invariant under every $S_\epsilon$.
+For distinct cells $C,D$ of sizes $c,d$, the signed row sum $b$
+from $C$ to $D$ is constant; skew-symmetry gives
+$c b=-d b'$ for the reverse row sum. Thus $b$ is divisible by
+$d/\gcd(c,d)$. Moreover $b\equiv d\pmod2$, so $b$ is nonzero.
+The squared coefficient between the normalized indicators is
+$c b^2/d\ge cd/\gcd(c,d)^2$. The diagonal coefficient vanishes.
+The average squared norm of the whole quotient row is
+$u_C^t(qI-J)u_C=q-c$. Summing these individual lower bounds proves
+(\ref{eq:energy160}).
+\end{proof}
+
+\subsection{An exit from square fibres via small roots rather than matchings}
+
+\begin{lemma}[The equitable row partition]
+\label{lem:row160}
+For any surviving ordinary inner closure at outer valency $m>1$,
+not necessarily prime, fix $x$ and $y\in A_i(x)$. The row cells
+in all rectangles with source $A_i(x)$, together with $\{x\}$,
+form an equitable partition of the outer scheme. In particular
+$\{y\}$ is another singleton cell. Their size list is independent
+of the chart point until a lower cut occurs.
+\end{lemma}
+\begin{proof}
+The rectangle diagonals and all outer colors are retained. The
+counts from $z$ in a row cell into another row cell along an outer
+color are constant by the inner coherent product of the row
+relation and a sum of inner atoms refining that outer color.
+This is the usual equitable partition given by the subconstituents
+of the point $y$ in a coherent configuration. Counts to $x$ are
+constant on a cell because its target fibre is specified. Counts
+from a singleton are automatically constant. The uniform row
+count tests give the last assertion.
+\end{proof}
+
+\begin{theorem}[Large-cell common prime and small-root graph exits]
+\label{thm:square160}
+Use $H=\lceil\sqrt q\rceil$ and the fixed supplied-table root routine.
+At arbitrary outer valency $m>1$, if any row partition of
+Lemma~\ref{lem:row160} has no cells of size $>H$, or its cells of
+size $>H$ have a common prime divisor, one can produce a proper
+factor or a proper outer cut with cost at most
+\[
+ \widetilde O_\epsilon\bigl(q^{2+a_0/2+\epsilon}L+q^{11/2}L^2
+                          +q^6L^3\bigr).
+\]
+More generally, join two different outer fibre indices by an edge
+if their cross rectangle contains an atom of degree at most $H$.
+A connected component of $t$ indices with $t(t+1)>s$ suffices for
+the same conclusion. So does any nondiagonal same-fibre atom of
+degree at most $H$. These criteria require no primality of $m$.
+\end{theorem}
+\begin{proof}
+First, a small nondiagonal same-fibre atom above $C_i$ permits
+one root $z$ to be extracted over that chart, unless a lower
+split occurs first. The map $(x,y)\mapsto(x,z)$ takes values in
+the same $C_i$ and has no fixed point. Its image is either a
+proper outer cut, found by the exact image trace, or all $C_i$,
+in which case it is bijective. Apply the inherited moving-mark
+period/Fourier procedure. This proves the last criterion, and
+also the case where there are no large cells.
+
+Suppose all the cells of size $>H$ in a row partition have a
+common prime divisor $r$. If $r\mid m$, the nondiagonal cells in
+the same-fibre rectangle sum to $m-1$, not divisible by $r$.
+They cannot all be large. Thus the preceding argument applies.
+If $r\nmid m$, each cross rectangle out of the selected source
+fibre has total degree $m$, so it has at least one cell of size
+at most $H$. Extract a root in one such cell for every target
+fibre different from the source. These requests are all over the
+same rank-$qm$ chart, so the sum of their base ranks is
+$q m(s-1)\le q^2$. They give $s+1$ distinct names including $x,y$,
+which satisfy the packing inequality. Bound (\ref{eq:small160})
+and the retained packing charge suffice.
+
+For the graph criterion, take a spanning tree of the selected
+component. For each edge, over its source chart extract a root
+in a small cross atom. The image of the resulting map between
+outer charts has size at most $qm$; test its image as above.
+A nonfull image cuts the target outer atom. Otherwise the map is
+a bijection of equal-sized charts, and its inverse is recovered
+by the trace of the unique preimage using the equality mask.
+Compose the maps or their inverses along tree paths to obtain
+one vertex of every fibre in that component on the original
+chart. There are at most $s-1$ root calls of rank $qm$ each.
+The maps preserve the first mark, their composition is a monic
+substitution in the fibre equation, and their inverses use
+rank-$qm^2$ equality tensors. Even Horner substitution and
+individual inverse tests cost at most
+$\widetilde O(sqm^2L^2)$ apart from the root and image charges.
+With the first mark there are $t+1$ distinct names, so packing
+applies by $t(t+1)>s$. Every successful outer cut strictly lowers
+$m$ after outer reclosure. The total closure, root, image and
+period bills are within the displayed bound.
+\end{proof}
+
+\begin{corollary}[Necessary residual large-cell support]
+\label{cor:support160}
+If the exits of Theorem~\ref{thm:square160} fail, in every row
+partition the large cell sizes have pairwise nontrivial gcd,
+no common prime divisor, and no large prime-power size. If each
+large size has exactly two distinct prime divisors, its prime
+support belongs to one of the three types
+\[
+ \{a,b\},\qquad\{a,g\},\qquad\{b,g\},
+\]
+with all three types represented and distinct odd primes $a,b,g$.
+If additionally all nonanchor cells in the row partition are
+large, each of the three type multiplicities is odd.
+\end{corollary}
+\begin{proof}
+Two large coprime sizes $c,d$ have $cd>q$, contradicting
+(\ref{eq:energy160}). The common-prime exit removes the case where
+all large sizes share a prime, including the case of any large
+prime power. A pairwise-intersecting family of two-element sets
+without common element is a triangle: choose two different sets
+$\{a,b\},\{a,g\}$, then a set missing $a$ must be $\{b,g\}$.
+Every further set meets all three, so is one of them.
+If all nonanchor cells are large, the local arithmetic construction local pairing theorem
+(\ref{thm:smith159}) implies that the number of cells having
+positive valuation at each prime is even, by summing the even
+multiplicities of its positive valuations. The three type counts
+therefore have the same parity. The total number of cells is odd:
+the equitable subspace is a module over the rational adjacency
+algebra $\mathbb Q\oplus K$ with principal dimension one and
+$[K:\mathbb Q]=s$ even, hence dimension $1+us$. Removing the two
+singleton anchors leaves an odd number of cells, so all three
+counts are odd. No parity claim of this kind is made when other
+small nonanchor cells are present.
+\end{proof}
+
+\begin{proposition}[A restricted squarefree semiprime residual profile]
+\label{prop:triangles160}
+Suppose an outer square $m=\ell^2$ has a surviving row partition
+as in Corollary~\ref{cor:support160}, with every nonanchor cell
+large and of squarefree semiprime size. Write its three degree
+types as $d_1=ab,d_2=ag,d_3=bg$ and assume $abg>m$.
+Then the numbers $C_j$ of these degrees in each cross rectangle
+of that source, and the numbers $H_j$ of nondiagonal degrees
+in its homogeneous rectangle, satisfy
+\begin{align}
+ \sum_j C_jd_j=m,&\qquad \sum_j H_jd_j=m-1,\notag\\
+ C_j>0\ {\rm odd},&\qquad H_j\ge0\ {\rm even},\notag\\
+ \ell\notin\{a,b,g\},&\qquad \sum_j(C_j-H_j)=1. \label{eq:triangles160}
+\end{align}
+For $X_j=(s-1)C_j+H_j$, one additionally has
+\[
+ 2d_i+\sum_{j=1}^3(X_j-\delta_{ij})
+                   \frac{d_id_j}{\gcd(d_i,d_j)^2}\le q-d_i.
+\]
+\end{proposition}
+\begin{proof}
+Let $r_j$ be the missing prime for degree $d_j$. In a cross
+rectangle the number of occurrences of degree $d_j$ satisfies
+$C_jd_j\equiv m\pmod{r_j}$, because the other two degree types
+are divisible by $r_j$. The bound $m/d_j<r_j$ makes this number
+unique and independent of the target rectangle. The same argument
+in the homogeneous nondiagonal part gives $H_jd_j\equiv m-1
+\pmod{r_j}$. Transpose permutes nondiagonal atoms in pairs,
+with equal degrees, because they refine outer antisymmetric
+relations. Thus all $H_j$ are even. By the preceding corollary,
+$X_j$ is odd; $s-1$ is odd, so $C_j$ is positive odd.
+If $\ell=r_j$, the congruence would force $C_j=0$, a contradiction.
+It follows that all cross atom degrees are coprime to $\ell$.
+
+The prime-power nonsingularity lemma of the analytic-input comparison now applies to any
+cross atom $D$ from the selected source. For completeness,
+$DD^t$ lies in its homogeneous corner, so its power traces are
+multiples of $\ell^2$. For degrees $1\le j<\ell^2$, Newton's
+identities show its characteristic coefficients at those degrees
+are divisible by $\ell$: dividing the trace recurrence by $j$
+loses at most one factor of $\ell$. Reduction modulo $\ell$ thus
+has the form $T^{\ell^2}+c$. Its row-sum eigenvalue is $d^2$
+with $\ell\nmid d$, so $c\ne0$ and $D$ is nonsingular over
+$\mathbb Q$. Multiplication by $D$ and $D^t$ gives injections in
+both directions between the homogeneous corner and cross space,
+using closure of the coherent algebra. Their dimensions agree,
+yielding the last equality of (\ref{eq:triangles160}). Finally
+(\ref{eq:energy160}) applied to a degree-$d_i$ cell has the two
+singleton-anchor contributions $2d_i$ and the displayed contributions
+from every other nonanchor cell.
+\end{proof}
+
+The numerical screen in Proposition~\ref{prop:triangles160} is
+not a contradiction. For instance, take
+\[
+ \ell=73,\quad m=5329,\quad s=4,\quad q=21317,\qquad
+ (a,b,g)=(13,19,31),
+\]
+with degrees $(247,403,589)$, $C=(3,7,3)$, $H=(4,2,6)$.
+Then $X=(13,23,15)$, the cross and homogeneous degree sums are
+$5329$ and $5328$, respectively, their ranks coincide, and the
+three energy left sides are $(20098,12190,12112)$, less than
+$q-d_i$. All three degrees exceed $\sqrt q$. This is only an
+integer profile; it does not construct an association scheme,
+prove that the cell constraints are sufficient, or exhibit a
+hard instance for the complexity bound. The general primitive
+square case may also have large cells with more than two prime
+factors or additional small cells. It remains unresolved.
+
+\subsection{Revised arithmetic and the remaining square norm row}
+
+\begin{theorem}[New supplied-table exponent]
+\label{thm:arithmetic160}
+With the retained v157--v159 foundational theorems and supplied
+primary table, complete deterministic factoring has bit complexity
+$O_\epsilon(B^{\omega+5+\epsilon})$. In particular the all-field
+exponent is at most $7.372+\epsilon$, instead of $7.872+\epsilon$.
+If all outer prime-square norm calls of the new large-node descent
+can be bypassed by the stated cheap exits or never occur, its
+supplied-table exponent is at most
+\[
+ \max\{\omega+9/2,\ 5+(2\omega+1)/3,\ 6\}+\epsilon
+ <2593/375+\epsilon.
+\]
+The fixed baseline calls on small cells are allowed even in the
+last assertion; their full inherited expense is already charged
+by (\ref{eq:small160}).
+\end{theorem}
+\begin{proof}
+Retain all rows of the exact-size composite tariff of the analytic-input comparison
+(\ref{prop:profile158}). For a scalar composite degree $N$,
+let $\ell$ be its least prime, $D=\ell^{v_\ell(N)}$,
+$e=\namedop{ord}_\ell(p)$, $E=eD$, and
+$W=e(\ell-e+1)(D-1)$. The norm row is
+$\widetilde O(\ell^{2\omega}N^2WL)$, or use the conservative
+$\ell E$ in place of $W$. Batch sum, postnorm and labels, correcting
+leaves, ramified roots and shared preparation have charges
+\begin{align*}
+ &L(\ell N^{\omega+1}E+\ell^{\omega+2}N^2E+\ell^4N^2E+\ell^2EN^2),\\
+ &L^2(\ell eEN^2+\ell^2e^2N^2+\ell^4D).
+\end{align*}
+Multiply by the actual split base rank. These are one-proper-factor
+charges, not root-search charges. The root calls of the new exits
+are instead paid by (\ref{eq:root160}).
+
+On an outer call over rank $q$, mixed degrees cost at most exponent
+$\omega+9/2$ using $E\le N$, and prime powers of exponent at least
+three have norm exponent at most $4+(2\omega+2)/3$, by
+$\ell\le N^{1/3}$ and $E\le\ell N$. The remaining square call
+$N=\ell^2$ has exponent at most $\omega+5$. The analytic-input comparison postnorm
+rows fit these exponents. At prime outer valency, handle the
+prime-power inner valency by matchings as before. Use
+Theorem~\ref{thm:inner160} for any product of exactly two prime
+powers. The other mixed inner inputs have at least three prime
+factors with multiplicity, so the rank-$q^2$ norm charge is at most
+$q^{5+(2\omega+1)/3}L$; every other tariff row is below this bound
+or the retained $q^6L^3$ allowance, by the analytic-input comparison profile computation.
+No inner semiprime norm call is necessary. For each inner or outer
+strict divisor descent there are only logarithmically many rounds;
+no unbounded accumulation of marked variables is introduced.
+
+Closure, packing, and all small root exits fit their stated bounds.
+The inherited preprocessing exponent is at most $\omega+4$;
+scalar composite top-level calls cost at most $\omega+4$ as well.
+The small-characteristic branch has exponent $6+\epsilon$.
+All bivariate bills are bounded by the stated power of $B$,
+including the terms of lower degree but higher power of $L$.
+The balanced factoring and smaller-child root recursions of the proper-cell construction
+sum these superlinear degree powers without an extra degree factor.
+Thus the worst supplied-table exponent is $\omega+5+\epsilon$,
+and when the residual outer-square row is absent the displayed
+smaller maximum applies. This is a new arithmetic theorem, not
+a universal sub-seven bound including primary-table construction.
+\end{proof}
+
+\paragraph{Residual cost tests.}
+The local arithmetic construction square exits (blocks, matchings and the favorable exact
+field weight) are retained. The small-root graph exit strictly
+extends the matching criterion. An outer square of actual size
+$m=O(q^\eta)$ has norm charge at most
+$\widetilde O(qm^{\omega+4}L)$; its other rows fit the same
+degree exponent or the existing lower allowances. Thus for any
+fixed $\eta<6/(\omega+4)$ that call fits a strictly sub-seven
+bound. Likewise the local arithmetic construction weight criterion
+$\min(e,\ell-e+1)=O(\ell^\eta)$ with $\eta<32/125$ is sufficient
+at the retained all-field limit. Neither bound holds uniformly
+by the arguments here. A primitive-square configuration with
+none of the structural or numerical exits still requires the
+old square norm tariff.
+
+\subsection{Auxiliary menus: exact crossover and a worst-case obstruction}
+
+\begin{proposition}[Sharper large-degree crossover]
+\label{prop:primary160}
+Retain the proper-cell construction lazy primary construction and its beta-parametric
+bound. Under Liu's November 20 stated zero-free theorem as a named
+source (not independently certified here), take the safe rational
+boundary $\theta=0.87333264$ and
+$\beta=6250000/791671$. For any fixed $\delta>0$ on
+$n\ge L^\delta$, the search has exponent at most
+\[
+ \beta-1+\frac{1}{1+\delta}+\epsilon.
+\]
+In particular the primary stage alone is strictly sub-seven for
+$\delta=17/2$, with exponent
+$105291593/15041749+\epsilon=6.9999567869\ldots+\epsilon$.
+Combined with the local arithmetic construction short-menu theorem using rational Dirichlet
+GRH, this gives a source-relative sub-seven primary stage in all
+degree ranges outside at most
+\[
+ O(2^{L/2}L^{17/2}/\log L)
+\]
+exceptional prime characteristics per dyadic interval.
+\end{proposition}
+\begin{proof}
+The lazy search has cost $\widetilde O(n^{\beta-1}L^\beta)$,
+with lower period and field-construction terms as in v157.
+Write the leading monomial as $(nL)^{\beta-1}L$. If
+$n\ge L^\delta$, then $L\le(nL)^{1/(1+\delta)}$.
+The strict sub-seven condition is
+$\delta>708303/83368=8.4961016\ldots$. Direct rational arithmetic
+at $17/2$ gives the asserted fraction. The lower period and field
+rows stay below seven. In the complementary range use the local arithmetic construction
+short-menu theorem with $A=17/2$ (\ref{thm:menu159}). The
+polylogarithmic losses fit the positive, although small, strict
+exponent gap. The calculation is only a sharpening of the crossover;
+it does not prove that the exceptional set is empty. The analytic
+premises are exactly those of the previous source-relative result
+\cite{LiuNov20v158,Alpoge158,Rubinstein158}.
+\end{proof}
+
+\begin{proposition}[Linear worst-case lower bound for rational menus]
+\label{prop:crt160}
+Fix an odd prime $r$ and an integer $a\ge2$. Under the rational
+Dirichlet GRH source of the analytic-input comparison, there are arbitrarily large prime
+characteristics $p$ with
+\[
+ \namedop{ord}_r(p)=2,\qquad v_r(p^2-1)=a,
+\]
+whose least rational auxiliary prime $h\equiv1\pmod r$ with $p$
+not an $r$th power modulo $h$ is $\Omega_{r,a}(\log p)$.
+In particular no cutoff $o(\log p)$ at fixed $r$ can be uniformly
+sufficient for this hard class of entries.
+\end{proposition}
+\begin{proof}
+For a real cutoff $Y$, set
+$M_Y=\prod_{h\le Y,\ h\equiv1\pmod r,\ h\ {\rm prime}}h$.
+Choose by CRT the reduced residue class modulo $Q=M_Yr^{a+1}$
+satisfying
+\[
+ p\equiv1\pmod{M_Y},\qquad p\equiv-1+r^a\pmod{r^{a+1}}.
+\]
+Both residues are units and the moduli coprime. The second
+congruence gives order two and precisely the asserted valuation,
+since $r$ is odd. The smoothed rational-Dirichlet-GRH explicit
+formula for a progression, or its usual prime-in-progression
+consequence, gives a prime in this class below
+$C Q^2(1+\log Q)^4$: the principal term at size $x$ is of order
+$x/\varphi(Q)$, the nonprincipal character errors after averaging
+are $O(\sqrt{x}\log^2(Qx))$, and removing prime powers is covered
+by the same error. A sufficiently large constant (or a further
+fixed power of $\log Q$, without changing the conclusion) makes
+the principal term dominate. In particular
+$\log p\le2\log M_Y+O_{r,a}(\log\log M_Y)$.
+The first congruence and $p>1$ give $p\ge M_Y+1$.
+For fixed $r$ the prime number theorem in arithmetic progressions
+gives $\log M_Y\sim Y/(r-1)$, so $\log p=\Theta_{r,a}(Y)$.
+Every auxiliary candidate at most $Y$ has $p\equiv1\pmod h$,
+and hence fails its nonresidue test. Letting $Y$ increase proves
+the claim.
+\end{proof}
+
+This is not a super-polynomial obstruction, and not a lower bound
+matching the adaptive the local arithmetic construction menus. At fixed $r$ those menus already
+allow a cutoff of order $L\log L$ up to constants. The proposition
+instead makes explicit why short menus need a genuine worst-case
+argument, rather than replacing their exceptional-set estimate by
+a per-input assertion. The rational congruence obstruction of
+the local arithmetic construction is also retained: the abelianization of the pure Kummer normal
+closure does not distinguish its identity from its nonzero
+translations. Neither result prevents a more powerful use of
+rational Dirichlet GRH or another construction of the primary lift.
+The recent fixed-valuation and cofactor finite-field constructions
+\cite{Alderliefste158} were not found to give a uniformly priced
+replacement for every hard $e_r>1$ primary entry; no such theorem
+is assumed in this supplement. A new zero-free half-plane below
+$6/7$ for the restricted pure-field family is not established.
+
+\subsection{Overall status and next proof obligations}
+
+\begin{corollary}[Source-status comparison]
+\label{cor:status160}
+The new supplied-table exponent of Theorem~\ref{thm:arithmetic160}
+does not change the retained universal factoring bound
+$O_\epsilon(B^{8+\epsilon})$ (integer nine). Using Liu's stated
+November 20 theorem as a named additional source gives the same
+universal $O_\epsilon(B^{6250000/791671+\epsilon})$ (integer eight)
+consequence as the analytic-input comparison; that analytic theorem has not been independently
+certified here. The universal exponent seven requires both a
+uniform sub-seven primary construction and a new bypass or saving
+on the remaining outer-square norm row.
+\end{corollary}
+\begin{proof}
+Take the maximum of the one-time primary construction exponent
+and Theorem~\ref{thm:arithmetic160}; the former dominates in both
+source regimes. The previous density-one and trajectory-restricted
+bounds can be combined with the new exits only where their stated
+hypotheses actually hold. No new analytic premise or assumption
+about the factoring trajectory enters the arithmetic proof.
+\end{proof}
+
+The main next structural problem is to exploit additional anchored
+partitions or the coherent multiplication constants of the primitive
+square case, beyond necessary large-cell support and multiplicity
+conditions. The main analytic problem is to replace the exceptional
+short-menu fallback by a uniformly charged construction. These
+are precise unresolved obligations, not claims of impossibility.
+
+\paragraph{Independent finite controls.}
+The exact finite checks check the exact averaged skew-matrix
+identity and equitable-cell energy on explicit cyclotomic schemes,
+check the two-exceptional-degree spectral exclusion as an integer
+residue screen, verify the squarefree triangle profile screen and
+its displayed survivor, and check the CRT construction on small
+instances and the rational crossover arithmetic. The scripts do
+not enumerate all coherent configurations, implement the full
+factorization algorithm, or certify any analytic source theorem.
+
+
+
+\section{Cost-hard triangle normalization and a low-height zero-density target}
+\label{sec:frontier161}
+\paragraph{Status.}
+This section attacks the two residual the spectral refinement construction barriers. It gives a deterministic
+sub-seven cleanup of outer square fibres, with an explicit necessary
+profile for any remaining costly call. A modular trace-radical argument
+then imposes new constraints on the profile. For the primary search, a
+sparse low-height bad-zero bound suffices in place of a new uniform
+zero-free boundary; a failure of a specified short cutoff forces many
+such zeros. Neither the residual triangle profile nor the required
+uniform zero count is proved impossible here. The universal exponent
+and source-adoption status are therefore unchanged.
+
+Use the notation of v160: $p$ is the input prime, $q$ is a prime-degree
+node, $L=\lceil\log_2p\rceil$, $B=20+(n+1)(L+1)$, and
+$2<\omega<593/250$. Work in the retained large-characteristic branch
+$p>CB^8$, and supply the primary table for arithmetic assertions.
+The small-characteristic branch retains its $B^{6+\epsilon}$ allowance.
+The outer antisymmetric coherent scheme has $s=(q-1)/m$ nonidentity
+relations of valency $m$. In this section the costly case is
+$m=\ell^2$, with $\ell$ an odd prime. The two-mark chart $C_i$ above
+an outer fibre has rank $qm$. All coefficient operations and
+refinements use the tested split-monic interfaces of v157--v160.
+For source bounds we retain the exact-size composite tariff
+\ref{prop:profile158}, the fixed root routine \texttt{eq:root160},
+local pairing \ref{thm:order159} and \ref{thm:smith159},
+and the spectral refinement construction equitable-row energy and common-prime exits
+\ref{thm:energy160}, \ref{thm:square160}. No new analytic
+source theorem is used in the arithmetic reductions.
+
+\subsection{An enlarged small-cell descent}
+
+\begin{lemma}[Medium cells need only proper factoring]
+\label{lem:medium161}
+Put $H=\lceil\sqrt q\rceil$ and $\gamma=106/125$. From a
+nondiagonal homogeneous atom of degree $h\le q^\gamma$, or a
+cross atom of such degree, one can produce a proper outer cut,
+a factor, or (in the cross case) a degree-one matching between
+the two original fibres. Retain the ordinary coherent closure.
+Across at most $s-1$ successful merges of distinct matching components
+and one final homogeneous exit, the total additional cost is
+$O_\epsilon(B^{109054/15625+\epsilon})$; the fractional exponent
+$109054/15625=6.979456$ bounds the degree exponent. The same charge
+covers an earlier exit by the common-prime criterion.
+\end{lemma}
+\begin{proof}
+If $h=1$, the atom is already a matching or a fixed-point-free
+map within one fibre. For $1<h\le H$, use the fixed supplied-table
+root routine of the proper-cell construction (not a recursive invocation of the new result).
+Its bit bound over the rank-$qm$ base, for scalar degree $h$, is
+\[
+ \widetilde O_\epsilon(qm(h^{\omega+11/2+\epsilon}L+h^7L^2+h^6L^3)).
+\]
+A returned root gives a degree-one submask; retain it and reclose.
+In a homogeneous nondiagonal rectangle this gives the spectral refinement construction
+fixed-point-free map exit. In a cross rectangle it is a bijection
+of the two equally sized fibres, by the uniform row and column
+count tests. A nonuniform count or a lower factor suffices earlier.
+
+Suppose $H<h\le q^\gamma$. If $h$ is a prime power, every other
+large cell in its source row has a common prime with it by the
+the spectral refinement construction energy inequality, since the product of two sizes greater
+than $H$ exceeds $q$. All large cells therefore share that prime.
+The spectral refinement construction common-prime exit finishes. Otherwise $h$ is a mixed
+composite degree. Apply the scalar proper-split routine of the proper-cell construction
+with its mixed-degree bound
+\[
+ \widetilde O(h^{\omega+7/2}L+h^4L^2)
+\]
+over the current rank-$qm$ chart. Insert the proper-factor indicator
+in the inner coherent closure, and follow a smaller descendant of
+the original atom. Its degree is at most $h/2$, because the initial
+cut is into two nonempty parts and later closure only refines them.
+The original two-mark chart does not acquire a third permanent
+mark. Repeat at most $O(\log q)$ times until a small root or a
+prime-power exit is obtained.
+
+Every matching between distinct fibres remains a matching in later
+uniform closures. Compositions along paths are degree-one matrices
+in the coherent span, hence are themselves atoms. Two distinct
+matchings between the same fibres give a fixed-point-free permutation
+by taking their quotient, so already give a lower cut. Thus the
+component graph can be merged at most $s-1$ times. A matching
+component of size $t$ with $t(t+1)>s$ gives the retained packing
+exit. For all medium descents preceding merges or a homogeneous
+exit, the sum of base ranks, up to logarithmic factors, is at most
+$sqm\le q^2$. If a large prime-power cell invokes the common-prime
+exit, its additional small-root calls have total base rank at most
+$q^2$ as well, and that exit is final. The total medium-factor bill is
+\[
+ \widetilde O(q^{2+\gamma(\omega+7/2)}L+q^{2+4\gamma}L^2).
+\]
+The first exponent is less than $2+(106/125)(734/125)=109054/15625$;
+the second is $674/125$. The small-root bill has exponents at most
+$2+(\omega+11/2)/2$, $11/2$, and $5$ in $q$, with separate
+powers $L,L^2,L^3$. All are smaller. Retain the historical-indicator
+queue, so reclosure is charged cumulatively, not once per call.
+Its $\widetilde O(q^6L)$ bill and the retained
+$\widetilde O(q^6L^3)$ image/period bill fit the claim.
+\end{proof}
+
+The rotation implementation of the spectral refinement construction can also be retained at composite
+$m$ for its computational and orbit-length conclusions. The primality
+hypothesis of \ref{lem:rotation160} is needed for its final matching
+consequence, not for the historical-mask queue. Its proof bounds the
+number of masks by $s^2m$, preserves all three outer pair colors, and
+uses only the uniform degree tests. Include the ternary phase as an
+initial color and queue each historical mask under rotation once.
+The final distinct-triple atoms rotate in orbits of length three. The
+additional $\widetilde O(q^5L+q^3L^2)$ cost fits Lemma~\ref{lem:medium161}.
+We do not infer prime-fibre nonsingularity or prime-fibre rank identities
+from this extension of the queue.
+
+\subsection{Uniform cleanup of all other expensive profiles}
+
+Set
+\[
+ \alpha=73/200,\qquad \lambda=(1-\alpha)/2=127/400.
+\]
+Call a degree \emph{hard} in this section if it is the product of
+two distinct primes, both greater than $q^\alpha$, and is greater
+than $q^\gamma$. This definition describes a cost profile, not a
+lower bound on the complexity of factoring a polynomial of that
+degree.
+
+\begin{theorem}[Sub-seven normalization of square fibres]
+\label{thm:cleanup161}
+At a surviving square outer valency $m=\ell^2$, a deterministic
+algorithm, at cost $O_\epsilon(B^{109054/15625+\epsilon})$ with the
+primary table supplied, either produces a lower factor or proper
+outer cut, or leaves an inner coherent configuration with the
+following properties:
+\begin{enumerate}
+\item every nondiagonal homogeneous atom has hard degree;
+\item every cross rectangle between distinct matching components
+has exclusively hard degrees;
+\item within a matching component there is a unique matching in each
+cross rectangle, and its other degrees are those of the homogeneous
+corner transported by that matching;
+\item every matching component of size $t$ satisfies $t(t+1)\le s$.
+\end{enumerate}
+All refinements preserve the old outer colors. One may require cyclic
+rotation of the distinct-triple atoms as well, at the same stated
+cost. This is a normalization theorem, not yet a proof that its
+remaining configurations cannot exist.
+\end{theorem}
+\begin{proof}
+Maintain a distinguished nondiagonal homogeneous atom (a seed) in
+each fibre. Such an atom exists since $m>1$. If it is medium or a
+prime power, use Lemma~\ref{lem:medium161} or the large common-prime
+exit. If it is not hard and is a mixed composite, split it properly,
+refine the coherent closure, and follow a smaller descendant.
+For a mixed degree $N$ having at least three prime factors counted
+with multiplicity, the least prime divisor $a$ satisfies $a^3\le N$.
+The exact-size tariff, with working field degree $E\le N$ and weight
+$W\le aE$ up to logarithms, has leading term $a^{2\omega+1}N^3L$.
+Over total base rank $q^2$ this gives degree exponent
+$5+(2\omega+1)/3<2593/375$. The other rows fit this exponent or
+smaller ones, as audited in the analytic-input comparison and v160. For a semiprime $N=ab$
+with $a<b$ and $a\le q^\alpha$, the field and weight satisfy
+$E\le a^2$, $W\le a^3$. Thus the leading term over total base rank
+$q^2$ is at most $q^{4+\alpha(2\omega+3)}L$. The batch, label,
+correcting-leaf and root terms are bounded separately below.
+
+After at most $O(\log q)$ descents per fibre, either an exit has
+occurred or every seed is hard. Later refinements that split a seed
+are handled by choosing a smaller descendant and repeating this
+repair. The cumulative number of seed changes per fibre is still
+$O(\log q)$: each change caused by a split decreases its degree
+by at least a factor two. No already split seed is restored. The sum
+of ranks for all repairs is $\widetilde O(sqm)\subseteq\widetilde O(q^2)$.
+If a repair enters the medium range in a homogeneous corner, it is
+a final exit.
+
+Now clean the homogeneous nondiagonal rectangles and the cross
+rectangles between unmatched components. First handle any medium
+atom by Lemma~\ref{lem:medium161}, any large prime-power atom by
+the common-prime exit, and any excessive matching component by
+packing. Every successful cross merge is permanent. Rectangles
+between matched fibres need not be cleaned separately: composition
+with the matching bijectively transports atoms, as follows from
+closure under matrix products and the inverse permutation matrix.
+In particular a homogeneous degree-one nondiagonal atom, or two
+matchings between the same fibres, would finish.
+
+For every other active rectangle, all its relevant degrees exceed
+$q^\gamma$. With current hard seeds maintained, choose any nonhard
+mixed atom $N$ in such a rectangle. Its degree and the seed degree
+in the source row both exceed $H$, so the energy inequality forces
+a common prime. If $N$ has at least three prime factors counted
+with multiplicity, one prime factor exceeds $q^\alpha$ (from the
+seed). The product of its remaining factors is at most $q^{1-\alpha}$.
+Consequently its least prime divisor is at most $q^\lambda$.
+If $N$ is a semiprime, its least prime is at most $q^\alpha$ by
+nonhardness. Apply the exact-size proper-factor tariff and reclose.
+Repair any seeds that were split before doing another such cleanup.
+
+For the cumulative count, while a rectangle is active and contains
+no medium atom, it contains at most $m/q^\gamma$ relevant atoms.
+Each proper-factor cut increases the number of atoms in that rectangle
+by at least one, and all later refinements preserve the increase.
+Once it has a medium atom, it always has a descendant of medium
+size; process such a rectangle by the medium rule, not by further
+large cleanup calls. A cross rectangle is then matched or there is a
+final exit. A homogeneous medium atom finishes. The occurrence of a
+prime-power exit also ends the procedure. Hence the number of large
+cleanup calls is $O(s^2(1+m/q^\gamma))$. If $m<q^\gamma$ there is
+an immediate homogeneous medium exit, so in the remaining case this
+count is $O(s^2m/q^\gamma)$. Multiplying by the base rank $qm$
+gives total charged rank at most $O(q^{3-\gamma})$. This accounts
+for cuts propagated from other rectangles, seed repairs and matching
+merges without any assumption of a strict divisibility decrease at
+composite $m$.
+
+For clarity, the following are bounds on the degree exponents for
+these large-cleanup calls, including the aggregate rank. The powers
+of $L$ are not replaced by powers of $q$. The tariff entries are
+those of \ref{prop:profile158}. Write $a$ for the least prime of
+$N$ and $e$ for its multiplicative-order parameter; always $e<a$.
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+row (factor $L$ unless noted)&at least three factors&semiprime\\
+\midrule
+norm & $6-\gamma+\lambda(2\omega+1)$ & $5-\gamma+\alpha(2\omega+3)$\\
+batch sum & $5-\gamma+\omega+\lambda$ & $4-\gamma+\omega+3\alpha$\\
+labels & $6-\gamma+\lambda(\omega+2)$ & $5-\gamma+\alpha(\omega+4)$\\
+correcting leaves & $6-\gamma+4\lambda$ & $5-\gamma+6\alpha$\\
+remaining $L$ row & $6-\gamma+2\lambda$ & $5-\gamma+4\alpha$\\
+ramified roots ($L^2$) & $6-\gamma+2\lambda$ & $5-\gamma+4\alpha$\\
+shared preparation ($L^2$) & $4-\gamma+4\lambda$ & $3-\gamma+5\alpha$\\
+\bottomrule
+\end{tabular}
+\end{center}
+Indeed for the first column $E\le N\le q$, $W\le aE$,
+$D\le N$, and $a\le q^\lambda$. For the second, $D=a$,
+$E\le a^2$, $W\le a^3$, and $a\le q^\alpha$. Insert these into
+the full the analytic-input comparison monomial list. For the root row the term
+$a^2e^2N^2$ is bounded in the first column by $q^{2+4\lambda}$,
+which is at most $q^{3+2\lambda}$ because $2\lambda<1$.
+At $\omega=593/250$, the two norm exponents are $6.97572$ and
+$6.97856$ respectively. All other displayed exponents are smaller
+than $109054/15625$. Seed repairs obey the same bounds with total
+rank $q^2$ and the nonsemiprime least-prime exponent $1/3$
+instead of $\lambda$; their maximum is the previously charged
+$2593/375$. Medium descents and final exits obey Lemma~\ref{lem:medium161}.
+For each proper-factor request, obtaining its monic fibre equation,
+evaluating the returned factor to insert a mask, and testing zero or
+nonzero components can be charged, even with quadratic polynomial
+operations and Horner evaluation, by
+$\widetilde O(qm^3L+qm^2L^2)$ bits. There are at most $O(s^2m)$
+actual atom-increasing cuts, so these bills are at most
+$\widetilde O(q^5L+q^4L^2)$. Degree and seed scans of the maintained
+atom list also fit the cumulative historical queue.
+The cumulative closure and rotation charges also fit. The resulting
+algorithm terminates by the finite atom-refinement and seed potentials
+and the matching-component potential. Its surviving state has
+exactly the claimed properties.
+\end{proof}
+
+\subsection{The global triangle and its modular dimension obstruction}
+
+\begin{theorem}[Globalization of the residual support]
+\label{thm:globaltriangle161}
+Unless the normalized state of Theorem~\ref{thm:cleanup161} already
+admits a packing exit, there are three distinct odd primes $a,b,c$
+(all greater than $q^\alpha$) such that every nonsingleton degree
+in every source row is one of
+\[
+ d_1=ab,\qquad d_2=ac,\qquad d_3=bc.
+\]
+Every appearing type exceeds $q^\gamma$, and in fact each of the
+three types appears in every row. There are common multiplicities
+$H_j$ in each homogeneous nondiagonal rectangle and $C_j$ in each
+unmatched cross rectangle, independent of the source and target.
+They satisfy
+\begin{align}
+ &\sum_jH_jd_j=m-1,\qquad \sum_jC_jd_j=m,\qquad
+ H_j\ge0\text{ even},\quad C_j\ge0, \label{eq:sums161}\\
+ &H_jd_j\equiv m-1\pmod{r_j},\qquad
+ C_jd_j\equiv m\pmod{r_j},\label{eq:crt161}
+\end{align}
+where $r_j$ denotes the missing prime in $d_j$. The residues in
+(\ref{eq:crt161}) determine each count uniquely in its range.
+In a row whose matching component has size $t$, the number of
+singleton cells is $t+1$ and the other counts are
+\[
+ X_j=tH_j+(s-t)C_j,\qquad X_j\equiv t\pmod2.
+\]
+For every $d_i$ appearing in that row,
+\begin{equation}
+ (t+1)d_i+\sum_j(X_j-\delta_{ij})
+              \frac{d_id_j}{\gcd(d_i,d_j)^2}\le q-d_i.
+ \label{eq:triangleenergy161}
+\end{equation}
+\end{theorem}
+\begin{proof}
+The component graph is not connected, since a connected graph gives
+$s+1$ names and a packing exit. Thus every source row meets at
+least one unmatched cross rectangle. All its nonsingleton atoms
+are hard, including those transported by matchings. Their supports
+are pairwise intersecting by the energy theorem. They cannot have
+one common prime: the homogeneous nondiagonal degrees sum to $m-1$,
+whereas those in an unmatched cross rectangle sum to $m$. A family
+of pairwise intersecting two-element sets with no common element is
+exactly the three edges of a triangle (possibly repeated). To see
+this, take two distinct supports sharing $a$; a third missing $a$
+must consist of their two remaining elements. No other two-element
+set meets all three. This proves the claim source by source.
+
+The product of the three support primes exceeds $q^{3\alpha}>q$.
+Reducing a degree sum modulo the missing prime gives
+(\ref{eq:crt161}); each count is less than $r_j$, since
+$m/d_j<r_j$. Thus within a source all unmatched rectangles have
+the same $C$. If $\ell$ is outside its triangle, all three $C_j$
+are positive (their residues are nonzero). If $\ell$ is in the
+triangle, the type missing $\ell$ has $C_j=0$, and the other two
+have positive counts. In the first case any opposite source of
+an unmatched rectangle has all three types, by transpose. In the
+second it has the two types sharing $\ell$, and its third type
+is forced because its triangle has no common prime. The complete
+multipartite graph on matching components is connected. Propagating
+this argument across its edges gives one global triangle. The
+unique CRT representatives give global $H,C$.
+
+Homogeneous nondiagonal atoms are paired with distinct converses,
+so $H_j$ is even. The matched cross rectangles have the homogeneous
+list plus one matching, by transport. Include the anchor $x$ and
+the selected $y$ in the singleton count. This gives the stated
+$X_j$ and $t+1$. Apply local valuation pairing to each of $a,b,c$:
+each pair of counts $X_i+X_j$ at a support prime is even. Thus the
+three $X_j$ have the same parity. The sum of all cell sizes is $q$,
+and every degree is odd, so the number of cells is odd. It follows
+that $\sum_jX_j\equiv t\pmod2$, and hence each $X_j\equiv t$.
+The final inequality is the spectral refinement construction energy bound with the $t+1$
+singleton contributions included.
+\end{proof}
+
+\begin{lemma}[Trace-radical rectangle inequality]
+\label{lem:trace161}
+In any coherent configuration with fibres of a common size $m$,
+let $b_{ij}(r)$ be the number of atoms in rectangle $(i,j)$ whose
+row degree is nonzero modulo the rational prime $r$. If $r\nmid m$,
+then
+\begin{equation}
+ b_{ij}(r)^2\le b_{ii}(r)b_{jj}(r).
+ \label{eq:rank161}
+\end{equation}
+The diagonal atom is included in $b_{ii}$. The prime $r$ need not
+be the characteristic of the factoring input.
+\end{lemma}
+\begin{proof}
+Use the adjacency algebra $A$ over $\mathbb F_r$, with its actual
+zero-one matrices as a basis. They remain linearly independent
+because their nonempty supports are disjoint. The associative
+symmetric bilinear form $(u,v)\mapsto\namedop{tr}(uv)$ has a
+two-sided radical $R$ by cyclicity of trace. It contains the
+Jacobson radical: multiplying an element of the latter by any
+algebra element remains in a nilpotent ideal, and its matrix
+trace is zero. Consequently $A/R$ is semisimple. On the adjacency
+basis the trace form pairs an atom only with its transpose, with
+pairing value $md$. Since $r\nmid m$, its radical is precisely
+the span of atoms of degree divisible by $r$. Thus for the fibre
+idempotents $e_i$, the dimension of $e_i(A/R)e_j$ is $b_{ij}(r)$.
+After scalar extension to an algebraic closure, semisimplicity is
+preserved (the base field is finite), and the algebra is a product
+of full matrix algebras. Let $u_{i\nu}$ be the rank of the image of
+$e_i$ in factor $\nu$. Then
+\[
+ b_{ij}(r)=\sum_\nu u_{i\nu}u_{j\nu}.
+\]
+Cauchy--Schwarz proves (\ref{eq:rank161}). The hypothesis $r\nmid m$
+is essential for this identification; a normalized trace obtained
+by dividing the integer trace by $m$ is not used modulo a divisor
+of $m$.
+\end{proof}
+
+\begin{corollary}[An exact prime-triple equation]
+\label{cor:triangle161}
+If $\ell$ is outside the global support triangle of
+Theorem~\ref{thm:globaltriangle161}, all $C_j$ are positive odd
+and, up to relabeling with $a<b<c$,
+\begin{equation}
+ C-H=(1,1,-1),\qquad a(b+c)-bc=1,
+ \qquad (b-a)(c-a)=a^2-1.
+ \label{eq:triple161}
+\end{equation}
+For the trace quotient at missing prime $a$, rank vectors of fibres
+in the same matching component agree; rank vectors of fibres in
+distinct components differ in exactly four coordinates by $1$ in
+absolute value. The latter is a necessary integer-rank constraint.
+\end{corollary}
+\begin{proof}
+Apply Lemma~\ref{lem:trace161} at each missing prime $r_j$.
+Only degree $d_j$ and the identity have unit degree in a homogeneous
+corner, and only degree $d_j$ does in an unmatched rectangle. Since
+all $r_j\ne\ell$, this gives $C_j\le H_j+1$.
+Every cross atom here has degree coprime to $\ell$. It is nonsingular
+in characteristic zero by the analytic-input comparison prime-power trace argument:
+the traces of powers of $DD^t$ are multiples of $\ell^2$, because
+this matrix and its powers have constant diagonal on the homogeneous
+corner. Newton's identities show that each nonconstant, nonleading
+coefficient of its characteristic polynomial is divisible by $\ell$
+(the relevant index is between $1$ and $\ell^2-1$). The constant
+coefficient is nonzero modulo $\ell$, since the row eigenvalue $d^2$
+is a unit. Thus $D$ is invertible. Multiplication by $D$ and $D^t$
+gives injections from the homogeneous corner to the cross space
+and back. The two dimensions agree, so $\sum_j(C_j-H_j)=1$.
+
+Each integer $\Delta_j=C_j-H_j$ is at most one. A triple of such
+integers summing to one is a permutation of $(1,0,0)$ or $(1,1,-1)$.
+The first is impossible since $\sum_jd_j\Delta_j=1$ by
+(\ref{eq:sums161}) and $d_j>1$. The negative entry of the second
+must be on the largest product, since otherwise the sum of the
+positive products minus the negative product exceeds one. Relabel
+so that it is $bc$ and $a<b<c$. This gives (\ref{eq:triple161}).
+Even $H_j$ implies odd $C_j$.
+
+At missing prime $a$, every corner has rank-vector squared norm
+$H_3+1$. A matched cross rectangle has the same number of unit-degree
+atoms by transport, so its rank vectors agree. An unmatched rectangle
+has $C_3=H_3-1$ unit-degree atoms. Hence the two squared norms are
+equal and their squared Euclidean distance is four. The difference
+of two nonnegative integer vectors of equal norm cannot be supported
+on just one coordinate with difference $2$. The only remaining
+integer decomposition of the squared distance is four differences
+of absolute value one. This proves the additional constraint.
+\end{proof}
+
+\begin{corollary}[The branch containing the square prime]
+\label{cor:ell161}
+If the triangle contains $\ell$, relabel its other primes $a,b$
+so the degrees are $\ell a,\ell b,ab$. Then
+\[
+ C_3=0,\quad C_1,C_2>0,\quad aC_1+bC_2=\ell,\quad H_3>0,
+ \qquad C_j\le H_j+1\ (j=1,2).
+\]
+All matching components have even size. Moreover their fibre-index
+sets (with converse indices if using column action) give a
+partition of a basis of the nonprincipal outer adjacency order
+modulo $\ell$ into ideals. In particular, if this order is a field
+modulo $\ell$, there is no remaining normalized state.
+\end{corollary}
+\begin{proof}
+The CRT counts give $C_3=0$ and positive $C_1,C_2$.
+The first degree sum yields the displayed equation. The homogeneous
+sum modulo $\ell$ gives $H_3ab\equiv-1\pmod\ell$, hence $H_3>0$.
+Lemma~\ref{lem:trace161} at the two other support primes yields the
+inequalities. The parity condition on $X_3=tH_3$ and even $H_3$
+imply $t$ even.
+
+Fix a first vertex $x$ in the mathematical scheme. The outer
+adjacency matrices act on the span over $\mathbb F_\ell$ of the
+indicator of $x$ and the indicators of its $s$ neighbour fibres.
+The map from the outer algebra to this module by action on
+$\mathbf1_{\{x\}}$ is a vector-space isomorphism: the identity
+and each nonidentity adjacency matrix send this vector to the
+$s+1$ distinct indicator basis vectors. It is an isomorphism of
+left modules. Since $m\equiv0\pmod\ell$, the principal character
+is zero on all nonidentity matrices. The order is split into
+its principal and nonprincipal parts over this field, because the
+rational principal idempotent $J/q$ is integral at $\ell$.
+The $s$ fibre indicators thus span the nonprincipal regular module.
+On this span each outer matrix is block diagonal with respect to
+matching components: between different components every inner
+atom degree is divisible by $\ell$, and the outer colors are unions
+of inner atoms. The coefficient from a fibre indicator to the anchor
+is also zero, as it is either $m$ or zero. Each component span is
+therefore an ideal of the nonprincipal order modulo $\ell$ under
+the module isomorphism. The local arithmetic construction discriminant computation gives
+unit discriminant at $\ell\ne q$, so this order is an \'{e}tale algebra
+and these ideals are sums of its field factors. If it is itself a
+field, only one nonempty component is possible, contradicting
+failure of the packing exit. This is a necessary condition, not
+an assumption of irreducibility at $\ell$.
+\end{proof}
+
+\paragraph{Rotation and arithmetic screening.}
+If rotation with the ternary phase was maintained, every degree type
+on distinct triples occurs a multiple of three times (rotation
+preserves the global atom size $qmd_j$ and has no fixed atom).
+For component sizes $t_1,\ldots,t_v$, put $U=\sum_i t_i^2$.
+Consequently
+\[
+ UH_j+(s^2-U)C_j\equiv0\pmod3,
+ \qquad U-s\equiv0\pmod3.
+\]
+The second condition counts singleton atoms on distinct triples,
+namely the directed matchings between different fibres. In the
+no-matching case $U=s$, and for $s\equiv1\pmod3$ this forces
+$H_j\equiv0\pmod6$. These constraints are valid in both branches.
+The exact tests supplied with the triangle normalization check the finite no-matching,
+$\ell\notin\{a,b,c\}$ profiles with $a,\ell<3000$ and even $s\le24$
+(the other primes are enumerated by the divisor equation, not capped).
+Some numerical profiles survive the sum, parity, rotation and energy
+conditions before the cost-hard cutoffs; none of those tested survives
+the hard cutoffs. This is a finite necessary-condition screen only.
+It neither constructs coherent configurations nor excludes all
+arbitrarily large hard profiles. The earlier the spectral refinement construction numerical survivor
+fails the stronger inequality $C_j\le H_j+1$.
+
+\paragraph{Remaining square budget.}
+At $m\le q^{47/50}$ the direct square tariff over the rank-$q$
+base has exponent at most $1+(47/50)(\omega+4)<6.98968$;
+all its other rows fit by v158. Thus the genuinely remaining
+large square call can additionally be required to have $m>q^{47/50}$.
+The normalization and the two triangle branches above reduce the
+costly profiles without assuming a classification of primitive
+association schemes of square order. The unrestricted supplied-table
+arithmetic bound remains $\omega+5+\epsilon$. If the normalized
+residual can be eliminated, the present cleanup implementation gives
+a supplied-table bound at most $109054/15625+\epsilon<7$ (with the
+other the spectral refinement construction rows already below seven). We do not claim elimination
+merely from these constraints.
+
+\subsection{A low-height zero criterion for the exceptional menus}
+
+The analytic-input comparison pure-field reduction uses $P=\mathbb Q(p^{1/r})$ and
+$C=\mathbb Q(\zeta_r)$ for an odd prime primary index $r$; here $r$
+is unrelated to the prime in the preceding modular lemma. Write
+$G=r(1+\log(rp))$. The discriminants and degrees satisfy
+$\log|D_P|+r=O(G)$ and $\log|D_C|+r=O(G)$. In the large
+characteristic branch $G=O(rL)$. The exact indicator for a desired
+unramified rational prime $h$ is the degree-one coefficient of
+$\Psi_{\mathbb Q}+\Psi_C-\Psi_P$ divided by $r$
+(\ref{thm:pure158}). For a fixed smooth weight supported in
+$[1/2,1]$ with positive integral, the terms of prime-power norm
+exponent at least two, together with the ramified terms, contribute
+$O(r\sqrt x\log x+r\log x)$ before this division. Thus we need
+only show that the contrast has a positive degree-one contribution
+by a short endpoint $x$. We use rational Dirichlet GRH in this
+subsection for $\zeta_C,\zeta_{\mathbb Q}$, with the verified source
+scope described in the analytic-input comparison \cite{Alpoge158,Rubinstein158}; it does not
+place the zeros of $\zeta_P$ on the critical line.
+
+\begin{lemma}[Fixed short-support weight and low-height truncation]
+\label{lem:gevrey161}
+There exists a nonnegative fixed smooth weight $\phi$ supported in
+$[1/2,1]$ with $I_\phi=\widehat\phi(1)>0$ and Mellin transform
+satisfying
+\[
+ |\widehat\phi(\sigma+it)|\le C_1\exp(-c_1\sqrt{|t|})
+ \qquad(0\le\sigma\le1).
+\]
+For every fixed $A>0$, set $T=K_A(\log(2G))^2$ with sufficiently
+large constant $K_A$. If all nontrivial zeros of $\zeta_P$ satisfy
+$\Re\rho\le\theta_0$, the explicit-formula contribution of those with
+$|\Im\rho|>T$ is $O_A(x^{\theta_0}G^{-A})$. The same statement
+holds for the abelian fields with $\theta_0=1/2$ under rational
+Dirichlet GRH.
+\end{lemma}
+\begin{proof}
+Take $u_0=-\log2$, $u_1=0$ and define
+$\phi(e^u)=\exp(-1/(u-u_0)-1/(u_1-u))$ for $u_0<u<u_1$,
+zero elsewhere. To check derivative growth, on a complex disk about
+$u$ of radius a fixed small multiple of
+$d=\min(u-u_0,u_1-u)$, the real parts of the two reciprocal terms
+are positive and their sum is at least $c/d$. Cauchy's estimate
+bounds the $j$th derivative by $j!(C/d)^j e^{-c/d}$.
+Maximizing in $d$ and using $j^j e^{-j}\le j!$ gives a bound
+$C^{j+1}(j!)^2$ uniformly, including the endpoints by extension
+by zero. Multiplying by $e^{\sigma u}$ for $0\le\sigma\le1$
+keeps this derivative bound, by the product rule and compact support.
+The Mellin transform is the Fourier integral of this product.
+Repeated integration by parts $j$ times, with
+$j$ a sufficiently small fixed multiple of $\sqrt{|t|}$ rounded down,
+gives the asserted decay. Positivity on the open interval gives
+$I_\phi>0$.
+
+Use the standard unit-interval zero count from the uniform
+Dedekind explicit-formula setup retained in v157--v158
+(also \cite[Section 9.4]{Hu109}):
+$O(\log|D_P|+r\log(2+|t|))$ zeros, with multiplicity, per unit
+height interval. Summing the exponential Mellin decay over intervals
+above $T$ bounds the tail by
+$O(x^{\theta_0}G\sum_{j\ge T-1}(1+\log(2+j))e^{-c_1\sqrt j})$.
+Absorb the polynomial factors of $\sqrt T$ and logarithms into a
+smaller exponential decay constant, and choose $K_A$ so the
+bound is $O_A(x^{\theta_0}G^{-A})$. The abelian discriminant and
+degree bounds give the same conclusion there.
+\end{proof}
+
+\begin{theorem}[Sparse bad zeros suffice; menu failure forces them]
+\label{thm:zeros161}
+Retain a uniform zero-free boundary $\theta_0<1$ for the pure-field
+family in the primary search, and fix $1/2<\theta_1<\theta_0$.
+Let $Z_P(\theta_1,T)$ count nontrivial zeros with
+$\Re\rho>\theta_1$ and $|\Im\rho|\le T$, with multiplicity.
+Suppose that, for a fixed $\nu\ge0$ and uniform constant,
+\begin{equation}
+ Z_P(\theta_1,K(\log(2G))^2)\ll G^\nu,
+ \label{eq:density161}
+\end{equation}
+where $K$ is chosen sufficiently large in Lemma~\ref{lem:gevrey161}.
+Then for any fixed
+\[
+ b>\max\left\{2,\frac1{1-\theta_1},\frac{\nu}{1-\theta_0}\right\}
+\]
+there is a desired auxiliary prime below $O(G^b)$, uniformly in
+the hard entries. In particular, at the retained $\theta_0=7/8$,
+$\theta_1=\nu=5/6$ would imply an auxiliary endpoint exponent
+$20/3+\epsilon$ and a complete primary-table exponent strictly
+below seven.
+
+Conversely, do not assume (\ref{eq:density161}). If a hard entry has
+no desired auxiliary prime at most $x=G^b$, for fixed
+$b>\max\{2,1/(1-\theta_1)\}$, then for all sufficiently large $G$
+\begin{equation}
+ Z_P(\theta_1,K(\log(2G))^2)\gg_b G^{b(1-\theta_0)}.
+ \label{eq:necessaryzeros161}
+\end{equation}
+For $b=20/3$ and $\theta_0=7/8,\theta_1=5/6$, failure forces
+$\gg G^{5/6}$ zeros in the indicated low-height right-hand region.
+No assertion of the sparse bound (\ref{eq:density161}) is made here.
+\end{theorem}
+\begin{proof}
+Apply the fixed smooth Dedekind explicit formula to the three fields,
+using Lemma~\ref{lem:gevrey161}. Their pole contributions combine
+to $I_\phi x$. The sum of absolute Mellin weights of all zeros of
+$\zeta_P$ is $O(G)$ by the unit-interval count and the fixed decay.
+Hence zeros with real part at most $\theta_1$ contribute
+$O(Gx^{\theta_1})$. At heights at most $T$, the remaining zeros
+contribute at most $O(Z_P(\theta_1,T)x^{\theta_0})$. The high tail
+is $O_A(G^{-A}x^{\theta_0})$. The abelian zero terms under rational
+Dirichlet GRH contribute $O(G\sqrt x)$, and the trivial zero and
+other archimedean terms fit $O(G(1+\log x)^C)$ for a fixed constant
+$C$ in the retained uniform smooth formula. All estimates are for
+the undivided contrast. They do not use a zero-density hypothesis
+on general number fields. In particular the weighted degree-one
+contrast, with the ramified primes excluded, is
+\begin{align*}
+ I_\phi x+O_A\bigl(&Gx^{\theta_1}+Z_P(\theta_1,T)x^{\theta_0}
+       +G^{-A}x^{\theta_0}\\
+       &+G\sqrt x+r\sqrt x\log x+G(1+\log x)^C\bigr).
+\end{align*}
+Here the $r\sqrt x\log x$ allowance includes all the higher norm
+powers from the exact indicator argument. For $x=G^b$ and the
+strict inequalities on $b$ in the first assertion, every error
+is $o(x)$, uniformly (choose fixed $A>0$). Positivity then gives
+the required prime. Increase the cutoff constant for bounded $G$,
+using the retained endpoint theorem. Inserting a fixed $b<7$ in
+the bit ledger of \ref{thm:pure158} gives primary search at most
+$\widetilde O(n^bL^b)$ for the full table and the lower period and
+field-construction rows there. The latter fit below seven as well.
+At the stated numerical choice $\nu/(1-\theta_0)=20/3$ and
+$1/(1-\theta_1)=6$; take $20/3<b<7$.
+
+For the converse, the weighted desired-prime term vanishes
+if there are none below $x$. All error terms other than the
+low-height bad-zero term are $o(x)$ by the stipulated $b$ and the
+same fixed decay. Thus for sufficiently large $G$ that term must
+have absolute value at least $I_\phi x/2$. Each zero in it has
+contribution at most a fixed constant times $x^{\theta_0}$.
+This yields (\ref{eq:necessaryzeros161}). This argument does not
+assert that a bad-zero count of that size suffices for menu failure:
+complex phases and signs may cancel.
+\end{proof}
+
+\paragraph{Scope of the analytic target.}
+The retained zero-free theorem yields $\theta_0=7/8$ for the
+relevant pure-field functions by the normal-closure zeta identity
+in the analytic-input comparison, with rational Dirichlet GRH for its abelian factors. If
+the retained source is used via a larger cyclotomic compositum,
+first descend through the abelian extension of the Kummer normal
+closure, as in the earlier primary construction. Alternatively
+Theorem~\ref{thm:zeros161} can be read with the pure-field boundary
+as an explicit hypothesis. The newer Liu November 20 result
+\cite{LiuNov20v158} would permit its stated smaller boundary, but
+is still not independently certified or adopted. The new sufficient
+condition requires less zero-location information than proving
+all these zeros lie left of $5/6$: it permits a growing number of
+exceptions. It is not a consequence of the standard unit-interval
+zero count, whose logarithmic-conductor dependence is linear.
+No presently checked analytic source in the project establishes
+(\ref{eq:density161}) with these uniform parameters. Nor does
+rational Dirichlet GRH alone provide that count for the nonabelian
+pure-field part. The density-one menus and worst-case fallback of
+v159--v160 are therefore retained unchanged.
+
+\subsection{Combined regimes and remaining obligations}
+
+There is a useful separation of the two bottlenecks in the bit
+variables. The remaining the spectral refinement construction arithmetic row is at most
+$\widetilde O(n^{\omega+5}L)$; its other rows fit below seven. On
+any fixed regime $L\ge n^\delta$ with
+$\delta>(\omega-2)/6$, this row fits a strict sub-seven power of
+$B$, since $(\omega+5+\delta)/(1+\delta)<7$. In particular
+$\delta=1/16$ works for $\omega<593/250$, giving a uniform arithmetic
+exponent at most $14869/2125=6.99717647\ldots$ on that regime. Thus on
+$n\le L^{16}$ no universal removal of square calls is needed for
+the integer-seven target, if the primary table is supplied below
+seven. In the complementary range $n>L^{16}$, the spectral refinement construction lazy
+primary ledger using the named, unadopted November 20 boundary
+already fits below seven. The complete worst-case problem may
+therefore be pursued in these separate regimes; no improvement
+on one regime is silently applied to the other. The primary
+exceptional regime still requires a genuine uniform fallback, and
+the degree-dominated arithmetic regime still requires a residual
+square improvement. In particular neither the supplied-table
+cleanup bound nor a density-one characteristic bound proves
+universal $k=7$. The retained complete bound stays $8+\epsilon$,
+and the named-source bound stays $6250000/791671+\epsilon$.
+
+\begin{corollary}[Complete degree--bit regime with short menus]
+\label{cor:regime161}
+On $n\le L^{16}$, under rational Dirichlet GRH as in the local arithmetic construction, the
+complete factoring algorithm (including all primary entries and
+without excluding any square profile) has integer exponent seven
+outside $O(2^{L/2}L^{16}/\log L)$ prime characteristics in each
+dyadic interval. The implicit constant is fixed independently of
+$n,p$. With the additional named but unadopted November 20 boundary,
+the exception bound on this same degree range can be reduced to
+$O(2^{L/2}L^{17/2}/\log L)$.
+\end{corollary}
+\begin{proof}
+In the first case run the simultaneous the local arithmetic construction short menus with fixed
+$A=16$. Their table-construction bound is at most $5+\epsilon$,
+with the stated exceptional set. The preceding degree--bit estimate
+bounds supplied-table arithmetic by $14869/2125+\epsilon<7$,
+including the unmodified residual outer square tariff. Sum the
+charges with a fixed sufficiently small positive loss. In the second
+case use $A=17/2$ for the short menus up through that degree range;
+for $L^{17/2}\le n\le L^{16}$ the named-source lazy primary tariff
+is already below seven by v160. Both conclusions are restricted in
+the degree--bit variables and in their exceptional characteristics;
+they are not uniform worst-case theorems.
+\end{proof}
+
+\paragraph{Verification.}
+The exact rational exponents and cutoff inequalities, the finite
+CRT and energy profile screens, and small explicit adjacency-algebra
+controls for the trace-radical lemma are recorded in the source
+patch. These are checks of specified algebraic and numerical claims,
+not full algorithm tests, an analytic proof certificate, or a
+classification of the normalized residual configurations.
+
+
+\section{Elimination of the square tariff and unconditional short menus (the square-tariff construction)}
+\label{sec:frontier162}
+
+\paragraph{Scope and provenance.}
+The three Codex notes of 28 November 2026, preserved byte-for-byte in
+\texttt{research/sources\_v162/}, are the inputs to this integration.
+Their converse-matching exit, signed-flow identities, energy inequalities,
+Linnik--CRT menu counts, first-scalar power-chain argument, cubic regime,
+and blockwise reduction were independently checked against v161. The
+first-scalar argument also has a predecessor in Section~\ref{sec:api5-move};
+we retain the new quantitative implementation and improve it below.
+The main new deduction here excludes the remaining outside-triangle
+configuration by a signed integral lift of the outer adjacency algebra.
+The Linnik argument is strengthened to a single exceptional set for
+\emph{all} input degrees. No new Hecke zero-free or zero-density theorem
+is assumed. The inherited analytic, geometric and norm-solver theorems
+remain declared source inputs, not independently recertified in v162.
+
+Write $L=\lceil\log_2p\rceil$, $B=20+(n+1)(L+1)$ and fix an admissible
+matrix exponent $2<\omega<593/250$. For a prime node of order $q$ we
+retain the outer antisymmetric association scheme of common nonidentity
+valency $m$ and $s=(q-1)/m$ colors; $i^*$ denotes converse. All charts
+are fixed-depth split-monic charts, and failed uniformity/pivot tests
+return genuine lower cuts. The primary table is supplied in the
+arithmetic assertions. The characteristic restriction for these
+assertions is the retained $p>CB^8$, or the corresponding local scalar
+restriction. In particular integer counts do not wrap modulo $p$.
+
+\subsection{Converse matching: an integer proof and its general scope}
+\begin{lemma}[A common divisor on the boundary of a matching component]
+\label{lem:converse162}
+In the retained inner closure above a first mark $x$, let $I$ be one
+matching component of the outer fibre indices. If some integer $d>1$
+divides every cross-atom degree from $I$ to its complement, then $I$
+is closed under outer converse. Such a component gives a proper outer
+cut or a factor at the cost of the whole-chart moving-mark procedure.
+No prime-square, prime-fibre, or number-field-order assumption is needed.
+\end{lemma}
+\begin{proof}
+Fix a mathematical first root $x$, and put $U=\bigcup_{i\in I}A_i(x)$.
+For any outer color $h$, the sum over $U$ of its outgoing $h$-degrees
+minus its outgoing $h^*$-degrees is zero, because both valencies are
+$m$. All edges internal to $U$ cancel in pairs. Edges between $U$ and
+other nonanchor fibres contribute signed multiples of $md$: the
+inner atoms retain the outer colors, have uniform row degree, and
+have $m$ source vertices. Edges to $x$ contribute
+$m(\mathbf1_{h^*\in I}-\mathbf1_{h\in I})$. Divide the integer equality
+by $m$ \emph{before} reducing modulo $d$. The difference of the two
+indicators is zero modulo $d$ and has absolute value at most one,
+so it is zero. This argument also covers an empty boundary.
+
+Since the outer scheme is antisymmetric, $i\ne i^*$ for every $i>0$.
+Choose $i\in I$. Matchings compose along paths: the matrix product of
+bijections belongs to the coherent span and has degree one, hence is
+an atom. Obtain a matching from $A_i(x)$ to $A_{i^*}(x)$. Its endpoint
+$z=z(x,y)$ for $y\in A_i(x)$ is the weighted trace of its mask times
+the target coordinate, in the original rank-$qm$ chart. Then
+$(x,y)\mapsto(z,x)$ maps $R_i$ to itself and has no fixed point, since
+$y\ne x$. Lemma~\ref{lem:fpf-packing157} (sharpened below) applies; the
+trace extraction costs $\widetilde O(qm^3L)$. A lower cut of the chart
+is a first-modulus factor or a proper cut of $R_i$. Reclosure strictly
+reduces the common outer valency or gives a factor. There is no permanent
+third mark.
+\end{proof}
+
+In the branch of Corollary~\ref{cor:ell161} containing the square prime
+$\ell$, all unmatched degrees are multiples of $\ell$; hence
+Lemma~\ref{lem:converse162} eliminates that branch. The other Codex proof,
+using annihilation of distinct component ideals in the nonprincipal
+outer order modulo $\ell$ and
+$\namedop{Tr}(\bar A_i\bar A_i^*)=q-m\equiv1\pmod\ell$,
+is also correct. The integer proof is stronger and avoids any use of
+reduction of the order in this step. More generally the gcd of degrees
+across each component boundary is an inexpensive certified exit test.
+
+\paragraph{Additional identities from the submitted notes.}
+In the outside branch, write $d=(ab,ac,bc)$, $a<b<c$,
+$C-H=(1,1,-1)$, $d_1+d_2-d_3=1$ as in
+Corollary~\ref{cor:triangle161}. For a component of size $t$ and outer
+color $h$, let $A_j$ be the signed number of its boundary atoms of
+degree $d_j$, signs $+1,-1,0$ for colors $h,h^*$, and other colors.
+Then $\sum d_j A_j=\delta=\mathbf1_{h\in I}-\mathbf1_{h^*\in I}$.
+Reducing modulo the missing prime $r_j$ gives
+$A_j\equiv\sigma_j\delta\pmod{r_j}$, where $\sigma=(1,1,-1)$.
+Since $d_j|A_j-\sigma_j\delta|\le t(s-t)m+d_j$, the condition
+$t(q-1)+\max d_j<abc$ forces $A=\delta(1,1,-1)$.
+For the original the triangle normalization thresholds it holds for all sufficiently large
+normalized nodes: $abc>q^{219/200}$, $s<q^{19/125}$ and
+$t\le\sqrt s$. It remains true with the improved thresholds below.
+Also the energy inequality (\ref{eq:triangleenergy161}) at $d_1$
+has right side minus left side exactly
+$(d_1-1)\{s(H_1-H_2+H_3)-(s+2)\}$, by substituting the degree sums;
+interchanging $1,2$ gives the other equality. Since $H$ is even,
+$H_3\ge2+|H_1-H_2|$ and $C_3\ge1+|C_1-C_2|$. These valid
+necessary conditions alone were not an exclusion of the outside
+branch. We now give a different, sufficient contradiction.
+
+\subsection{A signed integral lifting obstruction}
+
+\begin{lemma}[Signature of a commutative trace algebra]
+\label{lem:signature162}
+Let $A$ be a finite-dimensional commutative real algebra with unit,
+and let $*$ be a real-linear algebra involution. If the bilinear
+form $\langle u,v\rangle=\namedop{Tr}_{A/\mathbb R}(uv^*)$ is
+nondegenerate (trace of multiplication in the regular module), then
+its positive index is at least its negative index.
+\end{lemma}
+\begin{proof}
+A nilpotent radical lies in the radical of the displayed trace form:
+for any element of the nilpotent ideal, its product with any other
+algebra element is nilpotent, so multiplication by it has trace zero.
+Hence $A$ is reduced and semisimple. It is a product of copies of
+$\mathbb R$ and $\mathbb C$. The involution permutes the factors in
+orbits of length one or two, and preserves their real dimension.
+A fixed real factor contributes signature $(1,0)$; a fixed complex
+factor with identity involution contributes $(1,1)$ (the form is
+$2\Re(zw)$), and one with conjugation contributes $(2,0)$.
+For two exchanged factors the form has nonsingular off-diagonal
+blocks and zero diagonal blocks, hence equal positive and negative
+indices (one of each for real factors, two of each for complex
+factors). A possible conjugation in the exchange just changes the
+basis in one block. The signatures add. This proves the claim without
+assuming positivity of $*$ or that the algebra is a field.
+\end{proof}
+
+\begin{theorem}[Negative-valency lifting obstruction]
+\label{thm:neglift162}
+Let $P_0=I,P_1,\ldots,P_s$ be the $(s+1)$-by-$(s+1)$ integer
+intersection matrices acting on the anchor and its $s$ neighbour
+fibres in a prime-order association scheme of common valency $m$.
+For $i>0$ the regular trace is $\namedop{tr}P_i=m-1$.
+Suppose there is a modulus $r>1$, an integer $v<0$, and integer matrices
+$B_0=I,B_1,\ldots,B_s$ with the following properties:
+\begin{enumerate}
+\item $B_i\equiv P_i\pmod r$ and $v\equiv m\pmod r$;
+\item for $i>0$ their first row is $v e_i^{\mathsf T}$ and first
+column has entry $1$ in position $i^*$ and zero elsewhere;
+\item $D_vB_i=B_{i^*}^{\mathsf T}D_v$, where
+$D_v=\namedop{diag}(1,v,\ldots,v)$;
+\item with $R=\max_{i>0}\|B_i\|_\infty$ the maximum absolute row sum,
+$2R^2<r$, $R+|v|<r$, and
+$|\namedop{tr}B_i-(v-1)|<r$ for each $i>0$.
+\end{enumerate}
+Then $s\le2$. The conclusion is valid for signed integer lifts,
+not just for adjacency matrices, and $r$ need not be prime.
+\end{theorem}
+\begin{proof}
+If $s\le2$ there is nothing to prove; hence assume $s>2$.
+The $P_i$ commute. Their regular trace is as stated because the
+nonprincipal characters have common multiplicity $m$ in the natural
+representation of the prime-order scheme (Hanaki--Uno), and the
+natural trace of a nondiagonal adjacency matrix is zero. Explicitly,
+$0=m+m\sum_{\chi\ne1}\chi(A_i)$, so the sum of nonprincipal
+characters is $-1$. The action on the anchor and neighbour indicator
+basis is the regular module: acting on the anchor by the adjacency
+basis spans all these indicators. Hence its trace is $m-1$.
+
+Every entry of $[B_i,B_j]$ is a multiple of $r$ of absolute value at
+most $2R^2$, hence vanishes. The row sums of $B_i$ are $v$: they are
+congruent to $m$ and differ from $v$ by less than $r$. The trace is
+$v-1$ by the same lifting argument. The $B_i$ are linearly independent
+over $\mathbb Q$ by their first rows, including $B_0$. Any matrix
+commuting with all $B_i$ is determined by its first row. Indeed if
+that row is zero then $e_0^{\mathsf T}B_i X=e_0^{\mathsf T}XB_i=0$
+for every $i$, and these left row vectors span. Thus the product of
+two $B_i$ is the unique linear combination of the basis with the
+same first row. In particular
+\[
+ B_iB_j=v\delta_{j,i^*} B_0+\sum_{h>0}c_{ij}^h B_h,
+ \qquad c_{ij}^h=(B_j)_{ih}\in\mathbb Z
+ \quad(i,j>0).
+\]
+They form a commutative rational algebra, with involution given by
+the $D_v$-adjoint. Its displayed matrix representation is its regular
+module, by the first-row isomorphism. The sum of the basis matrices
+is $J_v=\mathbf1(1,v,\ldots,v)$: the rank-one matrix on the right
+commutes with all $B_i$ by their row sums and adjoint relation, and
+has the same first row as the sum. Put $Q=1+sv$, which is negative
+if $s\ge2$. Then $J_v/Q$ is a central rank-one idempotent, giving the
+principal summand with $B_i$-character $v$.
+
+The complement $A'$ has dimension $s$, with basis the projections
+$\bar B_i$ of the $s$ nonidentity basis elements (their span cannot
+contain the sum involving $B_0$). Their regular traces are $-1$;
+the trace of its identity is $s$. Taking row sums in the product
+identity gives $\sum c_{ij}^h=v-\delta_{j,i^*}$. Therefore the trace
+pairing on $A'$ is exactly
+\[
+ \namedop{Tr}_{A'}(\bar B_i\bar B_j^*)
+       =Q\delta_{ij}-v.
+\]
+Its Gram matrix is $QI_s-vJ_s$, with eigenvalue $1$ on the all-ones
+vector and $Q<0$ on its orthogonal complement. It is nondegenerate
+with signature $(1,s-1)$. Applying Lemma~\ref{lem:signature162} after
+real scalar extension gives $s-1\le1$. This proves the obstruction.
+The argument does not infer a rational commutation relation from
+modular commutation without the explicit small-entry bound.
+\end{proof}
+
+\begin{theorem}[Complete elimination of normalized outer squares]
+\label{thm:squaregone162}
+Every outer prime-square valency in the triangle normalization normalization admits a
+factor or a proper outer cut within the normalization allowance.
+In particular the remaining outside-triangle branch cannot persist
+at sufficiently large prime order. No classification of primitive
+association schemes of square order is required.
+\end{theorem}
+\begin{proof}
+The inside branch was handled by Lemma~\ref{lem:converse162}. In the
+outside branch take $a<b<c$, $d_1=ab,d_2=ac,d_3=bc$, and
+$C-H=(1,1,-1)$ from Corollary~\ref{cor:triangle161}. Thus $C_3>0$,
+$H_3=C_3+1$, and $d_3\equiv-1\pmod a$. Since $m=\sum C_jd_j$,
+$m\equiv-C_3\pmod a$. Let $P_h$ be the actual integer outer
+intersection matrix: its entry $(i,j)$ counts neighbours of color
+$h$ in $A_j(x)$ from a point of $A_i(x)$, with index zero denoting
+$\{x\}$. This is independent of the chosen point and first mark by
+outer coherence. For $i,j>0$, the entry is the sum of degrees of
+inner atoms of outer color $h$. For $h>0$, row zero has $m$ in
+column $h$, column zero has $1$ in row $h^*$, and entry $(0,0)$
+is zero. Define $B_h$ by replacing every degree $d_3$ by $-1$,
+$d_1,d_2$ by zero, leaving singleton degrees equal to one, and
+replacing $m$ in row zero by $v=-C_3$. Set $B_0=I$.
+
+These integer matrices satisfy the congruence modulo $a$ and
+first-row/column conditions of Theorem~\ref{thm:neglift162}.
+Transposing any inner atom preserves its degree (equal-size fibres)
+and interchanges its outer color with its converse. Thus the
+nonanchor entries obey the transpose relation, and the anchor
+entries give exactly the $D_v$-adjoint relation. This verifies it
+as an integer identity, not merely modulo $a$.
+Every row of $B_h$ has absolute sum at most $q/d_3+s+1$: the number
+of degree-$d_3$ atoms in a whole source row is at most $q/d_3$, and
+there are at most $s+1$ singleton cells. Row zero has absolute sum
+$C_3\le m/d_3$. With the triangle normalization threshold $d_3>q^\gamma$ and $a>q^\alpha$,
+$\gamma=106/125$, $\alpha=73/200$, we have
+\[
+ R\le2q^{1-\gamma}+1,\qquad
+ |\namedop{tr}B_h|\le sH_3\le q/d_3,\qquad
+ |v|\le q/d_3.
+\]
+Here $h>0$ has no diagonal singleton contribution, and each diagonal
+entry is the negative count of type-$3$ nondiagonal atoms. Since
+$2(1-\gamma)<\alpha$, all strict inequalities of
+Theorem~\ref{thm:neglift162} hold for sufficiently large $q$, with
+an absolute threshold. It follows that $s\le2$. Antisymmetry gives
+$s$ even and positive, hence $s=2$. But $q=2\ell^2+1$ is composite
+for every odd prime $\ell\ne3$ (it is divisible by $3$). The only
+possible square case here is $q=19$. This contradicts a sufficiently
+large residual node. Bounded $q$ is handled by the fixed supplied-table
+the proper-cell construction splitter with the first-scalar improvement in
+(\ref{eq:root162}) below; its constants are uniform in $p$ and its
+bit-length cost is $\widetilde O(L^2)$. The algorithm can
+explicitly test the lifting inequalities; if they fail in a normalized
+outside branch, the above inequalities bound $q$ by an absolute
+constant. In the actual large case the normalized branch cannot
+occur at all. Hence there is a guaranteed exit, not a heuristic
+profile search or an assumed strict decrease at composite fibre size.
+\end{proof}
+
+The proof uses the global degree and multiplicity conclusions of
+the triangle normalization, not the Codex signed-flow conditions, and survives any
+normalization thresholds with $\gamma>1/2$, $3\alpha>1$ and
+$2(1-\gamma)<\alpha$ for which the cost proof applies. This is a
+small-integer lifting technique potentially applicable to other
+coherent configurations with sparse degree support and signed
+residue lists. The $s=2$ limitation of the abstract signature lemma
+is genuine (negative-valency rank-three algebras can be constructed).
+
+\subsection{First-scalar extraction and the separate bit-length ledger}
+
+\begin{lemma}[A cheaper whole-chart fixed-point-free split]
+\label{lem:fpf162}
+In the setting of Lemma~\ref{lem:fpf-packing157}, with the primary
+table supplied, a represented fixed-point-free map gives a lower
+factor or proper chart mask in
+$\widetilde O(q^6 L+q^4L^2)$ bits.
+\end{lemma}
+\begin{proof}
+Retain its period construction on the rank-$M=qh\le q^2$ chart.
+At most $M$ substitutions, each using $O(M)$ chart operations,
+cost $\widetilde O(M^3L)$. Joint return masks via Fermat powering
+cost at most $\widetilde O(M^2L^2)$. The first nonempty return set
+either splits the chart or is all of it, with common period $j>1$
+dividing $M$. A prime $r\mid j$ has $r\le q$. The order-$r$ iterate
+has free $r$-cycles. In $k=\mathbb F_{p^e}$, $e=\namedop{ord}_r(p)$,
+choose the supplied $\zeta$ of order $r$. The Fourier moments of the
+coordinate monomials of total degree less than $r$ transform by
+$\zeta^{-1}$ and do not vanish simultaneously on any cycle, by the
+coordinate-linear separating-polynomial proof in the earlier lemma.
+
+The submitted Codex proof selects the first nonzero moment
+componentwise, and bounds the zero masks by powering in $k$. We
+can instead test each moment for zero or unit using the retained
+fixed-depth tested Euclidean algorithm (Section~\ref{sec:api5-move}).
+A mixed zero/unit outcome already yields a lower split. Monic
+factors found after extension to $k$ descend: fibre roots are all
+in $\mathbb F_p$, hence every selected monic factor at a component
+has prime-field coefficients, and its monic-basis representatives
+are Galois invariant. Otherwise the tests find a uniform unit
+moment $z$ (skip uniform zeros). Preparing orbit coordinates and
+forming all moments use $O(r^3)$ operations in the extension chart
+once the period substitutions are available, costing
+$\widetilde O(Me r^3 L)\subseteq\widetilde O(q^6 L)$.
+At most $O(r^2)$ tested gcds cost $\widetilde O(Me r^2 L)$.
+
+Write $p^e-1=r^b t$, $r\nmid t$. Project $z$ to $z^t$, which
+is a unit of $r$-power order and is nonscalar since its multiplier
+under the iterate is $\zeta^{-t}\ne1$. Raise successively to $r$
+until the first scalar $c$ is reached; it exists by the $b$-th step.
+Let $w$ be its nonscalar predecessor. Then $w^r=c\in k^*$, and $c$
+is an $r$th power in the scalar $r$-primary subgroup. The projection
+and chain cost $O(eL+b\log r)=O(eL)$ extension-chart multiplications.
+Read the scalar and find its logarithm to the supplied primary
+generator of order $r^b$ by the scalar divide-and-conquer
+Pohlig--Hellman procedure (the exponent is divisible by $r$).
+This costs $\widetilde O(eL+rb)$ scalar field operations, using
+at most $r$ comparisons per length-one leaf. Divide the logarithm
+by $r$ and exponentiate to obtain $u^r=c$. The $r$ candidates
+$u\zeta^i$ exhaust the possible values of $w$; some comparison
+must be mixed. Test by the same gcd procedure, or construct the
+Boolean masks $r^{-1}\sum_{j<r}(w/(u\zeta^i))^j$ and descend
+their coefficients. At most $O(r^2)$ chart operations suffice
+for the latter method. The long powers cost
+$\widetilde O(Me^2L^2)$ bits; the scalar logarithm and root cost
+$\widetilde O((e^2+rbe/L)L^2)\subseteq\widetilde O(q^3 L^2)$
+since $b\log r\le eL$. Summing with $M\le q^2$, $e,r\le q$
+gives the claim. The proof never assumes a scalar radical oracle
+without its primary entry.
+\end{proof}
+
+Pair images in packing are still computed at rank $q^3m$ with
+$O(L)$ powering per equality; at most $s+1$ images cost
+$\widetilde O(q^4L^2)$. Inverse maps from equal images use a rank
+$(qm)^2$ tensor, within the same bound. The small-root graph over
+$s$ fibres uses at most $s-1$ inversions, whose total rank is at
+most $q^3m\le q^4$. Its substitutions and trace operations have
+the inherited $\widetilde O(sqm^2 L^2)$ bound. Thus packing and
+all one-/two-mark moving exits now cost $\widetilde O(q^6L+q^4L^2)$.
+The binary tournament and ternary rotation phase use the inherited
+divide-and-conquer digit algorithms (Lemmas~\ref{lem:binary109},
+\ref{lem:v104:digits}), with constant arity and extension degree at
+most two for the latter. They cost $\widetilde O(q^2L^2)$ and
+$\widetilde O(q^3L^2)$ respectively. Ordinary binary-level closure
+(Lemma~\ref{lem:closure158}) and the rotation queue
+(Lemma~\ref{lem:rotation160}) cost $\widetilde O(q^6L+q^3L^2)$
+without repeated restarts. These are replacements of the conservative
+$L^3$ allowances, not an assumption that all powers have unit cost.
+
+In particular the old the proper-cell construction supplied-table algorithm, with the analytic-input comparison
+closure and Lemma~\ref{lem:fpf162} but without the v160/v162
+termination improvements, has the fixed baseline scalar root and
+complete factoring tariff
+\begin{equation}
+ R_0(h,L)=\widetilde O_\epsilon
+   (h^{\omega+11/2+\epsilon}L+h^6L^2).
+ \label{eq:root162}
+\end{equation}
+Indeed outer composite calls contribute $h^{\omega+5}L+h^{11/2}L^2$,
+inner mixed calls $h^{\omega+11/2}L+h^6L^2$ by the earlier exact
+tariffs; all new closure/period rows are smaller. The smaller-child
+and balanced recursions apply separately to these powers. This
+baseline is used on small cells; there is no circular application
+of the new normalized-square theorem to its own subroutines.
+
+\subsection{Optimized normalization and the complete arithmetic tariff}
+
+The proof of Theorem~\ref{thm:cleanup161} permits variable thresholds
+$\gamma$ (medium size $q^\gamma$) and $\alpha$ (least hard prime
+$q^\alpha$), with $\lambda=(1-\alpha)/2$, provided $\gamma>1/2$,
+$0<\alpha<1$, $3\alpha>1$ and the cost bounds are retained. The
+old closure, seed repairs and aggregate rank argument do not use
+the specific numerical values. In particular the $s^2m/q^\gamma$
+large cleanup count is retained rather than incorrectly charging
+all such calls to one source chart. The global triangle proof
+and Theorem~\ref{thm:squaregone162} apply if additionally
+$2(1-\gamma)<\alpha$. The cost of the normalization and exit is a
+sum of monomials with powers of $L$ one and two. The leading
+$L$ exponents are
+\begin{equation}
+ 2+\gamma(\omega+7/2),\quad
+ 6-\gamma+\lambda(2\omega+1),\quad
+ 5-\gamma+\alpha(2\omega+3).
+ \label{eq:lead162}
+\end{equation}
+The first is the medium mixed proper-factor bill over aggregate
+rank at most $q^2$, the other two the large mixed cleanup bills
+over aggregate rank at most $q^{3-\gamma}$. The exact-size rows of
+Proposition~\ref{prop:profile158}, as enumerated in the triangle normalization, give
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+row & mixed with at least three factors & semiprime\\
+\midrule
+batch sum ($L$)&$5-\gamma+\omega+\lambda$&$4-\gamma+\omega+3\alpha$\\
+labels ($L$)&$6-\gamma+\lambda(\omega+2)$&$5-\gamma+\alpha(\omega+4)$\\
+leaves ($L$)&$6-\gamma+4\lambda$&$5-\gamma+6\alpha$\\
+other $L$, roots $L^2$&$6-\gamma+2\lambda$&$5-\gamma+4\alpha$\\
+shared root prep ($L^2$)&$4-\gamma+4\lambda$&$3-\gamma+5\alpha$\\
+\bottomrule
+\end{tabular}
+\end{center}
+Medium mixed proper factors contribute $q^{2+4\gamma}L^2$.
+Small-root calls ($h=O(\sqrt q)$) use (\ref{eq:root162}) over total
+base rank at most $q^2$, costing $q^{2+(\omega+11/2)/2+\epsilon}L+q^5L^2$
+up to logs. Seed repairs have total rank $q^2$, with least-prime
+exponents $1/3$ and $\alpha$ for their two cases: the $L$ rows
+are bounded by $5+(2\omega+1)/3$ and $4+\alpha(2\omega+3)$,
+and the $L^2$ root rows by $17/3$ and $4+4\alpha$ respectively.
+All shared preparation and other seed rows follow by setting the
+aggregate rank to $q^2$ in the same tariff, or directly from
+Proposition~\ref{prop:profile158}. Equation/mask construction and
+cumulative closure remain within $\widetilde O(q^6L+q^4L^2)$.
+In particular no $L^3$ term is carried through a recursive root call.
+
+Let $w=593/250$. Equalizing the three expressions in
+(\ref{eq:lead162}) at $\omega=w$ gives the exact choices
+\[
+ \alpha=\frac{w+3/2}{3w+7/2}=\frac{484}{1327},\quad
+ \gamma=\frac{3+\alpha(2w+3)}{w+9/2}=\frac{966137}{1139893}.
+\]
+Set
+\begin{equation}
+ A=\frac{994117808}{142486625}=6.976920170577\ldots,\qquad
+ D=\frac{6597358}{1139893}=5.787699371783\ldots.
+ \label{eq:AD162}
+\end{equation}
+The $L$ maximum is $A$, and the $L^2$ maximum is
+$6-\gamma+2\lambda=D$. Both strict geometric threshold conditions
+hold. The finite rational ledger script for this section
+checks all the rows, including the seed and shared-preparation rows.
+At $\omega=9/4$ the same optimization approaches $5087/738=6.8929539\ldots$
+under the separately retained matrix-exponent transfer; this is not
+needed for the all-field statement.
+
+\begin{theorem}[Universal supplied-table arithmetic below seven]
+\label{thm:arith162}
+For a split scalar polynomial of degree $u$ in the retained
+large-characteristic range, supplied-table complete factoring costs
+\[
+ \boxed{\widetilde O_\epsilon(u^{A+\epsilon}L+u^D L^2).}
+\]
+Including arbitrary input polynomials and the small-characteristic
+branch, the supplied-table arithmetic bound is
+$O_\epsilon(B^{A+\epsilon})$. This is now universal in the arithmetic
+stage, not restricted to promised degree profiles.
+\end{theorem}
+\begin{proof}
+Use the spectral refinement construction proper-cell descent with its spectral bypass at prime
+outer valency. Handle outer square calls by the optimized normalization
+and Theorem~\ref{thm:squaregone162}. Other outer mixed degrees cost
+$q^{\omega+9/2}L+q^5L^2$; nonsquare prime powers cost at most
+$q^{4+(2\omega+2)/3}L+q^5L^2$. Remaining inner mixed calls have at
+least three prime factors counted with multiplicity; their norm
+exponent is at most $5+(2\omega+1)/3$, and their ramified roots have
+$L^2$ exponent at most $17/3$: use $E\le N$, $e<\ell$,
+$\ell\le N^{1/3}$, multiply $\ell^2N^3$ by base rank at most $q^2$.
+The other inner rows are as in v160. Small-root exits and closure
+are charged above. Top-level scalar composite degrees have the
+the proper-cell construction tariff (degree exponent $\omega+4$ for the $L$ row,
+$9/2$ for the $L^2$ row); even degrees use the binary tournament.
+Every indicated $L$ exponent is below $A$, and every $L^2$ exponent
+is below $D$ except the priced maximum. The proper-cut strict divisor
+potential is outer at composite $m$, and inner at prime $m$; the
+normalization proof used its separate atom/seed potentials. Hence
+logarithmically many expensive stages at each node suffice. Apply
+Lemmas~\ref{lem:one-root109} and Theorem~\ref{thm:balanced109} to
+each monomial. The Berlekamp reduction (Proposition~\ref{prop:berlekamp109})
+fits these degree and bit-length exponents, and the inherited
+small-characteristic algorithm fits $B^{6+\epsilon}$. This proves
+the assertion. No table-construction cost has been included in the
+boxed bound.
+\end{proof}
+
+\paragraph{Alternative optimization for small degree relative to bit length.}
+For this purpose a larger $L$ exponent in the degree is harmless
+if it decreases the degree exponent of $L^2$. Choose instead
+$\alpha=2/5$, $\lambda=3/10$, $\gamma=23/25$. The same proof, now
+without imposing a sub-seven degree exponent on the normalization,
+gives
+\begin{equation}
+ \widetilde O_\epsilon(u^{46264/6250+\epsilon}L+u^{142/25}L^2)
+ =\widetilde O_\epsilon(u^{7.40224+\epsilon}L+u^{5.68}L^2).
+ \label{eq:cubic-arith162}
+\end{equation}
+The first exponent is $2+(23/25)(734/125)$, and the second is the
+common value of $2+4\gamma$, $6-\gamma+2\lambda$ and
+$5-\gamma+4\alpha$. All other rows are smaller, including $17/3$.
+The triangle and negative-lift inequalities hold with these choices.
+The scalar characteristic cutoff is unchanged. This is an alternative
+certified algorithm, not a simultaneous minimization of both degree
+exponents.
+
+\subsection{Linnik menus with the exact fifth-power endpoint}
+
+We use the classical effective least-prime theorem in a reduced
+progression with exponent five, as established by Xylouris,
+\emph{Linniks Konstante ist kleiner als 5}, Chebyshevskii Sbornik
+19 (2018), 80--94, DOI
+\href{https://doi.org/10.22405/2226-8383-2018-19-3-80-94}
+{10.22405/2226-8383-2018-19-3-80-94}. Its published abstract
+explicitly states admissibility of exponent five. The proof of the
+Codex menu theorem used five and then unnecessarily relaxed it to
+six. No generalized Riemann hypothesis is invoked in the menu
+construction or in the exceptional-set counts below.
+
+\begin{lemma}[Exact variable-length menus and CRT bound]
+\label{lem:menus162}
+For every prime index $r$ and integer $J_r\ge1$, the first $J_r$
+primes $h\equiv1\pmod{12r}$ have endpoint $O((rJ_r)^5)$.
+If $P=2^L$ and all these primes are below $P/2$, put
+$M_r=\prod h$. The number of integers $p\in(P/2,P]$ failing
+all tests $p^{(h-1)/r}\ne1\pmod h$ is at most
+\begin{equation}
+ (P+M_r)r^{-J_r}.
+ \label{eq:crt-menu162}
+\end{equation}
+This inequality holds even if $M_r>P$. With $J_r\le J$ and
+indices through $v$, all menu attempts and successful table
+construction cost at most
+\begin{equation}
+ \widetilde O(v^5J^5+v^4J^{5/2}+v^5L+v^4L^2+vL+L^2).
+ \label{eq:menu-cost162}
+\end{equation}
+\end{lemma}
+\begin{proof}
+To see the endpoint, construct $J_r$ distinct primes by an existence
+argument. At step $j$, take a prime $u=O(j+1)$ not dividing $12r$,
+with $u-1>j-1$ (Bertrand gives two suitable primes in adjacent
+intervals, at most one equals $r$). Select a nonzero class modulo
+$u$ avoiding the residues of all earlier primes. Apply CRT with
+$1\bmod12r$ and Linnik with modulus $12ru$. The new prime has size
+$O((rj)^5)$ (bounded cases absorbed) and is distinct. The actual
+algorithm merely scans the progression until its first acceptable
+prime or its $J_r$-th certified prime; it does not need the least-prime
+constant. A candidate equal to $p$ can be skipped using $J_r+1$
+in the endpoint bound; it cannot occur under the $P/2$ hypothesis.
+If every test fails, the residues of $p$ belong to the index-$r$
+power subgroup of each $\mathbb F_h^*$, occupying exactly
+$\varphi(M_r)/r^{J_r}$ residue classes modulo the product. Each
+class meets the interval in at most $P/M_r+1$ integers. This proves
+(\ref{eq:crt-menu162}) with no product-size restriction. In particular
+for a common $J\ge2$ and $M_r\le P$ the sum over all prime indices is
+at most $2P\sum_{j\ge2}j^{-J}\le6P2^{-J}$, independent of $v$.
+
+Per index the progression has $O(r^4J_r^5)$ candidates, tested
+with batch product/remainder trees reducing the $L$-bit integer $p$,
+and deterministic primality and modular exponentiation at
+polylogarithmic cost per candidate. The one successful period
+construction at odd index costs
+$\widetilde O(\sqrt{rh}+r^3+L)=\widetilde O(r^3J_r^{5/2}+L)$
+by the retained exact period-count algorithm. The subgroup-chain
+root-of-unity field and primary generator cost
+$\widetilde O(r^4L+r^3L^2)$, with every dependency of index dividing
+$r-1$ supplied in increasing order (Theorem~\ref{thm:primary111}).
+For $r=2$, quadratic reciprocity and the odd-part power of the
+auxiliary prime suffice. Summing the rows gives
+(\ref{eq:menu-cost162}); no geometric factorization call is hidden.
+If a menu fails, the table is incomplete and one must use a fallback;
+the bound covers the failed trial work, not the fallback itself.
+\end{proof}
+
+\begin{theorem}[Density-one integer seven simultaneously at all degrees]
+\label{thm:alldegrees162}
+Relative to the retained factoring foundations, there is a fixed
+deterministic algorithm and an absolute $c>0$ such that, for every
+sufficiently large $L$, except for at most
+\begin{equation}
+ O\left(2^L\exp\left(-cL/\log(2L)\right)\right)
+ \label{eq:all-exceptions162}
+\end{equation}
+prime characteristics $p\in(2^{L-1},2^L]$, \emph{every} nonzero dense
+polynomial of \emph{arbitrary} degree over $\mathbb F_p$ is factored
+in $O(B^7)$ bit operations by that algorithm. In fact the fast branch
+has $O_\epsilon(B^{A+\epsilon})$ complexity, with $A$ from
+(\ref{eq:AD162}). No newer analytic theorem, including rational
+Dirichlet GRH, is required. The algorithm has a retained worst-case
+fallback on every exceptional input.
+\end{theorem}
+\begin{proof}
+Fix $\tau=19/2$, and use the small-characteristic Shoup branch
+whenever $p\le CB^\tau$ (increase the fixed constant if necessary).
+Its bit cost is $\widetilde O(n^{2+o(1)}\sqrt p\,L^3)$, hence
+$O_\epsilon(B^{2+\tau/2+\epsilon})=O_\epsilon(B^{27/4+\epsilon})$:
+under this cutoff $L=O(\log B)$ and $n\le B$. The other branch
+has $p>CB^\tau>CB^8$, as required by the retained arithmetic.
+Take $P=2^L$, $H=\log P$ (natural logarithm), and
+$R=\lfloor P^{1/\tau}\rfloor$. All needed indices there are at most
+$n\le R$. For all primes $r\le R$ fix the list lengths
+\[
+ J_r=\max\{2,\lfloor c_0H/\log(2rH)\rfloor\},
+\]
+where $c_0>0$ is a small absolute constant, say $1/100$. For an
+exact implementation one may use
+$J_r=\max(2,\lfloor L/(100\lceil\log_2(2rL)\rceil)\rfloor)$;
+the following logarithmic estimates are unchanged up to absolute
+constant factors (for $J_r\ge3$, the product bound is still
+$M_r\le P^{1/10}$). The menus are
+defined solely by $L,r$, not by the polynomial. They have $J_r=O(L)$.
+For $J_r\ge3$ the endpoint of Lemma~\ref{lem:menus162} implies
+$\log M_r\le J_r\log(C(rJ_r)^5)\le6c_0H$ for sufficiently large
+$H$, since $J_r\le H$ and the absolute constant is absorbed. Thus
+$M_r\le P^{6c_0}<P/2$. For $J_r=2$, the endpoint is $O(r^5)$,
+which is below $P/2$ uniformly for $r\le R$ since $5/\tau<1$,
+and $M_r=O(r^{10})$; we do \emph{not} require $M_r\le P$ in this
+case.
+
+For $r\le H^2$ and sufficiently large $H$, $J_r\ge c_0H/(4\log H)-1$
+and $J_r\ge3$. Their total failure count using
+(\ref{eq:crt-menu162}) is $O(P\exp(-c_1H/\log H))$ by the bound on
+$\sum j^{-J}$. For $r>H^2$ with $J_r\ge3$, put
+$x=c_0H/\log(2rH)$. We have $J_r-2\ge x/4$ when $x\ge3$, and
+$\log(2rH)\le2\log r$ for large $H$. Thus
+$r^{-J_r}\le r^{-2}\exp(-c_0H/8)$, summable over these indices.
+Finally $J_r=2$ implies $x<3$, so $r>\exp(c_0H/3)/(2H)$.
+The $P/r^2$ terms of (\ref{eq:crt-menu162}) sum to
+$O(PH\exp(-c_0H/3))$. The $M_r/r^2$ terms sum to at most
+$O(\sum_{j\le R}j^8)=O(P^{9/\tau})$, which is $o(P\exp(-cH/\log H))$
+for any fixed sufficiently small $c>0$, since $9/\tau<1$.
+This proves (\ref{eq:all-exceptions162}), even counting integers
+rather than only primes. The ordinary prime number theorem shows
+that its relative proportion among primes tends to zero.
+
+On an actual large-characteristic input, build only the table through
+$n$, not the entire exponentially large menu family through $R$.
+If these lists succeed, (\ref{eq:menu-cost162}) with $J=O(L)$ is
+$\widetilde O(B^5)$. Apply Theorem~\ref{thm:arith162} and the
+retained Berlekamp reduction. Because $A>27/4$ and $A<7$, choose
+one fixed positive loss smaller than $7-A$ to obtain integer seven
+with a uniform constant for all the good primes and all $n$.
+For the bounded values of $L$, the small-characteristic fallback
+has a uniform $O(B^7)$ bound (finitely many $p$). When some list
+fails, continue with the retained primary search; no assertion of
+sub-seven complexity on those failures follows. This proves a
+characteristic-wise, simultaneous all-degree theorem. The
+construction does not enumerate its exceptional set or test menus
+for indices not needed by the actual input.
+\end{proof}
+
+More generally the same counting proof works for a Linnik endpoint
+$(rJ)^\kappa$, for $1<\kappa<11/2$, and a small-characteristic
+cutoff exponent $\max(8,\kappa,2\kappa-1)<\tau<10$, using two-prime menus at the largest indices.
+The crucial remainder is $R^{2\kappa-1}$, not $R^{2\kappa}$.
+At $\kappa=5$, $9<\tau<10$ is nonempty, and $\tau=19/2$ leaves
+strict arithmetic slack. This explains why replacing the exact
+Linnik exponent by six would lose the all-degree conclusion.
+
+\subsection{Strengthened cubic bounds and block-count generalization}
+
+\begin{theorem}[Certified cubic factoring on a larger small-degree range]
+\label{thm:cubic162}
+Fix $0<\delta<25/67$ and $0<\rho<(3-2\delta)/5$. Put
+$R=\lfloor L^\delta\rfloor$ and $J=\lfloor L^\rho\rfloor$.
+For sufficiently large $L$, except for $O(2^L2^{-J})$ prime
+characteristics in the dyadic interval, every degree $n\le R$ input
+has deterministic bit cost $O_{\delta,\rho}(B^3)$. The same
+exceptional set works for arbitrary degrees if each unresolved
+square-free equal-degree block has at most $R$ irreducible factors.
+These are certified fast branches with a complete fallback. With
+$\rho=1/3$ one has on $n\le L^\delta$ the sharper bound
+\begin{equation}
+ O_{\delta,\epsilon}\left(B^{2+(92/25)\delta/(1+\delta)+\epsilon}\right).
+ \label{eq:cubic-exponent162}
+\end{equation}
+\end{theorem}
+\begin{proof}
+All list products have logarithm $O(J\log(RJ))=o(L)$, hence
+Lemma~\ref{lem:menus162} bounds failures by $6P2^{-J}$ without
+an extra factor $R$. For an actual table through $v\le R$, the
+leading search term divided by $(vL)^3$ is at most
+$L^{2\delta+5\rho-3}$, a negative power. The period and field rows
+of (\ref{eq:menu-cost162}) have strict slack as well. The arithmetic
+variant (\ref{eq:cubic-arith162}), divided by $(uL)^3$ for $u\le R$,
+has the respective ratios bounded by
+$L^{\delta(7.40224+\epsilon-3)-2}$ and
+$L^{\delta(142/25-3)-1}$. These are negative powers for fixed
+sufficiently small $\epsilon>0$, exactly using $\delta<25/67$
+for the second. Hence the polylogarithmic losses fit and integer
+three holds. The local large-characteristic cutoff for scalar degree
+$u$ holds for sufficiently large $L$ uniformly in this range.
+
+For arbitrary input degree, take square-free decomposition and
+distinct-degree decomposition of each multiplicity component;
+iterated Frobenius and gcds, including inseparable cases, cost
+$\widetilde O(n^2L^2)$. A block of degree $m_i$ and common irreducible
+degree $d_i$ has $b_i=m_i/d_i$ factors; a block with $b_i=1$ is
+finished. Make a shared table through $v=\max b_i\le R$ for
+unresolved blocks. For sufficiently large $L$, $p>b_i^3$ and
+the scalar split degree $b_i$ satisfies its own large-characteristic
+cutoff. Proposition~\ref{prop:berlekamp109} reduces each block to
+one split scalar polynomial. The overhead terms
+$m_i^\omega L+m_i^2L^2+m_i b_i^2L$ sum within
+$\widetilde O(n^\omega L+n^2L^2)$ since $b_i\le L$ and $b_i\le m_i$;
+the $b_i^{\omega+4}L$ row fits the already priced scalar allowance.
+Scalar polylogs are in the local scalar input size, not in the
+original degree; the strict ratios above absorb them. Sum
+$\sum (b_iL)^3\le(nL)^3$, and absorb the global preprocessing logs
+by its own strict slack. Bounded $L$ is handled by the finitely many
+small-characteristic algorithms. This proves the blockwise claim.
+
+For $\rho=1/3$, all table terms fit $\widetilde O(n^{142/25}L^2)$.
+So do both arithmetic terms in (\ref{eq:cubic-arith162}) since
+$\delta(7.40224-142/25+\epsilon)<1$. Balanced summation and the
+preprocessing fit the same bound. Rewrite it using
+$n\le(nL)^{\delta/(1+\delta)}$ to get
+(\ref{eq:cubic-exponent162}). At $\delta=1/5$ the exponent is
+$196/75+\epsilon=2.613333\ldots+\epsilon$, instead of the
+submitted $8/3+\epsilon$. For fixed degree the successful-list
+bound remains $\widetilde O_n(L^2)$.
+\end{proof}
+
+\begin{corollary}[Cubic factoring at every prime from maximum block count]
+\label{cor:block162}
+Group by multiplicity $\mu$ and common irreducible degree $d$ after
+square-free and distinct-degree decomposition. Let $v$ be the
+maximum number of irreducible factors in any unresolved block
+($v=0$ if none). For any fixed $0<\eta<3/8$, the condition
+\[
+                         v L\le B^\eta
+\]
+is sufficient for deterministic $O_\eta(B^3)$ factoring at
+\emph{every} characteristic on the retained foundations. Unlike the
+submitted Codex criterion, this condition uses the maximum, not
+the sum, of the unresolved block counts. It is decidable from the
+block degrees before constructing any primary table.
+\end{corollary}
+\begin{proof}
+Let $b_{\mu,d}$ be the counts of unresolved blocks. Distinct blocks
+have distinct pairs $(\mu,d)$, and
+$\sum \mu d b_{\mu,d}\le n$. For any $T\ge1$, the number of positive
+integer pairs with $\mu d\le T$ is at most $T(1+\log T)$ by the
+harmonic sum. Hence the total count $b$ of unresolved factors obeys
+\[
+ b\le vT(1+\log T)+n/T=\widetilde O(\sqrt{nv})
+\]
+by taking $T=\max(1,\sqrt{n/v})$ when $v>0$. This weighted
+summation is essential when multiplicities are present.
+
+On blocks with $p\le b_i^3$ apply Shoup directly; if any exist,
+$p\le v^3$, hence $L=O(\log B)$ and their aggregate bit cost is
+$O_\epsilon(B^{2+3\eta/2+\epsilon})$, strictly below three.
+On the other blocks apply the Berlekamp reduction. Scalar calls
+outside the local large-characteristic range can also use Shoup
+with their local input sizes, at exponent $6+\epsilon$. Make
+one shared table for the remaining large-characteristic scalar
+calls, through their maximum index at most $v$ (if none, no table).
+The retained table cost is $O_\epsilon((vL)^{8+\epsilon})$,
+strictly below $B^3$. By Theorem~\ref{thm:arith162} or the scalar
+small-characteristic bound, their total arithmetic cost is
+\[
+ \widetilde O_\epsilon\left(L^{A+\epsilon}v^{A-1+\epsilon}b\right)
+ \subseteq\widetilde O_\epsilon
+   \left(B^{1/2}(vL)^{A-1/2+\epsilon}\right).
+\]
+At $\eta=3/8$ the exponent $1/2+\eta(A-1/2)$ is still strictly
+below three. The Berlekamp $b_i^{\omega+4}L$ term is covered by this
+scalar bound. Its other terms sum to
+$\widetilde O(n^\omega L+n^2L^2+n v^2L)$, with last exponent
+$1+2\eta<3$. Preprocessing and exact reconstruction fit. Choose
+fixed sufficiently small losses and absorb logs by these strict
+inequalities. If $v=0$ the decomposition alone suffices. This
+criterion holds even on characteristics failing every short menu.
+\end{proof}
+
+\subsection{The remaining universal barrier and exact source status}
+
+With the retained $7/8$ zero-free source the worst-case auxiliary
+search still has exponent eight (up to logarithms). All other stages
+are now below seven. Substituting Theorem~\ref{thm:arith162} in
+Theorem~\ref{thm:theta-frontier157} gives, with a proved uniform
+boundary $\theta$ for the necessary fields,
+\[
+ T(B)=O_\epsilon(B^{\max\{A,1/(1-\theta)\}+\epsilon}).
+\]
+The same formula uses the pure-field contrast under its stated
+abelian-zero hypotheses. In particular, if the retained foundational
+source is used unchanged, the worst-case exponent remains $8+\epsilon$
+(integer nine), and the November 20 Liu theorem, taken as a named
+additional unadopted source, still gives $6250000/791671+\epsilon$
+(integer eight). We have not certified that analytic theorem here.
+A boundary strictly below $6/7$ would now give a complete universal
+integer-seven theorem. Alternatively the triangle normalization low-height criterion
+only needs some fixed $\theta_1<6/7$ and a uniform bound
+$Z_P(\theta_1,K\log^2(2G))=O(G^\nu)$ for some fixed $\nu<7/8$,
+where $G=r(1+\log(rp))$ and the retained $\theta_0=7/8$ is used;
+this follows by choosing $\max(2,1/(1-\theta_1),8\nu)<b<7$.
+For example the previous $\theta_1=\nu=5/6$ gives any fixed $b>20/3$.
+Conversely failure at cutoff $G^{7-\xi}$ in the admissible range
+forces at least $\Omega(G^{(7-\xi)/8})$ such right-hand zeros.
+No uniform sublinear low-height bound of this strength was proved
+in this round. Standard log-free density bounds in terms of powers
+of the discriminant are not bounds by a sublinear power of its
+logarithm, and rational Dirichlet GRH does not cover the pure-field
+nonabelian factor. The Linnik--CRT exceptional-set theorem does not
+establish that the exceptional set is empty. These limitations are
+kept explicit. The arithmetic triangle obstruction is eliminated;
+the only remaining cost barrier to universal integer seven in the
+current architecture is the worst-case primary construction.
+
+The exact finite tests check the integer lift identities,
+rank-three negative-valency sharpness, cyclotomic quotient traces,
+all rational cost rows, and finite CRT controls. They are finite
+verification controls, not a formal proof certificate or a complete
+hidden-root implementation. No CI configuration change is needed.
+
+
+\section{scope, results, and dependencies}
+\label{sec:frontier163}
+
+Let $L=\lceil\log_2p\rceil$ and $B=20+(n+1)(L+1)$ for a nonzero
+dense polynomial of degree $n$ over the prime field $\mathbb F_p$.
+The objective is a complete deterministic algorithm, uniformly for
+every prime characteristic and every input polynomial, with a fixed
+integer exponent first $k=7$, then $k=5$.
+Neither universal target is established here.  On the retained
+analytic, geometric, and exact-algorithm foundation the complete
+bound remains $O_\varepsilon(B^{8+\varepsilon})$, hence integer $k=9$.
+The new results below improve proved components and the supplied-table
+arithmetic; their scopes must not be interchanged.
+
+\subsection{Exact advances}
+
+The main improvement is a coefficient-field degree saving that the
+existing large-cleanup geometry already forces.  A maintained hard
+seed shares a large prime $\pi$ with every atom requiring that cleanup.
+For the atom's least prime $a$, the full $a$-power $D$ and $\pi$ are
+coprime factors of its degree $N$.  Thus the actual working-field
+degree $E=eD$ satisfies $E<aN/\pi$.  Substitution into all eight
+monomials of the retained norm tariff, followed by exact optimization,
+gives Theorem~\ref{thm:arithmetic163}:
+\[
+ \widetilde O_\varepsilon(u^{A+\varepsilon}L+u^{D_*}L^2),
+ \qquad
+ \begin{array}{c|cc}
+ \text{matrix interface}& A&D_*\\\hline
+ w=593/250&2260799616/325238875&14973216/2601911\\
+ w=9/4&5809/846&2432/423.
+ \end{array}
+\]
+Here $u$ is the split scalar degree and $D_*$ denotes an exponent,
+not the primary power $D$ of an individual norm call. The numerical
+values of $A$ are $6.951197380694\ldots$ and $6.866430260047\ldots$.
+The former improves the square-tariff construction's $6.976920170577\ldots$ on the same
+retained matrix interface.  The latter additionally uses the verified
+all-field $9/4$ upper bound and the uniform specialization proof in
+Section~\ref{sec:uniform-matrix-specialization-source-audit}.
+An arbitrarily small fixed positive exponent loss is allowed at a
+matrix exponent endpoint.
+
+Further proved improvements accompany that gain:
+\begin{enumerate}
+\item A baby--giant return search and one-coordinate Fourier moments
+give a moving-map splitter of cost
+$\widetilde O(q^5L+q^4L^2)$, including the case where the initial map
+has not been proved bijective. With the fully priced triangular
+composition interface, Corollary~\ref{cor:fpf-ku163} improves it to
+$O_\varepsilon(q^{4+\varepsilon}L^{1+o(1)})
+ +\widetilde O(q^4L^2)$.
+\item A symbolic discriminant computes a separating element of a
+dimension-$b$ Berlekamp algebra for
+$\widetilde O(b^{w+2}L)$ rather than $\widetilde O(b^{w+4}L)$,
+with all singular-determinant hypotheses checked.
+\item Batched relative power projection, restriction to smaller
+neighbour algebras, and a smaller-child historical basis give complete
+inner closure at $O_\varepsilon(q^{5+\varepsilon}L^{1+o(1)})$ and
+outer closure at $O_\varepsilon(q^{4+\varepsilon}L^{1+o(1)})$.
+The direct triangular algorithms, their fixed-tape implementation,
+coefficient ranks, and interpolation grids are explicitly priced.
+An independent Brent--Kung implementation gives inner exponent $45/8$.
+\item An audit of the active source algorithms lowers their sufficient
+characteristic cutoff to $p>CB^4$. The complementary Shoup branch
+has cost $O_\varepsilon(B^{4+\varepsilon})$.
+\item Counting valuation eligibility jointly with auxiliary-prime
+menu failure replaces the density argument's $O(R^9)$ product
+remainder by $O(R^6)$. It permits one-prime menus at large odd
+indices and requires no new rational Dirichlet GRH input.
+\end{enumerate}
+
+These yield complete $O_\varepsilon(B^{A+\varepsilon})$ factoring
+for all input degrees simultaneously outside
+$O(2^L\exp(-cL/\log(2L)))$ prime characteristics in each dyadic
+interval. This is a single exceptional set for all polynomials and
+degrees; it is not an all-prime theorem. The exact short-menu rule
+has infinitely many hard failures, proved below using Linnik's
+theorem. An explicit Dickson-polynomial reduction identifies one
+remaining primary-lift problem and rules out several circular shortcuts.
+
+\subsection{Declared source boundary and interfaces}
+
+The inherited proofs remain named source dependencies rather than
+newly recertified foundations.  In particular, the active norm tariff,
+coherent descent, period-field construction, subgroup-chain primary
+dependencies, bit arithmetic, and $7/8$ Hecke zero-free theorem are
+retained from the complete the square-tariff construction manuscript.  No new stronger analytic
+zero-free theorem is adopted.  Liu's November 20 claim remains outside
+the adopted foundation; its formal numerical consequence does not
+certify its proof.  Rational Dirichlet GRH does not automatically apply
+to the nonabelian pure-field factor in the primary search.
+
+For auditability the decisive inherited arithmetic contract is recorded
+here. If $N$ has least prime $a$, put
+$D=a^{v_a(N)}$, $e=\namedop{ord}_a(p)$, $E=eD$, and
+$W=e(a-e+1)(D-1)$.  The proper-composite norm routine has cost
+\begin{align*}
+ \widetilde O\bigl(&L(a^{2w}N^2W+aN^{w+1}E+a^{w+2}N^2E
+                  +a^4N^2E+a^2EN^2)\\
+                 &+L^2(aeEN^2+a^2e^2N^2+a^4D)\bigr).
+\end{align*}
+Each represented split coefficient rank multiplies this cost. The
+large-cleanup total base rank is $\widetilde O(q^{3-\gamma})$;
+seed repairs have their separate $\widetilde O(q^2)$ charge.
+The new field saving is used only after a suitable hard seed exists.
+The full theorem and its unchanged prerequisites are
+Proposition~\ref{prop:profile158} and Theorem~\ref{thm:cleanup161}.
+
+A fixed-depth split-monic chart of rank $M$ supplies tested zero/unit
+decisions at $\widetilde O(ML)$ and selfmap substitution at
+$\widetilde O(M^2L)$. A mixed test returns a proper lower split.
+The table supplies, for each required prime $r$, an explicit minimal
+field $K_r$, a primitive $r$th root $\zeta_r$, and a generator of the
+full $r$-primary subgroup of $K_r^*$.  Constructing $K_r,\zeta_r$
+uses only primary indices dividing $r-1$; supplying the full generator
+at an eligible odd index remains the unresolved worst-case step.
+
+The new mathematical arguments have been independently reviewed.
+The exact computations described at the end are finite controls and
+ledger checks, not a Lean certificate or a complete implementation
+of the hidden-root factoring algorithm.
+The weighted-cleanup arithmetic theorem does not depend on the new
+triangular speedups; their complete proofs and source interface are
+separate, allowing their hypotheses and costs to be audited directly.
+
