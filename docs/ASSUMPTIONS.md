@@ -13,10 +13,10 @@ The proof retains the source geometric construction and the marked affine solver
 
 ## How to read the exponent
 
-For degree $n\ge 1$, let $L=\log\,p$. For every fixed $\varepsilon>0$, the theorem bounds sequential bit operations by
+For degree n ≥ 1, let L = log p. For every fixed ε &gt; 0, the theorem bounds sequential bit operations by
 
-$$
-O_\varepsilon\bigl((nL)^\varepsilon(n^{27/4}L+n^{519/92}L^2+n^3L^4)\bigr).
-$$
+<p align="center">
+O<sub>ε</sub>((nL)<sup>ε</sup> (n<sup>27/4</sup>L + n<sup>519/92</sup>L<sup>2</sup> + n<sup>3</sup>L<sup>4</sup>)).
+</p>
 
-Choosing $0<\varepsilon<1/4$ gives a strict seventh-power bound in $nL$. This is a uniform upper bound across prime fields under the stated inputs, not an optimality claim, a speed benchmark, or an end-to-end Lean verification. A separate two-row result uses Dedekind ERH for the required pure fields; it does not change the main theorem's assumptions or the worst-case exponent.
+Choosing 0 &lt; ε &lt; 1/4 gives a strict seventh-power bound in <i>nL</i>. This is a uniform upper bound across prime fields under the stated inputs, not an optimality claim, a speed benchmark, or an end-to-end Lean verification. A separate two-row result uses Dedekind ERH for the required pure fields; it does not change the main theorem's assumptions or the worst-case exponent.
