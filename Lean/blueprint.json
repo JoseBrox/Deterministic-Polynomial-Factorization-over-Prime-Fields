@@ -127,12 +127,14 @@
     {
       "id": "P11",
       "title": "Split quotient execution",
-      "status": "open",
+      "status": "checked",
       "depends_on": [
         "P04",
         "P06"
       ],
-      "scope": "Verify simultaneous arithmetic, zero tests and the reduction to split inputs."
+      "scope": "Verify guarded arithmetic for supplied finite control and reduce the native fixed algebra to a split polynomial, then recover factors given the complete split-root solver. Geometry and bit costs are separate.",
+      "source": "Algebra/FactorizationAlgebra/NativeBerlekampFaddeev.lean",
+      "evidence": "21e52375a727e35bed7ead2cc087cfe47edcaf2a"
     },
     {
       "id": "P12",

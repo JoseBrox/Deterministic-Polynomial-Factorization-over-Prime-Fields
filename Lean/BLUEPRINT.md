@@ -1,6 +1,6 @@
 # Lean blueprint
 
-**Work in progress. 10/20 proof pieces are kernel-checked.**
+**Work in progress. 11/20 proof pieces are kernel-checked.**
 
 This tracks the conditional first milestone for the public prime-field factoring algorithm.
 Named hypotheses are shown in blue and excluded from the count. A checked piece is not a
@@ -26,7 +26,7 @@ defined proof pieces, not a percentage of the labor or a projection of completio
 | P08 | [Trace and value polynomial](https://github.com/JoseBrox/Deterministic-Polynomial-Factorization-over-Prime-Fields/blob/af8b65611ac915f890d692e33d072d8bc732d184/Lean/Algebra/FactorizationAlgebra/PoolingIntrinsic.lean) | Kernel checked ([build source](https://github.com/JoseBrox/Deterministic-Polynomial-Factorization-over-Prime-Fields/commit/af8b65611ac915f890d692e33d072d8bc732d184)) | P07 | Verify the weighted moment stream and guarded reconstruction for prime-field blocks. Dense inversion and bit cost are separate. |
 | P09 | [Gcd factor recovery](https://github.com/JoseBrox/Deterministic-Polynomial-Factorization-over-Prime-Fields/blob/ef06f6740087c1411bab4d898b400d9a69fe8444/Lean/Algebra/FactorizationAlgebra/GcdRecovery.lean) | Kernel checked ([build source](https://github.com/JoseBrox/Deterministic-Polynomial-Factorization-over-Prime-Fields/commit/ef06f6740087c1411bab4d898b400d9a69fe8444)) | P07 | Recover a monic irreducible factor from correct coefficient representatives and complete pools in Mathlib polynomials. |
 | P10 | [Small-characteristic branch](https://github.com/JoseBrox/Deterministic-Polynomial-Factorization-over-Prime-Fields/blob/0f06ff697e594b64e857aae4930532ec0530ba9b/Lean/Algebra/FactorizationAlgebra/PoolingExact.lean) | Kernel checked ([build source](https://github.com/JoseBrox/Deterministic-Polynomial-Factorization-over-Prime-Fields/commit/0f06ff697e594b64e857aae4930532ec0530ba9b)) | P01, P08, P09, P06 | Verify direct enumeration and the guarded pooled branch with one certified root routine, then recover exactly the prime-field factors. |
-| P11 | Split quotient execution | Open | P04, P06 | Verify simultaneous arithmetic, zero tests and the reduction to split inputs. |
+| P11 | [Split quotient execution](https://github.com/JoseBrox/Deterministic-Polynomial-Factorization-over-Prime-Fields/blob/21e52375a727e35bed7ead2cc087cfe47edcaf2a/Lean/Algebra/FactorizationAlgebra/NativeBerlekampFaddeev.lean) | Kernel checked ([build source](https://github.com/JoseBrox/Deterministic-Polynomial-Factorization-over-Prime-Fields/commit/21e52375a727e35bed7ead2cc087cfe47edcaf2a)) | P04, P06 | Verify guarded arithmetic for supplied finite control and reduce the native fixed algebra to a split polynomial, then recover factors given the complete split-root solver. Geometry and bit costs are separate. |
 | P12 | Marked curve construction | Open | P11, P16 | Construct the prescribed cover and certify all marks and solver inputs. |
 | P13 | Solver calls and labels | Open | P12, A2 | Show that actual calls satisfy the contract and interpret their outputs. |
 | P14 | Separation yields a split | Open | P13 | Prove the label separation and exact proper factor extraction. |

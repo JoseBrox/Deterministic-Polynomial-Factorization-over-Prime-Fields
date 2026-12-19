@@ -105,7 +105,7 @@ The code contains replayable controls and an educational demonstrator. It is not
 
 [![Lean formalization dependency blueprint](Lean/blueprint.svg)](Lean/BLUEPRINT.md)
 
-[Read the status and dependency index](Lean/BLUEPRINT.md) · [See the Lean code in draft PR #8](https://github.com/JoseBrox/Deterministic-Polynomial-Factorization-over-Prime-Fields/pull/8)
+[Read the status and dependency index](Lean/BLUEPRINT.md) · [Detailed proof obligations](Lean/PROOF_OBLIGATIONS.md) · [See the Lean code in draft PR #8](https://github.com/JoseBrox/Deterministic-Polynomial-Factorization-over-Prime-Fields/pull/8)
 
 ## What remains open
 

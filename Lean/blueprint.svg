@@ -9,7 +9,7 @@
 <g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(18 916)">
 <title>LeanBlueprint</title>
 <polygon fill="#ffffff" stroke="transparent" points="-18,18 -18,-916 1189,-916 1189,18 -18,18"/>
-<text text-anchor="start" x="350.5" y="-867.3" font-family="DejaVu Sans" font-weight="bold" font-size="19.00">Lean blueprint · 10/20 proof pieces checked</text>
+<text text-anchor="start" x="350.5" y="-867.3" font-family="DejaVu Sans" font-weight="bold" font-size="19.00">Lean blueprint · 11/20 proof pieces checked</text>
 <text text-anchor="start" x="457.5" y="-853.9" font-family="DejaVu Sans" font-size="12.00">Arrows run from prerequisite to dependent</text>
 <polygon fill="#dcfce7" stroke="transparent" points="335.5,-812.5 335.5,-838.5 486.5,-838.5 486.5,-812.5 335.5,-812.5"/>
 <polygon fill="none" stroke="#15803d" points="335.5,-812.5 335.5,-838.5 486.5,-838.5 486.5,-812.5 335.5,-812.5"/>
@@ -151,7 +151,7 @@
 <!-- P11 -->
 <g id="node14" class="node">
 <title>P11</title>
-<path fill="#f1f5f9" stroke="#64748b" d="M637,-633C637,-633 569,-633 569,-633 563,-633 557,-627 557,-621 557,-621 557,-595 557,-595 557,-589 563,-583 569,-583 569,-583 637,-583 637,-583 643,-583 649,-589 649,-595 649,-595 649,-621 649,-621 649,-627 643,-633 637,-633"/>
+<path fill="#dcfce7" stroke="#15803d" d="M637,-633C637,-633 569,-633 569,-633 563,-633 557,-627 557,-621 557,-621 557,-595 557,-595 557,-589 563,-583 569,-583 569,-583 637,-583 637,-583 643,-583 649,-589 649,-595 649,-595 649,-621 649,-621 649,-627 643,-633 637,-633"/>
 <text text-anchor="middle" x="603" y="-617.2" font-family="DejaVu Sans" font-size="11.00" fill="#0f172a">P11</text>
 <text text-anchor="middle" x="603" y="-605.2" font-family="DejaVu Sans" font-size="11.00" fill="#0f172a">Split quotient</text>
 <text text-anchor="middle" x="603" y="-593.2" font-family="DejaVu Sans" font-size="11.00" fill="#0f172a">execution</text>
