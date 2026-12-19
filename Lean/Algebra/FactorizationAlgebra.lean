@@ -95,3 +95,4 @@ import FactorizationAlgebra.BranchMarkedDVR
 import FactorizationAlgebra.NativePrimaryTournament
 import FactorizationAlgebra.BranchCorrectingValue
 import FactorizationAlgebra.RootedPrimaryCallback
+import FactorizationAlgebra.FixedPrimaryCrossTrace
