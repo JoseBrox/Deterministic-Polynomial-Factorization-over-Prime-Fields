@@ -14,6 +14,8 @@ For a nonconstant input (n ≥ 1), let L = log p. For every fixed ε &gt; 0, t
   <img src="docs/figures/readme-deterministic-bound.svg" alt="T(n, p) = O_ε((nL)^ε (n^(27/4) L + n^(519/92) L^2 + n^3 L^4))." width="440">
 </p>
 
+In decimal notation, the first two degree exponents are 27/4 = 6.75 and 519/92 ≈ 5.64.
+
 The n<sup>3</sup>L<sup>4</sup> term accounts for the complete auxiliary setup. Any fixed 0 &lt; ε &lt; 1/4 gives an exponent strictly below seven in <i>nL</i>. The theorem is about worst-case bit complexity, not a practical speed comparison.
 
 The proof relies on two analytic results: the extended Riemann hypothesis for Dedekind zeta functions of CM fields and the generalized Riemann hypothesis for Dirichlet L-functions. A CM field (CM stands for complex multiplication) is a totally imaginary quadratic extension of a totally real number field. See [the precise statements used](docs/ASSUMPTIONS.md#analytic-inputs).
