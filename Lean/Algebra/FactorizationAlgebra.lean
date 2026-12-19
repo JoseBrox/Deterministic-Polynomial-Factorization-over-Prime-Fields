@@ -73,3 +73,4 @@ import FactorizationAlgebra.GreedyPivotInvariant
 import FactorizationAlgebra.InfinityNumeratorPole
 import FactorizationAlgebra.NativeFrobeniusDiscovery
 import FactorizationAlgebra.CyclicCoverNormDivisor
+import FactorizationAlgebra.FirstPassKernel
