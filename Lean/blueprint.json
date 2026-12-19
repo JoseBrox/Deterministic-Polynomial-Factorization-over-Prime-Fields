@@ -53,9 +53,11 @@
     {
       "id": "P04",
       "title": "Split-quotient CRT",
-      "status": "open",
+      "status": "checked",
       "depends_on": [],
-      "scope": "Identify quotient coordinates with evaluation, without supplying roots to the algorithm."
+      "scope": "Identify quotient coordinates with evaluation, without supplying roots to the algorithm.",
+      "source": "Algebra/FactorizationAlgebra/SplitQuotient.lean",
+      "evidence": "bb6dbb1064fc523e6352c1429b3f0f4149c66755"
     },
     {
       "id": "P05",
