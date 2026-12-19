@@ -14,3 +14,4 @@ public import FactorizationAlgebra.SquarefreeInner
 public import FactorizationAlgebra.SquarefreeResidual
 public import FactorizationAlgebra.SquarefreeOuter
 public import FactorizationAlgebra.DistinctDegree
+public import FactorizationAlgebra.ModularPower

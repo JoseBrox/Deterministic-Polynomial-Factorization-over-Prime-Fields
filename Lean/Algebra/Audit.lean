@@ -69,3 +69,10 @@ import FactorizationAlgebra
 #print axioms PrimeFieldFactorization.degree_selection_terminal_irreducible
 #print axioms PrimeFieldFactorization.ddf_loop_correct
 #print axioms PrimeFieldFactorization.ddf_start_correct
+#print axioms PrimeFieldFactorization.binaryPowerWith_image
+#print axioms PrimeFieldFactorization.binaryPowerWith_closed
+#print axioms PrimeFieldFactorization.polyModPow_correct
+#print axioms PrimeFieldFactorization.polyModPow_degree_lt
+#print axioms PrimeFieldFactorization.ddf_polyModPow_correct
+#print axioms PrimeFieldFactorization.binaryPowerWithCount_value
+#print axioms PrimeFieldFactorization.binaryPowerWithCount_le_log
