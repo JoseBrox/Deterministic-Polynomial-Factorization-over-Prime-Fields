@@ -44,3 +44,7 @@ import FactorizationAlgebra
 #print axioms PrimeFieldFactorization.degree_selection_gcd_iff
 #print axioms PrimeFieldFactorization.degree_selection_step
 #print axioms PrimeFieldFactorization.degree_selection_gcd_of_congruent
+#print axioms PrimeFieldFactorization.squarefreeFiltrationStep
+#print axioms PrimeFieldFactorization.squarefreeFiltrationStep_multiplicity
+#print axioms PrimeFieldFactorization.squarefreeInitialGcd_multiplicity
+#print axioms PrimeFieldFactorization.squarefreeInitialGcd_multiplicity_zmod
