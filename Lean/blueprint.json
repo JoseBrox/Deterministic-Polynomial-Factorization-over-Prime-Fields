@@ -1,0 +1,215 @@
+{
+  "schema_version": 1,
+  "target": "Public deterministic prime-field factoring theorem, conditional first milestone",
+  "pieces": [
+    {
+      "id": "A1",
+      "title": "Effective prime witnesses",
+      "status": "assumption",
+      "depends_on": [],
+      "scope": "Each prescribed search has a witness within its uniform cutoff."
+    },
+    {
+      "id": "A2",
+      "title": "Marked affine solver",
+      "status": "assumption",
+      "depends_on": [],
+      "scope": "Executable backend with local correctness, mark and resource guarantees."
+    },
+    {
+      "id": "A3",
+      "title": "Uniform arithmetic costs",
+      "status": "assumption",
+      "depends_on": [],
+      "scope": "Correctness and bit-cost interfaces for represented-field primitives."
+    },
+    {
+      "id": "P01",
+      "title": "Coefficient-pool bookkeeping",
+      "status": "checked",
+      "depends_on": [],
+      "scope": "Membership, size and separation under explicit coverage.",
+      "source": "PrimeFieldFactorization/CoefficientPooling.lean",
+      "evidence": "2dd50b998c942355671c6abbe8b76ee2231849df"
+    },
+    {
+      "id": "P02",
+      "title": "Cost inequalities",
+      "status": "checked",
+      "depends_on": [],
+      "scope": "Integer exponent, sum and geometric-chain inequalities.",
+      "source": "PrimeFieldFactorization/CostLedger.lean",
+      "evidence": "2dd50b998c942355671c6abbe8b76ee2231849df"
+    },
+    {
+      "id": "P03",
+      "title": "Bounded witness scan",
+      "status": "checked",
+      "depends_on": [],
+      "scope": "Deterministic first witness, soundness and number of tests.",
+      "source": "PrimeFieldFactorization/WitnessScan.lean",
+      "evidence": "2dd50b998c942355671c6abbe8b76ee2231849df"
+    },
+    {
+      "id": "P04",
+      "title": "Split-quotient CRT",
+      "status": "open",
+      "depends_on": [],
+      "scope": "Identify quotient coordinates with evaluation, without supplying roots to the algorithm."
+    },
+    {
+      "id": "P05",
+      "title": "Squarefree decomposition",
+      "status": "open",
+      "depends_on": [],
+      "scope": "Reconstruct multiplicities, including derivative-zero recursion."
+    },
+    {
+      "id": "P06",
+      "title": "Distinct-degree decomposition",
+      "status": "open",
+      "depends_on": [
+        "P05"
+      ],
+      "scope": "Partition the squarefree product by irreducible degree."
+    },
+    {
+      "id": "P07",
+      "title": "Frobenius orbit and scalars",
+      "status": "draft",
+      "depends_on": [
+        "P06"
+      ],
+      "scope": "Recover orbit coefficients in each irreducible quotient."
+    },
+    {
+      "id": "P08",
+      "title": "Trace and value polynomial",
+      "status": "open",
+      "depends_on": [
+        "P07"
+      ],
+      "scope": "Prove the computed moments produce the intended pooled values."
+    },
+    {
+      "id": "P09",
+      "title": "Gcd factor recovery",
+      "status": "draft",
+      "depends_on": [
+        "P07"
+      ],
+      "scope": "Specialize the checked abstract recovery proof to actual polynomial operations."
+    },
+    {
+      "id": "P10",
+      "title": "Small-characteristic branch",
+      "status": "open",
+      "depends_on": [
+        "P01",
+        "P08",
+        "P09"
+      ],
+      "scope": "Verify the complete small-characteristic reduction and its fallback."
+    },
+    {
+      "id": "P11",
+      "title": "Split quotient execution",
+      "status": "open",
+      "depends_on": [
+        "P04",
+        "P06"
+      ],
+      "scope": "Verify simultaneous arithmetic, zero tests and the reduction to split inputs."
+    },
+    {
+      "id": "P12",
+      "title": "Marked curve construction",
+      "status": "open",
+      "depends_on": [
+        "P11",
+        "P16"
+      ],
+      "scope": "Construct the prescribed cover and certify all marks and solver inputs."
+    },
+    {
+      "id": "P13",
+      "title": "Solver calls and labels",
+      "status": "open",
+      "depends_on": [
+        "P12",
+        "A2"
+      ],
+      "scope": "Show that actual calls satisfy the contract and interpret their outputs."
+    },
+    {
+      "id": "P14",
+      "title": "Separation yields a split",
+      "status": "open",
+      "depends_on": [
+        "P13"
+      ],
+      "scope": "Prove the label separation and exact proper factor extraction."
+    },
+    {
+      "id": "P15",
+      "title": "Descent to the prime field",
+      "status": "open",
+      "depends_on": [
+        "P14"
+      ],
+      "scope": "Descend, verify and preserve the factorization contract."
+    },
+    {
+      "id": "P16",
+      "title": "Auxiliary prime tests and costs",
+      "status": "open",
+      "depends_on": [
+        "P03",
+        "A1",
+        "A3"
+      ],
+      "scope": "Instantiate the scan with each public predicate, bound and bit-cost ledger."
+    },
+    {
+      "id": "P17",
+      "title": "Full output and termination",
+      "status": "open",
+      "depends_on": [
+        "P10",
+        "P15"
+      ],
+      "scope": "Combine both branches, justify recursive decrease, and handle zero and constants."
+    },
+    {
+      "id": "P18",
+      "title": "Bit-cost model and composition",
+      "status": "open",
+      "depends_on": [
+        "P02",
+        "A3"
+      ],
+      "scope": "Connect encodings, arithmetic calls and cost composition to a deterministic bit model."
+    },
+    {
+      "id": "P19",
+      "title": "Public three-row cost bound",
+      "status": "open",
+      "depends_on": [
+        "P16",
+        "P17",
+        "P18"
+      ],
+      "scope": "Prove the complete scope and uniform cost of setup and both branches."
+    },
+    {
+      "id": "P20",
+      "title": "Conditional factoring theorem",
+      "status": "open",
+      "depends_on": [
+        "P17",
+        "P19"
+      ],
+      "scope": "Export and audit the end-to-end public theorem under the three named inputs."
+    }
+  ]
+}

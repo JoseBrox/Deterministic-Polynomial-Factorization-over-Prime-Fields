@@ -77,6 +77,14 @@ The result in this repository addresses what can be guaranteed **without random 
 
 The code contains replayable controls and an educational demonstrator. It is not a production implementation of the algorithm that attains the headline bound.
 
+## Lean formalization
+
+**Work in progress.** The first milestone is a kernel-checked theorem for the public algorithm under the explicitly stated witness, marked-affine-solver, and arithmetic-cost hypotheses. The blueprint distinguishes checked proof pieces from drafts, open pieces, and named hypotheses.
+
+[![Lean formalization dependency blueprint](Lean/blueprint.svg)](Lean/BLUEPRINT.md)
+
+[Read the status and dependency index](Lean/BLUEPRINT.md) · [See the Lean code in draft PR #8](https://github.com/JoseBrox/Deterministic-Polynomial-Factorization-over-Prime-Fields/pull/8)
+
 ## What remains open
 
 The faster randomized algorithms above suggest that a worst-case exponent in the range 2–3 may be possible for deterministic factoring. They do not establish that it is attainable without randomness.
