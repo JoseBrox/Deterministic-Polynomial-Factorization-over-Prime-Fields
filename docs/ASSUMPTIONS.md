@@ -1,6 +1,6 @@
 # Analytic dependencies
 
-The [main proof](../paper/main.pdf) relies on two results about the distribution of primes. Both are Riemann-hypothesis statements about zeros of complex functions. The difference is what each function tracks: prime ideals in a number field, or ordinary primes sorted by their remainders. These are results the proof cites, not extra data or promises about the input polynomial.
+The [main proof](../paper/main.pdf) relies on two results about the distribution of primes. Both are Riemann-hypothesis statements about zeros of complex functions. The difference is what each function tracks: prime ideals in a number field, or ordinary primes sorted by their remainders.
 
 <a name="analytic-inputs"></a>
 <a name="analytic-results-used"></a>
