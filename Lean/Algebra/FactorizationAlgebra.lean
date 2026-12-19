@@ -102,3 +102,4 @@ import FactorizationAlgebra.RetainedPrimaryRecursion
 import FactorizationAlgebra.Binary109TensorDigit
 import FactorizationAlgebra.ThresholdBlocks
 import FactorizationAlgebra.BranchStripY
+import FactorizationAlgebra.ThresholdPowers
