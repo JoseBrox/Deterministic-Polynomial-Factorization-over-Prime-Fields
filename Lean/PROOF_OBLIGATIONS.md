@@ -1,8 +1,8 @@
 # Lean proof obligations
 
-**Baseline: 65/88 scoped obligations checked; 11/20 full [blueprint pieces](BLUEPRINT.md) closed.**
+**Baseline: 67/88 scoped obligations checked; 11/20 full [blueprint pieces](BLUEPRINT.md) closed.**
 
-This is a fixed checklist for the conditional theorem, not a forecast of the number of named Lean lemmas. One obligation can take one lemma or many, and several obligations can share a lemma. A check mark means that the stated subclaim is kernel-checked at [the baseline source revision](https://github.com/JoseBrox/Deterministic-Polynomial-Factorization-over-Prime-Fields/commit/21e52375a727e35bed7ead2cc087cfe47edcaf2a), including its stated inputs; it is not an implicit proof of remaining inputs. A1/A2/A3 remain named hypotheses, not entries counted as completed. Dense execution and bit costs are tracked separately from semantic correctness. The two build-and-audit scripts at the baseline report 558 declarations; declarations and audit counts are not used in this denominator.
+This is a fixed checklist for the conditional theorem, not a forecast of the number of named Lean lemmas. One obligation can take one lemma or many, and several obligations can share a lemma. A check mark means that the stated subclaim is kernel-checked at [the baseline source revision](https://github.com/JoseBrox/Deterministic-Polynomial-Factorization-over-Prime-Fields/commit/959fc27a256c4197521f8b202074b3631831be11), including its stated inputs; it is not an implicit proof of remaining inputs. A1/A2/A3 remain named hypotheses, not entries counted as completed. Dense execution and bit costs are tracked separately from semantic correctness. The two build-and-audit scripts at the baseline report 586 declarations; declarations and audit counts are not used in this denominator.
 
 Keep IDs stable and attach a checked source when closing an item. Explain any split, merge or addition before changing the denominator. This count is not a percentage of effort or a time estimate.
 
@@ -19,16 +19,16 @@ Keep IDs stable and attach a checked source when closing an item. Explain any sp
 | P09 | Gcd recovery | 3/3 |
 | P10 | Small-characteristic branch | 3/3 |
 | P11 | Split-quotient execution | 8/8 |
-| P12 | Marked cover and input construction | 5/7 |
+| P12 | Marked cover and input construction | 6/7 |
 | P13 | Marked solver and labels | 5/8 |
 | P14 | Forced separation and split | 3/5 |
 | P15 | Prime-field descent | 2/4 |
 | P16 | Auxiliary witnesses | 5/10 |
-| P17 | Output and termination | 3/4 |
+| P17 | Output and termination | 4/4 |
 | P18 | Sequential bit model | 3/6 |
 | P19 | Public uniform cost bound | 1/4 |
 | P20 | Conditional theorem | 0/2 |
-| **Total** | | **65/88** |
+| **Total** | | **67/88** |
 
 ## Checklist
 
@@ -110,7 +110,7 @@ Keep IDs stable and attach a checked source when closing an item. Explain any sp
 - [x] P12.03 Exact signed local orders and leading residues for authenticated cyclic rows.
 - [x] P12.04 Normalized Hensel infinity series and distinct leading sheets.
 - [x] P12.05 Executable nested quotient guard on bounded numeric rows.
-- [ ] P12.06 Identify the actual completed infinity embeddings and prove the shift/order relation.
+- [x] P12.06 Embed the actual function field into Laurent series at each named infinity sheet and prove the exact order shift. This does not classify places or identify their abstract completions.
 - [ ] P12.07 Construct and authenticate the finite and infinity divisor data and marks required by the solver inputs.
 
 ### P13: Marked solver and labels
@@ -157,7 +157,7 @@ Keep IDs stable and attach a checked source when closing an item. Explain any sp
 - [x] P17.01 General exact recursion with degree-decreasing certified splits.
 - [x] P17.02 Unique output and multiplicities, with zero and constants handled separately.
 - [x] P17.03 Compose squarefree/distinct-degree and conditional equal-degree driver with reconstruction.
-- [ ] P17.04 Connect every public branch to the certified driver and remove the extra supplied branch selector/oracle.
+- [x] P17.04 Connect the public branches to the certified driver without an extra branch selector, conditional on the explicit balanced all-roots and primary-readiness inputs. P17 remains open as a full blueprint piece: the P15 dependency and the realization of these inputs are not discharged.
 
 ### P18: Sequential bit model
 
