@@ -96,3 +96,5 @@ import FactorizationAlgebra.NativePrimaryTournament
 import FactorizationAlgebra.BranchCorrectingValue
 import FactorizationAlgebra.RootedPrimaryCallback
 import FactorizationAlgebra.FixedPrimaryCrossTrace
+import FactorizationAlgebra.CommonBranchResidue
+import FactorizationAlgebra.CanonicalPrimaryDigit
