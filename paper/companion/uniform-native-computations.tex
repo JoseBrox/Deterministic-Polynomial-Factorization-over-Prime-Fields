@@ -35,7 +35,7 @@ $W=e(a-e+1)(D-1)\le a eD=aE$.
 No lower bound on $\pi$ stronger than $q^\alpha$ is used.
 \end{proof}
 
-\paragraph{Complete large-cleanup tariff.}
+\paragraph{Total cost of the large-degree refinement step.}
 The aggregate split base rank remains $\widetilde O(q^{3-\gamma})$;
 the number of calls and every geometric argument are unchanged.
 Substituting Lemma~\ref{lem:large-prime-field163} into every row of
@@ -81,7 +81,7 @@ $4+\omega+1/3$, $5+(\omega+2)/3$, $19/3$, and $17/3$;
 the $L^2$ rows are $17/3$ and $13/3$.
 The semiprime seed rows are obtained by subtracting $1-\gamma$
 from the semiprime large-cleanup column.  These unchanged seed
-charges are essential to the complete ledger.
+costs are essential to the full complexity bound.
 
 \begin{theorem}[Sharper universal supplied-table arithmetic]
 \label{thm:arithmetic163}
@@ -132,7 +132,7 @@ displayed $\gamma$.  In both cases
 $\gamma>1/2$, $\alpha>1/3$, $\lambda<\alpha$, and
 $2(1-\gamma)<\alpha$.  The final strict lifting margin is
 $9451/200147$ for $w=593/250$ and $23/423$ for $w=9/4$.
-Thus the hard-profile triangle and negative-valency lift of the square-tariff construction
+Thus the hard-profile triangle and negative-valency lift of the square-degree construction
 remain valid without altering their proofs.
 
 Every remaining row above is smaller than the equalized maximum
@@ -158,7 +158,7 @@ without the independent cutoff reduction.  Hence the displayed
 scalar and general-input conclusions follow.
 \end{proof}
 
-\begin{proposition}[Exact limit of retuning this normalization ledger]
+\begin{proposition}[Limit of the bound obtained by varying the normalization thresholds]
 \label{prop:retuning-floor163}
 For fixed $w\ge2$, consider only the three currently leading
 normalization bounds, with $\lambda=(1-\alpha)/2$:
@@ -170,7 +170,7 @@ normalization bounds, with $\lambda=(1-\alpha)/2$:
 The unconstrained minimum of $\max(F_1,F_2,F_3)$ over real
 $\alpha,\gamma$ is exactly the equalized value in
 Theorem~\ref{thm:arithmetic163}.  In particular, at $w=9/4$ no
-retuning of these thresholds makes this ledger certify an exponent
+retuning of these thresholds yields a bound with an exponent
 below $5809/846$.  Even a hypothetical $w=2$ only gives $87/13>5$.
 This is an obstruction to these upper-bound formulas, not a lower
 bound on the running time of the factoring algorithm itself.
@@ -209,11 +209,11 @@ logical and analytic source boundary.
 \label{sec:fpf163}
 
 \paragraph{Status.}
-This section replaces only the whole-chart fixed-point-free subroutine
-of Lemma~\ref{lem:fpf162}.  It does not construct the primary table,
-improve the normalization norm tariff, or establish a universal
-fifth-power factoring algorithm.  Its proof uses only the retained
-tested gcd, substitution, and supplied-primary-digit interfaces.
+This replaces only the fixed-point-free procedure on the whole chart in
+Lemma~\ref{lem:fpf162}. It does not construct the primary table, lower
+the cost bound for the normalization norm, or give a general fifth-power
+factorization bound. The proof uses the existing procedures for gcd tests,
+substitution, and computation with the supplied primary data.
 
 \begin{lemma}[Baby--giant return search without an initial permutation promise]
 \label{lem:bg-return163}
@@ -357,7 +357,7 @@ binary convention, and apply Lemma~\ref{lem:univariate-moments163}.
 Even the elementary moment construction costs only
 $\widetilde O(Mer^2L)$.
 
-Use the first-scalar primary chain of the square-tariff construction on the resulting unit
+Use the first-scalar primary chain of the square-degree construction on the resulting unit
 eigenmoment: project to the $r$-primary subgroup, raise to $r$
 until the first scalar is reached, extract its promised scalar
 root using the supplied generator, and compare with the $r$
@@ -372,7 +372,7 @@ The full charge, even without the fast moment variant, is
 \]
 Using $M\le q^2$, $r,e\le q$ gives the displayed bound.
 The $\widetilde O(q^4L^2)$ pair-image, inverse-map and auxiliary
-packing charges retained in the square-tariff construction fit it as well.
+costs of batching retained in the square-degree construction fit it as well.
 \end{proof}
 
 \paragraph{Effect on the frontier.}
@@ -1205,11 +1205,11 @@ inequality and gives an independent $L^2$ fallback for the
 neighbour-polynomial formulation.
 
 If the historical-mask policy retains the smaller uniform child
-at each proper split, the separately proved valency ledger gives
+at each proper split, the separate valency-based estimate gives
 at most $m$ historical masks and total historical valency
 $O(m\log m)$ per rectangle. Hence the sum of $\min(a,b)$ over
 compatible historical pairs on one source/middle/target triple
-is $O(m^2\log m)$. Summing the displayed contraction tariff over
+is $O(m^2\log m)$. Summing the displayed contraction cost bound over
 $s^3$ triples costs
 \[
  O_\epsilon(q^{1+\epsilon}s^3m^{4+\epsilon}L^{1+o(1)})
@@ -1219,13 +1219,13 @@ $s^3$ triples costs
 after renaming the arbitrary positive $\epsilon$; the alternative
 adds $\widetilde O(qs^3m^4L^2)\subseteq\widetilde O(q^5L^2)$.
 Contraction is one part of coherent closure: a complete fifth-power
-closure theorem must also use and price its accelerated mask-refinement
+closure theorem must also include the cost of its accelerated mask-refinement
 routine, initialization, neighbour-polynomial construction, transposes,
 and genuine externally supplied cuts. No conclusion about universal
 primary construction follows from this contraction lemma alone. The
 factor $L^{o(1)}$ is retained here, rather than replaced silently by
 a fixed polylogarithm. It is absorbed into the arbitrary positive
-epsilon in the global $B^{5+\epsilon}$ tariff.
+epsilon in the global $B^{5+\epsilon}$ cost bound.
 
 
 \section{Valency-weighted cumulative closure}
@@ -1480,7 +1480,7 @@ The case $b=1$ returns the irreducible polynomial immediately.
 With $\omega=9/4+\varepsilon$, this preprocessing term has degree
 exponent $17/4+\varepsilon<5$.  It is independent of the unresolved
 primary-table construction and of the later geometric splitting
-tariff.  The existing full arithmetic maximum is therefore not
+cost bound.  The existing full arithmetic maximum is therefore not
 replaced by $17/4$; only this separately charged overhead is reduced.
 
 
@@ -1500,7 +1500,7 @@ proved there: that proof already permits $p>CB^4$.
 
 \begin{proposition}[Fourth-power cutoff for the active implementation]
 \label{prop:cutoff163}
-For the active the square-tariff construction supplied-table algorithm using the direct
+For the supplied-table algorithm of the construction using the direct
 bounded-relation norm solver and the finite uniform representatives,
 the characteristic restriction can be replaced by
 \[
@@ -1518,7 +1518,7 @@ covered by the exact source proof just described.  We audit the
 later active operations separately, rather than replacing every
 appearance of a characteristic bound mechanically.  Write $N\le n$
 for a scalar geometric degree and $\ell\le N$ for its cover prime.
-All represented base ranks are paid as before; a nonuniform zero
+The represented coefficient-algebra ranks enter the bound as before; a nonuniform zero
 test gives a lower split, so a simultaneous search need not avoid
 the union of bad loci in every unknown component.
 
@@ -1600,7 +1600,7 @@ small-characteristic allowance from the path to $k=5$.
 
 
 % Linnik--CRT density argument. No universal exponent improvement claimed.
-\section{Valuation eligibility permits one-prime menus at large indices}
+\section{A valuation test permits single-prime candidate lists at large indices}
 \label{sec:density-eligibility163}
 
 \paragraph{Scope.}
@@ -1610,13 +1610,13 @@ The inherited subgroup-chain construction first gives $K_r$ and
 $\zeta_r$ using only primary entries at primes dividing $r-1$; then
 $\zeta_r$ already generates the full $r$-primary subgroup. This remains
 true when $e_r=1$. Consequently the argument below needs no new analytic
-input beyond the Linnik-five theorem used in the square-tariff construction, and it does not need
+input beyond the Linnik-five theorem used in the square-degree construction, and it does not need
 the rational Dirichlet GRH easy-entry construction. A single ordinary
-long menu handles the binary entry. The retained complete fallback and
+candidate list handles the binary entry. The retained complete fallback and
 the supplied-table arithmetic exponent $A$ remain unchanged.
 
 Write $P=2^L$, $H=\log P=L\log2$, with natural logarithms unless a
-base is displayed. All menu lists below are functions only of $(L,r)$.
+base is displayed. All candidate lists below are functions only of $(L,r)$.
 The choice of whether an input characteristic needs a list is a separate
 explicit congruence test.
 
@@ -1702,7 +1702,7 @@ $J_r(L)$ primes congruent to $1$ modulo $12r$.
 
 For all sufficiently large $L$, every prime in these lists for $r\le R$
 is below $P/2$. Let $\mathcal E_L$ consist of the integers in $(P/2,P]$
-which either fail every binary-menu test or, for at least one odd prime
+which either fail every test of a binary-entry candidate or, for at least one odd prime
 $r\le R$, satisfy \eqref{eq:eligibility163} and fail every test in that
 index's list. There is an absolute $\kappa>0$ such that
 \[
@@ -1729,7 +1729,7 @@ $L$, uniformly in $r$,
  \end{split}
 \]
 Thus $M_r\le P^{6c}=P^{0.06}<P/2$. If $J_r=1$, then
-$M_r=h_1\le Cr^5\le CP^{5/\tau}<P/2$. The binary menu also
+$M_r=h_1\le Cr^5\le CP^{5/\tau}<P/2$. The candidate list for the binary entry also
 satisfies $M_2\le P^{0.06}<P/2$ once $L$ is large, since its
 untruncated length tends to infinity. These facts in particular exclude
 $h_j=p$ throughout the dyadic interval.
@@ -1776,7 +1776,7 @@ For $r>T$, use only $J_r\ge1$:
 Thus the total main term in \eqref{eq:eligible-crt163} is
 $O(P\exp(-\eta H/\log H))$.
 
-For the binary entry the ordinary the square-tariff construction CRT bound is
+For the binary entry the construction's ordinary CRT bound is
 $(P+M_2)2^{-J_2}$. Here
 $J_2>cH/\log(16H)-1$, so this too is
 $O(P\exp(-\eta_2H/\log H))$ for an absolute $\eta_2>0$.
@@ -1786,7 +1786,7 @@ absorbed into \eqref{eq:eligible-density163} after reducing its absolute
 exponential constant. This proves the theorem.
 \end{proof}
 
-\begin{corollary}[All degrees with a seventh-power menu cutoff]
+\begin{corollary}[All degrees with a seventh-power cutoff for the auxiliary-prime search]
 \label{cor:eligible-alldegrees163}
 Relative to the retained factoring foundations, there is a fixed
 deterministic algorithm with the following property. Outside
@@ -1806,7 +1806,7 @@ still applies to every input.
 \end{corollary}
 \begin{proof}
 Choose $\tau=7$ in Theorem~\ref{thm:eligible-density163}. If
-$p\le CB^7$, use the retained Shoup branch. Its tariff is
+$p\le CB^7$, use the retained Shoup branch. Its cost bound is
 $\widetilde O(n^{2+o(1)}\sqrt p\,L^3)$; here $L=O(\log B)$,
 so its bit bound is $O_\varepsilon(B^{11/2+\varepsilon})$.
 Otherwise $p>CB^7$ implies the active large-characteristic restriction
@@ -1815,7 +1815,7 @@ $n\le R$, after taking $C\ge1$.
 
 On the actual input construct only the required table through $n$
 (or its full dependency closure), in increasing prime order. For the
-binary entry run the specified long menu. For an odd entry $r$, test
+binary entry search the specified candidate list. For an odd entry $r$, test
 \eqref{eq:eligibility163}, construct $K_r,\zeta_r$ by the inherited
 subgroup chain using already completed smaller prime entries, and
 proceed as follows. If eligibility fails, then $b_r=1$ and set
@@ -1831,7 +1831,7 @@ $\widetilde O(nL)$ in total; batching may reduce this further but is
 unnecessary. The field construction, integer valuations, smaller-index
 dependencies and period arithmetic retain the complete charges of
 Lemma~\ref{lem:menus162}. With $J=\max J_r=O(L)$, the successful
-table and all menu attempts cost
+table construction and all candidate tests cost
 \[
  \widetilde O\bigl(n^5J^5+n^4J^{5/2}+n^5L+n^4L^2+nL+L^2\bigr)
        =\widetilde O(B^5).
@@ -1845,13 +1845,13 @@ No lists through $R$ are actually enumerated unless requested by the
 input degree. Bounded $L$ is absorbed by the finitely many
 small-characteristic algorithms.
 
-If any needed menu fails, invoke the retained complete primary search.
-The additional congruence tests and short scans fit below its existing
+If any required candidate list contains no successful prime, invoke the retained complete primary search.
+The additional congruence tests and searches of short candidate lists fit below its existing
 worst-case bound. Thus failure affects the running time, not correctness.
 \end{proof}
 
 \paragraph{What is new and what remains open.}
-The square-tariff construction all-degree count used ordinary failure classes at every index,
+The count over all degrees in the square-degree construction used ordinary failure classes at every index,
 forced $J_r\ge2$, and had product remainder $O(R^9)$, leading to the
 choice $\tau=19/2$. The extra valuation congruence yields the main
 factor $r^{-(J_r+1)}$, permits $J_r=1$, and replaces that remainder
@@ -1861,27 +1861,27 @@ reduces the small-characteristic allowance in this density theorem
 from $B^{27/4+\varepsilon}$ to $B^{11/2+\varepsilon}$. It does not improve the retained
 arithmetic exponent $A$, the order of the stated density bound, or the
 universal worst-case exponent. In particular the already proved
-infinite short-menu exceptional family is consistent with this result.
+infinite exceptional family for short candidate lists is consistent with this result.
 
 If one elects to use the retained rational-Dirichlet easy-entry routine,
-one may test menus only at odd $r$ with $e_r>1,b_r>1$; the exact CRT
+one may search candidate lists only at odd $r$ with $e_r>1,b_r>1$; the exact CRT
 count then has $r-2$ in place of $r-1$. The theorem above deliberately
 does not require that optional input.
 
 
 % All results below use only elementary algebra and the Linnik-five input
-\section{Primary construction: adversarial menus and a concrete lift problem}
+\section{Primary construction: failure of fixed candidate lists and an explicit lifting problem}
 \label{sec:primary-descent163}
 
-The square-tariff construction arithmetic exponent is below seven, but the worst-case primary
+The arithmetic exponent for the square-degree construction is below seven, but the worst-case primary
 construction remains separate. The results here strengthen the obstruction
-for the particular short menus and give an exact algebraic form of one
+for the specified short candidate lists and give an exact algebraic form of one
 important remaining lift. They do not furnish a faster general primary
 construction or establish universal integer seven.
 
 \subsection{An unconditional adversarial-characteristic construction}
 
-\begin{proposition}[Finite menus can be defeated with a controlled characteristic]
+\begin{proposition}[Controlled characteristics at which all candidates fail]
 \label{prop:adversarial-menu163}
 Fix an odd prime $r$ and an integer $a\ge2$. Let $\mathcal S$ be any
 finite set of distinct primes $h\ne r$ with $h\equiv1\pmod r$, and put
@@ -1891,7 +1891,7 @@ $M=\prod_{h\in\mathcal S}h$. There is a prime $p$ such that
  \qquad M<p\le C(Mr^{a+1})^5,
 \]
 where $C$ is the absolute constant from the Linnik exponent-five theorem
-already used in the square-tariff construction \cite{Xylouris163}. Consequently
+already used in the square-degree construction \cite{Xylouris163}. Consequently
 \[
  \namedop{ord}_r(p)=2,\qquad v_r(p^2-1)=a,
  \qquad p^{(h-1)/r}\equiv1\pmod h\quad(h\in\mathcal S).
@@ -1906,7 +1906,7 @@ $Mr^{a+1}$. Linnik supplies a prime in that class below the displayed
 bound. Since $p\equiv1\pmod M$ and $p$ is prime, $p\ge M+1$.
 The second congruence gives $p\equiv-1\pmod r$ and
 $p^2-1\equiv-2r^a\pmod{r^{a+1}}$. Since $r$ is odd, the valuation
-is exactly $a$. The menu tests fail because each residue is $1$.
+is exactly $a$. The candidate tests fail because each residue is $1$.
 \end{proof}
 
 The same proof strengthens the triangle normalization Proposition~\ref{prop:crt160}:
@@ -1918,19 +1918,18 @@ $\Omega_{r,a}(L)$, using the classical Linnik theorem alone.
 This is only a linear lower bound; it does not rule out a uniform
 cutoff $L^{1+\delta}$, much less every polynomial-time construction.
 
-\begin{corollary}[The exact the square-tariff construction short-menu exceptional set is infinite]
+\begin{corollary}[The exceptional set for the specified short candidate lists is infinite]
 \label{cor:infinite-menu-exceptions163}
 For every fixed odd prime $r$ and $a\ge2$, infinitely many primes $p$
 have $\namedop{ord}_r(p)=2$, $v_r(p^2-1)=a$, and fail the
-implemented the square-tariff construction menu consisting of the first
+candidate list consisting of the first
 \[
  J_r(L)=\max\left\{2,
  \left\lfloor\frac{L}{100\lceil\log_2(2rL)\rceil}\right\rfloor\right\}
 \]
 primes congruent to $1$ modulo $12r$. In particular the exceptional
-set in the square-tariff construction menu theorem cannot be proved empty for this fixed
-menu rule. Its density-zero conclusion remains consistent with this
-infinite exceptional set.
+set for this candidate-list rule is nonempty. The conclusion that the set
+has density zero is consistent with its infinitude.
 \end{corollary}
 \begin{proof}
 Let $h_1<h_2<\cdots$ be the primes in that progression and put
@@ -1949,7 +1948,7 @@ choices of $p_J$. Consequently
 \[
  J_r(L_J)\le(1/20+o(1))J<J
 \]
-for all sufficiently large $J$. Every prime in the actual menu is
+for all sufficiently large $J$. Every prime in the specified candidate list is
 among the first $J$ primes and all its tests fail. Since
 $p_J>M_J\longrightarrow\infty$, the characteristics include an
 infinite subsequence of distinct primes. For every fixed input
@@ -1959,9 +1958,9 @@ This concerns the primary table when entry $r$ is requested; it is
 not a lower bound for algorithms that avoid requesting that entry.
 \end{proof}
 
-More generally the same argument defeats a first-prime menu of
+More generally the same argument defeats a list of the first qualifying primes of
 length at most $(c+o(1))L/\log_2L$ whenever $c<1/5$. No assertion
-is made here about larger constants, different adaptive menus, or
+is made here about larger constants, different adaptive candidate lists, or
 an algorithm using information beyond these residue tests.
 
 \subsection{Exact reduction of the order-two case to split Dickson inversion}
@@ -2029,7 +2028,7 @@ using the successive coefficient ratio
 $-(r-2i+2)(r-2i+1)/(i(r-i))$ and batched inverses.
 Each recovery costs $O(r)$ field operations, apart from the root
 oracle. Since $b\log_2r\le\log_2(p+1)$, the extra arithmetic is
-$\widetilde O(rbL)$ bits. These estimates do not price the
+$\widetilde O(rbL)$ bits. These estimates do not include the cost of the
 Dickson-root oracle. Applying the supplied-table general factoring
 algorithm to these polynomials without addressing its $r$-primary
 dependency would be circular.
@@ -2111,7 +2110,7 @@ after reduction has not supplied a free primary lift.
 
 \paragraph{Status.}
 The finite controls described here verify the explicit
-menu counterexample $p=237689$, $r=3$, $a=2$, $h=37,73$, and
+counterexample to the candidate list $p=237689$, $r=3$, $a=2$, $h=37,73$, and
 the Dickson lift identities over several small quadratic fields.
 The proofs above establish the general statements; the finite
 controls are not evidence of a universal running-time improvement.
@@ -2272,7 +2271,7 @@ time polynomial in $\log q$ with exponent and constant depending
 on the supplied variety and its presentation. Theorem~D treats
 a fixed odd prime conductor $\ell$ and $p\equiv1\pmod\ell$,
 producing roots in the prime field. Neither statement supplies a
-uniform sub-seven tariff for the growing conductors $r^b$ or the
+uniform sub-seven cost bound for the growing conductors $r^b$ or the
 order-two lift above. The Bhargava--Ivanyos--Mittal--Saxena criterion
 does give a valid alternative if a suitable polynomial is supplied;
 the elementary factor-count calculation explains why the full
@@ -2439,12 +2438,12 @@ a tested implementation also gives a proper factor by gcd against
 the supplied roots of unity.
 \end{proof}
 
-\paragraph{Consequence for the complexity ledger.}
+\paragraph{Consequence for the complexity bound.}
 No removal of the simultaneous rank-$N$ coefficient algebra is
 certified by this route.  A claimed saving must first give an
 algorithm that either returns a proper factor or performs the
 correct invariant degree correction without a known ramification
-point, with all representation and root costs charged.  The
+point, including all representation and root-extraction costs.  The
 geometric existence proof alone is insufficient.  In particular,
 the norm-equation solver and the evaluation of a candidate norm
 must not be conflated: fast triangular power projection improves

@@ -28,7 +28,7 @@ Let $\mathcal R$ be the reduced branch divisor and put
  \qquad \mathcal L_b=\mathcal O_C(E_b+(q-1)\mathcal R).
 \]
 For arbitrary represented $D$, the following source construction is a
-valid fallback. In the active successive divisions, the uniformly
+valid alternative. In the active successive divisions, the uniformly
 normalized inputs instead use Theorem~\ref{thm:coefficient121}, whose
 small equivalent ideals avoid the full raw prefix bases and the
 unequal-infinity reductions. Both constructions give bases of the same
@@ -340,7 +340,7 @@ coefficients cost $\widetilde O(q^2N)$ per $b$.
 Equation \eqref{eq:annihilator121} guarantees that $hF$ is a common
 central denominator of the resulting section: $hJ_b^{-1}\subset O$
 and $F/Y^{q-1}=Y$. Its numerator has weighted degree at most
-$a+N-bm=O(qN)$, by the proved infinity caps.
+$a+N-bm=O(qN)$, by the proved degree bounds at infinity.
 Multiplying the truncated series by $hF$ and reading the known
 polynomial part therefore recovers it exactly at that precision.
 The $q$ selected solves cost $\widetilde O(q^{\omega+1}N)$ and
@@ -395,7 +395,7 @@ The unmodified first coupled norm call is charged only once per
 separator, hence costs at most $\widetilde O(N^{2\omega+4}L)$.
 The subsequent direct global relations still have $O(q^2)$ unknowns
 and determinant degree $O(q^2N)$. Theorem~\ref{thm:direct116} costs
-$\widetilde O(q^{2\omega}N)$ for each one, including degree caps;
+$\widetilde O(q^{2\omega}N)$ for each one, including degree bounds;
 its repeated contribution remains $N^{2\omega+5}L$.
 The balanced-recursion theorem sums each of these superlinear powers
 without a further factor of $n$. This proves the statements.
@@ -409,14 +409,14 @@ bounded calculation.
 \begin{remark}[The remaining universal improvement]
 The preceding construction removes increasing prefix colength and
 unequal infinity modifications from coefficient preparation. It does
-not remove the polynomial degree caps in the final global relation.
+not remove the polynomial degree bounds in the final global relation.
 A complete solver for that relation in
 $\widetilde O(q^\tau N)$ with $\tau<4$, including all transformations
 and selected output, would combine with this section to give a
 universal exponent at most $\max\{17/2,\tau+5\}+\epsilon<9$.
 Such a solver is not proved in this paper. The earlier finite
 simple-spectrum displacement solve does not supply it, because its
-coordinate changes must also be applied to the polynomial caps.
+coordinate changes must also be applied to the polynomial degree bounds.
 \end{remark}
 
 
@@ -618,11 +618,11 @@ Apply the update theorem successively. The middle diagonal factors
 cancel in the displayed product. Each $P_j$ is unimodular, so the
 product preserves the original finite lattice. Sum
 \eqref{eq:update-cost117}. The predictable-degree identity proves
-the multiplier caps and the dimension formula. If
+the multiplier degree bounds and the dimension formula. If
 $\deg t_i<h-s_i^{(t)}$, its normalized value at infinity is zero;
 the equality case gives the corresponding column of the leading
 matrix. All assertions concern exact module membership. None
-prices a product of stored factors merely by the size of its
+bounds the cost of a product of stored factors merely by the size of its
 selected output.
 \end{proof}
 
@@ -672,7 +672,7 @@ coefficient-preparation bound. The norm-specific construction of
 Theorem~\ref{thm:coefficient121} supplies a different complete bound
 for uniform-infinity inputs, including preparation and transport.
 It does not assert that arbitrary changes of local lattices come with
-cheap transformed jets.
+low-cost computation of transformed jets.
 \end{remark}
 
 
@@ -891,7 +891,7 @@ use of a repetition-free displacement algorithm. They can be
 replaced by distinct nodes using low-rank changes of the two
 operators. The reduction below concerns a linear system over a
 field, or its componentwise interpretation in a reduced quotient.
-It does not discard the polynomial-degree caps of the global-section
+It does not discard the polynomial degree bounds of the global-section
 problem.
 
 \begin{lemma}[Rank-one assignment of distinct eigenvalues]
@@ -1092,14 +1092,14 @@ factorization of $F$.
 \begin{remark}[A degree-bound obstruction remains]
 A constant change of variables is harmless for a linear system
 over a field but need not preserve separate polynomial-degree
-caps. Already
+degree bounds. Already
 \[
  T=\begin{pmatrix}1&1\\0&1\end{pmatrix},\qquad
  t=\begin{pmatrix}0\\X\end{pmatrix}
 \]
 has $\deg t_1\le0$, $\deg t_2\le1$, while the first entry of $Tt$
 has degree one. Thus one must transform the entire condition at
-infinity, not retain the old caps after a spectral change.
+infinity, not retain the old degree bounds after a spectral change.
 The low-rank perturbations remove the repeated-node obstruction
 for the finite local system, but they do not establish a fast
 algorithm for the bounded affine global-section problem. Expanding
@@ -1928,7 +1928,7 @@ A global section is exactly a vector $t$ satisfying
  \tag{116.14}\label{eq:bounded116}
 \]
 Indeed finite membership is the residue-kernel condition and the
-individual caps impose the true infinity norm, not a generic
+individual degree bounds impose the true infinity norm, not a generic
 polynomial-coordinate substitute.
 
 Let $L_\infty:k^r\to M_q(k)$ be the isomorphism supplied by the
@@ -1946,7 +1946,7 @@ $k_0=q(q-1)+1$ affine conditions
 They say exactly that the evaluated matrix has image $kv$ and fixes
 $v$. Lemma~\ref{lem:parabolic116} proves consistency for the actual
 matched order. It is not a consistency assertion for arbitrary
-unrelated residue matrices and degree caps.
+unrelated residue matrices and degree bounds.
 
 Translate the base coordinate once so that $F(0)\ne0$. Over the
 large-characteristic branch this is deterministic: multipoint
@@ -1971,7 +1971,7 @@ The complete homogeneous polynomial relation is
 \end{align*}
 Use shifts $(-d_i)_i$, $(-(N-1))_j$, and $0$ on $u$.
 A vector of shifted degree at most zero has precisely the required
-caps. Since $f(0)=1$ and its degree is $N$ after translation,
+degree bounds. Since $f(0)=1$ and its degree is $N$ after translation,
 localizing at $z$ loses no condition; reversal proves the equivalence
 with \eqref{eq:bounded116} and \eqref{eq:boundary116} when $u=1$.
 Scale $f$ to be monic when using it as a modulus.
@@ -1995,7 +1995,7 @@ general solver to preserve that factorization internally.
 The selected vector has $O(q^2N)$ coefficients. Apply the coefficient bases only to this vector to obtain one global
 section $b$. For the active uniform-infinity inputs this uses the
 selected reconstruction of Theorem~\ref{thm:coefficient121}; the
-complementary-frame procedure remains a valid fallback. Its evaluation is a rank-one idempotent.
+complementary-frame procedure remains a valid alternative. Its evaluation is a rank-one idempotent.
 The characteristic polynomial of $b$ has globally regular coefficients,
 so it equals $Z^{q-1}(Z-1)$, its value at infinity. Hence $e=b^q$
 is a rank-one idempotent by Cayley--Hamilton. The existing cyclic
@@ -2065,7 +2065,7 @@ solution are computed in
 \[
  \widetilde O(q^{2\omega}N+q^{\omega+1}(M+N)+q^3(M+N)+q^4N)
 \]
-operations of the coefficient algebra, excluding the separately priced
+operations of the coefficient algebra, excluding the separately counted
 branch-residue roots. For a reduced input $M=O(qN)$ and $\omega>2$
 this is $\boxed{\widetilde O(q^{2\omega}N)}$.
 For a uniform-infinity input, Theorem~\ref{thm:coefficient121} and
@@ -2090,7 +2090,7 @@ arithmetic exponent.
 \end{proof}
 
 
-\subsection{Global sections as a complete degree-capped coefficient system}
+\subsection{Global sections as a complete degree-bounded coefficient system}
 \label{subsec:coefficient-system122}
 The finite residue system must not be solved without its polynomial
 bounds, even when all the bounds happen to be equal. The following
@@ -2193,7 +2193,7 @@ The same polynomial and constant operations prove the stated cost,
 including all coefficient movements.
 \end{proof}
 
-\begin{theorem}[A deterministic structured solver preserving every cap]
+\begin{theorem}[A deterministic structured solver preserving every degree bound]
 \label{thm:capped-structured122}
 The complete scalar system of Theorem~\ref{thm:hankel122} has an
 explicit Toeplitz-like displacement generator of length at most
@@ -2323,7 +2323,7 @@ but
 \]
 A supplied certificate is verified in $\widetilde O(q^3N)$ operations
 in the norm dimensions. The assertion is a complete alternative
-for the capped problem, not merely for its residue-field relaxation.
+for the degree-bounded problem, not merely for its residue-field relaxation.
 \end{theorem}
 \begin{proof}
 Use the perfect residue form on the finite equation space and the
@@ -2371,13 +2371,13 @@ The sum of these ranks is the displayed lower bound. Appending
 boundary rows cannot affect this submatrix.
 \end{proof}
 
-\begin{remark}[Uniform caps still require a global calculation]
+\begin{remark}[Uniform degree bounds still require a global calculation]
 Over $k=\mathbb F_7$, with $F=X^2-1$ and finite equation
 $Xt_1+t_2=0\pmod F$, the vector $(1,-X)$ is a residue solution.
-With common caps $\deg t_1,\deg t_2\le0$ and boundary $t_1=1$,
-there is no solution. Thus equal caps alone do not justify substituting
+With common degree bounds $\deg t_1,\deg t_2\le0$ and boundary $t_1=1$,
+there is no solution. Thus equal degree bounds alone do not justify substituting
 a finite solution for a bounded one. The new coefficient solver
-retains the caps and does give a complete algorithm, but
+retains the degree bounds and does give a complete algorithm, but
 \eqref{eq:rank-lower122} prevents replacing its proved quadratic
 scalar displacement allowance by the smaller residue allowance.
 The retained universal bound remains $19/2+\varepsilon$.
@@ -2835,7 +2835,7 @@ no assumption about the zeros of a Hecke function is involved.
 \label{cor:actual-failure124}
 Suppose $q$ is an odd prime and the coefficient divisors are
 $E_b=\sum_{j<b}\sigma^jD$, $0\le b<q$.
-If all coefficient blocks have the same multiset of caps, then $D$
+If all coefficient blocks have the same multiset of degree bounds, then $D$
 is principal. In the actual odd splitting sequence, every input
 class to a required division is nonprincipal. Thus the all-block
 normalization of Proposition~\ref{prop:recognition124} cannot
@@ -3297,7 +3297,7 @@ algorithm, but it is not necessary for algebraic extraction of a norm.
 A nonzero singular element already supplies a proper skew-polynomial
 factor. We give the determinant argument explicitly, distinguish field
 operation counts from function-field bit counts, and retain the previous
-algorithm as the worst-case fallback.
+algorithm as the general method for the worst case.
 
 \begin{theorem}[The constant coefficient of a right factor]
 \label{thm:constant-factor125}
@@ -3557,7 +3557,7 @@ The class
 is a $(1-\sigma)$-division of $[D]$.
 It can be represented using reduced additions and orbit doubling;
 there is no need to form $c^uG^v$ or an expanded sum of $r'$ divisors.
-This statement does not price the construction of the skew factor.
+This statement does not bound the cost of constructing of the skew factor.
 \end{corollary}
 \begin{proof}
 Equation~\eqref{eq:rank-divisor125} makes each partial sum
@@ -3721,7 +3721,7 @@ when the kernel has dimension one. It does not suppress the finite
 compatibility maps or justify a generic-rank assumption. A fast
 construction or selection of a suitable bounded section is still
 needed for a smaller universal exponent. The original rank-one
-algorithm remains a valid fallback. Section~\ref{subsec:rank-halving128}
+algorithm remains a valid alternative. Section~\ref{subsec:rank-halving128}
 below gives an alternative that always succeeds using trace-normalized
 systems and rank halving, at the same presently proved universal cost.
 \end{remark}
@@ -3751,7 +3751,7 @@ Lemma~\ref{lem:moving125} restores an effective finite representative
 with uniform infinity coefficients. The extraction and moving costs
 are $\widetilde O(q^{\omega+1}N+q^3N)$ by the cited theorems, and
 are contained in $\widetilde O(q^{2\omega}N)$ for $\omega\ge2$.
-The fallback is the original proved construction and requires no new
+The alternative procedure is the original proved construction and requires no new
 promise. At most two general relation calculations are performed.
 Over the product algebra, nonuniform pivots, ranks, or zero tests give
 an early proper factor. Otherwise every component follows a valid
@@ -4125,7 +4125,7 @@ fails \eqref{eq:long-primary126}; its highest nonzero power has rank
 two. More generally an arbitrary nonzero homogeneous solution need
 not pass the criterion. Failure of both tests does not prove that the
 section has no useful rank-one polynomial; it only invokes the
-retained fallback. Thus the procedure computes a norm solution from
+retained general method. Thus the procedure computes a norm solution from
 a larger explicitly recognizable class of supplied singular sections
 at limiting additional exponent $33/4+\varepsilon$, but the
 complete bounded homogeneous section construction still has the
@@ -4257,7 +4257,7 @@ $d\le s\le r-1$. The two projectors have ranks $s$ and $r-s$,
 so the smaller has rank at most $\lfloor r/2\rfloor$ and at most
 $r-d$. Substituting $d=r-c$ proves the last assertion. As before,
 these bounds concern the boundary block; the finite congruences and
-individual polynomial degree caps remain unchanged.
+individual polynomial degree bounds remain unchanged.
 \end{proof}
 
 \begin{lemma}[Computing the projector by good-fibre interpolation]
@@ -4347,7 +4347,7 @@ The boundary conditions are genuinely linear in the unknown leading
 coefficients: $P(x),U,L,a$ are already known constants. They can be
 appended to the same reversed polynomial-relation system that is used
 in Theorem~\ref{thm:direct116}, by replacing its constant affine
-boundary block. All finite congruences and all degree caps are
+boundary block. All finite congruences and all degree bounds are
 unchanged. Computing this boundary block also has to be charged.
 There are $q^2$ supplied leading coefficient vectors; mapping each
 through its known fibre matrix and the two known constant matrices
@@ -4400,7 +4400,7 @@ effective divisor by $(q-1)N$. The retained class extraction and
 Lemma~\ref{lem:moving125} restore a finite effective representative
 with equal infinity coefficients within
 $\widetilde O(q^{\omega+1}N+q^3N)$ operations. Thus there is no
-unpriced spectral fallback and no extra hypothesis on a supplied
+spectral alternative without an established cost bound and no extra hypothesis on a supplied
 singular section.
 
 At a separator of degree $N$, at most $N$ targets are processed,
@@ -4409,7 +4409,7 @@ $\widetilde O(qN^2L)$. The two principal contributions are at most
 $\widetilde O(N^{\tau+5}L+N^{\omega+6}L)$.
 Balanced recursion preserves these degree exponents. The retained
 auxiliary-prime construction, all scalar and branch roots, the
-simultaneous divisor sum and the other driver costs have exponent
+simultaneous divisor sum and the other costs of the recursive algorithm have exponent
 at most $8+\epsilon$ or are covered by $\omega+6+\epsilon$.
 This proves \eqref{eq:oracle-exponent128}, including coefficient
 preparation and the restoring divisor move.
@@ -4650,7 +4650,7 @@ and $E$ selects independent coordinates.  Thus the lattice
 has colength $m_0N$ and contains $F k[X]^r$.
 Expand $R$ only if the relation algorithm requires it; this has
 $O(q^4N)$ coefficient volume and construction cost, not
-$O(q^3N)$.  Let $d_i$ be the true coefficient caps and use shift
+$O(q^3N)$.  Let $d_i$ be the true coefficient degree bounds and use shift
 $s_i=-d_i$.  The prepared infinity norm means that for every $t$
 its endomorphism has pole order
 $\max_i(\deg t_i-d_i)$.  The normalized leading vectors form
@@ -4711,7 +4711,7 @@ and its output satisfies
  \qquad A\ge0,\qquad \deg A\le g+q-1.
  \label{eq:highest-degree-norm129}
 \end{equation}
-The effective divisor need not be finite.  The already priced moving
+The effective divisor need not be finite.  The previously analyzed moving
 step is retained when restoring equal infinity coefficients and a
 finite effective part; the bound $g+q-1$ is not asserted to survive
 that separate move.
@@ -4903,7 +4903,7 @@ $\mathcal T_h=0$, and one nonzero vector in $\mathcal T_l$.
 Initially $l=0$, $h=N$, and the vector represents the identity.
 For the fixed $b=0$ coefficient lattice choose the basis
 $1,Y^{-1},\ldots,Y^{-(q-1)}$; its first coordinate is that vector.
-A different already prepared basis needs only one of the priced
+A different already prepared basis needs only one of the costed
 rank-$q$ coordinate solves to express the same identity.
 For $h-l>1$, compute the status of
 $\mathcal T_{\lfloor(l+h)/2\rfloor}$. In the nonzero case retain
@@ -5043,7 +5043,7 @@ number of scalar residue equations. All arithmetic statements below
 use any admissible exponent $2<\omega\le3$ for deterministic dense
 linear algebra over the coefficient field.
 
-\begin{lemma}[The cap profiles of the prepared curve ideals]
+\begin{lemma}[The degree-bound profiles of the prepared curve ideals]
 \label{lem:profiles133}
 In the uniform-infinity coefficient preparation, the bounds in each
 block can be ordered to satisfy
@@ -5225,7 +5225,7 @@ previous charges. No value of $\delta$ or $T$ is supplied to the
 algorithm, and no recognition cost is omitted.
 \end{theorem}
 \begin{proof}
-The cap profiles imply $V_{\Delta_0+1}=0$, while $V_0$ contains
+The degree-bound profiles imply $V_{\Delta_0+1}=0$, while $V_0$ contains
 the identity. The maximal-vanishing theorem identifies the last
 nonzero space with the spread of the splitting degrees, so
 $0\le\delta\le\Delta_0$. Prepare the Laurent arrays once.
@@ -5236,7 +5236,7 @@ Test vanishing spaces in descending order, at deficits
 \]
 truncating the last deficit to $\Delta_0$ and not repeating an
 index. The query is $V_{\Delta_0-h}$. Before each query, compute
-its exact scalar width $D_{\Delta_0-h}$ from the caps. If this width
+its exact scalar width $D_{\Delta_0-h}$ from the degree bounds. If this width
 exceeds $q^2$, stop this schedule and use the existing complete
 selected-section algorithm of Theorem~\ref{thm:selected130}.
 Otherwise use Proposition~\ref{prop:stream133}, retaining one
@@ -5249,9 +5249,9 @@ spaces gives the exact last nonzero index and a retained vector there.
 Every query in this bracket has width at most that of the first
 successful query. Thus no new width cutoff is encountered. There are
 $O(\log(N+1))$ queries in the entire procedure. If the schedule reaches
-zero without using the fallback, it succeeds because $V_0\ne0$.
+zero without using the general method, it succeeds because $V_0\ne0$.
 
-Write $g=\Delta_0-\delta$. Before success or fallback, each tested
+Write $g=\Delta_0-\delta$. Before either success or use of the general method, each tested
 $h$ satisfies $h\le2\max(d,g)\le2dT$. By
 Lemma~\ref{lem:tail133}, all widths that are actually tested, including
 the first rejected width, obey
@@ -5264,12 +5264,12 @@ is bounded both by $\widetilde O(q^{2\omega}N)$ and by
 $\widetilde O(q^2N^\omega T^{2\omega-2})$.
 If the cutoff rejects a width, $q^2<D_s\le9NT^2$. It follows that
 $q^2N^\omega T^{2\omega-2}$ is at least a fixed positive constant
-multiple of $q^{2\omega}N$. Therefore using the general fallback,
+multiple of $q^{2\omega}N$. Therefore using the general algorithm,
 including its explicit displacement generators, still satisfies the
 minimum in \eqref{eq:adaptive133}. This justifies the claimed bound
 also on inputs which fail the narrow-width test.
 
-When the descending schedule succeeds without fallback, take its
+When the descending schedule succeeds without using the general method, take its
 nonzero extremal section and apply the rank-one outer-product
 construction of Theorem~\ref{thm:selected130}. Proposition~\ref{prop:unique-lift130}
 reduces the required lift to a consistent unique system on
@@ -5283,7 +5283,7 @@ The output is therefore a genuine rank-one global section. Its norm
 extraction and adapted-divisor bound are those of
 Corollary~\ref{cor:divisor130}; a separately charged move is still
 used if the effective divisor meets infinity. All branches of the
-algorithm are deterministic and every fallback has already been
+algorithm are deterministic and every use of the general method has already been
 proved correct.
 \end{proof}
 
@@ -5333,18 +5333,18 @@ Since $2(9/4)-2=5/2$, this gives \eqref{eq:restricted133}.
 \begin{remark}[The remaining wide systems]
 The improvement acts on the complete bounded solve, rather than its
 postprocessing. Whenever the narrow-width schedule is used, it does
-not construct any scalar displacement generators and prices ordinary
+not construct any scalar displacement generators and uses cost bounds for ordinary
 rectangular elimination of all residue equations. In particular it
 can avoid both previously dominant costs in that regime.
 There is, however, no proved uniform bound $T=o(q^{3/10})$ for the
 mandatory norm targets. Small maximal vanishing can leave the early
 queries wide, in which case the algorithm invokes its proved general
-fallback. The endpoint $\delta=0$ would give $T=q$, not a favorable
+algorithm. The endpoint $\delta=0$ would give $T=q$, not a favorable
 case of \eqref{eq:restricted133}. We do not assert that it is forced
 or excluded along the factoring recursion. Thus the universal exponent
 remains $19/2+\varepsilon$. A faster treatment of those wide,
 degree-bounded systems is still needed for a universal exponent below
-nine. Neither the cap-tail estimate nor the monotone search supplies it.
+nine. Neither the estimate for the number of active coordinates nor the monotone search supplies it.
 \end{remark}
 
 
@@ -5599,7 +5599,7 @@ queries is $O(\log(N+1))$.
 
 Write $h_* =\Delta_0-\delta$.  Every deficit used before the first
 success is at most $2\max(d,h_*)\le2dT$.  Queries inside the
-subsequent bracket have no larger deficit.  The cap-tail count in
+subsequent bracket have no larger deficit.  The count of active polynomial coordinates in
 Lemma~\ref{lem:tail133}, rather than its scalar-width sum, gives
 \[
  r_s\le q\min\{q,1+\lfloor2(\Delta_0-s)/d\rfloor\}
@@ -5669,8 +5669,8 @@ the improved solve term is still $q^{2\omega}N$; this calculation
 explains exactly why no smaller universal exponent follows.
 \end{proof}
 
-\begin{remark}[The part of the bottleneck that is and is not removed]
-Polynomial congruence compression prices a previously untreated regime:
+\begin{remark}[Cost reductions and remaining costs]
+Polynomial congruence compression gives a cost bound in a previously untreated regime:
 a system can have many scalar coefficients and still have few active
 polynomial coordinates.  In that regime both the large scalar generators
 and the rank-$q^2$ polynomial solve are avoided.  With all $q^2$
@@ -5734,8 +5734,8 @@ hardness result or an assertion about a mandatory norm target.
 The original rational-polynomial factoring application of LLL starts
 with finite-field factorization at a chosen small prime, followed by
 Hensel lifting and rational-factor reconstruction~\cite[Introduction]{LLL135}.
-It is therefore not a black-box replacement for deterministic factoring
-over the arbitrary supplied prime field. A different integer embedding
+It therefore does not, as an oracle, replace deterministic factoring
+over an arbitrary supplied prime field. A different integer embedding
 would need its own nonzero-output, degree and running-time proofs.
 
 \paragraph{The exact polynomial analogue.}
@@ -5813,7 +5813,7 @@ of form $(t^{\mathsf T},0)$ with
 Consequently its short weak-Popov rows and their bounded polynomial
 multiples give the entire bounded solution space. An affine system is
 handled by appending to $R$ the column $-b$ and a new input coordinate
-of cap zero; one selects a short row whose new coordinate is nonzero
+of degree at most zero; one selects a short row whose new coordinate is nonzero
 and divides by that constant.
 
 Put $\nu=r+m$. A direct elementary reduction has the complete bound
@@ -5831,13 +5831,13 @@ The modulus need not be square-free or factored.
 A row-lattice vector is precisely
 $(t^{\mathsf T},t^{\mathsf T}R^{\mathsf T}+a^{\mathsf T}f)$.
 The weight one on every last coordinate forces each of them to be zero
-at cutoff zero. The first weights give exactly the required caps.
+at cutoff zero. The first weights give exactly the required degree bounds.
 Conversely exact divisibility by $f$ supplies $a$.
 Apply Lemma~\ref{lem:polynomial-short135}. In the homogenized affine
 system any short vector has constant last input coordinate. If some
 short vector has a nonzero value there, at least one short basis row
 has a nonzero value there, by \eqref{eq:removal135}. Normalizing that
-row gives the affine solution. Negative-cap coordinates are first
+row gives the affine solution. Coordinates with negative degree bounds are first
 omitted; the case of no input coordinates is a direct zero test on the
 right side. The case $m=0$ uses $G=I_r$.
 
@@ -6702,7 +6702,7 @@ is assumed positive definite and no division by two occurs.
 The dilation is an alternative exact repair of Gram isotropy. Its
 dimension is $m+n$, and in general its kernel has both of the stated
 components. A projected or Krylov solver must still certify which
-component it has recovered and price its full recurrence; the
+component it has recovered and account for the full cost of its recurrence; the
 symmetric form alone supplies neither a smaller bound nor a
 nondegenerate finite-field scalar product.
 \end{remark}
@@ -6780,7 +6780,7 @@ of order $q^2N$, and the bound $B_r$ may be quadratic in that size.
 Theorem~\ref{thm:gram138} repairs the mathematical validity of weighted
 normal equations; the exhaustive search in Corollary~\ref{cor:gram-search138}
 is not the desired fast solver. Keeping $z$ symbolic instead requires
-pricing polynomial degrees and any extraction of the lowest term.
+including the costs at the corresponding polynomial degrees and the cost of extracting the lowest term when needed.
 Computing the greedy row basis to choose a weight is likewise not
 free. No positive-definiteness assumption or unproved random
 specialization is used in these statements. The broader preconditioning
@@ -6925,9 +6925,9 @@ these tests, and no test matrix is assumed free to construct in a
 prospective fast algorithm.
 \end{remark}
 
-\begin{proposition}[The cap inequalities permit a large equal-degree group]
+\begin{proposition}[The inequalities for degree bounds permit a large equal-degree group]
 \label{prop:plateau138}
-Let $q\ge3$ be odd, $N=q$, and $c=(q-1)/2$. There are $q$ cap
+Let $q\ge3$ be odd, $N=q$, and $c=(q-1)/2$. There are $q$ degree-bound
 profiles satisfying every inequality and sum identity of
 Lemma~\ref{lem:profiles133}, with the fixed zeroth profile
 $(0,1,\ldots,q-1)$, for which the number of active polynomial
@@ -7349,7 +7349,7 @@ of $T_0|_K$, with $p=1$ if $K=0$.  Then $T_0^\nu$ maps into $K$,
 and $p(T_0)T_0^\nu=0$.  Its degree is at most $\nu r+\nu$.
 Restriction to $H$ gives the bound; Cayley--Hamilton on $H$ supplies
 $\dim H$.  Under the extra filtered hypothesis, $H'$ is killed by
-$(I-P)T|_H$, giving the dimension bound.  Decreasing a degree cap by
+$(I-P)T|_H$, giving the dimension bound.  Decreasing a degree bound by
 $d$ removes at most $d$ coefficients in each coordinate.
 \end{proof}
 \begin{remark}[What must be computed]
@@ -7460,8 +7460,8 @@ reverse is immediate.  Field trace is Frobenius invariant.  Its rank
 as a $k_0$-linear map is one, since finite field extensions are
 separable, so its kernel has dimension $e-1$.
 \end{proof}
-Complete trace-dual probes do observe the entire field; constructing
-and using all those probes has its size cost.  These certificates
+Complete trace-dual tests do observe the entire field; constructing
+and using all those tests has its size cost.  These certificates
 clarify the completeness obligation for deterministic block Wiedemann
 methods, rather than importing a random or generic starting-block
 hypothesis from \cite{VillardWiedemann139}.
@@ -7530,7 +7530,7 @@ degree proportional to $p(\deg F+\deg G)$, which is not polynomial
 in $\log p$ at fixed degrees. Keeping those powers as circuits does
 not remove the need to solve the original global constraints. This
 calculation supplies the previously missing noncircular connection,
-but disproves only the shortcut of using its $p$-curvature alone
+but disproves only the proposed simplification of using its $p$-curvature alone
 for rank reduction. Other differential or iterative connections
 remain open proposals.
 \end{remark}
@@ -7726,7 +7726,7 @@ reviewing their intended scope and executable code.  Their successful
 repetition verifies the recorded instances, not the speculative target
 complexities or the inherited deep analytic and geometric foundations.
 
-A further probe uses the original prepared degree caps in supplied
+A further test uses the original prepared degree bounds in supplied
 Kummer norm-order models, rather than arbitrary polynomial blocks.
 For $q=N=5$ over $\mathbf F_{211}$ the projected action at vanishing
 zero has dimension 75, discarded-image rank 24, and minimal-polynomial
@@ -7803,7 +7803,7 @@ multiplication and inversion of a unit cost $\widetilde O(\nu)$.
 For the simultaneous coefficient ring, any attempted inversion of a
 leading coefficient must first pass the existing unit test.  A nonuniform
 zero may yield a proper factor.  No division by a nilpotent is substituted
-for these tests.  The proposition does not give a cheap construction of
+for these tests.  The proposition does not give a low-cost construction of
 the global infinity-compatible solution space.
 
 \begin{theorem}[The exact obstruction after Chinese remainder assembly]
@@ -7813,7 +7813,7 @@ coprime monic polynomials, $N=\deg F$, and let $R$ be a polynomial
 matrix with $r$ columns.  Put $S_j=K[X]/F_j$ and
 $\mathcal K_j=\ker(R\bmod F_j:S_j^r\longrightarrow S_j^m)$.
 Let $\mathcal H\subseteq K[X]^r$ consist of the representatives with
-individual degree caps $c_i<N$, and let $P$ be coordinate truncation
+individual degree bounds $c_i<N$, and let $P$ be coordinate truncation
 onto $\mathcal H$.  Chinese remainder assembly $\mathcal C$, with
 representatives of degree below $N$, gives
 \[
@@ -7821,7 +7821,7 @@ representatives of degree below $N$, gives
  \simeq\ker\bigl((I-P)\mathcal C|_{\bigoplus_j\mathcal K_j}\bigr).}
 \]
 The same statement holds for compatible affine solution cosets.  Assembly
-of one supplied vector and checking its caps cost $\widetilde O(rN)$
+of one supplied vector and checking its degree bounds cost $\widetilde O(rN)$
 operations, with a supplied product tree or its construction charged.
 The dimension of the obstruction image is exactly
 \[
@@ -7857,7 +7857,7 @@ its roots in a splitting field, solely for the proof.  For $a,b\in S=K[X]/F$,
 \]
 The annihilator of polynomials of degree at most $c$, $-1\le c<N$,
 is the space of degree at most $N-c-2$.  Thus testing all complementary
-polynomials, not only the constant one, is equivalent to the degree cap.
+polynomials, not only the constant one, is equivalent to the degree bound.
 For $r$ coordinates the number of independent such tests on the full
 representative space is $\sum_i(N-\max(0,c_i+1))$.
 The coefficient pairing and the annihilator statement remain valid when
@@ -7967,7 +7967,7 @@ $bD$, and there are $b+1$ coefficients.  Summing these safe bounds over
 $b$ proves the stated expansion allowance; it is not claimed to be
 unavoidable for every input.
 \end{proof}
-The bound prices a presentation, not a selected global solve.  General
+The bound accounts for constructing a presentation, not a selected global solve.  General
 finite ideals need not be graph ideals for the fixed projection $X$.
 Nor does the periodic resolution remove the $X$-degree restrictions
 on its coefficient functions.  Finding suitably many such presentations,
@@ -8123,7 +8123,7 @@ This is an upper-cost accounting for that implementation, not a lower
 bound for shared or differently organized elimination.
 \end{proof}
 This connects I002, I008 and I035: exact application is available, but
-cheap pivot solves, controlled degrees, and bounded reuse must be proved
+pivot solves of sufficiently low cost, controlled degrees, and bounded reuse must be proved
 before obtaining a complete improvement.
 
 \subsection{Low-rank changes of a complete bounded linear system}
@@ -8217,7 +8217,7 @@ $A_0$. Eliminate the resulting rectangular augmented system in
 batches of at most $s+1$ rows, retaining an echelon row basis.
 The arbitrary-rank dense elimination used in the retained bounded
 solver costs $\widetilde O((s+1)^\omega)$ per batch. There are
-$O(1+(m-a+r)/(s+1))$ batches. This also prices reading the arrays,
+$O(1+(m-a+r)/(s+1))$ batches. This cost also includes reading the arrays,
 since $\omega>2$. All consistency and selected-output statements
 follow from Theorem~\ref{thm:update141}. Row-space compression of
 $[WU\mid Wb]$ is exact; it is not the removal of zero-looking or
@@ -8259,7 +8259,7 @@ nilpotent perturbation of the identity, and its nullspace need not
 vanish. It supplies a rigorous way of using a \emph{proved small-rank}
 change in the complete bounded matrix. It does not prove that all
 mandatory divisor-target changes have such rank, nor that the reference
-maps are cheap. If their construction or application costs
+maps have low cost. If their construction or application costs
 $\widetilde O(q^{2\omega}N)$, that cost remains. A small number of
 changed polynomial blocks is not a small scalar rank until their
 coefficient lengths have been counted. The universal exponent is
@@ -8329,7 +8329,7 @@ these factors. A smaller width requires an actual compression or
 cancellation certificate. In particular a polynomial rank-one edit
 can have scalar rank $N$; it is not automatically scalar rank one.
 The supplied-reference theorem can use these factors with all their
-application costs. It still requires cheap reference maps and a
+application costs. It still requires reference maps of sufficiently low cost and a
 sufficiently small aggregate width for the actual targets.
 \end{corollary}
 \begin{proof}
@@ -8388,7 +8388,7 @@ is invertible in $k$, and $\zeta$ has order $q$.  Put
  0\le d_{b,i}\le N,\qquad n_0=\sum_{b,i}d_{b,i},
  \qquad m_0=Nq(q-1)/2.
 \]
-The convention $k[X]_{<0}=0$ is not needed: a negative original cap
+The convention $k[X]_{<0}=0$ is not needed: a negative original degree bound
 is represented by $d_{b,i}=0$.  All maps to $S$ below use the unique
 representative of degree less than $N$.  Choose permutations $\pi_b$
 of $\{0,\ldots,q-1\}$ and nonzero scalars $\eta_{b,i}\in k$.
@@ -8685,9 +8685,10 @@ pivot checks remain in force.
 First compute the optimized gcd data.  If $\rho>q^2$, use the complete
 general solver already proved in this paper; then the second expression
 inside the minimum is larger than the first, up to a fixed factor.
-For an arbitrary affine right-hand side, the fallback can use the
-augmented polynomial relation $[R\mid-b]$ with a cap-zero last
-coordinate. A bounded relation with nonzero last constant exists
+For an arbitrary affine right-hand side, the general method can use the
+augmented polynomial relation $[R\mid-b]$ whose last
+coordinate has degree at most zero. A bounded relation with a nonzero
+constant in its last coordinate exists
 exactly when the affine system is consistent; normalize that constant
 to one. Computing its bounded solution space by the retained
 arbitrary-shift relation algorithm\cite{NeigerVu109} has the same
@@ -8743,7 +8744,7 @@ those actual queries, the additional selected-system bound is
 In particular a complete target cost below $q^4N$ follows in this
 branch when $2<\omega<3$ and $\rho_{\max}=O(q^\beta)$ with
 $0\le\beta<2/(\omega-1)$.  At $\omega\downarrow9/4$ this threshold is
-$\beta<8/5$; $\beta=7/5$ gives bottleneck exponent $15/4$.
+$\beta<8/5$; $\beta=7/5$ gives dominant cost exponent $15/4$.
 These are degree-sensitive bounds in an explicitly measured parameter,
 not a proved uniform restriction on the actual norm targets.
 \end{corollary}
@@ -8751,12 +8752,12 @@ not a proved uniform restriction on the actual norm targets.
 The selected procedure only asks for exactly the outputs supplied by
 Theorem~\ref{thm:reference-solver143}.  The monotone search and
 leading-space rank-one selection are unchanged.  Taking the maximum
-of the widths prices every call, and the logarithmic number of calls
+of the widths bounds the cost of every call, and the logarithmic number of calls
 is absorbed by $\widetilde O$.  Substitution of $q^\beta$ gives
 $q^{2+(\omega-1)\beta}N$; combine this with the retained preparation
 $q^{\omega+1}N$.  At the stated limiting exponent these are $3.75$
 and $3.25$ when $\beta=7/5$.  Nothing in this argument proves the
-hypothesis uniformly.  The general fallback therefore retains the
+hypothesis uniformly.  The general algorithm therefore retains the
 universal exponent $19/2+\epsilon$.
 \end{proof}
 
@@ -8768,7 +8769,7 @@ $C_b-M_b$.  No universal bound below $q^{8/5-o(1)}$ for the relevant
 query widths has been proved here.  Nor does the optimization range
 over all possible polynomial references.  This is a complete direct
 solver improvement in its measured-rank regime, with an explicit
-fallback for every other input, not a universal sub-nine claim or a
+the general method for every other input, not a universal bound with exponent below nine or a
 reason to abandon the curve-order alternatives.
 
 
@@ -8908,11 +8909,11 @@ update factors retain their explicitly charged volume.
 \label{cor:competing143}
 At each selected norm query one may compute both reference widths and
 use either complete bound \eqref{eq:reference-solver143} or
-\eqref{eq:constant-solve143}, retaining the original general fallback.
+\eqref{eq:constant-solve143}, retaining the original general algorithm.
 Testing the candidate widths costs $\widetilde O(q^3N)$. For a fixed
 constant reference the elimination factors can be shared by all the
 vanishing queries: their active sets remain initial segments in the
-order of the original caps. If its actual query widths satisfy
+order of the original degree bounds. If its actual query widths satisfy
 $\rho_{\max}=O(q^\beta)$ for a fixed $\beta\ge0$, then, using $N\ge q$, its complete exponent
 in $\widetilde O(q^\tau N)$ is bounded by
 \[
@@ -8925,8 +8926,8 @@ These conditions concern measured widths of complete bounded systems,
 not a proved uniform estimate over all mandatory factorization targets.
 \end{corollary}
 \begin{proof}
-The candidate computations leave the original equations and caps
-unchanged. Sorting caps once suffices because subtracting a common
+The candidate computations leave the original equations and degree bounds
+unchanged. Sorting degree bounds once suffices because subtracting a common
 vanishing order, and then replacing negative lengths by zero,
 preserves their weak order. The new constant factors can consequently
 be reused. The original selected construction asks at most logarithmically
@@ -8984,7 +8985,7 @@ expanded. The entire original bounded system is therefore solved.
 All three alternatives construct their own data at the stated costs.
 The unresolved quantity is the deviation size from an efficiently
 solvable reference, not the existence of a generalized inverse as an
-unpriced input. Constant matrices may have full deviation from the
+input whose construction cost has not been accounted for. Constant matrices may have full deviation from the
 identity yet zero deviation from the constant reference, so the former
 identity-deviation example is not an obstruction to this larger method.
 Conversely, the finite tests include balanced curve bundles for which
@@ -9004,9 +9005,9 @@ an unrestricted residue space is required.
 
 Write $S=k[X]/F$, where $F$ is monic of degree $N\ge q$, and let
 $\zeta\in k$ have order $q$. For each $b$, the input coordinates have
-caps $-1\le c_{b,i}\le N-1$. At vanishing parameter $s\ge0$ the input
+degree bounds $-1\le c_{b,i}\le N-1$. At vanishing parameter $s\ge0$ the input
 space is $\mathcal H_s=\{t:\deg t_{b,i}\le c_{b,i}-s\}$. Negative
-caps mean zero coordinates. The complete relation is
+degree bounds mean zero coordinates. The complete relation is
 \begin{equation}
  (A_Ct)_{a,j}=\sum_{b<q}\zeta^{bj}(C_bt_b)_a\pmod F,
  \qquad 1\le a<q,\quad0\le j<a.
@@ -9183,7 +9184,7 @@ No degree bounds are transferred through multiplication by $D_b$.
 Variables belonging to different $J$ do not occur in the same equation.
 The group $J$ has $qh_J$ polynomial inputs and
 $a_J=\sum_{a\in J}a\le qh_J$ polynomial outputs. Form its graph lattice
-and apply the preceding lemmas with the original caps. Summing their
+and apply the preceding lemmas with the original degree bounds. Summing their
 costs gives \eqref{eq:block-prep145}. The explicitly formed polynomial
 graph matrices occupy at most $O(q^2N\sum_Jh_J^2)$ coefficients,
 already within that preparation cost for $\omega>2$.
@@ -9255,7 +9256,7 @@ with inconsistency detection for \eqref{eq:actual145} is obtained in
 \end{equation}
 The reference matrix formation, all degrees, the correction factors,
 compatibility equations, selected output and coefficient movement are
-included. The previous complete general solver remains the fallback.
+included. The previous complete general solver remains available as an alternative.
 When $w=1$, the optimization in Proposition~\ref{prop:optimal145} is
 included in this bound. A fixed or logarithmic number of explicitly
 constructed candidate partitions and references can compete at the same
@@ -9297,7 +9298,7 @@ selected-vector argument already proved in
 Corollary~\ref{cor:projected-update143}, not a probabilistic choice.
 All affine consistency equations are retained. Finally
 $q^{\omega+1}w^{\omega-1}N\le q^{2\omega}N$ for $w\le q$, so
-reference preparation does not spoil the fallback bound.
+reference preparation does not increase the established bound for the general method.
 \end{proof}
 
 \subsection{Common upper triangular actions and a recognized nonconstant class}
@@ -9377,7 +9378,7 @@ not change its soft bound, and the prior norm extraction and divisor
 movement costs remain charged. At prime separator degree $N=q$, assume
 that constructed references for every mandatory query have
 $w=O(q^\alpha)$ and $\rho_s=O(q^\beta)$, with fixed $\alpha,\beta\ge0$.
-The complete bottleneck contribution has exponent
+The dominant cost term has exponent
 \[
  \tau=\max\{\omega+1+(\omega-1)\alpha,\ 2+(\omega-1)\beta\},
 \]
@@ -9393,7 +9394,7 @@ In particular
 $\alpha<3/5$ and $\beta<8/5$ suffice for $k<9$; the concrete pair
 $(\alpha,\beta)=(2/5,7/5)$ gives $k=35/4+\varepsilon$.
 These are explicitly additional bounds on actual reference data,
-not a universal theorem. In their absence the proved general fallback
+not a universal theorem. In their absence the proved general algorithm
 retains $k=19/2+\varepsilon$.
 \end{corollary}
 \begin{proof}
@@ -9417,7 +9418,7 @@ inverses and batched use are proved. Thus this is a complete alternative
 bounded solver for a larger nonconstant class, not a supplied-inverse
 identity. At $w=q$, however, its preparation again has cost
 $\widetilde O(q^{2\omega}N)$ and volume $O(q^4N)$. At large correction
-width the existing fallback is invoked. No uniformly small block size
+width the existing general method is invoked. No uniformly small block size
 and deviation width have been proved for all mandatory targets. The
 upper triangular recognition class is not asserted to contain them all.
 No broader route is abandoned by these qualifications.
@@ -9504,7 +9505,7 @@ Theorem~\ref{thm:image147} to the observed-row deviation
 \[
  W_b=((C_b-D_b)_{a,i})_{1\le a<q,\,0\le i<q}.
 \]
-Write $\delta_{b,i}$ for its pivot degrees for the original caps and put
+Write $\delta_{b,i}$ for its pivot degrees for the original degree bounds and put
 \[
  \kappa_s=\sum_{b,i}\min\{\ell_{b,i}(s),\delta_{b,i}\}.
 \]
@@ -9538,9 +9539,9 @@ this preparation plus $\widetilde O(q^2N(v+1)^{\omega-1})$, by the
 same two cases in \eqref{eq:absorbed-batch145}. The exact projected
 update with $\kappa_s$ unknowns can therefore be applied, including
 its transpose calls, every cokernel equation, and selected kernel
-vectors. When $\kappa_s>q^2$, take the general fallback before forming
+vectors. When $\kappa_s>q^2$, take the general algorithm before forming
 its large scalar factors. At that threshold the second expression in
-the minimum is no smaller than the fallback. All other reference and
+the minimum is no smaller than the cost of the general method. All other reference and
 reconstruction costs are unchanged, proving \eqref{eq:compressed147}.
 \end{proof}
 
@@ -9590,7 +9591,7 @@ conditions and $Q_T^{-1}=Q_{T^{-1}}$. In particular
 \[
  A_{TC}=Q_TA_C
 \]
-for every collection $C_b$ and every choice of the original degree caps.
+for every collection $C_b$ and every choice of the original degree bounds.
 \end{theorem}
 \begin{proof}
 The Fourier transform in $b$ is invertible since $q$ and all differences
@@ -9690,7 +9691,7 @@ has only its row-zero entry. Thus a member of the class is accepted.
 
 On acceptance replace the equation $A_Ct=y$ by
 $A_Dt=Q_T^{-1}y$. The latter has monomial polynomial blocks and all
-original input caps. Its graph-reference construction is precisely the
+original input degree bounds. Its graph-reference construction is precisely the
 $w=1$ case of Theorem~\ref{thm:block-reference145}. Homogeneous and
 arbitrary affine solves, including inconsistency detection, are thereby
 complete. The support tests, inversions, transformed right-hand side,
@@ -9723,7 +9724,7 @@ an invertible family in Theorem~\ref{thm:stabilizer147}. Hence
 \[
  R\namedop{diag}(M_{h_b})t=0\quad\Longleftrightarrow\quad Rt=0
 \]
-for every bounded coefficient space, without changing its caps.
+for every bounded coefficient space, without changing its degree bounds.
 This works in every characteristic admitting the specified primitive
 $q$th root; no logarithm or division by $1,\ldots,q-1$ is used.
 \end{theorem}
@@ -9867,7 +9868,7 @@ Compute $U^{-1}KU$ modulo $z^{N+1}$. The proved polynomiality shows that
 these coefficients recover the whole entry, not merely a guessed
 rational prefix. The dual coefficient basis gives the transposed
 multiplication matrix; its scalar principal corrections commute with
-$Y$. This has exactly the stated bound in the caps $c_{b,i}$.
+$Y$. This has exactly the stated bound in the degree bounds $c_{b,i}$.
 Matrix-series inversion and multiplication cost
 $\widetilde O(q^\omega N)$ per block. Their constant inversions, reading
 all $O(q^3N)$ output coefficients, and the scalar correction data are
@@ -9915,7 +9916,7 @@ at this precision have the stated cost.
 The branch congruence gives the two identities before truncation;
 subtracting the retained coefficients proves the displayed errors.
 A term of polynomial degree $N$ at $s=0$ is reduced modulo $F$ when
-applying the residue map and is not discarded for free. Full polynomial
+applying the residue map and is not discarded without accounting for it. Full polynomial
 products and Fourier transforms cost $\widetilde O(q^3N)$, including
 zero padding. The row formulas verify commutation and nilpotence.
 \end{proof}
@@ -9934,41 +9935,41 @@ with $E_q=\namedop{div}(G)$. The actual coefficient bundles are
  \mathcal V_b=\pi_*\mathcal O_C(E_b+(q-1)R)
                  \simeq\bigoplus_{i=0}^{q-1}\mathcal O(c_{b,i}).
 \]
-The prepared caps are their splitting degrees, including the prescribed
+The prepared degree bounds are their splitting degrees, including the prescribed
 infinity lattice and all principal corrections.
 
-\begin{theorem}[Constructible labeling of complementary profiles]
+\begin{theorem}[Constructive indexing of complementary profiles]
 \label{thm:dual-caps148}
 Put $\Delta=(q-1)d$. For $1\le b<q$ there is an isomorphism
 \[
  \mathcal V_{q-b}\simeq\mathcal V_b^*\otimes\mathcal O(\Delta).
 \]
-Consequently the multisets of caps satisfy
+Consequently the multisets of degree bounds satisfy
 \[
  \{c_{q-b,i}:i<q\}=\{\Delta-c_{b,i}:i<q\},
  \qquad \{c_{0,i}:i<q\}=\{0,d,\ldots,(q-1)d\}.
 \]
-Column labels can be assigned constructively so that
+Column indices can be assigned constructively so that
 $c_{0,a}=ad$ and $c_{b,a}+c_{q-b,a}=\Delta$ for every $a$.
-Only column permutations and their cap metadata change; no polynomial
+Only column permutations and their assigned degree bounds change; no polynomial
 basis transformation or norm solution is required.
 \end{theorem}
 \begin{proof}
-The bundle isomorphism and the first cap identity are the already
+The bundle isomorphism and the first identity for the degree bounds are the already
 proved complementary duality of Lemma~\ref{lem:duality116}, with its
 $a$ equal to the present $\Delta$. They are recalled here to fix the
-labels used by the reference construction, not asserted as a new
+indices used by the reference construction, not asserted as a new
 duality theorem. The zeroth profile also follows directly from
 $\pi_*O_C=\bigoplus_{a<q}\mathcal O(-ad)$ and
 $O_C((q-1)R)\simeq\pi^*\mathcal O(\Delta)$.
 
-Order one member of each pair $b,q-b$ by nondecreasing caps, and order
-its partner by nonincreasing caps, resolving equalities by original
-index. Assign equal labels to these paired columns. The displayed
+Order one member of each pair $b,q-b$ by nondecreasing degree bounds, and order
+its partner by nonincreasing degree bounds, resolving equalities by original
+index. Assign equal indices to these paired columns. The displayed
 multiset equality makes their sums exactly $\Delta$. Sorting and
-moving these labels costs $O(q^2\log q)$ integer comparisons. The
-zeroth profile has distinct entries and is labeled by its cap $ad$.
-The known prepared cap bound ensures all the integers are of size
+moving these indices costs $O(q^2\log q)$ integer comparisons. The
+zeroth profile has distinct entries and is indexed by its degree bound $ad$.
+The known bound for the prepared degrees ensures all the integers are of size
 $O(\log N)$ bits.
 \end{proof}
 
@@ -10005,7 +10006,7 @@ the actual scalar rank, so it bounds every factorization width, not
 merely a columnwise estimate.
 \end{proof}
 
-\begin{theorem}[A uniformly balanced partition for the actual caps]
+\begin{theorem}[A uniformly balanced partition for the actual degree bounds]
 \label{thm:paired-capacity148}
 Use the bijections of Theorem~\ref{thm:dual-caps148} and the groups
 \[
@@ -10030,7 +10031,7 @@ For $s\ge1$, $0\le\ell_{b,a}(s)\le c_{b,a}$, and therefore
 For a two-row group the $(q-1)/2$ paired nonzero blocks contribute at
 most $(q-1)\Delta$ input coordinates. The zeroth block contributes
 at most $ad+(q-1-a)d=\Delta$. Thus $n_J\le q\Delta=N(q-1)=m_J$.
-For the middle singleton, the zeroth cap is $\Delta/2$ and the same
+For the middle singleton, the zeroth degree bound is $\Delta/2$ and the same
 argument gives $n_J\le q\Delta/2=m_J$.
 At $s=0$ both lengths in each complementary pair are positive and
 sum to $\Delta+2$. Hence a two-row group has excess $2q$, and the
@@ -10040,12 +10041,12 @@ has rank at most $4q$ in each graph subsystem. Its preparation bound
 \eqref{eq:block-prep145} is
 $\widetilde O(q^\omega N\sum_J|J|^\omega)
  =\widetilde O(q^{\omega+1}N)$.
-No equation is omitted, and the individual caps are unchanged.
+No equation is omitted, and the individual degree bounds are unchanged.
 \end{proof}
 
 \begin{proposition}[Why contiguous groups can be expensive]
 \label{prop:interval-loss148}
-Retain the dual cap labeling and take cutoff $s=1$. If a reference
+Retain the dual assignment of degree bounds and take cutoff $s=1$. If a reference
 partition consists of contiguous intervals in the numerical row order,
 all of length at most $w$, then
 \[
@@ -10060,8 +10061,8 @@ claim that every mandatory target has maximal vanishing zero, nor
 that every choice of column bijections has this interval lower bound.
 \end{proposition}
 \begin{proof}
-Put $l=(q-1)/2$. At $s=1$ the lengths equal the caps. The input
-capacity in row label $a$ is $l\Delta+ad$, by duality. Subtracting
+Put $l=(q-1)/2$. At $s=1$ the lengths equal the degree bounds. The input
+capacity in row index $a$ is $l\Delta+ad$, by duality. Subtracting
 its output capacity $Na=q da$ gives $\Delta(l-a)$. Therefore
 \[
  \eta_1(\mathcal P)=\Delta\sum_{J\in\mathcal P}
@@ -10164,7 +10165,7 @@ Put $K=q^2N$, $\alpha=\omega-1$, and
  \quad C_s(\mathcal P)=P(\mathcal P)
                     +K(\chi_s(\mathcal P)+1)^\alpha.
 \]
-For all original input caps, the homogeneous kernel decision with one
+For all original input degree bounds, the homogeneous kernel decision with one
 nonzero vector, or the affine consistency decision with one solution,
 has a complete deterministic implementation with bound
 \[
@@ -10223,8 +10224,7 @@ costs $\widetilde O(C_s(\mathcal P))$. If the chosen score exceeds the
 general bound, or if its width exceeds $q^2$, invoke the complete general
 solver before constructing the corresponding scalar factors. For the
 monomial-reference alternative, compute its monomial assignment and whole-block
-image bases at the same lower preparation cost and compare its priced
-score too. No full reference kernel or cokernel basis is produced.
+image bases at the same lower preparation cost and compare its cost estimate as well. No full reference kernel or cokernel basis is produced.
 The affine construction retains inconsistent right-hand sides, and
 all reference operations retain the original individual bounds.
 \end{proof}
@@ -10232,7 +10232,7 @@ all reference operations retain the original individual bounds.
 \begin{corollary}[Use in the universal norm procedure]
 \label{cor:full-norm148}
 The preceding algorithm applies throughout the maximal-vanishing search
-and its final unique lift. The actual cap duality supplies an available paired
+and its final unique lift. The actual duality of the degree bounds supplies an available paired
 reference partition with block size at most two without any new arithmetic
 restriction on the characteristic. All tree basis data can be shared
 across the logarithmically many cutoffs. Every separately charged norm,
@@ -10245,9 +10245,9 @@ are three distinct statements; none implies such a correction bound.
 \end{corollary}
 \begin{proof}
 The selected-section procedure requires precisely the complete homogeneous
-and affine solves provided above. The trace-dual cap pairing changes
-only labels and the reference family, not the actual equations. Apply
-the cost bound to each cutoff and retain the general fallback. The
+and affine solves provided above. The trace-dual pairing of the degree bounds changes
+only the assigned indices and the reference family, not the actual equations. Apply
+the cost bound to each cutoff and retain the general algorithm. The
 reference cost for fixed block size two is below the retained general
 solve, but its correction term can still equal that general bound.
 This proves preservation of the complete algorithm without inferring
@@ -10265,7 +10265,7 @@ it does not assert a universally small correction rank.
 
 Let $k$ be a field, let $F\in k[X]$ be monic of degree $N\ge q\ge2$,
 and put $S=k[X]/F$. Fix $C_b\in\namedop{GL}_q(S)$ and integer
-caps $0\le c_{b,i}<N$, for $0\le b,i<q$. The original unknown space is
+degree bounds $0\le c_{b,i}<N$, for $0\le b,i<q$. The original unknown space is
 \[
  \mathcal H_s=\bigoplus_{b,i}k[X]_{<\ell_{b,i}(s)},\qquad
  \ell_{b,i}(s)=\max(0,c_{b,i}-s+1).
@@ -10277,7 +10277,7 @@ Neither a root nor a factorization of $F$ is part of these inputs.
 
 \begin{lemma}[Constant automorphisms of every bounded input space]
 \label{lem:flag-aut149}
-For one cap vector $c=(c_i)$, put
+For one vector of degree bounds $c=(c_i)$, put
 \[
  V_{\ge a}=\namedop{span}_k\{e_i:c_i\ge a\},\quad
  V_{>a}=\namedop{span}_k\{e_i:c_i>a\},\quad
@@ -10296,11 +10296,11 @@ at every vanishing cutoff, not a truncation of an invalid change.
 \end{lemma}
 \begin{proof}
 If \eqref{eq:flag149} holds, every coefficient of $t_j$ is allowed in
-coordinate $i$ whenever $P_{ij}\ne0$. Order coordinates by cap; the
+coordinate $i$ whenever $P_{ij}\ne0$. Order coordinates by degree bound; the
 resulting block triangular matrix has nonsingular diagonal blocks, and
 its inverse has the same block zero pattern. This proves sufficiency.
 For necessity use the vector $X^{c_j}e_j$ at cutoff zero. A nonzero
-entry $P_{ij}$ with $c_i<c_j$ would violate the cap in coordinate $i$.
+entry $P_{ij}$ with $c_i<c_j$ would violate the degree bound in coordinate $i$.
 This also proves the equivalent flag formulation.
 \end{proof}
 
@@ -10312,7 +10312,7 @@ For $J\in\mathcal P$ and each input block define the constant subspace
 \end{equation}
 The invisible subspace obtained by requiring all observed rows to vanish
 is contained in every $K_{b,J}$. It is not counted repeatedly below.
-For each cap value $a$ of block $b$, use its flag to put
+For each degree bound $a$ of block $b$, use its flag to put
 \begin{equation}
  Z_{b,a}=\sum_{J\in\mathcal P}
   \namedop{im}\bigl(K_{b,J}\cap V_{b,\ge a}\longrightarrow Q_{b,a}\bigr),
@@ -10326,14 +10326,14 @@ Let $m_{b,a}=\dim_k Q_{b,a}=\#\{i:c_{b,i}=a\}$.
 \label{thm:flag-opt149}
 There are constructible matrices $P_b\in\namedop{GL}_q(k)$
 satisfying \eqref{eq:flag149} with the following properties.
-For every $b$ and cap value $a$, exactly $z_{b,a}$ columns of $P_b$
-whose column labels have cap $a$ belong to some $K_{b,J}$.
+For every $b$ and degree bound $a$, exactly $z_{b,a}$ columns of $P_b$
+whose assigned degree bound is $a$ belong to some $K_{b,J}$.
 Each such column is assigned to one witnessing group $J$.
 The remaining columns complete a flag-preserving basis.
 
 For any flag-preserving constant basis, the number of its supported
-columns with cap label $a$ is at most $z_{b,a}$. Thus these maxima are
-attained simultaneously at all cap levels and at all cutoffs. In
+columns with assigned degree bound $a$ is at most $z_{b,a}$. Thus these maxima are
+attained simultaneously at all degree-bound levels and at all cutoffs. In
 particular the maximal coefficient volume represented by individually
 supported columns is
 \begin{equation}
@@ -10351,15 +10351,15 @@ and a witnessing $J$. A column-rank calculation on their concatenation
 selects $z_{b,a}$ independent images spanning $Z_{b,a}$. Complete them
 to a basis of $Q_{b,a}$ using standard coordinate images, and lift those
 extra images by the corresponding $e_i$. Put these lifted vectors in
-the column slots with cap $a$.
+the column slots with degree bound $a$.
 
 Every lifted vector lies in $V_{b,\ge a}$. On each associated quotient
 $Q_{b,a}$ the chosen images are a basis. The resulting constant matrix
 is therefore block triangular with invertible diagonal blocks, so it is
 invertible and flag preserving. This proves that the constructions at
-different cap levels do not compete for linear independence.
+different degree-bound levels do not compete for linear independence.
 
-Conversely, the images in $Q_{b,a}$ of the columns with cap $a$ of any
+Conversely, the images in $Q_{b,a}$ of the columns with degree bound $a$ of any
 flag-preserving invertible matrix are independent. Its supported
 columns lie in $Z_{b,a}$, and there can be at most $z_{b,a}$ of them.
 The completion used above has no additional supported column: its image
@@ -10406,11 +10406,11 @@ row and column elimination, including zero matrices, has the cited
 rank-profile bounds\cite[Section~4.2]{JPS149}; input reading handles
 rank-zero cases separately.
 
-Order the $q$ columns by nonincreasing cap before reducing a complement
+Order the $q$ columns by nonincreasing degree bound before reducing a complement
 row basis. In its reduced echelon form a nonpivot column $j$ gives the
 kernel vector $e_j-\sum_{i\ \mathrm{pivot}}R_{ij}e_i$. Only pivots
-preceding $j$ occur, so their caps are at least the cap of $j$. These
-vectors, restricted to free columns in any prefix of equal-cap groups,
+preceding $j$ occur, so their degree bounds are at least the degree bound of $j$. These
+vectors, restricted to free columns in any prefix of groups with equal degree bounds,
 are a basis of the kernel intersected with that prefix. Consequently
 one rank-profile calculation provides all the flag intersections and
 all their quotient images; independent eliminations for each cutoff
@@ -10478,7 +10478,7 @@ with only winning reference inverses constructed.
 \end{theorem}
 \begin{proof}
 The change $t_b=P_bv_b$ is bijective on $\mathcal H_s$ by
-Lemma~\ref{lem:flag-aut149}. Its inverse has exactly the same caps.
+Lemma~\ref{lem:flag-aut149}. Its inverse has exactly the same degree bounds.
 The selected supported columns of $C'_b-D_b$ vanish in every observed
 row, so the correction depends only on the $r_s$ remaining scalar
 coefficients. Theorem~\ref{thm:image147} constructs its exact block
@@ -10514,7 +10514,7 @@ bound. Multiplication by $P_b$ on the selected polynomial answer and
 its inverse or transpose operations cost $\widetilde O(q^3N)$ for all
 blocks. Hence the answer is returned in the original coefficient bases.
 All degree restrictions and every finite equation survive this change.
-Comparing the priced candidates with the general fallback proves
+Comparing these established cost bounds with that of the general algorithm proves
 \eqref{eq:flag-solver149}. Recognition and preparation are already
 charged, and $P_b$ does not depend on the cutoff.
 \end{proof}
@@ -10522,7 +10522,7 @@ charged, and $P_b$ does not depend on the cutoff.
 \begin{corollary}[Recognition and the unchanged universal exponent]
 \label{cor:flag-exponent149}
 For a specified partition, the condition $z_{b,a}=m_{b,a}$ for every
-block and cap level is equivalent to the existence of a constant
+block and degree-bound level is equivalent to the existence of a constant
 flag-preserving basis all of whose observed columns are supported in
 one group. It is deterministically recognizable with
 \eqref{eq:flag-cost149}. On that class the correction is zero, and a
@@ -10530,7 +10530,7 @@ bounded query costs $\widetilde O(q^{\omega+1}(w+1)^{\omega-1}N+q^3N)$.
 
 More generally, if all actual prime-node queries have
 $w+1=O(q^\alpha)$ and $\kappa_s+1=O(q^\beta)$ for fixed
-$\alpha,\beta\ge0$, the bottleneck exponent is at most
+$\alpha,\beta\ge0$, the dominant cost exponent is at most
 \[
  \tau=\min\{2\omega,\max(\omega+1+(\omega-1)\alpha,
                                       2+(\omega-1)\beta)\}.
@@ -10553,8 +10553,8 @@ mere equality of input and output dimensions has no such implication.
 \end{proof}
 
 \begin{remark}[The distinction from earlier normalization]
-The matrices $P_b$ may mix different cap levels in the direction allowed
-by \eqref{eq:flag149}; they need not be block diagonal on equal caps.
+The matrices $P_b$ may mix different degree-bound levels in the direction allowed
+by \eqref{eq:flag149}; they need not be block diagonal on equal degree bounds.
 They also need not be permutations, and they are not limited to a finite
 list of scalar weights. They act on the input only by a proved exact
 bijection. This optimization is nevertheless over constant
@@ -10571,7 +10571,7 @@ relation basis. The number of chosen row groups must now be included
 explicitly; constructing a polynomial kernel for every possible group
 is not free.
 
-For a single input block and each cap value $a$, put
+For a single input block and each degree bound $a$, put
 \[
  \mathcal K_{J,a}=\{v\in k[X]^q:C_{\overline J}v=0\pmod F,
                                   \ \deg v_i\le c_i-a\},
@@ -10595,7 +10595,7 @@ satisfying
  \qquad \deg (P^{-1})_{ij}\le c_i-c_j,
  \label{eq:poly-flag149}
 \end{equation}
-with exactly $z^{\rm pol}_a$ supported columns labelled by cap $a$,
+with exactly $z^{\rm pol}_a$ supported columns with assigned degree bound $a$,
 simultaneously for every $a$. No polynomial matrix satisfying
 \eqref{eq:poly-flag149} has more supported columns at any one grade.
 Its determinant is a nonzero constant. Both directions of the change
@@ -10625,7 +10625,7 @@ Popov coefficient volume is $O(q^2N)$.
 The predictable-degree identity shows that every member of
 $\mathcal K_{J,a}$ is a sum $\sum_j f_jb_j$ with
 $\deg f_j+\gamma_j\le-a$. If $\gamma_j<-a$, each coordinate of
-$b_j$ with cap $a$ is identically zero, since its degree is at most
+$b_j$ with degree bound $a$ is identically zero, since its degree is at most
 $a+\gamma_j<0$. If $\gamma_j=-a$, the multiplier $f_j$ is constant.
 Rows with $\gamma_j>-a$ cannot occur. Therefore
 \begin{equation}
@@ -10634,13 +10634,13 @@ Rows with $\gamma_j>-a$ cannot occur. Therefore
  \label{eq:grade-read149}
 \end{equation}
 One reduced basis gives all the required grades, without a separate
-bounded solve for each cap value.
+bounded solve for each degree bound.
 
 Select independent quotient images from all groups and lift them by
 the corresponding $b_j$, exactly as in Theorem~\ref{thm:flag-opt149}.
-Complete each cap-grade quotient with standard constant coordinate
+Complete each graded quotient for the degree filtration with standard constant coordinate
 vectors. The resulting $P$ satisfies the first bound in
-\eqref{eq:poly-flag149}. Ordered by cap, it is block triangular;
+\eqref{eq:poly-flag149}. Ordered by degree bound, it is block triangular;
 its diagonal blocks are the selected invertible constant matrices.
 Hence its determinant is a nonzero constant. Block triangular
 inversion gives the second degree bound: along any product contributing
@@ -10703,7 +10703,7 @@ This last correction-rank hypothesis is not proved universally.
 The proof of Theorem~\ref{thm:flag-solver149} applies to the new
 polynomially transformed blocks. A supported column has zero correction
 for all its permitted polynomial multiples, and the residual image
-compression prices all other columns. Multiplication by $P_b$ or its
+compression accounts for all other columns. Multiplication by $P_b$ or its
 inverse on selected polynomial vectors and their transposes fits
 $\widetilde O(q^3N)$, as follows by polynomial matrix-vector products
 and the already proved degree bounds. Such products are not reduced
@@ -10722,7 +10722,7 @@ uniform rank hypothesis.
 \end{proof}
 
 \begin{remark}[A remaining regime is identified exactly]
-If all caps within a block coincide, every polynomial matrix satisfying
+If all degree bounds within a block coincide, every polynomial matrix satisfying
 \eqref{eq:poly-flag149} is constant. The polynomial and constant
 optimizations are then identical on that block, not merely comparable
 by a cost bound. In particular this extension does not by itself solve
@@ -10749,7 +10749,7 @@ primitive $q$th root $\zeta$, $\namedop{char}k\ne q$, and
 $F\in k[X]$ is monic, split, square-free, of degree $N=q$.
 Set $h=(q-1)/2$, $S=k[X]/F$, and let $J$ be the matrix with
 $Je_i=e_{i-1}$ for $i>0$ and $Je_0=0$. A balanced coefficient block
-has equal caps $h$. Its polynomial curve action and normalized frame
+has equal degree bounds $h$. Its polynomial curve action and normalized frame
 satisfy
 \[
  M(X)=XA+B,\qquad M^q=F I_q,\qquad
@@ -10814,7 +10814,7 @@ Suppose that each of the blocks $b=1,\ldots,q-1$ has the balanced
 ideal-action data above. Work at any cutoff at which its constant
 parameter vectors are permitted; in particular cutoff $s=1$ has
 length $h$ in every such coordinate. Make any polynomial input changes
-$P_b$ that preserve the equal caps in both directions, and any
+$P_b$ that preserve the equal degree bounds in both directions, and any
 block-diagonal output normalizations $T_b$ in the full finite-kernel
 stabilizer of Theorem~\ref{thm:stabilizer147}.
 Write $\widetilde C_b=T_b C_b P_b$.
@@ -10890,7 +10890,7 @@ factorization. Consequently no such compression evades it.
 \label{cor:cost-obstruction151}
 Consider the reference family and the complete score used in
 Theorem~\ref{thm:tree-solver148}, enlarged to \emph{all} row partitions,
-all cap-admissible polynomial input changes, all finite-kernel
+all polynomial input changes preserving the degree bounds, all finite-kernel
 stabilizer normalizations, arbitrary polynomial block entries, and an
 optimal scalar correction factorization. Denote the actual correction
 rank by $\rho$. Its score is
@@ -10905,7 +10905,7 @@ On the balanced data of Theorem~\ref{thm:global-correction151},
  c_\omega=\min\{2^{-\omega},3^{1-\omega}\}>0.}
  \tag{151.3}\label{eq:cost-obstruction151}
 \]
-Thus taking the minimum with the old $q^{2\omega}N$ fallback, or
+Thus taking the minimum with the old $q^{2\omega}N$ bound for the general method, or
 optimizing the partitions and transformations, cannot give a smaller
 power of $q$ through this score. Extra selection costs are nonnegative
 and cannot alter this conclusion.
@@ -10927,10 +10927,10 @@ In addition to the hypotheses above, use the explicit implementation
 that either (i) forms the thin full-vector correction arrays of the
 projected update algorithm, or (ii) constructs the full dense-column
 Popov graph basis for each chosen reference group. If all the
-nonzero blocks have caps $h$ and block zero has caps $0,1,\ldots,q-1$,
+nonzero blocks have degree bounds $h$ and block zero has degree bounds $0,1,\ldots,q-1$,
 then at cutoff $s=1$ this implementation must write
 $\Omega(q^4N)$ coefficient-field entries on the balanced family.
-The assertion includes the existing explicit general-basis fallback.
+The assertion includes the existing explicit general method using a basis.
 It does not apply to a different implementation that never forms these
 objects.
 \end{proposition}
@@ -10943,7 +10943,7 @@ $V^{\mathsf T}(I-GA_D)$ as an $r\times n$ scalar array, before its
 rank-profile reduction. Merely writing that prescribed array takes
 at least $rn=\Omega(q^5)=\Omega(q^4N)$ entries, whether or not it
 subsequently proves to have smaller rank. If that branch is abandoned
-in favour of the existing explicit fallback, the latter representation
+in favour of the existing explicit general method, the latter representation
 has the same obstruction described below.
 
 If $w_*>q/2$, the highest group has
@@ -11047,7 +11047,7 @@ the bundle $\pi_*\mathcal H_b$ has degree $-qh$. The absence of sections
 of its twist by $h-1$ makes all its splitting degrees at most $-h$;
 the degree sum makes them exactly $-h$. Twisting by $(q-1)R$, which
 is linearly equivalent to $(q-1)I_\infty$, gives $\mathcal O(h)^q$.
-The zeroth coefficient block has the usual caps $0,1,\ldots,q-1$.
+The zeroth coefficient block has the usual degree bounds $0,1,\ldots,q-1$.
 The standard cyclic coefficient description of the endomorphism order,
 as used in the retained norm construction, gives these very line bundles.
 Since $\pi_*\mathcal L$ is trivial, its endomorphism bundle is trivial
@@ -11100,7 +11100,7 @@ family. An implementation using implicit intermediate maps, a different
 reference class, a different elimination organization, or a proved
 restriction on mandatory histories is not ruled out. Such a change would
 require a new complete complexity argument rather than the already
-proved score. Accordingly the broad research label I002 is not declared
+proved score. Accordingly the broad research topic I002 is not declared
 impossible; its explicit reference--correction specialization is closed
 as a route to a uniform subquartic bound on the full promised norm class.
 No universal exponent below $19/2+\varepsilon$ follows from this negative
@@ -11212,7 +11212,7 @@ with alternating matrices
 \end{equation}
 One may choose $H$ as $q$ identical copies of a $q\times q$
 linear pencil representing multiplication on $\pi_*\mathcal L$.
-These are size and existence statements, not a cheap construction of
+These are size and existence statements, not a low-cost construction of
 that pencil or its embedding in the supplied norm coordinates.
 \end{theorem}
 \begin{proof}
@@ -11277,7 +11277,7 @@ This is a lower bound for that specified output, including its zero
 positions; it is not a lower bound for every representation of the
 mathematical subspace. In particular the linear matrix in
 \eqref{eq:linear152} has only $O(q^4)$ constant coefficients.
-The theorem does not price its construction or the map back to the
+The theorem accounts neither for its construction cost nor for the cost of the map back to the
 original coordinates, and its mere existence is not an alternative
 solver.
 \end{proof}
@@ -11721,7 +11721,7 @@ $\mathcal K=k[B]b$. If $b=Bz$ for some $z\in\mathcal K$,
 every generator $B^jb$ would lie in $B\mathcal K$. Then
 $B\mathcal K=\mathcal K$, contradicting singularity on that
 finite-dimensional space. This proves exactly the scoped failure
-statement, which the algorithm passes to its fallback rather than
+statement, which the algorithm passes to its general method rather than
 reporting as original inconsistency.
 \end{proof}
 
@@ -11844,7 +11844,7 @@ It proves neither a small recurrence degree for all norm targets nor a
 comparison of the two parameters in the other direction.
 \end{remark}
 
-\subsection{A complete norm alternative with a priced failure branch}
+\subsection{A complete norm alternative with a cost bound for the failure branch}
 \label{subsec:global-krylov150}
 
 \begin{theorem}[Selected affine iteration in the global rank reduction]
@@ -11855,7 +11855,7 @@ Theorem~\ref{thm:rank-halving128}, not a homogeneous zero-kernel search.
 At each of its always-consistent affine requests, construct the maps of
 Proposition~\ref{prop:border-cost150}, run the fixed schedule of
 Proposition~\ref{prop:pool150}, and retain the complete general affine
-solver as fallback. If $d_{\max}$ is the largest qualifying degree
+solver as the general alternative. If $d_{\max}$ is the largest qualifying degree
 on the resulting actual sequence of requests, use $d_{\max}=\infty$
 when a request has no qualifying reference. A complete rank-one global
 section, including reconstruction and the final bounded divisor move,
@@ -11876,7 +11876,7 @@ of the same prepared order. The $r+1\le q+1$ infinity equations
 annihilate one chosen nonzero corner vector and set the corner trace
 to one. The retained geometric lemma proves their consistency in every
 characteristic. A returned vector is checked against every finite
-congruence and every boundary equation, with all original input caps.
+congruence and every boundary equation, with all original input degree bounds.
 The rank-halving theorem then produces two nonzero complementary global
 projectors and selects one of rank at most $\lfloor r/2\rfloor$.
 No favorable corank, Jordan block or scalar characteristic-polynomial
@@ -11886,7 +11886,7 @@ The actual input and output dimensions are $O(q^2N)$. Completed
 reference and actual-map applications cost $\widetilde O(q^3N)$.
 The full-vector theorem therefore gives the second expression inside
 the minimum in \eqref{eq:complete-krylov150}. All possible children
-form a fixed finite family, priced by the matched schedule. There are
+form a fixed finite family, included in the cost analysis of the corresponding schedule. There are
 only $O(\log(q+1))$ affine requests; constructing their boundary data
 and four reference-kernel vectors each time fits the first two terms
 up to logarithms. Finite graph bases can be shared. The inherited
@@ -11906,9 +11906,9 @@ that quantity because
 If no reference succeeds before the cutoff, use the previously proved
 general affine solver, with all its formation and coefficient costs.
 If the least qualifying degree exceeds the cutoff, the application
-term at that degree is at least a fixed multiple of the fallback
+term at that degree is at least a fixed multiple of the cost of the general method
 bound. If there is no qualifying reference it is interpreted as infinite.
-Hence both successful and fallback branches satisfy the minimum bound.
+Hence both successful runs and runs using the general method satisfy the minimum bound.
 The iteration is not used to certify absence of a homogeneous kernel.
 
 Every vector is represented by its permitted coefficients; degree
@@ -11916,12 +11916,12 @@ restrictions are not tested only after solving an unrestricted quotient.
 On the iterative branch the stored Krylov vectors have
 $O(q^2N(D+1))$ coefficients. At the limiting cutoff $D\asymp q^{3/2}$
 this is $O(q^{7/2}N)$, besides the smaller prepared data. This is not a
-storage bound for the retained fallback. Sequential coefficient movement
+storage bound for the retained general method. Sequential coefficient movement
 and transposed circuits have already been included. Over the simultaneous
 coefficient algebra a nonuniform pivot or nonuniform nonzero recurrence
 constant gives the usual proper factor; otherwise the field proof applies
 in every component. The construction is therefore deterministic and
-complete, including its explicitly priced failure branch.
+complete, including its failure branch with a proved cost bound.
 \end{proof}
 
 \begin{corollary}[The parameter still needed for a universal exponent]
@@ -11933,7 +11933,7 @@ Then the complete factoring bound supplied by this alternative is
 \[
  O_\epsilon\bigl(B^{\max\{17/2,\,8+\theta\}+\epsilon}\bigr).
 \]
-For example, $\theta=3/4$ gives bottleneck exponent $15/4$ and
+For example, $\theta=3/4$ gives dominant cost exponent $15/4$ and
 factoring exponent $35/4+\epsilon$. These are additional hypotheses
 on the actual requests, not properties proved universally here.
 The retained unrestricted bound remains $19/2+\epsilon$.
@@ -11961,8 +11961,8 @@ functionals, transpose identities, minimal vector polynomials, all original
 residual equations, and global reconstructed projector identities.
 Seven smooth supplied-point Kummer orders with central targets $H^q$
 complete eight trace-normalized requests: four are solved by the iteration
-and four retain the general fallback at the fixed test cutoff.
-One successful repair produces rank two and is followed by a fallback.
+and four use the general algorithm at the fixed test cutoff.
+One successful repair produces rank two and is followed by the general method.
 Every run ends with a rank-one global projector; exact polynomial norm
 identities and unused-fibre checks are recorded separately.
 
@@ -12183,7 +12183,7 @@ selected vectors give the asserted additional storage. This bound does
 not claim that dense elimination has no workspace.
 \end{proof}
 
-\begin{corollary}[A complete bounded norm solve with a priced cutoff]
+\begin{corollary}[A complete bounded norm solve with a cost bound for the cutoff]
 \label{cor:norm153}
 Retain the explicit coefficient preparation, scalar roots and
 trace-normalized rank reduction of this paper. For one complete affine
@@ -12196,7 +12196,7 @@ $\widetilde O(q^3N)$, and their preparation is within
 $\widetilde O(q^{\omega+1}N+q^3N)$.
 
 For $V$ as in Proposition~\ref{prop:cost153}, the complete query,
-with a deterministic cutoff and the established general fallback,
+with a deterministic cutoff and the established general algorithm,
 has cost
 \begin{equation}
  \boxed{\widetilde O\left(q^{\omega+1}N+q^3N+
@@ -12220,7 +12220,7 @@ are formed. A redundant-row deletion retains an exact linear
 consequence, not a discarded constraint. Transposes are supplied by
 transposing the same polynomial and fixed boundary circuits, as in
 \cite{BostanLecerfSchost145}. The stated identity reference and its
-boundary completion are the already priced constructions; the boundary
+boundary completion are the constructions included in the preceding cost bound; the boundary
 has $O(q)$ rows, so this completion fits their preparation allowance.
 
 Use a cumulative budget
@@ -12243,9 +12243,9 @@ solver is never more expensive, up to logarithms, than the old allowance.
 
 If the cutoff is reached without an answer, the unbudgeted run has
 $V>Q$. Hence $q^3N(V+1)$ is at least a fixed positive multiple of
-$q^{2\omega}N$. The full fallback cost then also satisfies the
+$q^{2\omega}N$. The full cost of the general method then also satisfies the
 minimum in \eqref{eq:norm153}. This proves the claimed bound in both
-branches; no unpriced recognition of a successful run is needed.
+branches; no unaccounted-for recognition of a successful run is needed.
 All rank-profile pivots over a simultaneous coefficient algebra use
 the inherited exact unit tests. A nonuniform zero or nonunit yields
 an early proper factor; otherwise the field proof applies to every
@@ -12260,8 +12260,8 @@ been constructed within the preceding preparation bound. Let $V_*$ be
 the least unbudgeted generated-vector count among their deterministic
 runs. There is an algorithm satisfying \eqref{eq:norm153} with $V_*$
 in place of $V$, up to a constant depending on the list size. The list
-may include both the identity reference and the priced polynomially
-weighted monomial reference. No winning reference is supplied.
+may include both the identity reference and the polynomially weighted monomial reference
+with its established cost bound. No reference is supplied with a guarantee of success.
 \end{corollary}
 \begin{proof}
 At cumulative budgets $1,2,4,\ldots$, capped at $Q$, run the bounded
@@ -12270,11 +12270,11 @@ Stop at the first verified solution or inconsistency certificate. At
 any nonfinal budget the total cost of all earlier stages is bounded by
 its geometric cost sum. If some run succeeds within budget $Q$, the
 first successful doubling budget is less than $2(V_*+1)$, or is the
-smaller final cap. All losing attempts are therefore charged within
+smaller final degree bound. All unsuccessful attempts are therefore charged within
 the same bound. If no run succeeds, each has unbudgeted count greater
-than $Q$, and the fallback argument in Corollary~\ref{cor:norm153}
+than $Q$, and the argument for the general method in Corollary~\ref{cor:norm153}
 applies. Transposes and representation construction are not supplied
-for free: only the previously priced finite list is used. The finite
+without accounting for its cost: only the finite list included in the cost analysis is used. The finite
 unit tests and full-system answer checks are unchanged.
 \end{proof}
 
@@ -12307,7 +12307,7 @@ The trace-normalized construction requires only complete affine
 solves, and its consistency was proved independently of the current
 iteration. Its projector interpolation and norm extraction costs remain
 unchanged. Sum \eqref{eq:norm153} over the logarithmically many
-queries, with the maximum $V$ as upper bound. The general fallback
+queries, with the maximum $V$ as upper bound. The general algorithm
 supplies any query exceeding the cutoff. Consequently no qualifying
 singular section or short recurrence is assumed for correctness.
 
@@ -12356,7 +12356,7 @@ algorithm, not lower bounds for alternative algorithms or for factoring.
 \paragraph{Current literature and scope.}
 The deterministic structured theorem of
 Khichane--Neiger~\cite{KhichaneNeiger109} continues to justify the
-complete fallback at its explicit-generator cost. The selected Hermite
+complete general method at its explicit-generator cost. The selected Hermite
 submatrix algorithms of Berthomieu--Neiger--Passe~\cite{HNF153}
 use randomized choices; their probability hypotheses are not silently
 removed. Spaenlehauer's elliptic-curve reduction~\cite{Elliptic153}
@@ -12558,14 +12558,14 @@ reference from the preceding sections. Let $\eta$ be the independent
 image count of the unrestricted run in Theorem~\ref{thm:image154} for
 one such query. For any fixed admissible rational
 $2<\omega\le5/2$, there is a deterministic implementation, including
-its general fallback, with coefficient-field cost
+its general algorithm, with coefficient-field cost
 \begin{equation}
  \widetilde O\left(q^{\omega+1}N+q^3N+
  \min\left\{q^{2\omega}N,
  q^3N(\eta+1)+q^2N(\eta+1)^2\right\}\right).
  \label{eq:norm-image154}
 \end{equation}
-Every finite equation, degree cap, and affine boundary condition is
+Every finite equation, degree bound, and affine boundary condition is
 retained. Scalar-root costs keep their separate previously proved
 charges. The construction returns either an early factor in the
 simultaneous algebra or the required selected affine answer.
@@ -12576,7 +12576,7 @@ rows, has $m+n=O(q^2N)$. Its applications and transpose cost
 $\widetilde O(q^3N)$. The already constructed fixed references have
 preparation cost $\widetilde O(q^{\omega+1}N+q^3N)$, and their full-vector
 applications fit $\widetilde O(q^3N)$. No larger arbitrary reference
-family or unpriced inverse is assumed. Theorem~\ref{thm:image154}
+family or inverse whose computation cost has not been accounted for is assumed. Theorem~\ref{thm:image154}
 therefore gives the second cost in the minimum.
 
 Run this alternative with image cutoff
@@ -12635,7 +12635,7 @@ $17/2$ allowance; composite nodes keep the previously proved smaller
 bound. Balanced recursion and $\omega\downarrow9/4$ with a fixed
 arbitrarily small loss give \eqref{eq:image-exponent154}.
 The algorithm never presumes this restriction: it computes the images
-and has the explicitly priced fallback. Proposition~\ref{prop:image-saturation154}
+and includes the alternative algorithm with its explicit cost bound. Proposition~\ref{prop:image-saturation154}
 shows that finite termination and preservation of independent vectors,
 by themselves, cannot establish the restriction even for arbitrary
 invertible linear systems. It makes no lower-bound claim for the
@@ -12944,7 +12944,7 @@ that preprocessing parameter is supplied by the abstract, so it is not
 substituted into the present universal theorem.
 
 The retained structured theorem of Khichane and Neiger\cite{KN155}
-still prices the displacement rank and the two scalar dimensions.
+still accounts for the displacement rank and the two scalar dimensions.
 Neither the exact query theorem nor any of these applicability checks
 changes that bound for the current fully active system. Thus the
 complete universal exponent retained in this manuscript is still
@@ -13042,7 +13042,7 @@ commutative-ring statement is not asserted for matrix rings.
 \end{proof}
 One precise way to continue I037 is to use the coordinates $X,Y$ above
 rather than all $q^2$ local entries.  After substitution, the original
-finite conditions and degree caps become coupled polynomial conditions
+finite conditions and degree bounds become coupled polynomial conditions
 of degree at most three in those series, not a linear system of rank
 $2(q-1)$.  Solving them globally at the proposed cost remains unproved.
 Local dimension alone cannot justify replacing the complete linear-solver
@@ -13140,7 +13140,7 @@ consistency, and all dimension assertions in every characteristic.
 Pre-eliminating these equations can be useful in an implementation, but
 removing $O(q)$ boundary scalars alone does not make a fully active
 $q^2$-coordinate polynomial problem subquadratic.  Equations at finite
-places and every individual degree cap are still required.
+places and every individual degree bound are still required.
 
 \subsection{Verification scope and remaining complexity after routes 31--40}
 \label{subsec:scope140}
@@ -13155,8 +13155,8 @@ The most concrete additional representation is
 Theorem~\ref{thm:matrix-factor140}.  It gives every conjugate prefix of a
 supplied graph ideal a two-by-two matrix factorization while retaining its
 exact growing colength.  The factored construction of
-Corollary~\ref{cor:mf-circuit140} is priced.  It does not replace an arbitrary
-ideal by a graph ideal, does not assert cheap expansion of every polynomial
+Corollary~\ref{cor:mf-circuit140} has an explicit cost bound. It does not replace an arbitrary
+ideal by a graph ideal, does not assert low-cost expansion of every polynomial
 coefficient, and does not remove the original degree-filtered global
 compatibility problem.  Likewise, the $2(q-1)$ coordinates in
 Theorem~\ref{thm:projector-chart140} are local nonlinear coordinates, not
@@ -13186,7 +13186,7 @@ budgets rather than achieved bounds.
 
 \subsection{Scope of the new bounded computations}
 \label{subsec:scope138}
-A counterexample below invalidates only the shortcut stated beside it. In particular the symbolic diagonal weighting above
+A counterexample below invalidates only the proposed simplification it addresses. In particular the symbolic diagonal weighting above
 repairs the unweighted normal-equation failure, and the bivariate
 presentation has been strengthened from a sparse multi-generator
 resolution to an alternative two-generator complete intersection.
@@ -13517,7 +13517,7 @@ retains the existing bound $\widetilde O(q^{2\omega}N)$.
 
 \subsection{A direct test of preservation under elimination}
 \label{subsec:schur131}
-A possible shortcut would keep the original Fourier-block description
+One possible simplification would keep the original Fourier-block description
 through scalar elimination. The next calculation states precisely why
 that particular closure assertion is false. It is not a lower bound
 for arbitrary structured solvers or for norm equations.
@@ -13527,7 +13527,7 @@ for arbitrary structured solvers or for norm equations.
 Let $q\ge3$ be prime, $k$ contain an element $\zeta$ of order $q$,
 and $\namedop{char}k\ne q$. There are invertible constant blocks
 $C_b$, the split square-free modulus $F=X^q-1$, and equal coordinate
-caps zero, for which one nonzero scalar pivot destroys the relation
+degree bounds zero, for which one nonzero scalar pivot destroys the relation
 \[
  A_{(2,1,k),(b,i,0)}=
              \zeta^b A_{(2,0,k),(b,i,0)}
@@ -13899,14 +13899,14 @@ Theorem~\ref{thm:prefix121}, Lemma~\ref{lem:branch-data121} and
 Theorem~\ref{thm:coefficient121}; the uniform-member and branch-generator
 constructions are Lemmas~\ref{lem:uniform-member121} and
 \ref{lem:branch-generator122}. The global evaluation and complete
-fallback are Lemma~\ref{lem:parabolic116} and
+general alternative are Lemma~\ref{lem:parabolic116} and
 Theorem~\ref{thm:direct116}. The baseline construction file has now been recovered exactly;
 these references identify the inherited proofs rather than new proofs
 of those foundations.
 
 
 The following constructions retain every finite condition and every infinity
-cap.  They improve the cost of applying a complete query and of processing its
+degree bound.  They improve the cost of applying a complete query and of processing its
 Krylov sequences.  They do not assert a uniform bound for the number of vectors
 needed to solve the query.
 
@@ -13939,7 +13939,7 @@ and $\alpha_b$ is uniform.  In particular $q\mid D_b$.  Successive principal
 corrections have short uniform numerator and denominator.  We assume the
 large-field branch: all distinct candidate scalars and nonbranch interpolation
 points requested below exist in $k$.  Local branch units and the interpolation
-grids with their specified roots are explicit, separately priced inputs.  These are
+grids with their specified roots are explicit inputs whose costs are accounted for separately.  These are
 explicit input hypotheses for this section, not free operations inferred from
 the mere existence of the ideals.
 
@@ -14039,12 +14039,12 @@ and set
  H_b=w(l_b)+s_*-D_b/q,\qquad
  \deg u_{bi}\le H_b-s-id.
 \]
-A negative cap means that coordinate is zero.  In these coordinates the full
+A negative degree bound means that coordinate is zero.  In these coordinates the full
 bounded-section query, including finite membership, ramified equations and
 its affine infinity conditions, has source and target lengths
 $\widetilde O(q^2N)$.  Its map and transpose apply in
 $\widetilde O(q^2N)$ after
-$\widetilde O(q^{\omega+1}N+q^3N)$ preparation and the separately priced
+$\widetilde O(q^{\omega+1}N+q^3N)$ preparation and the separate cost of the
 scalar roots.  A selected answer transports to the original basis within the
 same preparation-scale bound.
 \end{theorem}
@@ -14088,7 +14088,7 @@ For an integral basis matrix $B_b$ of $C_b$, the original parameter vector is
 $B_b^{\mathsf T}J_*\namedop{coord}(u_b/l_b)$, where $J_*$ is the
 antidiagonal coefficient pairing.  Membership proves that this is
 polynomial; the equality of infinity norms proves exactly the original
-coordinate caps.  Bounded series computation and one matrix-vector product
+coordinate degree bounds.  Bounded series computation and one matrix-vector product
 cost $\widetilde O(q^2N)$ per block.  This is paid once for a selected answer,
 not on every application.  The existing extraction and divisor transport
 then apply.  Over simultaneous split coefficient algebras all scalar
@@ -14097,7 +14097,7 @@ inversions retain the existing unit-test/early-factor alternative.
 
 \begin{proposition}[Eliminating branch and boundary variables]
 \label{v156:t1:eliminate}
-The branch generators may be chosen so that every cap $h_{bi}=H_b-id$ at
+The branch generators may be chosen so that every degree bound $h_{bi}=H_b-id$ at
 $s=0$ is at least $N$.  Then all branch equations and any consistent set of
 at most $q+1$ affine infinity rows admit an injective affine parametrization
 whose map and transpose cost $\widetilde O(q^2N)$.  The remaining equation
@@ -14107,7 +14107,7 @@ Theorem~\ref{v156:t1:complete-map}.
 \begin{proof}
 Choose a branch-jet lift of weight at most $\gamma_{\max}+N-1$ and add
 $F$ times a uniform ideal member of order $\gamma_{\max}$.
-Since $\gamma_{\max}\ge D_b/q$, all stated caps are at least $N$.
+Since $\gamma_{\max}\ge D_b/q$, all stated degree bounds are at least $N$.
 Write uniquely
 \[
  u_{bi}=r_{bi}+Fv_{bi},\qquad
@@ -14207,7 +14207,7 @@ additional unrecorded branch condition.
 \end{proposition}
 \begin{proof}
 The divisor of $K_b$ has degree $q\gamma_b-D_b=qG_0$; the prescribed jets
-make it a unit at every branch.  Put $v_b=f_bu_b$.  The infinity cap becomes
+make it a unit at every branch.  Put $v_b=f_bu_b$.  The degree bound at infinity becomes
 the common bound $w(v_b)\le H-s$, and membership is $v_b\in K_b$.
 The prescribed entire jets make $v_b\bmod Y^q$ precisely the normalized
 branch block.  For $y_j=\sum_b\zeta^{bj}v_b$, the old Fourier conditions say
@@ -14282,8 +14282,8 @@ one lifts to bounded $s,t$.
 
 Set $p=fs$, $r=ft$; both lie in $fC^{-1}$ and satisfy
 $fp+gr=f$.  In its short weighted basis, predictable degree gives individual
-caps $O(N)$.  Compute a shifted polynomial relation basis for this equality,
-using a scalar homogenizing coordinate of cap zero and monic moduli $X^M$
+degree bounds $O(N)$.  Compute a shifted polynomial relation basis for this equality,
+using a scalar homogenizing coordinate of degree at most zero and monic moduli $X^M$
 strictly beyond every permitted product degree.  There are $O(q)$ rows and
 variables and total modulus degree $O(qN)$.  Pad with forbidden zero-image
 coordinates if needed to keep the number of variables at least $q$.
@@ -14338,10 +14338,10 @@ are $z_b$.  This proves the generalized-inverse identity.  Short uniform
 denominators, bounded polynomial parts, Fourier transforms and exact monic
 divisions give the asserted application and transpose costs.
 The truncation formula is immediate from $\mathcal D J=1$ on the image.
-It explicitly retains the infinity-cap obstruction.
+It explicitly retains the obstruction from the degree bound at infinity.
 \end{proof}
 
-\subsubsection{Certified recurrence processing and the complete ledger}
+\subsubsection{Certified recurrence processing and the complete cost accounting}
 \label{v156:t1:recurrence}
 
 \begin{theorem}[All-coordinate minimal recurrence]
@@ -14374,7 +14374,7 @@ recurrence satisfies the true monic order-$d$ recurrence and starts with
 $2D-e\ge d$ zeros.  It therefore vanishes forever, without any condition on
 the constant coefficient.  Each selected scalar minimum is the infinite
 minimum, and their LCM is exactly the vector minimum.  If $d>D$, no candidate
-of degree at most $D$ passes verification.  Coordinate scans, capped LCMs
+of degree at most $D$ passes verification.  Coordinate scans, degree-bounded LCMs
 and the vector check cost $\widetilde O(mD)$.  Doubling $D$ gives the theorem.
 \end{proof}
 
@@ -14391,7 +14391,7 @@ trials and all repairs.  A complete deterministic norm alternative has cost
  \min\{q^{2\omega}N,q^2N(1+V)\}\right),
  \tag{\ref{v156:t1:repair-cost}.1}
 \]
-plus the separately priced scalar roots.  The count belongs to this new
+plus the separate cost of the scalar roots.  The count belongs to this new
 query; it is not the count of an old-basis or corner query.
 \end{theorem}
 \begin{proof}
@@ -14452,16 +14452,16 @@ Neither the per-target nor the aggregate condition has been proved here.
 \end{corollary}
 \begin{proof}
 A coefficient operation in $k_t[T]/F$ costs
-$\widetilde O(Nd_tL)$ bits.  Multiply the complete ledger by this cost and
+$\widetilde O(Nd_tL)$ bits.  Multiply the full operation count by this per-operation cost and
 sum targets; the existing bound is $\sum_td_t=O(qN^2)$.
 The variable term is then at most
 $\widetilde O(q^{3+\alpha}N^4L)$ and the fixed term at most
 $\widetilde O((q^{\omega+2}+q^4)N^4L)$.
-Use $q\le N$, the old fallback, and the established balanced recursion.
+Use $q\le N$, the old general method, and the established balanced recursion.
 The table and retained other stages supply the exponent eight.
 A prime node has $N=q$, yielding the stated aggregate target directly.
-A prime-node-only theorem must additionally retain the verified composite
-and other-stage ledger of the chosen baseline; the conservative formulation
+A prime-node-only theorem must additionally retain the verified cost bounds for composite degrees
+and for the other stages of the chosen baseline; the conservative formulation
 uses $17/2$ in place of $33/4$ when that is the available bound.
 \end{proof}
 
@@ -14492,7 +14492,7 @@ The stated changes preserve the short domain and the last-row filtration.
 \begin{proposition}[Whole-correction rank for balanced references]
 \label{v156:t1:rank-obstruction}
 In the simultaneously balanced prime-node family $N=q$, let nonzero blocks
-have common cap $(q-1)/2$ and the ramification hypothesis of
+have a common degree bound $(q-1)/2$ and the ramification hypothesis of
 Lemma~\ref{v156:t1:jets} with $d=1$.  A row-group reference using at most
 $w+1$ assigned columns per group of size at most $w$ has, at cutoff one,
 whole bounded correction rank at least
@@ -14582,7 +14582,7 @@ algorithm either factors completely or correctly detects failure, in
  \widetilde O(n^2L^2+n^\omega L)
 \]
 bits.  Thus an appropriately supplied instance-dependent list gives a
-$B^{\omega+\epsilon}$ benchmark.  No uniformly cheap construction of the
+$B^{\omega+\epsilon}$ benchmark.  No uniformly low-cost construction of the
 list is asserted.
 \end{theorem}
 \begin{proof}
@@ -14941,8 +14941,8 @@ bound.  Assembling the reduced relation matrix costs
 \(\widetilde O(qMD+q^2)\).
 
 Finally apply Lemma~\ref{v156:t2:uniform-compression}.
-Its cost, the simultaneous stage, and the determinant/contraction
-stage are bounded by \eqref{v156:t2:batch-cost} when \(D=O(qN)\).
+For \(D=O(qN)\), \eqref{v156:t2:batch-cost} bounds the cost of this lemma,
+the simultaneous stage, and the determinant and contraction computations.
 This proves the sum and the principal-equivalent small class
 representative, without a scalar sampling grid.
 \end{proof}
@@ -14951,7 +14951,7 @@ representative, without a scalar sampling grid.
 \label{v156:t2:condensation}
 
 Put \(T=O[Z]/(Z^q-Y^q)\), with \(w(Z)=d\), and \(h=H-1\).
-The common-cap chart identifies the lower homogeneous map with
+The chart with a common degree bound identifies the lower homogeneous map with
 \[
  A:T_{\le h}\longrightarrow E=\bigoplus_{b<q}O/K_b,\qquad
  P\longmapsto\bigl(P(X,Y,\zeta^bY)\bmod K_b\bigr)_b,
@@ -14989,15 +14989,15 @@ rank is exactly
 Write \(P=\sum_bu_bn_b(Z)\), where
 \(n_b=\prod_{a<b}(Z-\zeta^aY)\) and
 \(w(u_b)\le h-bd\).  Monic triangular conversion preserves these
-caps.  Divide each output by the unit \(n_b(\zeta^bY)\).
+degree bounds.  Divide each output by the unit \(n_b(\zeta^bY)\).
 The diagonal block becomes reduction modulo \(K_b\).
 Popov division separates the bounded input into standard monomials
-inside the cap and capped ideal multiples; the latter have
+within the degree bound and ideal multiples that obey the bound; the latter have
 \(\sum_i(c_{bi}-bd)_+\) parameters.  Standard quotient monomials
-outside the cap number \(\sum_i(bd-c_{bi})_+\).
+that exceed the degree bound number \(\sum_i(bd-c_{bi})_+\).
 Their totals agree by summing \(c_{bi}-bd\).
 
-Let \(S\) include the within-cap standard inputs, \(R\) select their
+Let \(S\) include the standard inputs within the degree bounds, \(R\) select their
 output coordinates, and \(L=RAS\).  The matrix \(L\) is unit lower
 triangular.  Thus
 \(G_*=SL^{-1}R\) satisfies \((AG_*)^2=AG_*\).
@@ -15059,7 +15059,7 @@ On \(W_b=O_{\le\ell_b-1}\) it equals \(s_bv\), giving the retraction
        \bigl(v-s_b^{-1}\namedop{pol}(s_bv)\bigr).
  \]
 Normalized infinity series compute it in \(\widetilde O(qN)\).
-The Newton embedding of the \(W_b\)'s is within every required cap.
+The Newton embedding of the \(W_b\)'s is within all required degree bounds.
 Apply the retractions after the inverse diagonal Newton scalings;
 the resulting triangular map has identity diagonal.  Its inverse
 therefore gives an idempotent product of rank
@@ -15077,7 +15077,7 @@ In the retained-image method, applications now cost
 \(\widetilde O(q^2N)\), while echelon operations on vectors of length
 \(\widetilde O(q^2N)\) cost \(O(q^2N(\eta+1)^2)\).
 Stop at \(q^{\omega-1}\) independent images and invoke the original
-complete solver if needed; the work spent then pays for that fallback.
+complete solver if needed; the work spent then accounts for the cost of that general method.
 This proves \eqref{v156:t2:image-cost}.  The prime-node outer multiplier
 is \(q^4L\); for \(\eta=O(q^\alpha)\) it contributes
 \(q^{7+2\alpha}L\), with the stated conservative non-norm floor.
@@ -15180,7 +15180,7 @@ and \(\beta\in k^*\) satisfy
 Then \(\Delta\in\mu_q\).
 If roots \(R^q=U\) are available, the element
 \(L=C(N_2R)/(K(N_1R))\) is nonscalar and satisfies \(L^q=\beta\);
-the usual \(\mu_q\)-label gcds yield a proper factor.
+gcd tests for the possible normalized values in \(\mu_q\) yield a proper factor.
 
 Geometrically, take rational degree-zero \(D_i\) with
 \(\namedop{div}_{\mathbb P^1}G_i=\pi_*D_i\), an infinity divisor
@@ -15321,7 +15321,7 @@ function and the available marked inputs give
 Theorem~\ref{v156:t2:double-norm}; the last marked norm batch is
 unnecessary, and Theorem~\ref{v156:t2:digit-decoder} splits in the
 preterminal field. If the scalar equality already failed, use the
-first-discrepancy label test.
+ramification-value test at the first discrepancy.
 Scalar sums, correcting functions, branch coefficients and phases
 must all be charged. The conservative inherited
 \(\widetilde O(q^8L+q^6L^2)\) allowance, together with the displayed
@@ -15359,7 +15359,7 @@ The initial equality follows from
 Equality at a later level implies all preceding equalities by
 applying \(\lambda\), so failure persists.
 At the first failure, \(\lambda s_j=[W_j]\).
-The inherited constant-label criterion would force its integral
+The inherited criterion for constant ramification values would force its integral
 infinity preimage to be \(W_{j+1}\), contradicting failure; at
 \(j=q\), use the terminal lattice nondivisibility instead.
 Test first at \(\min(e,q-1)\), then at excess depths \(1,2,4,\ldots\)
@@ -15378,7 +15378,7 @@ For the explicit first lift put \(c_i=F'(x_i)\), choose
 \[
  R_j=c_j\frac{\prod_{i\ne j}s_{ij}}{\prod_{u\ne j}s_{ju}}.
 \]
-The relative level-two labels are
+The relative ramification values at level two are
 \(\log_\zeta(R_\ell/R_j)\), independent of the full-support cyclic
 vector. If \(q\nmid p-1\) and roots are chosen by the inverse exponent
 in \(\mathbb F_p\), this test is constant.
@@ -15395,7 +15395,7 @@ In the explicit \(V\)-model, \(V^q=c_i(X-x_i)\) and
 The normalized branch residue of \(V\) is \(s_{ij}\) for \(j\ne i\),
 and \(c_i/\prod_{j\ne i}s_{ij}\) for \(j=i\).
 The section's branch vanishing contributes the factor
-\(\zeta^{v_{P_j}A_i}\), which cancels in its ramification label.
+\(\zeta^{v_{P_j}A_i}\), which cancels in its ramification value.
 Multiplication down a column gives \(R_j\).
 Directly \(R_j^q=\prod_ic_i\); all ratios lie in \(\mu_q\).
 If also in \(\mathbb F_p^*\) with \(q\nmid p-1\), they are one.
@@ -15573,7 +15573,7 @@ The orbit sum of \(E\) is zero, so shifting the partial sums gives
 At a fixed branch point \(E=0\) because its orbit sum is \(qE\).
 The three effective finite inputs \(B\), the zeros of \(U\), and
 the zeros of \(W\) have total degree \(D_1=O(q(R+N))\).
-We explicitly price the potentially larger \(\deg V_{\rm fin}\le qD_1\).
+We explicitly account for the potentially larger \(\deg V_{\rm fin}\le qD_1\).
 
 Read the three inputs by Lemma~\ref{v156:t2:hermite-strata} and
 group the unramified base support by its total multiplicity \(a_x\).
@@ -15646,7 +15646,7 @@ full-support rank-one fibre section and
 Theorem~\ref{v156:t2:power}.
 The adjacent coefficient ratio uses only one prefix transition,
 so its height is \(O(N)\).
-This existence argument does not supply a cheap algorithm for the
+This existence argument does not supply a low-cost algorithm for the
 nonlinear norm equation.
 \end{proof}
 
@@ -15667,7 +15667,7 @@ maximum at least \(Nq(q-1)\).
 \begin{proof}
 The multiplier has norm one; its two factors are conjugate up to
 a root of unity.
-On a new fibre label sheets by \(Y=\zeta^jc\).
+On a new fibre index the sheets by \(Y=\zeta^jc\).
 The new contribution to \(D-\namedop{div}a_{\rm new}\) is
 \(-hP_0+hP_{q-1}\).
 With our action, \((\lambda V)_j=v_j-v_{j+1}\).
@@ -15692,13 +15692,13 @@ Existence of
  b/h\bmod F=\eta,\quad \gcd(h,F)=1,
 \]
 with \(\deg b\le u\), \(\deg h\le v\), and \(w(b+cY^r)\le R\),
-is decidable in \(\widetilde O(qN)\) operations plus at most one
-separately priced scalar \(q\)-th-root test and extraction.
+is decidable in \(\widetilde O(qN)\) operations plus the separate cost of at most one
+scalar \(q\)-th-root test and extraction.
 \end{theorem}
 \begin{proof}
 The identity is \(Gh^q-b^q=c^qF^r\).
 Lift \(\eta\) uniquely to \(\eta_r^q=G\bmod F^r\), using its unit
-derivative, and solve \(b-\eta_rh=0\bmod F^r\) with the caps by a
+derivative, and solve \(b-\eta_rh=0\bmod F^r\) with the degree bounds by a
 two-parameter relation basis.
 Any two bounded pairs have cross determinant divisible by \(F^r\)
 of degree \(<rN\), so they give the same rational function.
@@ -15787,7 +15787,7 @@ This does not bound the actual finite marked trajectories or
 exclude dense ratios with short data-dependent descriptions.
 \end{proof}
 
-\subsubsection{Optional shifted-fibre probes}
+\subsubsection{Optional tests on shifted fibres}
 \label{v156:t2:probes}
 
 \begin{proposition}[Resultant transfer in arbitrary characteristic]

@@ -310,14 +310,14 @@ paper; changing the sign in only the auxiliary action would be an error.
 \end{remark}
 
 \subsection{Why one componentwise division is not a scalar replacement}
-\begin{proposition}[Distinct classes and equal diagonal labels]
+\begin{proposition}[Distinct classes and equal diagonal values]
 \label{prop:diagonal111}
 Let $W\in\Lambda\setminus\lambda\Lambda$, and choose an integral
 infinity divisor $V$ with $\lambda V=W$. Put $v=\deg V$.
 Then $q\nmid v$. The divisors $D_i=V-vP_i$ have degree zero and
-$\lambda D_i=W$. With defining function $h=1$, the label matrix
+$\lambda D_i=W$. With defining function $h=1$, the matrix of ramification values
 is $l_{ij}=-v\delta_{ij}$. Each row is nonconstant, but all the
-diagonal labels are equal. Therefore a componentwise family of such
+diagonal values are equal. Therefore a componentwise family of such
 divisions does not supply the scalar class required by the
 forced-separation theorem.
 \end{proposition}
@@ -327,7 +327,7 @@ degree-zero infinity divisor with the same $\lambda$-image. This
 would put $W$ in $\lambda\Lambda$, a contradiction. The points $P_i$
 are fixed by $\sigma$, so $\lambda D_i=W$. Their only finite
 coefficients are $-v$ at $P_i$, and $h=1$ has zero logarithm.
-This proves the label formula and the distinction between the two
+This proves the formula for the ramification values and the distinction between the two
 kinds of input. It is an obstruction to this substitution, not a
 lower bound for factoring algorithms.
 \end{proof}
@@ -404,7 +404,7 @@ version-125 skew-operator, determinant-divisor, and homogeneous-system
 suite was rerun successfully. Counts here describe different checks
 and can overlap; they are not added into a single inflated test total.
 
-The primary driver is
+The primary algorithm is
 It uses the two companion suites and the explicitly supplied vendor
 arithmetic files. The roots in these small-field examples are obtained
 by enumeration for verification only; this is not a benchmark of the
@@ -435,7 +435,7 @@ those data fall outside that model. Consequently the new result neither
 raises nor lowers the universal factoring exponent. A future improvement
 must use that explicit structure or prove a trajectory-specific bound;
 it cannot follow solely from consistency and transpose access for an
-otherwise arbitrary matrix. The current complete fallback is retained.
+otherwise arbitrary matrix. The current complete general method is retained.
 
 
 Theorem~\ref{thm:norm-image154} is a complete alternative retaining all
@@ -446,7 +446,7 @@ is the accepted image dimension $\eta$, and its elementary reductions
 have a quadratic cost in that parameter. This must not be identified
 with the earlier cumulative generated-vector count $V$, or with scalar
 minimal-polynomial degree. The full-vector storage is also charged.
-The general fallback remains essential: the new finite curve controls
+The general method remains essential: the new finite curve controls
 all exceed the image cutoff, and no sufficiently small uniform bound on
 $\eta$ is proved. The current universal exponent is unchanged.
 
@@ -455,8 +455,8 @@ Theorem~\ref{thm:complete-affine153} supplies a complete new execution
 alternative for the trace-normalized affine queries. It does not stop
 mathematically at an unhelpful zero-constant recurrence: a dual recurrence
 forces a sparse rank increase, an exact row deletion, or an inconsistency
-certificate. Corollary~\ref{cor:norm153} prices every such operation,
-all retained degree constraints, and the general fallback. A constant-size
+certificate. Corollary~\ref{cor:norm153} accounts for every such operation,
+all retained degree constraints, and the general algorithm. A constant-size
 constructed reference family may be compared by doubling budgets as in
 Corollary~\ref{cor:pool153}. This removes the former need for a qualifying
 fixed-list repair, not the cost of all recurrences. The missing universal
@@ -474,7 +474,7 @@ conditions exactly. Corollaries~\ref{cor:output152} and
 implementations. A projective selected method is not excluded:
 Proposition~\ref{prop:line-summand152} identifies the maximal-degree
 embedded summand it would have to construct. A compact linear pencil
-without its cheap coordinate map is not an algorithm for the original
+without its coordinate map of sufficiently low cost is not an algorithm for the original
 selected problem. No smaller universal running time is inferred from
 these structural identities or the finite tests.
 
@@ -511,7 +511,7 @@ The additional constructions of Theorem~\ref{thm:flag-solver149} and
 Corollary~\ref{cor:poly-solver149} act before reference compression.
 Choose a fixed or logarithmic list of specified row partitions, for
 example consecutive groups and groups in the complementary-row order.
-For each candidate, compute the cap-compatible input changes once, not
+For each candidate, compute the input changes compatible with the degree bounds once, not
 once per vanishing cutoff. Constant selection uses the smaller shared
 coefficient-rank preparation. Polynomial selection uses one rank-$q$
 relation module for each input block and row group; choosing group size
@@ -522,7 +522,7 @@ solver ultimately wins.
 
 At every homogeneous query and at the final unique affine lift, form
 only the winning graph inverse and exact correction maps. Retain the
-previous candidates and their fallback. Solve with the same cutoff and
+previous candidates and their general alternative. Solve with the same cutoff and
 return the selected answer through the full polynomial $P_b$, without
 reducing that bounded vector modulo $F$. The proven degree restrictions
 on $P_b$ and $P_b^{-1}$ guarantee that this is the original input space.
@@ -542,11 +542,11 @@ factoring theorem, whose exponent remains $19/2+\epsilon$.
 
 A constructed output normalization from Theorem~\ref{thm:stabilizer147}
 may first act on every output equation and the entire affine right-hand
-side; it never changes an input cap. Retain the identity normalization
+side; it never changes an input degree bound. Retain the identity normalization
 as a candidate. The recognized zero-correction class of
 Theorem~\ref{thm:recognition147} remains available.
 
-For the general prepared system, label complementary cap profiles using
+For the general prepared system, index the complementary degree-bound profiles using
 Theorem~\ref{thm:dual-caps148}. Prepare the correlated relation bases
 on the balanced interval and complementary-row trees by
 Theorem~\ref{thm:node-ranks148}. At each vanishing cutoff, recompute
@@ -555,7 +555,7 @@ Theorem~\ref{thm:tree-solver148}. Construct only the winning graph
 inverse; whole-block recompression and the former monomial-reference
 alternative remain candidates. Thus every previous option is retained.
 The inner optimization is over partitions of these fixed trees and
-bijections, not over every possible reference for free.
+bijections, not over every possible reference without accounting for its cost.
 
 The trace-dual grouping eliminates a necessary dimension deficit, not
 all correction directions. The curve-action boundary of
@@ -664,7 +664,7 @@ The degree-bounded global-section relation still costs
  \widetilde O(q^{2\omega}N),
 \]
 with $O(q^2)$ variables, determinant degree $O(q^2N)$, and arbitrary
-individual degree caps. The current general relation algorithm may
+individual degree bounds. The current general relation algorithm may
 form dense intermediate bases even though only one affine solution
 is requested. Neither a short selected output nor an unconstrained
 solution modulo $F$ proves a smaller deterministic cost.
@@ -677,7 +677,7 @@ $\max\{33/4,\tau+5\}+\epsilon<9$, with the other costs already
 charged. This is a precise remaining requirement, not an assumed
 subroutine or a claimed sub-nine algorithm. The finite displacement
 results and exact lattice certificates remain useful, but do not
-preserve the degree caps automatically.
+preserve the degree bounds automatically.
 
 
 The common-frame Fourier route has a separate, now proved obstruction.
@@ -808,7 +808,7 @@ gives a full array with row product one and column product $\delta$.
 \begin{lemma}[Transfer from an invariant family of cycles]
 \label{lem:v156:cycle-family}
 Suppose a family $\mathcal C$ of $q$-cycles on $\Omega$ is preserved by all
-changes of root labeling in use, and $q\nmid|\mathcal C|$.  If the roots
+changes of root indexing in use, and $q\nmid|\mathcal C|$.  If the roots
 are distinct in a field containing $\zeta$, they determine a descended
 normalized edge certificate with $\delta=\zeta^{|\mathcal C|}$.
 \end{lemma}
@@ -818,14 +818,14 @@ For $\tau\in\mathcal C$ and a starting vertex $i$, form the moments
  v_{\tau,i,a}=\sum_{h=0}^{q-1}\zeta^h(\tau^hi)^a,
  \qquad 0\le a<q.
 \]
-Here a root label in the formula denotes its numerical root value.
+Here each root index in the formula stands for the corresponding root value.
 Vandermonde invertibility makes at least one moment nonzero.  Choose the
 least such $a$.  Moving the starting vertex to $\tau i$ multiplies every
 moment by $\zeta^{-1}$, so the same $a$ works around the cycle.
 For each edge $i\to j$, multiply the chosen moment at $i$ over cycles
 with $\tau i=j$; an empty product is one.  Each cycle contributes
 $\zeta$ to the incoming/outgoing product ratio at every vertex.
-The construction commutes with the stipulated labeling changes,
+The construction commutes with the stipulated changes of indexing,
 including the first-nonzero choice, and hence descends.
 \end{proof}
 
@@ -1034,7 +1034,7 @@ is $F(V)/((V-T)F'(T))$, with exact polynomial division before reduction.
 \begin{remark}[Cost boundary of the midpoint result]
 \label{rem:v156:midpoint-cost}
 The theorem removes support-avoidance and long two-mark group-ring
-function evaluations from the certificate identity.  It does not price
+function evaluations from the certificate identity.  It does not account for
 the production of the marked divisors, their small scalar gauges, the
 four function families, or all their leading evaluations.  Hence it
 provides a rigorous target interface, not a new universal exponent.
@@ -1103,7 +1103,7 @@ prime-field matrix on the third index applied to $q^2$ coefficient
 vectors.  Group these vectors into $q$ square blocks.  Each round costs
 $\widetilde O(q^{\omega+1})$ field operations, and all rounds cost
 $\widetilde O(q^{\omega+2}L)$ bits.  This replaces the original
-$q^5L$ contraction bill.  Preparation, traces, the final masks and gcds
+$q^5L$ contraction cost.  Preparation, traces, the final masks and gcds
 fit the displayed bounds.
 \end{proof}
 
@@ -1157,7 +1157,7 @@ $P_\rho=\{\rho^{-1}\rho':\rho'\in\mathcal X\}$.
 We first restrict to a nonempty piece on which this set is one explicit
 constant set $P$, retaining the original $\mathcal X$ throughout.
 
-For all ordered distinct $d$-tuples of label positions, substitute their
+For all ordered distinct $d$-tuples of root indices, substitute their
 $r$-values into the original triangular equations.  On valid tuples,
 substitute into all original listing polynomials.  The interpolation
 polynomial sending $r_i$ to $i\in\mathbb F_p$ encodes their outputs as
@@ -1196,7 +1196,7 @@ in the $r_i$ therefore descends to a proper factor over $\mathbb F_p$.
 Otherwise choose one $q$-cycle and its $H$-conjugacy class
 $\mathcal C$.  By Lemma~\ref{lem:v156:small-cycle-class}, its size
 $c=|H|/q\le M/q$ is prime to $q$.  It is invariant under every possible
-relative labeling change.  Apply Lemma~\ref{lem:v156:cycle-family}.
+relative change of indexing.  Apply Lemma~\ref{lem:v156:cycle-family}.
 This is where using \emph{one conjugacy class}, instead of all
 $q$-cycles, saves a power of $q$.
 
@@ -1239,7 +1239,7 @@ More generally for fixed $d\ge3$ it costs
 $\widetilde O(q^{2d+1}L+q^{2d}L^2)$.
 \end{corollary}
 \begin{proof}
-Also freeze the $q$ by $q$ labeled adjacency array while freezing $P$.
+Also keep the indexed $q$ by $q$ adjacency array fixed while keeping $P$ fixed.
 Intersect the explicit set-stabilizer $H$ with the automorphism group
 of that fixed array by testing its listed permutations.  This retains
 all differences between surviving listings and costs at most
@@ -1251,7 +1251,7 @@ have discrete incoming-neighbor color refinement.  Every automorphism
 is therefore determined by the images of two vertices, and the full
 automorphism group has order at most $q(q-1)$.  In
 Lemma~\ref{lem:v156:small-cycle-class} one may consequently take
-$c\le q-1$.  The cycle bill becomes
+$c\le q-1$.  The cost for the cycles becomes
 $\widetilde O(Mq^2eL^2)$; signature and set-stabilizer costs are unchanged.
 The displayed mixed bound follows.  This argument requires no prior
 recognition of a circulant and no oracle for the full automorphism group.
@@ -1305,7 +1305,7 @@ The following transfer statement separates a new accounting argument from
 the scalar routine it consumes.  This distinction matters when a quoted
 version-specific cost theorem is not included with the research bundle.
 
-\begin{proposition}[Completion from a priced scalar splitting program]
+\begin{proposition}[Completion from a scalar splitting algorithm with a proved cost bound]
 \label{prop:v156:cell-profile}
 Fix $d\ge2$.  Suppose a deterministic supplied-table program completely
 splits every degree-$v$ split prime-field polynomial using at most
@@ -1351,25 +1351,25 @@ Theorem~\ref{thm:v156:chart-descent}.
 \label{rem:v156:cell-input}
 The transfer of (C) uses the one-root and balanced-splitting results \ref{thm:valency127} and
 \ref{thm:balanced109}.  The first is a one-root/neighbour theorem;
-using (C) requires its priced arithmetic program and the complete
+using (C) requires its arithmetic algorithm, the associated cost bound, and the complete
 balanced recursion, not merely citing a one-root running time and
 silently multiplying or dividing it by a degree.  Proposition
 \ref{prop:v156:cell-profile} proves the transfer and summation once (C)
 is supplied.  It does not independently re-establish that inherited
 interface.
-An implementation can instead insert any fully priced complete-split
-bound $A(v,L)$; the valid general formula is
+An implementation can instead use any established cost bound for complete splitting,
+written $A(v,L)$; the valid general formula is
 $\widetilde O(q^d\sum_i A(v_i,L))$.
 \end{remark}
 
 \begin{corollary}[Conditional exponent consequences and profile gain]
 \label{cor:v156:profile-exponents}
-Assume (C) and the established main-algorithm global ledger: shared
+Assume (C) and the established overall cost accounting for the main algorithm: shared
 preparation of soft exponent eight, small-characteristic cost of
 exponent at most seven, composite-node charges of exponent at most
 eight, and superlinear balanced aggregation with no extra factor of
 $n$.  If every expensive reached prime node, including auxiliary nodes,
-passes a two- or three-anchor cap $m=O(q^\beta)$, or a cheaper accepted
+passes a two- or three-anchor degree bound $m=O(q^\beta)$, or a cheaper accepted
 branch, the full exponent is at most
 \[
  \max\{8,d+1+17\beta/2\}+\epsilon.
@@ -1378,7 +1378,7 @@ Thus $\beta<12/17$ for two anchors, or $\beta<10/17$ for three, suffices
 for an integer exponent nine on the stated family of runs.
 The sharper profile test (P) can accept additional runs: if at most
 $O(q^\rho)$ nonsingleton cells have degree $O(q^\beta)$, their contribution
-has degree exponent $d+\rho+19\beta/2$, rather than the worst-cap
+has degree exponent $d+\rho+19\beta/2$, rather than the exponent at the largest permitted degree
 $d+1+17\beta/2$.  In particular one exceptional large cell permits
 $\beta<14/19$ for two anchors, or $\beta<12/19$ for three.
 \end{corollary}
@@ -1386,7 +1386,7 @@ $\beta<14/19$ for two anchors, or $\beta<12/19$ for three.
 Insert $m=O(q^\beta)$ in (W).  Both powers of $L$, one and three, fit
 $B^{\max\{8,d+1+17\beta/2\}+\epsilon}$ for
 $B=20+(n+1)(L+1)$.  Search and descent have exponent at most seven for
-three anchors and at most five for two, and the other stated ledger
+three anchors and at most five for two, and the other stated costs
 terms have exponent at most eight.  Superlinear aggregation gives the
 maximum.  For the profile refinement, singleton cells contribute
 $O(q)$ and the other cells contribute
@@ -1398,15 +1398,15 @@ requiring it below nine gives the stated thresholds.
 \begin{remark}[No universal reduction from these graph hypotheses]
 \label{rem:v156:no-universal-graph}
 Discrete pair or triple branches throughout all relevant calls would
-give $O_\epsilon(B^{8+\epsilon})$ under this ledger, hence integer nine.
+give $O_\epsilon(B^{8+\epsilon})$ under this cost accounting, hence integer nine.
 No such all-input hypothesis is proved.  Testing these branches within
-their priced budgets and retaining the existing fallback preserves the
+their established cost limits and retaining the existing general method preserves the
 universal $O_\epsilon(B^{19/2+\epsilon})$ result and integer ten.
 At a composite odd node, the advertised least-prime policy $r\le\sqrt N$
 reduces the quoted norm term $r^{2\omega+1}N^4L$ to
 $N^{\omega+9/2}L$, below $N^7L$ when $\omega<5/2$; the quoted
-post-norm and label terms are smaller.  This algebra verifies that
-part of the ledger, but does not replace its source hypotheses.
+post-norm work and the evaluation of ramification values are smaller.  This algebra verifies
+some of these cost bounds, but does not replace its source hypotheses.
 \end{remark}
 
 \subsubsection{Sharp scope of fixed-anchor graph conditions}
@@ -1525,7 +1525,7 @@ frequencies are $7:6$, $9:48$, $11:118$, $13:120$, $15:50$.
 It also checks the module closures, rotations and refinement widths of
 several paired-block examples, and exact cycle certificates for
 $q=3,5,7$.  Single-conjugacy-class certificates are independently checked
-under every labeling change in cyclic, dihedral, affine, Frobenius, and
+under every change of indexing in cyclic, dihedral, affine, Frobenius, and
 degree-five alternating groups.  These are finite corroborations of the proofs above, not
 substitutes for them.  The supplied resource logs record memory usage
 only; they do not contain the scripts or certify the asserted identities.
@@ -1824,7 +1824,7 @@ the elementary calculation in this section. It gives an exact description of the
 symbol group, charges the tests in the simultaneous algebra, and extends
 irregular-color separation to relations from which a neighbor can be
 selected. These changes do not establish a smaller unrestricted exponent.
-The general bounded global-section algorithm remains available as a fallback.
+The general algorithm for degree-bounded global sections remains available.
 All assertions about the factorization algorithm retain the source theorems
 used in the preceding sections.
 
@@ -2249,8 +2249,8 @@ The new exact reference program implements the all-row batch
 elimination schedule, the descending search with its width cutoff,
 and the unique lower-degree lift. Its dense elimination is elementary
 Gaussian elimination, not an implementation or benchmark of the
-asymptotically fast CUP algorithm. The fallback in these small tests
-is an independent exact dense reference, not a new fast fallback.
+asymptotically fast CUP algorithm. The alternative method in these small tests
+is an independent exact dense reference, not a new fast general algorithm.
 
 Exhaustive enumeration gives 267 admissible small integer profiles
 and 3051 exact tail comparisons. There are 1692 integer search and
@@ -2271,7 +2271,7 @@ followed by a change into an explicit curve-ideal basis, verifies
 regularity and generic rank one without relying only on evaluations.
 Eight examples have balanced pushforward bundles, and five attain
 the upper vanishing endpoint. Seven complete runs use the narrow
-path and eighteen exercise the fallback. These counts overlap and
+path and eighteen use the general method. These counts overlap and
 are not added into a single total.
 
 The separately retained version-132 degree-projection and version-131
@@ -2296,7 +2296,7 @@ generic tests include 175 bounded-kernel queries and 175 affine
 consistency queries. In 151 nonempty-coordinate cases, the complete
 bounded spaces agree with an independently built scalar coefficient
 matrix and the batched and one-shot Hermite bases agree. Tests include
-negative caps, empty coordinate sets, dependent rows, 15 repeated-root
+negative degree bounds, empty coordinate sets, dependent rows, 15 repeated-root
 moduli and three explicit cases with varying rank on different residue
 components. Thus the tests do not assume that the common quotient
 is a field.
@@ -2380,7 +2380,7 @@ rational Gram--Schmidt arithmetic, including all size and Lovasz
 inequalities. A supplementary run of SymPy's LLL routine, starting with
 $2e_1,\ldots,2e_4,(1,1,1,1,1)$, returns the displayed basis; its integer
 transformation matrix is independently checked. This supplementary
-software invocation is not needed by the standard-library test driver.
+software invocation is not needed by the standard-library test runner.
 
 There is also an exhaustive large-characteristic code example. For
 $p=65537$ and $C=\mathbb F_p(3^j)_{0\le j<64}$, all 65536 nonzero
@@ -2407,7 +2407,7 @@ No foundational analytic or matrix-exponent proof is independently
 certified here, and no universal exponent below nine is established.
 
 
-\subsection{Nilpotent modules and initial bottleneck probes: verification scope}
+\subsection{Nilpotent modules and initial tests of the dominant cost term: verification scope}
 \label{subsec:verify136}
 The residue tests use $q=3,5,7$, degrees $N=2,q$,
 and split or repeated-root moduli over $\mathbb F_{211}$. Their 24
@@ -2421,7 +2421,7 @@ nonunit-kernel dimensions over truncated polynomial rings for
 $q=3,5,7,11$. The normal-equation example independently constructs
 all nine scalar rows from polynomial remainders and verifies ranks
 three and one. A separate projected-moment example shows why one
-Krylov probe is not a complete rank certificate. The cost audit
+Krylov test is not a complete rank certificate. The cost audit
 checks 49 rational block-width exponents at $\omega=9/4$.
 The cohomology test enumerates 491 nondecreasing splitting-degree
 profiles from $\{0,1,2,3,4\}$ at ranks $3,5,7$, including 15 balanced
@@ -2505,7 +2505,7 @@ Their targets are known central powers $H^q$ with supplied unramified points;
 they are actual curve-ideal models but not claimed mandatory difficult
 factoring histories. Some queries exceed the update cutoff; the test may
 also check the update formula there, without assigning it a faster complexity
-than the prescribed general fallback. Counts overlap in their subchecks.
+than the prescribed general method. Counts overlap in their subchecks.
 
 
 
@@ -2531,7 +2531,7 @@ for an asymptotic theorem.
 
 Six supplied-point Kummer curve-ideal models make 19 homogeneous queries
 and six final unique lifts. Twenty queries use the new graph update and
-five wider queries use the retained complete bounded fallback. Thirty
+five wider queries use the retained complete degree-bounded algorithm. Thirty
 specializations check generic rank one; eighteen split-fibre equations check
 the extracted norm. These models have known central norm targets and are not
 asserted to be difficult mandatory factorization histories. Dense coefficient
@@ -2566,8 +2566,7 @@ asymptotic implementation of the cited fast algorithms.
 
 The separate Kummer program reuses six supplied-point smooth curve-bundle
 models with known central norm targets. Its 19 homogeneous queries and six
-unique lifts retain twenty compressed-update calls and five general
-fallbacks. None of these six models obtains a smaller correction width
+unique lifts retain twenty compressed-update calls and five calls to the general method. None of these six models obtains a smaller correction width
 than before; that negative performance observation is recorded explicitly.
 Twenty-five new prefix-unit transformations preserve their complete bounded
 equations, thirty finite specializations test rank one, and eighteen
@@ -2601,7 +2600,7 @@ once by polynomial equality solving and once by reversed matrix-series
 inversion. Their matrices agree exactly, their $q$th powers are $FI$,
 and their branch intertwinings hold. Thirty-eight cutoffs give 38 left
 and 38 right degree-boundary identities and 782 selected-coordinate
-checks. There are 26 cap-duality multiset checks and 50 actual paired
+checks. There are 26 checks of multiset identities for dual degree bounds and 50 actual paired
 capacity checks. A one-right-hand-side linear-solver interface was fixed
 in the test code before these checks passed; it was not a mathematical
 counterexample or a change to the theorem hypotheses.
@@ -2610,10 +2609,9 @@ Six smooth Kummer controls complete the maximal-vanishing procedure,
 with 19 homogeneous queries, six unique affine lifts, 30 rank
 specializations and eighteen extracted norm equations. Every selected
 answer is independently checked in the original polynomial equations.
-The new full-score rule selects nineteen updates and six general
-fallbacks. Under that same rounded full-score rule the old monomial
-candidate alone would choose eight fallbacks, so two such choices are
-avoided. This must not be confused with the five fallbacks of the prior
+The new rule using the complete cost estimate selects nineteen updates and six calls to the general method. With the same rounding of the complete cost estimate, the old monomial
+candidate alone would choose eight calls to the general method, so two such choices are
+avoided. This must not be confused with the five calls to the general method of the prior
 width-only test policy: the policies differ. None of these six controls
 selects a noncontiguous complementary partition. Ten tested candidate
 widths are smaller, but candidate improvements do not all win after
@@ -2642,12 +2640,12 @@ claims, not genericity hypotheses for the fast algorithms.
 
 The polynomial-selection program exhausts all 976 admissible binary
 polynomial bases in eight specified models with three coordinates and
-cap patterns $(0,1,2)$, $(0,0,1)$, $(0,1,1)$ and $(1,1,1)$. It verifies
+patterns of degree bounds $(0,1,2)$, $(0,0,1)$, $(0,1,1)$ and $(1,1,1)$. It verifies
 the simultaneous grade maxima, not just the success of a selected basis.
 Thirty additional generic models give 84 independent bounded-kernel
 image dimensions, 186 exact inverse and 186 transpose comparisons.
 Four nonconstant hidden-basis examples are strictly beyond the constant
-construction; three equal-cap examples agree with it exactly. Eight
+construction; three examples with equal degree bounds agree with it exactly. Eight
 complete bounded models give 24 homogeneous and 48 affine solves,
 including fourteen inconsistent right-hand sides. Four separate models
 with repeated modulus $(X-1)^q$ give twelve homogeneous and twelve
@@ -2660,12 +2658,12 @@ queries and six unique affine lifts, with thirty independent rank
 specializations and eighteen extracted norm equations. The polynomial
 candidates have eight strictly smaller correction widths than the
 previous candidates. Nevertheless no new reference wins after its graph
-and correction costs are compared: eight general fallback choices remain
+and correction costs are compared: eight choices of the general method remain
 both before and after under the same score. The additional polynomial
 selection preparation is recorded separately rather than omitted. These
 are central-target controls with supplied witnesses, not mandatory
 factorization histories or fast-algorithm benchmarks. Their unchanged
-fallback behavior is not a universal impossibility result.
+this use of the general method is not a universal impossibility result.
 
 The finite counts overlap and are not combined into one total.
 
@@ -2686,9 +2684,8 @@ are not combined into one total.
 Seven smooth supplied-point Kummer orders over $\mathbf F_{211}$,
 with $q=3,5$ and $N=3,5,6$, complete eight trace-normalized requests.
 Four have a certified iterative answer and four use the general
-fallback at the fixed cutoff $\lfloor q^{3/2}\rfloor$.
-One repair gives a rank-two intermediate corner and is followed by a
-fallback. All seven end with a global rank-one projector. Its full
+method at the fixed cutoff $\lfloor q^{3/2}\rfloor$.
+One repair gives a rank-two intermediate corner and is followed by the general method. All seven end with a global rank-one projector. Its full
 polynomial idempotence, membership in the original bounded system,
 infinity value and unused finite fibres are checked independently.
 Seven polynomial identities verify the extracted norms, with twenty-one
@@ -2798,7 +2795,7 @@ and 64 zero-reference examples requiring exactly the ambient dimension
 in repairs. Forty-eight further pool checks verify doubling restarts and
 account for the generated vectors of unsuccessful attempts. Their
 oracle reference is explicitly supplied in those finite tests; they
-make no cheap-reference assertion for arbitrary dense input.
+make no assertion that a reference can be constructed at low cost for arbitrary dense input.
 
 The program constructs seven smooth
 supplied-point Kummer orders over $\mathbf F_{211}$, with
@@ -2820,7 +2817,7 @@ polynomial-reference totals, by model, are
 $29$, $57$, $61$, $83$, $269$, $27$, and $513$. They are smaller than the corresponding identity
 totals. Nevertheless all fourteen bounded attempts stop at the diagnostic
 cumulative cutoff $\lfloor q^{3/2}\rfloor$ and therefore require the
-retained general fallback. This cumulative-vector budget is not the
+retained general method. This cumulative-vector budget is not the
 same metric as the per-attempt degree cutoff in the earlier fixed-list
 method. These finite counts neither prove an asymptotic lower bound nor
 establish a universal sublinear-recurrence estimate.
@@ -2870,7 +2867,7 @@ claim, and it is not directly comparable with the earlier $V$ counter.
 The diagnostic cutoff is now $\lfloor q^{5/4}\rfloor$, the image cutoff
 corresponding to the limiting matrix exponent $9/4$; it is not the old
 cumulative cutoff $\lfloor q^{3/2}\rfloor$. All fourteen budgeted runs
-stop and invoke fallback. In the balanced $q=5$ controls the retained
+stop and invoke the general method. In the balanced $q=5$ controls the retained
 image dimension reaches the full 56-dimensional output space.
 
 The finite oracle constructs explicit scalar matrices only to audit
@@ -2917,7 +2914,7 @@ factorization history, and do not establish asymptotic timings.
 
 \paragraph{Exact status.}
 This is a new deduction made during integration of the supplied API
-research. Neither an API status label nor a successful finite test is
+research. Neither a status returned by the interface nor a successful finite test is
 used as a mathematical premise. The analytic, geometric, norm-algorithm,
 and polynomial-matrix source theorems are precisely the retained baseline-construction
 inputs described at the start of the full manuscript. Their proofs are
@@ -2976,12 +2973,12 @@ An even degree uses its nonregular binary-primary tournament and
 costs $\widetilde O(N^2L^2)$. At an odd composite degree apply
 Theorem~\ref{thm:composite-tariff157}; its allowance is
 $\widetilde O(N^{13/2}L+N^6L^2)$. At an odd prime degree $q$ use
-Theorem~\ref{thm:proper-cell-descent157} with the two actual tariffs
+Theorem~\ref{thm:proper-cell-descent157} with the two applicable cost bounds
 proved in Theorem~\ref{thm:composite-tariff157}. Outer composite
 proper splits are paid at rank $q$; inner splits are only on degrees
 with at least two distinct prime divisors and are paid at rank at
 most $q^2$. Prime-power inner valencies are settled by the matching
-argument, so the weaker prime-power scalar tariff never enters this
+argument, so the weaker cost bound for the prime-power scalar case never enters this
 inner term. There are logarithmically many strict divisibility
 decreases. The result is
 \[
@@ -2989,7 +2986,7 @@ decreases. The result is
 \]
 as a proper-factor allowance valid at every $N>1$. The second term
 is deliberately retained: the conservatively proved whole-chart
-packing routine has an $L^3$ allowance, which cannot be absorbed in
+packing routine has an $L^3$ term in its cost bound, which cannot be absorbed in
 $N^8L^2$ uniformly when $L$ is large.
 
 Apply the retained balanced-composition
@@ -3034,7 +3031,7 @@ and strict exponent allowances inside the fixed positive
 $\epsilon$. Adding the one-time table proves the assertion.
 \end{proof}
 
-\subsection{Auditable ledger and dependencies}
+\subsection{Cost accounting and dependencies}
 \label{subsec:ledger157}
 The following costs retain the log-field parameter. The primary table
 is supplied in the middle four rows, and charged exactly once in the
@@ -3072,7 +3069,7 @@ unmentioned GRH assumption or of the present complexity estimate.
 
 The proof does not use the report's rotated triple closure, the
 index-four or index-six exclusions, a recurrence-rank promise, or
-the priced midpoint stopping claim absent from the export. Those
+the midpoint stopping claim with its stated cost bound absent from the export. Those
 results which survived the audit are preserved for their own content
 and possible future use. The alternative's related algebraic midpoint
 construction is also preserved; its unresolved production cost is
@@ -3095,7 +3092,7 @@ the actual number of lifting targets, and keep the working-field degree
 until the end of the cost calculation. Neither a root nor a complete
 factorization of that polynomial is requested.
 
-\begin{theorem}[Composite and mixed-prime proper-split tariffs]
+\begin{theorem}[Composite and mixed-prime cost bounds for proper splitting]
 \label{thm:composite-tariff157}
 Assume the source inputs and large-characteristic conditions of the baseline construction,
 and supply its common primary table. Fix an admissible deterministic
@@ -3143,7 +3140,7 @@ by deterministic integer trial division, and set
 \]
 This is integer arithmetic on the known degree, not polynomial
 factorization. Trial division, the valuation $r$, and all bounded
-integer bookkeeping are smaller than the asserted bounds.
+integer arithmetic and indexing are smaller than the asserted bounds.
 The final represented coefficient field has degree $E$ and all
 intermediate fields have degree at most $E$.
 
@@ -3172,7 +3169,7 @@ logarithmic factors.
     &(\ell^4v^2+\ell^2v^4+\ell^\omega v^3)EL\\
 \text{scalar sum's interpolation roots}
     &\ell^2v^2L^2+\ell^2v^3L\\
-\text{reduced infinity and label operations}
+\text{reduced infinity operations and evaluation of ramification values}
     &\ell^{\omega+2}v^2EL\\
 \text{correcting-function leaf evaluations, pessimistic}
     &\ell^3v^3EL\\
@@ -3221,7 +3218,7 @@ follows:
                     \le v^{\omega/2+9/2}L\\
 \text{sum}&
  (v^{11/2}+v^{13/2}+v^{\omega/2+9/2})L\\
-\text{reduced labels}&v^{\omega/2+9/2}L\\
+\text{reduced ramification-value computation}&v^{\omega/2+9/2}L\\
 \text{leaves}&v^6L.
 \end{array}
 \]
@@ -3244,7 +3241,7 @@ The sum term is bounded by
  (\ell^4v^3+\ell^2v^5+\ell^\omega v^4)L
    \le(v^5+v^6+v^{\omega/2+4})L.
 \]
-The post-norm and reduced-label terms are at most
+The post-norm computation and the evaluation of reduced ramification values cost at most
 $v^{\omega/2+4}L$, while the pessimistic leaf term is at most
 $v^{11/2}L$. All have degree at most six. Retaining the same
 root allowance proves \eqref{eq:mixed-tariff157}.
@@ -3260,7 +3257,7 @@ polynomial multiplication and the nested gcd zero tests multiply
 the scalar cost by $\widetilde O(M)$. Constant-extension tables
 remain shared. There is no recursive root search on the returned
 factor, so no subsequent prime-degree subproblem has been hidden
-in this tariff.
+in this cost bound.
 \end{proof}
 
 \begin{corollary}[Costs of proper fibre refinements]
@@ -3282,12 +3279,12 @@ Neither assertion requires listing roots of its fibre polynomial.
 \end{corollary}
 
 \paragraph{Structural obligation, kept separate.}
-To turn these tariffs into a universal exponent one must still verify
+To turn these cost bounds into a universal exponent one must still verify
 the relevant coherent-closure interfaces: after insertion of an
 arbitrary proper fibre divisor, absence of an earlier factor must
 force a proper divisor of the old common valency; and terminal
 prime-power inner valencies must yield factors. These structural
-statements cannot be inferred from the numerical tariff. Once they
+statements cannot be inferred from the numerical cost bound. Once they
 are independently proved, logarithmically many valency decreases,
 each costing at most $\widetilde O(q^8L^2)$, fit that same exponent.
 

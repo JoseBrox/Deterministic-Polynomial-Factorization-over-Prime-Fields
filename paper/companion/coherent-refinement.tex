@@ -66,12 +66,12 @@ are at most $s^3m^2$ ordered pairs of historical masks. Thus the total
 product charge is $\widetilde O(qs^3m^6L^2)$. Transposes, trace Gram
 preparation, degree tests and the at most $s^2m$ inserted masks cost
 less. With $sm=q-1$, the displayed total is at most
-$\widetilde O(q^7L^2)$. For the outer scheme take one coefficient field,
+$\widetilde O(q^7L^2)$. For the outer scheme take the prime field as coefficient algebra,
 rectangle size $q$, and at most $q$ historical masks; the same count is
 $\widetilde O(q^6L^2)$. The argument applies without change to externally
 supplied cuts. If one prefers the API's simpler restart implementation,
 its fully audited $\widetilde O(q^8L^2)$ bound is already sufficient for
-the final exponent-eight ledger.
+the final exponent-eight complexity bound.
 \end{proof}
 
 \begin{lemma}[Prime-fibre structure without rotation]
@@ -179,7 +179,7 @@ same chart: no root extraction or new algebra extension is required.
 Together with $x,y$ this gives $s+1$ roots, componentwise distinct
 because the new endpoints lie in different fibres.
 
-Apply coherent partial-list packing while retaining the current outer
+Apply coherent batched computation with partial lists while retaining the current outer
 partition. The precise packing argument is recalled here to specify
 its output. Restrict the chart and its list to an outer atom $C$.
 For every ordered pair of different positions form its image mask
@@ -298,19 +298,19 @@ are retained, so the closure charge is covered by Lemma
 $\widetilde O(q^8L^2)$ implementation. The whole-chart moving-mark and
 packing work has the additional conservative
 $\widetilde O(q^6L^3)$ budget already included in the theorem. Substituting the two
-stated scalar tariffs gives $q^{15/2+\epsilon}$ and
+stated scalar cost bounds gives $q^{15/2+\epsilon}$ and
 $q^{8+\epsilon}$, respectively. No spectral design exclusion, cyclic
 rotation obstruction, or unproved bound on a recurrence/image dimension
 enters this deduction.
 \end{proof}
 
 \paragraph{What is and is not a new assumption.}
-The two scalar tariffs in the last theorem must be proved from the
+The two scalar cost bounds in the last theorem must be proved from the
 actual retained factoring algorithm, including all norm targets,
 coefficient-extension degrees, divisor sums, labels, roots, lower-level
-splits and the small-characteristic branch. The companion tariff audit,
+splits and the small-characteristic branch. The companion cost bound audit,
 Theorem~\ref{thm:composite-tariff157}, provides that proof. The displayed abstract theorem does not infer a
-scalar tariff from mere existence of a factorization algorithm. Once
+scalar cost bound from mere existence of a factorization algorithm. Once
 those numerical interfaces and the inherited global composition are
 substituted, the proper-cell descent is unconditional relative to the
 same mathematical source theorems as the retained manuscript.
@@ -390,7 +390,7 @@ proved base-rank factor or returns a lower-level split; the internal
 degree remains $M=N$ and is not confused with that additional rank.
 \end{proof}
 
-\begin{theorem}[Sharper composite proper-split tariffs]
+\begin{theorem}[Sharper composite proper-split cost bounds]
 \label{thm:sharper-composite157}
 Under the hypotheses of the baseline construction and the moving-map
 batch-sum theorem, supply the primary table and fix an admissible
@@ -403,7 +403,7 @@ If $N$ has at least two distinct prime divisors, the allowance improves to
 \[
  \boxed{\widetilde O\bigl(N^{\omega+7/2}L+N^4L^2\bigr).}
 \]
-These are proper-split tariffs; no recursive root search is included
+These are proper-split cost bounds; no recursive root search is included
 or needed.  Simulation over a fixed-depth rank-$M$ split coefficient
 base multiplies the stated costs by $\widetilde O(M)$ or produces
 an earlier lower-level split.
@@ -412,7 +412,7 @@ an earlier lower-level split.
 The even case is cheaper by the binary-primary tournament test.
 For odd $N$, use the notation of the previous proposition and put
 $t=(\ell-1)v_\ell(N)=\widetilde O(\ell)$ for the actual number of
-lifting targets.  The fully priced norm, class, and circuit-evaluation
+lifting targets.  The explicitly bounded norm, class, and circuit-evaluation
 terms from Theorem~\ref{thm:composite-tariff157} remain unchanged.
 The norm term is
 \[
@@ -465,10 +465,10 @@ execution by testing its at most $\ell$ known candidates in a fixed
 order.  A nonuniform equality yields a lower-level factor.  This
 implementation fits the existing linear-$\ell$ primary-digit
 allowances, so no comparison of unnamed component values as ordinary
-integers or unpriced sorted lookup is needed.
+integers or sorted lookup of unaccounted cost is needed.
 All remaining coefficient preparation, embeddings, writing of dense
 field elements and monic output movement were included in the
-retained norm/root charges.  This proves both tariffs.
+retained norm/root charges.  This proves both cost bounds.
 \end{proof}
 
 \begin{corollary}[A strictly sub-eight supplied-table prime splitter]
@@ -488,7 +488,7 @@ it is $31/4+\epsilon=7.75+\epsilon$.
 \end{corollary}
 \begin{proof}
 Use proper-cell descent.  Outer composite calls have base rank $q$;
-the sharper tariff contributes
+the sharper cost bound contributes
 $\widetilde O(q^{\omega+5}L+q^{11/2}L^2)$.
 Inner calls are only on mixed-prime degrees and have rank at most
 $q^2$, giving
@@ -987,7 +987,7 @@ $a=2$: the total number of nonanchor vertices in $E_1$ is at most
 $s(q-3s)/s^2=q/s-3$.  At least one whole cell lies there.
 \end{proof}
 
-\begin{corollary}[Sharper prime-power seed threshold]
+\begin{corollary}[Sharper threshold for a root request in a prime-power cell]
 \label{cor:primepower-seed157}
 On the initial regular tournament chart, either cyclic counts already
 give progress, or a two-anchor equitable cell of prime-power size
@@ -1005,13 +1005,12 @@ Theorem~\ref{thm:gcd-energy157}; a third root gives three distinct
 positions, and $6h=3(q-1)>q-1$ on the original tournament chart.
 \end{proof}
 
-\paragraph{Dependence on the scalar root tariff.}
+\paragraph{Dependence on the scalar root cost bound.}
 More generally, if a degree-$v$ root request costs
-$\widetilde O(v^{\tau+\epsilon})$ apart from its charged bit factors,
+$\widetilde O(v^{\tau+\epsilon})$ before including its bit-length factors,
 then a prime-power cell $s\ge q^\alpha$ gives a pair-chart root charge
 $\widetilde O(q^{2+\tau(1-\alpha)+\epsilon})$ by the same proof.
-Thus a subsequently proved scalar tariff $\tau=8$ gives a sub-nine
-seed charge for $\alpha>1/8$, and an exponent-eight charge for
+Thus a subsequently proved scalar cost bound $\tau=8$ gives a cost exponent below nine for the initial root request for $\alpha>1/8$, and a cost exponent of eight for
 $\alpha\ge1/4$.  This parameterized consequence concerns a single
 initial chart; it is not needed to establish the independent universal
 proper-split/coherent-closure algorithm.
@@ -1050,13 +1049,12 @@ exactly $s(s-1)\cdots(s-r+1)/r$ ordered distinct tuples, whose average
 per first point is not integral when $r\mid s$.  Exact bitwise trace
 addition avoids any assumption $p>s^{r-1}$; only $s<p$ is required.
 It costs $\widetilde O_r(Ms^rL^3)$ on a fixed-depth rank-$M$ base.
-The few-seed ledger is a valid conditional deduction from the stated
-degree-sensitive root tariff.  At chart degree $h$, the required
+The complexity estimate with few initial root requests is a valid conditional deduction from the stated
+degree-sensitive root cost bound.  At chart degree $h$, the required
 $O(1+\sqrt{q/h})$ root requests have aggregate rank
 $O(qh+q^{3/2}\sqrt h)=O(q^2)$; halving gives logarithmically many
 phases.  Its exponent
-$\max\{8,2+19\beta/2,1+19\gamma/2\}+\epsilon$ is therefore correctly
-priced.  The assumptions concern every reached large chart, not just
+$\max\{8,2+19\beta/2,1+19\gamma/2\}+\epsilon$ therefore follows.  The assumptions concern every reached large chart, not just
 an initial favorable graph or existence of an unsearched sequence.
 
 \paragraph{Exact computation L9.}
@@ -1094,10 +1092,10 @@ Let $F$ be split square-free of degree $q>1$ over $\mathbb F_p$, $p>q$, $L=\lcei
 
 If the split is in $F$, return it. Otherwise take the smaller-degree child at the split level. Reduce all higher monic equations and all listing entries to that child. The rank is at most half the old rank, but every component left still has a complete list and prefix coverage; no arbitrary isomorphism between two surviving lists is asserted. Projection, including linear substitutions, costs $\widetilde O(qML)$ at fixed depth by monic polynomial remainders in the split variable and coefficient projection. Repeat: without returning a first-level split all ranks remain at least $q$, and after all higher levels become linear the only possible split is in $F$. The sum of the rank costs, with fixed-depth linear deletions, is bounded geometrically. Unlike descent with just the $q$-primary entry, this theorem is allowed to use the entries at smaller primes.\end{proof}
 \subsection{An automorphism moving either of two marks}\label{sec:api5-perm}
-The following variant is needed only for partial-list packing. Suppose $A=S[Y]/J$, with relative degree $h\le q-1$, rank $M=qh$, and a pointwise fixed-point-free permutation $\sigma$ of its components given by both coordinate images. It need not fix $X$. Iterate both coordinates through $M$ steps by bivariate monic-basis Horner evaluation ($O(M)$ ring operations per step). Test joint return by coordinate tests or by the product of the two Fermat equality masks. Unless some test splits the chart, a first return is uniform, of length $j>1$, and $j\mid M$, since all cycles have that length. For a prime $\ell\mid j$ one has $\ell\le q$, a necessary point when $j>q$. The iterate $\sigma^{j/\ell}$ acts freely in $\ell$-cycles. For each basis monomial $X^aY^b$ ($a<q,b<h$) take its weighted Fourier sum over the iterates at a generic pair. On a fixed cycle not all sums vanish: all functions on it are spanned by restrictions of that basis, and the Fourier functional there is nonzero. Basis-coordinate tests either split the chart or yield a common unit moment scaling by $\zeta^{-1}$. Primary projection and the scalar comparison from the moving-mark theorem now give a mixed split. Iterates cost $\widetilde O(M^3 L+M^2 L^2)$; all moment sums cost $\widetilde O(M^2\ell eL)$ by generating the $M$ monomials at each of $\ell$ positions using shared powers. The primary step fits $\widetilde O(Me^2L^2+\ell e^2L^2)$. These are $\widetilde O(q^6L^2)$ bits altogether. There is no need to purchase primary entries up to $M$.
+The following variant is needed only for batched computation with partial lists. Suppose $A=S[Y]/J$, with relative degree $h\le q-1$, rank $M=qh$, and a pointwise fixed-point-free permutation $\sigma$ of its components given by both coordinate images. It need not fix $X$. Iterate both coordinates through $M$ steps by bivariate monic-basis Horner evaluation ($O(M)$ ring operations per step). Test joint return by coordinate tests or by the product of the two Fermat equality masks. Unless some test splits the chart, a first return is uniform, of length $j>1$, and $j\mid M$, since all cycles have that length. For a prime $\ell\mid j$ one has $\ell\le q$, a necessary point when $j>q$. The iterate $\sigma^{j/\ell}$ acts freely in $\ell$-cycles. For each basis monomial $X^aY^b$ ($a<q,b<h$) take its weighted Fourier sum over the iterates at a generic pair. On a fixed cycle not all sums vanish: all functions on it are spanned by restrictions of that basis, and the Fourier functional there is nonzero. Basis-coordinate tests either split the chart or yield a common unit moment scaling by $\zeta^{-1}$. Primary projection and the scalar comparison from the moving-mark theorem now give a mixed split. Iterates cost $\widetilde O(M^3 L+M^2 L^2)$; all moment sums cost $\widetilde O(M^2\ell eL)$ by generating the $M$ monomials at each of $\ell$ positions using shared powers. The primary step fits $\widetilde O(Me^2L^2+\ell e^2L^2)$. These are $\widetilde O(q^6L^2)$ bits altogether. There is no need to purchase primary entries up to $M$.
 
 \section{Arithmetic phases on cyclic tuples}\label{sec:api5-phase}
-Let $F$ be split square-free of degree $q>1$ over $\mathbb F_p$, $p>q$, $S=\mathbb F_p[U]/F$, $L=\lceil\log_2p\rceil$. For each prime $\ell$ in a fixed finite set $\mathcal P$, $\ell\le q$, supply $k=\mathbb F_{p^e}$, $e=\namedop{ord}_\ell(p)$, and $g$ of order $\ell^b\parallel (p^e-1)$. Put $P=\max\mathcal P$; constants can depend on $P$ and the fixed chart depth.\begin{theorem}There is a deterministically computable $\ell$-valued color on ordered distinct $\ell$-tuples of roots such that cyclic rotation adds $1$ modulo $\ell$. Preserving this tensor excludes permutation automorphisms of order divisible by $\ell$. For an arbitrary anchored partition already encoded by labels $1,\dots,q$ in $A[U]/F$ over a split chart $A$ of rank $M$, one can refine the partition simultaneously at all components until \emph{every} final cell size is coprime to every $\ell\in\mathcal P$. One may instead directly factor $F$ for small $p$. The added bill is $\widetilde O(Mq^{P+1}L^2)$ bits. In particular $\{2,3,5\}$ fits $\widetilde O(q^8L^2)$ on all pairs of anchors. This proves a divisibility sieve, not a bound on the largest remaining prime cell, nor discreteness from asymmetry.\end{theorem}
+Let $F$ be split square-free of degree $q>1$ over $\mathbb F_p$, $p>q$, $S=\mathbb F_p[U]/F$, $L=\lceil\log_2p\rceil$. For each prime $\ell$ in a fixed finite set $\mathcal P$, $\ell\le q$, supply $k=\mathbb F_{p^e}$, $e=\namedop{ord}_\ell(p)$, and $g$ of order $\ell^b\parallel (p^e-1)$. Put $P=\max\mathcal P$; constants can depend on $P$ and the fixed chart depth.\begin{theorem}There is a deterministically computable $\ell$-valued color on ordered distinct $\ell$-tuples of roots such that cyclic rotation adds $1$ modulo $\ell$. Preserving this tensor excludes permutation automorphisms of order divisible by $\ell$. For an arbitrary anchored partition already encoded by labels $1,\dots,q$ in $A[U]/F$ over a split chart $A$ of rank $M$, one can refine the partition simultaneously at all components until \emph{every} final cell size is coprime to every $\ell\in\mathcal P$. One may instead directly factor $F$ for small $p$. The additional cost is $\widetilde O(Mq^{P+1}L^2)$ bits. In particular $\{2,3,5\}$ fits $\widetilde O(q^8L^2)$ on all pairs of anchors. This proves a divisibility sieve, not a bound on the largest remaining prime cell, nor discreteness from asymmetry.\end{theorem}
 \begin{proof}Set $D=(p^e-1)/\ell^b$, $\zeta=g^{\ell^{b-1}}$. On a distinct tuple $(x_0,\ldots,x_{\ell-1})$ take the first nonzero $v_a=\sum_j\zeta^j x_j^a$, $0\le a<\ell$. Vandermonde ensures existence. The least valid $a$ is rotation-invariant; the selected $v$ is multiplied by $\zeta^{-1}$ under left rotation. Project $w=v^D$ to $\langle g\rangle$. The top digit of $\log_g w$ in base $\ell$ changes by $-D$ modulo $\ell$, since its exponent changes by $-D\ell^{b-1}$ with no change to lower digits. Multiply this digit by $(-D)^{-1}\bmod\ell$ to get the stated color. An order-$\ell$ permutation would shift the color on the tuple of one of its length-$\ell$ orbits. Taking a power excludes all orders divisible by $\ell$.
 
 In $S^{\otimes\ell}\otimes k$ compute the distinctness mask by Fermat equality tests in the base, choose the least moment with prefix zero masks (nonzero mask $v_a^{p^e-1}$), and assign a unit $1$ on all repeated tuples before primary projection. At precision $v$ for a generator $G$ of order $\ell^v$, split digits at $j=\lfloor v/2\rfloor$: recurse on the $\ell^{v-j}$-powers of element and generator for the low $j$ digits, multiply by the inverse of the corresponding power of $G$, and recurse with generator $G^{\ell^j}$ for the upper digits. Return mask vectors for digits. Reconstruct $G$ to the negative of the low part componentwise by multiplying the selected scalar inverse powers $G^{-a\ell^i}$ using these masks for $0\le a<\ell$. At precision one the equality mask for $w=G^a$ is $\ell^{-1}\sum_{j<\ell}(w/G^a)^j$ on $\mu_\ell$; no long powering at the leaves. Total $\widetilde O_P(b+\log(p^e))$ split-extension operations including projection, since the sum of precisions per tree depth is $b$. For fixed $\ell$, $e\le\ell$, and the rank is $q^\ell$, so the tensor cost is $\widetilde O_P(q^\ell L^2)$ bits. Digit masks are $0,1$ in the base prime field at each tuple, and their monic representations descend by coefficient inspection. Store $D_\ell$, the indicator of a distinct tuple of phase zero.
@@ -1144,7 +1142,7 @@ Take coherent closure by the following elementary partition procedure. For trans
 
 For any nondiagonal mask $D$ obtain $J=\gcd_Y(F(Y),1-D(X,Y))$ over $S$; nonuniform coefficient pivots give a proper factor of $F$. The monic $J$ has degree $m$ and excludes $X$. If some $\ell\in\{2,3,5,7\}$ divides $m$, apply the local cyclic-phase count to the roots of $J$ over $S$: on each distinct ordered $\ell$-tuple choose a Fourier phase-zero representative under cyclic rotation using the supplied $\ell$-primary generator. Details and digit costs are in Section~\ref{sec:api5-phase}. The number of these representatives with first point $y$ cannot be constant on the $m$ points of a fibre, since the average would be $(m-1)\cdots(m-\ell+1)/\ell$, not an integer. The counts are at most $m^{\ell-1}<p$. Test the possible integers by relative gcd over $S$; return a first-mark factor or obtain a proper monic divisor $J_*$ of $J$, coprime fibrewise to its complement. Refine $D$ by the true and false parts of $[J_*(Y)=0]$, a Fermat mask over the original two marks. Close again. Each new closed common valency $m'$ divides $m$, since every old relation is a union of new relations, and $m'\le m/2$ since a split was proper. Thus after logarithmically many such sieves no prime at most seven divides the common valency. This proves the divisibility assertion. In degree one the root $b(X)$ of $J$ is a fixed-point-free map on the roots. Split $F$ by the moving-mark theorem of Section~\ref{sec:api5-move} (period tests, Fourier moment and scalar-primary comparisons); its cost is $\widetilde O(q^3L^2)$. In this application uniform periods actually have length $q$.
 
-For the full cost, at most $q^2$ products per stability scan use ordinary matrix multiplication, and for each product at most $q+1$ masks meet at most $q$ relations at rank $q^2$. A scan costs $\widetilde O(q^6L^2)$ bits, even storing explicit arrays and using linear scans of them. Apart from completed closure checks, each restart creates a new nonempty relation and their number never decreases, so at most $q$ such restarts \emph{across all closures}. There are only $O(\log q)$ completed checks before a sieve or halt. Total closure work is $\widetilde O(q^7 L^2)$. Each sieve costs $\widetilde O(qm^\ell L^2)$ including constructing and reducing the repeated monic fibre tensor over $S$, bounded by $\widetilde O(q^8L^2)$. This calculation is in the supplied-table model and uses only finite-field arithmetic, not norm equations or labeling known roots.\end{proof}
+For the full cost, at most $q^2$ products per pass through the products for the stability test use ordinary matrix multiplication, and for each product at most $q+1$ masks meet at most $q$ relations at rank $q^2$. Such a pass costs $\widetilde O(q^6L^2)$ bits, even storing explicit arrays and using linear scans of them. Apart from completed closure checks, each restart creates a new nonempty relation and their number never decreases, so at most $q$ such restarts \emph{across all closures}. There are only $O(\log q)$ completed checks before a sieve or halt. Total closure work is $\widetilde O(q^7 L^2)$. Each sieve costs $\widetilde O(qm^\ell L^2)$ including constructing and reducing the repeated monic fibre tensor over $S$, bounded by $\widetilde O(q^8L^2)$. This calculation is in the supplied-table model and uses only finite-field arithmetic, not norm equations or labeling known roots.\end{proof}
 
 
 \section{Coherent packing of partial lists}\label{sec:api5-pack}
@@ -1187,7 +1185,7 @@ For $k$ a prime power, in each cross rectangle the unique exceptional degree and
 \section{The spectral alternative and index four}\label{sec:api5-spec}
 Let a prime outer node of degree $q$ have a closed pair scheme of common \emph{odd prime} valency $m$, $s=(q-1)/m$. Insert a tournament orientation initially, or observe that odd $qm$ prevents a nontrivial relation being self-transpose. Suppose the rotated coherent triple closure has not split a first mark or properly cut an outer atom. Its inner common valency $k\mid m-1$ and uniform fibre structure are as in Section~\ref{sec:api5-rotate}.\begin{theorem}Either $k\le 2\sqrt q$ or every outer relation matrix $D_i$, $i>0$, satisfies
 \[D_iD_i^t=m I+\lambda(J-I),\qquad \lambda=(m-1)/s\in\mathbb Z.\]
-Thus if $s\nmid m-1$ the small-$k$ bound holds. For $s=4$ that bound \emph{always} holds when $m$ is nonsquare: the simultaneous design identity displayed above is impossible in that case. In particular this applies to prime $m$. In particular $q=4m+1$ with $q,m$ primes admits the exponent-eight prime branch in the supplied degree-sensitive one-root ledger: at most one successful degree $\le2\sqrt q$ one-root call on a rank-$qm$ chart is needed, or earlier splits. This last pricing invokes the prior scalar tariff, unlike the direct safe-prime branch.\end{theorem}
+Thus if $s\nmid m-1$ the small-$k$ bound holds. For $s=4$ that bound \emph{always} holds when $m$ is nonsquare: the simultaneous design identity displayed above is impossible in that case. In particular this applies to prime $m$. In particular $q=4m+1$ with $q,m$ primes admits the exponent-eight prime branch in the supplied degree-sensitive one-root ledger: at most one successful degree $\le2\sqrt q$ one-root call on a rank-$qm$ chart is needed, or earlier splits. This last pricing invokes the prior scalar cost bound, unlike the direct safe-prime branch.\end{theorem}
 \begin{proof}Write $p_{ij}^h$ for outer structure constants, nonprincipal indices positive. For $i,j,h>0$, simultaneously diagonalize the commutative normal adjacency matrices. By the proof of the prime-order theorem the $s$ nonprincipal characters $\chi$ all have multiplicity $m$. Frobenius inner product with $D_h$ gives
 \[p_{ij}^h=\frac{m^2}{q}+\frac1q\sum_{\chi}\chi(D_i)\chi(D_j)\overline{\chi(D_h)}.\]
 Indeed $\namedop{tr}(D_i D_j D_h^t)=qm\,p_{ij}^h$. From $\namedop{tr}(D_iD_i^t)=qm$ we have $\sum_\chi|\chi(D_i)|^2=q-m$. Thus Cauchy--Schwarz on the first two factors and the maximum bound on the third put every displayed $p_{ij}^h$ within $(q-m)^{3/2}/q<\sqrt q$ of $m^2/q$. For $j=i^*$ every such coefficient is a multiple of $k$: rotate the common-neighbor triples to put the common neighbor first, where both other marks are distinct in the same prime-size fibre. All those atoms have cardinality $qmk$, while the fixed outer pair atom has cardinality $qm$. This is an integer divisibility, not just a congruence prime by prime. If $k>2\sqrt q$, all coefficients for each $i,i^*$ must coincide. The row sum fixes their value to $(m-1)/s$, proving the first assertion.
@@ -1196,10 +1194,10 @@ For $s=4$ suppose this identity holds. The four nonprincipal relations are two c
 
 On a nonprincipal character where $U$ has value $u$, $V$ has value $v$. Put $\chi(A)=(u+iX)/2$, $\chi(B)=(v+iY)/2$ with $X,Y$ real. The design identity gives $|\chi(A)|^2=|\chi(B)|^2=m-(m-1)/4=(3m+1)/4$. Consequently $X^2,Y^2=(q\pm\sqrt q)/2$ in some order, and $X^2Y^2=mq$. But $(A-A^t)(B-B^t)$ is rational symmetric and acts by $-XY$, which would put $\sqrt{mq}$ in $\mathbb Q(\sqrt q)$. For prime $q$ and nonsquare $1<m<q$ this is impossible: squaring $a+b\sqrt q$ with $a,b\in\mathbb Q$ forces $ab=0$, and neither $mq$ nor $m$ is a rational square (the exponent of $q$ in $mq$ is one). This contradiction excludes the design case, without any classification of four-class schemes.
 
-At $q=4m+1$ begin with the $7$-sieve. Unless it already splits, the surviving outer valency is the odd prime $m$. On a two-mark chart $y\in A_i(x)$ choose any within-fibre nondiagonal relation; its fibre over $(x,y)$ has degree $k$, gives a monic polynomial by relative gcd, and excludes $x,y$. A degree-$k$ root supplies a third distinct label; $3\cdot2>s=4$ now forces an outer split by coherent packing, with the current partition retained. If a scalar algorithm yields a proper split of the second mark instead, insert that directly in the outer partition, reducing $m$ to one. The first mark of course already returns a factor. The prior scalar tariff $\widetilde O_\epsilon(k^{19/2+\epsilon}L+k^{8+\epsilon}L^3)$ multiplied by $qm$ gives at most $\widetilde O_\epsilon(q^{27/4+\epsilon}L+q^{6+\epsilon}L^3)$; all other work fits $\widetilde O(q^8 L^2)$. Small primes and $p$ below the direct-scan cutoff are handled as above. The claim needs no unproved distribution of $q$ or $m$.\end{proof}
+At $q=4m+1$ begin with the $7$-sieve. Unless it already splits, the surviving outer valency is the odd prime $m$. On a two-mark chart $y\in A_i(x)$ choose any within-fibre nondiagonal relation; its fibre over $(x,y)$ has degree $k$, gives a monic polynomial by relative gcd, and excludes $x,y$. A degree-$k$ root supplies a third distinct label; $3\cdot2>s=4$ now forces an outer split by coherent packing, with the current partition retained. If a scalar algorithm yields a proper split of the second mark instead, insert that directly in the outer partition, reducing $m$ to one. The first mark of course already returns a factor. The prior scalar cost bound $\widetilde O_\epsilon(k^{19/2+\epsilon}L+k^{8+\epsilon}L^3)$ multiplied by $qm$ gives at most $\widetilde O_\epsilon(q^{27/4+\epsilon}L+q^{6+\epsilon}L^3)$; all other work fits $\widetilde O(q^8 L^2)$. Small primes and $p$ below the direct-scan cutoff are handled as above. The claim needs no unproved distribution of $q$ or $m$.\end{proof}
 
 \section{The three-by-three obstruction at index six}\label{sec:api5-six}
-\begin{theorem}In a homogeneous association scheme on a prime $q=6m+1$ with six nondiagonal relations of common odd valency $m>1$, it is impossible that each nondiagonal $A$ satisfies $AA^t=mI+((m-1)/6)(J-I)$. This is an exclusion for incidence matrices of symmetric designs, \emph{not} an assumption that $A$ is symmetric. Thus whenever the prime-node sieve leaves prime valency $m$ of index six, the inner valency is at most $2\sqrt q$. With the previous degree-sensitive split-cell tariff, every prime node $q=6r+1$, $r$ prime, fits the exponent-eight family, independently of $\namedop{ord}_q(p)$ and in particular if $\namedop{ord}_q(p)=(q-1)/3$.\end{theorem}
+\begin{theorem}In a homogeneous association scheme on a prime $q=6m+1$ with six nondiagonal relations of common odd valency $m>1$, it is impossible that each nondiagonal $A$ satisfies $AA^t=mI+((m-1)/6)(J-I)$. This is an exclusion for incidence matrices of symmetric designs, \emph{not} an assumption that $A$ is symmetric. Thus whenever the prime-node sieve leaves prime valency $m$ of index six, the inner valency is at most $2\sqrt q$. With the previous degree-sensitive split-cell cost bound, every prime node $q=6r+1$, $r$ prime, fits the exponent-eight family, independently of $\namedop{ord}_q(p)$ and in particular if $\namedop{ord}_q(p)=(q-1)/3$.\end{theorem}
 \begin{proof}Use the prime-order theorem and its representation proof: the commutative algebra is simultaneously diagonalizable, there are six nonprincipal characters each with multiplicity $m$. Odd $qm$ prohibits a self-transpose nondiagonal relation, so choose representatives $A_1,A_2,A_3$ of the three converse pairs. Transpose is a linear permutation of the relation basis with trace one; it also permutes the primitive scalar block idempotents. The principal idempotent is fixed, so on the six others there are no fixed points. On real adjacency matrices the paired eigencharacters have complex conjugate values by normality and adjunction. Choose one character $\chi_\alpha$ from each pair, $1\le\alpha\le3$. Put
 \[
  U_i=A_i+A_i^t,\quad W_i=A_i-A_i^t,\qquad T_{\alpha i}=\chi_\alpha(U_i),\quad Z_{\alpha i}=\chi_\alpha(W_i)/\sqrt{-1}.
@@ -1223,8 +1221,8 @@ If the first factor vanishes, reduce $81$ times its non-$d$ part modulo $3h-1$, 
 
 Spectral concentration and divisibility now give $k\le2\sqrt q$ as in Section~\ref{sec:api5-spec}. Starting at $q=6r+1$, the outer $7$-sieve leaves at most prime degree $r$ unless it finishes. If it leaves $r$, list enough roots according to Section~\ref{sec:api5-price} (at $s=6$, four suffice). Its explicit $q^8$-scale budget uses the stated prior cell routine, not a free root oracle. No result for arbitrary $q$ with order $(q-1)/3$ is implied.\end{proof}
 
-\section{Pricing a partial list in the spectral branch}\label{sec:api5-price}
-\begin{proposition}In the rotated prime-outer-valency branch of the preceding results, let $q$ be the prime node size, $m$ the prime atom valency, $s=(q-1)/m$, $k$ the common inner within-fibre valency. Adopt explicitly the split-cell factorization tariff stated in checkpoint 010 of the supplied part-4 collection: over chart rank $D$, completely listing a degree-$v$ split cell costs $\widetilde O_\epsilon(D(v^{19/2+\epsilon}L+v^{8+\epsilon}L^3))$ or produces a chart split, with the full primary table supplied. This is a source-relative numerical input. If the simultaneous outer design identity fails, the prime node fits the exponent-eight ledger. More generally for $m=O(q^\theta)$, the full factoring exponent on runs for which each expensive prime node is solved by the preceding direct branches or by this prime-valency bound is at most $\max\{8,20\theta-17/2\}+\epsilon$ under the supplied outer composition. In particular $\theta<7/8$ suffices for integer nine. Do not apply this prime-valency threshold to a composite residual $m$.\end{proposition}
+\section{Complexity of constructing a partial list in the spectral branch}\label{sec:api5-price}
+\begin{proposition}In the rotated prime-outer-valency branch of the preceding results, let $q$ be the prime node size, $m$ the prime atom valency, $s=(q-1)/m$, $k$ the common inner within-fibre valency. Adopt explicitly the split-cell factorization cost bound stated in checkpoint 010 of the supplied part-4 collection: over chart rank $D$, completely listing a degree-$v$ split cell costs $\widetilde O_\epsilon(D(v^{19/2+\epsilon}L+v^{8+\epsilon}L^3))$ or produces a chart split, with the full primary table supplied. This is a source-relative numerical input. If the simultaneous outer design identity fails, the prime node fits the exponent-eight ledger. More generally for $m=O(q^\theta)$, the full factoring exponent on runs for which each expensive prime node is solved by the preceding direct branches or by this prime-valency bound is at most $\max\{8,20\theta-17/2\}+\epsilon$ under the supplied outer composition. In particular $\theta<7/8$ suffices for integer nine. Do not apply this prime-valency threshold to a composite residual $m$.\end{proposition}
 \begin{proof}If $m(m+1)\le s$, then $m^3\le q-1$, and one rank-$q$ call on the neighbor polynomial followed by moving-mark descent suffices at cost well below exponent eight. Otherwise let $t$ be the smallest integer with $t(t-1)>s$, so $t\le m+1$ and $t=O(1+\sqrt s)$. On the chart of generic $y\in A_i(x)$ retain $x,y$, and list whole cells of the within-$A_i$ relations until $t$ names are available. Their nontrivial cell degrees all equal $k$, and they partition $A_i(x)\setminus\{y\}$. At most $1+t/k$ cells need be listed. Each is explicitly obtained by a relative monic gcd from its relation mask. A nonuniform pivot/decision giving a proper first-mark factor or a cut of the prime-valency outer chart solves the task by outer reclosure. Successful calls need not make compatible choices between chart components. Working in rank $qm$, the additional cost is
 \[
 \widetilde O_\epsilon\big(qm(k+\sqrt s+1)(k^{17/2+\epsilon}L+k^{7+\epsilon}L^3)\big).
@@ -1237,9 +1235,9 @@ By spectral concentration (Section~\ref{sec:api5-spec}), either $k\le2\sqrt q$ o
 
 
 \section{Conditional neighbor-degree bounds}\label{sec:api5-ledger}
-This separate conditional argument uses the earlier scalar and recursion estimates. In particular (i) table construction is paid once at $\widetilde O(B^8)$, (ii) small characteristic uses its independent fallback, (iii) at composite odd degree $N$ the least prime is $\le\sqrt N$, and the non-norm, scalar-sum and branch-root expenses stay within the inherited exponent-eight ledger there, and (iv) the balanced recursion sums superlinear call bills without an extra factor of $n$. The cited source locates the post-norm and call estimates and the balance theorem; these are budget inputs from the project, not derived from an abstract existence of schemes. A cost $q^a L^b$ at prime nodes maps to a $B$ exponent $a+\epsilon$ here when $a\ge b$, with the stated recursion; one does not add $b$ to $a$.
+This separate conditional argument uses the earlier scalar and recursion estimates. In particular (i) the table is constructed once, at cost $\widetilde O(B^8)$, (ii) small characteristic uses its independent fallback, (iii) at composite odd degree $N$ the least prime is $\le\sqrt N$, and the non-norm, scalar-sum and branch-root expenses stay within the inherited exponent-eight ledger there, and (iv) the balanced recursion sums superlinear call bills without an extra factor of $n$. The cited source locates the post-norm and call estimates and the balance theorem; these are budget inputs from the project, not derived from an abstract existence of schemes. A cost $q^a L^b$ at prime nodes maps to a $B$ exponent $a+\epsilon$ here when $a\ge b$, with the stated recursion; one does not add $b$ to $a$.
 
-If every expensive reached prime node finishes by one of the direct branches (in particular if every such degree has $7$-smooth predecessor or is safe), full time is $O_\epsilon(B^{8+\epsilon})$. Allow also $q=4r+1$ and $q=6r+1$ with prime $r$ or any failed-design prime-valency branch, using the scalar tariff and the spectral ledger: the same exponent applies. These conditions concern \emph{all relevant calls}, not just the original input degree. A mixture takes the maximum of the applicable priced bounds. This is integer nine in big-$O$ notation, not a proof of $O(B^8)$. An $O_\epsilon(B^{9+\epsilon})$ endpoint would not on its own give integer nine.
+If every expensive reached prime node finishes by one of the direct branches (in particular if every such degree has $7$-smooth predecessor or is safe), full time is $O_\epsilon(B^{8+\epsilon})$. Allow also $q=4r+1$ and $q=6r+1$ with prime $r$ or any failed-design prime-valency branch, using the scalar cost bound and the spectral ledger: the same exponent applies. These conditions concern \emph{all relevant calls}, not just the original input degree. A mixture takes the maximum of the applicable priced bounds. This is integer nine in big-$O$ notation, not a proof of $O(B^8)$. An $O_\epsilon(B^{9+\epsilon})$ endpoint would not on its own give integer nine.
 
 For a general residual $m$, a rank-$q$ one-root call on its degree-$m$ neighbor polynomial suffices. If every such unsolved node has $m=O(q^\theta)$, its full exponent is at most $\max(8,1+19\theta/2)+\epsilon$. This applies in particular when $R_7(q-1)=O(q^\theta)$. In the two-mark partial-list branch $t\gg q^\gamma$ forces $m=O(q^{1-2\gamma})$, hence $\gamma>3/38$ suffices for sub-nine with $t$ cheaply constructed, even without primality of $m$. At prime $m$ the stronger spectral bound in the preceding section gives the $7/8$ threshold. In each case keep the old solver if cheaper. One can test all the $\widetilde O(q^8L^2)$ branches and impose the stated degree caps before any more expensive call. Under the separate weaker set of input bounds this preserved the all-input $O_\epsilon(B^{19/2+\epsilon})$, hence integer ten; that report had not yet proved a universal bound for the residual neighbor solve. The new proper-cell descent in this manuscript supplies the additional argument and supersedes that stopping point. Neither these ledgers nor the local costs are lower bounds on factoring.
 
@@ -1271,7 +1269,7 @@ Compute the matrix of coefficients of $C$ in the two root variables by contracti
 \section{Additional deterministic prime-node reductions}
 \label{sec:api4-complete157}
 The following sections give additional prime-node reductions. Each
-statement retains its own hypotheses and tariffs.
+statement retains its own hypotheses and cost bounds.
 
 \subsection{A direct double-norm certificate by transfer from cyclic orderings}
 \label{sec:api4-cp001157}
@@ -1365,7 +1363,7 @@ The $q$ moments at one tail are the first $q$ negative Laurent coefficients of $
 \end{proof}
 \paragraph{Consequence.}Three individualized anchors with a discrete stable incoming-count refinement suffice for a $\widetilde O(q^8 L^2)$-bit prime-node branch. Test all triples in the tower of all ordered distinct roots of length three. Per popped splitter cell the count-and-gcd computation on cell factors costs $\widetilde O(q^2)$ component operations, and the spent cell tree has at most $2q$ nodes along any scalar path. Save state before each such step ($O(q^2)$ component words) and split nonuniform intermediate moduli as above; here explore \emph{both} children, or stop after an accepted chart. With first mark left unsplit unless it gives a factor, a path has at most $(q-1)(q-2)$ relative degree losses. Child dimensions add. Weighting each step by its active tower rank thus bounds the entire search by $\widetilde O(q^3(q+q^2)q^2L)=\widetilde O(q^7 L)$ bits, including restarts and movement. On success use linear monic cell factors for the ordered listing, putting anchors first, and apply the theorem. The same descent also works if the final cells are split separately to supply an ordered listing, but constructing it then has to be charged in addition. No small cell bound on all actual inputs is proved here.
 
-\subsection{A small-cell completion budget and the full factoring ledger}
+\subsection{Complexity of small-cell completion and complete factorization}
 \label{sec:api4-cp009157}
 Assume the baseline construction's source-relative bit model, $F$ a degree-$q$ split square-free prime-node input in large characteristic, $L=\lceil\log_2p\rceil$, all primary data already prepared. Use the graph count-refinement search on $d=2$ or $3$ ordered anchors, with a possible early proper factor. Each component's ordered partition has pairwise coprime monic split cell factors of $F$, as simultaneous polynomials over a nonempty triangular chart $B$ of rank at most $q^d$. The anchor singleton coordinates are known. Instead of requiring all singleton cells, fix an integer cap $m\ge1$ and accept a piece for which \emph{all} cells have degree $\le m$. The scalar and graph steps use deterministic ordering; masks nonuniform on first marks return actual factors.
 \begin{theorem}On acceptance, one can produce an ordered-root list in a subchart or a proper factor for an additional
@@ -1373,7 +1371,7 @@ Assume the baseline construction's source-relative bit model, $F$ a degree-$q$ s
  \widetilde O_\epsilon\!\left(q^{d+1}(m^{19/2+\epsilon} L+m^{8+\epsilon}L^3)\right)
 \]
 bits, with smaller polynomial list handling included for $m\ge1$. Descent and search are separate, jointly bounded by $\widetilde O(q^5L^2)$ for two anchors and $\widetilde O(q^8 L^2)$ for three. Thus a two-anchor cap $m=O(q^\beta)$, $0\le\beta<12/19$, or a three-anchor cap with $\beta<10/19$, gives a sub-nine branch. The condition is tested on all possible anchors or an earlier split; cap failure is not a certificate that factoring is difficult.\end{theorem}
-\begin{proof}Use the supplied-table, split-polynomial one-root portion of the baseline construction, Theorem \ref{thm:valency127}. Its proof prices the scalar field-instruction simulation at $\widetilde O_\epsilon(m^{19/2+\epsilon}L+m^{8+\epsilon}L^3)$ bits before multiplication by the outer split coefficient rank. Its input to that portion is only a monic split square-free polynomial with prime-field roots of that degree. The graph in the source supplies such a polynomial but is not used internally by the one-root algorithm. In particular do not add its final separate neighbor-to-factor term for every root. Table construction is shared, not repeated. Use the same field-instruction simulation over the chart, representing each coefficient by its actual prime-field array. A scalar test is simulated by nested monic gcds, cost soft-linear in chart rank, including in constant extensions by scalar embedding when required. Equivalently, for a value over a constant extension one can test all its prime-field coordinates for simultaneous zero by masks or by refining on their zero tests; restricting on a nonuniform coefficient gives a valid subchart even if all vectors themselves were nonzero. For uniform nonzero decisions use inversion in the field algorithm over the represented tower or unit gcd. Fix tie order by occurrence, not comparisons of variable canonical integer representatives in different components. The supplied split-primary algorithms implement branchwise scalar-root operations as in the source's product-algebra simulation. Integers and scalar tables remain shared. A proper test in the outermost mark splits $F$; for any other nonuniform test choose a child of smaller total rank, project all original inputs, and restart the root-list computation, even from its beginning. Triple towers split at the first failing level and restrict all higher monic equations. There are at most $\log_2(q^d)$ such restarts. At the successful branch remove each returned monic linear factor by exact division and continue until all cell factors are ordered, at most $q$ one-root calls of degrees $\le m$. This includes all remainder, embedding and copying costs; linear cells need only be read. Each partial run is bounded by the same budget as a full run, and rank shrinkage or logarithmically many restarts gives the displayed bill. The resulting chart and order satisfy the small-chart descent hypotheses, without a coherence hypothesis on choices of roots between different components. The stable-partition search is the same complete search as for singleton cells, checking only a terminal degree condition on each piece. If a cap exceeds the allowed time, do not perform the root-list stage; keep the general fallback.
+\begin{proof}Use the supplied-table, split-polynomial one-root portion of the baseline construction, Theorem \ref{thm:valency127}. Its proof bounds the cost of simulating scalar field operations by $\widetilde O_\epsilon(m^{19/2+\epsilon}L+m^{8+\epsilon}L^3)$ bits before multiplication by the outer split coefficient rank. Its input to that portion is only a monic split square-free polynomial with prime-field roots of that degree. The graph in the source supplies such a polynomial but is not used internally by the one-root algorithm. In particular do not add its final separate neighbor-to-factor term for every root. Table construction is shared, not repeated. Use the same field-instruction simulation over the chart, representing each coefficient by its actual prime-field array. A scalar test is simulated by nested monic gcds, cost soft-linear in chart rank, including in constant extensions by scalar embedding when required. Equivalently, for a value over a constant extension one can test all its prime-field coordinates for simultaneous zero by masks or by refining on their zero tests; restricting on a nonuniform coefficient gives a valid subchart even if all vectors themselves were nonzero. For uniform nonzero decisions use inversion in the field algorithm over the represented tower or unit gcd. Fix tie order by occurrence, not comparisons of variable canonical integer representatives in different components. The supplied split-primary algorithms implement branchwise scalar-root operations as in the source's product-algebra simulation. Integers and scalar tables remain shared. A proper test in the outermost mark splits $F$; for any other nonuniform test choose a child of smaller total rank, project all original inputs, and restart the root-list computation, even from its beginning. Triple towers split at the first failing level and restrict all higher monic equations. There are at most $\log_2(q^d)$ such restarts. At the successful branch remove each returned monic linear factor by exact division and continue until all cell factors are ordered, at most $q$ one-root calls of degrees $\le m$. This includes all remainder, embedding and copying costs; linear cells need only be read. Each partial run is bounded by the same budget as a full run, and rank shrinkage or logarithmically many restarts gives the displayed bill. The resulting chart and order satisfy the small-chart descent hypotheses, without a coherence hypothesis on choices of roots between different components. The stable-partition search is the same complete search as for singleton cells, checking only a terminal degree condition on each piece. If a cap exceeds the allowed time, do not perform the root-list stage; keep the general fallback.
 \end{proof}
 \paragraph{Full composition.}If all expensive prime-degree calls (including auxiliary calls made during smaller-factor one-root searches) finish by the module, two-anchor, or three-anchor discrete branch or one of their early factors, the complete cost is $O_\epsilon(B_0^{8+\epsilon})$, $B_0=20+(n+1)(L+1)$. More generally, for the above cap branch the full exponent on its specified family is at most $\max\{8,d+1+19\beta/2\}+\epsilon$. Indeed $d+1+8\beta\le d+1+19\beta/2$; the respective log-field powers $1,3$ both fit the advertised $B_0$ powers. At odd composite nodes the least prime $r\mid N$ obeys $r\le\sqrt N$. The original norm, post-norm and scalar label terms before replacing $r$ by $N$ are bounded by $\widetilde O(r^{2\omega+1}N^4 L)$, $\widetilde O(r^{\omega+2}N^4 L)$, and $\widetilde O_\epsilon(r^{\omega+3}N^{3+\epsilon}L+N^7L)$ (the baseline construction \texttt{one-call109}, proof of \texttt{labels107}). Since $2<\omega<5/2$ these fit $O_\epsilon(N^{7+\epsilon}L)$. The scalar sum retains $\widetilde O(N^8L+N^4L^2)$ and branch roots $\widetilde O(N^6L^2)$; even-degree and Berlekamp charges are smaller. The superlinear call costs sum without a further power of $n$ by the baseline construction \texttt{balanced109}, since expensive calls in a root search go to the smaller child and the regular-vertex recursion halves the remaining vertices. The one-time primary table costs $\widetilde O(B_0^8)$, and small characteristic costs $O_\epsilon(B_0^{7+\epsilon})$. On a mixture also allowing small- or midpoint-favorable cyclotomic orders on \emph{other} reached prime nodes, take the maximum with their own fully priced bound. No family hypothesis is used for correctness: testing the fast branches with the indicated thresholds then using the baseline construction solver on the other nodes retains the all-input $19/2+\epsilon$ bound, not $8+\epsilon$ universally.
 
@@ -1384,7 +1382,7 @@ bits, with smaller polynomial list handling included for $m\ge1$. Descent and se
  \widetilde O_\epsilon\!\left(q^{d+1}\big(m^{17/2+\epsilon}L+m^{7+\epsilon}L^3\big)\right).
 \]
 Hence for $m=O(q^\beta)$ the whole factoring exponent on runs with this property at every expensive prime node is at most $\max\{8,d+1+17\beta/2\}+\epsilon$, including the rank-$q^d$ search and descent for $d=2,3$, and all baseline costs. Thus $\beta<12/17$ for $d=2$, or $\beta<10/17$ for $d=3$, suffices for integer nine. The hypothesis concerns the observed partitions, not arbitrary inputs.\end{proposition}
-\begin{proof}Run a complete split factorization on each cell instead of up to its degree many unrelated one-root searches at the original maximum degree. On a scalar field component a cell of degree $v$ and any of its split subpolynomials admit the supplied-table proper splitter, or one-root routine used as proper splitter ($v>1$), of the baseline construction's simulated-neighbor bound before multiplying by the coefficient rank. The fact its roots are prime-field elements is preserved. The degree-sensitive cost is $\widetilde O_\epsilon(v^{19/2+\epsilon}L+v^{8+\epsilon}L^3)$; this is the priced arithmetic program of the baseline construction, Theorem \ref{thm:valency127}, excluding its final neighbor-to-factor step. Use the baseline construction's balanced split recursion \ref{thm:balanced109} with the same fixed primary table. Each regular vertex pays the geometric series for one root, then halves both remaining groups; unbalanced inexpensive vertices add no power of degree. The other costs $v^2L^2+v^{(\omega+3)/2}L$ fit the displayed bound. Hence this is also an allowance for complete factorization of that cell. Equivalently use these same explicit instructions with smaller-factor ties decided by order of occurrence. Simulate them by the baseline construction split coefficient-algebra rule, now over the current monic chart, charging at most its rank $q^d$ for every prime-field operation and test. A nonuniform test in an intermediate mark splits its defining modulus; only a subchart is needed, so take the smaller child, reduce monic data from higher stages, and restart as necessary. At the first mark a proper gcd already solves the problem. At most $O(\log q)$ restarts occur, even if we replay all the cell factorizations. All scalar-root costs inside these calls are those of the simulated split routine, not free root finding, and no new primary table is prepared. Since $\sum v=q$ and $v\le m$, $\sum v^c\le q m^{c-1}$ for $c>1$. This gives the claim, including reading and listing the roots, which may be ordered differently on different components. The small-chart descent does not require the ordering to come from a graph automorphism. The outer recursion fits the maximum above by the same superlinear induction, with $\widetilde O(B^8)$ table and at most exponent eight at composite nodes in the baseline construction least-prime policy. To use these speed bounds on all inputs one tests the cap before cell completion and keeps the fully priced general fallback.\end{proof}
+\begin{proof}Run a complete split factorization on each cell instead of up to its degree many unrelated one-root searches at the original maximum degree. On a field component of the split coefficient algebra a cell of degree $v$ and any of its split subpolynomials admit the supplied-table proper splitter, or one-root routine used as proper splitter ($v>1$), of the baseline construction's simulated-neighbor bound before multiplying by the coefficient rank. The fact its roots are prime-field elements is preserved. The degree-sensitive cost is $\widetilde O_\epsilon(v^{19/2+\epsilon}L+v^{8+\epsilon}L^3)$; this is the cost bound for the arithmetic operations in the baseline construction, Theorem \ref{thm:valency127}, excluding its final neighbor-to-factor step. Use the baseline construction's balanced split recursion \ref{thm:balanced109} with the same fixed primary table. At each regular vertex, a geometric series bounds the cost of finding one root, then halves both remaining groups; unbalanced inexpensive vertices add no power of degree. The other costs $v^2L^2+v^{(\omega+3)/2}L$ fit the displayed bound. Hence this is also an allowance for complete factorization of that cell. Equivalently use these same explicit instructions with smaller-factor ties decided by order of occurrence. Simulate them by the baseline construction split coefficient-algebra rule, now over the current monic chart, charging at most its rank $q^d$ for every prime-field operation and test. A nonuniform test in an intermediate mark splits its defining modulus; only a subchart is needed, so take the smaller child, reduce monic data from higher stages, and restart as necessary. At the first mark a proper gcd already solves the problem. At most $O(\log q)$ restarts occur, even if we replay all the cell factorizations. All scalar-root costs inside these calls are those of the simulated split routine, not free root finding, and no new primary table is prepared. Since $\sum v=q$ and $v\le m$, $\sum v^c\le q m^{c-1}$ for $c>1$. This gives the claim, including reading and listing the roots, which may be ordered differently on different components. The small-chart descent does not require the ordering to come from a graph automorphism. The outer recursion fits the maximum above by the same superlinear induction, with $\widetilde O(B^8)$ table and at most exponent eight at composite nodes in the baseline construction least-prime policy. To use these speed bounds on all inputs one tests the cap before cell completion and keeps the fully priced general fallback.\end{proof}
 \begin{proposition}For infinitely many primes $q$, there are indecomposable regular tournaments realizable as the baseline construction prime-node tournaments in which \emph{every} anchored refinement with at most three distinguished vertices leaves a cell of size $\ge (q-1)/8$. Thus even allowing sublinear rather than singleton cells does not force that sufficient property. No failure of a separate early scalar gcd or of an enriched graph is asserted.\end{proposition}
 \begin{proof}Take $q=8t+1$ with $t$ odd, $t\ge3$. There are arbitrarily large such primes: for any proposed finite list of primes $9\bmod16$, choose $x$ divisible by them and $x=3\bmod8$ by CRT. The odd part $(x^4+1)/2$ is $9\bmod16$. Every prime divisor has $x$ of order eight, so is $1$ or $9\bmod16$. At least one divisor is $9\bmod16$ and was not listed.
 
@@ -1398,7 +1396,7 @@ For indecomposability, any module containing two vertices in one set must includ
 
 \section{The complete bounds under two analytic inputs}
 \label{sec:frontier158}
-The retained hypotheses and notation are those of the preceding full driver.
+The retained hypotheses and notation are those of the preceding complete algorithm.
 
 \begin{theorem}[Two levels of the current bound]\label{thm:main158}
 Relative to the adopted the proper-cell construction source theorems, complete deterministic
@@ -1439,7 +1437,7 @@ bound remains unchanged.
 \subsection{Proper-cell descent}
 The decisive the proper-cell construction lemmas are the prime-order equal-valency theorem
 (Hanaki--Uno), ordinary inner closure, common cross-space dimension,
-prime-power matching, proper-cell descent, composite tariffs, and
+prime-power matching, proper-cell descent, composite cost bounds, and
 balanced recursion. Re-reading their proofs gives the following checks.
 \begin{itemize}
 \item The returned proper divisor of a composite fibre polynomial is
@@ -1461,7 +1459,7 @@ The pair-packing argument gives a chart split; it becomes an outer cut
 or a first-mark factor. Since $m$ is prime, one such outer cut reaches
 valency one, where the moving-mark procedure finishes.
 \item Keep the $q^6L^3$ fixed-point-free-map allowance. An older API
-fragment uses $q^6L^2$; the proper-cell construction global ledger correctly retained the
+fragment uses $q^6L^2$; the overall bound for the proper-cell construction correctly retained the
 larger charge. It cannot be absorbed into $q^8L^2$ uniformly in $L$.
 \item The large-characteristic hypotheses of the scalar geometry must
 hold separately from the combinatorial count condition $p>q^2$.
@@ -1501,7 +1499,7 @@ size $m$, $sm=q-1$, closure or a factor/outer cut costs
 \[
  \widetilde O(qs^3m^5L+q^4L)\subseteq\widetilde O(q^6L).
 \]
-The bound includes repeated insertion of previously unpriced cuts
+The bound includes repeated insertion of cuts not previously included in the running-time analysis
 provided all previous indicator products are retained. The cost of
 constructing such cuts is separate.
 \end{lemma}
@@ -1685,9 +1683,9 @@ The identity follows by summing the levels: $e-1$ at the initial
 degree, $\ell-1$ at each intermediate step, and $\ell-e$ at the final
 step. It is not a reduction in the number of norm promises.
 
-\begin{proposition}[Exact-size conservative composite tariff]
+\begin{proposition}[Exact-size conservative composite cost bound]
 \label{prop:profile158}
-The proper-cell construction tariff may retain the following monomials (up to logarithms)
+The proper-cell construction cost bound may retain the following monomials (up to logarithms)
 instead of replacing $\ell$ and $E$ by powers of $N$ immediately:
 \begin{align*}
  C(N;\ell,e,D)\ \lesssim\ &L\bigl(\ell^{2\omega}N^2 W
@@ -1705,7 +1703,8 @@ split coefficient base, or an earlier lower split, is still required.
 The norm row is as above. The next row is the moving-map batch sum
 with the actual finite effective lifts and basis-conversion contract
 checked in the proper-cell construction; the following row covers postnorm operations,
-reduced infinity tests and label operations with the proper-cell construction tariffs.
+reduced infinity tests and operations on the assigned values, using the
+cost bounds of the proper-cell construction.
 For the correcting circuit, the exact source
 \ref{thm:circuit107} uses
 $O(\log(2N)+v_\ell(N)\ell\log(2\ell))$ reduced operations to form
@@ -1732,11 +1731,11 @@ inherited rows. The last correcting-leaf charge is dominated by
 $\ell^{\omega+2}N^2 E L$ since $\omega>2$.
 \end{proof}
 
-\begin{corollary}[Only two degree profiles can bind at seven in the arithmetic ledger]
+\begin{corollary}[Only two degree profiles can attain arithmetic exponent seven]
 \label{cor:profile158}
 With the supplied table and $2<\omega<5/2$, the inner mixed-prime
-norm tariff can reach the old worst-case exponent only on semiprime
-inputs $N=\ell r$ with $r>\ell$, and the outer composite tariff only
+norm cost bound can reach the old worst-case exponent only on semiprime
+inputs $N=\ell r$ with $r>\ell$, and the outer composite cost bound only
 on prime squares. If no such calls occur in the full recursion
 (counting also root-search calls), the supplied-table arithmetic,
 including preprocessing and the small-characteristic fallback, has
@@ -1820,7 +1819,7 @@ closure of requested indices; dependencies must not be discarded.
 Alderliefste's November preprint \cite{Alderliefste158}, Theorems
 1.6--1.8, identifies the same difficult case and the pure-field
 analytic reduction. The next result gives its explicit $\theta$-dependent
-bit tariff in our framework.
+bit cost bound in our framework.
 
 \begin{theorem}[Pure prime-degree fields suffice]
 \label{thm:pure158}
@@ -1928,7 +1927,7 @@ assertion that rational Dirichlet GRH proves either of them.
 \begin{corollary}[Unconditional-relative sub-eight regimes]
 \label{cor:regime158}
 Even without the November analytic improvements, the lazy entry
-bound of the proper-cell construction and supplied-table tariff imply, for every fixed
+bound of the proper-cell construction and supplied-table cost bound imply, for every fixed
 $\delta>0$ and all $n\ge L^\delta$, the bound
 \[
  O_\epsilon\left(B^{\max\{8-\delta/(1+\delta),\,984/125\}+\epsilon}\right).
@@ -1958,7 +1957,7 @@ root-search calls and table dependencies.
 \subsection{October--November literature and precise adoption status}
 \paragraph{Rational Dirichlet GRH.}
 Alp\"oge's announcement (20 November) and independent verification
-receipts are primary evidence for the theorem for $\zeta$ and all
+reports are primary evidence for the theorem for $\zeta$ and all
 Dirichlet characters. The shorter edition of 25 November passed the
 reported independent checks on 26 November, including statement
 comparison and multiple kernels \cite{Rubinstein158,Sutherland158}.
@@ -2033,7 +2032,7 @@ cost. No such input is adopted as a free oracle.
 
 \subsection{Next obligations for exponents seven and below}
 Two independent barriers remain. Even if all-field GRH were available,
-the proper-cell construction norm tariff still yields $7.872+\epsilon$ (or
+the proper-cell construction norm cost bound still yields $7.872+\epsilon$ (or
 $7.75+\epsilon$ with transferred matrix exponent). Conversely,
 eliminating its hard profiles without improving the table still
 leaves the all-input analytic exponent. To obtain a fixed integer
@@ -2055,7 +2054,7 @@ arithmetic, pure-field local root-count contrast, CRT cross-degree
 profile, and prime-power nonsingularity on finite controls. These
 checks do not verify hidden-root field arithmetic end to end or any
 analytic theorem. The inherited source proofs are not independently
-re-certified. The present update does not use the unavailable priced
-midpoint argument or an unproved bound on norm recurrence dimension.
+re-certified. The result uses neither a midpoint cost estimate nor an
+unproved bound on norm recurrence dimension.
 
 
