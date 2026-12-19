@@ -50,3 +50,8 @@ import FactorizationAlgebra
 #print axioms PrimeFieldFactorization.squarefreeInitialGcd_multiplicity_zmod
 #print axioms PrimeFieldFactorization.squarefreeInner
 #print axioms PrimeFieldFactorization.squarefreeInner_emitted_squarefree
+#print axioms PrimeFieldFactorization.squarefreeResidual_contract
+#print axioms PrimeFieldFactorization.squarefreeInitialize
+#print axioms PrimeFieldFactorization.squarefreeResidual_multiplicity_dvd
+#print axioms PrimeFieldFactorization.squarefreeResidual_derivative_zero
+#print axioms PrimeFieldFactorization.squarefreeResidual_isCoprime
