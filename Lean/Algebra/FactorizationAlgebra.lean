@@ -68,3 +68,4 @@ import FactorizationAlgebra.BerlekampNativeMomentTables
 import FactorizationAlgebra.NativePivotDiscovery
 import FactorizationAlgebra.HermiteMultiplierBound
 import FactorizationAlgebra.CyclotomicDegree
+import FactorizationAlgebra.CyclicCoverKummer
