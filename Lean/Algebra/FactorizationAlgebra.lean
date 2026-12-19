@@ -80,3 +80,4 @@ import FactorizationAlgebra.CyclicCoverNormRestriction
 import FactorizationAlgebra.InfinityHenselSeries
 import FactorizationAlgebra.QuadraticConductorSymbol
 import FactorizationAlgebra.QuadraticConductorUnit
+import FactorizationAlgebra.NativeBerlekampFaddeev
