@@ -1,6 +1,6 @@
 # Deterministic Polynomial Factorization over Prime Fields
 
-[What it computes](#what-the-algorithm-computes) · [Complexity and assumptions](#complexity-and-assumptions) · [How it works](#how-it-works) · [Comparison](#how-this-compares-with-other-factoring-algorithms)  
+[What it computes](#what-the-algorithm-computes) · [Complexity and assumptions](#complexity-and-assumptions) · [How it works](#how-it-works) · [Improvements to OpenAI’s algorithm](#improvements-to-openais-algorithm) · [Comparison](#how-this-compares-with-other-factoring-algorithms)  
 [Read and explore](#read-and-explore) · [Lean formalization](#lean-formalization) · [Open questions](#what-remains-open) · [Citation and contributors](#citation-and-contributors) · [License](#license)
 
 **Complete deterministic factorization over every prime field.** Under the [stated hypotheses](#complexity-and-assumptions), the worst-case running time is
@@ -33,8 +33,6 @@ The n<sup>3</sup>L<sup>4</sup> term accounts for the complete auxiliary setup. A
 
 The proof relies on two analytic results: the extended Riemann hypothesis for Dedekind zeta functions of CM fields and the generalized Riemann hypothesis for Dirichlet L-functions. See [the precise statements used](docs/ASSUMPTIONS.md#analytic-results-used).
 
-The starting point is [OpenAI’s October 4, 2026 preprint](https://github.com/openai/math/blob/main/preprints/Deterministic-Polynomial-Factorization-over-Prime-Fields-October-4-2026/Deterministic-Polynomial-Factorization-over-Prime-Fields.pdf), whose Theorem 1.1 gives an exponent of 10<sup>12</sup>. Its proof invokes the uniform Hecke zero-free theorem in its companion paper. This repository lowers the stated exponent to 27/4 + ε under the hypotheses above, not under identical analytic inputs.
-
 ## How it works
 
 1. **Separate multiplicities and factor degrees.** Derivatives, gcds, and Frobenius arithmetic separate repeated factors and group the irreducible factors by degree.
@@ -42,6 +40,16 @@ The starting point is [OpenAI’s October 4, 2026 preprint](https://github.com/o
 3. **For large characteristic, use the Frobenius-fixed algebra.** Its elements have scalar values on the unknown factors. A choice with distinct values gives a split polynomial whose roots distinguish those factors. The [splitting routine](paper/main.pdf) represents the roots together in a quotient algebra rather than listing them. In difficult cases, it builds an auxiliary curve whose marked points correspond to the roots. A solver works with polynomial equations while keeping track of those points. Norm and divisor computations then distinguish some of the roots, and the algorithm converts that distinction into a factor over the original field and checks it.
 
 Start with the [worked walkthrough](docs/WALKTHROUGH.md), or read the [short guide](guide/guide.pdf) for more of the algebra. The [main paper](paper/main.pdf) gives the proofs and accounts for the work in each branch.
+
+## Improvements to OpenAI’s algorithm
+
+**OpenAI’s breakthrough.** The [October 4, 2026 preprint](https://github.com/openai/math/blob/main/preprints/Deterministic-Polynomial-Factorization-over-Prime-Fields-October-4-2026/Deterministic-Polynomial-Factorization-over-Prime-Fields.pdf) gave a deterministic algorithm for complete factorization over every prime field, with a running time polynomial in the degree and in log p. The breakthrough was obtaining a polynomial bound at all. The key idea was to use the geometry of auxiliary curves to distinguish roots when simpler tests could not find a split.
+
+**What we keep.** The hard cases still use OpenAI’s geometric strategy: work with cyclic covers, use norm computations to distinguish roots, then recover and verify a split over the original field.
+
+**What we improve.** We sharpen the cost bounds for the norm computations and for how they add up across recursive calls. We also reduce the work of building auxiliary fields and subgroup generators by constructing only the entries needed and reusing them, and we pool the small-characteristic searches into one root problem. The [main paper](paper/main.pdf) and [technical proofs](paper/technical-proofs.pdf) give the details.
+
+The stated worst-case bit exponent drops from 10<sup>12</sup> in OpenAI’s Theorem 1.1 to 27/4 + ε here. The proofs rely on different analytic results: OpenAI’s theorem invokes the uniform Hecke zero-free result in its companion paper; ours uses the [analytic dependencies listed here](docs/ASSUMPTIONS.md). This is a comparison of proved bounds, not a measured runtime speedup.
 
 ## How this compares with other factoring algorithms
 
