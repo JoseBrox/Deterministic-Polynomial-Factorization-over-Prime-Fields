@@ -77,7 +77,7 @@ The code contains replayable controls and an educational demonstrator. It is not
 
 ## What remains open
 
-The lower running-time bounds for randomized algorithms suggest that a worst-case exponent in the range 2–3 may be possible for deterministic factoring. They do not establish that it is attainable without randomness.
+The faster randomized algorithms above suggest that a worst-case exponent in the range 2–3 may be possible for deterministic factoring. They do not establish that it is attainable without randomness.
 
 Many strategies give useful shortcuts or rule out particular bottlenecks, but none has yielded a better bound for the complete algorithm on every input. See [Strategies tested](docs/STRATEGIES.md) for the major approaches and the gaps that remain.
 
