@@ -49,7 +49,7 @@ Start with the [worked walkthrough](docs/WALKTHROUGH.md), or read the [short gui
 
 **What we improve.** We sharpen the cost bounds for the norm computations and for how they add up across recursive calls. We also reduce the work of building auxiliary fields and subgroup generators by constructing only the entries needed and reusing them, and we pool the small-characteristic searches into one root problem. The [main paper](paper/main.pdf) and [technical proofs](paper/technical-proofs.pdf) give the details.
 
-The stated worst-case bit exponent drops from 10<sup>12</sup> in OpenAI’s Theorem 1.1 to 27/4 + ε here. The proofs rely on different analytic results: OpenAI’s theorem invokes the uniform Hecke zero-free result in its companion paper; ours uses [Dedekind ERH for CM fields](docs/ASSUMPTIONS.md#dedekind-erh-for-cm-fields) and [GRH for Dirichlet L-functions](docs/ASSUMPTIONS.md#grh-for-dirichlet-l-functions).
+The stated worst-case bit exponent drops from 10<sup>12</sup> in OpenAI’s Theorem 1.1 to 27/4 + ε here. The proofs rely on different analytic results: OpenAI’s theorem invokes the uniform Hecke zero-free result in its companion paper; ours uses [Dedekind ERH for CM fields and GRH for Dirichlet L-functions](docs/ASSUMPTIONS.md).
 
 ## How this compares with other factoring algorithms
 
