@@ -69,3 +69,7 @@ import FactorizationAlgebra.NativePivotDiscovery
 import FactorizationAlgebra.HermiteMultiplierBound
 import FactorizationAlgebra.CyclotomicDegree
 import FactorizationAlgebra.CyclicCoverKummer
+import FactorizationAlgebra.GreedyPivotInvariant
+import FactorizationAlgebra.InfinityNumeratorPole
+import FactorizationAlgebra.NativeFrobeniusDiscovery
+import FactorizationAlgebra.CyclicCoverNormDivisor
