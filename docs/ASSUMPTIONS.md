@@ -1,24 +1,26 @@
-# What the factoring theorem uses
+# Analytic dependencies
 
-The main theorem concerns **complete deterministic factorization** of a dense polynomial over a prime field. The prime is supplied in binary. The algorithm returns the leading coefficient, all distinct monic irreducible factors and their multiplicities. It does not merely test irreducibility or split a polynomial already known to have linear factors. Constants have an empty factor list; zero is handled separately.
+The [main proof](../paper/main.pdf) relies on two results about the distribution of primes. Both are Riemann-hypothesis statements about zeros of complex functions. The difference is what each function tracks: prime ideals in a number field, or ordinary primes sorted by their remainders. These are results the proof cites, not extra data or promises about the input polynomial.
 
 <a name="analytic-inputs"></a>
+<a name="analytic-results-used"></a>
 
-## Analytic results used
+## Dedekind ERH for CM fields
 
-- **CM Dedekind ERH.** The setup uses nonvanishing of the pole-removed Dedekind zeta function `(s−1)ζ_K(s)` for `Re(s)>1/2` on the CM fields arising in the norm-one construction. See the [Axiom Math report, CM theorem](https://github.com/AxiomMath/erh-preprint/blob/529cccf451fbbf53b29e4b93b6ef904cb2327567/sections/introduction.tex) and its [Lean source](https://github.com/AxiomMath/erh-totally-real/tree/c578e9b1b80b7d649bde82eb8f0ff02d176ae301). This is not a use of arbitrary Hecke GRH or Dedekind ERH for every number field.
-- **Rational Dirichlet GRH.** The setup uses the right-half-plane nonvanishing for Dirichlet L-functions, including the small-prime witness estimates derived from it. See [Alpöge's announcement and proof pointer](https://alpo.ge/remark.pdf). The factoring proof uses the stated analytical endpoints; it does not reprove them.
+A **Dedekind zeta function** is the number-field analogue of the Riemann zeta function. Instead of ordinary primes, it tracks **prime ideals** in the field’s ring of integers. A **CM field** is a number field with no real embeddings obtained by a quadratic extension of a totally real field, one whose embeddings are all real. For example, ℚ(i) is a quadratic extension of ℚ and is a CM field. CM stands for *complex multiplication*.
 
-## Algorithm steps and cited results
+**What the result says.** The nontrivial zeros of the Dedekind zeta function of a CM field lie on the line Re(s) = 1/2. The proof uses the equivalent zero-free statement on the right of that line, with the pole at s = 1 removed: (s − 1)ζ<sub>K</sub>(s) is nonzero for Re(s) &gt; 1/2.
 
-The geometric construction and the marked affine solver are parts of the algorithm, not additional conjectures or data supplied by the caller. The [main paper](../paper/main.pdf) and [technical companion](../paper/technical-proofs.pdf) explain where the algorithm uses these procedures and how it prepares the data they need. The algorithm also returns to the original field and checks its output. The cost analysis uses results on polynomial arithmetic and the [all-field upper bound of 9/4 for the matrix multiplication exponent](https://arxiv.org/abs/2611.09716). It does not use a matrix multiplication lower bound.
+**Why it matters here.** The proof needs quantitative control over prime ideals in certain auxiliary CM fields. That control lets it bound the search for some of the data the algorithm constructs. This use does not require the same result for every number field or for arbitrary Hecke L-functions.
 
-## How to read the exponent
+**Source:** [Axiom Math’s CM theorem](https://github.com/AxiomMath/erh-preprint/blob/529cccf451fbbf53b29e4b93b6ef904cb2327567/sections/introduction.tex).
 
-For degree n ≥ 1, let L = log p. For every fixed ε &gt; 0, the theorem bounds sequential bit operations by
+## GRH for Dirichlet L-functions
 
-<p align="center">
-O<sub>ε</sub>((nL)<sup>ε</sup> (n<sup>27/4</sup>L + n<sup>519/92</sup>L<sup>2</sup> + n<sup>3</sup>L<sup>4</sup>)).
-</p>
+A **Dirichlet character** assigns periodic, multiplicative weights to integers according to their remainders modulo a fixed integer. The associated **Dirichlet L-functions** let us distinguish how ordinary primes are distributed among those remainder classes.
 
-Choosing 0 &lt; ε &lt; 1/4 gives a strict seventh-power bound in <i>nL</i>. This is a uniform upper bound across prime fields under the stated hypotheses, not an optimality claim, a speed benchmark, or an end-to-end Lean verification. A separate two-row result uses Dedekind ERH for the required pure fields; it does not change the main theorem's assumptions or the worst-case exponent.
+**What the result says.** The nontrivial zeros of Dirichlet L-functions lie on the same line Re(s) = 1/2. The proof uses nonvanishing for Re(s) &gt; 1/2, apart from the pole at s = 1 for the principal character.
+
+**Why it matters here.** The proof needs bounds on how far it must search for small ordinary primes with specified residue properties. The Dirichlet result supplies the prime-distribution estimates for those searches.
+
+**Sources:** [Alpöge’s proof announcement](https://alpo.ge/remark.pdf) and [Andrew Sutherland’s Lean verification report](https://math.mit.edu/~drew/grh/). Verification of a cited analytic result is separate from verification of the factoring algorithm.
