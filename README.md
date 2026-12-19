@@ -45,29 +45,33 @@ Start with the [worked walkthrough](docs/WALKTHROUGH.md), or read the [short gui
 
 ## How this compares with other factoring algorithms
 
-All rows concern complete factorization of a dense degree-<i>n</i> polynomial over a supplied prime field. As above, L = log p. Field-operation counts and sequential bit-operation counts use the [different units described above](#sequential-bit-operations). The notation Õ suppresses logarithmic factors.
+All rows concern complete factorization of a dense degree-<i>n</i> polynomial over a supplied prime field. As above, L = log p. The columns distinguish operations in the supplied prime field from [bit operations](#sequential-bit-operations). The notation Õ suppresses logarithmic factors. The arithmetic-only columns or entries charge Õ(L) bits per field operation using fast modular arithmetic; it does not include bookkeeping, data movement, or other work. See [Brent and Zimmermann, *Modern Computer Arithmetic*, Chapter 2](https://members.loria.fr/PZimmermann/mca/pub226.html).
 
 ### Deterministic: worst-case bounds
 
-| Algorithm | Guarantee and cost | How it splits the polynomial |
-| --- | --- | --- |
-| [von zur Gathen–Shoup (1992), §9](https://www.shoup.net/papers/frobenius.pdf#page=26) | Unconditional. Õ(n<sup>2</sup> + n<sup>3/2</sup>√p) field operations over 𝔽<sub>p</sub>. | Speeds up the Frobenius computations and the deterministic search that separates factors. The search cost still depends on √p, which is exponential in the bit length of <i>p</i>. |
-| [Evdokimov (1994)](https://link.springer.com/chapter/10.1007/3-540-58691-1_58) | Under GRH. 2<sup>O((log n)<sup>2</sup>)</sup>L<sup>O(1)</sup> time. | Separates factors by working with algebras that represent tuples of roots. The bound is polynomial in <i>L</i>, but quasipolynomial in <i>n</i>. |
-| [OpenAI (2026), Theorem 1.1](https://github.com/openai/math/blob/main/preprints/Deterministic-Polynomial-Factorization-over-Prime-Fields-October-4-2026/Deterministic-Polynomial-Factorization-over-Prime-Fields.pdf) | Polynomial bit complexity in the binary input size. The preprint displays exponent 10<sup>12</sup> and uses its companion Hecke zero-free result, not GRH. | Reduces factoring to finding roots of a split polynomial. Relations on its roots and computations on cyclic covers supply deterministic splits where simpler tests do not. |
-| **This repository** | O<sub>ε</sub>((n log p)<sup>27/4 + ε</sup>) sequential bit operations under the [stated inputs](docs/ASSUMPTIONS.md). | Retains the geometric reduction. It sharpens the estimates for the norm computations, the recursion, and the construction of auxiliary fields and subgroup generators. |
+| Algorithm and hypotheses | Field operations | Bit cost | How it splits the polynomial |
+| --- | --- | --- | --- |
+| [von zur Gathen–Shoup (1992), §9](https://www.shoup.net/papers/frobenius.pdf#page=26)<br>Unconditional | Õ(n<sup>2</sup> + n<sup>3/2</sup>√p) | Õ(n<sup>2</sup>L + n<sup>3/2</sup>√p L) (arithmetic only) | Speeds up the Frobenius computations and the deterministic search that separates factors. The search cost still depends on √p, which is exponential in the bit length of <i>p</i>. |
+| [Evdokimov (1994)](https://link.springer.com/chapter/10.1007/3-540-58691-1_58)<br>Under GRH | Not listed here | See the time bound below | Separates factors by working with algebras that represent tuples of roots. The bound is polynomial in <i>L</i>, but quasipolynomial in <i>n</i>. |
+| [OpenAI (2026), Theorem 1.1](https://github.com/openai/math/blob/main/preprints/Deterministic-Polynomial-Factorization-over-Prime-Fields-October-4-2026/Deterministic-Polynomial-Factorization-over-Prime-Fields.pdf)<br>Uses the companion Hecke zero-free result, not GRH | Not reported separately | O((nL)<sup>10<sup>12</sup></sup>) | Reduces factoring to finding roots of a split polynomial. Relations on its roots and computations on cyclic covers supply deterministic splits where simpler tests do not. |
+| **This repository**<br>Under the [stated inputs](docs/ASSUMPTIONS.md) | Not reported separately | O<sub>ε</sub>((nL)<sup>27/4 + ε</sup>) | Retains the geometric reduction. It sharpens the estimates for the norm computations, the recursion, and the construction of auxiliary fields and subgroup generators. |
 
-The two classical rows give useful reference points for different regimes, not a single fastest method for every (n, p). The gain over the OpenAI theorem is a smaller proved exponent under the inputs stated here. It is not a comparison under identical analytic assumptions or a measured speedup.
+Evdokimov states a deterministic **time** bound of 2<sup>O((log n)<sup>2</sup>)</sup>L<sup>O(1)</sup> over a presented field. It is polynomial in L but quasipolynomial in n. We report it in the source’s terms rather than relabel it as a sequential multitape bit count.
+
+The two classical rows give useful reference points for different regimes, not a single fastest method for every (n, p). The gain over the OpenAI theorem is a smaller proved bit exponent under the inputs stated here. It is not a comparison under identical analytic assumptions or a measured speedup.
+
+**Field-operation count for this algorithm.** The [main theorem](paper/main.pdf) gives an end-to-end sequential bit bound, not a separate count of operations in 𝔽<sub>p</sub>. The proof also charges integer and number-field work, construction of auxiliary fields, and arithmetic in those fields. Dividing the bit bound by L would not turn it into an 𝔽<sub>p</sub>-operation bound: not every charged step is a base-field operation, and different field operations can have different bit costs.
 
 ### Randomized: expected running times
 
 These are **Las Vegas** algorithms. A successful split is exact; randomness affects how long it takes to find one, not whether the output is correct. Neither method needs GRH. The bounds below are for classical implementations with fast polynomial arithmetic, as given in [Shoup, §2](https://shoup.net/papers/lille.pdf#page=2).
 
-| Algorithm | Expected field operations | Where the randomness enters |
-| --- | --- | --- |
-| [Randomized Berlekamp](https://doi.org/10.1090/S0025-5718-1970-0276200-X) | Õ(n<sup>ω</sup> + nL), with ω = 3 for ordinary Gaussian elimination. | Solve a linear system to find polynomials fixed by Frobenius modulo the input. Their scalar values on the irreducible factors can be compared using randomly chosen elements of that space. |
-| [Cantor–Zassenhaus](https://doi.org/10.1090/S0025-5718-1981-0606517-5) | Õ(n<sup>2</sup>L) for the classical algorithm. | First group the factors by degree using Frobenius and gcds. Then randomly choose elements in each equal-degree quotient algebra and use exponentiation or a trace to split the group. |
+| Algorithm | Expected field operations | Expected bit cost of field arithmetic | Where the randomness enters |
+| --- | --- | --- | --- |
+| [Randomized Berlekamp](https://doi.org/10.1090/S0025-5718-1970-0276200-X) | Õ(n<sup>ω</sup> + nL), with ω = 3 for ordinary Gaussian elimination. | Õ(n<sup>ω</sup>L + nL<sup>2</sup>) | Solve a linear system to find polynomials fixed by Frobenius modulo the input. Their scalar values on the irreducible factors can be compared using randomly chosen elements of that space. |
+| [Cantor–Zassenhaus](https://doi.org/10.1090/S0025-5718-1981-0606517-5) | Õ(n<sup>2</sup>L) for the classical algorithm. | Õ(n<sup>2</sup>L<sup>2</sup>) | First group the factors by degree using Frobenius and gcds. Then randomly choose elements in each equal-degree quotient algebra and use exponentiation or a trace to split the group. |
 
-These are not the fastest bounds for modern randomized implementations. For example, [Kedlaya–Umans, Theorem 8.6](https://users.cms.caltech.edu/~umans/papers/KU08-final.pdf) uses fast modular composition to obtain the expected **bit** bound
+These are not the fastest bounds for modern randomized implementations. For example, [Kedlaya–Umans, Theorem 8.6](https://dspace.mit.edu/entities/publication/fd268b79-5301-4239-8ce3-4b964b6b72d6) uses fast modular composition to obtain the following expected **bit** bound for complete factorization (not just field arithmetic):
 
 <p align="center">
   <img src="docs/figures/readme-randomized-bound.svg" alt="O((n^(3/2 + o(1)) + n^(1 + o(1)) L) L^(1 + o(1)))." width="360">
