@@ -11,3 +11,4 @@ import PrimeFieldFactorization.UnaryIndexTape
 import PrimeFieldFactorization.ConductorIndexJoin
 import PrimeFieldFactorization.ReducedAddTape
 import PrimeFieldFactorization.ReducedAddRemount
+import PrimeFieldFactorization.ClosedAddChain

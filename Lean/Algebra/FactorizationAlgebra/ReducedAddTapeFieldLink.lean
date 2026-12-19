@@ -1,3 +1,4 @@
+import PrimeFieldFactorization.ClosedAddChain
 import PrimeFieldFactorization.ReducedAddRemount
 import PrimeFieldFactorization.ReducedAddTape
 import FactorizationAlgebra.ArrayFaddeevCost
@@ -36,5 +37,20 @@ theorem two_sAdd {p : Nat} [Fact p.Prime] (x y z : Rated (ZMod p))
     pad pref finalOut
   exact ⟨E.2.2.2.2.2.2.2.1.trans (by rw [sAdd,ZMod.val_add]),
     E.2.2.2.2.2.2.2.2.trans (by simp only [sAdd,ZMod.val_add])⟩
+
+/-- The arithmetic values for the single controller with fixed mounted layout.
+The initial word, marker, and schedule assembly are not part of this trace. -/
+theorem closed_sAdd {p : Nat} [Fact p.Prime] (x y z : Rated (ZMod p))
+    (pad : Bool) (pre post : List Bool) :
+    let n := modulusWidth p
+    let out := execute chainTick (11*n+15)
+      (machineInput n x.value.val y.value.val z.value.val p pad pre post)
+    represented id (out.2.take n) = (sAdd x y).value.val ∧
+    represented id (out.2.drop n) = (sAdd (sAdd x y) z).value.val := by
+  let : NeZero p := ⟨(Fact.out : p.Prime).ne_zero⟩
+  have E := machine_out (modulusWidth p) x.value.val y.value.val z.value.val p pad pre post
+    (modulusWidth_fits p) (ZMod.val_lt x.value) (ZMod.val_lt y.value) (ZMod.val_lt z.value)
+  exact ⟨E.2.2.2.1.trans (by rw [sAdd,ZMod.val_add]),
+    E.2.2.2.2.1.trans (by simp only [sAdd,ZMod.val_add])⟩
 
 end PrimeFieldTapeLedger.ReducedAddTape
