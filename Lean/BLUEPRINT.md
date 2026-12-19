@@ -1,6 +1,6 @@
 # Lean blueprint
 
-**Work in progress. 3/20 proof pieces are kernel-checked.**
+**Work in progress. 5/20 proof pieces are kernel-checked.**
 
 This tracks the conditional first milestone for the public prime-field factoring algorithm.
 Named hypotheses are shown in blue and excluded from the count. A checked piece is not a
@@ -22,10 +22,10 @@ defined proof pieces, not a percentage of the labor or a projection of completio
 | P04 | Split-quotient CRT | Open | None | Identify quotient coordinates with evaluation, without supplying roots to the algorithm. |
 | P05 | Squarefree decomposition | Open | None | Reconstruct multiplicities, including derivative-zero recursion. |
 | P06 | Distinct-degree decomposition | Open | P05 | Partition the squarefree product by irreducible degree. |
-| P07 | Frobenius orbit and scalars | Draft, not checked | P06 | Recover orbit coefficients in each irreducible quotient. |
+| P07 | [Frobenius orbit and scalars](https://github.com/JoseBrox/Deterministic-Polynomial-Factorization-over-Prime-Fields/blob/ef06f6740087c1411bab4d898b400d9a69fe8444/Lean/Algebra/FactorizationAlgebra/FrobeniusOrbit.lean) | Kernel checked ([build source](https://github.com/JoseBrox/Deterministic-Polynomial-Factorization-over-Prime-Fields/commit/ef06f6740087c1411bab4d898b400d9a69fe8444)) | None | Prove the orbit product and its specialization to each irreducible quotient, and identify Frobenius-fixed scalars. |
 | P08 | Trace and value polynomial | Open | P07 | Prove the computed moments produce the intended pooled values. |
-| P09 | Gcd factor recovery | Draft, not checked | P07 | Specialize the checked abstract recovery proof to actual polynomial operations. |
-| P10 | Small-characteristic branch | Open | P01, P08, P09 | Verify the complete small-characteristic reduction and its fallback. |
+| P09 | [Gcd factor recovery](https://github.com/JoseBrox/Deterministic-Polynomial-Factorization-over-Prime-Fields/blob/ef06f6740087c1411bab4d898b400d9a69fe8444/Lean/Algebra/FactorizationAlgebra/GcdRecovery.lean) | Kernel checked ([build source](https://github.com/JoseBrox/Deterministic-Polynomial-Factorization-over-Prime-Fields/commit/ef06f6740087c1411bab4d898b400d9a69fe8444)) | P07 | Recover a monic irreducible factor from correct coefficient representatives and complete pools in Mathlib polynomials. |
+| P10 | Small-characteristic branch | Open | P01, P08, P09, P06 | Verify the complete small-characteristic reduction and its fallback. |
 | P11 | Split quotient execution | Open | P04, P06 | Verify simultaneous arithmetic, zero tests and the reduction to split inputs. |
 | P12 | Marked curve construction | Open | P11, P16 | Construct the prescribed cover and certify all marks and solver inputs. |
 | P13 | Solver calls and labels | Open | P12, A2 | Show that actual calls satisfy the contract and interpret their outputs. |

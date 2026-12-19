@@ -76,11 +76,11 @@
     {
       "id": "P07",
       "title": "Frobenius orbit and scalars",
-      "status": "draft",
-      "depends_on": [
-        "P06"
-      ],
-      "scope": "Recover orbit coefficients in each irreducible quotient."
+      "status": "checked",
+      "depends_on": [],
+      "scope": "Prove the orbit product and its specialization to each irreducible quotient, and identify Frobenius-fixed scalars.",
+      "source": "Algebra/FactorizationAlgebra/FrobeniusOrbit.lean",
+      "evidence": "ef06f6740087c1411bab4d898b400d9a69fe8444"
     },
     {
       "id": "P08",
@@ -94,11 +94,13 @@
     {
       "id": "P09",
       "title": "Gcd factor recovery",
-      "status": "draft",
+      "status": "checked",
       "depends_on": [
         "P07"
       ],
-      "scope": "Specialize the checked abstract recovery proof to actual polynomial operations."
+      "scope": "Recover a monic irreducible factor from correct coefficient representatives and complete pools in Mathlib polynomials.",
+      "source": "Algebra/FactorizationAlgebra/GcdRecovery.lean",
+      "evidence": "ef06f6740087c1411bab4d898b400d9a69fe8444"
     },
     {
       "id": "P10",
@@ -107,7 +109,8 @@
       "depends_on": [
         "P01",
         "P08",
-        "P09"
+        "P09",
+        "P06"
       ],
       "scope": "Verify the complete small-characteristic reduction and its fallback."
     },
