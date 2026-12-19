@@ -89,3 +89,5 @@ import FactorizationAlgebra.CyclicCoverPrincipalNorm
 import FactorizationAlgebra.InfinityLaurentEmbedding
 import FactorizationAlgebra.QuadraticConductorBatch
 import FactorizationAlgebra.ConductorCalibration
+
+import FactorizationAlgebra.BalancedRootRecursion
