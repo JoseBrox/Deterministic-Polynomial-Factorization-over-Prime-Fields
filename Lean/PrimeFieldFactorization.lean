@@ -3,3 +3,4 @@ import PrimeFieldFactorization.CoefficientPooling
 import PrimeFieldFactorization.WitnessScan
 import PrimeFieldFactorization.TapeOverhead
 import PrimeFieldFactorization.TapeStages
+import PrimeFieldFactorization.ConductorScan

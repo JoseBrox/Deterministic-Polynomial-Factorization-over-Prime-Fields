@@ -128,3 +128,7 @@ import FactorizationAlgebra
 #print axioms DeterministicPolynomialFactorization.mem_refineAll_iff_exists_choices
 #print axioms DeterministicPolynomialFactorization.refineAll_mem_monic_dvd
 #print axioms DeterministicPolynomialFactorization.refineAll_nonunit_mem_factor_set
+#print axioms PrimeFieldFactorization.splitMACRun_simulation
+#print axioms PrimeFieldFactorization.splitMACRun_at_root
+#print axioms PrimeFieldFactorization.splitMACRun_recover
+#print axioms PrimeFieldFactorization.splitMACRun_zero_and_unit

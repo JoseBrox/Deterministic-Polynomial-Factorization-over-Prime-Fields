@@ -27,3 +27,4 @@ public import FactorizationAlgebra.PoolingIntrinsic
 public import FactorizationAlgebra.PoolingLcm
 public import FactorizationAlgebra.PoolingRetained
 public import FactorizationAlgebra.PoolingExact
+public import FactorizationAlgebra.SplitStraightLine
