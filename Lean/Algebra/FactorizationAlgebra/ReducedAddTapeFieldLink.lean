@@ -1,3 +1,4 @@
+import PrimeFieldFactorization.ReducedAddRemount
 import PrimeFieldFactorization.ReducedAddTape
 import FactorizationAlgebra.ArrayFaddeevCost
 
@@ -20,5 +21,20 @@ theorem paid_sAdd {p : Nat} [Fact p.Prime] (x y : Rated (ZMod p)) (out : List Bo
     paid_mounted_add n x.value.val y.value.val p (modulusWidth_fits p)
       (ZMod.val_lt x.value) (ZMod.val_lt y.value) out
   exact ⟨z,bits,E,C,H,W,L,by rw [V,sAdd,ZMod.val_add]⟩
+
+/-- The arithmetic values of two local scheduled runs;
+this does not charge a compiled controller's role switch or setup. -/
+theorem two_sAdd {p : Nat} [Fact p.Prime] (x y z : Rated (ZMod p))
+    (pad : Bool) (pref finalOut : List Bool) :
+    let n := modulusWidth p
+    let r := twoMounted n x.value.val y.value.val z.value.val p pad pref finalOut
+    represented id r.2.2.2.1 = (sAdd x y).value.val ∧
+    represented id r.2.2.2.2 = (sAdd (sAdd x y) z).value.val := by
+  let : NeZero p := ⟨(Fact.out : p.Prime).ne_zero⟩
+  have E := twoMounted_exact (modulusWidth p) x.value.val y.value.val z.value.val p
+    (modulusWidth_fits p) (ZMod.val_lt x.value) (ZMod.val_lt y.value) (ZMod.val_lt z.value)
+    pad pref finalOut
+  exact ⟨E.2.2.2.2.2.2.2.1.trans (by rw [sAdd,ZMod.val_add]),
+    E.2.2.2.2.2.2.2.2.trans (by simp only [sAdd,ZMod.val_add])⟩
 
 end PrimeFieldTapeLedger.ReducedAddTape
