@@ -18,3 +18,4 @@ import PrimeFieldFactorization.MultiplierBitHandoff
 import PrimeFieldFactorization.LivePowerDouble
 import PrimeFieldFactorization.ThreeTapeRecurrence
 import PrimeFieldFactorization.ClosedMultiplierLoop
+import PrimeFieldFactorization.ClosedScalarIO

@@ -1,3 +1,4 @@
+import PrimeFieldFactorization.ClosedScalarIO
 import PrimeFieldFactorization.ClosedMultiplierLoop
 import PrimeFieldFactorization.MountedMultiplierBit
 import PrimeFieldFactorization.ClocklessAddChain
@@ -144,5 +145,31 @@ theorem closed_sMul {p : Nat} [Fact p.Prime] (x y : ZMod p) (q : TapeRoles)
     rw [V,residueFold_cast,Nat.cast_zero,ZMod.natCast_zmod_val,multiplierFold_sMul,byv,ZMod.natCast_zmod_val]
   rw [bl] at hk F
   exact ⟨k,r,out,hk,E,M,T,F⟩
+
+/-- Canonical x,y,p words already physically mounted; the actual IO trace
+builds the zero accumulator and leaves the native result at the fixed return
+append head, with an old prefix preserved. -/
+theorem scalarIOSMul {p : Nat} [Fact p.Prime] (x y : ZMod p)
+    (pa py po pm seen out : List Bool) :
+    let n := modulusWidth p
+    ∃ (k : Nat) (r : CycleFrame) (bits written : List Bool),
+      k ≤ (12*n+20)*n+3*n+9 ∧
+      execute scalarIOTick k (scalarIOInput n x.val y.val p pa py po pm seen out) =
+        (.finished r (bits.reverse++out),written) ∧ bits.length = n ∧
+        ((represented id bits : Nat) : ZMod p) = (sMul x y).value := by
+  let : NeZero p := ⟨(Fact.out : p.Prime).ne_zero⟩
+  let n := modulusWidth p
+  let yb := canonicalBits n y.val
+  have hp : p < 2^n := modulusWidth_fits p
+  have hx : x.val < p := ZMod.val_lt x
+  have hy : y.val < p := ZMod.val_lt y
+  have vy : represented id yb = y.val := by
+    change represented id ((encode n y.val 0 0).map Digit.x) = _
+    rw [represented_map]
+    exact (encode_read n y.val 0 0 (Nat.lt_trans hy hp)
+      (Nat.two_pow_pos _) (Nat.two_pow_pos _)).1
+  obtain ⟨k,hk,w,E,L,V⟩ := scalarIORun n x.val y.val p pa py po pm seen out hp hx hy
+  refine ⟨k,_,_,w,hk,E,L,?_⟩
+  rw [V,residueFold_cast,Nat.cast_zero,ZMod.natCast_zmod_val,multiplierFold_sMul,vy,ZMod.natCast_zmod_val]
 
 end PrimeFieldTapeLedger.ReducedAddTape

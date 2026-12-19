@@ -119,3 +119,4 @@ import FactorizationAlgebra.PrincipalDivisorFinsupp
 import FactorizationAlgebra.InfinityValuationPrefix
 import FactorizationAlgebra.InfinityValuationCompare
 import FactorizationAlgebra.InfinityPlaceDictionary
+import FactorizationAlgebra.InfinityResidueDegree
