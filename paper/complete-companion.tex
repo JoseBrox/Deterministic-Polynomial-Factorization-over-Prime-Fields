@@ -1,0 +1,60 @@
+\documentclass[11pt]{article}
+\usepackage{lmodern,amsmath,amssymb,amsthm,mathtools,mathrsfs}
+\usepackage[a4paper,margin=27mm]{geometry}
+\usepackage[expansion=false]{microtype}
+\usepackage{booktabs,longtable}
+\usepackage{xurl}
+\usepackage[hidelinks]{hyperref}
+\allowdisplaybreaks
+\setlength{\emergencystretch}{2em}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+\providecommand{\soft}{\widetilde O}
+\makeatletter
+\let\oldtocnumberline\numberline
+\renewcommand{\numberline}[1]{\ifdim\@tempdima<2.1em\relax\@tempdima=2.1em\relax\fi\oldtocnumberline{#1}}
+\makeatother
+\newcommand{\runningversion}[1]{\pagestyle{myheadings}\markright{\small\textnormal{#1}}}
+
+\makeatletter
+\newcommand{\namedop}{\@ifstar{\namedopwith}{\namedopwithout}}
+\newcommand{\namedopwith}[1]{\mathop{\mathrm{#1}}\displaylimits}
+\newcommand{\namedopwithout}[1]{\mathop{\mathrm{#1}}\nolimits}
+\makeatother
+\newcommand{\condnote}[2]{\textup{#2}}
+\providecommand{\tightlist}{\setlength{\itemsep}{0pt}\setlength{\parskip}{0pt}}
+\title{Deterministic Polynomial Factorization over Prime Fields\\\large Technical proofs and complexity estimates}
+\author{}
+\date{}
+\hypersetup{pdftitle={Technical proofs for deterministic polynomial factorization},bookmarksnumbered=true}
+
+\begin{document}
+\maketitle
+\noindent This companion supplies the proofs used by the main paper: the arithmetic and recursive degree bounds, the affine norm equations and their degree constraints, and descent to the input field. Estimates proved under different hypotheses are stated separately and do not replace the main bound. The final part bounds the construction of auxiliary fields and generators of primary subgroups. This companion does not claim an independent formal verification of the complete theorem.
+\tableofcontents
+\clearpage
+\input{companion/retained-driver}
+\input{companion/finite-geometry}
+\input{companion/affine-norm}
+\input{companion/separation-and-recursion}
+\input{companion/further-norm-interfaces}
+\input{companion/coherent-refinement}
+\input{companion/analytic-and-spectral-estimates}
+\input{companion/uniform-native-computations}
+\input{companion/arithmetic-ledger}
+
+\clearpage
+\part{CM primary inputs and frequency selection}
+\input{companion/primary-schedule}
+\input{companion/conductor-incompatibility}
+\input{companion/cm-calibration}
+\input{companion/horizontal-construction}
+\input{companion/horizontal-frequency}
+\input{companion/references}
+\end{document}
