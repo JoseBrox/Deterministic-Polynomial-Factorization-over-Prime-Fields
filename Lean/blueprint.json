@@ -71,11 +71,13 @@
     {
       "id": "P06",
       "title": "Distinct-degree decomposition",
-      "status": "open",
+      "status": "checked",
       "depends_on": [
         "P05"
       ],
-      "scope": "Partition the squarefree product by irreducible degree."
+      "scope": "Partition into squarefree blocks by irreducible degree, with a correct modular-power primitive. Dense execution and bit cost are separate.",
+      "source": "Algebra/FactorizationAlgebra/DistinctDegree.lean",
+      "evidence": "95b0512ddc1f9974293b6e4ef0f689a79dc12cbd"
     },
     {
       "id": "P07",
