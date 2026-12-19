@@ -11,7 +11,7 @@ The main theorem concerns **complete deterministic factorization** of a dense po
 
 ## Algorithm steps and cited results
 
-The geometric construction and the marked affine solver are parts of the algorithm, not additional conjectures or data supplied by the caller. The [main paper](../paper/main.pdf) and [technical companion](../paper/technical-proofs.pdf) describe when those procedures apply and how the algorithm returns to the original field and checks its output. The cost analysis uses results on polynomial arithmetic and the [all-field upper bound of 9/4 for the matrix multiplication exponent](https://arxiv.org/abs/2611.09716). It does not use a matrix multiplication lower bound.
+The geometric construction and the marked affine solver are parts of the algorithm, not additional conjectures or data supplied by the caller. The [main paper](../paper/main.pdf) and [technical companion](../paper/technical-proofs.pdf) explain where the algorithm uses these procedures and how it prepares the data they need. The algorithm also returns to the original field and checks its output. The cost analysis uses results on polynomial arithmetic and the [all-field upper bound of 9/4 for the matrix multiplication exponent](https://arxiv.org/abs/2611.09716). It does not use a matrix multiplication lower bound.
 
 ## How to read the exponent
 
