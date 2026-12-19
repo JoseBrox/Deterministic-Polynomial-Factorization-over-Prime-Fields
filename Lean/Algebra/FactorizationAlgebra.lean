@@ -117,3 +117,4 @@ import FactorizationAlgebra.RetainedMeetBinary
 import FactorizationAlgebra.PrincipalInfinityDeck
 import FactorizationAlgebra.PrincipalDivisorFinsupp
 import FactorizationAlgebra.InfinityValuationPrefix
+import FactorizationAlgebra.InfinityValuationCompare
