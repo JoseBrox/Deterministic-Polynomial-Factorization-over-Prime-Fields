@@ -14,3 +14,4 @@ import FactorizationAlgebra
 #print axioms DeterministicPolynomialFactorization.unit_of_unit_branch
 #print axioms DeterministicPolynomialFactorization.chooses_maps
 #print axioms DeterministicPolynomialFactorization.recover_equal_degree_factor_from_pools
+#print axioms PrimeFieldFactorization.split_quotient_equiv_eval

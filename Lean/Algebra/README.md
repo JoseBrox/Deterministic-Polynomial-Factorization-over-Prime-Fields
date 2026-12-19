@@ -16,3 +16,8 @@ coefficient representatives and complete pools. The representatives and pools
 are explicit hypotheses; the trace algorithm that constructs them is not
 verified here. The gcd traversal is a specification over Mathlib polynomials,
 not a verified fast bit-level implementation.
+
+`SplitQuotient.lean` proves that the split quotient's coordinates are evaluations
+at the roots. It adapts OpenAI math's Chinese remainder proof and is licensed
+under Apache-2.0 (see [LICENSE-APACHE](LICENSE-APACHE)). The roots index the
+correctness proof; the algorithm is not supplied with them.
