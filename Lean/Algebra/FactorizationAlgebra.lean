@@ -37,3 +37,6 @@ import FactorizationAlgebra.MarkedCyclicCaller
 import FactorizationAlgebra.PrimeFieldDescent
 import FactorizationAlgebra.FrobeniusSingletonFixture
 import FactorizationAlgebra.CyclicCoverLocal
+import FactorizationAlgebra.MarkedReplyAdapter
+import FactorizationAlgebra.MarkedNativeBridge
+import FactorizationAlgebra.RationalNonsquare
