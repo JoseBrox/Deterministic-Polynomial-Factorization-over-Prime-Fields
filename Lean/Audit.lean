@@ -44,3 +44,14 @@ example : scan (fun n => decide (n = 5)) (List.range 4) = (none, 4) := by decide
 #print axioms PrimeFieldFactorization.ConductorScan.meteredTest_eq
 #print axioms PrimeFieldFactorization.ConductorScan.meteredScan_eq
 #print axioms PrimeFieldFactorization.ConductorScan.meteredConductor_eq
+#print axioms PrimeFieldTapeLedger.ConductorFlagTape.one_local
+#print axioms PrimeFieldTapeLedger.ConductorFlagTape.output_arity
+#print axioms PrimeFieldTapeLedger.ConductorFlagTape.first_hit
+#print axioms PrimeFieldTapeLedger.ConductorFlagTape.exhausted
+#print axioms PrimeFieldTapeLedger.ConductorFlagTape.Heads.execute_refines
+#print axioms PrimeFieldTapeLedger.ConductorFlagTape.observe_agrees
+#print axioms PrimeFieldTapeLedger.ConductorFlagTape.conductor_first_hit
+#print axioms PrimeFieldTapeLedger.ConductorFlagTape.Heads.liftSegment
+#print axioms PrimeFieldTapeLedger.ConductorFlagTape.first_hit_actual
+#print axioms PrimeFieldTapeLedger.ConductorFlagTape.first_hit_setup
+#print axioms PrimeFieldTapeLedger.ConductorFlagTape.exhausted_setup

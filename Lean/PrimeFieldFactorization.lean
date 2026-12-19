@@ -6,3 +6,4 @@ import PrimeFieldFactorization.TapeStages
 import PrimeFieldFactorization.ConductorScan
 import PrimeFieldFactorization.ThreeRowTapeLedger
 import PrimeFieldFactorization.ConductorTariff
+import PrimeFieldFactorization.ConductorFlagTape
