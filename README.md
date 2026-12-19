@@ -70,9 +70,9 @@ These are **Las Vegas** algorithms. Randomness affects the running time, not the
 | --- | --- | --- | --- |
 | [Randomized Berlekamp](https://doi.org/10.1090/S0025-5718-1970-0276200-X) | Õ<sub>η</sub>(n<sup>9/4 + η</sup> + nL) | Õ<sub>η</sub>(n<sup>9/4 + η</sup>L + nL<sup>2</sup>) (arithmetic only) | Solve a linear system for polynomials fixed by Frobenius, then use randomly chosen elements of that space to separate factors. |
 | [Cantor–Zassenhaus](https://doi.org/10.1090/S0025-5718-1981-0606517-5) | Õ(n<sup>2</sup>L) for the classical algorithm | Õ(n<sup>2</sup>L<sup>2</sup>) (arithmetic only) | Group the factors by degree, then split each group using random elements of its quotient algebra. |
-| [Kedlaya–Umans, Theorem 8.6](https://dspace.mit.edu/entities/publication/fd268b79-5301-4239-8ce3-4b964b6b72d6) | Not listed here | O(n<sup>3/2 + o(1)</sup>L<sup>1 + o(1)</sup> + n<sup>1 + o(1)</sup>L<sup>2 + o(1)</sup>) (complete factorization) | Uses fast modular composition to speed up the Frobenius computations in randomized factorization. |
+| [Kedlaya–Umans](https://dspace.mit.edu/entities/publication/fd268b79-5301-4239-8ce3-4b964b6b72d6) | Not listed here | O(n<sup>3/2 + o(1)</sup>L<sup>1 + o(1)</sup> + n<sup>1 + o(1)</sup>L<sup>2 + o(1)</sup>) (complete factorization) | Uses fast modular composition to speed up the Frobenius computations in randomized factorization. |
 
-For Berlekamp, η can be any fixed positive number. The [matrix multiplication exponent 9/4 over finite fields](https://arxiv.org/abs/2611.09716) is a limiting exponent, so the bound is stated with an arbitrarily small exponent loss rather than assuming a polylogarithmic overhead at the exact endpoint.
+For Berlekamp, η can be any fixed positive number.
 
 The result in this repository addresses what can be guaranteed **without random choices**, not whether it runs faster than an established randomized implementation.
 
