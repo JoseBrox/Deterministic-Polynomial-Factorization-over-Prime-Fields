@@ -28,6 +28,17 @@ def ProperDivisorSpec (pick : K[X] → K[X]) (B : ℕ) : Prop :=
     (pick h).Monic ∧ pick h ∣ h ∧ 0 < (pick h).natDegree ∧
       (pick h).natDegree < h.natDegree
 
+/-- Only legal divisors of the current original root problem are reached. -/
+def ProperDivisorSpecBelow (parent : K[X]) (pick : K[X] → K[X]) (B : ℕ) : Prop :=
+  ∀ h, h ∣ parent → SplitDomain h → 1 < h.natDegree → h.natDegree ≤ B →
+    (pick h).Monic ∧ pick h ∣ h ∧ 0 < (pick h).natDegree ∧
+      (pick h).natDegree < h.natDegree
+
+omit [DecidableEq K] in
+theorem ProperDivisorSpec.below {pick : K[X] → K[X]} {B : ℕ}
+    (H : ProperDivisorSpec pick B) (parent : K[X]) : ProperDivisorSpecBelow parent pick B :=
+  fun h _ => H h
+
 omit [DecidableEq K] in
 theorem exactQuotient_product {h d : K[X]} (hm : d.Monic) (hd : d ∣ h) :
     d * (h /ₘ d) = h := by
@@ -81,8 +92,9 @@ theorem monic_linear_own_root {h : K[X]} (hm : h.Monic) (hd : h.natDegree = 1) :
       congrArg (Polynomial.eval (-(h.coeff 0))) (hm.eq_X_add_C hd)
     _ = _ := by simp
 
-theorem oneRoot_correct (pick : K[X] → K[X]) {B : ℕ} (H : ProperDivisorSpec pick B)
-    (fuel : ℕ) (h : K[X]) (D : SplitDomain h) (hpos : 0 < h.natDegree)
+theorem oneRoot_correct_below (pick : K[X] → K[X]) {B : ℕ} {parent : K[X]}
+    (H : ProperDivisorSpecBelow parent pick B)
+    (fuel : ℕ) (h : K[X]) (hparent : h ∣ parent) (D : SplitDomain h) (hpos : 0 < h.natDegree)
     (hB : h.natDegree ≤ B) (hf : h.natDegree ≤ fuel) :
     h.IsRoot (oneRoot pick fuel h) := by
   induction fuel generalizing h with
@@ -92,13 +104,19 @@ theorem oneRoot_correct (pick : K[X] → K[X]) {B : ℕ} (H : ProperDivisorSpec 
     · simpa only [oneRoot,hlin,ite_true] using
         monic_linear_own_root D.monic (by omega)
     · have hmany : 1 < h.natDegree := by omega
-      obtain ⟨hm,hd,hpos',hlt⟩ := H h D hmany hB
+      obtain ⟨hm,hd,hpos',hlt⟩ := H h hparent D hmany hB
       have hh := smallerFactor_spec D (splitFromProperDivisor D hm hd hpos' hlt) rfl
       obtain ⟨Da,had,hap,hhalf⟩ := hh
       have hless : (smallerFactor h (pick h)).natDegree < h.natDegree := by omega
-      have ha := ih _ Da hap (hless.le.trans hB) (by omega)
+      have ha := ih _ (had.trans hparent) Da hap (hless.le.trans hB) (by omega)
       rw [oneRoot,ite_eq_right hlin]
       exact dvd_iff_isRoot.mp ((dvd_iff_isRoot.mpr ha).trans had)
+
+theorem oneRoot_correct (pick : K[X] → K[X]) {B : ℕ} (H : ProperDivisorSpec pick B)
+    (fuel : ℕ) (h : K[X]) (D : SplitDomain h) (hpos : 0 < h.natDegree)
+    (hB : h.natDegree ≤ B) (hf : h.natDegree ≤ fuel) :
+    h.IsRoot (oneRoot pick fuel h) :=
+  oneRoot_correct_below pick (H.below h) fuel h dvd_rfl D hpos hB hf
 
 noncomputable def cut (h r : K[X]) : K[X] := normalize (EuclideanDomain.gcd h r)
 
@@ -200,6 +218,24 @@ structure RowFacts (degreePolynomial : K[X] → K[X]) (row : K[X] → K → K[X]
       Odd h.natDegree ∧ (row h a).eval a = 0 ∧
       (h.roots.toFinset.filter (fun r => (row h a).eval r = 1)).card = (h.natDegree-1)/2
 
+/-- Row facts are needed only for descendants of the current original
+root polynomial. The original source label remains fixed throughout. -/
+structure RowFactsBelow (parent : K[X]) (degreePolynomial : K[X] → K[X])
+    (row : K[X] → K → K[X]) (B : ℕ) : Prop where
+  mixed : ∀ h, h ∣ parent → SplitDomain h → 1 < h.natDegree → h.natDegree ≤ B →
+    0 < (degreeRep h (degreePolynomial h)).natDegree →
+    ∃ a b, h.IsRoot a ∧ h.IsRoot b ∧ (thresholdPolynomial h (degreePolynomial h)).IsRoot a ∧
+      ¬(thresholdPolynomial h (degreePolynomial h)).IsRoot b
+  regular : ∀ h, h ∣ parent → SplitDomain h → 1 < h.natDegree → h.natDegree ≤ B →
+    (degreeRep h (degreePolynomial h)).natDegree = 0 →
+    ∀ a, h.IsRoot a →
+      Odd h.natDegree ∧ (row h a).eval a = 0 ∧
+      (h.roots.toFinset.filter (fun r => (row h a).eval r = 1)).card = (h.natDegree-1)/2
+
+theorem RowFacts.below {c : K[X] → K[X]} {row : K[X] → K → K[X]} {B : ℕ}
+    (R : RowFacts c row B) (parent : K[X]) : RowFactsBelow parent c row B :=
+  ⟨fun h _ => R.mixed h,fun h _ => R.regular h⟩
+
 /-- Actual source-shaped control: no expensive proper split at a nonscalar
 node; a scalar node gets only one root via the smaller-child search. -/
 noncomputable def balancedRoots (proper : K[X] → K[X]) (degreePolynomial : K[X] → K[X])
@@ -234,10 +270,11 @@ omit [DecidableEq K] in
 theorem rootProduct_roots (xs : List K) : (rootProduct xs).roots = (xs : Multiset K) :=
   roots_multiset_prod_X_sub_C (xs : Multiset K)
 
-theorem balancedRoots_product
+theorem balancedRoots_product_below
     (proper : K[X] → K[X]) (degreePolynomial : K[X] → K[X]) (row : K[X] → K → K[X])
-    {B : ℕ} (H : ProperDivisorSpec proper B) (R : RowFacts degreePolynomial row B)
-    (fuel : ℕ) (h : K[X]) (D : SplitDomain h)
+    {B : ℕ} {parent : K[X]} (H : ProperDivisorSpecBelow parent proper B)
+    (R : RowFactsBelow parent degreePolynomial row B)
+    (fuel : ℕ) (h : K[X]) (hparent : h ∣ parent) (D : SplitDomain h)
     (hB : h.natDegree ≤ B) (hf : h.natDegree ≤ fuel) :
     rootProduct (balancedRoots proper degreePolynomial row fuel h) = h := by
   induction fuel generalizing h with
@@ -256,8 +293,8 @@ theorem balancedRoots_product
       let e := row h a
       let G₁ := regularLeft h e
       let G₂ := regularRight h e a
-      have ha : h.IsRoot a := oneRoot_correct _ H _ _ D (by omega) hB le_rfl
-      obtain ⟨hodd,hdiag,hc⟩ := R.regular h D hmany hB hs a ha
+      have ha : h.IsRoot a := oneRoot_correct_below _ H _ _ hparent D (by omega) hB le_rfl
+      obtain ⟨hodd,hdiag,hc⟩ := R.regular h hparent D hmany hB hs a ha
       have P := regular_packet D hodd ha hdiag hc
       have hlt₁ : G₁.natDegree < h.natDegree := by
         change (regularLeft h e).natDegree < _
@@ -267,8 +304,10 @@ theorem balancedRoots_product
         change (regularRight h e a).natDegree < _
         rw [P.rightHalf]
         omega
-      have p1 := ih G₁ P.leftDomain (hlt₁.le.trans hB) (by omega)
-      have p2 := ih G₂ P.rightDomain (hlt₂.le.trans hB) (by omega)
+      have hd₁ : G₁ ∣ h := cut_dvd _ _
+      have hd₂ : G₂ ∣ h := ⟨(X-C a)*G₁,by rw [mul_comm,P.product]⟩
+      have p1 := ih G₁ (hd₁.trans hparent) P.leftDomain (hlt₁.le.trans hB) (by omega)
+      have p2 := ih G₂ (hd₂.trans hparent) P.rightDomain (hlt₂.le.trans hB) (by omega)
       rw [balancedRoots,ite_eq_right hz,ite_eq_right ho,ite_eq_left hs]
       change (X-C a)*rootProduct
         (balancedRoots proper degreePolynomial row fuel G₁ ++
@@ -277,14 +316,15 @@ theorem balancedRoots_product
       exact P.product
     · let G₁ := cut h (thresholdPolynomial h (degreePolynomial h))
       let G₂ := h /ₘ G₁
-      have P := threshold_proper D (R.mixed h D hmany hB (Nat.pos_of_ne_zero hs))
+      have P := threshold_proper D (R.mixed h hparent D hmany hB (Nat.pos_of_ne_zero hs))
       have D₁ := cut_domain D (thresholdPolynomial h (degreePolynomial h))
       have hd₂ : G₂ ∣ h := ⟨G₁,by rw [mul_comm,P.factorization]⟩
       have D₂ := D.of_dvd P.rightMonic hd₂
       have hlt₁ : G₁.natDegree < h.natDegree := P.leftStrict
       have hlt₂ : G₂.natDegree < h.natDegree := P.rightStrict
-      have p1 := ih G₁ D₁ (hlt₁.le.trans hB) (by omega)
-      have p2 := ih G₂ D₂ (hlt₂.le.trans hB) (by omega)
+      have hd₁ : G₁ ∣ h := cut_dvd _ _
+      have p1 := ih G₁ (hd₁.trans hparent) D₁ (hlt₁.le.trans hB) (by omega)
+      have p2 := ih G₂ (hd₂.trans hparent) D₂ (hlt₂.le.trans hB) (by omega)
       rw [balancedRoots,ite_eq_right hz,ite_eq_right ho,ite_eq_right hs]
       change rootProduct
         (balancedRoots proper degreePolynomial row fuel G₁ ++
@@ -292,23 +332,43 @@ theorem balancedRoots_product
       rw [rootProduct_append,p1,p2]
       exact P.factorization
 
-/-- The output is the actual multiset, and squarefreeness implies there are
-no duplicates. No geometric premise can substitute one arbitrary root. -/
-theorem balancedRoots_exact
+theorem balancedRoots_product
     (proper : K[X] → K[X]) (degreePolynomial : K[X] → K[X]) (row : K[X] → K → K[X])
     {B : ℕ} (H : ProperDivisorSpec proper B) (R : RowFacts degreePolynomial row B)
-    (h : K[X]) (D : SplitDomain h) (hB : h.natDegree ≤ B) :
+    (fuel : ℕ) (h : K[X]) (D : SplitDomain h)
+    (hB : h.natDegree ≤ B) (hf : h.natDegree ≤ fuel) :
+    rootProduct (balancedRoots proper degreePolynomial row fuel h) = h :=
+  balancedRoots_product_below proper degreePolynomial row (H.below h) (R.below h)
+    fuel h dvd_rfl D hB hf
+
+/-- The output is the actual multiset, and squarefreeness implies there are
+no duplicates. No geometric premise can substitute one arbitrary root. -/
+theorem balancedRoots_exact_below
+    (proper : K[X] → K[X]) (degreePolynomial : K[X] → K[X]) (row : K[X] → K → K[X])
+    {B : ℕ} {parent : K[X]} (H : ProperDivisorSpecBelow parent proper B)
+    (R : RowFactsBelow parent degreePolynomial row B)
+    (h : K[X]) (hparent : h ∣ parent) (D : SplitDomain h) (hB : h.natDegree ≤ B) :
     let xs := balancedRoots proper degreePolynomial row h.natDegree h
     rootProduct xs = h ∧ (xs : Multiset K) = h.roots ∧
       xs.Nodup ∧ (∀ a, a ∈ xs ↔ h.IsRoot a) ∧ xs.length = h.natDegree := by
   let xs := balancedRoots proper degreePolynomial row h.natDegree h
-  have hp : rootProduct xs = h := balancedRoots_product _ _ _ H R _ h D hB le_rfl
+  have hp : rootProduct xs = h := balancedRoots_product_below _ _ _ H R _ h hparent D hB le_rfl
   have he : (xs : Multiset K) = h.roots := (rootProduct_roots xs).symm.trans (congrArg roots hp)
   refine ⟨hp,he,Multiset.coe_nodup.mp (he ▸ Polynomial.nodup_roots D.separable),?_,?_⟩
   · intro a
     change a ∈ (xs : Multiset K) ↔ _
     rw [he,mem_roots D.monic.ne_zero]
   · exact (congrArg Multiset.card he).trans D.splits.natDegree_eq_card_roots.symm
+
+theorem balancedRoots_exact
+    (proper : K[X] → K[X]) (degreePolynomial : K[X] → K[X]) (row : K[X] → K → K[X])
+    {B : ℕ} (H : ProperDivisorSpec proper B) (R : RowFacts degreePolynomial row B)
+    (h : K[X]) (D : SplitDomain h) (hB : h.natDegree ≤ B) :
+    let xs := balancedRoots proper degreePolynomial row h.natDegree h
+    rootProduct xs = h ∧ (xs : Multiset K) = h.roots ∧
+      xs.Nodup ∧ (∀ a, a ∈ xs ↔ h.IsRoot a) ∧ xs.length = h.natDegree :=
+  balancedRoots_exact_below proper degreePolynomial row (H.below h) (R.below h)
+    h dvd_rfl D hB
 
 section PrimeField
 variable {p : ℕ} [Fact p.Prime] {Context : Type*}
