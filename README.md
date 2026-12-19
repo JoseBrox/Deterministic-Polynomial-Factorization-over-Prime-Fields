@@ -1,6 +1,6 @@
 # Deterministic Polynomial Factorization over Prime Fields
 
-**Complete factorization in O<sub>ε</sub>((n · log p)<sup>27/4 + ε</sup>) sequential bit operations**, under the hypotheses stated below. Here <i>n</i> is the degree of the input polynomial and <i>p</i> is the field characteristic. The algorithm is deterministic and covers all input degrees and prime characteristics within that scope.
+**Complete factorization in O<sub>ε</sub>((n log p)<sup>27/4 + ε</sup>) sequential bit operations**, under the hypotheses stated below. Here <i>n</i> is the degree of the input polynomial and <i>p</i> is the field characteristic. The algorithm is deterministic and covers all input degrees and prime characteristics within that scope.
 
 ## What the algorithm computes
 
@@ -11,7 +11,7 @@ Given a prime <i>p</i> in binary and a polynomial <i>f</i> over 𝔽<sub>p</sub>
 For a nonconstant input (n ≥ 1), let L = log p. For every fixed ε &gt; 0, the worst-case bound in sequential bit operations is
 
 <p align="center">
-T(n, p) = O<sub>ε</sub>((nL)<sup>ε</sup> (n<sup>27/4</sup>L + n<sup>519/92</sup>L<sup>2</sup> + n<sup>3</sup>L<sup>4</sup>)).
+  <img src="docs/figures/readme-deterministic-bound.svg" alt="T(n, p) = O_ε((nL)^ε (n^(27/4) L + n^(519/92) L^2 + n^3 L^4))." width="440">
 </p>
 
 The n<sup>3</sup>L<sup>4</sup> term accounts for the complete auxiliary setup. Any fixed 0 &lt; ε &lt; 1/4 gives an exponent strictly below seven in <i>nL</i>. The theorem is about worst-case bit complexity, not a practical speed comparison.
@@ -39,7 +39,7 @@ All rows concern complete factorization of a dense degree-<i>n</i> polynomial ov
 | [von zur Gathen–Shoup (1992), §9](https://www.shoup.net/papers/frobenius.pdf#page=26) | Unconditional. Õ(n<sup>2</sup> + n<sup>3/2</sup>√p) field operations over 𝔽<sub>p</sub>. | Speeds up the Frobenius computations and the deterministic search that separates factors. The search cost still depends on √p, which is exponential in the bit length of <i>p</i>. |
 | [Evdokimov (1994)](https://link.springer.com/chapter/10.1007/3-540-58691-1_58) | Under GRH. 2<sup>O((log n)<sup>2</sup>)</sup>L<sup>O(1)</sup> time. | Separates factors by working with algebras that represent tuples of roots. The bound is polynomial in <i>L</i>, but quasipolynomial in <i>n</i>. |
 | [OpenAI (2026), Theorem 1.1](https://github.com/openai/math/blob/main/preprints/Deterministic-Polynomial-Factorization-over-Prime-Fields-October-4-2026/Deterministic-Polynomial-Factorization-over-Prime-Fields.pdf) | Polynomial bit complexity in the binary input size. The preprint displays exponent 10<sup>12</sup> and uses its companion Hecke zero-free result, not GRH. | Reduces factoring to finding roots of a split polynomial. Relations on its roots and computations on cyclic covers supply deterministic splits where simpler tests do not. |
-| **This repository** | O<sub>ε</sub>((n · log p)<sup>27/4 + ε</sup>) sequential bit operations under the [stated inputs](docs/ASSUMPTIONS.md). | Retains the geometric reduction. It sharpens the estimates for the norm computations, the recursion, and the construction of auxiliary fields and subgroup generators. |
+| **This repository** | O<sub>ε</sub>((n log p)<sup>27/4 + ε</sup>) sequential bit operations under the [stated inputs](docs/ASSUMPTIONS.md). | Retains the geometric reduction. It sharpens the estimates for the norm computations, the recursion, and the construction of auxiliary fields and subgroup generators. |
 
 The two classical rows give useful reference points for different regimes, not a single fastest method for every (n, p). The gain over the OpenAI theorem is a smaller proved exponent under the inputs stated here. It is not a comparison under identical analytic assumptions or a measured speedup.
 
@@ -55,7 +55,7 @@ These are **Las Vegas** algorithms. A successful split is exact; randomness affe
 These are not the fastest bounds for modern randomized implementations. For example, [Kedlaya–Umans, Theorem 8.6](https://users.cms.caltech.edu/~umans/papers/KU08-final.pdf) uses fast modular composition to obtain the expected **bit** bound
 
 <p align="center">
-O((n<sup>3/2 + o(1)</sup> + n<sup>1 + o(1)</sup>L)L<sup>1 + o(1)</sup>).
+  <img src="docs/figures/readme-randomized-bound.svg" alt="O((n^(3/2 + o(1)) + n^(1 + o(1)) L) L^(1 + o(1)))." width="360">
 </p>
 
 The result in this repository addresses what can be guaranteed **without random choices**, not whether it runs faster than an established randomized implementation.
