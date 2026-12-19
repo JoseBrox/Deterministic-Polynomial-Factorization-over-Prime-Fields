@@ -62,3 +62,5 @@ import FactorizationAlgebra.HermiteInfinityMeet
 import FactorizationAlgebra.CyclotomicPrimary
 import FactorizationAlgebra.LabelsHilbert90
 import FactorizationAlgebra.SplitPivotInterpreter
+import FactorizationAlgebra.CyclicCoverDeck
+import FactorizationAlgebra.NativeKernelEmitter

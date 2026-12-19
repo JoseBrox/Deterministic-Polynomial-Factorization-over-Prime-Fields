@@ -345,3 +345,16 @@ import FactorizationAlgebra
 #print axioms PrimeFieldFactorization.splitPivotRun_sound
 #print axioms PrimeFieldFactorization.splitPivotRun_extended_ne_badInverse
 #print axioms PrimeFieldFactorization.SplitPivotPrefix.reduced
+#print axioms FactorizationAlgebra.CyclicCoverMarks.deckChart_x
+#print axioms FactorizationAlgebra.CyclicCoverMarks.deckChart_y
+#print axioms FactorizationAlgebra.CyclicCoverMarks.deckChart_eval_fixed
+#print axioms FactorizationAlgebra.CyclicCoverMarks.deckMarkLocal_fixed_residue
+#print axioms FactorizationAlgebra.CyclicCoverMarks.deckMarkLocal_y
+#print axioms FactorizationAlgebra.CyclicCoverMarks.deckMarkLocal_commutes_of_chart
+#print axioms PrimeFieldFactorization.NativeKernel.rowStep_kernel
+#print axioms PrimeFieldFactorization.NativeKernel.replayRows_kernel
+#print axioms PrimeFieldFactorization.NativeKernel.normalOK_spec
+#print axioms PrimeFieldFactorization.NativeKernel.emitKernel_exact
+#print axioms PrimeFieldFactorization.NativeKernel.buildKernel_exact
+#print axioms PrimeFieldFactorization.NativeKernel.buildKernel_free_minor
+#print axioms PrimeFieldFactorization.NativeKernel.FrobeniusFixture.frobeniusFixture_columns
