@@ -7,3 +7,5 @@ public import FactorizationAlgebra.SplitQuotient
 public import FactorizationAlgebra.SplitTests
 public import FactorizationAlgebra.ProperSplit
 public import FactorizationAlgebra.PredictableDegree
+public import FactorizationAlgebra.SquarefreeStride
+public import FactorizationAlgebra.DegreeSelection

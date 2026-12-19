@@ -37,3 +37,10 @@ import FactorizationAlgebra
 #print axioms PrimeFieldFactorization.RiemannRoch.combination_zero_iff
 #print axioms PrimeFieldFactorization.RiemannRoch.boundedMultiplier_eq_sum
 #print axioms PrimeFieldFactorization.RiemannRoch.boundedCombination_expansion
+#print axioms PrimeFieldFactorization.strideDensePolynomial_coeff
+#print axioms PrimeFieldFactorization.denseCoefficientStride_getD
+#print axioms PrimeFieldFactorization.denseCoefficientStride_refines_contract
+#print axioms PrimeFieldFactorization.dense_derivative_zero_pthPower_descends
+#print axioms PrimeFieldFactorization.degree_selection_gcd_iff
+#print axioms PrimeFieldFactorization.degree_selection_step
+#print axioms PrimeFieldFactorization.degree_selection_gcd_of_congruent
