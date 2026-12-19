@@ -55,3 +55,7 @@ import FactorizationAlgebra
 #print axioms PrimeFieldFactorization.squarefreeResidual_multiplicity_dvd
 #print axioms PrimeFieldFactorization.squarefreeResidual_derivative_zero
 #print axioms PrimeFieldFactorization.squarefreeResidual_isCoprime
+#print axioms PrimeFieldFactorization.SquarefreeDecomposition
+#print axioms PrimeFieldFactorization.squarefreeScaleTagProduct
+#print axioms PrimeFieldFactorization.squarefreeDecompose
+#print axioms PrimeFieldFactorization.squarefreeDecompose_one

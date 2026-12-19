@@ -12,3 +12,4 @@ public import FactorizationAlgebra.DegreeSelection
 public import FactorizationAlgebra.SquarefreeStep
 public import FactorizationAlgebra.SquarefreeInner
 public import FactorizationAlgebra.SquarefreeResidual
+public import FactorizationAlgebra.SquarefreeOuter
