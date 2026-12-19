@@ -61,11 +61,10 @@ these assumptions. See \href{../docs/ASSUMPTIONS.md}{Assumptions} for the
 precise scope.
 
 \smallhead{What is the central idea?}
-First turn factorization into the problem of finding the roots of
-\emph{one} polynomial already known to split. Then look for information
+Reduce factorization to finding roots of polynomials already known to split. The small-characteristic method below collects the coefficient values in \emph{one} such polynomial. For the resulting root problems, look for information
 that distinguishes some of its roots from others without naming them
 first. Nonuniform row counts can give a gcd; in the odd geometric routine,
-nonuniform labels at ramification points do the same job.
+different values at ramification points give another such test.
 
 \vfill
 \contentslineguide{\hyperlink{guide-02}{02\quad One pooled root problem}}{2}
@@ -86,11 +85,12 @@ Set \(A=\F_p[X]/(H)\) and let \(x\) be the class of \(X\). Compute
 \]
 Modulo any irreducible \(g\mid H\), the factors on the right list its
 Frobenius orbit, so \(V\) equals \(g\) there. Thus the \(a\) nonleading
-coefficients of \(V\) are labels taking scalar values in \(\F_p\) on each
-component. Two different irreducibles have different coefficient vectors.
+coefficients of \(V\) give scalar values in \(\F_p\) on each component.
+We call these values \emph{labels}. Two different irreducibles have different
+coefficient vectors.
 
 \smallhead{Collect values without naming components.}
-For a label \(c\), the goal is its value polynomial:
+For a coefficient \(c\), the goal is the polynomial of its possible values:
 the squarefree product of \(Z-c(g)\) over the unknown components.
 When \(b<p\), compute its power sums by a weighted trace. The weight
 \(\theta=x^{a-1}/V'(x)\), with \(V'\) differentiated in \(Z\), has trace
@@ -100,14 +100,13 @@ So \(\Tr_{A/\F_p}(\theta c^j)=\sum_{g\mid H}c(g)^j\). Newton identities
 recover the multiset polynomial, and a derivative gcd removes repeated
 values. If \(b\ge p\), use the \(p\) possible scalars directly for this block.
 
-\smallhead{Pool and decode.}
+\smallhead{Collect the values and recover the factors.}
 Take the monic lcm of all the value polynomials not already enumerated.
 It divides \(Z^p-Z\) and its degree is at most \(\sum_H ab\le n\).
-Find all its roots in one split-root problem. Route those values back to their
-labels. A gcd with \(c-v\) selects the components having value \(v\);
+Find all its roots in one split-root problem. For each coefficient, determine which of those values occur. A gcd with \(c-v\) selects the components having value \(v\);
 intersect the partitions from all coefficient positions. A nonempty
 joint part contains exactly one irreducible. Finally restore multiplicities
-and the leading coefficient. The reduction and decoding cost
+and the leading coefficient. The reduction and recovery cost
 \(\soft(n^2L^2)\) bits apart from the split-root search, with \(\soft\) suppressing logarithmic factors.
 
 \smallhead{Example over \(\F_5\).}
@@ -132,10 +131,10 @@ Writing its roots as \(x_1,\ldots,x_N\) explains the proof, but the
 algorithm need not know them. The algebra \(\F_p[T]/(F)\) represents
 one scalar value at each root without listing the roots.
 
-\smallhead{The gcd readout.}
-If \(u(T)\) is a represented label and \(\nu\) is a possible value,
+\smallhead{Recovering factors by gcd.}
+If \(u(T)\) represents a function on the roots and \(\nu\) is a possible value,
 then \(\gcd(F,u-\nu)\) selects just the roots labelled \(\nu\).
-For a verified nonscalar label, a nonempty proper value fibre gives a
+If the function is not constant, a nonempty proper set of roots with the same value gives a
 proper factor. This is the final step of both the combinatorial and
 geometric routines.
 
@@ -154,8 +153,7 @@ root with degrees bounded by \(N,N/2,N/4,\ldots\).
 For a polynomial degree cost, that single-root search is a geometric
 series. Once a root of a regular tournament is found, the other roots
 divide into its incoming and outgoing groups of equal size.
-The priced driver uses balanced recursion at these expensive nodes
-and charges other refinements separately. One should not infer the
+The cost analysis uses balanced recursion at these nodes and bounds the other refinements separately. One should not infer the
 complete bound by calling an arbitrary splitter \(N-1\) times at full
 degree.
 
@@ -168,7 +166,7 @@ Their interpolating polynomial is \(2-T\). Its zero-count gcd is
 \(0\to1\to3\to0\): all counts are one, so this test finds no factor.
 That is precisely the type of obstruction for which another source of
 labels is needed. This example illustrates the count test, not a run of
-the complete large-characteristic driver.
+the complete large-characteristic algorithm.
 \newpage
 
 \sectiontitle{04}{Why the odd-degree geometry gives a split}
@@ -236,22 +234,18 @@ The recovered \(\Div(h)\) is subtracted from \(D\). The resulting
 sum-zero divisor on deck orbits gives a \(\lambda\)-preimage, with
 normalization and reduction to a bounded representative.
 The proof of the solver includes the local ramification conditions and
-the constraints at infinity. Dropping the infinity caps or counting an
+the constraints at infinity. Dropping the bounds at infinity or counting an
 arbitrary raw norm solution as the required marked output is not valid.
-The handoff back to the prime field is likewise part of the proof.
+The descent back to the prime field is likewise part of the proof.
 
 \smallhead{Three different costs.}
-The normalized split driver and marked norm computations are charged in
-the \(n^{27/4}L\) row; the separate \(n^{519/92}L^2\) row keeps the
-two-logarithm work of the arithmetic ledger, including branch-root
-work. The \(n^3L^4\) row accounts for shared auxiliary primary setup
+The splitting procedure and the marked norm computations contribute to the term \(n^{27/4}L\). The separate term \(n^{519/92}L^2\) includes root computations in the recursive branches. The \(n^3L^4\) row accounts for shared auxiliary primary setup
 and bounds the required small-characteristic complement. Primary data
 include explicit fields and generators of the relevant prime-primary
-subgroups of the multiplicative groups. The schedule buys the needed
-entries and their dependencies, then caches them. Treating every
+subgroups of the multiplicative groups. The algorithm constructs only the needed entries and their dependencies, then stores them for reuse. Treating every
 field, norm, or branch digit as supplied would give a different claim.
 In particular, \(e_q=\ord_q(p)\) is the degree of the first constant
-field containing \(\zeta\). The driver charges the actual field degrees
+field containing \(\zeta\). The cost bound uses the actual field degrees
 of the division steps; existence over a larger field alone would not
 justify doing arithmetic in the smaller one.
 
@@ -260,7 +254,7 @@ As \(B\) is comparable to \(nL\) for nonconstant inputs,
 \(n^{27/4}L\) is bounded by a constant times \(B^{27/4}\).
 The other rows have single-variable exponents at most \(519/92\)
 and \(4\), respectively. The improved setup row changes the
-two-parameter invoice, not the hardest degree-dominated exponent.
+two-parameter cost bound, not the hardest degree-dominated exponent.
 The difficult remaining schedule includes near-balanced semiprime
 degrees; local shortcuts on selected covers do not bound that whole
 schedule.
@@ -270,7 +264,7 @@ Start with the opening theorem and coefficient pooling in the
 \href{../paper/main.pdf}{main paper}. The geometric steps above point
 to the ramification-label lemma, the scalar separation theorem,
 the direct marked norm-section theorem and the odd splitting
-procedure. The normalized arithmetic ledger is the place to check
+procedure. The complexity analysis in the technical companion bounds
 the first two rows. For the primary-setup refinement and the exact
 scope of the bound, see the proof material under \texttt{paper/} and
 \href{../docs/ASSUMPTIONS.md}{Assumptions}; for differently scoped

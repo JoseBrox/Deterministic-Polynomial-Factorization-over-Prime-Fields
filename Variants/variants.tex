@@ -36,11 +36,11 @@ In particular a monic quotient of degree $b$ over $\Fp$ has arithmetic
 cost $\softO(bL)$ per ring operation. No random field elements or scalar
 roots are assumed supplied below.
 
-\section{Unconditional: additive buckets}
+\section{Unconditional root search by intervals}
 The procedure below trades search in the whole field for a single
 square-root-sized grid. It uses no multiplicative group information.
 
-\begin{proposition}[Scalar bucket splitting]\label{prop:bucket}
+\begin{proposition}[Root search by intervals]\label{prop:bucket}
 Given a monic split square-free $D\in\Fp[Y]$ of degree $b\ge1$, its roots
 can be listed deterministically in $\softO((b+1)\sqrt p\,L)$ bits.
 \end{proposition}
@@ -59,9 +59,9 @@ integer representatives, do not wrap modulo $p$.
 The remaining interval $[uh,p)$ has fewer than $h$ elements:
 form its product in $\Fp[Y]$ and take one gcd with $D$.
 
-There are at most $b$ nonempty buckets. For each bucket polynomial
+There are at most $b$ intervals containing roots. For each factor belonging to an interval
 of degree $b_j$ evaluate it at its at most $h$ public scalars over
-$\Fp$. A zero is an actual root, and all roots in the bucket are found.
+$\Fp$. A zero is an actual root, and all roots in the interval are found.
 The sum of these evaluation charges is
 $\softO((b+bh)L)$. Building the first product and doing the shift and
 evaluation costs $\softO((b+1)hL)$, and the $u+1$ gcd tests have
@@ -102,12 +102,12 @@ component, despite the quotient itself not being split over $\Fp$.
 
 For each of the $d$ non-leading coefficients $c(X)$, refine the
 current blocks as follows. In an owner quotient of degree $m'$
-compute the same $u$ complete bucket evaluations as in the
+compute the same $u$ evaluations on complete intervals as in the
 proposition, substituting $c(X)$ for $Y$, and use gcds with the owner
 polynomial. This still tests exactly where the scalar coefficient lies
-in each bucket. Inside a nonempty bucket, test all of its at most $h$
-scalar labels by gcds with $c(X)-a$. This costs $\softO(m'hL)$
-summed over the bucket degrees; polynomial remainders for the
+in each interval. Inside an interval containing roots, test all of its at most $h$
+scalar values by gcds with $c(X)-a$. This costs $\softO(m'hL)$
+summed over the degrees of the interval factors; polynomial remainders for the
 restrictions can be obtained by a product and remainder tree.
 Every stage partitions the current owner into disjoint factors, so the
 sum of all owner degrees for one coefficient stays $m$.
@@ -133,7 +133,7 @@ contains input primes.
 \begin{proof}
 Use the same orbit coefficients as in Theorem~\ref{thm:small}.
 In a block $H$ of degree $m=db$ (with $b$ irreducibles), directly
-enumerate field labels if $p\le b$, at cost $\softO(mdbL)$.
+enumerate field elements if $p\le b$, at cost $\softO(mdbL)$.
 Otherwise let $x=X\bmod H$, let $V(U)$ be the orbit polynomial,
 and set $\theta=x^{d-1}/V'(x)$ in the quotient. The denominator
 is invertible by separability. For each degree-$d$ component, Lagrange
@@ -153,7 +153,7 @@ polynomial of actual $c$-values in $\softO(mbL)$ per coefficient.
 All value multiplicities before removing repetitions are at most
 $b<p$. The monic lcm of all resulting value polynomials divides
 $Y^p-Y$ and has degree $t\le\sum_H db\le n$, because a block
-contributes at most $db$ labels counted with repetitions.
+contributes at most $db$ values counted with repetitions.
 
 To solve the one pooled scalar problem, write its polynomial as $g$.
 If $t=0$ there is nothing to search; if $t=p$ list the field.
@@ -167,8 +167,7 @@ points in those blocks and on the one incomplete interval.
 This identifies all roots in $\softO(\sqrt{tp}\,L)$ bits with no
 wraparound. The special case $t=p$ has the same bound.
 
-Route the scalar list back to each label by multipoint evaluation
-of the appropriate value polynomial on that list; at most $n$
+For each coefficient, identify its values by evaluating its corresponding polynomial on the scalar list; at most $n$
 polynomials of total degree at most $n$ are involved. A value
 polynomial for a coefficient of a block of degree $m=db$
 receives at most $b$ genuine values, so the subsequent owner gcds
@@ -179,7 +178,7 @@ as before. This proves the claimed total and the strict bounds.
 \end{proof}
 
 \section{Under the general algorithm's hypotheses}
-This section retains the geometric driver, marked affine solver,
+This section retains the geometric algorithm, marked affine solver,
 fixed-depth arithmetic and all-field matrix interface at limiting
 exponent $9/4$, together with CM Dedekind ERH and rational
 Dirichlet GRH, exactly as specified in the main theorem of
@@ -213,7 +212,7 @@ above that cutoff, since the product of two such primes exceeds $n$;
 a high predecessor is less than $r/2$. Consequently a dependency
 chain costs at most $(8/7)r^3$ in cube units, and a built entry is
 cached. The disjoint prime-node degrees have sum at most $n$ at each
-charged depth of the driver, so the cubes sum to at most $n^3$ per
+depth of the recursion, so the cubes sum to at most $n^3$ per
 depth. The shared cost fits this bound. This is a replacement for the
 setup term only: in particular the general worst-case $B$ exponent
 remains $27/4+\varepsilon$.
@@ -228,7 +227,7 @@ $\ell\ne p$, put
   e_\ell=\ord_\ell(p),\qquad
   W_\ell=e_\ell(\ell-e_\ell+1)(\ell-1).
 \]
-The first log row at coefficient rank $M$ is
+The term linear in $L$ at coefficient rank $M$ is
 $\softO(MN^2\ell^{2\omega}W_\ell L)$.
 Thus, if
 \begin{equation}\label{eq:gate}
@@ -241,16 +240,15 @@ row inequality to the $94$th power and cancelling $(QL)^{94}$
 gives exactly \eqref{eq:gate}. For a coefficient-rank sum instead of
 one rank, the comparison is linear in each actual $M$; the same
 estimate applies if their sum is $\softO(Q)$ and the test succeeds
-for each row. This is a test of the stated row. It does not substitute
-for pricing setup, other rows, or failed procedures.
+for each row. This tests only the term linear in $L$. It does not bound setup, the other arithmetic terms, or failed procedures.
 
 One can compute $e_\ell$ by successive multiplication of $p\bmod\ell$
 until $1$ is reached, using fewer than $\ell$ products at $O(\log\ell)$
 bit precision plus the initial remainder of $p$. The powers in
 \eqref{eq:gate} have fixed exponents and can be compared over the
-integers. Consequently both affordability tests can be run before
+integers. Consequently both tests of the cost bound can be run before
 either marked solve, and the cheaper eligible cover can be chosen
-without buying both high-field computations. If neither passes, this
+without performing both norm computations. If neither passes, this
 test gives no new bound or cut; the original fallback is retained.
 The hypothesis that both marked presentations are valid is geometric,
 not a consequence of the two integer orders.
@@ -283,8 +281,8 @@ Each $P-\xi^jR$ is a nonzero polynomial of degree at most $d$,
 so no one phase contains all the $\deg G>d$ roots. A nonempty
 phase gcd is thus proper. The powers used to verify the identity
 have degree at most $(q+1)D$ and are formed by squaring and
-multiplication; the scalar and gcd checks fit the same bill.
-If no phase group is purchased, the phase-one gcd can simply
+multiplication; the scalar and gcd checks fit the same cost bound.
+If the roots of unity have not been computed, the phase-one gcd can simply
 be calculated and accepted only if it is proper. No step infers
 a proper factor from a failed certificate.
 \end{proof}
