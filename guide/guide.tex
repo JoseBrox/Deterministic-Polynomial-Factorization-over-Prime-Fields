@@ -32,19 +32,18 @@ The input is a prime \(p\) in binary and a densely represented polynomial
 irreducible factors, and their multiplicities. Constants and zero are dealt
 with separately. For nonconstant \(f\), put
 \[
-  n=\deg f,\qquad L=\lceil\log_2 p\rceil,\qquad B=20+(n+1)(L+1).
+  n=\deg f,\qquad L=\log\,p.
 \]
-Here \(B\) measures the input size in bits, not the number of field elements.
+The dense input size in bits is of order \(nL\).
 
 \begin{center}
 \fcolorbox{accent}{accent!6}{\begin{minipage}{0.91\linewidth}
 \textbf{Complete deterministic bound under the stated hypotheses.}
 For each fixed \(\varepsilon>0\), the sequential bit cost is
 \[
- O_\varepsilon\left(B^\varepsilon
- \left[n^{27/4} L + n^{519/92} L^2 + n^3 L^4\right]\right).
+ O_\varepsilon\bigl((nL)^\varepsilon(n^{27/4}L+n^{519/92}L^2+n^3L^4)\bigr).
 \]
-In the single variable \(B\) this gives \(O_\varepsilon(B^{27/4+\varepsilon})\),
+This gives \(O_\varepsilon((nL)^{27/4+\varepsilon})\),
 where a choice of \(0<\varepsilon<1/4\) gives a strict seventh-power bound. It does not prove a sixth-power bound.
 \end{minipage}}
 \end{center}
@@ -250,10 +249,10 @@ of the division steps; existence over a larger field alone would not
 justify doing arithmetic in the smaller one.
 
 \smallhead{Why the bound is \(27/4+\varepsilon\).}
-As \(B\) is comparable to \(nL\) for nonconstant inputs,
-\(n^{27/4}L\) is bounded by a constant times \(B^{27/4}\).
-The other rows have single-variable exponents at most \(519/92\)
-and \(4\), respectively. The improved setup row changes the
+When expressing a term \(n^aL^b\) in terms of \(nL\), use the
+larger of \(a\) and \(b\). The three terms therefore contribute
+exponents \(27/4\), \(519/92\), and \(4\), respectively, before
+the common \(\varepsilon\) loss. The improved setup row changes the
 two-parameter cost bound, not the hardest degree-dominated exponent.
 The difficult remaining schedule includes near-balanced semiprime
 degrees; local shortcuts on selected covers do not bound that whole

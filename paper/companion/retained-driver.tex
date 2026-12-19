@@ -12,7 +12,10 @@ sequential bit model. A strict integer bound $k$ means that the
 exponent before an arbitrarily small fixed loss is strictly less
 than $k$, with a fixed positive margin. Every fixed loss may change
 the algorithm and the implied constant. Write $\soft$ for logarithmic
-overheads in the represented sizes.
+overheads in the represented sizes. In this companion $L$ is the
+integer width $\lceil\log_2 p\rceil$, and $B=20+(n+1)(L+1)$
+is the padded size used in exact branch tests. For cost bounds with
+$n\ge1$, both $B$ and $nL$ are of order $n\log\,p$.
 
 \begin{theorem}[Bound under the stated assumptions]\label{thm:current242}
 Use the retained geometric construction, the marked affine solver
@@ -23,11 +26,12 @@ CM Dedekind ERH input of the project and rational Dirichlet GRH, with
 the horizontal-ray construction described below. Then for each
 $\varepsilon>0$ the complete bit cost satisfies
 \[
- T(n,p)=O_\varepsilon\left(B^\varepsilon
-    [n^{27/4}L+n^{519/92}L^2+B^4]\right).
+ T(n,p)=O_\varepsilon\bigl((nL)^\varepsilon(n^{27/4}L+n^{519/92}L^2+(nL)^4)\bigr).
 \]
-In particular $T=O_\varepsilon(B^{27/4+\varepsilon})$ and a fixed
-$\varepsilon<1/4$ gives integer seven.
+In particular $T=O_\varepsilon((nL)^{27/4+\varepsilon})$; a fixed
+$0<\varepsilon<1/4$ gives an exponent strictly below seven.
+The main paper proves the sharper setup term $n^3L^4$ in place
+of $(nL)^4$.
 \end{theorem}
 
 \begin{proof}
@@ -44,7 +48,7 @@ $15/2-9\gamma/4=519/92$. It cannot simply be dropped when $L$ is
 large.
 
 The primary input used here is the per-index estimate
-$O_\varepsilon(B^\varepsilon(r^4+r)L^4)$ for a prime $r$, after
+$O_\varepsilon((nL)^\varepsilon r^4L^4)$ for a prime $r$, after
 its prerequisites and a shared $O_\varepsilon(L^{4+\varepsilon})$
 setup. The horizontal CM construction uses a witness with
 $v_r(\ell-1)=1$, normalized horizontal isogenies and projection to
@@ -75,7 +79,7 @@ balanced expensive nodes of Theorem~\ref{thm:balanced109} and their
 geometrically decreasing smaller children. At a fixed disjoint
 degree level $\sum_i Q_i^4\le(\sum_i Q_i)^4\le n^4$. Balanced
 levels and smaller-child recursion contribute only logarithmic
-overhead. This gives total setup $O_\varepsilon(B^{4+\varepsilon})$.
+overhead. This gives total setup $O_\varepsilon((nL)^{4+\varepsilon})$.
 The charge applies to the enumerated call sites. New auxiliary
 indices requested by an optional procedure require separate payment.
 
@@ -83,7 +87,7 @@ For $p\le CB^4$, the elementary algorithm in
 Section~\ref{sec:pool242} suffices since $L=O(\log(2n))$ there,
 apart from bounded inputs. This also handles the complement of the
 large-characteristic assumptions. Finally, $n,L\ge1$ implies
-$n^aL^b\le B^{\max(a,b)}$. This proves both asserted bounds.
+$n^aL^b\le(nL)^{\max(a,b)}$. This proves both asserted bounds.
 \end{proof}
 
 \paragraph{Consequences and source boundary.}
@@ -92,9 +96,9 @@ The first row allows an arbitrary small power loss.
 \[
 \begin{array}{c|c}
 \text{degree range}&\text{bit bound}\\ \hline
-n\le L^{12/11-\delta}&O_\varepsilon(B^{4+\varepsilon})\\
-n\le L^{16/7-\delta}&O(B^5)\\
-n\le L^{20/3-\delta}&O(B^6)
+n\le L^{12/11-\delta}&O_\varepsilon((nL)^{4+\varepsilon})\\
+n\le L^{16/7-\delta}&O((nL)^5)\\
+n\le L^{20/3-\delta}&O((nL)^6)
 \end{array}
 \]
 For example, the first row compares $n^{11/4}$ with $L^3$ and
@@ -187,7 +191,7 @@ evaluation cost $\soft((tK+\lceil p/K\rceil)L)=\soft(\sqrt{tp}\,L)$.
 For $t=p$ list the entire prime field. This is a scalar block product search. Its logarithms include logarithms of the actual search
 volume.
 
-For $B_E=20+(n+1)s(L+1)$ the resulting elementary algorithm takes
+The resulting elementary algorithm takes
 $\soft(D^2L^2+\sqrt{Dp}\,L)$ bits. In particular, if
 $p\le D^{2k-1-\delta}$ for $k\in\{3,4,5,6\}$ and fixed
 $\delta>0$, the search row saves $\delta/2$ in degree and

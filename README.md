@@ -1,6 +1,6 @@
 # Deterministic Polynomial Factorization over Prime Fields
 
-**Complete factorization in $O_\varepsilon((n\cdot\log p)^{27/4+\varepsilon})$ sequential bit operations**, under the hypotheses stated below. Here $n$ is the degree of the input polynomial and $p$ is the field characteristic. The algorithm is deterministic and covers all input degrees and prime characteristics within that scope.
+**Complete factorization in $O_\varepsilon((n\cdot\log\,p)^{27/4+\varepsilon})$ sequential bit operations**, under the hypotheses stated below. Here $n$ is the degree of the input polynomial and $p$ is the field characteristic. The algorithm is deterministic and covers all input degrees and prime characteristics within that scope.
 
 ## What the algorithm computes
 
@@ -8,12 +8,10 @@ Given a prime $p$ in binary and a polynomial $f$ over $\mathbb F_p$ as a dense c
 
 ## Complexity and assumptions
 
-For a nonconstant input ($n\ge 1$), let $L=\log p$. For every fixed $\varepsilon>0$, the worst-case bound in sequential bit operations is
+For a nonconstant input ($n\ge 1$), let $L=\log\,p$. For every fixed $\varepsilon>0$, the worst-case bound in sequential bit operations is
 
 $$
-T(n,p) = O_\varepsilon\left(
-(nL)^\varepsilon\left[n^{27/4} L + n^{519/92} L^2 + n^3 L^4\right]
-\right).
+T(n,p) = O_\varepsilon\bigl((nL)^\varepsilon(n^{27/4}L+n^{519/92}L^2+n^3L^4)\bigr).
 $$
 
 The $n^3L^4$ term accounts for the complete auxiliary setup. Any fixed $0<\varepsilon<1/4$ gives an exponent strictly below seven in $nL$. The theorem is about worst-case bit complexity, not a practical speed comparison.
@@ -32,7 +30,7 @@ Start with the [worked walkthrough](docs/WALKTHROUGH.md), or read the [short gui
 
 ## How this compares with other factoring algorithms
 
-All rows concern complete factorization of a dense degree-$n$ polynomial over a supplied prime field. As above, $L=\log p$. A **field operation** is an operation on residues modulo $p$; a **bit operation** is finer-grained. The two counts should not be read as if they were the same unit. The notation $\widetilde O$ suppresses logarithmic factors.
+All rows concern complete factorization of a dense degree-$n$ polynomial over a supplied prime field. As above, $L=\log\,p$. A **field operation** is an operation on residues modulo $p$; a **bit operation** is finer-grained. The two counts should not be read as if they were the same unit. The notation $\widetilde O$ suppresses logarithmic factors.
 
 ### Deterministic: worst-case bounds
 
@@ -41,7 +39,7 @@ All rows concern complete factorization of a dense degree-$n$ polynomial over a 
 | [von zur Gathen–Shoup (1992), §9](https://www.shoup.net/papers/frobenius.pdf#page=26) | Unconditional. $\widetilde O(n^2+n^{3/2}\sqrt p)$ field operations over $\mathbb F_p$. | Speeds up the Frobenius computations and the deterministic search that separates factors. The search cost still depends on $\sqrt p$, which is exponential in the bit length of $p$. |
 | [Evdokimov (1994)](https://link.springer.com/chapter/10.1007/3-540-58691-1_58) | Under GRH. $2^{O((\log n)^2)}L^{O(1)}$ time. | Separates factors by working with algebras that represent tuples of roots. The bound is polynomial in $L$, but quasipolynomial in $n$. |
 | [OpenAI (2026), Theorem 1.1](https://github.com/openai/math/blob/main/preprints/Deterministic-Polynomial-Factorization-over-Prime-Fields-October-4-2026/Deterministic-Polynomial-Factorization-over-Prime-Fields.pdf) | Polynomial bit complexity in the binary input size. The preprint displays exponent $10^{12}$ and uses its companion Hecke zero-free result, not GRH. | Reduces factoring to finding roots of a split polynomial. Relations on its roots and computations on cyclic covers supply deterministic splits where simpler tests do not. |
-| **This repository** | $O_\varepsilon((n\cdot\log p)^{27/4+\varepsilon})$ sequential bit operations under the [stated inputs](docs/ASSUMPTIONS.md). | Retains the geometric reduction. It sharpens the estimates for the norm computations, the recursion, and the construction of auxiliary fields and subgroup generators. |
+| **This repository** | $O_\varepsilon((n\cdot\log\,p)^{27/4+\varepsilon})$ sequential bit operations under the [stated inputs](docs/ASSUMPTIONS.md). | Retains the geometric reduction. It sharpens the estimates for the norm computations, the recursion, and the construction of auxiliary fields and subgroup generators. |
 
 The two classical rows give useful reference points for different regimes, not a single fastest method for every $(n,p)$. The gain over the OpenAI theorem is a smaller proved exponent under the inputs stated here. It is not a comparison under identical analytic assumptions or a measured speedup.
 

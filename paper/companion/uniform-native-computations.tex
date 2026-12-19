@@ -1585,7 +1585,7 @@ matrix-specialization characteristics are absorbed by increasing
 $C$, exactly as in the inherited proof.
 
 For $p\le CB^4$, the retained independent Shoup algorithm takes
-$n^{2+o(1)}p^{1/2}(\log p)^2$ field operations, with an additional
+$n^{2+o(1)}p^{1/2}(\log\,p)^2$ field operations, with an additional
 $\widetilde O(L)$ bit cost per operation.
 Here $p^{1/2}\le\sqrt C B^2$ and $L=O(\log B)$.
 Therefore its total is
@@ -2809,9 +2809,9 @@ The exact eligible discriminant improves the generic polynomial bound
 $r^r p^{r-1}$ by the factor $r^2$. However,
 \[
  \log|\namedop{disc}(P_r)|
-       =(r-1)\log p+(r-2)\log r,
+       =(r-1)\log\,p+(r-2)\log r,
  \qquad
- \log N\mathfrak f_\chi=(r-1)\log p.
+ \log N\mathfrak f_\chi=(r-1)\log\,p.
 \]
 For fixed $r$ both remain linear in $L=\lceil\log_2p\rceil$.
 Uniformly in the large-characteristic range $p>r$, their order is
@@ -2838,7 +2838,7 @@ multiplication exponent is at most $\gamma$, and that the same is true
 over $\mathbb F_\ell$ for every prime $\ell$.  Then, for every fixed
 $\varepsilon>0$, there is one deterministic algorithm which, on input a
 prime $p$ and two $n\times n$ matrices over $\mathbb F_p$, computes their
-product in $\widetilde O_\varepsilon(n^{\gamma+\varepsilon}\log p)$ bit
+product in $\widetilde O_\varepsilon(n^{\gamma+\varepsilon}\log\,p)$ bit
 operations.  Its constants are independent of $p$ and $n$.
 \end{lemma}
 
