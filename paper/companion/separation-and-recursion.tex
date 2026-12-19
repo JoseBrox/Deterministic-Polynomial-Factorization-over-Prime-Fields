@@ -408,7 +408,7 @@ be promised to be a $q$th power. A deterministic $b\in\mathcal R$
 with $b^q=a$ is computable, after shared scalar and Frobenius
 precomputation, in
 \[
- \boxed{\widetilde O\!\left(
+ \boxed{\widetilde O\left(
  M\left[e^2DL^2+eDqL+e^2qL^2\right]\right)}
  \label{eq:v104:rootcost}
 \]
@@ -486,7 +486,7 @@ proved branch representation, that $e\le q-1$, $D=q^r\le N$,
 and its branch moduli have degrees $h_i$ with $\sum_i h_i\le N$.
 Then one norm computation has total root cost
 \[
- \widetilde O\!\left(N^2[e^2DL^2+eDqL+e^2qL^2]\right).
+ \widetilde O\left(N^2[e^2DL^2+eDqL+e^2qL^2]\right).
  \label{eq:v104:normroot}
 \]
 With at most $N-1$ norm computations per odd separator and at
@@ -1132,7 +1132,7 @@ bounded by a fixed sum
 \]
 Then one root of $F$ is found in
 \[
- O\!\left(\log^C(2+NL)
+ O\left(\log^C(2+NL)
        \sum_j \frac{a_j N^{c_j}L^{b_j}}{1-2^{-c_j}}\right)
 \]
 bits, together with polynomial gcd and quotient costs of the
@@ -1210,7 +1210,7 @@ This replaces a sequential search through all $M$ row-degree values.
 Assume the hypotheses of Lemma~\ref{lem:one-root109}, with
 $c_j>1$ for every cost term, and an admissible matrix exponent $2<\omega<3$. Completely factoring $F$ requires
 \[
- O\!\left(\log^{C'}(2+NL)
+ O\left(\log^{C'}(2+NL)
    \left[N^2L^2+N^{(\omega+3)/2}L+\sum_j a_j N^{c_j}L^{b_j}\right]\right)
  \label{eq:balanced109}
 \]
@@ -1741,7 +1741,7 @@ Suppose a complete replacement at every relevant target costs
 $\widetilde O_\epsilon(q^\tau N)$ coefficient operations and movements.
 Keeping the baseline construction primary tables, other stages, and balanced recursion gives
 \[
- T(B)=O_\epsilon\!\left(B^{\max\{8,\tau+5,\omega+6\}+\epsilon}\right),
+ T(B)=O_\epsilon\left(B^{\max\{8,\tau+5,\omega+6\}+\epsilon}\right),
  \qquad B=20+(n+1)(L+1).
 \]
 Here $\omega>9/4$ is an admissible matrix exponent in the inherited
@@ -1771,14 +1771,14 @@ rank repair, and row deletion are included.  It is the count for the new
 compact presentation; it is not the scalar recurrence degree of one trial.
 The audited complete bound is
 \begin{equation}\label{v156:eq:compact-cost}
- \widetilde O\!\left(
+ \widetilde O\left(
  (q^{\omega+1}+q^3)N+
  \min\{q^{2\omega}N,\ q^2N(V+1)\}\right).
 \end{equation}
 At target $t$, absorb the logarithmic number of requests by taking their
 maximum $V_t$.  The variable bit charge at one node is
 \begin{equation}\label{v156:eq:weighted-work}
- \widetilde O\!\left(q^2N^2L
+ \widetilde O\left(q^2N^2L
  \sum_t d_t\min\{q^{2\omega-2},1+V_t\}\right).
 \end{equation}
 Preparation contributes at most
@@ -1851,7 +1851,7 @@ matrix.  Assume that the coordinate transport and the complete selected
 reconstruction have also been charged.  Then the system can be solved
 deterministically, or its inconsistency determined exactly, in
 \[
- \widetilde O\!\left(P+(1+r)^{\omega-1}q^2N\right)
+ \widetilde O\left(P+(1+r)^{\omega-1}q^2N\right)
 \]
 operations, in addition to any separately stated common preparation.
 There is no generic-rank-profile hypothesis or field-size restriction on
