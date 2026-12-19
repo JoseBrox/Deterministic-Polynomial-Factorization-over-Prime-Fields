@@ -49,3 +49,9 @@ import FactorizationAlgebra.MarkedExecutableSeam
 import FactorizationAlgebra.ExactMonic
 import FactorizationAlgebra.MarkedExecutableMonic
 import FactorizationAlgebra.CyclicCoverNormalizationJoin
+import FactorizationAlgebra.S2InvariantDivisor
+import FactorizationAlgebra.S2SignFixture
+import FactorizationAlgebra.NestedMonicRuntime
+import FactorizationAlgebra.PrincipalCircuit
+import FactorizationAlgebra.CyclicCoverLeadingResidue
+import FactorizationAlgebra.SharedCMWitness
