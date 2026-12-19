@@ -4,3 +4,6 @@ public import FactorizationAlgebra.FrobeniusScalars
 public import FactorizationAlgebra.FrobeniusOrbit
 public import FactorizationAlgebra.GcdRecovery
 public import FactorizationAlgebra.SplitQuotient
+public import FactorizationAlgebra.SplitTests
+public import FactorizationAlgebra.ProperSplit
+public import FactorizationAlgebra.PredictableDegree
