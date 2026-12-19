@@ -75,6 +75,14 @@ The result in this repository addresses what can be guaranteed **without random 
 
 The code contains replayable controls and an educational demonstrator. It is not a production implementation of the algorithm that attains the headline bound.
 
+## Lean formalization
+
+**Work in progress.** The first milestone is a kernel-checked theorem for the public algorithm under the explicitly stated witness, marked-affine-solver, and arithmetic-cost hypotheses. The blueprint distinguishes checked proof pieces from drafts, open pieces, and named hypotheses.
+
+[![Lean formalization dependency blueprint](Lean/blueprint.svg)](Lean/BLUEPRINT.md)
+
+[Read the status and dependency index](Lean/BLUEPRINT.md) · [Build and audit the Lean code](Lean/README.md)
+
 ## What remains open
 
 Many strategies give useful shortcuts or rule out particular bottlenecks, but none has yielded a better bound for the complete algorithm on every input. See [Strategies tested](docs/STRATEGIES.md) for the major approaches and the gaps that remain.
