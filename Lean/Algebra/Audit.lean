@@ -59,3 +59,10 @@ import FactorizationAlgebra
 #print axioms PrimeFieldFactorization.squarefreeScaleTagProduct
 #print axioms PrimeFieldFactorization.squarefreeDecompose
 #print axioms PrimeFieldFactorization.squarefreeDecompose_one
+#print axioms PrimeFieldFactorization.degree_selection_prime_criterion
+#print axioms PrimeFieldFactorization.frobenius_residue_base
+#print axioms PrimeFieldFactorization.frobenius_residue_shrink
+#print axioms PrimeFieldFactorization.frobenius_residue_step
+#print axioms PrimeFieldFactorization.frobenius_modular_mul
+#print axioms PrimeFieldFactorization.frobenius_residue_test_congruence
+#print axioms PrimeFieldFactorization.degree_selection_computed_step
