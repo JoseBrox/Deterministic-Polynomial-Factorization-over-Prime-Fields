@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="264" height="66" viewBox="0 0 264 66" role="img">
+  <title>O_ε((n log p)^(27/4 + ε))</title>
+  <style>
+    rect { fill: #f6f8fa; stroke: #d1d9e0; }
+    text { fill: #1f2328; }
+    @media (prefers-color-scheme: dark) {
+      rect { fill: #161b22; stroke: #30363d; }
+      text { fill: #e6edf3; }
+    }
+  </style>
+  <rect x="0.5" y="0.5" width="263" height="65" rx="9"/>
+  <text x="132" y="41" text-anchor="middle" font-family="Cambria Math, STIX Two Text, Georgia, serif" font-size="29">O<tspan font-size="18" baseline-shift="sub">ε</tspan>((<tspan font-style="italic">n</tspan> log <tspan font-style="italic">p</tspan>)<tspan font-size="18" baseline-shift="super">27/4 + ε</tspan>)</text>
+</svg>

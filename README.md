@@ -1,6 +1,19 @@
 # Deterministic Polynomial Factorization over Prime Fields
 
-**Complete factorization in O<sub>ε</sub>((n log p)<sup>27/4 + ε</sup>) sequential bit operations**, under the hypotheses stated below. Here <i>n</i> is the degree of the input polynomial and <i>p</i> is the field characteristic. The algorithm is deterministic and covers all input degrees and prime characteristics within that scope.
+[What it computes](#what-the-algorithm-computes) · [Complexity and assumptions](#complexity-and-assumptions) · [How it works](#how-it-works) · [Comparison](#how-this-compares-with-other-factoring-algorithms)  
+[Read and explore](#read-and-explore) · [Lean formalization](#lean-formalization) · [Open questions](#what-remains-open) · [Citation and contributors](#citation-and-contributors) · [License](#license)
+
+**Complete deterministic factorization over every prime field.** Under the [stated hypotheses](#complexity-and-assumptions), the worst-case running time is
+
+<p align="center">
+  <img src="docs/figures/readme-headline-bound.svg" alt="O_ε((n log p)^(27/4 + ε)) sequential bit operations" width="264">
+</p>
+
+The bound counts sequential bit operations. Here <i>n</i> is the degree of the input polynomial, <i>p</i> is the field characteristic, and ε is any fixed positive constant.
+
+<a name="sequential-bit-operations"></a>
+
+**What is a sequential bit operation?** The cost model counts elementary steps of one machine with a fixed number of tapes. Each step reads or writes only a fixed number of symbols and moves the tape heads at most one cell. Adding two residues modulo <i>p</i> counts as one **field operation**, but at the bit level the machine must read and add their binary digits, handle carries, and reduce the sum if needed. That work grows with the bit length of <i>p</i>; it does not count as one step.
 
 ## What the algorithm computes
 
@@ -32,7 +45,7 @@ Start with the [worked walkthrough](docs/WALKTHROUGH.md), or read the [short gui
 
 ## How this compares with other factoring algorithms
 
-All rows concern complete factorization of a dense degree-<i>n</i> polynomial over a supplied prime field. As above, L = log p. A **field operation** is an operation on residues modulo <i>p</i>; a **bit operation** is finer-grained. The two counts should not be read as if they were the same unit. The notation Õ suppresses logarithmic factors.
+All rows concern complete factorization of a dense degree-<i>n</i> polynomial over a supplied prime field. As above, L = log p. Field-operation counts and sequential bit-operation counts use the [different units described above](#sequential-bit-operations). The notation Õ suppresses logarithmic factors.
 
 ### Deterministic: worst-case bounds
 
