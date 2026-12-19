@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="440" height="52" viewBox="0 0 440 52" role="img">
+  <title>T(n, p) = O_ε((nL)^ε (n^(27/4) L + n^(519/92) L^2 + n^3 L^4)).</title>
+  <style>
+    rect { fill: #f6f8fa; stroke: #d1d9e0; }
+    text { fill: #1f2328; }
+    @media (prefers-color-scheme: dark) {
+      rect { fill: #161b22; stroke: #30363d; }
+      text { fill: #e6edf3; }
+    }
+  </style>
+  <rect x="0.5" y="0.5" width="439" height="51" rx="8"/>
+  <text x="220" y="33" text-anchor="middle" font-family="Cambria Math, STIX Two Text, Georgia, serif" font-size="23"><tspan font-style="italic">T</tspan>(<tspan font-style="italic">n</tspan>, <tspan font-style="italic">p</tspan>) = O<tspan font-size="15" baseline-shift="sub">ε</tspan>((<tspan font-style="italic">nL</tspan>)<tspan font-size="15" baseline-shift="super">ε</tspan> (<tspan font-style="italic">n</tspan><tspan font-size="15" baseline-shift="super">27/4</tspan><tspan font-style="italic">L</tspan> + <tspan font-style="italic">n</tspan><tspan font-size="15" baseline-shift="super">519/92</tspan><tspan font-style="italic">L</tspan><tspan font-size="15" baseline-shift="super">2</tspan> + <tspan font-style="italic">n</tspan><tspan font-size="15" baseline-shift="super">3</tspan><tspan font-style="italic">L</tspan><tspan font-size="15" baseline-shift="super">4</tspan>)).</text>
+</svg>
