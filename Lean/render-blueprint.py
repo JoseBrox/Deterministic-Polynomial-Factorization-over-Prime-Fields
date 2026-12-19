@@ -52,19 +52,30 @@ def read_manifest():
 
 
 def make_graph(pieces, count):
+    legend = "".join(
+        f'<TD BGCOLOR="{fill}" COLOR="{border}" BORDER="1">'
+        f'<FONT POINT-SIZE="11">{label}</FONT></TD>'
+        for label, fill, border in STYLES.values()
+    )
+    header = (
+        '<TABLE BORDER="0" CELLBORDER="0" CELLSPACING="6" CELLPADDING="6">'
+        f'<TR><TD COLSPAN="4"><B>Lean blueprint · {count} proof pieces checked</B>'
+        '<BR/><FONT POINT-SIZE="12">Arrows run from prerequisite to dependent</FONT></TD></TR>'
+        f'<TR>{legend}</TR></TABLE>'
+    )
     lines = [
         "digraph LeanBlueprint {",
         '  graph [rankdir=TB, bgcolor="#FFFFFF", fontname="DejaVu Sans",',
         '         fontsize=19, labelloc=t, pad=0.25, nodesep=0.24, ranksep=0.48,',
-        f'         label="Lean blueprint: {count} proof pieces checked\\nArrows run from prerequisite to dependent"];',
+        f"         label=<{header}>];",
         '  node [shape=box, style="rounded,filled", fontname="DejaVu Sans",',
         '        fontsize=11, fontcolor="#0F172A", margin="0.13,0.10"];',
         '  edge [color="#64748B", arrowsize=0.60, penwidth=1.1];',
     ]
     for p in pieces:
-        label, fill, border = STYLES[p["status"]]
+        _, fill, border = STYLES[p["status"]]
         title_lines = textwrap.wrap(p["title"], width=23)
-        label_lines = [p["id"] + " · " + label] + title_lines
+        label_lines = [p["id"]] + title_lines
         lab = json.dumps("\n".join(label_lines), ensure_ascii=False)
         lines.append(f'  {p["id"]} [label={lab}, fillcolor="{fill}", color="{border}"];')
     for p in pieces:
@@ -91,8 +102,10 @@ def make_index(pieces, count):
     ]
     for p in pieces:
         title = p["title"]
-        if p.get("source"):
-            title = f'[{title}]({p["source"]})'
+        if p.get("source") and p.get("evidence"):
+            source_url = (f'https://github.com/JoseBrox/Deterministic-Polynomial-Factorization-over-Prime-Fields/blob/'
+                          f'{p["evidence"]}/Lean/{p["source"]}')
+            title = f'[{title}]({source_url})'
         status = STYLES[p["status"]][0]
         if p.get("evidence"):
             status = f'{status} ([build source](https://github.com/JoseBrox/Deterministic-Polynomial-Factorization-over-Prime-Fields/commit/{p["evidence"]}))'
