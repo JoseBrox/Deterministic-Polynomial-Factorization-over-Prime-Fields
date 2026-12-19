@@ -152,7 +152,7 @@ theorem run_spec (p start fuel : Nat) :
       cases v with
       | true =>
         have ht : test p start = true := by simpa [e] using (probe_value p start).symm
-        simp only [run, e, ite_true, Bool.true_eq, ht, true_and, Nat.one_mul]
+        simp only [run, e, ite_true, ht, true_and, Nat.one_mul]
         exact ⟨⟨by omega, by omega, (fun x hx hl => by omega), by omega⟩, by omega, wg⟩
       | false =>
         have hf : test p start = false := by simpa [e] using (probe_value p start).symm
