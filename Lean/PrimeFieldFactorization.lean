@@ -1,2 +1,3 @@
 import PrimeFieldFactorization.CostLedger
 import PrimeFieldFactorization.CoefficientPooling
+import PrimeFieldFactorization.WitnessScan

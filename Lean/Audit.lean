@@ -10,3 +10,14 @@ import PrimeFieldFactorization
 #print axioms PrimeFieldLedger.integerScaledMonomial
 #print axioms Factorization.CoefficientPooling.mem_distinct
 #print axioms Factorization.CoefficientPooling.length_distinct_le
+#print axioms PrimeFieldFactorization.WitnessScan.scan_first
+#print axioms PrimeFieldFactorization.WitnessScan.scan_sound
+#print axioms PrimeFieldFactorization.WitnessScan.scan_none
+#print axioms PrimeFieldFactorization.WitnessScan.scan_cost
+#print axioms PrimeFieldFactorization.WitnessScan.bounded_scan
+
+open PrimeFieldFactorization.WitnessScan in
+example : scan (fun n => decide (n = 3)) (List.range 4) = (some 3, 4) := by decide
+
+open PrimeFieldFactorization.WitnessScan in
+example : scan (fun n => decide (n = 5)) (List.range 4) = (none, 4) := by decide
