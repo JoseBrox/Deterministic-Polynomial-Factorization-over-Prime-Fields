@@ -91,11 +91,13 @@
     {
       "id": "P08",
       "title": "Trace and value polynomial",
-      "status": "open",
+      "status": "checked",
       "depends_on": [
         "P07"
       ],
-      "scope": "Prove the computed moments produce the intended pooled values."
+      "scope": "Verify the weighted moment stream and guarded reconstruction for prime-field blocks. Dense inversion and bit cost are separate.",
+      "source": "Algebra/FactorizationAlgebra/PoolingIntrinsic.lean",
+      "evidence": "af8b65611ac915f890d692e33d072d8bc732d184"
     },
     {
       "id": "P09",
