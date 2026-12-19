@@ -31,3 +31,16 @@ example : scan (fun n => decide (n = 5)) (List.range 4) = (none, 4) := by decide
 #print axioms PrimeFieldFactorization.ConductorScan.one_pass
 #print axioms PrimeFieldFactorization.ConductorScan.arithmeticGate_valuationOne
 #print axioms PrimeFieldFactorization.ConductorScan.hit_count
+#print axioms PrimeFieldTapeLedger.RowPlan.toStagePlan
+#print axioms PrimeFieldTapeLedger.dyadicRow_rounding
+#print axioms PrimeFieldTapeLedger.Fits.total_le
+#print axioms PrimeFieldTapeLedger.sourceBudget_polyCap
+#print axioms PrimeFieldTapeLedger.RowPlan.simulateThreeRows
+#print axioms PrimeFieldTapeLedger.rationalLossGate
+#print axioms PrimeFieldTapeLedger.ChargedSegment.raiseBudget
+#print axioms PrimeFieldFactorization.ConductorScan.charge_le
+#print axioms PrimeFieldFactorization.ConductorScan.scanBill_le_count_mul
+#print axioms PrimeFieldFactorization.ConductorScan.one_pass_paid
+#print axioms PrimeFieldFactorization.ConductorScan.meteredTest_eq
+#print axioms PrimeFieldFactorization.ConductorScan.meteredScan_eq
+#print axioms PrimeFieldFactorization.ConductorScan.meteredConductor_eq

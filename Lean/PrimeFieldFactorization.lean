@@ -4,3 +4,5 @@ import PrimeFieldFactorization.WitnessScan
 import PrimeFieldFactorization.TapeOverhead
 import PrimeFieldFactorization.TapeStages
 import PrimeFieldFactorization.ConductorScan
+import PrimeFieldFactorization.ThreeRowTapeLedger
+import PrimeFieldFactorization.ConductorTariff

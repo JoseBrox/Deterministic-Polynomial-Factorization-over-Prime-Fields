@@ -1,0 +1,179 @@
+import PrimeFieldFactorization.TapeStages
+
+/-! Exact dyadic accounting for the manuscript's three rows.  Rows can
+interleave in one deterministic run.  This file supplies no factoring-stage
+implementation, analytic input, or simulator. -/
+
+namespace PrimeFieldTapeLedger
+
+structure RowCost where
+  arithmetic : Nat
+  powering : Nat
+  setup : Nat
+
+def RowCost.total (w : RowCost) : Nat := w.arithmetic + w.powering + w.setup
+
+inductive CostRow
+  | arithmetic
+  | powering
+  | setup
+
+def RowCost.add (w : RowCost) (row : CostRow) (n : Nat) : RowCost :=
+  match row with
+  | .arithmetic => ⟨w.arithmetic + n, w.powering, w.setup⟩
+  | .powering => ⟨w.arithmetic, w.powering + n, w.setup⟩
+  | .setup => ⟨w.arithmetic, w.powering, w.setup + n⟩
+
+theorem RowCost.total_add (w : RowCost) (row : CostRow) (n : Nat) :
+    (w.add row n).total = n + w.total := by
+  cases row <;> simp only [add, total] <;> omega
+
+universe u v w
+
+/-- Use an externally proved natural tariff only AFTER it bounds a concrete
+charged trace at the very same state/output boundary. -/
+theorem ChargedSegment.raiseBudget {State : Type u} {Symbol : Type v}
+    {step : State → State × List Symbol} {s z : State} {out : List Symbol} {lo hi : Nat}
+    (segment : ChargedSegment step s z out lo) (h : lo ≤ hi) :
+    ChargedSegment step s z out hi := by
+  obtain ⟨t, hcost, htrace⟩ := segment
+  exact ⟨t, Nat.le_trans hcost h, htrace⟩
+
+inductive RowPlan {State : Type u} {Symbol : Type v}
+    (step : State → State × List Symbol) : State → State → List Symbol → RowCost → Prop
+  | done (s) : RowPlan step s s [] ⟨0, 0, 0⟩
+  | thenDo (row : CostRow) {s m z x y n ledger} :
+      ChargedSegment step s m x n →
+      RowPlan step m z y ledger →
+      RowPlan step s z (x ++ y) (ledger.add row n)
+
+theorem RowPlan.toStagePlan {State : Type u} {Symbol : Type v}
+    {step : State → State × List Symbol} {s z : State} {out : List Symbol} {ledger : RowCost}
+    (plan : RowPlan step s z out ledger) : StagePlan step s z out ledger.total := by
+  induction plan with
+  | done s => exact .done s
+  | thenDo row piece _ ih =>
+    rw [RowCost.total_add]
+    exact .thenDo piece ih
+
+/-- Ceiling the exponent has constant cost. No n or L substitution is made
+in the algorithm's branch test.  a,b are exponents of dyadic caps for n,L. -/
+def dyadicRow (a b degreePower logPower : Nat) : Nat :=
+  2 ^ ((degreePower * a + logPower * b + 91) / 92)
+
+/-- Exponent pairs, in the common denominator 92, are
+(621,92), (519,184), (276,368). -/
+def rowCaps (a b : Nat) : RowCost :=
+  ⟨dyadicRow a b 621 92, dyadicRow a b 519 184, dyadicRow a b 276 368⟩
+
+theorem dyadicRow_rounding (a b A D : Nat) :
+    (2 ^ a) ^ A * (2 ^ b) ^ D ≤ (dyadicRow a b A D) ^ 92 ∧
+    (dyadicRow a b A D) ^ 92 ≤ 2 ^ 91 * ((2 ^ a) ^ A * (2 ^ b) ^ D) := by
+  let z := A*a+D*b
+  have ha := Nat.div_add_mod (z+91) 92
+  have hb : (z+91) % 92 < 92 := Nat.mod_lt _ (by decide)
+  have hlo : z ≤ ((z+91)/92)*92 := by omega
+  have hhi : ((z+91)/92)*92 ≤ 91+z := by omega
+  have hbase : (2 ^ a) ^ A * (2 ^ b) ^ D = 2 ^ z := by
+    dsimp [z]
+    simp only [← Nat.pow_mul, ← Nat.pow_add]
+    rw [Nat.mul_comm A a, Nat.mul_comm D b]
+  have hround : (dyadicRow a b A D) ^ 92 = 2 ^ (((z+91)/92)*92) := by
+    simp only [dyadicRow, z, Nat.pow_mul]
+  rw [hbase, hround, ← Nat.pow_add]
+  exact ⟨Nat.pow_le_pow_right (by decide) hlo, Nat.pow_le_pow_right (by decide) hhi⟩
+
+theorem dyadicRow_polyCap (a b A D : Nat) (ha : A ≤ 644) (hb : D ≤ 644) :
+    dyadicRow a b A D ≤ (2 ^ (a+b)) ^ 7 := by
+  have g : A*a+D*b ≤ 644*(a+b) := by
+    rw [Nat.mul_add]
+    exact Nat.add_le_add (Nat.mul_le_mul_right a ha) (Nat.mul_le_mul_right b hb)
+  have g' : (A*a+D*b+91)/92 ≤ (a+b)*7 := by omega
+  rw [dyadicRow, ← Nat.pow_mul]
+  exact Nat.pow_le_pow_right (by decide) g'
+
+def sourceBudget (a b c loss : Nat) : Nat :=
+  2 ^ c * 2 ^ loss * (rowCaps a b).total
+
+def Fits (used : RowCost) (a b c loss : Nat) : Prop :=
+  used.arithmetic ≤ 2 ^ c * 2 ^ loss * (rowCaps a b).arithmetic ∧
+  used.powering ≤ 2 ^ c * 2 ^ loss * (rowCaps a b).powering ∧
+  used.setup ≤ 2 ^ c * 2 ^ loss * (rowCaps a b).setup
+
+theorem Fits.total_le {used : RowCost} {a b c loss : Nat}
+    (h : Fits used a b c loss) : used.total ≤ sourceBudget a b c loss := by
+  unfold sourceBudget RowCost.total
+  rw [Nat.mul_add, Nat.mul_add]
+  exact Nat.add_le_add (Nat.add_le_add h.1 h.2.1) h.2.2
+
+theorem sourceBudget_polyCap (a b c loss : Nat) (hloss : loss ≤ a+b) :
+    sourceBudget a b c loss + 1 ≤ 2 ^ (c+2) * (2 ^ (a+b)) ^ 8 := by
+  let B := 2 ^ (a+b)
+  have hb : 0 < B := Nat.pow_pos (by decide)
+  have h1 := dyadicRow_polyCap a b 621 92 (by decide) (by decide)
+  have h2 := dyadicRow_polyCap a b 519 184 (by decide) (by decide)
+  have h3 := dyadicRow_polyCap a b 276 368 (by decide) (by decide)
+  have hr : (rowCaps a b).total ≤ 3 * B ^ 7 := by
+    change dyadicRow a b 621 92 + dyadicRow a b 519 184 +
+      dyadicRow a b 276 368 ≤ 3 * B ^ 7
+    dsimp [B]
+    omega
+  have hl : 2^loss ≤ B := Nat.pow_le_pow_right (by decide) hloss
+  have hc : sourceBudget a b c loss ≤ 3 * (2^c * B^8) := by
+    calc
+      sourceBudget a b c loss ≤ (2^c * B) * (3 * B^7) :=
+        Nat.mul_le_mul (Nat.mul_le_mul_left _ hl) hr
+      _ = 3 * (2^c * B^8) := by
+        rw [show B^8 = B^7 * B from Nat.pow_succ B 7]
+        ac_rfl
+  change sourceBudget a b c loss + 1 ≤ 2^(c+2)*B^8
+  have hpos : 0 < 2^c * B^8 := Nat.mul_pos (Nat.pow_pos (by decide)) (Nat.pow_pos hb)
+  have ha : 2^(c+2)*B^8 = 4*(2^c*B^8) := by rw [Nat.pow_add]; simp; ac_rfl
+  omega
+
+/-- Once all charged source segments and a blank-start simulation really
+exist, apply a single outer tape overhead without coalescing the three
+published rows into a monomial. -/
+theorem RowPlan.simulateThreeRows {State : Type u} {Symbol : Type v} {Encoded : Type w}
+    {step : State → State × List Symbol} {start stop : State}
+    {halted : State → Prop} {encode : Symbol → Encoded}
+    {result : Nat → List Encoded → Prop}
+    {used : RowCost} {out : List Symbol} {a b c loss k r : Nat}
+    (plan : RowPlan step start stop out used) (finalHalt : halted stop)
+    (simulator : BlankSimulationContract step start halted encode result k)
+    (charges : Fits used a b c loss) (lossCap : loss ≤ a+b) (hr : 0 < r) :
+    ∃ T, result T (out.map encode) ∧
+      T^r ≤ ((80*k+2)*(c+11)*r)^r * (sourceBudget a b c loss + 1)^r * 2^(a+b) := by
+  have ht : used.total + 1 ≤ sourceBudget a b c loss + 1 :=
+    Nat.add_le_add_right charges.total_le 1
+  obtain ⟨T, ho, hc⟩ := plan.toStagePlan.simulate finalHalt simulator
+    (B := 2^(a+b)) (a := c+2) (d := 8) (r := r)
+    (by have hp : 0 < 2^(a+b) := Nat.pow_pos (by decide); omega) hr
+    (Nat.le_trans ht (sourceBudget_polyCap a b c loss lossCap))
+  refine ⟨T, ho, Nat.le_trans hc ?_⟩
+  exact Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left ht r))
+
+/-- Exact rational-loss comparison: integer exponent test, no appeal to a
+real-log asymptotic theorem.  q is the base-2 exponent of the dyadic input cap. -/
+theorem rationalLossGate (q loss r numerator denominator : Nat)
+    (lossFit : denominator * (r*loss + q) ≤ numerator*r*q) :
+    ((2 ^ loss) ^ r * 2 ^ q) ^ denominator ≤ (2 ^ q) ^ (numerator*r) := by
+  simp only [← Nat.pow_mul, ← Nat.pow_add]
+  apply Nat.pow_le_pow_right (by decide : 0 < (2 : Nat))
+  simpa only [Nat.mul_comm, Nat.mul_left_comm, Nat.mul_assoc] using lossFit
+
+private def countingStep (s : Nat) : Nat × List Nat := (s + 1, [s])
+
+private theorem countingSegment (s : Nat) : ChargedSegment countingStep s (s+1) [s] 1 :=
+  ⟨1, by decide, rfl⟩
+
+example : RowPlan countingStep 2 6 [2,3,4,5] ⟨2,1,1⟩ :=
+  .thenDo .arithmetic (countingSegment 2)
+    (.thenDo .setup (countingSegment 3)
+      (.thenDo .powering (countingSegment 4)
+        (.thenDo .arithmetic (countingSegment 5) (.done 6))))
+
+example : (rowCaps 1 1).total = 640 := by decide
+example : (rowCaps 2 0).arithmetic = 16384 := by decide
+
+end PrimeFieldTapeLedger
