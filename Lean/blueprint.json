@@ -113,14 +113,16 @@
     {
       "id": "P10",
       "title": "Small-characteristic branch",
-      "status": "open",
+      "status": "checked",
       "depends_on": [
         "P01",
         "P08",
         "P09",
         "P06"
       ],
-      "scope": "Verify the complete small-characteristic reduction and its fallback."
+      "scope": "Verify direct enumeration and the guarded pooled branch with one certified root routine, then recover exactly the prime-field factors.",
+      "source": "Algebra/FactorizationAlgebra/PoolingExact.lean",
+      "evidence": "0f06ff697e594b64e857aae4930532ec0530ba9b"
     },
     {
       "id": "P11",

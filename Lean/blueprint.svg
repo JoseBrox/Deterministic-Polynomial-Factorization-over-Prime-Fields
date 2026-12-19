@@ -9,20 +9,20 @@
 <g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(18 916)">
 <title>LeanBlueprint</title>
 <polygon fill="#ffffff" stroke="transparent" points="-18,18 -18,-916 1189,-916 1189,18 -18,18"/>
-<text text-anchor="start" x="357.5" y="-867.3" font-family="DejaVu Sans" font-weight="bold" font-size="19.00">Lean blueprint · 9/20 proof pieces checked</text>
-<text text-anchor="start" x="458" y="-853.9" font-family="DejaVu Sans" font-size="12.00">Arrows run from prerequisite to dependent</text>
-<polygon fill="#dcfce7" stroke="transparent" points="342.5,-812.5 342.5,-838.5 486.5,-838.5 486.5,-812.5 342.5,-812.5"/>
-<polygon fill="none" stroke="#15803d" points="342.5,-812.5 342.5,-838.5 486.5,-838.5 486.5,-812.5 342.5,-812.5"/>
-<text text-anchor="start" x="372.5" y="-822.7" font-family="DejaVu Sans" font-size="11.00">Kernel checked</text>
-<polygon fill="#fef3c7" stroke="transparent" points="492.5,-812.5 492.5,-838.5 632.5,-838.5 632.5,-812.5 492.5,-812.5"/>
-<polygon fill="none" stroke="#a16207" points="492.5,-812.5 492.5,-838.5 632.5,-838.5 632.5,-812.5 492.5,-812.5"/>
-<text text-anchor="start" x="511" y="-822.7" font-family="DejaVu Sans" font-size="11.00">Draft, not checked</text>
-<polygon fill="#f1f5f9" stroke="transparent" points="638.5,-812.5 638.5,-838.5 694.5,-838.5 694.5,-812.5 638.5,-812.5"/>
-<polygon fill="none" stroke="#64748b" points="638.5,-812.5 638.5,-838.5 694.5,-838.5 694.5,-812.5 638.5,-812.5"/>
-<text text-anchor="start" x="651.5" y="-822.7" font-family="DejaVu Sans" font-size="11.00">Open</text>
-<polygon fill="#dbeafe" stroke="transparent" points="700.5,-812.5 700.5,-838.5 829.5,-838.5 829.5,-812.5 700.5,-812.5"/>
-<polygon fill="none" stroke="#1d4ed8" points="700.5,-812.5 700.5,-838.5 829.5,-838.5 829.5,-812.5 700.5,-812.5"/>
-<text text-anchor="start" x="713.5" y="-822.7" font-family="DejaVu Sans" font-size="11.00">Named hypothesis</text>
+<text text-anchor="start" x="350.5" y="-867.3" font-family="DejaVu Sans" font-weight="bold" font-size="19.00">Lean blueprint · 10/20 proof pieces checked</text>
+<text text-anchor="start" x="457.5" y="-853.9" font-family="DejaVu Sans" font-size="12.00">Arrows run from prerequisite to dependent</text>
+<polygon fill="#dcfce7" stroke="transparent" points="335.5,-812.5 335.5,-838.5 486.5,-838.5 486.5,-812.5 335.5,-812.5"/>
+<polygon fill="none" stroke="#15803d" points="335.5,-812.5 335.5,-838.5 486.5,-838.5 486.5,-812.5 335.5,-812.5"/>
+<text text-anchor="start" x="369" y="-822.7" font-family="DejaVu Sans" font-size="11.00">Kernel checked</text>
+<polygon fill="#fef3c7" stroke="transparent" points="492.5,-812.5 492.5,-838.5 635.5,-838.5 635.5,-812.5 492.5,-812.5"/>
+<polygon fill="none" stroke="#a16207" points="492.5,-812.5 492.5,-838.5 635.5,-838.5 635.5,-812.5 492.5,-812.5"/>
+<text text-anchor="start" x="512.5" y="-822.7" font-family="DejaVu Sans" font-size="11.00">Draft, not checked</text>
+<polygon fill="#f1f5f9" stroke="transparent" points="641.5,-812.5 641.5,-838.5 698.5,-838.5 698.5,-812.5 641.5,-812.5"/>
+<polygon fill="none" stroke="#64748b" points="641.5,-812.5 641.5,-838.5 698.5,-838.5 698.5,-812.5 641.5,-812.5"/>
+<text text-anchor="start" x="655" y="-822.7" font-family="DejaVu Sans" font-size="11.00">Open</text>
+<polygon fill="#dbeafe" stroke="transparent" points="704.5,-812.5 704.5,-838.5 835.5,-838.5 835.5,-812.5 704.5,-812.5"/>
+<polygon fill="none" stroke="#1d4ed8" points="704.5,-812.5 704.5,-838.5 835.5,-838.5 835.5,-812.5 704.5,-812.5"/>
+<text text-anchor="start" x="718.5" y="-822.7" font-family="DejaVu Sans" font-size="11.00">Named hypothesis</text>
 <!-- A1 -->
 <g id="node1" class="node">
 <title>A1</title>
@@ -104,7 +104,7 @@
 <!-- P10 -->
 <g id="node13" class="node">
 <title>P10</title>
-<path fill="#f1f5f9" stroke="#64748b" d="M902.5,-633C902.5,-633 799.5,-633 799.5,-633 793.5,-633 787.5,-627 787.5,-621 787.5,-621 787.5,-595 787.5,-595 787.5,-589 793.5,-583 799.5,-583 799.5,-583 902.5,-583 902.5,-583 908.5,-583 914.5,-589 914.5,-595 914.5,-595 914.5,-621 914.5,-621 914.5,-627 908.5,-633 902.5,-633"/>
+<path fill="#dcfce7" stroke="#15803d" d="M902.5,-633C902.5,-633 799.5,-633 799.5,-633 793.5,-633 787.5,-627 787.5,-621 787.5,-621 787.5,-595 787.5,-595 787.5,-589 793.5,-583 799.5,-583 799.5,-583 902.5,-583 902.5,-583 908.5,-583 914.5,-589 914.5,-595 914.5,-595 914.5,-621 914.5,-621 914.5,-627 908.5,-633 902.5,-633"/>
 <text text-anchor="middle" x="851" y="-617.2" font-family="DejaVu Sans" font-size="11.00" fill="#0f172a">P10</text>
 <text text-anchor="middle" x="851" y="-605.2" font-family="DejaVu Sans" font-size="11.00" fill="#0f172a">Small&#45;characteristic</text>
 <text text-anchor="middle" x="851" y="-593.2" font-family="DejaVu Sans" font-size="11.00" fill="#0f172a">branch</text>
