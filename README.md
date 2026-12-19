@@ -86,7 +86,7 @@ The result in this repository addresses what can be guaranteed **without random 
 | Variants and their hypotheses | [PDF](Variants/variants.pdf) · [LaTeX](Variants/variants.tex) |
 | Technical companion, Volume I: Main proof | [PDF](paper/technical-proofs.pdf) · [LaTeX](paper/technical-proofs.tex) |
 | Technical companion, Volume II: Alternatives and limitations | [PDF](paper/technical-alternatives.pdf) · [LaTeX](paper/technical-alternatives.tex) |
-| Assumptions and reproduction | [Assumptions](docs/ASSUMPTIONS.md) · [Reproduction guide](docs/REPRODUCE.md) |
+| Analytic dependencies and reproduction | [Analytic dependencies](docs/ASSUMPTIONS.md) · [Reproduction guide](docs/REPRODUCE.md) |
 | Computational material | [Code](code/) · [Data](data/) · [Certificates](certificates/) |
 
 The code contains replayable controls and an educational demonstrator. It is not a production implementation of the algorithm that attains the headline bound.
