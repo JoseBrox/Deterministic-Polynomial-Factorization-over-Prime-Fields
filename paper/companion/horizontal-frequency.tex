@@ -1,4 +1,4 @@
-\section{Frequency selection in the physical ray algebra}
+\section{Frequency selection in the ray algebra over the prime field}
 \label{sec:ray-frequency}
 
 The input is the calibrated horizontal ray algebra
@@ -18,11 +18,11 @@ maps are available. Let \(k=\mathbb F_{p^e}\) be the supplied
 constant field with primitive \(r\)th root \(\zeta_r\). Write
 \(L=\lceil\log_2p\rceil\).
 
-\subsection{Select one nonzero frequency over the physical field}
+\subsection{Selecting a nonzero frequency over the prime field}
 
 On every geometric ray fibre the \(r\) successive \(X\)-values under
 \(T\) are distinct. In particular \(TX-X\ne0\) in \(A\). Scan the
-physical monic coefficient vector of this difference for a nonzero
+coefficient vector of this difference in the monic basis over the prime field for a nonzero
 entry, and let \(\lambda:A\to\mathbb F_p\) read that coordinate.
 The sequence
 \[
@@ -70,7 +70,7 @@ The eigenidentity uses \(T^r=1\) and a cyclic shift of the sum.
 This selects a nonzero frequency after reduction, rather than assuming
 that a preselected Fourier projection survives reduction.
 
-Construct only that weighted sum in rank \(eR\) over the physical
+Construct only that weighted sum in rank \(eR\) over the prime
 field. For any length \(u\ge0\), put
 \(V_u=\sum_{j<u}\zeta_r^{-tj}T^jX\). Then
 \[
@@ -81,19 +81,19 @@ composition, construct \(v_t=V_r\) in \(\widetilde O(eRL)\) with the
 retained losses. In particular one does not construct \(r\) full-rank
 vectors over \(k\).
 
-\subsection{Patch the selected eigenvector to a unit}
+\subsection{Extending an eigenvector to full support}
 
 Let \(z(v)\) be the exact idempotent of the zero support of \(v\).
-In the retained zero-mask construction the characteristic polynomial
+In the retained construction of the idempotent for the zero set the characteristic polynomial
 of multiplication by \(v\) has the form \(Z^s C(Z)\), where
 \(C(0)\ne0\). Since the algebra is \'{e}tale, \(C(v)/C(0)\) is \(1\)
 on the zero components and \(0\) on the other components. The
-characteristic-polynomial and mask routines use the original grid and
-the guard \(p>eR\); in particular Newton divisions are units. Their
+characteristic-polynomial and idempotent computations use the original grid and
+the condition \(p>eR\); in particular Newton divisions are units. Their
 cost is \(\widetilde O(eRL)\) with the retained losses.
 
 An eigenvector of \(T\) with nonzero eigenvalue has \(T\)-invariant
-zero support. For a genuine ray generator \(g\) acting \(k\)-linearly,
+zero support. For a generator of the ray action \(g\) acting \(k\)-linearly,
 apply the replacement
 \[
                   v\longmapsto v+z(v)\,g^a(v).
@@ -105,15 +105,15 @@ component because they have disjoint support. Starting with \(a=1\)
 and successively doubling \(a\) adds the translates over a doubling
 interval until the support is \(g\)-invariant. The known ray group
 order \(R\) bounds the required orbit length. Earlier invariance
-persists because the true ray maps commute.
+persists because the ray automorphisms commute.
 
 Apply this to the full residue generator \(\delta\) and the supplied
 lifts of generators of the CM base ideal action. The verified base
 action is transitive on the Hilbert points, and the residue action is
 free and transitive in each horizontal fibre. Together they are
 transitive on the geometric ray points, also after extension to \(k\).
-The patched nonzero eigenvector is therefore a unit. The number of
-mask calls and genuine generator powers is polylogarithmic in the
+The resulting nonzero eigenvector is therefore a unit. The number of
+idempotent evaluations and powers of the ray generators is polylogarithmic in the
 represented sizes. The argument does not assert that every Weber
 projection is nonzero, or that the selected one initially has full
 support.
@@ -122,23 +122,22 @@ For a prescribed nontrivial character with exponent \(t_0\) on \(T\),
 take the power \(t_0t^{-1}\pmod r\) of this unit. Then take the same
 prime-to-\(r\) complement norm and apply the prescribed correction
 exponent from the horizontal construction. A trivial character
-still uses the unit \(1\). The invariant Hilbert-algebra readout,
-cocycle gluing, Artin sign, scalar nonresidue and exact order
-verification are unchanged. The selector uses no modular polynomial
+still uses the unit \(1\). Extraction of the invariant Hilbert-algebra component, solution of the
+cocycle equations, the Artin convention, and verification of the scalar
+nonresidue and exact order are unchanged. The selector uses no modular polynomial
 factorization, primary root call, or additional constant field.
 
-\subsection{Bit cost and scope}
+\subsection{Bit complexity and scope}
 
-Including the retained Hilbert gluing term, the horizontal
-eigenvector and gluing work at this index costs
+Including the cocycle solve over the Hilbert algebra, the
+construction at this index costs
 \[
  \widetilde O_\varepsilon\!\left(
  B^\varepsilon\left[
  R\bigl(r^{(\omega-1)/2}+e\bigr)L+reL+h_0^3 e L
  \right]\right).
 \]
-At the limiting matrix exponent \(\omega=9/4\), the physical panel
-product uses the power \(r^{5/8}\). The subsequent work at ray rank
+At the limiting matrix exponent \(\omega=9/4\), the product of the two matrices over the prime field uses the power \(r^{5/8}\). The subsequent work at ray rank
 over \(k\) has the field-degree factor \(e\), not \(re\).
 With \(e<r\), \(h_0=\widetilde O_\varepsilon(L^{1+\varepsilon})\),
 and \(\ell=O(r^2L^2)\), this is
@@ -156,7 +155,7 @@ a nonvanishing complex period is not such a certificate. No new
 single-variable exponent follows from this component alone.
 
 \paragraph{Finite arithmetic checks.}
-Coefficient-frequency checks compare the physical transpose extraction
+Coefficient-frequency checks compare the extraction using the transpose over the prime field
 with direct scalar extraction on four prime-degree \'{e}tale examples
 and verify the selected eigenidentities. One example has zero
 projection at the first inverse pair of characters. A separate

@@ -50,11 +50,11 @@ reproduced in full.
 \paragraph{Version convention.}
 The current source-status comparison is Theorem~\ref{thm:main158}.
 The retained-foundation universal conclusion is Theorem~\ref{thm:universal157}
-in Section~\ref{sec:global157}. Older version-specific ledgers and
+in Section~\ref{sec:global157}. Earlier complexity analyses and
 passages describing a former ``current bound'' are retained as
 historical algorithms or conditional alternatives, with their original
 hypotheses. They do not supersede the proper-cell construction theorem. In particular the
-old $19/2+\epsilon$ composition remains a correct fallback.
+old $19/2+\epsilon$ composition remains a valid alternative.
 
 \paragraph{Source theorems and proof status.}
 The analytic input is the principal-character specialization of
@@ -700,18 +700,18 @@ is a defining relation, its second coordinate gives $W=\lambda W'$,
 so the pair comes from $T_t$. Hence $T_t$ is killed by $\lambda^t$
 and these modules give the corresponding filtration in every $T_m$.
 
-\begin{lemma}[Ramification labels]
+\begin{lemma}[Values at the ramification points]
 \label{lem:labels111}
 The elements $\epsilon_i=([P_i-\infty_0],e)$ generate $T_1$ over
 $\mathbb F_q$ and satisfy $\sum_i\epsilon_i=0$.
 If $\namedop{div}h=(1-\sigma)D-W$, with $\deg D=0$ and
 $W\in\Lambda$, then $N(h)$ is a nonzero constant. For
-$\gamma^q=N(h)$ the labels
+$\gamma^q=N(h)$ the ramification values
 \[
  l_i=v_{P_i}(D)+\log_\zeta(h(P_i)/\gamma)\pmod q
 \]
 satisfy $([D],W)=\sum_i l_i\epsilon_i$ in $T_1$.
-In particular equality of all labels makes this element zero.
+In particular equality of all ramification values makes this element zero.
 \end{lemma}
 \begin{proof}
 One has $\lambda[P_i-\infty_0]=[e]$.
@@ -944,18 +944,18 @@ $a_t=\lambda^{m-t}a_m$. Let
 $W_t\in\Lambda$ be determined by $\lambda^{t-1}W_t=Ne$.
 The statements $\lambda a_t=[W_t]$ hold on a nonempty initial segment
 of $1,\ldots,m$. At the last index in that segment the ramification
-labels are not all equal.
+values are not all equal.
 \end{theorem}
 \begin{proof}
 The assertion at $t=1$ is the hypothesis, and the assertion at $t+1$
 implies that at $t$ by multiplying by $\lambda$.
-At a reached test the labels exist by Lemma~\ref{lem:labels111}.
+At a successful test the ramification values are defined by Lemma~\ref{lem:labels111}.
 If they are equal, that lemma gives $a_t=[W']$ and $W_t=\lambda W'$
 for an integral $W'\in\Lambda$. For $t<m$, injectivity on the
 lattice yields $W'=W_{t+1}$ and hence the next assertion.
 For $t=m$ it is impossible: $W_m=(N/q^r)U^r e$ is a unit times
 $e$ modulo $\lambda\Lambda$, since $q\nmid N/q^r$.
-Thus the last reached label vector separates. The same argument
+Thus the values at the last successful test separate the ramification points. The same argument
 allows binary search for that last reached index, using promise-free
 principality tests.
 \end{proof}
@@ -1458,7 +1458,7 @@ $B^{\mathsf T}$ gives a selected row without constructing $B^{-1}$.
 
 \begin{remark}[Actual prefix size and equivalent small ideals]
 A raw conjugate-prefix ideal can have colength $O(q^2N)$, so its full
-basis cannot be priced by the small-colength case merely because one
+basis cannot be assigned the cost bound for small colength merely because one
 column is requested. The constructions below instead keep a small
 \emph{equivalent} ideal and an explicit principal correction. All
 local data and selected output transport are charged separately.
@@ -1711,16 +1711,16 @@ $\widetilde O(q^{\omega+2}N)$ field operations.
 \begin{proof}
 The finite conditions are $f\in I(-D)$. After denominator clearing,
 its Hermite basis and the source pole bound give polynomial-coordinate
-caps $O(\|D\|+g+N)$. Substitution of the $q$ Hensel expansions at
+degree bounds $O(\|D\|+g+N)$. Substitution of the $q$ Hensel expansions at
 infinity imposes linear series congruences of that order at each
-infinity point, together with the individual coordinate caps.
+infinity point, together with the individual coordinate degree bounds.
 Reversal converts the bounded problem to a shifted approximant
 calculation, of rank $O(q)$ and total order
 $O(q(\|D\|+g+N))$. Deterministic arbitrary-shift algorithms give the
 stated cost\cite{JeannerodNeigerVillard111}; this is the effective
 Riemann--Roch construction in\cite[Section 4]{OAIOriginal107} and
 \cite[Lemma \texttt{reduction60}]{V103Pinned104}.
-The coordinate caps are retained throughout: a bounded Riemann--Roch
+The coordinate degree bounds are retained throughout: a bounded Riemann--Roch
 space is not itself asserted to be a free $k[X]$-module.
 
 Riemann--Roch guarantees a nonzero $f$ for $a=g$.

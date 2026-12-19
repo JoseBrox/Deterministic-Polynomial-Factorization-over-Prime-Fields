@@ -962,7 +962,7 @@ $W_t=\lambda^{-(t-1)}Ne$ using Section~\ref{sec:infinity107}.
 Then $d_t=[D_t]=\lambda^{m-t}d_m$ and
 $\lambda^md_m=[Ne]$.
 
-\paragraph{One separating label vector.}
+\paragraph{Values at the ramification points.}
 Find by binary search the largest $t$ for which
 $Z_t=(1-\sigma)D_t-W_t$ is principal. A test first uses reduced
 divisor operations to represent $Z_t$, without a principality
@@ -972,14 +972,14 @@ last successful $t$, retain a function $h$ with
 $\namedop{div}h=Z_t$ as a product circuit. Evaluate $h$ and
 $v_{P_T}D_t$ over $A$. The element $h(P_T)^q$ is a scalar
 $c\in k^*$: it is $N_{k(C)/k(X)}h$. Obtain a scalar root
-$\gamma^q=c$ by the proved root algorithm. Compute the labels
+$\gamma^q=c$ by the proved root algorithm. Compute the following values at the ramification points
 \[
  l_i=v_{P_i}D_t+\log_\zeta\bigl(h(P_i)/\gamma\bigr)\pmod q.
                                                                \tag{S2}
 \]
 The plus sign agrees with our convention $\sigma(Y)=\zeta Y$.
-The forced-separation theorem says that these labels are not all equal.
-A proper gcd with $F$ for one label value is the output. Although
+The forced-separation theorem says that these values are not all equal.
+Subtract a chosen attained value from the represented function on the roots and take the gcd with $F$ to obtain a proper factor. Although
 calculations used $k$, that monic factor lies in $\mathbf F_p[X]$:
 its roots form a subset of the original prime-field roots.
 
@@ -997,7 +997,7 @@ promises, and ramification normalization supplies each norm promise.
 The norm and direct-class theorems therefore justify every replacement.
 The simultaneous sum produces one scalar class with the exact
 hypothesis of the separation theorem. Its monotone principality
-lemma justifies binary search and supplies a nonconstant final label.
+lemma justifies binary search and supplies nonconstant values at the ramification points.
 All computations are polynomial arithmetic, deterministic matrix
 algorithms, root routines with supplied primary generators, and
 scalar tests. A nonuniform test already gives the required output;
@@ -1005,10 +1005,10 @@ otherwise the simultaneous-execution lemma applies to the entire
 calculation. This proves correctness and termination.
 \end{proof}
 
-\begin{lemma}[Cost of the infinity and label operations in one call]
+\begin{lemma}[Cost of the infinity-divisor and ramification-value computations in one call]
 \label{cor:labels107}
 Excluding norm construction, direct class extraction, simultaneous
-summation and scalar roots, the infinity and label operations in one
+summation and scalar roots, the infinity-divisor and ramification-value computations in one
 odd splitting call cost
 \[
  \widetilde O(N^{\omega+6}L+N^7L)
@@ -1271,7 +1271,7 @@ preceding geometric sums. This proves \eqref{eq:balanced109}.
 
 \begin{remark}[No balance assertion about the old splitter]
 The theorem does not claim that the norm algorithm, its divisor
-classes, or its labels give balanced factors. A singleton output
+classes, or the values it computes give balanced factors. A singleton output
 is permitted. Such an output immediately supplies a root; on the
 regular polynomial that initiated the search, its tournament row
 then supplies the two equal-sized factors. The algorithm is
@@ -1441,7 +1441,7 @@ Multiplying by $N$ and using $e_q\le q\le N$, $D\le N$
 bounds this by $\widetilde O(N^6L^2)$ per odd call.
 Shared interpolation and Frobenius precomputation has the smaller
 bound $\widetilde O(q^4DL^2)\le\widetilde O(N^5L^2)$.
-Scalar promised roots in $k$ for the label test use the same root
+Scalar promised roots in $k$ for the test of ramification values use the same root
 proof with algebra dimension one and fit this allowance.
 
 Lemma~\ref{lem:sum111} now gives
@@ -1459,7 +1459,7 @@ fit $N^6L^2$. For $v_t\ge1$ the existing bound applies with
 $q^{v_t}\le N$. The field transfers are included in
 Corollary~\ref{cor:weighted-fields112}.
 
-The infinity and label construction of
+The computation of the infinity divisor and ramification values of
 Lemma~\ref{cor:labels107}, before multiplying by the number of
 outer splitting calls, costs
 $\widetilde O_\epsilon(N^{\omega+6+\epsilon}L+N^7L)$.
@@ -1603,11 +1603,11 @@ $\widetilde O(N^2e_q^2qL^2)$, since the algebra has at most $N^2$
 coordinates over $K_q$ and the number of ring operations is
 $\widetilde O(e_q qL)$. Even $N$ such calls fit $N^6L^2$.
 Precomputation may be cached within each intermediate field;
-there are at most $r+1$ fields. Scalar roots in the final label
+there are at most $r+1$ fields. Scalar roots in the final evaluation at the ramification points
 calculation use the retained full field.
 
 Lemma~\ref{lem:sum111} gives $\widetilde O(N^8L+N^4L^2)$ for the
-simultaneous sum. The scalar label and infinity computations still
+simultaneous sum. The computations of the scalar ramification values and the infinity divisor still
 cost $\widetilde O(N^{\omega+6+\epsilon}L+N^7L)$, independently of
 which intermediate fields were used for lifting. Transfer the final
 reduced lifts to $k_r$ before summing them. These transfers were
@@ -1714,7 +1714,7 @@ stages and small-characteristic fallback retain their old charges.
 Balanced aggregation from Theorem~\ref{thm:balanced109} therefore
 preserves the strict gap to nine. The estimate uses the actual
 accepted trajectory with the same field schedule, and includes all
-failed recurrence trials through the priced cutoff. It is conditional
+failed recurrence trials through the cutoff used in the cost estimate. It is conditional
 on the displayed uniform work bound, not a new unrestricted exponent.
 \end{proof}
 
@@ -2003,7 +2003,7 @@ Theorem~\ref{thm:active-coordinate134}, retaining a bounded basis
 row with nonzero last coordinate and normalizing that scalar to one.
 Every original congruence and every degree bound is retained. The
 polynomial relation bases built inside these routines are fully charged;
-they are not priced by the size of the selected output.
+their cost is not bounded by the size of the selected output.
 Reconstruct
 only that section through the factored coefficient frames and use
 its adjacent cyclic coefficients to obtain the norm preimage and
@@ -2021,9 +2021,9 @@ Section~\ref{sec:odd111}. All nonuniform pivots return an early proper
 factor. All roots use the supplied primary data, and correcting
 functions retain their exact divisor identities.
 
-\paragraph{Optional audited the moving-map construction alternatives.}
+\paragraph{Optional variants of the moving-map construction.}
 At each eligible norm request, use the equivalent compact complete
-query of Theorem~\ref{v156:t1:single-boundary} with the priced
+query of Theorem~\ref{v156:t1:single-boundary} with the cost bound for the
 primal--dual cutoff of Theorem~\ref{v156:t1:repair-cost}; retain the
 original complete selected solver as fallback. The exact adapted
 output is given by Theorem~\ref{v156:t2:power} or, for a supplied

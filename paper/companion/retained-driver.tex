@@ -14,7 +14,7 @@ than $k$, with a fixed positive margin. Every fixed loss may change
 the algorithm and the implied constant. Write $\soft$ for logarithmic
 overheads in the represented sizes.
 
-\begin{theorem}[Current source-relative bound]\label{thm:current242}
+\begin{theorem}[Bound under the stated assumptions]\label{thm:current242}
 Use the retained geometric construction, the marked affine solver
 with its full input, descent and verified-output conditions, the
 fixed-depth polynomial arithmetic and the all-field matrix interface
@@ -31,16 +31,15 @@ $\varepsilon<1/4$ gives integer seven.
 \end{theorem}
 
 \begin{proof}
-First use the normalized driver with its actual supplied entries.
+Use the normalized recursive algorithm with the required primary data supplied.
 Theorem~\ref{thm:arithmetic164} gives the first two rows.
-The normalization uses the complete energy inequality
-$NS/\gcd(N,S)^2\le Q-N$ for a live seed of degree $S$ and target
-degree $N$ at a prime node $Q$. For an unseeded odd mixed degree,
+The normalization uses the degree inequality
+$NS/\gcd(N,S)^2\le Q-N$ for a current auxiliary cell of degree $S$ and a target
+degree $N$ at a prime node $Q$. For an odd degree with more than one prime divisor and no selected auxiliary cell,
 write $D_a=a^{v_a(N)}$ for each prime $a\mid N$ and minimize
-$a^{13}D_a^2$. The full argument including the two possible seed
-intersections is in Section~\ref{sec:energy-normalization164}.
+$a^{13}D_a^2$. The full argument including the two possible overlaps of the target and auxiliary degrees is in Section~\ref{sec:energy-normalization164}.
 At $\alpha=17/50$ and $\gamma=19/23$ the medium and outer mixed
-rows both reach $27/4$. The largest two-$L$ exponent is
+rows both reach $27/4$. The largest degree exponent in a term quadratic in $L$ is
 $15/2-9\gamma/4=519/92$. It cannot simply be dropped when $L$ is
 large.
 
@@ -67,7 +66,7 @@ are stored once.
 For a composite norm call the minimizing prime is at most $\sqrt N$.
 Indeed a larger prime has exponent one and any competing prime
 power dividing its cofactor is smaller, contradicting minimality.
-The seeded and small-root requests are also inside the low table.
+The requests involving an auxiliary cell or a smaller root problem are also inside the low table.
 At a prime node the relevant moving actions have rank $Q$ or $Qm$
 with $m\mid(Q-1)/2$. Their cycle lengths therefore require at most
 $Q$ and one additional large prime dividing $(Q-1)/2$. Valencies
@@ -123,20 +122,20 @@ $d$, put $m=db$, $A=E[X]/h$ and $x=X\bmod h$. Compute in $A[Y]$
 Its restriction modulo any irreducible $g\mid h$ is $g(Y)$.
 Each nonleading coefficient $c$ is therefore constant in $E$ on
 each field component, and the joint coefficient vector distinguishes
-the components. Use the $s$ prime-field labels
+the components. Use the $s$ prime-field coefficient functions
 $\namedop{Tr}_{E/\mathbb F_p}(u^j c)$, $0\le j<s$, computed
 componentwise by Frobenius sums. Nondegeneracy of the trace pairing
 makes the vector injective, including when $p\mid s$.
-There are $sd$ labels, each with at most $b$ values. Thus
+There are $sd$ coefficient functions, each taking at most $b$ distinct values. Thus
 $\sum_h sdb\le D$.
 
 For $p\le b$, enumerate the $p$ possible values directly for each
-label of this block. Otherwise define
+coefficient function of this block. Otherwise define
 $\theta=x^{d-1}/V'(x)$, where the derivative is in $Y$.
 Separability makes the denominator a unit. Interpolating $Y^{d-1}$
 at the roots of $g$ and comparing leading coefficients gives
 $\namedop{Tr}_{(E[X]/g)/E}(\theta)=1$. This avoids dividing by
-$d$. A label $a$ consequently gives
+$d$. For a coefficient function $a$, this gives
 \[
  \namedop{Tr}_{A/E}(\theta a^j)=\sum_{g\mid h}a(g)^j
  \quad(1\le j\le b),
@@ -146,7 +145,7 @@ of $v$ as $[X^{m-1}](vh'\bmod h)$. Newton identities are legal
 since $b<p$. Recover $\prod_g(Y-a(g))$ and divide by its gcd
 with its derivative. Every multiplicity is less than $p$, so this
 gives the squarefree value polynomial. The monic lcm over all
-non-enumerated labels divides $Y^p-Y$ and has degree at most $D$.
+coefficient functions whose values were not enumerated divides $Y^p-Y$ and has degree at most $D$.
 If constant, skip the search.
 
 Route the roots back to each value polynomial. Intersect the gcd
@@ -160,7 +159,7 @@ There are $O(n)$ powers with exponents of $O(sL)$ bits in the
 elementary distinct-degree and orbit construction. Product trees
 in $Y$ cost near-linear time in the coefficient volume.
 For a coefficient $c$, a chain of $s$ successive $p$-powers
-costs $\soft(ms^2L^2)$. Obtain its $s$ labels simultaneously as
+costs $\soft(ms^2L^2)$. Compute the $s$ prime-field coefficient functions of $c$ simultaneously as
 the first $s$ coefficients in
 \[
  \sum_{i=0}^{s-1}\frac{c^{p^i}}{1-u^{p^i}W}\pmod{W^s}.
@@ -194,24 +193,24 @@ $p\le D^{2k-1-\delta}$ for $k\in\{3,4,5,6\}$ and fixed
 $\delta>0$, the search row saves $\delta/2$ in degree and
 $L=O(\log(2D))$. This gives strict $k$ on each indicated band.
 The extension field must be supplied. On a completely split
-prime-field input with $d=1$, the label $-x$ can reproduce the
+prime-field input with $d=1$, the coefficient function $-x$ can reproduce the
 original problem after a sign change.
 
 \section{The cost that determines the universal exponent}\label{sec:binding242}
 
 \subsection{The first fractional target}
-For this calculation return to the normalized driver. Retune
+For this calculation use the normalized recursive algorithm. Retune
 $\alpha=67/200$, $\gamma=819/1000$. Then $\alpha>1/3$,
 $\gamma>4/5$ and $\alpha+\gamma>1$. Put $T_*=631/94$.
-The normalized-driver comparison uses the following exponents with $\rho_0=13/2$.
+The cost comparison for the normalized recursive algorithm uses the following exponents with $\rho_0=13/2$.
 \[
 \begin{array}{l|l}
  \text{medium}&2+23\gamma/4\\
- \text{one seed}&6+\rho_0/2-(\rho_0+6)\gamma/4\\
- \text{both seeds}&\rho_0+6-(\rho_0+2)\gamma\\
+ \text{one shared prime divisor}&6+\rho_0/2-(\rho_0+6)\gamma/4\\
+ \text{two shared prime divisors}&\rho_0+6-(\rho_0+2)\gamma\\
  \text{nonhard semiprime}&5-\gamma+\alpha(\rho_0+1)\\
  \text{semiprime repair}&4+\alpha(\rho_0+1)\\
- \text{unseeded mixed nonsemiprime repair}&631/94
+ \text{mixed nonsemiprime case without an auxiliary cell}&631/94
 \end{array}
 \]
 Every displayed number is at most $T_*$. Retaining the other

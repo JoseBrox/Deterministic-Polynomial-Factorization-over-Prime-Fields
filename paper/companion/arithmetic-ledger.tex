@@ -319,8 +319,7 @@ use any odd prime $a\mid N$.  Put
  D=a^{v_a(N)},\qquad e=\namedop{ord}_a(p),\qquad E=eD,
  \qquad W=e(a-e+1)(D-1)\le a^2D.
 \]
-With the revised scalar label and divisor-batch bounds, its one-proper-
-factor tariff has the following upper bound, with a subpower loss:
+With the revised bounds for scalar value computations and batched divisor operations, the cost of obtaining one proper factor is bounded by the following expression up to a subpower loss:
 \[
  \bigl(N^2a^{\rho}D+aN^{(w+3)/2}\bigr)L+
  \bigl(N^2a^3D+N^2a^4+a^4D\bigr)L^2,
@@ -328,12 +327,12 @@ factor tariff has the following upper bound, with a subpower loss:
  \tag{164.1}\label{eq:cover-tariff164}
 \]
 Multiplication by the represented split coefficient-base rank is still
-required.  This is not a complete factoring or root-extraction tariff.
+required.  This estimate covers neither complete factorization nor root extraction.
 \end{lemma}
 \begin{proof}
 The divisibility and rational-lifting theorems, terminal infinity
 nondivisibility, and intermediate-field schedule use $a\mid N$;
-being the least prime divisor was only the old driver's cost choice.
+the earlier algorithm chose the least prime divisor solely for its cost estimate.
 The primary table contains every index $a\le n$.  The displayed
 weight is exactly Corollary~\ref{cor:weighted-fields112}.
 
@@ -341,7 +340,7 @@ The norm row of Proposition~\ref{prop:profile158} is
 $a^{2w}N^2WL\le N^2a^{2w+2}DL$.  The sharper batch row from
 Theorem~\ref{thm:batch-sum-trace164} is $a^wN^2EL$.
 The revised marked adapted-output row is $a^{w+1}N^2EL$, and
-the scalar class/label work is $a^{w+1}NEL$.  Correcting leaves
+the computation of scalar classes and ramification values is $a^{w+1}NEL$.  Correcting leaves
 and the remaining one-$L$ root terms are smaller.  These all fit
 the first term in \eqref{eq:cover-tariff164}.  The original
 two-$L$ terms are $aeEN^2$, $a^2e^2N^2$, and $a^4D$;
@@ -382,7 +381,7 @@ More precisely,
  \le N^{\left(\sum_i v_i/(\rho+v_i)\right)^{-1}}.
  \tag{164.3}\label{eq:multiplicity-profile164}
 \]
-These bounds concern the tariff, not lower bounds for actual inputs.
+These are upper bounds for the stated operations, not lower bounds on actual inputs.
 \end{lemma}
 \begin{proof}
 If $M$ is the minimum in \eqref{eq:multiplicity-profile164}, then
@@ -412,15 +411,14 @@ the $v=1$ bound.  The shared-root term satisfies
 $a^4D\le N^2a^3D$ and needs no separate larger exponent.
 \end{proof}
 
-\begin{corollary}[Cheaper unseeded nonsemiprime calls]
+\begin{corollary}[Nonsemiprime calls without an active auxiliary cell]
 \label{cor:unseeded164}
-Odd mixed nonsemiprime degrees admit the supplied-table one-proper-
-factor tariff
+Odd mixed nonsemiprime degrees admit the following cost bound for obtaining one proper factor with the table supplied:
 \[
  \widetilde O_\epsilon
  \left(N^{443/94+\epsilon}L+N^{169/47+\epsilon}L^2\right).
 \]
-In the aggregate rank-$q^2$ seed repairs and direct inner calls this
+In the aggregate rank-$q^2$ replacement of refined auxiliary cells and direct inner calls this
 becomes $q^{631/94+\epsilon}L+q^{263/47+\epsilon}L^2$.
 \end{corollary}
 \begin{proof}
@@ -431,16 +429,15 @@ $a\le\sqrt N$, so the separate first-division projection term has
 degree exponent at most $(w+4)/2=25/8$, below $443/94$.
 The prime is chosen exactly by comparing
 the integers $r_i^{13}D_i^2$.  Integer degree factorization and these
-fixed-power comparisons fit the tariff.  No field-polynomial
+fixed-power comparisons fit the stated bound.  No field-polynomial
 factorization is used in making this choice.
 \end{proof}
 
-\subsection{Keeping the magnitude in the seed energy inequality}
+\subsection{The degree inequality for the auxiliary cell}
 
 \begin{lemma}[Full-energy field-degree bound]
 \label{lem:seed-energy164}
-Retain the live homogeneous hard-seed policy of
-Theorem~\ref{thm:cleanup161}.  Suppose its current seed has degree
+Use the rule of Theorem~\ref{thm:cleanup161} for maintaining an active homogeneous auxiliary cell of hard degree. Suppose the current auxiliary cell has degree
 $S=\pi\rho_0>q^\gamma$, with distinct primes
 $\pi,\rho_0>q^\alpha$, where
 \[
@@ -454,7 +451,7 @@ $\gcd(N,S)=\pi$, then, writing $K=N/\pi$,
  \quad K<\sqrt{Nq^{1-\gamma}}\le q^{1-\gamma/2}.
  \tag{164.4}\label{eq:one-seed-energy164}
 \]
-If both seed primes divide $N$, neither occurs twice, and the least
+If both primes dividing $S$ divide $N$, neither occurs twice, and the least
 prime lies outside $S$ with
 \[
  a\le M=N/S<q^{1-\gamma},\qquad D\mid M.
@@ -462,7 +459,7 @@ prime lies outside $S$ with
 \]
 \end{lemma}
 \begin{proof}
-The target and seed cells are distinct.  Theorem~\ref{thm:energy160}
+The target and auxiliary cells are distinct.  Theorem~\ref{thm:energy160}
 gives the stronger statement
 \[
  NS/\gcd(N,S)^2\le q-N.
@@ -471,14 +468,14 @@ It first forces a common prime since $NS>q$.  In the one-prime case,
 if $a=\pi$ then all three prime factors counted with multiplicity
 are at least $\pi>q^\alpha$, impossible.  Hence $D\mid K$ and
 the at least two remaining factors give $a^2\le K$.
-The same energy inequality gives
+The same degree inequality gives
 $\pi^2>Nq^{\gamma-1}$, proving \eqref{eq:one-seed-energy164}.
 This argument permits additional copies of $\pi$ in $N$.
 
-In the two-prime case an additional copy of either seed prime would
+In the two-prime case an additional copy of either prime dividing $S$ would
 make $N>q^{\gamma+\alpha}>q$.  The complement $M$ is nontrivial,
-since $N=S$ would already be hard, and is smaller than either seed
-prime.  Its least prime is consequently the least prime of $N$;
+since $N=S$ would already be hard, and is smaller than either prime divisor
+of $S$.  Its least prime is consequently the least prime of $N$;
 its full primary power divides $M$.  This proves
 \eqref{eq:both-seed-energy164}.  In particular this case is not
 discarded as impossible: a small third prime is allowed.
@@ -505,11 +502,9 @@ Nonhard semiprimes keep the exponents
 $5-\gamma+\alpha(\rho+1)$, $5-\gamma+4\alpha$, and
 $3-\gamma+5\alpha$.
 
-These are bounds for actual live seeds.  Repair a split seed by the
-original smaller-descendant policy and
+These bounds apply to current auxiliary cells. If an auxiliary cell splits, choose a smaller descendant by the original rule and apply
 Corollary~\ref{cor:unseeded164}; its cumulative base rank remains
-$\widetilde O(q^2)$.  No old seed is retained as a fictitiously
-equitable union.  The original atom-count and matching-component
+$\widetilde O(q^2)$.  A former auxiliary cell is not treated as an equitable union after refinement.  The original atom-count and matching-component
 potentials still give $O(s^2m/q^\gamma)$ large calls, each over
 rank $qm$, hence the stated aggregate $q^{3-\gamma}$.  No balanced
 large cut or permanent prime-avoidance mark is assumed.
@@ -593,11 +588,11 @@ The principal one-$L$ rows, with actual base ranks included, are
 \[
 \begin{array}{c|c}
 \text{medium descent}&27/4\\
-\text{large nonsemiprime, one seed prime}&1227/184\\
-\text{large nonsemiprime, both seed primes}&126/23\\
+\text{large nonsemiprime, one shared prime divisor}&1227/184\\
+\text{large nonsemiprime, two shared prime divisors}&126/23\\
 \text{large semiprime}&3093/460\\
-\text{nonsemiprime seed/direct inner calls}&631/94\\
-\text{semiprime seed calls}&131/20\\
+\text{nonsemiprime auxiliary-cell or direct inner calls}&631/94\\
+\text{semiprime calls with an auxiliary cell}&131/20\\
 \text{outer mixed calls}&27/4\\
 \text{outer nonsquare prime powers}&37/6\\
 \text{scalar composite calls}&25/4\\
@@ -613,11 +608,11 @@ rank counts with the prime-profile bounds; semiprimes and pure
 powers are treated separately, not by the mixed multiplicity formula.
 The explicit first-division remainder has exponent at most
 $w/2+4=41/8$ for rank-$q^2$ calls.  Its three separately charged
-seeded rows above are at most $21/4$ and also fit.
+bounds for calls with an auxiliary cell above are at most $21/4$ and also fit.
 
 The largest two-$L$ row is
 $15/2-9\gamma/4=519/92$.
-The unseeded nonsemiprime row $263/47$ is smaller; so are
+The nonsemiprime term for calls without an auxiliary cell $263/47$ is smaller; so are
 $7-2\gamma$, $6-5\gamma/2$, $9-5\gamma$, $8-6\gamma$,
 $5-\gamma+4\alpha$, $3-\gamma+5\alpha$,
 $4+4\alpha$, $2+4\gamma$, and the other retained global root
@@ -625,7 +620,7 @@ rows, all at most five or $9/2$.
 The exact rational verification lists each row separately.
 
 The retained geometric normalization and complete square exclusion
-now apply by Lemma~\ref{lem:triangle-size164}.  Seed repairs keep
+now apply by Lemma~\ref{lem:triangle-size164}.  Replacing refined auxiliary cells retains
 their original halving potential.  The smaller-child root search and
 balanced complete-factor recursion apply separately to every monomial.
 Even degrees use Lemmas~\ref{lem:tournament109} and
@@ -668,22 +663,22 @@ The full per-target lifting cost now has exponent $\nu=w$; no
 preparation or extraction cost is deleted.  Put $\rho=\nu+2=17/4$.
 The new divisor batch costs $a^wN^2E$, hence at most
 $a^{w+1}DN^2$, below the leading $a^{\nu+2}DN^2$.
-The scalar class/label term $a^{w+1}NE$ has one fewer $N$ and
+The cost of computing scalar classes and ramification values $a^{w+1}NE$ has one fewer $N$ and
 also fits.  The first explicit division is covered as in
 Lemma~\ref{lem:cover-choice164}.  Thus all preceding profile and
 full-energy inequalities apply with this value of $\rho$.
 
 Choose $\gamma=2122/2479$ and $\alpha=17/50$.
-Here $c(\rho)=525/268$, and the medium row and direct-inner/seed
-row $4+c(\rho)$ both equal $1597/268<6$.
+Here $c(\rho)=525/268$, and the medium row and direct-inner and auxiliary-cell
+term $4+c(\rho)$ both equal $1597/268<6$.
 Every large-cleanup row is smaller.  Outer mixed calls have exponent
 $45/8$, nonsquare prime powers $65/12$, scalar composite calls
 $41/8$, and the unchanged small-root baseline $47/8$.
 Closure remains $21/4$, rather than being assigned a hypothetical
 new matrix exponent.  The largest two-$L$ row is
-$15/2-9\gamma/4=13818/2479$; the seed row
+$15/2-9\gamma/4=13818/2479$; the auxiliary-cell term
 $4+\beta(17/4)=373/67$ is smaller by $17/2479$.
-The exact ledger checks every remaining global row.
+The exact complexity comparison checks each remaining term in the total cost.
 The complete prime-table and cutoff bounds are unchanged, proving
 the claim conditional on the stated complete relation contract.
 \end{proof}
@@ -692,7 +687,7 @@ the claim conditional on the stated complete relation contract.
 Fast matrix application alone, a norm witness without adapted output,
 or an uncapped kernel basis does not meet
 Proposition~\ref{prop:relation-six164}.  In the same parameterization
-the direct-inner and seed row is below six if
+the direct-inner and auxiliary-cell term is below six if
 $c(\nu+2)<2$, equivalently
 $\nu<(\sqrt{33}-1)/2=2.372281\ldots$; the other revised rows have
 slack near this threshold.  The current full relation still has
@@ -702,7 +697,7 @@ unconditional integer-six theorem.
 \paragraph{Verification.}
 Exact integer-power calculations verify the inequalities for 6025 odd mixed nonsemiprimes through
  30000 under each of the $\rho=13/2$, $\rho=17/4$ and $\rho=4$ policies, 112317
-finite multiplicity profiles, and all rational ledger rows.  These
+finite multiplicity profiles, and all rational exponents in the complexity analysis.  These
 finite checks corroborate the proofs; they do not implement the
 complete fast geometric splitter, establish the hypothetical solver,
 or independently certify the retained deep source theorems.
