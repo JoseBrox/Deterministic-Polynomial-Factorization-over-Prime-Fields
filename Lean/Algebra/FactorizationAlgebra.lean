@@ -21,3 +21,6 @@ public import FactorizationAlgebra.PoolingWeightedMoment
 public import FactorizationAlgebra.PoolingNewton
 public import FactorizationAlgebra.PoolingOrbit
 public import FactorizationAlgebra.PoolingBlock
+public import FactorizationAlgebra.PoolingSplitCertificate
+public import FactorizationAlgebra.PoolingRadical
+public import FactorizationAlgebra.PoolingIntrinsic

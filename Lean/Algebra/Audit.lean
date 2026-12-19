@@ -106,3 +106,9 @@ import FactorizationAlgebra
 #print axioms PrimeFieldFactorization.poolingBlockMoment
 #print axioms PrimeFieldFactorization.pooling_block_product
 #print axioms PrimeFieldFactorization.pooling_block_product_of_factorization
+#print axioms PrimeFieldFactorization.pooling_block_split_certificate
+#print axioms PrimeFieldFactorization.pooling_radical_at_characteristic
+#print axioms PrimeFieldFactorization.pooling_radical_spec
+#print axioms PrimeFieldFactorization.pooling_radical_indexed_product
+#print axioms PrimeFieldFactorization.pooling_newton_radical_exact
+#print axioms PrimeFieldFactorization.pooling_intrinsic_block_product
