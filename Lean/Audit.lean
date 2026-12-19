@@ -7,3 +7,6 @@ import PrimeFieldFactorization
 #print axioms Factorization.CoefficientPooling.mem_pool_iff
 #print axioms Factorization.CoefficientPooling.pool_length_le
 #print axioms Factorization.CoefficientPooling.equal_pooled_tests_implies_eq
+#print axioms PrimeFieldLedger.integerScaledMonomial
+#print axioms Factorization.CoefficientPooling.mem_distinct
+#print axioms Factorization.CoefficientPooling.length_distinct_le
