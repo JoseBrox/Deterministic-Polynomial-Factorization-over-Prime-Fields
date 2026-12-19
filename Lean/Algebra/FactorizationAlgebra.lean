@@ -13,3 +13,4 @@ public import FactorizationAlgebra.SquarefreeStep
 public import FactorizationAlgebra.SquarefreeInner
 public import FactorizationAlgebra.SquarefreeResidual
 public import FactorizationAlgebra.SquarefreeOuter
+public import FactorizationAlgebra.DistinctDegree

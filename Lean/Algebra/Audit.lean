@@ -66,3 +66,6 @@ import FactorizationAlgebra
 #print axioms PrimeFieldFactorization.frobenius_modular_mul
 #print axioms PrimeFieldFactorization.frobenius_residue_test_congruence
 #print axioms PrimeFieldFactorization.degree_selection_computed_step
+#print axioms PrimeFieldFactorization.degree_selection_terminal_irreducible
+#print axioms PrimeFieldFactorization.ddf_loop_correct
+#print axioms PrimeFieldFactorization.ddf_start_correct
