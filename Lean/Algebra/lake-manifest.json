@@ -15,6 +15,16 @@
       "configFile": "lakefile.lean"
     },
     {
+      "type": "path",
+      "scope": "",
+      "name": "PrimeFieldFactorization",
+      "manifestFile": "lake-manifest.json",
+      "inherited": false,
+      "dir": "..",
+      "copy": false,
+      "configFile": "lakefile.toml"
+    },
+    {
       "url": "https://github.com/leanprover-community/plausible",
       "type": "git",
       "subDir": null,

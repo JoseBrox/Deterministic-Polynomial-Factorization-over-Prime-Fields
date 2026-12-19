@@ -10,7 +10,8 @@ if [[ "$actual" != "Lean (version $expected,"* ]]; then
   exit 1
 fi
 
-lake build
+# The field-value link also imports the independent, non-module tape package.
+lake build FactorizationAlgebra +FactorizationAlgebra.ReducedAddTapeFieldLink
 audit=$(mktemp)
 trap 'rm -f "$audit"' EXIT
 lake env lean -t0 -DwarningAsError=true Audit.lean | tee "$audit"

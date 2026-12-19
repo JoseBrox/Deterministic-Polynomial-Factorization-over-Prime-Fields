@@ -1,4 +1,5 @@
 import FactorizationAlgebra
+import FactorizationAlgebra.ReducedAddTapeFieldLink
 #print axioms PrimeFieldFactorization.pow_prime_eq_self_iff_scalar
 #print axioms PrimeFieldFactorization.pow_prime_eq_self_iff_scalars_in_product
 #print axioms PrimeFieldFactorization.map_eq_frobenius_orbit
@@ -763,3 +764,14 @@ import FactorizationAlgebra
 #print axioms FactorizationAlgebra.CyclicCoverMarks.callBranchS2_mixed_root_splits
 #print axioms FactorizationAlgebra.CyclicCoverMarks.branchS2Normalized_specializes
 #print axioms FactorizationAlgebra.CyclicCoverMarks.callBranchS2_exact
+#print axioms FactorizationAlgebra.CyclicCoverMarks.correctionReduce_image
+#print axioms FactorizationAlgebra.CyclicCoverMarks.correctionReduce_reduced
+#print axioms FactorizationAlgebra.CyclicCoverMarks.retainedCorrectionValue_principalCorrection
+#print axioms FactorizationAlgebra.CyclicCoverMarks.retainedCircuitRows_exact
+#print axioms FactorizationAlgebra.CyclicCoverMarks.meetSectionCorrectionRows_value
+#print axioms FactorizationAlgebra.CyclicCoverMarks.retainedRowsFromMeet_value
+#print axioms FactorizationAlgebra.CyclicCoverMarks.callRetainedCircuitS2_missing
+#print axioms FactorizationAlgebra.CyclicCoverMarks.callRetainedCircuitS2_zero
+#print axioms FactorizationAlgebra.CyclicCoverMarks.callRetainedCircuitS2_mixed
+#print axioms FactorizationAlgebra.CyclicCoverMarks.callRetainedCircuitS2_exact
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.paid_sAdd

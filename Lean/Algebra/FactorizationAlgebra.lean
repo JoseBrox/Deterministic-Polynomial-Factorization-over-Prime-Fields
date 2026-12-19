@@ -109,3 +109,4 @@ import FactorizationAlgebra.BranchWeightFuel
 import FactorizationAlgebra.BinarySetupCache
 import FactorizationAlgebra.BlockedRecursionReceipts
 import FactorizationAlgebra.BranchS2Caller
+import FactorizationAlgebra.RetainedCircuitS2

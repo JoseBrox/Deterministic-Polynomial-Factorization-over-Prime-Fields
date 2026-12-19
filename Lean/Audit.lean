@@ -70,3 +70,14 @@ example : scan (fun n => decide (n = 5)) (List.range 4) = (none, 4) := by decide
 #print axioms PrimeFieldTapeLedger.ConductorIndexJoin.rewind_to_start
 #print axioms PrimeFieldTapeLedger.ConductorIndexJoin.joined_recovery
 #print axioms PrimeFieldTapeLedger.ConductorIndexJoin.joined_setup
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.scanColumns_add
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.scanColumns_sub
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.reduced_value
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.one_output
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.runMachine
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.encode_read
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.paid_add
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedLoadRun
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.paid_mounted_add
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.modulusWidth_fits
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.modulusWidth_least
