@@ -106,3 +106,5 @@ import FactorizationAlgebra.ThresholdPowers
 import FactorizationAlgebra.BranchRegularOrSplit
 import FactorizationAlgebra.BlockedPrimaryRecursion
 import FactorizationAlgebra.BranchWeightFuel
+import FactorizationAlgebra.BinarySetupCache
+import FactorizationAlgebra.BlockedRecursionReceipts
