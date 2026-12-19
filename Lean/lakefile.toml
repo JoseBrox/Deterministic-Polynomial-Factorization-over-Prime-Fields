@@ -1,0 +1,5 @@
+name = "PrimeFieldFactorization"
+defaultTargets = ["PrimeFieldFactorization"]
+
+[[lean_lib]]
+name = "PrimeFieldFactorization"
