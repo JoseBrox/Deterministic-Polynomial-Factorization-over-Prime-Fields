@@ -9,7 +9,7 @@
 <g id="graph0" class="graph" transform="scale(1 1) rotate(0) translate(18 916)">
 <title>LeanBlueprint</title>
 <polygon fill="#ffffff" stroke="transparent" points="-18,18 -18,-916 1189,-916 1189,18 -18,18"/>
-<text text-anchor="start" x="357.5" y="-867.3" font-family="DejaVu Sans" font-weight="bold" font-size="19.00">Lean blueprint · 7/20 proof pieces checked</text>
+<text text-anchor="start" x="357.5" y="-867.3" font-family="DejaVu Sans" font-weight="bold" font-size="19.00">Lean blueprint · 8/20 proof pieces checked</text>
 <text text-anchor="start" x="458" y="-853.9" font-family="DejaVu Sans" font-size="12.00">Arrows run from prerequisite to dependent</text>
 <polygon fill="#dcfce7" stroke="transparent" points="342.5,-812.5 342.5,-838.5 486.5,-838.5 486.5,-812.5 342.5,-812.5"/>
 <polygon fill="none" stroke="#15803d" points="342.5,-812.5 342.5,-838.5 486.5,-838.5 486.5,-812.5 342.5,-812.5"/>
@@ -173,7 +173,7 @@
 <!-- P06 -->
 <g id="node9" class="node">
 <title>P06</title>
-<path fill="#f1f5f9" stroke="#64748b" d="M769.5,-718C769.5,-718 690.5,-718 690.5,-718 684.5,-718 678.5,-712 678.5,-706 678.5,-706 678.5,-680 678.5,-680 678.5,-674 684.5,-668 690.5,-668 690.5,-668 769.5,-668 769.5,-668 775.5,-668 781.5,-674 781.5,-680 781.5,-680 781.5,-706 781.5,-706 781.5,-712 775.5,-718 769.5,-718"/>
+<path fill="#dcfce7" stroke="#15803d" d="M769.5,-718C769.5,-718 690.5,-718 690.5,-718 684.5,-718 678.5,-712 678.5,-706 678.5,-706 678.5,-680 678.5,-680 678.5,-674 684.5,-668 690.5,-668 690.5,-668 769.5,-668 769.5,-668 775.5,-668 781.5,-674 781.5,-680 781.5,-680 781.5,-706 781.5,-706 781.5,-712 775.5,-718 769.5,-718"/>
 <text text-anchor="middle" x="730" y="-702.2" font-family="DejaVu Sans" font-size="11.00" fill="#0f172a">P06</text>
 <text text-anchor="middle" x="730" y="-690.2" font-family="DejaVu Sans" font-size="11.00" fill="#0f172a">Distinct&#45;degree</text>
 <text text-anchor="middle" x="730" y="-678.2" font-family="DejaVu Sans" font-size="11.00" fill="#0f172a">decomposition</text>
