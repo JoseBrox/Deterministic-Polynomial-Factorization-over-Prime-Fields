@@ -24,3 +24,6 @@ public import FactorizationAlgebra.PoolingBlock
 public import FactorizationAlgebra.PoolingSplitCertificate
 public import FactorizationAlgebra.PoolingRadical
 public import FactorizationAlgebra.PoolingIntrinsic
+public import FactorizationAlgebra.PoolingLcm
+public import FactorizationAlgebra.PoolingRetained
+public import FactorizationAlgebra.PoolingExact
