@@ -31,7 +31,7 @@ In decimal notation, the first two degree exponents are 27/4 = 6.75 and 519/92 �
 
 The n<sup>3</sup>L<sup>4</sup> term accounts for the complete auxiliary setup. Any fixed 0 &lt; ε &lt; 1/4 gives an exponent strictly below seven in <i>nL</i>. The theorem is about worst-case bit complexity, not a practical speed comparison.
 
-The proof relies on two analytic results: the extended Riemann hypothesis for Dedekind zeta functions of CM fields and the generalized Riemann hypothesis for Dirichlet L-functions. A CM field (CM stands for complex multiplication) is a totally imaginary quadratic extension of a totally real number field. See [the precise statements used](docs/ASSUMPTIONS.md#analytic-results-used).
+The proof relies on two analytic results: the extended Riemann hypothesis for Dedekind zeta functions of CM fields and the generalized Riemann hypothesis for Dirichlet L-functions. See [the precise statements used](docs/ASSUMPTIONS.md#analytic-results-used).
 
 The starting point is [OpenAI’s October 4, 2026 preprint](https://github.com/openai/math/blob/main/preprints/Deterministic-Polynomial-Factorization-over-Prime-Fields-October-4-2026/Deterministic-Polynomial-Factorization-over-Prime-Fields.pdf), whose Theorem 1.1 gives an exponent of 10<sup>12</sup>. Its proof invokes the uniform Hecke zero-free theorem in its companion paper. This repository lowers the stated exponent to 27/4 + ε under the hypotheses above, not under identical analytic inputs.
 
