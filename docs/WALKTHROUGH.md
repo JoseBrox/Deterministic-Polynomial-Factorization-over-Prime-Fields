@@ -69,15 +69,16 @@ There are two different kinds of balance here. During the search for **one** roo
 
 The hard cases of the one-root search use the retained geometric construction. The calculation can move to an auxiliary representation, but it must bring back a verified split or separation in the *original* problem. Merely finding structure in the auxiliary representation is not enough. The auxiliary fields and their generators are built and checked as needed; the analysis does not treat them as free.
 
-If you want the exact one-root cases, the normalized thresholds, and the rules for buying auxiliary data, read the [technical proofs](../paper/technical-proofs.pdf). The [main paper](../paper/main.pdf) explains how the recursion and the auxiliary computations enter the bound.
+If you want the exact one-root cases, the normalized thresholds, and the rules for constructing auxiliary data, read the [technical proofs](../paper/technical-proofs.pdf). The [main paper](../paper/main.pdf) explains how the recursion and the auxiliary computations enter the bound.
 
 ## What the bound says
 
-For degree $n\ge 1$, put $L=\lceil\log_2 p\rceil$ and $B=20+(n+1)(L+1)$. The refined proof charges three terms, all in sequential bit operations:
+For degree $n\ge 1$, put $L=\lceil\log_2 p\rceil$ and $B=20+(n+1)(L+1)$. For every fixed $\varepsilon>0$, the refined bound in sequential bit operations is
 
 $$
-O_\varepsilon\!\left(B^\varepsilon
-\left[n^{27/4}L+n^{519/92}L^2+n^3L^4\right]\right).
+O_\varepsilon\left(
+B^\varepsilon\left[n^{27/4} L + n^{519/92} L^2 + n^3 L^4\right]
+\right).
 $$
 
 The first two terms are the retained arithmetic costs. The last is the shared auxiliary setup and also covers the small-characteristic branch. The first term determines the headline exponent $27/4+\varepsilon$; the cheaper setup does not change it.

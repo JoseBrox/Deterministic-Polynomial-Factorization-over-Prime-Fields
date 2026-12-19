@@ -8,15 +8,15 @@ Given a prime $p$ in binary and a polynomial $f$ over $\mathbb F_p$ as a dense c
 
 ## Complexity and assumptions
 
-Let $n=\deg f$, $L=\lceil\log_2 p\rceil$, and $B=20+(n+1)(L+1)$ for a nonzero input. For every fixed $\varepsilon>0$, the refined worst-case bound is
+Let $n=\deg f$, $L=\lceil\log_2 p\rceil$, and $B=20+(n+1)(L+1)$ for a nonconstant input ($n\ge 1$). For every fixed $\varepsilon>0$, the refined worst-case bound is
 
 $$
-T(n,p)=O_\varepsilon\!\left(
- B^\varepsilon\bigl[n^{27/4}L+n^{519/92}L^2+n^3L^4\bigr]
+T(n,p) = O_\varepsilon\left(
+B^\varepsilon\left[n^{27/4} L + n^{519/92} L^2 + n^3 L^4\right]
 \right).
 $$
 
-The formula keeps the degree and field bit length separate. The $n^3L^4$ term accounts for the complete auxiliary setup; it does not make the entire algorithm cubic. Each fixed $\varepsilon<1/4$ gives a bound strictly below the seventh power of $B$.
+The formula keeps the degree and field bit length separate. The $n^3L^4$ term accounts for the complete auxiliary setup; it does not make the entire algorithm cubic. Each fixed $0<\varepsilon<1/4$ gives a bound strictly below the seventh power of $B$.
 
 This is a theorem under stated hypotheses, not an unconditional bound. It uses the stated CM Dedekind ERH and rational Dirichlet GRH inputs, together with the geometric construction, marked affine solver, descent and verified-output conditions, and arithmetic interfaces specified in the [main paper](paper/main.pdf). The refined bound uses the same hypotheses as the $27/4+\varepsilon$ headline. The theorem is about worst-case bit complexity, not a practical speed comparison.
 

@@ -137,13 +137,13 @@ Under the stated fixed-depth grid condition one can compute $\Delta$,
 and for any supplied proper numerators $b_1,\ldots,b_h\in A[X]$ the
 polynomials $Q_j\in k[X]$ satisfying
 \[
- \namedop{Tr}_{A(X)/k(X)}\!\left(\frac{b_j(X)}{d(X)}\right)
+ \namedop{Tr}_{A(X)/k(X)}\left(\frac{b_j(X)}{d(X)}\right)
        =\frac{Q_j(X)}{\Delta(X)},\qquad \deg Q_j<m,
  \tag{BT4}\label{eq:rational-trace164}
 \]
 in
 \[
- O_\epsilon\!\left((h+1)(EMD\log(2p))^{1+\epsilon}\right)
+ O_\epsilon\left((h+1)(EMD\log(2p))^{1+\epsilon}\right)
  \tag{BT5}\label{eq:rational-trace-cost164}
 \]
 bit operations.  Here $A(X)=A\otimes_k k(X)$; the monic polynomial
@@ -176,7 +176,7 @@ of additional triangular levels; its input and output volumes are
 $O(Em)$.  It does not run $E$ separate projections.  Newton's identities,
 or the truncated identity
 \[
- \det(1-ZM_U)=\exp\!\left(-\sum_{t=1}^{m}
+ \det(1-ZM_U)=\exp\left(-\sum_{t=1}^{m}
            \namedop{Tr}_{C/k}(U^t)Z^t/t\right)\pmod {Z^{m+1}},
 \]
 recover $\Delta$.  Only the integers $1,\ldots,m$ are divided by;
@@ -194,7 +194,7 @@ Its denominator divides $\Delta$, for example by the adjugate of
 multiplication by $d(X)$ on $A(X)$.  That adjugate proves divisibility
 only; it is never formed.  Consequently the numerator is exactly
 \[
- Q_j(X)=\namedop{pol}\!\left(
+ Q_j(X)=\namedop{pol}\left(
        \Delta(X)\sum_{t=0}^{m-1}s_{j,t}X^{-t-1}\right).
  \tag{BT6}\label{eq:trace-numerator164}
 \]
@@ -235,7 +235,7 @@ explicit weighted basis of degree $O(N)$.  In the active
 large-characteristic branch and on the retained triangular arithmetic
 foundations, its bit cost can be replaced by
 \[
- O_\epsilon\!\left(Mq^\omega NE\log(2p)\,B^\epsilon\right).
+ O_\epsilon\left(Mq^\omega NE\log(2p)\,B^\epsilon\right).
  \tag{BT7}\label{eq:batch-sum-trace164}
 \]
 Here $B$ dominates all original input parameters polynomially, as in
@@ -570,7 +570,7 @@ has the bit bound
 With the retained horizontal-ray primary supplier and complementary
 characteristic branch, the complete source-relative bound is
 \[
- O_\epsilon\!\left(B^\epsilon
+ O_\epsilon\left(B^\epsilon
  [n^{27/4}L+n^{519/92}L^2+n^5L^4+B^4]\right).
  \tag{164.9}\label{eq:complete164}
 \]
@@ -652,7 +652,7 @@ and adapted-divisor extraction; keep all ramification-root costs
 separate.  Then, on the same retained source foundations, complete
 factoring satisfies
 \[
- O_\epsilon\!\left(B^\epsilon[
+ O_\epsilon\left(B^\epsilon[
  n^{1597/268}L+n^{13818/2479}L^2+n^5L^4+B^4]\right),
 \]
 and in particular strict universal integer six.  The relation

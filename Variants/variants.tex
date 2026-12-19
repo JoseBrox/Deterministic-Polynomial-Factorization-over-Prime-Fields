@@ -105,7 +105,7 @@ current blocks as follows. In an owner quotient of degree $m'$
 compute the same $u$ evaluations on complete intervals as in the
 proposition, substituting $c(X)$ for $Y$, and use gcds with the owner
 polynomial. This still tests exactly where the scalar coefficient lies
-in each interval. Inside an interval containing roots, test all of its at most $h$
+in each complete interval. For the final interval $[uh,p)$, take the gcd with the representative of $\prod_{a=uh}^{p-1}(c(X)-a)$ in the owner quotient. Inside each interval containing roots, test all of its at most $h$
 scalar values by gcds with $c(X)-a$. This costs $\softO(m'hL)$
 summed over the degrees of the interval factors; polynomial remainders for the
 restrictions can be obtained by a product and remainder tree.
@@ -133,7 +133,7 @@ contains input primes.
 \begin{proof}
 Use the same orbit coefficients as in Theorem~\ref{thm:small}.
 In a block $H$ of degree $m=db$ (with $b$ irreducibles), directly
-enumerate field elements if $p\le b$, at cost $\softO(mdbL)$.
+enumerate all $p$ field elements if $p\le b$ and use them directly in the gcd refinements. This costs $\softO(mdpL)$, which is within $\softO(mdbL)$, and contributes no polynomial to the combined scalar search.
 Otherwise let $x=X\bmod H$, let $V(U)$ be the orbit polynomial,
 and set $\theta=x^{d-1}/V'(x)$ in the quotient. The denominator
 is invertible by separability. For each degree-$d$ component, Lagrange
@@ -167,7 +167,7 @@ points in those blocks and on the one incomplete interval.
 This identifies all roots in $\softO(\sqrt{tp}\,L)$ bits with no
 wraparound. The special case $t=p$ has the same bound.
 
-For each coefficient, identify its values by evaluating its corresponding polynomial on the scalar list; at most $n$
+For each coefficient that contributed a value polynomial, identify its values by evaluating that polynomial on the scalar list; at most $n$
 polynomials of total degree at most $n$ are involved. A value
 polynomial for a coefficient of a block of degree $m=db$
 receives at most $b$ genuine values, so the subsequent owner gcds
@@ -189,8 +189,8 @@ implementation of their inputs.
 \subsection{Cubic degree charge for the primary setup}
 The complete cost, with the improved setup from \cite{companion}, is
 \[
- O_\varepsilon\!\left(B^\varepsilon
-    [n^{27/4}L+n^{519/92}L^2+n^3L^4]\right).
+ O_\varepsilon\left(B^\varepsilon
+    \left[n^{27/4} L + n^{519/92} L^2 + n^3 L^4\right]\right).
 \]
 Here is how the primary charge enters. A primary entry at prime
 index $r$ costs $O_\varepsilon(B^\varepsilon r^3L^4)$ after
