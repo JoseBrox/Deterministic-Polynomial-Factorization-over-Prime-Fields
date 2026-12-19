@@ -14,7 +14,9 @@ with the prime $p$ in binary. Write
  n=\deg f,\qquad L=\lceil\log_2p\rceil,\qquad
  B=20+(n+1)(L+1).
 \]
-The output consists of the leading coefficient, the distinct monic
+For $n\ge1$, $B$ is of order $nL$. We keep $B$ in exact cutoffs
+and in the cost accounts that use those cutoffs. The output consists
+of the leading coefficient, the distinct monic
 irreducible factors, and their positive integer multiplicities. The
 zero polynomial is excluded; constants are returned in $O(L)$ bits.
 The notation $\widetilde O$ suppresses fixed powers of logarithms of
@@ -144,7 +146,7 @@ $O_\epsilon(B^{7+\epsilon})$ bits.
 \begin{proof}
 Use Shoup's deterministic finite-field factorization algorithm
 \cite[Theorem 3.1]{Shoup111}, whose applicable bound is
-$n^{2+o(1)}p^{1/2}(\log p)^2$ field operations. Fast field arithmetic
+$n^{2+o(1)}p^{1/2}(\log\,p)^2$ field operations. Fast field arithmetic
 adds $\widetilde O(L)$ bits per operation. Now $p^{1/2}=O(B^4)$ and
 $n^2L^3\le(nL)^3\le B^3$ for $n\ge1$; allocate the positive losses
 in the displayed exponent. Constants and linear polynomials are
@@ -312,7 +314,7 @@ The polynomial discriminant and the index-discriminant formula give
 \[
  D_M\le D_K^m(m^m p^{m-1})^d,\qquad
  \frac{\log D_M}{md}\le\frac{\log D_K}{d}
-                         +\log m+(1-1/m)\log p\ll H,
+                         +\log m+(1-1/m)\log\,p\ll H,
 \]
 using $\log D_K\le d\log(12m)$.
 

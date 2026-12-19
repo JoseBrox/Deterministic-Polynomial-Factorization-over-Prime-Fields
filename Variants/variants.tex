@@ -24,8 +24,8 @@ as a reduction of the general worst-case exponent.
 
 \section{Conventions}
 The input is a dense polynomial over a prime field, with the prime
-given in binary. Write $n$ for its degree,
-$L=\lceil\log_2 p\rceil$, and $B=20+(n+1)(L+1)$.
+given in binary. Write $n$ for its degree
+and set $L=\log\,p$. The degree-dependent bounds below are for $n\ge1$.
 Time is measured in sequential bit operations; $\softO$ suppresses
 powers of logarithms in the represented sizes. Factorization returns the
 scalar leading coefficient, the monic irreducible factors and their
@@ -116,7 +116,7 @@ in one owner: they have different coefficient vectors. Finally
 $\sum md\le n^2$ over all the distinct-degree blocks, including the
 blocks from square-free factorization. The saved multiplicities then
 give the requested answer. For $p\le n^a$, logarithmic factors are
-absorbed by an arbitrarily small fixed power of $B$ and
+absorbed by an arbitrarily small fixed power of $nL$ and
 $2+a/2<3$.
 \end{proof}
 
@@ -189,11 +189,10 @@ implementation of their inputs.
 \subsection{Cubic degree charge for the primary setup}
 The complete cost, with the improved setup from \cite{companion}, is
 \[
- O_\varepsilon\left(B^\varepsilon
-    \left[n^{27/4} L + n^{519/92} L^2 + n^3 L^4\right]\right).
+ O_\varepsilon\bigl((nL)^\varepsilon(n^{27/4}L+n^{519/92}L^2+n^3L^4)\bigr).
 \]
 Here is how the primary charge enters. A primary entry at prime
-index $r$ costs $O_\varepsilon(B^\varepsilon r^3L^4)$ after
+index $r$ costs $O_\varepsilon((nL)^\varepsilon r^3L^4)$ after
 a shared setup and recursively required smaller entries. The entry
 includes an actual field model and scalar-order verifications.
 The two changes accounting for this price are selection of a
@@ -214,7 +213,7 @@ chain costs at most $(8/7)r^3$ in cube units, and a built entry is
 cached. The disjoint prime-node degrees have sum at most $n$ at each
 depth of the recursion, so the cubes sum to at most $n^3$ per
 depth. The shared cost fits this bound. This is a replacement for the
-setup term only: in particular the general worst-case $B$ exponent
+setup term only: in particular the general worst-case exponent in $nL$
 remains $27/4+\varepsilon$.
 
 \subsection{A measured two-cover test}

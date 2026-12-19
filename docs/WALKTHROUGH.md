@@ -73,14 +73,12 @@ If you want the exact one-root cases, the normalized thresholds, and the rules f
 
 ## What the bound says
 
-For degree $n\ge 1$, put $L=\lceil\log_2 p\rceil$ and $B=20+(n+1)(L+1)$. For every fixed $\varepsilon>0$, the refined bound in sequential bit operations is
+For degree $n\ge 1$, put $L=\log\,p$. For every fixed $\varepsilon>0$, the worst-case bound in sequential bit operations is
 
 $$
-O_\varepsilon\left(
-B^\varepsilon\left[n^{27/4} L + n^{519/92} L^2 + n^3 L^4\right]
-\right).
+O_\varepsilon\bigl((nL)^\varepsilon(n^{27/4}L+n^{519/92}L^2+n^3L^4)\bigr).
 $$
 
 The first two terms are the retained arithmetic costs. The last is the shared auxiliary setup and also covers the small-characteristic branch. The first term determines the headline exponent $27/4+\varepsilon$; the cheaper setup does not change it.
 
-The theorem uses the same stated analytic and algorithmic inputs, including CM Dedekind ERH, rational Dirichlet GRH, and the retained geometric and arithmetic procedures. See the [assumptions](ASSUMPTIONS.md) and [main paper](../paper/main.pdf) for the full conditions. The bound is worst-case, not a practical timing result, and it does not claim the endpoint $O(B^{27/4})$.
+The theorem uses the same stated analytic and algorithmic inputs, including CM Dedekind ERH, rational Dirichlet GRH, and the retained geometric and arithmetic procedures. See the [assumptions](ASSUMPTIONS.md) and [main paper](../paper/main.pdf) for the full conditions. The bound is worst-case, not a practical timing result, and it does not claim the endpoint $O((nL)^{27/4})$.

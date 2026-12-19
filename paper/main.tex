@@ -14,12 +14,11 @@
 \begin{document}
 \maketitle
 \begin{abstract}
-Let $n\ge1$ be the degree of a dense polynomial over $\mathbb F_p$, $L=\lceil\log_2 p\rceil$, and $B=20+(n+1)(L+1)$. Under the stated CM Dedekind ERH, rational Dirichlet GRH, geometric, and algorithmic inputs, for every fixed $\varepsilon>0$ complete deterministic factorization takes
+Let $n\ge1$ be the degree of a dense polynomial over $\mathbb F_p$ and set $L=\log\,p$. Under the stated CM Dedekind ERH, rational Dirichlet GRH, geometric, and algorithmic inputs, for every fixed $\varepsilon>0$ complete deterministic factorization takes
 \[
- O_\varepsilon\left(B^\varepsilon
- \left[n^{27/4} L + n^{519/92} L^2 + n^3 L^4\right]\right)
+ O_\varepsilon\bigl((nL)^\varepsilon(n^{27/4}L+n^{519/92}L^2+n^3L^4)\bigr)
 \]
-sequential bit operations. The cubic dependence on $n$ in the primary setup term does not change the single-variable exponent $27/4+\varepsilon$. We isolate the improved primary construction and identify the technical proof components retained unchanged.
+sequential bit operations. In terms of the dense input size this is $O_\varepsilon((nL)^{27/4+\varepsilon})$. We isolate the improved primary construction and identify the technical proof components retained unchanged.
 \end{abstract}
 \input{sections/intro}
 \input{sections/roadmap}
