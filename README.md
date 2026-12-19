@@ -83,7 +83,7 @@ Many strategies give useful shortcuts or rule out particular bottlenecks, but no
 
 ## Citation and contributors
 
-Algorithm devised by ChatGPT Astra under Jose Brox lead.
+Algorithm developed by ChatGPT Astra under the direction of Jose Brox.
 
 Cite this project as _A deterministic polynomial factoring algorithm over finite fields with low exponent_. Jose Brox. 2026. [https://github.com/JoseBrox/Deterministic-Polynomial-Factorization-over-Prime-Fields](https://github.com/JoseBrox/Deterministic-Polynomial-Factorization-over-Prime-Fields)
 
