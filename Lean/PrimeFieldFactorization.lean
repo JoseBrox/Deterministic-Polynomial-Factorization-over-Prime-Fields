@@ -2,3 +2,4 @@ import PrimeFieldFactorization.CostLedger
 import PrimeFieldFactorization.CoefficientPooling
 import PrimeFieldFactorization.WitnessScan
 import PrimeFieldFactorization.TapeOverhead
+import PrimeFieldFactorization.TapeStages

@@ -23,3 +23,7 @@ open PrimeFieldFactorization.WitnessScan in
 example : scan (fun n => decide (n = 5)) (List.range 4) = (none, 4) := by decide
 #print axioms PrimeFieldTapeLedger.log2_succ_pow_le
 #print axioms PrimeFieldTapeLedger.polynomialInputComposition
+#print axioms PrimeFieldTapeLedger.execute_add
+#print axioms PrimeFieldTapeLedger.ChargedSegment.join
+#print axioms PrimeFieldTapeLedger.StagePlan.toSegment
+#print axioms PrimeFieldTapeLedger.StagePlan.simulate
