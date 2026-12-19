@@ -48,3 +48,4 @@ import FactorizationAlgebra.RamificationValuation
 import FactorizationAlgebra.MarkedExecutableSeam
 import FactorizationAlgebra.ExactMonic
 import FactorizationAlgebra.MarkedExecutableMonic
+import FactorizationAlgebra.CyclicCoverNormalizationJoin

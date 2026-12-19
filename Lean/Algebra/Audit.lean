@@ -262,3 +262,4 @@ import FactorizationAlgebra
 #print axioms PrimeFieldFactorization.ExactMonic.eqVec_true
 #print axioms PrimeFieldFactorization.ExactMonic.normalInput_image
 #print axioms PrimeFieldFactorization.ExactMonic.replyModel
+#print axioms FactorizationAlgebra.CyclicCoverMarks.normalize_cyclic_reply_rows
