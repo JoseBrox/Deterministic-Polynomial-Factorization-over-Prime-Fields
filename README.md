@@ -31,7 +31,7 @@ In decimal notation, the first two degree exponents are 27/4 = 6.75 and 519/92 �
 
 The n<sup>3</sup>L<sup>4</sup> term accounts for the complete auxiliary setup. Any fixed 0 &lt; ε &lt; 1/4 gives an exponent strictly below seven in <i>nL</i>. The theorem is about worst-case bit complexity, not a practical speed comparison.
 
-The proof relies on two analytic results: the extended Riemann hypothesis for Dedekind zeta functions of CM fields and the generalized Riemann hypothesis for Dirichlet L-functions. A CM field (CM stands for complex multiplication) is a totally imaginary quadratic extension of a totally real number field. See [the precise statements used](docs/ASSUMPTIONS.md#analytic-inputs).
+The proof relies on two analytic results: the extended Riemann hypothesis for Dedekind zeta functions of CM fields and the generalized Riemann hypothesis for Dirichlet L-functions. A CM field (CM stands for complex multiplication) is a totally imaginary quadratic extension of a totally real number field. See [the precise statements used](docs/ASSUMPTIONS.md#analytic-results-used).
 
 The starting point is [OpenAI’s October 4, 2026 preprint](https://github.com/openai/math/blob/main/preprints/Deterministic-Polynomial-Factorization-over-Prime-Fields-October-4-2026/Deterministic-Polynomial-Factorization-over-Prime-Fields.pdf), whose Theorem 1.1 gives an exponent of 10<sup>12</sup>. Its proof invokes the uniform Hecke zero-free theorem in its companion paper. This repository lowers the stated exponent to 27/4 + ε under the hypotheses above, not under identical analytic inputs.
 
@@ -64,18 +64,15 @@ The two classical rows give useful reference points for different regimes, not a
 
 ### Randomized: expected running times
 
-These are **Las Vegas** algorithms. A successful split is exact; randomness affects how long it takes to find one, not whether the output is correct. Neither method needs GRH. The bounds below are for classical implementations with fast polynomial arithmetic, as given in [Shoup, §2](https://shoup.net/papers/lille.pdf#page=2).
+These are **Las Vegas** algorithms. Randomness affects the running time, not the correctness of the returned factors. None needs GRH. See [Shoup, §2](https://shoup.net/papers/lille.pdf#page=2) for the classical approaches and [Shoup, §20.6](https://shoup.net/ntb/ntb-v2_2.pdf#page=564) for Berlekamp's fast linear algebra bound.
 
-| Algorithm | Expected field operations | Expected bit cost of field arithmetic | Where the randomness enters |
+| Algorithm | Expected field operations | Expected bit cost | How it splits the polynomial |
 | --- | --- | --- | --- |
-| [Randomized Berlekamp](https://doi.org/10.1090/S0025-5718-1970-0276200-X) | Õ(n<sup>ω</sup> + nL), with ω = 3 for ordinary Gaussian elimination. | Õ(n<sup>ω</sup>L + nL<sup>2</sup>) | Solve a linear system to find polynomials fixed by Frobenius modulo the input. Their scalar values on the irreducible factors can be compared using randomly chosen elements of that space. |
-| [Cantor–Zassenhaus](https://doi.org/10.1090/S0025-5718-1981-0606517-5) | Õ(n<sup>2</sup>L) for the classical algorithm. | Õ(n<sup>2</sup>L<sup>2</sup>) | First group the factors by degree using Frobenius and gcds. Then randomly choose elements in each equal-degree quotient algebra and use exponentiation or a trace to split the group. |
+| [Randomized Berlekamp](https://doi.org/10.1090/S0025-5718-1970-0276200-X) | Õ<sub>η</sub>(n<sup>9/4 + η</sup> + nL) | Õ<sub>η</sub>(n<sup>9/4 + η</sup>L + nL<sup>2</sup>) (arithmetic only) | Solve a linear system for polynomials fixed by Frobenius, then use randomly chosen elements of that space to separate factors. |
+| [Cantor–Zassenhaus](https://doi.org/10.1090/S0025-5718-1981-0606517-5) | Õ(n<sup>2</sup>L) for the classical algorithm | Õ(n<sup>2</sup>L<sup>2</sup>) (arithmetic only) | Group the factors by degree, then split each group using random elements of its quotient algebra. |
+| [Kedlaya–Umans, Theorem 8.6](https://dspace.mit.edu/entities/publication/fd268b79-5301-4239-8ce3-4b964b6b72d6) | Not listed here | O(n<sup>3/2 + o(1)</sup>L<sup>1 + o(1)</sup> + n<sup>1 + o(1)</sup>L<sup>2 + o(1)</sup>) (complete factorization) | Uses fast modular composition to speed up the Frobenius computations in randomized factorization. |
 
-These are not the fastest bounds for modern randomized implementations. For example, [Kedlaya–Umans, Theorem 8.6](https://dspace.mit.edu/entities/publication/fd268b79-5301-4239-8ce3-4b964b6b72d6) uses fast modular composition to obtain the following expected **bit** bound for complete factorization (not just field arithmetic):
-
-<p align="center">
-  <img src="docs/figures/readme-randomized-bound.svg" alt="O((n^(3/2 + o(1)) + n^(1 + o(1)) L) L^(1 + o(1)))." width="360">
-</p>
+For Berlekamp, η can be any fixed positive number. The [matrix multiplication exponent 9/4 over finite fields](https://arxiv.org/abs/2611.09716) is a limiting exponent, so the bound is stated with an arbitrarily small exponent loss rather than assuming a polylogarithmic overhead at the exact endpoint.
 
 The result in this repository addresses what can be guaranteed **without random choices**, not whether it runs faster than an established randomized implementation.
 
