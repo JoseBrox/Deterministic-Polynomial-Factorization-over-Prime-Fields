@@ -21,3 +21,5 @@ example : scan (fun n => decide (n = 3)) (List.range 4) = (some 3, 4) := by deci
 
 open PrimeFieldFactorization.WitnessScan in
 example : scan (fun n => decide (n = 5)) (List.range 4) = (none, 4) := by decide
+#print axioms PrimeFieldTapeLedger.log2_succ_pow_le
+#print axioms PrimeFieldTapeLedger.polynomialInputComposition
