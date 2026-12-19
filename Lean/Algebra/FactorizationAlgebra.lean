@@ -17,3 +17,7 @@ public import FactorizationAlgebra.DistinctDegree
 public import FactorizationAlgebra.ModularPower
 public import FactorizationAlgebra.PoolingCoeffTrace
 public import FactorizationAlgebra.DirectScalarEnumeration
+public import FactorizationAlgebra.PoolingWeightedMoment
+public import FactorizationAlgebra.PoolingNewton
+public import FactorizationAlgebra.PoolingOrbit
+public import FactorizationAlgebra.PoolingBlock
