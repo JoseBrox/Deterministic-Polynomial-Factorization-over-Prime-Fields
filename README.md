@@ -64,26 +64,30 @@ The result in this repository addresses what can be guaranteed **without random 
 
 | Material | Files |
 | --- | --- |
-| Main paper | [PDF](paper/main.pdf) · [LaTeX](paper/main.tex) |
-| Technical companion, Volume I: Main proof | [PDF](paper/technical-proofs.pdf) · [LaTeX](paper/technical-proofs.tex) |
-| Technical companion, Volume II: Alternatives and limitations | [PDF](paper/technical-alternatives.pdf) · [LaTeX](paper/technical-alternatives.tex) |
 | Worked walkthrough | [Read online](docs/WALKTHROUGH.md) |
 | Short guide | [PDF](guide/guide.pdf) · [LaTeX](guide/guide.tex) |
+| Main paper | [PDF](paper/main.pdf) · [LaTeX](paper/main.tex) |
 | Variants and their hypotheses | [PDF](Variants/variants.pdf) · [LaTeX](Variants/variants.tex) |
-| Computational material | [Code](code/) · [Data](data/) · [Certificates](certificates/) |
+| Technical companion, Volume I: Main proof | [PDF](paper/technical-proofs.pdf) · [LaTeX](paper/technical-proofs.tex) |
+| Technical companion, Volume II: Alternatives and limitations | [PDF](paper/technical-alternatives.pdf) · [LaTeX](paper/technical-alternatives.tex) |
 | Assumptions and reproduction | [Assumptions](docs/ASSUMPTIONS.md) · [Reproduction guide](docs/REPRODUCE.md) |
+| Computational material | [Code](code/) · [Data](data/) · [Certificates](certificates/) |
 
 The code contains replayable controls and an educational demonstrator. It is not a production implementation of the algorithm that attains the headline bound.
 
 ## What remains open
 
+The faster randomized algorithms above suggest that a worst-case exponent in the range 2–3 may be possible for deterministic factoring. They do not establish that it is attainable without randomness.
+
 Many strategies give useful shortcuts or rule out particular bottlenecks, but none has yielded a better bound for the complete algorithm on every input. See [Strategies tested](docs/STRATEGIES.md) for the major approaches and the gaps that remain.
 
-## Credit and citation
+## Citation and contributors
 
 Algorithm devised by ChatGPT Astra under Jose Brox lead.
 
-To cite this project, use [CITATION.cff](CITATION.cff). Please cite the [OpenAI preprint](https://github.com/openai/math/blob/main/preprints/Deterministic-Polynomial-Factorization-over-Prime-Fields-October-4-2026/Deterministic-Polynomial-Factorization-over-Prime-Fields.pdf) separately when referring to the original construction.
+Cite this project as _A deterministic polynomial factoring algorithm over finite fields with low exponent_. Jose Brox. 2026. [https://github.com/JoseBrox/Deterministic-Polynomial-Factorization-over-Prime-Fields](https://github.com/JoseBrox/Deterministic-Polynomial-Factorization-over-Prime-Fields)
+
+Please cite the [OpenAI preprint](https://github.com/openai/math/blob/main/preprints/Deterministic-Polynomial-Factorization-over-Prime-Fields-October-4-2026/Deterministic-Polynomial-Factorization-over-Prime-Fields.pdf) separately when referring to the original construction.
 
 ## License
 
