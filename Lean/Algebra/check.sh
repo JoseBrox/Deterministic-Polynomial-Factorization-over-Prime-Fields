@@ -22,8 +22,15 @@ from pathlib import Path
 allowed = {"propext", "Classical.choice", "Quot.sound"}
 expected = re.findall(r"^#print axioms ([\w.]+)$", Path("Audit.lean").read_text(), re.M)
 reports = {}
-output = re.sub(r"\n[ \t]+", " ", Path(sys.argv[1]).read_text())
-for line in output.splitlines():
+lines = iter(Path(sys.argv[1]).read_text().splitlines())
+for line in lines:
+    # Lean can wrap the bracketed axiom list after a long theorem name.
+    if " depends on axioms: [" in line and not line.endswith("]"):
+        while not line.endswith("]"):
+            continuation = next(lines, None)
+            if continuation is None or not re.fullmatch(r"[ \t]+[\w., \t]*\]?", continuation):
+                raise SystemExit(f"Invalid axiom audit continuation: {continuation!r}")
+            line += " " + continuation.strip()
     match = re.fullmatch(r"'([\w.]+)' (?:depends on axioms: \[(.*)\]|does not depend on any axioms)", line)
     if not match:
         raise SystemExit(f"Unrecognized axiom audit output: {line}")
