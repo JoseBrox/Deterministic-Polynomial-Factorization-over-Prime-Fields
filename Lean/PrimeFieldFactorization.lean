@@ -7,3 +7,5 @@ import PrimeFieldFactorization.ConductorScan
 import PrimeFieldFactorization.ThreeRowTapeLedger
 import PrimeFieldFactorization.ConductorTariff
 import PrimeFieldFactorization.ConductorFlagTape
+import PrimeFieldFactorization.UnaryIndexTape
+import PrimeFieldFactorization.ConductorIndexJoin
