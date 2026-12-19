@@ -1,3 +1,4 @@
+import PrimeFieldFactorization.MountedMultiplierBit
 import PrimeFieldFactorization.ClocklessAddChain
 import PrimeFieldFactorization.ClosedAddChain
 import PrimeFieldFactorization.ReducedAddRemount
@@ -69,5 +70,41 @@ theorem local_sAdd {p : Nat} [Fact p.Prime] (x y z : Rated (ZMod p))
     (modulusWidth_fits p) (ZMod.val_lt x.value) (ZMod.val_lt y.value) (ZMod.val_lt z.value)
   exact ⟨E.2.2.2.1.trans (by rw [sAdd,ZMod.val_add]),
     E.2.2.2.2.1.trans (by simp only [sAdd,ZMod.val_add])⟩
+
+/-- Arithmetic state update implemented by one mounted block; the next power
+is a separate modular doubling, not performed by this block. -/
+theorem mountedMultiplierStep {p : Nat} [Fact p.Prime] (a pow : ZMod p)
+    (b : Bool) (pre seen tail : List Bool) :
+    let n := modulusWidth p
+    let r := execute bitTick (5*n+6) (bitInput n a.val pow.val p pre seen (b::tail))
+    ((represented id r.2 : Nat) : ZMod p) = a + (bitN b : ZMod p)*pow ∧
+      r.1.reader.past = b::seen ∧ r.1.reader.rest = tail := by
+  let : NeZero p := ⟨(Fact.out : p.Prime).ne_zero⟩
+  have B := paid_multiplierBit (modulusWidth p) a.val pow.val p pre seen b tail
+    (modulusWidth_fits p) (ZMod.val_lt a) (ZMod.val_lt pow)
+  refine ⟨?_, B.2.2.1, B.2.2.2.1⟩
+  rw [B.2.2.2.2.2.2.2.2.2.2]
+  simp only [ZMod.natCast_mod,Nat.cast_add,Nat.cast_mul,ZMod.natCast_zmod_val]
+
+/-- Pure loop relation for the mounted incidence plus external doubled
+power/layout. Does not compile successive operand packets onto the tapes. -/
+def multiplierFold {R : Type} [Ring R] : List Bool → R → R → R
+  | [], acc, _ => acc
+  | b::tail, acc, power =>
+      multiplierFold tail (acc + (bitN b : R)*power) (power+power)
+
+theorem multiplierFold_exact {R : Type} [CommRing R] (bits : List Bool) (a x : R) :
+    multiplierFold bits a x = a + (represented id bits : R)*x := by
+  induction bits generalizing a x with
+  | nil => simp [multiplierFold,represented]
+  | cons b tail ih =>
+    rw [multiplierFold,ih]
+    simp only [represented,id_eq,Nat.cast_add,Nat.cast_mul,Nat.cast_ofNat]
+    ring
+
+theorem multiplierFold_sMul {p : Nat} [Fact p.Prime] (bits : List Bool) (x : ZMod p) :
+    multiplierFold bits 0 x = (sMul x (represented id bits : ZMod p)).value := by
+  rw [multiplierFold_exact,sMul]
+  simp [mul_comm]
 
 end PrimeFieldTapeLedger.ReducedAddTape

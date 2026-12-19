@@ -100,3 +100,10 @@ example : scan (fun n => decide (n = 5)) (List.range 4) = (none, 4) := by decide
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.addDone_idle
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.routeDone_idle
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.localMachine_exact
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.gateDigits_encode
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.gatedCopyRun
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.gatedBackRun
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.gatedLoadRun
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.gatedAddRun
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.latchedRun
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.paid_multiplierBit
