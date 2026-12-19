@@ -36,3 +36,4 @@ import FactorizationAlgebra.CyclicCoverMarks
 import FactorizationAlgebra.MarkedCyclicCaller
 import FactorizationAlgebra.PrimeFieldDescent
 import FactorizationAlgebra.FrobeniusSingletonFixture
+import FactorizationAlgebra.CyclicCoverLocal

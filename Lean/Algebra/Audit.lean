@@ -180,3 +180,13 @@ import FactorizationAlgebra
 #print axioms PrimeFieldFactorization.P15Fixture.orbit_returns
 #print axioms PrimeFieldFactorization.P15Fixture.valid_extension_split
 #print axioms PrimeFieldFactorization.P15Fixture.conjugate_factor_not_dvd
+#print axioms FactorizationAlgebra.CyclicCoverMarks.localResidue_fraction
+#print axioms FactorizationAlgebra.CyclicCoverMarks.simple_root_factor
+#print axioms FactorizationAlgebra.CyclicCoverMarks.local_parameter_relation
+#print axioms FactorizationAlgebra.CyclicCoverMarks.mark_zero_decomposition
+#print axioms FactorizationAlgebra.CyclicCoverMarks.localResidue_zero_iff_y_dvd
+#print axioms FactorizationAlgebra.CyclicCoverMarks.localResidue_ker_eq_span_y
+#print axioms FactorizationAlgebra.CyclicCoverMarks.localResidue_surjective
+#print axioms FactorizationAlgebra.CyclicCoverMarks.localResidue_ne_zero_iff_unit
+#print axioms FactorizationAlgebra.CyclicCoverMarks.local_x_unit_iff
+#print axioms FactorizationAlgebra.CyclicCoverMarks.local_parameter_exact_power
