@@ -64,7 +64,7 @@ The two classical rows give useful reference points for different regimes, not a
 
 ### Randomized: expected running times
 
-These are **Las Vegas** algorithms. Randomness affects the running time, not the correctness of the returned factors. None needs GRH. See [Shoup, §2](https://shoup.net/papers/lille.pdf#page=2) for the classical approaches and [Shoup, §20.6](https://shoup.net/ntb/ntb-v2_2.pdf#page=564) for Berlekamp's fast linear algebra bound.
+These are **Las Vegas** algorithms. Randomness affects the running time, not the correctness of the returned factors. None needs GRH. See [Shoup, §2](https://shoup.net/papers/lille.pdf#page=2) for the classical approaches and [Shoup, §20.7](https://shoup.net/ntb/ntb-v2_2.pdf#page=564) for Berlekamp's fast linear algebra bound.
 
 | Algorithm | Expected field operations | Expected bit cost | How it splits the polynomial |
 | --- | --- | --- | --- |
