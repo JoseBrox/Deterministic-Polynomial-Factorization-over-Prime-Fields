@@ -15,3 +15,4 @@ import PrimeFieldFactorization.ClosedAddChain
 import PrimeFieldFactorization.ClocklessAddChain
 import PrimeFieldFactorization.MountedMultiplierBit
 import PrimeFieldFactorization.MultiplierBitHandoff
+import PrimeFieldFactorization.LivePowerDouble

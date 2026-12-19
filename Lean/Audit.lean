@@ -112,3 +112,11 @@ example : scan (fun n => decide (n = 5)) (List.range 4) = (none, 4) := by decide
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.paid_bitHandoff
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.routedBitRun
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.samePowerNextCopy
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.doubleTick_commutes
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.doubleRun_commutes
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.diagonalEncode
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.liveDoubleLayout
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.doubleRoute_commutes
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.doubleRouteRun_commutes
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.paid_liveDouble
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.doubledNextLayout
