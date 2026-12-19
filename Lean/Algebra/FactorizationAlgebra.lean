@@ -55,3 +55,4 @@ import FactorizationAlgebra.NestedMonicRuntime
 import FactorizationAlgebra.PrincipalCircuit
 import FactorizationAlgebra.CyclicCoverLeadingResidue
 import FactorizationAlgebra.SharedCMWitness
+import FactorizationAlgebra.BerlekampSplitReduction

@@ -302,3 +302,7 @@ import FactorizationAlgebra
 #print axioms PrimeFieldFactorization.SharedCMWitness.discriminantSize_choice
 #print axioms PrimeFieldFactorization.SharedCMWitness.two_square_roots
 #print axioms PrimeFieldFactorization.SharedCMWitness.selected_two_roots
+#print axioms PrimeFieldFactorization.berlekamp_separating_parameter
+#print axioms PrimeFieldFactorization.berlekampFirstSplitParameter_correct
+#print axioms PrimeFieldFactorization.berlekamp_split_root_recovers_unique_component
+#print axioms PrimeFieldFactorization.berlekampFirstSplitParameter_of_table
