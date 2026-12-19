@@ -10,10 +10,14 @@ Build with a pinned Lean and Mathlib version. Check exported theorems with `#pri
 
 ## Build and audit
 
+From the repository root, run both checks:
+
 ```sh
-cd Lean
-./check.sh
+bash Lean/check.sh
+bash Lean/Algebra/check.sh
 ```
+
+The first builds the core bookkeeping and cost package. The second builds the separate Mathlib algebra package, which contains the polynomial decomposition, conditional output, and marked cyclic-cover lemmas. Each script audits its own exported theorem list; neither substitutes for the other.
 
 Lean 4.37.0 is pinned. The first modules check finite-list coefficient-pool membership and cardinality, separation once coefficient signatures are injective, and integer inequalities used in the cost proof. They do not prove that the algorithm computes the pooled values, that every split succeeds, or that its bit cost meets the paper's bound. The check rejects a Lean version that does not match `lean-toolchain`, and rejects any axiom outside Lean’s standard allowlist. It requires Python 3.8 or later.
 
