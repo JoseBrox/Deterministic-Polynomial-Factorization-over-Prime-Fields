@@ -48,3 +48,5 @@ import FactorizationAlgebra
 #print axioms PrimeFieldFactorization.squarefreeFiltrationStep_multiplicity
 #print axioms PrimeFieldFactorization.squarefreeInitialGcd_multiplicity
 #print axioms PrimeFieldFactorization.squarefreeInitialGcd_multiplicity_zmod
+#print axioms PrimeFieldFactorization.squarefreeInner
+#print axioms PrimeFieldFactorization.squarefreeInner_emitted_squarefree

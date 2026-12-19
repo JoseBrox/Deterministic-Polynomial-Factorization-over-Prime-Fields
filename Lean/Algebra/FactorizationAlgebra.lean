@@ -10,3 +10,4 @@ public import FactorizationAlgebra.PredictableDegree
 public import FactorizationAlgebra.SquarefreeStride
 public import FactorizationAlgebra.DegreeSelection
 public import FactorizationAlgebra.SquarefreeStep
+public import FactorizationAlgebra.SquarefreeInner
