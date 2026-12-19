@@ -1,0 +1,9 @@
+import PrimeFieldFactorization
+#print axioms PrimeFieldLedger.integerScaledRows
+#print axioms PrimeFieldLedger.strictBelowSevenNumerator
+#print axioms PrimeFieldLedger.sumCubes_le_cubeSum
+#print axioms PrimeFieldLedger.cubicChainCharge
+#print axioms Factorization.CoefficientPooling.distinct_nodup
+#print axioms Factorization.CoefficientPooling.mem_pool_iff
+#print axioms Factorization.CoefficientPooling.pool_length_le
+#print axioms Factorization.CoefficientPooling.equal_pooled_tests_implies_eq
