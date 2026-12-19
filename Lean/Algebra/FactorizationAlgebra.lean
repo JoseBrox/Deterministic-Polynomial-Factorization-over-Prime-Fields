@@ -15,3 +15,5 @@ public import FactorizationAlgebra.SquarefreeResidual
 public import FactorizationAlgebra.SquarefreeOuter
 public import FactorizationAlgebra.DistinctDegree
 public import FactorizationAlgebra.ModularPower
+public import FactorizationAlgebra.PoolingCoeffTrace
+public import FactorizationAlgebra.DirectScalarEnumeration
