@@ -81,3 +81,5 @@ import FactorizationAlgebra.InfinityHenselSeries
 import FactorizationAlgebra.QuadraticConductorSymbol
 import FactorizationAlgebra.QuadraticConductorUnit
 import FactorizationAlgebra.NativeBerlekampFaddeev
+import FactorizationAlgebra.PublicDispatcher
+import FactorizationAlgebra.InfinityLaurentEmbedding
