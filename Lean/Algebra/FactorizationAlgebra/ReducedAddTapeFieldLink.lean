@@ -1,3 +1,4 @@
+import PrimeFieldFactorization.ClocklessAddChain
 import PrimeFieldFactorization.ClosedAddChain
 import PrimeFieldFactorization.ReducedAddRemount
 import PrimeFieldFactorization.ReducedAddTape
@@ -49,6 +50,22 @@ theorem closed_sAdd {p : Nat} [Fact p.Prime] (x y z : Rated (ZMod p))
     represented id (out.2.drop n) = (sAdd (sAdd x y) z).value.val := by
   let : NeZero p := ⟨(Fact.out : p.Prime).ne_zero⟩
   have E := machine_out (modulusWidth p) x.value.val y.value.val z.value.val p pad pre post
+    (modulusWidth_fits p) (ZMod.val_lt x.value) (ZMod.val_lt y.value) (ZMod.val_lt z.value)
+  exact ⟨E.2.2.2.1.trans (by rw [sAdd,ZMod.val_add]),
+    E.2.2.2.2.1.trans (by simp only [sAdd,ZMod.val_add])⟩
+
+/-- Two consecutive native scalar sums, with the direct remount and all
+three role changes charged by the delimiter-driven fixed-head trace.
+Initial input, guard and work delimiters still require the mounted layout. -/
+theorem local_sAdd {p : Nat} [Fact p.Prime] (x y z : Rated (ZMod p))
+    (pad : Bool) (pre post : List Bool) :
+    let n := modulusWidth p
+    let out := execute localTick (11*n+15)
+      (localInput n x.value.val y.value.val z.value.val p pad pre post)
+    represented id (out.2.take n) = (sAdd x y).value.val ∧
+    represented id (out.2.drop n) = (sAdd (sAdd x y) z).value.val := by
+  let : NeZero p := ⟨(Fact.out : p.Prime).ne_zero⟩
+  have E := localMachine_exact (modulusWidth p) x.value.val y.value.val z.value.val p pad pre post
     (modulusWidth_fits p) (ZMod.val_lt x.value) (ZMod.val_lt y.value) (ZMod.val_lt z.value)
   exact ⟨E.2.2.2.1.trans (by rw [sAdd,ZMod.val_add]),
     E.2.2.2.2.1.trans (by simp only [sAdd,ZMod.val_add])⟩

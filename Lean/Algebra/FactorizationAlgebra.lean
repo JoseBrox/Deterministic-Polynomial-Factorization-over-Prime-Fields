@@ -113,3 +113,4 @@ import FactorizationAlgebra.RetainedCircuitS2
 import FactorizationAlgebra.HermiteMeetProducer
 import FactorizationAlgebra.BranchS2DivisorMasks
 import FactorizationAlgebra.RetainedMeetScan
+import FactorizationAlgebra.RetainedMeetBinary
