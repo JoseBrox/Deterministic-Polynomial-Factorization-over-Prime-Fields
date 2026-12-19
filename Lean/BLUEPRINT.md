@@ -1,6 +1,6 @@
 # Lean blueprint
 
-**Work in progress. 6/20 proof pieces are kernel-checked.**
+**Work in progress. 7/20 proof pieces are kernel-checked.**
 
 This tracks the conditional first milestone for the public prime-field factoring algorithm.
 Named hypotheses are shown in blue and excluded from the count. A checked piece is not a
@@ -20,7 +20,7 @@ defined proof pieces, not a percentage of the labor or a projection of completio
 | P02 | [Cost inequalities](https://github.com/JoseBrox/Deterministic-Polynomial-Factorization-over-Prime-Fields/blob/2dd50b998c942355671c6abbe8b76ee2231849df/Lean/PrimeFieldFactorization/CostLedger.lean) | Kernel checked ([build source](https://github.com/JoseBrox/Deterministic-Polynomial-Factorization-over-Prime-Fields/commit/2dd50b998c942355671c6abbe8b76ee2231849df)) | None | Integer exponent, sum and geometric-chain inequalities. |
 | P03 | [Bounded witness scan](https://github.com/JoseBrox/Deterministic-Polynomial-Factorization-over-Prime-Fields/blob/2dd50b998c942355671c6abbe8b76ee2231849df/Lean/PrimeFieldFactorization/WitnessScan.lean) | Kernel checked ([build source](https://github.com/JoseBrox/Deterministic-Polynomial-Factorization-over-Prime-Fields/commit/2dd50b998c942355671c6abbe8b76ee2231849df)) | None | Deterministic first witness, soundness and number of tests. |
 | P04 | [Split-quotient CRT](https://github.com/JoseBrox/Deterministic-Polynomial-Factorization-over-Prime-Fields/blob/bb6dbb1064fc523e6352c1429b3f0f4149c66755/Lean/Algebra/FactorizationAlgebra/SplitQuotient.lean) | Kernel checked ([build source](https://github.com/JoseBrox/Deterministic-Polynomial-Factorization-over-Prime-Fields/commit/bb6dbb1064fc523e6352c1429b3f0f4149c66755)) | None | Identify quotient coordinates with evaluation, without supplying roots to the algorithm. |
-| P05 | Squarefree decomposition | Open | None | Reconstruct multiplicities, including derivative-zero recursion. |
+| P05 | [Squarefree decomposition](https://github.com/JoseBrox/Deterministic-Polynomial-Factorization-over-Prime-Fields/blob/e40bb018ff535b42e88b0ec65b7fb5b679588e1b/Lean/Algebra/FactorizationAlgebra/SquarefreeOuter.lean) | Kernel checked ([build source](https://github.com/JoseBrox/Deterministic-Polynomial-Factorization-over-Prime-Fields/commit/e40bb018ff535b42e88b0ec65b7fb5b679588e1b)) | None | Reconstruct all multiplicities in the polynomial recursion, including p-th roots. Dense execution and bit cost are separate. |
 | P06 | Distinct-degree decomposition | Open | P05 | Partition the squarefree product by irreducible degree. |
 | P07 | [Frobenius orbit and scalars](https://github.com/JoseBrox/Deterministic-Polynomial-Factorization-over-Prime-Fields/blob/ef06f6740087c1411bab4d898b400d9a69fe8444/Lean/Algebra/FactorizationAlgebra/FrobeniusOrbit.lean) | Kernel checked ([build source](https://github.com/JoseBrox/Deterministic-Polynomial-Factorization-over-Prime-Fields/commit/ef06f6740087c1411bab4d898b400d9a69fe8444)) | None | Prove the orbit product and its specialization to each irreducible quotient, and identify Frobenius-fixed scalars. |
 | P08 | Trace and value polynomial | Open | P07 | Prove the computed moments produce the intended pooled values. |

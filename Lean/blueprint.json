@@ -62,9 +62,11 @@
     {
       "id": "P05",
       "title": "Squarefree decomposition",
-      "status": "open",
+      "status": "checked",
       "depends_on": [],
-      "scope": "Reconstruct multiplicities, including derivative-zero recursion."
+      "scope": "Reconstruct all multiplicities in the polynomial recursion, including p-th roots. Dense execution and bit cost are separate.",
+      "source": "Algebra/FactorizationAlgebra/SquarefreeOuter.lean",
+      "evidence": "e40bb018ff535b42e88b0ec65b7fb5b679588e1b"
     },
     {
       "id": "P06",
