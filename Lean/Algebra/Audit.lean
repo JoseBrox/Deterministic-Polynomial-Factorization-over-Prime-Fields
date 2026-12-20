@@ -2410,3 +2410,11 @@ import FactorizationAlgebra.ConductorReducedForm
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomRawPrepare
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.toomRawProductTick
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomRawProduct
+#print axioms PrimeFieldFactorization.RiemannRoch.denseMarkMul_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.denseMarkPow_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.denseMarkRem_representative
+#print axioms PrimeFieldFactorization.RiemannRoch.denseMarkNorm_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.denseMarkConvolution_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.denseRegularMarked_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.denseImmediateFactorFreeMasks_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.denseImmediateFactorFreeSplit_exact
