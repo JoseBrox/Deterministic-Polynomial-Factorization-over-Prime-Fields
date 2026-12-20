@@ -138,3 +138,5 @@ public import FactorizationAlgebra.ClearedAffineNumerator
 public import FactorizationAlgebra.RetainedChartDescent
 public import FactorizationAlgebra.ConductorFixedAssembly
 public import FactorizationAlgebra.HermiteCommonInfinityJet
+public import FactorizationAlgebra.DivisorBaseDenominator
+public import FactorizationAlgebra.HermitePreparedInfinityJet
