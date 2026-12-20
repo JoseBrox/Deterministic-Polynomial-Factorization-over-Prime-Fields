@@ -1,4 +1,5 @@
 import FactorizationAlgebra
+import FactorizationAlgebra.MountedToomReadback
 import FactorizationAlgebra.ConductorLiveEulerTape
 import FactorizationAlgebra.MountedToomContribution
 import FactorizationAlgebra.ConductorInitializedEulerTape
@@ -1866,3 +1867,12 @@ import FactorizationAlgebra.ConductorReducedForm
 #print axioms PrimeFieldFactorization.RiemannRoch.n4NormalizedLeadingFrame_eq
 #print axioms PrimeFieldFactorization.RiemannRoch.n4ChosenBase_action_matrix
 #print axioms PrimeFieldFactorization.RiemannRoch.solveBoundedNormN4Power_of_authenticated_frames
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.frozenToomWeights
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.preparedToomSampleBank
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomInterpolationTick
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomChargedRoute
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomInterpolationPrefix
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomInterpolation
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomReadbackTick
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomReadbackInput
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomReadback
