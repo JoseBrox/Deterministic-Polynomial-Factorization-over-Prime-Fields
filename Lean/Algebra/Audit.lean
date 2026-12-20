@@ -1,6 +1,7 @@
 import FactorizationAlgebra
 import FactorizationAlgebra.ReducedAddTapeFieldLink
 import FactorizationAlgebra.PackedPolynomialCoefficient
+import FactorizationAlgebra.PackedFieldProduct
 import FactorizationAlgebra.ConductorFixedScan
 import FactorizationAlgebra.ConductorWitnessTransfer
 import FactorizationAlgebra.ForwardPolynomialEncoderLink
@@ -1488,3 +1489,20 @@ import FactorizationAlgebra.ConductorResidueIdeal
 #print axioms PrimeFieldFactorization.RiemannRoch.readPreparedPrimeFieldReply
 #print axioms PrimeFieldFactorization.RiemannRoch.callPreparedBinaryScalarS2PrimeField
 #print axioms PrimeFieldFactorization.RiemannRoch.callPreparedBinaryScalarS2PrimeField_exact
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.residueLift
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.residueLiftDegree
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.residueLiftCoeff
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.convolutionOverlap
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.convolutionWidth
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.strictConvolutionRadix
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.radixDigitOfDigits
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.packedIntegerEquality
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.packedProductDigits
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.packedProductReduces
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.packFixedBlocksLength
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.packFixedBlocksValue
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.blockSliceValue
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.packedResidueBitsLength
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.packedResidueBitsValue
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.unpackResidueBlocks
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.packedFieldBitProduct
