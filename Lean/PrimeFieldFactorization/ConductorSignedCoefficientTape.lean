@@ -294,30 +294,29 @@ def mounted (n w q x : Nat) (neg : Bool) (tail : List Cell) (sp sr v z : List Bo
 
 def cost (n w : Nat) := 1+(ConductorRemainderTape.cost n w+1)+(Copy.cost n+1)
 
-/-- From literal sign/magnitude and authentic q work rows to two actual
+/-- Existing live left prefixes are preserved by both the divider and the signed copy.
+From literal sign/magnitude and authentic q work rows to two actual
 canonical affine operand heads. The sign cursor advances exactly once,
 even for an encoded negative multiple; the unsigned magnitude is fully
 read, the modulus/remainder source is back at its original mount, and
 both produced words are physically rewound. -/
-theorem mounted_signed (n w q x : Nat) (neg : Bool) (tail : List Cell) (sp sr v z : List Bool)
+theorem mounted_at (n w q x : Nat) (neg : Bool) (tail : List Cell) (sp sr qp₀ e₁ e₂ v z : List Bool)
     (qfit : q<2^n) (xfit : x<2^w) (qp : 0<q) :
     ∃ (out : List Bool) (rows : List Digit),
       out.length=w ∧ rows.length=n ∧ represented Digit.p rows=q ∧ represented Digit.x rows=x%q ∧
-      ChargedSegment tick (mounted n w q x neg tail sp sr v z)
+      ChargedSegment tick (.input ⟨sp,neg::sr⟩ ⟨ConductorRemainderTape.start n w x q tail,qp₀,e₁,e₂⟩ v z)
         (.done ⟨⟨neg::sp,sr⟩,⟨⟨.done (classify (x%q)),[],[.start],rows.map .raw++ .stop::tail⟩,
-          canonicalBits w x,out.reverse,out.reverse⟩⟩
+          canonicalBits w x++qp₀,out.reverse++e₁,out.reverse++e₂⟩⟩
           ⟨v,canonicalBits n (value q x neg)⟩ ⟨z,canonicalBits n (value q x neg)⟩)
         [] (cost n w) := by
-  obtain ⟨out,rows,L,_,W,Q,V,E⟩ := ConductorRemainderTape.Quotient.drive_run n w x q tail [] [] [] xfit qfit qp
+  obtain ⟨out,rows,L,_,W,Q,V,E⟩ := ConductorRemainderTape.Quotient.drive_run n w x q tail qp₀ e₁ e₂ xfit qfit qp
   let c := classify (x%q)
   let r : ConductorRemainderTape.State := ⟨.done c,[],[.start],rows.map .raw++ .stop::tail⟩
-  let a : Work := ⟨ConductorRemainderTape.start n w x q tail,[],[],[]⟩
+  let a : Work := ⟨ConductorRemainderTape.start n w x q tail,qp₀,e₁,e₂⟩
   let h : WordHead := ⟨neg::sp,sr⟩
-  let d : Work := ⟨r,canonicalBits w x,out.reverse,out.reverse⟩
-  have E' : execute drive (ConductorRemainderTape.cost n w) a=(d,out) := by
-    simp only [List.append_nil] at E
-    exact E
-  have P : ChargedSegment tick (mounted n w q x neg tail sp sr v z) (.division neg h a v z) [] 1 :=
+  let d : Work := ⟨r,canonicalBits w x++qp₀,out.reverse++e₁,out.reverse++e₂⟩
+  have E' : execute drive (ConductorRemainderTape.cost n w) a=(d,out) := E
+  have P : ChargedSegment tick (.input ⟨sp,neg::sr⟩ ⟨ConductorRemainderTape.start n w x q tail,qp₀,e₁,e₂⟩ v z) (.division neg h a v z) [] 1 :=
     ⟨1,Nat.le_refl _,rfl⟩
   have U := phase drive (.division neg h · v z) (resumeDivide neg h · v z) driveDone
     (by intro s h; rcases s with ⟨⟨m,i,l,r⟩,q,x,y⟩; cases m <;> first | rfl | cases h)
@@ -348,5 +347,21 @@ theorem mounted_signed (n w q x : Nat) (neg : Bool) (tail : List Cell) (sp sr v 
       [] (ConductorRemainderTape.cost n w+1) := by
     simpa only [resumeDivide,D] using U
   exact ⟨out,rows,L,W,Q,V,(P.join U').join S⟩
+
+/-- From literal sign/magnitude and authentic q work rows to two actual
+canonical affine operand heads. The sign cursor advances exactly once,
+even for an encoded negative multiple; the unsigned magnitude is fully
+read, the modulus/remainder source is back at its original mount, and
+both produced words are physically rewound. -/
+theorem mounted_signed (n w q x : Nat) (neg : Bool) (tail : List Cell) (sp sr v z : List Bool)
+    (qfit : q<2^n) (xfit : x<2^w) (qp : 0<q) :
+    ∃ (out : List Bool) (rows : List Digit),
+      out.length=w ∧ rows.length=n ∧ represented Digit.p rows=q ∧ represented Digit.x rows=x%q ∧
+      ChargedSegment tick (mounted n w q x neg tail sp sr v z)
+        (.done ⟨⟨neg::sp,sr⟩,⟨⟨.done (classify (x%q)),[],[.start],rows.map .raw++ .stop::tail⟩,
+          canonicalBits w x,out.reverse,out.reverse⟩⟩
+          ⟨v,canonicalBits n (value q x neg)⟩ ⟨z,canonicalBits n (value q x neg)⟩)
+        [] (cost n w) := by
+  simpa only [mounted,List.append_nil] using mounted_at n w q x neg tail sp sr [] [] [] v z qfit xfit qp
 
 end PrimeFieldTapeLedger.ReducedAddTape.ConductorSignedCoefficientTape
