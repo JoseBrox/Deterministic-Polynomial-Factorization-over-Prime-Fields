@@ -1102,3 +1102,7 @@ import FactorizationAlgebra.ForwardPolynomialEncoderLink
 #print axioms PrimeFieldFactorization.RiemannRoch.preparedS2Target_eq_neg_reduced
 #print axioms PrimeFieldFactorization.RiemannRoch.runPreparedReducedS2_rows_exact
 #print axioms PrimeFieldFactorization.RiemannRoch.callPreparedBinaryS2_selected
+#print axioms PrimeFieldFactorization.RiemannRoch.PreparedScalarS2Reply
+#print axioms PrimeFieldFactorization.RiemannRoch.callRetainedScalarOnce
+#print axioms PrimeFieldFactorization.RiemannRoch.callPreparedBinaryScalarS2
+#print axioms PrimeFieldFactorization.RiemannRoch.callPreparedBinaryScalarS2_exact
