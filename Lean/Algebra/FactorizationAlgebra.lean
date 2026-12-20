@@ -153,3 +153,4 @@ public import FactorizationAlgebra.RetainedTerminalInverse
 public import FactorizationAlgebra.AffineIdealPresentation
 public import FactorizationAlgebra.AffineDenseFold
 public import FactorizationAlgebra.RetainedGlobalBranchLabel
+public import FactorizationAlgebra.HermiteSharedInfinityPowers
