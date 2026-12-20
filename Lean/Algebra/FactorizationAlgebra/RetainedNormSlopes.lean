@@ -181,7 +181,7 @@ theorem normSlope_traceDual_power (hq : ((n+1 : ℕ) : K) ≠ 0) (j : J) :
 
 local notation "FI" => FractionalIdeal (nonZeroDivisors B) L
 
-private theorem normSlope_mul_order (p : P) {x y : L} (hx : x ≠ 0) (hy : y ≠ 0) :
+theorem normSlope_mul_order (p : P) {x y : L} (hx : x ≠ 0) (hy : y ≠ 0) :
     ord (x*y) p = ord x p + ord y p := by
   let v := p.valuation L
   change -log (v (x*y)) = -log (v x) + -log (v y)
@@ -293,7 +293,7 @@ theorem normSlopeFractionBasis_apply (R : P →₀ ℤ)
     normSlopeFractionBasis D R basis j = affineIdealFractionBasis basis (affineNegativeDenominator R) j := by
   simp [normSlopeFractionBasis]
 
-private theorem normSlope_traceDual_fraction_integralTrace (R : P →₀ ℤ)
+theorem normSlope_traceDual_fraction_integralTrace (R : P →₀ ℤ)
     (basis : Module.Basis J Ap ↥(affineIdealModule (correctedAffineIdeal R))) (j : J)
     (x : L) (hx : x = 0 ∨ ∀ p : P, R p ≤ ord x p) :
     ∃ p : Ap, algebraMap Ap Kb p = Algebra.trace Kb L ((normSlopeFractionBasis D R basis).traceDual j * x) := by
@@ -418,7 +418,7 @@ private theorem normSlope_eval_deckPow (x : L) (m : ℕ) (j : J) :
         coverInfinityMap D ((finRotate (n+1)).symm j) ((σ^m) x)
         from RingHom.congr_fun (coverInfinityMap_deck D j) _,ih,Function.iterate_succ_apply]
 
-private theorem normSlope_sheet_trace (x : L) :
+theorem normSlope_sheet_trace (x : L) :
     infinityRatFuncMap (Algebra.trace Kb L x) = ∑ j : J, coverInfinityMap D j x := by
   classical
   have hi : Function.Injective (fun j : J => σ^j.val) := by
@@ -456,7 +456,7 @@ private theorem normSlope_sheet_trace (x : L) :
       rw [normSlope_eval_deckPow D,hs]
     _ = _ := Equiv.sum_comp (Equiv.neg J) (fun j => coverInfinityMap D j x)
 
-private theorem normSlope_order_pairing (basis : Module.Basis J Kb L) (w : J → ℤ)
+theorem normSlope_order_pairing (basis : Module.Basis J Kb L) (w : J → ℤ)
     (hli : LinearIndependent K (fun i => normInfinityLead D w (basis i))) (j r : J) :
     normInfinityScaled D (fun i => -w i) (basis.traceDual j)
       (-(normInfinityHeight D w (basis j))) r ∈ branchNormRegular := by

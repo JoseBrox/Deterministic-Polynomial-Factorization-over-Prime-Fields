@@ -345,3 +345,6 @@ example : scan (fun n => decide (n = 5)) (List.range 4) = (none, 4) := by decide
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.ConductorUniformSignedIngress.emit_field
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.ConductorUniformSignedIngress.reclaim
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.ConductorUniformSignedIngress.stream
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.ConductorLiveAccumulation.product_reuses
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.ConductorLiveAccumulation.packet_reuses
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.ConductorLiveAccumulation.signed_packet_reuses
