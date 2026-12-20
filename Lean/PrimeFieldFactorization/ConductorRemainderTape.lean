@@ -395,4 +395,250 @@ theorem observe_gate_of_emitted_one (d : Data) (n w ell : Nat)
   · have hg : ¬arithmeticGate d ell := fun g => h (hgate.mp g)
     simp [observe,hg,classify_one,h]
 
+
+namespace Quotient
+
+/-- Two fresh result tapes are written at the instant the actual carry
+and borrow choose writeback. The consumed input heads' cells are retained
+for a physical rewind; no arithmetic is repeated to obtain a quotient. -/
+structure Work where
+  core : State
+  qPast : List Bool
+  expLeft : List Bool
+  expRight : List Bool
+
+def drive (s : Work) : Work × List Bool :=
+  let z := (ConductorRemainderTape.tick s.core).1
+  match s.core.mode,s.core.right,s.core.input with
+  | .ready _,_,b::_ => (⟨z,b::s.qPast,s.expLeft,s.expRight⟩,[])
+  | .scan c b,.stop::_,_ =>
+    let k := chooseDiff c b
+    (⟨z,s.qPast,k::s.expLeft,k::s.expRight⟩,[k])
+  | _,_,_ => (⟨z,s.qPast,s.expLeft,s.expRight⟩,[])
+
+private theorem nextDrive {s z : Work} {out : List Bool} (h : drive s = (z,out)) (n : Nat) :
+    execute drive (n+1) s = ((execute drive n z).1,out++(execute drive n z).2) := by
+  simp only [execute.eq_2,h]
+
+private theorem scan_drive (xs : List Digit) (c b : Bool) (l r : List Cell) (bs q e₁ e₂ : List Bool) :
+    let a := scanColumns (xs.map twice) c b
+    execute drive xs.length ⟨⟨.scan c b,bs,l,xs.map .raw++r⟩,q,e₁,e₂⟩ =
+      (⟨⟨.scan a.carry a.borrow,bs,a.cells.reverse.map .done++l,r⟩,q,e₁,e₂⟩,[]) := by
+  induction xs generalizing c b l with
+  | nil => rfl
+  | cons d ds ih =>
+    let k := addColumn (twice d) c b
+    have H : drive ⟨⟨.scan c b,bs,(l : List Cell),(d::ds).map .raw++r⟩,q,e₁,e₂⟩ =
+        (⟨⟨.scan k.2.1 k.2.2,bs,.done k.1::l,ds.map .raw++r⟩,q,e₁,e₂⟩,[]) := rfl
+    rw [List.length_cons,nextDrive H,ih]
+    simp [scanColumns,k,List.reverse_cons,List.append_assoc]
+
+private theorem back_drive (p : List PairBit) (u : Bool) (f : Class)
+    (bs q e₁ e₂ : List Bool) (tail : List Cell) :
+    execute drive (p.length+1) ⟨backAt p u f bs tail,q,e₁,e₂⟩ =
+      (⟨⟨.ready (p.foldl (fun g d => push (selected u d) g) f),
+          bs,[.start],(p.reverse.map (replace u)).map .raw++tail⟩,q,e₁,e₂⟩,[]) := by
+  induction p generalizing f tail with
+  | nil => rfl
+  | cons d ds ih =>
+    have H : drive ⟨backAt (d::ds) u f bs tail,q,e₁,e₂⟩ =
+        (⟨backAt ds u (push (selected u d) f) bs (.raw (replace u d)::tail),q,e₁,e₂⟩,[]) := by
+      cases ds <;> rfl
+    rw [List.length_cons,nextDrive H,ih]
+    simp [List.reverse_cons,List.append_assoc]
+
+set_option maxHeartbeats 800000 in
+private theorem step_drive (xs : List Digit) (b : Bool) (bs q e₁ e₂ : List Bool)
+    (f : Class) (tail : List Cell) :
+    let a := scanColumns (xs.map twice) b false
+    let u := chooseDiff a.carry a.borrow
+    let ys := a.cells.map (replace u)
+    execute drive (2*xs.length+3) ⟨ready f (b::bs) xs tail,q,e₁,e₂⟩ =
+      (⟨ready (classify (represented Digit.x ys)) bs ys tail,b::q,u::e₁,u::e₂⟩,[u]) := by
+  let a := scanColumns (xs.map twice) b false
+  let u := chooseDiff a.carry a.borrow
+  let ys := a.cells.map (replace u)
+  have Hat : drive ⟨ready f (b::bs) xs tail,q,e₁,e₂⟩ =
+      (⟨⟨.scan b false,bs,[.start],xs.map .raw++ .stop::tail⟩,b::q,e₁,e₂⟩,[]) := rfl
+  have HS := scan_drive xs b false [.start] (.stop::tail) bs (b::q) e₁ e₂
+  have HT : drive ⟨⟨.scan a.carry a.borrow,bs,a.cells.reverse.map .done++[.start],.stop::tail⟩,b::q,e₁,e₂⟩ =
+      (⟨backAt a.cells.reverse u .zero bs (.stop::tail),b::q,u::e₁,u::e₂⟩,[u]) := by
+    cases a.cells.reverse <;> rfl
+  have hn : a.cells.reverse.length = xs.length := by simp [a,ReducedAddTape.scanColumns_length]
+  have h : 2*xs.length+3 = (xs.length+((a.cells.reverse.length+1)+1))+1 := by omega
+  rw [h,nextDrive Hat,execute_add,HS]
+  simp only [List.nil_append]
+  change execute drive ((a.cells.reverse.length+1)+1)
+    ⟨⟨.scan a.carry a.borrow,bs,a.cells.reverse.map .done++[.start],.stop::tail⟩,b::q,e₁,e₂⟩ = _
+  rw [nextDrive HT,back_drive,classify_after_rewind,List.reverse_reverse]
+  have HE : represented Digit.x ys = represented id (a.cells.map (selected u)) := by
+    simp [ys,ReducedAddTape.represented_map,replace]
+  rw [← HE]
+  rfl
+
+private theorem actual_quotient_digit (xs : List Digit) (b : Bool)
+    (h : represented Digit.x xs < represented Digit.p xs) :
+    let a := scanColumns (xs.map twice) b false
+    chooseDiff a.carry a.borrow = decide (represented Digit.p xs ≤ 2*represented Digit.x xs+bitN b) := by
+  let a := scanColumns (xs.map twice) b false
+  let x := represented Digit.x xs
+  let q := represented Digit.p xs
+  let s := represented PairBit.sum a.cells
+  let d := represented PairBit.diff a.cells
+  let M := 2^xs.length
+  have P : q < M := ReducedAddTape.represented_lt Digit.p xs
+  have S : s < M := by
+    have H := ReducedAddTape.represented_lt PairBit.sum a.cells
+    rwa [ReducedAddTape.scanColumns_length,List.length_map] at H
+  have D : d < M := by
+    have H := ReducedAddTape.represented_lt PairBit.diff a.cells
+    rwa [ReducedAddTape.scanColumns_length,List.length_map] at H
+  have A : s+M*bitN a.carry=2*x+bitN b := by
+    have E := ReducedAddTape.scanColumns_add (xs.map twice) b false
+    simp only [List.length_map,ReducedAddTape.represented_map] at E
+    change s+M*bitN a.carry=x+x+bitN b at E
+    omega
+  have B : d+q=s+M*bitN a.borrow := by
+    have E := ReducedAddTape.scanColumns_sub (xs.map twice) b false
+    simp only [List.length_map,ReducedAddTape.represented_map,bitN] at E
+    change d+q=s+M*bitN a.borrow
+    exact E
+  change x<q at h
+  have hb : bitN b ≤ 1 := by cases b <;> decide
+  change chooseDiff a.carry a.borrow = decide (q ≤ 2*x+bitN b)
+  have f : bitN false=0 := rfl
+  have t : bitN true=1 := rfl
+  cases hc : a.carry <;> cases hb' : a.borrow <;>
+    simp only [hc,hb',f,t,Nat.mul_zero,Nat.mul_one,Nat.add_zero] at A B
+  · have H : q ≤ 2*x+bitN b := by omega
+    simp [chooseDiff,H]
+  · have H : ¬ q ≤ 2*x+bitN b := by omega
+    simp [chooseDiff,H]
+  · omega
+  · have H : q ≤ 2*x+bitN b := by omega
+    simp [chooseDiff,H]
+
+def digits (m : Nat) : List Bool → Nat → List Bool
+  | [],_ => []
+  | b::bs,a =>
+    let z := 2*a+bitN b
+    decide (m≤z) :: digits m bs (z%m)
+
+theorem digits_length (m : Nat) (bs : List Bool) (a : Nat) :
+    (digits m bs a).length=bs.length := by
+  induction bs generalizing a with
+  | nil => rfl
+  | cons b bs ih => simp [digits,ih]
+
+private theorem digit_div (m rem : Nat) (b : Bool) (h : rem<m) :
+    (2*rem+bitN b)/m = bitN (decide (m≤2*rem+bitN b)) := by
+  have mp : 0<m := by omega
+  have b1 : bitN b≤1 := by cases b <;> decide
+  let z := 2*rem+bitN b
+  have small : z<2*m := by dsimp [z]; omega
+  have lo : z/m<2 := (Nat.div_lt_iff_lt_mul mp).mpr small
+  by_cases e : m≤z
+  · have hi : 1≤z/m := (Nat.le_div_iff_mul_le mp).mpr (by simpa using e)
+    change z/m = bitN (decide (m≤z))
+    simp [e,bitN,show z/m=1 by omega]
+  · have zz := Nat.div_eq_of_lt (by omega : z<m)
+    change z/m = bitN (decide (m≤z))
+    simp [e,bitN,zz]
+
+private theorem long_div (m : Nat) (mp : 0<m) (bs : List Bool) (a : Nat) :
+    horner bs a / m = horner (digits m bs (a%m)) (a/m) := by
+  induction bs generalizing a with
+  | nil => rfl
+  | cons b bs ih =>
+    have P := Nat.mod_add_div a m
+    have E : 2*a+bitN b=(2*(a%m)+bitN b)+(2*(a/m))*m := by
+      have M : (2*(a/m))*m=2*(m*(a/m)) := by
+        rw [Nat.mul_assoc,Nat.mul_comm (a/m) m]
+      rw [M]
+      omega
+    have D : (2*a+bitN b)/m = 2*(a/m)+bitN (decide (m≤2*(a%m)+bitN b)) := by
+      rw [E,Nat.add_mul_div_right _ _ mp,digit_div m (a%m) b (Nat.mod_lt _ mp),Nat.add_comm]
+    simp only [horner,digits]
+    rw [ih,next_mod,D]
+
+private theorem rounds_drive (bs : List Bool) (xs : List Digit) (tail : List Cell) (q e₁ e₂ : List Bool)
+    (hx : represented Digit.x xs < represented Digit.p xs) :
+    let out := digits (represented Digit.p xs) bs (represented Digit.x xs)
+    ∃ ys : List Digit, ys.length=xs.length ∧ represented Digit.p ys=represented Digit.p xs ∧
+      represented Digit.x ys=hornerMod (represented Digit.p xs) bs (represented Digit.x xs) ∧
+      execute drive (bs.length*(2*xs.length+3))
+        ⟨ready (classify (represented Digit.x xs)) bs xs tail,q,e₁,e₂⟩ =
+        (⟨ready (classify (represented Digit.x ys)) [] ys tail,bs.reverse++q,out.reverse++e₁,out.reverse++e₂⟩,out) := by
+  induction bs generalizing xs q e₁ e₂ with
+  | nil => exact ⟨xs,rfl,rfl,rfl,by simp [execute,digits]⟩
+  | cons b bs ih =>
+    let a := scanColumns (xs.map twice) b false
+    let u := chooseDiff a.carry a.borrow
+    let ys := a.cells.map (replace u)
+    have R : ys.length=xs.length ∧ represented Digit.p ys=represented Digit.p xs ∧
+        represented Digit.x ys=(2*represented Digit.x xs+bitN b)%represented Digit.p xs :=
+      rewrite_preserves xs b hx
+    obtain ⟨hl,hm,hv⟩ := R
+    have hlt : represented Digit.x ys<represented Digit.p ys := by
+      rw [hm,hv]
+      exact Nat.mod_lt _ (by omega)
+    obtain ⟨zs,iz,im,iv,i⟩ := ih ys (b::q) (u::e₁) (u::e₂) hlt
+    have H := step_drive xs b bs q e₁ e₂ (classify (represented Digit.x xs)) tail
+    have U : u=decide (represented Digit.p xs≤2*represented Digit.x xs+bitN b) :=
+      actual_quotient_digit xs b hx
+    refine ⟨zs,iz.trans hl,im.trans hm,?_,?_⟩
+    · simpa only [hm,hv,hornerMod] using iv
+    · have htime : (b::bs).length*(2*xs.length+3) =
+          (2*xs.length+3) + bs.length*(2*ys.length+3) := by
+        rw [hl,List.length_cons,Nat.succ_mul,Nat.add_comm]
+      rw [htime,execute_add,H]
+      change ((execute drive (bs.length*(2*ys.length+3))
+          ⟨ready (classify (represented Digit.x ys)) bs ys tail,b::q,u::e₁,u::e₂⟩).1,
+        [u]++(execute drive (bs.length*(2*ys.length+3))
+          ⟨ready (classify (represented Digit.x ys)) bs ys tail,b::q,u::e₁,u::e₂⟩).2) = _
+      rw [i,hm,hv,U]
+      simp [digits,List.reverse_cons,List.append_assoc]
+
+/-- Same actual local divider, with two continuously written quotient
+tracks. Both retain their old left prefixes; the input's old prefix and
+divisor tape suffix remain intact. Leading zero quotient digits are kept. -/
+theorem drive_run (n w q m : Nat) (tail : List Cell) (qp e₁ e₂ : List Bool)
+    (qfit : q<2^w) (mfit : m<2^n) (mp : 0<m) :
+    ∃ (out : List Bool) (rows : List Digit), out.length=w ∧ horner out 0=q/m ∧
+      rows.length=n ∧ represented Digit.p rows=m ∧ represented Digit.x rows=q%m ∧
+      execute drive (cost n w) ⟨start n w q m tail,qp,e₁,e₂⟩ =
+        (⟨{ready (classify (q%m)) [] rows tail with mode := .done (classify (q%m))},
+          word w q++qp,out.reverse++e₁,out.reverse++e₂⟩,out) := by
+  let bs := (word w q).reverse
+  let xs := ReducedAddTape.encode n 0 0 m
+  have hw : bs.length=w := by simp [bs,word,ReducedAddTape.encode_length]
+  have hn : xs.length=n := ReducedAddTape.encode_length _ _ _ _
+  have hp := Nat.two_pow_pos n
+  obtain ⟨hz,_,hm⟩ := ReducedAddTape.encode_read n 0 0 m hp hp mfit
+  change represented Digit.x xs=0 at hz
+  change represented Digit.p xs=m at hm
+  obtain ⟨rows,wl,mv,rv,E⟩ := rounds_drive bs xs tail qp e₁ e₂ (by rw [hz,hm]; exact mp)
+  rw [hz,hm,hw,hn] at E
+  let out := digits m bs 0
+  have H : horner bs 0=q := by
+    simp [bs,horner_reverse,word_value w q qfit]
+  have Q : horner out 0=q/m := by
+    have P := long_div m mp bs 0
+    simpa only [H,Nat.zero_mod,Nat.zero_div,out] using P.symm
+  have R : represented Digit.x rows=q%m := by
+    rw [hm,hz,← Nat.zero_mod m,horner_mod,H] at rv
+    exact rv
+  rw [R] at E
+  refine ⟨out,rows,by rw [digits_length,hw],Q,wl.trans hn,mv.trans hm,R,?_⟩
+  rw [cost,execute_add]
+  change ((execute drive 1 (execute drive (w*(2*n+3)) ⟨ready .zero bs xs tail,qp,e₁,e₂⟩).1).1,
+    (execute drive (w*(2*n+3)) ⟨ready .zero bs xs tail,qp,e₁,e₂⟩).2++
+      (execute drive 1 (execute drive (w*(2*n+3)) ⟨ready .zero bs xs tail,qp,e₁,e₂⟩).1).2) = _
+  change execute drive (w*(2*n+3)) ⟨ready .zero bs xs tail,qp,e₁,e₂⟩ = _ at E
+  rw [E]
+  change ((⟨{ready (classify (q%m)) [] rows tail with mode := .done (classify (q%m))},
+      bs.reverse++qp,out.reverse++e₁,out.reverse++e₂⟩ : Work),out++[]) = _
+  simp only [bs,List.reverse_reverse,List.append_nil]
+
+end Quotient
 end PrimeFieldTapeLedger.ConductorRemainderTape
