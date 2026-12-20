@@ -284,3 +284,7 @@ example : scan (fun n => decide (n = 5)) (List.range 4) = (none, 4) := by decide
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.exactDivideTick
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedExactFixedDivide
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedExactDivideRejects
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.EulerInit.mount_from_residue
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.EulerInit.prepared_euler
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.EulerInit.initialized_euler
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.EulerInit.zero_refused

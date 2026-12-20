@@ -1,4 +1,5 @@
 import FactorizationAlgebra
+import FactorizationAlgebra.ConductorInitializedEulerTape
 import FactorizationAlgebra.ConductorReducedEnum
 import FactorizationAlgebra.MountedToomNormalization
 import FactorizationAlgebra.ReducedAddTapeFieldLink
@@ -1835,3 +1836,4 @@ import FactorizationAlgebra.ConductorReducedForm
 #print axioms PrimeFieldFactorization.ConductorReducedEnum.mem_basisRows
 #print axioms PrimeFieldFactorization.ConductorReducedEnum.basisRows_nodup
 #print axioms PrimeFieldFactorization.ConductorReducedEnum.basisRows_certified
+#print axioms PrimeFieldFactorization.ConductorEulerTape.initializedConductorEulerSplit
