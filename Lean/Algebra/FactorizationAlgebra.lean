@@ -193,3 +193,5 @@ public import FactorizationAlgebra.RetainedFactorFreeJoint
 public import FactorizationAlgebra.RetainedFiniteNormLattice
 public import FactorizationAlgebra.RetainedFactorFreeSelected
 public import FactorizationAlgebra.RetainedMarkedNormGluing
+public import FactorizationAlgebra.RetainedFactorFreeNative
+public import FactorizationAlgebra.RetainedBranchNormOrder
