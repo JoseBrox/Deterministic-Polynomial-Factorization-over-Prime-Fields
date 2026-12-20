@@ -204,3 +204,4 @@ public import FactorizationAlgebra.RetainedGaugeNormInfinity
 public import FactorizationAlgebra.RetainedDenseNativeRead
 public import FactorizationAlgebra.RetainedExecutableWorkingField
 public import FactorizationAlgebra.RetainedNormSlopes
+public import FactorizationAlgebra.RetainedValuationPackets
