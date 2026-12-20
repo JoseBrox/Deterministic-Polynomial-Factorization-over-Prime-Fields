@@ -310,4 +310,54 @@ theorem signed_packet (l r : Lane) (n q a b x y : Nat) (neg : Bool) (bs : List B
     · exact rv.trans (canonical_val _ _ (Nat.lt_trans (Nat.mod_lt _ (by omega)) hq)).symm
   exact ⟨sav,sl,sr,wl,wr,((((C.join L').join R').join U').join V')⟩
 
+
+/-- The selected product bank comes with a real zero accumulator and
+modulus. Its two other operand ports begin blank; no operand tape is
+discarded when the controller selects ownership of the live inputs. -/
+def productShell (l : Lane) (n q : Nat) : CycleFrame :=
+  {laneFrame l n q 0 0 with multiplier := ⟨[],[]⟩}
+
+def issueProduct (s : CycleFrame) (acc factor : WordHead) : CycleFrame :=
+  {putRoot s factor with multiplier := acc}
+
+private theorem product_eq (l : Lane) (n q x y : Nat) (acc factor : WordHead)
+    (X : acc.rest=canonicalBits n x) (Y : factor.rest=canonicalBits n y) :
+    issueProduct (productShell l n q) acc factor =
+      cycleFrameAt l.role n 0 y q l.accPast factor.past l.outPast l.modPast acc.past (canonicalBits n x) := by
+  cases acc
+  cases factor
+  simp_all [issueProduct,productShell,laneFrame,putRoot,cycleFrameAt,select_issue,← eqX,← eqY,eqP n 0 0 y q]
+
+/-- Multiplication of the actual two incoming mounted heads, using the
+closed modular multiplier and a real zero bank. The old accumulator's
+read cursor is retained as the consumed multiplier word; its old prefix
+is not reset. No encoded product appears on input. -/
+theorem attached_product (l : Lane) (n q x y : Nat) (acc factor : WordHead)
+    (qfit : q<2^n) (hx : x<q) (hy : y<q)
+    (X : acc.rest=canonicalBits n x) (Y : factor.rest=canonicalBits n y) :
+    ∃ r : CycleFrame, (affineSlot r).rest=canonicalBits n ((x*y)%q) ∧
+      r.multiplier.past=acc.rest.reverse++acc.past ∧ r.multiplier.rest=[] ∧
+      ∃ (k : Nat), k≤affineCost n ∧ ∃ out,
+        execute multiplierTick k (.boundary (issueProduct (productShell l n q) acc factor)) =
+          (.halted r,out) := by
+  let bs := canonicalBits n x
+  let s := cycleFrameAt l.role n 0 y q l.accPast factor.past l.outPast l.modPast acc.past bs
+  let r := runFramed n bs.length s
+  have Bl : bs.length=n := by simp [bs,canonicalBits,encode_length]
+  have Bv : represented id bs=x := canonical_val _ _ (Nat.lt_trans hx qfit)
+  have qpos : 0<q := by omega
+  obtain ⟨k,hk,out,E⟩ :=
+    closedMultiplier l.role n 0 y q l.accPast factor.past l.outPast l.modPast acc.past bs qfit qpos hy
+  obtain ⟨V,HP,HR,_,_,_⟩ :=
+    runFramed_exact l.role n 0 y q l.accPast factor.past l.outPast l.modPast acc.past bs qfit qpos hy
+  change represented id (affineSlot r).rest=residueFold q bs 0 y at V
+  rw [affine_value q 0 y bs qpos,Bv,Nat.zero_add,Nat.mul_comm y x] at V
+  have W := acc_width l.role n 0 y q l.accPast factor.past l.outPast l.modPast acc.past bs qfit qpos hy
+  have M : (affineSlot r).rest=canonicalBits n ((x*y)%q) := by
+    apply sameBits
+    · simpa only [canonicalBits,List.length_map,encode_length] using W
+    · exact V.trans (canonical_val _ _ (Nat.lt_trans (Nat.mod_lt _ qpos) qfit)).symm
+  have cost : k≤affineCost n := by simpa only [affineCost,Bl] using hk
+  exact ⟨r,M,by simpa only [X] using HP,HR,k,cost,out,by rw [product_eq l n q x y acc factor X Y]; exact E⟩
+
 end PrimeFieldTapeLedger.ReducedAddTape.ConductorFixedScalarTape
