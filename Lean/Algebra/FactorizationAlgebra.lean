@@ -154,3 +154,5 @@ public import FactorizationAlgebra.AffineIdealPresentation
 public import FactorizationAlgebra.AffineDenseFold
 public import FactorizationAlgebra.RetainedGlobalBranchLabel
 public import FactorizationAlgebra.HermiteSharedInfinityPowers
+public import FactorizationAlgebra.AffinePrimeProductStage
+public import FactorizationAlgebra.RetainedInfinityPreimage

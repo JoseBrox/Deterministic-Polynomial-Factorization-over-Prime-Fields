@@ -36,3 +36,4 @@ import PrimeFieldFactorization.ForwardPolynomialEncoder
 import PrimeFieldFactorization.BinaryCoefficientDirectives
 import PrimeFieldFactorization.RawCoefficientFraming
 import PrimeFieldFactorization.CoefficientResultRecovery
+import PrimeFieldFactorization.SetupConductorCaller
