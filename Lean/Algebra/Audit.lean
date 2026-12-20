@@ -4,6 +4,7 @@ import FactorizationAlgebra.PackedPolynomialCoefficient
 import FactorizationAlgebra.ConductorFixedScan
 import FactorizationAlgebra.ForwardPolynomialEncoderLink
 import FactorizationAlgebra.BinaryCoefficientQuery
+import FactorizationAlgebra.RawBinaryCoefficientQuery
 #print axioms PrimeFieldFactorization.pow_prime_eq_self_iff_scalar
 #print axioms PrimeFieldFactorization.pow_prime_eq_self_iff_scalars_in_product
 #print axioms PrimeFieldFactorization.map_eq_frobenius_orbit
@@ -1122,3 +1123,7 @@ import FactorizationAlgebra.BinaryCoefficientQuery
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.binaryQueryTick
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.binaryCoefficientInput
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.binaryCoefficientRun
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.rawQueryTick
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.rawDenseWords
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.rawBinaryInput
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.rawBinaryCoefficientRun
