@@ -33,3 +33,4 @@ import PrimeFieldFactorization.SetupFrontHitTape
 import PrimeFieldFactorization.SetupSearchTape
 import PrimeFieldFactorization.SetupInsertTape
 import PrimeFieldFactorization.ForwardPolynomialEncoder
+import PrimeFieldFactorization.BinaryCoefficientDirectives

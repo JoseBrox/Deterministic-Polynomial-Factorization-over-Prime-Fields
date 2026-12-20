@@ -3,6 +3,7 @@ import FactorizationAlgebra.ReducedAddTapeFieldLink
 import FactorizationAlgebra.PackedPolynomialCoefficient
 import FactorizationAlgebra.ConductorFixedScan
 import FactorizationAlgebra.ForwardPolynomialEncoderLink
+import FactorizationAlgebra.BinaryCoefficientQuery
 #print axioms PrimeFieldFactorization.pow_prime_eq_self_iff_scalar
 #print axioms PrimeFieldFactorization.pow_prime_eq_self_iff_scalars_in_product
 #print axioms PrimeFieldFactorization.map_eq_frobenius_orbit
@@ -1118,3 +1119,6 @@ import FactorizationAlgebra.ForwardPolynomialEncoderLink
 #print axioms PrimeFieldFactorization.RiemannRoch.terminalInfinityDivisor_degree_zero
 #print axioms PrimeFieldFactorization.RiemannRoch.terminalInfinityDivisor_moment
 #print axioms PrimeFieldFactorization.RiemannRoch.terminalInfinityDivisor_not_lambda
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.binaryQueryTick
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.binaryCoefficientInput
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.binaryCoefficientRun

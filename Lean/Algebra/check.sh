@@ -11,7 +11,7 @@ if [[ "$actual" != "Lean (version $expected,"* ]]; then
 fi
 
 # The field-value link also imports the independent, non-module tape package.
-lake build FactorizationAlgebra +FactorizationAlgebra.ReducedAddTapeFieldLink +FactorizationAlgebra.PackedPolynomialCoefficient +FactorizationAlgebra.ConductorFixedScan +FactorizationAlgebra.ForwardPolynomialEncoderLink
+lake build FactorizationAlgebra +FactorizationAlgebra.ReducedAddTapeFieldLink +FactorizationAlgebra.PackedPolynomialCoefficient +FactorizationAlgebra.ConductorFixedScan +FactorizationAlgebra.ForwardPolynomialEncoderLink +FactorizationAlgebra.BinaryCoefficientQuery
 lake env lean -t0 -DwarningAsError=true HermitePreparedSmoke.lean
 audit=$(mktemp)
 trap 'rm -f "$audit"' EXIT
