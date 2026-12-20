@@ -375,7 +375,7 @@ private theorem affineSupportPrincipalMatrix_mulVec {u v : ℕ}
   rfl
 
 omit [FiniteDimensional (RatFunc K) L] [IsGalois (RatFunc K) L] in
-private theorem affineSupportPrincipalMatrix_spans {u v : ℕ}
+theorem affineSupportPrincipalMatrix_spans {u v : ℕ}
     (f : Fin v → K) (hf : denseCertificatePolynomial f = F) (a : Fin q → Fin u → K)
     (x : R) :
     x ∈ Ideal.span {aval (denseAffineRawPolynomial a)} ↔
