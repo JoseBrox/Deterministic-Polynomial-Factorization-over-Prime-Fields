@@ -51,3 +51,4 @@ import PrimeFieldFactorization.MountedReciprocalReducer
 
 import PrimeFieldFactorization.FixedDivisorTape
 import PrimeFieldFactorization.ConductorEulerInit
+import PrimeFieldFactorization.SignedFixedContribution
