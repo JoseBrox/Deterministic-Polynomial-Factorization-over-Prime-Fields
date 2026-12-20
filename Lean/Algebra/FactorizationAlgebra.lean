@@ -174,3 +174,4 @@ public import FactorizationAlgebra.RetainedJointBinary
 public import FactorizationAlgebra.RetainedPreparedInitial
 public import FactorizationAlgebra.RetainedPrimeGeneration
 public import FactorizationAlgebra.RetainedPreparedMerge
+public import FactorizationAlgebra.RetainedCorrectedExponents
