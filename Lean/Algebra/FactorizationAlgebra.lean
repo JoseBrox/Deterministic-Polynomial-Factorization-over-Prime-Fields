@@ -173,3 +173,4 @@ public import FactorizationAlgebra.AffineJointMeet
 public import FactorizationAlgebra.RetainedJointBinary
 public import FactorizationAlgebra.RetainedPreparedInitial
 public import FactorizationAlgebra.RetainedPrimeGeneration
+public import FactorizationAlgebra.RetainedPreparedMerge
