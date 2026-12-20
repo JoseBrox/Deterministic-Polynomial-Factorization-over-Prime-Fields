@@ -42,3 +42,4 @@ import PrimeFieldFactorization.ReusableWorkspaceSeed
 import PrimeFieldFactorization.SetupPredicateStream
 import PrimeFieldFactorization.ConductorRemainderTape
 import PrimeFieldFactorization.CoefficientWorkspaceGrowth
+import PrimeFieldFactorization.ConductorGateTape
