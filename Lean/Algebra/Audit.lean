@@ -15,6 +15,7 @@ import FactorizationAlgebra.ConductorResidueIdeal
 import FactorizationAlgebra.ConductorPrincipalWords
 import FactorizationAlgebra.PaidPackedFieldProduct
 import FactorizationAlgebra.PaidReciprocalFieldProduct
+import FactorizationAlgebra.ToomUnsignedProduct
 import FactorizationAlgebra.ConductorIdealTrace
 import FactorizationAlgebra.ConductorIdealPower
 import FactorizationAlgebra.ConductorReducedForm
@@ -1768,3 +1769,21 @@ import FactorizationAlgebra.ConductorReducedForm
 #print axioms PrimeFieldFactorization.RiemannRoch.RetainedPrimeBinomialSuite.Authentic.toFibre
 #print axioms PrimeFieldFactorization.RiemannRoch.runRetainedJointFromBinomialTags
 #print axioms PrimeFieldFactorization.RiemannRoch.runRetainedJointFromBinomialTags_exact
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomScale_pos
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomScaledPolynomial
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomScaledWordExact
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomNormalizedWordExact
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomMaskedMagnitude
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomScaledWordMagnitude
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomLimbsValue
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomNodeValueFits
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomNodeWordSpec
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomSamplesLength
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomSampleValueFits
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomLayerAccumulatorFits
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomUnsignedNumeratorExact
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomUnsignedLayerExact
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomPaddedWidths
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomChargedLayer
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomPaddedRecurrence
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomArityPower
