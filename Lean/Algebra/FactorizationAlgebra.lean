@@ -192,3 +192,4 @@ public import FactorizationAlgebra.RetainedBranchCRT
 public import FactorizationAlgebra.RetainedFactorFreeJoint
 public import FactorizationAlgebra.RetainedFiniteNormLattice
 public import FactorizationAlgebra.RetainedFactorFreeSelected
+public import FactorizationAlgebra.RetainedMarkedNormGluing
