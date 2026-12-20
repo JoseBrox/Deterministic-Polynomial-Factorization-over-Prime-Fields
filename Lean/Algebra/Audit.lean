@@ -2418,3 +2418,12 @@ import FactorizationAlgebra.ConductorReducedForm
 #print axioms PrimeFieldFactorization.RiemannRoch.denseRegularMarked_exact
 #print axioms PrimeFieldFactorization.RiemannRoch.denseImmediateFactorFreeMasks_exact
 #print axioms PrimeFieldFactorization.RiemannRoch.denseImmediateFactorFreeSplit_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.denseYPoly_coeff
+#print axioms PrimeFieldFactorization.RiemannRoch.denseYPad_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.denseYRowsSame_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.denseYWeight_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.denseStripBranchY_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.denseYRegularize_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.denseYWeightedRegularize_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.finishDenseYBranch_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.callDenseFactorFreeSplit_exact

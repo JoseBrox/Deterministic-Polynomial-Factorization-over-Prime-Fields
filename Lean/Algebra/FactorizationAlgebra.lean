@@ -199,3 +199,4 @@ public import FactorizationAlgebra.RetainedDenseMaskGcd
 public import FactorizationAlgebra.RetainedReducedNormInfinity
 public import FactorizationAlgebra.RetainedCommonNormInfinity
 public import FactorizationAlgebra.RetainedDenseMarkPhase
+public import FactorizationAlgebra.RetainedDenseYStrip
