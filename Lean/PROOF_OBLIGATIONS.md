@@ -28,7 +28,7 @@ Keep IDs stable and attach a checked source when closing an item. Explain any sp
 | P18 | Sequential bit model | 3/6 |
 | P19 | Public uniform cost bound | 1/4 |
 | P20 | Conditional theorem | 0/2 |
-| **Total** | | **67/88** |
+| **Total** | | **69/88** |
 
 ## Checklist
 
