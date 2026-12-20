@@ -39,3 +39,4 @@ import PrimeFieldFactorization.CoefficientResultRecovery
 import PrimeFieldFactorization.SetupConductorCaller
 import PrimeFieldFactorization.LocalWorkspaceErase
 import PrimeFieldFactorization.ReusableWorkspaceSeed
+import PrimeFieldFactorization.SetupPredicateStream
