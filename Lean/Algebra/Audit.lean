@@ -1,4 +1,5 @@
 import FactorizationAlgebra
+import FactorizationAlgebra.MountedToomChildStack
 import FactorizationAlgebra.ConductorReferenceClock
 import FactorizationAlgebra.MountedToomFrameRecycle
 import FactorizationAlgebra.ConductorClassMultiply
@@ -2178,3 +2179,9 @@ import FactorizationAlgebra.ConductorReducedForm
 #print axioms PrimeFieldFactorization.RiemannRoch.normFiniteMatchedBasis
 #print axioms PrimeFieldFactorization.RiemannRoch.normFiniteSplitAct_matrix_of_marked
 #print axioms PrimeFieldFactorization.RiemannRoch.normFiniteChosen_matrix_of_marked
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomChildUnstackIdentity
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.beginToomChildPush
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.resumeToomChildPop
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomChildPushBudget
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomChildPopBudget
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomChildStack
