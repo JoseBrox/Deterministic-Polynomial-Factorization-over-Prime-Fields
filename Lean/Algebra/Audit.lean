@@ -1,4 +1,5 @@
 import FactorizationAlgebra
+import FactorizationAlgebra.ConductorPreparedSymbolClock
 import FactorizationAlgebra.ConductorTorsionPackets
 import FactorizationAlgebra.MountedToomStackLayer
 import FactorizationAlgebra.ConductorQuotientExponentTape
@@ -2348,3 +2349,5 @@ import FactorizationAlgebra.ConductorReducedForm
 #print axioms PrimeFieldFactorization.ConductorTorsionPackets.affineCorrection
 #print axioms PrimeFieldFactorization.ConductorTorsionPackets.affineCorrection_isSome_iff
 #print axioms PrimeFieldFactorization.ConductorTorsionPackets.affineCorrection_prepared
+#print axioms PrimeFieldFactorization.ConductorPreparedSymbolClock.Config.record_exact
+#print axioms PrimeFieldFactorization.ConductorPreparedSymbolClock.prepared_reference_clock

@@ -328,3 +328,5 @@ example : scan (fun n => decide (n = 5)) (List.range 4) = (none, 4) := by decide
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.ConductorQuotientExponentTape.mounted_quotient
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.ConductorQuotientExponentTape.conductor_exponent
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.ConductorQuotientExponentTape.prepared_scalar_symbol
+#print axioms PrimeFieldSetupLedger.PreparedSymbolClock.reference_prefix
+#print axioms PrimeFieldSetupLedger.PreparedSymbolClock.prepared_to_reply
