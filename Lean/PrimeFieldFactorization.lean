@@ -66,3 +66,4 @@ import PrimeFieldFactorization.SetupComputedBetaListSymbol
 import PrimeFieldFactorization.SetupRawBetaSymbol
 import PrimeFieldFactorization.ConductorUniformSignedIngress
 import PrimeFieldFactorization.ConductorLiveAccumulation
+import PrimeFieldFactorization.ConductorAffineIngress

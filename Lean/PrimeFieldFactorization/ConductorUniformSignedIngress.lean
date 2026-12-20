@@ -149,44 +149,56 @@ def zeroCore (n q : Nat) (tail : List Cell) : ConductorRemainderTape.State :=
 def field (w x : Nat) (neg : Bool) : List Token :=
   .sign neg :: ((canonicalBits w x).reverse.map .bit ++ [.endField])
 
-private theorem next {s z : State} (h : tick s=(z,[])) (n : Nat) :
-    execute tick (n+1) s=execute tick n z := by simp only [execute.eq_2,h,List.nil_append]
+/-- The arithmetic acquisition stops at the actual canonical output
+heads, before a chosen owner advances them. The original controller
+uses the same transitions and still drains them when requested. -/
+def stepping (pause : Bool) (s : State) : State × List Bool :=
+  match s with
+  | .emitted _ _ _ _ => if pause then (s,[]) else tick s
+  | _ => tick s
 
-private theorem load (bs : List Bool) (cP cR : List Token) (core : ConductorRemainderTape.State)
+@[simp] theorem stepping_false : stepping false = tick := by
+  funext s
+  cases s <;> rfl
+
+private theorem next {f : State → State × List Bool} {s z : State} (h : f s=(z,[])) (n : Nat) :
+    execute f (n+1) s=execute f n z := by simp only [execute.eq_2,h,List.nil_append]
+
+private theorem load (pause : Bool) (bs : List Bool) (cP cR : List Token) (core : ConductorRemainderTape.State)
     (h : WordHead) (mp : List Bool) (ruler : List Unit) (aux : Aux) :
-    execute tick bs.length (.load ⟨cP,bs.map .bit++cR⟩ core h ⟨mp,[]⟩ ruler aux) =
+    execute (stepping pause) bs.length (.load ⟨cP,bs.map .bit++cR⟩ core h ⟨mp,[]⟩ ruler aux) =
       (.load ⟨bs.reverse.map .bit++cP,cR⟩ core h ⟨bs.reverse++mp,[]⟩
         (List.replicate bs.length ()++ruler) aux,[]) := by
   induction bs generalizing cP mp ruler with
   | nil => rfl
   | cons b bs ih =>
-    have H : tick (.load ⟨cP,(b::bs).map .bit++cR⟩ core h ⟨mp,[]⟩ ruler aux) =
+    have H : stepping pause (.load ⟨cP,(b::bs).map .bit++cR⟩ core h ⟨mp,[]⟩ ruler aux) =
       (.load ⟨.bit b::cP,bs.map .bit++cR⟩ core h ⟨b::mp,[]⟩ (()::ruler) aux,[]) := rfl
     rw [List.length_cons,next H,ih]
     simp [List.reverse_cons,List.append_assoc,List.replicate_succ']
 
-private theorem rewind_input (bs : List Bool) (c : Cursor) (d : ConductorRemainderTape.State)
+private theorem rewind_input (pause : Bool) (bs : List Bool) (c : Cursor) (d : ConductorRemainderTape.State)
     (h : WordHead) (mp mr : List Bool) (aux : Aux) :
-    execute tick (bs.length+1) (.rewindInput c d h ⟨bs++mp,mr⟩ (List.replicate bs.length ()) aux) =
+    execute (stepping pause) (bs.length+1) (.rewindInput c d h ⟨bs++mp,mr⟩ (List.replicate bs.length ()) aux) =
       (.reducing c (.input h ⟨{d with input := bs.reverse++mr},mp,aux.qoutL,aux.qoutR⟩ aux.destL aux.destR),[]) := by
   induction bs generalizing mr with
   | nil => rfl
   | cons b bs ih =>
-    have H : tick (.rewindInput c d h ⟨(b::bs)++mp,mr⟩ (List.replicate (b::bs).length ()) aux) =
+    have H : stepping pause (.rewindInput c d h ⟨(b::bs)++mp,mr⟩ (List.replicate (b::bs).length ()) aux) =
       (.rewindInput c d h ⟨bs++mp,b::mr⟩ (List.replicate bs.length ()) aux,[]) := rfl
     rw [next H]
-    change execute tick (bs.length+1)
+    change execute (stepping pause) (bs.length+1)
       (.rewindInput c d h ⟨bs++mp,b::mr⟩ (List.replicate bs.length ()) aux) = _
     rw [ih]
     simp [List.reverse_cons,List.append_assoc]
 
-private theorem phase {A : Type} (f : A → A × List Bool) (wrap next : A → State)
+private theorem phase {A : Type} (f : A → A × List Bool) (g : State → State × List Bool) (wrap next : A → State)
     (done : A → Bool)
     (idle : ∀ a, done a=true → f a=(a,[]))
-    (go : ∀ a, done a=false → tick (wrap a)=(wrap (f a).1,[]))
-    (stop : ∀ a, done a=true → tick (wrap a)=(next a,[]))
+    (go : ∀ a, done a=false → g (wrap a)=(wrap (f a).1,[]))
+    (stop : ∀ a, done a=true → g (wrap a)=(next a,[]))
     (a z : A) (n : Nat) (H : (execute f n a).1=z) (Z : done z=true) :
-    ChargedSegment tick (wrap a) (next z) [] (n+1) := by
+    ChargedSegment g (wrap a) (next z) [] (n+1) := by
   induction n generalizing a with
   | zero =>
     change a=z at H
@@ -217,8 +229,8 @@ private def emits (c : Cursor) : Signed → State
   | .done d l r => .emitted c d l r
   | s => .reducing c s
 
-private theorem widen {a z : State} {m n : Nat} (H : ChargedSegment tick a z [] m) (N : m≤n) :
-    ChargedSegment tick a z [] n := by
+private theorem widen {g : State → State × List Bool} {a z : State} {m n : Nat}
+    (H : ChargedSegment g a z [] m) (N : m≤n) : ChargedSegment g a z [] n := by
   obtain ⟨j,hj,E⟩ := H
   exact ⟨j,Nat.le_trans hj N,E⟩
 
@@ -226,9 +238,9 @@ def loadCost (w : Nat) := 1+w+1+(w+1)
 def emitCost (n w : Nat) := loadCost w+(ConductorSignedCoefficientTape.cost n w+1)
 def reclaimCost (n : Nat) := 1+n+1+(Reset.cost n+1)
 
-private theorem load_field (n w q x : Nat) (neg : Bool) (tail : List Cell)
+private theorem load_field (pause : Bool) (n w q x : Nat) (neg : Bool) (tail : List Cell)
     (sp mp : List Bool) (aux : Aux) (past rest : List Token) :
-    ChargedSegment tick (.await ⟨past,field w x neg++rest⟩ (zeroCore n q tail) sp mp aux)
+    ChargedSegment (stepping pause) (.await ⟨past,field w x neg++rest⟩ (zeroCore n q tail) sp mp aux)
       (.reducing ⟨Token.endField::((canonicalBits w x).map .bit++Token.sign neg::past),rest⟩
         (.input ⟨sp,[neg]⟩ ⟨ConductorRemainderTape.start n w x q tail,mp,aux.qoutL,aux.qoutR⟩
           aux.destL aux.destR))
@@ -240,22 +252,22 @@ private theorem load_field (n w q x : Nat) (neg : Bool) (tail : List Cell)
   let ruler := List.replicate bs.length ()
   let fieldEnd : Cursor := ⟨bs.reverse.map .bit++Token.sign neg::past,Token.endField::rest⟩
   let c : Cursor := ⟨Token.endField::fieldEnd.past,rest⟩
-  have P : ChargedSegment tick (.await ⟨past,field w x neg++rest⟩ d sp mp aux)
+  have P : ChargedSegment (stepping pause) (.await ⟨past,field w x neg++rest⟩ d sp mp aux)
       (.load ⟨Token.sign neg::past,bs.map .bit++Token.endField::rest⟩ d h ⟨mp,[]⟩ [] aux) [] 1 :=
-    ⟨1,Nat.le_refl _,by simp [execute,tick,field,bs,h,List.append_assoc]⟩
+    ⟨1,Nat.le_refl _,by simp [execute,stepping,tick,field,bs,h,List.append_assoc]⟩
   have B : bs.length=w := by simp [bs,canonicalBits,encode_length]
-  have Q : ChargedSegment tick (.load ⟨Token.sign neg::past,bs.map .bit++Token.endField::rest⟩ d h ⟨mp,[]⟩ [] aux)
+  have Q : ChargedSegment (stepping pause) (.load ⟨Token.sign neg::past,bs.map .bit++Token.endField::rest⟩ d h ⟨mp,[]⟩ [] aux)
       (.load fieldEnd d h m ruler aux) [] w :=
-    ⟨w,Nat.le_refl _,by simpa only [B,List.append_nil,fieldEnd,m,ruler] using load bs (.sign neg::past) (.endField::rest) d h mp [] aux⟩
-  have R : ChargedSegment tick (.load fieldEnd d h m ruler aux) (.rewindInput c d h m ruler aux) [] 1 :=
+    ⟨w,Nat.le_refl _,by simpa only [B,List.append_nil,fieldEnd,m,ruler] using load pause bs (.sign neg::past) (.endField::rest) d h mp [] aux⟩
+  have R : ChargedSegment (stepping pause) (.load fieldEnd d h m ruler aux) (.rewindInput c d h m ruler aux) [] 1 :=
     ⟨1,Nat.le_refl _,rfl⟩
-  have T := rewind_input bs.reverse c d h mp [] aux
+  have T := rewind_input pause bs.reverse c d h mp [] aux
   have L : bs.reverse.length=w := by simpa using B
   rw [L,List.reverse_reverse,List.append_nil] at T
-  have finish : ChargedSegment tick (.rewindInput c d h m ruler aux)
+  have finish : ChargedSegment (stepping pause) (.rewindInput c d h m ruler aux)
       (.reducing c (.input h ⟨ConductorRemainderTape.start n w x q tail,mp,aux.qoutL,aux.qoutR⟩ aux.destL aux.destR))
       [] (w+1) := ⟨w+1,Nat.le_refl _,by
-        change execute tick (w+1) (.rewindInput c d h m ruler aux) =
+        change execute (stepping pause) (w+1) (.rewindInput c d h m ruler aux) =
           (.reducing c (.input h ⟨{d with input := bs},mp,aux.qoutL,aux.qoutR⟩ aux.destL aux.destR),[])
         simp only [ruler,B,m,bs,List.reverse_reverse] at T ⊢
         exact T⟩
@@ -265,6 +277,35 @@ private theorem load_field (n w q x : Nat) (neg : Bool) (tail : List Cell)
 Its magnitude is read from that genuine loader output, not host-mounted.
 At the boundary both actual canonical coefficient heads are available
 for the affine consumer. No later input cell has been read. -/
+theorem acquire_field (pause : Bool) (n w q x : Nat) (neg : Bool) (tail : List Cell)
+    (sp mp : List Bool) (aux : Aux) (past rest : List Token) (qfit : q<2^n) (xfit : x<2^w) (qp : 0<q) :
+    ∃ (out : List Bool) (rows : List Digit), out.length=w ∧ rows.length=n ∧ represented Digit.p rows=q ∧
+      ChargedSegment (stepping pause) (.await ⟨past,field w x neg++rest⟩ (zeroCore n q tail) sp mp aux)
+        (.emitted ⟨Token.endField::((canonicalBits w x).map .bit++Token.sign neg::past),rest⟩
+          ⟨⟨neg::sp,[]⟩,⟨⟨.done (classify (x%q)),[],[.start],rows.map .raw++ .stop::tail⟩,
+            canonicalBits w x++mp,out.reverse++aux.qoutL,out.reverse++aux.qoutR⟩⟩
+          ⟨aux.destL,canonicalBits n (ConductorSignedCoefficientTape.value q x neg)⟩
+          ⟨aux.destR,canonicalBits n (ConductorSignedCoefficientTape.value q x neg)⟩)
+        [] (emitCost n w) := by
+  have P := load_field pause n w q x neg tail sp mp aux past rest
+  let c : Cursor := ⟨Token.endField::((canonicalBits w x).map .bit++Token.sign neg::past),rest⟩
+  let a : Signed := .input ⟨sp,[neg]⟩ ⟨ConductorRemainderTape.start n w x q tail,mp,aux.qoutL,aux.qoutR⟩ aux.destL aux.destR
+  obtain ⟨out,rows,L,W,Q,_,k,hk,E⟩ := ConductorSignedCoefficientTape.mounted_at n w q x neg tail sp []
+    mp aux.qoutL aux.qoutR aux.destL aux.destR qfit xfit qp
+  let d : ConductorSignedCoefficientTape.Retained :=
+    ⟨⟨neg::sp,[]⟩,⟨⟨.done (classify (x%q)),[],[.start],rows.map .raw++ .stop::tail⟩,
+      canonicalBits w x++mp,out.reverse++aux.qoutL,out.reverse++aux.qoutR⟩⟩
+  let lv : WordHead := ⟨aux.destL,canonicalBits n (ConductorSignedCoefficientTape.value q x neg)⟩
+  let rv : WordHead := ⟨aux.destR,canonicalBits n (ConductorSignedCoefficientTape.value q x neg)⟩
+  have S := phase ConductorSignedCoefficientTape.tick (stepping pause) (.reducing c ·) (emits c) isSignedDone
+    (by intro a H; cases a <;> first | rfl | cases H)
+    (by intro a H; cases a <;> first | rfl | cases H)
+    (by intro a H; cases a <;> first | rfl | cases H)
+    a (.done d lv rv) k (congrArg Prod.fst E) rfl
+  have T : ChargedSegment (stepping pause) (.reducing c a) (.emitted c d lv rv) []
+      (ConductorSignedCoefficientTape.cost n w+1) := widen S (by omega)
+  exact ⟨out,rows,L,W,Q,P.join T⟩
+
 theorem emit_field (n w q x : Nat) (neg : Bool) (tail : List Cell)
     (sp mp : List Bool) (aux : Aux) (past rest : List Token) (qfit : q<2^n) (xfit : x<2^w) (qp : 0<q) :
     ∃ (out : List Bool) (rows : List Digit), out.length=w ∧ rows.length=n ∧ represented Digit.p rows=q ∧
@@ -275,24 +316,7 @@ theorem emit_field (n w q x : Nat) (neg : Bool) (tail : List Cell)
           ⟨aux.destL,canonicalBits n (ConductorSignedCoefficientTape.value q x neg)⟩
           ⟨aux.destR,canonicalBits n (ConductorSignedCoefficientTape.value q x neg)⟩)
         [] (emitCost n w) := by
-  have P := load_field n w q x neg tail sp mp aux past rest
-  let c : Cursor := ⟨Token.endField::((canonicalBits w x).map .bit++Token.sign neg::past),rest⟩
-  let a : Signed := .input ⟨sp,[neg]⟩ ⟨ConductorRemainderTape.start n w x q tail,mp,aux.qoutL,aux.qoutR⟩ aux.destL aux.destR
-  obtain ⟨out,rows,L,W,Q,_,k,hk,E⟩ := ConductorSignedCoefficientTape.mounted_at n w q x neg tail sp []
-    mp aux.qoutL aux.qoutR aux.destL aux.destR qfit xfit qp
-  let d : ConductorSignedCoefficientTape.Retained :=
-    ⟨⟨neg::sp,[]⟩,⟨⟨.done (classify (x%q)),[],[.start],rows.map .raw++ .stop::tail⟩,
-      canonicalBits w x++mp,out.reverse++aux.qoutL,out.reverse++aux.qoutR⟩⟩
-  let lv : WordHead := ⟨aux.destL,canonicalBits n (ConductorSignedCoefficientTape.value q x neg)⟩
-  let rv : WordHead := ⟨aux.destR,canonicalBits n (ConductorSignedCoefficientTape.value q x neg)⟩
-  have S := phase ConductorSignedCoefficientTape.tick (.reducing c ·) (emits c) isSignedDone
-    (by intro a H; cases a <;> first | rfl | cases H)
-    (by intro a H; cases a <;> first | rfl | cases H)
-    (by intro a H; cases a <;> first | rfl | cases H)
-    a (.done d lv rv) k (congrArg Prod.fst E) rfl
-  have T : ChargedSegment tick (.reducing c a) (.emitted c d lv rv) []
-      (ConductorSignedCoefficientTape.cost n w+1) := widen S (by omega)
-  exact ⟨out,rows,L,W,Q,P.join T⟩
+  simpa only [stepping_false] using acquire_field false n w q x neg tail sp mp aux past rest qfit xfit qp
 
 private theorem drain_run (d : ConductorSignedCoefficientTape.Retained) (c : Cursor)
     (xs ys lp rp : List Bool) (H : xs.length=ys.length) :
@@ -343,7 +367,7 @@ theorem reclaim (n q : Nat) (rows : List Digit) (tail : List Cell)
   have G : ChargedSegment tick (.drain c d ⟨lp,[]⟩ ⟨rp,[]⟩) (.reset c s sign.past mp aux) [] 1 :=
     ⟨1,Nat.le_refl _,rfl⟩
   have B := Reset.reuse n q rows tail W Q
-  have F := phase Reset.tick (fun d => .reset c d sign.past mp aux) (release c sign.past mp aux) resetDone
+  have F := phase Reset.tick tick (fun d => .reset c d sign.past mp aux) (release c sign.past mp aux) resetDone
     (by intro a H; simp [Reset.tick,of_decide_eq_true H])
     (by intro a H; cases a with | mk m l r => cases m <;> first | rfl | simp [resetDone] at H)
     (by intro a H; rcases a with ⟨m,l,r⟩; cases m <;> first | rfl | simp [resetDone] at H)
