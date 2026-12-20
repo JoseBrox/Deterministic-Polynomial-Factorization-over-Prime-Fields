@@ -189,3 +189,5 @@ public import FactorizationAlgebra.RetainedRamifiedOrder
 public import FactorizationAlgebra.RetainedBranchNormalization
 public import FactorizationAlgebra.RetainedFactorFreeFinite
 public import FactorizationAlgebra.RetainedBranchCRT
+public import FactorizationAlgebra.RetainedFactorFreeJoint
+public import FactorizationAlgebra.RetainedFiniteNormLattice

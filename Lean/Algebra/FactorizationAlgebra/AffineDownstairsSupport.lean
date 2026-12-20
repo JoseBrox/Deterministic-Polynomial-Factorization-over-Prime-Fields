@@ -349,7 +349,7 @@ local notation "basis" => affineMonomialBasis (F := F) D.zeta hz hq hF
 local notation "aval" => affinePresentationValue (F := F) D.zeta hz hq hF
 
 omit [FiniteDimensional (RatFunc K) L] [IsGalois (RatFunc K) L] in
-private theorem affineSupportPrincipalMatrix_mulVec {u v : ℕ}
+theorem affineSupportPrincipalMatrix_mulVec {u v : ℕ}
     (f : Fin v → K) (hf : denseCertificatePolynomial f = F) (a : Fin q → Fin u → K)
     (z : Fin q → A) :
     (Matrix.of fun i j => denseCertificatePolynomial (affineSupportPrincipalMatrix f a i j)) *ᵥ z =
