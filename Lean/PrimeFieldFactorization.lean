@@ -27,3 +27,5 @@ import PrimeFieldFactorization.TwoConvolutionTerms
 import PrimeFieldFactorization.TwoConvolutionHandoff
 
 import PrimeFieldFactorization.PrimarySetupLedger
+
+import PrimeFieldFactorization.SetupFrontHitTape
