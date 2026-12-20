@@ -181,3 +181,4 @@ public import FactorizationAlgebra.RetainedPostNormLift
 public import FactorizationAlgebra.BoundedNormRelation
 public import FactorizationAlgebra.RetainedPrimeBinomialFibre
 public import FactorizationAlgebra.RetainedResidueRoot
+public import FactorizationAlgebra.RetainedNormN4

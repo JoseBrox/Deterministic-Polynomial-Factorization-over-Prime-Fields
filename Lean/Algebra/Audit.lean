@@ -1,4 +1,5 @@
 import FactorizationAlgebra
+import FactorizationAlgebra.ConductorReducedEnum
 import FactorizationAlgebra.MountedToomNormalization
 import FactorizationAlgebra.ReducedAddTapeFieldLink
 import FactorizationAlgebra.PackedPolynomialCoefficient
@@ -1804,3 +1805,33 @@ import FactorizationAlgebra.ConductorReducedForm
 #print axioms PrimeFieldFactorization.RiemannRoch.RetainedResidueSlot.compile_valid
 #print axioms PrimeFieldFactorization.RiemannRoch.RetainedResidueSuite.Authentic.toBinomial
 #print axioms PrimeFieldFactorization.RiemannRoch.runRetainedJointFromResidueData_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.n4Power_imageLine
+#print axioms PrimeFieldFactorization.RiemannRoch.n4Twist
+#print axioms PrimeFieldFactorization.RiemannRoch.n4Twist_succ
+#print axioms PrimeFieldFactorization.RiemannRoch.n4Twist_ne_zero
+#print axioms PrimeFieldFactorization.RiemannRoch.n4SplitAct
+#print axioms PrimeFieldFactorization.RiemannRoch.n4SplitAct_apply
+#print axioms PrimeFieldFactorization.RiemannRoch.n4WrapRead
+#print axioms PrimeFieldFactorization.RiemannRoch.n4WrapRead_of_power
+#print axioms PrimeFieldFactorization.RiemannRoch.n4Boundary_charpoly
+#print axioms PrimeFieldFactorization.RiemannRoch.n4Cover_card
+#print axioms PrimeFieldFactorization.RiemannRoch.n4Cover_order
+#print axioms PrimeFieldFactorization.RiemannRoch.solveBoundedNormN4
+#print axioms PrimeFieldFactorization.RiemannRoch.solveBoundedNormN4_of_returned
+#print axioms PrimeFieldFactorization.ConductorReducedEnum.leading
+#print axioms PrimeFieldFactorization.ConductorReducedEnum.candidate
+#print axioms PrimeFieldFactorization.ConductorReducedEnum.row
+#print axioms PrimeFieldFactorization.ConductorReducedEnum.candidates
+#print axioms PrimeFieldFactorization.ConductorReducedEnum.enumerate
+#print axioms PrimeFieldFactorization.ConductorReducedEnum.mem_leading
+#print axioms PrimeFieldFactorization.ConductorReducedEnum.candidate_reconstructs
+#print axioms PrimeFieldFactorization.ConductorReducedEnum.mem_enumerate
+#print axioms PrimeFieldFactorization.ConductorReducedEnum.candidate_injective
+#print axioms PrimeFieldFactorization.ConductorReducedEnum.row_nodup
+#print axioms PrimeFieldFactorization.ConductorReducedEnum.row_leading
+#print axioms PrimeFieldFactorization.ConductorReducedEnum.candidates_nodup
+#print axioms PrimeFieldFactorization.ConductorReducedEnum.enumerate_nodup
+#print axioms PrimeFieldFactorization.ConductorReducedEnum.basisRows
+#print axioms PrimeFieldFactorization.ConductorReducedEnum.mem_basisRows
+#print axioms PrimeFieldFactorization.ConductorReducedEnum.basisRows_nodup
+#print axioms PrimeFieldFactorization.ConductorReducedEnum.basisRows_certified
