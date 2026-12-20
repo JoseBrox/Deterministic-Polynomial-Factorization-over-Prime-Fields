@@ -163,3 +163,4 @@ public import FactorizationAlgebra.RetainedMarkedPullback
 public import FactorizationAlgebra.ConductorCMOrder
 public import FactorizationAlgebra.HermiteShiftedApproximant
 public import FactorizationAlgebra.AffineUnramifiedFiber
+public import FactorizationAlgebra.AffinePrimeTriangular
