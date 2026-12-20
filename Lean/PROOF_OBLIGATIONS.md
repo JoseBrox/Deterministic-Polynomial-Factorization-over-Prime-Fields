@@ -1,6 +1,6 @@
 # Lean proof obligations
 
-**Baseline: 69/88 scoped obligations checked; 11/20 full [blueprint pieces](BLUEPRINT.md) closed.**
+**Baseline: 70/88 scoped obligations checked; 11/20 full [blueprint pieces](BLUEPRINT.md) closed.**
 
 This is a fixed checklist for the conditional theorem, not a forecast of the number of named Lean lemmas. One obligation can take one lemma or many, and several obligations can share a lemma. A check mark means that the stated subclaim is kernel-checked at [the baseline source revision](https://github.com/JoseBrox/Deterministic-Polynomial-Factorization-over-Prime-Fields/commit/959fc27a256c4197521f8b202074b3631831be11), including its stated inputs; it is not an implicit proof of remaining inputs. A1/A2/A3 remain named hypotheses, not entries counted as completed. Dense execution and bit costs are tracked separately from semantic correctness. The two build-and-audit scripts at the baseline report 586 declarations; declarations and audit counts are not used in this denominator.
 
@@ -23,12 +23,12 @@ Keep IDs stable and attach a checked source when closing an item. Explain any sp
 | P13 | Marked solver and labels | 5/8 |
 | P14 | Forced separation and split | 5/5 |
 | P15 | Prime-field descent | 2/4 |
-| P16 | Auxiliary witnesses | 5/10 |
+| P16 | Auxiliary witnesses | 6/10 |
 | P17 | Output and termination | 4/4 |
 | P18 | Sequential bit model | 3/6 |
 | P19 | Public uniform cost bound | 1/4 |
 | P20 | Conditional theorem | 0/2 |
-| **Total** | | **69/88** |
+| **Total** | | **70/88** |
 
 ## Checklist
 
@@ -149,7 +149,7 @@ Keep IDs stable and attach a checked source when closing an item. Explain any sp
 - [ ] P16.06 State and use uniform integer cutoffs separately for rational GRH and CM ERH witnesses.
 - [ ] P16.07 Construct/authenticate the cyclotomic input and exact valuation dispatch, including the remaining higher-valuation route.
 - [ ] P16.08 Choose and retain the authentic CM prime/ideal sites and prepare each fixed beta with its actual reductions.
-- [ ] P16.09 Verify the calibration and affine-conductor controller and its candidate record production.
+- [x] P16.09 Verify the calibration and affine-conductor controller and its candidate record production. The [bounded reference controller](Algebra/FactorizationAlgebra/ConductorBetaFirst.lean) constructs the actual affine base and basis words, excludes their norm supports, and proves soundness and conditional completion for the same returned calibrated sites and fresh separator. Analytic witness existence and bit costs remain separate.
 - [ ] P16.10 Connect the represented arithmetic and selected-prime finishing to the required sequential bit tariff.
 
 ### P17: Output and termination
