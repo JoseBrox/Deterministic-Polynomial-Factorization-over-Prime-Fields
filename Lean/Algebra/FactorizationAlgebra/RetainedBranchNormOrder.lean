@@ -438,6 +438,13 @@ private theorem branchNorm_action_repr (hf : fₜ ≠ 0) (r : Lₜ)
   · rw [ite_eq_right h,ite_eq_right h,Algebra.smul_def,branchLocalPowerBasis_apply,map_div₀]
     ring
 
+theorem branchNorm_action_repr_exact (hf : fₜ ≠ 0) (r : Lₜ)
+    (c : Fin q → CoverFunctionField F q) (j : Fin q) :
+    (∑ b : Fin q, (branchCoverMap F q t (c b) * n4Twist τ r b.val) * (τ^b.val) ((pb) j)) =
+      ∑ s : Fin q, (if s.val ≤ j.val then branchNorm_weightColumn F q t ζ hz r c s j
+        else branchNorm_weightColumn F q t ζ hz r c s j / fₜ) • (pb) (n2MonomialRow s j) :=
+  branchNorm_action_repr F q t ζ hz hf r c j
+
 /-- The selected normalized cyclic action preserves the exact
 norm-order lattice if regular unwrapped entries and regular wrap
 quotients are verified. No global proof-side frame occurs here. -/

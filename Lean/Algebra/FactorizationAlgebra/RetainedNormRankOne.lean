@@ -415,7 +415,7 @@ theorem normRankOne_gauge_order (E E₀ : V) (a : Lˣ)
 nonzero image vector, in particular the all-sheet vector used by
 the published boundary. The row functional is the same normalized
 trace retraction, and its dot product with the image is one. -/
-theorem normRankOne_gauge_section (E E₀ : V) (a : Lˣ)
+theorem normRankOne_gauge_section_withTrace (E E₀ : V) (a : Lˣ)
     (hN0 : E = divisor a + (E₀ - deck E₀))
     (hs : F.Separable) (hsplit : F.Splits) (hq : ((n+1 : ℕ) : K) ≠ 0) (hn : 0 < n)
     (v : J → K) (hv : v ≠ 0) :
@@ -424,6 +424,8 @@ theorem normRankOne_gauge_section (E E₀ : V) (a : Lˣ)
       (∀ p : P, -E₀ (.inl p) ≤ ord (s : L) p) ∧
       (∀ p : P, E₀ (.inl p) - (n : ℤ)*actualBranchDivisor (q := (n+1)) D.monic hs (.inl p) ≤
         ord (t : L) p) ∧
+      (∀ x : L, (x = 0 ∨ ∀ p : P, -E₀ (.inl p) ≤ ord x p) →
+        ∃ f : Ap, algebraMap Ap Kb f = Algebra.trace Kb L ((t : L)*x)) ∧
       let S := fun j : J => normInfinityScaled D (fun r => E₀ (.inr r)) (s : L) m j
       let U := fun j : J => normInfinityScaled D (fun r => -E₀ (.inr r)) (t : L) (-m) j
       let g := normGaugeDiagonal D E E₀ a
@@ -439,7 +441,7 @@ theorem normRankOne_gauge_section (E E₀ : V) (a : Lˣ)
     have H := congrFun he j
     change v j / (g j).coeff 0 = 0 at H
     exact (div_eq_zero_iff.mp H).resolve_right (normRankOne_gauge_order D E E₀ a hN0 j).2.2.2.2
-  obtain ⟨m,s,t,hp,hsf,htf,_,hi⟩ := normRankOne_section D E₀ hs hsplit hq hn w hw
+  obtain ⟨m,s,t,hp,hsf,htf,htr,hi⟩ := normRankOne_section D E₀ hs hsplit hq hn w hw
   let S := fun j : J => normInfinityScaled D (fun r => E₀ (.inr r)) (s : L) m j
   let U := fun j : J => normInfinityScaled D (fun r => -E₀ (.inr r)) (t : L) (-m) j
   have hres (j : J) : (g j * S j).coeff 0 = v j := by
@@ -447,7 +449,7 @@ theorem normRankOne_gauge_section (E E₀ : V) (a : Lˣ)
     rw [normRankOne_coeff _ _ hg.2.2.1 (hi j).1,show (S j).coeff 0 = w j from (hi j).2.1]
     change (g j).coeff 0 * (v j / (g j).coeff 0) = v j
     field_simp [show (g j).coeff 0 ≠ 0 from hg.2.2.2.2]
-  refine ⟨m,s,t,hp,hsf,htf,?_,?_⟩
+  refine ⟨m,s,t,hp,hsf,htf,htr,?_,?_⟩
   · intro j
     exact ⟨(hi j).1,(hi j).2.2,hres j,
       Subring.mul_mem _ (normRankOne_gauge_order D E E₀ a hN0 j).2.2.2.1 (hi j).2.2⟩
@@ -477,6 +479,30 @@ theorem normRankOne_gauge_section (E E₀ : V) (a : Lˣ)
       _ = 1 := by
         rw [← normSlope_sheet_trace D,hp,map_one]
         simp
+
+
+/-- In the actual G-only gauge the geometric section admits every
+nonzero image vector, in particular the all-sheet vector used by
+the published boundary. The row functional is the same normalized
+trace retraction, and its dot product with the image is one. -/
+theorem normRankOne_gauge_section (E E₀ : V) (a : Lˣ)
+    (hN0 : E = divisor a + (E₀ - deck E₀))
+    (hs : F.Separable) (hsplit : F.Splits) (hq : ((n+1 : ℕ) : K) ≠ 0) (hn : 0 < n)
+    (v : J → K) (hv : v ≠ 0) :
+    ∃ (m : ℤ) (s t : Lˣ),
+      Algebra.trace Kb L ((s : L)*t) = 1 ∧
+      (∀ p : P, -E₀ (.inl p) ≤ ord (s : L) p) ∧
+      (∀ p : P, E₀ (.inl p) - (n : ℤ)*actualBranchDivisor (q := (n+1)) D.monic hs (.inl p) ≤
+        ord (t : L) p) ∧
+      let S := fun j : J => normInfinityScaled D (fun r => E₀ (.inr r)) (s : L) m j
+      let U := fun j : J => normInfinityScaled D (fun r => -E₀ (.inr r)) (t : L) (-m) j
+      let g := normGaugeDiagonal D E E₀ a
+      (∀ j, S j ∈ branchNormRegular ∧ U j ∈ branchNormRegular ∧
+        (g j * S j).coeff 0 = v j ∧ (g j)⁻¹ * U j ∈ branchNormRegular) ∧
+      ∑ j : J, v j * ((g j)⁻¹ * U j).coeff 0 = 1 := by
+  obtain ⟨m,s,t,ht,hsf,htf,_,hi,hfix⟩ :=
+    normRankOne_gauge_section_withTrace D E E₀ a hN0 hs hsplit hq hn v hv
+  exact ⟨m,s,t,ht,hsf,htf,hi,hfix⟩
 
 
 end

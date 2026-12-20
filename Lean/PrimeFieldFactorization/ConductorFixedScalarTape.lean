@@ -218,17 +218,46 @@ private theorem more {a b : State} {n m : Nat} (H : ChargedSegment tick a b [] n
 def cost (n : Nat) (bs : List Bool) :=
   1+(affineCost n+1)+(affineCost n+1)+(powerBudget n bs+1)+(powerBudget n bs+1)
 
+/-- Actual halted powering layout. Its companion need not be zero;
+all three physical roles, the live modulus and scratch anchor remain. -/
+def ReadyPower (s : Snap) (n q : Nat) : Prop :=
+  ∃ (r : TapeRoles) (a x : Nat) (pa py po pm seen : List Bool), a<q ∧ x<q ∧
+    s.frame=cycleFrameAt r n a x q pa py po pm seen [] ∧ s.exponent.rest=[]
+
+/-- The arithmetic accepts an arbitrary reduced companion; a fresh
+zero companion is therefore not a precondition for reusing a bank. -/
+theorem mounted_power_ready (r : TapeRoles) (n q x y : Nat)
+    (pa py po pm seen ep bs : List Bool) (base : WordHead) (B : base.rest=canonicalBits n y)
+    (hq : q<2^n) (qbig : 1<q) (hx : x<q) (hy : y<q) :
+    ∃ (s : Snap) (out : List Bool), ReadyPower s n q ∧
+      s.word.rest=canonicalBits n (y^(exponentFold bs 0)%q) ∧ s.base=base ∧ s.exponent=⟨bs.reverse++ep,[]⟩ ∧
+      ChargedSegment powerTick (.scan (cycleFrameAt r n 1 x q pa py po pm seen []) base ⟨ep,bs⟩)
+        (.done s.frame s.base s.exponent) out (powerBudget n bs) := by
+  have W : base=⟨base.past,canonicalBits n y⟩ := by cases base; simp_all
+  obtain ⟨z,u,p₀,p₁,p₂,se,o,hu,E⟩ := ResultReissue.mounted_power r n 1 x q y
+    pa py po pm seen base.past ep bs hq qbig hx hy
+  have V : ResultReissue.valueFold q y bs 1=y^(exponentFold bs 0)%q := by
+    have H : y^0%q=1 := by rw [Nat.pow_zero,Nat.mod_eq_of_lt qbig]
+    rw [← H,ResultReissue.valueFold_pow]
+  rw [V,← W] at E
+  let a := y^(exponentFold bs 0)%q
+  let s : Snap := ⟨cycleFrameAt z n a u q p₀ p₁ p₂ pm se [],base,⟨bs.reverse++ep,[]⟩⟩
+  have R : ReadyPower s n q := ⟨z,a,u,p₀,p₁,p₂,pm,se,Nat.mod_lt _ (by omega),hu,rfl,rfl⟩
+  refine ⟨s,o,R,?_,rfl,rfl,E⟩
+  simp only [s,a,ConductorScalarSymbolTape.Snap.word,cycleFrameAt,select_issue,← eqX]
+
 /-- Complete exact fixed-packet kernel. The sign physically selects
 orientation, both affine values are genuine live outputs, and both
 powers use those heads as their bases. The terminal heads themselves
 are canonical words, with arbitrary unchanged physical left prefixes. -/
-theorem signed_packet (l r : Lane) (n q a b x y : Nat) (neg : Bool) (bs : List Bool)
+theorem signed_packet_ready (l r : Lane) (n q a b x y : Nat) (neg : Bool) (bs : List Bool)
     (hq : q<2^n) (qbig : 1<q) (ha : a<q) (hb : b<q) (hx : x<q) (hy : y<q) :
     let x' := if neg then y else x
     let y' := if neg then x else y
     let X := ((a+x'*b)%q)^(exponentFold bs 0)%q
     let Y := ((a+y'*b)%q)^(exponentFold bs 0)%q
     ∃ save L R, L.word.rest=canonicalBits n X ∧ R.word.rest=canonicalBits n Y ∧
+      ReadyPower L n q ∧ ReadyPower R n q ∧
       ChargedSegment tick (mounted l r n q a b x y neg bs) (.done save L R) [] (cost n bs) := by
   let lx := if neg then y else x
   let rx := if neg then x else y
@@ -264,24 +293,10 @@ theorem signed_packet (l r : Lane) (n q a b x y : Nat) (neg : Bool) (bs : List B
   let B := (a+rx*b)%q
   let pu := l.power
   let pv := r.power
-  obtain ⟨fl,_,lw,lv,HL⟩ := ResultReissue.square_and_multiply pu.role n q A
-    pu.pa pu.py pu.po pu.pm pu.seen (affineSlot al).past pu.ep bs hq qbig (Nat.mod_lt _ (by omega))
-  obtain ⟨fr,_,rw,rv,HR⟩ := ResultReissue.square_and_multiply pv.role n q B
-    pv.pa pv.py pv.po pv.pm pv.seen (affineSlot ar).past pv.ep bs hq qbig (Nat.mod_lt _ (by omega))
-  let sl : Snap := ⟨fl,affineSlot al,⟨bs.reverse++pu.ep,[]⟩⟩
-  let sr : Snap := ⟨fr,affineSlot ar,⟨bs.reverse++pv.ep,[]⟩⟩
-  have El : affineSlot al=⟨(affineSlot al).past,canonicalBits n A⟩ := by
-    cases t : affineSlot al with
-    | mk p z =>
-      rw [t] at alHead
-      exact congrArg (WordHead.mk p) alHead
-  have Er : affineSlot ar=⟨(affineSlot ar).past,canonicalBits n B⟩ := by
-    cases t : affineSlot ar with
-    | mk p z =>
-      rw [t] at arHead
-      exact congrArg (WordHead.mk p) arHead
-  rw [← El] at HL
-  rw [← Er] at HR
+  obtain ⟨sl,_,slReady,wl,_,_,HL⟩ := mounted_power_ready pu.role n q 0 A pu.pa pu.py pu.po pu.pm pu.seen
+    pu.ep bs (affineSlot al) alHead hq qbig (by omega) (Nat.mod_lt _ (by omega))
+  obtain ⟨sr,_,srReady,wr,_,_,HR⟩ := mounted_power_ready pv.role n q 0 B pv.pa pv.py pv.po pv.pm pv.seen
+    pv.ep bs (affineSlot ar) arHead hq qbig (by omega) (Nat.mod_lt _ (by omega))
   obtain ⟨i',hi',F⟩ := HL
   obtain ⟨j',hj',G⟩ := HR
   have U := phase powerTick (.powerL sav · pr) (nextPowerL sav pr) endedPow
@@ -298,18 +313,18 @@ theorem signed_packet (l r : Lane) (n q a b x y : Nat) (neg : Bool) (bs : List B
     more U (by omega)
   have V' : ChargedSegment tick (.powerR sav sl pr) (.done sav sl sr) [] (powerBudget n bs+1) :=
     more V (by omega)
-  have wl : sl.word.rest=canonicalBits n (A^(exponentFold bs 0)%q) := by
-    apply sameBits
-    · rw [show (canonicalBits n (A^(exponentFold bs 0)%q)).length=n by simp [canonicalBits,encode_length]]
-      exact lw
-    · exact lv.trans (canonical_val _ _ (Nat.lt_trans (Nat.mod_lt _ (by omega)) hq)).symm
-  have wr : sr.word.rest=canonicalBits n (B^(exponentFold bs 0)%q) := by
-    apply sameBits
-    · rw [show (canonicalBits n (B^(exponentFold bs 0)%q)).length=n by simp [canonicalBits,encode_length]]
-      exact rw
-    · exact rv.trans (canonical_val _ _ (Nat.lt_trans (Nat.mod_lt _ (by omega)) hq)).symm
-  exact ⟨sav,sl,sr,wl,wr,((((C.join L').join R').join U').join V')⟩
+  exact ⟨sav,sl,sr,wl,wr,slReady,srReady,((((C.join L').join R').join U').join V')⟩
 
+theorem signed_packet (l r : Lane) (n q a b x y : Nat) (neg : Bool) (bs : List Bool)
+    (hq : q<2^n) (qbig : 1<q) (ha : a<q) (hb : b<q) (hx : x<q) (hy : y<q) :
+    let x' := if neg then y else x
+    let y' := if neg then x else y
+    let X := ((a+x'*b)%q)^(exponentFold bs 0)%q
+    let Y := ((a+y'*b)%q)^(exponentFold bs 0)%q
+    ∃ save L R, L.word.rest=canonicalBits n X ∧ R.word.rest=canonicalBits n Y ∧
+      ChargedSegment tick (mounted l r n q a b x y neg bs) (.done save L R) [] (cost n bs) := by
+  obtain ⟨s,u,v,U,V,_,_,E⟩ := signed_packet_ready l r n q a b x y neg bs hq qbig ha hb hx hy
+  exact ⟨s,u,v,U,V,E⟩
 
 /-- The selected product bank comes with a real zero accumulator and
 modulus. Its two other operand ports begin blank; no operand tape is
