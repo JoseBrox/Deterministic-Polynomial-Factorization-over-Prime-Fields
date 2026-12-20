@@ -111,7 +111,7 @@ def affineModularKernelHit {n : ℕ} (M : Matrix (Fin n) (Fin n) K) (j : Fin n) 
         (List.finRange (n-out.pivots)).any (fun i => decide (out.nativeColumn i j ≠ 0))
   else false
 
-private theorem affineModular_native_mem {n : ℕ} (A : Matrix (Fin n) (Fin n) K)
+theorem affineModular_native_mem {n : ℕ} (A : Matrix (Fin n) (Fin n) K)
     (hn : 0 < n) (out : FirstPassKernel K n) (ok : buildFirstPassKernel A hn = some out)
     (j : Fin (n-out.pivots)) : A.mulVec (out.nativeColumn j) = 0 := by
   have hz : A.mulVec (0 : Fin n → K) = 0 := by simp
@@ -187,7 +187,7 @@ def affineModularEntry {q m n w d t s : ℕ}
   | .inr (.inr _) => -denseCertificateRead (N i) k
 
 omit [DecidableEq K] in
-private theorem affineModularEntry_coeff {q m n w d t s : ℕ}
+theorem affineModularEntry_coeff {q m n w d t s : ℕ}
     (G : Fin q → Fin m → Fin w → K) (N : Fin q → Fin n → K)
     (c : Fin s → K) (x : AffineModularVars m q d t → K) (i : Fin q) (k : ℕ) :
     (∑ j, affineModularEntry G N c i k j * x j) =
@@ -211,7 +211,7 @@ private theorem affineModularEntry_coeff {q m n w d t s : ℕ}
   ring
 
 omit [DecidableEq K] in
-private theorem affineModularEntry_zero_above {q m n w d t s : ℕ}
+theorem affineModularEntry_zero_above {q m n w d t s : ℕ}
     (G : Fin q → Fin m → Fin w → K) (N : Fin q → Fin n → K) (c : Fin s → K)
     (i : Fin q) (k : ℕ) (hk : w+d+n+(s+t)+1 ≤ k)
     (j : AffineModularVars m q d t) : affineModularEntry G N c i k j = 0 := by
