@@ -63,3 +63,4 @@ import PrimeFieldFactorization.ConductorQuotientExponentTape
 import PrimeFieldFactorization.SetupPreparedSymbolClock
 import PrimeFieldFactorization.SetupComputedBetaSymbol
 import PrimeFieldFactorization.SetupComputedBetaListSymbol
+import PrimeFieldFactorization.SetupRawBetaSymbol

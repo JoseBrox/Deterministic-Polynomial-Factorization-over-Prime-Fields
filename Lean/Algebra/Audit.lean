@@ -1,4 +1,5 @@
 import FactorizationAlgebra
+import FactorizationAlgebra.ConductorRawBetaSymbol
 import FactorizationAlgebra.ConductorObservations
 import FactorizationAlgebra.ConductorComputedBetaListSymbol
 import FactorizationAlgebra.MountedToomNestedLeaf
@@ -2482,3 +2483,6 @@ import FactorizationAlgebra.ConductorReducedForm
 #print axioms PrimeFieldFactorization.ConductorObservations.gatherAt
 #print axioms PrimeFieldFactorization.ConductorObservations.gatherSelected
 #print axioms PrimeFieldFactorization.ConductorObservations.gatherSelected_of_hit
+#print axioms PrimeFieldFactorization.ConductorRawBetaSymbol.signed_value
+#print axioms PrimeFieldFactorization.ConductorRawBetaSymbol.mounted_integer
+#print axioms PrimeFieldFactorization.ConductorRawBetaSymbol.raw_singleton_symbol

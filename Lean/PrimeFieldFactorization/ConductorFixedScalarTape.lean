@@ -360,4 +360,45 @@ theorem attached_product (l : Lane) (n q x y : Nat) (acc factor : WordHead)
   have cost : k≤affineCost n := by simpa only [affineCost,Bl] using hk
   exact ⟨r,M,by simpa only [X] using HP,HR,k,cost,out,by rw [product_eq l n q x y acc factor X Y]; exact E⟩
 
+
+/-- Dormant affine workspace with its two coefficient ports empty.
+Roots have their own distinct heads, pending the actual sign selection. -/
+structure CoefficientPorts where
+  negative : Bool
+  rootL : WordHead
+  rootR : WordHead
+  l : CycleFrame
+  r : CycleFrame
+  powers : PairPending
+
+private def emptyCoefficients (l : Lane) (n q : Nat) : CycleFrame :=
+  {clearAffine (laneFrame l n q 0 0) with multiplier := ⟨[],[]⟩}
+
+def coefficientPorts (l r : Lane) (n q x y : Nat) (neg : Bool) (bs : List Bool) : CoefficientPorts :=
+  ⟨neg,⟨l.rootPast,canonicalBits n x⟩,⟨r.rootPast,canonicalBits n y⟩,
+    emptyCoefficients l n q,emptyCoefficients r n q,⟨pending l.power n q bs,pending r.power n q bs⟩⟩
+
+private def insertCoefficients (s : CycleFrame) (a b : WordHead) : CycleFrame :=
+  {s with tapes := issuePhysical s.roles {selectRoles s.roles s.tapes with t0 := a},multiplier := b}
+
+def CoefficientPorts.attach (p : CoefficientPorts) (aL aR bL bR : WordHead) : State :=
+  .entry p.negative p.rootL p.rootR (insertCoefficients p.l aL bL) (insertCoefficients p.r aR bR) p.powers
+
+/-- View the four physically delivered coefficient heads as the
+existing evaluator's canonical starting layout. This is a control
+handoff, not an encoding or displacement of their tape cells. -/
+theorem attach_is_mounted (l r : Lane) (n q a b x y : Nat) (neg : Bool) (bs : List Bool) :
+    (coefficientPorts l r n q x y neg bs).attach ⟨l.accPast,canonicalBits n a⟩
+      ⟨r.accPast,canonicalBits n a⟩ ⟨l.coeffPast,canonicalBits n b⟩ ⟨r.coeffPast,canonicalBits n b⟩ =
+      mounted l r n q a b x y neg bs := by
+  simp only [coefficientPorts,CoefficientPorts.attach,emptyCoefficients,insertCoefficients,clearAffine,laneFrame,
+    putRoot,mounted,cycleFrameAt,select_issue,← eqX,← eqY]
+  have H (a : Nat) : (encode n 0 0 q).map Digit.p = (encode n a 0 q).map Digit.p := by
+    induction n generalizing a q with
+    | zero => rfl
+    | succ n ih =>
+      simp only [encode,List.map_cons,List.cons.injEq,true_and,Nat.zero_div]
+      exact ih _ _
+  rw [← H a]
+
 end PrimeFieldTapeLedger.ReducedAddTape.ConductorFixedScalarTape
