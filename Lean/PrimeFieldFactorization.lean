@@ -61,3 +61,4 @@ import PrimeFieldFactorization.MountedWordFrameStack
 import PrimeFieldFactorization.SetupScalarSymbolReply
 import PrimeFieldFactorization.ConductorQuotientExponentTape
 import PrimeFieldFactorization.SetupPreparedSymbolClock
+import PrimeFieldFactorization.SetupComputedBetaSymbol
