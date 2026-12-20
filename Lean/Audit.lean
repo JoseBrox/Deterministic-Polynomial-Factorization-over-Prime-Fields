@@ -199,3 +199,5 @@ example : scan (fun n => decide (n = 5)) (List.range 4) = (none, 4) := by decide
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.rawFramerInput
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.framingSteps
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.rawFramingRun
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.recoveryTick
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.recoveryRun

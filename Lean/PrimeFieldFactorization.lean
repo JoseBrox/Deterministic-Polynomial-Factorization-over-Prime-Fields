@@ -35,3 +35,4 @@ import PrimeFieldFactorization.SetupInsertTape
 import PrimeFieldFactorization.ForwardPolynomialEncoder
 import PrimeFieldFactorization.BinaryCoefficientDirectives
 import PrimeFieldFactorization.RawCoefficientFraming
+import PrimeFieldFactorization.CoefficientResultRecovery

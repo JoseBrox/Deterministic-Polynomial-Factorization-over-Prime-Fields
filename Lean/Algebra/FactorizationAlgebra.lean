@@ -151,3 +151,5 @@ public import FactorizationAlgebra.RetainedPreparedScalarCaller
 public import FactorizationAlgebra.RetainedTerminalInfinity
 public import FactorizationAlgebra.RetainedTerminalInverse
 public import FactorizationAlgebra.AffineIdealPresentation
+public import FactorizationAlgebra.AffineDenseFold
+public import FactorizationAlgebra.RetainedGlobalBranchLabel
