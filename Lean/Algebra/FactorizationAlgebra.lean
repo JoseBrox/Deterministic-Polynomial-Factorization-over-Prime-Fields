@@ -201,3 +201,4 @@ public import FactorizationAlgebra.RetainedCommonNormInfinity
 public import FactorizationAlgebra.RetainedDenseMarkPhase
 public import FactorizationAlgebra.RetainedDenseYStrip
 public import FactorizationAlgebra.RetainedGaugeNormInfinity
+public import FactorizationAlgebra.RetainedDenseNativeRead
