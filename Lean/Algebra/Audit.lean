@@ -1,4 +1,6 @@
 import FactorizationAlgebra
+import FactorizationAlgebra.MountedToomLayer
+import FactorizationAlgebra.ConductorReuseResidue
 import FactorizationAlgebra.ConductorIdealClass
 import FactorizationAlgebra.MountedToomOperand
 import FactorizationAlgebra.ConductorLiveSplitReply
@@ -1967,3 +1969,14 @@ import FactorizationAlgebra.ConductorReducedForm
 #print axioms PrimeFieldFactorization.ConductorIdealClass.fromNormalized_words
 #print axioms PrimeFieldFactorization.ConductorIdealClass.ideal_class_has_form
 #print axioms PrimeFieldFactorization.ConductorIdealClass.reduced_list_covers_classes
+#print axioms PrimeFieldFactorization.ConductorReuseResidue.gate_then_reuse_split
+#print axioms PrimeFieldFactorization.ConductorReuseResidue.omit_duplicate_reduction
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomChildSlotsOfWords
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomChildrenInput
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomChildrenTick
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomChildrenPrefix
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomChildren
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomLayerTick
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomLayerInput
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomLayerBudget
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomLayer

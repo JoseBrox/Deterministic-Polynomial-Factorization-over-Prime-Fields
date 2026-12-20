@@ -409,22 +409,12 @@ theorem observe_agrees (w : Nat) (d : Data) (ell : Nat)
   · cases hp : pb ell <;> cases hs : sb ell <;> simp [observe,h,hp,hs]
   · simp [observe,h]
 
-/-- Every legal nonzero conductor parameter uses the same fixed controller
-for all candidates, including ell below two. The canonical sequence is the
-actual arithmetic gate: lower bound, r/p exclusions, discriminant, avoid
-list, mod r, mod r². A rejection leaves the suffix of unrun jobs exactly
-at its initial state. The trace is an observation of that same run, not a
-second evaluation of the predicates. -/
-theorem gate_run (w : Nat) (d : Data) (ell : Nat)
+private theorem specs_sound (w : Nat) (d : Data) (ell : Nat)
     (wEll : ell < 2^w) (wR : d.r < 2^w) (wP : d.p < 2^w)
     (wD : d.D < 2^w) (wSq : d.r*d.r < 2^w) (hr : 0 < d.r)
-    (wAvoid : ∀ a ∈ d.avoid, a < 2^w) :
-    ∃ completed, ChargedSegment tick (start w d ell)
-      (.finished (decide (arithmeticGate d ell)) (unrun (specs w d ell)) completed)
-      (answers (specs w d ell)) (budget (specs w d ell)) := by
-  rw [← bool_agrees w d ell]
-  by_cases h : 2≤ell
-  · have L := lower_value w ell wEll
+    (wAvoid : ∀ a ∈ d.avoid, a < 2^w) (h : 2 ≤ ell) :
+    ∀ a ∈ specs w d ell, (execute jobTick a.budget a.job).2 = [a.answer] := by
+    have L := lower_value w ell wEll
     have X := ex_value true w ell [d.r,d.p] wEll (by
       intro y hy
       simp only [List.mem_cons,List.mem_nil_iff,or_false] at hy
@@ -447,7 +437,6 @@ theorem gate_run (w : Nat) (d : Data) (ell : Nat)
         [(modSpec .square w ell (d.r*d.r) (decide (ell % (d.r*d.r) ≠ 1))).answer] := by
       simpa [modSpec,residueAnswer,classify_one] using
         residue_value .square w ell (d.r*d.r) wEll wSq (Nat.mul_pos hr hr)
-    refine run_specs (specs w d ell) [] ?_
     intro a ha
     simp only [specs,List.mem_cons,List.mem_nil_iff,or_false] at ha
     rcases ha with rfl | rfl | rfl | rfl | rfl | rfl
@@ -457,6 +446,23 @@ theorem gate_run (w : Nat) (d : Data) (ell : Nat)
     · exact A
     · exact R
     · exact S
+
+/-- Every legal nonzero conductor parameter uses the same fixed controller
+for all candidates, including ell below two. The canonical sequence is the
+actual arithmetic gate: lower bound, r/p exclusions, discriminant, avoid
+list, mod r, mod r². A rejection leaves the suffix of unrun jobs exactly
+at its initial state. The trace is an observation of that same run, not a
+second evaluation of the predicates. -/
+theorem gate_run (w : Nat) (d : Data) (ell : Nat)
+    (wEll : ell < 2^w) (wR : d.r < 2^w) (wP : d.p < 2^w)
+    (wD : d.D < 2^w) (wSq : d.r*d.r < 2^w) (hr : 0 < d.r)
+    (wAvoid : ∀ a ∈ d.avoid, a < 2^w) :
+    ∃ completed, ChargedSegment tick (start w d ell)
+      (.finished (decide (arithmeticGate d ell)) (unrun (specs w d ell)) completed)
+      (answers (specs w d ell)) (budget (specs w d ell)) := by
+  rw [← bool_agrees w d ell]
+  by_cases h : 2≤ell
+  · exact run_specs (specs w d ell) [] (specs_sound w d ell wEll wR wP wD wSq hr wAvoid h)
   · let a := lowerSpec w ell
     let tail := (specs w d ell).tail
     have EL : a.answer = false := by simp [a,lowerSpec,h]
@@ -489,5 +495,129 @@ theorem observe_run (w : Nat) (d : Data) (ell : Nat)
   by_cases g : arithmeticGate d ell
   · cases hp : pb ell <;> cases hs : sb ell <;> simp [observe,g,hp,hs] at hb
   · simp [observe,g]
+
+/-- A completed job never moves its heads on later ticks. -/
+private theorem quiet_after_reply (j : Job) (b : Bool) (out : List Bool)
+    (h : (jobTick j).2 = b::out) : jobTick (jobTick j).1 = ((jobTick j).1,[]) := by
+  cases j with
+  | lower s =>
+    rcases s with ⟨m,l,r⟩
+    cases m <;> cases r <;> first | rfl | simp [jobTick,Lower.tick] at h
+  | exclude p s =>
+    rcases s with ⟨m,l,r⟩
+    cases m <;> cases r with
+    | nil => simp [jobTick,Exclusion.tick] at h
+    | cons a r =>
+      cases a <;> first | rfl | simp_all [jobTick,Exclusion.tick]
+      all_goals rename_i eq; cases eq <;> simp_all
+  | residue t s =>
+    rcases s with ⟨m,i,l,r⟩
+    cases m with
+    | ready c => cases i <;> first | rfl | simp [jobTick,ConductorRemainderTape.tick] at h
+    | scan c b' =>
+      cases r with
+      | nil => simp [jobTick,ConductorRemainderTape.tick] at h
+      | cons a r =>
+        cases a <;> first | simp [jobTick,ConductorRemainderTape.tick] at h
+    | back u c =>
+      cases r with
+      | nil => simp [jobTick,ConductorRemainderTape.tick] at h
+      | cons a r =>
+        cases a <;> first | simp [jobTick,ConductorRemainderTape.tick] at h
+    | done | bad => simp [jobTick,ConductorRemainderTape.tick] at h
+
+private theorem quiet_run (j : Job) (idle : jobTick j = (j,[])) (n : Nat) :
+    execute jobTick n j = (j,[]) := by
+  induction n with
+  | zero => rfl
+  | succ n ih => simp only [execute.eq_2,idle,ih,List.nil_append]
+
+private theorem job_saves (j : Job) (todo past : List Job) (b : Bool) (n : Nat)
+    (H : (execute jobTick n j).2 = [b]) :
+    ChargedSegment tick (.running j todo past)
+      (handoff b todo ((execute jobTick n j).1::past)) [(j.tag,b)] n := by
+  induction n generalizing j with
+  | zero => simp [execute] at H
+  | succ n ih =>
+    cases h : jobTick j with
+    | mk next outs =>
+      rw [execute.eq_2,h] at H ⊢
+      change outs ++ (execute jobTick n next).2 = [b] at H
+      cases outs with
+      | nil =>
+        obtain ⟨t,ht,F⟩ := ih next (by simpa using H)
+        have htag : next.tag = j.tag := by
+          have E := tag_fixed j
+          rwa [h] at E
+        refine ⟨t+1,by omega,?_⟩
+        have hstep : tick (.running j todo past) = (.running next todo past,[]) := by simp [tick,h]
+        rw [execute.eq_2,hstep]
+        simp [F,htag]
+      | cons a rest =>
+        have hab : a=b := (List.cons.inj H).1
+        subst a
+        have idle := quiet_after_reply j b rest (by rw [h])
+        rw [h] at idle
+        simp only at idle
+        change ChargedSegment tick (.running j todo past)
+          (handoff b todo ((execute jobTick n next).1::past)) [(j.tag,b)] (n+1)
+        rw [quiet_run next idle n]
+        refine ⟨1,by omega,?_⟩
+        have hstep : tick (.running j todo past) = (handoff b todo (next::past),[(j.tag,b)]) := by
+          simp [tick,h]
+        simp [execute,hstep]
+
+private def completedJob (a : Spec) : Job := (execute jobTick a.budget a.job).1
+
+private theorem run_true_specs (xs : List Spec) (past : List Job)
+    (ok : ∀ a ∈ xs, (execute jobTick a.budget a.job).2 = [a.answer])
+    (yes : accepting xs = true) :
+    ChargedSegment tick (begin (xs.map Spec.job) past)
+      (.finished true [] ((xs.map completedJob).reverse ++ past)) (answers xs) (budget xs) := by
+  induction xs generalizing past with
+  | nil => exact ⟨0,Nat.le_refl _,rfl⟩
+  | cons a xs ih =>
+    have Y : a.answer = true ∧ accepting xs = true := by simpa [accepting] using yes
+    have H := job_saves a.job (xs.map Spec.job) past a.answer a.budget (ok a (by simp))
+    have step : ChargedSegment tick (.running a.job (xs.map Spec.job) past)
+        (begin (xs.map Spec.job) (completedJob a::past)) [(a.job.tag,true)] a.budget := by
+      simpa only [Y.1,completedJob,handoff,↓reduceIte] using H
+    have tail := ih (completedJob a::past) (fun b hb => ok b (by simp [hb])) Y.2
+    simpa [begin,answers,budget,Y.1,List.reverse_cons,List.append_assoc] using step.join tail
+
+/-- On any accepting run, the physical discriminator is the third saved
+job. Its single live source head carries the actual remainder and modulus;
+no new words are mounted by this theorem. The other five jobs are the
+untouched real endpoints of their own earlier runs. -/
+theorem gate_run_saved (w : Nat) (d : Data) (q : Nat)
+    (wQ : q<2^w) (wR : d.r<2^w) (wP : d.p<2^w) (wD : d.D<2^w)
+    (wSq : d.r*d.r<2^w) (hr : 0<d.r) (wA : ∀ a ∈ d.avoid, a<2^w) (hg : arithmeticGate d q) :
+    ∃ (rows : List Digit) (sq cong av direct lower : Job),
+      rows.length = w ∧ represented Digit.p rows = q ∧ represented Digit.x rows = d.D%q ∧
+      ChargedSegment tick (start w d q)
+        (.finished true [] [sq,cong,av,.residue .discriminant
+          {ConductorRemainderTape.ready (classify (d.D%q)) [] rows [] with
+            mode := .done (classify (d.D%q))},direct,lower])
+        (answers (specs w d q)) (budget (specs w d q)) := by
+  obtain ⟨rows,wl,mv,rv,E⟩ := ConductorRemainderTape.compute w w d.D q [] wD wQ (by have := hg.1; omega)
+  let a := modSpec .discriminant w d.D q (decide (d.D%q ≠ 0))
+  have D := projected ConductorRemainderTape.tick (Job.residue .discriminant) (residueAnswer .discriminant)
+    (by intro s; rfl) (ConductorRemainderTape.start w w d.D q []) (ConductorRemainderTape.cost w w)
+  rw [E] at D
+  have DA : completedJob a = .residue .discriminant
+      {ConductorRemainderTape.ready (classify (d.D%q)) [] rows [] with
+        mode := .done (classify (d.D%q))} := congrArg Prod.fst D
+  have Y : accepting (specs w d q) = true := by rw [bool_agrees]; exact decide_eq_true hg
+  have S := run_true_specs (specs w d q) [] (specs_sound w d q wQ wR wP wD wSq hr wA hg.1) Y
+  let sq := modSpec .square w q (d.r*d.r) (decide (q%(d.r*d.r) ≠ 1))
+  let cong := modSpec .congruence w q d.r (decide (q%d.r=1))
+  let av := exSpec false w q d.avoid
+  let direct := exSpec true w q [d.r,d.p]
+  let lower := lowerSpec w q
+  change ChargedSegment tick (start w d q)
+    (.finished true [] [completedJob sq,completedJob cong,completedJob av,completedJob a,
+      completedJob direct,completedJob lower]) (answers (specs w d q)) (budget (specs w d q)) at S
+  rw [DA] at S
+  exact ⟨rows,_,_,_,_,_,wl,mv,rv,S⟩
 
 end PrimeFieldTapeLedger.ConductorGateTape

@@ -523,4 +523,27 @@ theorem zero_refused (n w q D : Nat) (tail : List Cell) (u : Ports)
       (ConductorRemainderTape.start n w D q tail) = (s,[.zero]) := E
   exact ⟨s,finish_reduction u T (by rfl)⟩
 
+/-- Starting with the physically borrowed saved head (not a fresh
+remainder packet), copy and rewind the four arithmetic banks. The next
+tick hands over the exact power frame and the restored same source. -/
+theorem prepare_saved_residue (role : TapeRoles) (n q rho : Nat) (rows : List Digit)
+    (tail : List Cell) (pa py po pm seen bp ep : List Bool)
+    (wl : rows.length=n) (mv : represented Digit.p rows=q) (rv : represented Digit.x rows=rho)
+    (hq : q<2^n) (qbig : 2<q) (r0 : 0<rho) (rl : rho<q) :
+    let u := ports role pa py po pm seen bp ep []
+    ChargedSegment control
+      (.initialization (start rows tail bp pm pa py) u.inactive)
+      (.evaluation (.power (.scan (cycleFrameAt role n 1 0 q pa py po pm seen [])
+        ⟨bp,canonicalBits n (q-rho)⟩ ⟨ep,[]⟩)) [.start] (rows.map .raw++ .stop::tail)) []
+      (remountCost n+1) := by
+  let u := ports role pa py po pm seen bp ep []
+  obtain ⟨z,H,Z,L,R,B,I⟩ := mount_from_residue role rows n q rho tail bp pm pa py po seen
+    wl mv rv (by omega) hq r0 rl
+  have F := finish_init u.inactive H Z
+  rw [L,R] at F
+  have eq : readyEntry z u.inactive = .power (.scan (cycleFrameAt role n 1 0 q pa py po pm seen [])
+      ⟨bp,canonicalBits n (q-rho)⟩ ⟨ep,[]⟩) := by simp [readyEntry,u,ports,Ports.inactive,B,I]
+  rw [eq] at F
+  exact F
+
 end PrimeFieldTapeLedger.ReducedAddTape.EulerInit

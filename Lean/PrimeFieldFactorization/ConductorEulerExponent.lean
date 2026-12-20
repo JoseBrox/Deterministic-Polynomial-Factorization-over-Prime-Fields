@@ -458,29 +458,25 @@ private theorem modulus_projection (n a x p : Nat) :
     simp only [canonicalBits,encode,List.map_cons,List.cons.injEq,true_and]
     exact ih _ _ _
 
-/-- Full common-clock core: no shifted exponent word is supplied.
-The previous initializer supplies the actual modulus head, and the
-exponentizer physically turns it into the mounted q/2 exponent while
-restoring the modulus. The result is the actual Euler bit. -/
-theorem live_euler (role : TapeRoles) (n w q D : Nat) (tail : List Cell)
-    (pa py po pm seen bp ep : List Bool)
-    (hq : q < 2^n) (qbig : 2<q) (odd : q%2=1) (hD : D < 2^w) (hNZ : D%q ≠ 0) :
+private theorem finish_prepared
+    (role : TapeRoles) (n q D : Nat) (right : List Cell) (pa py po pm seen bp ep : List Bool)
+    (hq : q<2^n) (qbig : 2<q) (odd : q%2=1) (hNZ : D%q ≠ 0)
+    (s : Controller) (B : Nat)
+    (H : ChargedSegment EulerInit.control s
+      (.evaluation (.power (.scan (cycleFrameAt role n 1 0 q pa py po pm seen [])
+        ⟨bp,canonicalBits n (q-D%q)⟩ ⟨ep,[]⟩)) [.start] right) [] B) :
     let e := (canonicalBits n (q/2)).reverse
-    let u := EulerInit.ports role pa py po pm seen bp ep []
     let base : WordHead := ⟨bp,canonicalBits n (q-D%q)⟩
     let ok := decide ((q-D%q)^((q-1)/2)%q=1)
-    ∃ (rows : List Digit) (r : CycleFrame) (out : List Bool),
-      ChargedSegment control (.old (.reduction (ConductorRemainderTape.start n w D q tail) u))
-        (.running (.done ok r base ⟨e.reverse++ep,[]⟩) [.start] (rows.map .raw++ .stop::tail))
-        (out++[ok]) (((ConductorRemainderTape.cost n w+1)+(EulerInit.remountCost n+1))+
-          (1+(cost n+1))+(powerBudget n e+(n+2))) := by
+    ∃ (r : CycleFrame) (out : List Bool),
+      ChargedSegment control (.old s)
+        (.running (.done ok r base ⟨e.reverse++ep,[]⟩) [.start] right)
+        (out++[ok]) (B+(1+(cost n+1))+(powerBudget n e+(n+2))) := by
   let e := (canonicalBits n (q/2)).reverse
   let base : WordHead := ⟨bp,canonicalBits n (q-D%q)⟩
   let frame := cycleFrameAt role n 1 0 q pa py po pm seen []
   let empty : WordHead := ⟨ep,[]⟩
-  obtain ⟨rows,H⟩ := EulerInit.prepared_euler role n w q D tail pa py po pm seen bp ep [] hq qbig hD hNZ
   have P := prefix_segment H (by rfl)
-  let right := rows.map Cell.raw++ .stop::tail
   let c := takeFrame frame base [.start] right
   have W : ChargedSegment control (.old (.evaluation (.power (.scan frame base empty)) [.start] right))
       (.forming (start frame.modulus empty) c) [] 1 := ⟨1,Nat.le_refl _,rfl⟩
@@ -502,6 +498,48 @@ theorem live_euler (role : TapeRoles) (n w q D : Nat) (tail : List Cell)
   have D : ChargedSegment control (.running (.power (.scan frame base ⟨ep,e⟩)) [.start] right)
       (.running (.done ok r base ⟨e.reverse++ep,[]⟩) [.start] right) (out++[ok])
       (powerBudget n e+(n+2)) := ⟨k,hk,D'⟩
-  exact ⟨rows,r,out,by simpa only [e,base,ok,right,List.reverse_reverse,List.nil_append] using (P.join (W.join C')).join D⟩
+  exact ⟨r,out,by simpa only [e,base,ok,List.reverse_reverse,List.nil_append] using (P.join (W.join C')).join D⟩
+
+/-- Full common-clock core: no shifted exponent word is supplied.
+The previous initializer supplies the actual modulus head, and the
+exponentizer physically turns it into the mounted q/2 exponent while
+restoring the modulus. The result is the actual Euler bit. -/
+theorem live_euler (role : TapeRoles) (n w q D : Nat) (tail : List Cell)
+    (pa py po pm seen bp ep : List Bool)
+    (hq : q < 2^n) (qbig : 2<q) (odd : q%2=1) (hD : D < 2^w) (hNZ : D%q ≠ 0) :
+    let e := (canonicalBits n (q/2)).reverse
+    let u := EulerInit.ports role pa py po pm seen bp ep []
+    let base : WordHead := ⟨bp,canonicalBits n (q-D%q)⟩
+    let ok := decide ((q-D%q)^((q-1)/2)%q=1)
+    ∃ (rows : List Digit) (r : CycleFrame) (out : List Bool),
+      ChargedSegment control (.old (.reduction (ConductorRemainderTape.start n w D q tail) u))
+        (.running (.done ok r base ⟨e.reverse++ep,[]⟩) [.start] (rows.map .raw++ .stop::tail))
+        (out++[ok]) (((ConductorRemainderTape.cost n w+1)+(EulerInit.remountCost n+1))+
+          (1+(cost n+1))+(powerBudget n e+(n+2))) := by
+  obtain ⟨rows,H⟩ := EulerInit.prepared_euler role n w q D tail pa py po pm seen bp ep [] hq qbig hD hNZ
+  obtain ⟨r,out,E⟩ := finish_prepared role n q D (rows.map .raw++ .stop::tail)
+    pa py po pm seen bp ep hq qbig odd hNZ _ _ H
+  exact ⟨rows,r,out,E⟩
+
+/-- The full Euler arithmetic path starting with the already completed,
+physically positioned discriminator. No second remainder input or
+computation is used. The output retains the exact source position. -/
+theorem live_saved_residue (role : TapeRoles) (n q D : Nat) (rows : List Digit) (tail : List Cell)
+    (pa py po pm seen bp ep : List Bool)
+    (wl : rows.length=n) (mv : represented Digit.p rows=q) (rv : represented Digit.x rows=D%q)
+    (hq : q<2^n) (qbig : 2<q) (odd : q%2=1) (hNZ : D%q ≠ 0) :
+    let e := (canonicalBits n (q/2)).reverse
+    let u := EulerInit.ports role pa py po pm seen bp ep []
+    let base : WordHead := ⟨bp,canonicalBits n (q-D%q)⟩
+    let ok := decide ((q-D%q)^((q-1)/2)%q=1)
+    ∃ (r : CycleFrame) (out : List Bool),
+      ChargedSegment control (.old (.initialization (EulerInit.start rows tail bp pm pa py) u.inactive))
+        (.running (.done ok r base ⟨e.reverse++ep,[]⟩) [.start] (rows.map .raw++ .stop::tail))
+        (out++[ok]) ((EulerInit.remountCost n+1)+
+          (1+(cost n+1))+(powerBudget n e+(n+2))) := by
+  have H := EulerInit.prepare_saved_residue role n q (D%q) rows tail pa py po pm seen bp ep
+    wl mv rv hq qbig (Nat.pos_of_ne_zero hNZ) (Nat.mod_lt _ (by omega))
+  exact finish_prepared role n q D (rows.map .raw++ .stop::tail)
+    pa py po pm seen bp ep hq qbig odd hNZ _ _ H
 
 end PrimeFieldTapeLedger.ReducedAddTape.EulerExponent

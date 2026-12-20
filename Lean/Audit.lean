@@ -300,3 +300,10 @@ example : scan (fun n => decide (n = 5)) (List.range 4) = (none, 4) := by decide
 #print axioms PrimeFieldSetupLedger.LiveSplitReply.prime_refuse
 #print axioms PrimeFieldSetupLedger.LiveSplitReply.true_prime_to_split
 #print axioms PrimeFieldSetupLedger.LiveSplitReply.gate_to_live_prime
+#print axioms PrimeFieldTapeLedger.ConductorGateTape.gate_run_saved
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.EulerInit.prepare_saved_residue
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.EulerExponent.live_saved_residue
+#print axioms PrimeFieldSetupLedger.ReuseResidue.gate_to_prime
+#print axioms PrimeFieldSetupLedger.ReuseResidue.false_prime_untouched
+#print axioms PrimeFieldSetupLedger.ReuseResidue.prime_dispatch
+#print axioms PrimeFieldSetupLedger.ReuseResidue.true_prime_borrow
