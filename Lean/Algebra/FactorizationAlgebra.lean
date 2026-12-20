@@ -185,3 +185,4 @@ public import FactorizationAlgebra.RetainedNormN4
 public import FactorizationAlgebra.RetainedCyclicPower
 public import FactorizationAlgebra.RetainedGlobalLeading
 public import FactorizationAlgebra.AffineDownstairsSupport
+public import FactorizationAlgebra.RetainedRamifiedOrder
