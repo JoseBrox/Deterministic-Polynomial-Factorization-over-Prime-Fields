@@ -178,3 +178,5 @@ public import FactorizationAlgebra.RetainedCorrectedExponents
 public import FactorizationAlgebra.RetainedPreparedOuter
 public import FactorizationAlgebra.RetainedCompleteFibre
 public import FactorizationAlgebra.RetainedPostNormLift
+public import FactorizationAlgebra.BoundedNormRelation
+public import FactorizationAlgebra.RetainedPrimeBinomialFibre
