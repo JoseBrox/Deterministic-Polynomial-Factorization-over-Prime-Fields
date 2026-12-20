@@ -1,4 +1,5 @@
 import FactorizationAlgebra
+import FactorizationAlgebra.ConductorLiveEulerTape
 import FactorizationAlgebra.MountedToomContribution
 import FactorizationAlgebra.ConductorInitializedEulerTape
 import FactorizationAlgebra.ConductorReducedEnum
@@ -1852,3 +1853,4 @@ import FactorizationAlgebra.ConductorReducedForm
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomZeroAccumulator
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomContribution
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomFullMaskNumerator
+#print axioms PrimeFieldFactorization.ConductorEulerTape.liveConductorEulerSplit
