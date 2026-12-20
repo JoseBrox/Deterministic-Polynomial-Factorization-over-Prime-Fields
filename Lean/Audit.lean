@@ -168,6 +168,11 @@ example : scan (fun n => decide (n = 5)) (List.range 4) = (none, 4) := by decide
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.stageFrame_preserves
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.stageFrame_self
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.twoConvolutionHandoff
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.handoffRead_twoTermWith
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.handoffBack_twoTermWith
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.convolutionHandoffWith
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.liveConvolutionRun
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.packedLiveConvolution
 #print axioms PrimeFieldSetupLedger.lookup_none_iff
 #print axioms PrimeFieldSetupLedger.lookup_hit_mem
 #print axioms PrimeFieldSetupLedger.request_hit

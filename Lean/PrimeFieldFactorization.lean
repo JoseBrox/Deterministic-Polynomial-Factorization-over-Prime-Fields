@@ -25,6 +25,7 @@ import PrimeFieldFactorization.PackedCoeffProduct
 import PrimeFieldFactorization.ConvolutionAccum
 import PrimeFieldFactorization.TwoConvolutionTerms
 import PrimeFieldFactorization.TwoConvolutionHandoff
+import PrimeFieldFactorization.LiveConvolutionLoop
 
 import PrimeFieldFactorization.PrimarySetupLedger
 
