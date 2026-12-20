@@ -209,6 +209,47 @@ private def mailboxAt (g : GateState) (p raw : List In) (replies : ReplyHead) (b
   let s := splitAt g p raw replies
   {s with mode := .mailbox,writer := {s.writer with unread := [.bit b]},rawPast := .bit b::s.rawPast}
 
+/-- Start after a physical local prime port has already been consumed.
+No external response is replayed. The typed split request charges one
+dispatch tick, borrows the live gate head and restores it before the
+original mailbox consumes the arithmetic bit. -/
+theorem borrow_at_split (sq co av direct low : Job) (c : ConductorRemainderTape.Class)
+    (nz : c ≠ .zero) (i : List Bool) (l h : List Cell) (p raw : List In)
+    (external : ReplyHead) (u : EulerInit.Ports) (r : CycleFrame)
+    (base exp : WordHead) (out : List Bool) (b : Bool) (B : Nat)
+    (real : let rem : ConductorRemainderTape.State := ⟨.done c,i,l,h⟩
+      ChargedSegment EulerExponent.control
+        (.old (.initialization (EulerInit.residueEntry rem u) u.inactive))
+        (.running (.done b r base exp) l h) (out++[b]) B) :
+    let rem : ConductorRemainderTape.State := ⟨.done c,i,l,h⟩
+    let g := gateShell sq co av direct low rem
+    let final := if b then readySymbol g p raw external else nonsplitRecord g p raw external
+    ChargedSegment tick (.waiting (splitAt g p raw external) u)
+      (.after final (.done b r base exp)) [.raw (.reply .split) b]
+      (1+(B+1)+(if b then 1 else 2)) := by
+  let rem : ConductorRemainderTape.State := ⟨.done c,i,l,h⟩
+  let g := gateShell sq co av direct low rem
+  let shell := splitAt (gateShell sq co av direct low (sameShell rem)) p raw external
+  let mail := mailboxAt g p raw external b
+  let src : SplitState := .old (.initialization (EulerInit.residueEntry rem u) u.inactive)
+  have D : execute tick 1 (.waiting (splitAt g p raw external) u) = (.splitting shell src,[]) := by
+    cases c <;> first | rfl | exact (nz rfl).elim
+  have P : ChargedSegment tick (.waiting (splitAt g p raw external) u) (.splitting shell src) [] 1 :=
+    ⟨1,Nat.le_refl _,D⟩
+  obtain ⟨n,hn,E⟩ := real
+  obtain ⟨t,ht,F⟩ := wait_split shell mail src n b r base exp l h (by exact ⟨rfl,rfl,rfl⟩)
+    (by rfl) (congrArg Prod.fst E)
+  have T : ChargedSegment tick (.splitting shell src)
+      (.after mail (.done b r base exp)) [.raw (.reply .split) b] (B+1) :=
+    ⟨t,by omega,F⟩
+  cases b
+  · have R : ChargedSegment tick (.after (mailboxAt g p raw external false) (.done false r base exp))
+        (.after (nonsplitRecord g p raw external) (.done false r base exp)) [] 2 := ⟨2,Nat.le_refl _,rfl⟩
+    simpa using (P.join T).join R
+  · have R : ChargedSegment tick (.after (mailboxAt g p raw external true) (.done true r base exp))
+        (.after (readySymbol g p raw external) (.done true r base exp)) [] 1 := ⟨1,Nat.le_refl _,rfl⟩
+    simpa using (P.join T).join R
+
 /-- From actual typed positive prime to the Euler bit and onward to
 the original writer. Euler returns l/h so this same run restores
 the exact same saved discriminator before consuming its result. -/
@@ -231,25 +272,11 @@ theorem true_prime_borrow (sq co av direct low : Job) (c : ConductorRemainderTap
   let rem : ConductorRemainderTape.State := ⟨.done c,i,l,h⟩
   let g := gateShell sq co av direct low rem
   let reply : ReplyHead := ⟨(.prime,true)::past,tail⟩
-  let shell := splitAt (gateShell sq co av direct low (sameShell rem)) p raw reply
-  let mail := mailboxAt g p raw reply b
-  let src : SplitState := .old (.initialization (EulerInit.residueEntry rem u) u.inactive)
   have P : ChargedSegment tick (.waiting (primeAt g p raw ⟨past,(.prime,true)::tail⟩) u)
-      (.splitting shell src) [.raw (.reply .prime) true] 3 :=
-    ⟨3,Nat.le_refl _,prime_dispatch sq co av direct low c nz i l h p raw past tail u⟩
-  obtain ⟨n,hn,E⟩ := real
-  have K := wait_split shell mail src n b r base exp l h (by exact ⟨rfl,rfl,rfl⟩)
-    (by rfl) (congrArg Prod.fst E)
-  obtain ⟨t,ht,F⟩ := K
-  have T : ChargedSegment tick (.splitting shell src)
-      (.after mail (.done b r base exp)) [.raw (.reply .split) b] (B+1) :=
-    ⟨t,by omega,F⟩
-  cases b
-  · have R : ChargedSegment tick (.after (mailboxAt g p raw reply false) (.done false r base exp))
-        (.after (nonsplitRecord g p raw reply) (.done false r base exp)) [] 2 := ⟨2,Nat.le_refl _,rfl⟩
-    simpa using (P.join T).join R
-  · have R : ChargedSegment tick (.after (mailboxAt g p raw reply true) (.done true r base exp))
-        (.after (readySymbol g p raw reply) (.done true r base exp)) [] 1 := ⟨1,Nat.le_refl _,rfl⟩
-    simpa using (P.join T).join R
+      (.waiting (splitAt g p raw reply) u) [.raw (.reply .prime) true] 2 :=
+    ⟨2,Nat.le_refl _,rfl⟩
+  have S := borrow_at_split sq co av direct low c nz i l h p raw reply u r base exp out b B real
+  have budget : 2+(1+(B+1)+(if b then 1 else 2)) = 3+(B+1)+(if b then 1 else 2) := by omega
+  simpa only [budget,List.singleton_append] using P.join S
 
 end PrimeFieldSetupLedger.ReuseResidue

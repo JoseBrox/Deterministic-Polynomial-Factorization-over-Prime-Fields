@@ -56,3 +56,4 @@ import PrimeFieldFactorization.ConductorEulerExponent
 import PrimeFieldFactorization.SetupLiveSplitReply
 import PrimeFieldFactorization.SetupReuseResidue
 import PrimeFieldFactorization.SetupTrialPrimeReply
+import PrimeFieldFactorization.SetupConductorReferenceClock
