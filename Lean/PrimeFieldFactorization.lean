@@ -40,3 +40,4 @@ import PrimeFieldFactorization.SetupConductorCaller
 import PrimeFieldFactorization.LocalWorkspaceErase
 import PrimeFieldFactorization.ReusableWorkspaceSeed
 import PrimeFieldFactorization.SetupPredicateStream
+import PrimeFieldFactorization.ConductorRemainderTape

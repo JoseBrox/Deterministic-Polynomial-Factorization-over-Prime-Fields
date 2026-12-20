@@ -160,3 +160,6 @@ public import FactorizationAlgebra.InfinityNewtonRootPrefix
 public import FactorizationAlgebra.HermiteNewtonBatch
 public import FactorizationAlgebra.AffineFiberPrime
 public import FactorizationAlgebra.RetainedMarkedPullback
+public import FactorizationAlgebra.ConductorCMOrder
+public import FactorizationAlgebra.HermiteShiftedApproximant
+public import FactorizationAlgebra.AffineUnramifiedFiber

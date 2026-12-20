@@ -215,3 +215,8 @@ example : scan (fun n => decide (n = 5)) (List.range 4) = (none, 4) := by decide
 #print axioms PrimeFieldSetupLedger.PredicateStream.exhausted_frame
 #print axioms PrimeFieldSetupLedger.PredicateStream.observed_stream_insert
 #print axioms PrimeFieldSetupLedger.PredicateStream.stream_exhausted_untouched
+#print axioms PrimeFieldTapeLedger.ConductorRemainderTape.classify_one
+#print axioms PrimeFieldTapeLedger.ConductorRemainderTape.classify_zero
+#print axioms PrimeFieldTapeLedger.ConductorRemainderTape.compute
+#print axioms PrimeFieldTapeLedger.ConductorRemainderTape.observe_reject_of_emitted_nonone
+#print axioms PrimeFieldTapeLedger.ConductorRemainderTape.observe_gate_of_emitted_one
