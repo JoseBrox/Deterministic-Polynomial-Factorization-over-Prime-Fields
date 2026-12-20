@@ -167,3 +167,4 @@ public import FactorizationAlgebra.AffinePrimeTriangular
 public import FactorizationAlgebra.RetainedInvariantPullback
 public import FactorizationAlgebra.RetainedUniformLabel
 public import FactorizationAlgebra.RetainedPreparedNativeSplit
+public import FactorizationAlgebra.AffineModularSpan
