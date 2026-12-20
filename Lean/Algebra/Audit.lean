@@ -1,4 +1,5 @@
 import FactorizationAlgebra
+import FactorizationAlgebra.MountedToomNormalization
 import FactorizationAlgebra.ReducedAddTapeFieldLink
 import FactorizationAlgebra.PackedPolynomialCoefficient
 import FactorizationAlgebra.PackedFieldProduct
@@ -1787,3 +1788,19 @@ import FactorizationAlgebra.ConductorReducedForm
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.toomChargedLayer
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.toomPaddedRecurrence
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.toomArityPower
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomFixedDivisor_pos
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomNormalize
+#print axioms PrimeFieldFactorization.RiemannRoch.RetainedResidueRoot.value_dense_bijective
+#print axioms PrimeFieldFactorization.RiemannRoch.RetainedResidueRoot.value_radicand
+#print axioms PrimeFieldFactorization.RiemannRoch.RetainedResidueRoot.value_power
+#print axioms PrimeFieldFactorization.RiemannRoch.RetainedResidueRoot.same_iff
+#print axioms PrimeFieldFactorization.RiemannRoch.RetainedResidueRoot.search_sound
+#print axioms PrimeFieldFactorization.RiemannRoch.RetainedResidueRoot.search_none
+#print axioms PrimeFieldFactorization.RiemannRoch.RetainedResidueRoot.residueCard
+#print axioms PrimeFieldFactorization.RiemannRoch.RetainedResidueRoot.power_gate
+#print axioms PrimeFieldFactorization.RiemannRoch.RetainedResidueRoot.dense_gate_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.RetainedResidueRoot.tag_accepts
+#print axioms PrimeFieldFactorization.RiemannRoch.RetainedResidueRoot.primeAlphabet_bijective
+#print axioms PrimeFieldFactorization.RiemannRoch.RetainedResidueSlot.compile_valid
+#print axioms PrimeFieldFactorization.RiemannRoch.RetainedResidueSuite.Authentic.toBinomial
+#print axioms PrimeFieldFactorization.RiemannRoch.runRetainedJointFromResidueData_exact

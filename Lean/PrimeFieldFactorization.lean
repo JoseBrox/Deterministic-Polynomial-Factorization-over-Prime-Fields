@@ -48,3 +48,5 @@ import PrimeFieldFactorization.SetupGateReply
 import PrimeFieldFactorization.ReciprocalCorrectionTape
 import PrimeFieldFactorization.MultiplierResultReissue
 import PrimeFieldFactorization.MountedReciprocalReducer
+
+import PrimeFieldFactorization.FixedDivisorTape
