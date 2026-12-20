@@ -1,4 +1,5 @@
 import FactorizationAlgebra
+import FactorizationAlgebra.MountedToomStackDescent
 import FactorizationAlgebra.ConductorInputSite
 import FactorizationAlgebra.ConductorScalarSymbolReply
 import FactorizationAlgebra.MountedToomChildStack
@@ -2223,3 +2224,9 @@ import FactorizationAlgebra.ConductorReducedForm
 #print axioms PrimeFieldFactorization.RiemannRoch.markedGluing_order_map
 #print axioms PrimeFieldFactorization.RiemannRoch.markedGluing_localCutoff
 #print axioms PrimeFieldFactorization.RiemannRoch.markedGluing_polynomialMatrix
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomSiteRails
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomSwapSite
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomStackDescentTick
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomStackDescent
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomSeparateBase
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomSeparateBaseBound
