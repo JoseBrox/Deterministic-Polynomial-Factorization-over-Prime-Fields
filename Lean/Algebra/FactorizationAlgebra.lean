@@ -145,3 +145,4 @@ public import FactorizationAlgebra.CorrectedAffineIdeal
 public import FactorizationAlgebra.AffineIdealMatrix
 public import FactorizationAlgebra.CorrectedIdealPreparedMeet
 public import FactorizationAlgebra.RetainedPreparedBinary
+public import FactorizationAlgebra.RetainedNormScalar

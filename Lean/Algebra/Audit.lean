@@ -1091,3 +1091,7 @@ import FactorizationAlgebra.ForwardPolynomialEncoderLink
 #print axioms PrimeFieldFactorization.RiemannRoch.preparedPrincipalTest_eq
 #print axioms PrimeFieldFactorization.RiemannRoch.preparedPrincipalTest_exact
 #print axioms PrimeFieldFactorization.RiemannRoch.runRetainedPrepared_exact
+#print axioms FactorizationAlgebra.CyclicCoverMarks.RetainedScalarRootPort
+#print axioms FactorizationAlgebra.CyclicCoverMarks.retainedNormFromRegularRows
+#print axioms FactorizationAlgebra.CyclicCoverMarks.prepareRetainedNormRoot
+#print axioms FactorizationAlgebra.CyclicCoverMarks.prepareRetainedNormRoot_exact
