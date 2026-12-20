@@ -176,3 +176,5 @@ public import FactorizationAlgebra.RetainedPrimeGeneration
 public import FactorizationAlgebra.RetainedPreparedMerge
 public import FactorizationAlgebra.RetainedCorrectedExponents
 public import FactorizationAlgebra.RetainedPreparedOuter
+public import FactorizationAlgebra.RetainedCompleteFibre
+public import FactorizationAlgebra.RetainedPostNormLift
