@@ -182,3 +182,4 @@ public import FactorizationAlgebra.BoundedNormRelation
 public import FactorizationAlgebra.RetainedPrimeBinomialFibre
 public import FactorizationAlgebra.RetainedResidueRoot
 public import FactorizationAlgebra.RetainedNormN4
+public import FactorizationAlgebra.RetainedCyclicPower

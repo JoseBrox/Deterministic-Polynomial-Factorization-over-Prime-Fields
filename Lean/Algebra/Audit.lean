@@ -1837,3 +1837,13 @@ import FactorizationAlgebra.ConductorReducedForm
 #print axioms PrimeFieldFactorization.ConductorReducedEnum.basisRows_nodup
 #print axioms PrimeFieldFactorization.ConductorReducedEnum.basisRows_certified
 #print axioms PrimeFieldFactorization.ConductorEulerTape.initializedConductorEulerSplit
+#print axioms PrimeFieldFactorization.RiemannRoch.n4CoeffShift
+#print axioms PrimeFieldFactorization.RiemannRoch.n4CoeffMul
+#print axioms PrimeFieldFactorization.RiemannRoch.n4CoeffPositivePower
+#print axioms PrimeFieldFactorization.RiemannRoch.n4CoeffShift_action
+#print axioms PrimeFieldFactorization.RiemannRoch.n4CoeffShift_iterate_action
+#print axioms PrimeFieldFactorization.RiemannRoch.n4CoeffMul_action
+#print axioms PrimeFieldFactorization.RiemannRoch.n4CoeffPositivePower_action
+#print axioms PrimeFieldFactorization.RiemannRoch.n4ChosenBaseCoefficients
+#print axioms PrimeFieldFactorization.RiemannRoch.solveBoundedNormN4Power
+#print axioms PrimeFieldFactorization.RiemannRoch.solveBoundedNormN4Power_of_returned
