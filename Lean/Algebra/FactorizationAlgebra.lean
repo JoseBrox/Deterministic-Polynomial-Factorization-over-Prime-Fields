@@ -133,3 +133,4 @@ public import FactorizationAlgebra.RetainedNormRootRotation
 public import FactorizationAlgebra.GraphHermite
 public import FactorizationAlgebra.FiniteInfinityNumeratorJet
 public import FactorizationAlgebra.ConductorSplitSite
+public import FactorizationAlgebra.CoverIntegralRows

@@ -979,3 +979,8 @@ import FactorizationAlgebra.ReducedAddTapeFieldLink
 #print axioms PrimeFieldFactorization.ConductorSplitSite.Site.power_eq_one_iff
 #print axioms PrimeFieldFactorization.ConductorSplitSite.Site.norm_one_of_words
 #print axioms PrimeFieldFactorization.ConductorSplitSite.Site.accepted_record_iff
+#print axioms FactorizationAlgebra.CyclicCoverMarks.coverRatPowerBasis
+#print axioms FactorizationAlgebra.CyclicCoverMarks.coverIntegralRows
+#print axioms FactorizationAlgebra.CyclicCoverMarks.coverIntegralRows_exact
+#print axioms FactorizationAlgebra.CyclicCoverMarks.coverChart_isIntegralClosure
+#print axioms FactorizationAlgebra.CyclicCoverMarks.coverChart_integralClosure_compatible
