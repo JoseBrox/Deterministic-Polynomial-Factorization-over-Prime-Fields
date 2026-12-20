@@ -156,3 +156,4 @@ public import FactorizationAlgebra.RetainedGlobalBranchLabel
 public import FactorizationAlgebra.HermiteSharedInfinityPowers
 public import FactorizationAlgebra.AffinePrimeProductStage
 public import FactorizationAlgebra.RetainedInfinityPreimage
+public import FactorizationAlgebra.InfinityNewtonRootPrefix

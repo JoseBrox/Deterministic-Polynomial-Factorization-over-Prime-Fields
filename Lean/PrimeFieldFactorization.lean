@@ -37,3 +37,5 @@ import PrimeFieldFactorization.BinaryCoefficientDirectives
 import PrimeFieldFactorization.RawCoefficientFraming
 import PrimeFieldFactorization.CoefficientResultRecovery
 import PrimeFieldFactorization.SetupConductorCaller
+import PrimeFieldFactorization.LocalWorkspaceErase
+import PrimeFieldFactorization.ReusableWorkspaceSeed
