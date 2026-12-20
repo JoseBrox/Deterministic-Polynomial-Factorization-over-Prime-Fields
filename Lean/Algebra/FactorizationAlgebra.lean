@@ -143,3 +143,4 @@ public import FactorizationAlgebra.HermitePreparedInfinityJet
 public import FactorizationAlgebra.RetainedMixedMask
 public import FactorizationAlgebra.CorrectedAffineIdeal
 public import FactorizationAlgebra.AffineIdealMatrix
+public import FactorizationAlgebra.CorrectedIdealPreparedMeet
