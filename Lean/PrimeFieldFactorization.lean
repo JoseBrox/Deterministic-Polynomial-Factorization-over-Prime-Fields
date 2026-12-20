@@ -21,3 +21,7 @@ import PrimeFieldFactorization.ClosedMultiplierLoop
 import PrimeFieldFactorization.ClosedScalarIO
 
 import PrimeFieldFactorization.PackedCoeffProduct
+
+import PrimeFieldFactorization.ConvolutionAccum
+import PrimeFieldFactorization.TwoConvolutionTerms
+import PrimeFieldFactorization.TwoConvolutionHandoff

@@ -122,3 +122,6 @@ import FactorizationAlgebra.InfinityPlaceDictionary
 import FactorizationAlgebra.InfinityResidueDegree
 
 public import FactorizationAlgebra.PrincipalXDegree
+
+public import FactorizationAlgebra.PrincipalBaseDegree
+public import FactorizationAlgebra.PrincipalNormDegree

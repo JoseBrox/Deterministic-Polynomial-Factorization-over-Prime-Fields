@@ -1,4 +1,5 @@
 import PrimeFieldFactorization.PackedCoeffProduct
+import PrimeFieldFactorization.ConvolutionAccum
 import PrimeFieldFactorization.ClosedScalarIO
 import PrimeFieldFactorization.ClosedMultiplierLoop
 import PrimeFieldFactorization.MountedMultiplierBit
@@ -283,5 +284,126 @@ theorem nativeDenseCoeffProduct {p : Nat} [Fact p.Prime] (f g : Polynomial (ZMod
     rw [densePair_length] at E
     exact E
   · rw [V,residueFold_cast,Nat.cast_zero,ZMod.natCast_zmod_val,multiplierFold_sMul,vy,ZMod.natCast_zmod_val]
+
+end PrimeFieldTapeLedger.ReducedAddTape
+
+namespace PrimeFieldTapeLedger.ReducedAddTape
+open PrimeFieldFactorization.ArrayLeverrier
+
+/-- Descending dense stream specification. Its caller supplies exactly
+degree+1 slots from degree to zero; saturated subtraction never introduces
+a second constant slot in the admitted stream. -/
+def descendingCoeffs {p : Nat} (g : Polynomial (ZMod p)) (d : Nat) : Nat → List Nat
+  | 0 => []
+  | k+1 => (g.coeff d).val :: descendingCoeffs g (d-1) k
+
+def convolutionPairValues {p : Nat} (f g : Polynomial (ZMod p)) (lo hi : Nat) : Nat → List (Nat × Nat)
+  | 0 => []
+  | k+1 => ((f.coeff lo).val,(g.coeff hi).val) :: convolutionPairValues f g (lo+1) (hi-1) k
+
+theorem convPair_length {p : Nat} (f g : Polynomial (ZMod p)) (lo hi k : Nat) :
+    (convolutionPairValues f g lo hi k).length = k := by
+  induction k generalizing lo hi with
+  | zero => rfl
+  | succ k ih => simp only [convolutionPairValues,List.length_cons,ih]
+
+theorem convPairs_project {p : Nat} (f g : Polynomial (ZMod p)) (lo hi k : Nat) :
+    (convolutionPairValues f g lo hi k).map Prod.fst = denseCoeffValues f lo k ∧
+    (convolutionPairValues f g lo hi k).map Prod.snd = descendingCoeffs g hi k := by
+  induction k generalizing lo hi with
+  | zero => exact ⟨rfl,rfl⟩
+  | succ k ih =>
+    exact ⟨congrArg (List.cons (f.coeff lo).val) (ih (lo+1) (hi-1)).1,
+      congrArg (List.cons (g.coeff hi).val) (ih (lo+1) (hi-1)).2⟩
+
+theorem descendingCut {p : Nat} (g : Polynomial (ZMod p)) (d i s : Nat) (hi : i ≤ d) :
+    descendingCoeffs g d (i+1+s) = descendingCoeffs g d i ++
+      (g.coeff (d-i)).val :: descendingCoeffs g (d-i-1) s := by
+  induction i generalizing d with
+  | zero => simp [descendingCoeffs,Nat.one_add]
+  | succ i ih =>
+    rw [show i+1+1+s = (i+1+s)+1 by omega,descendingCoeffs,descendingCoeffs,ih (d-1) (by omega)]
+    simp only [List.cons_append]
+    rw [show d-1-i = d-(i+1) by omega]
+
+theorem packedDescendingCut {p : Nat} (g : Polynomial (ZMod p)) (n d i : Nat) (hi : i ≤ d) :
+    packNat n (descendingCoeffs g d (d+1)) =
+      packNat n (descendingCoeffs g d i) ++ packet (canonicalBits n (g.coeff (d-i)).val) ++
+        packNat n (descendingCoeffs g (d-i-1) (d-i)) := by
+  rw [show d+1 = i+1+(d-i) by omega,descendingCut g d i (d-i) hi]
+  simp [packNat,List.append_assoc]
+
+def convolutionInput {p : Nat} (f g : Polynomial (ZMod p)) (a : ZMod p) (d i suffix : Nat)
+    (selectorPast tail px py z pre out pm : List Bool) (lx ly : List PackedCell) : DenseAccState :=
+  let n := modulusWidth p
+  let src : PairLoader := ⟨.choose,⟨selectorPast,List.replicate i true++false::tail⟩,
+    ⟨lx,packNat n (denseCoeffValues f 0 (i+1+suffix))⟩,⟨ly,packNat n (descendingCoeffs g d (d+1))⟩,
+    px,py,[],[]⟩
+  .loading src ⟨⟨pm,(encode n a.val 0 p).map Digit.p⟩,⟨z,canonicalBits n a.val⟩,pre,out⟩
+
+private theorem fixedMod' (n a x p : Nat) :
+    (encode n a x p).map Digit.p = (encode n a 0 p).map Digit.p := by
+  induction n generalizing a x p with
+  | zero => rfl
+  | succ n ih =>
+    exact congrArg (List.cons (low p)) (ih (a/2) (x/2) (p/2))
+
+theorem convolutionInput_view {p : Nat} (f g : Polynomial (ZMod p)) (a : ZMod p)
+    (d i suffix : Nat) (hi : i ≤ d) (selectorPast tail px py z pre out pm : List Bool)
+    (lx ly : List PackedCell) :
+    let n := modulusWidth p
+    convolutionInput f g a d i suffix selectorPast tail px py z pre out pm lx ly =
+      packedAccInput n a.val p (convolutionPairValues f g 0 d i) (f.coeff i).val
+        (g.coeff (d-i)).val (denseCoeffValues f (i+1) suffix)
+        (descendingCoeffs g (d-i-1) (d-i)) selectorPast tail px py z pre out pm lx ly := by
+  simp only [convolutionInput,packedAccInput,pairLoadAt,convPair_length,packedStream_cut,
+    packedDescendingCut g _ _ _ hi,pairedPrefixX,pairedPrefixY,(convPairs_project f g 0 d i).1,
+    (convPairs_project f g 0 d i).2,fixedMod']
+
+/-- Accumulate one actual term of the degree-d antidiagonal from opposite
+dense stream orders. No claim to reset the rails for a second term. -/
+theorem nativeConvolutionAccumulate {p : Nat} [Fact p.Prime] (f g : Polynomial (ZMod p))
+    (a : ZMod p) (d i suffix : Nat) (hi : i ≤ d)
+    (selectorPast tail px py z pre out pm : List Bool) (lx ly : List PackedCell) :
+    let n := modulusWidth p
+    ∃ (k : Nat) (r : CycleFrame) (bits written : List Bool) (fr : PackedFrame),
+      (i,d-i) ∈ Finset.antidiagonal d ∧
+      k ≤ (n+2)*i+(12*n+20)*n+3*n+9 ∧
+      execute denseAccTick k (convolutionInput f g a d i suffix selectorPast tail px py z pre out pm lx ly) =
+        (.finished r fr (bits.reverse++out),written) ∧ bits.length = n ∧
+      ((represented id bits : Nat) : ZMod p) =
+        a + (sMul (f.coeff i) (g.coeff (d-i))).value ∧
+      fr.selector.past = false::(List.replicate i true++selectorPast) ∧ fr.selector.rest = tail ∧
+      fr.streamX.rest = packNat n (denseCoeffValues f (i+1) suffix) ∧
+      fr.streamY.rest = packNat n (descendingCoeffs g (d-i-1) (d-i)) := by
+  let : NeZero p := ⟨(Fact.out : p.Prime).ne_zero⟩
+  let n := modulusWidth p
+  let x := (f.coeff i).val
+  let y := (g.coeff (d-i)).val
+  have hp : p < 2^n := modulusWidth_fits p
+  have hx : x < p := ZMod.val_lt _
+  have hy : y < p := ZMod.val_lt _
+  have ha : a.val < p := ZMod.val_lt _
+  have vy : represented id (canonicalBits n y) = y := by
+    unfold canonicalBits
+    rw [represented_map]
+    exact (encode_read n y 0 0 (Nat.lt_trans hy hp) (Nat.two_pow_pos _) (Nat.two_pow_pos _)).1
+  obtain ⟨k,r,bits,w,hk,E,L,V⟩ := packedAccRun n a.val p
+    (convolutionPairValues f g 0 d i) x y (denseCoeffValues f (i+1) suffix)
+    (descendingCoeffs g (d-i-1) (d-i)) selectorPast tail px py z pre out pm lx ly hp ha hx
+  rw [convPair_length] at hk E
+  let fr : PackedFrame :=
+    ⟨⟨false::(List.replicate i true++selectorPast),tail⟩,
+      ⟨(packet (canonicalBits n x)).reverse++(pairedPrefixX n (convolutionPairValues f g 0 d i)).reverse++lx,
+        packNat n (denseCoeffValues f (i+1) suffix)⟩,
+      ⟨(packet (canonicalBits n y)).reverse++(pairedPrefixY n (convolutionPairValues f g 0 d i)).reverse++ly,
+        packNat n (descendingCoeffs g (d-i-1) (d-i))⟩⟩
+  refine ⟨k,r,bits,w,fr,?_,hk,?_,L,?_,rfl,rfl,rfl,rfl⟩
+  · rw [Finset.mem_antidiagonal]
+    exact Nat.add_sub_of_le hi
+  · rw [convolutionInput_view f g a d i suffix hi]
+    exact E
+  · rw [V,residueFold_cast,ZMod.natCast_zmod_val,ZMod.natCast_zmod_val,multiplierFold_exact,vy,ZMod.natCast_zmod_val]
+    simp [sMul,mul_comm]
 
 end PrimeFieldTapeLedger.ReducedAddTape
