@@ -14,6 +14,7 @@ import FactorizationAlgebra.IteratedCoefficientQueries
 import FactorizationAlgebra.ConductorResidueIdeal
 import FactorizationAlgebra.ConductorPrincipalWords
 import FactorizationAlgebra.PaidPackedFieldProduct
+import FactorizationAlgebra.PaidReciprocalFieldProduct
 import FactorizationAlgebra.ConductorIdealTrace
 import FactorizationAlgebra.ConductorIdealPower
 import FactorizationAlgebra.ConductorReducedForm
@@ -1727,3 +1728,4 @@ import FactorizationAlgebra.ConductorReducedForm
 #print axioms PrimeFieldFactorization.RiemannRoch.postNormLift_of_adapted
 #print axioms PrimeFieldFactorization.RiemannRoch.postNormMarkedTower
 #print axioms PrimeFieldFactorization.RiemannRoch.postNormMarkedTower_initial_inputs
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.paidReciprocalFieldProduct
