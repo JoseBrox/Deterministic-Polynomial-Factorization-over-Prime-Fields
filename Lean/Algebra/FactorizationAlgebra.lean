@@ -125,3 +125,6 @@ public import FactorizationAlgebra.PrincipalXDegree
 
 public import FactorizationAlgebra.PrincipalBaseDegree
 public import FactorizationAlgebra.PrincipalNormDegree
+
+public import FactorizationAlgebra.RetainedDegreeBridge
+public import FactorizationAlgebra.NormRootChoice
