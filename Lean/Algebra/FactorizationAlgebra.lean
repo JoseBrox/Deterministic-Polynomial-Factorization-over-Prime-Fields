@@ -171,3 +171,5 @@ public import FactorizationAlgebra.AffineModularSpan
 public import FactorizationAlgebra.RetainedPreparedPrimeField
 public import FactorizationAlgebra.AffineJointMeet
 public import FactorizationAlgebra.RetainedJointBinary
+public import FactorizationAlgebra.RetainedPreparedInitial
+public import FactorizationAlgebra.RetainedPrimeGeneration
