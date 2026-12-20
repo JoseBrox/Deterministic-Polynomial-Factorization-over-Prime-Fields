@@ -149,3 +149,5 @@ public import FactorizationAlgebra.RetainedNormScalar
 public import FactorizationAlgebra.RetainedPreparedS2Rows
 public import FactorizationAlgebra.RetainedPreparedScalarCaller
 public import FactorizationAlgebra.RetainedTerminalInfinity
+public import FactorizationAlgebra.RetainedTerminalInverse
+public import FactorizationAlgebra.AffineIdealPresentation
