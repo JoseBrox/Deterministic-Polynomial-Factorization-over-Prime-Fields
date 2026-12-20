@@ -319,6 +319,14 @@ private theorem normFiniteMatchedBasis_expansion (E₀ : V) (hs : F.Separable)
     (correctedAffineIdeal_fraction_coordinates req bs).2 x
 
 omit [DecidableEq K] in
+theorem normFiniteMatchedBasis_expansion_exact (E₀ : V) (hs : F.Separable)
+    (hq : ((n+1 : ℕ) : K) ≠ 0) (x : L) :
+    (x = 0 ∨ ∀ p : P, -E₀ (.inl p) ≤ ord x p) ↔
+      ∃ u : Fin (n+1) → K[X], x = hermiteEval (infinityCoverX F (n+1))
+        (normFiniteMatchedBasis D E₀ hs hq) u :=
+  normFiniteMatchedBasis_expansion D E₀ hs hq x
+
+omit [DecidableEq K] in
 /-- Finite gluing for the actual cyclic action: the unramified part
 has already been proved from N0 and the finite coefficient bases.
 Only preservation at the marked ramified primes is needed to

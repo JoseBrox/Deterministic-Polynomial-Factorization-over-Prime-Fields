@@ -68,3 +68,4 @@ import PrimeFieldFactorization.ConductorUniformSignedIngress
 import PrimeFieldFactorization.ConductorLiveAccumulation
 import PrimeFieldFactorization.ConductorAffineIngress
 import PrimeFieldFactorization.ConductorPowerReclaim
+import PrimeFieldFactorization.ConductorAffineRepeat

@@ -158,6 +158,30 @@ private theorem n4Trace_coeff (ho : orderOf σ = n+1)
       Fintype.linearCombination L v (fun j => s * (σ^j.val) t) from hsum)
   exact congrFun H
 
+
+/-- The same returned wrap word may be read against any genuine
+trace section and retraction of its actual rank-one action.
+Scaling the proof-side generator does not change this read-back. -/
+theorem n4WrapRead_trace_ratio (ho : orderOf σ = n+1)
+    (hc : Nat.card (L ≃ₐ[k] L) = n+1) (G : k) (a s t : Lˣ)
+    (ha : Algebra.norm k (a : L) = G) (c : Fin (n+1) → L)
+    (htrace : ∀ x, n4SplitAct σ (a : L) c x =
+      (s : L) * algebraMap k L (Algebra.trace k L ((t : L)*x))) :
+    n4WrapRead σ G c = (a : L) * σ (s : L) / (s : L) := by
+  have H := n4Trace_coeff σ ho hc (a : L) (s : L) (t : L) c htrace
+  have h0 : c 0 = (s : L)*t := by simpa [n4Twist] using H 0
+  have hq : σ^(n+1) = 1 := by simpa only [ho] using pow_orderOf_eq_one σ
+  have hw : algebraMap k L G = (a : L) * σ (n4Twist σ (a : L) n) := by
+    rw [← ha,← n4Twist_whole σ ho hc,n4Twist_succ]
+  have he := congrArg σ (H (Fin.last n))
+  change σ (c (Fin.last n) * n4Twist σ (a : L) n) = σ ((s : L)*(σ^n) (t : L)) at he
+  rw [map_mul,map_mul,← AlgEquiv.mul_apply,← pow_succ',hq,AlgEquiv.one_apply] at he
+  unfold n4WrapRead
+  rw [hw,h0]
+  rw [show (a : L) * σ (n4Twist σ (a : L) n) * σ (c (Fin.last n)) =
+      (a : L) * (σ (c (Fin.last n)) * σ (n4Twist σ (a : L) n)) by ring,he]
+  rw [← mul_assoc,mul_div_mul_right _ _ t.ne_zero]
+
 /-- N4 denominators, exact wrap ratio and the norm identity. No
 coefficient nonvanishing is assumed: trace-duality on the actual
 rank-one line and independence of the deck powers give it. -/

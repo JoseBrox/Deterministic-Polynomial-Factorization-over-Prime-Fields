@@ -133,28 +133,62 @@ private theorem affine_value (p a x : Nat) (bs : List Bool) (ha : a<p) :
 
 def affineCost (n : Nat) := (12*n+20)*n+1
 
-private theorem affine_run (l : Lane) (n q a b x : Nat) (xp : List Bool)
-    (hq : q<2^n) (ha : a<q) (hb : b<q) (hx : x<q) :
-    ∃ r : CycleFrame, (affineSlot r).rest=canonicalBits n ((a+x*b)%q) ∧
+/-- Actual halted affine workspace, prior to lending its live result
+head to powering. The modulus, multiplier archive and finite roles are
+those left by the existing multiplier, not new mount parameters. -/
+def HaltedAffine (r : CycleFrame) (n q : Nat) : Prop :=
+  ∃ (roles : TapeRoles) (a x : Nat) (pa py po pm seen : List Bool), a<q ∧ x<q ∧
+    r=cycleFrameAt roles n a x q pa py po pm seen []
+
+def AffineHeld (r : CycleFrame) (base : WordHead) (n q : Nat) : Prop :=
+  ∃ s : CycleFrame, HaltedAffine s n q ∧ r=clearAffine s ∧ base=affineSlot s
+
+private theorem finished_affine (r : TapeRoles) (n q a x : Nat)
+    (pa py po pm seen bits : List Bool) (hq : q<2^n) (ha : a<q) (hx : x<q) :
+    HaltedAffine (runFramed n bits.length (cycleFrameAt r n a x q pa py po pm seen bits)) n q := by
+  induction bits generalizing r a x pa py po seen with
+  | nil => exact ⟨r,a,x,pa,py,po,pm,seen,ha,hx,rfl⟩
+  | cons b bs ih =>
+    have hp : 0<q := by omega
+    change HaltedAffine (runFramed n bs.length (nextCycle n
+      (cycleFrameAt r n a x q pa py po pm seen (b::bs)))) n q
+    rw [framedCycleNext r n a x q pa py po pm seen b bs hq ha hx]
+    exact ih r.next _ _ po ((canonicalBits n a).reverse++pa)
+      ((canonicalBits n x).reverse++py) (b::seen) (Nat.mod_lt _ hp) (Nat.mod_lt _ hp)
+
+/-- The actual closed affine multiplier from arbitrary live words and
+past prefixes, preserving its exact halted-bank interface. -/
+theorem mounted_affine_ready (role : TapeRoles) (n q a b x : Nat)
+    (pa px po pm seen : List Bool) (hq : q<2^n) (ha : a<q) (hb : b<q) (hx : x<q) :
+    ∃ r : CycleFrame, (affineSlot r).rest=canonicalBits n ((a+x*b)%q) ∧ HaltedAffine r n q ∧
       ∃ (k : Nat), k ≤ affineCost n ∧ ∃ out,
-        execute multiplierTick k (.boundary (putRoot (laneFrame l n q a b) ⟨xp,canonicalBits n x⟩)) =
+        execute multiplierTick k (.boundary (cycleFrameAt role n a x q pa px po pm seen (canonicalBits n b))) =
           (.halted r,out) := by
   let bs := canonicalBits n b
-  let init := cycleFrameAt l.role n a x q l.accPast xp l.outPast l.modPast l.coeffPast bs
+  let init := cycleFrameAt role n a x q pa px po pm seen bs
   let r := runFramed n bs.length init
   have Bl : bs.length=n := by simp [bs,canonicalBits,encode_length]
   have Bv : represented id bs=b := canonical_val n b (Nat.lt_trans hb hq)
-  obtain ⟨k,hk,out,E⟩ := closedMultiplier l.role n a x q l.accPast xp l.outPast l.modPast l.coeffPast bs hq ha hx
-  have R := (runFramed_exact l.role n a x q l.accPast xp l.outPast l.modPast l.coeffPast bs hq ha hx).1
+  obtain ⟨k,hk,out,E⟩ := closedMultiplier role n a x q pa px po pm seen bs hq ha hx
+  have R := (runFramed_exact role n a x q pa px po pm seen bs hq ha hx).1
   change represented id (affineSlot r).rest=residueFold q bs a x at R
   rw [affine_value q a x bs ha,Bv] at R
-  have W := acc_width l.role n a x q l.accPast xp l.outPast l.modPast l.coeffPast bs hq ha hx
+  have W := acc_width role n a x q pa px po pm seen bs hq ha hx
   have Y : (affineSlot r).rest=canonicalBits n ((a+x*b)%q) := by
     apply sameBits
     · simpa only [canonicalBits,List.length_map,encode_length] using W
     · exact R.trans (canonical_val _ _ (Nat.lt_trans (Nat.mod_lt _ (by omega)) hq)).symm
   have cost : k≤affineCost n := by simpa only [affineCost,Bl] using hk
-  exact ⟨r,Y,k,cost,out,by rw [root_mount]; exact E⟩
+  exact ⟨r,Y,finished_affine role n q a x pa px po pm seen bs hq ha hx,k,cost,out,E⟩
+
+private theorem affine_run (l : Lane) (n q a b x : Nat) (xp : List Bool)
+    (hq : q<2^n) (ha : a<q) (hb : b<q) (hx : x<q) :
+    ∃ r : CycleFrame, (affineSlot r).rest=canonicalBits n ((a+x*b)%q) ∧ HaltedAffine r n q ∧
+      ∃ (k : Nat), k ≤ affineCost n ∧ ∃ out,
+        execute multiplierTick k (.boundary (putRoot (laneFrame l n q a b) ⟨xp,canonicalBits n x⟩)) =
+          (.halted r,out) := by
+  rw [root_mount]
+  exact mounted_affine_ready l.role n q a b x l.accPast xp l.outPast l.modPast l.coeffPast hq ha hb hx
 
 private theorem phase {A : Type} (f : A → A × List Bool) (wrap next : A → State)
     (done : A → Bool)
@@ -250,7 +284,7 @@ theorem mounted_power_ready (r : TapeRoles) (n q x y : Nat)
 orientation, both affine values are genuine live outputs, and both
 powers use those heads as their bases. The terminal heads themselves
 are canonical words, with arbitrary unchanged physical left prefixes. -/
-theorem signed_packet_ready (l r : Lane) (n q a b x y : Nat) (neg : Bool) (bs : List Bool)
+theorem signed_packet_workspaces (l r : Lane) (n q a b x y : Nat) (neg : Bool) (bs : List Bool)
     (hq : q<2^n) (qbig : 1<q) (ha : a<q) (hb : b<q) (hx : x<q) (hy : y<q) :
     let x' := if neg then y else x
     let y' := if neg then x else y
@@ -258,6 +292,7 @@ theorem signed_packet_ready (l r : Lane) (n q a b x y : Nat) (neg : Bool) (bs : 
     let Y := ((a+y'*b)%q)^(exponentFold bs 0)%q
     ∃ save L R, L.word.rest=canonicalBits n X ∧ R.word.rest=canonicalBits n Y ∧
       ReadyPower L n q ∧ ReadyPower R n q ∧
+      AffineHeld save.left L.base n q ∧ AffineHeld save.right R.base n q ∧
       ChargedSegment tick (mounted l r n q a b x y neg bs) (.done save L R) [] (cost n bs) := by
   let lx := if neg then y else x
   let rx := if neg then x else y
@@ -270,8 +305,8 @@ theorem signed_packet_ready (l r : Lane) (n q a b x y : Nat) (neg : Bool) (bs : 
   let p : PairPending := ⟨pending l.power n q bs,pending r.power n q bs⟩
   have C : ChargedSegment tick (mounted l r n q a b x y neg bs) (.affineL (.boundary lf) rf p) [] 1 :=
     ⟨1,Nat.le_refl _,by cases neg <;> rfl⟩
-  obtain ⟨al,alHead,i,hi,_,I⟩ := affine_run l n q a b lx lp hq ha hb hlo
-  obtain ⟨ar,arHead,j,hj,_,J⟩ := affine_run r n q a b rx rp hq ha hb hro
+  obtain ⟨al,alHead,alReady,i,hi,_,I⟩ := affine_run l n q a b lx lp hq ha hb hlo
+  obtain ⟨ar,arHead,arReady,j,hj,_,J⟩ := affine_run r n q a b rx rp hq ha hb hro
   have L := phase multiplierTick (.affineL · rf p) (nextAffineL rf p) endedMul
     (by intro s h; cases s <;> first | rfl | cases h)
     (by intro s h; cases s <;> first | rfl | cases h)
@@ -293,9 +328,9 @@ theorem signed_packet_ready (l r : Lane) (n q a b x y : Nat) (neg : Bool) (bs : 
   let B := (a+rx*b)%q
   let pu := l.power
   let pv := r.power
-  obtain ⟨sl,_,slReady,wl,_,_,HL⟩ := mounted_power_ready pu.role n q 0 A pu.pa pu.py pu.po pu.pm pu.seen
+  obtain ⟨sl,_,slReady,wl,slBase,_,HL⟩ := mounted_power_ready pu.role n q 0 A pu.pa pu.py pu.po pu.pm pu.seen
     pu.ep bs (affineSlot al) alHead hq qbig (by omega) (Nat.mod_lt _ (by omega))
-  obtain ⟨sr,_,srReady,wr,_,_,HR⟩ := mounted_power_ready pv.role n q 0 B pv.pa pv.py pv.po pv.pm pv.seen
+  obtain ⟨sr,_,srReady,wr,srBase,_,HR⟩ := mounted_power_ready pv.role n q 0 B pv.pa pv.py pv.po pv.pm pv.seen
     pv.ep bs (affineSlot ar) arHead hq qbig (by omega) (Nat.mod_lt _ (by omega))
   obtain ⟨i',hi',F⟩ := HL
   obtain ⟨j',hj',G⟩ := HR
@@ -313,7 +348,20 @@ theorem signed_packet_ready (l r : Lane) (n q a b x y : Nat) (neg : Bool) (bs : 
     more U (by omega)
   have V' : ChargedSegment tick (.powerR sav sl pr) (.done sav sl sr) [] (powerBudget n bs+1) :=
     more V (by omega)
-  exact ⟨sav,sl,sr,wl,wr,slReady,srReady,((((C.join L').join R').join U').join V')⟩
+  exact ⟨sav,sl,sr,wl,wr,slReady,srReady,⟨al,alReady,rfl,slBase⟩,⟨ar,arReady,rfl,srBase⟩,
+    ((((C.join L').join R').join U').join V')⟩
+
+theorem signed_packet_ready (l r : Lane) (n q a b x y : Nat) (neg : Bool) (bs : List Bool)
+    (hq : q<2^n) (qbig : 1<q) (ha : a<q) (hb : b<q) (hx : x<q) (hy : y<q) :
+    let x' := if neg then y else x
+    let y' := if neg then x else y
+    let X := ((a+x'*b)%q)^(exponentFold bs 0)%q
+    let Y := ((a+y'*b)%q)^(exponentFold bs 0)%q
+    ∃ save L R, L.word.rest=canonicalBits n X ∧ R.word.rest=canonicalBits n Y ∧
+      ReadyPower L n q ∧ ReadyPower R n q ∧
+      ChargedSegment tick (mounted l r n q a b x y neg bs) (.done save L R) [] (cost n bs) := by
+  obtain ⟨s,u,v,U,V,UL,VR,_,_,E⟩ := signed_packet_workspaces l r n q a b x y neg bs hq qbig ha hb hx hy
+  exact ⟨s,u,v,U,V,UL,VR,E⟩
 
 theorem signed_packet (l r : Lane) (n q a b x y : Nat) (neg : Bool) (bs : List Bool)
     (hq : q<2^n) (qbig : 1<q) (ha : a<q) (hb : b<q) (hx : x<q) (hy : y<q) :
