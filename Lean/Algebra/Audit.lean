@@ -1,4 +1,5 @@
 import FactorizationAlgebra
+import FactorizationAlgebra.ConductorIdealClass
 import FactorizationAlgebra.MountedToomOperand
 import FactorizationAlgebra.ConductorLiveSplitReply
 import FactorizationAlgebra.ConductorGaussReduce
@@ -1951,3 +1952,18 @@ import FactorizationAlgebra.ConductorReducedForm
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.toomOperandLimbBudget
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomOperand
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomWholeOperand
+#print axioms PrimeFieldFactorization.ConductorIdealClass.imagCoord
+#print axioms PrimeFieldFactorization.ConductorIdealClass.imagCoord_decode
+#print axioms PrimeFieldFactorization.ConductorIdealClass.Triangular
+#print axioms PrimeFieldFactorization.ConductorIdealClass.triangular_exists
+#print axioms PrimeFieldFactorization.ConductorIdealClass.triangular_coordinates
+#print axioms PrimeFieldFactorization.ConductorIdealClass.triangular_generates
+#print axioms PrimeFieldFactorization.ConductorIdealClass.triangular_scale_dvd
+#print axioms PrimeFieldFactorization.ConductorIdealClass.triangular_root_dvd
+#print axioms PrimeFieldFactorization.ConductorIdealClass.triangular_factor
+#print axioms PrimeFieldFactorization.ConductorIdealClass.fundamental_content
+#print axioms PrimeFieldFactorization.ConductorIdealClass.fromNormalized
+#print axioms PrimeFieldFactorization.ConductorIdealClass.fromNormalized_valid
+#print axioms PrimeFieldFactorization.ConductorIdealClass.fromNormalized_words
+#print axioms PrimeFieldFactorization.ConductorIdealClass.ideal_class_has_form
+#print axioms PrimeFieldFactorization.ConductorIdealClass.reduced_list_covers_classes
