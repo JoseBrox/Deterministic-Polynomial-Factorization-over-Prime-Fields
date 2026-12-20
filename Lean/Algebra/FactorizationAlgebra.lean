@@ -195,3 +195,5 @@ public import FactorizationAlgebra.RetainedFactorFreeSelected
 public import FactorizationAlgebra.RetainedMarkedNormGluing
 public import FactorizationAlgebra.RetainedFactorFreeNative
 public import FactorizationAlgebra.RetainedBranchNormOrder
+public import FactorizationAlgebra.RetainedDenseMaskGcd
+public import FactorizationAlgebra.RetainedReducedNormInfinity
