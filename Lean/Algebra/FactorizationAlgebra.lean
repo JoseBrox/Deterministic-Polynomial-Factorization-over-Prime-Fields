@@ -120,3 +120,5 @@ import FactorizationAlgebra.InfinityValuationPrefix
 import FactorizationAlgebra.InfinityValuationCompare
 import FactorizationAlgebra.InfinityPlaceDictionary
 import FactorizationAlgebra.InfinityResidueDegree
+
+public import FactorizationAlgebra.PrincipalXDegree

@@ -19,3 +19,5 @@ import PrimeFieldFactorization.LivePowerDouble
 import PrimeFieldFactorization.ThreeTapeRecurrence
 import PrimeFieldFactorization.ClosedMultiplierLoop
 import PrimeFieldFactorization.ClosedScalarIO
+
+import PrimeFieldFactorization.PackedCoeffProduct

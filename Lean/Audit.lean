@@ -145,3 +145,10 @@ example : scan (fun n => decide (n = 5)) (List.range 4) = (none, 4) := by decide
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.extractActual
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.finalFrameWidth
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.scalarIORun
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.walkPacket
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.skipPackets
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.pairLoadRun
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.pairRemountRun
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.scalarFrameRun
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.packedScalarRun

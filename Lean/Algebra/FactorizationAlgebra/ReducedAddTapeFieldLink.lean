@@ -1,3 +1,4 @@
+import PrimeFieldFactorization.PackedCoeffProduct
 import PrimeFieldFactorization.ClosedScalarIO
 import PrimeFieldFactorization.ClosedMultiplierLoop
 import PrimeFieldFactorization.MountedMultiplierBit
@@ -171,5 +172,116 @@ theorem scalarIOSMul {p : Nat} [Fact p.Prime] (x y : ZMod p)
   obtain ⟨k,hk,w,E,L,V⟩ := scalarIORun n x.val y.val p pa py po pm seen out hp hx hy
   refine ⟨k,_,_,w,hk,E,L,?_⟩
   rw [V,residueFold_cast,Nat.cast_zero,ZMod.natCast_zmod_val,multiplierFold_sMul,vy,ZMod.natCast_zmod_val]
+
+end PrimeFieldTapeLedger.ReducedAddTape
+
+namespace PrimeFieldTapeLedger.ReducedAddTape
+open PrimeFieldFactorization.ArrayLeverrier
+
+/-- Specifications of pre-serialized dense blocks, including every zero.
+They are not called by the tape transition or charged as array reads. -/
+def denseCoeffValues {p : Nat} (f : Polynomial (ZMod p)) (start : Nat) : Nat → List Nat
+  | 0 => []
+  | k+1 => (f.coeff start).val :: denseCoeffValues f (start+1) k
+
+def densePairValues {p : Nat} (f g : Polynomial (ZMod p)) (start : Nat) : Nat → List (Nat × Nat)
+  | 0 => []
+  | k+1 => ((f.coeff start).val,(g.coeff start).val) :: densePairValues f g (start+1) k
+
+theorem densePair_length {p : Nat} (f g : Polynomial (ZMod p)) (start k : Nat) :
+    (densePairValues f g start k).length = k := by
+  induction k generalizing start with
+  | zero => rfl
+  | succ k ih => simp only [densePairValues,List.length_cons,ih]
+
+theorem densePairs_project {p : Nat} (f g : Polynomial (ZMod p)) (start k : Nat) :
+    (densePairValues f g start k).map Prod.fst = denseCoeffValues f start k ∧
+    (densePairValues f g start k).map Prod.snd = denseCoeffValues g start k := by
+  induction k generalizing start with
+  | zero => exact ⟨rfl,rfl⟩
+  | succ k ih =>
+    exact ⟨congrArg (List.cons (f.coeff start).val) (ih (start+1)).1,
+      congrArg (List.cons (g.coeff start).val) (ih (start+1)).2⟩
+
+theorem denseCoeff_cut {p : Nat} (f : Polynomial (ZMod p)) (start i s : Nat) :
+    denseCoeffValues f start (i+1+s) = denseCoeffValues f start i ++
+      (f.coeff (start+i)).val :: denseCoeffValues f (start+i+1) s := by
+  induction i generalizing start with
+  | zero => simp [denseCoeffValues,Nat.one_add]
+  | succ i ih =>
+    rw [show i+1+1+s = (i+1+s)+1 by omega,denseCoeffValues,denseCoeffValues,ih]
+    simp only [List.cons_append]
+    rw [show start+1+i = start+(i+1) by omega]
+
+theorem packedStream_cut {p : Nat} (f : Polynomial (ZMod p)) (n i s : Nat) :
+    packNat n (denseCoeffValues f 0 (i+1+s)) =
+      packNat n (denseCoeffValues f 0 i) ++ packet (canonicalBits n (f.coeff i).val) ++
+        packNat n (denseCoeffValues f (i+1) s) := by
+  rw [denseCoeff_cut]
+  simp [packNat,List.append_assoc]
+
+/-- Initial playback from the two entire dense streams; no selected
+coefficient is included in a separate input tape. -/
+def denseNativeInput {p : Nat} (f g : Polynomial (ZMod p)) (i sx sy : Nat)
+    (selectorPast tail px py z pre out pm : List Bool) (lx ly : List PackedCell) : DenseScalarState :=
+  let n := modulusWidth p
+  let streams : PairLoader := ⟨.choose,⟨selectorPast,List.replicate i true++false::tail⟩,
+    ⟨lx,packNat n (denseCoeffValues f 0 (i+1+sx))⟩,⟨ly,packNat n (denseCoeffValues g 0 (i+1+sy))⟩,
+    px,py,[],[]⟩
+  .loading streams ⟨⟨pm,(encode n 0 0 p).map Digit.p⟩,z,pre,out⟩
+
+private theorem fixedModWord (n x p : Nat) :
+    (encode n 0 x p).map Digit.p = (encode n 0 0 p).map Digit.p := by
+  induction n generalizing x p with
+  | zero => rfl
+  | succ n ih => exact congrArg (List.cons (low p)) (ih (x/2) (p/2))
+
+theorem denseNativeInput_view {p : Nat} (f g : Polynomial (ZMod p)) (i sx sy : Nat)
+    (selectorPast tail px py z pre out pm : List Bool) (lx ly : List PackedCell) :
+    let n := modulusWidth p
+    denseNativeInput f g i sx sy selectorPast tail px py z pre out pm lx ly =
+      packedScalarInput n p (densePairValues f g 0 i) (f.coeff i).val (g.coeff i).val
+        (denseCoeffValues f (i+1) sx) (denseCoeffValues g (i+1) sy)
+        selectorPast tail px py z pre out pm lx ly := by
+  simp only [denseNativeInput,packedScalarInput,pairLoadAt,densePair_length,packedStream_cut,
+    pairedPrefixX,pairedPrefixY,(densePairs_project f g 0 i).1,(densePairs_project f g 0 i).2,fixedModWord]
+
+theorem nativeDenseCoeffProduct {p : Nat} [Fact p.Prime] (f g : Polynomial (ZMod p)) (i sx sy : Nat)
+    (selectorPast tail px py z pre out pm : List Bool) (lx ly : List PackedCell) :
+    let n := modulusWidth p
+    ∃ (k : Nat) (r : CycleFrame) (bits written : List Bool) (fr : PackedFrame),
+      k ≤ (n+2)*i+(12*n+20)*n+5*n+16 ∧
+      execute denseScalarTick k (denseNativeInput f g i sx sy selectorPast tail px py z pre out pm lx ly) =
+        (.scalar (.finished r (bits.reverse++out)) fr,written) ∧ bits.length = n ∧
+      ((represented id bits : Nat) : ZMod p) = (sMul (f.coeff i) (g.coeff i)).value ∧
+      fr.selector.past = false::(List.replicate i true++selectorPast) ∧ fr.selector.rest = tail ∧
+      fr.streamX.rest = packNat n (denseCoeffValues f (i+1) sx) ∧
+      fr.streamY.rest = packNat n (denseCoeffValues g (i+1) sy) := by
+  let : NeZero p := ⟨(Fact.out : p.Prime).ne_zero⟩
+  let n := modulusWidth p
+  let x := (f.coeff i).val
+  let y := (g.coeff i).val
+  have hp : p < 2^n := modulusWidth_fits p
+  have hx : x < p := ZMod.val_lt _
+  have hy : y < p := ZMod.val_lt _
+  have vy : represented id (canonicalBits n y) = y := by
+    unfold canonicalBits
+    rw [represented_map]
+    exact (encode_read n y 0 0 (Nat.lt_trans hy hp) (Nat.two_pow_pos _) (Nat.two_pow_pos _)).1
+  obtain ⟨k,r,bits,w,hk,E,L,V⟩ := packedScalarRun n p
+    (densePairValues f g 0 i) x y (denseCoeffValues f (i+1) sx) (denseCoeffValues g (i+1) sy)
+      selectorPast tail px py z pre out pm lx ly hp hx hy
+  rw [densePair_length] at hk
+  let fr : PackedFrame :=
+    ⟨⟨false::(List.replicate i true++selectorPast),tail⟩,
+      ⟨(packet (canonicalBits n x)).reverse++(pairedPrefixX n (densePairValues f g 0 i)).reverse++lx,
+        packNat n (denseCoeffValues f (i+1) sx)⟩,
+      ⟨(packet (canonicalBits n y)).reverse++(pairedPrefixY n (densePairValues f g 0 i)).reverse++ly,
+        packNat n (denseCoeffValues g (i+1) sy)⟩⟩
+  refine ⟨k,r,bits,w,fr,hk,?_,L,?_,rfl,rfl,rfl,rfl⟩
+  · rw [denseNativeInput_view]
+    rw [densePair_length] at E
+    exact E
+  · rw [V,residueFold_cast,Nat.cast_zero,ZMod.natCast_zmod_val,multiplierFold_sMul,vy,ZMod.natCast_zmod_val]
 
 end PrimeFieldTapeLedger.ReducedAddTape
