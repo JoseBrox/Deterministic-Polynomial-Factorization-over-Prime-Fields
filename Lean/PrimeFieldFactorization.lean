@@ -45,3 +45,4 @@ import PrimeFieldFactorization.CoefficientWorkspaceGrowth
 import PrimeFieldFactorization.ConductorGateTape
 import PrimeFieldFactorization.RadixPackedMultiply
 import PrimeFieldFactorization.SetupGateReply
+import PrimeFieldFactorization.ReciprocalCorrectionTape

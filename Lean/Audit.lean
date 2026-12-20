@@ -254,3 +254,16 @@ example : scan (fun n => decide (n = 5)) (List.range 4) = (none, 4) := by decide
 #print axioms PrimeFieldSetupLedger.GateReply.observed_record
 #print axioms PrimeFieldSetupLedger.GateReply.rewind_framed
 #print axioms PrimeFieldSetupLedger.GateReply.observed_ready
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.floorReciprocalCertificate
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.canonicalReciprocalCertificate
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.reciprocalRemainder
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.reciprocalShiftValue
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.reciprocalScanLength
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.reciprocalScanCanonical
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.reciprocalWordWidths
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.reciprocalTrialProductValue
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.reciprocalBlockExact
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.reciprocalCorrectionRun
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedReciprocalCorrectionFromValue
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedReciprocalCorrection
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedReciprocalShift
