@@ -186,3 +186,4 @@ public import FactorizationAlgebra.RetainedCyclicPower
 public import FactorizationAlgebra.RetainedGlobalLeading
 public import FactorizationAlgebra.AffineDownstairsSupport
 public import FactorizationAlgebra.RetainedRamifiedOrder
+public import FactorizationAlgebra.RetainedBranchNormalization
