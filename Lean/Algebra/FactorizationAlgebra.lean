@@ -188,3 +188,4 @@ public import FactorizationAlgebra.AffineDownstairsSupport
 public import FactorizationAlgebra.RetainedRamifiedOrder
 public import FactorizationAlgebra.RetainedBranchNormalization
 public import FactorizationAlgebra.RetainedFactorFreeFinite
+public import FactorizationAlgebra.RetainedBranchCRT

@@ -1,4 +1,5 @@
 import FactorizationAlgebra
+import FactorizationAlgebra.MountedSchoolbookBase
 import FactorizationAlgebra.ConductorTrialPrimeReply
 import FactorizationAlgebra.ConductorClassEquiv
 import FactorizationAlgebra.MountedToomLayer
@@ -2073,3 +2074,43 @@ import FactorizationAlgebra.ConductorReducedForm
 #print axioms PrimeFieldFactorization.RiemannRoch.retainedFactorFree_column_value
 #print axioms PrimeFieldFactorization.RiemannRoch.retainedCrossLeft_natDegree_le
 #print axioms PrimeFieldFactorization.RiemannRoch.retainedCrossRightEntryDegree_le
+#print axioms PrimeFieldFactorization.RiemannRoch.branchCRTInverse
+#print axioms PrimeFieldFactorization.RiemannRoch.branchCRTInverse_mod
+#print axioms PrimeFieldFactorization.RiemannRoch.branchCRTCofactor
+#print axioms PrimeFieldFactorization.RiemannRoch.branchCRTWeight
+#print axioms PrimeFieldFactorization.RiemannRoch.branchCRTWeight_mk_same
+#print axioms PrimeFieldFactorization.RiemannRoch.branchCRTWeight_mk_other
+#print axioms PrimeFieldFactorization.RiemannRoch.branchCRTJoin
+#print axioms PrimeFieldFactorization.RiemannRoch.branchCRTJoin_mk
+#print axioms PrimeFieldFactorization.RiemannRoch.branchCRTJoin_degree
+#print axioms PrimeFieldFactorization.RiemannRoch.branchCRTJoin_unique
+#print axioms PrimeFieldFactorization.RiemannRoch.branchCRTFrame
+#print axioms PrimeFieldFactorization.RiemannRoch.branchCRTFrame_mk
+#print axioms PrimeFieldFactorization.RiemannRoch.branchCRTFrame_degree
+#print axioms PrimeFieldFactorization.RiemannRoch.branchCRTQuotientFrame
+#print axioms PrimeFieldFactorization.RiemannRoch.branchCRTQuotientFrame_mk
+#print axioms PrimeFieldFactorization.RiemannRoch.MarkedBranchSource
+#print axioms PrimeFieldFactorization.RiemannRoch.branchSourceScale
+#print axioms PrimeFieldFactorization.RiemannRoch.branchSourceScale_norm
+#print axioms PrimeFieldFactorization.RiemannRoch.branchSourceResidues
+#print axioms PrimeFieldFactorization.RiemannRoch.branchSourceCRTFrame
+#print axioms PrimeFieldFactorization.RiemannRoch.branchSourceCRTFrame_eval
+#print axioms PrimeFieldFactorization.RiemannRoch.branchSourceCRTFrame_degree
+#print axioms PrimeFieldFactorization.RiemannRoch.branchSourceCRTReturned_wrap_regular
+#print axioms PrimeFieldFactorization.RiemannRoch.MarkedBranchSource.mk
+#print axioms PrimeFieldFactorization.RiemannRoch.MarkedBranchSource.isRoot
+#print axioms PrimeFieldFactorization.RiemannRoch.MarkedBranchSource.w
+#print axioms PrimeFieldFactorization.RiemannRoch.MarkedBranchSource.denominatorRegular
+#print axioms PrimeFieldFactorization.RiemannRoch.MarkedBranchSource.residueRoot
+#print axioms PrimeFieldFactorization.RiemannRoch.MarkedBranchSource.rootNonzero
+#print axioms PrimeFieldFactorization.RiemannRoch.MarkedBranchSource.rootPower
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.schoolbookSeedTick
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedSchoolbookSeed
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.schoolbookDelayTick
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedSchoolbookDelay
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.schoolbookProductTick
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.schoolbookMountedProduct
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedSchoolbookRow
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedSchoolbookBase
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedSchoolbookBaseBound
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.schoolbookBaseBudget
