@@ -234,3 +234,16 @@ example : scan (fun n => decide (n = 5)) (List.range 4) = (none, 4) := by decide
 #print axioms PrimeFieldTapeLedger.ConductorGateTape.observe_agrees
 #print axioms PrimeFieldTapeLedger.ConductorGateTape.gate_run
 #print axioms PrimeFieldTapeLedger.ConductorGateTape.observe_run
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.radixEmitTick
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.radixPadded
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.radixEmitterRun
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.radixWindowTick
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.paddedWindowValue
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.radixWindowRun
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.MountedResidueBound
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.radixDecodeTick
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.decodedRadixBits
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.radixReductionRun
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.MountedIntegerBound
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.radixMultiplyTick
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.radixMultiplyRun
