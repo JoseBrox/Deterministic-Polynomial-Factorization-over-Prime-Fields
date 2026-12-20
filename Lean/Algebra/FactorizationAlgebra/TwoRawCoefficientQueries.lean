@@ -1,5 +1,5 @@
 import PrimeFieldFactorization.CoefficientResultRecovery
-import FactorizationAlgebra.RawBinaryCoefficientQuery
+import FactorizationAlgebra.RawCoefficientWorkspaceGrowth
 
 namespace PrimeFieldTapeLedger.ReducedAddTape
 
@@ -134,8 +134,14 @@ def rawQueryBudget (m D k c : Nat) :=
 
 def recoveryBudget (m x y : Nat) := 2*(m+1)+x+y+4
 
+/-- Physical live cells of the retired bank, excluding the common source
+and sink tapes. The actual field result head belongs to this bank. -/
+def retiredCells (b : RetiredCoeffBank) (res : WordHead) :=
+  wordCells b.counter+packetCells b.asc+packetCells b.desc+wordCells b.seek+
+    frameCells b.frame+packedFrameCells b.packed+wordCells res
+
 /-- Correctness and cost of one charged pass, including source restoration and append to the shared sink. -/
-theorem oneSharedPass {p : Nat} [NeZero p] (f g : Polynomial (ZMod p)) (m D k : Nat)
+theorem oneSharedPassWithCells {p : Nat} [NeZero p] (f g : Polynomial (ZMod p)) (m D k : Nat)
     (x y q : List Bool) (out : List PackedCell)
     (hm : 0 < m) (hp : p ≤ 2^m) (hk : k ≤ D)
     (hx : x = rawDenseWords m (ascCoeff f 0 (D+1))) (hy : y = rawDenseWords m (ascCoeff g 0 (D+1)))
@@ -145,7 +151,8 @@ theorem oneSharedPass {p : Nat} [NeZero p] (f g : Polynomial (ZMod p)) (m D k : 
     let s := rawBinaryInput x y ((encode n 0 0 p).map Digit.p) q (canonicalBits n 0)
     ∃ i bank w, i ≤ rawQueryBudget m D k q.length + recoveryBudget m x.length y.length + 2 ∧
       execute sharedCoeffTick i (.eval s ⟨out,[]⟩) =
-        (.done ⟨.ready,⟨[],x⟩,⟨[],y⟩,⟨bits.reverse,[]⟩,⟨(packet bits).reverse++out,[]⟩⟩ bank,w++bits) := by
+        (.done ⟨.ready,⟨[],x⟩,⟨[],y⟩,⟨bits.reverse,[]⟩,⟨(packet bits).reverse++out,[]⟩⟩ bank,w++bits) ∧
+      retiredCells bank ⟨bits.reverse,[]⟩ ≤ q.length+2*n+3*rawQueryBudget m D k q.length := by
   let n := m+1
   let bits := canonicalBits n ((f*g).coeff k).val
   let a : PackedHead := ⟨(packNat n (ascCoeff f 0 (D+1))).reverse,[]⟩
@@ -165,7 +172,7 @@ theorem oneSharedPass {p : Nat} [NeZero p] (f g : Polynomial (ZMod p)) (m D k : 
   change execute recoveryTick (recoveryBudget m x.length y.length) h = _ at B
   obtain ⟨u,hu,U⟩ := recoveryBridge h bank (recoveryBudget m x.length y.length) (by rw [B]; rfl)
   rw [B] at U
-  refine ⟨i+u,bank,w,?_,?_⟩
+  refine ⟨i+u,bank,w,?_,?_,?_⟩
   · change j ≤ rawQueryBudget m D k q.length at hj
     omega
   · change execute sharedCoeffTick _ (.eval s ⟨out,[]⟩) = _
@@ -174,6 +181,37 @@ theorem oneSharedPass {p : Nat} [NeZero p] (f g : Polynomial (ZMod p)) (m D k : 
     rw [U]
     simp only [List.append_nil]
     rfl
+  · have F := rawQueryExecutionCells s j
+    rw [J] at F
+    have H : rawQueryCells s = x.length+y.length+q.length+2*n := by
+      simp [rawQueryCells,s,rawBinaryInput,rawFramerInput,framerCells,wordCells,packetCells,
+        encode_length,canonicalBits_length]
+      omega
+    rw [H] at F
+    have G : rawQueryCells z = x.length+y.length+retiredCells bank ⟨bits.reverse,[]⟩ := by
+      simp [z,bank,rawQueryCells,binaryQueryCells,forwardQueryCells,coefficientCells,liveCells,
+        accumCells,retiredCells,wordCells]
+      omega
+    change rawQueryCells z ≤ _ at F
+    rw [G] at F
+    change j ≤ rawQueryBudget m D k q.length at hj
+    change retiredCells bank ⟨bits.reverse,[]⟩ ≤ _
+    omega
+
+/-- Correctness and cost of one charged pass, including source restoration and append to the shared sink. -/
+theorem oneSharedPass {p : Nat} [NeZero p] (f g : Polynomial (ZMod p)) (m D k : Nat)
+    (x y q : List Bool) (out : List PackedCell)
+    (hm : 0 < m) (hp : p ≤ 2^m) (hk : k ≤ D)
+    (hx : x = rawDenseWords m (ascCoeff f 0 (D+1))) (hy : y = rawDenseWords m (ascCoeff g 0 (D+1)))
+    (hv : represented id q = k) :
+    let n := m+1
+    let bits := canonicalBits n ((f*g).coeff k).val
+    let s := rawBinaryInput x y ((encode n 0 0 p).map Digit.p) q (canonicalBits n 0)
+    ∃ i bank w, i ≤ rawQueryBudget m D k q.length + recoveryBudget m x.length y.length + 2 ∧
+      execute sharedCoeffTick i (.eval s ⟨out,[]⟩) =
+        (.done ⟨.ready,⟨[],x⟩,⟨[],y⟩,⟨bits.reverse,[]⟩,⟨(packet bits).reverse++out,[]⟩⟩ bank,w++bits) := by
+  obtain ⟨i,bank,w,h,E,_⟩ := oneSharedPassWithCells f g m D k x y q out hm hp hk hx hy hv
+  exact ⟨i,bank,w,h,E⟩
 
 /-- A second, pre-mounted bank. Blank processing storage is reserved for
 each bank from the start. Only these nonblank input heads are recorded. -/

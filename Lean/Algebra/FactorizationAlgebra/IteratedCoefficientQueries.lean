@@ -1,4 +1,4 @@
-import FactorizationAlgebra.RestartCoefficientBank
+import FactorizationAlgebra.UniformCoefficientReceipts
 
 namespace PrimeFieldTapeLedger.ReducedAddTape
 
@@ -122,11 +122,13 @@ private theorem oneIteration {p : Nat} [NeZero p] (f g : Polynomial (ZMod p)) (m
     let n := m+1
     let bits := canonicalBits n ((f*g).coeff k).val
     let master : WordHead := ⟨[],(encode n 0 0 p).map Digit.p⟩
-    ∃ i bank written, 0 < i ∧
+    ∃ (i : Nat) (bank : RetiredCoeffBank) (written : List Bool), 0 < i ∧
       i ≤ iterationBudget m D k q.length x.length y.length + wipeCap (wipeRecoveredBank r b) ∧
       execute iteratedCoeffTick i (.boundary r b master ⟨pre,packet q++post⟩) =
         (.boundary ⟨.ready,⟨[],x⟩,⟨[],y⟩,⟨bits.reverse,[]⟩,⟨(packet bits).reverse++out,[]⟩⟩
-          bank master ⟨(packet q).reverse++pre,post⟩,written++bits) := by
+          bank master ⟨(packet q).reverse++pre,post⟩,written++bits) ∧
+      wipeCap (wipeRecoveredBank ⟨.ready,⟨[],x⟩,⟨[],y⟩,⟨bits.reverse,[]⟩,
+          ⟨(packet bits).reverse++out,[]⟩⟩ bank) ≤ requestWipeBudget m D k q.length := by
   let n := m+1
   let bits := canonicalBits n ((f*g).coeff k).val
   let mod := (encode n 0 0 p).map Digit.p
@@ -146,12 +148,12 @@ private theorem oneIteration {p : Nat} [NeZero p] (f g : Polynomial (ZMod p)) (m
   change execute iteratedCoeffTick u' (.restart reset) = (beginPass t,[]) at V
   have V' : execute iteratedCoeffTick u' (.restart reset) = (.pass (.eval s ⟨out,[]⟩) master after,[]) := by
     simpa only [beginPass,R,sink,ro,mas,reqs,s,master,after] using V
-  obtain ⟨j,bank,w,hj,J⟩ := oneSharedPass f g m D k x y q out hm hp hk hx hy hv
+  obtain ⟨j,bank,w,hj,J,live⟩ := oneSharedPassWithCells f g m D k x y q out hm hp hk hx hy hv
   let endR : CoefficientRecovery := ⟨.ready,⟨[],x⟩,⟨[],y⟩,⟨bits.reverse,[]⟩,⟨(packet bits).reverse++out,[]⟩⟩
   change execute sharedCoeffTick j (.eval s ⟨out,[]⟩) = (.done endR bank,w++bits) at J
   obtain ⟨j',hj',K⟩ := passBridge (.eval s ⟨out,[]⟩) master after j (by rw [J]; rfl)
   rw [J] at K
-  refine ⟨(u'+j')+1,bank,w,by omega,?_,?_⟩
+  refine ⟨(u'+j')+1,bank,w,by omega,?_,?_,?_⟩
   · unfold iterationBudget
     omega
   · change execute iteratedCoeffTick _ (.boundary r b master req) = _
@@ -160,6 +162,11 @@ private theorem oneIteration {p : Nat} [NeZero p] (f g : Polynomial (ZMod p)) (m
     rw [execute_add,V']
     dsimp only
     exact K
+  · have H := wipeRecoveredUpper endR bank
+    change wipeCap (wipeRecoveredBank endR bank) ≤ _
+    change retiredCells bank endR.result ≤ _ at live
+    unfold requestWipeBudget
+    omega
 
 /-- A proof-side relation recording the real bank at one nonempty-request
 boundary of a verified execution. These receipt values are not computed
@@ -206,7 +213,10 @@ private theorem fromRestored {p : Nat} [NeZero p] (f g : Polynomial (ZMod p)) (m
     (out pre : List PackedCell) (oldBank : RetiredCoeffBank)
     (hm : 0 < m) (hp : p ≤ 2^m)
     (hx : x = rawDenseWords m (ascCoeff f 0 (D+1))) (hy : y = rawDenseWords m (ascCoeff g 0 (D+1)))
-    (valid : ∀ q ∈ qs, q.1 ≤ D ∧ represented id q.2 = q.1) :
+    (valid : ∀ q ∈ qs, q.1 ≤ D ∧ represented id q.2 = q.1)
+    (cap : Nat)
+    (oldCap : wipeCap (wipeRecoveredBank (recoveredAt x y res ⟨out,[]⟩) oldBank) ≤ cap)
+    (rowCap : ∀ q ∈ qs, requestWipeBudget m D q.1 q.2.length ≤ cap) :
     let n := m+1
     let src := (encode n 0 0 p).map Digit.p
     let start := loopStart x y src res out pre (requestStream qs) oldBank
@@ -216,6 +226,7 @@ private theorem fromRestored {p : Nat} [NeZero p] (f g : Polynomial (ZMod p)) (m
         out.length + answers.length + 2 ∧
       receipts.length = qs.length ∧ receipts.Pairwise (fun a b => a.1 < b.1) ∧
       (∀ a ∈ receipts, a.1 < steps ∧ resetVisit start a.1 a.2) ∧
+      (∀ a ∈ receipts, a.2 ≤ cap) ∧
       execute iteratedCoeffTick steps start =
         (.done (recoveredAt x y finalRes ⟨[],out.reverse++answers⟩) bank ⟨[],src⟩
           ⟨(requestStream qs).reverse++pre,[]⟩,written) := by
@@ -223,8 +234,7 @@ private theorem fromRestored {p : Nat} [NeZero p] (f g : Polynomial (ZMod p)) (m
   let src := (encode n 0 0 p).map Digit.p
   induction qs generalizing res out pre oldBank with
   | nil =>
-    refine ⟨out.length+2,oldBank,res,[],[],by simp [iterationCharges,coefficientStream],rfl,.nil,?_,?_⟩
-    · simp
+    refine ⟨out.length+2,oldBank,res,[],[],by simp [iterationCharges,coefficientStream],rfl,.nil,by simp,by simp,?_⟩
     · have R := sealRun (recoveredAt x y res ⟨out,[]⟩) oldBank ⟨[],src⟩ ⟨pre,[]⟩ out []
       change execute iteratedCoeffTick ((out.length+1)+1) (loopStart x y src res out pre [] oldBank) = _
       rw [execute.eq_2]
@@ -239,15 +249,17 @@ private theorem fromRestored {p : Nat} [NeZero p] (f g : Polynomial (ZMod p)) (m
     let r := recoveredAt x y res ⟨out,[]⟩
     let s := loopStart x y src res out pre (requestStream ((k,q)::qs)) oldBank
     let charge := wipeCap (wipeRecoveredBank r oldBank)
-    obtain ⟨d,nextBank,w,hd,bd,E⟩ := oneIteration f g m D k x y q pre (requestStream qs) out r oldBank
+    obtain ⟨d,nextBank,w,hd,bd,E,newCap⟩ := oneIteration f g m D k x y q pre (requestStream qs) out r oldBank
       hm hp hk hx hy hv rfl rfl rfl
     let next := loopStart x y src ⟨b.reverse,[]⟩ prior seen (requestStream qs) nextBank
     change execute iteratedCoeffTick d s = (next,w++b) at E
-    obtain ⟨k',bank',finalRes,V,led,bound,count,ordered,visits,Exec⟩ := ih ⟨b.reverse,[]⟩ prior seen nextBank
+    obtain ⟨k',bank',finalRes,V,led,bound,count,ordered,visits,caps,Exec⟩ := ih ⟨b.reverse,[]⟩ prior seen nextBank
       (fun z hz => valid z (List.mem_cons_of_mem _ hz))
+      (Nat.le_trans newCap (rowCap (k,q) List.mem_cons_self))
+      (fun z hz => rowCap z (List.mem_cons_of_mem _ hz))
     change execute iteratedCoeffTick k' next = _ at Exec
     let receipts := (0,charge)::led.map (shiftReceipt d)
-    refine ⟨d+k',bank',finalRes,(w++b)++V,receipts,?_,?_,?_,?_,?_⟩
+    refine ⟨d+k',bank',finalRes,(w++b)++V,receipts,?_,?_,?_,?_,?_,?_⟩
     · have hcharge : (receipts.map Prod.snd).sum = charge+(led.map Prod.snd).sum := by
         simp [receipts,List.map_map,Function.comp_def,shiftReceipt]
       change _ ≤ iterationCharges m D x.length y.length ((k,q)::qs) + (receipts.map Prod.snd).sum +
@@ -278,6 +290,11 @@ private theorem fromRestored {p : Nat} [NeZero p] (f g : Polynomial (ZMod p)) (m
         change (execute iteratedCoeffTick (d+c.1) s).1 = _
         rw [execute_add,E]
         exact check
+    · intro a ha
+      rcases List.mem_cons.mp ha with rfl | ht
+      · exact oldCap
+      · obtain ⟨c,hc,rfl⟩ := List.mem_map.mp ht
+        exact caps c hc
     · change execute iteratedCoeffTick _ s = _
       rw [execute_add,E]
       dsimp only
@@ -295,6 +312,16 @@ def blankCoefficientBank : RetiredCoeffBank :=
 The finite request stream need not have an external length header. -/
 def iteratedCoeffInput (x y src : List Bool) (requests : List PackedCell) : IteratedCoeff :=
   loopStart x y src ⟨[],[]⟩ [] [] requests blankCoefficientBank
+
+private theorem memberLeSum (xs : List Nat) (v : Nat) (h : v ∈ xs) : v ≤ xs.sum := by
+  induction xs with
+  | nil => simp at h
+  | cons a xs ih =>
+    rcases List.mem_cons.mp h with rfl | hz
+    · simp [List.sum_cons]
+    · have H := ih hz
+      simp only [List.sum_cons]
+      omega
 
 /-- Any finite, valid binary request stream runs on one physical bank and
 emits the exact requested polynomial coefficients in order, even with
@@ -318,8 +345,19 @@ theorem iteratedCoefficientQueries {p : Nat} [NeZero p] (f g : Polynomial (ZMod 
       execute iteratedCoeffTick steps start =
         (.done ⟨.ready,⟨[],x⟩,⟨[],y⟩,finalRes,⟨[],answers⟩⟩ bank ⟨[],src⟩ ⟨requests.reverse,[]⟩,written) := by
   subst requests
-  simpa only [iteratedCoeffInput,recoveredAt,List.length_nil,Nat.add_zero,List.nil_append,List.append_nil,
-    List.reverse_nil] using fromRestored f g m D x y qs ⟨[],[]⟩ [] [] blankCoefficientBank hm hp hx hy valid
+  let firstCap := wipeCap (wipeRecoveredBank (recoveredAt x y ⟨[],[]⟩ ⟨[],[]⟩) blankCoefficientBank)
+  let budgets := qs.map (fun q => requestWipeBudget m D q.1 q.2.length)
+  let cap := firstCap+budgets.sum
+  have old : firstCap ≤ cap := by unfold cap; omega
+  have rows (q) (h : q ∈ qs) : requestWipeBudget m D q.1 q.2.length ≤ cap := by
+    have H := memberLeSum budgets _ (List.mem_map.mpr ⟨q,h,rfl⟩)
+    unfold cap
+    omega
+  obtain ⟨steps,bank,res,w,led,H,N,O,V,_,R⟩ :=
+    fromRestored f g m D x y qs ⟨[],[]⟩ [] [] blankCoefficientBank hm hp hx hy valid cap old rows
+  refine ⟨steps,bank,res,w,led,?_,N,O,V,?_⟩
+  · simpa only [List.length_nil,Nat.add_zero] using H
+  · simpa only [iteratedCoeffInput,recoveredAt,List.reverse_nil,List.nil_append,List.append_nil] using R
 
 /-- A supplied request stream for all coefficients from zero to the degree
 cap, in their usual dense order. Its construction is outside the theorem. -/
@@ -367,5 +405,108 @@ theorem wholeDenseProductRun {p : Nat} [NeZero p] (f g : Polynomial (ZMod p)) (m
   dsimp only at R ⊢
   rw [E,L] at R
   exact R
+
+
+private theorem sumByBound (rs : List (Nat × Nat)) (B : Nat)
+    (h : ∀ a ∈ rs, a.2 ≤ B) : (rs.map Prod.snd).sum ≤ rs.length*B := by
+  induction rs with
+  | nil => simp
+  | cons a rs ih =>
+    have H := h a List.mem_cons_self
+    have I := ih (fun q hq => h q (List.mem_cons_of_mem _ hq))
+    simpa only [List.map_cons,List.sum_cons,List.length_cons,Nat.succ_mul,Nat.add_comm] using Nat.add_le_add H I
+
+/-- Closed per-iteration stage bound, excluding erasure but including
+all other transitions, when the request width is at most c. -/
+def uniformIterationBudget (m D c : Nat) :=
+  uniformRawBudget m D c + recoveryBudget m (m*(D+1)) (m*(D+1)) + 2*(m+1)+2*c+11
+
+private theorem rawInputLength (m : Nat) (xs : List Nat) :
+    (rawDenseWords m xs).length = m*xs.length := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    simp only [rawDenseWords,List.map_cons,List.flatten_cons,List.length_append,canonicalBits_length,
+      List.length_cons,Nat.mul_succ]
+    change m+(rawDenseWords m xs).length = _
+    rw [ih,Nat.add_comm]
+
+private theorem uniformStages (m D c : Nat) (qs : List (Nat × List Bool))
+    (valid : ∀ q ∈ qs, q.1 ≤ D) (width : ∀ q ∈ qs, q.2.length ≤ c) :
+    iterationCharges m D (m*(D+1)) (m*(D+1)) qs ≤ qs.length*uniformIterationBudget m D c := by
+  induction qs with
+  | nil => simp [iterationCharges]
+  | cons q qs ih =>
+    have H := rawBudgetUniform m D q.1 q.2.length c (valid q List.mem_cons_self) (width q List.mem_cons_self)
+    have W := width q List.mem_cons_self
+    have Q : iterationBudget m D q.1 q.2.length (m*(D+1)) (m*(D+1)) ≤ uniformIterationBudget m D c := by
+      unfold iterationBudget uniformIterationBudget
+      omega
+    have I := ih (fun q h => valid q (List.mem_cons_of_mem _ h)) (fun q h => width q (List.mem_cons_of_mem _ h))
+    simp only [iterationCharges,List.map_cons,List.sum_cons,List.length_cons,Nat.succ_mul]
+    rw [Nat.add_comm (qs.length*uniformIterationBudget m D c) (uniformIterationBudget m D c)]
+    exact Nat.add_le_add Q I
+
+private theorem answerLength {p : Nat} (f g : Polynomial (ZMod p)) (n : Nat) (qs : List (Nat × List Bool)) :
+    (coefficientStream f g n qs).length = (n+1)*qs.length := by
+  induction qs with
+  | nil => rfl
+  | cons q qs ih =>
+    change (packet (canonicalBits n ((f*g).coeff q.1).val) ++ coefficientStream f g n qs).length = _
+    rw [List.length_append,ih,List.length_cons,Nat.mul_succ]
+    simp [packet,canonicalBits_length,Nat.add_comm]
+
+/-- Uniform charge for every real reachable reset in the same iterative
+schoolbook controller. Only the degree cap, coefficient width, and an
+upper bound on binary request width enter the reset cap; there is no
+dependence on the number of earlier queries or the length of the
+already-written output. Receipts still identify the real visited
+boundaries. This is not a bound for fast multiplication. -/
+theorem uniformIteratedCoefficientQueries {p : Nat} [NeZero p] (f g : Polynomial (ZMod p))
+    (m D c : Nat) (x y : List Bool) (requests : List PackedCell) (qs : List (Nat × List Bool))
+    (hm : 0 < m) (hp : p ≤ 2^m)
+    (hx : x = rawDenseWords m (ascCoeff f 0 (D+1))) (hy : y = rawDenseWords m (ascCoeff g 0 (D+1)))
+    (hr : requests = requestStream qs) (valid : ∀ q ∈ qs, q.1 ≤ D ∧ represented id q.2 = q.1)
+    (width : ∀ q ∈ qs, q.2.length ≤ c) :
+    let n := m+1
+    let src := (encode n 0 0 p).map Digit.p
+    let start := iteratedCoeffInput x y src requests
+    let answers := coefficientStream f g n qs
+    ∃ (steps : Nat) (bank : RetiredCoeffBank) (finalRes : WordHead) (written : List Bool)
+      (receipts : List (Nat × Nat)),
+      steps ≤ qs.length*(uniformIterationBudget m D c + uniformWipeBudget m D c + (m+2)) + 2 ∧
+      receipts.length = qs.length ∧ receipts.Pairwise (fun a b => a.1 < b.1) ∧
+      (∀ a ∈ receipts, a.1 < steps ∧ resetVisit start a.1 a.2 ∧ a.2 ≤ uniformWipeBudget m D c) ∧
+      execute iteratedCoeffTick steps start =
+        (.done ⟨.ready,⟨[],x⟩,⟨[],y⟩,finalRes,⟨[],answers⟩⟩ bank ⟨[],src⟩ ⟨requests.reverse,[]⟩,written) := by
+  subst requests
+  let B := uniformWipeBudget m D c
+  let initial := recoveredAt x y ⟨[],[]⟩ ⟨[],[]⟩
+  have P := wipeRecoveredUpper initial blankCoefficientBank
+  have Z : retiredCells blankCoefficientBank initial.result = 0 := rfl
+  rw [Z] at P
+  have old : wipeCap (wipeRecoveredBank initial blankCoefficientBank) ≤ B := by
+    unfold B uniformWipeBudget
+    omega
+  have rows (q) (h : q ∈ qs) : requestWipeBudget m D q.1 q.2.length ≤ B :=
+    requestWipeUniform m D q.1 q.2.length c (valid q h).1 (width q h)
+  obtain ⟨steps,bank,res,w,led,H,N,O,V,C,R⟩ :=
+    fromRestored f g m D x y qs ⟨[],[]⟩ [] [] blankCoefficientBank hm hp hx hy valid B old rows
+  have T := sumByBound led B C
+  rw [N] at T
+  change (led.map Prod.snd).sum ≤ qs.length*uniformWipeBudget m D c at T
+  simp only [List.length_nil,Nat.add_zero] at H
+  have xl : x.length = m*(D+1) := by rw [hx,rawInputLength]; simp [ascCoeff]
+  have yl : y.length = m*(D+1) := by rw [hy,rawInputLength]; simp [ascCoeff]
+  rw [xl,yl,answerLength] at H
+  change steps ≤ iterationCharges m D (m*(D+1)) (m*(D+1)) qs +
+    (led.map Prod.snd).sum + (m+2)*qs.length + 2 at H
+  have E := uniformStages m D c qs (fun q h => (valid q h).1) width
+  refine ⟨steps,bank,res,w,led,?_,N,O,?_,?_⟩
+  · rw [Nat.mul_add,Nat.mul_add,Nat.mul_comm qs.length (m+2)]
+    omega
+  · intro a ha
+    exact ⟨(V a ha).1,(V a ha).2,C a ha⟩
+  · simpa only [iteratedCoeffInput,recoveredAt,List.reverse_nil,List.nil_append,List.append_nil] using R
 
 end PrimeFieldTapeLedger.ReducedAddTape

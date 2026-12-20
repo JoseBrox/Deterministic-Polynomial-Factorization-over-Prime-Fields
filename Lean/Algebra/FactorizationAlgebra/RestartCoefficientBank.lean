@@ -210,4 +210,14 @@ theorem reuseCoefficientBank (r : CoefficientRecovery) (b : RetiredCoeffBank) (x
   · simp [readyAsRaw,z,t,seeded,s,restartFrom,rawBinaryInput,rawFramerInput,WorkWipe.putSeed,
       WorkWipe.putQuery,WorkWipe.clean,zeroCanonical,hx,hy]
 
+set_option linter.unusedSimpArgs false in
+/-- All 14 physical heads contribute their left length once and right
+length twice to the reset receipt. Counting each live cell twice and
+two control changes per head is a valid uniform upper estimate. -/
+theorem wipeRecoveredUpper (r : CoefficientRecovery) (b : RetiredCoeffBank) :
+    wipeCap (wipeRecoveredBank r b) ≤ 2*retiredCells b r.result+28 := by
+  simp [wipeCap,wipeRecoveredBank,eraseCost,List.ofFn_succ,List.ofFn_zero,retiredCells,
+    frameCells,packedFrameCells,threeCells,wordCells,packetCells,startWord,startPacket]
+  omega
+
 end PrimeFieldTapeLedger.ReducedAddTape

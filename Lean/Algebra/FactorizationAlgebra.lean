@@ -165,3 +165,4 @@ public import FactorizationAlgebra.HermiteShiftedApproximant
 public import FactorizationAlgebra.AffineUnramifiedFiber
 public import FactorizationAlgebra.AffinePrimeTriangular
 public import FactorizationAlgebra.RetainedInvariantPullback
+public import FactorizationAlgebra.RetainedUniformLabel
