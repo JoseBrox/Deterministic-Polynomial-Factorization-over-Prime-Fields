@@ -1,4 +1,5 @@
 import FactorizationAlgebra
+import FactorizationAlgebra.ConductorScalarSymbolReply
 import FactorizationAlgebra.MountedToomChildStack
 import FactorizationAlgebra.ConductorReferenceClock
 import FactorizationAlgebra.MountedToomFrameRecycle
@@ -2185,3 +2186,6 @@ import FactorizationAlgebra.ConductorReducedForm
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.toomChildPushBudget
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.toomChildPopBudget
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomChildStack
+#print axioms PrimeFieldFactorization.ConductorScalarSymbolReply.site_unit
+#print axioms PrimeFieldFactorization.ConductorScalarSymbolReply.scalarFlag
+#print axioms PrimeFieldFactorization.ConductorScalarSymbolReply.finish_symbol
