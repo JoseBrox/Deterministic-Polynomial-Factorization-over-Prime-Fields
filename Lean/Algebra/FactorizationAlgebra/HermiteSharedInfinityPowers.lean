@@ -204,6 +204,16 @@ theorem hermiteBatchPrecision_le_iff [DecidableEq K] {b : ℕ}
   simp only [hermiteBatchPrecision, hermiteRequestPrecision, infinityPreparedPrecision,
     hermiteCommonOrders, numeratorJetLength, Finset.sup_le_iff, Finset.mem_univ, true_implies]
 
+/-- Execute one request against the already prepared root-power table.
+Both batch constructors use this same matrix and Gaussian solver path. -/
+def solveHermiteRequestWithPowers [DecidableEq K] (F : K[X]) (d : ℕ) (ζ : K)
+    (powers : Array (Array K)) (r : HermiteInfinityRequest K m q) :
+    Option (CoeffIndex r.width → K) :=
+  let T := buildHermiteJetTables F d ζ r.B
+  let H := hermiteJetCap T r.width
+  let order := hermiteCommonOrders r.req H r.cDegree
+  solveHermiteMeet r.width order (hermitePreparedJet T powers H r.width order)
+
 /-- The shared table is allocated once outside the request callback; a
 request builds its own column data and calls elimination, not Hensel. -/
 def solveHermitePreparedBatch [DecidableEq K] {b : ℕ} (F : K[X]) (d : ℕ) (ζ : K)
@@ -211,12 +221,7 @@ def solveHermitePreparedBatch [DecidableEq K] {b : ℕ} (F : K[X]) (d : ℕ) (ζ
     (i : Fin b) → Option (CoeffIndex (R i).width → K) :=
   let N := hermiteBatchPrecision F d ζ R
   let powers := buildSharedInfinityPowers q N (reverseCoeffRead F)
-  fun i =>
-    let r := R i
-    let T := buildHermiteJetTables F d ζ r.B
-    let H := hermiteJetCap T r.width
-    let order := hermiteCommonOrders r.req H r.cDegree
-    solveHermiteMeet r.width order (hermitePreparedJet T powers H r.width order)
+  fun i => solveHermiteRequestWithPowers F d ζ powers (R i)
 
 /-- Reusing one larger table preserves the exact return value of each
 independent invocation of the checked retained prepared solver. -/
@@ -225,7 +230,7 @@ theorem solveHermitePreparedBatch_eq [DecidableEq K] {b : ℕ} (F : K[X]) (d : �
     solveHermitePreparedBatch F d ζ R i =
       solveHermitePrepared F d ζ (R i).B (R i).cDegree (R i).width (R i).req := by
   rw [solveHermitePrepared_eq]
-  dsimp only [solveHermitePreparedBatch, solveHermiteCommonJet]
+  dsimp only [solveHermitePreparedBatch, solveHermiteRequestWithPowers, solveHermiteCommonJet]
   congr 1
   funext r a
   exact hermitePreparedJet_shared_exact _ _ _ _ _

@@ -134,7 +134,8 @@ def rawQueryBudget (m D k c : Nat) :=
 
 def recoveryBudget (m x y : Nat) := 2*(m+1)+x+y+4
 
-private theorem oneSharedPass {p : Nat} [NeZero p] (f g : Polynomial (ZMod p)) (m D k : Nat)
+/-- Correctness and cost of one charged pass, including source restoration and append to the shared sink. -/
+theorem oneSharedPass {p : Nat} [NeZero p] (f g : Polynomial (ZMod p)) (m D k : Nat)
     (x y q : List Bool) (out : List PackedCell)
     (hm : 0 < m) (hp : p ≤ 2^m) (hk : k ≤ D)
     (hx : x = rawDenseWords m (ascCoeff f 0 (D+1))) (hy : y = rawDenseWords m (ascCoeff g 0 (D+1)))

@@ -157,3 +157,6 @@ public import FactorizationAlgebra.HermiteSharedInfinityPowers
 public import FactorizationAlgebra.AffinePrimeProductStage
 public import FactorizationAlgebra.RetainedInfinityPreimage
 public import FactorizationAlgebra.InfinityNewtonRootPrefix
+public import FactorizationAlgebra.HermiteNewtonBatch
+public import FactorizationAlgebra.AffineFiberPrime
+public import FactorizationAlgebra.RetainedMarkedPullback
