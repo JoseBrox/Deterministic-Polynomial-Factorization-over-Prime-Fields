@@ -1,5 +1,6 @@
 import FactorizationAlgebra
 import FactorizationAlgebra.ReducedAddTapeFieldLink
+import FactorizationAlgebra.PackedPolynomialCoefficient
 #print axioms PrimeFieldFactorization.pow_prime_eq_self_iff_scalar
 #print axioms PrimeFieldFactorization.pow_prime_eq_self_iff_scalars_in_product
 #print axioms PrimeFieldFactorization.map_eq_frobenius_orbit
@@ -997,3 +998,23 @@ import FactorizationAlgebra.ReducedAddTapeFieldLink
 #print axioms PrimeFieldFactorization.ConductorFixedAssembly.evalFixed
 #print axioms PrimeFieldFactorization.ConductorFixedAssembly.assemble_eval
 #print axioms PrimeFieldFactorization.ConductorFixedAssembly.probe_iff_fixed
+#print axioms PrimeFieldFactorization.RiemannRoch.HermiteJetTables
+#print axioms PrimeFieldFactorization.RiemannRoch.hermiteCommonJet
+#print axioms PrimeFieldFactorization.RiemannRoch.hermiteCommonOrders
+#print axioms PrimeFieldFactorization.RiemannRoch.solveHermiteCommonJet
+#print axioms PrimeFieldFactorization.RiemannRoch.HermiteJetTables.Authentic
+#print axioms PrimeFieldFactorization.RiemannRoch.hermiteJetCap
+#print axioms PrimeFieldFactorization.RiemannRoch.hermiteJetCap_covers
+#print axioms PrimeFieldFactorization.RiemannRoch.hermiteCommonSeries
+#print axioms PrimeFieldFactorization.RiemannRoch.hermiteCommonSection
+#print axioms PrimeFieldFactorization.RiemannRoch.hermiteCommonSection_eq_sectionValue
+#print axioms PrimeFieldFactorization.RiemannRoch.hermiteCommonJet_coeff
+#print axioms PrimeFieldFactorization.RiemannRoch.hermiteCommonSeries_laurent
+#print axioms PrimeFieldFactorization.RiemannRoch.hermiteCommonJet_kernel_iff
+#print axioms PrimeFieldFactorization.RiemannRoch.solveHermiteCommonJet_exact
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CoefficientState
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.coefficientTick
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.ascCoeff
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.descCoeff
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.denseCoefficientInput
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.denseCoefficientRun

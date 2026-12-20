@@ -30,3 +30,4 @@ import PrimeFieldFactorization.LiveConvolutionLoop
 import PrimeFieldFactorization.PrimarySetupLedger
 
 import PrimeFieldFactorization.SetupFrontHitTape
+import PrimeFieldFactorization.SetupSearchTape

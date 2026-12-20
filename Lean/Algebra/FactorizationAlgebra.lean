@@ -137,3 +137,4 @@ public import FactorizationAlgebra.CoverIntegralRows
 public import FactorizationAlgebra.ClearedAffineNumerator
 public import FactorizationAlgebra.RetainedChartDescent
 public import FactorizationAlgebra.ConductorFixedAssembly
+public import FactorizationAlgebra.HermiteCommonInfinityJet
