@@ -32,3 +32,4 @@ import PrimeFieldFactorization.PrimarySetupLedger
 import PrimeFieldFactorization.SetupFrontHitTape
 import PrimeFieldFactorization.SetupSearchTape
 import PrimeFieldFactorization.SetupInsertTape
+import PrimeFieldFactorization.ForwardPolynomialEncoder

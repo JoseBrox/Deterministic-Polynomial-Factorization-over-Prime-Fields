@@ -140,3 +140,5 @@ public import FactorizationAlgebra.ConductorFixedAssembly
 public import FactorizationAlgebra.HermiteCommonInfinityJet
 public import FactorizationAlgebra.DivisorBaseDenominator
 public import FactorizationAlgebra.HermitePreparedInfinityJet
+public import FactorizationAlgebra.RetainedMixedMask
+public import FactorizationAlgebra.CorrectedAffineIdeal

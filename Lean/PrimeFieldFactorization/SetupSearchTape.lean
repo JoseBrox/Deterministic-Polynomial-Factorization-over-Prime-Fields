@@ -1,17 +1,15 @@
-import PrimeFieldFactorization.SetupFrontHitTape
+import PrimeFieldFactorization.SetupInsertTape
 
 namespace PrimeFieldSetupLedger.SearchTape
 open PrimeFieldTapeLedger
 open FrontHitTape (Frag Cell cells bits frame record pack keyBits)
 
 inductive Phase where
-  | cmp (equalSoFar : Bool) | value (hit : Bool) | backCache | backQuery | reject
+  | cmp (equalSoFar : Bool) | value (hit : Bool) | backCache | backQuery
+  | missBack | missReady | reject
   deriving DecidableEq
 
-structure Head where
-  left : List Cell
-  right : List Cell
-  deriving DecidableEq
+abbrev Head := InsertTape.Tape
 
 structure State where
   phase : Phase
@@ -20,13 +18,9 @@ structure State where
   deriving DecidableEq
 
 /-- The zipper move reads the new cell only on the next tick. -/
-def incr (h : Head) : Head := match h.right with
-  | c::cs => ⟨c::h.left,cs⟩
-  | [] => h
+def incr (h : Head) : Head := h.goR
 
-def decr (h : Head) : Head := match h.left with
-  | c::cs => ⟨cs,c::h.right⟩
-  | [] => h
+def decr (h : Head) : Head := h.goL
 
 /-- Two read-only tapes and at most one framed output cell per transition.
 Different-length keys are scanned to both separators without counters. -/
@@ -35,36 +29,44 @@ def tick (s : State) : State × List (Option Bool) :=
   let c := s.cache
   match s.phase with
   | .cmp e =>
-    match q.right,c.right with
-    | .data (.bit a) :: _, .data (.bit b) :: _ =>
-      (⟨.cmp (e && decide (a = b)), incr q, incr c⟩,[])
-    | .data .sep :: _, .data (.bit _) :: _ => (⟨.cmp false,q,incr c⟩,[])
-    | .data (.bit _) :: _, .data .sep :: _ => (⟨.cmp false,incr q,c⟩,[])
-    | .data .sep :: _, .data .sep :: _ => (⟨.value e,q,incr c⟩,[])
-    | _,_ => ({ s with phase := .reject },[])
+    match c.cur with
+    | none => (⟨.missBack,q,decr c⟩,[])
+    | some c0 =>
+      match q.cur,c0 with
+      | some (.data (.bit a)), .data (.bit b) =>
+        (⟨.cmp (e && decide (a = b)), incr q, incr c⟩,[])
+      | some (.data .sep), .data (.bit _) => (⟨.cmp false,q,incr c⟩,[])
+      | some (.data (.bit _)), .data .sep => (⟨.cmp false,incr q,c⟩,[])
+      | some (.data .sep), .data .sep => (⟨.value e,q,incr c⟩,[])
+      | _,_ => ({ s with phase := .reject },[])
   | .value e =>
-    match c.right with
-    | .data (.bit b) :: _ => (⟨.value e,q,incr c⟩,if e then [some b] else [])
-    | .data .stop :: _ =>
+    match c.cur with
+    | some (.data (.bit b)) => (⟨.value e,q,incr c⟩,if e then [some b] else [])
+    | some (.data .stop) =>
       if e then (⟨.backCache,q,decr c⟩,[none]) else (⟨.backQuery,q,incr c⟩,[])
     | _ => ({ s with phase := .reject },[])
   | .backCache =>
-    match c.right with
-    | .mark :: _ => (⟨.backQuery,q,incr c⟩,[])
-    | .data _ :: _ => (⟨.backCache,q,decr c⟩,[])
-    | [] => ({ s with phase := .reject },[])
+    match c.cur with
+    | some .mark => (⟨.backQuery,q,incr c⟩,[])
+    | some (.data _) => (⟨.backCache,q,decr c⟩,[])
+    | _ => ({ s with phase := .reject },[])
   | .backQuery =>
-    match q.right with
-    | .mark :: _ => (⟨.cmp true,incr q,c⟩,[])
-    | .data _ :: _ => (⟨.backQuery,decr q,c⟩,[])
-    | [] => ({ s with phase := .reject },[])
-  | .reject => (s,[])
+    match q.cur with
+    | some .mark => (⟨.cmp true,incr q,c⟩,[])
+    | some (.data _) => (⟨.backQuery,decr q,c⟩,[])
+    | _ => ({ s with phase := .reject },[])
+  | .missBack =>
+    match c.cur with
+    | some .mark => (⟨.missReady,q,incr c⟩,[])
+    | some (.data _) => (⟨.missBack,q,decr c⟩,[])
+    | _ => ({ s with phase := .reject },[])
+  | .missReady | .reject => (s,[])
 
 private theorem next {s z : State} {u : List (Option Bool)} (h : tick s = (z,u)) (n : Nat) :
     execute tick (n+1) s = ((execute tick n z).1,u ++ (execute tick n z).2) := by
   rw [execute.eq_2,h]
 
-private def mount (p : List Frag) (r : List Cell) : Head := ⟨cells p ++ [.mark], r⟩
+private def mount (p : List Frag) (r : List Cell) : Head := ⟨(cells p).map some ++ [some .mark], r.map some⟩
 
 private def query (p : List Frag) (x : List Bool) (tail : List Cell) : Head :=
   mount p (cells (bits x) ++ .data .sep :: tail)
@@ -77,7 +79,7 @@ private def valueHead (p : List Frag) (v : List Bool) (tail : List Cell) : Head 
 
 private def back (p : List Frag) (r : List Cell) : Head :=
   match p with
-  | [] => ⟨[],.mark :: r⟩
+  | [] => ⟨[],some .mark :: r.map some⟩
   | f::fs => mount fs (.data f :: r)
 
 private theorem queryBack (p : List Frag) (t : List Cell) (c : Head) :
@@ -322,5 +324,196 @@ theorem request_hit_exec (encode : V → List Bool) (width : Nat → Nat)
       request_hit (cmpCost width) (readCost encode) store build k s found]
   exact ⟨rfl,rfl,rfl,rfl, by
     simpa [ready,readyPrefix,cells] using lookup_copy encode width k s v qt [] width_ok found⟩
+
+/-- A miss stops with the query ready, but with cache head *on* the
+original sentinel. The move to its right is a separate handoff tick. -/
+def missSentinel (x : List Bool) (qt c : List Cell) : State :=
+  ⟨.missBack,query [] x qt,back [] c⟩
+
+private theorem missBackRun (p : List Frag) (t : List Cell) (q : Head) :
+    execute tick p.length ⟨.missBack,q,back p t⟩ =
+      (⟨.missBack,q,back [] (cells p.reverse ++ t)⟩,[]) := by
+  induction p generalizing t with
+  | nil => rfl
+  | cons f fs ih =>
+    have H : tick ⟨.missBack,q,back (f::fs) t⟩ =
+        (⟨.missBack,q,back fs (.data f :: t)⟩,[]) := by cases fs <;> rfl
+    rw [List.length_cons,next H,ih]
+    simp [cells,List.append_assoc]
+
+private theorem lookup_miss_prefix (encode : V → List Bool) (width : Nat → Nat)
+    (k : Nat) (s : List (Nat × V)) (qt : List Cell) (p : List Frag)
+    (width_ok : ∀ a ∈ s, width a.1 = (encode a.2).length)
+    (absent : k ∉ s.map Prod.fst) :
+    execute tick ((lookup (cmpCost width) k s).2 + p.length)
+      (readyPrefix (keyBits k) qt p (pack encode s)) =
+      (missSentinel (keyBits k) qt (cells p.reverse ++ pack encode s),[]) := by
+  induction s generalizing p with
+  | nil =>
+    have H : tick (readyPrefix (keyBits k) qt p []) =
+        (⟨.missBack,query [] (keyBits k) qt,back p []⟩,[]) := by cases p <;> rfl
+    simp only [lookup,pack,List.append_nil]
+    rw [Nat.add_comm,next H,missBackRun]
+    simp [missSentinel]
+  | cons a xs ih =>
+    rcases a with ⟨j,w⟩
+    have ne : k ≠ j ∧ k ∉ xs.map Prod.fst := by simpa using absent
+    have hkw : width j = (encode w).length := width_ok (j,w) (by simp)
+    have hd : keyBits k ≠ keyBits j := fun h => ne.1 (keyBits_inj h)
+    have hpre : ∀ a ∈ xs, width a.1 = (encode a.2).length :=
+      fun a ha => width_ok a (List.mem_cons_of_mem _ ha)
+    let f := frags (keyBits j) (encode w)
+    have ht : cmpCost width k j =
+        passTime (keyBits k) (keyBits j) (encode w) + f.length := by
+      simp [cmpCost,ne.1,passTime,f,frags,bits,hkw]; omega
+    have ht' : cmpCost width k j + (lookup (cmpCost width) k xs).2 + p.length =
+        passTime (keyBits k) (keyBits j) (encode w) +
+        ((lookup (cmpCost width) k xs).2+(f.reverse ++ p).length) := by
+      simp only [List.length_append,List.length_reverse]
+      omega
+    simp only [lookup,ne.1,↓reduceIte,pack]
+    rw [ht',execute_add,passRun _ _ _ _ _ p hd]
+    have hx := ih (f.reverse ++ p) hpre ne.2
+    change ((execute tick _ (readyPrefix (keyBits k) qt (f.reverse ++ p) (pack encode xs))).1,
+      [] ++ (execute tick _ (readyPrefix (keyBits k) qt (f.reverse ++ p) (pack encode xs))).2) = _
+    rw [hx]
+    simp [f,record_cells,cells,List.append_assoc]
+
+/-- Every mismatching record is crossed twice. The single remaining tick
+detects the blank at the end and changes direction. No separate abstract
+lookup or free original-head restoration appears in this exact count. -/
+theorem lookup_miss_exec (encode : V → List Bool) (width : Nat → Nat)
+    (k : Nat) (s : List (Nat × V)) (qt : List Cell)
+    (width_ok : ∀ a ∈ s, width a.1 = (encode a.2).length)
+    (absent : k ∉ s.map Prod.fst) :
+    execute tick (lookup (cmpCost width) k s).2
+      (ready (keyBits k) qt (pack encode s)) =
+      (missSentinel (keyBits k) qt (pack encode s),[]) := by
+  simpa [ready,readyPrefix,cells] using lookup_miss_prefix encode width k s qt [] width_ok absent
+
+/-- Finite stage tag over the same physical query, source and cache heads.
+The source is idle during lookup; the query is idle during insertion. -/
+inductive Workflow where
+  | searching (s : State) (source : Head)
+  | inserting (s : InsertTape.State) (query : Head)
+  deriving DecidableEq
+
+/-- The transition recognizing the original cache sentinel simultaneously moves
+that head right and switches control to insertion. No list conversion or
+second cache initialization occurs in this handoff. -/
+def workflowTick : Workflow → Workflow × List (Option Bool)
+  | .searching s source =>
+    let r := tick s
+    if r.1.phase = .missReady then (.inserting ⟨.scan,source,r.1.cache⟩ r.1.query,r.2)
+    else (.searching r.1 source,r.2)
+  | .inserting s q =>
+    let r := InsertTape.tick s
+    (.inserting r.1 q,r.2)
+
+private theorem ready_stutters {s : State} (h : s.phase = .missReady) (t : Nat) :
+    execute tick t s = (s,[]) := by
+  induction t with
+  | zero => rfl
+  | succ t ih => simp [execute,tick,h,ih]
+
+private theorem lift_search {s z : State} {out : List (Option Bool)} {t : Nat}
+    (source : Head) (H : execute tick t s = (z,out)) (hn : z.phase ≠ .missReady) :
+    execute workflowTick t (.searching s source) = (.searching z source,out) := by
+  induction t generalizing s z out with
+  | zero =>
+    change (s, []) = (z,out) at H
+    cases H
+    rfl
+  | succ n ih =>
+    cases ha : tick s with
+    | mk a u =>
+      rw [execute.eq_2,ha] at H
+      cases hb : execute tick n a with
+      | mk b v =>
+        change ((execute tick n a).1,u ++ (execute tick n a).2) = _ at H
+        rw [hb] at H
+        change (b,u ++ v) = (z,out) at H
+        have ⟨hz,ho⟩ := Prod.mk.inj H
+        have hno : a.phase ≠ .missReady := by
+          intro h
+          rw [ready_stutters h n] at hb
+          have hab : a = b := (Prod.mk.inj hb).1
+          apply hn
+          rwa [← hz,← hab]
+        have h1 : workflowTick (.searching s source) = (.searching a source,u) := by
+          simp [workflowTick,ha,hno]
+        have hbno : b.phase ≠ .missReady := hz ▸ hn
+        have h2 := ih hb hbno
+        rw [execute.eq_2,h1]
+        change ((execute workflowTick n (.searching a source)).1,
+          u ++ (execute workflowTick n (.searching a source)).2) = _
+        rw [h2,hz,ho]
+
+private theorem lift_insert (s : InsertTape.State) (q : Head) (t : Nat) :
+    execute workflowTick t (.inserting s q) =
+      let r := execute InsertTape.tick t s
+      (.inserting r.1 q,r.2) := by
+  induction t generalizing s with
+  | zero => rfl
+  | succ n ih =>
+    cases h : InsertTape.tick s with
+    | mk a u =>
+      have h1 : workflowTick (.inserting s q) = (.inserting a q,u) := by
+        simp [workflowTick,h]
+      rw [execute.eq_2,execute.eq_2,h1,h]
+      change ((execute workflowTick n (.inserting a q)).1,
+        u ++ (execute workflowTick n (.inserting a q)).2) = _
+      rw [ih]
+
+def workflowStart (k v : List Bool) (qt sourceSuffix old : List Cell) : Workflow :=
+  .searching (ready k qt old) (InsertTape.start k v sourceSuffix old).source
+
+def workflowStop (k v : List Bool) (qt sourceSuffix old : List Cell) : Workflow :=
+  .inserting (InsertTape.finish k v sourceSuffix old) (ready k qt old).query
+
+/-- A physically continuous miss, insertion, and readback. The exact
+transition count is the official access tariff plus one explicit handoff
+tick. Construction and external encoding of the authentic mounted source
+record are separate; they are not executed or credited here. -/
+theorem request_miss_exec (encode : V → List Bool) (width : Nat → Nat)
+    (build : Nat → V × Nat) (k : Nat) (s : List (Nat × V)) (qt sourceSuffix : List Cell)
+    (width_ok : ∀ a ∈ s, width a.1 = (encode a.2).length)
+    (absent : k ∉ s.map Prod.fst) :
+    let r := request (cmpCost width) (InsertTape.readCost encode) (InsertTape.storeCost encode) build k s
+    let v := (build k).1
+    r.value = v ∧ r.cache = (k,v)::s ∧ r.installed = [k] ∧
+    r.cost.construction = (build k).2 ∧
+    execute workflowTick (r.cost.accesses+1)
+      (workflowStart (keyBits k) (encode v) qt sourceSuffix (pack encode s)) =
+      (workflowStop (keyBits k) (encode v) qt sourceSuffix (pack encode s),frame (encode v)) := by
+  rw [show request (cmpCost width) (InsertTape.readCost encode)
+      (InsertTape.storeCost encode) build k s = _ from
+      request_miss (cmpCost width) (InsertTape.readCost encode) (InsertTape.storeCost encode) build k s absent]
+  refine ⟨rfl,rfl,rfl,rfl,?_⟩
+  let x := keyBits k
+  let v := encode (build k).1
+  let old := pack encode s
+  let is := InsertTape.start x v sourceSuffix old
+  let q := (ready x qt old).query
+  let l := (lookup (cmpCost width) k s).2
+  let t := InsertTape.writeTime x v + FrontHitTape.hitTime x v
+  change execute workflowTick (((l + InsertTape.writeTime x v) + FrontHitTape.hitTime x v)+1)
+    (.searching (ready x qt old) is.source) =
+    (.inserting (InsertTape.finish x v sourceSuffix old) q,frame v)
+  have ht : ((l + InsertTape.writeTime x v) + FrontHitTape.hitTime x v)+1 = l + (1+t) := by
+    dsimp [t]; omega
+  have hs : execute workflowTick l (.searching (ready x qt old) is.source) =
+      (.searching (missSentinel x qt old) is.source,[]) :=
+    lift_search is.source (lookup_miss_exec encode width k s qt width_ok absent) (by simp [missSentinel])
+  have hw : execute workflowTick 1 (.searching (missSentinel x qt old) is.source) =
+      (.inserting is q,[]) := rfl
+  have hi : execute workflowTick t (.inserting is q) =
+      (.inserting (InsertTape.finish x v sourceSuffix old) q,frame v) := by
+    rw [lift_insert,InsertTape.insert_and_read]
+  rw [ht,execute_add,hs]
+  change ((execute workflowTick (1+t) (.searching (missSentinel x qt old) is.source)).1,
+    [] ++ (execute workflowTick (1+t) (.searching (missSentinel x qt old) is.source)).2) = _
+  rw [execute_add,hw]
+  simp [hi]
 
 end PrimeFieldSetupLedger.SearchTape
