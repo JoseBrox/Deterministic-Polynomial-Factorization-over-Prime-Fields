@@ -1,4 +1,5 @@
 import FactorizationAlgebra
+import FactorizationAlgebra.MountedToomOperand
 import FactorizationAlgebra.ConductorLiveSplitReply
 import FactorizationAlgebra.ConductorGaussReduce
 import FactorizationAlgebra.MountedToomReadback
@@ -1942,3 +1943,11 @@ import FactorizationAlgebra.ConductorReducedForm
 #print axioms PrimeFieldFactorization.RiemannRoch.n2IntegralMatrix
 #print axioms PrimeFieldFactorization.RiemannRoch.n2IntegralMatrix_exact
 #print axioms PrimeFieldFactorization.RiemannRoch.n2BoundedReturned_integral
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomPointWidth
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomPointCount
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomOperandTick
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomPrefixEvaluationFits
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomOperandInput
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomOperandLimbBudget
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomOperand
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomWholeOperand
