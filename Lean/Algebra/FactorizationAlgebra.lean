@@ -134,3 +134,6 @@ public import FactorizationAlgebra.GraphHermite
 public import FactorizationAlgebra.FiniteInfinityNumeratorJet
 public import FactorizationAlgebra.ConductorSplitSite
 public import FactorizationAlgebra.CoverIntegralRows
+public import FactorizationAlgebra.ClearedAffineNumerator
+public import FactorizationAlgebra.RetainedChartDescent
+public import FactorizationAlgebra.ConductorFixedAssembly
