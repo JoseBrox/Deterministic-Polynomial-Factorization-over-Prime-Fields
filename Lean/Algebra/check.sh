@@ -102,6 +102,8 @@ lake build +FactorizationAlgebra.MountedToomFlatChildPrepBits
 lake build +FactorizationAlgebra.MountedToomFlatChildLeftBits
 lake build +FactorizationAlgebra.MountedToomFlatChildRightBits
 lake build +FactorizationAlgebra.MountedToomFlatNestedBaseBits
+lake build +FactorizationAlgebra.MountedToomFlatBaseSeedBits
+lake build +FactorizationAlgebra.MountedToomFlatBaseFirstRowBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatChildPrepBitsSmoke.olean MountedToomFlatChildPrepBitsSmoke.lean
 lake build +FactorizationAlgebra.ConductorCalibrationWitness
 lake lean ConductorCalibrationWitnessSmoke.lean -- -t0 -DwarningAsError=true
@@ -130,6 +132,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorActualU
 # Closed kernel checks on the actual degree-one oriented base and lifted Frobenius.
 lake build +FactorizationAlgebra.ConductorOrientedDegreeOne
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorOrientedDegreeOneKernelFixture.olean ConductorOrientedDegreeOneKernelFixture.lean
+# Kernel check of the actual degree-one prime recovering the original q139 orientation.
+lake build +FactorizationAlgebra.ConductorRecoveredSite
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorRecoveredSiteKernelFixture.olean ConductorRecoveredSiteKernelFixture.lean
 # Kernel checks on the cubic cyclotomic different and an actual prime above 3.
 lake build +FactorizationAlgebra.ConductorCyclotomicDifferent
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorCyclotomicDifferentKernelFixture.olean ConductorCyclotomicDifferentKernelFixture.lean
@@ -182,6 +187,8 @@ lake build +FactorizationAlgebra.ConductorRayRetainedFinish
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorRayRetainedFinishKernelFixture.olean ConductorRayRetainedFinishKernelFixture.lean
 lake build +FactorizationAlgebra.ConductorRayWorkingFinish
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorRayWorkingFinishKernelFixture.olean ConductorRayWorkingFinishKernelFixture.lean
+lake build +FactorizationAlgebra.ConductorRayNormalizedLift
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorRayNormalizedLiftKernelFixture.olean ConductorRayNormalizedLiftKernelFixture.lean
 audit=$(mktemp)
 trap 'rm -f "$audit"' EXIT
 lake env lean -t0 -DwarningAsError=true Audit.lean | tee "$audit"

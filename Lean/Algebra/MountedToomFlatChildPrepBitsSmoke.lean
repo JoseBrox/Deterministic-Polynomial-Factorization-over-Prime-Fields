@@ -1,4 +1,4 @@
-import FactorizationAlgebra.MountedToomFlatNestedBaseBits
+import FactorizationAlgebra.MountedToomFlatBaseFirstRowBits
 
 open PrimeFieldTapeLedger PrimeFieldTapeLedger.ReducedAddTape
 
@@ -1512,5 +1512,126 @@ theorem sameBankNestedBaseWidth19 :
     Whole,Save,CRun,Phase,X0,X1,Enter,Same,LeftScan,TailIn,TailBank,TailCap,TailRun,FanIn,FanBank,FanRun,
     WindowIn,WindowBank,WindowRun,Issue,Active,Board,Rate,Sample,PL,PS,PD,Output,RawOut,Right,Source,Ruler,
     Ready,RightZeros,Aux,Cost,PrepRef,LR,RR,NR,RL,NL,Stall,Cap,NR.cutoffCap,NR.base,Lw,Rw,Pw,Old,NR.depth⟩
+
+set_option maxHeartbeats 1800000 in
+set_option maxRecDepth 8192 in
+/-- Real contained base seed and one full signed row, with the original next-choose cursor. -/
+theorem sameBankNestedBaseFirstRowWidth19 :
+    let i := flatOperandFirstPoint hk
+    let j₀ : Fin 2 := ⟨0,hk⟩
+    let b := toomChildRoleLayout layout i
+    let h := flatFirstChildCutoffHold hk layout (nextBank layout) older ()
+    let cx := true::false::true::List.replicate 15 false
+    let cy := true::List.replicate 17 false
+    let ruler := List.replicate 9 false
+    ∃ (ready : FlatOperandBitState 2)
+      (saved : WordFrameBitState (ToomRoleTag 2) (ToomGlobalRole 2) (ToomContinuationLane 2) (toomRoleLoanCount 2))
+      (childDepth : Unit → ContinuationBitTape) (childTicks : Nat)
+      (child : FlatCutoffBitState 2 (toomRecursiveCutoff 2)) (left mid : FlatRawLeftBitState 2)
+      (tailIn tail : FlatRawTailBitState 2) (m : Nat) (fan fanOut : FlatFanBitState 2)
+      (windowIn windowOut : FlatOperandBitState 2) (issued : FlatLaterOperandIssue 2 j₀ i)
+      (lp : FlatFreshChildLeftTrace) (rp : FlatFreshChildRightTrace) (t : FlatFreshChildNestedBaseTrace)
+      (row : FlatBaseFirstRowTrace),
+      (∀ j, WordBitView (ready.bank j) (nextBank ready.layout j)) ∧
+      execute (wordFrameBitTick (toomContinuationCodec 2) (toomFrameBitSelect b))
+        (wordFrameBitReceipt (flatFirstChildFrameRefTicks hk layout (nextBank layout))
+          (flatFirstChildFrame hk layout (nextBank layout) older))
+        ⟨.main (flatFirstChildFrame hk layout (nextBank layout) older).phase,ready.bank,ready.stack⟩ = (saved,[]) ∧
+      execute (flatCutoffBitTick true) childTicks (flatCutoffBitStart b saved.bank saved.stack childDepth) = (child,[]) ∧
+      child.phase = .issued false ∧
+      WordBitView (child.bank (child.layout (.inl 0))) ⟨[],cx⟩ ∧
+      WordBitView (child.bank (child.layout (.inl 1))) ⟨[],cy⟩ ∧
+      flatRawLeftEnter hk child = some left ∧ left.bank=child.bank ∧
+      execute flatRawLeftBitTick 19 left = (mid,[]) ∧
+      flatRawTailEnter mid = some tailIn ∧ tailIn.bank=mid.bank ∧
+      m ≤ 113 ∧ execute (flatRawTailBitTick true) m tailIn = (tail,[]) ∧
+      flatFanEnter tail = some fan ∧ fan.bank=tail.bank ∧
+      execute flatFanIngressBitTick 384 ⟨.run,fan⟩ = (⟨.layer,fanOut⟩,[]) ∧
+      flatOperandEnter ⟨.layer,fanOut⟩ = some windowIn ∧ windowIn.bank=fanOut.bank ∧
+      execute flatOperandBitTick 32 windowIn = (windowOut,[]) ∧
+      execute flatLaterOperandIssueTick 1 ⟨false,.ready,windowOut⟩ = (issued,[]) ∧
+      issued.active = true ∧ issued.board=windowOut ∧
+      flatLaterOperandRate j₀ i=1 ∧
+      SignedBitView (flatLaterOperandRead issued) (fixedContributionInput (flatLaterOperandRate j₀ i)
+        (List.replicate 17 false) [] (true::false::true::List.replicate 6 false)) ∧
+      issued.board.layout=b ∧ issued.board.stack=child.stack ∧ issued.board.depth=child.depth ∧
+      issued.board.bank (b (.inl 2))=child.bank (b (.inl 2)) ∧
+      WordBitView (issued.board.bank (b (.inl 2))) ⟨[],[]⟩ ∧
+      WordBitView (issued.board.bank (b (.inl 1))) ⟨[],cy⟩ ∧
+      WordBitView (issued.board.bank (flatOperandRole b 0)) ⟨(cx.take 9).reverse,cx.drop 9⟩ ∧
+      WordBitView (issued.board.bank (flatOperandRole b 1)) ⟨[],ruler⟩ ∧
+      FlatFreshChildSignedReady issued cx ruler ∧
+      (∀ a, WordBitView (issued.board.bank (flatFanRole issued.board.layout (.right a)))
+        ⟨[],List.replicate 17 false⟩) ∧
+      FlatFreshChildPrepFrameAux issued.board h (()::marked) ruler ⟨[],List.replicate 36 false⟩ ∧
+      19 + m + 384 + 32 + 1 ≤ 549 ∧
+      ChargedSegment (toomFlatTick hk) ⟨flatCutoffHeir hk h ⟨[],cx⟩ false,()::marked⟩
+        (flatFreshChildFirstIssuedRef hk h (()::marked) cx ruler ⟨[],List.replicate 36 false⟩) [] 422 ∧
+      FlatFreshChildLeftReceipt h (()::marked) cx ruler ⟨[],List.replicate 36 false⟩ issued lp ∧
+      FlatFreshChildRightReceipt h (()::marked) cx cy ruler ⟨[],List.replicate 36 false⟩ lp.rightCopy rp ∧
+      FlatFreshChildNestedBaseReceipt h (()::marked) cx cy ruler ⟨[],List.replicate 36 false⟩ rp.ready t ∧
+      rp.ready.layout=b ∧ t.out.layout=toomChildRoleLayout b i ∧
+      flatFirstChildFrameRefTicks hk b (flatFreshChildNestedBank b h cx cy ruler ⟨[],List.replicate 36 false⟩)=537 ∧
+      flatFreshChildNestedBasePhysicalBudget b (flatFreshChildNestedBank b h cx cy ruler ⟨[],List.replicate 36 false⟩) 17=1154 ∧
+      t.cutoffTicks ≤ 73 ∧ t.out.phase = .issued true ∧
+      WordBitView (t.out.bank (t.out.layout (.inl 0))) ⟨[],true::false::true::List.replicate 14 false⟩ ∧
+      WordBitView (t.out.bank (t.out.layout (.inl 1))) ⟨[],true::List.replicate 16 false⟩ ∧
+      WordBitView (t.out.bank (t.out.layout (.inl 2))) ⟨[],[]⟩ ∧
+      (∃ front, (flatFreshChildNestedCutoff b h cx cy ruler ⟨[],List.replicate 36 false⟩).stack=front++older) ∧
+      ContinuationBitView toomDepthBitCodec t.out.depth (()::()::marked) ∧
+      FlatBaseFirstRowReceipt (flatFreshChildNestedCutoff b h cx cy ruler ⟨[],List.replicate 36 false⟩)
+        (()::()::marked) (true::false::true::List.replicate 14 false) (List.replicate 16 false) t.out row ∧
+      flatBaseFirstRowPhysicalBudget 17 17=297 ∧ flatBaseFirstRowReferenceBudget 17 17=151 ∧
+      WordBitView (flatBaseCell row.after 3) ⟨[],true::false::true::List.replicate 32 false⟩ ∧
+      WordBitView (flatBaseCell row.after 1) ⟨[true],List.replicate 16 false⟩ ∧
+      WordBitView (flatBaseCell row.after 5) ⟨[],[true]⟩ ∧
+      WordBitView (flatBaseCell row.after 2) ⟨[],[]⟩ ∧
+      row.after.stack=t.saved.stack ∧ row.after.depth=t.depth := by
+  intro i j₀ b h cx cy ruler
+  obtain ⟨ready,saved,d,n,child,left,mid,tailIn,tail,m,fan,fanOut,winIn,winOut,issued,lp,rp,t,
+    Whole,Save,CRun,Phase,X0,X1,Enter,Same,LeftScan,TailIn,TailBank,TailCap,TailRun,FanIn,FanBank,FanRun,
+    WindowIn,WindowBank,WindowRun,Issue,Active,Board,Rate,Sample,PL,PS,PD,Output,RawOut,Right,Source,Ruler,
+    Ready,RightZeros,Aux,Cost,PrepRef,LR,RR,NR,RL,NL,Stall,Cap,Cut,Base,Lw,Rw,Pw,Old,Depth⟩ :=
+    sameBankNestedBaseWidth19
+  let extent : WordHead := ⟨[],List.replicate 36 false⟩
+  let hh := flatFreshChildNestedCutoff b h cx cy ruler extent
+  let x := true::false::true::List.replicate 14 false
+  let y := List.replicate 16 false
+  have VX : flatOperandPrefix ruler.length 2 cx 2 i.val = 5 := by decide
+  have VY : flatOperandPrefix ruler.length 2 cy 2 i.val = 1 := by decide
+  have PtX : flatLaterPointBank ruler.length 2 cx 1 (toomPointCount 2) i = ⟨[],x⟩ := by
+    simp only [flatLaterPointBank,ite_eq_left i.isLt,VX]
+    rfl
+  have PtY : flatLaterPointBank ruler.length 2 cy 1 (toomPointCount 2) i = ⟨[],true::y⟩ := by
+    simp only [flatLaterPointBank,ite_eq_left i.isLt,VY]
+    rfl
+  have W (j : ToomGlobalRole 2) : WordBitView (t.out.bank j) (flatCutoffWords hh ⟨[],x⟩ j) := by
+    have H := NR.inputWords j
+    rw [RL] at H
+    change WordBitView _ (flatCutoffWords hh (flatLaterPointBank ruler.length 2 cx 1 (toomPointCount 2) i) j) at H
+    rw [PtX] at H
+    exact H
+  have RightRef : hh.right=⟨[],true::y⟩ := by
+    have H := NR.selectedRight
+    rw [RL] at H
+    change hh.right=flatLaterPointBank ruler.length 2 cy 1 (toomPointCount 2) i at H
+    rw [PtY] at H
+    exact H
+  have OutRef : hh.product=⟨[],[]⟩ := by
+    have H := NR.blankProduct
+    rw [RL] at H
+    exact H
+  obtain ⟨row,Row⟩ := mountedToomFlatBaseFirstRowBits hh (()::()::marked) x y t.out
+    Base NL W rfl RightRef OutRef
+  have AV : WordBitView (flatBaseCell row.after 3) ⟨[],true::false::true::List.replicate 32 false⟩ := by
+    have E := Row.accumulator
+    have V : represented id x=5 := by decide
+    rw [V] at E
+    exact E
+  exact ⟨ready,saved,d,n,child,left,mid,tailIn,tail,m,fan,fanOut,winIn,winOut,issued,lp,rp,t,row,
+    Whole,Save,CRun,Phase,X0,X1,Enter,Same,LeftScan,TailIn,TailBank,TailCap,TailRun,FanIn,FanBank,FanRun,
+    WindowIn,WindowBank,WindowRun,Issue,Active,Board,Rate,Sample,PL,PS,PD,Output,RawOut,Right,Source,Ruler,
+    Ready,RightZeros,Aux,Cost,PrepRef,LR,RR,NR,RL,NL,Stall,Cap,Cut,Base,Lw,Rw,Pw,Old,Depth,Row,rfl,rfl,
+    AV,Row.rightView,Row.delayView,Row.outputView,Row.keepStack.trans NR.sameStack,Row.keepDepth.trans NR.sameDepth⟩
 
 end ToomFlatChildPrepFixture
