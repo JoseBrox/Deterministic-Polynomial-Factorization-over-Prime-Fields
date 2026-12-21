@@ -94,6 +94,7 @@ lake build +FactorizationAlgebra.MountedToomFlatFirstChildBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatFirstChildBitsSmoke.olean MountedToomFlatFirstChildBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatChildPrepBits
 lake build +FactorizationAlgebra.MountedToomFlatChildLeftBits
+lake build +FactorizationAlgebra.MountedToomFlatChildRightBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatChildPrepBitsSmoke.olean MountedToomFlatChildPrepBitsSmoke.lean
 lake build +FactorizationAlgebra.ConductorCalibrationWitness
 lake lean ConductorCalibrationWitnessSmoke.lean -- -t0 -DwarningAsError=true
@@ -166,6 +167,8 @@ lake env lean -t0 -DwarningAsError=true ConductorClassActionTraceKernelFixture.l
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorRetainedSitesKernelFixture.olean ConductorRetainedSitesKernelFixture.lean
 lake build +FactorizationAlgebra.ConductorRayRetainedFinish
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorRayRetainedFinishKernelFixture.olean ConductorRayRetainedFinishKernelFixture.lean
+lake build +FactorizationAlgebra.ConductorRayWorkingFinish
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorRayWorkingFinishKernelFixture.olean ConductorRayWorkingFinishKernelFixture.lean
 audit=$(mktemp)
 trap 'rm -f "$audit"' EXIT
 lake env lean -t0 -DwarningAsError=true Audit.lean | tee "$audit"

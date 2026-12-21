@@ -629,7 +629,7 @@ def flatRightFirstFenceTick {k : Nat} {j : Fin k} (s : FlatRightFirstFence k j) 
 copy through its entire arithmetic site sequence to the charged
 right .erase .gather boundary. The original left physical landmark
 and all of its completed point words are preserved exactly. -/
-theorem mountedToomFlatRightFirstBits {B : Type} {k : Nat} (hk : 0 < k)
+theorem mountedToomFlatRightFirstBitsWithFrame {B : Type} {k : Nat} (hk : 0 < k)
     (entry : FlatLeftExitBits k) (At : entry.phase = .rightCopy)
     (ruler src : List Bool) (z : ToomRoleStack k) (marks : List Unit)
     (hold : ToomLeftHold B k) (park : ToomCallRails) (leftPoints : ToomPoints k) (left : WordHead)
@@ -664,7 +664,10 @@ theorem mountedToomFlatRightFirstBits {B : Type} {k : Nat} (hk : 0 < k)
       WordBitView (erase.bank (flatRightOperandRole erase.layout 1)) ⟨[],ruler⟩ ∧
       WordBitView (erase.bank (flatRightOperandRole erase.layout 2)) ⟨[],paddedWindow ruler.length src⟩ ∧
       WordBitView (erase.bank (flatOperandDelayRole erase.layout)) ⟨[],[]⟩ ∧
-      erase.phase = .gather ∧ flatRightFirstEnter entry = some start := by
+      erase.phase = .gather ∧ flatRightFirstEnter entry = some start ∧
+      (∀ x, (∀ v, x ≠ flatRightOperandRole entry.board.layout v) →
+        (∀ i, x ≠ flatFanRole entry.board.layout (.right i)) →
+        x ≠ flatOperandDelayRole entry.board.layout → erase.bank x = entry.board.bank x) := by
   intro j n q start
   obtain ⟨staged,Copy,Stage,F,W⟩ :=
     mountedToomFlatRightWindowBits hk start ruler src rfl Raw Ruler Blank
@@ -734,7 +737,53 @@ theorem mountedToomFlatRightFirstBits {B : Type} {k : Nat} (hk : 0 < k)
       (show flatRightOperandRole staged.layout 1 ≠ flatRightOperandRole staged.layout 2 from
         fun E => (by decide : (1:Fin 3) ≠ 2) ((flatOperandRole staged.layout).injective E))]
     exact W 1
-  exact ⟨staged,out,erase,Copy,Loop,Fence,Ref,L,K.stack.trans F.stack,K.depth.trans F.depth,
-    KeepLeft,Left,Eval,Right,Y,Sample,Delay',rfl,by rw [flatRightFirstEnter,At]⟩
+  refine ⟨staged,out,erase,Copy,Loop,Fence,Ref,L,K.stack.trans F.stack,K.depth.trans F.depth,
+    KeepLeft,Left,Eval,Right,Y,Sample,Delay',rfl,by rw [flatRightFirstEnter,At],?_⟩
+  intro x A B D
+  have E := K.other x (by rw [Fl]; exact B) (by rw [Fl]; exact D) (by rw [Fl]; exact A 2)
+  exact E.trans (F.other x A)
+
+/-- The prior right-first result, with its exact original API. -/
+theorem mountedToomFlatRightFirstBits {B : Type} {k : Nat} (hk : 0 < k)
+    (entry : FlatLeftExitBits k) (At : entry.phase = .rightCopy)
+    (ruler src : List Bool) (z : ToomRoleStack k) (marks : List Unit)
+    (hold : ToomLeftHold B k) (park : ToomCallRails) (leftPoints : ToomPoints k) (left : WordHead)
+    (RefRaw : hold.rightSource = ⟨[],src⟩)
+    (RefZeros : ∀ i, hold.rightZeros i = ⟨[],List.replicate (toomPointWidth ruler.length k) false⟩)
+    (Raw : WordBitView (entry.board.bank (flatRightOperandRole entry.board.layout 0)) ⟨[],src⟩)
+    (Ruler : WordBitView (entry.board.bank (flatRightOperandRole entry.board.layout 1)) ⟨[],ruler⟩)
+    (Blank : WordBitView (entry.board.bank (flatRightOperandRole entry.board.layout 2)) ⟨[],[]⟩)
+    (Delay : WordBitView (entry.board.bank (flatOperandDelayRole entry.board.layout)) ⟨[],[]⟩)
+    (Points : ∀ i, WordBitView (entry.board.bank (flatFanRole entry.board.layout (.right i)))
+      ⟨[],List.replicate (toomPointWidth ruler.length k) false⟩) :
+    let j : Fin k := ⟨0,hk⟩
+    let n : Fin (toomPointCount k+1) := ⟨toomPointCount k,by omega⟩
+    let q := toomPointWidth ruler.length k
+    let start : FlatOperandBitState k := {entry.board with phase := .copy}
+    ∃ (staged out : FlatOperandBitState k) (erase : FlatLimbEraseBitState k),
+      execute flatRightCopyTick (3*ruler.length+4) start = (staged,[]) ∧
+      ChargedSegment flatRightSitesTick (⟨.site ⟨0,by omega⟩,staged⟩ : FlatLaterSites k j)
+         ⟨.site n,out⟩ [] (toomPointCount k*(4*q+6)) ∧
+      execute flatRightFirstFenceTick 1
+        (.sites (⟨.site n,out⟩ : FlatLaterSites k j)) = (.eraseGather erase,[]) ∧
+      ChargedSegment (toomFlatTick hk)
+        (flatRightCopyEntryRef hk entry.board.layout z marks hold park leftPoints left ⟨[],ruler⟩ ⟨[],[]⟩ ⟨[],[]⟩)
+        (flatRightFirstEraseRef hk entry.board.layout z marks hold park leftPoints left ruler src)
+        [] (2*ruler.length+4+toomPointCount k*(2*q+4)) ∧
+      erase.layout = entry.board.layout ∧ erase.stack = entry.board.stack ∧ erase.depth = entry.board.depth ∧
+      erase.bank (flatOperandRole erase.layout 0) = entry.board.bank (flatOperandRole entry.board.layout 0) ∧
+      (∀ i, erase.bank (flatFanRole erase.layout (.left i)) = entry.board.bank (flatFanRole entry.board.layout (.left i))) ∧
+      (∀ i, WordBitView (erase.bank (flatFanRole erase.layout (.right i)))
+        ⟨[],canonicalBits q (represented id (paddedWindow ruler.length src))⟩) ∧
+      WordBitView (erase.bank (flatRightOperandRole erase.layout 0)) (flatOperandPreparedWindow ruler src).product ∧
+      WordBitView (erase.bank (flatRightOperandRole erase.layout 1)) ⟨[],ruler⟩ ∧
+      WordBitView (erase.bank (flatRightOperandRole erase.layout 2)) ⟨[],paddedWindow ruler.length src⟩ ∧
+      WordBitView (erase.bank (flatOperandDelayRole erase.layout)) ⟨[],[]⟩ ∧
+      erase.phase = .gather ∧ flatRightFirstEnter entry = some start := by
+  intro j n q start
+  obtain ⟨staged,out,erase,C,S,G,R,L,Z,U,E,P,V,X,Y,Q,D,H,I,_⟩ :=
+    mountedToomFlatRightFirstBitsWithFrame hk entry At ruler src z marks hold park leftPoints left
+      RefRaw RefZeros Raw Ruler Blank Delay Points
+  exact ⟨staged,out,erase,C,S,G,R,L,Z,U,E,P,V,X,Y,Q,D,H,I⟩
 
 end PrimeFieldTapeLedger.ReducedAddTape
