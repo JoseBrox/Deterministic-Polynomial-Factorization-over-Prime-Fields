@@ -97,14 +97,15 @@ def finalAt (g : GateState) (p raw : List In) (external : ReplyHead) (b : Bool) 
 /-- Real typed primality reply from the mounted candidate; there is no
 incoming prime response. A positive reply reaches the original typed
 split request; a negative one emits exactly the original padded record. -/
-theorem reference_reply (g : GateState) (p raw : List In) (external : ReplyHead)
+theorem reference_reply_heads (g : GateState) (p raw : List In) (external : ReplyHead)
     (w q : Nat) (tail : List Cell) (qfit : q<2^w) (qbig : 2<q) :
     ∃ (b : Bool) (qp qr : List Bool) (l r : List Cell),
       (b=true ↔ ConductorTrialPrimeTape.nondivisors q 2) ∧
+      (b=true → qp=[] ∧ qr=(ConductorTrialPrimeTape.candidate w q).reverse) ∧
       ChargedSegment tick (.checking (primeAt g p raw external) (ConductorTrialPrimeTape.mounted w q 2 tail))
         (.returned (finalAt g p raw external b) (.done b qp qr l r) ⟨[(.prime,b)],[]⟩)
         [.raw (.reply .prime) b] ((ConductorTrialPrimeTape.budget w q+1)+(if b then 2 else 4)) := by
-  obtain ⟨b,qp,qr,l,r,H,t,ht,F⟩ := ConductorTrialPrimeTape.reference_run w q tail qfit qbig
+  obtain ⟨b,qp,qr,l,r,H,U,t,ht,F⟩ := ConductorTrialPrimeTape.reference_run_heads w q tail qfit qbig
   let z : Trial := .done b qp qr l r
   let s := primeAt g p raw external
   have P := wait_answer s (ConductorTrialPrimeTape.mounted w q 2 tail) z t b
@@ -116,10 +117,20 @@ theorem reference_reply (g : GateState) (p raw : List In) (external : ReplyHead)
   · have R : ChargedSegment tick (.typed s z ⟨[],[(.prime,false)]⟩)
         (.returned (compositeRecord g p raw external) z ⟨[(.prime,false)],[]⟩)
         [.raw (.reply .prime) false] 4 := ⟨4,Nat.le_refl _,read_false g p raw external z⟩
-    exact ⟨false,qp,qr,l,r,H,by simpa only [finalAt,Bool.false_eq_true,↓reduceIte,List.nil_append] using T.join R⟩
+    exact ⟨false,qp,qr,l,r,H,U,by simpa only [finalAt,Bool.false_eq_true,↓reduceIte,List.nil_append] using T.join R⟩
   · have R : ChargedSegment tick (.typed s z ⟨[],[(.prime,true)]⟩)
         (.returned (ReuseResidue.splitAt g p raw external) z ⟨[(.prime,true)],[]⟩)
         [.raw (.reply .prime) true] 2 := ⟨2,Nat.le_refl _,read_true g p raw external z⟩
-    exact ⟨true,qp,qr,l,r,H,by simpa only [finalAt,↓reduceIte,List.nil_append] using T.join R⟩
+    exact ⟨true,qp,qr,l,r,H,U,by simpa only [finalAt,↓reduceIte,List.nil_append] using T.join R⟩
+
+theorem reference_reply (g : GateState) (p raw : List In) (external : ReplyHead)
+    (w q : Nat) (tail : List Cell) (qfit : q<2^w) (qbig : 2<q) :
+    ∃ (b : Bool) (qp qr : List Bool) (l r : List Cell),
+      (b=true ↔ ConductorTrialPrimeTape.nondivisors q 2) ∧
+      ChargedSegment tick (.checking (primeAt g p raw external) (ConductorTrialPrimeTape.mounted w q 2 tail))
+        (.returned (finalAt g p raw external b) (.done b qp qr l r) ⟨[(.prime,b)],[]⟩)
+        [.raw (.reply .prime) b] ((ConductorTrialPrimeTape.budget w q+1)+(if b then 2 else 4)) := by
+  obtain ⟨b,qp,qr,l,r,H,_,E⟩ := reference_reply_heads g p raw external w q tail qfit qbig
+  exact ⟨b,qp,qr,l,r,H,E⟩
 
 end PrimeFieldSetupLedger.TrialPrimeReply

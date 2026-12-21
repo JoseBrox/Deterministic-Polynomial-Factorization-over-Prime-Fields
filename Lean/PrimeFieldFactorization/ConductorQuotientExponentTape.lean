@@ -147,6 +147,51 @@ theorem mounted_quotient (u v : Mount) (n w q m x y : Nat) (tail : List Cell)
     out ((ConductorRemainderTape.cost n w+1)+(w+1))
   simpa only [List.append_nil] using P.join T
 
+/-- Use the unread cells of the actual q head and divisor rows, and
+lend the existing exponent cursors' blank positions to the divider.
+Both exponent prefixes are retained; this entry does not mount a new
+arithmetic bank, encode q/r, or compute quotient bits in the host. -/
+def withBanks (q : WordHead) (r : ConductorRemainderTape.State) (epL epR : List Bool)
+    (a b : Bank) : State :=
+  .divide ⟨{r with input := q.rest},q.past,epL,epR⟩ a b
+
+/-- The actual quotient outputs become the two live power exponent
+heads of arbitrary owned banks; the physical q cursor is restored. -/
+theorem quotient_at (qHead : WordHead) (rBank : ConductorRemainderTape.State)
+    (a b : Bank) (epL epR : List Bool) (n w q m : Nat) (tail : List Cell)
+    (Q : qHead=⟨[],(canonicalBits w q).reverse⟩)
+    (R : rBank=ConductorRemainderTape.ready .zero [] (encode n 0 0 m) tail)
+    (qfit : q<2^w) (mfit : m<2^n) (mp : 0<m) :
+    ∃ (out : List Bool) (rows : List Digit), out.length=w ∧ exponentFold out 0=q/m ∧
+      rows.length=n ∧ represented Digit.p rows=m ∧ represented Digit.x rows=q%m ∧
+      ChargedSegment tick (withBanks qHead rBank epL epR a b)
+        (.running ⟨.done (classify (q%m)),[],[.start],rows.map .raw++ .stop::tail⟩ qHead
+          (.left (a.arm ⟨epL,out⟩) (b.arm ⟨epR,out⟩))) out (prepareCost n w) := by
+  obtain ⟨out,rows,L,D,W,V,U,E⟩ :=
+    ConductorRemainderTape.Quotient.drive_run n w q m tail [] epL epR qfit mfit mp
+  let rest : ConductorRemainderTape.State := ⟨.done (classify (q%m)),[],[.start],rows.map .raw++ .stop::tail⟩
+  let z : Work := ⟨rest,canonicalBits w q,out.reverse++epL,out.reverse++epR⟩
+  have P₀ : execute drive (ConductorRemainderTape.cost n w)
+      ⟨ConductorRemainderTape.start n w q m tail,[],epL,epR⟩ = (z,out) := by
+    simp only [List.append_nil] at E
+    exact E
+  have P := finish_drive _ z a b out _ P₀ (by rfl)
+  have LW : (canonicalBits w q).length=w := by simp [canonicalBits,encode_length]
+  have LL : (canonicalBits w q).length=out.reverse.length := by simpa [LW] using L.symm
+  have S := rewind_run rest a b (canonicalBits w q) out.reverse out.reverse [] [] [] epL epR LL LL
+  simp only [LW,List.reverse_reverse,List.append_nil] at S
+  have T : ChargedSegment tick (remount z a b)
+      (.running rest qHead (.left (a.arm ⟨epL,out⟩) (b.arm ⟨epR,out⟩))) [] (w+1) :=
+    ⟨w+1,Nat.le_refl _,by rw [Q]; exact S⟩
+  refine ⟨out,rows,L,by rw [exponent_horner,D],W,V,U,?_⟩
+  have I : withBanks qHead rBank epL epR a b =
+      .divide ⟨ConductorRemainderTape.start n w q m tail,[],epL,epR⟩ a b := by
+    rw [Q,R] <;> rfl
+  rw [I]
+  have H := P.join T
+  rw [List.append_nil] at H
+  exact H
+
 /-- The conductor congruence guarantees exactly the quotient the
 symbol needs; there is no need to form a separate q−1 tape. -/
 theorem conductor_exponent (q m : Nat) (mpos : 0<m) (H : q%m=1) :
@@ -156,7 +201,7 @@ theorem conductor_exponent (q m : Nat) (mpos : 0<m) (H : q%m=1) :
   have F : q-1=(q/m)*m := by omega
   rw [F,Nat.mul_div_cancel _ mpos]
 
-private theorem symbol_projection (s : ConductorScalarSymbolTape.State)
+theorem symbol_projection (s : ConductorScalarSymbolTape.State)
     (r : ConductorRemainderTape.State) (q : WordHead) (n : Nat) :
     execute tick n (.running r q s) =
       let z := execute ConductorScalarSymbolTape.tick n s

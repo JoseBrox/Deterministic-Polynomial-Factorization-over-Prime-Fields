@@ -589,13 +589,15 @@ private theorem run_true_specs (xs : List Spec) (past : List Job)
 job. Its single live source head carries the actual remainder and modulus;
 no new words are mounted by this theorem. The other five jobs are the
 untouched real endpoints of their own earlier runs. -/
-theorem gate_run_saved (w : Nat) (d : Data) (q : Nat)
+theorem gate_run_both_saved (w : Nat) (d : Data) (q : Nat)
     (wQ : q<2^w) (wR : d.r<2^w) (wP : d.p<2^w) (wD : d.D<2^w)
     (wSq : d.r*d.r<2^w) (hr : 0<d.r) (wA : ∀ a ∈ d.avoid, a<2^w) (hg : arithmeticGate d q) :
-    ∃ (rows : List Digit) (sq cong av direct lower : Job),
+    ∃ (rows cRows : List Digit) (sq av direct lower : Job),
       rows.length = w ∧ represented Digit.p rows = q ∧ represented Digit.x rows = d.D%q ∧
+      cRows.length=w ∧ represented Digit.p cRows=d.r ∧ represented Digit.x cRows=1 ∧
       ChargedSegment tick (start w d q)
-        (.finished true [] [sq,cong,av,.residue .discriminant
+        (.finished true [] [sq,.residue .congruence
+          ⟨.done .one,[],[.start],cRows.map .raw++[.stop]⟩,av,.residue .discriminant
           {ConductorRemainderTape.ready (classify (d.D%q)) [] rows [] with
             mode := .done (classify (d.D%q))},direct,lower])
         (answers (specs w d q)) (budget (specs w d q)) := by
@@ -611,13 +613,34 @@ theorem gate_run_saved (w : Nat) (d : Data) (q : Nat)
   have S := run_true_specs (specs w d q) [] (specs_sound w d q wQ wR wP wD wSq hr wA hg.1) Y
   let sq := modSpec .square w q (d.r*d.r) (decide (q%(d.r*d.r) ≠ 1))
   let cong := modSpec .congruence w q d.r (decide (q%d.r=1))
+  have qmod : q%d.r=1 := hg.2.2.2.2.2.1
+  obtain ⟨cRows,cW,cV,cX,E₀⟩ := ConductorRemainderTape.compute w w q d.r [] wQ wR hr
+  rw [qmod] at cX E₀
+  have CD := projected ConductorRemainderTape.tick (Job.residue .congruence) (residueAnswer .congruence)
+    (by intro s; rfl) (ConductorRemainderTape.start w w q d.r []) (ConductorRemainderTape.cost w w)
+  rw [E₀] at CD
+  have CQ : completedJob cong = .residue .congruence ⟨.done .one,[],[.start],cRows.map .raw++[.stop]⟩ :=
+    congrArg Prod.fst CD
   let av := exSpec false w q d.avoid
   let direct := exSpec true w q [d.r,d.p]
   let lower := lowerSpec w q
   change ChargedSegment tick (start w d q)
     (.finished true [] [completedJob sq,completedJob cong,completedJob av,completedJob a,
       completedJob direct,completedJob lower]) (answers (specs w d q)) (budget (specs w d q)) at S
-  rw [DA] at S
-  exact ⟨rows,_,_,_,_,_,wl,mv,rv,S⟩
+  rw [DA,CQ] at S
+  exact ⟨rows,cRows,_,_,_,_,wl,mv,rv,cW,cV,cX,S⟩
+
+theorem gate_run_saved (w : Nat) (d : Data) (q : Nat)
+    (wQ : q<2^w) (wR : d.r<2^w) (wP : d.p<2^w) (wD : d.D<2^w)
+    (wSq : d.r*d.r<2^w) (hr : 0<d.r) (wA : ∀ a ∈ d.avoid, a<2^w) (hg : arithmeticGate d q) :
+    ∃ (rows : List Digit) (sq cong av direct lower : Job),
+      rows.length = w ∧ represented Digit.p rows = q ∧ represented Digit.x rows = d.D%q ∧
+      ChargedSegment tick (start w d q)
+        (.finished true [] [sq,cong,av,.residue .discriminant
+          {ConductorRemainderTape.ready (classify (d.D%q)) [] rows [] with
+            mode := .done (classify (d.D%q))},direct,lower])
+        (answers (specs w d q)) (budget (specs w d q)) := by
+  obtain ⟨rows,cRows,sq,av,di,lo,L,Q,R,_,_,_,E⟩ := gate_run_both_saved w d q wQ wR wP wD wSq hr wA hg
+  exact ⟨rows,sq,.residue .congruence ⟨.done .one,[],[.start],cRows.map .raw++[.stop]⟩,av,di,lo,L,Q,R,E⟩
 
 end PrimeFieldTapeLedger.ConductorGateTape

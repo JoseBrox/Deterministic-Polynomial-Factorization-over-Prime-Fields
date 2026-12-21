@@ -174,6 +174,37 @@ private def nextLeft (b : PowerState) (a : PowerState) : State :=
 private def nextRight (a : Snap) (b : PowerState) : State :=
   match b with | .done r y e => .compare a ⟨r,y,e⟩ false false false | _ => .right a b
 
+/-- Finish the original scalar comparator from two actual power traces.
+Their source base and exponent cursors are not remounted during the
+comparison, which reads only the two actual result heads. -/
+theorem symbol_from_powers {u v : PowerState} (a b : Snap) (w A B c₀ c₁ : Nat) (e₀ e₁ : List Bool)
+    (la : a.word.rest.length=w) (lb : b.word.rest.length=w)
+    (va : represented id a.word.rest=A) (vb : represented id b.word.rest=B)
+    (P : ChargedSegment powerTick u (.done a.frame a.base a.exponent) e₀ c₀)
+    (Q : ChargedSegment powerTick v (.done b.frame b.base b.exponent) e₁ c₁) :
+    ∃ s t : Snap, s.base=a.base ∧ t.base=b.base ∧ s.exponent=a.exponent ∧ t.exponent=b.exponent ∧
+      ChargedSegment tick (.left u v) (.done (decide (A≠0 ∧ B≠0 ∧ A≠B)) s t) [] ((c₀+1)+(c₁+1)+(w+1)) := by
+  obtain ⟨na,ha,Ea⟩ := P
+  obtain ⟨nb,hb,Eb⟩ := Q
+  have X := power_phase (.left · v) (nextLeft v)
+    (by intro s h; cases s <;> first | rfl | cases h)
+    (by intro s h; cases s <;> first | rfl | cases h)
+    u (.done a.frame a.base a.exponent) na (congrArg Prod.fst Ea) rfl
+  have Y := power_phase (.right a ·) (nextRight a)
+    (by intro s h; cases s <;> first | rfl | cases h)
+    (by intro s h; cases s <;> first | rfl | cases h)
+    v (.done b.frame b.base b.exponent) nb (congrArg Prod.fst Eb) rfl
+  have X' : ChargedSegment tick (.left u v) (.right a v) [] (c₀+1) := by
+    obtain ⟨k,h,E⟩ := X
+    exact ⟨k,by omega,by cases a; exact E⟩
+  have Y' : ChargedSegment tick (.right a v) (.compare a b false false false) [] (c₁+1) := by
+    obtain ⟨k,h,E⟩ := Y
+    exact ⟨k,by omega,by cases b; exact E⟩
+  have R := compare_residues a b w A B la lb va vb
+  let s := a.place ⟨a.word.rest.reverse++a.word.past,[]⟩
+  let t := b.place ⟨b.word.rest.reverse++b.word.past,[]⟩
+  exact ⟨s,t,rfl,rfl,rfl,rfl,(X'.join Y').join ⟨w+1,Nat.le_refl _,R⟩⟩
+
 def mounted (u v : Mount) (w q x y : Nat) (bs : List Bool) : State :=
   .left (u.power w q x bs) (v.power w q y bs)
 
