@@ -31,10 +31,14 @@ lake build +FactorizationAlgebra.MountedToomFlatRawLeftBits
 lake env lean -t0 -DwarningAsError=true MountedToomFlatRawLeftBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRawTailBits
 lake env lean -t0 -DwarningAsError=true MountedToomFlatRawTailBitsSmoke.lean
+lake build +FactorizationAlgebra.MountedToomFlatRawFanBits
+lake env lean -t0 -DwarningAsError=true MountedToomFlatRawFanBitsSmoke.lean
 lake build +FactorizationAlgebra.ConductorCalibrationWitness
 lake lean ConductorCalibrationWitnessSmoke.lean -- -t0 -DwarningAsError=true
 lake build +FactorizationAlgebra.ConductorAffineRadicand
 lake lean ConductorAffineRadicandSmoke.lean -- -t0 -DwarningAsError=true
+lake build +FactorizationAlgebra.ConductorHomogeneousNonpower
+lake lean ConductorHomogeneousNonpowerSmoke.lean -- -t0 -DwarningAsError=true
 lake env lean -t0 -DwarningAsError=true --run FirstMarkLaurentEnvelopeSmoke.lean
 # Use Lake's module setup so the fixture can execute imported private IR.
 lake lean ConductorCompactSupportSmoke.lean -- -t0 -DwarningAsError=true
