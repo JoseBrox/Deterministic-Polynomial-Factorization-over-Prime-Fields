@@ -57,6 +57,9 @@ lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedIssuedOuter
 lake build +FactorizationAlgebra.RetainedTaggedNativeFixture
 # Kernel-replay the genuine reached F5 early tag and F7 regular input boundary.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedTaggedNativeFixture.lean
+lake build +FactorizationAlgebra.RetainedDenseBranchSourceF7
+# Kernel-replay the F7 source root from the first norm table: regular read and actual pole rejection.
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedDenseBranchSourceF7.lean
 lake build +FactorizationAlgebra.MountedToomFlatCutoffBits
 lake env lean -t0 -DwarningAsError=true MountedToomFlatCutoffBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRawLeftBits
@@ -87,6 +90,7 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatR
 lake build +FactorizationAlgebra.MountedToomFlatFirstChildBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatFirstChildBitsSmoke.olean MountedToomFlatFirstChildBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatChildPrepBits
+lake build +FactorizationAlgebra.MountedToomFlatChildLeftBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatChildPrepBitsSmoke.olean MountedToomFlatChildPrepBitsSmoke.lean
 lake build +FactorizationAlgebra.ConductorCalibrationWitness
 lake lean ConductorCalibrationWitnessSmoke.lean -- -t0 -DwarningAsError=true
@@ -121,6 +125,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorCycloto
 # Kernel checks on proof-only normalization at both actual p17 input orientations.
 lake build +FactorizationAlgebra.ConductorRadicandNormalization
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorRadicandNormalizationKernelFixture.olean ConductorRadicandNormalizationKernelFixture.lean
+# Kernel checks on the actual relative different at both affine p17 orientations.
+lake build +FactorizationAlgebra.ConductorRadicandDifferent
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorRadicandDifferentKernelFixture.olean ConductorRadicandDifferentKernelFixture.lean
 lake build +FactorizationAlgebra.ConductorAnnularError
 lake env lean -t0 -DwarningAsError=true ConductorAnnularErrorSmoke.lean
 lake env lean -t0 -DwarningAsError=true --run FirstMarkLaurentEnvelopeSmoke.lean
@@ -147,7 +154,9 @@ lake env lean -t0 -DwarningAsError=true ConductorClassCharacterKernelFixture.lea
 lake env lean -t0 -DwarningAsError=true ConductorClassProjectorKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true ConductorAnchoredProjectorKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true ConductorClassActionTraceKernelFixture.lean
-lake env lean -t0 -DwarningAsError=true ConductorRetainedSitesKernelFixture.lean
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorRetainedSitesKernelFixture.olean ConductorRetainedSitesKernelFixture.lean
+lake build +FactorizationAlgebra.ConductorRayRetainedFinish
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorRayRetainedFinishKernelFixture.olean ConductorRayRetainedFinishKernelFixture.lean
 audit=$(mktemp)
 trap 'rm -f "$audit"' EXIT
 lake env lean -t0 -DwarningAsError=true Audit.lean | tee "$audit"

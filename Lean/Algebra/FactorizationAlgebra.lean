@@ -207,6 +207,7 @@ public import FactorizationAlgebra.RetainedDenseNativeRead
 public import FactorizationAlgebra.RetainedExecutableWorkingField
 public import FactorizationAlgebra.RetainedNormSlopes
 public import FactorizationAlgebra.RetainedValuationPackets
+public import FactorizationAlgebra.RetainedDenseBranchSource
 public import FactorizationAlgebra.RetainedNativeListedMasks
 public import FactorizationAlgebra.RetainedNativeListedS2
 public import FactorizationAlgebra.RetainedQuotientOrderMasks
