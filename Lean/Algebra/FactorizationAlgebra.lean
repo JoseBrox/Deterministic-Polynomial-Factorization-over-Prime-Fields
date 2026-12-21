@@ -112,6 +112,7 @@ public import FactorizationAlgebra.RetainedNewtonCellNativeCount
 public import FactorizationAlgebra.RetainedNewtonCellBinaryPass
 public import FactorizationAlgebra.RetainedNewtonCellAllLevels
 public import FactorizationAlgebra.RetainedNewtonCellHistory
+public import FactorizationAlgebra.RetainedNewtonHistoryEval
 import FactorizationAlgebra.ThresholdBlocks
 import FactorizationAlgebra.BranchStripY
 import FactorizationAlgebra.ThresholdPowers

@@ -112,6 +112,8 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonCe
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonCellAllLevelsFixtures.olean RetainedNewtonCellAllLevelsFixtures.lean
 # Kernel-replay genuine F43 live-atom insertion, historical labels, and exact pending tasks without executing them.
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonCellHistoryF43.olean RetainedNewtonCellHistoryF43.lean
+# Kernel-replay genuine F43 queued product and transpose evaluations and invalid-label rejection.
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonHistoryEvalF43.olean RetainedNewtonHistoryEvalF43.lean
 lake build +FactorizationAlgebra.RetainedTaggedNativeFixture
 # Kernel-replay the genuine reached F5 early tag and F7 regular input boundary.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedTaggedNativeFixture.lean
