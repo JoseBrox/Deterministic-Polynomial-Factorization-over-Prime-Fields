@@ -1,4 +1,4 @@
-import FactorizationAlgebra.MountedToomFlatBasePopBits
+import FactorizationAlgebra.MountedToomFlatScheduledChildBits
 
 open PrimeFieldTapeLedger PrimeFieldTapeLedger.ReducedAddTape
 
@@ -1933,6 +1933,155 @@ theorem sameBankNestedBasePopWidth19 :
   · have H := P.rawWords 2
     change WordBitView _ ⟨[],flatBaseCopyProduct x 16⟩ at H
     rw [Zval] at H
+    exact H
+
+
+private def fixtureIdentity : ToomRoleLayout 2 := Equiv.refl _
+
+private theorem fixtureChildRelative (a : ToomRoleLayout 2) (i : Fin (toomPointCount 2)) :
+    toomChildRoleLayout a i = (toomChildRoleLayout fixtureIdentity i).trans a := by
+  simp only [toomChildRoleLayout,compactToomRoleLayoutEq,fixtureIdentity,Equiv.trans_refl]
+
+private theorem fixtureAfterPopNominal (a : ToomRoleLayout 2) (p : ToomPhysicalPorts 2)
+    (xs : List Bool) (remaining : Nat) (r : ToomGlobalRole 2) :
+    flatBaseAfterPopPorts a p xs remaining (a r) =
+      flatBaseAfterPopPorts fixtureIdentity (fun j => p (a j)) xs remaining r := by
+  let i := flatOperandFirstPoint (by decide : 0 < 2)
+  change routeToomPhysical (toomChildRoleLayout a i) (flatBaseReturnedRaw xs remaining)
+    (routeToomLoans (toomChildRoleLayout a i) p) (a r) =
+    routeToomPhysical (toomChildRoleLayout fixtureIdentity i) (flatBaseReturnedRaw xs remaining)
+      (routeToomLoans (toomChildRoleLayout fixtureIdentity i) (fun j => p (a j))) r
+  rw [fixtureChildRelative a i]
+  have Loan : routeToomLoans ((toomChildRoleLayout fixtureIdentity i).trans a) p =
+      routeToomLoans (toomChildRoleLayout fixtureIdentity i) (fun j => p (a j)) := rfl
+  simp only [routeToomPhysical,Equiv.symm_trans_apply,Equiv.symm_apply_apply,Loan]
+
+set_option maxHeartbeats 3200000 in
+set_option maxRecDepth 8192 in
+/-- Site one is selected by the real restored width-18 scheduler.
+The width-17 inherited words are scanned, the physical site-zero
+product is saved in its tagged frame and the older width-19 suffix
+is still present. No site-one multiplication takes place. -/
+theorem sameBankNestedSecondChildWidth19 :
+    let i := flatOperandFirstPoint hk
+    let j := flatBaseNextSiblingSite
+    let b := toomChildRoleLayout layout i
+    let h := flatFirstChildCutoffHold hk layout (nextBank layout) older ()
+    let cx := true::false::true::List.replicate 15 false
+    let cy := true::List.replicate 17 false
+    let rr := List.replicate 9 false
+    let extent : WordHead := ⟨[],List.replicate 36 false⟩
+    let p := flatFreshChildNestedBank b h cx cy rr extent
+    let hh := flatFreshChildNestedCutoff b h cx cy rr extent
+    let x := true::false::true::List.replicate 14 false
+    let y := true::List.replicate 16 false
+    let z := true::false::true::List.replicate 31 false
+    let q := flatBaseAfterPopPorts b p x 16
+    let bb := toomChildRoleLayout b j
+    let tag : ToomRoleTag 2 := ⟨compactToomRoleLayout b,j⟩
+    ∃ (oldBase : FlatFreshChildNestedBaseTrace) (row : FlatBaseFirstRowTrace)
+      (copy landed : FlatBaseBitBank) (done : FlatBaseWipeSweep)
+      (d : Unit → ContinuationBitTape) (scanned : FlatBasePopFrame) (parent : FlatBaseBitBank)
+      (t : FlatScheduledChildTrace) (above between : ToomRoleStack 2),
+      FlatBaseFirstRowReceipt hh (()::()::marked) x (List.replicate 16 false) oldBase.out row ∧
+      FlatBaseZeroRowsCopyReceipt hh (()::()::marked) x 16 row.after copy ∧
+      FlatBaseCopyReceipt hh (()::()::marked) x 16 copy landed ∧
+      FlatBaseCompletedReceipt hh (()::()::marked) x 16 landed done ∧
+      FlatBasePopReceipt () (()::marked) b p h.stack x 16 done d scanned parent ∧
+      FlatScheduledChildReceipt () (()::marked) b j q h.stack parent t ∧
+      flatScheduledChildEnter (.choose (nextStackSite i) parent) =
+        some (j,⟨.roleChoose,b,parent.bank,parent.stack,parent.depth⟩) ∧
+      flatScheduledChildChooseRef () (()::marked) b j q h.stack =
+        flatBaseParentNextRef () (()::marked) b p h.stack x 16 ∧
+      flatScheduledChildFrameTicks b j q=605 ∧ flatScheduledChildPhysicalBudget b j q=1288 ∧
+      flatScheduledChildReferenceBudget b j q=647 ∧
+      t.out.phase=.issued true ∧ t.out.layout=bb ∧
+      WordBitView (t.out.bank (bb (.inl 0))) ⟨[],x⟩ ∧
+      WordBitView (t.out.bank (bb (.inl 1))) ⟨[],y⟩ ∧
+      WordBitView (t.out.bank (bb (.inl 2))) ⟨[],[]⟩ ∧
+      WordBitView (parent.bank (b (toomRolePoint i 2))) ⟨[],z⟩ ∧ z.length=34 ∧ represented id z=5 ∧
+      ContinuationBitView (toomContinuationCodec 2) t.out.stack
+        (above++z.map WordFrameCell.data++(WordFrameCell.port::between++WordFrameCell.frame tag::h.stack)) ∧
+      ContinuationBitView toomDepthBitCodec t.out.depth (()::()::marked) := by
+  intro i j b h cx cy rr extent p hh x y z q bb tag
+  obtain ⟨rp,oldBase,row,copy,landed,done,d,scanned,parent,NR,Row,Z,C,W,Pop,N,Cp,Cr,Resume,Site,B,XL,YL,OldProduct,
+    OldSame,Len,Val,Outer,ParentDepth⟩ := sameBankNestedBasePopWidth19
+  clear rp NR N Cp Cr Resume Site B XL YL OldSame Outer ParentDepth
+  obtain ⟨t,T,Select,Ref⟩ := mountedToomFlatBaseNextSibling () (()::marked) b p h.stack x 16
+    done d scanned parent Pop (flatBaseNestedBankRewound b h cx cy rr extent rfl rfl)
+  obtain ⟨above,between,Archive⟩ := flatSiblingPriorProductArchived b p h.stack x 16
+  have P₀ : flatBaseCopyProduct x 16=z := by decide
+  rw [P₀] at Archive
+  let pNom := flatFreshChildNestedBank fixtureIdentity h cx cy rr extent
+  let qNom := flatBaseAfterPopPorts fixtureIdentity pNom x 16
+  let bbNom := toomChildRoleLayout fixtureIdentity j
+  have PN : (fun r => p (b r)) = pNom := by
+    funext r
+    simp only [p,pNom,flatFreshChildNestedBank,flatFirstChildPhysical,Equiv.symm_apply_apply,fixtureIdentity,
+      Equiv.refl_symm,Equiv.refl_apply]
+  have Q (r : ToomGlobalRole 2) : q (b r)=qNom r := by
+    change flatBaseAfterPopPorts b p x 16 (b r)=flatBaseAfterPopPorts fixtureIdentity pNom x 16 r
+    rw [fixtureAfterPopNominal,PN]
+  have RL (rail : Fin 3) : routeToomRaw bb q rail = routeToomRaw bbNom qNom rail := by
+    change q (toomChildRoleLayout b j (.inl rail))=qNom (bbNom (.inl rail))
+    rw [fixtureChildRelative b j,Equiv.trans_apply,Q]
+  have R0 : (routeToomRaw bbNom qNom 0).rest=x := by decide
+  have W₀ : flatScheduledChildSource b j q=x := by
+    change (routeToomRaw bb q 0).rest=x
+    rw [RL 0]
+    exact R0
+  have WordsNominal : toomFrameBitWords bb q = toomFrameBitWords bbNom qNom := by
+    funext k
+    unfold toomFrameBitWords
+    split
+    · rename_i H
+      change (q (toomChildRoleLayout b j (.inr ⟨k,H⟩))).rest=(qNom (bbNom (.inr ⟨k,H⟩))).rest
+      rw [fixtureChildRelative b j,Equiv.trans_apply,Q]
+    · rfl
+  have FN : 2*wordFramePayload (toomFrameBitWords bbNom qNom) (toomRoleLoanCount 2)+
+      3*toomRoleLoanCount 2+2=605 := by decide
+  have F : flatScheduledChildFrameTicks b j q=605 := by
+    change 2*wordFramePayload (toomFrameBitWords bb q) (toomRoleLoanCount 2)+3*toomRoleLoanCount 2+2=605
+    rw [WordsNominal]
+    exact FN
+  have Y : routeToomRaw bb q 1=⟨[],y⟩ := by
+    rw [RL 1]
+    have A : (routeToomRaw bbNom qNom 1).past=[] := rfl
+    have B : (routeToomRaw bbNom qNom 1).rest=y := by decide
+    cases C : routeToomRaw bbNom qNom 1 with
+    | mk wp wr =>
+      rw [C] at A B
+      change wp=[] at A
+      change wr=y at B
+      rw [A,B]
+  have B₂ : routeToomRaw bb q 2=⟨[],[]⟩ := by
+    rw [RL 2]
+    rfl
+  have V (rail : Fin 3) : WordBitView (t.out.bank (bb (.inl rail)))
+      (if rail=0 then ⟨[],x⟩ else routeToomRaw bb q rail) := by
+    have H := T.words (bb (.inl rail))
+    change WordBitView _ (flatCutoffWords (flatScheduledChildHold () b j q h.stack)
+      ⟨[],flatScheduledChildSource b j q⟩ (toomChildRoleLayout b j (.inl rail))) at H
+    rw [W₀,flatScheduledChildRawWord () b j q h.stack x rail] at H
+    exact H
+  have Stack := T.stack
+  rw [Archive] at Stack
+  refine ⟨oldBase,row,copy,landed,done,d,scanned,parent,t,above,between,Row,Z,C,W,Pop,T,Select,Ref,F,?_,?_,?_,
+    T.layout,?_,?_,?_,OldProduct,Len,Val,Stack,T.depthView⟩
+  · rw [flatScheduledChildPhysicalBudget,F,W₀]
+    rfl
+  · rw [flatScheduledChildReferenceBudget,F,W₀]
+    rfl
+  · have H := T.cutoffPhase
+    change t.out.phase=.issued (decide ((flatScheduledChildSource b j q).length ≤ toomRecursiveCutoff 2)) at H
+    rw [W₀] at H
+    exact H
+  · exact V 0
+  · have H := V 1
+    rw [ite_eq_right (by decide : (1 : Fin 3)≠0),Y] at H
+    exact H
+  · have H := V 2
+    rw [ite_eq_right (by decide : (2 : Fin 3)≠0),B₂] at H
     exact H
 
 end ToomFlatChildPrepFixture
