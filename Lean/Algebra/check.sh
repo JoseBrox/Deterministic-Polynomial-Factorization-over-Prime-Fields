@@ -20,6 +20,7 @@ lake env lean -t0 -DwarningAsError=true FirstMarkN4Smoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkSourceSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkRootedN4Smoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkPositiveF7Smoke.lean
+lake env lean -t0 -DwarningAsError=true FirstMarkPostNormSmoke.lean
 lake build +FactorizationAlgebra.RetainedMarkedPivotFixture +FactorizationAlgebra.RetainedPostFirstReceivedFixture
 # Kernel equalities for the reached mixed pivot and selected-column cyclic readback.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedMarkedPivotFixture.lean
@@ -41,6 +42,8 @@ lake lean ConductorCompactSupportSmoke.lean -- -t0 -DwarningAsError=true
 lake env lean -t0 -DwarningAsError=true ConductorPrimaryProductKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true ConductorHilbertMomentKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true ConductorHilbertCallerKernelFixture.lean
+lake build +FactorizationAlgebra.ConductorClassCharacter
+lake env lean -t0 -DwarningAsError=true ConductorClassCharacterKernelFixture.lean
 audit=$(mktemp)
 trap 'rm -f "$audit"' EXIT
 lake env lean -t0 -DwarningAsError=true Audit.lean | tee "$audit"
