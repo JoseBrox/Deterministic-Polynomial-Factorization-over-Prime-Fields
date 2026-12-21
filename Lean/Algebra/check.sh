@@ -61,6 +61,8 @@ lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedIssuedOuter
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedEarlyDenominatorF7.olean RetainedEarlyDenominatorF7.lean
 # Kernel-replay the actually selected F7 index 1 and native handoff, without prescribing its final tag.
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedIssuedEarlyDenominatorF7.olean RetainedIssuedEarlyDenominatorF7.lean
+# Kernel-replay a supplied larger F7 chart: the original split passes and a padding-only split fails.
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedPaddedMaskRestrictionF7.olean RetainedPaddedMaskRestrictionF7.lean
 lake build +FactorizationAlgebra.RetainedTaggedNativeFixture
 # Kernel-replay the genuine reached F5 early tag and F7 regular input boundary.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedTaggedNativeFixture.lean
