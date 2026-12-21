@@ -228,6 +228,7 @@ public import FactorizationAlgebra.RetainedAdaptedReadCaller
 public import FactorizationAlgebra.RetainedFirstMarkN4
 public import FactorizationAlgebra.RetainedFirstMarkSource
 public import FactorizationAlgebra.RetainedFirstMarkRootedN4
+public import FactorizationAlgebra.RetainedFirstMarkPositiveF7
 public import FactorizationAlgebra.RetainedFirstMarkLaurentEnvelope
 public import FactorizationAlgebra.RetainedPostFirstNorm
 public import FactorizationAlgebra.RetainedPostFirstNormTower
@@ -236,3 +237,4 @@ public import FactorizationAlgebra.RetainedAggregateContent
 public import FactorizationAlgebra.RetainedTerminalAggregate
 public import FactorizationAlgebra.RetainedTerminalMerge
 public import FactorizationAlgebra.RetainedPostFirstNormAggregate
+public import FactorizationAlgebra.RetainedMarkedPostFirstNative
