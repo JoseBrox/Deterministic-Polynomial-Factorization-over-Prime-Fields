@@ -110,6 +110,8 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonCe
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonCellBinaryPassFixtures.olean RetainedNewtonCellBinaryPassFixtures.lean
 # Kernel-replay all bounded DD-transpose levels: complete F43 partition and first F23 native hit.
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonCellAllLevelsFixtures.olean RetainedNewtonCellAllLevelsFixtures.lean
+# Kernel-replay genuine F43 live-atom insertion, historical labels, and exact pending tasks without executing them.
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonCellHistoryF43.olean RetainedNewtonCellHistoryF43.lean
 lake build +FactorizationAlgebra.RetainedTaggedNativeFixture
 # Kernel-replay the genuine reached F5 early tag and F7 regular input boundary.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedTaggedNativeFixture.lean
@@ -158,6 +160,9 @@ lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstRounde
 lake build +FactorizationAlgebra.RetainedFirstRoundedCubicGeometryF7
 # Kernel-replay all nine genuine cubic columns, widths and leading values on the same first-issued F7 unit.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstRoundedCubicGeometryF7.lean
+lake build +FactorizationAlgebra.RetainedCubicHasseTargetF7
+# Kernel-replay the quotient-free cubic Hasse target on the same first-issued F7 unit.
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedCubicHasseTargetF7.lean
 lake build +FactorizationAlgebra.MountedToomFlatCutoffBits
 lake env lean -t0 -DwarningAsError=true MountedToomFlatCutoffBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRawLeftBits

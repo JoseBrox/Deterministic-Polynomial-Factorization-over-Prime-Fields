@@ -162,20 +162,15 @@ local notation "Z" => postNormOrbitMaximum D (U-coverPrincipalFinsupp D h)
 local notation "lam" => principalLambda (AddEquiv.toAddMonoidHom (coverPrincipalFinsuppDeck D))
 
 set_option maxHeartbeats 650000 in
-/-- Use the same reached h and actual reduced basis, together with the
-adapted signed identity on that h. The equality is to the monic raw
-polynomial; the branch-normalized next target is a separate read. -/
-theorem firstRoundedIssued_cubicOrbitGcd
-    (out : _) (ok : runFirstRoundedIssuedKernel (F := F) (q := (2+1)) D hs hq t h = some out)
-    (hfinite : ∀ j : J, ((U-coverPrincipalFinsupp D h : V) (.inr j)) = 0)
-    (hsplit : F.Splits) (E : V) (had : U-coverPrincipalFinsupp D h = lam E) :
-    let G := firstRoundedShiftedRows D hs hq t h out
-    let S := {i // G i ≠ 0}
-    ∃ (e : J ≃ S) (b : PreparedMergeBasis (-W)),
-      (∀ i : J, (b i).val = (β).equivFun.symm (G (e i).val)) ∧
-      roundedCubicOrbitGcd D hs hq (fun i => (b i).val) =
+/-- The nonzero monic raw orbit polynomial can be read from any
+authenticated basis of this exact reached rounded affine ideal.
+Thus a caller already carrying the checked columns need not select
+another basis merely in order to normalize their orbit word. -/
+theorem firstRoundedOrbitGcd_onBasis
+    (hsplit : F.Splits) (E : V) (had : U-coverPrincipalFinsupp D h = lam E)
+    (b : PreparedMergeBasis (-W)) :
+    roundedCubicOrbitGcd D hs hq (fun i => (b i).val) =
         normalize (nextNormBasePolynomial D Z * (X-C t)^(nextNormRoundingMultiplicity Z).toNat) := by
-  obtain ⟨e,b,hb,_⟩ := firstRoundedIssued_dualWidth D hs hq t ht h out ok hfinite hsplit
   classical
   let I := correctedAffineIdeal (-preparedPrincipalFinite (-W))
   let p := nextNormBasePolynomial D Z * (X-C t)^(nextNormRoundingMultiplicity Z).toNat
@@ -198,8 +193,24 @@ theorem firstRoundedIssued_cubicOrbitGcd
     rw [show I = _ from roundedTraceInput_ideal W hnonneg,roundedCubicOrbitIdeal D rfl W hnonneg]
     exact roundedOrbit_principalIdeal D _ p hp (roundedOrbitPrefix_finite_nonnegative D W hnonneg _
       ) (hu'.symm ▸ huDiv)
-  refine ⟨e,b,hb,?_⟩
   exact roundedCubicOrbitGcd_exact D hs hq _ I p (roundedCubicBasis_span I b) hprod
+
+set_option maxHeartbeats 650000 in
+/-- Use the same reached h and actual reduced basis, together with the
+adapted signed identity on that h. The equality is to the monic raw
+polynomial; the branch-normalized next target is a separate read. -/
+theorem firstRoundedIssued_cubicOrbitGcd
+    (out : _) (ok : runFirstRoundedIssuedKernel (F := F) (q := (2+1)) D hs hq t h = some out)
+    (hfinite : ∀ j : J, ((U-coverPrincipalFinsupp D h : V) (.inr j)) = 0)
+    (hsplit : F.Splits) (E : V) (had : U-coverPrincipalFinsupp D h = lam E) :
+    let G := firstRoundedShiftedRows D hs hq t h out
+    let S := {i // G i ≠ 0}
+    ∃ (e : J ≃ S) (b : PreparedMergeBasis (-W)),
+      (∀ i : J, (b i).val = (β).equivFun.symm (G (e i).val)) ∧
+      roundedCubicOrbitGcd D hs hq (fun i => (b i).val) =
+        normalize (nextNormBasePolynomial D Z * (X-C t)^(nextNormRoundingMultiplicity Z).toNat) := by
+  obtain ⟨e,b,hb,_⟩ := firstRoundedIssued_dualWidth D hs hq t ht h out ok hfinite hsplit
+  exact ⟨e,b,hb,firstRoundedOrbitGcd_onBasis D hs hq t ht h hsplit E had b⟩
 
 section Reached
 
