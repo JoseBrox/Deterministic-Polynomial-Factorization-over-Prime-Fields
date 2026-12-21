@@ -418,3 +418,8 @@ example : scan (fun n => decide (n = 5)) (List.range 4) = (none, 4) := by decide
 #print axioms PrimeFieldSetupLedger.RawCandidateCongruence.frame_suffix_clock
 #print axioms PrimeFieldSetupLedger.RawCandidateCongruence.job_clock
 #print axioms PrimeFieldSetupLedger.RawCandidateCongruence.job_compute
+#print axioms PrimeFieldSetupLedger.RawCandidateIngress.six_writes
+#print axioms PrimeFieldSetupLedger.RawCandidateIngress.framed_pairing
+#print axioms PrimeFieldSetupLedger.RawCandidateIngress.canonical_gate_trial
+#print axioms PrimeFieldSetupLedger.RawCandidateIngress.old_gate_clock
+#print axioms PrimeFieldSetupLedger.RawCandidateIngress.canonical_gate_run
