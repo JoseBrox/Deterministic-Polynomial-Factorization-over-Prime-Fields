@@ -45,6 +45,9 @@ lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedMarkedNativ
 lake build +FactorizationAlgebra.RetainedIssuedMergeIdealF7
 # Strict kernel replay of the actual merge with nonconstant determinant (no executable matrix claim).
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedIssuedMergeIdealF7.lean
+lake build +FactorizationAlgebra.RetainedIssuedOuterF7
+# Kernel-replay the actual terminal and descending merges and their original finite packets.
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedIssuedOuterF7.lean
 lake build +FactorizationAlgebra.MountedToomFlatCutoffBits
 lake env lean -t0 -DwarningAsError=true MountedToomFlatCutoffBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRawLeftBits
