@@ -69,6 +69,9 @@ lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedDenseBranch
 lake build +FactorizationAlgebra.RetainedDenseNormLeadingF7
 # Kernel-replay both dense F7 norm frames and the actual per-sheet height guard.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedDenseNormLeadingF7.lean
+lake build +FactorizationAlgebra.RetainedDenseNormWidthF7
+# Kernel-replay all nine widths from the issued F7 reduced basis and the same N4 unit.
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedDenseNormWidthF7.lean
 lake build +FactorizationAlgebra.MountedToomFlatCutoffBits
 lake env lean -t0 -DwarningAsError=true MountedToomFlatCutoffBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRawLeftBits
