@@ -31,6 +31,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicUnaryDegre
 # Kernel check of the actual F7 zero, constant, linear, and higher dispatch tags.
 lake build +FactorizationAlgebra.PublicFirstBranchTape
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicFirstBranchTapeKernelFixture.olean PublicFirstBranchTapeKernelFixture.lean
+# Kernel check of the single serialized field-and-coefficient ingress.
+lake build +FactorizationAlgebra.PublicSerialIngress
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicSerialIngressKernelFixture.olean PublicSerialIngressKernelFixture.lean
 # Kernel check of actual F7/F2 zero/constant output and unopened positive branches.
 lake build +FactorizationAlgebra.PublicConstantOutputTape
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicConstantOutputTapeKernelFixture.olean PublicConstantOutputTapeKernelFixture.lean
@@ -142,6 +145,7 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonHi
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonHistoryBudgetF43.olean RetainedNewtonHistoryBudgetF43.lean
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonHistoryStabilityF43.olean RetainedNewtonHistoryStabilityF43.lean
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonHistoryRowBudgetF43.olean RetainedNewtonHistoryRowBudgetF43.lean
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonHistorySpanF43.olean RetainedNewtonHistorySpanF43.lean
 lake build +FactorizationAlgebra.RetainedTaggedNativeFixture
 # Kernel-replay the genuine reached F5 early tag and F7 regular input boundary.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedTaggedNativeFixture.lean
@@ -202,6 +206,10 @@ lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstRounde
 lake build +FactorizationAlgebra.RetainedFirstAlternateF7Leading
 # Separate first F7 root port [1,6,1]: checked affine cutoff and leading boundary on its own bounded return.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstAlternateF7Leading.lean
+lake build +FactorizationAlgebra.RetainedFirstAlternateF7Target
+# Same alternate F7 return: exact global vector and unit, rounded divisor, and normalized Hasse target.
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstAlternateF7VectorWrap.lean
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstAlternateF7Target.lean
 lake build +FactorizationAlgebra.MountedToomFlatCutoffBits
 lake env lean -t0 -DwarningAsError=true MountedToomFlatCutoffBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRawLeftBits
