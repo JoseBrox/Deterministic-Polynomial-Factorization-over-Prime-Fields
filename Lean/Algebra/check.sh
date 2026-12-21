@@ -82,6 +82,9 @@ lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedDenseNormWi
 lake build +FactorizationAlgebra.RetainedFirstRoundedRowsF7
 # Kernel-replay the actual first F7 unit's orbit ideal congruences and common modulus.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstRoundedRowsF7.lean
+lake build +FactorizationAlgebra.RetainedFirstRoundedKernelF7
+# Kernel-replay checked elimination and span for the actual first-issued F7 unit.
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstRoundedKernelF7.lean
 lake build +FactorizationAlgebra.MountedToomFlatCutoffBits
 lake env lean -t0 -DwarningAsError=true MountedToomFlatCutoffBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRawLeftBits
