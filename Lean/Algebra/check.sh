@@ -74,6 +74,9 @@ lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedDenseNormLe
 lake build +FactorizationAlgebra.RetainedDenseNormWidthF7
 # Kernel-replay all nine widths from the issued F7 reduced basis and the same N4 unit.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedDenseNormWidthF7.lean
+lake build +FactorizationAlgebra.RetainedFirstRoundedRowsF7
+# Kernel-replay the actual first F7 unit's orbit ideal congruences and common modulus.
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstRoundedRowsF7.lean
 lake build +FactorizationAlgebra.MountedToomFlatCutoffBits
 lake env lean -t0 -DwarningAsError=true MountedToomFlatCutoffBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRawLeftBits
@@ -166,6 +169,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorPrimePo
 # Kernel check of the signed first-power selection on actual rational prime powers.
 lake build +FactorizationAlgebra.ConductorSignedAnnulus
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorSignedAnnulusKernelFixture.olean ConductorSignedAnnulusKernelFixture.lean
+# Kernel check of exact synthetic rational endpoints for signed ramp arithmetic.
+lake build +FactorizationAlgebra.ConductorRampError
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorRampErrorKernelFixture.olean ConductorRampErrorKernelFixture.lean
 lake build +FactorizationAlgebra.ConductorAnnularError
 lake env lean -t0 -DwarningAsError=true ConductorAnnularErrorSmoke.lean
 lake env lean -t0 -DwarningAsError=true --run FirstMarkLaurentEnvelopeSmoke.lean
