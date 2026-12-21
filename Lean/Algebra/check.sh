@@ -34,6 +34,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicFirstBranc
 # Kernel check of actual F7/F2 zero/constant output and unopened positive branches.
 lake build +FactorizationAlgebra.PublicConstantOutputTape
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicConstantOutputTapeKernelFixture.olean PublicConstantOutputTapeKernelFixture.lean
+# Kernel check of F7/F2 monic-linear outputs, nonmonic bypass, and previous modes.
+lake build +FactorizationAlgebra.PublicMonicLinearOutputTape
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicMonicLinearOutputTapeKernelFixture.olean PublicMonicLinearOutputTapeKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true HermitePreparedSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkNormColumnsSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkInfinitySmoke.lean
