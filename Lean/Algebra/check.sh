@@ -81,9 +81,11 @@ lake env lean -t0 -DwarningAsError=true ConductorHilbertCallerKernelFixture.lean
 lake build +FactorizationAlgebra.ConductorClassCharacter
 lake build +FactorizationAlgebra.ConductorClassProjector
 lake build +FactorizationAlgebra.ConductorAnchoredProjector
+lake build +FactorizationAlgebra.ConductorClassActionTrace
 lake env lean -t0 -DwarningAsError=true ConductorClassCharacterKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true ConductorClassProjectorKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true ConductorAnchoredProjectorKernelFixture.lean
+lake env lean -t0 -DwarningAsError=true ConductorClassActionTraceKernelFixture.lean
 audit=$(mktemp)
 trap 'rm -f "$audit"' EXIT
 lake env lean -t0 -DwarningAsError=true Audit.lean | tee "$audit"
