@@ -389,3 +389,17 @@ example : scan (fun n => decide (n = 5)) (List.range 4) = (none, 4) := by decide
 #print axioms PrimeFieldSetupLedger.PreparedPredicateContinue.actual_exhaustion
 #print axioms PrimeFieldSetupLedger.PreparedPredicateQueue.local_first
 #print axioms PrimeFieldSetupLedger.PreparedPredicateQueue.queue_agrees
+#print axioms PrimeFieldSetupLedger.RawCandidateLower.frame_compatible
+#print axioms PrimeFieldSetupLedger.RawCandidateLower.framed_to_lower
+#print axioms PrimeFieldSetupLedger.RawCandidateLower.canonical_gate
+#print axioms PrimeFieldSetupLedger.RawCandidateLower.missing_tag
+#print axioms PrimeFieldSetupLedger.RawCandidateLower.missing_port
+#print axioms PrimeFieldSetupLedger.RawCandidateLower.first_lower_tick
+#print axioms PrimeFieldSetupLedger.RawCandidateLower.canonical_gate_clock
+#print axioms PrimeFieldSetupLedger.RawCandidateTrial.one_read_two_heads
+#print axioms PrimeFieldSetupLedger.RawCandidateTrial.frame_settlement
+#print axioms PrimeFieldSetupLedger.RawCandidateTrial.settles_mounted_trial
+#print axioms PrimeFieldSetupLedger.RawCandidateTrial.run_lower
+#print axioms PrimeFieldSetupLedger.RawCandidateTrial.first_trial_bit
+#print axioms PrimeFieldSetupLedger.RawCandidateTrial.trial_projection
+#print axioms PrimeFieldSetupLedger.RawCandidateTrial.loaded_trial
