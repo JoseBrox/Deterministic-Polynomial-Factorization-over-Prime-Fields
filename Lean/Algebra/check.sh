@@ -40,6 +40,8 @@ lake build +FactorizationAlgebra.ConductorAffineRadicand
 lake lean ConductorAffineRadicandSmoke.lean -- -t0 -DwarningAsError=true
 lake build +FactorizationAlgebra.ConductorHomogeneousNonpower
 lake lean ConductorHomogeneousNonpowerSmoke.lean -- -t0 -DwarningAsError=true
+lake build +FactorizationAlgebra.ConductorLocalizedRatio
+lake lean ConductorLocalizedRatioSmoke.lean -- -t0 -DwarningAsError=true
 lake env lean -t0 -DwarningAsError=true --run FirstMarkLaurentEnvelopeSmoke.lean
 # Use Lake's module setup so the fixture can execute imported private IR.
 lake lean ConductorCompactSupportSmoke.lean -- -t0 -DwarningAsError=true
