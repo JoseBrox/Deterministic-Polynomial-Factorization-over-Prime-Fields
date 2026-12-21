@@ -111,6 +111,8 @@ lake lean ConductorCompactSupportSmoke.lean -- -t0 -DwarningAsError=true
 lake env lean -t0 -DwarningAsError=true ConductorPrimaryProductKernelFixture.lean
 lake build +FactorizationAlgebra.ConductorRayComplement
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorRayComplementSparseKernelFixture.olean ConductorRayComplementSparseKernelFixture.lean
+lake build +FactorizationAlgebra.ConductorRayDenominator
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorRayDenominatorKernelFixture.olean ConductorRayDenominatorKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true ConductorHilbertMomentKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true ConductorHilbertCallerKernelFixture.lean
 lake build +FactorizationAlgebra.ConductorClassCharacter
