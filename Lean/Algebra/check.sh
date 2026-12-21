@@ -50,6 +50,8 @@ lake build +FactorizationAlgebra.MountedToomFlatOperandIngressBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatOperandIngressBitsSmoke.olean MountedToomFlatOperandIngressBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatOperandSignedBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatOperandSignedBitsSmoke.olean MountedToomFlatOperandSignedBitsSmoke.lean
+lake build +FactorizationAlgebra.MountedToomFlatFirstLimbBits
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatFirstLimbBitsSmoke.olean MountedToomFlatFirstLimbBitsSmoke.lean
 lake build +FactorizationAlgebra.ConductorCalibrationWitness
 lake lean ConductorCalibrationWitnessSmoke.lean -- -t0 -DwarningAsError=true
 lake build +FactorizationAlgebra.ConductorAffineRadicand
@@ -62,6 +64,8 @@ lake build +FactorizationAlgebra.ConductorPrimePower
 lake env lean -t0 -DwarningAsError=true ConductorPrimePowerSmoke.lean
 lake build +FactorizationAlgebra.ConductorCompositumSieve
 lake env lean -t0 -DwarningAsError=true ConductorCompositumSieveSmoke.lean
+lake build +FactorizationAlgebra.ConductorAnnularError
+lake env lean -t0 -DwarningAsError=true ConductorAnnularErrorSmoke.lean
 lake env lean -t0 -DwarningAsError=true --run FirstMarkLaurentEnvelopeSmoke.lean
 # Use Lake's module setup so the fixture can execute imported private IR.
 lake lean ConductorCompactSupportSmoke.lean -- -t0 -DwarningAsError=true
