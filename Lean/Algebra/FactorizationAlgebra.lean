@@ -104,6 +104,7 @@ import FactorizationAlgebra.GuardedPrimaryDescendant
 import FactorizationAlgebra.Binary109TensorDigit
 public import FactorizationAlgebra.RetainedAcquiredNeighbors
 public import FactorizationAlgebra.RetainedNewtonNeighbors
+public import FactorizationAlgebra.RetainedNewtonCellProjection
 import FactorizationAlgebra.ThresholdBlocks
 import FactorizationAlgebra.BranchStripY
 import FactorizationAlgebra.ThresholdPowers
