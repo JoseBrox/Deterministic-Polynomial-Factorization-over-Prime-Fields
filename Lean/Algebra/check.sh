@@ -31,6 +31,9 @@ lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedNativeListe
 lake build +FactorizationAlgebra.RetainedQuotientS2F7
 # Kernel checks on the actual one-level S2 caller with no supplied mark enumeration.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedQuotientS2F7.lean
+lake build +FactorizationAlgebra.RetainedQuotientNativeF7
+# Kernel checks on the root-free original-chart native reader and actual retained handoff.
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedQuotientNativeF7.lean
 lake build +FactorizationAlgebra.RetainedMarkedPivotFixture +FactorizationAlgebra.RetainedPostFirstReceivedFixture
 # Kernel equalities for the reached mixed pivot and selected-column cyclic readback.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedMarkedPivotFixture.lean
