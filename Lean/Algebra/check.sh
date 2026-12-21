@@ -55,6 +55,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicHigherLead
 # Kernel check of the physical stream of all higher normalized rows and exact F7 parser readback.
 lake build +FactorizationAlgebra.PublicHigherNormalizeRows
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicHigherNormalizeRowsKernelFixture.olean PublicHigherNormalizeRowsKernelFixture.lean
+# Kernel check of the physical derivative-zero guard, both raw F2 branches and literal counter wrap.
+lake build +FactorizationAlgebra.PublicHigherDerivativeGuard
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicHigherDerivativeGuardKernelFixture.olean PublicHigherDerivativeGuardKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true HermitePreparedSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkNormColumnsSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkInfinitySmoke.lean
