@@ -60,6 +60,9 @@ lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedTaggedNativ
 lake build +FactorizationAlgebra.RetainedDenseBranchSourceF7
 # Kernel-replay the F7 source root from the first norm table: regular read and actual pole rejection.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedDenseBranchSourceF7.lean
+lake build +FactorizationAlgebra.RetainedDenseBranchCRTF7
+# Kernel-replay the F7 CRT row across all original marks and the pole guard.
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedDenseBranchCRTF7.lean
 lake build +FactorizationAlgebra.MountedToomFlatCutoffBits
 lake env lean -t0 -DwarningAsError=true MountedToomFlatCutoffBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRawLeftBits
@@ -131,6 +134,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorRadican
 # Kernel checks on the actual r-place different bound of the affine p17 packet.
 lake build +FactorizationAlgebra.ConductorRadicandDifferentBudget
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorRadicandDifferentBudgetKernelFixture.olean ConductorRadicandDifferentBudgetKernelFixture.lean
+# Kernel checks on the actual smaller radical different at p17 and at a wild 3-place.
+lake build +FactorizationAlgebra.ConductorSmallRadicandDifferentBudget
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorSmallRadicandDifferentBudgetKernelFixture.olean ConductorSmallRadicandDifferentBudgetKernelFixture.lean
 lake build +FactorizationAlgebra.ConductorAnnularError
 lake env lean -t0 -DwarningAsError=true ConductorAnnularErrorSmoke.lean
 lake env lean -t0 -DwarningAsError=true --run FirstMarkLaurentEnvelopeSmoke.lean
