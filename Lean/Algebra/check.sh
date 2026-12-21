@@ -142,6 +142,9 @@ lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstRounde
 lake build +FactorizationAlgebra.RetainedCubicOrbitGcdF7
 # Kernel-replay the actual first-issued F7 rounded cubic 27-product row-zero gcd.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedCubicOrbitGcdF7.lean
+lake build +FactorizationAlgebra.RetainedFirstRoundedCubicGradeTwoF7
+# Kernel-replay the same first-issued F7 cubic grade-two finite and leading packet.
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstRoundedCubicGradeTwoF7.lean
 lake build +FactorizationAlgebra.MountedToomFlatCutoffBits
 lake env lean -t0 -DwarningAsError=true MountedToomFlatCutoffBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRawLeftBits
