@@ -51,6 +51,9 @@ lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedIssuedOuter
 lake build +FactorizationAlgebra.RetainedIssuedOuterS2F7
 # Kernel-replay the factor-free last search on the actual two issued F7 levels.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedIssuedOuterS2F7.lean
+lake build +FactorizationAlgebra.RetainedIssuedOuterNativeF7
+# Kernel-replay native reading on the selected packet from the actual two issued F7 levels.
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedIssuedOuterNativeF7.lean
 lake build +FactorizationAlgebra.MountedToomFlatCutoffBits
 lake env lean -t0 -DwarningAsError=true MountedToomFlatCutoffBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRawLeftBits
@@ -107,6 +110,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorActualU
 # Closed kernel checks on the actual degree-one oriented base and lifted Frobenius.
 lake build +FactorizationAlgebra.ConductorOrientedDegreeOne
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorOrientedDegreeOneKernelFixture.olean ConductorOrientedDegreeOneKernelFixture.lean
+# Kernel checks on the cubic cyclotomic different and an actual prime above 3.
+lake build +FactorizationAlgebra.ConductorCyclotomicDifferent
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorCyclotomicDifferentKernelFixture.olean ConductorCyclotomicDifferentKernelFixture.lean
 lake build +FactorizationAlgebra.ConductorAnnularError
 lake env lean -t0 -DwarningAsError=true ConductorAnnularErrorSmoke.lean
 lake env lean -t0 -DwarningAsError=true --run FirstMarkLaurentEnvelopeSmoke.lean
@@ -118,6 +124,8 @@ lake build +FactorizationAlgebra.ConductorRayComplement
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorRayComplementSparseKernelFixture.olean ConductorRayComplementSparseKernelFixture.lean
 lake build +FactorizationAlgebra.ConductorRayDenominator
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorRayDenominatorKernelFixture.olean ConductorRayDenominatorKernelFixture.lean
+lake build +FactorizationAlgebra.ConductorRayCrossRow
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorRayCrossRowKernelFixture.olean ConductorRayCrossRowKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true ConductorHilbertMomentKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true ConductorHilbertCallerKernelFixture.lean
 lake build +FactorizationAlgebra.ConductorClassCharacter
