@@ -16,6 +16,9 @@ lake build +FactorizationAlgebra.ConductorPrimaryProduct +FactorizationAlgebra.C
 # Kernel check of the actual F7 public output, with literal packed records.
 lake build +FactorizationAlgebra.PublicFactorOutputCodec
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicFactorOutputCodecKernelFixture.olean PublicFactorOutputCodecKernelFixture.lean
+# Kernel check of the actual F7 47-tick raw framer and reference input launch.
+lake build +FactorizationAlgebra.PublicFactorInputCodec
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicFactorInputCodecKernelFixture.olean PublicFactorInputCodecKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true HermitePreparedSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkNormColumnsSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkInfinitySmoke.lean
