@@ -88,6 +88,8 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonNe
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonCellProjectionF43.olean RetainedNewtonCellProjectionF43.lean
 # Kernel-replay the F43 closure counts and the mixed mask on the same acquired cell.
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonCellCountF43.olean RetainedNewtonCellCountF43.lean
+# Kernel-replay the F43 singleton test, uniform linear child, and exact original-mask projection.
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonCellSingletonF43.olean RetainedNewtonCellSingletonF43.lean
 lake build +FactorizationAlgebra.RetainedTaggedNativeFixture
 # Kernel-replay the genuine reached F5 early tag and F7 regular input boundary.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedTaggedNativeFixture.lean

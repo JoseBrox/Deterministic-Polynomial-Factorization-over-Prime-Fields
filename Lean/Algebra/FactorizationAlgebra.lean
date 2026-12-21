@@ -106,6 +106,7 @@ public import FactorizationAlgebra.RetainedAcquiredNeighbors
 public import FactorizationAlgebra.RetainedNewtonNeighbors
 public import FactorizationAlgebra.RetainedNewtonCellProjection
 public import FactorizationAlgebra.RetainedNewtonCellCount
+public import FactorizationAlgebra.RetainedNewtonCellSingleton
 import FactorizationAlgebra.ThresholdBlocks
 import FactorizationAlgebra.BranchStripY
 import FactorizationAlgebra.ThresholdPowers
