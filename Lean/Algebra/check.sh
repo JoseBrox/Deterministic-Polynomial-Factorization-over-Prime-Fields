@@ -98,6 +98,9 @@ lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstRounde
 lake build +FactorizationAlgebra.RetainedWeightedAffineColengthF7
 # Replay the weighted affine degree on the same issued F7 pivot count.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedWeightedAffineColengthF7.lean
+lake build +FactorizationAlgebra.RetainedFirstRoundedPivotProductF7
+# Kernel-replay the actual first-issued F7 unit's rounded divisor and true marked ideal product.
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstRoundedPivotProductF7.lean
 lake build +FactorizationAlgebra.MountedToomFlatCutoffBits
 lake env lean -t0 -DwarningAsError=true MountedToomFlatCutoffBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRawLeftBits
