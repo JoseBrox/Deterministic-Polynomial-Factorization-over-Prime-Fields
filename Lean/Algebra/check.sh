@@ -40,6 +40,8 @@ lake env lean -t0 -DwarningAsError=true MountedToomFlatRawFanBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatFanIngressBits
 # Preserve the strict kernel fixture module for its axiom report in Audit.lean.
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatFanIngressBitsSmoke.olean MountedToomFlatFanIngressBitsSmoke.lean
+lake build +FactorizationAlgebra.MountedToomFlatOperandIngressBits
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatOperandIngressBitsSmoke.olean MountedToomFlatOperandIngressBitsSmoke.lean
 lake build +FactorizationAlgebra.ConductorCalibrationWitness
 lake lean ConductorCalibrationWitnessSmoke.lean -- -t0 -DwarningAsError=true
 lake build +FactorizationAlgebra.ConductorAffineRadicand
