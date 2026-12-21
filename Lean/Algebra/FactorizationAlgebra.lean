@@ -117,6 +117,7 @@ public import FactorizationAlgebra.RetainedNewtonHistoryAtom
 public import FactorizationAlgebra.RetainedNewtonHistoryStep
 public import FactorizationAlgebra.RetainedNewtonHistoryCommit
 public import FactorizationAlgebra.RetainedNewtonHistoryRun
+public import FactorizationAlgebra.RetainedNewtonHistoryBudget
 import FactorizationAlgebra.ThresholdBlocks
 import FactorizationAlgebra.BranchStripY
 import FactorizationAlgebra.ThresholdPowers

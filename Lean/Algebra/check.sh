@@ -136,6 +136,7 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonHi
 # Kernel-replay exact F43 converse-atom commit and preservation of the live queue head.
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonHistoryCommitF43.olean RetainedNewtonHistoryCommitF43.lean
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonHistoryRunF43.olean RetainedNewtonHistoryRunF43.lean
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonHistoryBudgetF43.olean RetainedNewtonHistoryBudgetF43.lean
 lake build +FactorizationAlgebra.RetainedTaggedNativeFixture
 # Kernel-replay the genuine reached F5 early tag and F7 regular input boundary.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedTaggedNativeFixture.lean
