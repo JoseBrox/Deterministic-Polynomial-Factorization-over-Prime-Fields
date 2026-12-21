@@ -56,6 +56,8 @@ lake build +FactorizationAlgebra.RetainedIssuedOuterNativeF7
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedIssuedOuterNativeF7.lean
 # Kernel-replay both literal strips and the original-chart early labels on a supplied F7 packet.
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedEarlyDenominatorF7.olean RetainedEarlyDenominatorF7.lean
+# Kernel-replay the actually selected F7 index 1 and native handoff, without prescribing its final tag.
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedIssuedEarlyDenominatorF7.olean RetainedIssuedEarlyDenominatorF7.lean
 lake build +FactorizationAlgebra.RetainedTaggedNativeFixture
 # Kernel-replay the genuine reached F5 early tag and F7 regular input boundary.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedTaggedNativeFixture.lean
