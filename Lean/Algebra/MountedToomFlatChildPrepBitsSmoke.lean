@@ -1,4 +1,4 @@
-import FactorizationAlgebra.MountedToomFlatInterpolationSweepBits
+import FactorizationAlgebra.MountedToomFlatDividerAdmissionBits
 
 open PrimeFieldTapeLedger PrimeFieldTapeLedger.ReducedAddTape
 
@@ -2669,5 +2669,224 @@ theorem sameBankNestedInterpolationSweepWidth19 :
   rw [Len] at B₂ R₂
   exact ⟨finished,m,o,out,res,row,shifted,num,afterShift,I,T,Ref,B₁,R₁,Len,RowNum,DBefore,B₂,R₂,ShiftLen,ShiftNum,
     DAfter,All,M₂.layout,Tree,Deep⟩
+
+set_option maxHeartbeats 2400000 in
+set_option maxRecDepth 8192 in
+/-- The same authentic width19→18→17 board finishes its remaining
+stencil from choose4, enters the actual divisor 16 and advances one
+occupied numerator zero while writing one occupied scratch zero. -/
+theorem sameBankNestedDividerAdmissionWidth19 :
+    let i := flatOperandFirstPoint hk
+    let j := flatBaseNextSiblingSite
+    let k := fixtureLastSite
+    let b := toomChildRoleLayout layout i
+    let h := flatFirstChildCutoffHold hk layout (nextBank layout) older ()
+    let cx := true::false::true::List.replicate 15 false
+    let cy := true::List.replicate 17 false
+    let rr := List.replicate 9 false
+    let extent : WordHead := ⟨[],List.replicate 36 false⟩
+    let p := flatFreshChildNestedBank b h cx cy rr extent
+    let x := true::false::true::List.replicate 14 false
+    let z := true::false::true::List.replicate 31 false
+    let q := flatBaseAfterPopPorts b p x 16
+    let q₂ := flatInterpolationReturnPorts b j q x 16
+    let q₃ := flatInterpolationReturnPorts b k q₂ x 16
+    ∃ (firstBoard : FlatInterpolationFirstBits) (res : List Bool)
+      (shifted ready : FlatBaseBitBank) (shiftedNum tail : List Bool),
+      ChargedSegment flatSweepTick (.choose 1 firstBoard.board) (.choose 4 shifted) [] 738 ∧
+      ChargedSegment (toomFlatTick hk) (flatSweepChooseRef () (()::marked) b q₃ h.stack 1 res)
+        (flatSweepChooseRef () (()::marked) b q₃ h.stack 4 shiftedNum) [] 372 ∧
+      FlatDividerAdmissionReceipt () (()::marked) b q₃ h.stack 4 5 (by decide) shifted shiftedNum ready false tail ∧
+      shiftedNum.length=60 ∧ signedWordValue shiftedNum = -61360 ∧
+      (false::tail).length=60 ∧ signedWordValue (false::tail)=80 ∧ represented id (false::tail)=80 ∧
+      toomFixedDivisor 2=16 ∧
+      WordBitView ((flatDividerFirstMove ready).bank (flatDividerRuler b)) ⟨[],List.replicate 36 false⟩ ∧
+      (∀ j, WordBitView (ready.bank (flatSweepDelay b j)) ⟨[],List.replicate (9*j.val) false⟩) ∧
+      (∀ i, WordBitView (ready.bank (flatSweepSample b i)) ⟨[],z⟩) ∧
+      ready.layout=b ∧ ContinuationBitView (toomContinuationCodec 2) (flatDividerFirstMove ready).stack h.stack ∧
+      ContinuationBitView toomDepthBitCodec (flatDividerFirstMove ready).depth (()::marked) := by
+  intro i j k b h cx cy rr extent p x z q q₂ q₃
+  obtain ⟨before,previous,last,finished,m,o,T,C,F,J,I,H,P₀,P₁,P₂,Move,B,Older,Depth⟩ :=
+    sameBankNestedInterpolationFirstColumnWidth19
+  clear T C J H Move
+  let rwds := flatBaseReturnedRaw x 16
+  have Side (v : Fin (toomRoleLoanCount 2)) (N : 9 ≤ v.val) : q₃ (b (.inr v))=p (b (.inr v)) := by
+    let u := b (.inr v)
+    have A := toomRoleInactiveUnchanged b k q₂ rwds u (fun r => fixtureInterpolationSideSeparate b k r v N)
+    have B := toomRoleInactiveUnchanged b j q rwds u (fun r => fixtureInterpolationSideSeparate b j r v N)
+    have D := toomRoleInactiveUnchanged b i p rwds u (fun r => fixtureInterpolationSideSeparate b i r v N)
+    exact A.trans (B.trans D)
+  let acc := List.replicate 60 false
+  have RA : (flatInterpolationFirstRef b q₃).accumulator = ⟨[],acc⟩ := by
+    have H := (flatInterpolationFirstRefWords b q₃).1
+    change _ = q₃ (b (.inr ⟨15,by decide⟩)) at H
+    rw [H,Side ⟨15,by decide⟩ (by decide)]
+    change p (b (.inr ⟨15,by decide⟩)) = _
+    simp only [p,flatFreshChildNestedBank,flatFirstChildPhysical,Equiv.symm_apply_apply]
+    rfl
+  have RD : (flatInterpolationFirstRef b q₃).delay=⟨[],[]⟩ := by
+    have H := (flatInterpolationFirstRefWords b q₃).2.1
+    change _ = q₃ (b (.inr ⟨9,by decide⟩)) at H
+    rw [H,Side ⟨9,by decide⟩ (by decide)]
+    change p (b (.inr ⟨9,by decide⟩)) = _
+    simp only [p,flatFreshChildNestedBank,flatFirstChildPhysical,Equiv.symm_apply_apply]
+    rfl
+  have RS : (flatInterpolationFirstRef b q₃).sample=⟨[],z⟩ := by
+    have H := (flatInterpolationFirstRefWords b q₃).2.2
+    change _ = q₃ (b (toomRolePoint i 2)) at H
+    have W := F.pop.restored (b (toomRolePoint i 2))
+    change WordBitView (finished.parent.bank (b (toomRolePoint i 2))) (q₃ (b (toomRolePoint i 2))) at W
+    exact H.trans (mountedWordBitViewUnique _ _ _ W P₀)
+  have Rf : flatInterpolationFirstRef b q₃ = fixedContributionInput flatInterpolationFirstWeight acc [] z := by
+    cases C : flatInterpolationFirstRef b q₃ with
+    | mk phase a d y =>
+      have P : phase=.scan (fixedCarryZero flatInterpolationFirstWeight) :=
+        (congrArg SignedContributionState.phase C).symm
+      rw [C] at RA RD RS
+      change a=_ at RA
+      change d=_ at RD
+      change y=_ at RS
+      rw [P,RA,RD,RS]
+      rfl
+  obtain ⟨out,res,T,R,L,E,V,K,Whole⟩ := mountedToomFlatFirstInterpolationPass I acc [] z Rf
+    (by decide) (by decide) (by decide) (by decide)
+  have E' : signedWordValue res=80 := E.trans (by decide)
+  have W₀ : q₃ (flatSweepSample b 0)=⟨[],z⟩ :=
+    (show (flatInterpolationFirstRef b q₃).sample=q₃ (flatSweepSample b 0) from (flatInterpolationFirstRefWords b q₃).2.2).symm.trans RS
+  have Product : flatBaseCopyProduct x 16=z := by decide
+  have W₁ : q₃ (flatSweepSample b 1)=⟨[],z⟩ := by
+    let u := b (toomRolePoint j 2)
+    have A := toomRoleInactiveUnchanged b k q₂ rwds u (fixtureSiteSeparate b j k (by decide) 2)
+    have D := toomRoleReattached b q j rwds 2
+    change q₃ u=q₂ u at A
+    change q₂ u=⟨[],flatBaseCopyProduct x 16⟩ at D
+    exact A.trans (D.trans (congrArg (WordHead.mk []) Product))
+  have W₂ : q₃ (flatSweepSample b 2)=⟨[],z⟩ := by
+    have H := toomRoleReattached b q₂ k rwds 2
+    change q₃ (flatSweepSample b 2)=⟨[],flatBaseCopyProduct x 16⟩ at H
+    exact H.trans (congrArg (WordHead.mk []) Product)
+  have Samples (v : Fin 3) : (flatSweepMantle b q₃).samples v=⟨[],z⟩ := by
+    rw [(flatSweepMantleWords b q₃).1]
+    fin_cases v
+    · exact W₀
+    · exact W₁
+    · exact W₂
+  have Delays (v : Fin 3) : (flatSweepMantle b q₃).delays v=⟨[],List.replicate (9*v.val) false⟩ := by
+    rw [(flatSweepMantleWords b q₃).2]
+    change q₃ (b (.inr ⟨9+v.val,_⟩)) = _
+    rw [Side ⟨9+v.val,by change 9+v.val<21; have := v.isLt; omega⟩ (by change 9 ≤ 9+v.val; omega)]
+    simp only [p,flatFreshChildNestedBank,flatFirstChildPhysical,Equiv.symm_apply_apply]
+    fin_cases v <;> rfl
+  have Fit : FlatSweepFit b q₃ 9 34 := by
+    constructor
+    · intro v; rw [Samples]
+    · intro v; rw [Delays]
+    · intro v; rw [Samples]; decide
+    · intro v; rw [Delays]; exact List.length_replicate
+  have D₀ : (flatSweepMantle b q₃).delays 0=⟨[],[]⟩ := Delays 0
+  have View := flatSweepAfterFirstView res [] z F.pop.layout F.pop.restored Whole D₀ (Samples 0) V
+  have Values : flatSweepValue b q₃=(fun v => if v<3 then 5 else 0) := by
+    funext v
+    by_cases C : v<3
+    · rw [flatSweepValue,dite_eq_left C,ite_eq_left C,Samples]
+      decide
+    · rw [flatSweepValue,dite_eq_right C,ite_eq_right C]
+  have Len0 : res.length=toomAccumulatorWidth 3 9 34 := L
+  have StartValue : signedWordValue res=toomMaskedSum 3 9 (flatSweepValue b q₃) (toomPrefixMask 3 1) := by
+    rw [Values]
+    exact E'.trans (by decide)
+  have Raw (r : Fin 3) : q₃ (b (.inl r))=p (b (.inl r)) := by
+    let u := b (.inl r)
+    have Disjoint (v : Fin (toomPointCount 2)) (rail : Fin 3) : u ≠ b (toomRolePoint v rail) := by
+      intro E
+      have H : (Sum.inl r : ToomGlobalRole 2)=toomRolePoint v rail := b.injective E
+      cases H
+    have A := toomRoleInactiveUnchanged b k q₂ rwds u (Disjoint k)
+    have B := toomRoleInactiveUnchanged b j q rwds u (Disjoint j)
+    have D := toomRoleInactiveUnchanged b i p rwds u (Disjoint i)
+    exact A.trans (B.trans D)
+  have LX : q₃ (b (.inl 0))=⟨[],cx⟩ := by
+    rw [Raw]
+    simp only [p,flatFreshChildNestedBank,flatFirstChildPhysical,Equiv.symm_apply_apply]
+    rfl
+  have LY : q₃ (b (.inl 1))=⟨[],cy⟩ := by
+    rw [Raw]
+    simp only [p,flatFreshChildNestedBank,flatFirstChildPhysical,Equiv.symm_apply_apply]
+    rfl
+  have Ruler : q₃ (flatDividerRuler b)=⟨[],List.replicate 36 false⟩ := by
+    change q₃ (b (.inr ⟨16,by decide⟩))=_
+    rw [Side ⟨16,by decide⟩ (by decide)]
+    simp only [p,flatFreshChildNestedBank,flatFirstChildPhysical,Equiv.symm_apply_apply]
+    rfl
+  have Scratch : q₃ (flatDividerScratch b)=⟨[],[]⟩ := by
+    change q₃ (b (.inr ⟨17,by decide⟩))=_
+    rw [Side ⟨17,by decide⟩ (by decide)]
+    simp only [p,flatFreshChildNestedBank,flatFirstChildPhysical,Equiv.symm_apply_apply]
+    rfl
+  have Output : q₃ (flatDividerOutput b)=⟨[],[]⟩ := by
+    change q₃ (b (.inl 2))=_
+    rw [Raw]
+    simp only [p,flatFreshChildNestedBank,flatFirstChildPhysical,Equiv.symm_apply_apply]
+    rfl
+  have Ports : FlatDividerReferenceFit b q₃ := by
+    refine ⟨congrArg WordHead.past LX,congrArg WordHead.past LY,congrArg WordHead.past Ruler,?_,Scratch,Output⟩
+    rw [LX,LY,Ruler]
+    rfl
+  have Children : FlatDividerChildren b q₃ 9 := by
+    intro v
+    rw [Samples,LX,LY]
+    fin_cases v <;> decide
+  have RawValue : flatDividerOriginalValue b q₃=5 := by
+    rw [flatDividerOriginalValue,LX,LY]
+    decide
+  have InitialAux : FlatDividerAuxView finished.parent b q₃ :=
+    ⟨F.pop.restored _,fixtureTransportFirstPass (WordBitView (finished.parent.bank (flatDividerScratch b)))
+      Scratch.symm (F.pop.restored _),fixtureTransportFirstPass (WordBitView (finished.parent.bank (flatDividerOutput b)))
+      Output.symm (F.pop.restored _)⟩
+  have KeepOrigin : FlatSweepKeep b finished.parent out.board := by
+    refine ⟨Whole.layout,Whole.stack,Whole.depth,?_⟩
+    have K := Whole.other
+    change ∀ j, j≠flatSweepAccumulator finished.parent.layout → j≠flatSweepDelay finished.parent.layout 0 →
+      j≠flatSweepSample finished.parent.layout 0 → out.board.bank j=finished.parent.bank j at K
+    rw [F.pop.layout] at K
+    exact fun j A D S => K j A (D 0) (S 0)
+  have Aux1 := flatDividerAuxTransport KeepOrigin InitialAux
+  obtain ⟨shifted,shiftedNum,BR,RR,SV,SK,SL,SM⟩ := mountedToomFlatInterpolationSweep () (()::marked) b q₃ h.stack
+    9 34 1 3 (by decide) out.board res Fit View Len0 StartValue
+  have Aux4 := flatDividerAuxTransport SK Aux1
+  have XB : (q₃ (b (.inl 0))).rest.length≤2*9 := by rw [LX]; decide
+  have YB : (q₃ (b (.inl 1))).rest.length≤2*9 := by rw [LY]; decide
+  obtain ⟨ready,bit,tail,Rec⟩ := mountedToomFlatThroughDividerFirst () (()::marked) b q₃ h.stack
+    9 34 4 5 (by decide) shifted shiftedNum Fit SV (SL.trans Len0) SM Aux4 Ports Children XB YB
+  have N : represented id (bit::tail)=80 := by
+    have V := Rec.unsigned
+    rw [RawValue,show toomFixedDivisor 2=16 by decide] at V
+    exact V
+  have Sign : signedWordValue (bit::tail)=80 := by
+    have V := Rec.signed
+    rw [RawValue,show toomFixedDivisor 2=16 by decide] at V
+    exact V
+  have Low : bit=false := by
+    cases bit with
+    | false => rfl
+    | true =>
+      change 1+2*represented id tail=80 at N
+      omega
+  subst bit
+  have Del (j : Fin 3) : WordBitView (ready.bank (flatSweepDelay b j)) ⟨[],List.replicate (9*j.val) false⟩ :=
+    fixtureTransportFirstPass (WordBitView (ready.bank (flatSweepDelay b j))) (Delays j).symm (Rec.before.delay j)
+  have Sam (i : Fin 3) : WordBitView (ready.bank (flatSweepSample b i)) ⟨[],z⟩ :=
+    fixtureTransportFirstPass (WordBitView (ready.bank (flatSweepSample b i))) (Samples i).symm (Rec.before.sample i)
+  have Rail := fixtureTransportFirstPass (WordBitView ((flatDividerFirstMove ready).bank (flatDividerRuler b)))
+    Ruler.symm Rec.firstView.ruler
+  have Frame := fixtureTransportFirstPass (fun r => ContinuationBitView (toomContinuationCodec 2) r h.stack)
+    (Rec.keep.stack.trans (SK.stack.trans K.stack)) Older
+  have Marks := fixtureTransportFirstPass (fun r => ContinuationBitView toomDepthBitCodec r (()::marked))
+    (Rec.keep.depth.trans (SK.depth.trans K.depth)) Depth
+  rw [Values] at SM
+  have ShiftValue : signedWordValue shiftedNum = -61360 := SM.trans (by decide)
+  rw [L] at BR RR
+  exact ⟨out,res,shifted,ready,shiftedNum,tail,BR,RR,Rec,SL.trans L,ShiftValue,Rec.width.trans (SL.trans L),Sign,N,
+    by decide,Rail,Del,Sam,Rec.before.layout,Frame,Marks⟩
 
 end ToomFlatChildPrepFixture

@@ -40,6 +40,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicMonicLinea
 # Kernel check of actual nonmonic power ingress, F7 inversion, F17 borrow and F2 bypass.
 lake build +FactorizationAlgebra.PublicNonmonicPowerIngress
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicNonmonicPowerIngressKernelFixture.olean PublicNonmonicPowerIngressKernelFixture.lean
+# Kernel check of physical lower load and same-bank F7 normalization.
+lake build +FactorizationAlgebra.PublicNonmonicNormalizedLower
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicNonmonicNormalizedLowerKernelFixture.olean PublicNonmonicNormalizedLowerKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true HermitePreparedSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkNormColumnsSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkInfinitySmoke.lean
@@ -199,6 +202,7 @@ lake build +FactorizationAlgebra.MountedToomFlatScheduledChildBits
 lake build +FactorizationAlgebra.MountedToomFlatScheduledBaseBits
 lake build +FactorizationAlgebra.MountedToomFlatInterpolationEntryBits
 lake build +FactorizationAlgebra.MountedToomFlatInterpolationSweepBits
+lake build +FactorizationAlgebra.MountedToomFlatDividerAdmissionBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatChildPrepBitsSmoke.olean MountedToomFlatChildPrepBitsSmoke.lean
 lake build +FactorizationAlgebra.ConductorCalibrationWitness
 lake lean ConductorCalibrationWitnessSmoke.lean -- -t0 -DwarningAsError=true
