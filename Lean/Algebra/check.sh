@@ -48,6 +48,9 @@ lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedIssuedMerge
 lake build +FactorizationAlgebra.RetainedIssuedOuterF7
 # Kernel-replay the actual terminal and descending merges and their original finite packets.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedIssuedOuterF7.lean
+lake build +FactorizationAlgebra.RetainedIssuedOuterS2F7
+# Kernel-replay the factor-free last search on the actual two issued F7 levels.
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedIssuedOuterS2F7.lean
 lake build +FactorizationAlgebra.MountedToomFlatCutoffBits
 lake env lean -t0 -DwarningAsError=true MountedToomFlatCutoffBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRawLeftBits
