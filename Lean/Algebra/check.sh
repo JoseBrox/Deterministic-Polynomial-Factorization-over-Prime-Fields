@@ -80,6 +80,9 @@ lake build +FactorizationAlgebra.ConductorPrimePower
 lake env lean -t0 -DwarningAsError=true ConductorPrimePowerSmoke.lean
 lake build +FactorizationAlgebra.ConductorCompositumSieve
 lake env lean -t0 -DwarningAsError=true ConductorCompositumSieveSmoke.lean
+# Exact kernel tower checks; the executable packet replay is a separate check.
+lake build +FactorizationAlgebra.ConductorActualCompositum
+lake lean ConductorActualCompositumReplay.lean -- -t0 -DwarningAsError=true
 lake build +FactorizationAlgebra.ConductorAnnularError
 lake env lean -t0 -DwarningAsError=true ConductorAnnularErrorSmoke.lean
 lake env lean -t0 -DwarningAsError=true --run FirstMarkLaurentEnvelopeSmoke.lean
