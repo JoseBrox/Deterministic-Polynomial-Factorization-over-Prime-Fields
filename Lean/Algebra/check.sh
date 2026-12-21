@@ -25,6 +25,9 @@ lake env lean -t0 -DwarningAsError=true FirstMarkPostNormSmoke.lean
 lake build +FactorizationAlgebra.RetainedNextNormTargetFixture
 # Actual F7 prior-round return and exact next-target identities (no next solve).
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedNextNormTargetFixture.lean
+lake build +FactorizationAlgebra.RetainedNativeListedS2F7
+# Kernel checks on the actual one-level retained selection and original-order F7 valuation bucket.
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedNativeListedS2F7.lean
 lake build +FactorizationAlgebra.RetainedMarkedPivotFixture +FactorizationAlgebra.RetainedPostFirstReceivedFixture
 # Kernel equalities for the reached mixed pivot and selected-column cyclic readback.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedMarkedPivotFixture.lean
@@ -42,6 +45,8 @@ lake build +FactorizationAlgebra.MountedToomFlatFanIngressBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatFanIngressBitsSmoke.olean MountedToomFlatFanIngressBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatOperandIngressBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatOperandIngressBitsSmoke.olean MountedToomFlatOperandIngressBitsSmoke.lean
+lake build +FactorizationAlgebra.MountedToomFlatOperandSignedBits
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatOperandSignedBitsSmoke.olean MountedToomFlatOperandSignedBitsSmoke.lean
 lake build +FactorizationAlgebra.ConductorCalibrationWitness
 lake lean ConductorCalibrationWitnessSmoke.lean -- -t0 -DwarningAsError=true
 lake build +FactorizationAlgebra.ConductorAffineRadicand
@@ -52,6 +57,8 @@ lake build +FactorizationAlgebra.ConductorLocalizedRatio
 lake lean ConductorLocalizedRatioSmoke.lean -- -t0 -DwarningAsError=true
 lake build +FactorizationAlgebra.ConductorPrimePower
 lake env lean -t0 -DwarningAsError=true ConductorPrimePowerSmoke.lean
+lake build +FactorizationAlgebra.ConductorCompositumSieve
+lake env lean -t0 -DwarningAsError=true ConductorCompositumSieveSmoke.lean
 lake env lean -t0 -DwarningAsError=true --run FirstMarkLaurentEnvelopeSmoke.lean
 # Use Lake's module setup so the fixture can execute imported private IR.
 lake lean ConductorCompactSupportSmoke.lean -- -t0 -DwarningAsError=true
