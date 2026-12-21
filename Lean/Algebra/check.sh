@@ -19,6 +19,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicFactorOutp
 # Kernel check of the actual F7 47-tick raw framer and reference input launch.
 lake build +FactorizationAlgebra.PublicFactorInputCodec
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicFactorInputCodecKernelFixture.olean PublicFactorInputCodecKernelFixture.lean
+# Kernel check of the actual F7 raw framer and in-place packed range guard.
+lake build +FactorizationAlgebra.PublicPackedRangeGate
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicPackedRangeGateKernelFixture.olean PublicPackedRangeGateKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true HermitePreparedSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkNormColumnsSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkInfinitySmoke.lean
@@ -68,6 +71,8 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedIssuedEa
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedPaddedMaskRestrictionF7.olean RetainedPaddedMaskRestrictionF7.lean
 # Replay the actual F11 tournament cell, its varying reduction, and the proper child projection.
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedVaryingCellF11.olean RetainedVaryingCellF11.lean
+# Replay the actual F11 binary-digit weighted traces and acquired varying cell.
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedAcquiredNeighborsF11.olean RetainedAcquiredNeighborsF11.lean
 lake build +FactorizationAlgebra.RetainedTaggedNativeFixture
 # Kernel-replay the genuine reached F5 early tag and F7 regular input boundary.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedTaggedNativeFixture.lean
