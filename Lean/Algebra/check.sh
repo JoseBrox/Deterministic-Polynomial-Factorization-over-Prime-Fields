@@ -42,6 +42,9 @@ lake build +FactorizationAlgebra.RetainedMarkedNativeTowerF5 +FactorizationAlgeb
 # Kernel checks: actual native mixed-pivot stop and genuine F7 first-lift boundary.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedMarkedNativeTowerF5.lean
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedMarkedNativeTowerF7.lean
+lake build +FactorizationAlgebra.RetainedIssuedMergeIdealF7
+# Strict kernel replay of the actual merge with nonconstant determinant (no executable matrix claim).
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedIssuedMergeIdealF7.lean
 lake build +FactorizationAlgebra.MountedToomFlatCutoffBits
 lake env lean -t0 -DwarningAsError=true MountedToomFlatCutoffBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRawLeftBits
@@ -65,6 +68,8 @@ lake build +FactorizationAlgebra.MountedToomFlatLaterSignedBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatLaterSignedBitsSmoke.olean MountedToomFlatLaterSignedBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatLeftExitBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatLeftExitBitsSmoke.olean MountedToomFlatLeftExitBitsSmoke.lean
+lake build +FactorizationAlgebra.MountedToomFlatRightFirstBits
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatRightFirstBitsSmoke.olean MountedToomFlatRightFirstBitsSmoke.lean
 lake build +FactorizationAlgebra.ConductorCalibrationWitness
 lake lean ConductorCalibrationWitnessSmoke.lean -- -t0 -DwarningAsError=true
 lake build +FactorizationAlgebra.ConductorAffineRadicand
