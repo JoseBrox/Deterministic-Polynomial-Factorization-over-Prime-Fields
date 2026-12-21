@@ -48,6 +48,8 @@ lake build +FactorizationAlgebra.ConductorHomogeneousNonpower
 lake lean ConductorHomogeneousNonpowerSmoke.lean -- -t0 -DwarningAsError=true
 lake build +FactorizationAlgebra.ConductorLocalizedRatio
 lake lean ConductorLocalizedRatioSmoke.lean -- -t0 -DwarningAsError=true
+lake build +FactorizationAlgebra.ConductorPrimePower
+lake env lean -t0 -DwarningAsError=true ConductorPrimePowerSmoke.lean
 lake env lean -t0 -DwarningAsError=true --run FirstMarkLaurentEnvelopeSmoke.lean
 # Use Lake's module setup so the fixture can execute imported private IR.
 lake lean ConductorCompactSupportSmoke.lean -- -t0 -DwarningAsError=true
@@ -56,7 +58,9 @@ lake env lean -t0 -DwarningAsError=true ConductorPrimaryProductKernelFixture.lea
 lake env lean -t0 -DwarningAsError=true ConductorHilbertMomentKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true ConductorHilbertCallerKernelFixture.lean
 lake build +FactorizationAlgebra.ConductorClassCharacter
+lake build +FactorizationAlgebra.ConductorClassProjector
 lake env lean -t0 -DwarningAsError=true ConductorClassCharacterKernelFixture.lean
+lake env lean -t0 -DwarningAsError=true ConductorClassProjectorKernelFixture.lean
 audit=$(mktemp)
 trap 'rm -f "$audit"' EXIT
 lake env lean -t0 -DwarningAsError=true Audit.lean | tee "$audit"
