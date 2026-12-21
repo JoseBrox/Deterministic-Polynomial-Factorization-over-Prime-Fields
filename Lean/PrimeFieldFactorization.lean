@@ -88,3 +88,4 @@ import PrimeFieldFactorization.SetupRawCandidateReturn
 import PrimeFieldFactorization.SetupRawCandidateQueue
 import PrimeFieldFactorization.SetupRawCandidateCounter
 import PrimeFieldFactorization.SetupRawCandidateDemand
+import PrimeFieldFactorization.SetupConductorWindow
