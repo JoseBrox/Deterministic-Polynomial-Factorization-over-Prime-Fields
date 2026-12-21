@@ -110,6 +110,7 @@ public import FactorizationAlgebra.RetainedNewtonCellSingleton
 public import FactorizationAlgebra.RetainedNewtonCellUniform
 public import FactorizationAlgebra.RetainedNewtonCellNativeCount
 public import FactorizationAlgebra.RetainedNewtonCellBinaryPass
+public import FactorizationAlgebra.RetainedNewtonCellAllLevels
 import FactorizationAlgebra.ThresholdBlocks
 import FactorizationAlgebra.BranchStripY
 import FactorizationAlgebra.ThresholdPowers

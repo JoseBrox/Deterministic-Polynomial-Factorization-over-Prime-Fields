@@ -105,6 +105,8 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonCe
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonCellNativeCountF23.olean RetainedNewtonCellNativeCountF23.lean
 # Kernel-replay native F23, relative F43, and unchanged F7 outcomes of the same binary product pass.
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonCellBinaryPassFixtures.olean RetainedNewtonCellBinaryPassFixtures.lean
+# Kernel-replay all bounded DD-transpose levels: complete F43 partition and first F23 native hit.
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonCellAllLevelsFixtures.olean RetainedNewtonCellAllLevelsFixtures.lean
 lake build +FactorizationAlgebra.RetainedTaggedNativeFixture
 # Kernel-replay the genuine reached F5 early tag and F7 regular input boundary.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedTaggedNativeFixture.lean
