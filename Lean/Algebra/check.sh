@@ -54,6 +54,8 @@ lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedIssuedOuter
 lake build +FactorizationAlgebra.RetainedIssuedOuterNativeF7
 # Kernel-replay native reading on the selected packet from the actual two issued F7 levels.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedIssuedOuterNativeF7.lean
+# Kernel-replay both literal strips and the original-chart early labels on a supplied F7 packet.
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedEarlyDenominatorF7.olean RetainedEarlyDenominatorF7.lean
 lake build +FactorizationAlgebra.RetainedTaggedNativeFixture
 # Kernel-replay the genuine reached F5 early tag and F7 regular input boundary.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedTaggedNativeFixture.lean
@@ -107,6 +109,8 @@ lake build +FactorizationAlgebra.MountedToomFlatChildRightBits
 lake build +FactorizationAlgebra.MountedToomFlatNestedBaseBits
 lake build +FactorizationAlgebra.MountedToomFlatBaseSeedBits
 lake build +FactorizationAlgebra.MountedToomFlatBaseFirstRowBits
+lake build +FactorizationAlgebra.MountedToomFlatBaseDelayBits
+lake build +FactorizationAlgebra.MountedToomFlatBaseZeroRowsBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatChildPrepBitsSmoke.olean MountedToomFlatChildPrepBitsSmoke.lean
 lake build +FactorizationAlgebra.ConductorCalibrationWitness
 lake lean ConductorCalibrationWitnessSmoke.lean -- -t0 -DwarningAsError=true
