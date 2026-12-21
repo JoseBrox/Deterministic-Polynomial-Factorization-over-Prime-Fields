@@ -38,6 +38,10 @@ lake build +FactorizationAlgebra.RetainedMarkedPivotFixture +FactorizationAlgebr
 # Kernel equalities for the reached mixed pivot and selected-column cyclic readback.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedMarkedPivotFixture.lean
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedPostFirstReceivedFixture.lean
+lake build +FactorizationAlgebra.RetainedMarkedNativeTowerF5 +FactorizationAlgebra.RetainedMarkedNativeTowerF7
+# Kernel checks: actual native mixed-pivot stop and genuine F7 first-lift boundary.
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedMarkedNativeTowerF5.lean
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedMarkedNativeTowerF7.lean
 lake build +FactorizationAlgebra.MountedToomFlatCutoffBits
 lake env lean -t0 -DwarningAsError=true MountedToomFlatCutoffBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRawLeftBits
@@ -63,6 +67,9 @@ lake build +FactorizationAlgebra.ConductorAffineRadicand
 lake lean ConductorAffineRadicandSmoke.lean -- -t0 -DwarningAsError=true
 lake build +FactorizationAlgebra.ConductorHomogeneousNonpower
 lake lean ConductorHomogeneousNonpowerSmoke.lean -- -t0 -DwarningAsError=true
+# Kernel field checks and executable replay of the two literal controller packets.
+lake build +FactorizationAlgebra.ConductorCyclotomicNonpower
+lake lean ConductorCyclotomicNonpowerReplay.lean -- -t0 -DwarningAsError=true
 lake build +FactorizationAlgebra.ConductorLocalizedRatio
 lake lean ConductorLocalizedRatioSmoke.lean -- -t0 -DwarningAsError=true
 lake build +FactorizationAlgebra.ConductorPrimePower
