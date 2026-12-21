@@ -49,6 +49,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicNonmonicLi
 # Kernel check of physical higher-leading capture, the exact F7 source, and the previous low paths.
 lake build +FactorizationAlgebra.PublicHigherLeadingCapture
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicHigherLeadingCaptureKernelFixture.olean PublicHigherLeadingCaptureKernelFixture.lean
+# Kernel check of same-bank higher leading inverse and preserved F2 paths.
+lake build +FactorizationAlgebra.PublicHigherLeadingInverse
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicHigherLeadingInverseKernelFixture.olean PublicHigherLeadingInverseKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true HermitePreparedSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkNormColumnsSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkInfinitySmoke.lean

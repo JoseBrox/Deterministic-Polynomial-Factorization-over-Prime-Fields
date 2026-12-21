@@ -678,4 +678,36 @@ theorem raw_inverse (c b : ZMod p) (hb : b ≠ 0) (h₁ : b ≠ 1) :
 
 end Field
 
+/- The same finite modulus columns for a caller whose base already
+occupies its own head. These aliases do not change the original loader. -/
+namespace ModulusSeed
+
+abbrev nextPos := following
+abbrev firstSeed := seedHere
+abbrev column := subColumn
+abbrev subtract := subtractBits
+abbrev ones := oneBits
+
+@[simp] theorem subtract_nil (pos : DigitPos) (b : Bool) :
+    subtract [] pos b = ([],b) := rfl
+
+@[simp] theorem subtract_cons (r : Bool) (rs : List Bool) (pos : DigitPos) (b : Bool) :
+    subtract (r::rs) pos b =
+      let d := column pos r b
+      let tail := subtract rs (nextPos pos) d.2
+      (d.1::tail.1,tail.2) := rfl
+
+@[simp] theorem ones_nil (pos : DigitPos) : ones [] pos = [] := rfl
+
+@[simp] theorem ones_cons (r : Bool) (rs : List Bool) (pos : DigitPos) :
+    ones (r::rs) pos = firstSeed pos::ones rs (nextPos pos) := rfl
+
+theorem subtract_width (rs : List Bool) (pos : DigitPos) (b : Bool) :
+    (subtract rs pos b).1.length = rs.length := subtract_length rs pos b
+
+theorem ones_width (rs : List Bool) (pos : DigitPos) :
+    (ones rs pos).length = rs.length := one_length rs pos
+
+end ModulusSeed
+
 end PrimeFieldTapeLedger.ReducedAddTape.PublicNonmonicPowerIngress
