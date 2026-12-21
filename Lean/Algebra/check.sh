@@ -46,6 +46,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicNonmonicNo
 # Kernel check of complete raw F7 nonmonic output and preserved old paths.
 lake build +FactorizationAlgebra.PublicNonmonicLinearOutput
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicNonmonicLinearOutputKernelFixture.olean PublicNonmonicLinearOutputKernelFixture.lean
+# Kernel check of physical higher-leading capture, the exact F7 source, and the previous low paths.
+lake build +FactorizationAlgebra.PublicHigherLeadingCapture
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicHigherLeadingCaptureKernelFixture.olean PublicHigherLeadingCaptureKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true HermitePreparedSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkNormColumnsSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkInfinitySmoke.lean
