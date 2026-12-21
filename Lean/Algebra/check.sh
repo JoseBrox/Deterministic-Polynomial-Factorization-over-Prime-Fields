@@ -63,6 +63,9 @@ lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedDenseBranch
 lake build +FactorizationAlgebra.RetainedDenseBranchCRTF7
 # Kernel-replay the F7 CRT row across all original marks and the pole guard.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedDenseBranchCRTF7.lean
+lake build +FactorizationAlgebra.RetainedDenseBranchFractionsF7
+# Kernel-replay preparation of the real first F7 reduced columns and the same N4 unit.
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedDenseBranchFractionsF7.lean
 lake build +FactorizationAlgebra.MountedToomFlatCutoffBits
 lake env lean -t0 -DwarningAsError=true MountedToomFlatCutoffBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRawLeftBits
@@ -138,6 +141,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorRadican
 # Kernel checks on the actual smaller radical different at p17 and at a wild 3-place.
 lake build +FactorizationAlgebra.ConductorSmallRadicandDifferentBudget
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorSmallRadicandDifferentBudgetKernelFixture.olean ConductorSmallRadicandDifferentBudgetKernelFixture.lean
+# Numeric kernel checks on the actual cubic cyclotomic base and relative normalization.
+lake build +FactorizationAlgebra.ConductorFourFieldDiscriminant
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorFourFieldDiscriminantKernelFixture.olean ConductorFourFieldDiscriminantKernelFixture.lean
 lake build +FactorizationAlgebra.ConductorAnnularError
 lake env lean -t0 -DwarningAsError=true ConductorAnnularErrorSmoke.lean
 lake env lean -t0 -DwarningAsError=true --run FirstMarkLaurentEnvelopeSmoke.lean
