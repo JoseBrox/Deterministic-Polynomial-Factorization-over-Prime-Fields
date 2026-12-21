@@ -87,6 +87,9 @@ lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstRounde
 lake build +FactorizationAlgebra.RetainedFirstRoundedKernelF7
 # Kernel-replay checked elimination and span for the actual first-issued F7 unit.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstRoundedKernelF7.lean
+lake build +FactorizationAlgebra.RetainedFirstRoundedColengthF7
+# Kernel-replay the actual first-issued F7 unit's returned pivot count as colength.
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstRoundedColengthF7.lean
 lake build +FactorizationAlgebra.MountedToomFlatCutoffBits
 lake env lean -t0 -DwarningAsError=true MountedToomFlatCutoffBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRawLeftBits
@@ -126,6 +129,7 @@ lake build +FactorizationAlgebra.MountedToomFlatBaseDelayBits
 lake build +FactorizationAlgebra.MountedToomFlatBaseZeroRowsBits
 lake build +FactorizationAlgebra.MountedToomFlatBaseCopyBits
 lake build +FactorizationAlgebra.MountedSchoolbookBase +FactorizationAlgebra.MountedToomFlatBaseWipeBits
+lake build +FactorizationAlgebra.MountedToomFlatBasePopBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatChildPrepBitsSmoke.olean MountedToomFlatChildPrepBitsSmoke.lean
 lake build +FactorizationAlgebra.ConductorCalibrationWitness
 lake lean ConductorCalibrationWitnessSmoke.lean -- -t0 -DwarningAsError=true

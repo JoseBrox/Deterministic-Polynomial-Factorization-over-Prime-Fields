@@ -1,4 +1,4 @@
-import FactorizationAlgebra.MountedToomFlatBaseWipeBits
+import FactorizationAlgebra.MountedToomFlatBasePopBits
 
 open PrimeFieldTapeLedger PrimeFieldTapeLedger.ReducedAddTape
 
@@ -1860,5 +1860,79 @@ theorem sameBankNestedBaseWipeWidth19 :
     exact StackView
   · rw [W.keep.depth]
     exact DepthView
+
+
+set_option maxHeartbeats 2400000 in
+set_option maxRecDepth 8192 in
+/-- The selected width-17 result physically pops only its top frame,
+restores the original width-18 parent and lands at sibling choice 1.
+The older width-19 frame remains mounted. -/
+theorem sameBankNestedBasePopWidth19 :
+    let i := flatOperandFirstPoint hk
+    let b := toomChildRoleLayout layout i
+    let h := flatFirstChildCutoffHold hk layout (nextBank layout) older ()
+    let cx := true::false::true::List.replicate 15 false
+    let cy := true::List.replicate 17 false
+    let rr := List.replicate 9 false
+    let extent : WordHead := ⟨[],List.replicate 36 false⟩
+    let p := flatFreshChildNestedBank b h cx cy rr extent
+    let hh := flatFreshChildNestedCutoff b h cx cy rr extent
+    let x := true::false::true::List.replicate 14 false
+    let y := true::List.replicate 16 false
+    let z := true::false::true::List.replicate 31 false
+    ∃ (rp : FlatFreshChildRightTrace) (t : FlatFreshChildNestedBaseTrace)
+      (row : FlatBaseFirstRowTrace) (copy landed : FlatBaseBitBank) (done : FlatBaseWipeSweep)
+      (d : Unit → ContinuationBitTape) (scanned : FlatBasePopFrame) (parent : FlatBaseBitBank),
+      FlatFreshChildNestedBaseReceipt h (()::marked) cx cy rr extent rp.ready t ∧
+      FlatBaseFirstRowReceipt hh (()::()::marked) x (List.replicate 16 false) t.out row ∧
+      FlatBaseZeroRowsCopyReceipt hh (()::()::marked) x 16 row.after copy ∧
+      FlatBaseCopyReceipt hh (()::()::marked) x 16 copy landed ∧
+      FlatBaseCompletedReceipt hh (()::()::marked) x 16 landed done ∧
+      FlatBasePopReceipt () (()::marked) b p h.stack x 16 done d scanned parent ∧
+      flatBasePopFrameTicks b p=536 ∧ flatBasePopPhysicalBudget b p=1077 ∧
+      flatBasePopReferenceBudget b p=540 ∧
+      execute flatBaseResumeBitTick 2 (.readTag d scanned) =
+        (.choose (nextStackSite i) parent,[]) ∧ (nextStackSite i).val=1 ∧
+      parent.layout=b ∧
+      WordBitView (parent.bank (b (toomRolePoint i 0))) ⟨[],x⟩ ∧
+      WordBitView (parent.bank (b (toomRolePoint i 1))) ⟨[],y⟩ ∧
+      WordBitView (parent.bank (b (toomRolePoint i 2))) ⟨[],z⟩ ∧
+      parent.bank (b (toomRolePoint i 2))=done.board.bank (done.board.layout (.inl 2)) ∧
+      z.length=34 ∧ represented id z=5 ∧
+      ContinuationBitView (toomContinuationCodec 2) parent.stack h.stack ∧
+      ContinuationBitView toomDepthBitCodec parent.depth (()::marked) := by
+  intro i b h cx cy rr extent p hh x y z
+  obtain ⟨ready,saved,d₀,n,child,left,mid,tailIn,tail,m,fan,fanOut,winIn,winOut,issued,lp,rp,t,row,copy,
+    Whole,Save,CRun,Phase,X0,X1,Enter,Same,LeftScan,TailIn,TailBank,TailCap,TailRun,FanIn,FanBank,FanRun,
+    WindowIn,WindowBank,WindowRun,Issue,Active,Board,Rate,Sample,PL,PS,PD,Output,RawOut,Right,Source,Ruler,
+    Ready,RightZeros,Aux,Cost,PrepRef,LR,RR,NR,RL,NL,Stall,Cap,Cut,Base,Lw,Rw,Pw,Old,Depth,Row,B₁,R₁,
+    AV,RY,DV,OV,RS,RD,Z,B₂,R₂,XL,YL,AL,GL,DL,Blank,Layout,Stack,Dep⟩ := sameBankNestedBaseZeroRowsWidth19
+  obtain ⟨landed,C⟩ := mountedToomFlatBaseCopyWipe hh (()::()::marked) x 16 row.after copy Z
+  obtain ⟨done,W⟩ := mountedToomFlatBaseWipeExit hh (()::()::marked) x 16 copy landed C
+  have Loan := flatBaseCompletedLoans hh (()::()::marked) x 16 t.out row copy landed done Row Z C W
+    (flatBaseNestedInitialLoans h (()::marked) cx cy rr extent rp.ready t NR)
+  have SL : done.board.layout=toomChildRoleLayout b i := W.keep.layout.trans (C.keep.layout.trans (Layout.trans NL))
+  have DS : done.board.stack=t.out.stack := W.keep.stack.trans (C.keep.stack.trans (Stack.trans NR.sameStack.symm))
+  have DD : done.board.depth=t.out.depth := W.keep.depth.trans (C.keep.depth.trans (Dep.trans NR.sameDepth.symm))
+  have ST := NR.stack
+  dsimp only at ST
+  rw [RL] at ST
+  have S : ContinuationBitView (toomContinuationCodec 2) done.board.stack hh.stack := by rw [DS]; exact ST
+  have D : ContinuationBitView toomDepthBitCodec done.board.depth (()::()::marked) := by rw [DD]; exact Depth
+  obtain ⟨d,f,parent,P⟩ := mountedToomFlatBasePop () (()::marked) b p h.stack x 16 landed done W SL Loan S D
+    (flatBaseNestedBankRewound b h cx cy rr extent rfl rfl)
+  have T : flatBasePopFrameTicks b p=536 := by
+    have H : flatBasePopFrameTicks b p+1=flatFirstChildFrameRefTicks hk b p := rfl
+    rw [Stall] at H
+    omega
+  have Zval : flatBaseCopyProduct x 16=z := by decide
+  refine ⟨rp,t,row,copy,landed,done,d,f,parent,NR,Row,Z,C,W,P,T,?_,?_,P.resume,rfl,P.layout,
+    P.rawWords 0,P.rawWords 1,?_,P.rawSame 2,rfl,by decide,P.older,P.depth⟩
+  · rw [flatBasePopPhysicalBudget,T]
+  · rw [flatBasePopReferenceBudget,T]
+  · have H := P.rawWords 2
+    change WordBitView _ ⟨[],flatBaseCopyProduct x 16⟩ at H
+    rw [Zval] at H
+    exact H
 
 end ToomFlatChildPrepFixture
