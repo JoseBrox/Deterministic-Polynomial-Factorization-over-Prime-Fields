@@ -19,6 +19,7 @@ lake env lean -t0 -DwarningAsError=true FirstMarkInfinitySmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkN4Smoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkSourceSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkRootedN4Smoke.lean
+lake env lean -t0 -DwarningAsError=true FirstMarkInterleaveSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkPositiveF7Smoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkPostNormSmoke.lean
 lake build +FactorizationAlgebra.RetainedMarkedPivotFixture +FactorizationAlgebra.RetainedPostFirstReceivedFixture
