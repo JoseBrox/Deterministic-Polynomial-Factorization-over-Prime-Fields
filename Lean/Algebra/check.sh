@@ -54,6 +54,9 @@ lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedIssuedOuter
 lake build +FactorizationAlgebra.RetainedIssuedOuterNativeF7
 # Kernel-replay native reading on the selected packet from the actual two issued F7 levels.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedIssuedOuterNativeF7.lean
+lake build +FactorizationAlgebra.RetainedTaggedNativeFixture
+# Kernel-replay the genuine reached F5 early tag and F7 regular input boundary.
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedTaggedNativeFixture.lean
 lake build +FactorizationAlgebra.MountedToomFlatCutoffBits
 lake env lean -t0 -DwarningAsError=true MountedToomFlatCutoffBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRawLeftBits
