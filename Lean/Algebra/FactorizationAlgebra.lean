@@ -235,6 +235,7 @@ public import FactorizationAlgebra.RetainedPostFirstNorm
 public import FactorizationAlgebra.RetainedPostFirstNormTower
 public import FactorizationAlgebra.RetainedPostFirstNormDriver
 public import FactorizationAlgebra.RetainedFirstMarkPostNorm
+public import FactorizationAlgebra.RetainedNextNormTarget
 public import FactorizationAlgebra.RetainedAggregateContent
 public import FactorizationAlgebra.RetainedTerminalAggregate
 public import FactorizationAlgebra.RetainedTerminalMerge

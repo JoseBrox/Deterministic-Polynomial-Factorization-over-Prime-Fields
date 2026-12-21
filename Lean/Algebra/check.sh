@@ -22,6 +22,9 @@ lake env lean -t0 -DwarningAsError=true FirstMarkRootedN4Smoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkInterleaveSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkPositiveF7Smoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkPostNormSmoke.lean
+lake build +FactorizationAlgebra.RetainedNextNormTargetFixture
+# Actual F7 prior-round return and exact next-target identities (no next solve).
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedNextNormTargetFixture.lean
 lake build +FactorizationAlgebra.RetainedMarkedPivotFixture +FactorizationAlgebra.RetainedPostFirstReceivedFixture
 # Kernel equalities for the reached mixed pivot and selected-column cyclic readback.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedMarkedPivotFixture.lean
@@ -34,6 +37,9 @@ lake build +FactorizationAlgebra.MountedToomFlatRawTailBits
 lake env lean -t0 -DwarningAsError=true MountedToomFlatRawTailBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRawFanBits
 lake env lean -t0 -DwarningAsError=true MountedToomFlatRawFanBitsSmoke.lean
+lake build +FactorizationAlgebra.MountedToomFlatFanIngressBits
+# Preserve the strict kernel fixture module for its axiom report in Audit.lean.
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatFanIngressBitsSmoke.olean MountedToomFlatFanIngressBitsSmoke.lean
 lake build +FactorizationAlgebra.ConductorCalibrationWitness
 lake lean ConductorCalibrationWitnessSmoke.lean -- -t0 -DwarningAsError=true
 lake build +FactorizationAlgebra.ConductorAffineRadicand
