@@ -78,6 +78,8 @@ lake build +FactorizationAlgebra.MountedToomFlatRightFirstBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatRightFirstBitsSmoke.olean MountedToomFlatRightFirstBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRightSecondBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatRightSecondBitsSmoke.olean MountedToomFlatRightSecondBitsSmoke.lean
+lake build +FactorizationAlgebra.MountedToomFlatFirstChildBits
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatFirstChildBitsSmoke.olean MountedToomFlatFirstChildBitsSmoke.lean
 lake build +FactorizationAlgebra.ConductorCalibrationWitness
 lake lean ConductorCalibrationWitnessSmoke.lean -- -t0 -DwarningAsError=true
 lake build +FactorizationAlgebra.ConductorAffineRadicand
@@ -102,6 +104,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorActualC
 # Closed kernel checks at the actual supported oriented conductor prime.
 lake build +FactorizationAlgebra.ConductorActualUnramified
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorActualUnramifiedKernelFixture.olean ConductorActualUnramifiedKernelFixture.lean
+# Closed kernel checks on the actual degree-one oriented base and lifted Frobenius.
+lake build +FactorizationAlgebra.ConductorOrientedDegreeOne
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorOrientedDegreeOneKernelFixture.olean ConductorOrientedDegreeOneKernelFixture.lean
 lake build +FactorizationAlgebra.ConductorAnnularError
 lake env lean -t0 -DwarningAsError=true ConductorAnnularErrorSmoke.lean
 lake env lean -t0 -DwarningAsError=true --run FirstMarkLaurentEnvelopeSmoke.lean
