@@ -55,6 +55,8 @@ lake build +FactorizationAlgebra.MountedToomFlatOperandSignedBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatOperandSignedBitsSmoke.olean MountedToomFlatOperandSignedBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatFirstLimbBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatFirstLimbBitsSmoke.olean MountedToomFlatFirstLimbBitsSmoke.lean
+lake build +FactorizationAlgebra.MountedToomFlatNextLimbBits
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatNextLimbBitsSmoke.olean MountedToomFlatNextLimbBitsSmoke.lean
 lake build +FactorizationAlgebra.ConductorCalibrationWitness
 lake lean ConductorCalibrationWitnessSmoke.lean -- -t0 -DwarningAsError=true
 lake build +FactorizationAlgebra.ConductorAffineRadicand
