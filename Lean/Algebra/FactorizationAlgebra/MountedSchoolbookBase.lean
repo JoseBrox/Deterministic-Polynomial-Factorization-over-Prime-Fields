@@ -567,4 +567,38 @@ theorem mountedSchoolbookBaseBound (X Y : Nat) :
     exact ⟨t,ht,bits,by simp [schoolbookMountedProduct,R],by simp [schoolbookMountedProduct,R],
       baseCanonValue _ _ Fit,(canonicalBits_length _ _).le⟩
 
+/-- Original wipe ingress, with three owned work heads and the already
+consumed right operand. Left and completed product remain owned. -/
+def schoolbookWipeInput (acc ruler delay right left product : WordHead) : SchoolbookProductState :=
+  .wipe ⟨eraseStart acc,eraseStart ruler,eraseStart delay,right⟩ left product
+
+/-- Expose the parallel run of the existing wipe phase to an enclosing
+controller. The exact original wipe ticks are reused, including
+rewinding the right operand and the final clean gate. -/
+theorem mountedSchoolbookWipeRoute {S : Type} (tick : S → S × List Bool)
+    (wrap : SchoolbookProductState → S)
+    (step : ∀ s, (match s with | .wipe .. => true | _ => false) = true →
+      tick (wrap s)=(wrap (schoolbookProductTick s).1,(schoolbookProductTick s).2))
+    (accPast accRest ruler delay ys : List Bool) (left product : WordHead) (cap : Nat)
+    (A : eraseCost accPast accRest ≤ cap) (R : eraseCost [] ruler ≤ cap)
+    (D : eraseCost [] delay ≤ cap) (Y : ys.length ≤ cap) :
+    ChargedSegment tick
+      (wrap (schoolbookWipeInput ⟨accPast,accRest⟩ ⟨[],ruler⟩ ⟨[],delay⟩ ⟨ys.reverse,[]⟩ left product))
+      (wrap (.ready ⟨blankSchoolbookWork,left,⟨[],ys⟩,product⟩)) [] (cap+1) := by
+  let work : SchoolbookWipe := ⟨⟨.gather,accPast,accRest⟩,⟨.gather,[],ruler⟩,⟨.gather,[],delay⟩,⟨ys.reverse,[]⟩⟩
+  let clean : EraseHead Bool := ⟨.ready,[],[]⟩
+  have E : execute wipeSchoolbookTick cap work = (⟨clean,clean,clean,⟨[],ys⟩⟩,[]) := by
+    rw [schoolbookWipeRun]
+    change ((⟨(execute eraseHeadTick cap ⟨.gather,accPast,accRest⟩).1,
+      (execute eraseHeadTick cap ⟨.gather,[],ruler⟩).1,
+      (execute eraseHeadTick cap ⟨.gather,[],delay⟩).1,backView cap ⟨ys.reverse,[]⟩⟩ : SchoolbookWipe),[]) = _
+    rw [eraseHeadAtCap _ _ _ A,eraseHeadAtCap _ _ _ R,eraseHeadAtCap _ _ _ D,backViewWhole _ _ Y]
+  exact toomChargedRoute wipeSchoolbookTick tick cleanSchoolbook
+    (fun s => wrap (.wipe s left product))
+    (fun s => wrap (.ready ⟨⟨erasePort s.acc,erasePort s.ruler,erasePort s.delay⟩,left,s.right,product⟩))
+    schoolbookWipeIdle
+    (fun s H => by rw [step (.wipe s left product) rfl]; simp only [schoolbookProductTick,H,Bool.false_eq_true,ite_false])
+    (fun s H => by rw [step (.wipe s left product) rfl]; simp only [schoolbookProductTick,H,ite_true])
+    E rfl
+
 end PrimeFieldTapeLedger.ReducedAddTape

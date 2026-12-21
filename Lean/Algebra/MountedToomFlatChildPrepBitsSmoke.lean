@@ -1,4 +1,4 @@
-import FactorizationAlgebra.MountedToomFlatBaseCopyBits
+import FactorizationAlgebra.MountedToomFlatBaseWipeBits
 
 open PrimeFieldTapeLedger PrimeFieldTapeLedger.ReducedAddTape
 
@@ -1803,5 +1803,62 @@ theorem sameBankNestedBaseCopyWidth19 :
     exact K
   · rw [KeepDepth,← NR.sameDepth]
     exact Depth
+
+
+set_option maxHeartbeats 1800000 in
+set_option maxRecDepth 8192 in
+/-- Actual nested base exit on the width19→18→17 bank. Both frame
+archives are still mounted, the product pair is unchanged, and the
+original right operand and three work pairs are restored by real ticks. -/
+theorem sameBankNestedBaseWipeWidth19 :
+    let i := flatOperandFirstPoint hk
+    let b := toomChildRoleLayout layout i
+    let h := flatFirstChildCutoffHold hk layout (nextBank layout) older ()
+    let cx := true::false::true::List.replicate 15 false
+    let cy := true::List.replicate 17 false
+    let rr := List.replicate 9 false
+    let extent : WordHead := ⟨[],List.replicate 36 false⟩
+    let hh := flatFreshChildNestedCutoff b h cx cy rr extent
+    let x := true::false::true::List.replicate 14 false
+    let y := true::List.replicate 16 false
+    let z := true::false::true::List.replicate 31 false
+    ∃ (rp : FlatFreshChildRightTrace) (t : FlatFreshChildNestedBaseTrace)
+      (row : FlatBaseFirstRowTrace) (copy landed : FlatBaseBitBank) (done : FlatBaseWipeSweep),
+      FlatFreshChildNestedBaseReceipt h (()::marked) cx cy rr extent rp.ready t ∧
+      FlatBaseFirstRowReceipt hh (()::()::marked) x (List.replicate 16 false) t.out row ∧
+      FlatBaseZeroRowsCopyReceipt hh (()::()::marked) x 16 row.after copy ∧
+      FlatBaseCopyReceipt hh (()::()::marked) x 16 copy landed ∧
+      FlatBaseCompletedReceipt hh (()::()::marked) x 16 landed done ∧
+      flatBaseWipeBudget 17 16=71 ∧
+      flatBaseWipeSweepDone done=true ∧
+      ChargedSegment flatBaseWipeBitTick (flatBaseWipeStart landed) ⟨.ready,done⟩ [] 71 ∧
+      ChargedSegment (toomFlatTick hk) (flatBaseWipeReference hh (()::()::marked) x 16)
+        (flatBaseReadyReference hh (()::()::marked) x 16) [] 71 ∧
+      WordBitView (done.board.bank (done.board.layout (.inl 2))) ⟨[],z⟩ ∧
+      flatBaseCell done.board 2=flatBaseCell landed 2 ∧ z.length=34 ∧ represented id z=5 ∧
+      WordBitView (done.board.bank (done.board.layout (.inl 0))) ⟨[],x⟩ ∧
+      WordBitView (done.board.bank (done.board.layout (.inl 1))) ⟨[],y⟩ ∧
+      represented id y=1 ∧ (flatBaseCell done.board 1 false).current=true ∧
+      WordBitView (flatBaseCell done.board 3) ⟨[],[]⟩ ∧
+      WordBitView (flatBaseCell done.board 4) ⟨[],[]⟩ ∧
+      WordBitView (flatBaseCell done.board 5) ⟨[],[]⟩ ∧
+      done.board.layout=t.out.layout ∧ done.board.stack=t.saved.stack ∧ done.board.depth=t.depth ∧
+      ContinuationBitView (toomContinuationCodec 2) done.board.stack hh.stack ∧
+      ContinuationBitView toomDepthBitCodec done.board.depth (()::()::marked) := by
+  intro i b h cx cy rr extent hh x y z
+  obtain ⟨rp,t,row,copy,landed,NR,Row,Z,C,Ex,Cp,Cr,Blank,Product,Zlen,Zval,Occ,Data,Acc,Ruler,Delay,Left,Right,
+    Layout,Stack,Dep,StackView,DepthView⟩ := sameBankNestedBaseCopyWidth19
+  obtain ⟨done,W⟩ := mountedToomFlatBaseWipeExit hh (()::()::marked) x 16 copy landed C
+  have P : flatBaseCopyProduct x 16=z := by decide
+  have P₂ := W.product
+  rw [P] at P₂
+  have Y : WordBitView (flatBaseCell done.board 1) ⟨[],y⟩ := W.ports.right
+  refine ⟨rp,t,row,copy,landed,done,NR,Row,Z,C,W,rfl,W.lanesReady,W.physical,W.reference,P₂,W.keep.cells 2 (Or.inr rfl),
+    Zlen,Zval,W.left,Y,by decide,Y.current false,W.ports.acc,W.ports.ruler,W.ports.delay,
+    W.keep.layout.trans Layout,W.keep.stack.trans Stack,W.keep.depth.trans Dep,?_,?_⟩
+  · rw [W.keep.stack]
+    exact StackView
+  · rw [W.keep.depth]
+    exact DepthView
 
 end ToomFlatChildPrepFixture
