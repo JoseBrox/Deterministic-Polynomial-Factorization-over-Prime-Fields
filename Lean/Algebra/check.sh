@@ -128,6 +128,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorRadican
 # Kernel checks on the actual relative different at both affine p17 orientations.
 lake build +FactorizationAlgebra.ConductorRadicandDifferent
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorRadicandDifferentKernelFixture.olean ConductorRadicandDifferentKernelFixture.lean
+# Kernel checks on the actual r-place different bound of the affine p17 packet.
+lake build +FactorizationAlgebra.ConductorRadicandDifferentBudget
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorRadicandDifferentBudgetKernelFixture.olean ConductorRadicandDifferentBudgetKernelFixture.lean
 lake build +FactorizationAlgebra.ConductorAnnularError
 lake env lean -t0 -DwarningAsError=true ConductorAnnularErrorSmoke.lean
 lake env lean -t0 -DwarningAsError=true --run FirstMarkLaurentEnvelopeSmoke.lean
