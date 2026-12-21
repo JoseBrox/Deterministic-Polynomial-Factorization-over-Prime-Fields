@@ -98,6 +98,7 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatF
 lake build +FactorizationAlgebra.MountedToomFlatChildPrepBits
 lake build +FactorizationAlgebra.MountedToomFlatChildLeftBits
 lake build +FactorizationAlgebra.MountedToomFlatChildRightBits
+lake build +FactorizationAlgebra.MountedToomFlatNestedBaseBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatChildPrepBitsSmoke.olean MountedToomFlatChildPrepBitsSmoke.lean
 lake build +FactorizationAlgebra.ConductorCalibrationWitness
 lake lean ConductorCalibrationWitnessSmoke.lean -- -t0 -DwarningAsError=true
@@ -144,6 +145,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorSmallRa
 # Numeric kernel checks on the actual cubic cyclotomic base and relative normalization.
 lake build +FactorizationAlgebra.ConductorFourFieldDiscriminant
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorFourFieldDiscriminantKernelFixture.olean ConductorFourFieldDiscriminantKernelFixture.lean
+# Kernel check of the actual norm-25 cyclotomic prime-power contraction.
+lake build +FactorizationAlgebra.ConductorPrimePowerRegroup
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorPrimePowerRegroupKernelFixture.olean ConductorPrimePowerRegroupKernelFixture.lean
 lake build +FactorizationAlgebra.ConductorAnnularError
 lake env lean -t0 -DwarningAsError=true ConductorAnnularErrorSmoke.lean
 lake env lean -t0 -DwarningAsError=true --run FirstMarkLaurentEnvelopeSmoke.lean

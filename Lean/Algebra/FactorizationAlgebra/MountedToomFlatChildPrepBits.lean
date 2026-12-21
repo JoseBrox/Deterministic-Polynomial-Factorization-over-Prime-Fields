@@ -184,11 +184,40 @@ structure FlatFreshChildSignedReady {k : Nat} {j : Fin k} {i : Fin (toomPointCou
   delay : WordBitView (s.board.bank (flatOperandDelayRole s.board.layout)) ⟨[],[]⟩
   sample : WordBitView (s.board.bank (flatOperandRole s.board.layout 2)) (flatOperandPreparedWindow ruler xs).chunk
 
+/-- Actual frame lanes read at the next recursive dispatch. Untouched
+lanes are related to the prior paid blank-loan packet, not remounted. -/
+structure FlatFreshChildPrepFrameAux {B : Type} {k : Nat} (s : FlatOperandBitState k)
+    (h : ToomCutoffHold B k) (marks : List Unit) (ruler : List Bool) (extent : WordHead) : Prop where
+  target : ∀ t, (∀ v, flatFanRole s.layout t ≠ flatOperandRole s.layout v) →
+    WordBitView (s.bank (flatFanRole s.layout t)) ((flatFanPreparedState ruler).ports t)
+  extentView : WordBitView (s.bank (flatRawExtentRole s.layout)) extent
+  blankLoan : ∀ j : Fin (toomRoleLoanCount k),
+    (∀ v, s.layout (.inr j) ≠ flatRawWidthSelect s.layout v) →
+    flatFanRoleDecode (.inr j) = none →
+    (∀ v, s.layout (.inr j) ≠ flatOperandRole s.layout v) →
+    WordBitView (s.bank (s.layout (.inr j))) ⟨[],[]⟩
+  output : WordBitView (s.bank (s.layout (.inl 2))) h.product
+  stack : ContinuationBitView (toomContinuationCodec k) s.stack h.stack
+  depth : ContinuationBitView toomDepthBitCodec s.depth marks
+
+private theorem childExtentAwayWindow {k : Nat} (a : ToomRoleLayout k) (v : Fin 3) :
+    flatRawExtentRole a ≠ flatOperandRole a v := by
+  intro E
+  fin_cases v
+  · have H := a.injective E
+    cases H
+  · have H := congrArg Fin.val (Sum.inr.inj (a.injective E))
+    change toomStackSlots k + toomPointCount k + 4 = toomStackSlots k + toomPointCount k + 0 at H
+    omega
+  · have H := congrArg Fin.val (Sum.inr.inj (a.injective E))
+    change toomStackSlots k + toomPointCount k + 4 = toomStackSlots k + toomPointCount k + 1 at H
+    omega
+
 /-- The issued nonleaf child uses the actual saved parent's tagged
 frame and the same borrowed physical bank. Its real raw width scans,
 all fan bursts and rewind, and the first actual local window/issue
 are charged. No first signed arithmetic scan is performed. -/
-theorem mountedToomFlatFreshChildPrepBothReady {B : Type} {k : Nat} (hk : 0 < k)
+theorem mountedToomFlatFreshChildPrepFrameReady {B : Type} {k : Nat} (hk : 0 < k)
     (h : ToomCutoffHold B k) (marks : List Unit) (xs ys : List Bool)
     (s : FlatCutoffBitState k (toomRecursiveCutoff k))
     (I : s.phase = .issued false) (L : s.layout = h.layout)
@@ -224,6 +253,7 @@ theorem mountedToomFlatFreshChildPrepBothReady {B : Type} {k : Nat} (hk : 0 < k)
       FlatFreshChildSignedReady issued xs (List.replicate w false) ∧
       (∀ t, WordBitView (issued.board.bank (flatFanRole issued.board.layout (.right t)))
         ⟨[],List.replicate (toomPointWidth w k) false⟩) ∧
+      FlatFreshChildPrepFrameAux issued.board h marks (List.replicate w false) ext ∧
       ChargedSegment (toomFlatTick hk) ⟨flatCutoffHeir hk h ⟨[],xs⟩ false,marks⟩
         (flatFreshChildFirstIssuedRef hk h marks xs (List.replicate w false) ext)
         [] ((xs.length+1)+(xs.length+2*ys.length+3)+flatFanIngressReferenceBudget k w+(2*w+4)+1) := by
@@ -392,8 +422,37 @@ theorem mountedToomFlatFreshChildPrepBothReady {B : Type} {k : Nat} (hk : 0 < k)
     (K2.stack.trans CarriersL.1))
   have AD : issued.board.depth=s.depth := K3.depth.trans ((congrArg FlatOperandBitState.depth WinIn).trans
     (K2.depth.trans CarriersL.2))
+  have Aux : FlatFreshChildPrepFrameAux issued.board h marks ruler ext := by
+    refine ⟨?_,?_,?_,?_,?_,?_⟩
+    · intro t A
+      change WordBitView (windowOut.bank (flatFanRole windowOut.layout t)) _
+      have N := K3.other (flatFanRole windowIn.layout t) (by rw [WinLayout,← OL]; exact A)
+      rw [K3.layout,N,WB,show windowIn.layout=fanOut.layout from congrArg FlatOperandBitState.layout WinIn]
+      exact FO.targets t
+    · change WordBitView (windowOut.bank (flatRawExtentRole windowOut.layout)) _
+      rw [K3.layout,K3.other _ (childExtentAwayWindow windowIn.layout),WB,
+        show windowIn.layout=fanOut.layout from congrArg FlatOperandBitState.layout WinIn]
+      exact FRaw.2.2
+    · intro j A B C
+      change WordBitView (windowOut.bank (windowOut.layout (.inr j))) _
+      have AA : ∀ v, h.layout (.inr j) ≠ flatRawWidthSelect h.layout v := by rw [← OL]; exact A
+      have CC : ∀ v, h.layout (.inr j) ≠ flatOperandRole windowIn.layout v := by rw [WinLayout,← OL]; exact C
+      have K := K2.other (h.layout (.inr j)) (by rw [show fan.layout = h.layout from TL]; exact AA 2)
+        (by rw [show fan.layout = h.layout from TL,Equiv.symm_apply_apply]; exact B)
+      rw [OL,K3.other _ CC,WB,K,StillPrep _ AA]
+      have H := W (h.layout (.inr j))
+      rw [childCutoffLoan,Loan] at H
+      exact H
+    · change WordBitView (windowOut.bank (windowOut.layout (.inl 2))) _
+      rw [OL,K3.other _ (by rw [WinLayout]; exact childOutputAwayWindow h.layout),WB,Pro0]
+      have H := W (h.layout (.inl 2))
+      rw [childCutoffRail,ite_eq_right (by decide : (2 : Fin 3) ≠ 0),
+        ite_eq_right (by decide : (2 : Fin 3) ≠ 1)] at H
+      exact H
+    · rw [AS]; exact S
+    · rw [AD]; exact U
   refine ⟨w,left,mid,tailIn,tail,m,fan,fanOut,windowIn,windowOut,issued,Wlo,Whi,Enter,LB,A,TI,TB,Cap,T,
-    FanEnter,rfl,Fan,WI,WB,Window,Issue,rfl,rfl,?_,AX,AS,AD,Pro,KeepR,Xend,RulerEnd,?_,AllRightZero,?_⟩
+    FanEnter,rfl,Fan,WI,WB,Window,Issue,rfl,rfl,?_,AX,AS,AD,Pro,KeepR,Xend,RulerEnd,?_,AllRightZero,Aux,?_⟩
   · simpa only [c,flatOperandPreparedWindow,Width] using SV
   · refine ⟨rfl,Stage,?_,D₀,OW 2⟩
     intro t
@@ -403,6 +462,53 @@ theorem mountedToomFlatFreshChildPrepBothReady {B : Type} {k : Nat} (hk : 0 < k)
     exact AllZero t
   · obtain ⟨n,C,E⟩ := (((ARef.join TailRef).join FanRef).join WinRef).join IssueRef
     exact ⟨n,by omega,E⟩
+
+/-- The prior physical left and right point receipt keeps its original API. -/
+theorem mountedToomFlatFreshChildPrepBothReady {B : Type} {k : Nat} (hk : 0 < k)
+    (h : ToomCutoffHold B k) (marks : List Unit) (xs ys : List Bool)
+    (s : FlatCutoffBitState k (toomRecursiveCutoff k))
+    (I : s.phase = .issued false) (L : s.layout = h.layout)
+    (Loan : h.bank.2 = toomRoleBlankLoans k) (Right : h.right = ⟨[],ys⟩)
+    (W : ∀ x, WordBitView (s.bank x) (flatCutoffWords h ⟨[],xs⟩ x))
+    (S : ContinuationBitView (toomContinuationCodec k) s.stack h.stack)
+    (U : ContinuationBitView toomDepthBitCodec s.depth marks) :
+    let j : Fin k := ⟨0,hk⟩
+    let i := flatOperandFirstPoint hk
+    let ext : WordHead := ⟨[],List.replicate (xs.length+ys.length) false⟩
+    ∃ (w : Nat) (left mid : FlatRawLeftBitState k) (tailIn tail : FlatRawTailBitState k)
+      (m : Nat) (fan fanOut : FlatFanBitState k) (windowIn windowOut : FlatOperandBitState k)
+      (issued : FlatLaterOperandIssue k j i),
+      xs.length ≤ k*w ∧ k*w < xs.length+k ∧
+      flatRawLeftEnter hk s = some left ∧ left.bank=s.bank ∧
+      execute flatRawLeftBitTick (xs.length+1) left = (mid,[]) ∧
+      flatRawTailEnter mid = some tailIn ∧ tailIn.bank=mid.bank ∧
+      m ≤ 2*(xs.length+2*ys.length+2)+1 ∧ execute (flatRawTailBitTick true) m tailIn = (tail,[]) ∧
+      flatFanEnter tail = some fan ∧ fan.bank=tail.bank ∧
+      execute flatFanIngressBitTick (flatFanIngressBitBudget k w) ⟨.run,fan⟩ = (⟨.layer,fanOut⟩,[]) ∧
+      flatOperandEnter ⟨.layer,fanOut⟩ = some windowIn ∧ windowIn.bank=fanOut.bank ∧
+      execute flatOperandBitTick (3*w+5) windowIn = (windowOut,[]) ∧
+      execute flatLaterOperandIssueTick 1 ⟨false,.ready,windowOut⟩ = (issued,[]) ∧
+      issued.active = true ∧ issued.board=windowOut ∧
+      SignedBitView (flatLaterOperandRead issued) (fixedContributionInput
+        (flatLaterOperandRate j i) (List.replicate (toomPointWidth w k) false) [] (paddedWindow w xs)) ∧
+      issued.board.layout=s.layout ∧ issued.board.stack=s.stack ∧ issued.board.depth=s.depth ∧
+      issued.board.bank (s.layout (.inl 2))=s.bank (s.layout (.inl 2)) ∧
+      WordBitView (issued.board.bank (issued.board.layout (.inl 1))) ⟨[],ys⟩ ∧
+      WordBitView (issued.board.bank (flatOperandRole issued.board.layout 0))
+        ⟨(xs.take w).reverse,xs.drop w⟩ ∧
+      WordBitView (issued.board.bank (flatOperandRole issued.board.layout 1)) ⟨[],List.replicate w false⟩ ∧
+      FlatFreshChildSignedReady issued xs (List.replicate w false) ∧
+      (∀ t, WordBitView (issued.board.bank (flatFanRole issued.board.layout (.right t)))
+        ⟨[],List.replicate (toomPointWidth w k) false⟩) ∧
+      ChargedSegment (toomFlatTick hk) ⟨flatCutoffHeir hk h ⟨[],xs⟩ false,marks⟩
+        (flatFreshChildFirstIssuedRef hk h marks xs (List.replicate w false) ext)
+        [] ((xs.length+1)+(xs.length+2*ys.length+3)+flatFanIngressReferenceBudget k w+(2*w+4)+1) := by
+  intro j i ext
+  obtain ⟨w,left,mid,tailIn,tail,m,fan,fanOut,windowIn,windowOut,issued,lo,hi,I,A,L,T,B,C,R,F,G,Z,V,W,K,
+    J,active,board,sample,layout,stack,depth,output,right,source,ruler,ready,zeros,_,reference⟩ :=
+    mountedToomFlatFreshChildPrepFrameReady hk h marks xs ys s I L Loan Right W S U
+  exact ⟨w,left,mid,tailIn,tail,m,fan,fanOut,windowIn,windowOut,issued,lo,hi,I,A,L,T,B,C,R,F,G,Z,V,W,K,J,
+    active,board,sample,layout,stack,depth,output,right,source,ruler,ready,zeros,reference⟩
 
 /-- Original full left signed-input receipt, with unchanged conclusion. -/
 theorem mountedToomFlatFreshChildPrepReady {B : Type} {k : Nat} (hk : 0 < k)
