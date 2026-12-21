@@ -43,6 +43,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicNonmonicPo
 # Kernel check of physical lower load and same-bank F7 normalization.
 lake build +FactorizationAlgebra.PublicNonmonicNormalizedLower
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicNonmonicNormalizedLowerKernelFixture.olean PublicNonmonicNormalizedLowerKernelFixture.lean
+# Kernel check of complete raw F7 nonmonic output and preserved old paths.
+lake build +FactorizationAlgebra.PublicNonmonicLinearOutput
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicNonmonicLinearOutputKernelFixture.olean PublicNonmonicLinearOutputKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true HermitePreparedSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkNormColumnsSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkInfinitySmoke.lean
@@ -165,6 +168,9 @@ lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstRounde
 lake build +FactorizationAlgebra.RetainedCubicHasseTargetF7
 # Kernel-replay the quotient-free cubic Hasse target on the same first-issued F7 unit.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedCubicHasseTargetF7.lean
+lake build +FactorizationAlgebra.RetainedCubicBranchTemplateF7
+# Kernel-replay all guarded root-free branch template slots on the same first-issued F7 unit.
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedCubicBranchTemplateF7.lean
 lake build +FactorizationAlgebra.MountedToomFlatCutoffBits
 lake env lean -t0 -DwarningAsError=true MountedToomFlatCutoffBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRawLeftBits
