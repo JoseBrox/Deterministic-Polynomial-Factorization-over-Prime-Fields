@@ -159,6 +159,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorFourFie
 # Kernel check of the actual norm-25 cyclotomic prime-power contraction.
 lake build +FactorizationAlgebra.ConductorPrimePowerRegroup
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorPrimePowerRegroupKernelFixture.olean ConductorPrimePowerRegroupKernelFixture.lean
+# Kernel check of the signed first-power selection on actual rational prime powers.
+lake build +FactorizationAlgebra.ConductorSignedAnnulus
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorSignedAnnulusKernelFixture.olean ConductorSignedAnnulusKernelFixture.lean
 lake build +FactorizationAlgebra.ConductorAnnularError
 lake env lean -t0 -DwarningAsError=true ConductorAnnularErrorSmoke.lean
 lake env lean -t0 -DwarningAsError=true --run FirstMarkLaurentEnvelopeSmoke.lean
@@ -197,6 +200,9 @@ trap 'rm -f "$audit"' EXIT
 lake build +FactorizationAlgebra.GuardedPrimaryDescendantF11
 # Replay the actual smaller-child route and its native cut on the same initial digit.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/GuardedPrimaryDescendantF11.lean
+lake build +FactorizationAlgebra.RetainedReachedNormPromiseF7
+# Replay the full cyclic principal sum on the literal F7 marked norm.
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedReachedNormPromiseF7.lean
 lake env lean -t0 -DwarningAsError=true Audit.lean | tee "$audit"
 python3 - "$audit" <<'PY'
 import re
