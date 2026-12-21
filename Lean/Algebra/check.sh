@@ -31,6 +31,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicUnaryDegre
 # Kernel check of the actual F7 zero, constant, linear, and higher dispatch tags.
 lake build +FactorizationAlgebra.PublicFirstBranchTape
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicFirstBranchTapeKernelFixture.olean PublicFirstBranchTapeKernelFixture.lean
+# Kernel check of actual F7/F2 zero/constant output and unopened positive branches.
+lake build +FactorizationAlgebra.PublicConstantOutputTape
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicConstantOutputTapeKernelFixture.olean PublicConstantOutputTapeKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true HermitePreparedSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkNormColumnsSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkInfinitySmoke.lean
