@@ -28,6 +28,9 @@ lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedNextNormTar
 lake build +FactorizationAlgebra.RetainedNativeListedS2F7
 # Kernel checks on the actual one-level retained selection and original-order F7 valuation bucket.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedNativeListedS2F7.lean
+lake build +FactorizationAlgebra.RetainedQuotientS2F7
+# Kernel checks on the actual one-level S2 caller with no supplied mark enumeration.
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedQuotientS2F7.lean
 lake build +FactorizationAlgebra.RetainedMarkedPivotFixture +FactorizationAlgebra.RetainedPostFirstReceivedFixture
 # Kernel equalities for the reached mixed pivot and selected-column cyclic readback.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedMarkedPivotFixture.lean
@@ -68,8 +71,10 @@ lake env lean -t0 -DwarningAsError=true ConductorHilbertMomentKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true ConductorHilbertCallerKernelFixture.lean
 lake build +FactorizationAlgebra.ConductorClassCharacter
 lake build +FactorizationAlgebra.ConductorClassProjector
+lake build +FactorizationAlgebra.ConductorAnchoredProjector
 lake env lean -t0 -DwarningAsError=true ConductorClassCharacterKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true ConductorClassProjectorKernelFixture.lean
+lake env lean -t0 -DwarningAsError=true ConductorAnchoredProjectorKernelFixture.lean
 audit=$(mktemp)
 trap 'rm -f "$audit"' EXIT
 lake env lean -t0 -DwarningAsError=true Audit.lean | tee "$audit"

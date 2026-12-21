@@ -209,6 +209,8 @@ public import FactorizationAlgebra.RetainedNormSlopes
 public import FactorizationAlgebra.RetainedValuationPackets
 public import FactorizationAlgebra.RetainedNativeListedMasks
 public import FactorizationAlgebra.RetainedNativeListedS2
+public import FactorizationAlgebra.RetainedQuotientOrderMasks
+public import FactorizationAlgebra.RetainedQuotientS2
 public import FactorizationAlgebra.RetainedMarkedLevelPacket
 public import FactorizationAlgebra.RetainedMergedMarkPacket
 public import FactorizationAlgebra.RetainedRootedCorrection
