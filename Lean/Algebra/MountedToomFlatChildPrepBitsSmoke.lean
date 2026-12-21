@@ -2408,4 +2408,108 @@ theorem sameBankNestedInterpolationFirstColumnWidth19 :
   · rw [KeepSample k (by decide)]
     exact P₂'
 
+private theorem fixtureTransportFirstPass {A : Type} (P : A → Prop) {x y : A}
+    (E : x=y) (H : P y) : P x := E.symm ▸ H
+
+set_option maxHeartbeats 2400000 in
+set_option maxRecDepth 8192 in
+/-- The prior authentic width19→18→17 trace finishes all three child
+products and reaches the first actual interpolation column. On that
+same board, consume the rest of the signed pass (weight 16, sample
+5, no delay), recover the blank row-zero delay and all occupied sample
+digits, and land on the original next choose (row 0, site 1). -/
+theorem sameBankNestedInterpolationFirstPassWidth19 :
+    let i := flatOperandFirstPoint hk
+    let j := flatBaseNextSiblingSite
+    let k := fixtureLastSite
+    let b := toomChildRoleLayout layout i
+    let h := flatFirstChildCutoffHold hk layout (nextBank layout) older ()
+    let cx := true::false::true::List.replicate 15 false
+    let cy := true::List.replicate 17 false
+    let rr := List.replicate 9 false
+    let extent : WordHead := ⟨[],List.replicate 36 false⟩
+    let p := flatFreshChildNestedBank b h cx cy rr extent
+    let x := true::false::true::List.replicate 14 false
+    let z := true::false::true::List.replicate 31 false
+    let q := flatBaseAfterPopPorts b p x 16
+    let q₂ := flatInterpolationReturnPorts b j q x 16
+    let q₃ := flatInterpolationReturnPorts b k q₂ x 16
+    ∃ (finished : FlatScheduledBaseTrace) (m : Nat) (o out : FlatInterpolationFirstBits) (res : List Bool),
+      FlatInterpolationEntryReceipt () (()::marked) b q₃ h.stack finished.parent m o ∧
+      ChargedSegment flatInterpolationFirstPassTick ⟨false,o⟩ ⟨true,out⟩ [] 243 ∧
+      ChargedSegment (toomFlatTick hk)
+        (flatInterpolationIssuedRef () (()::marked) b q₃ h.stack (fixedContributionTick (flatInterpolationFirstRef b q₃)).1)
+        (flatInterpolationAfterFirstRef () (()::marked) b q₃ h.stack res) [] 122 ∧
+      res.length=60 ∧ signedWordValue res=80 ∧
+      SignedBitView (flatInterpolationFirstRead out) ⟨.ready,⟨[],res⟩,⟨[],[]⟩,⟨[],z⟩⟩ ∧
+      out.board.bank (b (toomRolePoint j 2))=o.board.bank (b (toomRolePoint j 2)) ∧
+      out.board.bank (b (toomRolePoint k 2))=o.board.bank (b (toomRolePoint k 2)) ∧
+      WordBitView (out.board.bank (b (toomRolePoint j 2))) ⟨[],z⟩ ∧
+      WordBitView (out.board.bank (b (toomRolePoint k 2))) ⟨[],z⟩ ∧
+      out.board.layout=b ∧
+      ContinuationBitView (toomContinuationCodec 2) out.board.stack h.stack ∧
+      ContinuationBitView toomDepthBitCodec out.board.depth (()::marked) := by
+  intro i j k b h cx cy rr extent p x z q q₂ q₃
+  obtain ⟨before,previous,last,finished,m,o,T,C,F,J,I,H,P₀,P₁,P₂,Move,B,Older,Depth⟩ :=
+    sameBankNestedInterpolationFirstColumnWidth19
+  clear T C J H Move
+  let rwds := flatBaseReturnedRaw x 16
+  have Side (v : Fin (toomRoleLoanCount 2)) (N : 9 ≤ v.val) : q₃ (b (.inr v))=p (b (.inr v)) := by
+    let u := b (.inr v)
+    have A := toomRoleInactiveUnchanged b k q₂ rwds u (fun r => fixtureInterpolationSideSeparate b k r v N)
+    have B := toomRoleInactiveUnchanged b j q rwds u (fun r => fixtureInterpolationSideSeparate b j r v N)
+    have D := toomRoleInactiveUnchanged b i p rwds u (fun r => fixtureInterpolationSideSeparate b i r v N)
+    exact A.trans (B.trans D)
+  let acc := List.replicate 60 false
+  have RA : (flatInterpolationFirstRef b q₃).accumulator = ⟨[],acc⟩ := by
+    have H := (flatInterpolationFirstRefWords b q₃).1
+    change _ = q₃ (b (.inr ⟨15,by decide⟩)) at H
+    rw [H,Side ⟨15,by decide⟩ (by decide)]
+    change p (b (.inr ⟨15,by decide⟩)) = _
+    simp only [p,flatFreshChildNestedBank,flatFirstChildPhysical,Equiv.symm_apply_apply]
+    rfl
+  have RD : (flatInterpolationFirstRef b q₃).delay=⟨[],[]⟩ := by
+    have H := (flatInterpolationFirstRefWords b q₃).2.1
+    change _ = q₃ (b (.inr ⟨9,by decide⟩)) at H
+    rw [H,Side ⟨9,by decide⟩ (by decide)]
+    change p (b (.inr ⟨9,by decide⟩)) = _
+    simp only [p,flatFreshChildNestedBank,flatFirstChildPhysical,Equiv.symm_apply_apply]
+    rfl
+  have RS : (flatInterpolationFirstRef b q₃).sample=⟨[],z⟩ := by
+    have H := (flatInterpolationFirstRefWords b q₃).2.2
+    change _ = q₃ (b (toomRolePoint i 2)) at H
+    have W := F.pop.restored (b (toomRolePoint i 2))
+    change WordBitView (finished.parent.bank (b (toomRolePoint i 2))) (q₃ (b (toomRolePoint i 2))) at W
+    exact H.trans (mountedWordBitViewUnique _ _ _ W P₀)
+  have Rf : flatInterpolationFirstRef b q₃ = fixedContributionInput flatInterpolationFirstWeight acc [] z := by
+    cases C : flatInterpolationFirstRef b q₃ with
+    | mk phase a d y =>
+      have P : phase=.scan (fixedCarryZero flatInterpolationFirstWeight) :=
+        (congrArg SignedContributionState.phase C).symm
+      rw [C] at RA RD RS
+      change a=_ at RA
+      change d=_ at RD
+      change y=_ at RS
+      rw [P,RA,RD,RS]
+      rfl
+  obtain ⟨out,res,T,R,L,E,V,K,_⟩ := mountedToomFlatFirstInterpolationPass I acc [] z Rf
+    (by decide) (by decide) (by decide) (by decide)
+  have E' : signedWordValue res=80 := E.trans (by decide)
+  have KeepSample (v : Fin (toomPointCount 2)) (D : v.val ≠ 0) :
+      out.board.bank (b (toomRolePoint v 2))=o.board.bank (b (toomRolePoint v 2)) := by
+    apply K.other
+    · rw [B]
+      exact fun E => fixtureInterpolationSideSeparate b v 2 ⟨15,by decide⟩ (by decide) E.symm
+    · rw [B]
+      exact fun E => fixtureInterpolationSideSeparate b v 2 ⟨9,by decide⟩ (by decide) E.symm
+    · rw [B]
+      exact fixtureSiteSeparate b v flatInterpolationFirstSite D 2 2
+  have K₁ := KeepSample j (by decide)
+  have K₂ := KeepSample k (by decide)
+  have Return₁ := fixtureTransportFirstPass (fun r => WordBitView r ⟨[],z⟩) K₁ P₁
+  have Return₂ := fixtureTransportFirstPass (fun r => WordBitView r ⟨[],z⟩) K₂ P₂
+  have WholeStack := fixtureTransportFirstPass (fun r => ContinuationBitView (toomContinuationCodec 2) r h.stack) K.stack Older
+  have WholeDepth := fixtureTransportFirstPass (fun r => ContinuationBitView toomDepthBitCodec r (()::marked)) K.depth Depth
+  exact ⟨finished,m,o,out,res,I,T,R,L,E',V,K₁,K₂,Return₁,Return₂,K.layout.trans B,WholeStack,WholeDepth⟩
+
 end ToomFlatChildPrepFixture

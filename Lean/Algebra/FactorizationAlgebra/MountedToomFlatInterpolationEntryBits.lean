@@ -269,4 +269,169 @@ theorem mountedToomFlatAfterLastChildInterpolation {B : Type} {bank : B} {marks 
   · rw [H.keep.depth]
     exact C.depth
 
+/-- The selected local ready phase gives one physical control-only tick
+back to the real row-major choose index 1. -/
+structure FlatInterpolationFirstPass where
+  returned : Bool
+  body : FlatInterpolationFirstBits
+
+private def interpolationPassBitReady (s : FlatInterpolationFirstBits) : Bool :=
+  match s.phase with | .ready => true | _ => false
+
+def flatInterpolationFirstPassTick (s : FlatInterpolationFirstPass) : FlatInterpolationFirstPass × List Bool :=
+  if s.returned then (s,[])
+  else if interpolationPassBitReady s.body then (⟨true,s.body⟩,[])
+  else let t := flatInterpolationFirstBitTick s.body; (⟨false,t.1⟩,t.2)
+
+private theorem interpolationFirstWriteRead (s : FlatInterpolationFirstBits) :
+    interpolationFirstWrite s (flatInterpolationFirstRead s)=s := by
+  rcases s with ⟨phase,⟨a,p,z,d⟩⟩
+  simp only [interpolationFirstWrite,flatInterpolationFirstRead]
+  congr 2
+  funext j
+  split <;> rename_i H
+  · rw [H]
+  · split <;> rename_i J
+    · rw [J]
+    · split <;> rename_i K
+      · rw [K]
+      · rfl
+
+private theorem interpolationPassBitIdle (s : FlatInterpolationFirstBits)
+    (H : interpolationPassBitReady s=true) : flatInterpolationFirstBitTick s=(s,[]) := by
+  have K : signedBitTick (flatInterpolationFirstRead s)=(flatInterpolationFirstRead s,[]) := by
+    rcases s with ⟨p,b⟩
+    cases p <;> first | rfl | contradiction
+  simp only [flatInterpolationFirstBitTick,K,interpolationFirstWriteRead]
+
+private theorem interpolationPassBitRoute (s t : FlatInterpolationFirstBits) (n : Nat)
+    (E : execute flatInterpolationFirstBitTick n s=(t,[])) (H : interpolationPassBitReady t=true) :
+    ChargedSegment flatInterpolationFirstPassTick ⟨false,s⟩ ⟨true,t⟩ [] (n+1) :=
+  toomChargedRoute flatInterpolationFirstBitTick flatInterpolationFirstPassTick interpolationPassBitReady
+    (fun s => ⟨false,s⟩) (fun s => ⟨true,s⟩) interpolationPassBitIdle
+    (fun _ h => by simp only [flatInterpolationFirstPassTick,h,Bool.false_eq_true,ite_false])
+    (fun _ h => by simp only [flatInterpolationFirstPassTick,h,Bool.false_eq_true,ite_true,ite_false]) E H
+
+/-- The exact original readback successor: same ruler, rails, parking,
+layout, stack and complete sample/delay bank, with updated numerator.
+The next scheduled entry is row zero, site one. -/
+def flatInterpolationAfterFirstRef {B : Type} (bank : B) (marks : List Unit)
+    (a : ToomRoleLayout 2) (p : ToomPhysicalPorts 2) (z : ToomRoleStack 2)
+    (result : List Bool) : ToomFlatState B 2 :=
+  let f := fun j => p (a j)
+  let h := interpolationPending a p
+  let g := interpolationPoints a p
+  let samples : ToomSampleBank 3 := ⟨g.product,h.finish.delays⟩
+  ⟨.toom (.layer (.live (.readback
+    (.interpolate (.choose 1 samples ⟨[],result⟩) h.finish.ruler h.finish.scratch h.finish.output)
+    ⟨bank,h.rails,g.left,g.right⟩) (toomRoleParking f) a z)),marks⟩
+
+private def interpolationPassRefReady {c : Int} (s : SignedContributionState c) : Bool :=
+  match s.phase with | .ready => true | _ => false
+
+private theorem interpolationPassRefIdle {c : Int} (s : SignedContributionState c)
+    (H : interpolationPassRefReady s=true) : fixedContributionTick s=(s,[]) := by
+  rcases s with ⟨p,a,d,y⟩
+  cases p <;> first | rfl | contradiction
+
+private theorem interpolationFirstReattach {B : Type} (bank : B) (marks : List Unit)
+    (a : ToomRoleLayout 2) (p : ToomPhysicalPorts 2) (z : ToomRoleStack 2) (result : List Bool) :
+    toomFlatTick (by decide : 0 < 2) (flatInterpolationIssuedRef bank marks a p z
+      ⟨.ready,⟨[],result⟩,(flatInterpolationFirstRef a p).delay,(flatInterpolationFirstRef a p).sample⟩) =
+        (flatInterpolationAfterFirstRef bank marks a p z result,[]) := by
+  let h := interpolationPending a p
+  let g := interpolationPoints a p
+  let site : Fin 3 := flatInterpolationFirstSite
+  let mounted : ToomSampleBank 3 := ⟨g.product,h.finish.delays⟩
+  let restored : ToomSampleBank 3 :=
+    ⟨fun (i : Fin 3) => dite (i=site) (fun _ => g.product site) (fun _ => g.product i),
+     fun (i : Fin 3) => dite (i=site) (fun _ => h.finish.delays site) (fun _ => h.finish.delays i)⟩
+  have R : restored=mounted := by
+    unfold restored mounted
+    apply congrArg₂ ToomSampleBank.mk
+    all_goals
+      funext i
+      split <;> rename_i E
+      · rw [E]
+      · rfl
+  let make := fun samples : ToomSampleBank 3 =>
+    ((⟨.toom (.layer (.live (.readback
+      (.interpolate (.choose 1 samples ⟨[],result⟩) h.finish.ruler h.finish.scratch h.finish.output)
+      ⟨bank,h.rails,g.left,g.right⟩) (toomRoleParking (fun j => p (a j))) a z)),marks⟩ : ToomFlatState B 2),([] : List Bool))
+  change make restored=make mounted
+  rw [R]
+
+private theorem interpolationPassRefRoute {B : Type} (bank : B) (marks : List Unit)
+    (a : ToomRoleLayout 2) (p : ToomPhysicalPorts 2) (z : ToomRoleStack 2)
+    (s : SignedContributionState flatInterpolationFirstWeight) (result : List Bool) (n : Nat)
+    (E : execute fixedContributionTick n s = (⟨.ready,⟨[],result⟩,
+      (flatInterpolationFirstRef a p).delay,(flatInterpolationFirstRef a p).sample⟩,[])) :
+    ChargedSegment (toomFlatTick (by decide : 0 < 2))
+      (flatInterpolationIssuedRef bank marks a p z s)
+      (flatInterpolationAfterFirstRef bank marks a p z result) [] (n+1) := by
+  let tick := @toomFlatTick B 2 (by decide : 0 < 2)
+  let stay := flatInterpolationIssuedRef bank marks a p z
+  have H := toomChargedRoute fixedContributionTick tick interpolationPassRefReady stay (fun q => (tick (stay q)).1)
+    interpolationPassRefIdle
+    (fun q D => by rcases q with ⟨phase,acc,delay,sample⟩; cases phase <;> first | rfl | contradiction)
+    (fun q D => by rcases q with ⟨phase,acc,delay,sample⟩; cases phase <;> first | rfl | contradiction) E rfl
+  dsimp only [tick,stay] at H
+  rw [interpolationFirstReattach] at H
+  exact H
+
+/-- Complete the same mounted signed pass *from its reached first
+column*. There is no prefix rerun, saved copy, or reinitialization of
+these tapes. The accumulator, the two restored input words, and every
+other physical rail are tracked through the exact original choose-1
+successor. The length in the tick bounds is the actual accumulator
+word length, and no downstream interpolation is included. -/
+theorem mountedToomFlatFirstInterpolationPass {B : Type} {bank : B} {marks : List Unit}
+    {a : ToomRoleLayout 2} {p : ToomPhysicalPorts 2} {z : ToomRoleStack 2}
+    {s : FlatBaseBitBank} {m : Nat} {t : FlatInterpolationFirstBits}
+    (I : FlatInterpolationEntryReceipt bank marks a p z s m t)
+    (acc delay sample : List Bool)
+    (Q : flatInterpolationFirstRef a p=fixedContributionInput flatInterpolationFirstWeight acc delay sample)
+    (L : 0 < acc.length) (Space : delay.length+sample.length ≤ acc.length)
+    (lo : -((2:Int)^(acc.length-1)) ≤
+      signedWordValue acc+flatInterpolationFirstWeight*(represented id sample : Int)*2^delay.length)
+    (hi : signedWordValue acc+flatInterpolationFirstWeight*(represented id sample : Int)*2^delay.length <
+      (2:Int)^(acc.length-1)) :
+    ∃ (out : FlatInterpolationFirstBits) (result : List Bool),
+      ChargedSegment flatInterpolationFirstPassTick ⟨false,t⟩ ⟨true,out⟩ [] (4*acc.length+3) ∧
+      ChargedSegment (toomFlatTick (by decide : 0 < 2))
+        (flatInterpolationIssuedRef bank marks a p z (fixedContributionTick (flatInterpolationFirstRef a p)).1)
+        (flatInterpolationAfterFirstRef bank marks a p z result) [] (2*acc.length+2) ∧
+      result.length=acc.length ∧
+      signedWordValue result=signedWordValue acc+flatInterpolationFirstWeight*(represented id sample : Int)*2^delay.length ∧
+      SignedBitView (flatInterpolationFirstRead out) ⟨.ready,⟨[],result⟩,⟨[],delay⟩,⟨[],sample⟩⟩ ∧
+      FlatInterpolationFirstKeep t.board out.board ∧ FlatInterpolationFirstKeep s out.board := by
+  obtain ⟨result,Len,Val,Run⟩ := mountedSignedContribution flatInterpolationFirstWeight acc delay sample L Space lo hi
+  let finish : SignedContributionState flatInterpolationFirstWeight := ⟨.ready,⟨[],result⟩,⟨[],delay⟩,⟨[],sample⟩⟩
+  have E : execute fixedContributionTick (2*acc.length+1) (fixedContributionTick (flatInterpolationFirstRef a p)).1 =
+      (finish,[]) := by
+    rw [← Q,show 2*acc.length+2=1+(2*acc.length+1) by omega,execute_add] at Run
+    simpa only [execute.eq_2,execute.eq_1,interpolationFixedNoOutput,List.nil_append] using Run
+  have D : (flatInterpolationFirstRef a p).delay=⟨[],delay⟩ := congrArg SignedContributionState.delay Q
+  have Y : (flatInterpolationFirstRef a p).sample=⟨[],sample⟩ := congrArg SignedContributionState.sample Q
+  have Ref := interpolationPassRefRoute bank marks a p z _ result _ (by rw [D,Y]; exact E)
+  obtain ⟨n,tape,Cap,RunTape,U⟩ := signedBitExecute _ _ _ _ I.firstView E
+  let step := execute flatInterpolationFirstBitTick n t
+  have H := interpolationFirstLift n t
+  rw [RunTape] at H
+  have S : flatInterpolationFirstRead step.1=tape := congrArg Prod.fst H.1
+  have Out : step.2=[] := congrArg Prod.snd H.1
+  have P : execute flatInterpolationFirstBitTick n t=(step.1,[]) := Prod.ext rfl Out
+  rw [← S] at U
+  have A : interpolationPassBitReady step.1=true := by
+    have V : step.1.phase=.ready := U.phase
+    simp only [interpolationPassBitReady,V]
+  obtain ⟨c,C,Bit⟩ := interpolationPassBitRoute t step.1 n P A
+  have K : FlatInterpolationFirstKeep s step.1.board := by
+    refine ⟨H.2.layout.trans I.keep.layout,H.2.stack.trans I.keep.stack,H.2.depth.trans I.keep.depth,?_⟩
+    dsimp only
+    intro j AC DE SA
+    exact (H.2.other j (by rw [I.keep.layout]; exact AC) (by rw [I.keep.layout]; exact DE)
+      (by rw [I.keep.layout]; exact SA)).trans (I.keep.other j AC DE SA)
+  exact ⟨step.1,result,⟨c,by omega,Bit⟩,Ref,Len,Val,U,H.2,K⟩
+
 end PrimeFieldTapeLedger.ReducedAddTape

@@ -93,6 +93,8 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonCe
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonCellCountF43.olean RetainedNewtonCellCountF43.lean
 # Kernel-replay the F43 singleton test, uniform linear child, and exact original-mask projection.
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonCellSingletonF43.olean RetainedNewtonCellSingletonF43.lean
+# Kernel-replay the F43 degree-two complement child, rejected singleton request, and relative projection.
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonCellUniformF43.olean RetainedNewtonCellUniformF43.lean
 lake build +FactorizationAlgebra.RetainedTaggedNativeFixture
 # Kernel-replay the genuine reached F5 early tag and F7 regular input boundary.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedTaggedNativeFixture.lean
@@ -132,6 +134,9 @@ lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstRounde
 lake build +FactorizationAlgebra.RetainedFirstRoundedDualWidthF7
 # Kernel-replay the actual first-issued F7 rounded basis and its b=1 dual widths.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstRoundedDualWidthF7.lean
+lake build +FactorizationAlgebra.RetainedCubicOrbitGcdF7
+# Kernel-replay the actual first-issued F7 rounded cubic 27-product row-zero gcd.
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedCubicOrbitGcdF7.lean
 lake build +FactorizationAlgebra.MountedToomFlatCutoffBits
 lake env lean -t0 -DwarningAsError=true MountedToomFlatCutoffBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRawLeftBits
