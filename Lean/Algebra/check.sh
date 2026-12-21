@@ -28,6 +28,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicFramerRang
 # Kernel check of the actual F7 unary-degree output and preserved inputs.
 lake build +FactorizationAlgebra.PublicUnaryDegreeTape
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicUnaryDegreeTapeKernelFixture.olean PublicUnaryDegreeTapeKernelFixture.lean
+# Kernel check of the actual F7 zero, constant, linear, and higher dispatch tags.
+lake build +FactorizationAlgebra.PublicFirstBranchTape
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicFirstBranchTapeKernelFixture.olean PublicFirstBranchTapeKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true HermitePreparedSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkNormColumnsSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkInfinitySmoke.lean
@@ -83,6 +86,8 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedAcquired
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonNeighborsF43.olean RetainedNewtonNeighborsF43.lean
 # Kernel-replay parent divisibility and the original edge guard on the same acquired F43 cell.
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonCellProjectionF43.olean RetainedNewtonCellProjectionF43.lean
+# Kernel-replay the F43 closure counts and the mixed mask on the same acquired cell.
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonCellCountF43.olean RetainedNewtonCellCountF43.lean
 lake build +FactorizationAlgebra.RetainedTaggedNativeFixture
 # Kernel-replay the genuine reached F5 early tag and F7 regular input boundary.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedTaggedNativeFixture.lean
