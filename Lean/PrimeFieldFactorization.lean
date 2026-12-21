@@ -85,3 +85,4 @@ import PrimeFieldFactorization.SetupRawCandidateCongruence
 import PrimeFieldFactorization.SetupRawCandidateIngress
 import PrimeFieldFactorization.SetupRawCandidateCold
 import PrimeFieldFactorization.SetupRawCandidateReturn
+import PrimeFieldFactorization.SetupRawCandidateQueue
