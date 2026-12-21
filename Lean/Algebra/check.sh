@@ -213,6 +213,9 @@ lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/GuardedPrimaryDesce
 lake build +FactorizationAlgebra.RetainedReachedNormPromiseF7
 # Replay the full cyclic principal sum on the literal F7 marked norm.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedReachedNormPromiseF7.lean
+lake build +FactorizationAlgebra.RetainedFirstNormPromiseF7
+# Replay the real F7 first entry using only the supplied norm witness.
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstNormPromiseF7.lean
 lake env lean -t0 -DwarningAsError=true Audit.lean | tee "$audit"
 python3 - "$audit" <<'PY'
 import re
