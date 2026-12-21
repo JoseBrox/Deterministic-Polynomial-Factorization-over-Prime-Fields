@@ -161,7 +161,7 @@ local notation "I∞" => baseInfinityPullback D hq (splitInfinity_primitive D)
 local notation "lam" => principalLambda (AddEquiv.toAddMonoidHom (coverPrincipalFinsuppDeck D))
 
 set_option maxHeartbeats 850000 in
-theorem firstRoundedIssued_cubicGradeTwo
+theorem firstRoundedIssued_cubicPositiveGrades
     (out : _) (ok : runFirstRoundedIssuedKernel (F := F) (q := (2+1)) D hs hq t h = some out)
     (hfinite : ∀ j : J, ((U-coverPrincipalFinsupp D h : V) (.inr j)) = 0)
     (hsplit : F.Splits) (E : V) (had : U-coverPrincipalFinsupp D h = lam E) :
@@ -180,13 +180,22 @@ theorem firstRoundedIssued_cubicGradeTwo
           (infinityLeading d (G (e i).val)).eval (D.alpha (j-2)) / (((2+1 : ℕ) : K)*(D.alpha j)^2)) ∧
       LinearIndependent K (fun i => normInfinityLead D (fun _ => -2*m) (z i)) ∧
       (∀ i : J, ∀ p : P, normFiniteRequirement D W hs 2 p ≤ ord (z i) p) ∧
-      ∀ y : L, (y = 0 ∨ ∀ p : P, normFiniteRequirement D W hs 2 p ≤ ord y p) ↔
-        ∃! c : J → A, y = ∑ i : J, (algebraMap A Kb (c i)) • z i := by
+      (∀ y : L, (y = 0 ∨ ∀ p : P, normFiniteRequirement D W hs 2 p ≤ ord y p) ↔
+        ∃! c : J → A, y = ∑ i : J, (algebraMap A Kb (c i)) • z i) ∧
+      let z₁ := issuedMergeTraceAdjColumn D hq hs.squarefree (-W) b
+      let v := fun i j : J => (infinityLeading d (G (e i).val)).eval (D.alpha j)
+      let w := fun i j : J => normInfinityLead D (fun _ => -m) (z₁ i) j
+      (∀ i : J, normInfinityHeight D (fun _ => -m) (z₁ i) = -(w₁ i : ℤ)) ∧
+      (∀ i j : J, (∑ r : J, v i r * w j r) = if i = j then 1 else 0) ∧
+      (∀ y : L, (y = 0 ∨ ∀ p : P, normFiniteRequirement D W hs 1 p ≤ ord y p) ↔
+        ∃! c : J → A, y = ∑ i : J, (algebraMap A Kb (c i)) • z₁ i) ∧
+      (∀ i : J, ∀ p : P, normFiniteRequirement D W hs 1 p ≤ ord (z₁ i) p) ∧
+      (∀ j : J, W (.inr j) = -m) := by
   classical
   dsimp only
   let G := firstRoundedShiftedRows D hs hq t h out
   let m := firstRoundedPivotPole (2+1) out.pivots
-  obtain ⟨e,b,hb,hDual,hWidth,hPair,hFinite,_⟩ :=
+  obtain ⟨e,b,hb,hDual,hWidth,hPair,hFinite,hBasis₁⟩ :=
     firstRoundedIssued_dualWidth D hs hq t ht h out ok hfinite hsplit
   let g := roundedCubicOrbitGcd D hs hq (fun i => (b i).val)
   let p := nextNormBasePolynomial D Z * (X-C t)^(nextNormRoundingMultiplicity Z).toNat
@@ -274,7 +283,22 @@ theorem firstRoundedIssued_cubicGradeTwo
       ring
     · rw [cubicGradeTwoColumn_read D]
       exact HH.2
-  refine ⟨e,b,hb,hgM,hgDegree,Hw,?_,hFin₂,hBasis₂⟩
+  have hBasis₁' (y : L) : (y = 0 ∨ ∀ p : P, normFiniteRequirement D W hs 1 p ≤ ord y p) ↔
+      ∃! c : J → A, y = ∑ i : J, (algebraMap A Kb (c i)) •
+        issuedMergeTraceAdjColumn D hq hs.squarefree (-W) b i := by
+    refine ⟨hBasis₁ y,?_⟩
+    rintro ⟨c,hc,_⟩
+    apply (roundedTraceInput_exact D hs hq W hsplit hnonneg y).mp
+    rw [hc]
+    intro a ha
+    have H (j : J) := issuedTraceAdjColumn_mem D hq hs.squarefree (-W) b j a ha
+    choose p_i hp_i using H
+    refine ⟨∑ j, c j * p_i j,?_⟩
+    rw [Finset.sum_mul,map_sum,map_sum]
+    apply Finset.sum_congr rfl
+    intro j _
+    rw [smul_mul_assoc,map_smul,smul_eq_mul,← hp_i,map_mul]
+  refine ⟨e,b,hb,hgM,hgDegree,Hw,?_,hFin₂,hBasis₂,fun i => (hWidth i).2,hPair,hBasis₁',hFinite,hinf⟩
   let v' (i j : J) := (infinityLeading d (G (e i).val)).eval (D.alpha j)
   let w' (i j : J) := normInfinityLead D (fun _ => -m)
     (issuedMergeTraceAdjColumn D hq hs.squarefree (-W) b i) j
@@ -286,6 +310,33 @@ theorem firstRoundedIssued_cubicGradeTwo
     normInfinityLead D (fun _ => -2*m) (cubicGradeTwoColumn D g (b i).val) j)
   rw [H]
   exact cubicGradeTwoLeading_reduced D hq v' w' hPair
+
+
+set_option maxHeartbeats 850000 in
+theorem firstRoundedIssued_cubicGradeTwo
+    (out : _) (ok : runFirstRoundedIssuedKernel (F := F) (q := (2+1)) D hs hq t h = some out)
+    (hfinite : ∀ j : J, ((U-coverPrincipalFinsupp D h : V) (.inr j)) = 0)
+    (hsplit : F.Splits) (E : V) (had : U-coverPrincipalFinsupp D h = lam E) :
+    let G := firstRoundedShiftedRows D hs hq t h out
+    let m := firstRoundedPivotPole (2+1) out.pivots
+    let S := {i // G i ≠ 0}
+    ∃ (e : J ≃ S) (b : PreparedMergeBasis (-W)),
+      let g := roundedCubicOrbitGcd D hs hq (fun i => (b i).val)
+      let z := fun i : J => cubicGradeTwoColumn D g (b i).val
+      let w₁ := fun i : J => firstRoundedWidthFromPivot (d := d) m (G (e i).val)
+      let w₂ := fun i : J => 2*d-w₁ i
+      (∀ i : J, (b i).val = (β).equivFun.symm (G (e i).val)) ∧
+      g.Monic ∧ (g.natDegree : ℤ) = 3*m ∧
+      (∀ i : J, w₁ i ≤ 2*d ∧ normInfinityHeight D (fun _ => -2*m) (z i) = -(w₂ i : ℤ) ∧
+        ∀ j : J, normInfinityLead D (fun _ => -2*m) (z i) j =
+          (infinityLeading d (G (e i).val)).eval (D.alpha (j-2)) / (((2+1 : ℕ) : K)*(D.alpha j)^2)) ∧
+      LinearIndependent K (fun i => normInfinityLead D (fun _ => -2*m) (z i)) ∧
+      (∀ i : J, ∀ p : P, normFiniteRequirement D W hs 2 p ≤ ord (z i) p) ∧
+      ∀ y : L, (y = 0 ∨ ∀ p : P, normFiniteRequirement D W hs 2 p ≤ ord y p) ↔
+        ∃! c : J → A, y = ∑ i : J, (algebraMap A Kb (c i)) • z i := by
+  obtain ⟨e,b,hb,hMonic,hDeg,hWidth,hLead,hFinite,hBasis,_,_,_,_,_⟩ :=
+    firstRoundedIssued_cubicPositiveGrades D hs hq t ht h out ok hfinite hsplit E had
+  exact ⟨e,b,hb,hMonic,hDeg,hWidth,hLead,hFinite,hBasis⟩
 
 end
 end PrimeFieldFactorization.RiemannRoch

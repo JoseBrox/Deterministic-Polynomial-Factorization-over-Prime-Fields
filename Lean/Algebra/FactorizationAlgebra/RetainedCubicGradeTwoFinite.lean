@@ -83,7 +83,7 @@ theorem cubicGradeTwo_normalize_divisor (g : A) (hg : g ≠ 0) :
       basePolynomial_infinityOrder _ D _ hg,natDegree_normalize]
 
 include hq in
-private theorem cubicGradeTwo_different_order (hsplit : F.Splits) (p : P) :
+theorem cubicGradeTwo_different_order (hsplit : F.Splits) (p : P) :
     ord δ p = (2 : ℤ)*actualBranchDivisor (q := (2+1)) D.monic hs (.inl p) := by
   let c : K := (2+1 : ℕ)
   have hc : algebraMap K L c ≠ 0 := (map_ne_zero (algebraMap K L)).mpr hq
