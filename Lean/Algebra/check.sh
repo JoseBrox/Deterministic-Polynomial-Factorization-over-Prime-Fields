@@ -86,6 +86,8 @@ lake build +FactorizationAlgebra.MountedToomFlatRightSecondBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatRightSecondBitsSmoke.olean MountedToomFlatRightSecondBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatFirstChildBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatFirstChildBitsSmoke.olean MountedToomFlatFirstChildBitsSmoke.lean
+lake build +FactorizationAlgebra.MountedToomFlatChildPrepBits
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatChildPrepBitsSmoke.olean MountedToomFlatChildPrepBitsSmoke.lean
 lake build +FactorizationAlgebra.ConductorCalibrationWitness
 lake lean ConductorCalibrationWitnessSmoke.lean -- -t0 -DwarningAsError=true
 lake build +FactorizationAlgebra.ConductorAffineRadicand
@@ -129,6 +131,8 @@ lake build +FactorizationAlgebra.ConductorRayDenominator
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorRayDenominatorKernelFixture.olean ConductorRayDenominatorKernelFixture.lean
 lake build +FactorizationAlgebra.ConductorRayCrossRow
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorRayCrossRowKernelFixture.olean ConductorRayCrossRowKernelFixture.lean
+lake build +FactorizationAlgebra.ConductorRayCrossKernel
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorRayCrossKernelFixture.olean ConductorRayCrossKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true ConductorHilbertMomentKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true ConductorHilbertCallerKernelFixture.lean
 lake build +FactorizationAlgebra.ConductorClassCharacter
