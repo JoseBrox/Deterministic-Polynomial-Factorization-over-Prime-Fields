@@ -18,6 +18,11 @@ lake env lean -t0 -DwarningAsError=true FirstMarkNormColumnsSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkInfinitySmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkN4Smoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkSourceSmoke.lean
+lake env lean -t0 -DwarningAsError=true FirstMarkRootedN4Smoke.lean
+lake build +FactorizationAlgebra.MountedToomFlatCutoffBits
+lake env lean -t0 -DwarningAsError=true MountedToomFlatCutoffBitsSmoke.lean
+lake build +FactorizationAlgebra.ConductorCalibrationWitness
+lake lean ConductorCalibrationWitnessSmoke.lean -- -t0 -DwarningAsError=true
 lake env lean -t0 -DwarningAsError=true --run FirstMarkLaurentEnvelopeSmoke.lean
 # Use Lake's module setup so the fixture can execute imported private IR.
 lake lean ConductorCompactSupportSmoke.lean -- -t0 -DwarningAsError=true
