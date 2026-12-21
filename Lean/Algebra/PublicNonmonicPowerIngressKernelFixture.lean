@@ -1,0 +1,66 @@
+import FactorizationAlgebra.PublicNonmonicPowerIngress
+
+open PrimeFieldTapeLedger PrimeFieldTapeLedger.ReducedAddTape
+open PrimeFieldTapeLedger.ReducedAddTape.PublicNonmonicPowerIngress hiding tick
+
+namespace PublicNonmonicPowerIngressKernelFixture
+
+private def raw7 : List Bool := [true,true,false,false,true,false]
+private def exponent7 : List Bool := [false,true,false,true]
+private def kept7 : Preserved :=
+  ⟨⟨⟨raw7.reverse,[]⟩,⟨[],[true]⟩,⟨[],[]⟩⟩,
+    ⟨[],packet [true,true,false,false]++packet [false,true,false,false]⟩,
+    ⟨[],exponent7.reverse⟩⟩
+
+set_option maxRecDepth 8192 in
+/-- Raw F7 2X+3 is sent to the original power controller with the
+actual restored p=7 ruler, base 2, physical one/zero, and MSB exponent 5. -/
+theorem ready7 :
+    execute PublicNonmonicPowerIngress.tick 150 (fromRaw 7 raw7) =
+      (.powering kept7
+        (.scan (cycleFrameAt .abc 4 1 0 7 [] [] [] [] [] [])
+          ⟨[],[false,true,false,false]⟩ ⟨[],exponent7⟩),[]) := rfl
+
+/-- Run that exact real F7 continuation. The live result is 4, not a
+precomputed answer or an inverse callback. -/
+theorem inverse7 :
+    ∃ t ≤ 150+ResultReissue.powerBudget 4 exponent7, ∃ r out,
+      execute PublicNonmonicPowerIngress.tick t (fromRaw 7 raw7) =
+        (.powering kept7 (.done r ⟨[],[false,true,false,false]⟩ ⟨exponent7.reverse,[]⟩),out) ∧
+      represented id (selectRoles r.roles r.tapes).t0.rest = 4 := by
+  obtain ⟨r,out,_,hV,k,hk,E⟩ :=
+    ResultReissue.square_and_multiply .abc 4 7 2 [] [] [] [] [] [] [] exponent7
+      (by decide) (by decide) (by decide)
+  refine ⟨150+k,by omega,r,out,?_,hV⟩
+  rw [execute_add,ready7]
+  change (let z := execute PublicNonmonicPowerIngress.tick k (State.powering kept7 (.scan (cycleFrameAt .abc 4 1 0 7 [] [] [] [] [] []) ⟨[],[false,true,false,false]⟩ ⟨[],exponent7⟩)); (z.1,[]++z.2)) = _
+  rw [powerLift]
+  change (let z := execute ResultReissue.powerTick k (.scan (cycleFrameAt .abc 4 1 0 7 [] [] [] [] [] []) ⟨[],canonicalBits 4 2⟩ ⟨[],exponent7⟩); (State.powering kept7 z.1,[]++z.2)) = _
+  rw [E]
+  rfl
+
+private def raw17 : List Bool := [true,true,false,false,false, false,true,false,false,false]
+private def exponent17 : List Bool := [false,false,true,true,true,true]
+
+set_option maxRecDepth 8192 in
+/-- Real propagated borrow past three zero cells in the mounted F17
+modulus. The same packed source restores and the MSB exponent is 15. -/
+theorem borrow17 :
+    execute PublicNonmonicPowerIngress.tick 200 (fromRaw 17 raw17) =
+      (.powering ⟨⟨⟨raw17.reverse,[]⟩,⟨[],[true]⟩,⟨[],[]⟩⟩,
+        ⟨[],packet [true,true,false,false,false,false]++packet [false,true,false,false,false,false]⟩,
+        ⟨[],exponent17.reverse⟩⟩
+        (.scan (cycleFrameAt .abc 6 1 0 17 [] [] [] [] [] [])
+          ⟨[],[false,true,false,false,false,false]⟩ ⟨[],exponent17⟩),[]) := rfl
+
+set_option maxRecDepth 8192 in
+/-- F2's only nonzero leading scalar is one. The actual prior monic
+output is untouched and the added inverse workstations stay blank. -/
+theorem bypass2 :
+    execute PublicNonmonicPowerIngress.tick 150 (fromRaw 2 [true,true]) =
+      (.input (.linear ⟨.ready,⟨[true,true],[]⟩,⟨[],packet [true,false]++packet [true,false]⟩,
+        ⟨[],[false,true]⟩,⟨[],[true]⟩,
+        ⟨[],[.data true,.data true,.data false,.sep,.data true,.sep,.data true,.sep,.data false,
+          .data true,.sep,.data true,.data false,.sep,.data true,.data false,.sep]⟩⟩) blank,[]) := rfl
+
+end PublicNonmonicPowerIngressKernelFixture
