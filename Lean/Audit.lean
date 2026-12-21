@@ -387,3 +387,5 @@ example : scan (fun n => decide (n = 5)) (List.range 4) = (none, 4) := by decide
 #print axioms PrimeFieldSetupLedger.PreparedPredicateContinue.keeps_writer
 #print axioms PrimeFieldSetupLedger.PreparedPredicateContinue.next_to_hit
 #print axioms PrimeFieldSetupLedger.PreparedPredicateContinue.actual_exhaustion
+#print axioms PrimeFieldSetupLedger.PreparedPredicateQueue.local_first
+#print axioms PrimeFieldSetupLedger.PreparedPredicateQueue.queue_agrees

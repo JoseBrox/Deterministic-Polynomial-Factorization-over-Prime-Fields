@@ -76,3 +76,4 @@ import PrimeFieldFactorization.SetupPreparedConductorEntry
 
 import PrimeFieldFactorization.SetupPreparedPredicateReturn
 import PrimeFieldFactorization.SetupPreparedPredicateContinue
+import PrimeFieldFactorization.SetupPreparedPredicateQueue
