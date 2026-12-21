@@ -124,6 +124,9 @@ lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstRounde
 lake build +FactorizationAlgebra.RetainedFirstRoundedShiftedBasisF7
 # Kernel-replay shifted reduction of the actual first-issued F7 rounded product columns.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstRoundedShiftedBasisF7.lean
+lake build +FactorizationAlgebra.RetainedFirstRoundedDualWidthF7
+# Kernel-replay the actual first-issued F7 rounded basis and its b=1 dual widths.
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstRoundedDualWidthF7.lean
 lake build +FactorizationAlgebra.MountedToomFlatCutoffBits
 lake env lean -t0 -DwarningAsError=true MountedToomFlatCutoffBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRawLeftBits
@@ -166,6 +169,7 @@ lake build +FactorizationAlgebra.MountedSchoolbookBase +FactorizationAlgebra.Mou
 lake build +FactorizationAlgebra.MountedToomFlatBasePopBits
 lake build +FactorizationAlgebra.MountedToomFlatScheduledChildBits
 lake build +FactorizationAlgebra.MountedToomFlatScheduledBaseBits
+lake build +FactorizationAlgebra.MountedToomFlatInterpolationEntryBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatChildPrepBitsSmoke.olean MountedToomFlatChildPrepBitsSmoke.lean
 lake build +FactorizationAlgebra.ConductorCalibrationWitness
 lake lean ConductorCalibrationWitnessSmoke.lean -- -t0 -DwarningAsError=true

@@ -1,4 +1,4 @@
-import FactorizationAlgebra.MountedToomFlatScheduledBaseBits
+import FactorizationAlgebra.MountedToomFlatInterpolationEntryBits
 
 open PrimeFieldTapeLedger PrimeFieldTapeLedger.ReducedAddTape
 
@@ -2176,5 +2176,236 @@ theorem sameBankNestedSecondChildReturnWidth19 :
     rfl
   · rw [flatScheduledBaseCycleReferenceBudget,flatScheduledBasePopReferenceBudget,M]
     rfl
+
+
+private def fixtureLastSite : Fin (toomPointCount 2) := ⟨2,by decide⟩
+private def fixtureFinalRaw (rail : Fin 3) : WordHead :=
+  match rail.val with
+  | 0 => ⟨[],true::false::true::List.replicate 14 false⟩
+  | 1 => ⟨[],true::List.replicate 16 false⟩
+  | _ => ⟨[],[]⟩
+
+private theorem fixtureHeadIdentity (a b : WordHead) (P : a.past=b.past) (R : a.rest=b.rest) : a=b := by
+  cases a
+  cases b
+  cases P
+  cases R
+  rfl
+
+private theorem fixtureSiteSeparate (a : ToomRoleLayout 2) (i j : Fin (toomPointCount 2))
+    (N : i.val ≠ j.val) (r s : Fin 3) :
+    a (toomRolePoint i r) ≠ a (toomRolePoint j s) := by
+  intro E
+  have H := congrArg Fin.val (Sum.inr.inj (a.injective E))
+  change i.val+r.val*3=j.val+s.val*3 at H
+  have I : i.val < 3 := i.isLt
+  have J : j.val < 3 := j.isLt
+  omega
+
+private theorem fixtureInterpolationSideSeparate (a : ToomRoleLayout 2)
+    (j : Fin (toomPointCount 2)) (rail : Fin 3) (side : Fin (toomRoleLoanCount 2)) (H : 9 ≤ side.val) :
+    a (.inr side) ≠ a (toomRolePoint j rail) := by
+  intro E
+  have K := congrArg Fin.val (Sum.inr.inj (a.injective E))
+  change side.val=j.val+rail.val*3 at K
+  have J : j.val<3 := j.isLt
+  have R := rail.isLt
+  omega
+
+private theorem fixtureLastNominalProducts (h : ToomCutoffHold Unit 2) (rail : Fin 3) :
+    flatFreshChildNestedBank fixtureIdentity h
+      (true::false::true::List.replicate 15 false) (true::List.replicate 17 false)
+      (List.replicate 9 false) ⟨[],List.replicate 36 false⟩ (toomRolePoint fixtureLastSite rail)=
+      fixtureFinalRaw rail := by
+  fin_cases rail <;> apply fixtureHeadIdentity <;> rfl
+
+private theorem fixtureScheduledRawPhysical {B : Type} (bank : B) (marks : List Unit)
+    (a : ToomRoleLayout 2) (i : Fin (toomPointCount 2)) (p : ToomPhysicalPorts 2) (z : ToomRoleStack 2)
+    (s : FlatBaseBitBank) (t : FlatScheduledChildTrace) (C : FlatScheduledChildReceipt bank marks a i p z s t)
+    (rail : Fin 3) (L : flatScheduledChildSource a i p=(routeToomRaw (toomChildRoleLayout a i) p 0).rest)
+    (R : (routeToomRaw (toomChildRoleLayout a i) p 0).past=[]) :
+    WordBitView (t.out.bank (t.out.layout (.inl rail))) (routeToomRaw (toomChildRoleLayout a i) p rail) := by
+  let b := toomChildRoleLayout a i
+  rw [C.layout]
+  have H := C.words (b (.inl rail))
+  change WordBitView _ (flatCutoffWords (flatScheduledChildHold bank a i p z)
+    ⟨[],flatScheduledChildSource a i p⟩ (toomChildRoleLayout a i (.inl rail))) at H
+  rw [flatScheduledChildRawWord] at H
+  by_cases K : rail=0
+  · subst rail
+    rw [ite_eq_left (rfl : (0 : Fin 3)=0)] at H
+    have E : routeToomRaw (toomChildRoleLayout a i) p 0=⟨[],flatScheduledChildSource a i p⟩ :=
+      fixtureHeadIdentity _ _ R L.symm
+    rw [← E] at H
+    exact H
+  · rw [ite_eq_right K] at H
+    exact H
+
+private theorem fixtureMovedSignedSample {c : Int} (ac tail : List Bool)
+    (s : SignedBitState c) (v : SignedContributionState c)
+    (E : v=⟨.scan (fixedCarryZero c),⟨[],false::ac⟩,⟨[],[]⟩,⟨[],true::tail⟩⟩)
+    (W : SignedBitView s (fixedContributionTick v).1) :
+    WordBitView s.ports.sample ⟨[true],tail⟩ := by
+  subst v
+  exact W.sample
+
+set_option maxHeartbeats 2400000 in
+set_option maxRecDepth 8192 in
+/-- The actual width-18 parent completes site two and leaves the
+retained width-19 frame in place. Its original mounted interpolation
+then physically reads the first bit of the saved site-zero product. -/
+theorem sameBankNestedInterpolationFirstColumnWidth19 :
+    let i := flatOperandFirstPoint hk
+    let j := flatBaseNextSiblingSite
+    let k := fixtureLastSite
+    let b := toomChildRoleLayout layout i
+    let h := flatFirstChildCutoffHold hk layout (nextBank layout) older ()
+    let cx := true::false::true::List.replicate 15 false
+    let cy := true::List.replicate 17 false
+    let rr := List.replicate 9 false
+    let extent : WordHead := ⟨[],List.replicate 36 false⟩
+    let p := flatFreshChildNestedBank b h cx cy rr extent
+    let x := true::false::true::List.replicate 14 false
+    let z := true::false::true::List.replicate 31 false
+    let q := flatBaseAfterPopPorts b p x 16
+    let q₂ := flatInterpolationReturnPorts b j q x 16
+    let q₃ := flatInterpolationReturnPorts b k q₂ x 16
+    ∃ (before : FlatScheduledChildTrace) (previous : FlatScheduledBaseTrace)
+      (last : FlatScheduledChildTrace) (finished : FlatScheduledBaseTrace) (m : Nat) (o : FlatInterpolationFirstBits),
+      FlatScheduledBaseCycleReceipt () (()::marked) b j q h.stack x 16 before previous ∧
+      FlatScheduledChildReceipt () (()::marked) b k q₂ h.stack previous.parent last ∧
+      FlatScheduledBaseCycleReceipt () (()::marked) b k q₂ h.stack x 16 last finished ∧
+      flatScheduledChildChooseRef () (()::marked) b k q₂ h.stack =
+        flatScheduledBaseNextRef () (()::marked) b j q h.stack x 16 ∧
+      FlatInterpolationEntryReceipt () (()::marked) b q₃ h.stack finished.parent m o ∧
+      flatScheduledBaseNextRef () (()::marked) b k q₂ h.stack x 16 =
+        flatInterpolationTerminalRef () (()::marked) b q₃ h.stack ∧
+      WordBitView (finished.parent.bank (b (toomRolePoint i 2))) ⟨[],z⟩ ∧
+      WordBitView (o.board.bank (b (toomRolePoint j 2))) ⟨[],z⟩ ∧
+      WordBitView (o.board.bank (b (toomRolePoint k 2))) ⟨[],z⟩ ∧
+      WordBitView (flatInterpolationFirstRead o).ports.sample ⟨[true],z.tail⟩ ∧
+      o.board.layout=b ∧
+      ContinuationBitView (toomContinuationCodec 2) o.board.stack h.stack ∧
+      ContinuationBitView toomDepthBitCodec o.board.depth (()::marked) := by
+  intro i j k b h cx cy rr extent p x z q q₂ q₃
+  obtain ⟨origin,before,previous,above,between,S,Arc,T,PopN,PC,RC,Res,J,Layout,P₀,P₁,Same,Len,Val,Outer,Depth⟩ :=
+    sameBankNestedSecondChildReturnWidth19
+  clear S Arc PopN PC RC Res J Layout Same Len Val Outer Depth
+  have R₀ : ∀ u, (p u).past=[] := flatBaseNestedBankRewound b h cx cy rr extent rfl rfl
+  have R₁ : ∀ u, (q u).past=[] := fixtureReplayedPortsRewound b p x 16 R₀
+  have R₂ : ∀ u, (q₂ u).past=[] := flatInterpolationReturnPortsRewound b j q x 16 R₁
+  obtain ⟨last,C⟩ := mountedToomFlatScheduledChild () (()::marked) b k q₂ h.stack previous.parent
+    T.pop.layout T.pop.restored T.pop.older T.pop.depth R₂
+  let b₂ := toomChildRoleLayout b k
+  let rwds := flatBaseReturnedRaw x 16
+  have Raw (rail : Fin 3) : routeToomRaw b₂ q₂ rail=fixtureFinalRaw rail := by
+    let u := b (toomRolePoint k rail)
+    have N₁ := toomRoleInactiveUnchanged b j q rwds u (fixtureSiteSeparate b k j (by decide) rail)
+    have N₀ := toomRoleInactiveUnchanged b i p rwds u (fixtureSiteSeparate b k i (by decide) rail)
+    change q₂ u=q u at N₁
+    change q u=p u at N₀
+    rw [show routeToomRaw b₂ q₂ rail=q₂ u from routeToomActualSite b q₂ k rail,N₁,N₀]
+    have Nom : p u=flatFreshChildNestedBank fixtureIdentity h cx cy rr extent (toomRolePoint k rail) := by
+      simp only [p,u,flatFreshChildNestedBank,flatFirstChildPhysical,Equiv.symm_apply_apply,
+        fixtureIdentity,Equiv.refl_symm,Equiv.refl_apply]
+    rw [Nom]
+    exact fixtureLastNominalProducts h rail
+  have W₀ : flatScheduledChildSource b k q₂=x := congrArg WordHead.rest (Raw 0)
+  have L : last.out.phase=.issued true := by
+    have H := C.cutoffPhase
+    change last.out.phase=.issued (decide ((flatScheduledChildSource b k q₂).length ≤ toomRecursiveCutoff 2)) at H
+    rw [W₀] at H
+    exact H
+  have B (rail : Fin 3) : WordBitView (last.out.bank (last.out.layout (.inl rail))) (fixtureFinalRaw rail) := by
+    have H := fixtureScheduledRawPhysical () (()::marked) b k q₂ h.stack previous.parent last C rail rfl
+      (R₂ (b₂ (.inl 0)))
+    rw [Raw rail] at H
+    exact H
+  obtain ⟨finished,F⟩ := mountedToomFlatScheduledBaseCycle () (()::marked) b k q₂ h.stack previous.parent
+    last C x 16 L (B 0) (B 1) (B 2) R₂
+  obtain ⟨m,o,I,Enter,Handoff,Older,DepthView⟩ := mountedToomFlatAfterLastChildInterpolation F.pop (by decide)
+  have Product : flatBaseCopyProduct x 16=z := by decide
+  have Word0 : q₃ (b (toomRolePoint i 2))=⟨[],z⟩ := by
+    let u := b (toomRolePoint i 2)
+    have A := toomRoleInactiveUnchanged b k q₂ rwds u (fixtureSiteSeparate b i k (by decide) 2)
+    have B := toomRoleInactiveUnchanged b j q rwds u (fixtureSiteSeparate b i j (by decide) 2)
+    have D := toomRoleReattached b p i rwds 2
+    change q₃ u=q₂ u at A
+    change q₂ u=q u at B
+    change q u=⟨[],flatBaseCopyProduct x 16⟩ at D
+    exact A.trans (B.trans (D.trans (congrArg (WordHead.mk []) Product)))
+  have P₀' : WordBitView (finished.parent.bank (b (toomRolePoint i 2))) ⟨[],z⟩ :=
+    (congrArg (WordBitView (finished.parent.bank (b (toomRolePoint i 2)))) Word0).mp
+      (F.pop.restored (b (toomRolePoint i 2)))
+  have P₁' : WordBitView (finished.parent.bank (b (toomRolePoint j 2))) ⟨[],z⟩ := by
+    let u := b (toomRolePoint j 2)
+    have A := toomRoleInactiveUnchanged b k q₂ rwds u (fixtureSiteSeparate b j k (by decide) 2)
+    have D := toomRoleReattached b q j rwds 2
+    change q₃ u=q₂ u at A
+    change q₂ u=⟨[],flatBaseCopyProduct x 16⟩ at D
+    have H := F.pop.restored u
+    change WordBitView (finished.parent.bank u) (q₃ u) at H
+    rw [A,D,Product] at H
+    exact H
+  have P₂' : WordBitView (finished.parent.bank (b (toomRolePoint k 2))) ⟨[],z⟩ := by
+    have H := F.pop.rawWords 2
+    change WordBitView _ ⟨[],flatBaseCopyProduct x 16⟩ at H
+    rw [Product] at H
+    exact H
+  have Side (v : Fin (toomRoleLoanCount 2)) (N : 9 ≤ v.val) : q₃ (b (.inr v))=p (b (.inr v)) := by
+    let u := b (.inr v)
+    have A := toomRoleInactiveUnchanged b k q₂ rwds u (fun r => fixtureInterpolationSideSeparate b k r v N)
+    have B := toomRoleInactiveUnchanged b j q rwds u (fun r => fixtureInterpolationSideSeparate b j r v N)
+    have D := toomRoleInactiveUnchanged b i p rwds u (fun r => fixtureInterpolationSideSeparate b i r v N)
+    exact A.trans (B.trans D)
+  let aWidth := flatFanIngressAnchor 2 rr.length
+  have RA : (flatInterpolationFirstRef b q₃).accumulator = ⟨[],false::List.replicate (aWidth-1) false⟩ := by
+    have H := (flatInterpolationFirstRefWords b q₃).1
+    change _ = q₃ (b (.inr ⟨15,by decide⟩)) at H
+    rw [H,Side ⟨15,by decide⟩ (by decide)]
+    change p (b (.inr ⟨15,by decide⟩)) = _
+    simp only [p,flatFreshChildNestedBank,flatFirstChildPhysical,Equiv.symm_apply_apply]
+    rfl
+  have RD : (flatInterpolationFirstRef b q₃).delay=⟨[],[]⟩ := by
+    have H := (flatInterpolationFirstRefWords b q₃).2.1
+    change _ = q₃ (b (.inr ⟨9,by decide⟩)) at H
+    rw [H,Side ⟨9,by decide⟩ (by decide)]
+    change p (b (.inr ⟨9,by decide⟩)) = _
+    simp only [p,flatFreshChildNestedBank,flatFirstChildPhysical,Equiv.symm_apply_apply]
+    rfl
+  have RS : (flatInterpolationFirstRef b q₃).sample=⟨[],z⟩ := by
+    have H := (flatInterpolationFirstRefWords b q₃).2.2
+    change _ = q₃ (b (toomRolePoint i 2)) at H
+    exact H.trans Word0
+  have Rf : flatInterpolationFirstRef b q₃ =
+      ⟨.scan (fixedCarryZero flatInterpolationFirstWeight),
+        ⟨[],false::List.replicate (aWidth-1) false⟩,⟨[],[]⟩,⟨[],z⟩⟩ := by
+    cases C : flatInterpolationFirstRef b q₃ with
+    | mk phase acc delay sample =>
+      have P : phase=.scan (fixedCarryZero flatInterpolationFirstWeight) :=
+        (congrArg SignedContributionState.phase C).symm
+      rw [C] at RA RD RS
+      change acc=_ at RA
+      change delay=_ at RD
+      change sample=_ at RS
+      rw [P,RA,RD,RS]
+  have March : WordBitView (flatInterpolationFirstRead o).ports.sample ⟨[true],z.tail⟩ :=
+    fixtureMovedSignedSample (List.replicate (aWidth-1) false) z.tail
+      (flatInterpolationFirstRead o) (flatInterpolationFirstRef b q₃) Rf I.firstView
+  have KeepSample (v : Fin (toomPointCount 2)) (D : v.val ≠ 0) :
+      o.board.bank (b (toomRolePoint v 2))=finished.parent.bank (b (toomRolePoint v 2)) := by
+    apply I.keep.other
+    · rw [F.pop.layout]
+      exact fun E => fixtureInterpolationSideSeparate b v 2 ⟨15,by decide⟩ (by decide) E.symm
+    · rw [F.pop.layout]
+      exact fun E => fixtureInterpolationSideSeparate b v 2 ⟨9,by decide⟩ (by decide) E.symm
+    · rw [F.pop.layout]
+      exact fixtureSiteSeparate b v flatInterpolationFirstSite D 2 2
+  refine ⟨before,previous,last,finished,m,o,T,C,F,rfl,I,Handoff,P₀',?_,?_,March,
+    I.keep.layout.trans F.pop.layout,Older,DepthView⟩
+  · rw [KeepSample j (by decide)]
+    exact P₁'
+  · rw [KeepSample k (by decide)]
+    exact P₂'
 
 end ToomFlatChildPrepFixture
