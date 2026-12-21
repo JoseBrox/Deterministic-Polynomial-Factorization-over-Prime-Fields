@@ -73,6 +73,8 @@ lake build +FactorizationAlgebra.MountedToomFlatLeftExitBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatLeftExitBitsSmoke.olean MountedToomFlatLeftExitBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRightFirstBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatRightFirstBitsSmoke.olean MountedToomFlatRightFirstBitsSmoke.lean
+lake build +FactorizationAlgebra.MountedToomFlatRightSecondBits
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatRightSecondBitsSmoke.olean MountedToomFlatRightSecondBitsSmoke.lean
 lake build +FactorizationAlgebra.ConductorCalibrationWitness
 lake lean ConductorCalibrationWitnessSmoke.lean -- -t0 -DwarningAsError=true
 lake build +FactorizationAlgebra.ConductorAffineRadicand
@@ -94,6 +96,9 @@ lake lean ConductorActualCompositumReplay.lean -- -t0 -DwarningAsError=true
 # Closed kernel checks of the actual CM fields and carried conjugation.
 lake build +FactorizationAlgebra.ConductorActualCM
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorActualCMKernelFixture.olean ConductorActualCMKernelFixture.lean
+# Closed kernel checks at the actual supported oriented conductor prime.
+lake build +FactorizationAlgebra.ConductorActualUnramified
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorActualUnramifiedKernelFixture.olean ConductorActualUnramifiedKernelFixture.lean
 lake build +FactorizationAlgebra.ConductorAnnularError
 lake env lean -t0 -DwarningAsError=true ConductorAnnularErrorSmoke.lean
 lake env lean -t0 -DwarningAsError=true --run FirstMarkLaurentEnvelopeSmoke.lean
@@ -101,6 +106,8 @@ lake env lean -t0 -DwarningAsError=true --run FirstMarkLaurentEnvelopeSmoke.lean
 lake lean ConductorCompactSupportSmoke.lean -- -t0 -DwarningAsError=true
 # Closed kernel equalities against the actual represented conductor producers.
 lake env lean -t0 -DwarningAsError=true ConductorPrimaryProductKernelFixture.lean
+lake build +FactorizationAlgebra.ConductorRayComplement
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorRayComplementSparseKernelFixture.olean ConductorRayComplementSparseKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true ConductorHilbertMomentKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true ConductorHilbertCallerKernelFixture.lean
 lake build +FactorizationAlgebra.ConductorClassCharacter
