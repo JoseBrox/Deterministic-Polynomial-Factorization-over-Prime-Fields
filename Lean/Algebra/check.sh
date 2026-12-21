@@ -98,6 +98,8 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonCe
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonCellSingletonF43.olean RetainedNewtonCellSingletonF43.lean
 # Kernel-replay the F43 degree-two complement child, rejected singleton request, and relative projection.
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonCellUniformF43.olean RetainedNewtonCellUniformF43.lean
+# Kernel-replay the F23 nonuniform masked count and first native split at level zero.
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonCellNativeCountF23.olean RetainedNewtonCellNativeCountF23.lean
 lake build +FactorizationAlgebra.RetainedTaggedNativeFixture
 # Kernel-replay the genuine reached F5 early tag and F7 regular input boundary.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedTaggedNativeFixture.lean

@@ -108,6 +108,7 @@ public import FactorizationAlgebra.RetainedNewtonCellProjection
 public import FactorizationAlgebra.RetainedNewtonCellCount
 public import FactorizationAlgebra.RetainedNewtonCellSingleton
 public import FactorizationAlgebra.RetainedNewtonCellUniform
+public import FactorizationAlgebra.RetainedNewtonCellNativeCount
 import FactorizationAlgebra.ThresholdBlocks
 import FactorizationAlgebra.BranchStripY
 import FactorizationAlgebra.ThresholdPowers
