@@ -118,6 +118,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorOriente
 # Kernel checks on the cubic cyclotomic different and an actual prime above 3.
 lake build +FactorizationAlgebra.ConductorCyclotomicDifferent
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorCyclotomicDifferentKernelFixture.olean ConductorCyclotomicDifferentKernelFixture.lean
+# Kernel checks on proof-only normalization at both actual p17 input orientations.
+lake build +FactorizationAlgebra.ConductorRadicandNormalization
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorRadicandNormalizationKernelFixture.olean ConductorRadicandNormalizationKernelFixture.lean
 lake build +FactorizationAlgebra.ConductorAnnularError
 lake env lean -t0 -DwarningAsError=true ConductorAnnularErrorSmoke.lean
 lake env lean -t0 -DwarningAsError=true --run FirstMarkLaurentEnvelopeSmoke.lean
