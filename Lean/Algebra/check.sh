@@ -66,6 +66,8 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedEarlyDen
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedIssuedEarlyDenominatorF7.olean RetainedIssuedEarlyDenominatorF7.lean
 # Kernel-replay a supplied larger F7 chart: the original split passes and a padding-only split fails.
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedPaddedMaskRestrictionF7.olean RetainedPaddedMaskRestrictionF7.lean
+# Replay the actual F11 tournament cell, its varying reduction, and the proper child projection.
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedVaryingCellF11.olean RetainedVaryingCellF11.lean
 lake build +FactorizationAlgebra.RetainedTaggedNativeFixture
 # Kernel-replay the genuine reached F5 early tag and F7 regular input boundary.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedTaggedNativeFixture.lean
@@ -93,6 +95,9 @@ lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstRounde
 lake build +FactorizationAlgebra.RetainedFirstRoundedColengthF7
 # Kernel-replay the actual first-issued F7 unit's returned pivot count as colength.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstRoundedColengthF7.lean
+lake build +FactorizationAlgebra.RetainedWeightedAffineColengthF7
+# Replay the weighted affine degree on the same issued F7 pivot count.
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedWeightedAffineColengthF7.lean
 lake build +FactorizationAlgebra.MountedToomFlatCutoffBits
 lake env lean -t0 -DwarningAsError=true MountedToomFlatCutoffBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRawLeftBits

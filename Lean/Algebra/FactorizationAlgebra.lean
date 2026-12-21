@@ -52,6 +52,7 @@ import FactorizationAlgebra.CyclicCoverNormalizationJoin
 import FactorizationAlgebra.S2InvariantDivisor
 import FactorizationAlgebra.S2SignFixture
 import FactorizationAlgebra.NestedMonicRuntime
+public import FactorizationAlgebra.RetainedVaryingCell
 import FactorizationAlgebra.PrincipalCircuit
 import FactorizationAlgebra.CyclicCoverLeadingResidue
 import FactorizationAlgebra.SharedCMWitness
@@ -216,6 +217,7 @@ public import FactorizationAlgebra.RetainedDenseNormWidthCaller
 public import FactorizationAlgebra.RetainedFirstRoundedReadback
 public import FactorizationAlgebra.RetainedFirstRoundedKernelLift
 public import FactorizationAlgebra.RetainedFirstRoundedColength
+public import FactorizationAlgebra.RetainedWeightedAffineColength
 public import FactorizationAlgebra.RetainedNativeListedMasks
 public import FactorizationAlgebra.RetainedNativeListedS2
 public import FactorizationAlgebra.RetainedQuotientOrderMasks
