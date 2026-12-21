@@ -122,6 +122,8 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonCe
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonHistoryEvalF43.olean RetainedNewtonHistoryEvalF43.lean
 # Kernel-replay exact no-change on all three F43 live atoms for the actual historical product task.
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonHistoryAtomF43.olean RetainedNewtonHistoryAtomF43.lean
+# Kernel-replay exact F43 queue head consumption and the untouched next product task.
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonHistoryStepF43.olean RetainedNewtonHistoryStepF43.lean
 lake build +FactorizationAlgebra.RetainedTaggedNativeFixture
 # Kernel-replay the genuine reached F5 early tag and F7 regular input boundary.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedTaggedNativeFixture.lean
@@ -176,6 +178,9 @@ lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedCubicHasseT
 lake build +FactorizationAlgebra.RetainedCubicBranchTemplateF7
 # Kernel-replay all guarded root-free branch template slots on the same first-issued F7 unit.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedCubicBranchTemplateF7.lean
+lake build +FactorizationAlgebra.RetainedFirstRoundedCubicCRTF7
+# Kernel-replay the conditional CRT on the same first-issued F7 unit plus independent scalar admission controls.
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstRoundedCubicCRTF7.lean
 lake build +FactorizationAlgebra.MountedToomFlatCutoffBits
 lake env lean -t0 -DwarningAsError=true MountedToomFlatCutoffBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRawLeftBits
