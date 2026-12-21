@@ -1,25 +1,7 @@
 import FactorizationAlgebra.MountedToomFlatRecursion
+import PrimeFieldFactorization.OccupiedWordBits
 
 namespace PrimeFieldTapeLedger.ReducedAddTape
-
-/-- Zipper for a standard two-way bit tape, blank bit `false`.
-The two lists are physical half-tapes, not finite-control fields. -/
-structure ContinuationBitTape where
-  left : List Bool
-  current : Bool
-  right : List Bool
-
-inductive ContinuationBitMove where
-  | left
-  | stay
-  | right
-
-/-- One write at the scanned cell and one head step per tape. -/
-def continuationBitStep (t : ContinuationBitTape) (write : Bool) :
-    ContinuationBitMove → ContinuationBitTape
-  | .left => ⟨t.left.tail,t.left.headD false,write::t.right⟩
-  | .stay => ⟨t.left,write,t.right⟩
-  | .right => ⟨write::t.left,t.right.headD false,t.right.tail⟩
 
 structure ContinuationColumnCodec (A I : Type) where
   encode : A → I → Bool
