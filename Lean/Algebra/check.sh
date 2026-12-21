@@ -114,6 +114,7 @@ lake build +FactorizationAlgebra.MountedToomFlatBaseSeedBits
 lake build +FactorizationAlgebra.MountedToomFlatBaseFirstRowBits
 lake build +FactorizationAlgebra.MountedToomFlatBaseDelayBits
 lake build +FactorizationAlgebra.MountedToomFlatBaseZeroRowsBits
+lake build +FactorizationAlgebra.MountedToomFlatBaseCopyBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatChildPrepBitsSmoke.olean MountedToomFlatChildPrepBitsSmoke.lean
 lake build +FactorizationAlgebra.ConductorCalibrationWitness
 lake lean ConductorCalibrationWitnessSmoke.lean -- -t0 -DwarningAsError=true

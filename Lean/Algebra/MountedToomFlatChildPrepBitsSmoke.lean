@@ -1,4 +1,4 @@
-import FactorizationAlgebra.MountedToomFlatBaseZeroRowsBits
+import FactorizationAlgebra.MountedToomFlatBaseCopyBits
 
 open PrimeFieldTapeLedger PrimeFieldTapeLedger.ReducedAddTape
 
@@ -1740,5 +1740,68 @@ theorem sameBankNestedBaseZeroRowsWidth19 :
     Ready,RightZeros,Aux,Cost,PrepRef,LR,RR,NR,RL,NL,Stall,Cap,Cut,Base,Lw,Rw,Pw,Old,Depth,Row,B₁,R₁,
     AV,RY,DV,OV,RS,RD,Z,rfl,rfl,Z.words.left,Z.words.right,AC,Z.words.ruler,Z.words.delay,Z.outputBlank,
     Z.keep.layout.trans Row.keepLayout,Z.keep.stack.trans RS,Z.keep.depth.trans RD⟩
+
+
+set_option maxHeartbeats 1800000 in
+set_option maxRecDepth 8192 in
+/-- Actual selected nested operands 5 and 1 retain both archived frames.
+The original blank physical product pair is written and rewound to 34
+occupied digits representing 5. The program stops before the first erase. -/
+theorem sameBankNestedBaseCopyWidth19 :
+    let i := flatOperandFirstPoint hk
+    let b := toomChildRoleLayout layout i
+    let h := flatFirstChildCutoffHold hk layout (nextBank layout) older ()
+    let cx := true::false::true::List.replicate 15 false
+    let cy := true::List.replicate 17 false
+    let rr := List.replicate 9 false
+    let extent : WordHead := ⟨[],List.replicate 36 false⟩
+    let hh := flatFreshChildNestedCutoff b h cx cy rr extent
+    let x := true::false::true::List.replicate 14 false
+    let z := true::false::true::List.replicate 31 false
+    ∃ (rp : FlatFreshChildRightTrace) (t : FlatFreshChildNestedBaseTrace)
+      (row : FlatBaseFirstRowTrace) (copy landed : FlatBaseBitBank),
+      FlatFreshChildNestedBaseReceipt h (()::marked) cx cy rr extent rp.ready t ∧
+      FlatBaseFirstRowReceipt hh (()::()::marked) x (List.replicate 16 false) t.out row ∧
+      FlatBaseZeroRowsCopyReceipt hh (()::()::marked) x 16 row.after copy ∧
+      FlatBaseCopyReceipt hh (()::()::marked) x 16 copy landed ∧
+      execute flatBaseCopyBitTick 106 ⟨.copy,copy⟩=(⟨.wipe,landed⟩,[]) ∧
+      flatBaseCopyPhysicalTicks 17 16=106 ∧ flatBaseCopyReferenceBudget 17 16=71 ∧
+      WordBitView (copy.bank (copy.layout (.inl 2))) ⟨[],[]⟩ ∧
+      WordBitView (landed.bank (landed.layout (.inl 2))) ⟨[],z⟩ ∧
+      z.length=34 ∧ represented id z=5 ∧
+      (flatBaseCell landed 2 false).right.take 2=[true,true] ∧
+      (flatBaseCell landed 2 true).right.take 2=[false,true] ∧
+      WordBitView (flatBaseCell landed 3) ⟨z.reverse,[false]⟩ ∧
+      WordBitView (flatBaseCell landed 4) ⟨[],List.replicate 34 true⟩ ∧
+      WordBitView (flatBaseCell landed 5) ⟨[],List.replicate 17 true⟩ ∧
+      WordBitView (flatBaseCell landed 0) ⟨[],x⟩ ∧
+      WordBitView (flatBaseCell landed 1) ⟨List.replicate 16 false++[true],[]⟩ ∧
+      landed.layout=t.out.layout ∧ landed.stack=t.saved.stack ∧ landed.depth=t.depth ∧
+      ContinuationBitView (toomContinuationCodec 2) landed.stack hh.stack ∧
+      ContinuationBitView toomDepthBitCodec landed.depth (()::()::marked) := by
+  intro i b h cx cy rr extent hh x z
+  obtain ⟨ready,saved,d,n,child,left,mid,tailIn,tail,m,fan,fanOut,winIn,winOut,issued,lp,rp,t,row,copy,
+    Whole,Save,CRun,Phase,X0,X1,Enter,Same,LeftScan,TailIn,TailBank,TailCap,TailRun,FanIn,FanBank,FanRun,
+    WindowIn,WindowBank,WindowRun,Issue,Active,Board,Rate,Sample,PL,PS,PD,Output,RawOut,Right,Source,Ruler,
+    Ready,RightZeros,Aux,Cost,PrepRef,LR,RR,NR,RL,NL,Stall,Cap,Cut,Base,Lw,Rw,Pw,Old,Depth,Row,B₁,R₁,
+    AV,RY,DV,OV,RS,RD,Z,B₂,R₂,XL,YL,AL,GL,DL,Blank,Layout,Stack,Dep⟩ := sameBankNestedBaseZeroRowsWidth19
+  obtain ⟨o,W⟩ := mountedToomFlatBaseCopyWipe hh (()::()::marked) x 16 row.after copy Z
+  have P : flatBaseCopyProduct x 16 = z := by decide
+  have Out := W.product
+  rw [P] at Out
+  have Acc := W.accumulator
+  rw [P] at Acc
+  have M := mixedSnapshot _ _ Out
+  have KeepStack : o.stack=t.saved.stack := W.keep.stack.trans Stack
+  have KeepDepth : o.depth=t.depth := W.keep.depth.trans Dep
+  have K := NR.stack
+  dsimp only at K
+  rw [RL] at K
+  refine ⟨rp,t,row,copy,o,NR,Row,Z,W,W.physical,rfl,rfl,Blank,Out,rfl,by decide,
+    M.2.2.1,M.2.2.2,Acc,W.ruler,W.delay,W.left,W.right,W.keep.layout.trans Layout,KeepStack,KeepDepth,?_,?_⟩
+  · rw [KeepStack,← NR.sameStack]
+    exact K
+  · rw [KeepDepth,← NR.sameDepth]
+    exact Depth
 
 end ToomFlatChildPrepFixture
