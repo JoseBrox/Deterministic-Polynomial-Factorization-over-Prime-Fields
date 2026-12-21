@@ -1,4 +1,4 @@
-import FactorizationAlgebra.MountedToomFlatNonleafReclaimBits
+import FactorizationAlgebra.MountedToomFlatNonleafPopBits
 
 open PrimeFieldTapeLedger PrimeFieldTapeLedger.ReducedAddTape
 
@@ -3296,5 +3296,140 @@ theorem sameBankNestedReclaimAdmissionWidth19 :
   exact ⟨shifted,ready,shiftedNum,tail,norm,done,Rec,NormBit,NView,D,
     fixtureTransportFirstPass (fun r => ContinuationBitView (toomContinuationCodec 2) r h.stack) D.stack OlderNorm,
     fixtureTransportFirstPass (fun r => ContinuationBitView toomDepthBitCodec r (()::marked)) D.depth DepthNorm⟩
+
+private theorem fixtureOriginalParentRewound (a : ToomRoleLayout 2) (u : ToomGlobalRole 2) :
+    (nextBank a u).past=[] := by
+  have E : u=a (a.symm u) := (a.apply_symm_apply u).symm
+  rw [E]
+  simp only [nextBank,flatFirstChildPhysical,Equiv.symm_apply_apply]
+  cases a.symm u with
+  | inl v => fin_cases v <;> rfl
+  | inr v => fin_cases v <;> rfl
+
+private theorem fixtureOuterRawUnaffected (a : ToomRoleLayout 2) (i : Fin (toomPointCount 2))
+    (p : ToomPhysicalPorts 2) (raw : Fin 3 → WordHead) (r : Fin 3) :
+    routeToomPhysical (toomChildRoleLayout a i) raw (routeToomLoans (toomChildRoleLayout a i) p) (a (.inl r)) = p (a (.inl r)) := by
+  let b := toomChildRoleLayout a i
+  have P (j : Fin 3) : b (.inl j)=a (toomRolePoint i j) := by simp [b,toomChildRoleLayout,toomRoleSelected]
+  change routeToomPhysical b raw (routeToomLoans b p) (a (.inl r)) = _
+  cases E : b.symm (a (.inl r)) with
+  | inl j =>
+    have Y := congrArg b E
+    rw [b.apply_symm_apply,P j] at Y
+    have X : (Sum.inl r : ToomGlobalRole 2)=toomRolePoint i j := a.injective Y
+    cases X
+  | inr j =>
+    have Y := congrArg b E
+    rw [b.apply_symm_apply] at Y
+    rw [routeToomPhysical,E,Sum.elim_inr,routeToomLoans,← Y]
+
+private theorem fixtureOuterRawLeft (a : ToomRoleLayout 2) : nextBank a (a (.inl 0))=⟨[],xs⟩ := by
+  simp only [nextBank,flatFirstChildPhysical,Equiv.symm_apply_apply]
+  rfl
+
+private theorem fixtureOuterRawRight (a : ToomRoleLayout 2) : nextBank a (a (.inl 1))=⟨[],ys⟩ := by
+  simp only [nextBank,flatFirstChildPhysical,Equiv.symm_apply_apply]
+  rfl
+
+private theorem fixtureOuterPopTransport (cp : ToomPhysicalPorts 2) (product : List Bool)
+    (before done : FlatBaseBitBank)
+    (C : FlatReclaimReceipt () (()::marked) (toomChildRoleLayout layout (flatOperandFirstPoint hk)) cp
+      (toomRoleImage layout (flatOperandFirstPoint hk) (nextBank layout) older) (List.replicate 36 false) product 74 before done)
+    (Frame : ContinuationBitView (toomContinuationCodec 2) done.stack (toomRoleImage layout (flatOperandFirstPoint hk) (nextBank layout) older))
+    (Depth : ContinuationBitView toomDepthBitCodec done.depth (()::marked)) :
+    ∃ (d : Unit → ContinuationBitTape) (scan : FlatBasePopFrame) (parent : FlatBaseBitBank),
+      FlatNonleafPopReceipt () marked layout (flatOperandFirstPoint hk) (nextBank layout) older cp product done d scan parent ∧
+      flatScheduledBasePopTicks layout (flatOperandFirstPoint hk) (nextBank layout)=568 ∧
+      2+1+wordFrameBitReceipt (flatScheduledBasePopTicks layout (flatOperandFirstPoint hk) (nextBank layout))
+        (flatScheduledBasePopInput layout (flatOperandFirstPoint hk) (nextBank layout) older)+2 ≤ 1141 ∧
+      ChargedSegment (toomFlatTick hk) (flatReclaimReturnedRef () (()::marked) (toomChildRoleLayout layout (flatOperandFirstPoint hk)) cp (toomRoleImage layout (flatOperandFirstPoint hk) (nextBank layout) older) product)
+        (flatMountedParentNextRef () marked layout (flatOperandFirstPoint hk) (nextBank layout) older (flatNonleafReturnedRaw (toomChildRoleLayout layout (flatOperandFirstPoint hk)) cp product)) [] 572 ∧
+      execute flatBaseResumeBitTick 2 (.readTag d scan)=(.choose 1 parent,[]) ∧
+      parent.layout=layout ∧
+      parent.bank (layout (toomRolePoint (flatOperandFirstPoint hk) 2))=done.bank ((toomChildRoleLayout layout (flatOperandFirstPoint hk)) (.inl 2)) ∧
+      WordBitView (parent.bank (layout (toomRolePoint (flatOperandFirstPoint hk) 2))) ⟨[],product⟩ ∧
+      WordBitView (parent.bank (layout (.inl 0))) ⟨[],xs⟩ ∧
+      WordBitView (parent.bank (layout (.inl 1))) ⟨[],ys⟩ ∧
+      ContinuationBitView (toomContinuationCodec 2) parent.stack older ∧
+      ContinuationBitView toomDepthBitCodec parent.depth marked := by
+  let i := flatOperandFirstPoint hk
+  have OrigStack : ContinuationBitView (toomContinuationCodec 2) before.stack
+      (toomRoleImage layout i (nextBank layout) older) :=
+    fixtureTransportFirstPass (fun r => ContinuationBitView (toomContinuationCodec 2) r
+      (toomRoleImage layout i (nextBank layout) older)) C.stack.symm Frame
+  have OrigDepth : ContinuationBitView toomDepthBitCodec before.depth (()::marked) :=
+    fixtureTransportFirstPass (fun r => ContinuationBitView toomDepthBitCodec r (()::marked)) C.depth.symm Depth
+  obtain ⟨d,scan,parent,P⟩ := mountedToomFlatNonleafPop layout i (nextBank layout) older C OrigStack OrigDepth
+    (fixtureOriginalParentRewound layout)
+  have Tick : flatScheduledBasePopTicks layout i (nextBank layout)=568 := by
+    have H : flatFirstChildFrameRefTicks hk layout (nextBank layout)=569 := rfl
+    change flatScheduledBasePopTicks layout i (nextBank layout)+1=569 at H
+    omega
+  have Bound := P.physicalBound
+  unfold flatScheduledBasePopPhysicalBudget at Bound
+  rw [Tick] at Bound
+  have Ref := P.reference
+  unfold flatScheduledBasePopReferenceBudget at Ref
+  rw [Tick] at Ref
+  have RawLeft : WordBitView (parent.bank (layout (.inl 0))) ⟨[],xs⟩ := by
+    have W := P.restored (layout (.inl 0))
+    rw [fixtureOuterRawUnaffected] at W
+    exact fixtureTransportFirstPass (WordBitView (parent.bank (layout (.inl 0))))
+      (fixtureOuterRawLeft layout).symm W
+  have RawRight : WordBitView (parent.bank (layout (.inl 1))) ⟨[],ys⟩ := by
+    have W := P.restored (layout (.inl 1))
+    rw [fixtureOuterRawUnaffected] at W
+    exact fixtureTransportFirstPass (WordBitView (parent.bank (layout (.inl 1))))
+      (fixtureOuterRawRight layout).symm W
+  have HoldOut := P.rawSame 2
+  rw [C.layout] at HoldOut
+  refine ⟨d,scan,parent,P,Tick,Bound,Ref,P.resume,P.layout,HoldOut,?_,RawLeft,RawRight,P.older,P.depth⟩
+  exact P.rawWords 2
+
+
+set_option maxHeartbeats 2400000 in
+set_option maxRecDepth 8192 in
+/-- The reclaimed nonleaf really returns to its former width-19
+caller on the same board. Exactly one marker is removed, the existing
+parent tag is read, and the original literal product is now in the
+parent's site-zero slot before the actual sibling-one choice. -/
+theorem sameBankNestedNonleafPopWidth19 :
+    let i := flatOperandFirstPoint hk
+    let j := flatBaseNextSiblingSite
+    let k := fixtureLastSite
+    let b := toomChildRoleLayout layout i
+    let h := flatFirstChildCutoffHold hk layout (nextBank layout) older ()
+    let cx := true::false::true::List.replicate 15 false
+    let cy := true::List.replicate 17 false
+    let rr := List.replicate 9 false
+    let extent : WordHead := ⟨[],List.replicate 36 false⟩
+    let p := flatFreshChildNestedBank b h cx cy rr extent
+    let x := true::false::true::List.replicate 14 false
+    let q := flatBaseAfterPopPorts b p x 16
+    let q₂ := flatInterpolationReturnPorts b j q x 16
+    let q₃ := flatInterpolationReturnPorts b k q₂ x 16
+    let product := true::false::true::List.replicate 33 false
+    ∃ (norm : FlatNormalizeState) (done : FlatBaseBitBank) (d : Unit → ContinuationBitTape)
+      (scan : FlatBasePopFrame) (parent : FlatBaseBitBank),
+      FlatReclaimReceipt () (()::marked) b q₃ h.stack (List.replicate 36 false) product 74 norm.board done ∧
+      FlatNonleafPopReceipt () marked layout i (nextBank layout) older q₃ product done d scan parent ∧
+      flatScheduledBasePopTicks layout i (nextBank layout)=568 ∧
+      2+1+wordFrameBitReceipt (flatScheduledBasePopTicks layout i (nextBank layout))
+        (flatScheduledBasePopInput layout i (nextBank layout) older)+2 ≤ 1141 ∧
+      ChargedSegment (toomFlatTick hk) (flatReclaimReturnedRef () (()::marked) b q₃ h.stack product)
+        (flatMountedParentNextRef () marked layout i (nextBank layout) older (flatNonleafReturnedRaw b q₃ product)) [] 572 ∧
+      execute flatBaseResumeBitTick 2 (.readTag d scan)=(.choose 1 parent,[]) ∧
+      parent.layout=layout ∧
+      parent.bank (layout (toomRolePoint i 2))=done.bank (b (.inl 2)) ∧
+      WordBitView (parent.bank (layout (toomRolePoint i 2))) ⟨[],product⟩ ∧
+      WordBitView (parent.bank (layout (.inl 0))) ⟨[],xs⟩ ∧
+      WordBitView (parent.bank (layout (.inl 1))) ⟨[],ys⟩ ∧
+      ContinuationBitView (toomContinuationCodec 2) parent.stack older ∧
+      ContinuationBitView toomDepthBitCodec parent.depth marked := by
+  intro i j k b h cx cy rr extent p x q q₂ q₃ product
+  obtain ⟨shifted,ready,shiftedNum,tail,norm,done,D,NormBit,NView,Reclaim,Frame,Depth⟩ :=
+    sameBankNestedReclaimAdmissionWidth19
+  obtain ⟨d,scan,parent,Check⟩ := fixtureOuterPopTransport q₃ product norm.board done Reclaim Frame Depth
+  exact ⟨norm,done,d,scan,parent,Reclaim,Check⟩
 
 end ToomFlatChildPrepFixture
