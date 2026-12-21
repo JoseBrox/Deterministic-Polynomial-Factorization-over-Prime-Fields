@@ -1,4 +1,4 @@
-import FactorizationAlgebra.MountedToomFlatScheduledChildBits
+import FactorizationAlgebra.MountedToomFlatScheduledBaseBits
 
 open PrimeFieldTapeLedger PrimeFieldTapeLedger.ReducedAddTape
 
@@ -2083,5 +2083,98 @@ theorem sameBankNestedSecondChildWidth19 :
   · have H := V 2
     rw [ite_eq_right (by decide : (2 : Fin 3)≠0),B₂] at H
     exact H
+
+
+private theorem fixtureReplayedPortsRewound (a : ToomRoleLayout 2) (p : ToomPhysicalPorts 2)
+    (x : List Bool) (remaining : Nat) (R : ∀ u, (p u).past=[]) :
+    ∀ u, (flatBaseAfterPopPorts a p x remaining u).past=[] := by
+  let b₀ := toomChildRoleLayout a (flatOperandFirstPoint (by decide : 0 < 2))
+  intro u
+  change (routeToomPhysical b₀ (flatBaseReturnedRaw x remaining) (routeToomLoans b₀ p) u).past=[]
+  rw [routeToomPhysical]
+  cases b₀.symm u with
+  | inl v => fin_cases v <;> rfl
+  | inr v => exact R (b₀ (.inr v))
+
+set_option maxHeartbeats 2400000 in
+set_option maxRecDepth 8192 in
+/-- Site one multiplies its inherited 17-bit 5 and 1, restores the
+saved site-zero product and returns to the width-18 site-2 choice.
+The outer width-19 frame remains mounted. -/
+theorem sameBankNestedSecondChildReturnWidth19 :
+    let i := flatOperandFirstPoint hk
+    let j := flatBaseNextSiblingSite
+    let b := toomChildRoleLayout layout i
+    let h := flatFirstChildCutoffHold hk layout (nextBank layout) older ()
+    let cx := true::false::true::List.replicate 15 false
+    let cy := true::List.replicate 17 false
+    let rr := List.replicate 9 false
+    let extent : WordHead := ⟨[],List.replicate 36 false⟩
+    let p := flatFreshChildNestedBank b h cx cy rr extent
+    let x := true::false::true::List.replicate 14 false
+    let z := true::false::true::List.replicate 31 false
+    let q := flatBaseAfterPopPorts b p x 16
+    let tag : ToomRoleTag 2 := ⟨compactToomRoleLayout b,j⟩
+    ∃ (before : FlatBaseBitBank) (child : FlatScheduledChildTrace) (t : FlatScheduledBaseTrace)
+      (above between : ToomRoleStack 2),
+      FlatScheduledChildReceipt () (()::marked) b j q h.stack before child ∧
+      ContinuationBitView (toomContinuationCodec 2) child.out.stack
+        (above++z.map WordFrameCell.data++(WordFrameCell.port::between++WordFrameCell.frame tag::h.stack)) ∧
+      FlatScheduledBaseCycleReceipt () (()::marked) b j q h.stack x 16 child t ∧
+      flatScheduledBasePopTicks b j q=604 ∧
+      flatScheduledBaseCyclePhysicalBudget b j q 17 16=4528 ∧
+      flatScheduledBaseCycleReferenceBudget b j q 17 16=2422 ∧
+      execute flatBaseResumeBitTick 2 (.readTag t.depth t.scanner) =
+        (.choose (nextStackSite j) t.parent,[]) ∧ (nextStackSite j).val=2 ∧
+      t.parent.layout=b ∧
+      WordBitView (t.parent.bank (b (toomRolePoint i 2))) ⟨[],z⟩ ∧
+      WordBitView (t.parent.bank (b (toomRolePoint j 2))) ⟨[],z⟩ ∧
+      t.parent.bank (b (toomRolePoint j 2))=t.done.board.bank (t.done.board.layout (.inl 2)) ∧
+      z.length=34 ∧ represented id z=5 ∧
+      ContinuationBitView (toomContinuationCodec 2) t.parent.stack h.stack ∧
+      ContinuationBitView toomDepthBitCodec t.parent.depth (()::marked) := by
+  intro i j b h cx cy rr extent p x z q tag
+  obtain ⟨oldBase,row,copy,landed,done,d,scanned,parent,child,above,between,
+    AR,ZR,CR,WR,Pop,C,Select,Ref,FN,PF,FR,Base,Layout,XL,YL,PL,Old,Len,Val,Archive,D⟩ :=
+    sameBankNestedSecondChildWidth19
+  clear AR ZR CR WR Pop Select Ref PF FR Old D oldBase row copy landed done d scanned
+  have OriginalPorts : ∀ u, (p u).past=[] := flatBaseNestedBankRewound b h cx cy rr extent rfl rfl
+  have R : ∀ u, (q u).past=[] := fixtureReplayedPortsRewound b p x 16 OriginalPorts
+  have Lay : child.out.layout=toomChildRoleLayout b j := Layout
+  have X : WordBitView (child.out.bank (child.out.layout (.inl 0))) ⟨[],x⟩ :=
+    (congrArg (fun k : ToomRoleLayout 2 => WordBitView (child.out.bank (k (.inl 0))) ⟨[],x⟩) Lay).mpr XL
+  have Y : WordBitView (child.out.bank (child.out.layout (.inl 1))) ⟨[],flatBaseWipeRight 16⟩ :=
+    (congrArg (fun k : ToomRoleLayout 2 => WordBitView (child.out.bank (k (.inl 1))) ⟨[],flatBaseWipeRight 16⟩) Lay).mpr YL
+  have P : WordBitView (child.out.bank (child.out.layout (.inl 2))) ⟨[],[]⟩ :=
+    (congrArg (fun k : ToomRoleLayout 2 => WordBitView (child.out.bank (k (.inl 2))) ⟨[],[]⟩) Lay).mpr PL
+  obtain ⟨t,T⟩ := mountedToomFlatScheduledBaseCycle () (()::marked) b j q h.stack parent child C x 16 Base X Y P R
+  have M : flatScheduledBasePopTicks b j q=604 := by
+    have H : flatScheduledBasePopTicks b j q+1=flatScheduledChildFrameTicks b j q := rfl
+    rw [FN] at H
+    omega
+  have No (rail : Fin 3) : b (toomRolePoint i 2) ≠ b (toomRolePoint j rail) := by
+    intro E
+    have H := congrArg Fin.val (Sum.inr.inj (b.injective E))
+    change i.val+2*3=j.val+rail.val*3 at H
+    have I : i.val=0 := rfl
+    have J : j.val=1 := rfl
+    omega
+  have Product : flatBaseCopyProduct x 16=z := by decide
+  have FirstProduct : q (b (toomRolePoint i 2))=⟨[],z⟩ := by
+    have H := toomRoleReattached b p i (flatBaseReturnedRaw x 16) 2
+    change q (b (toomRolePoint i 2))=⟨[],flatBaseCopyProduct x 16⟩ at H
+    rw [Product] at H
+    exact H
+  have P₀ := flatScheduledBaseReturnInactive T.pop (b (toomRolePoint i 2)) No
+  rw [FirstProduct] at P₀
+  have P₁ := T.pop.rawWords 2
+  change WordBitView _ ⟨[],flatBaseCopyProduct x 16⟩ at P₁
+  rw [Product] at P₁
+  refine ⟨parent,child,t,above,between,C,Archive,T,M,?_,?_,T.pop.resume,rfl,T.pop.layout,P₀,P₁,
+    T.pop.rawSame 2,Len,Val,T.pop.older,T.pop.depth⟩
+  · rw [flatScheduledBaseCyclePhysicalBudget,flatScheduledBasePopPhysicalBudget,M]
+    rfl
+  · rw [flatScheduledBaseCycleReferenceBudget,flatScheduledBasePopReferenceBudget,M]
+    rfl
 
 end ToomFlatChildPrepFixture
