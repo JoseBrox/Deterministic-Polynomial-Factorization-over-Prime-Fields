@@ -185,12 +185,13 @@ def flatReadbackReturnReferenceBudget (a : ToomRoleLayout 2) (site : Fin (toomPo
     (saved : ToomPhysicalPorts 2) (W R E : Nat) : Nat :=
   9*(2*W+4)+3 + (4*W+2*R+8) + (E+2) + flatScheduledBasePopReferenceBudget a site saved + 3
 
-private theorem rrPopLift (a : ToomRoleLayout 2) (i : Fin (toomPointCount 2))
+/-- Same bounded sequence of bit transitions for either producer of
+an authenticated caller-return packet. -/
+theorem flatReadbackReturnPopRun (a : ToomRoleLayout 2) (i : Fin (toomPointCount 2))
     (p : ToomPhysicalPorts 2) (older : ToomRoleStack 2)
-    {B : Type} {bank : B} {marks : List Unit} {cp : ToomPhysicalPorts 2}
-    {product : List Bool} {done : FlatBaseBitBank} {d : Unit → ContinuationBitTape}
+    {marks : List Unit} {raw : Fin 3 → WordHead} {done : FlatBaseBitBank} {d : Unit → ContinuationBitTape}
     {f : FlatBasePopFrame} {parent : FlatBaseBitBank}
-    (P : FlatNonleafPopReceipt bank marks a i p older cp product done d f parent) :
+    (P : FlatSavedParentReceipt a i p older marks done raw d f parent) :
     ChargedSegment flatReadbackReturnTick (.depth done .probe)
       (.resume (.choose (nextStackSite i) parent)) [] (flatScheduledBasePopPhysicalBudget a i p+3) := by
   have Depth : ChargedSegment rrDepthTick ⟨.probe,done.depth⟩ ⟨.popped (),d⟩ [] 2 :=
@@ -215,6 +216,19 @@ private theorem rrPopLift (a : ToomRoleLayout 2) (i : Fin (toomPointCount 2))
   have Q := P.physicalBound
   change 2+1+n+2 ≤ _ at Q
   exact ⟨u,by omega,T⟩
+
+private theorem rrPopLift (a : ToomRoleLayout 2) (i : Fin (toomPointCount 2))
+    (p : ToomPhysicalPorts 2) (older : ToomRoleStack 2)
+    {B : Type} {bank : B} {marks : List Unit} {cp : ToomPhysicalPorts 2}
+    {product : List Bool} {done : FlatBaseBitBank} {d : Unit → ContinuationBitTape}
+    {f : FlatBasePopFrame} {parent : FlatBaseBitBank}
+    (P : FlatNonleafPopReceipt bank marks a i p older cp product done d f parent) :
+    ChargedSegment flatReadbackReturnTick (.depth done .probe)
+      (.resume (.choose (nextStackSite i) parent)) [] (flatScheduledBasePopPhysicalBudget a i p+3) :=
+  flatReadbackReturnPopRun a i p older
+    (marks:=marks) (raw:=flatNonleafReturnedRaw (toomChildRoleLayout a i) cp product)
+    ⟨P.depthRun,P.issue,P.scanRun,P.tag,P.resume,P.physicalBound,P.layout,P.older,P.depth,
+      P.rawSame,P.rawWords,P.restored⟩
 
 /-- The suffix starts with the certified words of the actual terminal
 child bank. These are prerequisites on existing occupied heads, not

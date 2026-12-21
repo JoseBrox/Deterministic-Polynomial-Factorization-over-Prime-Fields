@@ -58,6 +58,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicHigherNorm
 # Kernel check of the physical derivative-zero guard, both raw F2 branches and literal counter wrap.
 lake build +FactorizationAlgebra.PublicHigherDerivativeGuard
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicHigherDerivativeGuardKernelFixture.olean PublicHigherDerivativeGuardKernelFixture.lean
+# Kernel check of physical Frobenius stride extraction, exact F2 parser, unopened regular output, and skip/append.
+lake build +FactorizationAlgebra.PublicHigherStride
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicHigherStrideKernelFixture.olean PublicHigherStrideKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true HermitePreparedSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkNormColumnsSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkInfinitySmoke.lean
@@ -137,6 +140,7 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonHi
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonHistoryCommitF43.olean RetainedNewtonHistoryCommitF43.lean
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonHistoryRunF43.olean RetainedNewtonHistoryRunF43.lean
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonHistoryBudgetF43.olean RetainedNewtonHistoryBudgetF43.lean
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonHistoryStabilityF43.olean RetainedNewtonHistoryStabilityF43.lean
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonHistoryRowBudgetF43.olean RetainedNewtonHistoryRowBudgetF43.lean
 lake build +FactorizationAlgebra.RetainedTaggedNativeFixture
 # Kernel-replay the genuine reached F5 early tag and F7 regular input boundary.
@@ -250,6 +254,8 @@ lake build +FactorizationAlgebra.MountedToomFlatReadbackReturnBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatChildPrepBitsSmoke.olean MountedToomFlatChildPrepBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatBaseMixedBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatBaseMixedBitsSmoke.olean MountedToomFlatBaseMixedBitsSmoke.lean
+lake build +FactorizationAlgebra.MountedToomFlatMixedParentReturnBits
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatMixedParentReturnBitsSmoke.olean MountedToomFlatMixedParentReturnBitsSmoke.lean
 lake build +FactorizationAlgebra.ConductorCalibrationWitness
 lake lean ConductorCalibrationWitnessSmoke.lean -- -t0 -DwarningAsError=true
 lake build +FactorizationAlgebra.ConductorAffineRadicand

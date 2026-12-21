@@ -93,6 +93,109 @@ theorem flatMountedReturnPopReference {B : Type} (bank : B) (marks : List Unit)
   obtain ⟨u,U,T⟩ := (((P₁.join P₂).join P₃).join P₄)
   exact ⟨u,by change u ≤ n+4; omega,T⟩
 
+/-- Physical contract at the one caller-frame return port, independent
+of what arithmetic produced the original three raw words. -/
+structure FlatSavedParentView (a : ToomRoleLayout 2) (i : Fin (toomPointCount 2))
+    (p : ToomPhysicalPorts 2) (older : ToomRoleStack 2) (marks : List Unit)
+    (done : FlatBaseBitBank) (raw : Fin 3 → WordHead) : Prop where
+  layout : done.layout=toomChildRoleLayout a i
+  blank : ∀ j, WordBitView (done.bank (toomFrameBitSelect (toomChildRoleLayout a i) j)) ⟨[],[]⟩
+  stack : ContinuationBitView (toomContinuationCodec 2) done.stack (toomRoleImage a i p older)
+  depth : ContinuationBitView toomDepthBitCodec done.depth (()::marks)
+  rawWords : ∀ j, WordBitView (done.bank (toomChildRoleLayout a i (.inl j))) (raw j)
+
+structure FlatSavedParentReceipt (a : ToomRoleLayout 2) (i : Fin (toomPointCount 2))
+    (p : ToomPhysicalPorts 2) (older : ToomRoleStack 2) (marks : List Unit)
+    (done : FlatBaseBitBank) (raw : Fin 3 → WordHead)
+    (d : Unit → ContinuationBitTape) (scan : FlatBasePopFrame) (parent : FlatBaseBitBank) : Prop where
+  depthRun : execute (continuationBitTick toomDepthBitCodec (fun _ => true)) 2
+    ⟨.probe,done.depth⟩=(⟨.popped (),d⟩,[])
+  issue : execute flatBasePopGateTick 1 (.issue (.popped ()) {done with depth := d})=
+    (.scan d done.layout ⟨.main (flatScheduledBasePopInput a i p older).phase,done.bank,done.stack⟩,[])
+  scanRun : execute (wordFrameBitTick (toomContinuationCodec 2) (toomFrameBitSelect done.layout))
+    (wordFrameBitReceipt (flatScheduledBasePopTicks a i p) (flatScheduledBasePopInput a i p older))
+      ⟨.main (flatScheduledBasePopInput a i p older).phase,done.bank,done.stack⟩ = (scan,[])
+  tag : scan.phase=.main (.popped ⟨compactToomRoleLayout a,i⟩)
+  resume : execute flatBaseResumeBitTick 2 (.readTag d scan)=(.choose (nextStackSite i) parent,[])
+  physicalBound : 2+1+wordFrameBitReceipt (flatScheduledBasePopTicks a i p) (flatScheduledBasePopInput a i p older)+2 ≤
+    flatScheduledBasePopPhysicalBudget a i p
+  layout : parent.layout=a
+  older : ContinuationBitView (toomContinuationCodec 2) parent.stack older
+  depth : ContinuationBitView toomDepthBitCodec parent.depth marks
+  rawSame : ∀ j : Fin 3, parent.bank (a (toomRolePoint i j)) = done.bank (done.layout (.inl j))
+  rawWords : ∀ j : Fin 3, WordBitView (parent.bank (a (toomRolePoint i j))) (raw j)
+  restored : ∀ j, WordBitView (parent.bank j)
+    (routeToomPhysical (toomChildRoleLayout a i) raw (routeToomLoans (toomChildRoleLayout a i) p) j)
+
+/-- Actual shared tagged physical return. Consume one unary marker,
+restore only archived loan lanes, and choose the successor encoded by
+the recovered old caller tag. No arithmetic endpoint is assumed. -/
+theorem mountedToomFlatSavedParentPop (a : ToomRoleLayout 2) (i : Fin (toomPointCount 2))
+    (p : ToomPhysicalPorts 2) (older : ToomRoleStack 2) (marks : List Unit)
+    (done : FlatBaseBitBank) (raw : Fin 3 → WordHead) (C : FlatSavedParentView a i p older marks done raw)
+    (R : ∀ j, (p j).past=[]) :
+    ∃ d f parent, FlatSavedParentReceipt a i p older marks done raw d f parent := by
+  let b := toomChildRoleLayout a i
+  obtain ⟨d,X,DV⟩ := continuationBit_pop toomDepthBitCodec (fun _ => true) done.depth marks () C.depth rfl
+  obtain ⟨f,F,Fp,FW,FS,FR⟩ := mountedToomFrameBitsPop a i p older done.bank done.stack C.blank C.stack R
+  let parent : FlatBaseBitBank := ⟨a,f.bank,f.stack,d⟩
+  have Step : execute flatBaseResumeBitTick 2 (.readTag d f) =
+      (.choose (nextStackSite i) parent,[]) := by simp only [execute.eq_2,execute.eq_1,flatBaseResumeBitTick,Fp,
+        compactToomRoleLayoutEq,List.nil_append,parent]
+  have Route (j : Fin 3) : b (.inl j)=a (toomRolePoint i j) :=
+    by simp [b,toomChildRoleLayout,toomRoleSelected]
+  have Same (j : Fin 3) : parent.bank (a (toomRolePoint i j))=done.bank (done.layout (.inl j)) := by
+    rw [← Route j,C.layout]
+    exact FR j
+  have Words (j : Fin 3) : WordBitView (parent.bank (a (toomRolePoint i j))) (raw j) := by
+    rw [Same j,C.layout]
+    exact C.rawWords j
+  refine ⟨d,f,parent,⟨X,rfl,?_,Fp,Step,?_,rfl,FS,DV,Same,Words,?_⟩⟩
+  · rw [C.layout]
+    exact F
+  · have H := wordFrameBitReceipt_le (flatScheduledBasePopTicks a i p) (flatScheduledBasePopInput a i p older)
+    unfold flatScheduledBasePopPhysicalBudget
+    omega
+  · intro j
+    cases E : b.symm j with
+    | inl v =>
+      have G : b (.inl v)=j := by rw [← E,b.apply_symm_apply]
+      change WordBitView (parent.bank j) (routeToomPhysical b raw (routeToomLoans b p) j)
+      rw [routeToomPhysical,E,Sum.elim_inl,← G,Route v]
+      exact Words v
+    | inr v =>
+      have G : b (.inr v)=j := by rw [← E,b.apply_symm_apply]
+      change WordBitView (f.bank j) (routeToomPhysical b raw (routeToomLoans b p) j)
+      rw [routeToomPhysical,E,Sum.elim_inr,← G]
+      exact FW v
+
+/-- All unselected old physical coordinates restore their original
+words, not just the originally moved caller-operand pair. -/
+theorem FlatSavedParentReceipt.inactive {a : ToomRoleLayout 2} {i : Fin (toomPointCount 2)}
+    {p : ToomPhysicalPorts 2} {older : ToomRoleStack 2} {marks : List Unit}
+    {done parent : FlatBaseBitBank} {raw : Fin 3 → WordHead} {d : Unit → ContinuationBitTape}
+    {scan : FlatBasePopFrame} (P : FlatSavedParentReceipt a i p older marks done raw d scan parent)
+    (j : ToomGlobalRole 2) (H : ∀ r, j≠a (toomRolePoint i r)) : WordBitView (parent.bank j) (p j) := by
+  have V := P.restored j
+  rw [toomRoleInactiveUnchanged a i p raw j H] at V
+  exact V
+
+/-- Actual nonleaf reclamation is one admissible producer at the
+common saved-parent port. There is no conversion or mount. -/
+theorem flatSavedParentViewOfReclaim {B : Type} {bank : B} {marks : List Unit} (a : ToomRoleLayout 2)
+    (i : Fin (toomPointCount 2)) (p : ToomPhysicalPorts 2) (older : ToomRoleStack 2)
+    {childPorts : ToomPhysicalPorts 2} {ruler product : List Bool} {cap : Nat} {before done : FlatBaseBitBank}
+    (C : FlatReclaimReceipt bank (()::marks) (toomChildRoleLayout a i) childPorts
+      (toomRoleImage a i p older) ruler product cap before done)
+    (S : ContinuationBitView (toomContinuationCodec 2) before.stack (toomRoleImage a i p older))
+    (D : ContinuationBitView toomDepthBitCodec before.depth (()::marks)) :
+    FlatSavedParentView a i p older marks done (flatNonleafReturnedRaw (toomChildRoleLayout a i) childPorts product) := by
+  refine ⟨C.layout,C.blank,?_,?_,?_⟩
+  · rw [C.stack]; exact S
+  · rw [C.depth]; exact D
+  · intro j
+    fin_cases j <;> first | exact C.left | exact C.right | exact C.output
+
 /-- A nonleaf enters the existing physical depth reader only from the
 reclaimed original `.returned` state. -/
 def flatNonleafPopEnter (s : FlatReclaimState) : Option (ContinuationBitState Unit Unit) :=
@@ -141,49 +244,11 @@ theorem mountedToomFlatNonleafPop {B : Type} {bank : B} {marks : List Unit} (a :
     (S : ContinuationBitView (toomContinuationCodec 2) before.stack (toomRoleImage a i p older))
     (D : ContinuationBitView toomDepthBitCodec before.depth (()::marks)) (R : ∀ j, (p j).past=[]) :
     ∃ d f parent, FlatNonleafPopReceipt bank marks a i p older childPorts product done d f parent := by
-  let b := toomChildRoleLayout a i
-  let raw := flatNonleafReturnedRaw b childPorts product
-  have DoneStack : ContinuationBitView (toomContinuationCodec 2) done.stack (toomRoleImage a i p older) := by
-    rw [C.stack]
-    exact S
-  have DoneDepth : ContinuationBitView toomDepthBitCodec done.depth (()::marks) := by
-    rw [C.depth]
-    exact D
-  obtain ⟨d,X,DV⟩ := continuationBit_pop toomDepthBitCodec (fun _ => true) done.depth marks () DoneDepth rfl
-  have Loan (j : Fin (toomRoleLoanCount 2)) : WordBitView (done.bank (toomFrameBitSelect b j)) ⟨[],[]⟩ := C.blank j
-  obtain ⟨f,F,Fp,FW,FS,FR⟩ := mountedToomFrameBitsPop a i p older done.bank done.stack Loan DoneStack R
-  let parent : FlatBaseBitBank := ⟨a,f.bank,f.stack,d⟩
-  have Step : execute flatBaseResumeBitTick 2 (.readTag d f) =
-      (.choose (nextStackSite i) parent,[]) := by simp only [execute.eq_2,execute.eq_1,flatBaseResumeBitTick,Fp,
-        compactToomRoleLayoutEq,List.nil_append,parent]
-  have RawView (j : Fin 3) : WordBitView (done.bank (b (.inl j))) (raw j) := by
-    fin_cases j <;> first | exact C.left | exact C.right | exact C.output
-  have Route (j : Fin 3) : b (.inl j)=a (toomRolePoint i j) :=
-    by simp [b,toomChildRoleLayout,toomRoleSelected]
-  have Same (j : Fin 3) : parent.bank (a (toomRolePoint i j))=done.bank (done.layout (.inl j)) := by
-    rw [← Route j,C.layout]
-    exact FR j
-  have Words (j : Fin 3) : WordBitView (parent.bank (a (toomRolePoint i j))) (raw j) := by
-    rw [Same j,C.layout]
-    exact RawView j
-  refine ⟨d,f,parent,⟨rfl,X,rfl,?_,Fp,Step,?_,?_,rfl,FS,DV,Same,Words,?_⟩⟩
-  · rw [C.layout]
-    exact F
-  · have H := wordFrameBitReceipt_le (flatScheduledBasePopTicks a i p) (flatScheduledBasePopInput a i p older)
-    unfold flatScheduledBasePopPhysicalBudget
-    omega
-  · exact flatMountedReturnPopReference bank marks a i p older raw R
-  · intro j
-    cases E : b.symm j with
-    | inl v =>
-      have G : b (.inl v)=j := by rw [← E,b.apply_symm_apply]
-      change WordBitView (parent.bank j) (routeToomPhysical b raw (routeToomLoans b p) j)
-      rw [routeToomPhysical,E,Sum.elim_inl,← G,Route v]
-      exact Words v
-    | inr v =>
-      have G : b (.inr v)=j := by rw [← E,b.apply_symm_apply]
-      change WordBitView (f.bank j) (routeToomPhysical b raw (routeToomLoans b p) j)
-      rw [routeToomPhysical,E,Sum.elim_inr,← G]
-      exact FW v
+  have V := flatSavedParentViewOfReclaim a i p older C S D
+  obtain ⟨d,f,parent,P⟩ := mountedToomFlatSavedParentPop a i p older marks done _ V R
+  have Ref := flatMountedReturnPopReference bank marks a i p older
+    (flatNonleafReturnedRaw (toomChildRoleLayout a i) childPorts product) R
+  exact ⟨d,f,parent,⟨rfl,P.depthRun,P.issue,P.scanRun,P.tag,P.resume,P.physicalBound,
+    Ref,P.layout,P.older,P.depth,P.rawSame,P.rawWords,P.restored⟩⟩
 
 end PrimeFieldTapeLedger.ReducedAddTape

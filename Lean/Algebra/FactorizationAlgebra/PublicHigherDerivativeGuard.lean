@@ -77,20 +77,20 @@ theorem widthMismatch (hit b d v z : Bool) (l r : List PackedCell)
     (mp ms cp cr : List Bool) (x y : Bool) :
     (scanTick ⟨.forward b d v z,hit,⟨l,.sep::r⟩,⟨mp,y::ms⟩,⟨cp,x::cr⟩⟩).1.phase = .bad := rfl
 
-private def decWord : List Bool → Bool → List Bool
+def decWord : List Bool → Bool → List Bool
   | [],_ => []
   | x::xs,b => Bool.xor x b :: decWord xs (!x && b)
 
-private def decBorrow : List Bool → Bool → Bool
+def decBorrow : List Bool → Bool → Bool
   | [],b => b
   | x::xs,b => decBorrow xs (!x && b)
 
-private theorem decLength (xs : List Bool) (b : Bool) : (decWord xs b).length = xs.length := by
+theorem decLength (xs : List Bool) (b : Bool) : (decWord xs b).length = xs.length := by
   induction xs generalizing b with
   | nil => rfl
   | cons x xs ih => simp [decWord,ih]
 
-private theorem decValue (xs : List Bool) (b : Bool) :
+theorem decValue (xs : List Bool) (b : Bool) :
     represented id (decWord xs b) + bitN b =
       represented id xs + 2^xs.length * bitN (decBorrow xs b) := by
   induction xs generalizing b with
@@ -103,7 +103,7 @@ private theorem decValue (xs : List Bool) (b : Bool) :
     rw [Nat.mul_assoc,Nat.mul_comm 2 (bitN _),← Nat.mul_assoc,Nat.mul_comm _ 2]
     omega
 
-private def differentScan : List Bool → List Bool → Bool → Bool
+def differentScan : List Bool → List Bool → Bool → Bool
   | x::xs,y::ys,d => differentScan xs ys (d || Bool.xor x y)
   | _,_,d => d
 
@@ -121,7 +121,7 @@ private theorem different_correct (xs ys : List Bool) (he : xs.length = ys.lengt
       rw [differentScan,ih ys (Nat.succ.inj he)]
       cases x <;> cases y <;> cases d <;> simp
 
-private theorem increment_counter {n p i : Nat} (hp : 0 < p) (hfit : p < 2^n) :
+theorem increment_counter {n p i : Nat} (hp : 0 < p) (hfit : p < 2^n) :
     let k := p - i%p
     let xs := canonicalBits n k
     let ds := decWord xs true
