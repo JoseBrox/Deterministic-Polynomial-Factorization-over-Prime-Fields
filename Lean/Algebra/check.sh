@@ -21,6 +21,8 @@ lake env lean -t0 -DwarningAsError=true FirstMarkSourceSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkRootedN4Smoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatCutoffBits
 lake env lean -t0 -DwarningAsError=true MountedToomFlatCutoffBitsSmoke.lean
+lake build +FactorizationAlgebra.MountedToomFlatRawLeftBits
+lake env lean -t0 -DwarningAsError=true MountedToomFlatRawLeftBitsSmoke.lean
 lake build +FactorizationAlgebra.ConductorCalibrationWitness
 lake lean ConductorCalibrationWitnessSmoke.lean -- -t0 -DwarningAsError=true
 lake env lean -t0 -DwarningAsError=true --run FirstMarkLaurentEnvelopeSmoke.lean
