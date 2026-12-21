@@ -99,6 +99,7 @@ import FactorizationAlgebra.FixedPrimaryCrossTrace
 import FactorizationAlgebra.CommonBranchResidue
 import FactorizationAlgebra.CanonicalPrimaryDigit
 import FactorizationAlgebra.RetainedPrimaryRecursion
+import FactorizationAlgebra.GuardedPrimaryDescendant
 import FactorizationAlgebra.Binary109TensorDigit
 import FactorizationAlgebra.ThresholdBlocks
 import FactorizationAlgebra.BranchStripY

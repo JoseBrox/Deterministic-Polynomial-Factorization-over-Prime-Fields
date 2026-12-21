@@ -191,6 +191,9 @@ lake build +FactorizationAlgebra.ConductorRayNormalizedLift
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorRayNormalizedLiftKernelFixture.olean ConductorRayNormalizedLiftKernelFixture.lean
 audit=$(mktemp)
 trap 'rm -f "$audit"' EXIT
+lake build +FactorizationAlgebra.GuardedPrimaryDescendantF11
+# Replay the actual smaller-child route and its native cut on the same initial digit.
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/GuardedPrimaryDescendantF11.lean
 lake env lean -t0 -DwarningAsError=true Audit.lean | tee "$audit"
 python3 - "$audit" <<'PY'
 import re
