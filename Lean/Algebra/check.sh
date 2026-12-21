@@ -52,6 +52,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicHigherLead
 # Kernel check of same-bank higher leading inverse and preserved F2 paths.
 lake build +FactorizationAlgebra.PublicHigherLeadingInverse
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicHigherLeadingInverseKernelFixture.olean PublicHigherLeadingInverseKernelFixture.lean
+# Kernel check of the physical stream of all higher normalized rows and exact F7 parser readback.
+lake build +FactorizationAlgebra.PublicHigherNormalizeRows
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicHigherNormalizeRowsKernelFixture.olean PublicHigherNormalizeRowsKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true HermitePreparedSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkNormColumnsSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkInfinitySmoke.lean
@@ -127,6 +130,8 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonHi
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonHistoryAtomF43.olean RetainedNewtonHistoryAtomF43.lean
 # Kernel-replay exact F43 queue head consumption and the untouched next product task.
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonHistoryStepF43.olean RetainedNewtonHistoryStepF43.lean
+# Kernel-replay exact F43 converse-atom commit and preservation of the live queue head.
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedNewtonHistoryCommitF43.olean RetainedNewtonHistoryCommitF43.lean
 lake build +FactorizationAlgebra.RetainedTaggedNativeFixture
 # Kernel-replay the genuine reached F5 early tag and F7 regular input boundary.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedTaggedNativeFixture.lean
@@ -184,6 +189,9 @@ lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedCubicBranch
 lake build +FactorizationAlgebra.RetainedFirstRoundedCubicCRTF7
 # Kernel-replay the conditional CRT on the same first-issued F7 unit plus independent scalar admission controls.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstRoundedCubicCRTF7.lean
+lake build +FactorizationAlgebra.RetainedFirstAlternateF7Leading
+# Separate first F7 root port [1,6,1]: checked affine cutoff and leading boundary on its own bounded return.
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstAlternateF7Leading.lean
 lake build +FactorizationAlgebra.MountedToomFlatCutoffBits
 lake env lean -t0 -DwarningAsError=true MountedToomFlatCutoffBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRawLeftBits
@@ -232,6 +240,7 @@ lake build +FactorizationAlgebra.MountedToomFlatDividerAdmissionBits
 lake build +FactorizationAlgebra.MountedToomNormalizeBits +FactorizationAlgebra.MountedToomFlatDividerFinishBits
 lake build +FactorizationAlgebra.MountedToomFlatNonleafReclaimBits
 lake build +FactorizationAlgebra.MountedToomFlatNonleafPopBits
+lake build +FactorizationAlgebra.MountedToomFlatReadbackReturnBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatChildPrepBitsSmoke.olean MountedToomFlatChildPrepBitsSmoke.lean
 lake build +FactorizationAlgebra.ConductorCalibrationWitness
 lake lean ConductorCalibrationWitnessSmoke.lean -- -t0 -DwarningAsError=true
