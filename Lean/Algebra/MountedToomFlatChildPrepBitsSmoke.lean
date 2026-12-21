@@ -1,4 +1,4 @@
-import FactorizationAlgebra.MountedToomFlatDividerAdmissionBits
+import FactorizationAlgebra.MountedToomFlatDividerFinishBits
 
 open PrimeFieldTapeLedger PrimeFieldTapeLedger.ReducedAddTape
 
@@ -2888,5 +2888,83 @@ theorem sameBankNestedDividerAdmissionWidth19 :
   rw [L] at BR RR
   exact ⟨out,res,shifted,ready,shiftedNum,tail,BR,RR,Rec,SL.trans L,ShiftValue,Rec.width.trans (SL.trans L),Sign,N,
     by decide,Rail,Del,Sam,Rec.before.layout,Frame,Marks⟩
+
+set_option maxHeartbeats 2400000 in
+set_option maxRecDepth 8192 in
+/-- The previously reached occupied divider on the same width-19
+nested physical trace emits literal quotient 5 in its original raw
+36-bit result, clears both working words and stops before reclamation. -/
+theorem sameBankNestedDividerFinishWidth19 :
+    let i := flatOperandFirstPoint hk
+    let j := flatBaseNextSiblingSite
+    let k := fixtureLastSite
+    let b := toomChildRoleLayout layout i
+    let h := flatFirstChildCutoffHold hk layout (nextBank layout) older ()
+    let cx := true::false::true::List.replicate 15 false
+    let cy := true::List.replicate 17 false
+    let rr := List.replicate 9 false
+    let extent : WordHead := ⟨[],List.replicate 36 false⟩
+    let p := flatFreshChildNestedBank b h cx cy rr extent
+    let x := true::false::true::List.replicate 14 false
+    let q := flatBaseAfterPopPorts b p x 16
+    let q₂ := flatInterpolationReturnPorts b j q x 16
+    let q₃ := flatInterpolationReturnPorts b k q₂ x 16
+    ∃ (shifted ready : FlatBaseBitBank) (shiftedNum tail : List Bool) (out : FlatNormalizeState),
+      FlatDividerAdmissionReceipt () (()::marked) b q₃ h.stack 4 5 (by decide) shifted shiftedNum ready false tail ∧
+      ChargedSegment flatNormalizeTick ⟨.seek,flatDividerFirstMove ready⟩ out [] 640 ∧
+      ChargedSegment (toomFlatTick hk) (flatDividerRef () (()::marked) b q₃ h.stack ⟨.seek,⟨[false],tail⟩,⟨[false],[]⟩⟩)
+        (flatNormalizeRef () (()::marked) b q₃ h.stack
+          (.ready ⟨[],[]⟩ ⟨[],[]⟩ ⟨[],List.replicate 36 false⟩ ⟨[],true::false::true::List.replicate 33 false⟩)) [] 320 ∧
+      out.phase=.ready ∧ FlatNormalizeKeep (flatDividerFirstMove ready) out.board ∧
+      WordBitView (out.board.bank (flatSweepAccumulator b)) ⟨[],[]⟩ ∧
+      WordBitView (out.board.bank (flatDividerScratch b)) ⟨[],[]⟩ ∧
+      WordBitView (out.board.bank (flatDividerRuler b)) ⟨[],List.replicate 36 false⟩ ∧
+      WordBitView (out.board.bank (flatDividerOutput b)) ⟨[],true::false::true::List.replicate 33 false⟩ ∧
+      ContinuationBitView (toomContinuationCodec 2) out.board.stack h.stack ∧
+      ContinuationBitView toomDepthBitCodec out.board.depth (()::marked) := by
+  intro i j k b h cx cy rr extent p x q q₂ q₃
+  obtain ⟨firstBoard,res,shifted,ready,shiftedNum,tail,BR,RR,D,SL,SV,NLen,Signed,Num,Div,Rail,Del,Sam,Layout,Frame,Depth⟩ :=
+    sameBankNestedDividerAdmissionWidth19
+  clear BR RR SL SV Signed Del Sam Layout
+  let width := List.replicate 36 false
+  let product := true::false::true::List.replicate 33 false
+  have W : q₃ (flatDividerRuler b)=⟨[],width⟩ :=
+    mountedWordBitViewUnique _ _ _ D.firstView.ruler Rail
+  let rwds := flatBaseReturnedRaw x 16
+  have Blank : q₃ (flatDividerOutput b)=⟨[],[]⟩ := by
+    let u := b (.inl 2)
+    have Disjoint (v : Fin (toomPointCount 2)) (rail : Fin 3) : u ≠ b (toomRolePoint v rail) := by
+      intro E
+      have H : (Sum.inl 2 : ToomGlobalRole 2)=toomRolePoint v rail := b.injective E
+      cases H
+    have A := toomRoleInactiveUnchanged b k q₂ rwds u (Disjoint k)
+    have B := toomRoleInactiveUnchanged b j q rwds u (Disjoint j)
+    have C := toomRoleInactiveUnchanged b i p rwds u (Disjoint i)
+    have E : p u=⟨[],[]⟩ := by
+      simp only [p,u,flatFreshChildNestedBank,flatFirstChildPhysical,Equiv.symm_apply_apply]
+      rfl
+    exact A.trans (B.trans (C.trans E))
+  have PVal : flatDividerOriginalValue b q₃=5 := by
+    have V := D.unsigned
+    rw [Num,Div] at V
+    exact Nat.eq_of_mul_eq_mul_left (by decide : 0 < 16) V.symm
+  have Fit : flatDividerOriginalValue b q₃<2^width.length := by
+    rw [PVal]
+    decide
+  obtain ⟨out,Phys,Ref,V,K⟩ := mountedToomFlatFinishNormalization D width W Blank Fit
+  have Digits : canonicalBits width.length (flatDividerOriginalValue b q₃)=product := by
+    rw [PVal]
+    decide
+  have Out := fixtureTransportFirstPass (fun r => WordBitView (out.board.bank (flatDividerOutput b)) ⟨[],r⟩)
+    Digits.symm V.output
+  have Stack := fixtureTransportFirstPass (fun r => ContinuationBitView (toomContinuationCodec 2) r h.stack) K.stack Frame
+  have Marks := fixtureTransportFirstPass (fun r => ContinuationBitView toomDepthBitCodec r (()::marked)) K.depth Depth
+  change ChargedSegment (toomFlatTick hk) (flatDividerRef () (()::marked) b q₃ h.stack ⟨.seek,⟨[false],tail⟩,⟨[false],[]⟩⟩)
+    (flatNormalizeRef () (()::marked) b q₃ h.stack
+      (.ready ⟨[],[]⟩ ⟨[],[]⟩ ⟨[],width⟩ ⟨[],canonicalBits width.length (flatDividerOriginalValue b q₃)⟩))
+    [] (4*(false::tail).length+2*width.length+8) at Ref
+  rw [NLen,Digits] at Ref
+  rw [NLen] at Phys
+  exact ⟨shifted,ready,shiftedNum,tail,out,D,Phys,Ref,V.ready,K,V.numerator,V.scratch,V.rulerView,Out,Stack,Marks⟩
 
 end ToomFlatChildPrepFixture
