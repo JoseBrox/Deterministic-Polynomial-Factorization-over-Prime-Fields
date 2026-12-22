@@ -271,6 +271,7 @@ public import FactorizationAlgebra.RetainedSignedOuterSeed
 public import FactorizationAlgebra.RetainedSignedOuterCursor
 public import FactorizationAlgebra.RetainedSignedOuterDenominatorCursor
 public import FactorizationAlgebra.RetainedSignedOuterReducedMerge
+public import FactorizationAlgebra.RetainedSignedOuterHermite
 public import FactorizationAlgebra.RetainedNativeListedMasks
 public import FactorizationAlgebra.RetainedNativeListedS2
 public import FactorizationAlgebra.RetainedQuotientOrderMasks
@@ -325,3 +326,4 @@ public import FactorizationAlgebra.RetainedPostFirstNormAggregate
 public import FactorizationAlgebra.RetainedMarkedPostFirstNative
 public import FactorizationAlgebra.RetainedMarkedWidthGate
 public import FactorizationAlgebra.RetainedMarkedOuterFrame
+public import FactorizationAlgebra.RetainedMarkedWidthDispatch

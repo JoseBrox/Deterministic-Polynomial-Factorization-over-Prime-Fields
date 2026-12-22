@@ -1,4 +1,5 @@
 import FactorizationAlgebra.MountedToomFlatReadbackReturnBits
+import FactorizationAlgebra.MountedToomFlatActiveNonleafPopBits
 
 open PrimeFieldTapeLedger PrimeFieldTapeLedger.ReducedAddTape
 
@@ -3656,5 +3657,62 @@ theorem sameBankNestedReadbackReturnWidth19 :
   change WordBitView (parent.bank (layout (toomRolePoint i 2))) ⟨[],flatReadbackReturnProduct b q₃⟩ at Return
   rw [ProductBits] at Return
   exact ⟨last,finished,parent,F,H,Out,BR,Ref,Return,RawLeft,RawRight,Out.older,Out.depth⟩
+
+private def nestedProduct : List Bool := true::false::true::List.replicate 33 false
+private def nestedRuler : List Bool := List.replicate 36 false
+
+set_option maxHeartbeats 1500000 in
+set_option maxRecDepth 8192 in
+/-- The prior physically reached width-19 -> width-18 nested nonleaf
+is run through the generic returned port. The pop issues from the
+actual returned bank, restoring original loans and handing the same
+product pair to the actual parent's site-zero result slot. -/
+theorem sameBankRealNestedNonleafReattachWidth19 :
+    ∃ (a : ToomRoleLayout 2) (i : Fin (toomPointCount 2)) (p childPorts : ToomPhysicalPorts 2)
+      (older : ToomRoleStack 2) (marks : List Unit) (before done : FlatBaseBitBank)
+      (d : Unit → ContinuationBitTape) (scan : ToomBaseSixPopFrame 2) (parent : ToomBaseSixParentBoard 2),
+      FlatReclaimReceipt () (()::marks) (toomChildRoleLayout a i) childPorts (toomRoleImage a i p older)
+        nestedRuler nestedProduct 74 before done ∧
+      FlatActiveReclaimReceipt (by decide : 0<2) () (()::marks) (toomChildRoleLayout a i) childPorts
+        (toomRoleImage a i p older) nestedRuler nestedProduct 74 (flatActiveLegacyBoard before) (flatActiveLegacyBoard done) ∧
+      FlatActiveNonleafPopReceipt (by decide : 0<2) () marks a i p older childPorts nestedProduct
+        (flatActiveLegacyBoard done) d scan parent ∧
+      execute toomBaseSixResumeTick 2 (.readTag d scan)=(.choose 1 parent,[]) ∧
+      toomBaseSixPopFrameRefTicks a i p=568 ∧
+      2+1+wordFrameBitReceipt (toomBaseSixPopFrameRefTicks a i p) (toomBaseSixPopInput a i p older)+2≤1141 ∧
+      ChargedSegment (toomFlatTick (by decide : 0<2))
+        (flatActiveReclaimReturnedRef () (()::marks) (toomChildRoleLayout a i) childPorts
+          (toomRoleImage a i p older) nestedProduct)
+        (toomBaseSixParentNextRef () marks a i p older (flatActiveReturnedRaw (toomChildRoleLayout a i) childPorts nestedProduct))
+        [] 572 ∧
+      parent.bank (a (toomRolePoint i 2))=done.bank (done.layout (.inl 2)) ∧
+      WordBitView (parent.bank (a (toomRolePoint i 2))) ⟨[],nestedProduct⟩ ∧
+      represented id nestedProduct=5 ∧
+      (∀ j, (∀ r, j≠a (toomRolePoint i r)) → WordBitView (parent.bank j) (p j)) ∧
+      ContinuationBitView (toomContinuationCodec 2) parent.stack older ∧
+      ContinuationBitView toomDepthBitCodec parent.depth marks := by
+  obtain ⟨_shifted,_ready,_shiftedNum,_tail,norm,done,_D,_Norm,_N,Old,Frame,Depth⟩ :=
+    ToomFlatChildPrepFixture.sameBankNestedReclaimAdmissionWidth19
+  let a := layout
+  let i := flatOperandFirstPoint hk
+  let p := nextBank layout
+  let marks := marked
+  let before := norm.board
+  have R : ∀ j, (p j).past=[] := fixtureOriginalParentRewound layout
+  have I : nextStackSite i=1 := rfl
+  have F : toomBaseSixPopFrameRefTicks a i p=568 := by
+    obtain ⟨_,_,_,_,_,_,_,clock,_⟩ := ToomFlatChildPrepFixture.sameBankNestedNonleafPopWidth19
+    exact clock
+  have Reclaim := flatActiveReclaimLegacyReceipt Old
+  obtain ⟨d,f,parent,P⟩ := mountedToomFlatActiveNonleafPop a i p older Reclaim Frame Depth R
+  have Resume := P.resume
+  rw [I] at Resume
+  have Clock :
+      2+1+wordFrameBitReceipt (toomBaseSixPopFrameRefTicks a i p) (toomBaseSixPopInput a i p older)+2≤1141 :=
+    P.physicalBound.trans (by rw [toomBaseSixParentPhysicalBudget,F])
+  have Ref := P.reference
+  rw [F] at Ref
+  exact ⟨a,i,p,_,older,marks,before,done,d,f,parent,Old,Reclaim,P,Resume,F,Clock,Ref,
+    P.rawSame 2,P.rawWords 2,by decide,fun j H => P.inactive j H,P.older,P.depth⟩
 
 end ToomFlatChildPrepFixture

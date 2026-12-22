@@ -132,6 +132,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/FactorizationAlg
 # Assemble exact shared finite and normalized leading entries only after the uniform width reply.
 lake build +FactorizationAlgebra.RetainedMarkedOuterFrame
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/FactorizationAlgebra/RetainedMarkedOuterFrameF5.olean FactorizationAlgebra/RetainedMarkedOuterFrameF5.lean
+# Dispatch the true width split or the literal shared frame into the existing marked solver.
+lake build +FactorizationAlgebra.RetainedMarkedWidthDispatch
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/FactorizationAlgebra/RetainedMarkedWidthDispatchF7.olean FactorizationAlgebra/RetainedMarkedWidthDispatchF7.lean
 lake build +FactorizationAlgebra.RetainedIssuedMergeIdealF7
 # Strict kernel replay of the actual merge with nonconstant determinant (no executable matrix claim).
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedIssuedMergeIdealF7.lean
@@ -329,6 +332,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/FactorizationAlg
 lake build +FactorizationAlgebra.RetainedSignedOuterReducedMerge
 # Actual reduced JT return divided by issued NS; the marked F7 control distinguishes the wrong d.
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/FactorizationAlgebra/RetainedSignedOuterReducedMergeF7.olean FactorizationAlgebra/RetainedSignedOuterReducedMergeF7.lean
+lake build +FactorizationAlgebra.RetainedSignedOuterHermite
+# Feed the actual returned reduced finite rows and issued denominator to the unchanged reference solve.
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/FactorizationAlgebra/RetainedSignedOuterHermiteF7.olean FactorizationAlgebra/RetainedSignedOuterHermiteF7.lean
 lake build +FactorizationAlgebra.MountedToomFlatCutoffBits
 lake env lean -t0 -DwarningAsError=true MountedToomFlatCutoffBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRawLeftBits
@@ -384,6 +390,7 @@ lake build +FactorizationAlgebra.MountedToomNormalizeBits +FactorizationAlgebra.
 lake build +FactorizationAlgebra.MountedToomFlatNonleafReclaimBits
 lake build +FactorizationAlgebra.MountedToomFlatNonleafPopBits
 lake build +FactorizationAlgebra.MountedToomFlatReadbackReturnBits
+lake build +FactorizationAlgebra.MountedToomFlatActiveNonleafPopBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatChildPrepBitsSmoke.olean MountedToomFlatChildPrepBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatBaseMixedBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatBaseMixedBitsSmoke.olean MountedToomFlatBaseMixedBitsSmoke.lean
@@ -402,6 +409,7 @@ lake build +FactorizationAlgebra.MountedToomFlatFullReadbackBits
 lake build +FactorizationAlgebra.MountedToomFlatNormalizeBits
 lake build +FactorizationAlgebra.MountedToomFlatActiveReclaimBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatBasePrefixBitsSmoke.olean MountedToomFlatBasePrefixBitsSmoke.lean
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatActiveNonleafPopBitsSmoke.olean MountedToomFlatActiveNonleafPopBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatMixedParentReturnBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatMixedParentReturnBitsSmoke.olean MountedToomFlatMixedParentReturnBitsSmoke.lean
 lake build +FactorizationAlgebra.ConductorCalibrationWitness
