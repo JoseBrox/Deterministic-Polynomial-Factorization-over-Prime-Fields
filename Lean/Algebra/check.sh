@@ -306,6 +306,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/FactorizationAlg
 lake build +FactorizationAlgebra.RetainedSignedOuterCursor
 # Actual S seed through on-demand prefinal prefix and final row-zero read; doubled marked F7 emits X².
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/FactorizationAlgebra/RetainedSignedOuterCursorF7.olean FactorizationAlgebra/RetainedSignedOuterCursorF7.lean
+lake build +FactorizationAlgebra.RetainedSignedOuterDenominatorCursor
+# Read cached original I orbit NI and divide by the issued S word; retain exact earlier F7 imports.
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/FactorizationAlgebra/RetainedSignedOuterDenominatorCursorF7.olean FactorizationAlgebra/RetainedSignedOuterDenominatorCursorF7.lean
 lake build +FactorizationAlgebra.MountedToomFlatCutoffBits
 lake env lean -t0 -DwarningAsError=true MountedToomFlatCutoffBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRawLeftBits
