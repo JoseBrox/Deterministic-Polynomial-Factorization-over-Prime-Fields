@@ -448,6 +448,8 @@ import RetainedMountedFirstSolveF7
 import FactorizationAlgebra.RetainedMountedOwnerNormalizeF5
 import FactorizationAlgebra.RetainedMountedOwnerNormalizeF7
 import RetainedMountedFirstContinueF7
+import FactorizationAlgebra.RetainedMountedOwnerWrapF5
+import FactorizationAlgebra.RetainedMountedOwnerWrapF7
 import RetainedDenseOrbitTargetF7
 import RetainedDenseOrbitRestartF7
 import FactorizationAlgebra.RetainedDenseN4CentralF7
@@ -8061,3 +8063,15 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.MountedFirstContinue.continue_exact
 #print axioms PrimeFieldFactorization.RiemannRoch.MountedFirstContinue.run_exact
 #print axioms PrimeFieldFactorization.RiemannRoch.MountedFirstContinueF7.alternate_first_to_second
+
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedOwnerWrap.receiveSelected
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedOwnerWrap.run
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedOwnerWrap.run_selected_read
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedOwnerWrap.fromWord_eq_of_t
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedOwnerWrap.selectedWrap_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedOwnerWrap.run_selected_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedOwnerWrap.ownerSelected_auth
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedOwnerWrap.mountedSelected_auth
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedOwnerWrapF5.actual_width_bypass
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedOwnerWrapF7.packControl_read
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedOwnerWrapF7.sourced_owner_word

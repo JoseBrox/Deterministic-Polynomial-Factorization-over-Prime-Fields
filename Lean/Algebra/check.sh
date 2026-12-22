@@ -671,6 +671,8 @@ RetainedMountedFirstSolveF7
 FactorizationAlgebra/RetainedMountedOwnerNormalizeF5
 FactorizationAlgebra/RetainedMountedOwnerNormalizeF7
 RetainedMountedFirstContinueF7
+FactorizationAlgebra/RetainedMountedOwnerWrapF5
+FactorizationAlgebra/RetainedMountedOwnerWrapF7
 RETAINED_FIXTURES
 lake env lean -t0 -DwarningAsError=true Audit.lean | tee "$audit"
 python3 - "$audit" <<'PY'
