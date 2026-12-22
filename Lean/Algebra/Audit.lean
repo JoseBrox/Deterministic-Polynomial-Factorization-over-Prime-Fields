@@ -1,3 +1,4 @@
+import RetainedLevelSeparatedF8
 import FactorizationAlgebra.RetainedLevelPairGradedF8
 import RetainedLevelDeckOrbitF7
 import FactorizationAlgebra.RetainedLevelPairBottomF7
@@ -8891,3 +8892,19 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.LevelPairGraded.fro_bottom
 #print axioms PrimeFieldFactorization.RiemannRoch.LevelPairGraded.graded_eigenvalue
 #print axioms PrimeFieldFactorization.RiemannRoch.LevelPairGradedF8.seven_sheets_intertwine
+
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelSeparated.character
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelSeparated.character_difference_ne_zero
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelSeparated.character_difference_coprime
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelSeparated.lambda
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelSeparated.lambda_eq
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelSeparated.layers
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelSeparated.mem_layers
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelSeparated.layers_zero
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelSeparated.layers_mono
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelSeparated.scalar_lowers
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelSeparated.separated
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelSeparatedF8.order_two
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelSeparatedF8.character_difference
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelSeparatedF8.source_split
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelSeparatedF8.actual_shift_two
