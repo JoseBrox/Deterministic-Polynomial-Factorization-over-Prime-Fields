@@ -97,6 +97,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicEuclidChai
 # Kernel check of same-bank monic gcd packet emission on the actual Euclidean terminals.
 lake build +FactorizationAlgebra.PublicEuclidMonic
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicEuclidMonicKernelFixture.olean PublicEuclidMonicKernelFixture.lean
+# Kernel check of actual same-bank monic division, zero remainder, and singleton quotient bypass.
+lake build +FactorizationAlgebra.PublicSquarefreeDivision
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicSquarefreeDivisionKernelFixture.olean PublicSquarefreeDivisionKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true HermitePreparedSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkNormColumnsSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkInfinitySmoke.lean
@@ -264,6 +267,10 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedDenseCom
 lake build +FactorizationAlgebra.RetainedDenseGradeStream
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedDenseGradeStream.lean
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedDenseGradeStreamF7.olean RetainedDenseGradeStreamF7.lean
+# Literal reduced seed bank and computed same-issued F7 final-grade infinity widths.
+lake build +FactorizationAlgebra.RetainedDenseReducedSeed
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedDenseReducedSeed.lean
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedDenseReducedSeedF7.olean RetainedDenseReducedSeedF7.lean
 lake build +FactorizationAlgebra.RetainedFirstRoundedDualWidthF7
 # Kernel-replay the actual first-issued F7 rounded basis and its b=1 dual widths.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstRoundedDualWidthF7.lean
