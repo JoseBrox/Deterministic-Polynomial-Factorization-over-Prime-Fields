@@ -417,6 +417,7 @@ import FactorizationAlgebra.ConductorIdealPower
 import FactorizationAlgebra.ConductorReducedForm
 import FactorizationAlgebra.GuardedPrimaryDescendantF11
 import RetainedDenseRefreshModF7
+import RetainedDenseRefreshPivotF7
 import RetainedDenseRefreshKernelF7
 import RetainedDenseRefreshMatrixF7
 import FactorizationAlgebra.RetainedSignedOuterDescentF7
@@ -7637,3 +7638,14 @@ import FactorizationAlgebra.RetainedFirstNormPromiseF7
 #print axioms PrimeFieldFactorization.RiemannRoch.SignedOuterDescent.finitePacket_exact
 #print axioms PrimeFieldFactorization.RiemannRoch.SignedOuterDescent.canonical_level_auth
 #print axioms PrimeFieldFactorization.RiemannRoch.SignedOuterDescentF7.actual_terminal_zero_and_two
+
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseRefreshPivot.source_lookup
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseRefreshPivot.run_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseRefreshPivot.word_read
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseRefreshPivot.words_read
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseRefreshPivot.words_key
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseRefreshPivot.rows_read
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseRefreshPivot.pivotDegree_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseRefreshPivot.ordered_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseRefreshPivot.returned_ordered_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseRefreshPivotF7.issued_full_pivot
