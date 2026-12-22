@@ -118,6 +118,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicRecordedCu
 # Kernel check of exact finite resident quotient completion from the unchanged charged cancellation clock.
 lake build +FactorizationAlgebra.PublicQuotientComplete
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicQuotientCompleteKernelFixture.olean PublicQuotientCompleteKernelFixture.lean
+# Kernel check of actual fresh Euclid return, first paid leading-one quotient and same-bank continuation.
+lake build +FactorizationAlgebra.PublicQuotientFresh
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicQuotientFreshKernelFixture.olean PublicQuotientFreshKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true HermitePreparedSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkNormColumnsSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkInfinitySmoke.lean
