@@ -67,6 +67,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicHigherStri
 # Kernel check of physical padded derivative output on the regular branch, raw F2/F7 cases, and literal counter wrap.
 lake build +FactorizationAlgebra.PublicHigherDerivativeRows
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicHigherDerivativeRowsKernelFixture.olean PublicHigherDerivativeRowsKernelFixture.lean
+# Kernel check of physical canonical trimming on the live derivative, exact raw F2/F7 receipts, and literal two-zero suffix.
+lake build +FactorizationAlgebra.PublicHigherDerivativeTrim
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicHigherDerivativeTrimKernelFixture.olean PublicHigherDerivativeTrimKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true HermitePreparedSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkNormColumnsSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkInfinitySmoke.lean
@@ -191,6 +194,9 @@ lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstRounde
 lake build +FactorizationAlgebra.RetainedCubicOrbitGcdF7
 # Kernel-replay the actual first-issued F7 rounded cubic 27-product row-zero gcd.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedCubicOrbitGcdF7.lean
+# Kernel check of monic readback from all original row-zero coordinates.
+lake build +FactorizationAlgebra.RetainedPrincipalRowZeroGcd
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedPrincipalRowZeroGcdF7.olean RetainedPrincipalRowZeroGcdF7.lean
 lake build +FactorizationAlgebra.RetainedFirstRoundedCubicGradeTwoF7
 # Kernel-replay the same first-issued F7 cubic grade-two finite and leading packet.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstRoundedCubicGradeTwoF7.lean
@@ -216,6 +222,9 @@ lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstAltern
 lake build +FactorizationAlgebra.RetainedFirstAlternateF7SecondN4
 # Actual second alternate F7 norm via one admitted original-chart matrix and one selected vector.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstAlternateF7SecondN4.lean
+lake build +FactorizationAlgebra.RetainedComplementaryPrefixF7
+# All finite grades on the actual alternate F7 divisor; preserve the issued grade-two basis.
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedComplementaryPrefixF7.lean
 lake build +FactorizationAlgebra.MountedToomFlatCutoffBits
 lake env lean -t0 -DwarningAsError=true MountedToomFlatCutoffBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRawLeftBits
@@ -280,6 +289,8 @@ lake build +FactorizationAlgebra.ConductorAffineRadicand
 lake lean ConductorAffineRadicandSmoke.lean -- -t0 -DwarningAsError=true
 lake build +FactorizationAlgebra.ConductorSelectedReady
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorSelectedReadyFixture.olean ConductorSelectedReadyFixture.lean
+lake build +FactorizationAlgebra.ConductorSelectedParser
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorSelectedParserFixture.olean ConductorSelectedParserFixture.lean
 lake build +FactorizationAlgebra.ConductorHomogeneousNonpower
 lake lean ConductorHomogeneousNonpowerSmoke.lean -- -t0 -DwarningAsError=true
 # Kernel field checks and executable replay of the two literal controller packets.
