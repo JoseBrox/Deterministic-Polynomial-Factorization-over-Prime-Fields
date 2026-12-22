@@ -1,4 +1,5 @@
 import FactorizationAlgebra
+import RetainedMarkedNormOrbitF7
 import FactorizationAlgebra.RetainedMountedNativeRouteF7
 import RetainedMarkedNormCocycleF7
 import FactorizationAlgebra.RetainedMountedS2JoinF7
@@ -8596,3 +8597,12 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.MountedNativeRoute.run_early
 #print axioms PrimeFieldFactorization.RiemannRoch.MountedNativeRoute.run_cap
 #print axioms PrimeFieldFactorization.RiemannRoch.MountedNativeRouteF7.original_refusal_stays_blocked
+
+#print axioms PrimeFieldFactorization.RiemannRoch.MarkedNormOrbit.exists_cyclic_div
+#print axioms PrimeFieldFactorization.RiemannRoch.MarkedNormOrbit.normalized_orbit_product_one
+#print axioms PrimeFieldFactorization.RiemannRoch.MarkedNormOrbit.correct_of_normalized
+#print axioms PrimeFieldFactorization.RiemannRoch.MarkedNormOrbit.correct_from_marked
+#print axioms PrimeFieldFactorization.RiemannRoch.MarkedNormOrbitF7.localWord_residue
+#print axioms PrimeFieldFactorization.RiemannRoch.MarkedNormOrbitF7.localWord_unit
+#print axioms PrimeFieldFactorization.RiemannRoch.MarkedNormOrbitF7.fixtureB_ne_one
+#print axioms PrimeFieldFactorization.RiemannRoch.MarkedNormOrbitF7.actual_cyclic_witness

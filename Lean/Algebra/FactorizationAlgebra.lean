@@ -393,3 +393,4 @@ public import FactorizationAlgebra.RetainedMountedS2Join
 public import FactorizationAlgebra.RetainedMarkedCoefficientFrobenius
 public import FactorizationAlgebra.RetainedMarkedNormCocycle
 public import FactorizationAlgebra.RetainedMountedNativeRoute
+public import FactorizationAlgebra.RetainedMarkedNormOrbit
