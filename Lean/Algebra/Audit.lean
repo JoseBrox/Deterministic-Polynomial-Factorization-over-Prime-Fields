@@ -419,6 +419,7 @@ import FactorizationAlgebra.ConductorIdealPower
 import FactorizationAlgebra.ConductorReducedForm
 import FactorizationAlgebra.GuardedPrimaryDescendantF11
 import RetainedDenseRefreshModF7
+import RetainedDenseRefreshFinalF7
 import RetainedDenseRefreshMarkedF7
 import RetainedDenseRefreshColengthF7
 import RetainedDenseRefreshPivotF7
@@ -7736,3 +7737,15 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.SignedOuterNativeF7.actual_first_component_ingress
 #print axioms PrimeFieldFactorization.RiemannRoch.SignedOuterNativeF7.Early.markedChart_monic
 #print axioms PrimeFieldFactorization.RiemannRoch.SignedOuterNativeF7.Early.actual_marked_early
+
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseRefreshFinal.index_left
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseRefreshFinal.index_right
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseRefreshFinal.source_lookup
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseRefreshFinal.run_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseRefreshFinal.word_read
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseRefreshFinal.words_read
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseRefreshFinal.words_key
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseRefreshFinal.ordered_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseRefreshFinal.issued_infinity
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseRefreshFinal.issued_finish
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseRefreshFinalF7.issued_final_basis
