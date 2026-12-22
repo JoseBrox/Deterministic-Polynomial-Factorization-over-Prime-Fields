@@ -137,6 +137,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicSquarefree
 # Frame the actual tag-one block and leave the same next squarefree layer at tag two.
 lake build +FactorizationAlgebra.PublicSquarefreeLayerFrame
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicSquarefreeLayerFrameKernelFixture.olean PublicSquarefreeLayerFrameKernelFixture.lean
+# Continue from the actual same-bank tag-two frame with exact recorded division.
+lake build +FactorizationAlgebra.PublicSquarefreeLayerTwo
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicSquarefreeLayerTwoKernelFixture.olean PublicSquarefreeLayerTwoKernelFixture.lean
 # Actual same-lane first filtration on the admitted exact-divisor case.
 lake build +FactorizationAlgebra.PublicSquarefreeFirst
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicSquarefreeFirstKernelFixture.olean PublicSquarefreeFirstKernelFixture.lean
