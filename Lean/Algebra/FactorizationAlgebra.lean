@@ -382,3 +382,4 @@ public import FactorizationAlgebra.RetainedMountedOwnerLoop
 public import FactorizationAlgebra.RetainedOriginCommonZero
 public import FactorizationAlgebra.RetainedMountedOwnerLive
 public import FactorizationAlgebra.RetainedMountedFirstLive
+public import FactorizationAlgebra.RetainedPolynomialNormForm

@@ -1,4 +1,5 @@
 import FactorizationAlgebra
+import RetainedPolynomialNormFormF7
 import FactorizationAlgebra.RetainedMountedFirstLiveF7
 import FactorizationAlgebra.RetainedMountedOwnerLiveF7
 import RetainedOriginCommonZeroFixture
@@ -8403,3 +8404,24 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.MountedFirstLive.seal_received
 #print axioms PrimeFieldFactorization.RiemannRoch.MountedFirstLive.first_live
 #print axioms PrimeFieldFactorization.RiemannRoch.MountedFirstLiveF7.sourced_first_owner_live
+
+#print axioms PrimeFieldFactorization.RiemannRoch.PolynomialNormForm.wrapMatrix
+#print axioms PrimeFieldFactorization.RiemannRoch.PolynomialNormForm.map_wrapMatrix
+#print axioms PrimeFieldFactorization.RiemannRoch.PolynomialNormForm.normPolynomial
+#print axioms PrimeFieldFactorization.RiemannRoch.PolynomialNormForm.entry_degree_le
+#print axioms PrimeFieldFactorization.RiemannRoch.PolynomialNormForm.norm_degree_le
+#print axioms PrimeFieldFactorization.RiemannRoch.PolynomialNormForm.wrapMatrix_of_basis
+#print axioms PrimeFieldFactorization.RiemannRoch.PolynomialNormForm.norm_rows_adjoinRoot
+#print axioms PrimeFieldFactorization.RiemannRoch.PolynomialNormForm.normPolynomial_actual
+#print axioms PrimeFieldFactorization.RiemannRoch.PolynomialNormForm.parameterRows
+#print axioms PrimeFieldFactorization.RiemannRoch.PolynomialNormForm.rowsAt
+#print axioms PrimeFieldFactorization.RiemannRoch.PolynomialNormForm.normForm
+#print axioms PrimeFieldFactorization.RiemannRoch.PolynomialNormForm.parameterRows_specialize
+#print axioms PrimeFieldFactorization.RiemannRoch.PolynomialNormForm.normForm_specialize
+#print axioms PrimeFieldFactorization.RiemannRoch.PolynomialNormForm.rowsAt_degree_le
+#print axioms PrimeFieldFactorization.RiemannRoch.PolynomialNormForm.normForm_specialization_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.PolynomialNormFormF7.parameters
+#print axioms PrimeFieldFactorization.RiemannRoch.PolynomialNormFormF7.row_zero
+#print axioms PrimeFieldFactorization.RiemannRoch.PolynomialNormFormF7.row_one
+#print axioms PrimeFieldFactorization.RiemannRoch.PolynomialNormFormF7.specialized_determinant
+#print axioms PrimeFieldFactorization.RiemannRoch.PolynomialNormFormF7.actual_specialized_norm
