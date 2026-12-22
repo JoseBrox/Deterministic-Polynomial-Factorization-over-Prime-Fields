@@ -225,6 +225,9 @@ lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstAltern
 lake build +FactorizationAlgebra.RetainedComplementaryPrefixF7
 # All finite grades on the actual alternate F7 divisor; preserve the issued grade-two basis.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedComplementaryPrefixF7.lean
+lake build +FactorizationAlgebra.RetainedUniformOrbitPrincipalF7
+# Actual F7 orbit column readback and separate positive-mark geometric control.
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedUniformOrbitPrincipalF7.lean
 lake build +FactorizationAlgebra.MountedToomFlatCutoffBits
 lake env lean -t0 -DwarningAsError=true MountedToomFlatCutoffBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRawLeftBits
@@ -258,6 +261,8 @@ lake build +FactorizationAlgebra.MountedToomFlatNextRightLimbBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatNextRightLimbBitsSmoke.olean MountedToomFlatNextRightLimbBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatFirstChildBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatFirstChildBitsSmoke.olean MountedToomFlatFirstChildBitsSmoke.lean
+lake build +FactorizationAlgebra.MountedToomFlatLastRightChildBits
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatLastRightChildBitsSmoke.olean MountedToomFlatLastRightChildBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatChildPrepBits
 lake build +FactorizationAlgebra.MountedToomFlatChildLeftBits
 lake build +FactorizationAlgebra.MountedToomFlatChildRightBits
@@ -291,6 +296,8 @@ lake build +FactorizationAlgebra.ConductorSelectedReady
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorSelectedReadyFixture.olean ConductorSelectedReadyFixture.lean
 lake build +FactorizationAlgebra.ConductorSelectedParser
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorSelectedParserFixture.olean ConductorSelectedParserFixture.lean
+lake build +FactorizationAlgebra.ConductorSelectedPrefix
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorSelectedPrefixFixture.olean ConductorSelectedPrefixFixture.lean
 lake build +FactorizationAlgebra.ConductorHomogeneousNonpower
 lake lean ConductorHomogeneousNonpowerSmoke.lean -- -t0 -DwarningAsError=true
 # Kernel field checks and executable replay of the two literal controller packets.
