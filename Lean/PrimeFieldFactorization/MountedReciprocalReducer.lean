@@ -424,4 +424,17 @@ theorem mountedReciprocalResidueBound {B S : Type} (P : ReusableMountedProduct B
     exact ⟨k,h,by rw [show (mountedReciprocalKernel P _).tick = mountedReciprocalTick P from rfl,
       show (mountedReciprocalKernel P _).enter = mountedReciprocalEnter P _ from rfl,K]; rfl⟩
 
+/-- Re-expose the original first stage while a concrete mounted product
+takes physical steps. Its parked heads remain unchanged. -/
+def mountedReciprocalFirstFrame {B S : Type} (h : ReciprocalHardware B) (s : S) (output : WordHead) :
+    MountedReciprocalState B S :=
+  .first s h.divisor h.width h.quotient ⟨h.outputWidth,h.workPast,h.workRest,output⟩
+
+/-- Name the exact original first-success target without opening its
+private held-packet representation. No cursor shift takes place here. -/
+def mountedReciprocalShiftFrame {B S : Type} (h : ReciprocalHardware B) (block product output : WordHead) :
+    MountedReciprocalState B S :=
+  .shift ⟨.skip,product,h.width⟩
+    ⟨h.multiplier,block,h.seed,h.divisor,⟨h.outputWidth,h.workPast,h.workRest,output⟩⟩ h.quotient
+
 end PrimeFieldTapeLedger.ReducedAddTape

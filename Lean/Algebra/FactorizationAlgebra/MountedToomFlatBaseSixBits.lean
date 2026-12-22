@@ -447,4 +447,141 @@ theorem mountedToomFlatBaseSixFirstChild {B : Type} {k : Nat} {hk : 0<k}
     simpa only [decide_eq_true Lt] using At
   exact mountedToomFlatBaseSixCutoff h child xs y.rest A Lay View B (H.trans E) O
 
+/-- The existing six-pair schoolbook step on selected occupied/data
+tracks, independent of the ambient tape names. -/
+def toomBaseSixPortsTick (p : ToomBaseSixPhase) (v : Fin 6 → BaseBitPair) :
+    (ToomBaseSixPhase × (Fin 6 → BaseBitPair)) × List Bool :=
+  let q := sixPlan p v
+  ((q.phase,fun i => (q.writes i).getD (v i)),q.out)
+
+theorem toomBaseSixTickPorts {k : Nat} (s : ToomBaseSixState k) :
+    let t := toomBaseSixTick s
+    ((t.1.phase,toomBaseSixCell t.1),t.2)=toomBaseSixPortsTick s.phase (toomBaseSixCell s) := by
+  refine Prod.ext (Prod.ext rfl (funext fun i => ?_)) rfl
+  exact sixInstallCell s _ _ i
+
+structure WiredSchoolbookState (k : Nat) (Lane : Type) where
+  phase : ToomBaseSixPhase
+  bank : Lane → BaseBitPair
+  stack : ToomContinuationLane k → ContinuationBitTape
+  depth : Unit → ContinuationBitTape
+
+private def schoolbookWireBank {Lane : Type} [DecidableEq Lane] (b : Fin 6 ↪ Lane)
+    (q : Fin 6 → BaseBitPair) (old : Lane → BaseBitPair) (j : Lane) : BaseBitPair :=
+  if j=b 0 then q 0 else if j=b 1 then q 1 else if j=b 2 then q 2
+  else if j=b 3 then q 3 else if j=b 4 then q 4 else if j=b 5 then q 5 else old j
+
+private theorem schoolbookWireBank_selected {Lane : Type} [DecidableEq Lane] (b : Fin 6 ↪ Lane)
+    (q : Fin 6 → BaseBitPair) (old : Lane → BaseBitPair) (i : Fin 6) :
+    schoolbookWireBank b q old (b i)=q i := by
+  fin_cases i <;> simp [schoolbookWireBank,b.injective.eq_iff]
+
+/-- Exactly the old transitions run on six injected physical pairs.
+Unselected pairs and continuation heads retain their identity. -/
+def wiredSchoolbookTick {k : Nat} {Lane : Type} [DecidableEq Lane] (b : Fin 6 ↪ Lane)
+    (s : WiredSchoolbookState k Lane) : WiredSchoolbookState k Lane × List Bool :=
+  let t := toomBaseSixPortsTick s.phase (fun i => s.bank (b i))
+  ({s with phase := t.1.1, bank := schoolbookWireBank b t.1.2 s.bank},t.2)
+
+private theorem wiredSchoolbookTickPorts {k : Nat} {Lane : Type} [DecidableEq Lane] (b : Fin 6 ↪ Lane)
+    (s : WiredSchoolbookState k Lane) :
+    let t := wiredSchoolbookTick b s
+    ((t.1.phase,fun i => t.1.bank (b i)),t.2)=toomBaseSixPortsTick s.phase (fun i => s.bank (b i)) := by
+  refine Prod.ext (Prod.ext rfl (funext fun i => ?_)) rfl
+  exact schoolbookWireBank_selected b _ _ i
+
+private theorem wiredSchoolbookSimulation {k : Nat} {Lane : Type} [DecidableEq Lane] (b : Fin 6 ↪ Lane)
+    (n : Nat) (s : WiredSchoolbookState k Lane) (t : ToomBaseSixState k)
+    (H : (s.phase,fun i => s.bank (b i))=(t.phase,toomBaseSixCell t)) :
+    let w := execute (wiredSchoolbookTick b) n s
+    let q := execute toomBaseSixTick n t
+    (w.1.phase,fun i => w.1.bank (b i))=(q.1.phase,toomBaseSixCell q.1) ∧ w.2=q.2 := by
+  induction n generalizing s t with
+  | zero => exact ⟨H,rfl⟩
+  | succ n ih =>
+    let w := wiredSchoolbookTick b s
+    let q := toomBaseSixTick t
+    have E : ((w.1.phase,fun i => w.1.bank (b i)),w.2)=((q.1.phase,toomBaseSixCell q.1),q.2) :=
+      (wiredSchoolbookTickPorts b s).trans
+        ((congrArg (fun v => toomBaseSixPortsTick v.1 v.2) H).trans (toomBaseSixTickPorts t).symm)
+    have I := ih w.1 q.1 (congrArg Prod.fst E)
+    exact ⟨I.1,congrArg₂ List.append (congrArg Prod.snd E) I.2⟩
+
+private theorem wiredSchoolbookKeep {k : Nat} {Lane : Type} [DecidableEq Lane] (b : Fin 6 ↪ Lane)
+    (n : Nat) (s : WiredSchoolbookState k Lane) :
+    let t := (execute (wiredSchoolbookTick b) n s).1
+    t.stack=s.stack ∧ t.depth=s.depth ∧ ∀ j, (∀ i, j≠b i) → t.bank j=s.bank j := by
+  induction n generalizing s with
+  | zero => exact ⟨rfl,rfl,fun _ _ => rfl⟩
+  | succ n ih =>
+    let u := (wiredSchoolbookTick b s).1
+    have H := ih u
+    refine ⟨H.1,H.2.1,fun j N => (H.2.2 j N).trans ?_⟩
+    change schoolbookWireBank b _ s.bank j=s.bank j
+    simp only [schoolbookWireBank,N,ite_false]
+
+structure WiredSchoolbookReceipt {k : Nat} {Lane : Type} [DecidableEq Lane] (b : Fin 6 ↪ Lane)
+    (s out : WiredSchoolbookState k Lane) (xs ys : List Bool) : Prop where
+  steps : ChargedSegment (wiredSchoolbookTick b) s out [] (flatBaseMixedPhysicalBudget xs.length ys.length)
+  phase : ∃ lanes, out.phase=.wipe .ready lanes
+  left : WordBitView (out.bank (b 0)) ⟨[],xs⟩
+  right : WordBitView (out.bank (b 1)) ⟨[],ys⟩
+  product : WordBitView (out.bank (b 2)) ⟨[],flatBaseMixedProduct xs ys⟩
+  value : represented id (flatBaseMixedProduct xs ys)=represented id xs*represented id ys
+  clean : ∀ q : Fin 3, WordBitView (out.bank (b (Fin.natAdd 3 q))) ⟨[],[]⟩
+  stack : out.stack=s.stack
+  depth : out.depth=s.depth
+  other : ∀ j, (∀ i, j≠b i) → out.bank j=s.bank j
+
+/-- Transact a full schoolbook product on the same six physical pairs.
+Both operands are rewound and the three work pairs are actually blank
+again. The old role layout is used only in the proof of the wire lift. -/
+theorem mountedWiredSchoolbookProduct {k : Nat} {Lane : Type} [DecidableEq Lane] (b : Fin 6 ↪ Lane)
+    (s : WiredSchoolbookState k Lane) (xs ys : List Bool) (Q : s.phase=.seed .left)
+    (X : WordBitView (s.bank (b 0)) ⟨[],xs⟩) (Y : WordBitView (s.bank (b 1)) ⟨[],ys⟩)
+    (Blank : ∀ i : Fin 4, WordBitView (s.bank (b (Fin.natAdd 2 i))) ⟨[],[]⟩) :
+    ∃ out, WiredSchoolbookReceipt b s out xs ys := by
+  let a : ToomRoleLayout k := Equiv.refl _
+  let localBank (j : ToomGlobalRole k) := match toomBaseSixDecode k j with
+    | some i => s.bank (b i)
+    | none => s.bank (b 0)
+  let t : ToomBaseSixState k := ⟨s.phase,a,localBank,s.stack,s.depth⟩
+  have E (i : Fin 6) : toomBaseSixCell t i=s.bank (b i) := by
+    change localBank (toomBaseSixRole a i)=_
+    unfold localBank
+    have J := toomBaseSixDecodeRole a i
+    change toomBaseSixDecode k (toomBaseSixRole a i)=some i at J
+    rw [J]
+  obtain ⟨u,F⟩ := mountedToomFlatBaseSix t xs ys Q
+    ⟨by rw [E]; exact X,by rw [E]; exact Y,by rw [E]; exact Blank 0,
+      by rw [E]; exact Blank 1,by rw [E]; exact Blank 2,by rw [E]; exact Blank 3⟩
+  obtain ⟨n,N,Run⟩ := F.steps
+  let out := (execute (wiredSchoolbookTick b) n s).1
+  have K := wiredSchoolbookKeep b n s
+  have I := wiredSchoolbookSimulation b n s t (Prod.ext rfl (funext fun i => (E i).symm))
+  dsimp only at I
+  rw [Run] at I
+  have Phase : out.phase=u.phase := congrArg Prod.fst I.1
+  have Words (i : Fin 6) : out.bank (b i)=toomBaseSixCell u i := congrArg (fun v => v.2 i) I.1
+  refine ⟨out,⟨⟨n,N,Prod.ext rfl I.2⟩,by rw [Phase]; exact F.phase,
+    by rw [Words]; exact F.left,by rw [Words]; exact F.right,by rw [Words]; exact F.product,F.value,
+    fun j => by rw [Words]; exact F.clean j,K.1,K.2.1,K.2.2⟩⟩
+
+theorem wiredSchoolbookReadyIdle {k : Nat} {Lane : Type} [DecidableEq Lane] (b : Fin 6 ↪ Lane)
+    (s : WiredSchoolbookState k Lane) (lanes : Fin 4 → FlatBaseWipeLanePhase)
+    (Q : s.phase=.wipe .ready lanes) : wiredSchoolbookTick b s=(s,[]) := by
+  have E : schoolbookWireBank b (fun i => s.bank (b i)) s.bank=s.bank := by
+    funext j
+    by_cases H : ∃ i, j=b i
+    · obtain ⟨i,rfl⟩ := H
+      exact schoolbookWireBank_selected b _ _ i
+    · have N (i : Fin 6) : j≠b i := fun A => H ⟨i,A⟩
+      simp only [schoolbookWireBank,N,ite_false]
+  have F : toomBaseSixPortsTick s.phase (fun i => s.bank (b i))=((s.phase,fun i => s.bank (b i)),[]) := by
+    rw [Q]
+    rfl
+  unfold wiredSchoolbookTick
+  rw [F]
+  simp only [E]
+
 end PrimeFieldTapeLedger.ReducedAddTape
