@@ -45,47 +45,47 @@ private theorem freshNestedMixedProductValue (a b : List Bool) :
   rw [represented_map]
   exact (encode_read _ _ 0 0 P (Nat.two_pow_pos _) (Nat.two_pow_pos _)).1
 
-structure FlatNestedResumeNormalized {B : Type} {k : Nat} (hk : 0<k)
-    (h : ToomCutoffHold B k) (marks : List Unit) (a : ToomRoleLayout k) (q : ToomPhysicalPorts k)
-    (w : Nat) (xs ys : List Bool) (start seek first : ToomBaseSixParentBoard k)
-    (bit : Bool) (tail : List Bool) (out : FlatMountedNormalizeState k) : Prop where
-  normalization :
-    FlatNonleafPrefixNormalizeReceipt hk h.bank.1 marks a q h.stack w (2*toomPointWidth w k)
-      (flatFreshNestedExtent xs ys).rest start seek first bit tail out
+/-- The arithmetic aperture of an authentic completed sample bank.
+It reads the previously mounted raw words, delays, accumulator and
+quotient ruler; it does not allocate or prepare any of them. -/
+structure FlatFreshReadbackArgs {k : Nat} (a : ToomRoleLayout k) (q : ToomPhysicalPorts k)
+    (w : Nat) (xs ys : List Bool) : Prop where
   left : q (a (.inl 0))=⟨[],xs⟩
   right : q (a (.inl 1))=⟨[],ys⟩
-  numeratorValue : represented id (bit::tail)=toomFixedDivisor k*(represented id xs*represented id ys)
-  value : canonicalBits (flatFreshNestedExtent xs ys).rest.length (flatMountedNormalizeProduct a q)
+  fit : FlatSignedSweepFit a q w (2*toomPointWidth w k)
+  children : FlatFullReadbackChildren a q w
+  clean : FlatFullReadbackClean a q
+  zero : q (flatSignedSweepAccumulator a)=⟨[],List.replicate (flatFanIngressAnchor k w) false⟩
+  ruler : q (flatFullReadbackRuler a)=flatFreshNestedExtent xs ys
+  width : (flatFreshNestedExtent xs ys).rest.length=(q (a (.inl 0))).rest.length+(q (a (.inl 1))).rest.length
+  leftFit : (q (a (.inl 0))).rest.length≤k*w
+  rightFit : (q (a (.inl 1))).rest.length≤k*w
+  product : canonicalBits (flatFreshNestedExtent xs ys).rest.length (flatMountedNormalizeProduct a q)
     =flatBaseMixedProduct xs ys
-  output : WordBitView (out.board.bank (flatFullReadbackOutput a)) ⟨[],flatBaseMixedProduct xs ys⟩
 
 set_option maxHeartbeats 650000 in
-/-- Finish a real terminal visit: the actual occupied archive from
-the one-pop suffix carries every product, with genuinely preserved
-delays, accumulator, raw arguments and output ruler. No product,
-numerator, or division result is inserted by the observer. -/
-theorem mountedToomFlatNestedResumeNormalize {B : Type} {k : Nat} {hk : 0<k}
-    (h : ToomCutoffHold B k) (marks : List Unit) (a : ToomRoleLayout k) (w : Nat) (xs ys : List Bool)
-    (m : Nat) (Len : 1+(m+1)≤toomPointCount k) (End : 1+(m+1)=toomPointCount k)
-    {done : ToomBaseSixState k} {d : Unit → ContinuationBitTape} {f : ToomBaseSixPopFrame k}
-    {resumed final : ToomBaseSixParentBoard k} {q : ToomPhysicalPorts k} {P T : Nat}
-    (F : FlatNestedResumePrefixReceipt hk h marks a
-      (flatNodeReadyPorts a h (List.replicate w false) xs ys (flatFreshNestedExtent xs ys))
-      (m+1) Len done d f resumed final q P T)
+/-- Shared root and saved-caller reader: all occupied samples come
+from the actual slot updates; only the named non-result rails are
+compared with their original authenticated input views. -/
+theorem flatFreshReadbackArgs {B : Type} {k : Nat} (hk : 0<k)
+    (h : ToomCutoffHold B k) (a : ToomRoleLayout k) (q : ToomPhysicalPorts k) (w : Nat) (xs ys : List Bool)
     (X : xs.length≤k*w) (Y : ys.length≤k*w) (Out : h.product=⟨[],[]⟩) :
-    ∃ seek first bit tail out, FlatNestedResumeNormalized hk h marks a q w xs ys final seek first bit tail out := by
+    let p := flatNodeReadyPorts a h (List.replicate w false) xs ys (flatFreshNestedExtent xs ys)
+    (∀ x, (∀ j : Fin (toomPointCount k), x≠flatBasePrefixSlot a j 2) → q x=p x) →
+    (∀ j : Fin (toomPointCount k), q (flatBasePrefixSlot a j 2)=flatBasePrefixProduct a p j) →
+    FlatFreshReadbackArgs a q w xs ys := by
+  intro p Other Products
   let ruler := List.replicate w false
   let e := flatFreshNestedExtent xs ys
-  let p := flatNodeReadyPorts a h ruler xs ys e
   have WL : ruler.length=w := List.length_replicate ..
   have Raw (j : Fin 3) : q (a (.inl j))=p (a (.inl j)) := by
-    apply F.other
-    intro i _ E
+    apply Other
+    intro i E
     cases a.injective E
   have L (j : Fin (toomRoleLoanCount k)) (H : toomStackSlots k≤j.val) :
       q (a (.inr j))=p (a (.inr j)) := by
-    apply F.other
-    intro i _ E
+    apply Other
+    intro i E
     have D := congrArg Fin.val (Sum.inr.inj (a.injective E))
     change j.val=i.val+2*toomPointCount k at D
     unfold toomStackSlots at H
@@ -115,13 +115,11 @@ theorem mountedToomFlatNestedResumeNormalize {B : Type} {k : Nat} {hk : 0<k}
       (flatSignedSweepMantle a q).samples j =
         ⟨[],flatBaseMixedProduct (toomNodeWord w k j.val xs) (toomNodeWord w k j.val ys)⟩ := by
     rw [(flatSignedSweepMantleWords a q).1 j]
-    have V : j.val<1+(m+1) := by rw [End]; exact j.isLt
     change q (flatBasePrefixSlot a j 2)=_
-    rw [F.products j V]
+    rw [Products j]
     obtain ⟨U,V,_⟩ := flatFreshNestedSiteWords h a ruler xs ys e j
     change p (flatBasePrefixSlot a j 0)=_ at U
     change p (flatBasePrefixSlot a j 1)=_ at V
-    change flatBasePrefixProduct a p j = _
     unfold flatBasePrefixProduct
     rw [U,V]
     change (⟨[],flatBaseMixedProduct
@@ -150,14 +148,50 @@ theorem mountedToomFlatNestedResumeNormalize {B : Type} {k : Nat} {hk : 0<k}
     exact List.length_replicate ..
   have XLen : (q (a (.inl 0))).rest.length≤k*w := by rw [X₀];exact X
   have YLen : (q (a (.inl 1))).rest.length≤k*w := by rw [Y₀];exact Y
-  obtain ⟨seek,first,b,tail,out,N⟩ :=
-    mountedToomFlatNonleafPrefixNormalize F.suffixRun End w (2*toomPointWidth w k) e.rest Fit C Clean Z₀ XLen YLen Ru Width
   have V : canonicalBits e.rest.length (flatMountedNormalizeProduct a q)=flatBaseMixedProduct xs ys := by
     rw [Width,flatMountedNormalizeProduct,X₀,Y₀]
     rfl
-  have Num := (flatFullReadbackNumeratorValue hk a q w (b::tail) C XLen YLen N.sweep.full).2
-  rw [X₀,Y₀] at Num
-  exact ⟨seek,first,b,tail,out,⟨N,X₀,Y₀,Num,V,by rw [← V];exact N.complete.output⟩⟩
+  exact ⟨X₀,Y₀,Fit,C,Clean,Z₀,Ru,Width,XLen,YLen,V⟩
+
+structure FlatNestedResumeNormalized {B : Type} {k : Nat} (hk : 0<k)
+    (h : ToomCutoffHold B k) (marks : List Unit) (a : ToomRoleLayout k) (q : ToomPhysicalPorts k)
+    (w : Nat) (xs ys : List Bool) (start seek first : ToomBaseSixParentBoard k)
+    (bit : Bool) (tail : List Bool) (out : FlatMountedNormalizeState k) : Prop where
+  normalization :
+    FlatNonleafPrefixNormalizeReceipt hk h.bank.1 marks a q h.stack w (2*toomPointWidth w k)
+      (flatFreshNestedExtent xs ys).rest start seek first bit tail out
+  left : q (a (.inl 0))=⟨[],xs⟩
+  right : q (a (.inl 1))=⟨[],ys⟩
+  numeratorValue : represented id (bit::tail)=toomFixedDivisor k*(represented id xs*represented id ys)
+  value : canonicalBits (flatFreshNestedExtent xs ys).rest.length (flatMountedNormalizeProduct a q)
+    =flatBaseMixedProduct xs ys
+  output : WordBitView (out.board.bank (flatFullReadbackOutput a)) ⟨[],flatBaseMixedProduct xs ys⟩
+
+set_option maxHeartbeats 650000 in
+/-- Finish a real terminal visit: the actual occupied archive from
+the one-pop suffix carries every product, with genuinely preserved
+delays, accumulator, raw arguments and output ruler. No product,
+numerator, or division result is inserted by the observer. -/
+theorem mountedToomFlatNestedResumeNormalize {B : Type} {k : Nat} {hk : 0<k}
+    (h : ToomCutoffHold B k) (marks : List Unit) (a : ToomRoleLayout k) (w : Nat) (xs ys : List Bool)
+    (m : Nat) (Len : 1+(m+1)≤toomPointCount k) (End : 1+(m+1)=toomPointCount k)
+    {done : ToomBaseSixState k} {d : Unit → ContinuationBitTape} {f : ToomBaseSixPopFrame k}
+    {resumed final : ToomBaseSixParentBoard k} {q : ToomPhysicalPorts k} {P T : Nat}
+    (F : FlatNestedResumePrefixReceipt hk h marks a
+      (flatNodeReadyPorts a h (List.replicate w false) xs ys (flatFreshNestedExtent xs ys))
+      (m+1) Len done d f resumed final q P T)
+    (X : xs.length≤k*w) (Y : ys.length≤k*w) (Out : h.product=⟨[],[]⟩) :
+    ∃ seek first bit tail out, FlatNestedResumeNormalized hk h marks a q w xs ys final seek first bit tail out := by
+  let r := (flatFreshNestedExtent xs ys).rest
+  have A := flatFreshReadbackArgs hk h a q w xs ys X Y Out
+    (fun x N => F.other x (fun j _ => N j))
+    (fun j => F.products j (by rw [End]; exact j.isLt))
+  obtain ⟨seek,first,b,tail,out,N⟩ :=
+    mountedToomFlatNonleafPrefixNormalize F.suffixRun End w (2*toomPointWidth w k) r
+      A.fit A.children A.clean A.zero A.leftFit A.rightFit A.ruler A.width
+  have Num := (flatFullReadbackNumeratorValue hk a q w (b::tail) A.children A.leftFit A.rightFit N.sweep.full).2
+  rw [A.left,A.right] at Num
+  exact ⟨seek,first,b,tail,out,⟨N,A.left,A.right,Num,A.product,by rw [← A.product];exact N.complete.output⟩⟩
 
 private theorem nestedFinishAppendPast {m n : Nat} {x : Fin m → WordHead} {y : Fin n → WordHead}
     (X : ∀ i, (x i).past=[]) (Y : ∀ i, (y i).past=[]) :
