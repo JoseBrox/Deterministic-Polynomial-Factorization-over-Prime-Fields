@@ -231,6 +231,8 @@ lake build +FactorizationAlgebra.MountedToomFlatNextLimbBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatNextLimbBitsSmoke.olean MountedToomFlatNextLimbBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatLaterSignedBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatLaterSignedBitsSmoke.olean MountedToomFlatLaterSignedBitsSmoke.lean
+lake build +FactorizationAlgebra.MountedToomFlatNextLeftLimbBits
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatNextLeftLimbBitsSmoke.olean MountedToomFlatNextLeftLimbBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatLeftExitBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatLeftExitBitsSmoke.olean MountedToomFlatLeftExitBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRightFirstBits
