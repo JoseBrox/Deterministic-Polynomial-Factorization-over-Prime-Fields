@@ -278,6 +278,10 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedDenseRed
 lake build +FactorizationAlgebra.RetainedDenseReducedGrades
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedDenseReducedGrades.lean
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedDenseReducedGradesF7.olean RetainedDenseReducedGradesF7.lean
+# Actual second finite N4 frame: kernel CRT proof and bounded nonmonic admission probe.
+lake build +FactorizationAlgebra.RetainedDenseReducedN4Frame
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedDenseReducedN4Frame.lean
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedDenseReducedN4FrameF7.olean RetainedDenseReducedN4FrameF7.lean
 lake build +FactorizationAlgebra.RetainedFirstRoundedDualWidthF7
 # Kernel-replay the actual first-issued F7 rounded basis and its b=1 dual widths.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstRoundedDualWidthF7.lean
