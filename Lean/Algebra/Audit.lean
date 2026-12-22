@@ -1,3 +1,4 @@
+import FactorizationAlgebra.RetainedIssuedWindowNormF7
 import RetainedIssuedFixedNormF7
 import FactorizationAlgebra.RetainedLevelPairWindowF7
 import RetainedLevelSeparatedF8
@@ -8939,3 +8940,9 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.IssuedFixedNormF7.originalPair
 #print axioms PrimeFieldFactorization.RiemannRoch.IssuedFixedNormF7.originalPair_fixed
 #print axioms PrimeFieldFactorization.RiemannRoch.IssuedFixedNormF7.actual_marked_descent
+
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedWindowNorm.scheduled_literal
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedWindowNorm.class_fixed
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedWindowNorm.norm_at_window
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedWindowNormF7.prescribed_degree_one
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedWindowNormF7.scheduled_marked_descent
