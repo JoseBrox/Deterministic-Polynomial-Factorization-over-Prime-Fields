@@ -812,7 +812,7 @@ theorem finish {m : WordHead} {f : Fixed} {orig original : PackedHead}
     let r : Row := ⟨l.frame (mountedWidth p) p old [],m,orig,original,f⟩
     have N : normalize (C a : (ZMod p)[X])=1 :=
       normalize_eq_one.mpr ((isUnit_iff_ne_zero.mpr ha).map C)
-    exact ⟨_,[],_,unit_actual r g b a,[(1 : ZMod p)],
+    exact ⟨_,[],_,unit_actual r ⟨[],g⟩ b a,[(1 : ZMod p)],
       Or.inl rfl,dense_one.trans N.symm,rfl,rfl,rfl,rfl,rfl⟩
 
 /-- Join the verified Euclidean stages with real terminal emission.

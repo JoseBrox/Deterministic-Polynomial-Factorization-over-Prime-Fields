@@ -220,10 +220,10 @@ inductive Physical (m : WordHead) (f : Fixed) (orig original : PackedHead) :
         (.divisor ⟨l.frame (mountedWidth p) p old [],m,orig,original,f⟩
           ⟨[],paddedCoefficients (gs++[b])⟩ ⟨[],[]⟩
           ⟨[],canonicalBits (mountedWidth p) b.val⟩ blank) (ofDense (gs++[b]))
-  | unit (l : Layout) (old : Nat) (g : PackedHead) (b : WordHead) (a : ZMod p) (ha : a≠0) :
+  | unit (l : Layout) (old : Nat) (oldG : List PackedCell) (b : WordHead) (a : ZMod p) (ha : a≠0) :
       Physical m f orig original
         (.unit ⟨l.frame (mountedWidth p) p old [],m,orig,original,f⟩
-          g ⟨[],paddedCoefficients [a]⟩ b blank) (C a)
+          ⟨[],oldG⟩ ⟨[],paddedCoefficients [a]⟩ b blank) (C a)
 
 structure Receipt {p : Nat} [Fact p.Prime] (d : Nat) (s : State)
     (m : WordHead) (f : Fixed) (orig original : PackedHead) (R G : (ZMod p)[X]) where
@@ -330,7 +330,7 @@ private theorem descend (m : WordHead) (f : Fixed) (orig original : PackedHead)
         have trace : Stages 1 cost (.remainder inlet) (.done z) := by
           apply Stages.last
           simpa only [List.nil_append] using stage
-        exact ⟨⟨z,C a,1,cost,Nat.one_pos,dpos,trace,.unit F.layout F.last g bh a ha,
+        exact ⟨⟨z,C a,1,cost,Nat.one_pos,dpos,trace,.unit F.layout F.last (paddedCoefficients ds) bh a ha,
           (constant_gcd G a ha).symm.trans Gcd⟩⟩
       · have dLower : pre.length<d := by
           have lower := F.smaller
