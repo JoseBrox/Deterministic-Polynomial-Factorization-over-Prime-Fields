@@ -1,4 +1,5 @@
 import FactorizationAlgebra
+import FactorizationAlgebra.RetainedFixedCoverCoordinatesF7
 import RetainedDivisorFrobeniusDeckF8
 import FactorizationAlgebra.RetainedIssuedFrobeniusFixedF7
 import RetainedDivisorFrobeniusPeriodF8
@@ -8733,3 +8734,12 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.DivisorFrobeniusDeckF8.irreducible_cover
 #print axioms PrimeFieldFactorization.RiemannRoch.DivisorFrobeniusDeckF8.galois_cover
 #print axioms PrimeFieldFactorization.RiemannRoch.DivisorFrobeniusDeckF8.twist_not_commute
+
+#print axioms PrimeFieldFactorization.RiemannRoch.FixedCoverCoordinates.scalar_fixed
+#print axioms PrimeFieldFactorization.RiemannRoch.FixedCoverCoordinates.rational_fixed
+#print axioms PrimeFieldFactorization.RiemannRoch.FixedCoverCoordinates.action_reduced
+#print axioms PrimeFieldFactorization.RiemannRoch.FixedCoverCoordinates.cover_descent
+#print axioms PrimeFieldFactorization.RiemannRoch.FixedCoverCoordinates.norm_map
+#print axioms PrimeFieldFactorization.RiemannRoch.FixedCoverCoordinates.descend_corrected
+#print axioms PrimeFieldFactorization.RiemannRoch.FixedCoverCoordinatesF7.fraction_embedding
+#print axioms PrimeFieldFactorization.RiemannRoch.FixedCoverCoordinatesF7.fixed_fraction_reduction

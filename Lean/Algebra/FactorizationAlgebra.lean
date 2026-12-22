@@ -402,3 +402,4 @@ public import FactorizationAlgebra.RetainedDivisorFrobenius
 public import FactorizationAlgebra.RetainedIssuedFrobeniusFixed
 public import FactorizationAlgebra.RetainedDivisorFrobeniusPeriod
 public import FactorizationAlgebra.RetainedDivisorFrobeniusDeck
+public import FactorizationAlgebra.RetainedFixedCoverCoordinates
