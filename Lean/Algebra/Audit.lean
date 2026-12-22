@@ -375,6 +375,8 @@ import FactorizationAlgebra.PublicQuotientResident
 import PublicQuotientResidentKernelFixture
 import FactorizationAlgebra.PublicQuotientTerminal
 import PublicQuotientTerminalKernelFixture
+import FactorizationAlgebra.PublicQuotientLoop
+import PublicQuotientLoopKernelFixture
 import FactorizationAlgebra.BinaryCoefficientQuery
 import FactorizationAlgebra.RawBinaryCoefficientQuery
 import FactorizationAlgebra.TwoRawCoefficientQueries
@@ -1858,6 +1860,16 @@ import FactorizationAlgebra.RetainedFirstNormPromiseF7
 #print axioms PublicQuotientTerminalKernelFixture.actual_unit_alias7
 #print axioms PublicQuotientTerminalKernelFixture.actual_refuses_third7
 #print axioms PublicQuotientTerminalKernelFixture.literal_gap_quotient7
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicQuotientLoop.reenter_again
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicQuotientLoop.Quiet.original
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicQuotientLoop.Quiet.lift
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicQuotientLoop.throughEmit
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicQuotientLoop.resident_write
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicQuotientLoop.repeatable_cut
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicQuotientLoop.trim_zero
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicQuotientLoop.replace_zero
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicQuotientLoop.mounted_cut
+#print axioms PublicQuotientLoopKernelFixture.actual_three_writes7
 #print axioms PrimeFieldFactorization.ArrayLeverrier.denseMul_read
 #print axioms PrimeFieldFactorization.ArrayLeverrier.denseMul_bill
 #print axioms PrimeFieldFactorization.ArrayLeverrier.coefficients_read

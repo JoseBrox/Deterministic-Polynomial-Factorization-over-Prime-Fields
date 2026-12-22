@@ -109,6 +109,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicQuotientRe
 # Kernel check of canonical same-lane quotient emission, exact gap quotient, and singleton alias.
 lake build +FactorizationAlgebra.PublicQuotientTerminal
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicQuotientTerminalKernelFixture.olean PublicQuotientTerminalKernelFixture.lean
+# Kernel check of reusable actual quotient reentry and the genuine canonical three-cut raw result.
+lake build +FactorizationAlgebra.PublicQuotientLoop
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicQuotientLoopKernelFixture.olean PublicQuotientLoopKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true HermitePreparedSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkNormColumnsSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkInfinitySmoke.lean
