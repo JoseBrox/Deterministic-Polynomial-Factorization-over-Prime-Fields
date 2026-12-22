@@ -412,3 +412,4 @@ public import FactorizationAlgebra.RetainedLevelPairBottom
 public import FactorizationAlgebra.RetainedLevelDeckOrbit
 public import FactorizationAlgebra.RetainedLevelPairGraded
 public import FactorizationAlgebra.RetainedLevelSeparated
+public import FactorizationAlgebra.RetainedLevelPairWindow

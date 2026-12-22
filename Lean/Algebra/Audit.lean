@@ -1,3 +1,4 @@
+import FactorizationAlgebra.RetainedLevelPairWindowF7
 import RetainedLevelSeparatedF8
 import FactorizationAlgebra.RetainedLevelPairGradedF8
 import RetainedLevelDeckOrbitF7
@@ -8908,3 +8909,14 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.LevelSeparatedF8.character_difference
 #print axioms PrimeFieldFactorization.RiemannRoch.LevelSeparatedF8.source_split
 #print axioms PrimeFieldFactorization.RiemannRoch.LevelSeparatedF8.actual_shift_two
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomAmbientIssuedBaseReturn
+#print axioms ToomAmbientRootEntryFixture.actual_ambient_59_by_7_grandchild_base_return
+
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelPairWindow.depth_le_iff
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelPairWindow.layers_top
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelPairWindow.gradedScalar
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelPairWindow.fixed_at
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelPairWindow.fixed_window
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelPairWindow.scheduled_receipt
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelPairWindowF7.genuine_f7_level_three

@@ -50,6 +50,9 @@ inductive ToomAmbientRootPhase (k : Nat) where
   | bilateral (hk : 0<k) (p : ToomAmbientOperandsControl k hk)
   | childGate (p : FlatFirstChildGate)
   | child (p : FlatResumeControl k)
+  | baseRun (p : ToomBaseSixPhase)
+  | baseDepth (p : ContinuationBitPhase Unit)
+  | basePop (p : WordFrameBitPhase (ToomRoleTag k) (toomRoleLoanCount k))
 
 structure ToomAmbientRootState (k : Nat) (Lane : Type) where
   phase : ToomAmbientRootPhase k
@@ -144,7 +147,7 @@ def toomRootEntryLocalTick {k : Nat} (hk : 0<k) (s : ToomRootEntryLocal k) :
     (toomRootEntrySites t.1,t.2)
   | .child (.cutoff _ (.issued true)) => ({s with phase:=.base},[])
   | .child (.cutoff _ (.issued false)) => ({s with phase:=.left (.left ⟨0,hk⟩)},[])
-  | .bilateral _ _ | .childGate _ | .child _ => (s,[])
+  | .bilateral _ _ | .childGate _ | .child _ | .baseRun _ | .baseDepth _ | .basePop _ => (s,[])
 
 /-- Reinterpret the same pair cursors at role indices, without
 copying or allocating work tape. -/
@@ -1309,6 +1312,8 @@ structure ToomAmbientFirstChildFor {B : Type} {k : Nat} {Lane : Type} (hk : 0<k)
   terminal : out.phase=.child (.cutoff c.out.layout c.out.phase)
   board : (⟨c.out.phase,out.layout,(toomAmbientRootRead b out).bank,out.stack,out.depth⟩ :
     FlatCutoffBitState k (toomRecursiveCutoff k))=c.out
+  owned : FlatBasePrefixOwned before.layout (toomAmbientChildPortsFor before.layout h x y w)
+    h.stack marks ⟨before.layout,(toomAmbientRootRead b before).bank,before.stack,before.depth⟩
   call : FlatRoutedChildReceipt hk h.bank.1 marks before.layout (flatOperandFirstPoint hk)
     (toomAmbientChildPortsFor before.layout h x y w) h.stack
       ⟨before.layout,(toomAmbientRootRead b before).bank,before.stack,before.depth⟩ c
@@ -1404,7 +1409,7 @@ theorem mountedToomAmbientFirstChildFor {B : Type} {k : Nat} {Lane : Type} (hk :
   have Archive : ContinuationBitView (toomContinuationCodec k) out.stack (toomRoleImage ready.layout i p []++h.stack) := by
     rw [S,← toomAmbientFrameAppend]
     exact C.stack
-  refine ⟨out,c,Phys,Port,Ctl,Board,C,Ph,?_,Archive,D.symm ▸ C.depthView,Other⟩
+  refine ⟨out,c,Phys,Port,Ctl,Board,Owned,C,Ph,?_,Archive,D.symm ▸ C.depthView,Other⟩
   intro j
   have V := C.words (c.out.layout (.inl j))
   rw [C.layout] at V
@@ -1773,5 +1778,223 @@ theorem mountedToomAmbientActiveFirstChild {k : Nat} {Lane : Type} (hk : 0<k) {H
     (Out : h.product.past=[]) :
     ∃ out c, ToomAmbientFirstChildFor hk b ready out x y w c h [()] :=
   mountedToomAmbientFirstChildFor hk h [()] W.frame Q B Out
+
+private def rootBaseState {k : Nat} (s : ToomBaseSixState k) : ToomRootEntryLocal k :=
+  ⟨.baseRun s.phase,s.layout,s.bank,s.stack,s.depth⟩
+
+private def rootDepthState {k : Nat} (a : ToomRoleLayout k) (bank : ToomGlobalRole k → BaseBitPair)
+    (stack : ToomContinuationLane k → ContinuationBitTape) (d : ContinuationBitState Unit Unit) :
+    ToomRootEntryLocal k :=
+  ⟨.baseDepth d.phase,a,bank,stack,d.tracks⟩
+
+private def rootPopState {k : Nat} (a : ToomRoleLayout k) (d : Unit → ContinuationBitTape)
+    (s : ToomBaseSixPopFrame k) : ToomRootEntryLocal k :=
+  ⟨.basePop s.phase,a,s.bank,s.stack,d⟩
+
+private def rootBaseReturnLocalTick {k : Nat} (hk : 0<k) (s : ToomRootEntryLocal k) :
+    ToomRootEntryLocal k × List Bool :=
+  match s.phase with
+  | .child (.cutoff _ (.issued true)) => toomRootEntryLocalTick hk s
+  | .base => ({s with phase:=.baseRun (.seed .left)},[])
+  | .baseRun (.wipe .ready _) => ({s with phase:=.baseDepth .probe},[])
+  | .baseRun p =>
+    let t := toomBaseSixTick ⟨p,s.layout,s.bank,s.stack,s.depth⟩
+    (rootBaseState t.1,t.2)
+  | .baseDepth (.popped ()) =>
+    ({s with phase:=.basePop (.main (.popChoose (Fin.last _)))},[])
+  | .baseDepth p =>
+    let t := continuationBitTick toomDepthBitCodec (fun _ => true) ⟨p,s.depth⟩
+    (rootDepthState s.layout s.bank s.stack t.1,t.2)
+  | .basePop (.main (.popped tag)) =>
+    (toomRootChildSplit (.resume (.readTag s.depth ⟨.main (.popped tag),s.bank,s.stack⟩)),[])
+  | .basePop p =>
+    let t := wordFrameBitTick (toomContinuationCodec k) (toomFrameBitSelect s.layout) ⟨p,s.bank,s.stack⟩
+    (rootPopState s.layout s.depth t.1,t.2)
+  | _ => toomRootChildLocalTick hk s
+
+/-- On one ambient bank, use the actual six-pair kernel, remove
+one unary marker, restore one real frame and resume from its tag.
+The chooser at the end can be used by the existing dispatcher. -/
+def toomAmbientBaseReturnTick {k : Nat} {Lane : Type} (hk : 0<k)
+    (b : ToomAmbientWires k Lane) (s : ToomAmbientRootState k Lane) :
+    ToomAmbientRootState k Lane × List Bool :=
+  toomAmbientContinue (rootBaseReturnLocalTick hk) b s
+
+private def rootBaseDone {k : Nat} (s : ToomBaseSixState k) : Bool :=
+  match s.phase with | .wipe .ready _ => true | _ => false
+
+private theorem rootBaseDoneIdle {k : Nat} (s : ToomBaseSixState k) (H : rootBaseDone s=true) :
+    toomBaseSixTick s=(s,[]) := by
+  rcases s with ⟨p,a,b,z,d⟩
+  cases p <;> try contradiction
+  rename_i p lanes
+  cases p <;> try contradiction
+  let bank (j : ToomGlobalRole k) :=
+    ((toomBaseSixDecode k (a.symm j)).bind (fun _ => (none : Option BaseBitPair))).getD (b j)
+  change ((⟨.wipe .ready lanes,a,bank,z,d⟩ : ToomBaseSixState k),[]) = _
+  rw [show bank=b from funext (fun j => by
+    unfold bank
+    cases toomBaseSixDecode k (a.symm j) <;> rfl)]
+
+private theorem rootBaseRunLift {k : Nat} (hk : 0<k) {s t : ToomBaseSixState k} {cap : Nat}
+    (Run : ChargedSegment toomBaseSixTick s t [] cap) (H : rootBaseDone t=true) :
+    ChargedSegment (rootBaseReturnLocalTick hk) (rootBaseState s)
+      (rootDepthState t.layout t.bank t.stack ⟨.probe,t.depth⟩) [] (cap+1) := by
+  obtain ⟨n,C,E⟩ := Run
+  obtain ⟨m,M,F⟩ := toomChargedRoute toomBaseSixTick (rootBaseReturnLocalTick hk) rootBaseDone rootBaseState
+    (fun s => rootDepthState s.layout s.bank s.stack ⟨.probe,s.depth⟩) rootBaseDoneIdle
+    (by intro s D; rcases s with ⟨p,_,_,_,_⟩; cases p <;> first | rfl | (rename_i p _; cases p <;> first | rfl | contradiction))
+    (by intro s D; rcases s with ⟨p,_,_,_,_⟩; cases p <;> first | contradiction | (rename_i p _; cases p <;> first | contradiction | rfl))
+    E H
+  exact ⟨m,by omega,F⟩
+
+private def rootDepthDone (s : ContinuationBitState Unit Unit) : Bool :=
+  match s.phase with | .popped _ => true | _ => false
+
+private theorem rootDepthPopLift {k : Nat} (hk : 0<k) (a : ToomRoleLayout k)
+    (bank : ToomGlobalRole k → BaseBitPair) (z : ToomContinuationLane k → ContinuationBitTape)
+    (d₀ d : Unit → ContinuationBitTape)
+    (E : execute (continuationBitTick toomDepthBitCodec (fun _ => true)) 2 ⟨.probe,d₀⟩=(⟨.popped (),d⟩,[])) :
+    ChargedSegment (rootBaseReturnLocalTick hk) (rootDepthState a bank z ⟨.probe,d₀⟩)
+      (rootPopState a d ⟨.main (.popChoose (Fin.last _)),bank,z⟩) [] 3 := by
+  exact toomChargedRoute _ _ rootDepthDone (rootDepthState a bank z)
+    (fun s => rootPopState a s.tracks ⟨.main (.popChoose (Fin.last _)),bank,z⟩)
+    (by intro s D; rcases s with ⟨p,_⟩; cases p <;> first | contradiction | rfl)
+    (by intro s D; rcases s with ⟨p,_⟩; cases p <;> first | rfl | contradiction)
+    (by intro s D; rcases s with ⟨p,_⟩; cases p with
+        | popped u => cases u; rfl
+        | _ => contradiction)
+    E rfl
+
+private def rootPopDone {k : Nat} (s : ToomBaseSixPopFrame k) : Bool :=
+  match s.phase with | .main (.popped _) => true | _ => false
+
+set_option maxHeartbeats 1000000 in
+private theorem rootFramePopLift {k : Nat} (hk : 0<k) (a : ToomRoleLayout k)
+    (d : Unit → ContinuationBitTape) {s t : ToomBaseSixPopFrame k} {n : Nat}
+    (E : execute (wordFrameBitTick (toomContinuationCodec k) (toomFrameBitSelect a)) n s=(t,[]))
+    (H : rootPopDone t=true) :
+    ChargedSegment (rootBaseReturnLocalTick hk) (rootPopState a d s)
+      (toomRootChildSplit (.resume (.readTag d t))) [] (n+1) := by
+  exact toomChargedRoute _ _ rootPopDone (rootPopState a d) (fun u => toomRootChildSplit (.resume (.readTag d u)))
+    (by intro u D; rcases u with ⟨p,_,_⟩; cases p with
+        | main p => cases p <;> first | contradiction | rfl
+        | _ => contradiction)
+    (by intro u D; rcases u with ⟨p,_,_⟩; cases p with
+        | main p => cases p <;> first | rfl | contradiction
+        | _ => rfl)
+    (by intro u D; rcases u with ⟨p,_,_⟩; cases p with
+        | main p => cases p <;> first | contradiction | rfl
+        | _ => contradiction)
+    E H
+
+private theorem rootBaseResumeLift {k : Nat} (hk : 0<k) (d : Unit → ContinuationBitTape) (f : ToomBaseSixPopFrame k)
+    (i : ToomStackTag k) (parent : ToomBaseSixParentBoard k)
+    (E : execute toomBaseSixResumeTick 2 (.readTag d f)=(.choose i parent,[])) :
+    ChargedSegment (rootBaseReturnLocalTick hk) (toomRootChildSplit (.resume (.readTag d f)))
+      (toomRootChildSplit (.resume (.choose i parent))) [] 2 := by
+  have K := toomRootChildExecute hk 2 (.resume (.readTag d f))
+  rw [flatResumePortExecute_eq,flatResumeDispatchTag d f i parent E] at K
+  refine ⟨2,Nat.le_refl _,?_⟩
+  have T (s : ToomBaseSixResume k) :
+      rootBaseReturnLocalTick hk (toomRootChildSplit (.resume s))=
+        toomRootChildLocalTick hk (toomRootChildSplit (.resume s)) := by
+    cases s <;> rfl
+  have J : (flatResumePortTick (.resume (.readTag d f))).1 =
+      .resume (toomBaseSixResumeTick (.readTag d f)).1 := by
+    rw [flatResumePortTick_eq]
+    rfl
+  have U (s : FlatResumeDispatch k) :
+      toomRootChildLocalTick hk (toomRootChildSplit s)=
+        (toomRootChildSplit (flatResumePortTick s).1,(flatResumePortTick s).2) := by
+    change ((toomRootChildSplit (flatResumePortTick
+      (flatResumeInstall (flatResumeView s).2 (flatResumeView s).1)).1),
+      (flatResumePortTick (flatResumeInstall (flatResumeView s).2 (flatResumeView s).1)).2)=_
+    rw [flatResumeInstallView]
+  simp only [execute.eq_2,T,U,J,execute.eq_1]
+  simpa only [execute.eq_2,U,J,execute.eq_1] using K
+
+def toomAmbientBaseReturnPort {k : Nat} {Lane : Type} (b : ToomAmbientWires k Lane) (s : ToomAmbientRootState k Lane) :
+    Option (ToomStackTag k × ToomBaseSixParentBoard k) :=
+  match s.phase with
+  | .child (.choose i a) => some (i,⟨a,(toomAmbientRootRead b s).bank,s.stack,s.depth⟩)
+  | _ => none
+
+def toomAmbientBaseReturnBudget {k : Nat} (a : ToomRoleLayout k) (i : Fin (toomPointCount k))
+    (p : ToomPhysicalPorts k) (X Y : Nat) : Nat :=
+  2+(flatBaseMixedPhysicalBudget X Y+1)+(toomBaseSixParentPhysicalBudget a i p+1)
+
+set_option maxHeartbeats 4200000 in
+/-- Execute the actual issued base multiplication and pop precisely
+its current parent frame. The older suffix survives, the product
+is in its original selected lane, and the next chooser is obtained
+from the physically decoded tag without running the sibling. -/
+theorem mountedToomAmbientIssuedBaseReturn {B : Type} {k : Nat} {Lane : Type} (hk : 0<k)
+    {b : ToomAmbientWires k Lane} {before issued : ToomAmbientRootState k Lane}
+    {x y : List Bool} {w : Nat} {c : FlatRoutedChildTrace k} {h : ToomCutoffHold B k} {marks : List Unit}
+    (C : ToomAmbientFirstChildFor hk b before issued x y w c h marks) (Base : c.out.phase=.issued true) :
+    let i := flatOperandFirstPoint hk
+    let p := toomAmbientChildPortsFor before.layout h x y w
+    let xs := flatRoutedChildSource before.layout i p
+    let ys := (flatRoutedChildHold h.bank.1 before.layout i p h.stack).right.rest
+    let seed : ToomBaseSixState k := ⟨.seed .left,c.out.layout,c.out.bank,c.out.stack,c.out.depth⟩
+    ∃ out done d f parent,
+      ToomBaseSixReceipt seed done xs ys ∧
+      ToomBaseSixSavedParentReceipt before.layout i p h.stack marks done (flatMixedParentRaw xs ys) d f parent ∧
+      ChargedSegment (toomAmbientBaseReturnTick hk b) issued out []
+        (toomAmbientBaseReturnBudget before.layout i p xs.length ys.length) ∧
+      toomAmbientBaseReturnPort b out=some (nextStackSite i,parent) ∧
+      ContinuationBitView (toomContinuationCodec k) out.stack h.stack ∧
+      ContinuationBitView toomDepthBitCodec out.depth marks ∧
+      WordBitView (out.bank (b.wire (before.layout (toomRolePoint i 2)))) ⟨[],flatBaseMixedProduct xs ys⟩ ∧
+      (∀ j, (∀ i, j≠b.wire i) → out.bank j=issued.bank j) := by
+  intro i p xs ys seed
+  have Fit : xs.length≤toomRecursiveCutoff k := of_decide_eq_true
+    (FlatCutoffBitPhase.issued.inj (C.call.cutoffPhase.symm.trans Base))
+  have Blank : (flatRoutedChildHold h.bank.1 before.layout i p h.stack).product=⟨[],[]⟩ :=
+    (flatNodeReadySelected hk h (List.replicate w false) x y
+      ⟨[],List.replicate (x.length+y.length) false⟩ before.layout).2.2
+  obtain ⟨done,d,f,parent,_,Mult,Pop,_⟩ :=
+    mountedToomFlatRoutedBaseReturn C.call C.owned.rewound Fit Blank
+  have Form : (⟨.seed .left,issued.layout,(toomAmbientRootRead b issued).bank,issued.stack,issued.depth⟩ :
+    ToomBaseSixState k)=seed :=
+    congrArg (fun s : FlatCutoffBitState k (toomRecursiveCutoff k) =>
+      (⟨.seed .left,s.layout,s.bank,s.stack,s.depth⟩ : ToomBaseSixState k)) C.board
+  have Gate : ChargedSegment (rootBaseReturnLocalTick hk) (toomAmbientRootRead b issued)
+      (rootBaseState seed) [] 2 := by
+    refine ⟨2,Nat.le_refl _,?_⟩
+    rw [← Form]
+    simp only [execute.eq_2,execute.eq_1,toomAmbientRootRead,C.terminal,Base,rootBaseReturnLocalTick,
+      toomRootEntryLocalTick,rootBaseState,List.nil_append]
+  obtain ⟨lanes,Lanes⟩ := Mult.phase
+  have M := rootBaseRunLift hk Mult.steps (by simp only [rootBaseDone,Lanes])
+  have D := rootDepthPopLift hk done.layout done.bank done.stack done.depth d Pop.depthRun
+  have F := rootFramePopLift hk done.layout d Pop.scanRun (by simp only [rootPopDone,Pop.tag])
+  have Resume := rootBaseResumeLift hk d f (nextStackSite i) parent Pop.resume
+  have localRun := (((Gate.join M).join D).join F).join Resume
+  obtain ⟨n,N,E⟩ := localRun
+  have Cap := Pop.physicalBound
+  let receipt := wordFrameBitReceipt (toomBaseSixPopFrameRefTicks before.layout i p)
+    (toomBaseSixPopInput before.layout i p h.stack)
+  change 2+1+receipt+2≤toomBaseSixParentPhysicalBudget before.layout i p at Cap
+  change n≤2+(flatBaseMixedPhysicalBudget xs.length ys.length+1)+3+(receipt+1)+2 at N
+  have Run : ChargedSegment (rootBaseReturnLocalTick hk) (toomAmbientRootRead b issued)
+      (toomRootChildSplit (.resume (.choose (nextStackSite i) parent))) []
+      (toomAmbientBaseReturnBudget before.layout i p xs.length ys.length) :=
+    ⟨n,by unfold toomAmbientBaseReturnBudget; omega,by simpa only [List.nil_append] using E⟩
+  obtain ⟨out,Phys,Exact,Other⟩ := toomAmbientContinueTransport (rootBaseReturnLocalTick hk) b Run
+  have Phase : out.phase=.child (.choose (nextStackSite i) parent.layout) := congrArg ToomAmbientRootState.phase Exact
+  have Board : (⟨parent.layout,(toomAmbientRootRead b out).bank,out.stack,out.depth⟩ : ToomBaseSixParentBoard k)=parent := by
+    have L : out.layout=parent.layout := congrArg ToomAmbientRootState.layout Exact
+    rw [← L]
+    exact congrArg (fun a : ToomRootEntryLocal k => (⟨a.layout,a.bank,a.stack,a.depth⟩ : ToomBaseSixParentBoard k)) Exact
+  have ST : out.stack=parent.stack := congrArg ToomBaseSixParentBoard.stack Board
+  have DC : out.depth=parent.depth := congrArg ToomBaseSixParentBoard.depth Board
+  refine ⟨out,done,d,f,parent,Mult,Pop,Phys,?_,ST.symm ▸ Pop.older,DC.symm ▸ Pop.depth,?_,Other⟩
+  · rw [toomAmbientBaseReturnPort,Phase]
+    exact congrArg (fun b => some (nextStackSite i,b)) Board
+  · rw [show out.bank (b.wire (before.layout (toomRolePoint i 2)))=parent.bank (before.layout (toomRolePoint i 2))
+      from congrArg (fun b : ToomBaseSixParentBoard k => b.bank (before.layout (toomRolePoint i 2))) Board]
+    exact Pop.rawWords 2
 
 end PrimeFieldTapeLedger.ReducedAddTape
