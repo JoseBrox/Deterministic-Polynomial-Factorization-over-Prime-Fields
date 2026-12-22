@@ -407,3 +407,4 @@ public import FactorizationAlgebra.RetainedScheduledAbsoluteFrobenius
 public import FactorizationAlgebra.RetainedIssuedLevelPair
 public import FactorizationAlgebra.RetainedBottomPairNormal
 public import FactorizationAlgebra.RetainedTwistedLevelPair
+public import FactorizationAlgebra.RetainedScheduledSecondPair

@@ -409,4 +409,77 @@ theorem actual_ambient_59_by_7_child_window :
   exact ⟨ready,issued,out,c,C,W,S,E,ST,DE,ST.symm ▸ St,DE.symm ▸ De,
     fun j => (W.other (.inl j) (fun _ H => by cases H)).trans (Caller j)⟩
 
+set_option maxHeartbeats 1500000 in
+/-- The issued nonleaf child computes all five first-limb sites
+from its mounted 13-bit sample 3. The same receipt covers its
+raw preparation and signed loop, retaining the already archived
+parent frame, the right operand, and both outside caller lanes. -/
+theorem actual_ambient_59_by_7_child_first_limb_sites :
+    let l := canonicalBits 38 3
+    let r := canonicalBits 38 18
+    ∃ ready issued site out c,
+      ToomAmbientFirstChild (by decide : 0<3) wires ready issued x y 20 c ∧
+      ToomAmbientChildWindow (by decide : 0<3) wires issued site c
+        (toomAmbientIssuedHold (by decide : 0<3) ready.layout x y 20) l r 13 ∧
+      ToomAmbientFirstLimbSites (by decide : 0<3) wires site out l r 13 ∧
+      ChargedSegment (toomAmbientRootTick (by decide : 0<3) wires) issued out []
+        (toomAmbientChildWindowBudget 3 13 38 38+651) ∧
+      (∀ i, WordBitView (out.bank (wires.wire (flatFanRole out.layout (.left i)))) ⟨[],canonicalBits 31 3⟩) ∧
+      WordBitView (out.bank (wires.wire (out.layout (.inl 1)))) ⟨[],r⟩ ∧
+      WordBitView (out.bank (wires.wire (flatRawExtentRole out.layout))) ⟨[],List.replicate 76 false⟩ ∧
+      out.stack=c.out.stack ∧ out.depth=c.out.depth ∧
+      ContinuationBitView (toomContinuationCodec 3) out.stack
+        (toomRoleImage a (flatOperandFirstPoint (by decide : 0<3)) (toomAmbientChildPorts a x y 20) []) ∧
+      ContinuationBitView toomDepthBitCodec out.depth [()] ∧
+      (∀ j, out.bank (.inl j)=(seed x y).bank (.inl j)) := by
+  intro l r
+  let hk : 0<3 := by decide
+  obtain ⟨ready,issued,c,C,Long,LC,_,_,_,St,De,_,_,Caller⟩ := actual_ambient_59_by_7_first_child
+  obtain ⟨v,site,out,W,Q,Run⟩ := mountedToomAmbientIssuedNonleafFirstLimbSites hk C Long
+  have L : toomAmbientIssuedSource hk ready.layout x y 20 = l :=
+    (toomAmbientIssuedSourceWord hk ready.layout x y 20).trans rfl
+  have R : (toomAmbientIssuedHold hk ready.layout x y 20).right.rest=r :=
+    (congrArg WordHead.rest (toomAmbientIssuedRightAndProduct hk ready.layout x y 20).1).trans rfl
+  change ToomAmbientChildWindow hk wires issued site c (toomAmbientIssuedHold hk ready.layout x y 20)
+    (toomAmbientIssuedSource hk ready.layout x y 20) (toomAmbientIssuedHold hk ready.layout x y 20).right.rest v at W
+  change ToomAmbientFirstLimbSites hk wires site out (toomAmbientIssuedSource hk ready.layout x y 20)
+    (toomAmbientIssuedHold hk ready.layout x y 20).right.rest v at Q
+  rw [L,R] at W Q Run
+  have L₀ := W.lo
+  have H := W.hi
+  rw [show l.length=38 from canonicalBits_length 38 _] at L₀ H
+  have Width : v=13 := by omega
+  subst v
+  let child := toomChildRoleLayout a (flatOperandFirstPoint hk)
+  have SL : site.layout=child := W.layout.trans LC
+  have Hold (j : ToomGlobalRole 3) (N : ∀ i, j≠flatFanRole child (.left i))
+      (D : j≠flatOperandDelayRole child) (S : j≠flatOperandRole child 2) :
+      out.bank (wires.wire j)=site.bank (wires.wire j) :=
+    Q.held j (SL.symm ▸ N) (SL.symm ▸ D) (SL.symm ▸ S)
+  have Ry : WordBitView (out.bank (wires.wire (out.layout (.inl 1)))) ⟨[],r⟩ := by
+    rw [Q.layout,SL,Hold _ (by intro i; fin_cases i <;> decide) (by decide) (by decide),← SL]
+    exact W.right
+  have Ex : WordBitView (out.bank (wires.wire (flatRawExtentRole out.layout))) ⟨[],List.replicate 76 false⟩ := by
+    rw [Q.layout,SL,Hold _ (by intro i; fin_cases i <;> decide) (by decide) (by decide),← SL]
+    have V := W.frame.extentView
+    rw [show l.length+r.length=76 by decide] at V
+    exact V
+  have Point (i : Fin (toomPointCount 3)) :
+      WordBitView (out.bank (wires.wire (flatFanRole out.layout (.left i)))) ⟨[],canonicalBits 31 3⟩ := by
+    have H₀ : represented id (toomLimbWord 13 l 0)=3 := by decide
+    have H₁ : flatOperandPrefix 13 3 l 1 i.val=3 := by
+      rw [flatOperandPrefixStep 13 3 l 0 i.val (by decide)]
+      simp [flatOperandPrefix,H₀]
+    have V := Q.view.points.points i
+    change WordBitView (out.bank (wires.wire (flatFanRole out.layout (.left i))))
+      (flatLaterPointBank 13 3 l 0 (toomPointCount 3) i) at V
+    simpa only [flatLaterPointBank,ite_eq_left i.isLt,H₁,show toomPointWidth 13 3=31 by decide] using V
+  have ST : out.stack=c.out.stack := Q.stack.trans (W.stack.trans (congrArg FlatCutoffBitState.stack C.board))
+  have DE : out.depth=c.out.depth := Q.depth.trans (W.depth.trans (congrArg FlatCutoffBitState.depth C.board))
+  have Bill : toomAmbientChildWindowBudget 3 13 l.length r.length+toomAmbientFirstLimbBudget 3 13 =
+      toomAmbientChildWindowBudget 3 13 38 38+651 := by decide
+  exact ⟨ready,issued,site,out,c,C,W,Q,Bill ▸ Run,Point,Ry,Ex,ST,DE,ST.symm ▸ St,DE.symm ▸ De,
+    fun j => (Q.other (.inl j) (fun _ H => by cases H)).trans
+      ((W.other (.inl j) (fun _ H => by cases H)).trans (Caller j))⟩
+
 end ToomAmbientRootEntryFixture

@@ -826,46 +826,42 @@ structure ToomAmbientFirstLimbSites {k : Nat} {Lane : Type} (hk : 0<k) (b : Toom
     j≠flatOperandRole before.layout 2 → out.bank (b.wire j)=before.bank (b.wire j)
   other : ∀ j, (∀ i, j≠b.wire i) → out.bank j=before.bank j
 
-set_option maxHeartbeats 2100000 in
-/-- Pass control once from the actual copied window to the existing
-indexed signed loop. Every left point is produced by those ticks;
-the emitted window and original source positions are not mounted
-again. The terminal board is exactly the existing bilateral input. -/
-theorem mountedToomAmbientRootFirstLimbSites {k : Nat} {Lane : Type} (hk : 0<k)
-    {b : ToomAmbientWires k Lane} {before layer site : ToomAmbientRootState k Lane}
+set_option maxHeartbeats 2200000 in
+/-- The same finite launcher and indexed site loop act on any
+already measured left window. The supplied stack and marks
+describe the reference caller only; the physical run preserves
+the exact mounted stack and depth, including a nonempty frame. -/
+theorem mountedToomAmbientFirstWindowSites {B : Type} {k : Nat} {Lane : Type} (hk : 0<k)
+    {b : ToomAmbientWires k Lane} {site : ToomAmbientRootState k Lane}
     {x y : List Bool} {w : Nat}
-    (L : ToomAmbientLayerReady hk b before layer x y w)
-    (S : ToomAmbientFirstSite hk b layer site x y w) :
+    (stack : ToomRoleStack k) (marks : List Unit) (hold : ToomLeftHold B k)
+    (phase : site.phase=.operand .site)
+    (cursor : WordBitView (site.bank (b.wire (flatOperandRole site.layout 0))) ⟨(x.take w).reverse,x.drop w⟩)
+    (width : WordBitView (site.bank (b.wire (flatOperandRole site.layout 1))) ⟨[],List.replicate w false⟩)
+    (sample : WordBitView (site.bank (b.wire (flatOperandRole site.layout 2))) ⟨[],paddedWindow w x⟩)
+    (zero : ∀ i, WordBitView (site.bank (b.wire (flatFanRole site.layout (.left i))))
+      ⟨[],List.replicate (toomPointWidth w k) false⟩)
+    (delay : WordBitView (site.bank (b.wire (flatOperandDelayRole site.layout))) ⟨[],[]⟩)
+    (leftFit : x.length≤k*w) (rightFit : y.length≤k*w) :
     ∃ out, ToomAmbientFirstLimbSites hk b site out x y w := by
   let j : Fin k := ⟨0,hk⟩
   let ruler := List.replicate w false
   let start : FlatOperandBitState k := ⟨.site,site.layout,(toomAmbientRootRead b site).bank,site.stack,site.depth⟩
-  let hold := flatFreshChildLeftHold (rootEntryHold site.layout y) ruler ⟨[],List.replicate (x.length+y.length) false⟩
   let ports := flatNextLeftPorts ruler x 1
   let init : FlatLaterSites k j := ⟨.site 0,start⟩
   have Len : ruler.length=w := List.length_replicate
   have Points (i : Fin (toomPointCount k)) : WordBitView (start.bank (flatFanRole start.layout (.left i)))
       (flatLaterPointBank w k x j.val 0 i) := by
-    change WordBitView (site.bank (b.wire (flatFanRole site.layout (.left i)))) _
-    rw [S.layout,S.held _ (flatFirstLimbPointAwayWindow layer.layout i)]
-    have V := L.prepared.targets (.left i)
-    change WordBitView (layer.bank (b.wire (flatFanRole layer.layout (.left i))))
-      ((flatFanPreparedState ruler).ports (.left i)) at V
-    rw [(flatFanPreparedWidths ruler i).1,Len] at V
-    simpa [flatLaterPointBank,flatOperandPrefix,j,ambientFirstZero] using V
-  have Delay : WordBitView (start.bank (flatOperandDelayRole start.layout)) ⟨[],[]⟩ := by
-    change WordBitView (site.bank (b.wire (flatOperandDelayRole site.layout))) _
-    rw [S.layout,S.held _ (flatOperandDelayAwayWindow layer.layout)]
-    exact L.delay
+    have V := zero i
+    simpa [start,toomAmbientRootRead,flatLaterPointBank,flatOperandPrefix,j,ambientFirstZero] using V
+  have Delay : WordBitView (start.bank (flatOperandDelayRole start.layout)) ⟨[],[]⟩ := delay
   have Sample : WordBitView (start.bank (flatOperandRole start.layout 2)) ⟨[],toomLimbWord w x j.val⟩ := by
-    have V := S.words 2
-    simpa only [start,toomAmbientRootRead,flatOperandWord,flatOperandPreparedWindow,toomLimbWord,j,
-      Nat.mul_zero,List.drop_zero,List.length_replicate] using V
-  obtain ⟨t,A,_Ref,V,Keep⟩ := mountedToomFlatLaterSitesSuffix hk w x j start [] [] hold blankToomCallRails ports 0
+    simpa only [start,toomAmbientRootRead,toomLimbWord,j,Nat.mul_zero,List.drop_zero] using sample
+  obtain ⟨t,A,_Ref,V,Keep⟩ := mountedToomFlatLaterSitesSuffix hk w x j start stack marks hold blankToomCallRails ports 0
     ⟨rfl,Points,Delay,Sample⟩
   have G : ChargedSegment (toomRootEntryLocalTick hk) (toomAmbientRootRead b site)
       (toomRootEntrySites init) [] 1 :=
-    ⟨1,Nat.le_refl _,by simp only [execute.eq_2,execute.eq_1,toomAmbientRootRead,S.phase,toomRootEntryLocalTick,
+    ⟨1,Nat.le_refl _,by simp only [execute.eq_2,execute.eq_1,toomAmbientRootRead,phase,toomRootEntryLocalTick,
       toomRootEntrySites,init,start,j,List.nil_append]⟩
   have B : ChargedSegment (toomRootEntryLocalTick hk) (toomRootEntrySites init)
       (toomRootEntrySites (⟨.site (flatNextLeftEnd k),t⟩ : FlatLaterSites k j)) [] (toomPointCount k*(4*toomPointWidth w k+6)) := by
@@ -896,25 +892,59 @@ theorem mountedToomAmbientRootFirstLimbSites {k : Nat} {Lane : Type} (hk : 0<k)
     cases t
     cases V.phase
     rfl
-  have X₀ := S.words 0
-  have X₁ := S.words 1
   have Left : WordBitView (t.bank (flatOperandRole t.layout 0)) (flatNextLeftPorts ruler x (j.val+1)).source := by
     rw [Keep.layout,Keep.other _ (fun i E => flatFirstLimbPointAwayWindow site.layout i 0 E.symm)
       (Ne.symm (flatOperandDelayAwayWindow site.layout 0))
       (fun E => (by decide : (0:Fin 3)≠2) ((flatOperandRole site.layout).injective E))]
-    change WordBitView (site.bank (b.wire (flatOperandRole site.layout 0))) (flatOperandPreparedWindow ruler x).product at X₀
-    simpa only [start,toomAmbientRootRead,flatOperandPreparedWindow,flatNextLeftPorts,j,Nat.zero_add,Nat.mul_one] using X₀
+    simpa only [start,toomAmbientRootRead,flatNextLeftPorts,j,Nat.zero_add,Nat.mul_one,Len] using cursor
   have Width : WordBitView (t.bank (flatOperandRole t.layout 1)) ⟨[],ruler⟩ := by
     rw [Keep.layout,Keep.other _ (fun i E => flatFirstLimbPointAwayWindow site.layout i 1 E.symm)
       (Ne.symm (flatOperandDelayAwayWindow site.layout 1))
       (fun E => (by decide : (1:Fin 3)≠2) ((flatOperandRole site.layout).injective E))]
-    exact X₁
+    exact width
   have Done : FlatNextLeftLimbView t ruler x j := ⟨by simpa only [Len] using V,Left,Width⟩
-  refine ⟨out,⟨Run,?_,Ph,Port.symm ▸ Done,Lay.trans Keep.layout,D.trans Keep.stack,E.trans Keep.depth,S.leftFit,S.rightFit,?_,K⟩⟩
+  refine ⟨out,⟨Run,?_,Ph,Port.symm ▸ Done,Lay.trans Keep.layout,D.trans Keep.stack,E.trans Keep.depth,leftFit,rightFit,?_,K⟩⟩
   · simp only [toomAmbientRootFirstLimbPort,Ph,j,flatNextLeftEnd,and_self,ite_true]
   · intro l A D Y
     rw [Wire,Keep.other l A D Y]
     rfl
+
+set_option maxHeartbeats 2100000 in
+/-- Pass control once from the actual copied window to the existing
+indexed signed loop. Every left point is produced by those ticks;
+the emitted window and original source positions are not mounted
+again. The terminal board is exactly the existing bilateral input. -/
+theorem mountedToomAmbientRootFirstLimbSites {k : Nat} {Lane : Type} (hk : 0<k)
+    {b : ToomAmbientWires k Lane} {before layer site : ToomAmbientRootState k Lane}
+    {x y : List Bool} {w : Nat}
+    (L : ToomAmbientLayerReady hk b before layer x y w)
+    (S : ToomAmbientFirstSite hk b layer site x y w) :
+    ∃ out, ToomAmbientFirstLimbSites hk b site out x y w := by
+  let ruler := List.replicate w false
+  let hold := flatFreshChildLeftHold (rootEntryHold site.layout y) ruler ⟨[],List.replicate (x.length+y.length) false⟩
+  have Len : ruler.length=w := List.length_replicate
+
+  have Points (i : Fin (toomPointCount k)) : WordBitView (site.bank (b.wire (flatFanRole site.layout (.left i))))
+      ⟨[],List.replicate (toomPointWidth w k) false⟩ := by
+    rw [S.layout,S.held _ (flatFirstLimbPointAwayWindow layer.layout i)]
+    have V := L.prepared.targets (.left i)
+    change WordBitView (layer.bank (b.wire (flatFanRole layer.layout (.left i))))
+      ((flatFanPreparedState ruler).ports (.left i)) at V
+    rw [(flatFanPreparedWidths ruler i).1,Len] at V
+    exact V
+  have Delay : WordBitView (site.bank (b.wire (flatOperandDelayRole site.layout))) ⟨[],[]⟩ := by
+    rw [S.layout,S.held _ (flatOperandDelayAwayWindow layer.layout)]
+    exact L.delay
+  have X := S.words 0
+  have W := S.words 1
+  have P := S.words 2
+  have X₀ : WordBitView (site.bank (b.wire (flatOperandRole site.layout 0))) ⟨(x.take w).reverse,x.drop w⟩ := by
+    change WordBitView _ (flatOperandPreparedWindow ruler x).product at X
+    simpa only [flatOperandPreparedWindow,Len] using X
+  have P₀ : WordBitView (site.bank (b.wire (flatOperandRole site.layout 2))) ⟨[],paddedWindow w x⟩ := by
+    change WordBitView _ (flatOperandPreparedWindow ruler x).chunk at P
+    simpa only [flatOperandPreparedWindow,Len] using P
+  exact mountedToomAmbientFirstWindowSites hk [] [] hold S.phase X₀ W P₀ Points Delay S.leftFit S.rightFit
 
 private theorem toomRootOperandJoinSplit {k : Nat} {hk : 0<k} (v : FlatNodeOperandsBits k hk) :
     let s := toomRootOperandSplit v
@@ -1571,5 +1601,45 @@ theorem mountedToomAmbientIssuedNonleafWindow {k : Nat} {Lane : Type} (hk : 0<k)
     have L : issued.bank (b.wire (c.out.layout (.inl 2)))=c.out.bank (c.out.layout (.inl 2)) :=
       congrFun CBank _
     exact (IB ▸ Res).trans L.symm
+
+/-- A nonleaf child uses the same mounted signed loop, with its own
+measured window and the already saved physical parent frame. The
+resulting terminal is the original bilateral input port. -/
+theorem mountedToomAmbientChildFirstLimbSites {k : Nat} {Lane : Type} (hk : 0<k)
+    {b : ToomAmbientWires k Lane} {issued site : ToomAmbientRootState k Lane}
+    {c : FlatRoutedChildTrace k} {h : ToomCutoffHold Unit k} {x y : List Bool} {w : Nat}
+    (W : ToomAmbientChildWindow hk b issued site c h x y w) (Y : y.length≤k*w) :
+    ∃ out, ToomAmbientFirstLimbSites hk b site out x y w :=
+  mountedToomAmbientFirstWindowSites hk h.stack [()]
+    (flatFreshChildLeftHold h (List.replicate w false) ⟨[],List.replicate (x.length+y.length) false⟩)
+    W.phase W.left W.ruler W.sample W.leftZeros W.delay W.lo Y
+
+/-- Compose the actual issued child preparation and all first-limb
+signed sites under one ambient tick, after authenticating the
+equal selected operand widths. No fresh tape or second signed
+controller is introduced between the first window and the sites. -/
+theorem mountedToomAmbientIssuedNonleafFirstLimbSites {k : Nat} {Lane : Type} (hk : 0<k)
+    {b : ToomAmbientWires k Lane} {before issued : ToomAmbientRootState k Lane}
+    {x y : List Bool} {w : Nat} {c : FlatRoutedChildTrace k}
+    (C : ToomAmbientFirstChild hk b before issued x y w c) (Long : c.out.phase=.issued false) :
+    let h := toomAmbientIssuedHold hk before.layout x y w
+    let xs := toomAmbientIssuedSource hk before.layout x y w
+    ∃ v site out,
+      ToomAmbientChildWindow hk b issued site c h xs h.right.rest v ∧
+      ToomAmbientFirstLimbSites hk b site out xs h.right.rest v ∧
+      ChargedSegment (toomAmbientRootTick hk b) issued out []
+        (toomAmbientChildWindowBudget k v xs.length h.right.rest.length+toomAmbientFirstLimbBudget k v) := by
+  intro h xs
+  obtain ⟨v,site,W⟩ := mountedToomAmbientIssuedNonleafWindow hk C Long
+  have X : xs.length=toomPointWidth w k := by
+    change (toomAmbientIssuedSource hk before.layout x y w).length=_
+    rw [toomAmbientIssuedSourceWord hk before.layout x y w]
+    simp only [flatNodeLeftPoints,flatLaterPointBank,canonicalBits_length,List.length_replicate]
+  have Y : h.right.rest.length=toomPointWidth w k := by
+    change (toomAmbientIssuedHold hk before.layout x y w).right.rest.length=_
+    rw [(toomAmbientIssuedRightAndProduct hk before.layout x y w).1]
+    simp only [flatLastRightPoints,flatLaterPointBank,canonicalBits_length,List.length_replicate]
+  obtain ⟨out,Q⟩ := mountedToomAmbientChildFirstLimbSites hk W (Y.trans X.symm ▸ W.lo)
+  exact ⟨v,site,out,W,Q,by simpa only [List.nil_append] using W.physical.join Q.physical⟩
 
 end PrimeFieldTapeLedger.ReducedAddTape
