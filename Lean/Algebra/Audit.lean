@@ -1,4 +1,5 @@
 import FactorizationAlgebra
+import FactorizationAlgebra.RetainedMountedNativeRouteF7
 import RetainedMarkedNormCocycleF7
 import FactorizationAlgebra.RetainedMountedS2JoinF7
 import RetainedMarkedCoefficientFrobeniusF7
@@ -8589,3 +8590,9 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.MarkedNormCocycleF7.input_isUnit
 #print axioms PrimeFieldFactorization.RiemannRoch.MarkedNormCocycleF7.normalization_of_same_fraction
 #print axioms PrimeFieldFactorization.RiemannRoch.MarkedNormCocycleF7.normalized_image_residue
+
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedNativeRoute.run_blocked
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedNativeRoute.run_empty
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedNativeRoute.run_early
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedNativeRoute.run_cap
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedNativeRouteF7.original_refusal_stays_blocked
