@@ -389,3 +389,5 @@ public import FactorizationAlgebra.RetainedFixedPairPrincipal
 public import FactorizationAlgebra.RetainedMountedTerminalJoin
 public import FactorizationAlgebra.RetainedCoefficientFrobenius
 public import FactorizationAlgebra.RetainedMountedOuterInitial
+public import FactorizationAlgebra.RetainedMountedS2Join
+public import FactorizationAlgebra.RetainedMarkedCoefficientFrobenius
