@@ -456,6 +456,8 @@ lake build +FactorizationAlgebra.MountedToomFlatNestedResumeBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatNestedResumeBitsSmoke.olean MountedToomFlatNestedResumeBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatNestedFinishBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatNestedFinishBitsSmoke.olean MountedToomFlatNestedFinishBitsSmoke.lean
+lake build +FactorizationAlgebra.MountedToomFlatNestedSiblingBits
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatNestedSiblingBitsSmoke.olean MountedToomFlatNestedSiblingBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatBasePrefixCharge
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatBasePrefixChargeSmoke.olean MountedToomFlatBasePrefixChargeSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatChildPrepBits
@@ -673,6 +675,7 @@ FactorizationAlgebra/RetainedMountedOwnerNormalizeF7
 RetainedMountedFirstContinueF7
 FactorizationAlgebra/RetainedMountedOwnerWrapF5
 FactorizationAlgebra/RetainedMountedOwnerWrapF7
+RetainedReverseNormF7
 RETAINED_FIXTURES
 lake env lean -t0 -DwarningAsError=true Audit.lean | tee "$audit"
 python3 - "$audit" <<'PY'
