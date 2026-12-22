@@ -213,6 +213,9 @@ lake build +FactorizationAlgebra.RetainedFirstAlternateF7Target
 # Same alternate F7 return: exact global vector and unit, rounded divisor, and normalized Hasse target.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstAlternateF7VectorWrap.lean
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstAlternateF7Target.lean
+lake build +FactorizationAlgebra.RetainedFirstAlternateF7SecondN4
+# Actual second alternate F7 norm via one admitted original-chart matrix and one selected vector.
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstAlternateF7SecondN4.lean
 lake build +FactorizationAlgebra.MountedToomFlatCutoffBits
 lake env lean -t0 -DwarningAsError=true MountedToomFlatCutoffBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRawLeftBits
@@ -242,6 +245,8 @@ lake build +FactorizationAlgebra.MountedToomFlatRightFirstBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatRightFirstBitsSmoke.olean MountedToomFlatRightFirstBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRightSecondBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatRightSecondBitsSmoke.olean MountedToomFlatRightSecondBitsSmoke.lean
+lake build +FactorizationAlgebra.MountedToomFlatNextRightLimbBits
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatNextRightLimbBitsSmoke.olean MountedToomFlatNextRightLimbBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatFirstChildBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatFirstChildBitsSmoke.olean MountedToomFlatFirstChildBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatChildPrepBits
@@ -273,6 +278,8 @@ lake build +FactorizationAlgebra.ConductorCalibrationWitness
 lake lean ConductorCalibrationWitnessSmoke.lean -- -t0 -DwarningAsError=true
 lake build +FactorizationAlgebra.ConductorAffineRadicand
 lake lean ConductorAffineRadicandSmoke.lean -- -t0 -DwarningAsError=true
+lake build +FactorizationAlgebra.ConductorSelectedReady
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorSelectedReadyFixture.olean ConductorSelectedReadyFixture.lean
 lake build +FactorizationAlgebra.ConductorHomogeneousNonpower
 lake lean ConductorHomogeneousNonpowerSmoke.lean -- -t0 -DwarningAsError=true
 # Kernel field checks and executable replay of the two literal controller packets.
