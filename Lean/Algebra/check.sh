@@ -121,6 +121,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicQuotientCo
 # Kernel check of actual fresh Euclid return, first paid leading-one quotient and same-bank continuation.
 lake build +FactorizationAlgebra.PublicQuotientFresh
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicQuotientFreshKernelFixture.olean PublicQuotientFreshKernelFixture.lean
+# Kernel check of raw normalized derivative, actual Euclidean admission, nonunit stop and canonical quotient.
+lake build +FactorizationAlgebra.PublicQuotientRaw
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicQuotientRawKernelFixture.olean PublicQuotientRawKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true HermitePreparedSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkNormColumnsSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkInfinitySmoke.lean

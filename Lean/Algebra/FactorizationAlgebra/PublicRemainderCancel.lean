@@ -1125,19 +1125,18 @@ private theorem derivative_frame (pre : List (ZMod p)) (b : ZMod p) (h : 2≤pre
 
 /-- Literal normalized H and canonical derivative G persist across the
 physical cross-cancellation. Nonconstant G is the admitted route here. -/
-theorem raw_from_trim (pre : List (ZMod p)) (a : ZMod p) (ha : a≠0) (hn : 2≤pre.length)
+theorem raw_from_trim_frame (pre : List (ZMod p)) (a : ZMod p) (ha : a≠0) (hn : 2≤pre.length)
     (lo hi gs : List (ZMod p)) (b : ZMod p) (hb : b≠0) (hgs : gs≠[])
     (LL : hi.length=(gs++[b]).length) (k : Nat)
     (Hcoef : normalizedCoeffs pre a=lo++hi)
     (Gcoef : derivativeCoeffs pre a=(gs++[b])++List.replicate k 0) :
     let n := mountedWidth p
     let out := paddedCoefficients (crossCoeffs lo hi (gs++[b]) b)
-    ∃ (e : List Bool) (r : Row) (events : List Bool),
+    ∃ (e : List Bool) (l : Layout) (i : Nat) (m : WordHead) (events : List Bool),
       ResultReissue.exponentFold e 0=p-2 ∧ e.length=n ∧
-      r.input=original pre a ∧ r.output=⟨[],packetResult pre a⟩ ∧
-      r.frame.modulus=⟨[],canonicalBits n p⟩ ∧ r.fixed=fixedRaw pre a e ∧
       ChargedSegment callTick (fromRaw p (PublicHigherLeadingCapture.words pre a).flatten)
-        (.ready r ⟨[],paddedCoefficients (gs++[b])⟩ ⟨[],out⟩ ⟨[],canonicalBits n b.val⟩) events
+        (.ready ⟨l.frame n p i [],m,original pre a,⟨[],packetResult pre a⟩,fixedRaw pre a e⟩
+          ⟨[],paddedCoefficients (gs++[b])⟩ ⟨[],out⟩ ⟨[],canonicalBits n b.val⟩) events
         ((PublicHigherDerivativeRows.rawBudget pre a e+
           PublicHigherDerivativeTrim.extraBudget p (derivativePacket pre a).length (paddedCoefficients gs).length k)+
           callCost n (paddedCoefficients (lo++hi)).length (paddedCoefficients (gs++[b])).length
@@ -1169,11 +1168,30 @@ theorem raw_from_trim (pre : List (ZMod p)) (a : ZMod p) (ha : a≠0) (hn : 2≤
   simp only [r,hPacket] at M
   obtain ⟨z,d,R⟩ := mounted_cross _ l old master (fixedRaw pre a e) (original pre a) e.reverse
     lo hi gs b hgs LL rfl ev _ M
-  refine ⟨e,⟨z.frame n p d [],master,original pre a,⟨[],packetResult pre a⟩,fixedRaw pre a e⟩,
-    ev,he,hL,rfl,rfl,PublicNonmonicNormalizedLower.liveModulus z n p d [],rfl,?_⟩
+  refine ⟨e,z,d,master,ev,he,hL,?_⟩
   rw [hPacket]
   exact R
 
+
+theorem raw_from_trim (pre : List (ZMod p)) (a : ZMod p) (ha : a≠0) (hn : 2≤pre.length)
+    (lo hi gs : List (ZMod p)) (b : ZMod p) (hb : b≠0) (hgs : gs≠[])
+    (LL : hi.length=(gs++[b]).length) (k : Nat)
+    (Hcoef : normalizedCoeffs pre a=lo++hi)
+    (Gcoef : derivativeCoeffs pre a=(gs++[b])++List.replicate k 0) :
+    let n := mountedWidth p
+    let out := paddedCoefficients (crossCoeffs lo hi (gs++[b]) b)
+    ∃ (e : List Bool) (r : Row) (events : List Bool),
+      ResultReissue.exponentFold e 0=p-2 ∧ e.length=n ∧
+      r.input=original pre a ∧ r.output=⟨[],packetResult pre a⟩ ∧
+      r.frame.modulus=⟨[],canonicalBits n p⟩ ∧ r.fixed=fixedRaw pre a e ∧
+      ChargedSegment callTick (fromRaw p (PublicHigherLeadingCapture.words pre a).flatten)
+        (.ready r ⟨[],paddedCoefficients (gs++[b])⟩ ⟨[],out⟩ ⟨[],canonicalBits n b.val⟩) events
+        ((PublicHigherDerivativeRows.rawBudget pre a e+
+          PublicHigherDerivativeTrim.extraBudget p (derivativePacket pre a).length (paddedCoefficients gs).length k)+
+          callCost n (paddedCoefficients (lo++hi)).length (paddedCoefficients (gs++[b])).length
+            (lo++hi).length (gs++[b]).length (paddedCoefficients gs).length) := by
+  obtain ⟨e,l,i,m,ev,E,L,T⟩ := raw_from_trim_frame pre a ha hn lo hi gs b hb hgs LL k Hcoef Gcoef
+  exact ⟨e,_,ev,E,L,rfl,rfl,PublicNonmonicNormalizedLower.liveModulus l (mountedWidth p) p i [],rfl,T⟩
 
 private theorem dense_leading (xs : List (ZMod p)) (b : ZMod p) (hb : b≠0) :
     (ofDense (xs++[b])).leadingCoeff=b := by
@@ -1187,20 +1205,20 @@ private theorem dense_leading (xs : List (ZMod p)) (b : ZMod p) (hb : b≠0) :
 route: the exact splitting and coefficient identities are derived for
 proof, not supplied runtime tables or a mounted arithmetic outcome.
 Only the leading cancellation is claimed, not Euclidean remainder. -/
-theorem raw_cross (pre : List (ZMod p)) (a : ZMod p) (ha : a≠0) (hn : 2≤pre.length)
+theorem raw_cross_frame (pre : List (ZMod p)) (a : ZMod p) (ha : a≠0) (hn : 2≤pre.length)
     (positive : 0 < (ofDense (pre++[a])*C a⁻¹).derivative.natDegree) :
     let H := ofDense (pre++[a])*C a⁻¹
     let G := H.derivative
     let n := mountedWidth p
-    ∃ (e : List Bool) (r : Row) (events : List Bool) (lo hi gs : List (ZMod p)) (b : ZMod p) (k : Nat),
-      b=G.leadingCoeff ∧ b≠0 ∧ lo.length=H.natDegree-G.natDegree ∧
+    ∃ (e : List Bool) (l : Layout) (i : Nat) (m : WordHead) (events : List Bool) (lo hi gs : List (ZMod p)) (b : ZMod p) (k : Nat),
+      ResultReissue.exponentFold e 0=p-2 ∧ e.length=n ∧ b=G.leadingCoeff ∧ b≠0 ∧ lo.length=H.natDegree-G.natDegree ∧
       (let P := ofDense (crossCoeffs lo hi (gs++[b]) b)
        P=H*C b-X^(H.natDegree-G.natDegree)*G ∧ P.natDegree<H.natDegree ∧
        normalize (EuclideanDomain.gcd G P)=normalize (EuclideanDomain.gcd H G)) ∧
-      r.input=original pre a ∧ r.output=⟨[],packetResult pre a⟩ ∧ r.fixed=fixedRaw pre a e ∧
       ofDense (gs++[b])=G ∧
       ChargedSegment callTick (fromRaw p (PublicHigherLeadingCapture.words pre a).flatten)
-        (.ready r ⟨[],paddedCoefficients (gs++[b])⟩
+        (.ready ⟨l.frame n p i [],m,original pre a,⟨[],packetResult pre a⟩,fixedRaw pre a e⟩
+          ⟨[],paddedCoefficients (gs++[b])⟩
           ⟨[],paddedCoefficients (crossCoeffs lo hi (gs++[b]) b)⟩ ⟨[],canonicalBits n b.val⟩) events
         ((PublicHigherDerivativeRows.rawBudget pre a e+
           PublicHigherDerivativeTrim.extraBudget p (derivativePacket pre a).length (paddedCoefficients gs).length k)+
@@ -1251,14 +1269,36 @@ theorem raw_cross (pre : List (ZMod p)) (a : ZMod p) (ha : a≠0) (hn : 2≤pre.
     rw [List.length_drop,Dlen,List.length_append,List.length_cons,List.length_nil,← GD]
     dsimp [delta]
     omega
-  obtain ⟨e,r,ev,_,_,ip,op,_,f,T⟩ := raw_from_trim pre a ha hn lo hi gs b hb hgs HL k hsSplit Gcoef
+  obtain ⟨e,l,i,m,ev,E,L,T⟩ := raw_from_trim_frame pre a ha hn lo hi gs b hb hgs HL k hsSplit Gcoef
   have sem := cross_formula lo hi (gs++[b]) b HL
   rw [← hsSplit,he,dSem,LD] at sem
-  refine ⟨e,r,ev,lo,hi,gs,b,k,Db.symm,hb,LD,⟨sem,?_,?_⟩,ip,op,f,dSem,T⟩
+  refine ⟨e,l,i,m,ev,lo,hi,gs,b,k,E,L,Db.symm,hb,LD,⟨sem,?_,?_⟩,dSem,T⟩
   · rw [sem,← Db]
     exact leading_drops HM pos (Nat.le_of_lt lt)
   · rw [sem]
     exact normalized_gcd_preserved H G b hb delta
+
+theorem raw_cross (pre : List (ZMod p)) (a : ZMod p) (ha : a≠0) (hn : 2≤pre.length)
+    (positive : 0 < (ofDense (pre++[a])*C a⁻¹).derivative.natDegree) :
+    let H := ofDense (pre++[a])*C a⁻¹
+    let G := H.derivative
+    let n := mountedWidth p
+    ∃ (e : List Bool) (r : Row) (events : List Bool) (lo hi gs : List (ZMod p)) (b : ZMod p) (k : Nat),
+      b=G.leadingCoeff ∧ b≠0 ∧ lo.length=H.natDegree-G.natDegree ∧
+      (let P := ofDense (crossCoeffs lo hi (gs++[b]) b)
+       P=H*C b-X^(H.natDegree-G.natDegree)*G ∧ P.natDegree<H.natDegree ∧
+       normalize (EuclideanDomain.gcd G P)=normalize (EuclideanDomain.gcd H G)) ∧
+      r.input=original pre a ∧ r.output=⟨[],packetResult pre a⟩ ∧ r.fixed=fixedRaw pre a e ∧
+      ofDense (gs++[b])=G ∧
+      ChargedSegment callTick (fromRaw p (PublicHigherLeadingCapture.words pre a).flatten)
+        (.ready r ⟨[],paddedCoefficients (gs++[b])⟩
+          ⟨[],paddedCoefficients (crossCoeffs lo hi (gs++[b]) b)⟩ ⟨[],canonicalBits n b.val⟩) events
+        ((PublicHigherDerivativeRows.rawBudget pre a e+
+          PublicHigherDerivativeTrim.extraBudget p (derivativePacket pre a).length (paddedCoefficients gs).length k)+
+          callCost n (paddedCoefficients (lo++hi)).length (paddedCoefficients (gs++[b])).length
+            (lo++hi).length (gs++[b]).length (paddedCoefficients gs).length) := by
+  obtain ⟨e,l,i,m,ev,lo,hi,gs,b,k,_,_,hb,hB,L,E,G,T⟩ := raw_cross_frame pre a ha hn positive
+  exact ⟨e,_,ev,lo,hi,gs,b,k,hb,hB,L,E,rfl,rfl,rfl,G,T⟩
 
 theorem preserve_pure (s : PublicHigherDerivativeTrim.State) (r : Row) (g work : PackedHead)
     (cap : WordHead) (events : List Bool) (t : Nat)
