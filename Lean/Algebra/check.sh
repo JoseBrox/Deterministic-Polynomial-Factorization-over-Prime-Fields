@@ -231,6 +231,10 @@ lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedComplementa
 lake build +FactorizationAlgebra.RetainedUniformOrbitPrincipalF7
 # Actual F7 orbit column readback and separate positive-mark geometric control.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedUniformOrbitPrincipalF7.lean
+lake build +FactorizationAlgebra.RetainedComplementaryReducedWidthF7 +FactorizationAlgebra.RetainedComplementaryLaurentF11
+# Same-issued F7 grade-two widths and independent q=5 Laurent phase control.
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedComplementaryReducedWidthF7.lean
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedComplementaryLaurentF11.lean
 lake build +FactorizationAlgebra.MountedToomFlatCutoffBits
 lake env lean -t0 -DwarningAsError=true MountedToomFlatCutoffBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRawLeftBits
@@ -291,6 +295,8 @@ lake build +FactorizationAlgebra.MountedToomFlatBaseMixedBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatBaseMixedBitsSmoke.olean MountedToomFlatBaseMixedBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatBaseSixBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatBaseSixBitsSmoke.olean MountedToomFlatBaseSixBitsSmoke.lean
+lake build +FactorizationAlgebra.MountedToomFlatBaseSixPopBits
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatBaseSixPopBitsSmoke.olean MountedToomFlatBaseSixPopBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatMixedParentReturnBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatMixedParentReturnBitsSmoke.olean MountedToomFlatMixedParentReturnBitsSmoke.lean
 lake build +FactorizationAlgebra.ConductorCalibrationWitness
