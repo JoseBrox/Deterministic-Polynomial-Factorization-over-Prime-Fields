@@ -1,4 +1,5 @@
 import FactorizationAlgebra
+import FactorizationAlgebra.RetainedMountedIndividualLiveF7
 import RetainedMarkedNormOrbitF7
 import FactorizationAlgebra.RetainedMountedNativeRouteF7
 import RetainedMarkedNormCocycleF7
@@ -8615,3 +8616,10 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.MarkedNormOrbitF7.localWord_unit
 #print axioms PrimeFieldFactorization.RiemannRoch.MarkedNormOrbitF7.fixtureB_ne_one
 #print axioms PrimeFieldFactorization.RiemannRoch.MarkedNormOrbitF7.actual_cyclic_witness
+
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedIndividualLive.reference_initial
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedIndividualLive.first_edge
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedIndividualLive.resume_individual
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedIndividualLive.run_individual
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedIndividualLive.scheduled_owner
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedIndividualLiveF7.actual_first_seal_one_seed
