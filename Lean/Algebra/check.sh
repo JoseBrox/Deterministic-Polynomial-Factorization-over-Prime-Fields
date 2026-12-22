@@ -292,6 +292,10 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedDenseRed
 lake build +FactorizationAlgebra.RetainedDenseReducedN4Leading
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedDenseReducedN4Leading.lean
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedDenseReducedN4LeadingF7.olean RetainedDenseReducedN4LeadingF7.lean
+# Actual same-selected N4 wrap fraction and next-ideal test, checked on F7 in the kernel.
+lake build +FactorizationAlgebra.RetainedDenseN4Refresh
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedDenseN4Refresh.lean
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedDenseN4RefreshF7.olean RetainedDenseN4RefreshF7.lean
 lake build +FactorizationAlgebra.RetainedFirstRoundedDualWidthF7
 # Kernel-replay the actual first-issued F7 rounded basis and its b=1 dual widths.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstRoundedDualWidthF7.lean
@@ -375,6 +379,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/FactorizationAlg
 lake build +FactorizationAlgebra.RetainedSignedOuterDenseNumerator
 # Emit the common numerator from the same selected vector and retain the issued denominator.
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/FactorizationAlgebra/RetainedSignedOuterDenseNumeratorF7.olean FactorizationAlgebra/RetainedSignedOuterDenseNumeratorF7.lean
+lake build +FactorizationAlgebra.RetainedSignedOuterReturnIdeal
+# Authenticate the cleared return ideal using the already issued orbit cache and numerator.
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/FactorizationAlgebra/RetainedSignedOuterReturnIdealF7.olean FactorizationAlgebra/RetainedSignedOuterReturnIdealF7.lean
 lake build +FactorizationAlgebra.MountedToomFlatCutoffBits
 lake env lean -t0 -DwarningAsError=true MountedToomFlatCutoffBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRawLeftBits
