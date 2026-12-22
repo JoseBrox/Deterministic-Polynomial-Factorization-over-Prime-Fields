@@ -1,6 +1,8 @@
 import FactorizationAlgebra.MountedToomFlatChildPrepBits
 import FactorizationAlgebra.MountedToomFlatBaseSixBits
 import FactorizationAlgebra.MountedToomFlatOperandLoopBits
+import FactorizationAlgebra.MountedToomFlatNodeChildBits
+import FactorizationAlgebra.MountedToomFlatResumePorts
 
 namespace PrimeFieldTapeLedger.ReducedAddTape
 
@@ -46,6 +48,8 @@ inductive ToomAmbientRootPhase (k : Nat) where
   | operand (p : FlatOperandBitPhase)
   | leftSites (j : Fin k) (p : FlatLaterSitesPhase j) (boardPhase : FlatOperandBitPhase)
   | bilateral (hk : 0<k) (p : ToomAmbientOperandsControl k hk)
+  | childGate (p : FlatFirstChildGate)
+  | child (p : FlatResumeControl k)
 
 structure ToomAmbientRootState (k : Nat) (Lane : Type) where
   phase : ToomAmbientRootPhase k
@@ -138,7 +142,7 @@ def toomRootEntryLocalTick {k : Nat} (hk : 0<k) (s : ToomRootEntryLocal k) :
   | .leftSites j p boardPhase =>
     let t := flatLaterSitesTick (j:=j) ⟨p,⟨boardPhase,s.layout,s.bank,s.stack,s.depth⟩⟩
     (toomRootEntrySites t.1,t.2)
-  | .bilateral _ _ => (s,[])
+  | .bilateral _ _ | .childGate _ | .child _ => (s,[])
 
 /-- Reinterpret the same pair cursors at role indices, without
 copying or allocating work tape. -/
@@ -589,6 +593,9 @@ structure ToomAmbientLayerReady {k : Nat} {Lane : Type} (hk : 0<k) (b : ToomAmbi
   scratch : WordBitView (out.bank (b.wire (flatOperandRole out.layout 2))) ⟨[],[]⟩
   delay : WordBitView (out.bank (b.wire (flatOperandDelayRole out.layout))) ⟨[],[]⟩
   result : out.bank (b.wire (out.layout (.inl 2)))=before.bank (b.wire (before.layout (.inl 2)))
+  cold : ∀ j : Fin (toomRoleLoanCount k), out.layout (.inr j)≠flatRawLimbRole out.layout →
+    flatFanRoleDecode (.inr j)=none →
+    out.bank (b.wire (out.layout (.inr j)))=before.bank (b.wire (before.layout (.inr j)))
   other : ∀ j, (∀ i, j≠b.wire i) → out.bank j=before.bank j
 
 set_option maxHeartbeats 2100000 in
@@ -669,7 +676,7 @@ theorem mountedToomAmbientRootFanLayer {k : Nat} {Lane : Type} (hk : 0<k)
     change WordBitView (before.bank (b.wire (flatOperandDelayRole before.layout))) _
     rw [F.layout,F.held _ (flatOperandDelayAwayWidth s.layout)]
     exact I.loans (Fin.natAdd (toomStackSlots k+toomPointCount k) (2 : Fin 9))
-  refine ⟨out,⟨R,Ph,Lay.trans Keep.layout,St,De,Prepared,?_,?_,?_,?_,?_,?_,K⟩,?_⟩
+  refine ⟨out,⟨R,Ph,Lay.trans Keep.layout,St,De,Prepared,?_,?_,?_,?_,?_,?_,?_,K⟩,?_⟩
   · rw [Lay,Wire]; exact X
   · rw [Lay,Wire]; exact Y
   · rw [Lay,Wire]; exact E
@@ -677,6 +684,10 @@ theorem mountedToomAmbientRootFanLayer {k : Nat} {Lane : Type} (hk : 0<k)
   · rw [Lay,Wire]; exact Delay
   · rw [Lay,Keep.layout,Wire,flatFanPreservesRawResult Keep 2]
     rfl
+  · intro j Limb Fan
+    have H := Lay.trans Keep.layout
+    rw [H,Wire]
+    exact Keep.other _ (fun E => Limb (H.symm ▸ E)) (by simpa only [Equiv.symm_apply_apply] using Fan)
   · simp only [toomAmbientRootOperand,Ph]
 
 
@@ -930,14 +941,20 @@ private def toomRootBilateralLocalTick {k : Nat} (hk : 0<k) (H : 1<k)
     (toomRootOperandSplit t.1,t.2)
   | _ => toomRootEntryLocalTick hk s
 
+private def toomAmbientContinue {k : Nat} {Lane : Type}
+    (next : ToomRootEntryLocal k → ToomRootEntryLocal k × List Bool)
+    (b : ToomAmbientWires k Lane) (s : ToomAmbientRootState k Lane) :
+    ToomAmbientRootState k Lane × List Bool :=
+  let v := next (toomAmbientRootRead b s)
+  (toomAmbientRootWrite b s v.1,v.2)
+
 /-- A paid terminal-left gate admits the original bilateral loop.
 Every selected pair is read from the one ambient bank and updated on
 the same physical lane. The phase code owns no extra tape cursors. -/
 def toomAmbientRootBilateralTick {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
     (b : ToomAmbientWires k Lane) (s : ToomAmbientRootState k Lane) :
     ToomAmbientRootState k Lane × List Bool :=
-  let v := toomRootBilateralLocalTick hk H (toomAmbientRootRead b s)
-  (toomAmbientRootWrite b s v.1,v.2)
+  toomAmbientContinue (toomRootBilateralLocalTick hk H) b s
 
 private theorem toomRootBilateralExecute {k : Nat} (hk : 0<k) (H : 1<k)
     (n : Nat) (s : FlatNodeOperandsBits k hk) :
@@ -953,36 +970,36 @@ private theorem toomRootBilateralExecute {k : Nat} (hk : 0<k) (H : 1<k)
       simp only [toomRootBilateralLocalTick,P,J]
     simp only [execute.eq_2,One,ih]
 
-private theorem toomAmbientBilateralTransport {k : Nat} {Lane : Type}
-    (hk : 0<k) (H : 1<k) (b : ToomAmbientWires k Lane)
+private theorem toomAmbientContinueTransport {k : Nat} {Lane : Type}
+    (next : ToomRootEntryLocal k → ToomRootEntryLocal k × List Bool) (b : ToomAmbientWires k Lane)
     {s : ToomAmbientRootState k Lane} {t : ToomRootEntryLocal k} {cap : Nat}
-    (Run : ChargedSegment (toomRootBilateralLocalTick hk H) (toomAmbientRootRead b s) t [] cap) :
-    ∃ out, ChargedSegment (toomAmbientRootBilateralTick hk H b) s out [] cap ∧ toomAmbientRootRead b out=t ∧
+    (Run : ChargedSegment next (toomAmbientRootRead b s) t [] cap) :
+    ∃ out, ChargedSegment (toomAmbientContinue next b) s out [] cap ∧ toomAmbientRootRead b out=t ∧
       (∀ j, (∀ i, j≠b.wire i) → out.bank j=s.bank j) := by
   have E (n : Nat) (s : ToomAmbientRootState k Lane) :
-      let t := execute (toomAmbientRootBilateralTick hk H b) n s
-      (toomAmbientRootRead b t.1,t.2)=execute (toomRootBilateralLocalTick hk H) n (toomAmbientRootRead b s) := by
+      let t := execute (toomAmbientContinue next b) n s
+      (toomAmbientRootRead b t.1,t.2)=execute next n (toomAmbientRootRead b s) := by
     induction n generalizing s with
     | zero => rfl
     | succ n ih =>
-      have K := ih (toomAmbientRootBilateralTick hk H b s).1
+      have K := ih (toomAmbientContinue next b s).1
       dsimp only at K
-      have W : toomAmbientRootRead b (toomAmbientRootBilateralTick hk H b s).1=
-          (toomRootBilateralLocalTick hk H (toomAmbientRootRead b s)).1 := toomAmbientReadWrite b s _
+      have W : toomAmbientRootRead b (toomAmbientContinue next b s).1=
+          (next (toomAmbientRootRead b s)).1 := toomAmbientReadWrite b s _
       rw [W] at K
       rw [execute.eq_2,execute.eq_2]
       have X := congrArg Prod.fst K
       have Y := congrArg Prod.snd K
-      exact Prod.ext X (congrArg (List.append (toomAmbientRootBilateralTick hk H b s).2) Y)
+      exact Prod.ext X (congrArg (List.append (toomAmbientContinue next b s).2) Y)
   have Keep (n : Nat) (s : ToomAmbientRootState k Lane) (j : Lane) (N : ∀ i, j≠b.wire i) :
-      (execute (toomAmbientRootBilateralTick hk H b) n s).1.bank j=s.bank j := by
+      (execute (toomAmbientContinue next b) n s).1.bank j=s.bank j := by
     induction n generalizing s with
     | zero => rfl
     | succ n ih =>
-      exact (ih (toomAmbientRootBilateralTick hk H b s).1).trans
-        (by simp only [toomAmbientRootBilateralTick,toomAmbientRootWrite,b.outside N])
+      exact (ih (toomAmbientContinue next b s).1).trans
+        (by simp only [toomAmbientContinue,toomAmbientRootWrite,b.outside N])
   obtain ⟨n,C,R⟩ := Run
-  let v := execute (toomAmbientRootBilateralTick hk H b) n s
+  let v := execute (toomAmbientContinue next b) n s
   have Q : (toomAmbientRootRead b v.1,v.2)=(t,[]) := (E n s).trans R
   have T : v.2=[] := congrArg Prod.snd Q
   exact ⟨v.1,⟨n,C,Prod.ext rfl T⟩,congrArg Prod.fst Q,Keep n s⟩
@@ -1008,6 +1025,7 @@ structure ToomAmbientBilateralReady {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
   physical : ChargedSegment (toomAmbientRootBilateralTick hk H b) before out []
     (toomAmbientBilateralBudget k w x.length y.length)
   port : toomAmbientRootBilateralPort b out=some t
+  terminal : out.phase=.bilateral hk (.rightRestore (flatNodeLastLimb hk) .ready t.phase)
   board : (⟨t.phase,out.layout,(toomAmbientRootRead b out).bank,out.stack,out.depth⟩ : FlatOperandBitState k)=t
   loop : FlatNodeOperandsReceipt hk H (toomAmbientRootLeftHold before.layout x y w)
     blankToomCallRails [] [] (List.replicate w false) x y ⟨0,hk⟩
@@ -1077,7 +1095,7 @@ theorem mountedToomAmbientRootBilateral {k : Nat} {Lane : Type} (hk : 0<k) (H : 
   have Run : ChargedSegment (toomRootBilateralLocalTick hk H) (toomAmbientRootRead b start)
       (toomRootOperandSplit finish) [] (toomAmbientBilateralBudget k w x.length y.length) := by
     simpa only [List.nil_append,toomAmbientBilateralBudget] using Gate.join Body
-  obtain ⟨out,Phys,Exact,Other⟩ := toomAmbientBilateralTransport hk H b Run
+  obtain ⟨out,Phys,Exact,Other⟩ := toomAmbientContinueTransport (toomRootBilateralLocalTick hk H) b Run
   have Ph : out.phase=.bilateral hk (.rightRestore (flatNodeLastLimb hk) .ready t.phase) :=
     congrArg ToomAmbientRootState.phase Exact
   have Form : (⟨t.phase,out.layout,(toomAmbientRootRead b out).bank,out.stack,out.depth⟩ : FlatOperandBitState k)=t :=
@@ -1085,6 +1103,232 @@ theorem mountedToomAmbientRootBilateral {k : Nat} {Lane : Type} (hk : 0<k) (H : 
   have Land : toomAmbientRootBilateralPort b out=some t := by
     rw [toomAmbientRootBilateralPort,Ph]
     exact congrArg some Form
-  exact ⟨out,t,Phys,Land,Form,P,Other⟩
+  exact ⟨out,t,Phys,Land,Ph,Form,P,Other⟩
+
+private def toomRootChildSplit {k : Nat} (s : FlatResumeDispatch k) : ToomRootEntryLocal k :=
+  let v := flatResumeView s
+  let a := match v.1 with
+    | .readTag _ => Equiv.refl (ToomGlobalRole k)
+    | .attach _ a | .choose _ a | .gates _ _ a | .saving _ a _ | .cutoff a _ | .readback a _ => a
+  ⟨.child v.1,a,v.2.ordinary,v.2.frame,v.2.depth⟩
+
+private def toomRootChildRails {k : Nat} (s : ToomRootEntryLocal k) : FlatResumeRails k :=
+  ⟨s.bank,s.stack,s.depth⟩
+
+private def toomRootChildLocalTick {k : Nat} (hk : 0<k) (s : ToomRootEntryLocal k) :
+    ToomRootEntryLocal k × List Bool :=
+  let i := flatOperandFirstPoint hk
+  match s.phase with
+  | .bilateral _ (.rightRestore _ .ready _) => ({s with phase:=.childGate .rightReady},[])
+  | .childGate p =>
+    let g := flatFirstChildGateTick i ⟨p,s.layout,s.bank,s.stack,s.depth⟩
+    if match g.1.phase with | .roleChoose => true | _ => false then
+      (toomRootChildSplit (.resume (.choose (flatRoutedChildCount i)
+        ⟨g.1.layout,g.1.bank,g.1.stack,g.1.depth⟩)),g.2)
+    else (⟨.childGate g.1.phase,g.1.layout,g.1.bank,g.1.stack,g.1.depth⟩,g.2)
+  | .child p =>
+    let u := flatResumePortTick (flatResumeInstall (toomRootChildRails s) p)
+    (toomRootChildSplit u.1,u.2)
+  | _ => (s,[])
+
+/-- Pay admission at actual right-ready, then use the original
+scheduler, frame stack, unary depth and occupied-bit cutoff ports.
+This continuation does not reload the ended operand controller. -/
+def toomAmbientRootChildTick {k : Nat} {Lane : Type} (hk : 0<k)
+    (b : ToomAmbientWires k Lane) (s : ToomAmbientRootState k Lane) :
+    ToomAmbientRootState k Lane × List Bool :=
+  toomAmbientContinue (toomRootChildLocalTick hk) b s
+
+private theorem toomRootChildExecute {k : Nat} (hk : 0<k) (n : Nat) (s : FlatResumeDispatch k) :
+    execute (toomRootChildLocalTick hk) n (toomRootChildSplit s)=
+      let v := execute flatResumePortTick n s
+      (toomRootChildSplit v.1,v.2) := by
+  induction n generalizing s with
+  | zero => rfl
+  | succ n ih =>
+    have Step : toomRootChildLocalTick hk (toomRootChildSplit s)=
+        (toomRootChildSplit (flatResumePortTick s).1,(flatResumePortTick s).2) := by
+      change ((toomRootChildSplit (flatResumePortTick (flatResumeInstall (flatResumeView s).2
+        (flatResumeView s).1)).1), (flatResumePortTick (flatResumeInstall (flatResumeView s).2
+        (flatResumeView s).1)).2)=_
+      rw [flatResumeInstallView]
+    simp only [execute.eq_2,Step,ih]
+
+def toomAmbientRootIssuedChild {k : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (s : ToomAmbientRootState k Lane) : Option (FlatCutoffBitState k (toomRecursiveCutoff k)) :=
+  match s.phase with
+  | .child (.cutoff a (.issued gate)) =>
+    some ⟨.issued gate,a,(toomAmbientRootRead b s).bank,s.stack,s.depth⟩
+  | _ => none
+
+set_option maxHeartbeats 1300000 in
+private theorem toomAmbientFirstSiteFrame {k : Nat} {Lane : Type} (hk : 0<k)
+    {b : ToomAmbientWires k Lane} {entry before layer site : ToomAmbientRootState k Lane}
+    {x y : List Bool} {w : Nat}
+    (I : ToomAmbientRootInput b entry x y) (F : ToomAmbientFanIngress hk b entry before x y w)
+    (L : ToomAmbientLayerReady hk b before layer x y w)
+    (S : ToomAmbientFirstSite hk b layer site x y w) (a : ToomRoleLayout k) :
+    FlatFreshChildPrepFrameAux ⟨.site,site.layout,(toomAmbientRootRead b site).bank,site.stack,site.depth⟩
+      (rootEntryHold a y) [] (List.replicate w false) ⟨[],List.replicate (x.length+y.length) false⟩ := by
+  have P (v : Fin 3) : site.layout (.inl 2)≠flatOperandRole site.layout v := by
+    fin_cases v <;> (intro E; cases site.layout.injective E)
+  have W (v : Fin 3) : flatRawExtentRole site.layout≠flatOperandRole site.layout v := by
+    fin_cases v
+    · intro E; cases site.layout.injective E
+    · intro E; have D := congrArg Fin.val (Sum.inr.inj (site.layout.injective E))
+      change toomStackSlots k+toomPointCount k+4=toomStackSlots k+toomPointCount k+0 at D
+      omega
+    · intro E; have D := congrArg Fin.val (Sum.inr.inj (site.layout.injective E))
+      change toomStackSlots k+toomPointCount k+4=toomStackSlots k+toomPointCount k+1 at D
+      omega
+  refine ⟨?_,?_,?_,?_,?_,?_⟩
+  · intro j N
+    change WordBitView (site.bank (b.wire (flatFanRole site.layout j))) _
+    rw [S.layout,S.held _ (by rw [← S.layout]; exact N)]
+    exact L.prepared.targets j
+  · change WordBitView (site.bank (b.wire (flatRawExtentRole site.layout))) _
+    rw [S.layout,S.held _ (by rw [← S.layout]; exact W)]
+    exact L.extent
+  · intro j N Fan Cold
+    change WordBitView (site.bank (b.wire (site.layout (.inr j)))) _
+    rw [S.layout,S.held _ (by rw [← S.layout]; exact Cold),
+      L.cold j (by rw [← S.layout]; exact N 2) Fan,F.layout,F.held _]
+    · exact I.loans j
+    · rw [← F.layout,← L.layout,← S.layout]
+      exact N
+  · change WordBitView (site.bank (b.wire (site.layout (.inl 2)))) ⟨[],[]⟩
+    rw [S.layout,S.held _ (by rw [← S.layout]; exact P),L.result,F.layout,F.held _]
+    · exact I.product
+    · intro j
+      fin_cases j <;> (intro E; cases entry.layout.injective E)
+  · change ContinuationBitView _ site.stack []
+    rw [S.stack,L.stack,F.stack]
+    exact I.stack
+  · change ContinuationBitView _ site.depth []
+    rw [S.depth,L.depth,F.depth]
+    exact I.depth
+
+def toomAmbientChildPorts {k : Nat} (a : ToomRoleLayout k) (x y : List Bool) (w : Nat) :
+    ToomPhysicalPorts k :=
+  flatNodeReadyPorts a (rootEntryHold a y) (List.replicate w false) x y
+    ⟨[],List.replicate (x.length+y.length) false⟩
+
+structure ToomAmbientFirstChild {k : Nat} {Lane : Type} (hk : 0<k) (b : ToomAmbientWires k Lane)
+    (before out : ToomAmbientRootState k Lane) (x y : List Bool) (w : Nat) (c : FlatRoutedChildTrace k) : Prop where
+  physical : ChargedSegment (toomAmbientRootChildTick hk b) before out []
+    (3+(flatRoutedChildPhysicalBudget before.layout (flatOperandFirstPoint hk)
+      (toomAmbientChildPorts before.layout x y w)+3))
+  port : toomAmbientRootIssuedChild b out=some c.out
+  call : FlatRoutedChildReceipt hk () [] before.layout (flatOperandFirstPoint hk)
+    (toomAmbientChildPorts before.layout x y w) []
+      ⟨before.layout,(toomAmbientRootRead b before).bank,before.stack,before.depth⟩ c
+  branch : c.out.phase=.issued (decide (toomPointWidth w k≤toomRecursiveCutoff k))
+  selected : ∀ j : Fin 3, WordBitView (out.bank (b.wire (c.out.layout (.inl j))))
+    (if j=0 then flatNodeLeftPoints k (List.replicate w false) x (flatOperandFirstPoint hk)
+      else if j=1 then flatLastRightPoints k (List.replicate w false) y (flatOperandFirstPoint hk)
+      else ⟨[],[]⟩)
+  other : ∀ j, (∀ i, j≠b.wire i) → out.bank j=before.bank j
+
+set_option maxHeartbeats 3200000 in
+/-- From true ambient right-ready, preserve the original mounted
+parent in its tagged frame and issue its physically selected site
+zero. Both genuine cutoff outcomes are supported. Nothing starts
+the child arithmetic or reconstructs its input words. -/
+theorem mountedToomAmbientRootFirstChild {k : Nat} {Lane : Type} (hk : 0<k) {H : 1<k}
+    {b : ToomAmbientWires k Lane} {entry before layer site start ready : ToomAmbientRootState k Lane}
+    {x y : List Bool} {w : Nat} {t : FlatOperandBitState k}
+    (I : ToomAmbientRootInput b entry x y) (F : ToomAmbientFanIngress hk b entry before x y w)
+    (L : ToomAmbientLayerReady hk b before layer x y w)
+    (S : ToomAmbientFirstSite hk b layer site x y w)
+    (Q : ToomAmbientFirstLimbSites hk b site start x y w)
+    (B : ToomAmbientBilateralReady hk H b start ready x y w t) :
+    ∃ out c, ToomAmbientFirstChild hk b ready out x y w c := by
+  let i := flatOperandFirstPoint hk
+  let r := List.replicate w false
+  let extent : WordHead := ⟨[],List.replicate (x.length+y.length) false⟩
+  let seed : FlatOperandBitState k := ⟨.site,site.layout,(toomAmbientRootRead b site).bank,site.stack,site.depth⟩
+  let s : FlatOperandBitState k := ⟨.site,start.layout,(toomAmbientRootRead b start).bank,start.stack,start.depth⟩
+  let h := rootEntryHold start.layout y
+  let p := toomAmbientChildPorts ready.layout x y w
+  let f : ToomBaseSixParentBoard k := ⟨ready.layout,(toomAmbientRootRead b ready).bank,ready.stack,ready.depth⟩
+  let choose : FlatResumeDispatch k := .resume (.choose (flatRoutedChildCount i) f)
+  have P := B.loop
+  have A : FlatFreshChildPrepFrameAux seed h [] r extent := toomAmbientFirstSiteFrame hk I F L S start.layout
+  have Keep : FlatLaterSitesPreserved seed s :=
+    ⟨Q.layout,Q.stack,Q.depth,Q.held⟩
+  have Own := mountedToomFlatNodeReadyOwnership h [] r x y extent ⟨0,hk⟩ seed s t A Keep P rfl rfl
+  have Remap : (⟨t.layout,t.bank,t.stack,t.depth⟩ : ToomBaseSixParentBoard k)=f :=
+    (congrArg (fun z : FlatOperandBitState k => (⟨z.layout,z.bank,z.stack,z.depth⟩ : ToomBaseSixParentBoard k))
+      B.board).symm
+  have Lay : t.layout=ready.layout := (congrArg FlatOperandBitState.layout B.board).symm
+  rw [Remap,Lay] at Own
+  have Owned : FlatBasePrefixOwned ready.layout p [] [] f := Own
+  obtain ⟨c,C⟩ := mountedToomFlatRoutedChild hk () [] ready.layout i p [] f
+    Owned.layout Owned.words Owned.stack Owned.depth Owned.rewound
+  have Gate : ChargedSegment (toomRootChildLocalTick hk) (toomAmbientRootRead b ready)
+      (toomRootChildSplit choose) [] 3 := by
+    refine ⟨3,Nat.le_refl _,?_⟩
+    simp only [execute.eq_2,execute.eq_1,toomAmbientRootRead,B.terminal,toomRootChildLocalTick,List.nil_append]
+    rfl
+  obtain ⟨n,N,E⟩ := flatResumeDispatchChooseLive Owned C
+  have Run : ChargedSegment (toomRootChildLocalTick hk) (toomRootChildSplit choose)
+      (toomRootChildSplit (.cutoff c.out)) [] (flatRoutedChildPhysicalBudget ready.layout i p+3) := by
+    have V := toomRootChildExecute hk n choose
+    rw [flatResumePortExecute_eq]
+      at V
+    change execute flatResumeDispatchTick n choose=(.cutoff c.out,[]) at E
+    rw [E] at V
+    exact ⟨n,N,V⟩
+  obtain ⟨out,Phys,Exact,Other⟩ := toomAmbientContinueTransport (toomRootChildLocalTick hk) b
+    (by simpa only [List.nil_append] using Gate.join Run)
+  have W := flatNodeReadySelectedWidths hk h r x y extent ready.layout
+  have Width : (flatRoutedChildSource ready.layout i p).length=toomPointWidth w k := by
+    have V : (flatRoutedChildSource ready.layout i p).length=toomPointWidth r.length k := W.1
+    simpa only [r,List.length_replicate] using V
+  have Ph : c.out.phase=.issued (decide (toomPointWidth w k≤toomRecursiveCutoff k)) := by
+    rw [C.cutoffPhase,Width]
+  have Ctl : out.phase=.child (.cutoff c.out.layout c.out.phase) :=
+    congrArg ToomAmbientRootState.phase Exact
+  have Eq : (⟨c.out.phase,c.out.layout,(toomAmbientRootRead b out).bank,out.stack,out.depth⟩ :
+      FlatCutoffBitState k (toomRecursiveCutoff k))=c.out :=
+    congrArg (fun q : ToomRootEntryLocal k =>
+      (⟨c.out.phase,c.out.layout,q.bank,q.stack,q.depth⟩ : FlatCutoffBitState k (toomRecursiveCutoff k))) Exact
+  have Port : toomAmbientRootIssuedChild b out=some c.out := by
+    rw [toomAmbientRootIssuedChild,Ctl,Ph]
+    have E := congrArg some Eq
+    rwa [Ph] at E
+  refine ⟨out,c,Phys,Port,C,Ph,?_,Other⟩
+  intro j
+  have V := C.words (c.out.layout (.inl j))
+  rw [C.layout] at V
+  rw [flatRoutedChildRawWord] at V
+  have Sel := flatNodeReadySelected hk h r x y extent ready.layout
+  have Src : flatRoutedChildSource ready.layout i p = (flatNodeLeftPoints k r x i).rest :=
+    congrArg WordHead.rest Sel.1
+  have Head : (⟨[],flatRoutedChildSource ready.layout i p⟩ : WordHead)=flatNodeLeftPoints k r x i := by
+    rw [Src]; rfl
+  rw [Head] at V
+  rw [show out.bank (b.wire (c.out.layout (.inl j)))=c.out.bank (c.out.layout (.inl j)) from
+    congrArg (fun q : FlatCutoffBitState k (toomRecursiveCutoff k) => q.bank (c.out.layout (.inl j))) Eq,
+    C.layout]
+  change WordBitView (c.out.bank (toomChildRoleLayout ready.layout i (.inl j)))
+    (if j=0 then flatNodeLeftPoints k r x i
+      else if j=1 then flatLastRightPoints k r y i else ⟨[],[]⟩)
+  by_cases J : j=0
+  · simpa only [ite_eq_left J] using V
+  · rw [ite_eq_right J] at V ⊢
+    by_cases T : j=1
+    · have R : routeToomRaw (toomChildRoleLayout ready.layout i) p 1=flatLastRightPoints k r y i := Sel.2.1
+      rw [ite_eq_left T]
+      simpa only [T,R] using V
+    · have X : j=2 := Fin.ext (by
+        have A : j.val≠0 := fun H => J (Fin.ext H)
+        have B : j.val≠1 := fun H => T (Fin.ext H)
+        have := j.isLt
+        change j.val=2
+        omega)
+      have R : routeToomRaw (toomChildRoleLayout ready.layout i) p 2=⟨[],[]⟩ := Sel.2.2
+      rw [ite_eq_right T]
+      simpa only [X,R] using V
 
 end PrimeFieldTapeLedger.ReducedAddTape

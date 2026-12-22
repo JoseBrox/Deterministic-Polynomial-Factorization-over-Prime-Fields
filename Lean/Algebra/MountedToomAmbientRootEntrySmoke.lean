@@ -305,4 +305,63 @@ theorem actual_ambient_59_by_7_bilateral :
   · intro j
     exact (B.other (.inl j) (fun _ H => by cases H)).trans (Caller j)
 
+set_option maxHeartbeats 1500000 in
+/-- The measured, padded 38-bit words 3 and 18 produce a genuine
+nonleaf cutoff for the first child of the width-59/7 root. Site zero
+and the original root words are saved in the physical frame; the
+child output is blank and the external caller lanes stay parked. -/
+theorem actual_ambient_59_by_7_first_child :
+    let i := flatOperandFirstPoint (by decide : 0<3)
+    let p := toomAmbientChildPorts a x y 20
+    ∃ ready out c,
+      ToomAmbientFirstChild (by decide : 0<3) wires ready out x y 20 c ∧
+      c.out.phase=.issued false ∧ c.out.layout=toomChildRoleLayout a i ∧
+      WordBitView (out.bank (wires.wire (c.out.layout (.inl 0)))) ⟨[],canonicalBits 38 3⟩ ∧
+      WordBitView (out.bank (wires.wire (c.out.layout (.inl 1)))) ⟨[],canonicalBits 38 18⟩ ∧
+      WordBitView (out.bank (wires.wire (c.out.layout (.inl 2)))) ⟨[],[]⟩ ∧
+      ContinuationBitView (toomContinuationCodec 3) c.out.stack (toomRoleImage a i p []) ∧
+      ContinuationBitView toomDepthBitCodec c.out.depth [()] ∧
+      (∃ pre between, toomRoleImage a i p []=
+        pre++x.map WordFrameCell.data++(WordFrameCell.port::between++
+          [WordFrameCell.frame ⟨compactToomRoleLayout a,i⟩])) ∧
+      (∃ pre between, toomRoleImage a i p []=
+        pre++y.map WordFrameCell.data++(WordFrameCell.port::between++
+          [WordFrameCell.frame ⟨compactToomRoleLayout a,i⟩])) ∧
+      (∀ j, out.bank (.inl j)=(seed x y).bank (.inl j)) := by
+  intro i p
+  obtain ⟨before,layer,site,start,F,L,S,Q,_,_,_,_,_,_,_,_,_,_,_,Caller⟩ :=
+    actual_ambient_59_by_7_first_limb_sites
+  obtain ⟨ready,t,B⟩ := mountedToomAmbientRootBilateral (by decide : 0<3) (by decide : 1<3) L S Q
+  obtain ⟨out,c,C⟩ := mountedToomAmbientRootFirstChild (by decide : 0<3) (seedInput x y) F L S Q B
+  have Start : start.layout=a := Q.layout.trans (S.layout.trans (L.layout.trans F.layout))
+  have Lay : ready.layout=a := (congrArg FlatOperandBitState.layout B.board).trans (B.loop.layout.trans Start)
+  have LC : c.out.layout=toomChildRoleLayout a i := C.call.layout.trans (congrArg (fun q => toomChildRoleLayout q i) Lay)
+  have Branch : c.out.phase=.issued false := C.branch.trans rfl
+  have E₀ : flatNodeLeftPoints 3 (List.replicate 20 false) x i = ⟨[],canonicalBits 38 3⟩ := rfl
+  have E₁ : flatLastRightPoints 3 (List.replicate 20 false) y i = ⟨[],canonicalBits 38 18⟩ := rfl
+  have F₀ := C.selected 0
+  have F₁ := C.selected 1
+  have F₂ := C.selected 2
+  simp only [ite_true,E₀,i] at F₀
+  simp only [ite_eq_right (by decide : (1:Fin 3)≠0),ite_true,E₁,i] at F₁
+  simp only [ite_eq_right (by decide : (2:Fin 3)≠0),ite_eq_right (by decide : (2:Fin 3)≠1)] at F₂
+  have St := C.call.stack
+  rw [Lay] at St
+  have D := C.call.depthView
+  have U₀ : ∀ j : Fin 3, a (.inl 0)≠toomChildRoleLayout a i (.inl j) := by
+    intro j
+    fin_cases j <;> decide
+  have U₁ : ∀ j : Fin 3, a (.inl 1)≠toomChildRoleLayout a i (.inl j) := by
+    intro j
+    fin_cases j <;> decide
+  obtain ⟨pre₀,between₀,K₀⟩ := flatRoutedChildArchivedWord a i p [] (a (.inl 0)) U₀
+  obtain ⟨pre₁,between₁,K₁⟩ := flatRoutedChildArchivedWord a i p [] (a (.inl 1)) U₁
+  have V₀ : (p (a (.inl 0))).rest=x := rfl
+  have V₁ : (p (a (.inl 1))).rest=y := rfl
+  rw [V₀] at K₀
+  rw [V₁] at K₁
+  exact ⟨ready,out,c,C,Branch,LC,F₀,F₁,F₂,St,D,⟨pre₀,between₀,K₀⟩,⟨pre₁,between₁,K₁⟩,
+    fun j => (C.other (.inl j) (fun _ H => by cases H)).trans
+      ((B.other (.inl j) (fun _ H => by cases H)).trans (Caller j))⟩
+
 end ToomAmbientRootEntryFixture
