@@ -1,4 +1,5 @@
 import FactorizationAlgebra
+import RetainedFiniteExtensionNormF7
 import FactorizationAlgebra.RetainedMountedLiveCapF7
 import RetainedPolynomialNormFormF7
 import FactorizationAlgebra.RetainedMountedFirstLiveF7
@@ -8452,3 +8453,19 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.MountedLiveCap.run_live
 #print axioms PrimeFieldFactorization.RiemannRoch.MountedLiveCapF7.sourced_owner_at_cap
 #print axioms PrimeFieldFactorization.RiemannRoch.MountedLiveCapF7.original_chart_stays_blocked
+
+#print axioms PrimeFieldFactorization.RiemannRoch.FiniteExtensionNorm.row_coeff
+#print axioms PrimeFieldFactorization.RiemannRoch.FiniteExtensionNorm.row_degree_le
+#print axioms PrimeFieldFactorization.RiemannRoch.FiniteExtensionNorm.map_row
+#print axioms PrimeFieldFactorization.RiemannRoch.FiniteExtensionNorm.map_relation
+#print axioms PrimeFieldFactorization.RiemannRoch.FiniteExtensionNorm.relation_degree_le
+#print axioms PrimeFieldFactorization.RiemannRoch.FiniteExtensionNorm.relation_origin
+#print axioms PrimeFieldFactorization.RiemannRoch.FiniteExtensionNorm.relation_eq_zero_of_coefficients
+#print axioms PrimeFieldFactorization.RiemannRoch.FiniteExtensionNorm.exists_coefficients
+#print axioms PrimeFieldFactorization.RiemannRoch.FiniteExtensionNorm.coverNumerator_eq_zero_iff
+#print axioms PrimeFieldFactorization.RiemannRoch.FiniteExtensionNorm.map_irreducible
+#print axioms PrimeFieldFactorization.RiemannRoch.FiniteExtensionNorm.denominator_nonzero_and_norm
+#print axioms PrimeFieldFactorization.RiemannRoch.FiniteExtensionNorm.exists_actual_norm
+#print axioms FiniteExtensionNormF7.actual_rows
+#print axioms FiniteExtensionNormF7.actual_equations
+#print axioms FiniteExtensionNormF7.actual_quotient_norm
