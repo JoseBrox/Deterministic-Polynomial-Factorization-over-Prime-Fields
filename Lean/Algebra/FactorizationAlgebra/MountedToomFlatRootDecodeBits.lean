@@ -176,4 +176,42 @@ theorem mountedToomFlatDecodeAdmit {k : Nat} {Lane : Type} [DecidableEq Lane]
   rw [show 3*ruler.length+5=(1+n)+1 by dsimp [n]; omega,execute_add,execute_add,Start]
   simp only [Middle,End,List.nil_append]
 
+structure FlatDecodeAdmittedAt {k : Nat} {Lane : Type} [DecidableEq Lane] (b : Fin 3 ↪ Lane)
+    (ruler src pre seen marks : List Bool) (s out : FlatDecodeAdmissionState k Lane) : Prop where
+  window : ∃ w, FlatAttachedRadixReceiptAt b ruler src pre {s.scan with phase := .copy} w ∧
+    out.scan={w with phase := .site}
+  physical : execute (flatDecodeAdmissionTick b) (3*ruler.length+5) s=(out,[])
+  mode : out.mode=.window
+  phase : out.scan.phase=.site
+  count : WordBitView out.count ⟨true::seen,marks⟩
+  output : out.output=s.output
+
+/-- Admit the next block at the actual current product cursor on the injected physical product,
+width, and scratch wires. Only the original count moves; the original
+output pair is still unchanged when the reducer may take ownership. -/
+theorem mountedToomFlatDecodeAdmitAt {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (b : Fin 3 ↪ Lane) (s : FlatDecodeAdmissionState k Lane) (ruler src pre seen marks : List Bool)
+    (Q : s.mode=.choose) (T : WordBitView s.count ⟨seen,true::marks⟩)
+    (X : WordBitView (s.scan.bank (b 0)) ⟨pre,src⟩)
+    (W : WordBitView (s.scan.bank (b 1)) ⟨[],ruler⟩)
+    (C : WordBitView (s.scan.bank (b 2)) ⟨[],[]⟩) :
+    ∃ out, FlatDecodeAdmittedAt b ruler src pre seen marks s out := by
+  let copy : FlatAttachedRadixState k Lane := {s.scan with phase := .copy}
+  let count := wordBitKeep s.count .right
+  obtain ⟨E,Count⟩ := flatDecodeAdmissionChoose b s ⟨seen,true::marks⟩ Q T
+  obtain ⟨ready,A⟩ := flatAttachedRadixExecuteAt b copy ruler src pre rfl X W C
+  let n := 3*ruler.length+3
+  let out : FlatDecodeAdmissionState k Lane := ⟨.window,{ready with phase := .site},count,s.output⟩
+  have Start : execute (flatDecodeAdmissionTick b) 1 s=(⟨.window,copy,count,s.output⟩,[]) := by
+    simpa only [execute.eq_2,execute.eq_1,List.append_nil] using E
+  have Middle := decodeScanClock b n copy count s.output
+  have AP := A.physical
+  change execute (flatAttachedRadixTick b) n copy=(ready,[]) at AP
+  rw [AP] at Middle
+  have End : execute (flatDecodeAdmissionTick b) 1 ⟨.window,ready,count,s.output⟩=(out,[]) := by
+    simpa only [execute.eq_2,execute.eq_1,List.append_nil] using flatDecodeReducerGate b ready count s.output A.phase
+  refine ⟨out,⟨⟨ready,A,rfl⟩,?_,rfl,rfl,Count,rfl⟩⟩
+  rw [show 3*ruler.length+5=(1+n)+1 by dsimp [n]; omega,execute_add,execute_add,Start]
+  simp only [Middle,End,List.nil_append]
+
 end PrimeFieldTapeLedger.ReducedAddTape

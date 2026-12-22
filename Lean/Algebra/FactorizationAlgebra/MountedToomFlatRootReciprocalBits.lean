@@ -120,14 +120,13 @@ structure FlatReciprocalFirstReceipt {k : Nat} (s t : FlatReciprocalFirstState k
 /-- Enter from the actual admitted decoder board. Finish a complete
 first multiplication on the exact injected occupied/data tracks plus
 one original success gate, with no reset or product synthesis. -/
-theorem mountedToomFlatReciprocalFirst {k : Nat} {a : ToomRoleLayout k}
-    {start out : FlatDecodeAdmissionState k (FlatRootRadixLane k)}
-    {ruler src seen marks : List Bool}
-    (A : FlatDecodeAdmitted (flatRootRadixRole a) ruler src seen marks start out)
+theorem mountedToomFlatReciprocalFirstBlock {k : Nat}
+    (out : FlatDecodeAdmissionState k (FlatRootRadixLane k)) (block : List Bool)
+    (Mode : out.mode=.window) (Phase : out.scan.phase=.site)
+    (Block : WordBitView (out.scan.bank (.inr 1)) ⟨[],block⟩)
     (parked : Fin 9 → BaseBitPair) (p : Nat) (seed divisor width outWidth : List Bool)
     (H : FlatReciprocalFirstParked parked p seed divisor width outWidth)
-    (Width : width.length=ruler.length) (output : WordHead) (O : WordBitView out.output output) :
-    let block := paddedWindow ruler.length src
+    (Width : block.length=width.length) (output : WordHead) (O : WordBitView out.output output) :
     let hw := mountedReciprocalHardware blankSchoolbookWork seed divisor width outWidth
     ∃ begin finish, flatRootReciprocalFirstEnter out parked=some begin ∧
       FlatReciprocalFirstReceipt begin finish block seed ∧
@@ -142,16 +141,12 @@ theorem mountedToomFlatReciprocalFirst {k : Nat} {a : ToomRoleLayout k}
       WordBitView (finish.schoolbook.bank (.inr 5)) ⟨[],[]⟩ ∧
       block.length=width.length ∧
       ∀ j : ToomGlobalRole k, finish.schoolbook.bank (.inl (.inl j))=out.scan.bank (.inl j) := by
-  intro block hw
+  intro hw
   let begin : FlatReciprocalFirstState k :=
     ⟨.first,⟨.seed .left,Sum.elim out.scan.bank parked,out.scan.stack,out.scan.depth⟩,out.count,out.output⟩
   have Enter : flatRootReciprocalFirstEnter out parked=some begin := by
-    simp only [flatRootReciprocalFirstEnter,A.mode,A.phase,begin]
-  obtain ⟨w,W,E⟩ := A.window
-  have X : WordBitView (begin.schoolbook.bank (flatRootReciprocalWire k 0)) ⟨[],block⟩ := by
-    change WordBitView (out.scan.bank (.inr 1)) ⟨[],block⟩
-    rw [E]
-    exact W.window
+    simp only [flatRootReciprocalFirstEnter,Mode,Phase,begin]
+  have X : WordBitView (begin.schoolbook.bank (flatRootReciprocalWire k 0)) ⟨[],block⟩ := Block
   have Blank (i : Fin 4) : WordBitView (begin.schoolbook.bank (flatRootReciprocalWire k (Fin.natAdd 2 i))) ⟨[],[]⟩ := by
     fin_cases i
     · exact H.product
@@ -182,7 +177,7 @@ theorem mountedToomFlatReciprocalFirst {k : Nat} {a : ToomRoleLayout k}
       t.bank (.inr i)=parked i := P.other _ J
   refine ⟨begin,exit t,Enter,⟨⟨m,by omega,End⟩,rfl,P,rfl,rfl⟩,
     mountedReciprocalSchoolbookFirstReference block seed divisor width outWidth output,O,
-    ?_,?_,?_,?_,(paddedWindowLength _ _).trans Width.symm,?_⟩
+    ?_,?_,?_,?_,Width,?_⟩
   · rw [show (exit t).schoolbook.bank (.inr 1)=parked 1 from Keep 1 (by intro q; change (.inr 1 : FlatRootReciprocalLane k) ≠ reciprocalFirstWire q; fin_cases q <;> simp [reciprocalFirstWire])]
     exact H.divisorView
   · rw [show (exit t).schoolbook.bank (.inr 2)=parked 2 from Keep 2 (by intro q; change (.inr 2 : FlatRootReciprocalLane k) ≠ reciprocalFirstWire q; fin_cases q <;> simp [reciprocalFirstWire])]
@@ -195,5 +190,36 @@ theorem mountedToomFlatReciprocalFirst {k : Nat} {a : ToomRoleLayout k}
     apply P.other
     intro q Eq
     fin_cases q <;> cases Eq
+
+/-- Enter from the actual admitted decoder board. Finish a complete
+first multiplication on the exact injected occupied/data tracks plus
+one original success gate, with no reset or product synthesis. -/
+theorem mountedToomFlatReciprocalFirst {k : Nat} {a : ToomRoleLayout k}
+    {start out : FlatDecodeAdmissionState k (FlatRootRadixLane k)}
+    {ruler src seen marks : List Bool}
+    (A : FlatDecodeAdmitted (flatRootRadixRole a) ruler src seen marks start out)
+    (parked : Fin 9 → BaseBitPair) (p : Nat) (seed divisor width outWidth : List Bool)
+    (H : FlatReciprocalFirstParked parked p seed divisor width outWidth)
+    (Width : width.length=ruler.length) (output : WordHead) (O : WordBitView out.output output) :
+    let block := paddedWindow ruler.length src
+    let hw := mountedReciprocalHardware blankSchoolbookWork seed divisor width outWidth
+    ∃ begin finish, flatRootReciprocalFirstEnter out parked=some begin ∧
+      FlatReciprocalFirstReceipt begin finish block seed ∧
+      ChargedSegment (mountedReciprocalTick schoolbookMountedProduct)
+        (mountedReciprocalEnter schoolbookMountedProduct hw ⟨[],block⟩ output)
+        (mountedReciprocalShiftFrame hw ⟨[],block⟩ ⟨[],flatBaseMixedProduct block seed⟩ output) []
+        (schoolbookBaseBudget block.length seed.length+1) ∧
+      WordBitView finish.output output ∧
+      WordBitView (finish.schoolbook.bank (.inr 1)) ⟨[],divisor⟩ ∧
+      WordBitView (finish.schoolbook.bank (.inr 2)) ⟨[],width⟩ ∧
+      WordBitView (finish.schoolbook.bank (.inr 3)) ⟨[],outWidth⟩ ∧
+      WordBitView (finish.schoolbook.bank (.inr 5)) ⟨[],[]⟩ ∧
+      block.length=width.length ∧
+      ∀ j : ToomGlobalRole k, finish.schoolbook.bank (.inl (.inl j))=out.scan.bank (.inl j) := by
+  intro block hw
+  obtain ⟨w,W,E⟩ := A.window
+  have B : WordBitView (out.scan.bank (.inr 1)) ⟨[],block⟩ := by rw [E]; exact W.window
+  exact mountedToomFlatReciprocalFirstBlock out block A.mode A.phase B parked p seed divisor width outWidth H
+    ((paddedWindowLength _ _).trans Width.symm) output O
 
 end PrimeFieldTapeLedger.ReducedAddTape
