@@ -767,4 +767,51 @@ theorem flatOperandBitControl_finite (k : Nat) :
   have D := congrArg (fun q : _ × Fin 6 × _ => q.1.2.2) E
   exact Prod.ext A (Prod.ext (I B) (Prod.ext C D))
 
+/-- The selected three-pair transition, with no logical layout baked into its wiring. -/
+def flatOperandPortStep (phase : FlatOperandBitPhase) (pairs : Fin 3 → Bool → ContinuationBitTape) :
+    FlatOperandBitPhase × (Fin 3 → Bool → ContinuationBitTape) :=
+  let p := flatOperandBitControl phase (fun i => (pairs i false).current) (pairs 0 true).current
+  (p.phase, fun i => operandMove (p.moves i) (pairs i))
+
+theorem flatOperandBitTickPorts {k : Nat} (s : FlatOperandBitState k) :
+    let atPorts (u : FlatOperandBitState k) (i : Fin 3) := u.bank (flatOperandRole u.layout i)
+    ((flatOperandBitTick s).1.phase, atPorts (flatOperandBitTick s).1) =
+      flatOperandPortStep s.phase (atPorts s) := by
+  refine Prod.ext ?_ ?_
+  · rfl
+  · funext i
+    exact operandBank_selected s _ i
+
+private theorem flatOperandWindowSteps {k : Nat} (n : Nat) (s : FlatOperandBitState k) (w : RadixWindow)
+    (V : FlatOperandBitView s w) (H : operandSafe n w) :
+    ∃ r, execute flatOperandBitTick (operandReceipt n w) s = (r,[]) ∧
+      FlatOperandBitView r (execute radixWindowTick n w).1 := by
+  induction n generalizing s w with
+  | zero => exact ⟨s,rfl,V⟩
+  | succ n ih =>
+    have One : ∃ t, execute flatOperandBitTick (operandTariff w.phase) s = (t,[]) ∧
+        FlatOperandBitView t (radixWindowTick w).1 := by
+      rcases H.1 with h|h
+      · rw [h.1]; exact flatOperandCopyStep s w V h.1 h.2
+      · rw [h]; exact flatOperandBackStep s w V h
+    obtain ⟨t,A,W⟩ := One
+    obtain ⟨u,F,U⟩ := ih t (radixWindowTick w).1 W H.2
+    exact ⟨u,by rw [operandReceipt,execute_add,A]; simp only [F,List.nil_append],U⟩
+
+/-- Finish the actual radix window on already parked physical pairs.
+No preceding or following phase gate is included. -/
+theorem flatOperandWindowExecute {k : Nat} (s : FlatOperandBitState k) (ruler src : List Bool)
+    (V : FlatOperandBitView s ⟨.copy,⟨[],src⟩,⟨[],ruler⟩,⟨[],[]⟩⟩) :
+    ∃ out, execute flatOperandBitTick (3*ruler.length+3) s = (out,[]) ∧
+      FlatOperandBitView out (flatOperandPreparedWindow ruler src) := by
+  let w := operandInput ⟨[],src⟩ ⟨[],ruler⟩ ⟨[],[]⟩
+  let n := 2*ruler.length+2
+  obtain ⟨Safe,Cost⟩ := operandWindowClock ruler src []
+  obtain ⟨out,E,W⟩ := flatOperandWindowSteps n s w V Safe
+  rw [Cost] at E
+  have Ref : execute radixWindowTick n w = (flatOperandPreparedWindow ruler src,[]) := by
+    simpa only [n,w,operandInput,flatOperandPreparedWindow,List.append_nil] using radixWindowRun ruler src []
+  rw [Ref] at W
+  exact ⟨out,E,W⟩
+
 end PrimeFieldTapeLedger.ReducedAddTape
