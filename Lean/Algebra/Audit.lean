@@ -1,4 +1,5 @@
 import FactorizationAlgebra
+import FactorizationAlgebra.RetainedMountedOwnerLiveF7
 import RetainedOriginCommonZeroFixture
 import RetainedSemilinearPrimeStepFixture
 import FactorizationAlgebra.RetainedMountedOwnerLoopF7
@@ -322,6 +323,8 @@ import FactorizationAlgebra.MountedToomNormalization
 import FactorizationAlgebra.ReducedAddTapeFieldLink
 import FactorizationAlgebra.PackedPolynomialCoefficient
 import FactorizationAlgebra.PackedFieldProduct
+import FactorizationAlgebra.ReciprocalBatchSlots
+import ReciprocalBatchSlotsSmoke
 import FactorizationAlgebra.ConductorFixedScan
 import FactorizationAlgebra.ConductorEulerTape
 import FactorizationAlgebra.ConductorWitnessTransfer
@@ -3354,6 +3357,13 @@ import FactorizationAlgebra.RetainedFirstNormPromiseF7
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.packFixedBlocksLength
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.packFixedBlocksValue
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.blockSliceValue
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.reciprocalBatchWindowLength
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.reciprocalBatchScalarSlot
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.reciprocalBatchQuotients
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.ReciprocalBatchSlotReceipt
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.reciprocalBatchSlots
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.ReciprocalBatchSlotReceipt.scanCanonical
+#print axioms ReciprocalBatchSlotsFixture.actual_f7_batched_slots
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.packedResidueBitsLength
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.packedResidueBitsValue
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.unpackResidueBlocks
@@ -8361,3 +8371,10 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.OriginCommonZero.exists_nonzero_aeval_zero
 #print axioms PrimeFieldFactorization.RiemannRoch.OriginCommonZero.twoEquations
 #print axioms PrimeFieldFactorization.RiemannRoch.OriginCommonZero.rational_origin_and_extension
+
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedOwnerLive.live_edge
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedOwnerLive.live_sum_edge
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedOwnerLive.initial_live
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedOwnerLive.reached_live
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedOwnerLiveF7.actual_initial_sum
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedOwnerLiveF7.actual_owner_zero_two_edges
