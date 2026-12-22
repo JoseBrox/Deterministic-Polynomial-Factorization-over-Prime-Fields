@@ -1,3 +1,5 @@
+import FactorizationAlgebra.MountedToomFlatActiveReclaimBits
+import FactorizationAlgebra.MountedToomFlatNormalizeBits
 import FactorizationAlgebra.MountedToomFlatFullReadbackBits
 import FactorizationAlgebra.MountedToomFlatSignedSweepBits
 import FactorizationAlgebra.MountedToomFlatBaseReadbackBits
@@ -573,7 +575,7 @@ set_option maxRecDepth 10000 in
 archive. The full numerator equals the positive fixed scale times the
 two original operands' product; the real first seek enters one occupied
 zero, not a blank. There is no quotient calculation in this fixture. -/
-theorem sameBankArity3RealFullMaskFirstSeek :
+private theorem sameBankArity3FullMaskWithSources :
     ∃ (a : ToomRoleLayout 3) (ports p q : ToomPhysicalPorts 3) (done : ToomBaseSixState 3)
       (d : Unit → ContinuationBitTape) (f : ToomBaseSixPopFrame 3)
       (start u seek out : ToomBaseSixParentBoard 3) (P R : Nat) (rest : List Bool),
@@ -594,7 +596,11 @@ theorem sameBankArity3RealFullMaskFirstSeek :
       ContinuationBitView (toomContinuationCodec 3) out.stack [.data false] ∧
       ContinuationBitView toomDepthBitCodec out.depth [()] ∧
       signedWordValue (false::rest)=185927158694792604873129984 ∧
-      represented id (false::rest)=185927158694792604873129984 := by
+      represented id (false::rest)=185927158694792604873129984 ∧
+      q (flatFullReadbackRuler a)=⟨[],List.replicate 76 false⟩ ∧
+      FlatFullReadbackClean a q ∧
+      (∀ r : Fin 2, q (a (.inl (Fin.castAdd 1 r)))=⟨[],parentRaw r⟩) ∧
+      FlatBaseReadbackReceipt hk () [()] a q [.data false] u := by
   obtain ⟨a,ports,p,q,done,d,f,start,u,P,R,Previous,_Resume,Trace,Reached,Q,Samples,Delays,Raw,Older,Depth,_Ref,
     Zero,Ruler,Clean,RawEq⟩ := sameBankArity3ReadbackWithZero
   have F : FlatSignedSweepFit a q 13 62 := by
@@ -636,7 +642,7 @@ theorem sameBankArity3RealFullMaskFirstSeek :
   have Layout := E.firstLayout.trans (E.seekView.layout.trans Q.owned.layout.symm)
   obtain ⟨d',f',_,Tag⟩ := Reached
   refine ⟨a,ports,p,q,done,d,f,start,u,seek,out,P,R,rest,Previous,Trace,⟨d',f',Tag⟩,C,E,?_,?_,?_,?_,?_,?_,
-    ?_,?_,Exact,Val⟩
+    ?_,?_,Exact,Val,Ruler,Clean,RawEq,Q⟩
   · have S : toomAccumulatorWidth 5 13 62=153 := by decide
     have W := E.bitRun
     change ChargedSegment flatFullReadbackTick (.interpolate (.choose 0 u)) (.first out) []
@@ -669,5 +675,192 @@ theorem sameBankArity3RealFullMaskFirstSeek :
     exact Older
   · rw [E.firstDepth,E.keep.depth]
     exact Depth
+
+/-- The prior full-mask and first physical seek fixture, unchanged. -/
+theorem sameBankArity3RealFullMaskFirstSeek :
+    ∃ (a : ToomRoleLayout 3) (ports p q : ToomPhysicalPorts 3) (done : ToomBaseSixState 3)
+      (d : Unit → ContinuationBitTape) (f : ToomBaseSixPopFrame 3)
+      (start u seek out : ToomBaseSixParentBoard 3) (P R : Nat) (rest : List Bool),
+      ToomBaseSixSavedParentReceipt a site₁ ports [.data false] [()] done nextRaw d f start ∧
+      FlatBasePrefixResult hk () [()] a [.data false] 2 3 (by decide) p q start u P R ∧
+      (∃ (d' : Unit → ContinuationBitTape) (f' : ToomBaseSixPopFrame 3),
+        execute flatBaseReadbackHandoffTick 5 (.inl (.readTag d' f'))=(.inr ⟨.interpolate,u⟩,[])) ∧
+      FlatFullReadbackChildren a q 13 ∧
+      FlatFullReadbackReceipt hk () [()] a q [.data false] 13 62 u seek out false rest ∧
+      ChargedSegment flatFullReadbackTick (.interpolate (.choose 0 u)) (.first out) [] 15453 ∧
+      ChargedSegment (toomFlatTick hk) (flatBaseReadbackChooseRef () [()] a q [.data false])
+        (flatFullReadbackRef () [()] a q [.data false] ⟨.seek,⟨[false],rest⟩,⟨[false],[]⟩⟩) [] 7753 ∧
+      (∀ i, WordBitView (out.bank (flatSignedSweepSample out.layout i))
+        ⟨[],canonicalBits 62 (allSampleValue i)⟩) ∧
+      (∀ j, WordBitView (out.bank (flatSignedSweepDelay out.layout j)) ⟨[],List.replicate (13*j.val) false⟩) ∧
+      (∀ r : Fin 2, WordBitView (out.bank (out.layout (.inl (Fin.castAdd 1 r)))) ⟨[],parentRaw r⟩) ∧
+      WordBitView (out.bank (flatFullReadbackRuler out.layout)) ⟨[],List.replicate 76 false⟩ ∧
+      ContinuationBitView (toomContinuationCodec 3) out.stack [.data false] ∧
+      ContinuationBitView toomDepthBitCodec out.depth [()] ∧
+      signedWordValue (false::rest)=185927158694792604873129984 ∧
+      represented id (false::rest)=185927158694792604873129984 := by
+  obtain ⟨a,ports,p,q,done,d,f,start,u,seek,out,P,R,rest,Previous,Trace,End,C,E,Run,Ref,Archive,Delay,Raw,Ruler,
+    Older,Depth,Value,Unsigned,_,_,_,_⟩ := sameBankArity3FullMaskWithSources
+  exact ⟨a,ports,p,q,done,d,f,start,u,seek,out,P,R,rest,Previous,Trace,End,C,E,Run,Ref,Archive,Delay,Raw,Ruler,
+    Older,Depth,Value,Unsigned⟩
+
+set_option maxHeartbeats 1500000 in
+set_option maxRecDepth 10000 in
+/-- Finish actual long division after the genuine first seek of the
+width-38 arity-three bank. The exact fixed divisor and real numerator
+came through the prior sweep. The output is the original rewound
+76-bit port; the owned arithmetic scratch is cleared. This stops in
+normalize-ready before any global reclaim or tagged caller pop. -/
+private theorem sameBankArity3NormalizeWithSources :
+    ∃ (a : ToomRoleLayout 3) (ports p q : ToomPhysicalPorts 3) (done : ToomBaseSixState 3)
+      (d : Unit → ContinuationBitTape) (f : ToomBaseSixPopFrame 3)
+      (start u seek first : ToomBaseSixParentBoard 3) (out : FlatMountedNormalizeState 3) (P R : Nat)
+      (rest : List Bool),
+      ToomBaseSixSavedParentReceipt a site₁ ports [.data false] [()] done nextRaw d f start ∧
+      FlatBasePrefixResult hk () [()] a [.data false] 2 3 (by decide) p q start u P R ∧
+      FlatFullReadbackReceipt hk () [()] a q [.data false] 13 62 u seek first false rest ∧
+      signedWordValue (false::rest)=185927158694792604873129984 ∧
+      ChargedSegment flatMountedNormalizeTick ⟨.seek,first⟩ out [] 1544 ∧
+      ChargedSegment (toomFlatTick hk)
+        (flatFullReadbackRef () [()] a q [.data false] ⟨.seek,⟨[false],rest⟩,⟨[false],[]⟩⟩)
+        (flatMountedNormalizeRef () [()] a q [.data false]
+          (mountedFinishReady 3 (List.replicate 76 false) 27025446726049794)) [] 772 ∧
+      FlatMountedNormalizeCompleted out a (List.replicate 76 false) 27025446726049794 ∧
+      FlatMountedNormalizeKeep first out.board ∧
+      (∀ i, WordBitView (out.board.bank (flatSignedSweepSample out.board.layout i))
+        ⟨[],canonicalBits 62 (allSampleValue i)⟩) ∧
+      (∀ j, WordBitView (out.board.bank (flatSignedSweepDelay out.board.layout j))
+        ⟨[],List.replicate (13*j.val) false⟩) ∧
+      (∀ r : Fin 2, WordBitView (out.board.bank (out.board.layout (.inl (Fin.castAdd 1 r)))) ⟨[],parentRaw r⟩) ∧
+      ContinuationBitView (toomContinuationCodec 3) out.board.stack [.data false] ∧
+      ContinuationBitView toomDepthBitCodec out.board.depth [()] ∧
+      FlatBaseReadbackReceipt hk () [()] a q [.data false] u := by
+  obtain ⟨a,ports,p,q,done,d,f,start,u,seek,first,P,R,rest,Previous,Trace,_End,C,E,_Run,_Ref,Archive,Delay,Raw,
+    _Ruler,Older,Depth,Value,_Unsigned,Ruler,Clean,RawEq,Ingress⟩ := sameBankArity3FullMaskWithSources
+  have X : q (a (.inl 0))=⟨[],parentRaw 0⟩ := RawEq 0
+  have Y : q (a (.inl 1))=⟨[],parentRaw 1⟩ := RawEq 1
+  have Len : (List.replicate 76 false).length = (q (a (.inl 0))).rest.length+(q (a (.inl 1))).rest.length := by
+    rw [X,Y]
+    decide
+  obtain ⟨out,Run,Ref,Complete,Keep⟩ := mountedToomFlatNormalizeSameBoard E C Clean
+    (by rw [X]; decide) (by rw [Y]; decide) (List.replicate 76 false) Ruler Len
+  have Want : flatMountedNormalizeProduct a q=27025446726049794 := by
+    rw [flatMountedNormalizeProduct,X,Y]
+    decide
+  rw [Want] at Ref Complete
+  have W := E.widthEq
+  change (false::rest).length=toomAccumulatorWidth 5 13 62 at W
+  have L : toomAccumulatorWidth 5 13 62=153 := by decide
+  rw [L] at W
+  rw [W,List.length_replicate] at Run Ref
+  obtain ⟨S,T,U⟩ := flatMountedNormalizeArchives E Keep
+  have Layout := E.firstLayout.trans E.seekView.layout
+  have OutLayout := Keep.layout.trans Layout
+  refine ⟨a,ports,p,q,done,d,f,start,u,seek,first,out,P,R,rest,Previous,Trace,E,Value,Run,Ref,Complete,Keep,
+    ?_,?_,?_,?_,?_,Ingress⟩
+  · intro i
+    have A := Archive i
+    have B := S i
+    have Lq := (flatFullReadbackArchives E).1 i
+    rw [OutLayout] at B
+    rw [Layout] at A Lq
+    have Same := mountedWordBitViewUnique _ _ _ Lq A
+    rw [Same] at B
+    rw [OutLayout]
+    exact B
+  · intro j
+    have A := Delay j
+    have B := T j
+    have Lq := (flatFullReadbackArchives E).2.1 j
+    rw [OutLayout] at B
+    rw [Layout] at A Lq
+    have Same := mountedWordBitViewUnique _ _ _ Lq A
+    rw [Same] at B
+    rw [OutLayout]
+    exact B
+  · intro r
+    have A := Raw r
+    have T := (flatFullReadbackArchives E).2.2 r
+    rw [Layout,T] at A
+    rw [OutLayout,U]
+    exact A
+  · rw [Keep.stack]
+    exact Older
+  · rw [Keep.depth]
+    exact Depth
+
+/-- The prior same-board full normalization fixture, unchanged. -/
+theorem sameBankArity3RealNormalizedProduct :
+    ∃ (a : ToomRoleLayout 3) (ports p q : ToomPhysicalPorts 3) (done : ToomBaseSixState 3)
+      (d : Unit → ContinuationBitTape) (f : ToomBaseSixPopFrame 3)
+      (start u seek first : ToomBaseSixParentBoard 3) (out : FlatMountedNormalizeState 3) (P R : Nat)
+      (rest : List Bool),
+      ToomBaseSixSavedParentReceipt a site₁ ports [.data false] [()] done nextRaw d f start ∧
+      FlatBasePrefixResult hk () [()] a [.data false] 2 3 (by decide) p q start u P R ∧
+      FlatFullReadbackReceipt hk () [()] a q [.data false] 13 62 u seek first false rest ∧
+      signedWordValue (false::rest)=185927158694792604873129984 ∧
+      ChargedSegment flatMountedNormalizeTick ⟨.seek,first⟩ out [] 1544 ∧
+      ChargedSegment (toomFlatTick hk)
+        (flatFullReadbackRef () [()] a q [.data false] ⟨.seek,⟨[false],rest⟩,⟨[false],[]⟩⟩)
+        (flatMountedNormalizeRef () [()] a q [.data false]
+          (mountedFinishReady 3 (List.replicate 76 false) 27025446726049794)) [] 772 ∧
+      FlatMountedNormalizeCompleted out a (List.replicate 76 false) 27025446726049794 ∧
+      FlatMountedNormalizeKeep first out.board ∧
+      (∀ i, WordBitView (out.board.bank (flatSignedSweepSample out.board.layout i))
+        ⟨[],canonicalBits 62 (allSampleValue i)⟩) ∧
+      (∀ j, WordBitView (out.board.bank (flatSignedSweepDelay out.board.layout j))
+        ⟨[],List.replicate (13*j.val) false⟩) ∧
+      (∀ r : Fin 2, WordBitView (out.board.bank (out.board.layout (.inl (Fin.castAdd 1 r)))) ⟨[],parentRaw r⟩) ∧
+      ContinuationBitView (toomContinuationCodec 3) out.board.stack [.data false] ∧
+      ContinuationBitView toomDepthBitCodec out.board.depth [()] := by
+  obtain ⟨a,ports,p,q,done,d,f,start,u,seek,first,out,P,R,rest,Previous,Trace,E,Value,Run,Ref,Complete,Keep,
+    Archive,Delay,Raw,Older,Depth,_⟩ := sameBankArity3NormalizeWithSources
+  exact ⟨a,ports,p,q,done,d,f,start,u,seek,first,out,P,R,rest,Previous,Trace,E,Value,Run,Ref,Complete,Keep,
+    Archive,Delay,Raw,Older,Depth⟩
+
+set_option maxHeartbeats 1500000 in
+set_option maxRecDepth 10000 in
+/-- Finish the actual original arity-three nonleaf egress. The canonical
+quotient already in the original raw output pair is literally retained.
+The active child's own archive is reclaimed at a measured parallel cap,
+while the older physical context remains untouched. Its singleton is
+not an encoded caller frame; this fixture does not attempt a pop. -/
+theorem sameBankArity3RealReclaimedReturn :
+    ∃ (a : ToomRoleLayout 3) (ports p q : ToomPhysicalPorts 3) (done : ToomBaseSixState 3)
+      (d : Unit → ContinuationBitTape) (f : ToomBaseSixPopFrame 3)
+      (start u seek first returned : ToomBaseSixParentBoard 3) (ready : FlatMountedNormalizeState 3) (P R : Nat)
+      (rest : List Bool),
+      ToomBaseSixSavedParentReceipt a site₁ ports [.data false] [()] done nextRaw d f start ∧
+      FlatBasePrefixResult hk () [()] a [.data false] 2 3 (by decide) p q start u P R ∧
+      FlatFullReadbackReceipt hk () [()] a q [.data false] 13 62 u seek first false rest ∧
+      FlatMountedNormalizeCompleted ready a (List.replicate 76 false) 27025446726049794 ∧
+      flatActiveReclaimEnter ready=some (.normalizeReady ready.board) ∧
+      FlatActiveReclaimReceipt hk () [()] a q [.data false] (List.replicate 76 false)
+        (canonicalBits 76 27025446726049794) (flatActiveReclaimCap a q (List.replicate 76 false)) ready.board returned ∧
+      returned.bank (a (.inl 2))=ready.board.bank (a (.inl 2)) ∧
+      WordBitView (returned.bank (returned.layout (.inl 2))) ⟨[],canonicalBits 76 27025446726049794⟩ ∧
+      (∀ i, WordBitView (returned.bank (returned.layout (.inr i))) ⟨[],[]⟩) ∧
+      (∀ r : Fin 2, WordBitView (returned.bank (returned.layout (.inl (Fin.castAdd 1 r)))) ⟨[],parentRaw r⟩) ∧
+      returned.stack=ready.board.stack ∧ returned.depth=ready.board.depth ∧
+      ContinuationBitView (toomContinuationCodec 3) returned.stack [.data false] ∧
+      ContinuationBitView toomDepthBitCodec returned.depth [()] ∧
+      (∀ (caller : ToomRoleLayout 3) (i : Fin (toomPointCount 3)) (loans : ToomPhysicalPorts 3)
+        (older : ToomRoleStack 3), toomRoleImage caller i loans older≠[.data false]) := by
+  obtain ⟨a,ports,p,q,done,d,f,start,u,seek,first,ready,P,R,rest,Previous,Trace,E,_Value,_Run,_Ref,Complete,Keep,
+    _Archive,_Delay,Raw,_Older,_Depth,Q⟩ := sameBankArity3NormalizeWithSources
+  obtain ⟨out,Entry,Reclaim,Older,Depth⟩ := mountedToomFlatActiveReturnFromNormalize Q E Complete Keep
+  have Layout := Keep.layout.trans (E.firstLayout.trans E.seekView.layout)
+  refine ⟨a,ports,p,q,done,d,f,start,u,seek,first,out,ready,P,R,rest,Previous,Trace,E,Complete,Entry,Reclaim,
+    Reclaim.raw 2,?_,?_,?_,Reclaim.stack,Reclaim.depth,Older,Depth,flatActiveReclaimSingletonNotCaller⟩
+  · rw [Reclaim.layout]
+    exact Reclaim.output
+  · intro i
+    rw [Reclaim.layout]
+    exact Reclaim.blank i
+  · intro r
+    rw [Reclaim.layout,Reclaim.raw]
+    have W := Raw r
+    rw [Layout] at W
+    exact W
 
 end ToomFlatBasePrefixFixture

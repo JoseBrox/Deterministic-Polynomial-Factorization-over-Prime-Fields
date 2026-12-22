@@ -91,6 +91,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicRemainderF
 # Kernel check of charged Euclidean role rotation, actual raw F7 resumed cycle and singleton, and F2 zero bypass.
 lake build +FactorizationAlgebra.PublicEuclidRotation
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicEuclidRotationKernelFixture.olean PublicEuclidRotationKernelFixture.lean
+# Kernel check of the actual Euclidean chain with divisor descent, nonmonic zero terminal and guarded unit terminal.
+lake build +FactorizationAlgebra.PublicEuclidChain
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicEuclidChainKernelFixture.olean PublicEuclidChainKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true HermitePreparedSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkNormColumnsSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkInfinitySmoke.lean
@@ -237,6 +240,10 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedDenseOrb
 lake build +FactorizationAlgebra.RetainedDenseOrbitCursor
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedDenseOrbitCursor.lean
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedDenseOrbitCursorF7.olean RetainedDenseOrbitCursorF7.lean
+# One-slot bank updates with exact cursor replay and earlier F7 fixture IR.
+lake build +FactorizationAlgebra.RetainedDenseOrbitSlot
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedDenseOrbitSlot.lean
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedDenseOrbitSlotF7.olean RetainedDenseOrbitSlotF7.lean
 lake build +FactorizationAlgebra.RetainedFirstRoundedDualWidthF7
 # Kernel-replay the actual first-issued F7 rounded basis and its b=1 dual widths.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstRoundedDualWidthF7.lean
@@ -296,6 +303,9 @@ lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedSignedOuter
 lake build +FactorizationAlgebra.RetainedSignedOuterSeed
 # The retained earlier root-name orbit fixture is already mounted; the S-seed smoke uses its exact rows.
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/FactorizationAlgebra/RetainedSignedOuterSeedF7.olean FactorizationAlgebra/RetainedSignedOuterSeedF7.lean
+lake build +FactorizationAlgebra.RetainedSignedOuterCursor
+# Actual S seed through on-demand prefinal prefix and final row-zero read; doubled marked F7 emits X².
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/FactorizationAlgebra/RetainedSignedOuterCursorF7.olean FactorizationAlgebra/RetainedSignedOuterCursorF7.lean
 lake build +FactorizationAlgebra.MountedToomFlatCutoffBits
 lake env lean -t0 -DwarningAsError=true MountedToomFlatCutoffBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRawLeftBits
@@ -366,6 +376,8 @@ lake build +FactorizationAlgebra.MountedToomFlatBasePrefixBits
 lake build +FactorizationAlgebra.MountedToomFlatBaseReadbackBits
 lake build +FactorizationAlgebra.MountedToomFlatSignedSweepBits
 lake build +FactorizationAlgebra.MountedToomFlatFullReadbackBits
+lake build +FactorizationAlgebra.MountedToomFlatNormalizeBits
+lake build +FactorizationAlgebra.MountedToomFlatActiveReclaimBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatBasePrefixBitsSmoke.olean MountedToomFlatBasePrefixBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatMixedParentReturnBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatMixedParentReturnBitsSmoke.olean MountedToomFlatMixedParentReturnBitsSmoke.lean
