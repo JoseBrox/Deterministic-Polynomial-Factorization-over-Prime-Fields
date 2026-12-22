@@ -395,3 +395,4 @@ public import FactorizationAlgebra.RetainedMarkedNormCocycle
 public import FactorizationAlgebra.RetainedMountedNativeRoute
 public import FactorizationAlgebra.RetainedMarkedNormOrbit
 public import FactorizationAlgebra.RetainedMountedIndividualLive
+public import FactorizationAlgebra.RetainedFinitePlaceFrobenius

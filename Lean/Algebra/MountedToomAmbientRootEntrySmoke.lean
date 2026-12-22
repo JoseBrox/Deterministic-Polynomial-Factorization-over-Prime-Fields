@@ -85,4 +85,76 @@ theorem actual_ambient_short_base :
   obtain ⟨out,B,Q⟩ := mountedToomAmbientRootBaseIngress (by decide : 0<3) (seedInput a₀ a₁) (by decide)
   exact ⟨out,B,by rw [Q]; rfl,B.held _ (by decide),B.other _ (fun _ H => by cases H)⟩
 
+
+private def lastPoint : Fin (toomPointCount 3) := ⟨4,by decide⟩
+
+set_option maxHeartbeats 1300000 in
+/-- Use the already observed same-bank width-59/7 root ingress.
+Every prepared rail is emitted by the run, then the original first
+20 physical bits are copied as the local sample 3. No signed site
+has executed, and the short second input and result stay in place. -/
+theorem actual_ambient_59_by_7_first_site :
+    ∃ before layer out, ToomAmbientFanIngress (by decide : 0<3) wires (seed x y) before x y 20 ∧
+      ToomAmbientLayerReady (by decide : 0<3) wires before layer x y 20 ∧
+      ToomAmbientFirstSite (by decide : 0<3) wires layer out x y 20 ∧
+      ChargedSegment (toomAmbientRootTick (by decide : 0<3) wires) (seed x y) out []
+        (368+(flatFanIngressBitBudget 3 20+2+65)) ∧
+      WordBitView (out.bank (wires.wire (flatOperandRole a 0))) ⟨(x.take 20).reverse,x.drop 20⟩ ∧
+      WordBitView (out.bank (wires.wire (flatOperandRole a 1))) ⟨[],List.replicate 20 false⟩ ∧
+      WordBitView (out.bank (wires.wire (flatOperandRole a 2))) ⟨[],canonicalBits 20 3⟩ ∧
+      WordBitView (out.bank (wires.wire (a (.inl 1)))) ⟨[],y⟩ ∧
+      WordBitView (out.bank (wires.wire (flatRawExtentRole a))) ⟨[],List.replicate 66 false⟩ ∧
+      WordBitView (out.bank (wires.wire (flatFanRole a (.delay lastPoint)))) ⟨[],List.replicate 80 false⟩ ∧
+      WordBitView (out.bank (wires.wire (flatFanRole a (.right lastPoint)))) ⟨[],List.replicate 38 false⟩ ∧
+      out.bank (wires.wire (a (.inl 2)))=(seed x y).bank (wires.wire (a (.inl 2))) ∧
+      out.stack=(seed x y).stack ∧ out.depth=(seed x y).depth ∧ (∀ j, out.bank (.inl j)=(seed x y).bank (.inl j)) := by
+  obtain ⟨before,F,Entry,_,_,_,_,_,RawResult,Caller⟩ := actual_ambient_59_by_7_fan
+  obtain ⟨layer,out,L,S,Run⟩ := mountedToomAmbientRootFanAndFirstSite (by decide : 0<3) (seedInput x y) F (by decide)
+  have Before : before.layout=a := F.layout
+  have Lay : layer.layout=a := L.layout.trans Before
+  have Final : out.layout=a := S.layout.trans Lay
+  have Hold (j : ToomGlobalRole 3) (N : ∀ i, j≠flatOperandRole a i) :
+      out.bank (wires.wire j)=layer.bank (wires.wire j) :=
+    S.held j (by rw [Lay]; exact N)
+  have Ch : paddedWindow 20 x=canonicalBits 20 3 := by decide
+  have W₀ := S.words 0
+  have W₁ := S.words 1
+  have W₂ := S.words 2
+  rw [Final] at W₀ W₁ W₂
+  have X₀ : WordBitView (out.bank (wires.wire (flatOperandRole a 0))) ⟨(x.take 20).reverse,x.drop 20⟩ := W₀
+  have X₁ : WordBitView (out.bank (wires.wire (flatOperandRole a 1))) ⟨[],List.replicate 20 false⟩ := W₁
+  have X₂ : WordBitView (out.bank (wires.wire (flatOperandRole a 2))) ⟨[],canonicalBits 20 3⟩ := by
+    change WordBitView (out.bank (wires.wire (flatOperandRole a 2))) ⟨[],paddedWindow 20 x⟩ at W₂
+    rwa [Ch] at W₂
+  have RY : WordBitView (out.bank (wires.wire (a (.inl 1)))) ⟨[],y⟩ := by
+    rw [Hold _ (by intro i; fin_cases i <;> decide)]
+    rw [← Lay]
+    exact L.right
+  have EX : WordBitView (out.bank (wires.wire (flatRawExtentRole a))) ⟨[],List.replicate 66 false⟩ := by
+    rw [Hold _ (by intro i; fin_cases i <;> decide)]
+    rw [← Lay]
+    exact L.extent
+  have DP := L.prepared.targets (.delay lastPoint)
+  have RP := L.prepared.targets (.right lastPoint)
+  have DH := (flatFanPreparedWidths (k:=3) (List.replicate 20 false) lastPoint).2.2.1
+  have RH := (flatFanPreparedWidths (k:=3) (List.replicate 20 false) lastPoint).2.1
+  rw [DH] at DP
+  rw [RH] at RP
+  change WordBitView (layer.bank (wires.wire (flatFanRole layer.layout (.delay lastPoint)))) _ at DP
+  change WordBitView (layer.bank (wires.wire (flatFanRole layer.layout (.right lastPoint)))) _ at RP
+  rw [Lay] at DP RP
+  have Finish : out.bank (wires.wire (a (.inl 2)))=(seed x y).bank (wires.wire (a (.inl 2))) := by
+    rw [Hold _ (by intro i; fin_cases i <;> decide)]
+    have R := L.result
+    rw [Lay,Before] at R
+    exact R.trans RawResult
+  have C : flatOperandIngressBitBudget 20=65 := by decide
+  exact ⟨before,layer,out,F,L,S,by simpa only [List.nil_append,C] using Entry.join Run,
+    X₀,X₁,X₂,RY,EX,
+    (Hold (flatFanRole a (.delay lastPoint)) (by intro i; fin_cases i <;> decide)).symm ▸ DP,
+    (Hold (flatFanRole a (.right lastPoint)) (by intro i; fin_cases i <;> decide)).symm ▸ RP,
+    Finish,S.stack.trans (L.stack.trans F.stack),S.depth.trans (L.depth.trans F.depth),fun j =>
+      (S.other (.inl j) (fun _ H => by cases H)).trans
+        ((L.other (.inl j) (fun _ H => by cases H)).trans (Caller j))⟩
+
 end ToomAmbientRootEntryFixture
