@@ -7,6 +7,8 @@ open PublicHigherNormalizeRows (Row Fixed fixedRaw packetResult)
 open ConductorLiveAccumulation (Layout)
 open PublicQuotientComplete (Ports bank bankRow)
 open PublicRemainderSecond (blank)
+open PublicRemainderDecision (zeroCostTotal finishCost)
+open PublicHigherDerivativeRows (derivativePacket)
 open PublicRemainderCancel (crossCoeffs)
 open PublicHigherDerivativeGuard (normalizedCoeffs normalized_poly)
 set_option maxHeartbeats 1500000
@@ -163,23 +165,71 @@ private theorem norm_gcd_comm (R G : (ZMod p)[X]) :
   · exact EuclideanDomain.dvd_gcd (EuclideanDomain.gcd_dvd_right _ _) (EuclideanDomain.gcd_dvd_left _ _)
   · exact EuclideanDomain.dvd_gcd (EuclideanDomain.gcd_dvd_right _ _) (EuclideanDomain.gcd_dvd_left _ _)
 
+private theorem paid_weaken {S : Type} {tick : S→S×List Bool} {s z : S}
+    {ev : List Bool} {n N : Nat} (C : ChargedSegment tick s z ev n) (h : n≤N) :
+    ChargedSegment tick s z ev N := by
+  obtain ⟨t,k,E⟩ := C
+  exact ⟨t,k.trans h,E⟩
+
+/-- The selected Euclidean stop and physical ownership with a
+proof-clock cap on the actual underlying run, not extra execution. -/
+def BoundedPhysicalRun (bound : Nat) (O : Ports) (target : (ZMod p)[X]) (s : Chain)
+    (ev : List Bool) : Prop :=
+  ∃ (z : PublicEuclidChain.Stop) (P : (ZMod p)[X]),
+    ChargedSegment PublicEuclidChain.tick s (.done z) ev bound ∧
+    PublicEuclidChain.Physical O.word O.fixed O.original O.normalized z P ∧ normalize P=target
+
+theorem BoundedPhysicalRun.forget {bound : Nat} {O : Ports} {T : (ZMod p)[X]}
+    {s : Chain} {ev : List Bool} (R : BoundedPhysicalRun bound O T s ev) : PhysicalRun O T s ev := by
+  obtain ⟨z,P,⟨t,_,E⟩,A,K⟩ := R
+  exact ⟨z,P,t,E,A,K⟩
+
+theorem BoundedPhysicalRun.weaken {n N : Nat} {O : Ports} {T : (ZMod p)[X]}
+    {s : Chain} {ev : List Bool} (R : BoundedPhysicalRun n O T s ev) (h : n≤N) :
+    BoundedPhysicalRun N O T s ev := by
+  obtain ⟨z,P,A,B,C⟩ := R
+  exact ⟨z,P,paid_weaken A h,B,C⟩
+
+theorem BoundedPhysicalRun.prepend {n N : Nat} {O : Ports} {T : (ZMod p)[X]}
+    {s z : Chain} {a b : List Bool} (A : ChargedSegment PublicEuclidChain.tick s z a n)
+    (R : BoundedPhysicalRun N O T z b) : BoundedPhysicalRun (n+N) O T s (a++b) := by
+  obtain ⟨stop,P,B,C,D⟩ := R
+  exact ⟨stop,P,A.join B,C,D⟩
+
+def rotationBound (p N : Nat) : Nat :=
+  PublicEuclidRotation.rotateCost (width p) (N*(width p+1))+2
+
+private theorem packCap (xs : List (ZMod p)) {N : Nat} (size : xs.length≤N) :
+    (paddedCoefficients xs).length≤N*(width p+1) := by
+  rw [PublicRemainderFinite.paddedSpan]
+  exact Nat.mul_le_mul_right _ size
+
+private theorem rotate_le {p N l : Nat} (h : l≤N*(width p+1)) :
+    0+PublicEuclidRotation.rotateCost (width p) l+1+1≤rotationBound p N := by
+  unfold rotationBound PublicEuclidRotation.rotateCost PublicHigherLeadingCapture.cost
+  omega
+
 private theorem from_live_again (O : Ports) (l : Layout) (i : Nat)
     (gs pre : List (ZMod p)) (b a : ZMod p) (hg : gs≠[]) (hb : b≠0) (ha : a≠0)
     (eligible : (ofDense (gs++[b])).natDegree≤(ofDense (pre++[a])).natDegree)
     (hist : List Bool) (spent : O.fixed.spentExponent=⟨hist,[]⟩)
     (T : (ZMod p)[X]) (target : normalize (EuclideanDomain.gcd (ofDense (gs++[b]))
-      (ofDense (pre++[a])))=T) :
-    PhysicalRun O T (.remainder (.running (PublicRemainderCycle.body (bankRow (p := p) O l i)
+      (ofDense (pre++[a])))=T) (N : Nat) (span : (pre++[a]).length≤N) :
+    BoundedPhysicalRun (PublicEuclidChain.spanBudget p N) O T (.remainder (.running (PublicRemainderCycle.body (bankRow (p := p) O l i)
       (bank (gs++[b])) (bank (pre++[a])) ⟨[],canonicalBits (width p) b.val⟩ blank))) [] := by
-  obtain ⟨lo,hi,split,span⟩ := PublicRemainderCycle.nextSplit pre gs a b ha hb (not_lt.mpr eligible)
+  obtain ⟨lo,hi,split,align⟩ := PublicRemainderCycle.nextSplit pre gs a b ha hb (not_lt.mpr eligible)
   let q : PublicRemainderFinite.Front p := ⟨l,i,lo,hi,a⟩
   have row : q.rows=pre++[a] := by simp only [q,PublicRemainderFinite.Front.rows,split,List.append_assoc]
-  obtain ⟨R⟩ := PublicEuclidChain.from_admitted .launched O.word O.fixed O.original O.normalized
-    hist spent gs b hg hb q span ha
+  have qSpan : q.rows.length≤N := by rwa [row]
+  obtain ⟨R,hR,dR⟩ := PublicEuclidChain.from_admitted_bounded .launched O.word O.fixed O.original O.normalized
+    hist spent gs b hg hb q align ha N qSpan
   have h : normalize (EuclideanDomain.gcd (ofDense q.rows) (ofDense (gs++[b])))=T := by
     rw [row,norm_gcd_comm]
     exact target
-  have out := from_receipt R h
+  have out : BoundedPhysicalRun (PublicEuclidChain.spanBudget p N) O T
+      (.remainder (PublicEuclidChain.seed .launched q O.word O.fixed O.original O.normalized
+        (bank (gs++[b])) b)) [] :=
+    ⟨R.stop,R.value,paid_weaken R.trace.execute_joined (hR.trans dR),R.physical,R.gcd.trans h⟩
   have W : PublicEuclidChain.mountedWidth p=PublicRecordedCut.mountedWidth p := rfl
   simpa only [PublicEuclidChain.seed,row,bank,bankRow,q,W,width,PublicQuotientFresh.mountedWidth] using out
 
@@ -188,8 +238,9 @@ private theorem from_live_smaller (O : Ports) (l : Layout) (i : Nat)
     (smaller : (ofDense (pre++[a])).natDegree<(ofDense (gs++[b])).natDegree)
     (hist : List Bool) (spent : O.fixed.spentExponent=⟨hist,[]⟩)
     (T : (ZMod p)[X]) (target : normalize (EuclideanDomain.gcd (ofDense (gs++[b]))
-      (ofDense (pre++[a])))=T) :
-    PhysicalRun O T (.rotation (.prior (.done (.ready .smaller (bankRow (p := p) O l i)
+      (ofDense (pre++[a])))=T) (N : Nat)
+    (divSpan : (gs++[b]).length≤N) (smallSpan : (pre++[a]).length≤N) :
+    BoundedPhysicalRun (rotationBound p N+PublicEuclidChain.spanBudget p N) O T (.rotation (.prior (.done (.ready .smaller (bankRow (p := p) O l i)
       (bank (gs++[b])) (bank (pre++[a])) ⟨[],canonicalBits (width p) b.val⟩ blank)))) [] := by
   by_cases hp : pre=[]
   · subst pre
@@ -199,13 +250,17 @@ private theorem from_live_smaller (O : Ports) (l : Layout) (i : Nat)
     let bh : WordHead := ⟨[],canonicalBits (width p) b.val⟩
     let s : Cycle := .done (.ready .smaller r g x bh blank)
     have lift := PublicEuclidRotation.singleton_intact s r g a bh blank [] 0 ⟨0,Nat.le_refl _,rfl⟩
-    obtain ⟨t,_,E⟩ := PublicEuclidChain.throughRotation _ _
+    have E := PublicEuclidChain.throughRotation _ _
       (.done (unitStop O l i (paddedCoefficients (gs++[b])) bh a)) [] _ lift rfl
     have T1 : T=1 := by
       rw [List.nil_append,singleton_poly,constant_gcd _ _ ha] at target
       exact target.symm
     have U : IsUnit (C a : (ZMod p)[X]) := (isUnit_iff_ne_zero.mpr ha).map C
-    exact ⟨_,C a,t,E,.unit l i (paddedCoefficients (gs++[b])) bh a ha,
+    have cap : 0+1+(PublicEuclidRotation.shapeCost (width p)+1)+1≤
+        rotationBound p N+PublicEuclidChain.spanBudget p N := by
+      unfold rotationBound PublicEuclidRotation.rotateCost
+      omega
+    exact ⟨_,C a,paid_weaken E cap,.unit l i (paddedCoefficients (gs++[b])) bh a ha,
       (normalize_eq_one.mpr U).trans T1.symm⟩
   ·
     let r := bankRow (p := p) O l i
@@ -217,10 +272,54 @@ private theorem from_live_smaller (O : Ports) (l : Layout) (i : Nat)
     let z : Cycle := .running (PublicRemainderCycle.body r x g ah blank)
     have old := PublicEuclidRotation.rotate_launch s r g pre b a hp [] 0 ⟨0,Nat.le_refl _,rfl⟩
     have Q : ChargedSegment PublicEuclidRotation.tick (.prior s) (.started z) [] _ := old
-    obtain ⟨j,_,J⟩ := PublicEuclidChain.throughRotation _ _ (.remainder z) [] _ Q rfl
+    have J := PublicEuclidChain.throughRotation _ _ (.remainder z) [] _ Q rfl
     have R := from_live_again O l i pre gs a b hp ha hb (Nat.le_of_lt smaller) hist spent T
-      ((norm_gcd_comm _ _).trans target)
-    exact PhysicalRun.prepend J R
+      ((norm_gcd_comm _ _).trans target) N divSpan
+    have size : pre.length≤N := by
+      simp only [List.length_append,List.length_cons,List.length_nil] at smallSpan
+      omega
+    have C := packCap pre size
+    have cap : 0+PublicEuclidRotation.rotateCost (width p) (paddedCoefficients pre).length+1+1≤
+        rotationBound p N := by
+      exact rotate_le C
+    simpa only [List.nil_append] using (BoundedPhysicalRun.prepend (paid_weaken J cap) R)
+
+/-- After the raw second cancellation actually classifies its own
+residue, dispatch by its real mode. Positive-degree gcd excludes
+only the genuine unit endpoint, never a malformed/guard failure. -/
+theorem continue_classified_bounded {s : Settle} (O : Ports) (l : Layout) (i : Nat)
+    (gs pre : List (ZMod p)) (b a : ZMod p) (hg : gs≠[]) (hb : b≠0) (ha : a≠0)
+    {ev : List Bool} {n : Nat}
+    (H : ChargedSegment PublicRemainderSettle.tick s
+      (.ready (if (ofDense (pre++[a])).natDegree<(ofDense (gs++[b])).natDegree then .smaller else .again)
+        (bankRow (p := p) O l i) (bank (gs++[b])) (bank (pre++[a]))
+        ⟨[],canonicalBits (width p) b.val⟩ blank) ev n)
+    (hist : List Bool) (spent : O.fixed.spentExponent=⟨hist,[]⟩)
+    (T : (ZMod p)[X]) (target : normalize (EuclideanDomain.gcd (ofDense (gs++[b]))
+      (ofDense (pre++[a])))=T) (N : Nat)
+    (divSpan : (gs++[b]).length≤N) (remSpan : (pre++[a]).length≤N) :
+    BoundedPhysicalRun (n+2+(rotationBound p N+PublicEuclidChain.spanBudget p N))
+      O T (.remainder (.upstream s)) ev := by
+  let r := bankRow (p := p) O l i
+  let g := bank (gs++[b])
+  let x := bank (pre++[a])
+  let bh : WordHead := ⟨[],canonicalBits (width p) b.val⟩
+  by_cases L : (ofDense (pre++[a])).natDegree<(ofDense (gs++[b])).natDegree
+  · rw [ite_eq_left L] at H
+    let z : Cycle := .done (.ready .smaller r g x bh blank)
+    have A := PublicRemainderCycle.throughUpstream _ _ z ev _ H rfl
+    have J := PublicEuclidChain.throughRemainder _ _ (.rotation (.prior z)) ev _ A rfl
+    simpa only [List.append_nil] using BoundedPhysicalRun.prepend J
+      (from_live_smaller O l i gs pre b a hb ha L hist spent T target N divSpan remSpan)
+  · rw [ite_eq_right L] at H
+    let z : Cycle := .running (PublicRemainderCycle.body r g x bh blank)
+    have A := PublicRemainderCycle.throughUpstream _ _ z ev _ H rfl
+    obtain ⟨j,hj,J⟩ := A
+    have Q : ChargedSegment PublicEuclidChain.tick (.remainder (.upstream s)) (.remainder z) ev (n+2) :=
+      ⟨j,by omega,lift_active_cycle J rfl⟩
+    have R := from_live_again O l i gs pre b a hg hb ha (Nat.le_of_not_gt L) hist spent T target N remSpan
+    have W := R.weaken (Nat.le_add_left (PublicEuclidChain.spanBudget p N) (rotationBound p N))
+    simpa only [List.append_nil] using BoundedPhysicalRun.prepend Q W
 
 /-- After the raw second cancellation actually classifies its own
 residue, dispatch by its real mode. Positive-degree gcd excludes
@@ -236,24 +335,9 @@ theorem continue_classified_physical {s : Settle} (O : Ports) (l : Layout) (i : 
     (T : (ZMod p)[X]) (target : normalize (EuclideanDomain.gcd (ofDense (gs++[b]))
       (ofDense (pre++[a])))=T) :
     PhysicalRun O T (.remainder (.upstream s)) ev := by
-  let r := bankRow (p := p) O l i
-  let g := bank (gs++[b])
-  let x := bank (pre++[a])
-  let bh : WordHead := ⟨[],canonicalBits (width p) b.val⟩
-  by_cases L : (ofDense (pre++[a])).natDegree<(ofDense (gs++[b])).natDegree
-  · rw [ite_eq_left L] at H
-    let z : Cycle := .done (.ready .smaller r g x bh blank)
-    have A := PublicRemainderCycle.throughUpstream _ _ z ev _ H rfl
-    obtain ⟨j,_,J⟩ := PublicEuclidChain.throughRemainder _ _ (.rotation (.prior z)) ev _ A rfl
-    simpa only [List.append_nil] using PhysicalRun.prepend J
-      (from_live_smaller O l i gs pre b a hb ha L hist spent T target)
-  · rw [ite_eq_right L] at H
-    let z : Cycle := .running (PublicRemainderCycle.body r g x bh blank)
-    have A := PublicRemainderCycle.throughUpstream _ _ z ev _ H rfl
-    obtain ⟨j,_,J⟩ := A
-    have Q := lift_active_cycle J rfl
-    simpa only [List.append_nil] using PhysicalRun.prepend Q
-      (from_live_again O l i gs pre b a hg hb ha (Nat.le_of_not_gt L) hist spent T target)
+  let N := max (gs++[b]).length (pre++[a]).length
+  exact (continue_classified_bounded O l i gs pre b a hg hb ha H hist spent T target N
+    (Nat.le_max_left _ _) (Nat.le_max_right _ _)).forget
 
 /-- The earlier nonunit consumer is the corresponding projection
 of the same physical stop, not a second run. -/
@@ -270,18 +354,18 @@ theorem continue_classified {s : Settle} (O : Ports) (l : Layout) (i : Nat)
     StopRun O T (.remainder (.upstream s)) ev := by
   exact (continue_classified_physical O l i gs pre b a hg hb ha H hist spent T target).as_divisor N
 
-private theorem classified_zero {s : Settle} (O : Ports) (l : Layout) (i : Nat)
+private theorem classified_zero_bounded {s : Settle} (O : Ports) (l : Layout) (i : Nat)
     (gs : List (ZMod p)) (b : ZMod p) (hg : gs≠[]) (hb : b≠0) {ev : List Bool} {n : Nat}
     (H : ChargedSegment PublicRemainderSettle.tick s
       (.zero (bankRow (p := p) O l i) (bank (gs++[b])) ⟨[],[]⟩
         ⟨[],canonicalBits (width p) b.val⟩ blank) ev n)
     (T : (ZMod p)[X]) (E : normalize (ofDense (gs++[b]))=T) :
-    PhysicalRun O T (.remainder (.upstream s)) ev := by
+    BoundedPhysicalRun (n+2) O T (.remainder (.upstream s)) ev := by
   let z : Cycle := .done (.zero (bankRow (p := p) O l i) (bank (gs++[b])) ⟨[],[]⟩
     ⟨[],canonicalBits (width p) b.val⟩ blank)
   have A := PublicRemainderCycle.throughUpstream _ _ z ev _ H rfl
-  obtain ⟨j,_,J⟩ := PublicEuclidChain.throughRemainder _ _ (.done (divisorStop O l i gs b)) ev _ A rfl
-  exact ⟨_,ofDense (gs++[b]),j,J,.divisor l i gs b hg hb,E⟩
+  have J := PublicEuclidChain.throughRemainder _ _ (.done (divisorStop O l i gs b)) ev _ A rfl
+  exact ⟨_,ofDense (gs++[b]),J,.divisor l i gs b hg hb,E⟩
 
 def rawPorts (pre : List (ZMod p)) (a : ZMod p) (e : List Bool) (m : WordHead) : Ports :=
   ⟨m,PublicRemainderCancel.original pre a,⟨[],packetResult pre a⟩,fixedRaw pre a e⟩
@@ -313,21 +397,81 @@ theorem through_first_bypass {s z : PublicRemainderDecision.State} {ev : List Bo
   have B := PublicRemainderSettle.bypass_actual _ z blank ev (n+1) A
   exact PublicRemainderCycle.throughUpstream _ _ _ _ _ B rfl
 
+def decisionBound (p N : Nat) : Nat :=
+  let L := N*(width p+1)
+  max (zeroCostTotal p N) (finishCost p N L N L L)
+
+private theorem keptDecisionCap (cs pref : List (ZMod p)) (a : ZMod p) (k : Nat)
+    (gs : List (ZMod p)) {N : Nat} (hcs : cs.length≤N) (hg : gs.length≤N)
+    (rows : cs=(pref++[a])++List.replicate k 0) :
+    finishCost p cs.length (paddedCoefficients pref).length k
+      (paddedCoefficients (pref++[a])).length (paddedCoefficients gs).length≤decisionBound p N := by
+  have W : cs.length=(pref++[a]).length+k := by
+    rw [rows,List.length_append,List.length_replicate]
+  have next : (pref++[a]).length≤N := by omega
+  have W' : pref.length≤N := by simp only [List.length_append,List.length_cons,List.length_nil] at next; omega
+  exact PublicRemainderFinite.finish_cost_le_span p _ _ _ _ _ N _
+    hcs (packCap _ W') (by omega) (packCap _ next) (packCap _ hg)
+
+private theorem power_cap (w : Nat) (e : List Bool) :
+    ResultReissue.powerBudget w e≤ResultReissue.powerBudget w (List.replicate e.length true) := by
+  induction e with
+  | nil => exact Nat.le_refl _
+  | cons b e ih =>
+    rw [List.length_cons,List.replicate_succ,ResultReissue.powerBudget,ResultReissue.powerBudget]
+    exact Nat.add_le_add (by cases b <;> simp [ResultReissue.roundBudget]) ih
+
+private theorem row_raw_cap (pre : List (ZMod p)) (a : ZMod p) (e : List Bool) (h : e.length=width p) :
+    PublicHigherDerivativeRows.rawBudget pre a e≤
+      PublicHigherDerivativeRows.rawBudget pre a (List.replicate (width p) true) := by
+  have H := power_cap (width p) e
+  rw [h] at H
+  unfold PublicHigherDerivativeRows.rawBudget PublicHigherDerivativeGuard.budget PublicHigherNormalizeRows.rowBudget
+  dsimp only
+  gcongr
+  exact H
+
+private theorem trim_le {p x y k L N : Nat} (hx : x≤L) (hy : y≤L) (hk : k≤N) :
+    PublicHigherDerivativeTrim.extraBudget p x y k≤PublicHigherDerivativeTrim.extraBudget p L L N := by
+  unfold PublicHigherDerivativeTrim.extraBudget PublicHigherDerivativeTrim.trimCost
+  gcongr
+
+private theorem cancel_le {n x g a b early L N : Nat}
+    (hx : x≤L) (hg : g≤L) (ha : a≤N) (hb : b≤N) (he : early≤L) :
+    PublicRemainderCancel.callCost n x g a b early≤PublicRemainderCancel.callCost n L L N N L := by
+  unfold PublicRemainderCancel.callCost PublicHigherLeadingCapture.cost PublicRemainderCancel.cancelCost
+    PublicRemainderCancel.alignCost
+  gcongr
+
+def rawCrossBudget (pre : List (ZMod p)) (a : ZMod p) : Nat :=
+  let N := pre.length+1
+  let L := N*(width p+1)
+  PublicHigherDerivativeRows.rawBudget pre a (List.replicate (width p) true)+
+    PublicHigherDerivativeTrim.extraBudget p L L N+PublicRemainderCancel.callCost (width p) L L N N L
+
+/-- Raw normalization and trim, the true first classification,
+an allowance for the original optional second cut and selector,
+then the genuine rotation and telescoping Euclidean service. -/
+def rawStopBudget (pre : List (ZMod p)) (a : ZMod p) : Nat :=
+  let N := pre.length+1
+  rawCrossBudget pre a+decisionBound p N+
+    (PublicRemainderFinite.passBudget p N+4)+(rotationBound p N+PublicEuclidChain.spanBudget p N)
+
 /-- Literal raw route for an admitted positive-degree derivative.
 The original classifier decides zero, strict-smaller or again.
 The first two clean returns use the existing Euclidean selector;
 only again executes a second cancellation in the upstream wrapper. -/
-theorem raw_physical_stop (pre : List (ZMod p)) (a : ZMod p) (ha : a≠0) (hn : 2≤pre.length)
+theorem raw_physical_stop_bounded (pre : List (ZMod p)) (a : ZMod p) (ha : a≠0) (hn : 2≤pre.length)
     (deriv : 0<(normalized pre a).derivative.natDegree) :
     ∃ (e : List Bool) (m : WordHead) (ev : List Bool),
       ResultReissue.exponentFold e 0=p-2 ∧ e.length=width p ∧
-      PhysicalRun (rawPorts pre a e m) (wantGcd (normalized pre a))
+      BoundedPhysicalRun (rawStopBudget pre a) (rawPorts pre a e m) (wantGcd (normalized pre a))
         (PublicEuclidChain.fromRaw p (raw pre a)) ev := by
   let F := normalized pre a
   let G := F.derivative
   let T := wantGcd F
-  obtain ⟨e,l,i,m,ev,lo,hi,gs,b,k,power,len,_,hb,loLen,⟨_,_,gcd1⟩,gValue,cross⟩ :=
-    PublicRemainderCancel.raw_cross_frame pre a ha hn deriv
+  obtain ⟨e,l,i,m,ev,lo,hi,gs,b,k,power,len,_,hb,_,⟨_,_,gcd1⟩,gValue,srcSpan,hiSpan,dSpan,cross⟩ :=
+    PublicRemainderCancel.raw_cross_frame_spans pre a ha hn deriv
   let O := rawPorts pre a e m
   let r := bankRow (p := p) O l i
   let dow := PublicRemainderCancel.fromRaw p (raw pre a)
@@ -345,50 +489,80 @@ theorem raw_physical_stop (pre : List (ZMod p)) (a : ZMod p) (ha : a≠0) (hn : 
     rw [L,N,List.length_nil] at deriv
     omega
   have can := PublicHigherDerivativeTrim.canonical_kept gs b hb
-  have csN : cs≠[] := by
-    have H : F.natDegree=pre.length := by
-      have E : ofDense (normPrefix pre a++[1])=F := by
-        rw [← normalized_rows pre a ha]
-        exact normalized_poly pre a
-      rw [← E,degree_top _ _ one_ne_zero]
-      simp only [normPrefix,List.length_map]
-    have lt : G.natDegree<F.natDegree := Polynomial.natDegree_derivative_lt (by omega)
-    have L : lo.length=F.natDegree-G.natDegree := loLen
-    intro I
-    have N := congrArg List.length I
-    simp only [cs,crossCoeffs,List.length_append,List.length_map,List.length_nil] at N
+  let N := pre.length+1
+  let cells := N*(width p+1)
+  let A := rawCrossBudget pre a
+  let J := decisionBound p N
+  let D := A+J
+  let Pcap := PublicRemainderFinite.passBudget p N
+  let Rcap := rotationBound p N+PublicEuclidChain.spanBudget p N
+  have dsSpan : (gs++[b]).length≤N := by omega
+  have preSpan : gs.length≤N := by
+    simp only [List.length_append,List.length_cons,List.length_nil] at dsSpan
     omega
+  have csSpan : cs.length=N := by
+    change (crossCoeffs lo hi (gs++[b]) b).length=N
+    simp only [crossCoeffs,List.length_append,List.length_zipWith,List.length_map,hiSpan,Nat.min_self]
+    simpa only [List.length_append,hiSpan] using srcSpan
+  have csN : cs≠[] := by intro I; rw [I,List.length_nil] at csSpan; dsimp [N] at csSpan; omega
+  have dpack : (derivativePacket pre a).length≤cells := by
+    exact packCap (PublicHigherDerivativeRows.derivativeCoeffs pre a)
+      (by rw [PublicRemainderCancel.derivative_rows_length]; exact Nat.le_succ _)
+  have oldCrossCap :
+      PublicHigherDerivativeRows.rawBudget pre a e+
+        PublicHigherDerivativeTrim.extraBudget p (derivativePacket pre a).length (paddedCoefficients gs).length k+
+        PublicRemainderCancel.callCost (width p) (paddedCoefficients (lo++hi)).length
+          (paddedCoefficients (gs++[b])).length (lo++hi).length (gs++[b]).length
+          (paddedCoefficients gs).length≤A := by
+    have H := row_raw_cap pre a e len
+    have trim := trim_le (p := p) dpack (packCap gs preSpan) (show k≤N by omega)
+    have call := cancel_le (n := width p) (packCap (lo++hi) srcSpan.le) (packCap (gs++[b]) dsSpan)
+      srcSpan.le dsSpan (packCap gs preSpan)
+    exact Nat.add_le_add (Nat.add_le_add H trim) call
+  have Dzero : zeroCostTotal p cs.length≤J := PublicRemainderFinite.zero_cost_le_span p _ _ _ csSpan.le
+  have total : rawStopBudget pre a=D+(Pcap+4)+Rcap := rfl
   have M := PublicNonmonicNormalizedLower.liveModulus l (width p) p i []
-  have cross' : ChargedSegment PublicRemainderCancel.callTick dow (.ready r g (bank cs) bh) ev _ := cross
-  have D := PublicRemainderDecision.finish_classification dow r bh cs (gs++[b]) csN can ev _ M cross'
+  have cross' : ChargedSegment PublicRemainderCancel.callTick dow (.ready r g (bank cs) bh) ev A :=
+    paid_weaken cross oldCrossCap
+  have first := PublicRemainderDecision.finish_classification dow r bh cs (gs++[b]) csN can ev _ M cross'
   have spent : O.fixed.spentExponent=⟨e.reverse,[]⟩ := rfl
-  rcases D with ⟨zero,ready⟩ | ⟨_,pref,c,j,hc,rows,ready,_⟩
+  rcases first with ⟨zero,ready⟩ | ⟨_,pref,c,j,hc,rows,ready,_⟩
   · have K := gcd1
     change P=0 at zero
     rw [zero,EuclideanDomain.gcd_zero_right,← gValue] at K
-    have A := through_first_bypass ready rfl
+    have B := through_first_bypass (paid_weaken ready (Nat.add_le_add_left Dzero A)) rfl
     have Q := PublicEuclidChain.after_clean_first_zero r (paddedCoefficients (gs++[b]))
       (canonicalBits (width p) b.val) (bank_nonempty gs b) (factor_nonempty b)
-    obtain ⟨t,_,E⟩ := PublicEuclidChain.throughRemainder _ _ _ ev _ A Q
-    exact ⟨e,m,ev,power,len,_,ofDense (gs++[b]),t,E,.divisor l i gs b gPos hb,K⟩
-  · have V : P=ofDense (pref++[c]) := by
+    have E := PublicEuclidChain.throughRemainder _ _ _ ev _ B Q
+    have cap : D+3+1≤rawStopBudget pre a := by rw [total]; omega
+    exact ⟨e,m,ev,power,len,_,ofDense (gs++[b]),paid_weaken E cap,.divisor l i gs b gPos hb,K⟩
+  · have cap := keptDecisionCap cs pref c j (gs++[b]) csSpan.le dsSpan rows
+    have ps : (pref++[c]).length≤N := by
+      have W : cs.length=(pref++[c]).length+j := by rw [rows,List.length_append,List.length_replicate]
+      omega
+    have ready := paid_weaken ready (Nat.add_le_add_left cap A)
+    have V : P=ofDense (pref++[c]) := by
       change ofDense cs=_
       rw [rows,PublicHigherDerivativeTrim.trailing_zeros]
     by_cases small : P.natDegree<G.natDegree
     · have LT : (ofDense cs).natDegree<(ofDense (gs++[b])).natDegree := by rwa [gValue]
       rw [ite_eq_left LT] at ready
-      have A := through_first_bypass ready rfl
+      have B := through_first_bypass ready rfl
       have Q := PublicEuclidChain.after_clean_first_smaller r (paddedCoefficients (gs++[b]))
         (paddedCoefficients (pref++[c])) (canonicalBits (width p) b.val)
         (bank_nonempty gs b) (bank_nonempty pref c) (factor_nonempty b)
-      obtain ⟨t,_,E⟩ := PublicEuclidChain.throughRemainder _ _ _ ev _ A Q
+      have E := PublicEuclidChain.throughRemainder _ _ _ ev _ B Q
       have K := gcd1
       rw [← gValue,V] at K
       rw [← gValue,V] at small
       refine ⟨e,m,ev,power,len,?_⟩
-      have result := PhysicalRun.prepend E (from_live_smaller O l i gs pref b c hb hc small e.reverse spent T K)
+      have result := BoundedPhysicalRun.prepend E
+        (from_live_smaller O l i gs pref b c hb hc small e.reverse spent T K N dsSpan ps)
       rw [List.append_nil] at result
-      exact result
+      apply result.weaken
+      change D+3+1+Rcap≤_
+      rw [total]
+      omega
     have L : (ofDense (gs++[b])).natDegree≤(ofDense (pref++[c])).natDegree := by
       rw [gValue,← V]
       exact Nat.le_of_not_gt small
@@ -398,18 +572,40 @@ theorem raw_physical_stop (pre : List (ZMod p)) (a : ZMod p) (ha : a≠0) (hn : 
     let P2 := ofDense cutP
     have splitR : low++(high++[c])=pref++[c] := by rw [← List.append_assoc,← split]
     rw [← splitR] at ready
+    have xSpan : (low++(high++[c])).length≤N := splitR ▸ ps
+    have erSpan : (low++high).length≤N := by
+      simp only [List.length_append,List.length_cons,List.length_nil] at xSpan ⊢
+      omega
+    let second := PublicRemainderSecond.secondCost (width p) (paddedCoefficients (low++(high++[c]))).length
+      (paddedCoefficients (gs++[b])).length (low++(high++[c])).length (gs++[b]).length
+      (paddedCoefficients (low++high)).length
+    let temp := paddedCoefficients ((gs++[b]).map (· * c))
+    let coefficient := canonicalBits (width p) c.val
+    let clean := PublicRemainderSettle.cleanupCost temp.length coefficient.length
+    have oldCap : second+clean+J≤Pcap := by
+      have tempSpan : ((gs++[b]).map (· * c)).length≤N := by simpa only [List.length_map] using dsSpan
+      have qLen : coefficient.length≤width p := by simp only [coefficient,canonicalBits_length,Nat.le_refl]
+      have HH := PublicRemainderFinite.cut_cost_le_span (width p) _ _ _ _ _ _ _ cells N
+        (packCap _ xSpan) (packCap _ dsSpan) xSpan dsSpan (packCap _ erSpan) (packCap _ tempSpan) qLen
+      have S : second+clean≤PublicRemainderCycle.cutCost (width p) cells cells N N cells cells (width p) := by
+        change 1+second+clean+1≤_ at HH
+        omega
+      exact Nat.add_le_add_right S J
     obtain ⟨u,last,S⟩ := PublicRemainderSecond.mounted_second init l i O.word O.fixed O.original O.normalized
-      e.reverse low high gs b c gPos span spent ev _ ready
+      e.reverse low high gs b c gPos span spent ev D ready
     have len2 : cutP.length=low.length+gs.length+1 := by
       simp only [cutP,PublicRemainderSecond.secondCoeffs,PublicRemainderCancel.crossCoeffs,
         List.length_append,List.length_zipWith,List.length_map,List.length_cons,List.length_nil,
         span,Nat.min_self]
       omega
     have nz2 : cutP≠[] := by intro Z; simp [Z] at len2
+    have cutSpan : cutP.length≤N := by
+      simp only [List.length_append,List.length_cons,List.length_nil,span] at xSpan
+      omega
     have M2 := PublicNonmonicNormalizedLower.liveModulus u (width p) p last []
     have E := PublicRemainderSettle.classify_actual (.prior init blank)
       (bankRow (p := p) O u last) bh cutP (gs++[b]) nz2 can
-      (paddedCoefficients ((gs++[b]).map (· * c))) (canonicalBits (width p) c.val) ev _ M2 S
+      temp coefficient ev (D+second) M2 S
     have gSem := (PublicRemainderSecond.second_semantics low high gs b c hb hc gPos span).2.2
     have goalGcd : normalize (EuclideanDomain.gcd G P2)=T := by
       change normalize (EuclideanDomain.gcd G (ofDense cutP))=_
@@ -422,7 +618,12 @@ theorem raw_physical_stop (pre : List (ZMod p)) (a : ZMod p) (ha : a≠0) (hn : 
     · have K := goalGcd
       change P2=0 at Z
       rw [Z,EuclideanDomain.gcd_zero_right,← gValue] at K
-      exact classified_zero O u last gs b gPos hb A T K
+      have Zcap : zeroCostTotal p cutP.length≤J :=
+        PublicRemainderFinite.zero_cost_le_span p cutP.length N cells cutSpan
+      have W : D+second+clean+zeroCostTotal p cutP.length≤D+Pcap := by
+        simpa only [Nat.add_assoc] using Nat.add_le_add_left ((Nat.add_le_add_left Zcap (second+clean)).trans oldCap) D
+      have R := classified_zero_bounded O u last gs b gPos hb (paid_weaken A W) T K
+      exact R.weaken (by rw [total]; omega)
     · have P2rows : P2=ofDense (newPre++[y]) := by
         change ofDense cutP=_
         rw [B,PublicHigherDerivativeTrim.trailing_zeros]
@@ -434,8 +635,32 @@ theorem raw_physical_stop (pre : List (ZMod p)) (a : ZMod p) (ha : a≠0) (hn : 
         change (if P2.natDegree<(ofDense (gs++[b])).natDegree then PublicRemainderDecision.Tag.smaller else PublicRemainderDecision.Tag.again)=_
         rw [P2rows]
       rw [tags] at A
-      exact continue_classified_physical O u last gs newPre b y gPos hb hy A e.reverse spent T K
+      have C := keptDecisionCap cutP newPre y drop (gs++[b]) cutSpan dsSpan B
+      change _≤J at C
+      have nextSpan : (newPre++[y]).length≤N := by
+        have J : cutP.length=(newPre++[y]).length+drop := by
+          rw [B,List.length_append,List.length_replicate]
+        omega
+      have cap : D+second+clean+finishCost p cutP.length (paddedCoefficients newPre).length drop
+          (paddedCoefficients (newPre++[y])).length (paddedCoefficients (gs++[b])).length≤D+Pcap := by
+        simpa only [Nat.add_assoc] using Nat.add_le_add_left ((Nat.add_le_add_left C (second+clean)).trans oldCap) D
+      have R := continue_classified_bounded O u last gs newPre b y gPos hb hy
+        (paid_weaken A cap) e.reverse spent T K N dsSpan nextSpan
+      exact R.weaken (by rw [total]; omega)
 
+
+/-- Literal raw route for an admitted positive-degree derivative.
+The original classifier decides zero, strict-smaller or again.
+The first two clean returns use the existing Euclidean selector;
+only again executes a second cancellation in the upstream wrapper. -/
+theorem raw_physical_stop (pre : List (ZMod p)) (a : ZMod p) (ha : a≠0) (hn : 2≤pre.length)
+    (deriv : 0<(normalized pre a).derivative.natDegree) :
+    ∃ (e : List Bool) (m : WordHead) (ev : List Bool),
+      ResultReissue.exponentFold e 0=p-2 ∧ e.length=width p ∧
+      PhysicalRun (rawPorts pre a e m) (wantGcd (normalized pre a))
+        (PublicEuclidChain.fromRaw p (raw pre a)) ev := by
+  obtain ⟨e,m,ev,power,len,R⟩ := raw_physical_stop_bounded pre a ha hn deriv
+  exact ⟨e,m,ev,power,len,R.forget⟩
 
 /-- Preserve the existing positive-degree endpoint as a projection
 from the actual shared raw stop. -/
@@ -448,6 +673,18 @@ theorem raw_divisor_stop (pre : List (ZMod p)) (a : ZMod p) (ha : a≠0) (hn : 2
         (PublicEuclidChain.fromRaw p (raw pre a)) ev := by
   obtain ⟨e,m,ev,power,len,E⟩ := raw_physical_stop pre a ha hn deriv
   exact ⟨e,m,ev,power,len,E.as_divisor nonunit⟩
+
+private theorem BoundedPhysicalRun.divisor {bound : Nat} {O : Ports} {T : (ZMod p)[X]}
+    {s : Chain} {ev : List Bool} (E : BoundedPhysicalRun bound O T s ev) (nonunit : T≠1) :
+    ∃ (l : Layout) (i : Nat) (gs : List (ZMod p)) (b : ZMod p),
+      gs≠[] ∧ b≠0 ∧ normalize (ofDense (gs++[b]))=T ∧
+      ChargedSegment PublicEuclidChain.tick s (.done (divisorStop O l i gs b)) ev bound := by
+  obtain ⟨z,P,R,phys,K⟩ := E
+  cases phys with
+  | divisor l i gs b ne hb => exact ⟨l,i,gs,b,ne,hb,K,R⟩
+  | unit l i oldG b a ha =>
+    have U : IsUnit (C a : (ZMod p)[X]) := (isUnit_iff_ne_zero.mpr ha).map C
+    exact (nonunit (K.symm.trans (normalize_eq_one.mpr U))).elim
 
 private def monicActive : PublicEuclidMonic.State → Bool
   | .ready _ | .unsupported _ => false
@@ -489,6 +726,153 @@ theorem lift_active_monic {s z : PublicEuclidMonic.State} {n : Nat} {ev : List B
     rw [← Y]
     exact next A n (ih (Prod.ext X rfl))
 
+/-- Actual raw stop, old-to-monic switch, and the owned first-recording
+plus resident completion budget. The exponent allowance is the
+worst case for the actual authenticated fixed width, not a supplied
+exponent or a measured trace length. -/
+def rawEmitBudget (pre : List (ZMod p)) (a : ZMod p) : Nat :=
+  rawStopBudget pre a+1+
+    PublicQuotientFresh.divisorToEmitBudget p (pre.length+1) (pre.length+1)
+      (List.replicate (width p) true)
+
+private theorem words_frame_length (xs : List (ZMod p)) (a : ZMod p) :
+    (framedWords (xs.map rawWord++[rawWord a])).length=(xs.length+1)*(width p+1) := by
+  have E : (xs++[a]).map rawWord=xs.map rawWord++[rawWord a] := by
+    simp only [List.map_append,List.map_cons,List.map_nil]
+  rw [← E]
+  change (paddedCoefficients (xs++[a])).length=_
+  rw [PublicRemainderFinite.paddedSpan]
+  simp only [List.length_append,List.length_cons,List.length_nil]
+  rfl
+
+omit [Fact (Nat.Prime p)] in
+private theorem higher_probes (xs : List (ZMod p)) (a : ZMod p) (h : 2≤xs.length) :
+    PublicFirstBranchTape.probeSteps (xs.map rawWord++[rawWord a])=3 := by
+  cases xs with
+  | nil => simp at h
+  | cons c cs => cases cs <;> rfl
+
+/-- On the admitted higher route the entire numerical envelope
+depends only on the modulus and dense input span, not its coefficients. -/
+theorem rawEmitBudget_eq_of_length (xs ys : List (ZMod p)) (a b : ZMod p)
+    (size : xs.length=ys.length) (h : 2≤xs.length) :
+    rawEmitBudget xs a=rawEmitBudget ys b := by
+  have H : 2≤ys.length := size ▸ h
+  have px (cs : List (ZMod p)) (c : ZMod p) :
+      (packetResult cs c).length=(cs.length+1)*(width p+1) := by
+    rw [packetResult,PublicRemainderFinite.paddedSpan]
+    simp only [List.length_map,List.length_append,List.length_cons,List.length_nil]
+    rfl
+  have dx (cs : List (ZMod p)) (c : ZMod p) :
+      (derivativePacket cs c).length=cs.length*(width p+1) := by
+    rw [derivativePacket,PublicRemainderFinite.paddedSpan,PublicRemainderCancel.derivative_rows_length]
+    rfl
+  have F (cs : List (ZMod p)) :
+      (framedWords (cs.map rawWord)).length=cs.length*(width p+1) := PublicRemainderFinite.paddedSpan cs
+  unfold rawEmitBudget rawStopBudget rawCrossBudget PublicHigherDerivativeRows.rawBudget
+    PublicHigherDerivativeGuard.budget PublicHigherNormalizeRows.rowBudget PublicHigherLeadingInverse.readyBudget
+    PublicHigherLeadingCapture.budget PublicFirstBranchTape.budget PublicHigherLeadingCapture.words
+  dsimp only
+  rw [higher_probes xs a h,higher_probes ys b H,words_frame_length xs a,words_frame_length ys b,
+    F xs,F ys,px xs a,px ys b,dx xs a,dx ys b]
+  simp [rawWord,size,canonicalBits_length]
+
+omit [Fact (Nat.Prime p)] in
+private theorem divisor_emit_le {N d : Nat} {e : List Bool} (span : d≤N) (len : e.length=width p) :
+    PublicQuotientFresh.divisorToEmitBudget p N d e≤
+      PublicQuotientFresh.divisorToEmitBudget p N N (List.replicate (width p) true) := by
+  have H := power_cap (width p) e
+  rw [len] at H
+  unfold PublicQuotientFresh.divisorToEmitBudget PublicEuclidMonic.divisorCost PublicEuclidMonic.Prep.cost
+    PublicSquarefreeDivision.prepCost PublicSquarefreeDivision.guardBudget PublicEuclidRotation.rotateCost
+    PublicHigherLeadingCapture.cost PublicRemainderSettle.wipeCost
+  dsimp only
+  gcongr <;> first | exact H | simp only [List.length_replicate,len,Nat.le_refl]
+
+private theorem emitted_idle (o : PublicQuotientTerminal.Saved) (q : PackedHead) (n : Nat) :
+    execute PublicQuotientLoop.tick n (.emit (.ready o q))=(.emit (.ready o q),[]) := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    have J : PublicQuotientLoop.tick (.emit (.ready o q))=(.emit (.ready o q),[]) := rfl
+    simp only [execute.eq_2,J,ih,List.nil_append]
+
+/-- The selected regular nonunit branch now starts at the real
+original raw bits, obtains its positive-degree gcd, and physically
+emits the exact squarefree initializer quotient. Neither an
+upstream Euclid receipt nor the output polynomial is an input. -/
+theorem from_raw_bounded (pre : List (ZMod p)) (a : ZMod p) (ha : a≠0) (hn : 2≤pre.length)
+    (deriv : 0<(normalized pre a).derivative.natDegree)
+    (nonunit : wantGcd (normalized pre a)≠1) :
+    let fs := normPrefix pre a
+    let F := ofDense (fs++[1])
+    ∃ (e : List Bool) (m : WordHead) (gs : List (ZMod p)) (z : PublicQuotientComplete.Terminal p)
+      (cs : List (ZMod p)) (ev : List Bool) (t : Nat),
+      let O := rawPorts pre a e m
+      t≤rawEmitBudget pre a ∧
+      execute PublicQuotientLoop.tick t (PublicQuotientLoop.fromRaw p (raw pre a))=
+        (.emit (.ready (PublicQuotientComplete.saved O gs z) (bank cs)),ev) ∧
+      execute PublicQuotientLoop.tick (rawEmitBudget pre a) (PublicQuotientLoop.fromRaw p (raw pre a))=
+        (.emit (.ready (PublicQuotientComplete.saved O gs z) (bank cs)),ev) ∧
+      (PublicQuotientComplete.saved O gs z).row.output=bank (fs++[1]) ∧
+      ofDense (gs++[1])=(squarefreeInitialize p F (PublicSquarefreeDivision.monic_dense fs)).c ∧
+      CanonicalDense cs ∧ readCoeffsAt (width p) cs.length (bank cs).rest=some (cs,[]) ∧
+      ofDense cs=(squarefreeInitialize p F (PublicSquarefreeDivision.monic_dense fs)).w := by
+  dsimp only
+  let fs := normPrefix pre a
+  let F := ofDense (fs++[1])
+  obtain ⟨e,m,ev,power,eLen,trace⟩ := raw_physical_stop_bounded pre a ha hn deriv
+  obtain ⟨l,i,oldGs,b,hgs,hb,gcd,stop⟩ := trace.divisor nonunit
+  let O := rawPorts pre a e m
+  let u := divisorStop O l i oldGs b
+  let v := PublicEuclidMonic.admit u
+  let gs := oldGs.map (· * b⁻¹)
+  have spent : O.fixed.spentExponent=⟨e.reverse,[]⟩ := rfl
+  have hout : O.normalized=bank (fs++[1]) := congrArg bank (normalized_rows pre a ha)
+  have eqF : F=normalized pre a := by
+    change ofDense (fs++[1])=_
+    rw [← normalized_rows pre a ha]
+    exact normalized_poly pre a
+  have Gcd : normalize (ofDense (oldGs++[b]))=normalize (EuclideanDomain.gcd F F.derivative) := by
+    rw [eqF]
+    exact gcd
+  have preTrace : ChargedSegment PublicEuclidMonic.tick (PublicEuclidMonic.fromRaw p (raw pre a))
+      v ev (rawStopBudget pre a+1) :=
+    PublicEuclidMonic.throughChain stop
+  obtain ⟨j,jCap,J⟩ := preTrace
+  have Q : execute PublicQuotientLoop.tick j (PublicQuotientLoop.fromRaw p (raw pre a))=
+      (PublicQuotientFresh.fresh (.prior v),ev) := lift_active_monic J rfl
+  have g : ofDense (gs++[1])=normalize (ofDense (oldGs++[b])) := by
+    simpa only [gs,List.map_append,List.map_cons,List.map_nil,mul_inv_cancel₀ hb] using
+      PublicEuclidMonic.normalized_dense oldGs b hb
+  have FM : F.Monic := PublicSquarefreeDivision.monic_dense fs
+  have same := PublicSquarefreeDivision.initializer_inputs F (ofDense (gs++[1])) FM (g.trans Gcd)
+  have dvd : ofDense (gs++[1]) ∣ F :=
+    (modByMonic_eq_zero_iff_dvd (PublicSquarefreeDivision.monic_dense _)).mp same.2.2.1
+  obtain ⟨after,E⟩ := PublicQuotientFresh.from_euclid_divisor_bounded
+    O l i fs oldGs b hgs hb e spent power hout dvd
+  obtain ⟨z,cs,k,kCap,A,D,R,W,_,_⟩ := E
+  have leDeg := (PublicSquarefreeDivision.monic_dense gs).natDegree_le_of_dvd FM.ne_zero dvd
+  have degG : (ofDense (gs++[1])).natDegree=oldGs.length := by
+    rw [degree_top _ _ one_ne_zero]; simp only [gs,List.length_map]
+  have degF : F.natDegree=pre.length := by
+    change (ofDense (fs++[1])).natDegree=_
+    rw [degree_top _ _ one_ne_zero]; simp only [fs,normPrefix,List.length_map]
+  have dSpan : oldGs.length+1≤pre.length+1 := by rw [degG,degF] at leDeg; omega
+  have cap : j+k≤rawEmitBudget pre a := by
+    have size : fs.length=pre.length := by simp only [fs,normPrefix,List.length_map]
+    rw [size] at kCap
+    exact Nat.add_le_add jCap (kCap.trans (divisor_emit_le dSpan eLen))
+  have A' : execute PublicQuotientLoop.tick k (PublicQuotientFresh.fresh (.prior v))=
+      (.emit (.ready (PublicQuotientComplete.saved O gs z) (bank cs)),after) := A
+  have elapsed : execute PublicQuotientLoop.tick (j+k) (PublicQuotientLoop.fromRaw p (raw pre a))=
+      (.emit (.ready (PublicQuotientComplete.saved O gs z) (bank cs)),ev++after) := by
+    simp only [execute_add,Q,A',O]
+  have fixedBudget : execute PublicQuotientLoop.tick (rawEmitBudget pre a) (PublicQuotientLoop.fromRaw p (raw pre a))=
+      (.emit (.ready (PublicQuotientComplete.saved O gs z) (bank cs)),ev++after) := by
+    conv_lhs => rw [← Nat.add_sub_of_le cap]
+    simp only [execute_add,elapsed,emitted_idle,List.append_nil]
+  exact ⟨e,m,gs,z,cs,ev++after,j+k,cap,elapsed,fixedBudget,hout,g.trans Gcd,D,R,W.trans same.2.1.symm⟩
 /-- The selected regular nonunit branch now starts at the real
 original raw bits, obtains its positive-degree gcd, and physically
 emits the exact squarefree initializer quotient. Neither an
@@ -508,37 +892,8 @@ theorem from_raw (pre : List (ZMod p)) (a : ZMod p) (ha : a≠0) (hn : 2≤pre.l
       CanonicalDense cs ∧ readCoeffsAt (width p) cs.length (bank cs).rest=some (cs,[]) ∧
       ofDense cs=(squarefreeInitialize p F (PublicSquarefreeDivision.monic_dense fs)).w := by
   dsimp only
-  let fs := normPrefix pre a
-  let F := ofDense (fs++[1])
-  obtain ⟨e,m,ev,power,_,l,i,oldGs,b,t,hgs,hb,gcd,stop⟩ := raw_divisor_stop pre a ha hn deriv nonunit
-  let O := rawPorts pre a e m
-  let u := divisorStop O l i oldGs b
-  let v := PublicEuclidMonic.admit u
-  let gs := oldGs.map (· * b⁻¹)
-  have spent : O.fixed.spentExponent=⟨e.reverse,[]⟩ := rfl
-  have hout : O.normalized=bank (fs++[1]) := congrArg bank (normalized_rows pre a ha)
-  have eqF : F=normalized pre a := by
-    change ofDense (fs++[1])=_
-    rw [← normalized_rows pre a ha]
-    exact normalized_poly pre a
-  have Gcd : normalize (ofDense (oldGs++[b]))=normalize (EuclideanDomain.gcd F F.derivative) := by
-    rw [eqF]
-    exact gcd
-  have preTrace : ChargedSegment PublicEuclidMonic.tick (PublicEuclidMonic.fromRaw p (raw pre a))
-      v ev (t+1) :=
-    PublicEuclidMonic.throughChain ⟨t,Nat.le_refl _,stop⟩
-  obtain ⟨j,_,J⟩  := preTrace
-  have Q : execute PublicQuotientLoop.tick j (PublicQuotientLoop.fromRaw p (raw pre a))=
-      (PublicQuotientFresh.fresh (.prior v),ev) := lift_active_monic J rfl
-  obtain ⟨after,z,cs,k,A,B,D,R,W⟩ := PublicQuotientFresh.squarefree_from_euclid_divisor
-    O l i fs oldGs b hgs hb e spent power hout Gcd
-  have g : ofDense (gs++[1])=normalize (ofDense (oldGs++[b])) := by
-    simpa only [gs,List.map_append,List.map_cons,List.map_nil,mul_inv_cancel₀ hb] using
-      PublicEuclidMonic.normalized_dense oldGs b hb
-  refine ⟨e,m,gs,z,cs,ev++after,j+k,?_,B,g.trans Gcd,D,R,W⟩
-  have A' : execute PublicQuotientLoop.tick k (PublicQuotientFresh.fresh (.prior v))=
-      (.emit (.ready (PublicQuotientComplete.saved O gs z) (bank cs)),after) := A
-  simp only [execute_add,Q,A',O]
+  obtain ⟨e,m,gs,z,cs,ev,t,_,E,_,H,K,D,Q,R⟩ := from_raw_bounded pre a ha hn deriv nonunit
+  exact ⟨e,m,gs,z,cs,ev,t,E,H,K,D,Q,R⟩
 
 end Field
 end PrimeFieldTapeLedger.ReducedAddTape.PublicQuotientRaw

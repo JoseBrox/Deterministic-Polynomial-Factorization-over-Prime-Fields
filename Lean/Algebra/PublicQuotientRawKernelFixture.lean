@@ -81,4 +81,13 @@ private def receive (s : State) (i stage : Nat) : Nat → Bool
 theorem actual_raw_nonmonic_squarefree7 : receive (fromRaw 7 raw) 0 0 20037=true := by
   decide +kernel
 
+/-- The used physical run starts at raw coefficients, not an
+already mounted divisor. The authenticated stop at 11738 and the
+same emitted quotient at 20036 both fit their respective new caps. -/
+theorem actual_raw_nonmonic_squarefree_cost7 :
+    receive (fromRaw 7 raw) 0 0 20037=true ∧
+    11738≤PublicQuotientRaw.rawStopBudget ([3,3,6] : List (ZMod 7)) 2 ∧
+    20036≤PublicQuotientRaw.rawEmitBudget ([3,3,6] : List (ZMod 7)) 2 := by
+  exact ⟨actual_raw_nonmonic_squarefree7,by decide +kernel,by decide +kernel⟩
+
 end PublicQuotientRawKernelFixture

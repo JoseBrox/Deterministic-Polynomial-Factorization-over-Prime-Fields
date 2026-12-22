@@ -1201,11 +1201,25 @@ private theorem dense_leading (xs : List (ZMod p)) (b : ZMod p) (hb : b≠0) :
     List.getElem?_append_right (Nat.le_refl _),Nat.sub_self]
   rfl
 
+/-- The derivative producer writes all d padded rows before the
+actual zero-trailing trim, even if the derivative degree is lower. -/
+theorem derivative_rows_length (pre : List (ZMod p)) (a : ZMod p) :
+    (derivativeCoeffs pre a).length=pre.length := by
+  have length_coeff : ∀ (ps : List (ZMod p)) (i : Nat),
+      (PublicHigherDerivativeRows.coefficients i ps).length=ps.length := by
+    intro ps
+    induction ps with
+    | nil => intro i; rfl
+    | cons c cs ih => intro i; simp only [PublicHigherDerivativeRows.coefficients,List.length_cons,ih]
+  rw [derivativeCoeffs,length_coeff]
+  simp only [normalizedCoeffs,List.length_tail,List.length_append,List.length_cons,List.length_nil,
+    List.length_map,Nat.add_sub_cancel]
+
 /-- All-input reference statement on the positive-degree derivative
 route: the exact splitting and coefficient identities are derived for
 proof, not supplied runtime tables or a mounted arithmetic outcome.
 Only the leading cancellation is claimed, not Euclidean remainder. -/
-theorem raw_cross_frame (pre : List (ZMod p)) (a : ZMod p) (ha : a≠0) (hn : 2≤pre.length)
+theorem raw_cross_frame_spans (pre : List (ZMod p)) (a : ZMod p) (ha : a≠0) (hn : 2≤pre.length)
     (positive : 0 < (ofDense (pre++[a])*C a⁻¹).derivative.natDegree) :
     let H := ofDense (pre++[a])*C a⁻¹
     let G := H.derivative
@@ -1216,6 +1230,8 @@ theorem raw_cross_frame (pre : List (ZMod p)) (a : ZMod p) (ha : a≠0) (hn : 2�
        P=H*C b-X^(H.natDegree-G.natDegree)*G ∧ P.natDegree<H.natDegree ∧
        normalize (EuclideanDomain.gcd G P)=normalize (EuclideanDomain.gcd H G)) ∧
       ofDense (gs++[b])=G ∧
+      (lo++hi).length=pre.length+1 ∧ hi.length=(gs++[b]).length ∧
+      (gs++[b]).length+k=pre.length ∧
       ChargedSegment callTick (fromRaw p (PublicHigherLeadingCapture.words pre a).flatten)
         (.ready ⟨l.frame n p i [],m,original pre a,⟨[],packetResult pre a⟩,fixedRaw pre a e⟩
           ⟨[],paddedCoefficients (gs++[b])⟩
@@ -1272,11 +1288,42 @@ theorem raw_cross_frame (pre : List (ZMod p)) (a : ZMod p) (ha : a≠0) (hn : 2�
   obtain ⟨e,l,i,m,ev,E,L,T⟩ := raw_from_trim_frame pre a ha hn lo hi gs b hb hgs HL k hsSplit Gcoef
   have sem := cross_formula lo hi (gs++[b]) b HL
   rw [← hsSplit,he,dSem,LD] at sem
-  refine ⟨e,l,i,m,ev,lo,hi,gs,b,k,E,L,Db.symm,hb,LD,⟨sem,?_,?_⟩,dSem,T⟩
+  have src : (lo++hi).length=pre.length+1 := by rw [← hsSplit,Dlen,HD]
+  have sizes : (gs++[b]).length+k=pre.length := by
+    have H := (congrArg List.length Gcoef).symm.trans (derivative_rows_length pre a)
+    simpa only [List.length_append,List.length_replicate] using H
+  refine ⟨e,l,i,m,ev,lo,hi,gs,b,k,E,L,Db.symm,hb,LD,⟨sem,?_,?_⟩,dSem,src,HL,sizes,T⟩
   · rw [sem,← Db]
     exact leading_drops HM pos (Nat.le_of_lt lt)
   · rw [sem]
     exact normalized_gcd_preserved H G b hb delta
+
+/-- All-input reference statement on the positive-degree derivative
+route: the exact splitting and coefficient identities are derived for
+proof, not supplied runtime tables or a mounted arithmetic outcome.
+Only the leading cancellation is claimed, not Euclidean remainder. -/
+theorem raw_cross_frame (pre : List (ZMod p)) (a : ZMod p) (ha : a≠0) (hn : 2≤pre.length)
+    (positive : 0 < (ofDense (pre++[a])*C a⁻¹).derivative.natDegree) :
+    let H := ofDense (pre++[a])*C a⁻¹
+    let G := H.derivative
+    let n := mountedWidth p
+    ∃ (e : List Bool) (l : Layout) (i : Nat) (m : WordHead) (events : List Bool) (lo hi gs : List (ZMod p)) (b : ZMod p) (k : Nat),
+      ResultReissue.exponentFold e 0=p-2 ∧ e.length=n ∧ b=G.leadingCoeff ∧ b≠0 ∧ lo.length=H.natDegree-G.natDegree ∧
+      (let P := ofDense (crossCoeffs lo hi (gs++[b]) b)
+       P=H*C b-X^(H.natDegree-G.natDegree)*G ∧ P.natDegree<H.natDegree ∧
+       normalize (EuclideanDomain.gcd G P)=normalize (EuclideanDomain.gcd H G)) ∧
+      ofDense (gs++[b])=G ∧
+      ChargedSegment callTick (fromRaw p (PublicHigherLeadingCapture.words pre a).flatten)
+        (.ready ⟨l.frame n p i [],m,original pre a,⟨[],packetResult pre a⟩,fixedRaw pre a e⟩
+          ⟨[],paddedCoefficients (gs++[b])⟩
+          ⟨[],paddedCoefficients (crossCoeffs lo hi (gs++[b]) b)⟩ ⟨[],canonicalBits n b.val⟩) events
+        ((PublicHigherDerivativeRows.rawBudget pre a e+
+          PublicHigherDerivativeTrim.extraBudget p (derivativePacket pre a).length (paddedCoefficients gs).length k)+
+          callCost n (paddedCoefficients (lo++hi)).length (paddedCoefficients (gs++[b])).length
+            (lo++hi).length (gs++[b]).length (paddedCoefficients gs).length) := by
+  obtain ⟨e,l,i,m,ev,lo,hi,gs,b,k,E,L,hb,hB,J,Q,G,_,_,_,T⟩ :=
+    raw_cross_frame_spans pre a ha hn positive
+  exact ⟨e,l,i,m,ev,lo,hi,gs,b,k,E,L,hb,hB,J,Q,G,T⟩
 
 theorem raw_cross (pre : List (ZMod p)) (a : ZMod p) (ha : a≠0) (hn : 2≤pre.length)
     (positive : 0 < (ofDense (pre++[a])*C a⁻¹).derivative.natDegree) :

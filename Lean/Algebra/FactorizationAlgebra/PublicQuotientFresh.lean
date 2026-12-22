@@ -384,13 +384,13 @@ def freshInlet (C : Ports) (l : Layout) (i : Nat) (fs gs : List (ZMod p)) : S :=
 monic division. Its leading one is physically captured and written.
 The original subtraction and cleanup then either establish the
 actual resident frontier or reach true zero with the same lane. -/
-theorem first_cut (C : Ports) (l : Layout) (i : Nat) (fs gs : List (ZMod p))
+theorem first_cut_bounded (C : Ports) (l : Layout) (i : Nat) (fs gs : List (ZMod p))
     (hgs : gs≠[]) (hist : List Bool) (spent : C.fixed.spentExponent=⟨hist,[]⟩)
     (dvd : ofDense (gs++[1]) ∣ ofDense (fs++[1])) :
     let F := ofDense (fs++[1])
     let G := ofDense (gs++[1])
     let q0 := firstRows p (F.natDegree-G.natDegree) gs.length
-    ∃ t,
+    ∃ t≤PublicRecordedCut.recordedPassBudget p (fs.length+1),
       (∃ (z : Terminal p), z.q=q0 ∧
         execute PublicQuotientLoop.tick t (freshInlet C l i fs gs)=(oldZero C gs z,[]) ∧
         F=G*ofDense z.q) ∨
@@ -441,7 +441,7 @@ theorem first_cut (C : Ports) (l : Layout) (i : Nat) (fs gs : List (ZMod p))
     simp [ds,padded_length] at L
   let empty : PackedHead := ⟨[],[]⟩
   let c1 := canonicalBits w ((1 : ZMod p).val)
-  obtain ⟨u,last,t,A,_,B⟩ := PublicRecordedCut.clean_to_first_CR l i C.word C.fixed C.original C.normalized
+  obtain ⟨u,last,t,A,tCap,B⟩ := PublicRecordedCut.clean_to_first_CR l i C.word C.fixed C.original C.normalized
     hist lo hi gs (1 : ZMod p) hgs span spent empty
   let r' := bankRow (p := p) C u last
   let held : HoldDiff := ⟨PublicRemainderDecision.park r',x,g,b,⟨[],c1⟩⟩
@@ -524,14 +524,63 @@ theorem first_cut (C : Ports) (l : Layout) (i : Nat) (fs gs : List (ZMod p))
         _ = F'-X^(F'.natDegree-G.natDegree)*G := by
           rw [← balance,show ofDense q0=X^lo.length from firstRows_value _ _,target,mul_comm G]
     rwa [GM,C_1,mul_one,← eq] at H
+  let records := fs.length+1
+  let L := records*(w+1)
+  let entry := PublicRemainderSecond.alignEntryCost w x.rest.length g.rest.length records
+    (gs++[(1 : ZMod p)]).length (paddedCoefficients (lo++hi)).length
+  let ending := PublicRemainderSecond.alignFinishCost w x.rest.length g.rest.length (gs++[(1 : ZMod p)]).length
+  let clean := PublicRemainderSettle.cleanupCost ds.length c1.length
+  let record := PublicQuotientFirst.cost (early++high).length ds.length w early.length
+  let J := max (PublicRemainderDecision.zeroCostTotal p records)
+    (PublicRemainderDecision.finishCost p records L records L L)
+  have sizeG : (gs++[(1 : ZMod p)]).length≤records := by
+    have LD : G.natDegree=gs.length := top_degree _ _ one_ne_zero
+    have LF : F'.natDegree=fs.length := top_degree _ _ one_ne_zero
+    simp only [List.length_append,List.length_cons,List.length_nil,records]
+    omega
+  have lengthR : (lo++(hi++[(1 : ZMod p)])).length=records := by
+    rw [frows]; simp only [records,List.length_append,List.length_cons,List.length_nil]
+  have sizeEr : (lo++hi).length≤records := by
+    simp only [List.length_append,List.length_cons,List.length_nil] at lengthR ⊢
+    omega
+  have sizeLo : lo.length≤records := by simp only [List.length_append] at sizeEr; omega
+  have packCap (xs : List (ZMod p)) (h : xs.length≤records) :
+      (paddedCoefficients xs).length≤L := by
+    rw [padded_length]
+    exact Nat.mul_le_mul_right _ h
+  have xCap : x.rest.length≤L := packCap _ (by simp only [records,List.length_append,List.length_cons,List.length_nil,Nat.le_refl])
+  have gCap : g.rest.length≤L := packCap _ sizeG
+  have xCap' : (early++high).length≤L := by rw [← rawLen]; exact packCap _ lengthR.le
+  have tLe : t≤entry+1 := by
+    rw [lengthR,frows] at tCap
+    exact tCap
+  have rLe : record≤PublicQuotientResident.recordCost L L w L := by
+    have H := packCap lo sizeLo
+    unfold record PublicQuotientFirst.cost PublicQuotientResident.recordCost PublicRemainderCancel.alignCost
+      PublicQuotientFirst.Record.cost
+    gcongr <;> exact gCap
+  have oldCap : 1+entry+ending+clean+1≤
+      PublicRemainderCycle.cutCost w L L records records L L w := by
+    have H := PublicRemainderFinite.cut_cost_le_span w x.rest.length g.rest.length records
+      (gs++[(1 : ZMod p)]).length (paddedCoefficients (lo++hi)).length ds.length c1.length L records
+      xCap gCap (Nat.le_refl _) sizeG (packCap _ sizeEr) gCap
+      (by simp only [c1,canonicalBits_length,Nat.le_refl])
+    simpa only [PublicRemainderCycle.cutCost,PublicRemainderSecond.secondCost,entry,ending,clean,
+      PublicRemainderSecond.alignEntryCost,PublicRemainderSecond.alignFinishCost,Nat.add_assoc] using H
+  have addCap (d : Nat) (D : d≤J) :
+      t+(record+1)+(ending+clean+d+1)≤PublicRecordedCut.recordedPassBudget p records := by
+    change _≤PublicRemainderCycle.cutCost w L L records records L L w+J+
+      PublicQuotientResident.recordCost L L w L+1
+    omega
   have preTrace := beforeCR.join write
   rcases pick with ⟨Z,T⟩ | ⟨NZ,pre,a,k,ha,rows,T,_⟩
   · let z : Terminal p := ⟨u,last,q0⟩
     have M := lift_settlement (bank q0) T
       (show PublicRemainderCycle.exit (.zero r' g ⟨[],[]⟩ b blank)=some (.done (.zero r' g ⟨[],[]⟩ b blank)) from rfl)
       (by rfl)
-    obtain ⟨t,_,E⟩ := preTrace.join M
-    refine ⟨t,Or.inl ⟨z,by rw [← target],?_,?_⟩⟩
+    have bound := addCap _ (PublicRemainderFinite.zero_cost_le_span p cs.length records L csLen.le)
+    obtain ⟨ticks,H,E⟩ := preTrace.join M
+    refine ⟨ticks,H.trans bound,Or.inl ⟨z,by rw [← target],?_,?_⟩⟩
     · simpa only [oldZero,saved,z,looking,r',g,b,List.nil_append] using E
     · change P=0 at Z
       simpa only [Z,add_zero,z] using balance
@@ -554,8 +603,16 @@ theorem first_cut (C : Ports) (l : Layout) (i : Nat) (fs gs : List (ZMod p))
     have M := lift_settlement (bank q0) T
       (show PublicRemainderCycle.exit (.ready .again r' g (bank (pre++[a])) b blank)=
         some (.upstream (.ready .again r' g (bank (pre++[a])) b blank)) from rfl) (by rfl)
-    obtain ⟨t,_,E⟩ := preTrace.join M
-    refine ⟨t,Or.inr ⟨s,by rw [← target],target ▸ lt,?_,?_⟩⟩
+    have savedLength : cs.length=(pre++[a]).length+k := by
+      rw [rows,List.length_append,List.length_replicate]
+    have kept : (pre++[a]).length≤records := by omega
+    have before : pre.length≤records := by
+      simp only [List.length_append,List.length_cons,List.length_nil] at kept
+      omega
+    have bound := addCap _ (PublicRemainderFinite.finish_cost_le_span p cs.length _ k _ _ records L
+      csLen.le (packCap _ before) (by omega) (packCap _ kept) gCap)
+    obtain ⟨ticks,H,E⟩ := preTrace.join M
+    refine ⟨ticks,H.trans bound,Or.inr ⟨s,by rw [← target],target ▸ lt,?_,?_⟩⟩
     · simpa only [active,s,looking,r',g,b,List.nil_append] using E
     have shape : gs.length≤pre.length := by simpa only [gDeg,newDeg] using eligible
     refine ⟨shape,?_,ha,?_,Prows ▸ balance⟩
@@ -571,6 +628,26 @@ theorem first_cut (C : Ports) (l : Layout) (i : Nat) (fs gs : List (ZMod p))
       rw [List.getElem?_append_left Q,List.getElem?_replicate,ite_eq_left (by omega)]
       rfl
 
+
+/-- The newly blank lane first meets the real CR of the original
+monic division. Its leading one is physically captured and written.
+The original subtraction and cleanup then either establish the
+actual resident frontier or reach true zero with the same lane. -/
+theorem first_cut (C : Ports) (l : Layout) (i : Nat) (fs gs : List (ZMod p))
+    (hgs : gs≠[]) (hist : List Bool) (spent : C.fixed.spentExponent=⟨hist,[]⟩)
+    (dvd : ofDense (gs++[1]) ∣ ofDense (fs++[1])) :
+    let F := ofDense (fs++[1])
+    let G := ofDense (gs++[1])
+    let q0 := firstRows p (F.natDegree-G.natDegree) gs.length
+    ∃ t,
+      (∃ (z : Terminal p), z.q=q0 ∧
+        execute PublicQuotientLoop.tick t (freshInlet C l i fs gs)=(oldZero C gs z,[]) ∧
+        F=G*ofDense z.q) ∨
+      (∃ (s : Cursor p), s.q=q0 ∧ gap gs s<F.natDegree-G.natDegree ∧
+        execute PublicQuotientLoop.tick t (freshInlet C l i fs gs)=(active C gs s,[]) ∧
+        Frontier gs F s) := by
+  obtain ⟨t,_,R⟩ := first_cut_bounded C l i fs gs hgs hist spent dvd
+  exact ⟨t,R⟩
 
 /-- The suffix already starts in looking mode, so the existing
 resident proof's initial resume switch has already been bypassed by
@@ -615,23 +692,79 @@ def Emitted (C : Ports) (gs : List (ZMod p)) (F : (ZMod p)[X]) (start : S) (ev :
     CanonicalDense cs ∧ readCoeffsAt (mountedWidth p) cs.length (bank cs).rest=some (cs,[]) ∧
     ofDense cs=F /ₘ ofDense (gs++[1]) ∧ (ofDense cs).Monic ∧ F %ₘ ofDense (gs++[1])=0
 
+def BoundedEmitted (cap : Nat) (C : Ports) (gs : List (ZMod p)) (F : (ZMod p)[X]) (start : S)
+    (ev : List Bool) : Prop :=
+  ∃ (z : Terminal p) (cs : List (ZMod p)) (t : Nat), t≤cap ∧
+    execute PublicQuotientLoop.tick t start=(.emit (.ready (saved C gs z) (bank cs)),ev) ∧
+    CanonicalDense cs ∧ readCoeffsAt (mountedWidth p) cs.length (bank cs).rest=some (cs,[]) ∧
+    ofDense cs=F /ₘ ofDense (gs++[1]) ∧ (ofDense cs).Monic ∧ F %ₘ ofDense (gs++[1])=0
+
+theorem BoundedEmitted.forget {cap : Nat} {C : Ports} {gs : List (ZMod p)} {F : (ZMod p)[X]}
+    {s : S} {ev : List Bool} (E : BoundedEmitted cap C gs F s ev) : Emitted C gs F s ev := by
+  obtain ⟨z,cs,t,_,R,K,Q,V,M,D⟩ := E
+  exact ⟨z,cs,t,R,K,Q,V,M,D⟩
+
+theorem emit_from_inlet_bounded (C : Ports) (l : Layout) (i : Nat) (fs gs : List (ZMod p))
+    (hgs : gs≠[]) (hist : List Bool) (spent : C.fixed.spentExponent=⟨hist,[]⟩)
+    (hout : C.normalized=bank (fs++[1]))
+    (dvd : ofDense (gs++[1]) ∣ ofDense (fs++[1])) :
+    BoundedEmitted (PublicQuotientComplete.controllerBudget p (fs.length+1))
+      C gs (ofDense (fs++[1])) (freshInlet C l i fs gs) [] := by
+  let N := fs.length+1
+  let B := PublicRecordedCut.recordedPassBudget p N
+  let T := PublicQuotientComplete.terminalBudget p N
+  let F := ofDense (fs++[1])
+  let G := ofDense (gs++[1])
+  let j := F.natDegree-G.natDegree
+  have LF : F.natDegree=fs.length := top_degree _ _ one_ne_zero
+  have LG : G.natDegree=gs.length := top_degree _ _ one_ne_zero
+  have hGF : G.natDegree≤F.natDegree := (PublicSquarefreeDivision.monic_dense gs).natDegree_le_of_dvd
+    (PublicSquarefreeDivision.monic_dense fs).ne_zero dvd
+  have qLen : (firstRows p j gs.length).length=N := by
+    simp only [firstRows,List.length_append,List.length_replicate,List.length_cons]
+    dsimp [j]
+    omega
+  obtain ⟨t,tCap,Z|A⟩ := first_cut_bounded C l i fs gs hgs hist spent dvd
+  · obtain ⟨z,qs,Run,balance⟩ := Z
+    have sz : z.q.length=N := qs ▸ qLen
+    obtain ⟨cs,n,nCap,Q,K,R,value,monic,rem⟩ := PublicQuotientComplete.finish_bounded (C := C)
+      (PublicSquarefreeDivision.monic_dense fs) balance N sz.le
+    have cap : t+(n-1)≤PublicQuotientComplete.controllerBudget p N := by
+      change _≤N*B+T
+      have W : 1*B≤N*B := Nat.mul_le_mul_right _ (Nat.le_add_left _ _)
+      change t≤B at tCap
+      change n≤T at nCap
+      rw [Nat.one_mul] at W
+      omega
+    exact ⟨z,cs,t+(n-1),cap,by simp only [execute_add,Run,skip_settled Q,List.nil_append],
+      K,R,value,monic,rem⟩
+  · obtain ⟨s,qs,lower,Run,front⟩ := A
+    have sz : s.q.length=N := qs ▸ qLen
+    obtain ⟨z,stamps,cs,n,_,_,_,_,cap,_,_,_,Q,_,_,K,R,value,monic,rem⟩ :=
+      PublicQuotientComplete.complete_and_emit_bounded hout (PublicSquarefreeDivision.monic_dense fs)
+        hgs spent dvd front
+    rw [sz] at cap
+    have W : 1*B+(gap gs s+1)*B≤N*B := by
+      rw [← Nat.add_mul]
+      apply Nat.mul_le_mul_right
+      change gap gs s<j at lower
+      dsimp [j,N] at lower ⊢
+      omega
+    rw [Nat.one_mul] at W
+    change t≤B at tCap
+    change stamps.sum+n≤(gap gs s+1)*B+T at cap
+    have bound : t+(stamps.sum+n-1)≤PublicQuotientComplete.controllerBudget p N := by
+      change _≤N*B+T
+      omega
+    exact ⟨z,cs,t+(stamps.sum+n-1),bound,
+      by simp only [execute_add,Run,skip_resume Q,List.nil_append],K,R,value,monic,rem⟩
+
 theorem emit_from_inlet (C : Ports) (l : Layout) (i : Nat) (fs gs : List (ZMod p))
     (hgs : gs≠[]) (hist : List Bool) (spent : C.fixed.spentExponent=⟨hist,[]⟩)
     (hout : C.normalized=bank (fs++[1]))
     (dvd : ofDense (gs++[1]) ∣ ofDense (fs++[1])) :
     Emitted C gs (ofDense (fs++[1])) (freshInlet C l i fs gs) [] := by
-  obtain ⟨t,Z|A⟩ := first_cut C l i fs gs hgs hist spent dvd
-  · obtain ⟨z,_,Run,balance⟩ := Z
-    obtain ⟨cs,n,Q,K,R,value,monic,rem⟩ := PublicQuotientComplete.finish (C := C)
-      (PublicSquarefreeDivision.monic_dense fs) balance
-    exact ⟨z,cs,t+(n-1),by simp only [execute_add,Run,skip_settled Q,List.nil_append],
-      K,R,value,monic,rem⟩
-  · obtain ⟨s,_,_,Run,front⟩ := A
-    obtain ⟨z,stamps,cs,n,_,_,_,_,_,Q,_,K,R,value,monic,rem⟩ :=
-      PublicQuotientComplete.complete_and_emit hout (PublicSquarefreeDivision.monic_dense fs)
-        hgs spent dvd front
-    exact ⟨z,cs,t+(stamps.sum+n-1),
-      by simp only [execute_add,Run,skip_resume Q,List.nil_append],K,R,value,monic,rem⟩
+  exact (emit_from_inlet_bounded C l i fs gs hgs hist spent hout dvd).forget
 
 /-- This is the ownership of the actual EuclidMonic divisor return,
 not its weaker semantic Outcome: the normalized f and c retain
@@ -644,12 +777,15 @@ def owned (C : Ports) (l : Layout) (i : Nat) (gs : List (ZMod p)) (oldG oldX : L
 /-- Start from the literal admitted nonunit Euclid return, with the
 already-owned extra q lane still fresh and blank. The original
 copy and reclaim plus leading-one guard execute before first CR. -/
-theorem from_owned_admit (C : Ports) (l : Layout) (i : Nat) (fs gs : List (ZMod p))
+theorem from_owned_admit_bounded (C : Ports) (l : Layout) (i : Nat) (fs gs : List (ZMod p))
     (hgs : gs≠[]) (hist : List Bool) (spent : C.fixed.spentExponent=⟨hist,[]⟩)
     (hout : C.normalized=bank (fs++[1]))
     (dvd : ofDense (gs++[1]) ∣ ofDense (fs++[1]))
     (oldG oldX : List PackedCell) (oldB : ZMod p) (oldA : List Bool) :
-    Emitted C gs (ofDense (fs++[1])) (fresh (PublicSquarefreeDivision.admit
+    BoundedEmitted (PublicSquarefreeDivision.prepCost (paddedCoefficients (fs++[1])).length
+      oldG.length oldX.length oldA.length+
+      PublicSquarefreeDivision.guardBudget (mountedWidth p) (paddedCoefficients gs).length+
+      PublicQuotientComplete.controllerBudget p (fs.length+1)) C gs (ofDense (fs++[1])) (fresh (PublicSquarefreeDivision.admit
       (owned C l i gs oldG oldX ⟨[],canonicalBits (mountedWidth p) oldB.val⟩ oldA))) [] := by
   let r := bankRow (p := p) C l i
   let f := bank (fs++[1])
@@ -664,7 +800,7 @@ theorem from_owned_admit (C : Ports) (l : Layout) (i : Nat) (fs gs : List (ZMod 
     simp only [r,bankRow] at hout ⊢
     rw [hout]
   rw [show (⟨r.frame,r.master,r.input,⟨[],f.rest⟩,r.fixed⟩ : Row)=r from row] at PP
-  obtain ⟨prep,_,P⟩ := PP
+  obtain ⟨prep,pCap,P⟩ := PP
   have ch : execute PublicQuotientLoop.tick prep (fresh (PublicSquarefreeDivision.admit inlet))=
       (fresh (.guard guard),[]) := lift_preparation P rfl
   let done := PublicRemainderCycle.State.done (.ready .smaller r f g b blank)
@@ -672,27 +808,49 @@ theorem from_owned_admit (C : Ports) (l : Layout) (i : Nat) (fs gs : List (ZMod 
   have guardRun := PublicEuclidRotation.rotate_launch done r f gs oldB 1 hgs [] 0
     ⟨0,Nat.le_refl _,rfl⟩
   obtain ⟨j,J,K⟩ := guardRun
-  have q : ∃ k, execute PublicEuclidRotation.tick k guard=(.started run,[]) := by
+  have q : ChargedSegment PublicEuclidRotation.tick guard (.started run) []
+      (PublicEuclidRotation.rotateCost (mountedWidth p) (paddedCoefficients gs).length) := by
     cases j with
     | zero => simp [execute] at K
     | succ k =>
-      refine ⟨k,?_⟩
+      have ht : k≤PublicEuclidRotation.rotateCost (mountedWidth p) (paddedCoefficients gs).length := by
+        change k+1≤0+PublicEuclidRotation.rotateCost (mountedWidth p) (paddedCoefficients gs).length+1 at J
+        omega
+      refine ⟨k,ht,?_⟩
       have W : PublicEuclidRotation.mountedWidth p=PublicRecordedCut.mountedWidth p := rfl
       simpa only [execute.eq_2,init,List.nil_append,Prod.mk.eta,run,oneWord,bank,g,W] using K
-  obtain ⟨k,L⟩ := q
-  obtain ⟨guardTicks,_,H⟩ := lift_guard ⟨k,Nat.le_refl _,L⟩
-  obtain ⟨z,cs,n,A,B,R,Q,M,Z⟩ := emit_from_inlet C l i fs gs hgs hist spent hout dvd
-  refine ⟨z,cs,prep+guardTicks+n,?_,B,R,Q,M,Z⟩
+  obtain ⟨guardTicks,gCap,H⟩ := lift_guard q
+  obtain ⟨z,cs,n,nCap,A,B,R,Q,M,Z⟩ := emit_from_inlet_bounded C l i fs gs hgs hist spent hout dvd
+  refine ⟨z,cs,prep+guardTicks+n,Nat.add_le_add (Nat.add_le_add pCap gCap) nCap,?_,B,R,Q,M,Z⟩
   have link : fresh (.divide run)=freshInlet C l i fs gs := rfl
   change execute PublicQuotientLoop.tick (prep+guardTicks+n) (fresh (PublicSquarefreeDivision.admit inlet))=_
   simp only [execute_add,ch,H,link,A,List.nil_append]
 
 
+/-- Start from the literal admitted nonunit Euclid return, with the
+already-owned extra q lane still fresh and blank. The original
+copy and reclaim plus leading-one guard execute before first CR. -/
+theorem from_owned_admit (C : Ports) (l : Layout) (i : Nat) (fs gs : List (ZMod p))
+    (hgs : gs≠[]) (hist : List Bool) (spent : C.fixed.spentExponent=⟨hist,[]⟩)
+    (hout : C.normalized=bank (fs++[1]))
+    (dvd : ofDense (gs++[1]) ∣ ofDense (fs++[1]))
+    (oldG oldX : List PackedCell) (oldB : ZMod p) (oldA : List Bool) :
+    Emitted C gs (ofDense (fs++[1])) (fresh (PublicSquarefreeDivision.admit
+      (owned C l i gs oldG oldX ⟨[],canonicalBits (mountedWidth p) oldB.val⟩ oldA))) [] := by
+  exact (from_owned_admit_bounded C l i fs gs hgs hist spent hout dvd oldG oldX oldB oldA).forget
+
+def divisorToEmitBudget (p records divRows : Nat) (e : List Bool) : Nat :=
+  let w := mountedWidth p
+  PublicEuclidMonic.divisorCost p divRows e+1+
+    (PublicSquarefreeDivision.prepCost (records*(w+1)) (divRows*(w+1)) 0 w+
+      PublicSquarefreeDivision.guardBudget w ((divRows-1)*(w+1))+
+      PublicQuotientComplete.controllerBudget p records)
+
 /-- The nonunit branch starts with the actual retained nonmonic gcd
 and authenticated spent exponent. Monic emission supplies all exact
 side lanes required by the fresh consumer, rather than a weak
 polynomial Outcome or caller-created bank. -/
-theorem from_euclid_divisor (C : Ports) (l : Layout) (i : Nat)
+theorem from_euclid_divisor_bounded (C : Ports) (l : Layout) (i : Nat)
     (fs oldGs : List (ZMod p)) (b : ZMod p) (hgs : oldGs≠[]) (hb : b≠0)
     (e : List Bool) (spent : C.fixed.spentExponent=⟨e.reverse,[]⟩)
     (power : ResultReissue.exponentFold e 0=p-2)
@@ -701,7 +859,7 @@ theorem from_euclid_divisor (C : Ports) (l : Layout) (i : Nat)
     let gs := oldGs.map (· * b⁻¹)
     let stop : PublicEuclidChain.Stop := .divisor (bankRow (p := p) C l i) (bank (oldGs++[b]))
       ⟨[],[]⟩ ⟨[],canonicalBits (mountedWidth p) b.val⟩ blank
-    ∃ ev, Emitted C gs (ofDense (fs++[1])) (fresh (.prior (PublicEuclidMonic.admit stop))) ev := by
+    ∃ ev, BoundedEmitted (divisorToEmitBudget p (fs.length+1) (oldGs.length+1) e) C gs (ofDense (fs++[1])) (fresh (.prior (PublicEuclidMonic.admit stop))) ev := by
   dsimp only
   let gs := oldGs.map (· * b⁻¹)
   have gsne : gs≠[] := by
@@ -718,12 +876,32 @@ theorem from_euclid_divisor (C : Ports) (l : Layout) (i : Nat)
       ev (PublicEuclidMonic.divisorCost p (oldGs++[b]).length e) := by
     have W : PublicEuclidMonic.mountedWidth p=PublicRecordedCut.mountedWidth p := rfl
     simpa only [o,owned,bankRow,bank,O,mountedWidth,W] using A
-  obtain ⟨k,_,pre⟩ := PublicSquarefreeDivision.throughMonic _ _ _ _ physical
+  obtain ⟨k,kCap,pre⟩ := PublicSquarefreeDivision.throughMonic _ _ _ _ physical
   have P := lift_preparation pre (by rfl)
-  obtain ⟨z,cs,t,R,Cs,read,value,monic,rem⟩ := from_owned_admit C u last fs gs gsne e.reverse spent
+  obtain ⟨z,cs,t,tCap,R,Cs,read,value,monic,rem⟩ := from_owned_admit_bounded C u last fs gs gsne e.reverse spent
     hout dvd (paddedCoefficients (oldGs++[b])) [] b (canonicalBits (mountedWidth p) (b⁻¹).val)
-  refine ⟨ev,z,cs,k+t,?_,Cs,read,value,monic,rem⟩
-  simp only [execute_add,P,R,List.append_nil,o,gs]
+  refine ⟨ev,z,cs,k+t,?_,?_,Cs,read,value,monic,rem⟩
+  · have H := Nat.add_le_add kCap tCap
+    simpa only [divisorToEmitBudget,padded_length,canonicalBits_length,List.length_append,List.length_cons,
+      List.length_nil,gs,List.length_map,Nat.add_sub_cancel] using H
+  · simp only [execute_add,P,R,List.append_nil,o,gs]
+
+/-- The nonunit branch starts with the actual retained nonmonic gcd
+and authenticated spent exponent. Monic emission supplies all exact
+side lanes required by the fresh consumer, rather than a weak
+polynomial Outcome or caller-created bank. -/
+theorem from_euclid_divisor (C : Ports) (l : Layout) (i : Nat)
+    (fs oldGs : List (ZMod p)) (b : ZMod p) (hgs : oldGs≠[]) (hb : b≠0)
+    (e : List Bool) (spent : C.fixed.spentExponent=⟨e.reverse,[]⟩)
+    (power : ResultReissue.exponentFold e 0=p-2)
+    (hout : C.normalized=bank (fs++[1]))
+    (dvd : ofDense ((oldGs.map (· * b⁻¹))++[1]) ∣ ofDense (fs++[1])) :
+    let gs := oldGs.map (· * b⁻¹)
+    let stop : PublicEuclidChain.Stop := .divisor (bankRow (p := p) C l i) (bank (oldGs++[b]))
+      ⟨[],[]⟩ ⟨[],canonicalBits (mountedWidth p) b.val⟩ blank
+    ∃ ev, Emitted C gs (ofDense (fs++[1])) (fresh (.prior (PublicEuclidMonic.admit stop))) ev := by
+  obtain ⟨ev,E⟩ := from_euclid_divisor_bounded C l i fs oldGs b hgs hb e spent power hout dvd
+  exact ⟨ev,E.forget⟩
 
 /-- The nonunit tape operation consumes the original physical gcd
 receipt. Its exact quotient is the existing squarefree initializer's
