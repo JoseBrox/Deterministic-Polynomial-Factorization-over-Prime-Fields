@@ -133,6 +133,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicSquarefree
 # Actual squarefree split-lane tags and the next canonical unit.
 lake build +FactorizationAlgebra.PublicSquarefreeDisposition
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicSquarefreeDispositionKernelFixture.olean PublicSquarefreeDispositionKernelFixture.lean
+# Physically serialize actual squarefree blocks with the public factor codec.
+lake build +FactorizationAlgebra.PublicSquarefreeBlockCodec
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicSquarefreeBlockCodecKernelFixture.olean PublicSquarefreeBlockCodecKernelFixture.lean
 # Kernel check of clean first-smaller/zero recovery, a physical unit alias, and unchanged failure tags.
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicQuotientFirstBypassKernelFixture.olean PublicQuotientFirstBypassKernelFixture.lean
 # Kernel check of true late unit and the original normalized input alias with a never-opened quotient lane.
@@ -680,6 +683,8 @@ FactorizationAlgebra/RetainedMountedOwnerWrapF7
 RetainedReverseNormF7
 FactorizationAlgebra/RetainedMountedOwnerTraverseF5
 FactorizationAlgebra/RetainedMountedOwnerTraverseF7
+RetainedFinishedFieldHandoffF7
+RetainedPrincipalKernelF7
 RETAINED_FIXTURES
 lake env lean -t0 -DwarningAsError=true Audit.lean | tee "$audit"
 python3 - "$audit" <<'PY'
