@@ -424,6 +424,7 @@ import RetainedDenseRefreshColengthF7
 import RetainedDenseRefreshPivotF7
 import RetainedDenseRefreshKernelF7
 import RetainedDenseRefreshMatrixF7
+import FactorizationAlgebra.RetainedSignedOuterNativeF7
 import FactorizationAlgebra.RetainedSignedOuterDescentF7
 import FactorizationAlgebra.RetainedTerminalDenseAggregateF7
 import FactorizationAlgebra.RetainedTerminalReturnSeedF7
@@ -7718,3 +7719,20 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.DenseRefreshMarked.issued_marked_span
 #print axioms PrimeFieldFactorization.RiemannRoch.DenseRefreshMarkedF7.controlled_power_two
 #print axioms PrimeFieldFactorization.RiemannRoch.DenseRefreshMarkedF7.issued_marked_products
+
+#print axioms PrimeFieldFactorization.RiemannRoch.SignedOuterNative.levels
+#print axioms PrimeFieldFactorization.RiemannRoch.SignedOuterNative.search
+#print axioms PrimeFieldFactorization.RiemannRoch.SignedOuterNative.levels_auth
+#print axioms PrimeFieldFactorization.RiemannRoch.SignedOuterNative.search_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.SignedOuterNative.initial_of_marked
+#print axioms PrimeFieldFactorization.RiemannRoch.SignedOuterNative.search_marked
+#print axioms PrimeFieldFactorization.RiemannRoch.SignedOuterNative.runNative
+#print axioms PrimeFieldFactorization.RiemannRoch.SignedOuterNative.descendNative
+#print axioms PrimeFieldFactorization.RiemannRoch.SignedOuterNative.route
+#print axioms PrimeFieldFactorization.RiemannRoch.SignedOuterNative.route_early
+#print axioms PrimeFieldFactorization.RiemannRoch.SignedOuterNative.route_empty
+#print axioms PrimeFieldFactorization.RiemannRoch.SignedOuterNative.native_selected
+#print axioms PrimeFieldFactorization.RiemannRoch.SignedOuterNative.native_marked
+#print axioms PrimeFieldFactorization.RiemannRoch.SignedOuterNativeF7.actual_first_component_ingress
+#print axioms PrimeFieldFactorization.RiemannRoch.SignedOuterNativeF7.Early.markedChart_monic
+#print axioms PrimeFieldFactorization.RiemannRoch.SignedOuterNativeF7.Early.actual_marked_early
