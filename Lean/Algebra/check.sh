@@ -79,6 +79,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicRemainderD
 # Kernel check of same-bank second fraction-free cancellation on real raw F7 input, copyback, and zero bypass.
 lake build +FactorizationAlgebra.PublicRemainderSecond
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicRemainderSecondKernelFixture.olean PublicRemainderSecondKernelFixture.lean
+# Kernel check of paid workspace reclaim and unchanged same-bank decision, including actual raw F7 smaller and F2 second-zero.
+lake build +FactorizationAlgebra.PublicRemainderSettle
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicRemainderSettleKernelFixture.olean PublicRemainderSettleKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true HermitePreparedSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkNormColumnsSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkInfinitySmoke.lean
@@ -201,6 +204,14 @@ lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstRounde
 lake build +FactorizationAlgebra.RetainedStreamingPivotBank
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedStreamingPivotBank.lean
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedStreamingPivotBankF7.olean RetainedStreamingPivotBankF7.lean
+# Dense same-bank step and exact F7 cancellation replay (the fixture meta-imports ZMod interpreter IR).
+lake build +Mathlib.Algebra.Field.ZMod +FactorizationAlgebra.RetainedDensePivotCancel
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedDensePivotCancel.lean
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedDensePivotCancelF7.olean RetainedDensePivotCancelF7.lean
+# Full same-bank F7 execution after the cancellation fixture and its ZMod interpreter IR.
+lake build +FactorizationAlgebra.RetainedDensePivotRun
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedDensePivotRun.lean
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedDensePivotRunF7.olean RetainedDensePivotRunF7.lean
 lake build +FactorizationAlgebra.RetainedFirstRoundedDualWidthF7
 # Kernel-replay the actual first-issued F7 rounded basis and its b=1 dual widths.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstRoundedDualWidthF7.lean
@@ -317,6 +328,8 @@ lake build +FactorizationAlgebra.MountedToomFlatRoutedChildBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatRoutedChildBitsSmoke.olean MountedToomFlatRoutedChildBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRoutedBaseReturnBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatRoutedBaseReturnBitsSmoke.olean MountedToomFlatRoutedBaseReturnBitsSmoke.lean
+lake build +FactorizationAlgebra.MountedToomFlatBasePrefixBits
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatBasePrefixBitsSmoke.olean MountedToomFlatBasePrefixBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatMixedParentReturnBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatMixedParentReturnBitsSmoke.olean MountedToomFlatMixedParentReturnBitsSmoke.lean
 lake build +FactorizationAlgebra.ConductorCalibrationWitness
