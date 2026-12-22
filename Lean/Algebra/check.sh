@@ -124,6 +124,8 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicQuotientFr
 # Kernel check of raw normalized derivative, actual Euclidean admission, nonunit stop and canonical quotient.
 lake build +FactorizationAlgebra.PublicQuotientRaw
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicQuotientRawKernelFixture.olean PublicQuotientRawKernelFixture.lean
+# Kernel check of clean first-smaller/zero recovery, a physical unit alias, and unchanged failure tags.
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicQuotientFirstBypassKernelFixture.olean PublicQuotientFirstBypassKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true HermitePreparedSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkNormColumnsSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkInfinitySmoke.lean

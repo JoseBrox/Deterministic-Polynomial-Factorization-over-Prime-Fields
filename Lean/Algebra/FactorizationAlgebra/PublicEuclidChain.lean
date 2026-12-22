@@ -18,11 +18,33 @@ inductive State where
   | rotation (s : PublicEuclidRotation.State)
   | done (s : Stop)
 
+/-- The upstream raw wrapper has no second workspace to reclaim
+when the first, already classified residue is smaller or zero.
+Unwrap just those clean returns, using the existing selector tick
+and exactly the parked rows. True failures remain otherRemainder. -/
 def afterRemainder : PublicRemainderCycle.State → Option State
   | s@(.done (.ready .smaller ..)) => some (.rotation (.prior s))
   | .done (.zero r g x b w) => some (.done (.divisor r g x b w))
+  | .done (.bypass (.ready .smaller r g@⟨[],_::_⟩ x@⟨[],_::_⟩ b@⟨[],_::_⟩)
+      w@⟨⟨[],[]⟩,⟨[],[]⟩,⟨[],[]⟩⟩) =>
+    some (.rotation (.prior (.done (.ready .smaller r g x b w))))
+  | .done (.bypass (.zero r g@⟨[],_::_⟩ x@⟨[],[]⟩ b@⟨[],_::_⟩)
+      w@⟨⟨[],[]⟩,⟨[],[]⟩,⟨[],[]⟩⟩) =>
+    some (.done (.divisor r g x b w))
   | .done z => some (.done (.otherRemainder z))
   | _ => none
+
+theorem after_clean_first_smaller (r : Row) (g x : List PackedCell) (b : List Bool)
+    (hg : g≠[]) (hx : x≠[]) (hb : b≠[]) :
+    afterRemainder (.done (.bypass (.ready .smaller r ⟨[],g⟩ ⟨[],x⟩ ⟨[],b⟩) blank)) =
+      some (.rotation (.prior (.done (.ready .smaller r ⟨[],g⟩ ⟨[],x⟩ ⟨[],b⟩ blank)))) := by
+  cases g <;> cases x <;> cases b <;> first | rfl | contradiction
+
+theorem after_clean_first_zero (r : Row) (g : List PackedCell) (b : List Bool)
+    (hg : g≠[]) (hb : b≠[]) :
+    afterRemainder (.done (.bypass (.zero r ⟨[],g⟩ ⟨[],[]⟩ ⟨[],b⟩) blank)) =
+      some (.done (.divisor r ⟨[],g⟩ ⟨[],[]⟩ ⟨[],b⟩ blank)) := by
+  cases g <;> cases b <;> first | rfl | contradiction
 
 def afterRotation : PublicEuclidRotation.State → Option State
   | .started s => some (.remainder s)

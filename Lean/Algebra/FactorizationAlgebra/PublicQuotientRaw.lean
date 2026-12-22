@@ -229,15 +229,36 @@ def rawPorts (pre : List (ZMod p)) (a : ZMod p) (e : List Bool) (m : WordHead) :
 def raw (pre : List (ZMod p)) (a : ZMod p) : List Bool :=
   (PublicHigherLeadingCapture.words pre a).flatten
 
+omit [Fact (Nat.Prime p)] in
+private theorem bank_nonempty (xs : List (ZMod p)) (a : ZMod p) :
+    paddedCoefficients (xs++[a])≠[] := by
+  simp [paddedCoefficients,framedWords,packet]
+
+omit [Fact (Nat.Prime p)] in
+private theorem factor_nonempty (b : ZMod p) : canonicalBits (width p) b.val≠[] := by
+  intro E
+  have H := congrArg List.length E
+  rw [canonicalBits_length,List.length_nil] at H
+  change rawWidth p+1=0 at H
+  omega
+
+/-- The raw upstream wrapper still records its actual bypass before
+Euclid selects it. No scratch pass or result is invented here. -/
+theorem through_first_bypass {s z : PublicRemainderDecision.State} {ev : List Bool} {n : Nat}
+    (H : ChargedSegment PublicRemainderDecision.tick s z ev n)
+    (Q : PublicRemainderSecond.enter z blank=some (.other z blank)) :
+    ChargedSegment PublicRemainderCycle.tick (.upstream (.prior (.prior s blank)))
+      (.done (.bypass z blank)) ev (n+3) := by
+  have A := PublicRemainderSecond.throughPrior s z blank (.other z blank) ev n H Q
+  have B := PublicRemainderSettle.bypass_actual _ z blank ev (n+1) A
+  exact PublicRemainderCycle.throughUpstream _ _ _ _ _ B rfl
+
 /-- Literal raw route for an admitted positive-degree derivative.
-The original first classifier must actually continue; otherwise the
-unchanged upstream wrapper bypasses rather than launching Euclid.
-The second cancellation is really executed by that upstream
-wrapper, before the general degree-descent receipt takes over. -/
+The original classifier decides zero, strict-smaller or again.
+The first two clean returns use the existing Euclidean selector;
+only again executes a second cancellation in the upstream wrapper. -/
 theorem raw_divisor_stop (pre : List (ZMod p)) (a : ZMod p) (ha : a≠0) (hn : 2≤pre.length)
     (deriv : 0<(normalized pre a).derivative.natDegree)
-    (firstNz : pseudo₁ (normalized pre a)≠0)
-    (firstGe : (normalized pre a).derivative.natDegree≤(pseudo₁ (normalized pre a)).natDegree)
     (nonunit : wantGcd (normalized pre a)≠1) :
     ∃ (e : List Bool) (m : WordHead) (ev : List Bool),
       ResultReissue.exponentFold e 0=p-2 ∧ e.length=width p ∧
@@ -246,7 +267,7 @@ theorem raw_divisor_stop (pre : List (ZMod p)) (a : ZMod p) (ha : a≠0) (hn : 2
   let F := normalized pre a
   let G := F.derivative
   let T := wantGcd F
-  obtain ⟨e,l,i,m,ev,lo,hi,gs,b,k,power,len,_,hb,_,⟨formula,_,gcd1⟩,gValue,cross⟩ :=
+  obtain ⟨e,l,i,m,ev,lo,hi,gs,b,k,power,len,_,hb,loLen,⟨_,_,gcd1⟩,gValue,cross⟩ :=
     PublicRemainderCancel.raw_cross_frame pre a ha hn deriv
   let O := rawPorts pre a e m
   let r := bankRow (p := p) O l i
@@ -258,18 +279,6 @@ theorem raw_divisor_stop (pre : List (ZMod p)) (a : ZMod p) (ha : a≠0) (hn : 2
   let P := ofDense cs
   change ofDense (gs++[b])=G at gValue
   change normalize (EuclideanDomain.gcd G P)=T at gcd1
-  have P1 : P=pseudo₁ F := by
-    change ofDense cs=F*C G.leadingCoeff-X^(F.natDegree-G.natDegree)*G
-    have H := congrArg Polynomial.leadingCoeff gValue
-    have can := PublicHigherDerivativeTrim.canonical_kept gs b hb
-    have D : (ofDense (gs++[b])).leadingCoeff=b := by
-      change (gs++[b])[(ofDense (gs++[b])).natDegree]?.getD 0=b
-      rw [degree_top gs b hb,List.getElem?_append_right (Nat.le_refl _),Nat.sub_self]
-      rfl
-    rw [D] at H
-    change b=G.leadingCoeff at H
-    rw [← H]
-    exact formula
   have gPos : gs≠[] := by
     have L : G.natDegree=gs.length := (congrArg Polynomial.natDegree gValue).symm.trans (degree_top gs b hb)
     intro N
@@ -277,31 +286,59 @@ theorem raw_divisor_stop (pre : List (ZMod p)) (a : ZMod p) (ha : a≠0) (hn : 2
     rw [L,N,List.length_nil] at deriv
     omega
   have can := PublicHigherDerivativeTrim.canonical_kept gs b hb
-  have PN : P≠0 := P1 ▸ firstNz
-  have ge : G.natDegree≤P.natDegree := by rw [P1]; exact firstGe
   have csN : cs≠[] := by
-    intro Z
-    apply PN
-    change ofDense cs=0
-    rw [Z]
-    rfl
+    have H : F.natDegree=pre.length := by
+      have E : ofDense (normPrefix pre a++[1])=F := by
+        rw [← normalized_rows pre a ha]
+        exact normalized_poly pre a
+      rw [← E,degree_top _ _ one_ne_zero]
+      simp only [normPrefix,List.length_map]
+    have lt : G.natDegree<F.natDegree := Polynomial.natDegree_derivative_lt (by omega)
+    have L : lo.length=F.natDegree-G.natDegree := loLen
+    intro I
+    have N := congrArg List.length I
+    simp only [cs,crossCoeffs,List.length_append,List.length_map,List.length_nil] at N
+    omega
   have M := PublicNonmonicNormalizedLower.liveModulus l (width p) p i []
   have cross' : ChargedSegment PublicRemainderCancel.callTick dow (.ready r g (bank cs) bh) ev _ := cross
   have D := PublicRemainderDecision.finish_classification dow r bh cs (gs++[b]) csN can ev _ M cross'
-  rcases D with ⟨zero,_⟩ | ⟨_,pref,c,j,hc,rows,ready,_⟩
-  · exact (PN zero).elim
+  have spent : O.fixed.spentExponent=⟨e.reverse,[]⟩ := rfl
+  rcases D with ⟨zero,ready⟩ | ⟨_,pref,c,j,hc,rows,ready,_⟩
+  · have K := gcd1
+    change P=0 at zero
+    rw [zero,EuclideanDomain.gcd_zero_right,← gValue] at K
+    have A := through_first_bypass ready rfl
+    have Q := PublicEuclidChain.after_clean_first_zero r (paddedCoefficients (gs++[b]))
+      (canonicalBits (width p) b.val) (bank_nonempty gs b) (factor_nonempty b)
+    obtain ⟨t,_,E⟩ := PublicEuclidChain.throughRemainder _ _ _ ev _ A Q
+    exact ⟨e,m,ev,power,len,l,i,gs,b,t,gPos,hb,K,E⟩
   · have V : P=ofDense (pref++[c]) := by
       change ofDense cs=_
       rw [rows,PublicHigherDerivativeTrim.trailing_zeros]
+    by_cases small : P.natDegree<G.natDegree
+    · have LT : (ofDense cs).natDegree<(ofDense (gs++[b])).natDegree := by rwa [gValue]
+      rw [ite_eq_left LT] at ready
+      have A := through_first_bypass ready rfl
+      have Q := PublicEuclidChain.after_clean_first_smaller r (paddedCoefficients (gs++[b]))
+        (paddedCoefficients (pref++[c])) (canonicalBits (width p) b.val)
+        (bank_nonempty gs b) (bank_nonempty pref c) (factor_nonempty b)
+      obtain ⟨t,_,E⟩ := PublicEuclidChain.throughRemainder _ _ _ ev _ A Q
+      have K := gcd1
+      rw [← gValue,V] at K
+      rw [← gValue,V] at small
+      refine ⟨e,m,ev,power,len,?_⟩
+      have result := StopRun.prepend E (from_live_smaller O l i gs pref b c hb hc small e.reverse spent T K nonunit)
+      rw [List.append_nil] at result
+      exact result
     have L : (ofDense (gs++[b])).natDegree≤(ofDense (pref++[c])).natDegree := by
-      rwa [gValue,← V]
-    rw [ite_eq_right (not_lt.mpr (by rw [gValue]; exact ge))] at ready
+      rw [gValue,← V]
+      exact Nat.le_of_not_gt small
+    rw [ite_eq_right (not_lt.mpr (by rw [gValue]; exact Nat.le_of_not_gt small))] at ready
     obtain ⟨low,high,split,span⟩ := PublicRemainderCycle.nextSplit pref gs c b hc hb (not_lt.mpr L)
     let cutP := PublicRemainderSecond.secondCoeffs low (high++[c]) (gs++[b]) b c
     let P2 := ofDense cutP
     have splitR : low++(high++[c])=pref++[c] := by rw [← List.append_assoc,← split]
     rw [← splitR] at ready
-    have spent : O.fixed.spentExponent=⟨e.reverse,[]⟩ := rfl
     obtain ⟨u,last,S⟩ := PublicRemainderSecond.mounted_second init l i O.word O.fixed O.original O.normalized
       e.reverse low high gs b c gPos span spent ev _ ready
     have len2 : cutP.length=low.length+gs.length+1 := by
@@ -387,8 +424,6 @@ emits the exact squarefree initializer quotient. Neither an
 upstream Euclid receipt nor the output polynomial is an input. -/
 theorem from_raw (pre : List (ZMod p)) (a : ZMod p) (ha : a≠0) (hn : 2≤pre.length)
     (deriv : 0<(normalized pre a).derivative.natDegree)
-    (firstNz : pseudo₁ (normalized pre a)≠0)
-    (firstGe : (normalized pre a).derivative.natDegree≤(pseudo₁ (normalized pre a)).natDegree)
     (nonunit : wantGcd (normalized pre a)≠1) :
     let fs := normPrefix pre a
     let F := ofDense (fs++[1])
@@ -404,7 +439,7 @@ theorem from_raw (pre : List (ZMod p)) (a : ZMod p) (ha : a≠0) (hn : 2≤pre.l
   dsimp only
   let fs := normPrefix pre a
   let F := ofDense (fs++[1])
-  obtain ⟨e,m,ev,power,_,l,i,oldGs,b,t,hgs,hb,gcd,stop⟩ := raw_divisor_stop pre a ha hn deriv firstNz firstGe nonunit
+  obtain ⟨e,m,ev,power,_,l,i,oldGs,b,t,hgs,hb,gcd,stop⟩ := raw_divisor_stop pre a ha hn deriv nonunit
   let O := rawPorts pre a e m
   let u := divisorStop O l i oldGs b
   let v := PublicEuclidMonic.admit u
