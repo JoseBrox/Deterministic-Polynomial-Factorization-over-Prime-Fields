@@ -130,6 +130,10 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicQuotientIn
 # Compute the actual first squarefree gcd on preserved mounted inputs.
 lake build +FactorizationAlgebra.PublicSquarefreeGcd
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicSquarefreeGcdKernelFixture.olean PublicSquarefreeGcdKernelFixture.lean
+# Run both actual first squarefree quotients on the same returned mounted gcd.
+lake build +FactorizationAlgebra.PublicSquarefreeFirstQuotients
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicSquarefreeFirstQuotientsIngressFixture.olean PublicSquarefreeFirstQuotientsIngressFixture.lean
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicSquarefreeFirstQuotientsKernelFixture.olean PublicSquarefreeFirstQuotientsKernelFixture.lean
 # Actual same-lane first filtration on the admitted exact-divisor case.
 lake build +FactorizationAlgebra.PublicSquarefreeFirst
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicSquarefreeFirstKernelFixture.olean PublicSquarefreeFirstKernelFixture.lean

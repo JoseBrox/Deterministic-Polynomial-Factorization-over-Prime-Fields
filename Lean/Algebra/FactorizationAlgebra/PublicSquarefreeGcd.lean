@@ -559,3 +559,133 @@ theorem from_raw (pre : List (ZMod p)) (a : ZMod p) (ha : a≠0) (hn : 2≤pre.l
 
 end Field
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSquarefreeGcd
+
+namespace PrimeFieldTapeLedger.ReducedAddTape.PublicSquarefreeGcd
+
+open PrimeFieldFactorization Polynomial PublicFactorInputCodec PublicFactorOutputCodec
+open PublicQuotientComplete (Ports Terminal bank bankRow saved oneWord)
+open PublicQuotientInner (Decoded)
+open PublicRemainderSecond (blank)
+open ConductorLiveAccumulation (Layout)
+open PublicQuotientRaw (normPrefix raw normalized wantGcd)
+
+set_option maxHeartbeats 1500000
+
+section Field
+variable {p : Nat} [Fact p.Prime]
+
+/-- At the pre-existing actual inner Euclid launch, retain the exact
+receipt, before monic emission projects away its auxiliary ownership. -/
+structure InnerAdmission (p : Nat) [Fact p.Prime] (s : State) (W G : (ZMod p)[X]) where
+  ports : Ports
+  ws : List (ZMod p)
+  cs : List (ZMod p)
+  w_eq : ofDense (ws++[1])=W
+  c_eq : ofDense (cs++[1])=G
+  chain : PublicEuclidChain.State
+  left : (ZMod p)[X]
+  right : (ZMod p)[X]
+  d : Nat
+  receipt : PublicEuclidChain.Receipt d chain ports.word ports.fixed ports.original ports.normalized left right
+  gcd_eq : normalize (EuclideanDomain.gcd left right)=normalize (EuclideanDomain.gcd W G)
+  auth : PublicEuclidMonic.Spent p ports.fixed
+  events : List Bool
+  cost : Nat
+  launch : ChargedSegment tick s (.run (.prior chain) ⟨bank (ws++[1]),bank (cs++[1])⟩) events cost
+
+private theorem typed_chain (C : Ports) (l : Layout) (i : Nat)
+    (large small : List (ZMod p)) (pos : small≠[]) (deg : small.length≤large.length)
+    (auth : PublicEuclidMonic.Spent p C.fixed) :
+    let cfg : Context := ⟨bankRow (p := p) C l i,oneWord p,blank⟩
+    ∃ (s : PublicEuclidChain.State) (span : Nat),
+      monicInlet cfg (bank (large++[1])) (bank (small++[1]))=.prior s ∧
+      Nonempty (PublicEuclidChain.Receipt span s C.word C.fixed C.original C.normalized
+        (ofDense (large++[1])) (ofDense (small++[1]))) := by
+  dsimp only
+  have ge : ¬ (ofDense (large++[1])).natDegree<(ofDense (small++[1])).natDegree := by
+    rw [keptDegree,keptDegree]
+    omega
+  obtain ⟨low,hi,H,L⟩ := PublicRemainderCycle.nextSplit large small 1 1 one_ne_zero one_ne_zero ge
+  let f : PublicRemainderFinite.Front p := ⟨l,i,low,hi,1⟩
+  have rows : f.rows=large++[1] := by simp only [f,PublicRemainderFinite.Front.rows,H,List.append_assoc]
+  obtain ⟨e,he,_,_⟩ := auth
+  have E := PublicEuclidChain.from_admitted .guarded C.word C.fixed C.original C.normalized
+    e.reverse he small 1 pos one_ne_zero f L one_ne_zero
+  rw [rows] at E
+  let s := PublicEuclidChain.State.remainder (PublicEuclidChain.seed .guarded f C.word C.fixed
+    C.original C.normalized (bank (small++[1])) 1)
+  refine ⟨s,_,?_,E⟩
+  change PublicEuclidMonic.State.prior (.remainder (.upstream (.ready .again (bankRow (p := p) C l i)
+    (bank (small++[1])) (bank (large++[1])) (oneWord p) blank)))=
+    .prior (.remainder (.upstream (.ready .again (bankRow (p := p) C l i)
+      (bank (small++[1])) (bank f.rows) (oneWord p) blank)))
+  rw [rows]
+
+private theorem from_mounted_admission (C : Ports) (w c : List (ZMod p)) (z : Terminal p)
+    (wp : w≠[]) (cp : c≠[]) (auth : PublicEuclidMonic.Spent p C.fixed) :
+    Nonempty (InnerAdmission p (start (saved C c z) (bank (w++[1])) ⟨[],[]⟩)
+      (ofDense (w++[1])) (ofDense (c++[1]))) := by
+  let cfg : Context := ⟨bankRow (p := p) C z.layout z.pos,oneWord p,blank⟩
+  let x := paddedCoefficients (w++[1])
+  let y := paddedCoefficients (c++[1])
+  let old : Masters := ⟨⟨[],x⟩,⟨[],y⟩⟩
+  have P := copy_masters x y cfg
+  let order := if x.length<y.length then PublicRemainderDecision.Tag.smaller else .again
+  have O := liftOrder _ ⟨.done order,⟨[],x⟩,⟨[],y⟩⟩ cfg old _
+    (PublicRemainderDecision.compare_exact x y) rfl
+  by_cases H : w.length<c.length
+  · have L : x.length<y.length := (length_compare w c).mpr (by rw [keptDegree,keptDegree]; exact H)
+    simp only [order,L,ite_true,finishOrder,afterOrder] at O
+    have B := shape_launch C z.layout z.pos old (bank (c++[1])) w wp
+    obtain ⟨s,d,entry,⟨E⟩⟩ := typed_chain C z.layout z.pos c w wp (by omega) auth
+    dsimp only at B
+    rw [entry] at B
+    refine ⟨⟨C,w,c,rfl,rfl,s,_,_,d,E,normalized_gcd_comm _ _,auth,[],copiedBudget x.length y.length+
+      ((PublicRemainderDecision.compareCost x.length y.length+1)+(PublicEuclidRotation.shapeCost (width' p)+1)),?_⟩⟩
+    simpa only [start,saved,cfg,bank,x,y,List.nil_append] using P.join (O.join B)
+  · have L : ¬ x.length<y.length := by
+      intro L
+      have K := (length_compare w c).mp L
+      rw [keptDegree,keptDegree] at K
+      exact H K
+    simp only [order,L,ite_false,finishOrder,afterOrder] at O
+    have B := shape_launch C z.layout z.pos old (bank (w++[1])) c cp
+    obtain ⟨s,d,entry,⟨E⟩⟩ := typed_chain C z.layout z.pos w c cp (by omega) auth
+    dsimp only at B
+    rw [entry] at B
+    refine ⟨⟨C,w,c,rfl,rfl,s,_,_,d,E,rfl,auth,[],copiedBudget x.length y.length+
+      ((PublicRemainderDecision.compareCost x.length y.length+1)+(PublicEuclidRotation.shapeCost (width' p)+1)),?_⟩⟩
+    simpa only [start,saved,cfg,bank,x,y,List.nil_append] using P.join (O.join B)
+
+/-- Same raw computation and same first launch as from_raw, with the
+original typed arithmetic receipt still available to the following
+phase. No extra copy, comparison, or gcd computation is added. -/
+theorem from_raw_admission (pre : List (ZMod p)) (a : ZMod p) (ha : a≠0) (hn : 2≤pre.length)
+    (deriv : 0<(normalized pre a).derivative.natDegree)
+    (nonunit : wantGcd (normalized pre a)≠1) :
+    let F := ofDense (normPrefix pre a++[1])
+    let init := squarefreeInitialize p F (PublicSquarefreeDivision.monic_dense (normPrefix pre a))
+    Nonempty (InnerAdmission p (fromRaw p (raw pre a)) init.w init.c) := by
+  dsimp only
+  obtain ⟨O,gs,z,q,ev,n,E,auth,hgs,eqF,⟨d⟩⟩ := raw_authenticated pre a ha hn deriv nonunit
+  obtain ⟨ws,W⟩ := leading_one_words d.wRows d.w_monic (readPadded_degree d.read_w)
+  have qEq : q=bank (ws++[1]) := d.quotient.trans (congrArg bank W)
+  have wEq : ofDense (ws++[1])=(squarefreeInitialize p _ _).w := (congrArg ofDense W).symm.trans d.w_eq
+  have wp := initialized_positive (ofDense (normPrefix pre a++[1]))
+    (PublicSquarefreeDivision.monic_dense (normPrefix pre a)) (by rw [eqF]; exact deriv)
+  rw [← wEq,keptDegree] at wp
+  have cEq : ofDense (gs++[1])=ofDense d.cRows := by
+    have H := readPadded_padded (gs++[1]) (PublicHigherDerivativeTrim.canonical_kept gs 1 one_ne_zero)
+    have V := d.read_c
+    change readPadded (paddedCoefficients (gs++[1]))=_ at V
+    rw [H] at V
+    exact congrArg Prod.snd (Option.some.inj V)
+  have G := through_raw (saved O gs z) q ⟨[],[]⟩ ev n E (qEq.symm ▸ rfl)
+  rw [qEq] at G
+  obtain ⟨A⟩ := from_mounted_admission O ws gs z (List.length_pos_iff.mp wp) hgs auth
+  refine ⟨⟨A.ports,A.ws,A.cs,A.w_eq.trans wEq,A.c_eq.trans (cEq.trans d.c_eq),A.chain,A.left,A.right,
+    A.d,A.receipt,?_,A.auth,ev++A.events,_,G.join A.launch⟩⟩
+  rw [A.gcd_eq,wEq,cEq,d.c_eq]
+
+end Field
+end PrimeFieldTapeLedger.ReducedAddTape.PublicSquarefreeGcd
