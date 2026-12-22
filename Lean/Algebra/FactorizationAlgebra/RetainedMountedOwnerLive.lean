@@ -15,7 +15,7 @@ namespace PrimeFieldFactorization.RiemannRoch.MountedOwnerLive
 noncomputable section
 
 open MountedOwnerLoop (Banks Chart sealBatch prepareReached reached)
-open MountedOwnerSeal (seal_owner_exact aggregatePacket shift)
+open MountedOwnerSeal (seal_owner_exact aggregatePacket shift RoundedBank)
 open MountedOwnerTraverse (Captured traverse_exact)
 
 variable {K : Type} [Field K] [DecidableEq K] {F : K[X]} {n d s a : ℕ}
@@ -131,7 +131,7 @@ theorem reached_live (hn : 1 < n+1) (port : RetainedScalarRootPort K (n+1))
     (hOut : reached (Chart.mk F f D.zeta d D.alpha owner start port hn) old = some (.inr out)) (k : ℕ) (hLive : Live D k (∑ i, U (e.symm i))) :
     ∃ (W : Fin a → V) (h : Fin a → Lˣ),
       (∀ i, TerminalDenseAggregate.Authentic D hs hq (aggregatePacket (old i).2) (U (e.symm i)) ∧
-        TerminalDenseAggregate.Authentic D hs hq (aggregatePacket (out i).2) (W i) ∧
+        RoundedBank D hs hq (aggregatePacket (out i).2) (W i) ∧
         runPostFirstNormStep D hs hq owner hp (e.symm i) (row (e.symm i)) = some (W i,h i) ∧
         U (e.symm i) = λ₀ (W i) + divisor (h i)) ∧ Live D (k+1) (∑ i, W i) := by
   let ctx : Chart K n s a := Chart.mk F f D.zeta d D.alpha owner start port hn
@@ -179,17 +179,17 @@ theorem reached_live (hn : 1 < n+1) (port : RetainedScalarRootPort K (n+1))
       have hB : banks = out := Sum.inr.inj hEq
       subst banks
       have each (i : Fin a) : ∃ (W : V) (h : Lˣ),
-          TerminalDenseAggregate.Authentic D hs hq (aggregatePacket (out i).2) W ∧
+          RoundedBank D hs hq (aggregatePacket (out i).2) W ∧
           runPostFirstNormStep D hs hq owner hp (e.symm i) (row (e.symm i)) = some (W,h) ∧
           U (e.symm i) = λ₀ W + divisor h := by
-        obtain ⟨cell,hCell,W,h,hStep,_,_,hSigned,hBank⟩ :=
+        obtain ⟨cell,hCell,W,h,hStep,_,_,hSigned,hBank,hU,hNo⟩ :=
           seal_owner_exact D hs hq owner hp hn f hf (e.symm i) (U (e.symm i)) (row (e.symm i)) (source i)
             (auth i).2 w v (data i) (hOwners i).2
         have hActual := (traverse_exact _ out).mp hBanks i
         rw [show (ctx : Chart K n s a).owner i = (e.symm i).val from label i,hCell] at hActual
         have hProj := Option.some.inj hActual
-        exact ⟨W,h,(congrArg (fun (b : Σ w, FinishedFieldHandoff.Finished K Q w s) =>
-          aggregatePacket b.2) hProj) ▸ hBank.2.2.2.2.2.2.2.2.2.2,hStep,hSigned⟩
+        exact ⟨W,h,⟨(congrArg (fun (b : Σ w, FinishedFieldHandoff.Finished K Q w s) =>
+          aggregatePacket b.2) hProj) ▸ hBank.2.2.2.2.2.2.2.2.2.2,hU,hNo⟩,hStep,hSigned⟩
       classical
       choose W h hW hStep hEdge using each
       exact ⟨W,h,fun i => ⟨hPrior i,hW i,hStep i,hEdge i⟩,

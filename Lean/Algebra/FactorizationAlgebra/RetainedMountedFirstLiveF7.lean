@@ -50,6 +50,7 @@ theorem sourced_first_owner_live :
         MountedOwnerSeal.sealOwner F fRows (2 : k) 1 0 w data = some cell ∧
         runFirstMarkPostNorm D hsep h3 alternatePort tp F_prod hp alternateMarkedRoot = some (old,W) ∧
         MountedOwnerSeal.BankExact D hsep h3 fRows alternateMarkedRoot E W old.unit w data cell ∧
+        PostFirstUniform W ∧ TerminalRoundedDenominator.NoInertSupport D W ∧
         MountedOwnerLive.LiveAt D (terminalInfinitySeed D) 1 W := by
   have hOld := MountedFirstSharedF7.first_issued_owner_refresh
   have hw : weights = sh := by
@@ -62,7 +63,7 @@ theorem sourced_first_owner_live :
       (alternateMarkedRoot : k) input sh w (packControl w x) = some data := hRecv
   have hData' : MountedFirstShared.OwnerExact D hsep h3 alternatePort tp F_prod hp fRows alternateMarkedRoot
       input sh w (packControl w x) data := hData
-  obtain ⟨cell,old,W,hCell,hStep,hSigned,_,hBank⟩ := MountedFirstLive.seal_received D hsep h3 alternatePort
+  obtain ⟨cell,old,W,hCell,hStep,hSigned,hU,hBank,hNo⟩ := MountedFirstLive.seal_received D hsep h3 alternatePort
     tp F_prod hp (by decide) fRows fRows_exact alternateMarkedRoot input w
     (packControl w x) data hRecv' hData'
   have hI : MountedOwnerLive.LiveAt D (terminalInfinitySeed D) 0 E := by
@@ -72,7 +73,7 @@ theorem sourced_first_owner_live :
         (firstRamificationLift hsep (0 : k) ht) - terminalInfinitySeed D
     rw [firstRamificationLift_lambda D hsep 0 ht,sub_self]
     exact congrArg Multiplicative.toAdd ((coverPrincipalFinsuppHom D).map_one)
-  exact ⟨input,hInput,hRoots,x,data,cell,old,W,hRecv,hCell,hStep,hBank,
+  exact ⟨input,hInput,hRoots,x,data,cell,old,W,hRecv,hCell,hStep,hBank,hU,hNo,
     (MountedOwnerLive.live_edge D _ E W 0 old.unit hSigned).mp hI⟩
 
 end PrimeFieldFactorization.RiemannRoch.MountedFirstLiveF7

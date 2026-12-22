@@ -13,7 +13,7 @@ open Polynomial FactorizationAlgebra.CyclicCoverMarks
 namespace PrimeFieldFactorization.RiemannRoch.MountedLiveCap
 
 open MountedOwnerLoop (Banks Chart prepareReached reached resume first run)
-open MountedOwnerSeal (aggregatePacket)
+open MountedOwnerSeal (aggregatePacket RoundedBank rounded_bank_unique)
 open MountedOwnerTraverse (Captured)
 open MountedOwnerLive (Live reached_live)
 
@@ -68,7 +68,7 @@ def ReachedFrames (W : Fin a → V) (p : Fin a → Src) : Prop :=
 
 def LiveBanks (b : Banks K n s a) (j : ℕ) : Prop :=
   ∃ W : Fin a → V,
-    (∀ i, TerminalDenseAggregate.Authentic D hs hq (aggregatePacket (b i).2) (W i)) ∧
+    (∀ i, RoundedBank D hs hq (aggregatePacket (b i).2) (W i)) ∧
     Live D j (∑ i, W i)
 
 /-- Only a genuinely observed, prepared strict prefix needs frame
@@ -76,8 +76,22 @@ authentication. Neither success of a preparation nor what its
 shared selector or seal will return is assumed. -/
 def FramesAlong (c : Chart K n s a) (seed : Banks K n s a) (steps : ℕ) : Prop :=
   ∀ j < steps, ∀ b : Banks K n s a, resume c j seed = some (.inr b) →
-    ∀ W : Fin a → V, (∀ i, TerminalDenseAggregate.Authentic D hs hq (aggregatePacket (b i).2) (W i)) →
+    ∀ W : Fin a → V, (∀ i, RoundedBank D hs hq (aggregatePacket (b i).2) (W i)) →
       ∀ p : Fin a → Src, prepareReached c b = some p → ReachedFrames D hs owner e hp W p
+
+/-- An arithmetic provider may authenticate just one divisor
+family on each observed prefix and its actual mounted packet.
+Effectivity makes this witness identical to the carried one. -/
+theorem framesAlong_of_exists (c : Chart K n s a) (seed : Banks K n s a) (steps : ℕ)
+    (ready : ∀ j < steps, ∀ b : Banks K n s a, resume c j seed = some (.inr b) →
+      ∀ p : Fin a → Src, prepareReached c b = some p →
+        ∃ W : Fin a → V, (∀ i, RoundedBank D hs hq (aggregatePacket (b i).2) (W i)) ∧
+          ReachedFrames D hs owner e hp W p) :
+    FramesAlong D hs hq owner e hp c seed steps := by
+  intro j hj b hb W hW p hp'
+  obtain ⟨T,hT,hRows⟩ := ready j hj b hb p hp'
+  have H : T = W := funext fun i => rounded_bank_unique D hs hq _ _ _ (hT i) (hW i)
+  exact H ▸ hRows
 
 set_option maxHeartbeats 2600000 in
 /-- A successful existing numeric suffix returns an authentic cap
@@ -117,7 +131,7 @@ theorem resume_live (port : RetainedScalarRootPort K Q)
         hFrames j (Nat.lt_succ_self j) b hPrefix W hW p hPrep
       have hPrior (i : Fin a) :
           TerminalDenseAggregate.Authentic D hs hq (aggregatePacket (b i).2) (W (e (e.symm i))) := by
-        simpa only [Equiv.apply_symm_apply] using hW i
+        simpa only [Equiv.apply_symm_apply] using (hW i).auth
       have hLive' : Live D (base+j) (∑ i, W (e (e.symm i))) := by
         simpa only [Equiv.apply_symm_apply] using hLive
       obtain ⟨W',_,hBank',hLive'⟩ := reached_live D hs hq hp f owner start e hn port hf hv htr ho hsp

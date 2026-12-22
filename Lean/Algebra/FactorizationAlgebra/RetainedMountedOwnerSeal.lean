@@ -167,6 +167,44 @@ def BankExact (f : DenseMaskRow K s) (t : F.roots.toFinset) (U W : V)
   (∀ j, ShiftPivot (shift n d) (DensePivotIdeal.bankColumn cell.2.seed j) j) ∧
   TerminalDenseAggregate.Authentic D hs hq (aggregatePacket cell.2) W
 
+/-- The actual ordered bank, signed sheets and rounded geometry.
+The finite ideal alone does not determine negative coefficients. -/
+structure RoundedBank (p : TerminalDenseAggregate.Packet K (n+1))
+    (W : SplitCoverDivisor F (n+1)) : Prop where
+  auth : TerminalDenseAggregate.Authentic D hs hq p W
+  uniform : PostFirstUniform W
+  noInert : TerminalRoundedDenominator.NoInertSupport D W
+
+omit [DecidableEq K] in
+/-- Among finite-effective divisors the minimum order attained in
+the actual ideal determines every finite coefficient. -/
+theorem effective_bank_unique (p : TerminalDenseAggregate.Packet K Q) (W W' : V)
+    (hW : TerminalDenseAggregate.Authentic D hs hq p W)
+    (hW' : TerminalDenseAggregate.Authentic D hs hq p W')
+    (he : ∀ r : P, 0 ≤ W (.inl r)) (he' : ∀ r : P, 0 ≤ W' (.inl r)) : W = W' := by
+  have hI : idealOf W = idealOf W' := by
+    ext x
+    change x ∈ (idealOf W).restrictScalars A ↔ x ∈ (idealOf W').restrictScalars A
+    rw [← hW.span,← hW'.span]
+  have ord_le (T U : V) (h : idealOf T = idealOf U) (r : P) :
+      (roundedOrbitExponents U r : ℤ) ≤ (roundedOrbitExponents T r : ℤ) := by
+    obtain ⟨x,hx,hn,hOrd⟩ := effectiveAffineIdeal_attains_order (roundedOrbitExponents T) r
+    have hx' : x ∈ idealOf U := h ▸ hx
+    exact (((effectiveAffineIdeal_mem_iff_orders _ _).mp hx').resolve_left hn r).trans_eq hOrd
+  ext i
+  cases i with
+  | inl r =>
+    have H := le_antisymm (ord_le W' W hI.symm r) (ord_le W W' hI r)
+    change ((W (.inl r)).toNat : ℤ) = ((W' (.inl r)).toNat : ℤ) at H
+    simpa only [Int.toNat_of_nonneg (he r),Int.toNat_of_nonneg (he' r)] using H
+  | inr j => exact (hW.sheets j).symm.trans (hW'.sheets j)
+
+omit [DecidableEq K] in
+theorem rounded_bank_unique (p : TerminalDenseAggregate.Packet K Q) (W W' : V)
+    (hW : RoundedBank D hs hq p W) (hW' : RoundedBank D hs hq p W') : W = W' :=
+  effective_bank_unique D hs hq p W W' hW.auth hW'.auth hW.uniform.choose_spec.2.2.1
+    hW'.uniform.choose_spec.2.2.1
+
 set_option maxHeartbeats 1600000 in
 theorem seal_of_adapted (hn : 1 < Q) (f : DenseMaskRow K s) (hf : φ f = F)
     (t : F.roots.toFinset) (U E : V) (h : Lˣ)
@@ -196,8 +234,9 @@ theorem seal_owner_exact (hn : 1 < Q) (f : DenseMaskRow K s) (hf : φ f = F)
     ∃ cell, sealOwner F f D.zeta d t.val w data = some cell ∧
       ∃ (W : V) (h : Lˣ), runPostFirstNormStep D hs hq tp hp t row = some (W,h) ∧
         read data.2.1.den ≠ 0 ∧ read data.2.1.num = (h : L)*read data.2.1.den ∧
-        U = lam W + divisor h ∧ BankExact D hs hq f t U W h w data cell := by
-  obtain ⟨_,_,W,h,hStep,_,⟨E,hE,had⟩,hSigned,_,hB,hRaw,hPivot,hSpan⟩ := hData
+        U = lam W + divisor h ∧ BankExact D hs hq f t U W h w data cell ∧
+        PostFirstUniform W ∧ TerminalRoundedDenominator.NoInertSupport D W := by
+  obtain ⟨_,_,W,h,hStep,_,⟨E,hE,had⟩,hSigned,hUniform,hB,hRaw,hPivot,hSpan⟩ := hData
   have hCol := colength_of_issued D hs hq tp f hf U W row source auth data.2.1 h hB hRaw
     data.2.2.2.1 hPivot hSpan
   obtain ⟨cell,hCell,hExact⟩ := seal_of_adapted D hs hq hn f hf t U E h hE had w data hSpan hCol
@@ -207,7 +246,9 @@ theorem seal_owner_exact (hn : 1 < Q) (f : DenseMaskRow K s) (hf : φ f = F)
     obtain ⟨x,_,e⟩ := Option.map_eq_some_iff.mp hStep
     obtain ⟨hW,hx⟩ := Prod.mk.inj e
     simpa only [hx] using hW.symm
-  exact ⟨cell,hCell,W,h,hStep,hB,hRaw,hSigned,hW.symm ▸ hExact⟩
+  have hNo := TerminalRoundedDenominator.lift_noInert D hs hq t.val
+    ((mem_roots D.monic.ne_zero).mp (Multiset.mem_toFinset.mp t.property)) U W h hW hSigned
+  exact ⟨cell,hCell,W,h,hStep,hB,hRaw,hSigned,hW.symm ▸ hExact,hUniform,hNo⟩
 
 /-- Literal source projection at the cap: the aggregate input uses
 the exact same bank and signed sheets as the marked finish. -/
@@ -291,8 +332,10 @@ theorem run_of_observed {U : ↑F.roots.toFinset → SplitCoverDivisor F (n+1)}
                 (data i) cell := by
         have hLabel : owner i = (e.symm i).val := by simpa only [Equiv.apply_symm_apply] using he (e.symm i)
         rw [hLabel]
-        exact seal_owner_exact D hs hq tp hp hn f hf (e.symm i) (U (e.symm i)) (row (e.symm i)) (source i)
-          (auth i) w v (data i) (hOwners i).2
+        obtain ⟨cell,hCell,W,h,hStep,hDen,hRaw,hSigned,hBank,_,_⟩ :=
+          seal_owner_exact D hs hq tp hp hn f hf (e.symm i) (U (e.symm i)) (row (e.symm i)) (source i)
+            (auth i) w v (data i) (hOwners i).2
+        exact ⟨cell,hCell,W,h,hStep,hDen,hRaw,hSigned,hBank⟩
       classical
       choose cells hCells hBank using each
       exact ⟨_,(route _ hEarlier).trans (dispatch_continued_exact F f D.zeta d level cap owner source

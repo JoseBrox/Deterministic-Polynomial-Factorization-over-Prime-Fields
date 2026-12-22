@@ -16,7 +16,7 @@ namespace PrimeFieldFactorization.RiemannRoch.MountedLiveCapF7
 open FirstMarkPositiveF7 FirstAlternateF7
 open StreamingPivotBankF7 (fRows)
 open MountedOwnerLoop
-open MountedOwnerSeal (aggregatePacket)
+open MountedOwnerSeal (aggregatePacket RoundedBank)
 open MountedOwnerLive (LiveAt)
 
 local instance mountedLiveCapF7Prime : Fact (Nat.Prime 7) := ⟨by decide⟩
@@ -34,13 +34,13 @@ so the cap retains that bank and its honest one-mark certificate. -/
 theorem sourced_owner_at_cap :
     ∃ (banks : Banks k 2 4 1) (W : V),
       resume capChart 0 banks = some (.inr banks) ∧ (banks 0).2.selected = 0 ∧
-      TerminalDenseAggregate.Authentic D hsep h3 (aggregatePacket (banks 0).2) W ∧
+      RoundedBank D hsep h3 (aggregatePacket (banks 0).2) W ∧
       LiveAt D (terminalInfinitySeed D) 1 W := by
-  obtain ⟨input,_,_,x,data,cell,old,W,hRecv,hSeal,hStep,hBank,hLive⟩ :=
+  obtain ⟨input,_,_,x,data,cell,old,W,hRecv,hSeal,hStep,hBank,hU,hNo,hLive⟩ :=
     MountedFirstLiveF7.sourced_first_owner_live
   let b : Banks k 2 4 1 := fun _ => ⟨_,cell.2⟩
   obtain ⟨_,_,_,_,hMark,_,_,_,_,_,hAuth⟩ := hBank
-  exact ⟨b,W,MountedOwnerLoop.at_cap capChart b,hMark,hAuth,hLive⟩
+  exact ⟨b,W,MountedOwnerLoop.at_cap capChart b,hMark,⟨hAuth,hU,hNo⟩,hLive⟩
 
 /-- A genuine blocked first admission remains absence for every
 length of suffix, rather than a terminal bank or an early factor. -/

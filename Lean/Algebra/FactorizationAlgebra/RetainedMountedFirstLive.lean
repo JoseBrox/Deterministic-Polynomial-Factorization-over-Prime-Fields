@@ -15,7 +15,7 @@ namespace PrimeFieldFactorization.RiemannRoch.MountedFirstLive
 noncomputable section
 
 open MountedOwnerLoop (Banks Chart sealBatch prepareFirst first)
-open MountedOwnerSeal (aggregatePacket shift sealOwner BankExact)
+open MountedOwnerSeal (aggregatePacket shift sealOwner BankExact RoundedBank)
 open MountedOwnerTraverse (traverse_exact)
 open MountedOwnerLive (Live live_sum_edge initial_live)
 open MountedFirstShared (Received OwnerExact receiveSelected)
@@ -59,7 +59,8 @@ theorem seal_received (port : RetainedScalarRootPort K Q) (tp : Fin m → K)
       sealOwner F f D.zeta d t.val w data = some cell ∧
       runFirstMarkPostNorm D hs hq port tp hprod hp t = some (old,W) ∧
       init t = λ₀ W + divisor old.unit ∧ PostFirstUniform W ∧
-      BankExact D hs hq f t (init t) W old.unit w data cell := by
+      BankExact D hs hq f t (init t) W old.unit w data cell ∧
+      TerminalRoundedDenominator.NoInertSupport D W := by
   obtain ⟨_,_,old,W,E,hStep,_,_,_,_,hE,had,hSigned,hUniform,hb,he,hPiv,hSpan⟩ := hData
   have hPre : MountedFirstSolve.runPre hn f D.zeta t.val input data.2.1 (shift n d) = some data.2.2 := by
     unfold receiveSelected at hr
@@ -87,7 +88,9 @@ theorem seal_received (port : RetainedScalarRootPort K Q) (tp : Fin m → K)
     obtain ⟨other,_,H⟩ := Option.map_eq_some_iff.mp hStep
     obtain ⟨ho,hw⟩ := Prod.mk.inj H
     simpa only [ho,firstMarkReferenceRound] using hw.symm
-  exact ⟨cell,old,W,hCell,hStep,hSigned,hUniform,hW.symm ▸ hExact⟩
+  have hNo := TerminalRoundedDenominator.lift_noInert D hs hq t.val
+    (firstMarkReferenceRoot D t) (init t) W old.unit hW hSigned
+  exact ⟨cell,old,W,hCell,hStep,hSigned,hUniform,hW.symm ▸ hExact,hNo⟩
 
 set_option maxHeartbeats 3500000 in
 /-- Initialize the actual fixed-field loop after the first ramified
@@ -103,7 +106,7 @@ theorem first_live [Fact (Nat.Prime (n+1))] (port : RetainedScalarRootPort K Q)
     (out : Banks K n s a)
     (hOut : first (Chart.mk F f D.zeta d D.alpha owner start port hn) = some (.inr out)) :
     ∃ (W : Fin a → V) (old : Fin a → FirstMarkRootedN4Result K L n a),
-      (∀ i, TerminalDenseAggregate.Authentic D hs hq (aggregatePacket (out i).2) (W i) ∧
+      (∀ i, RoundedBank D hs hq (aggregatePacket (out i).2) (W i) ∧
         runFirstMarkPostNorm D hs hq port owner hprod hp (e.symm i) = some (old i,W i) ∧
         init (e.symm i) = λ₀ (W i) + divisor (old i).unit ∧ PostFirstUniform (W i)) ∧
       Live D 1 (∑ i, W i) := by
@@ -149,19 +152,19 @@ theorem first_live [Fact (Nat.Prime (n+1))] (port : RetainedScalarRootPort K Q)
     have H : b = out := Sum.inr.inj hEq
     subst b
     have each (i : Fin a) : ∃ (W : V) (old : FirstMarkRootedN4Result K L n a),
-        TerminalDenseAggregate.Authentic D hs hq (aggregatePacket (out i).2) W ∧
+        RoundedBank D hs hq (aggregatePacket (out i).2) W ∧
         runFirstMarkPostNorm D hs hq port owner hprod hp (e.symm i) = some (old,W) ∧
         init (e.symm i) = λ₀ W + divisor old.unit ∧ PostFirstUniform W := by
       have hr := hRecv i
       rw [label i] at hr
-      obtain ⟨cell,old,W,hCell,hStep,hSigned,hU,hBank⟩ :=
+      obtain ⟨cell,old,W,hCell,hStep,hSigned,hU,hBank,hNo⟩ :=
         seal_received D hs hq port owner hprod hp hn f hf (e.symm i) (inputs i)
           w v (data i) hr (hOwners i)
       have hB := (traverse_exact _ out).mp hBanks i
       rw [show ctx.owner i = (e.symm i).val from label i,hCell] at hB
       have hProj := Option.some.inj hB
-      exact ⟨W,old,(congrArg (fun (b : Σ w, FinishedFieldHandoff.Finished K Q w s) => aggregatePacket b.2)
-        hProj) ▸ hBank.2.2.2.2.2.2.2.2.2.2,hStep,hSigned,hU⟩
+      exact ⟨W,old,⟨(congrArg (fun (b : Σ w, FinishedFieldHandoff.Finished K Q w s) => aggregatePacket b.2)
+        hProj) ▸ hBank.2.2.2.2.2.2.2.2.2.2,hU,hNo⟩,hStep,hSigned,hU⟩
     classical
     choose W old hW hStep hSigned hU using each
     have hSum : (∑ t : Rts, init t) = ∑ i : Fin a, init (e.symm i) :=

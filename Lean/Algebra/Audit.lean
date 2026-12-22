@@ -1,4 +1,5 @@
 import FactorizationAlgebra
+import RetainedFixedPairPrincipalF7
 import RetainedFiniteExtensionNormF7
 import FactorizationAlgebra.RetainedMountedLiveCapF7
 import RetainedPolynomialNormFormF7
@@ -8469,3 +8470,20 @@ end
 #print axioms FiniteExtensionNormF7.actual_rows
 #print axioms FiniteExtensionNormF7.actual_equations
 #print axioms FiniteExtensionNormF7.actual_quotient_norm
+
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedOwnerSeal.RoundedBank
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedOwnerSeal.effective_bank_unique
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedOwnerSeal.rounded_bank_unique
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedLiveCap.framesAlong_of_exists
+#print axioms PrimeFieldFactorization.RiemannRoch.FixedPairPrincipal.infinityLattice
+#print axioms PrimeFieldFactorization.RiemannRoch.FixedPairPrincipal.lambda_mem_lattice
+#print axioms PrimeFieldFactorization.RiemannRoch.FixedPairPrincipal.iterate_lambda_eq_zero
+#print axioms PrimeFieldFactorization.RiemannRoch.FixedPairPrincipal.relationMap
+#print axioms PrimeFieldFactorization.RiemannRoch.FixedPairPrincipal.relations
+#print axioms PrimeFieldFactorization.RiemannRoch.FixedPairPrincipal.PairClass
+#print axioms PrimeFieldFactorization.RiemannRoch.FixedPairPrincipal.mem_relations_iff
+#print axioms PrimeFieldFactorization.RiemannRoch.FixedPairPrincipal.zero_second_relation
+#print axioms PrimeFieldFactorization.RiemannRoch.FixedPairPrincipal.fixedPair_principal
+#print axioms PrimeFieldFactorization.FixedPairPrincipalF7.W_nonzero
+#print axioms PrimeFieldFactorization.FixedPairPrincipalF7.valid_level_two
+#print axioms PrimeFieldFactorization.FixedPairPrincipalF7.same_pair_actual_principal

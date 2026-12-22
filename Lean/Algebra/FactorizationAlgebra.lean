@@ -385,3 +385,4 @@ public import FactorizationAlgebra.RetainedMountedFirstLive
 public import FactorizationAlgebra.RetainedPolynomialNormForm
 public import FactorizationAlgebra.RetainedMountedLiveCap
 public import FactorizationAlgebra.RetainedFiniteExtensionNorm
+public import FactorizationAlgebra.RetainedFixedPairPrincipal
