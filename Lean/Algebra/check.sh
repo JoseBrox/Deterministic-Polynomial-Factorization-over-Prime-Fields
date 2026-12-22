@@ -64,6 +64,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicHigherDeri
 # Kernel check of physical Frobenius stride extraction, exact F2 parser, unopened regular output, and skip/append.
 lake build +FactorizationAlgebra.PublicHigherStride
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicHigherStrideKernelFixture.olean PublicHigherStrideKernelFixture.lean
+# Kernel check of physical padded derivative output on the regular branch, raw F2/F7 cases, and literal counter wrap.
+lake build +FactorizationAlgebra.PublicHigherDerivativeRows
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicHigherDerivativeRowsKernelFixture.olean PublicHigherDerivativeRowsKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true HermitePreparedSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkNormColumnsSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkInfinitySmoke.lean
