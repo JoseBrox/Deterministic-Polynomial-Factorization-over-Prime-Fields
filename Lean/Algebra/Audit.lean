@@ -425,6 +425,7 @@ import FactorizationAlgebra.GuardedPrimaryDescendantF11
 import RetainedDenseRefreshModF7
 import RetainedDenseOrbitTargetF7
 import RetainedDenseOrbitRestartF7
+import FactorizationAlgebra.RetainedDenseN4CentralF7
 import FactorizationAlgebra.RetainedDenseN4WrapF7
 import RetainedDenseRefreshFinalF7
 import RetainedDenseRefreshMarkedF7
@@ -7842,3 +7843,22 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.DenseOrbitTarget.target_of_adapted
 #print axioms PrimeFieldFactorization.RiemannRoch.DenseOrbitTarget.issued_target
 #print axioms PrimeFieldFactorization.RiemannRoch.DenseOrbitTargetF7.issued_normalized_target
+
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4Central.complement
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4Central.denominatorProduct
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4Central.clear
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4Central.scalarRows
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4Central.rows_embed
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4Central.scalarRows_read
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4Central.complement_read
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4Central.denominatorProduct_read
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4Central.denominator_rows
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4Central.denominator_scalar
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4Central.complement_field
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4Central.norm_read
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4Central.clear_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4Central.runRefresh
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4Central.runRefresh_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4CentralF7.firstCentralF7
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4CentralF7.actual_first_central
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4CentralF7.tiny_central
