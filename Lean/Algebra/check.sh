@@ -115,6 +115,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicQuotientLo
 # Kernel check of the authored CR split and original cleanup with resident quotient unchanged before the write.
 lake build +FactorizationAlgebra.PublicRecordedCut
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicRecordedCutKernelFixture.olean PublicRecordedCutKernelFixture.lean
+# Kernel check of exact finite resident quotient completion from the unchanged charged cancellation clock.
+lake build +FactorizationAlgebra.PublicQuotientComplete
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicQuotientCompleteKernelFixture.olean PublicQuotientCompleteKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true HermitePreparedSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkNormColumnsSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkInfinitySmoke.lean
