@@ -561,6 +561,8 @@ lake build +FactorizationAlgebra.MountedToomFlatPortShallowPrefix
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatPortShallowPrefixSmoke.olean MountedToomFlatPortShallowPrefixSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatPortRootReturn
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatPortRootReturnSmoke.olean MountedToomFlatPortRootReturnSmoke.lean
+lake build +FactorizationAlgebra.MountedToomAmbientRootEntry
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomAmbientRootEntrySmoke.olean MountedToomAmbientRootEntrySmoke.lean
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatActiveNonleafPopBitsSmoke.olean MountedToomFlatActiveNonleafPopBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatMixedParentReturnBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatMixedParentReturnBitsSmoke.olean MountedToomFlatMixedParentReturnBitsSmoke.lean

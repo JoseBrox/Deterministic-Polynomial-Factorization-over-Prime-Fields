@@ -1,0 +1,406 @@
+import FactorizationAlgebra.MountedToomFlatChildPrepBits
+import FactorizationAlgebra.MountedToomFlatBaseSixBits
+
+namespace PrimeFieldTapeLedger.ReducedAddTape
+
+/-- Static binding of the existing finite role bank into caller
+positions. The decoder is a wire selector, never a tape scan. -/
+structure ToomAmbientWires (k : Nat) (Lane : Type) where
+  wire : ToomGlobalRole k ↪ Lane
+  role : Lane → Option (ToomGlobalRole k)
+  selected : ∀ i, role (wire i)=some i
+  exactRole : ∀ {j i}, role j=some i → j=wire i
+
+theorem ToomAmbientWires.outside {k : Nat} {Lane : Type} (b : ToomAmbientWires k Lane) {j : Lane}
+    (N : ∀ i, j≠b.wire i) : b.role j=none := by
+  cases E : b.role j with
+  | none => rfl
+  | some i => exact False.elim (N i (b.exactRole E))
+
+inductive ToomAmbientRootPhase (k : Nat) where
+  | enter
+  | cutoff (p : FlatCutoffBitPhase (toomRecursiveCutoff k))
+  | base
+  | left (p : FlatRawLeftPhase k)
+  | tail (p : FlatRawTailPhase)
+  | fan
+
+structure ToomAmbientRootState (k : Nat) (Lane : Type) where
+  phase : ToomAmbientRootPhase k
+  layout : ToomRoleLayout k
+  bank : Lane → BaseBitPair
+  stack : ToomContinuationLane k → ContinuationBitTape
+  depth : Unit → ContinuationBitTape
+
+abbrev ToomRootEntryLocal (k : Nat) := ToomAmbientRootState k (ToomGlobalRole k)
+
+def toomRootEntryCutoff {k : Nat} (s : FlatCutoffBitState k (toomRecursiveCutoff k)) : ToomRootEntryLocal k :=
+  ⟨.cutoff s.phase,s.layout,s.bank,s.stack,s.depth⟩
+
+def toomRootEntryLeft {k : Nat} (s : FlatRawLeftBitState k) : ToomRootEntryLocal k :=
+  ⟨.left s.phase,s.layout,s.bank,s.stack,s.depth⟩
+
+def toomRootEntryTail {k : Nat} (s : FlatRawTailBitState k) : ToomRootEntryLocal k :=
+  ⟨.tail s.phase,s.layout,s.bank,s.stack,s.depth⟩
+
+/-- The only new local operations are paid control gates. Movement
+and writes are the original physical cutoff and raw-width ticks.
+The two stops name the existing base seed and nonleaf fan entry. -/
+def toomRootEntryLocalTick {k : Nat} (hk : 0<k) (s : ToomRootEntryLocal k) :
+    ToomRootEntryLocal k × List Bool :=
+  match s.phase with
+  | .enter => ({s with phase:=.cutoff (.scan ⟨0,by omega⟩)},[])
+  | .cutoff (.issued true) => ({s with phase:=.base},[])
+  | .cutoff (.issued false) => ({s with phase:=.left (.left ⟨0,hk⟩)},[])
+  | .cutoff p =>
+    let t := flatCutoffBitTick true ⟨p,s.layout,s.bank,s.stack,s.depth⟩
+    (toomRootEntryCutoff t.1,t.2)
+  | .left .right => ({s with phase:=.tail .right},[])
+  | .left p =>
+    let t := flatRawLeftBitTick ⟨p,s.layout,s.bank,s.stack,s.depth⟩
+    (toomRootEntryLeft t.1,t.2)
+  | .tail .fan => ({s with phase:=.fan},[])
+  | .tail p =>
+    let t := flatRawTailBitTick true ⟨p,s.layout,s.bank,s.stack,s.depth⟩
+    (toomRootEntryTail t.1,t.2)
+  | .base | .fan => (s,[])
+
+/-- Reinterpret the same pair cursors at role indices, without
+copying or allocating work tape. -/
+def toomAmbientRootRead {k : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (s : ToomAmbientRootState k Lane) : ToomRootEntryLocal k :=
+  ⟨s.phase,s.layout,fun i => s.bank (b.wire i),s.stack,s.depth⟩
+
+private def toomAmbientRootWrite {k : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (s : ToomAmbientRootState k Lane) (t : ToomRootEntryLocal k) : ToomAmbientRootState k Lane :=
+  ⟨t.phase,t.layout,fun j => match b.role j with | some i => t.bank i | none => s.bank j,t.stack,t.depth⟩
+
+private theorem toomAmbientReadWrite {k : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (s : ToomAmbientRootState k Lane) (t : ToomRootEntryLocal k) :
+    toomAmbientRootRead b (toomAmbientRootWrite b s t)=t := by
+  cases t
+  simp only [toomAmbientRootRead,toomAmbientRootWrite,b.selected]
+
+def toomAmbientRootTick {k : Nat} {Lane : Type} (hk : 0<k) (b : ToomAmbientWires k Lane)
+    (s : ToomAmbientRootState k Lane) : ToomAmbientRootState k Lane × List Bool :=
+  let v := toomRootEntryLocalTick hk (toomAmbientRootRead b s)
+  (toomAmbientRootWrite b s v.1,v.2)
+
+theorem toomAmbientRootSim {k : Nat} {Lane : Type} (hk : 0<k) (b : ToomAmbientWires k Lane)
+    (n : Nat) (s : ToomAmbientRootState k Lane) :
+    let t := execute (toomAmbientRootTick hk b) n s
+    (toomAmbientRootRead b t.1,t.2)=execute (toomRootEntryLocalTick hk) n (toomAmbientRootRead b s) := by
+  induction n generalizing s with
+  | zero => rfl
+  | succ n ih =>
+    have E := ih (toomAmbientRootTick hk b s).1
+    dsimp only at E
+    have H : toomAmbientRootRead b (toomAmbientRootTick hk b s).1=
+        (toomRootEntryLocalTick hk (toomAmbientRootRead b s)).1 := toomAmbientReadWrite b s _
+    rw [H] at E
+    have X := congrArg Prod.fst E
+    have Y := congrArg Prod.snd E
+    rw [execute.eq_2,execute.eq_2]
+    exact Prod.ext X (congrArg (List.append (toomAmbientRootTick hk b s).2) Y)
+
+theorem toomAmbientRootOther {k : Nat} {Lane : Type} (hk : 0<k) (b : ToomAmbientWires k Lane)
+    (n : Nat) (s : ToomAmbientRootState k Lane) (j : Lane) (N : ∀ i, j≠b.wire i) :
+    (execute (toomAmbientRootTick hk b) n s).1.bank j=s.bank j := by
+  induction n generalizing s with
+  | zero => rfl
+  | succ n ih =>
+    exact (ih (toomAmbientRootTick hk b s).1).trans
+      (by simp only [toomAmbientRootTick,toomAmbientRootWrite,b.outside N])
+
+private theorem toomAmbientRootTransport {k : Nat} {Lane : Type} (hk : 0<k) (b : ToomAmbientWires k Lane)
+    {s : ToomAmbientRootState k Lane} {t : ToomRootEntryLocal k} {cap : Nat}
+    (Run : ChargedSegment (toomRootEntryLocalTick hk) (toomAmbientRootRead b s) t [] cap) :
+    ∃ out, ChargedSegment (toomAmbientRootTick hk b) s out [] cap ∧ toomAmbientRootRead b out=t ∧
+      (∀ j, (∀ i, j≠b.wire i) → out.bank j=s.bank j) := by
+  obtain ⟨n,C,E⟩ := Run
+  let run := execute (toomAmbientRootTick hk b) n s
+  have H := toomAmbientRootSim hk b n s
+  change (toomAmbientRootRead b run.1,run.2)=_ at H
+  rw [E] at H
+  have Q : run.2=[] := congrArg Prod.snd H
+  exact ⟨run.1,⟨n,C,Prod.ext rfl Q⟩,congrArg Prod.fst H,
+    toomAmbientRootOther hk b n s⟩
+
+private def rootCutoffDone {k : Nat} (s : FlatCutoffBitState k (toomRecursiveCutoff k)) : Bool :=
+  match s.phase with | .issued _ => true | _ => false
+
+private def rootCutoffExit {k : Nat} (hk : 0<k) (s : FlatCutoffBitState k (toomRecursiveCutoff k)) :
+    ToomRootEntryLocal k :=
+  match s.phase with
+  | .issued true => ⟨.base,s.layout,s.bank,s.stack,s.depth⟩
+  | .issued false => ⟨.left (.left ⟨0,hk⟩),s.layout,s.bank,s.stack,s.depth⟩
+  | _ => toomRootEntryCutoff s
+
+private theorem rootCutoffRoute {k : Nat} (hk : 0<k)
+    {s t : FlatCutoffBitState k (toomRecursiveCutoff k)} {n : Nat} {base : Bool}
+    (Run : execute (flatCutoffBitTick true) n s=(t,[])) (H : t.phase=.issued base) :
+    ChargedSegment (toomRootEntryLocalTick hk) (toomRootEntryCutoff s) (rootCutoffExit hk t) [] (n+1) := by
+  refine toomChargedRoute (flatCutoffBitTick true) (toomRootEntryLocalTick hk) rootCutoffDone
+    toomRootEntryCutoff (rootCutoffExit hk) ?_ ?_ ?_ Run ?_
+  · rintro ⟨p,a,b,z,d⟩ C
+    cases p <;> first | contradiction | rfl
+  · rintro ⟨p,a,b,z,d⟩ C
+    cases p <;> first | contradiction | rfl
+  · rintro ⟨p,a,b,z,d⟩ C
+    cases p <;> first | contradiction | (rename_i flag; cases flag <;> rfl)
+  · simp only [rootCutoffDone,H]
+
+private def rootLeftDone {k : Nat} (s : FlatRawLeftBitState k) : Bool :=
+  match s.phase with | .right => true | _ => false
+
+private def rootLeftExit {k : Nat} (s : FlatRawLeftBitState k) : ToomRootEntryLocal k :=
+  ⟨.tail .right,s.layout,s.bank,s.stack,s.depth⟩
+
+private theorem rootLeftIdle {k : Nat} (s : FlatRawLeftBitState k) (H : rootLeftDone s=true) :
+    flatRawLeftBitTick s=(s,[]) := by
+  rcases s with ⟨p,a,bank,stack,depth⟩
+  cases p <;> try contradiction
+  have B : (fun j => if j=flatCutoffSource a then bank j else if j=flatRawLimbRole a then bank j else
+      if j=flatRawExtentRole a then bank j else bank j)=bank := by
+    funext j
+    repeat' first | (split; next h => rw [h]) | rfl
+  change ((⟨.right,a,(fun j => if j=flatCutoffSource a then bank j else if j=flatRawLimbRole a then bank j else
+    if j=flatRawExtentRole a then bank j else bank j),stack,depth⟩ : FlatRawLeftBitState k),[]) =
+    (⟨.right,a,bank,stack,depth⟩,[])
+  rw [B]
+
+private theorem rootLeftRoute {k : Nat} (hk : 0<k) {s t : FlatRawLeftBitState k} {n : Nat}
+    (Run : execute flatRawLeftBitTick n s=(t,[])) (H : t.phase=.right) :
+    ChargedSegment (toomRootEntryLocalTick hk) (toomRootEntryLeft s) (rootLeftExit t) [] (n+1) := by
+  refine toomChargedRoute flatRawLeftBitTick (toomRootEntryLocalTick hk) rootLeftDone toomRootEntryLeft
+    rootLeftExit rootLeftIdle ?_ ?_ Run ?_
+  · rintro ⟨p,a,b,z,d⟩ C
+    cases p <;> first | contradiction | rfl
+  · rintro ⟨p,a,b,z,d⟩ C
+    cases p <;> first | contradiction | rfl
+  · simp only [rootLeftDone,H]
+
+private def rootTailDone {k : Nat} (s : FlatRawTailBitState k) : Bool :=
+  match s.phase with | .fan => true | _ => false
+
+private def rootTailExit {k : Nat} (s : FlatRawTailBitState k) : ToomRootEntryLocal k :=
+  ⟨.fan,s.layout,s.bank,s.stack,s.depth⟩
+
+private theorem rootTailIdle {k : Nat} (s : FlatRawTailBitState k) (H : rootTailDone s=true) :
+    flatRawTailBitTick true s=(s,[]) := by
+  rcases s with ⟨p,a,bank,stack,depth⟩
+  cases p <;> try contradiction
+  let sel := flatRawWidthSelect a
+  have B : (fun j => if j=sel 0 then bank j else if j=sel 1 then bank j else
+      if j=sel 2 then bank j else if j=sel 3 then bank j else bank j)=bank := by
+    funext j
+    repeat' first | (split; next h => rw [h]) | rfl
+  change ((⟨.fan,a,(fun j => if j=sel 0 then bank j else if j=sel 1 then bank j else
+    if j=sel 2 then bank j else if j=sel 3 then bank j else bank j),stack,depth⟩ : FlatRawTailBitState k),[]) =
+    (⟨.fan,a,bank,stack,depth⟩,[])
+  rw [B]
+
+private theorem rootTailRoute {k : Nat} (hk : 0<k) {s t : FlatRawTailBitState k} {n : Nat}
+    (Run : execute (flatRawTailBitTick true) n s=(t,[])) (H : t.phase=.fan) :
+    ChargedSegment (toomRootEntryLocalTick hk) (toomRootEntryTail s) (rootTailExit t) [] (n+1) := by
+  refine toomChargedRoute (flatRawTailBitTick true) (toomRootEntryLocalTick hk) rootTailDone toomRootEntryTail
+    rootTailExit rootTailIdle ?_ ?_ Run ?_
+  · rintro ⟨p,a,b,z,d⟩ C
+    cases p <;> first | contradiction | rfl
+  · rintro ⟨p,a,b,z,d⟩ C
+    cases p <;> first | contradiction | rfl
+  · simp only [rootTailDone,H]
+
+structure ToomAmbientRootInput {k : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (s : ToomAmbientRootState k Lane) (x y : List Bool) : Prop where
+  phase : s.phase=.enter
+  left : WordBitView (s.bank (b.wire (s.layout (.inl 0)))) ⟨[],x⟩
+  right : WordBitView (s.bank (b.wire (s.layout (.inl 1)))) ⟨[],y⟩
+  product : WordBitView (s.bank (b.wire (s.layout (.inl 2)))) ⟨[],[]⟩
+  loans : ∀ j, WordBitView (s.bank (b.wire (s.layout (.inr j)))) ⟨[],[]⟩
+  stack : ContinuationBitView (toomContinuationCodec k) s.stack []
+  depth : ContinuationBitView toomDepthBitCodec s.depth []
+
+private def rootEntryHold {k : Nat} (a : ToomRoleLayout k) (y : List Bool) : ToomCutoffHold Unit k :=
+  ⟨((),toomRoleBlankLoans k),⟨[],y⟩,⟨[],[]⟩,a,[]⟩
+
+private theorem rootEntryWords {k : Nat} {Lane : Type} {b : ToomAmbientWires k Lane}
+    {s : ToomAmbientRootState k Lane} {x y : List Bool} (I : ToomAmbientRootInput b s x y) :
+    ∀ j, WordBitView ((toomAmbientRootRead b s).bank j) (flatCutoffWords (rootEntryHold s.layout y) ⟨[],x⟩ j) := by
+  intro j
+  let r := s.layout.symm j
+  have E : j=s.layout r := (s.layout.apply_symm_apply j).symm
+  rw [E]
+  cases r with
+  | inl i =>
+    simp only [toomAmbientRootRead,flatCutoffWords,rootEntryHold,routeToomPhysical,Equiv.symm_apply_apply,Sum.elim_inl]
+    fin_cases i
+    · exact I.left
+    · exact I.right
+    · exact I.product
+  | inr i =>
+    simp only [toomAmbientRootRead,flatCutoffWords,rootEntryHold,routeToomPhysical,Equiv.symm_apply_apply,Sum.elim_inr]
+    exact I.loans i
+
+private theorem rootEntryCutoffRun {k : Nat} {Lane : Type}
+    (hk : 0<k) {b : ToomAmbientWires k Lane}
+    {s : ToomAmbientRootState k Lane} {x y : List Bool} (I : ToomAmbientRootInput b s x y) :
+    let h := rootEntryHold s.layout y
+    let base := decide (x.length≤toomRecursiveCutoff k)
+    ∃ cut : FlatCutoffBitState k (toomRecursiveCutoff k),
+      ChargedSegment (toomRootEntryLocalTick hk) (toomAmbientRootRead b s) (rootCutoffExit hk cut) []
+        (4*min x.length (toomRecursiveCutoff k)+7) ∧
+      cut.phase=.issued base ∧ cut.layout=s.layout ∧ cut.stack=s.stack ∧ cut.depth=s.depth ∧
+      (∀ j, WordBitView (cut.bank j) (flatCutoffWords h ⟨[],x⟩ j)) ∧
+      (∀ j, j≠flatCutoffSource s.layout → cut.bank j=s.bank (b.wire j)) := by
+  intro h base
+  let t := toomAmbientRootRead b s
+  let start : FlatCutoffBitState k (toomRecursiveCutoff k) := flatCutoffBitStart s.layout t.bank s.stack s.depth
+  obtain ⟨_,n,cut,Cap,Run,Br,Keep,W,_,_⟩ :=
+    mountedToomFlatCutoffBits hk h [] x t.bank s.stack s.depth (rootEntryWords I) I.stack I.depth
+  have R := rootCutoffRoute hk Run Br
+  have G : ChargedSegment (toomRootEntryLocalTick hk) t (toomRootEntryCutoff start) [] 1 := by
+    refine ⟨1,Nat.le_refl _,?_⟩
+    simp only [t,toomAmbientRootRead,I.phase,toomRootEntryLocalTick,execute.eq_2,execute.eq_1,List.nil_append]
+    rfl
+  obtain ⟨m,M,E⟩ := G.join R
+  exact ⟨cut,⟨m,by omega,by simpa only [List.nil_append] using E⟩,Br,Keep.layout,
+    Keep.stack,Keep.depth,W,Keep.other⟩
+
+
+def toomAmbientRootBase {k : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (s : ToomAmbientRootState k Lane) : Option (ToomBaseSixState k) :=
+  match s.phase with
+  | .base => some ⟨.seed .left,s.layout,(toomAmbientRootRead b s).bank,s.stack,s.depth⟩
+  | _ => none
+
+def toomAmbientRootFan {k : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (s : ToomAmbientRootState k Lane) : Option (FlatFanBitState k) :=
+  match s.phase with
+  | .fan => some ⟨.scan,s.layout,(toomAmbientRootRead b s).bank,s.stack,s.depth⟩
+  | _ => none
+
+structure ToomAmbientBaseIngress {k : Nat} {Lane : Type} (hk : 0<k) (b : ToomAmbientWires k Lane)
+    (s out : ToomAmbientRootState k Lane) (x y : List Bool) : Prop where
+  physical : ChargedSegment (toomAmbientRootTick hk b) s out [] (4*min x.length (toomRecursiveCutoff k)+7)
+  phase : out.phase=.base
+  layout : out.layout=s.layout
+  stack : out.stack=s.stack
+  depth : out.depth=s.depth
+  left : WordBitView (out.bank (b.wire (s.layout (.inl 0)))) ⟨[],x⟩
+  held : ∀ j, j≠flatCutoffSource s.layout → out.bank (b.wire j)=s.bank (b.wire j)
+  other : ∀ j, (∀ i, j≠b.wire i) → out.bank j=s.bank j
+
+set_option maxHeartbeats 1300000 in
+/-- The measured physical left width selects the original seed
+entry. The right operand, output, workspace and caller do not move. -/
+theorem mountedToomAmbientRootBaseIngress {k : Nat} {Lane : Type} (hk : 0<k)
+    {b : ToomAmbientWires k Lane} {s : ToomAmbientRootState k Lane} {x y : List Bool}
+    (I : ToomAmbientRootInput b s x y) (Short : x.length≤toomRecursiveCutoff k) :
+    ∃ out, ToomAmbientBaseIngress hk b s out x y ∧
+      toomAmbientRootBase b out=some ⟨.seed .left,s.layout,(toomAmbientRootRead b out).bank,s.stack,s.depth⟩ := by
+  obtain ⟨cut,A,H,L,S,D,W,K⟩ := rootEntryCutoffRun hk I
+  have B : cut.phase=.issued true := by simpa only [decide_eq_true Short] using H
+  obtain ⟨out,Run,Q,Keep⟩ := toomAmbientRootTransport hk b A
+  have Ph : out.phase=.base := by simpa only [toomAmbientRootRead,rootCutoffExit,B] using congrArg ToomAmbientRootState.phase Q
+  have La : out.layout=s.layout := by simpa only [toomAmbientRootRead,rootCutoffExit,B,L] using congrArg ToomAmbientRootState.layout Q
+  have St : out.stack=s.stack := by simpa only [toomAmbientRootRead,rootCutoffExit,B,S] using congrArg ToomAmbientRootState.stack Q
+  have De : out.depth=s.depth := by simpa only [toomAmbientRootRead,rootCutoffExit,B,D] using congrArg ToomAmbientRootState.depth Q
+  have Wire (j : ToomGlobalRole k) : out.bank (b.wire j)=cut.bank j := by
+    have V := congrArg (fun t : ToomRootEntryLocal k => t.bank j) Q
+    simpa only [toomAmbientRootRead,rootCutoffExit,B] using V
+  refine ⟨out,⟨Run,Ph,La,St,De,?_,fun j N => (Wire j).trans (K j N),Keep⟩,?_⟩
+  · rw [Wire]
+    have V := W (s.layout (.inl 0))
+    simp only [flatCutoffWords,rootEntryHold,routeToomPhysical,Equiv.symm_apply_apply,Sum.elim_inl] at V
+    change WordBitView (cut.bank (s.layout (.inl 0))) ⟨[],x⟩ at V
+    exact V
+  · simp only [toomAmbientRootBase,Ph,La,St,De]
+
+def toomAmbientRootFanBudget (k x y : Nat) : Nat :=
+  4*min x (toomRecursiveCutoff k)+7+(x+2)+(2*(x+2*y+2)+2)
+
+structure ToomAmbientFanIngress {k : Nat} {Lane : Type} (hk : 0<k) (b : ToomAmbientWires k Lane)
+    (s out : ToomAmbientRootState k Lane) (x y : List Bool) (w : Nat) : Prop where
+  physical : ChargedSegment (toomAmbientRootTick hk b) s out [] (toomAmbientRootFanBudget k x.length y.length)
+  phase : out.phase=.fan
+  layout : out.layout=s.layout
+  stack : out.stack=s.stack
+  depth : out.depth=s.depth
+  lo : x.length≤k*w
+  hi : k*w<x.length+k
+  raw : ∀ j, WordBitView (out.bank (b.wire (flatRawWidthSelect s.layout j)))
+    (flatRawWidthWord (rawWidthReady (k := k) x y w) j)
+  held : ∀ j, (∀ i, j≠flatRawWidthSelect s.layout i) → out.bank (b.wire j)=s.bank (b.wire j)
+  other : ∀ j, (∀ i, j≠b.wire i) → out.bank j=s.bank j
+
+set_option maxHeartbeats 1800000 in
+/-- From caller-mounted raw operands and blank loans, run the real
+cutoff and both physical width passes to the original fan's entry.
+The raw pairs and generated limb/extent rulers are rewound there.
+Fan writes and recursive arithmetic are deliberately not counted. -/
+theorem mountedToomAmbientRootFanIngress {k : Nat} {Lane : Type} (hk : 0<k)
+    {b : ToomAmbientWires k Lane} {s : ToomAmbientRootState k Lane} {x y : List Bool}
+    (I : ToomAmbientRootInput b s x y) (Long : toomRecursiveCutoff k<x.length) :
+    ∃ w out, ToomAmbientFanIngress hk b s out x y w ∧
+      toomAmbientRootFan b out=some ⟨.scan,s.layout,(toomAmbientRootRead b out).bank,s.stack,s.depth⟩ := by
+  let h := rootEntryHold s.layout y
+  obtain ⟨cut,A,H,L,St,De,W,K⟩ := rootEntryCutoffRun hk I
+  have Br : cut.phase=.issued false := by simpa only [decide_eq_false (not_le_of_gt Long)] using H
+  have QS : ContinuationBitView (toomContinuationCodec k) cut.stack h.stack := St.symm ▸ I.stack
+  have QD : ContinuationBitView toomDepthBitCodec cut.depth [] := De.symm ▸ I.depth
+  obtain ⟨left,_,_,Enter,_,V,LL,LB,LS,LD⟩ := flatRawLeftBitIngress hk h [] ⟨[],x⟩ cut Br L W QS QD
+  have Left : left=⟨.left ⟨0,hk⟩,cut.layout,cut.bank,cut.stack,cut.depth⟩ := by
+    simpa only [flatRawLeftEnter,Br,Option.some.injEq] using Enter.symm
+  have CutL : rootCutoffExit hk cut=toomRootEntryLeft left := by
+    rw [Left]
+    simp only [rootCutoffExit,Br,toomRootEntryLeft]
+  have V₀ : FlatRawLeftBitView left (toomWidthInput k hk ⟨[],x⟩ ⟨[],y⟩ ⟨[],[]⟩ ⟨[],[]⟩) := V
+  obtain ⟨mid,LRun,_LRef,LV,LK⟩ := flatFreshChildFullLeftCut hk left [] [] (flatFreshChildFixed h) x y V₀
+  have ML : mid.layout=s.layout := LK.layout.trans LL
+  have InY : WordBitView (left.bank (flatRawWidthSelect left.layout 1)) ⟨[],y⟩ := by
+    change WordBitView (left.bank (left.layout (.inl 1))) _
+    rw [LL,LB]
+    have V := W (s.layout (.inl 1))
+    simp only [flatCutoffWords,rootEntryHold,routeToomPhysical,Equiv.symm_apply_apply,Sum.elim_inl] at V
+    change WordBitView (cut.bank (s.layout (.inl 1))) ⟨[],y⟩ at V
+    exact V
+  obtain ⟨w,_,Lo,Hi,_Ref,ti,tail,m,ET,IT,Cap,TRun,TPh,TK,Views,_,_,_⟩ :=
+    mountedToomFlatRawTailBits hk left mid [] [] (fun _ => ⟨[],[]⟩) (flatFreshChildFixed h) x y LV LK InY
+      (by rw [LK.stack]; exact LS) (by rw [LK.depth]; exact LD)
+  have MR : mid.phase=.right := by
+    cases C : mid.phase with
+    | left _ =>
+      simp only [flatRawTailEnter,C] at ET
+      cases ET
+    | right => rfl
+  have Ti : ti=⟨.right,mid.layout,mid.bank,mid.stack,mid.depth⟩ := by
+    simpa only [flatRawTailEnter,MR,Option.some.injEq] using ET.symm
+  have Tie : rootLeftExit mid=toomRootEntryTail ti := by rw [Ti]; rfl
+  have RouteL := rootLeftRoute hk LRun MR
+  have RouteT := rootTailRoute hk TRun TPh
+  rw [CutL] at A
+  rw [Tie] at RouteL
+  obtain ⟨n,Cap',E⟩ := ((A.join RouteL).join RouteT)
+  have Run : ChargedSegment (toomRootEntryLocalTick hk) (toomAmbientRootRead b s) (rootTailExit tail) []
+       (toomAmbientRootFanBudget k x.length y.length) :=
+    ⟨n,by unfold toomAmbientRootFanBudget; omega,by simpa only [List.nil_append] using E⟩
+  obtain ⟨out,R,Q,Other⟩ := toomAmbientRootTransport hk b Run
+  have TL : tail.layout=s.layout := TK.layout.trans (by rw [Ti]; exact ML)
+  have TS : tail.stack=s.stack := TK.stack.trans (by rw [Ti,LK.stack,Left]; exact St)
+  have TD : tail.depth=s.depth := TK.depth.trans (by rw [Ti,LK.depth,Left]; exact De)
+  have Ph : out.phase=.fan := congrArg ToomAmbientRootState.phase Q
+  have La : out.layout=s.layout := (congrArg ToomAmbientRootState.layout Q).trans TL
+  have S : out.stack=s.stack := (congrArg ToomAmbientRootState.stack Q).trans TS
+  have D : out.depth=s.depth := (congrArg ToomAmbientRootState.depth Q).trans TD
+  have Wire (j : ToomGlobalRole k) : out.bank (b.wire j)=tail.bank j := congrArg (fun t : ToomRootEntryLocal k => t.bank j) Q
+  refine ⟨w,out,⟨R,Ph,La,S,D,Lo,Hi,?_,?_,Other⟩,?_⟩
+  · intro j
+    rw [Wire,← TL]
+    exact Views j
+  · intro j N
+    rw [Wire,TK.other j (by rw [Ti,ML]; exact N),IT,
+      LK.other j (by rw [LL]; exact N 0) (by rw [LL]; exact N 2) (by rw [LL]; exact N 3),LB,K j (N 0)]
+  · simp only [toomAmbientRootFan,Ph,La,S,D]
+
+end PrimeFieldTapeLedger.ReducedAddTape
