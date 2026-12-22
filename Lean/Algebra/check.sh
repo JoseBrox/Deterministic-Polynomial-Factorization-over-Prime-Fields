@@ -755,6 +755,7 @@ RetainedLevelDeckOrbitF7
 FactorizationAlgebra/RetainedLevelPairGradedF8
 RetainedLevelSeparatedF8
 FactorizationAlgebra/RetainedLevelPairWindowF7
+RetainedIssuedFixedNormF7
 RetainedOriginCommonZeroFixture
 RetainedPolynomialNormFormF7
 RetainedFiniteExtensionNormF7

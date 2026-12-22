@@ -1,3 +1,4 @@
+import RetainedIssuedFixedNormF7
 import FactorizationAlgebra.RetainedLevelPairWindowF7
 import RetainedLevelSeparatedF8
 import FactorizationAlgebra.RetainedLevelPairGradedF8
@@ -8920,3 +8921,21 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.LevelPairWindow.fixed_window
 #print axioms PrimeFieldFactorization.RiemannRoch.LevelPairWindow.scheduled_receipt
 #print axioms PrimeFieldFactorization.RiemannRoch.LevelPairWindowF7.genuine_f7_level_three
+
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedFixedNorm.cardinal_mod_one
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedFixedNorm.scheduled_deck_commutes
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedFixedNorm.scheduled_lattice_fixed
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedFixedNorm.scheduledNumerator
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedFixedNorm.scheduledNumerator_val
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedFixedNorm.principal_difference
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedFixedNorm.norm_of_fixed_issued_class
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedFixedNormF7.cover_separable
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedFixedNormF7.data
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedFixedNormF7.same_zeta
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedFixedNormF7.originalUnit
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedFixedNormF7.originalNormWord
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedFixedNormF7.word_deck_div
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedFixedNormF7.original_norm
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedFixedNormF7.originalPair
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedFixedNormF7.originalPair_fixed
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedFixedNormF7.actual_marked_descent
