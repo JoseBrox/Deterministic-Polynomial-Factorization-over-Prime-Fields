@@ -359,6 +359,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/FactorizationAlg
 lake build +FactorizationAlgebra.RetainedSignedOuterInfinityMerge
 # Use actual named-sheet differences for the same selected Hermite solver, retaining the issued finite input.
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/FactorizationAlgebra/RetainedSignedOuterInfinityMergeF7.olean FactorizationAlgebra/RetainedSignedOuterInfinityMergeF7.lean
+lake build +FactorizationAlgebra.RetainedSignedOuterDenseHermite
+# Run the unchanged finite Hermite selector directly on the received dense quotient and named sheets.
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/FactorizationAlgebra/RetainedSignedOuterDenseHermiteF7.olean FactorizationAlgebra/RetainedSignedOuterDenseHermiteF7.lean
 lake build +FactorizationAlgebra.MountedToomFlatCutoffBits
 lake env lean -t0 -DwarningAsError=true MountedToomFlatCutoffBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRawLeftBits
