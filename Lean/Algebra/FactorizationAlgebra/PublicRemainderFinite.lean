@@ -103,6 +103,23 @@ private theorem finish_le (p n l k x g N L : Nat) (hn : n≤N) (hl : l≤L)
     PublicRemainderDecision.tailCost PublicRemainderDecision.compareCost
   gcongr
 
+/-- Numeric envelope for the old cancellation prefix and cleanup. Other
+controllers reusing the physical phases need not replay the old driver. -/
+theorem cut_cost_le_span (w x g a b earlier tmp coef L N : Nat)
+    (hx : x≤L) (hg : g≤L) (ha : a≤N) (hb : b≤N) (he : earlier≤L)
+    (ht : tmp≤L) (hc : coef≤w) :
+    cutCost w x g a b earlier tmp coef ≤ cutCost w L L N N L L w :=
+  cut_le w x g a b earlier tmp coef L N hx hg ha hb he ht hc
+
+theorem zero_cost_le_span (p n N L : Nat) (hn : n≤N) :
+    zeroCostTotal p n≤max (zeroCostTotal p N) (finishCost p N L N L L) :=
+  (zero_le p n N hn).trans (Nat.le_max_left _ _)
+
+theorem finish_cost_le_span (p n l k x g N L : Nat) (hn : n≤N) (hl : l≤L)
+    (hk : k≤N) (hx : x≤L) (hg : g≤L) :
+    finishCost p n l k x g≤max (zeroCostTotal p N) (finishCost p N L N L L) :=
+  (finish_le p n l k x g N L hn hl hk hx hg).trans (Nat.le_max_right _ _)
+
 private theorem pseudoLength (low hi gs : List (ZMod p)) (b c : ZMod p) (L : hi.length=gs.length) :
     (secondCoeffs low (hi++[c]) (gs++[b]) b c).length=(low++(hi++[c])).length := by
   simp [secondCoeffs,PublicRemainderCancel.crossCoeffs,L]

@@ -1,4 +1,5 @@
 import FactorizationAlgebra.PublicQuotientLoop
+import FactorizationAlgebra.PublicRemainderFinite
 
 namespace PrimeFieldTapeLedger.ReducedAddTape.PublicRecordedCut
 
@@ -379,18 +380,32 @@ private theorem paddedLength (xs : List (ZMod p)) :
       List.length_nil,ih,Nat.succ_mul]
     omega
 
+/-- Length of the actual padded coefficient bank, including one
+separator per field-width word. -/
+theorem paddedSpan (xs : List (ZMod p)) :
+    (paddedCoefficients xs).length=xs.length*(mountedWidth p+1) := paddedLength xs
+
+/-- A common physical cap for one recorded resident cut. The old
+envelope covers paid arithmetic and classification; the resident
+watch/write and outer resume are charged in addition. -/
+def recordedPassBudget (p records : Nat) : Nat :=
+  let w := mountedWidth p
+  let L := records*(w+1)
+  PublicRemainderFinite.passBudget p records+PublicQuotientResident.recordCost L L w L+1
+
 /-- An eligible recorded cut derives the actual watched prefix and
 old subtraction/cleanup suffix from one clean mounted inlet. No
 per-cut trace or future decision is supplied. Under exact input
 divisibility only true zero or an actual cleaned again can follow. -/
-theorem recorded_again_cut (l : Layout) (old : Nat) (m : WordHead) (f : Fixed)
+theorem recorded_again_cut_bounded (l : Layout) (old : Nat) (m : WordHead) (f : Fixed)
     (orig original : PackedHead) (hist : List Bool)
     (low hi gs pre following extra : List (ZMod p)) (c : ZMod p)
     (hg : gs≠[]) (hc : c≠0) (LL : hi.length=gs.length) (hf : f.spentExponent=⟨hist,[]⟩)
     (Lpre : low.length=pre.length) (Lfollow : hi.length=following.length)
     (F : (ZMod p)[X]) (exactInput : ofDense (gs++[1]) ∣ F)
     (balance : F=ofDense (gs++[1])*ofDense (pre++0::(following++extra))+
-      ofDense (low++(hi++[c]))) :
+      ofDense (low++(hi++[c])))
+    (N : Nat) (span : (low++(hi++[c])).length≤N) :
     let n := mountedWidth p
     let hs := low++(hi++[c])
     let ds := gs++[1]
@@ -405,11 +420,11 @@ theorem recorded_again_cut (l : Layout) (old : Nat) (m : WordHead) (f : Fixed)
     let G := ofDense ds
     let P := ofDense cs
     F=G*ofDense (pre++c::(following++extra))+P ∧ P.natDegree<R.natDegree ∧
-    ∃ (u : Layout) (last cost : Nat) (z : PublicRemainderCycle.State),
+    ∃ (u : Layout) (last : Nat) (z : PublicRemainderCycle.State),
       let r' : Row := ⟨u.frame n p last [],m,orig,original,f⟩
       ChargedSegment PublicQuotientLoop.tick
         (.run (.resume (.divide (.upstream (.ready .again r g x b blank))) q))
-        (.run (.resume (.divide z) q')) [] cost ∧
+        (.run (.resume (.divide z) q')) [] (recordedPassBudget p N) ∧
       ((P=0 ∧ z=.done (.zero r' g ⟨[],[]⟩ b blank)) ∨
       (∃ (newPre : List (ZMod p)) (a : ZMod p), a≠0 ∧ P=ofDense (newPre++[a]) ∧
         G.natDegree≤P.natDegree ∧
@@ -430,7 +445,7 @@ theorem recorded_again_cut (l : Layout) (old : Nat) (m : WordHead) (f : Fixed)
   let P := ofDense cs
   let tmp := paddedCoefficients (ds.map (· * c))
   let coef := canonicalBits n c.val
-  obtain ⟨u,last,t,A,_,B⟩ := clean_to_first_CR l old m f orig original hist low hi gs c hg LL hf q
+  obtain ⟨u,last,t,A,tCap,B⟩ := clean_to_first_CR l old m f orig original hist low hi gs c hg LL hf q
   let row' : Row := ⟨u.frame n p last [],m,orig,original,f⟩
   let held : HoldDiff := ⟨PublicRemainderDecision.park row',x,g,b,⟨[],coef⟩⟩
   let early := paddedCoefficients low
@@ -481,12 +496,63 @@ theorem recorded_again_cut (l : Layout) (old : Nat) (m : WordHead) (f : Fixed)
     ⟨t,Nat.le_refl _,front.lift⟩
   have reach := (rawStep.join preTrace).join sameWrite
   have Gcan := PublicHigherDerivativeTrim.canonical_kept gs (1 : ZMod p) one_ne_zero
+  have csLen : cs.length=hs.length := by
+    simp [cs,hs,ds,PublicRemainderSecond.secondCoeffs,PublicRemainderCancel.crossCoeffs,LL]
   have nzcs : cs≠[] := by
     intro N
-    have Len : cs.length=hs.length := by
-      simp [cs,hs,ds,PublicRemainderSecond.secondCoeffs,PublicRemainderCancel.crossCoeffs,LL]
-    rw [N,List.length_nil] at Len
-    simp [hs] at Len
+    rw [N,List.length_nil] at csLen
+    simp [hs] at csLen
+  let L := N*(n+1)
+  have sizeG : ds.length≤N := by
+    have H := span
+    simp only [ds,List.length_append,List.length_cons,List.length_nil,LL] at H ⊢
+    omega
+  have sizeEarlier : (low++hi).length≤N := by
+    have H := span
+    simp only [List.length_append,List.length_cons,List.length_nil] at H ⊢
+    omega
+  have sizePre : pre.length≤N := by
+    have T : low.length≤N := by
+      simp only [List.length_append] at sizeEarlier
+      omega
+    rwa [Lpre] at T
+  have packCap (xs : List (ZMod p)) (H : xs.length≤N) :
+      (paddedCoefficients xs).length≤L := by
+    rw [paddedLength]
+    exact Nat.mul_le_mul_right _ H
+  have xCap : x.rest.length≤L := packCap hs span
+  have gCap : g.rest.length≤L := packCap ds sizeG
+  have tmpCap : tmp.length≤L := packCap _ (by simpa only [List.length_map] using sizeG)
+  have coefCap : coef.length≤n := by simp only [coef,canonicalBits_length,Nat.le_refl]
+  have csCap : cs.length≤N := csLen.le.trans span
+  let entry := PublicRemainderSecond.alignEntryCost n x.rest.length g.rest.length hs.length ds.length
+    (paddedCoefficients (low++hi)).length
+  let tailCost := PublicRemainderSecond.alignFinishCost n x.rest.length g.rest.length ds.length
+  let clean := PublicRemainderSettle.cleanupCost tmp.length coef.length
+  let record := PublicQuotientResident.recordCost (early++high).length tmp.length n
+    (paddedCoefficients pre).length
+  have Tcap : t≤entry+1 := tCap
+  have Rcap : record≤PublicQuotientResident.recordCost L L n L := by
+    have A : (early++high).length≤L := by rw [← packAppend]; exact xCap
+    have B := packCap pre sizePre
+    unfold record PublicQuotientResident.recordCost PublicRemainderCancel.alignCost
+      PublicQuotientFirst.Record.cost
+    gcongr
+  have Kcap : 1+entry+tailCost+clean+1≤
+      PublicRemainderCycle.cutCost n L L N N L L n := by
+    have H := PublicRemainderFinite.cut_cost_le_span n x.rest.length g.rest.length hs.length
+      ds.length (paddedCoefficients (low++hi)).length tmp.length coef.length L N
+      xCap gCap span sizeG (packCap _ sizeEarlier) tmpCap coefCap
+    simpa only [PublicRemainderCycle.cutCost,PublicRemainderSecond.secondCost,
+      entry,tailCost,clean,PublicRemainderSecond.alignEntryCost,
+      PublicRemainderSecond.alignFinishCost,Nat.add_assoc] using H
+  have joinCap (d : Nat) (D : d≤max (PublicRemainderDecision.zeroCostTotal p N)
+      (PublicRemainderDecision.finishCost p N L N L L)) :
+      ((1+t)+record)+(tailCost+clean+d+1)≤recordedPassBudget p N := by
+    change _≤PublicRemainderCycle.cutCost n L L N N L L n+
+      max (PublicRemainderDecision.zeroCostTotal p N) (PublicRemainderDecision.finishCost p N L N L L)+
+      PublicQuotientResident.recordCost L L n L+1
+    omega
   have M := PublicNonmonicNormalizedLower.liveModulus u n p last []
   have clipped := PublicRemainderSettle.classify_actual post row' b cs ds nzcs Gcan
     tmp coef [] _ M continuation
@@ -494,7 +560,9 @@ theorem recorded_again_cut (l : Layout) (old : Nat) (m : WordHead) (f : Fixed)
   rcases clipped with ⟨Z,T⟩ | ⟨Z,newPre,a,h,ha,rows,T,read⟩
   · let z : PublicRemainderCycle.State := .done (.zero row' g ⟨[],[]⟩ b blank)
     have D := settle_lane _ _ q' z [] _ T rfl
-    exact ⟨_,z,by simpa only [drive,List.nil_append] using reach.join D,Or.inl ⟨Z,rfl⟩⟩
+    have K := joinCap _ (PublicRemainderFinite.zero_cost_le_span p cs.length N L csCap)
+    obtain ⟨elapsed,h,E⟩ := reach.join D
+    exact ⟨z,⟨elapsed,h.trans K,by simpa only [drive,List.nil_append] using E⟩,Or.inl ⟨Z,rfl⟩⟩
   · have nz : P≠0 := Z
     have M : G.Monic := PublicSquarefreeDivision.monic_dense gs
     have Pd : G ∣ P := by
@@ -510,7 +578,58 @@ theorem recorded_again_cut (l : Layout) (old : Nat) (m : WordHead) (f : Fixed)
     have val : P=ofDense (newPre++[a]) := by
       change ofDense cs=_
       rw [rows,PublicHigherDerivativeTrim.trailing_zeros]
-    exact ⟨_,z,by simpa only [drive,List.nil_append] using reach.join D,Or.inr ⟨newPre,a,ha,val,ge,rfl⟩⟩
+    have lengths : cs.length=(newPre++[a]).length+h := by
+      rw [rows,List.length_append,List.length_replicate]
+    have sizeKept : (newPre++[a]).length≤N := by omega
+    have sizeNewPre : newPre.length≤N := by
+      simp only [List.length_append,List.length_cons,List.length_nil] at sizeKept
+      omega
+    have K := joinCap _ (PublicRemainderFinite.finish_cost_le_span p cs.length _ h _ _ N L
+      csCap (packCap newPre sizeNewPre) (by omega) (packCap _ sizeKept) gCap)
+    obtain ⟨elapsed,h,E⟩ := reach.join D
+    exact ⟨z,⟨elapsed,h.trans K,by simpa only [drive,List.nil_append] using E⟩,
+      Or.inr ⟨newPre,a,ha,val,ge,rfl⟩⟩
+
+/-- An eligible recorded cut derives the actual watched prefix and
+old subtraction/cleanup suffix from one clean mounted inlet. No
+per-cut trace or future decision is supplied. Under exact input
+divisibility only true zero or an actual cleaned again can follow. -/
+theorem recorded_again_cut (l : Layout) (old : Nat) (m : WordHead) (f : Fixed)
+    (orig original : PackedHead) (hist : List Bool)
+    (low hi gs pre following extra : List (ZMod p)) (c : ZMod p)
+    (hg : gs≠[]) (hc : c≠0) (LL : hi.length=gs.length) (hf : f.spentExponent=⟨hist,[]⟩)
+    (Lpre : low.length=pre.length) (Lfollow : hi.length=following.length)
+    (F : (ZMod p)[X]) (exactInput : ofDense (gs++[1]) ∣ F)
+    (balance : F=ofDense (gs++[1])*ofDense (pre++0::(following++extra))+
+      ofDense (low++(hi++[c]))) :
+    let n := mountedWidth p
+    let hs := low++(hi++[c])
+    let ds := gs++[1]
+    let x : PackedHead := ⟨[],paddedCoefficients hs⟩
+    let g : PackedHead := ⟨[],paddedCoefficients ds⟩
+    let b : WordHead := ⟨[],canonicalBits n ((1 : ZMod p).val)⟩
+    let r : Row := ⟨l.frame n p old [],m,orig,original,f⟩
+    let q : PackedHead := ⟨[],paddedCoefficients (pre++0::(following++extra))⟩
+    let q' : PackedHead := ⟨[],paddedCoefficients (pre++c::(following++extra))⟩
+    let cs := PublicRemainderSecond.secondCoeffs low (hi++[c]) ds 1 c
+    let R := ofDense hs
+    let G := ofDense ds
+    let P := ofDense cs
+    F=G*ofDense (pre++c::(following++extra))+P ∧ P.natDegree<R.natDegree ∧
+    ∃ (u : Layout) (last cost : Nat) (z : PublicRemainderCycle.State),
+      let r' : Row := ⟨u.frame n p last [],m,orig,original,f⟩
+      ChargedSegment PublicQuotientLoop.tick
+        (.run (.resume (.divide (.upstream (.ready .again r g x b blank))) q))
+        (.run (.resume (.divide z) q')) [] cost ∧
+      ((P=0 ∧ z=.done (.zero r' g ⟨[],[]⟩ b blank)) ∨
+      (∃ (newPre : List (ZMod p)) (a : ZMod p), a≠0 ∧ P=ofDense (newPre++[a]) ∧
+        G.natDegree≤P.natDegree ∧
+        z=.upstream (.ready .again r' g ⟨[],paddedCoefficients (newPre++[a])⟩ b blank))) := by
+  dsimp only
+  obtain ⟨bal,drop,u,last,z,R,D⟩ := recorded_again_cut_bounded l old m f orig original hist
+    low hi gs pre following extra c hg hc LL hf Lpre Lfollow F exactInput balance
+    (low++(hi++[c])).length (Nat.le_refl _)
+  exact ⟨bal,drop,u,last,_,z,R,D⟩
 
 end Field
 end PrimeFieldTapeLedger.ReducedAddTape.PublicRecordedCut

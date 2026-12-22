@@ -60,4 +60,17 @@ private def receive (s : State) (i stage : Nat) : Nat → Bool
 theorem actual_three_resident_cuts7 : receive (fromRaw 7 raw) 0 0 37386=true := by
   decide +kernel
 
+/-- The already checked raw trace's three resident cuts (not its
+earlier public ingress) and the emitted quotient's terminal suffix
+fit the new common physical budgets. -/
+theorem actual_three_resident_cut_budgets7 :
+    receive (fromRaw 7 raw) 0 0 37386=true ∧
+    let B := PublicRecordedCut.recordedPassBudget 7 6
+    let T := PublicQuotientComplete.terminalBudget 7 6
+    B=4704 ∧ T=174 ∧
+    33865-31585≤B ∧ 35780-33865≤B ∧ 37306-35780≤B ∧ 37385-37306≤T ∧
+    37385-31585≤3*B+T ∧ 3*B+T≤PublicQuotientComplete.controllerBudget 7 6 := by
+  refine ⟨actual_three_resident_cuts7,?_⟩
+  decide +kernel
+
 end PublicQuotientCompleteKernelFixture
