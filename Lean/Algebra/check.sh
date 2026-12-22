@@ -701,6 +701,8 @@ RetainedSemilinearFiltrationF7
 FactorizationAlgebra/RetainedMountedOwnerSealF5
 FactorizationAlgebra/RetainedMountedOwnerSealF7
 RetainedAffineFieldExtensionF7
+RetainedSemilinearPrimeStepFixture
+FactorizationAlgebra/RetainedMountedOwnerLoopF7
 RETAINED_FIXTURES
 lake env lean -t0 -DwarningAsError=true Audit.lean | tee "$audit"
 python3 - "$audit" <<'PY'
