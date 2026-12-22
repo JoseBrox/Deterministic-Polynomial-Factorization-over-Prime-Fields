@@ -76,6 +76,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicRemainderC
 # Kernel check of physical canonicalization and degree decision on the live cancellation output, with actual F7 zero and continue cases.
 lake build +FactorizationAlgebra.PublicRemainderDecision
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicRemainderDecisionKernelFixture.olean PublicRemainderDecisionKernelFixture.lean
+# Kernel check of same-bank second fraction-free cancellation on real raw F7 input, copyback, and zero bypass.
+lake build +FactorizationAlgebra.PublicRemainderSecond
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicRemainderSecondKernelFixture.olean PublicRemainderSecondKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true HermitePreparedSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkNormColumnsSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkInfinitySmoke.lean
@@ -232,6 +235,9 @@ lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstAltern
 lake build +FactorizationAlgebra.RetainedFirstAlternateF7SecondN4
 # Actual second alternate F7 norm via one admitted original-chart matrix and one selected vector.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstAlternateF7SecondN4.lean
+lake build +FactorizationAlgebra.RetainedCubicGradeTwoDenseF7
+# Direct dense grade-two bank, same issued and selected F7 trace, and fold/guard control.
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedCubicGradeTwoDenseF7.lean
 lake build +FactorizationAlgebra.RetainedComplementaryPrefixF7
 # All finite grades on the actual alternate F7 divisor; preserve the issued grade-two basis.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedComplementaryPrefixF7.lean
