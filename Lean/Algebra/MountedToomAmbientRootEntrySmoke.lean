@@ -230,4 +230,79 @@ theorem actual_ambient_59_by_7_first_limb_sites :
     De₀.symm ▸ Delay,Rp.symm ▸ Point,Res.trans Result,Q.stack.trans St,Q.depth.trans De,
     fun j => (Q.other (.inl j) (fun _ H => by cases H)).trans (Caller j)⟩
 
+set_option maxHeartbeats 1500000 in
+/-- Finish the original width-59/7 operands from their real
+same-bank first-limb receipt. Left limbs 3, 5, 1 evaluate to
+3/9/17/27/39; short right input 18 evaluates constantly, with
+padding only in scratch. Both original cursors return to origin.
+The independent caller pairs, original result, extent and blank
+root carriers are the exact same physical tapes. -/
+theorem actual_ambient_59_by_7_bilateral :
+    ∃ start out t,
+      ChargedSegment (toomAmbientRootTick (by decide : 0<3) wires) (seed x y) start [] 3237 ∧
+      ToomAmbientBilateralReady (by decide : 0<3) (by decide : 1<3) wires start out x y 20 t ∧
+      ChargedSegment (toomAmbientRootBilateralTick (by decide : 0<3) (by decide : 1<3) wires) start out [] 4819 ∧
+      (∀ i, WordBitView (out.bank (wires.wire (flatFanRole a (.left i))))
+        ⟨[],canonicalBits 38 ((![3,9,17,27,39] : Fin (toomPointCount 3) → Nat) i)⟩) ∧
+      (∀ i, WordBitView (out.bank (wires.wire (flatFanRole a (.right i)))) ⟨[],canonicalBits 38 18⟩) ∧
+      WordBitView (out.bank (wires.wire (a (.inl 0)))) ⟨[],x⟩ ∧
+      WordBitView (out.bank (wires.wire (a (.inl 1)))) ⟨[],y⟩ ∧
+      WordBitView (out.bank (wires.wire (flatRawLimbRole a))) ⟨[],List.replicate 20 false⟩ ∧
+      WordBitView (out.bank (wires.wire (flatRawExtentRole a))) ⟨[],List.replicate 66 false⟩ ∧
+      out.bank (wires.wire (a (.inl 2)))=(seed x y).bank (wires.wire (a (.inl 2))) ∧
+      out.stack=(seed x y).stack ∧ out.depth=(seed x y).depth ∧
+      (∀ j, out.bank (.inl j)=(seed x y).bank (.inl j)) := by
+  obtain ⟨before,layer,site,start,F,L,S,Q,Run,_,_,_,_,Extent,_,_,Result,St,De,Caller⟩ :=
+    actual_ambient_59_by_7_first_limb_sites
+  obtain ⟨out,t,B⟩ := mountedToomAmbientRootBilateral (by decide : 0<3) (by decide : 1<3) L S Q
+  have P := B.loop
+  have Start : start.layout=a := Q.layout.trans (S.layout.trans (L.layout.trans F.layout))
+  have LT : t.layout=a := P.layout.trans Start
+  have Stack : out.stack=(seed x y).stack :=
+    (congrArg FlatOperandBitState.stack B.board).trans (P.stack.trans St)
+  have Depth : out.depth=(seed x y).depth :=
+    (congrArg FlatOperandBitState.depth B.board).trans (P.depth.trans De)
+  have Wire (j : ToomGlobalRole 3) : out.bank (wires.wire j)=t.bank j :=
+    congrArg (fun q : FlatOperandBitState 3 => q.bank j) B.board
+  have Left (i : Fin (toomPointCount 3)) :
+      flatNodeLeftPoints 3 (List.replicate 20 false) x i=
+        ⟨[],canonicalBits 38 ((![3,9,17,27,39] : Fin (toomPointCount 3) → Nat) i)⟩ := by
+    have H : flatOperandPrefix 20 3 x 3 i.val=(![3,9,17,27,39] : Fin (toomPointCount 3) → Nat) i := by
+      fin_cases i <;> decide
+    simp only [flatNodeLeftPoints,flatLaterPointBank,List.length_replicate,ite_eq_left i.isLt,H]
+    rfl
+  have Right (i : Fin (toomPointCount 3)) :
+      flatLastRightPoints 3 (List.replicate 20 false) y i=⟨[],canonicalBits 38 18⟩ := by
+    have H : flatOperandPrefix 20 3 y 3 i.val=18 := by fin_cases i <;> decide
+    simp only [flatLastRightPoints,flatLaterPointBank,List.length_replicate,Nat.not_lt_zero,ite_false,H]
+    rfl
+  have Keep (j : ToomGlobalRole 3) (A : ∀ i, j≠flatOperandRole a i)
+      (C : ∀ i, j≠flatRightOperandRole a i) (D : j≠flatOperandDelayRole a)
+      (L : ∀ i, j≠flatFanRole a (.left i)) (R : ∀ i, j≠flatFanRole a (.right i)) :
+      out.bank (wires.wire j)=start.bank (wires.wire j) := by
+    rw [Wire]
+    exact P.other j (Start.symm ▸ A) (Start.symm ▸ C) (Start.symm ▸ D) (Start.symm ▸ L) (Start.symm ▸ R)
+  have E := Keep (flatRawExtentRole a) (by intro i; fin_cases i <;> decide)
+    (by intro i; fin_cases i <;> decide) (by decide) (by intro i; fin_cases i <;> decide)
+    (by intro i; fin_cases i <;> decide)
+  have F := Keep (a (.inl 2)) (by intro i; fin_cases i <;> decide)
+    (by intro i; fin_cases i <;> decide) (by decide) (by intro i; fin_cases i <;> decide)
+    (by intro i; fin_cases i <;> decide)
+  have Bill : toomAmbientBilateralBudget 3 20 x.length y.length=4819 := by decide
+  refine ⟨start,out,t,Run,B,Bill ▸ B.physical,?_,?_,?_,?_,?_,E.symm ▸ Extent,F.trans Result,Stack,Depth,?_⟩
+  · intro i
+    rw [Wire,← LT,← Left]
+    exact P.leftPoints i
+  · intro i
+    rw [Wire,← LT,← Right]
+    exact P.rightPoints i
+  · rw [Wire,← LT]
+    exact P.leftSource
+  · rw [Wire,← LT]
+    exact P.rightSource
+  · rw [Wire,← LT]
+    exact P.rulerView
+  · intro j
+    exact (B.other (.inl j) (fun _ H => by cases H)).trans (Caller j)
+
 end ToomAmbientRootEntryFixture
