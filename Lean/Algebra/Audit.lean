@@ -434,6 +434,7 @@ import RetainedDenseRefreshModF7
 import RetainedDenseOrbitAllGradesF7
 import RetainedMountedReachedFrameF7
 import FactorizationAlgebra.RetainedDenseAllGradesRefreshF7
+import RetainedMountedFirstFrameF7
 import RetainedDenseOrbitTargetF7
 import RetainedDenseOrbitRestartF7
 import FactorizationAlgebra.RetainedDenseN4CentralF7
@@ -7959,3 +7960,13 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.DenseN4Central.runCapturedWithN4_exact
 #print axioms PrimeFieldFactorization.RiemannRoch.DenseAllGradesRefreshF7.actual_captured_den
 #print axioms PrimeFieldFactorization.RiemannRoch.DenseAllGradesRefreshF7.observedMount
+
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedFirstFrame.rows_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedFirstFrame.firstRead_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedFirstFrame.scalar_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedFirstFrame.rootTable_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedFirstFrame.scalarAuth
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedFirstFrame.rows_semantics
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedFirstFrame.prepareLeading_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedFirstFrame.runMountedFirstFrame_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedFirstFrameF7.alternate_mounted_frame

@@ -655,6 +655,7 @@ FactorizationAlgebra/RetainedDenseN4CentralF7
 RetainedDenseOrbitAllGradesF7
 RetainedMountedReachedFrameF7
 FactorizationAlgebra/RetainedDenseAllGradesRefreshF7
+RetainedMountedFirstFrameF7
 RETAINED_FIXTURES
 lake env lean -t0 -DwarningAsError=true Audit.lean | tee "$audit"
 python3 - "$audit" <<'PY'
