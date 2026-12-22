@@ -460,4 +460,34 @@ theorem mountedReciprocalShiftToCopy {B S : Type} (P : ReusableMountedProduct B 
     (fun s => .shift s hold h.quotient) (shiftExit hold h.quotient) (fun _ => rfl) shiftIdle Run rfl
 
 
+/-- Same held block, seed and output ports while the actual second
+multiply works on the copied quotient and parked divisor. -/
+def mountedReciprocalSecondFrame {B S : Type} (h : ReciprocalHardware B) (block output : WordHead) (s : S) :
+    MountedReciprocalState B S :=
+  .second s ⟨block,h.seed,h.width,⟨h.outputWidth,h.workPast,h.workRest,output⟩⟩
+
+/-- The original quotient-ready gate and actual erase run consume the
+first product's passed cells, reusing its now blank port for the next
+product. No arithmetic outcome from the second call is assumed here. -/
+theorem mountedReciprocalCopyReadyToSecond {B S : Type} (P : ReusableMountedProduct B S)
+    (h : ReciprocalHardware B) (block output quotient : WordHead) (z : List Bool) :
+    ChargedSegment (mountedReciprocalTick P)
+      (mountedReciprocalCopyFrame h block output ⟨.ready,⟨z.reverse,[]⟩,h.width,quotient⟩)
+      (mountedReciprocalSecondFrame h block output (P.enter ⟨h.multiplier,quotient,h.divisor,⟨[],[]⟩⟩))
+      [] (z.length+4) := by
+  let hold : ResidueFirstHold B :=
+    ⟨h.multiplier,block,h.seed,h.divisor,⟨h.outputWidth,h.workPast,h.workRest,output⟩⟩
+  let start : EraseHead Bool := ⟨.gather,z.reverse,[]⟩
+  let n := eraseCost z.reverse ([] : List Bool)
+  have E : execute eraseHeadTick n start=(⟨.ready,[],[]⟩,[]) := eraseHeadRun z.reverse []
+  have A : ChargedSegment (mountedReciprocalTick P)
+      (mountedReciprocalCopyFrame h block output ⟨.ready,⟨z.reverse,[]⟩,h.width,quotient⟩)
+      (.wipeFirst start hold h.width quotient) [] 1 := ⟨1,Nat.le_refl _,rfl⟩
+  have B := phaseRun eraseHeadTick (mountedReciprocalTick P) eraseFinished
+    (fun s => .wipeFirst s hold h.width quotient) (eraseFirstExit P hold h.width quotient)
+    (fun _ => rfl) eraseIdle E rfl
+  obtain ⟨t,T,Run⟩ := A.join B
+  exact ⟨t,by simpa [n,eraseCost,Nat.add_assoc,Nat.add_comm,Nat.add_left_comm] using T,Run⟩
+
+
 end PrimeFieldTapeLedger.ReducedAddTape
