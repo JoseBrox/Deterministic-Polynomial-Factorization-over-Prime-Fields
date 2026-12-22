@@ -388,3 +388,4 @@ public import FactorizationAlgebra.RetainedFiniteExtensionNorm
 public import FactorizationAlgebra.RetainedFixedPairPrincipal
 public import FactorizationAlgebra.RetainedMountedTerminalJoin
 public import FactorizationAlgebra.RetainedCoefficientFrobenius
+public import FactorizationAlgebra.RetainedMountedOuterInitial

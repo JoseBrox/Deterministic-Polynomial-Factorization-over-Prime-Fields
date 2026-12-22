@@ -1,4 +1,5 @@
 import FactorizationAlgebra
+import FactorizationAlgebra.RetainedMountedOuterInitialF7
 import FactorizationAlgebra.RetainedMountedTerminalJoinF7
 import RetainedCoefficientFrobeniusF7
 import RetainedFixedPairPrincipalF7
@@ -8521,3 +8522,9 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.CoefficientFrobeniusF7.generator_and_coordinates
 #print axioms PrimeFieldFactorization.RiemannRoch.CoefficientFrobeniusF7.exact_period_two
 #print axioms PrimeFieldFactorization.RiemannRoch.CoefficientFrobeniusF7.commutes_sign_deck
+
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedOuterInitial.rewind
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedOuterInitial.descend_at
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedOuterInitial.initial_target
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedOuterInitial.descend_initial
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedOuterInitialF7.sourced_seed_rewinds
