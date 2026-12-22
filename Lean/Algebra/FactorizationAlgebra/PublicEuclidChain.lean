@@ -245,6 +245,16 @@ theorem Receipt.at_budget {d : Nat} {s : State} {m : WordHead} {f : Fixed}
   conv_lhs => rw [← K]
   simp only [execute_add,E,done_execute,List.nil_append]
 
+/-- A receipt may consume spare fuel only once it has reached its
+genuine absorbing stop. In particular a span cap never pads a live
+rotation or a cancellation boundary. -/
+theorem Receipt.at_upper_budget {d : Nat} {s : State} {m : WordHead} {f : Fixed}
+    {orig original : PackedHead} {R G : (ZMod p)[X]}
+    (F : Receipt d s m f orig original R G) {fuel : Nat} (h : F.budget≤fuel) :
+    execute tick fuel s=(.done F.stop,[]) := by
+  conv_lhs => rw [← Nat.add_sub_of_le h]
+  simp only [execute_add,F.at_budget,done_execute,List.nil_append]
+
 private theorem keptDegree (pre : List (ZMod p)) (a : ZMod p) (ha : a≠0) :
     (ofDense (pre++[a])).natDegree=pre.length := by
   rw [ofDense_degree _ (PublicHigherDerivativeTrim.canonical_kept pre a ha)]
@@ -275,16 +285,63 @@ theorem physical_unit_normalizes {m : WordHead} {f : Fixed} {orig original : Pac
 
 set_option maxHeartbeats 1500000
 
+/-- Actual rotation work and selectors, or actual singleton shape
+probe and selectors, whichever costs more. A zero needs only the
+remainder exit, also covered here. -/
+def rotationAllowance (w L : Nat) : Nat :=
+  max (PublicEuclidRotation.rotateCost w L+3) (PublicEuclidRotation.shapeCost w+4)
+
+def degreeBudget (p records r g : Nat) : Nat :=
+  let w := mountedWidth p
+  let P := PublicRemainderFinite.passBudget p records
+  let H := rotationAllowance w (records*(w+1))
+  r*P+g*(P+H)
+
+/-- Uniform reference budget from an already authenticated inlet.
+The spans and degrees are proof-only; no countdown is added. -/
+def spanBudget (p records : Nat) : Nat :=
+  let w := mountedWidth p
+  let P := PublicRemainderFinite.passBudget p records
+  let H := rotationAllowance w (records*(w+1))
+  records*(2*P+H)
+
+theorem degreeBudget_le_span (p N : Nat) {r g : Nat} (hr : r≤N) (hg : g≤N) :
+    degreeBudget p N r g≤spanBudget p N := by
+  let P := PublicRemainderFinite.passBudget p N
+  let H := rotationAllowance (mountedWidth p) (N*(mountedWidth p+1))
+  change r*P+g*(P+H)≤N*(2*P+H)
+  calc
+    _ ≤ N*P+N*(P+H) := Nat.add_le_add (Nat.mul_le_mul_right _ hr) (Nat.mul_le_mul_right _ hg)
+    _ = _ := by ring
+
+/-- At rotation the literal old divisor becomes the next dividend,
+so its degree cancels the subtraction in the current degree gap.
+The strict fall in divisor degree pays the extra cut and selectors. -/
+theorem degreeGap_telescope (r g d P H : Nat) (hg : g≤r) (hd : d<g) :
+    (r-g+1)*P+H+(g*P+d*(P+H))≤r*P+g*(P+H) := by
+  have E : (r-g)*P+g*P=r*P := by rw [← Nat.add_mul,Nat.sub_add_cancel hg]
+  calc
+    _ = ((r-g)*P+g*P)+(d+1)*(P+H) := by ring
+    _ ≤ r*P+g*(P+H) := by
+      rw [E]
+      exact Nat.add_le_add_left (Nat.mul_le_mul_right _ hd) _
+
+private theorem rotation_mono (w l L : Nat) (h : l≤L) :
+    PublicEuclidRotation.rotateCost w l≤PublicEuclidRotation.rotateCost w L := by
+  unfold PublicEuclidRotation.rotateCost PublicHigherLeadingCapture.cost
+  gcongr
+
 private theorem descend (m : WordHead) (f : Fixed) (orig original : PackedHead)
-    (hist : List Bool) (hf : f.spentExponent=⟨hist,[]⟩) (d : Nat) :
+    (hist : List Bool) (hf : f.spentExponent=⟨hist,[]⟩) (N d : Nat) :
     ∀ (entry : Entry) (gs : List (ZMod p)) (b : ZMod p) (q : PublicRemainderFinite.Front p),
-      gs.length=d → gs≠[] → b≠0 → q.hi.length=gs.length → q.top≠0 →
+      gs.length=d → gs≠[] → b≠0 → q.hi.length=gs.length → q.top≠0 → q.rows.length≤N →
       let g : PackedHead := ⟨[],paddedCoefficients (gs++[b])⟩
-      Nonempty (Receipt d (.remainder (seed entry q m f orig original g b))
-        m f orig original (ofDense q.rows) (ofDense (gs++[b]))) := by
+      ∃ E : Receipt d (.remainder (seed entry q m f orig original g b))
+        m f orig original (ofDense q.rows) (ofDense (gs++[b])),
+      E.budget≤degreeBudget p N (ofDense q.rows).natDegree (ofDense (gs++[b])).natDegree := by
   induction d using Nat.strongRecOn with
   | ind d ih =>
-    intro entry gs b q hd hgs hb L hc
+    intro entry gs b q hd hgs hb L hc span
     let n := mountedWidth p
     let ds := gs++[b]
     let g : PackedHead := ⟨[],paddedCoefficients ds⟩
@@ -296,6 +353,44 @@ private theorem descend (m : WordHead) (f : Fixed) (orig original : PackedHead)
     obtain ⟨F⟩ := PublicRemainderFinite.finite_from_again m f orig original hist hf gs b hgs hb q L hc
     let r : Row := ⟨F.layout.frame n p F.last [],m,orig,original,f⟩
     let K := F.cuts*PublicRemainderFinite.passBudget p q.rows.length
+    let P := PublicRemainderFinite.passBudget p N
+    let cells := N*(n+1)
+    let H := rotationAllowance n cells
+    let gr := G.natDegree
+    let rr := R.natDegree
+    have rDeg : rr=(q.low++q.hi).length := by
+      change (ofDense q.rows).natDegree=_
+      rw [PublicRemainderFinite.Front.rows,← List.append_assoc]
+      exact keptDegree _ _ hc
+    have gDeg : gr=d := (keptDegree gs b hb).trans hd
+    have size : q.rows.length=rr+1 := by
+      rw [rDeg,PublicRemainderFinite.Front.rows,← List.append_assoc]
+      simp only [List.length_append,List.length_cons,List.length_nil]
+    have ge : gr≤rr := by
+      rw [gDeg,rDeg,← hd,← L,List.length_append]
+      omega
+    have gpos : 0<gr := gDeg ▸ dpos
+    have gSpan : ds.length≤N := by
+      have W : ds.length=gr+1 := by
+        rw [gDeg,← hd]
+        simp only [ds,List.length_append,List.length_cons,List.length_nil]
+      omega
+    have Kcap : restBudget entry K≤(rr-gr+1)*P := by
+      have rest : restBudget entry K≤K := by cases entry <;> simp [restBudget]
+      have old := Nat.mul_le_mul_left F.cuts (PublicRemainderFinite.passBudget_mono p span)
+      have next := Nat.mul_le_mul_right P F.count_le
+      exact rest.trans (old.trans next)
+    have no_recurse (cost : Nat) (h : cost≤(rr-gr+1)*P+H) :
+        cost≤degreeBudget p N rr gr := by
+      change cost≤rr*P+gr*(P+H)
+      have J := degreeGap_telescope rr gr 0 P H ge gpos
+      exact h.trans ((Nat.le_add_right _ _).trans J)
+    have Zcap : 1≤H := by
+      have W : 1≤PublicEuclidRotation.rotateCost n cells+3 := by omega
+      exact W.trans (Nat.le_max_left _ _)
+    have Ucap : PublicEuclidRotation.shapeCost n+4≤H := Nat.le_max_right _ _
+    have Rcap (l : Nat) (h : l≤cells) : PublicEuclidRotation.rotateCost n l+3≤H :=
+      (Nat.add_le_add_right (rotation_mono n l cells h) _).trans (Nat.le_max_left _ _)
     rcases F.observed with ⟨zero,fin⟩ | ⟨nonzero,pre,a,ha,fin,read⟩
     · let z : Stop := .divisor r g ⟨[],[]⟩ bh blank
       have W := F.trace.executed
@@ -305,7 +400,9 @@ private theorem descend (m : WordHead) (f : Fixed) (orig original : PackedHead)
       have A := throughRemainder inlet _ (.done z) [] _ (resume_seed entry q m f orig original g b _ K U) rfl
       have Gcd := F.gcd
       rw [zero,EuclideanDomain.gcd_zero_right] at Gcd
-      exact ⟨⟨z,G,1,_,Nat.one_pos,dpos,.last A,.divisor F.layout F.last gs b hgs hb,Gcd⟩⟩
+      let cost := restBudget entry K+1
+      refine ⟨⟨z,G,1,cost,Nat.one_pos,dpos,.last A,.divisor F.layout F.last gs b hgs hb,Gcd⟩,?_⟩
+      exact no_recurse cost (Nat.add_le_add Kcap Zcap)
     · let x : PackedHead := ⟨[],paddedCoefficients (pre++[a])⟩
       let smaller : PublicRemainderCycle.State := .done (.ready .smaller r g x bh blank)
       have W := F.trace.executed
@@ -330,8 +427,13 @@ private theorem descend (m : WordHead) (f : Fixed) (orig original : PackedHead)
         have trace : Stages 1 cost (.remainder inlet) (.done z) := by
           apply Stages.last
           simpa only [List.nil_append] using stage
-        exact ⟨⟨z,C a,1,cost,Nat.one_pos,dpos,trace,.unit F.layout F.last (paddedCoefficients ds) bh a ha,
-          (constant_gcd G a ha).symm.trans Gcd⟩⟩
+        refine ⟨⟨z,C a,1,cost,Nat.one_pos,dpos,trace,.unit F.layout F.last (paddedCoefficients ds) bh a ha,
+          (constant_gcd G a ha).symm.trans Gcd⟩,?_⟩
+        apply no_recurse
+        change cost≤_
+        have W := Nat.add_le_add Kcap Ucap
+        change restBudget entry K+1+(0+1+(PublicEuclidRotation.shapeCost n+1)+1)≤_
+        omega
       · have dLower : pre.length<d := by
           have lower := F.smaller
           rw [val,keptDegree pre a ha,keptDegree gs b hb,hd] at lower
@@ -357,7 +459,8 @@ private theorem descend (m : WordHead) (f : Fixed) (orig original : PackedHead)
         let cost := restBudget entry K+1+(rotCost+1)
         have stage : ChargedSegment tick (.remainder inlet) (.remainder next) [] cost := by
           simpa only [List.nil_append] using A.join B
-        obtain ⟨Q⟩ := ih pre.length dLower .launched pre a q' rfl empty ha hiLen hb
+        have qSpan : q'.rows.length≤N := by rw [rows]; exact gSpan
+        obtain ⟨Q,Qcap⟩ := ih pre.length dLower .launched pre a q' rfl empty ha hiLen hb qSpan
         have trace : Stages Q.rounds Q.budget (.remainder next) (.done Q.stop) := Q.trace
         have hFinal : normalize Q.value=normalize (EuclideanDomain.gcd G F.value) := by
           calc
@@ -370,8 +473,65 @@ private theorem descend (m : WordHead) (f : Fixed) (orig original : PackedHead)
         have bound : Q.rounds+1≤d := by
           have H := Q.bound
           omega
-        exact ⟨⟨Q.stop,Q.value,Q.rounds+1,cost+Q.budget,Nat.succ_pos _,bound,.more stage trace,Q.physical,
-          hFinal.trans F.gcd⟩⟩
+        have pSpan : pre.length≤N := by
+          have h : pre.length<gr := by rwa [gDeg]
+          have v : ds.length=gr+1 := by
+            rw [gDeg,← hd]
+            simp only [ds,List.length_append,List.length_cons,List.length_nil]
+          omega
+        have Lspan : (paddedCoefficients pre).length≤cells := by
+          have W := PublicRemainderFinite.paddedSpan pre
+          change (paddedCoefficients pre).length=pre.length*(n+1) at W
+          rw [W]
+          exact Nat.mul_le_mul_right _ pSpan
+        have hCost : cost≤(rr-gr+1)*P+H := by
+          have W := Nat.add_le_add Kcap (Rcap _ Lspan)
+          dsimp only [cost,rotCost]
+          omega
+        have Q' : Q.budget≤gr*P+pre.length*(P+H) := by
+          have J : degreeBudget p N (ofDense q'.rows).natDegree (ofDense (pre++[a])).natDegree=
+              gr*P+pre.length*(P+H) := by
+            rw [rows,keptDegree pre a ha]
+            rfl
+          exact Qcap.trans J.le
+        have dLt : pre.length<gr := by rwa [gDeg]
+        refine ⟨⟨Q.stop,Q.value,Q.rounds+1,cost+Q.budget,Nat.succ_pos _,bound,.more stage trace,Q.physical,
+          hFinal.trans F.gcd⟩,?_⟩
+        exact (Nat.add_le_add hCost Q').trans (degreeGap_telescope rr gr pre.length P H ge dLt)
+
+/-- Finite authenticated positive-degree Euclidean chain. Each actual
+rotated divisor has strictly lower degree, so no host loop counter
+or resupplied row is used. The result is a physical gcd representative,
+not a claim that normalization/output packing has run. -/
+theorem from_admitted_bounded (entry : Entry) (m : WordHead) (f : Fixed) (orig original : PackedHead)
+    (hist : List Bool) (hf : f.spentExponent=⟨hist,[]⟩)
+    (gs : List (ZMod p)) (b : ZMod p) (hgs : gs≠[]) (hb : b≠0)
+    (q : PublicRemainderFinite.Front p) (L : q.hi.length=gs.length) (hc : q.top≠0)
+    (N : Nat) (span : q.rows.length≤N) :
+    let g : PackedHead := ⟨[],paddedCoefficients (gs++[b])⟩
+    let R := ofDense q.rows
+    let G := ofDense (gs++[b])
+    ∃ E : Receipt G.natDegree (.remainder (seed entry q m f orig original g b))
+      m f orig original R G, E.budget≤degreeBudget p N R.natDegree G.natDegree ∧
+        degreeBudget p N R.natDegree G.natDegree≤spanBudget p N := by
+  dsimp only
+  have Hg := keptDegree gs b hb
+  obtain ⟨E,H⟩ := descend m f orig original hist hf N gs.length entry gs b q rfl hgs hb L hc span
+  have Hr : (ofDense q.rows).natDegree=(q.low++q.hi).length := by
+    rw [PublicRemainderFinite.Front.rows,← List.append_assoc]
+    exact keptDegree _ _ hc
+  have rows : q.rows.length=(q.low++q.hi).length+1 := by
+    rw [PublicRemainderFinite.Front.rows,← List.append_assoc]
+    simp only [List.length_append,List.length_cons,List.length_nil]
+  have rSpan : (ofDense q.rows).natDegree≤N := by rw [Hr]; omega
+  have gSpan : (ofDense (gs++[b])).natDegree≤N := by
+    rw [Hg,← L]
+    simp only [List.length_append] at rows
+    omega
+  have C := degreeBudget_le_span p N rSpan gSpan
+  have J := congrArg (degreeBudget p N (ofDense q.rows).natDegree) Hg
+  rw [Hg]
+  exact ⟨E,H.trans J.le,J.symm.le.trans C⟩
 
 /-- Finite authenticated positive-degree Euclidean chain. Each actual
 rotated divisor has strictly lower degree, so no host loop counter
@@ -387,8 +547,9 @@ theorem from_admitted (entry : Entry) (m : WordHead) (f : Fixed) (orig original 
     Nonempty (Receipt G.natDegree (.remainder (seed entry q m f orig original g b))
       m f orig original R G) := by
   dsimp only
-  rw [keptDegree gs b hb]
-  exact descend m f orig original hist hf gs.length entry gs b q rfl hgs hb L hc
+  obtain ⟨E,_,_⟩ := from_admitted_bounded entry m f orig original hist hf gs b hgs hb q L hc
+    q.rows.length (Nat.le_refl _)
+  exact ⟨E⟩
 
 end Field
 

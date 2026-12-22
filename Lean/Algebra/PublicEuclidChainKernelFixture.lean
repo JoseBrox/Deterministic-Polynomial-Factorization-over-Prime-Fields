@@ -62,4 +62,29 @@ theorem actual_unchanged_divisor7 :
         [[],[true,true,true,false],[],[true,false,true,false],[],[]]) := by
   decide +kernel
 
+/-- The measured suffix starts at the actual rotated degree-two
+dividend / degree-one divisor, not at raw ingress. The real guarded
+singleton consumes 3430 ticks and fits the degree-gap budget for the
+three-row input span. -/
+theorem actual_rotated_suffix_cost7 :
+    let entry := (execute PublicEuclidChain.tick 8332 (fromRaw 7 rawUnit7)).1
+    observe entry=some (1,[[],one++four,[],one++two++three,[],originalUnit7,[],[],[],[]],
+        [[],[true,true,true,false],[],[false,false,true,false],[],[]]) ∧
+    observe (execute PublicEuclidChain.tick (11762-8332) entry).1 =
+      some (2,[[],one++four,[],four,[],originalUnit7,[],[],[],[]],
+        [[],[true,true,true,false],[],[false,false,true,false],[],[]]) ∧
+    11762-8332=3430 ∧ PublicEuclidChain.degreeBudget 7 3 2 1=7043 ∧
+    PublicEuclidChain.spanBudget 7 3=14169 ∧
+    3430≤PublicEuclidChain.degreeBudget 7 3 2 1 ∧
+    PublicEuclidChain.degreeBudget 7 3 2 1≤PublicEuclidChain.spanBudget 7 3 := by
+  dsimp only
+  refine ⟨actual_rotated7,?_,?_⟩
+  · have E :
+        observe (execute PublicEuclidChain.tick (8332+(11762-8332)) (fromRaw 7 rawUnit7)).1 =
+          some (2,[[],one++four,[],four,[],originalUnit7,[],[],[],[]],
+            [[],[true,true,true,false],[],[false,false,true,false],[],[]]) := actual_guarded_unit7
+    rw [execute_add] at E
+    exact E
+  · decide +kernel
+
 end PublicEuclidChainKernelFixture

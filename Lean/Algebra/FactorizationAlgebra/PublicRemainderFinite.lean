@@ -71,6 +71,9 @@ private theorem paddedLength (xs : List (ZMod p)) :
       List.length_nil,ih,Nat.succ_mul]
     omega
 
+theorem paddedSpan (xs : List (ZMod p)) :
+    (paddedCoefficients xs).length=xs.length*(mountedWidth p+1) := paddedLength xs
+
 /-- The authenticated physical span determines the record bound used
 by the proof; no external host degree is required. -/
 theorem span_records (xs : List (ZMod p)) :
@@ -119,6 +122,18 @@ theorem finish_cost_le_span (p n l k x g N L : Nat) (hn : n≤N) (hl : l≤L)
     (hk : k≤N) (hx : x≤L) (hg : g≤L) :
     finishCost p n l k x g≤max (zeroCostTotal p N) (finishCost p N L N L L) :=
   (finish_le p n l k x g N L hn hl hk hx hg).trans (Nat.le_max_right _ _)
+
+/-- A larger coefficient-span envelope increases the old physical
+cut budget. This does not change or pad any active cancellation. -/
+theorem passBudget_mono (p : Nat) {r N : Nat} (h : r≤N) : passBudget p r≤passBudget p N := by
+  let w := mountedWidth p
+  let x := r*(w+1)
+  let L := N*(w+1)
+  have H : x≤L := Nat.mul_le_mul_right _ h
+  change cutCost w x x r r x x w+max (zeroCostTotal p r) (finishCost p r x r x x)≤
+    cutCost w L L N N L L w+max (zeroCostTotal p N) (finishCost p N L N L L)
+  apply Nat.add_le_add (cut_cost_le_span w x x r r x x w L N H H h h H H (Nat.le_refl _))
+  exact max_le_iff.mpr ⟨zero_cost_le_span p r N L h,finish_cost_le_span p r x r x x N L h H h H H⟩
 
 private theorem pseudoLength (low hi gs : List (ZMod p)) (b c : ZMod p) (L : hi.length=gs.length) :
     (secondCoeffs low (hi++[c]) (gs++[b]) b c).length=(low++(hi++[c])).length := by
