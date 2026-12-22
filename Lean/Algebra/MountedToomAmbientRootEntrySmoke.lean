@@ -157,4 +157,77 @@ theorem actual_ambient_59_by_7_first_site :
       (S.other (.inl j) (fun _ H => by cases H)).trans
         ((L.other (.inl j) (fun _ H => by cases H)).trans (Caller j))⟩
 
+
+set_option maxHeartbeats 1300000 in
+/-- The measured first limb 3 drives all five original signed
+passes. Their actual terminal point words are all 3; no later
+limb or right arithmetic has run. The same source cursors,
+occupied rulers, older caller pairs and original result survive. -/
+theorem actual_ambient_59_by_7_first_limb_sites :
+    ∃ before layer site out,
+      ToomAmbientFanIngress (by decide : 0<3) wires (seed x y) before x y 20 ∧
+      ToomAmbientLayerReady (by decide : 0<3) wires before layer x y 20 ∧
+      ToomAmbientFirstSite (by decide : 0<3) wires layer site x y 20 ∧
+      ToomAmbientFirstLimbSites (by decide : 0<3) wires site out x y 20 ∧
+      ChargedSegment (toomAmbientRootTick (by decide : 0<3) wires) (seed x y) out [] 3237 ∧
+      (∀ i, WordBitView (out.bank (wires.wire (flatFanRole a (.left i)))) ⟨[],canonicalBits 38 3⟩) ∧
+      WordBitView (out.bank (wires.wire (flatOperandRole a 0))) ⟨(x.take 20).reverse,x.drop 20⟩ ∧
+      WordBitView (out.bank (wires.wire (flatOperandRole a 1))) ⟨[],List.replicate 20 false⟩ ∧
+      WordBitView (out.bank (wires.wire (a (.inl 1)))) ⟨[],y⟩ ∧
+      WordBitView (out.bank (wires.wire (flatRawExtentRole a))) ⟨[],List.replicate 66 false⟩ ∧
+      WordBitView (out.bank (wires.wire (flatFanRole a (.delay lastPoint)))) ⟨[],List.replicate 80 false⟩ ∧
+      WordBitView (out.bank (wires.wire (flatFanRole a (.right lastPoint)))) ⟨[],List.replicate 38 false⟩ ∧
+      out.bank (wires.wire (a (.inl 2)))=(seed x y).bank (wires.wire (a (.inl 2))) ∧
+      out.stack=(seed x y).stack ∧ out.depth=(seed x y).depth ∧ (∀ j, out.bank (.inl j)=(seed x y).bank (.inl j)) := by
+  obtain ⟨before,layer,site,F,L,S,Run,_,_,_,Right,Extent,Delay,Point,Result,St,De,Caller⟩ :=
+    actual_ambient_59_by_7_first_site
+  obtain ⟨out,Q⟩ := mountedToomAmbientRootFirstLimbSites (by decide : 0<3) L S
+  have Site : site.layout=a := S.layout.trans (L.layout.trans F.layout)
+  have Out : out.layout=a := Q.layout.trans Site
+  have Eval (i : Fin (toomPointCount 3)) :
+      flatLaterPointBank 20 3 x 0 (toomPointCount 3) i=⟨[],canonicalBits 38 3⟩ := by
+    have H : represented id (toomLimbWord 20 x 0)=3 := by decide
+    have V : flatOperandPrefix 20 3 x 1 i.val=3 := by
+      rw [flatOperandPrefixStep 20 3 x 0 i.val (by decide)]
+      simp [flatOperandPrefix,H]
+    simp only [flatLaterPointBank,ite_eq_left i.isLt,V]
+    rfl
+  have Read (i : Fin (toomPointCount 3)) : WordBitView (out.bank (wires.wire (flatFanRole a (.left i))))
+      ⟨[],canonicalBits 38 3⟩ := by
+    have V := Q.view.points.points i
+    change WordBitView (out.bank (wires.wire (flatFanRole out.layout (.left i))))
+      (flatLaterPointBank 20 3 x 0 (toomPointCount 3) i) at V
+    rwa [Out,Eval] at V
+  have X : WordBitView (out.bank (wires.wire (flatOperandRole a 0))) ⟨(x.take 20).reverse,x.drop 20⟩ := by
+    have V := Q.view.source
+    change WordBitView (out.bank (wires.wire (flatOperandRole out.layout 0))) ⟨(x.take 20).reverse,x.drop 20⟩ at V
+    rwa [Out] at V
+  have W : WordBitView (out.bank (wires.wire (flatOperandRole a 1))) ⟨[],List.replicate 20 false⟩ := by
+    have V := Q.view.rulerView
+    change WordBitView (out.bank (wires.wire (flatOperandRole out.layout 1))) _ at V
+    rwa [Out] at V
+  have Hold (j : ToomGlobalRole 3) (N : ∀ i, j≠flatFanRole a (.left i))
+      (D : j≠flatOperandDelayRole a) (P : j≠flatOperandRole a 2) :
+      out.bank (wires.wire j)=site.bank (wires.wire j) := by
+    apply Q.held
+    all_goals rw [Site]
+    · exact N
+    · exact D
+    · exact P
+  have Ty : out.bank (wires.wire (a (.inl 1)))=site.bank (wires.wire (a (.inl 1))) :=
+    Hold _ (by intro i; fin_cases i <;> decide) (by decide) (by decide)
+  have Ex : out.bank (wires.wire (flatRawExtentRole a))=site.bank (wires.wire (flatRawExtentRole a)) :=
+    Hold _ (by intro i; fin_cases i <;> decide) (by decide) (by decide)
+  have De₀ : out.bank (wires.wire (flatFanRole a (.delay lastPoint)))=site.bank (wires.wire (flatFanRole a (.delay lastPoint))) :=
+    Hold _ (by intro i; fin_cases i <;> decide) (by decide) (by decide)
+  have Rp : out.bank (wires.wire (flatFanRole a (.right lastPoint)))=site.bank (wires.wire (flatFanRole a (.right lastPoint))) :=
+    Hold _ (by intro i; fin_cases i <;> decide) (by decide) (by decide)
+  have Res : out.bank (wires.wire (a (.inl 2)))=site.bank (wires.wire (a (.inl 2))) :=
+    Hold _ (by intro i; fin_cases i <;> decide) (by decide) (by decide)
+  have Bound : 368+(flatFanIngressBitBudget 3 20+2+65)+toomAmbientFirstLimbBudget 3 20=3237 := by decide
+  exact ⟨before,layer,site,out,F,L,S,Q,
+    by simpa only [Bound,List.nil_append] using Run.join Q.physical,Read,X,W,Ty.symm ▸ Right,Ex.symm ▸ Extent,
+    De₀.symm ▸ Delay,Rp.symm ▸ Point,Res.trans Result,Q.stack.trans St,Q.depth.trans De,
+    fun j => (Q.other (.inl j) (fun _ H => by cases H)).trans (Caller j)⟩
+
 end ToomAmbientRootEntryFixture
