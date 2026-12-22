@@ -1,4 +1,5 @@
 import FactorizationAlgebra
+import RetainedOriginCommonZeroFixture
 import RetainedSemilinearPrimeStepFixture
 import FactorizationAlgebra.RetainedMountedOwnerLoopF7
 import FactorizationAlgebra.MountedToomRoleBase
@@ -8350,3 +8351,13 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.MountedOwnerLoopF7.rejected_owner_scalar
 #print axioms PrimeFieldFactorization.RiemannRoch.MountedOwnerLoopF7.actual_second_owner_refuses
 #print axioms PrimeFieldFactorization.RiemannRoch.MountedOwnerLoopF7.original_owners_block_before_shared
+
+#print axioms PrimeFieldFactorization.RiemannRoch.OriginCommonZero.coordinatePrefix
+#print axioms PrimeFieldFactorization.RiemannRoch.OriginCommonZero.prefix_prime
+#print axioms PrimeFieldFactorization.RiemannRoch.OriginCommonZero.prefix_mono
+#print axioms PrimeFieldFactorization.RiemannRoch.OriginCommonZero.prefix_lt
+#print axioms PrimeFieldFactorization.RiemannRoch.OriginCommonZero.prefix_height_le
+#print axioms PrimeFieldFactorization.RiemannRoch.OriginCommonZero.origin_height_ge
+#print axioms PrimeFieldFactorization.RiemannRoch.OriginCommonZero.exists_nonzero_aeval_zero
+#print axioms PrimeFieldFactorization.RiemannRoch.OriginCommonZero.twoEquations
+#print axioms PrimeFieldFactorization.RiemannRoch.OriginCommonZero.rational_origin_and_extension

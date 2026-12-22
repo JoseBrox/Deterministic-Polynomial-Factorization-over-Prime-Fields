@@ -379,3 +379,4 @@ public import FactorizationAlgebra.RetainedMarkedOuterFrame
 public import FactorizationAlgebra.RetainedMarkedWidthDispatch
 public import FactorizationAlgebra.RetainedSemilinearPrimeStep
 public import FactorizationAlgebra.RetainedMountedOwnerLoop
+public import FactorizationAlgebra.RetainedOriginCommonZero
