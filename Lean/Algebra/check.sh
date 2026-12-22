@@ -448,6 +448,8 @@ lake build +FactorizationAlgebra.MountedToomFlatNestedNodeBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatNestedNodeBitsSmoke.olean MountedToomFlatNestedNodeBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatNestedResumeBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatNestedResumeBitsSmoke.olean MountedToomFlatNestedResumeBitsSmoke.lean
+lake build +FactorizationAlgebra.MountedToomFlatNestedFinishBits
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatNestedFinishBitsSmoke.olean MountedToomFlatNestedFinishBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatChildPrepBits
 lake build +FactorizationAlgebra.MountedToomFlatChildLeftBits
 lake build +FactorizationAlgebra.MountedToomFlatChildRightBits
