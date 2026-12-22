@@ -100,6 +100,76 @@ structure FlatNonleafChildPrepReceipt (s : FlatCutoffBitState 2 (toomRecursiveCu
 /-- From the real routed cutoff, evaluate both operands on one physical
 board to the nonleaf child's own right-ready state. No nested multiplication
 or substitute returned child is supplied. -/
+theorem mountedToomFlatRoutedNonleafOperandsFrame2 {B : Type} {bank : B} {marks : List Unit}
+    {a : ToomRoleLayout 2} {j : Fin (toomPointCount 2)} {q : ToomPhysicalPorts 2} {older : ToomRoleStack 2}
+    {parent : ToomBaseSixParentBoard 2} {t : FlatRoutedChildTrace 2}
+    (R : FlatRoutedChildReceipt (by decide : 0<2) bank marks a j q older parent t)
+    (I : t.out.phase=.issued false)
+    (Rewound : ∀ x, (q x).past=[])
+    (Equal : (flatRoutedChildSource a j q).length=(flatNonleafRightWord (toomChildRoleLayout a j) q).length) :
+    let hk : 0<2 := by decide
+    let h := flatRoutedChildHold bank a j q older
+    let xs := flatRoutedChildSource a j q
+    let ys := flatNonleafRightWord (toomChildRoleLayout a j) q
+    let ext := flatNonleafChildExtent xs ys
+    ∃ (w : Nat) (prep : FlatNonleafChildPrepTrace) (left : FlatFreshChildLeftTrace)
+      (right : FlatFreshChildRightTrace),
+      xs.length ≤ 2*w ∧ 2*w < xs.length+2 ∧
+      FlatNonleafChildPrepReceipt t.out xs ys w prep ∧
+      FlatFreshChildPrepFrameAux prep.issued.board h (()::marks) (List.replicate w false) ext ∧
+      FlatFreshChildLeftReceipt h (()::marks) xs (List.replicate w false) ext prep.issued left ∧
+      FlatFreshChildRightReceipt h (()::marks) xs ys (List.replicate w false) ext left.rightCopy right ∧
+      ContinuationBitView (toomContinuationCodec 2) right.ready.stack (toomRoleImage a j q older) ∧
+      ContinuationBitView toomDepthBitCodec right.ready.depth (()::marks) ∧
+      ChargedSegment (toomFlatTick hk)
+        ⟨flatCutoffHeir hk h ⟨[],xs⟩ false,()::marks⟩
+        (flatFreshChildRightReadyRef h (()::marks) xs ys (List.replicate w false) ext) []
+        (flatNonleafChildPrepRefBudget w xs.length ys.length+
+          flatFreshChildLeftReferenceBudget w xs.length+flatFreshChildRightReferenceBudget w ys.length) := by
+  intro hk h xs ys ext
+  have Right : h.right=⟨[],ys⟩ := by
+    change routeToomRaw (toomChildRoleLayout a j) q 1=⟨[],ys⟩
+    have H := Rewound (toomChildRoleLayout a j (.inl 1))
+    change (routeToomRaw (toomChildRoleLayout a j) q 1).past=[] at H
+    cases E : routeToomRaw (toomChildRoleLayout a j) q 1 with
+    | mk l r =>
+      rw [E] at H
+      have L : l=[] := H
+      subst l
+      simp only [ys,flatNonleafRightWord,E]
+  obtain ⟨w,l,m,u,v,n,f,g,s,z,out,Wlo,Whi,Enter,Same,Scan,TailIn,TailSame,TailCap,TailRun,FanIn,FanSame,FanRun,
+    WinIn,WinSame,WinRun,Issue,Active,Brd,_Sample,Lay,Stack,Depth,_Prod,Y,X,Width,Ready,Zeros,Aux,Ref⟩ :=
+    mountedToomFlatFreshChildPrepFrameReady hk h (()::marks) xs ys t.out I R.layout rfl Right R.words R.stack R.depthView
+  let ruler := List.replicate w false
+  have WidthLen : ruler.length=w := List.length_replicate
+  have FitsL : xs.length ≤ 2*ruler.length := by simpa only [WidthLen] using Wlo
+  have FitsR : ys.length ≤ 2*ruler.length := by
+    rw [← Equal]
+    exact FitsL
+  have XL : WordBitView (out.board.bank (flatOperandRole out.board.layout 0))
+      (flatOperandPreparedWindow ruler xs).product := by
+    simpa only [flatOperandPreparedWindow,WidthLen] using X
+  have Layout : out.board.layout=h.layout := Lay.trans R.layout
+  obtain ⟨t₁,L⟩ := mountedToomFlatFreshChildLeftBits h (()::marks) xs ruler ext out Ready Active Layout XL Width FitsL
+  obtain ⟨t₂,Rr⟩ := mountedToomFlatFreshChildRightBits h (()::marks) xs ys ruler ext out t₁ L Layout Right Y (by rw [WidthLen]; exact Zeros) FitsR
+  let Trace : FlatNonleafChildPrepTrace := ⟨l,m,u,v,n,f,g,s,z,out⟩
+  have Ingress : FlatNonleafChildPrepReceipt t.out xs ys w Trace := by
+    refine ⟨Enter,Same,Scan,TailIn,TailSame,TailRun,FanIn,FanSame,FanRun,WinIn,WinSame,WinRun,Issue,Brd,?_,Lay,Stack,Depth⟩
+    unfold flatNonleafChildPrepBitBudget
+    dsimp only [Trace]
+    omega
+  have Carriers : t₂.ready.stack=t.out.stack ∧ t₂.ready.depth=t.out.depth :=
+    ⟨Rr.stack.trans (L.stack.trans Stack),Rr.depth.trans (L.depth.trans Depth)⟩
+  have RefL := L.reference
+  have RefR := Rr.reference
+  have joined := (Ref.join RefL).join RefR
+  rw [WidthLen] at joined
+  exact ⟨w,Trace,t₁,t₂,Wlo,Whi,Ingress,Aux,L,Rr,
+    by rw [Carriers.1]; exact R.stack,by rw [Carriers.2]; exact R.depthView,joined⟩
+
+/-- From the real routed cutoff, evaluate both operands on one physical
+board to the nonleaf child's own right-ready state. No nested multiplication
+or substitute returned child is supplied. -/
 theorem mountedToomFlatRoutedNonleafOperands2 {B : Type} {bank : B} {marks : List Unit}
     {a : ToomRoleLayout 2} {j : Fin (toomPointCount 2)} {q : ToomPhysicalPorts 2} {older : ToomRoleStack 2}
     {parent : ToomBaseSixParentBoard 2} {t : FlatRoutedChildTrace 2}
@@ -126,44 +196,8 @@ theorem mountedToomFlatRoutedNonleafOperands2 {B : Type} {bank : B} {marks : Lis
         (flatNonleafChildPrepRefBudget w xs.length ys.length+
           flatFreshChildLeftReferenceBudget w xs.length+flatFreshChildRightReferenceBudget w ys.length) := by
   intro hk h xs ys ext
-  have Right : h.right=⟨[],ys⟩ := by
-    change routeToomRaw (toomChildRoleLayout a j) q 1=⟨[],ys⟩
-    have H := Rewound (toomChildRoleLayout a j (.inl 1))
-    change (routeToomRaw (toomChildRoleLayout a j) q 1).past=[] at H
-    cases E : routeToomRaw (toomChildRoleLayout a j) q 1 with
-    | mk l r =>
-      rw [E] at H
-      have L : l=[] := H
-      subst l
-      simp only [ys,flatNonleafRightWord,E]
-  obtain ⟨w,l,m,u,v,n,f,g,s,z,out,Wlo,Whi,Enter,Same,Scan,TailIn,TailSame,TailCap,TailRun,FanIn,FanSame,FanRun,
-    WinIn,WinSame,WinRun,Issue,Active,Brd,_Sample,Lay,Stack,Depth,_Prod,Y,X,Width,Ready,Zeros,_Aux,Ref⟩ :=
-    mountedToomFlatFreshChildPrepFrameReady hk h (()::marks) xs ys t.out I R.layout rfl Right R.words R.stack R.depthView
-  let ruler := List.replicate w false
-  have WidthLen : ruler.length=w := List.length_replicate
-  have FitsL : xs.length ≤ 2*ruler.length := by simpa only [WidthLen] using Wlo
-  have FitsR : ys.length ≤ 2*ruler.length := by
-    rw [← Equal]
-    exact FitsL
-  have XL : WordBitView (out.board.bank (flatOperandRole out.board.layout 0))
-      (flatOperandPreparedWindow ruler xs).product := by
-    simpa only [flatOperandPreparedWindow,WidthLen] using X
-  have Layout : out.board.layout=h.layout := Lay.trans R.layout
-  obtain ⟨t₁,L⟩ := mountedToomFlatFreshChildLeftBits h (()::marks) xs ruler ext out Ready Active Layout XL Width FitsL
-  obtain ⟨t₂,Rr⟩ := mountedToomFlatFreshChildRightBits h (()::marks) xs ys ruler ext out t₁ L Layout Right Y (by rw [WidthLen]; exact Zeros) FitsR
-  let Trace : FlatNonleafChildPrepTrace := ⟨l,m,u,v,n,f,g,s,z,out⟩
-  have Ingress : FlatNonleafChildPrepReceipt t.out xs ys w Trace := by
-    refine ⟨Enter,Same,Scan,TailIn,TailSame,TailRun,FanIn,FanSame,FanRun,WinIn,WinSame,WinRun,Issue,Brd,?_,Lay,Stack,Depth⟩
-    unfold flatNonleafChildPrepBitBudget
-    dsimp only [Trace]
-    omega
-  have Carriers : t₂.ready.stack=t.out.stack ∧ t₂.ready.depth=t.out.depth :=
-    ⟨Rr.stack.trans (L.stack.trans Stack),Rr.depth.trans (L.depth.trans Depth)⟩
-  have RefL := L.reference
-  have RefR := Rr.reference
-  have joined := (Ref.join RefL).join RefR
-  rw [WidthLen] at joined
-  exact ⟨w,Trace,t₁,t₂,Wlo,Whi,Ingress,L,Rr,
-    by rw [Carriers.1]; exact R.stack,by rw [Carriers.2]; exact R.depthView,joined⟩
+  obtain ⟨w,prep,left,right,Lo,Hi,P,_,L,Rr,S,D,C⟩ :=
+    mountedToomFlatRoutedNonleafOperandsFrame2 R I Rewound Equal
+  exact ⟨w,prep,left,right,Lo,Hi,P,L,Rr,S,D,C⟩
 
 end PrimeFieldTapeLedger.ReducedAddTape

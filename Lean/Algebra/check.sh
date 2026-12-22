@@ -412,6 +412,7 @@ lake build +FactorizationAlgebra.MountedToomFlatNonleafPopBits
 lake build +FactorizationAlgebra.MountedToomFlatReadbackReturnBits
 lake build +FactorizationAlgebra.MountedToomFlatActiveNonleafPopBits
 lake build +FactorizationAlgebra.MountedToomFlatNonleafSuccessorBits
+lake build +FactorizationAlgebra.MountedToomFlatNonleafGrandchildrenBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatChildPrepBitsSmoke.olean MountedToomFlatChildPrepBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatBaseMixedBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatBaseMixedBitsSmoke.olean MountedToomFlatBaseMixedBitsSmoke.lean
