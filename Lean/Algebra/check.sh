@@ -538,6 +538,7 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedReciproca
 lake build +FactorizationAlgebra.MountedReciprocalBatchTrial
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedReciprocalBatchTrialSmoke.olean MountedReciprocalBatchTrialSmoke.lean
 lake build +FactorizationAlgebra.MountedReciprocalBatchCorrection
+lake build +FactorizationAlgebra.MountedReciprocalBatchCorrectionLoop
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedReciprocalBatchCorrectionSmoke.olean MountedReciprocalBatchCorrectionSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatBaseSixPopBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatBaseSixPopBitsSmoke.olean MountedToomFlatBaseSixPopBitsSmoke.lean

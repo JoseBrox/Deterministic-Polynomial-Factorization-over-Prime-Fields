@@ -1,4 +1,4 @@
-import FactorizationAlgebra.MountedReciprocalBatchCorrection
+import FactorizationAlgebra.MountedReciprocalBatchCorrectionLoop
 
 open PrimeFieldTapeLedger PrimeFieldTapeLedger.ReducedAddTape
 
@@ -61,30 +61,16 @@ private theorem fromFirstRaw (s : WiredSchoolbookState 3 (Fin 15))
 
 set_option maxRecDepth 16000 in
 set_option maxHeartbeats 2600000 in
-/-- The measured middle slot is not remounted. Both exact products
-run once on this bank. The first actual correction emits residue
-one. After paid clearing of its trial window, the same correction
-wires consume the next resident raw/trial slots (42 and 35), emit
-three occupied zeros and keep the first residue's physical history. -/
-theorem actual_f7_mounted_middle_correction :
+/-- The shared actual arithmetic route with the original correction
+operands and spent physical count still on their own lanes. -/
+private theorem actual_f7_mounted_correction_ingress :
     ∃ (firstOut : WiredSchoolbookState 3 (Fin 15)) (highOut : ReciprocalHighSlotBoard 3 (Fin 15))
-      (inlet arithmetic : WiredSchoolbookState 3 (Fin 15)) (afterFirst clean result : BatchCorrectionBoard 3 (Fin 15)),
+      (inlet arithmetic : WiredSchoolbookState 3 (Fin 15)),
       WiredSchoolbookReceipt first seed firstOut wideIn mu ∧
       ReciprocalHighPassReceipt high counter 3 wide width [] [] [] (firstPark firstOut) highOut ∧
       ReciprocalBatchTrialReceipt second highOut inlet arithmetic q p ∧
-      BatchCorrectionSlotReceipt corr (slotStart arithmetic) afterFirst raw trial [] [] p width outWidth [] one ∧
-      ChargedSegment (batchCorrectionClearTick (corr 6)) (.start afterFirst) (.erase .ready clean) [] 17 ∧
-      BatchCorrectionSlotReceipt corr (again clean) result (raw.drop 7) (trial.drop 7)
-        (raw.take 7).reverse (trial.take 7).reverse p width outWidth one.reverse zero ∧
-      represented id (paddedWindow 7 (raw.drop 7))=42 ∧ represented id (paddedWindow 7 (trial.drop 7))=35 ∧
-      (reciprocalScan 7 (paddedWindow 7 (raw.drop 7)) (paddedWindow 7 (trial.drop 7)) p false false).2=(false,false) ∧
-      WordBitView (result.bank (corr 9)) ⟨zero.reverse++one.reverse,[]⟩ ∧
-      (∀ j, (result.bank (corr 9) j).left =
-        zero.reverse.map (fun x => wordBitCode x j)++(afterFirst.bank (corr 9) j).left) ∧
-      WordBitView (result.bank (corr 0)) ⟨(raw.take 14).reverse,raw.drop 14⟩ ∧
-      WordBitView (result.bank (corr 1)) ⟨(trial.take 14).reverse,trial.drop 14⟩ ∧
-      result.bank (high 0)=arithmetic.bank (high 0) ∧ result.bank counter=arithmetic.bank counter ∧
-      result.stack=seed.stack ∧ result.depth=seed.depth := by
+      BatchCorrectionSlotInput corr (slotStart arithmetic) raw trial [] [] p width outWidth [] ∧
+      arithmetic.bank counter=highOut.bank counter := by
   have B (i : Fin 4) : WordBitView (seed.bank (first (Fin.natAdd 2 i))) ⟨[],[]⟩ := by
     fin_cases i <;> exact wordBitMount_view _
   obtain ⟨firstOut,A⟩ := mountedWiredSchoolbookProduct first seed wideIn mu rfl
@@ -117,7 +103,7 @@ theorem actual_f7_mounted_middle_correction :
     · exact A.clean 0
     · exact A.clean 1
     · exact A.clean 2
-  obtain ⟨inlet,arithmetic,T,_,Rw,_⟩ := mountedReciprocalBatchTrial wire F p Dv W
+  obtain ⟨inlet,arithmetic,T,_,Rw,Count⟩ := mountedReciprocalBatchTrial wire F p Dv W
   have Q : reciprocalHighBlocks width.length 3 wide=q := by decide
   rw [Q] at T
   have Static (j : Fin 15) (N₁ : ∀ i, j≠first i) (N₂ : ∀ i, j≠second i)
@@ -142,6 +128,35 @@ theorem actual_f7_mounted_middle_correction :
   have I : BatchCorrectionSlotInput corr (slotStart arithmetic) raw trial [] [] p width outWidth [] :=
     ⟨rfl,InputRaw,T.product.product,InputW,Ow,T.product.right,T.product.clean 0,T.product.clean 1,
       T.product.clean 2,Bl 14 (by decide),Bl 13 (by decide)⟩
+  exact ⟨firstOut,highOut,inlet,arithmetic,A,F,T,I,Count⟩
+
+set_option maxRecDepth 16000 in
+set_option maxHeartbeats 2600000 in
+/-- The measured middle slot is not remounted. Both exact products
+run once on this bank. The first actual correction emits residue
+one. After paid clearing of its trial window, the same correction
+wires consume the next resident raw/trial slots (42 and 35), emit
+three occupied zeros and keep the first residue's physical history. -/
+theorem actual_f7_mounted_middle_correction :
+    ∃ (firstOut : WiredSchoolbookState 3 (Fin 15)) (highOut : ReciprocalHighSlotBoard 3 (Fin 15))
+      (inlet arithmetic : WiredSchoolbookState 3 (Fin 15)) (afterFirst clean result : BatchCorrectionBoard 3 (Fin 15)),
+      WiredSchoolbookReceipt first seed firstOut wideIn mu ∧
+      ReciprocalHighPassReceipt high counter 3 wide width [] [] [] (firstPark firstOut) highOut ∧
+      ReciprocalBatchTrialReceipt second highOut inlet arithmetic q p ∧
+      BatchCorrectionSlotReceipt corr (slotStart arithmetic) afterFirst raw trial [] [] p width outWidth [] one ∧
+      ChargedSegment (batchCorrectionClearTick (corr 6)) (.start afterFirst) (.erase .ready clean) [] 17 ∧
+      BatchCorrectionSlotReceipt corr (again clean) result (raw.drop 7) (trial.drop 7)
+        (raw.take 7).reverse (trial.take 7).reverse p width outWidth one.reverse zero ∧
+      represented id (paddedWindow 7 (raw.drop 7))=42 ∧ represented id (paddedWindow 7 (trial.drop 7))=35 ∧
+      (reciprocalScan 7 (paddedWindow 7 (raw.drop 7)) (paddedWindow 7 (trial.drop 7)) p false false).2=(false,false) ∧
+      WordBitView (result.bank (corr 9)) ⟨zero.reverse++one.reverse,[]⟩ ∧
+      (∀ j, (result.bank (corr 9) j).left =
+        zero.reverse.map (fun x => wordBitCode x j)++(afterFirst.bank (corr 9) j).left) ∧
+      WordBitView (result.bank (corr 0)) ⟨(raw.take 14).reverse,raw.drop 14⟩ ∧
+      WordBitView (result.bank (corr 1)) ⟨(trial.take 14).reverse,trial.drop 14⟩ ∧
+      result.bank (high 0)=arithmetic.bank (high 0) ∧ result.bank counter=arithmetic.bank counter ∧
+      result.stack=seed.stack ∧ result.depth=seed.depth := by
+  obtain ⟨firstOut,highOut,inlet,arithmetic,A,F,T,I,_⟩ := actual_f7_mounted_correction_ingress
   have Cert : ReciprocalCertificate 7 width.length 18 := ⟨by decide,by decide⟩
   obtain ⟨afterFirst,C⟩ := mountedReciprocalBatchCorrectionSlot I (by decide) (by decide) (by decide)
     (by decide) Cert (by decide)
@@ -207,5 +222,89 @@ theorem actual_f7_mounted_middle_correction :
     rw [C'.append]
     change _ ++ (clean.bank (corr 9) j).left=_
     rw [Same 9 (by decide)]
+
+
+private def residues : List Bool := packFixedBlocks 3 [1,0,3]
+
+set_option maxRecDepth 16000 in
+set_option maxHeartbeats 2000000 in
+/-- The same spent count is physically rewound after both original
+products. One count-driven run then writes all three F7 residues.
+The source is exhausted, but the distinct trial stream still has
+four occupied false cells: they are not count markers or blanks. -/
+theorem actual_f7_mounted_correction_loop :
+    ∃ (firstOut : WiredSchoolbookState 3 (Fin 15)) (highOut : ReciprocalHighSlotBoard 3 (Fin 15))
+      (inlet arithmetic : WiredSchoolbookState 3 (Fin 15)) (ready out : FlatAttachedRadixState 3 (Fin 15)),
+      WiredSchoolbookReceipt first seed firstOut wideIn mu ∧
+      ReciprocalHighPassReceipt high counter 3 wide width [] [] [] (firstPark firstOut) highOut ∧
+      ReciprocalBatchTrialReceipt second highOut inlet arithmetic q p ∧
+      BatchCorrectionCountRewind corr counter 3 (slotStart arithmetic) ready ∧
+      BatchCorrectionLoopReceipt corr counter 3 ready out raw trial [] [] p width outWidth [] [] residues ∧
+      ChargedSegment (batchCorrectionLoopTick corr counter) (.rewindCount .rewindStart (slotStart arithmetic))
+        (.done out) residues 421 ∧
+      WordBitView (out.bank (corr 9)) ⟨residues.reverse,[]⟩ ∧ represented id residues=193 ∧
+      WordBitView (out.bank (corr 0)) ⟨raw.reverse,[]⟩ ∧
+      WordBitView (out.bank (corr 1)) ⟨(trial.take 21).reverse,List.replicate 4 false⟩ ∧
+      (out.bank (corr 1) false).current=true ∧ (out.bank (corr 1) true).current=false ∧
+      WordBitView (out.bank counter) ⟨[true,true,true],[]⟩ ∧
+      out.bank (high 0)=highOut.bank (high 0) ∧
+      WordBitView (out.bank (high 0)) ⟨(wide.take 42).reverse,List.replicate 7 false⟩ ∧
+      out.stack=seed.stack ∧ out.depth=seed.depth := by
+  obtain ⟨firstOut,highOut,inlet,arithmetic,A,F,T,I,Count⟩ := actual_f7_mounted_correction_ingress
+  let s := slotStart arithmetic
+  have Mark : WordBitView (s.bank counter) ⟨[true,true,true],[]⟩ := by
+    change WordBitView (arithmetic.bank counter) _
+    rw [Count]
+    exact F.countDone
+  obtain ⟨ready,R⟩ := mountedReciprocalBatchCorrectionCountRewind corr counter 3 s Mark
+  have Apart (j : Fin 10) : corr j≠counter := by fin_cases j <;> decide
+  have K (j : Fin 10) : ready.bank (corr j)=s.bank (corr j) := R.other _ (Apart j)
+  have Fresh : BatchCorrectionSlotInput corr ready raw trial [] [] p width outWidth [] :=
+    ⟨R.phase.trans I.phase,(K 0).symm ▸ I.raw,(K 1).symm ▸ I.trial,(K 2).symm ▸ I.width,
+      (K 3).symm ▸ I.outWidth,(K 4).symm ▸ I.divisor,(K 5).symm ▸ I.blankX,(K 6).symm ▸ I.blankV,
+      (K 7).symm ▸ I.diff0,(K 8).symm ▸ I.diff1,(K 9).symm ▸ I.output⟩
+  have Cert : ReciprocalCertificate 7 width.length 18 := ⟨by decide,by decide⟩
+  have Valid : batchCorrectionTrials 7 18 width.length 3 raw trial := by
+    intro i Hi
+    interval_cases i <;> decide
+  obtain ⟨out,L⟩ := mountedReciprocalBatchCorrectionLoop corr counter Apart 3 ready raw trial [] [] p width outWidth [] []
+    Fresh R.countReady (by decide) (by decide) (by decide) (by decide) Cert Valid
+  have E : batchCorrectionResidueBits 7 width.length outWidth.length 3 raw=residues := by decide
+  rw [E] at L
+  have Out : WordBitView (out.bank (corr 9)) ⟨residues.reverse,[]⟩ := by
+    simpa only [List.append_nil] using L.working.output
+  have Raw : WordBitView (out.bank (corr 0)) ⟨raw.reverse,[]⟩ := by
+    have H₁ : raw.take 21=raw := by decide
+    have H₂ : raw.drop 21=[] := by decide
+    have W := L.working.raw
+    change WordBitView (out.bank (corr 0)) ⟨(raw.take 21).reverse++[],raw.drop 21⟩ at W
+    simpa only [H₁,H₂,List.append_nil] using W
+  have Trial : WordBitView (out.bank (corr 1)) ⟨(trial.take 21).reverse,List.replicate 4 false⟩ := by
+    have H : trial.drop 21=List.replicate 4 false := by decide
+    have W := L.working.trial
+    change WordBitView (out.bank (corr 1)) ⟨(trial.take 21).reverse++[],trial.drop 21⟩ at W
+    simpa only [H,List.append_nil] using W
+  have Old : out.bank (high 0)=highOut.bank (high 0) :=
+    (L.other (high 0) (by decide) (by intro j;fin_cases j <;> decide)).trans
+      ((R.other (high 0) (by decide)).trans (T.other (high 0) (by intro i; fin_cases i <;> decide)))
+  have OldTail : WordBitView (out.bank (high 0)) ⟨(wide.take 42).reverse,List.replicate 7 false⟩ := by
+    rw [Old]
+    have H : wide.drop 42=List.replicate 7 false := by decide
+    have V := F.source
+    change WordBitView (highOut.bank (high 0)) ⟨(wide.take 42).reverse++[],wide.drop 42⟩ at V
+    simpa only [H,List.append_nil] using V
+  have Budget : 3+3+(3*(16*width.length+26)+1)=421 := by decide
+  exact ⟨firstOut,highOut,inlet,arithmetic,ready,out,A,F,T,R,L,
+    by simpa only [s,List.nil_append,Budget] using R.physical.join L.physical,Out,by decide,Raw,Trial,
+    Trial.current false,Trial.current true,L.countDone,Old,OldTail,L.stack.trans (R.stack.trans (T.stack.trans (F.stack.trans A.stack))),
+    L.depth.trans (R.depth.trans (T.depth.trans (F.depth.trans A.depth)))⟩
+
+private def markProbe (marks : List Bool) : FlatAttachedRadixState 3 (Fin 15) :=
+  {slotStart seed with bank:=fun j => if j=counter then wordBitMount ⟨[],marks⟩ else seed.bank j}
+
+theorem actual_blank_and_false_correction_count :
+    batchCorrectionLoopTick corr counter (.choose (markProbe []))=(.done (markProbe []),[]) ∧
+    batchCorrectionLoopTick corr counter (.choose (markProbe [false,true]))=(.bad (markProbe [false,true]),[]) :=
+  ⟨batchCorrectionLoopBlank _ _ _ rfl,batchCorrectionLoopBad _ _ _ rfl rfl⟩
 
 end ReciprocalBatchCorrectionFixture
