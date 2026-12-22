@@ -73,6 +73,19 @@ theorem live_edge (I₀ T T' : V) (j : ℕ) (h : Lˣ) (edge : T = λ₀ T' + div
     rw [hg,had]
 
 omit [DecidableEq K] in
+/-- Issuing a principal merge changes the proof witness but not its
+weighted level. The numerical merge does not read this witness. -/
+theorem live_principal_add (I₀ T : V) (j : ℕ) (g : Lˣ) (live : LiveAt D I₀ j T) :
+    LiveAt D I₀ j (T + divisor g) := by
+  obtain ⟨u,hu⟩ := live
+  refine ⟨u*(initialLambdaUnit D)^[j+1] g,?_⟩
+  change Multiplicative.toAdd ((coverPrincipalFinsuppHom D) _) = _
+  rw [map_mul]
+  change divisor u + divisor ((initialLambdaUnit D)^[j+1] g) = _
+  rw [hu,initialLambdaUnit_iterate_divisor,iterate_add D]
+  abel
+
+omit [DecidableEq K] in
 theorem live_sum_edge (I₀ : V) (j : ℕ) {ι : Type} [Fintype ι]
     (T T' : ι → V) (h : ι → Lˣ) (edge : ∀ i, T i = λ₀ (T' i) + divisor (h i)) :
     LiveAt D I₀ j (∑ i, T i) ↔ LiveAt D I₀ (j+1) (∑ i, T' i) := by

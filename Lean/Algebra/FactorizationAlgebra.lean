@@ -386,3 +386,5 @@ public import FactorizationAlgebra.RetainedPolynomialNormForm
 public import FactorizationAlgebra.RetainedMountedLiveCap
 public import FactorizationAlgebra.RetainedFiniteExtensionNorm
 public import FactorizationAlgebra.RetainedFixedPairPrincipal
+public import FactorizationAlgebra.RetainedMountedTerminalJoin
+public import FactorizationAlgebra.RetainedCoefficientFrobenius
