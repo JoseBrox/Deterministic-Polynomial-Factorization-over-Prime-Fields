@@ -490,4 +490,34 @@ theorem mountedReciprocalCopyReadyToSecond {B S : Type} (P : ReusableMountedProd
   exact ⟨t,by simpa [n,eraseCost,Nat.add_assoc,Nat.add_comm,Nat.add_left_comm] using T,Run⟩
 
 
+/-- Original terminal correction gate and parallel wipe of the actual
+trial and quotient. The completed decoder output remains parked at
+its append frontier for the caller. -/
+theorem mountedReciprocalCorrectionReadyReturn {B S : Type} (P : ReusableMountedProduct B S)
+    (bank : B) (seed divisor width outWidth trial quotient past bits : List Bool) :
+    let hw := mountedReciprocalHardware bank seed divisor width outWidth
+    let cap := max (2*trial.length+2) (2*quotient.length+2)
+    ChargedSegment (mountedReciprocalTick P)
+      (.correction (reciprocalCorrectionOutput trial divisor width outWidth past bits) bank ⟨[],seed⟩ ⟨[],quotient⟩)
+      (.ready hw ⟨[],[]⟩ ⟨bits.reverse++past,[]⟩) [] (cap+2) := by
+  intro hw cap
+  let output : WordHead := ⟨bits.reverse++past,[]⟩
+  let hold : ResidueFinalHold B :=
+    ⟨bank,⟨[],seed⟩,⟨[],[]⟩,⟨[],divisor⟩,⟨[],width⟩,⟨⟨[],outWidth⟩,[],[],output⟩⟩
+  let waste : EraseHead Bool × EraseHead Bool := (⟨.gather,[],trial⟩,⟨.gather,[],quotient⟩)
+  let clean : EraseHead Bool := ⟨.ready,[],[]⟩
+  have E : execute mountedErasePair cap waste=((clean,clean),[]) := by
+    have T : eraseCost ([] : List Bool) trial≤cap := by simpa [eraseCost,cap] using Nat.le_max_left (2*trial.length+2) (2*quotient.length+2)
+    have Q : eraseCost ([] : List Bool) quotient≤cap := by simpa [eraseCost,cap] using Nat.le_max_right (2*trial.length+2) (2*quotient.length+2)
+    simp only [waste,erasePairRun,eraseHeadAtCap [] trial _ T,eraseHeadAtCap [] quotient _ Q]
+    rfl
+  have Gate : ChargedSegment (mountedReciprocalTick P)
+      (.correction (reciprocalCorrectionOutput trial divisor width outWidth past bits) bank ⟨[],seed⟩ ⟨[],quotient⟩)
+      (.wipeLast waste hold) [] 1 := ⟨1,Nat.le_refl _,rfl⟩
+  have W := phaseRun mountedErasePair (mountedReciprocalTick P) erasePairFinished
+    (fun s => .wipeLast s hold) (eraseLastExit hold) (fun _ => rfl) erasePairIdle E rfl
+  obtain ⟨n,N,Run⟩ := Gate.join W
+  exact ⟨n,by omega,Run⟩
+
+
 end PrimeFieldTapeLedger.ReducedAddTape
