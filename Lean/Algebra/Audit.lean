@@ -421,6 +421,8 @@ import FactorizationAlgebra.ConductorIdealPower
 import FactorizationAlgebra.ConductorReducedForm
 import FactorizationAlgebra.GuardedPrimaryDescendantF11
 import RetainedDenseRefreshModF7
+import RetainedDenseOrbitRestartF7
+import FactorizationAlgebra.RetainedDenseN4WrapF7
 import RetainedDenseRefreshFinalF7
 import RetainedDenseRefreshMarkedF7
 import RetainedDenseRefreshColengthF7
@@ -7773,3 +7775,41 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.DenseRefreshFinal.issued_infinity
 #print axioms PrimeFieldFactorization.RiemannRoch.DenseRefreshFinal.issued_finish
 #print axioms PrimeFieldFactorization.RiemannRoch.DenseRefreshFinalF7.issued_final_basis
+
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseOrbitRestart.rowGcdOn_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseOrbitRestart.scalarWord_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseOrbitRestart.issued_uniform
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseOrbitRestart.prepare_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseOrbitRestart.issued_ready
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseOrbitRestart.seedGrade_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseOrbitRestartF7.issued_restart
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4Wrap.shift
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4Wrap.mul
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4Wrap.positivePower
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4Wrap.wrap
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4Wrap.chosen
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4Wrap.scale_read
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4Wrap.deck_read
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4Wrap.product_read
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4Wrap.sum_read
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4Wrap.shift_read
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4Wrap.shift_iterate_read
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4Wrap.mul_read
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4Wrap.positivePower_read
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4Wrap.shift_scale
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4Wrap.shift_iterate_scale
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4Wrap.mul_scale
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4Wrap.positivePower_scale
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4Wrap.wrap_scaled
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4Wrap.selectedWord
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4Wrap.selectedWord_projection
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4Wrap.fromWord
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4Wrap.chosen_read
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4Wrap.run_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4Wrap.firstCentralDen_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4Wrap.monomialRow_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4Wrap.oneY_read
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4Wrap.firstColumnBeforeFold_read
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4Wrap.firstFraction_read
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4WrapF7.actual_first_wrap
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseN4WrapF7.tiny_wrap

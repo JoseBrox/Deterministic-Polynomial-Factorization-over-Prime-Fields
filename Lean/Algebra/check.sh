@@ -614,6 +614,32 @@ lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedReachedNorm
 lake build +FactorizationAlgebra.RetainedFirstNormPromiseF7
 # Replay the real F7 first entry using only the supplied norm witness.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstNormPromiseF7.lean
+# Replay later retained fixtures in import order before the aggregate audit.
+while IFS= read -r fixture; do
+  lake env lean -t0 -DwarningAsError=true -o ".lake/build/lib/lean/$fixture.olean" "$fixture.lean"
+done <<'RETAINED_FIXTURES'
+FactorizationAlgebra/RetainedSignedOuterReturnBankF7
+RetainedDenseRefreshModF7
+RetainedDenseRefreshMatrixF7
+RetainedDenseRefreshKernelF7
+RetainedDenseRefreshPivotF7
+RetainedDenseRefreshColengthF7
+RetainedDenseRefreshMarkedF7
+RetainedDenseRefreshFinalF7
+RetainedDenseOrbitRestartF7
+FactorizationAlgebra/RetainedDenseN4WrapF7
+FactorizationAlgebra/RetainedSignedOuterReturnPivotF7
+FactorizationAlgebra/RetainedSignedOuterReturnSheetsF7
+FactorizationAlgebra/RetainedTerminalRoundedDenominatorF7
+FactorizationAlgebra/RetainedTerminalCorrectedBankF7
+FactorizationAlgebra/RetainedTerminalReturnSeedF7
+FactorizationAlgebra/RetainedSignedOuterDescentF7
+FactorizationAlgebra/RetainedSignedOuterNativeF7
+FactorizationAlgebra/RetainedTerminalDenseAggregateF7
+FactorizationAlgebra/RetainedSignedOuterAdvanceF7
+FactorizationAlgebra/RetainedReachedRootRefusalF7
+RetainedDenseOrbitRestartProbeF7
+RETAINED_FIXTURES
 lake env lean -t0 -DwarningAsError=true Audit.lean | tee "$audit"
 python3 - "$audit" <<'PY'
 import re
