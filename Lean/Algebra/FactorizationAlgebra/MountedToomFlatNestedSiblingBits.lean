@@ -45,13 +45,15 @@ private theorem flatShallowWidthUnique {k x w v : Nat}
     omega
 
 set_option maxHeartbeats 1300000 in
-/-- Finish any genuinely selected nonleaf site in the shallow regime.
+/-- Finish the already issued nonleaf site in the shallow regime.
 The same input word width determines the actual limb size and proves
 that every selected grandchild is a base case. No caller-supplied
-products, ready board, or intermediate frame are needed. -/
-theorem mountedToomFlatRoutedShallowReturn {B : Type} {k : Nat} (hk : 0<k) (H : 1<k)
+products, ready board, or intermediate frame are needed, and no
+chooser or frame push is rerun. -/
+theorem mountedToomFlatRoutedShallowReturnFromIssued {B : Type} {k : Nat} (hk : 0<k) (H : 1<k)
     (bank : B) (marks : List Unit) (a : ToomRoleLayout k) (i : Fin (toomPointCount k))
     (p : ToomPhysicalPorts k) (z : ToomRoleStack k) (s : ToomBaseSixParentBoard k)
+    (t : FlatRoutedChildTrace k) (C : FlatRoutedChildReceipt hk bank marks a i p z s t)
     (Own : FlatBasePrefixOwned a p z marks s) (w : Nat)
     (Equal : (routeToomRaw (toomChildRoleLayout a i) p 1).rest.length=(flatRoutedChildSource a i p).length)
     (Wide : toomRecursiveCutoff k<(flatRoutedChildSource a i p).length)
@@ -59,9 +61,7 @@ theorem mountedToomFlatRoutedShallowReturn {B : Type} {k : Nat} (hk : 0<k) (H : 
     (Upper : k*w<(flatRoutedChildSource a i p).length+k)
     (Below : toomPointWidth w k≤toomRecursiveCutoff k)
     (Blank : (flatRoutedChildHold bank a i p z).product=⟨[],[]⟩) :
-    ∃ t parent, FlatRoutedShallowReturn hk H bank marks a i p z w s t parent := by
-  obtain ⟨t,C⟩ := mountedToomFlatRoutedChild hk bank marks a i p z s
-    Own.layout Own.words Own.stack Own.depth Own.rewound
+    ∃ parent, FlatRoutedShallowReturn hk H bank marks a i p z w s t parent := by
   let h := flatRoutedChildHold bank a i p z
   let x := flatRoutedChildSource a i p
   let y := h.right.rest
@@ -91,10 +91,32 @@ theorem mountedToomFlatRoutedShallowReturn {B : Type} {k : Nat} (hk : 0<k) (H : 
   have F1 : FlatNestedResumePrefixReceipt hk h (()::marks) ready.layout g (toomPointCount k-1)
       (by unfold toomPointCount;omega) base d₀ f₀ resumed final q P T := by
     simpa only [K] using F
-  refine ⟨t,parent,⟨C,?_,?_,R.outer,⟨d,f,R.pop.resume⟩⟩⟩
+  refine ⟨parent,⟨C,?_,?_,R.outer,⟨d,f,R.pop.resume⟩⟩⟩
   · rw [C.cutoffPhase,decide_eq_false_iff_not.mpr (Nat.not_le_of_lt Wide)]
   · exact ⟨prep,first,ready,grand,base,d₀,f₀,resumed,final,seek,firstDiv,q,P,T,bit,tail,out,ret,d,f,
       Run,Enter,FirstBase,F1,R⟩
+
+set_option maxHeartbeats 1300000 in
+/-- Finish any genuinely selected nonleaf site in the shallow regime.
+The same input word width determines the actual limb size and proves
+that every selected grandchild is a base case. No caller-supplied
+products, ready board, or intermediate frame are needed. -/
+theorem mountedToomFlatRoutedShallowReturn {B : Type} {k : Nat} (hk : 0<k) (H : 1<k)
+    (bank : B) (marks : List Unit) (a : ToomRoleLayout k) (i : Fin (toomPointCount k))
+    (p : ToomPhysicalPorts k) (z : ToomRoleStack k) (s : ToomBaseSixParentBoard k)
+    (Own : FlatBasePrefixOwned a p z marks s) (w : Nat)
+    (Equal : (routeToomRaw (toomChildRoleLayout a i) p 1).rest.length=(flatRoutedChildSource a i p).length)
+    (Wide : toomRecursiveCutoff k<(flatRoutedChildSource a i p).length)
+    (Lower : (flatRoutedChildSource a i p).length≤k*w)
+    (Upper : k*w<(flatRoutedChildSource a i p).length+k)
+    (Below : toomPointWidth w k≤toomRecursiveCutoff k)
+    (Blank : (flatRoutedChildHold bank a i p z).product=⟨[],[]⟩) :
+    ∃ t parent, FlatRoutedShallowReturn hk H bank marks a i p z w s t parent := by
+  obtain ⟨t,C⟩ := mountedToomFlatRoutedChild hk bank marks a i p z s
+    Own.layout Own.words Own.stack Own.depth Own.rewound
+  obtain ⟨parent,R⟩ := mountedToomFlatRoutedShallowReturnFromIssued hk H bank marks a i p z s t C Own w
+    Equal Wide Lower Upper Below Blank
+  exact ⟨t,parent,R⟩
 
 set_option maxHeartbeats 1300000 in
 /-- The actual, authenticated next-site tag of a returned nonleaf
