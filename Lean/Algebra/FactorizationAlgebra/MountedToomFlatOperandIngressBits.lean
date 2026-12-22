@@ -814,4 +814,32 @@ theorem flatOperandWindowExecute {k : Nat} (s : FlatOperandBitState k) (ruler sr
   rw [Ref] at W
   exact ⟨out,E,W⟩
 
+private theorem operandSafeEarly (i j : Nat) (w : RadixWindow) (H : operandSafe (i+j+1) w) :
+    (execute radixWindowTick i w).1.phase ≠ .ready := by
+  induction i generalizing w with
+  | zero =>
+    have Q := H.1
+    rcases Q with h|h
+    · intro E
+      change w.phase=.ready at E
+      rw [h.1] at E
+      cases E
+    · intro E
+      change w.phase=.ready at E
+      rw [h] at E
+      cases E
+  | succ i ih =>
+    rw [show i+1+j+1=(i+j+1)+1 by omega] at H
+    exact ih _ H.2
+
+/-- The window runner cannot cross its completion gate earlier than its
+literal copy/rewind clock. This matters when embedding it in the true
+decoder, which does not stutter in a ready window. -/
+theorem flatOperandWindowEarly (ruler src : List Bool) (i : Nat) (I : i<2*ruler.length+2) :
+    (execute radixWindowTick i ⟨.copy,⟨[],src⟩,⟨[],ruler⟩,⟨[],[]⟩⟩).1.phase ≠ .ready := by
+  have H := (operandWindowClock ruler src []).1
+  rw [show 2*ruler.length+2=i+(2*ruler.length+1-i)+1 by omega] at H
+  exact operandSafeEarly i _ _ H
+
+
 end PrimeFieldTapeLedger.ReducedAddTape
