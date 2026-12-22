@@ -112,6 +112,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicQuotientTe
 # Kernel check of reusable actual quotient reentry and the genuine canonical three-cut raw result.
 lake build +FactorizationAlgebra.PublicQuotientLoop
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicQuotientLoopKernelFixture.olean PublicQuotientLoopKernelFixture.lean
+# Kernel check of the authored CR split and original cleanup with resident quotient unchanged before the write.
+lake build +FactorizationAlgebra.PublicRecordedCut
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicRecordedCutKernelFixture.olean PublicRecordedCutKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true HermitePreparedSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkNormColumnsSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkInfinitySmoke.lean

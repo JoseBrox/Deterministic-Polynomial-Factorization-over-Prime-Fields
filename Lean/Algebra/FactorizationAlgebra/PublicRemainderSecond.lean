@@ -498,20 +498,25 @@ private theorem captureSwitch (r : Row) (early : List PackedCell) (cs : List Boo
         cases roles <;> cases tapes <;> rfl
   rwa [R] at S
 
+def alignEntryCost (n lenR lenG countR countG earlier : Nat) :=
+  1+(PublicHigherLeadingCapture.cost earlier n+1)+
+    (countG*PublicHigherNormalizeRows.rowCost n+(lenG+2)+1)+
+    (countR*PublicHigherNormalizeRows.rowCost n+(lenR+2)+1)
+
+def alignFinishCost (n lenR lenG countG : Nat) :=
+  (cancelCost n lenR lenG countG+1)+(copyCost lenR+1)
+
 def secondCost (n lenR lenG countR countG earlier : Nat) :=
   1+(PublicHigherLeadingCapture.cost earlier n+1)+
     (countG*PublicHigherNormalizeRows.rowCost n+(lenG+2)+1)+
     (countR*PublicHigherNormalizeRows.rowCost n+(lenR+2)+1)+
     (cancelCost n lenR lenG countG+1)+(copyCost lenR+1)
 
-/-- Run the real second cancellation starting on the same invocation
-of the predecessor. The frame and old residue describe the actual
-live arithmetic frame, not new setup; only the additional three
-scratch lanes were blank from the original invocation. The old
-divisor head and parked public lanes are returned, and the result
-occupies the literal previous remainder lane. The scaled-divisor
-scratch and coefficient c are explicitly returned occupied. -/
-theorem mounted_second (s : PublicRemainderDecision.State) (l : Layout) (old : Nat)
+/-- The two original scalar streams stop at the literal just-issued
+CR alignment configuration. This splits the existing controller
+proof, not its execution. The same row/heads by ownership feed both
+receipts; no additional coefficient or cursor is mounted. -/
+theorem mounted_second_split (s : PublicRemainderDecision.State) (l : Layout) (old : Nat)
     (m : WordHead) (f : Fixed) (orig original : PackedHead) (hist : List Bool)
     (low hi gs : List (ZMod p)) (b c : ZMod p) (hgs : gs≠[])
     (LL : hi.length=gs.length) (hf : f.spentExponent=⟨hist,[]⟩)
@@ -523,14 +528,25 @@ theorem mounted_second (s : PublicRemainderDecision.State) (l : Layout) (old : N
     let n := mountedWidth p
     let hs := low++(hi++[c])
     let ds := gs++[b]
+    let src : PackedHead := ⟨[],paddedCoefficients hs⟩
+    let div : PackedHead := ⟨[],paddedCoefficients ds⟩
+    let capB : WordHead := ⟨[],canonicalBits n b.val⟩
+    let capC : WordHead := ⟨[],canonicalBits n c.val⟩
+    let gd : PackedHead := ⟨[],paddedCoefficients (ds.map (· * c))⟩
     ∃ (u : Layout) (last : Nat),
-      ChargedSegment tick (.prior s blank)
-        (.ready ⟨u.frame n p last [],m,orig,original,f⟩ ⟨[],paddedCoefficients ds⟩
-          ⟨[],paddedCoefficients (secondCoeffs low (hi++[c]) ds b c)⟩
-          ⟨[],canonicalBits n b.val⟩
-          ⟨⟨[],[]⟩,⟨[],paddedCoefficients (ds.map (· * c))⟩,⟨[],canonicalBits n c.val⟩⟩)
-        events (t+secondCost n (paddedCoefficients hs).length (paddedCoefficients ds).length
-          hs.length ds.length (paddedCoefficients (low++hi)).length) := by
+      let dp := (u.frame n p last []).modulus
+      let held : HoldDiff :=
+        ⟨PublicRemainderDecision.park ⟨u.frame n p last [],m,orig,original,f⟩,src,div,capB,capC⟩
+      let stage : State := .difference
+        (.aligning ⟨.seekTarget,⟨[],paddedCoefficients (hs.map (· * b))⟩,gd⟩ dp f.spentExponent) held
+      ChargedSegment tick (.prior s blank) stage events
+        (t+alignEntryCost n (paddedCoefficients hs).length (paddedCoefficients ds).length
+          hs.length ds.length (paddedCoefficients (low++hi)).length) ∧
+      ChargedSegment tick stage
+        (.ready ⟨u.frame n p last [],m,orig,original,f⟩ div
+          ⟨[],paddedCoefficients (secondCoeffs low (hi++[c]) ds b c)⟩ capB
+          ⟨⟨[],[]⟩,gd,capC⟩)
+        [] (alignFinishCost n (paddedCoefficients hs).length (paddedCoefficients ds).length ds.length) := by
   let n := mountedWidth p
   let hs := low++(hi++[c])
   let ds := gs++[b]
@@ -596,8 +612,39 @@ theorem mounted_second (s : PublicRemainderDecision.State) (l : Layout) (old : N
      resultRow div gd capB capC
   have Rlen : out.length=(paddedCoefficients hs).length := outWidth low (hi++[c]) ds b c eq
   rw [Rlen] at F
-  refine ⟨u,last,?_⟩
-  simpa only [secondCost,Nat.add_assoc,List.append_nil] using ((((A.join B).join CG).join CR).join CE).join F
+  refine ⟨u,last,?_,?_⟩
+  · simpa only [alignEntryCost,Nat.add_assoc,List.append_nil] using ((A.join B).join CG).join CR
+  · simpa only [alignFinishCost,List.nil_append] using CE.join F
+
+/-- Run the real second cancellation starting on the same invocation
+of the predecessor. The frame and old residue describe the actual
+live arithmetic frame, not new setup; only the additional three
+scratch lanes were blank from the original invocation. The old
+divisor head and parked public lanes are returned, and the result
+occupies the literal previous remainder lane. The scaled-divisor
+scratch and coefficient c are explicitly returned occupied. -/
+theorem mounted_second (s : PublicRemainderDecision.State) (l : Layout) (old : Nat)
+    (m : WordHead) (f : Fixed) (orig original : PackedHead) (hist : List Bool)
+    (low hi gs : List (ZMod p)) (b c : ZMod p) (hgs : gs≠[])
+    (LL : hi.length=gs.length) (hf : f.spentExponent=⟨hist,[]⟩)
+    (events : List Bool) (t : Nat)
+    (H : ChargedSegment PublicRemainderDecision.tick s
+      (.ready .again ⟨l.frame (mountedWidth p) p old [],m,orig,original,f⟩
+        ⟨[],paddedCoefficients (gs++[b])⟩ ⟨[],paddedCoefficients (low++(hi++[c]))⟩
+        ⟨[],canonicalBits (mountedWidth p) b.val⟩) events t) :
+    let n := mountedWidth p
+    let hs := low++(hi++[c])
+    let ds := gs++[b]
+    ∃ (u : Layout) (last : Nat),
+      ChargedSegment tick (.prior s blank)
+        (.ready ⟨u.frame n p last [],m,orig,original,f⟩ ⟨[],paddedCoefficients ds⟩
+          ⟨[],paddedCoefficients (secondCoeffs low (hi++[c]) ds b c)⟩
+          ⟨[],canonicalBits n b.val⟩
+          ⟨⟨[],[]⟩,⟨[],paddedCoefficients (ds.map (· * c))⟩,⟨[],canonicalBits n c.val⟩⟩)
+        events (t+secondCost n (paddedCoefficients hs).length (paddedCoefficients ds).length
+          hs.length ds.length (paddedCoefficients (low++hi)).length) := by
+  obtain ⟨u,last,A,B⟩ := mounted_second_split s l old m f orig original hist low hi gs b c hgs LL hf events t H
+  exact ⟨u,last,by simpa only [secondCost,alignEntryCost,alignFinishCost,Nat.add_assoc,List.append_nil] using A.join B⟩
 
 /-- For canonical input rows, b and c in the mounted theorem are
 exactly their leading coefficients. The padded output has strictly
