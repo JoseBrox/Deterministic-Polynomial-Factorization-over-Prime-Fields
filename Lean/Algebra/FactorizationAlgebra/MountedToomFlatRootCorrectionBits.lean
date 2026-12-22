@@ -487,4 +487,19 @@ theorem flatReciprocalCorrectionKeepTrans {k : Nat} {s t u : FlatReciprocalCorre
     fun j n₀ n₁ n₂ n₃ n₄ n₅ n₆ => (B.other j n₀ n₁ n₂ n₃ n₄ n₅ n₆).trans (A.other j n₀ n₁ n₂ n₃ n₄ n₅ n₆)⟩
 
 
+theorem flatReciprocalCorrectionReadyIdle {k : Nat} (s : FlatReciprocalCorrectionBoard k)
+    (Q : s.phase=.main .ready) : flatReciprocalCorrectionTick s=(s,[]) := by
+  have E : flatCorrectionLocalTick (flatReciprocalCorrectionRead s)=(flatReciprocalCorrectionRead s,[]) := by
+    have H : (flatReciprocalCorrectionRead s).phase=.main .ready := Q
+    simp only [flatCorrectionLocalTick,H]
+  unfold flatReciprocalCorrectionTick
+  rw [E]
+  have F : (correctionInstall s (flatReciprocalCorrectionRead s)).board.bank=s.board.bank := by
+    funext j
+    unfold correctionInstall
+    dsimp only [flatReciprocalCorrectionRead]
+    repeat' first | (split; next h => rw [h]) | rfl
+  change ({s with board := {s.board with bank := (correctionInstall s (flatReciprocalCorrectionRead s)).board.bank}},[]) = _
+  rw [F]
+
 end PrimeFieldTapeLedger.ReducedAddTape

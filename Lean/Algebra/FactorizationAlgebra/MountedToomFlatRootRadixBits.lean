@@ -250,4 +250,19 @@ theorem flatAttachedRadixExecuteAt {k : Nat} {Lane : Type} [DecidableEq Lane]
     exact View.words 2
 
 
+theorem flatAttachedRadixSiteIdle {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (b : Fin 3 ↪ Lane) (s : FlatAttachedRadixState k Lane) (Q : s.phase=.site) :
+    flatAttachedRadixTick b s=(s,[]) := by
+  have P : flatOperandPortStep s.phase (fun i => s.bank (b i))=(s.phase,fun i => s.bank (b i)) := by
+    rw [Q]
+    rfl
+  have E : attachedBank b (fun i => s.bank (b i)) s.bank=s.bank := by
+    funext j
+    by_cases H : ∃ i, j=b i
+    · obtain ⟨i,rfl⟩ := H
+      exact attachedBank_selected b _ _ i
+    · have N (i : Fin 3) : j≠b i := fun A => H ⟨i,A⟩
+      simp only [attachedBank,N,ite_false]
+  simp only [flatAttachedRadixTick,P,E]
+
 end PrimeFieldTapeLedger.ReducedAddTape

@@ -485,6 +485,8 @@ lake build +FactorizationAlgebra.MountedToomFlatRootFinishBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatRootFinishBitsSmoke.olean MountedToomFlatRootFinishBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRootResidentRadix
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatRootResidentRadixSmoke.olean MountedToomFlatRootResidentRadixSmoke.lean
+lake build +FactorizationAlgebra.MountedToomFlatRootResidentLoop
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatRootResidentLoopSmoke.olean MountedToomFlatRootResidentLoopSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatBaseSixPopBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatBaseSixPopBitsSmoke.olean MountedToomFlatBaseSixPopBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRoutedChildBits

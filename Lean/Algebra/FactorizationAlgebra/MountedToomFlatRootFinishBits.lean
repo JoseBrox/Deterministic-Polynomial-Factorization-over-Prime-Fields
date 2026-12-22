@@ -308,4 +308,21 @@ theorem mountedReciprocalOneWindowReturnReference {B S : Type} (P : ReusableMoun
   dsimp only [acc] at J
   exact ⟨j,by omega,E⟩
 
+/-- After a completed resident return, genuine decoder exhaustion
+alone opens output rewind. No cleanup is performed a second time. -/
+theorem mountedToomFlatResidueBlankReadback {k : Nat} (s : FlatReciprocalCorrectionBoard k)
+    (countPast accumulated : List Bool) (C : WordBitView s.count ⟨countPast,[]⟩)
+    (O : WordBitView s.output ⟨accumulated,[]⟩) :
+    ∃ out, ChargedSegment flatResidueFinishTick (.choose s) (.ready out) [] (1+2*(accumulated.length+1)) ∧
+      WordBitView out.output ⟨[],accumulated.reverse⟩ ∧ out={s with output := out.output} := by
+  obtain ⟨out,E,K,V⟩ := flatResidueOutputRewind s accumulated [] O
+  have A : ChargedSegment flatResidueFinishTick (.choose s) (.rewind s) [] 1 := by
+    have H := flatResidueFinishChoose s countPast [] C
+    change flatResidueFinishTick (.choose s)=(.rewind s,[]) at H
+    exact ⟨1,Nat.le_refl _,by simp only [execute.eq_2,execute.eq_1,H,List.nil_append]⟩
+  have B : ChargedSegment flatResidueFinishTick (.rewind s) (.ready out) [] (2*(accumulated.length+1)) :=
+    ⟨_,Nat.le_refl _,E⟩
+  exact ⟨out,A.join B,by simpa only [List.append_nil] using V,K⟩
+
+
 end PrimeFieldTapeLedger.ReducedAddTape
