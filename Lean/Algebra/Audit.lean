@@ -1,3 +1,4 @@
+import RetainedLevelDeckOrbitF7
 import FactorizationAlgebra.RetainedLevelPairBottomF7
 import RetainedScheduledSecondPairF8
 import RetainedTwistedLevelPairF8
@@ -8856,3 +8857,26 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.LevelPairBottom.atom_killed
 #print axioms PrimeFieldFactorization.RiemannRoch.LevelPairBottom.kernel_normalForm
 #print axioms PrimeFieldFactorization.RiemannRoch.LevelPairBottomF7.original_owner_level_three
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomAmbientBilateralFor
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomAmbientChildBilateral
+#print axioms ToomAmbientRootEntryFixture.actual_ambient_59_by_7_child_bilateral
+
+#print axioms PrimeFieldFactorization.RiemannRoch.terminalCyclotomicScalar
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelDeckOrbit.deck_lattice
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelDeckOrbit.pairDeck
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelDeckOrbit.numerator_deck
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelDeckOrbit.relations_deck
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelDeckOrbit.numeratorDeck
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelDeckOrbit.classDeck
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelDeckOrbit.classDeck_mk
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelDeckOrbit.classDeck_pow_mk
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelDeckOrbit.numeratorDeck_iterate_val
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelDeckOrbit.degree_zero_orbit_principal
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelDeckOrbit.lattice_orbit_zero
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelDeckOrbit.orbit_representative_relation
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelDeckOrbit.orbit_sum_zero
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelDeckOrbit.classLambda
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelDeckOrbit.prime_scalar_factor
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelDeckOrbitF7.seed_at_owner
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelDeckOrbitF7.actual_owner_orbit_and_scalar

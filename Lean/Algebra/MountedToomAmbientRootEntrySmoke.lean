@@ -482,4 +482,72 @@ theorem actual_ambient_59_by_7_child_first_limb_sites :
     fun j => (Q.other (.inl j) (fun _ H => by cases H)).trans
       ((W.other (.inl j) (fun _ H => by cases H)).trans (Caller j))⟩
 
+set_option maxHeartbeats 1500000 in
+/-- Finish both point banks of the same originally selected child.
+The real 38-bit operands have padded higher limbs; the arity-three
+controller consumes those actual windows, restores both input
+cursors, and reaches right-ready without launching a grandchild.
+The older parent frame, depth marker and caller pairs remain. -/
+theorem actual_ambient_59_by_7_child_bilateral :
+    let l := canonicalBits 38 3
+    let r := canonicalBits 38 18
+    ∃ (ready start out : ToomAmbientRootState 3 Lane) (c : FlatRoutedChildTrace 3) (t : FlatOperandBitState 3),
+      ToomAmbientBilateralReadyFor (by decide : 0<3) (by decide : 1<3) wires start out l r 13 t
+        (flatFreshChildLeftHold (toomAmbientIssuedHold (by decide : 0<3) ready.layout x y 20)
+          (List.replicate 13 false) ⟨[],List.replicate 76 false⟩)
+        (toomAmbientIssuedHold (by decide : 0<3) ready.layout x y 20).stack [()] ∧
+      ChargedSegment (toomAmbientRootBilateralTick (by decide : 0<3) (by decide : 1<3) wires) start out [] 3908 ∧
+      (∀ i, WordBitView (out.bank (wires.wire (flatFanRole out.layout (.left i)))) ⟨[],canonicalBits 31 3⟩) ∧
+      (∀ i, WordBitView (out.bank (wires.wire (flatFanRole out.layout (.right i)))) ⟨[],canonicalBits 31 18⟩) ∧
+      WordBitView (out.bank (wires.wire (out.layout (.inl 0)))) ⟨[],l⟩ ∧
+      WordBitView (out.bank (wires.wire (out.layout (.inl 1)))) ⟨[],r⟩ ∧
+      WordBitView (out.bank (wires.wire (flatOperandRole out.layout 1))) ⟨[],List.replicate 13 false⟩ ∧
+      WordBitView (out.bank (wires.wire (flatOperandRole out.layout 2))) ⟨[],[]⟩ ∧
+      out.stack=c.out.stack ∧ out.depth=c.out.depth ∧
+      ContinuationBitView (toomContinuationCodec 3) out.stack
+        (toomRoleImage a (flatOperandFirstPoint (by decide : 0<3)) (toomAmbientChildPorts a x y 20) []) ∧
+      ContinuationBitView toomDepthBitCodec out.depth [()] ∧
+      (∀ j, out.bank (.inl j)=(seed x y).bank (.inl j)) := by
+  intro l r
+  let hk : 0<3 := by decide
+  obtain ⟨ready,issued,site,start,c,_,W,Q,_,_,_,_,St,De,Stack,Depth,Caller⟩ :=
+    actual_ambient_59_by_7_child_first_limb_sites
+  have Right : (toomAmbientIssuedHold hk ready.layout x y 20).right=⟨[],r⟩ :=
+    (toomAmbientIssuedRightAndProduct hk ready.layout x y 20).1.trans rfl
+  obtain ⟨out,t,B,_,_⟩ := mountedToomAmbientChildBilateral hk (by decide : 1<3) W Q Right
+  have Wire (j : ToomGlobalRole 3) : out.bank (wires.wire j)=t.bank j :=
+    congrArg (fun u : FlatOperandBitState 3 => u.bank j) B.board
+  have Lay : out.layout=t.layout := congrArg FlatOperandBitState.layout B.board
+  have ST : out.stack=start.stack := (congrArg FlatOperandBitState.stack B.board).trans B.loop.stack
+  have DE : out.depth=start.depth := (congrArg FlatOperandBitState.depth B.board).trans B.loop.depth
+  have Left (i : Fin (toomPointCount 3)) :
+      flatNodeLeftPoints 3 (List.replicate 13 false) l i=⟨[],canonicalBits 31 3⟩ := by
+    have H : flatOperandPrefix 13 3 l 3 i.val=3 := by fin_cases i <;> decide
+    simp only [flatNodeLeftPoints,flatLaterPointBank,List.length_replicate,ite_eq_left i.isLt,H]
+    rfl
+  have RightPoint (i : Fin (toomPointCount 3)) :
+      flatLastRightPoints 3 (List.replicate 13 false) r i=⟨[],canonicalBits 31 18⟩ := by
+    have H : flatOperandPrefix 13 3 r 3 i.val=18 := by fin_cases i <;> decide
+    simp only [flatLastRightPoints,flatLaterPointBank,List.length_replicate,Nat.not_lt_zero,ite_false,H]
+    rfl
+  have C : toomAmbientBilateralBudget 3 13 l.length r.length=3908 := by decide
+  refine ⟨ready,start,out,c,t,B,C ▸ B.physical,?_,?_,?_,?_,?_,?_,ST.trans St,DE.trans De,
+    ST.symm ▸ Stack,DE.symm ▸ Depth,?_⟩
+  · intro i
+    rw [Lay,Wire,← Left]
+    exact B.loop.leftPoints i
+  · intro i
+    rw [Lay,Wire,← RightPoint]
+    exact B.loop.rightPoints i
+  · rw [Lay,Wire]
+    exact B.loop.leftSource
+  · rw [Lay,Wire]
+    exact B.loop.rightSource
+  · rw [Lay,Wire]
+    exact B.loop.rulerView
+  · rw [Lay,Wire]
+    exact B.loop.scratch
+  · intro j
+    exact (B.other (.inl j) (fun _ H => by cases H)).trans (Caller j)
+
 end ToomAmbientRootEntryFixture

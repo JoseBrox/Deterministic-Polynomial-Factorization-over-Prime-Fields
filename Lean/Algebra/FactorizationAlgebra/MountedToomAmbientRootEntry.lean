@@ -1051,35 +1051,44 @@ def toomAmbientRootLeftHold {k : Nat} (a : ToomRoleLayout k) (x y : List Bool) (
   flatFreshChildLeftHold (rootEntryHold a y) (List.replicate w false)
     ⟨[],List.replicate (x.length+y.length) false⟩
 
-structure ToomAmbientBilateralReady {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+structure ToomAmbientBilateralReadyFor {B : Type} {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
     (b : ToomAmbientWires k Lane) (before out : ToomAmbientRootState k Lane) (x y : List Bool) (w : Nat)
-    (t : FlatOperandBitState k) : Prop where
+    (t : FlatOperandBitState k) (hold : ToomLeftHold B k) (z : ToomRoleStack k) (marks : List Unit) : Prop where
   physical : ChargedSegment (toomAmbientRootBilateralTick hk H b) before out []
     (toomAmbientBilateralBudget k w x.length y.length)
   port : toomAmbientRootBilateralPort b out=some t
   terminal : out.phase=.bilateral hk (.rightRestore (flatNodeLastLimb hk) .ready t.phase)
   board : (⟨t.phase,out.layout,(toomAmbientRootRead b out).bank,out.stack,out.depth⟩ : FlatOperandBitState k)=t
-  loop : FlatNodeOperandsReceipt hk H (toomAmbientRootLeftHold before.layout x y w)
-    blankToomCallRails [] [] (List.replicate w false) x y ⟨0,hk⟩
+  loop : FlatNodeOperandsReceipt hk H hold
+    blankToomCallRails z marks (List.replicate w false) x y ⟨0,hk⟩
       ⟨.site,before.layout,(toomAmbientRootRead b before).bank,before.stack,before.depth⟩
       t
   other : ∀ j, (∀ i, j≠b.wire i) → out.bank j=before.bank j
 
+abbrev ToomAmbientBilateralReady {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    (b : ToomAmbientWires k Lane) (before out : ToomAmbientRootState k Lane) (x y : List Bool) (w : Nat)
+    (t : FlatOperandBitState k) : Prop :=
+  ToomAmbientBilateralReadyFor hk H b before out x y w t (toomAmbientRootLeftHold before.layout x y w) [] []
+
 set_option maxHeartbeats 3200000 in
-/-- Finish both operands from the reached first-limb terminal on
-the unchanged ambient bank. The supplied words describe the two
-physical sources and originally emitted point rulers, never a new
-mount. Stop at original right ready, before any child dispatch. -/
-theorem mountedToomAmbientRootBilateral {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
-    {b : ToomAmbientWires k Lane} {before layer site start : ToomAmbientRootState k Lane}
+/-- Finish both operands on one ambient bank after an authenticated
+first-limb terminal. The unchanged right cursor and point bank
+are carried from the first window. The mounted stage is independent
+of the older frame; the reference receipt retains its exact
+supplied stack and unary marks. -/
+theorem mountedToomAmbientBilateralFor {B : Type} {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    {b : ToomAmbientWires k Lane} {site start : ToomAmbientRootState k Lane}
     {x y : List Bool} {w : Nat}
-    (L : ToomAmbientLayerReady hk b before layer x y w)
-    (S : ToomAmbientFirstSite hk b layer site x y w)
-    (Q : ToomAmbientFirstLimbSites hk b site start x y w) :
-    ∃ out t, ToomAmbientBilateralReady hk H b start out x y w t := by
+    (hold : ToomLeftHold B k) (z : ToomRoleStack k) (marks : List Unit)
+    (Q : ToomAmbientFirstLimbSites hk b site start x y w)
+    (RefRaw : hold.rightSource=⟨[],y⟩)
+    (RefZeros : ∀ i, hold.rightZeros i=⟨[],List.replicate (toomPointWidth w k) false⟩)
+    (right : WordBitView (site.bank (b.wire (site.layout (.inl 1)))) ⟨[],y⟩)
+    (zeros : ∀ i, WordBitView (site.bank (b.wire (flatFanRole site.layout (.right i))))
+      ⟨[],List.replicate (toomPointWidth w k) false⟩) :
+    ∃ out t, ToomAmbientBilateralReadyFor hk H b start out x y w t hold z marks := by
   let r := List.replicate w false
   let s : FlatOperandBitState k := ⟨.site,start.layout,(toomAmbientRootRead b start).bank,start.stack,start.depth⟩
-  let hold := toomAmbientRootLeftHold start.layout x y w
   let i₀ : Fin k := ⟨0,hk⟩
   let p₀ := flatNextLeftEnd k
   let entry : FlatNodeOperandsBits k hk := .left (flatNodeLeftRoute (.sites i₀ ⟨.site p₀,s⟩))
@@ -1088,28 +1097,23 @@ theorem mountedToomAmbientRootBilateral {k : Nat} {Lane : Type} (hk : 0<k) (H : 
   have Raw : WordBitView (s.bank (flatRightOperandRole s.layout 0)) ⟨[],y⟩ := by
     change WordBitView (start.bank (b.wire (start.layout (.inl 1)))) _
     rw [Q.layout,Q.held]
-    · rw [S.layout,S.held]
-      · exact L.right
-      · exact flatRightOperandSourceAway layer.layout
+    · exact right
     · intro i E
       cases site.layout.injective E
     · intro E
       cases site.layout.injective E
     · exact flatRightOperandSourceAway site.layout 2
   have RefZ (i : Fin (toomPointCount k)) :
-      hold.rightZeros i=⟨[],List.replicate (toomPointWidth r.length k) false⟩ :=
-    (flatFanPreparedWidths r i).2.1
+      hold.rightZeros i=⟨[],List.replicate (toomPointWidth r.length k) false⟩ := by
+    simpa only [r,List.length_replicate] using RefZeros i
   have Z (i : Fin (toomPointCount k)) : WordBitView (s.bank (flatFanRole s.layout (.right i)))
       ⟨[],List.replicate (toomPointWidth r.length k) false⟩ := by
     change WordBitView (start.bank (b.wire (flatFanRole start.layout (.right i)))) _
     rw [Q.layout,Q.held _ (fun j => Ne.symm (flatRightPointNeLeft site.layout j i))
       (flatRightPointAwayDelay site.layout i) (flatRightPointAwayWindow site.layout i 2)]
-    rw [S.layout,S.held _ (flatRightPointAwayWindow layer.layout i)]
-    have V := L.prepared.targets (.right i)
-    change WordBitView (layer.bank (b.wire (flatFanRole layer.layout (.right i)))) ((flatFanPreparedState r).ports (.right i)) at V
-    exact (RefZ i) ▸ V
-  obtain ⟨t,P⟩ := mountedToomFlatBilateralOperandLoop hk H hold blankToomCallRails [] [] r x y X Y i₀ s
-    Q.view rfl RefZ Raw Z
+    simpa only [r,List.length_replicate] using zeros i
+  obtain ⟨t,P⟩ := mountedToomFlatBilateralOperandLoop hk H hold blankToomCallRails z marks r x y X Y i₀ s
+    Q.view RefRaw RefZ Raw Z
   let finish : FlatNodeOperandsBits k hk := .right (.restore (flatNodeLastLimb hk) ⟨.ready,t⟩)
   have Gate : ChargedSegment (toomRootBilateralLocalTick hk H) (toomAmbientRootRead b start)
       (toomRootOperandSplit entry) [] 1 := by
@@ -1136,6 +1140,37 @@ theorem mountedToomAmbientRootBilateral {k : Nat} {Lane : Type} (hk : 0<k) (H : 
     rw [toomAmbientRootBilateralPort,Ph]
     exact congrArg some Form
   exact ⟨out,t,Phys,Land,Ph,Form,P,Other⟩
+
+set_option maxHeartbeats 3200000 in
+/-- Finish both operands from the reached first-limb terminal on
+the unchanged ambient bank. The supplied words describe the two
+physical sources and originally emitted point rulers, never a new
+mount. Stop at original right ready, before any child dispatch. -/
+theorem mountedToomAmbientRootBilateral {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    {b : ToomAmbientWires k Lane} {before layer site start : ToomAmbientRootState k Lane}
+    {x y : List Bool} {w : Nat}
+    (L : ToomAmbientLayerReady hk b before layer x y w)
+    (S : ToomAmbientFirstSite hk b layer site x y w)
+    (Q : ToomAmbientFirstLimbSites hk b site start x y w) :
+    ∃ out t, ToomAmbientBilateralReady hk H b start out x y w t := by
+  let r := List.replicate w false
+  let hold := toomAmbientRootLeftHold start.layout x y w
+  have Raw : WordBitView (site.bank (b.wire (site.layout (.inl 1)))) ⟨[],y⟩ := by
+    rw [S.layout,S.held]
+    · exact L.right
+    · exact flatRightOperandSourceAway layer.layout
+  have RefZ (i : Fin (toomPointCount k)) :
+      hold.rightZeros i=⟨[],List.replicate (toomPointWidth w k) false⟩ := by
+    have V : hold.rightZeros i=⟨[],List.replicate (toomPointWidth r.length k) false⟩ :=
+      (flatFanPreparedWidths r i).2.1
+    simpa only [r,List.length_replicate] using V
+  have Z (i : Fin (toomPointCount k)) : WordBitView (site.bank (b.wire (flatFanRole site.layout (.right i))))
+      ⟨[],List.replicate (toomPointWidth w k) false⟩ := by
+    rw [S.layout,S.held _ (flatRightPointAwayWindow layer.layout i)]
+    have V := L.prepared.targets (.right i)
+    change WordBitView (layer.bank (b.wire (flatFanRole layer.layout (.right i)))) ((flatFanPreparedState r).ports (.right i)) at V
+    exact (RefZ i) ▸ V
+  exact mountedToomAmbientBilateralFor hk H hold [] [] Q rfl RefZ Raw Z
 
 private def toomRootChildSplit {k : Nat} (s : FlatResumeDispatch k) : ToomRootEntryLocal k :=
   let v := flatResumeView s
@@ -1641,5 +1676,33 @@ theorem mountedToomAmbientIssuedNonleafFirstLimbSites {k : Nat} {Lane : Type} (h
     simp only [flatLastRightPoints,flatLaterPointBank,canonicalBits_length,List.length_replicate]
   obtain ⟨out,Q⟩ := mountedToomAmbientChildFirstLimbSites hk W (Y.trans X.symm ▸ W.lo)
   exact ⟨v,site,out,W,Q,by simpa only [List.nil_append] using W.physical.join Q.physical⟩
+
+/-- The actual active child enters the same bilateral controller.
+Its frame, unary depth and any external parking pairs are never
+remounted. At the original right-ready port both raw sources
+are restored and both full point banks are on their original
+lanes. No grandchild or return has executed. -/
+theorem mountedToomAmbientChildBilateral {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    {b : ToomAmbientWires k Lane} {issued site start : ToomAmbientRootState k Lane}
+    {c : FlatRoutedChildTrace k} {h : ToomCutoffHold Unit k} {x y : List Bool} {w : Nat}
+    (W : ToomAmbientChildWindow hk b issued site c h x y w)
+    (S : ToomAmbientFirstLimbSites hk b site start x y w)
+    (R : h.right=⟨[],y⟩) :
+    let hold := flatFreshChildLeftHold h (List.replicate w false) ⟨[],List.replicate (x.length+y.length) false⟩
+    ∃ out t, ToomAmbientBilateralReadyFor hk H b start out x y w t hold h.stack [()] ∧
+      ContinuationBitView (toomContinuationCodec k) out.stack h.stack ∧
+      ContinuationBitView toomDepthBitCodec out.depth [()] := by
+  intro hold
+  have RefZ (i : Fin (toomPointCount k)) :
+      hold.rightZeros i=⟨[],List.replicate (toomPointWidth w k) false⟩ := by
+    change (flatFanPreparedState (k:=k) (List.replicate w false)).ports (.right i) = _
+    have V := (flatFanPreparedWidths (k:=k) (List.replicate w false) i).2.1
+    simpa only [List.length_replicate] using V
+  obtain ⟨out,t,B⟩ := mountedToomAmbientBilateralFor hk H hold h.stack [()] S R RefZ W.right W.rightZeros
+  have St : out.stack=site.stack :=
+    (congrArg FlatOperandBitState.stack B.board).trans (B.loop.stack.trans S.stack)
+  have De : out.depth=site.depth :=
+    (congrArg FlatOperandBitState.depth B.board).trans (B.loop.depth.trans S.depth)
+  exact ⟨out,t,B,St.symm ▸ W.frame.stack,De.symm ▸ W.frame.depth⟩
 
 end PrimeFieldTapeLedger.ReducedAddTape

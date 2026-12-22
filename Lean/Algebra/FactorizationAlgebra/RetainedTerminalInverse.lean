@@ -149,6 +149,20 @@ private theorem integral_prime_cyclotomic_congruence (q : ℕ) [Fact (Nat.Prime 
     ((Multiset.le_iff_subset (nodup_roots hsep)).mpr
       (fun z hz => (hGroot z hz).resolve_right hh))
 
+/-- Evaluate the same integral cyclotomic congruence in an arbitrary
+ring. The only required vanishing is the cyclic geometric sum. -/
+theorem terminalCyclotomicScalar {A : Type*} [Ring A] (q : ℕ) [Fact (Nat.Prime q)]
+    (a : A) (ha : (∑ j ∈ Finset.range q, a^j) = 0) :
+    ∃ P : ℤ[X], (1-a)^(q-1) * P.eval₂ (Int.castRingHom A) a = (q : A) := by
+  obtain ⟨H,hH⟩ := integral_prime_cyclotomic_congruence q
+  have he := congrArg (fun P : ℤ[X] => aeval a P) hH
+  have hg : aeval a (geomPoly ℤ q) = 0 := by
+    simpa only [geomPoly,map_sum,aeval_X_pow] using ha
+  rw [map_mul,hg,zero_mul, map_sub,map_mul,map_pow,map_sub,map_one,aeval_X,aeval_C] at he
+  refine ⟨cyclotomicProduct ℤ (q-1),?_⟩
+  change (1-a)^(q-1) * aeval a (cyclotomicProduct ℤ (q-1)) = (q : A)
+  simpa only [sub_eq_zero,map_natCast] using he
+
 end AlgebraicIdentity
 
 section IntegralAction
