@@ -1,4 +1,5 @@
 import FactorizationAlgebra
+import FactorizationAlgebra.RetainedMountedFirstLiveF7
 import FactorizationAlgebra.RetainedMountedOwnerLiveF7
 import RetainedOriginCommonZeroFixture
 import RetainedSemilinearPrimeStepFixture
@@ -325,6 +326,8 @@ import FactorizationAlgebra.PackedPolynomialCoefficient
 import FactorizationAlgebra.PackedFieldProduct
 import FactorizationAlgebra.ReciprocalBatchSlots
 import ReciprocalBatchSlotsSmoke
+import FactorizationAlgebra.MountedReciprocalBatchHighSlot
+import MountedReciprocalBatchHighSlotSmoke
 import FactorizationAlgebra.ConductorFixedScan
 import FactorizationAlgebra.ConductorEulerTape
 import FactorizationAlgebra.ConductorWitnessTransfer
@@ -3374,6 +3377,14 @@ import FactorizationAlgebra.RetainedFirstNormPromiseF7
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.reciprocalBatchSlots
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.ReciprocalBatchSlotReceipt.scanCanonical
 #print axioms ReciprocalBatchSlotsFixture.actual_f7_batched_slots
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.flatReciprocalShiftPairRunFromCursor
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.reciprocalHighSlotLocalTick
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.reciprocalHighSlotLocalRun
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.reciprocalHighSlotTick
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.ReciprocalHighSlotReceipt
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedReciprocalHighSlot
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.reciprocalHighSlotAgain
+#print axioms ReciprocalHighSlotFixture.actual_f7_last_high_slot
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.packedResidueBitsLength
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.packedResidueBitsValue
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.unpackResidueBlocks
@@ -8388,3 +8399,7 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.MountedOwnerLive.reached_live
 #print axioms PrimeFieldFactorization.RiemannRoch.MountedOwnerLiveF7.actual_initial_sum
 #print axioms PrimeFieldFactorization.RiemannRoch.MountedOwnerLiveF7.actual_owner_zero_two_edges
+
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedFirstLive.seal_received
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedFirstLive.first_live
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedFirstLiveF7.sourced_first_owner_live

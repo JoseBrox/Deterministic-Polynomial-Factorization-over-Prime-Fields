@@ -528,6 +528,8 @@ lake build +FactorizationAlgebra.MountedToomFlatRootResidentLoop
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatRootResidentLoopSmoke.olean MountedToomFlatRootResidentLoopSmoke.lean
 lake build +FactorizationAlgebra.ReciprocalBatchSlots
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ReciprocalBatchSlotsSmoke.olean ReciprocalBatchSlotsSmoke.lean
+lake build +FactorizationAlgebra.MountedReciprocalBatchHighSlot
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedReciprocalBatchHighSlotSmoke.olean MountedReciprocalBatchHighSlotSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatBaseSixPopBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatBaseSixPopBitsSmoke.olean MountedToomFlatBaseSixPopBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRoutedChildBits
@@ -711,6 +713,7 @@ RetainedSemilinearFiltrationF7
 FactorizationAlgebra/RetainedMountedOwnerSealF5
 FactorizationAlgebra/RetainedMountedOwnerSealF7
 RetainedAffineFieldExtensionF7
+FactorizationAlgebra/RetainedMountedFirstLiveF7
 FactorizationAlgebra/RetainedMountedOwnerLiveF7
 RetainedOriginCommonZeroFixture
 RetainedSemilinearPrimeStepFixture

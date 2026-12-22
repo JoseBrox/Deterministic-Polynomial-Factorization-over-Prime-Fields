@@ -78,13 +78,15 @@ private theorem flatShiftBackClock (p r : BaseBitPair) (past rest : List Bool)
     rw [show 2*((a::past).length+1)=2+2*(past.length+1) by simp; omega,execute_add,T]
     simp only [E,List.nil_append]
 
-theorem flatReciprocalShiftPairRun (p r : BaseBitPair) (z w : List Bool)
-    (X : WordBitView p ⟨[],z⟩) (W : WordBitView r ⟨[],w⟩) :
+/-- The measured skip keeps all previously passed source cells, even
+when the current window runs into the physical blank frontier. -/
+theorem flatReciprocalShiftPairRunFromCursor (p r : BaseBitPair) (z w pre : List Bool)
+    (X : WordBitView p ⟨pre,z⟩) (W : WordBitView r ⟨[],w⟩) :
     ∃ t, execute flatReciprocalShiftPairTick (3*w.length+3) ⟨.skip,p,r⟩=(t,[]) ∧
-      t.phase=.ready ∧ WordBitView t.product ⟨(z.take w.length).reverse,z.drop w.length⟩ ∧
+      t.phase=.ready ∧ WordBitView t.product ⟨(z.take w.length).reverse++pre,z.drop w.length⟩ ∧
       WordBitView t.ruler ⟨[],w⟩ := by
-  obtain ⟨b,E,Q,P,R⟩ := flatShiftSkipClock p r z w [] [] X W
-  simp only [List.append_nil] at P R
+  obtain ⟨b,E,Q,P,R⟩ := flatShiftSkipClock p r z w pre [] X W
+  simp only [List.append_nil] at R
   obtain ⟨t,F,H,K,J⟩ := flatShiftBackClock b.product b.ruler w.reverse [] R
   simp only [List.length_reverse] at F
   have B : b=⟨.back,b.product,b.ruler⟩ := by rcases b with ⟨ph,x,y⟩; cases Q; rfl
@@ -92,6 +94,13 @@ theorem flatReciprocalShiftPairRun (p r : BaseBitPair) (z w : List Bool)
   refine ⟨t,?_,H,by rw [K]; exact P,by simpa only [List.reverse_reverse,List.append_nil] using J⟩
   rw [show 3*w.length+3=(w.length+1)+2*(w.length+1) by omega,execute_add,E]
   simp only [F,List.nil_append]
+
+theorem flatReciprocalShiftPairRun (p r : BaseBitPair) (z w : List Bool)
+    (X : WordBitView p ⟨[],z⟩) (W : WordBitView r ⟨[],w⟩) :
+    ∃ t, execute flatReciprocalShiftPairTick (3*w.length+3) ⟨.skip,p,r⟩=(t,[]) ∧
+      t.phase=.ready ∧ WordBitView t.product ⟨(z.take w.length).reverse,z.drop w.length⟩ ∧
+      WordBitView t.ruler ⟨[],w⟩ := by
+  simpa only [List.append_nil] using flatReciprocalShiftPairRunFromCursor p r z w [] X W
 
 structure FlatReciprocalShiftBoard (k : Nat) where
   phase : FlatReciprocalShiftBitPhase
