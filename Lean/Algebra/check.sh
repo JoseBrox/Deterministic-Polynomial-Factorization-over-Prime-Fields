@@ -140,6 +140,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicSquarefree
 # Continue from the actual same-bank tag-two frame with exact recorded division.
 lake build +FactorizationAlgebra.PublicSquarefreeLayerTwo
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicSquarefreeLayerTwoKernelFixture.olean PublicSquarefreeLayerTwoKernelFixture.lean
+# Append the actual second tag using the same serialized output and shared block writer.
+lake build +FactorizationAlgebra.PublicSquarefreeLayerTwoWire
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicSquarefreeLayerTwoWireKernelFixture.olean PublicSquarefreeLayerTwoWireKernelFixture.lean
 # Actual same-lane first filtration on the admitted exact-divisor case.
 lake build +FactorizationAlgebra.PublicSquarefreeFirst
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicSquarefreeFirstKernelFixture.olean PublicSquarefreeFirstKernelFixture.lean
@@ -713,6 +716,7 @@ RetainedSemilinearFiltrationF7
 FactorizationAlgebra/RetainedMountedOwnerSealF5
 FactorizationAlgebra/RetainedMountedOwnerSealF7
 RetainedAffineFieldExtensionF7
+FactorizationAlgebra/RetainedMountedLiveCapF7
 FactorizationAlgebra/RetainedMountedFirstLiveF7
 FactorizationAlgebra/RetainedMountedOwnerLiveF7
 RetainedOriginCommonZeroFixture

@@ -85,3 +85,11 @@ theorem actual_tag_two7 : seek inlet 0 2090=some 2089 := by
   decide +kernel
 
 end PublicSquarefreeLayerTwoKernelFixture
+
+namespace PublicSquarefreeLayerTwoKernelFixture
+
+/-- Reuse the identical captured original inlet for the next physical
+suffix, without mounting a new tag-two result. -/
+def wireInlet : PublicSquarefreeLayerTwo.State := inlet
+
+end PublicSquarefreeLayerTwoKernelFixture

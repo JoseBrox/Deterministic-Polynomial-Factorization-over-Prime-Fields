@@ -92,14 +92,16 @@ def tick : State → State × List Bool
   | s@(.ready _) | s@(.refused _) => (s,[])
 
 
-private theorem relay {A : Type} (src : A→A×List Bool) (test : A→Bool)
-    (wrap next : A→State)
-    (go : ∀ s, test s=false → tick (wrap s)=(wrap (src s).1,(src s).2))
-    (stop : ∀ s, test s=true → tick (wrap s)=(next s,[]))
+/-- Transport an exact charged phase to its actual controller; the
+absorbing transition is crossed precisely once. -/
+theorem relayCharged {A B : Type} {step : B → B × List Bool} (src : A→A×List Bool) (test : A→Bool)
+    (wrap next : A→B)
+    (go : ∀ s, test s=false → step (wrap s)=(wrap (src s).1,(src s).2))
+    (stop : ∀ s, test s=true → step (wrap s)=(next s,[]))
     (idle : ∀ s, test s=true → src s=(s,[]))
     (n : Nat) (s z : A) (ev : List Bool)
     (H : execute src n s=(z,ev)) (Q : test z=true) :
-    ChargedSegment tick (wrap s) (next z) ev (n+1) := by
+    ChargedSegment step (wrap s) (next z) ev (n+1) := by
   induction n generalizing s ev with
   | zero =>
     simp only [execute.eq_1,Prod.mk.injEq] at H
@@ -138,7 +140,7 @@ private def afterShape (s : Scan) (h : Keep) (tags out : PackedHead) (c : WordHe
 private theorem liftShape (a z : Scan) (h : Keep) (tags out : PackedHead) (c : WordHead)
     (n : Nat) (E : execute shapeTick n a=(z,[])) (Q : shapeReady z=true) :
     ChargedSegment tick (.shape a h tags out c) (afterShape z h tags out c) [] (n+1) := by
-  apply relay shapeTick shapeReady (fun x => .shape x h tags out c)
+  apply relayCharged (step := tick) shapeTick shapeReady (fun x => .shape x h tags out c)
     (fun x => afterShape x h tags out c) _ _ _ n a z [] E Q
   all_goals
     intro x h'
@@ -151,7 +153,7 @@ private def tagsReady (s : TagWriter) : Bool :=
 private theorem liftTag (a z : TagWriter) (b : Bool) (h : Keep) (s out : PackedHead) (c : WordHead)
     (n : Nat) (E : execute tagTick n a=(z,[])) (Q : tagsReady z=true) :
     ChargedSegment tick (.tag a b h s out c) (afterTag b z h s out c) [] (n+1) := by
-  apply relay tagTick tagsReady (fun x => .tag x b h s out c)
+  apply relayCharged (step := tick) tagTick tagsReady (fun x => .tag x b h s out c)
     (fun x => afterTag b x h s out c) _ _ _ n a z [] E Q
   all_goals intro x h'; rcases x with ⟨m,_⟩; cases m <;> first | rfl | cases h'
 
@@ -161,7 +163,7 @@ private def countReady (s : Counter.State) : Bool :=
 private theorem liftCount (a z : Counter.State) (h : Keep) (tags out : PackedHead)
     (n : Nat) (E : execute Counter.tick n a=(z,[])) (Q : countReady z=true) :
     ChargedSegment tick (.count a h tags out) (afterCount z h tags out) [] (n+1) := by
-  apply relay Counter.tick countReady (fun x => .count x h tags out)
+  apply relayCharged (step := tick) Counter.tick countReady (fun x => .count x h tags out)
     (fun x => afterCount x h tags out) _ _ _ n a z [] E Q
   all_goals intro x h'; rcases x with ⟨m,_,_⟩; cases m <;> first | rfl | cases h'
 
@@ -171,7 +173,7 @@ private def writerReady (s : Writer.State) : Bool :=
 private theorem liftWriter (a z : Writer.State) (h : Keep)
     (n : Nat) (E : execute Writer.tick n a=(z,[])) (Q : writerReady z=true) :
     ChargedSegment tick (.write a h) (afterWrite z h) [] (n+1) := by
-  apply relay Writer.tick writerReady (fun x => .write x h) (fun x => afterWrite x h)
+  apply relayCharged (step := tick) Writer.tick writerReady (fun x => .write x h) (fun x => afterWrite x h)
     _ _ _ n a z [] E Q
   all_goals intro x h'; rcases x with ⟨m,_,_,_,_⟩; cases m <;> first | rfl | cases h'
 
@@ -197,6 +199,35 @@ def serialized (r : Prior) (b : Bool) (wire : List PackedCell) : Result :=
 def frameBudget (ws : List (List Bool)) : Nat :=
   blockCost (tagBits 1) ws+((tapeBlock 1 ws).length+1)
 
+/-- The shared count/writer/rewind phase can append to a real occupied
+prefix at its right fence. No earlier block is read by the writer or
+replaced by a supplied serialization. -/
+theorem append_frame (h : Keep) (tag : List Bool) (ws : List (List Bool))
+    (good : ∀ bs ∈ ws,bs≠[]) (before unread : List PackedCell) :
+    let z : PackedHead := ⟨[],Writer.padded ws⟩
+    let tags : PackedHead := ⟨[],packet tag++unread⟩
+    let wire := before++Writer.cells tag (rowCount ws) ws
+    ChargedSegment tick (.count ⟨.scan,z,⟨[],[]⟩⟩ h tags ⟨before.reverse,[]⟩)
+      (.ready ⟨h,z,⟨(packet tag).reverse,unread⟩,⟨[],wire⟩,⟨[],[]⟩⟩) []
+      (blockCost tag ws+(wire.length+1)) := by
+  dsimp only
+  let z : PackedHead := ⟨[],Writer.padded ws⟩
+  let tags : PackedHead := ⟨[],packet tag++unread⟩
+  let wire := before++Writer.cells tag (rowCount ws) ws
+  let cnt := rowCount ws
+  have C := Counter.count_exact (ws.map (·++[false]))
+  have A := liftCount _ _ h tags ⟨before.reverse,[]⟩ _ C rfl
+  have W := Writer.write_exact tag cnt ws good [] unread before.reverse
+  simp only [List.append_nil,← List.reverse_append] at W
+  have B := liftWriter _ _ h _ W rfl
+  let r : Result := ⟨h,z,⟨(packet tag).reverse,unread⟩,⟨[],wire⟩,⟨[],[]⟩⟩
+  have E := rewind_output r wire.reverse []
+  simp only [List.length_reverse,List.reverse_reverse,List.append_nil] at E
+  have R : ChargedSegment tick (.rewind {r with block := ⟨wire.reverse,[]⟩}) (.ready r) [] (wire.length+1) :=
+    ⟨_,Nat.le_refl _,E⟩
+  have J := A.join (B.join R)
+  simpa only [blockCost,r,z,tags,wire,cnt,Writer.padded,Nat.add_assoc,List.nil_append] using J
+
 /-- Consume precisely the existing multiplicity word, and stop with
 its physical cursor just before the unread tag-two word. No other
 coefficient source is opened. -/
@@ -205,23 +236,8 @@ theorem one_frame (h : Keep) (ws : List (List Bool)) (good : ∀ bs ∈ ws,bs≠
     let tags : PackedHead := ⟨[],natFrame 1++natFrame 2⟩
     ChargedSegment tick (.count ⟨.scan,z,⟨[],[]⟩⟩ h tags ⟨[],[]⟩)
       (.ready ⟨h,z,nextTag true,⟨[],tapeBlock 1 ws⟩,⟨[],[]⟩⟩) [] (frameBudget ws) := by
-  dsimp only
-  let z : PackedHead := ⟨[],Writer.padded ws⟩
-  let tags : PackedHead := ⟨[],natFrame 1++natFrame 2⟩
-  let out := tapeBlock 1 ws
-  let cnt := rowCount ws
-  have C := Counter.count_exact (ws.map (·++[false]))
-  have A := liftCount _ _ h tags ⟨[],[]⟩ _ C rfl
-  have W := Writer.write_exact (tagBits 1) cnt ws good [] (natFrame 2) []
-  simp only [List.append_nil] at W
-  have B := liftWriter _ _ h _ W rfl
-  let r : Result := ⟨h,z,nextTag true,⟨[],out⟩,⟨[],[]⟩⟩
-  have E := rewind_output r out.reverse []
-  simp only [List.length_reverse,List.reverse_reverse,List.append_nil] at E
-  have R : ChargedSegment tick (.rewind {r with block := ⟨out.reverse,[]⟩}) (.ready r) [] (out.length+1) :=
-    ⟨_,Nat.le_refl _,E⟩
-  have J := A.join (B.join R)
-  simpa only [frameBudget,blockCost,r,z,tags,out,cnt,Writer.padded,Nat.add_assoc,List.nil_append] using J
+  simpa only [List.reverse_nil,List.nil_append,nextTag,ite_true,natFrame,tapeBlock,tagBits,frameBudget]
+    using append_frame h (tagBits 1) ws good [] (natFrame 2)
 
 private def priorReady (s : PublicSquarefreeFirstQuotients.State) : Bool :=
   match s with | .ready _ => true | _ => false
@@ -235,7 +251,7 @@ theorem through_quotients (s : PublicSquarefreeFirstQuotients.State) (r : Prior)
     ChargedSegment tick (.prior s) (start r) ev (n+1) := by
   obtain ⟨j,J,E⟩ := E
   let f : PublicSquarefreeFirstQuotients.State → State := fun x => (tick (.prior x)).1
-  have H := relay PublicSquarefreeFirstQuotients.tick priorReady State.prior f
+  have H := relayCharged (step := tick) PublicSquarefreeFirstQuotients.tick priorReady State.prior f
     (by intro x h; cases x <;> first | rfl | cases h)
     (by
       intro x h
@@ -304,6 +320,14 @@ private theorem words_nonempty (cs : List (ZMod p)) : ∀ bs∈words cs,bs≠[] 
   change (rawWord a).length=rawWidth p at L
   rw [R,E,List.length_nil] at L
   omega
+
+/-- The common physical classification and raw-width row view,
+usable when the same writer is entered with a later real tag. -/
+theorem canonical_word_view (zs : List (ZMod p)) (can : CanonicalDense zs) :
+    execute shapeTick (shapeCost (mountedWidth p)) ⟨.first false,bank zs⟩ =
+      (⟨.done (if useFirst zs then .positive else .singleton),bank zs⟩,[]) ∧
+    Writer.padded (words zs)=paddedCoefficients zs ∧ ∀ bs∈words zs,bs≠[] :=
+  ⟨mounted_shape zs can,padded_words zs,words_nonempty zs⟩
 
 structure Clean (r : Prior) : Prop where
   tags : r.out.x=⟨[],[]⟩
