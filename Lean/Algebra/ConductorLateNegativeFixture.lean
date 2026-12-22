@@ -74,6 +74,10 @@ def fixture : IO Unit := do
   let init := execute (ConductorSelectedPrefix.tick wires d) (prefixBudget wires d [2]) (.next seed [2])
   let .next v [] := init.1 | throw (IO.userError "original q2 writer did not reach rejection")
   let x := candidateClock wires v 59 139 193 fixtureData out
+  let dp := ConductorBetaFirst.protectedData 59 139
+    (ConductorBetaFirst.actualWords out.beta out.basis) fixtureData
+  unless !(ConductorFinalSeparator.finalTest 59 dp out.cal out.solution.fixed x.q) do
+    throw (IO.userError "the actual protected final test did not reject q193")
   let next := clockAt wires x.d (x.q+1)
   unless x.bits == (true,true,true) && x.d.r == 3 && x.d.p == 17 &&
       ConductorFinalSeparator.wordSupportFlag 59 out.solution.fixed x.q do
@@ -96,11 +100,12 @@ def fixture : IO Unit := do
       let (.next (.gate entered (.division tr) _) o kept,issued) :=
           ConductorLateNegative.tick next (.rejected w r)
         | throw (IO.userError "q194 not actually requested")
-      let l := represented id (r.left.word.past.take x.w).reverse
-      let rr := represented id (r.right.word.past.take x.w).reverse
+      let l := r.left.consumedValue x.w
+      let rr := r.right.consumedValue x.w
       unless cut.isEmpty && issued.isEmpty && u == 42 && s.right.val == 152 &&
           exponentFold r.left.exponent.past.reverse 0 == 64 &&
           exponentFold r.right.exponent.past.reverse 0 == 64 && l == 108 && rr == 108 &&
+          r.left.word.rest.isEmpty && r.right.word.rest.isEmpty &&
           decide (w.old.writer.past=[.bit false,.bit true,.bit true,.bit true]++v.old.writer.past) &&
           decide (w.old.rawPast=[.bit false,.bit true,.bit true,.bit true]++v.old.rawPast) &&
           w.old.writer.right.isEmpty && decide (entered.writer=w.old.writer) &&

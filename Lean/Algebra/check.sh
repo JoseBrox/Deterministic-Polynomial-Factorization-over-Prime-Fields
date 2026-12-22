@@ -103,6 +103,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicSquarefree
 # Kernel check of the first physical quotient-row write and exact rejoin to the original subtraction.
 lake build +FactorizationAlgebra.PublicQuotientFirst
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicQuotientFirstKernelFixture.olean PublicQuotientFirstKernelFixture.lean
+# Kernel check of two real quotient writes on one resident lane, skipped shifts, and zero cleanup.
+lake build +FactorizationAlgebra.PublicQuotientResident
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicQuotientResidentKernelFixture.olean PublicQuotientResidentKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true HermitePreparedSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkNormColumnsSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkInfinitySmoke.lean
@@ -420,6 +423,7 @@ lake build +FactorizationAlgebra.MountedToomFlatReadbackReturnBits
 lake build +FactorizationAlgebra.MountedToomFlatActiveNonleafPopBits
 lake build +FactorizationAlgebra.MountedToomFlatNonleafSuccessorBits
 lake build +FactorizationAlgebra.MountedToomFlatNonleafGrandchildrenBits
+lake build +FactorizationAlgebra.MountedToomFlatNonleafPrefixReturnBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatChildPrepBitsSmoke.olean MountedToomFlatChildPrepBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatBaseMixedBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatBaseMixedBitsSmoke.olean MountedToomFlatBaseMixedBitsSmoke.lean
@@ -453,6 +457,7 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorSelecte
 lake build +FactorizationAlgebra.ConductorSelectedPrefix
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorSelectedPrefixFixture.olean ConductorSelectedPrefixFixture.lean
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/FactorizationAlgebra/ConductorLateNegative.olean FactorizationAlgebra/ConductorLateNegative.lean
+# Verify the same powered false archive and the original next writer request.
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorLateNegativeFixture.olean ConductorLateNegativeFixture.lean
 lake build +FactorizationAlgebra.ConductorHomogeneousNonpower
 lake lean ConductorHomogeneousNonpowerSmoke.lean -- -t0 -DwarningAsError=true
