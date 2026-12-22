@@ -127,6 +127,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicQuotientRa
 # Actual raw initializer lanes and their semantic squarefree inner handoff.
 lake build +FactorizationAlgebra.PublicQuotientInner
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicQuotientInnerKernelFixture.olean PublicQuotientInnerKernelFixture.lean
+# Compute the actual first squarefree gcd on preserved mounted inputs.
+lake build +FactorizationAlgebra.PublicSquarefreeGcd
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicSquarefreeGcdKernelFixture.olean PublicSquarefreeGcdKernelFixture.lean
 # Actual same-lane first filtration on the admitted exact-divisor case.
 lake build +FactorizationAlgebra.PublicSquarefreeFirst
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicSquarefreeFirstKernelFixture.olean PublicSquarefreeFirstKernelFixture.lean
@@ -528,6 +531,8 @@ lake build +FactorizationAlgebra.MountedToomFlatActiveReclaimBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatBasePrefixBitsSmoke.olean MountedToomFlatBasePrefixBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatResumeDispatchBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatResumeDispatchBitsSmoke.olean MountedToomFlatResumeDispatchBitsSmoke.lean
+lake build +FactorizationAlgebra.MountedToomFlatResumePorts
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatResumePortsSmoke.olean MountedToomFlatResumePortsSmoke.lean
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatActiveNonleafPopBitsSmoke.olean MountedToomFlatActiveNonleafPopBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatMixedParentReturnBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatMixedParentReturnBitsSmoke.olean MountedToomFlatMixedParentReturnBitsSmoke.lean
@@ -686,6 +691,7 @@ FactorizationAlgebra/RetainedMountedOwnerTraverseF7
 RetainedFinishedFieldHandoffF7
 RetainedPrincipalKernelF7
 FactorizationAlgebra/RetainedMountedFirstSharedF7
+RetainedSemilinearFiltrationF7
 RETAINED_FIXTURES
 lake env lean -t0 -DwarningAsError=true Audit.lean | tee "$audit"
 python3 - "$audit" <<'PY'
