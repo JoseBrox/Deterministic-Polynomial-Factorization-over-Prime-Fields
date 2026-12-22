@@ -408,3 +408,4 @@ public import FactorizationAlgebra.RetainedIssuedLevelPair
 public import FactorizationAlgebra.RetainedBottomPairNormal
 public import FactorizationAlgebra.RetainedTwistedLevelPair
 public import FactorizationAlgebra.RetainedScheduledSecondPair
+public import FactorizationAlgebra.RetainedLevelPairBottom

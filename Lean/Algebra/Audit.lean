@@ -1,3 +1,4 @@
+import FactorizationAlgebra.RetainedLevelPairBottomF7
 import RetainedScheduledSecondPairF8
 import RetainedTwistedLevelPairF8
 import FactorizationAlgebra.RetainedBottomPairNormalF7
@@ -8848,3 +8849,10 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.ScheduledSecondPairF8.sample_coefficient
 #print axioms PrimeFieldFactorization.RiemannRoch.ScheduledSecondPairF8.sample_lattice
 #print axioms PrimeFieldFactorization.RiemannRoch.ScheduledSecondPairF8.actual_three
+
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelPairBottom.lambdaClass
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelPairBottom.lambdaClass_mk_eq_zero
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelPairBottom.atom
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelPairBottom.atom_killed
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelPairBottom.kernel_normalForm
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelPairBottomF7.original_owner_level_three
