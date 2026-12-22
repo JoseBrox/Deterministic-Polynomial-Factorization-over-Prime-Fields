@@ -535,6 +535,8 @@ lake build +FactorizationAlgebra.MountedReciprocalBatchHighSlot
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedReciprocalBatchHighSlotSmoke.olean MountedReciprocalBatchHighSlotSmoke.lean
 lake build +FactorizationAlgebra.MountedReciprocalBatchHighPass
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedReciprocalBatchHighPassSmoke.olean MountedReciprocalBatchHighPassSmoke.lean
+lake build +FactorizationAlgebra.MountedReciprocalBatchTrial
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedReciprocalBatchTrialSmoke.olean MountedReciprocalBatchTrialSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatBaseSixPopBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatBaseSixPopBitsSmoke.olean MountedToomFlatBaseSixPopBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRoutedChildBits
