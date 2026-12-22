@@ -100,6 +100,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicEuclidMoni
 # Kernel check of actual same-bank monic division, zero remainder, and singleton quotient bypass.
 lake build +FactorizationAlgebra.PublicSquarefreeDivision
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicSquarefreeDivisionKernelFixture.olean PublicSquarefreeDivisionKernelFixture.lean
+# Kernel check of the first physical quotient-row write and exact rejoin to the original subtraction.
+lake build +FactorizationAlgebra.PublicQuotientFirst
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicQuotientFirstKernelFixture.olean PublicQuotientFirstKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true HermitePreparedSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkNormColumnsSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkInfinitySmoke.lean

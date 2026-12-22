@@ -351,6 +351,8 @@ import FactorizationAlgebra.PublicEuclidMonic
 import PublicEuclidMonicKernelFixture
 import FactorizationAlgebra.PublicSquarefreeDivision
 import PublicSquarefreeDivisionKernelFixture
+import FactorizationAlgebra.PublicQuotientFirst
+import PublicQuotientFirstKernelFixture
 import FactorizationAlgebra.BinaryCoefficientQuery
 import FactorizationAlgebra.RawBinaryCoefficientQuery
 import FactorizationAlgebra.TwoRawCoefficientQueries
@@ -1795,6 +1797,15 @@ import FactorizationAlgebra.RetainedFirstNormPromiseF7
 #print axioms PublicSquarefreeDivisionKernelFixture.actual_zero7
 #print axioms PublicSquarefreeDivisionKernelFixture.actual_unit7
 #print axioms PublicSquarefreeDivisionKernelFixture.literal_quotient7
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicQuotientFirst.Mirror.exact
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicQuotientFirst.Record.exact
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicQuotientFirst.rejoin_exact
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicQuotientFirst.first_write
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicQuotientFirst.rejoined_execute
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicQuotientFirst.degree_offset
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicQuotientFirst.first_term_identity
+#print axioms PublicQuotientFirstKernelFixture.first_gap7
+#print axioms PublicQuotientFirstKernelFixture.first_ordinary7
 #print axioms PrimeFieldFactorization.ArrayLeverrier.denseMul_read
 #print axioms PrimeFieldFactorization.ArrayLeverrier.denseMul_bill
 #print axioms PrimeFieldFactorization.ArrayLeverrier.coefficients_read
