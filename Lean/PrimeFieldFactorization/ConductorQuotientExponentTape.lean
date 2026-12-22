@@ -216,6 +216,32 @@ theorem symbol_projection (s : ConductorScalarSymbolTape.State)
 two actual exponent copies and immediately runs the scalar symbol. Only
 the two evaluated base fields, initial arithmetic workspace, divisor,
 and q's authentic input word are mounted premises. -/
+theorem prepared_scalar_symbol_values (u v : Mount) (n w q m x y : Nat) (tail : List Cell)
+    (qfit : q<2^w) (mfit : m<2^n) (mp : 0<m) (qbig : 1<q)
+    (hx : x<q) (hy : y<q) (congruent : q%m=1) :
+    let E := (q-1)/m
+    let A := x^E%q
+    let B := y^E%q
+    ∃ (out : List Bool) (rows : List Digit) (sa sb : ConductorScalarSymbolTape.Snap),
+      out.length=w ∧ exponentFold out 0=E ∧
+      sa.word.rest = [] ∧ sb.word.rest = [] ∧
+      sa.consumedValue w = A ∧ sb.consumedValue w = B ∧
+      ChargedSegment tick (mounted u v n w q m x y tail)
+        (.running ⟨.done .one,[],[.start],rows.map .raw++ .stop::tail⟩ ⟨[],(canonicalBits w q).reverse⟩
+          (.done (decide (A≠0 ∧ B≠0 ∧ A≠B)) sa sb))
+        out (prepareCost n w+ConductorScalarSymbolTape.cost w out) := by
+  obtain ⟨out,rows,L,Q,_,_,_,P⟩ := mounted_quotient u v n w q m x y tail qfit mfit mp
+  have exp : exponentFold out 0=(q-1)/m := Q.trans (conductor_exponent q m mp congruent)
+  obtain ⟨sa,sb,ea,eb,VA,VB,t,ht,F⟩ := ConductorScalarSymbolTape.mounted_symbol_values u v w q x y out qfit qbig hx hy
+  rw [congruent] at P
+  change ChargedSegment tick _ (.running ⟨.done .one,[],[.start],rows.map .raw++ .stop::tail⟩
+    ⟨[],(canonicalBits w q).reverse⟩ (ConductorScalarSymbolTape.mounted u v w q x y out)) _ _ at P
+  rw [exp] at F VA VB
+  have LIFT := symbol_projection (ConductorScalarSymbolTape.mounted u v w q x y out)
+    ⟨.done .one,[],[.start],rows.map .raw++ .stop::tail⟩ ⟨[],(canonicalBits w q).reverse⟩ t
+  rw [F] at LIFT
+  exact ⟨out,rows,sa,sb,L,exp,ea,eb,VA,VB,by simpa only [List.append_nil] using P.join ⟨t,ht,LIFT⟩⟩
+
 theorem prepared_scalar_symbol (u v : Mount) (n w q m x y : Nat) (tail : List Cell)
     (qfit : q<2^w) (mfit : m<2^n) (mp : 0<m) (qbig : 1<q)
     (hx : x<q) (hy : y<q) (congruent : q%m=1) :
@@ -228,16 +254,8 @@ theorem prepared_scalar_symbol (u v : Mount) (n w q m x y : Nat) (tail : List Ce
         (.running ⟨.done .one,[],[.start],rows.map .raw++ .stop::tail⟩ ⟨[],(canonicalBits w q).reverse⟩
           (.done (decide (A≠0 ∧ B≠0 ∧ A≠B)) sa sb))
         out (prepareCost n w+ConductorScalarSymbolTape.cost w out) := by
-  obtain ⟨out,rows,L,Q,_,_,_,P⟩ := mounted_quotient u v n w q m x y tail qfit mfit mp
-  have exp : exponentFold out 0=(q-1)/m := Q.trans (conductor_exponent q m mp congruent)
-  obtain ⟨sa,sb,t,ht,F⟩ := ConductorScalarSymbolTape.mounted_symbol u v w q x y out qfit qbig hx hy
-  rw [congruent] at P
-  change ChargedSegment tick _ (.running ⟨.done .one,[],[.start],rows.map .raw++ .stop::tail⟩
-    ⟨[],(canonicalBits w q).reverse⟩ (ConductorScalarSymbolTape.mounted u v w q x y out)) _ _ at P
-  rw [exp] at F
-  have LIFT := symbol_projection (ConductorScalarSymbolTape.mounted u v w q x y out)
-    ⟨.done .one,[],[.start],rows.map .raw++ .stop::tail⟩ ⟨[],(canonicalBits w q).reverse⟩ t
-  rw [F] at LIFT
-  exact ⟨out,rows,sa,sb,L,exp,by simpa only [List.append_nil] using P.join ⟨t,ht,LIFT⟩⟩
+  obtain ⟨out,rows,sa,sb,L,E,_,_,_,_,H⟩ :=
+    prepared_scalar_symbol_values u v n w q m x y tail qfit mfit mp qbig hx hy congruent
+  exact ⟨out,rows,sa,sb,L,E,H⟩
 
 end PrimeFieldTapeLedger.ReducedAddTape.ConductorQuotientExponentTape

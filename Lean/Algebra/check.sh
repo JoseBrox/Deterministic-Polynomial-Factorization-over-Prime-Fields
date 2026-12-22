@@ -435,6 +435,7 @@ lake lean ConductorCalibrationWitnessSmoke.lean -- -t0 -DwarningAsError=true
 lake build +FactorizationAlgebra.ConductorAffineRadicand
 lake lean ConductorAffineRadicandSmoke.lean -- -t0 -DwarningAsError=true
 lake build +FactorizationAlgebra.ConductorSelectedReady
+# Original powered snapshots: literal residues 1 and 2, and both orientations.
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorSelectedReadyFixture.olean ConductorSelectedReadyFixture.lean
 lake build +FactorizationAlgebra.ConductorSelectedParser
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorSelectedParserFixture.olean ConductorSelectedParserFixture.lean

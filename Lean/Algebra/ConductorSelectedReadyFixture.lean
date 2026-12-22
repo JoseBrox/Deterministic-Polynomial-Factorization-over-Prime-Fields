@@ -96,7 +96,9 @@ def fixture : IO Unit := do
           s.left.val == 3 && s.right.val == 5 && e == 2 &&
           exponentFold sa.exponent.past.reverse 0 == e && exponentFold sb.exponent.past.reverse 0 == e &&
           sa.word.rest.isEmpty && sb.word.rest.isEmpty && l == (L^e).val && r == (R^e).val &&
-          (((l : ZMod x.q)/(r : ZMod x.q)).val == hit.symbol) do
+          (l,r) == (1,2) &&
+          (((l : ZMod x.q)/(r : ZMod x.q)).val == hit.symbol) &&
+          (((r : ZMod x.q)/(l : ZMod x.q)).val == 2) do
         throw (IO.userError s!"selected symbol writer or represented powers mismatch {(l,r,e,s.left.val,s.right.val)}")
       IO.println (hit.prime,hit.root,hit.symbol,ds.length,l,r,e,writer.writer.right.length)
     else throw (IO.userError "the returned root is not authentic")

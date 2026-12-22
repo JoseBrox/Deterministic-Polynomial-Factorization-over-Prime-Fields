@@ -322,12 +322,15 @@ example : scan (fun n => decide (n = 5)) (List.range 4) = (none, 4) := by decide
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedWordFramePop
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.ConductorScalarSymbolTape.compare_residues
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.ConductorScalarSymbolTape.mounted_symbol
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.ConductorScalarSymbolTape.consumedValue_place
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.ConductorScalarSymbolTape.mounted_symbol_values
 #print axioms PrimeFieldSetupLedger.ScalarSymbolReply.live_symbol
 #print axioms PrimeFieldSetupLedger.ScalarSymbolReply.rewind_accepted
 #print axioms PrimeFieldTapeLedger.ConductorRemainderTape.Quotient.drive_run
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.ConductorQuotientExponentTape.mounted_quotient
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.ConductorQuotientExponentTape.conductor_exponent
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.ConductorQuotientExponentTape.prepared_scalar_symbol
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.ConductorQuotientExponentTape.prepared_scalar_symbol_values
 #print axioms PrimeFieldSetupLedger.PreparedSymbolClock.reference_prefix
 #print axioms PrimeFieldSetupLedger.PreparedSymbolClock.prepared_to_reply
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.ConductorFixedScalarTape.signed_packet

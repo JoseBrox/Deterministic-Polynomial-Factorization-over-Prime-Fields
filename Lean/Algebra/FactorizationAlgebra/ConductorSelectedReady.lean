@@ -18,7 +18,7 @@ open ConductorFixedScalarTape (Lane)
 open ConductorScalarSymbolTape (Mount)
 open ConductorReferenceClock (Input Ending callbacks)
 open ConductorComputedBetaListSymbol (SignedPacket fixedList mounted_list)
-open ConductorFixedAssembly (Fixed)
+open ConductorFixedAssembly (Fixed evalFixed)
 open ConductorSplitSite (Site)
 open ConductorPrincipalWords (wT wN)
 open ConductorInputSite (rootFlag orientedSite)
@@ -137,7 +137,38 @@ def ReadyTrace {T N : Nat} (x : Input) [Fact x.q.Prime]
         ⟨⟨.stop::(List.replicate ds.length .next++work.past),work.rest⟩,work.unused,recs⟩)
       [.raw (.reply .symbol) true] symbolCost
 
-theorem hit_reaches_symbol {a : Nat}
+/-- The actual terminal snapshots retain both powered oriented coordinates. -/
+def ReadyTraceValues {T N : Nat} (x : Input) [Fact x.q.Prime]
+    (site : Site x.q T N) (ds : List SignedPacket) (work : Work) : Prop :=
+  ∃ (g : GateState) (trial : Trial) (cycle : CycleFrame) (base exp : WordHead)
+    (recs : List ConductorBetaListTape.Receipt) (retained : Retained)
+    (sa sb : ConductorScalarSymbolTape.Snap) (exponent : List Bool) (symbolCost : Nat),
+    let f : Frozen := ⟨.done true cycle base exp,trial,⟨[(.prime,true)],[]⟩⟩
+    recs.length=ds.length+work.earlier.length ∧ exponent.length=x.w ∧
+    exponentFold exponent 0=(x.q-1)/x.d.r ∧
+    sa.word.rest = [] ∧ sb.word.rest = [] ∧
+    sa.consumedValue x.w = (evalFixed x.q T site.left (fixedList ds)).val^((x.q-1)/x.d.r)%x.q ∧
+    sb.consumedValue x.w = (evalFixed x.q T site.right (fixedList ds)).val^((x.q-1)/x.d.r)%x.q ∧
+    ((sa.consumedValue x.w : ZMod x.q) / (sb.consumedValue x.w : ZMod x.q)) =
+      (evalFixed x.q T site.left (fixedList ds) /
+        evalFixed x.q T site.right (fixedList ds))^((x.q-1)/x.d.r) ∧
+    ChargedSegment PrimeFieldSetupLedger.ConductorReferenceClock.tick x.mounted
+      ((Ending.split g trial true cycle base exp).controller x)
+      ((ConductorGateTape.answers x.specs).map .probe++callbacks (true,true,true)) x.budget ∧
+    ChargedSegment PrimeFieldSetupLedger.ComputedBetaListSymbol.tick
+      (symbolStart x site ds work g trial cycle base exp)
+      (.continuing (.reply (.returned (readyAt g x.p x.raw x.external) f (.done true sa sb)
+        ⟨[(.symbol,true)],[]⟩) retained)
+        ⟨⟨.stop::(List.replicate ds.length .next++work.past),work.rest⟩,work.unused,recs⟩)
+      [.raw (.reply .symbol) true] symbolCost
+
+theorem ReadyTraceValues.toTrace {T N : Nat} {x : Input} [Fact x.q.Prime]
+    {site : Site x.q T N} {ds : List SignedPacket} {work : Work}
+    (h : ReadyTraceValues x site ds work) : ReadyTrace x site ds work := by
+  obtain ⟨g,tr,c,b,e,r,ret,sa,sb,bs,k,L,Len,V,_,_,_,_,_,C,S⟩ := h
+  exact ⟨g,tr,c,b,e,r,ret,sa,sb,bs,k,L,Len,V,C,S⟩
+
+theorem hit_reaches_symbol_values {a : Nat}
     (d : ConductorScan.Data) (cal : CalState) (xs : Fixed) (bound : Nat) (hit : FinalHit)
     (hD : d.D=discriminantSize a) (hr : 2≤d.r) (H : HitSpec a d cal xs bound hit)
     (W : Wiring) (fit : (selectedClock W d cal hit).Fits)
@@ -147,7 +178,7 @@ theorem hit_reaches_symbol {a : Nat}
     let s : Site x.q (wT a) (wN a) := orientedSite H.site.root
     s.left=(hit.root : ZMod x.q) ∧ (hit.symbol : ZMod x.q)=literalSymbol s x.d.r xs ∧
       (x.d.r ∣ x.q-1 ∧ ¬ x.d.r*x.d.r ∣ x.q-1) ∧
-      ReadyTrace x s (descriptors xs banks) work := by
+      ReadyTraceValues x s (descriptors xs banks) work := by
   let x := selectedClock W d cal hit
   let _ : Fact x.q.Prime := ⟨H.site.prime⟩
   let s : Site x.q (wT a) (wN a) := orientedSite H.site.root
@@ -179,18 +210,61 @@ theorem hit_reaches_symbol {a : Nat}
   | split g trial ok cycle base exp =>
     have E : ok=true := by simpa [Ending.bits] using he
     subst ok
-    obtain ⟨recs,retained,sa,sb,exponent,L,Len,V,B⟩ :=
-      ConductorComputedBetaListSymbol.list_reference_symbol x fit s ds work.left work.right work.tail
+    obtain ⟨recs,retained,sa,sb,exponent,L,Len,V,ra,rb,va,vb,B⟩ :=
+      ConductorComputedBetaListSymbol.list_reference_symbol_values x fit s ds work.left work.right work.tail
         hg g trial cycle base exp work.lp work.rp work.past work.rest work.unused work.earlier
+    have ratio : ((sa.consumedValue x.w : ZMod x.q) / (sb.consumedValue x.w : ZMod x.q)) =
+        (evalFixed x.q (wT a) s.left (fixedList ds) /
+          evalFixed x.q (wT a) s.right (fixedList ds))^((x.q-1)/x.d.r) := by
+      rw [va, vb, div_pow]
+      simp [ZMod.natCast_mod, Nat.cast_pow]
     refine ⟨g,trial,cycle,base,exp,recs,retained,sa,sb,exponent,
       1+(ConductorComputedBetaListSymbol.listCost x.w ds+1)+(1+(
         ConductorQuotientExponentTape.prepareCost x.w x.w+ConductorScalarSymbolTape.cost x.w exponent+1)
-        +3+(x.p.length+6)),L,Len,V,trace,?_⟩
+        +3+(x.p.length+6)),L,Len,V,ra,rb,va,vb,ratio,trace,?_⟩
     simpa only [F,hflag,ite_true,symbolStart] using B
+
+theorem hit_reaches_symbol {a : Nat}
+    (d : ConductorScan.Data) (cal : CalState) (xs : Fixed) (bound : Nat) (hit : FinalHit)
+    (hD : d.D=discriminantSize a) (hr : 2≤d.r) (H : HitSpec a d cal xs bound hit)
+    (W : Wiring) (fit : (selectedClock W d cal hit).Fits)
+    (banks : List Lanes) (hb : xs.length=banks.length) (work : Work) :
+    let x := selectedClock W d cal hit
+    let _ : Fact x.q.Prime := ⟨H.site.prime⟩
+    let s : Site x.q (wT a) (wN a) := orientedSite H.site.root
+    s.left=(hit.root : ZMod x.q) ∧ (hit.symbol : ZMod x.q)=literalSymbol s x.d.r xs ∧
+      (x.d.r ∣ x.q-1 ∧ ¬ x.d.r*x.d.r ∣ x.q-1) ∧
+      ReadyTrace x s (descriptors xs banks) work := by
+  obtain ⟨hl, hv, ho, ht⟩ := hit_reaches_symbol_values d cal xs bound hit hD hr H W fit banks hb work
+  let _ : Fact (selectedClock W d cal hit).q.Prime := ⟨H.site.prime⟩
+  exact ⟨hl,hv,ho,ht.toTrace⟩
 
 /-- Bind the returned controller data to the actually reached prepared
 symbol request without a second list, root, site, sign, prime, or
 acceptance-bit input. Only the reusable physical banks are supplied. -/
+theorem controller_reaches_symbol_values {a : Nat} [Fact a.Prime] (ha : 3<a)
+    (d : ConductorScan.Data) (u calBound finalBound : Nat) (hD : d.D=discriminantSize a)
+    (hr : 2≤d.r) [Fact d.r.Prime] [Fact d.p.Prime] (hu : rootFlag a d.p u=true)
+    (out : Result) (H : controller a d u calBound finalBound = some out)
+    (W : Wiring) (banks : List Lanes) (hb : out.solution.fixed.length=banks.length) (work : Work)
+    (fit : (selectedClock W (protectedData a calBound (actualWords out.beta out.basis) d)
+      out.cal out.separator).Fits) :
+    let dp := protectedData a calBound (actualWords out.beta out.basis) d
+    let x := selectedClock W dp out.cal out.separator
+    ∃ hs : HitSpec a dp out.cal out.solution.fixed finalBound out.separator,
+      let _ : Fact x.q.Prime := ⟨hs.site.prime⟩
+      let s : Site x.q (wT a) (wN a) := orientedSite hs.site.root
+      x.q=out.separator.prime ∧ x.d.p=d.p ∧ x.d.r=d.r ∧
+      s.left=(out.separator.root : ZMod x.q) ∧
+      (out.separator.symbol : ZMod x.q)=literalSymbol s x.d.r out.solution.fixed ∧
+      (x.d.r ∣ x.q-1 ∧ ¬ x.d.r*x.d.r ∣ x.q-1) ∧
+      ReadyTraceValues x s (descriptors out.solution.fixed banks) work := by
+  let dp := protectedData a calBound (actualWords out.beta out.basis) d
+  have hs : HitSpec a dp out.cal out.solution.fixed finalBound out.separator :=
+    (ConductorBetaFirst.controller_sound ha d u calBound finalBound hD hr hu out H).2.1
+  exact ⟨hs,rfl,rfl,rfl,hit_reaches_symbol_values dp out.cal out.solution.fixed finalBound out.separator
+    hD hr hs W fit banks hb work⟩
+
 theorem controller_reaches_symbol {a : Nat} [Fact a.Prime] (ha : 3<a)
     (d : ConductorScan.Data) (u calBound finalBound : Nat) (hD : d.D=discriminantSize a)
     (hr : 2≤d.r) [Fact d.r.Prime] [Fact d.p.Prime] (hu : rootFlag a d.p u=true)
@@ -208,10 +282,10 @@ theorem controller_reaches_symbol {a : Nat} [Fact a.Prime] (ha : 3<a)
       (out.separator.symbol : ZMod x.q)=literalSymbol s x.d.r out.solution.fixed ∧
       (x.d.r ∣ x.q-1 ∧ ¬ x.d.r*x.d.r ∣ x.q-1) ∧
       ReadyTrace x s (descriptors out.solution.fixed banks) work := by
-  let dp := protectedData a calBound (actualWords out.beta out.basis) d
-  have hs : HitSpec a dp out.cal out.solution.fixed finalBound out.separator :=
-    (ConductorBetaFirst.controller_sound ha d u calBound finalBound hD hr hu out H).2.1
-  exact ⟨hs,rfl,rfl,rfl,hit_reaches_symbol dp out.cal out.solution.fixed finalBound out.separator
-    hD hr hs W fit banks hb work⟩
+  obtain ⟨hs,hq,hp,hr',hl,hv,ho,ht⟩ :=
+    controller_reaches_symbol_values ha d u calBound finalBound hD hr hu out H W banks hb work fit
+  let _ : Fact (selectedClock W (protectedData a calBound (actualWords out.beta out.basis) d)
+    out.cal out.separator).q.Prime := ⟨hs.site.prime⟩
+  exact ⟨hs,hq,hp,hr',hl,hv,ho,ht.toTrace⟩
 
 end PrimeFieldFactorization.ConductorSelectedReady

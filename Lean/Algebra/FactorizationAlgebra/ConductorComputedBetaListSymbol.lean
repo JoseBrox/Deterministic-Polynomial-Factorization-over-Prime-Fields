@@ -150,6 +150,53 @@ symbol read/write, and successful predicate-parser rewind. The folded
 coordinates are the actual given tape heads and are never supplied as
 answers. This reference theorem assumes genuine site and pre-mounted
 reduced coefficient/absolute exponent packets and finite work banks. -/
+theorem list_reference_symbol_values (clock : Input) (fit : clock.Fits)
+    {T N : Nat} [Fact clock.q.Prime] (s : Site clock.q T N) (ds : List SignedPacket)
+    (u v : Mount) (tail : List Cell) (hg : arithmeticGate clock.d clock.q)
+    (g : GateState) (trial : Trial) (cycle : CycleFrame) (base exp : WordHead)
+    (lp rp : List Bool) (past rest : List Command) (unused : List Packet) (old : List Receipt) :
+    let q := clock.q
+    let w := clock.w
+    let b := symbolFlag clock.d.r T N (fixedList ds) q ((q-1)/clock.d.r)
+    let request := Ending.controller clock (.split g trial true cycle base exp)
+    let f : Frozen := ⟨.done true cycle base exp,trial,⟨[(.prime,true)],[]⟩⟩
+    let final := if b then readyAt g clock.p clock.raw clock.external else framedAt g clock.p clock.raw clock.external false
+    ∃ (receipts : List Receipt) (retained : Retained) (sa sb : ConductorScalarSymbolTape.Snap) (out : List Bool),
+      receipts.length=ds.length+old.length ∧ out.length=w ∧ exponentFold out 0=(q-1)/clock.d.r ∧
+      sa.word.rest = [] ∧ sb.word.rest = [] ∧
+      sa.consumedValue w = (evalFixed q T s.left (fixedList ds)).val^((q-1)/clock.d.r)%q ∧
+      sb.consumedValue w = (evalFixed q T s.right (fixedList ds)).val^((q-1)/clock.d.r)%q ∧
+      ChargedSegment PrimeFieldSetupLedger.ComputedBetaListSymbol.tick
+        (.entry request (mounted_list ds q w s.left.val s.right.val lp rp past rest unused old)
+          (ports u v w w q clock.d.r tail))
+        (.continuing (.reply (.returned final f (.done b sa sb) ⟨[(.symbol,b)],[]⟩) retained)
+          ⟨⟨.stop::(List.replicate ds.length .next++past),rest⟩,unused,receipts⟩)
+        [.raw (.reply .symbol) b]
+        (1+(listCost w ds+1)+(1+(ConductorQuotientExponentTape.prepareCost w w+
+          ConductorScalarSymbolTape.cost w out+1)+3+if b then clock.p.length+6 else 0)) := by
+  let q := clock.q
+  let w := clock.w
+  let b := symbolFlag clock.d.r T N (fixedList ds) q ((q-1)/clock.d.r)
+  obtain ⟨acc,receipts,C,X,Y,H⟩ := reference_fold q T N w s ds fit.qFit lp rp past rest unused old
+  let uu := {u with bp := acc.left.past}
+  let vv := {v with bp := acc.right.past}
+  obtain ⟨out,rows,sa,sb,OL,OE,ea,eb,VA,VB,M⟩ :=
+    ConductorQuotientExponentTape.mounted_fixed_symbol_values clock fit s (fixedList ds) hg uu vv tail
+  let retained : Retained := ⟨⟨.done .one,[],[.start],rows.map .raw++ .stop::tail⟩,
+    ⟨[],(canonicalBits w q).reverse⟩⟩
+  let p := ports u v w w q clock.d.r tail
+  have source := armed_is_mounted u v w w q clock.d.r _ _ tail acc.left acc.right X Y
+  have M' : ChargedSegment ReducedAddTape.ConductorQuotientExponentTape.tick (p.arm acc.left acc.right)
+      (.running retained.divider retained.q (.done b sa sb)) out
+      (ReducedAddTape.ConductorQuotientExponentTape.prepareCost w w+ConductorScalarSymbolTape.cost w out) := by
+    change ChargedSegment ReducedAddTape.ConductorQuotientExponentTape.tick
+      ((ports u v w w q clock.d.r tail).arm acc.left acc.right) _ _ _
+    rw [source]
+    exact M
+  have R := prepared_to_reply b g clock.p clock.raw clock.external cycle base exp trial ⟨[(.prime,true)],[]⟩ retained sa sb M'
+  have F := computed_list_to_reply g clock.p clock.raw clock.external cycle base exp trial ⟨[(.prime,true)],[]⟩ p _ _ H R
+  exact ⟨receipts,retained,sa,sb,out,C,OL,OE,ea,eb,VA,VB,F⟩
+
 theorem list_reference_symbol (clock : Input) (fit : clock.Fits)
     {T N : Nat} [Fact clock.q.Prime] (s : Site clock.q T N) (ds : List SignedPacket)
     (u v : Mount) (tail : List Cell) (hg : arithmeticGate clock.d clock.q)
@@ -171,27 +218,8 @@ theorem list_reference_symbol (clock : Input) (fit : clock.Fits)
         [.raw (.reply .symbol) b]
         (1+(listCost w ds+1)+(1+(ConductorQuotientExponentTape.prepareCost w w+
           ConductorScalarSymbolTape.cost w out+1)+3+if b then clock.p.length+6 else 0)) := by
-  let q := clock.q
-  let w := clock.w
-  let b := symbolFlag clock.d.r T N (fixedList ds) q ((q-1)/clock.d.r)
-  obtain ⟨acc,receipts,C,X,Y,H⟩ := reference_fold q T N w s ds fit.qFit lp rp past rest unused old
-  let uu := {u with bp := acc.left.past}
-  let vv := {v with bp := acc.right.past}
-  obtain ⟨out,rows,sa,sb,OL,OE,M⟩ :=
-    ConductorQuotientExponentTape.mounted_fixed_symbol clock fit s (fixedList ds) hg uu vv tail
-  let retained : Retained := ⟨⟨.done .one,[],[.start],rows.map .raw++ .stop::tail⟩,
-    ⟨[],(canonicalBits w q).reverse⟩⟩
-  let p := ports u v w w q clock.d.r tail
-  have source := armed_is_mounted u v w w q clock.d.r _ _ tail acc.left acc.right X Y
-  have M' : ChargedSegment ReducedAddTape.ConductorQuotientExponentTape.tick (p.arm acc.left acc.right)
-      (.running retained.divider retained.q (.done b sa sb)) out
-      (ReducedAddTape.ConductorQuotientExponentTape.prepareCost w w+ConductorScalarSymbolTape.cost w out) := by
-    change ChargedSegment ReducedAddTape.ConductorQuotientExponentTape.tick
-      ((ports u v w w q clock.d.r tail).arm acc.left acc.right) _ _ _
-    rw [source]
-    exact M
-  have R := prepared_to_reply b g clock.p clock.raw clock.external cycle base exp trial ⟨[(.prime,true)],[]⟩ retained sa sb M'
-  have F := computed_list_to_reply g clock.p clock.raw clock.external cycle base exp trial ⟨[(.prime,true)],[]⟩ p _ _ H R
-  exact ⟨receipts,retained,sa,sb,out,C,OL,OE,F⟩
+  obtain ⟨recs,ret,sa,sb,out,C,L,E,_,_,_,_,H⟩ :=
+    list_reference_symbol_values clock fit s ds u v tail hg g trial cycle base exp lp rp past rest unused old
+  exact ⟨recs,ret,sa,sb,out,C,L,E,H⟩
 
 end PrimeFieldFactorization.ConductorComputedBetaListSymbol

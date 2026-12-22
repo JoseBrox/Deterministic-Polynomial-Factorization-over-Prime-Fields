@@ -210,14 +210,23 @@ def mounted (u v : Mount) (w q x y : Nat) (bs : List Bool) : State :=
 
 def cost (w : Nat) (bs : List Bool) := (powerBudget w bs+1)+(powerBudget w bs+1)+(w+1)
 
-/-- Both actual mounted scalar powers, then the comparison scan. q and
-each base and exponent are caller-mounted; no powered output or decision
-is an input. Every power round and comparison head move is charged. -/
-theorem mounted_symbol (u v : Mount) (w q x y : Nat) (bs : List Bool)
+/-- Decode only the just-read result word, not the older tape suffix. -/
+def Snap.consumedValue (s : Snap) (w : Nat) : Nat :=
+  represented id (s.word.past.take w).reverse
+
+theorem consumedValue_place (s : Snap) (w A : Nat)
+    (hlen : s.word.rest.length = w) (hval : represented id s.word.rest = A) :
+    (s.place ⟨s.word.rest.reverse ++ s.word.past, []⟩).consumedValue w = A := by
+  simp only [Snap.consumedValue, word_place]
+  rw [← hlen]
+  simpa using hval
+
+theorem mounted_symbol_values (u v : Mount) (w q x y : Nat) (bs : List Bool)
     (qfit : q<2^w) (qbig : 1<q) (hx : x<q) (hy : y<q) :
     let A := x^(exponentFold bs 0)%q
     let B := y^(exponentFold bs 0)%q
-    ∃ a b, ChargedSegment tick (mounted u v w q x y bs)
+    ∃ a b, a.word.rest = [] ∧ b.word.rest = [] ∧
+      a.consumedValue w = A ∧ b.consumedValue w = B ∧ ChargedSegment tick (mounted u v w q x y bs)
       (.done (decide (A≠0 ∧ B≠0 ∧ A≠B)) a b) [] (cost w bs) := by
   obtain ⟨ra,oa,la,va,Ha⟩ := ResultReissue.square_and_multiply u.role w q x
     u.pa u.py u.po u.pm u.seen u.bp u.ep bs qfit qbig hx
@@ -242,6 +251,20 @@ theorem mounted_symbol (u v : Mount) (w q x y : Nat) (bs : List Bool)
     obtain ⟨k,hk,F⟩ := Q
     exact ⟨k,by omega,F⟩
   have R := compare_residues a b w _ _ la lb va vb
-  refine ⟨_,_,(P'.join Q').join ⟨w+1,Nat.le_refl _,R⟩⟩
+  let sa := a.place ⟨a.word.rest.reverse ++ a.word.past, []⟩
+  let sb := b.place ⟨b.word.rest.reverse ++ b.word.past, []⟩
+  refine ⟨sa, sb, by simp [sa], by simp [sb], ?_, ?_,
+    (P'.join Q').join ⟨w+1,Nat.le_refl _,R⟩⟩
+  · exact consumedValue_place a w _ la va
+  · exact consumedValue_place b w _ lb vb
+
+theorem mounted_symbol (u v : Mount) (w q x y : Nat) (bs : List Bool)
+    (qfit : q<2^w) (qbig : 1<q) (hx : x<q) (hy : y<q) :
+    let A := x^(exponentFold bs 0)%q
+    let B := y^(exponentFold bs 0)%q
+    ∃ a b, ChargedSegment tick (mounted u v w q x y bs)
+      (.done (decide (A≠0 ∧ B≠0 ∧ A≠B)) a b) [] (cost w bs) := by
+  obtain ⟨a,b,_,_,_,_,h⟩ := mounted_symbol_values u v w q x y bs qfit qbig hx hy
+  exact ⟨a,b,h⟩
 
 end PrimeFieldTapeLedger.ReducedAddTape.ConductorScalarSymbolTape
