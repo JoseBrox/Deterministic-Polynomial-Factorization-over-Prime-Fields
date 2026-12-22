@@ -106,6 +106,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicQuotientFi
 # Kernel check of two real quotient writes on one resident lane, skipped shifts, and zero cleanup.
 lake build +FactorizationAlgebra.PublicQuotientResident
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicQuotientResidentKernelFixture.olean PublicQuotientResidentKernelFixture.lean
+# Kernel check of canonical same-lane quotient emission, exact gap quotient, and singleton alias.
+lake build +FactorizationAlgebra.PublicQuotientTerminal
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicQuotientTerminalKernelFixture.olean PublicQuotientTerminalKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true HermitePreparedSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkNormColumnsSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkInfinitySmoke.lean
