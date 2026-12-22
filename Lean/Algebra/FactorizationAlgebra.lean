@@ -248,6 +248,7 @@ public import FactorizationAlgebra.RetainedDenseOrbitPrefix
 public import FactorizationAlgebra.RetainedDenseOrbitCursor
 public import FactorizationAlgebra.RetainedDenseOrbitSlot
 public import FactorizationAlgebra.RetainedDenseComplementaryPacket
+public import FactorizationAlgebra.RetainedDenseGradeStream
 public import FactorizationAlgebra.RetainedFirstRoundedDualWidth
 public import FactorizationAlgebra.RetainedCubicOrbitGcd
 public import FactorizationAlgebra.RetainedPrincipalRowZeroGcd
@@ -323,3 +324,4 @@ public import FactorizationAlgebra.RetainedTaggedNativeDriver
 public import FactorizationAlgebra.RetainedPostFirstNormAggregate
 public import FactorizationAlgebra.RetainedMarkedPostFirstNative
 public import FactorizationAlgebra.RetainedMarkedWidthGate
+public import FactorizationAlgebra.RetainedMarkedOuterFrame

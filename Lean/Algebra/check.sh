@@ -129,6 +129,9 @@ lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedMarkedNativ
 # Compare true natural widths before pooling and label both original root classes.
 lake build +FactorizationAlgebra.RetainedMarkedWidthGate
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/FactorizationAlgebra/RetainedMarkedWidthGateF5.olean FactorizationAlgebra/RetainedMarkedWidthGateF5.lean
+# Assemble exact shared finite and normalized leading entries only after the uniform width reply.
+lake build +FactorizationAlgebra.RetainedMarkedOuterFrame
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/FactorizationAlgebra/RetainedMarkedOuterFrameF5.olean FactorizationAlgebra/RetainedMarkedOuterFrameF5.lean
 lake build +FactorizationAlgebra.RetainedIssuedMergeIdealF7
 # Strict kernel replay of the actual merge with nonconstant determinant (no executable matrix claim).
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedIssuedMergeIdealF7.lean
@@ -254,6 +257,10 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedDenseOrb
 lake build +FactorizationAlgebra.RetainedDenseComplementaryPacket
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedDenseComplementaryPacket.lean
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedDenseComplementaryPacketF7.olean RetainedDenseComplementaryPacketF7.lean
+# Single-pass complementary grade capture, with exact comparison of all original F7 Hasse slots.
+lake build +FactorizationAlgebra.RetainedDenseGradeStream
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedDenseGradeStream.lean
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedDenseGradeStreamF7.olean RetainedDenseGradeStreamF7.lean
 lake build +FactorizationAlgebra.RetainedFirstRoundedDualWidthF7
 # Kernel-replay the actual first-issued F7 rounded basis and its b=1 dual widths.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstRoundedDualWidthF7.lean
