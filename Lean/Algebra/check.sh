@@ -94,6 +94,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicEuclidRota
 # Kernel check of the actual Euclidean chain with divisor descent, nonmonic zero terminal and guarded unit terminal.
 lake build +FactorizationAlgebra.PublicEuclidChain
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicEuclidChainKernelFixture.olean PublicEuclidChainKernelFixture.lean
+# Kernel check of same-bank monic gcd packet emission on the actual Euclidean terminals.
+lake build +FactorizationAlgebra.PublicEuclidMonic
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicEuclidMonicKernelFixture.olean PublicEuclidMonicKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true HermitePreparedSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkNormColumnsSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkInfinitySmoke.lean
@@ -123,6 +126,9 @@ lake build +FactorizationAlgebra.RetainedMarkedNativeTowerF5 +FactorizationAlgeb
 # Kernel checks: actual native mixed-pivot stop and genuine F7 first-lift boundary.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedMarkedNativeTowerF5.lean
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedMarkedNativeTowerF7.lean
+# Compare true natural widths before pooling and label both original root classes.
+lake build +FactorizationAlgebra.RetainedMarkedWidthGate
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/FactorizationAlgebra/RetainedMarkedWidthGateF5.olean FactorizationAlgebra/RetainedMarkedWidthGateF5.lean
 lake build +FactorizationAlgebra.RetainedIssuedMergeIdealF7
 # Strict kernel replay of the actual merge with nonconstant determinant (no executable matrix claim).
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedIssuedMergeIdealF7.lean
@@ -244,6 +250,10 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedDenseOrb
 lake build +FactorizationAlgebra.RetainedDenseOrbitSlot
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedDenseOrbitSlot.lean
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedDenseOrbitSlotF7.olean RetainedDenseOrbitSlotF7.lean
+# Complementary prefix packets: the exact F7 fixture uses the preceding slot and phase IR.
+lake build +FactorizationAlgebra.RetainedDenseComplementaryPacket
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedDenseComplementaryPacket.lean
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedDenseComplementaryPacketF7.olean RetainedDenseComplementaryPacketF7.lean
 lake build +FactorizationAlgebra.RetainedFirstRoundedDualWidthF7
 # Kernel-replay the actual first-issued F7 rounded basis and its b=1 dual widths.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstRoundedDualWidthF7.lean
@@ -309,6 +319,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/FactorizationAlg
 lake build +FactorizationAlgebra.RetainedSignedOuterDenominatorCursor
 # Read cached original I orbit NI and divide by the issued S word; retain exact earlier F7 imports.
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/FactorizationAlgebra/RetainedSignedOuterDenominatorCursorF7.olean FactorizationAlgebra/RetainedSignedOuterDenominatorCursorF7.lean
+lake build +FactorizationAlgebra.RetainedSignedOuterReducedMerge
+# Actual reduced JT return divided by issued NS; the marked F7 control distinguishes the wrong d.
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/FactorizationAlgebra/RetainedSignedOuterReducedMergeF7.olean FactorizationAlgebra/RetainedSignedOuterReducedMergeF7.lean
 lake build +FactorizationAlgebra.MountedToomFlatCutoffBits
 lake env lean -t0 -DwarningAsError=true MountedToomFlatCutoffBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRawLeftBits
