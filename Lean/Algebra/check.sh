@@ -82,6 +82,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicRemainderS
 # Kernel check of paid workspace reclaim and unchanged same-bank decision, including actual raw F7 smaller and F2 second-zero.
 lake build +FactorizationAlgebra.PublicRemainderSettle
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicRemainderSettleKernelFixture.olean PublicRemainderSettleKernelFixture.lean
+# Kernel check of reusable same-bank cancellation and actual raw F2 fourth cancellation after two measured reentries.
+lake build +FactorizationAlgebra.PublicRemainderCycle
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicRemainderCycleKernelFixture.olean PublicRemainderCycleKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true HermitePreparedSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkNormColumnsSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkInfinitySmoke.lean
@@ -262,6 +265,9 @@ lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedComplementa
 lake build +FactorizationAlgebra.RetainedSignedOuterIdealF7
 # Same-issued F7 signed-outer canonical denominator and corrected ideal.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedSignedOuterIdealF7.lean
+lake build +FactorizationAlgebra.RetainedSignedOuterDenseMergeF7
+# Same-issued F7 dense division on 27 cached products, plus a perturbed remainder control.
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedSignedOuterDenseMergeF7.lean
 lake build +FactorizationAlgebra.MountedToomFlatCutoffBits
 lake env lean -t0 -DwarningAsError=true MountedToomFlatCutoffBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRawLeftBits
@@ -329,6 +335,7 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatR
 lake build +FactorizationAlgebra.MountedToomFlatRoutedBaseReturnBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatRoutedBaseReturnBitsSmoke.olean MountedToomFlatRoutedBaseReturnBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatBasePrefixBits
+lake build +FactorizationAlgebra.MountedToomFlatBaseReadbackBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatBasePrefixBitsSmoke.olean MountedToomFlatBasePrefixBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatMixedParentReturnBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatMixedParentReturnBitsSmoke.olean MountedToomFlatMixedParentReturnBitsSmoke.lean
