@@ -342,6 +342,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/FactorizationAlg
 lake build +FactorizationAlgebra.RetainedSignedOuterHermite
 # Feed the actual returned reduced finite rows and issued denominator to the unchanged reference solve.
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/FactorizationAlgebra/RetainedSignedOuterHermiteF7.olean FactorizationAlgebra/RetainedSignedOuterHermiteF7.lean
+lake build +FactorizationAlgebra.RetainedSignedOuterPivotBox
+# Read the exact reference width from the already returned pivot diagonal; retain the same solver.
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/FactorizationAlgebra/RetainedSignedOuterPivotBoxF7.olean FactorizationAlgebra/RetainedSignedOuterPivotBoxF7.lean
 lake build +FactorizationAlgebra.MountedToomFlatCutoffBits
 lake env lean -t0 -DwarningAsError=true MountedToomFlatCutoffBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRawLeftBits
@@ -398,6 +401,7 @@ lake build +FactorizationAlgebra.MountedToomFlatNonleafReclaimBits
 lake build +FactorizationAlgebra.MountedToomFlatNonleafPopBits
 lake build +FactorizationAlgebra.MountedToomFlatReadbackReturnBits
 lake build +FactorizationAlgebra.MountedToomFlatActiveNonleafPopBits
+lake build +FactorizationAlgebra.MountedToomFlatNonleafSuccessorBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatChildPrepBitsSmoke.olean MountedToomFlatChildPrepBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatBaseMixedBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatBaseMixedBitsSmoke.olean MountedToomFlatBaseMixedBitsSmoke.lean

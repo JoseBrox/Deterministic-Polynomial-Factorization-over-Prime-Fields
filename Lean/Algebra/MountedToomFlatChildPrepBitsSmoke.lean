@@ -1,5 +1,6 @@
 import FactorizationAlgebra.MountedToomFlatReadbackReturnBits
 import FactorizationAlgebra.MountedToomFlatActiveNonleafPopBits
+import FactorizationAlgebra.MountedToomFlatNonleafSuccessorBits
 
 open PrimeFieldTapeLedger PrimeFieldTapeLedger.ReducedAddTape
 
@@ -3714,5 +3715,163 @@ theorem sameBankRealNestedNonleafReattachWidth19 :
   rw [F] at Ref
   exact ⟨a,i,p,_,older,marks,before,done,d,f,parent,Old,Reclaim,P,Resume,F,Clock,Ref,
     P.rawSame 2,P.rawWords 2,by decide,fun j H => P.inactive j H,P.older,P.depth⟩
+
+private def nextFixtureLeft : List Bool := canonicalBits 18 6
+private def nextFixtureRight : List Bool := canonicalBits 18 3
+
+private theorem nextFixtureDistinct (r s : Fin 3) :
+    layout (toomRolePoint flatBaseNextSiblingSite r) ≠ layout (toomRolePoint (flatOperandFirstPoint hk) s) := by
+  intro E
+  have H := congrArg Fin.val (Sum.inr.inj (layout.injective E))
+  change 1+r.val*3=0+s.val*3 at H
+  omega
+
+private theorem nextFixtureOriginalPoint (r : Fin 2) :
+    nextBank layout (layout (toomRolePoint flatBaseNextSiblingSite (Fin.castLE (by decide : 2≤3) r))) =
+      ⟨[],if r=0 then nextFixtureLeft else nextFixtureRight⟩ := by
+  fin_cases r <;> rfl
+
+private theorem nextFixtureOriginalChildRaw (r : Fin 3) :
+    let i := flatOperandFirstPoint hk
+    let j := flatBaseNextSiblingSite
+    let b := toomChildRoleLayout layout i
+    let h := flatFirstChildCutoffHold hk layout (nextBank layout) older ()
+    let cx := true::false::true::List.replicate 15 false
+    let cy := true::List.replicate 17 false
+    let rr := List.replicate 9 false
+    let extent : WordHead := ⟨[],List.replicate 36 false⟩
+    let p := flatFreshChildNestedBank b h cx cy rr extent
+    let x := true::false::true::List.replicate 14 false
+    let q := flatBaseAfterPopPorts b p x 16
+    let q₂ := flatInterpolationReturnPorts b j q x 16
+    let q₃ := flatInterpolationReturnPorts b fixtureLastSite q₂ x 16
+    (q₃ (b (.inl r))).past = [] := by
+  intro i j b h cx cy rr extent p x q q₂ q₃
+  let u := b (.inl r)
+  have D (v : Fin (toomPointCount 2)) (rail : Fin 3) : u≠b (toomRolePoint v rail) :=
+    fun E => by
+      have H : (Sum.inl r : ToomGlobalRole 2)=toomRolePoint v rail := b.injective E
+      cases H
+  let rwds := flatBaseReturnedRaw x 16
+  have A := toomRoleInactiveUnchanged b fixtureLastSite q₂ rwds u (D fixtureLastSite)
+  have B := toomRoleInactiveUnchanged b j q rwds u (D j)
+  have C := toomRoleInactiveUnchanged b i p rwds u (D i)
+  change q₃ u=q₂ u at A
+  change q₂ u=q u at B
+  change q u=p u at C
+  change (q₃ u).past=[]
+  rw [A.trans (B.trans C)]
+  change (p (b (.inl r))).past=[]
+  simp only [p,flatFreshChildNestedBank,flatFirstChildPhysical,Equiv.symm_apply_apply]
+  fin_cases r <;> rfl
+
+set_option maxHeartbeats 1500000 in
+set_option maxRecDepth 8192 in
+/-- The actual next sibling of the existing width-19 nested return now
+performs its own paid nonleaf operand evaluation, not another pop. The
+first product is a literal archived continuation word before and after
+that evaluation. The new width-18 child has not yet issued a grandchild. -/
+theorem sameBankRealNestedNonleafNextOperandsWidth19 :
+    let i := flatOperandFirstPoint hk
+    let j := flatBaseNextSiblingSite
+    let p := nextBank layout
+    let x := nextFixtureLeft
+    let y := nextFixtureRight
+    let ruler := List.replicate 9 false
+    ∃ (child q : ToomPhysicalPorts 2) (done parent : ToomBaseSixParentBoard 2)
+      (d : Unit → ContinuationBitTape) (scan : ToomBaseSixPopFrame 2)
+      (t : FlatRoutedChildTrace 2) (prep : FlatNonleafChildPrepTrace)
+      (l : FlatFreshChildLeftTrace) (r : FlatFreshChildRightTrace),
+      FlatActiveNonleafPopReceipt hk () marked layout i p older child nestedProduct done d scan parent ∧
+      FlatRoutedChildReceipt hk () marked layout j q older parent t ∧
+      flatRoutedChildEnter (.choose (nextStackSite i) parent) =
+        some (j,⟨.roleChoose,parent.layout,parent.bank,parent.stack,parent.depth⟩) ∧
+      flatRoutedChildSource layout j q=x ∧ flatNonleafRightWord (toomChildRoleLayout layout j) q=y ∧
+      t.out.phase=.issued false ∧ t.out.phase≠.issued true ∧
+      FlatNonleafChildPrepReceipt t.out x y 9 prep ∧
+      FlatFreshChildLeftReceipt (flatRoutedChildHold () layout j q older) (()::marked)
+        x ruler (flatNonleafChildExtent x y) prep.issued l ∧
+      FlatFreshChildRightReceipt (flatRoutedChildHold () layout j q older) (()::marked)
+        x y ruler (flatNonleafChildExtent x y) l.rightCopy r ∧
+      (∀ v, WordBitView (r.ready.bank (flatFanRole r.ready.layout (.left v))) ⟨[],canonicalBits 17 6⟩) ∧
+      (∀ v, WordBitView (r.ready.bank (flatFanRole r.ready.layout (.right v))) ⟨[],canonicalBits 17 3⟩) ∧
+      (∃ pre between, ContinuationBitView (toomContinuationCodec 2) r.ready.stack
+        (pre++nestedProduct.map WordFrameCell.data++
+          (WordFrameCell.port::between++WordFrameCell.frame ⟨compactToomRoleLayout layout,j⟩::older))) ∧
+      ContinuationBitView toomDepthBitCodec r.ready.depth (()::marked) ∧
+      flatRoutedChildEnter (.choose ⟨toomPointCount 2,by decide⟩ parent)=none := by
+  intro i j p x y ruler
+  obtain ⟨_shifted,_ready,_nm,_tail,_norm,done,_D,_N,_Checked,Old,Stack,Depth⟩ :=
+    sameBankNestedReclaimAdmissionWidth19
+  let b := toomChildRoleLayout layout i
+  let h₀ := flatFirstChildCutoffHold hk layout p older ()
+  let cx := true::false::true::List.replicate 15 false
+  let cy := true::List.replicate 17 false
+  let rr := List.replicate 9 false
+  let extent : WordHead := ⟨[],List.replicate 36 false⟩
+  let p₀ := flatFreshChildNestedBank b h₀ cx cy rr extent
+  let x₀ := true::false::true::List.replicate 14 false
+  let q₀ := flatBaseAfterPopPorts b p₀ x₀ 16
+  let q₁ := flatInterpolationReturnPorts b j q₀ x₀ 16
+  let child := flatInterpolationReturnPorts b fixtureLastSite q₁ x₀ 16
+  have ParentRewound := fixtureOriginalParentRewound layout
+  have Reclaim := flatActiveReclaimLegacyReceipt Old
+  obtain ⟨d,f,parent,P⟩ := mountedToomFlatActiveNonleafPop layout i p older Reclaim Stack Depth ParentRewound
+  let raw := flatActiveReturnedRaw b child nestedProduct
+  have QR : ∀ r, (raw r).past=[] := by
+    intro r
+    fin_cases r
+    · exact nextFixtureOriginalChildRaw 0
+    · exact nextFixtureOriginalChildRaw 1
+    · rfl
+  have HR : (nextStackSite i).val < toomPointCount 2 := by decide
+  obtain ⟨t,T,Enter,_Ref⟩ := mountedToomFlatNonleafSuccessor P ParentRewound QR HR
+  let q := flatRoutedParentPorts layout i p raw
+  change FlatRoutedChildReceipt hk () marked layout j q older parent t at T
+  have Select (r : Fin 3) : toomChildRoleLayout layout j (.inl r)=layout (toomRolePoint j r) := by
+    simp [toomChildRoleLayout,toomRoleSelected]
+  have OldWord (a : Fin 3) : q (layout (toomRolePoint j a))=p (layout (toomRolePoint j a)) :=
+    toomRoleInactiveUnchanged layout i p raw _ (nextFixtureDistinct a)
+  have X : flatRoutedChildSource layout j q=x := by
+    change (q (toomChildRoleLayout layout j (.inl 0))).rest=x
+    rw [Select,OldWord]
+    exact congrArg WordHead.rest (nextFixtureOriginalPoint 0)
+  have Y : flatNonleafRightWord (toomChildRoleLayout layout j) q=y := by
+    change (q (toomChildRoleLayout layout j (.inl 1))).rest=y
+    rw [Select,OldWord]
+    exact congrArg WordHead.rest (nextFixtureOriginalPoint 1)
+  have IsNonleaf := T.cutoffPhase
+  rw [X] at IsNonleaf
+  have Nonleaf : t.out.phase=.issued false := IsNonleaf
+  have Same : (flatRoutedChildSource layout j q).length=(flatNonleafRightWord (toomChildRoleLayout layout j) q).length := by
+    rw [X,Y]
+    rfl
+  obtain ⟨w,prep,l,r,Lo,Hi,Pp,L,R,Cs,Cd,_Branch⟩ :=
+    mountedToomFlatRoutedNonleafOperands2 T Nonleaf (flatNonleafSuccessorPortsRewound layout i p raw ParentRewound QR) Same
+  rw [X] at Lo Hi Pp L R
+  rw [Y] at Pp L R
+  have Nx : x.length=18 := rfl
+  have W : w=9 := by rw [Nx] at Lo Hi; omega
+  subst w
+  have LP (v : Fin (toomPointCount 2)) : WordBitView (r.ready.bank (flatFanRole r.ready.layout (.left v)))
+      ⟨[],canonicalBits 17 6⟩ := by
+    have H := L.points v
+    rw [← R.leftPoints] at H
+    fin_cases v <;> exact H
+  have RP (v : Fin (toomPointCount 2)) : WordBitView (r.ready.bank (flatFanRole r.ready.layout (.right v)))
+      ⟨[],canonicalBits 17 3⟩ := by
+    have H := R.rightPoints v
+    fin_cases v <;> exact H
+  have A (v : Fin 3) : layout (toomRolePoint i 2)≠toomChildRoleLayout layout j (.inl v) := by
+    rw [Select]
+    exact (nextFixtureDistinct v 2).symm
+  obtain ⟨pre,between,Image⟩ := flatRoutedChildArchivedWord layout j q older _ A
+  have Stored : q (layout (toomRolePoint i 2))=⟨[],nestedProduct⟩ :=
+    toomRoleReattached layout p i raw 2
+  rw [Stored] at Image
+  refine ⟨_,q,flatActiveLegacyBoard done,parent,d,f,t,prep,l,r,P,T,Enter,X,Y,Nonleaf,
+    (fun yes => by cases Nonleaf.symm.trans yes),Pp,L,R,LP,RP,⟨pre,between,?_⟩,Cd,flatRoutedChildTerminal parent⟩
+  rw [← Image]
+  exact Cs
 
 end ToomFlatChildPrepFixture
