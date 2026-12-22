@@ -550,4 +550,49 @@ theorem actual_ambient_59_by_7_child_bilateral :
   · intro j
     exact (B.other (.inl j) (fun _ H => by cases H)).trans (Caller j)
 
+set_option maxHeartbeats 1500000 in
+/-- Issue the true width-31 base grandchild from the same
+nonleaf child whose two actual width-38 operands were evaluated.
+The real stack view is the new child frame followed by the
+original root frame, and the unary depth contains both marks.
+Both nonidentity ambient caller lanes remain parked. -/
+theorem actual_ambient_59_by_7_grandchild :
+    let hk : 0<3 := by decide
+    let l := canonicalBits 38 3
+    let r := canonicalBits 38 18
+    ∃ (rootReady childReady original out : ToomAmbientRootState 3 Lane) (old c : FlatRoutedChildTrace 3),
+      ToomAmbientFirstChild hk wires rootReady original x y 20 old ∧
+      ToomAmbientFirstChildFor hk wires childReady out l r 13 c
+        (toomAmbientIssuedHold hk rootReady.layout x y 20) [()] ∧
+      c.out.phase=.issued true ∧
+      WordBitView (out.bank (wires.wire (c.out.layout (.inl 0)))) ⟨[],canonicalBits 31 3⟩ ∧
+      WordBitView (out.bank (wires.wire (c.out.layout (.inl 1)))) ⟨[],canonicalBits 31 18⟩ ∧
+      WordBitView (out.bank (wires.wire (c.out.layout (.inl 2)))) ⟨[],[]⟩ ∧
+      ContinuationBitView (toomContinuationCodec 3) out.stack
+        (toomRoleImage childReady.layout (flatOperandFirstPoint hk)
+          (toomAmbientChildPortsFor childReady.layout (toomAmbientIssuedHold hk rootReady.layout x y 20) l r 13) []++
+        toomRoleImage rootReady.layout (flatOperandFirstPoint hk) (toomAmbientChildPorts rootReady.layout x y 20) []) ∧
+      ContinuationBitView toomDepthBitCodec out.depth [(),()] ∧
+      (∀ j, out.bank (.inl j)=(seed x y).bank (.inl j)) := by
+  intro hk l r
+  obtain ⟨rootReady,original,site,start,old,C,W,Q,_,_,_,_,_,_,_,_,Caller⟩ :=
+    actual_ambient_59_by_7_child_first_limb_sites
+  let h := toomAmbientIssuedHold hk rootReady.layout x y 20
+  have R : h.right=⟨[],r⟩ :=
+    (toomAmbientIssuedRightAndProduct hk rootReady.layout x y 20).1.trans rfl
+  have Out : h.product.past=[] := congrArg WordHead.past
+    (toomAmbientIssuedRightAndProduct hk rootReady.layout x y 20).2
+  obtain ⟨childReady,t,B,_,_⟩ := mountedToomAmbientChildBilateral hk (by decide : 1<3) W Q R
+  obtain ⟨out,c,G⟩ := mountedToomAmbientActiveFirstChild hk W Q B Out
+  have TrueBranch : c.out.phase=.issued true := G.branch.trans rfl
+  have F₀ := G.selected 0
+  have F₁ := G.selected 1
+  have F₂ := G.selected 2
+  simp only [ite_true] at F₀
+  simp only [ite_eq_right (by decide : (1:Fin 3)≠0),ite_true] at F₁
+  simp only [ite_eq_right (by decide : (2:Fin 3)≠0),ite_eq_right (by decide : (2:Fin 3)≠1)] at F₂
+  exact ⟨rootReady,childReady,original,out,old,c,C,G,TrueBranch,F₀,F₁,F₂,G.archived,G.liveDepth,
+    fun j => (G.other (.inl j) (fun _ H => by cases H)).trans
+      ((B.other (.inl j) (fun _ H => by cases H)).trans (Caller j))⟩
+
 end ToomAmbientRootEntryFixture

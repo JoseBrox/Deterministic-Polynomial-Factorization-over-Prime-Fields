@@ -1,3 +1,4 @@
+import FactorizationAlgebra.RetainedLevelPairGradedF8
 import RetainedLevelDeckOrbitF7
 import FactorizationAlgebra.RetainedLevelPairBottomF7
 import RetainedScheduledSecondPairF8
@@ -8861,6 +8862,10 @@ end
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomAmbientBilateralFor
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomAmbientChildBilateral
 #print axioms ToomAmbientRootEntryFixture.actual_ambient_59_by_7_child_bilateral
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomAmbientFrameAppend
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomAmbientFirstChildFor
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomAmbientActiveFirstChild
+#print axioms ToomAmbientRootEntryFixture.actual_ambient_59_by_7_grandchild
 
 #print axioms PrimeFieldFactorization.RiemannRoch.terminalCyclotomicScalar
 #print axioms PrimeFieldFactorization.RiemannRoch.LevelDeckOrbit.deck_lattice
@@ -8880,3 +8885,9 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.LevelDeckOrbit.prime_scalar_factor
 #print axioms PrimeFieldFactorization.RiemannRoch.LevelDeckOrbitF7.seed_at_owner
 #print axioms PrimeFieldFactorization.RiemannRoch.LevelDeckOrbitF7.actual_owner_orbit_and_scalar
+
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelPairGraded.intertwiner
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelPairGraded.fro_atom
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelPairGraded.fro_bottom
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelPairGraded.graded_eigenvalue
+#print axioms PrimeFieldFactorization.RiemannRoch.LevelPairGradedF8.seven_sheets_intertwine
