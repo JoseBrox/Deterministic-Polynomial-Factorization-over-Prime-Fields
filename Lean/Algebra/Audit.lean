@@ -425,6 +425,7 @@ import FactorizationAlgebra.ConductorIdealPower
 import FactorizationAlgebra.ConductorReducedForm
 import FactorizationAlgebra.GuardedPrimaryDescendantF11
 import RetainedDenseRefreshModF7
+import RetainedDenseOrbitAllGradesF7
 import RetainedDenseOrbitTargetF7
 import RetainedDenseOrbitRestartF7
 import FactorizationAlgebra.RetainedDenseN4CentralF7
@@ -7889,3 +7890,15 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.DenseN4CentralF7.firstCentralF7
 #print axioms PrimeFieldFactorization.RiemannRoch.DenseN4CentralF7.actual_first_central
 #print axioms PrimeFieldFactorization.RiemannRoch.DenseN4CentralF7.tiny_central
+
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseOrbitAllGrades.attachEntry_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseOrbitAllGrades.positiveRef_of_done
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseOrbitAllGrades.capture_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseOrbitAllGrades.mountRows_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseOrbitAllGrades.sealed_semantics
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseOrbitAllGrades.build_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseOrbitAllGrades.issued_restart
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseOrbitAllGrades.restartTarget_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseOrbitAllGrades.runFrame_read
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseOrbitAllGrades.runFrame_root_reject
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseOrbitAllGradesF7.issued_all_grades
