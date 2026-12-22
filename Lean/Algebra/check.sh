@@ -641,6 +641,7 @@ FactorizationAlgebra/RetainedTerminalDenseAggregateF7
 FactorizationAlgebra/RetainedSignedOuterAdvanceF7
 FactorizationAlgebra/RetainedReachedRootRefusalF7
 RetainedDenseOrbitRestartProbeF7
+RetainedDenseOrbitTargetF7
 RETAINED_FIXTURES
 lake env lean -t0 -DwarningAsError=true Audit.lean | tee "$audit"
 python3 - "$audit" <<'PY'

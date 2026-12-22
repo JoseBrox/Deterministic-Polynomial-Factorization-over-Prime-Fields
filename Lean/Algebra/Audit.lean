@@ -423,6 +423,7 @@ import FactorizationAlgebra.ConductorIdealPower
 import FactorizationAlgebra.ConductorReducedForm
 import FactorizationAlgebra.GuardedPrimaryDescendantF11
 import RetainedDenseRefreshModF7
+import RetainedDenseOrbitTargetF7
 import RetainedDenseOrbitRestartF7
 import FactorizationAlgebra.RetainedDenseN4WrapF7
 import RetainedDenseRefreshFinalF7
@@ -7834,3 +7835,10 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.DenseN4Wrap.firstFraction_read
 #print axioms PrimeFieldFactorization.RiemannRoch.DenseN4WrapF7.actual_first_wrap
 #print axioms PrimeFieldFactorization.RiemannRoch.DenseN4WrapF7.tiny_wrap
+
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseOrbitTarget.markedPower_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseOrbitTarget.normalize_eq_of_orbit
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseOrbitTarget.issued_adapted
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseOrbitTarget.target_of_adapted
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseOrbitTarget.issued_target
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseOrbitTargetF7.issued_normalized_target
