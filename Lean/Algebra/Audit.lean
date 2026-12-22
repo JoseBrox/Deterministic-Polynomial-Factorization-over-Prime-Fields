@@ -461,6 +461,7 @@ import FactorizationAlgebra.RetainedMountedOwnerTraverseF5
 import FactorizationAlgebra.RetainedMountedOwnerTraverseF7
 import RetainedFinishedFieldHandoffF7
 import RetainedPrincipalKernelF7
+import FactorizationAlgebra.RetainedMountedFirstSharedF7
 import RetainedDenseOrbitTargetF7
 import RetainedDenseOrbitRestartF7
 import FactorizationAlgebra.RetainedDenseN4CentralF7
@@ -8160,3 +8161,17 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.FinishedFieldHandoffF7.observed
 #print axioms PrimeFieldFactorization.RiemannRoch.FinishedFieldHandoffF7.controlPre
 #print axioms PrimeFieldFactorization.RiemannRoch.FinishedFieldHandoffF7.readback
+
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedFirstShared.receiveSelected
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedFirstShared.dispatch
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedFirstShared.run
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedFirstShared.dispatch_selected_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedFirstShared.first_width_gate
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedFirstShared.Authentic
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedFirstShared.mounted_auth
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedFirstShared.OwnerExact
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedFirstShared.receive_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedFirstShared.Observed
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedFirstShared.run_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedFirstSharedF7.first_sheets_differ
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedFirstSharedF7.first_issued_owner_refresh
