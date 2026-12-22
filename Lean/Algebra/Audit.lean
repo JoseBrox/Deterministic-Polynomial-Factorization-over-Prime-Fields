@@ -1,3 +1,5 @@
+import RetainedTwistedLevelPairF8
+import FactorizationAlgebra.RetainedBottomPairNormalF7
 import FactorizationAlgebra
 import FactorizationAlgebra.RetainedIssuedLevelPairF7
 import RetainedScheduledAbsoluteFrobeniusF64
@@ -6259,6 +6261,9 @@ import FactorizationAlgebra.RetainedFirstNormPromiseF7
 #print axioms ToomAmbientRootEntryFixture.actual_ambient_59_by_7_bilateral
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomAmbientRootFirstChild
 #print axioms ToomAmbientRootEntryFixture.actual_ambient_59_by_7_first_child
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomAmbientIssuedBase
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomAmbientIssuedNonleafWindow
+#print axioms ToomAmbientRootEntryFixture.actual_ambient_59_by_7_child_window
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.flatActiveReturnedRaw
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.flatActiveReturnPopReference
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.flatActiveNonleafPopEnter
@@ -8792,3 +8797,34 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.IssuedLevelPair.admit_signed
 #print axioms PrimeFieldFactorization.RiemannRoch.IssuedLevelPair.admit_norm
 #print axioms PrimeFieldFactorization.RiemannRoch.IssuedLevelPairF7.actual_owner_zero_level_three
+
+#print axioms PrimeFieldFactorization.RiemannRoch.BottomPairNormal.lambda_one_coboundary
+#print axioms PrimeFieldFactorization.RiemannRoch.BottomPairNormal.lambda_one_pair_normalForm
+#print axioms PrimeFieldFactorization.RiemannRoch.BottomPairNormal.bottom_class_normalForm
+#print axioms PrimeFieldFactorization.RiemannRoch.BottomPairNormalF7.original_lift_with_real_principal
+
+#print axioms PrimeFieldFactorization.RiemannRoch.TwistedLevelPair.inverseExponent
+#print axioms PrimeFieldFactorization.RiemannRoch.TwistedLevelPair.inverseExponent_valid
+#print axioms PrimeFieldFactorization.RiemannRoch.TwistedLevelPair.tame_unit
+#print axioms PrimeFieldFactorization.RiemannRoch.TwistedLevelPair.deckEnd
+#print axioms PrimeFieldFactorization.RiemannRoch.TwistedLevelPair.froEnd
+#print axioms PrimeFieldFactorization.RiemannRoch.TwistedLevelPair.lambdaEnd
+#print axioms PrimeFieldFactorization.RiemannRoch.TwistedLevelPair.geometric
+#print axioms PrimeFieldFactorization.RiemannRoch.TwistedLevelPair.secondAction
+#print axioms PrimeFieldFactorization.RiemannRoch.TwistedLevelPair.fro_deck
+#print axioms PrimeFieldFactorization.RiemannRoch.TwistedLevelPair.geometric_lambda
+#print axioms PrimeFieldFactorization.RiemannRoch.TwistedLevelPair.second_lambda
+#print axioms PrimeFieldFactorization.RiemannRoch.TwistedLevelPair.second_lambda_apply
+#print axioms PrimeFieldFactorization.RiemannRoch.TwistedLevelPair.fro_lattice
+#print axioms PrimeFieldFactorization.RiemannRoch.TwistedLevelPair.second_lattice
+#print axioms PrimeFieldFactorization.RiemannRoch.TwistedLevelPair.representativeAction
+#print axioms PrimeFieldFactorization.RiemannRoch.TwistedLevelPair.numerator_preserved
+#print axioms PrimeFieldFactorization.RiemannRoch.TwistedLevelPair.relations_preserved
+#print axioms PrimeFieldFactorization.RiemannRoch.TwistedLevelPair.onNumerator
+#print axioms PrimeFieldFactorization.RiemannRoch.TwistedLevelPair.onLevelClass
+#print axioms PrimeFieldFactorization.RiemannRoch.TwistedLevelPair.onLevelClass_mk
+#print axioms PrimeFieldFactorization.RiemannRoch.TwistedLevelPair.fro_mark
+#print axioms PrimeFieldFactorization.RiemannRoch.TwistedLevelPair.fixed_literal_second
+#print axioms PrimeFieldFactorization.RiemannRoch.TwistedLevelPairF8.two_unit
+#print axioms PrimeFieldFactorization.RiemannRoch.TwistedLevelPairF8.atom
+#print axioms PrimeFieldFactorization.RiemannRoch.TwistedLevelPairF8.actual_twist

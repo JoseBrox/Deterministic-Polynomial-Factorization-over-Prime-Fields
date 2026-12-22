@@ -364,4 +364,49 @@ theorem actual_ambient_59_by_7_first_child :
     fun j => (C.other (.inl j) (fun _ H => by cases H)).trans
       ((B.other (.inl j) (fun _ H => by cases H)).trans (Caller j))⟩
 
+set_option maxHeartbeats 1500000 in
+/-- Site zero's actual width-38 child reenters the same original
+controller. Its new ruler has width 13, its measured output extent is
+76, and its first sample is 3 with both occupied inputs preserved on
+the correct cursors. The older physical parent archive and caller
+pairs survive; the next signed instruction has not run. -/
+theorem actual_ambient_59_by_7_child_window :
+    let l := canonicalBits 38 3
+    let r := canonicalBits 38 18
+    ∃ ready issued out c,
+      ToomAmbientFirstChild (by decide : 0<3) wires ready issued x y 20 c ∧
+      ToomAmbientChildWindow (by decide : 0<3) wires issued out c
+        (toomAmbientIssuedHold (by decide : 0<3) ready.layout x y 20) l r 13 ∧
+      WordBitView (out.bank (wires.wire (flatOperandRole out.layout 2))) ⟨[],canonicalBits 13 3⟩ ∧
+      WordBitView (out.bank (wires.wire (flatRawExtentRole out.layout))) ⟨[],List.replicate 76 false⟩ ∧
+      out.stack=c.out.stack ∧ out.depth=c.out.depth ∧
+      ContinuationBitView (toomContinuationCodec 3) out.stack
+        (toomRoleImage a (flatOperandFirstPoint (by decide : 0<3)) (toomAmbientChildPorts a x y 20) []) ∧
+      ContinuationBitView toomDepthBitCodec out.depth [()] ∧
+      (∀ j, out.bank (.inl j)=(seed x y).bank (.inl j)) := by
+  intro l r
+  obtain ⟨ready,issued,c,C,Long,_,_,_,_,St,De,_,_,Caller⟩ := actual_ambient_59_by_7_first_child
+  obtain ⟨v,out,W⟩ := mountedToomAmbientIssuedNonleafWindow (by decide : 0<3) C Long
+  let hk : 0<3 := by decide
+  have Left : toomAmbientIssuedSource hk ready.layout x y 20 = l :=
+    (toomAmbientIssuedSourceWord hk ready.layout x y 20).trans rfl
+  have Right : (toomAmbientIssuedHold hk ready.layout x y 20).right.rest=r :=
+    (congrArg WordHead.rest (toomAmbientIssuedRightAndProduct hk ready.layout x y 20).1).trans rfl
+  change ToomAmbientChildWindow hk wires issued out c (toomAmbientIssuedHold hk ready.layout x y 20)
+    (toomAmbientIssuedSource hk ready.layout x y 20) (toomAmbientIssuedHold hk ready.layout x y 20).right.rest v at W
+  rw [Left,Right] at W
+  have L := W.lo
+  have H := W.hi
+  rw [show l.length=38 from canonicalBits_length 38 _] at L H
+  have Width : v=13 := by omega
+  subst v
+  have S := W.sample
+  rw [show paddedWindow 13 l=canonicalBits 13 3 by decide] at S
+  have E := W.frame.extentView
+  rw [show l.length+r.length=76 by decide] at E
+  have ST : out.stack=c.out.stack := W.stack.trans (congrArg FlatCutoffBitState.stack C.board)
+  have DE : out.depth=c.out.depth := W.depth.trans (congrArg FlatCutoffBitState.depth C.board)
+  exact ⟨ready,issued,out,c,C,W,S,E,ST,DE,ST.symm ▸ St,DE.symm ▸ De,
+    fun j => (W.other (.inl j) (fun _ H => by cases H)).trans (Caller j)⟩
+
 end ToomAmbientRootEntryFixture
