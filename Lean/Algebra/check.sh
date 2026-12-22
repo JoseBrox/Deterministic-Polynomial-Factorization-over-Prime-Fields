@@ -194,6 +194,10 @@ lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstRounde
 lake build +FactorizationAlgebra.RetainedFirstRoundedShiftedBasisF7
 # Kernel-replay shifted reduction of the actual first-issued F7 rounded product columns.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstRoundedShiftedBasisF7.lean
+# Streaming polynomial-reference pivot bank; F7 products are actual dense affine packets.
+lake build +FactorizationAlgebra.RetainedStreamingPivotBank
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedStreamingPivotBank.lean
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedStreamingPivotBankF7.olean RetainedStreamingPivotBankF7.lean
 lake build +FactorizationAlgebra.RetainedFirstRoundedDualWidthF7
 # Kernel-replay the actual first-issued F7 rounded basis and its b=1 dual widths.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstRoundedDualWidthF7.lean
@@ -305,6 +309,8 @@ lake build +FactorizationAlgebra.MountedToomFlatBaseSixPopBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatBaseSixPopBitsSmoke.olean MountedToomFlatBaseSixPopBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRoutedChildBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatRoutedChildBitsSmoke.olean MountedToomFlatRoutedChildBitsSmoke.lean
+lake build +FactorizationAlgebra.MountedToomFlatRoutedBaseReturnBits
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatRoutedBaseReturnBitsSmoke.olean MountedToomFlatRoutedBaseReturnBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatMixedParentReturnBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatMixedParentReturnBitsSmoke.olean MountedToomFlatMixedParentReturnBitsSmoke.lean
 lake build +FactorizationAlgebra.ConductorCalibrationWitness
