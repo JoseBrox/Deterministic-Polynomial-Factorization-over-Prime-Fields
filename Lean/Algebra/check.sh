@@ -352,6 +352,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/FactorizationAlg
 lake build +FactorizationAlgebra.RetainedSignedOuterPivotBox
 # Read the exact reference width from the already returned pivot diagonal; retain the same solver.
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/FactorizationAlgebra/RetainedSignedOuterPivotBoxF7.olean FactorizationAlgebra/RetainedSignedOuterPivotBoxF7.lean
+lake build +FactorizationAlgebra.RetainedSignedOuterInfinityMerge
+# Use actual named-sheet differences for the same selected Hermite solver, retaining the issued finite input.
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/FactorizationAlgebra/RetainedSignedOuterInfinityMergeF7.olean FactorizationAlgebra/RetainedSignedOuterInfinityMergeF7.lean
 lake build +FactorizationAlgebra.MountedToomFlatCutoffBits
 lake env lean -t0 -DwarningAsError=true MountedToomFlatCutoffBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRawLeftBits
