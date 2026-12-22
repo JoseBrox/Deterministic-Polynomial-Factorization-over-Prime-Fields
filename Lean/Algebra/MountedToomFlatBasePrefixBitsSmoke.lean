@@ -1,3 +1,4 @@
+import FactorizationAlgebra.MountedToomFlatFullReadbackBits
 import FactorizationAlgebra.MountedToomFlatSignedSweepBits
 import FactorizationAlgebra.MountedToomFlatBaseReadbackBits
 import FactorizationAlgebra.MountedToomFlatBasePrefixBits
@@ -56,6 +57,16 @@ private theorem completionDelayAway (a : ToomRoleLayout 3) (i j : Fin (toomPoint
   have J : j.val<5 := j.isLt
   fin_cases r <;> omega
 
+private theorem dividerSideApart (a : ToomRoleLayout 3) (side : Fin 9) (A : 4≤side.val)
+    (i : Fin (toomPointCount 3)) (r : Fin 3) :
+    a (.inr (Fin.natAdd (toomStackSlots 3+toomPointCount 3) side)) ≠ flatBasePrefixSlot a i r := by
+  intro E
+  have H := congrArg Fin.val (Sum.inr.inj (a.injective E))
+  change 20+side.val=i.val+r.val*5 at H
+  have I : i.val<5 := i.isLt
+  have R : r.val≤2 := by have := r.isLt; omega
+  omega
+
 private structure SiteTwo where
   a : ToomRoleLayout 3
   ports : ToomPhysicalPorts 3
@@ -77,6 +88,8 @@ private structure SiteTwo where
   old₁ : p (flatBasePrefixSlot a site₁ 2)=⟨[],canonicalBits 62 30⟩
   accumulatorZero : p (flatSignedSweepAccumulator a)=
     ⟨[],List.replicate (toomAccumulatorWidth 5 13 62) false⟩
+  dividerRuler : p (flatFullReadbackRuler a)=⟨[],List.replicate 76 false⟩
+  dividerClean : FlatFullReadbackClean a p
   rawWords : ∀ r : Fin 2, p (a (.inl (Fin.castAdd 1 r)))=⟨[],parentRaw r⟩
 
 set_option maxHeartbeats 900000 in
@@ -203,7 +216,28 @@ private theorem siteTwo : Nonempty SiteTwo := by
     simp only [p,readyPorts,flatLastRightChildPorts,flatFirstChildPhysical,flatSignedSweepAccumulator,a,
       Equiv.symm_apply_apply]
     rfl
-  exact ⟨⟨a,q,v,done,d,f,parent,Full,V,W₂,W₃,W₄,Delays,Old₀,Old₁,Zero,KeepRaw⟩⟩
+  have Retained (x : ToomGlobalRole 3) (A : ∀ i r, x≠flatBasePrefixSlot a i r) : v x=p x := by
+    exact (toomRoleInactiveUnchanged a site₁ q nextRaw x (A site₁)).trans
+      (toomRoleInactiveUnchanged a site₀ p raw x (A site₀))
+  have VRuler : v (flatFullReadbackRuler a)=⟨[],List.replicate 76 false⟩ := by
+    have X := Retained (flatFullReadbackRuler a) (dividerSideApart a 4 (by decide))
+    rw [X]
+    simp only [p,readyPorts,flatLastRightChildPorts,flatFirstChildPhysical,flatFullReadbackRuler,a,
+      Equiv.symm_apply_apply]
+    rfl
+  have Clean : FlatFullReadbackClean a v := by
+    constructor
+    · have X := Retained (flatFullReadbackScratch a) (dividerSideApart a 5 (by decide))
+      rw [X]
+      simp only [p,readyPorts,flatLastRightChildPorts,flatFirstChildPhysical,flatFullReadbackScratch,a,
+        Equiv.symm_apply_apply]
+      rfl
+    · have X := Retained (flatFullReadbackOutput a) (fun j r => rawAway a 2 r j)
+      rw [X]
+      simp only [p,readyPorts,flatLastRightChildPorts,flatFirstChildPhysical,flatFullReadbackOutput,a,
+        Equiv.symm_apply_apply]
+      rfl
+  exact ⟨⟨a,q,v,done,d,f,parent,Full,V,W₂,W₃,W₄,Delays,Old₀,Old₁,Zero,VRuler,Clean,KeepRaw⟩⟩
 
 set_option maxHeartbeats 900000 in
 /-- From the real same-bank return of site 1, use one prefix lemma
@@ -318,7 +352,10 @@ private theorem sameBankArity3ReadbackWithZero :
       ContinuationBitView toomDepthBitCodec u.depth [()] ∧
       ChargedSegment (toomFlatTick hk) (flatBasePrefixChooseRef () [()] a p [.data false] ⟨2,by decide⟩)
         (flatBaseReadbackChooseRef () [()] a q [.data false]) [] (R+3) ∧
-      q (flatSignedSweepAccumulator a)=⟨[],List.replicate (toomAccumulatorWidth 5 13 62) false⟩ := by
+      q (flatSignedSweepAccumulator a)=⟨[],List.replicate (toomAccumulatorWidth 5 13 62) false⟩ ∧
+      q (flatFullReadbackRuler a)=⟨[],List.replicate 76 false⟩ ∧
+      FlatFullReadbackClean a q ∧
+      (∀ r : Fin 2, q (a (.inl (Fin.castAdd 1 r)))=⟨[],parentRaw r⟩) := by
   obtain ⟨G⟩ := siteTwo
   have A₂ : flatBasePrefixReady G.a G.p site₂ := by
     unfold flatBasePrefixReady
@@ -363,11 +400,11 @@ private theorem sameBankArity3ReadbackWithZero :
     change q (flatBaseReadbackDelay G.a i)=_
     rw [F.stable _ (fun j _ _ => completionDelayAway G.a i j 2)]
     exact G.delays i
+  have Raw (r : Fin 2) : q (G.a (.inl (Fin.castAdd 1 r)))=⟨[],parentRaw r⟩ := by
+    rw [F.stable _ (fun j _ _ => rawAway G.a _ 2 j)]
+    exact G.rawWords r
   have Original (r : Fin 2) : WordBitView (u.bank (u.layout (.inl (Fin.castAdd 1 r)))) ⟨[],parentRaw r⟩ := by
-    have Raw : q (G.a (.inl (Fin.castAdd 1 r)))=⟨[],parentRaw r⟩ := by
-      rw [F.stable _ (fun j _ _ => rawAway G.a _ 2 j)]
-      exact G.rawWords r
-    rw [F.board.layout,← Raw]
+    rw [F.board.layout,← Raw r]
     exact F.board.words _
   have Zero : q (flatSignedSweepAccumulator G.a)=
       ⟨[],List.replicate (toomAccumulatorWidth 5 13 62) false⟩ := by
@@ -377,8 +414,20 @@ private theorem sameBankArity3ReadbackWithZero :
       have J : j.val<5 := j.isLt
       omega)]
     exact G.accumulatorZero
+  have Ruler : q (flatFullReadbackRuler G.a)=⟨[],List.replicate 76 false⟩ := by
+    have X := F.stable (flatFullReadbackRuler G.a) (fun j _ _ => dividerSideApart G.a 4 (by decide) j 2)
+    rw [X]
+    exact G.dividerRuler
+  have Clean : FlatFullReadbackClean G.a q := by
+    constructor
+    · have X := F.stable (flatFullReadbackScratch G.a) (fun j _ _ => dividerSideApart G.a 5 (by decide) j 2)
+      rw [X]
+      exact G.dividerClean.scratch
+    · have X := F.stable (flatFullReadbackOutput G.a) (fun j _ _ => rawAway G.a 2 2 j)
+      rw [X]
+      exact G.dividerClean.output
   refine ⟨G.a,G.ports,G.p,q,G.done,G.d,G.f,G.start,u,P,R,G.previous,G.previous.resume,
-    F,Reached,Q,?_,?_,Original,Q.owned.stack,Q.owned.depth,Ref,Zero⟩
+    F,Reached,Q,?_,?_,Original,Q.owned.stack,Q.owned.depth,Ref,Zero,Ruler,Clean,Raw⟩
   · intro i
     refine ⟨Samples i,?_⟩
     rw [← Samples i]
@@ -447,7 +496,7 @@ theorem sameBankArity3RealNegativeSignedPrefix :
       (∀ i : Fin 4, flatSignedSweepRate (⟨i.val+1,by change i.val+1<25; have := i.isLt; omega⟩ : FlatSignedSweepIndex 3)=0) ∧
       flatSignedSweepRate (⟨5,by decide⟩ : FlatSignedSweepIndex 3) = -14332723200 ∧
       acc.length=153 ∧ signedWordValue acc = -234813577494528 := by
-  obtain ⟨a,ports,p,q,done,d,f,start,u,P,R,Previous,_Resume,Trace,Reached,Q,Samples,Delays,Raw,Older,Depth,_Ref,Zero⟩ :=
+  obtain ⟨a,ports,p,q,done,d,f,start,u,P,R,Previous,_Resume,Trace,Reached,Q,Samples,Delays,Raw,Older,Depth,_Ref,Zero,_,_,_⟩ :=
     sameBankArity3ReadbackWithZero
   have K : FlatSignedSweepFit a q 13 62 := by
     constructor
@@ -517,5 +566,108 @@ theorem sameBankArity3RealNegativeSignedPrefix :
     exact W
   · intro i
     fin_cases i <;> decide
+
+set_option maxHeartbeats 1500000 in
+set_option maxRecDepth 10000 in
+/-- Finish the actual 25-entry interpolation on the original child
+archive. The full numerator equals the positive fixed scale times the
+two original operands' product; the real first seek enters one occupied
+zero, not a blank. There is no quotient calculation in this fixture. -/
+theorem sameBankArity3RealFullMaskFirstSeek :
+    ∃ (a : ToomRoleLayout 3) (ports p q : ToomPhysicalPorts 3) (done : ToomBaseSixState 3)
+      (d : Unit → ContinuationBitTape) (f : ToomBaseSixPopFrame 3)
+      (start u seek out : ToomBaseSixParentBoard 3) (P R : Nat) (rest : List Bool),
+      ToomBaseSixSavedParentReceipt a site₁ ports [.data false] [()] done nextRaw d f start ∧
+      FlatBasePrefixResult hk () [()] a [.data false] 2 3 (by decide) p q start u P R ∧
+      (∃ (d' : Unit → ContinuationBitTape) (f' : ToomBaseSixPopFrame 3),
+        execute flatBaseReadbackHandoffTick 5 (.inl (.readTag d' f'))=(.inr ⟨.interpolate,u⟩,[])) ∧
+      FlatFullReadbackChildren a q 13 ∧
+      FlatFullReadbackReceipt hk () [()] a q [.data false] 13 62 u seek out false rest ∧
+      ChargedSegment flatFullReadbackTick (.interpolate (.choose 0 u)) (.first out) [] 15453 ∧
+      ChargedSegment (toomFlatTick hk) (flatBaseReadbackChooseRef () [()] a q [.data false])
+        (flatFullReadbackRef () [()] a q [.data false] ⟨.seek,⟨[false],rest⟩,⟨[false],[]⟩⟩) [] 7753 ∧
+      (∀ i, WordBitView (out.bank (flatSignedSweepSample out.layout i))
+        ⟨[],canonicalBits 62 (allSampleValue i)⟩) ∧
+      (∀ j, WordBitView (out.bank (flatSignedSweepDelay out.layout j)) ⟨[],List.replicate (13*j.val) false⟩) ∧
+      (∀ r : Fin 2, WordBitView (out.bank (out.layout (.inl (Fin.castAdd 1 r)))) ⟨[],parentRaw r⟩) ∧
+      WordBitView (out.bank (flatFullReadbackRuler out.layout)) ⟨[],List.replicate 76 false⟩ ∧
+      ContinuationBitView (toomContinuationCodec 3) out.stack [.data false] ∧
+      ContinuationBitView toomDepthBitCodec out.depth [()] ∧
+      signedWordValue (false::rest)=185927158694792604873129984 ∧
+      represented id (false::rest)=185927158694792604873129984 := by
+  obtain ⟨a,ports,p,q,done,d,f,start,u,P,R,Previous,_Resume,Trace,Reached,Q,Samples,Delays,Raw,Older,Depth,_Ref,
+    Zero,Ruler,Clean,RawEq⟩ := sameBankArity3ReadbackWithZero
+  have F : FlatSignedSweepFit a q 13 62 := by
+    constructor
+    · intro i
+      change ((flatBaseReadbackBank a q).samples i).past=[]
+      rw [(Samples i).1]
+    · intro j
+      change ((flatBaseReadbackBank a q).delays j).past=[]
+      rw [(Delays j).1]
+    · intro i
+      change ((flatBaseReadbackBank a q).samples i).rest.length≤62
+      rw [(Samples i).1]
+      exact (canonicalBits_length _ _).le
+    · intro j
+      change ((flatBaseReadbackBank a q).delays j).rest.length=13*j.val
+      rw [(Delays j).1]
+      exact List.length_replicate
+  have X : q (a (.inl 0))=⟨[],parentRaw 0⟩ := RawEq 0
+  have Y : q (a (.inl 1))=⟨[],parentRaw 1⟩ := RawEq 1
+  have C : FlatFullReadbackChildren a q 13 := by
+    intro i
+    change represented id ((flatBaseReadbackBank a q).samples i).rest=_
+    rw [(Samples i).1,X,Y]
+    fin_cases i <;> decide
+  obtain ⟨seek,out,bit,rest,E⟩ := mountedToomFlatFullReadback Q 13 62 F Clean Zero
+  obtain ⟨Signed,Unsigned⟩ := flatFullReadbackNumeratorValue hk a q 13 (bit::rest) C
+    (by rw [X]; decide) (by rw [Y]; decide) E.full
+  rw [X,Y] at Signed Unsigned
+  have Exact : signedWordValue (bit::rest)=185927158694792604873129984 := Signed.trans (by decide)
+  have Val : represented id (bit::rest)=185927158694792604873129984 := Unsigned.trans (by decide)
+  have Bit : bit=false := by
+    cases bit
+    · rfl
+    · change 1+2*represented id rest=185927158694792604873129984 at Val
+      omega
+  subst bit
+  obtain ⟨Archive,Delay,RawKeep⟩ := flatFullReadbackArchives E
+  have Layout := E.firstLayout.trans (E.seekView.layout.trans Q.owned.layout.symm)
+  obtain ⟨d',f',_,Tag⟩ := Reached
+  refine ⟨a,ports,p,q,done,d,f,start,u,seek,out,P,R,rest,Previous,Trace,⟨d',f',Tag⟩,C,E,?_,?_,?_,?_,?_,?_,
+    ?_,?_,Exact,Val⟩
+  · have S : toomAccumulatorWidth 5 13 62=153 := by decide
+    have W := E.bitRun
+    change ChargedSegment flatFullReadbackTick (.interpolate (.choose 0 u)) (.first out) []
+      (25*(4*toomAccumulatorWidth 5 13 62+6)+3) at W
+    rw [S] at W
+    exact W
+  · have S : toomAccumulatorWidth 5 13 62=153 := by decide
+    have W := E.refRun
+    change ChargedSegment (toomFlatTick hk) (flatBaseReadbackChooseRef () [()] a q [.data false])
+      (flatFullReadbackRef () [()] a q [.data false] ⟨.seek,⟨[false],rest⟩,⟨[false],[]⟩⟩) []
+      (25*(2*toomAccumulatorWidth 5 13 62+4)+3) at W
+    rw [S] at W
+    exact W
+  · intro i
+    rw [← (Samples i).1]
+    exact Archive i
+  · intro j
+    rw [← (Delays j).1]
+    exact Delay j
+  · intro r
+    have W := Raw r
+    rw [Q.owned.layout] at W
+    rw [Layout,Q.owned.layout,RawKeep]
+    exact W
+  · have W := E.normalize.ruler
+    change WordBitView (out.bank (flatFullReadbackRuler out.layout)) (q (flatFullReadbackRuler a)) at W
+    rw [Ruler] at W
+    exact W
+  · rw [E.firstStack,E.keep.stack]
+    exact Older
+  · rw [E.firstDepth,E.keep.depth]
+    exact Depth
 
 end ToomFlatBasePrefixFixture
