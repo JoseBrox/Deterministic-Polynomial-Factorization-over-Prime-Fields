@@ -97,7 +97,7 @@ set_option maxHeartbeats 1500000 in
 /-- If the generated next target really is a norm, mount the actual
 admission, finite rows and normalized leading rows into one reference
 PostFirstNormRows. No independent adjusted divisor is supplied. -/
-theorem mountReached_of_norm (port : RetainedScalarRootPort K Q)
+theorem mountReached_of_norm_cols (port : RetainedScalarRootPort K Q)
     (f : DenseMaskRow K s) (hf : φ f = F) (hv : 1 < s)
     (t : K) (ht : F.IsRoot t) (tp : Fin m → K) (hprod : F = ∏ j, (X-C (tp j)))
     (hp : (n+1).Prime) (ho : Odd Q) (hsp : F.Splits)
@@ -119,7 +119,9 @@ theorem mountReached_of_norm (port : RetainedScalarRootPort K Q)
         (row.source j).residueRoot = input.finite.roots[j.val]) ∧
       (∀ i : Ix, row.width i = (input.finite.rows i.2 i.1).2) ∧
       (∀ sb i : Ix, φ (input.finite.finite sb i) = postFirstN4FiniteFrame D hs tp hp row sb i) ∧
-      input.leading = postFirstN4LeadingFrame D hs tp row := by
+      input.leading = postFirstN4LeadingFrame D hs tp row ∧
+      (∀ i : Ix, normCRT_reducedCols D W hs row.basis i =
+        denseMarkedBranchValue (F := F) (out.rows i.2 i.1).1) := by
   dsimp only
   let W := lift t ht U h
   let G := next t ht W
@@ -143,11 +145,40 @@ theorem mountReached_of_norm (port : RetainedScalarRootPort K Q)
     out.rows hRows tp row hRowTarget hValue hWidth'
   let input : DenseReducedN4Leading.Input K Q m s := ⟨frame,postFirstN4LeadingFrame D hs tp row⟩
   refine ⟨input,row,?_,hXs.trans (congrArg some hRoots.symm),hRowTarget,hEqRows,hStages,?_,
-    fun i => (hCol i).2,hFinite,rfl⟩
+    fun i => (hCol i).2,hFinite,rfl,hValue⟩
   · simp [mountReached,hSel,hFrame,DenseReducedN4Leading.mount,hEqRows,hLead,input]
   · intro j
     rw [show input.finite.roots = xs from hRoots]
     exact hSrc j
+
+/-- Compatibility projection of the mounted row, omitting exact column values. -/
+theorem mountReached_of_norm (port : RetainedScalarRootPort K Q)
+    (f : DenseMaskRow K s) (hf : φ f = F) (hv : 1 < s)
+    (t : K) (ht : F.IsRoot t) (tp : Fin m → K) (hprod : F = ∏ j, (X-C (tp j)))
+    (hp : (n+1).Prime) (ho : Odd Q) (hsp : F.Splits)
+    (U E : V) (h : Lˣ) (hE : ∀ j : J, E (.inr j) = 0) (had : U-divisor h = lam E)
+    (out : DenseOrbitAllGrades.Output K Q u v) (hSel : out.ready.selected = t)
+    (hInf : ∀ j : J, lift t ht U h (.inr j) = out.ready.inf)
+    (hRows : DenseReducedGrades.Semantics D hs (lift t ht U h) out.rows)
+    (r : ℕ) (hr : r = (nextNormRoundingMultiplicity (postNormOrbitMaximum D (U-divisor h))).toNat)
+    (target : DenseMaskRow K v)
+    (hTarget : algebraMap A Kb (φ target) = next t ht (lift t ht U h))
+    (a : Lˣ) (ha : Algebra.norm Kb (a : L) = algebraMap A Kb (φ target)) :
+    let W := lift t ht U h
+    ∃ (input : DenseReducedN4Leading.Input K Q m s) (row : PostFirstNormRows D hs tp W),
+      mountReached port f D.zeta d D.alpha tp out r target = some input ∧
+      runRoundedBranchRootTable port target t tp = some input.finite.roots ∧
+      row.target = algebraMap A Kb (φ target) ∧
+      input.finite.rows = out.rows ∧ input.finite.stages = out.stages ∧
+      (∀ j, (row.source j).w = roundedBranchWeight t (tp j) r ∧
+        (row.source j).residueRoot = input.finite.roots[j.val]) ∧
+      (∀ i : Ix, row.width i = (input.finite.rows i.2 i.1).2) ∧
+      (∀ sb i : Ix, φ (input.finite.finite sb i) = postFirstN4FiniteFrame D hs tp hp row sb i) ∧
+      input.leading = postFirstN4LeadingFrame D hs tp row := by
+  obtain ⟨input,row,hMount,hRoot,hTarget',hEq,hStages,hSrc,hW,hF,hL,_⟩ :=
+    mountReached_of_norm_cols D hs hq port f hf hv t ht tp hprod hp ho hsp
+      U E h hE had out hSel hInf hRows r hr target hTarget a ha
+  exact ⟨input,row,hMount,hRoot,hTarget',hEq,hStages,hSrc,hW,hF,hL⟩
 
 set_option maxHeartbeats 1600000 in
 /-- On the one actual generated grades, padding and target, the norm
