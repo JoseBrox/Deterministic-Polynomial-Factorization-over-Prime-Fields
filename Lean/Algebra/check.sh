@@ -130,6 +130,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicQuotientIn
 # Actual same-lane first filtration on the admitted exact-divisor case.
 lake build +FactorizationAlgebra.PublicSquarefreeFirst
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicSquarefreeFirstKernelFixture.olean PublicSquarefreeFirstKernelFixture.lean
+# Actual squarefree split-lane tags and the next canonical unit.
+lake build +FactorizationAlgebra.PublicSquarefreeDisposition
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicSquarefreeDispositionKernelFixture.olean PublicSquarefreeDispositionKernelFixture.lean
 # Kernel check of clean first-smaller/zero recovery, a physical unit alias, and unchanged failure tags.
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicQuotientFirstBypassKernelFixture.olean PublicQuotientFirstBypassKernelFixture.lean
 # Kernel check of true late unit and the original normalized input alias with a never-opened quotient lane.
@@ -667,6 +670,7 @@ FactorizationAlgebra/RetainedMountedReachedN4F7
 RetainedMountedFirstSolveF7
 FactorizationAlgebra/RetainedMountedOwnerNormalizeF5
 FactorizationAlgebra/RetainedMountedOwnerNormalizeF7
+RetainedMountedFirstContinueF7
 RETAINED_FIXTURES
 lake env lean -t0 -DwarningAsError=true Audit.lean | tee "$audit"
 python3 - "$audit" <<'PY'
