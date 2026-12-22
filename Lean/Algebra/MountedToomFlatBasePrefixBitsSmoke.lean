@@ -863,4 +863,18 @@ theorem sameBankArity3RealReclaimedReturn :
     rw [Layout] at W
     exact W
 
+/-- The actual second returned tag and the live same-bank inputs for
+the next cutoff. This only exposes the already verified fixture state. -/
+theorem actual_siteTwo_resume_words :
+    ∃ (a : ToomRoleLayout 3) (p : ToomPhysicalPorts 3) (s : ToomBaseSixParentBoard 3)
+      (d : Unit → ContinuationBitTape) (f : ToomBaseSixPopFrame 3),
+      execute toomBaseSixResumeTick 2 (.readTag d f)=(.choose ⟨2,by decide⟩ s,[]) ∧
+      FlatBasePrefixOwned a p [.data false] [()] s ∧
+      (∀ r : Fin 3, p (flatBasePrefixSlot a site₂ r)=
+        (![⟨[],canonicalBits 31 17⟩,⟨[],canonicalBits 31 12⟩,⟨[],[]⟩] : Fin 3 → WordHead) r) ∧
+      p (flatBasePrefixSlot a site₀ 2)=⟨[],canonicalBits 62 2⟩ ∧
+      p (flatBasePrefixSlot a site₁ 2)=⟨[],canonicalBits 62 30⟩ := by
+  obtain ⟨G⟩ := siteTwo
+  exact ⟨G.a,G.p,G.start,G.d,G.f,G.previous.resume,G.owned,G.two,G.old₀,G.old₁⟩
+
 end ToomFlatBasePrefixFixture

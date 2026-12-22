@@ -523,6 +523,8 @@ lake build +FactorizationAlgebra.MountedToomFlatFullReadbackBits
 lake build +FactorizationAlgebra.MountedToomFlatNormalizeBits
 lake build +FactorizationAlgebra.MountedToomFlatActiveReclaimBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatBasePrefixBitsSmoke.olean MountedToomFlatBasePrefixBitsSmoke.lean
+lake build +FactorizationAlgebra.MountedToomFlatResumeDispatchBits
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatResumeDispatchBitsSmoke.olean MountedToomFlatResumeDispatchBitsSmoke.lean
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatActiveNonleafPopBitsSmoke.olean MountedToomFlatActiveNonleafPopBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatMixedParentReturnBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatMixedParentReturnBitsSmoke.olean MountedToomFlatMixedParentReturnBitsSmoke.lean
@@ -676,6 +678,8 @@ RetainedMountedFirstContinueF7
 FactorizationAlgebra/RetainedMountedOwnerWrapF5
 FactorizationAlgebra/RetainedMountedOwnerWrapF7
 RetainedReverseNormF7
+FactorizationAlgebra/RetainedMountedOwnerTraverseF5
+FactorizationAlgebra/RetainedMountedOwnerTraverseF7
 RETAINED_FIXTURES
 lake env lean -t0 -DwarningAsError=true Audit.lean | tee "$audit"
 python3 - "$audit" <<'PY'
