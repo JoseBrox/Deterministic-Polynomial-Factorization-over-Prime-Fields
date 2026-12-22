@@ -274,6 +274,10 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedDenseGra
 lake build +FactorizationAlgebra.RetainedDenseReducedSeed
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedDenseReducedSeed.lean
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedDenseReducedSeedF7.olean RetainedDenseReducedSeedF7.lean
+# Positive successors and the separately reduced seed, with all original-mark and Laurent slots.
+lake build +FactorizationAlgebra.RetainedDenseReducedGrades
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedDenseReducedGrades.lean
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedDenseReducedGradesF7.olean RetainedDenseReducedGradesF7.lean
 lake build +FactorizationAlgebra.RetainedFirstRoundedDualWidthF7
 # Kernel-replay the actual first-issued F7 rounded basis and its b=1 dual widths.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstRoundedDualWidthF7.lean
