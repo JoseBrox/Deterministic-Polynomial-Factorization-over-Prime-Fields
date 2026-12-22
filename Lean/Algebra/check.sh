@@ -73,6 +73,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicHigherDeri
 # Kernel check of physical fraction-free leading cancellation, exact raw F7 output, and literal modular borrow.
 lake build +FactorizationAlgebra.PublicRemainderCancel
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicRemainderCancelKernelFixture.olean PublicRemainderCancelKernelFixture.lean
+# Kernel check of physical canonicalization and degree decision on the live cancellation output, with actual F7 zero and continue cases.
+lake build +FactorizationAlgebra.PublicRemainderDecision
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicRemainderDecisionKernelFixture.olean PublicRemainderDecisionKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true HermitePreparedSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkNormColumnsSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkInfinitySmoke.lean
@@ -235,6 +238,9 @@ lake build +FactorizationAlgebra.RetainedComplementaryReducedWidthF7 +Factorizat
 # Same-issued F7 grade-two widths and independent q=5 Laurent phase control.
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedComplementaryReducedWidthF7.lean
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedComplementaryLaurentF11.lean
+lake build +FactorizationAlgebra.RetainedSignedOuterIdealF7
+# Same-issued F7 signed-outer canonical denominator and corrected ideal.
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedSignedOuterIdealF7.lean
 lake build +FactorizationAlgebra.MountedToomFlatCutoffBits
 lake env lean -t0 -DwarningAsError=true MountedToomFlatCutoffBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRawLeftBits
@@ -297,6 +303,8 @@ lake build +FactorizationAlgebra.MountedToomFlatBaseSixBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatBaseSixBitsSmoke.olean MountedToomFlatBaseSixBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatBaseSixPopBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatBaseSixPopBitsSmoke.olean MountedToomFlatBaseSixPopBitsSmoke.lean
+lake build +FactorizationAlgebra.MountedToomFlatRoutedChildBits
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatRoutedChildBitsSmoke.olean MountedToomFlatRoutedChildBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatMixedParentReturnBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatMixedParentReturnBitsSmoke.olean MountedToomFlatMixedParentReturnBitsSmoke.lean
 lake build +FactorizationAlgebra.ConductorCalibrationWitness
@@ -309,6 +317,8 @@ lake build +FactorizationAlgebra.ConductorSelectedParser
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorSelectedParserFixture.olean ConductorSelectedParserFixture.lean
 lake build +FactorizationAlgebra.ConductorSelectedPrefix
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorSelectedPrefixFixture.olean ConductorSelectedPrefixFixture.lean
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/FactorizationAlgebra/ConductorLateNegative.olean FactorizationAlgebra/ConductorLateNegative.lean
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/ConductorLateNegativeFixture.olean ConductorLateNegativeFixture.lean
 lake build +FactorizationAlgebra.ConductorHomogeneousNonpower
 lake lean ConductorHomogeneousNonpowerSmoke.lean -- -t0 -DwarningAsError=true
 # Kernel field checks and executable replay of the two literal controller packets.
