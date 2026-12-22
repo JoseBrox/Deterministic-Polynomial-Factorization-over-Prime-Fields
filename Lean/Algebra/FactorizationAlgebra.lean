@@ -398,3 +398,4 @@ public import FactorizationAlgebra.RetainedMountedIndividualLive
 public import FactorizationAlgebra.RetainedFinitePlaceFrobenius
 public import FactorizationAlgebra.RetainedIssuedSelectedNormal
 public import FactorizationAlgebra.RetainedInfinityPlaceFrobenius
+public import FactorizationAlgebra.RetainedDivisorFrobenius

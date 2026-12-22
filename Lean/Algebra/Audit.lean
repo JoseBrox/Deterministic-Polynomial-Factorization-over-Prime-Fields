@@ -1,4 +1,5 @@
 import FactorizationAlgebra
+import RetainedDivisorFrobeniusF8
 import FactorizationAlgebra.RetainedIssuedSelectedNormalF7
 import RetainedInfinityPlaceFrobeniusF8
 import RetainedFinitePlaceFrobeniusF7
@@ -8670,3 +8671,20 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.InfinityPlaceFrobenius.infinity_order
 #print axioms PrimeFieldFactorization.RiemannRoch.InfinityPlaceFrobeniusF8.primitive_seven
 #print axioms PrimeFieldFactorization.RiemannRoch.InfinityPlaceFrobeniusF8.orientation
+
+#print axioms PrimeFieldFactorization.RiemannRoch.DivisorFrobenius.placeReadout
+#print axioms PrimeFieldFactorization.RiemannRoch.DivisorFrobenius.placeReadout_finite
+#print axioms PrimeFieldFactorization.RiemannRoch.DivisorFrobenius.placeReadout_infinity
+#print axioms PrimeFieldFactorization.RiemannRoch.DivisorFrobenius.action
+#print axioms PrimeFieldFactorization.RiemannRoch.DivisorFrobenius.action_apply
+#print axioms PrimeFieldFactorization.RiemannRoch.DivisorFrobenius.action_single
+#print axioms PrimeFieldFactorization.RiemannRoch.DivisorFrobenius.degree_readout
+#print axioms PrimeFieldFactorization.RiemannRoch.DivisorFrobenius.degree_action
+#print axioms PrimeFieldFactorization.RiemannRoch.DivisorFrobenius.marked_pullback
+#print axioms PrimeFieldFactorization.RiemannRoch.DivisorFrobenius.marked_action
+#print axioms PrimeFieldFactorization.RiemannRoch.DivisorFrobenius.principal_action
+#print axioms PrimeFieldFactorization.RiemannRoch.DivisorFrobeniusF8.source_expanded
+#print axioms PrimeFieldFactorization.RiemannRoch.DivisorFrobeniusF8.source_root
+#print axioms PrimeFieldFactorization.RiemannRoch.DivisorFrobeniusF8.source_separable
+#print axioms PrimeFieldFactorization.RiemannRoch.DivisorFrobeniusF8.orientation
+#print axioms PrimeFieldFactorization.RiemannRoch.DivisorFrobeniusF8.fixed_mark
