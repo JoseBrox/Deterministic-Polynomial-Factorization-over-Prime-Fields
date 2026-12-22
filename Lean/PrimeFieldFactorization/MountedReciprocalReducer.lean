@@ -437,4 +437,27 @@ def mountedReciprocalShiftFrame {B S : Type} (h : ReciprocalHardware B) (block p
   .shift ⟨.skip,product,h.width⟩
     ⟨h.multiplier,block,h.seed,h.divisor,⟨h.outputWidth,h.workPast,h.workRest,output⟩⟩ h.quotient
 
+/-- Existing first-product offset-copy state, with the original held
+block and output handles still attached. -/
+def mountedReciprocalCopyFrame {B S : Type} (h : ReciprocalHardware B) (block output : WordHead)
+    (s : RadixWindow) : MountedReciprocalState B S :=
+  .copy s ⟨h.multiplier,block,h.seed,h.divisor,⟨h.outputWidth,h.workPast,h.workRest,output⟩⟩
+
+theorem mountedReciprocalShiftToCopy {B S : Type} (P : ReusableMountedProduct B S) (h : ReciprocalHardware B)
+    (block output : WordHead) (z width : List Bool) (W : h.width=⟨[],width⟩) :
+    ChargedSegment (mountedReciprocalTick P)
+      (mountedReciprocalShiftFrame h block ⟨[],z⟩ output)
+      (mountedReciprocalCopyFrame h block output
+        ⟨.copy,⟨(z.take width.length).reverse,z.drop width.length⟩,h.width,h.quotient⟩) []
+      (2*width.length+3) := by
+  let hold : ResidueFirstHold B :=
+    ⟨h.multiplier,block,h.seed,h.divisor,⟨h.outputWidth,h.workPast,h.workRest,output⟩⟩
+  have Run : execute reciprocalShiftTick (2*width.length+2) ⟨.skip,⟨[],z⟩,h.width⟩ =
+      (⟨.ready,⟨(z.take width.length).reverse,z.drop width.length⟩,h.width⟩,[]) := by
+    rw [W]
+    exact (mountedReciprocalShift z width).1
+  exact phaseRun reciprocalShiftTick (mountedReciprocalTick P) shiftFinished
+    (fun s => .shift s hold h.quotient) (shiftExit hold h.quotient) (fun _ => rfl) shiftIdle Run rfl
+
+
 end PrimeFieldTapeLedger.ReducedAddTape

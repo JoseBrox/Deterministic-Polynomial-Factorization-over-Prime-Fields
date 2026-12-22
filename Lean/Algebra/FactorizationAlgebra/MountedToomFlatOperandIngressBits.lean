@@ -842,4 +842,31 @@ theorem flatOperandWindowEarly (ruler src : List Bool) (i : Nat) (I : i<2*ruler.
   exact operandSafeEarly i _ _ H
 
 
+/-- Same copy/rewind machine, with an already physically consumed
+source prefix. The prefix is retained rather than remounted. -/
+def flatOperandPreparedWindowAt (ruler src pre : List Bool) : RadixWindow :=
+  ⟨.ready,⟨(src.take ruler.length).reverse++pre,src.drop ruler.length⟩,
+    ⟨[],ruler⟩,⟨[],paddedWindow ruler.length src⟩⟩
+
+theorem flatOperandWindowExecuteAt {k : Nat} (s : FlatOperandBitState k) (ruler src pre : List Bool)
+    (V : FlatOperandBitView s ⟨.copy,⟨pre,src⟩,⟨[],ruler⟩,⟨[],[]⟩⟩) :
+    ∃ out, execute flatOperandBitTick (3*ruler.length+3) s = (out,[]) ∧
+      FlatOperandBitView out (flatOperandPreparedWindowAt ruler src pre) := by
+  let w := operandInput ⟨pre,src⟩ ⟨[],ruler⟩ ⟨[],[]⟩
+  let n := 2*ruler.length+2
+  obtain ⟨Safe,Cost⟩ := operandWindowClock ruler src pre
+  obtain ⟨out,E,W⟩ := flatOperandWindowSteps n s w V Safe
+  rw [Cost] at E
+  have Ref : execute radixWindowTick n w = (flatOperandPreparedWindowAt ruler src pre,[]) :=
+    radixWindowRun ruler src pre
+  rw [Ref] at W
+  exact ⟨out,E,W⟩
+
+theorem flatOperandWindowEarlyAt (ruler src pre : List Bool) (i : Nat) (I : i<2*ruler.length+2) :
+    (execute radixWindowTick i ⟨.copy,⟨pre,src⟩,⟨[],ruler⟩,⟨[],[]⟩⟩).1.phase ≠ .ready := by
+  have H := (operandWindowClock ruler src pre).1
+  rw [show 2*ruler.length+2=i+(2*ruler.length+1-i)+1 by omega] at H
+  exact operandSafeEarly i _ _ H
+
+
 end PrimeFieldTapeLedger.ReducedAddTape

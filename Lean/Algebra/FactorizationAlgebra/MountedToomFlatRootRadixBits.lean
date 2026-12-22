@@ -187,4 +187,67 @@ theorem mountedToomFlatRootRadixWindow {B : Type} {k : Nat} {hk : 0<k} {bank : B
       · intro P
         cases P)
 
+structure FlatAttachedRadixReceiptAt {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (b : Fin 3 ↪ Lane) (ruler src pre : List Bool) (start out : FlatAttachedRadixState k Lane) : Prop where
+  physical : execute (flatAttachedRadixTick b) (3*ruler.length+3) start = (out,[])
+  reference : execute radixWindowTick (2*ruler.length+2) ⟨.copy,⟨pre,src⟩,⟨[],ruler⟩,⟨[],[]⟩⟩ =
+    (flatOperandPreparedWindowAt ruler src pre,[])
+  phase : out.phase = .windowReady
+  product : WordBitView (out.bank (b 0)) ⟨(src.take ruler.length).reverse++pre,src.drop ruler.length⟩
+  rulerRestored : WordBitView (out.bank (b 1)) ⟨[],ruler⟩
+  window : WordBitView (out.bank (b 2)) ⟨[],paddedWindow ruler.length src⟩
+  width : (paddedWindow ruler.length src).length = ruler.length
+  stack : out.stack=start.stack
+  depth : out.depth=start.depth
+  other : ∀ j, (∀ i, j≠b i) → out.bank j=start.bank j
+
+/-- A full physical copy and rewind on an injective route, using the
+same clock and port trace as the mounted operand reader. The three
+tracks in the proof comparison are only a projection, never a run of
+a second bank in the executable controller. -/
+theorem flatAttachedRadixExecuteAt {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (b : Fin 3 ↪ Lane) (s : FlatAttachedRadixState k Lane) (ruler src pre : List Bool)
+    (Q : s.phase = .copy)
+    (X : WordBitView (s.bank (b 0)) ⟨pre,src⟩)
+    (W : WordBitView (s.bank (b 1)) ⟨[],ruler⟩)
+    (C : WordBitView (s.bank (b 2)) ⟨[],[]⟩) :
+    ∃ out, FlatAttachedRadixReceiptAt b ruler src pre s out := by
+  let a : ToomRoleLayout k := Equiv.refl _
+  let route := flatOperandRole a
+  let localBank := attachedBank route (fun i => s.bank (b i)) (fun _ => s.bank (b 2))
+  let t : FlatOperandBitState k := ⟨s.phase,a,localBank,s.stack,s.depth⟩
+  have E (i : Fin 3) : t.bank (flatOperandRole t.layout i) = s.bank (b i) := by
+    change localBank (route i)=s.bank (b i)
+    exact attachedBank_selected route (fun i => s.bank (b i)) (fun _ => s.bank (b 2)) i
+  have V : FlatOperandBitView t ⟨.copy,⟨pre,src⟩,⟨[],ruler⟩,⟨[],[]⟩⟩ := by
+    refine ⟨Q,fun i => ?_⟩
+    rw [E]
+    fin_cases i
+    · exact X
+    · exact W
+    · exact C
+  obtain ⟨u,Run,View⟩ := flatOperandWindowExecuteAt t ruler src pre V
+  have P : flatAttachedRadixPorts b s=(t.phase,fun i => t.bank (flatOperandRole t.layout i)) :=
+    Prod.ext rfl (funext fun i => (E i).symm)
+  let n := 3*ruler.length+3
+  let out := (execute (flatAttachedRadixTick b) n s).1
+  have Match := attachedRadixTransport b n s t P
+  change flatAttachedRadixPorts b out=((execute flatOperandBitTick n t).1.phase,_) at Match
+  change execute flatOperandBitTick n t=(u,[]) at Run
+  rw [Run] at Match
+  have A : out.phase=u.phase := congrArg Prod.fst Match
+  have B (i : Fin 3) : out.bank (b i)=u.bank (flatOperandRole u.layout i) :=
+    congrArg (fun q => q.2 i) Match
+  have K := attachedRadixKeep b n s
+  refine ⟨out,⟨Prod.ext rfl K.1,?_,A.trans View.phase,?_,?_,?_,
+    paddedWindowLength _ _,K.2.1,K.2.2.1,K.2.2.2⟩⟩
+  · exact radixWindowRun ruler src pre
+  · rw [B 0]
+    exact View.words 0
+  · rw [B 1]
+    exact View.words 1
+  · rw [B 2]
+    exact View.words 2
+
+
 end PrimeFieldTapeLedger.ReducedAddTape
