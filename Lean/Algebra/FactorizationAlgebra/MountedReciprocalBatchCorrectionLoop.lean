@@ -370,4 +370,177 @@ theorem mountedReciprocalBatchCorrectionCountRewind {k : Nat} {Lane : Type} [Dec
     (by rintro ⟨p,t⟩ H; cases p <;> first | contradiction | rfl) R rfl
   exact ⟨ready,⟨A,by rw [Q]; simpa only [List.reverse_replicate] using V,Ph,S,D,K⟩⟩
 
+
+inductive BatchCorrectionEgressState (k : Nat) (Lane : Type) where
+  | loop (s : BatchCorrectionLoopState k Lane)
+  | rewind (phase : FlatBaseWipeLanePhase) (s : FlatAttachedRadixState k Lane)
+  | ready (s : FlatAttachedRadixState k Lane)
+
+private def batchEgressLoopDone {k : Nat} {Lane : Type} : BatchCorrectionLoopState k Lane → Bool
+  | .done _ => true
+  | _ => false
+
+private def batchEgressLoopExit {k : Nat} {Lane : Type} :
+    BatchCorrectionLoopState k Lane → BatchCorrectionEgressState k Lane
+  | .done s => .rewind .rewindStart s
+  | s => .loop s
+
+/-- Only the resident output pair rewinds. Its earlier parked
+prefix stays part of that same word, before the appended residues. -/
+def batchCorrectionEgressTick {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (b : BatchCorrectionWires Lane) (count : Lane) :
+    BatchCorrectionEgressState k Lane → BatchCorrectionEgressState k Lane × List Bool
+  | .loop s =>
+    if batchEgressLoopDone s then (batchEgressLoopExit s,[])
+    else let v := batchCorrectionLoopTick b count s; (.loop v.1,v.2)
+  | .rewind .ready s => (.ready s,[])
+  | .rewind p s =>
+    let v := batchCountRewindTick (b 9) (p,s)
+    (.rewind v.1.1 v.1.2,v.2)
+  | s@(.ready _) => (s,[])
+
+private theorem batchEgressLoopIdle {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (b : BatchCorrectionWires Lane) (count : Lane) (s : BatchCorrectionLoopState k Lane)
+    (H : batchEgressLoopDone s=true) : batchCorrectionLoopTick b count s=(s,[]) := by
+  cases s <;> first | contradiction | rfl
+
+structure BatchCorrectionOutputRewind {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (b : BatchCorrectionWires Lane) (count : Lane) (s out : FlatAttachedRadixState k Lane)
+    (past bits : List Bool) : Prop where
+  physical : ChargedSegment (batchCorrectionEgressTick b count) (.rewind .rewindStart s) (.ready out) []
+    (past.length+bits.length+3)
+  output : WordBitView (out.bank (b 9)) ⟨[],past.reverse++bits⟩
+  phase : out.phase=s.phase
+  stack : out.stack=s.stack
+  depth : out.depth=s.depth
+  other : ∀ j, j≠b 9 → out.bank j=s.bank j
+
+set_option maxHeartbeats 1300000 in
+/-- One measured rewind of the actual output, preserving every
+other resident cursor. On an empty word the old blank probe and
+return still pay their constant charge. A nonempty prior prefix,
+even at zero new slots, is deliberately exposed at its origin. -/
+theorem mountedReciprocalBatchCorrectionOutputRewind {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (b : BatchCorrectionWires Lane) (count : Lane) (s : FlatAttachedRadixState k Lane) (past bits : List Bool)
+    (View : WordBitView (s.bank (b 9)) ⟨bits.reverse++past,[]⟩) :
+    ∃ out, BatchCorrectionOutputRewind b count s out past bits := by
+  let n := past.length+bits.length+2
+  obtain ⟨moved,E,V⟩ := flatBaseWipeRewindRun _ _ View
+  rw [List.length_append,List.length_reverse,Nat.add_comm bits.length past.length] at E
+  have E' := batchCountRewindLift (b 9) n .rewindStart s
+  change (∃ out, execute (batchCountRewindTick (b 9)) n (.rewindStart,s)=
+      (((execute flatBaseWipeLaneTick n ⟨.rewindStart,s.bank (b 9)⟩).1.phase,out),
+        (execute flatBaseWipeLaneTick n ⟨.rewindStart,s.bank (b 9)⟩).2) ∧
+      out.bank (b 9)=(execute flatBaseWipeLaneTick n ⟨.rewindStart,s.bank (b 9)⟩).1.pair ∧
+      out.phase=s.phase ∧ out.stack=s.stack ∧ out.depth=s.depth ∧
+      ∀ j, j≠b 9 → out.bank j=s.bank j) at E'
+  change execute flatBaseWipeLaneTick n ⟨.rewindStart,s.bank (b 9)⟩=(⟨.ready,moved⟩,[]) at E
+  rw [E] at E'
+  obtain ⟨out,R,Q,Ph,S,D,K⟩ := E'
+  have A := toomChargedRoute (batchCountRewindTick (b 9)) (batchCorrectionEgressTick b count)
+    (fun p => batchCountReady p.1) (fun p => .rewind p.1 p.2) (fun p => .ready p.2)
+    (batchCountRewindIdle (b 9))
+    (by rintro ⟨p,t⟩ H; cases p <;> first | contradiction | rfl)
+    (by rintro ⟨p,t⟩ H; cases p <;> first | contradiction | rfl) R rfl
+  exact ⟨out,⟨A,by rw [Q]; simpa only [List.reverse_append,List.reverse_reverse] using V,Ph,S,D,K⟩⟩
+
+/-- Append the egress to a genuinely executed original loop trace,
+including a possible earlier paid count rewind. No stage is replayed.
+A parked prefix is retained rather than dropped or mounted anew. -/
+theorem mountedReciprocalBatchCorrectionEgress {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (b : BatchCorrectionWires Lane) (count : Lane) (start : BatchCorrectionLoopState k Lane)
+    (stop : FlatAttachedRadixState k Lane) (past bits : List Bool) (C : Nat)
+    (Run : ChargedSegment (batchCorrectionLoopTick b count) start (.done stop) bits C)
+    (View : WordBitView (stop.bank (b 9)) ⟨bits.reverse++past,[]⟩) :
+    ∃ out, ChargedSegment (batchCorrectionEgressTick b count) (.loop start) (.ready out) bits
+      (C+past.length+bits.length+4) ∧ BatchCorrectionOutputRewind b count stop out past bits := by
+  obtain ⟨out,R⟩ := mountedReciprocalBatchCorrectionOutputRewind b count stop past bits View
+  obtain ⟨n,Cn,E⟩ := Run
+  have A := batchLoopRoute (batchCorrectionLoopTick b count) (batchCorrectionEgressTick b count)
+    batchEgressLoopDone .loop batchEgressLoopExit (batchEgressLoopIdle b count)
+    (fun s H => by simp only [batchCorrectionEgressTick,H,Bool.false_eq_true,ite_false])
+    (fun s H => by simp only [batchCorrectionEgressTick,H,ite_true]) E rfl
+  obtain ⟨m,Cm,F⟩ := A.join R.physical
+  exact ⟨out,⟨m,by omega,by simpa only [List.append_nil] using F⟩,R⟩
+
+theorem batchCorrectionResidueBits_length (p w ow m : Nat) (raw : List Bool) :
+    (batchCorrectionResidueBits p w ow m raw).length=m*ow := by
+  induction m generalizing raw with
+  | zero => simp only [batchCorrectionResidueBits,List.length_nil,Nat.zero_mul]
+  | succ m ih => rw [batchCorrectionResidueBits,List.length_append,canonicalBits_length,ih,Nat.succ_mul,Nat.add_comm]
+
+/-- Supply the loop's exact local trial relations from the existing
+batched slot theorem, using only the actual numeric product returns.
+A short output word or an occupied zero tail gives the same slots. -/
+theorem batchCorrectionTrials_ofProduct {p w mu : Nat} (P : 1<p) (Cert : ReciprocalCertificate p w mu)
+    (xs : List Nat) (raw first trial : List Bool) (Fit : ∀ n ∈ xs, n<2^w)
+    (Raw : represented id raw=represented id (packFixedBlocks w xs))
+    (First : represented id first=represented id (packFixedBlocks (2*w) xs)*mu)
+    (Second : represented id trial=represented id (packFixedBlocks w (reciprocalBatchQuotients w xs.length first))*p) :
+    batchCorrectionTrials p mu w xs.length raw trial := by
+  intro i Hi
+  have E := reciprocalBatchSlots P Cert xs first trial Fit First Second ⟨i,Hi⟩
+  have X := reciprocalBatchScalarSlot w 1 xs raw Fit (by simpa only [Nat.one_mul] using Fit)
+    (by simpa only [Nat.mul_one] using Raw) i
+  rw [List.getElem?_eq_getElem Hi,Option.getD_some,Nat.one_mul] at X
+  rw [Nat.mul_comm i w]
+  change represented id (reciprocalBatchWindow w trial i)=
+    (represented id (reciprocalBatchWindow w raw i)*mu/2^w)*p
+  rw [X]
+  exact E.trialValue
+
+/-- The actual second multiply's value is exactly the existing
+batched trial certificate. This adapter does not invoke a multiplier. -/
+theorem batchCorrectionTrials_ofMountedProduct {k : Nat} {Lane : Type} [DecidableEq Lane]
+    {p w mu : Nat} {wire : Fin 6 ↪ Lane} {s : ReciprocalHighSlotBoard k Lane}
+    {inlet out : WiredSchoolbookState k Lane} {div : List Bool}
+    (P : 1<p) (Cert : ReciprocalCertificate p w mu) (xs : List Nat) (raw first : List Bool)
+    (Fit : ∀ n ∈ xs, n<2^w)
+    (Raw : represented id raw=represented id (packFixedBlocks w xs))
+    (First : represented id first=represented id (packFixedBlocks (2*w) xs)*mu)
+    (D : represented id div=p)
+    (Trial : ReciprocalBatchTrialReceipt wire s inlet out (reciprocalHighBlocks w xs.length first) div) :
+    batchCorrectionTrials p mu w xs.length raw (flatBaseMixedProduct (reciprocalHighBlocks w xs.length first) div) := by
+  apply batchCorrectionTrials_ofProduct P Cert xs raw first _ Fit Raw First
+  rw [← reciprocalHighBlocks_eqPack,← D]
+  exact Trial.product.value
+
+private theorem batchCorrectionResidueBits_eq_ofFn (p w ow m : Nat) (raw : List Bool) :
+    batchCorrectionResidueBits p w ow m raw =
+      packFixedBlocks ow (List.ofFn fun i : Fin m => represented id (reciprocalBatchWindow w raw i.val)%p) := by
+  induction m generalizing raw with
+  | zero => rfl
+  | succ m ih =>
+    rw [List.ofFn_succ]
+    have H : (List.ofFn fun i : Fin m => represented id (reciprocalBatchWindow w raw i.succ.val)%p) =
+        List.ofFn fun i : Fin m => represented id (reciprocalBatchWindow w (raw.drop w) i.val)%p := by
+      apply congrArg List.ofFn
+      funext i
+      simp only [reciprocalBatchWindow,Fin.val_succ,List.drop_drop,Nat.mul_succ,Nat.add_comm]
+    rw [H]
+    change canonicalBits ow (represented id (paddedWindow w raw)%p)++
+        batchCorrectionResidueBits p w ow m (raw.drop w) =
+        canonicalBits ow (represented id (reciprocalBatchWindow w raw 0)%p)++
+          packFixedBlocks ow (List.ofFn fun i : Fin m => represented id (reciprocalBatchWindow w (raw.drop w) i.val)%p)
+    rw [ih]
+    simp only [reciprocalBatchWindow,Nat.mul_zero,List.drop_zero]
+
+/-- The actual ordered emission is the prescribed compact residue
+packet. This is a specification identity, not a second runtime encoder. -/
+theorem batchCorrectionResidueBits_ofProduct {p w ow : Nat}
+    (xs : List Nat) (raw : List Bool) (Fit : ∀ n ∈ xs, n<2^w)
+    (Raw : represented id raw=represented id (packFixedBlocks w xs)) :
+    batchCorrectionResidueBits p w ow xs.length raw=packFixedBlocks ow (xs.map (·%p)) := by
+  rw [batchCorrectionResidueBits_eq_ofFn]
+  congr 1
+  apply List.ext_getElem
+  · simp
+  · intro j Hj Hj'
+    rw [List.getElem_ofFn,List.getElem_map]
+    have J : j<xs.length := by simpa only [List.length_map] using Hj'
+    have V := reciprocalBatchScalarSlot w 1 xs raw Fit (by simpa only [Nat.one_mul] using Fit)
+      (by simpa only [Nat.mul_one] using Raw) j
+    rw [List.getElem?_eq_getElem J,Option.getD_some,Nat.one_mul] at V
+    rw [V]
+
 end PrimeFieldTapeLedger.ReducedAddTape

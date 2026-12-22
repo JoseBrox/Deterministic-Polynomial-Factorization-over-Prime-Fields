@@ -307,4 +307,84 @@ theorem actual_blank_and_false_correction_count :
     batchCorrectionLoopTick corr counter (.choose (markProbe [false,true]))=(.bad (markProbe [false,true]),[]) :=
   ⟨batchCorrectionLoopBlank _ _ _ rfl,batchCorrectionLoopBad _ _ _ rfl rfl⟩
 
+
+set_option maxRecDepth 16000 in
+set_option maxHeartbeats 1300000 in
+/-- Extend the already checked whole same-board arithmetic run,
+without replaying it. Only the original output pair moves, making
+the nine ordered residue bits readable at the left boundary. -/
+theorem actual_f7_mounted_batch_egress :
+    ∃ (firstOut : WiredSchoolbookState 3 (Fin 15)) (highOut : ReciprocalHighSlotBoard 3 (Fin 15))
+      (inlet arithmetic : WiredSchoolbookState 3 (Fin 15)) (begin stop out : FlatAttachedRadixState 3 (Fin 15)),
+      WiredSchoolbookReceipt first seed firstOut wideIn mu ∧
+      ReciprocalHighPassReceipt high counter 3 wide width [] [] [] (firstPark firstOut) highOut ∧
+      ReciprocalBatchTrialReceipt second highOut inlet arithmetic q p ∧
+      BatchCorrectionCountRewind corr counter 3 (slotStart arithmetic) begin ∧
+      BatchCorrectionLoopReceipt corr counter 3 begin stop raw trial [] [] p width outWidth [] [] residues ∧
+      ChargedSegment (batchCorrectionEgressTick corr counter)
+        (.loop (.rewindCount .rewindStart (slotStart arithmetic))) (.ready out) residues 434 ∧
+      BatchCorrectionOutputRewind corr counter stop out [] residues ∧
+      batchCorrectionTrials 7 18 7 3 raw trial ∧
+      WordBitView (out.bank (corr 9)) ⟨[],residues⟩ ∧ represented id residues=193 ∧
+      WordBitView (out.bank (corr 0)) ⟨raw.reverse,[]⟩ ∧
+      WordBitView (out.bank (corr 1)) ⟨(trial.take 21).reverse,List.replicate 4 false⟩ ∧
+      WordBitView (out.bank (high 0)) ⟨(wide.take 42).reverse,List.replicate 7 false⟩ ∧
+      WordBitView (out.bank counter) ⟨[true,true,true],[]⟩ ∧
+      out.stack=seed.stack ∧ out.depth=seed.depth := by
+  obtain ⟨firstOut,highOut,inlet,arithmetic,begin,stop,A,F,T,Cr,L,Run,V,Value,Raw,Tail,_,_,Count,_,FirstTail,St,Dt⟩ :=
+    actual_f7_mounted_correction_loop
+  have V' : WordBitView (stop.bank (corr 9)) ⟨residues.reverse++[],[]⟩ := by simpa only [List.append_nil] using V
+  obtain ⟨out,E,R⟩ := mountedReciprocalBatchCorrectionEgress corr counter _ stop [] residues 421 Run V'
+  have Cert : ReciprocalCertificate 7 7 18 := ⟨by decide,by decide⟩
+  have T' : ReciprocalBatchTrialReceipt second highOut inlet arithmetic
+      (reciprocalHighBlocks 7 ([36,42,10] : List Nat).length wide) p := by
+    have H : reciprocalHighBlocks 7 ([36,42,10] : List Nat).length wide=q := by decide
+    rwa [H]
+  have Fv : represented id wide=represented id (packFixedBlocks (2*7) [36,42,10])*18 := by
+    have E := A.value
+    have Mu : represented id mu=18 := by decide
+    rw [Mu] at E
+    exact E
+  have Fit (n : Nat) (H : n ∈ ([36,42,10] : List Nat)) : n<2^7 := by
+    simp only [List.mem_cons,List.mem_nil_iff,or_false] at H
+    rcases H with h|h|h <;> subst n <;> decide
+  have X := batchCorrectionTrials_ofMountedProduct (by decide : 1<7) Cert [36,42,10] raw wide Fit rfl Fv (by decide) T'
+  have Hlen : 421+([] : List Bool).length+residues.length+4=434 := by decide
+  refine ⟨firstOut,highOut,inlet,arithmetic,begin,stop,out,A,F,T,Cr,L,Hlen ▸ E,R,?_,
+    by simpa only [List.reverse_nil,List.nil_append] using R.output,Value,?_,?_,?_,?_,R.stack.trans St,R.depth.trans Dt⟩
+  · have H : reciprocalHighBlocks 7 3 wide=q := by decide
+    change batchCorrectionTrials 7 18 7 3 raw (flatBaseMixedProduct (reciprocalHighBlocks 7 3 wide) p) at X
+    rw [H] at X
+    exact X
+  · rw [R.other _ (by decide : corr 0≠corr 9)]
+    exact Raw
+  · rw [R.other _ (by decide : corr 1≠corr 9)]
+    exact Tail
+  · rw [R.other _ (by decide : high 0≠corr 9)]
+    exact FirstTail
+  · rw [R.other _ (by decide : counter≠corr 9)]
+    exact Count
+
+private def older : List Bool := [false,true]
+
+private def zeroCountParked : FlatAttachedRadixState 3 (Fin 15) :=
+  {markProbe [] with bank:=fun j => if j=corr 9 then wordBitMount ⟨older.reverse,[]⟩ else (markProbe []).bank j}
+
+/-- No mark emits or touches anything in the loop. The requested
+egress still physically rewinds the earlier word as a word. -/
+theorem actual_zero_batch_egress_preserves_prefix :
+    ∃ out, ChargedSegment (batchCorrectionEgressTick corr counter)
+      (.loop (.choose zeroCountParked)) (.ready out) [] 7 ∧
+      WordBitView (out.bank (corr 9)) ⟨[],older⟩ ∧
+      (∀ j, j≠corr 9 → out.bank j=zeroCountParked.bank j) := by
+  have G : ChargedSegment (batchCorrectionLoopTick corr counter) (.choose zeroCountParked) (.done zeroCountParked) [] 1 :=
+    ⟨1,Nat.le_refl _,by
+      have E := batchCorrectionLoopBlank corr counter zeroCountParked rfl
+      simp only [execute.eq_2,E,execute.eq_1,List.nil_append]⟩
+  have P : WordBitView (zeroCountParked.bank (corr 9)) ⟨[].reverse++older.reverse,[]⟩ := by
+    simp only [zeroCountParked,ite_true,List.reverse_nil,List.nil_append]
+    exact wordBitMount_view _
+  obtain ⟨out,A,R⟩ := mountedReciprocalBatchCorrectionEgress corr counter _ zeroCountParked older.reverse [] 1 G P
+  exact ⟨out,A,by simpa only [List.reverse_reverse,List.append_nil] using R.output,R.other⟩
+
 end ReciprocalBatchCorrectionFixture
