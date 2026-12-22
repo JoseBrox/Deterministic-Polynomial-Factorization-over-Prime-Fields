@@ -70,6 +70,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicHigherDeri
 # Kernel check of physical canonical trimming on the live derivative, exact raw F2/F7 receipts, and literal two-zero suffix.
 lake build +FactorizationAlgebra.PublicHigherDerivativeTrim
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicHigherDerivativeTrimKernelFixture.olean PublicHigherDerivativeTrimKernelFixture.lean
+# Kernel check of physical fraction-free leading cancellation, exact raw F7 output, and literal modular borrow.
+lake build +FactorizationAlgebra.PublicRemainderCancel
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicRemainderCancelKernelFixture.olean PublicRemainderCancelKernelFixture.lean
 lake env lean -t0 -DwarningAsError=true HermitePreparedSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkNormColumnsSmoke.lean
 lake env lean -t0 -DwarningAsError=true FirstMarkInfinitySmoke.lean
@@ -286,6 +289,8 @@ lake build +FactorizationAlgebra.MountedToomFlatReadbackReturnBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatChildPrepBitsSmoke.olean MountedToomFlatChildPrepBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatBaseMixedBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatBaseMixedBitsSmoke.olean MountedToomFlatBaseMixedBitsSmoke.lean
+lake build +FactorizationAlgebra.MountedToomFlatBaseSixBits
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatBaseSixBitsSmoke.olean MountedToomFlatBaseSixBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatMixedParentReturnBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatMixedParentReturnBitsSmoke.olean MountedToomFlatMixedParentReturnBitsSmoke.lean
 lake build +FactorizationAlgebra.ConductorCalibrationWitness
