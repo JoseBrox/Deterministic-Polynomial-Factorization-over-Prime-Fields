@@ -173,7 +173,9 @@ theorem continued_native_plateau
     (∃ (i : Fin m) (x : Fresh J Q) (g h : DenseMaskRow (ZMod p) s),
       a = .inl (.inr (i,x,g,h)) ∧ ProperSplit A.original.source (φ g) (φ h)) ∨
     (∃ (cs : Fin m → Fresh J Q) (out : SolverReply T c),
-      a = .inr (cs,some out) ∧ r = some out ∧ ∀ j, (out.1 j).2 = (cs j).1) := by
+      a = .inr (cs,some out) ∧ r = some out ∧ (∀ j, (out.1 j).2 = (cs j).1) ∧
+        IssuedPowerPreflight.AnchoredObserved A f tp hprod start nextPort 3
+          (PrimaryReachedDrive.windowCap T c.cover) out) := by
   let c := nextChart A f tp start nextPort
   have h := (continued_exact A f tp start hE fallback nextPort hf hw hprod bank r).mp hRun
   have hr : r = PrimaryReachedDrive.driveAt T c bank 3
@@ -187,11 +189,11 @@ theorem continued_native_plateau
     (FirstPairAssembly.compatiblePolicy Fact.out hE fallback) nextPort bank h.1 reader 3
     (PrimaryReachedDrive.windowCap T c.cover)
   have hCard := cardWord_plateau A he
-  rcases H with ⟨i,x,g,b,hDrive,hSplit⟩ | ⟨cs,out,hDrive,hOld,hRows⟩
+  rcases H with ⟨i,x,g,b,hDrive,hSplit⟩ | ⟨cs,out,hDrive,hOld,hRows,hObs⟩
   · rw [← hCard] at hDrive
     exact .inl ⟨i,x,g,b,hDrive,hSplit⟩
   · rw [← hCard] at hDrive
-    exact .inr ⟨cs,out,hDrive,hr.trans hOld,hRows⟩
+    exact .inr ⟨cs,out,hDrive,hr.trans hOld,hRows,hObs⟩
 
 end NativePlateau
 

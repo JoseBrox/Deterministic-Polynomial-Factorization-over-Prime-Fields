@@ -356,6 +356,17 @@ theorem anchored_power_stop (reader : PrimeFieldScalarReader (K := KK) p)
   exact drive_of_guard_split T reader (PrimaryAnchoredDrive.ctx A ell f tp start port)
     (Fintype.card KK) old level cap i cs (g,c) hStop
 
+/-- The completed native continuation retains the observation of
+its actual mounted inputs and reply, in the original root order. -/
+def AnchoredObserved (start : Fin m) (port : RetainedScalarRootPort KK Q)
+    (level cap : ℕ) (r : SolverReply T (PrimaryAnchoredDrive.ctx A ell f tp start port)) : Prop :=
+  let e := MountedFirstIssued.rootEquiv (D).monic hs labels (PrimaryWindowChart.labels A (ell+1) tp hprod)
+  ∃ (Wi : Fin m → SplitCoverDivisor F Q)
+    (rows : ∀ t : ↥(F).roots.toFinset, @PostFirstNormRows KK _ F n d cI cD cG D hs (Fin m) labels (Wi (e t))),
+    @MountedOwnerSeal.Observed KK _ _ F n s m m d cI cD cG D hs hq
+      labels (Fact.out : Nat.Prime Q) _ rows (Fact.out : Nat.Prime Q).one_lt word labels start
+      (fun j => (r.1 j).1) e (fun j => (r.1 j).2) level cap r.2
+
 include hf hprod hOld in
 /-- The actual ready branch reuses exactly its captured words. If their
 issued geometry is available, the no-split tests provide the norms
@@ -370,7 +381,7 @@ theorem anchored_power_ready (reader : PrimeFieldScalarReader (K := KK) p)
     let c := PrimaryAnchoredDrive.ctx A ell f tp start port
     ∃ r : SolverReply T c,
       drive T reader c (Fintype.card KK) old level cap = .inr (cs,some r) ∧
-      ∀ j, (r.1 j).2 = (cs j).1 := by
+      (∀ j, (r.1 j).2 = (cs j).1) ∧ AnchoredObserved A f tp hprod start port level cap r := by
   let c := PrimaryAnchoredDrive.ctx A ell f tp start port
   have hSlot := (survey_ready_iff (fun j => slot T reader word (Fintype.card KK) (old j)) cs).mp hReady
   have hLabels := PrimaryWindowChart.labels A (ell+1) tp hprod
@@ -388,12 +399,12 @@ theorem anchored_power_ready (reader : PrimeFieldScalarReader (K := KK) p)
       rw [hMark j]
       exact (hIssued j).2.1.mp (hPair j).2)
   choose R hSame using hReturned
-  obtain ⟨pre,_,reply,_,hCapt,_,hDrive,_⟩ :=
+  obtain ⟨pre,rows,reply,_,hCapt,_,hDrive,hObs⟩ :=
     PrimaryAnchoredDrive.drive_of_anchored A ell f tp start port hf hv hprod old hOld level cap Wi R
   change ∃ r : SolverReply T c,
     drive T reader c (Fintype.card KK) old level cap = .inr (cs,some r) ∧
-    ∀ j, (r.1 j).2 = (cs j).1
-  refine ⟨⟨pre,reply⟩,?_,?_⟩
+    (∀ j, (r.1 j).2 = (cs j).1) ∧ AnchoredObserved A f tp hprod start port level cap r
+  refine ⟨⟨pre,reply⟩,?_,?_,Wi,rows,hObs⟩
   · rw [drive_ready T reader c (Fintype.card KK) old level cap cs hReady, hDrive]
   · intro j
     rw [hCapt j, hSame j]
@@ -451,7 +462,7 @@ theorem anchored_plateau_after_seal
       ProperSplit A.original.source (φ g) (φ h)) ∨
     (∃ (cs : Fin m → Fresh J Q) (r : SolverReply T c),
       a = .inr (cs,some r) ∧ PrimaryReachedDrive.driveAt T c old level cap = some r ∧
-      ∀ j, (r.1 j).2 = (cs j).1) := by
+      (∀ j, (r.1 j).2 = (cs j).1) ∧ AnchoredObserved A f tp hprod start nextPort level cap r) := by
   let c := PrimaryAnchoredDrive.ctx A ell f tp start nextPort
   let hMap := PrimaryWindowChart.source_step A ell
   let own := owners A (ell+1) tp
@@ -485,7 +496,7 @@ theorem anchored_plateau_after_seal
       ProperSplit A.original.source (φ g) (φ h)) ∨
     (∃ (cs : Fin m → Fresh J Q) (r : SolverReply T c),
       drive T reader c (Fintype.card J) old level cap = .inr (cs,some r) ∧
-      PrimaryReachedDrive.driveAt T c old level cap = some r ∧ ∀ j, (r.1 j).2 = (cs j).1)
+      PrimaryReachedDrive.driveAt T c old level cap = some r ∧ (∀ j, (r.1 j).2 = (cs j).1) ∧ AnchoredObserved A f tp hprod start nextPort level cap r)
   cases hg : guard T reader (nativeWord A (ell+1) f) (Fintype.card J) old with
   | refused j =>
     have H := survey_trace (fun i => slot T reader (nativeWord A (ell+1) f) (Fintype.card J) (old i))
@@ -500,10 +511,10 @@ theorem anchored_plateau_after_seal
       start nextPort level cap x g h hg
     exact .inl ⟨j,x,g,h,H.1,H.2.1⟩
   | ready cs =>
-    obtain ⟨r,hr,hc⟩ := anchored_power_ready A f hf tp hprod old hA reader
+    obtain ⟨r,hr,hc,hObs⟩ := anchored_power_ready A f hf tp hprod old hA reader
       start nextPort level cap hv cs hg V Is
     have H := drive_ready T reader c (Fintype.card J) old level cap cs hg
-    exact .inr ⟨cs,r,hr,(Prod.mk.inj (Sum.inr.inj (H.symm.trans hr))).2,hc⟩
+    exact .inr ⟨cs,r,hr,(Prod.mk.inj (Sum.inr.inj (H.symm.trans hr))).2,hc,hObs⟩
 
 
 end
@@ -550,7 +561,7 @@ theorem first_plateau_after_seal
       ProperSplit A.original.source (φ g) (φ h)) ∨
     (∃ (cs : Fin m → Fresh J Q) (r : SolverReply T c),
       a = .inr (cs,some r) ∧ PrimaryReachedDrive.driveAt T c old level cap = some r ∧
-      ∀ j, (r.1 j).2 = (cs j).1) := by
+      (∀ j, (r.1 j).2 = (cs j).1) ∧ AnchoredObserved A f tp hprod start nextPort level cap r) := by
   let hA := first_anchored (PrimaryFirstOwners.callback A tp firstPort (nativeWord A 2 f) start) old hFirst
   obtain ⟨r,hRun,hExact⟩ := PrimaryFirstOwners.first_issued A tp firstPort (nativeWord A 2 f)
     (nativeWord_exact A 2 f hf) hv hprod start
@@ -629,7 +640,7 @@ theorem observed_next_plateau
       a = .inl (.inr (i,x,g,h)) ∧ ProperSplit A.original.source (φ g) (φ h)) ∨
     (∃ (cs : Fin m → Fresh K₂ Q) (r : SolverReply T₁ c),
       a = .inr (cs,some r) ∧ PrimaryReachedDrive.driveAt T₁ c old (ell+2) cap = some r ∧
-      ∀ j, (r.1 j).2 = (cs j).1)) := by
+      (∀ j, (r.1 j).2 = (cs j).1) ∧ AnchoredObserved A f tp hprod start nextPort (ell+2) cap r)) := by
   let old : Banks K₁ n s m := fun j => ⟨_,(cells j).2⟩
   have hlt : ell+1 < cap := by
     by_contra hn
