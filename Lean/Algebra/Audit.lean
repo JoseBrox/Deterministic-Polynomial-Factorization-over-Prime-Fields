@@ -9208,3 +9208,13 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstOwnersF19.old_product
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstOwnersF19.callback_values
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstOwnersF19.exact_first
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.ToomAmbientStage
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomAmbientStage
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomFullAmbientTick
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomFullAmbientFrontPhysical
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.ToomAmbientBilateralReadyFor.fullPhysical
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomFullAmbientReturnPhysical
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomFullAmbientRoutedIssue
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomFullAmbientShallowCycle
+#print axioms ToomAmbientRootEntryFixture.actual_ambient_59_by_7_common_shallow_return

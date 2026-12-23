@@ -1111,7 +1111,9 @@ private theorem actual_ambient_59_by_7_routed_nonleaf_sibling_full :
       ToomAmbientFirstLimbSites hk wires site first l r 13 ∧
       (∀ j, (p j).past=[]) ∧
       flatRoutedChildSource a i₁ p=l ∧ h.right.rest=r ∧ h.product=⟨[],[]⟩ ∧
-      p (flatBasePrefixSlot a i₀ 2)=⟨[],canonicalBits 76 54⟩ := by
+      p (flatBasePrefixSlot a i₀ 2)=⟨[],canonicalBits 76 54⟩ ∧
+      FlatBasePrefixOwned a p [] [] parent ∧
+      (∀ j, start.bank (.inl j)=(seed x y).bank (.inl j)) := by
   intro hk
   let i₀ := flatOperandFirstPoint hk
   let i₁ : Fin (toomPointCount 3) := ⟨1,by decide⟩
@@ -1199,7 +1201,7 @@ private theorem actual_ambient_59_by_7_routed_nonleaf_sibling_full :
     change p (toomChildRoleLayout a i₁ (.inl 2))=_
     rw [Slot,Keep]
     exact P₁.2.2
-  refine ⟨rootReady,start,issued,site,first,out,parent,c,t,Q,C,Issued,Long,W,B',?_,?_,Stack,Depth,Arch,?_,Sites,N.owned.rewound,LX,YY,Blank,Prod⟩
+  refine ⟨rootReady,start,issued,site,first,out,parent,c,t,Q,C,Issued,Long,W,B',?_,?_,Stack,Depth,Arch,?_,Sites,N.owned.rewound,LX,YY,Blank,Prod,N.owned,Caller⟩
   · rw [Layout,Word]
     exact B'.loop.leftSource
   · rw [Layout,Word]
@@ -1233,7 +1235,7 @@ theorem actual_ambient_59_by_7_routed_nonleaf_sibling :
       (∃ j, toomFrameBitSelect (toomChildRoleLayout a i₁) j=flatBasePrefixSlot a i₀ 2 ∧
         toomFrameBitWords (toomChildRoleLayout a i₁) p j.val=canonicalBits 76 54) ∧
       (∀ j, out.bank (.inl j)=(seed x y).bank (.inl j)) := by
-  obtain ⟨rootReady,start,issued,site,first,out,parent,c,t,Q,C,Issued,Long,W,B,L,R,Stack,Depth,Arch,Caller,_,_,_,_,_,_⟩ :=
+  obtain ⟨rootReady,start,issued,site,first,out,parent,c,t,Q,C,Issued,Long,W,B,L,R,Stack,Depth,Arch,Caller,_,_,_,_,_,_,_,_⟩ :=
     actual_ambient_59_by_7_routed_nonleaf_sibling_full
   exact ⟨rootReady,start,issued,site,first,out,parent,c,t,Q,C,Issued,Long,W,B,L,R,Stack,Depth,Arch,Caller⟩
 
@@ -1269,7 +1271,7 @@ theorem actual_ambient_59_by_7_shallow_sibling_return :
   let l := canonicalBits 38 9
   let r := canonicalBits 38 18
   obtain ⟨rootReady,start,issued,site,first,ready,parent₁,c,t,Q,C,Issued,Long,W,B,_,_,_,_,_,Caller,S,
-    Rewound,LX,RY,Blank,Product₀⟩ := actual_ambient_59_by_7_routed_nonleaf_sibling_full
+    Rewound,LX,RY,Blank,Product₀,_,_⟩ := actual_ambient_59_by_7_routed_nonleaf_sibling_full
   let a := rootReady.layout
   let p := flatBasePrefixUpdate a (toomAmbientChildPorts a x y 20) i₀
   let h := flatRoutedChildHold () a i₁ p []
@@ -1302,6 +1304,93 @@ theorem actual_ambient_59_by_7_shallow_sibling_return :
   have ProductOld : p (flatBasePrefixSlot a i₀ 2)=⟨[],canonicalBits 76 54⟩ := Product₀
   rw [flatBasePrefixUpdate,ite_eq_right (flatBasePrefixSlotApart a i₀ i₁ 2 2 (.inl (by decide))),ProductOld] at Old
   refine ⟨rootReady,ready,egress,out,q,done,parent,d,scan,V,Phys,rfl,?_,?_,?_,?_,?_,?_⟩
+  · rw [Wire]
+    exact Old
+  · rw [Wire]
+    exact V.pop.rawWords 2
+  · rw [Wire]
+    exact (V.pop.rawSame 2).trans (congrArg (fun u : ToomBaseSixParentBoard 3 => u.bank (done.layout (.inl 2))) Probe.board).symm
+  · rw [show out.stack=parent.stack from congrArg ToomBaseSixParentBoard.stack V.chooser.board]
+    exact V.owned.stack
+  · rw [show out.depth=parent.depth from congrArg ToomBaseSixParentBoard.depth V.chooser.board]
+    exact V.owned.depth
+  · intro j
+    exact (Other (.inl j) (fun _ H => by cases H)).trans (Caller j)
+
+set_option maxHeartbeats 3200000 in
+/-- After the original site-zero return, the common phase router
+physically runs the whole actual site-one shallow computation from
+chooser to chooser. The common run includes width measurement, both
+operand sweeps and the genuine original frame reclamation. -/
+theorem actual_ambient_59_by_7_common_shallow_return :
+    let hk : 0<3 := by decide
+    let H : 1<3 := by decide
+    ∃ (rootReady start egress out : ToomAmbientRootState 3 Lane)
+      (q : ToomPhysicalPorts 3) (done parent : ToomBaseSixParentBoard 3)
+      (d : Unit → ContinuationBitTape) (scan : ToomBaseSixPopFrame 3),
+      let a := rootReady.layout
+      let i₀ := flatOperandFirstPoint hk
+      let i₁ : Fin (toomPointCount 3) := ⟨1,by decide⟩
+      let p := flatBasePrefixUpdate a (toomAmbientChildPorts a x y 20) i₀
+      ToomAmbientNonleafReturn hk wires () [] a i₁ p [] q (canonicalBits 76 162) egress out done d scan parent ∧
+      ChargedSegment (toomFullAmbientTick hk H wires) start out []
+        ((((flatRoutedChildPhysicalBudget a i₁ p+3)+
+          (toomAmbientChildWindowBudget 3 13 38 38+toomAmbientFirstLimbBudget 3 13))+
+          toomAmbientBilateralBudget 3 13 38 38)+
+          toomAmbientShallowBudget a i₁ p q 13 38 38 (List.replicate 76 false)) ∧
+      (nextStackSite i₁).val=2 ∧
+      WordBitView (out.bank (wires.wire (flatBasePrefixSlot a i₀ 2))) ⟨[],canonicalBits 76 54⟩ ∧
+      WordBitView (out.bank (wires.wire (flatBasePrefixSlot a i₁ 2))) ⟨[],canonicalBits 76 162⟩ ∧
+      out.bank (wires.wire (flatBasePrefixSlot a i₁ 2))=egress.bank (wires.wire (done.layout (.inl 2))) ∧
+      ContinuationBitView (toomContinuationCodec 3) out.stack [] ∧
+      ContinuationBitView toomDepthBitCodec out.depth [] ∧
+      (∀ j, out.bank (.inl j)=(seed x y).bank (.inl j)) := by
+  intro hk H
+  let i₀ := flatOperandFirstPoint hk
+  let i₁ : Fin (toomPointCount 3) := ⟨1,by decide⟩
+  let l := canonicalBits 38 9
+  let r := canonicalBits 38 18
+  obtain ⟨rootReady,start,_,_,_,_,parent₁,_,_,Q,_,_,_,_,_,_,_,_,_,_,_,_,_,LX,RY,Blank,Product₀,Own,Caller⟩ :=
+    actual_ambient_59_by_7_routed_nonleaf_sibling_full
+  let a := rootReady.layout
+  let p := flatBasePrefixUpdate a (toomAmbientChildPorts a x y 20) i₀
+  let h := flatRoutedChildHold () a i₁ p []
+  have X : flatRoutedChildSource a i₁ p=l := LX
+  have Y : h.right.rest=r := RY
+  have LenX : (flatRoutedChildSource a i₁ p).length=38 := by rw [X,canonicalBits_length]
+  have LenY : h.right.rest.length=38 := by rw [Y,canonicalBits_length]
+  have Base (w : Nat) (L : (flatRoutedChildSource a i₁ p).length≤3*w)
+      (U : 3*w < (flatRoutedChildSource a i₁ p).length+3) : toomPointWidth w 3≤toomRecursiveCutoff 3 := by
+    rw [LenX] at L U
+    have E : w=13 := by omega
+    subst w
+    decide
+  obtain ⟨w,egress,out,q,done,d,scan,parent,L,U,Probe,V,Phys,Other⟩ :=
+    mountedToomFullAmbientShallowCycle (bank:=()) hk H Q Own (by rw [LenX]; decide) Blank (by rw [LenX,LenY]) Base
+  change (flatRoutedChildSource a i₁ p).length≤3*w at L
+  change 3*w < (flatRoutedChildSource a i₁ p).length+3 at U
+  rw [LenX] at L U
+  have Width : w=13 := by omega
+  subst w
+  change ToomAmbientNonleafReturn hk wires () [] a i₁ p [] q
+    (flatBaseMixedProduct (flatRoutedChildSource a i₁ p) h.right.rest) egress out done d scan parent at V
+  change ChargedSegment (toomFullAmbientTick hk H wires) start out []
+    ((((flatRoutedChildPhysicalBudget a i₁ p+3)+
+      (toomAmbientChildWindowBudget 3 13 (flatRoutedChildSource a i₁ p).length h.right.rest.length+
+        toomAmbientFirstLimbBudget 3 13))+
+      toomAmbientBilateralBudget 3 13 (flatRoutedChildSource a i₁ p).length h.right.rest.length)+
+      toomAmbientShallowBudget a i₁ p q 13 (flatRoutedChildSource a i₁ p).length h.right.rest.length
+        (flatFreshNestedExtent (flatRoutedChildSource a i₁ p) h.right.rest).rest) at Phys
+  rw [X,Y,show flatBaseMixedProduct l r=canonicalBits 76 162 from rfl] at V
+  rw [LenX,LenY,X,Y,show (flatFreshNestedExtent l r).rest=List.replicate 76 false from rfl] at Phys
+  have Wire (j : ToomGlobalRole 3) : out.bank (wires.wire j)=parent.bank j :=
+    congrArg (fun u : ToomBaseSixParentBoard 3 => u.bank j) V.chooser.board
+  have Old := V.owned.words (flatBasePrefixSlot a i₀ 2)
+  change WordBitView (parent.bank (flatBasePrefixSlot a i₀ 2))
+    (flatBasePrefixUpdate a p i₁ (flatBasePrefixSlot a i₀ 2)) at Old
+  have ProductOld : p (flatBasePrefixSlot a i₀ 2)=⟨[],canonicalBits 76 54⟩ := Product₀
+  rw [flatBasePrefixUpdate,ite_eq_right (flatBasePrefixSlotApart a i₀ i₁ 2 2 (.inl (by decide))),ProductOld] at Old
+  refine ⟨rootReady,start,egress,out,q,done,parent,d,scan,V,Phys,rfl,?_,?_,?_,?_,?_,?_⟩
   · rw [Wire]
     exact Old
   · rw [Wire]

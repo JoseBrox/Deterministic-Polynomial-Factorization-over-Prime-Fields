@@ -3165,4 +3165,370 @@ theorem mountedToomAmbientShallowNonleafReturn {B : Type} {k : Nat} {Lane : Type
   exact ⟨egress,out,q,done,d,scan,parent,E.probe,V,Whole,
     fun j N => (V.other j N).trans ((E.other j N).trans ((K₁ j N).trans (K₀ j N)))⟩
 
+/-- Static routing of the original stages. The finite control does
+not choose a stage by reading a tape list or consulting a proof view. -/
+inductive ToomAmbientStage where
+  | front | bilateral | returning
+  deriving DecidableEq
+
+def toomAmbientStage : ToomAmbientRootPhase k → ToomAmbientStage
+  | .enter | .cutoff _ | .left _ | .tail _ | .fan | .fanRun _ _ | .operand _ => .front
+  | .child (.cutoff _ (.issued _)) => .front
+  | .leftSites j (.site m) .site =>
+    if j.val=0 ∧ m.val=toomPointCount k then .bilateral else .front
+  | .leftSites _ _ _ => .front
+  | .bilateral _ (.rightRestore _ .ready _) => .returning
+  | .bilateral _ _ => .bilateral
+  | _ => .returning
+
+private def toomFullAmbientLocalTick {k : Nat} (hk : 0<k) (H : 1<k) (s : ToomRootEntryLocal k) :
+    ToomRootEntryLocal k × List Bool :=
+  match toomAmbientStage s.phase with
+  | .front => toomRootEntryLocalTick hk s
+  | .bilateral => toomRootBilateralLocalTick hk H s
+  | .returning => toomRootReturnControllerLocalTick hk s
+
+/-- A common physical dispatcher, selecting exactly one existing
+transition on the same injected ordinary pairs and stack/depth. -/
+def toomFullAmbientTick {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    (b : ToomAmbientWires k Lane) (s : ToomAmbientRootState k Lane) : ToomAmbientRootState k Lane × List Bool :=
+  toomAmbientContinue (toomFullAmbientLocalTick hk H) b s
+
+private theorem toomAmbientWriteRead {k : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (s : ToomAmbientRootState k Lane) : toomAmbientRootWrite b s (toomAmbientRootRead b s)=s := by
+  rcases s with ⟨phase,a,bank,z,d⟩
+  have F : (fun j => match b.role j with | some i => bank (b.wire i) | none => bank j)=bank := by
+    funext j
+    split
+    · rename_i i E
+      rw [b.exactRole E]
+    · rfl
+  simp only [toomAmbientRootWrite,toomAmbientRootRead,F]
+
+/-- A successful stopped segment lifts only to first arrival: any
+padding on the old idle endpoint would resume real work on the router. -/
+private theorem toomAmbientFirstArrival {A S : Type} (old : A → A × List Bool) (next : S → S × List Bool)
+    (embed : A → S) (stop : A → Bool)
+    (Idle : ∀ s, stop s=true → old s=(s,[]))
+    (Step : ∀ s, stop s=false → next (embed s)=(embed (old s).1,(old s).2))
+    (n : Nat) (s t : A) (Run : execute old n s=(t,[])) :
+    ChargedSegment next (embed s) (embed t) [] n := by
+  induction n generalizing s with
+  | zero =>
+    have E : s=t := congrArg Prod.fst Run
+    subst t
+    exact ⟨0,le_rfl,rfl⟩
+  | succ n ih =>
+    cases D : stop s with
+    | true =>
+      have I := Idle s D
+      have E (m : Nat) : execute old m s=(s,[]) := by
+        induction m with
+        | zero => rfl
+        | succ m ih => simp only [execute.eq_2,I,ih,List.nil_append]
+      rw [E] at Run
+      cases Run
+      exact ⟨0,Nat.zero_le _,rfl⟩
+    | false =>
+      let u := old s
+      have X := congrArg Prod.snd Run
+      change u.2++(execute old n u.1).2=[] at X
+      obtain ⟨X₀,X₁⟩ := List.append_eq_nil_iff.mp X
+      have F := congrArg Prod.fst Run
+      change (execute old n u.1).1=t at F
+      obtain ⟨m,M,E⟩ := ih u.1 (Prod.ext F X₁)
+      refine ⟨m+1,by omega,?_⟩
+      rw [execute.eq_2,Step s D]
+      change ((execute next m (embed u.1)).1,u.2++(execute next m (embed u.1)).2)=_
+      simp only [E,X₀,List.nil_append]
+
+private theorem toomFullFrontIdle {k : Nat} (hk : 0<k) (s : ToomRootEntryLocal k)
+    (D : toomAmbientStage s.phase≠.front) :
+    toomRootEntryLocalTick hk s=(s,[]) := by
+  rcases s with ⟨p,a,r,z,d⟩
+  cases p <;> try contradiction
+  case child p =>
+    cases p <;> try rfl
+    case cutoff a p => cases p <;> first | contradiction | rfl
+  case leftSites j p q =>
+    cases p with
+    | pass => contradiction
+    | site m =>
+      cases q <;> try contradiction
+      case site =>
+        have E : j.val=0 ∧ m.val=toomPointCount k := by
+          by_contra N
+          exact D (by simp only [toomAmbientStage,ite_eq_right N])
+        simp only [toomRootEntryLocalTick,toomRootEntrySites,flatLaterSitesTick,E.2,Nat.lt_irrefl,dite_false]
+  case bilateral hk p => rfl
+  all_goals simp only [toomRootEntryLocalTick]
+
+private theorem toomFullBilateralIdle {k : Nat} (hk : 0<k) (H : 1<k) (s : ToomRootEntryLocal k)
+    (D : toomAmbientStage s.phase=.returning) :
+    toomRootBilateralLocalTick hk H s=(s,[]) := by
+  rcases s with ⟨p,a,r,z,d⟩
+  cases p <;> try contradiction
+  case child p =>
+    cases p <;> try rfl
+    case cutoff a p => cases p <;> first | contradiction | rfl
+  case leftSites j p q =>
+    cases p <;> try contradiction
+    rename_i m
+    cases q <;> try contradiction
+    case site =>
+      simp only [toomAmbientStage] at D
+      split at D <;> contradiction
+  case bilateral hk p =>
+    cases p <;> try contradiction
+    rename_i j p q
+    cases p <;> first | contradiction | rfl
+  all_goals simp only [toomRootBilateralLocalTick,toomRootEntryLocalTick]
+
+private theorem toomFullBilateralStep {k : Nat} (hk : 0<k) (H : 1<k) (s : ToomRootEntryLocal k)
+    (D : toomAmbientStage s.phase≠.returning) :
+    toomFullAmbientLocalTick hk H s=toomRootBilateralLocalTick hk H s := by
+  cases P : toomAmbientStage s.phase with
+  | returning => contradiction
+  | bilateral => simp only [toomFullAmbientLocalTick,P]
+  | front =>
+    simp only [toomFullAmbientLocalTick,P]
+    unfold toomRootBilateralLocalTick
+    split
+    · rename_i j m E
+      have N : ¬ (j.val=0 ∧ m.val=toomPointCount k) := by
+        intro A
+        rw [E,toomAmbientStage,ite_eq_left A] at P
+        contradiction
+      rw [ite_eq_right N]
+    · rename_i hk p E
+      rw [E] at P
+      cases p <;> try contradiction
+      rename_i j p q
+      cases p <;> contradiction
+    · rfl
+
+/-- Lift an original raw/window/signed run only to first arrival
+at the active bilateral fence. -/
+theorem toomFullAmbientFrontPhysical {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    {b : ToomAmbientWires k Lane} {before out : ToomAmbientRootState k Lane} {cap : Nat}
+    (Run : ChargedSegment (toomAmbientRootTick hk b) before out [] cap) :
+    ChargedSegment (toomFullAmbientTick hk H b) before out [] cap := by
+  let stop (s : ToomAmbientRootState k Lane) := decide (toomAmbientStage s.phase≠.front)
+  have Idle (s : ToomAmbientRootState k Lane) (P : stop s=true) : toomAmbientRootTick hk b s=(s,[]) := by
+    have D := of_decide_eq_true P
+    have J := toomFullFrontIdle hk (toomAmbientRootRead b s) D
+    change (toomAmbientRootWrite b s (toomRootEntryLocalTick hk (toomAmbientRootRead b s)).1,
+      (toomRootEntryLocalTick hk (toomAmbientRootRead b s)).2)=(s,[])
+    rw [J,toomAmbientWriteRead]
+  have Step (s : ToomAmbientRootState k Lane) (P : stop s=false) :
+      toomFullAmbientTick hk H b s=toomAmbientRootTick hk b s := by
+    have D : toomAmbientStage s.phase=.front := Classical.not_not.mp (of_decide_eq_false P)
+    simp only [toomFullAmbientTick,toomAmbientContinue,toomFullAmbientLocalTick,toomAmbientRootRead,D,toomAmbientRootTick]
+  obtain ⟨n,C,E⟩ := Run
+  obtain ⟨m,M,F⟩ := toomAmbientFirstArrival (toomAmbientRootTick hk b) (toomFullAmbientTick hk H b) id
+    stop Idle Step n before out E
+  exact ⟨m,le_trans M C,F⟩
+
+/-- Lift the original bilateral phase only to its first right-ready.
+A later common tick really enters return/chooser control, not idle. -/
+theorem ToomAmbientBilateralReadyFor.fullPhysical {B : Type} {k : Nat} {Lane : Type} {hk : 0<k} {H : 1<k}
+    {b : ToomAmbientWires k Lane} {before out : ToomAmbientRootState k Lane} {x y : List Bool} {w : Nat}
+    {t : FlatOperandBitState k} {hold : ToomLeftHold B k} {z : ToomRoleStack k} {marks : List Unit}
+    (P : ToomAmbientBilateralReadyFor hk H b before out x y w t hold z marks) :
+    ChargedSegment (toomFullAmbientTick hk H b) before out [] (toomAmbientBilateralBudget k w x.length y.length) := by
+  let stop (s : ToomAmbientRootState k Lane) := decide (toomAmbientStage s.phase=.returning)
+  have Idle (s : ToomAmbientRootState k Lane) (P : stop s=true) : toomAmbientRootBilateralTick hk H b s=(s,[]) := by
+    have J := toomFullBilateralIdle hk H (toomAmbientRootRead b s) (of_decide_eq_true P)
+    simp only [toomAmbientRootBilateralTick,toomAmbientContinue,J,toomAmbientWriteRead]
+  have Step (s : ToomAmbientRootState k Lane) (P : stop s=false) :
+      toomFullAmbientTick hk H b s=toomAmbientRootBilateralTick hk H b s := by
+    have J := toomFullBilateralStep hk H (toomAmbientRootRead b s) (of_decide_eq_false P)
+    simp only [toomFullAmbientTick,toomAmbientRootBilateralTick,toomAmbientContinue,J]
+  obtain ⟨n,C,E⟩ := P.physical
+  obtain ⟨m,M,F⟩ := toomAmbientFirstArrival (toomAmbientRootBilateralTick hk H b) (toomFullAmbientTick hk H b) id
+    stop Idle Step n before out E
+  exact ⟨m,le_trans M C,F⟩
+
+private def toomFullReturnFence (p : ToomAmbientRootPhase k) : Bool :=
+  if toomAmbientStage p=.returning then false
+  else match p with | .child (.cutoff _ (.issued true)) => false | _ => true
+
+private theorem toomFullReturnStep {k : Nat} (hk : 0<k) (H : 1<k) (s : ToomRootEntryLocal k)
+    (D : toomFullReturnFence s.phase=false) :
+    toomFullAmbientLocalTick hk H s=toomRootReturnControllerLocalTick hk s := by
+  by_cases P : toomAmbientStage s.phase=.returning
+  · simp only [toomFullAmbientLocalTick,P]
+  · have E : (match s.phase with | .child (.cutoff _ (.issued true)) => false | _ => true)=false := by
+      simpa only [toomFullReturnFence,ite_eq_right P] using D
+    split at E
+    · rename_i a Q
+      simp only [toomFullAmbientLocalTick,Q,toomAmbientStage,toomRootReturnControllerLocalTick,rootBaseReturnLocalTick]
+    · contradiction
+
+private theorem toomFullReturnKeeps {k : Nat} (hk : 0<k) (s : ToomRootEntryLocal k)
+    (D : toomFullReturnFence s.phase=true) :
+    toomFullReturnFence (toomRootReturnControllerLocalTick hk s).1.phase=true := by
+  rcases s with ⟨p,a,r,z,d⟩
+  cases p <;> try contradiction
+  case child p =>
+    cases p <;> try contradiction
+    case cutoff a p =>
+      cases p <;> try contradiction
+      rename_i v
+      cases v <;> first | contradiction | rfl
+  case bilateral hk p =>
+    cases p <;> try exact D
+    rename_i j p q
+    cases p <;> first | contradiction | exact D
+  all_goals
+    simp only [toomRootReturnControllerLocalTick,rootBaseReturnLocalTick,toomRootChildLocalTick]
+    exact D
+
+private theorem toomUntilNonFence {A : Type} (old next : A → A × List Bool) (fence : A → Bool)
+    (Keeps : ∀ s, fence s=true → fence (old s).1=true)
+    (Step : ∀ s, fence s=false → next s=old s)
+    (n : Nat) (s t : A) (Run : execute old n s=(t,[])) (End : fence t=false) :
+    execute next n s=(t,[]) := by
+  induction n generalizing s with
+  | zero => exact Run
+  | succ n ih =>
+    have Prev (m : Nat) (u : A) (U : fence u=true) : fence (execute old m u).1=true := by
+      induction m generalizing u with
+      | zero => exact U
+      | succ m ih => exact ih _ (Keeps u U)
+    have Non : fence s=false := by
+      cases D : fence s with
+      | false => rfl
+      | true =>
+        have C := Prev (n+1) s D
+        rw [Run,End] at C
+        contradiction
+    let u := old s
+    have X := congrArg Prod.snd Run
+    change u.2++(execute old n u.1).2=[] at X
+    obtain ⟨X₀,X₁⟩ := List.append_eq_nil_iff.mp X
+    have Y := congrArg Prod.fst Run
+    change (execute old n u.1).1=t at Y
+    have Q : execute old n u.1=(t,[]) := Prod.ext Y X₁
+    rw [execute.eq_2,Step s Non]
+    change ((execute next n u.1).1,u.2++(execute next n u.1).2)=_
+    simp only [X₀,ih u.1 Q,List.nil_append]
+
+/-- At a genuine resumed chooser, the original completed return
+segment has not crossed a front or bilateral cutover. -/
+theorem toomFullAmbientReturnPhysical {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    {b : ToomAmbientWires k Lane} {start out : ToomAmbientRootState k Lane}
+    {i : ToomStackTag k} {parent : ToomBaseSixParentBoard k} {cap : Nat}
+    (Q : ToomAmbientBaseChooser b out i parent)
+    (Run : ChargedSegment (toomAmbientReturnControllerTick hk b) start out [] cap) :
+    ChargedSegment (toomFullAmbientTick hk H b) start out [] cap := by
+  let fence (s : ToomAmbientRootState k Lane) := toomFullReturnFence s.phase
+  have K (s : ToomAmbientRootState k Lane) (D : fence s=true) :
+      fence (toomAmbientReturnControllerTick hk b s).1=true :=
+    toomFullReturnKeeps hk (toomAmbientRootRead b s) D
+  have E (s : ToomAmbientRootState k Lane) (D : fence s=false) :
+      toomFullAmbientTick hk H b s=toomAmbientReturnControllerTick hk b s := by
+    have T := toomFullReturnStep hk H (toomAmbientRootRead b s) D
+    simp only [toomFullAmbientTick,toomAmbientReturnControllerTick,toomAmbientContinue,T]
+  have End : fence out=false := by simp only [fence,Q.phase,toomFullReturnFence,toomAmbientStage,ite_true]
+  obtain ⟨n,C,R⟩ := Run
+  exact ⟨n,C,toomUntilNonFence _ _ fence K E n start out R End⟩
+
+private def toomDispatchFence {k : Nat} : FlatResumeDispatch k → Bool
+  | .cutoff ⟨.issued _,_,_,_,_⟩ | .readback ⟨.interpolate,_⟩ => true
+  | _ => false
+
+private theorem toomDispatchIdle {k : Nat} (s : FlatResumeDispatch k) (D : toomDispatchFence s=true) :
+    flatResumePortTick s=(s,[]) := by
+  rw [flatResumePortTick_eq]
+  cases s with
+  | cutoff s => rcases s with ⟨p,_,_,_,_⟩; cases p <;> first | contradiction | rfl
+  | readback s => rcases s with ⟨p,_⟩; cases p <;> first | contradiction | rfl
+  | _ => contradiction
+
+private theorem toomFullDispatchStep {k : Nat} (hk : 0<k) (H : 1<k) (s : FlatResumeDispatch k)
+    (D : toomDispatchFence s=false) :
+    toomFullAmbientLocalTick hk H (toomRootChildSplit s)=
+      (toomRootChildSplit (flatResumePortTick s).1,(flatResumePortTick s).2) := by
+  have P : toomAmbientStage (toomRootChildSplit s).phase=.returning ∧
+      rootReturnExtra (toomRootChildSplit s)=false ∧ rootBaseIssueDone s=false := by
+    cases s with
+    | resume s => cases s <;> exact ⟨rfl,rfl,rfl⟩
+    | cutoff s => rcases s with ⟨p,_,_,_,_⟩; cases p <;> first | contradiction | exact ⟨rfl,rfl,rfl⟩
+    | readback s => rcases s with ⟨p,_⟩; cases p <;> first | contradiction | exact ⟨rfl,rfl,rfl⟩
+    | _ => exact ⟨rfl,rfl,rfl⟩
+  simp only [toomFullAmbientLocalTick,P.1,rootReturnBaseStep hk _ P.2.1,rootBaseIssueStep hk s P.2.2]
+
+/-- An arbitrary reached chooser issues the real cutoff request on
+the common machine. The subsequent active raw or base step is not
+treated as idle. -/
+theorem mountedToomFullAmbientRoutedIssue {B : Type} {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    {b : ToomAmbientWires k Lane} {start : ToomAmbientRootState k Lane}
+    {bank : B} {marks : List Unit} {a : ToomRoleLayout k} {i : Fin (toomPointCount k)}
+    {p : ToomPhysicalPorts k} {z : ToomRoleStack k} {s : ToomBaseSixParentBoard k}
+    (Q : ToomAmbientBaseChooser b start (flatRoutedChildCount i) s)
+    (Own : FlatBasePrefixOwned a p z marks s) :
+    ∃ issued c, FlatRoutedChildReceipt hk bank marks a i p z s c ∧
+      ToomAmbientIssuedPort b issued c.out ∧
+      ChargedSegment (toomFullAmbientTick hk H b) start issued [] (flatRoutedChildPhysicalBudget a i p+3) ∧
+      (∀ j, (∀ i, j≠b.wire i) → issued.bank j=start.bank j) := by
+  obtain ⟨c,C⟩ := mountedToomFlatRoutedChild hk bank marks a i p z s Own.layout Own.words Own.stack Own.depth Own.rewound
+  obtain ⟨n,Cap,Run⟩ := flatResumeDispatchChooseLive Own C
+  have Port : execute flatResumePortTick n (.resume (.choose (flatRoutedChildCount i) s))=(.cutoff c.out,[]) := by
+    rw [flatResumePortExecute_eq]
+    exact Run
+  obtain ⟨m,M,E⟩ := toomAmbientFirstArrival flatResumePortTick (toomFullAmbientLocalTick hk H)
+    toomRootChildSplit toomDispatchFence toomDispatchIdle (toomFullDispatchStep hk H) n _ _ Port
+  rw [← toomAmbientBaseChooserRead Q] at E
+  obtain ⟨out,Phys,Exact,Other⟩ := toomAmbientContinueTransport (toomFullAmbientLocalTick hk H) b
+    (show ChargedSegment _ _ (toomRootChildSplit (.cutoff c.out)) [] (flatRoutedChildPhysicalBudget a i p+3)
+      from ⟨m,le_trans M Cap,E⟩)
+  exact ⟨out,c,C,⟨congrArg ToomAmbientRootState.phase Exact,
+    congrArg (fun u : ToomRootEntryLocal k =>
+      (⟨c.out.phase,u.layout,u.bank,u.stack,u.depth⟩ : FlatCutoffBitState k (toomRecursiveCutoff k))) Exact⟩,Phys,Other⟩
+
+/-- A nonleaf whose measured children all fit the original base
+cutoff runs from the caller's actual chooser to its next chooser
+under one common physical transition. All four component bounds
+are kept, with no supplied child computation or phase restart. -/
+theorem mountedToomFullAmbientShallowCycle {B : Type} {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    {b : ToomAmbientWires k Lane} {start : ToomAmbientRootState k Lane}
+    {bank : B} {marks : List Unit} {a : ToomRoleLayout k} {i : Fin (toomPointCount k)}
+    {p : ToomPhysicalPorts k} {z : ToomRoleStack k} {s : ToomBaseSixParentBoard k}
+    (Q : ToomAmbientBaseChooser b start (flatRoutedChildCount i) s)
+    (Own : FlatBasePrefixOwned a p z marks s)
+    (Long : toomRecursiveCutoff k < (flatRoutedChildSource a i p).length)
+    (Blank : (flatRoutedChildHold bank a i p z).product=⟨[],[]⟩)
+    (Fit : (flatRoutedChildHold bank a i p z).right.rest.length≤(flatRoutedChildSource a i p).length)
+    (Base : ∀ w, (flatRoutedChildSource a i p).length≤k*w → k*w < (flatRoutedChildSource a i p).length+k →
+      toomPointWidth w k≤toomRecursiveCutoff k) :
+    let x := flatRoutedChildSource a i p
+    let y := (flatRoutedChildHold bank a i p z).right.rest
+    ∃ w egress out q done d scan parent,
+      x.length≤k*w ∧ k*w < x.length+k ∧
+      ToomAmbientReturnProbe b egress done ∧
+      ToomAmbientNonleafReturn hk b bank marks a i p z q (flatBaseMixedProduct x y) egress out done d scan parent ∧
+      ChargedSegment (toomFullAmbientTick hk H b) start out []
+        ((((flatRoutedChildPhysicalBudget a i p+3)+
+          (toomAmbientChildWindowBudget k w x.length y.length+toomAmbientFirstLimbBudget k w))+
+          toomAmbientBilateralBudget k w x.length y.length)+
+          toomAmbientShallowBudget a i p q w x.length y.length (flatFreshNestedExtent x y).rest) ∧
+      (∀ j, (∀ i, j≠b.wire i) → out.bank j=start.bank j) := by
+  intro x y
+  obtain ⟨issued,c,C,Issued,Push,K₀⟩ := mountedToomFullAmbientRoutedIssue (bank:=bank) hk H Q Own
+  have Gate : c.out.phase=.issued false := C.cutoffPhase.trans
+    (congrArg FlatCutoffBitPhase.issued (decide_eq_false (Nat.not_le_of_lt Long)))
+  have Right : (flatRoutedChildHold bank a i p z).right.past=[] :=
+    Own.rewound (toomChildRoleLayout a i (.inl 1))
+  obtain ⟨w,site,first,ready,t,W,S,B,Front,_,_,_,_,K₁⟩ :=
+    mountedToomAmbientRoutedNonleafBilateral hk H C Issued Gate Right Fit
+  obtain ⟨egress,out,q,done,d,scan,parent,Probe,V,Return,K₂⟩ :=
+    mountedToomAmbientShallowNonleafReturn hk C (Base w W.lo W.hi) Own.rewound Blank W S B
+  have P₁ := toomFullAmbientFrontPhysical hk H Front
+  have P₂ := B.fullPhysical
+  have P₃ := toomFullAmbientReturnPhysical hk H V.chooser Return
+  exact ⟨w,egress,out,q,done,d,scan,parent,W.lo,W.hi,Probe,V,
+    by simpa only [List.nil_append] using (((Push.join P₁).join P₂).join P₃),
+    fun j N => (K₂ j N).trans ((K₁ j N).trans (K₀ j N))⟩
+
 end PrimeFieldTapeLedger.ReducedAddTape
