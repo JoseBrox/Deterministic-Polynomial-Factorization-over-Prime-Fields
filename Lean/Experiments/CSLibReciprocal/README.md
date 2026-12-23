@@ -59,9 +59,16 @@ stage by `54*L` after the paid mirror. All completed physical tapes
 and head positions equal the native balanced recorded start for the
 literal source, with B cleared; the final control is the boot return
 marker, not the simulator. The original F7 wire reaches its full
-eight-zone recorded layout. Explicit-level simulator admission, a
-composed ordinary two-tape machine and factoring tariff are still
-separate.
+eight-zone recorded layout. `CSLibReciprocalAdmission.lean` checks
+all virtual source tracks and their support at the exact reached depth,
+then gives one stationary physical admission tick from the completed
+boot on those same tapes. It runs the original simulator rows thereafter,
+with no clock change. The F7 proof uses those exact eight reached zones:
+546 mirror ticks, at most 9774 more boot ticks, one admission tick, and
+the stated imported simulator bound up to the live ready observation
+of the original 19-bit answer. This does not compose all phases into one
+ordinary input-to-output two-tape machine, physically drain that answer
+from this router, or certify the outer factoring tariff.
 
 ## Independent check
 
@@ -72,12 +79,25 @@ commit `f0eaf35eb76b91b54f5f62da8358e3f423a724d5`, tree
 [CSLib](https://github.com/leanprover/cslib/tree/563b555c8d96cd552e9943adf7bf560801c12603)
 `563b555c8d96cd552e9943adf7bf560801c12603`, tree
 `e9b5ee9b17de4afe299d512d60df7c42951cdd35`, and the same Mathlib.
-Both upstream repositories are Apache-2.0 licensed; no upstream code is
-copied here.
+Both upstream repositories are Apache-2.0 licensed. The small
+`frontier-explicit-depth.patch` adds a theorem in Bolton Bailey's
+Apache-2.0 `Correct.lean` by reusing its original private prefix engine.
+It does not replace the existential result or add any assumption. No
+full upstream file is vendored; the optional patch is only for a local
+verification copy of the exact above release.
 
-Build
-`CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Correct`
-in that independent compatible checkout. Keep its artifacts and those of
+With this experiment's folder saved in `$EXPERIMENT`, run in the
+independent Frontier checkout:
+
+```sh
+f=CslibFrontier/Computability/Machines/Turing/MultiTape/HennieStearns/Correct.lean
+printf '%s  %s\n' 05e0865bc2f8be793e53ac8ae171f1f7a1584dc7bb663dba57909ee6e0486c71 "$f" | sha256sum -c
+git apply --unidiff-zero --whitespace=error-all "$EXPERIMENT/frontier-explicit-depth.patch"
+printf '%s  %s\n' cb3560d3cd9c8f03e6fb70477c40c7cf31ab4ad3ae49a03657e5525552445fe5 "$f" | sha256sum -c
+lake build CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Correct
+```
+
+Use the **patched** `Correct` artifacts and those of
 CSLib on the import path along with the exact current project artifacts
 for `FactorizationAlgebra.MountedToomFixedSchedule` and
 `MountedReciprocalBatchTrialSmoke`. In an isolated output directory with
@@ -96,6 +116,8 @@ lean -DwarningAsError=true -o CSLibReciprocalFill.olean CSLibReciprocalFill.lean
 lean -DwarningAsError=true -o CSLibReciprocalFillF7.olean CSLibReciprocalFillF7.lean
 lean -DwarningAsError=true -o CSLibReciprocalBootLoop.olean CSLibReciprocalBootLoop.lean
 lean -DwarningAsError=true -o CSLibReciprocalBootLoopF7.olean CSLibReciprocalBootLoopF7.lean
+lean -DwarningAsError=true -o CSLibReciprocalAdmission.olean CSLibReciprocalAdmission.lean
+lean -DwarningAsError=true -o CSLibReciprocalAdmissionF7.olean CSLibReciprocalAdmissionF7.lean
 lean -DwarningAsError=true ScopedAudit.lean
 leanchecker CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Correct
 leanchecker CSLibReciprocalAdapter
@@ -110,4 +132,6 @@ leanchecker CSLibReciprocalFill
 leanchecker CSLibReciprocalFillF7
 leanchecker CSLibReciprocalBootLoop
 leanchecker CSLibReciprocalBootLoopF7
+leanchecker CSLibReciprocalAdmission
+leanchecker CSLibReciprocalAdmissionF7
 ```

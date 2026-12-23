@@ -4,6 +4,7 @@ import CSLibReciprocalBootF7
 import CSLibReciprocalZoneF7
 import CSLibReciprocalFillF7
 import CSLibReciprocalBootLoopF7
+import CSLibReciprocalAdmissionF7
 
 #print axioms Turing.MultiTapeTM.hennieStearns_recorded_prefix
 #print axioms Turing.MultiTapeTM.hennieStearns_spec
@@ -57,3 +58,11 @@ import CSLibReciprocalBootLoopF7
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedRepeatedBoot
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.bootFinal_recordedTapes
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.actual_f7_complete_repeated_boot
+
+#print axioms Turing.MultiTapeTM.hennieStearns_recorded_prefix_at_depth
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ordinaryBootSource_prepacked
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ordinaryBootSource_support
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.bootAdmission_step
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.bootAdmission_run
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedBootAdmittedReady
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.actual_f7_mounted_admitted_ready

@@ -1,0 +1,20 @@
+--- a/CslibFrontier/Computability/Machines/Turing/MultiTape/HennieStearns/Correct.lean
++++ b/CslibFrontier/Computability/Machines/Turing/MultiTape/HennieStearns/Correct.lean
+@@ -255,0 +256,17 @@
++/-- The recorded-prefix theorem at a caller-selected supported level count. This
++local extension reuses the original prefix engine and leaves the existing
++existential-level theorem unchanged. -/
++theorem hennieStearns_recorded_prefix_at_depth (c₀ : Cfg k Symbol State x) (J : ℕ)
++    (bounds : ∀ i z, 2 ^ J ≤ (z - c₀.workTapePos i).natAbs → c₀.workTapes i z = none) :
++    Rep c₀ (fun i => ZTrack.ofTape (c₀.workTapes i) (c₀.workTapePos i)) J (recordedCfg c₀ J) ∧
++      ∀ n, (∀ m < n, (tm.runFrom c₀ m).state ≠ none) →
++        ∃ T, PrefixRun tm c₀ (recordedCfg c₀ J) n T := by
++  have hr : Rep c₀ (fun i => ZTrack.ofTape (c₀.workTapes i) (c₀.workTapePos i)) J
++      (recordedCfg c₀ J) :=
++    ⟨fun i => ZTrack.valid_ofTape (bounds i), fun i => ZTrack.agree_ofTape (bounds i), rfl, rfl⟩
++  refine ⟨hr, fun n => prefixFromSetup tm c₀ ⟨0, by decide, _, J, hr,
++    fun i => ZTrack.balanced_ofTape _ _, ?_⟩⟩
++  intro i
++  change |(![0, 1] : Fin 2 → ℤ) i| + 0 ≤ 2
++  fin_cases i <;> decide
++
