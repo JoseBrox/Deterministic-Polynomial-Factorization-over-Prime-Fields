@@ -280,6 +280,25 @@ two-binary-tape compiler, with the established `rawReciprocalClock` for
 does not manufacture the ordinary input fields or reciprocal seed,
 generalize this fixture to all dense inputs, or assert whole factoring.
 
+## Variable-length dense coefficient words
+
+`mountedRawDensePackedProduct` uses that same static arity-two program for
+arbitrary lawful dense operand lengths, with the longer operand first. Width
+and padding rulers, the reciprocal certificate and a valid divisor are
+mathematical preconditions on the literal supplied fields. The theorem does
+not validate those conditions at runtime or generate those fields.
+
+The actual initial nine-field source has length twice the sum of its physical
+field lengths plus nine. It consumes three times that sum plus 36 loader
+transitions. The occupied coefficient pairs are read and padded directly into the
+original packed operand lanes, and the same stationary entry/runtime
+arithmetic gives the actual dense residue word. A single physical output
+drain and one application of the existing binary compiler prove ordinary
+first halt, with the explicit source-clock and two-tape bounds. No packed
+operand, product, lifted coefficient, or arithmetic execution is supplied.
+The original end-to-end F7 regression is unchanged. This is a fixed-arity
+subroutine; it does not manufacture field data or prove factoring.
+
 ## Independent check
 
 Use an isolated checkout of
