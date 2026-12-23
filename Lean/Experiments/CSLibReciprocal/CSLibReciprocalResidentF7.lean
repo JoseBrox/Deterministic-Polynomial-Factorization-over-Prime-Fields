@@ -5,8 +5,20 @@ namespace PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter
 
 open Turing
 
-private abbrev F7ResidentLane := Fin 17 ⊕ Fin (toomRoleLoanCount 2)
-private def f7Lane (i : Fin 17) : F7ResidentLane := .inl i
+/-- The arithmetic roots share one arity-dependent loan pool; the
+seventeen resident word lanes have the same indices at every arity. -/
+abbrev ResidentPackedLane (k : Nat) := Fin 17 ⊕ Fin (toomRoleLoanCount k)
+
+/-- Explicit executable address count; only the chosen arity changes it. -/
+def residentPackedTapeCount (k : Nat) : Nat :=
+  (17+toomRoleLoanCount k)*2+(4+((3+toomRoleLoanCount k)*(3+toomRoleLoanCount k)+toomPointCount k)+1)
+
+/-- The single static numbering reused by the original packed-resident machine. -/
+def residentPackedNumber (k : Nat) :
+    Fin (residentPackedTapeCount k) ≃ ToomFixedScheduleAddr k (ResidentPackedLane k) :=
+  toomFixedScheduleNumber (k:=k) (finSumFinEquiv : ResidentPackedLane k ≃ Fin (17+toomRoleLoanCount k))
+
+private def residentLane (k : Nat) (i : Fin 17) : (ResidentPackedLane k) := .inl i
 
 private def f7ConvHead : Fin 3 ↪ Fin 17 :=
   ⟨![15,16,3],by intro i j E; fin_cases i <;> fin_cases j <;> first | rfl | contradiction⟩
@@ -15,25 +27,25 @@ private def f7FirstHead : Fin 3 ↪ Fin 17 :=
 private def f7TrialHead : Fin 3 ↪ Fin 17 :=
   ⟨![5,7,8],by intro i j E; fin_cases i <;> fin_cases j <;> first | rfl | contradiction⟩
 
-private def f7HeadRole (sel : Fin 3 ↪ Fin 17) : F7ResidentLane → Option (ToomGlobalRole 2)
+private def residentHeadRole (k : Nat) (sel : Fin 3 ↪ Fin 17) : (ResidentPackedLane k) → Option (ToomGlobalRole k)
   | .inr j => some (.inr j)
   | .inl j =>
     if j=sel 0 then some (.inl 0) else
     if j=sel 1 then some (.inl 1) else
     if j=sel 2 then some (.inl 2) else none
 
-private def f7Wire (sel : Fin 3 ↪ Fin 17) : ToomAmbientWires 2 F7ResidentLane where
+private def residentWire (k : Nat) (sel : Fin 3 ↪ Fin 17) : ToomAmbientWires k (ResidentPackedLane k) where
   wire := ⟨Sum.map sel id,by
     rintro (a|a) (b|b) E
     · exact congrArg Sum.inl (sel.injective (Sum.inl.inj E))
     · cases E
     · cases E
     · exact congrArg Sum.inr (Sum.inr.inj E)⟩
-  role := f7HeadRole sel
+  role := (residentHeadRole k) sel
   selected := by
     rintro (i|i)
-    · change f7HeadRole sel (.inl (sel i))=some (.inl i)
-      fin_cases i <;> simp [f7HeadRole,sel.injective.eq_iff]
+    · change (residentHeadRole k) sel (.inl (sel i))=some (.inl i)
+      fin_cases i <;> simp [residentHeadRole,sel.injective.eq_iff]
     · rfl
   exactRole := by
     intro j i E
@@ -59,51 +71,97 @@ private def f7Wire (sel : Fin 3 ↪ Fin 17) : ToomAmbientWires 2 F7ResidentLane 
             rfl
           · cases E
 
-private def f7Primary := f7Wire f7ConvHead
-private def f7First := f7Wire f7FirstHead
-private def f7Trial := f7Wire f7TrialHead
-private def f7Layout : ToomRoleLayout 2 := Equiv.refl _
+private def residentPrimary (k : Nat) := (residentWire k) f7ConvHead
+private def residentFirst (k : Nat) := (residentWire k) f7FirstHead
+private def residentTrial (k : Nat) := (residentWire k) f7TrialHead
+private def residentLayout (k : Nat) : ToomRoleLayout k := Equiv.refl _
 
-private def f7ResidentPorts : Fin 4 ↪ F7ResidentLane :=
-  ⟨![f7Lane 3,f7Lane 4,f7Lane 0,f7Lane 6],by
-    intro i j E; fin_cases i <;> fin_cases j <;> first | rfl | contradiction⟩
-private def f7HighPorts : Fin 3 ↪ F7ResidentLane :=
-  ⟨![f7Lane 2,f7Lane 4,f7Lane 5],by
-    intro i j E; fin_cases i <;> fin_cases j <;> first | rfl | contradiction⟩
-private def f7TrialPorts : Fin 6 ↪ F7ResidentLane :=
-  ⟨![f7Lane 5,f7Lane 7,f7Lane 8,.inr ⟨0,by decide⟩,.inr ⟨1,by decide⟩,.inr ⟨2,by decide⟩],by
-    intro i j E; fin_cases i <;> fin_cases j <;> first | rfl | contradiction⟩
-private def f7CorrectionPorts : BatchCorrectionWires F7ResidentLane :=
-  ⟨![f7Lane 3,f7Lane 8,f7Lane 4,f7Lane 9,f7Lane 7,
-    f7Lane 10,f7Lane 11,f7Lane 12,f7Lane 13,f7Lane 14],by
-    intro i j E; fin_cases i <;> fin_cases j <;> first | rfl | contradiction⟩
+private def residentLaneCode {k : Nat} : ResidentPackedLane k → Nat
+  | .inl j => j.val
+  | .inr j => 17+j.val
 
-private def f7FirstWires : ReciprocalBatchToomFirstWires f7HighPorts (f7Lane 6) f7Layout := by
-  refine ⟨f7First,rfl,?_,?_,?_,?_⟩
-  · intro j; cases j with | inl j => fin_cases j <;> decide | inr j => intro E; cases E
-  · intro j; cases j with | inl j => fin_cases j <;> decide | inr j => intro E; cases E
-  · intro j; cases j with | inl j => fin_cases j <;> decide | inr j => intro E; cases E
-  · intro j; fin_cases j <;> decide
+private def residentSpreadPorts (k : Nat) : Fin 4 ↪ (ResidentPackedLane k) :=
+  ⟨![(residentLane k) 3,(residentLane k) 4,(residentLane k) 0,(residentLane k) 6],by
+    intro i j E; fin_cases i <;> fin_cases j <;> first
+    | rfl
+    | exfalso
+      have J := congrArg (residentLaneCode (k:=k)) E
+      norm_num [residentLaneCode,residentLane,Matrix.cons_val] at J⟩
+private def residentHighPorts (k : Nat) : Fin 3 ↪ (ResidentPackedLane k) :=
+  ⟨![(residentLane k) 2,(residentLane k) 4,(residentLane k) 5],by
+    intro i j E; fin_cases i <;> fin_cases j <;> first
+    | rfl
+    | exfalso
+      have J := congrArg (residentLaneCode (k:=k)) E
+      norm_num [residentLaneCode,residentLane,Matrix.cons_val] at J⟩
+private def residentTrialPorts (k : Nat) : Fin 6 ↪ (ResidentPackedLane k) :=
+  ⟨![(residentLane k) 5,(residentLane k) 7,(residentLane k) 8,.inr ⟨0,by unfold toomRoleLoanCount; omega⟩,.inr ⟨1,by unfold toomRoleLoanCount; omega⟩,.inr ⟨2,by unfold toomRoleLoanCount; omega⟩],by
+    intro i j E; fin_cases i <;> fin_cases j <;> first
+    | rfl
+    | exfalso
+      have J := congrArg (residentLaneCode (k:=k)) E
+      norm_num [residentLaneCode,residentLane,Matrix.cons_val] at J⟩
+private def residentCorrectionPorts (k : Nat) : BatchCorrectionWires (ResidentPackedLane k) :=
+  ⟨![(residentLane k) 3,(residentLane k) 8,(residentLane k) 4,(residentLane k) 9,(residentLane k) 7,
+    (residentLane k) 10,(residentLane k) 11,(residentLane k) 12,(residentLane k) 13,(residentLane k) 14],by
+    intro i j E; fin_cases i <;> fin_cases j <;> first
+    | rfl
+    | exfalso
+      have J := congrArg (residentLaneCode (k:=k)) E
+      norm_num [residentLaneCode,residentLane,Matrix.cons_val] at J⟩
 
-private def f7TrialWires : ReciprocalBatchToomTrialWires f7HighPorts (f7Lane 6) f7Layout := by
-  refine ⟨⟨f7TrialPorts,rfl,?_,?_⟩,f7Trial,rfl,rfl,rfl,?_,?_,?_⟩
-  · intro j; fin_cases j <;> decide
+local macro "resident_disjoint " e:ident : tactic =>
+  `(tactic| (have H := congrArg residentLaneCode $e
+             norm_num [residentLaneCode,residentLane,residentFirst,residentTrial,residentWire,
+               residentHighPorts,residentTrialPorts,residentCorrectionPorts, f7FirstHead, f7TrialHead,
+               Function.Embedding.coeFn_mk, Sum.map,
+               Matrix.cons_val] at H
+             all_goals (revert H; decide)))
+
+private def residentFirstWires (k : Nat) : ReciprocalBatchToomFirstWires (residentHighPorts k) ((residentLane k) 6) (residentLayout k) := by
+  refine ⟨(residentFirst k),rfl,?_,?_,?_,?_⟩
+  · intro j; cases j with | inl j => fin_cases j <;> intro E <;> resident_disjoint E | inr j => intro E; cases E
+  · intro j; cases j with | inl j => fin_cases j <;> intro E <;> resident_disjoint E | inr j => intro E; cases E
+  · intro j; cases j with | inl j => fin_cases j <;> intro E <;> resident_disjoint E | inr j => intro E; cases E
+  · intro j; fin_cases j <;> intro E <;> resident_disjoint E
+
+private def residentTrialWires (k : Nat) : ReciprocalBatchToomTrialWires (residentHighPorts k) ((residentLane k) 6) (residentLayout k) := by
+  refine ⟨⟨(residentTrialPorts k),rfl,?_,?_⟩,(residentTrial k),rfl,rfl,rfl,?_,?_,?_⟩
+  · intro j; fin_cases j <;> intro E <;> resident_disjoint E
   · intro i; fin_cases i <;> constructor
-    all_goals first | (intro j; fin_cases j <;> decide) | decide
-  all_goals intro j; cases j with | inl j => fin_cases j <;> decide | inr j => intro E; cases E
+    all_goals first | (intro j; fin_cases j <;> intro E <;> resident_disjoint E) | (intro E; resident_disjoint E)
+  all_goals intro j; cases j with | inl j => fin_cases j <;> intro E <;> resident_disjoint E | inr j => intro E; cases E
 
-private def f7BatchWires :
-    ReciprocalBatchToomCorrectionWires f7HighPorts (f7Lane 6) f7Layout f7Layout := by
-  refine ⟨⟨f7FirstWires,f7TrialWires,?_,?_,fun j => ⟨j,rfl⟩⟩,f7CorrectionPorts,rfl,rfl,rfl,?_,?_⟩
-  · intro j; cases j with | inl j => fin_cases j <;> decide | inr j => intro E; cases E
-  · intro j; cases j with | inl j => fin_cases j <;> decide | inr j => intro E; cases E
-  · intro i; fin_cases i <;> decide
+private def residentBatchWires (k : Nat) :
+    ReciprocalBatchToomCorrectionWires (residentHighPorts k) ((residentLane k) 6) (residentLayout k) (residentLayout k) := by
+  refine ⟨⟨(residentFirstWires k),(residentTrialWires k),?_,?_,fun j => ⟨j,rfl⟩⟩,(residentCorrectionPorts k),rfl,rfl,rfl,?_,?_⟩
+  · intro j; cases j with | inl j => fin_cases j <;> intro E <;>
+      simp only [residentFirstWires,residentTrialWires] at E <;> resident_disjoint E | inr j => intro E; cases E
+  · intro j; cases j with | inl j => fin_cases j <;> intro E <;>
+      simp only [residentFirstWires,residentTrialWires] at E <;> resident_disjoint E | inr j => intro E; cases E
+  · intro i; fin_cases i <;> intro E <;> resident_disjoint E
   · intro i A B C; fin_cases i <;> try contradiction
     all_goals
       refine ⟨?_,?_,?_⟩
-      · intro j; cases j with | inl j => fin_cases j <;> decide | inr j => intro E; cases E
-      · intro j; cases j with | inl j => fin_cases j <;> decide | inr j => intro E; cases E
-      · intro j; fin_cases j <;> decide
+      · intro j
+        cases j with
+        | inl j =>
+          fin_cases j <;> intro E <;> simp only [residentFirstWires] at E <;> resident_disjoint E
+        | inr j => intro E; cases E
+      · intro j
+        cases j with
+        | inl j =>
+          fin_cases j <;> intro E <;> simp only [residentTrialWires] at E <;> resident_disjoint E
+        | inr j => intro E; cases E
+      · intro j; fin_cases j <;> intro E <;> resident_disjoint E
+
+private abbrev F7ResidentLane := ResidentPackedLane 2
+private abbrev f7Lane := residentLane 2
+private abbrev f7Primary := residentPrimary 2
+private abbrev f7Layout := residentLayout 2
+private abbrev f7ResidentPorts := residentSpreadPorts 2
+private abbrev f7CorrectionPorts := residentCorrectionPorts 2
+private abbrev f7BatchWires := residentBatchWires 2
 
 private def f7X := canonicalBits 14 (6+5*128)
 private def f7Y := canonicalBits 14 (6+2*128)
@@ -121,22 +179,160 @@ the wide slots are not input fields. -/
 def residentOperandFields (x y seed div : List Bool) (width count outputWidth : Nat) : Fin 7 → List Bool :=
   ![x,y,seed,div,List.replicate width false,List.replicate count true,List.replicate outputWidth false]
 
-private def residentOperandStart (payload : Fin 7 → List Bool) : ToomAmbientRootState 2 F7ResidentLane :=
-  ⟨.enter,f7Layout,
+private def residentOperandStartAt (k : Nat) (payload : Fin 7 → List Bool) : ToomAmbientRootState k (ResidentPackedLane k) :=
+  ⟨.enter,(residentLayout k),
     fun j => wordBitMount ⟨[],match j with
       | .inl i => (![[],payload 2,[],[],payload 4,[],payload 5,payload 3,[],payload 6,
           [],[],[],[],[],payload 0,payload 1] : Fin 17 → List Bool) i
       | .inr _ => []⟩,
-    continuationBitMount (toomContinuationCodec 2) [],continuationBitMount toomDepthBitCodec []⟩
+    continuationBitMount (toomContinuationCodec k) [],continuationBitMount toomDepthBitCodec []⟩
+
+private abbrev residentOperandStart := residentOperandStartAt 2
 
 private abbrev f7ResidentPayload := residentOperandFields f7X f7Y f7Seed f7Div 7 3 3
 private abbrev f7ResidentStart := residentOperandStart f7ResidentPayload
 
-def residentOperandBudget (X Y R P w m o : Nat) : Nat :=
-  toomFullAmbientRootPhysicalBudget 2 X Y+1+((m*(7*w+8)+8)+1)+
-    reciprocalBatchToomCorrectionBudget 2 ((2*w)*m) R m w P 0 (o*m)
+def residentOperandBudgetAt (k : Nat) (X Y R P w m o : Nat) : Nat :=
+  toomFullAmbientRootPhysicalBudget k X Y+1+((m*(7*w+8)+8)+1)+
+    reciprocalBatchToomCorrectionBudget k ((2*w)*m) R m w P 0 (o*m)
+
+def residentOperandBudget := residentOperandBudgetAt 2
 
 private abbrev F7ResidentBudget := residentOperandBudget 14 14 7 4 7 3 3
+
+set_option maxRecDepth 10000 in
+set_option maxHeartbeats 1300000 in
+/-- Fixed physical placement at each chosen arity, arbitrary packet lengths. The pre-existing
+literal raw multiplication and both reciprocal calls run on the same board. -/
+theorem mountedResidentOperandsAt {k n : Nat} (hk : 0<k) (Hk : 1<k)
+    (number : Fin n ≃ ToomFixedScheduleAddr k (ResidentPackedLane k))
+    (x y seed div : List Bool) (w o p : Nat) (xs : List Nat) (tail : List Bool)
+    (Right : y.length≤x.length)
+    (Slots : flatBaseMixedProduct x y=packFixedBlocks w xs++tail)
+    (RawValue : represented id (flatBaseMixedProduct x y)=represented id (packFixedBlocks w xs))
+    (Bound : ∀ i ∈ xs, i<2^w) (First : seed.length≤(2*w)*xs.length)
+    (Trial : div.length≤xs.length*w) (Small : o+1≤w) (Prime : 1<p) (Output : p≤2^o)
+    (Divisor : represented id div=p) (Seed : ReciprocalCertificate p w (represented id seed)) :
+    let source := (residentOperandStartAt k) (residentOperandFields x y seed div w xs.length o)
+    let start := ResidentPacket.convolution (toomFixedProductAmbient hk (residentPrimary k) number source)
+    let bits := packFixedBlocks o (xs.map (·%p))
+    ∃ (out : FlatAttachedRadixState k (ResidentPackedLane k)),
+      let ready := toomFixedBatchAmbient hk number (.correction (.ready out))
+      ChargedSegment (residentPacketTick hk Hk number (residentPrimary k) (residentSpreadPorts k) (residentBatchWires k))
+        start (.reciprocal ready) bits ((residentOperandBudgetAt k) x.length y.length seed.length div.length w xs.length o) ∧
+      toomFixedBatchOutput (residentCorrectionPorts k) number ready=
+        some (fun v => toomStandardBitTape (wordBitMount ⟨[],bits⟩ v)) ∧
+      WordBitView (out.bank ((residentLane k) 14)) ⟨[],bits⟩ := by
+  intro source start bits
+  let ruler := List.replicate w false
+  let ow := List.replicate o false
+  let raw := flatBaseMixedProduct x y
+  let wide := packFixedBlocks (2*ruler.length) xs
+  have First : seed.length≤wide.length := by simpa only [wide,ruler,List.length_replicate,packFixedBlocksLength] using First
+  have Trial : div.length≤xs.length*ruler.length := by simpa only [ruler,List.length_replicate] using Trial
+  have Small : ow.length+1≤ruler.length := by simpa only [ow,ruler,List.length_replicate] using Small
+  have Output : p≤2^ow.length := by simpa only [ow,List.length_replicate] using Output
+  have Seed : ReciprocalCertificate p ruler.length (represented id seed) := by
+    simpa only [ruler,List.length_replicate] using Seed
+  have I : ToomAmbientRootInput (residentPrimary k) source x y :=
+    ⟨rfl,wordBitMount_view _,wordBitMount_view _,wordBitMount_view _,fun _ => wordBitMount_view _,
+      continuationBitMount_view _ _,continuationBitMount_view _ _⟩
+  obtain ⟨product,F⟩ := mountedToomFullAmbientMeteredRoot hk Hk I Right
+  have Keep (j : Fin 17) (A : j≠15) (B : j≠16) (C : j≠3) :
+      product.bank ((residentLane k) j)=source.bank ((residentLane k) j) := by
+    apply F.other
+    intro i E
+    rcases i with ⟨i⟩|i
+    · have J := Sum.inl.inj E
+      fin_cases i
+      · exact A J
+      · exact B J
+      · exact C J
+    · cases E
+  have R : WordBitView (product.bank ((residentSpreadPorts k) 0)) ⟨[],raw⟩ := F.product
+  have Ru : WordBitView (product.bank ((residentSpreadPorts k) 1)) ⟨[],ruler⟩ :=
+    (Keep 4 (by decide) (by decide) (by decide)).symm ▸ wordBitMount_view _
+  have Wi : WordBitView (product.bank ((residentSpreadPorts k) 2)) ⟨[],[]⟩ :=
+    (Keep 0 (by decide) (by decide) (by decide)).symm ▸ wordBitMount_view _
+  have Ma : WordBitView (product.bank ((residentSpreadPorts k) 3)) ⟨[],List.replicate xs.length true⟩ :=
+    (Keep 6 (by decide) (by decide) (by decide)).symm ▸ wordBitMount_view _
+  obtain ⟨ticks,bank,L,S,Q,View,R₀,Ru₀,Wi₀,Ma₀,Parked⟩ :=
+    mountedSpreadProductSlots number (residentSpreadPorts k) (residentPrimary k) (residentLayout k) product raw ruler xs.length rfl F.port R Ru Wi Ma
+  have P₁ := mountedResidentConvolution hk Hk number (residentPrimary k) (residentSpreadPorts k) (residentBatchWires k) F.physical
+    (by rw [F.port]; rfl)
+  let after := execute (spreadProductFixedTick number (residentSpreadPorts k)) ticks (spreadProductStart number product)
+  have P₂ := residentSpreadAdmission hk Hk number (residentPrimary k) (residentSpreadPorts k) (residentBatchWires k)
+    product bank ticks after.1 (Prod.ext rfl Q) S View Parked
+  let correctionStart := residentAfterSpread (residentSpreadPorts k) (residentLayout k) product bank
+  have H (i : Fin 4) : correctionStart.bank ((residentSpreadPorts k) i)=bank i :=
+    residentAfterSpread_here (residentSpreadPorts k) (residentLayout k) product bank i
+  have BlankOrdinary (j : Fin 17) (A : j≠15) (B : j≠16) (C : j≠3) (D : j≠4) (E : j≠0) (F : j≠6) :
+      correctionStart.bank ((residentLane k) j)=source.bank ((residentLane k) j) := by
+    rw [residentAfterSpread_away (residentSpreadPorts k) (residentLayout k) product bank _ ?_,Keep j A B C]
+    intro i J
+    fin_cases i
+    · exact C (Sum.inl.inj J)
+    · exact D (Sum.inl.inj J)
+    · exact E (Sum.inl.inj J)
+    · exact F (Sum.inl.inj J)
+  have Loan (j : Fin (toomRoleLoanCount k)) : WordBitView (correctionStart.bank (.inr j)) ⟨[],[]⟩ := by
+    rw [residentAfterSpread_away (residentSpreadPorts k) (residentLayout k) product bank _ (by intro i E; fin_cases i <;> cases E)]
+    exact F.loans j
+  have V (z : Nat) (Z : z ∈ xs) : z<2^ruler.length := by simpa only [ruler,List.length_replicate] using Bound z Z
+  have E : spreadProductWords ruler.length xs.length raw=wide := by
+    change spreadProductWords ruler.length xs.length (flatBaseMixedProduct x y)=packFixedBlocks (2*ruler.length) xs
+    rw [Slots]
+    simpa only [ruler,List.length_replicate] using spreadProductWords_packed w xs tail Bound
+  rw [E] at Wi₀
+  have C : ToomAmbientRootInput (residentFirst k) correctionStart wide seed := by
+    refine ⟨rfl,(H 2).symm ▸ Wi₀,?_,?_,Loan,?_,F.depth⟩
+    · exact (BlankOrdinary 1 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).symm ▸
+        wordBitMount_view _
+    · exact (BlankOrdinary 2 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).symm ▸
+        wordBitMount_view _
+    · exact F.stack
+  have blank (j : Fin 17) (A : correctionStart.bank ((residentLane k) j)=source.bank ((residentLane k) j))
+      (D : source.bank ((residentLane k) j)=wordBitMount ⟨[],[]⟩) :
+      WordBitView (correctionStart.bank ((residentLane k) j)) ⟨[],[]⟩ := (A.trans D).symm ▸ wordBitMount_view _
+  have Qb : WordBitView (correctionStart.bank ((residentHighPorts k) 2)) ⟨[],[]⟩ :=
+    blank 5 (BlankOrdinary 5 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)) rfl
+  have Db : WordBitView (correctionStart.bank ((residentTrialPorts k) 1)) ⟨[],div⟩ :=
+    (BlankOrdinary 7 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).symm ▸ wordBitMount_view _
+  have Tb : WordBitView (correctionStart.bank ((residentTrialPorts k) 2)) ⟨[],[]⟩ :=
+    blank 8 (BlankOrdinary 8 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)) rfl
+  obtain ⟨firstOut,highOut,trialIn,arith,T⟩ :=
+    mountedReciprocalBatchToomProducts hk Hk (residentBatchWires k).products xs.length C rfl First Trial
+      ((H 1).symm ▸ Ru₀) Qb ((H 3).symm ▸ Ma₀) Db Tb
+  have B (j : Fin 10) (J : 5≤j.val) : WordBitView (correctionStart.bank ((residentCorrectionPorts k) j)) ⟨[],[]⟩ := by
+    fin_cases j <;> try contradiction
+    · exact blank 10 (BlankOrdinary 10 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)) rfl
+    · exact blank 11 (BlankOrdinary 11 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)) rfl
+    · exact blank 12 (BlankOrdinary 12 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)) rfl
+    · exact blank 13 (BlankOrdinary 13 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)) rfl
+    · exact blank 14 (BlankOrdinary 14 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)) rfl
+  have Ou : WordBitView (correctionStart.bank ((residentCorrectionPorts k) 3)) ⟨[],ow⟩ :=
+    (BlankOrdinary 9 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).symm ▸ wordBitMount_view _
+  have RawValue' : represented id raw=represented id (packFixedBlocks ruler.length xs) := by
+    simpa only [raw,ruler,List.length_replicate] using RawValue
+  obtain ⟨ready,stop,out,U⟩ :=
+    mountedReciprocalBatchToomCorrection hk Hk (residentBatchWires k) xs (p:=p)
+      (recip:=seed) (div:=div) (ruler:=ruler) (ow:=ow) (raw:=raw) (past:=[]) T V RawValue' Small Prime Output Divisor Seed
+      ((H 0).symm ▸ R₀) Ou (fun j J _ => B j J) (B 9 (by decide))
+  have P₃ := residentReciprocalRun hk Hk number (residentPrimary k) (residentSpreadPorts k) (residentBatchWires k) U.physical
+  have Ebits : packFixedBlocks ow.length (xs.map (·%p))=bits := by
+    simp only [ow,List.length_replicate,bits]
+  rw [Ebits] at P₃
+  obtain ⟨steps,Clock,Run⟩ := (P₁.join P₂).join P₃
+  have Out : WordBitView (out.bank ((residentCorrectionPorts k) 9)) ⟨[],bits⟩ := Ebits ▸ U.egress.output
+  refine ⟨out,⟨steps,?_,Run⟩,?_,Out⟩
+  · have K : ticks≤xs.length*(7*w+8)+8 := by simpa only [ruler,List.length_replicate] using L
+    change steps≤(toomFullAmbientRootPhysicalBudget k x.length y.length+1)+(ticks+1)+
+      reciprocalBatchToomCorrectionBudget k wide.length seed.length xs.length ruler.length div.length 0 bits.length at Clock
+    simp only [wide,ruler,List.length_replicate,bits,packFixedBlocksLength,List.length_map] at Clock
+    unfold residentOperandBudgetAt
+    exact Clock.trans (Nat.add_le_add_right (Nat.add_le_add_left (Nat.succ_le_succ K) _) _)
+  · rw [toomFixedBatchOutput_ready]
+    exact congrArg some (funext fun v => toomStandardWordTape_eq Out v)
 
 set_option maxRecDepth 10000 in
 set_option maxHeartbeats 1300000 in
@@ -163,116 +359,9 @@ theorem mountedResidentOperands {n : Nat}
       toomFixedBatchOutput f7CorrectionPorts number ready=
         some (fun v => toomStandardBitTape (wordBitMount ⟨[],bits⟩ v)) ∧
       WordBitView (out.bank (f7Lane 14)) ⟨[],bits⟩ := by
-  intro hk Hk source start bits
-  let ruler := List.replicate w false
-  let ow := List.replicate o false
-  let raw := flatBaseMixedProduct x y
-  let wide := packFixedBlocks (2*ruler.length) xs
-  have First : seed.length≤wide.length := by simpa only [wide,ruler,List.length_replicate,packFixedBlocksLength] using First
-  have Trial : div.length≤xs.length*ruler.length := by simpa only [ruler,List.length_replicate] using Trial
-  have Small : ow.length+1≤ruler.length := by simpa only [ow,ruler,List.length_replicate] using Small
-  have Output : p≤2^ow.length := by simpa only [ow,List.length_replicate] using Output
-  have Seed : ReciprocalCertificate p ruler.length (represented id seed) := by
-    simpa only [ruler,List.length_replicate] using Seed
-  have I : ToomAmbientRootInput f7Primary source x y :=
-    ⟨rfl,wordBitMount_view _,wordBitMount_view _,wordBitMount_view _,fun _ => wordBitMount_view _,
-      continuationBitMount_view _ _,continuationBitMount_view _ _⟩
-  obtain ⟨product,F⟩ := mountedToomFullAmbientMeteredRoot hk Hk I Right
-  have Keep (j : Fin 17) (A : j≠15) (B : j≠16) (C : j≠3) :
-      product.bank (f7Lane j)=source.bank (f7Lane j) := by
-    apply F.other
-    intro i E
-    rcases i with ⟨i⟩|i
-    · have J := Sum.inl.inj E
-      fin_cases i
-      · exact A J
-      · exact B J
-      · exact C J
-    · cases E
-  have R : WordBitView (product.bank (f7ResidentPorts 0)) ⟨[],raw⟩ := F.product
-  have Ru : WordBitView (product.bank (f7ResidentPorts 1)) ⟨[],ruler⟩ :=
-    (Keep 4 (by decide) (by decide) (by decide)).symm ▸ wordBitMount_view _
-  have Wi : WordBitView (product.bank (f7ResidentPorts 2)) ⟨[],[]⟩ :=
-    (Keep 0 (by decide) (by decide) (by decide)).symm ▸ wordBitMount_view _
-  have Ma : WordBitView (product.bank (f7ResidentPorts 3)) ⟨[],List.replicate xs.length true⟩ :=
-    (Keep 6 (by decide) (by decide) (by decide)).symm ▸ wordBitMount_view _
-  obtain ⟨ticks,bank,L,S,Q,View,R₀,Ru₀,Wi₀,Ma₀,Parked⟩ :=
-    mountedSpreadProductSlots number f7ResidentPorts f7Primary f7Layout product raw ruler xs.length rfl F.port R Ru Wi Ma
-  have P₁ := mountedResidentConvolution hk Hk number f7Primary f7ResidentPorts f7BatchWires F.physical
-    (by rw [F.port]; rfl)
-  let after := execute (spreadProductFixedTick number f7ResidentPorts) ticks (spreadProductStart number product)
-  have P₂ := residentSpreadAdmission hk Hk number f7Primary f7ResidentPorts f7BatchWires
-    product bank ticks after.1 (Prod.ext rfl Q) S View Parked
-  let correctionStart := residentAfterSpread f7ResidentPorts f7Layout product bank
-  have H (i : Fin 4) : correctionStart.bank (f7ResidentPorts i)=bank i :=
-    residentAfterSpread_here f7ResidentPorts f7Layout product bank i
-  have BlankOrdinary (j : Fin 17) (A : j≠15) (B : j≠16) (C : j≠3) (D : j≠4) (E : j≠0) (F : j≠6) :
-      correctionStart.bank (f7Lane j)=source.bank (f7Lane j) := by
-    rw [residentAfterSpread_away f7ResidentPorts f7Layout product bank _ ?_,Keep j A B C]
-    intro i J
-    fin_cases i
-    · exact C (Sum.inl.inj J)
-    · exact D (Sum.inl.inj J)
-    · exact E (Sum.inl.inj J)
-    · exact F (Sum.inl.inj J)
-  have Loan (j : Fin (toomRoleLoanCount 2)) : WordBitView (correctionStart.bank (.inr j)) ⟨[],[]⟩ := by
-    rw [residentAfterSpread_away f7ResidentPorts f7Layout product bank _ (by intro i E; fin_cases i <;> cases E)]
-    exact F.loans j
-  have V (z : Nat) (Z : z ∈ xs) : z<2^ruler.length := by simpa only [ruler,List.length_replicate] using Bound z Z
-  have E : spreadProductWords ruler.length xs.length raw=wide := by
-    change spreadProductWords ruler.length xs.length (flatBaseMixedProduct x y)=packFixedBlocks (2*ruler.length) xs
-    rw [Slots]
-    simpa only [ruler,List.length_replicate] using spreadProductWords_packed w xs tail Bound
-  rw [E] at Wi₀
-  have C : ToomAmbientRootInput f7First correctionStart wide seed := by
-    refine ⟨rfl,(H 2).symm ▸ Wi₀,?_,?_,Loan,?_,F.depth⟩
-    · exact (BlankOrdinary 1 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).symm ▸
-        wordBitMount_view _
-    · exact (BlankOrdinary 2 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).symm ▸
-        wordBitMount_view _
-    · exact F.stack
-  have blank (j : Fin 17) (A : correctionStart.bank (f7Lane j)=source.bank (f7Lane j))
-      (D : source.bank (f7Lane j)=wordBitMount ⟨[],[]⟩) :
-      WordBitView (correctionStart.bank (f7Lane j)) ⟨[],[]⟩ := (A.trans D).symm ▸ wordBitMount_view _
-  have Qb : WordBitView (correctionStart.bank (f7HighPorts 2)) ⟨[],[]⟩ :=
-    blank 5 (BlankOrdinary 5 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)) rfl
-  have Db : WordBitView (correctionStart.bank (f7TrialPorts 1)) ⟨[],div⟩ :=
-    (BlankOrdinary 7 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).symm ▸ wordBitMount_view _
-  have Tb : WordBitView (correctionStart.bank (f7TrialPorts 2)) ⟨[],[]⟩ :=
-    blank 8 (BlankOrdinary 8 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)) rfl
-  obtain ⟨firstOut,highOut,trialIn,arith,T⟩ :=
-    mountedReciprocalBatchToomProducts hk Hk f7BatchWires.products xs.length C rfl First Trial
-      ((H 1).symm ▸ Ru₀) Qb ((H 3).symm ▸ Ma₀) Db Tb
-  have B (j : Fin 10) (J : 5≤j.val) : WordBitView (correctionStart.bank (f7CorrectionPorts j)) ⟨[],[]⟩ := by
-    fin_cases j <;> try contradiction
-    · exact blank 10 (BlankOrdinary 10 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)) rfl
-    · exact blank 11 (BlankOrdinary 11 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)) rfl
-    · exact blank 12 (BlankOrdinary 12 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)) rfl
-    · exact blank 13 (BlankOrdinary 13 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)) rfl
-    · exact blank 14 (BlankOrdinary 14 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)) rfl
-  have Ou : WordBitView (correctionStart.bank (f7CorrectionPorts 3)) ⟨[],ow⟩ :=
-    (BlankOrdinary 9 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)).symm ▸ wordBitMount_view _
-  have RawValue' : represented id raw=represented id (packFixedBlocks ruler.length xs) := by
-    simpa only [raw,ruler,List.length_replicate] using RawValue
-  obtain ⟨ready,stop,out,U⟩ :=
-    mountedReciprocalBatchToomCorrection hk Hk f7BatchWires xs (p:=p)
-      (recip:=seed) (div:=div) (ruler:=ruler) (ow:=ow) (raw:=raw) (past:=[]) T V RawValue' Small Prime Output Divisor Seed
-      ((H 0).symm ▸ R₀) Ou (fun j J _ => B j J) (B 9 (by decide))
-  have P₃ := residentReciprocalRun hk Hk number f7Primary f7ResidentPorts f7BatchWires U.physical
-  have Ebits : packFixedBlocks ow.length (xs.map (·%p))=bits := by
-    simp only [ow,List.length_replicate,bits]
-  rw [Ebits] at P₃
-  obtain ⟨steps,Clock,Run⟩ := (P₁.join P₂).join P₃
-  have Out : WordBitView (out.bank (f7CorrectionPorts 9)) ⟨[],bits⟩ := Ebits ▸ U.egress.output
-  refine ⟨out,⟨steps,?_,Run⟩,?_,Out⟩
-  · have K : ticks≤xs.length*(7*w+8)+8 := by simpa only [ruler,List.length_replicate] using L
-    change steps≤(toomFullAmbientRootPhysicalBudget 2 x.length y.length+1)+(ticks+1)+
-      reciprocalBatchToomCorrectionBudget 2 wide.length seed.length xs.length ruler.length div.length 0 bits.length at Clock
-    simp only [wide,ruler,List.length_replicate,bits,packFixedBlocksLength,List.length_map] at Clock
-    unfold residentOperandBudget
-    exact Clock.trans (Nat.add_le_add_right (Nat.add_le_add_left (Nat.succ_le_succ K) _) _)
-  · rw [toomFixedBatchOutput_ready]
-    exact congrArg some (funext fun v => toomStandardWordTape_eq Out v)
+  intro hk Hk
+  exact mountedResidentOperandsAt hk Hk number x y seed div w o p xs tail Right Slots RawValue
+    Bound First Trial Small Prime Output Divisor Seed
 
 set_option maxRecDepth 10000 in
 set_option maxHeartbeats 1300000 in
@@ -302,8 +391,7 @@ theorem actual_f7_resident_spread_correction {n : Nat}
   exact ⟨out,Run,Port,View,by decide⟩
 
 private def f7ResidentNumber : Fin 660 ≃ ToomFixedScheduleAddr 2 F7ResidentLane :=
-  let lanes : F7ResidentLane ≃ Fin (17+toomRoleLoanCount 2) := finSumFinEquiv
-  toomFixedScheduleNumber (k:=2) lanes
+  residentPackedNumber 2
 
 private def f7ResidentLoadLane : Fin 7 ↪ Fin 17 :=
   ⟨![15,16,1,7,4,6,9],by

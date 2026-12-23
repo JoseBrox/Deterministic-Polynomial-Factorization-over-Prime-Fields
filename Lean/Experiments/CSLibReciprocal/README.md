@@ -315,6 +315,21 @@ once, not rerun by this bound. Equivalently, for fixed codec the cap is
 near-linear bound at arbitrary fixed Toom arity or a factoring tariff,
 and does not construct or validate the supplied seed/divisor fields.
 
+`mountedResidentOperandsAt` uses that same resident arithmetic and
+numbered-tape dispatcher at each fixed chosen arity `k ≥ 2`. The
+seventeen external word lanes keep their indices; a single shared
+Toom loan pool, original continuation tracks and unary depth track
+are numbered by `residentPackedNumber k`. The proof checks the real
+alias/disjointness and blank-loan contracts, runs the original three
+metered multiplications and spread/correction on that bank, and
+returns the rewound original residue pair. Its paid
+`residentOperandBudgetAt` uses the existing root and correction
+envelopes at `k`, with the same supplied seed/divisor conditions.
+The prior arity-two proof now specializes this one. This statement
+starts with mounted packed operands. It does not yet generalize the
+nine-field dense serial driver, give a new binary compiler tariff,
+or implement factoring.
+
 ## Independent check
 
 Use an isolated checkout of

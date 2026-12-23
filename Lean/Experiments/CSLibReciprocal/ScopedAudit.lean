@@ -220,3 +220,9 @@ import CSLibDenseOperandPack
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentDenseSourceClock_le_bucket
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentDenseTwoTapeCoefficient
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentDenseRawClock_le_bucket
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ResidentPackedLane
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentPackedTapeCount
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentPackedNumber
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentOperandBudgetAt
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedResidentOperandsAt
