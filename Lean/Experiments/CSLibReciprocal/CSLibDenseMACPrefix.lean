@@ -5172,4 +5172,88 @@ theorem mountedDenseMACWidthPair {N : Nat}
     · exact U
     · exact U
 
+private abbrev macDenseInvokeLeft :=
+  mac_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentDenseLeft
+private abbrev macDenseInvokeRight :=
+  mac_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentDenseRight
+
+private def macWidthDone : DenseMACUnframePhase → Bool
+  | .ready => true
+  | _ => false
+
+def denseMACWidthInvoke {Q : Type} (k : Nat) (width : ResidentTapeLanes 6 (residentDenseTapeCount k))
+    (M : FixedBitMultitape Q (residentDenseTapeCount k)) (enter : Q) :
+    FixedBitMultitape (DenseMACUnframePhase ⊕ DenseInvokePhase Q) (residentDenseTapeCount k) :=
+  let P := denseInvokeMultitape (residentDenseNumber k) (macDenseInvokeLeft k) (macDenseInvokeRight k) M enter
+  macPaidThen (residentTapeMachine width denseMACWidthPair) P macWidthDone (.pack (.left .choose))
+
+set_option maxRecDepth 10000 in
+/-- Derive the two shared packer rulers from the actual resident modulus,
+then enter the original computation controller on the same board. The
+raw operands must already be mounted on their own literal pairs. Neither
+the modulus nor those operands are supplied a second time on entry. -/
+theorem mountedDenseMACWidthInvoke {Q : Type} (k : Nat)
+    (width : ResidentTapeLanes 6 (residentDenseTapeCount k))
+    (M : FixedBitMultitape Q (residentDenseTapeCount k)) (enter : Q)
+    (bank : Fin (residentDenseTapeCount k) → Tape Bool) (modulus : List Bool)
+    (xs ys : List (List Bool))
+    (On : ∀ v, bank (width.address (seedPort 0 v)) = seedPlace ⟨[],modulus⟩ v)
+    (Blank : ∀ i : Fin 3, i≠0 → ∀ v, bank (width.address (seedPort i v))=seedPlace ⟨[],[]⟩ v)
+    (RulerW : ∀ v, width.address (seedPort 1 v)=denseLivePairAddr k 1 v)
+    (RulerP : ∀ v, width.address (seedPort 2 v)=denseLivePairAddr k 3 v)
+    (Park : ∀ i : Fin 6, i≠1 → i≠3 → ∀ v, width.select (denseLivePairAddr k i v)=none)
+    (Inputs : ∀ i : Fin 6, i≠1 → i≠3 → ∀ v, bank (denseLivePairAddr k i v) =
+      seedPlace ⟨[],denseLivePairWord xs ys [] [] i⟩ v)
+    (ShapeX : ∀ bits ∈ xs, bits.length=modulus.length)
+    (ShapeY : ∀ bits ∈ ys, bits.length=modulus.length) (Pos : 0<modulus.length) :
+    let n := modulus.length
+    let W := denseMACWidthInvoke k width M enter
+    let number := residentDenseNumber k
+    ∃ (j : ℕ) (out : Fin (residentDenseTapeCount k) → Tape Bool),
+      j≤2*(n+1)+1+(residentDensePackingBudget n n xs.length ys.length+1) ∧
+      W.run j (.inl .copy,bank)=(.inr (.compute enter),out) ∧
+      (∀ v, out (number.symm (.inl (.inl 15,v)))=prepackedWordTape [] (radixPadded n xs) v) ∧
+      (∀ v, out (number.symm (.inl (.inl 16,v)))=prepackedWordTape [] (radixPadded n ys) v) ∧
+      ∀ a, width.select (number.symm a)=none → spreadParked (macDenseInvokeLeft k) a →
+        spreadParked (macDenseInvokeRight k) a → out (number.symm a)=bank (number.symm a) := by
+  let n := modulus.length
+  let ticks := 2*(n+1)
+  let bits := List.replicate n false
+  let L := residentTapeMachine width denseMACWidthPair
+  let P := denseInvokeMultitape (residentDenseNumber k) (macDenseInvokeLeft k) (macDenseInvokeRight k) M enter
+  let W := denseMACWidthInvoke k width M enter
+  let z := L.run ticks (.copy,bank)
+  obtain ⟨tag,hStop,_,hRulers,hKeep⟩ := mountedDenseMACWidthPair width bank modulus On Blank
+  have E : macWidthDone z.1=true := by
+    change z.1=.ready at tag
+    rw [tag]
+    rfl
+  obtain ⟨j,hj,hRun⟩ := macPaidThen_first L P macWidthDone (.pack (.left .choose)) (.copy,bank) z ticks rfl hStop E
+  have Ready : DenseLivePairInput k z.2 xs ys bits bits := by
+    intro i v
+    by_cases h₁ : i=1
+    · subst i
+      change z.2 (denseLivePairAddr k 1 v) = seedPlace ⟨[],bits⟩ v
+      rw [←RulerW]
+      exact hRulers 1 (by decide) v
+    · by_cases h₃ : i=3
+      · subst i
+        change z.2 (denseLivePairAddr k 3 v) = seedPlace ⟨[],bits⟩ v
+        rw [←RulerP]
+        exact hRulers 2 (by decide) v
+      · have Same : denseLivePairWord xs ys [] [] i=denseLivePairWord xs ys bits bits i := by
+          fin_cases i <;> first | rfl | exact False.elim (h₁ rfl) | exact False.elim (h₃ rfl)
+        exact (hKeep _ (Park i h₁ h₃ v)).trans (by rw [←Same]; exact Inputs i h₁ h₃ v)
+  have Lw : bits.length=n := List.length_replicate
+  obtain ⟨i,out,hi,hPack,hX,hY,_,_,hPark⟩ := mountedLiveDenseInvokeAt k M enter z.2 xs ys bits bits Ready
+    (by simpa only [Lw] using ShapeX) (by simpa only [Lw] using ShapeY) (by simpa only [Lw] using Pos)
+  rw [Lw] at hi hX hY
+  refine ⟨j+i,out,by dsimp [ticks,n] at *; omega,?_,hX,hY,?_⟩
+  · have H := macPaidThen_last L P macWidthDone (.pack (.left .choose)) i (.pack (.left .choose),z.2)
+    rw [hPack] at H
+    exact (FixedBitMultitape.run_add W j i (.inl .copy,bank)).trans
+      ((congrArg (W.run i) hRun).trans H)
+  · intro a h₀ h₁ h₂
+    exact (hPark a h₁ h₂).trans (hKeep _ h₀)
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter

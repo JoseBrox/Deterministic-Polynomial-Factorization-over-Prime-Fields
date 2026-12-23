@@ -373,3 +373,11 @@ import CSLibDenseMACPrefix
 
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseMACWidthPair
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseMACWidthPair
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.DenseLivePairInput
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedLiveDensePairAt
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedLiveDenseInvokeAt
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseMACWidthInvoke
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseMACWidthInvoke
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseLivePairAddr
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseLivePairWord

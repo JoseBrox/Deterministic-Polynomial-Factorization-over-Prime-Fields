@@ -600,6 +600,83 @@ left-to-right route transition. -/
 def residentDensePackingBudget (w pad nx ny : Nat) : Nat :=
   densePackClock w pad nx+1+densePackClock w pad ny
 
+/-- Static address of a packed-input preparation lane. -/
+def denseLivePairAddr (k : Nat) (i : Fin 6) (v : Bool) : Fin (residentDenseTapeCount k) :=
+  (residentDenseNumber k).symm (.inl (.inl ((![17,19,15,20,18,16] : Fin 6 → Fin 21) i),v))
+
+def denseLivePairWord (xs ys : List (List Bool)) (w p : List Bool) (i : Fin 6) : List Bool :=
+  (![xs.flatten,w,[],p,ys.flatten,[]] : Fin 6 → List Bool) i
+
+/-- The six word pairs read or written by the dense packer. All
+other lanes can already hold live arithmetic or caller data. -/
+def DenseLivePairInput (k : Nat) (bank : Fin (residentDenseTapeCount k) → Tape Bool)
+    (xs ys : List (List Bool)) (w p : List Bool) : Prop :=
+  ∀ (i : Fin 6) v, bank (denseLivePairAddr k i v) =
+    toomStandardBitTape (wordBitMount ⟨[],denseLivePairWord xs ys w p i⟩ v)
+
+set_option maxRecDepth 10000 in
+/-- Pack two live raw streams without resetting the bank. The two
+rulers are shared by the sequential passes, which leave every other
+parked physical pair in place. -/
+theorem mountedLiveDensePairAt (k : Nat) (bank : Fin (residentDenseTapeCount k) → Tape Bool)
+    (xs ys : List (List Bool)) (w p : List Bool) (bankIn : DenseLivePairInput k bank xs ys w p)
+    (ShapeX : ∀ bits ∈ xs, bits.length=w.length) (ShapeY : ∀ bits ∈ ys, bits.length=w.length)
+    (Pos : 0<w.length) :
+    ∃ (out : Fin (residentDenseTapeCount k) → Tape Bool) (x y : BaseBitPair),
+      ChargedSegment (densePairTick (residentDenseNumber k) (residentDenseLeft k) (residentDenseRight k))
+        (.left .choose,bank) (.right .ready,out) []
+        (residentDensePackingBudget w.length p.length xs.length ys.length) ∧
+      (∀ v, out ((residentDenseNumber k).symm (.inl (.inl 15,v)))=toomStandardBitTape (x v)) ∧
+      (∀ v, out ((residentDenseNumber k).symm (.inl (.inl 16,v)))=toomStandardBitTape (y v)) ∧
+      WordBitView x ⟨[],radixPadded p.length xs⟩ ∧ WordBitView y ⟨[],radixPadded p.length ys⟩ ∧
+      (∀ a, spreadParked (residentDenseLeft k) a → spreadParked (residentDenseRight k) a →
+        out ((residentDenseNumber k).symm a)=bank ((residentDenseNumber k).symm a)) ∧
+      (∀ v, out ((residentDenseNumber k).symm (.inl (.inl 19,v)))=prepackedWordTape [] w v) ∧
+      (∀ v, out ((residentDenseNumber k).symm (.inl (.inl 20,v)))=prepackedWordTape [] p v) := by
+  let l := densePackClock w.length p.length xs.length
+  let rtime := densePackClock w.length p.length ys.length
+  let s : Fin 4 → BaseBitPair :=
+    ![wordBitMount ⟨[],xs.flatten⟩,wordBitMount ⟨[],w⟩,wordBitMount ⟨[],[]⟩,wordBitMount ⟨[],p⟩]
+  have Left (i : Fin 4) (v : Bool) :
+      bank ((residentDenseNumber k).symm (.inl ((residentDenseLeft k) i,v)))=toomStandardBitTape (s i v) := by
+    fin_cases i
+    · exact bankIn 0 v
+    · exact bankIn 1 v
+    · exact bankIn 2 v
+    · exact bankIn 3 v
+  obtain ⟨a,AP,AQ,A,_,AW,AX,AD,KA⟩ :=
+    mountedDenseOperandPack (residentDenseNumber k) (residentDenseLeft k) bank s
+      xs w p Left ShapeX Pos (wordBitMount_view _) (wordBitMount_view _) (wordBitMount_view _) (wordBitMount_view _)
+  let mid := (execute (densePackFixedTick (residentDenseNumber k) (residentDenseLeft k)) l (.choose,bank)).1.2
+  have LA : execute (densePackFixedTick (residentDenseNumber k) (residentDenseLeft k)) l (.choose,bank)=((.ready,mid),[]) :=
+    Prod.ext (Prod.ext AP rfl) AQ
+  let r : Fin 4 → BaseBitPair := ![wordBitMount ⟨[],ys.flatten⟩,a 1,wordBitMount ⟨[],[]⟩,a 3]
+  have Mount (i : Fin 4) (v : Bool) :
+      mid ((residentDenseNumber k).symm (.inl ((residentDenseRight k) i,v)))=toomStandardBitTape (r i v) := by
+    fin_cases i
+    · exact (KA (.inl (.inl 18,v)) (by intro j; fin_cases j <;> intro H <;> have E := Sum.inl.inj H <;> revert E <;> decide)).trans (bankIn 4 v)
+    · exact A 1 v
+    · exact (KA (.inl (.inl 16,v)) (by intro j; fin_cases j <;> intro H <;> have E := Sum.inl.inj H <;> revert E <;> decide)).trans (bankIn 5 v)
+    · exact A 3 v
+  obtain ⟨b,BP,BQ,B,_,BW,BY,BD,KB⟩ := mountedDenseOperandPack (residentDenseNumber k) (residentDenseRight k) mid r
+    ys w p Mount ShapeY Pos (wordBitMount_view _)
+    AW (wordBitMount_view _) AD
+  let out := (execute (densePackFixedTick (residentDenseNumber k) (residentDenseRight k)) rtime (.choose,mid)).1.2
+  have LB : execute (densePackFixedTick (residentDenseNumber k) (residentDenseRight k)) rtime (.choose,mid)=((.ready,out),[]) :=
+    Prod.ext (Prod.ext BP rfl) BQ
+  refine ⟨out,a 2,b 2,mountedDensePairRoute (residentDenseNumber k) (residentDenseLeft k) (residentDenseRight k) LA LB,?_,B 2,AX,BY,?_,?_,?_⟩
+  · intro v
+    exact (KB (.inl (.inl 15,v)) (by intro j; fin_cases j <;> intro H <;> have E := Sum.inl.inj H <;> revert E <;> decide)).trans (A 2 v)
+  · intro j JL JR
+    exact (KB j JR).trans (KA j JL)
+  · intro v
+    rw [prepackedWordTape_eq]
+    exact (B 1 v).trans (toomStandardWordTape_eq BW v)
+  · intro v
+    rw [prepackedWordTape_eq]
+    exact (B 3 v).trans (toomStandardWordTape_eq BD v)
+
+
 set_option maxRecDepth 10000 in
 /-- Both arbitrary dense streams use the same mounted rulers and live
 numbered tape bank. It never writes a parked physical pair or resets a
@@ -620,40 +697,15 @@ theorem mountedResidentDensePairAt (k : Nat) (xs ys : List (List Bool)) (w p see
       (∀ v, out ((residentDenseNumber k).symm (.inl (.inl 19,v)))=prepackedWordTape [] w v) ∧
       (∀ v, out ((residentDenseNumber k).symm (.inl (.inl 20,v)))=prepackedWordTape [] p v) := by
   intro payload
-  let bank := (denseFieldBankAt k) payload
-  let l := densePackClock w.length p.length xs.length
-  let rtime := densePackClock w.length p.length ys.length
-  obtain ⟨a,AP,AQ,A,_,AW,AX,AD,KA⟩ :=
-    mountedDenseOperandPack (residentDenseNumber k) (residentDenseLeft k) bank (fun i => (denseFieldPairAt k) payload ((residentDenseLeft k) i))
-      xs w p (fun i v => (denseFieldAddress k) payload ((residentDenseLeft k) i) v) ShapeX Pos (wordBitMount_view _) (wordBitMount_view _) (wordBitMount_view _) (wordBitMount_view _)
-  let mid := (execute (densePackFixedTick (residentDenseNumber k) (residentDenseLeft k)) l (.choose,bank)).1.2
-  have LA : execute (densePackFixedTick (residentDenseNumber k) (residentDenseLeft k)) l (.choose,bank)=((.ready,mid),[]) :=
-    Prod.ext (Prod.ext AP rfl) AQ
-  let r : Fin 4 → BaseBitPair := ![denseFieldPairAt k payload (.inl 18),a 1,denseFieldPairAt k payload (.inl 16),a 3]
-  have Mount (i : Fin 4) (v : Bool) :
-      mid ((residentDenseNumber k).symm (.inl ((residentDenseRight k) i,v)))=toomStandardBitTape (r i v) := by
-    fin_cases i
-    · exact (KA (.inl (.inl 18,v)) (by intro j; fin_cases j <;> intro H <;> have E := Sum.inl.inj H <;> revert E <;> decide)).trans ((denseFieldAddress k) payload (.inl 18) v)
-    · exact A 1 v
-    · exact (KA (.inl (.inl 16,v)) (by intro j; fin_cases j <;> intro H <;> have E := Sum.inl.inj H <;> revert E <;> decide)).trans ((denseFieldAddress k) payload (.inl 16) v)
-    · exact A 3 v
-  obtain ⟨b,BP,BQ,B,_,BW,BY,BD,KB⟩ := mountedDenseOperandPack (residentDenseNumber k) (residentDenseRight k) mid r
-    ys w p Mount ShapeY Pos (wordBitMount_view _)
-    AW (wordBitMount_view _) AD
-  let out := (execute (densePackFixedTick (residentDenseNumber k) (residentDenseRight k)) rtime (.choose,mid)).1.2
-  have LB : execute (densePackFixedTick (residentDenseNumber k) (residentDenseRight k)) rtime (.choose,mid)=((.ready,out),[]) :=
-    Prod.ext (Prod.ext BP rfl) BQ
-  refine ⟨out,a 2,b 2,mountedDensePairRoute (residentDenseNumber k) (residentDenseLeft k) (residentDenseRight k) LA LB,?_,B 2,AX,BY,?_,?_,?_⟩
-  · intro v
-    exact (KB (.inl (.inl 15,v)) (by intro j; fin_cases j <;> intro H <;> have E := Sum.inl.inj H <;> revert E <;> decide)).trans (A 2 v)
-  · intro j JL JR
-    exact (KB j JR).trans (KA j JL)
-  · intro v
-    rw [prepackedWordTape_eq]
-    exact (B 1 v).trans (toomStandardWordTape_eq BW v)
-  · intro v
-    rw [prepackedWordTape_eq]
-    exact (B 3 v).trans (toomStandardWordTape_eq BD v)
+  apply mountedLiveDensePairAt k (denseFieldBankAt k payload) xs ys w p _ ShapeX ShapeY Pos
+  intro i v
+  fin_cases i
+  · exact denseFieldAddress k payload (.inl 17) v
+  · exact denseFieldAddress k payload (.inl 19) v
+  · exact denseFieldAddress k payload (.inl 15) v
+  · exact denseFieldAddress k payload (.inl 20) v
+  · exact denseFieldAddress k payload (.inl 18) v
+  · exact denseFieldAddress k payload (.inl 16) v
 
 
 set_option maxRecDepth 10000 in
@@ -1392,6 +1444,41 @@ theorem denseInvokeMultitape_run {k n : Nat} {Lane Q : Type} [DecidableEq Lane]
   induction ticks generalizing s with
   | zero => rfl
   | succ ticks IH => simp only [FixedBitMultitape.run,denseInvokeMultitape_advance,IH,execute.eq_2]
+
+set_option maxRecDepth 10000 in
+/-- Install the original computation control on the already live
+board, following the two charged packing passes and one stationary
+routing transition. This only certifies entry, not the execution of M. -/
+theorem mountedLiveDenseInvokeAt {Q : Type} (k : Nat)
+    (M : FixedBitMultitape Q (residentDenseTapeCount k)) (enter : Q)
+    (bank : Fin (residentDenseTapeCount k) → Tape Bool)
+    (xs ys : List (List Bool)) (w p : List Bool) (bankIn : DenseLivePairInput k bank xs ys w p)
+    (ShapeX : ∀ bits ∈ xs, bits.length=w.length) (ShapeY : ∀ bits ∈ ys, bits.length=w.length)
+    (Pos : 0<w.length) :
+    let number := residentDenseNumber k
+    let C := denseInvokeMultitape number (residentDenseLeft k) (residentDenseRight k) M enter
+    ∃ (i : ℕ) (out : Fin (residentDenseTapeCount k) → Tape Bool),
+      i ≤ residentDensePackingBudget w.length p.length xs.length ys.length+1 ∧
+      C.run i (.pack (.left .choose),bank)=(.compute enter,out) ∧
+      (∀ v, out (number.symm (.inl (.inl 15,v)))=prepackedWordTape [] (radixPadded p.length xs) v) ∧
+      (∀ v, out (number.symm (.inl (.inl 16,v)))=prepackedWordTape [] (radixPadded p.length ys) v) ∧
+      (∀ v, out (number.symm (.inl (.inl 19,v)))=prepackedWordTape [] w v) ∧
+      (∀ v, out (number.symm (.inl (.inl 20,v)))=prepackedWordTape [] p v) ∧
+      ∀ a, spreadParked (residentDenseLeft k) a → spreadParked (residentDenseRight k) a →
+        out (number.symm a)=bank (number.symm a) := by
+  let number := residentDenseNumber k
+  obtain ⟨out,x,y,packed,X,Y,VX,VY,K,W,P⟩ :=
+    mountedLiveDensePairAt k bank xs ys w p bankIn ShapeX ShapeY Pos
+  obtain ⟨i,B,R⟩ := mountedDenseInvoke number (residentDenseLeft k) (residentDenseRight k) M enter
+    bank out (residentDensePackingBudget w.length p.length xs.length ys.length) packed
+  refine ⟨i,out,B,?_,?_,?_,W,P,K⟩
+  · rw [denseInvokeMultitape_run,R]
+  · intro v
+    rw [prepackedWordTape_eq]
+    exact (X v).trans (toomStandardWordTape_eq VX v)
+  · intro v
+    rw [prepackedWordTape_eq]
+    exact (Y v).trans (toomStandardWordTape_eq VY v)
 
 private theorem residentTapeStop {Q : Type} {m n : Nat} (E : ResidentTapeLanes m n)
     (M : FixedBitMultitape Q m) (s : FixedBitMultitape.Config Q n)

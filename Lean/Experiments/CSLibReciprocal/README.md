@@ -686,6 +686,22 @@ This provides paid ruler preparation, not the subsequent packed
 multiplication.
 
 
+Both dense packing passes and the stationary computation-entry row
+now admit an already-live tape bank, not only the initial field-loading
+image. The carrier supplies exactly the two raw operands, the existing
+width and padding rulers, and two blank destinations on the designated
+physical pairs. The packed operands are written on that same bank;
+all unselected lanes keep their original values. The previous cold
+entry is the same theorem applied to its initial six word views.
+This reaches the supplied computation phase but does not execute it.
+
+The modulus-to-ruler controller can also precede that live entry gate.
+An independently charged routing row passes the actual ruler tapes to
+the existing packer without reloading either raw operand or either
+ruler. The computation phase is reached with the exact two packed
+words from that execution.
+
+
 ## Independent check
 
 Use an isolated checkout of
