@@ -1,3 +1,4 @@
+import FactorizationAlgebra.MountedToomFixedSchedule
 import FactorizationAlgebra.MountedToomFlatBaseSixPopBits
 import FactorizationAlgebra.MountedReciprocalBatchToomTrial
 import MountedToomFlatLastRightChildBitsSmoke
@@ -122,5 +123,55 @@ theorem actual_arity3_mounted_frame_head_resume :
   have D : out.depth=parent.depth := congrArg ToomBaseSixParentBoard.depth Q.board
   exact ⟨done,parent,p,out,C,Q.phase,(B _).symm ▸ Product,(B _).symm ▸ X,(B _).symm ▸ Y,
     Keep,L,Z.symm ▸ Older,D.symm ▸ Mark⟩
+
+private def arityThreePopNumber : Fin 1100 ≃ ToomFixedScheduleAddr 3 PopAmbientLane :=
+  let ordinary : PopAmbientLane ≃ Fin ((3+toomRoleLoanCount 3)+1) :=
+    (Equiv.sumCongr (finSumFinEquiv (m:=3) (n:=toomRoleLoanCount 3)) finOneEquiv.symm).trans finSumFinEquiv
+  toomFixedScheduleNumber (k:=3) ordinary
+
+/-- The actual width-31 child returns its 62 occupied product bits
+on the same bank. The older physical frame suffix and unary depth
+remain, next child operands are 6 and 5, and the next chooser has
+not yet executed. Every write and move is on the standard 1100
+tapes, from the literal original post-product depth probe. -/
+theorem actual_arity3_mounted_fixed_standard_return :
+    ∃ (done : ToomBaseSixState 3) (parent : ToomBaseSixParentBoard 3) (p : ToomPhysicalPorts 3),
+      let park := (popAmbientEntry done).bank
+      let start := toomFixedReturnEncode popAmbientWires arityThreePopNumber park (.depth false .probe)
+        done.layout ⟨done.bank,done.stack,done.depth⟩
+      let finish := toomFixedReturnEncode popAmbientWires arityThreePopNumber park
+        (.resume (.choose (nextStackSite site₀) parent.layout)) parent.layout
+        ⟨parent.bank,parent.stack,parent.depth⟩
+      ChargedSegment (toomFixedReturnTick popAmbientWires arityThreePopNumber) start finish []
+        (toomBaseSixParentPhysicalBudget parent.layout site₀ p+1) ∧
+      parent.bank (parent.layout (toomRolePoint site₀ 2))=done.bank (done.layout (.inl 2)) ∧
+      WordBitView (parent.bank (parent.layout (toomRolePoint site₀ 2))) ⟨[],canonicalBits 62 2⟩ ∧
+      WordBitView (parent.bank (parent.layout (toomRolePoint site₁ 0))) ⟨[],canonicalBits 31 6⟩ ∧
+      WordBitView (parent.bank (parent.layout (toomRolePoint site₁ 1))) ⟨[],canonicalBits 31 5⟩ ∧
+      ContinuationBitView (toomContinuationCodec 3) parent.stack [.data false] ∧
+      ContinuationBitView toomDepthBitCodec parent.depth [()] ∧
+      (∀ v, finish.tapes (arityThreePopNumber.symm (.inl (.inr (),v)))=
+        toomStandardBitTape (park (.inr ()) v)) ∧
+      (finish.tapes (arityThreePopNumber.symm (.inl (.inl (parent.layout (toomRolePoint site₀ 2)),false)))).head=true ∧
+      (finish.tapes (arityThreePopNumber.symm (.inl (.inl (parent.layout (toomRolePoint site₁ 0)),true)))).head=false ∧
+      (finish.tapes (arityThreePopNumber.symm (.inl (.inl (parent.layout (toomRolePoint site₁ 1)),true)))).head=true := by
+  obtain ⟨_,_,done,_,_,parent,p,_,_,_,_,_,_,P,_,Same,Product,_,_,X,Y,_,Older,Mark⟩ :=
+    sameBankArity3RealFirstBasePop31
+  let park := (popAmbientEntry done).bank
+  have Run := toomFixedSavedParentReturn popAmbientWires arityThreePopNumber park false P
+  let r : FlatResumeRails 3 := ⟨parent.bank,parent.stack,parent.depth⟩
+  let finish := toomFixedReturnEncode popAmbientWires arityThreePopNumber park
+    (.resume (.choose (nextStackSite site₀) parent.layout)) parent.layout r
+  have Head (j : ToomGlobalRole 3) (v : Bool) :
+      (finish.tapes (arityThreePopNumber.symm (.inl (.inl j,v)))).head=(parent.bank j v).current :=
+    congrFun (toomFixedScheduleReadEncode popAmbientWires arityThreePopNumber park
+      (.readback parent.layout .interpolate) r) (.inl (j,v))
+  have Park (v : Bool) : finish.tapes (arityThreePopNumber.symm (.inl (.inr (),v)))=
+      toomStandardBitTape (park (.inr ()) v) :=
+    toomFixedScheduleParkedTape popAmbientWires arityThreePopNumber park (.readback parent.layout .interpolate)
+      r (.inr ()) v rfl
+  exact ⟨done,parent,p,Run,Same,Product,X,Y,Older,Mark,Park,
+    (Head _ false).trans (Product.current false),(Head _ true).trans (X.current true),
+    (Head _ true).trans (Y.current true)⟩
 
 end ToomFlatBaseSixPopFixture

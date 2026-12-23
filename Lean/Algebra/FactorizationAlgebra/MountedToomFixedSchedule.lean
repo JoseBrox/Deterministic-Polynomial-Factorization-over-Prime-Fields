@@ -719,4 +719,563 @@ theorem toomFixedBackendExecute_eq {k n : Nat} {Lane : Type} (hk : 0<k) (H : 1<k
   | zero => rfl
   | succ m ih => simp only [execute.eq_2,toomFixedBackendPortTick_eq hk H,ih]
 
+abbrev ToomFixedPopControl (k : Nat) := WordFrameBitPhase (ToomRoleTag k) (toomRoleLoanCount k)
+
+/-- A finite return subset of the original ambient phase. The Boolean
+records base/nonleaf ownership of the original unary exit. -/
+inductive ToomFixedReturnControl (k : Nat) where
+  | depth (nonleaf : Bool) (p : ContinuationBitPhase Unit)
+  | pop (p : ToomFixedPopControl k)
+  | resume (p : FlatResumeControl k)
+
+private def toomFixedReturnControlOrigin {k : Nat} : ToomFixedReturnControl k → ToomAmbientRootPhase k
+  | .depth false p => .baseDepth p
+  | .depth true p => .egress (.probe p)
+  | .pop p => .basePop p
+  | .resume p => .child p
+
+private def toomFixedReturnControlOf {k : Nat} (nonleaf : Bool) :
+    ToomAmbientRootPhase k → ToomFixedReturnControl k
+  | .baseDepth p => .depth nonleaf p
+  | .egress (.probe p) => .depth true p
+  | .basePop p => .pop p
+  | .child p => .resume p
+  | _ => .depth nonleaf (.retained none)
+
+/-- Tagged restore control is finite at fixed arity. The depth
+marker and entire old stack prefix remain physical tape data. -/
+theorem toomFixedReturnReadFinite (k n : Nat) :
+    Finite (ToomFixedReturnControl k × ToomRoleLayout k × (Fin n → Bool)) := by
+  let code : ToomFixedReturnControl k →
+      (Bool × ContinuationBitPhase Unit) ⊕ (ToomFixedPopControl k ⊕ FlatResumeControl k)
+    | .depth b p => .inl (b,p)
+    | .pop p => .inr (.inl p)
+    | .resume p => .inr (.inr p)
+  let decode : ((Bool × ContinuationBitPhase Unit) ⊕ (ToomFixedPopControl k ⊕ FlatResumeControl k)) →
+      ToomFixedReturnControl k
+    | .inl (b,p) => .depth b p
+    | .inr (.inl p) => .pop p
+    | .inr (.inr p) => .resume p
+  have : Finite (ContinuationBitPhase Unit) := continuationBitPhase_finite Unit
+  have : Finite (ToomFixedPopControl k) :=
+    @wordFrameBitPhase_finite (ToomRoleTag k) (toomRoleTagFinite k) _
+  have : Finite (FlatResumeControl k) := flatResumeControlFinite k
+  have : Finite (ToomFixedReturnControl k) := Finite.of_injective code
+    ((show Function.LeftInverse decode code from fun p => by cases p <;> rfl).injective)
+  infer_instance
+
+structure ToomFixedReturnState (k n : Nat) where
+  phase : ToomFixedReturnControl k
+  layout : ToomRoleLayout k
+  tapes : Fin n → Turing.Tape Bool
+
+private structure ToomFixedReturnRow (k : Nat) where
+  next : ToomFixedReturnControl k
+  layout : ToomRoleLayout k
+  instruction : FlatResumeLane k → Option (Bool × ContinuationBitMove)
+
+private def toomFixedReturnResumeActive {k : Nat} : FlatResumeControl k → Bool
+  | .readTag _ | .attach _ _ => true
+  | _ => false
+
+private def toomFixedReturnRow {k : Nat} (a : ToomRoleLayout k) (read : FlatResumeLane k → Bool) :
+    ToomFixedReturnControl k → ToomFixedReturnRow k
+  | .depth nonleaf p =>
+    let g : ToomAmbientRootPhase k × _ := toomBaseReturnHeadPlan (read (.inr (.inr ()))) p
+    ⟨toomFixedReturnControlOf nonleaf g.1,a,fun | .inr (.inr _) => g.2 | _ => none⟩
+  | .pop p =>
+    let g := toomAmbientFrameHeadPlan a read p
+    ⟨toomFixedReturnControlOf false g.phase,g.layout,flatResumePortInstruction g.ports read⟩
+  | .resume p =>
+    if toomFixedReturnResumeActive p then
+      let g := flatResumePlan read p
+      let a' := match g.next with | .attach _ q | .choose _ q => q | _ => Equiv.refl _
+      ⟨.resume g.next,a',flatResumePortInstruction g read⟩
+    else ⟨.resume p,a,fun _ => none⟩
+
+/-- All operations use the existing unary, frame, and resume
+dictionaries. The standard instruction executor and address map
+are the same as those of the previous arithmetic and scheduler stages. -/
+def toomFixedReturnTick {k n : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (s : ToomFixedReturnState k n) :
+    ToomFixedReturnState k n × List Bool :=
+  let read := fun j => (s.tapes (number.symm (toomFixedScheduleWire b j))).head
+  let g := toomFixedReturnRow s.layout read s.phase
+  (⟨g.next,g.layout,toomFixedApplyRow number s.tapes
+    (fun j => (toomFixedScheduleRole b j).bind g.instruction)⟩,[])
+
+def toomFixedReturnEncode {k n : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (park : Lane → BaseBitPair)
+    (p : ToomFixedReturnControl k) (a : ToomRoleLayout k) (r : FlatResumeRails k) :
+    ToomFixedReturnState k n :=
+  ⟨p,a,(toomFixedScheduleEncode b number park (.readback a .interpolate) r).tapes⟩
+
+/-- Retype the actual completed backend probe on precisely the same
+tapes. Admission/pop is a subsequent paid row, not a free restore. -/
+def toomFixedBackendReturnPort {k n : Nat} (s : ToomFixedBackendState k n) : Option (ToomFixedReturnState k n) :=
+  match s.phase with
+  | .probe p => some ⟨.depth true p,s.layout,s.tapes⟩
+  | _ => none
+
+theorem toomFixedBackendReturnPort_eq {k n : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (park : Lane → BaseBitPair)
+    (p : ContinuationBitPhase Unit) (a : ToomRoleLayout k) (r : FlatResumeRails k) :
+    toomFixedBackendReturnPort (toomFixedBackendEncode b number park (.probe p) a r)=
+      some (toomFixedReturnEncode b number park (.depth true p) a r) := rfl
+
+private def toomReturnPhysicalLane {k : Nat} (r : FlatResumeRails k)
+    (act : FlatResumeLane k → Option (Bool × ContinuationBitMove)) (j : FlatResumeLane k) : ContinuationBitTape :=
+  match act j with
+  | none => flatResumeRail r j
+  | some (write,move) => continuationBitStep (flatResumeRail r j) write move
+
+private def toomReturnPhysicalRails {k : Nat} (r : FlatResumeRails k)
+    (act : FlatResumeLane k → Option (Bool × ContinuationBitMove)) : FlatResumeRails k :=
+  ⟨fun i v => toomReturnPhysicalLane r act (.inl (i,v)),fun i => toomReturnPhysicalLane r act (.inr (.inl i)),
+    fun i => toomReturnPhysicalLane r act (.inr (.inr i))⟩
+
+private theorem toomFixedReturnLane_eq {k : Nat} (r : FlatResumeRails k)
+    (op : FlatResumeLane k → Option (Bool × ContinuationBitMove)) (j : FlatResumeLane k) :
+    toomFixedScheduleApply (toomStandardBitTape (flatResumeRail r j)) (op j)=
+      toomStandardBitTape (flatResumeRail (toomReturnPhysicalRails r op) j) := by
+  have E : flatResumeRail (toomReturnPhysicalRails r op) j=toomReturnPhysicalLane r op j := by
+    rcases j with ⟨_,_⟩|(_|_) <;> rfl
+  rw [E,toomReturnPhysicalLane]
+  cases h : op j with
+  | none => rfl
+  | some q => exact toomStandardBitInstruction_eq _ q.1 q.2
+
+private theorem toomFixedReturnTick_eq {k n : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (park : Lane → BaseBitPair)
+    (p : ToomFixedReturnControl k) (a : ToomRoleLayout k) (r : FlatResumeRails k) :
+    let g := toomFixedReturnRow a (flatResumeRead r) p
+    toomFixedReturnTick b number (toomFixedReturnEncode b number park p a r)=
+      (toomFixedReturnEncode b number park g.next g.layout (toomReturnPhysicalRails r g.instruction),[]) := by
+  intro g
+  unfold toomFixedReturnTick
+  change (let read := fun j => ((toomFixedScheduleEncode b number park (.readback a .interpolate) r).tapes
+      (number.symm (toomFixedScheduleWire b j))).head
+    let g := toomFixedReturnRow a read p
+    ((⟨g.next,g.layout,toomFixedApplyRow number _ (fun j =>
+      (toomFixedScheduleRole b j).bind g.instruction)⟩ : ToomFixedReturnState k n),[]))=_
+  rw [toomFixedScheduleReadEncode]
+  change ((⟨g.next,g.layout,_⟩ : ToomFixedReturnState k n),[]) =
+    ((⟨g.next,g.layout,_⟩ : ToomFixedReturnState k n),[])
+  congr 2
+  funext i
+  cases Q : number i with
+  | inl u =>
+    obtain ⟨j,v⟩ := u
+    cases E : b.role j with
+    | none => simp only [toomFixedApplyRow,toomFixedReturnEncode,toomFixedScheduleEncode,Q,
+        toomFixedScheduleRole,toomFixedScheduleLane,E,Option.map_none,Option.bind_none,toomFixedScheduleApply]
+    | some a =>
+      simp only [toomFixedApplyRow,toomFixedReturnEncode,toomFixedScheduleEncode,Q,
+        toomFixedScheduleRole,toomFixedScheduleLane,E,Option.map_some,Option.bind_some]
+      exact toomFixedReturnLane_eq r g.instruction (.inl (a,v))
+  | inr j =>
+    simp only [toomFixedApplyRow,toomFixedReturnEncode,toomFixedScheduleEncode,Q,
+      toomFixedScheduleRole,toomFixedScheduleLane,Option.bind_some]
+    exact toomFixedReturnLane_eq r g.instruction (.inr j)
+
+private theorem toomReturnPhysicalResumeRails {k : Nat} (r : FlatResumeRails k) (g : FlatResumePortPlan k) :
+    toomReturnPhysicalRails r (flatResumePortInstruction g (flatResumeRead r))=flatResumeApply r g := rfl
+
+local syntax "fixed_pop_origin " ident : term
+macro_rules
+  | `(fixed_pop_origin $n:ident) =>
+    let name := (Lean.Name.num `_private.FactorizationAlgebra.MountedReciprocalBatchToomTrial 0) ++
+      `PrimeFieldTapeLedger.ReducedAddTape ++ n.getId
+    `($(Lean.mkIdent name):ident)
+
+private abbrev toomFixedWordFrame (k : Nat) := ToomBaseSixPopFrame k
+
+private def toomFixedPopDone {k : Nat} (s : toomFixedWordFrame k) : Bool :=
+  match s.phase with | .main (.popped _) => true | _ => false
+
+private def toomFixedPopEncode {k n : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (park : Lane → BaseBitPair) (a : ToomRoleLayout k)
+    (d : Unit → ContinuationBitTape) (s : toomFixedWordFrame k) : ToomFixedReturnState k n :=
+  toomFixedReturnEncode b number park (.pop s.phase) a ⟨s.bank,s.stack,d⟩
+
+private def toomFixedResumeEncode {k n : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (park : Lane → BaseBitPair)
+    (s : ToomBaseSixResume k) : ToomFixedReturnState k n :=
+  let r := flatResumeView (.resume s)
+  let a := (fixed_pop_origin frameResumeLayout) r.1
+  toomFixedReturnEncode b number park (.resume r.1) a r.2
+
+private theorem toomFixedPopHeadMove {k : Nat} (a : ToomRoleLayout k) (d : Unit → ContinuationBitTape)
+    (s : toomFixedWordFrame k) (N : toomFixedPopDone s=false) :
+    let r : FlatResumeRails k := ⟨s.bank,s.stack,d⟩
+    let g := toomFixedReturnRow a (flatResumeRead r) (.pop s.phase)
+    let t := (wordFrameBitTick (toomContinuationCodec k) (toomFrameBitSelect a) s).1
+    g.next=.pop t.phase ∧ g.layout=a ∧
+      toomReturnPhysicalRails r g.instruction=⟨t.bank,t.stack,d⟩ := by
+  intro r g t
+  let v := wordFrameBitControl (toomContinuationCodec k) (toomFrameBitSelect a) s.phase
+    (fun j i => (s.bank j i).current) (fun j => (s.stack j).current)
+  have E : g=⟨.pop v.phase,a,flatResumePortInstruction ((fixed_pop_origin frameHeadPorts) a v)
+      (flatResumeRead r)⟩ := by
+    rcases s with ⟨p,bank,z⟩
+    cases p with
+    | main p => cases p <;> first | contradiction | rfl
+    | _ => rfl
+  have S : flatResumeApply r ((fixed_pop_origin frameHeadPorts) a v)=⟨t.bank,t.stack,d⟩ :=
+    toomFrameHeadPorts_eq a d s
+  rw [E,toomReturnPhysicalResumeRails,S]
+  exact ⟨rfl,rfl,rfl⟩
+
+private theorem toomFixedPopHeadStep {k n : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (park : Lane → BaseBitPair) (a : ToomRoleLayout k)
+    (d : Unit → ContinuationBitTape) (s : toomFixedWordFrame k) (N : toomFixedPopDone s=false) :
+    toomFixedReturnTick b number (toomFixedPopEncode b number park a d s)=
+      (toomFixedPopEncode b number park a d (wordFrameBitTick (toomContinuationCodec k) (toomFrameBitSelect a) s).1,[]) := by
+  have ⟨P,L,R⟩ := toomFixedPopHeadMove a d s N
+  unfold toomFixedPopEncode
+  rw [toomFixedReturnTick_eq,P,L,R]
+
+private theorem toomFixedPopHeadAdopt {k n : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (park : Lane → BaseBitPair) (a : ToomRoleLayout k)
+    (d : Unit → ContinuationBitTape) (s : toomFixedWordFrame k) (Y : toomFixedPopDone s=true) :
+    toomFixedReturnTick b number (toomFixedPopEncode b number park a d s)=
+      (toomFixedResumeEncode b number park (.readTag d s),[]) := by
+  rcases s with ⟨p,bank,z⟩
+  cases p with
+  | main p =>
+    cases p <;> try contradiction
+    simp only [toomFixedPopEncode,toomFixedReturnTick_eq]
+    rfl
+  | _ => contradiction
+
+/-- The caller's actual tagged frame is scanned/restored on the
+existing standard tapes. The extra charged gate moves the popped
+header to the old decoder, without moving any tape. -/
+theorem toomFixedPopFrameRun {k n : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (park : Lane → BaseBitPair) (a : ToomRoleLayout k)
+    (d : Unit → ContinuationBitTape) {s t : toomFixedWordFrame k} {m : Nat}
+    (Run : execute (wordFrameBitTick (toomContinuationCodec k) (toomFrameBitSelect a)) m s=(t,[]))
+    (End : toomFixedPopDone t=true) :
+    ChargedSegment (toomFixedReturnTick b number) (toomFixedPopEncode b number park a d s)
+      (toomFixedResumeEncode b number park (.readTag d t)) [] (m+1) :=
+  toomChargedRoute _ _ toomFixedPopDone (toomFixedPopEncode b number park a d)
+    (fun f => toomFixedResumeEncode b number park (.readTag d f))
+    (by intro u D; rcases u with ⟨p,_,_⟩; cases p with
+        | main p => cases p <;> first | contradiction | rfl
+        | _ => contradiction)
+    (toomFixedPopHeadStep b number park a d)
+    (toomFixedPopHeadAdopt b number park a d)
+    Run End
+
+private theorem toomFixedReturnTagStep {k n : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (park : Lane → BaseBitPair)
+    (s : ToomBaseSixResume k) (N : toomFixedReturnResumeActive (flatResumeView (.resume s)).1=true) :
+    toomFixedReturnTick b number (toomFixedResumeEncode b number park s)=
+      (toomFixedResumeEncode b number park (toomBaseSixResumeTick s).1,(toomBaseSixResumeTick s).2) := by
+  unfold toomFixedResumeEncode
+  rw [toomFixedReturnTick_eq]
+  cases s with
+  | readTag d f =>
+    rcases f with ⟨p,bank,z⟩
+    cases p with
+    | main p => cases p <;> rfl
+    | _ => rfl
+  | attach i s => rfl
+  | choose i s => contradiction
+
+theorem toomFixedReturnTagRun {k n : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (park : Lane → BaseBitPair)
+    (d : Unit → ContinuationBitTape) (f : toomFixedWordFrame k)
+    {i : ToomStackTag k} {parent : ToomBaseSixParentBoard k} {tag : ToomRoleTag k}
+    (F : f.phase=.main (.popped tag))
+    (E : execute toomBaseSixResumeTick 2 (.readTag d f)=(.choose i parent,[])) :
+    execute (toomFixedReturnTick b number) 2 (toomFixedResumeEncode b number park (.readTag d f))=
+      (toomFixedResumeEncode b number park (.choose i parent),[]) := by
+  have A := toomFixedReturnTagStep b number park (.readTag d f) rfl
+  have B : (toomBaseSixResumeTick (.readTag d f)).1=.attach tag.site ⟨tag.parent,f.bank,f.stack,d⟩ := by
+    simp only [toomBaseSixResumeTick,F]
+  have C := toomFixedReturnTagStep b number park (toomBaseSixResumeTick (.readTag d f)).1 (by rw [B]; rfl)
+  have D := congrArg Prod.fst E
+  have T := congrArg Prod.snd E
+  simp only [execute.eq_2,execute.eq_1] at D T
+  simp only [execute.eq_2,execute.eq_1,A,C,D,T]
+
+private def toomFixedDepthDone (s : ContinuationBitState Unit Unit) : Bool :=
+  match s.phase with | .popped _ => true | _ => false
+
+private def toomFixedDepthEncode {k n : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (park : Lane → BaseBitPair)
+    (nonleaf : Bool) (a : ToomRoleLayout k) (bank : ToomGlobalRole k → BaseBitPair)
+    (z : ToomContinuationLane k → ContinuationBitTape) (s : ContinuationBitState Unit Unit) :
+    ToomFixedReturnState k n :=
+  toomFixedReturnEncode b number park (.depth nonleaf s.phase) a ⟨bank,z,s.tracks⟩
+
+private theorem toomFixedDepthStep {k n : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (park : Lane → BaseBitPair)
+    (nonleaf : Bool) (a : ToomRoleLayout k) (bank : ToomGlobalRole k → BaseBitPair)
+    (z : ToomContinuationLane k → ContinuationBitTape) (s : ContinuationBitState Unit Unit)
+    (N : toomFixedDepthDone s=false) :
+    let t := continuationBitTick toomDepthBitCodec (fun _ => true) s
+    toomFixedReturnTick b number (toomFixedDepthEncode b number park nonleaf a bank z s)=
+      (toomFixedDepthEncode b number park nonleaf a bank z t.1,t.2) := by
+  intro t
+  unfold toomFixedDepthEncode
+  rw [toomFixedReturnTick_eq]
+  rcases s with ⟨p,d⟩
+  cases p <;> try rfl
+  case inspect =>
+    cases O : (d ()).current <;>
+      simp only [toomFixedReturnRow,flatResumeRead,flatResumeRail,
+        toomBaseReturnHeadPlan,toomFixedReturnControlOf,continuationBitTick,continuationBitControl,toomDepthBitCodec,
+        O,Bool.false_eq_true,ite_true,ite_false,toomReturnPhysicalRails,toomReturnPhysicalLane,t]
+  case popped _ => contradiction
+
+private theorem toomFixedDepthAdopt {k n : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (park : Lane → BaseBitPair)
+    (nonleaf : Bool) (a : ToomRoleLayout k) (bank : ToomGlobalRole k → BaseBitPair)
+    (z : ToomContinuationLane k → ContinuationBitTape) (s : ContinuationBitState Unit Unit)
+    (Y : toomFixedDepthDone s=true) :
+    toomFixedReturnTick b number (toomFixedDepthEncode b number park nonleaf a bank z s)=
+      (toomFixedPopEncode b number park a s.tracks ⟨.main (.popChoose (Fin.last _)),bank,z⟩,[]) := by
+  rcases s with ⟨p,d⟩
+  cases p <;> try contradiction
+  rename_i x
+  cases x
+  unfold toomFixedDepthEncode toomFixedPopEncode
+  rw [toomFixedReturnTick_eq]
+  rfl
+
+/-- Two original unary ticks and one real admission tick. A true
+marker is erased in place before the tagged scanner is entered. -/
+theorem toomFixedReturnDepthRun {k n : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (park : Lane → BaseBitPair)
+    (nonleaf : Bool) (a : ToomRoleLayout k) (bank : ToomGlobalRole k → BaseBitPair)
+    (z : ToomContinuationLane k → ContinuationBitTape) {d₀ d : Unit → ContinuationBitTape}
+    (Run : execute (continuationBitTick toomDepthBitCodec (fun _ => true)) 2
+      ⟨.probe,d₀⟩=(⟨.popped (),d⟩,[])) :
+    ChargedSegment (toomFixedReturnTick b number)
+      (toomFixedDepthEncode b number park nonleaf a bank z ⟨.probe,d₀⟩)
+      (toomFixedPopEncode b number park a d ⟨.main (.popChoose (Fin.last _)),bank,z⟩) [] 3 :=
+  toomChargedRoute _ _ toomFixedDepthDone (toomFixedDepthEncode b number park nonleaf a bank z)
+    (fun s => toomFixedPopEncode b number park a s.tracks ⟨.main (.popChoose (Fin.last _)),bank,z⟩)
+    (by intro s Y; rcases s with ⟨p,_⟩; cases p <;> first | contradiction | rfl)
+    (toomFixedDepthStep b number park nonleaf a bank z)
+    (toomFixedDepthAdopt b number park nonleaf a bank z)
+    Run rfl
+
+/-- A genuinely blank depth probe returns to the original blank
+frontier in two ticks and cannot enter the tagged frame scanner.
+No ordinary or archived bit receives a write or move. -/
+theorem toomFixedReturnBlankDepth {k n : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (park : Lane → BaseBitPair)
+    (nonleaf : Bool) (a : ToomRoleLayout k) (bank : ToomGlobalRole k → BaseBitPair)
+    (z : ToomContinuationLane k → ContinuationBitTape) (d : Unit → ContinuationBitTape)
+    (Empty : ContinuationBitView toomDepthBitCodec d []) :
+    ∃ t, execute (toomFixedReturnTick b number) 2
+      (toomFixedDepthEncode b number park nonleaf a bank z ⟨.probe,d⟩)=
+      (toomFixedDepthEncode b number park nonleaf a bank z ⟨.retained none,t⟩,[]) ∧
+      ContinuationBitView toomDepthBitCodec t [] := by
+  let f := continuationBitTick toomDepthBitCodec (fun _ => true)
+  let s : ContinuationBitState Unit Unit := ⟨.probe,d⟩
+  obtain ⟨t,E,V⟩ := continuationBit_empty toomDepthBitCodec (fun _ => true) d Empty
+  have A := toomFixedDepthStep b number park nonleaf a bank z s rfl
+  have B := toomFixedDepthStep b number park nonleaf a bank z (f s).1 rfl
+  change execute f 2 s=(⟨.retained none,t⟩,[]) at E
+  change toomFixedReturnTick b number (toomFixedDepthEncode b number park nonleaf a bank z s)=
+    (toomFixedDepthEncode b number park nonleaf a bank z (f s).1,(f s).2) at A
+  change toomFixedReturnTick b number (toomFixedDepthEncode b number park nonleaf a bank z (f s).1)=
+    (toomFixedDepthEncode b number park nonleaf a bank z (f (f s).1).1,(f (f s).1).2) at B
+  have D := congrArg Prod.fst E
+  have T := congrArg Prod.snd E
+  simp only [execute.eq_2,execute.eq_1] at D T
+  refine ⟨t,?_,V⟩
+  change execute (toomFixedReturnTick b number) 2 (toomFixedDepthEncode b number park nonleaf a bank z s)=_
+  simp only [execute.eq_2,execute.eq_1,A,B,D,T]
+
+/-- Transfer the authentic mounted saved-parent receipt, including
+the two original decoded tag/attach gates. No part of the child or
+the caller is mounted again. A nonleaf handoff uses exactly the
+same tagged scanner as a leaf handoff. -/
+theorem toomFixedSavedParentReturn {k n : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (park : Lane → BaseBitPair) (nonleaf : Bool)
+    {a : ToomRoleLayout k} {i : Fin (toomPointCount k)} {p : ToomPhysicalPorts k} {z : ToomRoleStack k}
+    {marks : List Unit} {done : ToomBaseSixState k} {raw : Fin 3 → WordHead}
+    {d : Unit → ContinuationBitTape} {scan : ToomBaseSixPopFrame k} {parent : ToomBaseSixParentBoard k}
+    (P : ToomBaseSixSavedParentReceipt a i p z marks done raw d scan parent) :
+    ChargedSegment (toomFixedReturnTick b number)
+      (toomFixedDepthEncode b number park nonleaf done.layout done.bank done.stack ⟨.probe,done.depth⟩)
+      (toomFixedResumeEncode b number park (.choose (nextStackSite i) parent)) []
+      (toomBaseSixParentPhysicalBudget a i p+1) := by
+  have A := toomFixedReturnDepthRun b number park nonleaf done.layout done.bank done.stack P.depthRun
+  have B : toomFixedPopDone scan=true := by simp only [toomFixedPopDone,P.tag]
+  have C := toomFixedPopFrameRun b number park done.layout d P.scanRun B
+  have D : ChargedSegment (toomFixedReturnTick b number) (toomFixedResumeEncode b number park (.readTag d scan))
+      (toomFixedResumeEncode b number park (.choose (nextStackSite i) parent)) [] 2 :=
+    ⟨2,le_rfl,toomFixedReturnTagRun b number park d scan P.tag P.resume⟩
+  have Q : (toomBaseSixPopInput a i p z).phase=.popChoose (Fin.last _) := rfl
+  rw [Q] at C
+  obtain ⟨m,M,E⟩ := (A.join C).join D
+  have Bound (n M cap : Nat) (X : n≤3+(M+1)+2) (Y : 2+1+M+2≤cap) : n≤cap+1 := by omega
+  exact ⟨m,Bound _ _ _ M P.physicalBound,by simpa only [List.nil_append] using E⟩
+
+local syntax "fixed_pop_unfold " ident : tactic
+macro_rules
+  | `(tactic| fixed_pop_unfold $n:ident) =>
+    let name := (Lean.Name.num `_private.FactorizationAlgebra.MountedReciprocalBatchToomTrial 0) ++
+      `PrimeFieldTapeLedger.ReducedAddTape ++ n.getId
+    `(tactic| unfold $(Lean.mkIdent name):ident)
+
+private theorem toomFixedReturnFrameRails {k : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (park : Lane → BaseBitPair) (phase : ToomAmbientRootPhase k) (a : ToomRoleLayout k)
+    (r : FlatResumeRails k) :
+    (fixed_pop_origin toomAmbientFrameHeadRails) b (toomFixedBackendMounted b park phase a r)=r := by
+  let s := toomFixedBackendMounted b park phase a r
+  change FlatResumeRails.mk (fun i => s.bank (b.wire i)) r.frame r.depth=r
+  have B : (fun i => s.bank (b.wire i))=r.ordinary := by
+    funext j
+    change (match b.role (b.wire j) with
+      | some i => r.ordinary i
+      | none => park (b.wire j))=_
+    rw [b.selected]
+  rw [B]
+
+private theorem toomFixedReturnFrameInstall {k : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (park : Lane → BaseBitPair) (phase : ToomAmbientRootPhase k) (a : ToomRoleLayout k)
+    (r : FlatResumeRails k) (g : ToomAmbientFrameHeadPlan k) :
+    (fixed_pop_origin toomAmbientFrameHeadInstall) b (toomFixedBackendMounted b park phase a r) g=
+      toomFixedBackendMounted b park g.phase g.layout (flatResumeApply r g.ports) := by
+  fixed_pop_unfold toomAmbientFrameHeadInstall
+  rw [toomFixedReturnFrameRails]
+  change ((⟨g.phase,g.layout,fun j => match b.role j with
+      | some i => (flatResumeApply r g.ports).ordinary i
+      | none => (toomFixedBackendMounted b park phase a r).bank j,
+      (flatResumeApply r g.ports).frame,(flatResumeApply r g.ports).depth⟩ : ToomAmbientRootState k Lane))=_
+  unfold toomFixedBackendMounted
+  congr 1
+  funext j
+  cases W : b.role j
+  · simp only [W]
+  · rfl
+
+private def toomFixedReturnIsActive {k : Nat} : ToomFixedReturnControl k → Bool
+  | .depth _ _ | .pop _ => true
+  | .resume p => toomFixedReturnResumeActive p
+
+private theorem toomFixedReturnOriginDepthPlan {k : Nat} (nonleaf read : Bool) (p : ContinuationBitPhase Unit) :
+    let g : ToomAmbientRootPhase k × _ := toomBaseReturnHeadPlan read p
+    toomFixedReturnControlOrigin (toomFixedReturnControlOf nonleaf g.1)=
+      (if nonleaf then match g.1 with | .baseDepth q => .egress (.probe q) | q => q else g.1) := by
+  cases nonleaf <;> cases p <;> try rfl
+  · cases read <;> rfl
+  · cases read <;> rfl
+
+/-- On every live unary, pop, decoded-header or attach phase, one
+standard row is paired with exactly the original ambient tick.
+The final chooser is only the handoff, not another scheduled child. -/
+theorem toomFixedReturnOriginalTick_eq {k n : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    (b : ToomAmbientWires k Lane) (number : Fin n ≃ ToomFixedScheduleAddr k Lane)
+    (park : Lane → BaseBitPair) (a : ToomRoleLayout k) (r : FlatResumeRails k)
+    (p : ToomFixedReturnControl k) (On : toomFixedReturnIsActive p=true) :
+    let s := toomFixedBackendMounted b park (toomFixedReturnControlOrigin p) a r
+    let g := toomFixedReturnRow a (flatResumeRead r) p
+    ∃ out, toomFullAmbientTick hk H b s=
+        (toomFixedBackendMounted b park (toomFixedReturnControlOrigin g.next) g.layout out,[]) ∧
+      toomFixedReturnTick b number (toomFixedReturnEncode b number park p a r)=
+        (toomFixedReturnEncode b number park g.next g.layout out,[]) := by
+  intro s g
+  refine ⟨toomReturnPhysicalRails r g.instruction,?_,toomFixedReturnTick_eq b number park p a r⟩
+  cases p with
+  | depth nl q =>
+    let h : ToomAmbientRootPhase k × _ := toomBaseReturnHeadPlan (r.depth ()).current q
+    have Plan := toomFixedReturnOriginDepthPlan (k:=k) nl (r.depth ()).current q
+    have G : g=⟨toomFixedReturnControlOf nl h.1,a,fun | .inr (.inr _) => h.2 | _ => none⟩ := rfl
+    have d : (s.depth ()).current=(r.depth ()).current := rfl
+    have S : s=⟨toomFixedReturnControlOrigin (.depth nl q),a,s.bank,r.frame,r.depth⟩ := rfl
+    change toomFullAmbientTick hk H b s=_
+    rw [G,Plan]
+    cases nl with
+    | false =>
+      change toomFullAmbientTick hk H b ⟨.baseDepth q,a,s.bank,r.frame,r.depth⟩=_
+      rw [← toomBaseReturnHeadTick_eq hk H b a s.bank r.frame r.depth q]
+      change (fixed_pop_origin toomBaseReturnHeadTick) s q=_
+      change _=(toomFixedBackendMounted b park h.1 a _,[])
+      fixed_pop_unfold toomBaseReturnHeadTick
+      change (({s with phase:=h.1,depth:=(match h.2 with
+        | none => r.depth
+        | some (write,motion) => fun i => continuationBitStep (r.depth i) write motion)} :
+        ToomAmbientRootState k Lane),[]) = _
+      cases D : h.2 <;> rfl
+    | true =>
+      change toomFullAmbientTick hk H b ⟨.egress (.probe q),a,s.bank,r.frame,r.depth⟩=_
+      rw [← toomNonleafDepthHeadTick_eq hk H b a s.bank r.frame r.depth q]
+      change (fixed_pop_origin toomNonleafDepthHeadTick) s q=_
+      fixed_pop_unfold toomNonleafDepthHeadTick
+      fixed_pop_unfold toomBaseReturnHeadTick
+      change (fixed_pop_origin nonleafDepthPhase)
+        (({s with phase:=h.1,depth:=(match h.2 with
+          | none => r.depth
+          | some (write,motion) => fun i => continuationBitStep (r.depth i) write motion)} :
+          ToomAmbientRootState k Lane),[]) = _
+      fixed_pop_unfold nonleafDepthPhase
+      cases Phase : h.1 <;> cases D : h.2 <;> rfl
+  | pop p =>
+    let h := toomAmbientFrameHeadPlan a (flatResumeRead r) p
+    have Q : toomFixedReturnControlOrigin (toomFixedReturnControlOf false h.phase)=h.phase := by
+      cases p with
+      | main p => cases p <;> rfl
+      | _ => rfl
+    change toomFullAmbientTick hk H b ⟨.basePop p,a,s.bank,r.frame,r.depth⟩=_
+    rw [← toomAmbientPopHeadTick_eq hk H b a s.bank r.frame r.depth p]
+    change (fixed_pop_origin toomAmbientPopHeadTick) b s p=
+      (toomFixedBackendMounted b park (toomFixedReturnControlOrigin (toomFixedReturnControlOf false h.phase))
+        h.layout (toomReturnPhysicalRails r (flatResumePortInstruction h.ports (flatResumeRead r))),[])
+    rw [Q,toomReturnPhysicalResumeRails]
+    fixed_pop_unfold toomAmbientPopHeadTick
+    rw [toomFixedReturnFrameRails]
+    exact congrArg (fun u => (u,[])) (toomFixedReturnFrameInstall b park (.basePop p) a r h)
+  | resume p =>
+    have V : (∃ f, p=.readTag f) ∨ (∃ i l, p=.attach i l) := by
+      cases p <;> first | contradiction | exact Or.inl ⟨_,rfl⟩ | exact Or.inr ⟨_,_,rfl⟩
+    let h := flatResumePlan (flatResumeRead r) p
+    let j : ToomAmbientFrameHeadPlan k := ⟨.child h.next,(fixed_pop_origin frameResumeLayout) h.next,h⟩
+    have G : g=⟨.resume h.next,j.layout,flatResumePortInstruction h (flatResumeRead r)⟩ := by
+      rcases V with (⟨f,rfl⟩|⟨i,l,rfl⟩)
+      · cases f with
+        | main q => cases q <;> rfl
+        | _ => rfl
+      · rfl
+    change toomFullAmbientTick hk H b ⟨.child p,a,s.bank,r.frame,r.depth⟩=_
+    rw [← toomAmbientRestoredTagHeadTick_eq hk H b a s.bank r.frame r.depth p V,G,toomReturnPhysicalResumeRails]
+    change toomAmbientChildScheduleHeadTick b s p=(toomFixedBackendMounted b park j.phase j.layout (flatResumeApply r h),[])
+    unfold toomAmbientChildScheduleHeadTick
+    rw [toomFixedReturnFrameRails]
+    exact congrArg (fun u => (u,[])) (toomFixedReturnFrameInstall b park (.child p) a r j)
+
+/-- After a real nonleaf depth pop, the composed interface spends
+exactly the existing stationary admission tick. In particular
+the other archived columns are not reset or rescanned. -/
+theorem toomFixedBackendPoppedAdmit {k n : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (park : Lane → BaseBitPair)
+    (a : ToomRoleLayout k) (r : FlatResumeRails k) :
+    (toomFixedBackendReturnPort (toomFixedBackendEncode b number park (.probe (.popped ())) a r)).map
+      (toomFixedReturnTick b number)=
+        some (toomFixedReturnEncode b number park (.pop (.main (.popChoose (Fin.last _)))) a r,[]) := by
+  rw [toomFixedBackendReturnPort_eq]
+  exact congrArg some (toomFixedDepthAdopt b number park true a r.ordinary r.frame ⟨.popped (),r.depth⟩ rfl)
+
+/-- The restored chooser hands back the exact same standard tapes
+to its original sibling scheduler. This is a control projection,
+not an additional move and not execution of that sibling. -/
+def toomFixedReturnSchedulerPort {k n : Nat} (s : ToomFixedReturnState k n) :
+    Option (ToomFixedScheduleState k n) :=
+  match s.phase with
+  | .resume (.choose c a) => some ⟨.choose c a,s.tapes⟩
+  | _ => none
+
+theorem toomFixedReturnSchedulerPort_eq {k n : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (park : Lane → BaseBitPair)
+    (i : ToomStackTag k) (parent : ToomBaseSixParentBoard k) :
+    toomFixedReturnSchedulerPort (toomFixedResumeEncode b number park (.choose i parent))=
+      some (toomFixedScheduleDispatch b number park (.resume (.choose i parent))) := rfl
+
 end PrimeFieldTapeLedger.ReducedAddTape
