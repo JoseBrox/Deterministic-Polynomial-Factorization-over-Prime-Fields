@@ -3152,11 +3152,11 @@ private def macCompareTape (offset : Bool) (x y : PackedHead) (side lane : Bool)
   let t := macPackedTape (if side then y else x) lane
   if offset then t.move .left else t
 
-private def macCompareImage (p : DenseMACComparePhase) (offset : Bool) (x y : PackedHead) :
-    FixedBitMultitape.Config DenseMACComparePhase 4 :=
+private def macCompareImage {Q : Type} (p : Q) (offset : Bool) (x y : PackedHead) :
+    FixedBitMultitape.Config Q 4 :=
   (p,fun j => macCompareTape offset x y (macCompareLane j).1 (macCompareLane j).2)
 
-private theorem macCompareReads (p : DenseMACComparePhase) (o : Bool) (x y : PackedHead) (side : Bool) :
+private theorem macCompareReads {Q : Type} (p : Q) (o : Bool) (x y : PackedHead) (side : Bool) :
     macCompareRead (fun j => ((macCompareImage p o x y).2 j).head) side =
       if o then (if side then y else x).past.head? else (if side then y else x).rest.head? := by
   simp only [macCompareRead,macCompareImage,macCompareTape,Equiv.apply_symm_apply]
@@ -3324,7 +3324,7 @@ theorem mountedDenseMACCompare {p N : Nat} [Fact p.Prime]
       PublicFactorInputCodec.ofDense_degree _ hx,PublicFactorInputCodec.ofDense_degree _ hy]
     omega
   intro _ M t
-  have P : residentTapeView ports (.scan,bank) = macCompareImage .scan false ⟨[],xs⟩ ⟨[],ys⟩ := by
+  have P : residentTapeView ports (DenseMACComparePhase.scan,bank) = macCompareImage DenseMACComparePhase.scan false ⟨[],xs⟩ ⟨[],ys⟩ := by
     refine Prod.ext rfl (funext fun j => ?_)
     have H := On (macCompareLane j).1 (macCompareLane j).2
     rw [macComparePort, Prod.eta, Equiv.symm_apply_apply] at H
@@ -3599,5 +3599,222 @@ theorem mountedDenseMACMonicCompare {p N : Nat} [Fact p.Prime]
     exact (hKeep _).trans ((input false v).trans (AtX v).symm)
   · intro v
     exact (hKeep _).trans (input true v)
+
+private abbrev MACAlign := PublicRemainderCancel.Align
+private abbrev MACAlignMode := PublicRemainderCancel.AlignMode
+
+private def macAlignCode : MACAlignMode → Fin 5
+  | .seekTarget => 0 | .seekDivisor => 1 | .retreat => 2 | .ready => 3 | .bad => 4
+
+private theorem macAlignFinite : Finite MACAlignMode :=
+  Finite.of_injective macAlignCode (by intro a b h; cases a <;> cases b <;> first | rfl | cases h)
+
+private def macAlignOffset : MACAlignMode → Bool
+  | .retreat => true
+  | _ => false
+
+private def macAlignRow (h : Fin 4 → Bool) (d : Bool → Option Dir) (j : Fin 4) :
+    Bool × Option Dir := (h j,d (macCompareLane j).1)
+
+private def macAlignOnly (side : Bool) (v : Bool) : Option Dir :=
+  if v=side then some .right else none
+
+/-- Seek and align the same four packed tracks next to the high suffix.
+The transition into retreat and exit from it pay for the left-head offset. -/
+def denseMACAlign : FixedBitMultitape MACAlignMode 4 where
+  controlFinite := macAlignFinite
+  transition p h :=
+    let x := macCompareRead h false
+    let y := macCompareRead h true
+    let row := macAlignRow h
+    match p with
+    | .seekTarget => if x.isSome then some (.seekTarget,row (macAlignOnly false))
+      else some (.seekDivisor,row (fun _ => none))
+    | .seekDivisor => if y.isSome then some (.seekDivisor,row (macAlignOnly true))
+      else some (.retreat,row (fun _ => some .left))
+    | .retreat => if y.isSome then
+        if x.isSome then some (.retreat,row (fun _ => some .left))
+        else some (.bad,row (fun _ => some .right))
+      else some (.ready,row (fun _ => some .right))
+    | .ready | .bad => none
+
+private def macAlignImage (s : MACAlign) : FixedBitMultitape.Config MACAlignMode 4 :=
+  macCompareImage s.mode (macAlignOffset s.mode) s.target s.divisor
+
+private theorem macAlignDrive (s z : MACAlign) (d : Bool → Option Dir)
+    (H : denseMACAlign.transition s.mode (fun j => ((macAlignImage s).2 j).head) =
+      some (z.mode,macAlignRow (fun j => ((macAlignImage s).2 j).head) d))
+    (K : ∀ side lane,
+      frameMoveTape (macCompareTape (macAlignOffset s.mode) s.target s.divisor side lane) (d side) =
+      macCompareTape (macAlignOffset z.mode) z.target z.divisor side lane) :
+    denseMACAlign.advance (macAlignImage s)=macAlignImage z := by
+  have E : denseMACAlign.transition (macAlignImage s).1 (fun j => ((macAlignImage s).2 j).head)=_ := H
+  simp only [FixedBitMultitape.advance,FixedBitMultitape.step,E,Option.map_some,Option.getD_some]
+  refine Prod.ext rfl (funext fun j => ?_)
+  let t := macCompareTape (macAlignOffset s.mode) s.target s.divisor (macCompareLane j).1 (macCompareLane j).2
+  change frameMoveTape (t.write t.head) (d (macCompareLane j).1) = _
+  rw [Tape.write_self]
+  exact K _ _
+
+private theorem macAlignStep (s : MACAlign) :
+    denseMACAlign.advance (macAlignImage s) =
+      macAlignImage (PublicRemainderCancel.alignTick s).1 := by
+  obtain ⟨p,⟨xl,xr⟩,⟨yl,yr⟩⟩ := s
+  cases p with
+  | seekTarget =>
+    cases xr with
+    | nil =>
+      apply macAlignDrive _ _ (fun _ => none)
+      · simp only [macAlignImage,denseMACAlign,macCompareReads,macAlignOffset]; rfl
+      · intro _ _; rfl
+    | cons a xr =>
+      apply macAlignDrive _ _ (macAlignOnly false)
+      · simp only [macAlignImage,denseMACAlign,macCompareReads,macAlignOffset]; rfl
+      · intro side v
+        cases side
+        · exact macPackedRight xl xr a v
+        · rfl
+  | seekDivisor =>
+    cases yr with
+    | nil =>
+      apply macAlignDrive _ _ (fun _ => some .left)
+      · simp only [macAlignImage,denseMACAlign,macCompareReads,macAlignOffset]; rfl
+      · intro _ _; rfl
+    | cons a yr =>
+      apply macAlignDrive _ _ (macAlignOnly true)
+      · simp only [macAlignImage,denseMACAlign,macCompareReads,macAlignOffset]; rfl
+      · intro side v
+        cases side
+        · rfl
+        · exact macPackedRight yl yr a v
+  | retreat =>
+    cases yl with
+    | nil =>
+      apply macAlignDrive _ _ (fun _ => some .right)
+      · simp only [macAlignImage,denseMACAlign,macCompareReads,macAlignOffset]; cases xl <;> rfl
+      · intro side v
+        cases side
+        · exact Tape.move_left_right (macPackedTape ⟨xl,xr⟩ v)
+        · exact Tape.move_left_right (macPackedTape ⟨[],yr⟩ v)
+    | cons b yl =>
+      cases xl with
+      | nil =>
+        apply macAlignDrive _ _ (fun _ => some .right)
+        · simp only [macAlignImage,denseMACAlign,macCompareReads,macAlignOffset]; rfl
+        · intro side v
+          cases side
+          · exact Tape.move_left_right (macPackedTape ⟨[],xr⟩ v)
+          · exact Tape.move_left_right (macPackedTape ⟨b::yl,yr⟩ v)
+      | cons a xl =>
+        apply macAlignDrive _ _ (fun _ => some .left)
+        · simp only [macAlignImage,denseMACAlign,macCompareReads,macAlignOffset]; rfl
+        · intro side v
+          cases side
+          · exact congrArg (fun t : Tape Bool => t.move .left) (macPackedLeft xl xr a v)
+          · exact congrArg (fun t : Tape Bool => t.move .left) (macPackedLeft yl yr b v)
+  | ready => rfl
+  | bad => rfl
+
+private theorem macAlignExecute (s : MACAlign) (i : Nat) :
+    denseMACAlign.run i (macAlignImage s)=
+      macAlignImage (execute PublicRemainderCancel.alignTick i s).1 := by
+  induction i generalizing s with
+  | zero => rfl
+  | succ i IH => rw [FixedBitMultitape.run,macAlignStep,IH,execute.eq_2]
+
+/-- With both rows at the first occupied cells, the actual controller
+moves the target head to the beginning of its high suffix and restores
+the divisor head. Both row contents and all unselected tapes survive. -/
+theorem mountedDenseMACAlign {N : Nat} (ports : ResidentTapeLanes 4 N)
+    (bank : Fin N → Tape Bool) (early high divisor : List PackedCell)
+    (L : high.length=divisor.length)
+    (On : ∀ side lane, bank (ports.address (macComparePort side lane)) =
+      macPackedTape ⟨[],if side then divisor else early++high⟩ lane) :
+    let M := residentTapeMachine ports denseMACAlign
+    let t := M.run (PublicRemainderCancel.alignCost (early++high).length divisor.length)
+      (.seekTarget,bank)
+    t.1=.ready ∧ M.step t=none ∧ (∀ side lane, t.2 (ports.address (macComparePort side lane)) =
+      macPackedTape (if side then ⟨[],divisor⟩ else ⟨early.reverse,high⟩) lane) ∧
+    ∀ j, ports.select j=none → t.2 j=bank j := by
+  let s : MACAlign := ⟨.seekTarget,⟨[],early++high⟩,⟨[],divisor⟩⟩
+  let z : MACAlign := ⟨.ready,⟨early.reverse,high⟩,⟨[],divisor⟩⟩
+  have A : residentTapeView ports (.seekTarget,bank) = macAlignImage s := by
+    refine Prod.ext rfl (funext fun j => ?_)
+    have H := On (macCompareLane j).1 (macCompareLane j).2
+    rw [macComparePort, Prod.eta, Equiv.symm_apply_apply] at H
+    cases C : (macCompareLane j).1
+    · simpa only [s,macAlignImage,macCompareImage,residentTapeView,macCompareTape,
+        macAlignOffset,C,Bool.false_eq_true,ite_false] using H
+    · simpa only [s,macAlignImage,macCompareImage,residentTapeView,macCompareTape,
+        macAlignOffset,C,ite_true,Bool.false_eq_true,ite_false] using H
+  let i := PublicRemainderCancel.alignCost (early++high).length divisor.length
+  have B := macAlignExecute s i
+  have H := PublicRemainderCancel.align_exact early high divisor L
+  change execute PublicRemainderCancel.alignTick i s = (z,[]) at H
+  rw [H] at B
+  intro M t
+  obtain ⟨C,K⟩ := residentTapeRun ports denseMACAlign (.seekTarget,bank) i
+  have G := C.trans ((congrArg (denseMACAlign.run i) A).trans B)
+  have tag : t.1=.ready := congrArg Prod.fst G
+  refine ⟨tag,?_,?_,K⟩
+  · simp only [M,FixedBitMultitape.step,residentTapeMachine,tag,denseMACAlign]
+    rfl
+  · intro j v
+    have H' := congrFun (congrArg Prod.snd G) (macComparePort j v)
+    cases j
+    · simpa only [macAlignImage,macAlignOffset,macComparePort,macCompareImage,macCompareTape,
+        residentTapeView,z,Equiv.apply_symm_apply,Bool.false_eq_true,ite_false] using H'
+    · simpa only [macAlignImage,macAlignOffset,macComparePort,macCompareImage,macCompareTape,
+        residentTapeView,z,Equiv.apply_symm_apply,ite_true,Bool.false_eq_true,ite_false] using H'
+
+/-- On the comparator's not-smaller branch the suffix begins at a
+coefficient boundary. No numerical degree or target offset is stored in
+the machine. The fixed-width native encoding proves the alignment. -/
+theorem mountedDenseMACAlignCanonical {p N : Nat} [Fact p.Prime]
+    (ports : ResidentTapeLanes 4 N) (bank : Fin N → Tape Bool) (x y : List (ZMod p))
+    (hx : PublicFactorInputCodec.CanonicalDense x) (hy : PublicFactorInputCodec.CanonicalDense y)
+    (degree : (PublicFactorOutputCodec.ofDense y).natDegree ≤ (PublicFactorOutputCodec.ofDense x).natDegree)
+    (On : ∀ side lane, bank (ports.address (macComparePort side lane)) =
+      macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients (if side then y else x)⟩ lane) :
+    let k := x.length-y.length
+    let early := PublicFactorInputCodec.paddedCoefficients (x.take k)
+    let high := PublicFactorInputCodec.paddedCoefficients (x.drop k)
+    let divisor := PublicFactorInputCodec.paddedCoefficients y
+    let M := residentTapeMachine ports denseMACAlign
+    let t := M.run (PublicRemainderCancel.alignCost
+      (PublicFactorInputCodec.paddedCoefficients x).length divisor.length) (.seekTarget,bank)
+    t.1=.ready ∧ M.step t=none ∧ (∀ side lane, t.2 (ports.address (macComparePort side lane)) =
+      macPackedTape (if side then ⟨[],divisor⟩ else ⟨early.reverse,high⟩) lane) ∧
+    ∀ j, ports.select j=none → t.2 j=bank j := by
+  let k := x.length-y.length
+  let early := PublicFactorInputCodec.paddedCoefficients (x.take k)
+  let high := PublicFactorInputCodec.paddedCoefficients (x.drop k)
+  let divisor := PublicFactorInputCodec.paddedCoefficients y
+  have hxpos : 0 < x.length := by rcases hx with hx | hx <;> omega
+  have hypos : 0 < y.length := by rcases hy with hy | hy <;> omega
+  have hxy : y.length ≤ x.length := by
+    rw [PublicFactorInputCodec.ofDense_degree _ hx,PublicFactorInputCodec.ofDense_degree _ hy] at degree
+    omega
+  have L : high.length=divisor.length := by
+    have H : (x.drop k).length=y.length := by
+      rw [List.length_drop]
+      dsimp [k]
+      omega
+    dsimp only [high,divisor]
+    rw [macComparePaddedLength,macComparePaddedLength,H]
+  have X : PublicFactorInputCodec.paddedCoefficients x=early++high := by
+    calc
+      _ = PublicFactorInputCodec.paddedCoefficients (x.take k++x.drop k) :=
+        congrArg PublicFactorInputCodec.paddedCoefficients (List.take_append_drop k x).symm
+      _ = _ := by simp only [early,high,PublicFactorInputCodec.paddedCoefficients,framedWords,List.map_append,List.flatMap_append]
+  have O (side lane : Bool) : bank (ports.address (macComparePort side lane)) =
+      macPackedTape ⟨[],if side then divisor else early++high⟩ lane := by
+    cases side
+    · rw [On false lane]
+      exact congrArg (fun z => macPackedTape ⟨[],z⟩ lane) X
+    · exact On true lane
+  dsimp only
+  rw [X]
+  exact mountedDenseMACAlign ports bank early high divisor L O
 
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter

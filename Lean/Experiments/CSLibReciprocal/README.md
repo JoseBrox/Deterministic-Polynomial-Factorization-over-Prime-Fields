@@ -608,6 +608,19 @@ Its bound adds the existing framing and rewind clocks to the physical
 comparison clock. No divisor normalization, new bit-width pass, or
 polynomial cancellation is asserted here.
 
+### Physical high-suffix alignment
+
+After a not-smaller comparison, the same four packed tracks independently
+seek their actual right blanks and then step backward together until the
+divisor reaches its first occupied cell. The two phase changes account
+for reading at a physical predecessor. The divisor head returns to its
+first cell; the target head points to the start of the corresponding high
+coefficient suffix. Canonical equal-width coefficient packets ensure that
+this offset is a record boundary. Unselected tape addresses are unchanged.
+
+The verified payment is the reference alignment clock. No leading scalar
+capture, arithmetic, quotient write, or remainder-loop result is claimed.
+
 ## Independent check
 
 Use an isolated checkout of
