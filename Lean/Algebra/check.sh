@@ -553,6 +553,7 @@ lake build +FactorizationAlgebra.MountedToomFlatSignedSweepBits
 lake build +FactorizationAlgebra.MountedToomFlatFullReadbackBits
 lake build +FactorizationAlgebra.MountedToomFlatNormalizeBits
 lake build +FactorizationAlgebra.MountedToomFlatActiveReclaimBits
+lake build +FactorizationAlgebra.MountedToomFixedSchedule
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatBasePrefixBitsSmoke.olean MountedToomFlatBasePrefixBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatResumeDispatchBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatResumeDispatchBitsSmoke.olean MountedToomFlatResumeDispatchBitsSmoke.lean
@@ -563,7 +564,6 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatP
 lake build +FactorizationAlgebra.MountedToomFlatPortRootReturn
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatPortRootReturnSmoke.olean MountedToomFlatPortRootReturnSmoke.lean
 lake build +FactorizationAlgebra.MountedToomAmbientRootEntry
-lake build +FactorizationAlgebra.MountedToomFixedSchedule
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomAmbientRootEntrySmoke.olean MountedToomAmbientRootEntrySmoke.lean
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatActiveNonleafPopBitsSmoke.olean MountedToomFlatActiveNonleafPopBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatMixedParentReturnBits

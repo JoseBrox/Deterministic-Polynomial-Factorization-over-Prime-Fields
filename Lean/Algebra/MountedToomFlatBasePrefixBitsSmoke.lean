@@ -1,3 +1,4 @@
+import FactorizationAlgebra.MountedToomFixedSchedule
 import FactorizationAlgebra.MountedToomFlatActiveReclaimBits
 import FactorizationAlgebra.MountedReciprocalBatchToomTrial
 import FactorizationAlgebra.MountedToomFlatNormalizeBits
@@ -979,5 +980,75 @@ theorem actual_arity3_mounted_reclaim_probe :
   have Three : ChargedSegment (toomFullAmbientLeafHeadTick (by decide) (by decide) arithmeticAmbientWires) s out [] 3 :=
     ⟨2+1,le_rfl,by simp only [execute_add,Two,Step,List.nil_append]⟩
   exact ⟨a,ready,cap,out,by simpa only [List.nil_append] using C.join Three,rfl,Product,Older,Empty⟩
+
+private def arityThreeBackendNumber : Fin 1100 ≃ ToomFixedScheduleAddr 3 ArithmeticAmbientLane :=
+  let ordinary : ArithmeticAmbientLane ≃ Fin ((3+toomRoleLoanCount 3)+1) :=
+    (Equiv.sumCongr (finSumFinEquiv (m:=3) (n:=toomRoleLoanCount 3)) finOneEquiv.symm).trans finSumFinEquiv
+  toomFixedScheduleNumber (k:=3) ordinary
+
+local syntax "backend_fixture_origin " ident : term
+macro_rules
+  | `(backend_fixture_origin $n:ident) =>
+    let name := (Lean.Name.num `_private.FactorizationAlgebra.MountedToomFlatPortRootReturn 0) ++
+      `PrimeFieldTapeLedger.ReducedAddTape ++ n.getId
+    `($(Lean.mkIdent name):ident)
+
+set_option maxHeartbeats 1600000 in
+set_option maxRecDepth 8000 in
+/-- The actual arity-three archive drives all signed columns and
+fixed division on the old numerator rails, clears the live loan
+pairs, and consumes the literal depth marker. The standard tape
+execution has exactly the original charged witness clock. Its
+older column is not an encoded parent, so there is no caller pop. -/
+theorem actual_arity3_mounted_fixed_standard_backend :
+    ∃ (a : ToomRoleLayout 3) (q : ToomPhysicalPorts 3) (input out : ToomBaseSixParentBoard 3)
+        (d : Unit → ContinuationBitTape) (m : Nat),
+      m≤(toomPointCount 3*toomPointCount 3*(4*toomAccumulatorWidth (toomPointCount 3) 13 62+6)+3)+
+        1544+(2*flatActiveReclaimCap a q (List.replicate 76 false)+2)+5 ∧
+      let park := (arithmeticAmbientEntry input).bank
+      let start : FlatPortRootBackend 3 := .sweep (.interpolate (.choose 0 input))
+      let finish : FlatPortRootBackend 3 := .probe (.popped ()) {out with depth:=d}
+      execute (toomFixedBackendTick arithmeticAmbientWires arityThreeBackendNumber) m
+        (toomFixedBackendPortEncode arithmeticAmbientWires arityThreeBackendNumber park start)=
+      (toomFixedBackendPortEncode arithmeticAmbientWires arityThreeBackendNumber park finish,[]) ∧
+      WordBitView (out.bank (out.layout (.inl 2))) ⟨[],canonicalBits 76 27025446726049794⟩ ∧
+      (∀ j, WordBitView (out.bank (out.layout (.inr j))) ⟨[],[]⟩) ∧
+      ContinuationBitView (toomContinuationCodec 3) out.stack [.data false] ∧
+      ContinuationBitView toomDepthBitCodec d [] ∧
+      let standard := toomFixedBackendPortEncode arithmeticAmbientWires arityThreeBackendNumber park finish
+      (standard.tapes (arityThreeBackendNumber.symm (.inl (.inl (out.layout (.inl 2)),false)))).head=true ∧
+      (standard.tapes (arityThreeBackendNumber.symm (.inl (.inl (out.layout (.inl 2)),true)))).head=false := by
+  obtain ⟨a,_,_,q,_,_,_,_,u,_,_,ready,_,_,_,_,_,E,_,Norm,_,Complete,Keep,_,_,_,_,_,Q⟩ :=
+    sameBankArity3NormalizeWithSources
+  obtain ⟨out,_,Reclaim,Older,Depth⟩ := mountedToomFlatActiveReturnFromNormalize Q E Complete Keep
+  obtain ⟨d,D,Empty⟩ := continuationBit_pop toomDepthBitCodec (fun _ => true) out.depth [] () Depth rfl
+  have P₁ := (backend_fixture_origin rootBackendSweepRun) E.bitRun
+  have P₂ := (backend_fixture_origin rootBackendNormalizeRun) Norm Complete.ready
+  have P₃ := (backend_fixture_origin rootBackendReclaimRun) Reclaim.bitRun
+  let finish : FlatPortRootBackend 3 := .probe (.popped ()) {out with depth:=d}
+  have P₄ : ChargedSegment flatPortRootBackendTick (.probe .probe out) finish [] 2 := by
+    refine ⟨2,le_rfl,?_⟩
+    rw [(backend_fixture_origin rootBackendDepthRun) 2 out .probe,D]
+  obtain ⟨m,M,F⟩ := ((P₁.join P₂).join P₃).join P₄
+  have Tick := toomFixedBackendExecute_eq hk (by decide : 1<3) arithmeticAmbientWires arityThreeBackendNumber
+    (arithmeticAmbientEntry u).bank m (.sweep (.interpolate (.choose 0 u)))
+  simp only [List.nil_append] at F
+  rw [F] at Tick
+  have Product : WordBitView (out.bank (out.layout (.inl 2))) ⟨[],canonicalBits 76 27025446726049794⟩ := by
+    rw [Reclaim.layout]
+    exact Reclaim.output
+  have Blank (j : Fin (toomRoleLoanCount 3)) : WordBitView (out.bank (out.layout (.inr j))) ⟨[],[]⟩ := by
+    rw [Reclaim.layout]
+    exact Reclaim.blank j
+  have Head (v : Bool) :
+      ((toomFixedBackendPortEncode arithmeticAmbientWires arityThreeBackendNumber (arithmeticAmbientEntry u).bank
+        finish).tapes (arityThreeBackendNumber.symm (.inl (.inl (out.layout (.inl 2)),v)))).head=
+          (out.bank (out.layout (.inl 2)) v).current := by
+    exact congrFun (toomFixedScheduleReadEncode arithmeticAmbientWires arityThreeBackendNumber
+      (arithmeticAmbientEntry u).bank (.readback out.layout .interpolate) ⟨out.bank,out.stack,d⟩)
+        (.inl (out.layout (.inl 2),v))
+  have Count (n r l : Nat) (L : n≤((r+1)+(1544+1))+(l+1)+2) : n≤r+1544+l+5 := by omega
+  exact ⟨a,q,u,out,d,m,Count _ _ _ M,Tick,Product,Blank,Older,Empty,
+    (Head false).trans (Product.current false),(Head true).trans (Product.current true)⟩
 
 end ToomFlatBasePrefixFixture
