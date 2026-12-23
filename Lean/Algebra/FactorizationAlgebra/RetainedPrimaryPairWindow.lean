@@ -189,11 +189,11 @@ theorem continued_native_plateau
     (FirstPairAssembly.compatiblePolicy Fact.out hE fallback) nextPort bank h.1 reader 3
     (PrimaryReachedDrive.windowCap T c.cover)
   have hCard := cardWord_plateau A he
-  rcases H with ⟨i,x,g,b,hDrive,hSplit⟩ | ⟨cs,out,hDrive,hOld,hRows,hObs⟩
+  rcases H with ⟨i,x,g,b,hDrive,hSplit⟩ | ⟨cs,out,V,hDrive,hOld,hRows,hObs,_⟩
   · rw [← hCard] at hDrive
     exact .inl ⟨i,x,g,b,hDrive,hSplit⟩
   · rw [← hCard] at hDrive
-    exact .inr ⟨cs,out,hDrive,hr.trans hOld,hRows,hObs⟩
+    exact .inr ⟨cs,out,hDrive,hr.trans hOld,hRows,⟨V,hObs⟩⟩
 
 end NativePlateau
 

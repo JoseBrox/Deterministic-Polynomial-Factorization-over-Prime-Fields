@@ -594,7 +594,7 @@ section FirstPlateau
 noncomputable section
 
 open PrimaryAnchoredDrive (first_anchored)
-open PrimaryWindowChart (tower nativeWord nativeWord_exact)
+open PrimaryWindowChart (tower chart source nativeWord nativeWord_exact)
 open PrimaryReachedOwner (Next)
 
 variable {K₀ : Type} [Field K₀] [Finite K₀] {p n d s m : ℕ}
@@ -613,7 +613,8 @@ set_option maxHeartbeats 2600000 in
 /-- On the first equal-depth transition any actual first seal supplies
 the geometry for every reached owner. The next guard either reports a
 proper native split or passes its very same captures to a solver reply.
-No issued geometry, norms or ready-branch premise is supplied here. -/
+The original first signed edges also give both initial histories on
+the actual retained vector, not another family of dividends. -/
 theorem first_plateau_after_seal
     (he : PrimaryCoefficientHandoff.depth p Q 3 = PrimaryCoefficientHandoff.depth p Q 2)
     (f : DenseMaskRow (ZMod p) s) (hf : φ f = A.original.source) (hv : 1 < s)
@@ -628,19 +629,37 @@ theorem first_plateau_after_seal
     let a := drive T reader c (Fintype.card J) old level cap
     (∃ (i : Fin m) (x : Fresh J Q) (g h : DenseMaskRow (ZMod p) s), a = .inl (.inr (i,x,g,h)) ∧
       ProperSplit A.original.source (φ g) (φ h)) ∨
-    (∃ (cs : Fin m → Fresh J Q) (r : SolverReply T c),
+    (∃ (cs : Fin m → Fresh J Q) (r : SolverReply T c) (V : Fin m → SplitCoverDivisor (source A 3) Q),
       a = .inr (cs,some r) ∧ PrimaryReachedDrive.driveAt T c old level cap = some r ∧
-      (∀ j, (r.1 j).2 = (cs j).1) ∧ AnchoredObserved A f tp hprod start nextPort level cap r) := by
+      (∀ j, (r.1 j).2 = (cs j).1) ∧ AnchoredObservedOn A f tp hprod start nextPort level cap V r ∧
+      (let _ := PrimaryWindowChart.coverFact A 3
+       let _ := PrimaryWindowChart.coverFiniteDim A 3
+       let _ := PrimaryWindowChart.coverGalois A 3
+       MountedOwnerLive.Live (chart A 3) 1 (∑ j, V j) ∧
+         ∀ j, MountedOwnerLive.LiveAt (chart A 3) (terminalInfinitySeed (chart A 3)) 1 (V j))) := by
   let hA := first_anchored (PrimaryFirstOwners.callback A tp firstPort (nativeWord A 2 f) start) old hFirst
   obtain ⟨r,hRun,hExact⟩ := PrimaryFirstOwners.first_issued A tp firstPort (nativeWord A 2 f)
     (nativeWord_exact A 2 f hf) hv hprod start
   have hr : r = .inr old := Option.some.inj (hRun.symm.trans hFirst)
   subst r
-  obtain ⟨W,_,hBanks,_⟩ := hExact
+  obtain ⟨W,u,hBanks,hSum⟩ := hExact
   rcases anchored_plateau_after_seal A he f hf hv tp hprod start nextPort old hA W
     (fun j => ⟨(hBanks j).2.1,(hBanks j).2.2.2.2⟩) reader level cap with h | ⟨cs,r,hr,hOld,hcs,hObs⟩
   · exact .inl h
-  · exact .inr ⟨cs,r,hr,hOld,hcs,_,hObs⟩
+  · refine .inr ⟨cs,r,plateauVector A he W,hr,hOld,hcs,hObs,?_⟩
+    let iI := PrimaryWindowChart.coverFact A 2
+    let iD := PrimaryWindowChart.coverFiniteDim A 2
+    let iG := PrimaryWindowChart.coverGalois A 2
+    let _ : Fact (Irreducible (coverKummerPolynomial (PrimaryFirstWindow.polynomial A) Q)) :=
+      ⟨PrimaryFirstWindow.cover_irreducible A⟩
+    let e := PrimaryFirstOwners.ownerEquiv A tp hprod
+    have H (j) := @MountedIndividualLive.first_edge K₂ _ _ (source A 2) n d iI iD iG
+      (PrimaryFirstWindow.chart A) (PrimaryFirstWindow.separable A) (e.symm j)
+      (W j) (u j).unit (hBanks j).2.2.2.1
+    exact @PrimaryPlateauHistory.retained_history K₀ _ _ p n 2 T (source A 2) (source A 3) d m
+      iI iD iG (PrimaryWindowChart.coverFact A 3) (PrimaryWindowChart.coverFiniteDim A 3)
+      (PrimaryWindowChart.coverGalois A 3) (chart A 2) (chart A 3) (PrimaryWindowChart.tame A 2)
+      he (PrimaryWindowChart.source_step A 2) (PrimaryWindowChart.deck_step A 2) W 1 hSum H
 
 end
 end FirstPlateau
