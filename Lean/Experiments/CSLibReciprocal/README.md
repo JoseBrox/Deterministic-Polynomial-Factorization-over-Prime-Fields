@@ -483,6 +483,27 @@ addend and modulus cursors are restored. The sum and difference strips
 are not cleared. This does not implement a register bank, coefficient
 iteration, monic remainder, or a compiled factoring pipeline.
 
+`mountedDenseMACCoefficient` gives the generic charged continuation: on
+already occupied equal-width coefficient windows and an equally wide
+modulus, the same finite adder returns the exact reduced sum after at
+most (4n+4) source rows, with all three readers restored. Any unread
+product and addend suffixes and all unrelated mounted pairs stay intact.
+The selected output is rewound. Both measured strips are still occupied
+at their right ends; the theorem does not pay for clearing or repeated
+coefficient scheduling. The existing F7 continuation uses this receipt.
+
+The optional same-bank join also reuses the dirty sum/difference strips
+as occupied width rulers: one probe, one erase-and-advance row per bit,
+and one recenter row. The original product, addend and output heads
+advance by precisely the measured width, with their contents and unread
+suffixes intact. The original modulus stays parked. The F7 continuation
+parks both addend coefficients [6,4] from startup, reuses the original
+product [1,0,3] and first output zero, and runs all three scan rows of
+the original adder on coefficient two, reaching sum/difference strips
+4 and 5 while the third coefficient stays unread. The two ready-only
+admission gates are separately charged. No second emission, loop over
+coefficients, register routing or factoring claim is made here.
+
 ## Independent check
 
 Use an isolated checkout of
