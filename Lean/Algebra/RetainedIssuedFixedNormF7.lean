@@ -3,6 +3,7 @@ module
 public import FactorizationAlgebra.RetainedIssuedFixedNorm
 public import FactorizationAlgebra.RetainedMarkedCoboundaryOrder
 public import FactorizationAlgebra.RetainedRelativeCoboundaryBlocks
+public import FactorizationAlgebra.RetainedRamifiedBlockOrder
 public import RetainedMarkedNormOrbitF7
 public import RetainedFinitePlaceFrobeniusF7
 
@@ -165,12 +166,10 @@ local instance coboundaryOrderFraction :
     IsFractionRing (CoverAffineIntegral Fext (1+1)) L :=
   integralClosure.isFractionRing_of_finite_extension (RatFunc K49) L
 
-/-- On the same genuine quadratic F₄₉ chart, retain the original
-norm-one word of 1+uY and compare it with its own Y⁻² shift.
-The actual signed marked order is −2, not +2. -/
-theorem actual_coboundary_pole :
+private theorem actual_coboundary_pole_data :
     let Y := j (branchY Fext 2 (φ (1:k)) hp)
     ∃ b : Lˣ, (b : L) = (originalNormWord : L) * Y^(-2:ℤ) ∧
+      (τ (originalNormWord : L)/(originalNormWord : L) = σ (b : L)/(b : L)) ∧
       let m := coverAffinePrincipalCoeff Fext 2 (b : L)
         (markedAffineCenter cover_separable (φ (1:k)) actual_mark_root)
       m = -2 ∧ (2 : ℤ) ∣ m := by
@@ -213,7 +212,7 @@ theorem actual_coboundary_pole :
     originalNormWord b 0 originalUnit
     (by change j (originalUnit : Local) = _; rw [zpow_zero,mul_one])
     1 original_norm (by simp) (by simp) hC
-  refine ⟨b,hb',?_,he⟩
+  refine ⟨b,hb',hC,?_,he⟩
   have hval := (branchValuation_of_signedUnit Fext 2 (φ (1:k)) hp actual_mark_root
     actual_mark_simple (b : L) (-2) originalUnit hb).1
   change stripMarkValuation Fext 2 cover_separable (φ (1:k)) actual_mark_root (b : L) = _ at hval
@@ -222,6 +221,47 @@ theorem actual_coboundary_pole :
   change _ = (branchGlobalPlace Fext 2 (φ (1:k)) hp actual_mark_root actual_mark_simple).valuation L (b : L) at H
   rw [branchGlobalValuation_eq_strip Fext 2 cover_separable (φ (1:k)) actual_mark_root,hval] at H
   exact neg_injective (WithZero.exp_inj.mp H)
+
+/-- On the same genuine quadratic F₄₉ chart, retain the original
+norm-one word of 1+uY and compare it with its own Y⁻² shift.
+The actual signed marked order is −2, not +2. -/
+theorem actual_coboundary_pole :
+    let Y := j (branchY Fext 2 (φ (1:k)) hp)
+    ∃ b : Lˣ, (b : L) = (originalNormWord : L) * Y^(-2:ℤ) ∧
+      let m := coverAffinePrincipalCoeff Fext 2 (b : L)
+        (markedAffineCenter cover_separable (φ (1:k)) actual_mark_root)
+      m = -2 ∧ (2 : ℤ) ∣ m := by
+  obtain ⟨b,hb,_,hO,hd⟩ := actual_coboundary_pole_data
+  exact ⟨b,hb,hO,hd⟩
+
+/-- Descend the full block of the same original nonconstant
+quadratic coboundary. The ramified F₇ order is −2, not −4 or +2.
+This checks the supplied-decomposition entry, not odd-degree stripping. -/
+theorem actual_descended_ramified_pole :
+    let g : {f : k[X] // Irreducible f} := ⟨X-C 1,irreducible_X_sub_C _⟩
+    let Y := j (branchY Fext 2 (φ (1:k)) hp)
+    ∃ (b : Lˣ) (z : (RatFunc k)ˣ), (b : L) = (originalNormWord : L)*Y^(-2:ℤ) ∧
+      algebraMap (RatFunc K49) L (FixedCoverCoordinates.ratMap φ (z : RatFunc k)) =
+        (RelativeCoboundaryBlocks.block radicand 2 (Module.finrank k K49) b : L) ∧
+      (2:ℤ) ∣ coverBaseOrder (.some g) (z : RatFunc k) ∧
+      coverBaseOrder (.some g) (z : RatFunc k) = -2 := by
+  obtain ⟨b,hb,hCob,hO,_⟩ := actual_coboundary_pole_data
+  have hz : (FiniteField.frobeniusAlgHom k K49) data.zeta = data.zeta :=
+    same_zeta ▸ (FiniteField.frobeniusAlgHom k K49).commutes (-1:k)
+  obtain ⟨_,_,z,hz'⟩ := RelativeCoboundaryBlocks.full_block_descends radicand 2 data.zeta
+    (splitInfinity_primitive data) hz originalNormWord b hCob
+  refine ⟨b,z,hb,hz',?_,?_⟩
+  · have H := RamifiedBlockOrder.ramified_dvd_of_decomposition (F := radicand) (n := 1)
+      (1:k) cover_separable actual_mark_root data.zeta (splitInfinity_primitive data) hq
+      (-1:k) 1 same_zeta one_ne_zero originalNormWord b 0 originalUnit
+      (by change j (originalUnit : Local) = _; rw [zpow_zero,mul_one])
+      1 original_norm (by simp) (by simp) hCob z hz'
+    rw [RamifiedBlockOrder.marked_factor_period (E := K49) (1:k),Nat.div_one,degree_two] at H
+    exact H
+  · have H := RamifiedBlockOrder.ramified_block_order (F := radicand) (n := 1)
+      (1:k) cover_separable actual_mark_root data.zeta (splitInfinity_primitive data) hq b z hz'
+    rw [degree_two,hO] at H
+    omega
 
 /-- Same actual nonconstant F₄₉ word 1+uY, with the positive deck sign.
 The full two-step coefficient block is the literal F₇ word 1−3F,
