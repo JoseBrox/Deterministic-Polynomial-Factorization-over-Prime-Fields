@@ -1517,4 +1517,33 @@ theorem actual_ambient_59_by_7_full_shallow_archive :
   · intro j
     exact (Keep (.inl j) (fun _ A => by cases A)).trans (Caller j)
 
+set_option maxHeartbeats 1100000 in
+/-- Finish the original width-59/7 root from the real five-product
+archive. The suffix and the readback/egress run consecutively on the
+same common tick, returning the literal 66-bit result on the root
+product lane with the two caller lanes and empty carriers intact. -/
+theorem actual_ambient_59_by_7_full_shallow_product :
+    let hk : 0<3 := by decide
+    let H : 1<3 := by decide
+    ∃ (rootReady start entry out : ToomAmbientRootState 3 Lane) (q : ToomPhysicalPorts 3) (c : Nat),
+      let a := rootReady.layout
+      ToomFullAmbientRootFinish hk H wires () a q 20 x y entry out ∧
+      ChargedSegment (toomFullAmbientTick hk H wires) start out []
+        (c+3+toomFullAmbientRootFinishBudget a q 20 x y) ∧
+      WordBitView (out.bank (wires.wire (a (.inl 2)))) ⟨[],canonicalBits 66 19791303671862⟩ ∧
+      (∀ j, out.bank (.inl j)=(seed x y).bank (.inl j)) := by
+  intro hk H
+  obtain ⟨rootReady,start,_,entry,board,q,c,_,F,Run,Port,Args,_,_,_,_,_,Caller⟩ :=
+    actual_ambient_59_by_7_full_shallow_archive
+  obtain ⟨out,Z⟩ := mountedToomFullAmbientRootFinish (bank:=()) hk H Port F.owned Args
+  have Mul : represented id x * represented id y=19791303671862 := by decide
+  have L : x.length=59 := canonicalBits_length _ _
+  have R : y.length=7 := canonicalBits_length _ _
+  have Value : flatBaseMixedProduct x y=canonicalBits 66 19791303671862 := by
+    rw [flatBaseMixedProduct,L,R,Mul]
+  refine ⟨rootReady,start,entry,out,q,c,Z,?_,Value ▸ Z.product,?_⟩
+  · simpa only [List.nil_append] using Run.join Z.physical
+  · intro j
+    exact (Z.other (.inl j) (fun _ A => by cases A)).trans (Caller j)
+
 end ToomAmbientRootEntryFixture

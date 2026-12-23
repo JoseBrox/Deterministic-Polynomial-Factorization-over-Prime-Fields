@@ -3785,4 +3785,92 @@ theorem mountedToomFullAmbientShallowSuffix {B : Type} {k : Nat} {Lane : Type} (
   exact mountedToomFullAmbientShallowStep hk H At Owned (L.symm ▸ Long) B (R.trans L.symm)
     (fun w A D => Base w (L ▸ A) (L ▸ D))
 
+/-- A charge for the actual same-board readback, division, loan
+reclamation, and two empty-stack probe ticks. No child is rerun. -/
+def toomFullAmbientRootFinishBudget {k : Nat} (a : ToomRoleLayout k)
+    (p : ToomPhysicalPorts k) (w : Nat) (xs ys : List Bool) : Nat :=
+  let ruler := (flatFreshNestedExtent xs ys).rest
+  flatPortRootBackendBudget k w (2*toomPointWidth w k)
+    (flatFanIngressAnchor k w) ruler.length (flatActiveReclaimCap a p ruler)
+
+def toomFullAmbientRootFinishRefBudget {k : Nat} (a : ToomRoleLayout k)
+    (p : ToomPhysicalPorts k) (w : Nat) (xs ys : List Bool) : Nat :=
+  let ruler := (flatFreshNestedExtent xs ys).rest
+  let n := flatFanIngressAnchor k w
+  (toomPointCount k*toomPointCount k*(2*n+4)+3)+
+    (4*n+2*ruler.length+8)+(flatActiveReclaimCap a p ruler+2)
+
+/-- The successful root retains the original result pair, both
+ordinary input word views, and every parked caller lane. Its carrier
+is actually empty; this is not a generic saved-frame pop. -/
+structure ToomFullAmbientRootFinish {B : Type} {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    (b : ToomAmbientWires k Lane) (bank : B) (a : ToomRoleLayout k) (p : ToomPhysicalPorts k)
+    (w : Nat) (xs ys : List Bool) (start out : ToomAmbientRootState k Lane) : Prop where
+  phase : out.phase=.egress (.probe (.retained none))
+  physical : ChargedSegment (toomFullAmbientTick hk H b) start out []
+    (toomFullAmbientRootFinishBudget a p w xs ys)
+  reference : ChargedSegment (toomFlatTick hk) (flatBaseReadbackChooseRef bank [] a p [])
+    (flatActiveReclaimReturnedRef bank [] a p [] (flatBaseMixedProduct xs ys)) []
+    (toomFullAmbientRootFinishRefBudget a p w xs ys)
+  leave : (mountedToomFlatGlobal B k hk).leave
+    (flatActiveReclaimReturnedRef bank [] a p [] (flatBaseMixedProduct xs ys)) =
+      some (⟨(bank,toomRoleBlankLoans k),⟨[],xs⟩,⟨[],ys⟩,⟨[],flatBaseMixedProduct xs ys⟩⟩,a,[])
+  left : WordBitView (out.bank (b.wire (a (.inl 0)))) ⟨[],xs⟩
+  right : WordBitView (out.bank (b.wire (a (.inl 1)))) ⟨[],ys⟩
+  product : WordBitView (out.bank (b.wire (a (.inl 2)))) ⟨[],flatBaseMixedProduct xs ys⟩
+  loans : ∀ i, WordBitView (out.bank (b.wire (a (.inr i)))) ⟨[],[]⟩
+  stackEq : out.stack=start.stack
+  stack : ContinuationBitView (toomContinuationCodec k) out.stack []
+  depth : ContinuationBitView toomDepthBitCodec out.depth []
+  other : ∀ j, (∀ i, j≠b.wire i) → out.bank j=start.bank j
+
+set_option maxHeartbeats 1300000 in
+/-- Finish the actual sampled root on the same common router. The
+readback already occupies its original lanes. Signed interpolation,
+exact normalization, and workspace clearing run once; only then
+does the empty depth permit the original leave packet. -/
+theorem mountedToomFullAmbientRootFinish {B : Type} {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    {b : ToomAmbientWires k Lane} {bank : B} {a : ToomRoleLayout k} {p : ToomPhysicalPorts k}
+    {start : ToomAmbientRootState k Lane} {board : ToomBaseSixParentBoard k}
+    {w : Nat} {xs ys : List Bool} (Entry : ToomAmbientReadbackEntry b start board)
+    (Own : FlatBasePrefixOwned a p [] [] board) (Args : FlatFreshReadbackArgs a p w xs ys) :
+    ∃ out, ToomFullAmbientRootFinish hk H b bank a p w xs ys start out := by
+  let ruler := (flatFreshNestedExtent xs ys).rest
+  let width := 2*toomPointWidth w k
+  obtain ⟨mid,seek,first,bit,tail,norm,done,E⟩ :=
+    mountedToomAmbientBackendPrefix (hk:=hk) (bank:=bank) Entry Own w width ruler
+      Args.fit Args.children Args.clean Args.zero Args.leftFit Args.rightFit Args.ruler Args.width
+  have Loan := E.backend.reclaim
+  rw [Args.product] at Loan
+  obtain ⟨out,Probe,Phase,Stack,Depth,Product,Keep,Leave⟩ :=
+    mountedToomAmbientBlankRootReturn E.probe Loan E.backend.stack E.backend.depth
+  have A := toomFullAmbientReturnTo hk H
+    (by simp only [E.phase,toomFullReturnFence,toomAmbientStage,ite_true]) E.physical
+  have Gate := toomFullAmbientReturnTo hk H
+    (by simp only [Phase,toomFullReturnFence,toomAmbientStage,ite_true])
+    (show ChargedSegment (toomAmbientReturnControllerTick hk b) mid out [] 2 from ⟨2,le_rfl,Probe⟩)
+  have Wire (j : ToomGlobalRole k) : out.bank (b.wire j)=done.bank j :=
+    (Keep _).trans (congrArg (fun u : ToomBaseSixParentBoard k => u.bank j) E.board)
+  have Num : (bit::tail).length=flatFanIngressAnchor k w := E.backend.sweep.widthEq
+  have S : out.stack=mid.stack := Stack
+  refine ⟨out,Phase,?_,?_,?_,?_,?_,Product,?_,S.trans E.stack,?_,Depth,
+    fun j N => (Keep j).trans (E.other j N)⟩
+  · have Run := A.join Gate
+    rw [Num] at Run
+    simpa only [List.nil_append,toomFullAmbientRootFinishBudget,flatPortRootBackendBudget,ruler,width] using Run
+  · have Ref := E.backend.reference
+    rw [Args.product,Num] at Ref
+    exact Ref
+  · rw [← Args.left,← Args.right]
+    exact Leave
+  · rw [Wire,← Args.left]
+    exact Loan.left
+  · rw [Wire,← Args.right]
+    exact Loan.right
+  · intro j
+    rw [Wire]
+    exact Loan.blank j
+  · rw [S,show mid.stack=done.stack from congrArg ToomBaseSixParentBoard.stack E.board]
+    exact E.backend.stack
+
 end PrimeFieldTapeLedger.ReducedAddTape
