@@ -787,4 +787,54 @@ theorem actual_f7_mounted_toom_shell_head_trace :
   obtain ⟨n,out,N,E,V,R⟩ := actual_f7_mounted_toom_correction_power
   exact ⟨n,out,N,(reciprocalBatchToomShellHeadExecute_eq hk H correctionToomWires n _).trans E,V,R⟩
 
+private def baseLeafX : List Bool := canonicalBits 5 19
+private def baseLeafY : List Bool := canonicalBits 3 5
+private def baseLeafProduct : List Bool := canonicalBits 8 95
+
+private def baseLeafInitial : ToomAmbientRootState 2 TrialLane :=
+  ⟨.enter,trialLayout,fun j =>
+    if j=literalLane 3 then wordBitMount ⟨[],baseLeafX⟩
+    else if j=literalLane 9 then wordBitMount ⟨[],baseLeafY⟩
+    else firstToomInitial.bank j,firstToomInitial.stack,firstToomInitial.depth⟩
+
+/-- A real nonidentity below-cutoff root. Its occupied multiplier
+bits 1,0,1 drive the live six-pair head path, not a padded-one
+test. The unrelated original packed input stays parked. -/
+theorem actual_mounted_toom_leaf_head_19_by_5 :
+    let hk : 0<2 := by decide
+    let H : 1<2 := by decide
+    ∃ (out : ToomAmbientRootState 2 TrialLane),
+      ChargedSegment (toomFullAmbientLeafHeadTick hk H trialAmbient) baseLeafInitial out []
+        (toomFullAmbientRootPhysicalBudget 2 5 3) ∧
+      out.phase=.baseDepth (.retained none) ∧
+      WordBitView (out.bank (literalLane 10)) ⟨[],baseLeafProduct⟩ ∧ represented id baseLeafProduct=95 ∧
+      WordBitView (out.bank (literalLane 3)) ⟨[],baseLeafX⟩ ∧ WordBitView (out.bank (literalLane 9)) ⟨[],baseLeafY⟩ ∧
+      out.bank (literalLane 0)=baseLeafInitial.bank (literalLane 0) := by
+  intro hk H
+  have I : ToomAmbientRootInput trialAmbient baseLeafInitial baseLeafX baseLeafY := by
+    refine ⟨rfl,wordBitMount_view _,wordBitMount_view _,wordBitMount_view _,?_,firstToomInput.stack,firstToomInput.depth⟩
+    intro j
+    change WordBitView (baseLeafInitial.bank (.inr j)) ⟨[],[]⟩
+    exact wordBitMount_view _
+  obtain ⟨out,F⟩ := mountedToomFullAmbientMeteredRoot hk H I (by decide)
+  obtain ⟨n,N,E⟩ := F.physical
+  exact ⟨out,⟨n,N,by rw [funext (toomFullAmbientLeafHeadTick_eq hk H trialAmbient)]; exact E⟩,
+    F.phase,F.product,by decide,F.left,F.right,
+    F.other _ (by intro i; cases i with | inl j => fin_cases j <;> decide | inr j => intro E; cases E)⟩
+
+/-- The genuine complete F7 batch now runs both common multiplier
+calls with the same base-leaf refinement, at the exact same
+witness clock and with the original rewound result. -/
+theorem actual_f7_mounted_toom_leaf_head_trace :
+    let hk : 0<2 := by decide
+    let H : 1<2 := by decide
+    ∃ (n : Nat) (out : FlatAttachedRadixState 2 CorrLane),
+      (n:ℝ)≤(reciprocalBatchToomPowerCoefficient 2 : ℝ)*(43:ℝ)^(toomFullAmbientChildExponent 2) ∧
+      execute (reciprocalBatchToomLeafHeadTick hk H correctionToomWires) n
+        (.products (.first (.product correctionInitial)))=(.correction (.ready out),corrResidues) ∧
+      WordBitView (out.bank (corrWire 9)) ⟨[],corrResidues⟩ ∧ represented id corrResidues=193 := by
+  intro hk H
+  obtain ⟨n,out,N,E,V,R⟩ := actual_f7_mounted_toom_correction_power
+  exact ⟨n,out,N,(reciprocalBatchToomLeafHeadExecute_eq hk H correctionToomWires n _).trans E,V,R⟩
+
 end ReciprocalBatchTrialFixture

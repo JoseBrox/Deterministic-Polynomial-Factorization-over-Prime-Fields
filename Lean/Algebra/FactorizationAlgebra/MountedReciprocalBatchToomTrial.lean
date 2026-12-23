@@ -1697,4 +1697,283 @@ theorem reciprocalBatchToomShellHeadExecute_eq {k : Nat} {Lane : Type} [Decidabl
       execute (reciprocalBatchToomCorrectionTick hk H w) n s := by
   rw [funext (reciprocalBatchToomShellHeadTick_eq hk H w)]
 
+structure ToomBaseLeafHeadPlan where
+  phase : ToomBaseSixPhase
+  moves : Fin 6 → Option ReciprocalHighHeadAction := fun _ => none
+
+private def baseLeafSignedAction : SignedBitMove → ReciprocalHighHeadAction
+  | .keep => .stay
+  | .left => .keep .left
+  | .right => .keep .right
+  | .replaceRight b => .append b
+
+private def baseLeafPut (i : Fin 6) (a : ReciprocalHighHeadAction) : Fin 6 → Option ReciprocalHighHeadAction :=
+  fun j => if j=i then some a else none
+
+private def baseLeafCopyMoves (r d : ReciprocalHighHeadAction) (src : Option ReciprocalHighHeadAction)
+    (j : Fin 6) : Option ReciprocalHighHeadAction :=
+  match j.val with | 2 => some d | 3 => src | 4 => some r | _ => none
+
+private def baseLeafWipeSlot (i : Fin 4) : Fin 6 :=
+  match i.val with | 0 => 3 | 1 => 4 | 2 => 5 | _ => 1
+
+private def baseLeafWipeStart (i : Fin 4) : FlatBaseWipeLanePhase :=
+  if i=3 then .rewindStart else .gather
+
+private def baseLeafWipeReady : FlatBaseWipeLanePhase → Bool
+  | .ready => true
+  | _ => false
+
+private def baseLeafAllReady (p : Fin 4 → FlatBaseWipeLanePhase) : Bool :=
+  baseLeafWipeReady (p 0) && baseLeafWipeReady (p 1) && baseLeafWipeReady (p 2) && baseLeafWipeReady (p 3)
+
+/-- The live base leaf, from the multiplier-bit chooser through
+signed accumulation, delay shift, physical output copy and
+four simultaneous reclaim lanes. Only the twelve current head
+bits reach the table. The signed carry depends on a single
+bit rate; the four wipe controls are width-independent. -/
+def toomBaseLeafHeadPlan (read : Fin 6 → Bool → Bool) : ToomBaseSixPhase → Option ToomBaseLeafHeadPlan
+  | .seed _ => none
+  | .choose =>
+    if read 1 false then
+      let b := read 1 true
+      some ⟨.add b (.scan (fixedCarryZero (flatBaseMixedRate b))),baseLeafPut 1 (.keep .right)⟩
+    else some {phase:=.copy .copy}
+  | .add _ .ready => some {phase:=.delay .seek}
+  | .add b p =>
+    let g := signedBitControl p (read 3) (read 5) (read 0)
+    some ⟨.add b g.phase,fun j => match j.val with
+      | 0 => some (baseLeafSignedAction g.moves.sample)
+      | 3 => some (baseLeafSignedAction g.moves.accumulator)
+      | 5 => some (baseLeafSignedAction g.moves.delay)
+      | _ => none⟩
+  | .delay .ready => some {phase:=.choose}
+  | .delay .seek =>
+    if read 5 false then some ⟨.delay .seek,baseLeafPut 5 (.keep .right)⟩
+    else some ⟨.delay .back,baseLeafPut 5 (.append true)⟩
+  | .delay .back => some ⟨.delay .probe,baseLeafPut 5 (.keep .left)⟩
+  | .delay .probe =>
+    if read 5 false then some {phase:= .delay .back}
+    else some ⟨.delay .ready,baseLeafPut 5 (.keep .right)⟩
+  | .copy .copy =>
+    if read 4 false then
+      let present := read 3 false
+      some ⟨.copy .copy,baseLeafCopyMoves (.keep .right) (.append (present && read 3 true))
+        (if present then some (.keep .right) else none)⟩
+    else some {phase:=.copy .back}
+  | .copy .back => some ⟨.copy .probe,baseLeafCopyMoves (.keep .left) (.keep .left) none⟩
+  | .copy .probe =>
+    if read 4 false then some {phase:=.copy .back}
+    else some ⟨.copy .ready,baseLeafCopyMoves (.keep .right) (.keep .right) none⟩
+  | .copy .ready => some {phase:=.copy .wipe}
+  | .copy .wipe => some {phase:=.wipe .wipe baseLeafWipeStart}
+  | .wipe .ready lanes => some {phase:=.wipe .ready lanes}
+  | .wipe .wipe lanes =>
+    if baseLeafAllReady lanes then some {phase:=.wipe .ready lanes}
+    else
+      let g (i : Fin 4) := correctionWipeHeadPlan (read (baseLeafWipeSlot i) false) (lanes i)
+      some ⟨.wipe .wipe (fun i => (g i).1),fun j => match j.val with
+        | 1 => some (g 3).2 | 3 => some (g 0).2 | 4 => some (g 1).2 | 5 => some (g 2).2 | _ => none⟩
+
+private def toomBaseLeafHeadInstall {k : Nat} (s : ToomBaseSixState k) (p : ToomBaseSixPhase)
+    (actions : Fin 6 → Option ReciprocalHighHeadAction) : ToomBaseSixState k :=
+  {s with phase:=p,bank:=fun j =>
+    ((toomBaseSixDecode k (s.layout.symm j)).bind fun i =>
+      (actions i).map (fun a => reciprocalHighHeadApply a (toomBaseSixCell s i))).getD (s.bank j)}
+
+def toomBaseLeafHeadTick {k : Nat} (s : ToomBaseSixState k) : ToomBaseSixState k × List Bool :=
+  match toomBaseLeafHeadPlan (fun i j => (toomBaseSixCell s i j).current) s.phase with
+  | none => toomBaseSixTick s
+  | some p => (toomBaseLeafHeadInstall s p.phase p.moves,[])
+
+-- Proof-only access to the exact upstream equations. The head
+-- table itself neither calls nor reconstructs the old plan.
+local syntax "leaf_unfold " ident ident : tactic
+macro_rules
+  | `(tactic| leaf_unfold $m:ident $n:ident) =>
+    let name := (Lean.Name.num (`_private ++ m.getId) 0) ++ `PrimeFieldTapeLedger.ReducedAddTape ++ n.getId
+    `(tactic| unfold $(Lean.mkIdent name):ident)
+
+open Lean Elab Tactic in
+local elab "leaf_unfold_base" : tactic => do
+  evalTactic (← `(tactic| unfold toomBaseSixTick))
+  let root := Name.num `_private.FactorizationAlgebra.MountedToomFlatBaseSixBits 0 ++
+    `PrimeFieldTapeLedger.ReducedAddTape
+  for n in [`sixPlan, `sixInstall, `sixIdle, `sixPut, `addWrites, `copyWrites, `sixWipeWrites] do
+    evalTactic (← `(tactic| try unfold $(mkIdent (root ++ n)):ident))
+
+private theorem baseLeafActionSigned {c : Int} (s : SignedBitState c) :
+    let g := signedBitControl s.phase (fun j => (s.ports.accumulator j).current)
+      (fun j => (s.ports.delay j).current) (fun j => (s.ports.sample j).current)
+    signedBitTick s=(⟨g.phase,
+      ⟨reciprocalHighHeadApply (baseLeafSignedAction g.moves.accumulator) s.ports.accumulator,
+       reciprocalHighHeadApply (baseLeafSignedAction g.moves.delay) s.ports.delay,
+       reciprocalHighHeadApply (baseLeafSignedAction g.moves.sample) s.ports.sample⟩⟩,[]) := by
+  unfold signedBitTick
+  leaf_unfold PrimeFieldFactorization.SignedContributionBits signedBitPlanAt
+  dsimp only
+  generalize signedBitControl s.phase (fun j => (s.ports.accumulator j).current)
+    (fun j => (s.ports.delay j).current) (fun j => (s.ports.sample j).current)=g
+  rcases g with ⟨p,⟨a,d,y⟩⟩
+  cases a <;> cases d <;> cases y <;> rfl
+
+local syntax "leaf_base_private " ident : term
+macro_rules
+  | `(leaf_base_private $n:ident) =>
+    let name := (Lean.Name.num `_private.FactorizationAlgebra.MountedToomFlatBaseSixBits 0) ++
+      `PrimeFieldTapeLedger.ReducedAddTape ++ n.getId
+    `($(Lean.mkIdent name):ident)
+
+private theorem baseLeafAllReadyOld (lanes : Fin 4 → FlatBaseWipeLanePhase) :
+    (leaf_base_private sixAllWipeReady) lanes=baseLeafAllReady lanes := by
+  leaf_unfold FactorizationAlgebra.MountedToomFlatBaseSixBits sixAllWipeReady
+  unfold baseLeafAllReady
+  have E (p : FlatBaseWipeLanePhase) : (leaf_base_private sixWipeReady) p=baseLeafWipeReady p := by
+    cases p <;> rfl
+  simp only [E]
+
+set_option maxHeartbeats 1300000 in
+set_option linter.unusedSimpArgs false in
+/-- Exact six-pair transition: the original placement function
+is used and every nonselected ordinary or saved frame lane is
+unchanged. Seeding remains the existing controller. -/
+theorem toomBaseLeafHeadTick_eq {k : Nat} (s : ToomBaseSixState k) :
+    toomBaseLeafHeadTick s=toomBaseSixTick s := by
+  rcases s with ⟨p,a,bank,z,d⟩
+  cases p with
+  | seed _ => rfl
+  | choose =>
+    leaf_unfold_base
+    cases O : (bank (toomBaseSixRole a 1) false).current <;>
+      simp only [toomBaseLeafHeadTick,toomBaseLeafHeadPlan,toomBaseLeafHeadInstall,toomBaseSixCell,O,
+        baseLeafPut,Bool.false_eq_true,ite_true,ite_false]
+    all_goals
+      first | rfl | (congr 2; funext j; cases toomBaseSixDecode k (a.symm j) with
+        | none => rfl
+        | some i => fin_cases i <;> rfl)
+  | add v p =>
+    cases p <;> leaf_unfold_base <;>
+      simp only [toomBaseLeafHeadTick,toomBaseLeafHeadPlan,toomBaseLeafHeadInstall,baseLeafActionSigned]
+    all_goals
+      first | rfl | (congr 2; funext j; cases toomBaseSixDecode k (a.symm j) with
+        | none => rfl
+        | some i => fin_cases i <;> rfl)
+  | delay p =>
+    cases p <;> leaf_unfold_base <;> cases O : (bank (toomBaseSixRole a 5) false).current <;>
+      simp only [toomBaseLeafHeadTick,toomBaseLeafHeadPlan,toomBaseLeafHeadInstall,toomBaseSixCell,O,
+        baseLeafPut,Bool.false_eq_true,ite_true,ite_false]
+    all_goals
+      first | rfl | (congr 2; funext j; cases toomBaseSixDecode k (a.symm j) with
+        | none => rfl
+        | some i => fin_cases i <;> rfl)
+  | copy p =>
+    cases p <;> leaf_unfold_base <;>
+      cases O : (bank (toomBaseSixRole a 4) false).current <;> cases P : (bank (toomBaseSixRole a 3) false).current <;>
+      simp only [toomBaseLeafHeadTick,toomBaseLeafHeadPlan,toomBaseLeafHeadInstall,toomBaseSixCell,O,P,
+        baseLeafCopyMoves,Bool.false_eq_true,ite_true,ite_false]
+    all_goals
+      first | rfl | (congr 2; funext j; cases toomBaseSixDecode k (a.symm j) with
+        | none => rfl
+        | some i => fin_cases i <;> rfl)
+  | wipe p lanes =>
+    cases p with
+    | ready => rfl
+    | wipe =>
+      leaf_unfold_base
+      cases Q : baseLeafAllReady lanes <;>
+        simp only [toomBaseLeafHeadTick,toomBaseLeafHeadPlan,toomBaseLeafHeadInstall,
+          baseLeafAllReadyOld,Q,← correctionWipeHeadTick_eq,Bool.false_eq_true,ite_true,ite_false]
+      all_goals
+        try leaf_unfold FactorizationAlgebra.MountedToomFlatBaseSixBits sixWipeSlot
+        try simp only [correctionWipeHeadTick]
+        first | rfl | (congr 2; funext j; cases toomBaseSixDecode k (a.symm j) with
+          | none => rfl
+          | some i => fin_cases i <;> rfl)
+
+private def toomLeafHeadWrite {k : Nat} {Lane : Type} (b : ToomAmbientWires k Lane) (s : ToomAmbientRootState k Lane)
+    (t : ToomBaseSixState k) : ToomAmbientRootState k Lane :=
+  ⟨.baseRun t.phase,t.layout,(fun j => match b.role j with | some i => t.bank i | none => s.bank j),t.stack,t.depth⟩
+
+/-- At the actual base-run phase the mounted common multiplier
+selects the same six literal roles, at the same clock, including
+when a nonleaf has saved its live parent frame. The existing
+ready depth-probe gate and all non-base stages remain original. -/
+def toomFullAmbientLeafHeadTick {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    (b : ToomAmbientWires k Lane) (s : ToomAmbientRootState k Lane) : ToomAmbientRootState k Lane × List Bool :=
+  match s.phase with
+  | .baseRun (.wipe .ready _) => toomFullAmbientTick hk H b s
+  | .baseRun p =>
+    let v := toomBaseLeafHeadTick ⟨p,s.layout,fun i => s.bank (b.wire i),s.stack,s.depth⟩
+    (toomLeafHeadWrite b s v.1,v.2)
+  | _ => toomFullAmbientTick hk H b s
+
+theorem toomFullAmbientLeafHeadTick_eq {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    (b : ToomAmbientWires k Lane) (s : ToomAmbientRootState k Lane) :
+    toomFullAmbientLeafHeadTick hk H b s=toomFullAmbientTick hk H b s := by
+  rcases s with ⟨p,a,bank,z,d⟩
+  cases p <;> try rfl
+  case baseRun p =>
+    cases p <;> try (simp only [toomFullAmbientLeafHeadTick,toomBaseLeafHeadTick_eq];rfl)
+    case wipe p lanes =>
+      cases p with
+      | ready => rfl
+      | wipe => simp only [toomFullAmbientLeafHeadTick,toomBaseLeafHeadTick_eq]; rfl
+
+/-- Both genuine multiplications use the same head-local leaf
+slice, including their recursive leaves. Nonmultiplication
+steps go through the checked shell, without a second evaluator. -/
+def reciprocalBatchToomLeafHeadTick {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (hk : 0<k) (H : 1<k) {b : Fin 3 ↪ Lane} {count : Lane} {a₁ a₂ : ToomRoleLayout k}
+    (w : ReciprocalBatchToomCorrectionWires b count a₁ a₂) (s : ReciprocalBatchToomCorrectionState k Lane) :
+    ReciprocalBatchToomCorrectionState k Lane × List Bool :=
+  match s with
+  | .products (.first (.product u)) =>
+    if batchToomFirstDone w.products.first.ambient a₁ u then
+      (.products (.first (.high ⟨.choose,reciprocalBatchToomFirstHighStart u⟩)),[])
+    else
+      let v := toomFullAmbientLeafHeadTick hk H w.products.first.ambient u
+      (.products (.first (.product v.1)),v.2)
+  | .products (.trial (.product u)) =>
+    if batchToomFirstDone w.products.trial.ambient a₂ u then
+      (.correction (.loop (.rewindCount .rewindStart (reciprocalBatchToomCorrectionStart u))),[])
+    else
+      let v := toomFullAmbientLeafHeadTick hk H w.products.trial.ambient u
+      (.products (.trial (.product v.1)),v.2)
+  | _ => reciprocalBatchToomShellHeadTick hk H w s
+
+theorem reciprocalBatchToomLeafHeadTick_eq {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (hk : 0<k) (H : 1<k) {b : Fin 3 ↪ Lane} {count : Lane} {a₁ a₂ : ToomRoleLayout k}
+    (w : ReciprocalBatchToomCorrectionWires b count a₁ a₂) (s : ReciprocalBatchToomCorrectionState k Lane) :
+    reciprocalBatchToomLeafHeadTick hk H w s=reciprocalBatchToomCorrectionTick hk H w s := by
+  cases s with
+  | correction u =>
+    simpa only [reciprocalBatchToomLeafHeadTick] using (reciprocalBatchToomShellHeadTick_eq hk H w (.correction u))
+  | products s =>
+    cases s with
+    | first s =>
+      cases s with
+      | high _ => exact reciprocalBatchToomShellHeadTick_eq hk H w _
+      | product u =>
+        cases D : batchToomFirstDone w.products.first.ambient a₁ u <;>
+          simp only [reciprocalBatchToomLeafHeadTick,toomFullAmbientLeafHeadTick_eq,reciprocalBatchToomCorrectionTick,
+            batchToomCorrectionDone,reciprocalBatchToomProductsTick,reciprocalBatchToomFirstTick,D,
+            Bool.false_eq_true,ite_true,ite_false]
+    | trial s =>
+      cases s with
+      | prepare u =>
+        simpa only [reciprocalBatchToomLeafHeadTick] using
+          (reciprocalBatchToomShellHeadTick_eq hk H w (.products (.trial (.prepare u))))
+      | product u =>
+        cases D : batchToomFirstDone w.products.trial.ambient a₂ u <;>
+          simp only [reciprocalBatchToomLeafHeadTick,toomFullAmbientLeafHeadTick_eq,reciprocalBatchToomCorrectionTick,
+            batchToomCorrectionDone,batchToomCorrectionEnter,reciprocalBatchToomProductsTick,reciprocalBatchToomTrialTick,D,
+            Bool.false_eq_true,ite_true,ite_false]
+
+theorem reciprocalBatchToomLeafHeadExecute_eq {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (hk : 0<k) (H : 1<k) {b : Fin 3 ↪ Lane} {count : Lane} {a₁ a₂ : ToomRoleLayout k}
+    (w : ReciprocalBatchToomCorrectionWires b count a₁ a₂) (n : Nat) (s : ReciprocalBatchToomCorrectionState k Lane) :
+    execute (reciprocalBatchToomLeafHeadTick hk H w) n s=
+      execute (reciprocalBatchToomCorrectionTick hk H w) n s := by
+  rw [funext (reciprocalBatchToomLeafHeadTick_eq hk H w)]
+
 end PrimeFieldTapeLedger.ReducedAddTape
