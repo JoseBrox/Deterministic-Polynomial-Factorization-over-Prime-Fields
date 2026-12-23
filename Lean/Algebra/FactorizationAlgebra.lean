@@ -424,3 +424,4 @@ public import FactorizationAlgebra.RetainedScheduledFirstOwners
 public import FactorizationAlgebra.RetainedScheduledFirstSeal
 public import FactorizationAlgebra.RetainedReachedWindowNorm
 public import FactorizationAlgebra.RetainedPrimaryBinomialField
+public import FactorizationAlgebra.RetainedPrimaryFirstWindow

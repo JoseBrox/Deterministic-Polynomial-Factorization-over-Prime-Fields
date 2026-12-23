@@ -1,3 +1,4 @@
+import RetainedPrimaryFirstWindowF19
 import RetainedPrimaryBinomialFieldF19
 import RetainedReachedWindowNormF7
 import RetainedScheduledFirstSealF7
@@ -9151,3 +9152,41 @@ end
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.toomAmbientShallowBudget
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomAmbientShallowNonleafReturn
 #print axioms ToomAmbientRootEntryFixture.actual_ambient_59_by_7_shallow_sibling_return
+
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstWindow.Input
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstWindow.firstDepth
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstWindow.Coefficient
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstWindow.coefficientField
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstWindow.coefficientFinite
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstWindow.embedding
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstWindow.embedding_apply
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstWindow.polynomial
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstWindow.mark
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstWindow.zeta
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstWindow.zeta_primitive
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstWindow.field_rank
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstWindow.polynomial_map
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstWindow.marked_root
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstWindow.separable
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstWindow.splits
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstWindow.mapped_label_product
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstWindow.chart
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstWindow.chart_zeta
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstWindow.markIndex
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstWindow.markIndex_val
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstWindow.cover_irreducible
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstWindow.target_map
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstWindow.first_promise
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstWindow.mounted_input
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstWindowF19.originalPolynomial
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstWindowF19.oldLabels
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstWindowF19.original_product
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstWindowF19.actual
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstWindowF19.literal_coefficient
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstWindowF19.literal_values
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstWindowF19.literal_target
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstWindowF19.literal_norm
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstWindowF19.referencePort
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstWindowF19.denseRow
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstWindowF19.dense_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstWindowF19.literal_mounted
