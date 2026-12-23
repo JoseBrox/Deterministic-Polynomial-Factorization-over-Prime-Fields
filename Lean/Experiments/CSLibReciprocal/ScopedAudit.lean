@@ -384,3 +384,6 @@ import CSLibDenseMACPrefix
 
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseMACDivisorInvoke
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseMACDivisorInvoke
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseMACDoubleWidth
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseMACDoubleWidth

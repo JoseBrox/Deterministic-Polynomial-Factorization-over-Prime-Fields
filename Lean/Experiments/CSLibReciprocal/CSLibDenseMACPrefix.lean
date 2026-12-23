@@ -5368,4 +5368,238 @@ theorem mountedDenseMACDivisorInvoke {p : Nat} [Fact p.Prime] {Q : Type} (k : Na
       fin_cases q <;> intro H <;> (have E := Sum.inl.inj H; revert E; decide)
     exact (K _ ((Count v) ▸ CountPark v) A C).trans ((Count v) ▸ hCount v)
 
+inductive DenseMACDoubleWidthPhase where
+  | copy | second | back | secondBack | ready
+  deriving DecidableEq, Fintype
+
+/-- Write two occupied zero cells for each occupied modulus cell. This
+forms the actual radix-width ruler for two width-w factors, without
+an independent width word. The reverse pass pays for the same two
+destination cells per source cell and restores both heads. -/
+def denseMACDoubleWidth : FixedBitMultitape DenseMACDoubleWidthPhase 4 where
+  controlFinite := inferInstance
+  transition q h :=
+    let cell := macCompareRead h false
+    let row := macLeadRow h
+    let R := some Dir.right
+    let L := some Dir.left
+    match q with
+    | .copy => match cell with
+      | some (.data _) => some (.second,row (fun b => if b then R else none) (some false))
+      | none => some (.back,row (fun _ => L) none)
+      | some .sep => none
+    | .second => some (.copy,row (fun _ => R) (some false))
+    | .back => match cell with
+      | some (.data _) => some (.secondBack,row (fun b => if b then L else none) none)
+      | none => some (.ready,row (fun _ => R) none)
+      | some .sep => none
+    | .secondBack => some (.back,row (fun _ => L) none)
+    | .ready => none
+
+private theorem macDoubleDrive (p q : DenseMACDoubleWidthPhase) (o z : Bool)
+    (x y x' y' : PackedHead) (d : Bool → Option Dir) (w : Option Bool)
+    (H : denseMACDoubleWidth.transition p (fun j => ((macCompareImage p o x y).2 j).head) =
+      some (q,macLeadRow (fun j => ((macCompareImage p o x y).2 j).head) d w))
+    (K : ∀ side lane, let t := macCompareTape o x y side lane
+      frameMoveTape (t.write (macLeadCell w side lane t.head)) (d side) = macCompareTape z x' y' side lane) :
+    denseMACDoubleWidth.advance (macCompareImage p o x y)=macCompareImage q z x' y' := by
+  have E : denseMACDoubleWidth.transition (macCompareImage p o x y).1
+      (fun j => ((macCompareImage p o x y).2 j).head) = _ := H
+  simp only [FixedBitMultitape.advance,FixedBitMultitape.step,E,Option.map_some,Option.getD_some]
+  exact Prod.ext rfl (funext fun j => K (macCompareLane j).1 (macCompareLane j).2)
+
+private theorem macDoubleCopy (l t r : List PackedCell) (b : Bool) :
+    denseMACDoubleWidth.run 2 (macCompareImage .copy false ⟨l,.data b::t⟩ ⟨r,[]⟩) =
+      macCompareImage .copy false ⟨.data b::l,t⟩ ⟨.data false::.data false::r,[]⟩ := by
+  have A : denseMACDoubleWidth.advance (macCompareImage .copy false ⟨l,.data b::t⟩ ⟨r,[]⟩) =
+      macCompareImage .second false ⟨l,.data b::t⟩ ⟨.data false::r,[]⟩ := by
+    apply macDoubleDrive _ _ _ _ _ _ _ _ (fun b => if b then some .right else none) (some false)
+    · simp only [denseMACDoubleWidth,macCompareReads]; rfl
+    · intro s v
+      cases s
+      · exact Tape.write_self _
+      · exact macPackedAppend r (.data false) v
+  have B : denseMACDoubleWidth.advance (macCompareImage .second false ⟨l,.data b::t⟩ ⟨.data false::r,[]⟩) =
+      macCompareImage .copy false ⟨.data b::l,t⟩ ⟨.data false::.data false::r,[]⟩ := by
+    apply macDoubleDrive _ _ _ _ _ _ _ _ (fun _ => some .right) (some false)
+    · rfl
+    · intro s v
+      cases s
+      · let u := macPackedTape ⟨l,.data b::t⟩ v
+        change (u.write u.head).move .right = _
+        rw [Tape.write_self]
+        exact macPackedRight l t (.data b) v
+      · exact macPackedAppend (.data false::r) (.data false) v
+  rw [FixedBitMultitape.run,A,FixedBitMultitape.run,B]
+  rfl
+
+private theorem macDoubleTurn (l r : List PackedCell) :
+    denseMACDoubleWidth.advance (macCompareImage .copy false ⟨l,[]⟩ ⟨r,[]⟩) =
+      macCompareImage .back true ⟨l,[]⟩ ⟨r,[]⟩ := by
+  apply macDoubleDrive _ _ _ _ _ _ _ _ (fun _ => some .left) none
+  · simp only [denseMACDoubleWidth,macCompareReads]; rfl
+  · intro s v
+    cases s
+    · let u := macPackedTape ⟨l,[]⟩ v
+      change (u.write u.head).move .left = u.move .left
+      rw [Tape.write_self]
+    · let u := macPackedTape ⟨r,[]⟩ v
+      change (u.write u.head).move .left = u.move .left
+      rw [Tape.write_self]
+
+private theorem macDoubleBack (l t r s : List PackedCell) (b : Bool) :
+    denseMACDoubleWidth.run 2 (macCompareImage .back true ⟨.data b::l,t⟩ ⟨.data false::.data false::r,s⟩) =
+      macCompareImage .back true ⟨l,.data b::t⟩ ⟨r,.data false::.data false::s⟩ := by
+  have A : denseMACDoubleWidth.advance
+      (macCompareImage .back true ⟨.data b::l,t⟩ ⟨.data false::.data false::r,s⟩) =
+      macCompareImage .secondBack true ⟨.data b::l,t⟩ ⟨.data false::r,.data false::s⟩ := by
+    apply macDoubleDrive _ _ _ _ _ _ _ _ (fun b => if b then some .left else none) none
+    · simp only [denseMACDoubleWidth,macCompareReads]; rfl
+    · intro j v
+      cases j
+      · exact Tape.write_self _
+      · let u := (macPackedTape ⟨.data false::.data false::r,s⟩ v).move .left
+        change (u.write u.head).move .left = _
+        rw [Tape.write_self]
+        exact congrArg (fun z : Tape Bool => z.move .left) (macPackedLeft (.data false::r) s (.data false) v)
+  have B : denseMACDoubleWidth.advance
+      (macCompareImage .secondBack true ⟨.data b::l,t⟩ ⟨.data false::r,.data false::s⟩) =
+      macCompareImage .back true ⟨l,.data b::t⟩ ⟨r,.data false::.data false::s⟩ := by
+    apply macDoubleDrive _ _ _ _ _ _ _ _ (fun _ => some .left) none
+    · rfl
+    · intro j v
+      cases j
+      · let u := (macPackedTape ⟨.data b::l,t⟩ v).move .left
+        change (u.write u.head).move .left = _
+        rw [Tape.write_self]
+        exact congrArg (fun z : Tape Bool => z.move .left) (macPackedLeft l t (.data b) v)
+      · let u := (macPackedTape ⟨.data false::r,.data false::s⟩ v).move .left
+        change (u.write u.head).move .left = _
+        rw [Tape.write_self]
+        exact congrArg (fun z : Tape Bool => z.move .left) (macPackedLeft r (.data false::s) (.data false) v)
+  rw [FixedBitMultitape.run,A,FixedBitMultitape.run,B]
+  rfl
+
+private theorem macDoubleFinish (x y : List PackedCell) :
+    denseMACDoubleWidth.advance (macCompareImage .back true ⟨[],x⟩ ⟨[],y⟩) =
+      macCompareImage .ready false ⟨[],x⟩ ⟨[],y⟩ := by
+  apply macDoubleDrive _ _ _ _ _ _ _ _ (fun _ => some .right) none
+  · simp only [denseMACDoubleWidth,macCompareReads]; rfl
+  · intro j v
+    cases j
+    · let u := macPackedTape ⟨[],x⟩ v
+      change ((u.move .left).write (u.move .left).head).move .right = u
+      rw [Tape.write_self,Tape.move_left_right]
+    · let u := macPackedTape ⟨[],y⟩ v
+      change ((u.move .left).write (u.move .left).head).move .right = u
+      rw [Tape.write_self,Tape.move_left_right]
+
+private def macDoubleZeros (n : Nat) : List PackedCell :=
+  List.replicate (2*n) (.data false)
+
+private theorem macDoubleZeros_cons (n : Nat) :
+    macDoubleZeros (n+1)=.data false::.data false::macDoubleZeros n := by
+  unfold macDoubleZeros
+  rw [show 2*(n+1)=(2*n+1)+1 by omega]
+  rfl
+
+private theorem macDoubleZeros_snoc (n : Nat) :
+    macDoubleZeros (n+1)=macDoubleZeros n++[.data false,.data false] := by
+  unfold macDoubleZeros
+  rw [show 2*(n+1)=(2*n+1)+1 by omega,List.replicate_succ',List.replicate_succ',List.append_assoc]
+  rfl
+
+private theorem macDoubleCopies (xs : List Bool) (l r : List PackedCell) :
+    denseMACDoubleWidth.run (2*xs.length)
+      (macCompareImage .copy false ⟨l,xs.map PackedCell.data⟩ ⟨r,[]⟩) =
+      macCompareImage .copy false ⟨(xs.map PackedCell.data).reverse++l,[]⟩ ⟨macDoubleZeros xs.length++r,[]⟩ := by
+  induction xs generalizing l r with
+  | nil => rfl
+  | cons a xs ih =>
+    simp only [List.length_cons,List.map_cons,List.reverse_cons,List.append_assoc,List.singleton_append]
+    rw [show 2*(xs.length+1)=2+2*xs.length by omega,FixedBitMultitape.run_add,macDoubleCopy,macDoubleZeros_snoc]
+    simpa only [List.append_assoc,List.cons_append,List.nil_append] using ih (.data a::l) (.data false::.data false::r)
+
+private theorem macDoubleBacks (xs : List Bool) (l r : List PackedCell) :
+    denseMACDoubleWidth.run (2*xs.length+1)
+      (macCompareImage .back true ⟨xs.map PackedCell.data,l⟩ ⟨macDoubleZeros xs.length,r⟩) =
+      macCompareImage .ready false ⟨[],(xs.map PackedCell.data).reverse++l⟩ ⟨[],macDoubleZeros xs.length++r⟩ := by
+  induction xs generalizing l r with
+  | nil => exact macDoubleFinish l r
+  | cons a xs ih =>
+    simp only [List.length_cons,List.map_cons,List.reverse_cons,List.append_assoc,List.singleton_append]
+    rw [show 2*(xs.length+1)+1=2+(2*xs.length+1) by omega,FixedBitMultitape.run_add,macDoubleZeros_cons,macDoubleBack]
+    rw [←macDoubleZeros_cons,macDoubleZeros_snoc]
+    simpa only [List.append_assoc,List.cons_append,List.nil_append] using ih (.data a::l) (.data false::.data false::r)
+
+private theorem macDoubleExact (xs : List Bool) :
+    let l := 2*xs.length
+    let t : PackedHead := ⟨[],xs.map PackedCell.data⟩
+    denseMACDoubleWidth.run (l+1+(l+1)) (macCompareImage .copy false t ⟨[],[]⟩) =
+      macCompareImage .ready false t ⟨[],macDoubleZeros xs.length⟩ := by
+  dsimp only
+  have C := macDoubleCopies xs [] []
+  simp only [List.append_nil] at C
+  have B := macDoubleBacks xs.reverse [] []
+  simp only [List.length_reverse,List.map_reverse,List.reverse_reverse,List.append_nil] at B
+  rw [Nat.add_assoc,FixedBitMultitape.run_add,C,
+    show 1+(2*xs.length+1)=2*xs.length+1+1 by omega,FixedBitMultitape.run,macDoubleTurn]
+  exact B
+
+/-- Read the existing word as a ruler on the live board. The actual
+fresh destination has exactly twice as many occupied positions; no
+numeral supplied by the host is used by the controller. -/
+theorem mountedDenseMACDoubleWidth {N : Nat}
+    (ports : ResidentTapeLanes 4 N) (bank : Fin N → Tape Bool) (modulus : List Bool)
+    (Src : ∀ v, bank (ports.address (macComparePort false v))=seedPlace ⟨[],modulus⟩ v)
+    (Blank : ∀ v, bank (ports.address (macComparePort true v))=seedPlace ⟨[],[]⟩ v) :
+    let M := residentTapeMachine ports denseMACDoubleWidth
+    let out := M.run (4*modulus.length+2) (.copy,bank)
+    out.1=.ready ∧ M.step out=none ∧
+    (∀ v, out.2 (ports.address (macComparePort false v))=bank (ports.address (macComparePort false v))) ∧
+    (∀ v, out.2 (ports.address (macComparePort true v))=seedPlace ⟨[],List.replicate (2*modulus.length) false⟩ v) ∧
+    ∀ j, ports.select j=none → out.2 j=bank j := by
+  let t : PackedHead := ⟨[],modulus.map PackedCell.data⟩
+  let z : PackedHead := ⟨[],macDoubleZeros modulus.length⟩
+  let n := 4*modulus.length+2
+  have A : residentTapeView ports (DenseMACDoubleWidthPhase.copy,bank) =
+      macCompareImage .copy false t ⟨[],[]⟩ := by
+    refine Prod.ext rfl (funext fun j => ?_)
+    have H (side : Bool) : bank (ports.address (macComparePort side (macCompareLane j).2)) =
+        macCompareTape false t ⟨[],[]⟩ side (macCompareLane j).2 := by
+      cases side
+      · exact (Src _).trans (macLeadWord modulus _).symm
+      · exact (Blank _).trans (macLeadWord [] _).symm
+    have H' := H (macCompareLane j).1
+    rw [macComparePort, Prod.eta, Equiv.symm_apply_apply] at H'
+    exact H'
+  have B : denseMACDoubleWidth.run n (macCompareImage .copy false t ⟨[],[]⟩) =
+      macCompareImage .ready false t z := by
+    rw [show n=2*modulus.length+1+(2*modulus.length+1) by dsimp [n]; omega]
+    exact macDoubleExact modulus
+  intro M out
+  obtain ⟨R,K⟩ := residentTapeRun ports denseMACDoubleWidth (.copy,bank) n
+  have H := R.trans ((congrArg (denseMACDoubleWidth.run n) A).trans B)
+  have Tag : out.1=.ready := congrArg Prod.fst H
+  refine ⟨Tag,?_,?_,?_,K⟩
+  · simp only [M,FixedBitMultitape.step,residentTapeMachine,Tag,denseMACDoubleWidth]
+    rfl
+  · intro v
+    have G := congrFun (congrArg Prod.snd H) (macComparePort false v)
+    change out.2 (ports.address (macComparePort false v)) =
+      macCompareTape false t z (macCompareLane (macComparePort false v)).1
+        (macCompareLane (macComparePort false v)).2 at G
+    rw [macComparePort,Equiv.apply_symm_apply] at G
+    exact G.trans ((macLeadWord modulus v).trans (Src v).symm)
+  · intro v
+    have G := congrFun (congrArg Prod.snd H) (macComparePort true v)
+    change out.2 (ports.address (macComparePort true v)) =
+      macCompareTape false t z (macCompareLane (macComparePort true v)).1
+        (macCompareLane (macComparePort true v)).2 at G
+    rw [macComparePort,Equiv.apply_symm_apply] at G
+    have Z : macDoubleZeros modulus.length=(List.replicate (2*modulus.length) false).map PackedCell.data := by
+      rw [List.map_replicate]
+      rfl
+    exact G.trans ((congrArg (fun rs => macPackedTape ⟨[],rs⟩ v) Z).trans (macLeadWord _ _))
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter

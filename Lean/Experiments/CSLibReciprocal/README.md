@@ -711,6 +711,15 @@ count stays at its first mark on entry to the computation phase. This
 starts no multiplication or cancellation.
 
 
+A live modulus tape can also produce a single ruler of twice its width
+for the scalar-product radix. Each occupied source cell physically
+writes two occupied zero cells in the fresh pair. It charges two
+forward and two return transitions per source cell, plus the two
+boundary transitions. The modulus and the new ruler are back at their
+first cells; unrelated tapes are not touched. This does not yet begin
+or verify the subsequent reciprocal calculation.
+
+
 ## Independent check
 
 Use an isolated checkout of
