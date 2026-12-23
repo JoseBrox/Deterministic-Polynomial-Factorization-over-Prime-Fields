@@ -54,8 +54,8 @@ local notation "L" => CoverFunctionField F Q
 set_option maxHeartbeats 1500000 in
 /-- The sealed terminal vector uses the exact selected per-owner
 correction of the observed call. The same vector produces the
-terminal seed and passes the proper live index to the existing
-outer/S2 interface. The terminal tag and the actual window guard
+terminal seed and retains its exact signed edges and cap index.
+The outer seed does not require the separate signed history used by S2. The terminal tag and the actual window guard
 force equality with the cap read from the original cover word.
 Nothing here creates a norm or a signed history
 for an unobserved chart. -/
@@ -68,15 +68,17 @@ theorem seed_of_observed (f : DenseMaskRow K s) (hf : denseCertificatePolynomial
     (cells : ∀ i, MountedOwnerSeal.Sealed K n s (pre i).2.v d F w)
     (obs : MountedOwnerSeal.Observed D hs hq tp T.prime rows T.prime.one_lt f tp start
       (fun i => (pre i).1) e (fun i => (pre i).2) (ell+1) (windowCap T f)
-      (.terminal (ell+1) w free checks cells))
-    (hLive : MountedOwnerLive.Live D (ell+1-2) (∑ i, W i)) :
+      (.terminal (ell+1) w free checks cells)) :
     ∃ (W' : Fin (a+1) → V) (u : Fin (a+1) → Lˣ) (seed : Seed K Q) (R : V) (g : Lˣ),
       (∀ i, runPostFirstNormStep D hs hq tp T.prime (e.symm i) (rows (e.symm i)) = some (W' i,u i) ∧
         (cells i).2.selected = (e.symm i).val) ∧
       seedOf f D.zeta (.terminal (source := fun i => (pre i).2) (ell+1) w free checks cells) = some seed ∧
       SignedOuterNative.TerminalRead D hs hq f (∑ i, W' i) R seed g ∧
       SignedOuterAdvance.Authentic D hs hq R seed.packet ∧
-      splitCoverDivisorDegree R = 0 ∧ MountedOwnerLive.Live D (m₀ F) R := by
+      splitCoverDivisorDegree R = 0 ∧
+      (∀ i, W i = principalLambda (AddEquiv.toAddMonoidHom (coverPrincipalFinsuppDeck D))
+        (W' i) + coverPrincipalFinsupp D (u i)) ∧
+      R = (∑ i, W' i) + coverPrincipalFinsupp D g ∧ ell+1 = (m₀ F) + 1 := by
   have hNoNext : ¬ell+1 < windowCap T f := by
     intro hlt
     obtain ⟨prior,_,H⟩ := obs
@@ -95,12 +97,8 @@ theorem seed_of_observed (f : DenseMaskRow K s) (hf : denseCertificatePolynomial
   obtain ⟨_,_,_,seed,R,g,_,_,_,_,_,_,_,hRun,hRead,hAuth,hSigned,hDeg⟩ :=
     MountedTerminalJoin.run_exact D hs hq T.prime hq3 hsp f hf banks W' hW
   have hDepth : ell+1 = (m₀ F) + 1 := by rw [hCap,PrimaryReachedDrive.windowCap_exact,hf]
-  have hi : ell+1-2+1 = m₀ F := by omega
-  have hL := (MountedOwnerLive.live_sum_edge D _ (ell+1-2) W W' u (fun i => (he i).1)).mp hLive
-  rw [hi] at hL
-  have hout := MountedOwnerLive.live_principal_add D _ _ (m₀ F) g hL
   exact ⟨W',u,seed,R,g,fun i => ⟨(he i).2.2.2,(he i).2.1⟩,
-    hRun,hRead,hAuth,hDeg,hSigned.symm ▸ hout⟩
+    hRun,hRead,hAuth,hDeg,fun i => (he i).1,hSigned,hDepth⟩
 
 end Live
 
@@ -182,8 +180,14 @@ theorem native_of_observed
   let _ : Fact (Nat.Prime Q) := ⟨T.prime⟩
   let m₀ := (Q-1)*(HF).natDegree.factorization Q
   have hM : windowCap T f - 1 = m₀ := by rw [PrimaryReachedDrive.windowCap_exact,hf,Nat.add_sub_cancel]
-  obtain ⟨W',u,seed,R,g,heu,hr,ht,ha,hd,hL⟩ := seed_of_observed T D (hs.map) hq f hf
-    (hsp.map _) hq3 hWindow tp e W rows start pre w free checks cells obs hLive
+  obtain ⟨W',u,seed,R,g,heu,hr,ht,ha,hd,hEdges,hSigned,hDepth⟩ := seed_of_observed T D (hs.map) hq f hf
+    (hsp.map _) hq3 hWindow tp e W rows start pre w free checks cells obs
+  -- The outer seed is already authenticated. Only S2 needs the signed history.
+  have hi : ell+1-2+1 = m₀ := by omega
+  have hL' := (MountedOwnerLive.live_sum_edge D _ (ell+1-2) W W' u hEdges).mp hLive
+  rw [hi] at hL'
+  have hL : MountedOwnerLive.Live D m₀ R :=
+    hSigned.symm ▸ MountedOwnerLive.live_principal_add D _ _ m₀ g hL'
   obtain ⟨x,_,_,t,packet,reply,hDesc,_,_,_,hn,hNative,hProper,hChart⟩ :=
     MountedS2Join.native_from_terminal p h D hq hm hsp hs hne f hf (∑ i, W' i) R seed g ht ha hd hL
       port reader
