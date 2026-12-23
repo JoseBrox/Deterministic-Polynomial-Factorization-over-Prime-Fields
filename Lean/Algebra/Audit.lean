@@ -1,3 +1,4 @@
+import RetainedFirstPairLeadingF5
 import RetainedFirstPairAssemblyF5
 import RetainedFirstNativePhaseF5
 import RetainedFirstPairJetsF7
@@ -10150,3 +10151,31 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.FirstPairAssemblyF5.ctx
 #print axioms PrimeFieldFactorization.RiemannRoch.FirstPairAssemblyF5.actual_first_ingress
 #print axioms PrimeFieldFactorization.RiemannRoch.FirstPairAssemblyF5.actual_deck_ingress
+
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairJets.literal_column
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairLeading.column
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairLeading.index_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairLeading.jet_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairLeading.sample
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairLeading.sample_ok
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairLeading.sample_values
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairLeading.affineValue
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairLeading.scalar_read
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairLeading.sample_isSome_iff
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairLeading.line_eval
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairLeading.twist_eval
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairLeading.observe_eval
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairLeading.samples
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairLeading.samples_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairLeading.leadingWords
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairLeading.samples_ready_iff
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairLeading.leading_read_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairLeading.assemble
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairLeading.run
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairLeading.assemble_replaces_leading
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairLeading.run_replaces_leading
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairLeading.run_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairLeadingF5.actual_no_owner_ingress
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairLeadingF5.actual_deck_no_owner_ingress
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairLeadingF5.moving
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairLeadingF5.moving_values

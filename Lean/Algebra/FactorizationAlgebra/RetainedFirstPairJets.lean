@@ -150,6 +150,15 @@ private theorem column_poly (hn : 1 < Q) (f : DenseMaskRow K s)
     simp [rowScalar,rowShift,rowLinear,h0]
 
 
+/-- The same literal first column, for the finite and leading
+readers. The rare wrap multiplies the indicated row by F once. -/
+theorem literal_column (hn : 1 < Q) (f : DenseMaskRow K s)
+    (d : ℕ) (ζ t : K) (b i l : J) :
+    φ ((DenseN4Wrap.firstFraction hn f d ζ t b i).num l) =
+      (C (rowScalar ζ b i l) * X^rowShift d b i l) *
+        (if rowLinear b l then X-C t else 1) * (if l.val = 0 then φ f else 1) :=
+  column_poly hn f d ζ t b i l
+
 section Bounded
 
 variable [DecidableEq K]
