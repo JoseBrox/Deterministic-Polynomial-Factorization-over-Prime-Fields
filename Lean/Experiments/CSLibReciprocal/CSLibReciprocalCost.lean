@@ -612,4 +612,155 @@ theorem mountedRawReciprocalStatic {k m n w : Nat} {Lane : Type} [DecidableEq La
     (List.length_ofFn) _ L R
   simpa only [staticMap] using A
 
+/-- One selector per existing literal input pair, in physical wire
+order: wide polynomial slots, reciprocal, raw slots, divisor, working
+ruler, count marks, output ruler. No extra loaded fields or tapes. -/
+def reciprocalPacketLane {k : Nat} {Lane : Type} {b : Fin 3 ↪ Lane} {count : Lane}
+    {a₁ a₂ : ToomRoleLayout k} (W : ReciprocalBatchToomCorrectionWires b count a₁ a₂) : Fin 7 → Lane :=
+  ![W.products.first.ambient.wire (a₁ (.inl 0)),W.products.first.ambient.wire (a₁ (.inl 1)),
+    W.corr 0,W.products.trial.old.wire 1,b 1,count,W.corr 3]
+
+/-- Semantic validity of the supplied seven fields. This is a
+mathematical condition, not a second run or a validation procedure. -/
+structure ValidReciprocalPacket (payload : Fin 7 → List Bool) (xs : List Nat) (p : Nat) : Prop where
+  wide : payload 0=packFixedBlocks (2*(payload 4).length) xs
+  marks : payload 5=List.replicate xs.length true
+  firstFit : (payload 1).length≤(payload 0).length
+  trialFit : (payload 3).length≤xs.length*(payload 4).length
+  bounds : ∀ x ∈ xs, x<2^(payload 4).length
+  raw : represented id (payload 2)=represented id (packFixedBlocks (payload 4).length xs)
+  small : (payload 6).length+1≤(payload 4).length
+  modulus : 1<p
+  outputFit : p≤2^(payload 6).length
+  divisor : represented id (payload 3)=p
+  cert : ReciprocalCertificate p (payload 4).length (represented id (payload 1))
+
+private theorem packetFirstBlank {k : Nat} {Lane : Type} {b : Fin 3 ↪ Lane} {count : Lane}
+    {a₁ a₂ : ToomRoleLayout k} (W : ReciprocalBatchToomCorrectionWires b count a₁ a₂)
+    (j : ToomGlobalRole k) (X : j≠.inl 0) (Y : j≠.inl 1) (i : Fin 7) :
+    reciprocalPacketLane W i≠W.products.first.ambient.wire (a₁ j) := by
+  let F := W.products.first
+  have P {u v} (N : u≠v) : F.ambient.wire (a₁ u)≠F.ambient.wire (a₁ v) :=
+    fun E => N (a₁.injective (F.ambient.wire.injective E))
+  fin_cases i
+  · exact P X.symm
+  · exact P Y.symm
+  · exact (W.parked 0 (by decide) (by decide) (by decide)).1 _
+  · exact W.products.divisorApart _
+  · exact F.rulerApart _
+  · exact F.countApart _
+  · exact (W.parked 3 (by decide) (by decide) (by decide)).1 _
+
+private theorem packetCompactBlank {k : Nat} {Lane : Type} {b : Fin 3 ↪ Lane} {count : Lane}
+    {a₁ a₂ : ToomRoleLayout k} (W : ReciprocalBatchToomCorrectionWires b count a₁ a₂) (i : Fin 7) :
+    reciprocalPacketLane W i≠b 2 := by
+  fin_cases i
+  · exact (W.products.first.compactApart _).symm
+  · exact (W.products.first.compactApart _).symm
+  · exact (W.parked 0 (by decide) (by decide) (by decide)).2.2 2
+  · exact (W.products.trial.old.newPorts 0).1 2
+  · exact fun E => (by decide : (1:Fin 3)≠2) (b.injective E)
+  · exact (W.products.first.countSeparate 2).symm
+  · exact (W.parked 3 (by decide) (by decide) (by decide)).2.2 2
+
+private theorem packetTrialBlank {k : Nat} {Lane : Type} {b : Fin 3 ↪ Lane} {count : Lane}
+    {a₁ a₂ : ToomRoleLayout k} (W : ReciprocalBatchToomCorrectionWires b count a₁ a₂) (i : Fin 7) :
+    reciprocalPacketLane W i≠W.products.trial.old.wire 2 := by
+  let T := W.products.trial
+  fin_cases i
+  · exact (W.products.trialApart _).symm
+  · exact (W.products.trialApart _).symm
+  · exact fun E => (W.parked 0 (by decide) (by decide) (by decide)).2.1 _
+      (E.trans T.trial.symm)
+  · exact fun E => (by decide : (1:Fin 6)≠2) (T.old.wire.injective E)
+  · exact ((T.old.newPorts 1).1 1).symm
+  · exact (T.old.newPorts 1).2.symm
+  · exact fun E => (W.parked 3 (by decide) (by decide) (by decide)).2.1 _
+      (E.trans T.trial.symm)
+
+private theorem packetCorrectionBlank {k : Nat} {Lane : Type} {b : Fin 3 ↪ Lane} {count : Lane}
+    {a₁ a₂ : ToomRoleLayout k} (W : ReciprocalBatchToomCorrectionWires b count a₁ a₂)
+    (j : Fin 10) (J : 5≤j.val) (i : Fin 7) :
+    reciprocalPacketLane W i≠W.corr j := by
+  have Away (r : Fin 10) (R : r.val<5) : r≠j := fun E => by
+    have H := congrArg Fin.val E
+    omega
+  have P := (W.parked j (Away 1 (by decide)).symm (Away 2 (by decide)).symm (Away 4 (by decide)).symm).1
+  have Inj (r : Fin 10) (R : r.val<5) : W.corr r≠W.corr j :=
+    fun E => Away r R (W.corr.injective E)
+  fin_cases i
+  · exact (P _).symm
+  · exact (P _).symm
+  · exact Inj 0 (by decide)
+  · exact fun E => Inj 4 (by decide) (W.divisor.trans E)
+  · exact fun E => Inj 2 (by decide) (W.width.trans E)
+  · exact (W.countApart j).symm
+  · exact Inj 3 (by decide)
+
+/-- From the literal seven fields and the mathematical validity
+certificate alone, the original same-board multiplications, high pass,
+correction and egress produce the actual mounted arithmetic receipt.
+The circuit's static numbered placement is a separate fixed parameter. -/
+theorem mountedReciprocalPacketArithmetic {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (hk : 0<k) (Hk : 1<k) {b : Fin 3 ↪ Lane} {count : Lane} {a₁ a₂ : ToomRoleLayout k}
+    (W : ReciprocalBatchToomCorrectionWires b count a₁ a₂)
+    (distinct : Function.Injective (reciprocalPacketLane W))
+    (payload : Fin 7 → List Bool) (xs : List Nat) (p : Nat) (V : ValidReciprocalPacket payload xs p) :
+    let source := staticPrepackedRoot a₁ ⟨reciprocalPacketLane W,distinct⟩ payload
+    ∃ (firstOut : ToomAmbientRootState k Lane) (highOut : ReciprocalHighSlotBoard k Lane)
+      (trialIn arithmetic : ToomAmbientRootState k Lane) (ready stop out : FlatAttachedRadixState k Lane),
+      ReciprocalBatchToomCorrectionReceipt hk Hk W xs.length (packFixedBlocks (2*(payload 4).length) xs)
+        (payload 1) (payload 3) (payload 4) (payload 6) (payload 2) []
+        (packFixedBlocks (payload 6).length (xs.map (·%p))) source firstOut highOut trialIn arithmetic ready stop out := by
+  intro source
+  let L : Fin 7 ↪ Lane := ⟨reciprocalPacketLane W,distinct⟩
+  have Here (i : Fin 7) : WordBitView (source.bank (reciprocalPacketLane W i)) ⟨[],payload i⟩ := by
+    rw [show source.bank (reciprocalPacketLane W i)=wordBitMount ⟨[],payload i⟩ from
+      staticPrepackedRoot_at a₁ L payload i]
+    exact wordBitMount_view _
+  have Blank (j : Lane) (A : ∀ i, reciprocalPacketLane W i≠j) : WordBitView (source.bank j) ⟨[],[]⟩ := by
+    rw [show source.bank j=wordBitMount ⟨[],[]⟩ from staticPrepackedRoot_blank a₁ L payload j A]
+    exact wordBitMount_view _
+  have I : ToomAmbientRootInput W.products.first.ambient source (payload 0) (payload 1) :=
+    ⟨rfl,Here 0,Here 1,Blank _ (packetFirstBlank W (.inl 2)
+        (fun E => (by decide : (2:Fin 3)≠0) (Sum.inl.inj E))
+        (fun E => (by decide : (2:Fin 3)≠1) (Sum.inl.inj E))),
+      fun j => Blank _ (packetFirstBlank W (.inr j) (by intro E; cases E) (by intro E; cases E)),
+      continuationBitMount_view _ _,continuationBitMount_view _ _⟩
+  obtain ⟨firstOut,highOut,trialIn,arithmetic,R⟩ :=
+    mountedReciprocalBatchToomProducts hk Hk W.products xs.length I rfl V.firstFit V.trialFit
+      (Here 4) (Blank _ (packetCompactBlank W))
+      (show WordBitView (source.bank count) ⟨[],List.replicate xs.length true⟩ from V.marks ▸ Here 5)
+      (Here 3) (Blank _ (packetTrialBlank W))
+  rw [V.wide] at R
+  obtain ⟨ready,stop,out,C⟩ := mountedReciprocalBatchToomCorrection hk Hk W xs (p:=p) R
+    V.bounds V.raw V.small V.modulus V.outputFit V.divisor V.cert (Here 2) (Here 6)
+    (fun j A _ => Blank _ (packetCorrectionBlank W j A)) (Blank _ (packetCorrectionBlank W 9 (by decide)))
+  exact ⟨firstOut,highOut,trialIn,arithmetic,ready,stop,out,C⟩
+
+/-- Raw Boolean input to raw Boolean output on the same fixed two tapes,
+for every mathematically valid native coefficient packet. The original
+arithmetic receipt, output and first halt are derived, not supplied. -/
+theorem mountedRawReciprocalPacket {k n w : Nat} {Lane : Type} [DecidableEq Lane]
+    (hk : 0<k) (Hk : 1<k) {b : Fin 3 ↪ Lane} {count : Lane} {a₁ a₂ : ToomRoleLayout k}
+    (W : ReciprocalBatchToomCorrectionWires b count a₁ a₂)
+    (distinct : Function.Injective (reciprocalPacketLane W))
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (C : BinaryCodec (DrainSymbol (n+2)) w)
+    (payload : Fin 7 → List Bool) (xs : List Nat) (p : Nat) (V : ValidReciprocalPacket payload xs p) :
+    let root := staticPrepackedRoot a₁ ⟨reciprocalPacketLane W,distinct⟩ payload
+    let A := toomReciprocalMultitape hk Hk W number
+    let enter := toomFixedBatchAmbient hk number (.products (.first (.product root)))
+    let L := prepackedMultitape A enter.control (fun i v => number.symm (.inl (reciprocalPacketLane W i,v)))
+    let addr : Bool → Fin (n+1) := fun v => (number.symm (.inl (W.corr 9,v))).succ
+    let M := prepackedOutputMultitape L addr
+    let result := packFixedBlocks (payload 6).length (xs.map (·%p))
+    ∃ t≤prepackedTicks (staticPrepackedFields payload)+
+        reciprocalBatchToomCorrectionBudget k (payload 0).length (payload 1).length xs.length
+          (payload 4).length (payload 3).length 0 result.length+(4*result.length+6),
+      RawReciprocalResult C (List.ofFn payload) M result t := by
+  obtain ⟨_,_,_,_,_,_,_,R⟩ := mountedReciprocalPacketArithmetic hk Hk W distinct payload xs p V
+  have E := mountedRawReciprocalStatic hk Hk W number C ⟨reciprocalPacketLane W,distinct⟩ payload R
+  simpa only [V.wide,List.length_nil,Nat.zero_add,List.reverse_nil,List.nil_append,
+    Function.Embedding.coeFn_mk] using E
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter

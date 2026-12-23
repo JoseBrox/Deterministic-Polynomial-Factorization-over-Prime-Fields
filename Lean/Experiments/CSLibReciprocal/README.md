@@ -150,8 +150,19 @@ oracle is needed. The genuine F7 181-bit source checks the actual
 289-step loader, including the occupied zero rulers, and a short
 incomplete field is rejected by the parser. These statements verify
 the escape syntax, not the arithmetic validity of arbitrary field
-values. Preparing the fields from an external polynomial input and
-the overall factoring tariff are still separate.
+values.
+
+For each mathematically valid native packet, `mountedRawReciprocalPacket`
+now derives the arithmetic receipt as well. It gets the original
+operand, ruler and marked-count views and the blank work/continuation
+tapes from the same loaded root. It applies the existing two-product
+and correction theorems once and carries the resulting actual time
+and residue word to the same fixed two-binary-tape first halt. There
+is no supplied intermediate execution or readback. The original F7
+payload specializes this theorem at compatible fixed arity-two
+wiring and recovers the literal 19-bit answer. Preparing input
+fields from an external polynomial, checking mathematical validity
+at runtime, and the overall factoring tariff are still separate.
 
 ## Independent check
 

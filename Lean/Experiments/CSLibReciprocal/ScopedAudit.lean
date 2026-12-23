@@ -131,3 +131,9 @@ import CSLibReciprocalDeblockF7
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedRawReciprocalStatic
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.actual_f7_mounted_decoded_input
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.actual_dangling_zero_rejected
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.reciprocalPacketLane
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ValidReciprocalPacket
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedReciprocalPacketArithmetic
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedRawReciprocalPacket
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.actual_f7_native_packet

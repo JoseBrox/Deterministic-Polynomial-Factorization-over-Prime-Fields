@@ -119,4 +119,50 @@ theorem actual_dangling_zero_rejected :
   simp only [Fin.val_zero,N,List.length_cons,List.length_nil] at D
   omega
 
+private theorem f7NativePacket : ValidReciprocalPacket f7DecodedPayload [36,42,10] 7 := by
+  refine ⟨rfl,rfl,by decide,by decide,?_,rfl,by decide,by decide,by decide,by decide,⟨by decide,by decide⟩⟩
+  intro x H
+  simp only [List.mem_cons,List.mem_nil_iff,or_false] at H
+  rcases H with E|E|E <;> subst x <;> decide
+
+set_option maxRecDepth 10000 in
+set_option maxHeartbeats 300000 in
+/-- The nontrivial original F7 arithmetic instance of the native packet
+theorem (middle raw coefficient 42 corrects to 0). Only a compatible
+fixed arity-two address layout is parametric; no source or arithmetic
+execution or output evidence is supplied. -/
+theorem actual_f7_native_packet {n w : Nat} {Lane : Type} [DecidableEq Lane]
+    {b : Fin 3 ↪ Lane} {count : Lane} {a₁ a₂ : ToomRoleLayout 2}
+    (W : ReciprocalBatchToomCorrectionWires b count a₁ a₂)
+    (distinct : Function.Injective (reciprocalPacketLane W))
+    (number : Fin n ≃ ToomFixedScheduleAddr 2 Lane) (C : BinaryCodec (DrainSymbol (n+2)) w) :
+    let root := staticPrepackedRoot a₁ ⟨reciprocalPacketLane W,distinct⟩ f7DecodedPayload
+    let A := toomReciprocalMultitape (k:=2) (by decide) (by decide) W number
+    let enter := toomFixedBatchAmbient (k:=2) (by decide) number (.products (.first (.product root)))
+    let L := prepackedMultitape A enter.control (fun i v => number.symm (.inl (reciprocalPacketLane W i,v)))
+    let M := prepackedOutputMultitape L (fun v => (number.symm (.inl (W.corr 9,v))).succ)
+    (bootWire (List.ofFn f7DecodedPayload)).length=181 ∧ prepackedField f7RawBits=f7WireAnswer ∧
+    ∃ t≤289+reciprocalBatchToomCorrectionBudget 2 42 7 3 7 4 0 9+42,
+      RawReciprocalResult C (List.ofFn f7DecodedPayload) M f7RawBits t := by
+  intro root A enter L M
+  obtain ⟨t,Clock,Raw⟩ := mountedRawReciprocalPacket (k:=2) (by decide) (by decide)
+    W distinct number C f7DecodedPayload [36,42,10] 7 f7NativePacket
+  have K : prepackedTicks (staticPrepackedFields f7DecodedPayload)=289 := by decide
+  have X : (f7DecodedPayload 0).length=42 := rfl
+  have Y : (f7DecodedPayload 1).length=7 := rfl
+  have Z : (f7DecodedPayload 4).length=7 := rfl
+  have D : (f7DecodedPayload 3).length=4 := rfl
+  have R : packFixedBlocks (f7DecodedPayload 6).length ([36,42,10].map (·%7))=f7RawBits := rfl
+  have F : f7RawBits.length=9 := rfl
+  change t≤prepackedTicks (staticPrepackedFields f7DecodedPayload)+
+    reciprocalBatchToomCorrectionBudget 2 (f7DecodedPayload 0).length (f7DecodedPayload 1).length
+      ([36,42,10] : List Nat).length (f7DecodedPayload 4).length (f7DecodedPayload 3).length 0
+      (packFixedBlocks (f7DecodedPayload 6).length ([36,42,10].map (·%7))).length+
+      (4*(packFixedBlocks (f7DecodedPayload 6).length ([36,42,10].map (·%7))).length+6) at Clock
+  rw [K,X,Y,Z,D,R,F,show ([36,42,10] : List Nat).length=3 by rfl,show 4*9+6=42 by rfl] at Clock
+  change RawReciprocalResult C (List.ofFn f7DecodedPayload) M
+    (packFixedBlocks (f7DecodedPayload 6).length ([36,42,10].map (·%7))) t at Raw
+  rw [R] at Raw
+  exact ⟨by decide,rfl,t,Clock,Raw⟩
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter
