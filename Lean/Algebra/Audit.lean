@@ -1,3 +1,4 @@
+import RetainedPrimaryPlateauHistoryF19
 import RetainedPrimaryOwnerHistoryF19
 import RetainedIssuedLocalNormF19
 import RetainedCanonicalLiveFiniteF7
@@ -9667,3 +9668,13 @@ end
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.toomAmbientChildScheduleHeadActions
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.toomBilateralHeadStationaryEntry
 #print axioms ToomAmbientRootEntryFixture.actual_ambient_59_by_7_exit_to_child_heads
+
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPlateauHistory.chart_eq
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPlateauHistory.indexed_bank
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPlateauHistory.issued_from_history
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPlateauHistoryF19.oldChart
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPlateauHistoryF19.nextRoot
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPlateauHistoryF19.nextPrimitive
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPlateauHistoryF19.nextChart
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPlateauHistoryF19.nextIrred
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPlateauHistoryF19.first_issued_keeps_live

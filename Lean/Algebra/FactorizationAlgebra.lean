@@ -438,3 +438,4 @@ public import FactorizationAlgebra.RetainedPrimaryReachedDescent
 public import FactorizationAlgebra.RetainedScalarInfinityTransfer
 public import FactorizationAlgebra.RetainedIssuedLocalNorm
 public import FactorizationAlgebra.RetainedPrimaryOwnerHistory
+public import FactorizationAlgebra.RetainedPrimaryPlateauHistory
