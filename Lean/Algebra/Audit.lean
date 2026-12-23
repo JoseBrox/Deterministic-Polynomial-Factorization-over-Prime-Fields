@@ -1,3 +1,4 @@
+import RetainedPrimaryPointwiseLiveF19
 import RetainedPrimaryAnchoredDriveF19
 import RetainedPrimaryWindowChartF19
 import RetainedPrimaryPacketF19
@@ -9955,3 +9956,10 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryAnchoredDriveF19.continued_uses_same_words
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryAnchoredDriveF19.original_labels
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryAnchoredDriveF19.first_replies
+
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPointwiseLive.aggregate
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPointwiseLive.of_product
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPointwiseLive.continued
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPointwiseLive.native_of_individual
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPointwiseLiveF19.first_reference_aggregate
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPointwiseLiveF19.sealed_individual_aggregate

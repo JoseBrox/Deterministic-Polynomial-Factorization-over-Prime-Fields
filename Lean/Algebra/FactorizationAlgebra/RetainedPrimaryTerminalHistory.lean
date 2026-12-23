@@ -1,6 +1,6 @@
 module
 
-public import FactorizationAlgebra.RetainedPrimaryTerminal
+public import FactorizationAlgebra.RetainedPrimaryPointwiseLive
 public import FactorizationAlgebra.RetainedPrimaryPlateauHistory
 
 /-! The terminal depth need not change. At the literal plateau the
@@ -64,19 +64,6 @@ variable (hq₀ : ((n+1 : ℕ) : Old T) ≠ 0) (hq : ((n+1 : ℕ) : Next T) ≠ 
 local notation "V" => SplitCoverDivisor F Q
 local notation "L" => CoverFunctionField F Q
 
-omit [FiniteDimensional (RatFunc (Next T)) (CoverFunctionField F (n+1))] in
-private theorem iterate_sum (D : SplitKummerInfinityData F Q d)
-    (j : ℕ) (U : Fin m → V) :
-    (principalLambda (coverPrincipalFinsuppDeck D).toAddMonoidHom)^[j] (∑ i, U i) =
-      ∑ i, (principalLambda (coverPrincipalFinsuppDeck D).toAddMonoidHom)^[j] (U i) := by
-  induction j with
-  | zero => rfl
-  | succ k ih =>
-    rw [Function.iterate_succ_apply', ih, map_sum]
-    exact Finset.sum_congr rfl fun i _ =>
-      (Function.iterate_succ_apply' (principalLambda (coverPrincipalFinsuppDeck D).toAddMonoidHom)
-        k (U i)).symm
-
 set_option maxHeartbeats 1550000 in
 /-- Derive the terminal driver's incoming aggregate Live from the
 actual old individual bank history and the very same issued owner
@@ -123,17 +110,7 @@ theorem live_at_cap_of_history (f : DenseMaskRow B s) (hf : denseCertificatePoly
     obtain ⟨_,_,c,_,_,_,hc⟩ := PrimaryPlateauHistory.issued_from_history T D₀ D hs₀ hs hq₀ hq
       he origin hP hF hz₀ hz₁ old i (ell+1-2) hist (U i) tp (I i)
     exact ⟨c,hc⟩
-  choose c hc using each
-  refine ⟨∏ i, c i,?_⟩
-  have hC : F.natDegree = m := by
-    rw [hprod,natDegree_prod_of_monic _ _ (fun j _ => monic_X_sub_C (tp j))]
-    simp
-  have hseed : retainedInfinityAt D F.natDegree 0 = F.natDegree • terminalInfinitySeed D :=
-    terminalInfinityChain_normalized D F.natDegree 0 (Nat.zero_le _)
-  have hDiv : coverPrincipalFinsupp D (∏ i, c i) = ∑ i, coverPrincipalFinsupp D (c i) :=
-    congrArg Multiplicative.toAdd (map_prod (coverPrincipalFinsuppHom D) c Finset.univ)
-  rw [hDiv,iterate_sum T D,hseed,hC]
-  simp only [hc,Finset.sum_sub_distrib,Finset.sum_const,Finset.card_univ,Fintype.card_fin]
+  exact PrimaryPointwiseLive.of_product D tp hprod (ell+1-2) U each
 
 end Live
 end
