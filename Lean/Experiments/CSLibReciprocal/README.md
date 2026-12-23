@@ -653,6 +653,17 @@ with no copied board or uncharged reset.
 This establishes the tape ingress for cancellation, not modular
 scaling, subtraction, or the end-to-end factoring bit bound.
 
+The captured leading coefficient can now be negated after alignment on the
+same board. On the occupied nonzero register, a low-to-high borrow scan
+writes the canonical bits of `p - a` in place, using the existing modulus
+pair as a read-only ruler. Its two passes and two boundary rows cost
+`2 * (mountedWidth p + 1)` transitions, plus one paid routing row after
+alignment. Both polynomial head pairs keep their exact aligned positions,
+and the modulus returns to its first occupied cell. This furnishes the
+scalar for a monic cancellation using addition of a signed product; it
+does not yet mount or perform that product or its coefficient updates.
+
+
 ## Independent check
 
 Use an isolated checkout of

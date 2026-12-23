@@ -4235,7 +4235,8 @@ theorem mountedDenseMACLeadAlign {p N : Nat} [Fact p.Prime]
       M.run j (.inl .seek,bank)=out ∧ M.step out=none ∧ out.1=.inr .ready ∧
       (∀ side lane, out.2 (align.address (macComparePort side lane))=
         macPackedTape (if side then ⟨[],divisor⟩ else ⟨early.reverse,high⟩) lane) ∧
-      ∀ lane, out.2 (capture.address (macComparePort true lane))=seedPlace ⟨[],bits⟩ lane := by
+      (∀ lane, out.2 (capture.address (macComparePort true lane))=seedPlace ⟨[],bits⟩ lane) ∧
+      ∀ j, capture.select j=none → align.select j=none → out.2 j=bank j := by
   let x : List (ZMod p) := pre++[a]
   let bits := canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) a.val
   let C := residentTapeMachine capture denseMACLead
@@ -4267,11 +4268,377 @@ theorem mountedDenseMACLeadAlign {p N : Nat} [Fact p.Prime]
       | none => rfl
       | some q => simp only [FixedBitMultitape.step,E,Option.map_some,reduceCtorEq] at hStop'
     simp only [M,denseMACLeadAlign,macPaidThen,A,FixedBitMultitape.step,H,Option.map_none]
-  refine ⟨j+m,(.inr out.1,out.2),Nat.add_le_add_right hj m,?_,Stops,congrArg Sum.inr tag',hAligned,?_⟩
+  refine ⟨j+m,(.inr out.1,out.2),Nat.add_le_add_right hj m,?_,Stops,congrArg Sum.inr tag',hAligned,?_,?_⟩
   · have H := macPaidThen_last C A macLeadDone .seekTarget m (.seekTarget,z.2)
     exact (FixedBitMultitape.run_add M j m (.inl .seek,bank)).trans
       ((congrArg (M.run m) hRun).trans H)
   · intro lane
     exact (hParked _ (ParkLead lane)).trans (hBits lane)
+  · intro j hC hA
+    exact (hParked j hA).trans (hOther j hC)
+
+inductive DenseMACNegPhase where
+  | scan (borrow : Bool)
+  | back | ready
+  deriving DecidableEq, Fintype
+
+/-- Subtract the captured nonzero coefficient from the modulus in place.
+The guard checks both occupancy tracks at every step. The modulus is a
+read-only width ruler and both head pairs return to their first cells. -/
+def denseMACNeg : FixedBitMultitape DenseMACNegPhase 4 where
+  controlFinite := inferInstance
+  transition q h :=
+    let x := macCompareRead h false
+    let y := macCompareRead h true
+    let row d := macLeadRow h (fun _ => some d)
+    match q with
+    | .scan b => match x,y with
+      | some (.data a), some (.data c) =>
+        some (.scan (borrowOut a c b),row .right (some (xor3 a c b)))
+      | none,none => if b then none else some (.back,row .left none)
+      | _,_ => none
+    | .back => match x,y with
+      | some (.data _),some (.data _) => some (.back,row .left none)
+      | none,none => some (.ready,row .right none)
+      | _,_ => none
+    | .ready => none
+
+private def macNegDigits : Bool → List (Bool × Bool) → Bool × List Bool
+  | b, [] => (b,[])
+  | b, (x,y)::ds =>
+    let z := macNegDigits (borrowOut x y b) ds
+    (z.1,xor3 x y b::z.2)
+
+private theorem macNegDigits_length (b : Bool) (ds : List (Bool × Bool)) :
+    (macNegDigits b ds).2.length=ds.length := by
+  induction ds generalizing b with
+  | nil => rfl
+  | cons d ds ih => rcases d with ⟨x,y⟩; simp [macNegDigits,ih]
+
+private theorem macNegDigits_value (b : Bool) (ds : List (Bool × Bool)) :
+    let z := macNegDigits b ds
+    represented id z.2 + represented Prod.snd ds + bitN b =
+      represented Prod.fst ds + 2^ds.length * bitN z.1 := by
+  induction ds generalizing b with
+  | nil => simp [macNegDigits,represented]
+  | cons c ds ih =>
+    rcases c with ⟨x,y⟩
+    have H := ih (borrowOut x y b)
+    have K : bitN (xor3 x y b)+bitN y+bitN b=bitN x+2*bitN (borrowOut x y b) := by
+      cases x <;> cases y <;> cases b <;> decide
+    simp only [macNegDigits,represented,id_eq,List.length_cons,Nat.pow_succ]
+    rw [Nat.mul_assoc,Nat.mul_comm 2 (bitN _),←Nat.mul_assoc,Nat.mul_comm _ 2]
+    omega
+
+private theorem macNegDrive (p q : DenseMACNegPhase) (o z : Bool)
+    (x y x' y' : PackedHead) (d : Dir) (w : Option Bool)
+    (H : denseMACNeg.transition p (fun j => ((macCompareImage p o x y).2 j).head) =
+      some (q,macLeadRow (fun j => ((macCompareImage p o x y).2 j).head) (fun _ => some d) w))
+    (K : ∀ side lane, let t := macCompareTape o x y side lane
+      (t.write (macLeadCell w side lane t.head)).move d = macCompareTape z x' y' side lane) :
+    denseMACNeg.advance (macCompareImage p o x y)=macCompareImage q z x' y' := by
+  have E : denseMACNeg.transition (macCompareImage p o x y).1
+      (fun j => ((macCompareImage p o x y).2 j).head) = _ := H
+  simp only [FixedBitMultitape.advance,FixedBitMultitape.step,E,Option.map_some,Option.getD_some]
+  exact Prod.ext rfl (funext fun j => K (macCompareLane j).1 (macCompareLane j).2)
+
+private theorem macNegWrite (l r : List PackedCell) (x y : Bool) (v : Bool) :
+    (macPackedTape ⟨l,.data x::r⟩ v).write (wordBitCode y v) =
+      macPackedTape ⟨l,.data y::r⟩ v := by
+  rfl
+
+private theorem macNegScanOne (b a c : Bool) (l r x y : List PackedCell) :
+    denseMACNeg.advance (macCompareImage (.scan b) false ⟨l,.data a::x⟩ ⟨r,.data c::y⟩) =
+      macCompareImage (.scan (borrowOut a c b)) false ⟨.data a::l,x⟩ ⟨.data (xor3 a c b)::r,y⟩ := by
+  apply macNegDrive _ _ _ _ _ _ _ _ .right (some (xor3 a c b))
+  · simp only [denseMACNeg,macCompareReads]; rfl
+  · intro j v
+    cases j
+    · change ((macPackedTape ⟨l,.data a::x⟩ v).write (macPackedTape ⟨l,.data a::x⟩ v).head).move .right = _
+      rw [Tape.write_self]
+      exact macPackedRight l x (.data a) v
+    · change ((macPackedTape ⟨r,.data c::y⟩ v).write (wordBitCode (xor3 a c b) v)).move .right = _
+      rw [macNegWrite]
+      exact macPackedRight r y (.data (xor3 a c b)) v
+
+private theorem macNegScans (b : Bool) (ds : List (Bool × Bool)) (l r : List PackedCell) :
+    let z := macNegDigits b ds
+    denseMACNeg.run ds.length (macCompareImage (.scan b) false
+      ⟨l,ds.map (fun d => .data d.1)⟩ ⟨r,ds.map (fun d => .data d.2)⟩) =
+      macCompareImage (.scan z.1) false
+        ⟨(ds.map (fun d => .data d.1)).reverse++l,[]⟩ ⟨(z.2.map PackedCell.data).reverse++r,[]⟩ := by
+  induction ds generalizing b l r with
+  | nil => rfl
+  | cons d ds ih =>
+    rcases d with ⟨a,c⟩
+    simp only [List.length_cons,List.map_cons,FixedBitMultitape.run,macNegScanOne,macNegDigits,
+      List.reverse_cons,List.append_assoc,List.singleton_append]
+    exact ih (borrowOut a c b) (.data a::l) (.data (xor3 a c b)::r)
+
+private theorem macNegTurn (l r : List PackedCell) :
+    denseMACNeg.advance (macCompareImage (.scan false) false ⟨l,[]⟩ ⟨r,[]⟩) =
+      macCompareImage .back true ⟨l,[]⟩ ⟨r,[]⟩ := by
+  apply macNegDrive _ _ _ _ _ _ _ _ .left none
+  · simp only [denseMACNeg,macCompareReads]; rfl
+  · intro j v
+    cases j
+    · let t := macPackedTape ⟨l,[]⟩ v
+      change (t.write t.head).move .left = t.move .left
+      rw [Tape.write_self]
+    · let t := macPackedTape ⟨r,[]⟩ v
+      change (t.write t.head).move .left = t.move .left
+      rw [Tape.write_self]
+
+private theorem macNegBack (l r x y : List PackedCell) (a c : Bool) :
+    denseMACNeg.advance (macCompareImage .back true ⟨.data a::l,x⟩ ⟨.data c::r,y⟩) =
+      macCompareImage .back true ⟨l,.data a::x⟩ ⟨r,.data c::y⟩ := by
+  apply macNegDrive _ _ _ _ _ _ _ _ .left none
+  · simp only [denseMACNeg,macCompareReads]; rfl
+  · intro j v
+    cases j
+    · let t := (macPackedTape ⟨.data a::l,x⟩ v).move .left
+      change (t.write t.head).move .left = _
+      rw [Tape.write_self]
+      exact congrArg (fun u : Tape Bool => u.move .left) (macPackedLeft l x (.data a) v)
+    · let t := (macPackedTape ⟨.data c::r,y⟩ v).move .left
+      change (t.write t.head).move .left = _
+      rw [Tape.write_self]
+      exact congrArg (fun u : Tape Bool => u.move .left) (macPackedLeft r y (.data c) v)
+
+private theorem macNegDone (x y : List PackedCell) :
+    denseMACNeg.advance (macCompareImage .back true ⟨[],x⟩ ⟨[],y⟩) =
+      macCompareImage .ready false ⟨[],x⟩ ⟨[],y⟩ := by
+  apply macNegDrive _ _ _ _ _ _ _ _ .right none
+  · simp only [denseMACNeg,macCompareReads]; rfl
+  · intro j v
+    cases j
+    · let t := macPackedTape ⟨[],x⟩ v
+      change ((t.move .left).write (t.move .left).head).move .right = t
+      rw [Tape.write_self,Tape.move_left_right]
+    · let t := macPackedTape ⟨[],y⟩ v
+      change ((t.move .left).write (t.move .left).head).move .right = t
+      rw [Tape.write_self,Tape.move_left_right]
+
+private theorem macNegRewind (l r : List Bool) (x y : List PackedCell) (h : l.length=r.length) :
+    denseMACNeg.run (l.length+1) (macCompareImage .back true
+      ⟨l.map PackedCell.data,x⟩ ⟨r.map PackedCell.data,y⟩) =
+      macCompareImage .ready false ⟨[],(l.map PackedCell.data).reverse++x⟩
+        ⟨[],(r.map PackedCell.data).reverse++y⟩ := by
+  induction l generalizing r x y with
+  | nil =>
+    cases r
+    · exact macNegDone x y
+    · simp at h
+  | cons a ls ih =>
+    cases r with
+    | nil => simp at h
+    | cons c rs =>
+      simp only [List.length_cons,Nat.add_right_cancel_iff] at h
+      simp only [List.length_cons,List.map_cons,FixedBitMultitape.run,macNegBack,List.reverse_cons,
+        List.append_assoc,List.singleton_append]
+      exact ih rs (.data a::x) (.data c::y) h
+
+private theorem macNeg_exact (ds : List (Bool × Bool)) (hb : (macNegDigits false ds).1=false) :
+    denseMACNeg.run (ds.length+1+(ds.length+1))
+      (macCompareImage (.scan false) false ⟨[],ds.map (fun d => .data d.1)⟩
+        ⟨[],ds.map (fun d => .data d.2)⟩) =
+      macCompareImage .ready false ⟨[],ds.map (fun d => .data d.1)⟩
+        ⟨[],(macNegDigits false ds).2.map PackedCell.data⟩ := by
+  let z := macNegDigits false ds
+  have A := macNegScans false ds [] []
+  simp only [hb,List.append_nil] at A
+  have B := macNegRewind (ds.map Prod.fst).reverse z.2.reverse [] []
+    (by simp [z,macNegDigits_length])
+  simp only [List.length_reverse,List.length_map,List.map_reverse,List.map_map,List.reverse_reverse,
+    List.append_nil,Function.comp_def,z] at B
+  rw [Nat.add_assoc,FixedBitMultitape.run_add,A,
+    show 1+(ds.length+1)=ds.length+1+1 by omega,FixedBitMultitape.run,macNegTurn]
+  exact B
+
+/-- For a captured nonzero field coefficient, the same occupied register
+is rewritten to the canonical additive inverse, in two scans and two
+boundary rows. The existing modulus word and all other tapes are restored
+or untouched respectively. Zero is excluded: the unsigned result for zero
+would be the modulus rather than a canonical residue. -/
+theorem mountedDenseMACNeg {p N : Nat} [Fact p.Prime]
+    (ports : ResidentTapeLanes 4 N) (bank : Fin N → Tape Bool) (a : ZMod p) (ha : a≠0)
+    (On : ∀ side lane, bank (ports.address (macComparePort side lane)) =
+      seedPlace ⟨[],canonicalBits (PublicNonmonicPowerIngress.mountedWidth p)
+        (if side then a.val else p)⟩ lane) :
+    let w := PublicNonmonicPowerIngress.mountedWidth p
+    let M := residentTapeMachine ports denseMACNeg
+    let out := M.run (w+1+(w+1)) (.scan false,bank)
+    out.1=.ready ∧ M.step out=none ∧
+    (∀ lane, out.2 (ports.address (macComparePort true lane))=
+      seedPlace ⟨[],canonicalBits w (-a).val⟩ lane) ∧
+    (∀ lane, out.2 (ports.address (macComparePort false lane))=
+      bank (ports.address (macComparePort false lane))) ∧
+    ∀ j, ports.select j=none → out.2 j=bank j := by
+  let w := PublicNonmonicPowerIngress.mountedWidth p
+  let x := canonicalBits w p
+  let y := canonicalBits w a.val
+  let ds := x.zip y
+  let z := macNegDigits false ds
+  have Eₓ : x.length=w := canonicalBits_length _ _
+  have Eᵧ : y.length=w := canonicalBits_length _ _
+  have len : ds.length=w := by simp [ds,Eₓ,Eᵧ]
+  have F : ds.map Prod.fst=x := by simp [ds,List.map_fst_zip,Eₓ,Eᵧ]
+  have G : ds.map Prod.snd=y := by simp [ds,List.map_snd_zip,Eₓ,Eᵧ]
+  have hfit : p<2^w := by
+    have H := Nat.le_pow_clog (by decide : 1<2) p
+    have T := Nat.two_pow_pos (PublicFactorInputCodec.rawWidth p)
+    simp only [w,PublicNonmonicPowerIngress.mountedWidth,Nat.pow_succ,PublicFactorInputCodec.rawWidth] at T ⊢
+    omega
+  have X : represented Prod.fst ds=p := by
+    rw [←(show represented id (ds.map Prod.fst)=represented Prod.fst ds from represented_map _ _ _),F]
+    exact PublicFactorOutputCodec.readCanonicalBits _ _ hfit
+  have aval := ZMod.val_lt a
+  have Y : represented Prod.snd ds=a.val := by
+    rw [←(show represented id (ds.map Prod.snd)=represented Prod.snd ds from represented_map _ _ _),G]
+    exact PublicFactorOutputCodec.readCanonicalBits _ _ (aval.trans hfit)
+  have V := macNegDigits_value false ds
+  change represented id z.2 + represented Prod.snd ds + bitN false =
+    represented Prod.fst ds + 2^ds.length * bitN z.1 at V
+  rw [X,Y,len] at V
+  have L : z.2.length=w := (macNegDigits_length false ds).trans len
+  have B : z.1=false := by
+    have K := represented_lt id z.2
+    rw [L] at K
+    cases C : z.1 <;> simp [C,bitN] at V ⊢
+    omega
+  have R : z.2=canonicalBits w (-a).val := by
+    apply sameBits (L.trans (canonicalBits_length _ _).symm)
+    rw [PublicFactorOutputCodec.readCanonicalBits _ _ ((ZMod.val_lt (-a)).trans hfit),(@ZMod.val_neg_of_ne_zero p inferInstance a ⟨ha⟩)]
+    simp only [B,bitN,Bool.false_eq_true,ite_false,Nat.mul_zero,Nat.add_zero] at V
+    omega
+  have F' : ds.map (fun d => PackedCell.data d.1)=x.map PackedCell.data := by
+    simpa only [List.map_map,Function.comp_def] using congrArg (List.map PackedCell.data) F
+  have G' : ds.map (fun d => PackedCell.data d.2)=y.map PackedCell.data := by
+    simpa only [List.map_map,Function.comp_def] using congrArg (List.map PackedCell.data) G
+  let a₀ : PackedHead := ⟨[],x.map PackedCell.data⟩
+  let b₀ : PackedHead := ⟨[],y.map PackedCell.data⟩
+  let b₁ : PackedHead := ⟨[],(canonicalBits w (-a).val).map PackedCell.data⟩
+  have A : residentTapeView ports (DenseMACNegPhase.scan false,bank) = macCompareImage (.scan false) false a₀ b₀ := by
+    refine Prod.ext rfl (funext fun j => ?_)
+    have H (side : Bool) : bank (ports.address (macComparePort side (macCompareLane j).2)) =
+        macCompareTape false a₀ b₀ side (macCompareLane j).2 := by
+      cases side
+      · exact (On false _).trans (macLeadWord x _).symm
+      · exact (On true _).trans (macLeadWord y _).symm
+    have H' := H (macCompareLane j).1
+    rw [macComparePort, Prod.eta, Equiv.symm_apply_apply] at H'
+    exact H'
+  have Run : denseMACNeg.run (w+1+(w+1)) (macCompareImage (.scan false) false a₀ b₀) =
+      macCompareImage .ready false a₀ b₁ := by
+    have H := macNeg_exact ds B
+    rw [len,F',G',show (macNegDigits false ds).2=canonicalBits w (-a).val from R] at H
+    exact H
+  intro _ M out
+  obtain ⟨E,K⟩ := residentTapeRun ports denseMACNeg (.scan false,bank) (w+1+(w+1))
+  have H := E.trans ((congrArg (denseMACNeg.run _) A).trans Run)
+  have tag : out.1=.ready := congrArg Prod.fst H
+  refine ⟨tag,?_,?_,?_,K⟩
+  · simp only [M,FixedBitMultitape.step,residentTapeMachine,tag,denseMACNeg]
+    rfl
+  · intro l
+    have G₁ := congrFun (congrArg Prod.snd H) (macComparePort true l)
+    change out.2 (ports.address (macComparePort true l)) =
+      macCompareTape false a₀ b₁ (macCompareLane (macComparePort true l)).1
+        (macCompareLane (macComparePort true l)).2 at G₁
+    rw [macComparePort,Equiv.apply_symm_apply] at G₁
+    exact G₁.trans (macLeadWord _ _)
+  · intro l
+    have G₀ := congrFun (congrArg Prod.snd H) (macComparePort false l)
+    change out.2 (ports.address (macComparePort false l)) =
+      macCompareTape false a₀ b₁ (macCompareLane (macComparePort false l)).1
+        (macCompareLane (macComparePort false l)).2 at G₀
+    rw [macComparePort,Equiv.apply_symm_apply] at G₀
+    exact G₀.trans ((macLeadWord _ _).trans (On false l).symm)
+
+private def macLeadAligned : DenseMACLeadPhase ⊕ MACAlignMode → Bool
+  | .inr .ready => true
+  | _ => false
+
+def denseMACLeadAlignNeg {N : Nat} (capture align neg : ResidentTapeLanes 4 N) :
+    FixedBitMultitape ((DenseMACLeadPhase ⊕ MACAlignMode) ⊕ DenseMACNegPhase) N :=
+  macPaidThen (denseMACLeadAlign capture align) (residentTapeMachine neg denseMACNeg)
+    macLeadAligned (.scan false)
+
+/-- The same captured coefficient is negated on the same board after
+alignment. No restored prefix or second copy of the captured coefficient
+is required. The actual aligned polynomial streams and original modulus
+word are kept in place for a later multiply-accumulate stage. -/
+theorem mountedDenseMACLeadAlignNeg {p N : Nat} [Fact p.Prime]
+    (capture align neg : ResidentTapeLanes 4 N) (bank : Fin N → Tape Bool)
+    (pre : List (ZMod p)) (a : ZMod p) (y : List (ZMod p)) (ha : a≠0)
+    (hy : PublicFactorInputCodec.CanonicalDense y)
+    (degree : (PublicFactorOutputCodec.ofDense y).natDegree ≤
+      (PublicFactorOutputCodec.ofDense (pre++[a])).natDegree)
+    (AtX : ∀ lane, bank (capture.address (macComparePort false lane)) =
+      macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients (pre++[a])⟩ lane)
+    (Blank : ∀ lane, bank (capture.address (macComparePort true lane)) = seedPlace ⟨[],[]⟩ lane)
+    (AtY : ∀ lane, bank (align.address (macComparePort true lane)) =
+      macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients y⟩ lane)
+    (SameX : ∀ lane, align.address (macComparePort false lane)=capture.address (macComparePort false lane))
+    (ParkY : ∀ lane, capture.select (align.address (macComparePort true lane))=none)
+    (ParkLead : ∀ lane, align.select (capture.address (macComparePort true lane))=none)
+    (SameLead : ∀ lane, neg.address (macComparePort true lane)=capture.address (macComparePort true lane))
+    (ParkPoly : ∀ side lane, neg.select (align.address (macComparePort side lane))=none)
+    (AtMod : ∀ lane, bank (neg.address (macComparePort false lane)) =
+      seedPlace ⟨[],canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p⟩ lane)
+    (ParkModC : ∀ lane, capture.select (neg.address (macComparePort false lane))=none)
+    (ParkModA : ∀ lane, align.select (neg.address (macComparePort false lane))=none) :
+    let x := pre++[a]
+    let w := PublicNonmonicPowerIngress.mountedWidth p
+    let early := PublicFactorInputCodec.paddedCoefficients (x.take (x.length-y.length))
+    let high := PublicFactorInputCodec.paddedCoefficients (x.drop (x.length-y.length))
+    let divisor := PublicFactorInputCodec.paddedCoefficients y
+    let M := denseMACLeadAlignNeg capture align neg
+    ∃ (j : Nat) (out : FixedBitMultitape.Config
+        ((DenseMACLeadPhase ⊕ MACAlignMode) ⊕ DenseMACNegPhase) N),
+      j ≤ macLeadCost (PublicFactorInputCodec.paddedCoefficients pre).length w+1+
+        PublicRemainderCancel.alignCost (PublicFactorInputCodec.paddedCoefficients x).length divisor.length+
+        1+(w+1+(w+1)) ∧
+      M.run j (.inl (.inl .seek),bank)=out ∧ M.step out=none ∧ out.1=.inr .ready ∧
+      (∀ side lane, out.2 (align.address (macComparePort side lane))=
+        macPackedTape (if side then ⟨[],divisor⟩ else ⟨early.reverse,high⟩) lane) ∧
+      (∀ lane, out.2 (capture.address (macComparePort true lane))=
+        seedPlace ⟨[],canonicalBits w (-a).val⟩ lane) ∧
+      ∀ lane, out.2 (neg.address (macComparePort false lane))=bank (neg.address (macComparePort false lane)) := by
+  let L := denseMACLeadAlign capture align
+  let C := residentTapeMachine neg denseMACNeg
+  let M := denseMACLeadAlignNeg capture align neg
+  let w := PublicNonmonicPowerIngress.mountedWidth p
+  let m := w+1+(w+1)
+  obtain ⟨i,z,hi,hL,hStop,hTag,hPoly,hLead,hKeep⟩ :=
+    mountedDenseMACLeadAlign capture align bank pre a y ha hy degree AtX Blank AtY SameX ParkY ParkLead
+  have E : macLeadAligned z.1=true := by rw [hTag]; rfl
+  obtain ⟨j,hj,hRun⟩ := macPaidThen_first L C macLeadAligned (.scan false) (.inl .seek,bank)
+    z i hL hStop E
+  have On (side lane : Bool) : z.2 (neg.address (macComparePort side lane)) =
+      seedPlace ⟨[],canonicalBits w (if side then a.val else p)⟩ lane := by
+    cases side
+    · exact (hKeep _ (ParkModC lane) (ParkModA lane)).trans (AtMod lane)
+    · rw [SameLead]
+      exact hLead lane
+  obtain ⟨tag,hStop',hNeg,hMod,hPark⟩ := mountedDenseMACNeg neg z.2 a ha On
+  let out := C.run m (.scan false,z.2)
+  change out.1=.ready at tag
+  have Stops : M.step (.inr out.1,out.2)=none := by
+    rw [tag]
+    simp only [M,denseMACLeadAlignNeg,macPaidThen,FixedBitMultitape.step,residentTapeMachine,denseMACNeg]
+    rfl
+  rw [canonicalBits_length] at hi
+  refine ⟨j+m,(.inr out.1,out.2),by dsimp [m,w] at *; omega,?_,Stops,congrArg Sum.inr tag,?_,?_,?_⟩
+  · have H := macPaidThen_last L C macLeadAligned (.scan false) m (.scan false,z.2)
+    exact (FixedBitMultitape.run_add M j m (.inl (.inl .seek),bank)).trans
+      ((congrArg (M.run m) hRun).trans H)
+  · intro side lane
+    exact (hPark _ (ParkPoly side lane)).trans (hPoly side lane)
+  · intro lane
+    rw [←SameLead]
+    exact hNeg lane
+  · intro lane
+    exact (hMod lane).trans (hKeep _ (ParkModC lane) (ParkModA lane))
 
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter
