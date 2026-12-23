@@ -10325,3 +10325,5 @@ end
 
 #print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerPreflight.AnchoredObservedOn
 #print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerPreflight.plateauVector
+
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryTerminal.native_of_plateau_observation

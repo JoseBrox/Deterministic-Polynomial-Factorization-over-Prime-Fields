@@ -2,6 +2,7 @@ module
 
 public import FactorizationAlgebra.RetainedPrimaryReachedNative
 public import FactorizationAlgebra.RetainedMountedS2Join
+public import FactorizationAlgebra.RetainedIssuedPowerPreflight
 
 /-! Feed the literal primary chart's terminal reply to the existing
 terminal acquisition. The live proof follows its same selected signed
@@ -198,4 +199,80 @@ theorem native_of_observed
 end Native
 
 end
+section AnchoredTerminal
+
+noncomputable section
+
+open PrimaryWindowChart (chart source tower nativeWord nativeWord_exact)
+open PrimaryAnchoredDrive (owners ctx)
+open IssuedPowerPreflight (AnchoredObservedOn plateauVector)
+open PrimaryReachedOwner (Old Next)
+open PrimaryReachedDrive (Slot windowCap)
+
+variable {K₀ : Type} [Field K₀] [Finite K₀] {p n ell d s a : ℕ}
+variable [Fact p.Prime] [Fact (Nat.Prime (n+1))] [Algebra (ZMod p) K₀]
+variable (A : PrimaryFirstWindow.Input p n d K₀)
+local notation "T" => tower A ell
+local notation "KK" => Next T
+local notation "Q" => (n+1)
+local notation "h" => A.original.source
+local notation "F" => source A (ell+1)
+local notation "D" => chart A (ell+1)
+local notation "D₀" => chart A ell
+local notation "iI" => PrimaryWindowChart.coverFact A (ell+1)
+local notation "iD" => PrimaryWindowChart.coverFiniteDim A (ell+1)
+local notation "iG" => PrimaryWindowChart.coverGalois A (ell+1)
+local notation "tame" => PrimaryWindowChart.tame A (ell+1)
+local instance anchoredTerminalEq : DecidableEq KK := Classical.decEq _
+variable [Fintype (Next (tower A ell))] [CharP (Next (tower A ell)) p]
+
+set_option maxHeartbeats 2700000 in
+/-- A terminal reply observed on the literal retained vector uses the
+same signed histories and original chart in the existing native descent.
+The equal-depth cast does not require the terminal solver to run again. -/
+theorem native_of_plateau_observation
+    (he : PrimaryCoefficientHandoff.depth p Q (ell+1) = PrimaryCoefficientHandoff.depth p Q ell)
+    (f : DenseMaskRow (ZMod p) s) (hf : denseCertificatePolynomial f = h)
+    (tp : Fin (a+1) → K₀)
+    (hprod : (h).map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j)))
+    (start : Fin (a+1)) (port : RetainedScalarRootPort KK Q)
+    (reader : PrimeFieldScalarReader (K := KK) p)
+    (hq3 : 3 ≤ Q) (hWindow : 3 ≤ ell+1 ∧ ell+1 ≤ windowCap T (nativeWord A (ell+1) f))
+    (W : Fin (a+1) → SplitCoverDivisor (source A ell) Q)
+    (prev : let _ := PrimaryWindowChart.coverFact A ell
+      let _ := PrimaryWindowChart.coverFiniteDim A ell
+      let _ := PrimaryWindowChart.coverGalois A ell
+      MountedOwnerLive.Live D₀ (ell+1-2) (∑ j, W j) ∧
+        ∀ j, MountedOwnerLive.LiveAt D₀ (terminalInfinitySeed D₀) (ell+1-2) (W j))
+    (pre : Fin (a+1) → Slot KK n s (a+1))
+    (w : Fin Q × Fin Q → ℕ) (free checks : ℕ)
+    (cells : ∀ i, MountedOwnerSeal.Sealed KK n s (pre i).2.v d F w)
+    (obs : AnchoredObservedOn A f tp hprod start port (ell+1) (windowCap T (nativeWord A (ell+1) f))
+      (plateauVector A he W) ⟨pre,.terminal (ell+1) w free checks cells⟩) :
+    ∃ reply : SignedOuterNative.NativeOut KK p Q,
+      nativeOf T h A.original.monic (nativeWord A (ell+1) f) (D).zeta port reader
+        (.terminal (source := fun j => (pre j).2) (ell+1) w free checks cells) = some reply ∧
+      markedNativeReplyProper p h reply.2.2 := by
+  let V := plateauVector A he W
+  have H := @PrimaryPlateauHistory.retained_history K₀ _ _ p n ell T (source A ell) F d (a+1)
+    (PrimaryWindowChart.coverFact A ell) (PrimaryWindowChart.coverFiniteDim A ell)
+    (PrimaryWindowChart.coverGalois A ell) iI iD iG D₀ D (PrimaryWindowChart.tame A ell)
+    he (PrimaryWindowChart.source_step A ell) (PrimaryWindowChart.deck_step A ell)
+    W (ell+1-2) prev.1 prev.2
+  obtain ⟨rows,ob⟩ := obs
+  have hne : h ≠ 1 := by
+    intro hy
+    have H := A.original.degree
+    rw [hy,natDegree_one] at H
+    exact (Nat.mul_pos (Nat.succ_pos n) A.original.degree_pos).ne' H.symm
+  obtain ⟨_,_,_,_,out,_,_,_,_,hRun,hProper,_⟩ :=
+    @native_of_observed K₀ _ _ p n ell T d s a _ _ _ _ h iI iD iG D tame
+      A.original.monic A.original.splits A.original.separable hne
+      (nativeWord A (ell+1) f) (nativeWord_exact A (ell+1) f hf) hq3 hWindow
+      (owners A (ell+1) tp) _ V rows start pre w free checks cells ob H.1 port reader
+  exact ⟨out,hRun,hProper⟩
+
+end
+end AnchoredTerminal
+
 end PrimeFieldFactorization.RiemannRoch.PrimaryTerminal
