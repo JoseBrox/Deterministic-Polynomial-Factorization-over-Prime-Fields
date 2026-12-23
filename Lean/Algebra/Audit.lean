@@ -1,3 +1,4 @@
+import RetainedSealedOrbitReadF7
 import RetainedSealedMarkedOrdersF7
 import RetainedPrimaryPointwiseLiveF19
 import RetainedPrimaryAnchoredDriveF19
@@ -9972,3 +9973,10 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.SealedMarkedOrders.indexed
 #print axioms PrimeFieldFactorization.RiemannRoch.SealedMarkedOrders.issue_from_orders
 #print axioms PrimeFieldFactorization.RiemannRoch.SealedMarkedOrdersF7.first_actual_mark_orders
+
+#print axioms PrimeFieldFactorization.RiemannRoch.SealedOrbitRead.polynomial_marked_order
+#print axioms PrimeFieldFactorization.RiemannRoch.SealedOrbitRead.multiplicity_of_orbit
+#print axioms PrimeFieldFactorization.RiemannRoch.SealedOrbitRead.read_of_orbit
+#print axioms PrimeFieldFactorization.RiemannRoch.SealedOrbitRead.advance_of_order
+#print axioms PrimeFieldFactorization.RiemannRoch.SealedOrbitRead.issue_from_built
+#print axioms PrimeFieldFactorization.RiemannRoch.SealedOrbitReadF7.first_actual_orbit_read
