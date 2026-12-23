@@ -347,6 +347,8 @@ lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstPairAs
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedFirstPairAssemblyF5.olean RetainedFirstPairAssemblyF5.lean
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstPairLeading.lean
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedFirstPairLeadingF5.olean RetainedFirstPairLeadingF5.lean
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstPairReceive.lean
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedFirstPairReceiveF5.olean RetainedFirstPairReceiveF5.lean
 lake build +FactorizationAlgebra.RetainedQuotientBranchFrame
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedQuotientBranchFrame.lean
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedQuotientBranchFrameF7.olean RetainedQuotientBranchFrameF7.lean

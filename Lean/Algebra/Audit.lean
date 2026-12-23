@@ -1,3 +1,4 @@
+import RetainedFirstPairReceiveF5
 import RetainedFirstPairLeadingF5
 import RetainedFirstPairAssemblyF5
 import RetainedFirstNativePhaseF5
@@ -10179,3 +10180,13 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.FirstPairLeadingF5.actual_deck_no_owner_ingress
 #print axioms PrimeFieldFactorization.RiemannRoch.FirstPairLeadingF5.moving
 #print axioms PrimeFieldFactorization.RiemannRoch.FirstPairLeadingF5.moving_values
+
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairReceive.receiveRows
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairReceive.receiveRows_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairReceive.dispatch
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairReceive.dispatch_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairReceive.run
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairReceive.run_of_normalizer
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairReceive.run_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairReceiveF5.actual_first_reply
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairReceiveF5.actual_deck_reply
