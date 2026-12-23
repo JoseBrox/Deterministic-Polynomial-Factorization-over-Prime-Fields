@@ -143,14 +143,6 @@ theorem inert_uniform_control :
     change F.eval 3 = 0 at H0
     rw [hF] at H0
     exact (by decide : (3 : k) ≠ 0) H0
-  have hfix : f p = p := by
-    have hbase : (f p).asIdeal.under A = affineBaseIdeal g :=
-      (coverGaloisPlacePullback_under _ _).trans hund
-    let r' : (affineBaseIdeal g).primesOver B :=
-      ⟨(f p).asIdeal,(f p).isPrime,⟨hbase.symm⟩⟩
-    let e := retainedFibrePlaceEquiv ζ (splitInfinity_primitive D) h3 hsep.squarefree g C₀
-    exact IsDedekindDomain.HeightOneSpectrum.ext
-      (congrArg Subtype.val (e.symm.injective (Subsingleton.elim (e.symm r') (e.symm r))))
   have hram : p.asIdeal.ramificationIdx A = 1 :=
     (retainedFibrePlace_ramification ζ (splitInfinity_primitive D) h3 hsep.squarefree g C₀ 0).1
   have hpbase : affinePrimeBasePolynomial p = g := by
@@ -172,6 +164,14 @@ theorem inert_uniform_control :
       unfold φ₀
       rw [natDegree_sub_eq_left_of_natDegree_lt (by simp),natDegree_X_pow]
     simp [g,hφ]
+  have hInert : p.asIdeal.inertiaDeg A = 3 := by
+    have H := affineBase_residueDegree_eq_inertia g r
+    rw [show g.natDegree = 1 from natDegree_X_sub_C _,one_mul] at H
+    exact H.symm.trans hdim
+  have hUnram : ¬ g ∣ F := fun h => hoff (hund.symm ▸ Ideal.mem_span_singleton.mpr h)
+  have hfix : f p = p :=
+    affineOffBranch_inert_pullback_fixed ζ (splitInfinity_primitive D) h3 hsep.squarefree
+      hUnram p ⟨hund.symm⟩ hInert
   have hdeg : splitCoverDivisorDegree W = 0 := by
     rw [show W = Finsupp.single (.inl p) 1 - I∞ from rfl,map_sub,
       baseInfinityPullback_degree D h3 (splitInfinity_primitive D)]

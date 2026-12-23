@@ -2,6 +2,7 @@ module
 
 public import FactorizationAlgebra.AffineFiberPrime
 public import FactorizationAlgebra.PrincipalBaseDegree
+public import Mathlib.NumberTheory.RamificationInertia.Galois
 
 /-! Off the support of the radical polynomial, an actual finite fibre
 of the normalized chart is reduced. Thus every prime in that fibre
@@ -150,6 +151,65 @@ theorem affineOffBranch_sum_inertiaDeg (hg : ¬ g ∣ F) :
   classical
   have H := Ideal.sum_ramification_inertia_eq_finrank (affineBaseIdeal g) B
   simpa only [affine_cover_finrank, affineOffBranch_ramificationIdx_one ζ hz hq hF hg, one_mul] using H
+
+local notation "Fib" => Ideal.primesOver (affineBaseIdeal g) B
+
+include ζ hz hq hF in
+/-- The actual closed fibre cardinality times the relative residue
+degree of any member is q. Conjugacy proves uniformity before
+multiplying, rather than replacing the weighted sum by a prime count. -/
+theorem affineOffBranch_card_mul_inertiaDeg (hg : ¬ g ∣ F) (p : Fib) :
+    Nat.card Fib * p.val.inertiaDeg K[X] = q := by
+  classical
+  let : IsFractionRing B L :=
+    integralClosure.isFractionRing_of_finite_extension (RatFunc K) L
+  let Γ := L ≃ₐ[RatFunc K] L
+  let : MulSemiringAction Γ B := IsIntegralClosure.MulSemiringAction K[X] (RatFunc K) L B
+  let : IsGaloisGroup Γ K[X] B :=
+    IsGaloisGroup.of_isFractionRing Γ K[X] B (RatFunc K) L
+  have h (x : Fib) : x.val.inertiaDeg K[X] = p.val.inertiaDeg K[X] :=
+    Ideal.inertiaDeg_eq_of_isGaloisGroup (affineBaseIdeal g) x.val p.val Γ
+  calc
+    _ = ∑ x : Fib, x.val.inertiaDeg K[X] := by
+      simp only [h, Finset.sum_const, nsmul_eq_mul, Finset.card_univ, Nat.card_eq_fintype_card, Nat.cast_id]
+    _ = _ := affineOffBranch_sum_inertiaDeg ζ hz hq hF hg
+
+include ζ hz hq hF in
+/-- In prime degree an off-branch fibre is completely split or has
+one closed point of full relative residue degree. Both clauses
+count actual primes of the normalized affine chart. -/
+theorem affineOffBranch_prime_fibre (hprime : q.Prime) (hg : ¬ g ∣ F) :
+    (Nat.card Fib = q ∧ ∀ x : Fib, x.val.inertiaDeg K[X] = 1) ∨
+    (Nat.card Fib = 1 ∧ ∀ x : Fib, x.val.inertiaDeg K[X] = q) := by
+  obtain ⟨p⟩ := (inferInstance : Nonempty Fib)
+  have H := affineOffBranch_card_mul_inertiaDeg ζ hz hq hF hg p
+  rcases hprime.eq_one_or_self_of_dvd _ ⟨_,H.symm⟩ with h | h
+  · exact Or.inr ⟨h,fun x => by
+      simpa only [h,one_mul] using affineOffBranch_card_mul_inertiaDeg ζ hz hq hF hg x⟩
+  · refine Or.inl ⟨h,fun x => ?_⟩
+    have Hx := affineOffBranch_card_mul_inertiaDeg ζ hz hq hF hg x
+    rw [h] at Hx
+    exact Nat.eq_of_mul_eq_mul_left hprime.pos (Hx.trans (Nat.mul_one q).symm)
+
+include ζ hz hq hF in
+/-- Full residue degree forces singleton status, so the literal
+deck pullback fixes this exact existing closed place. -/
+theorem affineOffBranch_inert_pullback_fixed (hg : ¬ g ∣ F)
+    (w : HeightOneSpectrum B) (hOver : w.asIdeal.LiesOver (affineBaseIdeal g))
+    (hInert : w.asIdeal.inertiaDeg K[X] = q) :
+    coverGaloisPlacePullback (A := K[X]) (coverKummerGenerator F q ζ hz.pow_eq_one) w = w := by
+  let p : Fib := ⟨w.asIdeal,w.isPrime,hOver⟩
+  have H := affineOffBranch_card_mul_inertiaDeg ζ hz hq hF hg p
+  rw [show p.val.inertiaDeg K[X] = q from hInert] at H
+  have hc : Nat.card Fib = 1 :=
+    Nat.eq_of_mul_eq_mul_right (Nat.pos_of_ne_zero (NeZero.ne q)) (H.trans (Nat.one_mul q).symm)
+  let σ := coverKummerGenerator F q ζ hz.pow_eq_one
+  let w' := coverGaloisPlacePullback (A := K[X]) σ w
+  have ho : w'.asIdeal.LiesOver (affineBaseIdeal g) :=
+    ⟨hOver.over.trans (coverGaloisPlacePullback_under σ w).symm⟩
+  let p' : Fib := ⟨w'.asIdeal,w'.isPrime,ho⟩
+  exact HeightOneSpectrum.ext
+    (congrArg Subtype.val ((Nat.card_eq_one_iff_unique.mp hc).1.elim p' p))
 
 end
 end PrimeFieldFactorization.RiemannRoch

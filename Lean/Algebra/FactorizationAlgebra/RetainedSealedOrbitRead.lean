@@ -150,6 +150,25 @@ theorem normalized_fixed_unramified_order (hq : ((n+1 : ℕ) : K) ≠ 0) (W : V)
   rw [hCoeff,exp_inj] at h
   exact neg_injective h
 
+include hs in
+omit [DecidableEq K] in
+/-- At a genuinely inert off-branch place the same issued
+order identity needs only its full relative residue degree.
+The actual deck-fixedness follows from the singleton fibre. -/
+theorem normalized_inert_unramified_order (hq : ((n+1 : ℕ) : K) ≠ 0) (W : V)
+    (g target : K[X]) (hg : g ≠ 0) (c : K) (hc : c ≠ 0) (hTarget : target = C c * g)
+    (hDiv : postNormPrefix D W Q = coverPrincipalFinsupp D
+      (Units.mk0 (coverPolynomial F Q g) (basePolynomial_map_ne_zero hg)))
+    (v : {p : K[X] // Irreducible p}) (w : HeightOneSpectrum (CoverAffineIntegral F Q))
+    (hOver : w.asIdeal.LiesOver (coverPolynomialPlace v).asIdeal)
+    (hOff : ¬ v.val ∣ F) (hInert : w.asIdeal.inertiaDeg K[X] = Q) :
+    coverBaseOrder (some v) (algebraMap K[X] (RatFunc K) target) = ((n+1 : ℕ) : ℤ) * W (.inl w) := by
+  let : Fact (Irreducible v.val) := ⟨v.property⟩
+  have hFix : coverGaloisPlacePullback (A := K[X])
+      (coverKummerGenerator F Q D.zeta D.zeta_pow_eq_one) w = w :=
+    affineOffBranch_inert_pullback_fixed D.zeta (splitInfinity_primitive D) hq hs.squarefree hOff w hOver hInert
+  exact normalized_fixed_unramified_order D hs hq W g target hg c hc hTarget hDiv v w hOver hOff hFix
+
 end Order
 
 section Build
