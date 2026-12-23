@@ -432,4 +432,5 @@ public import FactorizationAlgebra.RetainedPrimaryReachedFrame
 public import FactorizationAlgebra.RetainedReachedScalarAuth
 public import FactorizationAlgebra.RetainedPrimaryReachedDrive
 public import FactorizationAlgebra.RetainedReachedFixedDividend
+public import FactorizationAlgebra.RetainedReachedOrbitFromFinite
 public import FactorizationAlgebra.RetainedPrimaryReachedDescent

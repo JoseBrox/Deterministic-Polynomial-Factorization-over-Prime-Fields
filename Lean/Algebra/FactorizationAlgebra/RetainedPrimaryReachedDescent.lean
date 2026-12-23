@@ -3,6 +3,7 @@ module
 public import FactorizationAlgebra.RetainedPrimaryReachedDrive
 public import FactorizationAlgebra.RetainedReachedWindowNorm
 public import FactorizationAlgebra.RetainedReachedFixedDividend
+public import FactorizationAlgebra.RetainedReachedOrbitFromFinite
 
 /-! Supply the norm field of a reached-owner receipt by descending
 the same literal normalized target from a compatible auxiliary field.
@@ -172,6 +173,39 @@ theorem returned_of_mapped_dividend (hd : 0 < d) (hell : 2 ≤ ell+1)
   obtain ⟨R,_,_,_,hI,_,_,_⟩ := returned_of_descent T D hs hq D' hq' hd hell hRank
     P hBase hsp hz b hf ht W tp I U hU hLive a auxOrbit ha hb hOrbit
   exact ⟨R,hI⟩
+
+/-- The actual descent now needs only the supplied finite orbit
+identity of the same degree-zero auxiliary dividend. The base unit
+is the very issued normalized polynomial, not a second choice. -/
+theorem returned_of_finite_orbit (hd : 0 < d) (hell : 2 ≤ ell+1)
+    (hRank : Module.finrank (ZMod p) K₀ = orderOf ((p : ℕ) : ZMod Q))
+    (P : (ZMod p)[X]) (hBase : P.map (algebraMap (ZMod p) K) = F) (hsp : P.Splits)
+    (hz : e D.zeta = D'.zeta)
+    (b : Finished (Old T) Q u s) (hf : φ (mapWord (scalar T) b.cover) = F)
+    (ht : F.IsRoot (scalar T b.selected))
+    (W : SplitCoverDivisor F Q) (tp : Fin m → K) (I : Issued T D hs hq b W tp)
+    (U : V') (hDegree : splitCoverDivisorDegree U = 0)
+    (hEff : ∀ a : IsDedekindDomain.HeightOneSpectrum (CoverAffineIntegral F' Q), 0 ≤ U (.inl a))
+    (hMapped : effectiveAffineIdeal (roundedOrbitExponents U) =
+      (effectiveAffineIdeal (roundedOrbitExponents W)).map
+        (AffineFieldExtension.affineMap e F Q D.zeta (splitInfinity_primitive D) hq hs.squarefree
+          D'.zeta (splitInfinity_primitive D') hq' hs.map.squarefree))
+    (hLive : MountedOwnerLive.LiveAt D' (terminalInfinitySeed D') (ell+1-2) U)
+    (a : L'ˣ)
+    (ha : Algebra.norm (RatFunc E) (a : L') = (G' I.target))
+    (hFinite : ∀ p : IsDedekindDomain.HeightOneSpectrum (CoverAffineIntegral F' Q),
+      postNormPrefix D' U Q (.inl p) =
+        coverAffinePrincipalCoeff F' Q (coverPolynomial F' Q (φ (mapWord e I.target))) p) :
+    ∃ (R : Returned T D hs hq b W tp), R.toIssued = I := by
+  let g := φ (mapWord e I.target)
+  have hg : g ≠ 0 := by
+    intro h
+    exact (Algebra.norm_ne_zero_iff.mpr a.ne_zero) (by rw [ha,show φ (mapWord e I.target) = g from rfl,h,map_zero])
+  let auxOrbit := Units.mk0 (coverPolynomial F' Q g) (basePolynomial_map_ne_zero hg)
+  have hOrbit : postNormPrefix D' U Q = divisor' auxOrbit :=
+    ReachedOrbitFromFinite.of_finite D' U hDegree g hg hFinite
+  exact returned_of_mapped_dividend T D hs hq D' hq' hd hell hRank
+    P hBase hsp hz b hf ht W tp I U hEff hMapped hLive a auxOrbit ha rfl hOrbit
 
 end
 end PrimeFieldFactorization.RiemannRoch.PrimaryReachedDescent
