@@ -1,3 +1,4 @@
+import RetainedPrimaryBinomialFieldF19
 import RetainedReachedWindowNormF7
 import RetainedScheduledFirstSealF7
 import RetainedScheduledFirstOwnersF7
@@ -9116,3 +9117,31 @@ end
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomAmbientBaseSuffix
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.ToomAmbientBaseSuffix.readback
 #print axioms ToomAmbientRootEntryFixture.actual_ambient_59_by_7_base_suffix
+
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryBinomialField.root_order
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryBinomialField.not_qth_power
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryBinomialField.modulus
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryBinomialField.At
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryBinomialField.irreducible
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryBinomialField.field
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryBinomialField.finrank_at
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryBinomialField.root_pow
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryBinomialField.primary_root
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryBinomialField.step
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryBinomialField.step_root
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryBinomialField.step_scalar
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryBinomialField.step_injective
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryBinomialField.exponent_pos
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryBinomialField.card_at
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryBinomialField.exponent_at
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryBinomialField.window_finrank
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryBinomialField.deck_root
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryBinomialFieldF19.primary_exponent
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryBinomialFieldF19.radicand_order
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryBinomialFieldF19.original_deck_order
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryBinomialFieldF19.literal_moduli
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryBinomialFieldF19.stage_degrees
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryBinomialFieldF19.new_primary_and_old_deck
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryBinomialFieldF19.full_new_exponent
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryBinomialFieldF19.literal_nesting
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryBinomialFieldF19.deck_radicand_fails
