@@ -10310,3 +10310,6 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerPreflight.anchored_power_ready
 
 #print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerPreflight.first_plateau_after_seal
+
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.cardWord_plateau
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.continued_native_plateau

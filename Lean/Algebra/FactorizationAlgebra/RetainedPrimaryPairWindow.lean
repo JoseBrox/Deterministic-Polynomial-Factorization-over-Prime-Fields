@@ -3,6 +3,7 @@ module
 public import FactorizationAlgebra.RetainedFirstPairReceive
 public import FactorizationAlgebra.RetainedPrimaryFirstOwners
 public import FactorizationAlgebra.RetainedPrimaryAnchoredDrive
+public import FactorizationAlgebra.RetainedIssuedPowerPreflight
 
 /-! Use the literal owner-free first normalization and original selected
 receiver on the primary tower. Only its actual sealed banks can open the
@@ -127,6 +128,72 @@ theorem continued_exact (hf : φ f = A.original.source) (hw : 1 < s)
   · rintro ⟨h,hr,_⟩
     rw [h,hr]
     rfl
+
+section NativePlateau
+
+open PrimaryReachedOwner (Next)
+open IssuedPowerPreflight (Fresh SolverReply)
+
+local notation "T" => tower A 2
+local notation "J" => Next T
+variable [Fintype (Next (tower A 2))]
+local instance nativePlateauDecEq : DecidableEq J := Classical.decEq _
+
+/-- At the literal plateau the already used first card word has the
+exact next cardinality. No next enumeration or numerical search is needed. -/
+theorem cardWord_plateau
+    (he : PrimaryCoefficientHandoff.depth p Q 3 = PrimaryCoefficientHandoff.depth p Q 2) :
+    cardWord p n = Fintype.card J := by
+  have H := Module.card_eq_pow_finrank (K := ZMod p) (V := J)
+  have hr : Module.finrank (ZMod p) J = LevelPairWindow.windowDegree p Q 3 :=
+    PrimaryWindowChart.field_rank A 3
+  rw [ZMod.card,hr] at H
+  unfold cardWord
+  rw [H]
+  simp only [LevelPairWindow.windowDegree, ← he]
+
+variable [CharP (Next (tower A 2)) p]
+
+set_option maxHeartbeats 1300000 in
+/-- The actual two-window receiver and the native guarded continuation
+agree on the ready solver reply and its captures. The guarded branch
+may instead stop with a proper factor of the original polynomial.
+The shared cardinal word and the actual scheduled cap are used. -/
+theorem continued_native_plateau
+    (he : PrimaryCoefficientHandoff.depth p Q 3 = PrimaryCoefficientHandoff.depth p Q 2)
+    (hf : φ f = A.original.source) (hw : 1 < s)
+    (hprod : A.original.source.map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j)))
+    (bank : Banks K₂ n s m) (r : Option (Reached A (nextChart A f tp start nextPort)))
+    (hRun : run A f tp start hE fallback nextPort = some (.inr (bank,r)))
+    (hCap : 3 ≤ PrimaryReachedDrive.windowCap T (nextChart A f tp start nextPort).cover)
+    (reader : PrimeFieldScalarReader (K := J) p) :
+    let c := nextChart A f tp start nextPort
+    let a := IssuedPowerPreflight.drive T reader c (cardWord p n) bank 3
+      (PrimaryReachedDrive.windowCap T c.cover)
+    (∃ (i : Fin m) (x : Fresh J Q) (g h : DenseMaskRow (ZMod p) s),
+      a = .inl (.inr (i,x,g,h)) ∧ ProperSplit A.original.source (φ g) (φ h)) ∨
+    (∃ (cs : Fin m → Fresh J Q) (out : SolverReply T c),
+      a = .inr (cs,some out) ∧ r = some out ∧ ∀ j, (out.1 j).2 = (cs j).1) := by
+  let c := nextChart A f tp start nextPort
+  have h := (continued_exact A f tp start hE fallback nextPort hf hw hprod bank r).mp hRun
+  have hr : r = PrimaryReachedDrive.driveAt T c bank 3
+      (PrimaryReachedDrive.windowCap T c.cover) := by
+    have H := h.2.1
+    unfold PrimaryReachedDrive.driveWindow at H
+    rw [ite_eq_left (show 3 ≤ 2+1 ∧ 2+1 ≤ PrimaryReachedDrive.windowCap T c.cover from
+      ⟨by decide,hCap⟩)] at H
+    exact H
+  have H := IssuedPowerPreflight.first_plateau_after_seal A he f hf hw tp hprod start
+    (FirstPairAssembly.compatiblePolicy Fact.out hE fallback) nextPort bank h.1 reader 3
+    (PrimaryReachedDrive.windowCap T c.cover)
+  have hCard := cardWord_plateau A he
+  rcases H with ⟨i,x,g,b,hDrive,hSplit⟩ | ⟨cs,out,hDrive,hOld,hRows⟩
+  · rw [← hCard] at hDrive
+    exact .inl ⟨i,x,g,b,hDrive,hSplit⟩
+  · rw [← hCard] at hDrive
+    exact .inr ⟨cs,out,hDrive,hr.trans hOld,hRows⟩
+
+end NativePlateau
 
 end
 end PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow

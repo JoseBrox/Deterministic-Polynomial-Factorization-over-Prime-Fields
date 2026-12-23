@@ -445,7 +445,8 @@ theorem first_plateau_after_seal
     (∃ (i : Fin m) (x : Fresh J Q) (g h : DenseMaskRow (ZMod p) s), a = .inl (.inr (i,x,g,h)) ∧
       ProperSplit A.original.source (φ g) (φ h)) ∨
     (∃ (cs : Fin m → Fresh J Q) (r : SolverReply T c),
-      a = .inr (cs,some r) ∧ ∀ j, (r.1 j).2 = (cs j).1) := by
+      a = .inr (cs,some r) ∧ PrimaryReachedDrive.driveAt T c old level cap = some r ∧
+      ∀ j, (r.1 j).2 = (cs j).1) := by
   let c := PrimaryAnchoredDrive.ctx A 2 f tp start nextPort
   let hA := first_anchored (PrimaryFirstOwners.callback A tp firstPort (nativeWord A 2 f) start) old hFirst
   obtain ⟨r,hRun,hExact⟩ := PrimaryFirstOwners.first_issued A tp firstPort (nativeWord A 2 f)
@@ -487,7 +488,7 @@ theorem first_plateau_after_seal
       ProperSplit A.original.source (φ g) (φ h)) ∨
     (∃ (cs : Fin m → Fresh J Q) (r : SolverReply T c),
       drive T reader c (Fintype.card J) old level cap = .inr (cs,some r) ∧
-      ∀ j, (r.1 j).2 = (cs j).1)
+      PrimaryReachedDrive.driveAt T c old level cap = some r ∧ ∀ j, (r.1 j).2 = (cs j).1)
   cases hg : guard T reader (nativeWord A 3 f) (Fintype.card J) old with
   | refused j =>
     have H := survey_trace (fun i => slot T reader (nativeWord A 3 f) (Fintype.card J) (old i))
@@ -504,7 +505,8 @@ theorem first_plateau_after_seal
   | ready cs =>
     obtain ⟨r,hr,hc⟩ := anchored_power_ready A f hf tp hprod old hA reader
       start nextPort level cap hv cs hg V Is
-    exact .inr ⟨cs,r,hr,hc⟩
+    have H := drive_ready T reader c (Fintype.card J) old level cap cs hg
+    exact .inr ⟨cs,r,hr,(Prod.mk.inj (Sum.inr.inj (H.symm.trans hr))).2,hc⟩
 
 end
 end FirstPlateau
