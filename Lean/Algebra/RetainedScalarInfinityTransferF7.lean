@@ -1,6 +1,8 @@
 module
 
 public import FactorizationAlgebra.RetainedScalarInfinityTransfer
+public import FactorizationAlgebra.RetainedCommonNormInfinity
+public import FactorizationAlgebra.RetainedFirstMarkPositiveF7
 public import FactorizationAlgebra.RetainedIssuedFiniteOrbitTransportF7
 
 /-! On the actual split cover Y²=X²−1, the function Y−X has order
@@ -113,6 +115,44 @@ theorem actual_extension_signed_orders :
   rw [ScalarInfinityTransfer.order_transport D data FinitePlaceFrobeniusF7.two_ne same_zeta,
       ScalarInfinityTransfer.order_transport D data FinitePlaceFrobeniusF7.two_ne same_zeta]
   exact original_signed_orders
+
+/-- For the actual F₇ cover F=X³−X, the existing Hensel series
+has normalized sheets S, 4S, 2S, in the original order. The
+literal mapped cover equation has the same factors after scaling
+each root by z⁻¹. -/
+theorem actual_cubic_sheet_factors :
+    let A := FirstMarkPositiveF7.D
+    let s : LaurentSeries k := infinityPS A.S
+    let z : LaurentSeries k := infinityMonomial (-1)
+    let c4 : LaurentSeries k := infinityConst (4:k)
+    let c2 : LaurentSeries k := infinityConst (2:k)
+    (X^3 - C (infinityPS (FirstMarkPositiveF7.F.reverse : PowerSeries k)) =
+      (X-C s)*(X-C (c4*s))*(X-C (c2*s))) ∧
+    ((coverKummerPolynomial FirstMarkPositiveF7.F 3).map infinityRatFuncMap =
+      (X-C (z*s))*(X-C (z*(c4*s)))*(X-C (z*(c2*s)))) := by
+  let A := FirstMarkPositiveF7.D
+  let s : LaurentSeries k := infinityPS A.S
+  let α : Fin 3 → k := ![1,4,2]
+  have h4 : (2:k)⁻¹ = 4 := by
+    calc
+      _ = (2:k)⁻¹ * (2*4) := by rw [show (2:k)*4 = 1 by decide,mul_one]
+      _ = _ := by rw [← mul_assoc,inv_mul_cancel₀ (by decide),one_mul]
+  have hα (j : Fin 3) : A.alpha j = α j := by
+    rw [A.sheet_eq]
+    change ((2:k)⁻¹)^j.val = α j
+    rw [h4]
+    fin_cases j <;> decide
+  have H (j : Fin 3) : infinityPS (infinitySheet A.S A.alpha j) =
+      infinityConst (α j)*s := by
+    rw [infinitySheet,hα,map_mul]
+    rfl
+  constructor
+  · rw [normCommon_normalizedLaurent_factors A,Fin.prod_univ_three]
+    simp only [H,α,Matrix.cons_val_zero,Matrix.cons_val_one,Matrix.cons_val_two,map_one,one_mul]
+    rfl
+  · rw [normCommon_mappedLaurent_factors A,Fin.prod_univ_three]
+    simp only [infinityY,H,α,Matrix.cons_val_zero,Matrix.cons_val_one,Matrix.cons_val_two,map_one,one_mul]
+    rfl
 
 end
 end PrimeFieldFactorization.RiemannRoch.ScalarInfinityTransferF7

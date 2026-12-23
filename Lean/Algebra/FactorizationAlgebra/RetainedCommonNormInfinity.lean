@@ -49,6 +49,55 @@ private theorem normCommon_sheetRoots_injective : Function.Injective (infinityY 
     coverInfinityMap_sheet_residue,coverInfinityMap_sheet_residue] at H
   exact H
 
+omit [Fact (Irreducible (coverKummerPolynomial F (n+1)))] [FiniteDimensional B L] [IsGalois B L] in
+private theorem normCommon_factorByRoots (a : T) (z : J → T)
+    (hi : Function.Injective z) (hz : ∀ j, z j^(n+1) = a) :
+    X^(n+1)-C a = ∏ j, (X-C (z j)) := by
+  apply eq_of_monic_of_dvd_of_natDegree_le (monic_prod_X_sub_C z Finset.univ)
+    (monic_X_pow_sub_C a (Nat.succ_ne_zero n))
+  · exact Fintype.prod_dvd_of_coprime (pairwise_coprime_X_sub_C hi)
+      (fun j => dvd_iff_isRoot.mpr (by simp [hz j]))
+  · rw [natDegree_X_pow_sub_C,natDegree_finsetProd_X_sub_C_eq_card]
+    simp
+
+omit [Fact (Irreducible (coverKummerPolynomial F (n+1)))] [FiniteDimensional B L] [IsGalois B L] in
+/-- The normalized equation for z^d Y splits over the base Laurent
+field into the indexed actual Hensel sheets, with no coefficient
+extension or separately given roots. -/
+theorem normCommon_normalizedLaurent_factors :
+    (X^(n+1) - C (infinityPS (F.reverse : PowerSeries K))) =
+      ∏ j : J, (X-C (infinityPS (infinitySheet D.S D.alpha j))) := by
+  apply normCommon_factorByRoots
+  · intro i j h
+    apply normCommon_sheetRoots_injective D
+    exact congrArg (fun y : T => infinityMonomial (-(d : ℤ)) * y) h
+  · intro j
+    rw [← map_pow,D.infinitySheet_pow]
+
+omit [Fact (Irreducible (coverKummerPolynomial F (n+1)))] [FiniteDimensional B L] [IsGalois B L] in
+/-- Over the same base Laurent field, the literal mapped cover
+polynomial has exactly the q linear factors of the actual Y
+coordinate, not just those of a separately normalized equation. -/
+theorem normCommon_mappedLaurent_factors :
+    (coverKummerPolynomial F (n+1)).map infinityRatFuncMap =
+      ∏ j : J, (X-C (infinityY D j)) := by
+  rw [coverKummerPolynomial, Polynomial.map_sub, Polynomial.map_pow, map_X, map_C]
+  exact normCommon_factorByRoots _ _ (normCommon_sheetRoots_injective D) (infinityY_pow D)
+
+omit [Fact (Irreducible (coverKummerPolynomial F (n+1)))] [FiniteDimensional B L] [IsGalois B L] in
+/-- Every Laurent root of the literal scalar-extended cover equation
+is the Y-coordinate of a unique one of the same indexed sheets. -/
+theorem normCommon_mappedLaurent_root_iff (y : T) :
+    ((coverKummerPolynomial F (n+1)).map infinityRatFuncMap).IsRoot y ↔
+      ∃! j : J, infinityY D j = y := by
+  rw [normCommon_mappedLaurent_factors D, isRoot_prod]
+  simp only [Finset.mem_univ, true_and, IsRoot.def, eval_sub, eval_X,eval_C,sub_eq_zero]
+  constructor
+  · rintro ⟨j,hj⟩
+    exact ⟨j,hj.symm,fun i hi => normCommon_sheetRoots_injective D (hi.trans hj)⟩
+  · rintro ⟨j,hj,_⟩
+    exact ⟨j,hj.symm⟩
+
 omit [FiniteDimensional B L] [IsGalois B L] in
 private theorem normCommon_eval_matrix_mul (basis : Module.Basis J B L)
     (A : Module.End B L) (i j : J) :
