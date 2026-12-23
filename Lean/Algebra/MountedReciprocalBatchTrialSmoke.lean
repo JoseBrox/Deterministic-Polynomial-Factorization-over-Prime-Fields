@@ -1003,4 +1003,29 @@ theorem actual_f7_mounted_fixed_standard_operands :
     rw [K] at Keep
     exact (B.other _ N).trans ((Q.other _ N).trans Keep)
 
+/-- The two original products, counted high pass, compact rewind,
+all three corrections and the final rewind now run on the same
+numbered standard bank. The accepted F7 output is the literal
+rewound occupied/data pair, at the exact original charge. -/
+theorem actual_f7_mounted_fixed_standard_batch :
+    let hk : 0<2 := by decide
+    let H : 1<2 := by decide
+    let tick := toomFixedBatchTick hk H correctionToomWires f7FrontNumber
+    let enter := toomFixedBatchAmbient hk f7FrontNumber (.products (.first (.product correctionInitial)))
+    ∃ (m : Nat) (out : ToomFixedBatchState 2 656 hk),
+      (m:ℝ)≤(reciprocalBatchToomPowerCoefficient 2 : ℝ)*(43:ℝ)^(toomFullAmbientChildExponent 2) ∧
+      execute tick m enter=(out,corrResidues) ∧
+      toomFixedBatchOutput corrWire f7FrontNumber out=
+        some (fun v => toomStandardBitTape (wordBitMount ⟨[],corrResidues⟩ v)) ∧
+      represented id corrResidues=193 := by
+  intro hk H tick enter
+  obtain ⟨m,s,Cap,E,V,R⟩ := actual_f7_mounted_toom_correction_power
+  let out := toomFixedBatchAmbient hk f7FrontNumber (.correction (.ready s))
+  refine ⟨m,out,Cap,?_,?_,R⟩
+  · dsimp only [tick,enter,out]
+    rw [toomFixedBatchExecute_eq,E]
+  · dsimp only [out]
+    rw [toomFixedBatchOutput_ready]
+    exact congrArg some (funext fun v => toomStandardWordTape_eq V v)
+
 end ReciprocalBatchTrialFixture
