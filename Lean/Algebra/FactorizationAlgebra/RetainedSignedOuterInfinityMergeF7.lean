@@ -134,7 +134,7 @@ theorem first_issued_finite_nonuniform_control :
         DensePivotIdealF7.original i := DenseOrbitStageF7.actual_left_value i
     rw [funext H]
     exact DensePivotIdealF7.original_span
-  obtain ⟨prep,den,b,R,g,hprep,hden,_,_,hg,hR,hrepr⟩ := run_received_exact D hsep h3 hp hsplit IA
+  obtain ⟨prep,den,b,R,g,hprep,hden,_,_,_,_,hg,hR,hrepr⟩ := run_received_exact D hsep h3 hp hsplit IA
     nonuniformControl hI hW left ha weights fRows fRows_exact
     (SignedOuterDenominatorCursor.cache fRows ζ left weights) rfl
     (SignedOuterCursor.run fRows ζ left weights) rfl

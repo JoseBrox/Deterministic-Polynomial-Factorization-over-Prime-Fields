@@ -240,12 +240,8 @@ theorem run_received {u s : ℕ} (prime : Nat.Prime (n+1)) (hsp : F.Splits)
   obtain ⟨cache,cr,hc,hcache⟩ := SignedOuterDenominatorCursor.cache_exact D hs hq prime.two_le I W hI hW a ha shift f hf
   obtain ⟨t,_,r,_,_,_,_,_,hmS,hS⟩ := SignedOuterCursor.run_exact D hs hq prime.two_le hsp I W hI hW a ha shift f hf
   let ns := SignedOuterSeed.word f D.zeta t r
-  obtain ⟨prep,den,bas,R,g,hprep,hden,hd,_,hg,hR,hr⟩ :=
+  obtain ⟨prep,den,bas,R,g,hprep,hden,hmI,hNI,hd,_,hg,hR,hr⟩ :=
     SignedOuterInfinityMerge.run_received_exact D hs hq prime hsp I W hI hW a ha shift f hf ci hi cs hh
-  obtain ⟨_,_,_,_,_,_,den',_,_,hhden,_,hmI,hNI,_,_⟩ :=
-    SignedOuterDenominatorCursor.consume_exact D hs hq prime hsp I W hI hW a ha shift f hf ci hi cs hh
-  have eqDen := Option.some.inj (hhden.symm.trans hden)
-  subst den'
   have Hissued := (runPreparedMergeIssued_projection D ρ hq hs.squarefree (W-deck W) bas).trans hR
   obtain ⟨x,hx⟩ : ∃ x, runPreparedMergeIssued D ρ hq hs.squarefree (W-deck W) bas = some (R,g,x) := by
     cases ho : runPreparedMergeIssued D ρ hq hs.squarefree (W-deck W) bas with

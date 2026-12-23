@@ -135,8 +135,9 @@ theorem run_eq (W : V) (b : PreparedMergeBasis (W-deck W))
   rfl
 
 /-- The actual two received finite replies support the unchanged local
-merge for arbitrary signed sheet coefficients. No uniformity claim
-about the incoming or returned divisor is needed. -/
+merge for arbitrary signed sheet coefficients. Keep the whole-orbit
+word's certificates with the same returned denominator. No uniformity
+claim about the incoming or returned divisor is needed. -/
 theorem run_received_exact (prime : q.Prime) (hsp : F.Splits) (I : Ideal B) (W : V)
     (hI : I = effectiveAffineIdeal (roundedOrbitExponents W))
     (hW : ∀ p : P, 0 ≤ W (.inl p))
@@ -154,6 +155,8 @@ theorem run_received_exact (prime : q.Prime) (hsp : F.Splits) (I : Ideal B) (W :
       (b : PreparedMergeBasis (W-deck W)) (R : V) (g : Lˣ),
       SignedOuterReducedMerge.consume f D.zeta a shift ci cs = some prep ∧
       SignedOuterDenominatorCursor.consume f D.zeta a ci cs = some den ∧
+      (φ den.wordI).Monic ∧
+      carriedNormPrefixIdeal D I q = Ideal.span {algebraMap A B (φ den.wordI)} ∧
       φ den.denominator = affineNegativeDenominator (signedOuterFiniteInput D W) ∧
       requirements den.denominator (sheets W) = mergeInfinityRequirement (W-deck W) ∧
       run d D.zeta W prep den.denominator = some (g : L) ∧
@@ -161,7 +164,7 @@ theorem run_received_exact (prime : q.Prime) (hsp : F.Splits) (I : Ideal B) (W :
       R = W-deck W + coverPrincipalFinsupp D g := by
   obtain ⟨_,_,_,_,_,_,prep,_,_,_,hprep,_,_,hpiv,b,hb⟩ :=
     SignedOuterReducedMerge.consume_exact D hs hq prime hsp I W hI hW a ha shift f hf ci hi cs hh
-  obtain ⟨_,_,_,_,_,_,den,_,_,hden,_,_,_,hpol,_⟩ :=
+  obtain ⟨_,_,_,_,_,_,den,_,_,hden,_,hmI,hNI,hpol,_⟩ :=
     SignedOuterDenominatorCursor.consume_exact D hs hq prime hsp I W hI hW a ha shift f hf ci hi cs hh
   have hclearing := hpol.trans (signedOuter_mergeClearing_eq D prime hq hsp hs W)
   have hreq := requirements_exact D W den.denominator hclearing
@@ -169,7 +172,7 @@ theorem run_received_exact (prime : q.Prime) (hsp : F.Splits) (I : Ideal B) (W :
   obtain ⟨R,g,hr,hrepr,⟨sel,hsel,hval⟩,_,_,_⟩ :=
     runPreparedMerge_exact D (splitInfinity_primitive D) hq hs.squarefree (W-deck W) b
   rw [hsel,Option.map_some,← hval] at HR
-  exact ⟨prep,den,b,R,g,hprep,hden,hpol,hreq,HR,hr,hrepr⟩
+  exact ⟨prep,den,b,R,g,hprep,hden,hmI,hNI,hpol,hreq,HR,hr,hrepr⟩
 
 end
 end PrimeFieldFactorization.RiemannRoch.SignedOuterInfinityMerge

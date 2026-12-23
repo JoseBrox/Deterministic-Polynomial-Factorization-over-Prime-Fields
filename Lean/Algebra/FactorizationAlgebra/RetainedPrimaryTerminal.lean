@@ -55,17 +55,19 @@ set_option maxHeartbeats 1500000 in
 /-- The sealed terminal vector uses the exact selected per-owner
 correction of the observed call. The same vector produces the
 terminal seed and passes the proper live index to the existing
-outer/S2 interface. Nothing here creates a norm or a signed history
+outer/S2 interface. The terminal tag and the actual window guard
+force equality with the cap read from the original cover word.
+Nothing here creates a norm or a signed history
 for an unobserved chart. -/
 theorem seed_of_observed (f : DenseMaskRow K s) (hf : denseCertificatePolynomial f = F)
-    (hsp : F.Splits) (hq3 : 3 ≤ Q) (hl : 3 ≤ ell+1) (hCap : ell+1 = windowCap T f)
+    (hsp : F.Splits) (hq3 : 3 ≤ Q) (hWindow : 3 ≤ ell+1 ∧ ell+1 ≤ windowCap T f)
     (tp : Fin (a+1) → K) (e : ↑F.roots.toFinset ≃ Fin (a+1)) (W : Fin (a+1) → V)
     (rows : ∀ t : ↑F.roots.toFinset, PostFirstNormRows D hs tp (W (e t)))
     (start : Fin (a+1)) (pre : Fin (a+1) → Slot K n s (a+1))
     (w : Fin Q × Fin Q → ℕ) (free checks : ℕ)
     (cells : ∀ i, MountedOwnerSeal.Sealed K n s (pre i).2.v d F w)
     (obs : MountedOwnerSeal.Observed D hs hq tp T.prime rows T.prime.one_lt f tp start
-      (fun i => (pre i).1) e (fun i => (pre i).2) (ell+1) (ell+1)
+      (fun i => (pre i).1) e (fun i => (pre i).2) (ell+1) (windowCap T f)
       (.terminal (ell+1) w free checks cells))
     (hLive : MountedOwnerLive.Live D (ell+1-2) (∑ i, W i)) :
     ∃ (W' : Fin (a+1) → V) (u : Fin (a+1) → Lˣ) (seed : Seed K Q) (R : V) (g : Lˣ),
@@ -75,8 +77,18 @@ theorem seed_of_observed (f : DenseMaskRow K s) (hf : denseCertificatePolynomial
       SignedOuterNative.TerminalRead D hs hq f (∑ i, W' i) R seed g ∧
       SignedOuterAdvance.Authentic D hs hq R seed.packet ∧
       splitCoverDivisorDegree R = 0 ∧ MountedOwnerLive.Live D (m₀ F) R := by
+  have hNoNext : ¬ell+1 < windowCap T f := by
+    intro hlt
+    obtain ⟨prior,_,H⟩ := obs
+    cases prior with
+    | widthSplit | rank | homogenizer | empty => cases H.1
+    | continued _ _ _ _ =>
+      obtain ⟨_,hTag,_⟩ := H
+      rw [ite_eq_left hlt] at hTag
+      cases hTag
+  have hCap : ell+1 = windowCap T f := hWindow.2.antisymm (not_lt.mp hNoNext)
   obtain ⟨W',u,he⟩ := PrimaryReachedDrive.sealed_edges T D hs hq tp e W rows f start pre (ell+1)
-    w free checks cells (ell+1) (by simpa only [ite_eq_right (Nat.lt_irrefl _)] using obs)
+    w free checks cells (windowCap T f) (by simpa only [ite_eq_right hNoNext] using obs)
   let banks : Banks K n s (a+1) := fun i => ⟨_,(cells i).2⟩
   have hW (i : Fin (a+1)) : MountedOwnerSeal.RoundedBank D hs hq
       (MountedTerminalJoin.packets banks i) (W' i) := (he i).2.2.1
@@ -145,14 +157,14 @@ selector. The labels apply to the same original unpadded polynomial. -/
 theorem native_of_observed
     (hm : h.Monic) (hsp : h.Splits) (hs : h.Separable) (hne : h ≠ 1)
     (f : DenseMaskRow KK s) (hf : denseCertificatePolynomial f = HF)
-    (hq3 : 3 ≤ Q) (hl : 3 ≤ ell+1) (hCap : ell+1 = windowCap T f)
+    (hq3 : 3 ≤ Q) (hWindow : 3 ≤ ell+1 ∧ ell+1 ≤ windowCap T f)
     (tp : Fin (a+1) → KK) (e : ↑(HF).roots.toFinset ≃ Fin (a+1)) (W : Fin (a+1) → V)
     (rows : ∀ t : ↑(HF).roots.toFinset, PostFirstNormRows D (hs.map) tp (W (e t)))
     (start : Fin (a+1)) (pre : Fin (a+1) → Slot KK n s (a+1))
     (w : Fin Q × Fin Q → ℕ) (free checks : ℕ)
     (cells : ∀ i, MountedOwnerSeal.Sealed KK n s (pre i).2.v d HF w)
     (obs : MountedOwnerSeal.Observed D (hs.map) hq tp T.prime rows T.prime.one_lt f tp start
-      (fun i => (pre i).1) e (fun i => (pre i).2) (ell+1) (ell+1)
+      (fun i => (pre i).1) e (fun i => (pre i).2) (ell+1) (windowCap T f)
       (.terminal (ell+1) w free checks cells))
     (hLive : MountedOwnerLive.Live D (ell+1-2) (∑ i, W i))
     (port : RetainedScalarRootPort KK Q) (reader : PrimeFieldScalarReader (K := KK) p) :
@@ -171,7 +183,7 @@ theorem native_of_observed
   let m₀ := (Q-1)*(HF).natDegree.factorization Q
   have hM : windowCap T f - 1 = m₀ := by rw [PrimaryReachedDrive.windowCap_exact,hf,Nat.add_sub_cancel]
   obtain ⟨W',u,seed,R,g,heu,hr,ht,ha,hd,hL⟩ := seed_of_observed T D (hs.map) hq f hf
-    (hsp.map _) hq3 hl hCap tp e W rows start pre w free checks cells obs hLive
+    (hsp.map _) hq3 hWindow tp e W rows start pre w free checks cells obs hLive
   obtain ⟨x,_,_,t,packet,reply,hDesc,_,_,_,hn,hNative,hProper,hChart⟩ :=
     MountedS2Join.native_from_terminal p h D hq hm hsp hs hne f hf (∑ i, W' i) R seed g ht ha hd hL
       port reader
