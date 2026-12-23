@@ -1,3 +1,4 @@
+import RetainedPrimaryPacketF19
 import RetainedQuotientReachedReceiveF7
 import RetainedQuotientObservedLeadingF7
 import RetainedQuotientBranchFrameF7
@@ -9863,3 +9864,29 @@ end
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.toomReciprocalMultitape_halt_iff
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.toomReciprocalMultitape_mountedRun
 #print axioms ReciprocalBatchTrialFixture.actual_f7_mounted_conventional_multitape
+
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPacket.Packet
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPacket.Base
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPacket.baseField
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPacket.base_card
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPacket.baseFinite
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPacket.zeta
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPacket.omega
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPacket.base_rank
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPacket.zeta_order
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPacket.omega_order
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPacket.toTower
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPacket.tower_rank
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPacket.firstInput
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPacketF19.M
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPacketF19.modulus_card
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPacketF19.root_eleven
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPacketF19.full_exponent
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPacketF19.actual
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPacketF19.first
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPacketF19.literal_values
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPacketF19.literal_rank_and_schedule
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPacketF19.literal_coefficient
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPacketF19.literal_deck
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPacketF19.literal_target
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPacketF19.literal_norm
