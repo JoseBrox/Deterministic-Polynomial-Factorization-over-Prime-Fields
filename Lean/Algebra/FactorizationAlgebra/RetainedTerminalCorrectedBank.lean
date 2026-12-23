@@ -299,19 +299,14 @@ theorem solve_issued (W : V) (hf : ∀ p : P, 0 ≤ W (.inl p))
       out.value.denominator = p.denominator ∧ SignedOuterDenseNumerator.value F out.value = (g : L) ∧
       runPreparedMergeIssued D ρ hq hs.squarefree W b = some (R,g,sel) ∧
       R = W + coverPrincipalFinsupp D g := by
-  obtain ⟨R,g,hr,hrep,⟨sel,hsel,hval⟩,_,_,_⟩ := runPreparedMerge_exact D ρ hq hs.squarefree W b
+  obtain ⟨R,g,_,hrep,⟨sel,hsel,hval⟩,_,_,_⟩ := runPreparedMerge_exact D ρ hq hs.squarefree W b
   have hIssued : runPreparedMergeIssued D ρ hq hs.squarefree W b = some (R,g,sel) := by
-    have H := (runPreparedMergeIssued_projection D ρ hq hs.squarefree W b).trans hr
-    cases hc : runPreparedMergeIssued D ρ hq hs.squarefree W b with
-    | none => rw [hc] at H; contradiction
-    | some res =>
-      obtain ⟨R',g',sel'⟩ := res
-      rw [hc,Option.map_some] at H
-      obtain ⟨rfl,rfl⟩ := Prod.mk.inj (Option.some.inj H)
-      have hs' := (runPreparedMergeIssued_read D ρ hq hs.squarefree W b hc).1
-      have E := Option.some.inj (hs'.symm.trans hsel)
-      subst sel'
-      rfl
+    unfold runPreparedMergeIssued
+    rw [hsel,Option.bind_some]
+    dsimp only
+    rw [← hval,dite_eq_left g.ne_zero]
+    have hg : Units.mk0 (g : L) g.ne_zero = g := Units.ext rfl
+    rw [hg,← hrep]
   have hV := solve_value_eq D hs hq W hf p b hb hden shift hpiv f hF
   rw [hsel,Option.map_some,← hval] at hV
   obtain ⟨out,hout,he⟩ := Option.map_eq_some_iff.mp hV
