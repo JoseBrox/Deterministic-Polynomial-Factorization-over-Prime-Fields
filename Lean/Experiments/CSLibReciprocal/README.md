@@ -748,6 +748,15 @@ records, including zeros. The ready view is still a hypothesis and
 the output has not yet been consumed by the cancellation controller.
 
 
+The divisor-entry controller is now lifted to a larger physical board.
+The original packed divisor is explicitly outside the arithmetic core's
+selected lanes. Deblocking writes its raw operand and true count into
+the designated core pairs, and the original source is restored even
+when it has an earlier packed prefix. The arithmetic entry preserves
+that source and every other ambient tape untouched by both controllers.
+The core address map is static; no alternate initial bank is created.
+
+
 ## Independent check
 
 Use an isolated checkout of
