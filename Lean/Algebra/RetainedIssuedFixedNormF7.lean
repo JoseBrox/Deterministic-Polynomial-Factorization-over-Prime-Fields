@@ -4,6 +4,7 @@ public import FactorizationAlgebra.RetainedIssuedFixedNorm
 public import FactorizationAlgebra.RetainedMarkedCoboundaryOrder
 public import FactorizationAlgebra.RetainedRelativeCoboundaryBlocks
 public import FactorizationAlgebra.RetainedRamifiedBlockOrder
+public import FactorizationAlgebra.RetainedElementaryNormDescent
 public import RetainedMarkedNormOrbitF7
 public import RetainedFinitePlaceFrobeniusF7
 
@@ -316,6 +317,80 @@ theorem actual_relative_blocks :
         rw [map_sub,map_one,map_mul,h3,show FixedCoverCoordinates.ratMap φ (coverRadicand radicand) =
           coverRadicand Fext from FixedCoverCoordinates.ratMap_polynomial φ radicand]
   · simpa only [degree_two] using hb.2.2
+
+
+set_option maxHeartbeats 1000000 in
+/-- For the genuine nonconstant F₄₉ word σ(1+uY)/(1+uY) of norm
+one, the scalar X−1 gives a nontrivial constant-product preimage of
+the same descended block. This checks the algebraic correction
+entry, not a fully scheduled issued call. -/
+theorem actual_elementary_correction :
+    let x := algebraMap k[X] (RatFunc k) (X-C 1)
+    let p := FixedCoverCoordinates.ratMap φ x
+    ∃ (b v : Lˣ) (z : Lkˣ),
+      ConstantExtensionNorm.cyclicProduct k K49 p = FixedCoverCoordinates.ratMap φ (x^2) ∧
+      (RelativeCoboundaryBlocks.block radicand 2 2 b : L) =
+        algebraMap (RatFunc K49) L (FixedCoverCoordinates.ratMap φ (x^2)) ∧
+      FixedCoverCoordinates.coverMap (E := K49) radicand 2 (z : Lk) =
+        (originalNormWord : L)*(v : L)/σ (v : L) ∧
+      Algebra.norm (RatFunc k) (z : Lk) = 1 := by
+  let x := algebraMap k[X] (RatFunc k) (X-C 1)
+  let J := algebraMap (RatFunc K49) L
+  let p := FixedCoverCoordinates.ratMap φ x
+  have hx : x ≠ 0 := RatFunc.algebraMap_ne_zero (X_sub_C_ne_zero _)
+  let u := Units.mk0 p ((_root_.map_ne_zero (FixedCoverCoordinates.ratMap φ)).mpr hx)
+  let P := Units.mk0 (x^2) (pow_ne_zero _ hx)
+  let b := originalNormWord * Units.map J.toMonoidHom u
+  have hζ : (FiniteField.frobeniusAlgHom k K49) data.zeta = data.zeta :=
+    same_zeta ▸ (FiniteField.frobeniusAlgHom k K49).commutes (-1:k)
+  have hτ : τ (J p) = J p := ElementaryNormDescent.embedded_scalar_fixed (F := radicand) (n := 1) x
+  have hA : (originalNormWord : L) = τ (fixtureV : L)/(fixtureV : L) := by
+    rw [fixtureV_frob_eq_deck,word_deck_div,Units.val_div_eq_div_val]
+    rfl
+  have hc : Function.Commute (τ : L → L) (σ : L → L) :=
+    DFunLike.congr_fun (CoefficientFrobenius.commutes_deck K49 radicand 2
+      (FiniteField.frobeniusAlgHom k K49) data.zeta data.zeta_pow_eq_one hζ)
+  have hAσ : τ (originalNormWord : L) = σ (originalNormWord : L) := by
+    have H := hA
+    rw [fixtureV_frob_eq_deck] at H
+    rw [H,map_div₀,hc,fixtureV_frob_eq_deck,map_div₀]
+  have hTv : τ (τ (fixtureV : L)) = (fixtureV : L) := by
+    change (τ^2) (fixtureV : L) = (fixtureV : L)
+    have H := (CoefficientFrobenius.scheduled_pow_eq_one_iff K49 radicand 2 2).mpr
+      (by rw [degree_two])
+    rw [H]
+    rfl
+  have hAA : (originalNormWord : L) * τ (originalNormWord : L) = 1 := by
+    rw [hA,map_div₀,hTv,div_mul_div_cancel₀ fixtureV.ne_zero,
+      div_self ((_root_.map_ne_zero τ).mpr fixtureV.ne_zero)]
+  have hb : (b : L) = (originalNormWord : L)*J p := rfl
+  have hCob : τ (originalNormWord : L)/(originalNormWord : L) = σ (b : L)/(b : L) := by
+    have hp0 : J p ≠ 0 := (_root_.map_ne_zero J).mpr u.ne_zero
+    rw [hAσ,hb,map_mul,AlgEquiv.commutes]
+    exact (mul_div_mul_right _ _ hp0).symm
+  have hP : ConstantExtensionNorm.cyclicProduct k K49 (u : RatFunc K49) = FixedCoverCoordinates.ratMap φ (P : RatFunc k) := by
+    apply J.injective
+    rw [← ElementaryNormDescent.block_scalar (F := radicand) (n := 1) u,degree_two,
+      RelativeCoboundaryBlocks.block_value,Finset.prod_range_succ,Finset.prod_range_one,
+      pow_zero,RingHom.one_def,RingHom.id_apply,pow_one]
+    change J p * τ (J p) = J (FixedCoverCoordinates.ratMap φ (x^2))
+    rw [hτ,map_pow,map_pow,pow_two]
+  have hB : J (FixedCoverCoordinates.ratMap φ (P : RatFunc k)) =
+      (RelativeCoboundaryBlocks.block radicand 2 (Module.finrank k K49) b : L) := by
+    rw [degree_two,RelativeCoboundaryBlocks.block_value,Finset.prod_range_succ,Finset.prod_range_one,
+      pow_zero,RingHom.one_def,RingHom.id_apply,pow_one,hb,map_mul,hτ]
+    change J (FixedCoverCoordinates.ratMap φ (x^2)) = _
+    rw [map_pow,map_pow,pow_two,show (originalNormWord : L)*J p*(τ (originalNormWord : L)*J p) =
+      ((originalNormWord : L)*τ (originalNormWord : L))*(J p*J p) by ring,hAA,one_mul]
+  have hG : Algebra.norm (RatFunc K49) (originalNormWord : L) =
+      FixedCoverCoordinates.ratMap φ (1 : RatFunc k) := by rw [original_norm,map_one]
+  obtain ⟨v,z,hZ,hN⟩ := ElementaryNormDescent.norm_of_constant_product (F := radicand) (n := 1)
+    data.zeta (splitInfinity_primitive data) hζ originalNormWord b 1 hG hCob P hB u hP
+  rw [degree_two] at hB
+  change J (FixedCoverCoordinates.ratMap φ (x^2)) =
+    (RelativeCoboundaryBlocks.block radicand 2 2 b : L) at hB
+  change ConstantExtensionNorm.cyclicProduct k K49 p = FixedCoverCoordinates.ratMap φ (x^2) at hP
+  exact ⟨b,v,z,hP,hB.symm,hZ,hN⟩
 
 end
 end PrimeFieldFactorization.RiemannRoch.IssuedFixedNormF7
