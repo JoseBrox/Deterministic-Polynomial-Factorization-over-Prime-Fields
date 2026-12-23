@@ -9390,6 +9390,9 @@ end
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.ReciprocalBatchToomTrialReceipt
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedReciprocalBatchToomTrial
 #print axioms ReciprocalBatchTrialFixture.actual_f7_mounted_toom_trial
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedReciprocalBatchToomTrialMetered
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.reciprocalBatchToomTrialBudget_rpow
+#print axioms ReciprocalBatchTrialFixture.actual_f7_mounted_metered_toom_trial
 
 #print axioms PrimeFieldFactorization.RiemannRoch.ReachedWindowNorm.formula_ne_zero
 #print axioms PrimeFieldFactorization.RiemannRoch.ReachedWindowNorm.read_formula

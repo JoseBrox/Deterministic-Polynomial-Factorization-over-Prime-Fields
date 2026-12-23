@@ -107,9 +107,9 @@ set_option maxHeartbeats 1500000 in
 /-- Attach the actual completed high pass to the shared ambient
 multiplier. All added work rails and both empty root carriers are
 authenticated at the start of the high pass, not mounted at the
-handoff. The product clock is existential; only the rewind/entry
-cap and correctness are asserted here. -/
-theorem mountedReciprocalBatchToomTrial {k : Nat} {Lane : Type} [DecidableEq Lane]
+handoff. The exact proved physical root budget is charged once,
+after the compact rewind and one paid admission tick. -/
+theorem mountedReciprocalBatchToomTrialMetered {k : Nat} {Lane : Type} [DecidableEq Lane]
     (hk : 0<k) (H : 1<k) {b : Fin 3 ↪ Lane} {count : Lane} {a : ToomRoleLayout k}
     (w : ReciprocalBatchToomTrialWires b count a)
     {m : Nat} {src ruler pre : List Bool} {start stop : ReciprocalHighSlotBoard k Lane}
@@ -121,7 +121,8 @@ theorem mountedReciprocalBatchToomTrial {k : Nat} {Lane : Type} [DecidableEq Lan
     (D : ContinuationBitView toomDepthBitCodec start.depth [])
     (Fit : p.length≤(reciprocalHighBlocks ruler.length m src).length) :
     let q := reciprocalHighBlocks ruler.length m src
-    ∃ inlet out productTicks, ReciprocalBatchToomTrialReceipt hk H w stop inlet out q p productTicks := by
+    ∃ inlet out, ReciprocalBatchToomTrialReceipt hk H w stop inlet out q p
+      (toomFullAmbientRootPhysicalBudget k q.length p.length) := by
   intro q
   have Q : WordBitView (stop.bank (w.old.wire 0)) ⟨q.reverse,[]⟩ := by
     rw [w.old.quotient]
@@ -168,33 +169,57 @@ theorem mountedReciprocalBatchToomTrial {k : Nat} {Lane : Type} [DecidableEq Lan
       exact (R.stack.trans F.stack).symm ▸ S
     · change ContinuationBitView toomDepthBitCodec ready.depth []
       exact (R.depth.trans F.depth).symm ▸ D
-  have Product : ∃ out n, ChargedSegment (toomFullAmbientTick hk H w.ambient) inlet out [] n ∧
-      toomFullAmbientRootOutput w.ambient a out=some (out.bank (w.ambient.wire (a (.inl 2)))) ∧
-      out.phase=(if q.length≤toomRecursiveCutoff k then .baseDepth (.retained none) else .egress (.probe (.retained none))) ∧
-      WordBitView (out.bank (w.ambient.wire (a (.inl 0)))) ⟨[],q⟩ ∧
-      WordBitView (out.bank (w.ambient.wire (a (.inl 1)))) ⟨[],p⟩ ∧
-      WordBitView (out.bank (w.ambient.wire (a (.inl 2)))) ⟨[],flatBaseMixedProduct q p⟩ ∧
-      (∀ j, WordBitView (out.bank (w.ambient.wire (a (.inr j)))) ⟨[],[]⟩) ∧
-      ContinuationBitView (toomContinuationCodec k) out.stack [] ∧
-      ContinuationBitView toomDepthBitCodec out.depth [] ∧
-      (∀ j, (∀ i, j≠w.ambient.wire i) → out.bank j=inlet.bank j) := by
-    by_cases Small : q.length≤toomRecursiveCutoff k
-    · obtain ⟨out,B⟩ := mountedToomFullAmbientBaseRoot hk H I Small
-      exact ⟨out,_,B.physical,B.port,by rw [ite_eq_left Small]; exact B.phase,B.left,B.right,B.product,B.loans,B.stack,B.depth,B.other⟩
-    · obtain ⟨_,_,_,out,_,_,_,T⟩ := mountedToomFullAmbientNonleafRoot hk H I (Nat.lt_of_not_ge Small) Fit
-      exact ⟨out,_,T.physical,T.finish.outputPort,by rw [ite_eq_right Small]; exact T.finish.phase,T.finish.left,T.finish.right,T.finish.product,
-        T.finish.loans,T.finish.stack,T.finish.depth,T.other⟩
-  obtain ⟨out,n,C,Port,Phase,Left,Right,Trial,Clean,Stack,Depth,K⟩ := Product
+  obtain ⟨out,M⟩ := mountedToomFullAmbientMeteredRoot hk H I Fit
+  have Port := M.port
+  have Left := M.left
+  have Right := M.right
+  have Trial := M.product
+  change toomFullAmbientRootOutput w.ambient a out=some (out.bank (w.ambient.wire (a (.inl 2)))) at Port
+  change WordBitView (out.bank (w.ambient.wire (a (.inl 0)))) ⟨[],q⟩ at Left
+  change WordBitView (out.bank (w.ambient.wire (a (.inl 1)))) ⟨[],p⟩ at Right
+  change WordBitView (out.bank (w.ambient.wire (a (.inl 2)))) ⟨[],flatBaseMixedProduct q p⟩ at Trial
   have Prep := batchToomTrialPrefixRoute hk H w R
-  have P₁ : ChargedSegment (reciprocalBatchToomTrialTick hk H w) (.product inlet) (.product out) [] n := by
-    obtain ⟨j,J,E⟩ := C
+  have P₁ : ChargedSegment (reciprocalBatchToomTrialTick hk H w) (.product inlet) (.product out) []
+      (toomFullAmbientRootPhysicalBudget k q.length p.length) := by
+    obtain ⟨j,J,E⟩ := M.physical
     exact ⟨j,J,by rw [batchToomTrialProductLift,E]⟩
   have Keep (j : Lane) (N : ∀ i, j≠w.ambient.wire i) : out.bank j=stop.bank j :=
-    (K j N).trans (R.other j (w.quotient ▸ N (a (.inl 0))))
+    (M.other j N).trans (R.other j (w.quotient ▸ N (a (.inl 0))))
   rw [w.trial] at Port Trial
   rw [w.divisor] at Right
   rw [w.quotient,w.old.quotient] at Left
-  exact ⟨inlet,out,n,I,rfl,by simpa only [List.nil_append] using Prep.join P₁,
-    Port,Phase,Left,Right,Trial,Clean,Stack,Depth,Keep,Keep _ w.sourceApart,Keep _ w.rulerApart,Keep _ w.countApart⟩
+  exact ⟨inlet,out,I,rfl,by simpa only [List.nil_append] using Prep.join P₁,
+    Port,M.phase,Left,Right,Trial,M.loans,M.stack,M.depth,Keep,Keep _ w.sourceApart,Keep _ w.rulerApart,Keep _ w.countApart⟩
+
+/-- The unmetered statement follows from the same physical run. -/
+theorem mountedReciprocalBatchToomTrial {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (hk : 0<k) (H : 1<k) {b : Fin 3 ↪ Lane} {count : Lane} {a : ToomRoleLayout k}
+    (w : ReciprocalBatchToomTrialWires b count a)
+    {m : Nat} {src ruler pre : List Bool} {start stop : ReciprocalHighSlotBoard k Lane}
+    (F : ReciprocalHighPassReceipt b count m src ruler pre [] [] start stop) (p : List Bool)
+    (P : WordBitView (start.bank (w.old.wire 1)) ⟨[],p⟩)
+    (O : WordBitView (start.bank (w.old.wire 2)) ⟨[],[]⟩)
+    (Loans : ∀ j, WordBitView (start.bank (w.ambient.wire (a (.inr j)))) ⟨[],[]⟩)
+    (S : ContinuationBitView (toomContinuationCodec k) start.stack [])
+    (D : ContinuationBitView toomDepthBitCodec start.depth [])
+    (Fit : p.length≤(reciprocalHighBlocks ruler.length m src).length) :
+    let q := reciprocalHighBlocks ruler.length m src
+    ∃ inlet out productTicks, ReciprocalBatchToomTrialReceipt hk H w stop inlet out q p productTicks := by
+  intro q
+  obtain ⟨inlet,out,T⟩ := mountedReciprocalBatchToomTrialMetered hk H w F p P O Loans S D Fit
+  exact ⟨inlet,out,toomFullAmbientRootPhysicalBudget k q.length p.length,T⟩
+
+/-- The rewind/admission charge adds a linear term to the shared
+root's fixed-arity power envelope. This counts only the resident
+trial call on this router, not the first product or a two-tape
+simulation. -/
+theorem reciprocalBatchToomTrialBudget_rpow {k X Y : Nat} (K : 2≤k) (Fit : Y≤X) :
+    ((X+4+toomFullAmbientRootPhysicalBudget k X Y : ℕ) : ℝ) ≤
+      ((X+4 : ℕ) : ℝ) +
+        (((toomFullAmbientChildBodyBaseCap k+toomFullAmbientChildLevelCharge k : ℕ) : ℝ)*
+          (toomPointCount k : ℝ)*(max 1 (X-toomRecursiveCutoff k) : ℕ)^(toomFullAmbientChildExponent k)+
+          ((4*toomRecursiveCutoff k+8 : ℕ) : ℝ)) := by
+  rw [Nat.cast_add]
+  exact add_le_add (le_refl _) (toomFullAmbientRootPhysicalBudget_rpow K Fit)
 
 end PrimeFieldTapeLedger.ReducedAddTape

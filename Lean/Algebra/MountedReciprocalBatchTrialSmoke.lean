@@ -195,14 +195,15 @@ occupied compact quotient bits. The reused rewind feeds the
 genuine above-cutoff Toom root for 17029 times 7, yielding the
 same 25-bit trial on the resident lane. The original source
 retains its occupied zero tail and original cursor. -/
-theorem actual_f7_mounted_toom_trial :
+theorem actual_f7_mounted_metered_toom_trial :
     let hk : 0<2 := by decide
     let H : 1<2 := by decide
     ∃ (firstOut : WiredSchoolbookState 2 TrialLane) (highOut : ReciprocalHighSlotBoard 2 TrialLane)
-      (inlet out : ToomAmbientRootState 2 TrialLane) (productTicks : Nat),
+      (inlet out : ToomAmbientRootState 2 TrialLane),
       WiredSchoolbookReceipt first' toomTrialInitial firstOut wdata mu ∧
       ReciprocalHighPassReceipt high' count' 3 wide ruler [] [] [] (liftFirst' firstOut) highOut ∧
-      ReciprocalBatchToomTrialReceipt hk H trialToomWires highOut inlet out quotient divisor productTicks ∧
+      ReciprocalBatchToomTrialReceipt hk H trialToomWires highOut inlet out quotient divisor
+        (toomFullAmbientRootPhysicalBudget 2 quotient.length divisor.length) ∧
       (represented id quotient=17029 ∧ out.phase=.egress (.probe (.retained none))) ∧
       WordBitView (out.bank (second' 2)) ⟨[],trial⟩ ∧
       represented id trial=119203 ∧
@@ -252,7 +253,7 @@ theorem actual_f7_mounted_toom_trial :
     change ContinuationBitView _ firstOut.depth []
     rw [A.depth]
     exact continuationBitMount_view _ _
-  obtain ⟨inlet,out,n,T⟩ := mountedReciprocalBatchToomTrial hk H trialToomWires F divisor P O Loans Stack Depth (by decide)
+  obtain ⟨inlet,out,T⟩ := mountedReciprocalBatchToomTrialMetered hk H trialToomWires F divisor P O Loans Stack Depth (by decide)
   have Qword : reciprocalHighBlocks ruler.length 3 wide=quotient := by decide
   rw [Qword] at T
   have ProdWord : flatBaseMixedProduct quotient divisor=trial := by decide
@@ -266,10 +267,29 @@ theorem actual_f7_mounted_toom_trial :
     T.other _ (by intro i; cases i with | inl j => fin_cases j <;> decide | inr j => intro E; cases E)
   have Keep : highOut.bank (literalLane 11)=s.bank (literalLane 11) :=
     F.other _ (by decide) (by intro i; fin_cases i <;> decide)
-  refine ⟨firstOut,highOut,inlet,out,n,A,F,T,⟨by decide,?_⟩,ProdWord ▸ T.trial,by decide,Source,
+  refine ⟨firstOut,highOut,inlet,out,A,F,T,⟨by decide,?_⟩,ProdWord ▸ T.trial,by decide,Source,
     Source.current false,Source.current true,Hold.trans (Keep.trans (K 11 (by intro i; fin_cases i <;> decide)))⟩
   have Phase := T.phase
   rw [ite_eq_right (by decide : ¬ quotient.length≤toomRecursiveCutoff 2)] at Phase
   exact Phase
+
+/-- The same mounted run also supplies the legacy existential clock. -/
+theorem actual_f7_mounted_toom_trial :
+    let hk : 0<2 := by decide
+    let H : 1<2 := by decide
+    ∃ (firstOut : WiredSchoolbookState 2 TrialLane) (highOut : ReciprocalHighSlotBoard 2 TrialLane)
+      (inlet out : ToomAmbientRootState 2 TrialLane) (productTicks : Nat),
+      WiredSchoolbookReceipt first' toomTrialInitial firstOut wdata mu ∧
+      ReciprocalHighPassReceipt high' count' 3 wide ruler [] [] [] (liftFirst' firstOut) highOut ∧
+      ReciprocalBatchToomTrialReceipt hk H trialToomWires highOut inlet out quotient divisor productTicks ∧
+      (represented id quotient=17029 ∧ out.phase=.egress (.probe (.retained none))) ∧
+      WordBitView (out.bank (second' 2)) ⟨[],trial⟩ ∧
+      represented id trial=119203 ∧
+      WordBitView (out.bank (high' 0)) ⟨(wide.take 42).reverse,List.replicate 7 false⟩ ∧
+      (out.bank (high' 0) false).current=true ∧ (out.bank (high' 0) true).current=false ∧
+      out.bank (literalLane 11)=toomTrialInitial.bank (literalLane 11) := by
+  intro hk H
+  obtain ⟨firstOut,highOut,inlet,out,A,F,T,E,P,V,S,Occ,Zero,Keep⟩ := actual_f7_mounted_metered_toom_trial
+  exact ⟨firstOut,highOut,inlet,out,_,A,F,T,E,P,V,S,Occ,Zero,Keep⟩
 
 end ReciprocalBatchTrialFixture
