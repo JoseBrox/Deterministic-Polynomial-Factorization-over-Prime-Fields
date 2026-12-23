@@ -2496,4 +2496,154 @@ theorem mountedSeedFreeDenseSourceAt {k p : Nat} [NeZero p]
   refine ⟨Size,?_,d,t,_,T,Budget,All,rfl⟩
   rw [(seed_origin CSLibReciprocalCost PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.fieldLength),OutLength]
 
+
+/-- The generic seed-free literal source is compiled once, with its own
+measured first-halt witness. The distinct nine-field supplied-seed
+entry and its arithmetic receipt are unchanged. -/
+theorem mountedRawSeedFreeDensePackedProductAt {k p b : Nat} [NeZero p]
+    (hk : 0<k) (Hk : 1<k)
+    (C : BinaryCodec (DrainSymbol (14+residentDenseTapeCount k+2)) b)
+    (f g : Polynomial (ZMod p)) (m a o D E : Nat)
+    (div : List Bool) (Pos : 0<m) (ModWidth : p≤2^m) (F : f.natDegree≤D) (G : g.natDegree≤E)
+    (Order : E≤D) (Safe : (min D E+1)*(p-1)^2<2^(m+a)) (Small : o+1≤m+a)
+    (Prime : 1<p) (Fits : p≤2^o) (Trial : div.length≤(D+E+1)*(m+a))
+    (Divisor : represented id div=p) :
+    let w := m+a
+    let n := D+E+1
+    let xs := residentDenseCoefficients m D f
+    let ys := residentDenseCoefficients m E g
+    let fields := residentSeedFreeFields xs.flatten ys.flatten div (List.replicate w false)
+      (List.replicate n true) (List.replicate o false) (List.replicate m false) (List.replicate a false)
+    let bits := packFixedBlocks o ((denseCoeffs (f*g) n).map ZMod.val)
+    (bootWire (List.ofFn fields)).length=2*residentDenseInputSize m a o D E 0 div.length+8 ∧
+    (prepackedField bits).length=2*(o*n)+1 ∧
+    ∃ t≤residentSeedFreeSourceClockAt k m a o D E div.length,
+      RawReciprocalResult C (m:=7) (n:=14+residentDenseTapeCount k) (List.ofFn fields)
+        (residentSeedFreeDenseSourceAt k hk Hk) bits t := by
+  intro w n xs ys fields bits
+  obtain ⟨L,R,d,t,out,A,B,Source,Word⟩ :=
+    mountedSeedFreeDenseSourceAt hk Hk f g m a o D E div Pos ModWidth F G Order Safe
+      Small Prime Fits Trial Divisor
+  exact ⟨L,R,t,A.trans B,
+    mountedRawReciprocal_of_source C (List.ofFn fields) (by simp)
+      (residentSeedFreeDenseSourceAt k hk Hk) d t out bits Source Word⟩
+
+private def seedCompilerRows (t : Nat) : Nat :=
+  (t+2)*(Nat.log 2 (t+2)+1)
+
+private theorem seedCompilerRows_add {a b t : Nat} (T : t≤a+b) :
+    seedCompilerRows t≤4*(seedCompilerRows a+seedCompilerRows b) := by
+  let v := max a b
+  have V₁ : a≤v := le_max_left _ _
+  have V₂ : b≤v := le_max_right _ _
+  have N : t+2≤(v+2)*2 := by omega
+  have L : Nat.log 2 (t+2)+1≤2*(Nat.log 2 (v+2)+1) := by
+    have H := Nat.log_monotone (b:=2) N
+    rw [Nat.log_mul_base (by decide : 1<2) (by omega)] at H
+    omega
+  have P : seedCompilerRows t≤4*seedCompilerRows v := by
+    unfold seedCompilerRows
+    calc
+      _≤((v+2)*2)*(2*(Nat.log 2 (v+2)+1)) := Nat.mul_le_mul N L
+      _=_ := by ring
+  have E : seedCompilerRows v≤seedCompilerRows a+seedCompilerRows b := by
+    rcases Nat.le_total a b with H|H
+    · change seedCompilerRows (max a b)≤_
+      rw [max_eq_right H]
+      omega
+    · change seedCompilerRows (max a b)≤_
+      rw [max_eq_left H]
+      omega
+  exact P.trans (Nat.mul_le_mul_left 4 E)
+
+private def seedWireClock (W L r : Nat) : Nat :=
+  2*L*(W+1)+3+5*W*(61*L+r+12)+r*(2*W+8)+W+12
+
+private theorem seedWireClock_mono {W L L' r : Nat} (H : L≤L') :
+    seedWireClock W L r≤seedWireClock W L' r := by
+  unfold seedWireClock
+  gcongr
+
+private theorem seedCompilerClock_split (q W L r t : Nat) :
+    rawReciprocalClock q W L r t=seedWireClock W L r+10*W*(80*q+2)*seedCompilerRows t := by
+  unfold rawReciprocalClock seedWireClock seedCompilerRows
+  ring
+
+private theorem seedCompilerClock_add {q W L L' r a s t : Nat}
+    (Q : 2≤q) (Lle : L'≤L) (T : t≤a+s) :
+    rawReciprocalClock (q+14) W L' r t≤
+      32*rawReciprocalClock q W L r a+40*W*(80*(q+14)+2)*seedCompilerRows s := by
+  let u := 80*q+2
+  let v := 80*(q+14)+2
+  have U : v≤8*u := by
+    dsimp only [u,v]
+    omega
+  rw [seedCompilerClock_split,seedCompilerClock_split]
+  change seedWireClock W L' r+10*W*v*seedCompilerRows t≤
+    32*(seedWireClock W L r+10*W*u*seedCompilerRows a)+40*W*v*seedCompilerRows s
+  calc
+    _≤seedWireClock W L r+10*W*v*(4*(seedCompilerRows a+seedCompilerRows s)) :=
+      Nat.add_le_add (seedWireClock_mono Lle) (Nat.mul_le_mul_left _ (seedCompilerRows_add T))
+    _=seedWireClock W L r+40*W*v*seedCompilerRows a+40*W*v*seedCompilerRows s := by ring
+    _≤32*seedWireClock W L r+40*W*(8*u)*seedCompilerRows a+40*W*v*seedCompilerRows s := by
+      have A : seedWireClock W L r≤32*seedWireClock W L r := by omega
+      exact Nat.add_le_add_right
+        (Nat.add_le_add A (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ U))) _
+    _=_ := by ring
+
+/-- Only the fresh arithmetic setup contributes this additional
+compiler term. W is the fixed physical block width of the codec,
+independent of all operand lengths and of the reduction width w. -/
+def residentFreshSeedBinaryCharge (k W w d : Nat) : Nat :=
+  40*W*(80*(14+residentDenseTapeCount k+2)+2)*seedCompilerRows (residentFreshSeedRows w d)
+
+/-- Direct comparison to the old numeric dense compiler bound. The
+shorter wire does not increase serialization cost. We keep the old
+bound as a comparison only: no supplied-seed machine is run. -/
+theorem residentSeedFreeRawClockAt_le_existing {k m a o D E d W t : Nat}
+    (Source : t≤residentSeedFreeSourceClockAt k m a o D E d) :
+    let w := m+a
+    let r := 2*(o*(D+E+1))+1
+    let A := residentDenseSourceClockAt k m a o D E w d
+    rawReciprocalClock (14+residentDenseTapeCount k+2) W
+      (2*residentDenseInputSize m a o D E 0 d+8) r t≤
+      32*rawReciprocalClock (residentDenseTapeCount k+2) W
+        (2*residentDenseInputSize m a o D E w d+9) r A+
+      residentFreshSeedBinaryCharge k W w d := by
+  intro w r A
+  have L₀ : residentDenseInputSize m a o D E 0 d≤residentDenseInputSize m a o D E w d := by
+    unfold residentDenseInputSize
+    omega
+  have L : 2*residentDenseInputSize m a o D E 0 d+8≤2*residentDenseInputSize m a o D E w d+9 := by omega
+  have T : t≤A+residentFreshSeedRows w d := by
+    have E : t≤A-(3*w+4)+residentFreshSeedRows w d := Source
+    omega
+  have Compare := seedCompilerClock_add (q:=residentDenseTapeCount k+2) (W:=W) (r:=r)
+    (by omega : 2≤residentDenseTapeCount k+2) L T
+  rw [show residentDenseTapeCount k+2+14=14+residentDenseTapeCount k+2 by omega] at Compare
+  exact Compare
+
+/-- Existing fixed-arity dense bucket plus the independent charge
+for fresh setup. No new exponent bound for the fresh seed is used. -/
+theorem residentSeedFreeRawClockAt_le_bucket {k m a o D E d W t : Nat} (K : 2≤k)
+    (Width : 1≤m+a) (Order : E≤D) (Small : o≤m+a) (Divisor : d≤(D+E+1)*(m+a))
+    (Source : t≤residentSeedFreeSourceClockAt k m a o D E d) :
+    let w := m+a
+    let N := (D+E+1)*w
+    let h := Nat.clog k (2*N+1)
+    rawReciprocalClock (14+residentDenseTapeCount k+2) W
+      (2*residentDenseInputSize m a o D E 0 d+8) (2*(o*(D+E+1))+1) t≤
+      (32*residentDenseTwoTapeCoefficientAt k W)*(toomPointCount k)^h*(h+1)+
+      residentFreshSeedBinaryCharge k W w d := by
+  intro w N h
+  have S : w≤(2*(m+a))*(D+E+1) := by
+    have P := Nat.mul_le_mul_left (2*(m+a)) (show 1≤D+E+1 by omega)
+    rw [Nat.mul_one] at P
+    exact (by dsimp only [w]; omega : w≤2*(m+a)).trans P
+  have B := residentDenseRawClockAt_le_bucket (W:=W) K Width Order Small S Divisor
+    (le_rfl : residentDenseSourceClockAt k m a o D E w d≤_)
+  have C := residentSeedFreeRawClockAt_le_existing (W:=W) Source
+  exact C.trans ((Nat.add_le_add_right (Nat.mul_le_mul_left 32 B) _).trans (by
+    simp only [Nat.mul_assoc]; exact le_rfl))
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter

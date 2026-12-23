@@ -459,6 +459,19 @@ the stated coefficient, divisor, and ruler relationships; it
 does not validate malformed packets, compile the seed-free program
 to binary tapes, or claim a near-linear fresh-seed or factoring cost.
 
+For each fixed arity and fixed codec, `mountedRawSeedFreeDensePackedProductAt`
+compiles that same valid conventional source once to the existing
+two-total-binary-tape first-halt result. Its codec alphabet is
+`DrainSymbol (14+residentDenseTapeCount k+2)`; physical block width is
+a machine constant independent of all input widths. With `A` the old
+seeded numeric source cap and `S` the fresh seed allowance, the checked
+comparison is 32 times the old numeric binary clock at `A`, plus
+`40*W*(80*q+2)*(S+2)*(log₂(S+2)+1)`, where `q` is the new fixed
+conventional tape count and `W` is the physical block width. Thus the
+old dense bucket proof is reused, and the fresh setup remains a
+separate term, not a near-linear fresh seed or a factoring tariff.
+The supplied-seed nine-field entry remains distinct.
+
 ## Independent check
 
 Use an isolated checkout of
