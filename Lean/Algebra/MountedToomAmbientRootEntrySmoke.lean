@@ -1814,7 +1814,7 @@ the genuinely resumed site-one chooser of the width-59/7 root.
 It computes the measured 38-bit operands 9 and 18, via actual
 smaller children, and restores 54 and the new 76-bit 162 on the
 original parent bank at site two. -/
-theorem actual_ambient_59_by_7_recursive_child_step :
+theorem actual_ambient_59_by_7_bounded_recursive_child_step :
     let hk : 0<3 := by decide
     let H : 1<3 := by decide
     let i₀ := flatOperandFirstPoint hk
@@ -1824,6 +1824,7 @@ theorem actual_ambient_59_by_7_recursive_child_step :
       let a := rootReady.layout
       let p := flatBasePrefixUpdate a (toomAmbientChildPorts a x y 20) i₀
       ToomFullAmbientChildStep hk H wires () [] a [] p i₁ start out parent physical refTicks ∧
+      physical≤toomFullAmbientChildPhysicalBudget 3 38 200 ∧
       (nextStackSite i₁).val=2 ∧
       WordBitView (out.bank (wires.wire (flatBasePrefixSlot a i₀ 2))) ⟨[],canonicalBits 76 54⟩ ∧
       WordBitView (out.bank (wires.wire (flatBasePrefixSlot a i₁ 2))) ⟨[],canonicalBits 76 162⟩ ∧
@@ -1858,7 +1859,7 @@ theorem actual_ambient_59_by_7_recursive_child_step :
     (congrArg List.length LX).trans (canonicalBits_length _ _)
   have Right : (flatRoutedChildHold () a i₁ p []).right.rest.length=38 :=
     (congrArg List.length RY).trans (canonicalBits_length _ _)
-  obtain ⟨out,parent,c,r,V⟩ := mountedToomFullAmbientChildStep (bank:=()) hk H 38 Q Own Foot Left Right Blank
+  obtain ⟨out,parent,c,r,V,Bound⟩ := mountedToomFullAmbientChildStepBounded (bank:=()) hk H 38 Q Own Foot Left Right Blank
   have Wire (j : ToomGlobalRole 3) : out.bank (wires.wire j)=parent.bank j :=
     congrArg (fun u : ToomBaseSixParentBoard 3 => u.bank j) V.chooser.board
   have Old := V.owned.words (flatBasePrefixSlot a i₀ 2)
@@ -1878,7 +1879,7 @@ theorem actual_ambient_59_by_7_recursive_child_step :
   change WordBitView (parent.bank (flatBasePrefixSlot a i₁ 2))
     (flatBasePrefixUpdate a p i₁ (flatBasePrefixSlot a i₁ 2)) at New
   rw [flatBasePrefixUpdate,ite_eq_left rfl,flatBasePrefixProduct,PX,PY] at New
-  refine ⟨rootReady,start,out,parent,c,r,V,rfl,?_,?_,?_,?_,?_⟩
+  refine ⟨rootReady,start,out,parent,c,r,V,Bound,rfl,?_,?_,?_,?_,?_⟩
   · rw [Wire]
     exact Old
   · rw [Wire]
@@ -1889,6 +1890,27 @@ theorem actual_ambient_59_by_7_recursive_child_step :
     exact V.owned.depth
   · intro j
     exact (V.other (.inl j) (fun _ A => by cases A)).trans (Caller j)
+
+theorem actual_ambient_59_by_7_recursive_child_step :
+    let hk : 0<3 := by decide
+    let H : 1<3 := by decide
+    let i₀ := flatOperandFirstPoint hk
+    let i₁ : Fin (toomPointCount 3) := ⟨1,by decide⟩
+    ∃ (rootReady start out : ToomAmbientRootState 3 Lane)
+      (parent : ToomBaseSixParentBoard 3) (physical refTicks : Nat),
+      let a := rootReady.layout
+      let p := flatBasePrefixUpdate a (toomAmbientChildPorts a x y 20) i₀
+      ToomFullAmbientChildStep hk H wires () [] a [] p i₁ start out parent physical refTicks ∧
+      (nextStackSite i₁).val=2 ∧
+      WordBitView (out.bank (wires.wire (flatBasePrefixSlot a i₀ 2))) ⟨[],canonicalBits 76 54⟩ ∧
+      WordBitView (out.bank (wires.wire (flatBasePrefixSlot a i₁ 2))) ⟨[],canonicalBits 76 162⟩ ∧
+      ContinuationBitView (toomContinuationCodec 3) out.stack [] ∧
+      ContinuationBitView toomDepthBitCodec out.depth [] ∧
+      (∀ j, out.bank (.inl j)=(seed x y).bank (.inl j)) := by
+  intro hk H i₀ i₁
+  obtain ⟨rootReady,start,out,parent,c,r,V,_,J,A,B,S,D,K⟩ :=
+    actual_ambient_59_by_7_bounded_recursive_child_step
+  exact ⟨rootReady,start,out,parent,c,r,V,J,A,B,S,D,K⟩
 
 set_option maxHeartbeats 1000000 in
 /-- Use only the original caller-mounted width-59/7 pair and the
