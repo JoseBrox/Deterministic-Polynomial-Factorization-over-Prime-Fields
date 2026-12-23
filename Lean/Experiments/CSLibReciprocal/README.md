@@ -359,6 +359,26 @@ and the actual conventional step count `t`. No packed operands or raw
 products are input fields. This is the explicit finite clock,
 not a new asymptotic normalization or a whole factoring tariff.
 
+For any fixed chosen arity `k ≥ 2`, put `N=(D+E+1)(m+a)` and
+`h=Nat.clog k (2*N+1)`. The conventional cap is bounded by
+`residentDenseSourceCoefficientAt k * (2*k-1)^h`, charging the actual
+three roots and every dense packing, spreading, correction, loader and
+drain stage. The corresponding two-binary-tape cap is bounded by
+`residentDenseTwoTapeCoefficientAt k W * (2*k-1)^h * (h+1)` on the same
+first-halt witness. The compiler logarithm uses only the fixed constant
+`Nat.clog 2 (2*k-1)` per bucket level; the arity-two bounds specialize
+the same proofs.
+
+`residentDenseRawClock_uniform_epsilon` checks the local consequence:
+for every real `ε > 0` there is one chosen arity before any of the input
+lengths or contents are selected, with a constant for each fixed codec
+width `W`, for which the proved binary cap is at most that constant
+times `(2*N+1)^(1+ε)`. The choice gives the Toom exponent margin
+`1+ε/2` and absorbs the one compiler logarithm in the remaining
+`ε/2`. This is a bound for the verified dense product with the stated
+width conditions and supplied seed/divisor ceilings, not for producing
+these fields, calling the product from other machines, or full factoring.
+
 ## Independent check
 
 Use an isolated checkout of

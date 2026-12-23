@@ -1793,21 +1793,25 @@ theorem mountedRawDensePackedProduct {p b : Nat} [NeZero p]
   exact mountedRawDensePackedProductAt hk Hk C f g m a o D E seed div Pos ModWidth F G Order Safe
     Small Prime Fits First Trial Divisor Seed
 
-/-- Uniform in the dense operand lengths: three actual arity-two roots,
+/-- Uniform in the dense operand lengths: three actual roots at fixed arity k,
 plus the bounded packing, reciprocal and serial transport stages. -/
-def residentDenseSourceCoefficient : Nat :=
-  3*(toomFullAmbientChildBodyBaseCap 2 + toomFullAmbientChildLevelCharge 2)+
-    12*toomRecursiveCutoff 2+100
+def residentDenseSourceCoefficientAt (k : Nat) : Nat :=
+  3*(toomFullAmbientChildBodyBaseCap k + toomFullAmbientChildLevelCharge k)+
+    12*toomRecursiveCutoff k+100
 
-private theorem residentDenseRootBucket {X Y h : Nat} (Order : Y≤X) (Width : X<2^h) :
-    toomFullAmbientRootPhysicalBudget 2 X Y≤
-      (toomFullAmbientChildBodyBaseCap 2+toomFullAmbientChildLevelCharge 2)*3^h+
-        (4*toomRecursiveCutoff 2+8) := by
-  have K : 2≤2 := le_rfl
+def residentDenseSourceCoefficient := residentDenseSourceCoefficientAt 2
+
+private theorem residentDensePoints_ge {k : Nat} (K : 2≤k) : k≤toomPointCount k := by
+  unfold toomPointCount
+  omega
+
+private theorem residentDenseRootBucket {k X Y h : Nat} (K : 2≤k) (Order : Y≤X) (Width : X<k^h) :
+    toomFullAmbientRootPhysicalBudget k X Y≤
+      (toomFullAmbientChildBodyBaseCap k+toomFullAmbientChildLevelCharge k)*(toomPointCount k)^h+
+        (4*toomRecursiveCutoff k+8) := by
   have Body := toomFullAmbientChildBodyBudget_bucket K h X (by omega)
-  rw [show toomPointCount 2=3 by decide] at Body
   have Root := toomFullAmbientRootPhysicalBudget_le_body K Order
-  have Cap := min_le_right X (toomRecursiveCutoff 2)
+  have Cap := min_le_right X (toomRecursiveCutoff k)
   omega
 
 private theorem residentDenseInputSize_le {m a o D E s d : Nat}
@@ -1840,14 +1844,14 @@ private theorem residentDenseInputSize_le {m a o D E s d : Nat}
 
 set_option maxHeartbeats 1300000 in
 /-- The measured source cap is at most a fixed constant times the
-arity-two recursion bucket for twice the occupied packed width plus one.
+fixed-arity recursion bucket for twice the occupied packed width plus one.
 All nine supplied fields and the ordinary drain are included. -/
-theorem residentDenseSourceClock_le_bucket {m a o D E s d : Nat}
+theorem residentDenseSourceClockAt_le_bucket {k m a o D E s d : Nat} (K : 2≤k)
     (Width : 1≤m+a) (Order : E≤D) (Small : o≤m+a)
     (Seed : s≤(2*(m+a))*(D+E+1)) (Divisor : d≤(D+E+1)*(m+a)) :
     let N := (D+E+1)*(m+a)
-    let h := Nat.clog 2 (2*N+1)
-    residentDenseSourceClock m a o D E s d ≤ residentDenseSourceCoefficient*3^h := by
+    let h := Nat.clog k (2*N+1)
+    residentDenseSourceClockAt k m a o D E s d ≤ residentDenseSourceCoefficientAt k*(toomPointCount k)^h := by
   intro N h
   let w := m+a
   let n := D+E+1
@@ -1861,8 +1865,8 @@ theorem residentDenseSourceClock_le_bucket {m a o D E s d : Nat}
     rw [Nat.mul_comm w]
     exact Nat.mul_le_mul_right w (show D+1≤D+E+1 by omega)
   have Lorder : w*(E+1)≤w*(D+1) := Nat.mul_le_mul_left w (by omega)
-  have B : 2*N+1≤2^h := Nat.le_pow_clog (by decide) _
-  have B₃ : 2*N+1≤3^h := B.trans (Nat.pow_le_pow_left (by decide) _)
+  have B : 2*N+1≤k^h := Nat.le_pow_clog (show 1<k by omega) _
+  have B₃ : 2*N+1≤(toomPointCount k)^h := B.trans (Nat.pow_le_pow_left (residentDensePoints_ge K) _)
   have S₂ : s≤2*N := by simpa only [N,w,n,mul_assoc,Nat.mul_comm w n] using Seed
   have O : o*n≤N := by
     rw [Nat.mul_comm o]
@@ -1882,40 +1886,125 @@ theorem residentDenseSourceClock_le_bucket {m a o D E s d : Nat}
     have K : n*(7*w)=7*N := by dsimp only [N]; ring
     rw [K,Nat.mul_comm n 8]
     omega
-  have R₀ := residentDenseRootBucket (h:=h) Lorder (lt_of_le_of_lt Lw (by omega : N<2^h))
-  have R₁ := residentDenseRootBucket (h:=h) S₂ (by omega : 2*N<2^h)
-  have R₂ := residentDenseRootBucket (h:=h) (show d≤N from Divisor) (by omega : N<2^h)
-  have Corr := reciprocalBatchToomCorrectionBudget_le 2 (2*N) s n w d 0 (o*n) Width O
-  let C := (toomFullAmbientChildBodyBaseCap 2+toomFullAmbientChildLevelCharge 2)
-  let c := toomRecursiveCutoff 2
-  let p := 3^h
-  have D₀ : 1≤p := Nat.one_le_pow _ _ (by decide)
+  have R₀ := residentDenseRootBucket (h:=h) K Lorder (lt_of_le_of_lt Lw (by omega : N<k^h))
+  have R₁ := residentDenseRootBucket (h:=h) K S₂ (by omega : 2*N<k^h)
+  have R₂ := residentDenseRootBucket (h:=h) K (show d≤N from Divisor) (by omega : N<k^h)
+  have Corr := reciprocalBatchToomCorrectionBudget_le k (2*N) s n w d 0 (o*n) Width O
+  let C := (toomFullAmbientChildBodyBaseCap k+toomFullAmbientChildLevelCharge k)
+  let c := toomRecursiveCutoff k
+  let p := (toomPointCount k)^h
+  have D₀ : 1≤p := Nat.one_le_pow _ _ (lt_of_lt_of_le (by omega : 0<k) (residentDensePoints_ge K))
   have Extra : (12*c)*1≤(12*c)*p := Nat.mul_le_mul_left _ D₀
   have R : (2*w)*n=2*N := by dsimp only [N]; ring
   change 3*residentDenseInputSize m a o D E s d+36+
     (residentDensePackingBudget m a (D+1) (E+1)+1+
-      (toomFullAmbientRootPhysicalBudget 2 (w*(D+1)) (w*(E+1))+1+
-        ((n*(7*w+8)+8)+1)+reciprocalBatchToomCorrectionBudget 2 ((2*w)*n) s n w d 0 (o*n)))+
+      (toomFullAmbientRootPhysicalBudget k (w*(D+1)) (w*(E+1))+1+
+        ((n*(7*w+8)+8)+1)+reciprocalBatchToomCorrectionBudget k ((2*w)*n) s n w d 0 (o*n)))+
     (4*(o*n)+6) ≤ (3*C+12*c+100)*p
   have Total : (3*C+12*c+100)*p=3*(C*p)+(12*c)*p+100*p := by ring
   rw [R,Total]
-  change reciprocalBatchToomCorrectionBudget 2 (2*N) s n w d 0 (o*n)≤
-    toomFullAmbientRootPhysicalBudget 2 (2*N) s+toomFullAmbientRootPhysicalBudget 2 N d+(60*N+16) at Corr
-  change toomFullAmbientRootPhysicalBudget 2 (w*(D+1)) (w*(E+1))≤C*p+(4*c+8) at R₀
-  change toomFullAmbientRootPhysicalBudget 2 (2*N) s≤C*p+(4*c+8) at R₁
-  change toomFullAmbientRootPhysicalBudget 2 N d≤C*p+(4*c+8) at R₂
+  change reciprocalBatchToomCorrectionBudget k (2*N) s n w d 0 (o*n)≤
+    toomFullAmbientRootPhysicalBudget k (2*N) s+toomFullAmbientRootPhysicalBudget k N d+(60*N+16) at Corr
+  change toomFullAmbientRootPhysicalBudget k (w*(D+1)) (w*(E+1))≤C*p+(4*c+8) at R₀
+  change toomFullAmbientRootPhysicalBudget k (2*N) s≤C*p+(4*c+8) at R₁
+  change toomFullAmbientRootPhysicalBudget k N d≤C*p+(4*c+8) at R₂
   rw [Nat.mul_one] at Extra
   omega
 
+/-- The measured source cap is at most a fixed constant times the
+arity-two recursion bucket for twice the occupied packed width plus one.
+All nine supplied fields and the ordinary drain are included. -/
+theorem residentDenseSourceClock_le_bucket {m a o D E s d : Nat}
+    (Width : 1≤m+a) (Order : E≤D) (Small : o≤m+a)
+    (Seed : s≤(2*(m+a))*(D+E+1)) (Divisor : d≤(D+E+1)*(m+a)) :
+    let N := (D+E+1)*(m+a)
+    let h := Nat.clog 2 (2*N+1)
+    residentDenseSourceClock m a o D E s d ≤ residentDenseSourceCoefficient*3^h := by
+  simpa only [residentDenseSourceClock,residentDenseSourceCoefficient,show toomPointCount 2=3 by decide] using
+    residentDenseSourceClockAt_le_bucket (le_rfl : 2≤2) Width Order Small Seed Divisor
+
 /-- Fixed physical implementation constants: `W` is the binary
 block width of the proved compiler, not a length-dependent radix. -/
-def residentDenseTwoTapeCoefficient (W : Nat) : Nat :=
-  let c := residentDenseSourceCoefficient
+def residentDenseTwoTapeCoefficientAt (k W : Nat) : Nat :=
+  let c := residentDenseSourceCoefficientAt k
   let d := Nat.clog 2 (c+2)
-  18*(W+1)+5*W*(562+2*((80*670+2)*(c+2)*(d+2)))+(2*W+8)+W+15
+  let j := Nat.clog 2 (toomPointCount k)
+  18*(W+1)+5*W*(562+2*((80*(residentDenseTapeCount k+2)+2)*(c+2)*(d+j)))+(2*W+8)+W+15
+
+def residentDenseTwoTapeCoefficient := residentDenseTwoTapeCoefficientAt 2
 
 set_option maxRecDepth 10000 in
 set_option maxHeartbeats 1300000 in
+/-- Total two-tape tariff on the same returned first-halt witness of
+`mountedRawDensePackedProductAt`: one fixed-k bucket times one log factor, where
+`h = Nat.clog k (2*(D+E+1)*(m+a)+1)`. No stage or field
+is replaced by an uncharged numerical evaluation. -/
+theorem residentDenseRawClockAt_le_bucket {k m a o D E s d W t : Nat} (K : 2≤k)
+    (Width : 1≤m+a) (Order : E≤D) (Small : o≤m+a)
+    (Seed : s≤(2*(m+a))*(D+E+1)) (Divisor : d≤(D+E+1)*(m+a))
+    (Source : t≤residentDenseSourceClockAt k m a o D E s d) :
+    let N := (D+E+1)*(m+a)
+    let h := Nat.clog k (2*N+1)
+    rawReciprocalClock (residentDenseTapeCount k+2) W (2*residentDenseInputSize m a o D E s d+9) (2*(o*(D+E+1))+1) t
+      ≤ residentDenseTwoTapeCoefficientAt k W*(toomPointCount k)^h*(h+1) := by
+  intro N h
+  let n := D+E+1
+  let c := residentDenseSourceCoefficientAt k
+  let e := Nat.clog 2 (c+2)
+  let j := Nat.clog 2 (toomPointCount k)
+  let G := (toomPointCount k)^h
+  let P := G*(h+1)
+  have B : 2*N+1≤k^h := Nat.le_pow_clog (show 1<k by omega) _
+  have B₃ : 2*N+1≤G := B.trans (Nat.pow_le_pow_left (residentDensePoints_ge K) _)
+  have G₀ : 1≤G := Nat.one_le_pow _ _ (lt_of_lt_of_le (by omega : 0<k) (residentDensePoints_ge K))
+  have GP : G≤P := by
+    simpa only [mul_one] using Nat.mul_le_mul_left G (show 1≤h+1 by omega)
+  have P₀ : 1≤P := G₀.trans GP
+  have O : o*n≤N := by
+    rw [Nat.mul_comm o]
+    exact Nat.mul_le_mul_left n Small
+  have Input : residentDenseInputSize m a o D E s d≤9*N :=
+    residentDenseInputSize_le Width Small Seed Divisor
+  have L : 2*residentDenseInputSize m a o D E s d+9≤9*P := by omega
+  have R : 2*(o*n)+1≤P := by omega
+  have T : t≤c*G := Source.trans (residentDenseSourceClockAt_le_bucket K Width Order Small Seed Divisor)
+  have T₂ : t+2≤(c+2)*G := by rw [Nat.add_mul]; omega
+  have Pow : G≤2^(j*h) := by
+    rw [pow_mul]
+    exact Nat.pow_le_pow_left (Nat.le_pow_clog (by decide) _) _
+  have Ex : t+2≤2^(e+j*h) := by
+    rw [pow_add]
+    exact T₂.trans (Nat.mul_le_mul (Nat.le_pow_clog (by decide) _) Pow)
+  have Log : Nat.log 2 (t+2)+1≤(e+j)*(h+1) := by
+    have H := Nat.log_monotone (b:=2) Ex
+    rw [Nat.log_pow (by decide)] at H
+    have J : 1≤j := Nat.clog_pos (by decide) (by have := residentDensePoints_ge K; omega)
+    have Expand : (e+j)*(h+1)=e*h+j*h+e+j := by ring
+    rw [Expand]
+    omega
+  let u := 80*(residentDenseTapeCount k+2)+2
+  have HS : u*(t+2)*(Nat.log 2 (t+2)+1)≤(u*(c+2)*(e+j))*P :=
+    (Nat.mul_le_mul (Nat.mul_le_mul_left u T₂) Log).trans (by dsimp only [P]; ring_nf; exact le_rfl)
+  let A := 2*residentDenseInputSize m a o D E s d+9
+  let r := 2*(o*n)+1
+  have M : 61*A+2*(u*(t+2)*(Nat.log 2 (t+2)+1))+r+12≤
+      (562+2*(u*(c+2)*(e+j)))*P := by
+    calc
+      _≤61*(9*P)+2*((u*(c+2)*(e+j))*P)+P+12*P := by
+        gcongr
+        simpa only [mul_one] using Nat.mul_le_mul_left 12 P₀
+      _=_ := by ring
+  unfold rawReciprocalClock residentDenseTwoTapeCoefficientAt
+  change 2*A*(W+1)+3+5*W*(61*A+2*(u*(t+2)*(Nat.log 2 (t+2)+1))+r+12)+r*(2*W+8)+W+12 ≤
+    (18*(W+1)+5*W*(562+2*(u*(c+2)*(e+j)))+(2*W+8)+W+15)*G*(h+1)
+  calc
+    _ ≤ 2*(9*P)*(W+1)+3*P+5*W*((562+2*(u*(c+2)*(e+j)))*P)+P*(2*W+8)+W*P+12*P := by
+      gcongr
+      · simpa only [mul_one] using Nat.mul_le_mul_left 3 P₀
+      · simpa only [mul_one] using Nat.mul_le_mul_left W P₀
+      · simpa only [mul_one] using Nat.mul_le_mul_left 12 P₀
+    _ = _ := by dsimp only [P]; ring
+
 /-- Total two-tape tariff on the same returned first-halt witness of
 `mountedRawDensePackedProduct`: `O(3^h (h+1))`, where
 `h = Nat.clog 2 (2*(D+E+1)*(m+a)+1)`. No stage or field
@@ -1928,59 +2017,154 @@ theorem residentDenseRawClock_le_bucket {m a o D E s d W t : Nat}
     let h := Nat.clog 2 (2*N+1)
     rawReciprocalClock 670 W (2*residentDenseInputSize m a o D E s d+9) (2*(o*(D+E+1))+1) t
       ≤ residentDenseTwoTapeCoefficient W*3^h*(h+1) := by
-  intro N h
-  let n := D+E+1
-  let c := residentDenseSourceCoefficient
-  let e := Nat.clog 2 (c+2)
-  let G := 3^h
-  let P := G*(h+1)
-  have B : 2*N+1≤2^h := Nat.le_pow_clog (by decide) _
-  have B₃ : 2*N+1≤G := B.trans (Nat.pow_le_pow_left (by decide) _)
-  have G₀ : 1≤G := Nat.one_le_pow _ _ (by decide)
-  have GP : G≤P := by
-    simpa only [mul_one] using Nat.mul_le_mul_left G (show 1≤h+1 by omega)
-  have P₀ : 1≤P := G₀.trans GP
-  have O : o*n≤N := by
-    rw [Nat.mul_comm o]
-    exact Nat.mul_le_mul_left n Small
-  have Input : residentDenseInputSize m a o D E s d≤9*N :=
-    residentDenseInputSize_le Width Small Seed Divisor
-  have L : 2*residentDenseInputSize m a o D E s d+9≤9*P := by omega
-  have R : 2*(o*n)+1≤P := by omega
-  have T : t≤c*G := Source.trans (residentDenseSourceClock_le_bucket Width Order Small Seed Divisor)
-  have T₂ : t+2≤(c+2)*G := by rw [Nat.add_mul]; omega
-  have Pow : G≤2^(2*h) := by
-    rw [pow_mul]
-    exact Nat.pow_le_pow_left (by decide) _
-  have Ex : t+2≤2^(e+2*h) := by
-    rw [pow_add]
-    exact T₂.trans (Nat.mul_le_mul (Nat.le_pow_clog (by decide) _) Pow)
-  have Log : Nat.log 2 (t+2)+1≤(e+2)*(h+1) := by
-    have H := Nat.log_monotone (b:=2) Ex
-    rw [Nat.log_pow (by decide)] at H
-    rw [Nat.add_mul,Nat.mul_add]
-    omega
-  let u := 80*670+2
-  have HS : u*(t+2)*(Nat.log 2 (t+2)+1)≤(u*(c+2)*(e+2))*P :=
-    (Nat.mul_le_mul (Nat.mul_le_mul_left u T₂) Log).trans (by dsimp only [P]; ring_nf; exact le_rfl)
-  let A := 2*residentDenseInputSize m a o D E s d+9
-  let r := 2*(o*n)+1
-  have M : 61*A+2*(u*(t+2)*(Nat.log 2 (t+2)+1))+r+12≤
-      (562+2*(u*(c+2)*(e+2)))*P := by
-    calc
-      _≤61*(9*P)+2*((u*(c+2)*(e+2))*P)+P+12*P := by
-        gcongr
-        simpa only [mul_one] using Nat.mul_le_mul_left 12 P₀
-      _=_ := by ring
-  unfold rawReciprocalClock residentDenseTwoTapeCoefficient
-  change 2*A*(W+1)+3+5*W*(61*A+2*(u*(t+2)*(Nat.log 2 (t+2)+1))+r+12)+r*(2*W+8)+W+12 ≤
-    (18*(W+1)+5*W*(562+2*(u*(c+2)*(e+2)))+(2*W+8)+W+15)*G*(h+1)
+  simpa only [residentDenseTwoTapeCoefficient,show residentDenseTapeCount 2+2=670 by decide,
+    show toomPointCount 2=3 by decide] using
+    residentDenseRawClockAt_le_bucket (le_rfl : 2≤2) Width Order Small Seed Divisor Source
+
+private theorem residentDenseChooseArity (δ : ℝ) (D : 0<δ) :
+    ∃ k : Nat, 2≤k ∧ toomFullAmbientChildExponent k≤1+δ := by
+  obtain ⟨q,Q⟩ := exists_nat_ge (1/δ)
+  have Qp : (0:ℝ)<q := (one_div_pos.mpr D).trans_le Q
+  have Qn : 1≤q := by exact_mod_cast Qp
+  let k := 2^q
+  have K : 2≤k := by
+    change 2^1≤2^q
+    exact Nat.pow_le_pow_right (by decide) Qn
+  have Kp : (1:ℝ)<k := by exact_mod_cast (show 1<k by omega)
+  have K₀ : (0:ℝ)<k := by linarith
+  have Bp : (0:ℝ)<(toomPointCount k : ℝ) := by
+    have H : 0<toomPointCount k := by unfold toomPointCount; omega
+    exact_mod_cast H
+  have BK : (toomPointCount k : ℝ)≤2*(k : ℝ) := by
+    exact_mod_cast (show toomPointCount k≤2*k by unfold toomPointCount; omega)
+  have QD : 1≤δ*(q:ℝ) := by
+    have H := (div_le_iff₀ D).mp Q
+    simpa only [mul_comm] using H
+  have L₂ : Real.log 2≤δ*Real.log (k:ℝ) := by
+    have Lpos : 0≤Real.log 2 := (Real.log_pos (by norm_num)).le
+    have L := mul_le_mul_of_nonneg_right QD Lpos
+    rw [one_mul,mul_assoc] at L
+    simpa only [k,Nat.cast_pow,Nat.cast_ofNat,Real.log_pow] using L
+  refine ⟨k,K,?_⟩
+  unfold toomFullAmbientChildExponent
+  rw [div_le_iff₀ (Real.log_pos Kp),add_mul,one_mul]
   calc
-    _ ≤ 2*(9*P)*(W+1)+3*P+5*W*((562+2*(u*(c+2)*(e+2)))*P)+P*(2*W+8)+W*P+12*P := by
-      gcongr
-      · simpa only [mul_one] using Nat.mul_le_mul_left 3 P₀
-      · simpa only [mul_one] using Nat.mul_le_mul_left W P₀
-      · simpa only [mul_one] using Nat.mul_le_mul_left 12 P₀
-    _ = _ := by dsimp only [P]; ring
+    Real.log (toomPointCount k : ℝ)≤Real.log (2*(k:ℝ)) := Real.log_le_log Bp BK
+    _=Real.log (k:ℝ)+Real.log 2 := by rw [Real.log_mul (by norm_num) K₀.ne',add_comm]
+    _≤_ := add_le_add_right L₂ _
+
+private theorem residentDenseBucketPower {k B : Nat} (K : 2≤k) (B0 : 1≤B) {δ : ℝ}
+    (D : 0<δ) (Exponent : toomFullAmbientChildExponent k≤1+δ) :
+    let h := Nat.clog k B
+    ((toomPointCount k : ℝ)^h)*((h:ℝ)+1) ≤
+      (toomPointCount k : ℝ)*(2+1/(δ*Real.log k))*(B:ℝ)^(1+2*δ) := by
+  intro h
+  let b := toomPointCount k
+  let a := toomFullAmbientChildExponent k
+  have Kn : 1<k := by omega
+  have K1 : (1:ℝ)<k := by exact_mod_cast Kn
+  have K0 : (0:ℝ)<k := by linarith
+  have Lk := Real.log_pos K1
+  have B1 : (1:ℝ)≤B := by exact_mod_cast B0
+  have Bp : (0:ℝ)<B := by linarith
+  have AB : 0≤a := (toomFullAmbientChildExponent_pos K).le
+  have Pow : k^h≤k*B := by
+    by_cases Small : B≤1
+    · have E : h=0 := Nat.clog_of_right_le_one Small k
+      rw [E,pow_zero]
+      exact Nat.mul_pos (by omega) (by omega)
+    · have BS : 1<B := by omega
+      have HP : 1≤h := Nat.clog_pos Kn BS
+      have P := (Nat.pow_pred_clog_lt_self k BS).le
+      change k^(h-1)≤B at P
+      calc
+        k^h=k^(h-1+1) := by rw [Nat.sub_add_cancel HP]
+        _=k^(h-1)*k := pow_succ _ _
+        _≤B*k := Nat.mul_le_mul_right k P
+        _=k*B := Nat.mul_comm _ _
+  have PReal : (k : ℝ)^h≤(k : ℝ)*(B:ℝ) := by exact_mod_cast Pow
+  have Arity : (k : ℝ)^a=(b : ℝ) :=
+    (dense_origin FactorizationAlgebra.MountedToomAmbientRootEntry
+      PrimeFieldTapeLedger.ReducedAddTape.toomFullAmbientChildArityRpow) K
+  have PExp : ((k : ℝ)^h)^a=(b : ℝ)^h := by
+    rw [← Real.rpow_natCast (k:ℝ) h,← Real.rpow_mul K0.le,
+      mul_comm (h:ℝ),Real.rpow_mul K0.le,Arity,Real.rpow_natCast]
+  have GP : (b:ℝ)^h≤(b:ℝ)*(B:ℝ)^(1+δ) := by
+    have L := Real.rpow_le_rpow (by positivity : 0≤(k:ℝ)^h) PReal AB
+    rw [PExp,Real.mul_rpow K0.le Bp.le,Arity] at L
+    exact L.trans (mul_le_mul_of_nonneg_left (Real.rpow_le_rpow_of_exponent_le B1 Exponent) (by positivity))
+  have HL : (h:ℝ)+1≤2+Real.log (B:ℝ)/Real.log (k:ℝ) := by
+    have H := Real.log_le_log (by positivity : 0<(k:ℝ)^h) PReal
+    rw [Real.log_pow,Real.log_mul K0.ne' Bp.ne'] at H
+    have HH : (h:ℝ)-1≤Real.log (B:ℝ)/Real.log (k:ℝ) := by
+      rw [le_div_iff₀ Lk,sub_mul,one_mul]
+      linarith
+    linarith
+  have LD : Real.log (B:ℝ)≤(B:ℝ)^δ/δ := by
+    have H := Real.log_le_sub_one_of_pos (Real.rpow_pos_of_pos Bp δ)
+    rw [Real.log_rpow Bp] at H
+    rw [le_div_iff₀ D]
+    linarith
+  have BD : (1:ℝ)≤(B:ℝ)^δ := Real.one_le_rpow B1 D.le
+  have HFull : (h:ℝ)+1≤(2+1/(δ*Real.log k))*(B:ℝ)^δ := by
+    calc
+      _≤2+Real.log (B:ℝ)/Real.log k := HL
+      _≤2+((B:ℝ)^δ/δ)/Real.log k :=
+        add_le_add_right ((div_le_div_iff_of_pos_right Lk).2 LD) _
+      _≤2*(B:ℝ)^δ+(B:ℝ)^δ/(δ*Real.log k) := by
+        rw [div_div]
+        have H2 : (2:ℝ)≤2*(B:ℝ)^δ := by linarith
+        exact add_le_add H2 (le_refl _)
+      _=_ := by ring
+  change (b:ℝ)^h*((h:ℝ)+1)≤(b:ℝ)*(2+1/(δ*Real.log k))*(B:ℝ)^(1+2*δ)
+  calc
+    _≤((b:ℝ)*(B:ℝ)^(1+δ))*((2+1/(δ*Real.log k))*(B:ℝ)^δ) :=
+      mul_le_mul GP HFull (by positivity) (by positivity)
+    _=(b:ℝ)*(2+1/(δ*Real.log k))*((B:ℝ)^(1+δ)*(B:ℝ)^δ) := by ring
+    _=_ := by rw [← Real.rpow_add Bp]; congr 2; ring
+
+set_option maxRecDepth 10000 in
+set_option maxHeartbeats 1300000 in
+/-- Each positive exponent slack admits one fixed arity, before the
+input and all of its widths are chosen. This bounds precisely the
+two-binary-tape cap of the verified dense product, including the
+compiler's logarithm, under the same supplied-field ceilings. -/
+theorem residentDenseRawClock_uniform_epsilon (ε : ℝ) (Eps : 0<ε) :
+    ∃ k : Nat, 2≤k ∧ ∃ cap : Nat → ℝ,
+      ∀ {m a o D E s d W t : Nat},
+      1≤m+a → E≤D → o≤m+a →
+      s≤(2*(m+a))*(D+E+1) → d≤(D+E+1)*(m+a) →
+      t≤residentDenseSourceClockAt k m a o D E s d →
+      let N := (D+E+1)*(m+a)
+      (rawReciprocalClock (residentDenseTapeCount k+2) W
+        (2*residentDenseInputSize m a o D E s d+9) (2*(o*(D+E+1))+1) t : ℝ)
+        ≤ cap W*(2*N+1 : Nat)^(1+ε) := by
+  let δ := ε/2
+  have D0 : 0<δ := by dsimp only [δ]; positivity
+  obtain ⟨k,K,G⟩ := residentDenseChooseArity δ D0
+  let c := fun W => (residentDenseTwoTapeCoefficientAt k W : ℝ)*
+    ((toomPointCount k : ℝ)*(2+1/(δ*Real.log k)))
+  refine ⟨k,K,c,?_⟩
+  intro m a o D E s d W t Width Order Small Seed Divisor Source N
+  let B := 2*N+1
+  let h := Nat.clog k B
+  have B0 : 1≤B := by dsimp only [B]; omega
+  have Lift := residentDenseBucketPower K B0 D0 G
+  have NatBound := residentDenseRawClockAt_le_bucket (W:=W) K Width Order Small Seed Divisor Source
+  let clock := rawReciprocalClock (residentDenseTapeCount k+2) W
+    (2*residentDenseInputSize m a o D E s d+9) (2*(o*(D+E+1))+1) t
+  change clock≤residentDenseTwoTapeCoefficientAt k W*(toomPointCount k)^h*(h+1) at NatBound
+  have Clock : (clock:ℝ)≤(residentDenseTwoTapeCoefficientAt k W : ℝ)*
+      (toomPointCount k : ℝ)^h*((h:ℝ)+1) := by exact_mod_cast NatBound
+  change (clock:ℝ)≤c W*(B:ℝ)^(1+ε)
+  have S : 1+ε=1+2*δ := by dsimp only [δ]; ring
+  rw [S]
+  calc
+    _≤_ := Clock
+    _=(residentDenseTwoTapeCoefficientAt k W:ℝ)*((toomPointCount k : ℝ)^h*((h:ℝ)+1)) := by ring
+    _≤(residentDenseTwoTapeCoefficientAt k W:ℝ)*
+        ((toomPointCount k : ℝ)*(2+1/(δ*Real.log k))*(B:ℝ)^(1+2*δ)) :=
+      mul_le_mul_of_nonneg_left Lift (by positivity)
+    _=_ := by dsimp only [c]; ring
 
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter
