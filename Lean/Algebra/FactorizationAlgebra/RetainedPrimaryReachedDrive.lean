@@ -91,9 +91,9 @@ variable (hq : ((n+1 : ℕ) : Next T) ≠ 0)
 local notation "V" => SplitCoverDivisor F Q
 local notation "L" => CoverFunctionField F Q
 
-/-- All supplied semantic input is attached to one literal successful
-handoff. In particular the target and rows cannot be substituted. -/
-structure Returned {u : ℕ} (b : Finished (Old T) Q u s) (W : V) (tp : Fin m → K) where
+/-- The issued reached tuple and geometry before supplying its norm.
+The target and rows are attached to a literal successful handoff. -/
+structure Issued {u : ℕ} (b : Finished (Old T) Q u s) (W : V) (tp : Fin m → K) where
   geom : (Old T)[X]
   geometry : NextGeometry T D hs hq b W geom
   out : DenseOrbitAllGrades.Output K Q u (DenseOrbitRestart.orbitWidth u s b.d n)
@@ -108,6 +108,9 @@ structure Returned {u : ℕ} (b : Finished (Old T) Q u s) (W : V) (tp : Fin m �
     geom * (X-C b.selected)^b.r).map (scalar T)
   off_selected : ∀ i (hr : F.IsRoot (tp i)), tp i ≠ scalar T b.selected →
     W (.inl (markedAffineCenter (q := Q) hs (tp i) hr)) = 0
+/-- The same issued tuple, now equipped with a norm of its literal target. -/
+structure Returned {u : ℕ} (b : Finished (Old T) Q u s) (W : V) (tp : Fin m → K)
+    extends Issued T D hs hq b W tp where
   norm : ∃ a : Lˣ, Algebra.norm Kb (a : L) = algebraMap K[X] Kb (φ target)
 
 def ctx (f : DenseMaskRow K s) (tp : Fin m → K) (start : Fin m)

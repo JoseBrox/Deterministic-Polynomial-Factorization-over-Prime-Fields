@@ -24,6 +24,27 @@ section Read
 variable {K E : Type} [Field K] [DecidableEq K] [Field E] [DecidableEq E]
 variable {F : K[X]} {s u : ℕ}
 
+omit [DecidableEq K] [DecidableEq E] in
+/-- Transport the selected regular unit identity from the literal
+normalization formula. Neither a denominator scan nor another Hasse
+read is needed on either field. -/
+theorem mapped_formula_regular (e : K →+* E) (target : DenseMaskRow K u)
+    (hs : F.Separable) (t : K) (ht : F.IsRoot t) (r : ℕ) (j : K[X]) (hj : j.eval t ≠ 0)
+    (hTarget : φ target = C (F.derivative.eval t ^ r / j.eval t) * j * (X-C t)^r) :
+    let N := branchNormUnitPart (F.map e)
+      (algebraMap E[X] (RatFunc E) (φ (mapWord e target))) (r : ℤ)
+    N.denom.eval (e t) ≠ 0 ∧ N.num.eval (e t) / N.denom.eval (e t) = 1 := by
+  have htE : (F.map e).IsRoot (e t) := by
+    change (F.map e).eval (e t) = 0
+    rw [eval_map_apply,ht,map_zero]
+  have hjE : (j.map e).eval (e t) ≠ 0 := by
+    rw [eval_map_apply]
+    exact (map_ne_zero_iff e e.injective).mpr hj
+  apply FinishedFieldHandoff.selected_unit_of_formula hs.map (e t) htE r (j.map e) hjE
+  rw [word_polynomial,hTarget,Polynomial.derivative_map,eval_map_apply,eval_map_apply]
+  simp only [Polynomial.map_mul,Polynomial.map_C,Polynomial.map_pow,Polynomial.map_sub,
+    Polynomial.map_X,map_div₀,map_pow]
+
 /-- The selected norm-unit residue remains one on the exact mapped
 rounded row, for the literal original read and exponent. -/
 theorem mapped_read_regular (e : K →+* E) (f : DenseMaskRow K s) (g target : DenseMaskRow K u)
@@ -220,15 +241,15 @@ private theorem root_mapped : (F.map (algebraMap K E)).IsRoot (algebraMap K E t)
   rw [eval_map_apply,ht,map_zero]
 
 include hBase hsp z hz hs ht hq in
-/-- On one admitted reached owner, descend the same auxiliary norm
-word normalized at the literal selected power. The transported live
+omit [DecidableEq K] in
+/-- Descend an auxiliary norm of the exact emitted target using its
+already authenticated selected regular quotient. The transported live
 and fixed dividend and its orbit divisor remain separate inputs. -/
-theorem descend_received (hd : 0 < d) (ho : Odd Q) (ell : ℕ) (hell : 2 ≤ ell)
+theorem descend_normalized (hd : 0 < d) (ho : Odd Q) (ell : ℕ) (hell : 2 ≤ ell)
     (hsize : Module.finrank (ZMod p) K = LevelPairWindow.windowDegree p Q ell)
-    (f : DenseMaskRow K s) (g target : DenseMaskRow K u) (hf : φ f = F)
-    (r : ℕ) (k : K) (j : K[X]) (hk : k ≠ 0) (hj : j.eval t ≠ 0)
-    (hRaw : φ g = C k*j*(X-C t)^r)
-    (hRead : readRoundedHasseTarget f g t r = some target)
+    (target : DenseMaskRow K u) (r : ℕ)
+    (hReg : let N := branchNormUnitPart (F.map (algebraMap K E)) (algebraMap E[X] (RatFunc E) (φ (mapWord e target))) (r : ℤ)
+      N.denom.eval (e t) ≠ 0 ∧ N.num.eval (e t) / N.denom.eval (e t) = 1)
     (U : V) (hU : DivisorFrobenius.action D hq (Separable.squarefree hs') U = U)
     (live : MountedOwnerLive.LiveAt D (terminalInfinitySeed D) (ell-2) U)
     (a b : Lˣ)
@@ -246,7 +267,6 @@ theorem descend_received (hd : 0 < d) (ho : Odd Q) (ell : ℕ) (hell : 2 ≤ ell
     change ratMap e (algebraMap K[X] (RatFunc K) (φ target)) =
       algebraMap E[X] (RatFunc E) (φ (mapWord e target))
     rw [ratMap_polynomial,word_polynomial]
-  have hReg := mapped_read_regular e f g target hf hs t ht r k j hk hj hRaw hRead
   obtain ⟨u,hu,huN,_⟩ := normalized_unit D hs' (e t) htE ho (mapWord e target) r hReg a ha
   obtain ⟨x,hx,hEdge,_⟩ := IssuedLevelPair.admit_norm D hs' ell hell (e t) htE U live G' a b ha hb hOrbit
   have he : U = lam x.val.1 + divisor a := by rw [hx]; exact hEdge
@@ -267,6 +287,30 @@ theorem descend_received (hd : 0 < d) (ho : Odd Q) (ell : ℕ) (hell : 2 ≤ ell
       exact ⟨v,aK,hv,hNk⟩
   obtain ⟨v,aK,hv,hNk⟩ := hCall hell hsize x he
   exact ⟨x,v,aK,he,hv,hNk⟩
+
+include hBase hsp z hz hs ht hq in
+/-- On one admitted reached owner, descend the same auxiliary norm
+word normalized at the literal selected power. The transported live
+and fixed dividend and its orbit divisor remain separate inputs. -/
+theorem descend_received (hd : 0 < d) (ho : Odd Q) (ell : ℕ) (hell : 2 ≤ ell)
+    (hsize : Module.finrank (ZMod p) K = LevelPairWindow.windowDegree p Q ell)
+    (f : DenseMaskRow K s) (g target : DenseMaskRow K u) (hf : φ f = F)
+    (r : ℕ) (k : K) (j : K[X]) (hk : k ≠ 0) (hj : j.eval t ≠ 0)
+    (hRaw : φ g = C k*j*(X-C t)^r)
+    (hRead : readRoundedHasseTarget f g t r = some target)
+    (U : V) (hU : DivisorFrobenius.action D hq (Separable.squarefree hs') U = U)
+    (live : MountedOwnerLive.LiveAt D (terminalInfinitySeed D) (ell-2) U)
+    (a b : Lˣ)
+    (ha : Algebra.norm (RatFunc E) (a : L) = algebraMap E[X] (RatFunc E) (φ (mapWord e target)))
+    (hb : (b : L) = algebraMap (RatFunc E) L (algebraMap E[X] (RatFunc E) (φ (mapWord e target))))
+    (hOrbit : postNormPrefix D U Q = divisor b) :
+    ∃ (x : IssuedLevelPair.numerator D ell) (v : Lˣ) (aK : Lₖˣ),
+      U = lam x.val.1 + divisor a ∧
+      coverMap (E := E) F Q (aK : Lₖ) = (a : L) * (v : L) / sigma (v : L) ∧
+      Algebra.norm (RatFunc K) (aK : Lₖ) = algebraMap K[X] (RatFunc K) (φ target) := by
+  have hReg := mapped_read_regular e f g target hf hs t ht r k j hk hj hRaw hRead
+  exact descend_normalized D P hBase hsp z hz hs t ht hq hd ho ell hell hsize target r hReg
+    U hU live a b ha hb hOrbit
 
 end Descent
 

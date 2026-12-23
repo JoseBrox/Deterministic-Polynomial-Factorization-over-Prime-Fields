@@ -1,5 +1,6 @@
 import RetainedPrimaryReachedDriveF19
 import RetainedReachedScalarAuthF19
+import RetainedPrimaryReachedDescentF19
 import RetainedPrimaryReachedFrameF19
 import RetainedPrimaryReachedOwnerF19
 import RetainedPrimaryCoefficientHandoffF19
@@ -9369,3 +9370,12 @@ end
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.ToomFullAmbientBaseRoot
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomFullAmbientBaseRoot
 #print axioms ToomAmbientRootEntryFixture.actual_ambient_short_base_product
+
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedDescent.issued_regular
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedDescent.returned_of_descent
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedDescentF19.actual_mapped_shape
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedDescentF19.actual_selected_residue
+#print axioms PrimeFieldFactorization.RiemannRoch.ReachedWindowNorm.mapped_formula_regular
+#print axioms PrimeFieldFactorization.RiemannRoch.ReachedWindowNorm.descend_normalized
+#print axioms PrimeFieldFactorization.RiemannRoch.ReachedScalarAuth.issued_formula
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedDrive.Issued

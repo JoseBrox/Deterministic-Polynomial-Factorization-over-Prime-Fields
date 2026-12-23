@@ -431,3 +431,4 @@ public import FactorizationAlgebra.RetainedPrimaryReachedOwner
 public import FactorizationAlgebra.RetainedPrimaryReachedFrame
 public import FactorizationAlgebra.RetainedReachedScalarAuth
 public import FactorizationAlgebra.RetainedPrimaryReachedDrive
+public import FactorizationAlgebra.RetainedPrimaryReachedDescent

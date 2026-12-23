@@ -126,6 +126,31 @@ variable [IsGalois (RatFunc (Next T)) (CoverFunctionField F (n+1))]
 variable (D : SplitKummerInfinityData F (n+1) d) (hs : F.Separable)
 variable (hq : ((n+1 : ℕ) : Next T) ≠ 0)
 
+omit [Fact (Irreducible (coverKummerPolynomial F (n+1)))]
+  [FiniteDimensional (RatFunc (Next T)) (CoverFunctionField F (n+1))]
+  [IsGalois (RatFunc (Next T)) (CoverFunctionField F (n+1))] in
+/-- Transport the exact formula through the same earlier map used
+by the issued row. This is purely a comparison of literal words. -/
+theorem issued_formula (b : Finished (Old T) Q u s)
+    (hf : φ (mapWord (scalar T) b.cover) = F) (j : (Old T)[X])
+    (target : DenseMaskRow K (DenseOrbitRestart.orbitWidth u s b.d n))
+    (hTarget : φ target = (C ((φ b.cover).derivative.eval b.selected ^ b.r / j.eval b.selected) *
+      j * (X-C b.selected)^b.r).map (scalar T)) :
+    let t := scalar T b.selected
+    let j' := j.map (scalar T)
+    φ target = C (F.derivative.eval t ^ b.r / j'.eval t) * j' * (X-C t)^b.r := by
+  dsimp only
+  let e := scalar T
+  let t := e b.selected
+  let j' := j.map e
+  have hDer : F.derivative.eval t = e ((φ b.cover).derivative.eval b.selected) := by
+    rw [← hf,FinishedFieldHandoff.word_polynomial,Polynomial.derivative_map]
+    exact eval_map_apply e b.selected
+  have hJ (z : Old T) : j'.eval (e z) = e (j.eval z) := eval_map_apply e z
+  rw [hTarget,hDer,hJ]
+  simp only [Polynomial.map_mul,Polynomial.map_C,Polynomial.map_pow,
+    Polynomial.map_sub,Polynomial.map_X,map_div₀,map_pow,e]
+
 /-- Same normalized target and same reached geometry; the only extra
 geometric input is zero at each actual off-selected marked center. -/
 theorem of_issued (b : Finished (Old T) Q u s)
@@ -145,17 +170,11 @@ theorem of_issued (b : Finished (Old T) Q u s)
     change F.IsRoot (scalar T b.selected)
     rw [hMark]
     exact cubicBranch_originalRoot tp hprod i
-  have hDer : F.derivative.eval t = e ((φ b.cover).derivative.eval b.selected) := by
-    rw [← hf,FinishedFieldHandoff.word_polynomial,Polynomial.derivative_map]
-    exact eval_map_apply e b.selected
-  have hJ (z : Old T) : j'.eval (e z) = e (j.eval z) := eval_map_apply e z
   have hj : j'.eval t ≠ 0 := by
-    rw [hJ]
+    change (j.map e).eval (e b.selected) ≠ 0
+    rw [eval_map_apply]
     exact (_root_.map_ne_zero e).mpr hGeom.offmark
-  have hH : φ target = C (F.derivative.eval t ^ b.r / j'.eval t)*j'*(X-C t)^b.r := by
-    rw [hTarget,hDer,hJ]
-    simp only [j',t,Polynomial.map_mul,Polynomial.map_C,Polynomial.map_pow,
-      Polynomial.map_sub,Polynomial.map_X,map_div₀,map_pow,e]
+  have hH := issued_formula T b hf j target hTarget
   refine of_formula hs t ht tp b.r j' hj (fun k hk => ?_) target hH
   let P := (j*(X-C b.selected)^b.r).map e
   have hP : P ≠ 0 := orbit_word_nonzero T b j hGeom.offmark

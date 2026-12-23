@@ -1,0 +1,115 @@
+module
+
+public import FactorizationAlgebra.RetainedPrimaryReachedDrive
+public import FactorizationAlgebra.RetainedReachedWindowNorm
+
+/-! Supply the norm field of a reached-owner receipt by descending
+the same literal normalized target from a compatible auxiliary field.
+The auxiliary dividend, its fixed/live proof, and its orbit identity
+remain explicit. -/
+
+@[expose] public section
+
+open scoped Polynomial
+open Polynomial FactorizationAlgebra.CyclicCoverMarks
+namespace PrimeFieldFactorization.RiemannRoch.PrimaryReachedDescent
+noncomputable section
+
+open PrimaryReachedOwner (Tower Old Next scalar)
+open FinishedFieldHandoff (Finished mapWord)
+open PrimaryReachedDrive (Issued Returned)
+
+variable {K₀ : Type} [Field K₀] [Finite K₀] {p n ell : ℕ} [Fact p.Prime] [Algebra (ZMod p) K₀]
+variable (T : Tower K₀ p n ell)
+local notation "Q" => (n+1)
+local notation "K" => Next T
+local notation "Kb" => RatFunc K
+local notation "φ" => denseCertificatePolynomial
+
+local instance primaryDescentNextDecEq : DecidableEq K := Classical.decEq _
+local instance primaryDescentFintype : Fintype K :=
+  let : Finite K := Nat.finite_of_card_ne_zero (by
+    change Nat.card (PrimaryCoefficientHandoff.Window p Q (ell+1) T.omega) ≠ 0
+    rw [PrimaryBinomialField.card_at T.prime]
+    exact pow_ne_zero _ (Nat.card_pos (α := K₀)).ne')
+  Fintype.ofFinite K
+
+variable {E : Type} [Field E] [Finite E] [DecidableEq E]
+variable [Algebra (ZMod p) E] [Algebra (Next T) E] [IsScalarTower (ZMod p) (Next T) E]
+variable {F : (Next T)[X]} {d u s m : ℕ}
+local notation "e" => algebraMap K E
+local notation "F'" => F.map e
+local notation "L" => CoverFunctionField F Q
+local notation "L'" => CoverFunctionField F' Q
+local notation "V'" => SplitCoverDivisor F' Q
+
+variable [Fact (Irreducible (coverKummerPolynomial F (n+1)))]
+variable [FiniteDimensional (RatFunc (Next T)) (CoverFunctionField F (n+1))]
+variable [IsGalois (RatFunc (Next T)) (CoverFunctionField F (n+1))]
+variable [Fact (Irreducible (coverKummerPolynomial (F.map (algebraMap (Next T) E)) (n+1)))]
+variable [FiniteDimensional (RatFunc E) (CoverFunctionField (F.map (algebraMap (Next T) E)) (n+1))]
+variable [IsGalois (RatFunc E) (CoverFunctionField (F.map (algebraMap (Next T) E)) (n+1))]
+
+variable (D : SplitKummerInfinityData F (n+1) d) (hs : F.Separable)
+variable (hq : ((n+1 : ℕ) : Next T) ≠ 0)
+variable (D' : SplitKummerInfinityData (F.map (algebraMap (Next T) E)) (n+1) d)
+variable (hq' : ((n+1 : ℕ) : E) ≠ 0)
+local notation "divisor'" => coverPrincipalFinsupp D'
+local notation "lam'" => principalLambda (AddEquiv.toAddMonoidHom (coverPrincipalFinsuppDeck D'))
+local notation "sigma'" => coverKummerGenerator F' Q D'.zeta D'.zeta_pow_eq_one
+local notation "G'" target => algebraMap E[X] (RatFunc E) (φ (mapWord e target))
+
+omit [Fact (Nat.Prime p)] [Algebra (ZMod p) K₀] [Finite E] [DecidableEq E]
+  [Algebra (ZMod p) E] [IsScalarTower (ZMod p) (Next T) E]
+  [Fact (Irreducible (coverKummerPolynomial (F.map (algebraMap (Next T) E)) (n+1)))]
+  [FiniteDimensional (RatFunc E) (CoverFunctionField (F.map (algebraMap (Next T) E)) (n+1))]
+  [IsGalois (RatFunc E) (CoverFunctionField (F.map (algebraMap (Next T) E)) (n+1))] in
+/-- The selected regular residue for the actual issued target and the
+same coefficient inclusion, derived before any descent call. -/
+theorem issued_regular (b : Finished (Old T) Q u s)
+    (hf : φ (mapWord (scalar T) b.cover) = F)
+    (ht : F.IsRoot (scalar T b.selected))
+    (W : SplitCoverDivisor F Q) (tp : Fin m → K) (I : Issued T D hs hq b W tp) :
+    let N := branchNormUnitPart (F') (G' I.target) (b.r : ℤ)
+    N.denom.eval (e (scalar T b.selected)) ≠ 0 ∧
+      N.num.eval (e (scalar T b.selected)) / N.denom.eval (e (scalar T b.selected)) = 1 := by
+  let j := I.geom.map (scalar T)
+  have hj : j.eval (scalar T b.selected) ≠ 0 := by
+    change (I.geom.map (scalar T)).eval ((scalar T) b.selected) ≠ 0
+    rw [eval_map_apply]
+    exact (_root_.map_ne_zero (scalar T)).mpr I.geometry.offmark
+  exact ReachedWindowNorm.mapped_formula_regular e I.target hs (scalar T b.selected) ht b.r j hj
+    (ReachedScalarAuth.issued_formula T b hf I.geom I.target I.normalizedTarget)
+
+/-- The literal next-level receipt gets precisely its missing norm
+field. The corrected norm word is for the issued target itself;
+all other fields of the receipt are the old issued fields. -/
+theorem returned_of_descent (hd : 0 < d) (hell : 2 ≤ ell+1)
+    (hRank : Module.finrank (ZMod p) K₀ = orderOf ((p : ℕ) : ZMod Q))
+    (P : (ZMod p)[X]) (hBase : P.map (algebraMap (ZMod p) K) = F) (hsp : P.Splits)
+    (hz : e D.zeta = D'.zeta)
+    (b : Finished (Old T) Q u s) (hf : φ (mapWord (scalar T) b.cover) = F)
+    (ht : F.IsRoot (scalar T b.selected))
+    (W : SplitCoverDivisor F Q) (tp : Fin m → K) (I : Issued T D hs hq b W tp)
+    (U : V') (hU : DivisorFrobenius.action D' hq' (Separable.squarefree hs.map) U = U)
+    (hLive : MountedOwnerLive.LiveAt D' (terminalInfinitySeed D') (ell+1-2) U)
+    (a auxOrbit : L'ˣ)
+    (ha : Algebra.norm (RatFunc E) (a : L') = (G' I.target))
+    (hb : (auxOrbit : L') = algebraMap (RatFunc E) L' (G' I.target))
+    (hOrbit : postNormPrefix D' U Q = divisor' auxOrbit) :
+    ∃ (R : Returned T D hs hq b W tp) (x : IssuedLevelPair.numerator D' (ell+1)) (v : L'ˣ) (aK : Lˣ),
+      R.toIssued = I ∧
+      U = lam' x.val.1 + divisor' a ∧
+      FixedCoverCoordinates.coverMap (E := E) F Q (aK : L) = (a : L') * (v : L') / sigma' (v : L') ∧
+      Algebra.norm Kb (aK : L) = algebraMap K[X] Kb (φ R.target) := by
+  let _ : Fact (Nat.Prime Q) := ⟨T.prime⟩
+  have hsize : Module.finrank (ZMod p) K = LevelPairWindow.windowDegree p Q (ell+1) :=
+    PrimaryBinomialField.window_finrank hRank (ell+1) T.omega
+  have hReg := issued_regular (E := E) T D hs hq b hf ht W tp I
+  obtain ⟨x,v,aK,hEdge,hCorrect,hNorm⟩ :=
+    ReachedWindowNorm.descend_normalized D' P hBase hsp D.zeta hz hs (scalar T b.selected) ht hq'
+      hd T.odd (ell+1) hell hsize I.target b.r hReg U hU hLive a auxOrbit ha hb hOrbit
+  exact ⟨⟨I,⟨aK,hNorm⟩⟩,x,v,aK,rfl,hEdge,hCorrect,hNorm⟩
+
+end
+end PrimeFieldFactorization.RiemannRoch.PrimaryReachedDescent
