@@ -440,4 +440,139 @@ theorem actual_f7_mounted_toom_products :
   exact ⟨firstOut,highOut,inlet,out,F,FirstPhase,TrialPhase,Word ▸ F.first.root.product,by decide,Compact,by decide,
     F.trial.port,Product,by decide,Source,Source.current false,Source.current true,Count,Keep⟩
 
+private abbrev CorrLane := TrialLane ⊕ Fin 3
+
+private def corrLift : TrialLane ↪ CorrLane := ⟨Sum.inl,fun _ _ E => Sum.inl.inj E⟩
+private def corrHigh := high'.trans corrLift
+private def corrCount : CorrLane := corrLift count'
+private def corrAmbient (b : ToomAmbientWires 2 TrialLane) : ToomAmbientWires 2 CorrLane :=
+  ⟨b.wire.trans corrLift,Sum.elim b.role (fun _ => none),
+    b.selected,by
+      intro j i E
+      cases j with
+      | inl j => exact congrArg Sum.inl (b.exactRole E)
+      | inr j => contradiction⟩
+
+private def corrProducts : ReciprocalBatchToomProductWires corrHigh corrCount trialLayout trialLayout := by
+  let f := firstToomWires
+  let t := trialToomWires
+  refine ⟨⟨corrAmbient f.ambient,congrArg Sum.inl f.source,
+        fun i E => f.rulerApart i (Sum.inl.inj E),fun i E => f.compactApart i (Sum.inl.inj E),
+        fun i E => f.countApart i (Sum.inl.inj E),fun i E => f.countSeparate i (Sum.inl.inj E)⟩,
+      ⟨⟨t.old.wire.trans corrLift,congrArg Sum.inl t.old.quotient,
+          fun i E => t.old.countApart i (Sum.inl.inj E),fun i =>
+            ⟨fun j E => (t.old.newPorts i).1 j (Sum.inl.inj E),fun E => (t.old.newPorts i).2 (Sum.inl.inj E)⟩⟩,
+        corrAmbient t.ambient,congrArg Sum.inl t.quotient,congrArg Sum.inl t.divisor,congrArg Sum.inl t.trial,
+        fun i E => t.sourceApart i (Sum.inl.inj E),fun i E => t.rulerApart i (Sum.inl.inj E),
+        fun i E => t.countApart i (Sum.inl.inj E)⟩,?_,?_,?_⟩
+  · intro i E
+    exact productToomWires.divisorApart i (Sum.inl.inj E)
+  · intro i E
+    exact productToomWires.trialApart i (Sum.inl.inj E)
+  · intro j
+    exact ⟨j,rfl⟩
+
+private def corrPorts : Fin 10 → CorrLane :=
+  ![corrLift (literalLane 11),corrLift (literalLane 10),corrLift (literalLane 4),.inr 0,
+    corrLift (literalLane 9),corrLift (literalLane 6),corrLift (literalLane 7),corrLift (literalLane 8),
+    .inr 2,.inr 1]
+
+private def corrWire : BatchCorrectionWires CorrLane :=
+  ⟨corrPorts,by intro i j E; fin_cases i <;> fin_cases j <;> first | rfl | contradiction⟩
+
+private def correctionToomWires : ReciprocalBatchToomCorrectionWires corrHigh corrCount trialLayout trialLayout := by
+  refine ⟨corrProducts,corrWire,rfl,rfl,rfl,?_,?_⟩
+  · intro i; fin_cases i <;> decide
+  · intro i A B C
+    fin_cases i <;> try contradiction
+    all_goals
+      refine ⟨?_,?_,?_⟩
+      · intro j; cases j with | inl r => fin_cases r <;> decide | inr j => intro E; cases E
+      · intro j; cases j with | inl r => fin_cases r <;> decide | inr j => intro E; cases E
+      · intro j; fin_cases j <;> decide
+
+private def corrOutWidth : List Bool := List.replicate 3 false
+private def corrResidues : List Bool := packFixedBlocks 3 [1,0,3]
+
+/-- The extra correction pairs are parked at the original batch
+mount, not installed after one of the multiplications. -/
+private def correctionInitial : ToomAmbientRootState 2 CorrLane :=
+  ⟨.enter,trialLayout,Sum.elim firstToomInitial.bank (fun i =>
+      if i=0 then wordBitMount ⟨[],corrOutWidth⟩ else blank),
+    firstToomInitial.stack,firstToomInitial.depth⟩
+
+set_option maxRecDepth 18000 in
+set_option maxHeartbeats 2300000 in
+/-- Genuine combined F7 receipt: both real above-cutoff Toom calls,
+the spent count rewind, mixed correction choices, and one output
+rewind. The returned nine occupied residue bits encode 193;
+the original two product tails remain physically occupied. -/
+theorem actual_f7_mounted_toom_correction :
+    let hk : 0<2 := by decide
+    let H : 1<2 := by decide
+    ∃ (firstOut : ToomAmbientRootState 2 CorrLane) (highOut : ReciprocalHighSlotBoard 2 CorrLane)
+      (inlet arithmetic : ToomAmbientRootState 2 CorrLane)
+      (ready stop out : FlatAttachedRadixState 2 CorrLane),
+      ReciprocalBatchToomCorrectionReceipt hk H correctionToomWires 3 wdata mu divisor ruler corrOutWidth raw [] corrResidues
+        correctionInitial firstOut highOut inlet arithmetic ready stop out ∧
+      firstOut.phase=.egress (.probe (.retained none)) ∧ arithmetic.phase=.egress (.probe (.retained none)) ∧
+      WordBitView (out.bank (corrWire 9)) ⟨[],corrResidues⟩ ∧ represented id corrResidues=193 ∧
+      WordBitView (out.bank (corrWire 0)) ⟨raw.reverse,[]⟩ ∧
+      WordBitView (out.bank (corrWire 1)) ⟨(trial.take 21).reverse,List.replicate 4 false⟩ ∧
+      WordBitView (out.bank (corrHigh 0)) ⟨(wide.take 42).reverse,List.replicate 7 false⟩ ∧
+      WordBitView (out.bank corrCount) ⟨[true,true,true],[]⟩ := by
+  intro hk H
+  have I : ToomAmbientRootInput corrProducts.first.ambient correctionInitial wdata mu :=
+    ⟨rfl,firstToomInput.left,firstToomInput.right,firstToomInput.product,firstToomInput.loans,
+      firstToomInput.stack,firstToomInput.depth⟩
+  obtain ⟨firstOut,highOut,inlet,arithmetic,T⟩ := mountedReciprocalBatchToomProducts hk H corrProducts 3 I rfl
+    (by decide) (by decide : divisor.length≤3*ruler.length)
+    (wordBitMount_view ⟨[],ruler⟩) (wordBitMount_view ⟨[],[]⟩) (wordBitMount_view ⟨[],[true,true,true]⟩)
+    (wordBitMount_view ⟨[],divisor⟩) (wordBitMount_view ⟨[],[]⟩)
+  have Small : corrOutWidth.length+1≤ruler.length := by decide
+  have Cert : ReciprocalCertificate 7 ruler.length (represented id mu) := ⟨by decide,by decide⟩
+  have Fit (n : Nat) (N : n∈([36,42,10] : List Nat)) : n<2^ruler.length := by
+    simp only [List.mem_cons,List.mem_nil_iff,or_false] at N
+    rcases N with e|e|e <;> subst n <;> decide
+  have Blank (i : Fin 10) (A : 5 ≤ i.val) (B : i.val ≤ 8) :
+      WordBitView (correctionInitial.bank (corrWire i)) ⟨[],[]⟩ := by
+    fin_cases i <;> first | exact wordBitMount_view _ | contradiction
+  have T' : ReciprocalBatchToomProductsReceipt hk H correctionToomWires.products ([36,42,10] : List Nat).length
+      (packFixedBlocks (2*ruler.length) [36,42,10]) mu ruler divisor correctionInitial firstOut highOut inlet arithmetic := T
+  obtain ⟨ready,stop,out,F⟩ := mountedReciprocalBatchToomCorrection hk H correctionToomWires [36,42,10]
+    (p:=7) (recip:=mu) (div:=divisor) (ruler:=ruler) (ow:=corrOutWidth) (raw:=raw) (past:=[]) T' Fit
+    rfl Small (by decide) (by decide) (by decide) Cert (wordBitMount_view ⟨[],raw⟩)
+    (wordBitMount_view ⟨[],corrOutWidth⟩) Blank (wordBitMount_view ⟨[],[]⟩)
+  have Word : flatBaseMixedProduct wdata mu=wide := by decide
+  have Q : reciprocalHighBlocks ruler.length 3 wide=quotient := by decide
+  have TrialWord : flatBaseMixedProduct quotient divisor=trial := by decide
+  have Old : out.bank (corrHigh 0)=highOut.bank (corrHigh 0) :=
+    (F.other _ (by decide) (by intro i; fin_cases i <;> decide)).trans T.trial.source
+  have Source : WordBitView (out.bank (corrHigh 0)) ⟨(wide.take 42).reverse,List.replicate 7 false⟩ := by
+    rw [Old]
+    have V := T.first.high.source
+    rw [Word] at V
+    change WordBitView (highOut.bank (corrHigh 0)) ⟨(wide.take 42).reverse++[],wide.drop 42⟩ at V
+    simpa only [List.append_nil,show wide.drop 42=List.replicate 7 false by decide] using V
+  have A : WordBitView (out.bank (corrWire 0)) ⟨raw.reverse,[]⟩ := by
+    rw [F.egress.other _ (by decide : corrWire 0≠corrWire 9)]
+    have V := F.corrected.working.raw
+    change WordBitView (stop.bank (corrWire 0)) ⟨(raw.take 21).reverse++[],raw.drop 21⟩ at V
+    simpa only [List.append_nil,show raw.take 21=raw by decide,show raw.drop 21=[] by decide] using V
+  have V : WordBitView (out.bank (corrWire 1)) ⟨(trial.take 21).reverse,List.replicate 4 false⟩ := by
+    rw [F.egress.other _ (by decide : corrWire 1≠corrWire 9)]
+    have H := F.corrected.working.trial
+    change WordBitView (stop.bank (corrWire 1)) ⟨((flatBaseMixedProduct
+      (reciprocalHighBlocks ruler.length 3 (flatBaseMixedProduct wdata mu)) divisor).take 21).reverse++[],
+      (flatBaseMixedProduct (reciprocalHighBlocks ruler.length 3 (flatBaseMixedProduct wdata mu)) divisor).drop 21⟩ at H
+    simpa only [Word,Q,TrialWord,List.append_nil,show trial.drop 21=List.replicate 4 false by decide] using H
+  have Count : WordBitView (out.bank corrCount) ⟨[true,true,true],[]⟩ := by
+    rw [F.egress.other _ (by decide : corrCount≠corrWire 9)]
+    exact F.corrected.countDone
+  have Phase₁ := T.first.root.phase
+  rw [ite_eq_right (by decide : ¬ wdata.length≤toomRecursiveCutoff 2)] at Phase₁
+  have Phase₂ := T.trial.phase
+  rw [Word,Q,ite_eq_right (by decide : ¬ quotient.length≤toomRecursiveCutoff 2)] at Phase₂
+  exact ⟨firstOut,highOut,inlet,arithmetic,ready,stop,out,F,Phase₁,Phase₂,F.egress.output,by decide,A,V,Source,Count⟩
+
 end ReciprocalBatchTrialFixture

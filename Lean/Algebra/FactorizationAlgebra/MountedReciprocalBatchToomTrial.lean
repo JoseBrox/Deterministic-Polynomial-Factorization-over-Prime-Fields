@@ -1,3 +1,4 @@
+import FactorizationAlgebra.MountedReciprocalBatchCorrectionLoop
 import FactorizationAlgebra.MountedReciprocalBatchTrial
 import FactorizationAlgebra.MountedToomAmbientRootEntry
 
@@ -499,5 +500,199 @@ theorem mountedReciprocalBatchToomProducts {k : Nat} {Lane : Type} [DecidableEq 
     rw [QLength] at Tail
     simpa only [reciprocalBatchToomProductsBudget,List.nil_append] using Head.join Tail
   exact ⟨firstOut,highOut,trialIn,out,F,T,Whole,fun j A B N C => (T.other j B).trans (F.other j A N C)⟩
+
+/-- Original raw/trial/ruler/divisor pairs and the independently
+parked correction rails. The spent high-pass count is re-used. -/
+structure ReciprocalBatchToomCorrectionWires {k : Nat} {Lane : Type}
+    (b : Fin 3 ↪ Lane) (count : Lane) (a₁ a₂ : ToomRoleLayout k) where
+  products : ReciprocalBatchToomProductWires b count a₁ a₂
+  corr : BatchCorrectionWires Lane
+  trial : corr 1=products.trial.old.wire 2
+  width : corr 2=b 1
+  divisor : corr 4=products.trial.old.wire 1
+  countApart : ∀ i, corr i≠count
+  parked : ∀ i, i≠1 → i≠2 → i≠4 →
+    (∀ j, corr i≠products.first.ambient.wire j) ∧ (∀ j, corr i≠products.trial.ambient.wire j) ∧
+    ∀ j, corr i≠b j
+
+def reciprocalBatchToomCorrectionStart {k : Nat} {Lane : Type} (out : ToomAmbientRootState k Lane) :
+    FlatAttachedRadixState k Lane :=
+  ⟨.copy,out.bank,out.stack,out.depth⟩
+
+inductive ReciprocalBatchToomCorrectionState (k : Nat) (Lane : Type) where
+  | products (s : ReciprocalBatchToomProductState k Lane)
+  | correction (s : BatchCorrectionEgressState k Lane)
+
+private def batchToomCorrectionDone {k : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (a : ToomRoleLayout k) : ReciprocalBatchToomProductState k Lane → Bool
+  | .trial (.product s) => batchToomFirstDone b a s
+  | _ => false
+
+private def batchToomCorrectionEnter {k : Nat} {Lane : Type} :
+    ReciprocalBatchToomProductState k Lane → ReciprocalBatchToomCorrectionState k Lane
+  | .trial (.product out) => .correction (.loop (.rewindCount .rewindStart (reciprocalBatchToomCorrectionStart out)))
+  | s => .products s
+
+/-- Only the true second-root terminal can enter correction. A
+stationary tick hands over the literal board, then the old counted
+rewind, strips, emitter and final output rewind run unchanged. -/
+def reciprocalBatchToomCorrectionTick {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (hk : 0<k) (H : 1<k) {b : Fin 3 ↪ Lane} {count : Lane} {a₁ a₂ : ToomRoleLayout k}
+    (w : ReciprocalBatchToomCorrectionWires b count a₁ a₂) :
+    ReciprocalBatchToomCorrectionState k Lane → ReciprocalBatchToomCorrectionState k Lane × List Bool
+  | .products s =>
+    if batchToomCorrectionDone w.products.trial.ambient a₂ s then (batchToomCorrectionEnter s,[])
+    else let v := reciprocalBatchToomProductsTick hk H w.products s; (.products v.1,v.2)
+  | .correction s =>
+    let v := batchCorrectionEgressTick w.corr count s
+    (.correction v.1,v.2)
+
+private theorem batchToomCorrectionIdle {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (hk : 0<k) (H : 1<k) {b : Fin 3 ↪ Lane} {count : Lane} {a₁ a₂ : ToomRoleLayout k}
+    (w : ReciprocalBatchToomCorrectionWires b count a₁ a₂) (s : ReciprocalBatchToomProductState k Lane)
+    (D : batchToomCorrectionDone w.products.trial.ambient a₂ s=true) :
+    reciprocalBatchToomProductsTick hk H w.products s=(s,[]) := by
+  cases s with
+  | first _ => contradiction
+  | trial t =>
+    cases t with
+    | prepare _ => contradiction
+    | product r =>
+      change batchToomFirstDone w.products.trial.ambient a₂ r=true at D
+      simp only [reciprocalBatchToomProductsTick,reciprocalBatchToomTrialTick,
+        batchToomFirstRootIdle hk H w.products.trial.ambient a₂ r D]
+
+private theorem batchToomCorrectionLift {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (hk : 0<k) (H : 1<k) {b : Fin 3 ↪ Lane} {count : Lane} {a₁ a₂ : ToomRoleLayout k}
+    (w : ReciprocalBatchToomCorrectionWires b count a₁ a₂) (n : Nat) (s : BatchCorrectionEgressState k Lane) :
+    execute (reciprocalBatchToomCorrectionTick hk H w) n (.correction s)=
+      let v := execute (batchCorrectionEgressTick w.corr count) n s
+      (.correction v.1,v.2) := by
+  induction n generalizing s with
+  | zero => rfl
+  | succ n ih => simp only [execute.eq_2,reciprocalBatchToomCorrectionTick,ih]
+
+private theorem batchToomMixedProductValue (a b : List Bool) :
+    represented id (flatBaseMixedProduct a b)=represented id a*represented id b := by
+  have P : represented id a*represented id b<2^(a.length+b.length) := by
+    rw [pow_add]
+    exact (Nat.mul_le_mul_right _ (represented_lt id a).le).trans_lt
+      (Nat.mul_lt_mul_of_pos_left (represented_lt id b) (Nat.two_pow_pos _))
+  unfold flatBaseMixedProduct canonicalBits
+  rw [represented_map]
+  exact (encode_read _ _ 0 0 P (Nat.two_pow_pos _) (Nat.two_pow_pos _)).1
+
+def reciprocalBatchToomCorrectionBudget (k X Y m w p pre bits : Nat) : Nat :=
+  (reciprocalBatchToomProductsBudget k X Y m w (m*w) p+1)+
+    ((m+3)+(m*(16*w+26)+1)+pre+bits+4)
+
+structure ReciprocalBatchToomCorrectionReceipt {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (hk : 0<k) (H : 1<k) {b : Fin 3 ↪ Lane} {count : Lane} {a₁ a₂ : ToomRoleLayout k}
+    (w : ReciprocalBatchToomCorrectionWires b count a₁ a₂)
+    (m : Nat) (wideIn recip div ruler ow raw past bits : List Bool)
+    (start firstOut : ToomAmbientRootState k Lane) (highOut : ReciprocalHighSlotBoard k Lane)
+    (trialIn arithmetic : ToomAmbientRootState k Lane) (ready stop out : FlatAttachedRadixState k Lane) : Prop where
+  products : ReciprocalBatchToomProductsReceipt hk H w.products m wideIn recip ruler div
+    start firstOut highOut trialIn arithmetic
+  countRewind : BatchCorrectionCountRewind w.corr count m (reciprocalBatchToomCorrectionStart arithmetic) ready
+  corrected : let first := flatBaseMixedProduct wideIn recip
+    let trial := flatBaseMixedProduct (reciprocalHighBlocks ruler.length m first) div
+    BatchCorrectionLoopReceipt w.corr count m ready stop raw trial [] [] div ruler ow past [] bits
+  egress : BatchCorrectionOutputRewind w.corr count stop out past bits
+  physical : ChargedSegment (reciprocalBatchToomCorrectionTick hk H w) (.products (.first (.product start)))
+    (.correction (.ready out)) bits
+    (reciprocalBatchToomCorrectionBudget k wideIn.length recip.length m ruler.length div.length
+      past.length bits.length)
+  other : ∀ j, j≠count → (∀ i, j≠w.corr i) → out.bank j=arithmetic.bank j
+
+set_option maxHeartbeats 2200000 in
+/-- The arithmetic guard is derived from the exact occupied returns
+of the two genuine products. The original count rewinds and is
+consumed once more by the unchanged correction pass; at egress
+the output alone rewinds. No slots or products are recreated. -/
+theorem mountedReciprocalBatchToomCorrection {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (hk : 0<k) (H : 1<k) {b : Fin 3 ↪ Lane} {count : Lane} {a₁ a₂ : ToomRoleLayout k}
+    (w : ReciprocalBatchToomCorrectionWires b count a₁ a₂) (xs : List Nat)
+    {p : Nat} {recip div ruler ow raw past : List Bool}
+    {start firstOut : ToomAmbientRootState k Lane} {highOut : ReciprocalHighSlotBoard k Lane}
+    {trialIn arithmetic : ToomAmbientRootState k Lane}
+    (T : ReciprocalBatchToomProductsReceipt hk H w.products xs.length (packFixedBlocks (2*ruler.length) xs)
+      recip ruler div start firstOut highOut trialIn arithmetic)
+    (Bound : ∀ n ∈ xs, n<2^ruler.length)
+    (Raw : represented id raw=represented id (packFixedBlocks ruler.length xs))
+    (Small : ow.length+1≤ruler.length) (P : 1<p) (O : p≤2^ow.length) (D : represented id div=p)
+    (Cert : ReciprocalCertificate p ruler.length (represented id recip))
+    (R : WordBitView (start.bank (w.corr 0)) ⟨[],raw⟩)
+    (OW : WordBitView (start.bank (w.corr 3)) ⟨[],ow⟩)
+    (Blank : ∀ i : Fin 10, 5 ≤ i.val → i.val ≤ 8 → WordBitView (start.bank (w.corr i)) ⟨[],[]⟩)
+    (Out : WordBitView (start.bank (w.corr 9)) ⟨past,[]⟩) :
+    ∃ ready stop out, ReciprocalBatchToomCorrectionReceipt hk H w xs.length (packFixedBlocks (2*ruler.length) xs)
+      recip div ruler ow raw past (packFixedBlocks ow.length (xs.map (·%p))) start firstOut highOut trialIn arithmetic
+      ready stop out := by
+  let m := xs.length
+  let wideIn := packFixedBlocks (2*ruler.length) xs
+  let first := flatBaseMixedProduct wideIn recip
+  let q := reciprocalHighBlocks ruler.length m first
+  let trial := flatBaseMixedProduct q div
+  let bits := packFixedBlocks ow.length (xs.map (·%p))
+  let s := reciprocalBatchToomCorrectionStart arithmetic
+  have Park (i : Fin 10) (A : i≠1) (B : i≠2) (C : i≠4) : s.bank (w.corr i)=start.bank (w.corr i) :=
+    T.other _ (w.parked i A B C).1 (w.parked i A B C).2.1 (w.countApart i) (w.parked i A B C).2.2
+  have Input : BatchCorrectionSlotInput w.corr s raw trial [] [] div ruler ow past := by
+    refine ⟨rfl,?_,?_,?_,?_,?_,?_,?_,?_,?_,?_⟩
+    · rw [Park 0 (by decide) (by decide) (by decide)]; exact R
+    · rw [w.trial]; exact T.trial.trial
+    · change WordBitView (arithmetic.bank (w.corr 2)) _
+      rw [w.width,T.trial.ruler]
+      exact T.first.high.rulerRestored
+    · rw [Park 3 (by decide) (by decide) (by decide)]; exact OW
+    · rw [w.divisor]; exact T.trial.divisor
+    · rw [Park 5 (by decide) (by decide) (by decide)]; exact Blank 5 (by decide) (by decide)
+    · rw [Park 6 (by decide) (by decide) (by decide)]; exact Blank 6 (by decide) (by decide)
+    · rw [Park 7 (by decide) (by decide) (by decide)]; exact Blank 7 (by decide) (by decide)
+    · rw [Park 8 (by decide) (by decide) (by decide)]; exact Blank 8 (by decide) (by decide)
+    · rw [Park 9 (by decide) (by decide) (by decide)]; exact Out
+  have Mark : WordBitView (s.bank count) ⟨List.replicate m true,[]⟩ := by
+    change WordBitView (arithmetic.bank count) _
+    rw [T.trial.count]
+    simpa only [List.append_nil] using T.first.high.countDone
+  obtain ⟨ready,C⟩ := mountedReciprocalBatchCorrectionCountRewind w.corr count m s Mark
+  have K (i : Fin 10) : ready.bank (w.corr i)=s.bank (w.corr i) := C.other _ (w.countApart i)
+  have Fresh : BatchCorrectionSlotInput w.corr ready raw trial [] [] div ruler ow past :=
+    ⟨C.phase.trans Input.phase,(K 0).symm ▸ Input.raw,(K 1).symm ▸ Input.trial,(K 2).symm ▸ Input.width,
+      (K 3).symm ▸ Input.outWidth,(K 4).symm ▸ Input.divisor,(K 5).symm ▸ Input.blankX,
+      (K 6).symm ▸ Input.blankV,(K 7).symm ▸ Input.diff0,(K 8).symm ▸ Input.diff1,(K 9).symm ▸ Input.output⟩
+  have Valid : batchCorrectionTrials p (represented id recip) ruler.length m raw trial := by
+    apply batchCorrectionTrials_ofProduct P Cert xs raw first trial Bound Raw (batchToomMixedProductValue wideIn recip)
+    change represented id (flatBaseMixedProduct q div)=_
+    dsimp only [q]
+    rw [batchToomMixedProductValue,D,reciprocalHighBlocks_eqPack]
+  obtain ⟨stop,L⟩ := mountedReciprocalBatchCorrectionLoop w.corr count w.countApart m ready raw trial [] []
+    div ruler ow past [] Fresh C.countReady Small (by omega) O D Cert Valid
+  rw [batchCorrectionResidueBits_ofProduct xs raw Bound Raw] at L
+  have Loop : ChargedSegment (batchCorrectionLoopTick w.corr count) (.rewindCount .rewindStart s) (.done stop) bits
+      ((m+3)+(m*(16*ruler.length+26)+1)) := by
+    simpa only [List.nil_append] using C.physical.join L.physical
+  obtain ⟨out,Egress,E⟩ := mountedReciprocalBatchCorrectionEgress w.corr count _ stop past bits _ Loop L.working.output
+  have Done : batchToomCorrectionDone w.products.trial.ambient a₂ (.trial (.product arithmetic))=true := by
+    simp only [batchToomCorrectionDone,batchToomFirstDone,T.trial.port,Option.isSome_some]
+  obtain ⟨n,N,Exec⟩ := T.physical
+  obtain ⟨j,J,Enter⟩ := toomChargedRoute (reciprocalBatchToomProductsTick hk H w.products)
+    (reciprocalBatchToomCorrectionTick hk H w) (batchToomCorrectionDone w.products.trial.ambient a₂)
+    ReciprocalBatchToomCorrectionState.products batchToomCorrectionEnter (batchToomCorrectionIdle hk H w)
+    (by intro a F; simp only [reciprocalBatchToomCorrectionTick,F,Bool.false_eq_true,ite_false])
+    (by intro a F; simp only [reciprocalBatchToomCorrectionTick,F,ite_true]) Exec Done
+  have Head : ChargedSegment (reciprocalBatchToomCorrectionTick hk H w) (.products (.first (.product start)))
+      (.correction (.loop (.rewindCount .rewindStart s))) []
+      (reciprocalBatchToomProductsBudget k wideIn.length recip.length m ruler.length (m*ruler.length) div.length+1) :=
+    ⟨j,J.trans (Nat.add_le_add_right N 1),Enter⟩
+  have Tail : ChargedSegment (reciprocalBatchToomCorrectionTick hk H w) (.correction (.loop (.rewindCount .rewindStart s)))
+      (.correction (.ready out)) bits ((m+3)+(m*(16*ruler.length+26)+1)+past.length+bits.length+4) := by
+    obtain ⟨l,B,L⟩ := Egress
+    exact ⟨l,B,by rw [batchToomCorrectionLift,L]⟩
+  refine ⟨ready,stop,out,T,C,L,E,?_,?_⟩
+  · simpa only [reciprocalBatchToomCorrectionBudget,List.nil_append] using Head.join Tail
+  · intro j A B
+    exact (E.other j (B 9)).trans ((L.other j A B).trans (C.other j A))
 
 end PrimeFieldTapeLedger.ReducedAddTape
