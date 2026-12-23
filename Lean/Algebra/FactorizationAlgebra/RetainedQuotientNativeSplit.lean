@@ -136,9 +136,15 @@ theorem callFactorFreeQuotientNative_selected_labels
     (marked_selected_gcd_map p h a₀ _ (hread j).1).trans
       (selectPreparedMaskGcd_sound (hm.map φ) M j g hSel).1.symm
   have hProper := selectPreparedMaskGcd_proper (hm.map φ) M j g hSel
-  obtain ⟨g₁,hP,hg₁,hc⟩ := split_native_proper_pair_descends p h hm hs g (HF /ₘ g) hProper
-  have he : g₁ = g₀ := Polynomial.map_injective φ (φ).injective (hg₁.trans hg.symm)
-  subst g₁
+  have hm₀ : g₀.Monic := monic_of_injective (φ).injective (hg.symm ▸ hProper.leftMonic)
+  have hc : (h /ₘ g₀).map φ = HF /ₘ g := by rw [map_divByMonic _ hm₀,hg]
+  have hP : ProperSplit h g₀ (h /ₘ g₀) := by
+    refine properSplit_of_degree_test hm hm₀ ?_ ?_ ?_
+    · apply Polynomial.map_injective φ (φ).injective
+      rw [Polynomial.map_mul,hg,hc]
+      exact hProper.factorization
+    · simpa only [← hg,natDegree_map] using hProper.leftPositive
+    · simpa only [← hg,natDegree_map] using hProper.leftStrict
   refine ⟨hg,hc,?_,hP,?_⟩
   · rw [callFactorFreeQuotientNative,hS]
     simp only [Option.map_some,Option.bind_some,finishPreparedScalarS2]
