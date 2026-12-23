@@ -359,4 +359,145 @@ theorem mountedReciprocalBatchToomFirst {k : Nat} {Lane : Type} [DecidableEq Lan
   exact ⟨out,done,M,Port,Admit,F,by simpa only [List.nil_append] using Admit.join Pass,
     fun j A N B => (F.other j N B).trans (M.other j A)⟩
 
+/-- Both calls share the real loan pairs. The divisor and trial
+destination are parked during the first call; no first-call owner
+may overwrite them. The real high-pass output is already the
+second call's compact quotient by its existing wiring contract. -/
+structure ReciprocalBatchToomProductWires {k : Nat} {Lane : Type}
+    (b : Fin 3 ↪ Lane) (count : Lane) (a₁ a₂ : ToomRoleLayout k) where
+  first : ReciprocalBatchToomFirstWires b count a₁
+  trial : ReciprocalBatchToomTrialWires b count a₂
+  divisorApart : ∀ i, trial.old.wire 1≠first.ambient.wire i
+  trialApart : ∀ i, trial.old.wire 2≠first.ambient.wire i
+  sharedLoans : ∀ j, ∃ i, trial.ambient.wire (a₂ (.inr j))=first.ambient.wire (a₁ (.inr i))
+
+inductive ReciprocalBatchToomProductState (k : Nat) (Lane : Type) where
+  | first (s : ReciprocalBatchToomFirstState k Lane)
+  | trial (s : ReciprocalBatchToomTrialState k Lane)
+
+/-- The marked high pass ends on its real blank-count gate. One
+stationary tick hands that literal returned board to the existing
+rewind/trial controller, without consuming another mark or
+copying any tape or continuation. -/
+def reciprocalBatchToomProductsTick {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (hk : 0<k) (H : 1<k) {b : Fin 3 ↪ Lane} {count : Lane} {a₁ a₂ : ToomRoleLayout k}
+    (w : ReciprocalBatchToomProductWires b count a₁ a₂) :
+    ReciprocalBatchToomProductState k Lane → ReciprocalBatchToomProductState k Lane × List Bool
+  | .first (.high ⟨.done,s⟩) => (.trial (.prepare (.highDone ⟨.done,s⟩)),[])
+  | .first s =>
+    let t := reciprocalBatchToomFirstTick hk H w.first s
+    (.first t.1,t.2)
+  | .trial s =>
+    let t := reciprocalBatchToomTrialTick hk H w.trial s
+    (.trial t.1,t.2)
+
+private def batchToomProductsFirstDone {k : Nat} {Lane : Type} :
+    ReciprocalBatchToomFirstState k Lane → Bool
+  | .high ⟨.done,_⟩ => true
+  | _ => false
+
+private def batchToomProductsTrialEnter {k : Nat} {Lane : Type} :
+    ReciprocalBatchToomFirstState k Lane → ReciprocalBatchToomProductState k Lane
+  | .high ⟨.done,s⟩ => .trial (.prepare (.highDone ⟨.done,s⟩))
+  | s => .first s
+
+private theorem batchToomProductsTrialLift {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (hk : 0<k) (H : 1<k) {b : Fin 3 ↪ Lane} {count : Lane} {a₁ a₂ : ToomRoleLayout k}
+    (w : ReciprocalBatchToomProductWires b count a₁ a₂) (n : Nat) (s : ReciprocalBatchToomTrialState k Lane) :
+    execute (reciprocalBatchToomProductsTick hk H w) n (.trial s)=
+      let v := execute (reciprocalBatchToomTrialTick hk H w.trial) n s
+      (.trial v.1,v.2) := by
+  induction n generalizing s with
+  | zero => rfl
+  | succ n ih => simp only [execute.eq_2,reciprocalBatchToomProductsTick,ih]
+
+/-- The two original root calls, the marked pass and compact rewind,
+and the two actual stationary transfers, each charged once. -/
+def reciprocalBatchToomProductsBudget (k X Y m w q p : Nat) : Nat :=
+  (toomFullAmbientRootPhysicalBudget k X Y+1+(m*(6*w+9)+1))+1+
+    (q+4+toomFullAmbientRootPhysicalBudget k q p)
+
+structure ReciprocalBatchToomProductsReceipt {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (hk : 0<k) (H : 1<k) {b : Fin 3 ↪ Lane} {count : Lane} {a₁ a₂ : ToomRoleLayout k}
+    (w : ReciprocalBatchToomProductWires b count a₁ a₂) (m : Nat) (xs ys ruler divisor : List Bool)
+    (start firstOut : ToomAmbientRootState k Lane) (highOut : ReciprocalHighSlotBoard k Lane)
+    (trialIn out : ToomAmbientRootState k Lane) : Prop where
+  first : ReciprocalBatchToomFirstReceipt hk H w.first m xs ys ruler [] [] start firstOut highOut
+  trial : let q := reciprocalHighBlocks ruler.length m (flatBaseMixedProduct xs ys)
+    ReciprocalBatchToomTrialReceipt hk H w.trial highOut trialIn out q divisor
+      (toomFullAmbientRootPhysicalBudget k q.length divisor.length)
+  physical : ChargedSegment (reciprocalBatchToomProductsTick hk H w) (.first (.product start)) (.trial (.product out)) []
+    (reciprocalBatchToomProductsBudget k xs.length ys.length m ruler.length (m*ruler.length) divisor.length)
+  other : ∀ j, (∀ i, j≠w.first.ambient.wire i) → (∀ i, j≠w.trial.ambient.wire i) →
+    j≠count → (∀ i, j≠b i) → out.bank j=start.bank j
+
+set_option maxHeartbeats 1500000 in
+/-- Actual resident reciprocal products and compact high-half pass on
+one original board. Both multiplication legs use the same common
+physical Toom machine and its true terminal product observer. The
+first call actually releases the shared loans used by the second;
+the original raw high-source and already consumed count remain
+at their cursors through the second call. -/
+theorem mountedReciprocalBatchToomProducts {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (hk : 0<k) (H : 1<k) {b : Fin 3 ↪ Lane} {count : Lane} {a₁ a₂ : ToomRoleLayout k}
+    (w : ReciprocalBatchToomProductWires b count a₁ a₂) (m : Nat)
+    {start : ToomAmbientRootState k Lane} {xs ys ruler divisor : List Bool}
+    (I : ToomAmbientRootInput w.first.ambient start xs ys) (Layout : start.layout=a₁)
+    (Fit : ys.length≤xs.length) (TrialFit : divisor.length≤m*ruler.length)
+    (R : WordBitView (start.bank (b 1)) ⟨[],ruler⟩)
+    (Q : WordBitView (start.bank (b 2)) ⟨[],[]⟩)
+    (C : WordBitView (start.bank count) ⟨[],List.replicate m true⟩)
+    (P : WordBitView (start.bank (w.trial.old.wire 1)) ⟨[],divisor⟩)
+    (O : WordBitView (start.bank (w.trial.old.wire 2)) ⟨[],[]⟩) :
+    ∃ firstOut highOut trialIn out, ReciprocalBatchToomProductsReceipt hk H w m xs ys ruler divisor
+      start firstOut highOut trialIn out := by
+  obtain ⟨firstOut,highOut,F⟩ := mountedReciprocalBatchToomFirst hk H w.first m I Layout Fit R Q C
+  have P₁ : WordBitView (firstOut.bank (w.trial.old.wire 1)) ⟨[],divisor⟩ :=
+    (F.root.other _ w.divisorApart).symm ▸ P
+  have O₁ : WordBitView (firstOut.bank (w.trial.old.wire 2)) ⟨[],[]⟩ :=
+    (F.root.other _ w.trialApart).symm ▸ O
+  have Loans (j : Fin (toomRoleLoanCount k)) : WordBitView
+      ((reciprocalBatchToomFirstHighStart firstOut).bank (w.trial.ambient.wire (a₂ (.inr j)))) ⟨[],[]⟩ := by
+    obtain ⟨i,E⟩ := w.sharedLoans j
+    change WordBitView (firstOut.bank (w.trial.ambient.wire (a₂ (.inr j)))) ⟨[],[]⟩
+    have Clean := F.root.loans i
+    rw [Layout] at Clean
+    rw [E]
+    exact Clean
+  have QLength := reciprocalHighBlocks_length ruler.length m (flatBaseMixedProduct xs ys)
+  obtain ⟨trialIn,out,T⟩ := mountedReciprocalBatchToomTrialMetered hk H w.trial F.high divisor P₁ O₁
+    Loans F.root.stack F.root.depth (by rw [QLength]; exact TrialFit)
+  obtain ⟨n,N,First⟩ := F.physical
+  obtain ⟨j,J,Enter⟩ := toomChargedRoute (reciprocalBatchToomFirstTick hk H w.first)
+    (reciprocalBatchToomProductsTick hk H w) batchToomProductsFirstDone
+    ReciprocalBatchToomProductState.first batchToomProductsTrialEnter
+    (by intro s E; cases s with
+        | product _ => contradiction
+        | high s => cases s with
+          | mk phase board => cases phase <;> first | contradiction | rfl)
+    (by intro s E; cases s with
+        | product _ => rfl
+        | high s => cases s with
+          | mk phase board => cases phase <;> first | contradiction | rfl)
+    (by intro s E; cases s with
+        | product _ => contradiction
+        | high s => cases s with
+          | mk phase board => cases phase <;> first | contradiction | rfl)
+    First rfl
+  have Head : ChargedSegment (reciprocalBatchToomProductsTick hk H w) (.first (.product start))
+      (.trial (.prepare (.highDone ⟨.done,highOut⟩))) []
+      ((toomFullAmbientRootPhysicalBudget k xs.length ys.length+1+(m*(6*ruler.length+9)+1))+1) :=
+    ⟨j,by omega,Enter⟩
+  have Tail : ChargedSegment (reciprocalBatchToomProductsTick hk H w) (.trial (.prepare (.highDone ⟨.done,highOut⟩)))
+      (.trial (.product out)) []
+      ((reciprocalHighBlocks ruler.length m (flatBaseMixedProduct xs ys)).length+4+
+        toomFullAmbientRootPhysicalBudget k (reciprocalHighBlocks ruler.length m (flatBaseMixedProduct xs ys)).length divisor.length) := by
+    obtain ⟨l,L,E⟩ := T.physical
+    exact ⟨l,L,by rw [batchToomProductsTrialLift,E]⟩
+  have Whole : ChargedSegment (reciprocalBatchToomProductsTick hk H w) (.first (.product start)) (.trial (.product out)) []
+      (reciprocalBatchToomProductsBudget k xs.length ys.length m ruler.length (m*ruler.length) divisor.length) := by
+    rw [QLength] at Tail
+    simpa only [reciprocalBatchToomProductsBudget,List.nil_append] using Head.join Tail
+  exact ⟨firstOut,highOut,trialIn,out,F,T,Whole,fun j A B N C => (T.other j B).trans (F.other j A N C)⟩
+
 end PrimeFieldTapeLedger.ReducedAddTape

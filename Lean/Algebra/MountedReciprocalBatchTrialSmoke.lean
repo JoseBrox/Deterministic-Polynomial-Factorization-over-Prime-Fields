@@ -320,6 +320,13 @@ private def firstToomWires : ReciprocalBatchToomFirstWires high' count' trialLay
 private def firstToomInitial : ToomAmbientRootState 2 TrialLane :=
   ⟨.enter,trialLayout,toomTrialInitial.bank,toomTrialInitial.stack,toomTrialInitial.depth⟩
 
+private theorem firstToomInput : ToomAmbientRootInput firstAmbient firstToomInitial wdata mu := by
+  refine ⟨rfl,wordBitMount_view _,wordBitMount_view _,wordBitMount_view _,?_,
+    continuationBitMount_view _ _,continuationBitMount_view _ _⟩
+  intro j
+  change WordBitView (firstToomInitial.bank (.inr j)) ⟨[],[]⟩
+  exact wordBitMount_view _
+
 set_option maxRecDepth 16000 in
 set_option maxHeartbeats 1600000 in
 /-- Genuine original F7 first call: the common root consumes the
@@ -341,13 +348,7 @@ theorem actual_f7_mounted_toom_first :
       WordBitView (done.bank count') ⟨[true,true,true],[]⟩ ∧ represented id quotient=17029 ∧
       done.bank (literalLane 11)=firstToomInitial.bank (literalLane 11) := by
   intro hk H
-  have I : ToomAmbientRootInput firstAmbient firstToomInitial wdata mu := by
-    refine ⟨rfl,wordBitMount_view _,wordBitMount_view _,wordBitMount_view _,?_,
-      continuationBitMount_view _ _,continuationBitMount_view _ _⟩
-    intro j
-    change WordBitView (firstToomInitial.bank (.inr j)) ⟨[],[]⟩
-    exact wordBitMount_view _
-  obtain ⟨out,done,F⟩ := mountedReciprocalBatchToomFirst hk H firstToomWires 3 I rfl (by decide)
+  obtain ⟨out,done,F⟩ := mountedReciprocalBatchToomFirst hk H firstToomWires 3 firstToomInput rfl (by decide)
     (wordBitMount_view ⟨[],ruler⟩) (wordBitMount_view ⟨[],[]⟩)
     (wordBitMount_view ⟨[],[true,true,true]⟩)
   have Word : flatBaseMixedProduct wdata mu=wide := by decide
@@ -367,5 +368,76 @@ theorem actual_f7_mounted_toom_first :
       (by decide) (by intro i; fin_cases i <;> decide)
   exact ⟨out,done,F,Phase,Word ▸ F.root.product,by decide,Compact,Source,Source.current false,Source.current true,
     F.high.countDone,by decide,Keep⟩
+
+private def productToomWires : ReciprocalBatchToomProductWires high' count' trialLayout trialLayout := by
+  refine ⟨firstToomWires,trialToomWires,?_,?_,?_⟩
+  · intro i
+    cases i with
+    | inl i => fin_cases i <;> decide
+    | inr i => intro E; cases E
+  · intro i
+    cases i with
+    | inl i => fin_cases i <;> decide
+    | inr i => intro E; cases E
+  · intro j
+    exact ⟨j,rfl⟩
+
+set_option maxRecDepth 16000 in
+set_option maxHeartbeats 1700000 in
+/-- The genuine F7 mounted input executes both above-cutoff Toom
+roots and exactly the original three marked high halves on one
+bank. The second returned trial is physically readable without
+altering the first product's seven occupied high zeros, restored
+ruler/count or the original raw compact convolution. -/
+theorem actual_f7_mounted_toom_products :
+    let hk : 0<2 := by decide
+    let H : 1<2 := by decide
+    ∃ (firstOut : ToomAmbientRootState 2 TrialLane) (highOut : ReciprocalHighSlotBoard 2 TrialLane)
+      (inlet out : ToomAmbientRootState 2 TrialLane),
+      ReciprocalBatchToomProductsReceipt hk H productToomWires 3 wdata mu ruler divisor
+        firstToomInitial firstOut highOut inlet out ∧
+      firstOut.phase=.egress (.probe (.retained none)) ∧ out.phase=.egress (.probe (.retained none)) ∧
+      WordBitView (firstOut.bank (high' 0)) ⟨[],wide⟩ ∧ represented id wide=48330769032 ∧
+      WordBitView (out.bank (high' 2)) ⟨[],quotient⟩ ∧ represented id quotient=17029 ∧
+      toomFullAmbientRootOutput trialAmbient trialLayout out=some (out.bank (second' 2)) ∧
+      WordBitView (out.bank (second' 2)) ⟨[],trial⟩ ∧ represented id trial=119203 ∧
+      WordBitView (out.bank (high' 0)) ⟨(wide.take 42).reverse,List.replicate 7 false⟩ ∧
+      (out.bank (high' 0) false).current=true ∧ (out.bank (high' 0) true).current=false ∧
+      WordBitView (out.bank count') ⟨[true,true,true],[]⟩ ∧
+      out.bank (literalLane 11)=firstToomInitial.bank (literalLane 11) := by
+  intro hk H
+  obtain ⟨firstOut,highOut,inlet,out,F⟩ := mountedReciprocalBatchToomProducts hk H productToomWires 3
+    firstToomInput rfl (by decide) (by decide : divisor.length≤3*ruler.length)
+    (wordBitMount_view ⟨[],ruler⟩) (wordBitMount_view ⟨[],[]⟩)
+    (wordBitMount_view ⟨[],[true,true,true]⟩) (wordBitMount_view ⟨[],divisor⟩) (wordBitMount_view ⟨[],[]⟩)
+  have Word : flatBaseMixedProduct wdata mu=wide := by decide
+  have Q : reciprocalHighBlocks ruler.length 3 wide=quotient := by decide
+  have TrialWord : flatBaseMixedProduct quotient divisor=trial := by decide
+  have Tail : wide.drop 42=List.replicate 7 false := by decide
+  have FirstPhase := F.first.root.phase
+  rw [ite_eq_right (by decide : ¬ wdata.length≤toomRecursiveCutoff 2)] at FirstPhase
+  have TrialPhase := F.trial.phase
+  rw [Word,Q,ite_eq_right (by decide : ¬ quotient.length≤toomRecursiveCutoff 2)] at TrialPhase
+  have Compact := F.trial.quotient
+  rw [Word,Q] at Compact
+  have Product := F.trial.trial
+  rw [Word,Q,TrialWord] at Product
+  have Source : WordBitView (out.bank (high' 0)) ⟨(wide.take 42).reverse,List.replicate 7 false⟩ := by
+    rw [F.trial.source]
+    have V := F.first.high.source
+    rw [Word] at V
+    change WordBitView (highOut.bank (high' 0)) ⟨(wide.take 42).reverse++[],wide.drop 42⟩ at V
+    simpa only [List.append_nil,Tail] using V
+  have Count : WordBitView (out.bank count') ⟨[true,true,true],[]⟩ := by
+    rw [F.trial.count]
+    exact F.first.high.countDone
+  have Keep : out.bank (literalLane 11)=firstToomInitial.bank (literalLane 11) := by
+    apply F.other
+    · intro i; cases i with | inl j => fin_cases j <;> decide | inr j => intro E; cases E
+    · intro i; cases i with | inl j => fin_cases j <;> decide | inr j => intro E; cases E
+    · decide
+    · intro i; fin_cases i <;> decide
+  exact ⟨firstOut,highOut,inlet,out,F,FirstPhase,TrialPhase,Word ▸ F.first.root.product,by decide,Compact,by decide,
+    F.trial.port,Product,by decide,Source,Source.current false,Source.current true,Count,Keep⟩
 
 end ReciprocalBatchTrialFixture
