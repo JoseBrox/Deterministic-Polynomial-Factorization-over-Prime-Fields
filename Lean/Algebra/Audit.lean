@@ -1,3 +1,4 @@
+import RetainedFirstPairJetsF7
 import RetainedIssuedNormClearF7
 import RetainedIssuedNormCheckF7
 import RetainedIssuedPowerPreflightF7
@@ -10049,3 +10050,30 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.IssuedNormClear.mountedReceive_accepted
 #print axioms PrimeFieldFactorization.RiemannRoch.IssuedNormClearF7.same_selected_receiver
 #print axioms PrimeFieldFactorization.RiemannRoch.IssuedNormClearF7.compact_shared_den
+
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairJets.freeze_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairJets.rowPreimage
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairJets.rowShift
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairJets.rowScalar
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairJets.rowLinear
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairJets.ops
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairJets.model
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairJets.model_outer
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairJets.model_inner
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairJets.model_scalar
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairJets.jetMul
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairJets.shared
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairJets.numerator
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairJets.numerator_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairJets.first_denominator
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairJets.selected
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairJets.slot
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairJets.slot_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairJets.mount
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairJets.second_degree
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairJets.mount_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairJetsF7.f_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairJetsF7.observe
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairJetsF7.diagonal_value
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairJetsF7.off_diagonal_value
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairJetsF7.accepted_zero
