@@ -2003,4 +2003,34 @@ theorem actual_ambient_59_by_7_geometric_recursive_child_step :
     Nat.mul_comm (toomFullAmbientChildBodyBaseCap 3+toomFullAmbientChildLevelCharge 3) 5] at M
   omega
 
+set_option maxHeartbeats 1300000 in
+/-- Exercise the full charged root API on the two original
+caller-mounted nonidentity inputs. The measured branch determines
+the actual terminal, not a supplied tag. Both results are on the
+original raw pair and both parked caller lanes survive. -/
+theorem actual_ambient_metered_root_both_outcomes :
+    let hk : 0<3 := by decide
+    let H : 1<3 := by decide
+    let l := canonicalBits 5 19
+    let r := canonicalBits 3 5
+    ∃ short wide,
+      ToomFullAmbientMeteredRoot hk H wires l r (seed l r) short ∧
+      ToomFullAmbientMeteredRoot hk H wires x y (seed x y) wide ∧
+      short.phase=.baseDepth (.retained none) ∧ wide.phase=.egress (.probe (.retained none)) ∧
+      WordBitView (short.bank (wires.wire (a (.inl 2)))) ⟨[],canonicalBits 8 95⟩ ∧
+      WordBitView (wide.bank (wires.wire (a (.inl 2)))) ⟨[],canonicalBits 66 19791303671862⟩ ∧
+      (∀ j, short.bank (.inl j)=(seed l r).bank (.inl j)) ∧
+      (∀ j, wide.bank (.inl j)=(seed x y).bank (.inl j)) := by
+  intro hk H l r
+  obtain ⟨short,S⟩ := mountedToomFullAmbientMeteredRoot hk H (seedInput l r) (by decide)
+  obtain ⟨wide,W⟩ := mountedToomFullAmbientMeteredRoot hk H (seedInput x y) (by decide)
+  have Small : flatBaseMixedProduct l r=canonicalBits 8 95 := rfl
+  have Mul : represented id x * represented id y=19791303671862 := by decide
+  have L : x.length=59 := canonicalBits_length _ _
+  have R : y.length=7 := canonicalBits_length _ _
+  have Product : flatBaseMixedProduct x y=canonicalBits 66 19791303671862 := by
+    rw [flatBaseMixedProduct,L,R,Mul]
+  exact ⟨short,wide,S,W,S.phase.trans rfl,W.phase.trans rfl,Small ▸ S.product,Product ▸ W.product,
+    fun j => S.other (.inl j) (fun _ A => by cases A),fun j => W.other (.inl j) (fun _ A => by cases A)⟩
+
 end ToomAmbientRootEntryFixture

@@ -4705,18 +4705,32 @@ structure ToomFullAmbientNonleafRoot {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k
     (refTicks+3+toomFullAmbientRootFinishRefBudget start.layout q w x y)
   other : ∀ j, (∀ i, j≠b.wire i) → out.bank j=start.bank j
 
-set_option maxHeartbeats 1500000 in
-/-- Run the original fixed common controller from genuinely mounted
-above-cutoff root inputs. The measured left width certifies that
-the shorter right operand fits the real ruler. Every site is issued
-by the original controller; the width induction supplies proofs of
-those runs. The product is returned on the original raw output
-pair without an additional copy or a host remount. -/
-theorem mountedToomFullAmbientNonleafRoot {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+/-- Above-cutoff root arithmetic and cleanup after readback. The
+root needs no caller frame, but does take its two real empty-depth
+probe ticks. The reclaim bound is for its own rewound live bank. -/
+def toomFullAmbientRootBackendEnvelope (k w X Y : Nat) : Nat :=
+  flatPortRootBackendBudget k w (2*toomPointWidth w k) (flatFanIngressAnchor k w)
+    (X+Y) (2*toomAmbientShallowCap k w X Y+2)
+
+/-- The physical above-cutoff call from originally mounted inputs.
+The root itself supplies the actual inner footprint used by each
+child; the three readback admission ticks are added just once. -/
+def toomFullAmbientNonleafRootPhysicalBudget (k w X Y : Nat) : Nat :=
+  (toomFullAmbientRootPrepareBudget k w X Y+
+    (toomPointCount k*toomFullAmbientChildPhysicalBudget k (toomPointWidth w k) (toomAmbientShallowCap k w X Y)+3))+
+    toomFullAmbientRootBackendEnvelope k w X Y
+
+set_option maxHeartbeats 1600000 in
+/-- The same actual above-cutoff root with its full physical
+launch-to-terminal envelope. Descendants, reclaim and the returned
+packet are all from the one measured board. -/
+theorem mountedToomFullAmbientNonleafRootBounded {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
     {b : ToomAmbientWires k Lane} {start : ToomAmbientRootState k Lane} {x y : List Bool}
     (I : ToomAmbientRootInput b start x y) (Wide : toomRecursiveCutoff k<x.length) (Right : y.length≤x.length) :
     ∃ w atZero entry out q childTicks refTicks,
-      ToomFullAmbientNonleafRoot hk H b x y w start atZero entry out q childTicks refTicks := by
+      ToomFullAmbientNonleafRoot hk H b x y w start atZero entry out q childTicks refTicks ∧
+      ChargedSegment (toomFullAmbientTick hk H b) start out []
+        (toomFullAmbientNonleafRootPhysicalBudget k w x.length y.length) := by
   obtain ⟨w,fan,F,_⟩ := mountedToomAmbientRootFanIngress hk I Wide
   obtain ⟨layer,site,L,S,FanSites⟩ := mountedToomAmbientRootFanAndFirstSite hk I F (Right.trans F.lo)
   obtain ⟨first,Q⟩ := mountedToomAmbientRootFirstLimbSites hk L S
@@ -4729,8 +4743,8 @@ theorem mountedToomFullAmbientNonleafRoot {k : Nat} {Lane : Type} (hk : 0<k) (H 
   have ReadyLayout : ready.layout=start.layout :=
     (congrArg FlatOperandBitState.layout B.board).trans (B.loop.layout.trans FirstLayout)
   obtain ⟨atZero,board,A⟩ := mountedToomFullAmbientActivation hk H h [] Frame Q B rfl Wide F.hi
-  obtain ⟨terminal,q,done,c,r,C⟩ := mountedToomFullAmbientSuffix (bank:=()) hk H
-    0 (toomPointCount k) width cap (by simp) A.chooser A.owned A.footprint A.productFits
+  obtain ⟨terminal,q,done,c,r,C,ChildCap⟩ := mountedToomFullAmbientSuffixBounded (bank:=()) hk H
+    0 (toomPointCount k) width cap (toomFullAmbientChildPhysicalBudget k width cap) (by simp) A.chooser A.owned A.footprint A.productFits
     (fun j _ _ => A.operands j) (by
       intro j q mid parent _ _ At Owned Live LX RY Blank
       have X : (flatRoutedChildSource ready.layout j q).length=width := by
@@ -4739,7 +4753,7 @@ theorem mountedToomFullAmbientNonleafRoot {k : Nat} {Lane : Type} (hk : 0<k) (H 
         simpa only [flatRoutedChildHold,toomAmbientBaseRawAt] using RY
       have Z : (flatRoutedChildHold () ready.layout j q h.stack).product=⟨[],[]⟩ := by
         simpa only [flatRoutedChildHold,toomAmbientBaseRawAt] using Blank
-      exact mountedToomFullAmbientChildStep hk H width At Owned Live X Y Z)
+      exact mountedToomFullAmbientChildStepBounded hk H width At Owned Live X Y Z)
   have Args : FlatFreshReadbackArgs ready.layout q w x y :=
     flatFreshReadbackArgs hk h ready.layout q w x y A.fits A.fitsRight A.blank
       (fun j N => C.stable j (fun u _ _ => N u))
@@ -4767,12 +4781,49 @@ theorem mountedToomFullAmbientNonleafRoot {k : Nat} {Lane : Type} (hk : 0<k) (H 
       (flatBasePrefixCount k 0 (Nat.zero_le _)))
     (flatBaseReadbackChooseRef () [] ready.layout q []) [] (r+3) at Ref
   rw [Ref₀,ReadyLayout] at Ref
-  refine ⟨w,atZero,entry,out,q,c,r,⟨⟨F.lo,F.hi⟩,Prep,FromChooser,Finish,?_,?_,?_⟩⟩
-  · simpa only [List.nil_append] using (Prep.join FromChooser).join Finish.physical
+  have Whole : ChargedSegment (toomFullAmbientTick hk H b) start out []
+      ((toomFullAmbientRootPrepareBudget k w x.length y.length+(c+3))+
+        toomFullAmbientRootFinishBudget start.layout q w x y) := by
+    simpa only [List.nil_append] using (Prep.join FromChooser).join Finish.physical
+  refine ⟨w,atZero,entry,out,q,c,r,⟨⟨F.lo,F.hi⟩,Prep,FromChooser,Finish,Whole,?_,?_⟩,?_⟩
   · simpa only [List.nil_append] using Ref.join Finish.reference
   · intro j N
     exact (Finish.other j N).trans ((Same j N).trans ((A.other j N).trans
       ((B.other j N).trans ((Q.other j N).trans ((S.other j N).trans ((L.other j N).trans (F.other j N)))))))
+  · let ruler := (flatFreshNestedExtent x y).rest
+    have Len : ruler.length=x.length+y.length := List.length_replicate ..
+    have Room : ruler.length≤cap := by rw [Len]; unfold cap toomAmbientShallowCap; omega
+    have Reclaim := toomFullAmbientReclaimBound ready.layout q ruler C.owned.rewound C.footprint Room
+    rw [ReadyLayout] at Reclaim
+    have Backend : toomFullAmbientRootFinishBudget start.layout q w x y≤
+        toomFullAmbientRootBackendEnvelope k w x.length y.length := by
+      unfold toomFullAmbientRootFinishBudget toomFullAmbientRootBackendEnvelope
+      dsimp only
+      change flatPortRootBackendBudget k w (2*toomPointWidth w k)
+        (flatFanIngressAnchor k w) ruler.length (flatActiveReclaimCap start.layout q ruler)≤_
+      rw [Len]
+      unfold flatPortRootBackendBudget flatPortBackendPrefixBudget
+      exact Nat.add_le_add_right (Nat.add_le_add_left (by unfold cap at Reclaim; omega) _) _
+    obtain ⟨clock,Bound,Exec⟩ := Whole
+    refine ⟨clock,?_,Exec⟩
+    unfold toomFullAmbientNonleafRootPhysicalBudget
+    dsimp only [width,cap] at ChildCap
+    omega
+
+set_option maxHeartbeats 1500000 in
+/-- Run the original fixed common controller from genuinely mounted
+above-cutoff root inputs. The measured left width certifies that
+the shorter right operand fits the real ruler. Every site is issued
+by the original controller; the width induction supplies proofs of
+those runs. The product is returned on the original raw output
+pair without an additional copy or a host remount. -/
+theorem mountedToomFullAmbientNonleafRoot {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    {b : ToomAmbientWires k Lane} {start : ToomAmbientRootState k Lane} {x y : List Bool}
+    (I : ToomAmbientRootInput b start x y) (Wide : toomRecursiveCutoff k<x.length) (Right : y.length≤x.length) :
+    ∃ w atZero entry out q childTicks refTicks,
+      ToomFullAmbientNonleafRoot hk H b x y w start atZero entry out q childTicks refTicks := by
+  obtain ⟨w,atZero,entry,out,q,c,r,T,_⟩ := mountedToomFullAmbientNonleafRootBounded hk H I Wide Right
+  exact ⟨w,atZero,entry,out,q,c,r,T⟩
 
 /-- Inspect the original root-owned product pair only at one of
 the two actual empty-frame terminal phases. This is observation of
@@ -5096,5 +5147,124 @@ theorem toomFullAmbientChildPhysicalBudget_rpow {k : Nat} (K : 2≤k) (N parentC
   unfold toomFullAmbientChildPhysicalBudget
   rw [Nat.cast_add]
   exact add_le_add (le_refl _) (toomFullAmbientChildBodyBudget_rpow K N)
+
+/-- Both genuine root arms, selected by the originally scanned
+occupied left width. The longer operand is on the left. -/
+def toomFullAmbientRootPhysicalBudget (k X Y : Nat) : Nat :=
+  if X≤toomRecursiveCutoff k then toomFullAmbientBaseRootBudget k X Y
+  else toomFullAmbientNonleafRootPhysicalBudget k (toomRecursiveLimbWidth k X) X Y
+
+structure ToomFullAmbientMeteredRoot {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    (b : ToomAmbientWires k Lane) (x y : List Bool) (start out : ToomAmbientRootState k Lane) : Prop where
+  phase : out.phase=(if x.length≤toomRecursiveCutoff k then .baseDepth (.retained none)
+    else .egress (.probe (.retained none)))
+  physical : ChargedSegment (toomFullAmbientTick hk H b) start out []
+    (toomFullAmbientRootPhysicalBudget k x.length y.length)
+  port : toomFullAmbientRootOutput b start.layout out=some (out.bank (b.wire (start.layout (.inl 2))))
+  left : WordBitView (out.bank (b.wire (start.layout (.inl 0)))) ⟨[],x⟩
+  right : WordBitView (out.bank (b.wire (start.layout (.inl 1)))) ⟨[],y⟩
+  product : WordBitView (out.bank (b.wire (start.layout (.inl 2)))) ⟨[],flatBaseMixedProduct x y⟩
+  loans : ∀ j, WordBitView (out.bank (b.wire (start.layout (.inr j)))) ⟨[],[]⟩
+  stack : ContinuationBitView (toomContinuationCodec k) out.stack []
+  depth : ContinuationBitView toomDepthBitCodec out.depth []
+  other : ∀ j, (∀ i, j≠b.wire i) → out.bank j=start.bank j
+
+/-- One complete charged root on the original raw pairs, for either
+measured cutoff outcome. The result remains on the original pair
+and the only external observation is the true terminal observer. -/
+theorem mountedToomFullAmbientMeteredRoot {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    {b : ToomAmbientWires k Lane} {start : ToomAmbientRootState k Lane} {x y : List Bool}
+    (I : ToomAmbientRootInput b start x y) (Right : y.length≤x.length) :
+    ∃ out, ToomFullAmbientMeteredRoot hk H b x y start out := by
+  by_cases Small : x.length≤toomRecursiveCutoff k
+  · obtain ⟨out,B⟩ := mountedToomFullAmbientBaseRoot hk H I Small
+    exact ⟨out,by rw [ite_eq_left Small]; exact B.phase,
+      by simpa only [toomFullAmbientRootPhysicalBudget,ite_eq_left Small] using B.physical,
+      B.port,B.left,B.right,B.product,B.loans,B.stack,B.depth,B.other⟩
+  · obtain ⟨w,_,_,out,_,_,_,T,P⟩ := mountedToomFullAmbientNonleafRootBounded hk H I (Nat.lt_of_not_ge Small) Right
+    have Width := toomFullAmbientMeasuredLimbUnique hk T.measured.1 T.measured.2
+    exact ⟨out,by rw [ite_eq_right Small]; exact T.finish.phase,
+      by simpa only [toomFullAmbientRootPhysicalBudget,ite_eq_right Small,Width] using P,
+      T.finish.outputPort,T.finish.left,T.finish.right,T.finish.product,T.finish.loans,
+      T.finish.stack,T.finish.depth,T.other⟩
+
+private theorem toomFullAmbientBaseMixedMonotone {X Y U V : Nat} (A : X≤U) (B : Y≤V) :
+    flatBaseMixedPhysicalBudget X Y≤flatBaseMixedPhysicalBudget U V := by
+  have Row : flatBaseMixedRowBudget (X+Y) Y≤flatBaseMixedRowBudget (U+V) V := by
+    unfold flatBaseMixedRowBudget
+    omega
+  have Rows := Nat.mul_le_mul B Row
+  have Wipe : flatBaseMixedWipeCap (X+Y)≤flatBaseMixedWipeCap (U+V) := by
+    unfold flatBaseMixedWipeCap
+    exact max_le_max (by omega) (by omega)
+  unfold flatBaseMixedPhysicalBudget flatBaseMixedSeedBudget
+  dsimp only
+  omega
+
+set_option maxHeartbeats 1300000 in
+/-- Root versus body accounting, not an identification of clocks:
+the raw root measures cutoff without a saved-parent push, so
+the difference is only the bounded initial scan and the genuine
+empty-depth completion. Shorter right words never enlarge an
+operand, frame, ruler, or reclaim charge. -/
+theorem toomFullAmbientRootPhysicalBudget_le_body {k X Y : Nat} (K : 2≤k) (Fit : Y≤X) :
+    toomFullAmbientRootPhysicalBudget k X Y≤
+      toomFullAmbientChildBodyBudget k X+4*min X (toomRecursiveCutoff k)+8 := by
+  by_cases Small : X≤toomRecursiveCutoff k
+  · rw [toomFullAmbientRootPhysicalBudget,ite_eq_left Small,toomFullAmbientChildBodyBudget,
+      dite_eq_right (fun L => (Nat.not_lt_of_ge Small) L.2)]
+    have M := toomFullAmbientBaseMixedMonotone (le_rfl : X≤X) Fit
+    unfold toomFullAmbientBaseRootBudget
+    omega
+  · let w := toomRecursiveLimbWidth k X
+    let T := toomRecursiveCutoff k
+    have Inner : toomAmbientShallowCap k w X Y≤toomAmbientShallowCap k w X X := by
+      unfold toomAmbientShallowCap
+      omega
+    have Child : toomFullAmbientChildPhysicalBudget k (toomPointWidth w k)
+        (toomAmbientShallowCap k w X Y)≤
+      toomFullAmbientChildPhysicalBudget k (toomPointWidth w k) (toomAmbientShallowCap k w X X) := by
+      have A := Nat.mul_le_mul_left (8*toomRoleLoanCount k) Inner
+      unfold toomFullAmbientChildPhysicalBudget toomFullAmbientChildFrameBudget
+      omega
+    have Children := Nat.mul_le_mul_left (toomPointCount k) Child
+    have B : toomAmbientBilateralBudget k w X Y≤toomAmbientBilateralBudget k w X X := by
+      unfold toomAmbientBilateralBudget flatNodeOperandsPhysicalBudget flatNodeRightPhysicalBudget
+      omega
+    have Prepare : toomFullAmbientRootPrepareBudget k w X Y≤
+        (((toomAmbientChildWindowBudget k w X X+toomAmbientFirstLimbBudget k w)+
+          toomAmbientBilateralBudget k w X X)+3)+(4*min X T+6) := by
+      unfold toomFullAmbientRootPrepareBudget toomAmbientRootFanBudget toomAmbientChildWindowBudget flatOperandIngressBitBudget T
+      omega
+    have Backend : toomFullAmbientRootBackendEnvelope k w X Y≤
+        flatPortBackendPrefixBudget k w (2*toomPointWidth w k)
+          (flatFanIngressAnchor k w) (X+X) (2*toomAmbientShallowCap k w X X+2)+2 := by
+      unfold toomFullAmbientRootBackendEnvelope flatPortRootBackendBudget flatPortBackendPrefixBudget
+      omega
+    rw [toomFullAmbientRootPhysicalBudget,ite_eq_right Small,toomFullAmbientChildBodyBudget,
+      dite_eq_left ⟨K,Nat.lt_of_not_ge Small⟩]
+    change toomFullAmbientNonleafRootPhysicalBudget k w X Y ≤
+      toomPointCount k*toomFullAmbientChildPhysicalBudget k (toomPointWidth w k) (toomAmbientShallowCap k w X X)+
+        toomFullAmbientChildNodeLocalBudget k w X+4*min X T+8
+    unfold toomFullAmbientNonleafRootPhysicalBudget toomFullAmbientChildNodeLocalBudget
+    omega
+
+/-- The entire actual common physical root has the same fixed-arity
+power bound as its body plus bounded terminal/initial work. This
+is a bound on the proved physical controller, not an external
+bit-simulation or complete algorithm cost. -/
+theorem toomFullAmbientRootPhysicalBudget_rpow {k X Y : Nat} (K : 2≤k) (Fit : Y≤X) :
+    (toomFullAmbientRootPhysicalBudget k X Y : ℝ) ≤
+      ((toomFullAmbientChildBodyBaseCap k+toomFullAmbientChildLevelCharge k : ℕ) : ℝ)*(toomPointCount k : ℝ)*
+        (max 1 (X-toomRecursiveCutoff k) : ℕ)^(toomFullAmbientChildExponent k)+
+      ((4*toomRecursiveCutoff k+8 : ℕ) : ℝ) := by
+  have N := toomFullAmbientRootPhysicalBudget_le_body K Fit
+  have D : min X (toomRecursiveCutoff k)≤toomRecursiveCutoff k := min_le_right ..
+  have Fact : toomFullAmbientRootPhysicalBudget k X Y≤
+      toomFullAmbientChildBodyBudget k X+(4*toomRecursiveCutoff k+8) := by omega
+  have R : (toomFullAmbientRootPhysicalBudget k X Y : ℝ)≤
+      (toomFullAmbientChildBodyBudget k X : ℝ)+((4*toomRecursiveCutoff k+8 : ℕ) : ℝ) := by
+    exact_mod_cast Fact
+  exact R.trans (add_le_add (toomFullAmbientChildBodyBudget_rpow K X) (le_refl _))
 
 end PrimeFieldTapeLedger.ReducedAddTape
