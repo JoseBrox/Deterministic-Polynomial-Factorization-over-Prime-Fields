@@ -1,3 +1,4 @@
+import RetainedSealedMarkedOrdersF7
 import RetainedPrimaryPointwiseLiveF19
 import RetainedPrimaryAnchoredDriveF19
 import RetainedPrimaryWindowChartF19
@@ -9963,3 +9964,11 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPointwiseLive.native_of_individual
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPointwiseLiveF19.first_reference_aggregate
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPointwiseLiveF19.sealed_individual_aggregate
+
+#print axioms PrimeFieldFactorization.RiemannRoch.SealedMarkedOrders.Exact
+#print axioms PrimeFieldFactorization.RiemannRoch.SealedMarkedOrders.of_lift
+#print axioms PrimeFieldFactorization.RiemannRoch.SealedMarkedOrders.first
+#print axioms PrimeFieldFactorization.RiemannRoch.SealedMarkedOrders.reached
+#print axioms PrimeFieldFactorization.RiemannRoch.SealedMarkedOrders.indexed
+#print axioms PrimeFieldFactorization.RiemannRoch.SealedMarkedOrders.issue_from_orders
+#print axioms PrimeFieldFactorization.RiemannRoch.SealedMarkedOrdersF7.first_actual_mark_orders

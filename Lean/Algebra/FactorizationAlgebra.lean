@@ -450,3 +450,4 @@ public import FactorizationAlgebra.RetainedPrimaryAnchoredDrive
 public import FactorizationAlgebra.RetainedIssuedLocalNorm
 public import FactorizationAlgebra.RetainedPrimaryOwnerHistory
 public import FactorizationAlgebra.RetainedPrimaryPlateauHistory
+public import FactorizationAlgebra.RetainedSealedMarkedOrders
