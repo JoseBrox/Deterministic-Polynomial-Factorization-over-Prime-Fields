@@ -1,3 +1,4 @@
+import RetainedFirstPairAssemblyF5
 import RetainedFirstNativePhaseF5
 import RetainedFirstPairJetsF7
 import RetainedIssuedNormClearF7
@@ -10115,3 +10116,37 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.FirstNativePhaseF5.read
 #print axioms PrimeFieldFactorization.RiemannRoch.FirstNativePhaseF5.paired_values
 #print axioms PrimeFieldFactorization.RiemannRoch.FirstNativePhaseF5.actual_deck_and_values
+
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairAssembly.decode
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairAssembly.decode_coeff
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairAssembly.decode_degree
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairAssembly.decode_coeff_degree
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairAssembly.decode_injective
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairAssembly.decode_one
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairAssembly.eq_words
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairAssembly.decode_eval
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairAssembly.scalar_unique
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairAssembly.pair_unique
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairAssembly.finiteWords
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairAssembly.finiteWords_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairAssembly.covers
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairAssembly.crt_read
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairAssembly.leadingOnly
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairAssembly.old_parts
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairAssembly.assemble
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairAssembly.run
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairAssembly.compatiblePolicy
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairAssembly.OldObservation
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairAssembly.old_inner_degree
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairAssembly.pair_slots
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairAssembly.finite_from_observed
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairAssembly.assemble_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairAssembly.run_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairAssemblyF5.product
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairAssemblyF5.hsep
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairAssemblyF5.hsplit
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairAssemblyF5.base_product
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairAssemblyF5.original
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairAssemblyF5.ctx
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairAssemblyF5.actual_first_ingress
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairAssemblyF5.actual_deck_ingress
