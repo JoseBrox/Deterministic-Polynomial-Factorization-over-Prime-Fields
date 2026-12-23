@@ -129,9 +129,63 @@ private theorem rootBackendDepthRun {k : Nat} (n : Nat) (s : ToomBaseSixParentBo
     dsimp only
     simp only [execute.eq_2,flatPortRootBackendTick,ih]
 
-def flatPortRootBackendBudget (k w width numerator ruler reclaim : Nat) : Nat :=
+/-- The arithmetic and loan reclamation are independent of whether
+the continuation carries a saved frame. The budget stops before the
+first physical depth probe. -/
+def flatPortBackendPrefixBudget (k w width numerator ruler reclaim : Nat) : Nat :=
   1+(toomPointCount k*toomPointCount k*(4*toomAccumulatorWidth (toomPointCount k) w width+6)+3+1)+
-    (8*numerator+4*ruler+16+1)+(2*reclaim+2+1)+2
+    (8*numerator+4*ruler+16+1)+(2*reclaim+2+1)
+
+def flatPortRootBackendBudget (k w width numerator ruler reclaim : Nat) : Nat :=
+  flatPortBackendPrefixBudget k w width numerator ruler reclaim+2
+
+structure FlatPortBackendPrefixReceipt {B : Type} {k : Nat} (hk : 0<k) (bank : B)
+    (marks : List Unit) (a : ToomRoleLayout k) (p : ToomPhysicalPorts k) (z : ToomRoleStack k)
+    (w width : Nat) (ruler : List Bool) (s seek first : ToomBaseSixParentBoard k)
+    (bit : Bool) (tail : List Bool) (out : FlatMountedNormalizeState k)
+    (done : ToomBaseSixParentBoard k) : Prop where
+  sweep : FlatFullReadbackReceipt hk bank marks a p z w width s seek first bit tail
+  normalize : ChargedSegment flatMountedNormalizeTick ⟨.seek,first⟩ out []
+    (8*(bit::tail).length+4*ruler.length+16)
+  quotient : FlatMountedNormalizeCompleted out a ruler (flatMountedNormalizeProduct a p)
+  reclaim : FlatActiveReclaimReceipt hk bank marks a p z ruler
+    (canonicalBits ruler.length (flatMountedNormalizeProduct a p))
+    (flatActiveReclaimCap a p ruler) out.board done
+  physical : ChargedSegment flatPortRootBackendTick (.entered ⟨.interpolate,s⟩)
+    (.probe .probe done) []
+    (flatPortBackendPrefixBudget k w width (bit::tail).length ruler.length (flatActiveReclaimCap a p ruler))
+  reference : ChargedSegment (toomFlatTick hk) (flatBaseReadbackChooseRef bank marks a p z)
+    (flatActiveReclaimReturnedRef bank marks a p z (canonicalBits ruler.length (flatMountedNormalizeProduct a p))) []
+    ((toomPointCount k*toomPointCount k*(2*toomAccumulatorWidth (toomPointCount k) w width+4)+3)+
+      (4*(bit::tail).length+2*ruler.length+8)+(flatActiveReclaimCap a p ruler+2))
+  stack : ContinuationBitView (toomContinuationCodec k) done.stack z
+  depth : ContinuationBitView toomDepthBitCodec done.depth marks
+  stackEq : done.stack=s.stack
+  depthEq : done.depth=s.depth
+
+set_option maxHeartbeats 1300000 in
+/-- Finish the original arithmetic on the already admitted physical
+sample bank and clear its loans. Neither the saved frame nor the
+unary depth is inspected, so the same run serves root and nonleaf. -/
+theorem mountedToomFlatPortBackendPrefix {B : Type} {k : Nat} {hk : 0<k} {bank : B} {marks : List Unit}
+    {a : ToomRoleLayout k} {p : ToomPhysicalPorts k} {z : ToomRoleStack k} {s : ToomBaseSixParentBoard k}
+    (Q : FlatBaseReadbackReceipt hk bank marks a p z s) (w width : Nat) (ruler : List Bool)
+    (Fit : FlatSignedSweepFit a p w width) (C : FlatFullReadbackChildren a p w) (Clean : FlatFullReadbackClean a p)
+    (Zero : p (flatSignedSweepAccumulator a)=⟨[],List.replicate (toomAccumulatorWidth (toomPointCount k) w width) false⟩)
+    (X : (p (a (.inl 0))).rest.length≤k*w) (Y : (p (a (.inl 1))).rest.length≤k*w)
+    (Ru : p (flatFullReadbackRuler a)=⟨[],ruler⟩)
+    (Width : ruler.length=(p (a (.inl 0))).rest.length+(p (a (.inl 1))).rest.length) :
+    ∃ seek first bit tail out done, FlatPortBackendPrefixReceipt hk bank marks a p z w width ruler s seek first bit tail out done := by
+  obtain ⟨seek,first,bit,tail,E⟩ := mountedToomFlatFullReadback Q w width Fit Clean Zero
+  obtain ⟨out,Run,Ref,Complete,Keep⟩ := mountedToomFlatNormalizeSameBoard E C Clean X Y ruler Ru Width
+  obtain ⟨done,_Enter,Ret,Stack,Depth⟩ := mountedToomFlatActiveReturnFromNormalize Q E Complete Keep
+  have Start : ChargedSegment flatPortRootBackendTick (.entered ⟨.interpolate,s⟩)
+      (.sweep (.interpolate (.choose 0 s))) [] 1 := ⟨1,by omega,rfl⟩
+  have P := ((Start.join (rootBackendSweepRun E.bitRun)).join
+    (rootBackendNormalizeRun Run Complete.ready)).join (rootBackendReclaimRun Ret.bitRun)
+  exact ⟨seek,first,bit,tail,out,done,⟨E,Run,Complete,Ret,P,(E.refRun.join Ref).join Ret.refRun,
+    Stack,Depth,Ret.stack.trans (Keep.stack.trans (E.firstStack.trans E.keep.stack)),
+    Ret.depth.trans (Keep.depth.trans (E.firstDepth.trans E.keep.depth))⟩⟩
 
 structure FlatPortRootBackendReceipt {B : Type} {k : Nat} (hk : 0<k) (bank : B)
     (a : ToomRoleLayout k) (p : ToomPhysicalPorts k) (w width : Nat) (ruler : List Bool)
@@ -172,12 +226,9 @@ theorem mountedToomFlatRootBackend {B : Type} {k : Nat} {hk : 0<k} {bank : B}
     (Ru : p (flatFullReadbackRuler a)=⟨[],ruler⟩)
     (Width : ruler.length=(p (a (.inl 0))).rest.length+(p (a (.inl 1))).rest.length) :
     ∃ seek first bit tail out done track, FlatPortRootBackendReceipt hk bank a p w width ruler s seek first bit tail out done track := by
-  obtain ⟨seek,first,bit,tail,E⟩ := mountedToomFlatFullReadback Q w width Fit Clean Zero
-  obtain ⟨out,Run,Ref,Complete,Keep⟩ := mountedToomFlatNormalizeSameBoard E C Clean X Y ruler Ru Width
-  obtain ⟨done,_Enter,Ret,Stack,Depth⟩ := mountedToomFlatActiveReturnFromNormalize Q E Complete Keep
-  obtain ⟨track,Probe,Closed,Blank,Output,Leave⟩ := mountedToomFlatRootEgress Ret Stack Depth
-  have Start : ChargedSegment flatPortRootBackendTick (.entered ⟨.interpolate,s⟩)
-      (.sweep (.interpolate (.choose 0 s))) [] 1 := ⟨1,by omega,rfl⟩
+  obtain ⟨seek,first,bit,tail,out,done,P⟩ :=
+    mountedToomFlatPortBackendPrefix Q w width ruler Fit C Clean Zero X Y Ru Width
+  obtain ⟨track,Probe,Closed,Blank,Output,Leave⟩ := mountedToomFlatRootEgress P.reclaim P.stack P.depth
   have Stop : ChargedSegment flatPortRootBackendTick (.probe .probe done)
       (.probe (.retained none) {done with depth:=track}) [] 2 := by
     refine ⟨2,by omega,?_⟩
@@ -185,10 +236,8 @@ theorem mountedToomFlatRootBackend {B : Type} {k : Nat} {hk : 0<k} {bank : B}
     dsimp only at H
     rw [Probe] at H
     exact H
-  have P := (((Start.join (rootBackendSweepRun E.bitRun)).join
-    (rootBackendNormalizeRun Run Complete.ready)).join (rootBackendReclaimRun Ret.bitRun)).join Stop
-  exact ⟨seek,first,bit,tail,out,done,track,⟨E,Run,Complete,Ret,P,(E.refRun.join Ref).join Ret.refRun,
-    Closed,Blank,Output,Leave⟩⟩
+  exact ⟨seek,first,bit,tail,out,done,track,⟨P.sweep,P.normalize,P.quotient,P.reclaim,
+    P.physical.join Stop,P.reference,Closed,Blank,Output,Leave⟩⟩
 
 /-- The actual completed port phase is the backend's original input.
 No new board, head, ruler or sample is introduced by this embedding. -/

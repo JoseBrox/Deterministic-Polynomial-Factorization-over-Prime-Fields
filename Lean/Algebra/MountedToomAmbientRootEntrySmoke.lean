@@ -750,4 +750,124 @@ theorem actual_ambient_59_by_7_grandchild_base_sibling :
     exact (T.other (.inl j) (fun _ H => by cases H)).trans
       ((Keep (.inl j) (fun _ H => by cases H)).trans (Caller j))
 
+private def occupiedPrefix (a : ToomRoleLayout 3) (p q : ToomPhysicalPorts 3) (m : Nat) : Prop :=
+  (∀ x, (∀ j : Fin (toomPointCount 3), j.val<m → x≠flatBasePrefixSlot a j 2) → q x=p x) ∧
+  (∀ j : Fin (toomPointCount 3), j.val<m → q (flatBasePrefixSlot a j 2)=flatBasePrefixProduct a p j)
+
+private theorem nextOccupiedPrefix {a : ToomRoleLayout 3} {p q : ToomPhysicalPorts 3}
+    (i : Fin (toomPointCount 3)) (P : occupiedPrefix a p q i.val) :
+    occupiedPrefix a p (flatBasePrefixUpdate a q i) (i.val+1) := by
+  refine ⟨?_,?_⟩
+  · intro j N
+    rw [flatBasePrefixUpdate,ite_eq_right (N i (by omega))]
+    exact P.1 j (fun u U => N u (by omega))
+  · intro j J
+    by_cases E : j=i
+    · subst j
+      rw [flatBasePrefixUpdate,ite_eq_left rfl,flatBasePrefixProduct,flatBasePrefixProduct]
+      have V (r : Fin 3) (R : r≠2) : q (flatBasePrefixSlot a i r)=p (flatBasePrefixSlot a i r) :=
+        P.1 _ (fun j _ => flatBasePrefixSlotApart a i j r 2 (.inr R))
+      rw [V 0 (by decide),V 1 (by decide)]
+    · rw [flatBasePrefixUpdate,ite_eq_right (flatBasePrefixSlotApart a j i 2 2 (.inl E))]
+      exact P.2 j (by
+        have D : j.val≠i.val := fun H => E (Fin.ext H)
+        omega)
+
+private theorem actualBackEndPrefixBaseStep (hk : 0<3) (h : ToomCutoffHold Unit 3)
+    {a : ToomRoleLayout 3} {q : ToomPhysicalPorts 3}
+    {start : ToomAmbientRootState 3 Lane} {s : ToomBaseSixParentBoard 3} (i : Fin (toomPointCount 3))
+    (Q : ToomAmbientBaseChooser wires start (flatRoutedChildCount i) s)
+    (Own : FlatBasePrefixOwned a q h.stack [()] s)
+    (P : occupiedPrefix a (toomAmbientChildPortsFor a h (canonicalBits 38 3) (canonicalBits 38 18) 13) q i.val) :
+    ∃ out t, ToomAmbientBaseCycle hk wires () [()] a h.stack q i start out t ∧
+      occupiedPrefix a (toomAmbientChildPortsFor a h (canonicalBits 38 3) (canonicalBits 38 18) 13)
+        (flatBasePrefixUpdate a q i) (i.val+1) := by
+  have E := ambientCycleChildSlots h a i
+  have L (r : Fin 3) : q (flatBasePrefixSlot a i r)=
+      toomAmbientChildPortsFor a h (canonicalBits 38 3) (canonicalBits 38 18) 13 (flatBasePrefixSlot a i r) :=
+    P.1 _ (fun j J => flatBasePrefixSlotApart a i j r 2 (.inl (fun F => by rw [← F] at J; omega)))
+  have Ready : flatBasePrefixReady a q i := by
+    unfold flatBasePrefixReady
+    rw [L 0,L 2,E.1,E.2.2]
+    exact ⟨by decide,rfl⟩
+  obtain ⟨out,t,C⟩ := mountedToomAmbientBaseCycle hk () [()] a h.stack q i s Q Own Ready
+  exact ⟨out,t,C,nextOccupiedPrefix i P⟩
+
+set_option maxHeartbeats 3200000 in
+/-- Finish the actually nested arity-three width-38 node, reached
+from the same occupied width-59/7 root and its caller lanes. All
+five genuine children return before the three readback gates. The
+shared backend emits the 76 occupied product bits on the original
+output and clears the active loans before touching the parent frame. -/
+theorem actual_ambient_59_by_7_nonleaf_egress :
+    let hk : 0<3 := by decide
+    ∃ (rootReady childReady terminal entry out : ToomAmbientRootState 3 Lane)
+      (board seek first done : ToomBaseSixParentBoard 3)
+      (q : ToomPhysicalPorts 3) (bit : Bool) (tail : List Bool) (norm : FlatMountedNormalizeState 3),
+      let a := childReady.layout
+      let h := toomAmbientIssuedHold hk rootReady.layout x y 20
+      let l := canonicalBits 38 3
+      let r := canonicalBits 38 18
+      ChargedSegment (toomAmbientReturnControllerTick hk wires) terminal entry [] 3 ∧
+      ToomAmbientReadbackEntry wires entry board ∧
+      ToomAmbientBackendPrefix hk wires () [()] a q h.stack 13 (2*toomPointWidth 13 3)
+        (flatFreshNestedExtent l r).rest entry out board seek first bit tail norm done ∧
+      represented id (bit::tail)=toomFixedDivisor 3*54 ∧
+      WordBitView (out.bank (wires.wire (a (.inl 2)))) ⟨[],canonicalBits 76 54⟩ ∧
+      (∀ j, WordBitView (out.bank (wires.wire (a (.inr j)))) ⟨[],[]⟩) ∧
+      ContinuationBitView (toomContinuationCodec 3) out.stack h.stack ∧
+      ContinuationBitView toomDepthBitCodec out.depth [()] ∧
+      (∀ j, out.bank (.inl j)=(seed x y).bank (.inl j)) := by
+  intro hk
+  let j₀ := flatOperandFirstPoint hk
+  let j₁ : Fin (toomPointCount 3) := ⟨1,by decide⟩
+  let j₂ : Fin (toomPointCount 3) := ⟨2,by decide⟩
+  let j₃ : Fin (toomPointCount 3) := ⟨3,by decide⟩
+  let j₄ : Fin (toomPointCount 3) := ⟨4,by decide⟩
+  obtain ⟨rootReady,childReady,issued,_,start,c,_,parent,C,_,T,_,_,_,_,_,Caller⟩ :=
+    actual_ambient_59_by_7_grandchild_base_sibling
+  let a := childReady.layout
+  let h := toomAmbientIssuedHold hk rootReady.layout x y 20
+  let l := canonicalBits 38 3
+  let r := canonicalBits 38 18
+  let p := toomAmbientChildPortsFor a h l r 13
+  let q₀ := flatBasePrefixUpdate a p j₀
+  let q₁ := flatBasePrefixUpdate a q₀ j₁
+  let q₂ := flatBasePrefixUpdate a q₁ j₂
+  let q₃ := flatBasePrefixUpdate a q₂ j₃
+  let q₄ := flatBasePrefixUpdate a q₃ j₄
+  have I : occupiedPrefix a p p 0 := ⟨fun _ _ => rfl,fun _ J => (Nat.not_lt_zero _ J).elim⟩
+  have P₁ : occupiedPrefix a p q₁ j₂.val := nextOccupiedPrefix j₁ (nextOccupiedPrefix j₀ I)
+  have Q₁ : ToomAmbientBaseChooser wires start (flatRoutedChildCount j₂) parent := T.chooser
+  obtain ⟨start₃,parent₃,C₂,P₂⟩ := actualBackEndPrefixBaseStep hk h j₂ Q₁ T.returned P₁
+  have Q₂ : ToomAmbientBaseChooser wires start₃ (flatRoutedChildCount j₃) parent₃ := C₂.chooser
+  obtain ⟨start₄,parent₄,C₃,P₃⟩ := actualBackEndPrefixBaseStep hk h j₃ Q₂ C₂.returned P₂
+  have Q₃ : ToomAmbientBaseChooser wires start₄ (flatRoutedChildCount j₄) parent₄ := C₃.chooser
+  obtain ⟨terminal,board,C₄,P₄⟩ := actualBackEndPrefixBaseStep hk h j₄ Q₃ C₃.returned P₃
+  have End : ToomAmbientBaseChooser wires terminal (flatBaseReadbackEnd 3) board := C₄.chooser
+  obtain ⟨entry,Gate,Admit,Keep⟩ := mountedToomAmbientReadbackEntry hk End
+  have Args : FlatFreshReadbackArgs a q₄ 13 l r :=
+    flatFreshReadbackArgs hk h a q₄ 13 l r (by decide) (by decide)
+      (toomAmbientIssuedRightAndProduct hk rootReady.layout x y 20).2
+      (fun j N => P₄.1 j (fun u _ => N u)) (fun j => P₄.2 j j.isLt)
+  let ruler := (flatFreshNestedExtent l r).rest
+  obtain ⟨out,seek,first,b,tail,norm,done,B⟩ :=
+    mountedToomAmbientBackendPrefix (hk:=hk) (bank:=()) Admit C₄.returned 13 (2*toomPointWidth 13 3) ruler
+      Args.fit Args.children Args.clean Args.zero Args.leftFit Args.rightFit Args.ruler Args.width
+  have Num := (flatFullReadbackNumeratorValue hk a q₄ 13 (b::tail) Args.children Args.leftFit Args.rightFit B.backend.sweep.full).2
+  rw [Args.left,Args.right] at Num
+  have On (j : ToomGlobalRole 3) : out.bank (wires.wire j)=done.bank j :=
+    congrArg (fun u : ToomBaseSixParentBoard 3 => u.bank j) B.board
+  have Output := B.backend.reclaim.output
+  rw [Args.product] at Output
+  have T (j : Fin 2) := (B.other (.inl j) (fun _ H => by cases H)).trans
+    ((Keep (.inl j) (fun _ H => by cases H)).trans
+    ((C₄.other (.inl j) (fun _ H => by cases H)).trans
+    ((C₃.other (.inl j) (fun _ H => by cases H)).trans
+    ((C₂.other (.inl j) (fun _ H => by cases H)).trans (Caller j)))))
+  exact ⟨rootReady,childReady,terminal,entry,out,board,seek,first,done,q₄,b,tail,norm,Gate,Admit,B,
+    Num.trans (by decide),On _ ▸ Output,fun j => On _ ▸ B.backend.reclaim.blank j,
+    (by rw [show out.stack=done.stack from congrArg ToomBaseSixParentBoard.stack B.board]; exact B.backend.stack),
+    (by rw [show out.depth=done.depth from congrArg ToomBaseSixParentBoard.depth B.board]; exact B.backend.depth),T⟩
+
 end ToomAmbientRootEntryFixture

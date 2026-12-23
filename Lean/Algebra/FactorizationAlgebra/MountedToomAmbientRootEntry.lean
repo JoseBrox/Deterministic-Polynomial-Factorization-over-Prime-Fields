@@ -4,6 +4,7 @@ import FactorizationAlgebra.MountedToomFlatOperandLoopBits
 import FactorizationAlgebra.MountedToomFlatNodeChildBits
 import FactorizationAlgebra.MountedToomFlatResumePorts
 import FactorizationAlgebra.MountedToomFlatBasePrefixCharge
+import FactorizationAlgebra.MountedToomFlatPortRootReturn
 
 namespace PrimeFieldTapeLedger.ReducedAddTape
 
@@ -38,6 +39,24 @@ inductive ToomAmbientOperandsControl (k : Nat) (hk : 0<k) where
   | rightLastErase (j : Fin k) (q : FlatOperandBitPhase) (p : FlatLimbErasePhase)
   | rightRestore (j : Fin k) (p : FlatRightRestorePhase) (q : FlatOperandBitPhase)
 
+/-- The arithmetic backend's finite control at fixed arity. Only
+phase/rate/index/borrow data travel here; the tape views remain on the
+existing ordinary, frame, and unary-depth carriers. -/
+inductive ToomAmbientBackendControl (k : Nat) where
+  | entered (p : FlatBaseReadbackPhase)
+  | choose (j : FlatSignedSweepCount k)
+  | signed (u : FlatSignedSweepIndex k) (p : SignedBitPhase (flatSignedSweepRate u))
+  | signedReady
+  | seek
+  | numeral
+  | empty
+  | normalize (p : NormalizeBitPhase (toomFixedDivisor k))
+  | reclaim
+  | eraseFirst (p : Fin (toomRoleLoanCount k) → FlatLoanPhase)
+  | eraseSecond (p : Fin (toomRoleLoanCount k) → FlatLoanPhase)
+  | returned
+  | probe (p : ContinuationBitPhase Unit)
+
 inductive ToomAmbientRootPhase (k : Nat) where
   | enter
   | cutoff (p : FlatCutoffBitPhase (toomRecursiveCutoff k))
@@ -54,6 +73,7 @@ inductive ToomAmbientRootPhase (k : Nat) where
   | baseRun (p : ToomBaseSixPhase)
   | baseDepth (p : ContinuationBitPhase Unit)
   | basePop (p : WordFrameBitPhase (ToomRoleTag k) (toomRoleLoanCount k))
+  | egress (p : ToomAmbientBackendControl k)
 
 structure ToomAmbientRootState (k : Nat) (Lane : Type) where
   phase : ToomAmbientRootPhase k
@@ -148,7 +168,7 @@ def toomRootEntryLocalTick {k : Nat} (hk : 0<k) (s : ToomRootEntryLocal k) :
     (toomRootEntrySites t.1,t.2)
   | .child (.cutoff _ (.issued true)) => ({s with phase:=.base},[])
   | .child (.cutoff _ (.issued false)) => ({s with phase:=.left (.left ⟨0,hk⟩)},[])
-  | .bilateral _ _ | .childGate _ | .child _ | .baseRun _ | .baseDepth _ | .basePop _ => (s,[])
+  | .bilateral _ _ | .childGate _ | .child _ | .baseRun _ | .baseDepth _ | .basePop _ | .egress _ => (s,[])
 
 /-- Reinterpret the same pair cursors at role indices, without
 copying or allocating work tape. -/
@@ -2225,5 +2245,175 @@ theorem ToomAmbientBaseCycle.uniformPhysical {B : Type} {k width cap : Nat} {Lan
     ChargedSegment (toomAmbientBaseReturnTick hk b) start out [] (flatBasePrefixUniformStepBudget k width cap+7) := by
   obtain ⟨m,M,E⟩ := A.physical
   exact ⟨m,M.trans (Nat.add_le_add_right (flatBasePrefixStepPhysicalUniform a p i W X Y) 7),E⟩
+
+
+private def toomBackendInstall (s : ToomBaseSixParentBoard k) :
+    ToomAmbientBackendControl k → FlatPortRootBackend k
+  | .entered p => .entered ⟨p,s⟩
+  | .choose i => .sweep (.interpolate (.choose i s))
+  | .signed u p => .sweep (.interpolate (.active u ⟨p,s⟩))
+  | .signedReady => .sweep (.interpolate (.ready s))
+  | .seek => .sweep (.seek s)
+  | .numeral => .sweep (.first s)
+  | .empty => .sweep (.empty s)
+  | .normalize p => .normalize ⟨p,s⟩
+  | .reclaim => .reclaim (.normalizeReady s)
+  | .eraseFirst p => .reclaim (.first ⟨p,s⟩)
+  | .eraseSecond p => .reclaim (.second ⟨p,s⟩)
+  | .returned => .reclaim (.returned s)
+  | .probe p => .probe p s
+
+private def toomBackendBoard (s : ToomRootEntryLocal k) : ToomBaseSixParentBoard k :=
+  ⟨s.layout,s.bank,s.stack,s.depth⟩
+
+private def toomBackendState (p : ToomAmbientRootPhase k) (s : ToomBaseSixParentBoard k) :
+    ToomRootEntryLocal k :=
+  ⟨p,s.layout,s.bank,s.stack,s.depth⟩
+
+private def toomBackendSplit : FlatPortRootBackend k → ToomRootEntryLocal k
+  | .entered ⟨.interpolate,s⟩ => toomBackendState (.child (.readback s.layout .interpolate)) s
+  | .entered ⟨p,s⟩ => toomBackendState (.egress (.entered p)) s
+  | .sweep (.interpolate (.choose i s)) => toomBackendState (.egress (.choose i)) s
+  | .sweep (.interpolate (.active u ⟨p,s⟩)) => toomBackendState (.egress (.signed u p)) s
+  | .sweep (.interpolate (.ready s)) => toomBackendState (.egress .signedReady) s
+  | .sweep (.seek s) => toomBackendState (.egress .seek) s
+  | .sweep (.first s) => toomBackendState (.egress .numeral) s
+  | .sweep (.empty s) => toomBackendState (.egress .empty) s
+  | .normalize ⟨p,s⟩ => toomBackendState (.egress (.normalize p)) s
+  | .reclaim (.normalizeReady s) => toomBackendState (.egress .reclaim) s
+  | .reclaim (.first ⟨p,s⟩) => toomBackendState (.egress (.eraseFirst p)) s
+  | .reclaim (.second ⟨p,s⟩) => toomBackendState (.egress (.eraseSecond p)) s
+  | .reclaim (.returned s) => toomBackendState (.egress .returned) s
+  | .probe p s => toomBackendState (.egress (.probe p)) s
+
+private def toomRootReturnControllerLocalTick {k : Nat} (hk : 0<k) (s : ToomRootEntryLocal k) :
+    ToomRootEntryLocal k × List Bool :=
+  match s.phase with
+  | .child (.readback _ .interpolate) =>
+    let t := flatPortRootBackendTick (.entered ⟨.interpolate,toomBackendBoard s⟩)
+    (toomBackendSplit t.1,t.2)
+  | .egress p =>
+    let t := flatPortRootBackendTick (toomBackendInstall (toomBackendBoard s) p)
+    (toomBackendSplit t.1,t.2)
+  | _ => rootBaseReturnLocalTick hk s
+
+/-- The same ambient controller also accepts actual signed readback
+from the regular child dispatcher. It does not allocate another bank;
+only a finite phase changes when the arithmetic backend takes over. -/
+def toomAmbientReturnControllerTick {k : Nat} {Lane : Type} (hk : 0<k)
+    (b : ToomAmbientWires k Lane) (s : ToomAmbientRootState k Lane) :
+    ToomAmbientRootState k Lane × List Bool :=
+  toomAmbientContinue (toomRootReturnControllerLocalTick hk) b s
+
+private theorem toomBackendSplitTick {k : Nat} (hk : 0<k) (s : FlatPortRootBackend k) :
+    toomRootReturnControllerLocalTick hk (toomBackendSplit s) =
+      let t := flatPortRootBackendTick s
+      (toomBackendSplit t.1,t.2) := by
+  cases s with
+  | entered s => rcases s with ⟨p,b⟩; cases p <;> rfl
+  | sweep s =>
+    cases s with
+    | interpolate v => cases v <;> rfl
+    | _ => rfl
+  | reclaim s => cases s <;> rfl
+  | _ => rfl
+
+private theorem toomBackendSplitExecute {k : Nat} (hk : 0<k) (n : Nat) (s : FlatPortRootBackend k) :
+    execute (toomRootReturnControllerLocalTick hk) n (toomBackendSplit s) =
+      let t := execute flatPortRootBackendTick n s
+      (toomBackendSplit t.1,t.2) := by
+  induction n generalizing s with
+  | zero => rfl
+  | succ n ih => simp only [execute.eq_2,toomBackendSplitTick,ih]
+
+/-- A literal board already in the dispatcher's interpolation phase. -/
+structure ToomAmbientReadbackEntry {k : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (s : ToomAmbientRootState k Lane) (p : ToomBaseSixParentBoard k) : Prop where
+  phase : s.phase=.child (.readback p.layout .interpolate)
+  board : (⟨s.layout,(toomAmbientRootRead b s).bank,s.stack,s.depth⟩ : ToomBaseSixParentBoard k)=p
+
+/-- Consume the actual terminal chooser in three physical stationary
+gates of the existing dispatcher. In particular no saved-frame push
+or reinstalled sample bank occurs at the sentinel. -/
+theorem mountedToomAmbientReadbackEntry {k : Nat} {Lane : Type} (hk : 0<k)
+    {b : ToomAmbientWires k Lane} {start : ToomAmbientRootState k Lane} {s : ToomBaseSixParentBoard k}
+    (Q : ToomAmbientBaseChooser b start (flatBaseReadbackEnd k) s) :
+    ∃ out, ChargedSegment (toomAmbientReturnControllerTick hk b) start out [] 3 ∧
+      ToomAmbientReadbackEntry b out s ∧ (∀ j, (∀ i, j≠b.wire i) → out.bank j=start.bank j) := by
+  let st := FlatResumeDispatch.resume (.choose (flatBaseReadbackEnd k) s)
+  let a₁ := FlatResumeDispatch.readback ⟨.sitesReady,s⟩
+  let a₂ := FlatResumeDispatch.readback ⟨.childrenReady,s⟩
+  let end₃ := FlatResumeDispatch.readback ⟨.interpolate,s⟩
+  have E : flatRoutedChildEnter (.choose (flatBaseReadbackEnd k) s)=none := by
+    simp [flatRoutedChildEnter,flatBaseReadbackEnd,flatBasePrefixCount]
+  have F : flatBaseReadbackEnter (.choose (flatBaseReadbackEnd k) s)=some ⟨.terminal,s⟩ := by
+    simp [flatBaseReadbackEnter,flatBaseReadbackEnd,flatBasePrefixCount]
+  have S₀ : toomRootReturnControllerLocalTick hk (toomRootChildSplit st)=(toomRootChildSplit a₁,[]) := by
+    change rootBaseReturnLocalTick hk (toomRootChildSplit st)=(toomRootChildSplit a₁,[])
+    rw [rootBaseIssueStep hk st rfl,flatResumePortTick_eq,show st=.resume (.choose (flatBaseReadbackEnd k) s) from rfl,
+      flatResumeDispatchTick,E,F]
+    rfl
+  have S₁ : toomRootReturnControllerLocalTick hk (toomRootChildSplit a₁)=(toomRootChildSplit a₂,[]) := rfl
+  have S₂ : toomRootReturnControllerLocalTick hk (toomRootChildSplit a₂)=(toomRootChildSplit end₃,[]) := rfl
+  have R : ChargedSegment (toomRootReturnControllerLocalTick hk) (toomAmbientRootRead b start)
+      (toomRootChildSplit end₃) [] 3 := ⟨3,le_rfl,by
+    rw [toomAmbientBaseChooserRead Q]
+    change execute (toomRootReturnControllerLocalTick hk) 3 (toomRootChildSplit st)=_
+    simp only [execute.eq_2,execute.eq_1,S₀,S₁,S₂,List.nil_append]⟩
+  obtain ⟨out,Phys,Exact,Other⟩ := toomAmbientContinueTransport (toomRootReturnControllerLocalTick hk) b R
+  exact ⟨out,Phys,⟨congrArg ToomAmbientRootState.phase Exact,congrArg toomBackendBoard Exact⟩,Other⟩
+
+/-- The charged egress ends before any depth probe, so even a
+nonempty caller stack and depth remain literally unchanged. -/
+structure ToomAmbientBackendPrefix {B : Type} {k : Nat} {Lane : Type} (hk : 0<k)
+    (b : ToomAmbientWires k Lane) (bank : B) (marks : List Unit) (a : ToomRoleLayout k)
+    (p : ToomPhysicalPorts k) (z : ToomRoleStack k) (w width : Nat) (ruler : List Bool)
+    (start out : ToomAmbientRootState k Lane) (s seek first : ToomBaseSixParentBoard k)
+    (bit : Bool) (tail : List Bool) (norm : FlatMountedNormalizeState k) (done : ToomBaseSixParentBoard k) : Prop where
+  backend : FlatPortBackendPrefixReceipt hk bank marks a p z w width ruler s seek first bit tail norm done
+  physical : ChargedSegment (toomAmbientReturnControllerTick hk b) start out []
+    (flatPortBackendPrefixBudget k w width (bit::tail).length ruler.length (flatActiveReclaimCap a p ruler))
+  phase : out.phase=.egress (.probe .probe)
+  board : (⟨out.layout,(toomAmbientRootRead b out).bank,out.stack,out.depth⟩ : ToomBaseSixParentBoard k)=done
+  stack : out.stack=start.stack
+  depth : out.depth=start.depth
+  other : ∀ j, (∀ i, j≠b.wire i) → out.bank j=start.bank j
+
+set_option maxHeartbeats 1300000 in
+/-- Route the shared arithmetic/loan-cleanup prefix on the original
+injected board and its actual saved continuation. No child is rerun
+and there is no replay of the terminal readback gate. -/
+theorem mountedToomAmbientBackendPrefix {B : Type} {k : Nat} {Lane : Type} {hk : 0<k}
+    {b : ToomAmbientWires k Lane} {bank : B} {marks : List Unit}
+    {a : ToomRoleLayout k} {p : ToomPhysicalPorts k} {z : ToomRoleStack k}
+    {start : ToomAmbientRootState k Lane} {s : ToomBaseSixParentBoard k}
+    (E : ToomAmbientReadbackEntry b start s) (Q : FlatBasePrefixOwned a p z marks s)
+    (w width : Nat) (ruler : List Bool)
+    (Fit : FlatSignedSweepFit a p w width) (C : FlatFullReadbackChildren a p w) (Clean : FlatFullReadbackClean a p)
+    (Zero : p (flatSignedSweepAccumulator a)=⟨[],List.replicate (toomAccumulatorWidth (toomPointCount k) w width) false⟩)
+    (X : (p (a (.inl 0))).rest.length≤k*w) (Y : (p (a (.inl 1))).rest.length≤k*w)
+    (Ru : p (flatFullReadbackRuler a)=⟨[],ruler⟩)
+    (Width : ruler.length=(p (a (.inl 0))).rest.length+(p (a (.inl 1))).rest.length) :
+    ∃ out seek first bit tail norm done,
+      ToomAmbientBackendPrefix hk b bank marks a p z w width ruler start out s seek first bit tail norm done := by
+  obtain ⟨seek,first,bit,tail,norm,done,R⟩ :=
+    mountedToomFlatPortBackendPrefix (mountedToomFlatBaseReadback hk bank marks a p z s Q)
+      w width ruler Fit C Clean Zero X Y Ru Width
+  have Start : toomAmbientRootRead b start=toomBackendSplit (.entered ⟨.interpolate,s⟩) := by
+    change (⟨start.phase,start.layout,(toomAmbientRootRead b start).bank,start.stack,start.depth⟩ :
+      ToomRootEntryLocal k)=toomBackendState (.child (.readback s.layout .interpolate)) s
+    rw [E.phase]
+    exact congrArg (toomBackendState (.child (.readback s.layout .interpolate))) E.board
+  obtain ⟨n,Cap,Run⟩ := R.physical
+  have Run' : ChargedSegment (toomRootReturnControllerLocalTick hk) (toomAmbientRootRead b start)
+      (toomBackendSplit (.probe .probe done)) []
+      (flatPortBackendPrefixBudget k w width (bit::tail).length ruler.length (flatActiveReclaimCap a p ruler)) :=
+    ⟨n,Cap,by rw [Start,toomBackendSplitExecute,Run]⟩
+  obtain ⟨out,Phys,Exact,Other⟩ := toomAmbientContinueTransport (toomRootReturnControllerLocalTick hk) b Run'
+  have Form : (⟨out.layout,(toomAmbientRootRead b out).bank,out.stack,out.depth⟩ : ToomBaseSixParentBoard k)=done :=
+    congrArg toomBackendBoard Exact
+  exact ⟨out,seek,first,bit,tail,norm,done,R,Phys,congrArg ToomAmbientRootState.phase Exact,Form,
+    (congrArg ToomBaseSixParentBoard.stack Form).trans (R.stackEq.trans (congrArg ToomBaseSixParentBoard.stack E.board).symm),
+    (congrArg ToomBaseSixParentBoard.depth Form).trans (R.depthEq.trans (congrArg ToomBaseSixParentBoard.depth E.board).symm),Other⟩
 
 end PrimeFieldTapeLedger.ReducedAddTape
