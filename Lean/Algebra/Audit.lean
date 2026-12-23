@@ -10209,3 +10209,11 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindowF5.Checked
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindowF5.actual_issued_route
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindowF5.actual_deck_route
+
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryWindowChart.field_rank
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryWindowChart.nativeWord
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryWindowChart.nativeWord_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryWindowChart.nativeWord_step
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryAnchoredDriveF19.originalNative
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryAnchoredDriveF19.original_native_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindowF5.keeps_literal_word

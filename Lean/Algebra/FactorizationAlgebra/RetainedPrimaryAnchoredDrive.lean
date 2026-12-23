@@ -18,7 +18,7 @@ noncomputable section
 open MountedOwnerLoop (Banks Chart)
 open FinishedFieldHandoff (Finished mapWord)
 open PrimaryReachedOwner (scalar scalar_base)
-open PrimaryWindowChart (Coeff chart source tower)
+open PrimaryWindowChart (Coeff chart source tower nativeWord nativeWord_exact nativeWord_step)
 local notation "φ" => denseCertificatePolynomial
 
 section Seal
@@ -97,20 +97,20 @@ local instance anchoredNextDecEq : DecidableEq (Coeff A (ell+1)) := Classical.de
 
 def owners (tp : Fin m → K₀) (j : Fin m) : K := algebraMap K₀ K (tp j)
 
-variable (f : DenseMaskRow (Coeff A ell) s) (tp : Fin m → K₀)
+variable (f : DenseMaskRow (ZMod p) s) (tp : Fin m → K₀)
 variable (start : Fin m) (port : RetainedScalarRootPort (Coeff A (ell+1)) (n+1))
 
-/-- The caller passes only the old dense cover. The successor chart
-uses its literal coefficient image and the unchanged original list. -/
+/-- The scheduled chart consumes the single native cover word and
+the original list, with no supplied per-window lifted row. -/
 def ctx : Chart K' n s m :=
-  PrimaryReachedDrive.ctx T D (mapWord (scalar T) f) (owners A (ell+1) tp) start port
+  PrimaryReachedDrive.ctx T D (nativeWord A (ell+1) f) (owners A (ell+1) tp) start port
 
 /-- Actual shared drive, with no second prepare or solve. Compatibility
 of the next cover/deck/degree/mark is derived from one read of the old
 sealed vector. The real next divisor/norm receipts remain explicit. -/
-theorem drive_of_anchored (hf : φ f = source A ell) (hw : 1 < s)
+theorem drive_of_anchored (hf : φ f = A.original.source) (hw : 1 < s)
     (hprod : A.original.source.map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j)))
-    (old : Banks K n s m) (hOld : Anchored f (chart A ell).zeta d (owners A ell tp) old)
+    (old : Banks K n s m) (hOld : Anchored (nativeWord A ell f) (chart A ell).zeta d (owners A ell tp) old)
     (level cap : ℕ) :
     let iI := PrimaryWindowChart.coverFact A (ell+1)
     let iD := PrimaryWindowChart.coverFiniteDim A (ell+1)
@@ -134,29 +134,28 @@ theorem drive_of_anchored (hf : φ f = source A ell) (hw : 1 < s)
       (∀ i, (pre i).2.out.ready.selected = owners A (ell+1) tp i) ∧
       PrimaryReachedDrive.driveAt T (ctx A ell f tp start port) old level cap = some ⟨pre,r⟩ ∧
       @MountedOwnerSeal.Observed K' _ _ F n s m m d iI iD iG D hs hq (owners A (ell+1) tp) (Fact.out : Nat.Prime Q)
-        _ rows (Fact.out : Nat.Prime Q).one_lt (mapWord (scalar T) f) (owners A (ell+1) tp) start
+        _ rows (Fact.out : Nat.Prime Q).one_lt (nativeWord A (ell+1) f) (owners A (ell+1) tp) start
         (fun i => (pre i).1) e (fun i => (pre i).2) level cap r := by
   let _ := PrimaryWindowChart.coverFact A (ell+1)
   let _ := PrimaryWindowChart.coverFiniteDim A (ell+1)
   let _ := PrimaryWindowChart.coverGalois A (ell+1)
   dsimp only
   intro W R
-  have hCover : φ (mapWord (scalar T) f) = F := by
-    rw [FinishedFieldHandoff.word_polynomial,hf,PrimaryWindowChart.source_step]
+  have hCover : φ (nativeWord A (ell+1) f) = F := nativeWord_exact A (ell+1) f hf
   have hF : F ≠ 1 := by
     intro he
     have H := PrimaryWindowChart.degree A (ell+1)
     rw [he,natDegree_one] at H
     exact (Nat.mul_pos (Nat.succ_pos n) A.original.degree_pos).ne' H.symm
   have hd (i : Fin m) := (hOld i).2.2.1
-  have hSame (i : Fin m) : mapWord (scalar T) (old i).2.cover = mapWord (scalar T) f := by
-    rw [(hOld i).1]
+  have hSame (i : Fin m) : mapWord (scalar T) (old i).2.cover = nativeWord A (ell+1) f := by
+    exact (congrArg (mapWord (scalar T)) (hOld i).1).trans (nativeWord_step A ell f)
   have hζ (i : Fin m) : scalar T (old i).2.zeta = (D).zeta := by
     rw [(hOld i).2.1,PrimaryWindowChart.deck_step]
   have hSel (i : Fin m) : (old i).2.selected = algebraMap K₀ K (tp i) := (hOld i).2.2.2
   exact @PrimaryReachedDrive.driveAt_exact K₀ _ _ p n ell T s m F d
     (PrimaryWindowChart.coverFact A (ell+1)) (PrimaryWindowChart.coverFiniteDim A (ell+1))
-    (PrimaryWindowChart.coverGalois A (ell+1)) D hs hq (mapWord (scalar T) f) hCover hw hF
+    (PrimaryWindowChart.coverGalois A (ell+1)) D hs hq (nativeWord A (ell+1) f) hCover hw hF
     (owners A (ell+1) tp) (PrimaryWindowChart.labels A (ell+1) tp hprod)
     start port old level cap W hd hSame hζ tp rfl hSel R
 

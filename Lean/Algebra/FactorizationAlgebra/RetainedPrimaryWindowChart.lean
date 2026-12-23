@@ -36,6 +36,34 @@ def mark (ell : ℕ) : Coeff A ell := algebraMap K₀ (Coeff A ell) A.original.m
 
 def zeta (ell : ℕ) : Coeff A ell := algebraMap K₀ (Coeff A ell) A.original.zeta
 
+/-- The existing tower's prescribed rank at every window, without
+supplying another rank or choosing another field. -/
+theorem field_rank (ell : ℕ) :
+    Module.finrank (ZMod p) (Coeff A ell) = LevelPairWindow.windowDegree p Q ell :=
+  PrimaryBinomialField.window_finrank A.original.base_rank ell A.omega
+
+/-- Each physical cover word is the coefficient image of the one
+native input. No reconstruction from a polynomial is performed. -/
+def nativeWord {s : ℕ} (ell : ℕ) (f : DenseMaskRow (ZMod p) s) :
+    DenseMaskRow (Coeff A ell) s :=
+  FinishedFieldHandoff.mapWord (algebraMap (ZMod p) (Coeff A ell)) f
+
+theorem nativeWord_exact {s : ℕ} (ell : ℕ) (f : DenseMaskRow (ZMod p) s)
+    (hf : denseCertificatePolynomial f = A.original.source) :
+    denseCertificatePolynomial (nativeWord A ell f) = source A ell :=
+  (FinishedFieldHandoff.word_polynomial _ f).trans (congrArg (Polynomial.map _) hf)
+
+/-- The literal words agree across the actual scheduler map. This
+is equality of all physical slots, not just decoded polynomials. -/
+theorem nativeWord_step {s : ℕ} (ell : ℕ) (f : DenseMaskRow (ZMod p) s) :
+    FinishedFieldHandoff.mapWord (scalar (tower A ell)) (nativeWord A ell f) =
+      nativeWord A (ell+1) f := by
+  funext i
+  change scalar (tower A ell) (algebraMap (ZMod p) (Coeff A ell) (f i)) =
+    algebraMap (ZMod p) (Coeff A (ell+1)) (f i)
+  rw [IsScalarTower.algebraMap_apply (ZMod p) K₀ (Coeff A ell),scalar_base]
+  rfl
+
 theorem degree (ell : ℕ) : (source A ell).natDegree = Q*d := by
   rw [source,natDegree_map_eq_of_injective (algebraMap (ZMod p) (Coeff A ell)).injective,A.original.degree]
 

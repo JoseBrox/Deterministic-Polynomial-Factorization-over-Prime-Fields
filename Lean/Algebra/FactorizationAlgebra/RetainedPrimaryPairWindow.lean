@@ -16,7 +16,7 @@ namespace PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow
 
 noncomputable section
 
-open PrimaryWindowChart (Coeff chart source tower)
+open PrimaryWindowChart (Coeff chart source tower nativeWord nativeWord_exact)
 open MountedOwnerLoop (Banks Chart Stop)
 variable {p n d s m : ℕ} [Fact p.Prime] [Fact (Nat.Prime (n+1))]
 variable {K₀ : Type} [Field K₀] [Finite K₀] [Algebra (ZMod p) K₀]
@@ -29,7 +29,7 @@ local instance primaryPairOldEq : DecidableEq K₂ := Classical.decEq _
 local instance primaryPairOldFintype : Fintype (PrimaryFirstWindow.Coefficient A) :=
   Fintype.ofFinite _
 
-variable (f : DenseMaskRow (PrimaryFirstWindow.Coefficient A) s) (tp : Fin m → K₀) (start : Fin m)
+variable (f : DenseMaskRow (ZMod p) s) (tp : Fin m → K₀) (start : Fin m)
 variable (hE : 1 < orderOf (p : ZMod (n+1)))
 variable (fallback : RetainedScalarRootPort (PrimaryFirstWindow.Coefficient A) (n+1))
 variable (nextPort : RetainedScalarRootPort (Coeff A 3) (n+1))
@@ -37,7 +37,7 @@ variable (nextPort : RetainedScalarRootPort (Coeff A 3) (n+1))
 /-- The actual old chart with the exact configured first native phase.
 The successor has its own existing root port, not a copied phase. -/
 def firstChart : Chart K₂ n s m :=
-  PrimaryFirstOwners.callback A tp (FirstPairAssembly.compatiblePolicy Fact.out hE fallback) f start
+  PrimaryFirstOwners.callback A tp (FirstPairAssembly.compatiblePolicy Fact.out hE fallback) (nativeWord A 2 f) start
 
 def nextChart : Chart K₃ n s m := PrimaryAnchoredDrive.ctx A 2 f tp start nextPort
 
@@ -47,7 +47,9 @@ def cardWord (p n : ℕ) : ℕ := p ^ LevelPairWindow.windowDegree p (n+1) 2
 
 theorem cardWord_exact : cardWord p n = Fintype.card K₂ := by
   have h := Module.card_eq_pow_finrank (K := ZMod p) (V := K₂)
-  rw [ZMod.card,PrimaryFirstWindow.field_rank A] at h
+  have hRank : Module.finrank (ZMod p) K₂ = LevelPairWindow.windowDegree p Q 2 :=
+    PrimaryWindowChart.field_rank A 2
+  rw [ZMod.card,hRank] at h
   exact h.symm
 
 abbrev Reached (c : Chart K₃ n s m) :=
@@ -73,26 +75,28 @@ set_option maxHeartbeats 1300000 in
 /-- Remove the old first frame build from execution while preserving
 the identical original first observation. Its existence proof uses
 the already established first-window theorem on this same tower. -/
-theorem first_exact (hf : φ f = source A 2) (hw : 1 < s)
+theorem first_exact (hf : φ f = A.original.source) (hw : 1 < s)
     (hprod : A.original.source.map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j))) :
     FirstPairReceive.run (firstChart A f tp start hE fallback) p (cardWord p n) =
       MountedOwnerLoop.first (firstChart A f tp start hE fallback) := by
   let pol := FirstPairAssembly.compatiblePolicy (Fact.out : Nat.Prime Q) hE fallback
   let c := firstChart A f tp start hE fallback
-  obtain ⟨inputs,hPrepared,_,_⟩ := PrimaryFirstOwners.shared_observed A tp pol f hf hw hprod start
+  let f₂ : DenseMaskRow K₂ s := nativeWord A 2 f
+  have hf₂ : φ f₂ = PrimaryFirstWindow.polynomial A := nativeWord_exact A 2 f hf
+  obtain ⟨inputs,hPrepared,_,_⟩ := PrimaryFirstOwners.shared_observed A tp pol f₂ hf₂ hw hprod start
   have hD : 1 < c.F.natDegree := by
     change 1 < (source A 2).natDegree
     rw [PrimaryWindowChart.degree A 2]
     exact lt_of_lt_of_le (Fact.out : Nat.Prime Q).one_lt
       (Nat.le_mul_of_pos_right _ A.original.degree_pos)
-  exact FirstPairReceive.run_exact c _ (cardWord_exact A) hf hw (chart A 2).monic
+  exact FirstPairReceive.run_exact c _ (cardWord_exact A) hf₂ hw (chart A 2).monic
     (PrimaryWindowChart.separable A 2) hD Fact.out hE fallback rfl
     (PrimaryFirstOwners.owner_product A tp hprod) (algebraMap (ZMod p) K₂) rfl A.original.splits
     inputs hPrepared
 
 /-- The same immutable first reply controls the same existing next
 scheduled computation; no first solve is repeated even when it fails. -/
-theorem run_exact (hf : φ f = source A 2) (hw : 1 < s)
+theorem run_exact (hf : φ f = A.original.source) (hw : 1 < s)
     (hprod : A.original.source.map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j))) :
     run A f tp start hE fallback nextPort =
       (MountedOwnerLoop.first (firstChart A f tp start hE fallback)).map
@@ -103,13 +107,13 @@ theorem run_exact (hf : φ f = source A 2) (hw : 1 < s)
 /-- In a continued result the bank was literally returned by the first
 seal and retains cover, deck, degree and original selected marks. The
 following option is exactly the existing scheduled observation of it. -/
-theorem continued_exact (hf : φ f = source A 2) (hw : 1 < s)
+theorem continued_exact (hf : φ f = A.original.source) (hw : 1 < s)
     (hprod : A.original.source.map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j)))
     (bank : Banks K₂ n s m) (r : Option (Reached A (nextChart A f tp start nextPort))) :
     run A f tp start hE fallback nextPort = some (.inr (bank,r)) ↔
       MountedOwnerLoop.first (firstChart A f tp start hE fallback) = some (.inr bank) ∧
       r = PrimaryReachedDrive.driveWindow (tower A 2) (nextChart A f tp start nextPort) bank ∧
-      PrimaryAnchoredDrive.Anchored f (chart A 2).zeta d (PrimaryFirstOwners.owner A tp) bank := by
+      PrimaryAnchoredDrive.Anchored (nativeWord A 2 f) (chart A 2).zeta d (PrimaryFirstOwners.owner A tp) bank := by
   rw [run_exact A f tp start hE fallback nextPort hf hw hprod]
   constructor
   · intro h
