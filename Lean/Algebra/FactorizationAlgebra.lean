@@ -418,3 +418,4 @@ public import FactorizationAlgebra.RetainedIssuedWindowNorm
 public import FactorizationAlgebra.RetainedFirstWindowNorm
 public import FactorizationAlgebra.RetainedIssuedFiniteOrbitTransport
 public import FactorizationAlgebra.RetainedScheduledField
+public import FactorizationAlgebra.RetainedScheduledFirstWindow
