@@ -5256,4 +5256,116 @@ theorem mountedDenseMACWidthInvoke {Q : Type} (k : Nat)
   · intro a h₀ h₁ h₂
     exact (hPark a h₁ h₂).trans (hKeep _ h₀)
 
+def denseMACDivisorInvoke {Q : Type} (k : Nat)
+    (extract width : ResidentTapeLanes 6 (residentDenseTapeCount k))
+    (M : FixedBitMultitape Q (residentDenseTapeCount k)) (enter : Q) :
+    FixedBitMultitape (DenseMACUnframePhase ⊕ (DenseMACUnframePhase ⊕ DenseInvokePhase Q))
+      (residentDenseTapeCount k) :=
+  macPaidThen (residentTapeMachine extract denseMACUnframe)
+    (denseMACWidthInvoke k width M enter) macWidthDone (.inl .copy)
+
+set_option maxRecDepth 10000 in
+/-- Use the actual packed divisor as the longer operand of a scalar
+product entry. Its raw bits and count are written by the charged
+deblocker, while the other operand is the existing scalar register.
+The count is still at its first cell when the computation is entered.
+No scalar multiplication or coefficient update has run yet. -/
+theorem mountedDenseMACDivisorInvoke {p : Nat} [Fact p.Prime] {Q : Type} (k : Nat)
+    (extract width : ResidentTapeLanes 6 (residentDenseTapeCount k))
+    (M : FixedBitMultitape Q (residentDenseTapeCount k)) (enter : Q)
+    (bank : Fin (residentDenseTapeCount k) → Tape Bool)
+    (earlier : List PackedCell) (ys : List (ZMod p)) (a : ZMod p)
+    (Source : ∀ v, bank (extract.address (seedPort 0 v)) =
+      macPackedTape ⟨earlier,PublicFactorInputCodec.paddedCoefficients ys⟩ v)
+    (RawCountBlank : ∀ i : Fin 3, i≠0 → ∀ v,
+      bank (extract.address (seedPort i v))=seedPlace ⟨[],[]⟩ v)
+    (Raw : ∀ v, extract.address (seedPort 1 v)=denseLivePairAddr k 0 v)
+    (Count : ∀ v, extract.address (seedPort 2 v)=(residentDenseNumber k).symm (.inl (.inl 6,v)))
+    (On : ∀ v, bank (width.address (seedPort 0 v)) = seedPlace
+      ⟨[],canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p⟩ v)
+    (RulerBlank : ∀ i : Fin 3, i≠0 → ∀ v,
+      bank (width.address (seedPort i v))=seedPlace ⟨[],[]⟩ v)
+    (RulerW : ∀ v, width.address (seedPort 1 v)=denseLivePairAddr k 1 v)
+    (RulerP : ∀ v, width.address (seedPort 2 v)=denseLivePairAddr k 3 v)
+    (ParkWidth : ∀ i v, extract.select (width.address (seedPort i v))=none)
+    (WidthPark : ∀ i : Fin 6, i≠1 → i≠3 → ∀ v, width.select (denseLivePairAddr k i v)=none)
+    (CountPark : ∀ v, width.select (extract.address (seedPort 2 v))=none)
+    (InputPark : ∀ i : Fin 6, i≠0 → i≠1 → i≠3 → ∀ v, extract.select (denseLivePairAddr k i v)=none)
+    (Input : ∀ i : Fin 6, i≠0 → i≠1 → i≠3 → ∀ v, bank (denseLivePairAddr k i v)=
+      seedPlace ⟨[],denseLivePairWord [] [canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) a.val] [] [] i⟩ v) :
+    let w := PublicNonmonicPowerIngress.mountedWidth p
+    let x := ys.map (fun b => canonicalBits w b.val)
+    let y := [canonicalBits w a.val]
+    let number := residentDenseNumber k
+    let W := denseMACDivisorInvoke k extract width M enter
+    ∃ (j : ℕ) (out : Fin (residentDenseTapeCount k) → Tape Bool),
+      j≤2*(ys.length*(w+1)+1)+1+(2*(w+1)+1+(residentDensePackingBudget w w ys.length 1+1)) ∧
+      W.run j (.inl .copy,bank)=(.inr (.inr (.compute enter)),out) ∧
+      (∀ v, out (number.symm (.inl (.inl 15,v)))=prepackedWordTape [] (radixPadded w x) v) ∧
+      (∀ v, out (number.symm (.inl (.inl 16,v)))=prepackedWordTape [] (radixPadded w y) v) ∧
+      ∀ v, out (number.symm (.inl (.inl 6,v)))=seedPlace ⟨[],List.replicate ys.length true⟩ v := by
+  let w := PublicNonmonicPowerIngress.mountedWidth p
+  let x := ys.map (fun b => canonicalBits w b.val)
+  let y := [canonicalBits w a.val]
+  let modulus := canonicalBits w p
+  let n := 2*(ys.length*(w+1)+1)
+  let L := residentTapeMachine extract denseMACUnframe
+  let P := denseMACWidthInvoke k width M enter
+  let W := denseMACDivisorInvoke k extract width M enter
+  let z := L.run n (.copy,bank)
+  obtain ⟨tag,hStop,_,hRaw,hCount,hPark⟩ := mountedDenseMACUnframe extract bank earlier ys Source RawCountBlank
+  have E : macWidthDone z.1=true := by
+    change z.1=.ready at tag
+    rw [tag]
+    rfl
+  obtain ⟨j,J,R⟩ := macPaidThen_first L P macWidthDone (.inl .copy) (.copy,bank) z n rfl hStop E
+  have O (v : Bool) : z.2 (width.address (seedPort 0 v))=seedPlace ⟨[],modulus⟩ v :=
+    (hPark _ (ParkWidth 0 v)).trans (On v)
+  have B (i : Fin 3) (hi : i≠0) (v : Bool) :
+      z.2 (width.address (seedPort i v))=seedPlace ⟨[],[]⟩ v :=
+    (hPark _ (ParkWidth i v)).trans (RulerBlank i hi v)
+  have F (i : Fin 6) (h₁ : i≠1) (h₃ : i≠3) (v : Bool) :
+      z.2 (denseLivePairAddr k i v)=seedPlace ⟨[],denseLivePairWord x y [] [] i⟩ v := by
+    by_cases h₀ : i=0
+    · subst i
+      rw [←Raw v]
+      change _ = seedPlace ⟨[],x.flatten⟩ v
+      exact hRaw v
+    · have hWord : denseLivePairWord x y [] [] i=denseLivePairWord [] y [] [] i := by
+        fin_cases i <;> first | rfl | exact False.elim (h₀ rfl)
+      rw [hWord]
+      exact (hPark _ (InputPark i h₀ h₁ h₃ v)).trans (Input i h₀ h₁ h₃ v)
+  have hMod : modulus.length=w := canonicalBits_length _ _
+  have SA : ∀ bits ∈ x, bits.length=modulus.length := by
+    intro bits hm
+    obtain ⟨b,_,rfl⟩ := List.mem_map.mp hm
+    rw [hMod,canonicalBits_length]
+  have SB : ∀ bits ∈ y, bits.length=modulus.length := by
+    intro bits hm
+    have HB : bits=canonicalBits w a.val := List.mem_singleton.mp hm
+    rw [HB,hMod,canonicalBits_length]
+  have Pos : 0<modulus.length := by rw [hMod]; exact Nat.zero_lt_succ _
+  obtain ⟨i,out,I,S,hX,hY,K⟩ := mountedDenseMACWidthInvoke k width M enter z.2 modulus x y O B
+    RulerW RulerP WidthPark F SA SB Pos
+  rw [hMod] at I hX hY
+  have Xlen : x.length=ys.length := List.length_map _
+  rw [Xlen] at I
+  have Bound : j+i≤2*(ys.length*(w+1)+1)+1+(2*(w+1)+1+(residentDensePackingBudget w w ys.length 1+1)) := by
+    change j≤2*(ys.length*(w+1)+1)+1 at J
+    change i≤2*(w+1)+1+(residentDensePackingBudget w w ys.length 1+1) at I
+    omega
+  refine ⟨j+i,out,Bound,?_,hX,hY,?_⟩
+  · have H := macPaidThen_last L P macWidthDone (.inl .copy) i (.inl .copy,z.2)
+    rw [S] at H
+    exact (FixedBitMultitape.run_add W j i (.inl .copy,bank)).trans
+      ((congrArg (W.run i) R).trans H)
+  · intro v
+    have A : spreadParked (k:=k) (macDenseInvokeLeft k) (.inl (.inl 6,v)) := by
+      intro q
+      fin_cases q <;> intro H <;> (have E := Sum.inl.inj H; revert E; decide)
+    have C : spreadParked (k:=k) (macDenseInvokeRight k) (.inl (.inl 6,v)) := by
+      intro q
+      fin_cases q <;> intro H <;> (have E := Sum.inl.inj H; revert E; decide)
+    exact (K _ ((Count v) ▸ CountPark v) A C).trans ((Count v) ▸ hCount v)
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter

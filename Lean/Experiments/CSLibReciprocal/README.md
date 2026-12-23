@@ -702,6 +702,15 @@ ruler. The computation phase is reached with the exact two packed
 words from that execution.
 
 
+An actual packed divisor can supply the longer raw operand without a
+second copy at multiplication entry. The deblocker writes its coefficient
+bits to the designated input pair and one occupied mark per separator to
+the arithmetic count pair. On the same board the charged ruler and packing
+passes consume the actual raw operand and existing scalar register. The
+count stays at its first mark on entry to the computation phase. This
+starts no multiplication or cancellation.
+
+
 ## Independent check
 
 Use an isolated checkout of
