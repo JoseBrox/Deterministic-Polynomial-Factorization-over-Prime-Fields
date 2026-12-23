@@ -2,6 +2,7 @@ module
 
 public import FactorizationAlgebra.RetainedFixedCoverCoordinates
 public import FactorizationAlgebra.RetainedConstantExtensionSufficiency
+public import FactorizationAlgebra.RetainedConstantBaseOrder
 public import RetainedCoefficientFrobeniusF7
 
 /-! Quadratic cover control over the literal F49 extension. Both a
@@ -174,6 +175,33 @@ theorem actual_fraction_norm_preimage :
     refine ⟨X,monic_X,irreducible_X,?_,?_⟩
     · simpa only [map_X] using (dvd_refl (X:K49[X]))
     · rw [hDD,Multiset.count_replicate_self,hr,Nat.div_one,degree_two]
+
+/-- Same literal F₇→F₄₉ extension and split prime X²−3. The actual
+factor X−u sees order −2 of the mapped reciprocal square, just as
+the original prime does. -/
+theorem actual_signed_pole_transport :
+    let g : {g : k[X] // Irreducible g} := ⟨constantModulus,modulus_irreducible⟩
+    let h : {h : K49[X] // Irreducible h} := ⟨X-C u,irreducible_X_sub_C u⟩
+    let f := (1 : RatFunc k) / algebraMap k[X] (RatFunc k) (constantModulus^2)
+    coverBaseOrder (.some g) f = -2 ∧ coverBaseOrder (.some h) (ratMap φ f) = -2 := by
+  let g : {g : k[X] // Irreducible g} := ⟨constantModulus,modulus_irreducible⟩
+  let h : {h : K49[X] // Irreducible h} := ⟨X-C u,irreducible_X_sub_C u⟩
+  let f := (1 : RatFunc k) / algebraMap k[X] (RatFunc k) (constantModulus^2)
+  obtain ⟨_,hf,ho,_⟩ := actual_quadratic_factor_norm
+  have hd : h.val ∣ g.val.map φ := by
+    refine ⟨X-C (-u),?_⟩
+    change constantModulus.map φ = (X-C u)*(X-C (-u))
+    rw [← ho]
+    unfold orbitProduct
+    rw [Finset.prod_range_succ, Finset.prod_range_one, Function.iterate_zero_apply,
+      Function.iterate_one,hf]
+  have hD : constantModulus^2 ≠ 0 := pow_ne_zero _ modulus_monic.ne_zero
+  have hF : f ≠ 0 := div_ne_zero one_ne_zero (RatFunc.algebraMap_ne_zero hD)
+  have he : coverBaseOrder (.some g) f = -2 := by
+    have H := ConstantBaseOrder.order_div_of_polynomials g 1 (constantModulus^2) one_ne_zero hD
+    rw [map_one,multiplicity_one_right,multiplicity_pow_self_of_prime g.prop.prime] at H
+    exact H
+  exact ⟨he,(ConstantBaseOrder.order_ratMap g h hd f hF).trans he⟩
 
 end
 end PrimeFieldFactorization.RiemannRoch.FixedCoverCoordinatesF7
