@@ -621,6 +621,23 @@ this offset is a record boundary. Unselected tape addresses are unchanged.
 The verified payment is the reference alignment clock. No leading scalar
 capture, arithmetic, quotient write, or remainder-loop result is claimed.
 
+### Physical leading-word capture
+
+From the target's original first packed cell and a blank scratch pair,
+the capture seeks the real right blank and pays for the predecessor
+probe at the final separator. It copies that coefficient in reverse
+traversal order while also writing scratch to the left. One paid right
+motion leaves the scratch word in the original little-endian order,
+including occupied zero bits. The target is physically restored to its
+original first cell and all unselected tapes stay unchanged.
+
+The exact cost charges the forward scan, separator probe, backward
+copy, and real left-fence rewind. Apply this before suffix alignment:
+restoring the original first cell is not a free reset to an already
+aligned nonempty prefix. The canonical corollary reads the actual
+leading coefficient's bits, not a separately mounted numerical answer.
+No scalar arithmetic, cancellation, or all-input tariff is claimed.
+
 ## Independent check
 
 Use an isolated checkout of

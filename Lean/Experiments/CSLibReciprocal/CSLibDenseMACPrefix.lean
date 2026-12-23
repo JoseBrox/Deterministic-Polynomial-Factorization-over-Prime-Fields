@@ -3817,4 +3817,316 @@ theorem mountedDenseMACAlignCanonical {p N : Nat} [Fact p.Prime]
   rw [X]
   exact mountedDenseMACAlign ports bank early high divisor L O
 
+inductive DenseMACLeadPhase where
+  | seek | probe | copy | rewind | done | bad
+  deriving DecidableEq, Fintype
+
+private def macLeadLeft : DenseMACLeadPhase → Bool
+  | .probe | .copy | .rewind => true
+  | _ => false
+
+private def macLeadOtherLeft : DenseMACLeadPhase → Bool
+  | .copy => true
+  | _ => false
+
+private def macLeadCell (w : Option Bool) (side lane head : Bool) : Bool :=
+  if side then (w.map (fun b => macPackedCode (.data b) lane)).getD head else head
+
+private def macLeadRow (h : Fin 4 → Bool) (d : Bool → Option Dir) (w : Option Bool)
+    (j : Fin 4) : Bool × Option Dir :=
+  let (side,lane) := macCompareLane j
+  (macLeadCell w side lane (h j),d side)
+
+/-- Capture the last packed coefficient from the actual right blank.
+Writing the scratch pair backwards restores its little-endian order
+without an extra copy. The target is rewound to its original first cell. -/
+def denseMACLead : FixedBitMultitape DenseMACLeadPhase 4 where
+  controlFinite := inferInstance
+  transition p h :=
+    let x := macCompareRead h false
+    let row := macLeadRow h
+    match p with
+    | .seek => if x.isSome then some (.seek,row (macAlignOnly false) none)
+      else some (.probe,row (fun b => if b then none else some .left) none)
+    | .probe => match x with
+      | some .sep => some (.copy,row (fun b => if b then none else some .left) none)
+      | _ => some (.bad,row (fun _ => none) none)
+    | .copy => match x with
+      | some (.data b) => some (.copy,row (fun _ => some .left) (some b))
+      | _ => some (.rewind,row (macAlignOnly true) none)
+    | .rewind => if x.isSome then some (.rewind,row (fun b => if b then none else some .left) none)
+      else some (.done,row (macAlignOnly false) none)
+    | .done | .bad => none
+
+private def macLeadTape (p : DenseMACLeadPhase) (x : PackedHead) (bits : List Bool)
+    (side lane : Bool) : Tape Bool :=
+  if side then
+    let t := macPackedTape ⟨[],bits.map PackedCell.data⟩ lane
+    if macLeadOtherLeft p then t.move .left else t
+  else
+    let t := macPackedTape x lane
+    if macLeadLeft p then t.move .left else t
+
+private def macLeadImage (p : DenseMACLeadPhase) (x : PackedHead) (bits : List Bool) :
+    FixedBitMultitape.Config DenseMACLeadPhase 4 :=
+  (p,fun j => macLeadTape p x bits (macCompareLane j).1 (macCompareLane j).2)
+
+private theorem macLeadRead (p : DenseMACLeadPhase) (x : PackedHead) (bits : List Bool) :
+    macCompareRead (fun j => ((macLeadImage p x bits).2 j).head) false =
+      if macLeadLeft p then x.past.head? else x.rest.head? := by
+  simp only [macCompareRead,macLeadImage,macLeadTape,Equiv.apply_symm_apply,Bool.false_eq_true,ite_false]
+  split
+  · exact macPackedReadLeft x
+  · exact macPackedReadRight x
+
+private theorem macLeadDrive (p q : DenseMACLeadPhase) (x y : PackedHead) (bits bs : List Bool)
+    (d : Bool → Option Dir) (w : Option Bool)
+    (H : denseMACLead.transition p (fun j => ((macLeadImage p x bits).2 j).head) =
+      some (q,macLeadRow (fun j => ((macLeadImage p x bits).2 j).head) d w))
+    (K : ∀ side lane, let t := macLeadTape p x bits side lane
+      frameMoveTape (t.write (macLeadCell w side lane t.head)) (d side) = macLeadTape q y bs side lane) :
+    denseMACLead.advance (macLeadImage p x bits)=macLeadImage q y bs := by
+  have E : denseMACLead.transition (macLeadImage p x bits).1
+      (fun j => ((macLeadImage p x bits).2 j).head) = _ := H
+  simp only [FixedBitMultitape.advance,FixedBitMultitape.step,E,Option.map_some,Option.getD_some]
+  refine Prod.ext rfl (funext fun j => ?_)
+  exact K (macCompareLane j).1 (macCompareLane j).2
+
+private theorem macLeadPrepend (cs : List PackedCell) (c : PackedCell) (v : Bool) :
+    ((macPackedTape ⟨[],cs⟩ v).move .left).write (macPackedCode c v) =
+      macPackedTape ⟨[],c::cs⟩ v := by
+  cases cs with
+  | nil => rw [macPackedBlankLeft]; rfl
+  | cons a rs =>
+    simp [macPackedTape,Tape.mk₂,Tape.mk',Tape.write,Tape.move,ListBlank.cons_mk,
+      ListBlank.head_mk,ListBlank.tail_mk]
+
+private theorem macLeadSeek (xs l : List PackedCell) :
+    denseMACLead.run (xs.length+1) (macLeadImage .seek ⟨l,xs⟩ []) =
+      macLeadImage .probe ⟨xs.reverse++l,[]⟩ [] := by
+  induction xs generalizing l with
+  | nil =>
+    change denseMACLead.advance (macLeadImage .seek ⟨l,[]⟩ []) = macLeadImage .probe ⟨l,[]⟩ []
+    apply macLeadDrive _ _ _ _ _ _ (fun b => if b then none else some .left) none
+    · simp only [denseMACLead,macLeadRead,macLeadLeft]; rfl
+    · intro side v
+      cases side <;> simp only [macLeadTape,macLeadLeft,macLeadOtherLeft,macLeadCell,
+        Bool.false_eq_true,ite_false,ite_true,Option.map_none,Option.getD_none,Tape.write_self,frameMoveTape]
+  | cons a xs ih =>
+    have H : denseMACLead.advance (macLeadImage .seek ⟨l,a::xs⟩ []) =
+        macLeadImage .seek ⟨a::l,xs⟩ [] := by
+      apply macLeadDrive _ _ _ _ _ _ (macAlignOnly false) none
+      · simp only [denseMACLead,macLeadRead,macLeadLeft]; rfl
+      · intro side v
+        cases side
+        · simpa only [macLeadTape,macLeadLeft,macLeadCell,Bool.false_eq_true,ite_false,
+            Tape.write_self,frameMoveTape,macAlignOnly,ite_true] using macPackedRight l xs a v
+        · simp [macLeadTape,macLeadOtherLeft,macLeadCell,frameMoveTape,macAlignOnly]
+    simp only [List.length_cons]
+    rw [FixedBitMultitape.run,H]
+    simpa only [List.reverse_cons,List.append_assoc,List.singleton_append] using ih (a::l)
+
+private theorem macLeadProbe (l : List PackedCell) :
+    denseMACLead.advance (macLeadImage .probe ⟨.sep::l,[]⟩ []) =
+      macLeadImage .copy ⟨l,[.sep]⟩ [] := by
+  apply macLeadDrive _ _ _ _ _ _ (fun b => if b then none else some .left) none
+  · simp only [denseMACLead,macLeadRead,macLeadLeft]; rfl
+  · intro j v
+    cases j
+    · simpa only [macLeadTape,macLeadLeft,macLeadCell,Bool.false_eq_true,ite_false,
+        Tape.write_self,frameMoveTape,ite_true] using
+        congrArg (fun t : Tape Bool => t.move .left) (macPackedLeft l [] .sep v)
+    · simp only [macLeadTape,macLeadOtherLeft,macLeadCell,ite_true,Option.map_none,
+        Option.getD_none,Tape.write_self,frameMoveTape,Bool.false_eq_true,ite_false]
+      exact (macPackedBlankLeft v).symm
+
+private abbrev LeadPrefix (l : List PackedCell) := l.head? = none ∨ l.head? = some PackedCell.sep
+
+private theorem macLeadCopy (bs lead : List Bool) (l r : List PackedCell) (L : LeadPrefix l) :
+    denseMACLead.run (bs.length+1) (macLeadImage .copy ⟨bs.map PackedCell.data++l,r⟩ lead) =
+      macLeadImage .rewind ⟨l,bs.reverse.map PackedCell.data++r⟩ (bs.reverse++lead) := by
+  induction bs generalizing r lead with
+  | nil =>
+    apply macLeadDrive _ _ _ _ _ _ (macAlignOnly true) none
+    · simp only [List.map_nil,List.nil_append,denseMACLead,macLeadRead,macLeadLeft,ite_true]
+      rcases L with E | E <;> rw [E]
+    · intro side v
+      cases side
+      · simp only [macLeadTape,macLeadLeft,macLeadCell,Bool.false_eq_true,ite_false,
+          Tape.write_self,frameMoveTape,macAlignOnly,List.map_nil,List.nil_append,List.reverse_nil]
+      · simpa only [macLeadTape,macLeadOtherLeft,macLeadCell,ite_true,Option.map_none,
+          Option.getD_none,Tape.write_self,frameMoveTape,macAlignOnly,List.reverse_nil,
+          List.nil_append,Bool.false_eq_true,ite_false] using
+          Tape.move_left_right (macPackedTape ⟨[],lead.map PackedCell.data⟩ v)
+  | cons a bs IH =>
+    have H : denseMACLead.advance (macLeadImage .copy ⟨(a::bs).map PackedCell.data++l,r⟩ lead) =
+        macLeadImage .copy ⟨bs.map PackedCell.data++l,.data a::r⟩ (a::lead) := by
+      apply macLeadDrive _ _ _ _ _ _ (fun _ => some .left) (some a)
+      · simp only [List.map_cons,List.cons_append,denseMACLead,macLeadRead,macLeadLeft,ite_true]; rfl
+      · intro side v
+        cases side
+        · simpa only [macLeadTape,macLeadLeft,macLeadCell,Bool.false_eq_true,ite_false,ite_true,
+            Tape.write_self,frameMoveTape,List.map_cons,List.cons_append] using
+            congrArg (fun t : Tape Bool => t.move .left) (macPackedLeft (bs.map PackedCell.data++l) r (.data a) v)
+        · simpa only [macLeadTape,macLeadOtherLeft,macLeadCell,ite_true,Option.map_some,
+            Option.getD_some,frameMoveTape,List.map_cons] using
+            congrArg (fun t : Tape Bool => t.move .left) (macLeadPrepend (lead.map PackedCell.data) (.data a) v)
+    simp only [List.length_cons]
+    rw [FixedBitMultitape.run,H]
+    simpa only [List.reverse_cons,List.map_append,List.map_cons,List.map_nil,List.append_assoc,
+      List.singleton_append] using IH (a::lead) (.data a::r)
+
+private theorem macLeadRewind (l r : List PackedCell) (bits : List Bool) :
+    denseMACLead.run (l.length+1) (macLeadImage .rewind ⟨l,r⟩ bits) =
+      macLeadImage .done ⟨[],l.reverse++r⟩ bits := by
+  induction l generalizing r with
+  | nil =>
+    change denseMACLead.advance (macLeadImage .rewind ⟨[],r⟩ bits) = macLeadImage .done ⟨[],r⟩ bits
+    apply macLeadDrive _ _ _ _ _ _ (macAlignOnly false) none
+    · simp only [denseMACLead,macLeadRead,macLeadLeft,ite_true]; rfl
+    · intro side v
+      cases side
+      · simpa only [macLeadTape,macLeadLeft,macLeadCell,Bool.false_eq_true,ite_false,ite_true,
+          Tape.write_self,frameMoveTape,macAlignOnly,List.reverse_nil,List.nil_append] using
+          Tape.move_left_right (macPackedTape ⟨[],r⟩ v)
+      · simp [macLeadTape,macLeadOtherLeft,macLeadCell,frameMoveTape,macAlignOnly]
+  | cons a l ih =>
+    have H : denseMACLead.advance (macLeadImage .rewind ⟨a::l,r⟩ bits) =
+        macLeadImage .rewind ⟨l,a::r⟩ bits := by
+      apply macLeadDrive _ _ _ _ _ _ (fun b => if b then none else some .left) none
+      · simp only [denseMACLead,macLeadRead,macLeadLeft,ite_true]; rfl
+      · intro side v
+        cases side
+        · simpa only [macLeadTape,macLeadLeft,macLeadCell,Bool.false_eq_true,ite_false,ite_true,
+            Tape.write_self,frameMoveTape] using
+            congrArg (fun t : Tape Bool => t.move .left) (macPackedLeft l r a v)
+        · simp only [macLeadTape,macLeadOtherLeft,macLeadCell,ite_true,Option.map_none,
+            Option.getD_none,Bool.false_eq_true,ite_false,Tape.write_self,frameMoveTape]
+    simp only [List.length_cons]
+    rw [FixedBitMultitape.run,H]
+    simpa only [List.reverse_cons,List.append_assoc,List.singleton_append] using ih (a::r)
+
+/-- Seek and probe, copy the last word backwards, then rewind the target. -/
+def macLeadCost (lo width : Nat) : Nat :=
+  ((lo+width+1+1)+1)+(width+1)+(lo+1)
+
+private theorem macLeadLocal (lo : List PackedCell) (bs : List Bool) (L : LeadPrefix lo.reverse) :
+    denseMACLead.run (macLeadCost lo.length bs.length)
+      (macLeadImage .seek ⟨[],lo++packet bs⟩ []) =
+      macLeadImage .done ⟨[],lo++packet bs⟩ bs := by
+  let x := lo++packet bs
+  let a := macLeadImage .seek ⟨[],x⟩ []
+  let b := macLeadImage .probe ⟨.sep::bs.reverse.map PackedCell.data++lo.reverse,[]⟩ []
+  let c := macLeadImage .copy ⟨bs.reverse.map PackedCell.data++lo.reverse,[.sep]⟩ []
+  let z := macLeadImage .rewind ⟨lo.reverse,packet bs⟩ bs
+  have B : x.reverse = .sep::bs.reverse.map PackedCell.data++lo.reverse := by
+    simp [x,packet,List.reverse_append,List.map_reverse]
+  have A : denseMACLead.run (x.length+1) a=b := by
+    simpa only [a,b,List.append_nil,B] using macLeadSeek x []
+  have C : denseMACLead.advance b=c := macLeadProbe (bs.reverse.map PackedCell.data++lo.reverse)
+  have D : denseMACLead.run (bs.length+1) c=z := by
+    simpa only [c,z,packet,List.length_reverse,List.reverse_reverse,List.append_nil] using
+      macLeadCopy bs.reverse [] lo.reverse [.sep] L
+  have E : denseMACLead.run (lo.length+1) z=macLeadImage .done ⟨[],x⟩ bs := by
+    simpa only [z,x,List.length_reverse,List.reverse_reverse] using
+      macLeadRewind lo.reverse (packet bs) bs
+  have Lx : x.length=lo.length+bs.length+1 := by simp [x,packet]; omega
+  have hAB : denseMACLead.run (x.length+1+1) a=c := by
+    rw [FixedBitMultitape.run_add,A]
+    exact C
+  have hABC : denseMACLead.run (x.length+1+1+(bs.length+1)) a=z :=
+    (FixedBitMultitape.run_add denseMACLead _ _ a).trans ((congrArg (denseMACLead.run _) hAB).trans D)
+  simpa only [macLeadCost,Lx] using
+    (FixedBitMultitape.run_add denseMACLead _ _ a).trans ((congrArg (denseMACLead.run _) hABC).trans E)
+
+private theorem macLeadWord (bs : List Bool) (v : Bool) :
+    macPackedTape ⟨[],bs.map PackedCell.data⟩ v = seedPlace ⟨[],bs⟩ v := by
+  rw [(mac_origin CSLibReciprocalSeedTransfer PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedPlace_mk)]
+  simp [macPackedTape,List.map_map,macPackedCode,Function.comp_def]
+
+/-- At the original first occupied cell, capture the leading coefficient
+into the blank register and restore the target exactly. The later
+alignment may park this register; this call does not lose a preexisting
+shift or pretend that a nonblank aligned suffix is a fresh left fence. -/
+theorem mountedDenseMACLead {N : Nat} (ports : ResidentTapeLanes 4 N) (bank : Fin N → Tape Bool)
+    (lo : List PackedCell) (bits : List Bool)
+    (L : lo.reverse.head? = none ∨ lo.reverse.head? = some PackedCell.sep)
+    (On : ∀ lane, bank (ports.address (macComparePort false lane)) =
+      macPackedTape ⟨[],lo++packet bits⟩ lane)
+    (Blank : ∀ lane, bank (ports.address (macComparePort true lane)) = seedPlace ⟨[],[]⟩ lane) :
+    let M := residentTapeMachine ports denseMACLead
+    let t := M.run (macLeadCost lo.length bits.length) (.seek,bank)
+    t.1=.done ∧ M.step t=none ∧
+    (∀ lane, t.2 (ports.address (macComparePort false lane))=bank (ports.address (macComparePort false lane))) ∧
+    (∀ lane, t.2 (ports.address (macComparePort true lane))=seedPlace ⟨[],bits⟩ lane) ∧
+    ∀ j, ports.select j=none → t.2 j=bank j := by
+  let x : PackedHead := ⟨[],lo++packet bits⟩
+  let i := macLeadCost lo.length bits.length
+  have A : residentTapeView ports (.seek,bank) = macLeadImage .seek x [] := by
+    refine Prod.ext rfl (funext fun j => ?_)
+    have H (side : Bool) : bank (ports.address (macComparePort side (macCompareLane j).2)) =
+        macLeadTape .seek x [] side (macCompareLane j).2 := by
+      cases side
+      · exact On _
+      · exact (Blank _).trans (macLeadWord [] _).symm
+    have H' := H (macCompareLane j).1
+    rw [macComparePort, Prod.eta, Equiv.symm_apply_apply] at H'
+    exact H'
+  intro M t
+  obtain ⟨E,K⟩ := residentTapeRun ports denseMACLead (.seek,bank) i
+  have H := E.trans ((congrArg (denseMACLead.run i) A).trans (macLeadLocal lo bits L))
+  have tag : t.1=.done := congrArg Prod.fst H
+  refine ⟨tag,?_,?_,?_,K⟩
+  · simp only [M,FixedBitMultitape.step,residentTapeMachine,tag,denseMACLead]
+    rfl
+  · intro l
+    have G := congrFun (congrArg Prod.snd H) (macComparePort false l)
+    have G' : t.2 (ports.address (macComparePort false l))=macPackedTape x l := by
+      simpa only [macLeadImage,macComparePort,residentTapeView,macLeadTape,macLeadLeft,
+        Equiv.apply_symm_apply,Bool.false_eq_true,ite_false,x] using G
+    exact G'.trans (On l).symm
+  · intro l
+    have G := congrFun (congrArg Prod.snd H) (macComparePort true l)
+    have G' : t.2 (ports.address (macComparePort true l))=macPackedTape ⟨[],bits.map PackedCell.data⟩ l := by
+      simpa only [macLeadImage,macComparePort,residentTapeView,macLeadTape,macLeadOtherLeft,
+        Equiv.apply_symm_apply,ite_true,Bool.false_eq_true,ite_false] using G
+    exact G'.trans (macLeadWord bits l)
+
+/-- For an actual padded coefficient vector, the copied register is
+the literal canonical bit word of its final coefficient. It is not
+loaded from a numerical coefficient computed by the host. -/
+theorem mountedDenseMACLeadCanonical {p N : Nat} [Fact p.Prime]
+    (ports : ResidentTapeLanes 4 N) (bank : Fin N → Tape Bool) (pre : List (ZMod p)) (a : ZMod p)
+    (On : ∀ lane, bank (ports.address (macComparePort false lane)) =
+      macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients (pre++[a])⟩ lane)
+    (Blank : ∀ lane, bank (ports.address (macComparePort true lane)) = seedPlace ⟨[],[]⟩ lane) :
+    let lo := PublicFactorInputCodec.paddedCoefficients pre
+    let bits := canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) a.val
+    let M := residentTapeMachine ports denseMACLead
+    let t := M.run (macLeadCost lo.length bits.length) (.seek,bank)
+    t.1=.done ∧ M.step t=none ∧
+    (∀ lane, t.2 (ports.address (macComparePort false lane))=bank (ports.address (macComparePort false lane))) ∧
+    (∀ lane, t.2 (ports.address (macComparePort true lane))=seedPlace ⟨[],bits⟩ lane) ∧
+    ∀ j, ports.select j=none → t.2 j=bank j := by
+  let lo := PublicFactorInputCodec.paddedCoefficients pre
+  let bits := canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) a.val
+  have B : PublicHigherDerivativeTrim.boundary lo.reverse=true := by
+    simpa only [PublicFactorInputCodec.paddedCoefficients,lo,List.append_nil] using
+      macTailPackedBoundary (pre.map PublicFactorInputCodec.rawWord) [] rfl
+  have bp : LeadPrefix lo.reverse := by
+    cases L : lo.reverse with
+    | nil => exact .inl rfl
+    | cons c r =>
+      cases c
+      · simp [PublicHigherDerivativeTrim.boundary,L] at B
+      · exact .inr rfl
+  have E : PublicFactorInputCodec.paddedCoefficients (pre++[a])=lo++packet bits := by
+    change framedWords ((pre++[a]).map PublicFactorInputCodec.rawWord)=_
+    simp only [List.map_append,List.map_cons,List.map_nil,framedWords,List.flatMap_append,
+      List.flatMap_cons,List.flatMap_nil,List.append_nil]
+    rw [PublicNonmonicPowerIngress.padded_word]
+    rfl
+  exact mountedDenseMACLead ports bank lo bits bp
+    (by intro lane; simpa only [E] using On lane) Blank
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter
