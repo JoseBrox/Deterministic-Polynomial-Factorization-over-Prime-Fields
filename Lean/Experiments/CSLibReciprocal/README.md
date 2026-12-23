@@ -664,6 +664,18 @@ scalar for a monic cancellation using addition of a signed product; it
 does not yet mount or perform that product or its coefficient updates.
 
 
+An actual packed suffix can now be copied to the raw-width interface
+without treating the suffix start as a left fence. Each data cell becomes
+one occupied raw bit (including padding and zero coefficients), and each
+separator creates one true unary-count mark. To restore the original
+source head, the reverse pass follows the source cells and moves back the
+lane written by each cell; both fresh left blanks identify the exact
+start of the copied suffix. Source, output, and count heads all return
+to their first cells in two passes and two boundary rows. This proves
+paid preparation of the raw suffix and count, not a call to multiplication
+or a cancellation update.
+
+
 ## Independent check
 
 Use an isolated checkout of

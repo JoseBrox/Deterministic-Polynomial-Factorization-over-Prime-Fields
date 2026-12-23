@@ -4641,4 +4641,345 @@ theorem mountedDenseMACLeadAlignNeg {p N : Nat} [Fact p.Prime]
   · intro lane
     exact (hMod lane).trans (hKeep _ (ParkModC lane) (ParkModA lane))
 
+inductive DenseMACUnframePhase where
+  | copy | back | ready
+  deriving DecidableEq, Fintype
+
+private def macRawCells : List PackedCell → List Bool :=
+  List.filterMap fun | .data b => some b | .sep => none
+
+private def macRecordCells : List PackedCell → List Bool :=
+  List.filterMap fun | .data _ => none | .sep => some true
+
+private def macUnframeRow (h : Fin 6 → Bool) (x r c : Option Dir)
+    (raw mark : Option Bool) (j : Fin 6) : Bool × Option Dir :=
+  let (i,v) := frameNumber j
+  if i=0 then (h j,x) else if i=1 then ((raw.map (fun b => wordBitCode b v)).getD (h j),r)
+  else ((mark.map (fun b => wordBitCode b v)).getD (h j),c)
+
+/-- Unframe one physically mounted suffix, preserving all its padded data
+bits. Each true count mark is paid for by the corresponding separator
+row. The reverse pass uses the two fresh tapes' left blanks, not the
+source's left blank, so an earlier packed prefix may stay in place. -/
+def denseMACUnframe : FixedBitMultitape DenseMACUnframePhase 6 where
+  controlFinite := inferInstance
+  transition q h :=
+    let cell := macPackedRead (fun v => h (seedPort 0 v))
+    let raw := h (seedPort 1 false)
+    let mark := h (seedPort 2 false)
+    let L := some Dir.left
+    let R := some Dir.right
+    let row := macUnframeRow h
+    match q with
+    | .copy => match cell with
+      | some (.data b) => some (.copy,row R R none (some b) none)
+      | some .sep => some (.copy,row R none R none (some true))
+      | none => some (.back,row L L L none none)
+    | .back =>
+      if !raw && !mark then some (.ready,row R R R none none)
+      else match cell with
+        | some (.data _) => if raw then some (.back,row L L none none none) else none
+        | some .sep => if mark then some (.back,row L none L none none) else none
+        | none => none
+    | .ready => none
+
+private def macUnframeTape (o : Bool) (s : PackedHead) (r c : WordHead) (i : Fin 3) (v : Bool) :
+    Tape Bool :=
+  let t := if i=0 then macPackedTape s v else seedPlace (if i=1 then r else c) v
+  if o then t.move .left else t
+
+private def macUnframeImg (q : DenseMACUnframePhase) (o : Bool)
+    (s : PackedHead) (r c : WordHead) : FixedBitMultitape.Config DenseMACUnframePhase 6 :=
+  (q,fun j => macUnframeTape o s r c (frameNumber j).1 (frameNumber j).2)
+
+private theorem macUnframeAt (q : DenseMACUnframePhase) (o : Bool)
+    (s : PackedHead) (r c : WordHead) (i : Fin 3) (v : Bool) :
+    (macUnframeImg q o s r c).2 (seedPort i v)=macUnframeTape o s r c i v := by
+  simp only [macUnframeImg,seedPort,Equiv.apply_symm_apply]
+
+private theorem macUnframeRead (q : DenseMACUnframePhase) (o : Bool)
+    (s : PackedHead) (r c : WordHead) :
+    macPackedRead (fun v => ((macUnframeImg q o s r c).2 (seedPort 0 v)).head) =
+      if o then s.past.head? else s.rest.head? := by
+  simp only [macUnframeAt,macUnframeTape,ite_true]
+  cases o
+  · exact macPackedReadRight s
+  · exact macPackedReadLeft s
+
+private theorem macUnframeOcc (q : DenseMACUnframePhase) (s : PackedHead) (r c : WordHead) (i : Bool) :
+    ((macUnframeImg q true s r c).2 (seedPort (if i then 2 else 1) false)).head =
+      !(if i then c else r).past.isEmpty := by
+  cases i
+  · rcases r with ⟨l,rs⟩
+    cases l <;> rfl
+  · rcases c with ⟨l,rs⟩
+    cases l <;> rfl
+
+private def macUnframeMove (t : Tape Bool) (d : Option Dir) : Tape Bool :=
+  match d with | none => t | some k => t.move k
+
+private theorem macUnframeDrive (q q' : DenseMACUnframePhase) (o o' : Bool)
+    (s s' : PackedHead) (r c r' c' : WordHead)
+    (d₀ d₁ d₂ : Option Dir) (w m : Option Bool)
+    (H : denseMACUnframe.transition q (fun j => ((macUnframeImg q o s r c).2 j).head) =
+      some (q',macUnframeRow (fun j => ((macUnframeImg q o s r c).2 j).head) d₀ d₁ d₂ w m))
+    (K : ∀ i v, let t := macUnframeTape o s r c i v
+      macUnframeMove (t.write (if i=0 then t.head else
+        ((if i=1 then w else m).map (fun b => wordBitCode b v)).getD t.head))
+        (if i=0 then d₀ else if i=1 then d₁ else d₂) = macUnframeTape o' s' r' c' i v) :
+    denseMACUnframe.advance (macUnframeImg q o s r c)=macUnframeImg q' o' s' r' c' := by
+  have E : denseMACUnframe.transition (macUnframeImg q o s r c).1
+      (fun j => ((macUnframeImg q o s r c).2 j).head) = _ := H
+  simp only [FixedBitMultitape.advance,FixedBitMultitape.step,E,Option.map_some,Option.getD_some]
+  refine Prod.ext rfl (frameExt fun i v => ?_)
+  fin_cases i
+  · cases d₀ <;> simpa [macUnframeRow,macUnframeImg,macUnframeMove,seedPort] using K 0 v
+  · cases d₁ <;> simpa [macUnframeRow,macUnframeImg,macUnframeMove,seedPort] using K 1 v
+  · cases d₂ <;> simpa [macUnframeRow,macUnframeImg,macUnframeMove,seedPort] using K 2 v
+
+private theorem macUnframeCopy (l t : List PackedCell) (r c : List Bool) (x : PackedCell) :
+    denseMACUnframe.advance (macUnframeImg .copy false ⟨l,x::t⟩ ⟨r,[]⟩ ⟨c,[]⟩) =
+      macUnframeImg .copy false ⟨x::l,t⟩ ⟨macRawCells [x]++r,[]⟩ ⟨macRecordCells [x]++c,[]⟩ := by
+  cases x with
+  | data b =>
+    apply macUnframeDrive _ _ _ _ _ _ _ _ _ _ (some .right) (some .right) none (some b) none
+    · simp only [denseMACUnframe,macUnframeRead]; rfl
+    · intro i v
+      fin_cases i
+      · change ((macPackedTape ⟨l,.data b::t⟩ v).write (macPackedTape ⟨l,.data b::t⟩ v).head).move .right = _
+        rw [Tape.write_self]
+        exact macPackedRight l t (.data b) v
+      · exact (mac_origin CSLibReciprocalSeedTransfer PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedAppend) r b v
+      · exact Tape.write_self _
+  | sep =>
+    apply macUnframeDrive _ _ _ _ _ _ _ _ _ _ (some .right) none (some .right) none (some true)
+    · simp only [denseMACUnframe,macUnframeRead]; rfl
+    · intro i v
+      fin_cases i
+      · change ((macPackedTape ⟨l,.sep::t⟩ v).write (macPackedTape ⟨l,.sep::t⟩ v).head).move .right = _
+        rw [Tape.write_self]
+        exact macPackedRight l t .sep v
+      · exact Tape.write_self _
+      · exact (mac_origin CSLibReciprocalSeedTransfer PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedAppend) c true v
+
+private theorem macUnframeCopies (t l : List PackedCell) (r c : List Bool) :
+    denseMACUnframe.run t.length (macUnframeImg .copy false ⟨l,t⟩ ⟨r,[]⟩ ⟨c,[]⟩) =
+      macUnframeImg .copy false ⟨t.reverse++l,[]⟩
+        ⟨(macRawCells t).reverse++r,[]⟩ ⟨(macRecordCells t).reverse++c,[]⟩ := by
+  induction t generalizing l r c with
+  | nil => rfl
+  | cons x t ih =>
+    simp only [List.length_cons,FixedBitMultitape.run,macUnframeCopy,List.reverse_cons,List.append_assoc,
+      List.singleton_append]
+    specialize ih (x::l) (macRawCells [x]++r) (macRecordCells [x]++c)
+    cases x <;> simpa [macRawCells,macRecordCells,List.reverse_cons,List.append_assoc] using ih
+
+private theorem macUnframeTurn (l : List PackedCell) (r c : List Bool) :
+    denseMACUnframe.advance (macUnframeImg .copy false ⟨l,[]⟩ ⟨r,[]⟩ ⟨c,[]⟩) =
+      macUnframeImg .back true ⟨l,[]⟩ ⟨r,[]⟩ ⟨c,[]⟩ := by
+  apply macUnframeDrive _ _ _ _ _ _ _ _ _ _ (some .left) (some .left) (some .left) none none
+  · simp only [denseMACUnframe,macUnframeRead]; rfl
+  · intro i v
+    fin_cases i
+    · let u := macPackedTape ⟨l,[]⟩ v
+      change (u.write u.head).move .left = u.move .left
+      rw [Tape.write_self]
+    · let u := seedPlace ⟨r,[]⟩ v
+      change (u.write u.head).move .left = u.move .left
+      rw [Tape.write_self]
+    · let u := seedPlace ⟨c,[]⟩ v
+      change (u.write u.head).move .left = u.move .left
+      rw [Tape.write_self]
+
+private theorem macUnframeBack (x : PackedCell) (l t : List PackedCell) (r c rs cs : List Bool) :
+    denseMACUnframe.advance (macUnframeImg .back true ⟨x::l,t⟩
+      ⟨macRawCells [x]++r,rs⟩ ⟨macRecordCells [x]++c,cs⟩) =
+      macUnframeImg .back true ⟨l,x::t⟩
+        ⟨r,macRawCells [x]++rs⟩ ⟨c,macRecordCells [x]++cs⟩ := by
+  cases x with
+  | data b =>
+    apply macUnframeDrive _ _ _ _ _ _ _ _ _ _ (some .left) (some .left) none none none
+    · have R := macUnframeOcc .back ⟨PackedCell.data b::l,t⟩ ⟨b::r,rs⟩ ⟨c,cs⟩ false
+      change ((macUnframeImg .back true ⟨PackedCell.data b::l,t⟩ ⟨b::r,rs⟩ ⟨c,cs⟩).2
+        (seedPort 1 false)).head = true at R
+      simp only [denseMACUnframe,macRawCells,macRecordCells,List.filterMap_cons,List.filterMap_nil,
+        List.singleton_append,List.nil_append,macUnframeRead,R]; rfl
+    · intro i v
+      fin_cases i
+      · let u := (macPackedTape ⟨.data b::l,t⟩ v).move .left
+        change (u.write u.head).move .left = _
+        rw [Tape.write_self]
+        exact congrArg (fun z : Tape Bool => z.move .left) (macPackedLeft l t (.data b) v)
+      · let u := (seedPlace ⟨b::r,rs⟩ v).move .left
+        change (u.write u.head).move .left = _
+        rw [Tape.write_self]
+        exact congrArg (fun z : Tape Bool => z.move .left) (macSeedLeft r rs b v)
+      · exact Tape.write_self _
+  | sep =>
+    apply macUnframeDrive _ _ _ _ _ _ _ _ _ _ (some .left) none (some .left) none none
+    · have C := macUnframeOcc .back ⟨PackedCell.sep::l,t⟩ ⟨r,rs⟩ ⟨true::c,cs⟩ true
+      change ((macUnframeImg .back true ⟨PackedCell.sep::l,t⟩ ⟨r,rs⟩ ⟨true::c,cs⟩).2
+        (seedPort 2 false)).head = true at C
+      cases R : ((macUnframeImg .back true ⟨PackedCell.sep::l,t⟩ ⟨r,rs⟩ ⟨true::c,cs⟩).2
+        (seedPort 1 false)).head <;>
+        simp only [denseMACUnframe,macRawCells,macRecordCells,List.filterMap_cons,List.filterMap_nil,
+          List.singleton_append,List.nil_append,macUnframeRead,C,R] <;> rfl
+    · intro i v
+      fin_cases i
+      · let u := (macPackedTape ⟨.sep::l,t⟩ v).move .left
+        change (u.write u.head).move .left = _
+        rw [Tape.write_self]
+        exact congrArg (fun z : Tape Bool => z.move .left) (macPackedLeft l t .sep v)
+      · exact Tape.write_self _
+      · let u := (seedPlace ⟨true::c,cs⟩ v).move .left
+        change (u.write u.head).move .left = _
+        rw [Tape.write_self]
+        exact congrArg (fun z : Tape Bool => z.move .left) (macSeedLeft c cs true v)
+
+private theorem macUnframeDone (s : PackedHead) (r c : List Bool) :
+    denseMACUnframe.advance (macUnframeImg .back true s ⟨[],r⟩ ⟨[],c⟩) =
+      macUnframeImg .ready false s ⟨[],r⟩ ⟨[],c⟩ := by
+  apply macUnframeDrive _ _ _ _ _ _ _ _ _ _ (some .right) (some .right) (some .right) none none
+  · have R := macUnframeOcc .back s ⟨[],r⟩ ⟨[],c⟩ false
+    have C := macUnframeOcc .back s ⟨[],r⟩ ⟨[],c⟩ true
+    change ((macUnframeImg .back true s ⟨[],r⟩ ⟨[],c⟩).2 (seedPort 1 false)).head=false at R
+    change ((macUnframeImg .back true s ⟨[],r⟩ ⟨[],c⟩).2 (seedPort 2 false)).head=false at C
+    simp only [denseMACUnframe,R,C]; rfl
+  · intro i v
+    let u := if i=0 then macPackedTape s v else seedPlace (if i=1 then ⟨[],r⟩ else ⟨[],c⟩) v
+    have V : (if i=0 then (some Dir.right) else if i=1 then some .right else some .right)=some .right := by split <;> simp
+    rw [V]
+    have Q : ∀ h : Bool, (if i=0 then h else ((if i=1 then (none : Option Bool) else none).map
+      (fun b => wordBitCode b v)).getD h)=h := by intro h; split <;> simp
+    dsimp only
+    rw [Q]
+    change ((u.move .left).write (u.move .left).head).move .right = u
+    rw [Tape.write_self,Tape.move_left_right]
+
+private theorem macUnframeBacks (l e t : List PackedCell) (r c : List Bool) :
+    denseMACUnframe.run (l.length+1) (macUnframeImg .back true ⟨l++e,t⟩
+        ⟨macRawCells l,r⟩ ⟨macRecordCells l,c⟩) =
+      macUnframeImg .ready false ⟨e,l.reverse++t⟩
+        ⟨[],(macRawCells l).reverse++r⟩ ⟨[],(macRecordCells l).reverse++c⟩ := by
+  induction l generalizing t r c with
+  | nil => exact macUnframeDone ⟨e,t⟩ r c
+  | cons x l ih =>
+    have X : macRawCells (x::l)=macRawCells [x]++macRawCells l := by cases x <;> rfl
+    have Y : macRecordCells (x::l)=macRecordCells [x]++macRecordCells l := by cases x <;> rfl
+    simp only [List.length_cons,FixedBitMultitape.run,List.cons_append,X,Y,macUnframeBack,List.reverse_cons,
+      List.reverse_append,List.append_assoc]
+    cases x <;> exact ih _ _ _
+
+private theorem macUnframeExact (e t : List PackedCell) :
+    denseMACUnframe.run (t.length+1+(t.length+1)) (macUnframeImg .copy false ⟨e,t⟩ ⟨[],[]⟩ ⟨[],[]⟩) =
+      macUnframeImg .ready false ⟨e,t⟩ ⟨[],macRawCells t⟩ ⟨[],macRecordCells t⟩ := by
+  have A := macUnframeCopies t e [] []
+  simp only [List.append_nil] at A
+  have B := macUnframeBacks t.reverse e [] [] []
+  simp only [macRawCells,macRecordCells,List.filterMap_reverse,List.length_reverse,List.reverse_reverse,
+    List.append_nil] at B
+  rw [Nat.add_assoc,FixedBitMultitape.run_add,A,
+    show 1+(t.length+1)=t.length+1+1 by omega,FixedBitMultitape.run,macUnframeTurn]
+  exact B
+
+private theorem macRawPacket (bits : List Bool) : macRawCells (packet bits)=bits := by
+  induction bits with
+  | nil => rfl
+  | cons b bs ih =>
+    change b::macRawCells (packet bs)=b::bs
+    rw [ih]
+
+private theorem macRecordPacket (bits : List Bool) : macRecordCells (packet bits)=[true] := by
+  induction bits with
+  | nil => rfl
+  | cons _ bs ih => exact ih
+
+private theorem macRawPadded {p : Nat} [Fact p.Prime] (xs : List (ZMod p)) :
+    macRawCells (PublicFactorInputCodec.paddedCoefficients xs) =
+      xs.flatMap (fun x => canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) x.val) := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    change macRawCells (packet (PublicFactorInputCodec.rawWord x++[false])++
+      PublicFactorInputCodec.paddedCoefficients xs) = _
+    have H (a b : List PackedCell) : macRawCells (a++b)=macRawCells a++macRawCells b :=
+      List.filterMap_append
+    rw [H,macRawPacket,PublicNonmonicPowerIngress.padded_word,ih]
+    rfl
+
+private theorem macRecordPadded {p : Nat} [Fact p.Prime] (xs : List (ZMod p)) :
+    macRecordCells (PublicFactorInputCodec.paddedCoefficients xs)=List.replicate xs.length true := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    change macRecordCells (packet (PublicFactorInputCodec.rawWord x++[false])++
+      PublicFactorInputCodec.paddedCoefficients xs) = _
+    have H (a b : List PackedCell) : macRecordCells (a++b)=macRecordCells a++macRecordCells b :=
+      List.filterMap_append
+    rw [H,macRecordPacket,ih]
+    rfl
+
+/-- Turn the actual aligned packed suffix into a physical raw coefficient
+stream and its physical unary count. The original source, including its
+earlier packed prefix, is restored at the same suffix head. The copied
+records retain their full mounted width, so no trimmed-bit proof or
+separately supplied coefficient count is needed. -/
+theorem mountedDenseMACUnframe {p N : Nat} [Fact p.Prime]
+    (ports : ResidentTapeLanes 6 N) (bank : Fin N → Tape Bool) (pre : List PackedCell)
+    (xs : List (ZMod p))
+    (Source : ∀ v, bank (ports.address (seedPort 0 v)) =
+      macPackedTape ⟨pre,PublicFactorInputCodec.paddedCoefficients xs⟩ v)
+    (Blank : ∀ i : Fin 3, i≠0 → ∀ v, bank (ports.address (seedPort i v))=seedPlace ⟨[],[]⟩ v) :
+    let w := PublicNonmonicPowerIngress.mountedWidth p
+    let bits := xs.flatMap (fun x => canonicalBits w x.val)
+    let marks := List.replicate xs.length true
+    let M := residentTapeMachine ports denseMACUnframe
+    let out := M.run (2*(xs.length*(w+1)+1)) (.copy,bank)
+    out.1=.ready ∧ M.step out=none ∧
+    (∀ v, out.2 (ports.address (seedPort 0 v))=bank (ports.address (seedPort 0 v))) ∧
+    (∀ v, out.2 (ports.address (seedPort 1 v))=seedPlace ⟨[],bits⟩ v) ∧
+    (∀ v, out.2 (ports.address (seedPort 2 v))=seedPlace ⟨[],marks⟩ v) ∧
+    ∀ j, ports.select j=none → out.2 j=bank j := by
+  let t := PublicFactorInputCodec.paddedCoefficients xs
+  let w := PublicNonmonicPowerIngress.mountedWidth p
+  let bits := xs.flatMap (fun x => canonicalBits w x.val)
+  let marks := List.replicate xs.length true
+  let n := 2*(xs.length*(w+1)+1)
+  have L : t.length=xs.length*(w+1) := by
+    simpa only [w,PublicNonmonicPowerIngress.mountedWidth,Nat.mul_comm] using macComparePaddedLength xs
+  have E₀ : n=t.length+1+(t.length+1) := by
+    have H : n=2*(t.length+1) := congrArg (fun z : Nat => 2*(z+1)) L.symm
+    omega
+  have A : residentTapeView ports (DenseMACUnframePhase.copy,bank) =
+      macUnframeImg .copy false ⟨pre,t⟩ ⟨[],[]⟩ ⟨[],[]⟩ := by
+    refine Prod.ext rfl (frameExt fun i v => ?_)
+    change bank (ports.address (seedPort i v)) = _
+    rw [macUnframeAt]
+    fin_cases i
+    · exact Source v
+    · exact Blank 1 (by decide) v
+    · exact Blank 2 (by decide) v
+  have B : denseMACUnframe.run n (macUnframeImg .copy false ⟨pre,t⟩ ⟨[],[]⟩ ⟨[],[]⟩) =
+      macUnframeImg .ready false ⟨pre,t⟩ ⟨[],bits⟩ ⟨[],marks⟩ := by
+    rw [E₀,macUnframeExact,macRawPadded,macRecordPadded]
+  intro _ _ _ M out
+  obtain ⟨R,K⟩ := residentTapeRun ports denseMACUnframe (.copy,bank) n
+  have H := R.trans ((congrArg (denseMACUnframe.run n) A).trans B)
+  have Tag : out.1=.ready := congrArg Prod.fst H
+  refine ⟨Tag,?_,?_,?_,?_,K⟩
+  · simp only [M,FixedBitMultitape.step,residentTapeMachine,Tag,denseMACUnframe]
+    rfl
+  · intro v
+    have U := congrFun (congrArg Prod.snd H) (seedPort 0 v)
+    rw [macUnframeAt] at U
+    exact U.trans (Source v).symm
+  · intro v
+    have U := congrFun (congrArg Prod.snd H) (seedPort 1 v)
+    rw [macUnframeAt] at U
+    exact U
+  · intro v
+    have U := congrFun (congrArg Prod.snd H) (seedPort 2 v)
+    rw [macUnframeAt] at U
+    exact U
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter

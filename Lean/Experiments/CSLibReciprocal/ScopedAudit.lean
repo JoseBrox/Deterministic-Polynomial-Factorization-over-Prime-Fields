@@ -367,3 +367,6 @@ import CSLibDenseMACPrefix
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseMACNeg
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseMACLeadAlignNeg
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseMACLeadAlignNeg
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseMACUnframe
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseMACUnframe
