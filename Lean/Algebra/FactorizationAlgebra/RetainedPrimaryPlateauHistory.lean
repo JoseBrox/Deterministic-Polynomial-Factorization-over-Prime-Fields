@@ -104,6 +104,55 @@ theorem indexed_bank (hle : v ≤ w) (he : w = v)
   subst U
   exact ⟨HEq.rfl,c,HEq.rfl,hc⟩
 
+
+omit [Fact (Irreducible (coverKummerPolynomial P (n+1)))]
+  [FiniteDimensional (RatFunc (PrimaryBinomialField.At (n+1) v T.omega)) (CoverFunctionField P (n+1))]
+  [IsGalois (RatFunc (PrimaryBinomialField.At (n+1) v T.omega)) (CoverFunctionField P (n+1))] in
+theorem indexed_divisor_type (hle : v ≤ w) (he : w = v)
+    (hP : P.map (step hle) = F) : V₀ = V₁ := by
+  subst w
+  have hstep : (advance Q v v T.omega hle).toRingHom = RingHom.id A[v] := by
+    rw [advance_same]
+    rfl
+  have hf : P = F := by simpa only [hstep,Polynomial.map_id] using hP
+  cases hf
+  rfl
+
+/-- This is a dependent cast of the entire existing divisor, not a
+construction of finite prime support or a choice of a new dividend. -/
+def indexedDividend (hle : v ≤ w) (he : w = v) (hP : P.map (step hle) = F) (W : V₀) : V₁ :=
+  cast (indexed_divisor_type T hle he hP) W
+
+omit [FiniteDimensional (RatFunc (PrimaryBinomialField.At (n+1) v T.omega)) (CoverFunctionField P (n+1))] in
+/-- The four reused geometry fields of the actual retained bank. The
+selecting polynomial, its value, and the orbit premise do not occur. -/
+theorem indexed_geometry (hle : v ≤ w) (he : w = v)
+    (hP : P.map (step hle) = F) (hz : (step hle) D₀.zeta = D.zeta)
+    (b : Finished A[v] Q u s)
+    (W : V₀) (hOld : MountedOwnerSeal.RoundedBank D₀ hs₀ hq₀
+      (MountedOwnerSeal.aggregatePacket b) W) :
+    let U := indexedDividend T hle he hP W
+    HEq W U ∧
+    (∀ a : HeightOneSpectrum (CoverAffineIntegral F Q), 0 ≤ U (.inl a)) ∧
+    splitCoverDivisorDegree U = 0 ∧
+    (∀ i : Fin Q, U (.inr i) = b.inf) ∧
+    Submodule.span A[w][X] (Set.range fun i =>
+      DenseRefreshMod.read D hs hq (DenseRefreshPivot.rows (mapState (step hle) b.seed) i)) =
+      (effectiveAffineIdeal (roundedOrbitExponents U)).restrictScalars A[w][X] := by
+  subst w
+  have hstep : (advance Q v v T.omega hle).toRingHom = RingHom.id A[v] := by
+    rw [advance_same]
+    rfl
+  have hf : P = F := by simpa only [hstep,Polynomial.map_id] using hP
+  cases hf
+  have hz' : D₀.zeta = D.zeta := by simpa only [hstep,RingHom.id_apply] using hz
+  have hD := chart_eq hq₀ D₀ D hz'
+  subst D
+  dsimp only [indexedDividend]
+  simp only [cast_eq,hstep,FinishedFieldHandoff.mapState_id]
+  exact ⟨HEq.rfl,hOld.uniform.choose_spec.2.2.1,hOld.uniform.choose_spec.2.1,
+    fun j => (hOld.auth.sheets j).symm,hOld.auth.span⟩
+
 end DepthBridge
 
 section Issued
@@ -161,6 +210,60 @@ theorem issued_from_history (he : depth p Q (ell+1) = depth p Q ell)
   obtain ⟨hWU,c',hcc',hc'⟩ := indexed_bank T D₀ D hs₀ hs hq₀ hq hle he
     hPoly hz (old i).2 (W i) (hBanks i) U I.geometry.effective I.geometry.sheets I.geometry.span k c hc
   exact ⟨W i,c,c',hWU,hcc',hc,hc'⟩
+
+
+/-- The actual next coefficient chart receives the old divisor by
+identity at a plateau. No ideal or orbit is built. -/
+def retainedDividend (he : depth p Q (ell+1) = depth p Q ell)
+    (hP : P.map (scalar T) = F) (W : V₀) : V₁ :=
+  indexedDividend T (by rw [he]) he hP W
+
+omit [FiniteDimensional (RatFunc (Old T)) (CoverFunctionField P (n+1))] in
+/-- Only the original orbit equation and nonzero selected cofactor
+remain as inputs to NextGeometry; the other fields come from the
+same old bank. The orbit proof is used unchanged. -/
+theorem geometry_of_retained (he : depth p Q (ell+1) = depth p Q ell)
+    (hP : P.map (scalar T) = F) (hz : scalar T D₀.zeta = D.zeta)
+    {u : ℕ} (b : Finished A Q u s)
+    (W : V₀) (hOld : MountedOwnerSeal.RoundedBank D₀ hs₀ hq₀
+      (MountedOwnerSeal.aggregatePacket b) W)
+    (j : A[X]) (hj : j.eval b.selected ≠ 0)
+    (hOrbit : postNormPrefix D (retainedDividend T he hP W) Q = coverPrincipalFinsupp D (Units.mk0
+      (coverPolynomial F Q ((j*(X-C b.selected)^b.r).map (scalar T)))
+      (basePolynomial_map_ne_zero (PrimaryReachedOwner.orbit_word_nonzero T b j hj)))) :
+    PrimaryReachedOwner.NextGeometry T D hs hq b (retainedDividend T he hP W) j := by
+  obtain ⟨_,hEff,hDeg,hSheets,hSpan⟩ :=
+    indexed_geometry T D₀ D hs₀ hs hq₀ hq (by rw [he]) he hP hz b W hOld
+  exact ⟨hEff,hDeg,hSheets,hSpan,hj,hOrbit⟩
+
+set_option maxHeartbeats 1500000 in
+omit [FiniteDimensional (RatFunc (Old T)) (CoverFunctionField P (n+1))] in
+/-- Issue on the actual old finished bank at a plateau, with its one
+unchanged advance call. Only explicit orbit/branch evidence and the
+existing old row/mark checks remain. No norm or new mapped ideal is
+constructed. -/
+theorem issue_from_retained (he : depth p Q (ell+1) = depth p Q ell)
+    (hP : P.map (scalar T) = F) (hz : scalar T D₀.zeta = D.zeta)
+    {u : ℕ} (b : Finished A Q u s)
+    (W : V₀) (hOld : MountedOwnerSeal.RoundedBank D₀ hs₀ hq₀
+      (MountedOwnerSeal.aggregatePacket b) W)
+    (hCover : denseCertificatePolynomial b.cover = P) (hDeck : b.zeta = D₀.zeta) (hd : b.d = d)
+    (hpiv : ∀ i : Fin Q, ShiftPivot (fun j : Fin Q => j.val*b.d) (DensePivotIdeal.bankColumn b.seed i) i)
+    (hsp : F.Splits) (tp : Fin m → B)
+    (j : A[X]) (hj : j.eval b.selected ≠ 0)
+    (hOrbit : postNormPrefix D (retainedDividend T he hP W) Q = coverPrincipalFinsupp D (Units.mk0
+      (coverPolynomial F Q ((j*(X-C b.selected)^b.r).map (scalar T)))
+      (basePolynomial_map_ne_zero (PrimaryReachedOwner.orbit_word_nonzero T b j hj))))
+    (hOff : ∀ i (hr : F.IsRoot (tp i)), tp i ≠ scalar T b.selected →
+      (retainedDividend T he hP W) (.inl (markedAffineCenter (q := Q) hs (tp i) hr)) = 0) :
+    ∃ I : Issued T D hs hq b (retainedDividend T he hP W) tp, I.geom = j := by
+  let G := geometry_of_retained T D₀ D hs₀ hs hq₀ hq he hP hz b W hOld j hj hOrbit
+  obtain ⟨out,target,hRun,_,hMark,hInf,_,hSem,hDen,hG,hTarget⟩ :=
+    FinishedFieldHandoff.advance_exact D hs hq (scalar T) T.prime.one_lt b hd
+      (hCover ▸ hP) (hDeck ▸ hz) hsp hpiv (retainedDividend T he hP W)
+      G.effective G.degree_zero G.sheets G.span j hj
+      (PrimaryReachedOwner.orbit_word_nonzero T b j hj) hOrbit
+  exact ⟨⟨j,G,out,target,hRun,hMark,hInf,hSem,hDen,hG,hTarget,hOff⟩,rfl⟩
 
 end Issued
 

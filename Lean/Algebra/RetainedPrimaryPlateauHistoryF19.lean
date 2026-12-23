@@ -94,5 +94,52 @@ theorem first_issued_keeps_live (out : MountedOwnerLoop.Banks A 2 4 3)
     out 1 1 (hHist out hr) U _ I
   exact ⟨I.selected.trans (continued_original_slot out hFirst).2.1,⟨c',hc'⟩⟩
 
+
+theorem plateau_cover_map : oldPolynomial.map (scalar tower) = nextPolynomial := by
+  have H := PrimaryFirstWindow.polynomial_map actual
+  change (originalPolynomial.map (RingHom.id k)).map (algebraMap k (Old tower)) = oldPolynomial at H
+  rw [← H,Polynomial.map_id]
+  exact PrimaryCoefficientHandoff.adjacent_base_polynomial tower.prime.one_lt tower.omega originalPolynomial
+
+theorem plateau_deck_map : scalar tower oldChart.zeta = nextChart.zeta :=
+  PrimaryReachedOwner.scalar_base tower 11
+
+theorem same_depth : PrimaryCoefficientHandoff.depth 19 3 3 = PrimaryCoefficientHandoff.depth 19 3 2 :=
+  depths.2.1.trans depths.1.symm
+
+local notation "plateau" => same_depth
+local notation "owners" => (fun i => algebraMap k (Next tower) (oldLabels i))
+local notation "U[" W "]" => PrimaryPlateauHistory.retainedDividend tower plateau plateau_cover_map W
+
+set_option maxHeartbeats 1500000 in
+/-- The selected original owner at 1 on the actual first F19 seal
+uses the existing retained bank. Only explicit orbit/branch and old
+row certificates are taken; no next geometry or next issue is input.
+This proof-only fixture does not evaluate either shared solve. -/
+theorem first_issues_from_retained (out : MountedOwnerLoop.Banks A 2 4 3)
+    (hFirst : MountedOwnerLoop.first C₁ = some (.inr out))
+    (W : SplitCoverDivisor oldPolynomial (2+1))
+    (hBank : MountedOwnerSeal.RoundedBank oldChart oldSepar oldPrimitive.neZero'.out
+      (MountedOwnerSeal.aggregatePacket (out 1).2) W)
+    (hCover : denseCertificatePolynomial (out 1).2.cover = oldPolynomial)
+    (hζ : (out 1).2.zeta = oldChart.zeta) (hd : (out 1).2.d = 1)
+    (hpiv : ∀ i : Fin 3, ShiftPivot (fun j : Fin 3 => j.val*(out 1).2.d)
+      (DensePivotIdeal.bankColumn (out 1).2.seed i) i)
+    (j : A[X]) (hj : j.eval (out 1).2.selected ≠ 0)
+    (hOrbit : postNormPrefix nextChart U[W] 3 =
+      coverPrincipalFinsupp nextChart (Units.mk0
+        (coverPolynomial nextPolynomial 3 ((j*(X-C (out 1).2.selected)^(out 1).2.r).map (scalar tower)))
+        (basePolynomial_map_ne_zero (PrimaryReachedOwner.orbit_word_nonzero tower (out 1).2 j hj))))
+    (hOff : ∀ i (hr : nextPolynomial.IsRoot (owners i)),
+      owners i ≠ scalar tower (out 1).2.selected →
+      U[W] (.inl (markedAffineCenter (q := 3) nextSepar (owners i) hr)) = 0) :
+    ∃ I : PrimaryReachedDrive.Issued tower nextChart nextSepar nextPrimitive.neZero'.out
+      (out 1).2 U[W] owners, I.geom = j ∧ I.out.ready.selected = algebraMap k (Next tower) 1 := by
+  have hsp : nextPolynomial.Splits := actual.original.splits.map _
+  obtain ⟨I,hj'⟩ := PrimaryPlateauHistory.issue_from_retained tower oldChart nextChart oldSepar nextSepar
+    oldPrimitive.neZero'.out nextPrimitive.neZero'.out plateau plateau_cover_map plateau_deck_map
+    (out 1).2 W hBank hCover hζ hd hpiv hsp owners j hj hOrbit hOff
+  exact ⟨I,hj',I.selected.trans (continued_original_slot out hFirst).2.1⟩
+
 end
 end PrimeFieldFactorization.RiemannRoch.PrimaryPlateauHistoryF19
