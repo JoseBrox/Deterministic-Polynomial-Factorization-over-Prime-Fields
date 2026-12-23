@@ -562,6 +562,26 @@ for `[0,4,0]`, including three separators and the high zero record, on
 the same 678-track board. The actual input record capacity, not its
 trimmed degree, determines the number of framed rows.
 
+### Right-blank packed tail trim
+
+`denseMACTail` realizes the original `PublicRemainderDecision.tailTick`
+on the two packed tracks. One left probe enters directly from
+framing's right blank. In the predecessor-reading phases the physical
+head is one cell left of the reference head; the replay and erase
+retags and the done row account for that offset at the original clock.
+Only confirmed whole terminal zero records are physically erased.
+`mountedDenseMACTailKeep` and `mountedDenseMACTailZero` reuse the
+existing reference costs and certificates, preserving all other tapes.
+The zero branch stops on a truly blank pair; a retained row is returned
+with its original first cell under the head. Input shape is authenticated
+as complete padded records, not inferred from arbitrary malformed cells.
+
+The actual F7 source fixture takes one paid probe/admission and at
+most 29 original tail rows on the same board. The actual framed
+`[0,4,0]` becomes `[0,4]`, preserving the low occupied zero. No width
+ruler, new lane or initial seek is needed. Divisor admission, compare,
+scaling or polynomial remainder are not part of this subroutine.
+
 ## Independent check
 
 Use an isolated checkout of

@@ -334,3 +334,10 @@ import CSLibDenseMACPrefix
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseMACFrameTail
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.f7DenseMACFrame
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.actual_f7_dense_mac_frame_tail
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macPackedRead
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseMACTail
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseMACTailKeep
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseMACTailZero
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.f7DenseMACTrim
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.actual_f7_dense_mac_trim

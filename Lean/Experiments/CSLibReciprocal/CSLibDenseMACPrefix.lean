@@ -1,5 +1,6 @@
 import CSLibReciprocalSeedTransfer
 import PrimeFieldFactorization.RawCoefficientFraming
+import FactorizationAlgebra.PublicRemainderDecision
 
 namespace PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter
 
@@ -2577,5 +2578,543 @@ theorem actual_f7_dense_mac_frame_tail :
       rw [foldF7Ports.away]
       rfl
     exact (Keep _ H).trans (Marks v)
+
+private abbrev MACTailPhase := PublicHigherDerivativeTrim.Phase
+private abbrev MACTail := PublicHigherDerivativeTrim.Trim
+private abbrev macTailRef := PublicRemainderDecision.tailTick
+private abbrev macTailCfg := FixedBitMultitape.Config MACTailPhase 2
+
+/-- Read exactly the four codes used by the physical framer. In
+particular an occupied data zero cannot terminate the trim. -/
+def macPackedRead (h : Bool → Bool) : Option PackedCell :=
+  if h false then some (.data (h true)) else if h true then some .sep else none
+
+private def macTailCode : MACTailPhase → Fin 12
+  | .seek => 0 | .tail => 1 | .probe false false => 2 | .probe false true => 3
+  | .probe true false => 4 | .probe true true => 5 | .replayZero => 6
+  | .eraseSep => 7 | .eraseBits => 8 | .rewind => 9 | .done => 10 | .bad => 11
+
+private theorem macTailFinite : Finite MACTailPhase :=
+  Finite.of_injective macTailCode (by
+    intro a b E
+    cases a <;> cases b <;> repeat (first | rfl | cases ‹Bool› | exact False.elim ((by decide : _≠_) E)))
+
+private def macTailOffset : MACTailPhase → Bool
+  | .tail | .probe _ _ | .eraseSep | .eraseBits | .rewind => true
+  | _ => false
+
+private def macTailRow {N : Nat} (h : Fin N → Bool) (erase : Bool) (d : Option Dir)
+    (j : Fin N) : Bool × Option Dir := (if erase then false else h j,d)
+
+/-- Original tail controls on a literal packed bit pair. Offset phases
+read the logical left neighbor at the actual head. The replay/erase
+retags and the done row account for that offset without a free reset. -/
+def denseMACTail : FixedBitMultitape MACTailPhase 2 where
+  controlFinite := macTailFinite
+  transition p h :=
+    let c := macPackedRead (fun v => h (finTwoEquiv.symm v))
+    let row := macTailRow h
+    let left := row false (some .left)
+    let right := row false (some .right)
+    let still := row false none
+    let erase := row true (some .left)
+    match p with
+    | .tail => match c with
+      | none => none
+      | some .sep => some (.probe false false,left)
+      | _ => some (.bad,right)
+    | .probe b nz => match c with
+      | some (.data d) => some (.probe true (nz || d),left)
+      | _ => if b then if nz then some (.rewind,still) else some (.replayZero,right) else some (.bad,right)
+    | .replayZero => match c with
+      | some (.data false) => some (.replayZero,right)
+      | some .sep => some (.eraseSep,still)
+      | _ => some (.bad,still)
+    | .eraseSep => match c with
+      | some .sep => some (.eraseBits,erase)
+      | _ => some (.bad,right)
+    | .eraseBits => match c with
+      | some (.data false) => some (.eraseBits,erase)
+      | some (.data true) => some (.bad,right)
+      | _ => some (.tail,still)
+    | .rewind => match c with
+      | none => some (.done,right)
+      | some _ => some (.rewind,left)
+    | .seek | .done | .bad => none
+
+private def macTailTape (s : MACTail) (v : Bool) : Tape Bool :=
+  if macTailOffset s.phase then (macPackedTape s.word v).move .left else macPackedTape s.word v
+
+private def macTailImage (s : MACTail) : macTailCfg :=
+  (s.phase,fun j => macTailTape s (finTwoEquiv j))
+
+private def macTailGood (s : MACTail) : Prop :=
+  match s.phase with
+  | .seek => False
+  | .tail | .eraseSep | .eraseBits => s.word.rest=[]
+  | .probe _ _ | .replayZero => ∃ bs, s.word.rest=packet bs
+  | _ => True
+
+private theorem macPackedLeft (l r : List PackedCell) (x : PackedCell) (v : Bool) :
+    (macPackedTape ⟨x::l,r⟩ v).move .left=macPackedTape ⟨l,x::r⟩ v := by
+  simp only [macPackedTape,Tape.mk₂,List.map_cons,Tape.move_left_mk',
+    ListBlank.tail_mk,ListBlank.head_mk,List.tail_cons,List.headI_cons,ListBlank.cons_mk]
+
+private theorem macPackedRight (l r : List PackedCell) (x : PackedCell) (v : Bool) :
+    (macPackedTape ⟨l,x::r⟩ v).move .right=macPackedTape ⟨x::l,r⟩ v := by
+  rw [←macPackedLeft l r x v,Tape.move_left_right]
+
+private theorem macPackedReadRight (w : PackedHead) :
+    macPackedRead (fun v => (macPackedTape w v).head)=w.rest.head? := by
+  rcases w with ⟨l,r⟩
+  cases r with
+  | nil => rfl
+  | cons c r => cases c with | sep => rfl | data b => cases b <;> rfl
+
+private theorem macPackedReadLeft (w : PackedHead) :
+    macPackedRead (fun v => ((macPackedTape w v).move .left).head)=w.past.head? := by
+  rcases w with ⟨l,r⟩
+  cases l with
+  | nil => rfl
+  | cons c l =>
+    have E : (fun v => ((macPackedTape ⟨c::l,r⟩ v).move .left).head)=fun v => (macPackedTape ⟨l,c::r⟩ v).head :=
+      funext fun v => congrArg Tape.head (macPackedLeft l r c v)
+    rw [E,macPackedReadRight]
+    rfl
+
+private theorem macTailReadImage (s : MACTail) :
+    macPackedRead (fun v => ((macTailImage s).2 (finTwoEquiv.symm v)).head)=
+      if macTailOffset s.phase then s.word.past.head? else s.word.rest.head? := by
+  simp only [macTailImage,Equiv.apply_symm_apply,macTailTape]
+  split
+  · exact macPackedReadLeft s.word
+  · exact macPackedReadRight s.word
+
+private def macTailEffect (t : Tape Bool) (e : Bool) (d : Option Dir) : Tape Bool :=
+  frameMoveTape (if e then t.write false else t) d
+
+private theorem macTailDrive (s z : MACTail) (e : Bool) (d : Option Dir)
+    (H : denseMACTail.transition s.phase (fun i => ((macTailImage s).2 i).head)=
+      some (z.phase,macTailRow (fun i => ((macTailImage s).2 i).head) e d))
+    (K : ∀ v, macTailEffect (macTailTape s v) e d=macTailTape z v) :
+    denseMACTail.advance (macTailImage s)=macTailImage z := by
+  have E : denseMACTail.transition (macTailImage s).1 (fun i => ((macTailImage s).2 i).head)=_ := H
+  simp only [FixedBitMultitape.advance,FixedBitMultitape.step,E,Option.map_some,Option.getD_some]
+  refine Prod.ext rfl (funext fun i => ?_)
+  change macApply (macTailTape s (finTwoEquiv i)) _=macTailTape z (finTwoEquiv i)
+  rw [←K (finTwoEquiv i)]
+  cases e <;> cases d
+  · exact Tape.write_self (macTailTape s (finTwoEquiv i))
+  · rename_i d
+    exact congrArg (fun t : Tape Bool => t.move d) (Tape.write_self (macTailTape s (finTwoEquiv i)))
+  · rfl
+  · rfl
+
+private theorem macPackedEraseLeft (l : List PackedCell) (c : PackedCell) (v : Bool) :
+    (((macPackedTape ⟨c::l,[]⟩ v).move .left).write false).move .left=
+      (macPackedTape ⟨l,[]⟩ v).move .left := by
+  rw [macPackedLeft]
+  rfl
+
+private theorem macTailBodyLeft (p q : MACTailPhase) (l r : List PackedCell) (x : PackedCell)
+    (P : macTailOffset p=true) (Q : macTailOffset q=true) (v : Bool) :
+    macTailEffect (macTailTape ⟨p,⟨x::l,r⟩⟩ v) false (some .left)=macTailTape ⟨q,⟨l,x::r⟩⟩ v := by
+  simp only [macTailEffect,macTailTape,P,Q,ite_true,ite_false,Bool.false_eq_true,macPackedLeft]
+  rfl
+
+private theorem macTailUnshift (p q : MACTailPhase) (w : PackedHead) (P : macTailOffset p=true)
+    (Q : macTailOffset q=false) (v : Bool) :
+    macTailEffect (macTailTape ⟨p,w⟩ v) false (some .right)=macTailTape ⟨q,w⟩ v := by
+  simp only [macTailEffect,macTailTape,P,Q,ite_true,ite_false,Bool.false_eq_true]
+  exact Tape.move_left_right (macPackedTape w v)
+
+private theorem macTailErase (p q : MACTailPhase) (l : List PackedCell) (x : PackedCell)
+    (P : macTailOffset p=true) (Q : macTailOffset q=true) (v : Bool) :
+    macTailEffect (macTailTape ⟨p,⟨x::l,[]⟩⟩ v) true (some .left)=macTailTape ⟨q,⟨l,[]⟩⟩ v := by
+  simp only [macTailEffect,macTailTape,P,Q,ite_true]
+  exact macPackedEraseLeft l x v
+
+set_option linter.unusedSimpArgs false in
+private theorem macTailProbeFence (seen nz : Bool) (l : List PackedCell) (bs : List Bool)
+    (H : l=[] ∨ ∃ l',l=.sep::l') :
+    let s : MACTail := ⟨.probe seen nz,⟨l,packet bs⟩⟩
+    denseMACTail.advance (macTailImage s)=macTailImage (macTailRef s).1 ∧ macTailGood (macTailRef s).1 := by
+  rcases H with rfl|⟨l,rfl⟩ <;> cases seen <;> cases nz <;>
+    refine ⟨?_,?_⟩ <;> try exact True.intro
+  all_goals
+    try (simp only [macTailRef,PublicRemainderDecision.tailTick,PublicRemainderDecision.erased,
+      PublicHigherDerivativeTrim.trimTick,macTailGood,Bool.false_eq_true,ite_true,ite_false]; exact ⟨bs,rfl⟩)
+  all_goals
+    first
+    | apply macTailDrive (e:=false) (d:=some .right)
+      · simp only [denseMACTail,macTailReadImage,macTailOffset]; rfl
+      · exact macTailUnshift _ _ _ rfl rfl
+    | apply macTailDrive (e:=false) (d:=none)
+      · simp only [denseMACTail,macTailReadImage,macTailOffset]; rfl
+      · intro v; rfl
+
+set_option linter.unusedSimpArgs false in
+private theorem macTailStep (s : MACTail) (G : macTailGood s) :
+    denseMACTail.advance (macTailImage s)=macTailImage (macTailRef s).1 ∧ macTailGood (macTailRef s).1 := by
+  rcases s with ⟨p,⟨l,r⟩⟩
+  cases p with
+  | seek => exact False.elim G
+  | tail =>
+    change r=[] at G
+    subst r
+    cases l with
+    | nil => exact ⟨rfl,rfl⟩
+    | cons c l =>
+      cases c with
+      | data x =>
+        exact ⟨macTailDrive _ _ false (some .right)
+          (by simp only [denseMACTail,macTailReadImage,macTailOffset]; rfl)
+          (macTailUnshift _ _ _ rfl rfl),True.intro⟩
+      | sep =>
+        exact ⟨macTailDrive _ _ false (some .left)
+          (by simp only [denseMACTail,macTailReadImage,macTailOffset]; rfl)
+          (macTailBodyLeft _ _ l [] .sep rfl rfl),⟨[],rfl⟩⟩
+  | probe seen nz =>
+    obtain ⟨bs,rfl⟩ : ∃ bs,r=packet bs := G
+    cases l with
+    | nil => exact macTailProbeFence seen nz [] bs (Or.inl rfl)
+    | cons c l =>
+      cases c with
+      | sep => exact macTailProbeFence seen nz (.sep::l) bs (Or.inr ⟨l,rfl⟩)
+      | data x =>
+        exact ⟨macTailDrive _ _ false (some .left)
+          (by simp only [denseMACTail,macTailReadImage,macTailOffset]; rfl)
+          (macTailBodyLeft _ _ l (packet bs) (.data x) rfl rfl),⟨x::bs,rfl⟩⟩
+  | replayZero =>
+    obtain ⟨bs,rfl⟩ : ∃ bs,r=packet bs := G
+    cases bs with
+    | nil =>
+      exact ⟨macTailDrive _ _ false none
+        (by simp only [denseMACTail,macTailReadImage,macTailOffset]; rfl)
+        (fun v => (macPackedLeft l [] .sep v).symm),rfl⟩
+    | cons x xs =>
+      cases x
+      · exact ⟨macTailDrive _ _ false (some .right)
+          (by simp only [denseMACTail,macTailReadImage,macTailOffset]; rfl)
+          (macPackedRight l (packet xs) (.data false)),⟨xs,rfl⟩⟩
+      · exact ⟨macTailDrive _ _ false none
+          (by simp only [denseMACTail,macTailReadImage,macTailOffset]; rfl)
+          (fun _ => rfl),True.intro⟩
+  | eraseSep =>
+    change r=[] at G
+    subst r
+    cases l with
+    | nil => exact ⟨macTailDrive _ _ false (some .right)
+        (by simp only [denseMACTail,macTailReadImage,macTailOffset]; rfl)
+        (macTailUnshift _ _ _ rfl rfl),True.intro⟩
+    | cons c l =>
+      cases c with
+      | sep => exact ⟨macTailDrive _ _ true (some .left)
+          (by simp only [denseMACTail,macTailReadImage,macTailOffset]; rfl)
+          (macTailErase _ _ l .sep rfl rfl),rfl⟩
+      | data x => exact ⟨macTailDrive _ _ false (some .right)
+          (by simp only [denseMACTail,macTailReadImage,macTailOffset]; rfl)
+          (macTailUnshift _ _ _ rfl rfl),True.intro⟩
+  | eraseBits =>
+    change r=[] at G
+    subst r
+    cases l with
+    | nil => exact ⟨macTailDrive _ _ false none
+        (by simp only [denseMACTail,macTailReadImage,macTailOffset]; rfl) (fun _ => rfl),rfl⟩
+    | cons c l =>
+      cases c with
+      | sep => exact ⟨macTailDrive _ _ false none
+          (by simp only [denseMACTail,macTailReadImage,macTailOffset]; rfl) (fun _ => rfl),rfl⟩
+      | data x =>
+        cases x
+        · exact ⟨macTailDrive _ _ true (some .left)
+            (by simp only [denseMACTail,macTailReadImage,macTailOffset]; rfl)
+            (macTailErase _ _ l (.data false) rfl rfl),rfl⟩
+        · exact ⟨macTailDrive _ _ false (some .right)
+            (by simp only [denseMACTail,macTailReadImage,macTailOffset]; rfl)
+            (macTailUnshift _ _ _ rfl rfl),True.intro⟩
+  | rewind =>
+    cases l with
+    | nil => exact ⟨macTailDrive _ _ false (some .right)
+        (by simp only [denseMACTail,macTailReadImage,macTailOffset]; rfl)
+        (macTailUnshift _ _ _ rfl rfl),True.intro⟩
+    | cons c l => exact ⟨macTailDrive _ _ false (some .left)
+        (by simp only [denseMACTail,macTailReadImage,macTailOffset]; rfl)
+        (macTailBodyLeft _ _ l r c rfl rfl),True.intro⟩
+  | done => exact ⟨rfl,True.intro⟩
+  | bad => exact ⟨rfl,True.intro⟩
+
+private theorem macTailRun (s : MACTail) (G : macTailGood s) (i : Nat) :
+    denseMACTail.run i (macTailImage s)=macTailImage (execute macTailRef i s).1 := by
+  induction i generalizing s with
+  | zero => rfl
+  | succ i IH =>
+    obtain ⟨E,W⟩ := macTailStep s G
+    rw [FixedBitMultitape.run,E,IH _ W,execute.eq_2]
+
+private theorem macTailOnBank {N : Nat} (ports : ResidentTapeLanes 2 N) (bank : Fin N → Tape Bool)
+    (s z : MACTail) (i : Nat) (G : macTailGood s)
+    (On : residentTapeView ports (s.phase,bank)=macTailImage s)
+    (H : execute macTailRef i s=(z,[])) :
+    let t := (residentTapeMachine ports denseMACTail).run i (s.phase,bank)
+    residentTapeView ports t=macTailImage z ∧ ∀ j, ports.select j=none → t.2 j=bank j := by
+  obtain ⟨P,Q⟩ := residentTapeRun ports denseMACTail (s.phase,bank) i
+  have W := macTailRun s G i
+  rw [H] at W
+  exact ⟨P.trans ((congrArg (denseMACTail.run i) On).trans W),Q⟩
+
+private theorem macTailBoardImage {N : Nat} (ports : ResidentTapeLanes 2 N) (bank : Fin N → Tape Bool)
+    (w : PackedHead) (On : ∀ v, bank (ports.address (finTwoEquiv.symm v))=(macPackedTape w v).move .left) :
+    residentTapeView ports (PublicHigherDerivativeTrim.Phase.tail,bank)=macTailImage ⟨.tail,w⟩ := by
+  refine Prod.ext rfl (funext fun j => ?_)
+  rw [←finTwoEquiv.symm_apply_apply j]
+  change bank (ports.address (finTwoEquiv.symm (finTwoEquiv j)))=
+    (macPackedTape w (finTwoEquiv (finTwoEquiv.symm (finTwoEquiv j)))).move .left
+  rw [Equiv.apply_symm_apply,On]
+
+private theorem macTailPackedBoundary (r : List (List Bool)) (l : List PackedCell)
+    (H : PublicHigherDerivativeTrim.boundary l=true) :
+    PublicHigherDerivativeTrim.boundary ((framedWords r).reverse++l)=true := by
+  induction r generalizing l with
+  | nil => exact H
+  | cons a r IH =>
+    simp only [framedWords,List.flatMap_cons,List.reverse_append,List.append_assoc]
+    apply IH
+    simp [packet,List.reverse_append,PublicHigherDerivativeTrim.boundary]
+
+/-- Source-certified complete padded records on an actual occupied/data
+pair, already physically left-probed from the framer's right blank.
+The original tail clock preserves the retained prefix and rewinds it
+once; it erases precisely the authenticated high zero records. -/
+theorem mountedDenseMACTailKeep {N : Nat} (ports : ResidentTapeLanes 2 N) (bank : Fin N → Tape Bool)
+    (n d : Nat) (earlier : List (List Bool)) (bs : List Bool)
+    (Widths : ∀ x ∈ earlier, x.length=n) (Top : bs.length=n) (Nonzero : bs.any id=true)
+    (On : ∀ v, bank (ports.address (finTwoEquiv.symm v))=(macPackedTape
+      ⟨((framedWords earlier++packet (bs++[false]))++PublicHigherDerivativeTrim.zeroSuffix (n+1) d).reverse,[]⟩ v).move .left) :
+    let t := (residentTapeMachine ports denseMACTail).run
+      (PublicRemainderDecision.tailCost (n+1) ((n+2)*earlier.length) d) (.tail,bank)
+    t.1=.done ∧
+    (∀ v, t.2 (ports.address (finTwoEquiv.symm v))=macPackedTape ⟨[],framedWords earlier++packet (bs++[false])⟩ v) ∧
+    ∀ a, ports.select a=none → t.2 a=bank a := by
+  have B : PublicHigherDerivativeTrim.boundary (framedWords earlier).reverse=true := by
+    simpa only [List.append_nil] using macTailPackedBoundary earlier [] rfl
+  have W : (bs++[false]).length=n+1 := by rw [List.length_append,Top]; rfl
+  have NZ : (bs++[false]).any id=true := by simp [Nonzero]
+  have R := PublicRemainderDecision.tail_keep (n+1) d (framedWords earlier) (bs++[false]) W (by omega) B NZ
+  have L := (mac_origin PrimeFieldFactorization.RawCoefficientFraming PrimeFieldTapeLedger.ReducedAddTape.framedLength)
+    n earlier Widths
+  rw [L] at R
+  let w : PackedHead := ⟨((framedWords earlier++packet (bs++[false]))++PublicHigherDerivativeTrim.zeroSuffix (n+1) d).reverse,[]⟩
+  obtain ⟨V,K⟩ := macTailOnBank ports bank ⟨.tail,w⟩ _ _ rfl (macTailBoardImage ports bank w On) R
+  refine ⟨congrArg Prod.fst V,?_,K⟩
+  intro v
+  have E := congrFun (congrArg Prod.snd V) (finTwoEquiv.symm v)
+  exact E.trans (by simp only [macTailImage,Equiv.apply_symm_apply,macTailTape,macTailOffset,ite_false,Bool.false_eq_true])
+
+private theorem macPackedBlankLeft (v : Bool) :
+    (macPackedTape ⟨[],[]⟩ v).move .left=macPackedTape ⟨[],[]⟩ v := by
+  simp [macPackedTape,Tape.mk₂,Tape.mk',Tape.move,ListBlank.cons_mk]
+  refine ListBlank.ext fun j => ?_
+  rw [ListBlank.nth_mk,ListBlank.nth_mk]
+  cases j <;> rfl
+
+/-- The all-zero branch reaches the genuine blank packed pair. The
+original `.tail` tag at this empty boundary is a physical stop. -/
+theorem mountedDenseMACTailZero {N : Nat} (ports : ResidentTapeLanes 2 N) (bank : Fin N → Tape Bool)
+    (n d : Nat)
+    (On : ∀ v, bank (ports.address (finTwoEquiv.symm v))=(macPackedTape
+      ⟨(PublicHigherDerivativeTrim.zeroSuffix (n+1) d).reverse,[]⟩ v).move .left) :
+    let M := residentTapeMachine ports denseMACTail
+    let t := M.run (d*PublicHigherDerivativeTrim.zeroCost (n+1)) (.tail,bank)
+    t.1=.tail ∧ M.step t=none ∧
+    (∀ v, t.2 (ports.address (finTwoEquiv.symm v))=macPackedTape ⟨[],[]⟩ v) ∧
+    ∀ a, ports.select a=none → t.2 a=bank a := by
+  intro M t
+  have R := PublicRemainderDecision.tail_all_zero (n+1) d (by omega)
+  let w : PackedHead := ⟨(PublicHigherDerivativeTrim.zeroSuffix (n+1) d).reverse,[]⟩
+  obtain ⟨V,K⟩ := macTailOnBank ports bank ⟨.tail,w⟩ _ _ rfl (macTailBoardImage ports bank w On) R
+  have Tag : t.1=.tail := congrArg Prod.fst V
+  have Empty (v : Bool) : t.2 (ports.address (finTwoEquiv.symm v))=macPackedTape ⟨[],[]⟩ v := by
+    have E := congrFun (congrArg Prod.snd V) (finTwoEquiv.symm v)
+    exact E.trans (by simp only [macTailImage,Equiv.apply_symm_apply,macTailTape,macTailOffset,ite_true,macPackedBlankLeft])
+  refine ⟨Tag,?_,Empty,K⟩
+  have Heads : (fun i => (t.2 (ports.address i)).head)=fun _ => false := by
+    funext j
+    have E := Empty (finTwoEquiv j)
+    rw [Equiv.symm_apply_apply] at E
+    rw [E]
+    rfl
+  have H₀ : (t.2 (ports.address (finTwoEquiv.symm false))).head=false := congrFun Heads _
+  have H₁ : (t.2 (ports.address (finTwoEquiv.symm true))).head=false := congrFun Heads _
+  simp only [M,FixedBitMultitape.step,residentTapeMachine,Tag,denseMACTail,macPackedRead,H₀,H₁]
+  rfl
+
+private def macTailFramePick (j : Fin 6) : Option (Fin 2) :=
+  let (r,v) := frameNumber j
+  if r=2 then some (finTwoEquiv.symm v) else none
+
+private theorem macTailFrameSelected (v : Bool) :
+    macTailFramePick (seedPort 2 v)=some (finTwoEquiv.symm v) := by
+  simp only [macTailFramePick,seedPort,Equiv.apply_symm_apply,ite_true]
+
+private theorem macTailFrameExact (j : Fin 6) (i : Fin 2) (H : macTailFramePick j=some i) :
+    j=seedPort 2 (finTwoEquiv i) := by
+  change (if (frameNumber j).1=2 then some (finTwoEquiv.symm (frameNumber j).2) else none)=some i at H
+  by_cases E : (frameNumber j).1=2
+  · simp only [E, ite_true] at H
+    have B := Option.some.inj H
+    rw [←B,Equiv.apply_symm_apply]
+    have K : j=frameNumber.symm ((frameNumber j).1,(frameNumber j).2) := (frameNumber.symm_apply_apply j).symm
+    rw [E] at K
+    exact K
+  · simp only [E, ite_false] at H
+    cases H
+
+private def f7TailLanes : ResidentTapeLanes 2 678 where
+  address i := f7FrameLanes.address (seedPort 2 (finTwoEquiv i))
+  select j := (f7FrameLanes.select j).bind macTailFramePick
+  selected i := by
+    rw [f7FrameLanes.selected]
+    exact (macTailFrameSelected (finTwoEquiv i)).trans (congrArg some (finTwoEquiv.symm_apply_apply i))
+  exactSelect j i H := by
+    cases E : f7FrameLanes.select j with
+    | none => rw [E] at H; cases H
+    | some a =>
+      rw [E] at H
+      exact (congrArg f7FrameLanes.address (macTailFrameExact a i H).symm).trans (f7FrameLanes.exactSelect j a E)
+
+private abbrev F7FrameControl := F7MACControl ⊕ FramingPhase
+private abbrev f7TrimLocal := residentTapeMachine f7TailLanes denseMACTail
+
+private def f7TailProbeRow (h : Fin 678 → Bool) (j : Fin 678) : Bool × Option Dir :=
+  (h j,if (f7TailLanes.select j).isSome then some .left else none)
+
+/-- The actual framer halt probes the packed pair left on its admission
+row. No rightward seek, extra tape, or operand is inserted. -/
+def f7DenseMACTrim : FixedBitMultitape (F7FrameControl ⊕ MACTailPhase) 678 where
+  controlFinite := by
+    have := f7DenseMACFrame.controlFinite
+    have := f7TrimLocal.controlFinite
+    infer_instance
+  transition q h := match q with
+    | .inl p =>
+      match f7DenseMACFrame.transition p h with
+      | some (r,row) => some (.inl r,row)
+      | none => match p with
+        | .inr .outputBack => some (.inr .tail,f7TailProbeRow h)
+        | _ => none
+    | .inr p => (f7TrimLocal.transition p h).map fun (r,row) => (.inr r,row)
+
+private def f7DenseMACTrimStart : FixedBitMultitape.Config (F7FrameControl ⊕ MACTailPhase) 678 :=
+  (.inl f7DenseMACFrameStart.1,f7DenseMACFrameStart.2)
+
+private def f7TailProbed (b : Fin 678 → Tape Bool) (j : Fin 678) : Tape Bool :=
+  if (f7TailLanes.select j).isSome then (b j).move .left else b j
+
+private theorem f7TailFollow (s t : FixedBitMultitape.Config F7FrameControl 678)
+    (H : f7DenseMACFrame.step s=some t) :
+    f7DenseMACTrim.advance (.inl s.1,s.2)=(.inl t.1,t.2) := by
+  rcases s with ⟨q,b⟩
+  cases E : f7DenseMACFrame.transition q (fun i => (b i).head) with
+  | none => simp only [FixedBitMultitape.step,E,Option.map_none,reduceCtorEq] at H
+  | some z =>
+    rcases z with ⟨r,row⟩
+    simp only [FixedBitMultitape.step,E,Option.map_some,Option.some.injEq] at H
+    rw [←H]
+    simp only [FixedBitMultitape.advance,FixedBitMultitape.step,f7DenseMACTrim,E,Option.map_some,Option.getD_some]
+
+private theorem f7TailAdopt (b : Fin 678 → Tape Bool) :
+    f7DenseMACTrim.advance (.inl (.inr .outputBack),b)=(.inr .tail,f7TailProbed b) := by
+  have E : (f7DenseMACFrame.transition (.inr .outputBack) (fun i => (b i).head))=none := rfl
+  simp only [FixedBitMultitape.advance,FixedBitMultitape.step,f7DenseMACTrim,E,Option.map_some,Option.getD_some]
+  refine Prod.ext rfl (funext fun j => ?_)
+  change (match (f7TailProbeRow (fun i => (b i).head) j).2 with
+    | none => (b j).write (b j).head
+    | some d => ((b j).write (b j).head).move d)=f7TailProbed b j
+  by_cases H : (f7TailLanes.select j).isSome <;> simp [f7TailProbeRow,f7TailProbed,H,Tape.write_self]
+
+private theorem f7TailStepRight (s : FixedBitMultitape.Config MACTailPhase 678) :
+    f7DenseMACTrim.step (.inr s.1,s.2)=(f7TrimLocal.step s).map (fun c => (.inr c.1,c.2)) := by
+  simp only [FixedBitMultitape.step,f7DenseMACTrim,Option.map_map]
+  rfl
+
+private theorem f7TailRunRight (s : FixedBitMultitape.Config MACTailPhase 678) (n : Nat) :
+    f7DenseMACTrim.run n (.inr s.1,s.2)=
+      let z := f7TrimLocal.run n s
+      (.inr z.1,z.2) := by
+  induction n generalizing s with
+  | zero => rfl
+  | succ n IH =>
+    cases K : f7TrimLocal.step s <;>
+      simp only [FixedBitMultitape.run,FixedBitMultitape.advance,f7TailStepRight,K,
+        Option.map_none,Option.map_some,Option.getD_none,Option.getD_some,IH]
+
+private def f7TailLow : List (List Bool) := [[false,false,false]]
+private def f7TailHigh : List Bool := [false,false,true]
+
+set_option maxRecDepth 10000 in
+set_option maxHeartbeats 1300000 in
+/-- The actual F7 framed [0,4,0] takes one probe/admission and the
+original 29 tail rows. The high zero packet is erased; the low occupied
+zero packet and the nonzero packet are kept at their original origin. -/
+theorem actual_f7_dense_mac_trim :
+    ∃ (j : Nat) (out : FixedBitMultitape.Config (F7FrameControl ⊕ MACTailPhase) 678),
+      j≤120+(mac_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.f7OldBudget)+137 ∧
+      f7DenseMACTrim.runToHalt j f7DenseMACTrimStart=some (j,out) ∧ out.1=.inr .done ∧
+      (∀ v, out.2 (f7FrameLanes.address (seedPort 2 v))=macPackedTape
+        ⟨[],framedWords (f7TailLow++[f7TailHigh])⟩ v) ∧
+      (∀ v, out.2 (foldF7Ports.count v)=seedPlace ⟨[true,true,true],[]⟩ v) := by
+  obtain ⟨a,u,A,Framed,Phase,Pair,_,_,Marks,_⟩ := actual_f7_dense_mac_frame_tail
+  let b := f7TailProbed u.2
+  have Gate : f7DenseMACTrim.advance (.inl u.1,u.2)=(.inr .tail,b) := by
+    rw [Phase]
+    exact f7TailAdopt u.2
+  have Prefix : f7DenseMACTrim.run (a+1) f7DenseMACTrimStart=(.inr .tail,b) :=
+    foldRoute f7DenseMACFrame f7DenseMACTrim Sum.inl f7TailFollow f7DenseMACFrameStart u a _ Framed Gate
+  have On (v : Bool) : b (f7TailLanes.address (finTwoEquiv.symm v))=(macPackedTape
+      ⟨((framedWords f7TailLow++packet (f7TailHigh++[false]))++PublicHigherDerivativeTrim.zeroSuffix 4 1).reverse,[]⟩ v).move .left := by
+    dsimp only [b,f7TailProbed]
+    rw [f7TailLanes.selected]
+    have E : f7TailLanes.address (finTwoEquiv.symm v)=f7FrameLanes.address (seedPort 2 v) := by
+      change f7FrameLanes.address (seedPort 2 (finTwoEquiv (finTwoEquiv.symm v)))=_
+      rw [Equiv.apply_symm_apply]
+    have Q := congrArg (fun t : Tape Bool => t.move .left) (Pair v)
+    rw [E]
+    exact Q
+  have widths : ∀ bits ∈ f7TailLow, bits.length=3 := by
+    intro x X
+    simp only [f7TailLow,List.mem_cons,List.not_mem_nil,or_false] at X
+    subst x
+    rfl
+  obtain ⟨Ready,Read,Keep⟩ := mountedDenseMACTailKeep f7TailLanes b 3 1 f7TailLow f7TailHigh widths rfl (by decide) On
+  let t := f7TrimLocal.run 29 (.tail,b)
+  let z : FixedBitMultitape.Config (F7FrameControl ⊕ MACTailPhase) 678 := (.inr t.1,t.2)
+  have R : f7DenseMACTrim.run (a+1+29) f7DenseMACTrimStart=z := by
+    rw [FixedBitMultitape.run_add,Prefix]
+    exact f7TailRunRight (.tail,b) 29
+  have T : z.1=.inr .done := congrArg Sum.inr Ready
+  have Stop : f7DenseMACTrim.step z=none := by
+    rw [show z=(.inr .done,z.2) from Prod.ext T rfl]
+    rfl
+  obtain ⟨i,I,J⟩ := f7DenseMACTrim.runToHalt_of_run f7DenseMACTrimStart (a+1+29) (R.symm ▸ Stop)
+  have Exact := (mac_origin CSLibReciprocalSeedTransfer
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedFirstHaltFuel)
+    f7DenseMACTrim f7DenseMACTrimStart (f7DenseMACTrim.run (a+1+29) f7DenseMACTrimStart) _ i J
+  refine ⟨i,z,by omega,by simpa only [R] using Exact,T,?_,?_⟩
+  · intro v
+    have Q := Read v
+    change t.2 (f7FrameLanes.address (seedPort 2 (finTwoEquiv (finTwoEquiv.symm v))))=_ at Q
+    rw [Equiv.apply_symm_apply] at Q
+    exact Q
+  · intro v
+    have H₀ : f7FrameLanes.select (foldF7Ports.count v)=none := by
+      change ((foldF7Ports.words.select (foldF7Ports.count v)).bind frameMacSelect)=none
+      rw [foldF7Ports.away]
+      rfl
+    have H : f7TailLanes.select (foldF7Ports.count v)=none := by
+      change ((f7FrameLanes.select (foldF7Ports.count v)).bind macTailFramePick)=none
+      rw [H₀]
+      rfl
+    exact (Keep _ H).trans (by simpa only [b,f7TailProbed,H,Option.isSome_none,Bool.false_eq_true,ite_false] using Marks v)
 
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter
