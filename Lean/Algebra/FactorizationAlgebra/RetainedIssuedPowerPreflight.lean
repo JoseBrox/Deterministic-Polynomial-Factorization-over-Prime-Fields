@@ -372,6 +372,36 @@ def AnchoredObserved (start : Fin m) (port : RetainedScalarRootPort KK Q)
     (level cap : ℕ) (r : SolverReply T (PrimaryAnchoredDrive.ctx A ell f tp start port)) : Prop :=
   ∃ Wi, AnchoredObservedOn A f tp hprod start port level cap Wi r
 
+omit [Fintype KK] [CharP KK p] in
+/-- The actual ready observation cannot report an empty solver. One
+original root, the initial owner's label, already has a bounded selected
+row from the N0 promise in that exact mounted observation. -/
+theorem anchored_observed_not_empty (start : Fin m) (port : RetainedScalarRootPort KK Q)
+    (level cap : ℕ) (Wi : Fin m → SplitCoverDivisor F Q)
+    (r : SolverReply T (PrimaryAnchoredDrive.ctx A ell f tp start port))
+    (obs : AnchoredObservedOn A f tp hprod start port level cap Wi r)
+    (checks : ℕ) : r.2 ≠ .empty checks := by
+  let _ := cI
+  let _ := cD
+  let _ := cG
+  intro hEmpty
+  obtain ⟨rows,old,_,H⟩ := obs
+  cases old with
+  | widthSplit | rank | homogenizer => cases H.1.symm.trans hEmpty
+  | continued _ _ _ _ =>
+    obtain ⟨_,hr,_⟩ := H
+    split at hr <;> cases hr.symm.trans hEmpty
+  | empty _ =>
+    have hLabels := PrimaryWindowChart.labels A (ell+1) tp hprod
+    have hi : Function.Injective labels := Polynomial.separable_prod_X_sub_C_iff.mp (hLabels ▸ hs)
+    let e := MountedFirstIssued.rootEquiv (D).monic hs labels hLabels
+    let j := e.symm start
+    obtain ⟨_,_,_,_,hSelect,_⟩ := runPostFirstNormStep_exact D hs hq labels
+      (Fact.out : Nat.Prime Q) (T).odd (PrimaryWindowChart.splits A (ell+1)) hLabels hi j (rows j)
+    obtain ⟨u,y,hRun,_⟩ := hSelect
+    change postFirstBoundedSelected D hs labels (Fact.out : Nat.Prime Q) (rows j) = some (u,y) at hRun
+    cases hRun.symm.trans (H.2 j)
+
 include hf hprod hOld in
 /-- The actual ready branch reuses exactly its captured words. If their
 issued geometry is available, the no-split tests provide the norms
