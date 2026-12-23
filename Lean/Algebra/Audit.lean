@@ -9890,3 +9890,12 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPacketF19.literal_deck
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPacketF19.literal_target
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPacketF19.literal_norm
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.prepackedMultitape_liftStep
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.prepackedMultitape_liftRun
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.prepackedWordTape_eq
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.prepackedMultitape_field
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.prepackedMultitape_load
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.prepackedMultitape_loadInitial
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomFixedBatchFirstTape
+#print axioms ReciprocalBatchTrialFixture.actual_f7_mounted_prepacked_input

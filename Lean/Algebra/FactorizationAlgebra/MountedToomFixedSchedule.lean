@@ -4181,4 +4181,418 @@ theorem toomReciprocalMultitape_mountedRun {k n : Nat} {Lane : Type} [DecidableE
   rw [toomReciprocalMultitape_run_eq,toomFixedBatchExecute_eq]
 
 
+
+/-- We distinguish an escaped Boolean digit from a frame delimiter
+using only the current head of the single ordinary input tape.
+A valid field has a 1 before each data bit, and a final 0 tag. -/
+def prepackedField : List Bool → List Bool
+  | [] => [false]
+  | b::bs => true::b::prepackedField bs
+
+def prepackedFieldTicks (bs : List Bool) : Nat := 3*bs.length+4
+
+inductive PrepackedLoadPhase where
+  | tag | digit | back (p : FlatBaseWipeLanePhase)
+
+abbrev PrepackedControl (m : Nat) (Q : Type) := (Fin m × PrepackedLoadPhase) ⊕ Q
+
+private def prepackedPhaseCode : PrepackedLoadPhase → Fin 7
+  | .tag => 0 | .digit => 1 | .back .gather => 2 | .back .erase => 3
+  | .back .rewindStart => 4 | .back .rewind => 5 | .back .ready => 6
+
+private def prepackedPhaseDecode (i : Fin 7) : PrepackedLoadPhase :=
+  match i.val with
+  | 0 => .tag | 1 => .digit | 2 => .back .gather | 3 => .back .erase
+  | 4 => .back .rewindStart | 5 => .back .rewind | _ => .back .ready
+
+private theorem prepackedLoadPhaseFinite : Finite PrepackedLoadPhase :=
+  Finite.of_injective prepackedPhaseCode
+    (show Function.LeftInverse prepackedPhaseDecode prepackedPhaseCode from
+      fun p => by cases p with | tag | digit => rfl | back q => cases q <;> rfl).injective
+
+def prepackedNext {m : Nat} {Q : Type} (start : Q) (i : Fin m) : PrepackedControl m Q :=
+  if H : i.val+1<m then .inl (⟨i.val+1,H⟩,.tag) else .inr start
+
+private def prepackedPlan (read occupied : Bool) :
+    PrepackedLoadPhase → PrepackedLoadPhase × Bool × ReciprocalHighHeadAction
+  | .tag => (if read then .digit else .back .rewindStart,true,.stay)
+  | .digit => (.tag,true,.append read)
+  | .back p =>
+    let g := correctionWipeHeadPlan occupied p
+    (.back g.1,false,g.2)
+
+private def prepackedPairAction {n : Nat} (addr : Bool → Fin n) (a : ReciprocalHighHeadAction)
+    (read : Fin n → Bool) (i : Fin n) : Bool × Option Turing.Dir :=
+  if i=addr false then toomConventionalAction (read i)
+    (reciprocalHighHeadInstruction a (fun v => read (addr v)) false)
+  else if i=addr true then toomConventionalAction (read i)
+    (reciprocalHighHeadInstruction a (fun v => read (addr v)) true)
+  else (read i,none)
+
+/-- Add one ordinary Boolean input tape without renumbering any
+work lane relative to the original machine. Index zero is the
+input; address i of the old machine is address i.succ. Fields
+are routed by a fixed finite port map and copied into the existing
+occupied/data pairs. The last ready gate enters the original
+machine on those same tapes. -/
+def prepackedMultitape {m n : Nat} {Q : Type} (M : FixedBitMultitape Q n)
+    (start : Q) (ports : Fin m → Bool → Fin n) :
+    FixedBitMultitape (PrepackedControl m Q) (n+1) where
+  controlFinite := by
+    have : Finite Q := M.controlFinite
+    have : Finite PrepackedLoadPhase := prepackedLoadPhaseFinite
+    infer_instance
+  transition control heads := match control with
+    | .inr q => (M.transition q (fun i => heads i.succ)).map fun (p,row) =>
+        (.inr p,Fin.cases (heads 0,none) row)
+    | .inl (i,.back .ready) => some (prepackedNext start i,fun j => (heads j,none))
+    | .inl (i,p) =>
+      let g := prepackedPlan (heads 0) (heads (ports i false).succ) p
+      some (.inl (i,g.1),
+        Fin.cases (heads 0,if g.2.1 then some .right else none)
+          (prepackedPairAction (ports i) g.2.2 (fun j => heads j.succ)))
+
+/-- The caller starts with one ordinary input tape and blank
+work tapes, not a pre-installed collection of packed fields. -/
+def prepackedInitial {m n : Nat} {Q : Type} (first : Fin m) (wire : List Bool) :
+    FixedBitMultitape.Config (PrepackedControl m Q) (n+1) :=
+  (.inl (first,.tag),Fin.cases (Turing.Tape.mk₁ wire) (fun _ => Turing.Tape.mk₁ []))
+
+def prepackedLift {m n : Nat} {Q : Type} (source : Turing.Tape Bool)
+    (s : FixedBitMultitape.Config Q n) : FixedBitMultitape.Config (PrepackedControl m Q) (n+1) :=
+  (.inr s.1,Fin.cases source s.2)
+
+theorem prepackedMultitape_liftStep {m n : Nat} {Q : Type} (M : FixedBitMultitape Q n)
+    (start : Q) (ports : Fin m → Bool → Fin n) (source : Turing.Tape Bool)
+    (s : FixedBitMultitape.Config Q n) :
+    (prepackedMultitape M start ports).step (prepackedLift source s)=
+      (M.step s).map (prepackedLift source) := by
+  let row := M.transition s.1 (fun i => (s.2 i).head)
+  change (row.map _).map _=(row.map _).map _
+  cases E : row with
+  | none => rfl
+  | some r =>
+    rcases r with ⟨p,op⟩
+    simp only [Option.map_some]
+    apply congrArg some
+    refine Prod.ext rfl ?_
+    funext j
+    refine Fin.cases ?_ (fun _ => rfl) j
+    exact Turing.Tape.write_self source
+
+theorem prepackedMultitape_liftRun {m n : Nat} {Q : Type} (M : FixedBitMultitape Q n)
+    (start : Q) (ports : Fin m → Bool → Fin n) (source : Turing.Tape Bool)
+    (s : FixedBitMultitape.Config Q n) (t : Nat) :
+    (prepackedMultitape M start ports).run t (prepackedLift source s)=
+      prepackedLift source (M.run t s) := by
+  induction t generalizing s with
+  | zero => rfl
+  | succ t ih =>
+    have E : (prepackedMultitape M start ports).advance (prepackedLift source s)=
+        prepackedLift source (M.advance s) := by
+      unfold FixedBitMultitape.advance
+      rw [prepackedMultitape_liftStep]
+      cases M.step s <;> rfl
+    simp only [FixedBitMultitape.run,E,ih]
+
+/-- Proof-side description of two loaded tape positions; the loader
+itself only uses the current input symbol and the selected heads. -/
+def prepackedInstall {n : Nat} (addr : Bool → Fin n) (dst : Bool → Turing.Tape Bool)
+    (park : Fin n → Turing.Tape Bool) : Fin n → Turing.Tape Bool :=
+  fun i => if i=addr false then dst false else if i=addr true then dst true else park i
+
+private theorem prepackedInstall_at {n : Nat} (addr : Bool → Fin n) (I : Function.Injective addr)
+    (dst : Bool → Turing.Tape Bool) (park : Fin n → Turing.Tape Bool) (v : Bool) :
+    prepackedInstall addr dst park (addr v)=dst v := by
+  cases v
+  · simp only [prepackedInstall,ite_true]
+  · have E : addr true≠addr false := fun N => Bool.noConfusion (I N)
+    simp only [prepackedInstall,ite_eq_right E,ite_true]
+
+private def prepackedFocus {m n : Nat} {Q : Type} (ports : Fin m → Bool → Fin n)
+    (i : Fin m) (p : PrepackedLoadPhase) (src : Turing.Tape Bool)
+    (dst : Bool → Turing.Tape Bool) (park : Fin n → Turing.Tape Bool) :
+    FixedBitMultitape.Config (PrepackedControl m Q) (n+1) :=
+  (.inl (i,p),Fin.cases src (prepackedInstall (ports i) dst park))
+
+private def prepackedApply {n : Nat} (t : Fin n → Turing.Tape Bool)
+    (row : Fin n → Bool × Option Turing.Dir) : Fin n → Turing.Tape Bool :=
+  fun i => match (row i).2 with
+    | none => (t i).write (row i).1
+    | some d => ((t i).write (row i).1).move d
+
+private theorem prepackedApply_pair {n : Nat} (addr : Bool → Fin n) (I : Function.Injective addr)
+    (a : ReciprocalHighHeadAction) (dst : Bool → Turing.Tape Bool) (park : Fin n → Turing.Tape Bool) :
+    let t := prepackedInstall addr dst park
+    prepackedApply t (prepackedPairAction addr a (fun i => (t i).head))=
+      prepackedInstall addr (fun i => toomFixedScheduleApply (dst i)
+        (reciprocalHighHeadInstruction a (fun j => (dst j).head) i)) park := by
+  intro t
+  have At (v : Bool) : t (addr v)=dst v := prepackedInstall_at addr I dst park v
+  funext i
+  unfold prepackedApply prepackedPairAction
+  by_cases A : i=addr false
+  · subst i
+    simp only [ite_true,At,prepackedInstall_at addr I]
+    exact toomConventionalAction_eq _ _
+  · by_cases B : i=addr true
+    · subst i
+      simp only [ite_eq_right A,ite_true,At,prepackedInstall_at addr I]
+      exact toomConventionalAction_eq _ _
+    · simp only [ite_eq_right A,ite_eq_right B,prepackedInstall,Turing.Tape.write_self]
+      change prepackedInstall addr dst park i=park i
+      simp only [prepackedInstall,ite_eq_right A,ite_eq_right B]
+
+private theorem prepackedFocusAdvance {m n : Nat} {Q : Type} (M : FixedBitMultitape Q n)
+    (start : Q) (ports : Fin m → Bool → Fin n) (i : Fin m) (I : Function.Injective (ports i))
+    (p : PrepackedLoadPhase) (R : p≠.back .ready) (src : Turing.Tape Bool)
+    (dst : Bool → Turing.Tape Bool) (park : Fin n → Turing.Tape Bool) :
+    let g := prepackedPlan src.head (dst false).head p
+    (prepackedMultitape M start ports).advance (prepackedFocus ports i p src dst park)=
+      prepackedFocus ports i g.1 (if g.2.1 then src.move .right else src)
+        (fun v => toomFixedScheduleApply (dst v) (reciprocalHighHeadInstruction g.2.2 (fun j => (dst j).head) v)) park := by
+  intro g
+  let t := prepackedInstall (ports i) dst park
+  have S : t (ports i false)=dst false := prepackedInstall_at _ I _ _ _
+  have E : (prepackedMultitape M start ports).advance (prepackedFocus (Q:=Q) ports i p src dst park)=
+      (.inl (i,g.1),prepackedApply (Fin.cases src t)
+        (Fin.cases (src.head,if g.2.1 then some .right else none)
+          (prepackedPairAction (ports i) g.2.2 (fun j => (t j).head)))) := by
+    have A : (fun j => ((Fin.cases src t : Fin (n+1) → Turing.Tape Bool) j.succ).head)=
+        fun j => (t j).head := funext fun _ => rfl
+    cases p with
+    | tag | digit => rfl
+    | back q =>
+      cases q <;> try contradiction
+      all_goals
+        refine Prod.ext ?_ ?_
+        · change (Sum.inl (i,PrepackedLoadPhase.back
+            (correctionWipeHeadPlan (t (ports i false)).head _).1) : PrepackedControl m Q)=_
+          rw [S]
+          rfl
+        · change prepackedApply _ (Fin.cases (src.head,none) (prepackedPairAction _
+            (correctionWipeHeadPlan (t (ports i false)).head _).2 _))=_
+          rw [S]
+          rfl
+  rw [E]
+  congr 1
+  funext j
+  refine Fin.cases ?_ (fun u => ?_) j
+  · change (match (if g.2.1 then some Turing.Dir.right else none) with
+      | none => src.write src.head | some d => (src.write src.head).move d)=_
+    rw [Turing.Tape.write_self]
+    cases g.2.1 <;> rfl
+  · exact congrFun (prepackedApply_pair (ports i) I g.2.2 dst park) u
+
+private theorem prepackedReadyAdvance {m n : Nat} {Q : Type} (M : FixedBitMultitape Q n)
+    (start : Q) (ports : Fin m → Bool → Fin n) (i : Fin m)
+    (src : Turing.Tape Bool) (dst : Bool → Turing.Tape Bool) (park : Fin n → Turing.Tape Bool) :
+    (prepackedMultitape M start ports).advance (prepackedFocus ports i (.back .ready) src dst park)=
+      (prepackedNext start i,Fin.cases src (prepackedInstall (ports i) dst park)) := by
+  congr 1
+
+theorem FixedBitMultitape.run_add {Q : Type} {n : Nat} (M : FixedBitMultitape Q n)
+    (a b : Nat) (s : FixedBitMultitape.Config Q n) : M.run (a+b) s=M.run b (M.run a s) := by
+  induction a generalizing s with
+  | zero => rw [Nat.zero_add]; rfl
+  | succ a ih =>
+    rw [Nat.succ_add,FixedBitMultitape.run,FixedBitMultitape.run,ih]
+
+private theorem prepackedMoveRight (p rs : List Bool) (x : Bool) :
+    (Turing.Tape.mk₂ p (x::rs)).move .right = Turing.Tape.mk₂ (x::p) rs := by
+  simp only [Turing.Tape.mk₂,Turing.Tape.move_right_mk',Turing.ListBlank.head_mk,
+    Turing.ListBlank.tail_mk,Turing.ListBlank.cons_mk,List.headI_cons,List.tail_cons]
+
+private theorem prepackedMoveLeft (p rs : List Bool) (x : Bool) :
+    (Turing.Tape.mk₂ (x::p) rs).move .left = Turing.Tape.mk₂ p (x::rs) := by
+  simp only [Turing.Tape.mk₂,Turing.Tape.move_left_mk',Turing.ListBlank.head_mk,
+    Turing.ListBlank.tail_mk,Turing.ListBlank.cons_mk,List.headI_cons,List.tail_cons]
+
+def prepackedWordTape (p r : List Bool) (v : Bool) : Turing.Tape Bool :=
+  Turing.Tape.mk₂ (p.map (fun x => wordBitCode x v)) (r.map (fun x => wordBitCode x v))
+
+theorem prepackedWordTape_eq (p r : List Bool) (v : Bool) :
+    prepackedWordTape p r v=toomStandardBitTape (wordBitMount ⟨p,r⟩ v) := by
+  cases r <;> rfl
+
+private theorem prepackedAppend (p : List Bool) (x v : Bool) :
+    ((prepackedWordTape p [] v).write (wordBitCode x v)).move .right=prepackedWordTape (x::p) [] v := by
+  simp only [prepackedWordTape,List.map_cons,List.map_nil,Turing.Tape.mk₂,Turing.Tape.mk',
+    Turing.Tape.write,Turing.Tape.move,Turing.ListBlank.cons_mk]
+  rfl
+
+private theorem prepackedOccupiedLeft (p rs : List Bool) (x v : Bool) :
+    (prepackedWordTape (x::p) rs v).move .left=prepackedWordTape p (x::rs) v :=
+  prepackedMoveLeft _ _ _
+
+private theorem prepackedBlankLeft (rs : List Bool) :
+    ((prepackedWordTape [] rs false).move .left).head=false := rfl
+
+private theorem prepackedControlTag {m n : Nat} {Q : Type} (M : FixedBitMultitape Q n)
+    (start : Q) (ports : Fin m → Bool → Fin n) (i : Fin m) (I : Function.Injective (ports i))
+    (p rs : List Bool) (x : Bool) (dst : Bool → Turing.Tape Bool) (park : Fin n → Turing.Tape Bool) :
+    (prepackedMultitape M start ports).advance (prepackedFocus ports i .tag (Turing.Tape.mk₂ p (x::rs)) dst park)=
+      prepackedFocus ports i (if x then .digit else .back .rewindStart) (Turing.Tape.mk₂ (x::p) rs) dst park := by
+  rw [prepackedFocusAdvance M start ports i I .tag (by intro Z; cases Z)]
+  change prepackedFocus ports i _ ((Turing.Tape.mk₂ p (x::rs)).move .right) dst park=_
+  rw [prepackedMoveRight]
+  rfl
+
+private theorem prepackedControlDigit {m n : Nat} {Q : Type} (M : FixedBitMultitape Q n)
+    (start : Q) (ports : Fin m → Bool → Fin n) (i : Fin m) (I : Function.Injective (ports i))
+    (p rs dstPast : List Bool) (x : Bool) (park : Fin n → Turing.Tape Bool) :
+    (prepackedMultitape M start ports).advance
+      (prepackedFocus ports i .digit (Turing.Tape.mk₂ p (x::rs)) (prepackedWordTape dstPast []) park)=
+      prepackedFocus ports i .tag (Turing.Tape.mk₂ (x::p) rs) (prepackedWordTape (x::dstPast) []) park := by
+  rw [prepackedFocusAdvance M start ports i I .digit (by intro Z; cases Z)]
+  change prepackedFocus ports i .tag ((Turing.Tape.mk₂ p (x::rs)).move .right)
+    (fun v => ((prepackedWordTape dstPast [] v).write (wordBitCode x v)).move .right) park=_
+  rw [prepackedMoveRight,funext (prepackedAppend dstPast x)]
+
+private theorem prepackedCopySegment {m n : Nat} {Q : Type} (M : FixedBitMultitape Q n)
+    (start : Q) (ports : Fin m → Bool → Fin n) (i : Fin m) (I : Function.Injective (ports i))
+    (bs p rs dstPast : List Bool) (park : Fin n → Turing.Tape Bool) :
+    (prepackedMultitape M start ports).run (2*bs.length+1)
+      (prepackedFocus ports i .tag (Turing.Tape.mk₂ p (prepackedField bs++rs)) (prepackedWordTape dstPast []) park)=
+      prepackedFocus ports i (.back .rewindStart) (Turing.Tape.mk₂ ((prepackedField bs).reverse++p) rs)
+        (prepackedWordTape (bs.reverse++dstPast) []) park := by
+  induction bs generalizing p dstPast with
+  | nil => exact prepackedControlTag M start ports i I p rs false _ _
+  | cons x bs ih =>
+    rw [show 2*(x::bs).length+1 = (2*bs.length+1)+1+1 by simp only [List.length_cons]; omega]
+    simp only [prepackedField,List.cons_append]
+    rw [FixedBitMultitape.run,prepackedControlTag M start ports i I]
+    change (prepackedMultitape M start ports).run ((2*bs.length+1)+1)
+      (prepackedFocus ports i .digit (Turing.Tape.mk₂ (true::p) (x::(prepackedField bs++rs)))
+        (prepackedWordTape dstPast []) park)=_
+    rw [FixedBitMultitape.run]
+    have D := prepackedControlDigit M start ports i I (true::p) (prepackedField bs++rs) dstPast x park
+    rw [D,ih]
+    simp only [List.reverse_cons,List.append_assoc,List.cons_append]
+    rfl
+
+private theorem prepackedRewind {m n : Nat} {Q : Type} (M : FixedBitMultitape Q n)
+    (start : Q) (ports : Fin m → Bool → Fin n) (i : Fin m) (I : Function.Injective (ports i))
+    (src : Turing.Tape Bool) (p rs : List Bool) (park : Fin n → Turing.Tape Bool) :
+    (prepackedMultitape M start ports).run (p.length+1)
+      (prepackedFocus ports i (.back .rewind) src (fun v => (prepackedWordTape p rs v).move .left) park)=
+      prepackedFocus ports i (.back .ready) src (prepackedWordTape [] (p.reverse++rs)) park := by
+  induction p generalizing rs with
+  | nil =>
+    rw [List.length_nil,Nat.zero_add,FixedBitMultitape.run]
+    change (prepackedMultitape M start ports).advance _=_
+    rw [prepackedFocusAdvance M start ports i I _ (by intro Z; cases Z)]
+    change prepackedFocus ports i (.back .ready) src
+      (fun v => ((prepackedWordTape [] rs v).move .left).move .right) park=_
+    simp only [Turing.Tape.move_left_right,List.reverse_nil,List.nil_append]
+  | cons x p ih =>
+    rw [funext (prepackedOccupiedLeft p rs x)]
+    rw [List.length_cons,FixedBitMultitape.run,
+      prepackedFocusAdvance M start ports i I _ (by intro Z; cases Z)]
+    change (prepackedMultitape M start ports).run (p.length+1)
+      (prepackedFocus ports i (.back .rewind) src (fun v => (prepackedWordTape p (x::rs) v).move .left) park)=_
+    rw [ih]
+    simp only [List.reverse_cons,List.append_assoc,List.singleton_append]
+
+/-- Paid load of one entire escaped field at an arbitrary actual input
+cursor. The next finite control is the next static field, or the real
+batch entry; all other work tapes remain parked. -/
+theorem prepackedMultitape_field {m n : Nat} {Q : Type} (M : FixedBitMultitape Q n)
+    (start : Q) (ports : Fin m → Bool → Fin n) (i : Fin m) (I : Function.Injective (ports i))
+    (bs p rs : List Bool) (park : Fin n → Turing.Tape Bool) :
+    (prepackedMultitape M start ports).run (prepackedFieldTicks bs)
+      (prepackedFocus ports i .tag (Turing.Tape.mk₂ p (prepackedField bs++rs)) (prepackedWordTape [] []) park)=
+      (prepackedNext start i,Fin.cases (Turing.Tape.mk₂ ((prepackedField bs).reverse++p) rs)
+        (prepackedInstall (ports i) (prepackedWordTape [] bs) park)) := by
+  let L := prepackedMultitape M start ports
+  rw [show prepackedFieldTicks bs=(2*bs.length+1)+(1+(bs.length+1)+1) by unfold prepackedFieldTicks; omega,
+    FixedBitMultitape.run_add,prepackedCopySegment M start ports i I]
+  simp only [List.append_nil]
+  rw [show 1+(bs.length+1)+1=(bs.length+1)+1+1 by omega,FixedBitMultitape.run]
+  rw [prepackedFocusAdvance M start ports i I _ (by intro Z; cases Z)]
+  change L.run (bs.length+1+1)
+    (prepackedFocus ports i (.back .rewind) (Turing.Tape.mk₂ ((prepackedField bs).reverse++p) rs)
+      (fun v => (prepackedWordTape bs.reverse [] v).move .left) park)=_
+  dsimp only [L]
+  rw [FixedBitMultitape.run_add,← (List.length_reverse (as:=bs)),prepackedRewind M start ports i I]
+  simp only [List.reverse_reverse,List.append_nil]
+  exact prepackedReadyAdvance M start ports i _ _ _
+
+def prepackedStream {m : Nat} (fields : List (Fin m × List Bool)) : List Bool :=
+  fields.flatMap (fun x => prepackedField x.2)
+
+def prepackedTicks {m : Nat} (fields : List (Fin m × List Bool)) : Nat :=
+  (fields.map (fun x => prepackedFieldTicks x.2)).sum
+
+/-- Proof-only route from a sequentially authenticated field stream to
+the mounted bank. It checks each selected pair was blank and has the
+correct next finite field; no bank or route witness is used at runtime. -/
+inductive PrepackedLoadRoute {m n : Nat} {Q : Type} (ports : Fin m → Bool → Fin n) (start : Q) :
+    List (Fin m × List Bool) → PrepackedControl m Q →
+      (Fin n → Turing.Tape Bool) → (Fin n → Turing.Tape Bool) → Prop where
+  | done (park) : PrepackedLoadRoute ports start [] (.inr start) park park
+  | more (i : Fin m) (bs) (tail) (park out)
+      (distinct : Function.Injective (ports i))
+      (blank : ∀ v, park (ports i v)=prepackedWordTape [] [] v)
+      (next : PrepackedLoadRoute ports start tail (prepackedNext start i)
+        (prepackedInstall (ports i) (prepackedWordTape [] bs) park) out) :
+      PrepackedLoadRoute ports start ((i,bs)::tail) (.inl (i,.tag)) park out
+
+private theorem prepackedInstall_same {n : Nat} (addr : Bool → Fin n)
+    (dst : Bool → Turing.Tape Bool) (park : Fin n → Turing.Tape Bool)
+    (E : ∀ v, park (addr v)=dst v) : prepackedInstall addr dst park=park := by
+  funext i
+  simp only [prepackedInstall,← E]
+  split
+  · rename_i h
+    rw [h]
+  · split
+    · rename_i h
+      rw [h]
+    · rfl
+
+/-- Concatenation of authentic input fields, with the original input
+cursor history, exact charged steps and one direct admission to the
+conventional mounted machine. -/
+theorem prepackedMultitape_load {m n : Nat} {Q : Type} (M : FixedBitMultitape Q n)
+    (start : Q) (ports : Fin m → Bool → Fin n) {fields : List (Fin m × List Bool)} {p : PrepackedControl m Q}
+    {park out : Fin n → Turing.Tape Bool} (R : PrepackedLoadRoute ports start fields p park out)
+    (past rest : List Bool) :
+    (prepackedMultitape M start ports).run (prepackedTicks fields)
+      (p,Fin.cases (Turing.Tape.mk₂ past (prepackedStream fields++rest)) park)=
+    prepackedLift (Turing.Tape.mk₂ ((prepackedStream fields).reverse++past) rest) (start,out) := by
+  induction R generalizing past with
+  | done park => rfl
+  | more i bs tail park out I Blank _ ih =>
+    simp only [prepackedTicks,List.map_cons,List.sum_cons,prepackedStream,List.flatMap_cons,List.append_assoc]
+    change (prepackedMultitape M start ports).run (prepackedFieldTicks bs+prepackedTicks tail)
+      ((.inl (i,.tag) : PrepackedControl m Q),
+        Fin.cases (Turing.Tape.mk₂ past (prepackedField bs++(prepackedStream tail++rest))) park)=
+      prepackedLift (Turing.Tape.mk₂ ((prepackedField bs++prepackedStream tail).reverse++past) rest) (start,out)
+    rw [FixedBitMultitape.run_add]
+    have L := prepackedMultitape_field M start ports i I bs past (prepackedStream tail++rest) park
+    unfold prepackedFocus at L
+    rw [prepackedInstall_same _ _ _ Blank] at L
+    rw [L,ih]
+    simp only [List.reverse_append,List.append_assoc]
+
+theorem prepackedMultitape_loadInitial {m n : Nat} {Q : Type} (M : FixedBitMultitape Q n)
+    (start : Q) (ports : Fin m → Bool → Fin n) (fields : List (Fin m × List Bool)) (first : Fin m)
+    (out : Fin n → Turing.Tape Bool)
+    (R : PrepackedLoadRoute ports start fields (.inl (first,.tag)) (fun _ => Turing.Tape.mk₁ []) out) :
+    (prepackedMultitape M start ports).run (prepackedTicks fields) (prepackedInitial first (prepackedStream fields))=
+      prepackedLift (Turing.Tape.mk₂ (prepackedStream fields).reverse []) (start,out) := by
+  simpa only [List.append_nil,prepackedInitial,Turing.Tape.mk₁] using
+    prepackedMultitape_load M start ports R [] []
+
+theorem toomFixedBatchFirstTape {k n : Nat} {Lane : Type} (hk : 0<k)
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (s : ToomAmbientRootState k Lane)
+    (addr : ToomFixedScheduleAddr k Lane) :
+    (toomFixedBatchAmbient hk number (.products (.first (.product s)))).tapes (number.symm addr)=
+      toomStandardBitTape (match addr with
+        | .inl (j,v) => s.bank j v
+        | .inr (.inl j) => s.stack j
+        | .inr (.inr j) => s.depth j) := by
+  simp only [toomFixedBatchAmbient,fixedBatchEncode,Equiv.apply_symm_apply,fixedBatchTape]
+
 end PrimeFieldTapeLedger.ReducedAddTape

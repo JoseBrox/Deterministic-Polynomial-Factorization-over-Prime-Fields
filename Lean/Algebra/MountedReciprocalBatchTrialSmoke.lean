@@ -1055,4 +1055,99 @@ theorem actual_f7_mounted_conventional_multitape :
   obtain ⟨i,I,J⟩ := M.runToHalt_of_run (toomFixedBatchConfig enter) m (Run'.symm ▸ Halt)
   exact ⟨m,i,toomFixedBatchConfig out,Cap,I,Run' ▸ J,V,R⟩
 
+private def f7LoadLane (i : Fin 7) : CorrLane :=
+  (![corrLift (literalLane 0),corrLift (literalLane 1),corrLift (literalLane 11),
+    corrLift (literalLane 9),corrLift (literalLane 4),corrCount,.inr 0] : Fin 7 → CorrLane) i
+
+private def f7LoadAddress (i : Fin 7) (v : Bool) : Fin 656 :=
+  f7FrontNumber.symm (.inl (f7LoadLane i,v))
+
+private theorem f7LoadAddress_inj (i : Fin 7) : Function.Injective (f7LoadAddress i) := by
+  intro v u E
+  exact congrArg Prod.snd (Sum.inl.inj (f7FrontNumber.symm.injective E))
+
+private def f7LoadFields : List (Fin 7 × List Bool) :=
+  [(0,wdata),(1,mu),(2,raw),(3,divisor),(4,ruler),(5,[true,true,true]),(6,corrOutWidth)]
+
+private def f7LoadedBank : Fin 656 → Turing.Tape Bool :=
+  f7LoadFields.foldl (fun w (i,bs) => prepackedInstall (f7LoadAddress i) (prepackedWordTape [] bs) w)
+    (fun _ => Turing.Tape.mk₁ [])
+
+private theorem f7LoadedRoute {Q : Type} (start : Q) :
+    PrepackedLoadRoute f7LoadAddress start f7LoadFields (.inl (0,.tag))
+      (fun _ => Turing.Tape.mk₁ []) f7LoadedBank := by
+  unfold f7LoadFields f7LoadedBank
+  repeat' first | apply PrepackedLoadRoute.more | exact f7LoadAddress_inj _ |
+    (intro v; cases v <;> rfl) | exact PrepackedLoadRoute.done _
+
+private theorem f7LoadedBank_eq (hk : 0<2) :
+    f7LoadedBank=(toomFixedBatchAmbient hk f7FrontNumber (.products (.first (.product correctionInitial)))).tapes := by
+  funext i
+  rw [← Equiv.symm_apply_apply f7FrontNumber i,toomFixedBatchFirstTape]
+  generalize E : f7FrontNumber i=addr
+  simp only [f7LoadedBank,f7LoadFields,List.foldl_cons,List.foldl_nil,prepackedInstall,f7LoadAddress,
+    f7FrontNumber.symm.injective.eq_iff]
+  have Loan (j : Fin (toomRoleLoanCount 2)) (v u : Bool) (slot : Fin 7) :
+      f7FrontNumber.symm (.inl (.inl (.inr j),v)) ≠ f7FrontNumber.symm (.inl (f7LoadLane slot,u)) := by
+    intro N
+    have B := congrArg Prod.fst (Sum.inl.inj (f7FrontNumber.symm.injective N))
+    fin_cases slot <;> cases B
+  have Carrier (j : ToomContinuationLane 2 ⊕ Unit) (slot : Fin 7) (v : Bool) :
+      f7FrontNumber.symm (.inr j) ≠ f7FrontNumber.symm (.inl (f7LoadLane slot,v)) := by
+    intro N
+    cases f7FrontNumber.symm.injective N
+  rcases addr with ⟨j,v⟩|⟨j|j⟩
+  · rcases j with ⟨j|j⟩|j
+    · fin_cases j <;> cases v <;> rfl
+    · simp only [Loan,ite_false]
+      rfl
+    · fin_cases j <;> cases v <;> rfl
+  · simp only [Carrier,ite_false]
+    rfl
+  · rfl
+
+set_option maxRecDepth 10000 in
+/-- Literal ordinary input, with every work tape initially blank. The
+seven prepacked fields really consume 289 transitions, and the same
+conventional reciprocal machine then returns its original rewound
+occupied/data pair. No ordinary one-tape output copy is asserted. -/
+theorem actual_f7_mounted_prepacked_input :
+    let hk : 0<2 := by decide
+    let H : 1<2 := by decide
+    let M := toomReciprocalMultitape hk H correctionToomWires f7FrontNumber
+    let enter := toomFixedBatchAmbient hk f7FrontNumber (.products (.first (.product correctionInitial)))
+    let L := prepackedMultitape M enter.control f7LoadAddress
+    let src := prepackedStream f7LoadFields
+    src.length=181 ∧
+    ∃ (m i : Nat) (out : FixedBitMultitape.Config (PrepackedControl 7 (ToomFixedBatchControl 2 hk)) 657),
+      (m:ℝ)≤(reciprocalBatchToomPowerCoefficient 2 : ℝ)*(43:ℝ)^(toomFullAmbientChildExponent 2) ∧
+      i≤289+m ∧ L.runToHalt (289+m) (prepackedInitial 0 src)=some (i,out) ∧
+      ∃ (p : ToomFixedBatchControl 2 hk), out.1=.inr p ∧
+        toomFixedBatchOutput corrWire f7FrontNumber ⟨p,fun j => out.2 j.succ⟩=
+          some (fun v => toomStandardBitTape (wordBitMount ⟨[],corrResidues⟩ v)) ∧
+        represented id corrResidues=193 := by
+  intro hk H M enter L src
+  have Load := prepackedMultitape_loadInitial M enter.control f7LoadAddress f7LoadFields 0 f7LoadedBank
+    (f7LoadedRoute enter.control)
+  have Budget : prepackedTicks f7LoadFields=289 := by decide
+  rw [Budget,f7LoadedBank_eq hk] at Load
+  obtain ⟨cap,j,o,C,J,Run,Result,R⟩ := actual_f7_mounted_conventional_multitape
+  obtain ⟨At,Stop,_⟩ := M.runToHalt_spec (toomFixedBatchConfig enter) cap j o Run
+  have E : L.run (289+j) (prepackedInitial 0 src)=prepackedLift (Turing.Tape.mk₂ src.reverse []) o := by
+    rw [FixedBitMultitape.run_add]
+    change L.run j (L.run 289 (prepackedInitial 0 (prepackedStream f7LoadFields)))=_
+    rw [Load]
+    change L.run j (prepackedLift (Turing.Tape.mk₂ src.reverse []) (toomFixedBatchConfig enter))=_
+    rw [prepackedMultitape_liftRun,At]
+  have Stopped : L.step (L.run (289+j) (prepackedInitial 0 src))=none := by
+    rw [E,prepackedMultitape_liftStep,Stop]
+    rfl
+  obtain ⟨i,I,End⟩ := L.runToHalt_of_run (prepackedInitial 0 src) (289+j) Stopped
+  rw [E] at End
+  have SourceSize : (prepackedStream f7LoadFields).length=181 := by decide
+  refine ⟨SourceSize,j,i,prepackedLift (Turing.Tape.mk₂ src.reverse []) o,?_,I,End,
+    o.1,rfl,?_,R⟩
+  · exact (Nat.cast_le.mpr J).trans C
+  · exact Result
+
 end ReciprocalBatchTrialFixture
