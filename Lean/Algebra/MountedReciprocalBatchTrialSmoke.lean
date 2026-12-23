@@ -1150,4 +1150,53 @@ theorem actual_f7_mounted_prepacked_input :
   · exact (Nat.cast_le.mpr J).trans C
   · exact Result
 
+private def f7DrainAddress (v : Bool) : Fin 657 :=
+  (f7FrontNumber.symm (.inl (corrWire 9,v))).succ
+
+private theorem f7DrainAddress_injective : Function.Injective f7DrainAddress := by
+  intro v u E
+  exact congrArg Prod.snd (Sum.inl.inj (f7FrontNumber.symm.injective (Fin.succ_inj.mp E)))
+
+set_option maxRecDepth 10000 in
+/-- The same conventional load-compute run reaches the first genuine
+residue-ready state; forty-two further physical transitions place the
+literal escaped F7 output on an ordinary blank-to-rewound Boolean
+tape. Its original 657 tapes and their cursors are retained exactly. -/
+theorem actual_f7_mounted_ordinary_output :
+    let hk : 0<2 := by decide
+    let H : 1<2 := by decide
+    let M := toomReciprocalMultitape hk H correctionToomWires f7FrontNumber
+    let enter := toomFixedBatchAmbient hk f7FrontNumber (.products (.first (.product correctionInitial)))
+    let L := prepackedMultitape M enter.control f7LoadAddress
+    let machine := prepackedOutputMultitape L f7DrainAddress
+    let input := prepackedInitial 0 (prepackedStream f7LoadFields)
+    let serial := Turing.Tape.mk₁ (prepackedField corrResidues)
+    (prepackedStream f7LoadFields).length=181 ∧ prepackedTicks f7LoadFields=289 ∧
+    ∃ (m i j : Nat) (ready : FixedBitMultitape.Config (PrepackedControl 7 (ToomFixedBatchControl 2 hk)) 657),
+      (m:ℝ)≤(reciprocalBatchToomPowerCoefficient 2 : ℝ)*(43:ℝ)^(toomFullAmbientChildExponent 2) ∧
+      i≤289+m ∧ L.runToHalt (289+m) input=some (i,ready) ∧
+      j ≤ i+42 ∧ machine.runToHalt (i+42) (prepackedOutputLift (Turing.Tape.mk₁ []) input)=
+        some (j,prepackedDrainBoard .done serial ready.2) ∧
+      prepackedField corrResidues=[true,true,true,false,true,false,true,false,true,false,
+        true,false,true,true,true,true,true,false,false] ∧ represented id corrResidues=193 := by
+  intro hk H M enter L machine input serial
+  obtain ⟨Input,m,i,ready,Cap,I,Reached,p,Phase,Result,Val⟩ := actual_f7_mounted_prepacked_input
+  obtain ⟨At,Stop,Live⟩ := L.runToHalt_spec input (289+m) i ready Reached
+  have P (v : Bool) : ready.2 (f7DrainAddress v)=prepackedWordTape [] corrResidues v := by
+    rw [prepackedWordTape_eq]
+    exact toomFixedBatchOutput_pair corrWire f7FrontNumber ⟨p,fun j => ready.2 j.succ⟩ _ Result v
+  have E : machine.run (i+42) (prepackedOutputLift (Turing.Tape.mk₁ []) input)=
+      prepackedDrainBoard .done serial ready.2 := by
+    rw [FixedBitMultitape.run_add]
+    change (prepackedOutputMultitape L f7DrainAddress).run 42
+      ((prepackedOutputMultitape L f7DrainAddress).run i (prepackedOutputLift (Turing.Tape.mk₁ []) input))=_
+    rw [prepackedOutput_runOld L f7DrainAddress _ input i Live,At]
+    exact prepackedOutput_serialize L f7DrainAddress f7DrainAddress_injective ready corrResidues Stop P
+  have Finished : machine.step (machine.run (i+42) (prepackedOutputLift (Turing.Tape.mk₁ []) input))=none := by
+    rw [E]
+    exact prepackedOutput_done L f7DrainAddress serial ready.2
+  obtain ⟨j,J,Out⟩ := machine.runToHalt_of_run _ (i+42) Finished
+  rw [E] at Out
+  exact ⟨Input,by decide,m,i,j,ready,Cap,I,Reached,J,Out,by decide,Val⟩
+
 end ReciprocalBatchTrialFixture

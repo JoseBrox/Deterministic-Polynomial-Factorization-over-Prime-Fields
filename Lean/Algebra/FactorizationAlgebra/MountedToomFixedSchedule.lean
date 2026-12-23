@@ -4595,4 +4595,307 @@ theorem toomFixedBatchFirstTape {k n : Nat} {Lane : Type} (hk : 0<k)
         | .inr (.inr j) => s.depth j) := by
   simp only [toomFixedBatchAmbient,fixedBatchEncode,Equiv.apply_symm_apply,fixedBatchTape]
 
+
+/-- A fixed output port encodes one occupied digit as two Boolean
+symbols, using the same escape/delimiter convention as the loader. -/
+inductive PrepackedDrainPhase where
+  | tag | digit | back | check | probe | home | done
+
+private def prepackedDrainCode : PrepackedDrainPhase → Fin 7
+  | .tag => 0 | .digit => 1 | .back => 2 | .check => 3 | .probe => 4 | .home => 5 | .done => 6
+
+private def prepackedDrainDecode (i : Fin 7) : PrepackedDrainPhase :=
+  match i.val with | 0 => .tag | 1 => .digit | 2 => .back | 3 => .check | 4 => .probe | 5 => .home | _ => .done
+
+private theorem prepackedDrainFinite : Finite PrepackedDrainPhase :=
+  Finite.of_injective prepackedDrainCode
+    (show Function.LeftInverse prepackedDrainDecode prepackedDrainCode from fun p => by cases p <;> rfl).injective
+
+private def prepackedDrainPlan (head occ data : Bool) :
+    PrepackedDrainPhase → PrepackedDrainPhase × (Bool × Option Turing.Dir) × ReciprocalHighHeadAction
+  | .tag => if occ then (.digit,(true,some .right),.stay) else (.back,(false,none),.stay)
+  | .digit => (.tag,(data,some .right),.keep .right)
+  | .back => (.check,(head,some .left),.keep .left)
+  | .check => (.probe,(head,some .left),.stay)
+  | .probe =>
+    if head then (.check,(head,some .left),.keep .left)
+    else (.home,(head,some .right),.keep .right)
+  | .home => (.done,(head,some .right),.stay)
+  | .done => (.done,(head,none),.stay)
+
+/-- A single conventional machine with one fresh Boolean output tape.
+The old input and work tapes keep their relative numbering. The old
+machine's first halt becomes one paid stationary drain-admission
+transition; no computation is replayed. -/
+def prepackedOutputMultitape {Q : Type} {n : Nat} (M : FixedBitMultitape Q n)
+    (addr : Bool → Fin n) : FixedBitMultitape (Q ⊕ PrepackedDrainPhase) (n+1) where
+  controlFinite := by
+    have : Finite Q := M.controlFinite
+    have : Finite PrepackedDrainPhase := prepackedDrainFinite
+    infer_instance
+  transition control heads := match control with
+    | .inl q =>
+      match M.transition q (fun i => heads i.succ) with
+      | none => some (.inr .tag,fun i => (heads i,none))
+      | some (p,row) => some (.inl p,Fin.cases (heads 0,none) row)
+    | .inr .done => none
+    | .inr p =>
+      let g := prepackedDrainPlan (heads 0) (heads (addr false).succ) (heads (addr true).succ) p
+      some (.inr g.1,Fin.cases g.2.1 (prepackedPairAction addr g.2.2 (fun i => heads i.succ)))
+
+def prepackedOutputLift {Q : Type} {n : Nat} (out : Turing.Tape Bool) (s : FixedBitMultitape.Config Q n) :
+    FixedBitMultitape.Config (Q ⊕ PrepackedDrainPhase) (n+1) :=
+  (.inl s.1,Fin.cases out s.2)
+
+def prepackedDrainBoard {Q : Type} {n : Nat} (p : PrepackedDrainPhase) (out : Turing.Tape Bool)
+    (bank : Fin n → Turing.Tape Bool) : FixedBitMultitape.Config (Q ⊕ PrepackedDrainPhase) (n+1) :=
+  (.inr p,Fin.cases out bank)
+
+theorem prepackedOutput_liftStep {Q : Type} {n : Nat} (M : FixedBitMultitape Q n)
+    (addr : Bool → Fin n) (out : Turing.Tape Bool) (s : FixedBitMultitape.Config Q n) :
+    (prepackedOutputMultitape M addr).step (prepackedOutputLift out s)=
+      some (match M.step s with
+        | none => prepackedDrainBoard .tag out s.2
+        | some t => prepackedOutputLift out t) := by
+  let row := M.transition s.1 (fun i => (s.2 i).head)
+  let heads := fun i : Fin (n+1) => (Fin.cases out s.2 i : Turing.Tape Bool).head
+  let arms : Option ((Q ⊕ PrepackedDrainPhase) × (Fin (n+1) → Bool × Option Turing.Dir)) :=
+    match row with
+    | none => some (.inr .tag,fun i => (heads i,none))
+    | some (p,g) => some (.inl p,Fin.cases (heads 0,none) g)
+  have Esq : (prepackedOutputMultitape M addr).transition (.inl s.1) heads=arms := rfl
+  have Eold : M.step s=row.map (fun t => (t.1,prepackedApply s.2 t.2)) := rfl
+  change Option.map (fun t => (t.1,prepackedApply (Fin.cases out s.2) t.2))
+    ((prepackedOutputMultitape M addr).transition (.inl s.1) heads)=_
+  rw [Esq,Eold]
+  dsimp only [arms]
+  cases E : row with
+  | none =>
+    apply congrArg some
+    refine Prod.ext rfl ?_
+    funext j
+    exact Turing.Tape.write_self _
+  | some r =>
+    rcases r with ⟨_,_⟩
+    apply congrArg some
+    refine Prod.ext rfl ?_
+    funext j
+    refine Fin.cases ?_ (fun _ => rfl) j
+    exact Turing.Tape.write_self out
+
+theorem prepackedOutput_runOld {Q : Type} {n : Nat} (M : FixedBitMultitape Q n)
+    (addr : Bool → Fin n) (out : Turing.Tape Bool) (s : FixedBitMultitape.Config Q n) (m : Nat)
+    (Live : ∀ j < m, M.step (M.run j s)≠none) :
+    (prepackedOutputMultitape M addr).run m (prepackedOutputLift out s)=
+      prepackedOutputLift out (M.run m s) := by
+  induction m generalizing s with
+  | zero => rfl
+  | succ m ih =>
+    cases E : M.step s with
+    | none => exact (Live 0 (Nat.zero_lt_succ _) E).elim
+    | some t =>
+      simp only [FixedBitMultitape.run,FixedBitMultitape.advance,prepackedOutput_liftStep,E,Option.getD_some]
+      apply ih
+      intro j J
+      have A : M.run j t=M.run (j+1) s := by
+        simp only [FixedBitMultitape.run,FixedBitMultitape.advance,E,Option.getD_some]
+      rw [A]
+      exact Live _ (Nat.succ_lt_succ J)
+
+private def prepackedDrainFocus {Q : Type} {n : Nat} (addr : Bool → Fin n) (p : PrepackedDrainPhase)
+    (out : Turing.Tape Bool) (dst : Bool → Turing.Tape Bool) (park : Fin n → Turing.Tape Bool) :
+    FixedBitMultitape.Config (Q ⊕ PrepackedDrainPhase) (n+1) :=
+  prepackedDrainBoard p out (prepackedInstall addr dst park)
+
+private def prepackedDrainWrite (out : Turing.Tape Bool) (a : Bool × Option Turing.Dir) : Turing.Tape Bool :=
+  match a.2 with | none => out.write a.1 | some d => (out.write a.1).move d
+
+private theorem prepackedDrainAdvance {Q : Type} {n : Nat} (M : FixedBitMultitape Q n)
+    (addr : Bool → Fin n) (I : Function.Injective addr) (p : PrepackedDrainPhase) (N : p≠.done)
+    (out : Turing.Tape Bool) (dst : Bool → Turing.Tape Bool) (park : Fin n → Turing.Tape Bool) :
+    let g := prepackedDrainPlan out.head (dst false).head (dst true).head p
+    (prepackedOutputMultitape M addr).advance (prepackedDrainFocus addr p out dst park)=
+      prepackedDrainFocus addr g.1 (prepackedDrainWrite out g.2.1)
+        (fun v => toomFixedScheduleApply (dst v) (reciprocalHighHeadInstruction g.2.2 (fun j => (dst j).head) v)) park := by
+  intro g
+  let t := prepackedInstall addr dst park
+  let r := prepackedDrainPlan out.head (t (addr false)).head (t (addr true)).head p
+  have E : (prepackedOutputMultitape M addr).advance (prepackedDrainFocus (Q:=Q) addr p out dst park)=
+      (.inr r.1,prepackedApply (Fin.cases out t)
+        (Fin.cases r.2.1 (prepackedPairAction addr r.2.2 (fun j => (t j).head)))) := by
+    cases p <;> first | contradiction | rfl
+  have R : r=g := by
+    dsimp only [r,g,t]
+    rw [prepackedInstall_at addr I,prepackedInstall_at addr I]
+  rw [E,R]
+  congr 1
+  funext j
+  refine Fin.cases rfl (fun u => ?_) j
+  exact congrFun (prepackedApply_pair addr I g.2.2 dst park) u
+
+private def prepackedOutputHistory (p : List Bool) : List Bool :=
+  p.flatMap (fun x => [x,true])
+
+private theorem prepackedOutputPush (p : List Bool) (x : Bool) :
+    ((Turing.Tape.mk₂ p []).write x).move .right=Turing.Tape.mk₂ (x::p) [] := by
+  simp only [Turing.Tape.mk₂,Turing.Tape.mk',Turing.Tape.write,Turing.Tape.move,Turing.ListBlank.cons_mk]
+  rfl
+
+private theorem prepackedWordRight (p rs : List Bool) (x v : Bool) :
+    (prepackedWordTape p (x::rs) v).move .right=prepackedWordTape (x::p) rs v :=
+  prepackedMoveRight _ _ _
+
+private theorem prepackedDrainTag {Q : Type} {n : Nat} (M : FixedBitMultitape Q n)
+    (addr : Bool → Fin n) (I : Function.Injective addr) (p rs : List Bool) (x : Bool)
+    (park : Fin n → Turing.Tape Bool) :
+    (prepackedOutputMultitape M addr).advance
+      (prepackedDrainFocus addr .tag (Turing.Tape.mk₂ (prepackedOutputHistory p) [])
+        (prepackedWordTape p (x::rs)) park)=
+      prepackedDrainFocus addr .digit (Turing.Tape.mk₂ (true::prepackedOutputHistory p) [])
+        (prepackedWordTape p (x::rs)) park := by
+  rw [prepackedDrainAdvance M addr I .tag (by intro Z; cases Z)]
+  change prepackedDrainFocus addr .digit (((Turing.Tape.mk₂ (prepackedOutputHistory p) []).write true).move .right)
+    (prepackedWordTape p (x::rs)) park=_
+  rw [prepackedOutputPush]
+
+private theorem prepackedDrainDigit {Q : Type} {n : Nat} (M : FixedBitMultitape Q n)
+    (addr : Bool → Fin n) (I : Function.Injective addr) (p rs : List Bool) (x : Bool)
+    (park : Fin n → Turing.Tape Bool) :
+    (prepackedOutputMultitape M addr).advance
+      (prepackedDrainFocus addr .digit (Turing.Tape.mk₂ (true::prepackedOutputHistory p) [])
+        (prepackedWordTape p (x::rs)) park)=
+      prepackedDrainFocus addr .tag (Turing.Tape.mk₂ (prepackedOutputHistory (x::p)) [])
+        (prepackedWordTape (x::p) rs) park := by
+  rw [prepackedDrainAdvance M addr I .digit (by intro Z; cases Z)]
+  change prepackedDrainFocus addr .tag (((Turing.Tape.mk₂ (true::prepackedOutputHistory p) []).write x).move .right)
+    (fun v => (((prepackedWordTape p (x::rs) v).write (prepackedWordTape p (x::rs) v).head).move .right)) park=_
+  simp only [prepackedOutputPush,Turing.Tape.write_self,prepackedWordRight]
+  rfl
+
+private theorem prepackedDrainForward {Q : Type} {n : Nat} (M : FixedBitMultitape Q n)
+    (addr : Bool → Fin n) (I : Function.Injective addr) (r p : List Bool) (park : Fin n → Turing.Tape Bool) :
+    (prepackedOutputMultitape M addr).run (2*r.length+1)
+      (prepackedDrainFocus addr .tag (Turing.Tape.mk₂ (prepackedOutputHistory p) [])
+        (prepackedWordTape p r) park)=
+      prepackedDrainFocus addr .back (Turing.Tape.mk₂ (prepackedOutputHistory (r.reverse++p)) [false])
+        (prepackedWordTape (r.reverse++p) []) park := by
+  induction r generalizing p with
+  | nil =>
+    rw [List.length_nil,Nat.mul_zero,Nat.zero_add,FixedBitMultitape.run]
+    change (prepackedOutputMultitape M addr).advance _=_
+    rw [prepackedDrainAdvance M addr I .tag (by intro Z; cases Z)]
+    rfl
+  | cons x r ih =>
+    rw [show 2*(x::r).length+1=(2*r.length+1)+1+1 by simp only [List.length_cons]; omega,
+      FixedBitMultitape.run,prepackedDrainTag M addr I,FixedBitMultitape.run,prepackedDrainDigit M addr I,ih]
+    simp only [List.reverse_cons,List.append_assoc,List.singleton_append]
+
+private def prepackedOutputProbe {Q : Type} {n : Nat} (addr : Bool → Fin n)
+    (p r : List Bool) (park : Fin n → Turing.Tape Bool) :
+    FixedBitMultitape.Config (Q ⊕ PrepackedDrainPhase) (n+1) :=
+  prepackedDrainFocus addr .probe
+    (((Turing.Tape.mk₂ (prepackedOutputHistory p) (prepackedField r)).move .left).move .left)
+    (fun v => (prepackedWordTape p r v).move .left) park
+
+private theorem prepackedProbeOccupied (p r : List Bool) (x : Bool) :
+    (((Turing.Tape.mk₂ (prepackedOutputHistory (x::p)) (prepackedField r)).move .left).move .left)=
+      Turing.Tape.mk₂ (prepackedOutputHistory p) (prepackedField (x::r)) := by
+  change (((Turing.Tape.mk₂ (x::true::prepackedOutputHistory p) (prepackedField r)).move .left).move .left)=_
+  rw [prepackedMoveLeft,prepackedMoveLeft]
+  rfl
+
+private theorem prepackedProbeBlank (r : List Bool) :
+    (((Turing.Tape.mk₂ [] (prepackedField r)).move .left).move .left).head=false := rfl
+
+private theorem prepackedDrainProbeRun {Q : Type} {n : Nat} (M : FixedBitMultitape Q n)
+    (addr : Bool → Fin n) (I : Function.Injective addr) (p r : List Bool) (park : Fin n → Turing.Tape Bool) :
+    (prepackedOutputMultitape M addr).run (2*p.length+2) (prepackedOutputProbe addr p r park)=
+      prepackedDrainFocus addr .done (Turing.Tape.mk₁ (prepackedField (p.reverse++r)))
+        (prepackedWordTape [] (p.reverse++r)) park := by
+  induction p generalizing r with
+  | nil =>
+    dsimp only [prepackedOutputProbe,List.length_nil,List.reverse_nil,List.nil_append]
+    rw [Nat.mul_zero,Nat.zero_add,FixedBitMultitape.run,FixedBitMultitape.run]
+    change (prepackedOutputMultitape M addr).advance ((prepackedOutputMultitape M addr).advance _)=_
+    rw [prepackedDrainAdvance M addr I .probe (by intro Z; cases Z)]
+    have B := prepackedProbeBlank r
+    simp only [prepackedDrainPlan,prepackedOutputHistory,List.flatMap_nil,B,Bool.false_eq_true,ite_false,
+      prepackedDrainWrite,reciprocalHighHeadInstruction,toomFixedScheduleApply,toomStandardBitInstruction,
+      Turing.Tape.write_self,Turing.Tape.move_left_right]
+    rw [prepackedDrainAdvance M addr I .home (by intro Z; cases Z)]
+    simp only [prepackedDrainPlan,prepackedDrainWrite,reciprocalHighHeadInstruction,toomFixedScheduleApply,
+      Turing.Tape.write_self,Turing.Tape.mk₁]
+    have W : (((Turing.Tape.mk₂ [] (prepackedField r)).move .left).move .left).write false=
+        ((Turing.Tape.mk₂ [] (prepackedField r)).move .left).move .left := by
+      simpa only [B] using Turing.Tape.write_self
+        (((Turing.Tape.mk₂ [] (prepackedField r)).move .left).move .left)
+    rw [W,Turing.Tape.move_left_right,Turing.Tape.move_left_right]
+  | cons x p ih =>
+    unfold prepackedOutputProbe
+    rw [prepackedProbeOccupied,funext (prepackedOccupiedLeft p r x)]
+    rw [show 2*(x::p).length+2=(2*p.length+2)+1+1 by simp only [List.length_cons]; omega,
+      FixedBitMultitape.run,prepackedDrainAdvance M addr I .probe (by intro Z; cases Z)]
+    change (prepackedOutputMultitape M addr).run ((2*p.length+2)+1)
+      (prepackedDrainFocus addr .check ((Turing.Tape.mk₂ (prepackedOutputHistory p) (prepackedField (x::r))).move .left)
+        (fun v => ((prepackedWordTape p (x::r) v).write (prepackedWordTape p (x::r) v).head).move .left) park)=_
+    simp only [Turing.Tape.write_self]
+    rw [FixedBitMultitape.run,prepackedDrainAdvance M addr I .check (by intro Z; cases Z)]
+    change (prepackedOutputMultitape M addr).run (2*p.length+2)
+      (prepackedOutputProbe addr p (x::r) park)=_
+    rw [ih]
+    simp only [List.reverse_cons,List.append_assoc,List.cons_append,List.nil_append]
+
+/-- The scan emits exactly two bits for every occupied cell,
+then one delimiter. The parity-guided output rewind simultaneously
+restores the original residue heads, costing no extra tape pass. -/
+theorem prepackedDrainRun {Q : Type} {n : Nat} (M : FixedBitMultitape Q n)
+    (addr : Bool → Fin n) (I : Function.Injective addr) (r : List Bool) (park : Fin n → Turing.Tape Bool) :
+    (prepackedOutputMultitape M addr).run (4*r.length+5)
+      (prepackedDrainFocus addr .tag (Turing.Tape.mk₁ []) (prepackedWordTape [] r) park)=
+    prepackedDrainFocus addr .done (Turing.Tape.mk₁ (prepackedField r)) (prepackedWordTape [] r) park := by
+  rw [show 4*r.length+5=(2*r.length+1)+((2*r.length+2)+1+1) by omega,
+    FixedBitMultitape.run_add]
+  have F := prepackedDrainForward M addr I r [] park
+  change (prepackedOutputMultitape M addr).run ((2*r.length+2)+1+1)
+    ((prepackedOutputMultitape M addr).run (2*r.length+1)
+      (prepackedDrainFocus addr .tag (Turing.Tape.mk₂ (prepackedOutputHistory []) [])
+        (prepackedWordTape [] r) park))=_
+  rw [F,List.append_nil,FixedBitMultitape.run,prepackedDrainAdvance M addr I .back (by intro Z; cases Z)]
+  simp only [prepackedDrainPlan,prepackedDrainWrite,reciprocalHighHeadInstruction,toomFixedScheduleApply,
+    toomStandardBitInstruction,Turing.Tape.write_self]
+  rw [FixedBitMultitape.run,prepackedDrainAdvance M addr I .check (by intro Z; cases Z)]
+  change (prepackedOutputMultitape M addr).run (2*r.length+2) (prepackedOutputProbe addr r.reverse [] park)=_
+  rw [← (List.length_reverse (as:=r)),prepackedDrainProbeRun M addr I]
+  simp only [List.reverse_reverse,List.append_nil]
+
+/-- At the original arithmetic halt, including all previous input
+and work tapes, pay one admission tick and the exact linear drain.
+The ordinary output is rewound and the whole old bank is restored. -/
+theorem prepackedOutput_serialize {Q : Type} {n : Nat} (M : FixedBitMultitape Q n)
+    (addr : Bool → Fin n) (I : Function.Injective addr) (s : FixedBitMultitape.Config Q n)
+    (r : List Bool) (Halt : M.step s=none)
+    (V : ∀ v, s.2 (addr v)=prepackedWordTape [] r v) :
+    (prepackedOutputMultitape M addr).run (4*r.length+6) (prepackedOutputLift (Turing.Tape.mk₁ []) s)=
+      prepackedDrainBoard .done (Turing.Tape.mk₁ (prepackedField r)) s.2 := by
+  have E := prepackedInstall_same addr (prepackedWordTape [] r) s.2 V
+  have R := prepackedDrainRun M addr I r s.2
+  unfold prepackedDrainFocus at R
+  rw [E] at R
+  rw [show 4*r.length+6=(4*r.length+5)+1 by omega,FixedBitMultitape.run,FixedBitMultitape.advance,
+    prepackedOutput_liftStep,Halt]
+  exact R
+
+theorem prepackedOutput_done {Q : Type} {n : Nat} (M : FixedBitMultitape Q n)
+    (addr : Bool → Fin n) (out : Turing.Tape Bool) (bank : Fin n → Turing.Tape Bool) :
+    (prepackedOutputMultitape M addr).step (prepackedDrainBoard .done out bank)=none := rfl
+
+theorem toomFixedBatchOutput_pair {k n : Nat} {Lane : Type} {hk : 0<k} (b : BatchCorrectionWires Lane)
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (s : ToomFixedBatchState k n hk)
+    (out : Bool → Turing.Tape Bool) (R : toomFixedBatchOutput b number s=some out) (v : Bool) :
+    s.tapes (number.symm (.inl (b 9,v)))=out v := by
+  unfold toomFixedBatchOutput at R
+  split at R
+  · exact congrFun (Option.some.inj R) v
+  · cases R
+
 end PrimeFieldTapeLedger.ReducedAddTape

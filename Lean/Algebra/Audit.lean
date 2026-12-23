@@ -9931,3 +9931,11 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryWindowChartF19.named_sheet_one
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryWindowChartF19.plateau_then_step
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryWindowChartF19.same_cover_both_successors
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.prepackedOutput_liftStep
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.prepackedOutput_runOld
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.prepackedDrainRun
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.prepackedOutput_serialize
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.prepackedOutput_done
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomFixedBatchOutput_pair
+#print axioms ReciprocalBatchTrialFixture.actual_f7_mounted_ordinary_output
