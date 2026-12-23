@@ -51,9 +51,17 @@ with the end of the inner half. The final A cells are the official
 fold; both heads return. The charge is
 `zs J + 2*spent + 3*loaded + 7`. In the original F7 first zone the
 fill takes 11 additional steps; a separate 11-step short case checks
-physical EOF erasure at the exact full boundary. A repeated tiled
-boot, explicit-level simulator admission, a composed ordinary
-two-tape machine and factoring tariff are still unproved.
+physical EOF erasure at the exact full boundary. The separate
+`CSLibReciprocalBootLoop.lean` checks the single finite phase router
+repeating those exact alloc/fill rows, with paid stationary crossings.
+It stops on actual EOF without a level counter and bounds the repeated
+stage by `54*L` after the paid mirror. All completed physical tapes
+and head positions equal the native balanced recorded start for the
+literal source, with B cleared; the final control is the boot return
+marker, not the simulator. The original F7 wire reaches its full
+eight-zone recorded layout. Explicit-level simulator admission, a
+composed ordinary two-tape machine and factoring tariff are still
+separate.
 
 ## Independent check
 
@@ -86,6 +94,8 @@ lean -DwarningAsError=true -o CSLibReciprocalZone.olean CSLibReciprocalZone.lean
 lean -DwarningAsError=true -o CSLibReciprocalZoneF7.olean CSLibReciprocalZoneF7.lean
 lean -DwarningAsError=true -o CSLibReciprocalFill.olean CSLibReciprocalFill.lean
 lean -DwarningAsError=true -o CSLibReciprocalFillF7.olean CSLibReciprocalFillF7.lean
+lean -DwarningAsError=true -o CSLibReciprocalBootLoop.olean CSLibReciprocalBootLoop.lean
+lean -DwarningAsError=true -o CSLibReciprocalBootLoopF7.olean CSLibReciprocalBootLoopF7.lean
 lean -DwarningAsError=true ScopedAudit.lean
 leanchecker CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Correct
 leanchecker CSLibReciprocalAdapter
@@ -98,4 +108,6 @@ leanchecker CSLibReciprocalZone
 leanchecker CSLibReciprocalZoneF7
 leanchecker CSLibReciprocalFill
 leanchecker CSLibReciprocalFillF7
+leanchecker CSLibReciprocalBootLoop
+leanchecker CSLibReciprocalBootLoopF7
 ```
