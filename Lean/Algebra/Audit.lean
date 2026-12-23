@@ -10219,3 +10219,5 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindowF5.keeps_literal_word
 
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryAnchoredDriveF19.continued_power_stop_same_original
+
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedNormCheck.verify_keeps

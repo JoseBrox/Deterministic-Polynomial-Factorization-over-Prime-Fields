@@ -163,6 +163,21 @@ theorem verify_continued (f : DenseMaskRow K s) (ζ : K) (source : Fin a → Cap
     | some i => Sum.inl i) = _) ↔ _
   cases S <;> simp
 
+/-- A successful check keeps the exact old observation. In particular
+the caller need not supply a second checked/unchecked pair of replies. -/
+theorem verify_keeps (f : DenseMaskRow K s) (ζ : K) (source : Fin a → Captured K Q)
+    (shift : Sh → ℕ) {seen accepted : Reply K n s a F source shift}
+    (h : verify f ζ source shift seen = .inr accepted) : seen = accepted := by
+  cases seen with
+  | widthSplit | rank | homogenizer | empty => exact Sum.inr.inj h
+  | continued w j checks data =>
+    cases he : (List.finRange a).findSome? (fun i =>
+        if check f ζ (source i).target (data i).2.1 then none else some i) with
+    | none => exact Sum.inr.inj (by simpa only [verify,he] using h)
+    | some i =>
+      have H : Sum.inl i = Sum.inr accepted := by simpa only [verify,he] using h
+      cases H
+
 /-- Observe the unchanged receiver once; a norm refusal is neither
 an early split, nor the old empty result, nor an absent receiver. -/
 noncomputable def run (F : K[X]) (hn : 1 < Q) (f : DenseMaskRow K s) (ζ : K)
@@ -171,16 +186,24 @@ noncomputable def run (F : K[X]) (hn : 1 < Q) (f : DenseMaskRow K s) (ζ : K)
     Option (Fin a ⊕ Reply K n s a F source shift) :=
   (MountedOwnerTraverse.run F hn f ζ owner inputs start source shift).map (verify f ζ source shift)
 
+/-- The sole accepted observation determines both the original reply
+and every check on its own raw fraction. No old evaluation is an input. -/
 theorem run_of_observed_continued (F : K[X]) (hn : 1 < Q) (f : DenseMaskRow K s) (ζ : K)
     (owner : Fin a → K) (inputs : Fin a → DenseReducedN4Leading.Input K Q m s) (start : Fin a)
     (source : Fin a → Captured K Q) (shift : Sh → ℕ) (w : (Fin Q × Fin Q) → ℕ) (free checks : ℕ)
-    (data : ∀ i : Fin a, MountedOwnerWrap.Received K n s (source i).v F w shift)
-    (h : MountedOwnerTraverse.run F hn f ζ owner inputs start source shift =
-      some (.continued w free checks data)) :
+    (data : ∀ i : Fin a, MountedOwnerWrap.Received K n s (source i).v F w shift) :
     run F hn f ζ owner inputs start source shift = some (.inr (.continued w free checks data)) ↔
+      MountedOwnerTraverse.run F hn f ζ owner inputs start source shift = some (.continued w free checks data) ∧
       ∀ i, check f ζ (source i).target (data i).2.1 = true := by
-  rw [run,h,Option.map_some,Option.some_inj]
-  exact verify_continued f ζ source shift w free checks data
+  constructor
+  · intro h
+    obtain ⟨observed,hObserved,hCheck⟩ := Option.map_eq_some_iff.mp h
+    have H := verify_keeps f ζ source shift hCheck
+    subst observed
+    exact ⟨hObserved,(verify_continued f ζ source shift w free checks data).mp hCheck⟩
+  · rintro ⟨hObserved,hCheck⟩
+    rw [run,hObserved,Option.map_some,Option.some_inj]
+    exact (verify_continued f ζ source shift w free checks data).mpr hCheck
 
 end Receive
 
@@ -208,52 +231,44 @@ local notation "read" => DenseN4Wrap.read (F := F)
 
 /-- A checked literal affine word fills the missing norm field on
 the actual issuance, and gives its original adapted N0 promise. -/
-theorem returned_of_checked (f : DenseMaskRow KK s) (hf : φ f = F)
-    {u : ℕ} (b : Finished (Old T) Q u s)
-    (hc : mapWord (scalar T) b.cover = f) (ht : F.IsRoot (scalar T b.selected))
+theorem returned_of_checked {u : ℕ} (b : Finished (Old T) Q u s)
+    (hf : φ (mapWord (scalar T) b.cover) = F) (ht : F.IsRoot (scalar T b.selected))
     (W : SplitCoverDivisor F Q) (tp : Fin m → KK) (I : Issued T D hs hq b W tp)
-    (a : Fraction KK Q) (ha : check f D.zeta I.target a = true) :
+    (a : Fraction KK Q) (ha : check (mapWord (scalar T) b.cover) D.zeta I.target a = true) :
     ∃ (v : Lˣ) (R : Returned T D hs hq b W tp),
       (v : L) = read a.num / read a.den ∧
       Algebra.norm (RatFunc KK) (v : L) = G (φ I.target) ∧ R.toIssued = I ∧
       ∃ (E₀ : SplitCoverDivisor F Q) (z : Lˣ),
         W = coverPrincipalFinsupp D z + (E₀-coverPrincipalFinsuppDeck D E₀) ∧
         Algebra.norm (RatFunc KK) (z : L) = G (φ I.target) := by
-  have hf' : φ (mapWord (scalar T) b.cover) = F := hc ▸ hf
   let t := scalar T b.selected
   let j := I.geom.map (scalar T)
   have hj : j.eval t ≠ 0 := by
     change (I.geom.map (scalar T)).eval (scalar T b.selected) ≠ 0
     rw [eval_map_apply]
     exact (_root_.map_ne_zero (scalar T)).mpr I.geometry.offmark
-  have H := ReachedScalarAuth.issued_formula T b hf' I.geom I.target I.normalizedTarget
-  have hG : φ I.target ≠ 0 := by
-    change φ I.target = C (F.derivative.eval t ^ b.r / j.eval t) * j * (X-C t)^b.r at H
-    rw [H]
-    exact mul_ne_zero (mul_ne_zero (C_ne_zero.mpr
-      (div_ne_zero (pow_ne_zero _ (stripRootDerivative F hs t ht)) hj))
-      (fun h => hj (by rw [h,eval_zero]))) (pow_ne_zero _ (X_sub_C_ne_zero t))
-  obtain ⟨v,hv,hn⟩ := checked_unit D hs hq f hf I.target hG a ha
+  have H := ReachedScalarAuth.issued_formula T b hf I.geom I.target I.normalizedTarget
+  have hG : φ I.target ≠ 0 :=
+    ReachedWindowNorm.formula_ne_zero I.target hs t ht b.r j hj H
+  obtain ⟨v,hv,hn⟩ := checked_unit D hs hq (mapWord (scalar T) b.cover) hf I.target hG a ha
   exact ⟨v,⟨I,⟨v,hn⟩⟩,hv,hn,rfl,
     PrimaryReachedFrame.issued_promise T D hs hq b W I.geom I.geometry I.target I.normalizedTarget v hn⟩
 
 set_option maxHeartbeats 850000 in
-/-- Consume the selected owner's actual pre-seal receiver data in
-the checked observation, and only its actual captured target.
-Separate window geometry and any supplied phase are unchanged. -/
-theorem continued_issued_at (f : DenseMaskRow KK s) (hf : φ f = F) (hn : 1 < Q)
+/-- Consume the one accepted observation of the selected owner's
+actual pre-seal fraction, its carried cover, and its captured target.
+No second receiver observation; geometry and phase are unchanged. -/
+theorem continued_issued_at (hn : 1 < Q)
     (tp : Fin m → KK) (inputs : Fin m → DenseReducedN4Leading.Input KK Q m s) (start : Fin m)
     (source : Fin m → Captured KK Q) (shift : Fin Q → ℕ)
     (w : (Fin Q × Fin Q) → ℕ) (free checks : ℕ)
     (data : ∀ i : Fin m, MountedOwnerWrap.Received KK n s (source i).v F w shift)
-    (hSeen : MountedOwnerTraverse.run F hn f D.zeta tp inputs start source shift =
-      some (.continued w free checks data))
-    (hAccepted : run F hn f D.zeta tp inputs start source shift =
-      some (.inr (.continued w free checks data)))
     (i : Fin m) {u : ℕ} (b : Finished (Old T) Q u s)
-    (hc : mapWord (scalar T) b.cover = f) (ht : F.IsRoot (scalar T b.selected))
+    (hf : φ (mapWord (scalar T) b.cover) = F) (ht : F.IsRoot (scalar T b.selected))
     (W : SplitCoverDivisor F Q) (I : Issued T D hs hq b W tp)
-    (hSame : source i = ⟨u,_,I.out,I.target⟩) :
+    (hSame : source i = ⟨u,_,I.out,I.target⟩)
+    (hAccepted : run F hn (mapWord (scalar T) b.cover) D.zeta tp inputs start source shift =
+      some (.inr (.continued w free checks data))) :
     let a := (data i).2.1
     ∃ (v : Lˣ) (R : Returned T D hs hq b W tp),
       (v : L) = read a.num / read a.den ∧
@@ -262,11 +277,13 @@ theorem continued_issued_at (f : DenseMaskRow KK s) (hf : φ f = F) (hn : 1 < Q)
         W = coverPrincipalFinsupp D z + (E₀-coverPrincipalFinsuppDeck D E₀) ∧
         Algebra.norm (RatFunc KK) (z : L) = G (φ I.target) := by
   let a := (data i).2.1
-  have h := (run_of_observed_continued F hn f D.zeta tp inputs start source shift
-    w free checks data hSeen).mp hAccepted i
+  let f := mapWord (scalar T) b.cover
+  have H := (run_of_observed_continued F hn f D.zeta tp inputs start source shift
+    w free checks data).mp hAccepted
+  have h := H.2 i
   change check f D.zeta (source i).target a = true at h
   rw [hSame] at h
-  exact returned_of_checked T D hs hq f hf b hc ht W tp I a h
+  exact returned_of_checked T D hs hq b hf ht W tp I a h
 
 end Issued
 end PrimeFieldFactorization.RiemannRoch.IssuedNormCheck
