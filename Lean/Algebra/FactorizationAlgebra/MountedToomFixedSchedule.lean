@@ -2456,4 +2456,387 @@ theorem ToomAmbientFirstLimbSites.fixedOperandPhysical {k n : Nat} {Lane : Type}
       simpa only [execute.eq_2,Gate,List.nil_append,Prod.mk.eta] using E
     exact toomFixedOperandFirstSitesPhysical hk H b number (by trivial) ⟨m,by omega,F⟩
 
+
+/-- The base leaf's finite control, including its two original
+stationary boundaries. The actual probe runs in the return driver. -/
+inductive ToomFixedBaseControl where
+  | enter
+  | run (p : ToomBaseSixPhase)
+  | probe
+
+private def toomFixedBaseOrigin {k : Nat} : ToomFixedBaseControl → ToomAmbientRootPhase k
+  | .enter => .base
+  | .run p => .baseRun p
+  | .probe => .baseDepth .probe
+
+private def toomFixedBaseDone : ToomBaseSixPhase → Bool
+  | .wipe .ready _ => true
+  | _ => false
+
+private structure ToomFixedBaseRow (k : Nat) where
+  next : ToomFixedBaseControl
+  moves : ToomGlobalRole k → ReciprocalHighHeadAction := fun _ => .stay
+
+private def toomFixedBaseMove {k : Nat} (a : ToomRoleLayout k)
+    (moves : Fin 6 → Option ReciprocalHighHeadAction) (j : ToomGlobalRole k) : ReciprocalHighHeadAction :=
+  ((toomBaseSixDecode k (a.symm j)).bind moves).getD .stay
+
+private def toomFixedBaseRow {k : Nat} (a : ToomRoleLayout k) (read : FlatResumeLane k → Bool) :
+    ToomFixedBaseControl → ToomFixedBaseRow k
+  | .enter => {next:=.run (.seed .left)}
+  | .probe => {next:=.probe}
+  | .run p =>
+    if toomFixedBaseDone p then {next:=.probe}
+    else match toomBaseLeafHeadPlan (fun i v => read (.inl (toomBaseSixRole a i,v))) p with
+    | some g => ⟨.run g.phase,toomFixedBaseMove a g.moves⟩
+    | none => {next:=.run p}
+
+private theorem toomFixedBaseDecodeExact {k : Nat} (a : ToomRoleLayout k)
+    (j : ToomGlobalRole k) (i : Fin 6) (D : toomBaseSixDecode k (a.symm j)=some i) :
+    toomBaseSixRole a i=j := by
+  by_cases E : ∃ q, j=toomBaseSixRole a q
+  · obtain ⟨q,rfl⟩ := E
+    rw [toomBaseSixDecodeRole] at D
+    cases D
+    rfl
+  · have N := (fixed_operand_origin FactorizationAlgebra.MountedToomFlatBaseSixBits toomBaseSixDecodeAway)
+      a j (fun q U => E ⟨q,U⟩)
+    rw [N] at D
+    contradiction
+
+private theorem toomFixedBaseInstall {k : Nat} (s : ToomBaseSixState k) (p : ToomBaseSixPhase)
+    (moves : Fin 6 → Option ReciprocalHighHeadAction) :
+    (fixed_operand_origin FactorizationAlgebra.MountedReciprocalBatchToomTrial toomBaseLeafHeadInstall) s p moves=
+      ⟨p,s.layout,fun j => reciprocalHighHeadApply (toomFixedBaseMove s.layout moves j) (s.bank j),s.stack,s.depth⟩ := by
+  operand_simp [priv FactorizationAlgebra.MountedReciprocalBatchToomTrial toomBaseLeafHeadInstall]
+  congr 1
+  funext j
+  unfold toomFixedBaseMove
+  cases D : toomBaseSixDecode k (s.layout.symm j) with
+  | none => rfl
+  | some i =>
+    have J := toomFixedBaseDecodeExact s.layout j i D
+    cases M : moves i <;>
+      simp only [Option.bind_some,Option.map_none,Option.getD_none,M,Option.map_some,Option.getD_some,
+        toomBaseSixCell,J]; rfl
+
+set_option linter.unusedSimpArgs false in
+private theorem toomFixedBasePlanExists (read : Fin 6 → Bool → Bool) (p : ToomBaseSixPhase) :
+    ∃ g, toomBaseLeafHeadPlan read p=some g := by
+  cases p <;> try exact ⟨_,rfl⟩
+  case choose => simp only [toomBaseLeafHeadPlan]; split <;> exact ⟨_,rfl⟩
+  case add b p => cases p <;> exact ⟨_,rfl⟩
+  case delay p => cases p <;> simp only [toomBaseLeafHeadPlan] <;> (try split) <;> exact ⟨_,rfl⟩
+  case copy p => cases p <;> simp only [toomBaseLeafHeadPlan] <;> (try split) <;> exact ⟨_,rfl⟩
+  case wipe p lanes => cases p <;> simp only [toomBaseLeafHeadPlan] <;> (try split) <;> exact ⟨_,rfl⟩
+
+private def toomFixedBaseRowRails {k : Nat} (r : FlatResumeRails k) (g : ToomFixedBaseRow k) :
+    FlatResumeRails k :=
+  ⟨fun j => reciprocalHighHeadApply (g.moves j) (r.ordinary j),r.frame,r.depth⟩
+
+private def toomFixedBaseInstruction {k : Nat} (g : ToomFixedBaseRow k) (read : FlatResumeLane k → Bool) :
+    FlatResumeLane k → Option (Bool × ContinuationBitMove)
+  | .inl (j,v) => reciprocalHighHeadInstruction (g.moves j) (fun u => read (.inl (j,u))) v
+  | _ => none
+
+structure ToomFixedBaseState (k n : Nat) where
+  phase : ToomFixedBaseControl
+  layout : ToomRoleLayout k
+  tapes : Fin n → Turing.Tape Bool
+
+/-- Apply the original fixed six-pair head plan on the same numbered
+tapes as the front and return dispatcher. There is no comparison
+execution or new arithmetic table. -/
+def toomFixedBaseTick {k n : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (s : ToomFixedBaseState k n) :
+    ToomFixedBaseState k n × List Bool :=
+  let read := fun j => (s.tapes (number.symm (toomFixedScheduleWire b j))).head
+  let g := toomFixedBaseRow s.layout read s.phase
+  (⟨g.next,s.layout,toomFixedApplyRow number s.tapes
+    (fun i => (toomFixedScheduleRole b i).bind (toomFixedBaseInstruction g read))⟩,[])
+
+def toomFixedBaseEncode {k n : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (park : Lane → BaseBitPair)
+    (p : ToomFixedBaseControl) (a : ToomRoleLayout k) (r : FlatResumeRails k) :
+    ToomFixedBaseState k n :=
+  ⟨p,a,(toomFixedScheduleEncode b number park (.readback a .interpolate) r).tapes⟩
+
+private theorem toomFixedBaseTickRow {k n : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (park : Lane → BaseBitPair)
+    (p : ToomFixedBaseControl) (a : ToomRoleLayout k) (r : FlatResumeRails k) :
+    let g := toomFixedBaseRow a (flatResumeRead r) p
+    toomFixedBaseTick b number (toomFixedBaseEncode b number park p a r)=
+      (toomFixedBaseEncode b number park g.next a (toomFixedBaseRowRails r g),[]) := by
+  intro g
+  have Read : (fun j => ((toomFixedBaseEncode b number park p a r).tapes
+      (number.symm (toomFixedScheduleWire b j))).head)=flatResumeRead r :=
+    toomFixedScheduleReadEncode b number park (.readback a .interpolate) r
+  unfold toomFixedBaseTick
+  rw [Read]
+  change ((⟨g.next,a,_⟩ : ToomFixedBaseState k n),[]) = ((⟨g.next,a,_⟩ : ToomFixedBaseState k n),[])
+  congr 2
+  exact toomFixedMappedRow_eq b number park (.readback a .interpolate) r
+    (toomFixedBaseInstruction g (flatResumeRead r))
+
+private theorem toomFixedBaseLiveLocal {k : Nat} (s : ToomBaseSixState k)
+    (V : toomFixedBaseDone s.phase=false) :
+    let r : FlatResumeRails k := ⟨s.bank,s.stack,s.depth⟩
+    let g := toomFixedBaseRow s.layout (flatResumeRead r) (.run s.phase)
+    let t := toomFixedBaseRowRails r g
+    ∃ q, g.next=.run q ∧ toomBaseSixTick s=(⟨q,s.layout,t.ordinary,t.frame,t.depth⟩,[]) := by
+  intro r g t
+  obtain ⟨m,M⟩ := toomFixedBasePlanExists (fun i v => (toomBaseSixCell s i v).current) s.phase
+  have M' : toomBaseLeafHeadPlan (fun i v => flatResumeRead r (.inl (toomBaseSixRole s.layout i,v))) s.phase=
+      some m := M
+  have E : g=⟨.run m.phase,toomFixedBaseMove s.layout m.moves⟩ := by
+    simp only [g,toomFixedBaseRow,V,Bool.false_eq_true,ite_false,M']
+  refine ⟨m.phase,by rw [E],?_⟩
+  rw [← toomBaseLeafHeadTick_eq]
+  operand_simp [toomBaseLeafHeadTick,M,toomFixedBaseInstall]
+  dsimp only [t]
+  rw [E]
+  rfl
+
+private theorem toomFixedBaseAmbientLeaf {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    (b : ToomAmbientWires k Lane) (park : Lane → BaseBitPair) (a : ToomRoleLayout k)
+    (r : FlatResumeRails k) (p : ToomBaseSixPhase) (V : toomFixedBaseDone p=false) :
+    let s := toomFixedBackendMounted b park (.baseRun p) a r
+    let t := toomBaseSixTick ⟨p,a,r.ordinary,r.frame,r.depth⟩
+    toomFullAmbientTick hk H b s=
+      (toomFixedBackendMounted b park (.baseRun t.1.phase) t.1.layout ⟨t.1.bank,t.1.stack,t.1.depth⟩,t.2) := by
+  intro s t
+  have Read : (fun i => s.bank (b.wire i))=r.ordinary := by
+    funext j
+    change (match b.role (b.wire j) with | some i => r.ordinary i | none => park (b.wire j))=_
+    rw [b.selected]
+  have Park (j : Lane) (N : b.role j=none) : s.bank j=park j := by
+    change (match b.role j with | some i => r.ordinary i | none => park j)=_
+    rw [N]
+  have Finish :
+      (fixed_operand_origin FactorizationAlgebra.MountedReciprocalBatchToomTrial toomLeafHeadWrite) b s t.1=
+        toomFixedBackendMounted b park (.baseRun t.1.phase) t.1.layout ⟨t.1.bank,t.1.stack,t.1.depth⟩ := by
+    operand_simp [priv FactorizationAlgebra.MountedReciprocalBatchToomTrial toomLeafHeadWrite,toomFixedBackendMounted]
+    congr 1
+    funext j
+    change (match b.role j with | some i => t.1.bank i | none => s.bank j)=
+      (match b.role j with | some i => t.1.bank i | none => park j)
+    cases J : b.role j
+    · simpa only [J] using Park j J
+    · rfl
+  rw [← toomFullAmbientLeafHeadTick_eq,← Finish]
+  have S : toomFullAmbientLeafHeadTick hk H b s=
+      let u := toomBaseLeafHeadTick ⟨p,a,(fun i => s.bank (b.wire i)),r.frame,r.depth⟩
+      ((fixed_operand_origin FactorizationAlgebra.MountedReciprocalBatchToomTrial toomLeafHeadWrite) b s u.1,u.2) := by
+    cases p <;> try rfl
+    case wipe p e => cases p <;> first | rfl | contradiction
+  rw [S,Read,toomBaseLeafHeadTick_eq]
+
+/-- Seed admission, all live arithmetic, and the actual final
+stationary transfer to the already-compiled unary return. Each row
+costs exactly one original ambient step, with the old carriers. -/
+theorem toomFixedBaseOriginalTick_eq {k n : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    (b : ToomAmbientWires k Lane) (number : Fin n ≃ ToomFixedScheduleAddr k Lane)
+    (park : Lane → BaseBitPair) (a : ToomRoleLayout k) (r : FlatResumeRails k)
+    (p : ToomFixedBaseControl) (Live : p≠.probe) :
+    let s := toomFixedBackendMounted b park (toomFixedBaseOrigin p) a r
+    let g := toomFixedBaseRow a (flatResumeRead r) p
+    ∃ out, toomFullAmbientTick hk H b s=
+        (toomFixedBackendMounted b park (toomFixedBaseOrigin g.next) a out,[]) ∧
+      toomFixedBaseTick b number (toomFixedBaseEncode b number park p a r)=
+        (toomFixedBaseEncode b number park g.next a out,[]) := by
+  intro s g
+  refine ⟨toomFixedBaseRowRails r g,?_,toomFixedBaseTickRow b number park p a r⟩
+  have Read (q : ToomAmbientRootPhase k) :
+      toomAmbientRootRead b (toomFixedBackendMounted b park q a r)=⟨q,a,r.ordinary,r.frame,r.depth⟩ := by
+    unfold toomAmbientRootRead toomFixedBackendMounted
+    congr 1
+    funext j
+    change (match b.role (b.wire j) with | some i => r.ordinary i | none => park (b.wire j))=_
+    rw [b.selected]
+  have Stationary (i o : ToomAmbientRootPhase k)
+      (R : (fixed_operand_origin FactorizationAlgebra.MountedToomAmbientRootEntry toomFullAmbientLocalTick)
+        hk H ⟨i,a,r.ordinary,r.frame,r.depth⟩=(⟨o,a,r.ordinary,r.frame,r.depth⟩,[])) :
+      toomFullAmbientTick hk H b (toomFixedBackendMounted b park i a r)=
+        (toomFixedBackendMounted b park o a r,[]) := by
+    unfold toomFullAmbientTick
+    operand_simp [priv FactorizationAlgebra.MountedToomAmbientRootEntry toomAmbientContinue,Read,R]
+    operand_simp [priv FactorizationAlgebra.MountedToomAmbientRootEntry toomAmbientRootWrite,toomFixedBackendMounted]
+    congr 2
+    funext j
+    cases E : b.role j <;> rfl
+  cases p with
+  | probe => contradiction
+  | enter => exact Stationary .base (.baseRun (.seed .left)) rfl
+  | run p =>
+    cases V : toomFixedBaseDone p with
+    | true =>
+      have P : ∃ e, p=.wipe .ready e := by
+        cases p <;> try contradiction
+        case wipe p e => cases p <;> first | contradiction | exact ⟨_,rfl⟩
+      obtain ⟨e,rfl⟩ := P
+      exact Stationary (.baseRun (.wipe .ready e)) (.baseDepth .probe) rfl
+    | false =>
+      obtain ⟨q,Q,T⟩ := toomFixedBaseLiveLocal (⟨p,a,r.ordinary,r.frame,r.depth⟩ : ToomBaseSixState k) V
+      have A := toomFixedBaseAmbientLeaf hk H b park a r p V
+      rw [T] at A
+      change g.next=.run q at Q
+      exact Q ▸ A
+
+
+/-- The issued cutoff and the base seed are adjacent controls of
+the same physical bank, not a reconstruction of selected inputs. -/
+def toomFixedScheduleFrontPort {k n : Nat} (s : ToomFixedScheduleState k n) :
+    Option (ToomFixedFrontState k n) :=
+  match s.control with
+  | .cutoff a (.issued q) => some ⟨.childIssued a q,a,s.tapes⟩
+  | _ => none
+
+def toomFixedFrontBasePort {k n : Nat} (s : ToomFixedFrontState k n) :
+    Option (ToomFixedBaseState k n) :=
+  match s.phase with
+  | .base => some ⟨.enter,s.layout,s.tapes⟩
+  | _ => none
+
+/-- The genuine issued-base front consumes its existing stationary
+tick before the ordinary base seed gate can run. -/
+theorem toomFixedScheduleIssuedBaseGate {k n : Nat} {Lane : Type} (hk : 0<k)
+    (b : ToomAmbientWires k Lane) (number : Fin n ≃ ToomFixedScheduleAddr k Lane)
+    (park : Lane → BaseBitPair) (a : ToomRoleLayout k) (r : FlatResumeRails k) :
+    let start := toomFixedScheduleEncode b number park (.cutoff a (.issued true)) r
+    let finish := toomFixedFrontEncode b number park .base a r
+    (toomFixedScheduleFrontPort start).map (toomFixedFrontTick hk b number)=some (finish,[]) ∧
+    toomFixedFrontBasePort finish=some (toomFixedBaseEncode b number park .enter a r) := by
+  intro start finish
+  refine ⟨?_,rfl⟩
+  change some (toomFixedFrontTick hk b number
+    (toomFixedFrontEncode b number park (.childIssued a true) a r))=some (finish,[])
+  exact congrArg some (toomFixedFrontTickPlan hk b number park (.childIssued a true) a r ⟨.base,fun _ => .stay⟩ rfl)
+
+def toomFixedBaseReturnPort {k n : Nat} (s : ToomFixedBaseState k n) :
+    Option (ToomFixedReturnState k n) :=
+  match s.phase with
+  | .probe => some ⟨.depth false .probe,s.layout,s.tapes⟩
+  | _ => none
+
+theorem toomFixedBaseReturnPort_eq {k n : Nat} {Lane : Type}
+    (b : ToomAmbientWires k Lane) (number : Fin n ≃ ToomFixedScheduleAddr k Lane)
+    (park : Lane → BaseBitPair) (a : ToomRoleLayout k) (r : FlatResumeRails k) :
+    toomFixedBaseReturnPort (toomFixedBaseEncode b number park .probe a r)=
+      some (toomFixedReturnEncode b number park (.depth false .probe) a r) := rfl
+
+/-- Transfer an actual measured six-pair run. Its old ready state
+is absorbing locally, so only first arrival is used. Add one seed
+admission and one ready-to-probe tick; neither reads another pair. -/
+theorem toomFixedBaseReachedProbe {k n : Nat} {Lane : Type}
+    (b : ToomAmbientWires k Lane) (number : Fin n ≃ ToomFixedScheduleAddr k Lane)
+    (park : Lane → BaseBitPair) {s t : ToomBaseSixState k} {cap : Nat}
+    (Start : s.phase=.seed .left) (End : ∃ e, t.phase=.wipe .ready e)
+    (Run : ChargedSegment toomBaseSixTick s t [] cap) :
+    ChargedSegment (toomFixedBaseTick b number)
+      (toomFixedBaseEncode b number park .enter s.layout ⟨s.bank,s.stack,s.depth⟩)
+      (toomFixedBaseEncode b number park .probe t.layout ⟨t.bank,t.stack,t.depth⟩) [] (1+cap+1) := by
+  let enc (u : ToomBaseSixState k) :=
+    toomFixedBaseEncode b number park (.run u.phase) u.layout ⟨u.bank,u.stack,u.depth⟩
+  let tick := toomFixedBaseTick b number
+  have Step (u : ToomBaseSixState k) (_ : True) (L : toomFixedBaseDone u.phase=false) :
+      tick (enc u)=(enc (toomBaseSixTick u).1,(toomBaseSixTick u).2) := by
+    obtain ⟨q,Q,E⟩ := toomFixedBaseLiveLocal u L
+    change toomFixedBaseTick b number
+      (toomFixedBaseEncode b number park (.run u.phase) u.layout ⟨u.bank,u.stack,u.depth⟩)=_
+    rw [toomFixedBaseTickRow,E,Q]
+  have Idle (u : ToomBaseSixState k) (_ : True) (L : toomFixedBaseDone u.phase=true) :
+      toomBaseSixTick u=(u,[]) :=
+    (fixed_operand_origin FactorizationAlgebra.MountedToomAmbientRootEntry rootBaseDoneIdle) u L
+  obtain ⟨m,M,E⟩ := Run
+  obtain ⟨n,N,B⟩ := toomFixedOperandSegmentLift toomBaseSixTick tick enc (fun _ => True)
+    (fun u => toomFixedBaseDone u.phase) (fun _ _ => trivial) Idle Step (by trivial) E
+  have P₁ : ChargedSegment tick
+      (toomFixedBaseEncode b number park .enter s.layout ⟨s.bank,s.stack,s.depth⟩) (enc s) [] 1 := by
+    refine ⟨1,le_rfl,?_⟩
+    have T : tick (toomFixedBaseEncode b number park .enter s.layout ⟨s.bank,s.stack,s.depth⟩)=(enc s,[]) := by
+      unfold tick enc
+      rw [toomFixedBaseTickRow,Start]
+      rfl
+    simp only [execute.eq_2,execute.eq_1,T,List.nil_append]
+  have P₂ : ChargedSegment tick (enc s) (enc t) [] cap := ⟨n,le_trans N M,B⟩
+  have P₃ : ChargedSegment tick (enc t)
+      (toomFixedBaseEncode b number park .probe t.layout ⟨t.bank,t.stack,t.depth⟩) [] 1 := by
+    obtain ⟨e,R⟩ := End
+    refine ⟨1,le_rfl,?_⟩
+    have T : tick (enc t)=(toomFixedBaseEncode b number park .probe t.layout ⟨t.bank,t.stack,t.depth⟩,[]) := by
+      unfold tick enc
+      rw [toomFixedBaseTickRow,R]
+      rfl
+    simp only [execute.eq_2,execute.eq_1,T,List.nil_append]
+  simpa only [List.nil_append] using (P₁.join P₂).join P₃
+
+
+private abbrev ToomFixedBaseCode :=
+  Fin 3 ⊕ Fin 5 ⊕ (Σ b : Bool, SignedBitPhase (flatBaseMixedRate b)) ⊕ Fin 4 ⊕ Fin 5 ⊕
+    (Bool × (Fin 4 → Fin 5))
+
+private def toomFixedBaseSeedCode : FlatBaseSeedPhase → Fin 5
+  | .left => 0 | .right => 1 | .back => 2 | .probe => 3 | .ready => 4
+
+private def toomFixedBaseLaneCode : FlatBaseWipeLanePhase → Fin 5
+  | .gather => 0 | .erase => 1 | .rewindStart => 2 | .rewind => 3 | .ready => 4
+
+private def toomFixedBaseLaneDecode (i : Fin 5) : FlatBaseWipeLanePhase :=
+  match i.val with | 0 => .gather | 1 => .erase | 2 => .rewindStart | 3 => .rewind | _ => .ready
+
+private def toomFixedBaseDelayCode : FlatBaseDelayPhase → Fin 4
+  | .seek => 0 | .back => 1 | .probe => 2 | .ready => 3
+
+private def toomFixedBaseCopyCode : FlatBaseCopyPhase → Fin 5
+  | .copy => 0 | .back => 1 | .probe => 2 | .ready => 3 | .wipe => 4
+
+private def toomFixedBaseCode : ToomFixedBaseControl → ToomFixedBaseCode
+  | .enter => .inl 0
+  | .probe => .inl 1
+  | .run .choose => .inl 2
+  | .run (.seed p) => .inr (.inl (toomFixedBaseSeedCode p))
+  | .run (.add b p) => .inr (.inr (.inl ⟨b,p⟩))
+  | .run (.delay p) => .inr (.inr (.inr (.inl (toomFixedBaseDelayCode p))))
+  | .run (.copy p) => .inr (.inr (.inr (.inr (.inl (toomFixedBaseCopyCode p)))))
+  | .run (.wipe p e) => .inr (.inr (.inr (.inr (.inr
+      ((match p with | .wipe => false | .ready => true),fun i => toomFixedBaseLaneCode (e i))))))
+
+private def toomFixedBaseDecode : ToomFixedBaseCode → ToomFixedBaseControl
+  | .inl i => match i.val with | 0 => .enter | 1 => .probe | _ => .run .choose
+  | .inr (.inl i) => .run (.seed (match i.val with
+      | 0 => .left | 1 => .right | 2 => .back | 3 => .probe | _ => .ready))
+  | .inr (.inr (.inl ⟨b,p⟩)) => .run (.add b p)
+  | .inr (.inr (.inr (.inl i))) => .run (.delay (match i.val with
+      | 0 => .seek | 1 => .back | 2 => .probe | _ => .ready))
+  | .inr (.inr (.inr (.inr (.inl i)))) => .run (.copy (match i.val with
+      | 0 => .copy | 1 => .back | 2 => .probe | 3 => .ready | _ => .wipe))
+  | .inr (.inr (.inr (.inr (.inr (b,e))))) =>
+      .run (.wipe (if b then .ready else .wipe) (fun i => toomFixedBaseLaneDecode (e i)))
+
+set_option linter.style.haveILetI false in
+set_option linter.unusedSimpArgs false in
+set_option linter.unusedTactic false in
+/-- Fixed-arithmetic controls store a multiplier bit, its finite
+carry, or the four parallel wipe statuses, not input width. -/
+theorem toomFixedBaseReadFinite (k n : Nat) :
+    Finite (ToomFixedBaseControl × ToomRoleLayout k × (Fin n → Bool)) := by
+  letI (b : Bool) : Finite (SignedBitPhase (flatBaseMixedRate b)) := by
+    obtain ⟨enc,dec,E⟩ := signedBitControl_finite (flatBaseMixedRate b)
+    exact Finite.of_injective enc (show Function.LeftInverse dec enc from E).injective
+  have E : Function.LeftInverse toomFixedBaseDecode toomFixedBaseCode := by
+    intro c
+    cases c <;> try rfl
+    rename_i c
+    cases c <;> try rfl
+    case seed p => cases p <;> rfl
+    case delay p => cases p <;> rfl
+    case copy p => cases p <;> rfl
+    case wipe p e =>
+      have A : (fun i => toomFixedBaseLaneDecode (toomFixedBaseLaneCode (e i)))=e := by
+        funext i
+        cases e i <;> rfl
+      cases p <;> simp only [toomFixedBaseCode,toomFixedBaseDecode,ite_true,ite_false,Bool.false_eq_true,A]
+  have : Finite ToomFixedBaseControl := Finite.of_injective toomFixedBaseCode E.injective
+  infer_instance
+
 end PrimeFieldTapeLedger.ReducedAddTape

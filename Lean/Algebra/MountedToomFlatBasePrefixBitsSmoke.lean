@@ -95,6 +95,13 @@ private structure SiteTwo where
   dividerRuler : p (flatFullReadbackRuler a)=⟨[],List.replicate 76 false⟩
   dividerClean : FlatFullReadbackClean a p
   rawWords : ∀ r : Fin 2, p (a (.inl (Fin.castAdd 1 r)))=⟨[],parentRaw r⟩
+  before : ToomBaseSixParentBoard 3
+  issued : FlatRoutedChildTrace 3
+  beforeOwned : FlatBasePrefixOwned a ports [.data false] [()] before
+  dispatch : FlatRoutedChildReceipt hk () [()] a site₁ ports [.data false] before issued
+  issuedBase : issued.out.phase=.issued true
+  multiply : ToomBaseSixReceipt ⟨.seed .left,issued.out.layout,issued.out.bank,issued.out.stack,issued.out.depth⟩
+    done (canonicalBits 31 6) (canonicalBits 31 5)
 
 set_option maxHeartbeats 900000 in
 private theorem siteTwo : Nonempty SiteTwo := by
@@ -142,7 +149,7 @@ private theorem siteTwo : Nonempty SiteTwo := by
     rw [A₁]
   have B : (flatRoutedChildHold () a site₁ q [.data false]).product=⟨[],[]⟩ := A₂
   have Fit : (flatRoutedChildSource a site₁ q).length≤toomRecursiveCutoff 3 := by rw [X]; decide
-  obtain ⟨done,d,f,parent,_,_,Pop2,_⟩ := mountedToomFlatRoutedBaseReturn T QW Fit B
+  obtain ⟨done,d,f,parent,_,Mult,Pop2,_⟩ := mountedToomFlatRoutedBaseReturn T QW Fit B
   have Full : ToomBaseSixSavedParentReceipt a site₁ q [.data false] [()] done nextRaw d f parent := by
     unfold nextRaw
     rw [← X,← Y]
@@ -241,7 +248,11 @@ private theorem siteTwo : Nonempty SiteTwo := by
       simp only [p,readyPorts,flatLastRightChildPorts,flatFirstChildPhysical,flatFullReadbackOutput,a,
         Equiv.symm_apply_apply]
       rfl
-  exact ⟨⟨a,q,v,done,d,f,parent,Full,V,W₂,W₃,W₄,Delays,Old₀,Old₁,Zero,VRuler,Clean,KeepRaw⟩⟩
+  have Earlier : FlatBasePrefixOwned a q [.data false] [()] before := ⟨P.layout,P.restored,QW,P.older,P.depth⟩
+  have Base : t.out.phase=.issued true := by simpa only [decide_eq_true Fit] using T.cutoffPhase
+  rw [X,Y] at Mult
+  exact ⟨⟨a,q,v,done,d,f,parent,Full,V,W₂,W₃,W₄,Delays,Old₀,Old₁,Zero,VRuler,Clean,KeepRaw,
+    before,t,Earlier,T,Base,Mult⟩⟩
 
 set_option maxHeartbeats 900000 in
 /-- From the real same-bank return of site 1, use one prefix lemma
@@ -1050,5 +1061,75 @@ theorem actual_arity3_mounted_fixed_standard_backend :
   have Count (n r l : Nat) (L : n≤((r+1)+(1544+1))+(l+1)+2) : n≤r+1544+l+5 := by omega
   exact ⟨a,q,u,out,d,m,Count _ _ _ M,Tick,Product,Blank,Older,Empty,
     (Head false).trans (Product.current false),(Head true).trans (Product.current true)⟩
+
+
+set_option maxHeartbeats 1300000 in
+/-- The actual next sibling uses one numbered bank from its live
+chooser through frame push, cutoff, the paid base admission, 6×5
+(including the occupied 1–0–1 digits), and true parent restoration.
+The original site-zero product 2 is retained next to 30. The
+scheduler, front, base and return views retype the same tapes. -/
+theorem actual_arity3_mounted_fixed_standard_base_cycle :
+    ∃ (a : ToomRoleLayout 3) (ports : ToomPhysicalPorts 3) (before parent : ToomBaseSixParentBoard 3)
+      (issued : FlatCutoffBitState 3 (toomRecursiveCutoff 3)) (done : ToomBaseSixState 3)
+      (front : ToomFixedFrontState 3 1100),
+      let b := arithmeticAmbientWires
+      let num := arityThreeBackendNumber
+      let park := (arithmeticAmbientEntry before).bank
+      let active : FlatResumeRails 3 := ⟨issued.bank,issued.stack,issued.depth⟩
+      let result : FlatResumeRails 3 := ⟨done.bank,done.stack,done.depth⟩
+      let restored : FlatResumeRails 3 := ⟨parent.bank,parent.stack,parent.depth⟩
+      let cutoff := toomFixedScheduleEncode b num park (.cutoff issued.layout (.issued true)) active
+      let seed := toomFixedBaseEncode b num park .enter issued.layout active
+      let probe := toomFixedBaseEncode b num park .probe done.layout result
+      let resume := toomFixedReturnEncode b num park (.depth false .probe) done.layout result
+      let next := toomFixedReturnEncode b num park (.resume (.choose (nextStackSite site₁) parent.layout))
+        parent.layout restored
+      ChargedSegment (toomFixedScheduleTick b num)
+        (toomFixedScheduleDispatch b num park (.resume (.choose (flatRoutedChildCount site₁) before)))
+        cutoff [] (flatRoutedChildPhysicalBudget a site₁ ports+3) ∧
+      (toomFixedScheduleFrontPort cutoff).map (toomFixedFrontTick hk b num)=some (front,[]) ∧
+      toomFixedFrontBasePort front=some seed ∧
+      ChargedSegment (toomFixedBaseTick b num) seed probe [] (1+flatBaseMixedPhysicalBudget 31 31+1) ∧
+      toomFixedBaseReturnPort probe=some resume ∧
+      ChargedSegment (toomFixedReturnTick b num) resume next [] (toomBaseSixParentPhysicalBudget a site₁ ports+1) ∧
+      toomFixedReturnSchedulerPort next=some (toomFixedScheduleEncode b num park
+        (.choose (nextStackSite site₁) parent.layout) restored) ∧
+      WordBitView (parent.bank (flatBasePrefixSlot a site₀ 2)) ⟨[],canonicalBits 62 2⟩ ∧
+      WordBitView (parent.bank (flatBasePrefixSlot a site₁ 2)) ⟨[],canonicalBits 62 30⟩ ∧
+      (∀ v, next.tapes (num.symm (.inl (.inr (),v)))=toomStandardBitTape (park (.inr ()) v)) ∧
+      ContinuationBitView (toomContinuationCodec 3) parent.stack [.data false] ∧
+      ContinuationBitView toomDepthBitCodec parent.depth [()] := by
+  obtain ⟨G⟩ := siteTwo
+  let b := arithmeticAmbientWires
+  let num := arityThreeBackendNumber
+  let park := (arithmeticAmbientEntry G.before).bank
+  let issued := G.issued.out
+  let active : FlatResumeRails 3 := ⟨issued.bank,issued.stack,issued.depth⟩
+  let result : FlatResumeRails 3 := ⟨G.done.bank,G.done.stack,G.done.depth⟩
+  let restored : FlatResumeRails 3 := ⟨G.start.bank,G.start.stack,G.start.depth⟩
+  let input : FlatResumeDispatch 3 := .resume (.choose (flatRoutedChildCount site₁) G.before)
+  let cutoff := toomFixedScheduleEncode b num park (.cutoff issued.layout (.issued true)) active
+  have Child : issued.phase=.issued true := G.issuedBase
+  obtain ⟨m,M,E⟩ := flatResumeDispatchChooseLive G.beforeOwned G.dispatch
+  have Schedule : ChargedSegment (toomFixedScheduleTick b num)
+      (toomFixedScheduleDispatch b num park input) cutoff []
+      (flatRoutedChildPhysicalBudget G.a site₁ G.ports+3) := by
+    refine ⟨m,M,?_⟩
+    rw [toomFixedScheduleExecute_eq]
+    change execute flatResumeDispatchTick m input=(.cutoff issued,[]) at E
+    rw [flatResumePortExecute_eq,E]
+    change (toomFixedScheduleEncode b num park (.cutoff issued.layout issued.phase) active,[])=_
+    rw [Child]
+  rcases toomFixedScheduleIssuedBaseGate hk b num park issued.layout active with ⟨Gate,Enter⟩
+  obtain ⟨n,N,Base⟩ := toomFixedBaseReachedProbe b num park rfl G.multiply.phase G.multiply.steps
+  have Return := toomFixedSavedParentReturn b num park false G.previous
+  let next := toomFixedReturnEncode b num park (.resume (.choose (nextStackSite site₁) G.start.layout))
+    G.start.layout restored
+  have Park (v : Bool) : next.tapes (num.symm (.inl (.inr (),v)))=toomStandardBitTape (park (.inr ()) v) :=
+    toomFixedScheduleParkedTape b num park (.readback G.start.layout .interpolate) restored (.inr ()) v rfl
+  exact ⟨G.a,G.ports,G.before,G.start,issued,G.done,_,Schedule,Gate,Enter,⟨n,N,Base⟩,
+    toomFixedBaseReturnPort_eq b num park G.done.layout result,Return,rfl,
+    G.old₀ ▸ G.owned.words _,G.old₁ ▸ G.owned.words _,Park,G.previous.older,G.previous.depth⟩
 
 end ToomFlatBasePrefixFixture
