@@ -147,7 +147,7 @@ theorem run_eq (T : V) (b : PreparedMergeBasis T)
 
 /-- Apply the finite handoff to the two already returned replies.
 The actual cached correction denominator and original ordered
-quotient rows give the identical reference solve/readback. This is
+quotient rows retain the actual pivot proof and give the identical reference solve/readback. This is
 one local prepared merge, not a norm solve or whole tower. -/
 theorem run_received_exact (prime : q.Prime) (hsp : F.Splits) (I : Ideal B) (W : V)
     (hI : I = effectiveAffineIdeal (roundedOrbitExponents W))
@@ -165,6 +165,7 @@ theorem run_received_exact (prime : q.Prime) (hsp : F.Splits) (I : Ideal B) (W :
     ∃ (prep : SignedOuterReducedMerge.Packet K q _ _)
       (den : SignedOuterDenominatorCursor.Packet K _ _) (b : PreparedMergeBasis (W-deck W)) (R : V) (g : Lˣ),
       SignedOuterReducedMerge.consume f D.zeta a w ci cs = some prep ∧
+      (∀ j, ShiftPivot w (DensePivotCancel.reveal (SignedOuterReducedMerge.quotient prep j)) j) ∧
       SignedOuterDenominatorCursor.consume f D.zeta a ci cs = some den ∧
       columns prep = correctedIdealJetColumns D (splitInfinity_primitive D) hq hs.squarefree
         (signedFinite (W-deck W)) b ∧
@@ -172,7 +173,7 @@ theorem run_received_exact (prime : q.Prime) (hsp : F.Splits) (I : Ideal B) (W :
       run (F := F) d D.zeta prep den.denominator = some (g : L) ∧
       runPreparedMerge D (splitInfinity_primitive D) hq hs.squarefree (W-deck W) b = some (R,g) ∧
       R = W-deck W + coverPrincipalFinsupp D g := by
-  obtain ⟨_,_,_,_,_,_,prep,_,_,_,hprep,_,_,_,b,hb⟩ :=
+  obtain ⟨_,_,_,_,_,_,prep,_,_,_,hprep,_,_,hpiv,b,hb⟩ :=
     SignedOuterReducedMerge.consume_exact D hs hq prime hsp I W hI hW a ha w f hf ci hi cs hh
   obtain ⟨_,_,_,_,_,_,den,_,_,hden,_,_,_,hpol,_⟩ :=
     SignedOuterDenominatorCursor.consume_exact D hs hq prime hsp I W hI hW a ha w f hf ci hi cs hh
@@ -185,7 +186,7 @@ theorem run_received_exact (prime : q.Prime) (hsp : F.Splits) (I : Ideal B) (W :
   obtain ⟨R,g,hr,hrepr,⟨sel,hsel,hval⟩,_,_,_⟩ :=
     runPreparedMerge_exact D (splitInfinity_primitive D) hq hs.squarefree T b
   rw [hsel,Option.map_some,← hval] at HR
-  exact ⟨prep,den,b,R,g,hprep,hden,HC,hreq,HR,hr,hrepr⟩
+  exact ⟨prep,den,b,R,g,hprep,hpiv,hden,HC,hreq,HR,hr,hrepr⟩
 
 end
 end PrimeFieldFactorization.RiemannRoch.SignedOuterHermite

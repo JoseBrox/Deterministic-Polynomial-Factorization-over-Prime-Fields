@@ -180,12 +180,8 @@ theorem run_received_exact (prime : q.Prime) (hsp : F.Splits) (I : Ideal B) (W :
       width prep den.denominator = SignedOuterHermite.width prep den.denominator ∧
       run (F := F) d D.zeta prep den.denominator = some (g : L) ∧
       runPreparedMerge D (splitInfinity_primitive D) hq hs.squarefree (W-deck W) b = some (R,g) := by
-  obtain ⟨prep,den,b,R,g,hprep,hden,_,_,hg,hR,_⟩ :=
+  obtain ⟨prep,den,b,R,g,hprep,hpiv,hden,_,_,hg,hR,_⟩ :=
     SignedOuterHermite.run_received_exact D hs hq prime hsp I W hI hW m hWu a ha w f hf ci hi cs hh
-  obtain ⟨_,_,_,_,_,_,prep',_,_,_,hprep',_,_,hpiv,_⟩ :=
-    SignedOuterReducedMerge.consume_exact D hs hq prime hsp I W hI hW a ha w f hf ci hi cs hh
-  have E : prep' = prep := Option.some.inj (hprep'.symm.trans hprep)
-  subst prep'
   exact ⟨prep,den,b,R,g,hprep,hden,width_eq prep den.denominator w hpiv,
     (run_eq d D.zeta prep den.denominator w hpiv).trans hg,hR⟩
 

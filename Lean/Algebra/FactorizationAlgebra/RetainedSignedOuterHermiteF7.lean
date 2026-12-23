@@ -71,7 +71,7 @@ theorem first_issued_hermite :
   have hW (p : P) : 0 ≤ WA (.inl p) := by
     have H := alternateRoundedEffective_nonnegative (.inl p)
     rwa [add_apply,baseInfinityPullback_eq_all,infinityDivisorOfSheets_affine,add_zero] at H
-  obtain ⟨prep,den,b,R,g,hp',hd',_,hreq,hg,hR,hrepr⟩ := run_received_exact D hsep h3 hp hsplit IA WA
+  obtain ⟨prep,den,b,R,g,hp',_,hd',_,hreq,hg,hR,hrepr⟩ := run_received_exact D hsep h3 hp hsplit IA WA
     rfl hW (-1) alternateRoundedSigned_infinity left ha weights fRows fRows_exact
     (SignedOuterDenominatorCursor.cache fRows ζ left weights) rfl
     (SignedOuterCursor.run fRows ζ left weights) rfl
@@ -131,7 +131,7 @@ theorem double_mark_hermite :
       (DensePivotCancel.reveal (doubleRows i)))) = I₀.restrictScalars A := by
     rw [show I₀ = p₀.asIdeal^2 from double_ideal]
     exact double_span
-  obtain ⟨prep,den,b,R,g,hprep,hden,_,_,hg,hR,_⟩ := run_received_exact D hsep h3 hp hsplit I₀ W₂ rfl
+  obtain ⟨prep,den,b,R,g,hprep,_,hden,_,_,hg,hR,_⟩ := run_received_exact D hsep h3 hp hsplit I₀ W₂ rfl
     double_nonnegative 0 double_uniform doubleRows ha weights fRows fRows_exact
     (SignedOuterDenominatorCursor.cache fRows ζ doubleRows weights) rfl
     (SignedOuterCursor.run fRows ζ doubleRows weights) rfl
