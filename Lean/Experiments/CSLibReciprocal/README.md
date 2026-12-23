@@ -516,6 +516,23 @@ second coefficient 4, and rewinds the resulting six occupied bits
 (value 32). The third product coefficient stays unread. This is not
 a polynomial loop, a register ABI, or polynomial remainder.
 
+### Counted resident dense MAC
+
+`denseMACFold` consumes an actual occupied-true count mark for each
+coefficient; a blank count ends the loop and an occupied false refuses.
+It reuses the scalar adder and paid scratch-clear, leaving the output
+at its right blank between coefficients. The old input windows advance
+without rewriting their bits. `mountedDenseMACFoldRecord` charges at
+most `4*n+7` rows per authenticated window; one real `nOut+2` rewind
+finishes the output. `actual_f7_dense_mac_counted_fold` starts the old
+product on the final 680-track board, with three count marks and the
+three independent addend coefficients already present. The original
+product `[1,0,3]` and addend `[6,4,4]` give the nine occupied bits for
+`[0,4,0]`, including its high zero record, within 69 rows beyond the
+original product. The count is explicitly parked at startup; its
+producer, arbitrary-iteration correctness, trimming, remainder and
+production register routing are not proved here.
+
 ## Independent check
 
 Use an isolated checkout of
