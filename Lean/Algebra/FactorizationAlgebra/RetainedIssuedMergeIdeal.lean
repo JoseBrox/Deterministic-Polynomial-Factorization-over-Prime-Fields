@@ -88,6 +88,8 @@ theorem runPreparedMergeIssued_projection :
     · rw [dite_eq_left H,dite_eq_left H]; rfl
     · rw [dite_eq_right H,dite_eq_right H]; rfl
 
+/-- Authenticate the selected vector and its finite orders from this
+successful issued observation itself. -/
 theorem runPreparedMergeIssued_read {R : V} {g : Lˣ} {x : CoeffIndex w → K}
     (hout : runPreparedMergeIssued D hz hq hF A b = some (R,g,x)) :
     solveCorrectedIdealPrepared D hz hq hF Vfin b req = some x ∧
@@ -95,30 +97,26 @@ theorem runPreparedMergeIssued_read {R : V} {g : Lˣ} {x : CoeffIndex w → K}
     (g : L) = emb (issuedMergeNumerator D hz hq hF A b x) / affineClearingValue Vfin ∧
     issuedMergeNumerator D hz hq hF A b x ≠ 0 ∧
     (∀ p : P, 0 ≤ R (.inl p)) := by
-  have Hrun : runPreparedMerge D hz hq hF A b = some (R,g) := by
-    rw [← runPreparedMergeIssued_projection D hz hq hF A b,hout]
-    rfl
-  obtain ⟨R',g',Hrun',_,_,hfin,_,_⟩ := runPreparedMerge_exact D hz hq hF A b
-  have he := Prod.mk.inj (Option.some.inj (Hrun.symm.trans Hrun'))
-  obtain ⟨rfl,rfl⟩ := he
   unfold runPreparedMergeIssued at hout
-  cases Hsol : solveCorrectedIdealPrepared D hz hq hF Vfin b req with
-  | none => rw [Hsol] at hout; contradiction
-  | some u =>
-    rw [Hsol,Option.bind_some] at hout
-    dsimp only at hout
-    by_cases hnonzero : correctedIdealMeetSection D hz hq hF Vfin b req u ≠ 0
-    · rw [dite_eq_left hnonzero] at hout
-      have htuple := Option.some.inj hout
-      obtain ⟨rfl,e⟩ := Prod.mk.inj htuple
-      obtain ⟨rfl,rfl⟩ := Prod.mk.inj e
-      have hv := issuedMergeSection_eq D hz hq hF A b u
-      refine ⟨rfl,rfl,hv,?_,hfin⟩
-      intro hz0
-
-      apply hnonzero
+  obtain ⟨sel,hsel,H⟩ := Option.bind_eq_some_iff.mp hout
+  dsimp only at H
+  by_cases hn : correctedIdealMeetSection D hz hq hF Vfin b req sel ≠ 0
+  · rw [dite_eq_left hn] at H
+    obtain ⟨rfl,e⟩ := Prod.mk.inj (Option.some.inj H)
+    obtain ⟨rfl,rfl⟩ := Prod.mk.inj e
+    have hv := issuedMergeSection_eq D hz hq hF A b sel
+    obtain ⟨_,hfin,_⟩ := (solveCorrectedIdealPrepared_exact D hz hq hF Vfin b req).1 sel hsel
+    refine ⟨hsel,rfl,hv,?_,?_⟩
+    · intro hz0
+      apply hn
       rw [hv,hz0,map_zero,zero_div]
-    · rw [dite_eq_right hnonzero] at hout; contradiction
+    · intro p
+      have hp := hfin p
+      change -(A (.inl p)) ≤ coverPrincipalFinsupp D (Units.mk0 _ hn) (.inl p) at hp
+      rw [add_apply]
+      omega
+  · rw [dite_eq_right hn] at H
+    cases H
 
 omit [DecidableEq K] [NeZero q] in
 private theorem issuedOrder_div (x y : L) (hx : x ≠ 0) (hy : y ≠ 0) (p : P) :
