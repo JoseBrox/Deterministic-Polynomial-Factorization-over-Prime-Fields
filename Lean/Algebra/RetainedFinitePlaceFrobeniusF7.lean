@@ -1,12 +1,14 @@
 module
 
 public import FactorizationAlgebra.RetainedFinitePlaceFrobenius
+public import FactorizationAlgebra.RetainedUnramifiedCoboundaryOrbit
+public import FactorizationAlgebra.AffineUnramifiedFiber
 public import RetainedCoefficientFrobeniusF7
 public import Mathlib.RingTheory.Finiteness.Cardinality
 
 @[expose] public section
 
-open scoped Polynomial
+open scoped Polynomial BigOperators
 open Polynomial IsDedekindDomain FactorizationAlgebra.CyclicCoverMarks
 namespace PrimeFieldFactorization.RiemannRoch.FinitePlaceFrobeniusF7
 open AffineFieldExtensionF7
@@ -150,6 +152,127 @@ theorem moving_prime :
     change closureEval (-u) minus_at x = 0 at hy
     rw [h,sub_eq_zero] at hy
     exact points_distinct hy.symm
+
+local notation "L" => CoverFunctionField Fext 2
+local notation "Base" => RatFunc K49
+local notation "hI" => CoefficientFrobeniusF7.cover_irreducible
+local notation "δ" => coverKummerGenerator Fext 2 (-1:K49) minus_one_primitive.pow_eq_one
+local notation "deckPull" => coverGaloisPlacePullback («A» := K49[X]) δ
+local notation "w" => namedPlace u plus_at
+local notation "g₂" => ((X-C (e 2)) : K49[X])
+private def pTwo : {g : K49[X] // Irreducible g} := ⟨g₂, irreducible_X_sub_C (e 2)⟩
+local notation "FixGal" => (L ≃ₐ[Base] L)
+
+local instance orbitF7Finite : FiniteDimensional Base L := (AdjoinRoot.powerBasis (hI).ne_zero).finite
+local instance orbitF7Galois : IsGalois Base L :=
+  (coverKummer_galois_degree Fext (by decide : 2 ≠ 0) hI _ minus_one_primitive).1
+local instance orbitF7AutFintype : Fintype FixGal := AlgEquiv.fintype Base L
+local instance orbitF7Dedekind : IsDedekindDomain B :=
+  integralClosure.isDedekindDomain K49[X] Base L
+local instance orbitF7Fraction : IsFractionRing B L :=
+  integralClosure.isFractionRing_of_finite_extension Base L
+
+private theorem pull_deck_at_two : deckPull w = namedPlace (-u) minus_at := by
+  let d := deckChart Fext 2 (-1:K49) minus_one_primitive.pow_eq_one
+  have he : (evalPoint Fext 2 (e 2) u plus_at).comp d = evalPoint Fext 2 (e 2) (-u) minus_at := by
+    apply ext_point Fext 2
+    · change evalPoint Fext 2 (e 2) u plus_at
+        (deckChart Fext 2 (-1:K49) minus_one_primitive.pow_eq_one (xCoord Fext 2)) =
+          evalPoint Fext 2 (e 2) (-u) minus_at (xCoord Fext 2)
+      rw [deckChart_x,evalPoint_x,evalPoint_x]
+    · change evalPoint Fext 2 (e 2) u plus_at
+        (deckChart Fext 2 (-1:K49) minus_one_primitive.pow_eq_one (yCoord Fext 2)) =
+          evalPoint Fext 2 (e 2) (-u) minus_at (yCoord Fext 2)
+      rw [deckChart_y,map_mul,AlgHom.commutes,evalPoint_y,evalPoint_y,map_neg,map_one,neg_one_mul]
+  apply HeightOneSpectrum.ext
+  apply Ideal.ext
+  intro b
+  let r := galRestrict K49[X] Base L B δ
+  change closureEval u plus_at (r b) = 0 ↔ closureEval (-u) minus_at b = 0
+  have h : r b = aEquiv (d ((aEquiv).symm b)) := by
+    apply IsIntegralClosure.algebraMap_injective B K49[X] L
+    change algebraMap B L ((galRestrict K49[X] Base L B δ) b) = _
+    rw [algebraMap_galRestrict_apply K49[X] δ b,affineChartEquiv_value]
+    have H := DFunLike.congr_fun
+      (coverKummerGenerator_agrees_chart Fext 2 (-1:K49) minus_one_primitive.pow_eq_one)
+      ((aEquiv).symm b)
+    change δ (coverChartMap Fext 2 ((aEquiv).symm b)) = _ at H
+    rwa [← affineChartEquiv_value (-1:K49) minus_one_primitive two_ne geom_squarefree,
+      AlgEquiv.apply_symm_apply] at H
+  rw [h]
+  change evalPoint Fext 2 (e 2) u plus_at ((aEquiv).symm (aEquiv _)) = 0 ↔ _
+  rw [AlgEquiv.symm_apply_apply]
+  exact Iff.of_eq (congrArg (· = 0) (DFunLike.congr_fun he ((aEquiv).symm b)))
+
+private theorem w_over : (w).asIdeal.LiesOver (coverPolynomialPlace pTwo).asIdeal := by
+  refine ⟨?_⟩
+  apply Ideal.ext
+  intro p
+  change p ∈ Ideal.span {g₂} ↔ closureEval u plus_at (algebraMap K49[X] B p) = 0
+  have ebase : aEquiv (AdjoinRoot.of Hpoly p) = algebraMap K49[X] B p := (aEquiv).commutes p
+  rw [← ebase]
+  change p ∈ Ideal.span {g₂} ↔
+    evalPoint Fext 2 (e 2) u plus_at ((aEquiv).symm (aEquiv _)) = 0
+  rw [AlgEquiv.symm_apply_apply,Ideal.mem_span_singleton,dvd_iff_isRoot]
+  have H : evalPoint Fext 2 (e 2) u plus_at (AdjoinRoot.of Hpoly p) = p.eval (e 2) := by
+    rw [evalPoint,AdjoinRoot.liftAlgHom_of]
+    rfl
+  rw [H]
+  rfl
+
+/-- At the genuine translated fibre X=2 (not a branch point),
+coefficient Frobenius has the nonzero deck rotation k=1.
+Use norm-one a=1 and actual c=X−2 to test a nonzero order sum 2. -/
+theorem actual_rotating_orbit_order :
+    frobPull w = deckPull w ∧ w ≠ deckPull w ∧
+    let C := coverPolynomial Fext 2 g₂
+    let s := ∑ d : FixGal,
+      coverAffinePrincipalCoeff Fext 2 C (coverGaloisPlacePullback («A» := K49[X]) (K := Base) («L» := L) («B» := B) d w)
+    s = 2 ∧ (2 : ℤ) ∣ s := by
+  classical
+  refine ⟨moving_prime.1.trans pull_deck_at_two.symm, pull_deck_at_two.symm ▸ moving_prime.2, ?_⟩
+  let C := coverPolynomial Fext 2 g₂
+  let c := Units.mk0 C (basePolynomial_map_ne_zero (X_sub_C_ne_zero _))
+  have hg : ¬ g₂ ∣ Fext := by
+    rw [dvd_iff_isRoot,IsRoot]
+    change (radicand.map e).eval (e 2) ≠ 0
+    rw [new_specialization]
+    exact (map_ne_zero e).mpr (by decide : (3:k) ≠ 0)
+  let _ : Fact (Irreducible g₂) := ⟨irreducible_X_sub_C _⟩
+  let Q : (affineBaseIdeal g₂).primesOver B := ⟨(w).asIdeal,(w).isPrime,w_over⟩
+  have he : (w).asIdeal.ramificationIdx K49[X] = 1 :=
+    affineOffBranch_ramificationIdx_one (-1:K49) minus_one_primitive two_ne geom_squarefree hg Q
+  have H := UnramifiedCoboundaryOrbit.dvd_order_sum_of_rotation
+    (F := radicand) (q := 2) (-1:K49) minus_one_primitive two_ne geom_squarefree pTwo w w_over he
+    (1:Lˣ) c 1 1 (by rw [map_neg,map_one])
+    (by simpa only [Function.iterate_one,pow_one] using moving_prime.1.trans pull_deck_at_two.symm)
+    (by
+      change CoefficientFrobenius.scheduled K49 radicand 2 1 / 1 = δ C / C
+      rw [map_one,div_one,show δ C = C from (δ).commutes _]
+      exact (div_self c.ne_zero).symm)
+    (by
+      change (2:ℤ) ∣ coverBaseOrder (.some pTwo) (Algebra.norm Base (1:L))
+      rw [(Algebra.norm Base).map_one,coverBaseOrder,RatFunc.num_one,RatFunc.denom_one,
+        multiplicity_one_right,sub_self]
+      exact dvd_zero _)
+  refine ⟨?_,H⟩
+  have hold (d : L ≃ₐ[Base] L) :
+      coverAffinePrincipalCoeff Fext 2 C (coverGaloisPlacePullback («A» := K49[X]) (K := Base) («L» := L) («B» := B) d w) = 1 := by
+    rw [affineOffBranch_principalCoeff (-1:K49) minus_one_primitive two_ne geom_squarefree hg,
+      coverGaloisPlacePullback_under,
+      ite_eq_left (show (w).asIdeal.under K49[X] = affineBaseIdeal g₂ from w_over.over.symm)]
+  have hcard : Fintype.card (L ≃ₐ[Base] L) = 2 := by
+    rw [Fintype.card_eq_nat_card]
+    exact (IsGalois.card_aut_eq_finrank Base L).trans
+      (coverKummer_galois_degree Fext (by decide : 2 ≠ 0) hI _ minus_one_primitive).2
+  calc
+    (∑ d : FixGal, coverAffinePrincipalCoeff Fext 2 C
+        (coverGaloisPlacePullback («A» := K49[X]) (K := Base) («L» := L) («B» := B) d w)) =
+        ∑ _ : FixGal, (1 : ℤ) := by
+      exact Finset.sum_congr rfl fun d _ => hold d
+    _ = 2 := by
+      rw [Finset.sum_const,Finset.card_univ,hcard]
+      norm_num
 
 end
 end PrimeFieldFactorization.RiemannRoch.FinitePlaceFrobeniusF7
