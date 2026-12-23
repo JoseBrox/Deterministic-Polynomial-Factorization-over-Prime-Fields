@@ -1,3 +1,4 @@
+import RetainedPrimaryAnchoredDriveF19
 import RetainedPrimaryWindowChartF19
 import RetainedPrimaryPacketF19
 import RetainedQuotientReachedReceiveF7
@@ -9939,3 +9940,18 @@ end
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.prepackedOutput_done
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.toomFixedBatchOutput_pair
 #print axioms ReciprocalBatchTrialFixture.actual_f7_mounted_ordinary_output
+
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryAnchoredDrive.Anchored
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryAnchoredDrive.finish_fields
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryAnchoredDrive.sealFields
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryAnchoredDrive.batch_anchored
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryAnchoredDrive.first_anchored
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryAnchoredDrive.owners
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryAnchoredDrive.ctx
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryAnchoredDrive.drive_of_anchored
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryAnchoredDriveF19.labels
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryAnchoredDriveF19.originalWord
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryAnchoredDriveF19.original_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryAnchoredDriveF19.continued_uses_same_words
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryAnchoredDriveF19.original_labels
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryAnchoredDriveF19.first_replies
