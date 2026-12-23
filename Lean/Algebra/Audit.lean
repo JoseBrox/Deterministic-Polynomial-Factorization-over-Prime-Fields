@@ -9145,3 +9145,9 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryBinomialFieldF19.full_new_exponent
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryBinomialFieldF19.literal_nesting
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryBinomialFieldF19.deck_radicand_fails
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomAmbientFirstChooserFor
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomAmbientShallowCap
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomAmbientShallowBudget
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomAmbientShallowNonleafReturn
+#print axioms ToomAmbientRootEntryFixture.actual_ambient_59_by_7_shallow_sibling_return
