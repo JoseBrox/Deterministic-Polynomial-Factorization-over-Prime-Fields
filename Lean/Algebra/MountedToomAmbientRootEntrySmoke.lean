@@ -1546,4 +1546,99 @@ theorem actual_ambient_59_by_7_full_shallow_product :
   · intro j
     exact (Z.other (.inl j) (fun _ A => by cases A)).trans (Caller j)
 
+set_option maxHeartbeats 1500000 in
+/-- The nonidentity root's actual issued width-38 node enters the
+shared activation, executes and saves its first width-31 base
+product, then issues its real site-one successor on the same board.
+The physical depth has two marks and the older root frame remains
+under the newly saved parent. This run stops at the smaller cutoff. -/
+theorem actual_ambient_59_by_7_ranked_grandchild :
+    let hk : 0<3 := by decide
+    let H : 1<3 := by decide
+    let l := canonicalBits 38 3
+    let r := canonicalBits 38 18
+    let j₀ := flatOperandFirstPoint hk
+    let i : Fin (toomPointCount 3) := ⟨1,by decide⟩
+    ∃ (rootReady originalIssued ready atZero mid issued : ToomAmbientRootState 3 Lane)
+      (old trace : FlatRoutedChildTrace 3) (q : ToomPhysicalPorts 3) (board parent : ToomBaseSixParentBoard 3)
+      (phys refs : Nat),
+      let h := toomAmbientIssuedHold hk rootReady.layout x y 20
+      let p := toomAmbientChildPortsFor ready.layout h l r 13
+      ToomAmbientFirstChild hk wires rootReady originalIssued x y 20 old ∧
+      ToomFullAmbientActivation hk H wires h [()] l r 13 ready atZero board ∧
+      ToomFullAmbientSuffix hk H wires () [()] ready.layout h.stack p q 0 1
+        (toomAmbientShallowCap 3 13 38 38) (by decide) atZero mid parent phys refs ∧
+      ToomFullAmbientRankedChild hk H wires () [()] ready.layout q h.stack i parent atZero issued trace 13 38 phys ∧
+      ChargedSegment (toomFullAmbientTick hk H wires) originalIssued issued []
+        ((((toomAmbientChildWindowBudget 3 13 38 38+toomAmbientFirstLimbBudget 3 13)+
+          toomAmbientBilateralBudget 3 13 38 38)+3)+(phys+(flatRoutedChildPhysicalBudget ready.layout i q+3))) ∧
+      WordBitView (mid.bank (wires.wire (flatBasePrefixSlot ready.layout j₀ 2))) ⟨[],canonicalBits 62 54⟩ ∧
+      trace.out.phase=.issued true ∧
+      ContinuationBitView (toomContinuationCodec 3) trace.out.stack (toomRoleImage ready.layout i q h.stack) ∧
+      ContinuationBitView toomDepthBitCodec trace.out.depth [(),()] ∧
+      (∀ j, issued.bank (.inl j)=(seed x y).bank (.inl j)) := by
+  intro hk H l r j₀ i
+  obtain ⟨rootReady,originalIssued,old,C,_,_,_,_,_,_,_,_,_,Caller⟩ := actual_ambient_59_by_7_first_child
+  let h := toomAmbientIssuedHold hk rootReady.layout x y 20
+  have X : toomAmbientIssuedSource hk rootReady.layout x y 20=l :=
+    (toomAmbientIssuedSourceWord hk rootReady.layout x y 20).trans rfl
+  have Y : h.right=⟨[],r⟩ :=
+    (toomAmbientIssuedRightAndProduct hk rootReady.layout x y 20).1.trans rfl
+  have Y' : h.right.rest=r := congrArg WordHead.rest Y
+  have Wide : toomRecursiveCutoff 3 < (toomAmbientIssuedSource hk rootReady.layout x y 20).length := by
+    rw [X]
+    decide
+  have R : h.right.rest.length≤(toomAmbientIssuedSource hk rootReady.layout x y 20).length := by
+    rw [X,Y']
+    decide
+  obtain ⟨w,ready,atZero,board,A,_,Run,Outside⟩ := mountedToomFullAmbientRoutedActivation hk H
+    C.call ⟨C.terminal,C.board⟩ Wide (congrArg WordHead.past Y) R
+    (toomAmbientIssuedRightAndProduct hk rootReady.layout x y 20).2
+  change ToomFullAmbientActivation hk H wires h [()] (toomAmbientIssuedSource hk rootReady.layout x y 20)
+    h.right.rest w ready atZero board at A
+  change ChargedSegment (toomFullAmbientTick hk H wires) originalIssued atZero []
+    (((toomAmbientChildWindowBudget 3 w (toomAmbientIssuedSource hk rootReady.layout x y 20).length h.right.rest.length+
+      toomAmbientFirstLimbBudget 3 w)+
+      toomAmbientBilateralBudget 3 w (toomAmbientIssuedSource hk rootReady.layout x y 20).length h.right.rest.length)+3) at Run
+  rw [X,Y'] at A Run
+  have L : l.length=38 := canonicalBits_length _ _
+  have K : r.length=38 := canonicalBits_length _ _
+  rw [L,K] at Run
+  have L₀ := A.fits
+  have L₁ := A.minimal
+  rw [L] at L₀ L₁
+  have W : w=13 := by omega
+  subst w
+  let a := ready.layout
+  let p := toomAmbientChildPortsFor a h l r 13
+  obtain ⟨mid,q,parent,c,refs,F⟩ := mountedToomFullAmbientSuffix (bank:=()) hk H
+    0 1 31 (toomAmbientShallowCap 3 13 l.length r.length) (by decide)
+    A.chooser A.owned A.footprint A.productFits (fun j _ _ => A.operands j) (by
+      intro j q u s _ _ Q Own Foot LX RY Blank
+      have Ready : flatBasePrefixReady a q j := ⟨LX.symm ▸ (by decide : 31≤toomRecursiveCutoff 3),Blank⟩
+      obtain ⟨end',parent',C'⟩ := mountedToomFullAmbientBaseStep hk H Q Own Foot LX RY Ready
+      exact ⟨end',parent',_,_,C'⟩)
+  obtain ⟨issued,trace,Z⟩ := A.issueAfter i F
+  have P₀ := F.products j₀ (Nat.zero_le _) (by decide)
+  have Wire : mid.bank (wires.wire (flatBasePrefixSlot a j₀ 2))=parent.bank (flatBasePrefixSlot a j₀ 2) :=
+    congrArg (fun u : ToomBaseSixParentBoard 3 => u.bank (flatBasePrefixSlot a j₀ 2)) F.chooser.board
+  obtain ⟨PX,PY,_⟩ := flatFreshNestedSiteWords h a (List.replicate 13 false) l r (flatFreshNestedExtent l r) j₀
+  change p (flatBasePrefixSlot a j₀ 0)=_ at PX
+  change p (flatBasePrefixSlot a j₀ 1)=_ at PY
+  have Hx : flatNodeLeftPoints 3 (List.replicate 13 false) l j₀=⟨[],canonicalBits 31 3⟩ := rfl
+  have Hy : flatLastRightPoints 3 (List.replicate 13 false) r j₀=⟨[],canonicalBits 31 18⟩ := rfl
+  change q (flatBasePrefixSlot a j₀ 2)=⟨[],flatBaseMixedProduct (p (flatBasePrefixSlot a j₀ 0)).rest
+    (p (flatBasePrefixSlot a j₀ 1)).rest⟩ at P₀
+  rw [PX,PY,Hx,Hy] at P₀
+  have Sample : WordBitView (mid.bank (wires.wire (flatBasePrefixSlot a j₀ 2))) ⟨[],canonicalBits 62 54⟩ := by
+    rw [Wire]
+    have V := F.owned.words (flatBasePrefixSlot a j₀ 2)
+    change WordBitView (parent.bank (flatBasePrefixSlot a j₀ 2)) (q (flatBasePrefixSlot a j₀ 2)) at V
+    rw [P₀] at V
+    exact V
+  exact ⟨rootReady,originalIssued,ready,atZero,mid,issued,old,trace,q,board,parent,c,refs,C,A,F,Z,
+    by simpa only [List.nil_append] using Run.join Z.run,Sample,Z.cutoff.trans rfl,Z.call.stack,Z.call.depthView,
+    fun j => (Z.other (.inl j) (fun _ A => by cases A)).trans
+      ((Outside (.inl j) (fun _ A => by cases A)).trans (Caller j))⟩
+
 end ToomAmbientRootEntryFixture

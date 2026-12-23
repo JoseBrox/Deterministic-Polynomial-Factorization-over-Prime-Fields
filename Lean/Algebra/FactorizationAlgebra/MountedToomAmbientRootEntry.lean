@@ -5,6 +5,7 @@ import FactorizationAlgebra.MountedToomFlatNodeChildBits
 import FactorizationAlgebra.MountedToomFlatResumePorts
 import FactorizationAlgebra.MountedToomFlatBasePrefixCharge
 import FactorizationAlgebra.MountedToomFlatPortRootReturn
+import FactorizationAlgebra.MountedToomFlatComplexity
 
 namespace PrimeFieldTapeLedger.ReducedAddTape
 
@@ -3872,5 +3873,178 @@ theorem mountedToomFullAmbientRootFinish {B : Type} {k : Nat} {Lane : Type} (hk 
     exact Loan.blank j
   · rw [S,show mid.stack=done.stack from congrArg ToomBaseSixParentBoard.stack E.board]
     exact E.backend.stack
+
+/-- A reached nonleaf chooser zero on the fixed common controller.
+The rank is the occupied original left width; the ruler interval is
+the result of the actual measured ingress. The live ordinary bank
+keeps both original words and the actual older frame and unary depth. -/
+structure ToomFullAmbientActivation {B : Type} {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    (b : ToomAmbientWires k Lane) (h : ToomCutoffHold B k) (marks : List Unit)
+    (xs ys : List Bool) (w : Nat) (ready atZero : ToomAmbientRootState k Lane)
+    (board : ToomBaseSixParentBoard k) : Prop where
+  gates : ChargedSegment (toomFullAmbientTick hk H b) ready atZero [] 3
+  chooser : ToomAmbientBaseChooser b atZero (flatBasePrefixCount k 0 (Nat.zero_le _)) board
+  owned : FlatBasePrefixOwned ready.layout (toomAmbientChildPortsFor ready.layout h xs ys w) h.stack marks board
+  left : toomAmbientChildPortsFor ready.layout h xs ys w (ready.layout (.inl 0))=⟨[],xs⟩
+  right : toomAmbientChildPortsFor ready.layout h xs ys w (ready.layout (.inl 1))=⟨[],ys⟩
+  blank : h.product=⟨[],[]⟩
+  above : toomRecursiveCutoff k<xs.length
+  fits : xs.length≤k*w
+  fitsRight : ys.length≤k*w
+  minimal : k*w < xs.length+k
+  footprint : ∀ j, ((toomAmbientChildPortsFor ready.layout h xs ys w) j).rest.length≤
+    toomAmbientShallowCap k w xs.length ys.length
+  productFits : 2*toomPointWidth w k≤toomAmbientShallowCap k w xs.length ys.length
+  operands : ∀ i : Fin (toomPointCount k),
+    let p := toomAmbientChildPortsFor ready.layout h xs ys w
+    (p (flatBasePrefixSlot ready.layout i 0)).rest.length=toomPointWidth w k ∧
+    (p (flatBasePrefixSlot ready.layout i 1)).rest.length=toomPointWidth w k ∧
+    p (flatBasePrefixSlot ready.layout i 2)=⟨[],[]⟩
+  other : ∀ j, (∀ i, j≠b.wire i) → atZero.bank j=ready.bank j
+
+set_option maxHeartbeats 1300000 in
+/-- Admit any authenticated nonleaf after its actual bilateral scan,
+including an active child above a nonempty saved stack. This does
+not issue a child or replace either native operand. -/
+theorem mountedToomFullAmbientActivation {B : Type} {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    {b : ToomAmbientWires k Lane} {site start ready : ToomAmbientRootState k Lane}
+    {xs ys : List Bool} {w : Nat} {t : FlatOperandBitState k}
+    (h : ToomCutoffHold B k) (marks : List Unit)
+    (Frame : FlatFreshChildPrepFrameAux
+      ⟨.site,site.layout,(toomAmbientRootRead b site).bank,site.stack,site.depth⟩
+      h marks (List.replicate w false) (flatFreshNestedExtent xs ys))
+    (First : ToomAmbientFirstLimbSites hk b site start xs ys w)
+    (Both : ToomAmbientBilateralReadyFor hk H b start ready xs ys w t
+      (flatFreshChildLeftHold h (List.replicate w false) (flatFreshNestedExtent xs ys)) h.stack marks)
+    (Blank : h.product=⟨[],[]⟩) (Wide : toomRecursiveCutoff k<xs.length)
+    (Minimal : k*w < xs.length+k) :
+    ∃ atZero board, ToomFullAmbientActivation hk H b h marks xs ys w ready atZero board := by
+  let ruler := List.replicate w false
+  let extent := flatFreshNestedExtent xs ys
+  let cap := toomAmbientShallowCap k w xs.length ys.length
+  let a := ready.layout
+  obtain ⟨atZero,Choose,Own,Gates,Other⟩ := mountedToomAmbientFirstChooserFor hk h marks Frame First Both
+    (congrArg WordHead.past Blank)
+  obtain ⟨X,Y,_,_,_,_,_⟩ := flatFreshNestedReadbackPorts hk a h ruler xs ys extent
+  have FX : xs.length≤cap := by unfold cap toomAmbientShallowCap; omega
+  have FY : ys.length≤cap := by unfold cap toomAmbientShallowCap; omega
+  have FE : extent.rest.length≤cap := by unfold extent flatFreshNestedExtent cap toomAmbientShallowCap; simp
+  have FA : flatFanIngressAnchor k ruler.length≤cap := by
+    unfold ruler cap toomAmbientShallowCap
+    rw [List.length_replicate]
+    omega
+  refine ⟨atZero,_,toomFullAmbientReturnPhysical hk H Choose Gates,Choose,Own,X,Y,Blank,Wide,
+    First.leftFit,First.rightFit,Minimal,
+    flatNodeReadyFootprint hk a h ruler xs ys extent FX FY (by rw [Blank]; exact Nat.zero_le _) FE FA,
+    ?_,?_,Other⟩
+  · unfold toomAmbientShallowCap flatFanIngressAnchor toomAccumulatorWidth
+    omega
+  · intro j
+    obtain ⟨L,R,Z⟩ := flatFreshNestedSiteWords h a ruler xs ys extent j
+    change ((toomAmbientChildPortsFor a h xs ys w) (flatBasePrefixSlot a j 0)).rest.length=toomPointWidth w k ∧
+      ((toomAmbientChildPortsFor a h xs ys w) (flatBasePrefixSlot a j 1)).rest.length=toomPointWidth w k ∧
+      toomAmbientChildPortsFor a h xs ys w (flatBasePrefixSlot a j 2)=⟨[],[]⟩
+    change (toomAmbientChildPortsFor a h xs ys w) (flatBasePrefixSlot a j 0)=_ at L
+    change (toomAmbientChildPortsFor a h xs ys w) (flatBasePrefixSlot a j 1)=_ at R
+    rw [L,R]
+    exact ⟨by simp [flatNodeLeftPoints,flatLaterPointBank,ruler,canonicalBits_length],
+      by simp [flatLastRightPoints,flatLaterPointBank,ruler,canonicalBits_length],Z⟩
+
+/-- The measured routed request for a successor after a real
+common-controller prefix. Width and cutoff describe the very same
+occupied source and right pair that the original child sees. -/
+structure ToomFullAmbientRankedChild {B : Type} {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    (b : ToomAmbientWires k Lane) (bank : B) (marks : List Unit) (a : ToomRoleLayout k)
+    (q : ToomPhysicalPorts k) (z : ToomRoleStack k) (i : Fin (toomPointCount k))
+    (parent : ToomBaseSixParentBoard k) (start issued : ToomAmbientRootState k Lane)
+    (trace : FlatRoutedChildTrace k) (w rank cost : Nat) : Prop where
+  call : FlatRoutedChildReceipt hk bank marks a i q z parent trace
+  port : ToomAmbientIssuedPort b issued trace.out
+  run : ChargedSegment (toomFullAmbientTick hk H b) start issued []
+    (cost+(flatRoutedChildPhysicalBudget a i q+3))
+  sourceWidth : (flatRoutedChildSource a i q).length=toomPointWidth w k
+  rightWidth : (flatRoutedChildHold bank a i q z).right.rest.length=toomPointWidth w k
+  productBlank : (flatRoutedChildHold bank a i q z).product=⟨[],[]⟩
+  cutoff : trace.out.phase=.issued (decide (toomPointWidth w k≤toomRecursiveCutoff k))
+  decreases : (flatRoutedChildSource a i q).length<rank
+  excess : k*((flatRoutedChildSource a i q).length-toomRecursiveCutoff k)≤rank-toomRecursiveCutoff k
+  other : ∀ j, (∀ i, j≠b.wire i) → issued.bank j=start.bank j
+
+set_option maxHeartbeats 1300000 in
+/-- After any genuine indexed prefix, its next untouched site still
+has the original equal-width point words and blank result slot. The
+fixed cutoff scans that actual site. Strict decrease includes all
+evaluation padding, and the excess yields the full arity factor. -/
+theorem ToomFullAmbientActivation.issueAfter {B : Type} {k : Nat} {Lane : Type} {hk : 0<k} {H : 1<k}
+    {b : ToomAmbientWires k Lane} {h : ToomCutoffHold B k} {marks : List Unit}
+    {xs ys : List Bool} {w : Nat} {ready atZero mid : ToomAmbientRootState k Lane}
+    {board parent : ToomBaseSixParentBoard k} {q : ToomPhysicalPorts k} {physical refTicks : Nat}
+    (A : ToomFullAmbientActivation hk H b h marks xs ys w ready atZero board)
+    (i : Fin (toomPointCount k))
+    (F : ToomFullAmbientSuffix hk H b h.bank.1 marks ready.layout h.stack
+      (toomAmbientChildPortsFor ready.layout h xs ys w) q 0 i.val
+      (toomAmbientShallowCap k w xs.length ys.length) (by simp only [Nat.zero_add]; exact i.isLt.le)
+      atZero mid parent physical refTicks) :
+    ∃ issued trace, ToomFullAmbientRankedChild hk H b h.bank.1 marks ready.layout q h.stack i parent
+      atZero issued trace w xs.length physical := by
+  let a := ready.layout
+  let p := toomAmbientChildPortsFor a h xs ys w
+  have Same (r : Fin 3) : q (flatBasePrefixSlot a i r)=p (flatBasePrefixSlot a i r) :=
+    F.stable _ (fun j _ U => flatBasePrefixSlotApart a i j r 2 (.inl (fun E => by
+      subst j
+      simp only [Nat.zero_add,Nat.lt_irrefl] at U)))
+  obtain ⟨X,Y,O⟩ := A.operands i
+  have LX : (flatRoutedChildSource a i q).length=toomPointWidth w k := by
+    simpa only [flatRoutedChildSource,toomAmbientBaseRawAt,Same 0] using X
+  have RY : (flatRoutedChildHold h.bank.1 a i q h.stack).right.rest.length=toomPointWidth w k := by
+    simpa only [flatRoutedChildHold,toomAmbientBaseRawAt,Same 1] using Y
+  have B : (flatRoutedChildHold h.bank.1 a i q h.stack).product=⟨[],[]⟩ := by
+    simpa only [flatRoutedChildHold,toomAmbientBaseRawAt,Same 2] using O
+  have Count : flatBasePrefixCount k (0+i.val) (by simp only [Nat.zero_add]; exact i.isLt.le)=
+      flatRoutedChildCount i := Fin.ext (by simp [flatBasePrefixCount,flatRoutedChildCount])
+  obtain ⟨issued,trace,C,P,Run,K⟩ := mountedToomFullAmbientRoutedIssue hk H (Count ▸ F.chooser) F.owned
+  have Arity : 2≤k := by omega
+  refine ⟨issued,trace,C,P,?_,LX,RY,B,?_,?_,?_,fun j N => (K j N).trans (F.other j N)⟩
+  · simpa only [List.nil_append] using F.run.join Run
+  · rw [C.cutoffPhase,LX]
+  · rw [LX]
+    exact toomRecursivePointWidth_lt Arity A.above A.minimal
+  · rw [LX]
+    exact toomFlatExcessContracts Arity A.above A.minimal
+
+set_option maxHeartbeats 1300000 in
+/-- An actually issued nonleaf enters the same activation invariant
+on the common router. This is the recursive entry, not a supplied
+executor or proof that the child has returned. -/
+theorem mountedToomFullAmbientRoutedActivation {B : Type} {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    {b : ToomAmbientWires k Lane} {issued : ToomAmbientRootState k Lane}
+    {bank : B} {marks : List Unit} {a : ToomRoleLayout k} {i : Fin (toomPointCount k)}
+    {p : ToomPhysicalPorts k} {z : ToomRoleStack k} {s : ToomBaseSixParentBoard k} {c : FlatRoutedChildTrace k}
+    (C : FlatRoutedChildReceipt hk bank marks a i p z s c) (E : ToomAmbientIssuedPort b issued c.out)
+    (Wide : toomRecursiveCutoff k < (flatRoutedChildSource a i p).length)
+    (Right : (flatRoutedChildHold bank a i p z).right.past=[])
+    (Fit : (flatRoutedChildHold bank a i p z).right.rest.length≤(flatRoutedChildSource a i p).length)
+    (Blank : (flatRoutedChildHold bank a i p z).product=⟨[],[]⟩) :
+    let h := flatRoutedChildHold bank a i p z
+    let x := flatRoutedChildSource a i p
+    let y := h.right.rest
+    ∃ w ready atZero board,
+      ToomFullAmbientActivation hk H b h (()::marks) x y w ready atZero board ∧
+      ready.layout=toomChildRoleLayout a i ∧
+      ChargedSegment (toomFullAmbientTick hk H b) issued atZero []
+        (((toomAmbientChildWindowBudget k w x.length y.length+toomAmbientFirstLimbBudget k w)+
+          toomAmbientBilateralBudget k w x.length y.length)+3) ∧
+      (∀ j, (∀ i, j≠b.wire i) → atZero.bank j=issued.bank j) := by
+  intro h x y
+  have Cut : c.out.phase=.issued false := C.cutoffPhase.trans
+    (congrArg FlatCutoffBitPhase.issued (decide_eq_false (Nat.not_le_of_lt Wide)))
+  obtain ⟨w,site,first,ready,t,W,L,B,Front,_,_,_,_,K⟩ :=
+    mountedToomAmbientRoutedNonleafBilateral hk H C E Cut Right Fit
+  obtain ⟨atZero,board,A⟩ := mountedToomFullAmbientActivation hk H h (()::marks) W.frame L B Blank Wide W.hi
+  have Layout := (congrArg FlatOperandBitState.layout B.board).trans
+    (B.loop.layout.trans (L.layout.trans (W.layout.trans C.layout)))
+  exact ⟨w,ready,atZero,board,A,Layout,
+    by simpa only [List.nil_append] using ((toomFullAmbientFrontPhysical hk H Front).join B.fullPhysical).join A.gates,
+    fun j N => (A.other j N).trans (K j N)⟩
 
 end PrimeFieldTapeLedger.ReducedAddTape
