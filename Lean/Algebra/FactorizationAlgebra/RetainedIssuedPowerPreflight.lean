@@ -3,6 +3,8 @@ module
 public import FactorizationAlgebra.RetainedIssuedPowerSplit
 public import FactorizationAlgebra.RetainedPrimaryAnchoredDrive
 public import FactorizationAlgebra.RetainedElementaryNormDescent
+public import FactorizationAlgebra.RetainedSealedOrbitRead
+public import FactorizationAlgebra.RetainedPrimaryFirstOwners
 
 /-! Inspect the actual reached owner words before mounting a norm
 frame. A proper factor stops the traversal; otherwise the same
@@ -399,4 +401,112 @@ theorem anchored_power_ready (reader : PrimeFieldScalarReader (K := KK) p)
 
 end
 end Anchored
+section FirstPlateau
+
+noncomputable section
+
+open PrimaryAnchoredDrive (owners first_anchored)
+open PrimaryWindowChart (Coeff chart source tower nativeWord nativeWord_exact)
+open PrimaryReachedOwner (Next scalar scalar_base)
+open PrimaryFirstWindow (cover_irreducible zeta_primitive)
+
+variable {K₀ : Type} [Field K₀] [Finite K₀] {p n d s m : ℕ}
+variable [Fact (Nat.Prime p)] [Fact (Nat.Prime (n+1))] [Algebra (ZMod p) K₀]
+variable (A : PrimaryFirstWindow.Input p n d K₀)
+local notation "T" => tower A 2
+local notation "Q" => (n+1)
+local notation "K₂" => PrimaryFirstWindow.Coefficient A
+local notation "J" => Next T
+local notation "F" => source A 3
+local notation "G" => PrimaryFirstWindow.polynomial A
+local notation "D" => chart A 3
+local notation "φ" => denseCertificatePolynomial
+
+variable [Fintype (Next (tower A 2))] [CharP (Next (tower A 2)) p]
+local instance firstPlateauDecEq : DecidableEq J := Classical.decEq _
+
+set_option maxHeartbeats 2600000 in
+/-- On the first equal-depth transition any actual first seal supplies
+the geometry for every reached owner. The next guard either reports a
+proper native split or passes its very same captures to a solver reply.
+No issued geometry, norms or ready-branch premise is supplied here. -/
+theorem first_plateau_after_seal
+    (he : PrimaryCoefficientHandoff.depth p Q 3 = PrimaryCoefficientHandoff.depth p Q 2)
+    (f : DenseMaskRow (ZMod p) s) (hf : φ f = A.original.source) (hv : 1 < s)
+    (tp : Fin m → K₀)
+    (hprod : A.original.source.map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j)))
+    (start : Fin m) (firstPort : RetainedScalarRootPort K₂ Q)
+    (nextPort : RetainedScalarRootPort J Q) (old : Banks K₂ n s m)
+    (hFirst : MountedOwnerLoop.first
+      (PrimaryFirstOwners.callback A tp firstPort (nativeWord A 2 f) start) = some (.inr old))
+    (reader : PrimeFieldScalarReader (K := J) p) (level cap : ℕ) :
+    let c := PrimaryAnchoredDrive.ctx A 2 f tp start nextPort
+    let a := drive T reader c (Fintype.card J) old level cap
+    (∃ (i : Fin m) (x : Fresh J Q) (g h : DenseMaskRow (ZMod p) s), a = .inl (.inr (i,x,g,h)) ∧
+      ProperSplit A.original.source (φ g) (φ h)) ∨
+    (∃ (cs : Fin m → Fresh J Q) (r : SolverReply T c),
+      a = .inr (cs,some r) ∧ ∀ j, (r.1 j).2 = (cs j).1) := by
+  let c := PrimaryAnchoredDrive.ctx A 2 f tp start nextPort
+  let hA := first_anchored (PrimaryFirstOwners.callback A tp firstPort (nativeWord A 2 f) start) old hFirst
+  obtain ⟨r,hRun,hExact⟩ := PrimaryFirstOwners.first_issued A tp firstPort (nativeWord A 2 f)
+    (nativeWord_exact A 2 f hf) hv hprod start
+  have hr : r = .inr old := Option.some.inj (hRun.symm.trans hFirst)
+  subst r
+  obtain ⟨W,_,hBanks,_⟩ := hExact
+  let hMap := PrimaryWindowChart.source_step A 2
+  let own := owners A 3 tp
+  let iI : Fact (Irreducible (coverKummerPolynomial (PrimaryFirstWindow.polynomial A) Q)) :=
+    ⟨cover_irreducible A⟩
+  let : FiniteDimensional (RatFunc K₂) (CoverFunctionField (PrimaryFirstWindow.polynomial A) Q) :=
+    (AdjoinRoot.powerBasis (cover_irreducible A).ne_zero).finite
+  let iG : IsGalois (RatFunc K₂) (CoverFunctionField (PrimaryFirstWindow.polynomial A) Q) :=
+    (coverKummer_galois_degree G (Nat.succ_ne_zero n) (cover_irreducible A) _ (zeta_primitive A)).1
+  let cI := PrimaryWindowChart.coverFact A 3
+  let cD := PrimaryWindowChart.coverFiniteDim A 3
+  let cG := PrimaryWindowChart.coverGalois A 3
+  let ds := PrimaryWindowChart.separable A 3
+  let dq := PrimaryWindowChart.tame A 3
+  have each (j : Fin m) : ∃ V : SplitCoverDivisor F Q,
+      Nonempty (@PrimaryReachedDrive.Issued K₀ _ _ p n 2 T s m F d
+        cI cD cG D ds dq (old j).1 (old j).2 V own) := by
+    obtain ⟨hSel,hBank,_,_,hRead⟩ := hBanks j
+    have ht : (F).IsRoot (scalar T (old j).2.selected) := by
+      change (old j).2.selected = algebraMap K₀ (Old T) (tp j) at hSel
+      have h := (congrArg (scalar T) hSel).trans (scalar_base T (tp j))
+      exact h.symm ▸ cubicBranch_originalRoot _ (PrimaryWindowChart.labels A 3 tp hprod) j
+    obtain ⟨I,_,_,_⟩ := @SealedOrbitRead.issue_from_built K₀ _ _ p n 2 T G F d (old j).1 s m
+      iI iG cI cD cG (PrimaryFirstWindow.chart A) D (PrimaryFirstWindow.separable A) ds
+      (zeta_primitive A).neZero'.out dq he hMap (PrimaryWindowChart.deck_step A 2)
+      (old j).2 (W j) hBank hRead.orders hRead.cover hRead.deck hRead.degree hRead.pivot
+      (PrimaryWindowChart.splits A 3) ht own
+    exact ⟨_,⟨I⟩⟩
+  choose V hIs using each
+  let Is (j : Fin m) := Classical.choice (hIs j)
+  change (∃ (i : Fin m) (x : Fresh J Q) (g h : DenseMaskRow (ZMod p) s),
+      drive T reader c (Fintype.card J) old level cap = .inl (.inr (i,x,g,h)) ∧
+      ProperSplit A.original.source (φ g) (φ h)) ∨
+    (∃ (cs : Fin m → Fresh J Q) (r : SolverReply T c),
+      drive T reader c (Fintype.card J) old level cap = .inr (cs,some r) ∧
+      ∀ j, (r.1 j).2 = (cs j).1)
+  cases hg : guard T reader (nativeWord A 3 f) (Fintype.card J) old with
+  | refused j =>
+    have H := survey_trace (fun i => slot T reader (nativeWord A 3 f) (Fintype.card J) (old i))
+    change Trace _ (guard T reader (nativeWord A 3 f) (Fintype.card J) old) at H
+    rw [hg] at H
+    have impossible := H.1.symm.trans
+      (anchored_slot_issued A f hf tp hprod old hA j (V j) (Is j) reader).1
+    cases impossible
+  | split j x pair =>
+    obtain ⟨g,h⟩ := pair
+    have H := anchored_power_stop A f hf tp hprod old hA j (V j) (Is j) reader
+      start nextPort level cap x g h hg
+    exact .inl ⟨j,x,g,h,H.1,H.2.1⟩
+  | ready cs =>
+    obtain ⟨r,hr,hc⟩ := anchored_power_ready A f hf tp hprod old hA reader
+      start nextPort level cap hv cs hg V Is
+    exact .inr ⟨cs,r,hr,hc⟩
+
+end
+end FirstPlateau
+
 end PrimeFieldFactorization.RiemannRoch.IssuedPowerPreflight
