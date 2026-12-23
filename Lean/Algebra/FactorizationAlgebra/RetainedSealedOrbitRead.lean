@@ -3,6 +3,7 @@ module
 public import FactorizationAlgebra.RetainedSealedMarkedOrders
 public import FactorizationAlgebra.RetainedValuationPackets
 public import FactorizationAlgebra.RetainedIssuedLocalNorm
+public import FactorizationAlgebra.RetainedSignedOuterOrbit
 
 /-! The selected order of the retained divisor determines the Hasse
 read of the actual monic orbit word. No cofactor or target equality is
@@ -87,6 +88,67 @@ theorem read_of_orbit (f : DenseMaskRow K s) (hf : φ f = F) (t : K) (ht : F.IsR
   have hC : φ g = C (1:K)*j*(X-C t)^r := by simpa only [map_one,one_mul] using hg'
   obtain ⟨_,hNonzero,target,hRead,hTarget⟩ := readRoundedHasseTarget_exact f g F hf t 1 j r hC one_ne_zero hj
   exact ⟨j,target,hj,hR,hg',(roundedHasseTarget_central g t 1 j r hC).2,hNonzero,hRead,hTarget⟩
+
+include hs in
+omit [DecidableEq K] in
+/-- On a deck-fixed off-branch finite fibre the unramified base order
+of the literal normalized orbit target equals q times the coefficient
+of the same carried divisor. Nonzero scalar normalization does not
+change this order. -/
+theorem normalized_fixed_unramified_order (hq : ((n+1 : ℕ) : K) ≠ 0) (W : V)
+    (g target : K[X]) (hg : g ≠ 0) (c : K) (hc : c ≠ 0) (hTarget : target = C c * g)
+    (hDiv : postNormPrefix D W Q = coverPrincipalFinsupp D
+      (Units.mk0 (coverPolynomial F Q g) (basePolynomial_map_ne_zero hg)))
+    (v : {p : K[X] // Irreducible p}) (w : HeightOneSpectrum (CoverAffineIntegral F Q))
+    (hOver : w.asIdeal.LiesOver (coverPolynomialPlace v).asIdeal)
+    (hOff : ¬ v.val ∣ F)
+    (hFix : coverGaloisPlacePullback (A := K[X])
+      (coverKummerGenerator F Q D.zeta D.zeta_pow_eq_one) w = w) :
+    coverBaseOrder (some v) (algebraMap K[X] (RatFunc K) target) = ((n+1 : ℕ) : ℤ) * W (.inl w) := by
+  let : IsDedekindDomain (CoverAffineIntegral F Q) :=
+    integralClosure.isDedekindDomain K[X] (RatFunc K) L
+  let : IsFractionRing (CoverAffineIntegral F Q) L :=
+    integralClosure.isFractionRing_of_finite_extension (RatFunc K) L
+  let : Module.IsTorsionFree K[X] L := .trans_faithfulSMul K[X] (RatFunc K) L
+  let : Module.IsTorsionFree K[X] (CoverAffineIntegral F Q) := IsIntegralClosure.isTorsionFree K[X] L
+  let : w.asIdeal.LiesOver (coverPolynomialPlace v).asIdeal := hOver
+  let : Fact (Irreducible v.val) := ⟨v.property⟩
+  let w' : (affineBaseIdeal v.val).primesOver (CoverAffineIntegral F Q) :=
+    ⟨w.asIdeal,w.isPrime,hOver⟩
+  have he : w.asIdeal.ramificationIdx K[X] = 1 :=
+    affineOffBranch_ramificationIdx_one D.zeta (splitInfinity_primitive D) hq hs.squarefree hOff w'
+  let deckPlace : HeightOneSpectrum (CoverAffineIntegral F Q) →
+      HeightOneSpectrum (CoverAffineIntegral F Q) :=
+    coverGaloisPlacePullback (A := K[X]) (coverKummerGenerator F Q D.zeta D.zeta_pow_eq_one)
+  have hIter (i : ℕ) : deckPlace^[i] w = w := by
+    induction i with
+    | zero => rfl
+    | succ i ih => rw [Function.iterate_succ_apply',ih]; exact hFix
+  have hCoeff : coverAffinePrincipalCoeff F Q (coverPolynomial F Q g) w = ((n+1 : ℕ) : ℤ) * W (.inl w) := by
+    have H := congrArg (fun U : V => U (.inl w)) hDiv
+    rw [coverPrincipalFinsupp_apply,coverPrincipalCoeff,Units.val_mk0] at H
+    rw [← H,signedOuter_prefix_finite_sum D]
+    change (∑ i ∈ Finset.range Q, W (.inl (deckPlace^[i] w))) = _
+    simp [hIter]
+  let p := coverPolynomialPlace v
+  have hConst : p.valuation (RatFunc K) (algebraMap K[X] (RatFunc K) (C c)) = 1 := by
+    have hn : ¬ v.val ∣ C c :=
+      fun h => v.property.not_isUnit (isUnit_of_dvd_unit h (isUnit_C.mpr (isUnit_iff_ne_zero.mpr hc)))
+    rw [HeightOneSpectrum.valuation_of_algebraMap,coverPolynomialPlace_intValuation v _ (C_ne_zero.mpr hc),
+      multiplicity_eq_zero_of_not_dvd hn]
+    simp
+  have hScale : p.valuation (RatFunc K) (algebraMap K[X] (RatFunc K) target) =
+      p.valuation (RatFunc K) (algebraMap K[X] (RatFunc K) g) := by
+    rw [hTarget,map_mul,map_mul,hConst,one_mul]
+  have hVal := HeightOneSpectrum.valuation_liesOver L p w (algebraMap K[X] (RatFunc K) g)
+  rw [he,pow_one] at hVal
+  have hG : algebraMap K[X] (RatFunc K) target ≠ 0 :=
+    RatFunc.algebraMap_ne_zero (hTarget.symm ▸ mul_ne_zero (C_ne_zero.mpr hc) hg)
+  have h := (coverBaseOrder_valuation_eq_exp_neg v _ hG).symm.trans
+    (hScale.trans (hVal.trans (coverAffinePrincipalCoeff_value F Q _
+      (basePolynomial_map_ne_zero hg) w).symm))
+  rw [hCoeff,exp_inj] at h
+  exact neg_injective h
 
 end Order
 

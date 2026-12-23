@@ -92,7 +92,7 @@ theorem emitted_no_failure :
       MountedOwnerSeal.sealOwner F fRows (2 : k) 1 0 w data = some cell ∧
       ∃ out target, FinishedFieldHandoff.advance (RingHom.id k) (by decide : 1 < 3) cell.2 =
         some (out,0,target) ∧ native reader cover 7 3 target = none := by
-  obtain ⟨_,_,w,data,cell,_,hSeal,_,_,_,out,target,hRun,_,_,_,hTarget⟩ :=
+  obtain ⟨_,_,w,data,cell,_,hSeal,_,_,_,out,target,hRun,_,_,_,hTarget,_⟩ :=
     SealedOrbitReadF7.first_actual_orbit_read
   refine ⟨w,data,cell,hSeal,out,target,hRun,?_⟩
   have he : algebraMap k k = RingHom.id k := Subsingleton.elim _ _

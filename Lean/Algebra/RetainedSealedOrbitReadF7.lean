@@ -11,7 +11,7 @@ assertion about the F7 scheduled coefficient field. -/
 @[expose] public section
 
 open scoped Polynomial BigOperators
-open Polynomial FactorizationAlgebra.CyclicCoverMarks
+open Polynomial IsDedekindDomain FactorizationAlgebra.CyclicCoverMarks
 namespace PrimeFieldFactorization.RiemannRoch.SealedOrbitReadF7
 noncomputable section
 
@@ -50,7 +50,11 @@ theorem first_actual_orbit_read :
       ∃ out target, FinishedFieldHandoff.advance (RingHom.id k) (by decide : 1 < Q) cell.2 =
         some (out,0,target) ∧ out.ready.seed = cell.2.seed ∧
         (φ out.ready.g).rootMultiplicity 0 = 0 ∧
-        φ out.ready.g = normalize alternateNextNormPolynomial ∧ φ target = alternateNextNormPolynomial := by
+        φ out.ready.g = normalize alternateNextNormPolynomial ∧ φ target = alternateNextNormPolynomial ∧
+        ∀ (v : {p : k[X] // Irreducible p}) (p : P),
+          p.asIdeal.LiesOver (coverPolynomialPlace v).asIdeal → (¬ v.val ∣ F) →
+          coverGaloisPlacePullback (A := k[X]) (coverKummerGenerator F Q D.zeta D.zeta_pow_eq_one) p = p →
+          (Q : ℤ) ∣ coverBaseOrder (some v) (algebraMap k[X] Kb (φ target)) := by
   obtain ⟨_,_,_,_,data,cell,old,W,_,hSeal,hStep,hBank,_,_,_⟩ :=
     MountedFirstLiveF7.sourced_first_owner_live
   obtain ⟨old',_,hStep',hRoots,_,_,hR⟩ := alternateFirstIssued_exactRound
@@ -103,8 +107,15 @@ theorem first_actual_orbit_read :
   have hTarget' : φ target = alternateNextNormPolynomial := by
     rw [hTarget,hjG,hNormalized,eval_mul,eval_C,alternateNextNormPolynomial_zero,one_mul,
       div_inv_eq_mul,one_mul,mul_left_comm,← map_mul,mul_inv_cancel₀ hLead,map_one,mul_one]
-  exact ⟨old,W,_,data,cell,hStep,hSeal,hRoots,hSel,hr,out,target,
-    (by simpa only [hr] using hRun), (by simpa only [mapState_id] using hSeed), hMult,hgNorm,hTarget'⟩
+  refine ⟨old,W,_,data,cell,hStep,hSeal,hRoots,hSel,hr,out,target,
+    (by simpa only [hr] using hRun), (by simpa only [mapState_id] using hSeed), hMult,hgNorm,hTarget',?_⟩
+  intro v p hOver hOff hFix
+  have hj0 : j.eval 0 ≠ 0 := by simpa only [ho] using hj
+  have hScale : φ target = C (1 / j.eval 0) * φ out.ready.g := by
+    rw [hG]
+    exact hTarget
+  exact ⟨W (.inl p), SealedOrbitRead.normalized_fixed_unramified_order D hsep h3 W
+    (φ out.ready.g) (φ target) hg.ne_zero _ (div_ne_zero one_ne_zero hj0) hScale hDiv v p hOver hOff hFix⟩
 
 end
 end PrimeFieldFactorization.RiemannRoch.SealedOrbitReadF7
