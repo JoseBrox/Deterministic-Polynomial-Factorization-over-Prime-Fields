@@ -428,3 +428,4 @@ public import FactorizationAlgebra.RetainedPrimaryFirstWindow
 public import FactorizationAlgebra.RetainedPrimaryFirstOwners
 public import FactorizationAlgebra.RetainedPrimaryCoefficientHandoff
 public import FactorizationAlgebra.RetainedPrimaryReachedOwner
+public import FactorizationAlgebra.RetainedPrimaryReachedFrame

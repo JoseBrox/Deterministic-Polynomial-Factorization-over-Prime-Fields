@@ -91,6 +91,53 @@ theorem scalarAuth (t : K) (ht : F.IsRoot t) (tp : Fin m → K) (hmarks : ∀ i,
       exact nextReachedOffmark_dense D hs hq t (tp i) ht (hmarks i) hi U E h hE had target hTarget
   exact ⟨fun i => (H i).1,fun i => (H i).2.1,fun i => (H i).2.2⟩
 
+include hq in
+set_option maxHeartbeats 1500000 in
+/-- Mount the exact reached tuple once its same norm promise, scalar
+authentication and admitted root table are available. No prior
+history or second grade traversal is needed here. -/
+theorem mountReached_of_promise_cols (port : RetainedScalarRootPort K Q)
+    (f : DenseMaskRow K s) (hf : φ f = F) (hv : 1 < s)
+    (t : K) (tp : Fin m → K) (hprod : F = ∏ j, (X-C (tp j)))
+    (hp : (n+1).Prime) (ho : Odd Q) (W : V)
+    (out : DenseOrbitAllGrades.Output K Q u v) (hSel : out.ready.selected = t)
+    (hInf : ∀ j : J, W (.inr j) = out.ready.inf)
+    (hRows : DenseReducedGrades.Semantics D hs W out.rows)
+    (r : ℕ) (target : DenseMaskRow K v)
+    (hAuth : RoundedBranchScalarsAuth F (algebraMap A Kb (φ target)) target t tp r)
+    (hPromise : ∃ (E₀ : V) (a : Lˣ), W = divisor a + (E₀ - deck E₀) ∧
+      Algebra.norm Kb (a : L) = algebraMap A Kb (φ target))
+    (xs : Vector K m) (hXs : runRoundedBranchRootTable port target t tp = some xs) :
+    ∃ (input : DenseReducedN4Leading.Input K Q m s) (row : PostFirstNormRows D hs tp W),
+      mountReached port f D.zeta d D.alpha tp out r target = some input ∧
+      runRoundedBranchRootTable port target t tp = some input.finite.roots ∧
+      row.target = algebraMap A Kb (φ target) ∧
+      input.finite.rows = out.rows ∧ input.finite.stages = out.stages ∧
+      (∀ j, (row.source j).w = roundedBranchWeight t (tp j) r ∧
+        (row.source j).residueRoot = input.finite.roots[j.val]) ∧
+      (∀ i : Ix, row.width i = (input.finite.rows i.2 i.1).2) ∧
+      (∀ sb i : Ix, φ (input.finite.finite sb i) = postFirstN4FiniteFrame D hs tp hp row sb i) ∧
+      input.leading = postFirstN4LeadingFrame D hs tp row ∧
+      (∀ i : Ix, normCRT_reducedCols D W hs row.basis i =
+        denseMarkedBranchValue (F := F) (out.rows i.2 i.1).1) := by
+  obtain ⟨frame,row,hFrame,hRoots,hEqRows,hStages,hG,hSrc,hCol,hFinite,_⟩ :=
+    DenseReducedN4Frame.fromPackets_exact D hs hq W out.rows hRows port f hf hv target t tp r out.stages
+      hprod hp ho (algebraMap A Kb (φ target)) hAuth hPromise xs hXs
+  have hWidth' (i : Ix) : row.width i = (out.rows i.2 i.1).2 := (hCol i).2.trans (by rw [hEqRows])
+  have hValue (i : Ix) : normCRT_reducedCols D W hs row.basis i =
+      denseMarkedBranchValue (F := F) (out.rows i.2 i.1).1 := (hCol i).1.trans (by rw [hEqRows])
+  have hInf' (j : J) : W (.inr j) = -(-out.ready.inf) := by simpa only [neg_neg] using hInf j
+  have hRowTarget : row.target = algebraMap A Kb (φ target) := hG
+  have hLead := DenseReducedN4Leading.prepare_exact D hs hq f hf target W (-out.ready.inf) hInf'
+    out.rows hRows tp row hRowTarget hValue hWidth'
+  let input : DenseReducedN4Leading.Input K Q m s := ⟨frame,postFirstN4LeadingFrame D hs tp row⟩
+  refine ⟨input,row,?_,hXs.trans (congrArg some hRoots.symm),hRowTarget,hEqRows,hStages,?_,
+    fun i => (hCol i).2,hFinite,rfl,hValue⟩
+  · simp [mountReached,hSel,hFrame,DenseReducedN4Leading.mount,hEqRows,hLead,input]
+  · intro j
+    rw [show input.finite.roots = xs from hRoots]
+    exact hSrc j
+
 variable [Fintype K]
 
 set_option maxHeartbeats 1500000 in
@@ -133,23 +180,10 @@ theorem mountReached_of_norm_cols (port : RetainedScalarRootPort K Q)
   obtain ⟨xs,hXs⟩ := Option.ne_none_iff_exists'.mp hNot
   have hAuth := scalarAuth D hs hq t ht tp hmarks U E h hE had r hr target hTarget
   have hPromise := nextReachedNormPromise_of_norm D hs hq hsp t ht U h E hE had a haG
-  obtain ⟨frame,row,hFrame,hRoots,hEqRows,hStages,hG,hSrc,hCol,hFinite,_⟩ :=
-    DenseReducedN4Frame.fromPackets_exact D hs hq W out.rows hRows port f hf hv target t tp r out.stages
-      hprod hp ho G hAuth hPromise xs hXs
-  have hWidth' (i : Ix) : row.width i = (out.rows i.2 i.1).2 := (hCol i).2.trans (by rw [hEqRows])
-  have hValue (i : Ix) : normCRT_reducedCols D W hs row.basis i =
-      denseMarkedBranchValue (F := F) (out.rows i.2 i.1).1 := (hCol i).1.trans (by rw [hEqRows])
-  have hInf' (j : J) : W (.inr j) = -(-out.ready.inf) := by simpa only [neg_neg] using hInf j
-  have hRowTarget : row.target = algebraMap A Kb (φ target) := hG.trans hTarget.symm
-  have hLead := DenseReducedN4Leading.prepare_exact D hs hq f hf target W (-out.ready.inf) hInf'
-    out.rows hRows tp row hRowTarget hValue hWidth'
-  let input : DenseReducedN4Leading.Input K Q m s := ⟨frame,postFirstN4LeadingFrame D hs tp row⟩
-  refine ⟨input,row,?_,hXs.trans (congrArg some hRoots.symm),hRowTarget,hEqRows,hStages,?_,
-    fun i => (hCol i).2,hFinite,rfl,hValue⟩
-  · simp [mountReached,hSel,hFrame,DenseReducedN4Leading.mount,hEqRows,hLead,input]
-  · intro j
-    rw [show input.finite.roots = xs from hRoots]
-    exact hSrc j
+  dsimp only at hPromise
+  rw [← hTarget] at hAuth hPromise
+  exact mountReached_of_promise_cols D hs hq port f hf hv t tp hprod hp ho W out hSel hInf hRows
+    r target hAuth hPromise xs hXs
 
 /-- Compatibility projection of the mounted row, omitting exact column values. -/
 theorem mountReached_of_norm (port : RetainedScalarRootPort K Q)

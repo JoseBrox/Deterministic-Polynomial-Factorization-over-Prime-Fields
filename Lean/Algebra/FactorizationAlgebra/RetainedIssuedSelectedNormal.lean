@@ -191,12 +191,8 @@ theorem advance_selected_unit (e : K →+* K') (hn : 1 < Q) (p : Finished K Q u 
 
 omit [DecidableEq K'] in
 private theorem regularLaurentOrder (t : K') (G : B) (hd : G.denom.eval t ≠ 0)
-    (hv : G.num.eval t / G.denom.eval t = 1) :
+    (hn : G.num.eval t ≠ 0) :
     (branchRatFuncMap t G).order = 0 := by
-  have hn : G.num.eval t ≠ 0 := by
-    intro hz
-    rw [hz,zero_div] at hv
-    exact zero_ne_one hv
   have hd' : branchPolynomialMap t G.denom ≠ 0 :=
     (map_ne_zero_iff _ (branchPolynomialMap_injective t)).mpr (G.denom_ne_zero)
   have hn' : branchPolynomialMap t G.num ≠ 0 :=
@@ -210,6 +206,38 @@ private theorem regularLaurentOrder (t : K') (G : B) (hd : G.denom.eval t ≠ 0)
       rw [div_eq_mul_inv,map_mul,map_inv₀,branchRatFuncMap_poly,branchRatFuncMap_poly]
     _ = 0 := by
       rw [HahnSeries.order_mul hn' (inv_ne_zero hd'),← hi,polynomialOrder_of_value t G.num hn,add_zero]
+
+omit [DecidableEq K'] in
+include D in
+/-- If the norm is regular and nonzero at an actual marked place,
+the very same global element is a local unit. The residue identity
+uses that norm's true specialization, not necessarily one. -/
+theorem regular_norm_witness_unit (prime : (n+1).Prime) (t : K') (ht : F.IsRoot t)
+    (x : L) (hx : x ≠ 0) (G : B) (hn : Algebra.norm B x = G)
+    (hden : G.denom.eval t ≠ 0) (hnum : G.num.eval t ≠ 0) :
+    stripMarkValuation F Q hs t ht x = 1 ∧
+    ∃ (v : (BranchRing F Q t (branchRootProof F Q t ht))ˣ),
+      x = branchFieldMap F Q t (branchRootProof F Q t ht) v ∧
+      localResidue (branchEval F Q t (branchRootProof F Q t ht))
+        (v : BranchRing F Q t _) ^ Q = G.num.eval t / G.denom.eval t := by
+  let _ : Fact (Irreducible (branchLocalEquation F Q t)) := ⟨branchLocal_irreducible F prime t hs ht⟩
+  have hO := markedGluing_order_map hs t ht D (Units.mk0 x hx)
+  change ord x (markedAffineCenter hs t ht) =
+    (Algebra.norm (LaurentSeries K') (branchCoverMap F Q t x)).order at hO
+  rw [markedGluing_norm_map F n t D.zeta (splitInfinity_primitive D),hn,
+    regularLaurentOrder t G hden hnum] at hO
+  have hval : stripMarkValuation F Q hs t ht x = 1 := by
+    let _ : IsDedekindDomain A := integralClosure.isDedekindDomain K'[X] B L
+    let _ : IsFractionRing A L := integralClosure.isFractionRing_of_finite_extension B L
+    rw [← branchGlobalValuation_eq_strip F Q hs t ht]
+    change (markedAffineCenter (q := Q) hs t ht).valuation L x = 1
+    have Hv := coverAffinePrincipalCoeff_value F Q x hx (markedAffineCenter hs t ht)
+    rw [hO] at Hv
+    simpa using Hv.symm
+  obtain ⟨v,hv,_⟩ := branchValue_of_valuation_one F Q t (branchRootProof F Q t ht) ht
+    (stripRootDerivative F hs t ht) x hx hval
+  exact ⟨hval,v,hv,firstMark_regularNorm_residue D.zeta (splitInfinity_primitive D) t ht
+    x G hn hden v hv⟩
 
 omit [DecidableEq K'] in
 include D in
@@ -240,24 +268,11 @@ theorem selected_norm_witness_unit (prime : (n+1).Prime) (ho : Odd Q) (t : K') (
     rw [div_eq_mul_inv,map_mul,Algebra.norm_inv,Algebra.norm_zpow,ha,hnY]
     unfold G branchNormUnitPart
     rw [div_eq_mul_inv]
-  let _ : Fact (Irreducible (branchLocalEquation F Q t)) := ⟨branchLocal_irreducible F prime t hs ht⟩
-  have hO := markedGluing_order_map hs t ht D (Units.mk0 x hx)
-  change ord x (markedAffineCenter hs t ht) =
-    (Algebra.norm (LaurentSeries K') (branchCoverMap F Q t x)).order at hO
-  rw [markedGluing_norm_map F n t D.zeta (splitInfinity_primitive D),hn,
-    regularLaurentOrder t G hReg.1 hReg.2] at hO
-  have hval : stripMarkValuation F Q hs t ht x = 1 := by
-    let _ : IsDedekindDomain A := integralClosure.isDedekindDomain K'[X] B L
-    let _ : IsFractionRing A L := integralClosure.isFractionRing_of_finite_extension B L
-    rw [← branchGlobalValuation_eq_strip F Q hs t ht]
-    change (markedAffineCenter (q := Q) hs t ht).valuation L x = 1
-    have Hv := coverAffinePrincipalCoeff_value F Q x hx (markedAffineCenter hs t ht)
-    rw [hO] at Hv
-    simpa using Hv.symm
-  obtain ⟨v,hv,_⟩ := branchValue_of_valuation_one F Q t (branchRootProof F Q t ht) ht
-    (stripRootDerivative F hs t ht) x hx hval
-  exact ⟨hval,v,hv,(firstMark_regularNorm_residue D.zeta (splitInfinity_primitive D) t ht
-    x G hn hReg.1 v hv).trans hReg.2⟩
+  have hnum : G.num.eval t ≠ 0 := by
+    intro hz
+    exact zero_ne_one ((by rw [hz,zero_div] : G.num.eval t / G.denom.eval t = 0).symm.trans hReg.2)
+  obtain ⟨hval,v,hv,hres⟩ := regular_norm_witness_unit D hs prime t ht x hx G hn hReg.1 hnum
+  exact ⟨hval,v,hv,hres.trans hReg.2⟩
 
 end
 end PrimeFieldFactorization.RiemannRoch.FinishedFieldHandoff

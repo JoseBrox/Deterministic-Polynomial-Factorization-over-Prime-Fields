@@ -111,6 +111,31 @@ private theorem reachedConstant_div (c : Kˣ) :
   change Fintype.card Kˣ • Multiplicative.toAdd (f c) = 0 at hz
   exact (smul_eq_zero.mp hz).resolve_left Fintype.card_ne_zero
 
+omit [DecidableEq K] in
+/-- The issued polynomial orbit word only needs rescaling by its
+literal nonzero normalization. Such scaling does not change its
+principal divisor; the norm witness yields the same reached promise. -/
+theorem reachedNormPromise_of_scaled_norm (W : V) (P : K[X]) (c : K)
+    (b : Lˣ) (hb : (b : L) = algebraMap B L (algebraMap K[X] B P))
+    (hOrbit : postNormPrefix D W q = divisor b) (a : Lˣ)
+    (ha : Algebra.norm B (a : L) = algebraMap K[X] B (C c * P)) :
+    ∃ (E₀ : V) (u : Lˣ), W = divisor u + (E₀ - deck E₀) ∧
+      Algebra.norm B (u : L) = algebraMap K[X] B (C c * P) := by
+  have hc : c ≠ 0 := by
+    intro hz
+    exact (Algebra.norm_ne_zero_iff.mpr a.ne_zero) (by rw [ha,hz,C_0,zero_mul,map_zero])
+  let u := reachedConstant (F := F) (n := n) (Units.mk0 c hc)
+  let bg := u*b
+  have hbg : (bg : L) = algebraMap B L (algebraMap K[X] B (C c * P)) := by
+    change (u : L) * (b : L) = _
+    rw [hb,map_mul,map_mul]
+    rfl
+  have hdg : divisor bg = divisor b := by
+    have H := congrArg Multiplicative.toAdd ((coverPrincipalFinsuppHom D).map_mul u b)
+    change divisor (u*b) = divisor u + divisor b at H
+    rw [H,reachedConstant_div D,zero_add]
+  exact reachedNormPromise_of_norm D W _ bg (hOrbit.trans hdg.symm) hbg a ha
+
 /-- After an actual rounded step, the next old-style N0 promise requires
 only a norm witness for the target read from the reached dividend. In
 particular, no second adapted-divisor search or witness is required. -/
