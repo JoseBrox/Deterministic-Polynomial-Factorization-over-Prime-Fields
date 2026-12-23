@@ -1,4 +1,5 @@
 import CSLibReciprocalAdapterF7
+import CSLibReciprocalDrainF7
 
 #print axioms Turing.MultiTapeTM.hennieStearns_recorded_prefix
 #print axioms Turing.MultiTapeTM.hennieStearns_spec
@@ -11,3 +12,12 @@ import CSLibReciprocalAdapterF7
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.recordedBit_eq
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.recorded_ready
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.actual_f7_recorded_reciprocal
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.drainRow
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.drainRewind
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.drainTrace_steps
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDrain
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.rightWriteEnvelope
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.drainExtent_le
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.actual_f7_mounted_drain
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.actual_short_implicit_zero_drain

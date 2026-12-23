@@ -19,11 +19,18 @@ old first-halt run and its extra ready tick within the imported
 `(80*n+2)*(t+2)*(log₂(t+2)+1)` bound. The F7 theorem starts from the same
 source configuration as the existing authenticated 181-bit serial
 load/compute/serialize proof, and observes its exact 19-bit serial result
-on the encoded track. This neither physically builds the initial
-balanced zones from an ordinary two-tape input nor drains the final
-encoded output track to a separate literal word on either tape.
-Those boot/drain charges, ordinary two-tape end-to-end execution,
-and the factoring tariff are not proved here.
+on the encoded track. The separate `CSLibReciprocalDrain.lean` proves
+the paid physical extraction from that live ready boundary onto the
+same B tape, leaving the full encoded A tape unchanged. The scan
+distinguishes vacant slots from recorded false and can emit the
+one or two implicit final zeros, then rewinds B and clears its
+original home mark. Its bound is `zs J + outputLength + 5`.
+An additional unit-head lemma bounds the final extent by the maximum
+of the preloaded extent and simulator time plus one. The F7 proof
+keeps the original source and simulation witnesses; the separate
+nine-tick control actually emits two defaults after a lone stored
+true tag. Physical boot and a unified ordinary-input two-total-tape
+machine are still separate, as is the factoring tariff.
 
 ## Independent check
 
@@ -43,13 +50,17 @@ in that independent compatible checkout. Keep its artifacts and those of
 CSLib on the import path along with the exact current project artifacts
 for `FactorizationAlgebra.MountedToomFixedSchedule` and
 `MountedReciprocalBatchTrialSmoke`. In an isolated output directory with
-these three Lean sources, prepend the directory to `LEAN_PATH`, then run:
+these Lean sources, prepend the directory to `LEAN_PATH`, then run:
 
 ```sh
 lean -DwarningAsError=true -o CSLibReciprocalAdapter.olean CSLibReciprocalAdapter.lean
 lean -DwarningAsError=true -o CSLibReciprocalAdapterF7.olean CSLibReciprocalAdapterF7.lean
+lean -DwarningAsError=true -o CSLibReciprocalDrain.olean CSLibReciprocalDrain.lean
+lean -DwarningAsError=true -o CSLibReciprocalDrainF7.olean CSLibReciprocalDrainF7.lean
 lean -DwarningAsError=true ScopedAudit.lean
 leanchecker CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Correct
 leanchecker CSLibReciprocalAdapter
 leanchecker CSLibReciprocalAdapterF7
+leanchecker CSLibReciprocalDrain
+leanchecker CSLibReciprocalDrainF7
 ```
