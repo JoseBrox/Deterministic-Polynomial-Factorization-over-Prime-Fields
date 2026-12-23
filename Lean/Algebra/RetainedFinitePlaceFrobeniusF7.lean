@@ -2,6 +2,7 @@ module
 
 public import FactorizationAlgebra.RetainedFinitePlaceFrobenius
 public import FactorizationAlgebra.RetainedUnramifiedCoboundaryOrbit
+public import FactorizationAlgebra.RetainedConstantPrimeComap
 public import FactorizationAlgebra.AffineUnramifiedFiber
 public import RetainedCoefficientFrobeniusF7
 public import Mathlib.RingTheory.Finiteness.Cardinality
@@ -273,6 +274,46 @@ theorem actual_rotating_orbit_order :
     _ = 2 := by
       rw [Finset.sum_const,Finset.card_univ,hcard]
       norm_num
+
+local notation "Lk" => CoverFunctionField radicand 2
+local instance oldInertCoverIrreducible : Fact (Irreducible (coverKummerPolynomial radicand 2)) := ⟨by
+  apply cover_kummer_irreducible radicand (by decide) (1:k)
+  · simp [radicand]
+  · have H : radicand.derivative.eval (1:k) = (2:k) := by norm_num [radicand,derivative_pow]
+    rw [H]
+    decide⟩
+
+private theorem old_zeta_primitive : IsPrimitiveRoot (-1:k) 2 := by
+  exact IsPrimitiveRoot.iff_orderOf.mpr (orderOf_eq_prime (by decide) (by decide))
+
+local instance oldInertCoverGalois : IsGalois (RatFunc k) Lk :=
+  (coverKummer_galois_degree radicand (by decide : 2 ≠ 0) Fact.out _ old_zeta_primitive).1
+
+/-- Contract the same rotating upper point (2,u) of the actual F₄₉
+chart. Its old point over X−2 is inert of residue degree two. -/
+theorem actual_old_inert_comap :
+    ∃ p : HeightOneSpectrum (CoverAffineIntegral radicand 2),
+      p.asIdeal.LiesOver (affineBaseIdeal ((X-C 2) : k[X])) ∧
+        p.asIdeal.inertiaDeg k[X] = 2 := by
+  have hsep : radicand.Separable := by
+    exact separable_X_pow_sub_C (n := 2) (1:k) (by decide) one_ne_zero
+  let g : k[X] := X-C 2
+  let _ : Fact (Irreducible g) := ⟨irreducible_X_sub_C _⟩
+  have hg : ¬ g ∣ radicand := by
+    change ¬ X-C (2:k) ∣ radicand
+    rw [dvd_iff_isRoot,IsRoot,radicand_at_two]
+    decide
+  have hmap : g.map (algebraMap k K49) = g₂ := by
+    change ((X-C (2:k)) : k[X]).map (algebraMap k K49) = _
+    rw [Polynomial.map_sub,map_X,map_C]
+    rfl
+  have hdiv : g₂ ∣ g.map (algebraMap k K49) := hmap.symm ▸ dvd_rfl
+  have hη : algebraMap k K49 (-1:k) = (-1:K49) := by rw [map_neg,map_one]
+  obtain ⟨p,_,hp,hi⟩ := ConstantPrimeComap.inert_comap_of_nonidentity_rotation
+    (F := radicand) (q := 2) (-1:k) old_zeta_primitive (by decide) hsep
+    g g₂ hg (by decide) hdiv w w_over 1 1 (by decide) (by decide) (by
+      simpa only [Function.iterate_one,pow_one,hη] using actual_rotating_orbit_order.1)
+  exact ⟨p,hp,hi⟩
 
 end
 end PrimeFieldFactorization.RiemannRoch.FinitePlaceFrobeniusF7
