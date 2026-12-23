@@ -693,4 +693,1105 @@ theorem actual_w7_p7_resident_seed :
   · intro b
     exact (Q _ (seedFixtureParkPort seedFixtureDivisor b (by decide) (by decide))).trans (At seedFixtureDivisor b)
 
+
+private def seedPrepPrivate (m n : Lean.Name) : Lean.Name :=
+  (Lean.Name.num (`_private ++ m) 0) ++ n
+
+local macro "seed_origin " m:ident x:ident : term =>
+  pure ⟨Lean.mkIdent (seedPrepPrivate m.getId x.getId)⟩
+
+private abbrev seedDividerColumn :=
+  seed_origin CSLibReciprocalSeedDivider PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.columnBits
+
+private abbrev seedDividerWorkColumn :=
+  seed_origin CSLibReciprocalSeedDivider PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.workColumn
+
+/-- The two start-preparation scans have the same head motions.
+The only difference is the fixed column alphabet and where its first
+cursor is after the simultaneous rewind. -/
+structure SeedPrepAlphabet (m : Nat) where
+  start : Fin m → Bool
+  digit : Bool → Fin m → Bool
+  stop : Fin m → Bool
+  afterStart : Bool
+
+private def prepNumber (m : Nat) : Fin (2+m) ≃ Bool ⊕ Fin m :=
+  finSumFinEquiv.symm.trans (Equiv.sumCongr finTwoEquiv (Equiv.refl _))
+
+private def prepBank {m : Nat} (s : Bool → Tape Bool) (d : Fin m → Tape Bool) :
+    Fin (2+m) → Tape Bool :=
+  fun i => Sum.elim s d (prepNumber m i)
+
+private def prepRow {m : Nat} (h : Fin (2+m) → Bool) (s d : Option Dir)
+    (w : Option (Fin m → Bool)) : Fin (2+m) → Bool × Option Dir := fun i =>
+  match prepNumber m i with
+  | .inl _ => (h i,s)
+  | .inr j => (w.elim (h i) (fun f => f j),d)
+
+/-- Scan an occupied input and return both cursors. No packed bit word
+or width counter is read by the finite controller. -/
+def seedPrepScan {m : Nat} (F : SeedPrepAlphabet m) : FixedBitMultitape (Fin 4) (2+m) where
+  controlFinite := inferInstance
+  transition q h :=
+    let x := fun b => h ((prepNumber m).symm (.inl b))
+    if q=0 then some (1,prepRow h none (some .right) (some F.start))
+    else if q=1 then
+      if x false then some (1,prepRow h (some .right) (some .right) (some (F.digit (x true))))
+      else some (2,prepRow h (some .left) (some .left) (some F.stop))
+    else if q=2 then
+      if x false then some (2,prepRow h (some .left) (some .left) none)
+      else some (3,prepRow h (some .right) (if F.afterStart then some .right else none) none)
+    else none
+
+private theorem prepGetLeft {m : Nat} (s : Bool → Tape Bool) (d : Fin m → Tape Bool) (b : Bool) :
+    prepBank s d ((prepNumber m).symm (.inl b))=s b := by
+  simp only [prepBank,Equiv.apply_symm_apply,Sum.elim_inl]
+
+private theorem prepLocalStep {m : Nat} (F : SeedPrepAlphabet m)
+    (q q' : Fin 4) (s : Bool → Tape Bool) (d : Fin m → Tape Bool)
+    (a b : Option Dir) (w : Option (Fin m → Bool))
+    (E : (seedPrepScan F).transition q (fun i => (prepBank s d i).head) =
+      some (q',prepRow (fun i => (prepBank s d i).head) a b w)) :
+    (seedPrepScan F).step (q,prepBank s d) =
+      some (q',prepBank (fun i => seedMove a (s i))
+        (fun i => seedMove b (match w with | none => d i | some c => (d i).write (c i)))) := by
+  simp only [FixedBitMultitape.step,E,Option.map_some,Option.some.injEq,Prod.mk.injEq,true_and]
+  funext i
+  generalize K : prepNumber m i = z
+  have H := (prepNumber m).symm_apply_eq.mpr K.symm
+  rw [←H]
+  cases z with
+  | inl v =>
+      cases a <;> simp only [prepRow,prepBank,Equiv.apply_symm_apply,Sum.elim_inl,
+        Tape.write_self,seedMove]
+  | inr j =>
+      cases w <;> cases b <;> simp only [prepRow,prepBank,Equiv.apply_symm_apply,Sum.elim_inr,
+        Tape.write_self,seedMove,Option.elim_none,Option.elim_some]
+
+private theorem prepPutRight (L : List Bool) (x : Bool) :
+    ((Tape.mk₂ L []).write x).move .right = Tape.mk₂ (x::L) [] := rfl
+
+private theorem prepPutHere (L : List Bool) (x : Bool) :
+    (Tape.mk₂ L []).write x = Tape.mk₂ L [x] := rfl
+
+private theorem prepMoveLeft (L R : List Bool) (x : Bool) :
+    (Tape.mk₂ (x::L) R).move .left = Tape.mk₂ L (x::R) := by
+  simp only [Tape.mk₂,Tape.move_left_mk',ListBlank.tail_mk,ListBlank.head_mk,
+    List.tail_cons,List.headI_cons,ListBlank.cons_mk]
+
+private theorem prepMoveRight (L R : List Bool) (x : Bool) :
+    (Tape.mk₂ L (x::R)).move .right = Tape.mk₂ (x::L) R := by
+  rw [←prepMoveLeft L R x,Tape.move_left_right]
+
+private def prepCopyCfg {m : Nat} (F : SeedPrepAlphabet m) (l r : List Bool) :
+    FixedBitMultitape.Config (Fin 4) (2+m) :=
+  (1,prepBank (seedPlace ⟨l,r⟩) (fun i => Tape.mk₂ (l.map (fun x => F.digit x i)++[F.start i]) []))
+
+private def prepBackCfg {m : Nat} (F : SeedPrepAlphabet m) (l r : List Bool) :
+    FixedBitMultitape.Config (Fin 4) (2+m) :=
+  (2,prepBank (fun b => (seedPlace ⟨l,r⟩ b).move .left)
+    (fun i => (Tape.mk₂ (l.map (fun x => F.digit x i)++[F.start i])
+      (r.map (fun x => F.digit x i)++[F.stop i])).move .left))
+
+private def prepReadyCfg {m : Nat} (F : SeedPrepAlphabet m) (r : List Bool) :
+    FixedBitMultitape.Config (Fin 4) (2+m) :=
+  (3,prepBank (seedPlace ⟨[],r⟩) (fun i =>
+    if F.afterStart then Tape.mk₂ [F.start i] (r.map (fun x => F.digit x i)++[F.stop i])
+    else Tape.mk₂ [] (F.start i::(r.map (fun x => F.digit x i)++[F.stop i]))))
+
+private theorem prepCopyDigit {m : Nat} (F : SeedPrepAlphabet m) (l r : List Bool) (x : Bool) :
+    (seedPrepScan F).step (prepCopyCfg F l (x::r))=some (prepCopyCfg F (x::l) r) := by
+  unfold prepCopyCfg
+  refine Eq.trans (prepLocalStep F 1 1 _ _ (some .right) (some .right) (some (F.digit x)) ?_) ?_
+  · simp only [seedPrepScan,prepGetLeft]
+    rfl
+  · simp only [seedMove,seedRight,prepPutRight,List.map_cons,List.cons_append]
+
+private theorem prepCopyEnd {m : Nat} (F : SeedPrepAlphabet m) (l : List Bool) :
+    (seedPrepScan F).step (prepCopyCfg F l [])=some (prepBackCfg F l []) := by
+  unfold prepCopyCfg prepBackCfg
+  refine Eq.trans (prepLocalStep F 1 2 _ _ (some .left) (some .left) (some F.stop) ?_) ?_
+  · simp only [seedPrepScan,prepGetLeft]
+    rfl
+  · simp only [seedMove,prepPutHere,List.map_nil,List.nil_append]
+
+private theorem prepBackDigit {m : Nat} (F : SeedPrepAlphabet m) (l r : List Bool) (x : Bool) :
+    (seedPrepScan F).step (prepBackCfg F (x::l) r)=some (prepBackCfg F l (x::r)) := by
+  simp only [prepBackCfg,seedLeft,List.map_cons,List.cons_append,prepMoveLeft]
+  refine Eq.trans (prepLocalStep F 2 2 _ _ (some .left) (some .left) none ?_) rfl
+  simp only [seedPrepScan,prepGetLeft]
+  rfl
+
+private theorem prepProbe (r : List Bool) (b : Bool) :
+    ((seedPlace ⟨[],r⟩ b).move .left).head=false := rfl
+
+private theorem prepBackEnd {m : Nat} (F : SeedPrepAlphabet m) (r : List Bool) :
+    (seedPrepScan F).step (prepBackCfg F [] r)=some (prepReadyCfg F r) := by
+  unfold prepBackCfg prepReadyCfg
+  refine Eq.trans (prepLocalStep F 2 3 _ _ (some .right)
+    (if F.afterStart then some .right else none) none ?_) ?_
+  · simp only [seedPrepScan,prepGetLeft,prepProbe]
+    rfl
+  · simp only [seedMove,Tape.move_left_right,List.map_nil,List.nil_append,prepMoveLeft]
+    cases F.afterStart <;> simp only [Bool.false_eq_true,ite_true,ite_false,prepMoveRight]
+
+private theorem prepStepIntro {m : Nat} (F : SeedPrepAlphabet m)
+    {s u t : FixedBitMultitape.Config (Fin 4) (2+m)} {n : Nat}
+    (S : (seedPrepScan F).step s=some u)
+    (R : (seedPrepScan F).runToHalt n u=some (n,t)) :
+    (seedPrepScan F).runToHalt (n+1) s=some (n+1,t) := by
+  simp only [FixedBitMultitape.runToHalt,S,R,Option.map_some]
+
+private theorem prepBackExact {m : Nat} (F : SeedPrepAlphabet m) (l r : List Bool) :
+    (seedPrepScan F).runToHalt (l.length+1) (prepBackCfg F l r) =
+      some (l.length+1,prepReadyCfg F (l.reverse++r)) := by
+  induction l generalizing r with
+  | nil => rw [FixedBitMultitape.runToHalt,prepBackEnd]; rfl
+  | cons x l IH =>
+      have E := prepStepIntro F (prepBackDigit F l r x) (IH (x::r))
+      simpa only [List.length_cons,List.reverse_cons,List.append_assoc,List.singleton_append] using E
+
+private theorem prepCopyExact {m : Nat} (F : SeedPrepAlphabet m) (l r : List Bool) :
+    (seedPrepScan F).runToHalt (r.length+(r.length+l.length)+2) (prepCopyCfg F l r) =
+      some (r.length+(r.length+l.length)+2,prepReadyCfg F (l.reverse++r)) := by
+  induction r generalizing l with
+  | nil =>
+      have E := prepStepIntro F (prepCopyEnd F l) (prepBackExact F l [])
+      simpa only [List.length_nil,Nat.zero_add,List.append_nil,Nat.add_assoc] using E
+  | cons x r IH =>
+      have E := prepStepIntro F (prepCopyDigit F l r x) (IH (x::l))
+      have K : (x::r).length+((x::r).length+l.length)+2 =
+          r.length+(r.length+(x::l).length)+2+1 := by simp only [List.length_cons]; omega
+      simpa only [K,List.reverse_cons,List.append_assoc,List.singleton_append] using E
+
+/-- Two passes, including physical marked-input rewind and all three
+fences. Every occupied zero is copied as a real column. -/
+theorem seedPrepScan_exact {m : Nat} (F : SeedPrepAlphabet m) (bits : List Bool) :
+    (seedPrepScan F).runToHalt (2*bits.length+3)
+      (0,prepBank (seedPlace ⟨[],bits⟩) (fun _ => Tape.mk₂ [] [])) =
+      some (2*bits.length+3,prepReadyCfg F bits) := by
+  have S : (seedPrepScan F).step (0,prepBank (seedPlace ⟨[],bits⟩) (fun _ => Tape.mk₂ [] [])) =
+      some (prepCopyCfg F [] bits) := prepLocalStep F 0 1 _ _ none (some .right) (some F.start) rfl
+  have E := prepStepIntro F S (prepCopyExact F [] bits)
+  have K : 2*bits.length+3=bits.length+(bits.length+([] : List Bool).length)+2+1 := by
+    simp only [List.length_nil]; omega
+  simpa only [K,List.reverse_nil,List.nil_append] using E
+
+private def prepSource {m : Nat} (b : Bool) : Fin (2+m) :=
+  (prepNumber m).symm (.inl b)
+
+private def prepDestination {m : Nat} (i : Fin m) : Fin (2+m) :=
+  (prepNumber m).symm (.inr i)
+
+private def prepWord {m : Nat} (F : SeedPrepAlphabet m) (bits : List Bool) (i : Fin m) : Tape Bool :=
+  if F.afterStart then Tape.mk₂ [F.start i] (bits.map (fun x => F.digit x i)++[F.stop i])
+  else Tape.mk₂ [] (F.start i::(bits.map (fun x => F.digit x i)++[F.stop i]))
+
+private theorem mountedSeedPrepScan {m N : Nat} (F : SeedPrepAlphabet m)
+    (E : ResidentTapeLanes (2+m) N) (bank : Fin N → Tape Bool) (bits : List Bool)
+    (S : ∀ b, bank (E.address (prepSource b))=seedPlace ⟨[],bits⟩ b)
+    (D : ∀ i, bank (E.address (prepDestination i))=Tape.mk₂ [] []) :
+    ∃ out : Fin N → Tape Bool,
+      (residentTapeMachine E (seedPrepScan F)).runToHalt (2*bits.length+3) (0,bank) =
+        some (2*bits.length+3,(3,out)) ∧
+      (∀ j, E.select j=none → out j=bank j) ∧
+      (∀ b, out (E.address (prepSource b))=bank (E.address (prepSource b))) ∧
+      (∀ i, out (E.address (prepDestination i))=prepWord F bits i) := by
+  let cfg : FixedBitMultitape.Config (Fin 4) N := (0,bank)
+  have V : residentTapeView E cfg=(0,prepBank (seedPlace ⟨[],bits⟩) (fun _ => Tape.mk₂ [] [])) := by
+    refine Prod.ext rfl ?_
+    funext j
+    generalize K : prepNumber m j=t
+    have H := (prepNumber m).symm_apply_eq.mpr K.symm
+    rw [←H]
+    cases t with
+    | inl b => exact (S b).trans (prepGetLeft _ _ b).symm
+    | inr i =>
+        change bank (E.address (prepDestination i))=prepBank _ _ (prepDestination i)
+        simpa only [prepDestination,prepBank,Equiv.apply_symm_apply,Sum.elim_inr] using D i
+  have P := seedPrepScan_exact F bits
+  rw [←V] at P
+  obtain ⟨u,T,U,K⟩ := residentExactHalt E (seedPrepScan F) cfg _ _ _ P
+  have Ph : u.1=3 := congrArg Prod.fst U
+  have At j := congrFun (congrArg Prod.snd U) j
+  have U' : u=(3,u.2) := Prod.ext Ph rfl
+  refine ⟨u.2,by rw [←U']; exact T,K,?_,?_⟩
+  · intro b
+    have J : u.2 (E.address (prepSource b))=seedPlace ⟨[],bits⟩ b := by
+      simpa only [residentTapeView,prepSource,prepReadyCfg,Prod.snd,prepGetLeft] using At (prepSource b)
+    exact J.trans (S b).symm
+  · intro i
+    simpa only [residentTapeView,prepDestination,prepReadyCfg,Prod.snd,
+      prepBank,Equiv.apply_symm_apply,Sum.elim_inr,prepWord] using At (prepDestination i)
+
+private def prepResidentAddress {n : Nat} {Lane Frame : Type}
+    (number : Fin n ≃ (Lane × Bool) ⊕ Frame) (l : Lane) (b : Bool) : Fin (14+n) :=
+  (seedNumber n).symm (.inr (number.symm (.inl (l,b))))
+
+private def prepDividerAddress (n : Nat) (a : QuotientAddr) : Fin (14+n) :=
+  (seedDividendLanes n).address (quotientNumber.symm a)
+
+private def prepAddr {m n : Nat} {Lane Frame : Type}
+    (number : Fin n ≃ (Lane × Bool) ⊕ Frame) (l : Lane) (dest : Fin m → QuotientAddr)
+    (i : Fin (2+m)) : Fin (14+n) :=
+  match prepNumber m i with
+  | .inl b => prepResidentAddress number l b
+  | .inr j => prepDividerAddress n (dest j)
+
+private def prepSelect {m n : Nat} {Lane Frame : Type} [DecidableEq Lane]
+    (number : Fin n ≃ (Lane × Bool) ⊕ Frame) (l : Lane) (decode : QuotientAddr → Option (Fin m))
+    (i : Fin (14+n)) : Option (Fin (2+m)) :=
+  match seedNumber n i with
+  | .inl j => (decode (quotientNumber j)).map prepDestination
+  | .inr j => match number j with
+      | .inl (x,b) => if x=l then some (prepSource b) else none
+      | .inr _ => none
+
+private def prepBind {m n : Nat} {Lane Frame : Type} [DecidableEq Lane]
+    (number : Fin n ≃ (Lane × Bool) ⊕ Frame) (l : Lane)
+    (dest : Fin m → QuotientAddr) (decode : QuotientAddr → Option (Fin m))
+    (L : ∀ j, decode (dest j)=some j) (R : ∀ a j, decode a=some j → dest j=a) :
+    ResidentTapeLanes (2+m) (14+n) where
+  address := prepAddr number l dest
+  select := prepSelect number l decode
+  selected i := by
+    cases K : prepNumber m i with
+    | inl b =>
+        have H := (prepNumber m).symm_apply_eq.mpr K.symm
+        simp only [prepAddr,K,prepSelect,prepResidentAddress,Equiv.apply_symm_apply,ite_true,eq_self,prepSource,H]
+    | inr j =>
+        have H := (prepNumber m).symm_apply_eq.mpr K.symm
+        simp only [prepAddr,K,prepSelect,prepDividerAddress,seedDividendLanes,Equiv.apply_symm_apply,L,
+          Option.map_some,prepDestination,H]
+  exactSelect i j H := by
+    unfold prepSelect at H
+    cases K : seedNumber n i with
+    | inl a =>
+        cases D : decode (quotientNumber a) with
+        | none => simp only [K,D,Option.map_none,reduceCtorEq] at H
+        | some z =>
+            simp only [K,D,Option.map_some,Option.some.injEq] at H
+            subst j
+            simp only [prepAddr,prepDestination,prepDividerAddress,seedDividendLanes,
+              Equiv.apply_symm_apply,R _ _ D,Equiv.symm_apply_apply,←K]
+    | inr a =>
+        cases M : number a with
+        | inr _ => simp only [K,M,reduceCtorEq] at H
+        | inl z =>
+            rcases z with ⟨l',b⟩
+            by_cases E : l'=l
+            · simp only [K,M,E,ite_true,eq_self,Option.some.injEq] at H
+              subst j
+              simp only [prepAddr,prepSource,Equiv.apply_symm_apply,prepResidentAddress,←E,←M,
+                Equiv.symm_apply_apply,←K]
+            · simp only [K,M,E,ite_false,reduceCtorEq] at H
+
+private def prepNumeratorAddress (i : Fin 2) : QuotientAddr :=
+  .inl (.inl (finTwoEquiv i))
+private def prepNumeratorSelect : QuotientAddr → Option (Fin 2)
+  | .inl (.inl b) => some (finTwoEquiv.symm b)
+  | _ => none
+private def prepModulusAddress (i : Fin 8) : QuotientAddr :=
+  .inl (.inr i)
+private def prepModulusSelect : QuotientAddr → Option (Fin 8)
+  | .inl (.inr i) => some i
+  | _ => none
+
+set_option linter.unusedTactic false in
+set_option linter.unnecessarySeqFocus false in
+private def prepNumeratorLanes {n : Nat} {Lane Frame : Type} [DecidableEq Lane]
+    (number : Fin n ≃ (Lane × Bool) ⊕ Frame) (ruler : Lane) :=
+  prepBind number ruler prepNumeratorAddress prepNumeratorSelect
+    (by intro i; simp only [prepNumeratorSelect,prepNumeratorAddress,Equiv.symm_apply_apply])
+    (by intro x i H; rcases x with (b|j)|j <;>
+      simp only [prepNumeratorSelect,Option.some.injEq,reduceCtorEq] at H
+        <;> simp only [← H,prepNumeratorAddress,Equiv.apply_symm_apply])
+
+set_option linter.unusedTactic false in
+set_option linter.unnecessarySeqFocus false in
+private def prepModulusLanes {n : Nat} {Lane Frame : Type} [DecidableEq Lane]
+    (number : Fin n ≃ (Lane × Bool) ⊕ Frame) (divisor : Lane) :=
+  prepBind number divisor prepModulusAddress prepModulusSelect (fun _ => rfl)
+    (by intro x i H; rcases x with (b|j)|j <;>
+      simp only [prepModulusSelect,Option.some.injEq,reduceCtorEq] at H
+        <;> simp only [← H,prepModulusAddress])
+
+private def prepNumeratorAlphabet : SeedPrepAlphabet 2 :=
+  ⟨fun i => wordBitCode true (finTwoEquiv i),
+    fun _ i => wordBitCode false (finTwoEquiv i),fun _ => false,false⟩
+
+private def prepModulusAlphabet : SeedPrepAlphabet 8 :=
+  ⟨seedDividerColumn (some .start), fun b => seedDividerColumn (some (.raw ⟨false,false,b⟩)),
+   seedDividerColumn (some .stop),true⟩
+
+def seedNumeratorPrep {n : Nat} {Lane Frame : Type} [DecidableEq Lane]
+    (number : Fin n ≃ (Lane × Bool) ⊕ Frame) (ruler : Lane) :=
+  residentTapeMachine (prepNumeratorLanes number ruler) (seedPrepScan prepNumeratorAlphabet)
+
+def seedModulusPrep {n : Nat} {Lane Frame : Type} [DecidableEq Lane]
+    (number : Fin n ≃ (Lane × Bool) ⊕ Frame) (divisor : Lane) :=
+  residentTapeMachine (prepModulusLanes number divisor) (seedPrepScan prepModulusAlphabet)
+
+private theorem prepAddressLeft {m n : Nat} {Lane Frame : Type}
+    (number : Fin n ≃ (Lane × Bool) ⊕ Frame) (l : Lane) (dest : Fin m → QuotientAddr) (b : Bool) :
+    prepAddr number l dest (prepSource b)=prepResidentAddress number l b := by
+  simp only [prepAddr,prepSource,Equiv.apply_symm_apply]
+
+private theorem prepAddressRight {m n : Nat} {Lane Frame : Type}
+    (number : Fin n ≃ (Lane × Bool) ⊕ Frame) (l : Lane) (dest : Fin m → QuotientAddr) (j : Fin m) :
+    prepAddr number l dest (prepDestination j)=prepDividerAddress n (dest j) := by
+  simp only [prepAddr,prepDestination,Equiv.apply_symm_apply]
+
+private theorem prepSelectedDivider {m n : Nat} {Lane Frame : Type} [DecidableEq Lane]
+    (number : Fin n ≃ (Lane × Bool) ⊕ Frame) (l : Lane) (decode : QuotientAddr → Option (Fin m))
+    (a : QuotientAddr) :
+    prepSelect number l decode (prepDividerAddress n a)=(decode a).map prepDestination := by
+  simp only [prepSelect,prepDividerAddress,seedDividendLanes,Equiv.apply_symm_apply]
+
+private theorem prepPreserveResident {m n : Nat} {Lane Frame : Type} [DecidableEq Lane]
+    (number : Fin n ≃ (Lane × Bool) ⊕ Frame) (l : Lane)
+    (encode : Fin m → QuotientAddr) (decode : QuotientAddr → Option (Fin m))
+    (before after : Fin (14+n) → Tape Bool)
+    (S : ∀ b, after (prepAddr number l encode (prepSource b)) =
+      before (prepAddr number l encode (prepSource b)))
+    (P : ∀ j, prepSelect number l decode j=none → after j=before j) (j : Fin n) :
+    after ((seedNumber n).symm (.inr j))=before ((seedNumber n).symm (.inr j)) := by
+  cases E : number j with
+  | inr f => exact P _ (by simp only [prepSelect,Equiv.apply_symm_apply,E])
+  | inl v =>
+      rcases v with ⟨l',b⟩
+      by_cases H : l'=l
+      · subst l'
+        have A := S b
+        rw [prepAddressLeft,prepResidentAddress,←E,Equiv.symm_apply_apply] at A
+        exact A
+      · exact P _ (by simp only [prepSelect,Equiv.apply_symm_apply,E,H,ite_false])
+
+/-- The divider-ready view describes only an authenticated boundary;
+the paid scans, not this constructor, write the physical tapes. -/
+def seedPreparedWork (ruler divisor : List Bool) : Work :=
+  ⟨ConductorRemainderTape.ready .zero (true::ruler.map (fun _ => false))
+    (divisor.map (fun b => ⟨false,false,b⟩)) [],[],[],[]⟩
+
+private theorem seedPreparedInput (ruler divisor : List Bool) (b : Bool) :
+    (quotientConfig (seedPreparedWork ruler divisor)).2 (quotientNumber.symm (.inl (.inl b))) =
+      prepWord prepNumeratorAlphabet ruler (finTwoEquiv.symm b) := by
+  simp only [quotientConfig,Equiv.apply_symm_apply,prepWord,prepNumeratorAlphabet,Bool.false_eq_true,ite_false]
+  change seedPlace ⟨[],true::ruler.map (fun _ => false)⟩ b = _
+  rw [seedPlace_mk]
+  simp only [List.map_cons,List.map_map,Function.comp_def]
+  have A (xs : List Bool) : Tape.mk₂ [] (xs++[false])=Tape.mk₂ [] xs := by
+    have H : BlankExtends xs (xs++[false]) := ⟨1,rfl⟩
+    have C : ListBlank.mk (xs++[false])=ListBlank.mk xs := Quotient.sound (Or.inr H)
+    exact congrArg (Tape.mk' (ListBlank.mk [])) C
+  exact (A (wordBitCode true b::List.map (fun _ => wordBitCode false b) ruler)).symm
+
+private theorem prepWorkColumn_mk (L R : List Cell) (j : Fin 8) :
+    toomStandardBitTape (seedDividerWorkColumn L R j) =
+    Tape.mk₂ (L.map (fun x => seedDividerColumn (some x) j))
+      (R.map (fun x => seedDividerColumn (some x) j)) := by
+  cases R <;> rfl
+
+private theorem seedPreparedModulus (ruler divisor : List Bool) (j : Fin 8) :
+    (quotientConfig (seedPreparedWork ruler divisor)).2 (quotientNumber.symm (.inl (.inr j))) =
+      prepWord prepModulusAlphabet divisor j := by
+  simp only [quotientConfig,Equiv.apply_symm_apply]
+  change toomStandardBitTape (seedDividerWorkColumn [Cell.start]
+    ((divisor.map (fun b => (⟨false,false,b⟩ : Digit))).map Cell.raw++[Cell.stop]) j) = _
+  rw [prepWorkColumn_mk]
+  simp only [prepWord,prepModulusAlphabet,ite_true,List.map_cons,List.map_nil,List.map_append,
+    List.map_map,Function.comp_def]
+
+private theorem seedPreparedOutput (ruler divisor : List Bool) (v b : Bool) :
+    (quotientConfig (seedPreparedWork ruler divisor)).2 (quotientNumber.symm (.inr (v,b))) =
+      Tape.mk₂ [] [] := by
+  cases v <;> simp only [quotientConfig,Equiv.apply_symm_apply] <;> rfl
+
+/-- Actual contiguous physical preparation on one expanded bank.
+The two tape clocks are kept separate, and each restores its real
+resident input. Only the original divider tracks become populated. -/
+theorem mountedReciprocalSeedPreparation {n : Nat} {Lane Frame : Type} [DecidableEq Lane]
+    (number : Fin n ≃ (Lane × Bool) ⊕ Frame) (r p : Lane)
+    (ruler divisor : List Bool) (bank : Fin (14+n) → Tape Bool)
+    (R : ∀ b, bank (prepResidentAddress number r b)=seedPlace ⟨[],ruler⟩ b)
+    (P : ∀ b, bank (prepResidentAddress number p b)=seedPlace ⟨[],divisor⟩ b)
+    (Blank : ∀ a, bank (prepDividerAddress n a)=Tape.mk₂ [] []) :
+    ∃ (mid out : Fin (14+n) → Tape Bool),
+      (seedNumeratorPrep number r).runToHalt (2*ruler.length+3) (0,bank) =
+        some (2*ruler.length+3,(3,mid)) ∧
+      (seedModulusPrep number p).runToHalt (2*divisor.length+3) (0,mid) =
+        some (2*divisor.length+3,(3,out)) ∧
+      residentTapeView (seedDividendLanes n) (.ready .zero,out)=
+        quotientConfig (seedPreparedWork ruler divisor) ∧
+      ∀ j : Fin n, out ((seedNumber n).symm (.inr j))=bank ((seedNumber n).symm (.inr j)) := by
+  let X := prepNumeratorLanes number r
+  let Y := prepModulusLanes number p
+  have XS (b : Bool) : bank (X.address (prepSource b))=seedPlace ⟨[],ruler⟩ b := by
+    change bank (prepAddr number r prepNumeratorAddress (prepSource b))=_
+    rw [prepAddressLeft]
+    exact R b
+  have XD (j : Fin 2) : bank (X.address (prepDestination j))=Tape.mk₂ [] [] := by
+    change bank (prepAddr number r prepNumeratorAddress (prepDestination j))=_
+    rw [prepAddressRight]
+    exact Blank _
+  have XP (a : QuotientAddr) (E : prepNumeratorSelect a=none) :
+      X.select (prepDividerAddress n a)=none := by
+    change prepSelect number r prepNumeratorSelect _=none
+    rw [prepSelectedDivider,E]
+    rfl
+  have YP (a : QuotientAddr) (E : prepModulusSelect a=none) :
+      Y.select (prepDividerAddress n a)=none := by
+    change prepSelect number p prepModulusSelect _=none
+    rw [prepSelectedDivider,E]
+    rfl
+  obtain ⟨mid,L,I,S,N⟩ := mountedSeedPrepScan prepNumeratorAlphabet X bank ruler XS XD
+  have H := prepPreserveResident number r prepNumeratorAddress prepNumeratorSelect bank mid S I
+  have YS (b : Bool) : mid (Y.address (prepSource b))=seedPlace ⟨[],divisor⟩ b := by
+    change mid (prepAddr number p _ (prepSource b))=_
+    rw [prepAddressLeft]
+    exact (H _).trans (P b)
+  have YD (j : Fin 8) : mid (Y.address (prepDestination j))=Tape.mk₂ [] [] := by
+    change mid (prepAddr number p _ (prepDestination j))=_
+    rw [prepAddressRight]
+    exact (I _ (XP _ rfl)).trans (Blank _)
+  obtain ⟨out,Q,U,V,W⟩ := mountedSeedPrepScan prepModulusAlphabet Y mid divisor YS YD
+  have J := prepPreserveResident number p prepModulusAddress prepModulusSelect mid out V U
+  refine ⟨mid,out,L,Q,Prod.ext rfl ?_,fun j => (J j).trans (H j)⟩
+  funext i
+  generalize K : quotientNumber i=a
+  have E := quotientNumber.symm_apply_eq.mpr K.symm
+  rw [←E]
+  change out (prepDividerAddress n a)=(quotientConfig _).2 (quotientNumber.symm a)
+  rcases a with (b|j)|⟨v,b⟩
+  · have B := N (finTwoEquiv.symm b)
+    change mid (prepAddr number r prepNumeratorAddress (prepDestination (finTwoEquiv.symm b)))=_ at B
+    rw [prepAddressRight,prepNumeratorAddress,Equiv.apply_symm_apply] at B
+    exact (U _ (YP _ rfl)).trans (B.trans (seedPreparedInput ruler divisor b).symm)
+  · have B := W j
+    change out (prepAddr number p prepModulusAddress (prepDestination j))=_ at B
+    rw [prepAddressRight,prepModulusAddress] at B
+    exact B.trans (seedPreparedModulus ruler divisor j).symm
+  · exact (U _ (YP _ rfl)).trans
+      ((I _ (XP _ rfl)).trans ((Blank _).trans (seedPreparedOutput ruler divisor v b).symm))
+
+
+private abbrev seedF7Tapes := 14+residentDenseTapeCount 2
+
+private def seedF7FieldLane : Fin 8 → Fin 21 :=
+  ![17,18,7,4,6,9,19,20]
+
+private def seedF7Fields : Fin 8 → List Bool :=
+  ![(canonicalBits 3 6)++canonicalBits 3 5,(canonicalBits 3 6)++canonicalBits 3 2,
+    seedFixtureP,seedFixtureMarks,[true,true,true],List.replicate 3 false,
+    List.replicate 3 false,List.replicate 4 false]
+
+private def seedF7LoadPort : Fin 8 × Bool ↪ Fin seedF7Tapes :=
+  ⟨fun (i,b) => seedFixtureAddr (.inl (seedF7FieldLane i)) b,by
+    rintro ⟨i,b⟩ ⟨j,c⟩ E
+    have H := Sum.inl.inj (seedFixtureNum.symm.injective
+      (Sum.inr.inj ((seedNumber _).symm.injective E)))
+    have K : Function.Injective seedF7FieldLane := by decide
+    have C : b=c := congrArg Prod.snd H
+    exact Prod.ext (K (Sum.inl.inj (congrArg Prod.fst H))) C⟩
+
+private noncomputable def seedF7Loaded : Fin seedF7Tapes → Tape Bool :=
+  (seed_origin CSLibReciprocalCost PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.staticPrepackedBank)
+    seedF7LoadPort seedF7Fields 8
+
+private def seedF7Wire := bootWire (List.ofFn seedF7Fields)
+
+private def seedF7Loader :=
+  prepackedMultitape (seedNumeratorPrep seedFixtureNum seedFixtureRuler) 0
+    (fun i b => seedF7LoadPort (i,b))
+
+private theorem seedF7LoadedAt (i : Fin 8) (b : Bool) :
+    seedF7Loaded (seedF7LoadPort (i,b))=seedPlace ⟨[],seedF7Fields i⟩ b := by
+  unfold seedF7Loaded
+  rw [(seed_origin CSLibReciprocalCost
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.staticBank_selected),ite_eq_left i.isLt]
+  exact prepackedWordTape_eq _ _ _
+
+private theorem seedF7LoadedAway (j : Fin seedF7Tapes)
+    (H : ∀ i b, seedF7LoadPort (i,b)≠j) : seedF7Loaded j=Tape.mk₂ [] [] := by
+  unfold seedF7Loaded
+  rw [(seed_origin CSLibReciprocalCost
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.staticBank_blank) seedF7LoadPort seedF7Fields 8 j H]
+  rfl
+
+private theorem seedF7LoadRun :
+    seedF7Loader.run 140 (prepackedInitial 0 seedF7Wire) =
+      prepackedLift (Tape.mk₂ seedF7Wire.reverse []) (0,seedF7Loaded) := by
+  exact (seed_origin CSLibReciprocalResidentF7
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentLoadRoute)
+    (seedNumeratorPrep seedFixtureNum seedFixtureRuler) 0 seedF7LoadPort seedF7Fields seedF7Loaded rfl
+
+private theorem seedF7NotLoaded (l : seedFixtureLane) (b : Bool)
+    (H : ∀ i, (Sum.inl (seedF7FieldLane i) : seedFixtureLane)≠l) :
+    seedF7Loaded (seedFixtureAddr l b)=Tape.mk₂ [] [] := by
+  refine seedF7LoadedAway _ (fun i v E => H i ?_)
+  exact congrArg Prod.fst (Sum.inl.inj (seedFixtureNum.symm.injective
+    (Sum.inr.inj ((seedNumber _).symm.injective E))))
+
+private theorem seedF7AuxBlank (a : QuotientAddr) :
+    seedF7Loaded (prepDividerAddress (residentDenseTapeCount 2) a)=Tape.mk₂ [] [] := by
+  refine seedF7LoadedAway _ ?_
+  intro i b E
+  cases (seedNumber _).symm.injective E
+
+private theorem seedF7InitialSource :
+    seedPreparedWork seedFixtureMarks seedFixtureP=seedFixtureStart := rfl
+
+private theorem seedF7NoSeed :
+    ∀ b, seedF7Loaded (seedFixtureAddr seedFixtureDestination b)=Tape.mk₂ [] [] := by
+  intro b
+  refine seedF7NotLoaded _ b ?_
+  intro i E
+  have K : ∀ j, seedF7FieldLane j≠1 := by decide
+  exact K i (Sum.inl.inj E)
+
+private theorem seedF7JoinedAfterPrep (inBank : Fin seedF7Tapes → Tape Bool)
+    (Q : residentTapeView (seedDividendLanes _) (.ready .zero,inBank) = quotientConfig seedFixtureStart)
+    (B : ∀ j : Fin (residentDenseTapeCount 2),
+      inBank ((seedNumber _).symm (.inr j))=seedF7Loaded ((seedNumber _).symm (.inr j))) :
+    ∃ out : Fin seedF7Tapes → Tape Bool,
+      (seedCombinedFixed seedFixtureLayout).runToHalt 106 (.inl (.ready .zero),inBank) =
+        some (106,(.inr 3,out)) ∧
+      (∀ b, out (seedFixtureAddr seedFixtureDestination b)=seedPlace ⟨[],seedFixtureBits⟩ b) ∧
+      (∀ l b, l≠seedFixtureDestination → l≠seedFixtureRuler →
+        out (seedFixtureAddr l b)=seedF7Loaded (seedFixtureAddr l b)) ∧
+      (∀ j : Fin (residentDenseTapeCount 2),
+        (∀ b, seedFixtureNum j≠.inl (seedFixtureDestination,b)) →
+        out ((seedNumber _).symm (.inr j))=seedF7Loaded ((seedNumber _).symm (.inr j))) := by
+  let cfg := (ConductorRemainderTape.Mode.ready .zero,inBank)
+  have H := seedFixtureQExact
+  rw [←Q] at H
+  obtain ⟨mid,A,V,Park⟩ := residentExactHalt _ quotientFixedMachine cfg seedFixtureQ 89 89 H
+  have Mode : mid.1=.done .other := (congrArg Prod.fst V).trans seedFixtureQuotient.1
+  have At (l : seedFixtureLane) (b : Bool) :=
+    (Park _ (seedFixtureInitialPark l b)).trans (B (seedFixtureNum.symm (.inl (l,b))))
+  have S (b : Bool) : mid.2 (seedFixtureLayout.address (seedPort 0 b)) =
+      seedPlace ⟨seedFixtureBits++[false],[]⟩ b := by
+    rw [seedFixtureSrcAddr]
+    exact (congrFun (congrArg Prod.snd V) _).trans (seedFixtureQuotient.2 b)
+  have D (b : Bool) : mid.2 (seedFixtureLayout.address (seedPort 1 b))=seedPlace ⟨[],[]⟩ b := by
+    rw [seedFixtureDestAddr]
+    exact (At seedFixtureDestination b).trans (seedF7NoSeed b)
+  have R (b : Bool) : mid.2 (seedFixtureLayout.address (seedPort 2 b))=seedPlace ⟨[],seedFixtureMarks⟩ b := by
+    rw [seedFixtureRulerAddr]
+    exact (At seedFixtureRuler b).trans (seedF7LoadedAt 3 b)
+  obtain ⟨out,L,O,_,R',u,U,G⟩ := mountedReciprocalSeedTransfer seedFixtureLayout .other mid.2
+    seedFixtureBits seedFixtureMarks rfl S D R
+  rw [show mid=(.done .other,mid.2) from Prod.ext Mode rfl] at A
+  refine ⟨out,seedCombinedJoin seedFixtureLayout cfg .other mid.2 out 89 17 A L,?_,?_,?_⟩
+  · intro b
+    change out (seedFixtureAddr seedFixtureDestination b)=toomStandardBitTape (wordBitMount ⟨[],seedFixtureBits⟩ b)
+    rw [←seedFixtureDestAddr,G]
+    have K {z : List Bool} (T : bitZeroTail z) : z=List.replicate z.length false := by
+      induction z with
+      | nil => rfl
+      | cons a z IH =>
+          rw [List.length_cons,List.replicate_succ,T a List.mem_cons_self,
+            ←IH (fun a h => T a (List.mem_cons_of_mem _ h))]
+    obtain ⟨l,L,LB⟩ := U.left b
+    obtain ⟨r,R,RB⟩ := U.right b
+    rw [toomStandardBitTape,toomStandardBitTape,U.current,L,R,K LB,K RB]
+    have BL (xs : List Bool) (n : Nat) :
+        ListBlank.mk (xs++List.replicate n false) = ListBlank.mk xs := by
+      apply Quotient.sound
+      exact Or.inr ⟨n,rfl⟩
+    rw [BL,BL]
+    rfl
+  · intro l b D R
+    exact (O _ (seedFixtureParkPort l b D R)).trans (At l b)
+  · intro j NE
+    cases K : seedFixtureNum j with
+    | inr frame =>
+        have Prev : (seedDividendLanes (residentDenseTapeCount 2)).select ((seedNumber _).symm (.inr j))=none := by
+          simp only [seedDividendLanes,Equiv.apply_symm_apply]
+        have C : seedFixtureLayout.select ((seedNumber _).symm (.inr j))=none := by
+          simp only [seedFixtureLayout,seedResidentLanes,seedLaneSelect,Equiv.apply_symm_apply,K]
+        exact (O _ C).trans ((Park _ Prev).trans (B j))
+    | inl v =>
+        rcases v with ⟨l,b⟩
+        have E : seedFixtureAddr l b=(seedNumber _).symm (.inr j) := by
+          rw [seedFixtureAddr,←K,Equiv.symm_apply_apply]
+        rw [←E]
+        have D : l≠seedFixtureDestination := by intro V; exact NE b (K.trans (by rw [V]))
+        by_cases H : l=seedFixtureRuler
+        · subst l
+          have T := R' b
+          rw [seedFixtureRulerAddr] at T
+          exact T.trans (At seedFixtureRuler b)
+        · exact (O _ (seedFixtureParkPort l b D H)).trans (At l b)
+
+private def seedDenseLanes (n : Nat) : ResidentTapeLanes n (14+n) where
+  address i := (seedNumber n).symm (.inr i)
+  select j := match seedNumber n j with | .inl _ => none | .inr i => some i
+  selected i := by simp
+  exactSelect j i H := by
+    cases K : seedNumber n j with
+    | inr a => simp only [K,Option.some.injEq] at H; simpa only [H] using (seedNumber n).symm_apply_eq.mpr K.symm
+    | inl _ => simp only [K,reduceCtorEq] at H
+
+private def seedReadyControl : SeedCombinedControl → Bool
+  | .inr i => decide (i=3)
+  | _ => false
+
+/-- At successful seed return pay one stationary gate into the old
+resident dense controller. The numbered controller writes to the
+same original dense addresses, not to a newly mounted bank. -/
+def seedToDenseFixed {Q : Type} {n : Nat} (E : ResidentTapeLanes 6 (14+n))
+    (M : FixedBitMultitape Q n) (enter : Q) : FixedBitMultitape (SeedCombinedControl ⊕ Q) (14+n) where
+  controlFinite := by
+    have := (seedCombinedFixed E).controlFinite
+    have := M.controlFinite
+    infer_instance
+  transition c h :=
+    match c with
+    | .inl q =>
+        if seedReadyControl q then
+          some (.inr enter,fun j => (h j,none))
+        else ((seedCombinedFixed E).transition q h).map (fun (t,row) => (.inl t,row))
+    | .inr q => ((residentTapeMachine (seedDenseLanes n) M).transition q h).map
+        (fun (t,row) => (.inr t,row))
+
+private theorem seedToDenseGate {Q : Type} {n : Nat} (E : ResidentTapeLanes 6 (14+n))
+    (M : FixedBitMultitape Q n) (enter : Q) (bank : Fin (14+n) → Tape Bool) :
+    (seedToDenseFixed E M enter).advance (.inl (.inr 3),bank)=(.inr enter,bank) := by
+  simp only [FixedBitMultitape.advance,FixedBitMultitape.step,seedToDenseFixed,seedReadyControl,
+    ite_true,eq_self,decide_true,Option.map_some,Option.getD_some,Tape.write_self]
+
+private theorem seedToDenseFollows {Q : Type} {n : Nat} (E : ResidentTapeLanes 6 (14+n))
+    (M : FixedBitMultitape Q n) (enter : Q) (s t : FixedBitMultitape.Config SeedCombinedControl (14+n))
+    (H : (seedCombinedFixed E).step s=some t) :
+    (seedToDenseFixed E M enter).advance (.inl s.1,s.2)=(.inl t.1,t.2) := by
+  rcases s with ⟨q,bank⟩
+  have K : seedReadyControl q=false := by
+    cases q with
+    | inl => rfl
+    | inr i =>
+        have N : i≠3 := by
+          intro G
+          subst i
+          have Stop : (seedCombinedFixed E).step (.inr 3,bank)=none := rfl
+          rw [Stop] at H
+          contradiction
+        exact decide_eq_false N
+  have B : (seedToDenseFixed E M enter).step (.inl q,bank) =
+      ((seedCombinedFixed E).step (q,bank)).map (fun c => (.inl c.1,c.2)) := by
+    simp only [FixedBitMultitape.step,seedToDenseFixed,K,Bool.false_eq_true,ite_false,Option.map_map]
+    rfl
+  simp only [FixedBitMultitape.advance,B,H,Option.map_some,Option.getD_some]
+
+/-- Every old forward transition precedes exactly one real seed-ready
+admission row, with the original physical bank unchanged by that row. -/
+theorem mountedSeedEnterDense {Q : Type} {n : Nat} (E : ResidentTapeLanes 6 (14+n))
+    (M : FixedBitMultitape Q n) (enter : Q) (s : FixedBitMultitape.Config SeedCombinedControl (14+n))
+    (out : Fin (14+n) → Tape Bool) (a : Nat)
+    (A : (seedCombinedFixed E).runToHalt a s=some (a,(.inr 3,out))) :
+    (seedToDenseFixed E M enter).run (a+1) (.inl s.1,s.2)=(.inr enter,out) := by
+  induction a generalizing s with
+  | zero =>
+      cases K : (seedCombinedFixed E).step s with
+      | none =>
+          simp only [FixedBitMultitape.runToHalt,K,Option.some.injEq,Prod.mk.injEq] at A
+          rw [A.2,FixedBitMultitape.run]
+          exact seedToDenseGate E M enter out
+      | some _ => simp only [FixedBitMultitape.runToHalt,K,reduceCtorEq] at A
+  | succ a IH =>
+      cases K : (seedCombinedFixed E).step s with
+      | none => simp only [FixedBitMultitape.runToHalt,K,Option.some.injEq,Prod.mk.injEq,Nat.zero_ne_add_one,false_and] at A
+      | some t =>
+          cases T : (seedCombinedFixed E).runToHalt a t with
+          | none => simp only [FixedBitMultitape.runToHalt,K,T,Option.map_none,reduceCtorEq] at A
+          | some f =>
+              rcases f with ⟨i,v⟩
+              simp only [FixedBitMultitape.runToHalt,K,T,Option.map_some,Option.some.injEq,Prod.mk.injEq,
+                Nat.succ.injEq] at A
+              rw [FixedBitMultitape.run,seedToDenseFollows E M enter s t K]
+              exact IH t (by rw [T,A.1,A.2])
+
+private def seedF7DenseCore :=
+  (seed_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentDenseCore)
+    2 (by decide) (by decide)
+
+/-- A real eighty-bit, eight-field wire, with no supplied reciprocal.
+The loader continues into its actual numerator stage; the following
+stages reuse its physical bank and do not reload either operand. -/
+theorem actual_f7_no_seed_input :
+    seedF7Wire.length=80 ∧
+    ∃ mid div out : Fin seedF7Tapes → Tape Bool,
+      seedF7Loader.run 157 (prepackedInitial 0 seedF7Wire) =
+        prepackedLift (Tape.mk₂ seedF7Wire.reverse []) (3,mid) ∧
+      (seedModulusPrep seedFixtureNum seedFixtureDivisor).runToHalt 11 (0,mid)=some (11,(3,div)) ∧
+      (seedCombinedFixed seedFixtureLayout).runToHalt 106 (.inl (.ready .zero),div)=some (106,(.inr 3,out)) ∧
+      (seedToDenseFixed seedFixtureLayout seedF7DenseCore (.pack (.left .choose))).run 107
+        (.inl (.inl (.ready .zero)),div)=(.inr (.pack (.left .choose)),out) ∧
+      (∀ b, out (seedFixtureAddr seedFixtureDestination b)=seedPlace ⟨[],seedFixtureBits⟩ b) ∧
+      (∀ l b, l≠seedFixtureDestination → l≠seedFixtureRuler →
+        out (seedFixtureAddr l b)=seedF7Loaded (seedFixtureAddr l b)) := by
+  obtain ⟨mid,div,N,M,V,P⟩ := mountedReciprocalSeedPreparation seedFixtureNum
+    seedFixtureRuler seedFixtureDivisor seedFixtureMarks seedFixtureP seedF7Loaded
+    (seedF7LoadedAt 3) (seedF7LoadedAt 2) seedF7AuxBlank
+  rw [seedF7InitialSource] at V
+  obtain ⟨out,Run,Seed,Keep,_⟩ := seedF7JoinedAfterPrep div V P
+  have E := ((seedNumeratorPrep seedFixtureNum seedFixtureRuler).runToHalt_spec _ _ _ _ N).1
+  refine ⟨by decide,mid,div,out,?_,M,Run,?_,Seed,Keep⟩
+  · have K : (157 : Nat)=140+17 := rfl
+    rw [K,FixedBitMultitape.run_add,seedF7LoadRun]
+    change ((prepackedMultitape (seedNumeratorPrep seedFixtureNum seedFixtureRuler) 0
+      (fun i b => seedF7LoadPort (i,b))).run 17
+      (prepackedLift (Tape.mk₂ seedF7Wire.reverse []) (0,seedF7Loaded)))=_
+    change (seedNumeratorPrep seedFixtureNum seedFixtureRuler).run 17 (0,seedF7Loaded)=(3,mid) at E
+    rw [prepackedMultitape_liftRun,E]
+  · exact mountedSeedEnterDense seedFixtureLayout seedF7DenseCore (.pack (.left .choose))
+      (.inl (.ready .zero),div) out 106 Run
+
+
+
+/-- Run one finite phase until its actual transition returns none.
+Only its authenticated terminal tag permits the paid stationary
+handoff. Every other absence remains a halt. -/
+private def seedFuseFixed {Q R : Type} {n : Nat}
+    (A : FixedBitMultitape Q n) (B : FixedBitMultitape R n) (join : Q → Option R) :
+    FixedBitMultitape (Q ⊕ R) n where
+  controlFinite := by
+    have := A.controlFinite
+    have := B.controlFinite
+    infer_instance
+  transition q h :=
+    match q with
+    | .inl q =>
+        match A.transition q h with
+        | some (r,row) => some (.inl r,row)
+        | none => (join q).map fun r => (.inr r,fun i => (h i,none))
+    | .inr q => (B.transition q h).map fun (r,row) => (.inr r,row)
+
+private theorem seedFuseForward {Q R : Type} {n : Nat}
+    (A : FixedBitMultitape Q n) (B : FixedBitMultitape R n) (join : Q → Option R)
+    (s t : FixedBitMultitape.Config Q n) (K : A.step s=some t) :
+    (seedFuseFixed A B join).advance (.inl s.1,s.2)=(.inl t.1,t.2) := by
+  rcases s with ⟨q,bank⟩
+  cases E : A.transition q (fun i => (bank i).head) with
+  | none => simp only [FixedBitMultitape.step,E,Option.map_none,reduceCtorEq] at K
+  | some z =>
+      rcases z with ⟨r,row⟩
+      simp only [FixedBitMultitape.step,E,Option.map_some,Option.some.injEq] at K
+      rw [←K]
+      simp only [FixedBitMultitape.advance,FixedBitMultitape.step,seedFuseFixed,E,Option.map_some,Option.getD_some]
+
+private theorem seedFuseSwitch {Q R : Type} {n : Nat}
+    (A : FixedBitMultitape Q n) (B : FixedBitMultitape R n) (join : Q → Option R)
+    (s : FixedBitMultitape.Config Q n) (r : R) (K : A.step s=none) (J : join s.1=some r) :
+    (seedFuseFixed A B join).advance (.inl s.1,s.2)=(.inr r,s.2) := by
+  rcases s with ⟨q,bank⟩
+  simp only [FixedBitMultitape.step,Option.map_eq_none_iff] at K
+  simp only [FixedBitMultitape.advance,FixedBitMultitape.step,seedFuseFixed,K,J,Option.map_some,
+    Option.getD_some,Tape.write_self]
+
+private theorem seedFusePrefix {Q R : Type} {n : Nat}
+    (A : FixedBitMultitape Q n) (B : FixedBitMultitape R n) (join : Q → Option R)
+    (s t : FixedBitMultitape.Config Q n) (r : R) (j : Nat)
+    (H : A.runToHalt j s=some (j,t)) (K : join t.1=some r) :
+    (seedFuseFixed A B join).run (j+1) (.inl s.1,s.2)=(.inr r,t.2) := by
+  induction j generalizing s with
+  | zero =>
+      cases E : A.step s with
+      | none =>
+          simp only [FixedBitMultitape.runToHalt,E,Option.some.injEq,Prod.mk.injEq] at H
+          rw [FixedBitMultitape.run,seedFuseSwitch A B join s r E (by rw [H.2,K])]
+          rw [H.2]
+          rfl
+      | some _ => simp only [FixedBitMultitape.runToHalt,E,reduceCtorEq] at H
+  | succ j IH =>
+      cases E : A.step s with
+      | none =>
+          simp only [FixedBitMultitape.runToHalt,E,Option.some.injEq,Prod.mk.injEq,Nat.zero_ne_add_one,false_and] at H
+      | some u =>
+          cases T : A.runToHalt j u with
+          | none => simp only [FixedBitMultitape.runToHalt,E,T,Option.map_none,reduceCtorEq] at H
+          | some f =>
+              rcases f with ⟨i,v⟩
+              simp only [FixedBitMultitape.runToHalt,E,T,Option.map_some,Option.some.injEq,Prod.mk.injEq,
+                Nat.succ.injEq] at H
+              rw [FixedBitMultitape.run,seedFuseForward A B join s u E]
+              exact IH u (by rw [T,H.1,H.2])
+
+private theorem seedFuseRightStep {Q R : Type} {n : Nat}
+    (A : FixedBitMultitape Q n) (B : FixedBitMultitape R n) (join : Q → Option R)
+    (s : FixedBitMultitape.Config R n) :
+    (seedFuseFixed A B join).step (.inr s.1,s.2)=(B.step s).map (fun c => (.inr c.1,c.2)) := by
+  simp only [FixedBitMultitape.step,seedFuseFixed,Option.map_map]
+  rfl
+
+private theorem seedFuseRightRun {Q R : Type} {n : Nat}
+    (A : FixedBitMultitape Q n) (B : FixedBitMultitape R n) (join : Q → Option R)
+    (s : FixedBitMultitape.Config R n) (j : Nat) :
+    (seedFuseFixed A B join).run j (.inr s.1,s.2)=
+      let z := B.run j s
+      (.inr z.1,z.2) := by
+  induction j generalizing s with
+  | zero => rfl
+  | succ j IH =>
+      cases K : B.step s <;>
+        simp only [FixedBitMultitape.run,FixedBitMultitape.advance,seedFuseRightStep,K,
+          Option.map_none,Option.map_some,Option.getD_none,Option.getD_some,IH]
+
+private theorem seedDenseResidentPower {Q : Type} {n : Nat} (E : ResidentTapeLanes 6 (14+n))
+    (M : FixedBitMultitape Q n) (enter : Q)
+    (s : FixedBitMultitape.Config Q (14+n)) (j : Nat) :
+    (seedToDenseFixed E M enter).run j (.inr s.1,s.2)=
+      let z := (residentTapeMachine (seedDenseLanes n) M).run j s
+      (.inr z.1,z.2) := by
+  have Step (u : FixedBitMultitape.Config Q (14+n)) :
+      (seedToDenseFixed E M enter).step (.inr u.1,u.2)=
+        ((residentTapeMachine (seedDenseLanes n) M).step u).map (fun v => (.inr v.1,v.2)) := by
+    simp only [FixedBitMultitape.step,seedToDenseFixed,Option.map_map]; rfl
+  induction j generalizing s with
+  | zero => rfl
+  | succ j IH =>
+      cases K : (residentTapeMachine (seedDenseLanes n) M).step s <;>
+        simp only [FixedBitMultitape.run,FixedBitMultitape.advance,Step,K,
+          Option.map_none,Option.map_some,Option.getD_none,Option.getD_some,IH]
+
+private theorem seedDenseResidentStop {Q : Type} {n : Nat} (E : ResidentTapeLanes 6 (14+n))
+    (M : FixedBitMultitape Q n) (enter : Q) (s : FixedBitMultitape.Config Q (14+n))
+    (H : M.step (residentTapeView (seedDenseLanes n) s)=none) :
+    (seedToDenseFixed E M enter).step (.inr s.1,s.2)=none := by
+  have K := (residentStepNone (seedDenseLanes n) M s).mpr H
+  simp only [FixedBitMultitape.step,Option.map_eq_none_iff] at K
+  simp only [FixedBitMultitape.step,seedToDenseFixed,K,Option.map_none]
+
+private def seedPrepGate {Q : Type} (enter : Q) (c : Fin 4) : Option Q :=
+  if c=3 then some enter else none
+
+private def seedF7DenseEntry : DenseInvokePhase (ResidentControl 2 (by decide)) :=
+  .pack (.left .choose)
+
+private def seedF7SeededCore :=
+  seedToDenseFixed seedFixtureLayout seedF7DenseCore seedF7DenseEntry
+
+private def seedF7ModulusAndCore :=
+  seedFuseFixed (seedModulusPrep seedFixtureNum seedFixtureDivisor) seedF7SeededCore
+    (seedPrepGate (.inl (.inl (.ready .zero))))
+
+private def seedF7SourceCore :=
+  seedFuseFixed (seedNumeratorPrep seedFixtureNum seedFixtureRuler) seedF7ModulusAndCore
+    (seedPrepGate (Sum.inl 0))
+
+private def seedF7SourceLoader :=
+  prepackedMultitape seedF7SourceCore (.inl 0) (fun i b => seedF7LoadPort (i,b))
+
+private def seedF7Drain (b : Bool) : Fin (seedF7Tapes+1) :=
+  (seedFixtureAddr (.inl 14) b).succ
+
+/-- The actual optional eight-field conventional source program:
+one numbered tape bank, an unchanged arithmetic core, and one drain. -/
+def f7SeedFreeDenseSource :=
+  prepackedOutputMultitape seedF7SourceLoader seedF7Drain
+
+private def seedOldBank : Fin (residentDenseTapeCount 2) → Tape Bool :=
+  seed_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.f7DenseBank
+
+private def seedOldPayload : Fin 9 → List Bool :=
+  seed_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.f7DensePayload
+
+private def seedOldAddress : Fin 9 × Bool ↪ Fin (residentDenseTapeCount 2) :=
+  (seed_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentDenseLoadPort) 2
+
+private theorem seedOldLoaded :
+    (seed_origin CSLibReciprocalCost PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.staticPrepackedBank)
+      seedOldAddress seedOldPayload 9=seedOldBank :=
+  (seed_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseFieldLoadedAt)
+    2 seedOldPayload
+
+private def seedInsertSlot : Fin 8 → Fin 9 := ![0,1,3,4,5,6,7,8]
+
+private theorem seedWireMatches (i : Fin 8) :
+    seedOldPayload (seedInsertSlot i)=seedF7Fields i := by
+  fin_cases i <;> rfl
+
+private theorem seedAddressMatches (i : Fin 8) (v : Bool) :
+    (seedNumber (residentDenseTapeCount 2)).symm (.inr (seedOldAddress (seedInsertSlot i,v)))=seedF7LoadPort (i,v) := by
+  fin_cases i <;> rfl
+
+private theorem seedOldAt (i : Fin 9) (b : Bool) :
+    seedOldBank (seedOldAddress (i,b))=seedPlace ⟨[],seedOldPayload i⟩ b := by
+  rw [←seedOldLoaded,(seed_origin CSLibReciprocalCost
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.staticBank_selected),ite_eq_left i.isLt]
+  exact prepackedWordTape_eq _ _ _
+
+private theorem seedOldBlank (j : Fin (residentDenseTapeCount 2)) (H : ∀ i b, seedOldAddress (i,b)≠j) :
+    seedOldBank j=Tape.mk₂ [] [] := by
+  rw [←seedOldLoaded,(seed_origin CSLibReciprocalCost
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.staticBank_blank) seedOldAddress seedOldPayload 9 j H]
+  rfl
+
+private theorem seedF7DenseImage (out : Fin seedF7Tapes → Tape Bool)
+    (Seed : ∀ b, out (seedFixtureAddr seedFixtureDestination b)=seedPlace ⟨[],seedFixtureBits⟩ b)
+    (Keep : ∀ j : Fin (residentDenseTapeCount 2), (∀ b, seedFixtureNum j≠.inl (seedFixtureDestination,b)) →
+        out ((seedNumber _).symm (.inr j))=seedF7Loaded ((seedNumber _).symm (.inr j))) :
+    residentTapeView (seedDenseLanes (residentDenseTapeCount 2)) (seedF7DenseEntry,out)=(seedF7DenseEntry,seedOldBank) := by
+  refine Prod.ext rfl ?_
+  funext j
+  change out ((seedNumber (residentDenseTapeCount 2)).symm (.inr j))=seedOldBank j
+  have Slot (b : Bool) : seedOldAddress (2,b) =
+      seedFixtureNum.symm (.inl (seedFixtureDestination,b)) := rfl
+  by_cases H : ∃ b, seedFixtureNum j=.inl (seedFixtureDestination,b)
+  · obtain ⟨b,K⟩ := H
+    have H' := seedFixtureNum.symm_apply_eq.mpr K.symm
+    rw [←H',←Slot]
+    exact (Seed b).trans (seedOldAt 2 b).symm
+  · rw [Keep j (fun b V => H ⟨b,V⟩)]
+    by_cases F : ∃ i b, seedOldAddress (i,b)=j
+    · obtain ⟨i,b,E⟩ := F
+      have W : ∀ i : Fin 9, i=2 ∨ ∃ l : Fin 8, i=seedInsertSlot l := by decide
+      rcases W i with U|⟨l,L⟩
+      · subst i
+        exact (H ⟨b,by rw [←E,Slot,Equiv.apply_symm_apply]⟩).elim
+      · rw [←E,L,seedAddressMatches,seedF7LoadedAt,seedOldAt,seedWireMatches]
+    · rw [seedOldBlank j (fun i b K => F ⟨i,b,K⟩)]
+      refine seedF7LoadedAway _ (fun i b K => F ⟨seedInsertSlot i,b,?_⟩)
+      rw [←seedAddressMatches] at K
+      exact Sum.inr.inj ((seedNumber (residentDenseTapeCount 2)).symm.injective K)
+
+
+private theorem seedF7LoadFused :
+    seedF7SourceLoader.run 140 (prepackedInitial 0 seedF7Wire) =
+      prepackedLift (Tape.mk₂ seedF7Wire.reverse []) (.inl 0,seedF7Loaded) := by
+  exact (seed_origin CSLibReciprocalResidentF7
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentLoadRoute)
+    seedF7SourceCore (.inl 0) seedF7LoadPort seedF7Fields seedF7Loaded rfl
+
+private theorem seedF7FusedPreparation :
+    ∃ entry : Fin seedF7Tapes → Tape Bool,
+      seedF7SourceCore.run (18+12+107) (.inl 0,seedF7Loaded) =
+        (.inr (.inr (.inr seedF7DenseEntry)),entry) ∧
+      residentTapeView (seedDenseLanes (residentDenseTapeCount 2)) (seedF7DenseEntry,entry)=(seedF7DenseEntry,seedOldBank) := by
+  obtain ⟨mid,div,N,M,V,P⟩ := mountedReciprocalSeedPreparation seedFixtureNum
+    seedFixtureRuler seedFixtureDivisor seedFixtureMarks seedFixtureP seedF7Loaded
+    (seedF7LoadedAt 3) (seedF7LoadedAt 2) seedF7AuxBlank
+  rw [seedF7InitialSource] at V
+  obtain ⟨out,Run,Seed,_,Keep⟩ := seedF7JoinedAfterPrep div V P
+  have N' : seedF7SourceCore.run 18 (.inl 0,seedF7Loaded)=(.inr (.inl 0),mid) :=
+    seedFusePrefix (seedNumeratorPrep seedFixtureNum seedFixtureRuler) seedF7ModulusAndCore
+      (seedPrepGate (.inl 0)) (0,seedF7Loaded) (3,mid) (.inl 0) 17 N rfl
+  have M' : seedF7ModulusAndCore.run 12 (.inl 0,mid) =
+      (.inr (.inl (.inl (.ready .zero))),div) :=
+    seedFusePrefix (seedModulusPrep seedFixtureNum seedFixtureDivisor) seedF7SeededCore
+      (seedPrepGate (.inl (.inl (.ready .zero)))) (0,mid) (3,div) (.inl (.inl (.ready .zero))) 11 M rfl
+  have D' : seedF7SeededCore.run 107 (.inl (.inl (.ready .zero)),div)=
+      (.inr seedF7DenseEntry,out) :=
+    mountedSeedEnterDense seedFixtureLayout seedF7DenseCore seedF7DenseEntry
+      (.inl (.ready .zero),div) out 106 Run
+  refine ⟨out,?_,seedF7DenseImage out Seed Keep⟩
+  rw [show (18+12+107 : Nat)=18+(12+107) by omega,FixedBitMultitape.run_add,N']
+  unfold seedF7SourceCore
+  rw [seedFuseRightRun (seedNumeratorPrep seedFixtureNum seedFixtureRuler) seedF7ModulusAndCore
+    (seedPrepGate (.inl 0)) (.inl 0,mid) (12+107),FixedBitMultitape.run_add,M']
+  unfold seedF7ModulusAndCore
+  rw [seedFuseRightRun (seedModulusPrep seedFixtureNum seedFixtureDivisor) seedF7SeededCore
+    (seedPrepGate (.inl (.inl (.ready .zero)))) (.inl (.inl (.ready .zero)),div) 107,D']
+
+private def seedF7OldBits : List Bool :=
+  seed_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.f7OldBits
+
+private def seedF7ArithmeticBudget : Nat :=
+  120+(seed_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.f7OldBudget)
+
+private theorem seedF7Drain_injective : Function.Injective seedF7Drain := by
+  intro b c E
+  exact congrArg Prod.snd (Sum.inl.inj (seedFixtureNum.symm.injective
+    (Sum.inr.inj ((seedNumber _).symm.injective (Fin.succ_inj.mp E)))))
+
+private theorem seedF7SourceDenseRun (s : FixedBitMultitape.Config _ seedF7Tapes) (j : Nat) :
+    seedF7SourceCore.run j (.inr (.inr (.inr s.1)),s.2)=
+      let z := (residentTapeMachine (seedDenseLanes (residentDenseTapeCount 2)) seedF7DenseCore).run j s
+      (.inr (.inr (.inr z.1)),z.2) := by
+  unfold seedF7SourceCore
+  rw [seedFuseRightRun (seedNumeratorPrep seedFixtureNum seedFixtureRuler) seedF7ModulusAndCore
+    (seedPrepGate (.inl 0)) (.inr (.inr s.1),s.2) j]
+  unfold seedF7ModulusAndCore
+  rw [seedFuseRightRun (seedModulusPrep seedFixtureNum seedFixtureDivisor) seedF7SeededCore
+    (seedPrepGate (.inl (.inl (.ready .zero)))) (.inr s.1,s.2) j]
+  unfold seedF7SeededCore
+  rw [seedDenseResidentPower seedFixtureLayout seedF7DenseCore seedF7DenseEntry s j]
+
+private theorem seedF7SourceStop (s : FixedBitMultitape.Config _ seedF7Tapes)
+    (H : seedF7DenseCore.step (residentTapeView (seedDenseLanes (residentDenseTapeCount 2)) s)=none) :
+    seedF7SourceCore.step (.inr (.inr (.inr s.1)),s.2)=none := by
+  unfold seedF7SourceCore
+  rw [seedFuseRightStep (seedNumeratorPrep seedFixtureNum seedFixtureRuler) seedF7ModulusAndCore
+    (seedPrepGate (.inl 0)) (.inr (.inr s.1),s.2)]
+  unfold seedF7ModulusAndCore
+  rw [seedFuseRightStep (seedModulusPrep seedFixtureNum seedFixtureDivisor) seedF7SeededCore
+    (seedPrepGate (.inl (.inl (.ready .zero)))) (.inr s.1,s.2)]
+  unfold seedF7SeededCore
+  rw [seedDenseResidentStop seedFixtureLayout seedF7DenseCore seedF7DenseEntry s H]
+  rfl
+
+/-- All input, setup, arithmetic and drain rows belong to one genuine
+finite conventional source execution. Its F7 wire contains no seed;
+the exact recovered 19-bit output encodes the original residues 193. -/
+theorem actual_f7_seed_free_dense_source :
+    seedF7Wire.length=80 ∧ (prepackedField seedF7OldBits).length=19 ∧
+    ∃ (d t : Nat) (out : FixedBitMultitape.Config _ (seedF7Tapes+2)),
+      t≤d ∧ d≤140+18+12+107+seedF7ArithmeticBudget+42 ∧
+      f7SeedFreeDenseSource.runToHalt d
+        (prepackedOutputLift (Tape.mk₁ []) (prepackedInitial 0 seedF7Wire))=some (t,out) ∧
+      out.2 0=Tape.mk₁ (prepackedField seedF7OldBits) ∧ represented id seedF7OldBits=193 := by
+  obtain ⟨entry,Init,View⟩ := seedF7FusedPreparation
+  obtain ⟨s,old,word,_,Runs,_,_,Proj,_,Pair,Word,Output,Value⟩ := actual_f7_dense_resident_correction
+  obtain ⟨ticks,Cap,Run⟩ := Runs
+  let core := (residentTapeMachine (seedDenseLanes (residentDenseTapeCount 2)) seedF7DenseCore)
+  let final := core.run ticks (seedF7DenseEntry,entry)
+  have TickRef := denseInvokeMultitape_run
+    (seed_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.f7DenseNumber)
+    (seed_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.f7DenseLeft)
+    (seed_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.f7DenseRight)
+    ((seed_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.f7DenseResidentMachine)
+      (by decide) (by decide))
+    ((seed_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.f7OldEntry)
+      (by decide)).1 (seedF7DenseEntry,seedOldBank) ticks
+  change seedF7DenseCore.run ticks (seedF7DenseEntry,seedOldBank)=
+    (execute ((seed_origin CSLibDenseOperandPack
+      PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.f7DenseResidentTick) (by decide) (by decide))
+      ticks (seedF7DenseEntry,seedOldBank)).1 at TickRef
+  have Paid : seedF7DenseCore.run ticks (seedF7DenseEntry,seedOldBank)=(.compute s.1,s.2) :=
+    TickRef.trans (congrArg Prod.fst Run)
+  obtain ⟨Final,_⟩ := residentTapeRun (seedDenseLanes (residentDenseTapeCount 2)) seedF7DenseCore (seedF7DenseEntry,entry) ticks
+  rw [View,Paid] at Final
+  change residentTapeView (seedDenseLanes (residentDenseTapeCount 2)) final=(.compute s.1,s.2) at Final
+  let endCfg : FixedBitMultitape.Config
+      (Fin 4 ⊕ (Fin 4 ⊕ (SeedCombinedControl ⊕ DenseInvokePhase (ResidentControl 2 (by decide)))))
+      seedF7Tapes := (.inr (.inr (.inr final.1)),final.2)
+  have Reach : seedF7SourceCore.run (18+12+107+ticks) (.inl 0,seedF7Loaded)=endCfg := by
+    rw [FixedBitMultitape.run_add,Init]
+    exact seedF7SourceDenseRun (seedF7DenseEntry,entry) ticks
+  let z := prepackedLift (m:=8) (Tape.mk₂ seedF7Wire.reverse []) endCfg
+  have Ready : seedF7SourceLoader.run (140+(18+12+107+ticks)) (prepackedInitial 0 seedF7Wire)=z := by
+    rw [FixedBitMultitape.run_add,seedF7LoadFused]
+    change (prepackedMultitape seedF7SourceCore (.inl 0) (fun i b => seedF7LoadPort (i,b))).run
+      (18+12+107+ticks) (prepackedLift (Tape.mk₂ seedF7Wire.reverse []) (.inl 0,seedF7Loaded))=z
+    rw [prepackedMultitape_liftRun,Reach]
+  have AH : seedF7DenseCore.step (.compute s.1,s.2)=none :=
+    (seed_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentDenseCoreReady)
+      2 (by decide) (by decide) s old Proj (congrArg Option.isSome Output)
+  have F : seedF7SourceCore.step endCfg=none :=
+    seedF7SourceStop final ((congrArg seedF7DenseCore.step Final).trans AH)
+  have Stop : seedF7SourceLoader.step z=none := by
+    change (prepackedMultitape seedF7SourceCore (.inl 0) (fun i b => seedF7LoadPort (i,b))).step
+      (prepackedLift (Tape.mk₂ seedF7Wire.reverse []) endCfg)=none
+    simp only [prepackedMultitape_liftStep,F,Option.map_none]
+  have W (b : Bool) : z.2 (seedF7Drain b)=prepackedWordTape [] seedF7OldBits b := by
+    rw [prepackedWordTape_eq]
+    change final.2 ((seedDenseLanes (residentDenseTapeCount 2)).address (seedFixtureNum.symm (.inl (.inl 14,b))))=_
+    exact (congrFun (congrArg Prod.snd Final) _).trans ((Pair b).trans (toomStandardWordTape_eq Word b))
+  obtain ⟨d,D,t,T,All⟩ := mountedReciprocalSourceOutput seedF7SourceLoader
+    seedF7Wire seedF7Drain seedF7Drain_injective (140+(18+12+107+ticks)) z seedF7OldBits Ready Stop W
+  have L : 4*seedF7OldBits.length+6=42 := by decide
+  change ticks≤seedF7ArithmeticBudget at Cap
+  rw [L] at D
+  exact ⟨by decide,by decide,d,t,_,T,D.trans (by omega),All,rfl,Value⟩
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter

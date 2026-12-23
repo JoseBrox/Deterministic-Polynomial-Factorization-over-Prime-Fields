@@ -407,6 +407,29 @@ pairs 1 (seed), 4 (ruler), and 7 (divisor): 128 divided by 7 reaches
 pair 1 with seven occupied bits for 18 after 89+17 actual rows.
 This does not prepare the divider's input or admit a multiplication.
 
+Its zero-seed-input route uses the original paid loader with eight
+fields and one fixed expanded bank. A shared physical scan writes
+the literal MSB dividend and the tagged divisor columns on the
+existing divider tracks; each scan rewinds its resident input.
+For the 80-bit \(\mathbf F_7\) wire, the staged run charges 140 loader
+rows, 17 numerator rows, 11 divisor rows, 89 divider rows, 17 transfer
+rows, and one admission to the original dense core. The seven occupied
+seed bits are produced from the loaded divisor and ruler, not supplied
+in the wire. The preparation/seed cost stays separate from the
+dense multiplication bound; this receipt ends at dense admission,
+not full seeded factoring or binary compilation.
+
+The F7 seed-free conventional source program now runs those phases in
+one execution on the common numbered bank. It charges one stationary
+row at each new authenticated preparation switch. Its first-halt
+receipt starts at the same literal 80-bit eight-field wire, reaches
+the original dense arithmetic with the exact generated seed, and
+drains the actual 19-bit ordinary wire for residues represented by
+193. The measured source bound is `140+18+12+107+B+42`, with `B` the
+unchanged F7 dense arithmetic budget (including its packers). There
+is no second seed run or dense arithmetic; no seed-free binary
+compiler or public factoring bound is asserted here.
+
 ## Independent check
 
 Use an isolated checkout of

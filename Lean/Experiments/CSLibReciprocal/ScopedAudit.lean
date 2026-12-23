@@ -264,3 +264,14 @@ import CSLibReciprocalSeedTransfer
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedCombinedInitial
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedReciprocalSeedTransfer
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.actual_w7_p7_resident_seed
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedPrepScan_exact
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedNumeratorPrep
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedModulusPrep
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedReciprocalSeedPreparation
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedToDenseFixed
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedSeedEnterDense
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.actual_f7_no_seed_input
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.f7SeedFreeDenseSource
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.actual_f7_seed_free_dense_source
