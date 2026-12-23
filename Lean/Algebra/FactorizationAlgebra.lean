@@ -429,4 +429,5 @@ public import FactorizationAlgebra.RetainedPrimaryFirstOwners
 public import FactorizationAlgebra.RetainedPrimaryCoefficientHandoff
 public import FactorizationAlgebra.RetainedPrimaryReachedOwner
 public import FactorizationAlgebra.RetainedPrimaryReachedFrame
+public import FactorizationAlgebra.RetainedReachedScalarAuth
 public import FactorizationAlgebra.RetainedPrimaryReachedDrive

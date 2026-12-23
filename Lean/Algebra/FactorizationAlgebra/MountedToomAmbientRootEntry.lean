@@ -4367,4 +4367,102 @@ theorem mountedToomFullAmbientChildStep {B : Type} {k : Nat} {Lane : Type} (hk :
         Finish.returned.chooser,Finish.returned.owned,
         fun j N => (KeepFinish j N).trans ((KeepArrive j N).trans (KeepPush j N))⟩⟩
 
+/-- Original measured root setup, both operand sweeps, and the
+three real chooser gates. No child execution is in this cap. -/
+def toomFullAmbientRootPrepareBudget (k w X Y : Nat) : Nat :=
+  ((toomAmbientRootFanBudget k X Y+(flatFanIngressBitBudget k w+2+flatOperandIngressBitBudget w)+
+    toomAmbientFirstLimbBudget k w)+toomAmbientBilateralBudget k w X Y)+3
+
+/-- A raw, caller-mounted above-cutoff root has completed on the
+same ambient tape bank. Only the indexed children's charge is
+existential; the setup and finish envelopes are explicit. The
+reference receipt begins at the matching original chooser zero. -/
+structure ToomFullAmbientNonleafRoot {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    (b : ToomAmbientWires k Lane) (x y : List Bool) (w : Nat)
+    (start atZero entry out : ToomAmbientRootState k Lane) (q : ToomPhysicalPorts k)
+    (childTicks refTicks : Nat) : Prop where
+  measured : x.length≤k*w ∧ k*w < x.length+k
+  prepared : ChargedSegment (toomFullAmbientTick hk H b) start atZero []
+    (toomFullAmbientRootPrepareBudget k w x.length y.length)
+  children : ChargedSegment (toomFullAmbientTick hk H b) atZero entry [] (childTicks+3)
+  finish : ToomFullAmbientRootFinish hk H b () start.layout q w x y entry out
+  physical : ChargedSegment (toomFullAmbientTick hk H b) start out []
+    ((toomFullAmbientRootPrepareBudget k w x.length y.length+(childTicks+3))+
+      toomFullAmbientRootFinishBudget start.layout q w x y)
+  reference : ChargedSegment (toomFlatTick hk)
+    (flatBasePrefixChooseRef () [] start.layout (toomAmbientChildPorts start.layout x y w) []
+      (flatBasePrefixCount k 0 (Nat.zero_le _)))
+    (flatActiveReclaimReturnedRef () [] start.layout q [] (flatBaseMixedProduct x y)) []
+    (refTicks+3+toomFullAmbientRootFinishRefBudget start.layout q w x y)
+  other : ∀ j, (∀ i, j≠b.wire i) → out.bank j=start.bank j
+
+set_option maxHeartbeats 1500000 in
+/-- Run the original fixed common controller from genuinely mounted
+above-cutoff root inputs. The measured left width certifies that
+the shorter right operand fits the real ruler. Every site is issued
+by the original controller; the width induction supplies proofs of
+those runs. The product is returned on the original raw output
+pair without an additional copy or a host remount. -/
+theorem mountedToomFullAmbientNonleafRoot {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    {b : ToomAmbientWires k Lane} {start : ToomAmbientRootState k Lane} {x y : List Bool}
+    (I : ToomAmbientRootInput b start x y) (Wide : toomRecursiveCutoff k<x.length) (Right : y.length≤x.length) :
+    ∃ w atZero entry out q childTicks refTicks,
+      ToomFullAmbientNonleafRoot hk H b x y w start atZero entry out q childTicks refTicks := by
+  obtain ⟨w,fan,F,_⟩ := mountedToomAmbientRootFanIngress hk I Wide
+  obtain ⟨layer,site,L,S,FanSites⟩ := mountedToomAmbientRootFanAndFirstSite hk I F (Right.trans F.lo)
+  obtain ⟨first,Q⟩ := mountedToomAmbientRootFirstLimbSites hk L S
+  obtain ⟨ready,t,B⟩ := mountedToomAmbientRootBilateral hk H L S Q
+  let h := rootEntryHold first.layout y
+  let width := toomPointWidth w k
+  let cap := toomAmbientShallowCap k w x.length y.length
+  have Frame := toomAmbientFirstSiteFrame hk I F L S first.layout
+  have FirstLayout : first.layout=start.layout := Q.layout.trans (S.layout.trans (L.layout.trans F.layout))
+  have ReadyLayout : ready.layout=start.layout :=
+    (congrArg FlatOperandBitState.layout B.board).trans (B.loop.layout.trans FirstLayout)
+  obtain ⟨atZero,board,A⟩ := mountedToomFullAmbientActivation hk H h [] Frame Q B rfl Wide F.hi
+  obtain ⟨terminal,q,done,c,r,C⟩ := mountedToomFullAmbientSuffix (bank:=()) hk H
+    0 (toomPointCount k) width cap (by simp) A.chooser A.owned A.footprint A.productFits
+    (fun j _ _ => A.operands j) (by
+      intro j q mid parent _ _ At Owned Live LX RY Blank
+      have X : (flatRoutedChildSource ready.layout j q).length=width := by
+        simpa only [flatRoutedChildSource,toomAmbientBaseRawAt] using LX
+      have Y : (flatRoutedChildHold () ready.layout j q h.stack).right.rest.length=width := by
+        simpa only [flatRoutedChildHold,toomAmbientBaseRawAt] using RY
+      have Z : (flatRoutedChildHold () ready.layout j q h.stack).product=⟨[],[]⟩ := by
+        simpa only [flatRoutedChildHold,toomAmbientBaseRawAt] using Blank
+      exact mountedToomFullAmbientChildStep hk H width At Owned Live X Y Z)
+  have Args : FlatFreshReadbackArgs ready.layout q w x y :=
+    flatFreshReadbackArgs hk h ready.layout q w x y A.fits A.fitsRight A.blank
+      (fun j N => C.stable j (fun u _ _ => N u))
+      (fun j => C.products j (Nat.zero_le _) (by simpa only [Nat.zero_add] using j.isLt))
+  obtain ⟨entry,E,_,_,FromChooser,Ref,Same⟩ := C.readback (by simp)
+  obtain ⟨out,Z⟩ := mountedToomFullAmbientRootFinish (bank:=()) hk H E C.owned Args
+  have Front : ChargedSegment (toomFullAmbientTick hk H b) start first []
+      (toomAmbientRootFanBudget k x.length y.length+(flatFanIngressBitBudget k w+2+flatOperandIngressBitBudget w)+
+        toomAmbientFirstLimbBudget k w) :=
+    toomFullAmbientFrontPhysical hk H (by simpa only [List.nil_append] using (F.physical.join FanSites).join Q.physical)
+  have Prep : ChargedSegment (toomFullAmbientTick hk H b) start atZero []
+      (toomFullAmbientRootPrepareBudget k w x.length y.length) := by
+    simpa only [List.nil_append,toomFullAmbientRootPrepareBudget] using (Front.join B.fullPhysical).join A.gates
+  have Finish : ToomFullAmbientRootFinish hk H b () start.layout q w x y entry out := ReadyLayout ▸ Z
+  have Ref₀ :
+      flatBasePrefixChooseRef () [] ready.layout (toomAmbientChildPortsFor ready.layout h x y w) h.stack
+          (flatBasePrefixCount k 0 (Nat.zero_le _)) =
+      flatBasePrefixChooseRef () [] start.layout (toomAmbientChildPorts start.layout x y w) []
+          (flatBasePrefixCount k 0 (Nat.zero_le _)) := by
+    unfold h
+    rw [FirstLayout,ReadyLayout]
+    rfl
+  change ChargedSegment (toomFlatTick hk)
+    (flatBasePrefixChooseRef () [] ready.layout (toomAmbientChildPortsFor ready.layout h x y w) h.stack
+      (flatBasePrefixCount k 0 (Nat.zero_le _)))
+    (flatBaseReadbackChooseRef () [] ready.layout q []) [] (r+3) at Ref
+  rw [Ref₀,ReadyLayout] at Ref
+  refine ⟨w,atZero,entry,out,q,c,r,⟨⟨F.lo,F.hi⟩,Prep,FromChooser,Finish,?_,?_,?_⟩⟩
+  · simpa only [List.nil_append] using (Prep.join FromChooser).join Finish.physical
+  · simpa only [List.nil_append] using Ref.join Finish.reference
+  · intro j N
+    exact (Finish.other j N).trans ((Same j N).trans ((A.other j N).trans
+      ((B.other j N).trans ((Q.other j N).trans ((S.other j N).trans ((L.other j N).trans (F.other j N)))))))
+
 end PrimeFieldTapeLedger.ReducedAddTape

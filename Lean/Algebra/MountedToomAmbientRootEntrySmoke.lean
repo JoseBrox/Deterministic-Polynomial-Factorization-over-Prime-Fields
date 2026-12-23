@@ -1890,4 +1890,36 @@ theorem actual_ambient_59_by_7_recursive_child_step :
   · intro j
     exact (V.other (.inl j) (fun _ A => by cases A)).trans (Caller j)
 
+set_option maxHeartbeats 1000000 in
+/-- Use only the original caller-mounted width-59/7 pair and the
+generic above-cutoff root theorem, not a shallow archive fixture.
+The unequal widths take the real measured width-20 ruler and
+return the original 66 occupied product bits on the root output. -/
+theorem actual_ambient_59_by_7_recursive_root :
+    let hk : 0<3 := by decide
+    let H : 1<3 := by decide
+    ∃ (atZero entry out : ToomAmbientRootState 3 Lane) (q : ToomPhysicalPorts 3) (c r : Nat),
+      ToomFullAmbientNonleafRoot hk H wires x y 20 (seed x y) atZero entry out q c r ∧
+      out.phase=.egress (.probe (.retained none)) ∧
+      WordBitView (out.bank (wires.wire (a (.inl 2)))) ⟨[],canonicalBits 66 19791303671862⟩ ∧
+      WordBitView (out.bank (wires.wire (a (.inl 0)))) ⟨[],x⟩ ∧
+      WordBitView (out.bank (wires.wire (a (.inl 1)))) ⟨[],y⟩ ∧
+      ContinuationBitView (toomContinuationCodec 3) out.stack [] ∧
+      ContinuationBitView toomDepthBitCodec out.depth [] ∧
+      (∀ j, out.bank (.inl j)=(seed x y).bank (.inl j)) := by
+  intro hk H
+  obtain ⟨w,atZero,entry,out,q,c,r,T⟩ :=
+    mountedToomFullAmbientNonleafRoot hk H (seedInput x y) (by decide) (by decide)
+  have L : x.length=59 := canonicalBits_length _ _
+  have R : y.length=7 := canonicalBits_length _ _
+  obtain ⟨A,B⟩ := T.measured
+  rw [L] at A B
+  have E : w=20 := by omega
+  subst w
+  have Mul : represented id x * represented id y=19791303671862 := by decide
+  have Value : flatBaseMixedProduct x y=canonicalBits 66 19791303671862 := by
+    rw [flatBaseMixedProduct,L,R,Mul]
+  exact ⟨atZero,entry,out,q,c,r,T,T.finish.phase,Value ▸ T.finish.product,T.finish.left,T.finish.right,
+    T.finish.stack,T.finish.depth,fun j => T.other (.inl j) (fun _ A => by cases A)⟩
+
 end ToomAmbientRootEntryFixture

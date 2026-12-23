@@ -1,6 +1,6 @@
 module
 
-public import FactorizationAlgebra.RetainedPrimaryReachedFrame
+public import FactorizationAlgebra.RetainedReachedScalarAuth
 public import FactorizationAlgebra.RetainedMountedFirstIssued
 
 /-! One later round over the literal adjacent field. Each old sealed
@@ -106,8 +106,8 @@ structure Returned {u : ℕ} (b : Finished (Old T) Q u s) (W : V) (tp : Fin m �
   monicOrbit : φ out.ready.g = normalize ((geom*(X-C b.selected)^b.r).map (scalar T))
   normalizedTarget : φ target = (C ((φ b.cover).derivative.eval b.selected ^ b.r / geom.eval b.selected) *
     geom * (X-C b.selected)^b.r).map (scalar T)
-  auth : RoundedBranchScalarsAuth F (algebraMap K[X] Kb (φ target))
-    target (scalar T b.selected) tp b.r
+  off_selected : ∀ i (hr : F.IsRoot (tp i)), tp i ≠ scalar T b.selected →
+    W (.inl (markedAffineCenter (q := Q) hs (tp i) hr)) = 0
   norm : ∃ a : Lˣ, Algebra.norm Kb (a : L) = algebraMap K[X] Kb (φ target)
 
 def ctx (f : DenseMaskRow K s) (tp : Fin m → K) (start : Fin m)
@@ -121,7 +121,7 @@ theorem prepareSlot_exact (f : DenseMaskRow K s) (hf : φ f = F) (hv : 1 < s)
     (tp : Fin m → K) (hprod : F = ∏ j, (X-C (tp j))) (start : Fin m)
     (port : RetainedScalarRootPort K Q) (b : Σ u, Finished (Old T) Q u s)
     (hd : b.2.d = d) (hc : mapWord (scalar T) b.2.cover = f) (hζ : scalar T b.2.zeta = D.zeta)
-    (W : V) (R : Returned T D hs hq b.2 W tp) :
+    (i : Fin m) (hMark : scalar T b.2.selected = tp i) (W : V) (R : Returned T D hs hq b.2 W tp) :
     ∃ (slot : Slot K n s m) (row : PostFirstNormRows D hs tp W),
       prepareSlot T (ctx T D f tp start port) b = some slot ∧
       slot.2 = ⟨b.1,_,R.out,R.target⟩ ∧
@@ -132,9 +132,11 @@ theorem prepareSlot_exact (f : DenseMaskRow K s) (hf : φ f = F) (hv : 1 < s)
       MountedOwnerTraverse.Authentic D hs tp W row slot.2 := by
   obtain ⟨a,ha⟩ := R.norm
   have hf' : φ (mapWord (scalar T) b.2.cover) = F := hc ▸ hf
+  have hAuth := ReachedScalarAuth.of_issued T D hs hq b.2 hf' tp hprod i hMark W R.geom
+    R.geometry R.off_selected R.target R.normalizedTarget
   obtain ⟨input,row,hMounted,_,hTarget,hRows,_,hWidths,hFinite,hLead,hCols⟩ :=
     PrimaryReachedFrame.from_return_cols T D hs hq port b.2 hd hf' hv hζ tp hprod W R.geom
-      R.geometry R.out R.target R.issued R.selected R.inf R.rows R.normalizedTarget R.auth a ha
+      R.geometry R.out R.target R.issued R.selected R.inf R.rows R.normalizedTarget hAuth a ha
   have hPrep := hMounted
   rw [PrimaryReachedFrame.runMount,R.issued,Option.bind_some] at hPrep
   let fresh : Captured K Q := ⟨b.1,_,R.out,R.target⟩
@@ -188,8 +190,10 @@ theorem drive_exact (f : DenseMaskRow K s) (hf : φ f = F) (hv : 1 < s) (hF : F 
   have he := MountedFirstIssued.rootEquiv_label D.monic hs tp hprod
   have hi : Function.Injective tp := Polynomial.separable_prod_X_sub_C_iff.mp (hprod ▸ hs)
   have hsp : F.Splits := hprod ▸ Splits.prod (fun _ _ => Splits.X_sub_C _)
+  have hMark (i : Fin m) : scalar T (old i).2.selected = tp i := by
+    rw [hOld i, PrimaryReachedOwner.scalar_base, hTp]
   have each (i : Fin m) := prepareSlot_exact T D hs hq f hf hv tp hprod start port
-    (old i) (hd i) (hc i) (hζ i) (W i) (R i)
+    (old i) (hd i) (hc i) (hζ i) i (hMark i) (W i) (R i)
   choose pre rs hPre hCapt hRows hWidths hFinite hLead hAuth using each
   let rows (t : ↥F.roots.toFinset) := rs (e t)
   have hPrepare : prepare T (ctx T D f tp start port) old = some pre := (traverse_exact _ _).mpr hPre

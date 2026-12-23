@@ -48,20 +48,14 @@ private theorem regularFraction (G : B) (p l : K'[X]) (t : K')
   refine ⟨hden,(div_eq_div_iff hden hl).mpr ?_⟩
   simpa only [eval_mul] using congrArg (eval t) hcross
 
-/-- On the exact successful read, remove the indicated power of the
-actual cover radicand. The guard's scale makes the resulting value
-one, independent of the scalar relating the orbit row to its ideal. -/
-theorem read_selected_unit (f : DenseMaskRow K' s) (g target : DenseMaskRow K' u) (hf : φ f = F)
-    (hs : F.Separable) (t : K') (ht : F.IsRoot t)
-    (r : ℕ) (k : K') (j : K'[X]) (hk : k ≠ 0) (hj : j.eval t ≠ 0)
-    (hOrbit : φ g = C k*j*(X-C t)^r)
-    (hRead : readRoundedHasseTarget f g t r = some target) :
+omit [DecidableEq K'] in
+/-- The selected Hasse normalization follows from the literal formula
+for the emitted target. Its proof uses no second read. -/
+theorem selected_unit_of_formula (hs : F.Separable) (t : K') (ht : F.IsRoot t)
+    (r : ℕ) (j : K'[X]) (hj : j.eval t ≠ 0) (target : DenseMaskRow K' u)
+    (hTarget : φ target = C (F.derivative.eval t ^ r / j.eval t) * j * (X-C t)^r) :
     let G := branchNormUnitPart F (algebraMap K'[X] B (φ target)) (r : ℤ)
     G.denom.eval t ≠ 0 ∧ G.num.eval t / G.denom.eval t = 1 := by
-  obtain ⟨_,_,other,hOther,hTarget⟩ :=
-    readRoundedHasseTarget_exact f g F hf t k j r hOrbit hk hj
-  have hSame := Option.some.inj (hOther.symm.trans hRead)
-  subst other
   obtain ⟨q,hF,hder⟩ := simple_root_factor F t ht
   have hq : q.eval t ≠ 0 := hder.symm ▸ stripRootDerivative F hs t ht
   let c := F.derivative.eval t ^ r / j.eval t
@@ -83,6 +77,22 @@ theorem read_selected_unit (f : DenseMaskRow K' s) (g target : DenseMaskRow K' u
   rw [he,eval_mul,eval_C,eval_pow,hder]
   change ((F.derivative.eval t ^ r / j.eval t) * j.eval t) / F.derivative.eval t ^ r = _
   rw [div_mul_cancel₀ _ hj,div_self (pow_ne_zero _ (stripRootDerivative F hs t ht))]
+
+/-- On the exact successful read, remove the indicated power of the
+actual cover radicand. The guard's scale makes the resulting value
+one, independent of the scalar relating the orbit row to its ideal. -/
+theorem read_selected_unit (f : DenseMaskRow K' s) (g target : DenseMaskRow K' u) (hf : φ f = F)
+    (hs : F.Separable) (t : K') (ht : F.IsRoot t)
+    (r : ℕ) (k : K') (j : K'[X]) (hk : k ≠ 0) (hj : j.eval t ≠ 0)
+    (hOrbit : φ g = C k*j*(X-C t)^r)
+    (hRead : readRoundedHasseTarget f g t r = some target) :
+    let G := branchNormUnitPart F (algebraMap K'[X] B (φ target)) (r : ℤ)
+    G.denom.eval t ≠ 0 ∧ G.num.eval t / G.denom.eval t = 1 := by
+  obtain ⟨_,_,other,hOther,hTarget⟩ :=
+    readRoundedHasseTarget_exact f g F hf t k j r hOrbit hk hj
+  have hSame := Option.some.inj (hOther.symm.trans hRead)
+  subst other
+  exact selected_unit_of_formula hs t ht r j hj target hTarget
 
 omit [DecidableEq K'] in
 private theorem polynomialOrder_of_value (t : K') (g : K'[X]) (hg : g.eval t ≠ 0) :

@@ -1,4 +1,5 @@
 import RetainedPrimaryReachedDriveF19
+import RetainedReachedScalarAuthF19
 import RetainedPrimaryReachedFrameF19
 import RetainedPrimaryReachedOwnerF19
 import RetainedPrimaryCoefficientHandoffF19
@@ -9344,3 +9345,20 @@ end
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.ToomFullAmbientActivation.widthContracts
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomFullAmbientChildStep
 #print axioms ToomAmbientRootEntryFixture.actual_ambient_59_by_7_recursive_child_step
+
+#print axioms PrimeFieldFactorization.RiemannRoch.ReachedScalarAuth.of_formula
+#print axioms PrimeFieldFactorization.RiemannRoch.ReachedScalarAuth.orbit_eval_ne_zero
+#print axioms PrimeFieldFactorization.RiemannRoch.ReachedScalarAuth.of_issued
+#print axioms PrimeFieldFactorization.RiemannRoch.ReachedScalarAuthF19.target
+#print axioms PrimeFieldFactorization.RiemannRoch.ReachedScalarAuthF19.target_formula
+#print axioms PrimeFieldFactorization.RiemannRoch.ReachedScalarAuthF19.positive_auth
+#print axioms PrimeFieldFactorization.RiemannRoch.ReachedScalarAuthF19.literal_values
+#print axioms PrimeFieldFactorization.RiemannRoch.ReachedScalarAuthF19.badTarget
+#print axioms PrimeFieldFactorization.RiemannRoch.ReachedScalarAuthF19.bad_formula
+#print axioms PrimeFieldFactorization.RiemannRoch.ReachedScalarAuthF19.selected_nonzero_not_enough
+#print axioms PrimeFieldFactorization.RiemannRoch.FinishedFieldHandoff.selected_unit_of_formula
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomFullAmbientRootPrepareBudget
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.ToomFullAmbientNonleafRoot
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomFullAmbientNonleafRoot
+#print axioms ToomAmbientRootEntryFixture.actual_ambient_59_by_7_recursive_root
