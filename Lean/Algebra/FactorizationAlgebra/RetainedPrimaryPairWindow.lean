@@ -83,7 +83,7 @@ theorem first_exact (hf : φ f = A.original.source) (hw : 1 < s)
   let c := firstChart A f tp start hE fallback
   let f₂ : DenseMaskRow K₂ s := nativeWord A 2 f
   have hf₂ : φ f₂ = PrimaryFirstWindow.polynomial A := nativeWord_exact A 2 f hf
-  obtain ⟨inputs,hPrepared,_,_⟩ := PrimaryFirstOwners.shared_observed A tp pol f₂ hf₂ hw hprod start
+  obtain ⟨inputs,hPrepared,_⟩ := PrimaryFirstOwners.prepare_first A tp pol f₂ hf₂ hw hprod start
   have hD : 1 < c.F.natDegree := by
     change 1 < (source A 2).natDegree
     rw [PrimaryWindowChart.degree A 2]

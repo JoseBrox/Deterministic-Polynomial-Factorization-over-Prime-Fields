@@ -1,7 +1,7 @@
 module
 
 public import FactorizationAlgebra.RetainedScheduledFirstWindow
-public import FactorizationAlgebra.RetainedMountedOwnerLoop
+public import FactorizationAlgebra.RetainedMountedFirstIssued
 
 /-! Mount the original first owners in their original order in one
 scheduled field. Changing the first mark changes neither the
@@ -62,24 +62,13 @@ def ownerIndex (hprod : OldList) (i : Fin m) : ↥(G).roots.toFinset :=
 
 /-- This equivalence is a proof-side cover of the existing ordered
 owners. The callback never executes it to choose or reorder labels. -/
-def ownerEquiv (hprod : OldList) : ↥(G).roots.toFinset ≃ Fin m := by
-  let idx := ownerIndex S tp hprod
-  have hP : G = ∏ i, (X-C (owner S tp i)) := mapped_label_product S tp hprod
-  have hi : Function.Injective (owner S tp) :=
-    Polynomial.separable_prod_X_sub_C_iff.mp (hP ▸ lifted_separable S)
-  refine (Equiv.ofBijective idx ⟨fun i j he => hi (congrArg Subtype.val he),?_⟩).symm
-  intro t
-  have hE : (∏ j, (X-C (owner S tp j))).eval t.val = 0 := by
-    rw [← hP]
-    exact (mem_roots (chart S).monic.ne_zero).mp (Multiset.mem_toFinset.mp t.property)
-  rw [eval_prod] at hE
-  obtain ⟨j,_,hj⟩ := Finset.prod_eq_zero_iff.mp hE
-  rw [eval_sub,eval_X,eval_C,sub_eq_zero] at hj
-  exact ⟨j,Subtype.ext hj.symm⟩
+def ownerEquiv (hprod : OldList) : ↥(G).roots.toFinset ≃ Fin m :=
+  MountedFirstIssued.rootEquiv (chart S).monic (lifted_separable S) (owner S tp)
+    (mapped_label_product S tp hprod)
 
 theorem owner_label (hprod : OldList) (t : ↥(G).roots.toFinset) :
     owner S tp (ownerEquiv S tp hprod t) = t.val :=
-  congrArg Subtype.val ((ownerEquiv S tp hprod).symm_apply_apply t)
+  MountedFirstIssued.rootEquiv_label (chart S).monic (lifted_separable S) (owner S tp) _ t
 
 /-- The existing first callback's literal shared field and chart. -/
 def callbackChart (port : RetainedScalarRootPort K₂ Q) (f : DenseMaskRow K₂ w)
@@ -159,3 +148,79 @@ theorem shared_observed (port : RetainedScalarRootPort K₂ Q) (f : DenseMaskRow
 
 end
 end PrimeFieldFactorization.RiemannRoch.ScheduledFirstOwners
+
+namespace PrimeFieldFactorization.RiemannRoch.ScheduledFirstSeal
+noncomputable section
+
+open ScheduledFirstWindow
+open ScheduledFirstOwners (owner ownerEquiv owner_label callbackChart shared_observed)
+open MountedOwnerLoop (Banks Reply prepareFirst first sealFirst)
+
+variable {p n d : ℕ} [Fact p.Prime] [Fact (Nat.Prime (n+1))]
+variable {K₀ : Type} [Field K₀] [Algebra (ZMod p) K₀]
+variable (S : Original p n d K₀)
+local notation "Q" => (n+1)
+local notation "K₂" => ScheduledField.At p Q 2
+local notation "G" => liftedPolynomial S
+local notation "L₂" => CoverFunctionField G Q
+local notation "D" => chart S
+local notation "hs" => lifted_separable S
+include S in
+theorem tame_cast : ((Q : ℕ) : K₂) ≠ 0 := (lifted_primitive S).neZero'.out
+local notation "tameCast" => tame_cast S
+
+local instance sealFintype : Fintype K₂ := Fintype.ofFinite K₂
+local instance sealDecEq : DecidableEq K₂ := Classical.decEq K₂
+
+variable {m w : ℕ} (tp : Fin m → K₀)
+variable (hprod : S.source.map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j)))
+variable (port : RetainedScalarRootPort (ScheduledField.At p (n+1) 2) (n+1))
+
+/-- The sealed banks and the principal corrections come from those
+same actual first owner cells, at their original marks. -/
+def SealedFirst (out : Banks K₂ n w m) : Prop :=
+  let _ : Fact (Irreducible (coverKummerPolynomial G Q)) := ⟨irreducible S⟩
+  let _ : FiniteDimensional (RatFunc K₂) L₂ := (AdjoinRoot.powerBasis (irreducible S).ne_zero).finite
+  let _ : IsGalois (RatFunc K₂) L₂ :=
+    (coverKummer_galois_degree G (Nat.succ_ne_zero n) (irreducible S) _ (lifted_primitive S)).1
+  MountedFirstIssued.Sealed D hs tameCast port (owner S tp) (mapped_label_product S tp hprod)
+    Fact.out (ownerEquiv S tp hprod) out
+
+/-- Only the actual two early factor replies or an actual sealed first bank are possible. -/
+def ExactFirst (r : Reply K₂ n w m) : Prop :=
+  let _ : Fact (Irreducible (coverKummerPolynomial G Q)) := ⟨irreducible S⟩
+  let _ : FiniteDimensional (RatFunc K₂) L₂ := (AdjoinRoot.powerBasis (irreducible S).ne_zero).finite
+  let _ : IsGalois (RatFunc K₂) L₂ :=
+    (coverKummer_galois_degree G (Nat.succ_ne_zero n) (irreducible S) _ (lifted_primitive S)).1
+  MountedFirstIssued.Exact D hs tameCast port (owner S tp) (mapped_label_product S tp hprod)
+    Fact.out (ownerEquiv S tp hprod) r
+
+omit [Fact (Nat.Prime (n+1))] in
+/-- Even on an arbitrary observed table, the callback uses the exact
+first prepared vector and the unchanged original seal. -/
+theorem first_handoff (c : MountedOwnerLoop.Chart K₂ n w m)
+    (inputs : Fin m → DenseReducedN4Leading.Input K₂ Q m w)
+    (h : prepareFirst c = some inputs) :
+    first c = (MountedFirstShared.run c.F c.order c.cover c.zeta c.owner inputs c.start
+      (MountedOwnerSeal.shift n c.d)).bind (sealFirst c) := by
+  rw [first,h]
+  rfl
+
+set_option maxHeartbeats 2300000 in
+/-- Complete the actual first callback, consuming the one observed
+solver result and its exact first receivers, without repeating the
+root table or the shared solver. -/
+theorem first_issued (f : DenseMaskRow K₂ w)
+    (hf : denseCertificatePolynomial f = G) (hw : 1 < w) (start : Fin m) :
+    ∃ r, first (callbackChart S tp port f start) = some r ∧ ExactFirst S tp hprod port r := by
+  let _ : Fact (Irreducible (coverKummerPolynomial G Q)) := ⟨irreducible S⟩
+  let _ : FiniteDimensional (RatFunc K₂) L₂ := (AdjoinRoot.powerBasis (irreducible S).ne_zero).finite
+  let _ : IsGalois (RatFunc K₂) L₂ :=
+    (coverKummer_galois_degree G (Nat.succ_ne_zero n) (irreducible S) _ (lifted_primitive S)).1
+  obtain ⟨inputs,hInputs,hObs⟩ := shared_observed S tp port f hf hw hprod start
+  exact MountedFirstIssued.from_observed D hs tameCast port (owner S tp)
+    (mapped_label_product S tp hprod) (Fact.out : Nat.Prime Q) (ownerEquiv S tp hprod)
+    (Fact.out : Nat.Prime Q).one_lt f hf (lifted_splits S) (owner_label S tp hprod) start inputs hInputs hObs
+
+end
+end PrimeFieldFactorization.RiemannRoch.ScheduledFirstSeal

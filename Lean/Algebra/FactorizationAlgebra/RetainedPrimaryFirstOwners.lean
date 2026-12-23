@@ -62,6 +62,37 @@ theorem all_promises :
   exact fun i => FirstWindowNorm.promise_at_first_window (T := G) A.original.source rfl (chart A)
     A.original.splits (separable A) A.original.degree_pos A.original.odd i (field_rank A)
 
+/-- The authentic first input vector before any shared solve. -/
+theorem prepare_first (port : RetainedScalarRootPort K Q) (f : DenseMaskRow K w)
+    (hf : denseCertificatePolynomial f = G) (hw : 1 < w) (hprod : OldList) (start : Fin m) :
+    ∃ inputs : Fin m → DenseReducedN4Leading.Input K Q m w,
+      MountedOwnerLoop.prepareFirst (callback A tp port f start) = some inputs ∧
+      ∀ j, runFirstMarkRootTable port ((G).derivative.eval (owner A tp j)) (owner A tp j)
+        (owner A tp) = some (inputs j).finite.roots := by
+  let _ : Fact (Irreducible (coverKummerPolynomial G Q)) := ⟨cover_irreducible A⟩
+  let _ : FiniteDimensional (RatFunc K) L := (AdjoinRoot.powerBasis (cover_irreducible A).ne_zero).finite
+  let _ : IsGalois (RatFunc K) L :=
+    (coverKummer_galois_degree G (Nat.succ_ne_zero n) (cover_irreducible A) _ (zeta_primitive A)).1
+  let e := ownerEquiv A tp hprod
+  let hq : Nat.Prime Q := Fact.out
+  have hn := (zeta_primitive A).neZero'.out
+  have each (j : Fin m) : ∃ input : DenseReducedN4Leading.Input K Q m w,
+      MountedFirstFrame.runMountedFirstFrame port hq.one_lt f (chart A).zeta d (chart A).alpha
+        (owner A tp j) (owner A tp) = some input ∧
+      runFirstMarkRootTable port ((G).derivative.eval (owner A tp j)) (owner A tp j)
+        (owner A tp) = some input.finite.roots := by
+    let t := e.symm j
+    have hlabel : owner A tp j = t.val := by
+      exact (congrArg (owner A tp) (e.apply_symm_apply j)).symm.trans (owner_label A tp hprod t)
+    obtain ⟨E₀,a,hN0,hG⟩ := all_promises A t
+    rw [hlabel]
+    obtain ⟨input,_,hframe,hroots,_⟩ := MountedFirstFrame.runMountedFirstFrame_exact
+      (chart A) (separable A) hn port hq.one_lt f hf hw t.val (firstMarkReferenceRoot (chart A) t)
+      (owner A tp) (owner_product A tp hprod) hq A.original.odd (splits A) A.original.degree_pos E₀ a hN0 hG
+    exact ⟨input,hframe,hroots⟩
+  choose inputs hFrame hRoots using each
+  exact ⟨inputs,(traverse_exact _ _).mpr hFrame,hRoots⟩
+
 /-- Retain the actual once-prepared vector, in its exact old order,
 and its same single shared observation. -/
 theorem shared_observed (port : RetainedScalarRootPort K Q) (f : DenseMaskRow K w)
@@ -91,22 +122,9 @@ theorem shared_observed (port : RetainedScalarRootPort K Q) (f : DenseMaskRow K 
     have hpos : 0 < (G).natDegree := (chart A).degree_eq ▸ Nat.mul_pos (Nat.succ_pos n) A.original.degree_pos
     rw [H,natDegree_one] at hpos
     exact (Nat.lt_irrefl 0 hpos)
-  have each (j : Fin m) : ∃ input : DenseReducedN4Leading.Input K Q m w,
-      MountedFirstFrame.runMountedFirstFrame port hq.one_lt f (chart A).zeta d (chart A).alpha
-        (owner A tp j) (owner A tp) = some input ∧
-      runFirstMarkRootTable port ((G).derivative.eval (owner A tp j)) (owner A tp j)
-        (owner A tp) = some input.finite.roots := by
-    let t := e.symm j
-    have hlabel : owner A tp j = t.val := by
-      exact (congrArg (owner A tp) (e.apply_symm_apply j)).symm.trans (owner_label A tp hprod t)
-    obtain ⟨E₀,a,hN0,hG⟩ := all_promises A t
-    rw [hlabel]
-    obtain ⟨input,_,hframe,hroots,_⟩ := MountedFirstFrame.runMountedFirstFrame_exact
-      (chart A) (separable A) hn port hq.one_lt f hf hw t.val (firstMarkReferenceRoot (chart A) t)
-      (owner A tp) (owner_product A tp hprod) hq A.original.odd (splits A) A.original.degree_pos E₀ a hN0 hG
-    exact ⟨input,hframe,hroots⟩
-  choose inputs hFrame hRoots using each
-  refine ⟨inputs,(traverse_exact _ _).mpr hFrame,hRoots,?_⟩
+  obtain ⟨inputs,hInputs,hRoots⟩ := prepare_first A tp port f hf hw hprod start
+  have hFrame := (traverse_exact _ _).mp hInputs
+  refine ⟨inputs,hInputs,hRoots,?_⟩
   exact MountedFirstShared.run_exact (chart A) (separable A) hn port (owner A tp)
     (owner_product A tp hprod) hq hq.one_lt f hf hw h1 A.original.odd (splits A) A.original.degree_pos
     (owner A tp) inputs start e (owner_label A tp hprod) (MountedOwnerSeal.shift n d) (all_promises A) hFrame

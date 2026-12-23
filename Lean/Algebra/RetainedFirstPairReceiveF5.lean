@@ -1,7 +1,7 @@
 module
 
 public import FactorizationAlgebra.RetainedFirstPairReceive
-public import FactorizationAlgebra.RetainedScheduledFirstSeal
+public import FactorizationAlgebra.RetainedScheduledFirstOwners
 public import RetainedFirstPairLeadingF5
 
 /-! The genuine F25 first owner drive uses the same original policy,

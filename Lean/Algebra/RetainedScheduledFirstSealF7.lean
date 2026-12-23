@@ -1,6 +1,6 @@
 module
 
-public import FactorizationAlgebra.RetainedScheduledFirstSeal
+public import FactorizationAlgebra.RetainedScheduledFirstOwners
 public import RetainedScheduledFirstOwnersF7
 
 @[expose] public section
