@@ -330,6 +330,35 @@ starts with mounted packed operands. It does not yet generalize the
 nine-field dense serial driver, give a new binary compiler tariff,
 or implement factoring.
 
+The mounted dense stage now uses `residentDenseInclusion k` at each
+fixed arity. It embeds ordinary `Fin 17` addresses into `Fin 21`,
+keeps the original loan, frame-code and depth addresses, and excludes
+exactly the new raw/ruler pairs from the resident arithmetic rows.
+`mountedResidentDenseArithmeticAt` uses that same numbered board for
+the two actual dense passes, one stationary admission, and the previous
+`mountedResidentOperandsAt` execution. Its charge is the combined
+packing budget plus one and `residentOperandBudgetAt k`; the original
+rewound residue pair, old ready-state projection, and parked new tapes
+are all checked. The previous arity-two dense machine specializes this
+proof. This generalizes the mounted calculation, not the nine-field
+serial loader/drain or the complete binary path to arbitrary arity.
+
+`mountedRawDensePackedProductAt` generalizes the same literal nine-field
+input and output machine to each chosen fixed arity `k ≥ 2`. The loader
+routes the nine fields to the original ordinary addresses, and the
+drain reads the original rewound result pair at lane 14.
+`mountedResidentDenseSourceAt` verifies the complete conventional first
+halt, at most `residentDenseSourceClockAt k` on lawful dense polynomial
+inputs. For unescaped input size `S` and `n = D+E+1` output coefficients,
+the wire lengths are `2*S+9` and `2*o*n+1`; loader charge is `3*S+36`
+and output drain charge is `4*o*n+6`. The original verified compiler
+consumes that one first-halt run and yields the same answer on two
+binary tapes under `rawReciprocalClock (residentDenseTapeCount k+2)
+(b+1) (2*S+9) (2*o*n+1) t` for the supplied fixed codec of width `b`
+and the actual conventional step count `t`. No packed operands or raw
+products are input fields. This is the explicit finite clock,
+not a new asymptotic normalization or a whole factoring tariff.
+
 ## Independent check
 
 Use an isolated checkout of

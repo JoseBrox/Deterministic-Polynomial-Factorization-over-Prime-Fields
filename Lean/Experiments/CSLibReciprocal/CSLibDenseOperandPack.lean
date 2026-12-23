@@ -508,18 +508,37 @@ theorem mountedDensePairRoute {k n : Nat} {Lane : Type} [DecidableEq Lane]
   exact P.join Q
 
 
-private abbrev F7DenseLane := Fin 21 ⊕ Fin (toomRoleLoanCount 2)
+/-- Four additional ordinary word pairs, with the original loan pool,
+frame-code tracks, and depth address unchanged. -/
+abbrev ResidentDenseLane (k : Nat) := Fin 21 ⊕ Fin (toomRoleLoanCount k)
 
+def residentDenseTapeCount (k : Nat) : Nat :=
+  (21+toomRoleLoanCount k)*2+(4+((3+toomRoleLoanCount k)*(3+toomRoleLoanCount k)+toomPointCount k)+1)
+
+theorem residentDenseTapeCount_extra (k : Nat) :
+    residentDenseTapeCount k = residentPackedTapeCount k+8 := by
+  unfold residentDenseTapeCount residentPackedTapeCount
+  omega
+
+def residentDenseNumber (k : Nat) :
+    Fin (residentDenseTapeCount k) ≃ ToomFixedScheduleAddr k (ResidentDenseLane k) :=
+  toomFixedScheduleNumber (k:=k) (finSumFinEquiv : ResidentDenseLane k ≃ Fin (21+toomRoleLoanCount k))
+
+private def denseOrdinary (k n : Nat) (ports : Fin n ↪ Fin 21) : Fin n ↪ ResidentDenseLane k :=
+  ⟨fun i => .inl (ports i),fun _ _ H => ports.injective (Sum.inl.inj H)⟩
+
+private def residentDenseLeft (k : Nat) : Fin 4 ↪ ResidentDenseLane k :=
+  denseOrdinary k 4 ⟨![17,19,15,20],by
+    intro i j E; fin_cases i <;> fin_cases j <;> first | rfl | contradiction⟩
+private def residentDenseRight (k : Nat) : Fin 4 ↪ ResidentDenseLane k :=
+  denseOrdinary k 4 ⟨![18,19,16,20],by
+    intro i j E; fin_cases i <;> fin_cases j <;> first | rfl | contradiction⟩
+
+private abbrev F7DenseLane := ResidentDenseLane 2
 private def f7DenseNumber : Fin 668 ≃ ToomFixedScheduleAddr 2 F7DenseLane :=
-  let e : F7DenseLane ≃ Fin (21+toomRoleLoanCount 2) := finSumFinEquiv
-  toomFixedScheduleNumber (k:=2) e
-
-private def f7DenseLeft : Fin 4 ↪ F7DenseLane :=
-  ⟨![.inl 17,.inl 19,.inl 15,.inl 20],by
-    intro i j E; fin_cases i <;> fin_cases j <;> first | rfl | contradiction⟩
-private def f7DenseRight : Fin 4 ↪ F7DenseLane :=
-  ⟨![.inl 18,.inl 19,.inl 16,.inl 20],by
-    intro i j E; fin_cases i <;> fin_cases j <;> first | rfl | contradiction⟩
+  residentDenseNumber 2
+private abbrev f7DenseLeft := residentDenseLeft 2
+private abbrev f7DenseRight := residentDenseRight 2
 
 private def f7DenseXs := ([6,5] : List Nat).map (canonicalBits 3)
 private def f7DenseYs := ([6,2] : List Nat).map (canonicalBits 3)
@@ -536,23 +555,38 @@ def denseFieldPayload (rawX rawY seed div rw marks ow width pad : List Bool) : F
 private abbrev f7DensePayload := denseFieldPayload f7DenseXs.flatten f7DenseYs.flatten f7DenseSeed f7DenseDivisor
   (List.replicate 7 false) [true,true,true] (List.replicate 3 false) f7DenseWidth f7DensePad
 
-private def denseFieldPair (payload : Fin 9 → List Bool) (j : F7DenseLane) : BaseBitPair :=
+private def denseFieldPairAt (k : Nat) (payload : Fin 9 → List Bool) (j : (ResidentDenseLane k)) : BaseBitPair :=
   wordBitMount ⟨[],match j with
     | .inl i => (![[],payload 2,[],[],payload 4,[],payload 5,payload 3,
       [],payload 6,[],[],[],[],[],[],[],payload 0,payload 1,payload 7,payload 8] : Fin 21 → List Bool) i
     | .inr _ => []⟩
 
-private def denseFieldBank (payload : Fin 9 → List Bool) (i : Fin 668) : Tape Bool :=
-  match f7DenseNumber i with
-  | .inl (j,v) => toomStandardBitTape (denseFieldPair payload j v)
+private def denseFieldBankAt (k : Nat) (payload : Fin 9 → List Bool) (i : Fin (residentDenseTapeCount k)) : Tape Bool :=
+  match (residentDenseNumber k) i with
+  | .inl (j,v) => toomStandardBitTape ((denseFieldPairAt k) payload j v)
   | .inr _ => Tape.mk₁ []
+
+private theorem denseFieldAddress (k : Nat) (payload : Fin 9 → List Bool) (j : (ResidentDenseLane k)) (v : Bool) :
+    (denseFieldBankAt k) payload ((residentDenseNumber k).symm (.inl (j,v)))=toomStandardBitTape ((denseFieldPairAt k) payload j v) := by
+  simp only [denseFieldBankAt,Equiv.apply_symm_apply]
+
+
+private theorem denseFieldCarrier (k : Nat) (payload : Fin 9 → List Bool)
+    (j : ToomContinuationLane k ⊕ Unit) :
+    denseFieldBankAt k payload ((residentDenseNumber k).symm (.inr j))=Tape.mk₁ [] := by
+  simp only [denseFieldBankAt,Equiv.apply_symm_apply]
+
+private abbrev denseFieldPair := denseFieldPairAt 2
+private def denseFieldBank (payload : Fin 9 → List Bool) (i : Fin 668) : Tape Bool :=
+  denseFieldBankAt 2 payload i
 
 private abbrev f7DensePair := denseFieldPair f7DensePayload
 private abbrev f7DenseBank := denseFieldBank f7DensePayload
 
+
 private theorem denseFieldAt (payload : Fin 9 → List Bool) (j : F7DenseLane) (v : Bool) :
-    denseFieldBank payload (f7DenseNumber.symm (.inl (j,v)))=toomStandardBitTape (denseFieldPair payload j v) := by
-  simp only [denseFieldBank,Equiv.apply_symm_apply]
+    denseFieldBank payload (f7DenseNumber.symm (.inl (j,v)))=toomStandardBitTape (denseFieldPair payload j v) :=
+  denseFieldAddress 2 payload j v
 
 private abbrev f7DenseAt := denseFieldAt f7DensePayload
 
@@ -565,6 +599,62 @@ private theorem f7DenseShape (xs : List Nat) (bits : List Bool) (B : bits ∈ xs
 left-to-right route transition. -/
 def residentDensePackingBudget (w pad nx ny : Nat) : Nat :=
   densePackClock w pad nx+1+densePackClock w pad ny
+
+set_option maxRecDepth 10000 in
+/-- Both arbitrary dense streams use the same mounted rulers and live
+numbered tape bank. It never writes a parked physical pair or resets a
+cursor between the two runs. -/
+theorem mountedResidentDensePairAt (k : Nat) (xs ys : List (List Bool)) (w p seed div rw marks ow : List Bool)
+    (ShapeX : ∀ bits ∈ xs, bits.length=w.length) (ShapeY : ∀ bits ∈ ys, bits.length=w.length)
+    (Pos : 0<w.length) :
+    let payload := denseFieldPayload xs.flatten ys.flatten seed div rw marks ow w p
+    ∃ (out : Fin (residentDenseTapeCount k) → Tape Bool) (x y : BaseBitPair),
+      ChargedSegment (densePairTick (residentDenseNumber k) (residentDenseLeft k) (residentDenseRight k))
+        (.left .choose,denseFieldBankAt k payload) (.right .ready,out) []
+        (residentDensePackingBudget w.length p.length xs.length ys.length) ∧
+      (∀ v, out ((residentDenseNumber k).symm (.inl (.inl 15,v)))=toomStandardBitTape (x v)) ∧
+      (∀ v, out ((residentDenseNumber k).symm (.inl (.inl 16,v)))=toomStandardBitTape (y v)) ∧
+      WordBitView x ⟨[],radixPadded p.length xs⟩ ∧ WordBitView y ⟨[],radixPadded p.length ys⟩ ∧
+      (∀ a, spreadParked (residentDenseLeft k) a → spreadParked (residentDenseRight k) a →
+        out ((residentDenseNumber k).symm a)=(denseFieldBankAt k) payload ((residentDenseNumber k).symm a)) ∧
+      (∀ v, out ((residentDenseNumber k).symm (.inl (.inl 19,v)))=prepackedWordTape [] w v) ∧
+      (∀ v, out ((residentDenseNumber k).symm (.inl (.inl 20,v)))=prepackedWordTape [] p v) := by
+  intro payload
+  let bank := (denseFieldBankAt k) payload
+  let l := densePackClock w.length p.length xs.length
+  let rtime := densePackClock w.length p.length ys.length
+  obtain ⟨a,AP,AQ,A,_,AW,AX,AD,KA⟩ :=
+    mountedDenseOperandPack (residentDenseNumber k) (residentDenseLeft k) bank (fun i => (denseFieldPairAt k) payload ((residentDenseLeft k) i))
+      xs w p (fun i v => (denseFieldAddress k) payload ((residentDenseLeft k) i) v) ShapeX Pos (wordBitMount_view _) (wordBitMount_view _) (wordBitMount_view _) (wordBitMount_view _)
+  let mid := (execute (densePackFixedTick (residentDenseNumber k) (residentDenseLeft k)) l (.choose,bank)).1.2
+  have LA : execute (densePackFixedTick (residentDenseNumber k) (residentDenseLeft k)) l (.choose,bank)=((.ready,mid),[]) :=
+    Prod.ext (Prod.ext AP rfl) AQ
+  let r : Fin 4 → BaseBitPair := ![denseFieldPairAt k payload (.inl 18),a 1,denseFieldPairAt k payload (.inl 16),a 3]
+  have Mount (i : Fin 4) (v : Bool) :
+      mid ((residentDenseNumber k).symm (.inl ((residentDenseRight k) i,v)))=toomStandardBitTape (r i v) := by
+    fin_cases i
+    · exact (KA (.inl (.inl 18,v)) (by intro j; fin_cases j <;> intro H <;> have E := Sum.inl.inj H <;> revert E <;> decide)).trans ((denseFieldAddress k) payload (.inl 18) v)
+    · exact A 1 v
+    · exact (KA (.inl (.inl 16,v)) (by intro j; fin_cases j <;> intro H <;> have E := Sum.inl.inj H <;> revert E <;> decide)).trans ((denseFieldAddress k) payload (.inl 16) v)
+    · exact A 3 v
+  obtain ⟨b,BP,BQ,B,_,BW,BY,BD,KB⟩ := mountedDenseOperandPack (residentDenseNumber k) (residentDenseRight k) mid r
+    ys w p Mount ShapeY Pos (wordBitMount_view _)
+    AW (wordBitMount_view _) AD
+  let out := (execute (densePackFixedTick (residentDenseNumber k) (residentDenseRight k)) rtime (.choose,mid)).1.2
+  have LB : execute (densePackFixedTick (residentDenseNumber k) (residentDenseRight k)) rtime (.choose,mid)=((.ready,out),[]) :=
+    Prod.ext (Prod.ext BP rfl) BQ
+  refine ⟨out,a 2,b 2,mountedDensePairRoute (residentDenseNumber k) (residentDenseLeft k) (residentDenseRight k) LA LB,?_,B 2,AX,BY,?_,?_,?_⟩
+  · intro v
+    exact (KB (.inl (.inl 15,v)) (by intro j; fin_cases j <;> intro H <;> have E := Sum.inl.inj H <;> revert E <;> decide)).trans (A 2 v)
+  · intro j JL JR
+    exact (KB j JR).trans (KA j JL)
+  · intro v
+    rw [prepackedWordTape_eq]
+    exact (B 1 v).trans (toomStandardWordTape_eq BW v)
+  · intro v
+    rw [prepackedWordTape_eq]
+    exact (B 3 v).trans (toomStandardWordTape_eq BD v)
+
 
 set_option maxRecDepth 10000 in
 /-- Both arbitrary dense streams use the same mounted rulers and live
@@ -584,43 +674,8 @@ theorem mountedResidentDensePair (xs ys : List (List Bool)) (w p seed div rw mar
       (∀ a, spreadParked f7DenseLeft a → spreadParked f7DenseRight a →
         out (f7DenseNumber.symm a)=denseFieldBank payload (f7DenseNumber.symm a)) ∧
       (∀ v, out (f7DenseNumber.symm (.inl (.inl 19,v)))=prepackedWordTape [] w v) ∧
-      (∀ v, out (f7DenseNumber.symm (.inl (.inl 20,v)))=prepackedWordTape [] p v) := by
-  intro payload
-  let bank := denseFieldBank payload
-  let l := densePackClock w.length p.length xs.length
-  let rtime := densePackClock w.length p.length ys.length
-  obtain ⟨a,AP,AQ,A,_,AW,AX,AD,KA⟩ :=
-    mountedDenseOperandPack f7DenseNumber f7DenseLeft bank (fun i => denseFieldPair payload (f7DenseLeft i))
-      xs w p (fun i v => denseFieldAt payload (f7DenseLeft i) v) ShapeX Pos (wordBitMount_view _) (wordBitMount_view _) (wordBitMount_view _) (wordBitMount_view _)
-  let mid := (execute (densePackFixedTick f7DenseNumber f7DenseLeft) l (.choose,bank)).1.2
-  have LA : execute (densePackFixedTick f7DenseNumber f7DenseLeft) l (.choose,bank)=((.ready,mid),[]) :=
-    Prod.ext (Prod.ext AP rfl) AQ
-  let r : Fin 4 → BaseBitPair := ![denseFieldPair payload (.inl 18),a 1,denseFieldPair payload (.inl 16),a 3]
-  have Mount (i : Fin 4) (v : Bool) :
-      mid (f7DenseNumber.symm (.inl (f7DenseRight i,v)))=toomStandardBitTape (r i v) := by
-    fin_cases i
-    · exact (KA (.inl (.inl 18,v)) (by intro j; fin_cases j <;> decide)).trans (denseFieldAt payload (.inl 18) v)
-    · exact A 1 v
-    · exact (KA (.inl (.inl 16,v)) (by intro j; fin_cases j <;> decide)).trans (denseFieldAt payload (.inl 16) v)
-    · exact A 3 v
-  obtain ⟨b,BP,BQ,B,_,BW,BY,BD,KB⟩ := mountedDenseOperandPack f7DenseNumber f7DenseRight mid r
-    ys w p Mount ShapeY Pos (wordBitMount_view _)
-    AW (wordBitMount_view _) AD
-  let out := (execute (densePackFixedTick f7DenseNumber f7DenseRight) rtime (.choose,mid)).1.2
-  have LB : execute (densePackFixedTick f7DenseNumber f7DenseRight) rtime (.choose,mid)=((.ready,out),[]) :=
-    Prod.ext (Prod.ext BP rfl) BQ
-  refine ⟨out,a 2,b 2,mountedDensePairRoute f7DenseNumber f7DenseLeft f7DenseRight LA LB,?_,B 2,AX,BY,?_,?_,?_⟩
-  · intro v
-    exact (KB (.inl (.inl 15,v)) (by intro j; fin_cases j <;> decide)).trans (A 2 v)
-  · intro j JL JR
-    exact (KB j JR).trans (KA j JL)
-  · intro v
-    rw [prepackedWordTape_eq]
-    exact (B 1 v).trans (toomStandardWordTape_eq BW v)
-  · intro v
-    rw [prepackedWordTape_eq]
-    exact (B 3 v).trans (toomStandardWordTape_eq BD v)
-
+      (∀ v, out (f7DenseNumber.symm (.inl (.inl 20,v)))=prepackedWordTape [] p v) :=
+  mountedResidentDensePairAt 2 xs ys w p seed div rw marks ow ShapeX ShapeY Pos
 
 set_option maxRecDepth 10000 in
 /-- Use one board allocated before either operand is packed. The two
@@ -789,51 +844,66 @@ private abbrev f7OldEntry (hk : 0<2) : FixedBitMultitape.Config (ResidentControl
   (dense_origin CSLibReciprocalResidentF7
     PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentEnterFields) hk f7OldPayload
 
-private def f7DenseLiftAddr : ToomFixedScheduleAddr 2 F7OldLane → ToomFixedScheduleAddr 2 F7DenseLane
+private def residentDenseLiftAddr (k : Nat) : ToomFixedScheduleAddr k (ResidentPackedLane k) → ToomFixedScheduleAddr k (ResidentDenseLane k)
   | .inl (.inl i,b) => .inl (.inl ⟨i.val,i.isLt.trans (by decide : 17<21)⟩,b)
   | .inl (.inr i,b) => .inl (.inr i,b)
   | .inr c => .inr c
 
-private def f7DenseSelectAddr : ToomFixedScheduleAddr 2 F7DenseLane →
-    Option (ToomFixedScheduleAddr 2 F7OldLane)
+private def residentDenseSelectAddr (k : Nat) : ToomFixedScheduleAddr k (ResidentDenseLane k) →
+    Option (ToomFixedScheduleAddr k (ResidentPackedLane k))
   | .inl (.inl i,b) => if H : i.val<17 then some (.inl (.inl ⟨i.val,H⟩,b)) else none
   | .inl (.inr i,b) => some (.inl (.inr i,b))
   | .inr c => some (.inr c)
 
-private theorem f7SelectLift (a : ToomFixedScheduleAddr 2 F7OldLane) :
-    f7DenseSelectAddr (f7DenseLiftAddr a)=some a := by
+private theorem residentDenseSelectLift (k : Nat) (a : ToomFixedScheduleAddr k (ResidentPackedLane k)) :
+    (residentDenseSelectAddr k) ((residentDenseLiftAddr k) a)=some a := by
   rcases a with ⟨lane,v⟩|c
   · rcases lane with i|i
-    · simp only [f7DenseLiftAddr,f7DenseSelectAddr,dite_eq_left i.isLt]
+    · simp only [residentDenseLiftAddr,residentDenseSelectAddr,dite_eq_left i.isLt]
     · rfl
   · rfl
 
-private theorem f7LiftSelect (b : ToomFixedScheduleAddr 2 F7DenseLane)
-    (a : ToomFixedScheduleAddr 2 F7OldLane) (H : f7DenseSelectAddr b=some a) :
-    f7DenseLiftAddr a=b := by
+private theorem residentDenseLiftSelect (k : Nat) (b : ToomFixedScheduleAddr k (ResidentDenseLane k))
+    (a : ToomFixedScheduleAddr k (ResidentPackedLane k)) (H : (residentDenseSelectAddr k) b=some a) :
+    (residentDenseLiftAddr k) a=b := by
   rcases b with ⟨lane,v⟩|c
   · rcases lane with i|i
     · by_cases S : i.val<17
-      · simp only [f7DenseSelectAddr,dite_eq_left S] at H
+      · simp only [residentDenseSelectAddr,dite_eq_left S] at H
         rw [←Option.some.inj H]
         rfl
-      · simp only [f7DenseSelectAddr,dite_eq_right S] at H
+      · simp only [residentDenseSelectAddr,dite_eq_right S] at H
         cases H
     · rw [←Option.some.inj H]; rfl
   · rw [←Option.some.inj H]; rfl
 
-private def f7DenseInclusion : ResidentTapeLanes 660 668 where
-  address i := f7DenseNumber.symm (f7DenseLiftAddr (f7OldNumber i))
-  select j := (f7DenseSelectAddr (f7DenseNumber j)).map f7OldNumber.symm
+/-- Old rows address precisely the original lanes, and the eight new
+physical tapes have no old address. Selection uses only the finite
+hardware address; no tape is read or copied. -/
+def residentDenseInclusion (k : Nat) : ResidentTapeLanes (residentPackedTapeCount k) (residentDenseTapeCount k) where
+  address i := (residentDenseNumber k).symm ((residentDenseLiftAddr k) ((residentPackedNumber k) i))
+  select j := ((residentDenseSelectAddr k) ((residentDenseNumber k) j)).map (residentPackedNumber k).symm
   selected i := by
-    simp only [Equiv.apply_symm_apply,f7SelectLift,Option.map_some,Equiv.symm_apply_apply]
+    simp only [Equiv.apply_symm_apply,residentDenseSelectLift,Option.map_some,Equiv.symm_apply_apply]
   exactSelect j i H := by
-    cases C : f7DenseSelectAddr (f7DenseNumber j) with
+    cases C : (residentDenseSelectAddr k) ((residentDenseNumber k) j) with
     | none => rw [C] at H; cases H
     | some a =>
       rw [C] at H
-      have A : f7OldNumber.symm a=i := Option.some.inj H
-      rw [←A,Equiv.apply_symm_apply,f7LiftSelect _ _ C,Equiv.symm_apply_apply]
+      have A : (residentPackedNumber k).symm a=i := Option.some.inj H
+      rw [←A,Equiv.apply_symm_apply,residentDenseLiftSelect k _ _ C,Equiv.symm_apply_apply]
+
+
+/-- The extra ordinary raw/ruler pairs are never selected by an arithmetic
+row; their occupied and data tapes therefore remain literally parked. -/
+theorem residentDenseInclusion_extra (k : Nat) (i : Fin 21) (Extra : 17 ≤ i.val) (v : Bool) :
+    (residentDenseInclusion k).select ((residentDenseNumber k).symm (.inl (.inl i,v)))=none := by
+  simp only [residentDenseInclusion,Equiv.apply_symm_apply,residentDenseSelectAddr,
+    dite_eq_right (not_lt_of_ge Extra),Option.map_none]
+
+private abbrev f7DenseLiftAddr := residentDenseLiftAddr 2
+private def f7DenseInclusion : ResidentTapeLanes 660 668 :=
+  residentDenseInclusion 2
 
 private abbrev residentOldStart (payload : Fin 7 → List Bool) : ToomAmbientRootState 2 F7OldLane :=
   (dense_origin CSLibReciprocalResidentF7 PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentOperandStart) payload
@@ -842,14 +912,90 @@ private abbrev residentOldEntry (hk : 0<2) (payload : Fin 7 → List Bool) :
   (dense_origin CSLibReciprocalResidentF7 PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentEnterFields)
     hk payload
 
-private theorem residentOldBankAddress (hk : 0<2) (payload : Fin 7 → List Bool)
-    (a : ToomFixedScheduleAddr 2 F7OldLane) :
-    (residentOldEntry hk payload).2 (f7OldNumber.symm a)=toomStandardBitTape (match a with
-      | .inl (j,v) => (residentOldStart payload).bank j v
-      | .inr (.inl j) => (residentOldStart payload).stack j
-      | .inr (.inr j) => (residentOldStart payload).depth j) :=
-  (dense_origin CSLibReciprocalResidentF7 PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentBankAddress)
-    hk payload a
+private abbrev residentPrimaryAt :=
+  dense_origin CSLibReciprocalResidentF7 PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentPrimary
+private abbrev residentSpreadAt :=
+  dense_origin CSLibReciprocalResidentF7 PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentSpreadPorts
+private abbrev residentWiresAt :=
+  dense_origin CSLibReciprocalResidentF7 PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentBatchWires
+private abbrev residentCorrectionAt :=
+  dense_origin CSLibReciprocalResidentF7 PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentCorrectionPorts
+private abbrev residentLayoutAt :=
+  dense_origin CSLibReciprocalResidentF7 PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentLayout
+private abbrev residentStartAt :=
+  dense_origin CSLibReciprocalResidentF7 PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentOperandStartAt
+
+private def residentEntryAt (k : Nat) (hk : 0<k) (payload : Fin 7 → List Bool) :
+    FixedBitMultitape.Config (ResidentControl k hk) (residentPackedTapeCount k) :=
+  (.inl (.front .enter,residentLayoutAt k),
+    (toomFixedProductAmbient hk (residentPrimaryAt k) (residentPackedNumber k)
+      (residentStartAt k payload)).tapes)
+
+private theorem residentBankAddressAt (k : Nat) (hk : 0<k) (payload : Fin 7 → List Bool)
+    (addr : ToomFixedScheduleAddr k (ResidentPackedLane k)) :
+    (residentEntryAt k hk payload).2 ((residentPackedNumber k).symm addr)=
+      toomStandardBitTape (match addr with
+        | .inl (j,v) => (residentStartAt k payload).bank j v
+        | .inr (.inl j) => (residentStartAt k payload).stack j
+        | .inr (.inr j) => (residentStartAt k payload).depth j) := by
+  let b := residentPrimaryAt k
+  let s := residentStartAt k payload
+  let n := residentPackedNumber k
+  change toomStandardBitTape ((dense_origin FactorizationAlgebra.MountedToomFixedSchedule
+    PrimeFieldTapeLedger.ReducedAddTape.toomFixedScheduleLane) b
+    ⟨fun i => s.bank (b.wire i),s.stack,s.depth⟩ s.bank (n (n.symm addr)))=_
+  rw [Equiv.apply_symm_apply]
+  rcases addr with ⟨lane,v⟩|carrier
+  · rcases lane with j|j
+    · fin_cases j <;> rfl
+    · rfl
+  · rcases carrier with j|j
+    · rfl
+    · cases j
+      rfl
+
+set_option maxRecDepth 10000 in
+/-- Proof-side equality of every original tape at the actual ready gate.
+The two variable packed operands are the physical words just produced. -/
+theorem mountedDenseReadyViewAt (k : Nat) (hk : 0<k) (rawX rawY seed div width pad packedX packedY : List Bool)
+    (w count o : Nat) (bank : Fin (residentDenseTapeCount k) → Tape Bool) (x y : BaseBitPair)
+    (X : ∀ v, bank ((residentDenseNumber k).symm (.inl (.inl 15,v)))=toomStandardBitTape (x v))
+    (Y : ∀ v, bank ((residentDenseNumber k).symm (.inl (.inl 16,v)))=toomStandardBitTape (y v))
+    (VX : WordBitView x ⟨[],packedX⟩) (VY : WordBitView y ⟨[],packedY⟩)
+    (K : ∀ a, spreadParked (residentDenseLeft k) a → spreadParked (residentDenseRight k) a →
+      bank ((residentDenseNumber k).symm a)=(denseFieldBankAt k) (denseFieldPayload rawX rawY seed div (List.replicate w false)
+        (List.replicate count true) (List.replicate o false) width pad) ((residentDenseNumber k).symm a)) :
+    let old := (residentEntryAt k) hk (residentOperandFields packedX packedY seed div w count o)
+    residentTapeView (residentDenseInclusion k) (old.1,bank)=old := by
+  let payload := denseFieldPayload rawX rawY seed div (List.replicate w false)
+    (List.replicate count true) (List.replicate o false) width pad
+  let oldPayload := residentOperandFields packedX packedY seed div w count o
+  change residentTapeView (residentDenseInclusion k) (((residentEntryAt k) hk oldPayload).1,bank)=(residentEntryAt k) hk oldPayload
+  refine Prod.ext rfl (funext fun i => ?_)
+  rw [←Equiv.symm_apply_apply (residentPackedNumber k) i]
+  change bank ((residentDenseNumber k).symm ((residentDenseLiftAddr k) ((residentPackedNumber k) ((residentPackedNumber k).symm ((residentPackedNumber k) i)))))=
+    ((residentEntryAt k) hk oldPayload).2 ((residentPackedNumber k).symm ((residentPackedNumber k) i))
+  rw [Equiv.apply_symm_apply,residentBankAddressAt]
+  generalize (residentPackedNumber k) i=a
+  rcases a with ⟨lane,v⟩|c
+  · rcases lane with j|j
+    · fin_cases j
+      all_goals first
+        | exact (X v).trans (toomStandardWordTape_eq VX v)
+        | exact (Y v).trans (toomStandardWordTape_eq VY v)
+        | (simp only [residentDenseLiftAddr]
+           rw [K _ (by intro l; fin_cases l <;> intro H <;> have E := Sum.inl.inj H <;> revert E <;> decide) (by intro l; fin_cases l <;> intro H <;> have E := Sum.inl.inj H <;> revert E <;> decide),denseFieldAddress k payload]
+           rfl)
+    · simp only [residentDenseLiftAddr]
+      rw [K _ (by intro l E; fin_cases l <;> cases E) (by intro l E; fin_cases l <;> cases E),denseFieldAddress k payload]
+      rfl
+  · rcases c with j|j
+    · simp only [residentDenseLiftAddr,K (.inr (.inl j)) trivial trivial,denseFieldBankAt,Equiv.apply_symm_apply]
+      rfl
+    · cases j
+      simp only [residentDenseLiftAddr,K (.inr (.inr ())) trivial trivial,denseFieldBankAt,Equiv.apply_symm_apply]
+      rfl
+
 
 set_option maxRecDepth 10000 in
 /-- Proof-side equality of every original tape at the actual ready gate.
@@ -863,36 +1009,8 @@ theorem mountedDenseReadyView (hk : 0<2) (rawX rawY seed div width pad packedX p
       bank (f7DenseNumber.symm a)=denseFieldBank (denseFieldPayload rawX rawY seed div (List.replicate w false)
         (List.replicate count true) (List.replicate o false) width pad) (f7DenseNumber.symm a)) :
     let old := residentOldEntry hk (residentOperandFields packedX packedY seed div w count o)
-    residentTapeView f7DenseInclusion (old.1,bank)=old := by
-  let payload := denseFieldPayload rawX rawY seed div (List.replicate w false)
-    (List.replicate count true) (List.replicate o false) width pad
-  let oldPayload := residentOperandFields packedX packedY seed div w count o
-  change residentTapeView f7DenseInclusion ((residentOldEntry hk oldPayload).1,bank)=residentOldEntry hk oldPayload
-  refine Prod.ext rfl (funext fun i => ?_)
-  rw [←Equiv.symm_apply_apply f7OldNumber i]
-  change bank (f7DenseNumber.symm (f7DenseLiftAddr (f7OldNumber (f7OldNumber.symm (f7OldNumber i)))))=
-    (residentOldEntry hk oldPayload).2 (f7OldNumber.symm (f7OldNumber i))
-  rw [Equiv.apply_symm_apply,residentOldBankAddress]
-  generalize f7OldNumber i=a
-  rcases a with ⟨lane,v⟩|c
-  · rcases lane with j|j
-    · fin_cases j
-      all_goals first
-        | exact (X v).trans (toomStandardWordTape_eq VX v)
-        | exact (Y v).trans (toomStandardWordTape_eq VY v)
-        | (simp only [f7DenseLiftAddr]
-           rw [K _ (by intro l; fin_cases l <;> decide) (by intro l; fin_cases l <;> decide),denseFieldAt payload]
-           rfl)
-    · simp only [f7DenseLiftAddr]
-      rw [K _ (by intro l E; fin_cases l <;> cases E) (by intro l E; fin_cases l <;> cases E),denseFieldAt payload]
-      rfl
-  · rcases c with j|j
-    · simp only [f7DenseLiftAddr,K (.inr (.inl j)) trivial trivial,denseFieldBank,Equiv.apply_symm_apply]
-      rfl
-    · cases j
-      simp only [f7DenseLiftAddr,K (.inr (.inr ())) trivial trivial,denseFieldBank,Equiv.apply_symm_apply]
-      rfl
-
+    residentTapeView f7DenseInclusion (old.1,bank)=old :=
+  mountedDenseReadyViewAt 2 hk rawX rawY seed div width pad packedX packedY w count o bank x y X Y VX VY K
 
 set_option maxRecDepth 10000 in
 /-- Authentication of the actual right-ready tape bank. It establishes
@@ -909,11 +1027,109 @@ theorem actual_f7_dense_ready_view (hk : 0<2) (bank : Fin 668 → Tape Bool) (x 
   exact mountedDenseReadyView hk f7DenseXs.flatten f7DenseYs.flatten f7DenseSeed f7DenseDivisor
     f7DenseWidth f7DensePad (canonicalBits 14 646) (canonicalBits 14 262) 7 3 3 bank x y X Y VX VY K
 
-private def f7DenseResidentMachine (hk : 0<2) (Hk : 1<2) :=
-  residentTapeMachine f7DenseInclusion (f7OldMachine hk Hk)
+private def residentMachineAt (k : Nat) (hk : 0<k) (Hk : 1<k) :=
+  residentMultitape hk Hk (residentPackedNumber k) (residentPrimaryAt k) (residentSpreadAt k) (residentWiresAt k)
 
-private def f7DenseResidentTick (hk : 0<2) (Hk : 1<2) :=
-  denseInvokeTick f7DenseNumber f7DenseLeft f7DenseRight (f7DenseResidentMachine hk Hk) (f7OldEntry hk).1
+private def residentDenseMachineAt (k : Nat) (hk : 0<k) (Hk : 1<k) :=
+  residentTapeMachine (residentDenseInclusion k) ((residentMachineAt k) hk Hk)
+
+private def residentDenseTickAt (k : Nat) (hk : 0<k) (Hk : 1<k) :=
+  denseInvokeTick (residentDenseNumber k) (residentDenseLeft k) (residentDenseRight k) ((residentDenseMachineAt k) hk Hk) (.inl (.front .enter,residentLayoutAt k))
+
+private def f7DenseResidentMachine (hk : 0<2) (Hk : 1<2) :
+    FixedBitMultitape (ResidentControl 2 hk) 668 :=
+  residentDenseMachineAt 2 hk Hk
+
+private def f7DenseResidentTick (hk : 0<2) (Hk : 1<2) :
+    DenseInvokeFixed (ResidentControl 2 hk) 668 → DenseInvokeFixed (ResidentControl 2 hk) 668 × List Bool :=
+  residentDenseTickAt 2 hk Hk
+
+set_option maxRecDepth 10000 in
+set_option maxHeartbeats 1300000 in
+/-- The same paid execution from actual arbitrarily long dense streams
+into the exact resident arithmetic, on a single numbered bank. Neither
+the arithmetic result nor an execution trace is supplied. -/
+theorem mountedResidentDenseArithmeticAt {k : Nat} (hk : 0<k) (Hk : 1<k)
+    (xs ys : List (List Bool)) (x y seed div width pad : List Bool) (w o p : Nat)
+    (ds : List Nat) (tail : List Bool)
+    (ShapeX : ∀ z ∈ xs, z.length=width.length)
+    (ShapeY : ∀ z ∈ ys, z.length=width.length) (Pos : 0<width.length)
+    (PX : radixPadded pad.length xs=x) (PY : radixPadded pad.length ys=y)
+    (Longer : y.length≤x.length)
+    (Slots : flatBaseMixedProduct x y=packFixedBlocks w ds++tail)
+    (Raw : represented id (flatBaseMixedProduct x y)=represented id (packFixedBlocks w ds))
+    (Bound : ∀ i ∈ ds, i<2^w) (First : seed.length≤(2*w)*ds.length)
+    (Trial : div.length≤ds.length*w) (Small : o+1≤w) (Prime : 1<p) (Output : p≤2^o)
+    (Divisor : represented id div=p) (Seed : ReciprocalCertificate p w (represented id seed)) :
+    let payload := denseFieldPayload xs.flatten ys.flatten seed div
+      (List.replicate w false) (List.replicate ds.length true) (List.replicate o false) width pad
+    let bits := packFixedBlocks o (ds.map (·%p))
+    let packingBudget := residentDensePackingBudget width.length pad.length xs.length ys.length
+    let arithmeticBudget := (residentOperandBudgetAt k) x.length y.length seed.length div.length w ds.length o
+    ∃ (out : FixedBitMultitape.Config (ResidentControl k hk) (residentDenseTapeCount k))
+        (old : ToomFixedBatchState k (residentPackedTapeCount k) hk) (word : BaseBitPair) (entry : Fin (residentDenseTapeCount k) → Tape Bool),
+      ChargedSegment ((residentDenseTickAt k) hk Hk)
+        (.pack (.left .choose),denseFieldBankAt k payload) (.compute out.1,out.2) []
+        (packingBudget+1+arithmeticBudget) ∧
+      ChargedSegment ((residentDenseTickAt k) hk Hk)
+        (.pack (.left .choose),denseFieldBankAt k payload) (.compute (.inl (.front .enter,residentLayoutAt k)),entry) [] (packingBudget+1) ∧
+      residentTapeView (residentDenseInclusion k) ((.inl (.front .enter,residentLayoutAt k)),entry)=
+        (residentEntryAt k) hk (residentOperandFields x y seed div w ds.length o) ∧
+      residentTapeView (residentDenseInclusion k) out=residentConfig (.reciprocal old) ∧
+      (∀ j, (residentDenseInclusion k).select j=none → out.2 j=entry j) ∧
+      (∀ v, out.2 ((residentDenseNumber k).symm (.inl (.inl 14,v)))=toomStandardBitTape (word v)) ∧
+      WordBitView word ⟨[],bits⟩ ∧ toomFixedBatchOutput (residentCorrectionAt k) (residentPackedNumber k) old=
+        some (fun v => toomStandardBitTape (word v)) := by
+  intro payload bits packingBudget arithmeticBudget
+  obtain ⟨entry,bx,by',Packed,X,Y,VX,VY,Keep,_,_⟩ := mountedResidentDensePairAt k xs ys width pad seed div
+    (List.replicate w false) (List.replicate ds.length true) (List.replicate o false) ShapeX ShapeY Pos
+  let oldPayload := residentOperandFields x y seed div w ds.length o
+  have E := mountedDenseReadyViewAt k hk xs.flatten ys.flatten seed div width pad x y w ds.length o
+    entry bx by' X Y (PX ▸ VX) (PY ▸ VY) Keep
+  have Gate : ChargedSegment ((residentDenseTickAt k) hk Hk)
+      (.pack (.left .choose),((denseFieldBankAt k) payload)) (.compute ((residentEntryAt k) hk oldPayload).1,entry) [] (packingBudget+1) :=
+    mountedDenseInvoke (residentDenseNumber k) (residentDenseLeft k) (residentDenseRight k) ((residentDenseMachineAt k) hk Hk)
+      ((residentEntryAt k) hk oldPayload).1 ((denseFieldBankAt k) payload) entry packingBudget Packed
+  obtain ⟨result,⟨ticks,Bound,Run⟩,Observe,Word⟩ :=
+    mountedResidentOperandsAt hk Hk (residentPackedNumber k) x y seed div w o p ds tail Longer Slots Raw Bound First Trial Small Prime Output Divisor Seed
+  let old := toomFixedBatchAmbient hk (residentPackedNumber k) (.correction (.ready result))
+  have Ref := residentMultitape_run hk Hk (residentPackedNumber k) (residentPrimaryAt k) (residentSpreadAt k) (residentWiresAt k) ticks
+    (.convolution (toomFixedProductAmbient hk (residentPrimaryAt k) (residentPackedNumber k) ((residentStartAt k) oldPayload)))
+  rw [Run] at Ref
+  have Ref' : ((residentMachineAt k) hk Hk).run ticks ((residentEntryAt k) hk oldPayload)=residentConfig (.reciprocal old) := Ref
+  let M := (residentDenseMachineAt k) hk Hk
+  let out := M.run ticks (((residentEntryAt k) hk oldPayload).1,entry)
+  obtain ⟨Projected,Preserved⟩ :=
+    residentTapeRun (residentDenseInclusion k) ((residentMachineAt k) hk Hk) (((residentEntryAt k) hk oldPayload).1,entry) ticks
+  rw [E,Ref'] at Projected
+  have Paid : ChargedSegment ((residentDenseTickAt k) hk Hk) (.compute ((residentEntryAt k) hk oldPayload).1,entry)
+      (.compute out.1,out.2) [] ticks :=
+    ⟨ticks,le_rfl,mountedDenseInvokeRun (residentDenseNumber k) (residentDenseLeft k) (residentDenseRight k) M ((residentEntryAt k) hk oldPayload).1
+      (((residentEntryAt k) hk oldPayload).1,entry) ticks⟩
+  obtain ⟨j,J,Whole⟩ := Gate.join Paid
+  let word := result.bank ((residentCorrectionAt k) 9)
+  have On : WordBitView word ⟨[],bits⟩ := Word
+  have Observed : toomFixedBatchOutput (residentCorrectionAt k) (residentPackedNumber k) old=
+      some (fun v => toomStandardBitTape (word v)) :=
+    (toomFixedBatchOutput_ready hk (residentCorrectionAt k) (residentPackedNumber k) result)
+  have Physical : ticks≤arithmeticBudget := Bound
+  have Prefix : j≤packingBudget+1+ticks := J
+  have Charge : j≤packingBudget+1+arithmeticBudget := Prefix.trans (Nat.add_le_add_left Physical (packingBudget+1))
+  have Joined : ChargedSegment ((residentDenseTickAt k) hk Hk)
+      (.pack (.left .choose),((denseFieldBankAt k) payload)) (.compute out.1,out.2) [] (packingBudget+1+arithmeticBudget) :=
+    ⟨j,Charge,Whole⟩
+  refine ⟨out,old,word,entry,Joined,Gate,E,Projected,Preserved,?_,On,Observed⟩
+  intro v
+  let i := (residentPackedNumber k).symm (.inl ((residentCorrectionAt k) 9,v))
+  have Port := congrFun (congrArg Prod.snd Projected) i
+  have Address : (residentDenseInclusion k).address i=(residentDenseNumber k).symm (.inl (.inl 14,v)) := by
+    change (residentDenseNumber k).symm ((residentDenseLiftAddr k) ((residentPackedNumber k) ((residentPackedNumber k).symm (.inl ((residentCorrectionAt k) 9,v)))))=_
+    rw [Equiv.apply_symm_apply]
+    rfl
+  change out.2 ((residentDenseInclusion k).address i)=old.tapes i at Port
+  rw [Address] at Port
+  exact Port.trans (toomFixedBatchOutput_pair (residentCorrectionAt k) (residentPackedNumber k) old _ Observed v)
+
 
 set_option maxRecDepth 10000 in
 set_option maxHeartbeats 1300000 in
@@ -953,56 +1169,9 @@ theorem mountedResidentDenseArithmetic
       (∀ v, out.2 (f7DenseNumber.symm (.inl (.inl 14,v)))=toomStandardBitTape (word v)) ∧
       WordBitView word ⟨[],bits⟩ ∧ toomFixedBatchOutput f7OldCorrection f7OldNumber old=
         some (fun v => toomStandardBitTape (word v)) := by
-  intro hk Hk payload bits packingBudget arithmeticBudget
-  obtain ⟨entry,bx,by',Packed,X,Y,VX,VY,Keep,_,_⟩ := mountedResidentDensePair xs ys width pad seed div
-    (List.replicate w false) (List.replicate ds.length true) (List.replicate o false) ShapeX ShapeY Pos
-  let oldPayload := residentOperandFields x y seed div w ds.length o
-  have E := mountedDenseReadyView hk xs.flatten ys.flatten seed div width pad x y w ds.length o
-    entry bx by' X Y (PX ▸ VX) (PY ▸ VY) Keep
-  have Gate : ChargedSegment (f7DenseResidentTick hk Hk)
-      (.pack (.left .choose),(denseFieldBank payload)) (.compute (residentOldEntry hk oldPayload).1,entry) [] (packingBudget+1) :=
-    mountedDenseInvoke f7DenseNumber f7DenseLeft f7DenseRight (f7DenseResidentMachine hk Hk)
-      (residentOldEntry hk oldPayload).1 (denseFieldBank payload) entry packingBudget Packed
-  obtain ⟨result,⟨ticks,Bound,Run⟩,Observe,Word⟩ :=
-    mountedResidentOperands f7OldNumber x y seed div w o p ds tail Longer Slots Raw Bound First Trial Small Prime Output Divisor Seed
-  let old := toomFixedBatchAmbient hk f7OldNumber (.correction (.ready result))
-  have Ref := residentMultitape_run hk Hk f7OldNumber f7OldPrimary f7OldSpread f7OldWires ticks
-    (.convolution (toomFixedProductAmbient hk f7OldPrimary f7OldNumber (residentOldStart oldPayload)))
-  rw [Run] at Ref
-  have Ref' : (f7OldMachine hk Hk).run ticks (residentOldEntry hk oldPayload)=residentConfig (.reciprocal old) := Ref
-  let M := f7DenseResidentMachine hk Hk
-  let out := M.run ticks ((residentOldEntry hk oldPayload).1,entry)
-  obtain ⟨Projected,Preserved⟩ :=
-    residentTapeRun f7DenseInclusion (f7OldMachine hk Hk) ((residentOldEntry hk oldPayload).1,entry) ticks
-  rw [E,Ref'] at Projected
-  have Paid : ChargedSegment (f7DenseResidentTick hk Hk) (.compute (residentOldEntry hk oldPayload).1,entry)
-      (.compute out.1,out.2) [] ticks :=
-    ⟨ticks,le_rfl,mountedDenseInvokeRun f7DenseNumber f7DenseLeft f7DenseRight M (residentOldEntry hk oldPayload).1
-      ((residentOldEntry hk oldPayload).1,entry) ticks⟩
-  obtain ⟨j,J,Whole⟩ := Gate.join Paid
-  let word := result.bank (f7OldCorrection 9)
-  have On : WordBitView word ⟨[],bits⟩ := Word
-  have Observed : toomFixedBatchOutput f7OldCorrection f7OldNumber old=
-      some (fun v => toomStandardBitTape (word v)) :=
-    (toomFixedBatchOutput_ready hk f7OldCorrection f7OldNumber result)
-  have Physical : ticks≤arithmeticBudget := Bound
-  have Prefix : j≤packingBudget+1+ticks := J
-  have Charge : j≤packingBudget+1+arithmeticBudget := Prefix.trans (Nat.add_le_add_left Physical (packingBudget+1))
-  have Joined : ChargedSegment (f7DenseResidentTick hk Hk)
-      (.pack (.left .choose),(denseFieldBank payload)) (.compute out.1,out.2) [] (packingBudget+1+arithmeticBudget) :=
-    ⟨j,Charge,Whole⟩
-  refine ⟨out,old,word,entry,Joined,Gate,E,Projected,Preserved,?_,On,Observed⟩
-  intro v
-  let i := f7OldNumber.symm (.inl (f7OldCorrection 9,v))
-  have Port := congrFun (congrArg Prod.snd Projected) i
-  have Address : f7DenseInclusion.address i=f7DenseNumber.symm (.inl (.inl 14,v)) := by
-    change f7DenseNumber.symm (f7DenseLiftAddr (f7OldNumber (f7OldNumber.symm (.inl (f7OldCorrection 9,v)))))=_
-    rw [Equiv.apply_symm_apply]
-    rfl
-  change out.2 (f7DenseInclusion.address i)=old.tapes i at Port
-  rw [Address] at Port
-  exact Port.trans (toomFixedBatchOutput_pair f7OldCorrection f7OldNumber old _ Observed v)
-
+  intro hk Hk
+  exact mountedResidentDenseArithmeticAt hk Hk xs ys x y seed div width pad w o p ds tail
+    ShapeX ShapeY Pos PX PY Longer Slots Raw Bound First Trial Small Prime Output Divisor Seed
 
 set_option maxRecDepth 10000 in
 set_option maxHeartbeats 1300000 in
@@ -1208,41 +1377,42 @@ theorem denseInvokeMultitape_halt {k n : Nat} {Lane Q : Type} [DecidableEq Lane]
 
 private def f7DenseWireInput : List (List Bool) := List.ofFn f7DensePayload
 
-private def f7DenseLoadLane : Fin 9 ↪ Fin 21 :=
+private def residentDenseLoadLane : Fin 9 ↪ Fin 21 :=
   ⟨![17,18,1,7,4,6,9,19,20],by
     intro i j E; fin_cases i <;> fin_cases j <;> first | rfl | contradiction⟩
 
-private def f7DenseLoadPort : Fin 9 × Bool ↪ Fin 668 :=
-  ⟨fun (i,v) => f7DenseNumber.symm (.inl (.inl (f7DenseLoadLane i),v)),by
+private def residentDenseLoadPort (k : Nat) : Fin 9 × Bool ↪ Fin (residentDenseTapeCount k) :=
+  ⟨fun (i,v) => (residentDenseNumber k).symm (.inl (.inl (residentDenseLoadLane i),v)),by
     intro i j E
-    have H := Sum.inl.inj (f7DenseNumber.symm.injective E)
-    exact Prod.ext (f7DenseLoadLane.injective (Sum.inl.inj (congrArg Prod.fst H)))
-      (congrArg (fun z : F7DenseLane × Bool => z.2) H)⟩
+    have H := Sum.inl.inj ((residentDenseNumber k).symm.injective E)
+    exact Prod.ext (residentDenseLoadLane.injective (Sum.inl.inj (congrArg Prod.fst H)))
+      (congrArg (fun z : (ResidentDenseLane k) × Bool => z.2) H)⟩
 
 set_option maxRecDepth 10000 in
-private theorem denseFieldLoaded (payload : Fin 9 → List Bool) :
+private theorem denseFieldLoadedAt (k : Nat) (payload : Fin 9 → List Bool) :
     (dense_origin CSLibReciprocalCost PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.staticPrepackedBank)
-      f7DenseLoadPort payload 9=denseFieldBank payload := by
+      (residentDenseLoadPort k) payload 9=(denseFieldBankAt k) payload := by
   funext j
-  by_cases E : ∃ i v, f7DenseLoadPort (i,v)=j
+  by_cases E : ∃ i v, (residentDenseLoadPort k) (i,v)=j
   · obtain ⟨i,v,rfl⟩ := E
     rw [(dense_origin CSLibReciprocalCost PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.staticBank_selected),
       ite_eq_left i.isLt,
-      show f7DenseLoadPort (i,v)=f7DenseNumber.symm (.inl (.inl (f7DenseLoadLane i),v)) from rfl,
-      denseFieldAt,prepackedWordTape_eq]
+      show (residentDenseLoadPort k) (i,v)=(residentDenseNumber k).symm (.inl (.inl (residentDenseLoadLane i),v)) from rfl,
+      (denseFieldAddress k),prepackedWordTape_eq]
     fin_cases i <;> rfl
   · rw [(dense_origin CSLibReciprocalCost PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.staticBank_blank)
-      f7DenseLoadPort payload 9 j (fun i v H => E ⟨i,v,H⟩)]
-    unfold denseFieldBank
-    generalize J : f7DenseNumber j=addr
-    have N : f7DenseNumber.symm addr=j := by rw [←J,Equiv.symm_apply_apply]
+      (residentDenseLoadPort k) payload 9 j (fun i v H => E ⟨i,v,H⟩)]
+    generalize J : (residentDenseNumber k) j=addr
+    have N : (residentDenseNumber k).symm addr=j := by rw [←J,Equiv.symm_apply_apply]
+    rw [←N]
     rcases addr with ⟨word,v⟩|carrier
-    · rcases word with i|i
-      · have Away (q : Fin 9) : f7DenseLoadLane q≠i := by
+    · rw [(denseFieldAddress k)]
+      rcases word with i|i
+      · have Away (q : Fin 9) : residentDenseLoadLane q≠i := by
           intro H
           apply E
           refine ⟨q,v,?_⟩
-          change f7DenseNumber.symm (.inl (.inl (f7DenseLoadLane q),v))=j
+          change (residentDenseNumber k).symm (.inl (.inl (residentDenseLoadLane q),v))=j
           rw [H]
           exact N
         fin_cases i
@@ -1258,23 +1428,29 @@ private theorem denseFieldLoaded (payload : Fin 9 → List Bool) :
           | (exfalso; exact Away 7 rfl)
           | (exfalso; exact Away 8 rfl)
       · cases v <;> rfl
-    · rfl
+    · exact (denseFieldCarrier k payload carrier).symm
 
-private def f7DenseCore (hk : 0<2) (Hk : 1<2) :=
-  denseInvokeMultitape f7DenseNumber f7DenseLeft f7DenseRight (f7DenseResidentMachine hk Hk) (f7OldEntry hk).1
+private def residentDenseCore (k : Nat) (hk : 0<k) (Hk : 1<k) :=
+  denseInvokeMultitape (residentDenseNumber k) (residentDenseLeft k) (residentDenseRight k) ((residentDenseMachineAt k) hk Hk) (.inl (.front .enter,residentLayoutAt k))
 
-private def f7DenseLoader (hk : 0<2) (Hk : 1<2) :=
-  prepackedMultitape (f7DenseCore hk Hk) (.pack (.left .choose)) (fun i v => f7DenseLoadPort (i,v))
+private def residentDenseLoader (k : Nat) (hk : 0<k) (Hk : 1<k) :=
+  prepackedMultitape ((residentDenseCore k) hk Hk) (.pack (.left .choose)) (fun i v => (residentDenseLoadPort k) (i,v))
 
-private def f7DenseDrain (v : Bool) : Fin 669 :=
-  (f7DenseNumber.symm (.inl (.inl 14,v))).succ
+private def residentDenseDrain (k : Nat) (v : Bool) : Fin (residentDenseTapeCount k+1) :=
+  ((residentDenseNumber k).symm (.inl (.inl 14,v))).succ
 
-private theorem f7DenseDrain_injective : Function.Injective f7DenseDrain := by
+private theorem residentDenseDrain_injective (k : Nat) : Function.Injective (residentDenseDrain k) := by
   intro v u E
-  exact congrArg Prod.snd (Sum.inl.inj (f7DenseNumber.symm.injective (Fin.succ_inj.mp E)))
+  exact congrArg Prod.snd (Sum.inl.inj ((residentDenseNumber k).symm.injective (Fin.succ_inj.mp E)))
 
-private def f7DenseSource (hk : 0<2) (Hk : 1<2) :=
-  prepackedOutputMultitape (f7DenseLoader hk Hk) f7DenseDrain
+/-- The same conventional nine-field loader and output drain, numbered
+only by the fixed chosen arity. No width-dependent control field. -/
+def residentDenseSource (k : Nat) (hk : 0<k) (Hk : 1<k) :=
+  prepackedOutputMultitape ((residentDenseLoader k) hk Hk) (residentDenseDrain k)
+
+private def f7DenseSource (hk : 0<2) (Hk : 1<2) :
+    FixedBitMultitape ((PrepackedControl 9 (DenseInvokePhase (ResidentControl 2 hk))) ⊕ PrepackedDrainPhase) 670 :=
+  residentDenseSource 2 hk Hk
 
 /-- Unescaped payload bits in the actual nine literal fields. -/
 def denseFieldSize (payload : Fin 9 → List Bool) : Nat := ((List.ofFn payload).map List.length).sum
@@ -1301,28 +1477,73 @@ theorem denseFieldLoadTicks (payload : Fin 9 → List Bool) :
     rw [(dense_origin CSLibReciprocalCost PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.staticMap)]
   rw [denseLoaderCount,E,staticPrepackedFields,List.length_ofFn,denseFieldSize]
 
-private theorem denseFieldLoadRun (hk : 0<2) (Hk : 1<2) (payload : Fin 9 → List Bool) :
-    (f7DenseLoader hk Hk).run (3*denseFieldSize payload+36) (prepackedInitial 0 (bootWire (List.ofFn payload))) =
+private theorem denseFieldLoadRunAt (k : Nat) (hk : 0<k) (Hk : 1<k) (payload : Fin 9 → List Bool) :
+    ((residentDenseLoader k) hk Hk).run (3*denseFieldSize payload+36) (prepackedInitial 0 (bootWire (List.ofFn payload))) =
       prepackedLift (Tape.mk₂ (bootWire (List.ofFn payload)).reverse [])
-        (.pack (.left .choose),denseFieldBank payload) := by
+        (.pack (.left .choose),(denseFieldBankAt k) payload) := by
   have P := (dense_origin CSLibReciprocalResidentF7
     PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentLoadRoute)
-    (f7DenseCore hk Hk) (.pack (.left .choose)) f7DenseLoadPort payload (denseFieldBank payload)
-    (denseFieldLoaded payload)
+    ((residentDenseCore k) hk Hk) (.pack (.left .choose)) (residentDenseLoadPort k) payload ((denseFieldBankAt k) payload)
+    ((denseFieldLoadedAt k) payload)
   rw [denseFieldLoadTicks payload] at P
   exact P
 
-private theorem f7DenseCoreReady (hk : 0<2) (Hk : 1<2)
-    (s : FixedBitMultitape.Config (ResidentControl 2 hk) 668) (old : ToomFixedBatchState 2 660 hk)
-    (Proj : residentTapeView f7DenseInclusion s=residentConfig (.reciprocal old))
-    (Seen : (toomFixedBatchOutput f7OldCorrection f7OldNumber old).isSome=true) :
-    (f7DenseCore hk Hk).step (.compute s.1,s.2)=none := by
-  have Old : (f7OldMachine hk Hk).step (residentConfig (.reciprocal old))=none :=
-    residentMultitape_ready hk Hk f7OldNumber f7OldPrimary f7OldSpread f7OldWires old Seen
-  have Full : (f7DenseResidentMachine hk Hk).step s=none :=
-    residentTapeStop f7DenseInclusion (f7OldMachine hk Hk) s (by rw [Proj]; exact Old)
-  exact denseInvokeMultitape_halt f7DenseNumber f7DenseLeft f7DenseRight
-    (f7DenseResidentMachine hk Hk) (f7OldEntry hk).1 s Full
+private theorem residentDenseCoreReady (k : Nat) (hk : 0<k) (Hk : 1<k)
+    (s : FixedBitMultitape.Config (ResidentControl k hk) (residentDenseTapeCount k)) (old : ToomFixedBatchState k (residentPackedTapeCount k) hk)
+    (Proj : residentTapeView (residentDenseInclusion k) s=residentConfig (.reciprocal old))
+    (Seen : (toomFixedBatchOutput (residentCorrectionAt k) (residentPackedNumber k) old).isSome=true) :
+    ((residentDenseCore k) hk Hk).step (.compute s.1,s.2)=none := by
+  have Old : ((residentMachineAt k) hk Hk).step (residentConfig (.reciprocal old))=none :=
+    residentMultitape_ready hk Hk (residentPackedNumber k) (residentPrimaryAt k) (residentSpreadAt k) (residentWiresAt k) old Seen
+  have Full : ((residentDenseMachineAt k) hk Hk).step s=none :=
+    residentTapeStop (residentDenseInclusion k) ((residentMachineAt k) hk Hk) s (by rw [Proj]; exact Old)
+  exact denseInvokeMultitape_halt (residentDenseNumber k) (residentDenseLeft k) (residentDenseRight k)
+    ((residentDenseMachineAt k) hk Hk) (.inl (.front .enter,residentLayoutAt k)) s Full
+
+set_option maxRecDepth 10000 in
+set_option maxHeartbeats 1300000 in
+/-- Use the same physical nine-field loader and output drain, without
+a caller-specific source serializer or a second computation. -/
+theorem mountedResidentDenseSourceAt (k : Nat) (payload : Fin 9 → List Bool) (bits : List Bool) (budget : Nat)
+    (hk : 0<k) (Hk : 1<k) (s : FixedBitMultitape.Config (ResidentControl k hk) (residentDenseTapeCount k))
+    (old : ToomFixedBatchState k (residentPackedTapeCount k) hk) (word : BaseBitPair)
+    (Run : ChargedSegment ((residentDenseTickAt k) hk Hk)
+      (.pack (.left .choose),(denseFieldBankAt k) payload) (.compute s.1,s.2) [] budget)
+    (Proj : residentTapeView (residentDenseInclusion k) s=residentConfig (.reciprocal old))
+    (Pair : ∀ v, s.2 ((residentDenseNumber k).symm (.inl (.inl 14,v)))=toomStandardBitTape (word v))
+    (View : WordBitView word ⟨[],bits⟩)
+    (Output : toomFixedBatchOutput (residentCorrectionAt k) (residentPackedNumber k) old=some (fun v => toomStandardBitTape (word v))) :
+    ∃ (d t : Nat) (out : FixedBitMultitape.Config _ (residentDenseTapeCount k+2)),
+      t≤d ∧ d≤3*denseFieldSize payload+36+budget+(4*bits.length+6) ∧
+      ((residentDenseSource k) hk Hk).runToHalt d
+        (prepackedOutputLift (Tape.mk₁ []) (prepackedInitial 0 (bootWire (List.ofFn payload))))=some (t,out) ∧
+      out.2 0=Tape.mk₁ (prepackedField bits) := by
+  obtain ⟨ticks,Cap,Run⟩ := Run
+  let src := bootWire (List.ofFn payload)
+  let z := prepackedLift (m:=9) (Tape.mk₂ src.reverse []) (DenseInvokePhase.compute s.1,s.2)
+  have Paid := denseInvokeMultitape_run (residentDenseNumber k) (residentDenseLeft k) (residentDenseRight k)
+    ((residentDenseMachineAt k) hk Hk) (.inl (.front .enter,residentLayoutAt k)) (.pack (.left .choose),((denseFieldBankAt k) payload)) ticks
+  change ((residentDenseCore k) hk Hk).run ticks (.pack (.left .choose),((denseFieldBankAt k) payload))=
+    (execute ((residentDenseTickAt k) hk Hk) ticks (.pack (.left .choose),((denseFieldBankAt k) payload))).1 at Paid
+  rw [Run] at Paid
+  have Ready : ((residentDenseLoader k) hk Hk).run (3*denseFieldSize payload+36+ticks) (prepackedInitial 0 src)=z := by
+    rw [FixedBitMultitape.run_add,(denseFieldLoadRunAt k) hk Hk payload]
+    change (prepackedMultitape ((residentDenseCore k) hk Hk) (.pack (.left .choose)) (fun i v => (residentDenseLoadPort k) (i,v))).run ticks
+      (prepackedLift (Tape.mk₂ src.reverse []) (.pack (.left .choose),((denseFieldBankAt k) payload)))=_
+    rw [prepackedMultitape_liftRun]
+    exact congrArg (prepackedLift (m:=9) (Tape.mk₂ src.reverse [])) Paid
+  have Halt : ((residentDenseCore k) hk Hk).step (.compute s.1,s.2)=none :=
+    (residentDenseCoreReady k) hk Hk s old Proj (by rw [Output]; rfl)
+  have Stop : ((residentDenseLoader k) hk Hk).step z=none := by
+    change (prepackedMultitape ((residentDenseCore k) hk Hk) (.pack (.left .choose)) (fun i v => (residentDenseLoadPort k) (i,v))).step
+      (prepackedLift (Tape.mk₂ src.reverse []) (.compute s.1,s.2))=none
+    simp only [prepackedMultitape_liftStep,Halt,Option.map_none]
+  have Word (v : Bool) : z.2 ((residentDenseDrain k) v)=prepackedWordTape [] bits v := by
+    rw [prepackedWordTape_eq]
+    exact (Pair v).trans (toomStandardWordTape_eq View v)
+  obtain ⟨d,D,t,T,All⟩ := mountedReciprocalSourceOutput ((residentDenseLoader k) hk Hk)
+    src (residentDenseDrain k) (residentDenseDrain_injective k) (3*denseFieldSize payload+36+ticks) z bits Ready Stop Word
+  exact ⟨d,t,_,T,D.trans (Nat.add_le_add_right (Nat.add_le_add_left Cap _) _),All,rfl⟩
 
 set_option maxRecDepth 10000 in
 set_option maxHeartbeats 1300000 in
@@ -1341,33 +1562,8 @@ theorem mountedResidentDenseSource (payload : Fin 9 → List Bool) (bits : List 
       t≤d ∧ d≤3*denseFieldSize payload+36+budget+(4*bits.length+6) ∧
       (f7DenseSource hk Hk).runToHalt d
         (prepackedOutputLift (Tape.mk₁ []) (prepackedInitial 0 (bootWire (List.ofFn payload))))=some (t,out) ∧
-      out.2 0=Tape.mk₁ (prepackedField bits) := by
-  obtain ⟨ticks,Cap,Run⟩ := Run
-  let src := bootWire (List.ofFn payload)
-  let z := prepackedLift (m:=9) (Tape.mk₂ src.reverse []) (DenseInvokePhase.compute s.1,s.2)
-  have Paid := denseInvokeMultitape_run f7DenseNumber f7DenseLeft f7DenseRight
-    (f7DenseResidentMachine hk Hk) (f7OldEntry hk).1 (.pack (.left .choose),(denseFieldBank payload)) ticks
-  change (f7DenseCore hk Hk).run ticks (.pack (.left .choose),(denseFieldBank payload))=
-    (execute (f7DenseResidentTick hk Hk) ticks (.pack (.left .choose),(denseFieldBank payload))).1 at Paid
-  rw [Run] at Paid
-  have Ready : (f7DenseLoader hk Hk).run (3*denseFieldSize payload+36+ticks) (prepackedInitial 0 src)=z := by
-    rw [FixedBitMultitape.run_add,denseFieldLoadRun hk Hk payload]
-    change (prepackedMultitape (f7DenseCore hk Hk) (.pack (.left .choose)) (fun i v => f7DenseLoadPort (i,v))).run ticks
-      (prepackedLift (Tape.mk₂ src.reverse []) (.pack (.left .choose),(denseFieldBank payload)))=_
-    rw [prepackedMultitape_liftRun]
-    exact congrArg (prepackedLift (m:=9) (Tape.mk₂ src.reverse [])) Paid
-  have Halt : (f7DenseCore hk Hk).step (.compute s.1,s.2)=none :=
-    f7DenseCoreReady hk Hk s old Proj (by rw [Output]; rfl)
-  have Stop : (f7DenseLoader hk Hk).step z=none := by
-    change (prepackedMultitape (f7DenseCore hk Hk) (.pack (.left .choose)) (fun i v => f7DenseLoadPort (i,v))).step
-      (prepackedLift (Tape.mk₂ src.reverse []) (.compute s.1,s.2))=none
-    simp only [prepackedMultitape_liftStep,Halt,Option.map_none]
-  have Word (v : Bool) : z.2 (f7DenseDrain v)=prepackedWordTape [] bits v := by
-    rw [prepackedWordTape_eq]
-    exact (Pair v).trans (toomStandardWordTape_eq View v)
-  obtain ⟨d,D,t,T,All⟩ := mountedReciprocalSourceOutput (f7DenseLoader hk Hk)
-    src f7DenseDrain f7DenseDrain_injective (3*denseFieldSize payload+36+ticks) z bits Ready Stop Word
-  exact ⟨d,t,_,T,D.trans (Nat.add_le_add_right (Nat.add_le_add_left Cap _) _),All,rfl⟩
+      out.2 0=Tape.mk₁ (prepackedField bits) :=
+  mountedResidentDenseSourceAt 2 payload bits budget hk Hk s old word Run Proj Pair View Output
 
 set_option maxRecDepth 10000 in
 set_option maxHeartbeats 1300000 in
@@ -1467,12 +1663,14 @@ def residentDenseInputSize (m a o D E seedLength divisorLength : Nat) : Nat :=
 
 /-- Measured loader, both source packers, one original multiplication
 route, both reciprocal products, and the final one-tape drain. -/
-def residentDenseSourceClock (m a o D E seedLength divisorLength : Nat) : Nat :=
+def residentDenseSourceClockAt (k : Nat) (m a o D E seedLength divisorLength : Nat) : Nat :=
   let w := m+a
   let n := D+E+1
   3*residentDenseInputSize m a o D E seedLength divisorLength+36+
     (residentDensePackingBudget m a (D+1) (E+1)+1+
-      residentOperandBudget (w*(D+1)) (w*(E+1)) seedLength divisorLength w n o)+(4*(o*n)+6)
+      residentOperandBudgetAt k (w*(D+1)) (w*(E+1)) seedLength divisorLength w n o)+(4*(o*n)+6)
+
+def residentDenseSourceClock := residentDenseSourceClockAt 2
 
 private theorem denseFieldSize_eq (rawX rawY seed div rw marks ow width pad : List Bool) :
     denseFieldSize (denseFieldPayload rawX rawY seed div rw marks ow width pad)=
@@ -1480,6 +1678,88 @@ private theorem denseFieldSize_eq (rawX rawY seed div rw marks ow width pad : Li
   change [rawX.length,rawY.length,seed.length,div.length,rw.length,marks.length,ow.length,width.length,pad.length].sum=_
   simp only [List.sum_cons,List.sum_nil]
   omega
+
+set_option maxRecDepth 10000 in
+set_option maxHeartbeats 1300000 in
+/-- For each fixed chosen arity, one head program on all lawful variable-length
+dense inputs, with the longer operand first. Nine literal input fields
+consume their paid physical loader; both binary output and first halt
+come from compiling this single complete execution. The caller supplies
+valid seed/divisor words and the stated occupied rulers, not any packed
+operand, product, intermediate run or output. -/
+theorem mountedRawDensePackedProductAt {k p b : Nat} [NeZero p]
+    (hk : 0<k) (Hk : 1<k)
+    (C : BinaryCodec (DrainSymbol (residentDenseTapeCount k+2)) b) (f g : Polynomial (ZMod p)) (m a o D E : Nat)
+    (seed div : List Bool) (Pos : 0<m) (ModWidth : p≤2^m) (F : f.natDegree≤D) (G : g.natDegree≤E)
+    (Order : E≤D) (Safe : (min D E+1)*(p-1)^2<2^(m+a)) (Small : o+1≤m+a)
+    (Prime : 1<p) (Fits : p≤2^o) (First : seed.length≤(2*(m+a))*(D+E+1))
+    (Trial : div.length≤(D+E+1)*(m+a))
+    (Divisor : represented id div=p) (Seed : ReciprocalCertificate p (m+a) (represented id seed)) :
+    let w := m+a
+    let n := D+E+1
+    let xs := residentDenseCoefficients m D f
+    let ys := residentDenseCoefficients m E g
+    let payload := denseFieldPayload xs.flatten ys.flatten seed div (List.replicate w false)
+      (List.replicate n true) (List.replicate o false) (List.replicate m false) (List.replicate a false)
+    let bits := packFixedBlocks o ((denseCoeffs (f*g) n).map ZMod.val)
+    (bootWire (List.ofFn payload)).length=2*residentDenseInputSize m a o D E seed.length div.length+9 ∧
+    (prepackedField bits).length=2*(o*n)+1 ∧
+    ∃ t≤residentDenseSourceClockAt k m a o D E seed.length div.length,
+      RawReciprocalResult C (m:=8) (n:=residentDenseTapeCount k) (List.ofFn payload) ((residentDenseSource k) hk Hk) bits t := by
+  intro w n xs ys payload bits
+  let x := packedResidueBits w D f
+  let y := packedResidueBits w E g
+  let ds := liftedProductDigits D E f g
+  have P : p≤2^w := ModWidth.trans (Nat.pow_le_pow_right (by decide) (by unfold w; omega))
+  obtain ⟨N,Bound,Slots,Raw,Correct⟩ := residentPackedDigits f g w D E F G (by unfold w; omega) P Safe
+  have DN : ds.length=n := N
+  have CX : xs.length=D+1 := denseCoefficientCount m D f
+  have CY : ys.length=E+1 := denseCoefficientCount m E g
+  have XL : x.length=w*(D+1) := packedResidueBitsLength w D f
+  have YL : y.length=w*(E+1) := packedResidueBitsLength w E g
+  have Right : y.length≤x.length := by
+    rw [XL,YL]
+    exact Nat.mul_le_mul_left w (Nat.succ_le_succ Order)
+  have EQX : radixPadded (List.replicate a false).length xs=x := by
+    rw [List.length_replicate]
+    exact denseCoefficientPadding m a D f ModWidth
+  have EQY : radixPadded (List.replicate a false).length ys=y := by
+    rw [List.length_replicate]
+    exact denseCoefficientPadding m a E g ModWidth
+  obtain ⟨out,old,word,_,Run,_,_,View,_,Pair,OW,Observe⟩ :=
+    mountedResidentDenseArithmeticAt hk Hk xs ys x y seed div (List.replicate m false) (List.replicate a false)
+      w o p ds (List.replicate w false)
+      (fun z Z => by rw [List.length_replicate]; exact denseCoefficientShape m D f z Z)
+      (fun z Z => by rw [List.length_replicate]; exact denseCoefficientShape m E g z Z)
+      (by rw [List.length_replicate]; exact Pos) EQX EQY Right Slots Raw Bound
+      (by rw [DN]; exact First) (by rw [DN]; exact Trial) Small Prime Fits Divisor Seed
+  rw [DN] at Run
+  have RV : WordBitView word ⟨[],bits⟩ := by
+    change WordBitView word ⟨[],packFixedBlocks o (ds.map (·%p))⟩ at OW
+    rw [Correct] at OW
+    exact OW
+  have FieldSize : denseFieldSize payload=residentDenseInputSize m a o D E seed.length div.length := by
+    change denseFieldSize (denseFieldPayload xs.flatten ys.flatten seed div (List.replicate w false)
+      (List.replicate n true) (List.replicate o false) (List.replicate m false) (List.replicate a false))=_
+    rw [denseFieldSize_eq,denseCoefficientLength,denseCoefficientLength]
+    simp only [List.length_replicate,residentDenseInputSize,w,n]
+  have OutLength : bits.length=o*n := by
+    simp [bits,packFixedBlocksLength,denseCoeffs]
+  let budget := residentDensePackingBudget m a (D+1) (E+1)+1+
+    residentOperandBudgetAt k (w*(D+1)) (w*(E+1)) seed.length div.length w n o
+  have Paid : ChargedSegment ((residentDenseTickAt k) hk Hk)
+      (.pack (.left .choose),(denseFieldBankAt k) payload) (.compute out.1,out.2) [] budget := by
+    simpa only [budget,List.length_replicate,CX,CY,XL,YL] using Run
+  obtain ⟨d,t,last,T,Cap,Source,Word⟩ :=
+    mountedResidentDenseSourceAt k payload bits budget hk Hk out old word Paid View Pair RV Observe
+  have FinalCap : d≤residentDenseSourceClockAt k m a o D E seed.length div.length := by
+    simpa only [FieldSize,OutLength,budget,residentDenseSourceClockAt,w,n] using Cap
+  refine ⟨(denseFieldWireLength payload).trans (by rw [FieldSize]),?_,t,T.trans FinalCap,?_⟩
+  · rw [(dense_origin CSLibReciprocalCost PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.fieldLength),OutLength]
+  · exact mountedRawReciprocal_of_source C (List.ofFn payload) (by simp)
+      ((residentDenseSource k) hk Hk) d t last bits Source Word
+
+
 
 set_option maxRecDepth 10000 in
 set_option maxHeartbeats 1300000 in
@@ -1509,59 +1789,9 @@ theorem mountedRawDensePackedProduct {p b : Nat} [NeZero p]
     (prepackedField bits).length=2*(o*n)+1 ∧
     ∃ t≤residentDenseSourceClock m a o D E seed.length div.length,
       RawReciprocalResult C (m:=8) (n:=668) (List.ofFn payload) (f7DenseSource hk Hk) bits t := by
-  intro hk Hk w n xs ys payload bits
-  let x := packedResidueBits w D f
-  let y := packedResidueBits w E g
-  let ds := liftedProductDigits D E f g
-  have P : p≤2^w := ModWidth.trans (Nat.pow_le_pow_right (by decide) (by unfold w; omega))
-  obtain ⟨N,Bound,Slots,Raw,Correct⟩ := residentPackedDigits f g w D E F G (by unfold w; omega) P Safe
-  have DN : ds.length=n := N
-  have CX : xs.length=D+1 := denseCoefficientCount m D f
-  have CY : ys.length=E+1 := denseCoefficientCount m E g
-  have XL : x.length=w*(D+1) := packedResidueBitsLength w D f
-  have YL : y.length=w*(E+1) := packedResidueBitsLength w E g
-  have Right : y.length≤x.length := by
-    rw [XL,YL]
-    exact Nat.mul_le_mul_left w (Nat.succ_le_succ Order)
-  have EQX : radixPadded (List.replicate a false).length xs=x := by
-    rw [List.length_replicate]
-    exact denseCoefficientPadding m a D f ModWidth
-  have EQY : radixPadded (List.replicate a false).length ys=y := by
-    rw [List.length_replicate]
-    exact denseCoefficientPadding m a E g ModWidth
-  obtain ⟨out,old,word,_,Run,_,_,View,_,Pair,OW,Observe⟩ :=
-    mountedResidentDenseArithmetic xs ys x y seed div (List.replicate m false) (List.replicate a false)
-      w o p ds (List.replicate w false)
-      (fun z Z => by rw [List.length_replicate]; exact denseCoefficientShape m D f z Z)
-      (fun z Z => by rw [List.length_replicate]; exact denseCoefficientShape m E g z Z)
-      (by rw [List.length_replicate]; exact Pos) EQX EQY Right Slots Raw Bound
-      (by rw [DN]; exact First) (by rw [DN]; exact Trial) Small Prime Fits Divisor Seed
-  rw [DN] at Run
-  have RV : WordBitView word ⟨[],bits⟩ := by
-    change WordBitView word ⟨[],packFixedBlocks o (ds.map (·%p))⟩ at OW
-    rw [Correct] at OW
-    exact OW
-  have FieldSize : denseFieldSize payload=residentDenseInputSize m a o D E seed.length div.length := by
-    change denseFieldSize (denseFieldPayload xs.flatten ys.flatten seed div (List.replicate w false)
-      (List.replicate n true) (List.replicate o false) (List.replicate m false) (List.replicate a false))=_
-    rw [denseFieldSize_eq,denseCoefficientLength,denseCoefficientLength]
-    simp only [List.length_replicate,residentDenseInputSize,w,n]
-  have OutLength : bits.length=o*n := by
-    simp [bits,packFixedBlocksLength,denseCoeffs]
-  let budget := residentDensePackingBudget m a (D+1) (E+1)+1+
-    residentOperandBudget (w*(D+1)) (w*(E+1)) seed.length div.length w n o
-  have Paid : ChargedSegment (f7DenseResidentTick hk Hk)
-      (.pack (.left .choose),denseFieldBank payload) (.compute out.1,out.2) [] budget := by
-    simpa only [budget,List.length_replicate,CX,CY,XL,YL] using Run
-  obtain ⟨d,t,last,T,Cap,Source,Word⟩ :=
-    mountedResidentDenseSource payload bits budget hk Hk out old word Paid View Pair RV Observe
-  have FinalCap : d≤residentDenseSourceClock m a o D E seed.length div.length := by
-    simpa only [FieldSize,OutLength,budget,residentDenseSourceClock,w,n] using Cap
-  refine ⟨(denseFieldWireLength payload).trans (by rw [FieldSize]),?_,t,T.trans FinalCap,?_⟩
-  · rw [(dense_origin CSLibReciprocalCost PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.fieldLength),OutLength]
-  · exact mountedRawReciprocal_of_source C (List.ofFn payload) (by simp)
-      (f7DenseSource hk Hk) d t last bits Source Word
-
+  intro hk Hk
+  exact mountedRawDensePackedProductAt hk Hk C f g m a o D E seed div Pos ModWidth F G Order Safe
+    Small Prime Fits First Trial Divisor Seed
 
 /-- Uniform in the dense operand lengths: three actual arity-two roots,
 plus the bounded packing, reciprocal and serial transport stages. -/
