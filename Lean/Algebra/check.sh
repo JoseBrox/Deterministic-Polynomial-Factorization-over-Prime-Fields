@@ -765,6 +765,7 @@ RetainedSealedOrbitReadF7
 RetainedIssuedPowerSplitF7
 RetainedIssuedPowerPreflightF7
 RetainedIssuedNormCheckF7
+RetainedIssuedNormClearF7
 FactorizationAlgebra/RetainedMountedOwnerLiveF7
 FactorizationAlgebra/RetainedBottomPairNormalF7
 RetainedTwistedLevelPairF8

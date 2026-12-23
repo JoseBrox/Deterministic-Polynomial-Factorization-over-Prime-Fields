@@ -1,3 +1,4 @@
+import RetainedIssuedNormClearF7
 import RetainedIssuedNormCheckF7
 import RetainedIssuedPowerPreflightF7
 import RetainedIssuedPowerSplitF7
@@ -10032,3 +10033,19 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.IssuedNormCheck.continued_issued_at
 #print axioms PrimeFieldFactorization.RiemannRoch.IssuedNormCheckF7.actual_receiver_accepts
 #print axioms PrimeFieldFactorization.RiemannRoch.IssuedNormCheckF7.compact_checks
+
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedNormClear.checkWithDen
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedNormClear.check_with_cleared_den
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedNormClear.finishPre
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedNormClear.finishPre_captured
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedNormClear.checkedPre
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedNormClear.checkedPre_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedNormClear.afterWord
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedNormClear.afterWord_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedNormClear.receiveSelected
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedNormClear.receiveSelected_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedNormClear.receiveSelected_accepted
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedNormClear.mountedReceive
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedNormClear.mountedReceive_accepted
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedNormClearF7.same_selected_receiver
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedNormClearF7.compact_shared_den

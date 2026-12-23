@@ -455,3 +455,4 @@ public import FactorizationAlgebra.RetainedSealedOrbitRead
 public import FactorizationAlgebra.RetainedIssuedPowerSplit
 public import FactorizationAlgebra.RetainedIssuedPowerPreflight
 public import FactorizationAlgebra.RetainedIssuedNormCheck
+public import FactorizationAlgebra.RetainedIssuedNormClear
