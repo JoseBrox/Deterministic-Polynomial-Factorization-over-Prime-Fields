@@ -676,6 +676,16 @@ paid preparation of the raw suffix and count, not a call to multiplication
 or a cancellation update.
 
 
+The mounted modulus now provides both of the dense packer's disjoint
+occupied width rulers. One pass over its actual occupied cells writes
+zero bits on both blank ruler pairs in parallel. The return pass puts
+the modulus and the two new rulers at their respective first cells.
+It costs at most two passes and two boundary rows and leaves all other
+tapes parked. The two ruler words are not additional cold-boot input.
+This provides paid ruler preparation, not the subsequent packed
+multiplication.
+
+
 ## Independent check
 
 Use an isolated checkout of
