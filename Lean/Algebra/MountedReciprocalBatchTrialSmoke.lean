@@ -292,4 +292,80 @@ theorem actual_f7_mounted_toom_trial :
   obtain ⟨firstOut,highOut,inlet,out,A,F,T,E,P,V,S,Occ,Zero,Keep⟩ := actual_f7_mounted_metered_toom_trial
   exact ⟨firstOut,highOut,inlet,out,_,A,F,T,E,P,V,S,Occ,Zero,Keep⟩
 
+/-- For the first call, reuse exactly the same physical loan lanes;
+the static permutation selects the original packed word, reciprocal
+and wide result pairs rather than the second call's three pairs. -/
+private def firstLaneSwap : TrialLane ≃ TrialLane :=
+  (Equiv.swap (literalLane 3) (literalLane 0)).trans
+    ((Equiv.swap (literalLane 9) (literalLane 1)).trans
+      (Equiv.swap (literalLane 10) (literalLane 2)))
+
+private def firstAmbient : ToomAmbientWires 2 TrialLane :=
+  ⟨trialAmbient.wire.trans firstLaneSwap.toEmbedding,fun j => trialAmbient.role (firstLaneSwap.symm j),
+    by intro i; change trialAmbient.role (firstLaneSwap.symm (firstLaneSwap (trialAmbient.wire i)))=_
+       rw [firstLaneSwap.symm_apply_apply,trialAmbient.selected],
+    by intro j i E
+       have T := trialAmbient.exactRole E
+       change j=firstLaneSwap (trialAmbient.wire i)
+       rw [← T,firstLaneSwap.apply_symm_apply]⟩
+
+private def firstToomWires : ReciprocalBatchToomFirstWires high' count' trialLayout := by
+  refine ⟨firstAmbient,rfl,?_,?_,?_,trialToomWires.old.countApart⟩
+  all_goals
+    intro i
+    cases i with
+    | inl i => fin_cases i <;> decide
+    | inr i => intro E; cases E
+
+private def firstToomInitial : ToomAmbientRootState 2 TrialLane :=
+  ⟨.enter,trialLayout,toomTrialInitial.bank,toomTrialInitial.stack,toomTrialInitial.depth⟩
+
+set_option maxRecDepth 16000 in
+set_option maxHeartbeats 1600000 in
+/-- Genuine original F7 first call: the common root consumes the
+42-bit wide raw list and the 7-bit reciprocal, enters the actual
+three-mark high pass, and leaves 21 compact quotient bits. The
+49-bit first product retains its occupied high zero tail at the
+original cursor, and the separately parked raw coefficients do
+not move. The audited route does not call the old schoolbook. -/
+theorem actual_f7_mounted_toom_first :
+    let hk : 0<2 := by decide
+    let H : 1<2 := by decide
+    ∃ (out : ToomAmbientRootState 2 TrialLane) (done : ReciprocalHighSlotBoard 2 TrialLane),
+      ReciprocalBatchToomFirstReceipt hk H firstToomWires 3 wdata mu ruler [] [] firstToomInitial out done ∧
+      out.phase=.egress (.probe (.retained none)) ∧
+      WordBitView (out.bank (high' 0)) ⟨[],wide⟩ ∧ represented id wide=48330769032 ∧
+      WordBitView (done.bank (high' 2)) ⟨quotient.reverse,[]⟩ ∧
+      WordBitView (done.bank (high' 0)) ⟨(wide.take 42).reverse,List.replicate 7 false⟩ ∧
+      (done.bank (high' 0) false).current=true ∧ (done.bank (high' 0) true).current=false ∧
+      WordBitView (done.bank count') ⟨[true,true,true],[]⟩ ∧ represented id quotient=17029 ∧
+      done.bank (literalLane 11)=firstToomInitial.bank (literalLane 11) := by
+  intro hk H
+  have I : ToomAmbientRootInput firstAmbient firstToomInitial wdata mu := by
+    refine ⟨rfl,wordBitMount_view _,wordBitMount_view _,wordBitMount_view _,?_,
+      continuationBitMount_view _ _,continuationBitMount_view _ _⟩
+    intro j
+    change WordBitView (firstToomInitial.bank (.inr j)) ⟨[],[]⟩
+    exact wordBitMount_view _
+  obtain ⟨out,done,F⟩ := mountedReciprocalBatchToomFirst hk H firstToomWires 3 I rfl (by decide)
+    (wordBitMount_view ⟨[],ruler⟩) (wordBitMount_view ⟨[],[]⟩)
+    (wordBitMount_view ⟨[],[true,true,true]⟩)
+  have Word : flatBaseMixedProduct wdata mu=wide := by decide
+  have Q : reciprocalHighBlocks ruler.length 3 wide=quotient := by decide
+  have Tail : wide.drop 42=List.replicate 7 false := by decide
+  have Source : WordBitView (done.bank (high' 0)) ⟨(wide.take 42).reverse,List.replicate 7 false⟩ := by
+    have V := F.high.source
+    rw [Word] at V
+    change WordBitView (done.bank (high' 0)) ⟨(wide.take 42).reverse++[],wide.drop 42⟩ at V
+    simpa only [List.append_nil,Tail] using V
+  have Compact := F.high.compact
+  rw [Word,Q,List.append_nil] at Compact
+  have Phase := F.root.phase
+  rw [ite_eq_right (by decide : ¬ wdata.length≤toomRecursiveCutoff 2)] at Phase
+  have Keep : done.bank (literalLane 11)=firstToomInitial.bank (literalLane 11) :=
+    F.other _ (by intro i; cases i with | inl j => fin_cases j <;> decide | inr j => intro E; cases E)
+      (by decide) (by intro i; fin_cases i <;> decide)
+  exact ⟨out,done,F,Phase,Word ▸ F.root.product,by decide,Compact,Source,Source.current false,Source.current true,
+    F.high.countDone,by decide,Keep⟩
+
 end ReciprocalBatchTrialFixture

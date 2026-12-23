@@ -222,4 +222,141 @@ theorem reciprocalBatchToomTrialBudget_rpow {k X Y : Nat} (K : 2≤k) (Fit : Y�
   rw [Nat.cast_add]
   exact add_le_add (le_refl _) (toomFullAmbientRootPhysicalBudget_rpow K Fit)
 
+/-- The first product's original output is exactly the source of the
+marked high pass. Its parked ruler, compact destination and count
+are outside all first-product roles, including the loans. -/
+structure ReciprocalBatchToomFirstWires {k : Nat} {Lane : Type}
+    (b : Fin 3 ↪ Lane) (count : Lane) (a : ToomRoleLayout k) where
+  ambient : ToomAmbientWires k Lane
+  source : ambient.wire (a (.inl 2))=b 0
+  rulerApart : ∀ i, b 1≠ambient.wire i
+  compactApart : ∀ i, b 2≠ambient.wire i
+  countApart : ∀ i, count≠ambient.wire i
+  countSeparate : ∀ i, b i≠count
+
+inductive ReciprocalBatchToomFirstState (k : Nat) (Lane : Type) where
+  | product (s : ToomAmbientRootState k Lane)
+  | high (s : ReciprocalHighPassBoard k Lane)
+
+/-- Rebind only the finite phase on actual root completion. The
+first product's heads and both live continuation carriers are
+literally the ones used by the high pass. -/
+def reciprocalBatchToomFirstHighStart {k : Nat} {Lane : Type} (out : ToomAmbientRootState k Lane) :
+    ReciprocalHighSlotBoard k Lane :=
+  ⟨false,.skip,out.bank,out.stack,out.depth⟩
+
+private def batchToomFirstDone {k : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (a : ToomRoleLayout k) (s : ToomAmbientRootState k Lane) : Bool :=
+  (toomFullAmbientRootOutput b a s).isSome
+
+/-- Dispatch the actual common multiplier to the unchanged marked
+high-pass controller. Admission is one stationary tick, before
+any count marker is inspected or consumed. -/
+def reciprocalBatchToomFirstTick {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (hk : 0<k) (H : 1<k) {b : Fin 3 ↪ Lane} {count : Lane} {a : ToomRoleLayout k}
+    (w : ReciprocalBatchToomFirstWires b count a) :
+    ReciprocalBatchToomFirstState k Lane → ReciprocalBatchToomFirstState k Lane × List Bool
+  | .product s =>
+    if batchToomFirstDone w.ambient a s then (.high ⟨.choose,reciprocalBatchToomFirstHighStart s⟩,[])
+    else let t := toomFullAmbientTick hk H w.ambient s; (.product t.1,t.2)
+  | .high s =>
+    let t := reciprocalHighPassTick b count s
+    (.high t.1,t.2)
+
+private theorem batchToomFirstRootIdle {k : Nat} {Lane : Type}
+    (hk : 0<k) (H : 1<k) (b : ToomAmbientWires k Lane) (a : ToomRoleLayout k)
+    (s : ToomAmbientRootState k Lane) (D : batchToomFirstDone b a s=true) :
+    toomFullAmbientTick hk H b s=(s,[]) := by
+  rcases s with ⟨p,layout,bank,stack,depth⟩
+  have B : (fun j => match b.role j with | some i => bank (b.wire i) | none => bank j)=bank := by
+    funext j
+    split
+    · rename_i i E
+      rw [b.exactRole E]
+    · rfl
+  change (match p with
+    | .baseDepth (.retained none) | .egress (.probe (.retained none)) =>
+      some (bank (b.wire (a (.inl 2))))
+    | _ => none).isSome=true at D
+  split at D
+  · change ((⟨.baseDepth (.retained none),layout,
+      (fun j => match b.role j with | some i => bank (b.wire i) | none => bank j),stack,depth⟩ :
+        ToomAmbientRootState k Lane),[])=_
+    rw [B]
+  · change ((⟨.egress (.probe (.retained none)),layout,
+      (fun j => match b.role j with | some i => bank (b.wire i) | none => bank j),stack,depth⟩ :
+        ToomAmbientRootState k Lane),[])=_
+    rw [B]
+  · contradiction
+
+private theorem batchToomFirstHighLift {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (hk : 0<k) (H : 1<k) {b : Fin 3 ↪ Lane} {count : Lane} {a : ToomRoleLayout k}
+    (w : ReciprocalBatchToomFirstWires b count a) (n : Nat) (s : ReciprocalHighPassBoard k Lane) :
+    execute (reciprocalBatchToomFirstTick hk H w) n (.high s)=
+      let v := execute (reciprocalHighPassTick b count) n s
+      (.high v.1,v.2) := by
+  induction n generalizing s with
+  | zero => rfl
+  | succ n ih => simp only [execute.eq_2,reciprocalBatchToomFirstTick,ih]
+
+structure ReciprocalBatchToomFirstReceipt {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (hk : 0<k) (H : 1<k) {b : Fin 3 ↪ Lane} {count : Lane} {a : ToomRoleLayout k}
+    (w : ReciprocalBatchToomFirstWires b count a) (m : Nat) (xs ys ruler outPre countPre : List Bool)
+    (start out : ToomAmbientRootState k Lane) (done : ReciprocalHighSlotBoard k Lane) : Prop where
+  root : ToomFullAmbientMeteredRoot hk H w.ambient xs ys start out
+  port : toomFullAmbientRootOutput w.ambient a out=some (out.bank (b 0))
+  admit : ChargedSegment (reciprocalBatchToomFirstTick hk H w) (.product start)
+    (.high ⟨.choose,reciprocalBatchToomFirstHighStart out⟩) []
+    (toomFullAmbientRootPhysicalBudget k xs.length ys.length+1)
+  high : ReciprocalHighPassReceipt b count m (flatBaseMixedProduct xs ys) ruler [] outPre countPre
+    (reciprocalBatchToomFirstHighStart out) done
+  physical : ChargedSegment (reciprocalBatchToomFirstTick hk H w) (.product start) (.high ⟨.done,done⟩) []
+    (toomFullAmbientRootPhysicalBudget k xs.length ys.length+1+(m*(6*ruler.length+9)+1))
+  other : ∀ j, (∀ i, j≠w.ambient.wire i) → j≠count → (∀ i, j≠b i) → done.bank j=start.bank j
+
+set_option maxHeartbeats 1300000 in
+/-- The mounted first product is executed once by the metered
+physical multiplier. Its original occupied result pair, parked
+ruler/count and compact prefix are consumed by the paid existing
+high pass, with no reset, remount or schoolbook substitute. -/
+theorem mountedReciprocalBatchToomFirst {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (hk : 0<k) (H : 1<k) {b : Fin 3 ↪ Lane} {count : Lane} {a : ToomRoleLayout k}
+    (w : ReciprocalBatchToomFirstWires b count a) (m : Nat)
+    {start : ToomAmbientRootState k Lane} {xs ys ruler outPre countPre : List Bool}
+    (I : ToomAmbientRootInput w.ambient start xs ys) (Layout : start.layout=a) (Fit : ys.length≤xs.length)
+    (R : WordBitView (start.bank (b 1)) ⟨[],ruler⟩)
+    (Q : WordBitView (start.bank (b 2)) ⟨outPre,[]⟩)
+    (C : WordBitView (start.bank count) ⟨countPre,List.replicate m true⟩) :
+    ∃ out done, ReciprocalBatchToomFirstReceipt hk H w m xs ys ruler outPre countPre start out done := by
+  obtain ⟨out,M⟩ := mountedToomFullAmbientMeteredRoot hk H I Fit
+  have Port := M.port
+  rw [Layout,w.source] at Port
+  have Product := M.product
+  rw [Layout,w.source] at Product
+  have End : batchToomFirstDone w.ambient a out=true := by
+    simp only [batchToomFirstDone,Port,Option.isSome_some]
+  obtain ⟨n,N,Exec⟩ := M.physical
+  obtain ⟨j,J,Enter⟩ := toomChargedRoute (toomFullAmbientTick hk H w.ambient) (reciprocalBatchToomFirstTick hk H w)
+    (batchToomFirstDone w.ambient a) ReciprocalBatchToomFirstState.product
+    (fun s => .high ⟨.choose,reciprocalBatchToomFirstHighStart s⟩)
+    (batchToomFirstRootIdle hk H w.ambient a)
+    (by intro s E; simp only [reciprocalBatchToomFirstTick,E,Bool.false_eq_true,ite_false])
+    (by intro s E; simp only [reciprocalBatchToomFirstTick,E,ite_true]) Exec End
+  have Admit : ChargedSegment (reciprocalBatchToomFirstTick hk H w) (.product start)
+      (.high ⟨.choose,reciprocalBatchToomFirstHighStart out⟩) []
+      (toomFullAmbientRootPhysicalBudget k xs.length ys.length+1) :=
+    ⟨j,by omega,Enter⟩
+  have R' : WordBitView (out.bank (b 1)) ⟨[],ruler⟩ := (M.other _ w.rulerApart).symm ▸ R
+  have Q' : WordBitView (out.bank (b 2)) ⟨outPre,[]⟩ := (M.other _ w.compactApart).symm ▸ Q
+  have C' : WordBitView (out.bank count) ⟨countPre,List.replicate m true⟩ := (M.other _ w.countApart).symm ▸ C
+  obtain ⟨done,F⟩ := mountedReciprocalHighPass b count w.countSeparate m
+    (reciprocalBatchToomFirstHighStart out) (flatBaseMixedProduct xs ys) ruler [] outPre countPre Product
+    R' Q' C'
+  have Pass : ChargedSegment (reciprocalBatchToomFirstTick hk H w)
+      (.high ⟨.choose,reciprocalBatchToomFirstHighStart out⟩) (.high ⟨.done,done⟩) [] (m*(6*ruler.length+9)+1) := by
+    obtain ⟨l,L,E⟩ := F.physical
+    exact ⟨l,L,by rw [batchToomFirstHighLift,E]⟩
+  exact ⟨out,done,M,Port,Admit,F,by simpa only [List.nil_append] using Admit.join Pass,
+    fun j A N B => (F.other j N B).trans (M.other j A)⟩
+
 end PrimeFieldTapeLedger.ReducedAddTape

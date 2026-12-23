@@ -2,6 +2,7 @@ module
 
 public import FactorizationAlgebra.RetainedPrimaryReachedDrive
 public import FactorizationAlgebra.RetainedReachedWindowNorm
+public import FactorizationAlgebra.RetainedReachedFixedDividend
 
 /-! Supply the norm field of a reached-owner receipt by descending
 the same literal normalized target from a compatible auxiliary field.
@@ -143,6 +144,34 @@ theorem returned_of_descent (hd : 0 < d) (hell : 2 ≤ ell+1)
     ReachedWindowNorm.descend_normalized D' P hBase hsp D.zeta hz hs (scalar T b.selected) ht hq'
       hd T.odd (ell+1) hell hsize I.target b.r hReg U hU hLive a auxOrbit ha hb hOrbit
   exact ⟨⟨I,⟨aK,hNorm⟩⟩,x,v,aK,rfl,hEdge,hCorrect,hNorm⟩
+
+/-- Use the authenticated finite ideal of the actual auxiliary
+dividend rather than taking an independent Frobenius fixedness input.
+The same issued target, compatible live witness and orbit word are
+consumed by the unchanged descent. -/
+theorem returned_of_mapped_dividend (hd : 0 < d) (hell : 2 ≤ ell+1)
+    (hRank : Module.finrank (ZMod p) K₀ = orderOf ((p : ℕ) : ZMod Q))
+    (P : (ZMod p)[X]) (hBase : P.map (algebraMap (ZMod p) K) = F) (hsp : P.Splits)
+    (hz : e D.zeta = D'.zeta)
+    (b : Finished (Old T) Q u s) (hf : φ (mapWord (scalar T) b.cover) = F)
+    (ht : F.IsRoot (scalar T b.selected))
+    (W : SplitCoverDivisor F Q) (tp : Fin m → K) (I : Issued T D hs hq b W tp)
+    (U : V') (hEff : ∀ a : IsDedekindDomain.HeightOneSpectrum (CoverAffineIntegral F' Q), 0 ≤ U (.inl a))
+    (hMapped : effectiveAffineIdeal (roundedOrbitExponents U) =
+      (effectiveAffineIdeal (roundedOrbitExponents W)).map
+        (AffineFieldExtension.affineMap e F Q D.zeta (splitInfinity_primitive D) hq hs.squarefree
+          D'.zeta (splitInfinity_primitive D') hq' hs.map.squarefree))
+    (hLive : MountedOwnerLive.LiveAt D' (terminalInfinitySeed D') (ell+1-2) U)
+    (a auxOrbit : L'ˣ)
+    (ha : Algebra.norm (RatFunc E) (a : L') = (G' I.target))
+    (hb : (auxOrbit : L') = algebraMap (RatFunc E) L' (G' I.target))
+    (hOrbit : postNormPrefix D' U Q = divisor' auxOrbit) :
+    ∃ (R : Returned T D hs hq b W tp), R.toIssued = I := by
+  have hU := ReachedFixedDividend.of_mapped_ideal D' hs.map hq' D hs hq hz
+    (effectiveAffineIdeal (roundedOrbitExponents W)) U hEff hMapped
+  obtain ⟨R,_,_,_,hI,_,_,_⟩ := returned_of_descent T D hs hq D' hq' hd hell hRank
+    P hBase hsp hz b hf ht W tp I U hU hLive a auxOrbit ha hb hOrbit
+  exact ⟨R,hI⟩
 
 end
 end PrimeFieldFactorization.RiemannRoch.PrimaryReachedDescent
