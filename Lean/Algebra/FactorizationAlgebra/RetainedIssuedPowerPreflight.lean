@@ -607,6 +607,7 @@ local notation "K₁" => Coeff A (ell+1)
 local notation "K₂" => Next T₁
 local notation "G" => source A (ell+1)
 local notation "D₁" => chart A (ell+1)
+local notation "D₂" => chart A (ell+2)
 local notation "s₁" => PrimaryWindowChart.separable A (ell+1)
 local notation "q₁" => PrimaryWindowChart.tame A (ell+1)
 local notation "φ" => denseCertificatePolynomial
@@ -631,8 +632,9 @@ local notation "word" => nativeWord A (ell+1) f
 set_option maxHeartbeats 2350000 in
 /-- The selected next tag and its actual observed cells suffice for the
 following same-depth window. Reuse the native cover, cap, original order,
-and retained bank readback; there is no separate vector of certificates
-or second solve at the completed level. -/
+and retained bank readback. On readiness the very same dividend vector
+carries the incremented signed histories if the predecessor histories
+are supplied. No second solve at the completed level is needed. -/
 theorem observed_next_plateau
     (he : PrimaryCoefficientHandoff.depth p Q (ell+2) =
       PrimaryCoefficientHandoff.depth p Q (ell+1))
@@ -653,9 +655,19 @@ theorem observed_next_plateau
     ell+2 ≤ cap ∧
     ((∃ (i : Fin m) (x : Fresh K₂ Q) (g h : DenseMaskRow (ZMod p) s),
       a = .inl (.inr (i,x,g,h)) ∧ ProperSplit A.original.source (φ g) (φ h)) ∨
-    (∃ (cs : Fin m → Fresh K₂ Q) (r : SolverReply T₁ c),
+    (∃ (cs : Fin m → Fresh K₂ Q) (r : SolverReply T₁ c) (V : Fin m → SplitCoverDivisor G Q),
       a = .inr (cs,some r) ∧ PrimaryReachedDrive.driveAt T₁ c old (ell+2) cap = some r ∧
-      (∀ j, (r.1 j).2 = (cs j).1) ∧ AnchoredObserved A f tp hprod start nextPort (ell+2) cap r)) := by
+      (∀ j, (r.1 j).2 = (cs j).1) ∧
+      AnchoredObservedOn A f tp hprod start nextPort (ell+2) cap (plateauVector A he V) r ∧
+      (∀ k,
+        MountedOwnerLive.Live D₁ k (∑ j, W j) →
+        (∀ j, MountedOwnerLive.LiveAt D₁ (terminalInfinitySeed D₁) k (W j)) →
+        let _ := PrimaryWindowChart.coverFact A (ell+2)
+        let _ := PrimaryWindowChart.coverFiniteDim A (ell+2)
+        let _ := PrimaryWindowChart.coverGalois A (ell+2)
+        let U := plateauVector A he V
+        MountedOwnerLive.Live D₂ (k+1) (∑ j, U j) ∧
+          ∀ j, MountedOwnerLive.LiveAt D₂ (terminalInfinitySeed D₂) (k+1) (U j)))) := by
   let old : Banks K₁ n s m := fun j => ⟨_,(cells j).2⟩
   have hlt : ell+1 < cap := by
     by_contra hn
@@ -672,7 +684,7 @@ theorem observed_next_plateau
       (if ell+1 < cap then .next (ell+1) w free checks cells
        else .terminal (ell+1) w free checks cells) := by
     simpa only [ite_eq_left hlt] using obs
-  obtain ⟨V,_,hEdge⟩ := @PrimaryReachedDrive.sealed_edges K₀ _ _ p n ell T₀ s m G d
+  obtain ⟨V,u,hEdge⟩ := @PrimaryReachedDrive.sealed_edges K₀ _ _ p n ell T₀ s m G d
     (PrimaryWindowChart.coverFact A (ell+1)) (PrimaryWindowChart.coverFiniteDim A (ell+1))
     (PrimaryWindowChart.coverGalois A (ell+1)) D₁ s₁ q₁ labels e W rows
     word start pre (ell+1) w free checks cells cap htrace
@@ -696,7 +708,17 @@ theorem observed_next_plateau
   rcases anchored_plateau_after_seal A he f hf hv tp hprod start nextPort old hA V
     (fun j => ⟨(hEdge j).2.2.1,hRead j⟩) reader (ell+2) cap with h | ⟨cs,r,hr,hOld,hcs,hObs⟩
   · exact .inl h
-  · exact .inr ⟨cs,r,hr,hOld,hcs,_,hObs⟩
+  · refine .inr ⟨cs,r,V,hr,hOld,hcs,hObs,?_⟩
+    intro k hSum hEach
+    have H := (MountedOwnerLive.live_sum_edge D₁ _ k W V u (fun j => (hEdge j).1)).mp hSum
+    have H' (j) := (MountedOwnerLive.live_edge D₁ (terminalInfinitySeed D₁)
+      (W j) (V j) k (u j) (hEdge j).1).mp (hEach j)
+    exact @PrimaryPlateauHistory.retained_history K₀ _ _ p n (ell+1) T₁ G (source A (ell+2)) d m
+      (PrimaryWindowChart.coverFact A (ell+1)) (PrimaryWindowChart.coverFiniteDim A (ell+1))
+      (PrimaryWindowChart.coverGalois A (ell+1)) (PrimaryWindowChart.coverFact A (ell+2))
+      (PrimaryWindowChart.coverFiniteDim A (ell+2)) (PrimaryWindowChart.coverGalois A (ell+2))
+      D₁ D₂ q₁ he (PrimaryWindowChart.source_step A (ell+1)) (PrimaryWindowChart.deck_step A (ell+1))
+      V (k+1) H H'
 
 end
 end ObservedPlateau
