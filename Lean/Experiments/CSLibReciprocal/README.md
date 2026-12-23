@@ -504,6 +504,18 @@ the original adder on coefficient two, reaching sum/difference strips
 admission gates are separately charged. No second emission, loop over
 coefficients, register routing or factoring claim is made here.
 
+The same continuation can finish an already scanned coefficient even
+when the two inputs and output have nonempty occupied histories.
+The parked modulus, not the older input bits, controls the return to
+the current coefficient start. Selection and append take at most
+2n+2 rows for width n, without traversing earlier output. If requested,
+the original whole-output rewind takes another n+ell+2 rows when the
+older output has ell bits. The verified F7 continuation performs eight
+rows for each phase: it retains its first occupied zero, appends the
+second coefficient 4, and rewinds the resulting six occupied bits
+(value 32). The third product coefficient stays unread. This is not
+a polynomial loop, a register ABI, or polynomial remainder.
+
 ## Independent check
 
 Use an isolated checkout of

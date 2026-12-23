@@ -209,13 +209,13 @@ private abbrev macX (d : PairBit) := d.original.x
 private abbrev macY (d : PairBit) := d.original.y
 private abbrev macP (d : PairBit) := d.original.p
 
-private def macPull (l r : List PairBit) (xt yt : List Bool) (o : WordHead) : Fin 12 → Tape Bool :=
-  macBank ⟨l.map macX,r.map macX++xt⟩ ⟨l.map macY,r.map macY++yt⟩
+private def macPull (l r : List PairBit) (xt yt : List Bool) (o : WordHead) (xp yp : List Bool := []) : Fin 12 → Tape Bool :=
+  macBank ⟨l.map macX++xp,r.map macX++xt⟩ ⟨l.map macY++yp,r.map macY++yt⟩
     ⟨l.map macP,r.map macP⟩ ⟨l.map PairBit.sum,r.map PairBit.sum⟩
     ⟨l.map PairBit.diff,r.map PairBit.diff⟩ o
 
-private theorem macMovePull (a : PairBit) (l r : List PairBit) (xt yt : List Bool) (o : WordHead) :
-    macMoving true .left (macPull (a::l) r xt yt o)=macPull l (a::r) xt yt o := by
+private theorem macMovePull (a : PairBit) (l r : List PairBit) (xt yt : List Bool) (o : WordHead) (xp yp : List Bool := []) :
+    macMoving true .left (macPull (a::l) r xt yt o xp yp)=macPull l (a::r) xt yt o xp yp := by
   apply macExt
   intro i v
   rw [macMovingAt]
@@ -226,12 +226,12 @@ private theorem macProbe (w : List Bool) (v : Bool) :
     ((seedPlace ⟨[],w⟩ v).move .left).head=false := by
   cases w <;> rfl
 
-private theorem macBackRun (l r : List PairBit) (xt yt : List Bool) (o : WordHead) (b : Bool) :
-    denseMACCoefficient.run (l.length+1) (.back b,macMoving true .left (macPull l r xt yt o)) =
-      (.emit b,macPull [] (l.reverse++r) xt yt o) := by
+private theorem macBackRun (l r : List PairBit) (xt yt : List Bool) (o : WordHead) (b : Bool) (xp yp : List Bool := []) :
+    denseMACCoefficient.run (l.length+1) (.back b,macMoving true .left (macPull l r xt yt o xp yp)) =
+      (.emit b,macPull [] (l.reverse++r) xt yt o xp yp) := by
   induction l generalizing r with
   | nil =>
-    let t := macPull [] r xt yt o
+    let t := macPull [] r xt yt o xp yp
     have B : (macRead (fun j => (macMoving true .left t j).head) 2).1=false := by
       change ((macMoving true .left t (macPort 2 false))).head=false
       rw [macMovingAt]
@@ -244,8 +244,8 @@ private theorem macBackRun (l r : List PairBit) (xt yt : List Bool) (o : WordHea
     simpa only [FixedBitMultitape.run,List.length_nil,List.reverse_nil,List.nil_append,macMoveInvert] using macRunOne (n:=0) H
   | cons a l IH =>
     have H := macDriveMove (q:=.back b) (q':=.back b) true .left
-      (t:=macPull l (a::r) xt yt o) (by simp only [denseMACCoefficient,macPull,macReadOfBank]; rfl)
-    rw [macMovePull,List.length_cons,macRunOne H,IH]
+      (t:=macPull l (a::r) xt yt o xp yp) (by simp only [denseMACCoefficient,macPull,macReadOfBank]; rfl)
+    rw [macMovePull a l r xt yt o xp yp,List.length_cons,macRunOne H,IH]
     simp only [List.reverse_cons,List.append_assoc,List.singleton_append]
 
 private theorem macScanOrigin (ds : List Digit) (c b : Bool) :
@@ -329,11 +329,36 @@ private def macOutput (ds : List Digit) (xt yt : List Bool) : Fin 12 → Tape Bo
   macBank ⟨[],ds.map Digit.x++xt⟩ ⟨[],ds.map Digit.y++yt⟩ ⟨[],ds.map Digit.p⟩
     ⟨(r.cells.map PairBit.sum).reverse,[]⟩ ⟨(r.cells.map PairBit.diff).reverse,[]⟩ ⟨[],bits⟩
 
+private def macScanDone (ds : List Digit) (xp yp xt yt op : List Bool) : MacConfig :=
+  let r := scanColumns ds false false
+  (.scan r.carry r.borrow,macPull r.cells.reverse [] xt yt ⟨op,[]⟩ xp yp)
+
+private def macFinishImage (ds : List Digit) (xp yp xt yt : List Bool) (out : WordHead) :
+    Fin 12 → Tape Bool :=
+  let r := scanColumns ds false false
+  macBank ⟨xp,ds.map Digit.x++xt⟩ ⟨yp,ds.map Digit.y++yt⟩ ⟨[],ds.map Digit.p⟩
+    ⟨(r.cells.map PairBit.sum).reverse,[]⟩ ⟨(r.cells.map PairBit.diff).reverse,[]⟩ out
+
+private def macSelectedBits (ds : List Digit) : List Bool :=
+  let r := scanColumns ds false false
+  r.cells.map (selected (chooseDiff r.carry r.borrow))
+
+private def macAppendDone (ds : List Digit) (xp yp xt yt op : List Bool) : MacConfig :=
+  let r := scanColumns ds false false
+  (.emit (chooseDiff r.carry r.borrow),
+    macFinishImage ds xp yp xt yt ⟨(macSelectedBits ds).reverse++op,[]⟩)
+
+private def macRewoundDone (ds : List Digit) (xp yp xt yt op : List Bool) : MacConfig :=
+  (.ready,macFinishImage ds xp yp xt yt ⟨[],op.reverse++macSelectedBits ds⟩)
+
+private theorem macSelectedLength (ds : List Digit) : (macSelectedBits ds).length=ds.length :=
+  (List.length_map _).trans (scanColumns_length ds false false)
+
 set_option maxRecDepth 10000 in
 set_option maxHeartbeats 600000 in
-private theorem macRuns (ds : List Digit) (xt yt : List Bool) :
-    denseMACCoefficient.run (4*ds.length+4) (.scan false false,macInput ds xt yt)=
-      (.ready,macOutput ds xt yt) := by
+private theorem macFinishAppend (ds : List Digit) (xp yp xt yt op : List Bool) :
+    denseMACCoefficient.run (2*ds.length+2) (macScanDone ds xp yp xt yt op)=
+      macAppendDone ds xp yp xt yt op := by
   let r := scanColumns ds false false
   let u := chooseDiff r.carry r.borrow
   let cs := r.cells
@@ -342,41 +367,94 @@ private theorem macRuns (ds : List Digit) (xt yt : List Bool) :
   change cs.map macX=ds.map Digit.x at X
   change cs.map macY=ds.map Digit.y at Y
   change cs.map macP=ds.map Digit.p at P
-  let t := macPull cs.reverse [] xt yt macBlank
-  let xr : WordHead := ⟨[],ds.map Digit.x++xt⟩
-  let yr : WordHead := ⟨[],ds.map Digit.y++yt⟩
+  let o : WordHead := ⟨op,[]⟩
+  let t := macPull cs.reverse [] xt yt o xp yp
+  let xr : WordHead := ⟨xp,ds.map Digit.x++xt⟩
+  let yr : WordHead := ⟨yp,ds.map Digit.y++yt⟩
   let pr : WordHead := ⟨[],ds.map Digit.p⟩
-  have Scan : denseMACCoefficient.run ds.length (.scan false false,macInput ds xt yt)=
-      (.scan r.carry r.borrow,t) := by
-    simpa only [macInput,macBlank,macPull,t,List.map_reverse,X,Y,P,List.map_nil,List.nil_append,List.append_nil]
-      using macScanRun ds [] [] [] [] [] xt yt macBlank false false
   have B := macDriveMove (q:=.scan r.carry r.borrow) (q':=.back u) true .left (t:=t)
     (by simp only [denseMACCoefficient,t,macPull,macReadOfBank]; rfl)
   have Back : denseMACCoefficient.run (ds.length+2) (.scan r.carry r.borrow,t)=
-      (.emit u,macBank xr yr pr ⟨[],cs.map PairBit.sum⟩ ⟨[],cs.map PairBit.diff⟩ macBlank) := by
-    have H := macBackRun cs.reverse [] xt yt macBlank u
+      (.emit u,macBank xr yr pr ⟨[],cs.map PairBit.sum⟩ ⟨[],cs.map PairBit.diff⟩ o) := by
+    have H := macBackRun cs.reverse [] xt yt o u xp yp
     rw [List.length_reverse,C,List.reverse_reverse,List.append_nil] at H
-    simpa only [xr,yr,pr,macPull,List.map_nil,X,Y,P] using
+    simpa only [xr,yr,pr,macPull,List.map_nil,List.nil_append,X,Y,P] using
       (macRunOne (n:=ds.length+1) B).trans H
-  let a : WordHead := ⟨(cs.map PairBit.sum).reverse,[]⟩
-  let b : WordHead := ⟨(cs.map PairBit.diff).reverse,[]⟩
-  let bits := cs.map (selected u)
-  have BI : bits.length=ds.length := (List.length_map _).trans C
   have Emit : denseMACCoefficient.run ds.length
-      (.emit u,macBank xr yr pr ⟨[],cs.map PairBit.sum⟩ ⟨[],cs.map PairBit.diff⟩ macBlank) =
-      (.emit u,macBank xr yr pr a b ⟨bits.reverse,[]⟩) := by
-    simpa only [C,macBlank,List.append_nil] using macEmitRun cs xr yr pr [] [] [] u
-  let v := macBank xr yr pr a b ⟨bits.reverse,[]⟩
-  have R := macDriveMove (q:=.emit u) (q':=.rewind) false .left (t:=v)
-    (by simp only [denseMACCoefficient,v,macReadOfBank]; rfl)
-  have Ready : denseMACCoefficient.run (ds.length+2) (.emit u,v)=(.ready,macOutput ds xt yt) := by
-    have H := macOutputRun bits.reverse [] xr yr pr a b
-    rw [List.length_reverse,BI,List.reverse_reverse,List.append_nil] at H
-    exact (macRunOne (n:=ds.length+1) R).trans H
-  rw [show 4*ds.length+4=ds.length+((ds.length+2)+(ds.length+(ds.length+2))) by omega,
-    FixedBitMultitape.run_add,Scan,FixedBitMultitape.run_add,Back,
-    FixedBitMultitape.run_add,Emit]
-  exact Ready
+      (.emit u,macBank xr yr pr ⟨[],cs.map PairBit.sum⟩ ⟨[],cs.map PairBit.diff⟩ o) =
+      macAppendDone ds xp yp xt yt op := by
+    have I := macEmitRun cs xr yr pr [] [] op u
+    rw [C] at I
+    simpa only [o,macAppendDone,macFinishImage,macSelectedBits,xr,yr,pr,cs,r,u,List.append_nil] using I
+  change denseMACCoefficient.run (2*ds.length+2) (.scan r.carry r.borrow,t)=_
+  rw [show 2*ds.length+2=(ds.length+2)+ds.length by omega,FixedBitMultitape.run_add,Back]
+  exact Emit
+
+private theorem macFinishRewind (ds : List Digit) (xp yp xt yt op : List Bool) :
+    denseMACCoefficient.run (ds.length+op.length+2) (macAppendDone ds xp yp xt yt op)=
+      macRewoundDone ds xp yp xt yt op := by
+  let r := scanColumns ds false false
+  let u := chooseDiff r.carry r.borrow
+  let xr : WordHead := ⟨xp,ds.map Digit.x++xt⟩
+  let yr : WordHead := ⟨yp,ds.map Digit.y++yt⟩
+  let pr : WordHead := ⟨[],ds.map Digit.p⟩
+  let a : WordHead := ⟨(r.cells.map PairBit.sum).reverse,[]⟩
+  let b : WordHead := ⟨(r.cells.map PairBit.diff).reverse,[]⟩
+  let bits := macSelectedBits ds
+  have Len : bits.length=ds.length := macSelectedLength ds
+  let t := macBank xr yr pr a b ⟨bits.reverse++op,[]⟩
+  have R := macDriveMove (q:=.emit u) (q':=.rewind) false .left (t:=t)
+    (by simp only [denseMACCoefficient,t,macReadOfBank,a]; rfl)
+  have H := macOutputRun (bits.reverse++op) [] xr yr pr a b
+  rw [List.length_append,List.length_reverse,Len,List.reverse_append,
+    List.reverse_reverse,List.append_nil] at H
+  exact (macRunOne (n:=ds.length+op.length+1) R).trans H
+
+/-- Finish the original adder from its actual right-hand scan boundary.
+The two inputs may have old occupied histories and unread suffixes.
+Only the parked modulus's occupied rail controls their physical return.
+The selected new output is appended without rewinding any old output;
+an optional one-time whole-output rewind has its own measured charge. -/
+theorem mountedDenseMACFinishAt {n : Nat} (E : ResidentTapeLanes 12 n)
+    (t : Fin n → Tape Bool) (ds : List Digit) (xp yp xt yt op : List Bool)
+    (H : residentTapeView E ((macScanDone ds xp yp xt yt op).1,t)=macScanDone ds xp yp xt yt op)
+    (X : represented Digit.x ds < represented Digit.p ds)
+    (Y : represented Digit.y ds < represented Digit.p ds) :
+    let M := residentTapeMachine E denseMACCoefficient
+    let emitted := M.run (2*ds.length+2) ((macScanDone ds xp yp xt yt op).1,t)
+    let out := M.run (ds.length+op.length+2) emitted
+    residentTapeView E emitted=macAppendDone ds xp yp xt yt op ∧
+    residentTapeView E out=macRewoundDone ds xp yp xt yt op ∧
+    (∀ i, E.select i=none → emitted.2 i=t i ∧ out.2 i=t i) ∧
+    (macSelectedBits ds).length=ds.length ∧
+    represented id (macSelectedBits ds)=(represented Digit.x ds+represented Digit.y ds)%represented Digit.p ds := by
+  let M := residentTapeMachine E denseMACCoefficient
+  let s := ((macScanDone ds xp yp xt yt op).1,t)
+  let emitted := M.run (2*ds.length+2) s
+  obtain ⟨V,K⟩ := residentTapeRun E denseMACCoefficient s (2*ds.length+2)
+  have P := V.trans ((congrArg (denseMACCoefficient.run _) H).trans (macFinishAppend ds xp yp xt yt op))
+  obtain ⟨V₂,K₂⟩ := residentTapeRun E denseMACCoefficient emitted (ds.length+op.length+2)
+  exact ⟨P,V₂.trans ((congrArg (denseMACCoefficient.run _) P).trans (macFinishRewind ds xp yp xt yt op)),
+    fun i I => ⟨K i I,(K₂ i I).trans (K i I)⟩,macSelectedLength ds,reduced_value ds X Y⟩
+
+set_option maxRecDepth 10000 in
+set_option maxHeartbeats 600000 in
+private theorem macRuns (ds : List Digit) (xt yt : List Bool) :
+    denseMACCoefficient.run (4*ds.length+4) (.scan false false,macInput ds xt yt)=
+      (.ready,macOutput ds xt yt) := by
+  let cs := (scanColumns ds false false).cells
+  obtain ⟨X,Y,P⟩ := macPulledInputs ds false false
+  change cs.map macX=ds.map Digit.x at X
+  change cs.map macY=ds.map Digit.y at Y
+  change cs.map macP=ds.map Digit.p at P
+  have Scan : denseMACCoefficient.run ds.length (.scan false false,macInput ds xt yt)=
+      macScanDone ds [] [] xt yt [] := by
+    simpa only [macInput,macScanDone,macBlank,macPull,←show cs=(scanColumns ds false false).cells from rfl,
+      List.map_reverse,X,Y,P,List.map_nil,List.nil_append,List.append_nil]
+      using macScanRun ds [] [] [] [] [] xt yt macBlank false false
+  rw [show 4*ds.length+4=ds.length+((2*ds.length+2)+(ds.length+0+2)) by omega,
+    FixedBitMultitape.run_add,Scan,FixedBitMultitape.run_add,macFinishAppend]
+  exact macFinishRewind ds [] [] xt yt []
 
 /-- A generic physically occupied coefficient window of the existing
 adder. The input-image equality is proof-side on already mounted tapes.
@@ -1023,5 +1101,81 @@ theorem actual_f7_dense_mac_successive_scan :
     exact Prod.ext rfl H
   · intro a H
     exact (Keep₂ a H).trans (Keep a H)
+
+private def macF7SecondXP : List Bool := [false,false,true]
+private def macF7SecondYP : List Bool := [true,true,false]
+private def macF7FirstOutput : List Bool := [false,false,false]
+private def macF7TwoOutput : List Bool := [false,false,false,false,false,true]
+
+set_option maxRecDepth 10000 in
+set_option maxHeartbeats 1300000 in
+/-- Finish the actual second scan of the same mounted F7 execution.
+Eight original return/selection/emission rows append coefficient 4 to
+the first occupied zero. Eight more original rows rewind that entire
+six-bit output once. The original product head stays at window two,
+with the third coefficient still unread, and the original addend and
+modulus start heads for this window are restored. -/
+theorem actual_f7_dense_mac_two_coefficients :
+    ∃ (j k : Nat) (scan emitted out : MacF7Bank),
+      j≤120+(mac_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.f7OldBudget)+17 ∧
+      k≤5 ∧
+      f7DenseMACSuccession.run (j+1+(k+1)+3) macF7SuccessionStart=(.inr (.inr (.scan false true)),scan) ∧
+      f7DenseMACSuccession.run (j+1+(k+1)+3+8) macF7SuccessionStart=(.inr (.inr (.emit false)),emitted) ∧
+      f7DenseMACSuccession.run (j+1+(k+1)+3+8+8) macF7SuccessionStart=(.inr (.inr .ready),out) ∧
+      (∀ v, emitted (macF7Lanes.address (macPort 5 v))=seedPlace ⟨macF7TwoOutput.reverse,[]⟩ v) ∧
+      (∀ v, out (macF7Lanes.address (macPort 5 v))=seedPlace ⟨[],macF7TwoOutput⟩ v) ∧
+      (∀ v, out (macOld (macF7Product v))=seedPlace ⟨macF7SecondXP,macF7Bits.drop 3⟩ v) ∧
+      (∀ v, out (macF7Lanes.address (macPort 1 v))=seedPlace ⟨macF7SecondYP,macF7SecondTail⟩ v) ∧
+      (∀ v, out (macF7Lanes.address (macPort 2 v))=seedPlace macF7Divisor v) ∧
+      (∀ i, macF7Lanes.select i=none → out i=scan i) ∧
+      represented id macF7TwoOutput=32 := by
+  obtain ⟨j,k,_,_,scan,J,K,_,_,_,Reached,View,_⟩ := actual_f7_dense_mac_successive_scan
+  let A := f7DenseMACPrefix
+  let B := residentTapeMachine macF7Lanes denseMACJoin
+  let C := residentTapeMachine macF7Lanes denseMACCoefficient
+  let s : FixedBitMultitape.Config DenseMACPhase 678 := (.scan false true,scan)
+  let emitted := C.run 8 s
+  let out := C.run 8 emitted
+  obtain ⟨Appended,Rewound,Keep,_,_⟩ := mountedDenseMACFinishAt macF7Lanes scan macF7SecondColumns
+    macF7SecondXP macF7SecondYP (macF7Bits.drop 6) [] macF7FirstOutput View (by decide) (by decide)
+  have CarryEmit : emitted.1=.emit false := congrArg Prod.fst Appended
+  have CarryReady : out.1=.ready := congrArg Prod.fst Rewound
+  have Suffix (t : FixedBitMultitape.Config DenseMACPhase 678) (n : Nat) :
+      f7DenseMACSuccession.run n (.inr (.inr t.1),t.2)=
+        let z := C.run n t
+        (.inr (.inr z.1),z.2) := by
+    have H := (mac_origin CSLibReciprocalSeedTransfer
+      PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedFuseRightRun)
+      A macJoinThenScan macJoinAdmit (.inr t.1,t.2) n
+    have I := (mac_origin CSLibReciprocalSeedTransfer
+      PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedFuseRightRun)
+      B C macJoinIssue t n
+    exact H.trans (congrArg (fun q : FixedBitMultitape.Config (DenseMACJoinPhase ⊕ DenseMACPhase) 678 =>
+      (Sum.inr q.1,q.2)) I)
+  have E : f7DenseMACSuccession.run (j+1+(k+1)+3+8) macF7SuccessionStart=
+      (.inr (.inr (.emit false)),emitted.2) := by
+    rw [FixedBitMultitape.run_add,Reached]
+    exact (Suffix s 8).trans (congrArg (fun q : DenseMACPhase => ((Sum.inr (Sum.inr q) : MacSuccessionControl),emitted.2)) CarryEmit)
+  have F : f7DenseMACSuccession.run (j+1+(k+1)+3+8+8) macF7SuccessionStart=
+      (.inr (.inr .ready),out.2) := by
+    rw [FixedBitMultitape.run_add,E,←CarryEmit]
+    exact (Suffix emitted 8).trans (congrArg (fun q : DenseMACPhase => ((Sum.inr (Sum.inr q) : MacSuccessionControl),out.2)) CarryReady)
+  refine ⟨j,k,scan,emitted.2,out.2,J,K,Reached,E,F,?_,?_,?_,?_,?_,fun i I => (Keep i I).2,by decide⟩
+  · intro v
+    exact (congrFun (congrArg Prod.snd Appended) (macPort 5 v)).trans
+      (by change macBank _ _ _ _ _ _ (macPort 5 v)=_; rw [macBankAt]; rfl)
+  · intro v
+    exact (congrFun (congrArg Prod.snd Rewound) (macPort 5 v)).trans
+      (by change macBank _ _ _ _ _ _ (macPort 5 v)=_; rw [macBankAt]; rfl)
+  · intro v
+    rw [←macLanesProduct]
+    exact (congrFun (congrArg Prod.snd Rewound) (macPort 0 v)).trans
+      (by change macBank _ _ _ _ _ _ (macPort 0 v)=_; rw [macBankAt]; rfl)
+  · intro v
+    exact (congrFun (congrArg Prod.snd Rewound) (macPort 1 v)).trans
+      (by change macBank _ _ _ _ _ _ (macPort 1 v)=_; rw [macBankAt]; rfl)
+  · intro v
+    exact (congrFun (congrArg Prod.snd Rewound) (macPort 2 v)).trans
+      (by change macBank _ _ _ _ _ _ (macPort 2 v)=_; rw [macBankAt]; rfl)
 
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter
