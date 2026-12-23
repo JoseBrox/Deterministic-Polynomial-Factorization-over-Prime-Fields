@@ -1,4 +1,5 @@
 import FactorizationAlgebra.MountedToomFlatActiveReclaimBits
+import FactorizationAlgebra.MountedReciprocalBatchToomTrial
 import FactorizationAlgebra.MountedToomFlatNormalizeBits
 import FactorizationAlgebra.MountedToomFlatFullReadbackBits
 import FactorizationAlgebra.MountedToomFlatSignedSweepBits
@@ -876,5 +877,48 @@ theorem actual_siteTwo_resume_words :
       p (flatBasePrefixSlot a site₁ 2)=⟨[],canonicalBits 62 30⟩ := by
   obtain ⟨G⟩ := siteTwo
   exact ⟨G.a,G.p,G.start,G.d,G.f,G.previous.resume,G.owned,G.two,G.old₀,G.old₁⟩
+
+private abbrev ArithmeticAmbientLane := ToomGlobalRole 3 ⊕ Unit
+
+private def arithmeticAmbientWires : ToomAmbientWires 3 ArithmeticAmbientLane :=
+  ⟨⟨Sum.inl,fun _ _ E => Sum.inl.inj E⟩,Sum.elim some (fun _ => none),fun _ => rfl,by
+    intro j i E
+    cases j with
+    | inl j => exact congrArg Sum.inl (Option.some.inj E)
+    | inr _ => contradiction⟩
+
+private def arithmeticAmbientEntry (u : ToomBaseSixParentBoard 3) : ToomAmbientRootState 3 ArithmeticAmbientLane :=
+  ⟨.egress (.choose 0),u.layout,Sum.elim u.bank (fun _ => wordBitMount ⟨[],[true,false]⟩),u.stack,u.depth⟩
+
+/-- The actual ordered arity-three sample/delay bank feeds all 25
+signed contributions and the genuine fixed-divisor pass under the
+common head router. The original 76-bit result and blank arithmetic
+scratch are observed before any reclaim moves the older carriers. -/
+theorem actual_arity3_mounted_normalize_heads :
+    ∃ (a : ToomRoleLayout 3) (u : ToomBaseSixParentBoard 3) (out : ToomAmbientRootState 3 ArithmeticAmbientLane),
+      ChargedSegment (toomFullAmbientLeafHeadTick (by decide) (by decide) arithmeticAmbientWires)
+        (arithmeticAmbientEntry u) out []
+        (toomPointCount 3*toomPointCount 3*(4*toomAccumulatorWidth (toomPointCount 3) 13 62+6)+3+1544+2) ∧
+      out.phase=.egress .reclaim ∧
+      WordBitView (out.bank (.inl (flatFullReadbackOutput a))) ⟨[],canonicalBits 76 27025446726049794⟩ ∧
+      WordBitView (out.bank (.inl (flatSignedSweepAccumulator a))) ⟨[],[]⟩ ∧
+      WordBitView (out.bank (.inl (flatFullReadbackScratch a))) ⟨[],[]⟩ ∧
+      ContinuationBitView (toomContinuationCodec 3) out.stack [.data false] ∧
+      ContinuationBitView toomDepthBitCodec out.depth [()] ∧
+      out.bank (.inr ())=(arithmeticAmbientEntry u).bank (.inr ()) := by
+  obtain ⟨a,_,_,_,_,_,_,_,u,_,_,norm,_,_,_,_,_,Read,_,Norm,_,Complete,_,_,_,_,Older,Mark⟩ :=
+    sameBankArity3RealNormalizedProduct
+  obtain ⟨out,C,Phase,Q,Other⟩ := mountedToomHeadNormalizeRun (by decide) (by decide)
+    (b:=arithmeticAmbientWires) (s:=arithmeticAmbientEntry u) Read.bitRun Norm Complete.ready rfl
+  have B (j : ToomGlobalRole 3) : out.bank (.inl j)=norm.board.bank j :=
+    congrArg (fun v : ToomBaseSixParentBoard 3 => v.bank j) Q
+  have Z : out.stack=norm.board.stack := congrArg ToomBaseSixParentBoard.stack Q
+  have D : out.depth=norm.board.depth := congrArg ToomBaseSixParentBoard.depth Q
+  have Keep : out.bank (.inr ())=(arithmeticAmbientEntry u).bank (.inr ()) := Other _ (by
+    intro j E
+    change Sum.inr ()=Sum.inl j at E
+    cases E)
+  exact ⟨a,u,out,C,Phase,(B _).symm ▸ Complete.output,(B _).symm ▸ Complete.numerator,
+    (B _).symm ▸ Complete.scratch,Z.symm ▸ Older,D.symm ▸ Mark,Keep⟩
 
 end ToomFlatBasePrefixFixture

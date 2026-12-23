@@ -828,7 +828,7 @@ theorem ReciprocalBatchToomCorrectionReceipt.physicalPower
 /-- Actions for a pair of existing synchronized occupied/data bit
 tracks. Keeping a bit while moving is a write of the scanned bit. -/
 inductive ReciprocalHighHeadAction where
-  | stay | keep (move : ContinuationBitMove) | append (digit : Bool) | erase | eraseLeft
+  | stay | keep (move : ContinuationBitMove) | append (digit : Bool) | put (digit : Bool) | erase | eraseLeft
 
 /-- A single bit-track instruction, using only the two scanned bits
 of this pair. No instruction reads a tail as part of the decision. -/
@@ -838,6 +838,7 @@ def reciprocalHighHeadInstruction (a : ReciprocalHighHeadAction) (read : Bool �
   | .stay => none
   | .keep d => some (read lane,d)
   | .append q => some (wordBitCode q lane,.right)
+  | .put q => some (wordBitCode q lane,.stay)
   | .erase => some (false,.stay)
   | .eraseLeft => some (false,.left)
 
@@ -2192,6 +2193,221 @@ theorem toomAmbientRestoredTagHeadTick_eq {k : Nat} {Lane : Type} (hk : 0<k) (H 
     | _ => rfl
   · rfl
 
+/-- A simultaneous ordinary-pair plan for the signed sweep and
+fixed-divisor copy/erase pass. Carriers do not occur in its view. -/
+structure ToomArithmeticHeadPlan (k : Nat) where
+  phase : ToomAmbientBackendControl k
+  move : ToomGlobalRole k → ReciprocalHighHeadAction := fun _ => .stay
+
+private def arithmeticSignedMoves {k : Nat} (a : ToomRoleLayout k) (u : FlatSignedSweepIndex k)
+    (m : SignedBitPorts SignedBitMove) (j : ToomGlobalRole k) : ReciprocalHighHeadAction :=
+  if j=flatSignedSweepAccumulator a then baseLeafSignedAction m.accumulator
+  else if j=flatSignedSweepDelay a (toomScheduleRow u) then baseLeafSignedAction m.delay
+  else if j=flatSignedSweepSample a (toomScheduleSite u) then baseLeafSignedAction m.sample
+  else .stay
+
+private def arithmeticNormalizeAction : NormalizeMove → ReciprocalHighHeadAction
+  | .stay => .stay
+  | .left => .keep .left
+  | .right => .keep .right
+  | .putRight b => .append b
+  | .put b => .put b
+  | .clear => .erase
+
+private def arithmeticNormalizeMoves {k : Nat} (a : ToomRoleLayout k)
+    (m : NormalizePorts NormalizeMove) (j : ToomGlobalRole k) : ReciprocalHighHeadAction :=
+  if j=flatSignedSweepAccumulator a then arithmeticNormalizeAction m.numerator
+  else if j=flatFullReadbackScratch a then arithmeticNormalizeAction m.quotient
+  else if j=flatFullReadbackRuler a then arithmeticNormalizeAction m.ruler
+  else if j=flatFullReadbackOutput a then arithmeticNormalizeAction m.output
+  else .stay
+
+/-- The nonleaf arithmetic control sees only the actual selected
+heads. Signed rates and divider remainders are bounded by the fixed
+arity, not by the width of the numerator or child products. -/
+def toomArithmeticHeadPlan {k : Nat} (a : ToomRoleLayout k) (rd : ToomGlobalRole k → Bool → Bool) :
+    ToomAmbientBackendControl k → Option (ToomArithmeticHeadPlan k)
+  | .entered .interpolate => some {phase:=.choose 0}
+  | .entered p => some {phase:=.entered p}
+  | .choose c =>
+    if h : c.val<toomPointCount k*toomPointCount k then
+      let u : FlatSignedSweepIndex k := ⟨c.val,h⟩
+      some {phase:=.signed u (.scan (fixedCarryZero (flatSignedSweepRate u)))}
+    else some {phase:=.signedReady}
+  | .signed u .ready => some {phase:=.choose (flatSignedSweepNext u)}
+  | .signed u p =>
+    let g := signedBitControl p (rd (flatSignedSweepAccumulator a))
+      (rd (flatSignedSweepDelay a (toomScheduleRow u))) (rd (flatSignedSweepSample a (toomScheduleSite u)))
+    some ⟨.signed u g.phase,arithmeticSignedMoves a u g.moves⟩
+  | .signedReady => some {phase:=.seek}
+  | .seek => none
+  | .numeral => some {phase:=.normalize .seek}
+  | .empty => some {phase:=.empty}
+  | .normalize .ready => some {phase:=.reclaim}
+  | .normalize p =>
+    let g := normalizeBitControl (toomFixedDivisor_pos k) p (rd (flatSignedSweepAccumulator a))
+      (rd (flatFullReadbackScratch a)) (rd (flatFullReadbackRuler a)) (rd (flatFullReadbackOutput a))
+    some ⟨.normalize g.phase,arithmeticNormalizeMoves a g.moves⟩
+  | _ => none
+
+private def toomArithmeticHeadInstall {k : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (s : ToomAmbientRootState k Lane) (g : ToomArithmeticHeadPlan k) : ToomAmbientRootState k Lane :=
+  ⟨.egress g.phase,s.layout,fun j => match b.role j with
+     | some i => reciprocalHighHeadApply (g.move i) (s.bank (b.wire i))
+     | none => s.bank j,s.stack,s.depth⟩
+
+/-- Physical instantiation on the original placed pairs. Unselected
+tapes (including every stack/depth carrier) are not touched. -/
+def toomArithmeticHeadTick {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k) (b : ToomAmbientWires k Lane)
+    (s : ToomAmbientRootState k Lane) (p : ToomAmbientBackendControl k) : ToomAmbientRootState k Lane × List Bool :=
+  match toomArithmeticHeadPlan s.layout (fun i j => (s.bank (b.wire i) j).current) p with
+  | some g => (toomArithmeticHeadInstall b s g,[])
+  | none => toomFullAmbientTick hk H b s
+
+private theorem toomArithmeticHeadBank {k : Nat} (bank : ToomGlobalRole k → BaseBitPair)
+    (j : ToomGlobalRole k) (u₀ u₁ u₂ : ToomGlobalRole k) (m₀ m₁ m₂ : ReciprocalHighHeadAction) :
+    reciprocalHighHeadApply (if j=u₀ then m₀ else if j=u₁ then m₁ else if j=u₂ then m₂ else .stay) (bank j)=
+    (if j=u₀ then reciprocalHighHeadApply m₀ (bank u₀)
+     else if j=u₁ then reciprocalHighHeadApply m₁ (bank u₁)
+     else if j=u₂ then reciprocalHighHeadApply m₂ (bank u₂) else bank j) := by
+  by_cases E : j=u₀
+  · simp only [E,ite_true]
+  · simp only [ite_eq_right E]
+    by_cases F : j=u₁
+    · simp only [F,ite_true]
+    · simp only [ite_eq_right F]
+      by_cases G : j=u₂
+      · simp only [G,ite_true]
+      · simp only [ite_eq_right G]; rfl
+
+local syntax "norm_origin " ident : term
+macro_rules
+  | `(norm_origin $n:ident) =>
+    let name := (Lean.Name.num `_private.FactorizationAlgebra.MountedToomNormalizeBits 0) ++
+      `PrimeFieldTapeLedger.ReducedAddTape ++ n.getId
+    `($(Lean.mkIdent name):ident)
+
+private theorem arithmeticNormalizeAction_eq (m : NormalizeMove) (w : BaseBitPair) :
+    (norm_origin normalizeMove) m w=reciprocalHighHeadApply (arithmeticNormalizeAction m) w := by
+  cases m <;> rfl
+
+private theorem toomHeadNormalizePorts {d : Nat} (hd : 0<d) (s : NormalizeBitState d) :
+    let p := s.ports
+    let g := normalizeBitControl hd s.phase (fun i => (p.numerator i).current)
+      (fun i => (p.quotient i).current) (fun i => (p.ruler i).current) (fun i => (p.output i).current)
+    normalizeBitTick hd s=
+      (⟨g.phase,⟨reciprocalHighHeadApply (arithmeticNormalizeAction g.moves.numerator) p.numerator,
+        reciprocalHighHeadApply (arithmeticNormalizeAction g.moves.quotient) p.quotient,
+        reciprocalHighHeadApply (arithmeticNormalizeAction g.moves.ruler) p.ruler,
+        reciprocalHighHeadApply (arithmeticNormalizeAction g.moves.output) p.output⟩⟩,[]) := by
+  intro p g
+  unfold normalizeBitTick
+  leaf_unfold FactorizationAlgebra.MountedToomNormalizeBits normalizeApply
+  leaf_unfold FactorizationAlgebra.MountedToomNormalizeBits normalizePlanAt
+  leaf_unfold FactorizationAlgebra.MountedToomNormalizeBits NormalizePorts.zip
+  simp only [arithmeticNormalizeAction_eq]
+  rfl
+
+/-- The arithmetic actions implement the actual mounted normalizer
+on its original numerator, quotient scratch, ruler and output rails. -/
+theorem toomHeadNormalizeTick_eq {k : Nat} (s : FlatMountedNormalizeState k) :
+    let a := s.board.layout
+    let bank := s.board.bank
+    let rd := fun i j => (bank i j).current
+    let g := normalizeBitControl (toomFixedDivisor_pos k) s.phase (rd (flatSignedSweepAccumulator a))
+      (rd (flatFullReadbackScratch a)) (rd (flatFullReadbackRuler a)) (rd (flatFullReadbackOutput a))
+    flatMountedNormalizeTick s=
+      (⟨g.phase,{s.board with bank:=fun j => reciprocalHighHeadApply (arithmeticNormalizeMoves a g.moves j) (bank j)}⟩,[]) := by
+  intro a bank rd g
+  unfold flatMountedNormalizeTick
+  rw [toomHeadNormalizePorts]
+  leaf_unfold FactorizationAlgebra.MountedToomFlatNormalizeBits mountedFinishWrite
+  have E : (fun j => if j=flatSignedSweepAccumulator a then reciprocalHighHeadApply (arithmeticNormalizeAction g.moves.numerator) (bank (flatSignedSweepAccumulator a))
+    else if j=flatFullReadbackScratch a then reciprocalHighHeadApply (arithmeticNormalizeAction g.moves.quotient) (bank (flatFullReadbackScratch a))
+    else if j=flatFullReadbackRuler a then reciprocalHighHeadApply (arithmeticNormalizeAction g.moves.ruler) (bank (flatFullReadbackRuler a))
+    else if j=flatFullReadbackOutput a then reciprocalHighHeadApply (arithmeticNormalizeAction g.moves.output) (bank (flatFullReadbackOutput a))
+    else bank j) = (fun j => reciprocalHighHeadApply (arithmeticNormalizeMoves a g.moves j) (bank j)) := by
+    funext j
+    unfold arithmeticNormalizeMoves
+    by_cases A : j=flatSignedSweepAccumulator a
+    · simp only [A,ite_true]
+    · simp only [ite_eq_right A]
+      by_cases Q : j=flatFullReadbackScratch a
+      · simp only [ite_eq_left Q]; rw [Q]
+      · simp only [ite_eq_right Q]
+        by_cases R : j=flatFullReadbackRuler a
+        · simp only [ite_eq_left R]; rw [R]
+        · simp only [ite_eq_right R]
+          by_cases O : j=flatFullReadbackOutput a
+          · simp only [ite_eq_left O]; rw [O]
+          · simp only [ite_eq_right O]; rfl
+  change ((⟨g.phase,{s.board with bank:=_}⟩ : FlatMountedNormalizeState k),([] : List Bool)) =
+    (⟨g.phase,{s.board with bank:=_}⟩,[])
+  exact congrArg (fun w => ((⟨g.phase,{s.board with bank:=w}⟩ : FlatMountedNormalizeState k),([] : List Bool))) E
+
+private theorem arithmeticSignedLocal {k : Nat} {u : FlatSignedSweepIndex k} (s : FlatSignedSweepLocal u) :
+    let a := s.board.layout
+    let bank := s.board.bank
+    let rd := fun i j => (bank i j).current
+    let g := signedBitControl s.phase (rd (flatSignedSweepAccumulator a))
+      (rd (flatSignedSweepDelay a (toomScheduleRow u))) (rd (flatSignedSweepSample a (toomScheduleSite u)))
+    flatSignedSweepLocalTick s=
+      (⟨g.phase,{s.board with bank:=fun j => reciprocalHighHeadApply (arithmeticSignedMoves a u g.moves j) (bank j)}⟩,[]) := by
+  intro a bank rd g
+  unfold flatSignedSweepLocalTick
+  rw [baseLeafActionSigned]
+  leaf_unfold FactorizationAlgebra.MountedToomFlatSignedSweepBits signedSweepWrite
+  change ((⟨g.phase,{s.board with bank:=_}⟩ : FlatSignedSweepLocal u),([] : List Bool)) =
+    (⟨g.phase,{s.board with bank:=_}⟩,[])
+  apply congrArg (fun w => ((⟨g.phase,{s.board with bank:=w}⟩ : FlatSignedSweepLocal u),([] : List Bool)))
+  funext j
+  exact (toomArithmeticHeadBank bank j _ _ _ _ _ _).symm
+
+open Lean Elab Tactic in
+local elab "leaf_unfold_egress" : tactic => do
+  let names := [`toomAmbientContinue, `toomFullAmbientLocalTick, `toomRootReturnControllerLocalTick,
+    `toomBackendInstall, `toomBackendBoard]
+  let root := Name.num `_private.FactorizationAlgebra.MountedToomAmbientRootEntry 0 ++
+    `PrimeFieldTapeLedger.ReducedAddTape
+  evalTactic (← `(tactic| unfold toomFullAmbientTick))
+  for n in names do
+    evalTactic (← `(tactic| try unfold $(mkIdent (root ++ n)):ident))
+    evalTactic (← `(tactic| try simp only [toomAmbientRootRead,toomAmbientStage]))
+
+set_option maxHeartbeats 1300000 in
+set_option linter.unusedSimpArgs false in
+/-- Pointwise literal equality for all backend controls. Inactive
+reclamation/continuation phases deliberately remain delegated. -/
+theorem toomArithmeticHeadTick_eq {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    (b : ToomAmbientWires k Lane) (a : ToomRoleLayout k) (bank : Lane → BaseBitPair)
+    (z : ToomContinuationLane k → ContinuationBitTape) (d : Unit → ContinuationBitTape)
+    (p : ToomAmbientBackendControl k) :
+    toomArithmeticHeadTick hk H b ⟨.egress p,a,bank,z,d⟩ p=
+      toomFullAmbientTick hk H b ⟨.egress p,a,bank,z,d⟩ := by
+  cases p <;> try rfl
+  case entered p => cases p <;> rfl
+  case choose c =>
+    leaf_unfold_egress
+    by_cases C : c.val<toomPointCount k*toomPointCount k
+    all_goals
+      simp only [toomArithmeticHeadTick,toomArithmeticHeadPlan,C,dite_eq_left,dite_eq_right,
+        toomArithmeticHeadInstall,flatPortRootBackendTick,flatFullReadbackTick,flatSignedSweepTick]
+      rfl
+  case signed u p =>
+    cases p <;> try rfl
+    all_goals
+      leaf_unfold_egress
+      simp only [flatPortRootBackendTick,flatFullReadbackTick,flatSignedSweepTick]
+      leaf_unfold FactorizationAlgebra.MountedToomFlatSignedSweepBits signedSweepLocalReady
+      simp only [Bool.false_eq_true,ite_false,arithmeticSignedLocal]
+      rfl
+  case normalize p =>
+    cases p <;> try rfl
+    all_goals
+      leaf_unfold_egress
+      simp only [flatPortRootBackendTick,toomHeadNormalizeTick_eq]
+      rfl
+
 /-- At the actual base-run phase the mounted common multiplier
 selects the same six literal roles, at the same clock, including
 when a nonleaf has saved its live parent frame. The existing
@@ -2208,6 +2424,8 @@ def toomFullAmbientLeafHeadTick {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
   | .basePop p => toomAmbientPopHeadTick b s p
   | .child (.readTag p) => toomAmbientRestoredTagHeadTick b s (.readTag p)
   | .child (.attach i a) => toomAmbientRestoredTagHeadTick b s (.attach i a)
+  | .egress p => toomArithmeticHeadTick hk H b s p
+  | .child (.readback _ .interpolate) => toomArithmeticHeadTick hk H b s (.entered .interpolate)
   | _ => toomFullAmbientTick hk H b s
 
 theorem toomFullAmbientLeafHeadTick_eq {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
@@ -2215,11 +2433,13 @@ theorem toomFullAmbientLeafHeadTick_eq {k : Nat} {Lane : Type} (hk : 0<k) (H : 1
     toomFullAmbientLeafHeadTick hk H b s=toomFullAmbientTick hk H b s := by
   rcases s with ⟨p,a,bank,z,d⟩
   cases p <;> try rfl
+  case egress p => exact toomArithmeticHeadTick_eq hk H b a bank z d p
   case baseDepth p => exact toomBaseReturnHeadTick_eq hk H b a bank z d p
   case basePop p => exact toomAmbientPopHeadTick_eq hk H b a bank z d p
   case child p =>
     cases p <;> try rfl
     case readTag p => exact toomAmbientRestoredTagHeadTick_eq hk H b a bank z d _ (Or.inl ⟨p,rfl⟩)
+    case readback a p => cases p <;> rfl
   case baseRun p =>
     cases p <;> try (simp only [toomFullAmbientLeafHeadTick,toomBaseLeafHeadTick_eq];rfl)
     case wipe p lanes =>
@@ -2274,6 +2494,43 @@ theorem mountedToomAmbientLeafFrameResume {k : Nat} {Lane : Type} (hk : 0<k) (H 
   have F := toomFullAmbientReturnPhysical hk H Q Phys
   rw [← funext (toomFullAmbientLeafHeadTick_eq hk H b)] at F
   exact ⟨out,F,Q,Other⟩
+
+local syntax "backend_origin " ident : term
+macro_rules
+  | `(backend_origin $n:ident) =>
+    let name := (Lean.Name.num `_private.FactorizationAlgebra.MountedToomFlatPortRootReturn 0) ++
+      `PrimeFieldTapeLedger.ReducedAddTape ++ n.getId
+    `($(Lean.mkIdent name):ident)
+
+/-- Keep the original charged arithmetic backend on the same board,
+from the first signed chooser through mounted quotient readback.
+Reclaim is admitted, not executed. The numerator admission stays
+the original physical gate; both arithmetic passes use head plans. -/
+theorem mountedToomHeadNormalizeRun {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    {b : ToomAmbientWires k Lane} {s : ToomAmbientRootState k Lane}
+    {start first : ToomBaseSixParentBoard k} {norm : FlatMountedNormalizeState k} {c₁ c₂ : Nat}
+    (Read : ChargedSegment flatFullReadbackTick (.interpolate (.choose 0 start)) (.first first) [] c₁)
+    (Norm : ChargedSegment flatMountedNormalizeTick ⟨.seek,first⟩ norm [] c₂) (N : norm.phase=.ready)
+    (I : toomAmbientRootRead b s=⟨.egress (.choose 0),start.layout,start.bank,start.stack,start.depth⟩) :
+    ∃ out, ChargedSegment (toomFullAmbientLeafHeadTick hk H b) s out [] (c₁+c₂+2) ∧
+      out.phase=.egress .reclaim ∧
+      (⟨out.layout,(toomAmbientRootRead b out).bank,out.stack,out.depth⟩ : ToomBaseSixParentBoard k)=norm.board ∧
+      (∀ j, (∀ i, j≠b.wire i) → out.bank j=s.bank j) := by
+  have S := (backend_origin rootBackendSweepRun) Read
+  have R := (backend_origin rootBackendNormalizeRun) Norm N
+  obtain ⟨n,C,E⟩ := S.join R
+  let t : ToomRootEntryLocal k := ⟨.egress .reclaim,norm.board.layout,norm.board.bank,norm.board.stack,norm.board.depth⟩
+  have V := (frame_origin toomBackendSplitExecute) hk n _ _ E rfl
+  have Run : ChargedSegment ((frame_origin toomRootReturnControllerLocalTick) hk) (toomAmbientRootRead b s) t []
+      (c₁+c₂+2) := ⟨n,by omega,by rw [I]; exact V⟩
+  obtain ⟨out,Phys,Exact,Other⟩ := (frame_origin toomAmbientContinueTransport)
+    ((frame_origin toomRootReturnControllerLocalTick) hk) b Run
+  have Phase : out.phase=.egress .reclaim := congrArg (fun u : ToomRootEntryLocal k => u.phase) Exact
+  have Fence : (frame_origin toomFullReturnFence) out.phase=false := by rw [Phase]; rfl
+  have F := (frame_origin toomFullAmbientReturnTo) hk H Fence Phys
+  rw [← funext (toomFullAmbientLeafHeadTick_eq hk H b)] at F
+  exact ⟨out,F,Phase,
+    congrArg (fun u : ToomRootEntryLocal k => (⟨u.layout,u.bank,u.stack,u.depth⟩ : ToomBaseSixParentBoard k)) Exact,Other⟩
 
 /-- Both genuine multiplications use the same head-local leaf
 slice, including their recursive leaves. Nonmultiplication
