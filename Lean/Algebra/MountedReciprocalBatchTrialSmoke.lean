@@ -1,3 +1,4 @@
+import FactorizationAlgebra.MountedToomFixedSchedule
 import FactorizationAlgebra.MountedReciprocalBatchToomTrial
 
 open PrimeFieldTapeLedger PrimeFieldTapeLedger.ReducedAddTape
@@ -863,5 +864,59 @@ theorem actual_mounted_toom_seed_depth_positive
     t.phase=.basePop (.main (.popChoose (Fin.last _))) ∧ t.bank=s.bank ∧ t.stack=z ∧
       t.depth ()=⟨[true],false,[false]⟩ := by
   exact ⟨rfl,rfl,rfl,rfl⟩
+
+private def f7FrontNumber : Fin 656 ≃ ToomFixedScheduleAddr 2 CorrLane :=
+  let trial : TrialLane ≃ Fin (12+toomRoleLoanCount 2) := finSumFinEquiv
+  let corr : CorrLane ≃ Fin ((12+toomRoleLoanCount 2)+3) :=
+    (Equiv.sumCongr trial (Equiv.refl (Fin 3))).trans finSumFinEquiv
+  toomFixedScheduleNumber (k:=2) corr
+
+set_option maxRecDepth 10000 in
+set_option maxHeartbeats 1300000 in
+/-- The first real multiplication of the coupled F7 batch starts
+with its original 42-bit packed word, seven-bit reciprocal, and
+parked correction rails. Its standard front copies precisely the
+first 21 occupied bits (688164) and reaches the paid first-site
+handoff. Neither product is executed by this fixture. -/
+theorem actual_f7_mounted_fixed_standard_front :
+    let hk : 0<2 := by decide
+    let b := corrProducts.first.ambient
+    ∃ ready,
+      ChargedSegment (toomFixedFrontTick hk b f7FrontNumber)
+        (toomFixedFrontAmbient b f7FrontNumber correctionInitial)
+        ({toomFixedFrontAmbient b f7FrontNumber ready with phase:=.first}) []
+        (toomAmbientRootFanBudget 2 42 7+(flatFanIngressBitBudget 2 21+2+flatOperandIngressBitBudget 21)+1) ∧
+      ready.phase=.operand .site ∧
+      WordBitView (ready.bank (b.wire (flatOperandRole ready.layout 2))) ⟨[],canonicalBits 21 688164⟩ ∧
+      ready.bank (.inr 0)=correctionInitial.bank (.inr 0) := by
+  intro hk b
+  have I : ToomAmbientRootInput b correctionInitial wdata mu :=
+    ⟨rfl,firstToomInput.left,firstToomInput.right,firstToomInput.product,firstToomInput.loans,
+      firstToomInput.stack,firstToomInput.depth⟩
+  obtain ⟨w,before,Front,_⟩ := mountedToomAmbientRootFanIngress hk I (by decide)
+  have L := Front.lo
+  have U := Front.hi
+  change 42≤2*w at L
+  change 2*w<42+2 at U
+  have W : w=21 := by omega
+  subst w
+  obtain ⟨_,ready,_,S,F⟩ := mountedToomAmbientRootFanAndFirstSite hk I Front (by decide)
+  have Full := Front.physical.join F
+  obtain ⟨m,M,E⟩ := Full
+  have V : toomFixedFrontActive ready.phase=true := by rw [S.phase]; rfl
+  have P₀ : ChargedSegment (toomFixedFrontTick hk b f7FrontNumber)
+      (toomFixedFrontAmbient b f7FrontNumber correctionInitial) (toomFixedFrontAmbient b f7FrontNumber ready) []
+      (toomAmbientRootFanBudget 2 42 7+(flatFanIngressBitBudget 2 21+2+flatOperandIngressBitBudget 21)) :=
+    ⟨m,M,toomFixedFrontExecute_eq hk b f7FrontNumber (by simpa only [List.nil_append] using E) V⟩
+  have P₁ : ChargedSegment (toomFixedFrontTick hk b f7FrontNumber) (toomFixedFrontAmbient b f7FrontNumber ready)
+      ({toomFixedFrontAmbient b f7FrontNumber ready with phase:=.first}) [] 1 :=
+    ⟨1,le_rfl,by simpa only [execute.eq_2,execute.eq_1,List.append_nil] using
+      toomFixedFrontFirstHandoff hk b f7FrontNumber ready S.phase⟩
+  have Copy := S.words 2
+  change WordBitView (ready.bank (b.wire (flatOperandRole ready.layout 2))) ⟨[],paddedWindow 21 wdata⟩ at Copy
+  rw [show paddedWindow 21 wdata=canonicalBits 21 688164 by decide] at Copy
+  have Keep := toomAmbientRootOther hk b m correctionInitial (.inr 0) (by intro i A; cases A)
+  rw [E] at Keep
+  exact ⟨ready,by simpa only [List.nil_append] using P₀.join P₁,S.phase,Copy,Keep⟩
 
 end ReciprocalBatchTrialFixture

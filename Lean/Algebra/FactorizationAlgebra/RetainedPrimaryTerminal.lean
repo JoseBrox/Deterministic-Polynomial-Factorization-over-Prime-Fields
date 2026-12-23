@@ -1,0 +1,185 @@
+module
+
+public import FactorizationAlgebra.RetainedPrimaryReachedNative
+public import FactorizationAlgebra.RetainedMountedS2Join
+
+/-! Feed the literal primary chart's terminal reply to the existing
+terminal acquisition. The live proof follows its same selected signed
+edges; it does not run the old fixed-field loop. -/
+
+@[expose] public section
+
+open scoped Polynomial BigOperators
+open Polynomial FactorizationAlgebra.CyclicCoverMarks
+namespace PrimeFieldFactorization.RiemannRoch.PrimaryTerminal
+noncomputable section
+
+open MountedOwnerTraverse (Captured)
+open MountedOwnerLoop (Banks Chart)
+open SignedOuterDescent (Seed)
+open PrimaryReachedOwner (Tower Old Next)
+open PrimaryReachedDrive (Slot windowCap)
+
+section Seed
+
+variable {K : Type} [Field K] [DecidableEq K] {F : K[X]} {n d s a : ℕ}
+variable {source : Fin (a+1) → Captured K (n+1)}
+
+/-- Only the actual terminal cells feed the merge/section solve;
+early, empty and ordinary replies are not renamed terminal. -/
+def seedOf (f : DenseMaskRow K s) (ζ : K) :
+    MountedOwnerSeal.Reply K n s (a+1) d F source → Option (Seed K (n+1))
+  | .terminal _ _ _ _ cells =>
+    MountedTerminalJoin.run f d ζ (fun i => ⟨_,(cells i).2⟩)
+  | _ => none
+
+end Seed
+
+section Live
+
+variable {K₀ : Type} [Field K₀] [Finite K₀] {p n ell : ℕ} (T : Tower K₀ p n ell)
+local notation "K" => Next T
+local notation "Q" => (n+1)
+local notation "m₀" F => ((n+1)-1)*Nat.factorization (Polynomial.natDegree F) (n+1)
+local instance terminalDecEq : DecidableEq (Next T) := Classical.decEq _
+variable {F : (Next T)[X]} {d s a : ℕ}
+variable [Fact (Irreducible (coverKummerPolynomial F (n+1)))]
+variable [FiniteDimensional (RatFunc (Next T)) (CoverFunctionField F (n+1))]
+variable [IsGalois (RatFunc (Next T)) (CoverFunctionField F (n+1))]
+variable (D : SplitKummerInfinityData F (n+1) d) (hs : F.Separable)
+variable (hq : ((n+1 : ℕ) : Next T) ≠ 0)
+local notation "V" => SplitCoverDivisor F Q
+local notation "L" => CoverFunctionField F Q
+
+set_option maxHeartbeats 1500000 in
+/-- The sealed terminal vector uses the exact selected per-owner
+correction of the observed call. The same vector produces the
+terminal seed and passes the proper live index to the existing
+outer/S2 interface. Nothing here creates a norm or a signed history
+for an unobserved chart. -/
+theorem seed_of_observed (f : DenseMaskRow K s) (hf : denseCertificatePolynomial f = F)
+    (hsp : F.Splits) (hq3 : 3 ≤ Q) (hl : 3 ≤ ell+1) (hCap : ell+1 = windowCap T f)
+    (tp : Fin (a+1) → K) (e : ↑F.roots.toFinset ≃ Fin (a+1)) (W : Fin (a+1) → V)
+    (rows : ∀ t : ↑F.roots.toFinset, PostFirstNormRows D hs tp (W (e t)))
+    (start : Fin (a+1)) (pre : Fin (a+1) → Slot K n s (a+1))
+    (w : Fin Q × Fin Q → ℕ) (free checks : ℕ)
+    (cells : ∀ i, MountedOwnerSeal.Sealed K n s (pre i).2.v d F w)
+    (obs : MountedOwnerSeal.Observed D hs hq tp T.prime rows T.prime.one_lt f tp start
+      (fun i => (pre i).1) e (fun i => (pre i).2) (ell+1) (ell+1)
+      (.terminal (ell+1) w free checks cells))
+    (hLive : MountedOwnerLive.Live D (ell+1-2) (∑ i, W i)) :
+    ∃ (W' : Fin (a+1) → V) (u : Fin (a+1) → Lˣ) (seed : Seed K Q) (R : V) (g : Lˣ),
+      (∀ i, runPostFirstNormStep D hs hq tp T.prime (e.symm i) (rows (e.symm i)) = some (W' i,u i) ∧
+        (cells i).2.selected = (e.symm i).val) ∧
+      seedOf f D.zeta (.terminal (source := fun i => (pre i).2) (ell+1) w free checks cells) = some seed ∧
+      SignedOuterNative.TerminalRead D hs hq f (∑ i, W' i) R seed g ∧
+      SignedOuterAdvance.Authentic D hs hq R seed.packet ∧
+      splitCoverDivisorDegree R = 0 ∧ MountedOwnerLive.Live D (m₀ F) R := by
+  obtain ⟨W',u,he⟩ := PrimaryReachedDrive.sealed_edges T D hs hq tp e W rows f start pre (ell+1)
+    w free checks cells (ell+1) (by simpa only [ite_eq_right (Nat.lt_irrefl _)] using obs)
+  let banks : Banks K n s (a+1) := fun i => ⟨_,(cells i).2⟩
+  have hW (i : Fin (a+1)) : MountedOwnerSeal.RoundedBank D hs hq
+      (MountedTerminalJoin.packets banks i) (W' i) := (he i).2.2.1
+  obtain ⟨_,_,_,seed,R,g,_,_,_,_,_,_,_,hRun,hRead,hAuth,hSigned,hDeg⟩ :=
+    MountedTerminalJoin.run_exact D hs hq T.prime hq3 hsp f hf banks W' hW
+  have hDepth : ell+1 = (m₀ F) + 1 := by rw [hCap,PrimaryReachedDrive.windowCap_exact,hf]
+  have hi : ell+1-2+1 = m₀ F := by omega
+  have hL := (MountedOwnerLive.live_sum_edge D _ (ell+1-2) W W' u (fun i => (he i).1)).mp hLive
+  rw [hi] at hL
+  have hout := MountedOwnerLive.live_principal_add D _ _ (m₀ F) g hL
+  exact ⟨W',u,seed,R,g,fun i => ⟨(he i).2.2.2,(he i).2.1⟩,
+    hRun,hRead,hAuth,hDeg,hSigned.symm ▸ hout⟩
+
+end Live
+
+section Native
+
+variable {K₀ : Type} [Field K₀] [Finite K₀] {p n ell : ℕ} (T : Tower K₀ p n ell)
+local notation "KK" => Next T
+local notation "Q" => (n+1)
+local instance terminalNativeDecEq : DecidableEq (Next T) := Classical.decEq _
+variable {d s a : ℕ} [Fact p.Prime] [Fintype (Next T)] [CharP (Next T) p] [Algebra (ZMod p) (Next T)]
+variable (h : (ZMod p)[X])
+local notation "HF" => h.map (algebraMap (ZMod p) (Next T))
+local notation "V" => SplitCoverDivisor HF Q
+local notation "L" => CoverFunctionField HF Q
+
+/-- Only consume a previously observed terminal reply. The actual
+seed goes directly to the existing native descent/search. -/
+def nativeOf (hm : h.Monic) (f : DenseMaskRow KK s) (ζ : KK)
+    (port : RetainedScalarRootPort KK Q) (reader : PrimeFieldScalarReader (K := KK) p)
+    {G : KK[X]} {source : Fin (a+1) → Captured KK Q} (r : MountedOwnerSeal.Reply KK n s (a+1) d G source) :=
+  (seedOf f ζ r).bind
+    (fun seed => SignedOuterNative.descendNative p h (windowCap T f - 1) hm f d ζ
+      (MountedOwnerSeal.shift n d) seed port reader)
+
+
+/-- Keep the actual prepared reply and dispatch its two disjoint native
+read paths, with just one call to the scheduled primary driver. -/
+def runWindow (hm : h.Monic) (c : Chart KK n s (a+1)) (old : Banks (Old T) n s (a+1))
+    (reader : PrimeFieldScalarReader (K := KK) p) :=
+  (PrimaryReachedDrive.driveWindow T c old).map fun out =>
+    (out, PrimaryReachedNative.readEarly p reader out.2,
+      nativeOf T h hm c.cover c.zeta c.port reader out.2)
+
+omit [CharP (Next T) p] in
+theorem runWindow_capture (hm : h.Monic) (c : Chart KK n s (a+1)) (old : Banks (Old T) n s (a+1))
+    (reader : PrimeFieldScalarReader (K := KK) p) :
+    (runWindow T h hm c old reader).map Prod.fst = PrimaryReachedDrive.driveWindow T c old := by
+  unfold runWindow
+  cases PrimaryReachedDrive.driveWindow T c old <;> rfl
+
+variable [Fact (Irreducible (coverKummerPolynomial
+  (h.map (algebraMap (ZMod p) (Next T))) (n+1)))]
+variable [FiniteDimensional (RatFunc (Next T)) (CoverFunctionField
+  (h.map (algebraMap (ZMod p) (Next T))) (n+1))]
+variable [IsGalois (RatFunc (Next T)) (CoverFunctionField
+  (h.map (algebraMap (ZMod p) (Next T))) (n+1))]
+variable (D : SplitKummerInfinityData (h.map (algebraMap (ZMod p) (Next T))) (n+1) d)
+variable (hq : ((n+1 : ℕ) : Next T) ≠ 0)
+
+set_option maxHeartbeats 2300000 in
+/-- The selected correction and marked cells of the single cap
+observation feed the actual terminal seed and the existing S2/native
+selector. The labels apply to the same original unpadded polynomial. -/
+theorem native_of_observed
+    (hm : h.Monic) (hsp : h.Splits) (hs : h.Separable) (hne : h ≠ 1)
+    (f : DenseMaskRow KK s) (hf : denseCertificatePolynomial f = HF)
+    (hq3 : 3 ≤ Q) (hl : 3 ≤ ell+1) (hCap : ell+1 = windowCap T f)
+    (tp : Fin (a+1) → KK) (e : ↑(HF).roots.toFinset ≃ Fin (a+1)) (W : Fin (a+1) → V)
+    (rows : ∀ t : ↑(HF).roots.toFinset, PostFirstNormRows D (hs.map) tp (W (e t)))
+    (start : Fin (a+1)) (pre : Fin (a+1) → Slot KK n s (a+1))
+    (w : Fin Q × Fin Q → ℕ) (free checks : ℕ)
+    (cells : ∀ i, MountedOwnerSeal.Sealed KK n s (pre i).2.v d HF w)
+    (obs : MountedOwnerSeal.Observed D (hs.map) hq tp T.prime rows T.prime.one_lt f tp start
+      (fun i => (pre i).1) e (fun i => (pre i).2) (ell+1) (ell+1)
+      (.terminal (ell+1) w free checks cells))
+    (hLive : MountedOwnerLive.Live D (ell+1-2) (∑ i, W i))
+    (port : RetainedScalarRootPort KK Q) (reader : PrimeFieldScalarReader (K := KK) p) :
+    let m₀ := (Q-1)*(HF).natDegree.factorization Q
+    ∃ (W' : Fin (a+1) → V) (u : Fin (a+1) → Lˣ) (seed : Seed KK Q)
+      (x : SignedOuterDescent.Trace KK Q m₀) (reply : SignedOuterNative.NativeOut KK p Q),
+      (∀ i, runPostFirstNormStep D (hs.map) hq tp T.prime (e.symm i) (rows (e.symm i)) = some (W' i,u i) ∧
+        (cells i).2.selected = (e.symm i).val) ∧
+      seedOf f D.zeta (.terminal (source := fun i => (pre i).2) (ell+1) w free checks cells) = some seed ∧
+      SignedOuterDescent.descend f d D.zeta (MountedOwnerSeal.shift n d) m₀ seed = some x ∧
+      SignedOuterNative.runNative p h hm f d D.zeta x port reader = some reply ∧
+      nativeOf T h hm f D.zeta port reader
+        (.terminal (source := fun i => (pre i).2) (ell+1) w free checks cells) = some reply ∧
+      markedNativeReplyProper p h reply.2.2 ∧ SignedOuterNative.OnChart p h hm f D.zeta x port reply := by
+  let _ : Fact (Nat.Prime Q) := ⟨T.prime⟩
+  let m₀ := (Q-1)*(HF).natDegree.factorization Q
+  have hM : windowCap T f - 1 = m₀ := by rw [PrimaryReachedDrive.windowCap_exact,hf,Nat.add_sub_cancel]
+  obtain ⟨W',u,seed,R,g,heu,hr,ht,ha,hd,hL⟩ := seed_of_observed T D (hs.map) hq f hf
+    (hsp.map _) hq3 hl hCap tp e W rows start pre w free checks cells obs hLive
+  obtain ⟨x,_,_,t,packet,reply,hDesc,_,_,_,hn,hNative,hProper,hChart⟩ :=
+    MountedS2Join.native_from_terminal p h D hq hm hsp hs hne f hf (∑ i, W' i) R seed g ht ha hd hL
+      port reader
+  refine ⟨W',u,seed,x,(t,packet,reply),heu,hr,hDesc,hn,?_,hProper,hChart⟩
+  rw [nativeOf,hr,Option.bind_some,hM]
+  exact hNative
+
+end Native
+
+end
+end PrimeFieldFactorization.RiemannRoch.PrimaryTerminal

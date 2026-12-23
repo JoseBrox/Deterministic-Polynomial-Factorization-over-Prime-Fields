@@ -2219,4 +2219,39 @@ theorem actual_ambient_59_by_7_fixed_standard_schedule :
   intro j v
   rw [toomFixedScheduleDispatch,toomFixedScheduleParkedTape _ _ _ _ _ _ _ (by rfl),U]
 
+/-- Real arity-three nonidentity front on 1102 numbered standard
+tapes. Its original 59/7-bit inputs produce the placed 66-cell
+extent, 80-cell delay, 38-cell point, and physical 20-cell sample.
+Exactly one stationary tick enters the first signed-site control;
+no signed contribution has executed. -/
+theorem actual_ambient_59_by_7_fixed_standard_front :
+    let hk : 0<3 := by decide
+    ∃ ready,
+      ChargedSegment (toomFixedFrontTick hk wires arityThreeStandardNumber)
+        (toomFixedFrontAmbient wires arityThreeStandardNumber (seed x y))
+        ({toomFixedFrontAmbient wires arityThreeStandardNumber ready with phase:=.first}) []
+        (368+(flatFanIngressBitBudget 3 20+2+65)+1) ∧ ready.phase=.operand .site ∧
+      WordBitView (ready.bank (wires.wire (flatOperandRole a 0))) ⟨(x.take 20).reverse,x.drop 20⟩ ∧
+      WordBitView (ready.bank (wires.wire (flatOperandRole a 2))) ⟨[],canonicalBits 20 3⟩ ∧
+      WordBitView (ready.bank (wires.wire (a (.inl 1)))) ⟨[],y⟩ ∧
+      WordBitView (ready.bank (wires.wire (flatRawExtentRole a))) ⟨[],List.replicate 66 false⟩ ∧
+      WordBitView (ready.bank (wires.wire (flatFanRole a (.delay lastPoint)))) ⟨[],List.replicate 80 false⟩ ∧
+      WordBitView (ready.bank (wires.wire (flatFanRole a (.right lastPoint)))) ⟨[],List.replicate 38 false⟩ ∧
+      ready.stack=(seed x y).stack ∧ ready.depth=(seed x y).depth ∧
+      (∀ j, ready.bank (.inl j)=(seed x y).bank (.inl j)) := by
+  intro hk
+  obtain ⟨_,_,ready,_,_,S,Run,X,_,W,Y,E,T,R,_,Z,D,Other⟩ := actual_ambient_59_by_7_first_site
+  obtain ⟨m,M,F⟩ := Run
+  have V : toomFixedFrontActive ready.phase=true := by rw [S.phase]; rfl
+  have W₀ : ChargedSegment (toomFixedFrontTick hk wires arityThreeStandardNumber)
+      (toomFixedFrontAmbient wires arityThreeStandardNumber (seed x y))
+      (toomFixedFrontAmbient wires arityThreeStandardNumber ready) [] (368+(flatFanIngressBitBudget 3 20+2+65)) :=
+    ⟨m,M,toomFixedFrontExecute_eq hk wires arityThreeStandardNumber F V⟩
+  have W₁ : ChargedSegment (toomFixedFrontTick hk wires arityThreeStandardNumber)
+      (toomFixedFrontAmbient wires arityThreeStandardNumber ready)
+      ({toomFixedFrontAmbient wires arityThreeStandardNumber ready with phase:=.first}) [] 1 :=
+    ⟨1,le_rfl,by simpa only [execute.eq_2,execute.eq_1,List.append_nil] using
+      toomFixedFrontFirstHandoff hk wires arityThreeStandardNumber ready S.phase⟩
+  exact ⟨ready,by simpa only [List.nil_append] using W₀.join W₁,S.phase,X,W,Y,E,T,R,Z,D,Other⟩
+
 end ToomAmbientRootEntryFixture

@@ -537,12 +537,12 @@ lake build +FactorizationAlgebra.MountedReciprocalBatchHighPass
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedReciprocalBatchHighPassSmoke.olean MountedReciprocalBatchHighPassSmoke.lean
 lake build +FactorizationAlgebra.MountedReciprocalBatchTrial
 lake build +FactorizationAlgebra.MountedReciprocalBatchToomTrial
+lake build +FactorizationAlgebra.MountedToomFixedSchedule
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedReciprocalBatchTrialSmoke.olean MountedReciprocalBatchTrialSmoke.lean
 lake build +FactorizationAlgebra.MountedReciprocalBatchCorrection
 lake build +FactorizationAlgebra.MountedReciprocalBatchCorrectionLoop
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedReciprocalBatchCorrectionSmoke.olean MountedReciprocalBatchCorrectionSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatBaseSixPopBits
-lake build +FactorizationAlgebra.MountedToomFixedSchedule
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatBaseSixPopBitsSmoke.olean MountedToomFlatBaseSixPopBitsSmoke.lean
 lake build +FactorizationAlgebra.MountedToomFlatRoutedChildBits
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedToomFlatRoutedChildBitsSmoke.olean MountedToomFlatRoutedChildBitsSmoke.lean
@@ -787,6 +787,7 @@ RetainedCanonicalLiveFiniteF7
 RetainedIssuedLocalNormF19
 RetainedPrimaryOwnerHistoryF19
 RetainedPrimaryPlateauHistoryF19
+RetainedPrimaryTerminalFixture
 RetainedOriginCommonZeroFixture
 RetainedPolynomialNormFormF7
 RetainedFiniteExtensionNormF7
