@@ -286,7 +286,7 @@ def Observed {U : ↑F.roots.toFinset → SplitCoverDivisor F (n+1)}
         runPostFirstNormStep D hs hq tp hp (e.symm i) (row (e.symm i)) = some (W,h) ∧
         read (data i).2.1.den ≠ 0 ∧ read (data i).2.1.num = (h : L)*read (data i).2.1.den ∧
         U (e.symm i) = lam W + divisor h ∧ BankExact D hs hq f (e.symm i) (U (e.symm i)) W h w
-          (data i) (cells i)
+          (data i) (cells i) ∧ PostFirstUniform W ∧ TerminalRoundedDenominator.NoInertSupport D W
 
 set_option maxHeartbeats 2000000 in
 /-- Finish the actual successful traversal from the single earlier
@@ -329,13 +329,13 @@ theorem run_of_observed {U : ↑F.roots.toFinset → SplitCoverDivisor F (n+1)}
               runPostFirstNormStep D hs hq tp hp (e.symm i) (row (e.symm i)) = some (W,h) ∧
               read (data i).2.1.den ≠ 0 ∧ read (data i).2.1.num = (h : L)*read (data i).2.1.den ∧
               U (e.symm i) = lam W + divisor h ∧ BankExact D hs hq f (e.symm i) (U (e.symm i)) W h w
-                (data i) cell := by
+                (data i) cell ∧ PostFirstUniform W ∧ TerminalRoundedDenominator.NoInertSupport D W := by
         have hLabel : owner i = (e.symm i).val := by simpa only [Equiv.apply_symm_apply] using he (e.symm i)
         rw [hLabel]
-        obtain ⟨cell,hCell,W,h,hStep,hDen,hRaw,hSigned,hBank,_,_⟩ :=
+        obtain ⟨cell,hCell,W,h,hStep,hDen,hRaw,hSigned,hBank,hUniform,hNo⟩ :=
           seal_owner_exact D hs hq tp hp hn f hf (e.symm i) (U (e.symm i)) (row (e.symm i)) (source i)
             (auth i) w v (data i) (hOwners i).2
-        exact ⟨cell,hCell,W,h,hStep,hDen,hRaw,hSigned,hBank⟩
+        exact ⟨cell,hCell,W,h,hStep,hDen,hRaw,hSigned,hBank,hUniform,hNo⟩
       classical
       choose cells hCells hBank using each
       exact ⟨_,(route _ hEarlier).trans (dispatch_continued_exact F f D.zeta d level cap owner source

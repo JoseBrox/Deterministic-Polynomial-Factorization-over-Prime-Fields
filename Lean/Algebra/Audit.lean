@@ -1,3 +1,4 @@
+import RetainedPrimaryOwnerHistoryF19
 import RetainedIssuedLocalNormF19
 import RetainedCanonicalLiveFiniteF7
 import RetainedScalarInfinityTransferF7
@@ -9653,3 +9654,8 @@ end
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.toomPostWindowHeadTick_eq
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.toomBilateralHeadPhysical
 #print axioms ToomAmbientRootEntryFixture.actual_ambient_59_by_7_bilateral_heads
+
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedDrive.continued_edges
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedDrive.continued_individual
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedFirstIssued.individual_of_sealed
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryOwnerHistoryF19.exact_first_individual

@@ -2,6 +2,7 @@ module
 
 public import FactorizationAlgebra.RetainedReachedScalarAuth
 public import FactorizationAlgebra.RetainedMountedFirstIssued
+public import FactorizationAlgebra.RetainedMountedIndividualLive
 
 /-! One later round over the literal adjacent field. Each old sealed
 owner yields one captured tuple and its own mounted frame. The existing
@@ -222,24 +223,28 @@ theorem drive_exact (f : DenseMaskRow K s) (hf : φ f = F) (hv : 1 < s) (hF : F 
   rw [hRun]
   rfl
 
-/-- The selected ordinary branch advances the supplied live
-invariant with its same returned signed edges; it does not recreate
-or infer the incoming transported invariant. -/
-theorem continued_live (tp : Fin m → K)
-    (e : ↥F.roots.toFinset ≃ Fin m) (W : Fin m → V)
+section Continued
+
+variable (tp : Fin m → Next T)
+    (e : ↥F.roots.toFinset ≃ Fin m) (W : Fin m → SplitCoverDivisor F (n+1))
     (rows : ∀ t : ↥F.roots.toFinset, PostFirstNormRows D hs tp (W (e t)))
-    (f : DenseMaskRow K s) (start : Fin m) (pre : Fin m → Slot K n s m)
-    (level : ℕ) (w : Ix → ℕ) (free checks : ℕ)
-    (cells : ∀ i, MountedOwnerSeal.Sealed K n s (pre i).2.v d F w)
+    (f : DenseMaskRow (Next T) s) (start : Fin m) (pre : Fin m → Slot (Next T) n s m)
+    (level : ℕ) (w : (Fin (n+1) × Fin (n+1)) → ℕ) (free checks : ℕ)
+    (cells : ∀ i, MountedOwnerSeal.Sealed (Next T) n s (pre i).2.v d F w)
     (observed : MountedOwnerSeal.Observed D hs hq tp T.prime rows T.prime.one_lt f tp start
       (fun i => (pre i).1) e (fun i => (pre i).2) level (level+1)
       (.next level w free checks cells))
-    (I₀ : V) (k : ℕ) (hLive : MountedOwnerLive.LiveAt D I₀ k (∑ i, W i)) :
+
+include observed
+
+/-- The selected ordinary branch exposes the same signed unit and
+the rounded bank at each original owner, from its single observation. -/
+theorem continued_edges :
     ∃ (W' : Fin m → V) (h : Fin m → Lˣ),
-      (∀ i, W i = principalLambda (AddEquiv.toAddMonoidHom (coverPrincipalFinsuppDeck D))
+      ∀ i, W i = principalLambda (AddEquiv.toAddMonoidHom (coverPrincipalFinsuppDeck D))
           (W' i) + coverPrincipalFinsupp D (h i) ∧
-        (cells i).2.selected = (e.symm i).val) ∧
-      MountedOwnerLive.LiveAt D I₀ (k+1) (∑ i, W' i) := by
+        (cells i).2.selected = (e.symm i).val ∧
+        MountedOwnerSeal.RoundedBank D hs hq (MountedOwnerSeal.aggregatePacket (cells i).2) (W' i) := by
   obtain ⟨old,_,H⟩ := observed
   cases old with
   | widthSplit p g c => exact nomatch H.1
@@ -254,12 +259,38 @@ theorem continued_live (tp : Fin m → K)
     have each (i : Fin m) :
         ∃ (Wi : V) (hi : Lˣ), W i =
           principalLambda (AddEquiv.toAddMonoidHom (coverPrincipalFinsuppDeck D)) Wi +
-            coverPrincipalFinsupp D hi ∧ (cells i).2.selected = (e.symm i).val := by
-      obtain ⟨Wi,hi,_,_,_,hSigned,hBank⟩ := hBanks i
-      exact ⟨Wi,hi,(eW i).symm.trans hSigned,hBank.2.2.2.2.1⟩
-    choose W' h hEdge hMark using each
-    exact ⟨W',h,fun i => ⟨hEdge i,hMark i⟩,
-      (MountedOwnerLive.live_sum_edge D I₀ k W W' h hEdge).mp hLive⟩
+            coverPrincipalFinsupp D hi ∧ (cells i).2.selected = (e.symm i).val ∧
+          MountedOwnerSeal.RoundedBank D hs hq (MountedOwnerSeal.aggregatePacket (cells i).2) Wi := by
+      obtain ⟨Wi,hi,_,_,_,hSigned,hBank,hUniform,hNo⟩ := hBanks i
+      exact ⟨Wi,hi,(eW i).symm.trans hSigned,hBank.2.2.2.2.1,
+        ⟨hBank.2.2.2.2.2.2.2.2.2.2,hUniform,hNo⟩⟩
+    choose W' h hEdge hMark hBank using each
+    exact ⟨W',h,fun i => ⟨hEdge i,hMark i,hBank i⟩⟩
 
+/-- Compatibility projection of the same edges to the aggregate. -/
+theorem continued_live
+    (I₀ : V) (k : ℕ) (hLive : MountedOwnerLive.LiveAt D I₀ k (∑ i, W i)) :
+    ∃ (W' : Fin m → V) (h : Fin m → Lˣ),
+      (∀ i, W i = principalLambda (AddEquiv.toAddMonoidHom (coverPrincipalFinsuppDeck D))
+          (W' i) + coverPrincipalFinsupp D (h i) ∧
+        (cells i).2.selected = (e.symm i).val) ∧
+      MountedOwnerLive.LiveAt D I₀ (k+1) (∑ i, W' i) := by
+  obtain ⟨W',h,he⟩ := continued_edges T D hs hq tp e W rows f start pre level w free checks cells observed
+  exact ⟨W',h,fun i => ⟨(he i).1,(he i).2.1⟩,
+    (MountedOwnerLive.live_sum_edge D I₀ k W W' h (fun i => (he i).1)).mp hLive⟩
+
+/-- Advance each owner's seed witness on the very same selected edges
+as the aggregate. The resulting existing bank invariant uses exactly
+the newly sealed cells, not a second list of divisors. -/
+theorem continued_individual
+    (k : ℕ) (hLive : MountedOwnerLive.Live D k (∑ i, W i))
+    (hEach : ∀ i, MountedOwnerLive.LiveAt D (terminalInfinitySeed D) k (W i)) :
+    MountedIndividualLive.IndividualBanks D hs hq (fun i => ⟨_,(cells i).2⟩) (k+1) := by
+  obtain ⟨W',h,he⟩ := continued_edges T D hs hq tp e W rows f start pre level w free checks cells observed
+  exact ⟨W',fun i => (he i).2.2,
+    (MountedOwnerLive.live_sum_edge D _ k W W' h (fun i => (he i).1)).mp hLive,
+    fun i => (MountedOwnerLive.live_edge D _ (W i) (W' i) k (h i) (he i).1).mp (hEach i)⟩
+
+end Continued
 end
 end PrimeFieldFactorization.RiemannRoch.PrimaryReachedDrive
