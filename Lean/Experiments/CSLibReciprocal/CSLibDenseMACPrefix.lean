@@ -5693,4 +5693,122 @@ theorem mountedDenseMACDoubleSeed {n : Nat} {Lane Frame Q : Type} [DecidableEq L
   exact (FixedBitMultitape.run_add W j i (.inl .copy,bank)).trans
     ((congrArg (W.run i) R).trans H)
 
+private abbrev macLiveEntry :=
+  mac_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentEntryAt
+private abbrev macLiveKernel :=
+  mac_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentDenseMachineAt
+
+open Polynomial in
+set_option maxRecDepth 10000 in
+set_option maxHeartbeats 1500000 in
+/-- A nonempty dense row times one field coefficient on the live
+packed input. The one-term bound fits the doubled radix, including
+zero scalar and noncanonical high zero records. The actual ready
+board remains a hypothesis; the original machine then computes the
+entire physical coefficient word, without a multiplication witness. -/
+theorem mountedDenseMACScalarProduct {k p : Nat} [Fact p.Prime] (hk : 0<k) (Hk : 1<k)
+    (bank : Fin (residentDenseTapeCount k) → Tape Bool)
+    (ys : List (ZMod p)) (hne : ys≠[]) (a : ZMod p)
+    (Input :
+      let w := PublicNonmonicPowerIngress.mountedWidth p
+      let x := radixPadded w (ys.map fun b => canonicalBits w b.val)
+      let y := radixPadded w [canonicalBits w a.val]
+      let div := canonicalBits w p
+      let seed := canonicalBits (2*w) (2^(2*w)/p)
+      let active := macLiveEntry k hk (residentOperandFields x y seed div (2*w) ys.length w)
+      residentTapeView (residentDenseInclusion k) (active.1,bank)=active) :
+    let w := PublicNonmonicPowerIngress.mountedWidth p
+    let x := radixPadded w (ys.map fun b => canonicalBits w b.val)
+    let y := radixPadded w [canonicalBits w a.val]
+    let div := canonicalBits w p
+    let seed := canonicalBits (2*w) (2^(2*w)/p)
+    let active := macLiveEntry k hk (residentOperandFields x y seed div (2*w) ys.length w)
+    let bits := packFixedBlocks w (ys.map fun b => (b*a).val)
+    ∃ (j : ℕ) (out : FixedBitMultitape.Config (ResidentControl k hk) (residentDenseTapeCount k)),
+      j≤residentOperandBudgetAt k ((2*w)*ys.length) (2*w) (2*w) w (2*w) ys.length w ∧
+      (macLiveKernel k hk Hk).run j (active.1,bank)=out ∧
+      (∀ v, out.2 ((residentDenseNumber k).symm (.inl (.inl 14,v)))=prepackedWordTape [] bits v) ∧
+      ∀ i, (residentDenseInclusion k).select i=none → out.2 i=bank i := by
+  intro w x y div seed active bits
+  let d := ys.length-1
+  let f := PublicFactorOutputCodec.ofDense ys
+  have hn : 0<ys.length := List.length_pos_iff.mpr hne
+  have N : d+0+1=ys.length := by dsimp [d]; omega
+  have hCoeff (i : Nat) : f.coeff i=ys[i]?.getD 0 := rfl
+  have F : f.natDegree≤d := by
+    refine natDegree_le_iff_coeff_eq_zero.mpr fun i hi => ?_
+    have hi' : ys.length ≤ i := by omega
+    rw [hCoeff,List.getElem?_eq_none hi',Option.getD_none]
+  have Fcoeff : denseCoeffs f ys.length=ys := by
+    apply List.ext_getElem
+    · simp [denseCoeffs]
+    · intro i _ h
+      simp only [denseCoeffs,List.getElem_map,List.getElem_range,hCoeff,List.getElem?_eq_getElem h,Option.getD_some]
+  have Prod : denseCoeffs (f * C a) ys.length=ys.map (fun b => b*a) := by
+    apply List.ext_getElem
+    · simp [denseCoeffs]
+    · intro i _ h
+      have h' : i<ys.length := by simpa only [List.length_map] using h
+      simp only [denseCoeffs,List.getElem_map,List.getElem_range,coeff_mul_C,hCoeff,
+        List.getElem?_eq_getElem h',Option.getD_some]
+  have hpfit : p<2^w := by
+    have H := Nat.le_pow_clog (by decide : 1<2) p
+    have T := Nat.two_pow_pos (PublicFactorInputCodec.rawWidth p)
+    simp only [w,PublicNonmonicPowerIngress.mountedWidth,PublicFactorInputCodec.rawWidth,Nat.pow_succ] at T ⊢
+    omega
+  have hwp : 0<w := Nat.zero_lt_succ _
+  have HX : x=packedResidueBits (2*w) d f := by
+    have H := (mac_origin CSLibDenseOperandPack
+      PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseCoefficientPadding) w w d f hpfit.le
+    have C : residentDenseCoefficients w d f=ys.map (fun b => canonicalBits w b.val) := by
+      unfold residentDenseCoefficients
+      rw [show d+1=ys.length by omega,Fcoeff,List.map_map]
+      rfl
+    rw [C] at H
+    simpa only [two_mul] using H
+  have HY : y=packedResidueBits (2*w) 0 (C a) := by
+    have H := (mac_origin CSLibDenseOperandPack
+      PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseCoefficientPadding) w w 0 (C a) hpfit.le
+    have C' : residentDenseCoefficients w 0 (C a)=[canonicalBits w a.val] := by
+      simp [residentDenseCoefficients,denseCoeffs]
+    rw [C'] at H
+    simpa only [two_mul] using H
+  have Safe : (min d 0+1)*(p-1)^2<2^(2*w) := by
+    rw [Nat.min_zero,Nat.zero_add,one_mul,mul_comm 2 w,pow_mul]
+    exact Nat.pow_lt_pow_left (by omega) (by decide)
+  have Prime : 1<p := (Fact.out : p.Prime).one_lt
+  have HD : div.length=w := canonicalBits_length _ _
+  have HS : seed.length=2*w := canonicalBits_length _ _
+  have VD : represented id div=p := PublicFactorOutputCodec.readCanonicalBits _ _ hpfit
+  have Seed : ReciprocalCertificate p (2*w) (represented id seed) :=
+    (canonicalReciprocalCertificate Prime (2*w)).2
+  have First : seed.length≤(2*(2*w))*(d+0+1) := by
+    rw [HS,N]
+    have M := Nat.mul_le_mul_left (2*(2*w)) hn
+    rw [Nat.mul_one] at M
+    omega
+  have Trial : div.length≤(d+0+1)*(2*w) := by
+    rw [HD,N]
+    have M := Nat.mul_le_mul_right (2*w) hn
+    rw [Nat.one_mul] at M
+    omega
+  have V :
+      let old := macLiveEntry k hk (residentOperandFields
+        (packedResidueBits (2*w) d f) (packedResidueBits (2*w) 0 (C a)) seed div (2*w) (d+0+1) w)
+      residentTapeView (residentDenseInclusion k) (old.1,bank)=old := by
+    rw [←HX,←HY,N]
+    exact Input
+  obtain ⟨j,out,old,word,J,R,_,Park,On,W,_⟩ :=
+    mountedLiveDenseProductAt hk Hk bank f (C a) (2*w) w d 0 seed div F (by simp) (Nat.zero_le _)
+      (hpfit.le.trans (Nat.pow_le_pow_right (by decide) (by omega))) Safe (by omega)
+      Prime hpfit.le First Trial VD Seed V
+  rw [HS,HD,N,show (2*w)*(0+1)=2*w by omega] at J
+  rw [←HX,←HY,N] at R
+  change WordBitView word ⟨[],packFixedBlocks w ((denseCoeffs (f * C a) (d+0+1)).map ZMod.val)⟩ at W
+  rw [N,Prod,List.map_map] at W
+  refine ⟨j,out,J,R,?_,Park⟩
+  intro v
+  rw [prepackedWordTape_eq]
+  exact (On v).trans (toomStandardWordTape_eq W v)
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter

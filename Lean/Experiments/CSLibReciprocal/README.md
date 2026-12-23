@@ -739,6 +739,15 @@ complete cold-entry theorem proves that view via its packing passes and
 uses this same arithmetic suffix, rather than a second arithmetic proof.
 
 
+For a nonempty dense row and one scalar, the live product theorem now
+discharges the packing degree, radix separation, and reciprocal size
+conditions from the field modulus and the coefficient list. Starting
+from the actual authenticated packed-ready board, the original finite
+machine returns the full pointwise scalar product as occupied width-w
+records, including zeros. The ready view is still a hypothesis and
+the output has not yet been consumed by the cancellation controller.
+
+
 ## Independent check
 
 Use an isolated checkout of

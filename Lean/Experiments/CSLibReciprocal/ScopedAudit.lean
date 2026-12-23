@@ -393,3 +393,5 @@ import CSLibDenseMACPrefix
 
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedLiveResidentArithmeticAt
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedLiveDenseProductAt
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseMACScalarProduct
