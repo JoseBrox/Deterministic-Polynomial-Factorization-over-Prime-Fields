@@ -3552,33 +3552,51 @@ private def fixedBatchCorrStep {Lane : Type} [DecidableEq Lane] (b : BatchCorrec
     (.rewind g.1 p,fixedBatchAction [(b 9,g.2)],[])
   | p => (p,fun _ => .stay,[])
 
-/-- Actual counted reciprocal batch on one bank of numbered
-standard bit tapes, including both calls of the same product tick.
-Stationary gates retain their original ticks. -/
-def toomFixedBatchTick {k n : Nat} {Lane : Type} [DecidableEq Lane] (hk : 0<k) (H : 1<k)
+private def fixedBatchScanned {k n : Nat} {Lane : Type}
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (heads : Fin n → Bool) (j : Lane) (v : Bool) : Bool :=
+  heads (number.symm (.inl (j,v)))
+
+private theorem fixedBatchScannedEncode {k n : Nat} {Lane : Type} {hk : 0<k}
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (p : ToomFixedBatchControl k hk)
+    (bank : Lane → BaseBitPair) (z : ToomContinuationLane k → ContinuationBitTape)
+    (d : Unit → ContinuationBitTape) :
+    fixedBatchScanned number (fun i => ((fixedBatchEncode number p bank z d).tapes i).head)=
+      (fun j v => (bank j v).current) :=
+  fixedBatchReadEncode number p bank z d
+
+private structure FixedBatchRow (k n : Nat) (hk : 0<k) (Addr : Type) where
+  control : ToomFixedBatchControl k hk
+  instruction : Addr → Option (Bool × ContinuationBitMove)
+  emitted : List Bool
+
+/-- All input-dependent decisions factor through this exact fixed head
+tuple. The static numbering is shared by the shell and both products. -/
+private def toomFixedBatchRow {k n : Nat} {Lane : Type} [DecidableEq Lane] (hk : 0<k) (H : 1<k)
     {b : Fin 3 ↪ Lane} {count : Lane} {a₁ a₂ : ToomRoleLayout k}
     (w : ReciprocalBatchToomCorrectionWires b count a₁ a₂)
-    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (s : ToomFixedBatchState k n hk) :
-    ToomFixedBatchState k n hk × List Bool :=
-  let read := fixedBatchRead number s.tapes
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (heads : Fin n → Bool)
+    (s : ToomFixedBatchControl k hk) : FixedBatchRow k n hk (ToomFixedScheduleAddr k Lane) :=
+  let read := fixedBatchScanned number heads
   let row := fun (p : ToomFixedBatchControl k hk) (op : FixedBatchWordOps Lane) (bits : List Bool) =>
-    ((⟨p,fixedBatchWordRow number s.tapes op⟩ : ToomFixedBatchState k n hk),bits)
-  let gate := fun p => ({s with control:=p},[])
-  match s.control with
+    (⟨p,(fun | .inl (j,v) => reciprocalHighHeadInstruction (op j) (read j) v
+              | .inr _ => none),bits⟩ : FixedBatchRow k n hk (ToomFixedScheduleAddr k Lane))
+  let gate := fun p => (⟨p,fun _ => none,[]⟩ : FixedBatchRow k n hk (ToomFixedScheduleAddr k Lane))
+  match s with
   | .product trial p a =>
     if toomFixedProductDone p then
       if trial then gate (.correction (.count .rewindStart .copy))
       else gate (.high (.choose,false,.skip))
     else
       let cab := if trial then w.products.trial.ambient else w.products.first.ambient
-      let t := toomFixedProductTick hk H cab number ⟨p,a,s.tapes⟩
-      (⟨.product trial t.1.control t.1.layout,t.1.tapes⟩,t.2)
+      let g := toomFixedProductRow hk H a (fun j => heads (number.symm (toomFixedScheduleWire cab j))) p
+      ⟨.product trial (toomFixedProductOf hk g.phase) g.layout,
+        fun j => (toomFixedScheduleRole cab j).bind g.instruction,[]⟩
   | .high (.done,h,p) => gate (.highDone (.done,h,p))
   | .high p =>
     let g := reciprocalHighHeadPlan (fun i => read (reciprocalHighHeadLane b count i)) p
     row (.high g.next) (fixedBatchAction [(b 0,g.source),(b 1,g.ruler),(b 2,g.compact),(count,g.count)]) []
   | .highDone (.done,h,p) => gate (.quotient .rewindStart h p)
-  | .highDone _ | .legacyIdle => (s,[])
+  | .highDone _ | .legacyIdle => gate s
   | .quotient .ready _ _ => gate (.product true (toomFixedProductOf hk .enter) a₂)
   | .quotient p h q =>
     let j := w.products.trial.old.wire 0
@@ -3587,6 +3605,17 @@ def toomFixedBatchTick {k n : Nat} {Lane : Type} [DecidableEq Lane] (hk : 0<k) (
   | .correction p =>
     let g := fixedBatchCorrStep w.corr count read p
     row (.correction g.1) g.2.1 g.2.2
+
+/-- Actual counted reciprocal batch on one bank of numbered
+standard bit tapes, including both calls of the same product row.
+Stationary gates retain their original ticks. -/
+def toomFixedBatchTick {k n : Nat} {Lane : Type} [DecidableEq Lane] (hk : 0<k) (H : 1<k)
+    {b : Fin 3 ↪ Lane} {count : Lane} {a₁ a₂ : ToomRoleLayout k}
+    (w : ReciprocalBatchToomCorrectionWires b count a₁ a₂)
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (s : ToomFixedBatchState k n hk) :
+    ToomFixedBatchState k n hk × List Bool :=
+  let g := toomFixedBatchRow hk H w number (fun j => (s.tapes j).head) s.control
+  (⟨g.control,toomFixedApplyRow number s.tapes g.instruction⟩,g.emitted)
 
 set_option maxRecDepth 10000 in
 set_option maxHeartbeats 450000 in
@@ -3691,20 +3720,18 @@ private theorem fixedBatchProductStep {k n : Nat} {Lane : Type} [DecidableEq Lan
         else (fixedBatchEncode number (.high (.choose,false,.skip)) s.bank s.stack s.depth,[])
       else (pro v.1,v.2) := by
   intro cab a v pro
-  unfold toomFixedBatchTick
-  change
-    (if toomFixedProductDone (toomFixedProductOf hk s.phase) then
-      if trial then (fixedBatchEncode number (.correction (.count .rewindStart .copy)) s.bank s.stack s.depth,[])
-      else (fixedBatchEncode number (.high (.choose,false,.skip)) s.bank s.stack s.depth,[])
-    else
-      let t := toomFixedProductTick hk H cab number
-        ⟨toomFixedProductOf hk s.phase,s.layout,(pro s).tapes⟩
-      ((⟨.product trial t.1.control t.1.layout,t.1.tapes⟩ : ToomFixedBatchState k n hk),t.2))=_
-  rw [toomFixedProductDone_eq,toomAmbientProductDone_output]
-  cases E : toomAmbientProductDone s.phase
-  · simp only [Bool.false_eq_true,ite_false,Option.isSome_none]
-    have A (r : ToomAmbientRootState k Lane) : (pro r).tapes=(toomFixedProductAmbient hk cab number r).tapes :=
+  have E : (toomFullAmbientRootOutput cab a s).isSome=toomFixedProductDone (toomFixedProductOf hk s.phase) := by
+    rw [toomFixedProductDone_eq,toomAmbientProductDone_output]
+    cases X : toomAmbientProductDone s.phase <;> rfl
+  rw [E]
+  let p : ToomFixedBatchControl k hk := .product trial (toomFixedProductOf hk s.phase) s.layout
+  let row := toomFixedBatchRow hk H w number (fun j => ((pro s).tapes j).head) p
+  change ((⟨row.control,toomFixedApplyRow number (pro s).tapes row.instruction⟩ : ToomFixedBatchState k n hk),row.emitted)=_
+  dsimp only [row,p]
+  cases D : toomFixedProductDone (toomFixedProductOf hk s.phase)
+  · have A (r : ToomAmbientRootState k Lane) : (pro r).tapes=(toomFixedProductAmbient hk cab number r).tapes :=
       fixedBatchProductTapes hk cab number r trial
+    simp only [toomFixedBatchRow,D,Bool.false_eq_true,ite_false]
     rw [A s]
     change (let t := toomFixedProductTick hk H cab number (toomFixedProductAmbient hk cab number s)
       ((⟨.product trial t.1.control t.1.layout,t.1.tapes⟩ : ToomFixedBatchState k n hk),t.2))=_
@@ -3713,7 +3740,9 @@ private theorem fixedBatchProductStep {k n : Nat} {Lane : Type} [DecidableEq Lan
       (toomFixedProductAmbient hk cab number v.1).tapes⟩ : ToomFixedBatchState k n hk),v.2)=_
     rw [← A v.1]
     rfl
-  · simp only [ite_true,Option.isSome_some]
+  · simp only [toomFixedBatchRow,D,ite_true]
+    cases trial <;> rfl
+
 
 private theorem fixedBatchHighStep {k n : Nat} {Lane : Type} [DecidableEq Lane] (hk : 0<k) (H : 1<k)
     {b : Fin 3 ↪ Lane} {count : Lane} {a₁ a₂ : ToomRoleLayout k}
@@ -3731,7 +3760,7 @@ private theorem fixedBatchHighStep {k n : Nat} {Lane : Type} [DecidableEq Lane] 
   all_goals
     change ((⟨.high _,fixedBatchWordRow number _ _⟩ : ToomFixedBatchState k n hk),([] : List Bool))=_
     dsimp only [toomFixedBatchAmbient]
-    rw [fixedBatchReadEncode]
+    rw [fixedBatchScannedEncode]
     change ((⟨.high g.next,fixedBatchWordRow number _ moves⟩ : ToomFixedBatchState k n hk),([] : List Bool))=_
     rw [Row]
     congr 2
@@ -3763,10 +3792,17 @@ theorem toomFixedBatchStep_eq {k n : Nat} {Lane : Type} [DecidableEq Lane] (hk :
     let v := fixedBatchCorrOf s
     let g := fixedBatchCorrStep w.corr count (fun j i => (v.2.1 j i).current) v.1
     have B := fixedBatchCorrectionPhysical w.corr count s
-    change ((⟨.correction _,fixedBatchWordRow number _ _⟩ : ToomFixedBatchState k n hk),_)=_
-    dsimp only [toomFixedBatchAmbient]
-    rw [fixedBatchReadEncode]
-    change ((⟨.correction g.1,fixedBatchWordRow number _ g.2.1⟩ : ToomFixedBatchState k n hk),g.2.2)=_
+    let u : ToomFixedBatchState k n hk := fixedBatchEncode number (.correction v.1) v.2.1 v.2.2.1 v.2.2.2
+    let row := toomFixedBatchRow hk H w number (fun j => (u.tapes j).head) (.correction v.1)
+    have Row : toomFixedApplyRow number u.tapes (fun
+      | .inl (j,i) => reciprocalHighHeadInstruction (g.2.1 j) (fun v' => (v.2.1 j v').current) i
+      | .inr _ => none)=fixedBatchWordRow number u.tapes g.2.1 := by
+      unfold fixedBatchWordRow
+      dsimp only [u]
+      rw [fixedBatchReadEncode]
+    change ((⟨row.control,toomFixedApplyRow number u.tapes row.instruction⟩ : ToomFixedBatchState k n hk),row.emitted)=_
+    dsimp only [row,u,toomFixedBatchRow]
+    rw [fixedBatchScannedEncode,Row]
     rw [fixedBatchWordRow_eq]
     change _ = (let t := (fixedBatchCorrOf (batchCorrectionEgressHeadTick w.corr count s).1,
           (batchCorrectionEgressHeadTick w.corr count s).2)
@@ -3818,7 +3854,7 @@ theorem toomFixedBatchStep_eq {k n : Nat} {Lane : Type} [DecidableEq Lane] (hk :
           all_goals
             change ((⟨.quotient _ s.high s.phase,fixedBatchWordRow number _ _⟩ : ToomFixedBatchState k n hk),([] : List Bool))=_
             dsimp only [toomFixedBatchAmbient]
-            rw [fixedBatchReadEncode,fixedBatchWordRow_eq]
+            rw [fixedBatchScannedEncode,fixedBatchWordRow_eq]
             congr 2
             funext i
             rw [fixedBatchApplyActions]
@@ -3920,5 +3956,229 @@ theorem toomFixedBatchReadFinite {k : Nat} (hk : 0<k) (n : Nat) :
   have : Finite (ToomFixedBatchControl k hk) := Finite.of_injective fixedBatchCode
     (show Function.LeftInverse fixedBatchDecode fixedBatchCode from fun p => by cases p <;> rfl).injective
   infer_instance
+
+/-- A deterministic fixed multitape machine with Boolean tape alphabet
+and blank false. A row is indexed by the finite control and the tuple of
+scanned symbols. It halts, or selects the next finite control together
+with one write and one left/right/stay move per tape. -/
+structure FixedBitMultitape (Q : Type) (n : Nat) where
+  controlFinite : Finite Q
+  transition : Q → (Fin n → Bool) → Option (Q × (Fin n → Bool × Option Turing.Dir))
+
+namespace FixedBitMultitape
+
+abbrev Config (Q : Type) (n : Nat) := Q × (Fin n → Turing.Tape Bool)
+
+theorem finiteTable {Q : Type} {n : Nat} (M : FixedBitMultitape Q n) :
+    (Set.range (fun u : Q × (Fin n → Bool) => (u,M.transition u.1 u.2))).Finite := by
+  have : Finite Q := M.controlFinite
+  exact Set.finite_range _
+
+def step {Q : Type} {n : Nat} (M : FixedBitMultitape Q n) (s : Config Q n) : Option (Config Q n) :=
+  (M.transition s.1 (fun i => (s.2 i).head)).map fun (p,row) =>
+    (p,fun i =>
+      let w := (s.2 i).write (row i).1
+      match (row i).2 with | none => w | some d => w.move d)
+
+/-- Proof convention: after halting, a powered run observes the same
+configuration. These observations are not additional charged steps. -/
+def advance {Q : Type} {n : Nat} (M : FixedBitMultitape Q n) (s : Config Q n) : Config Q n :=
+  (M.step s).getD s
+
+def run {Q : Type} {n : Nat} (M : FixedBitMultitape Q n) :
+    Nat → Config Q n → Config Q n
+  | 0,s => s
+  | m+1,s => M.run m (M.advance s)
+
+/-- Execute at most the allowed number of physical transitions, returning
+the first halt and the exact number of transitions actually performed. -/
+def runToHalt {Q : Type} {n : Nat} (M : FixedBitMultitape Q n) :
+    Nat → Config Q n → Option (Nat × Config Q n)
+  | 0,s => match M.step s with | none => some (0,s) | some _ => none
+  | m+1,s => match M.step s with
+    | none => some (0,s)
+    | some t => (M.runToHalt m t).map fun (i,c) => (i+1,c)
+
+private theorem run_absorb {Q : Type} {n : Nat} (M : FixedBitMultitape Q n)
+    (s : Config Q n) (E : M.step s=none) (m : Nat) : M.run m s=s := by
+  induction m with
+  | zero => rfl
+  | succ m ih => simpa only [run,advance,E,Option.getD_none] using ih
+
+theorem runToHalt_of_run {Q : Type} {n : Nat} (M : FixedBitMultitape Q n)
+    (s : Config Q n) (m : Nat) (E : M.step (M.run m s)=none) :
+    ∃ i ≤ m, M.runToHalt m s=some (i,M.run m s) := by
+  induction m generalizing s with
+  | zero =>
+    change M.step s=none at E
+    exact ⟨0,le_rfl,by rw [runToHalt,E]; rfl⟩
+  | succ m ih =>
+    cases V : M.step s with
+    | none => exact ⟨0,Nat.zero_le _,by rw [run_absorb M s V,runToHalt,V]⟩
+    | some t =>
+      have A : M.run (m+1) s=M.run m t := by simp only [run,advance,V,Option.getD_some]
+      obtain ⟨i,I,J⟩ := ih t (by simpa only [A] using E)
+      refine ⟨i+1,Nat.succ_le_succ I,?_⟩
+      rw [A,runToHalt,V]
+      change (M.runToHalt m t).map (fun c => (c.1+1,c.2))=_
+      rw [J]
+      rfl
+
+/-- The returned index is exact: it counts genuine transitions,
+and no earlier configuration has halted. -/
+theorem runToHalt_spec {Q : Type} {n : Nat} (M : FixedBitMultitape Q n)
+    (s : Config Q n) (m i : Nat) (out : Config Q n)
+    (E : M.runToHalt m s=some (i,out)) :
+    M.run i s=out ∧ M.step out=none ∧ ∀ j < i, M.step (M.run j s)≠none := by
+  induction m generalizing s i out with
+  | zero =>
+    cases V : M.step s with
+    | none =>
+      have A : (0,s)=(i,out) := Option.some.inj (by simpa only [runToHalt,V] using E)
+      cases A
+      exact ⟨rfl,V,fun j J => (Nat.not_lt_zero j J).elim⟩
+    | some t =>
+      simp only [runToHalt,V] at E
+      cases E
+  | succ m ih =>
+    cases V : M.step s with
+    | none =>
+      have A : (0,s)=(i,out) := Option.some.inj (by simpa only [runToHalt,V] using E)
+      cases A
+      exact ⟨rfl,V,fun j J => (Nat.not_lt_zero j J).elim⟩
+    | some t =>
+      cases F : M.runToHalt m t with
+      | none =>
+        simp only [runToHalt,V,F,Option.map_none] at E
+        cases E
+      | some p =>
+        rcases p with ⟨q,c⟩
+        have A : (q+1,c)=(i,out) := Option.some.inj (by simpa only [runToHalt,V,F,Option.map_some] using E)
+        cases A
+        obtain ⟨B,C,D⟩ := ih t q out F
+        refine ⟨by simpa only [run,advance,V,Option.getD_some] using B,C,?_⟩
+        intro j J
+        cases j with
+        | zero =>
+          rw [show M.run 0 s=s from rfl,V]
+          intro Z
+          cases Z
+        | succ j =>
+          simpa only [run,advance,V,Option.getD_some] using D j (Nat.lt_of_succ_lt_succ J)
+
+end FixedBitMultitape
+
+private def toomFixedBatchSettled {k : Nat} {hk : 0<k} : ToomFixedBatchControl k hk → Bool
+  | .correction (.ready _) => true
+  | _ => false
+
+private def toomConventionalAction (head : Bool) :
+    Option (Bool × ContinuationBitMove) → Bool × Option Turing.Dir
+  | none => (head,none)
+  | some (w,.stay) => (w,none)
+  | some (w,.left) => (w,some .left)
+  | some (w,.right) => (w,some .right)
+
+private theorem toomConventionalAction_eq (t : Turing.Tape Bool) (cmd : Option (Bool × ContinuationBitMove)) :
+    let a := toomConventionalAction t.head cmd
+    (match a.2 with | none => t.write a.1 | some d => (t.write a.1).move d)=toomFixedScheduleApply t cmd := by
+  cases cmd with
+  | none => exact Turing.Tape.write_self t
+  | some row => rcases row with ⟨w,d⟩; cases d <;> rfl
+
+/-- Conventional machine for the original mounted batch. Its sole
+transition table is the same verified row selector, using a fixed
+layout, finite addresses and the tuple of scanned symbols. No encoded
+input loading, output copy or two-tape simulation is implicit here. -/
+def toomReciprocalMultitape {k n : Nat} {Lane : Type} [DecidableEq Lane] (hk : 0<k) (H : 1<k)
+    {b : Fin 3 ↪ Lane} {count : Lane} {a₁ a₂ : ToomRoleLayout k}
+    (w : ReciprocalBatchToomCorrectionWires b count a₁ a₂)
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) : FixedBitMultitape (ToomFixedBatchControl k hk) n where
+  controlFinite := @Finite.of_injective _ _ (toomFixedBatchReadFinite hk 0)
+    (fun p => (p,fun _ => false)) (fun _ _ E => congrArg Prod.fst E)
+  transition p heads :=
+    if toomFixedBatchSettled p then none else
+    let row := toomFixedBatchRow hk H w number heads p
+    some (row.control,fun i => toomConventionalAction (heads i) (row.instruction (number i)))
+
+abbrev toomFixedBatchConfig {k n : Nat} {hk : 0<k} (s : ToomFixedBatchState k n hk) :
+    FixedBitMultitape.Config (ToomFixedBatchControl k hk) n := (s.control,s.tapes)
+
+private theorem toomFixedBatchSettled_idle {k n : Nat} {Lane : Type} [DecidableEq Lane] (hk : 0<k) (H : 1<k)
+    {b : Fin 3 ↪ Lane} {count : Lane} {a₁ a₂ : ToomRoleLayout k}
+    (w : ReciprocalBatchToomCorrectionWires b count a₁ a₂) (number : Fin n ≃ ToomFixedScheduleAddr k Lane)
+    (s : ToomFixedBatchState k n hk) (E : toomFixedBatchSettled s.control=true) :
+    toomFixedBatchTick hk H w number s=(s,[]) := by
+  rcases s with ⟨p,t⟩
+  cases p <;> try contradiction
+  case correction p =>
+    cases p <;> try contradiction
+    simp only [toomFixedBatchTick,toomFixedBatchRow,fixedBatchCorrStep,reciprocalHighHeadInstruction]
+    congr 2
+    funext j
+    unfold toomFixedApplyRow
+    cases number j with
+    | inr _ => rfl
+    | inl a => rcases a with ⟨_,_⟩; rfl
+
+theorem toomReciprocalMultitape_advance_eq {k n : Nat} {Lane : Type} [DecidableEq Lane] (hk : 0<k) (H : 1<k)
+    {b : Fin 3 ↪ Lane} {count : Lane} {a₁ a₂ : ToomRoleLayout k}
+    (w : ReciprocalBatchToomCorrectionWires b count a₁ a₂)
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (s : ToomFixedBatchState k n hk) :
+    (toomReciprocalMultitape hk H w number).advance (toomFixedBatchConfig s)=
+      toomFixedBatchConfig (toomFixedBatchTick hk H w number s).1 := by
+  by_cases E : toomFixedBatchSettled s.control=true
+  · rw [toomFixedBatchSettled_idle hk H w number s E]
+    simp only [FixedBitMultitape.advance,FixedBitMultitape.step,toomReciprocalMultitape,E,ite_true,
+      Option.map_none,Option.getD_none]
+  · simp only [FixedBitMultitape.advance,FixedBitMultitape.step,toomReciprocalMultitape,ite_eq_right E,
+      Option.map_some,Option.getD_some]
+    change (_,fun i => _)=_
+    unfold toomFixedBatchTick
+    congr 1
+    funext i
+    exact toomConventionalAction_eq _ _
+
+/-- No extra simulation ticks. The old recorded emission is not used
+as a control field: its actual output pair is present on the same tapes. -/
+theorem toomReciprocalMultitape_run_eq {k n : Nat} {Lane : Type} [DecidableEq Lane] (hk : 0<k) (H : 1<k)
+    {b : Fin 3 ↪ Lane} {count : Lane} {a₁ a₂ : ToomRoleLayout k}
+    (w : ReciprocalBatchToomCorrectionWires b count a₁ a₂)
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (m : Nat) (s : ToomFixedBatchState k n hk) :
+    (toomReciprocalMultitape hk H w number).run m (toomFixedBatchConfig s)=
+      toomFixedBatchConfig (execute (toomFixedBatchTick hk H w number) m s).1 := by
+  induction m generalizing s with
+  | zero => rfl
+  | succ m ih => simp only [FixedBitMultitape.run,toomReciprocalMultitape_advance_eq,execute.eq_2,ih]
+
+theorem toomReciprocalMultitape_halt_iff {k n : Nat} {Lane : Type} [DecidableEq Lane] (hk : 0<k) (H : 1<k)
+    {b : Fin 3 ↪ Lane} {count : Lane} {a₁ a₂ : ToomRoleLayout k}
+    (w : ReciprocalBatchToomCorrectionWires b count a₁ a₂)
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (s : ToomFixedBatchState k n hk) :
+    (toomReciprocalMultitape hk H w number).step (toomFixedBatchConfig s)=none ↔
+      (toomFixedBatchOutput w.corr number s).isSome=true := by
+  have O : (toomFixedBatchOutput w.corr number s).isSome=toomFixedBatchSettled s.control := by
+    rcases s with ⟨p,t⟩
+    cases p <;> try rfl
+    case correction p => cases p <;> rfl
+  rw [O]
+  unfold FixedBitMultitape.step toomReciprocalMultitape
+  change (Option.map _ (if toomFixedBatchSettled s.control then none else some _)=none) ↔ _
+  by_cases E : toomFixedBatchSettled s.control=true
+  · simp only [E,ite_true,Option.map_none]
+  · simp only [E,Bool.false_eq_true,ite_false,Option.map_some,Option.some_ne_none]
+
+/-- The conventional machine transports the whole original mounted
+execution, not merely a new machine with the same numerical answer.
+The layout and count/ruler tapes are part of the original board. -/
+theorem toomReciprocalMultitape_mountedRun {k n : Nat} {Lane : Type} [DecidableEq Lane] (hk : 0<k) (H : 1<k)
+    {b : Fin 3 ↪ Lane} {count : Lane} {a₁ a₂ : ToomRoleLayout k}
+    (w : ReciprocalBatchToomCorrectionWires b count a₁ a₂)
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (m : Nat) (s : ReciprocalBatchToomCorrectionState k Lane) :
+    let t := execute (reciprocalBatchToomCorrectionTick hk H w) m s
+    (toomReciprocalMultitape hk H w number).run m (toomFixedBatchConfig (toomFixedBatchAmbient hk number s))=
+      toomFixedBatchConfig (toomFixedBatchAmbient hk number t.1) := by
+  rw [toomReciprocalMultitape_run_eq,toomFixedBatchExecute_eq]
+
 
 end PrimeFieldTapeLedger.ReducedAddTape

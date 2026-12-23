@@ -349,6 +349,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedDenseRed
 lake build +FactorizationAlgebra.RetainedQuotientObservedLeading
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedQuotientObservedLeading.lean
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedQuotientObservedLeadingF7.olean RetainedQuotientObservedLeadingF7.lean
+lake build +FactorizationAlgebra.RetainedMountedReachedN4F7 +FactorizationAlgebra.RetainedQuotientReachedReceive
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedQuotientReachedReceive.lean
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedQuotientReachedReceiveF7.olean RetainedQuotientReachedReceiveF7.lean
 # Actual same-selected N4 wrap fraction and next-ideal test, checked on F7 in the kernel.
 lake build +FactorizationAlgebra.RetainedDenseN4Refresh
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedDenseN4Refresh.lean

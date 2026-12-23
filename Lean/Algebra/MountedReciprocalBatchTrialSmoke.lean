@@ -1028,4 +1028,31 @@ theorem actual_f7_mounted_fixed_standard_batch :
     rw [toomFixedBatchOutput_ready]
     exact congrArg some (funext fun v => toomStandardWordTape_eq V v)
 
+/-- The genuine mounted F7 board halts in the conventional model,
+not just a controller with a host-provided product. The output is read
+from the same occupied/data pair of the accepting configuration. -/
+theorem actual_f7_mounted_conventional_multitape :
+    let hk : 0<2 := by decide
+    let H : 1<2 := by decide
+    let M := toomReciprocalMultitape hk H correctionToomWires f7FrontNumber
+    let enter := toomFixedBatchAmbient hk f7FrontNumber (.products (.first (.product correctionInitial)))
+    ∃ (m i : Nat) (out : FixedBitMultitape.Config (ToomFixedBatchControl 2 hk) 656),
+      (m:ℝ)≤(reciprocalBatchToomPowerCoefficient 2 : ℝ)*(43:ℝ)^(toomFullAmbientChildExponent 2) ∧
+      i≤m ∧ M.runToHalt m (toomFixedBatchConfig enter)=some (i,out) ∧
+      toomFixedBatchOutput corrWire f7FrontNumber ⟨out.1,out.2⟩=
+        some (fun v => toomStandardBitTape (wordBitMount ⟨[],corrResidues⟩ v)) ∧
+      represented id corrResidues=193 := by
+  intro hk H M enter
+  obtain ⟨m,out,Cap,Run,V,R⟩ := actual_f7_mounted_fixed_standard_batch
+  have Run' : M.run m (toomFixedBatchConfig enter)=toomFixedBatchConfig out := by
+    dsimp only [M,enter]
+    rw [toomReciprocalMultitape_run_eq,Run]
+  have Halt : M.step (toomFixedBatchConfig out)=none :=
+    (toomReciprocalMultitape_halt_iff hk H correctionToomWires f7FrontNumber out).2 (by
+      change (toomFixedBatchOutput corrWire f7FrontNumber out).isSome=true
+      rw [V]
+      rfl)
+  obtain ⟨i,I,J⟩ := M.runToHalt_of_run (toomFixedBatchConfig enter) m (Run'.symm ▸ Halt)
+  exact ⟨m,i,toomFixedBatchConfig out,Cap,I,Run' ▸ J,V,R⟩
+
 end ReciprocalBatchTrialFixture

@@ -113,17 +113,22 @@ variable (frame : (I → K) →ₗ[K] Matrix Ix Ix K)
 
 abbrev Word (JV : Type) (w : I → ℕ) (f : A) := BoundedNormVars (J := JV) w f.natDegree → K
 
-/-- Same normalized kernel and same selected column as the existing
-solver, but retain the original coordinate field word. -/
-def selectedWord (boundedC : R → I → A) (boundedQ : R → JV → K)
-    (boundaryFrame : (I → K) →ₗ[K] Matrix Ix Ix K) : Option (Word JV w F) := by
+/-- Same normalized kernel and selected column, using only the actual
+boundary entries required by the solver. Retain the original field word. -/
+def selectedObservedWord (boundedC : R → I → A) (boundedQ : R → JV → K)
+    (boundary : NormLeadingRow n → I → K) : Option (Word JV w F) := by
   let sz := BoundedNormSize (J := JV) (R := R) (S := NormLeadingRow n) w F.natDegree
   let M : Matrix (Fin sz) (Fin sz) K :=
-    boundedNormMatrix w F boundedC boundedQ (normLeadingEntries boundaryFrame) normLeadingTarget
+    boundedNormMatrix w F boundedC boundedQ boundary normLeadingTarget
   let i : Fin sz := boundedNormColIndex (J := JV) (R := R) (S := NormLeadingRow n) w F
     (.inl (boundedNormU (J := JV) w F))
   exact (solveNormalizedNativeKernel M i).map
     (fun x => boundedNormUnpack (J := JV) (R := R) (S := NormLeadingRow n) w F x)
+
+/-- Compatibility entry point for callers that retain a full leading frame. -/
+def selectedWord (boundedC : R → I → A) (boundedQ : R → JV → K)
+    (boundaryFrame : (I → K) →ₗ[K] Matrix Ix Ix K) : Option (Word JV w F) :=
+  selectedObservedWord (F := F) w boundedC boundedQ (normLeadingEntries boundaryFrame)
 
 omit [Fact (Irreducible (coverKummerPolynomial F (n+1)))]
   [FiniteDimensional (RatFunc K) L] [IsGalois (RatFunc K) L] in
@@ -133,7 +138,7 @@ theorem selectedWord_projection
     (selectedWord (F := F) (n := n) w cFrame qFrame bFrame).map
       (fun x : Word JV w F => (boundedNormT w F x,boundedNormY w F x)) =
       solveBoundedNormRelation w F cFrame qFrame (normLeadingEntries bFrame) normLeadingTarget := by
-  simp only [selectedWord,solveBoundedNormRelation,Option.map_map,Function.comp_def]
+  simp only [selectedWord,selectedObservedWord,solveBoundedNormRelation,Option.map_map,Function.comp_def]
 
 /-- The arithmetic consumes the actual original packed coordinates;
 no polynomial t is made and no independent coefficient vector enters. -/
