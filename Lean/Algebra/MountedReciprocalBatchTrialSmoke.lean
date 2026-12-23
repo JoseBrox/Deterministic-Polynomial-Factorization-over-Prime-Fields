@@ -575,4 +575,25 @@ theorem actual_f7_mounted_toom_correction :
   rw [Word,Q,ite_eq_right (by decide : ¬ quotient.length≤toomRecursiveCutoff 2)] at Phase₂
   exact ⟨firstOut,highOut,inlet,arithmetic,ready,stop,out,F,Phase₁,Phase₂,F.egress.output,by decide,A,V,Source,Count⟩
 
+/-- Lift the true F7 mounted emission itself, not just a numerical
+budget computed independently of the real run. No arithmetic or
+stage is replayed. The mounted packed aperture is 21 bits and
+the single power envelope is evaluated at 43. -/
+theorem actual_f7_mounted_toom_correction_power :
+    let hk : 0<2 := by decide
+    let H : 1<2 := by decide
+    ∃ (n : Nat) (out : FlatAttachedRadixState 2 CorrLane),
+      (n:ℝ)≤(reciprocalBatchToomPowerCoefficient 2 : ℝ)*(43:ℝ)^(toomFullAmbientChildExponent 2) ∧
+      execute (reciprocalBatchToomCorrectionTick hk H correctionToomWires) n
+        (.products (.first (.product correctionInitial)))=(.correction (.ready out),corrResidues) ∧
+      WordBitView (out.bank (corrWire 9)) ⟨[],corrResidues⟩ ∧ represented id corrResidues=193 := by
+  intro hk H
+  obtain ⟨firstOut,highOut,inlet,arithmetic,ready,stop,out,F,_,_,V,C,_,_,_,_⟩ :=
+    actual_f7_mounted_toom_correction
+  have F' : ReciprocalBatchToomCorrectionReceipt hk H correctionToomWires ([36,42,10] : List Nat).length
+      (packFixedBlocks (2*ruler.length) [36,42,10]) mu divisor ruler corrOutWidth raw [] corrResidues
+      correctionInitial firstOut highOut inlet arithmetic ready stop out := F
+  obtain ⟨n,B,Run⟩ := F'.physicalPower
+  exact ⟨n,out,B,Run,V,C⟩
+
 end ReciprocalBatchTrialFixture

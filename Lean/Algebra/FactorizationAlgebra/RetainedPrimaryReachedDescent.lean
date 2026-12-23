@@ -207,5 +207,70 @@ theorem returned_of_finite_orbit (hd : 0 < d) (hell : 2 ≤ ell+1)
   exact returned_of_mapped_dividend T D hs hq D' hq' hd hell hRank
     P hBase hsp hz b hf ht W tp I U hEff hMapped hLive a auxOrbit ha rfl hOrbit
 
+section Canonical
+
+open ReachedWindowNorm (AuxChart)
+
+/-- Geometry is supplied for this particular auxiliary chart, not
+asserted for an arbitrary coefficient extension. No norm or selected
+residue is a field of this receipt. -/
+def AuxiliaryGeometry {w : ℕ} (W : SplitCoverDivisor F Q) (target : DenseMaskRow K w)
+    (A : AuxChart F Q d D.zeta) : Prop := by
+  let _ := A.irreducibleFact
+  let _ := A.coverFiniteDim
+  let _ := A.coverGalois
+  let f := algebraMap K A.E
+  let g := φ (mapWord f target)
+  exact ∃ U : SplitCoverDivisor A.polynomial Q, splitCoverDivisorDegree U = 0 ∧
+    (∀ a : IsDedekindDomain.HeightOneSpectrum (CoverAffineIntegral A.polynomial Q), 0 ≤ U (.inl a)) ∧
+    effectiveAffineIdeal (roundedOrbitExponents U) =
+      (effectiveAffineIdeal (roundedOrbitExponents W)).map
+        (AffineFieldExtension.affineMap f F Q D.zeta (splitInfinity_primitive D) hq hs.squarefree
+          A.data.zeta (splitInfinity_primitive A.data) A.tame hs.map.squarefree) ∧
+    MountedOwnerLive.LiveAt A.data (terminalInfinitySeed A.data) (ell+1-2) U ∧
+    (∀ p : IsDedekindDomain.HeightOneSpectrum (CoverAffineIntegral A.polynomial Q),
+      postNormPrefix A.data U Q (.inl p) =
+        coverAffinePrincipalCoeff A.polynomial Q (coverPolynomial A.polynomial Q g) p)
+
+/-- The chart that can be supplied with geometry is selected once
+from the actual issued normalized target and physical mark. -/
+def issuedAuxChart (b : Finished (Old T) Q u s)
+    (hf : φ (mapWord (scalar T) b.cover) = F)
+    (ht : F.IsRoot (scalar T b.selected))
+    (W : SplitCoverDivisor F Q) (tp : Fin m → K) (I : Issued T D hs hq b W tp) :
+    AuxChart F Q d D.zeta :=
+  AuxChart.choose (exists_issued_aux T D hs hq b hf ht W tp I)
+
+set_option maxHeartbeats 1500000 in
+/-- Supply geometry on the exact chart chosen by the normalized
+auxiliary proof. The same norm word is passed to the existing descent;
+no new auxiliary field, word, norm equation, or Hasse read is an
+input. Mapped finite support and its live receipt remain hypotheses. -/
+theorem returned_of_canonical_aux (hd : 0 < d) (hell : 2 ≤ ell+1)
+    (hRank : Module.finrank (ZMod p) K₀ = orderOf ((p : ℕ) : ZMod Q))
+    (P : (ZMod p)[X]) (hBase : P.map (algebraMap (ZMod p) K) = F) (hsp : P.Splits)
+    (b : Finished (Old T) Q u s) (hf : φ (mapWord (scalar T) b.cover) = F)
+    (ht : F.IsRoot (scalar T b.selected))
+    (W : SplitCoverDivisor F Q) (tp : Fin m → K) (I : Issued T D hs hq b W tp)
+    (hGeom : AuxiliaryGeometry T D hs hq W I.target (issuedAuxChart T D hs hq b hf ht W tp I)) :
+    ∃ (R : Returned T D hs hq b W tp), R.toIssued = I := by
+  classical
+  let A := issuedAuxChart T D hs hq b hf ht W tp I
+  let _ : FiniteDimensional K A.E := A.finiteDim
+  let _ : Finite A.E := Module.finite_of_finite (R := K)
+  let _ : Algebra (ZMod p) A.E := ZMod.algebraOfModule p A.E
+  let _ : IsScalarTower (ZMod p) K A.E := ZMod.instIsScalarTower p K A.E
+  let _ := A.irreducibleFact
+  let _ := A.coverFiniteDim
+  let _ := A.coverGalois
+  have hn : A.HasNorm I.out.ready.selected I.target b.r :=
+    AuxChart.choose_hasNorm (exists_issued_aux T D hs hq b hf ht W tp I)
+  obtain ⟨_,a,_,ha,_,_,_,_,_⟩ := hn
+  obtain ⟨U,hDeg,hEff,hMap,hLive,hFinite⟩ := hGeom
+  exact returned_of_finite_orbit (E := A.E) T D hs hq A.data A.tame hd hell hRank
+    P hBase hsp A.deckScalar.symm b hf ht W tp I U hDeg hEff hMap hLive a ha hFinite
+
+end Canonical
+
 end
 end PrimeFieldFactorization.RiemannRoch.PrimaryReachedDescent

@@ -156,29 +156,93 @@ variable {K : Type} [Field K] [DecidableEq K] {F : K[X]} {n d s u : ℕ}
 variable [Fact (Nat.Prime (n+1))]
 local notation "Q" => (n+1)
 
+/-- The exact norm and its marked normalization over this field.
+The norm word and the local unit are not independent witnesses. -/
+def MarkedAuxNorm (F : K[X]) (q : ℕ) [NeZero q]
+    [Fact (Irreducible (coverKummerPolynomial F q))]
+    (t : K) (G : RatFunc K) (r : ℕ) : Prop :=
+  ∃ (ht : F.IsRoot t) (a : (CoverFunctionField F q)ˣ)
+      (v : (BranchRing F q t (branchRootProof F q t ht))ˣ),
+    let v₀ := branchFieldMap F q t (branchRootProof F q t ht) v
+    let N := branchNormUnitPart F G (r : ℤ)
+    Algebra.norm (RatFunc K) (a : CoverFunctionField F q) = G ∧
+    (a : CoverFunctionField F q) = v₀ * (coverBranchCoordinate (F := F) (q := q))^(r : ℤ) ∧
+    Algebra.norm (RatFunc K) v₀ = N ∧
+    N.denom.eval t ≠ 0 ∧ N.num.eval t / N.denom.eval t = 1 ∧
+    localResidue (branchEval F q t (branchRootProof F q t ht)) (v : BranchRing F q t _) ^ q = 1
+
 /-- A proof-only finite extension with the canonical Hensel series
 and the image of the original deck scalar. The norm and the local
 factorization refer to the same word and the same mapped mark. -/
 def NormalizedAux (F : K[X]) (q d : ℕ) [NeZero q] (ζ t : K) (target : DenseMaskRow K u) (r : ℕ) : Prop :=
-    ∃ (E' : IntermediateField K (AlgebraicClosure K)), FiniteDimensional K E' ∧
-      let e := algebraMap K E'
-      let F' := F.map e
-      let target' := mapWord e target
-      let T := algebraMap E'[X] (RatFunc E') (φ target')
-      ∃ (hI : Irreducible (coverKummerPolynomial F' q)),
-        let _ : Fact (Irreducible (coverKummerPolynomial F' q)) := ⟨hI⟩
-        ∃ (D : SplitKummerInfinityData F' q d) (htE : F'.IsRoot (e t)),
-          D.zeta = e ζ ∧ D.S = normalizedHensel q (fun k => F'.reverse.coeff k) ∧
-          ∃ (a : (CoverFunctionField F' q)ˣ)
-            (v : (BranchRing F' q (e t) (branchRootProof F' q (e t) htE))ˣ),
-            let v₀ := branchFieldMap F' q (e t) (branchRootProof F' q (e t) htE) v
-            let N := branchNormUnitPart F' T (r : ℤ)
-            Algebra.norm (RatFunc E') (a : CoverFunctionField F' q) = T ∧
-            (a : CoverFunctionField F' q) = v₀ * (coverBranchCoordinate (F := F') (q := q))^(r : ℤ) ∧
-            Algebra.norm (RatFunc E') v₀ = N ∧
-            N.denom.eval (e t) ≠ 0 ∧ N.num.eval (e t) / N.denom.eval (e t) = 1 ∧
-            localResidue (branchEval F' q (e t) (branchRootProof F' q (e t) htE))
-              (v : BranchRing F' q (e t) _) ^ q = 1
+  ∃ (E' : IntermediateField K (AlgebraicClosure K)), FiniteDimensional K E' ∧
+    let e := algebraMap K E'
+    let F' := F.map e
+    ∃ (hI : Irreducible (coverKummerPolynomial F' q)),
+      let _ : Fact (Irreducible (coverKummerPolynomial F' q)) := ⟨hI⟩
+      ∃ (D : SplitKummerInfinityData F' q d),
+        D.zeta = e ζ ∧ D.S = normalizedHensel q (fun k => F'.reverse.coeff k) ∧
+        MarkedAuxNorm F' q (e t) (algebraMap E'[X] (RatFunc E') (φ (mapWord e target))) r
+
+/-- Only the chart is selected from the auxiliary existence proof.
+Geometry can be indexed by it without choosing a new norm word. -/
+structure AuxChart (F : K[X]) (q d : ℕ) (ζ : K) where
+  E : IntermediateField K (AlgebraicClosure K)
+  finiteDim : FiniteDimensional K E
+  irreducible : Irreducible (coverKummerPolynomial (F.map (algebraMap K E)) q)
+  data : SplitKummerInfinityData (F.map (algebraMap K E)) q d
+  deckScalar : data.zeta = algebraMap K E ζ
+  hensel : data.S = normalizedHensel q (fun k => (F.map (algebraMap K E)).reverse.coeff k)
+
+namespace AuxChart
+
+variable {q : ℕ} [NeZero q] {ζ : K}
+variable (A : AuxChart F q d ζ)
+
+abbrev polynomial : A.E[X] := F.map (algebraMap K A.E)
+
+abbrev irreducibleFact : Fact (Irreducible (coverKummerPolynomial A.polynomial q)) := ⟨A.irreducible⟩
+
+omit [DecidableEq K] in
+theorem tame : (q : A.E) ≠ 0 := (splitInfinity_primitive A.data).neZero'.out
+
+abbrev coverFiniteDim : let _ := A.irreducibleFact
+    FiniteDimensional (RatFunc A.E) (CoverFunctionField A.polynomial q) :=
+  let _ := A.irreducibleFact
+  (AdjoinRoot.powerBasis A.irreducible.ne_zero).finite
+
+omit [DecidableEq K] in
+theorem coverGalois : let _ := A.irreducibleFact
+    IsGalois (RatFunc A.E) (CoverFunctionField A.polynomial q) :=
+  let _ := A.irreducibleFact
+  (coverKummer_galois_degree A.polynomial (NeZero.ne q) A.irreducible A.data.zeta
+    (splitInfinity_primitive A.data)).1
+
+def HasNorm (t : K) (target : DenseMaskRow K u) (r : ℕ) : Prop :=
+  let _ := A.irreducibleFact
+  let e := algebraMap K A.E
+  MarkedAuxNorm A.polynomial q (e t)
+    (algebraMap A.E[X] (RatFunc A.E) (φ (mapWord e target))) r
+
+omit [DecidableEq K] in
+theorem exists_chart {t : K} {target : DenseMaskRow K u} {r : ℕ}
+    (h : NormalizedAux F q d ζ t target r) :
+    ∃ A : AuxChart F q d ζ, A.HasNorm t target r := by
+  obtain ⟨E',hfin,hI,D,hζ,hS,hNorm⟩ := h
+  exact ⟨⟨E',hfin,hI,D,hζ,hS⟩,hNorm⟩
+
+/-- Proof-only selection of one chart belonging to the very same
+existence proof. No field construction or root search is executed. -/
+def choose {t : K} {target : DenseMaskRow K u} {r : ℕ}
+    (h : NormalizedAux F q d ζ t target r) : AuxChart F q d ζ :=
+  (exists_chart h).choose
+
+omit [DecidableEq K] in
+theorem choose_hasNorm {t : K} {target : DenseMaskRow K u} {r : ℕ}
+    (h : NormalizedAux F q d ζ t target r) : (choose h).HasNorm t target r :=
+  (exists_chart h).choose_spec
+
+end AuxChart
 
 omit [DecidableEq K] in
 /-- The literal normalized target has a genuine auxiliary norm without
@@ -224,7 +288,7 @@ theorem exists_normalized_formula (hm : F.Monic) (hs : F.Separable) (hdeg : F.na
         coverBranchCoordinate (F := F') (q := Q) := by
     rw [coverMarkFieldMap_on_chart,coverChartMap_y]
     rfl
-  exact ⟨E',hfin,hI,D,htE,rfl,rfl,a,v,hnE,by simpa only [hY] using hv,hvN,hReg.1,hReg.2,hvr⟩
+  exact ⟨E',hfin,hI,D,rfl,rfl,htE,a,v,hnE,by simpa only [hY] using hv,hvN,hReg.1,hReg.2,hvr⟩
 
 /-- Over some finite coefficient extension, the literal issued
 polynomial has a genuine norm witness, whose own selected unit is
@@ -255,7 +319,7 @@ theorem exists_normalized_aux (hm : F.Monic) (hs : F.Separable) (hdeg : F.natDeg
             N.denom.eval (e t) ≠ 0 ∧ N.num.eval (e t) / N.denom.eval (e t) = 1 ∧
             localResidue (branchEval F' Q (e t) (branchRootProof F' Q (e t) htE))
               (v : BranchRing F' Q (e t) _) ^ Q = 1 := by
-  obtain ⟨E',hfin,hI,D,htE,hζE,_,a,v,hn,hv,hvN,hdom,hreg,hres⟩ :=
+  obtain ⟨E',hfin,hI,D,hζE,_,htE,a,v,hn,hv,hvN,hdom,hreg,hres⟩ :=
     exists_normalized_formula hm hs hdeg ho ζ hζ t ht target r j hj
       (read_formula f g target hf t r k j hk hj hOrbit hRead)
   exact ⟨E',hfin,hI,D,htE,hζE,a,v,hn,hv,hvN,hdom,hreg,hres⟩

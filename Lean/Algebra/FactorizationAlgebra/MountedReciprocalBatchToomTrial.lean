@@ -429,6 +429,8 @@ structure ReciprocalBatchToomProductsReceipt {k : Nat} {Lane : Type} [DecidableE
       (toomFullAmbientRootPhysicalBudget k q.length divisor.length)
   physical : ChargedSegment (reciprocalBatchToomProductsTick hk H w) (.first (.product start)) (.trial (.product out)) []
     (reciprocalBatchToomProductsBudget k xs.length ys.length m ruler.length (m*ruler.length) divisor.length)
+  firstFit : ys.length≤xs.length
+  trialFit : divisor.length≤m*ruler.length
   other : ∀ j, (∀ i, j≠w.first.ambient.wire i) → (∀ i, j≠w.trial.ambient.wire i) →
     j≠count → (∀ i, j≠b i) → out.bank j=start.bank j
 
@@ -499,7 +501,7 @@ theorem mountedReciprocalBatchToomProducts {k : Nat} {Lane : Type} [DecidableEq 
       (reciprocalBatchToomProductsBudget k xs.length ys.length m ruler.length (m*ruler.length) divisor.length) := by
     rw [QLength] at Tail
     simpa only [reciprocalBatchToomProductsBudget,List.nil_append] using Head.join Tail
-  exact ⟨firstOut,highOut,trialIn,out,F,T,Whole,fun j A B N C => (T.other j B).trans (F.other j A N C)⟩
+  exact ⟨firstOut,highOut,trialIn,out,F,T,Whole,Fit,TrialFit,fun j A B N C => (T.other j B).trans (F.other j A N C)⟩
 
 /-- Original raw/trial/ruler/divisor pairs and the independently
 parked correction rails. The spent high-pass count is re-used. -/
@@ -603,6 +605,8 @@ structure ReciprocalBatchToomCorrectionReceipt {k : Nat} {Lane : Type} [Decidabl
     (.correction (.ready out)) bits
     (reciprocalBatchToomCorrectionBudget k wideIn.length recip.length m ruler.length div.length
       past.length bits.length)
+  correctionWidth : ow.length+1≤ruler.length
+  emittedWidth : bits.length=m*ow.length
   other : ∀ j, j≠count → (∀ i, j≠w.corr i) → out.bank j=arithmetic.bank j
 
 set_option maxHeartbeats 2200000 in
@@ -690,9 +694,135 @@ theorem mountedReciprocalBatchToomCorrection {k : Nat} {Lane : Type} [DecidableE
       (.correction (.ready out)) bits ((m+3)+(m*(16*ruler.length+26)+1)+past.length+bits.length+4) := by
     obtain ⟨l,B,L⟩ := Egress
     exact ⟨l,B,by rw [batchToomCorrectionLift,L]⟩
-  refine ⟨ready,stop,out,T,C,L,E,?_,?_⟩
+  refine ⟨ready,stop,out,T,C,L,E,?_,Small,?_,?_⟩
   · simpa only [reciprocalBatchToomCorrectionBudget,List.nil_append] using Head.join Tail
+  · simp only [packFixedBlocksLength,List.length_map,Nat.mul_comm]
   · intro j A B
     exact (E.other j (B 9)).trans ((L.other j A B).trans (C.other j A))
+
+/-- Below the two measured root calls, all charge is linear in the
+packed slot width and in the already parked output prefix. The
+count width is at most the packed width whenever slots are positive. -/
+theorem reciprocalBatchToomCorrectionBudget_le (k X Y m w p pre bits : Nat)
+    (Width : 1≤w) (Bits : bits≤m*w) :
+    reciprocalBatchToomCorrectionBudget k X Y m w p pre bits ≤
+      toomFullAmbientRootPhysicalBudget k X Y+toomFullAmbientRootPhysicalBudget k (m*w) p+
+        (60*(m*w)+pre+16) := by
+  have Count : m≤m*w := by
+    simpa only [Nat.mul_one] using Nat.mul_le_mul_left m Width
+  have H₆ : m*(6*w)=6*(m*w) := by ac_rfl
+  have H₁₆ : m*(16*w)=16*(m*w) := by ac_rfl
+  simp only [reciprocalBatchToomCorrectionBudget,reciprocalBatchToomProductsBudget,Nat.mul_add,H₆,H₁₆]
+  omega
+
+private theorem toomAmbientBatchExponent_ge_one {k : Nat} (K : 2≤k) :
+    1≤toomFullAmbientChildExponent k := by
+  have Kn : 1<k := by omega
+  have Kr : (1:ℝ)<(k:ℝ) := by exact_mod_cast Kn
+  have Jn : k≤toomPointCount k := by unfold toomPointCount; omega
+  have Jr : (k:ℝ)≤(toomPointCount k:ℝ) := by exact_mod_cast Jn
+  have Positive := Real.log_pos Kr
+  have Log := (Real.log_le_log_iff (by linarith : 0<(k:ℝ)) (by linarith : 0<(toomPointCount k:ℝ))).2 Jr
+  unfold toomFullAmbientChildExponent
+  rw [le_div_iff₀ Positive,one_mul]
+  exact Log
+
+/-- Uniform in the batch length and slot width; only the fixed Toom
+arity enters this prefactor. -/
+def reciprocalBatchToomPowerCoefficient (k : Nat) : Nat :=
+  2*((toomFullAmbientChildBodyBaseCap k+toomFullAmbientChildLevelCharge k)*toomPointCount k)+
+    (8*toomRecursiveCutoff k+62)
+
+set_option maxHeartbeats 1300000 in
+/-- Fixed-arity power envelope for the mounted controller's actual
+charge. Its first occupied left width is twice the packed slot
+width, its second exactly one packed width; right-operand fits
+come from the authenticated calls. The prefix is charged once in
+the final physical output rewind. This is not a two-tape tariff. -/
+theorem reciprocalBatchToomCorrectionBudget_rpow {k m w Y p pre bits : Nat}
+    (K : 2≤k) (Width : 1≤w) (First : Y≤2*(m*w)) (Second : p≤m*w) (Bits : bits≤m*w) :
+    (reciprocalBatchToomCorrectionBudget k (2*(m*w)) Y m w p pre bits : ℝ) ≤
+      (reciprocalBatchToomPowerCoefficient k : ℝ)*
+        (2*(m*w)+pre+1 : ℕ)^(toomFullAmbientChildExponent k) := by
+  let N := m*w
+  let W := 2*N+pre+1
+  let e := toomFullAmbientChildExponent k
+  let c : ℝ := ((toomFullAmbientChildBodyBaseCap k+toomFullAmbientChildLevelCharge k : ℕ) : ℝ)*
+    (toomPointCount k : ℝ)
+  let t := toomRecursiveCutoff k
+  have E : 1≤e := toomAmbientBatchExponent_ge_one K
+  have Wn : 1≤W := by dsimp only [W]; omega
+  have Wr : (1:ℝ)≤(W:ℝ) := by exact_mod_cast Wn
+  have Lift (x : Nat) (Fit : x≤2*N) :
+      ((max 1 (x-t) : ℕ) : ℝ)^e≤(W : ℝ)^e := by
+    have H : max 1 (x-t)≤W := max_le Wn (by dsimp only [W]; omega)
+    exact Real.rpow_le_rpow (by positivity) (by exact_mod_cast H) (by linarith)
+  have C : 0≤c := by dsimp only [c]; positivity
+  have Root₁ : (toomFullAmbientRootPhysicalBudget k (2*N) Y : ℝ)≤
+      c*(W : ℝ)^e+((4*t+8 : ℕ) : ℝ) :=
+    (toomFullAmbientRootPhysicalBudget_rpow K First).trans
+      (add_le_add (mul_le_mul_of_nonneg_left (Lift (2*N) le_rfl) C) (le_refl _))
+  have Root₂ : (toomFullAmbientRootPhysicalBudget k N p : ℝ)≤
+      c*(W : ℝ)^e+((4*t+8 : ℕ) : ℝ) :=
+    (toomFullAmbientRootPhysicalBudget_rpow K Second).trans
+      (add_le_add (mul_le_mul_of_nonneg_left (Lift N (by omega)) C) (le_refl _))
+  have LowNat : 60*N+pre+16≤30*W+16 := by dsimp only [W]; omega
+  have PiecesNat := reciprocalBatchToomCorrectionBudget_le k (2*N) Y m w p pre bits Width Bits
+  have Pieces : (reciprocalBatchToomCorrectionBudget k (2*N) Y m w p pre bits : ℝ) ≤
+      (toomFullAmbientRootPhysicalBudget k (2*N) Y : ℝ)+(toomFullAmbientRootPhysicalBudget k N p : ℝ)+
+        (30*(W:ℝ)+16) := by
+    have A : reciprocalBatchToomCorrectionBudget k (2*N) Y m w p pre bits ≤
+        toomFullAmbientRootPhysicalBudget k (2*N) Y+toomFullAmbientRootPhysicalBudget k N p+(30*W+16) :=
+      PiecesNat.trans (Nat.add_le_add_left LowNat _)
+    exact_mod_cast A
+  have Pow : (W:ℝ)≤(W : ℝ)^e := by
+    simpa only [Real.rpow_one] using Real.rpow_le_rpow_of_exponent_le Wr E
+  have One : (1:ℝ)≤(W : ℝ)^e := Wr.trans Pow
+  have A : 30*(W:ℝ)≤(30:ℝ)*(W : ℝ)^e := mul_le_mul_of_nonneg_left Pow (by norm_num)
+  have B : 8*(t:ℝ)+32≤(8*(t:ℝ)+32)*(W : ℝ)^e := by
+    simpa only [mul_one] using mul_le_mul_of_nonneg_left One (by positivity : 0≤8*(t:ℝ)+32)
+  change _ ≤ (reciprocalBatchToomPowerCoefficient k : ℝ)*(W : ℝ)^e
+  have Bound : (reciprocalBatchToomCorrectionBudget k (2*N) Y m w p pre bits : ℝ) ≤
+      (2*c+8*(t:ℝ)+62)*(W : ℝ)^e := by
+    push_cast at Root₁ Root₂
+    linarith only [Pieces,Root₁,Root₂,A,B]
+  convert Bound using 1
+  rw [reciprocalBatchToomPowerCoefficient]
+  dsimp only [c,t]
+  push_cast
+  ring
+
+/-- The power bound applies to the very same emitted charged
+execution. The mounted input gives the literal first packed width
+and count; neither raw-stream trailing padding nor preserved
+trial tail is scanned by the correction beyond those slots. -/
+theorem ReciprocalBatchToomCorrectionReceipt.physicalPower
+    {k : Nat} {Lane : Type} [DecidableEq Lane] {hk : 0<k} {H : 1<k}
+    {b : Fin 3 ↪ Lane} {count : Lane} {a₁ a₂ : ToomRoleLayout k}
+    {w : ReciprocalBatchToomCorrectionWires b count a₁ a₂} {xs : List Nat}
+    {recip div ruler ow raw past bits : List Bool}
+    {start firstOut : ToomAmbientRootState k Lane} {highOut : ReciprocalHighSlotBoard k Lane}
+    {trialIn arithmetic : ToomAmbientRootState k Lane} {ready stop out : FlatAttachedRadixState k Lane}
+    (F : ReciprocalBatchToomCorrectionReceipt hk H w xs.length (packFixedBlocks (2*ruler.length) xs)
+      recip div ruler ow raw past bits start firstOut highOut trialIn arithmetic ready stop out) :
+    ∃ n : Nat, (n:ℝ) ≤ (reciprocalBatchToomPowerCoefficient k : ℝ)*
+        (2*(xs.length*ruler.length)+past.length+1 : ℕ)^(toomFullAmbientChildExponent k) ∧
+      execute (reciprocalBatchToomCorrectionTick hk H w) n (.products (.first (.product start)))=
+        (.correction (.ready out),bits) := by
+  have Width : (packFixedBlocks (2*ruler.length) xs).length=2*(xs.length*ruler.length) := by
+    rw [packFixedBlocksLength]
+    ac_rfl
+  have First := F.products.firstFit
+  rw [Width] at First
+  have Narrow := F.correctionWidth
+  have Bits : bits.length≤xs.length*ruler.length := by
+    rw [F.emittedWidth]
+    exact Nat.mul_le_mul_left _ (by omega)
+  obtain ⟨n,N,Run⟩ := F.physical
+  rw [Width] at N
+  have N' : (n:ℝ) ≤ (reciprocalBatchToomCorrectionBudget k (2*(xs.length*ruler.length)) recip.length
+      xs.length ruler.length div.length past.length bits.length : ℝ) := by exact_mod_cast N
+  refine ⟨n,N'.trans ?_,Run⟩
+  exact reciprocalBatchToomCorrectionBudget_rpow (by omega) (by omega) First F.products.trialFit Bits
 
 end PrimeFieldTapeLedger.ReducedAddTape
