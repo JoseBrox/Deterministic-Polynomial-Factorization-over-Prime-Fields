@@ -1,3 +1,4 @@
+import RetainedReachedWindowNormF7
 import RetainedScheduledFirstSealF7
 import RetainedScheduledFirstOwnersF7
 import FactorizationAlgebra.RetainedIssuedSignedOrbitF7
@@ -9095,3 +9096,17 @@ end
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomAmbientRoutedIssue
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomAmbientRoutedNonleafBilateral
 #print axioms ToomAmbientRootEntryFixture.actual_ambient_59_by_7_routed_nonleaf_sibling
+
+#print axioms PrimeFieldFactorization.RiemannRoch.ReachedWindowNorm.mapped_read_regular
+#print axioms PrimeFieldFactorization.RiemannRoch.ReachedWindowNorm.target_ne_zero
+#print axioms PrimeFieldFactorization.RiemannRoch.ReachedWindowNorm.normalized_unit
+#print axioms PrimeFieldFactorization.RiemannRoch.ReachedWindowNorm.exists_normalized_aux
+#print axioms PrimeFieldFactorization.RiemannRoch.ReachedWindowNorm.lift_separable
+#print axioms PrimeFieldFactorization.RiemannRoch.ReachedWindowNorm.descend_received
+#print axioms PrimeFieldFactorization.RiemannRoch.ReachedWindowNormF7.coverRow
+#print axioms PrimeFieldFactorization.RiemannRoch.ReachedWindowNormF7.markedRow
+#print axioms PrimeFieldFactorization.RiemannRoch.ReachedWindowNormF7.cover_row_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.ReachedWindowNormF7.marked_row_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.ReachedWindowNormF7.literal_shape
+#print axioms PrimeFieldFactorization.RiemannRoch.ReachedWindowNormF7.literal_read
+#print axioms PrimeFieldFactorization.RiemannRoch.ReachedWindowNormF7.multiplicity_two_auxiliary

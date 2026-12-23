@@ -422,3 +422,4 @@ public import FactorizationAlgebra.RetainedScheduledFirstWindow
 public import FactorizationAlgebra.RetainedIssuedSignedOrbit
 public import FactorizationAlgebra.RetainedScheduledFirstOwners
 public import FactorizationAlgebra.RetainedScheduledFirstSeal
+public import FactorizationAlgebra.RetainedReachedWindowNorm
