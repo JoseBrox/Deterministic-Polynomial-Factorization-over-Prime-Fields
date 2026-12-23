@@ -29,8 +29,14 @@ An additional unit-head lemma bounds the final extent by the maximum
 of the preloaded extent and simulator time plus one. The F7 proof
 keeps the original source and simulation witnesses; the separate
 nine-tick control actually emits two defaults after a lone stored
-true tag. Physical boot and a unified ordinary-input two-total-tape
-machine are still separate, as is the factoring tariff.
+true tag. The separate `CSLibReciprocalBoot.lean` checks the
+first physical boot stage: the original escaped source is scanned
+once, A is cleared except for its exact folded centre, B receives
+tagged mirrored tokens and a literal fence, and both heads return
+once. The exact charge is `3*L+3` (546 for the original 181-bit F7
+source), starting with B blank. Balanced zone allocation/fill,
+explicit-level admission to the simulator, and a composed ordinary
+two-tape machine are still unproved, as is the factoring tariff.
 
 ## Independent check
 
@@ -57,10 +63,14 @@ lean -DwarningAsError=true -o CSLibReciprocalAdapter.olean CSLibReciprocalAdapte
 lean -DwarningAsError=true -o CSLibReciprocalAdapterF7.olean CSLibReciprocalAdapterF7.lean
 lean -DwarningAsError=true -o CSLibReciprocalDrain.olean CSLibReciprocalDrain.lean
 lean -DwarningAsError=true -o CSLibReciprocalDrainF7.olean CSLibReciprocalDrainF7.lean
+lean -DwarningAsError=true -o CSLibReciprocalBoot.olean CSLibReciprocalBoot.lean
+lean -DwarningAsError=true -o CSLibReciprocalBootF7.olean CSLibReciprocalBootF7.lean
 lean -DwarningAsError=true ScopedAudit.lean
 leanchecker CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Correct
 leanchecker CSLibReciprocalAdapter
 leanchecker CSLibReciprocalAdapterF7
 leanchecker CSLibReciprocalDrain
 leanchecker CSLibReciprocalDrainF7
+leanchecker CSLibReciprocalBoot
+leanchecker CSLibReciprocalBootF7
 ```
