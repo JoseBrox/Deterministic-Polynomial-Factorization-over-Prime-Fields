@@ -1,5 +1,6 @@
 import FactorizationAlgebra.MountedToomAmbientRootEntry
 import FactorizationAlgebra.MountedReciprocalBatchToomTrial
+import FactorizationAlgebra.MountedToomFixedSchedule
 
 open PrimeFieldTapeLedger PrimeFieldTapeLedger.ReducedAddTape
 
@@ -2154,5 +2155,68 @@ theorem actual_ambient_59_by_7_exit_to_child_heads :
   exact ⟨ready,chooser,issued,c,Gate,rfl,rfl,rfl,Input,Combined,Port,Branch,L₀,L₁,L₂,Save,Call.depthView,
     fun j => (Keep (.inl j) (fun _ E => by cases E)).trans
       ((B.other (.inl j) (fun _ E => by cases E)).trans (Caller j))⟩
+
+private def arityThreeStandardNumber : Fin 1102 ≃ ToomFixedScheduleAddr 3 Lane :=
+  let ord : Lane ≃ Fin (2+(3+toomRoleLoanCount 3)) :=
+    (Equiv.sumCongr (Equiv.refl (Fin 2)) (finSumFinEquiv (m:=3) (n:=toomRoleLoanCount 3))).trans finSumFinEquiv
+  toomFixedScheduleNumber (k:=3) ord
+
+/-- Same real width-59/7 arity-three first child, now with every
+original scheduler instruction applied to 1102 statically numbered
+standard bit tapes. At cutoff the right input has an occupied zero,
+the output is genuinely blank, and the original frame and depth
+are still the ones reached by the mounted child call. -/
+theorem actual_ambient_59_by_7_fixed_standard_schedule :
+    let hk : 0<3 := by decide
+    let i := flatOperandFirstPoint hk
+    ∃ ready out c m,
+      ToomAmbientFirstChild hk wires ready out x y 20 c ∧
+      m ≤ flatRoutedChildPhysicalBudget ready.layout i (toomAmbientChildPorts ready.layout x y 20)+3 ∧
+      let start : FlatResumeDispatch 3 := .resume (.choose (flatRoutedChildCount i)
+        ⟨ready.layout,(toomAmbientRootRead wires ready).bank,ready.stack,ready.depth⟩)
+      let finish := toomFixedScheduleDispatch wires arityThreeStandardNumber ready.bank (.cutoff c.out)
+      execute (toomFixedScheduleTick wires arityThreeStandardNumber) m
+        (toomFixedScheduleDispatch wires arityThreeStandardNumber ready.bank start)=(finish,[]) ∧
+      finish.control=.cutoff c.out.layout (.issued false) ∧
+      (finish.tapes (arityThreeStandardNumber.symm (.inl (wires.wire (c.out.layout (.inl 1)),false)))).head=true ∧
+      (finish.tapes (arityThreeStandardNumber.symm (.inl (wires.wire (c.out.layout (.inl 1)),true)))).head=false ∧
+      (finish.tapes (arityThreeStandardNumber.symm (.inl (wires.wire (c.out.layout (.inl 2)),false)))).head=false ∧
+      (∀ j v, finish.tapes (arityThreeStandardNumber.symm (.inl (.inl j,v)))=
+        toomStandardBitTape ((seed x y).bank (.inl j) v)) ∧
+      ContinuationBitView (toomContinuationCodec 3) c.out.stack
+        (toomRoleImage a i (toomAmbientChildPorts a x y 20) []) ∧
+      ContinuationBitView toomDepthBitCodec c.out.depth [()] := by
+  intro hk i
+  obtain ⟨ready,out,c,C,Branch,_,_,RY,Blank,Stack,Depth,_,_,Other⟩ :=
+    actual_ambient_59_by_7_first_child
+  let start : FlatResumeDispatch 3 := .resume (.choose (flatRoutedChildCount i)
+    ⟨ready.layout,(toomAmbientRootRead wires ready).bank,ready.stack,ready.depth⟩)
+  obtain ⟨m,Cap,Run⟩ := flatResumeDispatchChooseLive C.owned C.call
+  change execute flatResumeDispatchTick m start=(.cutoff c.out,[]) at Run
+  rw [← flatResumePortExecute_eq] at Run
+  let finish := toomFixedScheduleDispatch wires arityThreeStandardNumber ready.bank (.cutoff c.out)
+  have Full := toomFixedScheduleExecute_eq wires arityThreeStandardNumber ready.bank m start
+  rw [Run] at Full
+  have P (j : Fin 3) : (toomAmbientRootRead wires out).bank (c.out.layout (.inl j))=
+        c.out.bank (c.out.layout (.inl j)) :=
+    congrArg (fun q : FlatCutoffBitState 3 (toomRecursiveCutoff 3) => q.bank (c.out.layout (.inl j))) C.board
+  have R : WordBitView (c.out.bank (c.out.layout (.inl 1))) ⟨[],canonicalBits 38 18⟩ :=
+    P 1 ▸ RY
+  have B : WordBitView (c.out.bank (c.out.layout (.inl 2))) ⟨[],[]⟩ :=
+    P 2 ▸ Blank
+  have Head (j : Fin 3) (v : Bool) :
+      (finish.tapes (arityThreeStandardNumber.symm (.inl (wires.wire (c.out.layout (.inl j)),v)))).head=
+        (c.out.bank (c.out.layout (.inl j)) v).current := by
+    exact congrFun (toomFixedScheduleReadEncode wires arityThreeStandardNumber ready.bank
+      (.cutoff c.out.layout c.out.phase) ⟨c.out.bank,c.out.stack,c.out.depth⟩) (.inl (c.out.layout (.inl j),v))
+  have C₁ := (Head 1 false).trans (R.current false)
+  have C₂ := (Head 1 true).trans (R.current true)
+  have C₃ := (Head 2 false).trans (B.current false)
+  have U (j : Fin 2) : ready.bank (.inl j)=(seed x y).bank (.inl j) :=
+    (C.other (.inl j) (fun _ E => by cases E)).symm.trans (Other j)
+  refine ⟨ready,out,c,m,C,Cap,Full,congrArg (FlatResumeControl.cutoff c.out.layout) Branch,
+    C₁,C₂,C₃,?_,Stack,Depth⟩
+  intro j v
+  rw [toomFixedScheduleDispatch,toomFixedScheduleParkedTape _ _ _ _ _ _ _ (by rfl),U]
 
 end ToomAmbientRootEntryFixture

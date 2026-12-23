@@ -1,3 +1,4 @@
+import FactorizationAlgebra.MountedToomFixedSchedule
 import RetainedPrimaryPlateauHistoryF19
 import RetainedPrimaryOwnerHistoryF19
 import RetainedIssuedLocalNormF19
@@ -9678,3 +9679,14 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPlateauHistoryF19.nextChart
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPlateauHistoryF19.nextIrred
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPlateauHistoryF19.first_issued_keeps_live
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomStandardBitInstruction_eq
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomFixedScheduleTapeCount
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomFixedScheduleNumber
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomFixedScheduleReadFinite
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomFixedScheduleParkedTape
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomFixedScheduleTick_eq
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomFixedScheduleAmbientTick_eq
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomFixedScheduleProductPhases
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomFixedScheduleExecute_eq
+#print axioms ToomAmbientRootEntryFixture.actual_ambient_59_by_7_fixed_standard_schedule
