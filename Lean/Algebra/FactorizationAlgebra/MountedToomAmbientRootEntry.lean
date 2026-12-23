@@ -4928,4 +4928,173 @@ theorem mountedToomFullAmbientBaseRoot {k : Nat} {Lane : Type} (hk : 0<k) (H : 1
   · rw [show out.depth=d from congrArg ToomAmbientRootState.depth Exact]
     exact D
 
+/-- Uniform body cost of a physical base child. The caller's actual
+push and pop are still billed separately. -/
+def toomFullAmbientChildBodyBaseCap (k : Nat) : Nat :=
+  let T := toomRecursiveCutoff k
+  flatBaseMixedPhysicalBudget T T+3
+
+/-- Potential for the paid linear local work across a bucket.
+The extra k absorbs the width immediately below the next bucket. -/
+def toomFullAmbientChildLevelCharge (k : Nat) : Nat :=
+  toomFullAmbientChildLinearCoeff k*(toomRecursiveCutoff k+k)
+
+private theorem toomFullAmbientChildBodyBase {k N : Nat} (Small : N≤toomRecursiveCutoff k) :
+    toomFullAmbientChildBodyBudget k N≤toomFullAmbientChildBodyBaseCap k := by
+  let T := toomRecursiveCutoff k
+  have H : N≤T := Small
+  rw [toomFullAmbientChildBodyBudget,dite_eq_right (fun L => (Nat.not_lt_of_ge Small) L.2)]
+  have Row : flatBaseMixedRowBudget (N+N) N≤flatBaseMixedRowBudget (T+T) T := by
+    unfold flatBaseMixedRowBudget
+    omega
+  have Rows := Nat.mul_le_mul H Row
+  have Wipe : flatBaseMixedWipeCap (N+N)≤flatBaseMixedWipeCap (T+T) := by
+    unfold flatBaseMixedWipeCap
+    exact max_le_max (by omega) (by omega)
+  change flatBaseMixedPhysicalBudget N N+3≤flatBaseMixedPhysicalBudget T T+3
+  unfold flatBaseMixedPhysicalBudget flatBaseMixedSeedBudget
+  dsimp only
+  omega
+
+/-- The actual physical body has a geometric bucket bound, with
+exactly one branch per point. The extra potential pays the linear
+local work without a logarithmic loss. This does not count the
+outgoing caller frame as if it were a child-width word. -/
+theorem toomFullAmbientChildBodyBudget_bucket {k : Nat} (K : 2≤k) (height N : Nat)
+    (Fits : N-toomRecursiveCutoff k < k^height) :
+    toomFullAmbientChildBodyBudget k N+toomFullAmbientChildLevelCharge k*k^height ≤
+      (toomFullAmbientChildBodyBaseCap k+toomFullAmbientChildLevelCharge k)*(toomPointCount k)^height := by
+  let T := toomRecursiveCutoff k
+  let b := toomPointCount k
+  let C := toomFullAmbientChildBodyBaseCap k
+  let L := toomFullAmbientChildLevelCharge k
+  let A := toomFullAmbientChildLinearCoeff k
+  have BK : k+1≤b := by unfold b toomPointCount; omega
+  have KB : k≤b := by omega
+  have LK : L=A*(T+k) := rfl
+  change toomFullAmbientChildBodyBudget k N+L*k^height ≤ (C+L)*b^height
+  change N-T < k^height at Fits
+  have Base (h n : Nat) (Small : n≤T) :
+      toomFullAmbientChildBodyBudget k n+L*k^h≤(C+L)*b^h := by
+    have BA : toomFullAmbientChildBodyBudget k n≤C := toomFullAmbientChildBodyBase Small
+    have B : 1≤b^h := Nat.one_le_pow _ _ (by omega)
+    rw [Nat.add_mul]
+    exact Nat.add_le_add (BA.trans (by simpa only [Nat.mul_one] using Nat.mul_le_mul_left C B))
+      (Nat.mul_le_mul_left L (Nat.pow_le_pow_left KB h))
+  induction height generalizing N with
+  | zero =>
+    rw [pow_zero] at Fits
+    exact Base 0 N (by omega)
+  | succ h ih =>
+    by_cases Small : N≤T
+    · exact Base (h+1) N Small
+    have Wide : T<N := Nat.lt_of_not_ge Small
+    let w := toomRecursiveLimbWidth k N
+    let q := toomPointWidth w k
+    obtain ⟨_,Shrink⟩ := toomFullAmbientChildPhysicalBudget_nonleaf (cap:=0) K Wide
+    have Shr : k*(q-T)≤N-T := Shrink
+    have Q : q-T < k^h := by
+      by_contra! R
+      have F := (Nat.mul_le_mul_left k R).trans Shr
+      rw [← pow_succ'] at F
+      omega
+    have Child := ih q Q
+    have F := Fits
+    rw [pow_succ'] at F
+    have P : 1≤k^h := Nat.one_le_pow _ _ (by omega)
+    have Bound : N+1≤(T+k)*k^h := by
+      have U := Nat.mul_le_mul_left T P
+      rw [Nat.mul_one] at U
+      rw [Nat.add_mul]
+      omega
+    have Local : toomFullAmbientChildBodyBudget k N≤b*toomFullAmbientChildBodyBudget k q+L*k^h := by
+      have R := toomFullAmbientChildBodyBudget_linear K Wide
+      change toomFullAmbientChildBodyBudget k N≤b*toomFullAmbientChildBodyBudget k q+A*(N+1) at R
+      apply R.trans
+      apply Nat.add_le_add_left
+      rw [LK,Nat.mul_assoc]
+      exact Nat.mul_le_mul_left A Bound
+    have Pay : L*k^h+L*k^(h+1)≤b*(L*k^h) := by
+      rw [pow_succ]
+      calc
+        L*k^h+L*(k^h*k)=(k+1)*(L*k^h) := by ring
+        _≤_ := Nat.mul_le_mul_right _ BK
+    calc
+      toomFullAmbientChildBodyBudget k N+L*k^(h+1)≤
+          b*toomFullAmbientChildBodyBudget k q+(L*k^h+L*k^(h+1)) := by omega
+      _≤b*toomFullAmbientChildBodyBudget k q+b*(L*k^h) := Nat.add_le_add_left Pay _
+      _=b*(toomFullAmbientChildBodyBudget k q+L*k^h) := by ring
+      _≤b*((C+L)*b^h) := Nat.mul_le_mul_left _ Child
+      _=(C+L)*b^(h+1) := by rw [pow_succ]; ring
+
+/-- Choose the same strict power bucket of occupied excess width,
+now for the actual physical body budget rather than the separate
+reference-machine budget. Bucket height is proof bookkeeping. -/
+theorem toomFullAmbientChildBodyBudget_geometric {k : Nat} (K : 2≤k) (N : Nat) :
+    toomFullAmbientChildBodyBudget k N≤
+      (toomFullAmbientChildBodyBaseCap k+toomFullAmbientChildLevelCharge k)*
+        (toomPointCount k)^(toomFlatBucketHeight k N) :=
+  (Nat.le_add_right ..).trans
+    (toomFullAmbientChildBodyBudget_bucket K _ N (toomFlatBucketHeight_spec K N).1)
+
+/-- The exponent is determined by the actual point count 2k-1,
+not by the prior doubled reference recurrence. -/
+noncomputable def toomFullAmbientChildExponent (k : Nat) : ℝ :=
+  Real.log (toomPointCount k : ℝ)/Real.log (k : ℝ)
+
+private theorem toomFullAmbientChildPointCountGt {k : Nat} (K : 2≤k) : 1<toomPointCount k := by
+  unfold toomPointCount
+  omega
+
+theorem toomFullAmbientChildExponent_pos {k : Nat} (K : 2≤k) : 0<toomFullAmbientChildExponent k :=
+  div_pos (Real.log_pos (by exact_mod_cast toomFullAmbientChildPointCountGt K)) (Real.log_pos (by exact_mod_cast K))
+
+private theorem toomFullAmbientChildArityRpow {k : Nat} (K : 2≤k) :
+    (k : ℝ)^(toomFullAmbientChildExponent k)=(toomPointCount k : ℝ) := by
+  have K₁ : 1<(k : ℝ) := by exact_mod_cast (show 1<k by omega)
+  have BP : 0<(toomPointCount k : ℝ) := by exact_mod_cast Nat.zero_lt_of_lt (toomFullAmbientChildPointCountGt K)
+  rw [Real.rpow_def_of_pos (by linarith),toomFullAmbientChildExponent]
+  have E : Real.log (k : ℝ)*(Real.log (toomPointCount k : ℝ)/Real.log (k : ℝ))=
+      Real.log (toomPointCount k : ℝ) := by field_simp [(Real.log_pos K₁).ne']
+  rw [E,Real.exp_log BP]
+
+/-- At fixed arity, the actual child body admits its exact
+log-point-count/log-arity power bound with no extra log factor.
+The constants and the exponent depend on k. -/
+theorem toomFullAmbientChildBodyBudget_rpow {k : Nat} (K : 2≤k) (N : Nat) :
+    (toomFullAmbientChildBodyBudget k N : ℝ) ≤
+      ((toomFullAmbientChildBodyBaseCap k+toomFullAmbientChildLevelCharge k : ℕ) : ℝ)*(toomPointCount k : ℝ)*
+        (max 1 (N-toomRecursiveCutoff k) : ℕ)^(toomFullAmbientChildExponent k) := by
+  let h := toomFlatBucketHeight k N
+  let e := toomFullAmbientChildExponent k
+  let D := max 1 (N-toomRecursiveCutoff k)
+  let C := toomFullAmbientChildBodyBaseCap k+toomFullAmbientChildLevelCharge k
+  let b := toomPointCount k
+  have F : (toomFullAmbientChildBodyBudget k N : ℝ)≤(C : ℝ)*(b : ℝ)^h := by
+    exact_mod_cast toomFullAmbientChildBodyBudget_geometric K N
+  have U : (k : ℝ)^h≤(k : ℝ)*(D : ℝ) := by
+    exact_mod_cast (toomFlatBucketHeight_spec K N).2
+  have K₀ : 0≤(k : ℝ) := by positivity
+  have E : ((k : ℝ)^h)^e=(b : ℝ)^h := by
+    rw [← Real.rpow_natCast (k : ℝ) h,← Real.rpow_mul K₀,mul_comm (h : ℝ),Real.rpow_mul K₀,
+      toomFullAmbientChildArityRpow K,Real.rpow_natCast]
+  have V := Real.rpow_le_rpow (by positivity : 0≤(k : ℝ)^h) U (toomFullAmbientChildExponent_pos K).le
+  rw [E,Real.mul_rpow K₀ (by positivity),toomFullAmbientChildArityRpow K] at V
+  change _ ≤ (C : ℝ)*(b : ℝ)*(D : ℝ)^e
+  calc
+    (toomFullAmbientChildBodyBudget k N : ℝ)≤(C : ℝ)*(b : ℝ)^h := F
+    _≤(C : ℝ)*((b : ℝ)*(D : ℝ)^e) := mul_le_mul_of_nonneg_left V (by positivity)
+    _=_ := by ring
+
+/-- The full routed child has the same power body bound plus the
+actual outer caller's independently bounded live-frame charge. -/
+theorem toomFullAmbientChildPhysicalBudget_rpow {k : Nat} (K : 2≤k) (N parentCap : Nat) :
+    (toomFullAmbientChildPhysicalBudget k N parentCap : ℝ)≤
+      (toomFullAmbientChildFrameBudget k N parentCap : ℝ)+
+        ((toomFullAmbientChildBodyBaseCap k+toomFullAmbientChildLevelCharge k : ℕ) : ℝ)*(toomPointCount k : ℝ)*
+        (max 1 (N-toomRecursiveCutoff k) : ℕ)^(toomFullAmbientChildExponent k) := by
+  unfold toomFullAmbientChildPhysicalBudget
+  rw [Nat.cast_add]
+  exact add_le_add (le_refl _) (toomFullAmbientChildBodyBudget_rpow K N)
+
 end PrimeFieldTapeLedger.ReducedAddTape

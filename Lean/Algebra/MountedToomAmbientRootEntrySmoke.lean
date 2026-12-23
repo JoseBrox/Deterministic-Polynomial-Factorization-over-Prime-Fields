@@ -1967,4 +1967,40 @@ theorem actual_ambient_short_base_product :
   exact ⟨out,T,rfl,T.port,V ▸ T.product,T.left,T.right,
     fun j => T.other (.inl j) (fun _ A => by cases A)⟩
 
+set_option maxHeartbeats 1000000 in
+/-- Use the same actual width-38 child and parent footprint 200.
+The bounded physical execution and its geometric estimate are
+about one run, not a second run with a different tick counter. -/
+theorem actual_ambient_59_by_7_geometric_recursive_child_step :
+    let hk : 0<3 := by decide
+    let H : 1<3 := by decide
+    let i₀ := flatOperandFirstPoint hk
+    let i₁ : Fin (toomPointCount 3) := ⟨1,by decide⟩
+    ∃ (rootReady start out : ToomAmbientRootState 3 Lane)
+      (parent : ToomBaseSixParentBoard 3) (physical refTicks : Nat),
+      let a := rootReady.layout
+      let p := flatBasePrefixUpdate a (toomAmbientChildPorts a x y 20) i₀
+      ToomFullAmbientChildStep hk H wires () [] a [] p i₁ start out parent physical refTicks ∧
+      physical+3*toomFullAmbientChildLevelCharge 3≤
+        toomFullAmbientChildFrameBudget 3 38 200+
+          5*(toomFullAmbientChildBodyBaseCap 3+toomFullAmbientChildLevelCharge 3) ∧
+      (nextStackSite i₁).val=2 ∧
+      WordBitView (out.bank (wires.wire (flatBasePrefixSlot a i₀ 2))) ⟨[],canonicalBits 76 54⟩ ∧
+      WordBitView (out.bank (wires.wire (flatBasePrefixSlot a i₁ 2))) ⟨[],canonicalBits 76 162⟩ ∧
+      (∀ j, out.bank (.inl j)=(seed x y).bank (.inl j)) := by
+  intro hk H i₀ i₁
+  obtain ⟨rootReady,start,out,parent,P,R,V,Bound,J,X,Y,_,_,Other⟩ :=
+    actual_ambient_59_by_7_bounded_recursive_child_step
+  have B := toomFullAmbientChildBodyBudget_bucket (by decide : 2≤3) 1 38
+    (by decide : 38-toomRecursiveCutoff 3<3^1)
+  simp only [pow_one] at B
+  change toomFullAmbientChildBodyBudget 3 38+toomFullAmbientChildLevelCharge 3*3≤
+    (toomFullAmbientChildBodyBaseCap 3+toomFullAmbientChildLevelCharge 3)*5 at B
+  unfold toomFullAmbientChildPhysicalBudget at Bound
+  refine ⟨rootReady,start,out,parent,P,R,V,?_,J,X,Y,Other⟩
+  have M := Nat.add_le_add_left B (toomFullAmbientChildFrameBudget 3 38 200)
+  rw [Nat.mul_comm (toomFullAmbientChildLevelCharge 3) 3,
+    Nat.mul_comm (toomFullAmbientChildBodyBaseCap 3+toomFullAmbientChildLevelCharge 3) 5] at M
+  omega
+
 end ToomAmbientRootEntryFixture
