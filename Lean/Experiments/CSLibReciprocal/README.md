@@ -66,9 +66,21 @@ boot on those same tapes. It runs the original simulator rows thereafter,
 with no clock change. The F7 proof uses those exact eight reached zones:
 546 mirror ticks, at most 9774 more boot ticks, one admission tick, and
 the stated imported simulator bound up to the live ready observation
-of the original 19-bit answer. This does not compose all phases into one
-ordinary input-to-output two-tape machine, physically drain that answer
-from this router, or certify the outer factoring tariff.
+of the original 19-bit answer. `CSLibReciprocalTwoTape.lean` puts all
+five phases into one fixed finite head-row controller on A and B. It
+runs from an ordinary packed word on A with B blank to the first halt
+with a rewound ordinary serialized word on B, using a fixed enlarged
+alphabet and no external stream actions. It uses the original drain
+enter tick as the simulator-to-drain handoff, rather than charging two
+separate ticks. For input length `L` the exact staged clock is
+`(3*L+3+1)+(b+(1+T))+U+1` for repeated boot `b≤54*L`, admitted
+original simulator time `T`, and drain time `U`. The bound on `U`
+charges both the actual initial extent and the possible subsequent head
+travel as `max (zs J) (T+1)+outputLength+5`. The checked F7 instance
+runs continuously from the same 181-bit source to its literal 19-bit
+answer at the first halt. This is the reciprocal subroutine on
+authenticated prepacked input, not a proof of the preparation of
+those fields or the outer factoring tariff.
 
 ## Independent check
 
@@ -118,6 +130,8 @@ lean -DwarningAsError=true -o CSLibReciprocalBootLoop.olean CSLibReciprocalBootL
 lean -DwarningAsError=true -o CSLibReciprocalBootLoopF7.olean CSLibReciprocalBootLoopF7.lean
 lean -DwarningAsError=true -o CSLibReciprocalAdmission.olean CSLibReciprocalAdmission.lean
 lean -DwarningAsError=true -o CSLibReciprocalAdmissionF7.olean CSLibReciprocalAdmissionF7.lean
+lean -DwarningAsError=true -o CSLibReciprocalTwoTape.olean CSLibReciprocalTwoTape.lean
+lean -DwarningAsError=true -o CSLibReciprocalTwoTapeF7.olean CSLibReciprocalTwoTapeF7.lean
 lean -DwarningAsError=true ScopedAudit.lean
 leanchecker CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Correct
 leanchecker CSLibReciprocalAdapter
@@ -134,4 +148,6 @@ leanchecker CSLibReciprocalBootLoop
 leanchecker CSLibReciprocalBootLoopF7
 leanchecker CSLibReciprocalAdmission
 leanchecker CSLibReciprocalAdmissionF7
+leanchecker CSLibReciprocalTwoTape
+leanchecker CSLibReciprocalTwoTapeF7
 ```
