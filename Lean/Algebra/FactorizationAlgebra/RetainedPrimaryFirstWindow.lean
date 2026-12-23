@@ -22,6 +22,39 @@ structure Input (p n d : ℕ) [Fact p.Prime] (K₀ : Type) [Field K₀] [Finite 
   omega : K₀
   omega_order : IsPrimitiveRoot omega ((n+1) ^ (Nat.card K₀ - 1).factorization (n+1))
 
+/-- A proof-side full primary-order radicand exists in the actual finite
+base. This uses cyclicity and the order formula for powers of a unit;
+it is not a procedure for finding the radicand. -/
+theorem exists_full_primary (K : Type*) [Field K] [Finite K] {q : ℕ} (hq : q.Prime) :
+    ∃ ω : K, IsPrimitiveRoot ω (q ^ (Nat.card K - 1).factorization q) := by
+  obtain ⟨g,hg⟩ := IsCyclic.exists_generator (α := Kˣ)
+  let d := q ^ (Nat.card K - 1).factorization q
+  have H : orderOf g = Nat.card K - 1 :=
+    (orderOf_eq_card_of_forall_mem_zpowers hg).trans (Nat.card_units K)
+  have h₀ : orderOf g ≠ 0 := by
+    rw [H]
+    exact Nat.sub_ne_zero_of_lt Finite.one_lt_card
+  have h₁ : d ∣ orderOf g := by
+    rw [H]
+    exact (hq.pow_dvd_iff_le_factorization (Nat.sub_ne_zero_of_lt Finite.one_lt_card)).mpr le_rfl
+  have S : IsPrimitiveRoot (g ^ (orderOf g / d)) d :=
+    IsPrimitiveRoot.iff_orderOf.mpr (orderOf_pow_orderOf_div h₀ h₁)
+  exact ⟨↑(g ^ (orderOf g / d)), IsPrimitiveRoot.coe_units_iff.mpr S⟩
+
+/-- The first-window structure can be built from the unchanged original
+base data. In particular its deck root is the original one, not a root
+recovered from the independently chosen binomial radicand. -/
+noncomputable def Input.ofOriginal {p n d : ℕ} [Fact p.Prime] [Fact (Nat.Prime (n+1))]
+    {K₀ : Type} [Field K₀] [Finite K₀] [Algebra (ZMod p) K₀]
+    (O : ScheduledFirstWindow.Original p n d K₀) : Input p n d K₀ :=
+  let H := exists_full_primary K₀ (Fact.out : (n+1).Prime)
+  ⟨O,H.choose,H.choose_spec⟩
+
+@[simp] theorem Input.ofOriginal_original {p n d : ℕ} [Fact p.Prime] [Fact (Nat.Prime (n+1))]
+    {K₀ : Type} [Field K₀] [Finite K₀] [Algebra (ZMod p) K₀]
+    (O : ScheduledFirstWindow.Original p n d K₀) : (Input.ofOriginal O).original=O := rfl
+
+
 variable {p n d : ℕ} [Fact p.Prime] [Fact (Nat.Prime (n+1))]
 variable {K₀ : Type} [Field K₀] [Finite K₀] [Algebra (ZMod p) K₀]
 variable (A : Input p n d K₀)

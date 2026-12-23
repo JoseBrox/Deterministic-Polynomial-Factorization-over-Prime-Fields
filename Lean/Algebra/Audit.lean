@@ -10332,3 +10332,6 @@ end
 
 #print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerPreflight.anchored_observed_early
 #print axioms PrimeFieldFactorization.RiemannRoch.MountedOwnerLive.live_of_each
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstWindow.exists_full_primary
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstWindow.Input.ofOriginal
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstWindow.Input.ofOriginal_original
