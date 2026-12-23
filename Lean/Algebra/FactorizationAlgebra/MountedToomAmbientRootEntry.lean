@@ -2292,6 +2292,8 @@ private def toomRootReturnControllerLocalTick {k : Nat} (hk : 0<k) (s : ToomRoot
   | .child (.readback _ .interpolate) =>
     let t := flatPortRootBackendTick (.entered ⟨.interpolate,toomBackendBoard s⟩)
     (toomBackendSplit t.1,t.2)
+  | .egress (.probe (.popped ())) =>
+    (rootPopState s.layout s.depth ⟨.main (.popChoose (Fin.last _)),s.bank,s.stack⟩,[])
   | .egress p =>
     let t := flatPortRootBackendTick (toomBackendInstall (toomBackendBoard s) p)
     (toomBackendSplit t.1,t.2)
@@ -2305,7 +2307,22 @@ def toomAmbientReturnControllerTick {k : Nat} {Lane : Type} (hk : 0<k)
     ToomAmbientRootState k Lane × List Bool :=
   toomAmbientContinue (toomRootReturnControllerLocalTick hk) b s
 
-private theorem toomBackendSplitTick {k : Nat} (hk : 0<k) (s : FlatPortRootBackend k) :
+private def toomBackendPopped : FlatPortRootBackend k → Bool
+  | .probe (.popped _) _ => true
+  | _ => false
+
+private theorem toomBackendPoppedIdle {k : Nat} {s : FlatPortRootBackend k} (H : toomBackendPopped s=true) :
+    flatPortRootBackendTick s=(s,[]) := by
+  cases s with
+  | probe p s =>
+    cases p <;> try contradiction
+    rename_i u
+    cases u
+    rfl
+  | _ => contradiction
+
+private theorem toomBackendSplitTick {k : Nat} (hk : 0<k) (s : FlatPortRootBackend k)
+    (H : toomBackendPopped s=false) :
     toomRootReturnControllerLocalTick hk (toomBackendSplit s) =
       let t := flatPortRootBackendTick s
       (toomBackendSplit t.1,t.2) := by
@@ -2316,15 +2333,44 @@ private theorem toomBackendSplitTick {k : Nat} (hk : 0<k) (s : FlatPortRootBacke
     | interpolate v => cases v <;> rfl
     | _ => rfl
   | reclaim s => cases s <;> rfl
+  | probe p _ => cases p <;> first | contradiction | rfl
   | _ => rfl
 
-private theorem toomBackendSplitExecute {k : Nat} (hk : 0<k) (n : Nat) (s : FlatPortRootBackend k) :
-    execute (toomRootReturnControllerLocalTick hk) n (toomBackendSplit s) =
-      let t := execute flatPortRootBackendTick n s
-      (toomBackendSplit t.1,t.2) := by
+/-- Until an actual popped marker, the ambient phases are a change
+of wire coordinates only. The original stopped backend cannot be
+simulated by padding after a live pop has reached its handoff. -/
+private theorem toomBackendSplitExecute {k : Nat} (hk : 0<k) (n : Nat) (s t : FlatPortRootBackend k)
+    (Run : execute flatPortRootBackendTick n s=(t,[])) (End : toomBackendPopped t=false) :
+    execute (toomRootReturnControllerLocalTick hk) n (toomBackendSplit s)=(toomBackendSplit t,[]) := by
   induction n generalizing s with
-  | zero => rfl
-  | succ n ih => simp only [execute.eq_2,toomBackendSplitTick,ih]
+  | zero =>
+    have E : s=t := congrArg Prod.fst Run
+    subst t
+    rfl
+  | succ n ih =>
+    cases B : toomBackendPopped s with
+    | true =>
+      have I := toomBackendPoppedIdle B
+      have E (m : Nat) : execute flatPortRootBackendTick m s=(s,[]) := by
+        induction m with
+        | zero => rfl
+        | succ m ih => simp only [execute.eq_2,I,ih,List.nil_append]
+      rw [E] at Run
+      cases Run
+      rw [End] at B
+      contradiction
+    | false =>
+      let u := flatPortRootBackendTick s
+      have O := congrArg Prod.snd Run
+      change u.2++(execute flatPortRootBackendTick n u.1).2=[] at O
+      obtain ⟨Q₀,Q₁⟩ := List.append_eq_nil_iff.mp O
+      have H := congrArg Prod.fst Run
+      change (execute flatPortRootBackendTick n u.1).1=t at H
+      have U : execute flatPortRootBackendTick n u.1=(t,[]) := Prod.ext H Q₁
+      rw [execute.eq_2,toomBackendSplitTick hk s B]
+      change ((execute (toomRootReturnControllerLocalTick hk) n (toomBackendSplit u.1)).1,
+        u.2++(execute (toomRootReturnControllerLocalTick hk) n (toomBackendSplit u.1)).2)=_
+      simp only [Q₀,ih u.1 U,List.nil_append]
 
 /-- A literal board already in the dispatcher's interpolation phase. -/
 structure ToomAmbientReadbackEntry {k : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
@@ -2408,12 +2454,243 @@ theorem mountedToomAmbientBackendPrefix {B : Type} {k : Nat} {Lane : Type} {hk :
   have Run' : ChargedSegment (toomRootReturnControllerLocalTick hk) (toomAmbientRootRead b start)
       (toomBackendSplit (.probe .probe done)) []
       (flatPortBackendPrefixBudget k w width (bit::tail).length ruler.length (flatActiveReclaimCap a p ruler)) :=
-    ⟨n,Cap,by rw [Start,toomBackendSplitExecute,Run]⟩
+    ⟨n,Cap,by rw [Start]; exact toomBackendSplitExecute hk n _ _ Run rfl⟩
   obtain ⟨out,Phys,Exact,Other⟩ := toomAmbientContinueTransport (toomRootReturnControllerLocalTick hk) b Run'
   have Form : (⟨out.layout,(toomAmbientRootRead b out).bank,out.stack,out.depth⟩ : ToomBaseSixParentBoard k)=done :=
     congrArg toomBackendBoard Exact
   exact ⟨out,seek,first,bit,tail,norm,done,R,Phys,congrArg ToomAmbientRootState.phase Exact,Form,
     (congrArg ToomBaseSixParentBoard.stack Form).trans (R.stackEq.trans (congrArg ToomBaseSixParentBoard.stack E.board).symm),
     (congrArg ToomBaseSixParentBoard.depth Form).trans (R.depthEq.trans (congrArg ToomBaseSixParentBoard.depth E.board).symm),Other⟩
+
+/-- Original terminal port of the ambient arithmetic and loan-clear pass. -/
+structure ToomAmbientReturnProbe {k : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (s : ToomAmbientRootState k Lane) (p : ToomBaseSixParentBoard k) : Prop where
+  phase : s.phase=.egress (.probe .probe)
+  board : (⟨s.layout,(toomAmbientRootRead b s).bank,s.stack,s.depth⟩ : ToomBaseSixParentBoard k)=p
+
+theorem ToomAmbientBackendPrefix.probe {B : Type} {k : Nat} {Lane : Type} {hk : 0<k}
+    {b : ToomAmbientWires k Lane} {bank : B} {marks : List Unit} {a : ToomRoleLayout k}
+    {p : ToomPhysicalPorts k} {z : ToomRoleStack k} {w width : Nat} {ruler : List Bool}
+    {start out : ToomAmbientRootState k Lane} {s seek first : ToomBaseSixParentBoard k}
+    {bit : Bool} {tail : List Bool} {norm : FlatMountedNormalizeState k} {done : ToomBaseSixParentBoard k}
+    (B : ToomAmbientBackendPrefix hk b bank marks a p z w width ruler start out s seek first bit tail norm done) :
+    ToomAmbientReturnProbe b out done := ⟨B.phase,B.board⟩
+
+private theorem toomAmbientReturnProbeRead {k : Nat} {Lane : Type} {b : ToomAmbientWires k Lane}
+    {s : ToomAmbientRootState k Lane} {p : ToomBaseSixParentBoard k} (H : ToomAmbientReturnProbe b s p) :
+    toomAmbientRootRead b s=toomBackendSplit (.probe .probe p) := by
+  change (⟨s.phase,s.layout,(toomAmbientRootRead b s).bank,s.stack,s.depth⟩ : ToomRootEntryLocal k)=
+    toomBackendState (.egress (.probe .probe)) p
+  rw [H.phase]
+  exact congrArg (toomBackendState (.egress (.probe .probe))) H.board
+
+private theorem rootReturnProbeTwo {k : Nat} (hk : 0<k) (s : ToomBaseSixParentBoard k)
+    (d : Unit → ContinuationBitTape) (p : ContinuationBitPhase Unit)
+    (E : execute (continuationBitTick toomDepthBitCodec (fun _ => true)) 2 ⟨.probe,s.depth⟩=(⟨p,d⟩,[])) :
+    execute (toomRootReturnControllerLocalTick hk) 2 (toomBackendSplit (.probe .probe s))=
+      (toomBackendSplit (.probe p {s with depth:=d}),[]) := by
+  let v (t : ContinuationBitState Unit Unit) :=
+    toomBackendSplit (FlatPortRootBackend.probe t.phase {s with depth:=t.tracks})
+  have A : (continuationBitTick toomDepthBitCodec (fun _ => true) ⟨.probe,s.depth⟩).1.phase=.inspect := rfl
+  have P₁ : toomRootReturnControllerLocalTick hk (v ⟨.probe,s.depth⟩)=
+    (v (continuationBitTick toomDepthBitCodec (fun _ => true) ⟨.probe,s.depth⟩).1,[]) := rfl
+  have P₂ (t : ContinuationBitState Unit Unit) (G : t.phase=.inspect) :
+      toomRootReturnControllerLocalTick hk (v t)=
+        (v (continuationBitTick toomDepthBitCodec (fun _ => true) t).1,[]) := by
+    rcases t with ⟨phase,d⟩
+    change phase=.inspect at G
+    subst phase
+    rfl
+  have R := congrArg (fun t : ContinuationBitState Unit Unit × List Bool => (v t.1,t.2)) E
+  change execute (toomRootReturnControllerLocalTick hk) 2 (v ⟨.probe,s.depth⟩)=(v ⟨p,d⟩,[])
+  have T (u : ContinuationBitState Unit Unit) :
+      (continuationBitTick toomDepthBitCodec (fun _ => true) u).2=[] := rfl
+  simpa only [execute.eq_2,execute.eq_1,List.nil_append,P₁,P₂ _ A,T] using R
+
+private def rootReturnExtra (s : ToomRootEntryLocal k) : Bool :=
+  match s.phase with
+  | .egress _ | .child (.readback _ .interpolate) => true
+  | _ => false
+
+private theorem rootReturnExtraStep {k : Nat} (hk : 0<k) (s : ToomRootEntryLocal k)
+    (H : rootReturnExtra s=true) : rootReturnExtra (rootBaseReturnLocalTick hk s).1=true := by
+  rcases s with ⟨p,a,r,z,d⟩
+  cases p <;> try contradiction
+  case egress => rfl
+  case child p =>
+    cases p <;> try contradiction
+    case readback a p =>
+      cases p <;> try contradiction
+      rfl
+
+private theorem rootReturnBaseStep {k : Nat} (hk : 0<k) (s : ToomRootEntryLocal k)
+    (H : rootReturnExtra s=false) : toomRootReturnControllerLocalTick hk s=rootBaseReturnLocalTick hk s := by
+  unfold toomRootReturnControllerLocalTick
+  split <;> first | rfl | simp_all [rootReturnExtra]
+
+private theorem rootReturnBaseExecute {k : Nat} (hk : 0<k) (n : Nat) (s t : ToomRootEntryLocal k)
+    (E : execute (rootBaseReturnLocalTick hk) n s=(t,[])) (End : rootReturnExtra t=false) :
+    execute (toomRootReturnControllerLocalTick hk) n s=(t,[]) := by
+  induction n generalizing s with
+  | zero => exact E
+  | succ n ih =>
+    have Prev (m : Nat) (u : ToomRootEntryLocal k) (U : rootReturnExtra u=true) :
+        rootReturnExtra (execute (rootBaseReturnLocalTick hk) m u).1=true := by
+      induction m generalizing u with
+      | zero => exact U
+      | succ m ih => exact ih _ (rootReturnExtraStep hk u U)
+    have Non : rootReturnExtra s=false := by
+      cases S : rootReturnExtra s with
+      | false => rfl
+      | true =>
+        have V := Prev (n+1) s S
+        rw [E,End] at V
+        contradiction
+    let u := rootBaseReturnLocalTick hk s
+    have X := congrArg Prod.snd E
+    change u.2++(execute (rootBaseReturnLocalTick hk) n u.1).2=[] at X
+    obtain ⟨Q₀,Q₁⟩ := List.append_eq_nil_iff.mp X
+    have H := congrArg Prod.fst E
+    change (execute (rootBaseReturnLocalTick hk) n u.1).1=t at H
+    have V : execute (rootBaseReturnLocalTick hk) n u.1=(t,[]) := Prod.ext H Q₁
+    rw [execute.eq_2,rootReturnBaseStep hk s Non]
+    change ((execute (toomRootReturnControllerLocalTick hk) n u.1).1,
+      u.2++(execute (toomRootReturnControllerLocalTick hk) n u.1).2)=_
+    simp only [Q₀,ih u.1 V,List.nil_append]
+
+/-- The actual no-frame root stops after the retained-none probe.
+It uses the original leave packet, not a generic inactive-frame pop. -/
+theorem mountedToomAmbientBlankRootReturn {B : Type} {k : Nat} {Lane : Type} {hk : 0<k}
+    {b : ToomAmbientWires k Lane} {bank : B} {a : ToomRoleLayout k} {p : ToomPhysicalPorts k}
+    {ruler product : List Bool} {cap : Nat} {s done : ToomBaseSixParentBoard k}
+    {start : ToomAmbientRootState k Lane} (P : ToomAmbientReturnProbe b start done)
+    (R : FlatActiveReclaimReceipt hk bank [] a p [] ruler product cap s done)
+    (S : ContinuationBitView (toomContinuationCodec k) done.stack [])
+    (D : ContinuationBitView toomDepthBitCodec done.depth []) :
+    let packet : ToomFlatPacket B k :=
+      (⟨(bank,toomRoleBlankLoans k),p (a (.inl 0)),p (a (.inl 1)),⟨[],product⟩⟩,a,[])
+    ∃ out, execute (toomAmbientReturnControllerTick hk b) 2 start=(out,[]) ∧
+      out.phase=.egress (.probe (.retained none)) ∧ out.stack=start.stack ∧
+      ContinuationBitView toomDepthBitCodec out.depth [] ∧
+      WordBitView (out.bank (b.wire (a (.inl 2)))) ⟨[],product⟩ ∧
+      (∀ j, out.bank j=start.bank j) ∧
+      (mountedToomFlatGlobal B k hk).leave (flatActiveReclaimReturnedRef bank [] a p [] product)=some packet := by
+  intro packet
+  obtain ⟨d,X,View,Stack,Word,Leave⟩ := mountedToomFlatRootEgress R S D
+  have H := rootReturnProbeTwo hk done d (.retained none) X
+  rw [← toomAmbientReturnProbeRead P] at H
+  let out := (execute (toomAmbientReturnControllerTick hk b) 2 start).1
+  have Exact₂ : toomAmbientRootRead b out=toomBackendSplit (.probe (.retained none) {done with depth:=d}) := by
+    have K (m : Nat) (u : ToomAmbientRootState k Lane) :
+        toomAmbientRootRead b (execute (toomAmbientReturnControllerTick hk b) m u).1 =
+          (execute (toomRootReturnControllerLocalTick hk) m (toomAmbientRootRead b u)).1 := by
+      induction m generalizing u with
+      | zero => rfl
+      | succ m ih =>
+        rw [execute.eq_2,execute.eq_2,ih]
+        exact congrArg (fun v => (execute (toomRootReturnControllerLocalTick hk) m v).1) (toomAmbientReadWrite b u _)
+    exact (K 2 start).trans (congrArg Prod.fst H)
+  have NoEmit : (execute (toomAmbientReturnControllerTick hk b) 2 start).2=[] := by
+    simp only [toomAmbientReturnControllerTick,execute.eq_2,execute.eq_1,toomAmbientContinue,
+      toomAmbientReadWrite,toomAmbientReturnProbeRead P]
+    rfl
+  have B := congrArg toomBackendBoard Exact₂
+  have Wire (j : ToomGlobalRole k) : out.bank (b.wire j)=done.bank j :=
+    congrArg (fun u : ToomBaseSixParentBoard k => u.bank j) B
+  exact ⟨out,Prod.ext rfl NoEmit,congrArg ToomAmbientRootState.phase Exact₂,
+    (congrArg ToomBaseSixParentBoard.stack B).trans (congrArg ToomBaseSixParentBoard.stack P.board).symm,
+    by rw [show out.depth=d from congrArg ToomBaseSixParentBoard.depth B]; exact View,
+    Wire _ ▸ Word,fun j => by
+      cases J : b.role j with
+      | some i =>
+        rw [b.exactRole J,Wire]
+        exact (congrArg (fun u : ToomBaseSixParentBoard k => u.bank i) P.board).symm
+      | none =>
+        change (execute (toomAmbientContinue (toomRootReturnControllerLocalTick hk) b) 2 start).1.bank j=_
+        simp only [execute.eq_2,execute.eq_1,toomAmbientContinue,toomAmbientRootWrite,J],
+    Leave⟩
+
+/-- Exact caller reattachment uses the same mounted return coordinates
+as base return, but with the raw packet made by genuine interpolation. -/
+structure ToomAmbientNonleafReturn {B : Type} {k : Nat} {Lane : Type} (hk : 0<k)
+    (b : ToomAmbientWires k Lane) (bank : B) (marks : List Unit) (a : ToomRoleLayout k)
+    (i : Fin (toomPointCount k)) (p : ToomPhysicalPorts k) (older : ToomRoleStack k)
+    (childPorts : ToomPhysicalPorts k) (product : List Bool) (start out : ToomAmbientRootState k Lane)
+    (done : ToomBaseSixParentBoard k) (d : Unit → ContinuationBitTape)
+    (scan : ToomBaseSixPopFrame k) (parent : ToomBaseSixParentBoard k) : Prop where
+  pop : FlatActiveNonleafPopReceipt hk bank marks a i p older childPorts product done d scan parent
+  physical : ChargedSegment (toomAmbientReturnControllerTick hk b) start out []
+    (toomBaseSixParentPhysicalBudget a i p+1)
+  reference : ChargedSegment (toomFlatTick hk)
+    (flatActiveReclaimReturnedRef bank (()::marks) (toomChildRoleLayout a i) childPorts (toomRoleImage a i p older) product)
+    (flatBasePrefixChooseRef bank marks a (flatBasePrefixUpdate a p i) older (nextStackSite i))
+    [] (toomBaseSixPopFrameRefTicks a i p+4)
+  chooser : ToomAmbientBaseChooser b out (nextStackSite i) parent
+  owned : FlatBasePrefixOwned a (flatBasePrefixUpdate a p i) older marks parent
+  other : ∀ j, (∀ i, j≠b.wire i) → out.bank j=start.bank j
+
+set_option maxHeartbeats 1300000 in
+/-- Probe, consume one genuine marker, physically restore the top
+frame and decode its actual next site. Keep the lower frame image
+and the already-mounted raw result, with no repeat of the backend. -/
+theorem mountedToomAmbientNonleafReturn {B : Type} {k : Nat} {Lane : Type} {hk : 0<k}
+    {b : ToomAmbientWires k Lane} {bank : B} {marks : List Unit} {a : ToomRoleLayout k}
+    {i : Fin (toomPointCount k)} {p : ToomPhysicalPorts k} {older : ToomRoleStack k}
+    {q : ToomPhysicalPorts k} {ruler product : List Bool} {cap : Nat}
+    {s done : ToomBaseSixParentBoard k} {start : ToomAmbientRootState k Lane}
+    (P : ToomAmbientReturnProbe b start done)
+    (C : FlatActiveReclaimReceipt hk bank (()::marks) (toomChildRoleLayout a i) q
+      (toomRoleImage a i p older) ruler product cap s done)
+    (S : ContinuationBitView (toomContinuationCodec k) done.stack (toomRoleImage a i p older))
+    (D : ContinuationBitView toomDepthBitCodec done.depth (()::marks))
+    (Rewound : ∀ j, (p j).past=[])
+    (Raw : flatActiveReturnedRaw (toomChildRoleLayout a i) q product =
+      flatMixedParentRaw (flatRoutedChildSource a i p) (flatRoutedChildHold bank a i p older).right.rest) :
+    ∃ out d scan parent, ToomAmbientNonleafReturn hk b bank marks a i p older q product start out done d scan parent := by
+  obtain ⟨d,f,parent,V⟩ := mountedToomFlatActiveNonleafPop a i p older C S D Rewound
+  let initial := toomBackendSplit (.probe .probe done)
+  let hit := toomBackendSplit (.probe (.popped ()) {done with depth:=d})
+  let frame : ToomBaseSixPopFrame k := ⟨.main (.popChoose (Fin.last _)),done.bank,done.stack⟩
+  let stop := toomRootChildSplit (.resume (.choose (nextStackSite i) parent))
+  have Probe : ChargedSegment (toomRootReturnControllerLocalTick hk) initial hit [] 2 :=
+    ⟨2,le_rfl,rootReturnProbeTwo hk done d (.popped ()) V.depthRun⟩
+  have Enter : ChargedSegment (toomRootReturnControllerLocalTick hk) hit (rootPopState done.layout d frame) [] 1 :=
+    ⟨1,le_rfl,rfl⟩
+  obtain ⟨_,PopCap,Pop⟩ := rootFramePopLift hk done.layout d V.scanRun (by rw [rootPopDone,V.tag])
+  obtain ⟨_,ResCap,Resume⟩ := rootBaseResumeLift hk d f (nextStackSite i) parent V.resume
+  have F : ChargedSegment (rootBaseReturnLocalTick hk) (rootPopState done.layout d frame) stop []
+      (wordFrameBitReceipt (toomBaseSixPopFrameRefTicks a i p) (toomBaseSixPopInput a i p older)+1+2) :=
+    (show ChargedSegment _ _ _ [] _ from ⟨_,PopCap,Pop⟩).join ⟨_,ResCap,Resume⟩
+  obtain ⟨n,N,Run⟩ := F
+  have Next : ChargedSegment (toomRootReturnControllerLocalTick hk) (rootPopState done.layout d frame) stop []
+      (wordFrameBitReceipt (toomBaseSixPopFrameRefTicks a i p) (toomBaseSixPopInput a i p older)+1+2) :=
+    ⟨n,N,rootReturnBaseExecute hk n _ _ Run rfl⟩
+  obtain ⟨m,M,E⟩ := (Probe.join Enter).join Next
+  change execute (toomRootReturnControllerLocalTick hk) m (toomBackendSplit (.probe .probe done))=(stop,[]) at E
+  rw [← toomAmbientReturnProbeRead P] at E
+  have Bound : m≤toomBaseSixParentPhysicalBudget a i p+1 := by
+    have L := V.physicalBound
+    omega
+  obtain ⟨out,Phys,Exact,Other⟩ := toomAmbientContinueTransport (toomRootReturnControllerLocalTick hk) b
+    (show ChargedSegment _ _ stop [] (toomBaseSixParentPhysicalBudget a i p+1) from ⟨m,Bound,E⟩)
+  have Update := flatBasePrefixUpdatePorts a p i Rewound
+  change flatRoutedParentPorts a i p
+    (flatMixedParentRaw (flatRoutedChildSource a i p) (flatRoutedChildHold bank a i p older).right.rest)
+    =flatBasePrefixUpdate a p i at Update
+  have W := V.restored
+  change ∀ x, WordBitView (parent.bank x)
+    (flatRoutedParentPorts a i p (flatActiveReturnedRaw (toomChildRoleLayout a i) q product) x) at W
+  rw [Raw,Update] at W
+  have Past (x : ToomGlobalRole k) : (flatBasePrefixUpdate a p i x).past=[] := by
+    unfold flatBasePrefixUpdate
+    split <;> first | rfl | exact Rewound x
+  have Ref := V.reference
+  change ChargedSegment _ _
+    (flatBasePrefixChooseRef bank marks a
+      (flatRoutedParentPorts a i p (flatActiveReturnedRaw (toomChildRoleLayout a i) q product))
+      older (nextStackSite i)) [] _ at Ref
+  rw [Raw,Update] at Ref
+  exact ⟨out,d,f,parent,V,Phys,Ref,⟨congrArg ToomAmbientRootState.phase Exact,congrArg toomBackendBoard Exact⟩,
+    ⟨V.layout,W,Past,V.older,V.depth⟩,Other⟩
 
 end PrimeFieldTapeLedger.ReducedAddTape

@@ -9069,3 +9069,10 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFirstOwnersF7.old_product
 #print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFirstOwnersF7.actual_owner_order
 #print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFirstOwnersF7.actual_prepare_and_shared
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.ToomAmbientReturnProbe
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.ToomAmbientBackendPrefix.probe
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomAmbientBlankRootReturn
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.ToomAmbientNonleafReturn
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomAmbientNonleafReturn
+#print axioms ToomAmbientRootEntryFixture.actual_ambient_59_by_7_nonleaf_parent_return
