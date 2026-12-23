@@ -64,8 +64,13 @@ theorem first_seal_supplies_cap_live
     (I : ∀ i, PrimaryReachedDrive.Issued tower nextChart nextSepar nextPrimitive.neZero'.out
       (out i).2 (W i) owners) :
     MountedOwnerLive.Live nextChart 1 (∑ i, W i) := by
-  obtain ⟨r,hRun,_,hHist⟩ := PrimaryOwnerHistoryF19.exact_first_individual
+  let _ : Fact (Irreducible (coverKummerPolynomial (PrimaryFirstWindow.polynomial actual) (2+1))) :=
+    ⟨PrimaryFirstWindow.cover_irreducible actual⟩
+  obtain ⟨r,hRun,hExact⟩ := PrimaryFirstOwnersF19.exact_first
   have hr : r = .inr out := Option.some.inj (hRun.symm.trans hFirst)
+  subst r
+  obtain ⟨divs,unit,hBanks,_⟩ := hExact
+  let e := PrimaryFirstOwners.ownerEquiv actual oldLabels PrimaryFirstOwnersF19.old_product
   have hp : originalPolynomial.map (algebraMap k A) = oldPolynomial := by
     have H := PrimaryFirstWindow.polynomial_map actual
     change (originalPolynomial.map (RingHom.id k)).map (algebraMap k A) = oldPolynomial at H
@@ -76,7 +81,9 @@ theorem first_seal_supplies_cap_live
   exact live_at_cap_of_history tower oldChart nextChart oldSepar nextSepar
     oldPrimitive.neZero'.out nextPrimitive.neZero'.out nextWord word_exact
     (by decide) cap_exact.symm hUnit (by change orderOf (19 : ZMod 3) < 2; rw [hOrder]; decide) originalPolynomial hp
-    rfl rfl rfl out (hHist out hr) W owners reached_original_product I
+    rfl rfl rfl out divs (fun i => (hBanks i).2.1)
+    (fun i => MountedIndividualLive.first_edge oldChart oldSepar (e.symm i) (divs i)
+      (unit i).unit (hBanks i).2.2.2.1) W owners reached_original_product I
 
 /-- Full-order control for q=3 and a degree-three input: the actual
 p=5 coefficient schedule changes depth at 2→3. This does not claim

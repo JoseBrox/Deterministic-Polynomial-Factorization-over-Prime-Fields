@@ -82,16 +82,23 @@ theorem first_issued_keeps_live (out : MountedOwnerLoop.Banks A 2 4 3)
       (fun i => algebraMap k (Next tower) (oldLabels i))) :
     I.out.ready.selected = algebraMap k (Next tower) 1 ∧
       MountedOwnerLive.LiveAt nextChart (terminalInfinitySeed nextChart) 1 U := by
-  obtain ⟨r,hRun,_,hHist⟩ := PrimaryOwnerHistoryF19.exact_first_individual
+  let _ : Fact (Irreducible (coverKummerPolynomial (PrimaryFirstWindow.polynomial actual) (2+1))) :=
+    ⟨PrimaryFirstWindow.cover_irreducible actual⟩
+  obtain ⟨r,hRun,hExact⟩ := PrimaryFirstOwnersF19.exact_first
   have hr : r = .inr out := Option.some.inj (hRun.symm.trans hFirst)
+  subst r
+  obtain ⟨divs,unit,hBanks,_⟩ := hExact
+  let e := PrimaryFirstOwners.ownerEquiv actual oldLabels PrimaryFirstOwnersF19.old_product
   have hp : originalPolynomial.map (algebraMap k (Old tower)) = oldPolynomial := by
     have H := PrimaryFirstWindow.polynomial_map actual
     change (originalPolynomial.map (RingHom.id k)).map (algebraMap k (Old tower)) = oldPolynomial at H
     simpa only [Polynomial.map_id] using H
-  obtain ⟨_,_,c',_,_,_,hc'⟩ := PrimaryPlateauHistory.issued_from_history tower oldChart nextChart
+  have H := MountedIndividualLive.first_edge oldChart oldSepar (e.symm 1) (divs 1)
+    (unit 1).unit (hBanks 1).2.2.2.1
+  obtain ⟨_,c',_,_,_,hc'⟩ := PrimaryPlateauHistory.issued_from_history tower oldChart nextChart
     oldSepar nextSepar oldPrimitive.neZero'.out nextPrimitive.neZero'.out
     (depths.2.1.trans depths.1.symm) originalPolynomial hp rfl rfl rfl
-    out 1 1 (hHist out hr) U _ I
+    out 1 1 (divs 1) (hBanks 1).2.1 H U _ I
   exact ⟨I.selected.trans (continued_original_slot out hFirst).2.1,⟨c',hc'⟩⟩
 
 

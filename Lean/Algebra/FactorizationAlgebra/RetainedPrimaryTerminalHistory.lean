@@ -69,7 +69,7 @@ set_option maxHeartbeats 1550000 in
 actual old individual bank history and the very same issued owner
 dividends. The product witness uses the transported signed units,
 counting each original mark exactly once. No new norm, finite prime
-mapping or additional solve is used. -/
+mapping or additional solve is used. The old aggregate is not an input. -/
 theorem live_at_cap_of_history (f : DenseMaskRow B s) (hf : denseCertificatePolynomial f = F)
     (hl : 3 ≤ ell+1) (hCap : ell+1 = windowCap T f)
     (hpUnit : IsUnit ((p : ℕ) : ZMod Q)) (heSmall : orderOf ((p : ℕ) : ZMod Q) < n)
@@ -78,7 +78,10 @@ theorem live_at_cap_of_history (f : DenseMaskRow B s) (hf : denseCertificatePoly
     (hz₀ : D₀.zeta = algebraMap K₀ A T.zeta)
     (hz₁ : D.zeta = algebraMap K₀ B T.zeta)
     (old : MountedOwnerLoop.Banks A n s m)
-    (hist : MountedIndividualLive.IndividualBanks D₀ hs₀ hq₀ old (ell+1-2))
+    (W : Fin m → SplitCoverDivisor P Q)
+    (banks : ∀ i, MountedOwnerSeal.RoundedBank D₀ hs₀ hq₀
+      (MountedOwnerSeal.aggregatePacket (old i).2) (W i))
+    (hist : ∀ i, MountedOwnerLive.LiveAt D₀ (terminalInfinitySeed D₀) (ell+1-2) (W i))
     (U : Fin m → V) (tp : Fin m → B) (hprod : F = ∏ j, (X-C (tp j)))
     (I : ∀ i, Issued T D hs hq (old i).2 (U i) tp) :
     MountedOwnerLive.Live D (ell+1-2) (∑ i, U i) := by
@@ -107,8 +110,8 @@ theorem live_at_cap_of_history (f : DenseMaskRow B s) (hf : denseCertificatePoly
   have each (i : Fin m) : ∃ c : Lˣ, coverPrincipalFinsupp D c =
       (principalLambda (coverPrincipalFinsuppDeck D).toAddMonoidHom)^[ell+1-2+1] (U i) -
         terminalInfinitySeed D := by
-    obtain ⟨_,_,c,_,_,_,hc⟩ := PrimaryPlateauHistory.issued_from_history T D₀ D hs₀ hs hq₀ hq
-      he origin hP hF hz₀ hz₁ old i (ell+1-2) hist (U i) tp (I i)
+    obtain ⟨_,c,_,_,_,hc⟩ := PrimaryPlateauHistory.issued_from_history T D₀ D hs₀ hs hq₀ hq
+      he origin hP hF hz₀ hz₁ old i (ell+1-2) (W i) (banks i) (hist i) (U i) tp (I i)
     exact ⟨c,hc⟩
   exact PrimaryPointwiseLive.of_product D tp hprod (ell+1-2) U each
 

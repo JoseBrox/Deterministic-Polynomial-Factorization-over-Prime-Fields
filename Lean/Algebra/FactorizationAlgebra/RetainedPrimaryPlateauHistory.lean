@@ -186,21 +186,22 @@ local notation "λ₁" => principalLambda (AddEquiv.toAddMonoidHom (coverPrincip
 set_option maxHeartbeats 1500000 in
 /-- The issued next dividend is the old bank's indexed dividend at a
 literal plateau. The witness comes from that same slot, and only the
-ordinal index of the inherited signed relation is retained. -/
+ordinal index of that slot’s signed relation is retained. No aggregate\nor history for an unrelated slot is needed. -/
 theorem issued_from_history (he : depth p Q (ell+1) = depth p Q ell)
     (origin : K₀[X]) (hP : origin.map (algebraMap K₀ A) = P)
     (hF : origin.map (algebraMap K₀ B) = F)
     (hz₀ : D₀.zeta = algebraMap K₀ A T.zeta)
     (hz₁ : D.zeta = algebraMap K₀ B T.zeta)
     (old : MountedOwnerLoop.Banks A n s m) (i : Fin m) (k : ℕ)
-    (hist : MountedIndividualLive.IndividualBanks D₀ hs₀ hq₀ old k)
+    (W : V₀)
+    (bank : MountedOwnerSeal.RoundedBank D₀ hs₀ hq₀ (MountedOwnerSeal.aggregatePacket (old i).2) W)
+    (hist : MountedOwnerLive.LiveAt D₀ (terminalInfinitySeed D₀) k W)
     (U : V₁) (tp : Fin m → B) (I : Issued T D hs hq (old i).2 U tp) :
-    ∃ (W : V₀) (c : L₀ˣ) (c' : L₁ˣ),
+    ∃ (c : L₀ˣ) (c' : L₁ˣ),
       HEq W U ∧ HEq c c' ∧
       coverPrincipalFinsupp D₀ c = λ₀^[k+1] W - terminalInfinitySeed D₀ ∧
       coverPrincipalFinsupp D c' = λ₁^[k+1] U - terminalInfinitySeed D := by
-  obtain ⟨W,hBanks,_,hEach⟩ := hist
-  obtain ⟨c,hc⟩ := hEach i
+  obtain ⟨c,hc⟩ := hist
   have hPoly : P.map (scalar T) = F := by
     rw [← hP,← hF]
     exact PrimaryCoefficientHandoff.adjacent_base_polynomial T.prime.one_lt T.omega origin
@@ -208,8 +209,8 @@ theorem issued_from_history (he : depth p Q (ell+1) = depth p Q ell)
     rw [hz₀,hz₁,PrimaryReachedOwner.scalar_base]
   have hle : depth p Q ell ≤ depth p Q (ell+1) := by rw [he]
   obtain ⟨hWU,c',hcc',hc'⟩ := indexed_bank T D₀ D hs₀ hs hq₀ hq hle he
-    hPoly hz (old i).2 (W i) (hBanks i) U I.geometry.effective I.geometry.sheets I.geometry.span k c hc
-  exact ⟨W i,c,c',hWU,hcc',hc,hc'⟩
+    hPoly hz (old i).2 W bank U I.geometry.effective I.geometry.sheets I.geometry.span k c hc
+  exact ⟨c,c',hWU,hcc',hc,hc'⟩
 
 
 /-- The actual next coefficient chart receives the old divisor by
