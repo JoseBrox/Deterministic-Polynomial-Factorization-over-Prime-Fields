@@ -197,6 +197,19 @@ The old small spread fixture is unchanged. This does not lower the enclosing
 controller to two binary tapes, produce the seed, or establish whole factoring
 or an encompassing asymptotic tariff.
 
+The same resident router now has a conventional transition table, formed from
+the original current-head row selectors and the two stationary admissions.
+The old ordinary serial loader consumes seven literal fields (two operands,
+the supplied reciprocal seed, the divisor, and the two rulers and count).
+For F7 the 111-bit escaped input loads in 184 transitions into otherwise blank
+work tapes. The full resident run and one 42-transition output drain return the
+19-bit escaped residue word at first halt. Neither the raw product nor the
+wide product is an input field. The first-halt receipt is accepted directly
+by the existing two-binary-tape compiler, with its proved clock in the actual
+source step count. The compiler runs the whole resident subroutine once; it is
+not run separately at each arithmetic boundary. This does not produce or
+validate arbitrary field packets or seeds, nor constitute outer factoring.
+
 ## Independent check
 
 Use an isolated checkout of

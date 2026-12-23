@@ -160,3 +160,11 @@ import CSLibReciprocalResidentF7
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentSpreadAdmission
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentReciprocalRun
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.actual_f7_resident_spread_correction
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentConfig
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentMultitape
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentMultitape_advance
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentMultitape_run
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentMultitape_ready
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.actual_f7_resident_ordinary_io
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.actual_f7_resident_raw_binary

@@ -263,4 +263,145 @@ theorem residentReciprocalRun {k n : Nat} {Lane : Type} [DecidableEq Lane] (hk :
     | succ n IH => simp only [execute.eq_2,residentPacketTick,IH]
   exact ⟨n,N,by rw [P,X]⟩
 
+
+/-- The state alphabet does not contain a tape, index counter or head position. -/
+abbrev ResidentControl (k : Nat) (hk : 0<k) :=
+  (ToomFixedProductControl k hk × ToomRoleLayout k) ⊕ (SpreadPhase ⊕ ToomFixedBatchControl k hk)
+
+def residentConfig {k n : Nat} {hk : 0<k} :
+    ResidentPacket k n hk → FixedBitMultitape.Config (ResidentControl k hk) n
+  | .convolution s => (.inl (s.control,s.layout),s.tapes)
+  | .spread (p,t) => (.inr (.inl p),t)
+  | .reciprocal s => (.inr (.inr s.control),s.tapes)
+
+set_option linter.style.haveILetI false in
+private theorem residentControlFinite {k : Nat} (hk : 0<k) : Finite (ResidentControl k hk) := by
+  letI : Finite (ToomFixedProductControl k hk × ToomRoleLayout k) :=
+    @Finite.of_injective _ _ (toomFixedProductReadFinite hk 0)
+      (fun p => (p.1,p.2,fun _ => false)) (fun _ _ E => Prod.ext (congrArg (fun q => q.1) E) (congrArg (fun q => q.2.1) E))
+  letI : Finite SpreadPhase := @Finite.of_injective _ _ (spreadProductReadFinite 0)
+    (fun p => (p,fun _ => false)) (fun _ _ E => congrArg Prod.fst E)
+  letI : Finite (ToomFixedBatchControl k hk) := @Finite.of_injective _ _ (toomFixedBatchReadFinite hk 0)
+    (fun p => (p,fun _ => false)) (fun _ _ E => congrArg Prod.fst E)
+  unfold ResidentControl
+  infer_instance
+
+/-- Select the original phase row from current heads only. Both admissions
+use one stationary row; the original reciprocal halt remains the sole halt. -/
+def residentMultitape {k n : Nat} {Lane : Type} [DecidableEq Lane] (hk : 0<k) (Hk : 1<k)
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane)
+    (conv : ToomAmbientWires k Lane) (ports : Fin 4 ↪ Lane)
+    {b : Fin 3 ↪ Lane} {count : Lane} {a₁ a₂ : ToomRoleLayout k}
+    (W : ReciprocalBatchToomCorrectionWires b count a₁ a₂) :
+    FixedBitMultitape (ResidentControl k hk) n where
+  controlFinite := residentControlFinite hk
+  transition p heads :=
+    match p with
+    | .inl (p,a) =>
+      if convolutionDone (n:=0) ⟨p,a,fun _ => Tape.mk₁ []⟩ then
+        some (.inr (.inl .admit),fun i => (heads i,none))
+      else
+        let read := fun j => heads (number.symm ((resident_origin FactorizationAlgebra.MountedToomFixedSchedule
+            PrimeFieldTapeLedger.ReducedAddTape.toomFixedScheduleWire) conv j))
+        let g := (resident_origin FactorizationAlgebra.MountedToomFixedSchedule
+            PrimeFieldTapeLedger.ReducedAddTape.toomFixedProductRow) hk Hk a read p
+        let phase := (resident_origin FactorizationAlgebra.MountedToomFixedSchedule
+          PrimeFieldTapeLedger.ReducedAddTape.ToomFixedProductRow.phase) g
+        let layout := (resident_origin FactorizationAlgebra.MountedToomFixedSchedule
+          PrimeFieldTapeLedger.ReducedAddTape.ToomFixedProductRow.layout) g
+        let instr := (resident_origin FactorizationAlgebra.MountedToomFixedSchedule
+          PrimeFieldTapeLedger.ReducedAddTape.ToomFixedProductRow.instruction) g
+        some (.inl ((resident_origin FactorizationAlgebra.MountedToomFixedSchedule
+          PrimeFieldTapeLedger.ReducedAddTape.toomFixedProductOf) hk phase,layout),fun i =>
+          (resident_origin FactorizationAlgebra.MountedToomFixedSchedule
+            PrimeFieldTapeLedger.ReducedAddTape.toomConventionalAction) (heads i)
+            (((resident_origin FactorizationAlgebra.MountedToomFixedSchedule
+            PrimeFieldTapeLedger.ReducedAddTape.toomFixedScheduleRole) conv (number i)).bind instr))
+    | .inr (.inl p) =>
+      if spreadDone (n:=0) (p,fun _ => Tape.mk₁ []) then
+        some (.inr (.inr (.product false (.front .enter) a₁)),fun i => (heads i,none))
+      else
+        let rd := fun j v => heads (number.symm (.inl (ports j,v)))
+        let g := spreadProductPlan rd p
+        some (.inr (.inl g.1),fun i => (resident_origin FactorizationAlgebra.MountedToomFixedSchedule
+            PrimeFieldTapeLedger.ReducedAddTape.toomConventionalAction) (heads i) ((resident_origin CSLibReciprocalSpread
+            PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.spreadFixedRow) ports rd g.2 (number i)))
+    | .inr (.inr p) =>
+      ((toomReciprocalMultitape hk Hk W number).transition p heads).map fun (p,row) => (.inr (.inr p),row)
+
+private theorem residentBatchStep {k n : Nat} {Lane : Type} [DecidableEq Lane] (hk : 0<k) (Hk : 1<k)
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane)
+    (conv : ToomAmbientWires k Lane) (ports : Fin 4 ↪ Lane)
+    {b : Fin 3 ↪ Lane} {count : Lane} {a₁ a₂ : ToomRoleLayout k}
+    (W : ReciprocalBatchToomCorrectionWires b count a₁ a₂) (s : ToomFixedBatchState k n hk) :
+    (residentMultitape hk Hk number conv ports W).step (residentConfig (.reciprocal s)) =
+      ((toomReciprocalMultitape hk Hk W number).step (toomFixedBatchConfig s)).map
+        (fun (p,t) => (.inr (.inr p),t)) := by
+  simp only [FixedBitMultitape.step,residentMultitape,residentConfig]
+  generalize (toomReciprocalMultitape hk Hk W number).transition s.control (fun i => (s.tapes i).head)=r
+  rcases r with _|⟨p,row⟩ <;> rfl
+
+set_option linter.unusedSimpArgs false in
+theorem residentMultitape_advance {k n : Nat} {Lane : Type} [DecidableEq Lane] (hk : 0<k) (Hk : 1<k)
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane)
+    (conv : ToomAmbientWires k Lane) (ports : Fin 4 ↪ Lane)
+    {b : Fin 3 ↪ Lane} {count : Lane} {a₁ a₂ : ToomRoleLayout k}
+    (W : ReciprocalBatchToomCorrectionWires b count a₁ a₂) (s : ResidentPacket k n hk) :
+    (residentMultitape hk Hk number conv ports W).advance (residentConfig s) =
+      residentConfig (residentPacketTick hk Hk number conv ports W s).1 := by
+  cases s with
+  | convolution s =>
+    have E : convolutionDone (n:=0) ⟨s.control,s.layout,fun _ => Tape.mk₁ []⟩=convolutionDone s := rfl
+    by_cases D : convolutionDone s=true
+    · simp only [FixedBitMultitape.advance,FixedBitMultitape.step,residentMultitape,residentConfig,E,D,
+        ite_true,Option.map_some,Option.getD_some,residentPacketTick,Tape.write_self]
+    · simp only [FixedBitMultitape.advance,FixedBitMultitape.step,residentMultitape,residentConfig,E,
+        ite_eq_right D,Option.map_some,Option.getD_some,residentPacketTick,toomFixedProductTick]
+      congr 1
+      funext i
+      exact (resident_origin FactorizationAlgebra.MountedToomFixedSchedule
+            PrimeFieldTapeLedger.ReducedAddTape.toomConventionalAction_eq) _ _
+  | spread s =>
+    rcases s with ⟨p,t⟩
+    have E : spreadDone (n:=0) (p,fun _ => Tape.mk₁ [])=spreadDone (p,t) := rfl
+    by_cases D : spreadDone (p,t)=true
+    · simp only [FixedBitMultitape.advance,FixedBitMultitape.step,residentMultitape,residentConfig,E,D,
+        ite_true,Option.map_some,Option.getD_some,residentPacketTick,residentEnter,Tape.write_self]
+    · simp only [FixedBitMultitape.advance,FixedBitMultitape.step,residentMultitape,residentConfig,E,
+        ite_eq_right D,Option.map_some,Option.getD_some,residentPacketTick,spreadProductFixedTick]
+      congr 1
+      funext i
+      exact (resident_origin FactorizationAlgebra.MountedToomFixedSchedule
+            PrimeFieldTapeLedger.ReducedAddTape.toomConventionalAction_eq) _ _
+  | reciprocal s =>
+    have A := toomReciprocalMultitape_advance_eq hk Hk W number s
+    have F := congrArg (fun q : FixedBitMultitape.Config (ToomFixedBatchControl k hk) n => (.inr (.inr q.1),q.2) :
+        FixedBitMultitape.Config _ n → FixedBitMultitape.Config (ResidentControl k hk) n) A
+    rw [FixedBitMultitape.advance,residentBatchStep]
+    unfold FixedBitMultitape.advance at F
+    cases E : (toomReciprocalMultitape hk Hk W number).step (toomFixedBatchConfig s) <;> rw [E] at F <;> exact F
+
+/-- Exact execution of the single conventional program. Its sole observable
+output is on tapes, not the proof-side emission list. -/
+theorem residentMultitape_run {k n : Nat} {Lane : Type} [DecidableEq Lane] (hk : 0<k) (Hk : 1<k)
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane)
+    (conv : ToomAmbientWires k Lane) (ports : Fin 4 ↪ Lane)
+    {b : Fin 3 ↪ Lane} {count : Lane} {a₁ a₂ : ToomRoleLayout k}
+    (W : ReciprocalBatchToomCorrectionWires b count a₁ a₂) (t : Nat) (s : ResidentPacket k n hk) :
+    (residentMultitape hk Hk number conv ports W).run t (residentConfig s) =
+      residentConfig (execute (residentPacketTick hk Hk number conv ports W) t s).1 := by
+  induction t generalizing s with
+  | zero => rfl
+  | succ t ih => simp only [FixedBitMultitape.run,residentMultitape_advance,ih,execute.eq_2]
+
+theorem residentMultitape_ready {k n : Nat} {Lane : Type} [DecidableEq Lane] (hk : 0<k) (Hk : 1<k)
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane)
+    (conv : ToomAmbientWires k Lane) (ports : Fin 4 ↪ Lane)
+    {b : Fin 3 ↪ Lane} {count : Lane} {a₁ a₂ : ToomRoleLayout k}
+    (W : ReciprocalBatchToomCorrectionWires b count a₁ a₂) (s : ToomFixedBatchState k n hk)
+    (R : (toomFixedBatchOutput W.corr number s).isSome=true) :
+    (residentMultitape hk Hk number conv ports W).step (residentConfig (.reciprocal s))=none := by
+  rw [residentBatchStep,(toomReciprocalMultitape_halt_iff hk Hk W number s).2 R]
+  rfl
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter

@@ -1,4 +1,5 @@
 import CSLibReciprocalResident
+import CSLibReciprocalCost
 
 namespace PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter
 
@@ -254,5 +255,188 @@ theorem actual_f7_resident_spread_correction {n : Nat}
     omega
   · rw [toomFixedBatchOutput_ready]
     exact congrArg some (funext fun v => toomStandardWordTape_eq Out v)
+
+
+private def f7ResidentNumber : Fin 660 ≃ ToomFixedScheduleAddr 2 F7ResidentLane :=
+  let lanes : F7ResidentLane ≃ Fin (17+toomRoleLoanCount 2) := finSumFinEquiv
+  toomFixedScheduleNumber (k:=2) lanes
+
+private def f7ResidentLoadLane : Fin 7 ↪ Fin 17 :=
+  ⟨![15,16,1,7,4,6,9],by
+    intro i j E; fin_cases i <;> fin_cases j <;> first | rfl | contradiction⟩
+
+private def f7ResidentLoad : Fin 7 × Bool ↪ Fin 660 :=
+  ⟨fun (i,v) => f7ResidentNumber.symm (.inl (f7Lane (f7ResidentLoadLane i),v)),by
+    intro i j E
+    have H := Sum.inl.inj (f7ResidentNumber.symm.injective E)
+    exact Prod.ext (f7ResidentLoadLane.injective (Sum.inl.inj (congrArg Prod.fst H))) (congrArg (fun z : F7ResidentLane × Bool => z.2) H)⟩
+
+private def f7ResidentPayload : Fin 7 → List Bool :=
+  ![f7X,f7Y,f7Seed,f7Div,f7Ruler,f7Marks,f7OutWidth]
+
+private def f7ResidentInput := List.ofFn f7ResidentPayload
+
+private def f7ResidentDrain (v : Bool) : Fin 661 :=
+  (f7ResidentNumber.symm (.inl (f7Lane 14,v))).succ
+
+private theorem f7ResidentDrain_injective : Function.Injective f7ResidentDrain := by
+  intro v u E
+  exact congrArg Prod.snd (Sum.inl.inj (f7ResidentNumber.symm.injective (Fin.succ_inj.mp E)))
+
+private def f7ResidentEnter (hk : 0<2) : FixedBitMultitape.Config (ResidentControl 2 hk) 660 :=
+  residentConfig (.convolution (toomFixedProductAmbient hk f7Primary f7ResidentNumber f7ResidentStart))
+
+private def f7ResidentCore (hk : 0<2) (Hk : 1<2) :=
+  residentMultitape hk Hk f7ResidentNumber f7Primary f7ResidentPorts f7BatchWires
+
+private def f7ResidentLoader (hk : 0<2) (Hk : 1<2) :=
+  prepackedMultitape (f7ResidentCore hk Hk) (f7ResidentEnter hk).1 (fun i v => f7ResidentLoad (i,v))
+
+private def f7ResidentSource (hk : 0<2) (Hk : 1<2) :=
+  prepackedOutputMultitape (f7ResidentLoader hk Hk) f7ResidentDrain
+
+private def residentF7Private (m n : Lean.Name) : Lean.Name := (Lean.Name.num (`_private ++ m) 0) ++ n
+
+local macro "resident_f7_origin " m:ident x:ident : term =>
+  pure ⟨Lean.mkIdent (residentF7Private m.getId x.getId)⟩
+
+private theorem f7ResidentBankAddress (hk : 0<2) (addr : ToomFixedScheduleAddr 2 F7ResidentLane) :
+    (f7ResidentEnter hk).2 (f7ResidentNumber.symm addr)=
+      toomStandardBitTape (match addr with
+        | .inl (j,v) => f7ResidentStart.bank j v
+        | .inr (.inl j) => f7ResidentStart.stack j
+        | .inr (.inr j) => f7ResidentStart.depth j) := by
+  change toomStandardBitTape ((resident_f7_origin FactorizationAlgebra.MountedToomFixedSchedule
+    PrimeFieldTapeLedger.ReducedAddTape.toomFixedScheduleLane) f7Primary ⟨fun i => f7ResidentStart.bank (f7Primary.wire i),
+      f7ResidentStart.stack,f7ResidentStart.depth⟩ f7ResidentStart.bank
+    (f7ResidentNumber (f7ResidentNumber.symm addr)))=_
+  rw [Equiv.apply_symm_apply]
+  rcases addr with ⟨lane,v⟩|carrier
+  · rcases lane with j|j
+    · fin_cases j <;> rfl
+    · rfl
+  · rcases carrier with j|j
+    · rfl
+    · cases j
+      rfl
+
+set_option maxRecDepth 10000 in
+private theorem f7ResidentLoaded (hk : 0<2) :
+    (resident_f7_origin CSLibReciprocalCost PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.staticPrepackedBank) f7ResidentLoad f7ResidentPayload 7 =
+      (f7ResidentEnter hk).2 := by
+  funext j
+  by_cases E : ∃ i v, f7ResidentLoad (i,v)=j
+  · obtain ⟨i,v,rfl⟩ := E
+    rw [(resident_f7_origin CSLibReciprocalCost PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.staticBank_selected),ite_eq_left i.isLt,
+      show f7ResidentLoad (i,v)=f7ResidentNumber.symm (.inl (f7Lane (f7ResidentLoadLane i),v)) from rfl,
+      f7ResidentBankAddress,prepackedWordTape_eq]
+    fin_cases i <;> rfl
+  · rw [(resident_f7_origin CSLibReciprocalCost PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.staticBank_blank) f7ResidentLoad f7ResidentPayload 7 j
+      (fun i v H => E ⟨i,v,H⟩)]
+    rw [←Equiv.symm_apply_apply f7ResidentNumber j,f7ResidentBankAddress]
+    generalize J : f7ResidentNumber j=addr
+    have N : f7ResidentNumber.symm addr=j := by rw [←J,Equiv.symm_apply_apply]
+    rcases addr with ⟨word,v⟩|carrier
+    · rcases word with lane|lane
+      · have X (i : Fin 7) : f7ResidentLoadLane i ≠ lane := by
+          intro B
+          apply E
+          refine ⟨i,v,?_⟩
+          change f7ResidentNumber.symm (.inl (f7Lane (f7ResidentLoadLane i),v))=j
+          rw [B]
+          exact N
+        fin_cases lane
+        all_goals first
+          | (cases v <;> rfl)
+          | (exfalso; exact X 0 rfl)
+          | (exfalso; exact X 1 rfl)
+          | (exfalso; exact X 2 rfl)
+          | (exfalso; exact X 3 rfl)
+          | (exfalso; exact X 4 rfl)
+          | (exfalso; exact X 5 rfl)
+          | (exfalso; exact X 6 rfl)
+      · cases v <;> rfl
+    · rcases carrier with slot|depth
+      · rfl
+      · cases depth
+        rfl
+
+set_option maxRecDepth 10000 in
+private theorem f7ResidentLoadRun (hk : 0<2) (Hk : 1<2) :
+    (f7ResidentLoader hk Hk).run 184 (prepackedInitial 0 (bootWire f7ResidentInput)) =
+      prepackedLift (Tape.mk₂ (bootWire f7ResidentInput).reverse []) (f7ResidentEnter hk) := by
+  have P := (resident_f7_origin CSLibReciprocalCost PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.staticLoader) (f7ResidentEnter hk).1
+    f7ResidentLoad f7ResidentPayload
+  have L := prepackedMultitape_loadInitial (f7ResidentCore hk Hk) (f7ResidentEnter hk).1
+    (fun i v => f7ResidentLoad (i,v)) (staticPrepackedFields f7ResidentPayload) 0 _ P
+  rw [f7ResidentLoaded hk] at L
+  have Clock : prepackedTicks (staticPrepackedFields f7ResidentPayload)=184 := by decide
+  have Wire := (resident_f7_origin CSLibReciprocalCost PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.wireStream) (staticPrepackedFields f7ResidentPayload)
+  rw [(resident_f7_origin CSLibReciprocalCost PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.staticMap)] at Wire
+  change bootWire f7ResidentInput=prepackedStream (staticPrepackedFields f7ResidentPayload) at Wire
+  rw [Clock,←Wire] at L
+  exact L
+
+set_option maxRecDepth 10000 in
+/-- Literal seven-field ordinary input into an initially blank fixed bank,
+then the word computed by that same resident multiplier/spread/correction,
+and one charged ordinary tape drain. No product or wide word is input. -/
+theorem actual_f7_resident_ordinary_io :
+    let hk : 0<2 := by decide
+    let Hk : 1<2 := by decide
+    (bootWire f7ResidentInput).length=111 ∧ (prepackedField f7Result).length=19 ∧
+    ∃ (d t : Nat) (out : FixedBitMultitape.Config _ 662),
+      t≤d ∧ d≤184+F7ResidentBudget+42 ∧
+      (f7ResidentSource hk Hk).runToHalt d
+        (prepackedOutputLift (Tape.mk₁ []) (prepackedInitial 0 (bootWire f7ResidentInput)))=some (t,out) ∧
+      out.2 0=Tape.mk₁ (prepackedField f7Result) ∧ represented id f7Result=193 := by
+  intro hk Hk
+  obtain ⟨result,⟨steps,S,Run⟩,Output,_,Value⟩ := actual_f7_resident_spread_correction f7ResidentNumber
+  let ready := toomFixedBatchAmbient hk f7ResidentNumber (.correction (.ready result))
+  let p := residentConfig (.reciprocal ready)
+  let src := bootWire f7ResidentInput
+  let z := prepackedLift (m:=7) (Tape.mk₂ src.reverse []) p
+  have Paid := residentMultitape_run hk Hk f7ResidentNumber f7Primary f7ResidentPorts f7BatchWires steps
+    (.convolution (toomFixedProductAmbient hk f7Primary f7ResidentNumber f7ResidentStart))
+  rw [Run] at Paid
+  have E : (f7ResidentLoader hk Hk).run (184+steps) (prepackedInitial 0 src)=z := by
+    rw [FixedBitMultitape.run_add,f7ResidentLoadRun]
+    change (prepackedMultitape (f7ResidentCore hk Hk) (f7ResidentEnter hk).1
+        (fun i v => f7ResidentLoad (i,v))).run steps (prepackedLift (Tape.mk₂ src.reverse []) (f7ResidentEnter hk))=_
+    rw [prepackedMultitape_liftRun]
+    exact congrArg (prepackedLift (m:=7) (Tape.mk₂ src.reverse [])) Paid
+  have O : toomFixedBatchOutput f7CorrectionPorts f7ResidentNumber ready=
+      some (fun v => toomStandardBitTape (wordBitMount ⟨[],f7Result⟩ v)) := Output
+  have Seen : (toomFixedBatchOutput f7BatchWires.corr f7ResidentNumber ready).isSome=true := by
+    change (toomFixedBatchOutput f7CorrectionPorts f7ResidentNumber ready).isSome=true
+    rw [O]
+    rfl
+  have Halt : (f7ResidentCore hk Hk).step p=none :=
+    residentMultitape_ready hk Hk f7ResidentNumber f7Primary f7ResidentPorts f7BatchWires ready Seen
+  have Stop : (f7ResidentLoader hk Hk).step z=none := by
+    change (prepackedMultitape (f7ResidentCore hk Hk) (f7ResidentEnter hk).1
+      (fun i v => f7ResidentLoad (i,v))).step (prepackedLift (Tape.mk₂ src.reverse []) p)=none
+    simp only [prepackedMultitape_liftStep,Halt,Option.map_none]
+  have Word (v : Bool) : z.2 (f7ResidentDrain v)=prepackedWordTape [] f7Result v := by
+    rw [prepackedWordTape_eq]
+    exact toomFixedBatchOutput_pair f7CorrectionPorts f7ResidentNumber ready _ Output v
+  obtain ⟨d,D,t,T,All⟩ := mountedReciprocalSourceOutput (f7ResidentLoader hk Hk) src
+    f7ResidentDrain f7ResidentDrain_injective (184+steps) z f7Result E Stop Word
+  exact ⟨by decide,by decide,d,t,_,T,D.trans (by
+    show 184+steps+42≤184+F7ResidentBudget+42
+    omega),All,rfl,Value⟩
+
+/-- The same conventional first-halt receipt is taken by the existing binary
+compiler. In particular there is only one outer two-tape realization, not a
+sequence of separately simulated arithmetic machines. -/
+theorem actual_f7_resident_raw_binary {w : Nat} (C : BinaryCodec (DrainSymbol 662) w) :
+    let hk : 0<2 := by decide
+    let Hk : 1<2 := by decide
+    ∃ t≤184+F7ResidentBudget+42,
+      RawReciprocalResult C (m:=6) (n:=660) f7ResidentInput (f7ResidentSource hk Hk) f7Result t := by
+  intro hk Hk
+  obtain ⟨_,_,d,t,out,T,D,E,Word,_⟩ := actual_f7_resident_ordinary_io
+  exact ⟨t,T.trans D,mountedRawReciprocal_of_source C f7ResidentInput (by decide)
+    (f7ResidentSource hk Hk) d t out f7Result E Word⟩
 
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter
