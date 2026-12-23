@@ -1727,13 +1727,39 @@ private def baseLeafWipeReady : FlatBaseWipeLanePhase → Bool
 private def baseLeafAllReady (p : Fin 4 → FlatBaseWipeLanePhase) : Bool :=
   baseLeafWipeReady (p 0) && baseLeafWipeReady (p 1) && baseLeafWipeReady (p 2) && baseLeafWipeReady (p 3)
 
-/-- The live base leaf, from the multiplier-bit chooser through
-signed accumulation, delay shift, physical output copy and
+private def baseSeedMoves (x y a r : ReciprocalHighHeadAction) (i : Fin 6)
+    : Option ReciprocalHighHeadAction :=
+  match i.val with | 0 => some x | 1 => some y | 3 => some a | 4 => some r | _ => none
+
+private def baseSeedGuarded (occ : Bool) : ReciprocalHighHeadAction :=
+  if occ then .stay else .keep .right
+
+/-- On the selected seed roles, accumulate an occupied zero and
+advance one ruler cell in the same tick as an occupied operand.
+The backward probe uses the real accumulator's occupied anchor;
+a saturated operand head goes right again without another scan. -/
+def toomBaseSeedHeadPlan (occ : Fin 6 → Bool) : FlatBaseSeedPhase → ToomBaseLeafHeadPlan
+  | .left =>
+    if occ 0 then ⟨.seed .left,baseSeedMoves (.keep .right) .stay (.append false) (.append true)⟩
+    else ⟨.seed .right,baseSeedMoves .stay .stay .stay .stay⟩
+  | .right =>
+    if occ 1 then ⟨.seed .right,baseSeedMoves .stay (.keep .right) (.append false) (.append true)⟩
+    else ⟨.seed .back,baseSeedMoves .stay .stay (.append false) .stay⟩
+  | .back => ⟨.seed .probe,baseSeedMoves (.keep .left) (.keep .left) (.keep .left) (.keep .left)⟩
+  | .probe =>
+    if occ 3 then
+      ⟨.seed .back,baseSeedMoves (baseSeedGuarded (occ 0)) (baseSeedGuarded (occ 1))
+        (baseSeedGuarded (occ 3)) (baseSeedGuarded (occ 4))⟩
+    else ⟨.seed .ready,baseSeedMoves (.keep .right) (.keep .right) (.keep .right) (.keep .right)⟩
+  | .ready => {phase:=.choose}
+
+/-- The live base leaf, from the original accumulator seed through
+the multiplier-bit chooser, signed accumulation, delay shift, physical output copy and
 four simultaneous reclaim lanes. Only the twelve current head
 bits reach the table. The signed carry depends on a single
 bit rate; the four wipe controls are width-independent. -/
 def toomBaseLeafHeadPlan (read : Fin 6 → Bool → Bool) : ToomBaseSixPhase → Option ToomBaseLeafHeadPlan
-  | .seed _ => none
+  | .seed p => some (toomBaseSeedHeadPlan (fun i => read i false) p)
   | .choose =>
     if read 1 false then
       let b := read 1 true
@@ -1799,7 +1825,7 @@ local elab "leaf_unfold_base" : tactic => do
   evalTactic (← `(tactic| unfold toomBaseSixTick))
   let root := Name.num `_private.FactorizationAlgebra.MountedToomFlatBaseSixBits 0 ++
     `PrimeFieldTapeLedger.ReducedAddTape
-  for n in [`sixPlan, `sixInstall, `sixIdle, `sixPut, `addWrites, `copyWrites, `sixWipeWrites] do
+  for n in [`sixPlan, `sixInstall, `sixIdle, `sixPut, `addWrites, `copyWrites, `sixWipeWrites, `seedWrites] do
     evalTactic (← `(tactic| try unfold $(mkIdent (root ++ n)):ident))
 
 private theorem baseLeafActionSigned {c : Int} (s : SignedBitState c) :
@@ -1832,16 +1858,84 @@ private theorem baseLeafAllReadyOld (lanes : Fin 4 → FlatBaseWipeLanePhase) :
     cases p <;> rfl
   simp only [E]
 
+-- Only the old seed equations are unfolded in the proof. Runtime
+-- receives the occupied observations and a fixed six-role write dictionary.
+open Lean Elab Tactic in
+local elab "leaf_unfold_seed" : tactic => do
+  evalTactic (← `(tactic| unfold flatBaseSeedLocalTick))
+  let root := Name.num `_private.FactorizationAlgebra.MountedToomFlatBaseSeedBits 0 ++
+    `PrimeFieldTapeLedger.ReducedAddTape
+  for n in [`seedWordsMap, `seedProbe, `seedCommit, `seedUnprobe, `seedOccupied, `seedWrite] do
+    evalTactic (← `(tactic| try unfold $(mkIdent (root ++ n)):ident))
+
+/-- The physical seed projection agrees with the original six-port
+tick for every ambient bank, including malformed pairs and occupied
+zeros. No stack segment is changed by a seed instruction. -/
+theorem toomBaseSeedHeadPlan_eq {k : Nat} (a : ToomRoleLayout k)
+    (bank : ToomGlobalRole k → BaseBitPair) (z : ToomContinuationLane k → ContinuationBitTape)
+    (d : Unit → ContinuationBitTape) (p : FlatBaseSeedPhase) :
+    toomBaseLeafHeadTick ⟨.seed p,a,bank,z,d⟩=toomBaseSixTick ⟨.seed p,a,bank,z,d⟩ := by
+  cases p with
+  | ready => rfl
+  | left =>
+    leaf_unfold_base
+    leaf_unfold_seed
+    cases L : (bank (toomBaseSixRole a 0) false).current <;>
+      simp only [toomBaseLeafHeadTick,toomBaseLeafHeadPlan,toomBaseSeedHeadPlan,toomBaseLeafHeadInstall,
+        toomBaseSixCell,L,baseSeedMoves,Bool.false_eq_true,ite_true,ite_false]
+    all_goals
+      congr 2
+      funext j
+      cases toomBaseSixDecode k (a.symm j) with
+      | none => rfl
+      | some i => fin_cases i <;> rfl
+  | right =>
+    leaf_unfold_base
+    leaf_unfold_seed
+    cases R : (bank (toomBaseSixRole a 1) false).current <;>
+      simp only [toomBaseLeafHeadTick,toomBaseLeafHeadPlan,toomBaseSeedHeadPlan,toomBaseLeafHeadInstall,
+        toomBaseSixCell,R,baseSeedMoves,Bool.false_eq_true,ite_true,ite_false]
+    all_goals
+      congr 2
+      funext j
+      cases toomBaseSixDecode k (a.symm j) with
+      | none => rfl
+      | some i => fin_cases i <;> rfl
+  | back =>
+    leaf_unfold_base
+    leaf_unfold_seed
+    simp only [toomBaseLeafHeadTick,toomBaseLeafHeadPlan,toomBaseSeedHeadPlan,toomBaseLeafHeadInstall,baseSeedMoves]
+    congr 2
+    funext j
+    cases toomBaseSixDecode k (a.symm j) with
+    | none => rfl
+    | some i => fin_cases i <;> rfl
+  | probe =>
+    leaf_unfold_base
+    leaf_unfold_seed
+    cases L : (bank (toomBaseSixRole a 0) false).current <;>
+      cases R : (bank (toomBaseSixRole a 1) false).current <;>
+      cases A : (bank (toomBaseSixRole a 3) false).current <;>
+      cases G : (bank (toomBaseSixRole a 4) false).current <;>
+      simp only [toomBaseLeafHeadTick,toomBaseLeafHeadPlan,toomBaseSeedHeadPlan,toomBaseLeafHeadInstall,
+        toomBaseSixCell,L,R,A,G,baseSeedMoves,baseSeedGuarded,Bool.false_eq_true,ite_true,ite_false]
+    all_goals
+      congr 2
+      funext j
+      cases toomBaseSixDecode k (a.symm j) with
+      | none => rfl
+      | some i => fin_cases i <;> rfl
+
 set_option maxHeartbeats 1300000 in
 set_option linter.unusedSimpArgs false in
 /-- Exact six-pair transition: the original placement function
 is used and every nonselected ordinary or saved frame lane is
-unchanged. Seeding remains the existing controller. -/
+unchanged. The actual accumulator/ruler seed shares this table. -/
 theorem toomBaseLeafHeadTick_eq {k : Nat} (s : ToomBaseSixState k) :
     toomBaseLeafHeadTick s=toomBaseSixTick s := by
   rcases s with ⟨p,a,bank,z,d⟩
   cases p with
-  | seed _ => rfl
+  | seed p => exact toomBaseSeedHeadPlan_eq a bank z d p
   | choose =>
     leaf_unfold_base
     cases O : (bank (toomBaseSixRole a 1) false).current <;>
@@ -1894,10 +1988,66 @@ private def toomLeafHeadWrite {k : Nat} {Lane : Type} (b : ToomAmbientWires k La
     (t : ToomBaseSixState k) : ToomAmbientRootState k Lane :=
   ⟨.baseRun t.phase,t.layout,(fun j => match b.role j with | some i => t.bank i | none => s.bank j),t.stack,t.depth⟩
 
+/-- The actual unary continuation gate needs only the current
+depth bit. A present marker is erased in place; a blank probe
+rewinds; only the popped-mark phase admits the real frame pop. -/
+def toomBaseReturnHeadPlan {k : Nat} (read : Bool) :
+    ContinuationBitPhase Unit → ToomAmbientRootPhase k × Option (Bool × ContinuationBitMove)
+  | .write () => (.baseDepth .written,some (true,.right))
+  | .probe => (.baseDepth .inspect,some (read,.left))
+  | .inspect =>
+    if read then (.baseDepth (.popped ()),some (false,.stay))
+    else (.baseDepth (.retained none),some (false,.right))
+  | .popped () => (.basePop (.main (.popChoose (Fin.last _))),none)
+  | p => (.baseDepth p,some (read,.stay))
+
+private def toomBaseReturnHeadTick {k : Nat} {Lane : Type} (s : ToomAmbientRootState k Lane)
+    (p : ContinuationBitPhase Unit) : ToomAmbientRootState k Lane × List Bool :=
+  let g := toomBaseReturnHeadPlan ((s.depth ()).current) p
+  let d := match g.2 with
+    | none => s.depth
+    | some (write,motion) => fun i => continuationBitStep (s.depth i) write motion
+  ({s with phase:=g.1,depth:=d},[])
+
+private theorem toomBaseAmbientBankReadWrite {k : Nat} {Lane : Type}
+    (b : ToomAmbientWires k Lane) (bank : Lane → BaseBitPair) :
+    (fun j => match b.role j with | some i => bank (b.wire i) | none => bank j)=bank := by
+  funext j
+  split
+  · rename_i i E
+    rw [b.exactRole E]
+  · rfl
+
+set_option linter.unusedSimpArgs false in
+/-- The unary marker and frame-pop admission are the original
+clock and physical depth/head actions. The archived frame bank is
+not read here; subsequent continuation-frame work is distinct. -/
+theorem toomBaseReturnHeadTick_eq {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    (b : ToomAmbientWires k Lane) (a : ToomRoleLayout k) (bank : Lane → BaseBitPair)
+    (z : ToomContinuationLane k → ContinuationBitTape) (d : Unit → ContinuationBitTape)
+    (p : ContinuationBitPhase Unit) :
+    toomBaseReturnHeadTick ⟨.baseDepth p,a,bank,z,d⟩ p=
+      toomFullAmbientTick hk H b ⟨.baseDepth p,a,bank,z,d⟩ := by
+  cases p <;> (try cases ‹Unit›)
+  all_goals
+    change _=((⟨_,_,(fun j => match b.role j with | some i => bank (b.wire i) | none => bank j),_,_⟩ :
+      ToomAmbientRootState k Lane),_)
+    rw [toomBaseAmbientBankReadWrite]
+    try rfl
+  leaf_unfold FactorizationAlgebra.MountedToomAmbientRootEntry toomFullAmbientLocalTick
+  simp only [toomAmbientRootRead,toomAmbientStage]
+  leaf_unfold FactorizationAlgebra.MountedToomAmbientRootEntry toomRootReturnControllerLocalTick
+  leaf_unfold FactorizationAlgebra.MountedToomAmbientRootEntry rootBaseReturnLocalTick
+  leaf_unfold FactorizationAlgebra.MountedToomAmbientRootEntry rootDepthState
+  simp only [toomBaseReturnHeadTick,toomBaseReturnHeadPlan,continuationBitTick,continuationBitControl,toomDepthBitCodec]
+  by_cases V : (d ()).current=true <;> simp only [V,ite_true,ite_false]
+  rfl
+
 /-- At the actual base-run phase the mounted common multiplier
 selects the same six literal roles, at the same clock, including
 when a nonleaf has saved its live parent frame. The existing
-ready depth-probe gate and all non-base stages remain original. -/
+ready depth-probe gate remains original. The next unary return
+gate is now also a finite plan; subsequent frame moves stay original. -/
 def toomFullAmbientLeafHeadTick {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
     (b : ToomAmbientWires k Lane) (s : ToomAmbientRootState k Lane) : ToomAmbientRootState k Lane × List Bool :=
   match s.phase with
@@ -1905,6 +2055,7 @@ def toomFullAmbientLeafHeadTick {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
   | .baseRun p =>
     let v := toomBaseLeafHeadTick ⟨p,s.layout,fun i => s.bank (b.wire i),s.stack,s.depth⟩
     (toomLeafHeadWrite b s v.1,v.2)
+  | .baseDepth p => toomBaseReturnHeadTick s p
   | _ => toomFullAmbientTick hk H b s
 
 theorem toomFullAmbientLeafHeadTick_eq {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
@@ -1912,6 +2063,7 @@ theorem toomFullAmbientLeafHeadTick_eq {k : Nat} {Lane : Type} (hk : 0<k) (H : 1
     toomFullAmbientLeafHeadTick hk H b s=toomFullAmbientTick hk H b s := by
   rcases s with ⟨p,a,bank,z,d⟩
   cases p <;> try rfl
+  case baseDepth p => exact toomBaseReturnHeadTick_eq hk H b a bank z d p
   case baseRun p =>
     cases p <;> try (simp only [toomFullAmbientLeafHeadTick,toomBaseLeafHeadTick_eq];rfl)
     case wipe p lanes =>

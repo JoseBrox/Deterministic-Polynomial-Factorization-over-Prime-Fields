@@ -837,4 +837,31 @@ theorem actual_f7_mounted_toom_leaf_head_trace :
   obtain ⟨n,out,N,E,V,R⟩ := actual_f7_mounted_toom_correction_power
   exact ⟨n,out,N,(reciprocalBatchToomLeafHeadExecute_eq hk H correctionToomWires n _).trans E,V,R⟩
 
+set_option maxRecDepth 8000 in
+/-- The third source digit of the genuine width-five operand is
+an occupied zero, not blank. Three real seed ticks leave three
+occupied zeros in the accumulator history and three true ruler cells. -/
+theorem actual_seed_heads_occupied_zero :
+    let s : ToomAmbientRootState 2 TrialLane := {baseLeafInitial with phase:=.baseRun (.seed .left)}
+    let t := (execute (toomFullAmbientLeafHeadTick (by decide) (by decide) trialAmbient) 3 s).1
+    let a := t.bank (trialAmbient.wire (toomBaseSixRole trialLayout 3))
+    let g := t.bank (trialAmbient.wire (toomBaseSixRole trialLayout 4))
+    t.phase=.baseRun (.seed .left) ∧ (a false).left=[true,true,true] ∧
+      (a true).left=[false,false,false] ∧ (g false).left=[true,true,true] ∧
+      (g true).left=[true,true,true] ∧ t.stack=s.stack ∧ t.depth=s.depth := by
+  exact ⟨rfl,rfl,rfl,rfl,rfl,rfl,rfl⟩
+
+/-- Two live markers exercise the *positive* unary return path.
+The inspected top marker is erased, the older marker and every
+literal archived frame are retained, and the original frame pop
+is admitted only after the third physical tick. -/
+theorem actual_mounted_toom_seed_depth_positive
+    (z : ToomContinuationLane 2 → ContinuationBitTape) :
+    let s : ToomAmbientRootState 2 TrialLane := {baseLeafInitial with
+      phase:=.baseDepth .probe, stack:=z, depth:=continuationBitMount toomDepthBitCodec [(),()]}
+    let t := (execute (toomFullAmbientLeafHeadTick (by decide) (by decide) trialAmbient) 3 s).1
+    t.phase=.basePop (.main (.popChoose (Fin.last _))) ∧ t.bank=s.bank ∧ t.stack=z ∧
+      t.depth ()=⟨[true],false,[false]⟩ := by
+  exact ⟨rfl,rfl,rfl,rfl⟩
+
 end ReciprocalBatchTrialFixture
