@@ -9110,3 +9110,9 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.ReachedWindowNormF7.literal_shape
 #print axioms PrimeFieldFactorization.RiemannRoch.ReachedWindowNormF7.literal_read
 #print axioms PrimeFieldFactorization.RiemannRoch.ReachedWindowNormF7.multiplicity_two_auxiliary
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.ToomAmbientBaseCycle.returnPhysical
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.ToomAmbientBaseSuffix
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomAmbientBaseSuffix
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.ToomAmbientBaseSuffix.readback
+#print axioms ToomAmbientRootEntryFixture.actual_ambient_59_by_7_base_suffix

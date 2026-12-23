@@ -2837,4 +2837,172 @@ theorem mountedToomAmbientRoutedNonleafBilateral {B : Type} {k : Nat} {Lane : Ty
     (congrArg FlatOperandBitState.depth B.board).trans (B.loop.depth.trans (S.depth.trans W.depth)),
     fun j N => (B.other j N).trans ((S.other j N).trans (W.other j N))⟩
 
+private theorem toomAmbientReturnBaseExecute {k : Nat} {Lane : Type} (hk : 0<k)
+    (b : ToomAmbientWires k Lane) (n : Nat) (s t : ToomAmbientRootState k Lane)
+    (E : execute (toomAmbientBaseReturnTick hk b) n s=(t,[]))
+    (End : rootReturnExtra (toomAmbientRootRead b t)=false) :
+    execute (toomAmbientReturnControllerTick hk b) n s=(t,[]) := by
+  induction n generalizing s with
+  | zero => exact E
+  | succ n ih =>
+    have Prev (m : Nat) (u : ToomAmbientRootState k Lane)
+        (U : rootReturnExtra (toomAmbientRootRead b u)=true) :
+        rootReturnExtra (toomAmbientRootRead b (execute (toomAmbientBaseReturnTick hk b) m u).1)=true := by
+      induction m generalizing u with
+      | zero => exact U
+      | succ m ih =>
+        rw [execute.eq_2]
+        apply ih
+        change rootReturnExtra (toomAmbientRootRead b (toomAmbientRootWrite b u
+          (rootBaseReturnLocalTick hk (toomAmbientRootRead b u)).1))=true
+        rw [toomAmbientReadWrite]
+        exact rootReturnExtraStep hk _ U
+    have Non : rootReturnExtra (toomAmbientRootRead b s)=false := by
+      cases S : rootReturnExtra (toomAmbientRootRead b s) with
+      | false => rfl
+      | true =>
+        have V := Prev (n+1) s S
+        rw [E,End] at V
+        contradiction
+    have Step : toomAmbientReturnControllerTick hk b s=toomAmbientBaseReturnTick hk b s := by
+      simp only [toomAmbientReturnControllerTick,toomAmbientBaseReturnTick,toomAmbientContinue,rootReturnBaseStep hk _ Non]
+    let u := toomAmbientBaseReturnTick hk b s
+    have X := congrArg Prod.snd E
+    change u.2++(execute (toomAmbientBaseReturnTick hk b) n u.1).2=[] at X
+    obtain ⟨Q₀,Q₁⟩ := List.append_eq_nil_iff.mp X
+    have H := congrArg Prod.fst E
+    change (execute (toomAmbientBaseReturnTick hk b) n u.1).1=t at H
+    have V : execute (toomAmbientBaseReturnTick hk b) n u.1=(t,[]) := Prod.ext H Q₁
+    rw [execute.eq_2,Step]
+    change ((execute (toomAmbientReturnControllerTick hk b) n u.1).1,
+      u.2++(execute (toomAmbientReturnControllerTick hk b) n u.1).2)=_
+    simp only [Q₀,ih u.1 V,List.nil_append]
+
+/-- Every checked ambient base cycle also runs unchanged on the
+readback-aware return controller until its next real chooser. -/
+theorem ToomAmbientBaseCycle.returnPhysical {B : Type} {k width cap : Nat} {Lane : Type} {hk : 0<k}
+    {b : ToomAmbientWires k Lane} {bank : B} {marks : List Unit} {a : ToomRoleLayout k}
+    {z : ToomRoleStack k} {p : ToomPhysicalPorts k} {i : Fin (toomPointCount k)}
+    {start out : ToomAmbientRootState k Lane} {parent : ToomBaseSixParentBoard k}
+    (A : ToomAmbientBaseCycle hk b bank marks a z p i start out parent)
+    (W : ∀ x, (p x).rest.length≤cap)
+    (X : (p (flatBasePrefixSlot a i 0)).rest.length=width)
+    (Y : (p (flatBasePrefixSlot a i 1)).rest.length=width) :
+    ChargedSegment (toomAmbientReturnControllerTick hk b) start out [] (flatBasePrefixUniformStepBudget k width cap+7) := by
+  obtain ⟨n,C,E⟩ := A.uniformPhysical W X Y
+  have P : rootReturnExtra (toomAmbientRootRead b out)=false := by
+    change (match out.phase with
+      | .egress _ | .child (.readback _ .interpolate) => true
+      | _ => false)=false
+    rw [A.chooser.phase]
+  exact ⟨n,C,toomAmbientReturnBaseExecute hk b n start out E P⟩
+
+/-- All indices below are proof-side bounds for the actual decoded
+chooser; no external instruction stream supplies the next site.
+Untouched ports retain their exact word views, including all earlier
+product slots, while the owned continuation retains its old frames
+and unary marks. -/
+structure ToomAmbientBaseSuffix {B : Type} {k : Nat} {Lane : Type} (hk : 0<k)
+    (b : ToomAmbientWires k Lane) (bank : B) (marks : List Unit) (a : ToomRoleLayout k)
+    (z : ToomRoleStack k) (p q : ToomPhysicalPorts k) (lo m width cap : Nat)
+    (Len : lo+m≤toomPointCount k) (start out : ToomAmbientRootState k Lane)
+    (parent : ToomBaseSixParentBoard k) (refTicks : Nat) : Prop where
+  physical : ChargedSegment (toomAmbientReturnControllerTick hk b) start out []
+    (m*(flatBasePrefixUniformStepBudget k width cap+7))
+  reference : ChargedSegment (toomFlatTick hk)
+    (flatBasePrefixChooseRef bank marks a p z (flatBasePrefixCount k lo (by omega)))
+    (flatBasePrefixChooseRef bank marks a q z (flatBasePrefixCount k (lo+m) Len)) [] refTicks
+  chooser : ToomAmbientBaseChooser b out (flatBasePrefixCount k (lo+m) Len) parent
+  owned : FlatBasePrefixOwned a q z marks parent
+  footprint : ∀ j, (q j).rest.length≤cap
+  stable : ∀ x, (∀ j : Fin (toomPointCount k), lo ≤ j.val → j.val < lo+m → x≠flatBasePrefixSlot a j 2) → q x=p x
+  products : ∀ j : Fin (toomPointCount k), lo ≤ j.val → j.val < lo+m →
+    q (flatBasePrefixSlot a j 2)=flatBasePrefixProduct a p j
+  other : ∀ j, (∀ i, j≠b.wire i) → out.bank j=start.bank j
+
+set_option maxHeartbeats 1300000 in
+/-- Execute all genuinely base children in a bounded interval, one
+charged push/product/pop at a time on the same board. Readiness is
+verified from the live original operands and blank result slots. -/
+theorem mountedToomAmbientBaseSuffix {B : Type} {k : Nat} {Lane : Type} (hk : 0<k)
+    {b : ToomAmbientWires k Lane} {start : ToomAmbientRootState k Lane}
+    {bank : B} {marks : List Unit} {a : ToomRoleLayout k} {z : ToomRoleStack k}
+    {p : ToomPhysicalPorts k} {s : ToomBaseSixParentBoard k}
+    (lo m width cap : Nat) (Len : lo+m≤toomPointCount k)
+    (Q : ToomAmbientBaseChooser b start (flatBasePrefixCount k lo (by omega)) s)
+    (Own : FlatBasePrefixOwned a p z marks s)
+    (Foot : ∀ j, (p j).rest.length≤cap) (Fits : 2*width≤cap) (Cut : width≤toomRecursiveCutoff k)
+    (Ready : ∀ i : Fin (toomPointCount k), lo ≤ i.val → i.val < lo+m →
+      (p (flatBasePrefixSlot a i 0)).rest.length=width ∧
+      (p (flatBasePrefixSlot a i 1)).rest.length=width ∧ p (flatBasePrefixSlot a i 2)=⟨[],[]⟩) :
+    ∃ out q parent refTicks, ToomAmbientBaseSuffix hk b bank marks a z p q lo m width cap Len start out parent refTicks := by
+  induction m with
+  | zero =>
+    exact ⟨start,p,s,0,⟨⟨0,by simp,rfl⟩,⟨0,le_rfl,rfl⟩,Q,Own,Foot,fun _ _ => rfl,
+      fun i L U => (Nat.not_lt_of_ge L U).elim,fun _ _ => rfl⟩⟩
+  | succ m ih =>
+    obtain ⟨mid,q,u,r,A⟩ := ih (by omega) Q (fun i L U => Ready i L (by omega))
+    let i : Fin (toomPointCount k) := ⟨lo+m,by omega⟩
+    have Z (j : Fin 3) : q (flatBasePrefixSlot a i j)=p (flatBasePrefixSlot a i j) :=
+      A.stable _ (fun j _ U => flatBasePrefixSlotApart a i j _ 2
+        (.inl (fun H => by have V := congrArg Fin.val H; change lo+m=j.val at V; omega)))
+    have V := Ready i (by dsimp only [i]; omega) (by dsimp only [i]; omega)
+    have X : (q (flatBasePrefixSlot a i 0)).rest.length=width := by rw [Z,V.1]
+    have Y : (q (flatBasePrefixSlot a i 1)).rest.length=width := by rw [Z,V.2.1]
+    have R : flatBasePrefixReady a q i := ⟨X.symm ▸ Cut,(Z 2).trans V.2.2⟩
+    have Start : ToomAmbientBaseChooser b mid (flatRoutedChildCount i) u := A.chooser
+    obtain ⟨out,parent,C⟩ := mountedToomAmbientBaseCycle hk bank marks a z q i u Start A.owned R
+    let r' := flatBasePrefixStepRefBudget a q i
+    have Physical : ChargedSegment (toomAmbientReturnControllerTick hk b) start out []
+        ((m+1)*(flatBasePrefixUniformStepBudget k width cap+7)) := by
+      rw [Nat.succ_mul]
+      simpa only [List.nil_append] using A.physical.join (C.returnPhysical A.footprint X Y)
+    have W := (flatBasePrefixUpdateFootprint a q i A.footprint X Y Fits).1
+    refine ⟨out,flatBasePrefixUpdate a q i,parent,r+r',⟨Physical,?_,C.chooser,C.returned,W,?_,?_,?_⟩⟩
+    · have E : nextStackSite i=flatBasePrefixCount k (lo+(m+1)) Len := Fin.ext (by
+        dsimp only [nextStackSite,flatBasePrefixCount,i]
+        omega)
+      simpa only [List.nil_append,E,r'] using A.reference.join C.reference
+    · intro x N
+      have NI := N i (by dsimp only [i]; omega) (by dsimp only [i]; omega)
+      rw [flatBasePrefixUpdate,ite_eq_right NI]
+      exact A.stable x (fun j L U => N j L (by omega))
+    · intro j L U
+      by_cases EQ : j=i
+      · subst j
+        rw [flatBasePrefixUpdate,ite_eq_left rfl,flatBasePrefixProduct,flatBasePrefixProduct,Z,Z]
+      · rw [flatBasePrefixUpdate,ite_eq_right (flatBasePrefixSlotApart a j i 2 2 (.inl EQ))]
+        apply A.products j L
+        have D : j.val≠lo+m := fun D => EQ (Fin.ext D)
+        omega
+    · intro x N
+      exact (C.other x N).trans (A.other x N)
+
+/-- Add exactly the original three stationary dispatch ticks at the
+terminal site. Both the bounded suffix and this gate run on the same
+ambient controller. The endpoint is the actual interpolation port,
+before its signed arithmetic starts. -/
+theorem ToomAmbientBaseSuffix.readback {B : Type} {k : Nat} {Lane : Type} {hk : 0<k}
+    {b : ToomAmbientWires k Lane} {bank : B} {marks : List Unit} {a : ToomRoleLayout k}
+    {z : ToomRoleStack k} {p q : ToomPhysicalPorts k} {lo m width cap : Nat}
+    {Len : lo+m≤toomPointCount k} {start out : ToomAmbientRootState k Lane} {parent : ToomBaseSixParentBoard k}
+    {refTicks : Nat} (T : ToomAmbientBaseSuffix hk b bank marks a z p q lo m width cap Len start out parent refTicks)
+    (End : lo+m=toomPointCount k) :
+    ∃ ready, ToomAmbientReadbackEntry b ready parent ∧ FlatBaseReadbackReceipt hk bank marks a q z parent ∧
+      ChargedSegment (toomAmbientReturnControllerTick hk b) out ready [] 3 ∧
+      ChargedSegment (toomAmbientReturnControllerTick hk b) start ready []
+        (m*(flatBasePrefixUniformStepBudget k width cap+7)+3) ∧
+      ChargedSegment (toomFlatTick hk)
+        (flatBasePrefixChooseRef bank marks a p z (flatBasePrefixCount k lo (by omega)))
+        (flatBaseReadbackChooseRef bank marks a q z) [] (refTicks+3) ∧
+      (∀ j, (∀ i, j≠b.wire i) → ready.bank j=start.bank j) := by
+  have E : flatBasePrefixCount k (lo+m) Len=flatBaseReadbackEnd k := Fin.ext End
+  obtain ⟨ready,P,Q,S⟩ := mountedToomAmbientReadbackEntry hk (E ▸ T.chooser)
+  have R := mountedToomFlatBaseReadback hk bank marks a q z parent T.owned
+  have Ref := T.reference
+  rw [E] at Ref
+  exact ⟨ready,Q,R,P,by simpa only [List.nil_append] using T.physical.join P,
+    by simpa only [List.nil_append] using Ref.join ⟨3,le_rfl,R.reference⟩,
+    fun j N => (S j N).trans (T.other j N)⟩
+
 end PrimeFieldTapeLedger.ReducedAddTape
