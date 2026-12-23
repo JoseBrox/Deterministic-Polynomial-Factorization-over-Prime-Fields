@@ -379,6 +379,23 @@ times `(2*N+1)^(1+ε)`. The choice gives the Toom exponent margin
 width conditions and supplied seed/divisor ceilings, not for producing
 these fields, calling the product from other machines, or full factoring.
 
+`CSLibReciprocalSeedDivider` lowers the existing variable-divisor
+`ConductorRemainderTape.Quotient.drive` to fourteen statically numbered
+Boolean tapes. The two input tracks, eight fixed work-column tracks
+and two quotient pairs retain their exact cursors; only the scanned
+head tuple and finite carry/borrow mode drive each row. The same-step
+and same-clock theorems apply on accepted executions, not to an arbitrary
+malformed left boundary. From authenticated prepared divisor and
+fixed-power dividend words, the original driven steps reach the
+standard halting state at budget `(w+1)*(2*n+3)+1` for an `n`-bit
+divisor and width-`w` seed. The two quotient cursors have the seed
+digits followed by one occupied high zero on the left. The literal
+`w=7,p=7` check reaches the width-seven word for `18` after 89
+steps, with all eight quotient cells occupied. This does not yet
+prepare the dividend or divisor from a serial input, reverse and
+rewind the seed into the resident pair, or charge any such preparation
+to the dense multiplication theorem.
+
 ## Independent check
 
 Use an isolated checkout of
@@ -441,6 +458,7 @@ lean -DwarningAsError=true -o CSLibReciprocalSpreadF7.olean CSLibReciprocalSprea
 lean -DwarningAsError=true -o CSLibReciprocalResident.olean CSLibReciprocalResident.lean
 lean -DwarningAsError=true -o CSLibReciprocalResidentF7.olean CSLibReciprocalResidentF7.lean
 lean -DwarningAsError=true -o CSLibDenseOperandPack.olean CSLibDenseOperandPack.lean
+lean -DwarningAsError=true -o CSLibReciprocalSeedDivider.olean CSLibReciprocalSeedDivider.lean
 lean -DwarningAsError=true ScopedAudit.lean
 leanchecker CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Correct
 leanchecker CSLibReciprocalAdapter
@@ -471,4 +489,5 @@ leanchecker CSLibReciprocalSpreadF7
 leanchecker CSLibReciprocalResident
 leanchecker CSLibReciprocalResidentF7
 leanchecker CSLibDenseOperandPack
+leanchecker CSLibReciprocalSeedDivider
 ```
