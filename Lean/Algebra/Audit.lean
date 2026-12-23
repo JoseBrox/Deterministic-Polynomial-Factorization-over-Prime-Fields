@@ -1,3 +1,4 @@
+import RetainedPrimaryPairWindowF5
 import RetainedFirstPairReceiveF5
 import RetainedFirstPairLeadingF5
 import RetainedFirstPairAssemblyF5
@@ -10190,3 +10191,21 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.FirstPairReceive.run_exact
 #print axioms PrimeFieldFactorization.RiemannRoch.FirstPairReceiveF5.actual_first_reply
 #print axioms PrimeFieldFactorization.RiemannRoch.FirstPairReceiveF5.actual_deck_reply
+
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.firstChart
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.nextChart
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.cardWord
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.cardWord_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.Reached
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.Result
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.after
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.run
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.first_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.run_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.continued_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindowF5.input
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindowF5.row_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindowF5.actual_depths
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindowF5.Checked
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindowF5.actual_issued_route
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindowF5.actual_deck_route

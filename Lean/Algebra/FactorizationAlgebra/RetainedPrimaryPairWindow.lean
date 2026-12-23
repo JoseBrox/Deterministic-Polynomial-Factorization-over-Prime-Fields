@@ -1,0 +1,128 @@
+module
+
+public import FactorizationAlgebra.RetainedFirstPairReceive
+public import FactorizationAlgebra.RetainedPrimaryFirstOwners
+public import FactorizationAlgebra.RetainedPrimaryAnchoredDrive
+
+/-! Use the literal owner-free first normalization and original selected
+receiver on the primary tower. Only its actual sealed banks can open the
+existing scheduled next window; a first stop or refusal cannot do so. -/
+
+@[expose] public section
+
+open scoped Polynomial BigOperators
+open Polynomial FactorizationAlgebra.CyclicCoverMarks
+namespace PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow
+
+noncomputable section
+
+open PrimaryWindowChart (Coeff chart source tower)
+open MountedOwnerLoop (Banks Chart Stop)
+variable {p n d s m : ℕ} [Fact p.Prime] [Fact (Nat.Prime (n+1))]
+variable {K₀ : Type} [Field K₀] [Finite K₀] [Algebra (ZMod p) K₀]
+variable (A : PrimaryFirstWindow.Input p n d K₀)
+local notation "Q" => (n+1)
+local notation "K₂" => PrimaryFirstWindow.Coefficient A
+local notation "K₃" => Coeff A 3
+local notation "φ" => denseCertificatePolynomial
+local instance primaryPairOldEq : DecidableEq K₂ := Classical.decEq _
+local instance primaryPairOldFintype : Fintype (PrimaryFirstWindow.Coefficient A) :=
+  Fintype.ofFinite _
+
+variable (f : DenseMaskRow (PrimaryFirstWindow.Coefficient A) s) (tp : Fin m → K₀) (start : Fin m)
+variable (hE : 1 < orderOf (p : ZMod (n+1)))
+variable (fallback : RetainedScalarRootPort (PrimaryFirstWindow.Coefficient A) (n+1))
+variable (nextPort : RetainedScalarRootPort (Coeff A 3) (n+1))
+
+/-- The actual old chart with the exact configured first native phase.
+The successor has its own existing root port, not a copied phase. -/
+def firstChart : Chart K₂ n s m :=
+  PrimaryFirstOwners.callback A tp (FirstPairAssembly.compatiblePolicy Fact.out hE fallback) f start
+
+def nextChart : Chart K₃ n s m := PrimaryAnchoredDrive.ctx A 2 f tp start nextPort
+
+/-- Size of the literal first coefficient field, obtained from its
+existing prescribed rank, not from an extra table or enumeration. -/
+def cardWord (p n : ℕ) : ℕ := p ^ LevelPairWindow.windowDegree p (n+1) 2
+
+theorem cardWord_exact : cardWord p n = Fintype.card K₂ := by
+  have h := Module.card_eq_pow_finrank (K := ZMod p) (V := K₂)
+  rw [ZMod.card,PrimaryFirstWindow.field_rank A] at h
+  exact h.symm
+
+abbrev Reached (c : Chart K₃ n s m) :=
+  Σ pre : Fin m → PrimaryReachedDrive.Slot K₃ n s m,
+    MountedOwnerSeal.Reply K₃ n s m c.d c.F (fun i => (pre i).2)
+
+/-- `none` outside this value is first refusal. A refused later
+window is recorded with its real old bank, and is not a split. -/
+abbrev Result := Stop K₂ ⊕ (Banks K₂ n s m × Option (Reached A (nextChart A f tp start nextPort)))
+
+/-- The actual retained bank is passed to the existing cap-aware
+scheduled window, using the literal scalar map supplied by the tower. -/
+def after (r : MountedOwnerLoop.Reply K₂ n s m) : Result A f tp start nextPort :=
+  match r with
+  | .inl stop => .inl stop
+  | .inr bank => .inr (bank,PrimaryReachedDrive.driveWindow (tower A 2) (nextChart A f tp start nextPort) bank)
+
+def run : Option (Result A f tp start nextPort) :=
+  (FirstPairReceive.run (firstChart A f tp start hE fallback) p (cardWord p n)).map
+    (after A f tp start nextPort)
+
+set_option maxHeartbeats 1300000 in
+/-- Remove the old first frame build from execution while preserving
+the identical original first observation. Its existence proof uses
+the already established first-window theorem on this same tower. -/
+theorem first_exact (hf : φ f = source A 2) (hw : 1 < s)
+    (hprod : A.original.source.map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j))) :
+    FirstPairReceive.run (firstChart A f tp start hE fallback) p (cardWord p n) =
+      MountedOwnerLoop.first (firstChart A f tp start hE fallback) := by
+  let pol := FirstPairAssembly.compatiblePolicy (Fact.out : Nat.Prime Q) hE fallback
+  let c := firstChart A f tp start hE fallback
+  obtain ⟨inputs,hPrepared,_,_⟩ := PrimaryFirstOwners.shared_observed A tp pol f hf hw hprod start
+  have hD : 1 < c.F.natDegree := by
+    change 1 < (source A 2).natDegree
+    rw [PrimaryWindowChart.degree A 2]
+    exact lt_of_lt_of_le (Fact.out : Nat.Prime Q).one_lt
+      (Nat.le_mul_of_pos_right _ A.original.degree_pos)
+  exact FirstPairReceive.run_exact c _ (cardWord_exact A) hf hw (chart A 2).monic
+    (PrimaryWindowChart.separable A 2) hD Fact.out hE fallback rfl
+    (PrimaryFirstOwners.owner_product A tp hprod) (algebraMap (ZMod p) K₂) rfl A.original.splits
+    inputs hPrepared
+
+/-- The same immutable first reply controls the same existing next
+scheduled computation; no first solve is repeated even when it fails. -/
+theorem run_exact (hf : φ f = source A 2) (hw : 1 < s)
+    (hprod : A.original.source.map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j))) :
+    run A f tp start hE fallback nextPort =
+      (MountedOwnerLoop.first (firstChart A f tp start hE fallback)).map
+        (after A f tp start nextPort) := by
+  unfold run
+  rw [first_exact A f tp start hE fallback hf hw hprod]
+
+/-- In a continued result the bank was literally returned by the first
+seal and retains cover, deck, degree and original selected marks. The
+following option is exactly the existing scheduled observation of it. -/
+theorem continued_exact (hf : φ f = source A 2) (hw : 1 < s)
+    (hprod : A.original.source.map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j)))
+    (bank : Banks K₂ n s m) (r : Option (Reached A (nextChart A f tp start nextPort))) :
+    run A f tp start hE fallback nextPort = some (.inr (bank,r)) ↔
+      MountedOwnerLoop.first (firstChart A f tp start hE fallback) = some (.inr bank) ∧
+      r = PrimaryReachedDrive.driveWindow (tower A 2) (nextChart A f tp start nextPort) bank ∧
+      PrimaryAnchoredDrive.Anchored f (chart A 2).zeta d (PrimaryFirstOwners.owner A tp) bank := by
+  rw [run_exact A f tp start hE fallback nextPort hf hw hprod]
+  constructor
+  · intro h
+    obtain ⟨r₀,h₀,he⟩ := Option.map_eq_some_iff.mp h
+    cases r₀ with
+    | inl stop => cases he
+    | inr b =>
+      obtain ⟨hb,hr⟩ := Prod.mk.inj (Sum.inr.inj he)
+      subst b
+      exact ⟨h₀,hr.symm,PrimaryAnchoredDrive.first_anchored _ _ h₀⟩
+  · rintro ⟨h,hr,_⟩
+    rw [h,hr]
+    rfl
+
+end
+end PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow
