@@ -1,3 +1,4 @@
+import RetainedScheduledFieldF8
 import FactorizationAlgebra.RetainedIssuedFiniteOrbitTransportF7
 import RetainedFirstWindowNormF7
 import FactorizationAlgebra.RetainedIssuedWindowNormF7
@@ -8964,3 +8965,31 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.IssuedFiniteOrbitTransport.ideal_prefix_map
 #print axioms PrimeFieldFactorization.RiemannRoch.IssuedFiniteOrbitTransport.finished_orbit_transport
 #print axioms PrimeFieldFactorization.RiemannRoch.IssuedFiniteOrbitTransportF7.mapped_mark_orbit
+
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledField.depth_mono
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledField.depth_adjacent
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledField.degree_factor
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledField.degree_dvd
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledField.degree_pos
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledField.At
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledField.finrank_at
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledField.embed
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledField.advance
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledField.advance_primitive
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledField.advanceAlgebra
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledField.advance_map
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledField.advance_tower
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledField.advance_finrank
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFieldF8.order_two
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFieldF8.degree_three
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFieldF8.degree_four
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFieldF8.seven_gt_one
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFieldF8.two_unit
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFieldF8.three_le_four
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFieldF8.old_root_exists
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFieldF8.old_rank
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFieldF8.oldRoot
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFieldF8.old_primitive
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFieldF8.nextEmbed
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFieldF8.next_dimensions
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFieldF8.mounted_old_root
