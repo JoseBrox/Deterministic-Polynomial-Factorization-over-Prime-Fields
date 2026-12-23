@@ -1,4 +1,4 @@
-import FactorizationAlgebra.MountedReciprocalBatchTrial
+import FactorizationAlgebra.MountedReciprocalBatchToomTrial
 
 open PrimeFieldTapeLedger PrimeFieldTapeLedger.ReducedAddTape
 
@@ -108,5 +108,168 @@ theorem actual_f7_mounted_trial :
   exact ⟨firstOut,highOut,inlet,out,A,F,T,T.admission.quotient,ProdWord ▸ T.product.product,Val,Source,
     Source.current false,Source.current true,E₀,E₁,EC,Hold.trans (Keep.trans (K 11 (by intro i; fin_cases i <;> decide))),
     T.stack.trans (F.stack.trans A.stack),T.depth.trans (F.depth.trans A.depth)⟩
+
+private abbrev TrialLane := Fin 12 ⊕ Fin (toomRoleLoanCount 2)
+
+private def literalLane : Fin 12 ↪ TrialLane := ⟨Sum.inl,fun _ _ E => Sum.inl.inj E⟩
+private def first' := first.trans literalLane
+private def second' := second.trans literalLane
+private def high' := high.trans literalLane
+private def count' : TrialLane := literalLane count
+
+private def ambientRaw (r : Fin 3) : Fin 12 := (![3,9,10] : Fin 3 → Fin 12) r
+
+private def ambientWire : ToomGlobalRole 2 → TrialLane
+  | .inl r => .inl (ambientRaw r)
+  | .inr j => .inr j
+
+private def ambientRole : TrialLane → Option (ToomGlobalRole 2)
+  | .inr j => some (.inr j)
+  | .inl j => if j=3 then some (.inl 0) else if j=9 then some (.inl 1) else if j=10 then some (.inl 2) else none
+
+private def trialAmbient : ToomAmbientWires 2 TrialLane :=
+  ⟨⟨ambientWire,by
+    intro i j E
+    cases i with
+    | inl i =>
+      cases j with
+      | inl j => fin_cases i <;> fin_cases j <;> first | rfl | contradiction
+      | inr j => contradiction
+    | inr i =>
+      cases j with
+      | inl j => contradiction
+      | inr j => exact congrArg Sum.inr (Sum.inr.inj E)⟩,ambientRole,by
+    intro i
+    cases i with
+    | inl i => fin_cases i <;> rfl
+    | inr j => rfl,by
+    intro j i E
+    cases j with
+    | inr j => exact congrArg ambientWire (Option.some.inj E)
+    | inl j =>
+      dsimp only [ambientRole] at E
+      split at E
+      · rename_i J
+        obtain rfl := Option.some.inj E.symm
+        exact congrArg Sum.inl J
+      · split at E
+        · rename_i J
+          obtain rfl := Option.some.inj E.symm
+          exact congrArg Sum.inl J
+        · split at E
+          · rename_i J
+            obtain rfl := Option.some.inj E.symm
+            exact congrArg Sum.inl J
+          · contradiction⟩
+
+private def trialLayout : ToomRoleLayout 2 := Equiv.refl _
+
+private def trialToomWires : ReciprocalBatchToomTrialWires high' count' trialLayout := by
+  refine ⟨⟨second',rfl,?_,?_⟩,trialAmbient,rfl,rfl,rfl,?_,?_,?_⟩
+  · intro j E
+    exact wire.countApart j (literalLane.injective E)
+  · intro i
+    exact ⟨fun j E => (wire.newPorts i).1 j (literalLane.injective E),
+      fun E => (wire.newPorts i).2 (literalLane.injective E)⟩
+  all_goals
+    intro j
+    cases j with
+    | inl j => fin_cases j <;> decide
+    | inr j => intro E; cases E
+
+/-- All added work rails and the empty root carriers are present
+from batch initialization. The first twelve ordinary rails have
+the original fixture data; the old fixture's nonempty continuation
+is not substituted into or erased for the root call. -/
+private def toomTrialInitial : WiredSchoolbookState 2 TrialLane :=
+  ⟨.seed .left,Sum.elim start.bank (fun _ => blank),continuationBitMount (toomContinuationCodec 2) [],
+    continuationBitMount toomDepthBitCodec []⟩
+
+private def liftFirst' (s : WiredSchoolbookState 2 TrialLane) : ReciprocalHighSlotBoard 2 TrialLane :=
+  ⟨false,.skip,s.bank,s.stack,s.depth⟩
+
+set_option maxRecDepth 16000 in
+set_option maxHeartbeats 1700000 in
+/-- The actual F7 first product and marked high pass produce 21
+occupied compact quotient bits. The reused rewind feeds the
+genuine above-cutoff Toom root for 17029 times 7, yielding the
+same 25-bit trial on the resident lane. The original source
+retains its occupied zero tail and original cursor. -/
+theorem actual_f7_mounted_toom_trial :
+    let hk : 0<2 := by decide
+    let H : 1<2 := by decide
+    ∃ (firstOut : WiredSchoolbookState 2 TrialLane) (highOut : ReciprocalHighSlotBoard 2 TrialLane)
+      (inlet out : ToomAmbientRootState 2 TrialLane) (productTicks : Nat),
+      WiredSchoolbookReceipt first' toomTrialInitial firstOut wdata mu ∧
+      ReciprocalHighPassReceipt high' count' 3 wide ruler [] [] [] (liftFirst' firstOut) highOut ∧
+      ReciprocalBatchToomTrialReceipt hk H trialToomWires highOut inlet out quotient divisor productTicks ∧
+      (represented id quotient=17029 ∧ out.phase=.egress (.probe (.retained none))) ∧
+      WordBitView (out.bank (second' 2)) ⟨[],trial⟩ ∧
+      represented id trial=119203 ∧
+      WordBitView (out.bank (high' 0)) ⟨(wide.take 42).reverse,List.replicate 7 false⟩ ∧
+      (out.bank (high' 0) false).current=true ∧ (out.bank (high' 0) true).current=false ∧
+      out.bank (literalLane 11)=toomTrialInitial.bank (literalLane 11) := by
+  intro hk H
+  have B (i : Fin 4) : WordBitView (toomTrialInitial.bank (first' (Fin.natAdd 2 i))) ⟨[],[]⟩ := by
+    fin_cases i <;> exact wordBitMount_view _
+  obtain ⟨firstOut,A⟩ := mountedWiredSchoolbookProduct first' toomTrialInitial wdata mu rfl
+    (wordBitMount_view _) (wordBitMount_view _) B
+  let s := liftFirst' firstOut
+  have K (j : Fin 12) (N : ∀ i, j≠first i) : firstOut.bank (literalLane j)=toomTrialInitial.bank (literalLane j) :=
+    A.other _ (fun i E => N i (literalLane.injective E))
+  have R₀ : WordBitView (s.bank (high' 0)) ⟨[],wide⟩ := A.product
+  have R₁ : WordBitView (s.bank (high' 1)) ⟨[],ruler⟩ := by
+    change WordBitView (firstOut.bank (literalLane 4)) _
+    rw [K 4 (by intro i; fin_cases i <;> decide)]
+    exact wordBitMount_view _
+  have R₂ : WordBitView (s.bank (high' 2)) ⟨[],[]⟩ := by
+    change WordBitView (firstOut.bank (literalLane 3)) _
+    rw [K 3 (by intro i; fin_cases i <;> decide)]
+    exact wordBitMount_view _
+  have Count : WordBitView (s.bank count') ⟨[],List.replicate 3 true⟩ := by
+    change WordBitView (firstOut.bank (literalLane 5)) _
+    rw [K 5 (by intro i; fin_cases i <;> decide)]
+    exact wordBitMount_view _
+  obtain ⟨highOut,F⟩ := mountedReciprocalHighPass high' count' trialToomWires.old.countApart 3 s wide ruler [] [] [] R₀ R₁ R₂ Count
+  have P : WordBitView (s.bank (trialToomWires.old.wire 1)) ⟨[],divisor⟩ := by
+    change WordBitView (firstOut.bank (literalLane 9)) _
+    rw [K 9 (by intro i; fin_cases i <;> decide)]
+    exact wordBitMount_view _
+  have O : WordBitView (s.bank (trialToomWires.old.wire 2)) ⟨[],[]⟩ := by
+    change WordBitView (firstOut.bank (literalLane 10)) _
+    rw [K 10 (by intro i; fin_cases i <;> decide)]
+    exact wordBitMount_view _
+  have Loans (j : Fin (toomRoleLoanCount 2)) :
+      WordBitView (s.bank (trialToomWires.ambient.wire (trialLayout (.inr j)))) ⟨[],[]⟩ := by
+    change WordBitView (firstOut.bank (.inr j)) ⟨[],[]⟩
+    rw [A.other _ (by intro i E; cases E)]
+    exact wordBitMount_view _
+  have Stack : ContinuationBitView (toomContinuationCodec 2) s.stack [] := by
+    change ContinuationBitView _ firstOut.stack []
+    rw [A.stack]
+    exact continuationBitMount_view _ _
+  have Depth : ContinuationBitView toomDepthBitCodec s.depth [] := by
+    change ContinuationBitView _ firstOut.depth []
+    rw [A.depth]
+    exact continuationBitMount_view _ _
+  obtain ⟨inlet,out,n,T⟩ := mountedReciprocalBatchToomTrial hk H trialToomWires F divisor P O Loans Stack Depth (by decide)
+  have Qword : reciprocalHighBlocks ruler.length 3 wide=quotient := by decide
+  rw [Qword] at T
+  have ProdWord : flatBaseMixedProduct quotient divisor=trial := by decide
+  have Tail : wide.drop 42=List.replicate 7 false := by decide
+  have Source : WordBitView (out.bank (high' 0)) ⟨(wide.take 42).reverse,List.replicate 7 false⟩ := by
+    rw [T.source]
+    have V := F.source
+    change WordBitView (highOut.bank (high' 0)) ⟨(wide.take 42).reverse++[],wide.drop 42⟩ at V
+    simpa only [List.append_nil,Tail] using V
+  have Hold : out.bank (literalLane 11)=highOut.bank (literalLane 11) :=
+    T.other _ (by intro i; cases i with | inl j => fin_cases j <;> decide | inr j => intro E; cases E)
+  have Keep : highOut.bank (literalLane 11)=s.bank (literalLane 11) :=
+    F.other _ (by decide) (by intro i; fin_cases i <;> decide)
+  refine ⟨firstOut,highOut,inlet,out,n,A,F,T,⟨by decide,?_⟩,ProdWord ▸ T.trial,by decide,Source,
+    Source.current false,Source.current true,Hold.trans (Keep.trans (K 11 (by intro i; fin_cases i <;> decide)))⟩
+  have Phase := T.phase
+  rw [ite_eq_right (by decide : ¬ quotient.length≤toomRecursiveCutoff 2)] at Phase
+  exact Phase
 
 end ReciprocalBatchTrialFixture

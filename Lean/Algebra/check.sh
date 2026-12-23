@@ -536,6 +536,7 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedReciproca
 lake build +FactorizationAlgebra.MountedReciprocalBatchHighPass
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedReciprocalBatchHighPassSmoke.olean MountedReciprocalBatchHighPassSmoke.lean
 lake build +FactorizationAlgebra.MountedReciprocalBatchTrial
+lake build +FactorizationAlgebra.MountedReciprocalBatchToomTrial
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/MountedReciprocalBatchTrialSmoke.olean MountedReciprocalBatchTrialSmoke.lean
 lake build +FactorizationAlgebra.MountedReciprocalBatchCorrection
 lake build +FactorizationAlgebra.MountedReciprocalBatchCorrectionLoop

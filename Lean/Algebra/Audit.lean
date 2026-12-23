@@ -9379,3 +9379,13 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.ReachedWindowNorm.descend_normalized
 #print axioms PrimeFieldFactorization.RiemannRoch.ReachedScalarAuth.issued_formula
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedDrive.Issued
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.reciprocalBatchTrialPrefixTick
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.ReciprocalBatchTrialRewound
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedReciprocalBatchTrialRewound
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.ReciprocalBatchToomTrialWires
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.ReciprocalBatchToomTrialState
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.reciprocalBatchToomTrialTick
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.ReciprocalBatchToomTrialReceipt
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedReciprocalBatchToomTrial
+#print axioms ReciprocalBatchTrialFixture.actual_f7_mounted_toom_trial

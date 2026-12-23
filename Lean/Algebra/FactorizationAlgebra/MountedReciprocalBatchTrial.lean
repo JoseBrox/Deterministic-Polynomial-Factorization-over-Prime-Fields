@@ -110,6 +110,77 @@ private theorem batchTrialRewindRoute {k : Nat} {Lane : Type} [DecidableEq Lane]
     simp only [reciprocalBatchTrialTick,H,ite_true]
   · simp only [H,batchTrialRewindDone]
 
+/-- Original high-done gate and compact rewind, stopped at the
+actual ready fence. The old schoolbook entry is deliberately not
+part of this prefix. -/
+def reciprocalBatchTrialPrefixTick {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (wire : Fin 6 ↪ Lane) (s : ReciprocalBatchTrialState k Lane) : ReciprocalBatchTrialState k Lane × List Bool :=
+  match s with
+  | .rewind .ready _ | .multiply _ => (s,[])
+  | _ => reciprocalBatchTrialTick wire s
+
+private theorem batchTrialPrefixRewind {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (wire : Fin 6 ↪ Lane) (n : Nat) (s : FlatBaseWipeLanePhase × ReciprocalHighSlotBoard k Lane) :
+    execute (reciprocalBatchTrialPrefixTick wire) n (.rewind s.1 s.2)=
+      let v := execute (batchTrialRewindTick (wire 0)) n s
+      (.rewind v.1.1 v.1.2,v.2) := by
+  have One (s : FlatBaseWipeLanePhase × ReciprocalHighSlotBoard k Lane) :
+      reciprocalBatchTrialPrefixTick wire (.rewind s.1 s.2)=
+        let v := batchTrialRewindTick (wire 0) s
+        (.rewind v.1.1 v.1.2,v.2) := by
+    rcases s with ⟨phase,s⟩
+    cases phase <;> try rfl
+    rw [batchTrialRewindIdle _ _ rfl]
+    rfl
+  induction n generalizing s with
+  | zero => rfl
+  | succ n ih => simp only [execute.eq_2,One,ih]
+
+/-- The actual rewound compact quotient, before any multiplier is
+admitted. No other lane or either continuation carrier has moved. -/
+structure ReciprocalBatchTrialRewound {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (wire : Fin 6 ↪ Lane) (s t : ReciprocalHighSlotBoard k Lane) (q : List Bool) : Prop where
+  steps : ChargedSegment (reciprocalBatchTrialPrefixTick wire) (.highDone ⟨.done,s⟩) (.rewind .ready t) [] (q.length+3)
+  quotient : WordBitView (t.bank (wire 0)) ⟨[],q⟩
+  stack : t.stack=s.stack
+  depth : t.depth=s.depth
+  other : ∀ j, j≠wire 0 → t.bank j=s.bank j
+
+private theorem batchTrialRewindOnce {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (wire : Fin 6 ↪ Lane) (s : ReciprocalHighSlotBoard k Lane) (q : List Bool)
+    (Q : WordBitView (s.bank (wire 0)) ⟨q.reverse,[]⟩) :
+    ∃ t,
+      execute (batchTrialRewindTick (wire 0)) (q.length+2) (.rewindStart,s)=((.ready,t),[]) ∧
+      WordBitView (t.bank (wire 0)) ⟨[],q⟩ ∧
+      t.stack=s.stack ∧ t.depth=s.depth ∧ (∀ j, j≠wire 0 → t.bank j=s.bank j) := by
+  let init : FlatBaseWipeLanePhase × ReciprocalHighSlotBoard k Lane := (.rewindStart,s)
+  let n := q.length+2
+  let run := execute (batchTrialRewindTick (wire 0)) n init
+  obtain ⟨dest,E,V⟩ := flatBaseWipeRewindRun _ _ Q
+  have R := batchTrialRewindTrace (wire 0) n init
+  change (batchTrialRewindRead (wire 0) run.1,run.2)=
+    execute flatBaseWipeLaneTick n ⟨.rewindStart,s.bank (wire 0)⟩ at R
+  rw [List.length_reverse] at E
+  rw [E] at R
+  have K := batchTrialRewindKeep (wire 0) n init
+  have Phase : run.1.1=.ready := congrArg (fun z : FlatBaseWipeLane × List Bool => z.1.phase) R
+  have Pair : run.1.2.bank (wire 0)=dest := congrArg (fun z : FlatBaseWipeLane × List Bool => z.1.pair) R
+  have Quiet : run.2=[] := congrArg Prod.snd R
+  refine ⟨run.1.2,Prod.ext (Prod.ext Phase rfl) Quiet,?_,K.1,K.2.1,K.2.2⟩
+  rw [Pair]
+  simpa only [List.reverse_reverse] using V
+
+theorem mountedReciprocalBatchTrialRewound {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (wire : Fin 6 ↪ Lane) (s : ReciprocalHighSlotBoard k Lane) (q : List Bool)
+    (Q : WordBitView (s.bank (wire 0)) ⟨q.reverse,[]⟩) :
+    ∃ t, ReciprocalBatchTrialRewound wire s t q := by
+  obtain ⟨t,E,V,S,D,O⟩ := batchTrialRewindOnce wire s q Q
+  refine ⟨t,⟨q.length+3,le_rfl,?_⟩,V,S,D,O⟩
+  change execute (reciprocalBatchTrialPrefixTick wire) (q.length+2+1) (.highDone ⟨.done,s⟩)=_
+  rw [execute.eq_2]
+  change execute (reciprocalBatchTrialPrefixTick wire) (q.length+2) (.rewind .rewindStart s)=_
+  rw [← show (FlatBaseWipeLanePhase.rewindStart, s).1=.rewindStart from rfl, batchTrialPrefixRewind,E]
+
 private theorem batchTrialProductLift {k : Nat} {Lane : Type} [DecidableEq Lane]
     (wire : Fin 6 ↪ Lane) (n : Nat) (s : WiredSchoolbookState k Lane) :
     execute (reciprocalBatchTrialTick wire) n (.multiply s)=
@@ -142,35 +213,19 @@ theorem mountedReciprocalBatchTrialAdmission {k : Nat} {Lane : Type} [DecidableE
     (P : WordBitView (s.bank (wire 1)) ⟨[],p⟩)
     (B : ∀ i : Fin 4, WordBitView (s.bank (wire (Fin.natAdd 2 i))) ⟨[],[]⟩) :
     ∃ inlet, ReciprocalBatchTrialAdmission wire s inlet q p := by
-  let init : FlatBaseWipeLanePhase × ReciprocalHighSlotBoard k Lane := (.rewindStart,s)
-  let n := q.length+2
-  let run := execute (batchTrialRewindTick (wire 0)) n init
-  obtain ⟨dest,E,V⟩ := flatBaseWipeRewindRun _ _ Q
-  have R := batchTrialRewindTrace (wire 0) n init
-  change (batchTrialRewindRead (wire 0) run.1,run.2)=
-    execute flatBaseWipeLaneTick n ⟨.rewindStart,s.bank (wire 0)⟩ at R
-  rw [List.length_reverse] at E
-  rw [E] at R
-  have K := batchTrialRewindKeep (wire 0) n init
-  have Phase : run.1.1=.ready := congrArg (fun z : FlatBaseWipeLane × List Bool => z.1.phase) R
-  have Pair : run.1.2.bank (wire 0)=dest := congrArg (fun z : FlatBaseWipeLane × List Bool => z.1.pair) R
-  have Quiet : run.2=[] := congrArg Prod.snd R
-  have A := batchTrialRewindRoute wire (Prod.ext (rfl : run.1=run.1) Quiet) Phase
+  obtain ⟨t,E,V,S,D,O⟩ := batchTrialRewindOnce wire s q Q
+  have A := batchTrialRewindRoute wire E rfl
   have G : ChargedSegment (reciprocalBatchTrialTick wire) (.highDone ⟨.done,s⟩)
       (.rewind .rewindStart s) [] 1 := ⟨1,Nat.le_refl _,rfl⟩
   obtain ⟨steps,Bound,Exec⟩ := G.join A
-  refine ⟨⟨.seed .left,run.1.2.bank,run.1.2.stack,run.1.2.depth⟩,⟨
-    ⟨steps,by dsimp only [n] at Bound; omega,by simpa only [List.nil_append] using Exec⟩,
-    rfl,?_,?_,?_,K.1,K.2.1,K.2.2⟩⟩
-  · change WordBitView (run.1.2.bank (wire 0)) ⟨[],q⟩
-    rw [Pair]
-    simpa only [List.reverse_reverse] using V
-  · change WordBitView (run.1.2.bank (wire 1)) ⟨[],p⟩
-    rw [K.2.2 _ (fun N => by have := wire.injective N; contradiction)]
+  refine ⟨⟨.seed .left,t.bank,t.stack,t.depth⟩,
+    ⟨⟨steps,by omega,by simpa only [List.nil_append] using Exec⟩,rfl,V,?_,?_,S,D,O⟩⟩
+  · change WordBitView (t.bank (wire 1)) ⟨[],p⟩
+    rw [O _ (fun N => (by decide : (1:Fin 6)≠0) (wire.injective N))]
     exact P
   · intro j
-    change WordBitView (run.1.2.bank (wire (Fin.natAdd 2 j))) ⟨[],[]⟩
-    rw [K.2.2 _ (fun N => by
+    change WordBitView (t.bank (wire (Fin.natAdd 2 j))) ⟨[],[]⟩
+    rw [O _ (fun N => by
       have E := congrArg Fin.val (wire.injective N)
       simp only [Fin.val_natAdd] at E
       omega)]
