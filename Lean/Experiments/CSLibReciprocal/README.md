@@ -164,6 +164,21 @@ wiring and recovers the literal 19-bit answer. Preparing input
 fields from an external polynomial, checking mathematical validity
 at runtime, and the overall factoring tariff are still separate.
 
+The optional spread adapter works directly on the same numbered
+Boolean tapes at the original Toom multiplier egress. It consumes
+real count marks, copies a width-ruler slot, then uses that ruler to
+append a separate occupied zero slot without advancing the narrow
+word. It rewinds the counted narrow prefix, count and wide output;
+the original raw high tail remains intact and unselected tapes,
+including the reciprocal seed and carriers, are unchanged. The
+proved bound is `m*(7*w+8)+8` original finite head steps for `m`
+marked slots of width `w`, including admission and the paid
+rewinds. The original F7 packed integer multiplication reaches
+its actual 28-bit narrow egress, including seven occupied high
+zeros, then reaches the 42-bit wide word with the original seed
+preserved. This does not yet invoke the enclosing reciprocal
+correction or compile the outer caller to two tapes.
+
 ## Independent check
 
 Use an isolated checkout of
@@ -221,6 +236,8 @@ lean -DwarningAsError=true -o CSLibReciprocalRawBootF7.olean CSLibReciprocalRawB
 lean -DwarningAsError=true -o CSLibReciprocalDeblock.olean CSLibReciprocalDeblock.lean
 lean -DwarningAsError=true -o CSLibReciprocalCost.olean CSLibReciprocalCost.lean
 lean -DwarningAsError=true -o CSLibReciprocalDeblockF7.olean CSLibReciprocalDeblockF7.lean
+lean -DwarningAsError=true -o CSLibReciprocalSpread.olean CSLibReciprocalSpread.lean
+lean -DwarningAsError=true -o CSLibReciprocalSpreadF7.olean CSLibReciprocalSpreadF7.lean
 lean -DwarningAsError=true ScopedAudit.lean
 leanchecker CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Correct
 leanchecker CSLibReciprocalAdapter
@@ -246,4 +263,6 @@ leanchecker CSLibReciprocalRawBootF7
 leanchecker CSLibReciprocalDeblock
 leanchecker CSLibReciprocalCost
 leanchecker CSLibReciprocalDeblockF7
+leanchecker CSLibReciprocalSpread
+leanchecker CSLibReciprocalSpreadF7
 ```

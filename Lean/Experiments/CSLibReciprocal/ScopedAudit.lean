@@ -9,6 +9,7 @@ import CSLibReciprocalTwoTapeF7
 import CSLibReciprocalBinaryF7
 import CSLibReciprocalRawBootF7
 import CSLibReciprocalDeblockF7
+import CSLibReciprocalSpreadF7
 
 #print axioms Turing.MultiTapeTM.hennieStearns_recorded_prefix
 #print axioms Turing.MultiTapeTM.hennieStearns_spec
@@ -137,3 +138,15 @@ import CSLibReciprocalDeblockF7
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedReciprocalPacketArithmetic
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedRawReciprocalPacket
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.actual_f7_native_packet
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.spreadProductReadFinite
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.spreadProductPlan
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.spreadLowWindow
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.spreadProductWords
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.spreadProductWords_packed
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.spreadParked
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.spreadProductFixedTick
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.spreadProductStart
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.spreadProductStart_tapes
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedSpreadProductSlots
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.actual_f7_spread_at_product_egress
