@@ -1,3 +1,4 @@
+import FactorizationAlgebra.RetainedIssuedSignedOrbitF7
 import RetainedScheduledFirstWindowF7
 import RetainedScheduledFieldF8
 import FactorizationAlgebra.RetainedIssuedFiniteOrbitTransportF7
@@ -9028,3 +9029,10 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFirstWindowF7.actual_values
 #print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFirstWindowF7.actual_target
 #print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFirstWindowF7.actual_mounted_norm
+
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedSignedOrbitTransport.signed_orders
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedSignedOrbitTransport.cross_of_finite
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedSignedOrbitTransport.map_pair
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedSignedOrbitTransport.map_cross
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedSignedOrbitTransport.finished_live_cross
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedSignedOrbitTransportF7.mapped_actual_signed_step
