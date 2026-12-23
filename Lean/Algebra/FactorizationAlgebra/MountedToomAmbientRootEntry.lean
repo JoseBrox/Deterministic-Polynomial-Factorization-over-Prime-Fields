@@ -3988,6 +3988,20 @@ theorem mountedToomFullAmbientActivation {B : Type} {k : Nat} {Lane : Type} (hk 
     exact ⟨by simp [flatNodeLeftPoints,flatLaterPointBank,ruler,canonicalBits_length],
       by simp [flatLastRightPoints,flatLaterPointBank,ruler,canonicalBits_length],Z⟩
 
+/-- The measured physical ruler gives strict descent even at the
+fully padded, occupied child width. The cutoff offset also leaves
+the full arity contraction for excess width. -/
+theorem ToomFullAmbientActivation.widthContracts
+    {B : Type} {k : Nat} {Lane : Type} {hk : 0<k} {H : 1<k}
+    {b : ToomAmbientWires k Lane} {h : ToomCutoffHold B k} {marks : List Unit}
+    {xs ys : List Bool} {w : Nat} {ready atZero : ToomAmbientRootState k Lane}
+    {board : ToomBaseSixParentBoard k}
+    (A : ToomFullAmbientActivation hk H b h marks xs ys w ready atZero board) :
+    toomPointWidth w k<xs.length ∧
+      k*(toomPointWidth w k-toomRecursiveCutoff k)≤xs.length-toomRecursiveCutoff k :=
+  ⟨toomRecursivePointWidth_lt (by omega) A.above A.minimal,
+    toomFlatExcessContracts (by omega) A.above A.minimal⟩
+
 /-- The measured routed request for a successor after a real
 common-controller prefix. Width and cutoff describe the very same
 occupied source and right pair that the original child sees. -/
@@ -4041,14 +4055,13 @@ theorem ToomFullAmbientActivation.issueAfter {B : Type} {k : Nat} {Lane : Type} 
   have Count : flatBasePrefixCount k (0+i.val) (by simp only [Nat.zero_add]; exact i.isLt.le)=
       flatRoutedChildCount i := Fin.ext (by simp [flatBasePrefixCount,flatRoutedChildCount])
   obtain ⟨issued,trace,C,P,Run,K⟩ := mountedToomFullAmbientRoutedIssue hk H (Count ▸ F.chooser) F.owned
-  have Arity : 2≤k := by omega
   refine ⟨issued,trace,C,P,?_,LX,RY,B,?_,?_,?_,fun j N => (K j N).trans (F.other j N)⟩
   · simpa only [List.nil_append] using F.run.join Run
   · rw [C.cutoffPhase,LX]
   · rw [LX]
-    exact toomRecursivePointWidth_lt Arity A.above A.minimal
+    exact A.widthContracts.1
   · rw [LX]
-    exact toomFlatExcessContracts Arity A.above A.minimal
+    exact A.widthContracts.2
 
 set_option maxHeartbeats 1300000 in
 /-- The matching original reference budget for an already issued
@@ -4285,5 +4298,73 @@ theorem ToomFullAmbientActivation.finishNonleaf
   · simpa only [List.nil_append] using FromZero.join Z.physical
   · rw [Lay]
     simpa only [List.nil_append] using Ref.join Z.reference
+
+set_option maxHeartbeats 1500000 in
+/-- The selected operands are actual rewound, equal-width words on
+an authenticated caller board. By strong induction on that occupied
+width, the fixed common controller runs the child and restores the
+same caller at its next chooser. The induction hypothesis supplies
+an execution proof, not another executor or an assumed child value.
+
+The initial live-word footprint is explicit. This theorem establishes
+arbitrary-depth correctness, not a closed upper bound on the physical
+tick count. In particular it does not identify a reference clock with
+a physical one. -/
+theorem mountedToomFullAmbientChildStep {B : Type} {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    {b : ToomAmbientWires k Lane} {bank : B} (width : Nat)
+    {marks : List Unit} {a : ToomRoleLayout k} {i : Fin (toomPointCount k)}
+    {p : ToomPhysicalPorts k} {z : ToomRoleStack k} {s : ToomBaseSixParentBoard k}
+    {start : ToomAmbientRootState k Lane} {cap : Nat}
+    (Q : ToomAmbientBaseChooser b start (flatRoutedChildCount i) s)
+    (Own : FlatBasePrefixOwned a p z marks s)
+    (Foot : ∀ j, (p j).rest.length≤cap)
+    (Left : (flatRoutedChildSource a i p).length=width)
+    (Right : (flatRoutedChildHold bank a i p z).right.rest.length=width)
+    (Blank : (flatRoutedChildHold bank a i p z).product=⟨[],[]⟩) :
+    ∃ out parent physical refTicks, ToomFullAmbientChildStep hk H b bank marks a z p i start out parent physical refTicks := by
+  induction width using Nat.strong_induction_on generalizing marks a i p z s start cap with
+  | ind width ih =>
+    by_cases Small : width≤toomRecursiveCutoff k
+    · have X : (p (flatBasePrefixSlot a i 0)).rest.length=width := by
+        simpa only [flatRoutedChildSource,toomAmbientBaseRawAt] using Left
+      have Y : (p (flatBasePrefixSlot a i 1)).rest.length=width := by
+        simpa only [flatRoutedChildHold,toomAmbientBaseRawAt] using Right
+      have R : flatBasePrefixReady a p i := ⟨X.symm ▸ Small,by
+        simpa only [flatRoutedChildHold,toomAmbientBaseRawAt] using Blank⟩
+      obtain ⟨out,parent,V⟩ := mountedToomFullAmbientBaseStep hk H Q Own Foot X Y R
+      exact ⟨out,parent,_,_,V⟩
+    · let h := flatRoutedChildHold bank a i p z
+      let x := flatRoutedChildSource a i p
+      let y := h.right.rest
+      have Large : toomRecursiveCutoff k<x.length := Left.symm ▸ Nat.lt_of_not_ge Small
+      have Fits : y.length≤x.length := (Right.trans Left.symm).le
+      have Rewound : h.right.past=[] := Own.rewound (toomChildRoleLayout a i (.inl 1))
+      obtain ⟨issued,c,C,Issued,Push,KeepPush⟩ := mountedToomFullAmbientRoutedIssue hk H Q Own
+      obtain ⟨w,ready,atZero,board,A,Lay,Arrive,RefArrive,KeepArrive⟩ :=
+        mountedToomFullAmbientRoutedActivationWithReference hk H C Issued Large Rewound Fits Blank
+      let point := toomPointWidth w k
+      let childCap := toomAmbientShallowCap k w x.length y.length
+      have Decrease : point<width := Left ▸ (A.widthContracts).1
+      obtain ⟨terminal,q,final,P,T,F⟩ := mountedToomFullAmbientSuffix (bank:=bank) hk H
+        0 (toomPointCount k) point childCap (by simp) A.chooser A.owned A.footprint A.productFits
+        (fun j _ _ => A.operands j) (by
+          intro j q mid parent _ _ At Owned Live LX RY O
+          have X : (flatRoutedChildSource ready.layout j q).length=point := by
+            simpa only [flatRoutedChildSource,toomAmbientBaseRawAt] using LX
+          have Y : (flatRoutedChildHold bank ready.layout j q h.stack).right.rest.length=point := by
+            simpa only [flatRoutedChildHold,toomAmbientBaseRawAt] using RY
+          have Z : (flatRoutedChildHold bank ready.layout j q h.stack).product=⟨[],[]⟩ := by
+            simpa only [flatRoutedChildHold,toomAmbientBaseRawAt] using O
+          exact ih point Decrease At Owned Live X Y Z)
+      obtain ⟨entry,probe,out,done,d,scan,parent,_,Finish,Run,RefFinish,KeepFinish⟩ :=
+        ToomFullAmbientActivation.finishNonleaf Lay Own.rewound A F
+      have RefPush := C.reference
+      have StartRef : flatRoutedChildChooseRef bank marks a i p z=
+          flatBasePrefixChooseRef bank marks a p z (flatRoutedChildCount i) := rfl
+      rw [StartRef,decide_eq_false (Nat.not_le_of_lt Large)] at RefPush
+      exact ⟨out,parent,_,_,⟨by simpa only [List.nil_append] using (Push.join Arrive).join Run,
+        by simpa only [List.nil_append] using (RefPush.join RefArrive).join RefFinish,
+        Finish.returned.chooser,Finish.returned.owned,
+        fun j N => (KeepFinish j N).trans ((KeepArrive j N).trans (KeepPush j N))⟩⟩
 
 end PrimeFieldTapeLedger.ReducedAddTape
