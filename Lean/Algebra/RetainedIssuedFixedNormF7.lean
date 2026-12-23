@@ -2,12 +2,13 @@ module
 
 public import FactorizationAlgebra.RetainedIssuedFixedNorm
 public import FactorizationAlgebra.RetainedMarkedCoboundaryOrder
+public import FactorizationAlgebra.RetainedRelativeCoboundaryBlocks
 public import RetainedMarkedNormOrbitF7
 public import RetainedFinitePlaceFrobeniusF7
 
 @[expose] public section
 
-open scoped Polynomial
+open scoped Polynomial BigOperators
 open Polynomial FactorizationAlgebra.CyclicCoverMarks
 namespace PrimeFieldFactorization.RiemannRoch.IssuedFixedNormF7
 noncomputable section
@@ -133,6 +134,30 @@ theorem actual_marked_descent :
     (by rw [original_norm,map_one]) 1 original_norm (by simp) (by simp)
   exact ⟨v,aK,hv,hNk⟩
 
+local notation "G" => coverKummerPolynomial Fext 2
+local notation "τ" => CoefficientFrobenius.scheduled K49 radicand 2
+
+private theorem fixtureV_word :
+    (fixtureV : L) = 1 + AdjoinRoot.of G (coverConstant u) * AdjoinRoot.root G := by
+  change j (localWord_unit.unit : Local) = _
+  rw [localWord_unit.unit_spec,MarkedNormOrbitF7.localWord,map_add,map_mul,map_one,
+    MarkedNormCocycle.localConstant_field (F := radicand) (n := 1) (1:k) actual_mark_root,
+    coverMarkFieldMap_on_chart,coverChartMap_y]
+  rfl
+
+private theorem fixtureV_frob_eq_deck : τ (fixtureV : L) = σ (fixtureV : L) := by
+  have hy : σ (AdjoinRoot.root G) = -(AdjoinRoot.root G) := by
+    have H := coverKummerGenerator_y Fext 2 data.zeta data.zeta_pow_eq_one
+    rw [coverChartMap_y] at H
+    rw [H,show data.zeta = (-1:K49) from rfl,map_neg,map_neg,map_one,map_one,neg_one_mul]
+  rw [fixtureV_word,map_add,map_mul,map_one,map_add,map_mul,map_one,
+    CoefficientFrobeniusF7.generator_and_coordinates.1,
+    CoefficientFrobeniusF7.generator_and_coordinates.2.2,hy]
+  congr 1
+  rw [map_neg (coverConstant : K49 →+* RatFunc K49),map_neg (AdjoinRoot.of G),
+    show σ (AdjoinRoot.of G (coverConstant u)) = AdjoinRoot.of G (coverConstant u) from
+      (σ).commutes _,neg_mul,mul_neg]
+
 local instance coboundaryOrderDedekind :
     IsDedekindDomain (CoverAffineIntegral Fext (1+1)) :=
   integralClosure.isDedekindDomain K49[X] (RatFunc K49) L
@@ -149,8 +174,6 @@ theorem actual_coboundary_pole :
       let m := coverAffinePrincipalCoeff Fext 2 (b : L)
         (markedAffineCenter cover_separable (φ (1:k)) actual_mark_root)
       m = -2 ∧ (2 : ℤ) ∣ m := by
-  let G := coverKummerPolynomial Fext 2
-  let τ := CoefficientFrobenius.scheduled K49 radicand 2
   let Y := j (branchY Fext 2 (φ (1:k)) hp)
   have hy : Y = AdjoinRoot.root G := by
     change j (algebraMap (Chart Fext 2) Local (yCoord Fext 2)) = _
@@ -163,20 +186,7 @@ theorem actual_coboundary_pole :
     have H := coverKummerGenerator_y Fext 2 data.zeta data.zeta_pow_eq_one
     rw [coverChartMap_y] at H
     rw [hy,H,hz,map_neg,map_neg,map_one,map_one,neg_one_mul]
-  have hV : (fixtureV : L) = 1 + AdjoinRoot.of G (coverConstant u) * Y := by
-    change j (localWord_unit.unit : Local) = _
-    rw [localWord_unit.unit_spec,MarkedNormOrbitF7.localWord,map_add,map_mul,map_one,
-      MarkedNormCocycle.localConstant_field (F := radicand) (n := 1) (1:k) actual_mark_root]
-    rfl
-  have hTv : τ (fixtureV : L) = σ (fixtureV : L) := by
-    have hτY : τ Y = Y := hy.symm ▸ CoefficientFrobeniusF7.generator_and_coordinates.2.2
-    rw [hV,map_add,map_mul,map_one,map_add,map_mul,map_one,hτY,hσY]
-    congr 1
-    rw [CoefficientFrobeniusF7.generator_and_coordinates.1,map_neg (coverConstant : K49 →+* RatFunc K49),
-      map_neg (AdjoinRoot.of G)]
-    rw [show σ (AdjoinRoot.of G (coverConstant u)) = AdjoinRoot.of G (coverConstant u) from
-      (σ).commutes _]
-    rw [neg_mul,mul_neg]
+  have hTv := fixtureV_frob_eq_deck
   have hcomm (x : L) : τ (σ x) = σ (τ x) := by
     let fr := FiniteField.frobeniusAlgHom k K49
     have hz' : fr data.zeta = data.zeta := by
@@ -212,6 +222,60 @@ theorem actual_coboundary_pole :
   change _ = (branchGlobalPlace Fext 2 (φ (1:k)) hp actual_mark_root actual_mark_simple).valuation L (b : L) at H
   rw [branchGlobalValuation_eq_strip Fext 2 cover_separable (φ (1:k)) actual_mark_root,hval] at H
   exact neg_injective (WithZero.exp_inj.mp H)
+
+/-- Same actual nonconstant F₄₉ word 1+uY, with the positive deck sign.
+The full two-step coefficient block is the literal F₇ word 1−3F,
+not an independently chosen norm preimage. -/
+theorem actual_relative_blocks :
+    let T := 1 - coverConstant (3:k) * coverRadicand radicand
+    RelativeCoboundaryBlocks.block radicand 2 1 fixtureV = fixtureV ∧
+    (RelativeCoboundaryBlocks.block radicand 2 2 fixtureV : L) =
+      algebraMap (RatFunc K49) L (FixedCoverCoordinates.ratMap φ T) ∧
+    ∃ c : (RatFunc k)ˣ, algebraMap (RatFunc K49) L (FixedCoverCoordinates.ratMap φ (c : RatFunc k)) =
+      (RelativeCoboundaryBlocks.block radicand 2 2 fixtureV : L) := by
+  let x := AdjoinRoot.of G (coverConstant u)
+  let y := AdjoinRoot.root G
+  let T := 1 - coverConstant (3:k) * coverRadicand radicand
+  have hx : x^2 = algebraMap (RatFunc K49) L (coverConstant (φ 3)) := by
+    change (AdjoinRoot.of G (coverConstant u))^2 = _
+    rw [← map_pow,← map_pow,square_u]
+    rfl
+  have hy : y^2 = algebraMap (RatFunc K49) L (coverRadicand Fext) :=
+    coverBranchCoordinate_pow
+  have hV : τ (fixtureV : L) = 1 - x*y := by
+    rw [fixtureV_word,map_add,map_mul,map_one,CoefficientFrobeniusF7.generator_and_coordinates.1,
+      CoefficientFrobeniusF7.generator_and_coordinates.2.2,
+      map_neg (coverConstant : K49 →+* RatFunc K49),map_neg (AdjoinRoot.of G)]
+    change 1 + (-x)*y = _
+    rw [neg_mul,← sub_eq_add_neg]
+  have hP : (RelativeCoboundaryBlocks.block radicand 2 2 fixtureV : L) =
+      (fixtureV : L) * τ (fixtureV : L) := by
+    rw [RelativeCoboundaryBlocks.block_value,Finset.prod_range_succ,Finset.prod_range_one,
+      pow_zero,pow_one,RingHom.one_def,RingHom.id_apply]
+  have h3 : FixedCoverCoordinates.ratMap φ (coverConstant (3:k)) = coverConstant (φ 3) := by
+    change FixedCoverCoordinates.ratMap φ (algebraMap k[X] (RatFunc k) (C 3)) = _
+    rw [FixedCoverCoordinates.ratMap_polynomial,map_C]
+    rfl
+  have hC : τ (fixtureV : L) / (fixtureV : L) = σ (fixtureV : L) / (fixtureV : L) := by
+    rw [fixtureV_frob_eq_deck]
+  have hb := RelativeCoboundaryBlocks.full_block_descends radicand 2 data.zeta
+    (splitInfinity_primitive data) (by rw [← same_zeta]; exact (FiniteField.frobeniusAlgHom k K49).commutes _)
+    fixtureV fixtureV hC
+  refine ⟨?_,?_,?_⟩
+  · apply Units.ext
+    rw [RelativeCoboundaryBlocks.block_value,Finset.prod_range_one,pow_zero,RingHom.one_def,
+      RingHom.id_apply]
+  · change _ = algebraMap (RatFunc K49) L (FixedCoverCoordinates.ratMap φ T)
+    calc
+      _ = (1+x*y)*(1-x*y) := by rw [hP,hV,fixtureV_word]
+      _ = 1 - x^2*y^2 := by ring
+      _ = _ := by
+        rw [hx,hy,← map_mul,← map_one (algebraMap (RatFunc K49) L),← map_sub]
+        congr 1
+        change _ = FixedCoverCoordinates.ratMap φ (1 - coverConstant (3:k) * coverRadicand radicand)
+        rw [map_sub,map_one,map_mul,h3,show FixedCoverCoordinates.ratMap φ (coverRadicand radicand) =
+          coverRadicand Fext from FixedCoverCoordinates.ratMap_polynomial φ radicand]
+  · simpa only [degree_two] using hb.2.2
 
 end
 end PrimeFieldFactorization.RiemannRoch.IssuedFixedNormF7
