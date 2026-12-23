@@ -1,6 +1,6 @@
 module
 
-public import FactorizationAlgebra.RetainedPrimaryPlateauHistory
+public import FactorizationAlgebra.RetainedSealedOrbitRead
 public import RetainedPrimaryOwnerHistoryF19
 public import RetainedPrimaryReachedOwnerF19
 
@@ -118,35 +118,41 @@ local notation "plateau" => same_depth
 local notation "owners" => (fun i => algebraMap k (Next tower) (oldLabels i))
 local notation "U[" W "]" => PrimaryPlateauHistory.retainedDividend tower plateau plateau_cover_map W
 
-set_option maxHeartbeats 1500000 in
-/-- The selected original owner at 1 on the actual first F19 seal
-uses the existing retained bank. Only explicit orbit/branch and old
-row certificates are taken; no next geometry or next issue is input.
-This proof-only fixture does not evaluate either shared solve. -/
+set_option maxHeartbeats 2100000 in
+/-- A positive first reply at the literal F19 plateau already supplies
+the actual pivot and marked orders. The same finished bank issues its
+next target, with no supplied cofactor, orbit, or off-mark certificate.
+This fixture does not assert that the first reply continued. -/
 theorem first_issues_from_retained (out : MountedOwnerLoop.Banks A 2 4 3)
-    (hFirst : MountedOwnerLoop.first C₁ = some (.inr out))
-    (W : SplitCoverDivisor oldPolynomial (2+1))
-    (hBank : MountedOwnerSeal.RoundedBank oldChart oldSepar oldPrimitive.neZero'.out
-      (MountedOwnerSeal.aggregatePacket (out 1).2) W)
-    (hCover : denseCertificatePolynomial (out 1).2.cover = oldPolynomial)
-    (hζ : (out 1).2.zeta = oldChart.zeta) (hd : (out 1).2.d = 1)
-    (hpiv : ∀ i : Fin 3, ShiftPivot (fun j : Fin 3 => j.val*(out 1).2.d)
-      (DensePivotIdeal.bankColumn (out 1).2.seed i) i)
-    (j : A[X]) (hj : j.eval (out 1).2.selected ≠ 0)
-    (hOrbit : postNormPrefix nextChart U[W] 3 =
-      coverPrincipalFinsupp nextChart (Units.mk0
-        (coverPolynomial nextPolynomial 3 ((j*(X-C (out 1).2.selected)^(out 1).2.r).map (scalar tower)))
-        (basePolynomial_map_ne_zero (PrimaryReachedOwner.orbit_word_nonzero tower (out 1).2 j hj))))
-    (hOff : ∀ i (hr : nextPolynomial.IsRoot (owners i)),
-      owners i ≠ scalar tower (out 1).2.selected →
-      U[W] (.inl (markedAffineCenter (q := 3) nextSepar (owners i) hr)) = 0) :
-    ∃ I : PrimaryReachedDrive.Issued tower nextChart nextSepar nextPrimitive.neZero'.out
-      (out 1).2 U[W] owners, I.geom = j ∧ I.out.ready.selected = algebraMap k (Next tower) 1 := by
-  have hsp : nextPolynomial.Splits := actual.original.splits.map _
-  obtain ⟨I,hj'⟩ := PrimaryPlateauHistory.issue_from_retained tower oldChart nextChart oldSepar nextSepar
+    (hFirst : MountedOwnerLoop.first C₁ = some (.inr out)) :
+    ∃ (W : SplitCoverDivisor oldPolynomial (2+1))
+      (I : PrimaryReachedDrive.Issued tower nextChart nextSepar nextPrimitive.neZero'.out
+        (out 1).2 U[W] owners),
+      I.out.ready.selected = algebraMap k (Next tower) 1 ∧
+      (denseCertificatePolynomial I.out.ready.g).rootMultiplicity (scalar tower (out 1).2.selected) =
+        (out 1).2.r ∧
+      denseMarkedHasse I.out.ready.g (scalar tower (out 1).2.selected) (out 1).2.r ≠ 0 := by
+  let _ : Fact (Irreducible (coverKummerPolynomial (PrimaryFirstWindow.polynomial actual) (2+1))) :=
+    ⟨PrimaryFirstWindow.cover_irreducible actual⟩
+  obtain ⟨r,hRun,hExact⟩ := PrimaryFirstOwnersF19.exact_first
+  have hr : r = .inr out := Option.some.inj (hRun.symm.trans hFirst)
+  subst r
+  obtain ⟨W,_,hBanks,_⟩ := hExact
+  obtain ⟨hSel,hBank,_,_,hRead⟩ := hBanks 1
+  have ht : nextPolynomial.IsRoot (scalar tower (out 1).2.selected) := by
+    change (out 1).2.selected = algebraMap k (Old tower) 1 at hSel
+    rw [hSel,PrimaryReachedOwner.scalar_base]
+    change (originalPolynomial.map (algebraMap k (Next tower))).eval
+      (algebraMap k (Next tower) 1) = 0
+    rw [eval_map_apply]
+    simp [originalPolynomial]
+  obtain ⟨I,hR,_,hH⟩ := SealedOrbitRead.issue_from_built tower oldChart nextChart oldSepar nextSepar
     oldPrimitive.neZero'.out nextPrimitive.neZero'.out plateau plateau_cover_map plateau_deck_map
-    (out 1).2 W hBank hCover hζ hd hpiv hsp owners j hj hOrbit hOff
-  exact ⟨I,hj',I.selected.trans (continued_original_slot out hFirst).2.1⟩
+    (out 1).2 (W 1) hBank hRead.orders hRead.cover hRead.deck hRead.degree hRead.pivot
+    (actual.original.splits.map _) ht owners
+  refine ⟨W 1,I,I.selected.trans ?_,hR,hH⟩
+  change (out 1).2.selected = algebraMap k (Old tower) 1 at hSel
+  rw [hSel,PrimaryReachedOwner.scalar_base]
 
 end
 end PrimeFieldFactorization.RiemannRoch.PrimaryPlateauHistoryF19

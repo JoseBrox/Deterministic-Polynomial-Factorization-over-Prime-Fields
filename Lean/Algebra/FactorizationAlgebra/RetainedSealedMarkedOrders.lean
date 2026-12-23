@@ -28,57 +28,12 @@ local notation "V" => SplitCoverDivisor F Q
 local notation "L" => CoverFunctionField F Q
 local notation "IX" => Fin Q × Fin Q
 
-/-- The selected multiplicity is the stored nonnegative padding.
-Every other original ramification center has exact order zero. -/
-def Exact (hs : F.Separable) (b : Finished K Q u s) (W : V) : Prop :=
-  ∀ (x : K) (hx : F.IsRoot x),
-    W (.inl (markedAffineCenter (q := Q) hs x hx)) = if x = b.selected then (b.r : ℤ) else 0
-
 variable [FiniteDimensional (RatFunc K) (CoverFunctionField F (n+1))]
 variable [IsGalois (RatFunc K) (CoverFunctionField F (n+1))]
 variable (D : SplitKummerInfinityData F (n+1) d) (hs : F.Separable)
 variable (hq : ((n+1 : ℕ) : K) ≠ 0)
 local notation "lam" => principalLambda (AddEquiv.toAddMonoidHom (coverPrincipalFinsuppDeck D))
 local notation "divisor" => coverPrincipalFinsupp D
-
-/-- In the adaptation identity use the actual returned W itself:
-the observed signed edge already says U − div(h) = λ W. -/
-theorem of_lift (t : F.roots.toFinset) (f : DenseMaskRow K s)
-    (w : IX → ℕ) (data : MountedOwnerWrap.Received K n s l F w (MountedOwnerSeal.shift n d))
-    (cell : MountedOwnerSeal.Sealed K n s l d F w) (U W : V) (h : Lˣ)
-    (hBank : BankExact D hs hq f t U W h w data cell)
-    (hSigned : U = lam W + divisor h)
-    (hLift : W = postNormLift D hq (splitInfinity_primitive D) hs t.val
-      ((mem_roots D.monic.ne_zero).mp (Multiset.mem_toFinset.mp t.property)) U h) :
-    Exact hs cell.2 W := by
-  obtain ⟨_,_,_,_,hMark,hr,_,_,_,_,_⟩ := hBank
-  have had : U - divisor h = lam W := by rw [hSigned,add_sub_cancel_right]
-  have hR : (cell.2.r : ℤ) = nextNormRoundingMultiplicity
-      (postNormOrbitMaximum D (U-divisor h)) := by
-    rw [hr, Int.toNat_of_nonneg ((nextNormRoundingMultiplicity_range (Nat.succ_pos n) _).1)]
-  intro x hx
-  have H := nextNorm_round_order D hs hq t.val x
-    ((mem_roots D.monic.ne_zero).mp (Multiset.mem_toFinset.mp t.property)) hx U h W had
-  rw [← hLift] at H
-  rw [H,hMark,hR]
-
-/-- At the first seal the actual reference step already gives the
-literal lift and its very same selected function. -/
-theorem first (port : RetainedScalarRootPort K Q)
-    (tp : Fin m → K) (hprod : F = ∏ j, (X-C (tp j))) (hp : Nat.Prime Q)
-    (t : F.roots.toFinset) (f : DenseMaskRow K s)
-    (w : IX → ℕ) (data : MountedOwnerWrap.Received K n s l F w (MountedOwnerSeal.shift n d))
-    (cell : MountedOwnerSeal.Sealed K n s l d F w) (W : V) (old : FirstMarkRootedN4Result K L n m)
-    (hStep : runFirstMarkPostNorm D hs hq port tp hprod hp t = some (old,W))
-    (hBank : BankExact D hs hq f t (firstMarkReferenceDividend D hs t) W old.unit w data cell)
-    (hSigned : firstMarkReferenceDividend D hs t = lam W + divisor old.unit) :
-    Exact hs cell.2 W := by
-  have hLift : W = firstMarkReferenceRound D hs hq t old.unit := by
-    obtain ⟨o,_,he⟩ := Option.map_eq_some_iff.mp hStep
-    obtain ⟨ho,hw⟩ := Prod.mk.inj he
-    subst o
-    exact hw.symm
-  exact of_lift D hs hq t f w data cell _ W old.unit hBank hSigned hLift
 
 /-- At an ordinary seal the old row and its same selected signed step
 give the orders of the actual retained bank. No solver is invoked. -/
