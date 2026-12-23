@@ -3,6 +3,7 @@ import FactorizationAlgebra.MountedToomFlatBaseSixBits
 import FactorizationAlgebra.MountedToomFlatOperandLoopBits
 import FactorizationAlgebra.MountedToomFlatNodeChildBits
 import FactorizationAlgebra.MountedToomFlatResumePorts
+import FactorizationAlgebra.MountedToomFlatBasePrefixCharge
 
 namespace PrimeFieldTapeLedger.ReducedAddTape
 
@@ -1924,6 +1925,133 @@ def toomAmbientBaseReturnBudget {k : Nat} (a : ToomRoleLayout k) (i : Fin (toomP
     (p : ToomPhysicalPorts k) (X Y : Nat) : Nat :=
   2+(flatBaseMixedPhysicalBudget X Y+1)+(toomBaseSixParentPhysicalBudget a i p+1)
 
+/-- The returned chooser's tape cursors are precisely the mounted
+parent board, together with the actual next counter. -/
+structure ToomAmbientBaseChooser {k : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (s : ToomAmbientRootState k Lane) (i : ToomStackTag k) (p : ToomBaseSixParentBoard k) : Prop where
+  phase : s.phase=.child (.choose i p.layout)
+  board : (⟨s.layout,(toomAmbientRootRead b s).bank,s.stack,s.depth⟩ : ToomBaseSixParentBoard k)=p
+
+theorem ToomAmbientBaseChooser.port {k : Nat} {Lane : Type} {b : ToomAmbientWires k Lane}
+    {s : ToomAmbientRootState k Lane} {i : ToomStackTag k} {p : ToomBaseSixParentBoard k}
+    (C : ToomAmbientBaseChooser b s i p) : toomAmbientBaseReturnPort b s=some (i,p) := by
+  rw [toomAmbientBaseReturnPort,C.phase,← congrArg ToomBaseSixParentBoard.layout C.board]
+  exact congrArg (fun q => some (i,q)) C.board
+
+private theorem toomAmbientBaseChooserRead {k : Nat} {Lane : Type} {b : ToomAmbientWires k Lane}
+    {s : ToomAmbientRootState k Lane} {i : ToomStackTag k} {p : ToomBaseSixParentBoard k}
+    (C : ToomAmbientBaseChooser b s i p) :
+    toomAmbientRootRead b s=toomRootChildSplit (.resume (.choose i p)) := by
+  have E := congrArg (fun q : ToomBaseSixParentBoard k =>
+    (⟨s.phase,q.layout,q.bank,q.stack,q.depth⟩ : ToomRootEntryLocal k)) C.board
+  change (⟨s.phase,s.layout,(toomAmbientRootRead b s).bank,s.stack,s.depth⟩ : ToomRootEntryLocal k)=
+    ⟨.child (.choose i p.layout),p.layout,p.bank,p.stack,p.depth⟩
+  rw [← C.phase]
+  exact E
+
+private theorem toomAmbientBaseRawAt {k : Nat} (a : ToomRoleLayout k) (p : ToomPhysicalPorts k)
+    (i : Fin (toomPointCount k)) (r : Fin 3) :
+    routeToomRaw (toomChildRoleLayout a i) p r=p (flatBasePrefixSlot a i r) := by
+  change p (toomChildRoleLayout a i (.inl r)) = _
+  simp [toomChildRoleLayout,toomRoleSelected,flatBasePrefixSlot]
+
+set_option maxHeartbeats 4500000 in
+/-- A genuinely issued base call at any site executes the existing
+arithmetic and one physical pop on the one ambient bank. The actual
+restored chooser owns precisely the updated original result slot,
+and its original reference charge is retained. -/
+theorem mountedToomAmbientRoutedIssuedBaseReturn {B : Type} {k : Nat} {Lane : Type} (hk : 0<k)
+    {b : ToomAmbientWires k Lane} {issued : ToomAmbientRootState k Lane}
+    {bank : B} {marks : List Unit} {a : ToomRoleLayout k} {i : Fin (toomPointCount k)}
+    {p : ToomPhysicalPorts k} {z : ToomRoleStack k} {s : ToomBaseSixParentBoard k} {c : FlatRoutedChildTrace k}
+    (Own : FlatBasePrefixOwned a p z marks s)
+    (C : FlatRoutedChildReceipt hk bank marks a i p z s c)
+    (Phase : issued.phase=.child (.cutoff c.out.layout c.out.phase))
+    (Board : (⟨c.out.phase,issued.layout,(toomAmbientRootRead b issued).bank,issued.stack,issued.depth⟩ :
+      FlatCutoffBitState k (toomRecursiveCutoff k))=c.out)
+    (Base : c.out.phase=.issued true)
+    (Blank : (flatRoutedChildHold bank a i p z).product=⟨[],[]⟩) :
+    let xs := flatRoutedChildSource a i p
+    let ys := (flatRoutedChildHold bank a i p z).right.rest
+    let seed : ToomBaseSixState k := ⟨.seed .left,c.out.layout,c.out.bank,c.out.stack,c.out.depth⟩
+    ∃ out done d f parent,
+      ToomBaseSixReceipt seed done xs ys ∧
+      ToomBaseSixSavedParentReceipt a i p z marks done (flatMixedParentRaw xs ys) d f parent ∧
+      ChargedSegment (toomAmbientBaseReturnTick hk b) issued out []
+        (toomAmbientBaseReturnBudget a i p xs.length ys.length) ∧
+      ToomAmbientBaseChooser b out (nextStackSite i) parent ∧
+      ContinuationBitView (toomContinuationCodec k) out.stack z ∧
+      ContinuationBitView toomDepthBitCodec out.depth marks ∧
+      WordBitView (out.bank (b.wire (a (toomRolePoint i 2)))) ⟨[],flatBaseMixedProduct xs ys⟩ ∧
+      (∀ j, (∀ i, j≠b.wire i) → out.bank j=issued.bank j) ∧
+      FlatBasePrefixOwned a (flatBasePrefixUpdate a p i) z marks parent ∧
+      ChargedSegment (toomFlatTick hk)
+        (flatBasePrefixChooseRef bank marks a p z (flatRoutedChildCount i))
+        (flatBasePrefixChooseRef bank marks a (flatBasePrefixUpdate a p i) z (nextStackSite i))
+        [] (flatBasePrefixStepRefBudget a p i) := by
+  intro xs ys seed
+  have Fit : xs.length≤toomRecursiveCutoff k := of_decide_eq_true
+    (FlatCutoffBitPhase.issued.inj (C.cutoffPhase.symm.trans Base))
+  obtain ⟨done,d,f,parent,_,Mult,Pop,BaseRef⟩ :=
+    mountedToomFlatRoutedBaseReturn C Own.rewound Fit Blank
+  have Form : (⟨.seed .left,issued.layout,(toomAmbientRootRead b issued).bank,issued.stack,issued.depth⟩ :
+    ToomBaseSixState k)=seed :=
+    congrArg (fun s : FlatCutoffBitState k (toomRecursiveCutoff k) =>
+      (⟨.seed .left,s.layout,s.bank,s.stack,s.depth⟩ : ToomBaseSixState k)) Board
+  have Gate : ChargedSegment (rootBaseReturnLocalTick hk) (toomAmbientRootRead b issued)
+      (rootBaseState seed) [] 2 := by
+    refine ⟨2,Nat.le_refl _,?_⟩
+    rw [← Form]
+    simp only [execute.eq_2,execute.eq_1,toomAmbientRootRead,Phase,Base,rootBaseReturnLocalTick,
+      toomRootEntryLocalTick,rootBaseState,List.nil_append]
+  obtain ⟨lanes,Lanes⟩ := Mult.phase
+  have M := rootBaseRunLift hk Mult.steps (by simp only [rootBaseDone,Lanes])
+  have D := rootDepthPopLift hk done.layout done.bank done.stack done.depth d Pop.depthRun
+  have F := rootFramePopLift hk done.layout d Pop.scanRun (by simp only [rootPopDone,Pop.tag])
+  have Resume := rootBaseResumeLift hk d f (nextStackSite i) parent Pop.resume
+  have localRun := (((Gate.join M).join D).join F).join Resume
+  obtain ⟨n,N,E⟩ := localRun
+  have Cap := Pop.physicalBound
+  let receipt := wordFrameBitReceipt (toomBaseSixPopFrameRefTicks a i p)
+    (toomBaseSixPopInput a i p z)
+  change 2+1+receipt+2≤toomBaseSixParentPhysicalBudget a i p at Cap
+  change n≤2+(flatBaseMixedPhysicalBudget xs.length ys.length+1)+3+(receipt+1)+2 at N
+  have Run : ChargedSegment (rootBaseReturnLocalTick hk) (toomAmbientRootRead b issued)
+      (toomRootChildSplit (.resume (.choose (nextStackSite i) parent))) []
+      (toomAmbientBaseReturnBudget a i p xs.length ys.length) :=
+    ⟨n,by unfold toomAmbientBaseReturnBudget; omega,by simpa only [List.nil_append] using E⟩
+  obtain ⟨out,Phys,Exact,Other⟩ := toomAmbientContinueTransport (rootBaseReturnLocalTick hk) b Run
+  have Phase : out.phase=.child (.choose (nextStackSite i) parent.layout) := congrArg ToomAmbientRootState.phase Exact
+  have BoardOut : (⟨out.layout,(toomAmbientRootRead b out).bank,out.stack,out.depth⟩ : ToomBaseSixParentBoard k)=parent :=
+    congrArg (fun a : ToomRootEntryLocal k => (⟨a.layout,a.bank,a.stack,a.depth⟩ : ToomBaseSixParentBoard k)) Exact
+  have ST : out.stack=parent.stack := congrArg ToomBaseSixParentBoard.stack BoardOut
+  have DC : out.depth=parent.depth := congrArg ToomBaseSixParentBoard.depth BoardOut
+  have Eq := flatBasePrefixUpdatePorts a p i Own.rewound
+  have W := Pop.restored
+  change ∀ x, WordBitView (parent.bank x)
+    (flatRoutedParentPorts a i p (flatMixedParentRaw (routeToomRaw (toomChildRoleLayout a i) p 0).rest
+      (routeToomRaw (toomChildRoleLayout a i) p 1).rest) x) at W
+  rw [Eq] at W
+  have R : ∀ x, (flatBasePrefixUpdate a p i x).past=[] := by
+    intro x; unfold flatBasePrefixUpdate; split <;> first | rfl | exact Own.rewound x
+  have U := C.reference
+  rw [decide_eq_true Fit] at U
+  have Ref := U.join BaseRef
+  have Eq' : toomBaseSixParentNextRef bank marks a i p z (flatMixedParentRaw xs ys) =
+      flatBasePrefixChooseRef bank marks a (flatBasePrefixUpdate a p i) z (nextStackSite i) := by
+    change flatBasePrefixChooseRef bank marks a (flatRoutedParentPorts a i p
+      (flatMixedParentRaw (routeToomRaw (toomChildRoleLayout a i) p 0).rest
+        (routeToomRaw (toomChildRoleLayout a i) p 1).rest)) z (nextStackSite i) = _
+    rw [Eq]
+  rw [Eq'] at Ref
+  change ChargedSegment (toomFlatTick hk) (flatBasePrefixChooseRef bank marks a p z (flatRoutedChildCount i)) _ [] _ at Ref
+  refine ⟨out,done,d,f,parent,Mult,Pop,Phys,⟨Phase,BoardOut⟩,ST.symm ▸ Pop.older,DC.symm ▸ Pop.depth,?_,Other,
+    ⟨Pop.layout,W,R,Pop.older,Pop.depth⟩,?_⟩
+  · rw [show out.bank (b.wire (a (toomRolePoint i 2)))=parent.bank (a (toomRolePoint i 2))
+      from congrArg (fun v : ToomBaseSixParentBoard k => v.bank (a (toomRolePoint i 2))) BoardOut]
+    exact Pop.rawWords 2
+  · simpa only [flatBasePrefixStepRefBudget,flatRoutedChildSource,flatRoutedChildHold,toomAmbientBaseRawAt] using Ref
+
 set_option maxHeartbeats 4200000 in
 /-- Execute the actual issued base multiplication and pop precisely
 its current parent frame. The older suffix survives, the product
@@ -1949,52 +2077,153 @@ theorem mountedToomAmbientIssuedBaseReturn {B : Type} {k : Nat} {Lane : Type} (h
       WordBitView (out.bank (b.wire (before.layout (toomRolePoint i 2)))) ⟨[],flatBaseMixedProduct xs ys⟩ ∧
       (∀ j, (∀ i, j≠b.wire i) → out.bank j=issued.bank j) := by
   intro i p xs ys seed
-  have Fit : xs.length≤toomRecursiveCutoff k := of_decide_eq_true
-    (FlatCutoffBitPhase.issued.inj (C.call.cutoffPhase.symm.trans Base))
   have Blank : (flatRoutedChildHold h.bank.1 before.layout i p h.stack).product=⟨[],[]⟩ :=
     (flatNodeReadySelected hk h (List.replicate w false) x y
       ⟨[],List.replicate (x.length+y.length) false⟩ before.layout).2.2
-  obtain ⟨done,d,f,parent,_,Mult,Pop,_⟩ :=
-    mountedToomFlatRoutedBaseReturn C.call C.owned.rewound Fit Blank
-  have Form : (⟨.seed .left,issued.layout,(toomAmbientRootRead b issued).bank,issued.stack,issued.depth⟩ :
-    ToomBaseSixState k)=seed :=
-    congrArg (fun s : FlatCutoffBitState k (toomRecursiveCutoff k) =>
-      (⟨.seed .left,s.layout,s.bank,s.stack,s.depth⟩ : ToomBaseSixState k)) C.board
-  have Gate : ChargedSegment (rootBaseReturnLocalTick hk) (toomAmbientRootRead b issued)
-      (rootBaseState seed) [] 2 := by
-    refine ⟨2,Nat.le_refl _,?_⟩
-    rw [← Form]
-    simp only [execute.eq_2,execute.eq_1,toomAmbientRootRead,C.terminal,Base,rootBaseReturnLocalTick,
-      toomRootEntryLocalTick,rootBaseState,List.nil_append]
-  obtain ⟨lanes,Lanes⟩ := Mult.phase
-  have M := rootBaseRunLift hk Mult.steps (by simp only [rootBaseDone,Lanes])
-  have D := rootDepthPopLift hk done.layout done.bank done.stack done.depth d Pop.depthRun
-  have F := rootFramePopLift hk done.layout d Pop.scanRun (by simp only [rootPopDone,Pop.tag])
-  have Resume := rootBaseResumeLift hk d f (nextStackSite i) parent Pop.resume
-  have localRun := (((Gate.join M).join D).join F).join Resume
-  obtain ⟨n,N,E⟩ := localRun
-  have Cap := Pop.physicalBound
-  let receipt := wordFrameBitReceipt (toomBaseSixPopFrameRefTicks before.layout i p)
-    (toomBaseSixPopInput before.layout i p h.stack)
-  change 2+1+receipt+2≤toomBaseSixParentPhysicalBudget before.layout i p at Cap
-  change n≤2+(flatBaseMixedPhysicalBudget xs.length ys.length+1)+3+(receipt+1)+2 at N
-  have Run : ChargedSegment (rootBaseReturnLocalTick hk) (toomAmbientRootRead b issued)
-      (toomRootChildSplit (.resume (.choose (nextStackSite i) parent))) []
-      (toomAmbientBaseReturnBudget before.layout i p xs.length ys.length) :=
-    ⟨n,by unfold toomAmbientBaseReturnBudget; omega,by simpa only [List.nil_append] using E⟩
-  obtain ⟨out,Phys,Exact,Other⟩ := toomAmbientContinueTransport (rootBaseReturnLocalTick hk) b Run
-  have Phase : out.phase=.child (.choose (nextStackSite i) parent.layout) := congrArg ToomAmbientRootState.phase Exact
-  have Board : (⟨parent.layout,(toomAmbientRootRead b out).bank,out.stack,out.depth⟩ : ToomBaseSixParentBoard k)=parent := by
-    have L : out.layout=parent.layout := congrArg ToomAmbientRootState.layout Exact
-    rw [← L]
-    exact congrArg (fun a : ToomRootEntryLocal k => (⟨a.layout,a.bank,a.stack,a.depth⟩ : ToomBaseSixParentBoard k)) Exact
-  have ST : out.stack=parent.stack := congrArg ToomBaseSixParentBoard.stack Board
-  have DC : out.depth=parent.depth := congrArg ToomBaseSixParentBoard.depth Board
-  refine ⟨out,done,d,f,parent,Mult,Pop,Phys,?_,ST.symm ▸ Pop.older,DC.symm ▸ Pop.depth,?_,Other⟩
-  · rw [toomAmbientBaseReturnPort,Phase]
-    exact congrArg (fun b => some (nextStackSite i,b)) Board
-  · rw [show out.bank (b.wire (before.layout (toomRolePoint i 2)))=parent.bank (before.layout (toomRolePoint i 2))
-      from congrArg (fun b : ToomBaseSixParentBoard k => b.bank (before.layout (toomRolePoint i 2))) Board]
-    exact Pop.rawWords 2
+  obtain ⟨out,done,d,f,parent,M,P,A,Q,Stack,Depth,V,Keep,_,_⟩ :=
+    mountedToomAmbientRoutedIssuedBaseReturn hk C.owned C.call C.terminal C.board Base Blank
+  exact ⟨out,done,d,f,parent,M,P,A,Q.port,Stack,Depth,V,Keep⟩
+
+private def rootBaseIssueDone {k : Nat} : FlatResumeDispatch k → Bool
+  | .cutoff s => match s.phase with | .issued true => true | _ => false
+  | _ => false
+
+private theorem rootBaseIssueIdle {k : Nat} (s : FlatResumeDispatch k) (D : rootBaseIssueDone s=true) :
+    flatResumePortTick s=(s,[]) := by
+  rw [flatResumePortTick_eq]
+  cases s with
+  | cutoff s =>
+    rcases s with ⟨p,_,_,_,_⟩
+    cases p <;> first | contradiction | rfl
+  | _ => contradiction
+
+private theorem rootBaseIssueStep {k : Nat} (hk : 0<k) (s : FlatResumeDispatch k)
+    (D : rootBaseIssueDone s=false) :
+    rootBaseReturnLocalTick hk (toomRootChildSplit s)=
+      (toomRootChildSplit (flatResumePortTick s).1,(flatResumePortTick s).2) := by
+  have E : rootBaseReturnLocalTick hk (toomRootChildSplit s)=
+      toomRootChildLocalTick hk (toomRootChildSplit s) := by
+    cases s with
+    | resume s => cases s <;> rfl
+    | cutoff s =>
+      rcases s with ⟨p,_,_,_,_⟩
+      cases p <;> first | rfl | (rename_i b; cases b <;> first | rfl | contradiction)
+    | _ => rfl
+  rw [E]
+  change ((toomRootChildSplit (flatResumePortTick (flatResumeInstall (flatResumeView s).2
+    (flatResumeView s).1)).1), (flatResumePortTick (flatResumeInstall (flatResumeView s).2
+    (flatResumeView s).1)).2)=_
+  rw [flatResumeInstallView]
+
+/-- Lift the routed dispatcher only up to the requested cutoff.
+Its original successful issue is idle, whereas the ambient code
+actually proceeds to the base seed; the first arrival must stop
+rather than simulating extra padding ticks after this fence. -/
+private theorem rootBaseIssueArrival {k : Nat} (hk : 0<k) (n : Nat) (s t : FlatResumeDispatch k)
+    (E : execute flatResumePortTick n s=(t,[])) :
+    ChargedSegment (rootBaseReturnLocalTick hk) (toomRootChildSplit s) (toomRootChildSplit t) [] n := by
+  induction n generalizing s with
+  | zero =>
+    have Q : s=t := congrArg Prod.fst E
+    subst t
+    exact ⟨0,Nat.le_refl _,rfl⟩
+  | succ n ih =>
+    cases D : rootBaseIssueDone s with
+    | true =>
+      have I := rootBaseIssueIdle s D
+      have Q (m : Nat) : execute flatResumePortTick m s=(s,[]) := by
+        induction m with
+        | zero => rfl
+        | succ m ih => simp only [execute.eq_2,I,ih,List.nil_append]
+      rw [Q] at E
+      cases E
+      exact ⟨0,Nat.zero_le _,rfl⟩
+    | false =>
+      let u := flatResumePortTick s
+      have O := congrArg Prod.snd E
+      change u.2++(execute flatResumePortTick n u.1).2=[] at O
+      obtain ⟨Q₀,Q₁⟩ := List.append_eq_nil_iff.mp O
+      have U : execute flatResumePortTick n u.1=(t,[]) := Prod.ext (congrArg Prod.fst E) Q₁
+      obtain ⟨m,M,F⟩ := ih u.1 U
+      exact ⟨m+1,by omega,by
+        rw [execute.eq_2,rootBaseIssueStep hk s D]
+        change ((execute (rootBaseReturnLocalTick hk) m (toomRootChildSplit u.1)).1,
+          u.2++(execute (rootBaseReturnLocalTick hk) m (toomRootChildSplit u.1)).2)=_
+        simp only [Q₀,F,List.nil_append]⟩
+
+/-- An arbitrary live choice performs exactly one genuine base
+transaction and stops at the actual successor chooser. -/
+structure ToomAmbientBaseCycle {B : Type} {k : Nat} {Lane : Type} (hk : 0<k)
+    (b : ToomAmbientWires k Lane) (bank : B) (marks : List Unit) (a : ToomRoleLayout k)
+    (z : ToomRoleStack k) (p : ToomPhysicalPorts k) (i : Fin (toomPointCount k))
+    (start out : ToomAmbientRootState k Lane) (parent : ToomBaseSixParentBoard k) : Prop where
+  physical : ChargedSegment (toomAmbientBaseReturnTick hk b) start out []
+    (flatBasePrefixStepPhysicalBudget a p i+7)
+  reference : ChargedSegment (toomFlatTick hk)
+    (flatBasePrefixChooseRef bank marks a p z (flatRoutedChildCount i))
+    (flatBasePrefixChooseRef bank marks a (flatBasePrefixUpdate a p i) z (nextStackSite i))
+    [] (flatBasePrefixStepRefBudget a p i)
+  chooser : ToomAmbientBaseChooser b out (nextStackSite i) parent
+  returned : FlatBasePrefixOwned a (flatBasePrefixUpdate a p i) z marks parent
+  other : ∀ j, (∀ i, j≠b.wire i) → out.bank j=start.bank j
+
+set_option maxHeartbeats 3200000 in
+/-- Use the decoded finite site on the existing ambient controller,
+including the measured cutoff, arithmetic and physical pop. The
+reference/physical budgets come from the same real transaction. -/
+theorem mountedToomAmbientBaseCycle {B : Type} {k : Nat} {Lane : Type} (hk : 0<k)
+    {b : ToomAmbientWires k Lane} {start : ToomAmbientRootState k Lane}
+    (bank : B) (marks : List Unit) (a : ToomRoleLayout k) (z : ToomRoleStack k)
+    (p : ToomPhysicalPorts k) (i : Fin (toomPointCount k)) (s : ToomBaseSixParentBoard k)
+    (Q : ToomAmbientBaseChooser b start (flatRoutedChildCount i) s)
+    (Own : FlatBasePrefixOwned a p z marks s) (Ready : flatBasePrefixReady a p i) :
+    ∃ out parent, ToomAmbientBaseCycle hk b bank marks a z p i start out parent := by
+  obtain ⟨c,C⟩ := mountedToomFlatRoutedChild hk bank marks a i p z s Own.layout Own.words Own.stack Own.depth Own.rewound
+  have Fit : (flatRoutedChildSource a i p).length≤toomRecursiveCutoff k := by
+    simpa only [flatRoutedChildSource,toomAmbientBaseRawAt] using Ready.1
+  have Blank : (flatRoutedChildHold bank a i p z).product=⟨[],[]⟩ := by
+    simpa only [flatRoutedChildHold,toomAmbientBaseRawAt] using Ready.2
+  have Base : c.out.phase=.issued true := C.cutoffPhase.trans (congrArg FlatCutoffBitPhase.issued (decide_eq_true Fit))
+  obtain ⟨n,N,E⟩ := flatResumeDispatchChooseLive Own C
+  have A := rootBaseIssueArrival hk n (.resume (.choose (flatRoutedChildCount i) s)) (.cutoff c.out)
+    ((flatResumePortExecute_eq _ _).trans E)
+  obtain ⟨m,M,F⟩ := A
+  have D : ChargedSegment (rootBaseReturnLocalTick hk) (toomAmbientRootRead b start)
+      (toomRootChildSplit (.cutoff c.out)) [] (flatRoutedChildPhysicalBudget a i p+3) :=
+    ⟨m,by omega,(toomAmbientBaseChooserRead Q).symm ▸ F⟩
+  obtain ⟨issued,Launch,Exact,Keep⟩ := toomAmbientContinueTransport (rootBaseReturnLocalTick hk) b D
+  have Ph : issued.phase=.child (.cutoff c.out.layout c.out.phase) :=
+    congrArg ToomAmbientRootState.phase Exact
+  have Bd : (⟨c.out.phase,issued.layout,(toomAmbientRootRead b issued).bank,issued.stack,issued.depth⟩ :
+      FlatCutoffBitState k (toomRecursiveCutoff k))=c.out :=
+    congrArg (fun q : ToomRootEntryLocal k =>
+      (⟨c.out.phase,q.layout,q.bank,q.stack,q.depth⟩ : FlatCutoffBitState k (toomRecursiveCutoff k))) Exact
+  obtain ⟨out,_,_,_,parent,_,_,Done,Next,_,_,_,Stay,Returned,Ref⟩ :=
+    mountedToomAmbientRoutedIssuedBaseReturn hk Own C Ph Bd Base Blank
+  obtain ⟨ticks,Cap,Run⟩ := Launch.join Done
+  have Phys : ChargedSegment (toomAmbientBaseReturnTick hk b) start out []
+      (flatBasePrefixStepPhysicalBudget a p i+7) := by
+    refine ⟨ticks,?_,?_⟩
+    · simp only [toomAmbientBaseReturnBudget,flatBasePrefixStepPhysicalBudget,flatRoutedChildSource,
+        flatRoutedChildHold,toomAmbientBaseRawAt] at Cap ⊢
+      omega
+    · change execute (toomAmbientContinue (rootBaseReturnLocalTick hk) b) ticks start=(out,[])
+      simpa only [List.nil_append] using Run
+  exact ⟨out,parent,Phys,Ref,Next,Returned,fun j N => (Stay j N).trans (Keep j N)⟩
+
+/-- The measured stage cost is the existing uniform frame/base cap
+plus the seven stationary adaptation ticks; no older-frame length
+enters the bound. -/
+theorem ToomAmbientBaseCycle.uniformPhysical {B : Type} {k width cap : Nat} {Lane : Type} {hk : 0<k}
+    {b : ToomAmbientWires k Lane} {bank : B} {marks : List Unit} {a : ToomRoleLayout k}
+    {z : ToomRoleStack k} {p : ToomPhysicalPorts k} {i : Fin (toomPointCount k)}
+    {start out : ToomAmbientRootState k Lane} {parent : ToomBaseSixParentBoard k}
+    (A : ToomAmbientBaseCycle hk b bank marks a z p i start out parent)
+    (W : ∀ j, (p j).rest.length≤cap)
+    (X : (p (flatBasePrefixSlot a i 0)).rest.length=width)
+    (Y : (p (flatBasePrefixSlot a i 1)).rest.length=width) :
+    ChargedSegment (toomAmbientBaseReturnTick hk b) start out [] (flatBasePrefixUniformStepBudget k width cap+7) := by
+  obtain ⟨m,M,E⟩ := A.physical
+  exact ⟨m,M.trans (Nat.add_le_add_right (flatBasePrefixStepPhysicalUniform a p i W X Y) 7),E⟩
 
 end PrimeFieldTapeLedger.ReducedAddTape

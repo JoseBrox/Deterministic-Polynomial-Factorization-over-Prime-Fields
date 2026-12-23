@@ -642,4 +642,112 @@ theorem actual_ambient_59_by_7_grandchild_base_return :
   exact ⟨rootReady,childReady,issued,out,c,parent,C,Run,Port,rfl,Pop.layout,Product,Stack,Depth,
     fun j => (Other (.inl j) (fun _ H => by cases H)).trans (Caller j)⟩
 
+private theorem ambientCycleChildSlots (h : ToomCutoffHold Unit 3) (a : ToomRoleLayout 3)
+    (j : Fin (toomPointCount 3)) :
+    let l := canonicalBits 38 3
+    let r := canonicalBits 38 18
+    let p := toomAmbientChildPortsFor a h l r 13
+    p (flatBasePrefixSlot a j 0)=⟨[],canonicalBits 31 3⟩ ∧
+    p (flatBasePrefixSlot a j 1)=⟨[],canonicalBits 31 18⟩ ∧
+    p (flatBasePrefixSlot a j 2)=⟨[],[]⟩ := by
+  intro l r p
+  let ruler := List.replicate 13 false
+  let hold := flatNodeRightHold (flatFreshChildLeftHold h ruler ⟨[],List.replicate (l.length+r.length) false⟩) ruler l
+  let g : ToomChildSlots 3 := ⟨hold.leftOperands,flatLastRightPoints 3 ruler r,hold.products⟩
+  let z : ToomPendingReadback 3 := ⟨⟨hold.leftSource,⟨[],r⟩,⟨[],ruler⟩,⟨[],[]⟩,⟨[],[]⟩⟩,hold.finish⟩
+  have P (u : Fin 3) : p (flatBasePrefixSlot a j u)=toomRoleFrameHeads g z blankToomCallRails (toomRolePoint j u) := by
+    change toomRoleFrameHeads g z blankToomCallRails (a.symm (a (toomRolePoint j u))) = _
+    rw [Equiv.symm_apply_apply]
+  have Slots := toomRoleFrameSite g z blankToomCallRails j
+  rw [P,P,P]
+  refine ⟨Slots.1.trans ?_,Slots.2.1.trans ?_,Slots.2.2.trans ?_⟩
+  · have V : flatOperandPrefix 13 3 l 3 j.val=3 := by fin_cases j <;> decide
+    change flatNodeLeftPoints 3 ruler l j = _
+    simp only [flatNodeLeftPoints,flatLaterPointBank,ruler,List.length_replicate,ite_eq_left j.isLt,V]
+    rfl
+  · have V : flatOperandPrefix 13 3 r 3 j.val=18 := by fin_cases j <;> decide
+    change flatLastRightPoints 3 ruler r j = _
+    simp only [flatLastRightPoints,flatLaterPointBank,ruler,List.length_replicate,Nat.not_lt_zero,ite_false,V]
+    rfl
+  · rfl
+
+set_option maxHeartbeats 2400000 in
+/-- Site one really uses the chooser left by the site-zero grandchild.
+It issues the second base request and restores the original parent at
+site two, preserving the already occupied site-zero result and the
+older root frame. The two results have distinct physical positions. -/
+theorem actual_ambient_59_by_7_grandchild_base_sibling :
+    let hk : 0<3 := by decide
+    let j₀ := flatOperandFirstPoint hk
+    let j₁ : Fin (toomPointCount 3) := ⟨1,by decide⟩
+    let l := canonicalBits 38 3
+    let r := canonicalBits 38 18
+    ∃ (rootReady childReady issued start out : ToomAmbientRootState 3 Lane)
+      (c : FlatRoutedChildTrace 3) (oldParent newParent : ToomBaseSixParentBoard 3),
+      let h := toomAmbientIssuedHold hk rootReady.layout x y 20
+      let p := toomAmbientChildPortsFor childReady.layout h l r 13
+      ToomAmbientFirstChildFor hk wires childReady issued l r 13 c h [()] ∧
+      ToomAmbientBaseChooser wires start (flatRoutedChildCount j₁) oldParent ∧
+      ToomAmbientBaseCycle hk wires () [()] childReady.layout h.stack
+        (flatBasePrefixUpdate childReady.layout p j₀) j₁ start out newParent ∧
+      (nextStackSite j₁).val=2 ∧
+      WordBitView (out.bank (wires.wire (flatBasePrefixSlot childReady.layout j₀ 2))) ⟨[],canonicalBits 62 54⟩ ∧
+      WordBitView (out.bank (wires.wire (flatBasePrefixSlot childReady.layout j₁ 2))) ⟨[],canonicalBits 62 54⟩ ∧
+      ContinuationBitView (toomContinuationCodec 3) out.stack h.stack ∧
+      ContinuationBitView toomDepthBitCodec out.depth [()] ∧
+      (∀ j, out.bank (.inl j)=(seed x y).bank (.inl j)) := by
+  intro hk j₀ j₁ l r
+  obtain ⟨rootReady,childReady,original,issued,old,c,_,C,Base,_,_,_,_,_,Caller⟩ :=
+    actual_ambient_59_by_7_grandchild
+  let h := toomAmbientIssuedHold hk rootReady.layout x y 20
+  let p := toomAmbientChildPortsFor childReady.layout h l r 13
+  let a₀ := childReady.layout
+  let q := flatBasePrefixUpdate a₀ p j₀
+  have E₀ := ambientCycleChildSlots h a₀ j₀
+  have E₁ := ambientCycleChildSlots h a₀ j₁
+  have Blank : (flatRoutedChildHold () a₀ j₀ p h.stack).product=⟨[],[]⟩ := by
+    change p (toomChildRoleLayout a₀ j₀ (.inl 2))=_
+    simpa [toomChildRoleLayout,toomRoleSelected,flatBasePrefixSlot] using E₀.2.2
+  obtain ⟨start,_,_,_,oldParent,_,_,_,Q,_,_,_,Keep,Own,_⟩ :=
+    mountedToomAmbientRoutedIssuedBaseReturn hk C.owned C.call C.terminal C.board Base Blank
+  have Q₁ : ToomAmbientBaseChooser wires start (flatRoutedChildCount j₁) oldParent := Q
+  have Distinct : j₁≠j₀ := by decide
+  have KeepSlot (u : Fin 3) : q (flatBasePrefixSlot a₀ j₁ u)=p (flatBasePrefixSlot a₀ j₁ u) := by
+    change flatBasePrefixUpdate a₀ p j₀ (flatBasePrefixSlot a₀ j₁ u)=_
+    rw [flatBasePrefixUpdate,ite_eq_right (flatBasePrefixSlotApart a₀ j₁ j₀ u 2 (.inl Distinct))]
+  have Ready : flatBasePrefixReady a₀ q j₁ := by
+    have X : p (flatBasePrefixSlot a₀ j₁ 0)=⟨[],canonicalBits 31 3⟩ := E₁.1
+    have Y : p (flatBasePrefixSlot a₀ j₁ 2)=⟨[],[]⟩ := E₁.2.2
+    unfold flatBasePrefixReady
+    rw [KeepSlot,KeepSlot,X,Y]
+    exact ⟨by decide,rfl⟩
+  obtain ⟨out,newParent,T⟩ := mountedToomAmbientBaseCycle hk () [()] a₀ h.stack q j₁ oldParent Q₁ Own Ready
+  have Wire (j : ToomGlobalRole 3) : out.bank (wires.wire j)=newParent.bank j :=
+    congrArg (fun u : ToomBaseSixParentBoard 3 => u.bank j) T.chooser.board
+  have At₀ : flatBasePrefixUpdate a₀ q j₁ (flatBasePrefixSlot a₀ j₀ 2)=⟨[],canonicalBits 62 54⟩ := by
+    rw [flatBasePrefixUpdate,ite_eq_right (flatBasePrefixSlotApart a₀ j₀ j₁ 2 2 (.inl (Ne.symm Distinct)))]
+    change flatBasePrefixUpdate a₀ p j₀ (flatBasePrefixSlot a₀ j₀ 2)=_
+    rw [flatBasePrefixUpdate,ite_eq_left rfl,flatBasePrefixProduct]
+    have X : p (flatBasePrefixSlot a₀ j₀ 0)=⟨[],canonicalBits 31 3⟩ := E₀.1
+    have Y : p (flatBasePrefixSlot a₀ j₀ 1)=⟨[],canonicalBits 31 18⟩ := E₀.2.1
+    rw [X,Y]
+    rfl
+  have At₁ : flatBasePrefixUpdate a₀ q j₁ (flatBasePrefixSlot a₀ j₁ 2)=⟨[],canonicalBits 62 54⟩ := by
+    rw [flatBasePrefixUpdate,ite_eq_left rfl,flatBasePrefixProduct,KeepSlot,KeepSlot]
+    have X : p (flatBasePrefixSlot a₀ j₁ 0)=⟨[],canonicalBits 31 3⟩ := E₁.1
+    have Y : p (flatBasePrefixSlot a₀ j₁ 1)=⟨[],canonicalBits 31 18⟩ := E₁.2.1
+    rw [X,Y]
+    rfl
+  have St : out.stack=newParent.stack := congrArg ToomBaseSixParentBoard.stack T.chooser.board
+  have De : out.depth=newParent.depth := congrArg ToomBaseSixParentBoard.depth T.chooser.board
+  refine ⟨rootReady,childReady,issued,start,out,c,oldParent,newParent,C,Q₁,T,rfl,?_,?_,
+    St.symm ▸ T.returned.stack,De.symm ▸ T.returned.depth,?_⟩
+  · rw [Wire,← At₀]
+    exact T.returned.words _
+  · rw [Wire,← At₁]
+    exact T.returned.words _
+  · intro j
+    exact (T.other (.inl j) (fun _ H => by cases H)).trans
+      ((Keep (.inl j) (fun _ H => by cases H)).trans (Caller j))
+
 end ToomAmbientRootEntryFixture

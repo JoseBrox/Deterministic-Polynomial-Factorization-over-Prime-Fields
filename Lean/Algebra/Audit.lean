@@ -8993,3 +8993,9 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFieldF8.nextEmbed
 #print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFieldF8.next_dimensions
 #print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFieldF8.mounted_old_root
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.ToomAmbientBaseChooser.port
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomAmbientRoutedIssuedBaseReturn
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomAmbientBaseCycle
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.ToomAmbientBaseCycle.uniformPhysical
+#print axioms ToomAmbientRootEntryFixture.actual_ambient_59_by_7_grandchild_base_sibling
