@@ -227,9 +227,9 @@ local instance anchoredTerminalEq : DecidableEq KK := Classical.decEq _
 variable [Fintype (Next (tower A ell))] [CharP (Next (tower A ell)) p]
 
 set_option maxHeartbeats 2700000 in
-/-- A terminal reply observed on the literal retained vector uses the
-same signed histories and original chart in the existing native descent.
-The equal-depth cast does not require the terminal solver to run again. -/
+/-- A terminal reply observed on the literal retained vector needs
+only its aggregate signed history. The equal-depth cast retains the
+original chart without requiring a second solver run. -/
 theorem native_of_plateau_observation
     (he : PrimaryCoefficientHandoff.depth p Q (ell+1) = PrimaryCoefficientHandoff.depth p Q ell)
     (f : DenseMaskRow (ZMod p) s) (hf : denseCertificatePolynomial f = h)
@@ -242,8 +242,7 @@ theorem native_of_plateau_observation
     (prev : let _ := PrimaryWindowChart.coverFact A ell
       let _ := PrimaryWindowChart.coverFiniteDim A ell
       let _ := PrimaryWindowChart.coverGalois A ell
-      MountedOwnerLive.Live D₀ (ell+1-2) (∑ j, W j) ∧
-        ∀ j, MountedOwnerLive.LiveAt D₀ (terminalInfinitySeed D₀) (ell+1-2) (W j))
+      MountedOwnerLive.Live D₀ (ell+1-2) (∑ j, W j))
     (pre : Fin (a+1) → Slot KK n s (a+1))
     (w : Fin Q × Fin Q → ℕ) (free checks : ℕ)
     (cells : ∀ i, MountedOwnerSeal.Sealed KK n s (pre i).2.v d F w)
@@ -258,7 +257,7 @@ theorem native_of_plateau_observation
     (PrimaryWindowChart.coverFact A ell) (PrimaryWindowChart.coverFiniteDim A ell)
     (PrimaryWindowChart.coverGalois A ell) iI iD iG D₀ D (PrimaryWindowChart.tame A ell)
     he (PrimaryWindowChart.source_step A ell) (PrimaryWindowChart.deck_step A ell)
-    W (ell+1-2) prev.1 prev.2
+    W (ell+1-2)
   obtain ⟨rows,ob⟩ := obs
   have hne : h ≠ 1 := by
     intro hy
@@ -269,7 +268,7 @@ theorem native_of_plateau_observation
     @native_of_observed K₀ _ _ p n ell T d s a _ _ _ _ h iI iD iG D tame
       A.original.monic A.original.splits A.original.separable hne
       (nativeWord A (ell+1) f) (nativeWord_exact A (ell+1) f hf) hq3 hWindow
-      (owners A (ell+1) tp) _ V rows start pre w free checks cells ob H.1 port reader
+      (owners A (ell+1) tp) _ V rows start pre w free checks cells ob (H.1.mp prev) port reader
   exact ⟨out,hRun,hProper⟩
 
 end

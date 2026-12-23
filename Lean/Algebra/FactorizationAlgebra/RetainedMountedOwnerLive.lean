@@ -97,6 +97,31 @@ theorem live_sum_edge (I₀ : V) (j : ℕ) {ι : Type} [Fintype ι]
     congrArg Multiplicative.toAdd (map_prod (coverPrincipalFinsuppHom D) h Finset.univ)
   rw [eq,Finset.sum_add_distrib,map_sum,hp]
 
+omit [DecidableEq K] [FiniteDimensional Kb L] in
+private theorem iterate_sum {ι : Type} [Fintype ι] (k : ℕ) (W : ι → V) :
+    λ₀^[k] (∑ i, W i) = ∑ i, λ₀^[k] (W i) := by
+  induction k with
+  | zero => rfl
+  | succ k ih => simp only [Function.iterate_succ_apply',ih,map_sum]
+
+omit [DecidableEq K] in
+/-- The aggregate history is redundant when every original mark has
+the same indexed infinity history and the labels exhaust the degree.
+Its unit is the product of those exact witnesses. -/
+theorem live_of_each [Fact (Nat.Prime (n+1))] {m : ℕ} (hm : m = F.natDegree) (k : ℕ) (W : Fin m → V)
+    (H : ∀ i, LiveAt D (terminalInfinitySeed D) k (W i)) :
+    Live D k (∑ i, W i) := by
+  classical
+  choose g h using H
+  refine ⟨∏ i, g i,?_⟩
+  have P : divisor (∏ i, g i) = ∑ i, divisor (g i) :=
+    congrArg Multiplicative.toAdd (map_prod (coverPrincipalFinsuppHom D) g Finset.univ)
+  have I : retainedInfinityAt D F.natDegree 0 = m • terminalInfinitySeed D := by
+    rw [←hm]
+    exact terminalInfinityChain_normalized D m 0 (Nat.zero_le _)
+  rw [P,iterate_sum D,I]
+  simp only [h,Finset.sum_sub_distrib,Finset.sum_const,Finset.card_univ,Fintype.card_fin]
+
 theorem initial_live [Fact (Nat.Prime (n+1))] (hs : F.Separable) (hsp : F.Splits) :
     Live D 0 (∑ t : Rts, firstMarkReferenceDividend D hs t) := by
   classical

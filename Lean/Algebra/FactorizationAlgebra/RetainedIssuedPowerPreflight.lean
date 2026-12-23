@@ -656,10 +656,11 @@ theorem first_plateau_after_seal
     have H (j) := @MountedIndividualLive.first_edge K₂ _ _ (source A 2) n d iI iD iG
       (PrimaryFirstWindow.chart A) (PrimaryFirstWindow.separable A) (e.symm j)
       (W j) (u j).unit (hBanks j).2.2.2.1
-    exact @PrimaryPlateauHistory.retained_history K₀ _ _ p n 2 T (source A 2) (source A 3) d m
+    have C := @PrimaryPlateauHistory.retained_history K₀ _ _ p n 2 T (source A 2) (source A 3) d m
       iI iD iG (PrimaryWindowChart.coverFact A 3) (PrimaryWindowChart.coverFiniteDim A 3)
       (PrimaryWindowChart.coverGalois A 3) (chart A 2) (chart A 3) (PrimaryWindowChart.tame A 2)
-      he (PrimaryWindowChart.source_step A 2) (PrimaryWindowChart.deck_step A 2) W 1 hSum H
+      he (PrimaryWindowChart.source_step A 2) (PrimaryWindowChart.deck_step A 2) W 1
+    exact ⟨C.1.mp hSum,fun j => (C.2 j).mp (H j)⟩
 
 end
 end FirstPlateau
@@ -708,8 +709,9 @@ set_option maxHeartbeats 2350000 in
 /-- The selected next tag and its actual observed cells suffice for the
 following same-depth window. Reuse the native cover, cap, original order,
 and retained bank readback. On readiness the very same dividend vector
-carries the incremented signed histories if the predecessor histories
-are supplied. No second solve at the completed level is needed. -/
+carries the incremented signed histories from the predecessor's
+individual histories. The aggregate follows from them and is not a
+separate obligation. No second solve at the completed level is needed. -/
 theorem observed_next_plateau
     (he : PrimaryCoefficientHandoff.depth p Q (ell+2) =
       PrimaryCoefficientHandoff.depth p Q (ell+1))
@@ -735,7 +737,6 @@ theorem observed_next_plateau
       (∀ j, (r.1 j).2 = (cs j).1) ∧
       AnchoredObservedOn A f tp hprod start nextPort (ell+2) cap (plateauVector A he V) r ∧
       (∀ k,
-        MountedOwnerLive.Live D₁ k (∑ j, W j) →
         (∀ j, MountedOwnerLive.LiveAt D₁ (terminalInfinitySeed D₁) k (W j)) →
         let _ := PrimaryWindowChart.coverFact A (ell+2)
         let _ := PrimaryWindowChart.coverFiniteDim A (ell+2)
@@ -784,16 +785,23 @@ theorem observed_next_plateau
     (fun j => ⟨(hEdge j).2.2.1,hRead j⟩) reader (ell+2) cap with h | ⟨cs,r,hr,hOld,hcs,hObs⟩
   · exact .inl h
   · refine .inr ⟨cs,r,V,hr,hOld,hcs,hObs,?_⟩
-    intro k hSum hEach
-    have H := (MountedOwnerLive.live_sum_edge D₁ _ k W V u (fun j => (hEdge j).1)).mp hSum
-    have H' (j) := (MountedOwnerLive.live_edge D₁ (terminalInfinitySeed D₁)
+    intro k hEach
+    have H (j) := (MountedOwnerLive.live_edge D₁ (terminalInfinitySeed D₁)
       (W j) (V j) k (u j) (hEdge j).1).mp (hEach j)
-    exact @PrimaryPlateauHistory.retained_history K₀ _ _ p n (ell+1) T₁ G (source A (ell+2)) d m
+    have C := @PrimaryPlateauHistory.retained_history K₀ _ _ p n (ell+1) T₁ G (source A (ell+2)) d m
       (PrimaryWindowChart.coverFact A (ell+1)) (PrimaryWindowChart.coverFiniteDim A (ell+1))
       (PrimaryWindowChart.coverGalois A (ell+1)) (PrimaryWindowChart.coverFact A (ell+2))
       (PrimaryWindowChart.coverFiniteDim A (ell+2)) (PrimaryWindowChart.coverGalois A (ell+2))
       D₁ D₂ q₁ he (PrimaryWindowChart.source_step A (ell+1)) (PrimaryWindowChart.deck_step A (ell+1))
-      V (k+1) H H'
+      V (k+1)
+    have hEach' (j) := (C.2 j).mp (H j)
+    have hDegree :
+        m = (source A (ell+2)).natDegree := by
+      rw [PrimaryWindowChart.labels A (ell+2) tp hprod]
+      rw [Polynomial.natDegree_prod_of_monic (s := Finset.univ)
+        (f := fun j => (X-Polynomial.C ((algebraMap K₀ (Coeff A (ell+2))) (tp j)))) (fun j _ => Polynomial.monic_X_sub_C _)]
+      simp
+    exact ⟨MountedOwnerLive.live_of_each D₂ hDegree (k+1) _ hEach',hEach'⟩
 
 end
 end ObservedPlateau

@@ -10331,3 +10331,4 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerPreflight.anchored_observed_not_empty
 
 #print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerPreflight.anchored_observed_early
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedOwnerLive.live_of_each
