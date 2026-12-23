@@ -299,6 +299,22 @@ operand, product, lifted coefficient, or arithmetic execution is supplied.
 The original end-to-end F7 regression is unchanged. This is a fixed-arity
 subroutine; it does not manufacture field data or prove factoring.
 
+For the same dense-input arity-two machine, let
+`N = (D+E+1)(m+a)` be the occupied packed width and
+`h = Nat.clog 2 (2*N+1)`. The source first-halt budget is at most
+`residentDenseSourceCoefficient * 3^h`
+(`residentDenseSourceClock_le_bucket`). This charges all nine supplied
+fields, both packs, the three mounted multiplications, spread,
+reciprocal correction and the ordinary drain. The two-binary-tape cap
+is at most `residentDenseTwoTapeCoefficient W * 3^h * (h+1)`
+(`residentDenseRawClock_le_bucket`), at the actual input/output lengths
+and the actual conventional first-halt step count. Here `W = b+1` for
+a fixed codec of width `b`; the already verified compiler is applied
+once, not rerun by this bound. Equivalently, for fixed codec the cap is
+`O(N^(log₂ 3) log(N+2))` on this lawful domain. This is not a
+near-linear bound at arbitrary fixed Toom arity or a factoring tariff,
+and does not construct or validate the supplied seed/divisor fields.
+
 ## Independent check
 
 Use an isolated checkout of

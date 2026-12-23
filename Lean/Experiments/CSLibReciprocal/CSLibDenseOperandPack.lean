@@ -1562,4 +1562,195 @@ theorem mountedRawDensePackedProduct {p b : Nat} [NeZero p]
   · exact mountedRawReciprocal_of_source C (List.ofFn payload) (by simp)
       (f7DenseSource hk Hk) d t last bits Source Word
 
+
+/-- Uniform in the dense operand lengths: three actual arity-two roots,
+plus the bounded packing, reciprocal and serial transport stages. -/
+def residentDenseSourceCoefficient : Nat :=
+  3*(toomFullAmbientChildBodyBaseCap 2 + toomFullAmbientChildLevelCharge 2)+
+    12*toomRecursiveCutoff 2+100
+
+private theorem residentDenseRootBucket {X Y h : Nat} (Order : Y≤X) (Width : X<2^h) :
+    toomFullAmbientRootPhysicalBudget 2 X Y≤
+      (toomFullAmbientChildBodyBaseCap 2+toomFullAmbientChildLevelCharge 2)*3^h+
+        (4*toomRecursiveCutoff 2+8) := by
+  have K : 2≤2 := le_rfl
+  have Body := toomFullAmbientChildBodyBudget_bucket K h X (by omega)
+  rw [show toomPointCount 2=3 by decide] at Body
+  have Root := toomFullAmbientRootPhysicalBudget_le_body K Order
+  have Cap := min_le_right X (toomRecursiveCutoff 2)
+  omega
+
+private theorem residentDenseInputSize_le {m a o D E s d : Nat}
+    (Width : 1≤m+a) (Small : o≤m+a)
+    (Seed : s≤(2*(m+a))*(D+E+1)) (Divisor : d≤(D+E+1)*(m+a)) :
+    residentDenseInputSize m a o D E s d≤9*((D+E+1)*(m+a)) := by
+  let w := m+a
+  let n := D+E+1
+  let N := n*w
+  have WN : w≤N := by
+    simpa only [one_mul] using Nat.mul_le_mul_right w (show 1≤n by dsimp only [n]; omega)
+  have NN : n≤N := by
+    simpa only [mul_one] using Nat.mul_le_mul_left n Width
+  have SN : s≤2*N := by
+    simpa only [N,w,n,mul_assoc,Nat.mul_comm w n] using Seed
+  have DN : d≤N := Divisor
+  have MN : m*(D+1)+m*(E+1)≤2*N := by
+    rw [← Nat.mul_add]
+    have K₁ : m*(D+1+(E+1))≤w*(n+1) := by
+      have K : D+1+(E+1)=n+1 := by dsimp only [n]; omega
+      rw [K]
+      exact Nat.mul_le_mul_right _ (show m≤m+a by omega)
+    have K₂ : w*(n+1)=N+w := by dsimp only [N]; ring
+    omega
+  have OW : o≤w := Small
+  change m*(D+1)+m*(E+1)+s+d+(m+a)+n+o+m+a≤9*N
+  change m+a≤N at WN
+  change o≤m+a at OW
+  omega
+
+set_option maxHeartbeats 1300000 in
+/-- The measured source cap is at most a fixed constant times the
+arity-two recursion bucket for twice the occupied packed width plus one.
+All nine supplied fields and the ordinary drain are included. -/
+theorem residentDenseSourceClock_le_bucket {m a o D E s d : Nat}
+    (Width : 1≤m+a) (Order : E≤D) (Small : o≤m+a)
+    (Seed : s≤(2*(m+a))*(D+E+1)) (Divisor : d≤(D+E+1)*(m+a)) :
+    let N := (D+E+1)*(m+a)
+    let h := Nat.clog 2 (2*N+1)
+    residentDenseSourceClock m a o D E s d ≤ residentDenseSourceCoefficient*3^h := by
+  intro N h
+  let w := m+a
+  let n := D+E+1
+  have wN : w≤N := by
+    change w≤n*w
+    simpa only [one_mul] using Nat.mul_le_mul_right w (show 1≤n by dsimp only [n]; omega)
+  have nN : n≤N := by
+    change n≤n*w
+    simpa only [mul_one] using Nat.mul_le_mul_left n Width
+  have Lw : w*(D+1)≤N := by
+    rw [Nat.mul_comm w]
+    exact Nat.mul_le_mul_right w (show D+1≤D+E+1 by omega)
+  have Lorder : w*(E+1)≤w*(D+1) := Nat.mul_le_mul_left w (by omega)
+  have B : 2*N+1≤2^h := Nat.le_pow_clog (by decide) _
+  have B₃ : 2*N+1≤3^h := B.trans (Nat.pow_le_pow_left (by decide) _)
+  have S₂ : s≤2*N := by simpa only [N,w,n,mul_assoc,Nat.mul_comm w n] using Seed
+  have O : o*n≤N := by
+    rw [Nat.mul_comm o]
+    exact Nat.mul_le_mul_left n Small
+  have Input : residentDenseInputSize m a o D E s d≤9*N :=
+    residentDenseInputSize_le Width Small Seed Divisor
+  have Pack : residentDensePackingBudget m a (D+1) (E+1)≤20*N+7 := by
+    have L : (3*w+7)*(n+1)≤(10*w)*(n+1) :=
+      Nat.mul_le_mul_right _ (by change 1≤w at Width; omega)
+    have R : (10*w)*(n+1)=10*N+10*w := by simp only [N,Nat.mul_add,Nat.mul_one]; ring
+    have A : (3*w+7)*(D+1)+(3*w+7)*(E+1)=(3*w+7)*(n+1) := by dsimp only [n]; ring
+    simp only [residentDensePackingBudget,densePackClock]
+    change (3*w+7)*(D+1)+3+1+((3*w+7)*(E+1)+3)≤20*N+7
+    omega
+  have Spread : n*(7*w+8)+8≤15*N+8 := by
+    rw [Nat.mul_add]
+    have K : n*(7*w)=7*N := by dsimp only [N]; ring
+    rw [K,Nat.mul_comm n 8]
+    omega
+  have R₀ := residentDenseRootBucket (h:=h) Lorder (lt_of_le_of_lt Lw (by omega : N<2^h))
+  have R₁ := residentDenseRootBucket (h:=h) S₂ (by omega : 2*N<2^h)
+  have R₂ := residentDenseRootBucket (h:=h) (show d≤N from Divisor) (by omega : N<2^h)
+  have Corr := reciprocalBatchToomCorrectionBudget_le 2 (2*N) s n w d 0 (o*n) Width O
+  let C := (toomFullAmbientChildBodyBaseCap 2+toomFullAmbientChildLevelCharge 2)
+  let c := toomRecursiveCutoff 2
+  let p := 3^h
+  have D₀ : 1≤p := Nat.one_le_pow _ _ (by decide)
+  have Extra : (12*c)*1≤(12*c)*p := Nat.mul_le_mul_left _ D₀
+  have R : (2*w)*n=2*N := by dsimp only [N]; ring
+  change 3*residentDenseInputSize m a o D E s d+36+
+    (residentDensePackingBudget m a (D+1) (E+1)+1+
+      (toomFullAmbientRootPhysicalBudget 2 (w*(D+1)) (w*(E+1))+1+
+        ((n*(7*w+8)+8)+1)+reciprocalBatchToomCorrectionBudget 2 ((2*w)*n) s n w d 0 (o*n)))+
+    (4*(o*n)+6) ≤ (3*C+12*c+100)*p
+  have Total : (3*C+12*c+100)*p=3*(C*p)+(12*c)*p+100*p := by ring
+  rw [R,Total]
+  change reciprocalBatchToomCorrectionBudget 2 (2*N) s n w d 0 (o*n)≤
+    toomFullAmbientRootPhysicalBudget 2 (2*N) s+toomFullAmbientRootPhysicalBudget 2 N d+(60*N+16) at Corr
+  change toomFullAmbientRootPhysicalBudget 2 (w*(D+1)) (w*(E+1))≤C*p+(4*c+8) at R₀
+  change toomFullAmbientRootPhysicalBudget 2 (2*N) s≤C*p+(4*c+8) at R₁
+  change toomFullAmbientRootPhysicalBudget 2 N d≤C*p+(4*c+8) at R₂
+  rw [Nat.mul_one] at Extra
+  omega
+
+/-- Fixed physical implementation constants: `W` is the binary
+block width of the proved compiler, not a length-dependent radix. -/
+def residentDenseTwoTapeCoefficient (W : Nat) : Nat :=
+  let c := residentDenseSourceCoefficient
+  let d := Nat.clog 2 (c+2)
+  18*(W+1)+5*W*(562+2*((80*670+2)*(c+2)*(d+2)))+(2*W+8)+W+15
+
+set_option maxRecDepth 10000 in
+set_option maxHeartbeats 1300000 in
+/-- Total two-tape tariff on the same returned first-halt witness of
+`mountedRawDensePackedProduct`: `O(3^h (h+1))`, where
+`h = Nat.clog 2 (2*(D+E+1)*(m+a)+1)`. No stage or field
+is replaced by an uncharged numerical evaluation. -/
+theorem residentDenseRawClock_le_bucket {m a o D E s d W t : Nat}
+    (Width : 1≤m+a) (Order : E≤D) (Small : o≤m+a)
+    (Seed : s≤(2*(m+a))*(D+E+1)) (Divisor : d≤(D+E+1)*(m+a))
+    (Source : t≤residentDenseSourceClock m a o D E s d) :
+    let N := (D+E+1)*(m+a)
+    let h := Nat.clog 2 (2*N+1)
+    rawReciprocalClock 670 W (2*residentDenseInputSize m a o D E s d+9) (2*(o*(D+E+1))+1) t
+      ≤ residentDenseTwoTapeCoefficient W*3^h*(h+1) := by
+  intro N h
+  let n := D+E+1
+  let c := residentDenseSourceCoefficient
+  let e := Nat.clog 2 (c+2)
+  let G := 3^h
+  let P := G*(h+1)
+  have B : 2*N+1≤2^h := Nat.le_pow_clog (by decide) _
+  have B₃ : 2*N+1≤G := B.trans (Nat.pow_le_pow_left (by decide) _)
+  have G₀ : 1≤G := Nat.one_le_pow _ _ (by decide)
+  have GP : G≤P := by
+    simpa only [mul_one] using Nat.mul_le_mul_left G (show 1≤h+1 by omega)
+  have P₀ : 1≤P := G₀.trans GP
+  have O : o*n≤N := by
+    rw [Nat.mul_comm o]
+    exact Nat.mul_le_mul_left n Small
+  have Input : residentDenseInputSize m a o D E s d≤9*N :=
+    residentDenseInputSize_le Width Small Seed Divisor
+  have L : 2*residentDenseInputSize m a o D E s d+9≤9*P := by omega
+  have R : 2*(o*n)+1≤P := by omega
+  have T : t≤c*G := Source.trans (residentDenseSourceClock_le_bucket Width Order Small Seed Divisor)
+  have T₂ : t+2≤(c+2)*G := by rw [Nat.add_mul]; omega
+  have Pow : G≤2^(2*h) := by
+    rw [pow_mul]
+    exact Nat.pow_le_pow_left (by decide) _
+  have Ex : t+2≤2^(e+2*h) := by
+    rw [pow_add]
+    exact T₂.trans (Nat.mul_le_mul (Nat.le_pow_clog (by decide) _) Pow)
+  have Log : Nat.log 2 (t+2)+1≤(e+2)*(h+1) := by
+    have H := Nat.log_monotone (b:=2) Ex
+    rw [Nat.log_pow (by decide)] at H
+    rw [Nat.add_mul,Nat.mul_add]
+    omega
+  let u := 80*670+2
+  have HS : u*(t+2)*(Nat.log 2 (t+2)+1)≤(u*(c+2)*(e+2))*P :=
+    (Nat.mul_le_mul (Nat.mul_le_mul_left u T₂) Log).trans (by dsimp only [P]; ring_nf; exact le_rfl)
+  let A := 2*residentDenseInputSize m a o D E s d+9
+  let r := 2*(o*n)+1
+  have M : 61*A+2*(u*(t+2)*(Nat.log 2 (t+2)+1))+r+12≤
+      (562+2*(u*(c+2)*(e+2)))*P := by
+    calc
+      _≤61*(9*P)+2*((u*(c+2)*(e+2))*P)+P+12*P := by
+        gcongr
+        simpa only [mul_one] using Nat.mul_le_mul_left 12 P₀
+      _=_ := by ring
+  unfold rawReciprocalClock residentDenseTwoTapeCoefficient
+  change 2*A*(W+1)+3+5*W*(61*A+2*(u*(t+2)*(Nat.log 2 (t+2)+1))+r+12)+r*(2*W+8)+W+12 ≤
+    (18*(W+1)+5*W*(562+2*(u*(c+2)*(e+2)))+(2*W+8)+W+15)*G*(h+1)
+  calc
+    _ ≤ 2*(9*P)*(W+1)+3*P+5*W*((562+2*(u*(c+2)*(e+2)))*P)+P*(2*W+8)+W*P+12*P := by
+      gcongr
+      · simpa only [mul_one] using Nat.mul_le_mul_left 3 P₀
+      · simpa only [mul_one] using Nat.mul_le_mul_left W P₀
+      · simpa only [mul_one] using Nat.mul_le_mul_left 12 P₀
+    _ = _ := by dsimp only [P]; ring
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter
