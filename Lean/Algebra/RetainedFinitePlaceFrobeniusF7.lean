@@ -4,6 +4,7 @@ public import FactorizationAlgebra.RetainedFinitePlaceFrobenius
 public import FactorizationAlgebra.RetainedUnramifiedCoboundaryOrbit
 public import FactorizationAlgebra.RetainedConstantPrimeComap
 public import FactorizationAlgebra.RetainedUpperFactorCycle
+public import FactorizationAlgebra.RetainedOffBranchBlockOrder
 public import FactorizationAlgebra.AffineUnramifiedFiber
 public import RetainedCoefficientFrobeniusF7
 public import Mathlib.RingTheory.Finiteness.Cardinality
@@ -351,6 +352,90 @@ theorem actual_factor_fibre_rotation :
     simpa only [Function.iterate_one,one_mul] using UpperFactorCycle.iterate_rotation
       (F := radicand) (q := 2) (-1:K49) minus_one_primitive two_ne geom_squarefree hη w 1 1
       (by simpa only [pow_one] using hrot) s
+
+
+/-- Real rotation at X=2 over F₇→F₄₉, with a reciprocal scalar
+coboundary word. This is a norm-one control, not a reached issued
+solver target. The same descended block has the signed pole −2. -/
+theorem actual_rotating_block_pole :
+    let g : {f : k[X] // Irreducible f} := ⟨X-C 2,irreducible_X_sub_C _⟩
+    let x := coverPolynomial Fext 2 g₂
+    let b := (Units.mk0 x (basePolynomial_map_ne_zero (X_sub_C_ne_zero _)))⁻¹
+    ∃ C : (RatFunc k)ˣ, algebraMap Base L
+      (FixedCoverCoordinates.ratMap (algebraMap k K49) (C : RatFunc k)) =
+        (RelativeCoboundaryBlocks.block radicand 2 (Module.finrank k K49) b : L) ∧
+      (2:ℤ) ∣ coverBaseOrder (.some g) (C : RatFunc k) ∧
+      coverBaseOrder (.some g) (C : RatFunc k) = -2 := by
+  let g : {f : k[X] // Irreducible f} := ⟨X-C 2,irreducible_X_sub_C _⟩
+  let x := coverPolynomial Fext 2 g₂
+  let b := (Units.mk0 x (basePolynomial_map_ne_zero (X_sub_C_ne_zero _)))⁻¹
+  let τ := CoefficientFrobenius.scheduled K49 radicand 2
+  let a : Lˣ := 1
+  have hη : fr (-1) = -1 := by rw [map_neg,map_one]
+  have hCob : τ (a : L)/(a : L) = δ (b : L)/(b : L) := by
+    have H : δ x = x := (δ).commutes (algebraMap K49[X] Base g₂)
+    change τ 1 / 1 = δ (x⁻¹) / x⁻¹
+    rw [map_one,div_one,map_inv₀,H,div_self (inv_ne_zero (basePolynomial_map_ne_zero
+      (X_sub_C_ne_zero _)))]
+  obtain ⟨_,_,C,hC⟩ := RelativeCoboundaryBlocks.full_block_descends radicand 2
+    (-1:K49) minus_one_primitive hη a b hCob
+  have hsep : radicand.Separable :=
+    separable_X_pow_sub_C (n := 2) (1:k) (by decide) one_ne_zero
+  have hoff : ¬ g.val ∣ radicand := by
+    change ¬ X-Polynomial.C (2:k) ∣ radicand
+    rw [dvd_iff_isRoot,IsRoot,radicand_at_two]
+    decide
+  have hg : ¬ g₂ ∣ Fext := by
+    rw [dvd_iff_isRoot,IsRoot]
+    change (radicand.map e).eval (e 2) ≠ 0
+    rw [new_specialization]
+    exact (map_ne_zero e).mpr (by decide : (3:k) ≠ 0)
+  have he : g.val.map (algebraMap k K49) = g₂ := by
+    change ((X-Polynomial.C (2:k)) : k[X]).map (algebraMap k K49) = _
+    rw [Polynomial.map_sub,map_X,map_C]
+    rfl
+  have hd : pTwo.val ∣ g.val.map (algebraMap k K49) := he.symm ▸ dvd_rfl
+  refine ⟨C,hC,?_,?_⟩
+  · have hN : Algebra.norm Base (a : L) =
+        FixedCoverCoordinates.ratMap (algebraMap k K49) (1 : RatFunc k) := by
+      change (Algebra.norm Base) 1 = _
+      rw [map_one,map_one]
+    have hCob' : τ (a : L)/(a : L) =
+        coverKummerGenerator Fext 2 (algebraMap k K49 (-1:k))
+          (ConstantPrimeComap.mapped_primitive (E := K49) old_zeta_primitive).pow_eq_one
+          (b : L)/(b : L) := by
+      have H : algebraMap k K49 (-1:k) = (-1:K49) := by rw [map_neg,map_one]
+      simpa only [H] using hCob
+    have H := OffBranchBlockOrder.offBranch_dvd_order (F := radicand) (q := 2)
+      (-1:k) old_zeta_primitive (by decide) hsep (by decide) g pTwo hd hoff w w_over a b
+      1 C hN hCob' hC (fun _ _ _ => by
+        rw [coverBaseOrder,RatFunc.num_one,RatFunc.denom_one,multiplicity_one_right,sub_self]
+        exact dvd_zero _)
+    rw [show ConstantExtensionNorm.factorPeriod k K49 pTwo.val = 1 from actual_factor_fibre_rotation.1,
+      degree_two,Nat.div_one] at H
+    exact H
+  · have hOrder := ConstantBaseOrder.order_upper_off_branch (F := radicand) (q := 2)
+      (-1:K49) minus_one_primitive two_ne geom_squarefree g pTwo hd hg w w_over
+      (C : RatFunc k) C.ne_zero
+    rw [hC,degree_two] at hOrder
+    have H := (OffBranchBlockOrder.repeated_block_order (F := radicand) (q := 2)
+      (-1:K49) minus_one_primitive two_ne geom_squarefree 1 2 b w).symm.trans hOrder
+    let _ : Fact (Irreducible g₂) := ⟨irreducible_X_sub_C _⟩
+    have order_inverse (p : HeightOneSpectrum B)
+        (hp : p.asIdeal.under K49[X] = affineBaseIdeal g₂) :
+        coverAffinePrincipalCoeff Fext 2 (b : L) p = -1 := by
+      have H := affineOffBranch_principalCoeff (-1:K49) minus_one_primitive two_ne geom_squarefree hg p
+      rw [ite_eq_left hp] at H
+      change coverAffinePrincipalCoeff Fext 2 x⁻¹ p = _
+      unfold coverAffinePrincipalCoeff at H ⊢
+      rw [map_inv₀,WithZero.log_inv]
+      exact congrArg Neg.neg H
+    rw [RelativeCoboundaryBlocks.block_value,Finset.prod_range_one,pow_zero,RingHom.one_def,
+      RingHom.id_apply,Function.iterate_one,Finset.sum_range_succ,Finset.sum_range_one,
+      Function.iterate_zero_apply,Function.iterate_one,actual_rotating_orbit_order.1,
+      order_inverse w w_over.over.symm,
+      order_inverse (deckPull w) ((coverGaloisPlacePullback_under δ w).trans w_over.over.symm)] at H
+    simpa using H.symm
 
 end
 end PrimeFieldFactorization.RiemannRoch.FinitePlaceFrobeniusF7
