@@ -828,7 +828,7 @@ theorem ReciprocalBatchToomCorrectionReceipt.physicalPower
 /-- Actions for a pair of existing synchronized occupied/data bit
 tracks. Keeping a bit while moving is a write of the scanned bit. -/
 inductive ReciprocalHighHeadAction where
-  | stay | keep (move : ContinuationBitMove) | append (digit : Bool)
+  | stay | keep (move : ContinuationBitMove) | append (digit : Bool) | erase
 
 /-- A single bit-track instruction, using only the two scanned bits
 of this pair. No instruction reads a tail as part of the decision. -/
@@ -838,6 +838,7 @@ def reciprocalHighHeadInstruction (a : ReciprocalHighHeadAction) (read : Bool �
   | .stay => none
   | .keep d => some (read lane,d)
   | .append q => some (wordBitCode q lane,.right)
+  | .erase => some (false,.stay)
 
 def reciprocalHighHeadApply (a : ReciprocalHighHeadAction) (p : BaseBitPair) : BaseBitPair :=
   fun i => match reciprocalHighHeadInstruction a (fun j => (p j).current) i with
@@ -1055,5 +1056,229 @@ theorem reciprocalHighHeadExecute_eq {k : Nat} {Lane : Type} [DecidableEq Lane]
     (b : Fin 3 ↪ Lane) (count : Lane) (Sep : ∀ i, b i≠count) (n : Nat) (s : ReciprocalHighPassBoard k Lane) :
     execute (reciprocalHighHeadTick b count) n s=execute (reciprocalHighPassTick b count) n s := by
   rw [funext (reciprocalHighHeadTick_eq b count Sep)]
+
+/-- Correction has fifteen control configurations: no carry,
+borrow, counter or ruler extent grows with the word width. -/
+def reciprocalCorrectionHeadCode : FlatCorrectionBitPhase → Fin 15
+  | .main (.scan false false) => 0
+  | .main (.scan false true) => 1
+  | .main (.scan true false) => 2
+  | .main (.scan true true) => 3
+  | .main (.back false) => 4
+  | .main (.back true) => 5
+  | .main (.emit false) => 6
+  | .main (.emit true) => 7
+  | .main .skip => 8
+  | .main .erase => 9
+  | .main .ready => 10
+  | .main .bad => 11
+  | .checkBack false => 12
+  | .checkBack true => 13
+  | .checkErase => 14
+
+private def reciprocalCorrectionHeadDecode (i : Fin 15) : FlatCorrectionBitPhase :=
+  match i.val with
+  | 0 => .main (.scan false false) | 1 => .main (.scan false true)
+  | 2 => .main (.scan true false) | 3 => .main (.scan true true)
+  | 4 => .main (.back false) | 5 => .main (.back true)
+  | 6 => .main (.emit false) | 7 => .main (.emit true)
+  | 8 => .main .skip | 9 => .main .erase | 10 => .main .ready | 11 => .main .bad
+  | 12 => .checkBack false | 13 => .checkBack true | _ => .checkErase
+
+theorem reciprocalCorrectionHeadCode_injective : Function.Injective reciprocalCorrectionHeadCode :=
+  (show Function.LeftInverse reciprocalCorrectionHeadDecode reciprocalCorrectionHeadCode from by
+    intro x
+    cases x with
+    | main p =>
+      cases p with
+      | scan a b => cases a <;> cases b <;> rfl
+      | back a | emit a => cases a <;> rfl
+      | skip | erase | ready | bad => rfl
+    | checkBack a => cases a <;> rfl
+    | checkErase => rfl).injective
+
+structure ReciprocalCorrectionHeadPlan where
+  next : FlatCorrectionBitPhase
+  block : ReciprocalHighHeadAction := .stay
+  trial : ReciprocalHighHeadAction := .stay
+  divisor : ReciprocalHighHeadAction := .stay
+  width : ReciprocalHighHeadAction := .stay
+  outWidth : ReciprocalHighHeadAction := .stay
+  diff0 : ReciprocalHighHeadAction := .stay
+  diff1 : ReciprocalHighHeadAction := .stay
+  output : ReciprocalHighHeadAction := .stay
+  emit : Option Bool := none
+
+private def corrHeadAdvance (occ : Bool) : ReciprocalHighHeadAction :=
+  if occ then .keep .right else .stay
+
+private def corrHeadTakeLeft (occ : Bool) : ReciprocalHighHeadAction :=
+  if occ then .stay else .keep .right
+
+private def corrHeadEraseLeft (occ : Bool) : ReciprocalHighHeadAction :=
+  if occ then .erase else .keep .right
+
+/-- A fixed table on the sixteen current bits and fifteen control
+states. The two borrows and selected wire writes are computed
+before any movement reads the next scanned cell. The optional
+emission is marked by exactly the same written digit. -/
+def reciprocalCorrectionHeadPlan (read : Fin 8 → Bool → Bool) : FlatCorrectionBitPhase → ReciprocalCorrectionHeadPlan
+  | .main (.scan a b) =>
+    if read 3 false then
+      let c := reciprocalColumn (read 0 false && read 0 true) (read 1 false && read 1 true)
+        (read 2 false && read 2 true) a b
+      {next:=.main (.scan c.2.1 c.2.2),block:=corrHeadAdvance (read 0 false),
+       trial:=corrHeadAdvance (read 1 false),divisor:=corrHeadAdvance (read 2 false),width:=.keep .right,
+       diff0:=.append c.1.1,diff1:=.append c.1.2}
+    else {next:=.main (if a then .bad else .back b)}
+  | .main (.back b) =>
+    {next:=.checkBack b,block:=.keep .left,trial:=.keep .left,divisor:=.keep .left,width:=.keep .left,
+     diff0:=.keep .left,diff1:=.keep .left}
+  | .checkBack b =>
+    if read 5 false then
+      {next:=.main (.back b),block:=corrHeadEraseLeft (read 0 false),trial:=corrHeadTakeLeft (read 1 false),
+       divisor:=corrHeadTakeLeft (read 2 false),width:=corrHeadTakeLeft (read 3 false)}
+    else
+      {next:=.main (.emit b),block:=.keep .right,trial:=.keep .right,divisor:=.keep .right,width:=.keep .right,
+       diff0:=.keep .right,diff1:=.keep .right}
+  | .main (.emit b) =>
+    if read 4 false then
+      if read 5 false then
+        let v := selectReciprocalColumn b (read 5 false && read 5 true,read 6 false && read 6 true)
+        {next:=.main (.emit b),outWidth:=.keep .right,diff0:=.keep .right,diff1:=.keep .right,output:=.append v,emit:=some v}
+      else {next:=.main .bad}
+    else {next:=.main .skip}
+  | .main .skip =>
+    if read 5 false then {next:=.main .skip,diff0:=.keep .right,diff1:=.keep .right}
+    else {next:=.main .erase}
+  | .main .erase =>
+    {next:=.checkErase,outWidth:=.keep .left,diff0:=.keep .left,diff1:=.keep .left}
+  | .checkErase =>
+    if read 5 false then
+      {next:=.main .erase,outWidth:=corrHeadTakeLeft (read 4 false),diff0:=.erase,diff1:=.erase}
+    else {next:=.main .ready,outWidth:=.keep .right,diff0:=.keep .right,diff1:=.keep .right}
+  | .main .ready => {next:=.main .ready}
+  | .main .bad => {next:=.main .bad}
+
+def reciprocalCorrectionHeadReads (s : FlatCorrectionLocal) : Fin 8 → Bool → Bool :=
+  fun i j => ((![s.block,s.trial,s.divisor,s.width,s.outWidth,s.diff0,s.diff1,s.output] : Fin 8 → BaseBitPair) i j).current
+
+private def reciprocalCorrectionHeadApply (s : FlatCorrectionLocal) (g : ReciprocalCorrectionHeadPlan) :
+    FlatCorrectionLocal × List Bool :=
+  (⟨g.next,reciprocalHighHeadApply g.block s.block,reciprocalHighHeadApply g.trial s.trial,
+    reciprocalHighHeadApply g.divisor s.divisor,reciprocalHighHeadApply g.width s.width,
+    reciprocalHighHeadApply g.outWidth s.outWidth,reciprocalHighHeadApply g.diff0 s.diff0,
+    reciprocalHighHeadApply g.diff1 s.diff1,reciprocalHighHeadApply g.output s.output⟩,g.emit.toList)
+
+def reciprocalCorrectionHeadLocalTick (s : FlatCorrectionLocal) : FlatCorrectionLocal × List Bool :=
+  reciprocalCorrectionHeadApply s (reciprocalCorrectionHeadPlan (reciprocalCorrectionHeadReads s) s.phase)
+
+private theorem corrHeadApplyIf (s : FlatCorrectionLocal) (p : Prop) [Decidable p] (x y : ReciprocalCorrectionHeadPlan) :
+    reciprocalCorrectionHeadApply s (if p then x else y)=
+      if p then reciprocalCorrectionHeadApply s x else reciprocalCorrectionHeadApply s y := by
+  split <;> rfl
+
+private theorem corrHeadAdvance_apply (p : BaseBitPair) :
+    reciprocalHighHeadApply (corrHeadAdvance (p false).current) p=
+      if (p false).current then wordBitKeep p .right else p := by
+  cases (p false).current <;> rfl
+
+private theorem corrHeadTakeLeft_apply (p : BaseBitPair) :
+    reciprocalHighHeadApply (corrHeadTakeLeft (p false).current) p=
+      if (p false).current then p else wordBitKeep p .right := by
+  cases (p false).current <;> rfl
+
+private theorem corrHeadEraseLeft_apply (p : BaseBitPair) :
+    reciprocalHighHeadApply (corrHeadEraseLeft (p false).current) p=
+      if (p false).current then wordBitMove p (fun _ => false) .stay else wordBitKeep p .right := by
+  cases (p false).current <;> rfl
+
+/-- Every arithmetic-state tick of the original local evaluator is
+exactly one application of the fixed head plan, including actual
+emission, refusal, and the guarded rewind/erase actions. -/
+theorem reciprocalCorrectionHeadLocalTick_eq (s : FlatCorrectionLocal) :
+    reciprocalCorrectionHeadLocalTick s=flatCorrectionLocalTick s := by
+  rcases s with ⟨p,x,y,d,w,o,a,b,q⟩
+  cases p with
+  | main p =>
+    cases p <;> simp only [reciprocalCorrectionHeadLocalTick,reciprocalCorrectionHeadPlan,corrHeadApplyIf] <;>
+      simp [reciprocalCorrectionHeadApply,reciprocalCorrectionHeadReads,corrHeadAdvance_apply,flatCorrectionLocalTick] <;>
+      (repeat' first | rfl | constructor)
+  | checkBack p =>
+    simp only [reciprocalCorrectionHeadLocalTick,reciprocalCorrectionHeadPlan,corrHeadApplyIf]
+    simp [reciprocalCorrectionHeadApply,reciprocalCorrectionHeadReads,
+      corrHeadEraseLeft_apply,corrHeadTakeLeft_apply,flatCorrectionLocalTick]
+    rfl
+  | checkErase =>
+    simp only [reciprocalCorrectionHeadLocalTick,reciprocalCorrectionHeadPlan,corrHeadApplyIf]
+    simp [reciprocalCorrectionHeadApply,reciprocalCorrectionHeadReads,corrHeadTakeLeft_apply,flatCorrectionLocalTick]
+    rfl
+
+private def reciprocalCorrectionHeadWrite {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (b : BatchCorrectionWires Lane) (s : BatchCorrectionBoard k Lane) (t : FlatCorrectionLocal) : BatchCorrectionBoard k Lane :=
+  {s with phase:=t.phase,bank:=fun j =>
+    if j=b 5 then t.block else if j=b 6 then t.trial else if j=b 4 then t.divisor else
+    if j=b 2 then t.width else if j=b 3 then t.outWidth else if j=b 7 then t.diff0 else
+    if j=b 8 then t.diff1 else if j=b 9 then t.output else s.bank j}
+
+def reciprocalCorrectionHeadMountedTick {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (b : BatchCorrectionWires Lane) (s : BatchCorrectionBoard k Lane) : BatchCorrectionBoard k Lane × List Bool :=
+  let v := reciprocalCorrectionHeadLocalTick (batchCorrectionRead b s)
+  (reciprocalCorrectionHeadWrite b s v.1,v.2)
+
+theorem reciprocalCorrectionHeadMountedTick_eq {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (b : BatchCorrectionWires Lane) (s : BatchCorrectionBoard k Lane) :
+    reciprocalCorrectionHeadMountedTick b s=batchCorrectionTick b s := by
+  simp only [reciprocalCorrectionHeadMountedTick,reciprocalCorrectionHeadLocalTick_eq]
+  rfl
+
+/-- A single replacement dispatch, not a second evaluator: only
+the live work case uses the finite table. In particular the
+already-ready frame still goes to its actual clear gate. -/
+def reciprocalBatchToomCorrectionHeadTick {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (hk : 0<k) (H : 1<k) {b : Fin 3 ↪ Lane} {count : Lane} {a₁ a₂ : ToomRoleLayout k}
+    (w : ReciprocalBatchToomCorrectionWires b count a₁ a₂) (s : ReciprocalBatchToomCorrectionState k Lane) :
+    ReciprocalBatchToomCorrectionState k Lane × List Bool :=
+  match s with
+  | .correction (.loop (.slot (.work u))) =>
+    match u.phase with
+    | .main .ready => (.correction (.loop (.clear (.start u))),[])
+    | _ =>
+      let v := reciprocalCorrectionHeadMountedTick w.corr u
+      (.correction (.loop (.slot (.work v.1))),v.2)
+  | _ => reciprocalBatchToomCorrectionTick hk H w s
+
+/-- Step-for-step refinement of the actual dispatch, retaining the
+outer gates, original resident rails, continuations and emission. -/
+theorem reciprocalBatchToomCorrectionHeadTick_eq {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (hk : 0<k) (H : 1<k) {b : Fin 3 ↪ Lane} {count : Lane} {a₁ a₂ : ToomRoleLayout k}
+    (w : ReciprocalBatchToomCorrectionWires b count a₁ a₂) (s : ReciprocalBatchToomCorrectionState k Lane) :
+    reciprocalBatchToomCorrectionHeadTick hk H w s=reciprocalBatchToomCorrectionTick hk H w s := by
+  cases s with
+  | products _ => rfl
+  | correction a =>
+    cases a with
+    | rewind | ready => rfl
+    | loop a =>
+      cases a with
+      | rewindCount | choose | clear | done | bad => rfl
+      | slot a =>
+        cases a with
+        | copy => rfl
+        | work a =>
+          rcases a with ⟨p,bank,z,d⟩
+          cases p with
+          | main p =>
+            cases p <;> simp only [reciprocalBatchToomCorrectionHeadTick,reciprocalCorrectionHeadMountedTick_eq] <;> rfl
+          | checkBack | checkErase =>
+            simp only [reciprocalBatchToomCorrectionHeadTick,reciprocalCorrectionHeadMountedTick_eq]
+            rfl
+
+theorem reciprocalBatchToomCorrectionHeadExecute_eq {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (hk : 0<k) (H : 1<k) {b : Fin 3 ↪ Lane} {count : Lane} {a₁ a₂ : ToomRoleLayout k}
+    (w : ReciprocalBatchToomCorrectionWires b count a₁ a₂) (n : Nat) (s : ReciprocalBatchToomCorrectionState k Lane) :
+    execute (reciprocalBatchToomCorrectionHeadTick hk H w) n s=
+      execute (reciprocalBatchToomCorrectionTick hk H w) n s := by
+  rw [funext (reciprocalBatchToomCorrectionHeadTick_eq hk H w)]
 
 end PrimeFieldTapeLedger.ReducedAddTape

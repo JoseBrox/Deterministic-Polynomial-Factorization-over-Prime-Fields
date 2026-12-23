@@ -641,4 +641,41 @@ theorem actual_f7_mounted_high_head_trace :
   obtain ⟨n,C,E⟩ := F.high.physical
   exact ⟨out,done,⟨n,C,(reciprocalHighHeadExecute_eq high' count' firstToomWires.countSeparate n _).trans E⟩,Q,Source⟩
 
+private def correctionEmitProbe (strip : List Bool) : BatchCorrectionBoard 2 CorrLane :=
+  ⟨.main (.emit true),fun j =>
+      if j=corrWire 3 then wordBitMount ⟨[],[false]⟩
+      else if j=corrWire 7 then wordBitMount ⟨[],strip⟩
+      else if j=corrWire 8 then wordBitMount ⟨[],[true]⟩
+      else correctionInitial.bank j,
+    correctionInitial.stack,correctionInitial.depth⟩
+
+/-- Occupied false on the selected strip physically emits one
+occupied zero, while a blank strip against the same live ruler
+is malformed and must leave the underlying parked raw lane alone. -/
+theorem actual_correction_heads_emit_zero_and_reject_blank :
+    let good := reciprocalCorrectionHeadMountedTick corrWire (correctionEmitProbe [false])
+    let bad := reciprocalCorrectionHeadMountedTick corrWire (correctionEmitProbe [])
+    good.2=[false] ∧ WordBitView (good.1.bank (corrWire 9)) ⟨[false],[]⟩ ∧
+      bad.1.phase=.main .bad ∧ bad.2=[] ∧
+      bad.1.bank (corrWire 0)=correctionInitial.bank (corrWire 0) := by
+  dsimp only
+  refine ⟨rfl,?_,rfl,rfl,rfl⟩
+  change WordBitView (wordBitMove blank (wordBitCode false) .right) ⟨[false],[]⟩
+  exact wordBitView_writeRight blank ⟨[],[]⟩ false (wordBitMount_view _)
+
+/-- The actual original mounted F7 execution passes through the
+new arithmetic dispatch with the identical witness clock, both
+genuine products, and the same three emitted residues. -/
+theorem actual_f7_mounted_toom_correction_head_trace :
+    let hk : 0<2 := by decide
+    let H : 1<2 := by decide
+    ∃ (n : Nat) (out : FlatAttachedRadixState 2 CorrLane),
+      (n:ℝ)≤(reciprocalBatchToomPowerCoefficient 2 : ℝ)*(43:ℝ)^(toomFullAmbientChildExponent 2) ∧
+      execute (reciprocalBatchToomCorrectionHeadTick hk H correctionToomWires) n
+        (.products (.first (.product correctionInitial)))=(.correction (.ready out),corrResidues) ∧
+      WordBitView (out.bank (corrWire 9)) ⟨[],corrResidues⟩ ∧ represented id corrResidues=193 := by
+  intro hk H
+  obtain ⟨n,out,N,E,V,R⟩ := actual_f7_mounted_toom_correction_power
+  exact ⟨n,out,N,(reciprocalBatchToomCorrectionHeadExecute_eq hk H correctionToomWires n _).trans E,V,R⟩
+
 end ReciprocalBatchTrialFixture
