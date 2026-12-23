@@ -1,3 +1,4 @@
+import RetainedFirstNativePhaseF5
 import RetainedFirstPairJetsF7
 import RetainedIssuedNormClearF7
 import RetainedIssuedNormCheckF7
@@ -10077,3 +10078,40 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.FirstPairJetsF7.diagonal_value
 #print axioms PrimeFieldFactorization.RiemannRoch.FirstPairJetsF7.off_diagonal_value
 #print axioms PrimeFieldFactorization.RiemannRoch.FirstPairJetsF7.accepted_zero
+
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstNativePhase.exponent
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstNativePhase.exponent_pos
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstNativePhase.exponent_mul
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstNativePhase.coprime_of_order
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstNativePhase.power_of_fixed
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstNativePhase.nativePolicy
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstNativePhase.nativePolicy_fixed
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstNativePhase.source
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstNativePhase.reweight_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstNativePhase.mount
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstNativePhase.mount_jets
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstNativePhase.mount_rho
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstNativePhase.mount_finite
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstNativePhase.solverRead
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstNativePhase.original_root
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstNativePhase.native_factor
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstNativePhase.native_residue
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstNativePhase.first_residue_fixed
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstNativePhase.fibre
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstNativePhase.mount_values
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstNativePhase.mount_native
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstNativePhase.same_old_policy
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstNativePhase.old_root_table
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstNativePhase.finite_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstNativePhase.solverRead_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstNativePhaseF5.exact_order
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstNativePhaseF5.exact_exponent
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstNativePhaseF5.exact_window
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstNativePhaseF5.exact_rank
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstNativePhaseF5.exact_card
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstNativePhaseF5.deck_exists
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstNativePhaseF5.f_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstNativePhaseF5.native_away
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstNativePhaseF5.read
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstNativePhaseF5.paired_values
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstNativePhaseF5.actual_deck_and_values
