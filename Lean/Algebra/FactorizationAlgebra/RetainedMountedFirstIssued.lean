@@ -139,14 +139,14 @@ theorem from_observed (hn : 1 < Q) (f : DenseMaskRow K s)
       change (sealBatch c (fun _ => 2) widths data).map Sum.inr = _
       rw [hSeal]
       rfl
-    have hLabels := MountedOwnerLoop.sealBatch_owner c (fun _ => 2) widths data out hSeal
     have hSum : (∑ t : ↥Rts, init t) = ∑ i : Fin m, init (e.symm i) :=
       Fintype.sum_equiv e _ _ fun t => by rw [Equiv.symm_apply_apply]
     have hLive : MountedOwnerLive.Live D 0 (∑ i : Fin m, init (e.symm i)) :=
       hSum ▸ MountedOwnerLive.initial_live D hs hsp
     refine ⟨.inr out,hFirst,⟨W,old,?_,?_⟩⟩
     · intro i
-      exact ⟨hLabels i,⟨(hBank i).2.2.2.2.2.2.2.2.2.2,hUniform i,hNo i⟩,
+      exact ⟨(hBank i).2.2.2.2.1.trans (label i).symm,
+        ⟨(hBank i).2.2.2.2.2.2.2.2.2.2,hUniform i,hNo i⟩,
         hStep i,hSigned i,hUniform i⟩
     · exact (MountedOwnerLive.live_sum_edge D _ 0 (fun i => init (e.symm i)) W
         (fun i => (old i).unit) hSigned).mp hLive
