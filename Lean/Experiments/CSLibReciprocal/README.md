@@ -41,10 +41,19 @@ one), build a positive B ruler, lay both native halves and erase the
 ruler, and return the physical heads to [first inner cell, 1]. Its
 exact charge is `zs J + 7*2^J + 6`. The real F7 continuation performs
 the first allocation in 14 steps on its existing mirrored board.
-No input token is consumed, so the tagged zero, one and EOF are
-still resident on B. Token fill and EOF processing, explicit-level
-admission to the simulator, and a composed ordinary two-tape machine
-and factoring tariff are still unproved.
+The allocation itself does not consume any token. The separate
+`CSLibReciprocalFill.lean` checks the subsequent fill from the same
+physical board, with one B approach and a monotone sequence of
+simultaneous writes and erasures. It changes only the selected A
+right-track inner slots and distinguishes occupied false, an unread
+token and the EOF fence. EOF is checked even when it coincides
+with the end of the inner half. The final A cells are the official
+fold; both heads return. The charge is
+`zs J + 2*spent + 3*loaded + 7`. In the original F7 first zone the
+fill takes 11 additional steps; a separate 11-step short case checks
+physical EOF erasure at the exact full boundary. A repeated tiled
+boot, explicit-level simulator admission, a composed ordinary
+two-tape machine and factoring tariff are still unproved.
 
 ## Independent check
 
@@ -75,6 +84,8 @@ lean -DwarningAsError=true -o CSLibReciprocalBoot.olean CSLibReciprocalBoot.lean
 lean -DwarningAsError=true -o CSLibReciprocalBootF7.olean CSLibReciprocalBootF7.lean
 lean -DwarningAsError=true -o CSLibReciprocalZone.olean CSLibReciprocalZone.lean
 lean -DwarningAsError=true -o CSLibReciprocalZoneF7.olean CSLibReciprocalZoneF7.lean
+lean -DwarningAsError=true -o CSLibReciprocalFill.olean CSLibReciprocalFill.lean
+lean -DwarningAsError=true -o CSLibReciprocalFillF7.olean CSLibReciprocalFillF7.lean
 lean -DwarningAsError=true ScopedAudit.lean
 leanchecker CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Correct
 leanchecker CSLibReciprocalAdapter
@@ -85,4 +96,6 @@ leanchecker CSLibReciprocalBoot
 leanchecker CSLibReciprocalBootF7
 leanchecker CSLibReciprocalZone
 leanchecker CSLibReciprocalZoneF7
+leanchecker CSLibReciprocalFill
+leanchecker CSLibReciprocalFillF7
 ```
