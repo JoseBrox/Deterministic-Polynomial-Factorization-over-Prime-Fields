@@ -341,3 +341,7 @@ import CSLibDenseMACPrefix
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseMACTailZero
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.f7DenseMACTrim
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.actual_f7_dense_mac_trim
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macComparePort
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseMACCompare
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseMACCompare

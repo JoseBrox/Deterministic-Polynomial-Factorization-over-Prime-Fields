@@ -3117,4 +3117,236 @@ theorem actual_f7_dense_mac_trim :
       rfl
     exact (Keep _ H).trans (by simpa only [b,f7TailProbed,H,Option.isSome_none,Bool.false_eq_true,ite_false] using Marks v)
 
+/-- The scan advances both packed rows in lockstep. The Boolean retained
+in the rewind state is true precisely when the remainder is shorter. -/
+inductive DenseMACComparePhase where
+  | scan | back (smaller : Bool) | done (smaller : Bool)
+  deriving DecidableEq, Fintype
+
+private def macCompareLane : Fin 4 ≃ Bool × Bool :=
+  (finProdFinEquiv (m:=2) (n:=2)).symm.trans (Equiv.prodCongr finTwoEquiv finTwoEquiv)
+
+private def macCompareRead (h : Fin 4 → Bool) (side : Bool) : Option PackedCell :=
+  macPackedRead fun lane => h (macCompareLane.symm (side,lane))
+
+private def macCompareRow (h : Fin 4 → Bool) (d : Dir) (j : Fin 4) : Bool × Option Dir :=
+  (h j,some d)
+
+/-- No writes or separate width/count tapes are needed. The turn row and
+the final row pay for the predecessor offset. -/
+def denseMACCompare : FixedBitMultitape DenseMACComparePhase 4 where
+  controlFinite := inferInstance
+  transition p h := match p with
+    | .scan =>
+      match macCompareRead h false, macCompareRead h true with
+      | some _, some _ => some (.scan,macCompareRow h .right)
+      | none, some _ => some (.back true,macCompareRow h .left)
+      | _, _ => some (.back false,macCompareRow h .left)
+    | .back b =>
+      match macCompareRead h false with
+      | some _ => some (.back b,macCompareRow h .left)
+      | none => some (.done b,macCompareRow h .right)
+    | .done _ => none
+
+private def macCompareTape (offset : Bool) (x y : PackedHead) (side lane : Bool) : Tape Bool :=
+  let t := macPackedTape (if side then y else x) lane
+  if offset then t.move .left else t
+
+private def macCompareImage (p : DenseMACComparePhase) (offset : Bool) (x y : PackedHead) :
+    FixedBitMultitape.Config DenseMACComparePhase 4 :=
+  (p,fun j => macCompareTape offset x y (macCompareLane j).1 (macCompareLane j).2)
+
+private theorem macCompareReads (p : DenseMACComparePhase) (o : Bool) (x y : PackedHead) (side : Bool) :
+    macCompareRead (fun j => ((macCompareImage p o x y).2 j).head) side =
+      if o then (if side then y else x).past.head? else (if side then y else x).rest.head? := by
+  simp only [macCompareRead,macCompareImage,macCompareTape,Equiv.apply_symm_apply]
+  cases o
+  · exact macPackedReadRight (if side then y else x)
+  · exact macPackedReadLeft (if side then y else x)
+
+private theorem macCompareDrive (p q : DenseMACComparePhase) (o z : Bool)
+    (x y x' y' : PackedHead) (d : Dir)
+    (H : denseMACCompare.transition p (fun j => ((macCompareImage p o x y).2 j).head) =
+      some (q,macCompareRow (fun j => ((macCompareImage p o x y).2 j).head) d))
+    (K : ∀ side lane, (macCompareTape o x y side lane).move d = macCompareTape z x' y' side lane) :
+    denseMACCompare.advance (macCompareImage p o x y)=macCompareImage q z x' y' := by
+  have E : denseMACCompare.transition (macCompareImage p o x y).1
+      (fun j => ((macCompareImage p o x y).2 j).head)=_ := H
+  simp only [FixedBitMultitape.advance,FixedBitMultitape.step,E,Option.map_some,Option.getD_some]
+  refine Prod.ext rfl (funext fun j => ?_)
+  let t := macCompareTape o x y (macCompareLane j).1 (macCompareLane j).2
+  change (t.write t.head).move d = _
+  rw [Tape.write_self]
+  exact K _ _
+
+private theorem macCompareOneScan (l r x y : List PackedCell) (a b : PackedCell) :
+    denseMACCompare.advance (macCompareImage .scan false ⟨l,a::x⟩ ⟨r,b::y⟩) =
+      macCompareImage .scan false ⟨a::l,x⟩ ⟨b::r,y⟩ := by
+  apply macCompareDrive _ _ _ _ _ _ _ _ .right
+  · simp only [denseMACCompare,macCompareReads]; rfl
+  · intro j v
+    cases j
+    · exact macPackedRight l x a v
+    · exact macPackedRight r y b v
+
+private theorem macCompareTurn (l r x y : List PackedCell) (H : x=[] ∨ y=[]) :
+    denseMACCompare.advance (macCompareImage .scan false ⟨l,x⟩ ⟨r,y⟩) =
+      macCompareImage (.back (decide (x=[] ∧ y≠[]))) true ⟨l,x⟩ ⟨r,y⟩ := by
+  apply macCompareDrive _ _ _ _ _ _ _ _ .left
+  · simp only [denseMACCompare,macCompareReads]
+    cases x <;> cases y <;> simp_all
+  · intro j v
+    rfl
+
+private theorem macCompareBack (b : Bool) (l r x y : List PackedCell) (a c : PackedCell) :
+    denseMACCompare.advance (macCompareImage (.back b) true ⟨a::l,x⟩ ⟨c::r,y⟩) =
+      macCompareImage (.back b) true ⟨l,a::x⟩ ⟨r,c::y⟩ := by
+  apply macCompareDrive _ _ _ _ _ _ _ _ .left
+  · simp only [denseMACCompare,macCompareReads]; rfl
+  · intro j v
+    cases j
+    · exact congrArg (fun t : Tape Bool => t.move .left) (macPackedLeft l x a v)
+    · exact congrArg (fun t : Tape Bool => t.move .left) (macPackedLeft r y c v)
+
+private theorem macCompareFinish (b : Bool) (x y : List PackedCell) :
+    denseMACCompare.advance (macCompareImage (.back b) true ⟨[],x⟩ ⟨[],y⟩) =
+      macCompareImage (.done b) false ⟨[],x⟩ ⟨[],y⟩ := by
+  apply macCompareDrive _ _ _ _ _ _ _ _ .right
+  · simp only [denseMACCompare,macCompareReads]; rfl
+  · intro j v
+    cases j
+    · exact Tape.move_left_right (macPackedTape ⟨[],x⟩ v)
+    · exact Tape.move_left_right (macPackedTape ⟨[],y⟩ v)
+
+private theorem macCompareForward (x y l r : List PackedCell) :
+    let k := min x.length y.length
+    denseMACCompare.run (k+1) (macCompareImage .scan false ⟨l,x⟩ ⟨r,y⟩) =
+      macCompareImage (.back (decide (x.length < y.length))) true
+        ⟨(x.take k).reverse++l,x.drop k⟩ ⟨(y.take k).reverse++r,y.drop k⟩ := by
+  induction x generalizing y l r with
+  | nil =>
+    cases y
+    · exact macCompareTurn l r [] [] (.inl rfl)
+    · exact macCompareTurn l r [] (_::_) (.inl rfl)
+  | cons a xs ih =>
+    cases y with
+    | nil => exact macCompareTurn l r (a::xs) [] (.inr rfl)
+    | cons b ys =>
+      have he : min (xs.length+1) (ys.length+1) = min xs.length ys.length+1 := by omega
+      simp only [List.length_cons,he]
+      rw [FixedBitMultitape.run,macCompareOneScan]
+      have K := ih ys (a::l) (b::r)
+      simpa only [List.take_succ_cons,List.drop_succ_cons,List.reverse_cons,List.append_assoc,
+        List.singleton_append,Nat.add_lt_add_iff_right] using K
+
+private theorem macCompareRewind (b : Bool) (l r x y : List PackedCell) (h : l.length=r.length) :
+    denseMACCompare.run (l.length+1) (macCompareImage (.back b) true ⟨l,x⟩ ⟨r,y⟩) =
+      macCompareImage (.done b) false ⟨[],l.reverse++x⟩ ⟨[],r.reverse++y⟩ := by
+  induction l generalizing r x y with
+  | nil =>
+    cases r
+    · exact macCompareFinish b x y
+    · simp at h
+  | cons a ls ih =>
+    cases r with
+    | nil => simp at h
+    | cons c rs =>
+      simp only [List.length_cons, Nat.add_right_cancel_iff] at h
+      simp only [List.length_cons]
+      rw [FixedBitMultitape.run,macCompareBack]
+      simpa only [List.reverse_cons,List.append_assoc,List.singleton_append] using ih rs (a::x) (c::y) h
+
+/-- Comparison uses two simultaneous passes of the common prefix and
+returns both heads to the original first cells. Equality keeps the
+cancellation branch, just as in the public reference controller. -/
+private theorem denseMACCompare_exact (x y : List PackedCell) :
+    let k := min x.length y.length
+    denseMACCompare.run ((k+1)+(k+1)) (macCompareImage .scan false ⟨[],x⟩ ⟨[],y⟩) =
+      macCompareImage (.done (decide (x.length<y.length))) false ⟨[],x⟩ ⟨[],y⟩ := by
+  intro k
+  have hx : (x.take k).length=k := by rw [List.length_take]; dsimp [k]; omega
+  have hy : (y.take k).length=k := by rw [List.length_take]; dsimp [k]; omega
+  let b := decide (x.length<y.length)
+  have A := macCompareForward x y [] []
+  simp only [List.append_nil] at A
+  have B := macCompareRewind b (x.take k).reverse (y.take k).reverse (x.drop k) (y.drop k)
+    (by simp only [List.length_reverse,hx,hy])
+  simp only [List.length_reverse,hx,List.reverse_reverse,List.take_append_drop] at B
+  rw [FixedBitMultitape.run_add]
+  exact (congrArg (denseMACCompare.run (k+1)) A).trans B
+
+open PrimeFieldFactorization
+
+/-- Static addresses for the two packed rows, each with a mark and data track. -/
+def macComparePort (side lane : Bool) : Fin 4 := macCompareLane.symm (side,lane)
+
+private theorem macComparePaddedLength {p : Nat} [Fact p.Prime] (cs : List (ZMod p)) :
+    (PublicFactorInputCodec.paddedCoefficients cs).length =
+      (PublicFactorInputCodec.rawWidth p+2)*cs.length := by
+  induction cs with
+  | nil => rfl
+  | cons c cs ih =>
+    simp only [PublicFactorInputCodec.paddedCoefficients, List.map_cons, framedWords,
+      List.flatMap_cons, packet,List.length_append,List.length_map,List.length_cons,
+      PublicFactorInputCodec.rawWord,canonicalBits_length]
+    change PublicFactorInputCodec.rawWidth p+1+1+
+      (PublicFactorInputCodec.paddedCoefficients cs).length = _
+    rw [ih,Nat.mul_succ]
+    omega
+
+/-- An authenticated canonical dividend and divisor on the same board
+are classified by their actual polynomial degrees. Both occupied
+streams survive at the same first cells; all other tape addresses are
+unchanged. No unrelated board state or packet is synthesized. -/
+theorem mountedDenseMACCompare {p N : Nat} [Fact p.Prime]
+    (ports : ResidentTapeLanes 4 N) (bank : Fin N → Tape Bool) (x y : List (ZMod p))
+    (hx : PublicFactorInputCodec.CanonicalDense x) (hy : PublicFactorInputCodec.CanonicalDense y)
+    (On : ∀ side lane, bank (ports.address (macComparePort side lane)) =
+      macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients (if side then y else x)⟩ lane) :
+    let k := (PublicFactorInputCodec.rawWidth p+2)*min x.length y.length
+    let M := residentTapeMachine ports denseMACCompare
+    let t := M.run ((k+1)+(k+1)) (.scan,bank)
+    t.1 = .done (decide
+      ((PublicFactorOutputCodec.ofDense x).natDegree < (PublicFactorOutputCodec.ofDense y).natDegree)) ∧
+    M.step t = none ∧ (∀ j, t.2 j=bank j) := by
+  let xs := PublicFactorInputCodec.paddedCoefficients x
+  let ys := PublicFactorInputCodec.paddedCoefficients y
+  let k := min xs.length ys.length
+  have K : k = (PublicFactorInputCodec.rawWidth p+2)*min x.length y.length := by
+    dsimp [k,xs,ys]
+    rw [macComparePaddedLength,macComparePaddedLength,Nat.mul_min_mul_left]
+  have hxpos : 0 < x.length := by rcases hx with hx | hx <;> omega
+  have hypos : 0 < y.length := by rcases hy with hy | hy <;> omega
+  have deg : xs.length < ys.length ↔
+      (PublicFactorOutputCodec.ofDense x).natDegree < (PublicFactorOutputCodec.ofDense y).natDegree := by
+    dsimp [xs,ys]
+    rw [macComparePaddedLength,macComparePaddedLength,Nat.mul_lt_mul_left (by omega),
+      PublicFactorInputCodec.ofDense_degree _ hx,PublicFactorInputCodec.ofDense_degree _ hy]
+    omega
+  intro _ M t
+  have P : residentTapeView ports (.scan,bank) = macCompareImage .scan false ⟨[],xs⟩ ⟨[],ys⟩ := by
+    refine Prod.ext rfl (funext fun j => ?_)
+    have H := On (macCompareLane j).1 (macCompareLane j).2
+    rw [macComparePort, Prod.eta, Equiv.symm_apply_apply] at H
+    cases C : (macCompareLane j).1
+    · simpa only [macCompareImage,residentTapeView,macCompareTape,C,Bool.false_eq_true,ite_false,xs] using H
+    · simpa only [macCompareImage,residentTapeView,macCompareTape,C,ite_true,Bool.false_eq_true,ite_false,ys] using H
+  have A := residentTapeRun ports denseMACCompare (.scan,bank) ((k+1)+(k+1))
+  have U := denseMACCompare_exact xs ys
+  rw [P,U,K] at A
+  have tag : t.1 = .done (decide (xs.length < ys.length)) := congrArg Prod.fst A.1
+  refine ⟨by simpa only [deg] using tag, ?_, ?_⟩
+  · simp only [M,FixedBitMultitape.step,residentTapeMachine,tag,denseMACCompare]
+    rfl
+  · intro j
+    cases E : ports.select j with
+    | none => exact A.2 j E
+    | some i =>
+      have B := congrFun (congrArg Prod.snd A.1) i
+      have C := congrFun (congrArg Prod.snd P) i
+      change t.2 (ports.address i) = _ at B
+      change bank (ports.address i) = _ at C
+      rw [←ports.exactSelect j i E]
+      exact B.trans C.symm
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter

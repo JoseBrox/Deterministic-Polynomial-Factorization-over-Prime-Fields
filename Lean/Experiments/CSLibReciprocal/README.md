@@ -582,6 +582,21 @@ most 29 original tail rows on the same board. The actual framed
 ruler, new lane or initial seek is needed. Divisor admission, compare,
 scaling or polynomial remainder are not part of this subroutine.
 
+### Simultaneous packed comparison
+
+The mounted comparison takes two authenticated canonical coefficient
+rows already on four selected tracks of the resident board. It reads
+their existing occupied cells, scans the common prefix, and rewinds both
+heads together. The turn row and halt row pay for the one-cell rewind
+offset, so the exact clock is twice (one plus the shorter encoded
+length). Both heads return to the original first cells, the whole board
+is unchanged, and the shorter branch is exactly strict inequality of
+the represented polynomial degrees. Equal degree continues cancellation.
+
+This is the physical comparison only. In particular it does not install
+or normalize a polynomial divisor, certify a monic leading coefficient,
+or execute a division/cancellation cycle.
+
 ## Independent check
 
 Use an isolated checkout of
