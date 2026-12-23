@@ -1,3 +1,4 @@
+import RetainedIssuedNormCheckF7
 import RetainedIssuedPowerPreflightF7
 import RetainedIssuedPowerSplitF7
 import RetainedSealedOrbitReadF7
@@ -10015,3 +10016,19 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerPreflight.anchored_slot_issued
 #print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerPreflight.anchored_power_stop
 #print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerPreflightF7.sealed_owner_preflight
+
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedNormCheck.sameWord
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedNormCheck.sameWord_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedNormCheck.normWord
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedNormCheck.check
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedNormCheck.check_words
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedNormCheck.check_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedNormCheck.checked_unit
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedNormCheck.verify
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedNormCheck.verify_continued
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedNormCheck.run
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedNormCheck.run_of_observed_continued
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedNormCheck.returned_of_checked
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedNormCheck.continued_issued_at
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedNormCheckF7.actual_receiver_accepts
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedNormCheckF7.compact_checks
