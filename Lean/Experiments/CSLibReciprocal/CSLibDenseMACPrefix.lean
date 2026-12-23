@@ -4129,4 +4129,149 @@ theorem mountedDenseMACLeadCanonical {p N : Nat} [Fact p.Prime]
   exact mountedDenseMACLead ports bank lo bits bp
     (by intro lane; simpa only [E] using On lane) Blank
 
+/-- A paid handoff that keeps the literal board. The second controller
+starts only when the first is halted at an admitted phase. -/
+def macPaidThen {Q R : Type} {N : Nat} (M : FixedBitMultitape Q N) (P : FixedBitMultitape R N)
+    (admit : Q → Bool) (start : R) : FixedBitMultitape (Q ⊕ R) N where
+  controlFinite := by
+    let : Finite Q := M.controlFinite
+    let : Finite R := P.controlFinite
+    infer_instance
+  transition q h := match q with
+    | .inl a => match M.transition a h with
+      | some (b,row) => some (.inl b,row)
+      | none => if admit a then some (.inr start,fun j => (h j,none)) else none
+    | .inr a => (P.transition a h).map fun z => (.inr z.1,z.2)
+
+private theorem macPaidThen_admit {Q R : Type} {N : Nat}
+    (M : FixedBitMultitape Q N) (P : FixedBitMultitape R N) (admit : Q → Bool) (start : R)
+    (s : FixedBitMultitape.Config Q N) (halt : M.step s=none) (h : admit s.1=true) :
+    (macPaidThen M P admit start).advance (.inl s.1,s.2)=(.inr start,s.2) := by
+  have E : M.transition s.1 (fun j => (s.2 j).head)=none := by
+    cases C : M.transition s.1 (fun j => (s.2 j).head) with
+    | none => rfl
+    | some z => simp only [FixedBitMultitape.step,C,Option.map_some,reduceCtorEq] at halt
+  simp only [macPaidThen,FixedBitMultitape.advance,FixedBitMultitape.step,E,h,ite_true,
+    Option.map_some,Option.getD_some]
+  exact Prod.ext rfl (funext fun j => Tape.write_self _)
+
+private theorem macPaidThen_first {Q R : Type} {N : Nat}
+    (M : FixedBitMultitape Q N) (P : FixedBitMultitape R N) (admit : Q → Bool) (start : R)
+    (s z : FixedBitMultitape.Config Q N) (n : Nat) (H : M.run n s=z) (halt : M.step z=none)
+    (ha : admit z.1=true) :
+    ∃ j≤n+1, (macPaidThen M P admit start).run j (.inl s.1,s.2)=(.inr start,z.2) := by
+  apply foldRouteRun M (macPaidThen M P admit start) Sum.inl _ s n z H halt
+    (.inr start,z.2) (macPaidThen_admit M P admit start z halt ha)
+  apply macMonicEmbedStep
+  intro a h b row E
+  simp only [macPaidThen,E]
+
+private theorem macPaidThen_last {Q R : Type} {N : Nat}
+    (M : FixedBitMultitape Q N) (P : FixedBitMultitape R N) (admit : Q → Bool) (start : R)
+    (n : Nat) (s : FixedBitMultitape.Config R N) :
+    let z := P.run n s
+    (macPaidThen M P admit start).run n (.inr s.1,s.2)=(.inr z.1,z.2) := by
+  let Rm := macPaidThen M P admit start
+  have E (u : FixedBitMultitape.Config R N) :
+      Rm.advance (.inr u.1,u.2)=(.inr (P.advance u).1,(P.advance u).2) := by
+    rcases u with ⟨p,b⟩
+    cases H : P.step (p,b) with
+    | none =>
+      have H' : P.transition p (fun j => (b j).head)=none := by
+        cases R : P.transition p (fun j => (b j).head) with
+        | none => rfl
+        | some z => simp only [FixedBitMultitape.step,R,Option.map_some,reduceCtorEq] at H
+      simp only [Rm,macPaidThen,FixedBitMultitape.advance,FixedBitMultitape.step,H',
+        Option.map_none,Option.getD_none]
+    | some z =>
+      have hx := macMonicEmbedStep P Rm Sum.inr
+        (by intro a h b row hR; simp only [Rm,macPaidThen,hR,Option.map_some])
+        (p,b) z H
+      exact hx.trans (by simp only [FixedBitMultitape.advance,H,Option.getD_some])
+  induction n generalizing s with
+  | zero => rfl
+  | succ n IH =>
+    dsimp only
+    rw [FixedBitMultitape.run,E,IH]
+    rfl
+
+private def macLeadDone : DenseMACLeadPhase → Bool
+  | .done => true
+  | _ => false
+
+def denseMACLeadAlign {N : Nat} (capture align : ResidentTapeLanes 4 N) :
+    FixedBitMultitape (DenseMACLeadPhase ⊕ MACAlignMode) N :=
+  macPaidThen (residentTapeMachine capture denseMACLead) (residentTapeMachine align denseMACAlign)
+    macLeadDone .seekTarget
+
+/-- The non-smaller canonical inputs can capture the actual leading
+coefficient and align the high suffix in one resident execution.
+Neither stage reconstructs the other stage's input word: the same
+divisor survives capture and the same scratch register survives
+alignment. The routing row is paid. -/
+theorem mountedDenseMACLeadAlign {p N : Nat} [Fact p.Prime]
+    (capture align : ResidentTapeLanes 4 N) (bank : Fin N → Tape Bool)
+    (pre : List (ZMod p)) (a : ZMod p) (y : List (ZMod p)) (ha : a≠0)
+    (hy : PublicFactorInputCodec.CanonicalDense y)
+    (degree : (PublicFactorOutputCodec.ofDense y).natDegree ≤
+      (PublicFactorOutputCodec.ofDense (pre++[a])).natDegree)
+    (AtX : ∀ lane, bank (capture.address (macComparePort false lane)) =
+      macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients (pre++[a])⟩ lane)
+    (Blank : ∀ lane, bank (capture.address (macComparePort true lane)) = seedPlace ⟨[],[]⟩ lane)
+    (AtY : ∀ lane, bank (align.address (macComparePort true lane)) =
+      macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients y⟩ lane)
+    (SameX : ∀ lane, align.address (macComparePort false lane)=capture.address (macComparePort false lane))
+    (ParkY : ∀ lane, capture.select (align.address (macComparePort true lane))=none)
+    (ParkLead : ∀ lane, align.select (capture.address (macComparePort true lane))=none) :
+    let x := pre++[a]
+    let bits := canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) a.val
+    let early := PublicFactorInputCodec.paddedCoefficients (x.take (x.length-y.length))
+    let high := PublicFactorInputCodec.paddedCoefficients (x.drop (x.length-y.length))
+    let divisor := PublicFactorInputCodec.paddedCoefficients y
+    let M := denseMACLeadAlign capture align
+    ∃ (j : Nat) (out : FixedBitMultitape.Config (DenseMACLeadPhase ⊕ MACAlignMode) N),
+      j ≤ macLeadCost (PublicFactorInputCodec.paddedCoefficients pre).length bits.length+1+
+        PublicRemainderCancel.alignCost (PublicFactorInputCodec.paddedCoefficients x).length divisor.length ∧
+      M.run j (.inl .seek,bank)=out ∧ M.step out=none ∧ out.1=.inr .ready ∧
+      (∀ side lane, out.2 (align.address (macComparePort side lane))=
+        macPackedTape (if side then ⟨[],divisor⟩ else ⟨early.reverse,high⟩) lane) ∧
+      ∀ lane, out.2 (capture.address (macComparePort true lane))=seedPlace ⟨[],bits⟩ lane := by
+  let x : List (ZMod p) := pre++[a]
+  let bits := canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) a.val
+  let C := residentTapeMachine capture denseMACLead
+  let A := residentTapeMachine align denseMACAlign
+  let M := denseMACLeadAlign capture align
+  let n := macLeadCost (PublicFactorInputCodec.paddedCoefficients pre).length bits.length
+  let z := C.run n (.seek,bank)
+  obtain ⟨tag,hStop,hKeep,hBits,hOther⟩ := mountedDenseMACLeadCanonical capture bank pre a AtX Blank
+  have hz : macLeadDone z.1=true := by
+    change z.1=.done at tag
+    rw [tag]
+    rfl
+  obtain ⟨j,hj,hRun⟩ := macPaidThen_first C A macLeadDone .seekTarget (.seek,bank) z n rfl hStop hz
+  have O (side lane : Bool) : z.2 (align.address (macComparePort side lane))=
+      macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients (if side then y else x)⟩ lane := by
+    cases side
+    · rw [SameX]
+      exact (hKeep lane).trans (AtX lane)
+    · exact (hOther _ (ParkY lane)).trans (AtY lane)
+  have hx := PublicHigherDerivativeTrim.canonical_kept pre a ha
+  obtain ⟨tag',hStop',hAligned,hParked⟩ := mountedDenseMACAlignCanonical align z.2 x y hx hy degree O
+  let m := PublicRemainderCancel.alignCost (PublicFactorInputCodec.paddedCoefficients x).length
+    (PublicFactorInputCodec.paddedCoefficients y).length
+  let out := A.run m (.seekTarget,z.2)
+  have Stops : M.step (.inr out.1,out.2)=none := by
+    have H : A.transition out.1 (fun j => (out.2 j).head)=none := by
+      change A.step out=none at hStop'
+      cases E : A.transition out.1 (fun j => (out.2 j).head) with
+      | none => rfl
+      | some q => simp only [FixedBitMultitape.step,E,Option.map_some,reduceCtorEq] at hStop'
+    simp only [M,denseMACLeadAlign,macPaidThen,A,FixedBitMultitape.step,H,Option.map_none]
+  refine ⟨j+m,(.inr out.1,out.2),Nat.add_le_add_right hj m,?_,Stops,congrArg Sum.inr tag',hAligned,?_⟩
+  · have H := macPaidThen_last C A macLeadDone .seekTarget m (.seekTarget,z.2)
+    exact (FixedBitMultitape.run_add M j m (.inl .seek,bank)).trans
+      ((congrArg (M.run m) hRun).trans H)
+  · intro lane
+    exact (hParked _ (ParkLead lane)).trans (hBits lane)
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter

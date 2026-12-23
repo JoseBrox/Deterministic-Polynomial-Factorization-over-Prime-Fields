@@ -638,6 +638,21 @@ aligned nonempty prefix. The canonical corollary reads the actual
 leading coefficient's bits, not a separately mounted numerical answer.
 No scalar arithmetic, cancellation, or all-input tariff is claimed.
 
+### Paid capture followed by high-suffix alignment
+
+The leading-coefficient capture and suffix alignment now run as one
+resident computation. The initial target is one canonical coefficient
+row at its original first cell. During capture the original divisor
+stays parked. At the capture halt the machine pays one no-write routing
+row, then alignment starts on those same target and divisor tracks.
+During alignment the actual captured leading scratch word stays parked.
+The target arrives at the exact high suffix and the divisor at its first
+cell. The charge is the capture clock plus one plus the alignment clock,
+with no copied board or uncharged reset.
+
+This establishes the tape ingress for cancellation, not modular
+scaling, subtraction, or the end-to-end factoring bit bound.
+
 ## Independent check
 
 Use an isolated checkout of
