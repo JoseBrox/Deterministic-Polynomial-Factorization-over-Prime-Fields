@@ -1404,4 +1404,117 @@ theorem actual_ambient_59_by_7_common_shallow_return :
   · intro j
     exact (Other (.inl j) (fun _ H => by cases H)).trans (Caller j)
 
+set_option maxHeartbeats 1200000 in
+/-- Finish the actual remaining four width-38 shallow siblings of the
+width-59/7 root on the common router. The reached interpolation board
+contains all five ordered occupied products, including the previous
+site-zero result. The ordinary raw inputs and caller rails are retained. -/
+theorem actual_ambient_59_by_7_full_shallow_archive :
+    let hk : 0<3 := by decide
+    let H : 1<3 := by decide
+    ∃ (rootReady start terminal entry : ToomAmbientRootState 3 Lane)
+      (board : ToomBaseSixParentBoard 3) (q : ToomPhysicalPorts 3) (phys refs : Nat),
+      let a := rootReady.layout
+      let i₀ := flatOperandFirstPoint hk
+      let p := flatBasePrefixUpdate a (toomAmbientChildPorts a x y 20) i₀
+      ToomFullAmbientSuffix hk H wires () [] a [] p q 1 4 200 (by decide) start terminal board phys refs ∧
+      ChargedSegment (toomFullAmbientTick hk H wires) start entry [] (phys+3) ∧
+      ToomAmbientReadbackEntry wires entry board ∧ FlatFreshReadbackArgs a q 20 x y ∧
+      (∀ j : Fin (toomPointCount 3), WordBitView (entry.bank (wires.wire (flatBasePrefixSlot a j 2)))
+        ⟨[],canonicalBits 76 ((![54,162,306,486,702] : Fin (toomPointCount 3) → Nat) j)⟩) ∧
+      WordBitView (entry.bank (wires.wire (a (.inl 0)))) ⟨[],x⟩ ∧
+      WordBitView (entry.bank (wires.wire (a (.inl 1)))) ⟨[],y⟩ ∧
+      ContinuationBitView (toomContinuationCodec 3) entry.stack [] ∧
+      ContinuationBitView toomDepthBitCodec entry.depth [] ∧
+      (∀ j, entry.bank (.inl j)=(seed x y).bank (.inl j)) := by
+  intro hk H
+  obtain ⟨rootReady,_,start,_,parent,_,_,_,N,_,_,_,_,_,_,_,Caller⟩ :=
+    actual_ambient_59_by_7_nonleaf_parent_return
+  let a := rootReady.layout
+  let i₀ := flatOperandFirstPoint hk
+  let p₀ := toomAmbientChildPorts a x y 20
+  let p := flatBasePrefixUpdate a p₀ i₀
+  let h : ToomCutoffHold Unit 3 := ⟨((),toomRoleBlankLoans 3),⟨[],y⟩,⟨[],[]⟩,a,[]⟩
+  let ruler := List.replicate 20 false
+  let e := flatFreshNestedExtent x y
+  let leftValues : Fin (toomPointCount 3) → Nat := ![3,9,17,27,39]
+  let values : Fin (toomPointCount 3) → Nat := ![54,162,306,486,702]
+  have Slots (j : Fin (toomPointCount 3)) :
+      p₀ (flatBasePrefixSlot a j 0)=⟨[],canonicalBits 38 (leftValues j)⟩ ∧
+      p₀ (flatBasePrefixSlot a j 1)=⟨[],canonicalBits 38 18⟩ ∧
+      p₀ (flatBasePrefixSlot a j 2)=⟨[],[]⟩ := by
+    obtain ⟨L,R,O⟩ := flatFreshNestedSiteWords h a ruler x y e j
+    refine ⟨L.trans ?_,R.trans ?_,O⟩
+    · have V : flatOperandPrefix 20 3 x 3 j.val=leftValues j := by fin_cases j <;> decide
+      simp only [flatNodeLeftPoints,flatLaterPointBank,ruler,List.length_replicate,ite_eq_left j.isLt,V,show toomPointWidth 20 3=38 from rfl]
+    · have V : flatOperandPrefix 20 3 y 3 j.val=18 := by fin_cases j <;> decide
+      simp only [flatLastRightPoints,flatLaterPointBank,ruler,List.length_replicate,Nat.not_lt_zero,ite_false,V,show toomPointWidth 20 3=38 from rfl]
+  have W₀ (j : ToomGlobalRole 3) : (p₀ j).rest.length≤200 :=
+    flatNodeReadyFootprint hk a h ruler x y e (by decide) (by decide) (show 0≤200 from Nat.zero_le _) (by decide) (by decide) j
+  have X₀ : (p₀ (flatBasePrefixSlot a i₀ 0)).rest.length=38 := by rw [(Slots i₀).1,canonicalBits_length]
+  have Y₀ : (p₀ (flatBasePrefixSlot a i₀ 1)).rest.length=38 := by rw [(Slots i₀).2.1,canonicalBits_length]
+  have Foot : ∀ j, (p j).rest.length≤200 :=
+    (flatBasePrefixUpdateFootprint a p₀ i₀ W₀ X₀ Y₀ (by decide)).1
+  have Away (j : ToomGlobalRole 3) (D : j≠flatBasePrefixSlot a i₀ 2) : p j=p₀ j := by
+    unfold p flatBasePrefixUpdate
+    rw [ite_eq_right D]
+  have Ready (j : Fin (toomPointCount 3)) (L : 1 ≤ j.val) (_ : j.val < 1+4) :
+      (p (flatBasePrefixSlot a j 0)).rest.length=38 ∧
+      (p (flatBasePrefixSlot a j 1)).rest.length=38 ∧ p (flatBasePrefixSlot a j 2)=⟨[],[]⟩ := by
+    have D : j≠i₀ := fun E => by have V := congrArg Fin.val E; change j.val=0 at V; omega
+    have Keep (r : Fin 3) := Away (flatBasePrefixSlot a j r) (flatBasePrefixSlotApart a j i₀ r 2 (.inl D))
+    rw [Keep 0,Keep 1,Keep 2,(Slots j).1,(Slots j).2.1,(Slots j).2.2,canonicalBits_length,canonicalBits_length]
+    exact ⟨rfl,rfl,rfl⟩
+  have Q : ToomAmbientBaseChooser wires start (flatBasePrefixCount 3 1 (by decide)) parent := N.chooser
+  have Small (w : Nat) (L : 38≤3*w) (U : 3*w < 38+3) : toomPointWidth w 3≤toomRecursiveCutoff 3 := by
+    have E : w=13 := by omega
+    subst w
+    decide
+  obtain ⟨terminal,q,board,phys,refs,F⟩ := mountedToomFullAmbientShallowSuffix (bank:=()) hk H
+    1 4 38 200 (by decide) Q N.owned Foot (by decide) Ready (by decide) Small
+  obtain ⟨entry,Entry,Readback,Gate,Run,Ref,Keep⟩ := F.readback (by decide)
+  have NonSamples (j : ToomGlobalRole 3) (D : ∀ i : Fin (toomPointCount 3), j≠flatBasePrefixSlot a i 2) :
+      q j=p₀ j := (F.stable j (fun i _ _ => D i)).trans (Away j (D i₀))
+  have Archive (i : Fin (toomPointCount 3)) : q (flatBasePrefixSlot a i 2)=flatBasePrefixProduct a p₀ i := by
+    by_cases J : 1 ≤ i.val
+    · rw [F.products i J i.isLt]
+      change flatBasePrefixProduct a p i=flatBasePrefixProduct a p₀ i
+      unfold flatBasePrefixProduct
+      have K (r : Fin 3) (R : r≠2) := Away (flatBasePrefixSlot a i r) (flatBasePrefixSlotApart a i i₀ r 2 (.inr R))
+      rw [K 0 (by decide),K 1 (by decide)]
+    · have E : i=i₀ := Fin.ext (by change i.val=0; omega)
+      subst i
+      rw [F.stable (flatBasePrefixSlot a i₀ 2) (fun j L _ =>
+        flatBasePrefixSlotApart a i₀ j 2 2 (.inl (fun E => by have V := congrArg Fin.val E; change 0=j.val at V; omega)))]
+      change flatBasePrefixUpdate a p₀ i₀ (flatBasePrefixSlot a i₀ 2)=flatBasePrefixProduct a p₀ i₀
+      rw [flatBasePrefixUpdate,ite_eq_left rfl]
+  have Args : FlatFreshReadbackArgs a q 20 x y :=
+    flatFreshReadbackArgs hk h a q 20 x y (by decide) (by decide) rfl NonSamples Archive
+  have Wire (j : ToomGlobalRole 3) : entry.bank (wires.wire j)=board.bank j :=
+    congrArg (fun u : ToomBaseSixParentBoard 3 => u.bank j) Entry.board
+  refine ⟨rootReady,start,terminal,entry,board,q,phys,refs,F,Run,Entry,Args,?_,?_,?_,?_,?_,?_⟩
+  · intro j
+    have V := Archive j
+    rw [flatBasePrefixProduct,(Slots j).1,(Slots j).2.1] at V
+    have Value : flatBaseMixedProduct (canonicalBits 38 (leftValues j)) (canonicalBits 38 18)=
+        canonicalBits 76 (values j) := by
+      have N : represented id (canonicalBits 38 (leftValues j)) * represented id (canonicalBits 38 18)=values j := by
+        fin_cases j <;> decide
+      simp only [flatBaseMixedProduct,canonicalBits_length,N]
+    change q (flatBasePrefixSlot a j 2)=
+      ⟨[],flatBaseMixedProduct (canonicalBits 38 (leftValues j)) (canonicalBits 38 18)⟩ at V
+    rw [Value] at V
+    rw [Wire,← V]
+    exact F.owned.words _
+  · rw [Wire,← Args.left]
+    exact F.owned.words _
+  · rw [Wire,← Args.right]
+    exact F.owned.words _
+  · rw [show entry.stack=board.stack from congrArg ToomBaseSixParentBoard.stack Entry.board]
+    exact F.owned.stack
+  · rw [show entry.depth=board.depth from congrArg ToomBaseSixParentBoard.depth Entry.board]
+    exact F.owned.depth
+  · intro j
+    exact (Keep (.inl j) (fun _ A => by cases A)).trans (Caller j)
+
 end ToomAmbientRootEntryFixture
