@@ -233,6 +233,24 @@ theorem live_infinity_half (hq' : (((n+1 : ℕ)) : E) ≠ 0) (hz : e D.zeta = D'
       congrArg (fun V₀ : V => V₀ (.inr i)) hOld
     _ = _ := by rw [sub_apply,sub_apply,hSheets i,terminal_seed_sheet D D' i]
 
+/-- Complete the same witness's divisor from its authenticated
+finite coefficients. No affine coefficient is inferred by this
+completion, and no new principal witness is selected. -/
+theorem live_divisor_of_finite (hq' : (((n+1 : ℕ)) : E) ≠ 0) (hz : e D.zeta = D'.zeta)
+    (j : ℕ) (W : V) (U : V') (c : Lˣ)
+    (hOld : coverPrincipalFinsupp D c = lam^[j+1] W - terminalInfinitySeed D)
+    (hSheets : ∀ i : Fin Q, (lam'^[j+1] U) (.inr i) = (lam^[j+1] W) (.inr i))
+    (hFin : ∀ p : IsDedekindDomain.HeightOneSpectrum (CoverAffineIntegral F' Q),
+      coverPrincipalFinsupp D' (Units.map (coverMap (E := E) F Q).toMonoidHom c) (.inl p) =
+        (lam'^[j+1] U - terminalInfinitySeed D') (.inl p)) :
+    coverPrincipalFinsupp D' (Units.map (coverMap (E := E) F Q).toMonoidHom c) =
+      lam'^[j+1] U - terminalInfinitySeed D' := by
+  apply Finsupp.ext
+  intro p
+  cases p with
+  | inl p => exact hFin p
+  | inr i => exact live_infinity_half D D' hq' hz j W U c hOld hSheets i
+
 end Live
 
 end

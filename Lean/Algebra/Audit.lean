@@ -1,3 +1,4 @@
+import RetainedCanonicalLiveFiniteF7
 import RetainedScalarInfinityTransferF7
 import RetainedPrimaryReachedDriveF19
 import RetainedReachedScalarAuthF19
@@ -9558,3 +9559,8 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.ScalarInfinityTransferF7.yMinusX
 #print axioms PrimeFieldFactorization.RiemannRoch.ScalarInfinityTransferF7.original_signed_orders
 #print axioms PrimeFieldFactorization.RiemannRoch.ScalarInfinityTransferF7.actual_extension_signed_orders
+
+#print axioms PrimeFieldFactorization.RiemannRoch.ScalarInfinityTransfer.live_divisor_of_finite
+#print axioms PrimeFieldFactorization.RiemannRoch.CanonicalLiveFiniteF7.sourceUnit
+#print axioms PrimeFieldFactorization.RiemannRoch.CanonicalLiveFiniteF7.imageUnit
+#print axioms PrimeFieldFactorization.RiemannRoch.CanonicalLiveFiniteF7.signed_image_live

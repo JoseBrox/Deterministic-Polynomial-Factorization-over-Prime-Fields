@@ -4,6 +4,7 @@ public import FactorizationAlgebra.RetainedPrimaryReachedDrive
 public import FactorizationAlgebra.RetainedReachedWindowNorm
 public import FactorizationAlgebra.RetainedReachedFixedDividend
 public import FactorizationAlgebra.RetainedReachedOrbitFromFinite
+public import FactorizationAlgebra.RetainedScalarInfinityTransfer
 
 /-! Supply the norm field of a reached-owner receipt by descending
 the same literal normalized target from a compatible auxiliary field.
@@ -211,23 +212,28 @@ section Canonical
 
 open ReachedWindowNorm (AuxChart)
 
-/-- Geometry is supplied for this particular auxiliary chart, not
-asserted for an arbitrary coefficient extension. No norm or selected
-residue is a field of this receipt. -/
+/-- Geometry for this particular auxiliary chart and the same old
+live unit. The finite divisor of its coefficient image is supplied,
+not a new auxiliary LiveAt witness. -/
 def AuxiliaryGeometry {w : ℕ} (W : SplitCoverDivisor F Q) (target : DenseMaskRow K w)
-    (A : AuxChart F Q d D.zeta) : Prop := by
+    (oldLiveUnit : Lˣ) (A : AuxChart F Q d D.zeta) : Prop := by
   let _ := A.irreducibleFact
   let _ := A.coverFiniteDim
   let _ := A.coverGalois
   let f := algebraMap K A.E
   let g := φ (mapWord f target)
+  let lamAux := principalLambda (coverPrincipalFinsuppDeck A.data).toAddMonoidHom
+  let c := Units.map (FixedCoverCoordinates.coverMap (E := A.E) F Q).toMonoidHom oldLiveUnit
   exact ∃ U : SplitCoverDivisor A.polynomial Q, splitCoverDivisorDegree U = 0 ∧
     (∀ a : IsDedekindDomain.HeightOneSpectrum (CoverAffineIntegral A.polynomial Q), 0 ≤ U (.inl a)) ∧
     effectiveAffineIdeal (roundedOrbitExponents U) =
       (effectiveAffineIdeal (roundedOrbitExponents W)).map
         (AffineFieldExtension.affineMap f F Q D.zeta (splitInfinity_primitive D) hq hs.squarefree
           A.data.zeta (splitInfinity_primitive A.data) A.tame hs.map.squarefree) ∧
-    MountedOwnerLive.LiveAt A.data (terminalInfinitySeed A.data) (ell+1-2) U ∧
+    (∃ shift : ℤ, ∀ i : Fin Q, U (.inr i) = W (.inr i) + shift) ∧
+    (∀ p : IsDedekindDomain.HeightOneSpectrum (CoverAffineIntegral A.polynomial Q),
+      coverPrincipalFinsupp A.data c (.inl p) =
+        (lamAux^[((ell+1-2)+1)] U - terminalInfinitySeed A.data) (.inl p)) ∧
     (∀ p : IsDedekindDomain.HeightOneSpectrum (CoverAffineIntegral A.polynomial Q),
       postNormPrefix A.data U Q (.inl p) =
         coverAffinePrincipalCoeff A.polynomial Q (coverPolynomial A.polynomial Q g) p)
@@ -242,17 +248,21 @@ def issuedAuxChart (b : Finished (Old T) Q u s)
   AuxChart.choose (exists_issued_aux T D hs hq b hf ht W tp I)
 
 set_option maxHeartbeats 1500000 in
-/-- Supply geometry on the exact chart chosen by the normalized
-auxiliary proof. The same norm word is passed to the existing descent;
-no new auxiliary field, word, norm equation, or Hasse read is an
-input. Mapped finite support and its live receipt remain hypotheses. -/
+/-- The issued chart receives the original live unit and its actual
+finite divisor equality after coefficient extension. Matched signed
+sheets complete its LiveAt equality, while the independent normalized
+norm proof and the one exact issued target are unchanged. -/
 theorem returned_of_canonical_aux (hd : 0 < d) (hell : 2 ≤ ell+1)
     (hRank : Module.finrank (ZMod p) K₀ = orderOf ((p : ℕ) : ZMod Q))
     (P : (ZMod p)[X]) (hBase : P.map (algebraMap (ZMod p) K) = F) (hsp : P.Splits)
     (b : Finished (Old T) Q u s) (hf : φ (mapWord (scalar T) b.cover) = F)
     (ht : F.IsRoot (scalar T b.selected))
     (W : SplitCoverDivisor F Q) (tp : Fin m → K) (I : Issued T D hs hq b W tp)
-    (hGeom : AuxiliaryGeometry T D hs hq W I.target (issuedAuxChart T D hs hq b hf ht W tp I)) :
+    (oldLiveUnit : Lˣ)
+    (hOld : coverPrincipalFinsupp D oldLiveUnit =
+      (principalLambda (coverPrincipalFinsuppDeck D).toAddMonoidHom)^[((ell+1-2)+1)] W -
+        terminalInfinitySeed D)
+    (hGeom : AuxiliaryGeometry T D hs hq W I.target oldLiveUnit (issuedAuxChart T D hs hq b hf ht W tp I)) :
     ∃ (R : Returned T D hs hq b W tp), R.toIssued = I := by
   classical
   let A := issuedAuxChart T D hs hq b hf ht W tp I
@@ -266,7 +276,13 @@ theorem returned_of_canonical_aux (hd : 0 < d) (hell : 2 ≤ ell+1)
   have hn : A.HasNorm I.out.ready.selected I.target b.r :=
     AuxChart.choose_hasNorm (exists_issued_aux T D hs hq b hf ht W tp I)
   obtain ⟨_,a,_,ha,_,_,_,_,_⟩ := hn
-  obtain ⟨U,hDeg,hEff,hMap,hLive,hFinite⟩ := hGeom
+  obtain ⟨U,hDeg,hEff,hMap,⟨shift,hSheets⟩,hLiveFinite,hFinite⟩ := hGeom
+  have hLive : MountedOwnerLive.LiveAt A.data (terminalInfinitySeed A.data) (ell+1-2) U :=
+    ⟨Units.map (FixedCoverCoordinates.coverMap (E := A.E) F Q).toMonoidHom oldLiveUnit,
+      ScalarInfinityTransfer.live_divisor_of_finite D A.data A.tame A.deckScalar.symm
+        (ell+1-2) W U oldLiveUnit hOld
+        (ScalarInfinityTransfer.shifted_sheet_iterates D A.data W U shift hSheets (ell+1-2))
+        hLiveFinite⟩
   exact returned_of_finite_orbit (E := A.E) T D hs hq A.data A.tame hd hell hRank
     P hBase hsp A.deckScalar.symm b hf ht W tp I U hDeg hEff hMap hLive a ha hFinite
 
