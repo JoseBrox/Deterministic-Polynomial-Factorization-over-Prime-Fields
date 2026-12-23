@@ -472,6 +472,17 @@ old dense bucket proof is reused, and the fresh setup remains a
 separate term, not a near-linear fresh seed or a factoring tariff.
 The supplied-seed nine-field entry remains distinct.
 
+The optional `CSLibDenseMACPrefix` is a source-side continuation before
+serialization. Its fixed 678-tape fixture uses the existing F7 mounted dense
+product, with a preallocated old addend (6), an exact three-bit modulus,
+and three blank pairs. The actual original product residue pair 14 is
+read directly. One paid admission and sixteen actual reduced-addition
+and rewind rows produce the first coefficient (1+6=0) in
+(mathbf F_7) as three occupied bits. The entire old product and the
+addend and modulus cursors are restored. The sum and difference strips
+are not cleared. This does not implement a register bank, coefficient
+iteration, monic remainder, or a compiled factoring pipeline.
+
 ## Independent check
 
 Use an isolated checkout of
@@ -536,6 +547,7 @@ lean -DwarningAsError=true -o CSLibReciprocalResidentF7.olean CSLibReciprocalRes
 lean -DwarningAsError=true -o CSLibDenseOperandPack.olean CSLibDenseOperandPack.lean
 lean -DwarningAsError=true -o CSLibReciprocalSeedDivider.olean CSLibReciprocalSeedDivider.lean
 lean -DwarningAsError=true -o CSLibReciprocalSeedTransfer.olean CSLibReciprocalSeedTransfer.lean
+lean -DwarningAsError=true -o CSLibDenseMACPrefix.olean CSLibDenseMACPrefix.lean
 lean -DwarningAsError=true ScopedAudit.lean
 leanchecker CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Correct
 leanchecker CSLibReciprocalAdapter
@@ -568,4 +580,5 @@ leanchecker CSLibReciprocalResidentF7
 leanchecker CSLibDenseOperandPack
 leanchecker CSLibReciprocalSeedDivider
 leanchecker CSLibReciprocalSeedTransfer
+leanchecker CSLibDenseMACPrefix
 ```

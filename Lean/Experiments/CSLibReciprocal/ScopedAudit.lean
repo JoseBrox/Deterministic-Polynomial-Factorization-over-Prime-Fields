@@ -14,6 +14,7 @@ import CSLibReciprocalResidentF7
 import CSLibDenseOperandPack
 import CSLibReciprocalSeedDivider
 import CSLibReciprocalSeedTransfer
+import CSLibDenseMACPrefix
 
 #print axioms Turing.MultiTapeTM.hennieStearns_recorded_prefix
 #print axioms Turing.MultiTapeTM.hennieStearns_spec
@@ -293,3 +294,8 @@ import CSLibReciprocalSeedTransfer
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentFreshSeedBinaryCharge
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentSeedFreeRawClockAt_le_existing
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentSeedFreeRawClockAt_le_bucket
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseMACCoefficient
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.f7DenseMACPrefix
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.actual_f7_dense_mac_prefix
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.actual_f7_dense_mac_local_clock
