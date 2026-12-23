@@ -729,6 +729,16 @@ Neither the ruler nor the seed is an input field to this joined path.
 It has not executed the supplied multiplication or cancellation.
 
 
+The mounted arithmetic suffix now has a live packed-entry theorem. It
+runs the original fixed machine's multiplication and residue reduction
+on the exact supplied board, preserving the unselected tapes and
+returning the literal coefficient-product word with its existing bound.
+The theorem still requires the authenticated ready view, including the
+prepared reciprocal, width, modulus and count registers. The older
+complete cold-entry theorem proves that view via its packing passes and
+uses this same arithmetic suffix, rather than a second arithmetic proof.
+
+
 ## Independent check
 
 Use an isolated checkout of

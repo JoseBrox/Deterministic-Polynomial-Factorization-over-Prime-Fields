@@ -390,3 +390,6 @@ import CSLibDenseMACPrefix
 
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseMACDoubleSeed
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseMACDoubleSeed
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedLiveResidentArithmeticAt
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedLiveDenseProductAt
