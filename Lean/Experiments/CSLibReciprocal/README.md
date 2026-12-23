@@ -179,6 +179,24 @@ zeros, then reaches the 42-bit wide word with the original seed
 preserved. This does not yet invoke the enclosing reciprocal
 correction or compile the outer caller to two tapes.
 
+## Resident convolution and reciprocal correction
+
+`CSLibReciprocalResident` joins the original standard product, the paid spread,
+and the existing reciprocal batch on a single numbered bank. The two
+stationary admissions each cost one actual step. The proof of spread admission
+matches every physical tape, including both carriers; the runtime carries the
+existing bank unchanged across the gate.
+
+`CSLibReciprocalResidentF7` starts with actual packed operands 646 and 262,
+a supplied reciprocal seed, and already parked rulers and divisor on a fixed
+larger board with initially blank result and scratch pairs. The real first
+product gives 169252, including its occupied high zero block. Spread and the
+two original reciprocal products/correction run on that same bank and produce
+the literal width-three slots [1,0,3] (value 193) on the original residue pair.
+The old small spread fixture is unchanged. This does not lower the enclosing
+controller to two binary tapes, produce the seed, or establish whole factoring
+or an encompassing asymptotic tariff.
+
 ## Independent check
 
 Use an isolated checkout of
@@ -238,6 +256,8 @@ lean -DwarningAsError=true -o CSLibReciprocalCost.olean CSLibReciprocalCost.lean
 lean -DwarningAsError=true -o CSLibReciprocalDeblockF7.olean CSLibReciprocalDeblockF7.lean
 lean -DwarningAsError=true -o CSLibReciprocalSpread.olean CSLibReciprocalSpread.lean
 lean -DwarningAsError=true -o CSLibReciprocalSpreadF7.olean CSLibReciprocalSpreadF7.lean
+lean -DwarningAsError=true -o CSLibReciprocalResident.olean CSLibReciprocalResident.lean
+lean -DwarningAsError=true -o CSLibReciprocalResidentF7.olean CSLibReciprocalResidentF7.lean
 lean -DwarningAsError=true ScopedAudit.lean
 leanchecker CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Correct
 leanchecker CSLibReciprocalAdapter
@@ -265,4 +285,6 @@ leanchecker CSLibReciprocalCost
 leanchecker CSLibReciprocalDeblockF7
 leanchecker CSLibReciprocalSpread
 leanchecker CSLibReciprocalSpreadF7
+leanchecker CSLibReciprocalResident
+leanchecker CSLibReciprocalResidentF7
 ```

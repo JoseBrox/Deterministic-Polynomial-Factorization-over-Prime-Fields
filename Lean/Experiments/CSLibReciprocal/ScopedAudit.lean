@@ -10,6 +10,7 @@ import CSLibReciprocalBinaryF7
 import CSLibReciprocalRawBootF7
 import CSLibReciprocalDeblockF7
 import CSLibReciprocalSpreadF7
+import CSLibReciprocalResidentF7
 
 #print axioms Turing.MultiTapeTM.hennieStearns_recorded_prefix
 #print axioms Turing.MultiTapeTM.hennieStearns_spec
@@ -150,3 +151,12 @@ import CSLibReciprocalSpreadF7
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.spreadProductStart_tapes
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedSpreadProductSlots
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.actual_f7_spread_at_product_egress
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentPacketTick
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedResidentConvolution
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentAfterSpread
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentAfterSpread_here
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentAfterSpread_away
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentSpreadAdmission
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentReciprocalRun
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.actual_f7_resident_spread_correction
