@@ -97,7 +97,7 @@ theorem seed_of_observed (f : DenseMaskRow K s) (hf : denseCertificatePolynomial
   obtain ⟨_,_,_,seed,R,g,_,_,_,_,_,_,_,hRun,hRead,hAuth,hSigned,hDeg⟩ :=
     MountedTerminalJoin.run_exact D hs hq T.prime hq3 hsp f hf banks W' hW
   have hDepth : ell+1 = (m₀ F) + 1 := by rw [hCap,PrimaryReachedDrive.windowCap_exact,hf]
-  exact ⟨W',u,seed,R,g,fun i => ⟨(he i).2.2.2,(he i).2.1⟩,
+  exact ⟨W',u,seed,R,g,fun i => ⟨(he i).2.2.2.1,(he i).2.1⟩,
     hRun,hRead,hAuth,hDeg,fun i => (he i).1,hSigned,hDepth⟩
 
 end Live

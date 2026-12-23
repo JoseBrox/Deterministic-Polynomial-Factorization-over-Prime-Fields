@@ -76,6 +76,22 @@ theorem first (port : RetainedScalarRootPort K Q)
     exact hw.symm
   exact of_lift D hs hq t f w data cell _ W old.unit hBank hSigned hLift
 
+/-- At an ordinary seal the old row and its same selected signed step
+give the orders of the actual retained bank. No solver is invoked. -/
+theorem reached (tp : Fin m → K) (hp : Nat.Prime Q)
+    (t : F.roots.toFinset) (f : DenseMaskRow K s)
+    (w : IX → ℕ) (data : MountedOwnerWrap.Received K n s l F w (MountedOwnerSeal.shift n d))
+    (cell : MountedOwnerSeal.Sealed K n s l d F w) (U W : V) (h : Lˣ)
+    (row : PostFirstNormRows D hs tp U)
+    (hStep : runPostFirstNormStep D hs hq tp hp t row = some (W,h))
+    (hBank : BankExact D hs hq f t U W h w data cell)
+    (hSigned : U = lam W + divisor h) :
+    Exact hs cell.2 W := by
+  obtain ⟨h',_,he⟩ := Option.map_eq_some_iff.mp hStep
+  have hh : h' = h := congrArg Prod.snd he
+  subst h'
+  exact of_lift D hs hq t f w data cell U W h hBank hSigned (congrArg Prod.fst he).symm
+
 end
 end PrimeFieldFactorization.RiemannRoch.SealedMarkedOrders
 
