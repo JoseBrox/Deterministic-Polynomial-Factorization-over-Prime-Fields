@@ -396,6 +396,17 @@ prepare the dividend or divisor from a serial input, reverse and
 rewind the seed into the resident pair, or charge any such preparation
 to the dense multiplication theorem.
 
+`CSLibReciprocalSeedTransfer` is the optional physical handoff from the
+actual prepared divider to an initially blank resident seed pair. The
+width ruler is scanned by occupancy, so occupied zero marks count.
+In exactly `2*w+3` additional rows it copies the low word and restores
+the selected quotient pair and ruler to their original cursors; the
+guard zero stays in the source and every outside tape is unchanged.
+The fixed common-board check uses the original dense numbering for
+pairs 1 (seed), 4 (ruler), and 7 (divisor): 128 divided by 7 reaches
+pair 1 with seven occupied bits for 18 after 89+17 actual rows.
+This does not prepare the divider's input or admit a multiplication.
+
 ## Independent check
 
 Use an isolated checkout of
@@ -459,6 +470,7 @@ lean -DwarningAsError=true -o CSLibReciprocalResident.olean CSLibReciprocalResid
 lean -DwarningAsError=true -o CSLibReciprocalResidentF7.olean CSLibReciprocalResidentF7.lean
 lean -DwarningAsError=true -o CSLibDenseOperandPack.olean CSLibDenseOperandPack.lean
 lean -DwarningAsError=true -o CSLibReciprocalSeedDivider.olean CSLibReciprocalSeedDivider.lean
+lean -DwarningAsError=true -o CSLibReciprocalSeedTransfer.olean CSLibReciprocalSeedTransfer.lean
 lean -DwarningAsError=true ScopedAudit.lean
 leanchecker CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Correct
 leanchecker CSLibReciprocalAdapter
@@ -490,4 +502,5 @@ leanchecker CSLibReciprocalResident
 leanchecker CSLibReciprocalResidentF7
 leanchecker CSLibDenseOperandPack
 leanchecker CSLibReciprocalSeedDivider
+leanchecker CSLibReciprocalSeedTransfer
 ```

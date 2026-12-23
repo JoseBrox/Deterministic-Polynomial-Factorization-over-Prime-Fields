@@ -13,6 +13,7 @@ import CSLibReciprocalSpreadF7
 import CSLibReciprocalResidentF7
 import CSLibDenseOperandPack
 import CSLibReciprocalSeedDivider
+import CSLibReciprocalSeedTransfer
 
 #print axioms Turing.MultiTapeTM.hennieStearns_recorded_prefix
 #print axioms Turing.MultiTapeTM.hennieStearns_spec
@@ -256,3 +257,10 @@ import CSLibReciprocalSeedDivider
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.quotientFixed_run
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedReciprocalSeedQuotient
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.actual_w7_p7_seed_quotient
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedTransferFixed_exact
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedResidentLanes
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedCombinedFixed
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedCombinedInitial
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedReciprocalSeedTransfer
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.actual_w7_p7_resident_seed
