@@ -1,3 +1,4 @@
+import RetainedScheduledFirstOwnersF7
 import FactorizationAlgebra.RetainedIssuedSignedOrbitF7
 import RetainedScheduledFirstWindowF7
 import RetainedScheduledFieldF8
@@ -9047,3 +9048,24 @@ end
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.ToomAmbientBackendPrefix
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomAmbientBackendPrefix
 #print axioms ToomAmbientRootEntryFixture.actual_ambient_59_by_7_nonleaf_egress
+
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFirstOwners.remark
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFirstOwners.remark_embedding
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFirstOwners.remark_polynomial
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFirstOwners.remark_chart
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFirstOwners.remark_mark
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFirstOwners.owner
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFirstOwners.owner_root
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFirstOwners.ownerIndex
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFirstOwners.ownerEquiv
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFirstOwners.owner_label
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFirstOwners.callbackChart
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFirstOwners.prepare_first
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFirstOwners.all_first_promises
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFirstOwners.shared_observed
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFirstOwnersF7.referencePort
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFirstOwnersF7.denseRow
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFirstOwnersF7.dense_row_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFirstOwnersF7.old_product
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFirstOwnersF7.actual_owner_order
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFirstOwnersF7.actual_prepare_and_shared
