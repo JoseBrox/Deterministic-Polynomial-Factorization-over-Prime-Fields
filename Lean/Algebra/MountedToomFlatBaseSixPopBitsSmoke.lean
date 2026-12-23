@@ -1,4 +1,5 @@
 import FactorizationAlgebra.MountedToomFlatBaseSixPopBits
+import FactorizationAlgebra.MountedReciprocalBatchToomTrial
 import MountedToomFlatLastRightChildBitsSmoke
 
 open PrimeFieldTapeLedger PrimeFieldTapeLedger.ReducedAddTape
@@ -77,5 +78,49 @@ theorem sameBankArity3RealFirstBasePop31 :
     by rw [T.layout]; exact S₀,by rw [T.layout]; exact S₁,(by rw [toomContinuationLane_count]; decide),T.older,T.depth⟩
   rw [T.layout]
   exact T
+
+private abbrev PopAmbientLane := ToomGlobalRole 3 ⊕ Unit
+
+private def popAmbientWires : ToomAmbientWires 3 PopAmbientLane :=
+  ⟨⟨Sum.inl,fun _ _ E => Sum.inl.inj E⟩,Sum.elim some (fun _ => none),fun _ => rfl,by
+    intro j i E
+    cases j with
+    | inl j => exact congrArg Sum.inl (Option.some.inj E)
+    | inr _ => contradiction⟩
+
+private def popAmbientEntry (done : ToomBaseSixState 3) : ToomAmbientRootState 3 PopAmbientLane :=
+  ⟨.baseDepth .probe,done.layout,Sum.elim done.bank (fun _ => wordBitMount ⟨[],[true,false]⟩),done.stack,done.depth⟩
+
+/-- The genuine width-31 base product returns on the actual original
+arity-three stack. The head controller restores the next-site
+words 6 and 5, retains the original occupied 62-bit product 2
+and archived outer suffix, and leaves a parked ambient pair alone. -/
+theorem actual_arity3_mounted_frame_head_resume :
+    ∃ (done : ToomBaseSixState 3) (parent : ToomBaseSixParentBoard 3) (p : ToomPhysicalPorts 3)
+      (out : ToomAmbientRootState 3 PopAmbientLane),
+      ChargedSegment (toomFullAmbientLeafHeadTick (by decide) (by decide) popAmbientWires)
+        (popAmbientEntry done) out [] (toomBaseSixParentPhysicalBudget parent.layout site₀ p+1) ∧
+      out.phase=.child (.choose (nextStackSite site₀) parent.layout) ∧
+      WordBitView (out.bank (.inl (parent.layout (toomRolePoint site₀ 2)))) ⟨[],canonicalBits 62 2⟩ ∧
+      WordBitView (out.bank (.inl (parent.layout (toomRolePoint site₁ 0)))) ⟨[],canonicalBits 31 6⟩ ∧
+      WordBitView (out.bank (.inl (parent.layout (toomRolePoint site₁ 1)))) ⟨[],canonicalBits 31 5⟩ ∧
+      out.bank (.inr ())=(popAmbientEntry done).bank (.inr ()) ∧
+      Fintype.card (ToomContinuationLane 3)=1033 ∧
+      ContinuationBitView (toomContinuationCodec 3) out.stack [.data false] ∧
+      ContinuationBitView toomDepthBitCodec out.depth [()] := by
+  obtain ⟨_,_,done,_,_,parent,p,_,_,_,_,_,_,P,_,_,Product,_,_,X,Y,L,Older,Mark⟩ :=
+    sameBankArity3RealFirstBasePop31
+  obtain ⟨out,C,Q,Other⟩ := mountedToomAmbientLeafFrameResume (by decide) (by decide)
+    (b:=popAmbientWires) (s:=popAmbientEntry done) P rfl
+  have B (j : ToomGlobalRole 3) : out.bank (.inl j)=parent.bank j :=
+    congrArg (fun u : ToomBaseSixParentBoard 3 => u.bank j) Q.board
+  have Keep : out.bank (.inr ())=(popAmbientEntry done).bank (.inr ()) := Other _ (by
+    intro j E
+    change Sum.inr ()=Sum.inl j at E
+    cases E)
+  have Z : out.stack=parent.stack := congrArg ToomBaseSixParentBoard.stack Q.board
+  have D : out.depth=parent.depth := congrArg ToomBaseSixParentBoard.depth Q.board
+  exact ⟨done,parent,p,out,C,Q.phase,(B _).symm ▸ Product,(B _).symm ▸ X,(B _).symm ▸ Y,
+    Keep,L,Z.symm ▸ Older,D.symm ▸ Mark⟩
 
 end ToomFlatBaseSixPopFixture

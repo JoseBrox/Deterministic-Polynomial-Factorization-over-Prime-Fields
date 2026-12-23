@@ -436,3 +436,4 @@ public import FactorizationAlgebra.RetainedReachedOrbitFromFinite
 public import FactorizationAlgebra.RetainedCoprimeAuxNorm
 public import FactorizationAlgebra.RetainedPrimaryReachedDescent
 public import FactorizationAlgebra.RetainedScalarInfinityTransfer
+public import FactorizationAlgebra.RetainedIssuedLocalNorm

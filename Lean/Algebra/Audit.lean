@@ -1,3 +1,4 @@
+import RetainedIssuedLocalNormF19
 import RetainedCanonicalLiveFiniteF7
 import RetainedScalarInfinityTransferF7
 import RetainedPrimaryReachedDriveF19
@@ -9603,3 +9604,25 @@ end
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.toomBaseReturnHeadTick_eq
 #print axioms ReciprocalBatchTrialFixture.actual_seed_heads_occupied_zero
 #print axioms ReciprocalBatchTrialFixture.actual_mounted_toom_seed_depth_positive
+
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedLocalNorm.step_dvd
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedLocalNorm.mapped_power
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedLocalNorm.scalar_step_power
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedLocalNorm.scalar_plateau_surjective
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedLocalNorm.exact_old_scalar
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedLocalNorm.root_table_step
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedLocalNorm.root_table_plateau_none_iff
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedLocalNorm.issued_root_table_step
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedLocalNormF19.old_eval
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedLocalNormF19.mapped_word
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedLocalNormF19.old_nonzero
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedLocalNormF19.old_refuses
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedLocalNormF19.new_admits
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.ToomAmbientFrameHeadPlan
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomAmbientFrameHeadPlan
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomFrameHeadPorts_eq
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomAmbientPopHeadTick_eq
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomAmbientRestoredTagHeadTick_eq
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomAmbientLeafFrameResume
+#print axioms ToomFlatBaseSixPopFixture.actual_arity3_mounted_frame_head_resume

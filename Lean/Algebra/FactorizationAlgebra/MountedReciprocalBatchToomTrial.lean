@@ -2043,11 +2043,160 @@ theorem toomBaseReturnHeadTick_eq {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
   by_cases V : (d ()).current=true <;> simp only [V,ite_true,ite_false]
   rfl
 
+/-- Mounted stack plans keep the original ordinary and frame
+instructions in the router's common per-physical-tape vocabulary. -/
+structure ToomAmbientFrameHeadPlan (k : Nat) where
+  phase : ToomAmbientRootPhase k
+  layout : ToomRoleLayout k
+  ports : FlatResumePortPlan k
+
+private def frameResumeLayout {k : Nat} : FlatResumeControl k → ToomRoleLayout k
+  | .readTag _ => Equiv.refl _
+  | .attach _ a | .choose _ a | .gates _ _ a | .saving _ a _ | .cutoff a _ | .readback a _ => a
+
+private def frameHeadPorts {k : Nat} (a : ToomRoleLayout k) (p : WordFrameBitPlan (ToomRoleTag k) (toomRoleLoanCount k)) :
+    FlatResumePortPlan k :=
+  let sel := toomFrameBitSelect a
+  ⟨.readTag p.phase,p.word.map (fun (i,w,d) => (sel i,w,d)),p.stack,false⟩
+
+/-- At the real frame-pop scan, the only ordinary access is one
+selected occupied/data pair; the frame action uses the current
+fixed encoded column. The popped tag is the only next-layout and
+sibling selector. No width-sized list or history is read. -/
+def toomAmbientFrameHeadPlan {k : Nat} (a : ToomRoleLayout k) (rd : FlatResumeLane k → Bool) :
+    WordFrameBitPhase (ToomRoleTag k) (toomRoleLoanCount k) → ToomAmbientFrameHeadPlan k
+  | .main (.popped tag) =>
+    ⟨.child (.readTag (.main (.popped tag))),Equiv.refl _,{next:=.readTag (.main (.popped tag))}⟩
+  | p =>
+    let g := wordFrameBitControl (toomContinuationCodec k) (toomFrameBitSelect a) p
+      (fun j v => rd (.inl (j,v))) (fun j => rd (.inr (.inl j)))
+    ⟨.basePop g.phase,a,frameHeadPorts a g⟩
+
+private def toomAmbientFrameHeadRails {k : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (s : ToomAmbientRootState k Lane) : FlatResumeRails k :=
+  ⟨fun i => s.bank (b.wire i),s.stack,s.depth⟩
+
+private def toomAmbientFrameHeadInstall {k : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (s : ToomAmbientRootState k Lane) (g : ToomAmbientFrameHeadPlan k) : ToomAmbientRootState k Lane :=
+  let r := flatResumeApply (toomAmbientFrameHeadRails b s) g.ports
+  ⟨g.phase,g.layout,fun j => match b.role j with | some i => r.ordinary i | none => s.bank j,r.frame,r.depth⟩
+
+private def toomAmbientPopHeadTick {k : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (s : ToomAmbientRootState k Lane) (p : WordFrameBitPhase (ToomRoleTag k) (toomRoleLoanCount k)) :
+    ToomAmbientRootState k Lane × List Bool :=
+  (toomAmbientFrameHeadInstall b s (toomAmbientFrameHeadPlan s.layout (flatResumeRead (toomAmbientFrameHeadRails b s)) p),[])
+
+private def toomAmbientRestoredTagHeadTick {k : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (s : ToomAmbientRootState k Lane) (p : FlatResumeControl k) : ToomAmbientRootState k Lane × List Bool :=
+  let g := flatResumePlan (flatResumeRead (toomAmbientFrameHeadRails b s)) p
+  (toomAmbientFrameHeadInstall b s ⟨.child g.next,frameResumeLayout g.next,g⟩,[])
+
+/-- Reuse the same literal bit-port dictionary as the push scheduler
+for the actual pop scanner, which can load, rewind or erase one
+cell of the restored ordinary lane and move the current frame column. -/
+theorem toomFrameHeadPorts_eq {k : Nat} (a : ToomRoleLayout k)
+    (d : Unit → ContinuationBitTape) (f : ToomBaseSixPopFrame k) :
+    let r : FlatResumeRails k := ⟨f.bank,f.stack,d⟩
+    let sel := toomFrameBitSelect a
+    let g := wordFrameBitControl (toomContinuationCodec k) sel f.phase
+      (fun j b => (f.bank j b).current) (fun j => (f.stack j).current)
+    let t := (wordFrameBitTick (toomContinuationCodec k) sel f).1
+    flatResumeApply r (frameHeadPorts a g)=⟨t.bank,t.stack,d⟩ := by
+  intro r sel g t
+  change FlatResumeRails.mk _ _ _ = _
+  congr 1
+  · funext j b
+    dsimp only [t,wordFrameBitTick]
+    change _ = (wordFrameBitTick (toomContinuationCodec k) sel f).1.bank j b
+    unfold wordFrameBitTick
+    have G : wordFrameBitControl (toomContinuationCodec k) sel f.phase
+      (fun j b => (f.bank j b).current) (fun j => (f.stack j).current)=g := rfl
+    rw [G]
+    cases W : g.word with
+    | none =>
+      simp only [flatResumeApplyLane,flatResumePortInstruction,frameHeadPorts,W,Option.map_none]
+      rfl
+    | some op =>
+      rcases op with ⟨i,w,m⟩
+      simp only [flatResumeApplyLane,flatResumePortInstruction,frameHeadPorts,W,Option.map_some]
+      let effect (w : FrameBitWordWrite) : Bool → ContinuationBitTape :=
+        match w with
+        | .keep => wordBitKeep (f.bank j) m
+        | .blank => wordBitMove (f.bank j) (fun _ => false) m
+        | .value x => wordBitMove (f.bank j) (wordBitCode x) m
+      change _ = (if j=sel i then effect w else f.bank j) b
+      by_cases E : j=toomFrameBitSelect a i
+      · have E' : j=sel i := E
+        simp only [ite_eq_left E,ite_eq_left E']
+        cases w <;> rfl
+      · have E' : j≠sel i := E
+        simp only [ite_eq_right E,ite_eq_right E']
+        rfl
+  · funext i
+    dsimp only [t]
+    rw [wordFrameBitTick]
+    have G : wordFrameBitControl (toomContinuationCodec k) sel f.phase
+      (fun j b => (f.bank j b).current) (fun j => (f.stack j).current)=g := rfl
+    rw [G]
+    cases W : g.stack with
+    | none => simp only [flatResumeApplyLane,flatResumePortInstruction,frameHeadPorts,W]; rfl
+    | some op => cases op <;> simp only [flatResumeApplyLane,flatResumePortInstruction,
+        frameHeadPorts,W] <;> rfl
+
+private theorem toomPopHeadScanStep {k : Nat} {Lane : Type}
+    (b : ToomAmbientWires k Lane) (a : ToomRoleLayout k) (bank : Lane → BaseBitPair)
+    (z : ToomContinuationLane k → ContinuationBitTape) (d : Unit → ContinuationBitTape)
+    (p : WordFrameBitPhase (ToomRoleTag k) (toomRoleLoanCount k)) :
+    let r : FlatResumeRails k := ⟨fun i => bank (b.wire i),z,d⟩
+    let g := wordFrameBitControl (toomContinuationCodec k) (toomFrameBitSelect a) p
+      (fun j v => flatResumeRead r (.inl (j,v))) (fun j => flatResumeRead r (.inr (.inl j)))
+    let f := (wordFrameBitTick (toomContinuationCodec k) (toomFrameBitSelect a) ⟨p,r.ordinary,z⟩).1
+    toomAmbientFrameHeadInstall b ⟨.basePop p,a,bank,z,d⟩ ⟨.basePop g.phase,a,frameHeadPorts a g⟩=
+      ⟨.basePop f.phase,a,(fun j => match b.role j with | some i => f.bank i | none => bank j),f.stack,d⟩ := by
+  intro r g f
+  unfold toomAmbientFrameHeadInstall
+  have P := toomFrameHeadPorts_eq a d ⟨p,r.ordinary,z⟩
+  change flatResumeApply r (frameHeadPorts a g)=⟨f.bank,f.stack,d⟩ at P
+  change (let t := flatResumeApply r (frameHeadPorts a g)
+    (⟨.basePop g.phase,a,(fun j => match b.role j with | some i => t.ordinary i | none => bank j),t.frame,t.depth⟩ :
+      ToomAmbientRootState k Lane)) = _
+  rw [P]
+  rfl
+
+/-- Actual original frame-pop tick, including the popped-header
+gate. Every unselected physical pair and every depth bit is unchanged. -/
+theorem toomAmbientPopHeadTick_eq {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    (b : ToomAmbientWires k Lane) (a : ToomRoleLayout k) (bank : Lane → BaseBitPair)
+    (z : ToomContinuationLane k → ContinuationBitTape) (d : Unit → ContinuationBitTape)
+    (p : WordFrameBitPhase (ToomRoleTag k) (toomRoleLoanCount k)) :
+    toomAmbientPopHeadTick b ⟨.basePop p,a,bank,z,d⟩ p=
+      toomFullAmbientTick hk H b ⟨.basePop p,a,bank,z,d⟩ := by
+  have Q (p) := toomPopHeadScanStep b a bank z d p
+  cases p with
+  | main p =>
+    cases p <;> first | exact congrArg (fun s => (s,[])) (Q (.main _)) | rfl
+  | _ => exact congrArg (fun s => (s,[])) (Q _)
+
+/-- The literal dispatch immediately after physical frame decoding
+runs the same port table and obtains the caller/site from the
+decoded tag rather than from an external parent parameter. -/
+theorem toomAmbientRestoredTagHeadTick_eq {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    (b : ToomAmbientWires k Lane) (a : ToomRoleLayout k) (bank : Lane → BaseBitPair)
+    (z : ToomContinuationLane k → ContinuationBitTape) (d : Unit → ContinuationBitTape)
+    (p : FlatResumeControl k) (V : (∃ f, p=.readTag f) ∨ (∃ i l, p=.attach i l)) :
+    toomAmbientRestoredTagHeadTick b ⟨.child p,a,bank,z,d⟩ p=
+      toomFullAmbientTick hk H b ⟨.child p,a,bank,z,d⟩ := by
+  rcases V with (⟨f,rfl⟩|⟨i,l,rfl⟩)
+  · cases f with
+    | main q => cases q <;> rfl
+    | _ => rfl
+  · rfl
+
 /-- At the actual base-run phase the mounted common multiplier
 selects the same six literal roles, at the same clock, including
 when a nonleaf has saved its live parent frame. The existing
 ready depth-probe gate remains original. The next unary return
-gate is now also a finite plan; subsequent frame moves stay original. -/
+and the frame-pop/decoded-resume slice now share finite port plans. -/
 def toomFullAmbientLeafHeadTick {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
     (b : ToomAmbientWires k Lane) (s : ToomAmbientRootState k Lane) : ToomAmbientRootState k Lane × List Bool :=
   match s.phase with
@@ -2056,6 +2205,9 @@ def toomFullAmbientLeafHeadTick {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
     let v := toomBaseLeafHeadTick ⟨p,s.layout,fun i => s.bank (b.wire i),s.stack,s.depth⟩
     (toomLeafHeadWrite b s v.1,v.2)
   | .baseDepth p => toomBaseReturnHeadTick s p
+  | .basePop p => toomAmbientPopHeadTick b s p
+  | .child (.readTag p) => toomAmbientRestoredTagHeadTick b s (.readTag p)
+  | .child (.attach i a) => toomAmbientRestoredTagHeadTick b s (.attach i a)
   | _ => toomFullAmbientTick hk H b s
 
 theorem toomFullAmbientLeafHeadTick_eq {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
@@ -2064,12 +2216,64 @@ theorem toomFullAmbientLeafHeadTick_eq {k : Nat} {Lane : Type} (hk : 0<k) (H : 1
   rcases s with ⟨p,a,bank,z,d⟩
   cases p <;> try rfl
   case baseDepth p => exact toomBaseReturnHeadTick_eq hk H b a bank z d p
+  case basePop p => exact toomAmbientPopHeadTick_eq hk H b a bank z d p
+  case child p =>
+    cases p <;> try rfl
+    case readTag p => exact toomAmbientRestoredTagHeadTick_eq hk H b a bank z d _ (Or.inl ⟨p,rfl⟩)
   case baseRun p =>
     cases p <;> try (simp only [toomFullAmbientLeafHeadTick,toomBaseLeafHeadTick_eq];rfl)
     case wipe p lanes =>
       cases p with
       | ready => rfl
       | wipe => simp only [toomFullAmbientLeafHeadTick,toomBaseLeafHeadTick_eq]; rfl
+
+-- Access only already checked, proof-side first-arrival lemmas.
+-- The runtime plans above do not use these execution certificates.
+local syntax "frame_origin " ident : term
+macro_rules
+  | `(frame_origin $n:ident) =>
+    let name := (Lean.Name.num `_private.FactorizationAlgebra.MountedToomAmbientRootEntry 0) ++
+      `PrimeFieldTapeLedger.ReducedAddTape ++ n.getId
+    `($(Lean.mkIdent name):ident)
+
+/-- Start on the literal post-leaf rails at the depth probe. The
+actual head-port controller restores one saved frame and reaches
+its parent's next chooser. The extra charged gate moves the popped
+header to the existing tag decoder, without touching any tape. -/
+theorem mountedToomAmbientLeafFrameResume {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    {b : ToomAmbientWires k Lane} {s : ToomAmbientRootState k Lane} {a : ToomRoleLayout k}
+    {i : Fin (toomPointCount k)} {p : ToomPhysicalPorts k} {z : ToomRoleStack k} {marks : List Unit}
+    {done : ToomBaseSixState k} {raw : Fin 3 → WordHead} {d : Unit → ContinuationBitTape}
+    {scan : ToomBaseSixPopFrame k} {parent : ToomBaseSixParentBoard k}
+    (P : ToomBaseSixSavedParentReceipt a i p z marks done raw d scan parent)
+    (I : toomAmbientRootRead b s=⟨.baseDepth .probe,done.layout,done.bank,done.stack,done.depth⟩) :
+    ∃ out, ChargedSegment (toomFullAmbientLeafHeadTick hk H b) s out [] (toomBaseSixParentPhysicalBudget a i p+1) ∧
+      ToomAmbientBaseChooser b out (nextStackSite i) parent ∧
+      (∀ j, (∀ i, j≠b.wire i) → out.bank j=s.bank j) := by
+  have Depth := (frame_origin rootDepthPopLift) hk done.layout done.bank done.stack done.depth d P.depthRun
+  have G : (frame_origin rootPopDone) scan=true := by
+    leaf_unfold FactorizationAlgebra.MountedToomAmbientRootEntry rootPopDone
+    rw [P.tag]
+  have F := (frame_origin rootFramePopLift) hk done.layout d P.scanRun G
+  have E := (frame_origin rootBaseResumeLift) hk d scan (nextStackSite i) parent P.resume
+  obtain ⟨n,C,R⟩ := (Depth.join F).join E
+  let t : ToomRootEntryLocal k := ⟨.child (.choose (nextStackSite i) parent.layout),parent.layout,parent.bank,parent.stack,parent.depth⟩
+  have S : execute ((frame_origin rootBaseReturnLocalTick) hk) n (toomAmbientRootRead b s)=(t,[]) := by
+    rw [I]
+    exact R
+  have End : (frame_origin rootReturnExtra) t=false := rfl
+  have Run : ChargedSegment ((frame_origin toomRootReturnControllerLocalTick) hk) (toomAmbientRootRead b s) t []
+      (toomBaseSixParentPhysicalBudget a i p+1) := by
+    have B := P.physicalBound
+    exact ⟨n,by omega,(frame_origin rootReturnBaseExecute) hk n _ _ S End⟩
+  obtain ⟨out,Phys,Exact,Other⟩ := (frame_origin toomAmbientContinueTransport)
+    ((frame_origin toomRootReturnControllerLocalTick) hk) b Run
+  have Q : ToomAmbientBaseChooser b out (nextStackSite i) parent :=
+    ⟨congrArg (fun u : ToomRootEntryLocal k => u.phase) Exact,
+      congrArg (fun u : ToomRootEntryLocal k => (⟨u.layout,u.bank,u.stack,u.depth⟩ : ToomBaseSixParentBoard k)) Exact⟩
+  have F := toomFullAmbientReturnPhysical hk H Q Phys
+  rw [← funext (toomFullAmbientLeafHeadTick_eq hk H b)] at F
+  exact ⟨out,F,Q,Other⟩
 
 /-- Both genuine multiplications use the same head-local leaf
 slice, including their recursive leaves. Nonmultiplication
