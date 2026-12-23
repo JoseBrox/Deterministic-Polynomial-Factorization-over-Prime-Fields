@@ -563,4 +563,113 @@ theorem first_plateau_after_seal
 end
 end FirstPlateau
 
+section ObservedPlateau
+
+noncomputable section
+
+open PrimaryAnchoredDrive (owners Anchored)
+open PrimaryWindowChart (Coeff chart source tower nativeWord nativeWord_exact)
+open PrimaryReachedOwner (Next)
+
+variable {K₀ : Type} [Field K₀] [Finite K₀] {p n d s m ell : ℕ}
+variable [Fact (Nat.Prime p)] [Fact (Nat.Prime (n+1))] [Algebra (ZMod p) K₀]
+variable (A : PrimaryFirstWindow.Input p n d K₀)
+local notation "T₀" => tower A ell
+local notation "T₁" => tower A (ell+1)
+local notation "Q" => (n+1)
+local notation "K₁" => Coeff A (ell+1)
+local notation "K₂" => Next T₁
+local notation "G" => source A (ell+1)
+local notation "D₁" => chart A (ell+1)
+local notation "s₁" => PrimaryWindowChart.separable A (ell+1)
+local notation "q₁" => PrimaryWindowChart.tame A (ell+1)
+local notation "φ" => denseCertificatePolynomial
+local instance observedOldEq : DecidableEq K₁ := Classical.decEq _
+local instance observedNewEq : DecidableEq K₂ := Classical.decEq _
+
+local instance observedCoverFact : Fact (Irreducible (coverKummerPolynomial G Q)) :=
+  PrimaryWindowChart.coverFact A (ell+1)
+local instance observedCoverDim : FiniteDimensional (RatFunc K₁) (CoverFunctionField G Q) :=
+  PrimaryWindowChart.coverFiniteDim A (ell+1)
+local instance observedCoverGal : IsGalois (RatFunc K₁) (CoverFunctionField G Q) :=
+  PrimaryWindowChart.coverGalois A (ell+1)
+
+variable [Fintype (Next (tower A (ell+1)))] [CharP (Next (tower A (ell+1))) p]
+variable (f : DenseMaskRow (ZMod p) s) (tp : Fin m → K₀)
+variable (hprod : A.original.source.map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j)))
+local notation "labels" => owners A (ell+1) tp
+local notation "hLabels" => PrimaryWindowChart.labels A (ell+1) tp hprod
+local notation "e" => MountedFirstIssued.rootEquiv (SplitKummerInfinityData.monic D₁) s₁ labels hLabels
+local notation "word" => nativeWord A (ell+1) f
+
+set_option maxHeartbeats 2350000 in
+/-- The selected next tag and its actual observed cells suffice for the
+following same-depth window. Reuse the native cover, cap, original order,
+and retained bank readback; there is no separate vector of certificates
+or second solve at the completed level. -/
+theorem observed_next_plateau
+    (he : PrimaryCoefficientHandoff.depth p Q (ell+2) =
+      PrimaryCoefficientHandoff.depth p Q (ell+1))
+    (hf : φ f = A.original.source) (hv : 1 < s)
+    (start : Fin m) (nextPort : RetainedScalarRootPort K₂ Q)
+    (W : Fin m → SplitCoverDivisor G Q)
+    (rows : ∀ t : ↥(G).roots.toFinset, PostFirstNormRows D₁ s₁ labels (W (e t)))
+    (pre : Fin m → PrimaryReachedDrive.Slot K₁ n s m)
+    (w : Fin Q × Fin Q → ℕ) (free checks cap : ℕ)
+    (cells : ∀ j, MountedOwnerSeal.Sealed K₁ n s (pre j).2.v d G w)
+    (obs : MountedOwnerSeal.Observed D₁ s₁ q₁ labels (Fact.out : Nat.Prime Q) rows
+      (Fact.out : Nat.Prime Q).one_lt word labels start (fun j => (pre j).1) e
+      (fun j => (pre j).2) (ell+1) cap (.next (ell+1) w free checks cells))
+    (reader : PrimeFieldScalarReader (K := K₂) p) :
+    let old : Banks K₁ n s m := fun j => ⟨_,(cells j).2⟩
+    let c := PrimaryAnchoredDrive.ctx A (ell+1) f tp start nextPort
+    let a := drive T₁ reader c (Fintype.card K₂) old (ell+2) cap
+    ell+2 ≤ cap ∧
+    ((∃ (i : Fin m) (x : Fresh K₂ Q) (g h : DenseMaskRow (ZMod p) s),
+      a = .inl (.inr (i,x,g,h)) ∧ ProperSplit A.original.source (φ g) (φ h)) ∨
+    (∃ (cs : Fin m → Fresh K₂ Q) (r : SolverReply T₁ c),
+      a = .inr (cs,some r) ∧ PrimaryReachedDrive.driveAt T₁ c old (ell+2) cap = some r ∧
+      ∀ j, (r.1 j).2 = (cs j).1)) := by
+  let old : Banks K₁ n s m := fun j => ⟨_,(cells j).2⟩
+  have hlt : ell+1 < cap := by
+    by_contra hn
+    obtain ⟨prior,_,H⟩ := obs
+    cases prior with
+    | widthSplit | rank | homogenizer | empty => cases H.1
+    | continued _ _ _ _ =>
+      obtain ⟨_,hTag,_⟩ := H
+      rw [ite_eq_right hn] at hTag
+      cases hTag
+  have htrace : MountedOwnerSeal.Observed D₁ s₁ q₁ labels (Fact.out : Nat.Prime Q) rows
+      (Fact.out : Nat.Prime Q).one_lt word labels start (fun j => (pre j).1) e
+      (fun j => (pre j).2) (ell+1) cap
+      (if ell+1 < cap then .next (ell+1) w free checks cells
+       else .terminal (ell+1) w free checks cells) := by
+    simpa only [ite_eq_left hlt] using obs
+  obtain ⟨V,_,hEdge⟩ := @PrimaryReachedDrive.sealed_edges K₀ _ _ p n ell T₀ s m G d
+    (PrimaryWindowChart.coverFact A (ell+1)) (PrimaryWindowChart.coverFiniteDim A (ell+1))
+    (PrimaryWindowChart.coverGalois A (ell+1)) D₁ s₁ q₁ labels e W rows
+    word start pre (ell+1) w free checks cells cap htrace
+  have hf₁ := nativeWord_exact A (ell+1) f hf
+  have hRead (j) := (hEdge j).2.2.2.2 hf₁
+  have hA : Anchored word (D₁).zeta d labels old := by
+    intro j
+    obtain ⟨hCover,hDeck,hd,_,_⟩ := hRead j
+    have he := MountedFirstIssued.rootEquiv_label (D₁).monic s₁ labels hLabels ((e).symm j)
+    have hMark : (cells j).2.selected = labels j := by
+      rw [Equiv.apply_symm_apply] at he
+      exact (hEdge j).2.1.trans he.symm
+    refine ⟨?_,hDeck,hd,hMark⟩
+    funext k
+    have hPoly : φ (old j).2.cover = φ word := hCover.trans hf₁.symm
+    have h := congrArg (fun g : K₁[X] => g.coeff k.val) hPoly
+    have h₀ := denseCertificatePolynomial_coeff (old j).2.cover k.val
+    have h₁ := denseCertificatePolynomial_coeff word k.val
+    simpa only [denseCertificateRead,dite_eq_left k.isLt] using h₀.symm.trans (h.trans h₁)
+  exact ⟨by omega,anchored_plateau_after_seal A he f hf hv tp hprod start nextPort old hA V
+    (fun j => ⟨(hEdge j).2.2.1,hRead j⟩) reader (ell+2) cap⟩
+
+end
+end ObservedPlateau
+
 end PrimeFieldFactorization.RiemannRoch.IssuedPowerPreflight
