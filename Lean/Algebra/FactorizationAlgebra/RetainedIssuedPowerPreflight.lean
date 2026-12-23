@@ -358,14 +358,19 @@ theorem anchored_power_stop (reader : PrimeFieldScalarReader (K := KK) p)
 
 /-- The completed native continuation retains the observation of
 its actual mounted inputs and reply, in the original root order. -/
-def AnchoredObserved (start : Fin m) (port : RetainedScalarRootPort KK Q)
-    (level cap : ℕ) (r : SolverReply T (PrimaryAnchoredDrive.ctx A ell f tp start port)) : Prop :=
+def AnchoredObservedOn (start : Fin m) (port : RetainedScalarRootPort KK Q)
+    (level cap : ℕ) (Wi : Fin m → SplitCoverDivisor F Q) (r : SolverReply T (PrimaryAnchoredDrive.ctx A ell f tp start port)) : Prop :=
   let e := MountedFirstIssued.rootEquiv (D).monic hs labels (PrimaryWindowChart.labels A (ell+1) tp hprod)
-  ∃ (Wi : Fin m → SplitCoverDivisor F Q)
-    (rows : ∀ t : ↥(F).roots.toFinset, @PostFirstNormRows KK _ F n d cI cD cG D hs (Fin m) labels (Wi (e t))),
+  ∃ (rows : ∀ t : ↥(F).roots.toFinset, @PostFirstNormRows KK _ F n d cI cD cG D hs (Fin m) labels (Wi (e t))),
     @MountedOwnerSeal.Observed KK _ _ F n s m m d cI cD cG D hs hq
       labels (Fact.out : Nat.Prime Q) _ rows (Fact.out : Nat.Prime Q).one_lt word labels start
       (fun j => (r.1 j).1) e (fun j => (r.1 j).2) level cap r.2
+
+/-- Compatibility projection when the caller does not need the
+dividend vector separately. -/
+def AnchoredObserved (start : Fin m) (port : RetainedScalarRootPort KK Q)
+    (level cap : ℕ) (r : SolverReply T (PrimaryAnchoredDrive.ctx A ell f tp start port)) : Prop :=
+  ∃ Wi, AnchoredObservedOn A f tp hprod start port level cap Wi r
 
 include hf hprod hOld in
 /-- The actual ready branch reuses exactly its captured words. If their
@@ -381,7 +386,7 @@ theorem anchored_power_ready (reader : PrimeFieldScalarReader (K := KK) p)
     let c := PrimaryAnchoredDrive.ctx A ell f tp start port
     ∃ r : SolverReply T c,
       drive T reader c (Fintype.card KK) old level cap = .inr (cs,some r) ∧
-      (∀ j, (r.1 j).2 = (cs j).1) ∧ AnchoredObserved A f tp hprod start port level cap r := by
+      (∀ j, (r.1 j).2 = (cs j).1) ∧ AnchoredObservedOn A f tp hprod start port level cap Wi r := by
   let c := PrimaryAnchoredDrive.ctx A ell f tp start port
   have hSlot := (survey_ready_iff (fun j => slot T reader word (Fintype.card KK) (old j)) cs).mp hReady
   have hLabels := PrimaryWindowChart.labels A (ell+1) tp hprod
@@ -403,8 +408,8 @@ theorem anchored_power_ready (reader : PrimeFieldScalarReader (K := KK) p)
     PrimaryAnchoredDrive.drive_of_anchored A ell f tp start port hf hv hprod old hOld level cap Wi R
   change ∃ r : SolverReply T c,
     drive T reader c (Fintype.card KK) old level cap = .inr (cs,some r) ∧
-    (∀ j, (r.1 j).2 = (cs j).1) ∧ AnchoredObserved A f tp hprod start port level cap r
-  refine ⟨⟨pre,reply⟩,?_,?_,Wi,rows,hObs⟩
+    (∀ j, (r.1 j).2 = (cs j).1) ∧ AnchoredObservedOn A f tp hprod start port level cap Wi r
+  refine ⟨⟨pre,reply⟩,?_,?_,rows,hObs⟩
   · rw [drive_ready T reader c (Fintype.card KK) old level cap cs hReady, hDrive]
   · intro j
     rw [hCapt j, hSame j]
@@ -437,6 +442,15 @@ local instance scheduledPlateauDecEq : DecidableEq J := Classical.decEq _
 
 local instance scheduledPlateauOldEq : DecidableEq KO := Classical.decEq _
 
+/-- The existing sealed dividend vector, with only the literal
+equal-depth dependent cast. -/
+def plateauVector
+    (he : PrimaryCoefficientHandoff.depth p Q (ell+1) = PrimaryCoefficientHandoff.depth p Q ell)
+    (W : Fin m → SplitCoverDivisor G Q) (j : Fin m) : SplitCoverDivisor F Q :=
+  @PrimaryPlateauHistory.retainedDividend K₀ _ _ p n ell T G F
+    (PrimaryWindowChart.coverFact A (ell+1)) (PrimaryWindowChart.coverFiniteDim A (ell+1))
+    (PrimaryWindowChart.coverGalois A (ell+1)) he (PrimaryWindowChart.source_step A ell) (W j)
+
 set_option maxHeartbeats 2600000 in
 /-- At any scheduled equal-depth transition the exact retained seals
 supply all issued geometry. The native guard either finds an original
@@ -462,7 +476,7 @@ theorem anchored_plateau_after_seal
       ProperSplit A.original.source (φ g) (φ h)) ∨
     (∃ (cs : Fin m → Fresh J Q) (r : SolverReply T c),
       a = .inr (cs,some r) ∧ PrimaryReachedDrive.driveAt T c old level cap = some r ∧
-      (∀ j, (r.1 j).2 = (cs j).1) ∧ AnchoredObserved A f tp hprod start nextPort level cap r) := by
+      (∀ j, (r.1 j).2 = (cs j).1) ∧ AnchoredObservedOn A f tp hprod start nextPort level cap (plateauVector A he W) r) := by
   let c := PrimaryAnchoredDrive.ctx A ell f tp start nextPort
   let hMap := PrimaryWindowChart.source_step A ell
   let own := owners A (ell+1) tp
@@ -474,9 +488,9 @@ theorem anchored_plateau_after_seal
   let cG := PrimaryWindowChart.coverGalois A (ell+1)
   let ds := PrimaryWindowChart.separable A (ell+1)
   let dq := PrimaryWindowChart.tame A (ell+1)
-  have each (j : Fin m) : ∃ V : SplitCoverDivisor F Q,
-      Nonempty (@PrimaryReachedDrive.Issued K₀ _ _ p n ell T s m F d
-        cI cD cG D ds dq (old j).1 (old j).2 V own) := by
+  let V := plateauVector A he W
+  have each (j : Fin m) : Nonempty (@PrimaryReachedDrive.Issued K₀ _ _ p n ell T s m F d
+      cI cD cG D ds dq (old j).1 (old j).2 (V j) own) := by
     obtain ⟨hBank,hRead⟩ := hBanks j
     have hSel := (hA j).2.2.2
     have ht : (F).IsRoot (scalar T (old j).2.selected) := by
@@ -488,15 +502,14 @@ theorem anchored_plateau_after_seal
       (PrimaryWindowChart.tame A ell) dq he hMap (PrimaryWindowChart.deck_step A ell)
       (old j).2 (W j) hBank hRead.orders hRead.cover hRead.deck hRead.degree hRead.pivot
       (PrimaryWindowChart.splits A (ell+1)) ht own
-    exact ⟨_,⟨I⟩⟩
-  choose V hIs using each
-  let Is (j : Fin m) := Classical.choice (hIs j)
+    exact ⟨I⟩
+  let Is (j : Fin m) := Classical.choice (each j)
   change (∃ (i : Fin m) (x : Fresh J Q) (g h : DenseMaskRow (ZMod p) s),
       drive T reader c (Fintype.card J) old level cap = .inl (.inr (i,x,g,h)) ∧
       ProperSplit A.original.source (φ g) (φ h)) ∨
     (∃ (cs : Fin m → Fresh J Q) (r : SolverReply T c),
       drive T reader c (Fintype.card J) old level cap = .inr (cs,some r) ∧
-      PrimaryReachedDrive.driveAt T c old level cap = some r ∧ (∀ j, (r.1 j).2 = (cs j).1) ∧ AnchoredObserved A f tp hprod start nextPort level cap r)
+      PrimaryReachedDrive.driveAt T c old level cap = some r ∧ (∀ j, (r.1 j).2 = (cs j).1) ∧ AnchoredObservedOn A f tp hprod start nextPort level cap (plateauVector A he W) r)
   cases hg : guard T reader (nativeWord A (ell+1) f) (Fintype.card J) old with
   | refused j =>
     have H := survey_trace (fun i => slot T reader (nativeWord A (ell+1) f) (Fintype.card J) (old i))
@@ -568,8 +581,10 @@ theorem first_plateau_after_seal
   have hr : r = .inr old := Option.some.inj (hRun.symm.trans hFirst)
   subst r
   obtain ⟨W,_,hBanks,_⟩ := hExact
-  exact anchored_plateau_after_seal A he f hf hv tp hprod start nextPort old hA W
-    (fun j => ⟨(hBanks j).2.1,(hBanks j).2.2.2.2⟩) reader level cap
+  rcases anchored_plateau_after_seal A he f hf hv tp hprod start nextPort old hA W
+    (fun j => ⟨(hBanks j).2.1,(hBanks j).2.2.2.2⟩) reader level cap with h | ⟨cs,r,hr,hOld,hcs,hObs⟩
+  · exact .inl h
+  · exact .inr ⟨cs,r,hr,hOld,hcs,_,hObs⟩
 
 end
 end FirstPlateau
@@ -677,8 +692,11 @@ theorem observed_next_plateau
     have h₀ := denseCertificatePolynomial_coeff (old j).2.cover k.val
     have h₁ := denseCertificatePolynomial_coeff word k.val
     simpa only [denseCertificateRead,dite_eq_left k.isLt] using h₀.symm.trans (h.trans h₁)
-  exact ⟨by omega,anchored_plateau_after_seal A he f hf hv tp hprod start nextPort old hA V
-    (fun j => ⟨(hEdge j).2.2.1,hRead j⟩) reader (ell+2) cap⟩
+  refine ⟨by omega,?_⟩
+  rcases anchored_plateau_after_seal A he f hf hv tp hprod start nextPort old hA V
+    (fun j => ⟨(hEdge j).2.2.1,hRead j⟩) reader (ell+2) cap with h | ⟨cs,r,hr,hOld,hcs,hObs⟩
+  · exact .inl h
+  · exact .inr ⟨cs,r,hr,hOld,hcs,_,hObs⟩
 
 end
 end ObservedPlateau
