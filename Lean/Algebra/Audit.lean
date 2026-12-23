@@ -1,3 +1,4 @@
+import RetainedPrimaryReachedDriveF19
 import RetainedPrimaryReachedFrameF19
 import RetainedPrimaryReachedOwnerF19
 import RetainedPrimaryCoefficientHandoffF19
@@ -9322,3 +9323,20 @@ end
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomFullAmbientNonleafFinish
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.ToomFullAmbientActivation.finishNonleaf
 #print axioms ToomAmbientRootEntryFixture.actual_ambient_59_by_7_indexed_nonleaf_finish
+
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedDrive.Slot
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedDrive.prepareSlot
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedDrive.prepareSlot_frame
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedDrive.prepare
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedDrive.drive
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedDrive.refuses_slot
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedDrive.Returned
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedDrive.ctx
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedDrive.prepareSlot_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedDrive.drive_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedDrive.continued_live
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedFrame.from_return_cols
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomFullAmbientRoutedActivationRefBudget
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomFullAmbientRoutedActivationWithReference
+#print axioms ToomAmbientRootEntryFixture.actual_ambient_59_by_7_nonleaf_reference_chooser_zero

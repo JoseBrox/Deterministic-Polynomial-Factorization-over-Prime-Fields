@@ -1717,4 +1717,95 @@ theorem actual_ambient_59_by_7_indexed_nonleaf_finish :
     exact (Other (.inl j) (fun _ A => by cases A)).trans
       ((A.other (.inl j) (fun _ A => by cases A)).trans (Caller j))
 
+set_option maxHeartbeats 1300000 in
+/-- After the real first product of the width-59/7 root, the actual
+site-one width-38 child enters its original chooser zero. The
+ordinary bit-board receipt uses the same mounted 9 and 18 and
+saved frame as the reference receipt. The reference trace starts
+at the original caller chooser and has not issued the first
+grandchild when it reaches the new chooser. -/
+theorem actual_ambient_59_by_7_nonleaf_reference_chooser_zero :
+    let hk : 0<3 := by decide
+    let H : 1<3 := by decide
+    let i₀ := flatOperandFirstPoint hk
+    let i₁ : Fin (toomPointCount 3) := ⟨1,by decide⟩
+    ∃ (rootReady issued ready atZero : ToomAmbientRootState 3 Lane)
+      (board : ToomBaseSixParentBoard 3),
+      let a := rootReady.layout
+      let p := flatBasePrefixUpdate a (toomAmbientChildPorts a x y 20) i₀
+      let h := flatRoutedChildHold () a i₁ p []
+      let l := flatRoutedChildSource a i₁ p
+      let r := h.right.rest
+      ToomFullAmbientActivation hk H wires h [()] l r 13 ready atZero board ∧
+      ChargedSegment (toomFullAmbientTick hk H wires) issued atZero []
+        (((toomAmbientChildWindowBudget 3 13 38 38+toomAmbientFirstLimbBudget 3 13)+
+          toomAmbientBilateralBudget 3 13 38 38)+3) ∧
+      ChargedSegment (toomFlatTick hk)
+        (flatBasePrefixChooseRef () [] a p [] (flatRoutedChildCount i₁))
+        (flatBasePrefixChooseRef () [()] ready.layout (toomAmbientChildPortsFor ready.layout h l r 13)
+          h.stack (flatBasePrefixCount 3 0 (Nat.zero_le _))) []
+        (flatRoutedChildReferenceBudget a i₁ p+toomFullAmbientRoutedActivationRefBudget 3 13 38 38) ∧
+      WordBitView (atZero.bank (wires.wire (ready.layout (.inl 0)))) ⟨[],canonicalBits 38 9⟩ ∧
+      WordBitView (atZero.bank (wires.wire (ready.layout (.inl 1)))) ⟨[],canonicalBits 38 18⟩ ∧
+      ContinuationBitView (toomContinuationCodec 3) atZero.stack (toomRoleImage a i₁ p []) ∧
+      ContinuationBitView toomDepthBitCodec atZero.depth [()] ∧
+      (∀ j, atZero.bank (.inl j)=(seed x y).bank (.inl j)) := by
+  intro hk H i₀ i₁
+  obtain ⟨rootReady,start,_,_,_,_,_,_,_,Q,_,_,_,_,_,_,_,_,_,_,_,_,
+    Rewound,LX,RY,Blank,_,Own,Caller⟩ := actual_ambient_59_by_7_routed_nonleaf_sibling_full
+  let a := rootReady.layout
+  let p := flatBasePrefixUpdate a (toomAmbientChildPorts a x y 20) i₀
+  let h := flatRoutedChildHold () a i₁ p []
+  let l := flatRoutedChildSource a i₁ p
+  let r := h.right.rest
+  have Lw : l.length=38 := (congrArg List.length LX).trans (canonicalBits_length _ _)
+  have Rw : r.length=38 := (congrArg List.length RY).trans (canonicalBits_length _ _)
+  have Wide : toomRecursiveCutoff 3<l.length := Lw.symm ▸ (by decide : toomRecursiveCutoff 3<38)
+  have Right : h.right.past=[] := Rewound (toomChildRoleLayout a i₁ (.inl 1))
+  have Fit : r.length≤l.length := (Rw.trans Lw.symm).le
+  obtain ⟨issued,_,C,Port,_,IssueKeep⟩ := mountedToomFullAmbientRoutedIssue hk H Q Own
+  obtain ⟨w,ready,atZero,board,A,_,Phys,Ref,Keep⟩ :=
+    mountedToomFullAmbientRoutedActivationWithReference hk H C Port Wide Right Fit Blank
+  have Lower := A.fits
+  have Upper := A.minimal
+  change l.length≤3*w at Lower
+  change 3*w < l.length+3 at Upper
+  rw [Lw] at Lower Upper
+  have Width : w=13 := by omega
+  subst w
+  have CallerRef := C.reference
+  have FalseBranch : decide (l.length≤toomRecursiveCutoff 3)=false :=
+    decide_eq_false (Nat.not_le_of_lt Wide)
+  change ChargedSegment (toomFlatTick hk) (flatBasePrefixChooseRef () [] a p [] (flatRoutedChildCount i₁))
+    ⟨flatCutoffHeir hk h ⟨[],l⟩ (decide (l.length≤toomRecursiveCutoff 3)),[()]⟩ []
+    (flatRoutedChildReferenceBudget a i₁ p) at CallerRef
+  rw [FalseBranch] at CallerRef
+  change ChargedSegment (toomFullAmbientTick hk H wires) issued atZero []
+    (((toomAmbientChildWindowBudget 3 13 l.length r.length+toomAmbientFirstLimbBudget 3 13)+
+      toomAmbientBilateralBudget 3 13 l.length r.length)+3) at Phys
+  rw [Lw,Rw] at Phys
+  have Original := CallerRef.join Ref
+  change ChargedSegment (toomFlatTick hk) _ _ ([]++[])
+    (flatRoutedChildReferenceBudget a i₁ p+toomFullAmbientRoutedActivationRefBudget 3 13 l.length r.length) at Original
+  rw [Lw,Rw,List.nil_append] at Original
+  have Wire (j : ToomGlobalRole 3) : atZero.bank (wires.wire j)=board.bank j :=
+    congrArg (fun u : ToomBaseSixParentBoard 3 => u.bank j) A.chooser.board
+  have PairL := A.owned.words (ready.layout (.inl 0))
+  have PairR := A.owned.words (ready.layout (.inl 1))
+  rw [A.left] at PairL
+  rw [A.right] at PairR
+  have Outside (j : Fin 2) : issued.bank (.inl j)=(seed x y).bank (.inl j) :=
+    (IssueKeep (.inl j) (fun _ A => by cases A)).trans (Caller j)
+  refine ⟨rootReady,issued,ready,atZero,board,A,Phys,Original,?_,?_,?_,?_,?_⟩
+  · rw [Wire]
+    exact LX ▸ PairL
+  · rw [Wire]
+    exact RY ▸ PairR
+  · rw [show atZero.stack=board.stack from congrArg ToomBaseSixParentBoard.stack A.chooser.board]
+    exact A.owned.stack
+  · rw [show atZero.depth=board.depth from congrArg ToomBaseSixParentBoard.depth A.chooser.board]
+    exact A.owned.depth
+  · intro j
+    exact (Keep (.inl j) (fun _ A => by cases A)).trans (Outside j)
+
 end ToomAmbientRootEntryFixture

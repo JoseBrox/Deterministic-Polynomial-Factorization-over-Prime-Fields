@@ -136,6 +136,43 @@ set_option maxHeartbeats 1500000 in
 /-- Mount the single tuple returned by the previously sealed owner
 handoff. The usual finite and normalized leading frame is proved for
 that same tuple and true norm, not an independently built target. -/
+theorem from_return_cols (port : RetainedScalarRootPort K Q) (b : Finished (Old T) Q u s)
+    (hd : b.d = d) (hf : φ (mapWord (scalar T) b.cover) = F) (hv : 1 < s)
+    (hζ : scalar T b.zeta = D.zeta) (tp : Fin m → K) (hprod : F = ∏ j, (X-C (tp j)))
+    (W : V) (j : (Old T)[X]) (hGeom : NextGeometry T D hs hq b W j)
+    (out : DenseOrbitAllGrades.Output K Q u (DenseOrbitRestart.orbitWidth u s b.d n))
+    (target : DenseMaskRow K (DenseOrbitRestart.orbitWidth u s b.d n))
+    (hRun : run T b = some (out,b.r,target))
+    (hSel : out.ready.selected = scalar T b.selected) (hInf : out.ready.inf = b.inf)
+    (hRows : DenseReducedGrades.Semantics D hs W out.rows)
+    (hTarget : φ target = (C ((φ b.cover).derivative.eval b.selected ^ b.r / j.eval b.selected) *
+      j * (X-C b.selected)^b.r).map (scalar T))
+    (hAuth : RoundedBranchScalarsAuth F (G target) target (scalar T b.selected) tp b.r)
+    (a : Lˣ) (ha : Algebra.norm Kb (a : L) = G target) :
+    ∃ (input : DenseReducedN4Leading.Input K Q m s) (row : PostFirstNormRows D hs tp W),
+      runMount T port D.alpha tp b = some input ∧
+      runRoundedBranchRootTable port target (scalar T b.selected) tp = some input.finite.roots ∧
+      row.target = (G target) ∧ input.finite.rows = out.rows ∧ input.finite.stages = out.stages ∧
+      (∀ i : Ix, row.width i = (input.finite.rows i.2 i.1).2) ∧
+      (∀ sb i : Ix, φ (input.finite.finite sb i) = postFirstN4FiniteFrame D hs tp T.prime row sb i) ∧
+      input.leading = postFirstN4LeadingFrame D hs tp row ∧
+      (∀ i : Ix, normCRT_reducedCols D W hs row.basis i =
+        denseMarkedBranchValue (F := F) (out.rows i.2 i.1).1) := by
+  subst d
+  have hPromise := issued_promise T D hs hq b W j hGeom target hTarget a ha
+  obtain ⟨xs,hXs⟩ := rootTable_of_norm T D hs port target (scalar T b.selected) tp b.r
+    (cubicBranch_originalRoot tp hprod) hAuth a ha
+  obtain ⟨input,row,hMounted,hRoots,hG,hRows',hStages,_,hWidths,hFinite,hLead,hCols⟩ :=
+    MountedReachedFrame.mountReached_of_promise_cols D hs hq port (mapWord (scalar T) b.cover) hf hv
+      (scalar T b.selected) tp hprod T.prime T.odd W out hSel
+      (fun i => (hGeom.sheets i).trans hInf.symm) hRows b.r target hAuth hPromise xs hXs
+  refine ⟨input,row,?_,hRoots,hG,hRows',hStages,hWidths,hFinite,hLead,hCols⟩
+  rw [runMount,hRun,Option.bind_some]
+  change MountedReachedFrame.mountReached port (mapWord (scalar T) b.cover)
+    (scalar T b.zeta) b.d D.alpha tp out b.r target = some input
+  rw [hζ]
+  exact hMounted
+
 theorem from_return (port : RetainedScalarRootPort K Q) (b : Finished (Old T) Q u s)
     (hd : b.d = d) (hf : φ (mapWord (scalar T) b.cover) = F) (hv : 1 < s)
     (hζ : scalar T b.zeta = D.zeta) (tp : Fin m → K) (hprod : F = ∏ j, (X-C (tp j)))
@@ -156,20 +193,10 @@ theorem from_return (port : RetainedScalarRootPort K Q) (b : Finished (Old T) Q 
       (∀ i : Ix, row.width i = (input.finite.rows i.2 i.1).2) ∧
       (∀ sb i : Ix, φ (input.finite.finite sb i) = postFirstN4FiniteFrame D hs tp T.prime row sb i) ∧
       input.leading = postFirstN4LeadingFrame D hs tp row := by
-  subst d
-  have hPromise := issued_promise T D hs hq b W j hGeom target hTarget a ha
-  obtain ⟨xs,hXs⟩ := rootTable_of_norm T D hs port target (scalar T b.selected) tp b.r
-    (cubicBranch_originalRoot tp hprod) hAuth a ha
-  obtain ⟨input,row,hMounted,hRoots,hG,hRows',hStages,_,hWidths,hFinite,hLead,_⟩ :=
-    MountedReachedFrame.mountReached_of_promise_cols D hs hq port (mapWord (scalar T) b.cover) hf hv
-      (scalar T b.selected) tp hprod T.prime T.odd W out hSel
-      (fun i => (hGeom.sheets i).trans hInf.symm) hRows b.r target hAuth hPromise xs hXs
-  refine ⟨input,row,?_,hRoots,hG,hRows',hStages,hWidths,hFinite,hLead⟩
-  rw [runMount,hRun,Option.bind_some]
-  change MountedReachedFrame.mountReached port (mapWord (scalar T) b.cover)
-    (scalar T b.zeta) b.d D.alpha tp out b.r target = some input
-  rw [hζ]
-  exact hMounted
+  obtain ⟨input,row,hMounted,hRoots,hG,hRows',hStages,hWidths,hFinite,hLead,_⟩ :=
+    from_return_cols T D hs hq port b hd hf hv hζ tp hprod W j hGeom out target
+      hRun hSel hInf hRows hTarget hAuth a ha
+  exact ⟨input,row,hMounted,hRoots,hG,hRows',hStages,hWidths,hFinite,hLead⟩
 
 end
 end PrimeFieldFactorization.RiemannRoch.PrimaryReachedFrame

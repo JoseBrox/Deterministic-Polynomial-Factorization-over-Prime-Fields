@@ -1685,10 +1685,17 @@ private theorem toomAmbientRewoundWord (h : WordHead) (E : h.past=[]) : h=⟨[],
   rfl
 
 set_option maxHeartbeats 3500000 in
-/-- The measured false cutoff of any authentic routed child feeds
-the same physical raw, fan and first-window controllers. Its old
-saved frame suffix and depth stay under the newly pushed parent. -/
-theorem mountedToomAmbientRoutedNonleafWindow {B : Type} {k : Nat} {Lane : Type} (hk : 0<k)
+private def toomAmbientAfterFirstSitesRef {B : Type} {k : Nat} (hk : 0<k)
+    (h : ToomCutoffHold B k) (marks : List Unit) (w : Nat) (xs ys : List Bool) : ToomFlatState B k :=
+  let ruler := List.replicate w false
+  let hold := flatFreshChildLeftHold h ruler (flatFreshNestedExtent xs ys)
+  flatFirstOperandRef h.layout h.stack marks hold blankToomCallRails
+    (flatLaterPrefixSite w xs ⟨0,hk⟩ (flatNextLeftEnd k) (flatNextLeftPorts ruler xs 1))
+
+private def toomAmbientFirstSitesRefBudget (k w X Y : Nat) : Nat :=
+  flatFreshNodePrepReferenceBudget k w X Y+flatNodeFirstSiteReferenceBudget k w
+
+private theorem mountedToomAmbientRoutedNonleafWindowAndRef {B : Type} {k : Nat} {Lane : Type} (hk : 0<k)
     {b : ToomAmbientWires k Lane} {issued : ToomAmbientRootState k Lane}
     {bank : B} {marks : List Unit} {a : ToomRoleLayout k} {i : Fin (toomPointCount k)}
     {p : ToomPhysicalPorts k} {z : ToomRoleStack k} {s : ToomBaseSixParentBoard k} {c : FlatRoutedChildTrace k}
@@ -1697,15 +1704,30 @@ theorem mountedToomAmbientRoutedNonleafWindow {B : Type} {k : Nat} {Lane : Type}
     (Right : (flatRoutedChildHold bank a i p z).right.past=[]) :
     let h := flatRoutedChildHold bank a i p z
     let xs := flatRoutedChildSource a i p
-    ∃ v out, ToomAmbientChildWindowFor hk b issued out c h (()::marks) xs h.right.rest v := by
+    ∃ v out, ToomAmbientChildWindowFor hk b issued out c h (()::marks) xs h.right.rest v ∧
+      ChargedSegment (toomFlatTick hk) ⟨flatCutoffHeir hk h ⟨[],xs⟩ false,()::marks⟩
+        (toomAmbientAfterFirstSitesRef hk h (()::marks) v xs h.right.rest) []
+        (toomAmbientFirstSitesRefBudget k v xs.length h.right.rest.length) := by
   intro h xs
   let ys := h.right.rest
   have R : h.right=⟨[],ys⟩ := toomAmbientRewoundWord h.right Right
   obtain ⟨v,left,mid,tailIn,tail,m,fan,fanOut,windowIn,windowOut,iss,Lo,Hi,Entr,_,
-    LeftRun,TailIn,_,MC,TailRun,FanIn,_,FanRun,WindowIn,_,WindowRun,_,_,IB,_,Lay,St,De,Res,Y,
-    X,W,Signed,RightZeros,Aux,_⟩ :=
+    LeftRun,TailIn,_,MC,TailRun,FanIn,_,FanRun,WindowIn,_,WindowRun,_,Active,IB,_,Lay,St,De,Res,Y,
+    X,W,Signed,RightZeros,Aux,Ref⟩ :=
     mountedToomFlatFreshChildPrepFrameReady hk h (()::marks) xs ys c.out Long C.layout rfl R
       C.words C.stack C.depthView
+  let ruler := List.replicate v false
+  have PrepX : WordBitView (iss.board.bank (flatOperandRole iss.board.layout 0))
+      (flatOperandPreparedWindow ruler xs).product := by
+    simpa only [flatOperandPreparedWindow,ruler,List.length_replicate] using X
+  obtain ⟨_,_,RF,_,_⟩ := mountedToomFlatNodeFirstSites hk h (()::marks) ruler xs (flatFreshNestedExtent xs ys)
+    iss Active (Lay.trans C.layout) Signed PrepX W
+  have Rf : ChargedSegment (toomFlatTick hk) ⟨flatCutoffHeir hk h ⟨[],xs⟩ false,()::marks⟩
+      (toomAmbientAfterFirstSitesRef hk h (()::marks) v xs ys) []
+      (toomAmbientFirstSitesRefBudget k v xs.length ys.length) := by
+    simp only [ruler,List.length_replicate] at RF
+    simpa only [List.nil_append,toomAmbientFirstSitesRefBudget,flatFreshNodePrepReferenceBudget,
+      toomAmbientAfterFirstSitesRef,List.length_replicate] using Ref.join RF
   have Open : left=⟨.left ⟨0,hk⟩,c.out.layout,c.out.bank,c.out.stack,c.out.depth⟩ :=
     Option.some.inj (by simpa only [flatRawLeftEnter,Long] using Entr.symm)
   have CLayout : issued.layout=c.out.layout := congrArg FlatCutoffBitState.layout E.board
@@ -1761,7 +1783,7 @@ theorem mountedToomAmbientRoutedNonleafWindow {B : Type} {k : Nat} {Lane : Type}
       (⟨windowOut.phase,u.layout,u.bank,u.stack,u.depth⟩ : FlatOperandBitState k)) Exact
   refine ⟨v,out,⟨Phys,AT,LO.trans (IB ▸ Lay),(SO.trans (IB ▸ St)).trans CStack.symm,
 
-    (DO.trans (IB ▸ De)).trans CDepth.symm,Lo,Hi,?_,?_,?_,?_,?_,?_,?_,?_,?_,Other⟩⟩
+    (DO.trans (IB ▸ De)).trans CDepth.symm,Lo,Hi,?_,?_,?_,?_,?_,?_,?_,?_,?_,Other⟩,Rf⟩
   · exact Form.symm ▸ (IB ▸ Aux)
   · rw [LO,Wire]
     exact IB ▸ X
@@ -1785,6 +1807,22 @@ theorem mountedToomAmbientRoutedNonleafWindow {B : Type} {k : Nat} {Lane : Type}
     have L : issued.bank (b.wire (c.out.layout (.inl 2)))=c.out.bank (c.out.layout (.inl 2)) :=
       congrFun CBank _
     exact (IB ▸ Res).trans L.symm
+
+/-- The measured false cutoff of any authentic routed child feeds
+the same physical raw, fan and first-window controllers. Its old
+saved frame suffix and depth stay under the newly pushed parent. -/
+theorem mountedToomAmbientRoutedNonleafWindow {B : Type} {k : Nat} {Lane : Type} (hk : 0<k)
+    {b : ToomAmbientWires k Lane} {issued : ToomAmbientRootState k Lane}
+    {bank : B} {marks : List Unit} {a : ToomRoleLayout k} {i : Fin (toomPointCount k)}
+    {p : ToomPhysicalPorts k} {z : ToomRoleStack k} {s : ToomBaseSixParentBoard k} {c : FlatRoutedChildTrace k}
+    (C : FlatRoutedChildReceipt hk bank marks a i p z s c) (E : ToomAmbientIssuedPort b issued c.out)
+    (Long : c.out.phase=.issued false)
+    (Right : (flatRoutedChildHold bank a i p z).right.past=[]) :
+    let h := flatRoutedChildHold bank a i p z
+    let xs := flatRoutedChildSource a i p
+    ∃ v out, ToomAmbientChildWindowFor hk b issued out c h (()::marks) xs h.right.rest v := by
+  obtain ⟨w,site,V,_⟩ := mountedToomAmbientRoutedNonleafWindowAndRef hk C E Long Right
+  exact ⟨w,site,V⟩
 
 /-- The issued false branch reuses the actual root width, fan and
 first operand controllers for the child on the same ambient bank.
@@ -4013,6 +4051,68 @@ theorem ToomFullAmbientActivation.issueAfter {B : Type} {k : Nat} {Lane : Type} 
     exact toomFlatExcessContracts Arity A.above A.minimal
 
 set_option maxHeartbeats 1300000 in
+/-- The matching original reference budget for an already issued
+nonleaf's ingress. The final reference chooser admission costs two;
+the existing physical phase router uses three gate ticks. -/
+def toomFullAmbientRoutedActivationRefBudget (k w X Y : Nat) : Nat :=
+  (toomAmbientFirstSitesRefBudget k w X Y+flatNodeOperandsReferenceBudget k w X Y 0)+2
+
+/-- Route an authenticated above-cutoff child to its actual chooser
+zero and keep the original mathematical tape trace, without issuing
+even its first descendant. Both routes use the same measured ruler,
+operands, original layout, and literal archived continuation. -/
+theorem mountedToomFullAmbientRoutedActivationWithReference {B : Type} {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    {b : ToomAmbientWires k Lane} {issued : ToomAmbientRootState k Lane}
+    {bank : B} {marks : List Unit} {a : ToomRoleLayout k} {i : Fin (toomPointCount k)}
+    {p : ToomPhysicalPorts k} {z : ToomRoleStack k} {s : ToomBaseSixParentBoard k} {c : FlatRoutedChildTrace k}
+    (C : FlatRoutedChildReceipt hk bank marks a i p z s c) (E : ToomAmbientIssuedPort b issued c.out)
+    (Wide : toomRecursiveCutoff k < (flatRoutedChildSource a i p).length)
+    (Right : (flatRoutedChildHold bank a i p z).right.past=[])
+    (Fit : (flatRoutedChildHold bank a i p z).right.rest.length≤(flatRoutedChildSource a i p).length)
+    (Blank : (flatRoutedChildHold bank a i p z).product=⟨[],[]⟩) :
+    let h := flatRoutedChildHold bank a i p z
+    let x := flatRoutedChildSource a i p
+    let y := h.right.rest
+    ∃ w ready atZero board,
+      ToomFullAmbientActivation hk H b h (()::marks) x y w ready atZero board ∧
+      ready.layout=toomChildRoleLayout a i ∧
+      ChargedSegment (toomFullAmbientTick hk H b) issued atZero []
+        (((toomAmbientChildWindowBudget k w x.length y.length+toomAmbientFirstLimbBudget k w)+
+          toomAmbientBilateralBudget k w x.length y.length)+3) ∧
+      ChargedSegment (toomFlatTick hk) ⟨flatCutoffHeir hk h ⟨[],x⟩ false,()::marks⟩
+        (flatBasePrefixChooseRef bank (()::marks) ready.layout (toomAmbientChildPortsFor ready.layout h x y w)
+          h.stack (flatBasePrefixCount k 0 (Nat.zero_le _))) []
+        (toomFullAmbientRoutedActivationRefBudget k w x.length y.length) ∧
+      (∀ j, (∀ i, j≠b.wire i) → atZero.bank j=issued.bank j) := by
+  intro h x y
+  have Cut : c.out.phase=.issued false := C.cutoffPhase.trans
+    (congrArg FlatCutoffBitPhase.issued (decide_eq_false (Nat.not_le_of_lt Wide)))
+  obtain ⟨w,site,W,Ref⟩ := mountedToomAmbientRoutedNonleafWindowAndRef hk C E Cut Right
+  obtain ⟨first,L⟩ := mountedToomAmbientChildFirstLimbSitesFor hk W (Fit.trans W.lo)
+  have Y : h.right=⟨[],y⟩ := toomAmbientRewoundWord h.right Right
+  obtain ⟨ready,t,B,_,_⟩ := mountedToomAmbientChildBilateralFor hk H W L Y
+  obtain ⟨atZero,board,A⟩ := mountedToomFullAmbientActivation hk H h (()::marks) W.frame L B Blank Wide W.hi
+  have FirstLayout : first.layout=h.layout := L.layout.trans (W.layout.trans C.layout)
+  have Layout : ready.layout=h.layout :=
+    (congrArg FlatOperandBitState.layout B.board).trans (B.loop.layout.trans FirstLayout)
+  have Front : ChargedSegment (toomAmbientRootTick hk b) issued first []
+      (toomAmbientChildWindowBudget k w x.length y.length+toomAmbientFirstLimbBudget k w) := by
+    simpa only [List.nil_append] using W.physical.join L.physical
+  have Both := B.loop.refRun
+  rw [FirstLayout,List.length_replicate] at Both
+  have Gate := flatNodeChooserReference hk h (()::marks) (List.replicate w false) x y
+    (flatFreshNestedExtent x y) h.layout
+  refine ⟨w,ready,atZero,board,A,Layout,?_,?_,fun j N =>
+    (A.other j N).trans ((B.other j N).trans ((L.other j N).trans (W.other j N)))⟩
+  · simpa only [List.nil_append] using ((toomFullAmbientFrontPhysical hk H Front).join B.fullPhysical).join A.gates
+  · rw [Layout]
+    have End : flatRoutedChildChooseRef h.bank.1 (()::marks) h.layout (flatOperandFirstPoint hk)
+        (flatNodeReadyPorts h.layout h (List.replicate w false) x y (flatFreshNestedExtent x y)) h.stack =
+        flatBasePrefixChooseRef bank (()::marks) h.layout (toomAmbientChildPortsFor h.layout h x y w)
+          h.stack (flatBasePrefixCount k 0 (Nat.zero_le _)) := rfl
+    rw [← End]
+    simpa only [List.nil_append,toomFullAmbientRoutedActivationRefBudget] using (Ref.join Both).join Gate
+
 /-- An actually issued nonleaf enters the same activation invariant
 on the common router. This is the recursive entry, not a supplied
 executor or proof that the child has returned. -/
@@ -4035,17 +4135,9 @@ theorem mountedToomFullAmbientRoutedActivation {B : Type} {k : Nat} {Lane : Type
         (((toomAmbientChildWindowBudget k w x.length y.length+toomAmbientFirstLimbBudget k w)+
           toomAmbientBilateralBudget k w x.length y.length)+3) ∧
       (∀ j, (∀ i, j≠b.wire i) → atZero.bank j=issued.bank j) := by
-  intro h x y
-  have Cut : c.out.phase=.issued false := C.cutoffPhase.trans
-    (congrArg FlatCutoffBitPhase.issued (decide_eq_false (Nat.not_le_of_lt Wide)))
-  obtain ⟨w,site,first,ready,t,W,L,B,Front,_,_,_,_,K⟩ :=
-    mountedToomAmbientRoutedNonleafBilateral hk H C E Cut Right Fit
-  obtain ⟨atZero,board,A⟩ := mountedToomFullAmbientActivation hk H h (()::marks) W.frame L B Blank Wide W.hi
-  have Layout := (congrArg FlatOperandBitState.layout B.board).trans
-    (B.loop.layout.trans (L.layout.trans (W.layout.trans C.layout)))
-  exact ⟨w,ready,atZero,board,A,Layout,
-    by simpa only [List.nil_append] using ((toomFullAmbientFrontPhysical hk H Front).join B.fullPhysical).join A.gates,
-    fun j N => (A.other j N).trans (K j N)⟩
+  obtain ⟨w,ready,atZero,board,A,L,P,_,K⟩ :=
+    mountedToomFullAmbientRoutedActivationWithReference hk H C E Wide Right Fit Blank
+  exact ⟨w,ready,atZero,board,A,L,P,K⟩
 
 /-- Exact cap of the measured arithmetic/reclaim prefix plus the
 actual saved-caller probe, tag read, and restore. The admission from
