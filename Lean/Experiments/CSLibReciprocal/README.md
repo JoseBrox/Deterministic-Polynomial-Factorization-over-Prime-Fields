@@ -597,6 +597,17 @@ This is the physical comparison only. In particular it does not install
 or normalize a polynomial divisor, certify a monic leading coefficient,
 or execute a division/cancellation cycle.
 
+### Raw monic divisor to comparison on the same board
+
+When the native divisor is already mounted in raw coefficient form
+with literal final coefficient one, the machine frames it, rewinds the
+new packed row, and compares it with the parked canonical dividend.
+The framer uses the existing ruler. Both routing moves are paid, and
+the comparator returns at the original first cells with its degree tag.
+Its bound adds the existing framing and rewind clocks to the physical
+comparison clock. No divisor normalization, new bit-width pass, or
+polynomial cancellation is asserted here.
+
 ## Independent check
 
 Use an isolated checkout of

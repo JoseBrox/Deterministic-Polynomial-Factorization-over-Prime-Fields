@@ -3349,4 +3349,255 @@ theorem mountedDenseMACCompare {p N : Nat} [Fact p.Prime]
       rw [←ports.exactSelect j i E]
       exact B.trans C.symm
 
+/-- The selected output pair of a literal coefficient framer. -/
+def macFramerOutput {N : Nat} (frame : ResidentTapeLanes 6 N) : ResidentTapeLanes 2 N where
+  address i := frame.address (seedPort 2 (finTwoEquiv i))
+  select j := (frame.select j).bind macTailFramePick
+  selected i := by
+    rw [frame.selected]
+    exact (macTailFrameSelected (finTwoEquiv i)).trans (congrArg some (finTwoEquiv.symm_apply_apply i))
+  exactSelect j i H := by
+    cases E : frame.select j with
+    | none => rw [E] at H; cases H
+    | some a =>
+      rw [E] at H
+      exact (congrArg frame.address (macTailFrameExact a i H).symm).trans (frame.exactSelect j a E)
+
+abbrev DenseMACMonicComparePhase :=
+  Sum FramingPhase (Sum MACTailPhase DenseMACComparePhase)
+
+private def macMonicProbe {N : Nat} (frame : ResidentTapeLanes 6 N)
+    (h : Fin N → Bool) (j : Fin N) : Bool × Option Dir :=
+  (h j,if ((macFramerOutput frame).select j).isSome then some .left else none)
+
+/-- The same board frames the native divisor, rewinds the resulting
+nonzero packed word, and compares it to the parked packed dividend.
+The two routing rows make no new board or modulus tape. -/
+def denseMACMonicCompare {N : Nat} (frame : ResidentTapeLanes 6 N)
+    (compare : ResidentTapeLanes 4 N) : FixedBitMultitape DenseMACMonicComparePhase N where
+  controlFinite := by
+    let : Finite FramingPhase := denseMACFrame.controlFinite
+    let : Finite MACTailPhase := denseMACTail.controlFinite
+    infer_instance
+  transition p h :=
+    match p with
+    | .inl a => match (residentTapeMachine frame denseMACFrame).transition a h with
+      | some (b,row) => some (.inl b,row)
+      | none => match a with
+        | .outputBack => some (.inr (.inl .tail),macMonicProbe frame h)
+        | _ => none
+    | .inr (.inl a) => match (residentTapeMachine (macFramerOutput frame) denseMACTail).transition a h with
+      | some (b,row) => some (.inr (.inl b),row)
+      | none => match a with
+        | .done => some (.inr (.inr .scan),fun j => (h j,none))
+        | _ => none
+    | .inr (.inr a) => ((residentTapeMachine compare denseMACCompare).transition a h).map
+      (fun z => (.inr (.inr z.1),z.2))
+
+private theorem macMonicEmbedStep {Q R : Type} {N : Nat}
+    (A : FixedBitMultitape Q N) (M : FixedBitMultitape R N) (tag : Q → R)
+    (F : ∀ a h b row, A.transition a h=some (b,row) →
+      M.transition (tag a) h=some (tag b,row))
+    (s t : FixedBitMultitape.Config Q N) (H : A.step s=some t) :
+    M.advance (tag s.1,s.2)=(tag t.1,t.2) := by
+  rcases s with ⟨q,b⟩
+  cases E : A.transition q (fun i => (b i).head) with
+  | none => simp only [FixedBitMultitape.step,E,Option.map_none,reduceCtorEq] at H
+  | some z =>
+    rcases z with ⟨q',row⟩
+    simp only [FixedBitMultitape.step,E,Option.map_some,Option.some.injEq] at H
+    rw [←H]
+    simp only [FixedBitMultitape.advance,FixedBitMultitape.step,F _ _ _ _ E,Option.map_some,Option.getD_some]
+
+private theorem macMonicCompareRuns {N : Nat} (frame : ResidentTapeLanes 6 N)
+    (compare : ResidentTapeLanes 4 N) (i : Nat)
+    (s : FixedBitMultitape.Config DenseMACComparePhase N) :
+    let M := denseMACMonicCompare frame compare
+    let z := (residentTapeMachine compare denseMACCompare).run i s
+    M.run i (.inr (.inr s.1),s.2)=(.inr (.inr z.1),z.2) := by
+  let A := residentTapeMachine compare denseMACCompare
+  let M := denseMACMonicCompare frame compare
+  have E (u : FixedBitMultitape.Config DenseMACComparePhase N) :
+      M.advance (.inr (.inr u.1),u.2)=(.inr (.inr (A.advance u).1),(A.advance u).2) := by
+    rcases u with ⟨p,b⟩
+    cases H : A.transition p (fun j => (b j).head) with
+    | none =>
+      have HM : M.transition (.inr (.inr p)) (fun j => (b j).head)=none := by
+        change (A.transition p _).map _=none
+        rw [H]; rfl
+      simp only [FixedBitMultitape.advance,FixedBitMultitape.step,H,HM,Option.map_none,Option.getD_none]
+    | some z =>
+      have HM : M.transition (.inr (.inr p)) (fun j => (b j).head)=some (.inr (.inr z.1),z.2) := by
+        change (A.transition p _).map _=_
+        rw [H]; rfl
+      simp only [FixedBitMultitape.advance,FixedBitMultitape.step,H,HM,Option.map_some,Option.getD_some]
+  induction i generalizing s with
+  | zero => rfl
+  | succ i IH =>
+    dsimp only
+    rw [FixedBitMultitape.run,E,IH]
+    rfl
+
+/-- Actual resident framing, one paid predecessor probe, tail rewind
+without erasing any record, and then the simultaneous comparison. The
+raw divisor has its literal last coefficient 1 at entry. Neither the
+dividend bank nor the ruler is reconstructed by this controller. -/
+theorem mountedDenseMACMonicCompare {p N : Nat} [Fact p.Prime]
+    (frame : ResidentTapeLanes 6 N) (compare : ResidentTapeLanes 4 N)
+    (bank : Fin N → Tape Bool) (x pre : List (ZMod p)) (r : List Bool)
+    (hx : PublicFactorInputCodec.CanonicalDense x)
+    (width : r.length=PublicFactorInputCodec.rawWidth p)
+    (On : residentTapeView frame (FramingPhase.start,bank)=
+      (.start,frameBank ⟨[],PublicFactorInputCodec.rawCoefficients (pre++[1])⟩ ⟨[],r⟩ false ⟨[],[]⟩))
+    (AtX : ∀ v, bank (compare.address (macComparePort false v)) =
+      macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients x⟩ v)
+    (ParkX : ∀ v, frame.select (compare.address (macComparePort false v))=none)
+    (SameY : ∀ v, compare.address (macComparePort true v)=frame.address (seedPort 2 v)) :
+    let n := PublicFactorInputCodec.rawWidth p
+    let y := pre++[1]
+    let k := (n+2)*min x.length y.length
+    let M := denseMACMonicCompare frame compare
+    ∃ (j : Nat) (out : FixedBitMultitape.Config DenseMACMonicComparePhase N),
+      j ≤ ((2*n+4)*y.length+2) + (PublicRemainderDecision.tailCost (n+1) ((n+2)*pre.length) 0+1)
+        + ((k+1)+(k+1)) ∧
+      M.run j (.inl .start,bank)=out ∧ M.step out=none ∧
+      out.1 = .inr (.inr (.done (decide
+        ((PublicFactorOutputCodec.ofDense x).natDegree < (PublicFactorOutputCodec.ofDense y).natDegree)))) ∧
+      (∀ v, out.2 (compare.address (macComparePort false v)) = bank (compare.address (macComparePort false v))) ∧
+      ∀ v, out.2 (compare.address (macComparePort true v)) =
+        macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients y⟩ v := by
+  let n := PublicFactorInputCodec.rawWidth p
+  let y : List (ZMod p) := pre++[1]
+  let ws := y.map PublicFactorInputCodec.rawWord
+  let M := denseMACMonicCompare frame compare
+  let A := residentTapeMachine frame denseMACFrame
+  let dy := macFramerOutput frame
+  let B := residentTapeMachine dy denseMACTail
+  have hw (a : ZMod p) : (PublicFactorInputCodec.rawWord a).length=n :=
+    canonicalBits_length _ _
+  have Each : ∀ bits ∈ ws, bits.length=n := by
+    intro bits mem
+    obtain ⟨a,_,rfl⟩ := List.mem_map.mp mem
+    exact hw a
+  have npos : 0<n := Nat.clog_pos (by decide) (Fact.out : p.Prime).one_lt
+  have WF : framedWords ws = PublicFactorInputCodec.paddedCoefficients y := rfl
+  have wl : ws.length=y.length := List.length_map _
+  let steps := (2*n+4)*ws.length+1
+  let a := A.run steps (.start,bank)
+  obtain ⟨ha,hview,hpark⟩ := mountedDenseMACFrameTail frame bank n ws r width npos Each On
+  change a.1=.outputBack at ha
+  have stopA : A.step a=none := by
+    simp only [A,FixedBitMultitape.step,residentTapeMachine,ha,denseMACFrame]
+    rfl
+  let probed (j : Fin N) := if (dy.select j).isSome then (a.2 j).move .left else a.2 j
+  have RouteA : M.advance (.inl a.1,a.2)=(.inr (.inl .tail),probed) := by
+    simp only [M,FixedBitMultitape.advance,FixedBitMultitape.step,denseMACMonicCompare,ha]
+    refine Prod.ext rfl (funext fun j => ?_)
+    change macApply (a.2 j) (macMonicProbe frame (fun i => (a.2 i).head) j)=probed j
+    by_cases E : (dy.select j).isSome
+    · have h : ((macFramerOutput frame).select j).isSome = true := E
+      rw [show macMonicProbe frame (fun i => (a.2 i).head) j = ((a.2 j).head,some .left) by
+        simp [macMonicProbe,h]]
+      rw [show probed j=(a.2 j).move .left by simp [probed,E]]
+      exact congrArg (fun t : Tape Bool => t.move .left) (Tape.write_self _)
+    · have h : ¬((macFramerOutput frame).select j).isSome = true := E
+      rw [show macMonicProbe frame (fun i => (a.2 i).head) j = ((a.2 j).head,none) by
+        simp [macMonicProbe,h]]
+      rw [show probed j=a.2 j by simp [probed,E]]
+      exact Tape.write_self _
+  obtain ⟨i,hi,runA⟩ := foldRouteRun A M Sum.inl
+    (macMonicEmbedStep A M Sum.inl (by intro a h b row H; simp [M,denseMACMonicCompare,A] at H ⊢; rw [H]))
+    (.start,bank) steps a rfl stopA _ RouteA
+  let before := pre.map PublicFactorInputCodec.rawWord
+  let top := PublicFactorInputCodec.rawWord (1 : ZMod p)
+  have packs : PublicFactorInputCodec.paddedCoefficients y =
+      framedWords before++packet (top++[false]) := by
+    simp [y,PublicFactorInputCodec.paddedCoefficients,framedWords,before,top]
+  have nz : top.any id=true := by
+    have H := (mac_origin FactorizationAlgebra.PublicRemainderDecision
+      PrimeFieldTapeLedger.ReducedAddTape.PublicRemainderDecision.bits_nz) (1 : ZMod p) one_ne_zero
+    change (canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) (1 : ZMod p).val).any id=true at H
+    rw [←PublicNonmonicPowerIngress.padded_word (1 : ZMod p)] at H
+    simpa [top] using H
+  have Top : ∀ v, probed (dy.address (finTwoEquiv.symm v)) =
+      (macPackedTape ⟨((framedWords before++packet (top++[false]))++
+        PublicHigherDerivativeTrim.zeroSuffix (n+1) 0).reverse,[]⟩ v).move .left := by
+    intro v
+    unfold probed
+    rw [dy.selected]
+    simp only [Option.isSome_some,ite_true,PublicHigherDerivativeTrim.zeroSuffix,List.append_nil,←packs]
+    have H := congrFun (congrArg Prod.snd hview) (seedPort 2 v)
+    change a.2 (frame.address (seedPort 2 v))=frameBank _ _ _ _ (seedPort 2 v) at H
+    have H₁ : frameBank ⟨ws.flatten.reverse,[]⟩ ⟨[],r⟩ false ⟨(framedWords ws).reverse,[]⟩ (seedPort 2 v) =
+        macPackedTape ⟨(framedWords ws).reverse,[]⟩ v := by
+      simpa using frameBankAt ⟨ws.flatten.reverse,[]⟩ ⟨[],r⟩ false ⟨(framedWords ws).reverse,[]⟩ 2 v
+    have L : dy.address (finTwoEquiv.symm v)=frame.address (seedPort 2 v) := by
+      simp only [dy,macFramerOutput,Equiv.apply_symm_apply]
+    rw [L,← WF]
+    exact congrArg (fun t : Tape Bool => t.move .left) (H.trans H₁)
+  have beforeWidths : ∀ bits ∈ before, bits.length=n := by
+    intro bits mem
+    obtain ⟨a,_,rfl⟩ := List.mem_map.mp mem
+    exact hw a
+  let ts := PublicRemainderDecision.tailCost (n+1) ((n+2)*before.length) 0
+  let b := B.run ts (.tail,probed)
+  obtain ⟨hb,hback,hhold⟩ := mountedDenseMACTailKeep dy probed n 0 before top beforeWidths
+    (hw 1) nz Top
+  change b.1=.done at hb
+  have stopB : B.step b=none := by
+    simp only [B,FixedBitMultitape.step,residentTapeMachine,hb,denseMACTail]
+    rfl
+  have RouteB : M.advance (.inr (.inl b.1),b.2)=(.inr (.inr .scan),b.2) := by
+    simp only [M,FixedBitMultitape.advance,FixedBitMultitape.step,denseMACMonicCompare,hb]
+    exact Prod.ext rfl (funext fun j => Tape.write_self _)
+  obtain ⟨j,hj,runB⟩ := foldRouteRun B M (fun a => .inr (.inl a))
+    (macMonicEmbedStep B M (fun a => .inr (.inl a)) (by
+      intro a h b row H; simp [M,denseMACMonicCompare,B,dy] at H ⊢; rw [H]))
+    (.tail,probed) ts b rfl stopB _ RouteB
+  have input (side lane : Bool) : b.2 (compare.address (macComparePort side lane))=
+      macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients (if side then y else x)⟩ lane := by
+    cases side
+    · let u := compare.address (macComparePort false lane)
+      have hd : dy.select u=none := by simp [dy,macFramerOutput,u,ParkX lane]
+      have hB := hhold u hd
+      change b.2 u = probed u at hB
+      exact hB.trans ((by simp [probed,hd] : probed u = a.2 u).trans
+        ((hpark u (ParkX lane)).trans (AtX lane)))
+    · have hY := hback lane
+      have L : dy.address (finTwoEquiv.symm lane)=compare.address (macComparePort true lane) := by
+        rw [SameY]
+        simp only [dy,macFramerOutput,Equiv.apply_symm_apply]
+      rw [L,← packs] at hY
+      exact hY
+  let k := (n+2)*min x.length y.length
+  let P := residentTapeMachine compare denseMACCompare
+  let c := P.run ((k+1)+(k+1)) (.scan,b.2)
+  have hy := PublicHigherDerivativeTrim.canonical_kept pre (1 : ZMod p) one_ne_zero
+  obtain ⟨tag,hStop,hKeep⟩ := mountedDenseMACCompare compare b.2 x y hx hy input
+  have hRun := macMonicCompareRuns frame compare ((k+1)+(k+1)) (.scan,b.2)
+  have hDone : M.step (.inr (.inr c.1),c.2)=none := by
+    cases H : P.transition c.1 (fun i => (c.2 i).head) with
+    | none =>
+      have HM : M.transition (.inr (.inr c.1)) (fun i => (c.2 i).head)=none := by
+        change (P.transition c.1 _).map _=none
+        rw [H]; rfl
+      simp only [FixedBitMultitape.step,HM,Option.map_none]
+    | some z =>
+      change P.step c=none at hStop
+      simp only [FixedBitMultitape.step,H,Option.map_some,reduceCtorEq] at hStop
+  refine ⟨i+j+((k+1)+(k+1)),(.inr (.inr c.1),c.2),?_,?_,hDone,congrArg (fun t => (Sum.inr (Sum.inr t) : DenseMACMonicComparePhase)) tag,?_,?_⟩
+  · have L : before.length=pre.length := List.length_map _
+    have I : i ≤ (2*n+4)*y.length+2 := by simpa only [steps,wl] using hi
+    have J : j ≤ PublicRemainderDecision.tailCost (n+1) ((n+2)*pre.length) 0+1 := by
+      simpa only [ts,L] using hj
+    exact Nat.add_le_add_right (Nat.add_le_add I J) _
+  · have AB := (FixedBitMultitape.run_add M i j (.inl .start,bank)).trans
+      ((congrArg (M.run j) runA).trans runB)
+    exact (FixedBitMultitape.run_add M (i+j) ((k+1)+(k+1)) (.inl .start,bank)).trans
+      ((congrArg (M.run ((k+1)+(k+1))) AB).trans hRun)
+  · intro v
+    exact (hKeep _).trans ((input false v).trans (AtX v).symm)
+  · intro v
+    exact (hKeep _).trans (input true v)
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter
