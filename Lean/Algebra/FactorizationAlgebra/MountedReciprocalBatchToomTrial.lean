@@ -828,7 +828,7 @@ theorem ReciprocalBatchToomCorrectionReceipt.physicalPower
 /-- Actions for a pair of existing synchronized occupied/data bit
 tracks. Keeping a bit while moving is a write of the scanned bit. -/
 inductive ReciprocalHighHeadAction where
-  | stay | keep (move : ContinuationBitMove) | append (digit : Bool) | erase
+  | stay | keep (move : ContinuationBitMove) | append (digit : Bool) | erase | eraseLeft
 
 /-- A single bit-track instruction, using only the two scanned bits
 of this pair. No instruction reads a tail as part of the decision. -/
@@ -839,6 +839,7 @@ def reciprocalHighHeadInstruction (a : ReciprocalHighHeadAction) (read : Bool �
   | .keep d => some (read lane,d)
   | .append q => some (wordBitCode q lane,.right)
   | .erase => some (false,.stay)
+  | .eraseLeft => some (false,.left)
 
 def reciprocalHighHeadApply (a : ReciprocalHighHeadAction) (p : BaseBitPair) : BaseBitPair :=
   fun i => match reciprocalHighHeadInstruction a (fun j => (p j).current) i with
@@ -1280,5 +1281,196 @@ theorem reciprocalBatchToomCorrectionHeadExecute_eq {k : Nat} {Lane : Type} [Dec
     execute (reciprocalBatchToomCorrectionHeadTick hk H w) n s=
       execute (reciprocalBatchToomCorrectionTick hk H w) n s := by
   rw [funext (reciprocalBatchToomCorrectionHeadTick_eq hk H w)]
+
+/-- The shared single-pair wipe or rewind table. Only the occupied
+bit selects the row; the original scanned digit is retained on
+moves except in the actual erase-left instruction. -/
+def correctionWipeHeadPlan (occ : Bool) : FlatBaseWipeLanePhase → FlatBaseWipeLanePhase × ReciprocalHighHeadAction
+  | .gather => if occ then (.gather,.keep .right) else (.erase,.keep .left)
+  | .erase => if occ then (.erase,.eraseLeft) else (.ready,.keep .right)
+  | .rewindStart => (.rewind,.keep .left)
+  | .rewind => if occ then (.rewind,.keep .left) else (.ready,.keep .right)
+  | .ready => (.ready,.stay)
+
+def correctionWipeHeadTick (s : FlatBaseWipeLane) : FlatBaseWipeLane × List Bool :=
+  let g := correctionWipeHeadPlan (s.pair false).current s.phase
+  (⟨g.1,reciprocalHighHeadApply g.2 s.pair⟩,[])
+
+theorem correctionWipeHeadTick_eq (s : FlatBaseWipeLane) : correctionWipeHeadTick s=flatBaseWipeLaneTick s := by
+  rcases s with ⟨p,b⟩
+  cases p <;> cases O : (b false).current <;> simp [correctionWipeHeadTick,correctionWipeHeadPlan,flatBaseWipeLaneTick,O]
+  rfl
+
+private def correctionOffsetAction : FlatOperandBitMove → ReciprocalHighHeadAction
+  | .keep => .stay
+  | .left => .keep .left
+  | .right => .keep .right
+  | .write b => .append b
+
+/-- Use the existing six-state three-pair copy/rewind dispatcher.
+Only the action vocabulary is shared with the arithmetic and
+wipe branches; this is not a second copy algorithm. -/
+def correctionOffsetHeadPlan (p : FlatOperandBitPhase) (read : Fin 3 → Bool → Bool) :
+    FlatOperandBitPhase × (Fin 3 → ReciprocalHighHeadAction) :=
+  let g := flatOperandBitControl p (fun i => read i false) (read 0 true)
+  (g.phase,fun i => correctionOffsetAction (g.moves i))
+
+private def correctionOffsetHeadStep (p : FlatOperandBitPhase) (bank : Fin 3 → BaseBitPair) :
+    FlatOperandBitPhase × (Fin 3 → BaseBitPair) :=
+  let g := correctionOffsetHeadPlan p (fun i j => (bank i j).current)
+  (g.1,fun i => reciprocalHighHeadApply (g.2 i) (bank i))
+
+private theorem correctionOffsetHeadStep_eq (p : FlatOperandBitPhase) (bank : Fin 3 → BaseBitPair) :
+    correctionOffsetHeadStep p bank=flatOperandPortStep p bank := by
+  refine Prod.ext rfl (funext fun i => ?_)
+  dsimp only [correctionOffsetHeadStep,correctionOffsetHeadPlan,flatOperandPortStep]
+  generalize (flatOperandBitControl p (fun j => (bank j false).current) (bank 0 true).current).moves i=m
+  cases m <;> rfl
+
+def correctionOffsetHeadTick {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (b : Fin 3 ↪ Lane) (s : FlatAttachedRadixState k Lane) : FlatAttachedRadixState k Lane × List Bool :=
+  let v := correctionOffsetHeadStep s.phase (fun i => s.bank (b i))
+  let bank := fun j => if j=b 0 then v.2 0 else if j=b 1 then v.2 1 else if j=b 2 then v.2 2 else s.bank j
+  (⟨v.1,bank,s.stack,s.depth⟩,[])
+
+theorem correctionOffsetHeadTick_eq {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (b : Fin 3 ↪ Lane) (s : FlatAttachedRadixState k Lane) :
+    correctionOffsetHeadTick b s=flatAttachedRadixTick b s := by
+  simp only [correctionOffsetHeadTick,correctionOffsetHeadStep_eq]
+  rfl
+
+private def correctionHeadRewire {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (j : Lane) (s : FlatAttachedRadixState k Lane) (v : BaseBitPair) : FlatAttachedRadixState k Lane :=
+  {s with bank:=fun i => if i=j then v else s.bank i}
+
+private def correctionHeadClearRewire {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (j : Lane) (s : BatchCorrectionBoard k Lane) (v : BaseBitPair) : BatchCorrectionBoard k Lane :=
+  {s with bank:=fun i => if i=j then v else s.bank i}
+
+/-- Full finite-control correction loop on fixed wiring. Count
+choosing uses the physical occupied/data pair. Both offset copies
+use the original common copy plan; local arithmetic, clearing and
+the real paid adoption gates retain their original instruction clock. -/
+def batchCorrectionLoopHeadTick {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (b : BatchCorrectionWires Lane) (count : Lane) :
+    BatchCorrectionLoopState k Lane → BatchCorrectionLoopState k Lane × List Bool
+  | .rewindCount .ready s => (.choose s,[])
+  | .rewindCount p s =>
+    let t := correctionWipeHeadTick ⟨p,s.bank count⟩
+    (.rewindCount t.1.phase (correctionHeadRewire count s t.1.pair),t.2)
+  | .choose s =>
+    if (s.bank count false).current then
+      if (s.bank count true).current then
+        (.slot (.copy false (correctionHeadRewire count s (reciprocalHighHeadApply (.keep .right) (s.bank count)))),[])
+      else (.bad s,[])
+    else (.done s,[])
+  | .slot (.copy v s) =>
+    match s.phase with
+    | .site =>
+      (if v then .slot (.work (batchCorrectionAdmit s)) else .slot (.copy true {s with phase:=.copy}),[])
+    | _ =>
+      let t := correctionOffsetHeadTick (if v then batchCorrectionTrialWire b else batchCorrectionRawWire b) s
+      (.slot (.copy v t.1),t.2)
+  | .slot (.work s) =>
+    match s.phase with
+    | .main .ready => (.clear (.start s),[])
+    | _ =>
+      let t := reciprocalCorrectionHeadMountedTick b s
+      (.slot (.work t.1),t.2)
+  | .clear (.start s) =>
+    match s.phase with
+    | .main .ready => (.clear (.erase .gather s),[])
+    | _ => (.clear (.start s),[])
+  | .clear (.erase .ready s) => (.choose (batchCorrectionLoopAgain s),[])
+  | .clear (.erase p s) =>
+    let t := correctionWipeHeadTick ⟨p,s.bank (b 6)⟩
+    (.clear (.erase t.1.phase (correctionHeadClearRewire (b 6) s t.1.pair)),t.2)
+  | s => (s,[])
+
+/-- Correspondence for every actual loop tick, including malformed
+occupied-false count, stop-on-blank, both copies and scratch clear. -/
+theorem batchCorrectionLoopHeadTick_eq {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (b : BatchCorrectionWires Lane) (count : Lane) (s : BatchCorrectionLoopState k Lane) :
+    batchCorrectionLoopHeadTick b count s=batchCorrectionLoopTick b count s := by
+  cases s with
+  | rewindCount p s =>
+    cases p <;> simp only [batchCorrectionLoopHeadTick,correctionWipeHeadTick_eq] <;> rfl
+  | choose | done | bad => rfl
+  | slot s =>
+    cases s with
+    | copy v s =>
+      rcases s with ⟨p,bank,stack,depth⟩
+      cases p <;> cases v <;> simp only [batchCorrectionLoopHeadTick,correctionOffsetHeadTick_eq] <;> rfl
+    | work s =>
+      rcases s with ⟨p,bank,stack,depth⟩
+      cases p with
+      | main p =>
+        cases p <;> simp only [batchCorrectionLoopHeadTick,reciprocalCorrectionHeadMountedTick_eq] <;> rfl
+      | checkBack | checkErase =>
+        simp only [batchCorrectionLoopHeadTick,reciprocalCorrectionHeadMountedTick_eq]
+        rfl
+  | clear s =>
+    cases s with
+    | start s =>
+      rcases s with ⟨p,bank,stack,depth⟩
+      cases p with
+      | main p => cases p <;> rfl
+      | checkBack | checkErase => rfl
+    | erase p s =>
+      cases p <;> simp only [batchCorrectionLoopHeadTick,correctionWipeHeadTick_eq] <;> rfl
+
+/-- The untouched deposited output word rewinds once using the
+same five-state table as count and scratch. This is the entire
+correction/egress branch, not either multiplier. -/
+def batchCorrectionEgressHeadTick {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (b : BatchCorrectionWires Lane) (count : Lane) :
+    BatchCorrectionEgressState k Lane → BatchCorrectionEgressState k Lane × List Bool
+  | .loop (.done s) => (.rewind .rewindStart s,[])
+  | .loop s =>
+    let v := batchCorrectionLoopHeadTick b count s
+    (.loop v.1,v.2)
+  | .rewind .ready s => (.ready s,[])
+  | .rewind p s =>
+    let t := correctionWipeHeadTick ⟨p,s.bank (b 9)⟩
+    (.rewind t.1.phase (correctionHeadRewire (b 9) s t.1.pair),t.2)
+  | s@(.ready _) => (s,[])
+
+theorem batchCorrectionEgressHeadTick_eq {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (b : BatchCorrectionWires Lane) (count : Lane) (s : BatchCorrectionEgressState k Lane) :
+    batchCorrectionEgressHeadTick b count s=batchCorrectionEgressTick b count s := by
+  cases s with
+  | ready => rfl
+  | rewind p s =>
+    cases p <;> simp only [batchCorrectionEgressHeadTick,correctionWipeHeadTick_eq] <;> rfl
+  | loop s =>
+    cases s <;> simp only [batchCorrectionEgressHeadTick,batchCorrectionLoopHeadTick_eq] <;> rfl
+
+/-- Install the verified head tables for the complete correction
+branch of the actual batch controller. All product-side routing
+is retained, not identified with a complete finite tape machine. -/
+def reciprocalBatchToomEgressHeadTick {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (hk : 0<k) (H : 1<k) {b : Fin 3 ↪ Lane} {count : Lane} {a₁ a₂ : ToomRoleLayout k}
+    (w : ReciprocalBatchToomCorrectionWires b count a₁ a₂) (s : ReciprocalBatchToomCorrectionState k Lane) :
+    ReciprocalBatchToomCorrectionState k Lane × List Bool :=
+  match s with
+  | .correction u =>
+    let v := batchCorrectionEgressHeadTick w.corr count u
+    (.correction v.1,v.2)
+  | _ => reciprocalBatchToomCorrectionTick hk H w s
+
+theorem reciprocalBatchToomEgressHeadTick_eq {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (hk : 0<k) (H : 1<k) {b : Fin 3 ↪ Lane} {count : Lane} {a₁ a₂ : ToomRoleLayout k}
+    (w : ReciprocalBatchToomCorrectionWires b count a₁ a₂) (s : ReciprocalBatchToomCorrectionState k Lane) :
+    reciprocalBatchToomEgressHeadTick hk H w s=reciprocalBatchToomCorrectionTick hk H w s := by
+  cases s with
+  | products _ => rfl
+  | correction a => simp only [reciprocalBatchToomEgressHeadTick,batchCorrectionEgressHeadTick_eq,reciprocalBatchToomCorrectionTick]
+
+theorem reciprocalBatchToomEgressHeadExecute_eq {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (hk : 0<k) (H : 1<k) {b : Fin 3 ↪ Lane} {count : Lane} {a₁ a₂ : ToomRoleLayout k}
+    (w : ReciprocalBatchToomCorrectionWires b count a₁ a₂) (n : Nat) (s : ReciprocalBatchToomCorrectionState k Lane) :
+    execute (reciprocalBatchToomEgressHeadTick hk H w) n s=
+      execute (reciprocalBatchToomCorrectionTick hk H w) n s := by
+  rw [funext (reciprocalBatchToomEgressHeadTick_eq hk H w)]
 
 end PrimeFieldTapeLedger.ReducedAddTape

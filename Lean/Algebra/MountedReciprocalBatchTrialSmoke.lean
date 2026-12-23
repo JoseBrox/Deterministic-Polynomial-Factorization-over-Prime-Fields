@@ -678,4 +678,51 @@ theorem actual_f7_mounted_toom_correction_head_trace :
   obtain ⟨n,out,N,E,V,R⟩ := actual_f7_mounted_toom_correction_power
   exact ⟨n,out,N,(reciprocalBatchToomCorrectionHeadExecute_eq hk H correctionToomWires n _).trans E,V,R⟩
 
+private def correctionShortCopy : FlatAttachedRadixState 2 (Fin 5) :=
+  let v := headFixtureStart [true]
+  ⟨.copy,fun j => if j=headFixturePorts 0 then wordBitMount ⟨[true],[false]⟩ else v.bank j,v.stack,v.depth⟩
+
+/-- An actual nonorigin offset copy: one occupied zero and one
+physical blank make two occupied zeros in the destination. Only
+the occupied source moves, and the original count/carriers stay. -/
+theorem actual_correction_offset_head_short :
+    ∃ out : FlatAttachedRadixState 2 (Fin 5),
+      execute (correctionOffsetHeadTick headFixturePorts) 9 correctionShortCopy=(out,[]) ∧
+      out.phase=.windowReady ∧ WordBitView (out.bank (headFixturePorts 0)) ⟨[false,true],[]⟩ ∧
+      WordBitView (out.bank (headFixturePorts 2)) ⟨[],[false,false]⟩ ∧
+      out.bank 3=correctionShortCopy.bank 3 ∧ out.stack=correctionShortCopy.stack ∧ out.depth=correctionShortCopy.depth := by
+  obtain ⟨out,F⟩ := flatAttachedRadixExecuteAt headFixturePorts correctionShortCopy [false,false] [false] [true]
+    rfl (wordBitMount_view _) (wordBitMount_view _) (wordBitMount_view _)
+  have E : execute (correctionOffsetHeadTick headFixturePorts) 9 correctionShortCopy=(out,[]) := by
+    rw [funext (correctionOffsetHeadTick_eq headFixturePorts)]
+    exact F.physical
+  exact ⟨out,E,F.phase,F.product,F.window,F.other 3 (by intro i; fin_cases i <;> decide),F.stack,F.depth⟩
+
+private def correctionCountProbe (marks : List Bool) : FlatAttachedRadixState 2 CorrLane :=
+  let v := reciprocalBatchToomCorrectionStart correctionInitial
+  {v with bank:=fun j => if j=corrCount then wordBitMount ⟨[],marks⟩ else v.bank j}
+
+/-- The real correction chooser distinguishes a physical blank from
+an occupied false marker, through the actual finite head dispatch. -/
+theorem actual_correction_loop_head_blank_and_bad_mark :
+    batchCorrectionLoopHeadTick corrWire corrCount (.choose (correctionCountProbe []))=
+      (.done (correctionCountProbe []),[]) ∧
+    batchCorrectionLoopHeadTick corrWire corrCount (.choose (correctionCountProbe [false,true]))=
+      (.bad (correctionCountProbe [false,true]),[]) := ⟨rfl,rfl⟩
+
+/-- The same genuine F7 run through the completely head-local
+correction branch, including paid count rewind, both offset copies,
+all arithmetic, per-slot clear, and one final output rewind. -/
+theorem actual_f7_mounted_correction_egress_head_trace :
+    let hk : 0<2 := by decide
+    let H : 1<2 := by decide
+    ∃ (n : Nat) (out : FlatAttachedRadixState 2 CorrLane),
+      (n:ℝ)≤(reciprocalBatchToomPowerCoefficient 2 : ℝ)*(43:ℝ)^(toomFullAmbientChildExponent 2) ∧
+      execute (reciprocalBatchToomEgressHeadTick hk H correctionToomWires) n
+        (.products (.first (.product correctionInitial)))=(.correction (.ready out),corrResidues) ∧
+      WordBitView (out.bank (corrWire 9)) ⟨[],corrResidues⟩ ∧ represented id corrResidues=193 := by
+  intro hk H
+  obtain ⟨n,out,N,E,V,R⟩ := actual_f7_mounted_toom_correction_power
+  exact ⟨n,out,N,(reciprocalBatchToomEgressHeadExecute_eq hk H correctionToomWires n _).trans E,V,R⟩
+
 end ReciprocalBatchTrialFixture
