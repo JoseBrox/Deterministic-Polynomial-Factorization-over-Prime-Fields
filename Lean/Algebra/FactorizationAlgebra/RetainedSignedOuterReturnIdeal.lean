@@ -55,13 +55,6 @@ theorem baseSpan_mul (a b : A) : pSpan (a*b) = pSpan a * pSpan b := by
   dsimp only
   rw [map_mul,Ideal.span_singleton_mul_span_singleton]
 
-omit [FiniteDimensional (RatFunc K) L] [IsGalois (RatFunc K) L] in
-private theorem baseSpan_ne_zero (a : A) (ha : a ≠ 0) : pSpan a ≠ 0 := by
-  intro h
-  have E := Ideal.span_singleton_eq_bot.mp (show pSpan a = ⊥ from h)
-  exact (basePolynomial_map_ne_zero (F := F) (q := n+1) ha)
-    (by change algebraMap A L a = 0; rw [IsScalarTower.algebraMap_apply A B L,E,map_zero])
-
 omit [FiniteDimensional (RatFunc K) L] in
 theorem deck_baseSpan (a : A) : σ (pSpan a) = pSpan a := by
   let τ : B ≃ₐ[A] B := galRestrict A (RatFunc K) L B
@@ -76,35 +69,56 @@ theorem deck_mul (I J : Ideal B) : σ (I * J) = σ I * σ J := by
   unfold retainedDeckIdeal
   exact Ideal.map_mul _ _ _
 
-include hs hq in
 set_option maxHeartbeats 1300000 in
-/-- Cancel the authentic nonzero NS, and take one deck image of the
-already computed whole-orbit identity. -/
-theorem carried_factors (prime : Nat.Prime (n+1)) (hsp : F.Splits) (I : Ideal B) (W : V)
+/-- Clear the signed difference directly at the finite places. The
+remaining whole-orbit identity is used only to read the deck image of NI. -/
+theorem carried_factors (I : Ideal B) (W : V)
     (hI : I = IOf W) (hW : ∀ p : P, 0 ≤ W (.inl p))
-    (ni ns : A) (hmI : ni.Monic) (hmS : ns.Monic)
-    (hNI : carriedNormPrefixIdeal D I (n+1) = pSpan ni)
-    (hNS : carriedNormPrefixIdeal D (I ⊔ σ I) (n+1) = pSpan ns) :
+    (ni : A) (hNI : carriedNormPrefixIdeal D I (n+1) = pSpan ni) :
     let T := σ (carriedNormPrefixIdeal D I n)
     let C := correctedAffineIdeal (signedOuterFiniteInput D W)
     let den := affineNegativeDenominator (signedOuterFiniteInput D W)
     C * I = pSpan den * σ I ∧ σ I * σ T = pSpan ni := by
   let T := σ (carriedNormPrefixIdeal D I n)
-  let C := correctedAffineIdeal (signedOuterFiniteInput D W)
-  let den := affineNegativeDenominator (signedOuterFiniteInput D W)
+  let U := signedOuterFiniteInput D W
+  let den := affineNegativeDenominator U
   have hIT : I*T = pSpan ni := hNI
-  obtain ⟨he,hJT⟩ := signedOuter_carriedIdentities D prime hq hsp hs I W hI hW ni ns hmI hmS hNI hNS
-  change ni = den*ns at he
-  change σ I * T = pSpan ns * C at hJT
-  change C * I = pSpan den * σ I ∧ σ I * σ T = pSpan ni
+  change correctedAffineIdeal U * I = pSpan den * σ I ∧ σ I * σ T = pSpan ni
   refine ⟨?_,?_⟩
-  · apply mul_right_cancel₀ (baseSpan_ne_zero (F := F) (n := n) ns hmS.ne_zero)
+  · have hn := (affineNegativeDenominator_clears U).1.ne_zero
+    let E := coverPrincipalFinsupp D (Units.mk0 (coverPolynomial F (n+1) den)
+      (basePolynomial_map_ne_zero hn))
+    have hE (p : P) : E (.inl p) = coverAffinePrincipalCoeff F (n+1) (algebraMap A L den) p := by
+      change coverAffinePrincipalCoeff F (n+1) (coverPolynomial F (n+1) den) p = _
+      rw [IsScalarTower.algebraMap_apply A (RatFunc K) L]
+      rfl
+    have hDen (p : P) : 0 ≤ E (.inl p) := by
+      let e : P →₀ ℕ := U.mapRange (fun z => (-z).toNat) (by simp)
+      have hlo := affineBaseDenominator_order (F := F) (q := n+1) e p
+      rw [hE]
+      exact (Int.natCast_nonneg (e p)).trans hlo
+    have hDeck (p : P) : 0 ≤ (deck W) (.inl p) := carriedNormPrefixDeck_nonnegative D W hW 1 p
+    have hPrincipal : IOf E = pSpan den := roundedOrbit_principalIdeal D E den hn hDen rfl
+    have hSum : correctedAffineExponent U + roundedOrbitExponents W =
+        roundedOrbitExponents E + roundedOrbitExponents (deck W) := by
+      ext p
+      apply Int.ofNat_injective
+      change ((correctedAffineExponent U p + roundedOrbitExponents W p : ℕ) : ℤ) =
+        ((roundedOrbitExponents E p + roundedOrbitExponents (deck W) p : ℕ) : ℤ)
+      push_cast
+      have hCast (Z : V) (hz : 0 ≤ Z (.inl p)) : (roundedOrbitExponents Z p : ℤ) = Z (.inl p) :=
+        Int.toNat_of_nonneg hz
+      have hU : U p = (deck W) (.inl p) - W (.inl p) := signedOuterFiniteInput_apply D W p
+      rw [correctedAffineExponent_eq,hU,hCast W (hW p),hCast E (hDen p),hCast (deck W) (hDeck p),hE]
+      change coverAffinePrincipalCoeff F (n+1) (algebraMap A L den) p +
+        ((deck W) (.inl p)-W (.inl p)) + W (.inl p) = _
+      omega
     calc
-      C * I * pSpan ns = (pSpan ns * C) * I := by ac_rfl
-      _ = (σ I * T) * I := by rw [hJT]
-      _ = (I * T) * σ I := by ac_rfl
-      _ = pSpan ni * σ I := by rw [hIT]
-      _ = (pSpan den * σ I) * pSpan ns := by rw [he,baseSpan_mul]; ac_rfl
+      correctedAffineIdeal U * I =
+          effectiveAffineIdeal (correctedAffineExponent U + roundedOrbitExponents W) := by
+        rw [effectiveAffineIdeal_add_exponents,hI,correctedAffineIdeal]
+      _ = IOf E * IOf (deck W) := by rw [hSum,effectiveAffineIdeal_add_exponents]
+      _ = pSpan den * σ I := by rw [hPrincipal,hI,roundedOrbitExp_deck D]
   · rw [← deck_mul D,hIT,deck_baseSpan D]
 
 variable [DecidableEq K]
@@ -159,11 +173,9 @@ set_option maxHeartbeats 1500000 in
 /-- The basis target after a signed merge, cleared by its original
 monic d times NI. This is a whole ideal equality on the same packet,
 not only one direction of a membership test. -/
-theorem return_product {a b : ℕ} (prime : Nat.Prime (n+1)) (hsp : F.Splits)
+theorem return_product {a b : ℕ}
     (I : Ideal B) (W : V) (hI : I = IOf W) (hW : ∀ p : P, 0 ≤ W (.inl p))
-    (ni ns : A) (hmI : ni.Monic) (hmS : ns.Monic)
-    (hNI : carriedNormPrefixIdeal D I (n+1) = pSpan ni)
-    (hNS : carriedNormPrefixIdeal D (I ⊔ σ I) (n+1) = pSpan ns)
+    (ni : A) (hNI : carriedNormPrefixIdeal D I (n+1) = pSpan ni)
     (bas : PreparedMergeBasis (W-deck W)) {R : V} {g : Lˣ}
     {x : CoeffIndex (correctedIdealMeetWidth D ρ hq hs.squarefree (-preparedPrincipalFinite (W-deck W)) bas
       (mergeInfinityRequirement (W-deck W))) → K}
@@ -178,20 +190,16 @@ theorem return_product {a b : ℕ} (prime : Nat.Prime (n+1)) (hsp : F.Splits)
   let T := σ (carriedNormPrefixIdeal D I n)
   let N := (β).equivFun.symm (fun i => φ (pkt.rows i))
   have hd' : φ pkt.denominator = affineNegativeDenominator (-preparedPrincipalFinite (W-deck W)) := hd
-  obtain ⟨hC,hT⟩ := carried_factors D hs hq prime hsp I W hI hW ni ns hmI hmS hNI hNS
+  obtain ⟨hC,hT⟩ := carried_factors D I W hI hW ni hNI
   have HC : C * I = pSpan (φ pkt.denominator) * σ I := by
     change C * I = _ at hC
     rw [hd]
     exact hC
   have HT : σ I * σ T = pSpan ni := hT
-  have Haff (p : P) : 0 ≤ R (.inl p) :=
-    (runPreparedMergeIssued_read D ρ hq hs.squarefree (W-deck W) bas hout).2.2.2.2 p
   have E : effectiveAffineIdeal (terminalAffineExp R) = IOf R := by
     apply congrArg effectiveAffineIdeal
     ext p
-    have H := congrArg Int.toNat (terminalAffineExp_eq R Haff p)
-    change terminalAffineExp R p = (R (.inl p)).toNat
-    simpa only [Int.toNat_natCast] using H
+    rfl
   have HN : C * IOf R = Ideal.span {N} := by
     have H := packet_colon_product D hs hq (W-deck W) bas hout pkt hd' hv
     rw [E] at H
@@ -238,8 +246,6 @@ theorem run_received {u s : ℕ} (prime : Nat.Prime (n+1)) (hsp : F.Splits)
         Ideal.span {(β).equivFun.symm (fun i => φ (pkt.rows i))} * I *
           σ (σ (carriedNormPrefixIdeal D I n)) := by
   obtain ⟨cache,cr,hc,hcache⟩ := SignedOuterDenominatorCursor.cache_exact D hs hq prime.two_le I W hI hW a ha shift f hf
-  obtain ⟨t,_,r,_,_,_,_,_,hmS,hS⟩ := SignedOuterCursor.run_exact D hs hq prime.two_le hsp I W hI hW a ha shift f hf
-  let ns := SignedOuterSeed.word f D.zeta t r
   obtain ⟨prep,den,bas,R,g,hprep,hden,hmI,hNI,hd,_,hg,hR,hr⟩ :=
     SignedOuterInfinityMerge.run_received_exact D hs hq prime hsp I W hI hW a ha shift f hf ci hi cs hh
   have Hissued := (runPreparedMergeIssued_projection D ρ hq hs.squarefree (W-deck W) bas).trans hR
@@ -265,7 +271,7 @@ theorem run_received {u s : ℕ} (prime : Nat.Prime (n+1)) (hsp : F.Splits)
     have hm : (φ pkt.denominator).Monic := by
       rw [hdp]
       exact (affineNegativeDenominator_clears (signedOuterFiniteInput D W)).1
-    have HE := return_product D hs hq prime hsp I W hI hW (φ den.wordI) (φ ns) hmI hmS hNI hS bas hx pkt hdp hv
+    have HE := return_product D hs hq I W hI hW (φ den.wordI) hNI bas hx pkt hdp hv
     exact ⟨cache,cr,prep,den,bas,R,g,pkt,hi.symm.trans hc,hcache,hprep,hden,hpkt,rfl,hmI,hm,hv,hR,hr,HE⟩
 
 end
