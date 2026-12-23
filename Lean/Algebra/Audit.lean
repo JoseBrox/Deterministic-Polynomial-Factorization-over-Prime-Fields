@@ -5,6 +5,7 @@ import RetainedIssuedLocalNormF19
 import RetainedCanonicalLiveFiniteF7
 import RetainedScalarInfinityTransferF7
 import RetainedPrimaryReachedDriveF19
+import RetainedPrimaryReachedNativeF5
 import RetainedReachedScalarAuthF19
 import RetainedPrimaryReachedDescentF19
 import RetainedPrimaryReachedAuxF19
@@ -9347,6 +9348,14 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedDrive.ctx
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedDrive.prepareSlot_exact
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedDrive.drive_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedNative.earlyWords
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedNative.readEarly
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedNative.readEarly_of_words
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedNative.observed_words
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedNative.run
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedNative.run_exact_of_returned
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedNativeF5.read_self
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedNativeF5.actual_width_native
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedDrive.continued_live
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedFrame.from_return_cols
 
