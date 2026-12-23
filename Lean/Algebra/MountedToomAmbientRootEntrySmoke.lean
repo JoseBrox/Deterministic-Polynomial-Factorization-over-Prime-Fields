@@ -2052,4 +2052,27 @@ theorem actual_ambient_59_by_7_front_heads :
   obtain ⟨_,_,out,_,_,S,Run,X,_,W,Y,E,T,R,Product,Z,D,Other⟩ := actual_ambient_59_by_7_first_site
   exact ⟨out,toomFrontHeadPhysical (by decide) (by decide) Run,S.phase,X,W,Y,E,T,R,Product,Z,D,Other⟩
 
+/-- Real width-59/7 arity-three nonidentity pair preparation,
+from the literal input through first left sites and both mounted
+operand banks. The left words are 3, 9, 17, 27, 39; all right
+words are 18, with the original raw pairs restored. -/
+theorem actual_ambient_59_by_7_bilateral_heads :
+    ∃ start out t,
+      ToomAmbientBilateralReady (by decide : 0<3) (by decide : 1<3) wires start out x y 20 t ∧
+      ChargedSegment (toomFullAmbientLeafHeadTick (by decide : 0<3) (by decide : 1<3) wires)
+        (seed x y) out [] (3237+4819) ∧
+      (∀ i, WordBitView (out.bank (wires.wire (flatFanRole a (.left i))))
+        ⟨[],canonicalBits 38 ((![3,9,17,27,39] : Fin (toomPointCount 3) → Nat) i)⟩) ∧
+      (∀ i, WordBitView (out.bank (wires.wire (flatFanRole a (.right i)))) ⟨[],canonicalBits 38 18⟩) ∧
+      WordBitView (out.bank (wires.wire (a (.inl 0)))) ⟨[],x⟩ ∧
+      WordBitView (out.bank (wires.wire (a (.inl 1)))) ⟨[],y⟩ ∧
+      out.bank (wires.wire (a (.inl 2)))=(seed x y).bank (wires.wire (a (.inl 2))) ∧
+      out.stack=(seed x y).stack ∧ out.depth=(seed x y).depth ∧
+      (∀ j, out.bank (.inl j)=(seed x y).bank (.inl j)) := by
+  obtain ⟨start,out,t,Head,P,_,X,Y,L,R,_,_,Prod,Z,D,Other⟩ := actual_ambient_59_by_7_bilateral
+  have Front := toomFrontHeadPhysical (by decide : 0<3) (by decide : 1<3) Head
+  have Both : ChargedSegment (toomFullAmbientLeafHeadTick (by decide : 0<3) (by decide : 1<3) wires)
+      start out [] 4819 := toomBilateralHeadPhysical P
+  exact ⟨start,out,t,P,by simpa only [List.nil_append] using Front.join Both,X,Y,L,R,Prod,Z,D,Other⟩
+
 end ToomAmbientRootEntryFixture

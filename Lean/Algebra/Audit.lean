@@ -9646,3 +9646,10 @@ end
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.toomFrontHeadTick_eq
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.toomFrontHeadPhysical
 #print axioms ToomAmbientRootEntryFixture.actual_ambient_59_by_7_front_heads
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomOperandSiteHeadTick
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomOperandSiteHeadTick_eq
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomOperandWindowHeadTick_eq
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomBilateralHeadKernel_eq
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomPostWindowHeadTick_eq
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomBilateralHeadPhysical
+#print axioms ToomAmbientRootEntryFixture.actual_ambient_59_by_7_bilateral_heads
