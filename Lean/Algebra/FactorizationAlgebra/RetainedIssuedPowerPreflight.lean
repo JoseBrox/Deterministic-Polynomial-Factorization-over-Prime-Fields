@@ -2,6 +2,7 @@ module
 
 public import FactorizationAlgebra.RetainedIssuedPowerSplit
 public import FactorizationAlgebra.RetainedPrimaryAnchoredDrive
+public import FactorizationAlgebra.RetainedElementaryNormDescent
 
 /-! Inspect the actual reached owner words before mounting a norm
 frame. A proper factor stops the traversal; otherwise the same
@@ -352,6 +353,49 @@ theorem anchored_power_stop (reader : PrimeFieldScalarReader (K := KK) p)
   refine ⟨?_,hh.2.2 g c hPair.2⟩
   exact drive_of_guard_split T reader (PrimaryAnchoredDrive.ctx A ell f tp start port)
     (Fintype.card KK) old level cap i cs (g,c) hStop
+
+include hf hprod hOld in
+/-- The actual ready branch reuses exactly its captured words. If their
+issued geometry is available, the no-split tests provide the norms
+required by the existing mount and solver. No new solve is performed. -/
+theorem anchored_power_ready (reader : PrimeFieldScalarReader (K := KK) p)
+    (start : Fin m) (port : RetainedScalarRootPort KK Q) (level cap : ℕ)
+    (hv : 1 < s) (cs : Fin m → Fresh KK Q)
+    (hReady : guard T reader word (Fintype.card KK) old = .ready cs)
+    (Wi : Fin m → SplitCoverDivisor F Q)
+    (Is : ∀ j, @Issued K₀ _ _ p n ell T s m F d cI cD cG D hs hq
+      (old j).1 (old j).2 (Wi j) labels) :
+    let c := PrimaryAnchoredDrive.ctx A ell f tp start port
+    ∃ r : SolverReply T c,
+      drive T reader c (Fintype.card KK) old level cap = .inr (cs,some r) ∧
+      ∀ j, (r.1 j).2 = (cs j).1 := by
+  let c := PrimaryAnchoredDrive.ctx A ell f tp start port
+  have hSlot := (survey_ready_iff (fun j => slot T reader word (Fintype.card KK) (old j)) cs).mp hReady
+  have hLabels := PrimaryWindowChart.labels A (ell+1) tp hprod
+  have hCover (j) : φ (mapWord (scalar T) (old j).2.cover) = F :=
+    ((congrArg (mapWord (scalar T)) (hOld j).1).trans (nativeWord_step A ell f)) ▸
+      nativeWord_exact A (ell+1) f hf
+  have hMark (j) : scalar T (old j).2.selected = labels j :=
+    (congrArg (scalar T) (hOld j).2.2.2).trans (PrimaryReachedOwner.scalar_base T (tp j))
+  have hIssued (j) := anchored_slot_issued A f hf tp hprod old hOld j (Wi j) (Is j) reader
+  have hPair (j) := Prod.mk.inj (Option.some.inj ((hIssued j).1.symm.trans (hSlot j)))
+  have hReturned (j) := @ElementaryNormDescent.returned_of_all_pass n K₀ _ _ p ell T _
+    F d (old j).1 s m cI cD cG D hs hq
+    (old j).2 (hCover j) ((hMark j).symm ▸ cubicBranch_originalRoot _ hLabels j)
+    (Wi j) labels hLabels (Is j) (by
+      rw [hMark j]
+      exact (hIssued j).2.1.mp (hPair j).2)
+  choose R hSame using hReturned
+  obtain ⟨pre,_,reply,_,hCapt,_,hDrive,_⟩ :=
+    PrimaryAnchoredDrive.drive_of_anchored A ell f tp start port hf hv hprod old hOld level cap Wi R
+  change ∃ r : SolverReply T c,
+    drive T reader c (Fintype.card KK) old level cap = .inr (cs,some r) ∧
+    ∀ j, (r.1 j).2 = (cs j).1
+  refine ⟨⟨pre,reply⟩,?_,?_⟩
+  · rw [drive_ready T reader c (Fintype.card KK) old level cap cs hReady, hDrive]
+  · intro j
+    rw [hCapt j, hSame j]
+    exact congrArg Prod.fst (hPair j).1
 
 end
 end Anchored

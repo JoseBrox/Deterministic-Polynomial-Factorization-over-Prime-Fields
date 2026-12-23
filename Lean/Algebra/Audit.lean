@@ -10306,3 +10306,5 @@ end
 
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedFrame.handoff_readback
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedDrive.Issued.selected
+
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerPreflight.anchored_power_ready
