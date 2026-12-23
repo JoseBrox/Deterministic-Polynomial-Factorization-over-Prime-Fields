@@ -545,6 +545,23 @@ using the independent, already parked three-bit modulus. Raw count
 preparation, deriving the addend alignment, trimming, remainder and
 production register routing are not proved here.
 
+### Raw MAC records to the packed tail fence
+
+`denseMACFrame` uses the original MAC result, its exact-width modulus
+pair as a read-only ruler (restored), and its already erased first
+strip as the new packed destination. No tape or physical sentinel is
+added. The spare two-bit code `01` represents a separator; blank is
+`00`, and data zero and one are `10` and `11`. The separator row
+pays the ruler's left probe. A one-cell offset during ruler return
+matches the original reference framing prefix without lookahead.
+`mountedDenseMACFrameTail` reuses that reference prefix, and stops on
+the actual right blank in `(2*n+4)*M+1` rows for M complete records.
+It neither rewinds the framed tape nor executes a trim. The F7 source
+fixture admits framing in one more row and has all 15 packed cells
+for `[0,4,0]`, including three separators and the high zero record, on
+the same 678-track board. The actual input record capacity, not its
+trimmed degree, determines the number of framed rows.
+
 ## Independent check
 
 Use an isolated checkout of

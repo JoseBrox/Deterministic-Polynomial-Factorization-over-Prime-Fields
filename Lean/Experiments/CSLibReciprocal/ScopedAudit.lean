@@ -326,3 +326,11 @@ import CSLibDenseMACPrefix
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseMACRestoreCount
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseMACRestoreCount
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.f7DenseMACFold
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.actual_f7_dense_mac_counted_fold_withView
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macPackedCode
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macPackedTape
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseMACFrame
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseMACFrameTail
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.f7DenseMACFrame
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.actual_f7_dense_mac_frame_tail
