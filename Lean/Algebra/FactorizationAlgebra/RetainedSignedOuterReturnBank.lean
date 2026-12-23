@@ -241,19 +241,19 @@ theorem received_exact (prime : Nat.Prime (n+1)) (hsp : F.Splits)
       (φ den.wordI).Monic ∧ (φ pkt.denominator).Monic ∧
       SignedOuterDenseNumerator.value F pkt = (g : L) ∧
       runPreparedMerge D (splitInfinity_primitive D) hq hs.squarefree (W-deck W) bas = some (R,g) ∧
-      R = W-deck W + coverPrincipalFinsupp D g ∧
+      R = W-deck W + coverPrincipalFinsupp D g ∧ (∀ p : P, 0 ≤ R (.inl p)) ∧
       (∀ i j, (consume f D.zeta pkt den.wordI left cache i j).2 = (fun _ => 0)) ∧
       Submodule.span A (Set.range fun i =>
         readColumn D hs hq (fun j => (consume f D.zeta pkt den.wordI left cache i j).1)) =
         (IOf R).restrictScalars A := by
-  obtain ⟨cache,cr,prep,den,bas,R,g,pkt,hc,hcache,hprep,hden,hpkt,hpd,hmI,hmD,hv,hR,hr,hIdeal⟩ :=
+  obtain ⟨cache,cr,prep,den,bas,R,g,pkt,hc,hcache,hprep,hden,hpkt,hpd,hmI,hmD,hv,hR,hr,hfin,hIdeal⟩ :=
     SignedOuterReturnIdeal.run_received D hs hq prime hsp I W hI hW left ha shift f hf ci hi cs hh
   have Hcache : Submodule.span A (Set.range fun j => readColumn D hs hq (SignedOuterSeed.rows cache j)) =
       (carriedNormPrefixIdeal D I n).restrictScalars A := by
     simpa only [readColumn,SignedOuterSeed.rows_read,DenseOrbitPrefix.bankSpan] using hcache
   have H := divide_exact D hs hq f hf pkt den.wordI I (carriedNormPrefixIdeal D I n) (IOf R)
     left (SignedOuterSeed.rows cache) ha Hcache hmD hmI hIdeal
-  exact ⟨cache,cr,prep,den,bas,R,g,pkt,hc,hprep,hden,hpkt,hpd,hmI,hmD,hv,hR,hr,H.1,H.2.2⟩
+  exact ⟨cache,cr,prep,den,bas,R,g,pkt,hc,hprep,hden,hpkt,hpd,hmI,hmD,hv,hR,hr,hfin,H.1,H.2.2⟩
 
 end
 

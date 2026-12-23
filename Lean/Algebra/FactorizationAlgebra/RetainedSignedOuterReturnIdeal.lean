@@ -241,12 +241,12 @@ theorem run_received {u s : ℕ} (prime : Nat.Prime (n+1)) (hsp : F.Splits)
       (φ den.wordI).Monic ∧ (φ pkt.denominator).Monic ∧
       SignedOuterDenseNumerator.value F pkt = (g : L) ∧
       runPreparedMerge D ρ hq hs.squarefree (W-deck W) bas = some (R,g) ∧
-      R = W-deck W + coverPrincipalFinsupp D g ∧
+      R = W-deck W + coverPrincipalFinsupp D g ∧ (∀ p : P, 0 ≤ R (.inl p)) ∧
       pSpan (φ pkt.denominator * φ den.wordI) * IOf R =
         Ideal.span {(β).equivFun.symm (fun i => φ (pkt.rows i))} * I *
           σ (σ (carriedNormPrefixIdeal D I n)) := by
   obtain ⟨cache,cr,hc,hcache⟩ := SignedOuterDenominatorCursor.cache_exact D hs hq prime.two_le I W hI hW a ha shift f hf
-  obtain ⟨prep,den,bas,R,g,hprep,hden,hmI,hNI,hd,_,hg,hR,hr⟩ :=
+  obtain ⟨prep,den,bas,R,g,hprep,hden,hmI,hNI,hd,_,hg,hR,hr,hfin⟩ :=
     SignedOuterInfinityMerge.run_received_exact D hs hq prime hsp I W hI hW a ha shift f hf ci hi cs hh
   have Hissued := (runPreparedMergeIssued_projection D ρ hq hs.squarefree (W-deck W) bas).trans hR
   obtain ⟨x,hx⟩ : ∃ x, runPreparedMergeIssued D ρ hq hs.squarefree (W-deck W) bas = some (R,g,x) := by
@@ -272,7 +272,7 @@ theorem run_received {u s : ℕ} (prime : Nat.Prime (n+1)) (hsp : F.Splits)
       rw [hdp]
       exact (affineNegativeDenominator_clears (signedOuterFiniteInput D W)).1
     have HE := return_product D hs hq I W hI hW (φ den.wordI) hNI bas hx pkt hdp hv
-    exact ⟨cache,cr,prep,den,bas,R,g,pkt,hi.symm.trans hc,hcache,hprep,hden,hpkt,rfl,hmI,hm,hv,hR,hr,HE⟩
+    exact ⟨cache,cr,prep,den,bas,R,g,pkt,hi.symm.trans hc,hcache,hprep,hden,hpkt,rfl,hmI,hm,hv,hR,hr,hfin,HE⟩
 
 end
 end PrimeFieldFactorization.RiemannRoch.SignedOuterReturnIdeal

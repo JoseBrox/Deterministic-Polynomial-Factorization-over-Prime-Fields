@@ -98,7 +98,7 @@ theorem actual_first_return_bank :
         DensePivotIdealF7.original i := DenseOrbitStageF7.actual_left_value i
     rw [funext H]
     exact DensePivotIdealF7.original_span
-  obtain ⟨cache,cr,prep,den,bas,R,g,pkt,hc,hp,hden,hpkt,_,hmI,hmD,hv,hR,_,hrem,hspan⟩ :=
+  obtain ⟨cache,cr,prep,den,bas,R,g,pkt,hc,hp,hden,hpkt,_,hmI,hmD,hv,hR,_,_,hrem,hspan⟩ :=
     received_exact D hsep h3 hp hsplit IA WA rfl hW left ha weights fRows fRows_exact
       (SignedOuterDenominatorCursor.cache fRows ζ left weights) rfl
       (SignedOuterCursor.run fRows ζ left weights) rfl

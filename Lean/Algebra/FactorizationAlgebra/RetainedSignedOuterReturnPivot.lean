@@ -170,7 +170,7 @@ theorem received_exact (prime : Nat.Prime (n+1)) (hsp : F.Splits)
       Submodule.span A (Set.range fun j => val (SignedOuterSeed.rows out j)) = (IOf R).restrictScalars A ∧
       ∃ c : Module.Basis (Fin (n+1)) A ↥(affineIdealModule (IOf R)),
         ∀ j, (c j).val = val (SignedOuterSeed.rows out j) := by
-  obtain ⟨cache,cr,prep,den,bas,R,g,pkt,hc,hprep,hden,hpkt,hpd,_,_,hv,hR,hr,_,hspan⟩ :=
+  obtain ⟨cache,cr,prep,den,bas,R,g,pkt,hc,hprep,hden,hpkt,hpd,_,_,hv,hR,hr,_,_,hspan⟩ :=
     SignedOuterReturnBank.received_exact D hs hq prime hsp I W hI hW left ha shift f hf ci hi cs hh
   obtain ⟨out,credit,hout,hl,hzero,hpiv,houtspan,hbasis⟩ :=
     reduce_exact D hs hq (fun i j => (SignedOuterReturnBank.consume f D.zeta pkt den.wordI left cache i j).1)

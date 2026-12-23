@@ -71,18 +71,14 @@ structure Authentic (W : V) (seed : SignedOuterReturnSheets.Next K (n+1) a) : Pr
   span : Submodule.span A (Set.range fun j => SignedOuterReturnBank.readColumn D hs hq
     (SignedOuterSeed.rows seed.bank j)) = (IOf W).restrictScalars A
 
-/-- Extract the prerequisites for the next edge from the same
-issued reference pair, not from a guessed sheet normalization. -/
-theorem merge_geometry (W R : V) (g : Lˣ) (b : PreparedMergeBasis (W-deck W))
-    (hr : runPreparedMerge D (splitInfinity_primitive D) hq hs.squarefree (W-deck W) b =
-      some (R,g)) :
-    (∀ p : P, 0 ≤ R (.inl p)) ∧ splitCoverDivisorDegree R = 0 := by
-  obtain ⟨R',g',hr',_,_,hfin,_,hdeg⟩ :=
-    runPreparedMerge_exact D (splitInfinity_primitive D) hq hs.squarefree (W-deck W) b
-  have E := Option.some.inj (hr'.symm.trans hr)
-  have ER : R' = R := congrArg Prod.fst E
-  rw [← ER]
-  exact ⟨hfin,hdeg.trans (splitCoverDegree_lambda D W)⟩
+omit [DecidableEq K] in
+/-- The same issued signed relation determines degree zero; no
+second section certificate or comparison of returned pairs is needed. -/
+theorem merge_geometry (W R : V) (g : Lˣ)
+    (hR : R = W-deck W + coverPrincipalFinsupp D g) :
+    splitCoverDivisorDegree R = 0 := by
+  rw [hR,map_add,splitCoverDegree_principal,add_zero]
+  exact splitCoverDegree_lambda D W
 
 set_option maxHeartbeats 2600000 in
 /-- An authentic finite-and-infinite return starts one further complete
@@ -106,7 +102,7 @@ theorem advance_exact (prime : Nat.Prime (n+1)) (hsp : F.Splits)
   let left := SignedOuterSeed.rows seed.bank
   let ci := SignedOuterDenominatorCursor.cache f D.zeta left shift
   let cs := SignedOuterCursor.run f D.zeta left shift
-  obtain ⟨cache,cr,prep,den,bas,R,g,pkt,res,hcache,hprep,hden,hpkt,_,hv,hmerge,hR,hr,hsheets,
+  obtain ⟨cache,cr,prep,den,bas,R,g,pkt,res,hcache,hprep,hden,hpkt,_,hv,hmerge,hR,hfin,hr,hsheets,
       hpiv,hspan⟩ := SignedOuterReturnSheets.received_exact D hs hq prime hsp (IOf W) W rfl
         hseed.finite_effective left hseed.span shift f hf ci rfl cs rfl
   have hold : (fun j : J => seed.sheets[j.val]) = SignedOuterInfinityMerge.sheets W :=
@@ -118,8 +114,7 @@ theorem advance_exact (prime : Nat.Prime (n+1)) (hsp : F.Splits)
       show SignedOuterDenominatorCursor.cache f D.zeta left shift = ci from rfl,
       show SignedOuterCursor.run f D.zeta left shift = cs from rfl,
       hcache,hprep,hden,Option.bind_some,hpkt,hr,Option.map_some]
-  have geom := merge_geometry D hs hq W R g bas hmerge
-  refine ⟨⟨_,_,_,pkt,res⟩,R,g,bas,hgo,hv,hmerge,hR,geom.2,⟨geom.1,?_,hspan⟩,hpiv⟩
+  refine ⟨⟨_,_,_,pkt,res⟩,R,g,bas,hgo,hv,hmerge,hR,merge_geometry D W R g hR,⟨hfin,?_,hspan⟩,hpiv⟩
   intro j
   simp only [hsheets,Vector.getElem_ofFn,SignedOuterInfinityMerge.sheets]
 

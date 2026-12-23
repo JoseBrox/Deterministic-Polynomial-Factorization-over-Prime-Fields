@@ -94,6 +94,7 @@ theorem actual_first_return_seed :
         SignedOuterDenseNumerator.run fRows 1 ζ (SignedOuterInfinityMerge.sheets WA) prep den.denominator = some pkt ∧
         SignedOuterDenseNumerator.value F pkt = (g : Lf) ∧
         runPreparedMerge D (splitInfinity_primitive D) h3 hsep.squarefree (WA-deckD WA) bas = some (R,g) ∧
+        (∀ p : P, 0 ≤ R (.inl p)) ∧
         consume fRows 1 ζ (SignedOuterInfinityMerge.sheets WA) pkt den.wordI left cache weights = some res ∧
         (∀ j : J, res.sheets[j.val] = R (.inr j)) ∧
         (∀ j, ShiftPivot weights (DensePivotIdeal.bankColumn res.bank j) j) ∧
@@ -107,11 +108,11 @@ theorem actual_first_return_seed :
     have H (i : J) : val (left i) = DensePivotIdealF7.original i := DenseOrbitStageF7.actual_left_value i
     rw [funext H]
     exact DensePivotIdealF7.original_span
-  obtain ⟨cache,cr,prep,den,bas,R,g,pkt,res,hc,hp,hden,hpkt,_,hv,hR,_,hres,hsigned,hpiv,hspan⟩ :=
+  obtain ⟨cache,cr,prep,den,bas,R,g,pkt,res,hc,hp,hden,hpkt,_,hv,hR,_,hfin,hres,hsigned,hpiv,hspan⟩ :=
     received_exact D hsep h3 hp hsplit IA WA rfl hW left ha weights fRows fRows_exact
       (SignedOuterDenominatorCursor.cache fRows ζ left weights) rfl
       (SignedOuterCursor.run fRows ζ left weights) rfl
-  refine ⟨first,hfirst,hroot,cache,cr,prep,den,bas,R,g,pkt,res,hc,hp,hden,hpkt,hv,hR,hres,?_,hpiv,hspan⟩
+  refine ⟨first,hfirst,hroot,cache,cr,prep,den,bas,R,g,pkt,res,hc,hp,hden,hpkt,hv,hR,hfin,hres,?_,hpiv,hspan⟩
   intro j
   simp only [hsigned,Vector.getElem_ofFn,SignedOuterInfinityMerge.sheets]
 

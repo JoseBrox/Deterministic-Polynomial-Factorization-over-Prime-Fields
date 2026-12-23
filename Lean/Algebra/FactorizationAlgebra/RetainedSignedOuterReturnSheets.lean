@@ -154,13 +154,13 @@ theorem received_exact (prime : Nat.Prime (n+1)) (hsp : F.Splits)
       SignedOuterDenseNumerator.run f d D.zeta (SignedOuterInfinityMerge.sheets W) prep den.denominator = some pkt ∧
       pkt.denominator = den.denominator ∧ SignedOuterDenseNumerator.value F pkt = (g : L) ∧
       runPreparedMerge D (splitInfinity_primitive D) hq hs.squarefree (W-deck W) bas = some (R,g) ∧
-      R = W-deck W + coverPrincipalFinsupp D g ∧
+      R = W-deck W + coverPrincipalFinsupp D g ∧ (∀ p : P, 0 ≤ R (.inl p)) ∧
       consume f d D.zeta (SignedOuterInfinityMerge.sheets W) pkt den.wordI left cache shift = some res ∧
       res.sheets = Vector.ofFn (SignedOuterInfinityMerge.sheets R) ∧
       (∀ j, ShiftPivot shift (DensePivotIdeal.bankColumn res.bank j) j) ∧
       Submodule.span A (Set.range fun j => SignedOuterReturnBank.readColumn D hs hq
         (SignedOuterSeed.rows res.bank j)) = (IOf R).restrictScalars A := by
-  obtain ⟨cache,cr,prep,den,bas,R,g,pkt,hc,hprep,hden,hpkt,hpd,_,hmD,hv,hR,hr,_,hspan⟩ :=
+  obtain ⟨cache,cr,prep,den,bas,R,g,pkt,hc,hprep,hden,hpkt,hpd,_,hmD,hv,hR,hr,hfin,_,hspan⟩ :=
     SignedOuterReturnBank.received_exact D hs hq prime hsp I W hI hW left ha shift f hf ci hi cs hh
   obtain ⟨bank,credit,hbank,_,_,hpiv,houtspan,_⟩ :=
     SignedOuterReturnPivot.reduce_exact D hs hq
@@ -171,7 +171,7 @@ theorem received_exact (prime : Nat.Prime (n+1)) (hsp : F.Splits)
   let res : Next K (n+1) _ := ⟨bank,Vector.ofFn (SignedOuterInfinityMerge.sheets R)⟩
   have Hrun : consume f d D.zeta (SignedOuterInfinityMerge.sheets W) pkt den.wordI left cache shift =
       some res := by rw [consume,Hp,Hs]; rfl
-  exact ⟨cache,cr,prep,den,bas,R,g,pkt,res,hc,hprep,hden,hpkt,hpd,hv,hR,hr,Hrun,rfl,hpiv,houtspan⟩
+  exact ⟨cache,cr,prep,den,bas,R,g,pkt,res,hc,hprep,hden,hpkt,hpd,hv,hR,hr,hfin,Hrun,rfl,hpiv,houtspan⟩
 
 end
 end PrimeFieldFactorization.RiemannRoch.SignedOuterReturnSheets

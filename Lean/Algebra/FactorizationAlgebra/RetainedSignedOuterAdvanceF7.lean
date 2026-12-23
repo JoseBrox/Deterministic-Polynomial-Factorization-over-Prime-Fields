@@ -71,9 +71,9 @@ theorem actual_two_outer_edges :
         R₂ = R₁-deckD R₁ + coverPrincipalFinsupp D g₂ ∧
         splitCoverDivisorDegree R₂ = 0 ∧ Authentic D hsep h3 R₂ out.next := by
   obtain ⟨first,hfirst,hroots,cache,cr,prep,den,b₁,R₁,g₁,pkt,seed,hcache,hprep,hden,hpkt,hval,
-      hmerge,hseed,hsheets,_,hspan⟩ := SignedOuterReturnSheetsF7.actual_first_return_seed
+      hmerge,hfin,hseed,hsheets,_,hspan⟩ := SignedOuterReturnSheetsF7.actual_first_return_seed
   have H : Authentic D hsep h3 R₁ seed :=
-    ⟨(merge_geometry D hsep h3 WA R₁ g₁ b₁ hmerge).1,hsheets,hspan⟩
+    ⟨hfin,hsheets,hspan⟩
   obtain ⟨out,R₂,g₂,b₂,hout,hval₂,hmerge₂,hrep₂,hdeg₂,H₂,_⟩ :=
     advance_exact D hsep h3 hp hsplit fRows fRows_exact weights R₁ seed H
   exact ⟨first,hfirst,hroots,cache,cr,prep,den,b₁,R₁,g₁,pkt,seed,out,R₂,g₂,b₂,
