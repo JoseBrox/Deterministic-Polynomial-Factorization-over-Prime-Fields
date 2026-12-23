@@ -530,11 +530,20 @@ modulus in every record. It derives the wipe certificate from the
 existing scan columns and charges at most `M*(4*n+7)+oldPast+M*n+2`
 rows including one whole-output rewind. The output is fixed-width
 little-endian reduced records, retaining all occupied zero records,
-earlier output and untouched input suffixes. The actual existing F7
-product `[1,0,3]` and startup addend `[6,4,4]` give the nine occupied
-bits for `[0,4,0]` on the same board, within 69 rows beyond the product.
-The producer of the parked count, trimming, remainder and production
-register routing are not proved here.
+earlier output and untouched input suffixes.
+
+The existing dense correction witness also retains its spent count
+on original lane 6 through the residue-only egress on lane 14.
+`mountedDenseMACRestoreCount` reuses the original physical count
+rewind rows plus one stationary gate into the MAC chooser, in at
+most `M+3` rows after admission, with no other tape modified. The
+actual F7 fixture uses the same 678-track board from startup, not
+an extra count pair. One admission and the count rewind add at most
+7 rows. The actual `[1,0,3]` and startup addend `[6,4,4]` give the
+nine occupied bits for `[0,4,0]` within 75 rows beyond the product,
+using the independent, already parked three-bit modulus. Raw count
+preparation, deriving the addend alignment, trimming, remainder and
+production register routing are not proved here.
 
 ## Independent check
 

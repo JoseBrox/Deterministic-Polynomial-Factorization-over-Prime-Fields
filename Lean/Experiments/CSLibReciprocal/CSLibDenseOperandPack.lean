@@ -1179,7 +1179,7 @@ set_option maxHeartbeats 1300000 in
 packers, one paid multiplication-entry retag, and the unchanged
 resident arithmetic on one preallocated bank. The final occupied/data
 pair at original residue address 14 is not a copied or mounted answer. -/
-theorem actual_f7_dense_resident_correction :
+theorem actual_f7_dense_resident_correction_withCount :
     let hk : 0<2 := by decide
     let Hk : 1<2 := by decide
     ∃ (out : FixedBitMultitape.Config (ResidentControl 2 hk) 668)
@@ -1193,7 +1193,8 @@ theorem actual_f7_dense_resident_correction :
       (∀ j, f7DenseInclusion.select j=none → out.2 j=entry j) ∧
       (∀ v, out.2 (f7DenseNumber.symm (.inl (.inl 14,v)))=toomStandardBitTape (word v)) ∧
       WordBitView word ⟨[],f7OldBits⟩ ∧ toomFixedBatchOutput f7OldCorrection f7OldNumber old=
-        some (fun v => toomStandardBitTape (word v)) ∧ represented id f7OldBits=193 := by
+        some (fun v => toomStandardBitTape (word v)) ∧ represented id f7OldBits=193 ∧
+      (∀ v, out.2 (f7DenseNumber.symm (.inl (.inl 6,v)))=toomStandardBitTape (wordBitMount ⟨[true,true,true],[]⟩ v)) := by
   intro hk Hk
   obtain ⟨entry,x,y,Packed,X,Y,VX,VY,Keep,_,_⟩ := actual_f7_dense_packed_operands
   have E := actual_f7_dense_ready_view hk entry x y X Y VX VY Keep
@@ -1201,8 +1202,8 @@ theorem actual_f7_dense_resident_correction :
       (.pack (.left .choose),f7DenseBank) (.compute (f7OldEntry hk).1,entry) [] 120 :=
     mountedDenseInvoke f7DenseNumber f7DenseLeft f7DenseRight (f7DenseResidentMachine hk Hk)
       (f7OldEntry hk).1 f7DenseBank entry 119 Packed
-  obtain ⟨result,⟨ticks,Bound,Run⟩,Observe,Word,Value⟩ :=
-    actual_f7_resident_spread_correction f7OldNumber
+  obtain ⟨result,⟨ticks,Bound,Run⟩,Observe,Word,Value,Count⟩ :=
+    actual_f7_resident_spread_correction_withCount f7OldNumber
   let old := toomFixedBatchAmbient hk f7OldNumber (.correction (.ready result))
   have Ref := residentMultitape_run hk Hk f7OldNumber f7OldPrimary f7OldSpread f7OldWires ticks
     (.convolution (toomFixedProductAmbient hk f7OldPrimary f7OldNumber f7OldStart))
@@ -1229,7 +1230,25 @@ theorem actual_f7_dense_resident_correction :
   have Joined : ChargedSegment (f7DenseResidentTick hk Hk)
       (.pack (.left .choose),f7DenseBank) (.compute out.1,out.2) [] (120+f7OldBudget) :=
     ⟨j,Charge,Whole⟩
-  refine ⟨out,old,word,entry,Joined,Gate,E,Projected,Preserved,?_,On,Observed,Value⟩
+  have Spent (v : Bool) : out.2 (f7DenseNumber.symm (.inl (.inl 6,v)))=
+      toomStandardBitTape (wordBitMount ⟨[true,true,true],[]⟩ v) := by
+    let i := f7OldNumber.symm (.inl (.inl 6,v))
+    have Port := congrFun (congrArg Prod.snd Projected) i
+    have Addr : f7DenseInclusion.address i=f7DenseNumber.symm (.inl (.inl 6,v)) := by
+      change f7DenseNumber.symm (f7DenseLiftAddr (f7OldNumber (f7OldNumber.symm (.inl (.inl 6,v)))))=_
+      rw [Equiv.apply_symm_apply]
+      rfl
+    change out.2 (f7DenseInclusion.address i)=old.tapes i at Port
+    rw [Addr] at Port
+    refine Port.trans ?_
+    change (toomFixedBatchAmbient hk f7OldNumber (.correction (.ready result))).tapes
+      (f7OldNumber.symm (.inl (.inl 6,v)))=_
+    change toomStandardBitTape
+      ((dense_origin FactorizationAlgebra.MountedToomFixedSchedule PrimeFieldTapeLedger.ReducedAddTape.fixedBatchTape)
+        result.bank result.stack result.depth (f7OldNumber (f7OldNumber.symm (.inl (.inl 6,v)))))=_
+    rw [Equiv.apply_symm_apply]
+    exact toomStandardWordTape_eq Count v
+  refine ⟨out,old,word,entry,Joined,Gate,E,Projected,Preserved,?_,On,Observed,Value,Spent⟩
   intro v
   let i := f7OldNumber.symm (.inl (f7OldCorrection 9,v))
   have Port := congrFun (congrArg Prod.snd Projected) i
@@ -1240,6 +1259,25 @@ theorem actual_f7_dense_resident_correction :
   change out.2 (f7DenseInclusion.address i)=old.tapes i at Port
   rw [Address] at Port
   exact Port.trans (toomFixedBatchOutput_pair f7OldCorrection f7OldNumber old _ Observed v)
+
+theorem actual_f7_dense_resident_correction :
+    let hk : 0<2 := by decide
+    let Hk : 1<2 := by decide
+    ∃ (out : FixedBitMultitape.Config (ResidentControl 2 hk) 668)
+        (old : ToomFixedBatchState 2 660 hk) (word : BaseBitPair) (entry : Fin 668 → Tape Bool),
+      ChargedSegment (f7DenseResidentTick hk Hk)
+        (.pack (.left .choose),f7DenseBank) (.compute out.1,out.2) [] (120+f7OldBudget) ∧
+      ChargedSegment (f7DenseResidentTick hk Hk)
+        (.pack (.left .choose),f7DenseBank) (.compute (f7OldEntry hk).1,entry) [] 120 ∧
+      residentTapeView f7DenseInclusion ((f7OldEntry hk).1,entry)=f7OldEntry hk ∧
+      residentTapeView f7DenseInclusion out=residentConfig (.reciprocal old) ∧
+      (∀ j, f7DenseInclusion.select j=none → out.2 j=entry j) ∧
+      (∀ v, out.2 (f7DenseNumber.symm (.inl (.inl 14,v)))=toomStandardBitTape (word v)) ∧
+      WordBitView word ⟨[],f7OldBits⟩ ∧ toomFixedBatchOutput f7OldCorrection f7OldNumber old=
+        some (fun v => toomStandardBitTape (word v)) ∧ represented id f7OldBits=193 := by
+  intro hk Hk
+  obtain ⟨out,old,word,entry,R,G,E,V,K,O,W,P,N,_⟩ := actual_f7_dense_resident_correction_withCount
+  exact ⟨out,old,word,entry,R,G,E,V,K,O,W,P,N⟩
 
 
 private def densePackPhaseCode : DensePackPhase → Fin 5 ⊕ Fin 3 ⊕ Fin 3

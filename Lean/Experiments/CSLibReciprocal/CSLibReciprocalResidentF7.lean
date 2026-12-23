@@ -204,7 +204,7 @@ set_option maxRecDepth 10000 in
 set_option maxHeartbeats 1300000 in
 /-- Fixed physical placement at each chosen arity, arbitrary packet lengths. The pre-existing
 literal raw multiplication and both reciprocal calls run on the same board. -/
-theorem mountedResidentOperandsAt {k n : Nat} (hk : 0<k) (Hk : 1<k)
+theorem mountedResidentOperandsAtWithCount {k n : Nat} (hk : 0<k) (Hk : 1<k)
     (number : Fin n ≃ ToomFixedScheduleAddr k (ResidentPackedLane k))
     (x y seed div : List Bool) (w o p : Nat) (xs : List Nat) (tail : List Bool)
     (Right : y.length≤x.length)
@@ -222,7 +222,8 @@ theorem mountedResidentOperandsAt {k n : Nat} (hk : 0<k) (Hk : 1<k)
         start (.reciprocal ready) bits ((residentOperandBudgetAt k) x.length y.length seed.length div.length w xs.length o) ∧
       toomFixedBatchOutput (residentCorrectionPorts k) number ready=
         some (fun v => toomStandardBitTape (wordBitMount ⟨[],bits⟩ v)) ∧
-      WordBitView (out.bank ((residentLane k) 14)) ⟨[],bits⟩ := by
+      WordBitView (out.bank ((residentLane k) 14)) ⟨[],bits⟩ ∧
+      WordBitView (out.bank (.inl 6)) ⟨List.replicate xs.length true,[]⟩ := by
   intro source start bits
   let ruler := List.replicate w false
   let ow := List.replicate o false
@@ -324,7 +325,10 @@ theorem mountedResidentOperandsAt {k n : Nat} (hk : 0<k) (Hk : 1<k)
   rw [Ebits] at P₃
   obtain ⟨steps,Clock,Run⟩ := (P₁.join P₂).join P₃
   have Out : WordBitView (out.bank ((residentCorrectionPorts k) 9)) ⟨[],bits⟩ := Ebits ▸ U.egress.output
-  refine ⟨out,⟨steps,?_,Run⟩,?_,Out⟩
+  have Count : WordBitView (out.bank (.inl 6)) ⟨List.replicate xs.length true,[]⟩ := by
+    rw [U.egress.other _ (by intro J; have Z := Sum.inl.inj J; exact (by decide : (6 : Fin 17) ≠ 14) Z)]
+    simpa only [List.append_nil,residentLane] using U.corrected.countDone
+  refine ⟨out,⟨steps,?_,Run⟩,?_,Out,Count⟩
   · have K : ticks≤xs.length*(7*w+8)+8 := by simpa only [ruler,List.length_replicate] using L
     change steps≤(toomFullAmbientRootPhysicalBudget k x.length y.length+1)+(ticks+1)+
       reciprocalBatchToomCorrectionBudget k wide.length seed.length xs.length ruler.length div.length 0 bits.length at Clock
@@ -333,6 +337,29 @@ theorem mountedResidentOperandsAt {k n : Nat} (hk : 0<k) (Hk : 1<k)
     exact Clock.trans (Nat.add_le_add_right (Nat.add_le_add_left (Nat.succ_le_succ K) _) _)
   · rw [toomFixedBatchOutput_ready]
     exact congrArg some (funext fun v => toomStandardWordTape_eq Out v)
+
+theorem mountedResidentOperandsAt {k n : Nat} (hk : 0<k) (Hk : 1<k)
+    (number : Fin n ≃ ToomFixedScheduleAddr k (ResidentPackedLane k))
+    (x y seed div : List Bool) (w o p : Nat) (xs : List Nat) (tail : List Bool)
+    (Right : y.length≤x.length)
+    (Slots : flatBaseMixedProduct x y=packFixedBlocks w xs++tail)
+    (RawValue : represented id (flatBaseMixedProduct x y)=represented id (packFixedBlocks w xs))
+    (Bound : ∀ i ∈ xs, i<2^w) (First : seed.length≤(2*w)*xs.length)
+    (Trial : div.length≤xs.length*w) (Small : o+1≤w) (Prime : 1<p) (Output : p≤2^o)
+    (Divisor : represented id div=p) (Seed : ReciprocalCertificate p w (represented id seed)) :
+    let source := (residentOperandStartAt k) (residentOperandFields x y seed div w xs.length o)
+    let start := ResidentPacket.convolution (toomFixedProductAmbient hk (residentPrimary k) number source)
+    let bits := packFixedBlocks o (xs.map (·%p))
+    ∃ (out : FlatAttachedRadixState k (ResidentPackedLane k)),
+      let ready := toomFixedBatchAmbient hk number (.correction (.ready out))
+      ChargedSegment (residentPacketTick hk Hk number (residentPrimary k) (residentSpreadPorts k) (residentBatchWires k))
+        start (.reciprocal ready) bits ((residentOperandBudgetAt k) x.length y.length seed.length div.length w xs.length o) ∧
+      toomFixedBatchOutput (residentCorrectionPorts k) number ready=
+        some (fun v => toomStandardBitTape (wordBitMount ⟨[],bits⟩ v)) ∧
+      WordBitView (out.bank ((residentLane k) 14)) ⟨[],bits⟩ := by
+  obtain ⟨out,Run,Port,View,_⟩ := mountedResidentOperandsAtWithCount hk Hk number x y seed div w o p xs tail
+    Right Slots RawValue Bound First Trial Small Prime Output Divisor Seed
+  exact ⟨out,Run,Port,View⟩
 
 set_option maxRecDepth 10000 in
 set_option maxHeartbeats 1300000 in
@@ -369,6 +396,28 @@ set_option maxHeartbeats 1300000 in
 products and correction execute on one preallocated numbered
 standard tape bank. The result is the original residue pair,
 not a serialization and not a newly mounted readback. -/
+theorem actual_f7_resident_spread_correction_withCount {n : Nat}
+    (number : Fin n ≃ ToomFixedScheduleAddr 2 F7ResidentLane) :
+    let hk : 0<2 := by decide
+    let Hk : 1<2 := by decide
+    let start := ResidentPacket.convolution (toomFixedProductAmbient hk f7Primary number f7ResidentStart)
+    ∃ (out : FlatAttachedRadixState 2 F7ResidentLane),
+      let ready := toomFixedBatchAmbient hk number (.correction (.ready out))
+      ChargedSegment (residentPacketTick hk Hk number f7Primary f7ResidentPorts f7BatchWires)
+        start (.reciprocal ready) f7Result F7ResidentBudget ∧
+      toomFixedBatchOutput f7CorrectionPorts number ready=
+        some (fun v => toomStandardBitTape (wordBitMount ⟨[],f7Result⟩ v)) ∧
+      WordBitView (out.bank (f7Lane 14)) ⟨[],f7Result⟩ ∧
+      represented id f7Result=193 ∧
+      WordBitView (out.bank (.inl 6)) ⟨[true,true,true],[]⟩ := by
+  intro hk Hk start
+  obtain ⟨out,Run,Port,View,Count⟩ := mountedResidentOperandsAtWithCount hk Hk number f7X f7Y f7Seed f7Div 7 3 7
+    [36,42,10] (List.replicate 7 false) (by decide) (by decide) (by decide)
+    (by intro j J; simp only [List.mem_cons,List.mem_nil_iff,or_false] at J
+        rcases J with E|E|E <;> subst j <;> decide)
+    (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (⟨by decide,by decide⟩)
+  exact ⟨out,Run,Port,View,by decide,Count⟩
+
 theorem actual_f7_resident_spread_correction {n : Nat}
     (number : Fin n ≃ ToomFixedScheduleAddr 2 F7ResidentLane) :
     let hk : 0<2 := by decide
@@ -383,12 +432,8 @@ theorem actual_f7_resident_spread_correction {n : Nat}
       WordBitView (out.bank (f7Lane 14)) ⟨[],f7Result⟩ ∧
       represented id f7Result=193 := by
   intro hk Hk start
-  obtain ⟨out,Run,Port,View⟩ := mountedResidentOperands number f7X f7Y f7Seed f7Div 7 3 7
-    [36,42,10] (List.replicate 7 false) (by decide) (by decide) (by decide)
-    (by intro j J; simp only [List.mem_cons,List.mem_nil_iff,or_false] at J
-        rcases J with E|E|E <;> subst j <;> decide)
-    (by decide) (by decide) (by decide) (by decide) (by decide) (by decide) (⟨by decide,by decide⟩)
-  exact ⟨out,Run,Port,View,by decide⟩
+  obtain ⟨out,Run,Port,View,Value,_⟩ := actual_f7_resident_spread_correction_withCount number
+  exact ⟨out,Run,Port,View,Value⟩
 
 private def f7ResidentNumber : Fin 660 ≃ ToomFixedScheduleAddr 2 F7ResidentLane :=
   residentPackedNumber 2

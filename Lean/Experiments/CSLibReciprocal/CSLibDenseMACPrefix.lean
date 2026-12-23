@@ -751,6 +751,9 @@ private def macF7DenseNumber :=
 private def macF7Product (v : Bool) : Fin 668 :=
   macF7DenseNumber.symm (.inl (.inl 14,v))
 
+private def macF7Spent (v : Bool) : Fin 668 :=
+  macF7DenseNumber.symm (.inl (.inl 6,v))
+
 private theorem macF7ProductNe : macF7Product false ≠ macF7Product true := by
   intro E
   have C := macF7DenseNumber.symm.injective E
@@ -910,8 +913,9 @@ private theorem actualF7DenseMACEntryAt (tail : List Bool) :
       j≤120+(mac_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.f7OldBudget) ∧
       (residentTapeMachine macOldLanes macDenseCore).runToHalt j (macDenseStartAt tail)=some (j,t) ∧
       macGate t.1=some (.scan false false) ∧
-      residentTapeView macF7Lanes (DenseMACPhase.scan false false,t.2)=macF7LocalStartAt tail := by
-  obtain ⟨s,old,word,_,Runs,_,_,View,_,Pair,Word,Output,_⟩ := actual_f7_dense_resident_correction
+      residentTapeView macF7Lanes (DenseMACPhase.scan false false,t.2)=macF7LocalStartAt tail ∧
+      (∀ v, t.2 (macOld (macF7Spent v))=seedPlace ⟨[true,true,true],[]⟩ v) := by
+  obtain ⟨s,old,word,_,Runs,_,_,View,_,Pair,Word,Output,_,Spent⟩ := actual_f7_dense_resident_correction_withCount
   obtain ⟨ticks,Bound,Run⟩ := Runs
   let z : FixedBitMultitape.Config MacCore 668 := (.compute s.1,s.2)
   let start : FixedBitMultitape.Config MacCore 668 :=
@@ -957,7 +961,10 @@ private theorem actualF7DenseMACEntryAt (tail : List Bool) :
     simpa [macMountF7,macExtra] using macF7Extra_eq tail i
   have Attach := macF7Attach tail z t.2 (by
     exact Prod.ext rfl (congrArg (fun q : FixedBitMultitape.Config MacCore 668 => q.2) Old)) P E
-  exact ⟨j,t,J.trans Bound,Exact,Gate,Attach⟩
+  have Count (v : Bool) : t.2 (macOld (macF7Spent v))=seedPlace ⟨[true,true,true],[]⟩ v := by
+    have B := congrFun (congrArg Prod.snd Old) (macF7Spent v)
+    exact B.trans (Spent v)
+  exact ⟨j,t,J.trans Bound,Exact,Gate,Attach,Count⟩
 
 set_option maxRecDepth 10000 in
 set_option maxHeartbeats 1300000 in
@@ -970,7 +977,7 @@ private theorem actualF7DenseMACReadyAt (tail : List Bool) :
         (.ready,macOutput macF7Columns (macF7Bits.drop 3) tail) ∧
       (∀ i, macF7Lanes.select i=none → out i=u i) :=
  by
-  obtain ⟨j,t,J,Exact,Gate,Attach⟩ := actualF7DenseMACEntryAt tail
+  obtain ⟨j,t,J,Exact,Gate,Attach,_⟩ := actualF7DenseMACEntryAt tail
   let M := residentTapeMachine macOldLanes macDenseCore
   let N := residentTapeMachine macF7Lanes denseMACCoefficient
   let a := macDenseStartAt tail
@@ -1811,97 +1818,211 @@ theorem mountedDenseMACFoldAll {N : Nat} (ports : DenseMACFoldPorts N)
   · intro a H F T
     exact (Keep a H).trans (K a H F T)
 
-private def foldNumber : Fin 680 ≃ Fin 678 ⊕ Fin 2 := (finSumFinEquiv (m:=678) (n:=2)).symm
-private def foldOld (j : Fin 678) : Fin 680 := foldNumber.symm (.inl j)
-private def foldCountAt (v : Bool) : Fin 680 := foldNumber.symm (.inr (if v then 1 else 0))
+private def macCountIndex {N : Nat} (p : DenseMACFoldPorts N) (j : Fin N) : Option Bool :=
+  if j=p.count false then some false else if j=p.count true then some true else none
 
-private def foldOldLanes : ResidentTapeLanes 678 680 where
-  address := foldOld
-  select j := match foldNumber j with | .inl i => some i | .inr _ => none
-  selected j := by simp [foldOld]
-  exactSelect j i H := by
-    rw [←foldNumber.symm_apply_apply j]
-    cases E : foldNumber j <;> simp only [E,reduceCtorEq,Option.some.injEq] at H
-    subst i
-    rfl
+private theorem macCountIndexAt {N : Nat} (p : DenseMACFoldPorts N) (v : Bool) :
+    macCountIndex p (p.count v)=some v := by
+  have K : p.count true≠p.count false := fun E => Bool.noConfusion (p.count.injective E)
+  cases v <;> simp [macCountIndex,K]
 
-private def foldF7Ports : DenseMACFoldPorts 680 where
-  words := {
-    address i := foldOld (macF7Lanes.address i)
-    select j := (foldOldLanes.select j).bind macF7Lanes.select
-    selected i := by
-      have W := foldOldLanes.selected (macF7Lanes.address i)
-      change foldOldLanes.select (foldOld (macF7Lanes.address i))=some (macF7Lanes.address i) at W
-      rw [W]
-      exact macF7Lanes.selected i
-    exactSelect j i H := by
-      cases E : foldOldLanes.select j with
-      | none =>
-        rw [E] at H
-        cases H
-      | some o =>
-        rw [E] at H
-        change macF7Lanes.select o=some i at H
-        exact (congrArg foldOld (macF7Lanes.exactSelect o i H)).trans (foldOldLanes.exactSelect j o E) }
-  count := ⟨foldCountAt,by decide⟩
-  away v := by simp [foldCountAt,foldOldLanes]
+private theorem macCountIndexExact {N : Nat} (p : DenseMACFoldPorts N) (j : Fin N) (v : Bool)
+    (H : macCountIndex p j=some v) : j=p.count v := by
+  unfold macCountIndex at H
+  split at H
+  · rename_i E
+    cases H
+    exact E
+  · split at H
+    · rename_i E
+      cases H
+      exact E
+    · cases H
+
+private theorem macCountFinite : Finite FlatBaseWipeLanePhase :=
+  Finite.of_injective (fun | .gather => (0 : Fin 5) | .erase => 1 | .rewindStart => 2 | .rewind => 3 | .ready => 4)
+    (by intro a b E; cases a <;> cases b <;> first | rfl | exact False.elim ((by decide : _≠_) E))
+
+private def macCountReady : FlatBaseWipeLanePhase → Bool
+  | .ready => true
+  | _ => false
+
+private def macCountInstruction {N : Nat} (p : DenseMACFoldPorts N) (h : Fin N → Bool)
+    (a : ReciprocalHighHeadAction) (j : Fin N) : Bool × Option Dir :=
+  (mac_origin FactorizationAlgebra.MountedToomFixedSchedule PrimeFieldTapeLedger.ReducedAddTape.toomConventionalAction)
+    (h j) ((macCountIndex p j).bind (reciprocalHighHeadInstruction a (fun v => h (p.count v))))
+
+private def macCountRewind {N : Nat} (p : DenseMACFoldPorts N) :
+    FixedBitMultitape FlatBaseWipeLanePhase N where
+  controlFinite := macCountFinite
+  transition q h := if macCountReady q then none else
+    let g := correctionWipeHeadPlan (h (p.count false)) q
+    some (g.1,macCountInstruction p h g.2)
+
+private def macCountImage {N : Nat} (p : DenseMACFoldPorts N) (t : Fin N → Tape Bool) (s : FlatBaseWipeLane) :
+    FixedBitMultitape.Config FlatBaseWipeLanePhase N :=
+  (s.phase,fun j => match macCountIndex p j with
+    | none => t j
+    | some v => toomStandardBitTape (s.pair v))
+
+private theorem macCountHeads {N : Nat} (p : DenseMACFoldPorts N) (t : Fin N → Tape Bool)
+    (s : FlatBaseWipeLane) (v : Bool) : ((macCountImage p t s).2 (p.count v)).head=(s.pair v).current := by
+  simp only [macCountImage,macCountIndexAt]
+  rfl
+
+private theorem macCountAction {N : Nat} (p : DenseMACFoldPorts N) (t : Fin N → Tape Bool)
+    (s : FlatBaseWipeLane) (a : ReciprocalHighHeadAction) (q : FlatBaseWipeLanePhase) :
+    let c := macCountImage p t s
+    (q,fun j => macApply (c.2 j) (macCountInstruction p (fun j => (c.2 j).head) a j))=
+      macCountImage p t ⟨q,reciprocalHighHeadApply a s.pair⟩ := by
+  intro c
+  refine Prod.ext rfl (funext fun j => ?_)
+  cases H : macCountIndex p j with
+  | none =>
+    change macApply (c.2 j) (macCountInstruction p (fun j => (c.2 j).head) a j)=_
+    simp only [macCountInstruction,H,Option.bind,c,macCountImage]
+    exact Tape.write_self _
+  | some v =>
+    have J := macCountIndexExact p j v H
+    subst j
+    change macApply (c.2 (p.count v)) (macCountInstruction p (fun j => (c.2 j).head) a (p.count v))=_
+    simp only [macCountInstruction,macCountIndexAt,Option.bind,c,macCountImage,reciprocalHighHeadApply]
+    let t := s.pair v
+    have E (cmd : Option (Bool × ContinuationBitMove)) :
+        macApply (toomStandardBitTape t)
+          ((mac_origin FactorizationAlgebra.MountedToomFixedSchedule PrimeFieldTapeLedger.ReducedAddTape.toomConventionalAction)
+            t.current cmd) = toomStandardBitTape (match cmd with
+              | none => t
+              | some (w,d) => continuationBitStep t w d) := by
+      cases cmd with
+      | none => exact Tape.write_self (toomStandardBitTape t)
+      | some z =>
+        rcases z with ⟨w,d⟩
+        have R := toomStandardBitInstruction_eq t w d
+        cases d <;> exact R
+    exact E _
+
+private theorem macCountAdvance {N : Nat} (p : DenseMACFoldPorts N) (t : Fin N → Tape Bool)
+    (s : FlatBaseWipeLane) : (macCountRewind p).advance (macCountImage p t s)=
+      macCountImage p t (flatBaseWipeLaneTick s).1 := by
+  rw [←correctionWipeHeadTick_eq]
+  rcases s with ⟨q,b⟩
+  by_cases H : macCountReady q=true
+  · cases q <;> first | rfl | cases H
+  · have K := macCountAction p t ⟨q,b⟩ (correctionWipeHeadPlan (b false).current q).2
+        (correctionWipeHeadPlan (b false).current q).1
+    have R : ((macCountImage p t ⟨q,b⟩).2 (p.count false)).head=(b false).current :=
+      macCountHeads p t ⟨q,b⟩ false
+    change (Option.map _ ((macCountRewind p).transition q (fun j => ((macCountImage p t ⟨q,b⟩).2 j).head))).getD _=_
+    simp only [macCountRewind,H,R]
+    exact K
+
+private theorem macCountRun {N : Nat} (p : DenseMACFoldPorts N) (t : Fin N → Tape Bool)
+    (s : FlatBaseWipeLane) (fuel : Nat) : (macCountRewind p).run fuel (macCountImage p t s)=
+      macCountImage p t (execute flatBaseWipeLaneTick fuel s).1 := by
+  induction fuel generalizing s with
+  | zero => rfl
+  | succ fuel IH => rw [FixedBitMultitape.run,macCountAdvance,IH,execute.eq_2]
+
+private def macCountAdmit : FlatBaseWipeLanePhase → Option DenseMACFoldPhase
+  | .ready => some .choose
+  | _ => none
+
+/-- The measured physical rewind of the old spent count lane. Only
+its original ready tag is adopted by the already verified MAC chooser. -/
+def denseMACRestoreCount {N : Nat} (p : DenseMACFoldPorts N) :=
+  (mac_origin CSLibReciprocalSeedTransfer PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedFuseFixed)
+    (macCountRewind p) (denseMACFold p) macCountAdmit
+
+/-- Exactly the old physical rewind budget plus its one stationary
+ready gate. There is no copy or remount, and the original residue and
+every other standard tape are unchanged. -/
+theorem mountedDenseMACRestoreCount {N : Nat} (p : DenseMACFoldPorts N) (bank : Fin N → Tape Bool)
+    (m : Nat) (w : BaseBitPair) (Spent : WordBitView w ⟨List.replicate m true,[]⟩)
+    (On : ∀ v, bank (p.count v)=toomStandardBitTape (w v)) :
+    ∃ j≤m+3, ∃ t,
+      (denseMACRestoreCount p).run j (.inl .rewindStart,bank)=(.inr .choose,t) ∧
+      (∀ v, t (p.count v)=seedPlace ⟨[],List.replicate m true⟩ v) ∧
+      ∀ a, a≠p.count false → a≠p.count true → t a=bank a := by
+  let M := macCountRewind p
+  let s : FixedBitMultitape.Config FlatBaseWipeLanePhase N := (.rewindStart,bank)
+  have Init : macCountImage p bank ⟨.rewindStart,w⟩=s := by
+    refine Prod.ext rfl (funext fun j => ?_)
+    change (match macCountIndex p j with | none => bank j | some v => toomStandardBitTape (w v))=bank j
+    cases E : macCountIndex p j with
+    | none => rfl
+    | some v =>
+      rw [macCountIndexExact p j v E]
+      exact (On v).symm
+  obtain ⟨u,Q,V⟩ := flatBaseWipeRewindRun w (List.replicate m true) Spent
+  rw [List.length_replicate] at Q
+  have View : WordBitView u ⟨[],List.replicate m true⟩ := by simpa only [List.reverse_replicate] using V
+  let z := macCountImage p bank ⟨.ready,u⟩
+  have R : M.run (m+2) s=z := by
+    rw [←Init,macCountRun,Q]
+  have Stop : M.step z=none := rfl
+  obtain ⟨i,I,J⟩ := M.runToHalt_of_run s (m+2) (R.symm ▸ Stop)
+  have E := (mac_origin CSLibReciprocalSeedTransfer PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedFirstHaltFuel)
+    M s (M.run (m+2) s) (m+2) i J
+  rw [R] at E
+  refine ⟨i+1,by omega,z.2,?_,?_,?_⟩
+  · exact (mac_origin CSLibReciprocalSeedTransfer PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedFusePrefix)
+      M (denseMACFold p) macCountAdmit s z .choose i E rfl
+  · intro v
+    simp only [z,macCountImage,macCountIndexAt]
+    exact toomStandardWordTape_eq View v
+  · intro a A B
+    simp only [z,macCountImage,macCountIndex,A,B,ite_false]
+
+set_option maxRecDepth 10000 in
+private def foldF7Ports : DenseMACFoldPorts 678 where
+  words := macF7Lanes
+  count := ⟨fun v => macOld (macF7Spent v),by decide⟩
+  away v := by cases v <;> decide
 
 private def foldF7Tail : List Bool := [false,false,true,false,false,true]
-private abbrev foldF7Front := residentTapeMachine foldOldLanes (residentTapeMachine macOldLanes macDenseCore)
-private def foldF7Admit (q : MacCore) : Option DenseMACFoldPhase := (macGate q).map (fun _ => .choose)
+private abbrev foldF7Front := residentTapeMachine macOldLanes macDenseCore
+private def foldF7Admit (q : MacCore) : Option (FlatBaseWipeLanePhase ⊕ DenseMACFoldPhase) :=
+  (macGate q).map (fun _ => .inl .rewindStart)
 
-/-- The extra count pair and three addend records are physically parked
-at startup. Both the existing product and the new occupied-mark loop
-then run on that same 680-track Boolean layout. -/
+/-- The original residue and spent count remain on their original
+pairs 14 and 6. The original MAC addend, exact modulus, and blank
+work/output are parked from startup, with no extra count pair. -/
 def f7DenseMACFold :=
   (mac_origin CSLibReciprocalSeedTransfer PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedFuseFixed)
-    foldF7Front (denseMACFold foldF7Ports) foldF7Admit
+    foldF7Front (denseMACRestoreCount foldF7Ports) foldF7Admit
 
-private def foldF7FrontStart : FixedBitMultitape.Config MacCore 680 :=
+private def foldF7Start : FixedBitMultitape.Config (MacCore ⊕ (FlatBaseWipeLanePhase ⊕ DenseMACFoldPhase)) 678 :=
   let s := macDenseStartAt foldF7Tail
-  (s.1,fun j => match foldNumber j with
-    | .inl i => s.2 i
-    | .inr i => seedPlace ⟨[],[true,true,true]⟩ (i=1))
-
-private def foldF7Start : FixedBitMultitape.Config (MacCore ⊕ DenseMACFoldPhase) 680 :=
-  (.inl foldF7FrontStart.1,foldF7FrontStart.2)
+  (.inl s.1,s.2)
 
 private theorem foldF7Entry : ∃ j≤120+(mac_origin CSLibDenseOperandPack
-      PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.f7OldBudget), ∃ t,
-    f7DenseMACFold.run (j+1) foldF7Start=(.inr .choose,t) ∧
+      PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.f7OldBudget)+7, ∃ t,
+    f7DenseMACFold.run j foldF7Start=(.inr (.inr .choose),t) ∧
     residentTapeView foldF7Ports.words (DenseMACPhase.scan false false,t)=macF7LocalStartAt foldF7Tail ∧
     ∀ v, t (foldF7Ports.count v)=seedPlace ⟨[],[true,true,true]⟩ v := by
-  obtain ⟨j,t,J,H,G,V⟩ := actualF7DenseMACEntryAt foldF7Tail
-  let M := residentTapeMachine macOldLanes macDenseCore
-  have Init : residentTapeView foldOldLanes foldF7FrontStart=macDenseStartAt foldF7Tail := by
-    refine Prod.ext rfl (funext fun i => ?_)
-    simp [residentTapeView,foldF7FrontStart,foldOldLanes,foldOld]
-  obtain ⟨R,T,_⟩ := M.runToHalt_spec (macDenseStartAt foldF7Tail) j j t H
-  let z := foldF7Front.run j foldF7FrontStart
-  obtain ⟨P,Keep⟩ := residentTapeRun foldOldLanes M foldF7FrontStart j
-  change residentTapeView foldOldLanes z=M.run j (residentTapeView foldOldLanes foldF7FrontStart) at P
-  rw [Init,R] at P
-  have Stopped : foldF7Front.step z=none :=
-    (mac_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentTapeStop)
-      foldOldLanes M z (P.symm ▸ T)
-  obtain ⟨i,I,K⟩ := foldF7Front.runToHalt_of_run foldF7FrontStart j Stopped
-  have Exact := (mac_origin CSLibReciprocalSeedTransfer
-    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedFirstHaltFuel) foldF7Front foldF7FrontStart z j i K
-  have Gate : foldF7Admit z.1=some .choose := by
-    have E : z.1=t.1 := congrArg Prod.fst P
-    unfold foldF7Admit
-    rw [E,G,Option.map_some]
-  refine ⟨i,I.trans J,z.2,?_,?_,?_⟩
-  · exact (mac_origin CSLibReciprocalSeedTransfer
-      PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedFusePrefix)
-      foldF7Front (denseMACFold foldF7Ports) foldF7Admit foldF7FrontStart z .choose i Exact Gate
-  · have E : residentTapeView foldF7Ports.words (DenseMACPhase.scan false false,z.2)=
-        residentTapeView macF7Lanes (DenseMACPhase.scan false false,t.2) :=
-      Prod.ext rfl (funext fun a => congrFun (congrArg Prod.snd P) (macF7Lanes.address a))
-    exact E.trans V
-  · intro v
-    refine (Keep (foldF7Ports.count v) (by simp [foldF7Ports,foldOldLanes,foldCountAt])).trans ?_
-    cases v <;> rfl
+  obtain ⟨j,t,J,H,G,V,Spent⟩ := actualF7DenseMACEntryAt foldF7Tail
+  let E := denseMACRestoreCount foldF7Ports
+  have Gate : foldF7Admit t.1=some (.inl .rewindStart) := by
+    rw [foldF7Admit,G,Option.map_some]
+  have Ingress : f7DenseMACFold.run (j+1) foldF7Start=(.inr (.inl .rewindStart),t.2) :=
+    (mac_origin CSLibReciprocalSeedTransfer PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedFusePrefix)
+      foldF7Front E foldF7Admit (macDenseStartAt foldF7Tail) t (.inl .rewindStart) j H Gate
+  let count : WordHead := ⟨[true,true,true],[]⟩
+  obtain ⟨i,I,b,R,Marks,Keep⟩ := mountedDenseMACRestoreCount foldF7Ports t.2 3
+    (wordBitMount count) (wordBitMount_view count) Spent
+  refine ⟨j+1+i,by omega,b,?_,?_,Marks⟩
+  · rw [FixedBitMultitape.run_add,Ingress]
+    have Y := (mac_origin CSLibReciprocalSeedTransfer
+      PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedFuseRightRun)
+      foldF7Front E foldF7Admit (.inl .rewindStart,t.2) i
+    rw [R] at Y
+    exact Y
+  · have K : residentTapeView foldF7Ports.words (DenseMACPhase.scan false false,b)=
+        residentTapeView foldF7Ports.words (DenseMACPhase.scan false false,t.2) :=
+      Prod.ext rfl (funext fun z => Keep _ (foldWordCountDisjoint foldF7Ports z false)
+        (foldWordCountDisjoint foldF7Ports z true))
+    exact K.trans V
 
 private def foldF7ThirdColumns : List Digit :=
   [⟨true,false,true⟩,⟨true,false,true⟩,⟨false,true,true⟩]
@@ -1913,13 +2034,14 @@ set_option maxHeartbeats 1300000 in
 /-- The actual resident dense product supplies all three input
 coefficients. The same marked loop consumes the pre-mounted 6,4,4,
 producing 0,4,0 with the high zero still physically occupied. The
-record charge is at most 19 each, then one 11-row whole-output rewind;
+record charge is at most 19 each, plus the old count rewind and one
+11-row whole-output rewind;
 the old product and addend have been advanced to their actual ends. -/
 theorem actual_f7_dense_mac_counted_fold :
-    ∃ (j : Nat) (out : FixedBitMultitape.Config (MacCore ⊕ DenseMACFoldPhase) 680),
-      j≤120+(mac_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.f7OldBudget)+69 ∧
+    ∃ (j : Nat) (out : FixedBitMultitape.Config (MacCore ⊕ (FlatBaseWipeLanePhase ⊕ DenseMACFoldPhase)) 678),
+      j≤120+(mac_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.f7OldBudget)+75 ∧
       f7DenseMACFold.runToHalt j foldF7Start=some (j,out) ∧
-      out.1=.inr (.rewind .ready) ∧
+      out.1=.inr (.inr (.rewind .ready)) ∧
       (∀ v, out.2 (foldOut foldF7Ports v)=seedPlace ⟨[],foldF7Output⟩ v) ∧
       (∀ v, out.2 (foldF7Ports.words.address (macPort 0 v))=seedPlace ⟨macF7Bits.reverse,[]⟩ v) ∧
       (∀ v, out.2 (foldF7Ports.words.address (macPort 1 v))=
@@ -1936,21 +2058,27 @@ theorem actual_f7_dense_mac_counted_fold :
   obtain ⟨b,t,B,Done,Ready,Last,Preserve,_⟩ := mountedDenseMACFoldAll foldF7Ports start macF7Divisor.rest 7 rs
     [] [] [] [] [] [] rfl (by decide) Good W Marks
   have L := (E.runToHalt_spec (.choose,start) b b t Done).1
-  let z : FixedBitMultitape.Config (MacCore ⊕ DenseMACFoldPhase) 680 := (.inr t.1,t.2)
-  have H : f7DenseMACFold.run (a+1+b) foldF7Start=z := by
+  let z : FixedBitMultitape.Config (MacCore ⊕ (FlatBaseWipeLanePhase ⊕ DenseMACFoldPhase)) 678 := (.inr (.inr t.1),t.2)
+  have H : f7DenseMACFold.run (a+b) foldF7Start=z := by
     rw [FixedBitMultitape.run_add,Ingress]
+    have F := (mac_origin CSLibReciprocalSeedTransfer
+      PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedFuseRightRun)
+      (macCountRewind foldF7Ports) E macCountAdmit (.choose,start) b
     have X := (mac_origin CSLibReciprocalSeedTransfer
       PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedFuseRightRun)
-      foldF7Front E foldF7Admit (.choose,start) b
-    exact X.trans (congrArg (fun q : FixedBitMultitape.Config DenseMACFoldPhase 680 => (Sum.inr q.1,q.2)) L)
-  have T : z.1=.inr (.rewind .ready) := congrArg Sum.inr Ready
+      foldF7Front (denseMACRestoreCount foldF7Ports) foldF7Admit (.inr .choose,start) b
+    have R : (denseMACRestoreCount foldF7Ports).run b (.inr .choose,start)=(.inr t.1,t.2) :=
+      F.trans (congrArg (fun q : FixedBitMultitape.Config DenseMACFoldPhase 678 => (Sum.inr q.1,q.2)) L)
+    rw [R] at X
+    exact X
+  have T : z.1=.inr (.inr (.rewind .ready)) := congrArg (fun r => Sum.inr (Sum.inr r)) Ready
   have Stop : f7DenseMACFold.step z=none := by
-    rw [show z=(.inr (.rewind .ready),z.2) from Prod.ext T rfl]
+    rw [show z=(.inr (.inr (.rewind .ready)),z.2) from Prod.ext T rfl]
     rfl
-  obtain ⟨u,U,F⟩ := f7DenseMACFold.runToHalt_of_run foldF7Start (a+1+b) (H.symm ▸ Stop)
+  obtain ⟨u,U,F⟩ := f7DenseMACFold.runToHalt_of_run foldF7Start (a+b) (H.symm ▸ Stop)
   have Exact := (mac_origin CSLibReciprocalSeedTransfer
     PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedFirstHaltFuel)
-    f7DenseMACFold foldF7Start (f7DenseMACFold.run (a+1+b) foldF7Start) _ u F
+    f7DenseMACFold foldF7Start (f7DenseMACFold.run (a+b) foldF7Start) _ u F
   have C : b≤68 := B
   refine ⟨u,z,by omega,by simpa only [H] using Exact,T,?_,?_,?_,Preserve⟩
   · intro v
