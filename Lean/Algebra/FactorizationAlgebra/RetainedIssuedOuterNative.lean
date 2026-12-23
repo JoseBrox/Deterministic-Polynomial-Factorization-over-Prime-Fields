@@ -89,12 +89,13 @@ forced separation by proof correspondence at the same returned pair. -/
 theorem runPreparedMergedOuterQuotientNative_terminal
     (hmap : HF = F) (hm : h.Monic) (hmF : F.Monic) (hs : h.Splits) (hsep : h.Separable) (hne : h ≠ 1)
     (basis : PreparedOuterBases D) (A : V) (b : PreparedMergeBasis A)
-    (f : Fin v → K) (hf : denseCertificatePolynomial f = F)
+    (f : Fin v → K)
     (port : RetainedScalarRootPort K q) (R : PrimeFieldScalarReader (K := K) p)
     {out : PreparedOuterFiniteRows F q} {g : Lˣ} {s : ℕ} {a : AffineSupportFractionPacket K q}
     (hout : runPreparedMergedOuterS2 D hq (show Squarefree F from hmap ▸ (hsep.map (f := φ)).squarefree)
       basis m A b f last = some (out,g,some (s,a)))
-    (hDegree : splitCoverDivisorDegree (out.rows.Div m) = 0) :
+    (hDegree : splitCoverDivisorDegree (out.rows.Div m) = 0)
+    (seen : IssuedOuterS2Selected D f out m last s a) :
     let run := runPreparedMergedOuterQuotientNative D hq
       (show Squarefree F from hmap ▸ (hsep.map (f := φ)).squarefree) p h basis m A b f last hmF port R
     let scalar := consumeFactorFreeQuotientScalar (Fintype.card K) D.zeta hmF port
@@ -119,19 +120,22 @@ theorem runPreparedMergedOuterQuotientNative_terminal
   obtain ⟨hOuter,hS2⟩ := runPreparedMergedOuterS2_unpack D hq hsq basis mH A b f sheets hout
   have hs2 : runFactorFreeRetainedCorrection d D.zeta f levels capH = some (s,a) := hc ▸ hS2
   have hchain := (issuedOuterS2_signedChain D hq hsq basis mH A b hOuter).2
-  have auth t (ht : t < capH) := issuedOuterS2Levels_auth D hq hsq basis mH A b hOuter
-    sheets t (hc.symm ▸ ht)
+  have hwitness : RetainedCorrectionWitness D capH out.rows.Div
+      (terminalInfinityDivisor (Polynomial.natDegree HF)) s a := by
+    rw [← hc,← hw]
+    obtain ⟨u,hu,hdiv,_⟩ := seen.original
+    exact ⟨seen.legal,⟨u,hu,hdiv⟩,seen.maximal⟩
   have old := callFactorFreeQuotientNative_terminal_proper p h D (splitInfinity_primitive D) (Fintype.card K)
-    rfl hq hm hs hsep hne f hf levels port R out.rows.Div out.rows.reduce
-    (fun t ht => hchain t (hc.symm ▸ ht)) (hm'.symm ▸ hDegree)
-    (fun t ht => by
+    rfl hq hm hs hsep hne f levels port R out.rows.Div out.rows.reduce
+    (fun t ht => hchain t (hc.symm ▸ ht)) (hm'.symm ▸ hDegree) hs2 hwitness
+    (by
       change RetainedFactorFreeLevel.Authentic D (splitInfinity_primitive D) hq hsq
-        (levels t) (out.rows.Div t)
+        (levels s) (out.rows.Div s)
         (preparedS2Target D (retainedPrincipalTarget D capH out.rows.Div (terminalInfinityDivisor (Polynomial.natDegree HF)))
           (fun _ => factorFreePacketUnit (F := HF) (markedLevelOne (K := K)))
-          (fun _ => factorFreePacketUnit (F := HF) (markedLevelOne (K := K))) t)
+          (fun _ => factorFreePacketUnit (F := HF) (markedLevelOne (K := K))) s)
       rw [← hc,← hw]
-      exact auth t ht) hs2
+      exact issuedOuterS2Levels_auth D hq hsq basis mH A b hOuter sheets s seen.legal)
   dsimp only at old
   rw [consumeFactorFreeQuotientScalar_eq_reference (Fintype.card K) d D.zeta f levels capH
       (hm.map φ) port hs2,
@@ -196,7 +200,7 @@ theorem postFirstNorm_resultant_issued_native
     postFirstNorm_resultant_issued_last D hq hsF tp ho hsp hprod hinj hcap
       prepare start first hstart hfirst reached hRun outerBasis f hf
   have H := runPreparedMergedOuterQuotientNative_terminal D hq p h hmap hm D.monic
-    hs hsep hne outerBasis (∑ i, W i) b f hf port R hS2 hDeg
+    hs hsep hne outerBasis (∑ i, W i) b f port R hS2 hDeg hSel
   rcases H with ⟨gn,c,_,hN,hPro⟩ | ⟨γ,M,j,gn,_,_,_,hN,hPro⟩
   · exact ⟨out,g,s,a,.inl (gn,c),hN,hSel,hPro⟩
   · exact ⟨out,g,s,a,.inr (γ,j,gn,h /ₘ gn),hN,hSel,hPro⟩

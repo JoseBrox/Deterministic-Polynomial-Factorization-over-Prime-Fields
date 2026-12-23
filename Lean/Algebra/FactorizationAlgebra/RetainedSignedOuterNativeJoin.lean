@@ -102,7 +102,8 @@ theorem native_selected
     (top : ∀ j, ShiftPivot shift (DensePivotIdeal.bankColumn seed.packet.bank j) j)
     (hdeg : splitCoverDivisorDegree (Div m₀) = 0)
     (port : RetainedScalarRootPort K (n+1)) (R : PrimeFieldScalarReader (K := K) p)
-    (t : ℕ) (a : AffineSupportFractionPacket K (n+1)) (hout : search f d D.zeta x = some (t,a)) :
+    (t : ℕ) (a : AffineSupportFractionPacket K (n+1)) (hout : search f d D.zeta x = some (t,a))
+    (seen : Selected D f x Div t a) :
     ∃ reply, runNative p h hm f d D.zeta x port R = some (t,a,reply) ∧
       markedNativeReplyProper p h reply ∧ OnChart p h hm f D.zeta x port (t,a,reply) := by
   let levels₀ := levels x (denseMaskDegree f)
@@ -111,10 +112,16 @@ theorem native_selected
     rw [← hc]
     exact hout
   have ha := levels_auth D (hs.map (f := φ)) hq f hf shift seed W x Div reduce hx Fact.out top
+    t seen.legal
   rw [hc] at ha
+  have hw : RetainedCorrectionWitness D cap Div
+      (terminalInfinityDivisor (F := HF) (Polynomial.natDegree HF)) t a := by
+    rw [← hc]
+    obtain ⟨b,hval,hdiv,_⟩ := seen.original
+    exact ⟨seen.legal,⟨b,hval,hdiv⟩,seen.maximal⟩
   have H := callFactorFreeQuotientNative_terminal_proper p h D ρ (Fintype.card K) rfl hq hm hsp hs hne
-    f hf levels₀ port R Div reduce (fun j hj => hx.signed j (by omega))
-    (by simpa only [show cap-1 = m₀ by omega] using hdeg) ha hout'
+    f levels₀ port R Div reduce (fun j hj => hx.signed j (by omega))
+    (by simpa only [show cap-1 = m₀ by omega] using hdeg) hout' hw ha
   dsimp only at H
   rw [consumeFactorFreeQuotientScalar_eq_reference (Fintype.card K) d D.zeta f levels₀ cap
       (hm.map φ) port hout',
@@ -171,7 +178,7 @@ theorem native_marked
     rw [hx.terminalDiv,hMerge,map_add,splitCoverDegree_principal,add_zero,map_sum]
     exact Finset.sum_eq_zero fun i _ => (hU i).choose_spec.2.1
   obtain ⟨reply,hNative,hProper,hChart⟩ := native_selected p h D hq hm hsp hs hne
-    f hf _ seed W x Div reduce hx terminal.pivot hDeg port R t a hout
+    f hf _ seed W x Div reduce hx terminal.pivot hDeg port R t a hout hSel
   exact ⟨t,a,reply,hout,hSel,hNative,by rw [descendNative,hr,Option.bind_some,hNative],
     by simp [route,hNative],hProper,hChart⟩
 

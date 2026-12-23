@@ -215,27 +215,35 @@ local notation "cnt" => F.natDegree
 local notation "cap" => (1+(q-1)*Nat.factorization (Polynomial.natDegree F) q)
 local notation "Wt" => terminalInfinityDivisor (F := F) (q := q) cnt
 
+/-- The facts used by native continuation, already established for the
+same correction by the successful S2 observation. -/
+structure RetainedCorrectionWitness (N : ℕ) (Div : ℕ → V) (Wlast : V)
+    (s : ℕ) (a : AffineSupportFractionPacket K q) : Prop where
+  legal : s < N
+  original : ∃ b : Lˣ, correctionRowValue F q a.rows = (b : L) ∧
+    coverPrincipalFinsupp D b = retainedPrincipalTarget D N Div Wlast s
+  maximal : ∀ t, s < t → t < N → ¬ ∃ g : Lˣ,
+    coverPrincipalFinsupp D g = retainedPrincipalTarget D N Div Wlast t
+
 set_option maxHeartbeats 1500000 in
+include hz in
 /-- The selected factor-free row packet is returned with its scalar/masks.
 If not early, at least one of its actual masks is mixed, using the
 already checked terminal exclusion and absence of a later witness. -/
 theorem callFactorFreeRetainedScalar_mixed_or_early
     (hq : (q : K) ≠ 0) (hs : F.Splits) (hsep : F.Separable) (hpos : 0 < F.natDegree)
-    (f : Fin v → K) (hf : denseCertificatePolynomial f = F)
+    (f : Fin v → K)
     (A : ℕ → RetainedFactorFreeLevel K q) (port : RetainedScalarRootPort K q)
     (Div : ℕ → V) (reduce : ℕ → Lˣ)
     (hchain : ∀ t, t+1 < cap → Div t = lamD (Div (t+1)) + coverPrincipalFinsupp D (reduce t))
     (hDegLast : splitCoverDivisorDegree (Div (cap-1)) = 0)
-    (auth : ∀ t < cap, RetainedFactorFreeLevel.Authentic D hz hq hsep.squarefree (A t) (Div t)
-      (preparedS2Target D (retainedPrincipalTarget D cap Div Wt)
-        (fun i => factorFreePacketUnit (F := F) (A i).affine.infinityCorrection)
-        (fun i => factorFreePacketUnit (F := F) (A i).affine.reductionCorrection) t))
     (masks : ℕ → Fin q → MarkAlgebra F)
-    (hV : ∀ i t (ht : F.IsRoot t) (j : Fin q),
-      markSpecialization F t ht (masks i j) =
-        if j.val = (branchS2DivisorCoeff F q hsep (Div i) t ht : ZMod q).val then 1 else 0)
     {s : ℕ} {a : AffineSupportFractionPacket K q}
-    (hout : runFactorFreeRetainedCorrection d D.zeta f A cap = some (s,a)) :
+    (hout : runFactorFreeRetainedCorrection d D.zeta f A cap = some (s,a))
+    (seen : RetainedCorrectionWitness D cap Div Wt s a)
+    (hV : ∀ t (ht : F.IsRoot t) (j : Fin q),
+      markSpecialization F t ht (masks s j) =
+        if j.val = (branchS2DivisorCoeff F q hsep (Div s) t ht : ZMod q).val then 1 else 0) :
     let run := callFactorFreeRetainedScalar d D.zeta f A cap D.monic port masks
     (∃ g c, run = some (s,a,some (.inl (g,c))) ∧ ProperSplit F g c) ∨
     (∃ (γ : K) (M : Fin q → MarkAlgebra F) (k : Fin q) (t u : K)
@@ -247,10 +255,13 @@ theorem callFactorFreeRetainedScalar_mixed_or_early
   unfold callFactorFreeRetainedScalar
   rw [hout, Option.map_some]
   dsimp only
-  obtain ⟨hslt,_,_,_,hn,hd,⟨b,hb,hbdiv,_⟩,hmax⟩ :=
-    (runFactorFreeRetainedCorrection_exact D hz hq hsep.squarefree f hf A cap Div Wt
-      (terminalInfinityDivisor_affine_zero cnt) (terminalInfinityDivisor_degree_zero cnt)
-      reduce hchain auth).2 s a hout
+  obtain ⟨b,hb,hbdiv⟩ := seen.original
+  have hn : branchCoverMk F q a.rows.num ≠ 0 := by
+    intro H
+    exact b.ne_zero (by rw [← hb,correctionRowValue,H,zero_div])
+  have hd : branchCoverMk F q a.rows.den ≠ 0 := by
+    intro H
+    exact b.ne_zero (by rw [← hb,correctionRowValue,H,div_zero])
   let W := retainedInfinityAt D cnt s
   have hw : ∀ p : P, Sum.inl p ∉ W.support :=
     (retainedInfinityAntecedent_exact D cnt s).2.2.1
@@ -258,7 +269,7 @@ theorem callFactorFreeRetainedScalar_mixed_or_early
   have hDeg : splitCoverDivisorDegree (Div s) = 0 := by
     by_cases hlt' : s+1 < cap
     · rw [hchain s hlt',map_add,splitCoverDegree_lambda,splitCoverDegree_principal,add_zero]
-    · have hlast : s = cap-1 := by omega
+    · have hlast : s = cap-1 := by have := seen.legal; omega
       exact hlast ▸ hDegLast
   rcases callFactorFreeCorrection_norm D hz hs hsep hpos port (masks s)
       (Div s) W hw a hn hd b hb hdiv with ⟨g,c,hOut,hP⟩ | ⟨γ,hγ,hnorm,hjoin⟩
@@ -279,7 +290,7 @@ theorem callFactorFreeRetainedScalar_mixed_or_early
   have H := callRetainedCircuitS2_terminal_invariant D cnt s D.monic hs hsep hpos γ hz r hn' hd'
     (Div s) ⟨b,(rowsAsCorrection_value a).trans hb,hdiv⟩ hDeg
     (by change Algebra.norm (RatFunc K) (retainedCorrectionValue F q (rowsAsCorrection a)) = _
-        rw [rowsAsCorrection_value]; exact hnorm) (masks s) (hV s)
+        rw [rowsAsCorrection_value]; exact hnorm) (masks s) hV
   rcases H with ⟨g,c,hOut,hP⟩ | ⟨M,u,hOut,_,_,hE,_,hlabel⟩
   · rw [hcall] at hOut
     refine .inl ⟨g,c,?_,hP⟩
@@ -290,8 +301,8 @@ theorem callFactorFreeRetainedScalar_mixed_or_early
     let label (i : marks) : ZMod q := E (.inl (markedAffineCenter hsep i.val i.property))
     have hne : ∃ i j : marks, label i ≠ label j := by
       by_contra! h
-      have Hn := retainedLast_uniform_impossible D hq hs hsep hpos Div reduce s hslt
-        hchain hDeg hmax u hE
+      have Hn := retainedLast_uniform_impossible D hq hs hsep hpos Div reduce s seen.legal
+        hchain hDeg seen.maximal u hE
       by_cases hp : Nonempty marks
       · obtain ⟨i⟩ := hp
         exact Hn (label i) (fun t ht => h ⟨t,ht⟩ i)
@@ -349,7 +360,7 @@ masks; the pair is not recomputed after native coefficient recovery. -/
 theorem callFactorFreeRetainedPrimeField_exact
     (D : SplitKummerInfinityData HF q d) (hz : IsPrimitiveRoot D.zeta q)
     (hq : (q : K) ≠ 0) (hm : h.Monic) (hs : h.Splits) (hsep : h.Separable) (hne : h ≠ 1)
-    (f : Fin v → K) (hf : denseCertificatePolynomial f = HF)
+    (f : Fin v → K)
     (A : ℕ → RetainedFactorFreeLevel K q)
     (port : RetainedScalarRootPort K q) (R : PrimeFieldScalarReader (K := K) p)
     (Div : ℕ → V) (reduce : ℕ → Lˣ)
@@ -357,17 +368,13 @@ theorem callFactorFreeRetainedPrimeField_exact
       principalLambda (AddEquiv.toAddMonoidHom (coverPrincipalFinsuppDeck D)) (Div (t+1)) +
         coverPrincipalFinsupp D (reduce t))
     (hDegLast : splitCoverDivisorDegree (Div (cap-1)) = 0)
-    (auth : ∀ t < cap, RetainedFactorFreeLevel.Authentic D hz hq
-      (hsep.map (f := φ)).squarefree (A t) (Div t)
-      (preparedS2Target D (retainedPrincipalTarget D cap Div Wt)
-        (fun i => factorFreePacketUnit (F := HF) (A i).affine.infinityCorrection)
-        (fun i => factorFreePacketUnit (F := HF) (A i).affine.reductionCorrection) t))
     (masks : ℕ → Fin q → MarkAlgebra HF)
-    (hV : ∀ i t (ht : (HF).IsRoot t) (j : Fin q),
-      markSpecialization HF t ht (masks i j) =
-        if j.val = (branchS2DivisorCoeff HF q (hsep.map (f := φ)) (Div i) t ht : ZMod q).val then 1 else 0)
     {s : ℕ} {a : AffineSupportFractionPacket K q}
-    (hout : runFactorFreeRetainedCorrection d D.zeta f A cap = some (s,a)) :
+    (hout : runFactorFreeRetainedCorrection d D.zeta f A cap = some (s,a))
+    (seen : RetainedCorrectionWitness D cap Div Wt s a)
+    (hV : ∀ t (ht : (HF).IsRoot t) (j : Fin q),
+      markSpecialization HF t ht (masks s j) =
+        if j.val = (branchS2DivisorCoeff HF q (hsep.map (f := φ)) (Div s) t ht : ZMod q).val then 1 else 0) :
     let run := callFactorFreeRetainedPrimeField p h d D.zeta f A cap hm port masks R
     let scalar := callFactorFreeRetainedScalar d D.zeta f A cap (hm.map φ) port masks
     (∃ g c : (ZMod p)[X],
@@ -383,7 +390,7 @@ theorem callFactorFreeRetainedPrimeField_exact
     rw [natDegree_map]
     exact Nat.pos_of_ne_zero (fun he => hne (hm.natDegree_eq_zero.mp he))
   have H := callFactorFreeRetainedScalar_mixed_or_early D hz hq (hs.map φ)
-    (hsep.map (f := φ)) hpos f hf A port Div reduce hchain hDegLast auth masks hV hout
+    (hsep.map (f := φ)) hpos f A port Div reduce hchain hDegLast masks hout seen hV
   dsimp only at H
   rcases H with ⟨g,c,hS,hProper⟩ | ⟨γ,M,k,t,u,ht,hu,hS,_,_,h1,h0⟩
   · obtain ⟨g₀,hP,hg,hc⟩ := split_native_proper_pair_descends p h hm hs g c hProper

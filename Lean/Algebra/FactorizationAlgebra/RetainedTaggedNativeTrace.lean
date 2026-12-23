@@ -184,7 +184,7 @@ theorem runMarkedTraceNative_exact
     rw [map_sum]
     exact Finset.sum_eq_zero fun i _ => (hU i).choose_spec.2.1
   have H := runPreparedMergedOuterQuotientNative_terminal D hq p h hmap hm D.monic
-    hsN hsepN hne basis A b f hf port R hS2 hDeg
+    hsN hsepN hne basis A b f port R hS2 hDeg hSel
   rcases H with ⟨gn,c,hS,hN,hPro⟩ | ⟨γ,M,j,gn,hS,hJ,hC,hN,hPro⟩
   · refine ⟨⟨tr,out,g,s,a,.inl (gn,c)⟩,?_,rfl,hPro,hS,hSel⟩
     rw [runMarkedTraceNative,hN]

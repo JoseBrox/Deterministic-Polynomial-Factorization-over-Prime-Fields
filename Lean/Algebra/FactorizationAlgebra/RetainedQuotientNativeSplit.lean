@@ -163,13 +163,13 @@ local notation "Wt" => terminalInfinityDivisor (F := HF) (q := q) (Polynomial.na
 
 set_option maxHeartbeats 1500000 in
 /-- Under the actual terminal chain hypotheses the same root-free
-controller does not merely preserve an existing selection: it returns a
-proper native split. At no legal index does the real call use a divisor
-mask callback. The outside-cap extension below is proof-only. -/
+controller returns a proper native split. Only the exact
+selected level is authenticated here: once the original search result is
+known the reference continuation reads just its one quotient mask. -/
 theorem callFactorFreeQuotientNative_terminal_proper
     (cardK : ℕ) (hcard : cardK = Fintype.card K)
     (hq : (q : K) ≠ 0) (hm : h.Monic) (hs : h.Splits) (hsep : h.Separable) (hne : h ≠ 1)
-    (f : Fin v → K) (hf : denseCertificatePolynomial f = HF)
+    (f : Fin v → K)
     (A : ℕ → RetainedFactorFreeLevel K q) (port : RetainedScalarRootPort K q)
     (R : PrimeFieldScalarReader (K := K) p)
     (Div : ℕ → Dv) (reduce : ℕ → Lfˣ)
@@ -177,13 +177,14 @@ theorem callFactorFreeQuotientNative_terminal_proper
       principalLambda (coverPrincipalFinsuppDeck D).toAddMonoidHom (Div (t+1)) +
         coverPrincipalFinsupp D (reduce t))
     (hDegLast : splitCoverDivisorDegree (Div (cap-1)) = 0)
-    (auth : ∀ t < cap, RetainedFactorFreeLevel.Authentic D hz hq
-      (hsep.map (f := φ)).squarefree (A t) (Div t)
+    {s : ℕ} {a : AffineSupportFractionPacket K q}
+    (hout : runFactorFreeRetainedCorrection d D.zeta f A cap = some (s,a))
+    (seen : RetainedCorrectionWitness D cap Div Wt s a)
+    (auth : RetainedFactorFreeLevel.Authentic D hz hq
+      (hsep.map (f := φ)).squarefree (A s) (Div s)
       (preparedS2Target D (retainedPrincipalTarget D cap Div Wt)
         (fun i => factorFreePacketUnit (F := HF) (A i).affine.infinityCorrection)
-        (fun i => factorFreePacketUnit (F := HF) (A i).affine.reductionCorrection) t))
-    {s : ℕ} {a : AffineSupportFractionPacket K q}
-    (hout : runFactorFreeRetainedCorrection d D.zeta f A cap = some (s,a)) :
+        (fun i => factorFreePacketUnit (F := HF) (A i).affine.reductionCorrection) s)) :
     let run := callFactorFreeQuotientNative p h cardK d D.zeta f A cap hm port R
     let scalar := callFactorFreeQuotientScalar HF cardK d D.zeta f A cap (hm.map φ) port
     (∃ g c : (ZMod p)[X],
@@ -196,30 +197,17 @@ theorem callFactorFreeQuotientNative_terminal_proper
       run = some (s,a,some (.inr (γ,j,g,h /ₘ g))) ∧ ProperSplit h g (h /ₘ g)) := by
   dsimp only
   let hdsep := hsep.map (f := φ)
-  let extMask (t : ℕ) : Fin q → MarkAlgebra HF :=
-    if t < cap then quotientOrderMask HF cardK (A t).affine.finiteBasis
-    else divisorValuationMasks HF q hdsep (Div t)
-  have hext (i : ℕ) (t : K) (ht : (HF).IsRoot t) (j : Fin q) :
-      markSpecialization HF t ht (extMask i j) =
-        if j.val = (branchS2DivisorCoeff HF q hdsep (Div i) t ht : ZMod q).val then 1 else 0 := by
-    unfold extMask
-    split
-    · rename_i hi
-      exact quotientOrderMask_from_level HF D hz cardK hcard hq hdsep (A i) (Div i) _ (auth i hi) t ht j
-    · exact divisorValuationMasks_exact HF q hdsep (Div i) t ht j
-  have hslt := (runFactorFreeRetainedCorrection_exact D hz hq hdsep.squarefree f hf A cap Div Wt
-    (terminalInfinityDivisor_affine_zero _) (terminalInfinityDivisor_degree_zero _)
-    reduce hchain auth).2 s a hout |>.1
+  let masks (_ : ℕ) := quotientOrderMask HF cardK (A s).affine.finiteBasis
   have hscalar : callFactorFreeQuotientScalar HF cardK d D.zeta f A cap (hm.map φ) port =
-      callFactorFreeRetainedScalar d D.zeta f A cap (hm.map φ) port extMask := by
-    simp only [callFactorFreeQuotientScalar,callFactorFreeRetainedScalar,hout,Option.map_some,
-      extMask,ite_eq_left hslt]
+      callFactorFreeRetainedScalar d D.zeta f A cap (hm.map φ) port masks := by
+    simp only [callFactorFreeQuotientScalar,callFactorFreeRetainedScalar,hout,Option.map_some,masks]
   have hnative : callFactorFreeQuotientNative p h cardK d D.zeta f A cap hm port R =
-      callFactorFreeRetainedPrimeField p h d D.zeta f A cap hm port extMask R := by
+      callFactorFreeRetainedPrimeField p h d D.zeta f A cap hm port masks R := by
     rw [callFactorFreeQuotientNative,callFactorFreeRetainedPrimeField,hscalar]
   rw [hscalar,hnative]
   exact callFactorFreeRetainedPrimeField_exact p h D hz hq hm hs hsep hne
-    f hf A port R Div reduce hchain hDegLast auth extMask hext hout
+    f A port R Div reduce hchain hDegLast masks hout seen
+    (quotientOrderMask_from_level HF D hz cardK hcard hq hdsep (A s) (Div s) _ auth)
 
 end Terminal
 

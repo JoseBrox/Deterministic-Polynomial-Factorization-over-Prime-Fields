@@ -172,8 +172,13 @@ theorem run_terminal (hmap : HF = F) (hm : h.Monic) (hs : h.Splits) (hsep : h.Se
       (h /ₘ gn).map φ = F /ₘ (gn.map φ) ∧ ProperSplit h gn (h /ₘ gn)) := by
   dsimp only
   let hsF : Squarefree F := hmap ▸ (hsep.map (f := φ)).squarefree
+  obtain ⟨hOuter,hS2⟩ := runPreparedMergedOuterS2_unpack D hq hsF basis m A b f last hout
+  have hd : splitCoverDivisorDegree (infinityDivisorOfSheets (F := F) last) = 0 := by
+    rw [retainedTerminalPacket_divisor _ Fact.out]
+    exact terminalInfinityDivisor_degree_zero _
+  have seen := (issuedOuterS2_run_exact D hq hsF basis m A b hOuter f hf last hd).2 s a hS2
   rcases runPreparedMergedOuterQuotientNative_terminal D hq p h hmap hm hmF hs hsep hne
-      basis A b f hf port R hout hDegree with
+      basis A b f port R hout hDegree seen with
       ⟨gn,c,hS,hN,_⟩ | ⟨γ,M,j,gn,hS,hJ,hC,hN,hP⟩
   · obtain ⟨r,hr,he⟩ := run_lift D hq hsF p h hmap basis m A b f last hmF port R hN
     cases r with
