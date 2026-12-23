@@ -921,4 +921,63 @@ theorem actual_arity3_mounted_normalize_heads :
   exact ⟨a,u,out,C,Phase,(B _).symm ▸ Complete.output,(B _).symm ▸ Complete.numerator,
     (B _).symm ▸ Complete.scratch,Z.symm ▸ Older,D.symm ▸ Mark,Keep⟩
 
+private def reclaimAmbientEntry (u : ToomBaseSixParentBoard 3) : ToomAmbientRootState 3 ArithmeticAmbientLane :=
+  {arithmeticAmbientEntry u with phase:=.egress .reclaim}
+
+/-- The genuine arity-three fixed-division output survives real
+simultaneous loan reclamation on the original placed pairs. The
+older archived suffix and unary depth are untouched at the probe. -/
+theorem actual_arity3_mounted_reclaim_heads :
+    ∃ (a : ToomRoleLayout 3) (ready : ToomBaseSixParentBoard 3) (cap : Nat)
+        (out : ToomAmbientRootState 3 ArithmeticAmbientLane),
+      ChargedSegment (toomFullAmbientLeafHeadTick (by decide) (by decide) arithmeticAmbientWires)
+        (reclaimAmbientEntry ready) out [] cap ∧ out.phase=.egress (.probe .probe) ∧ out.layout=a ∧
+      WordBitView (out.bank (.inl (a (.inl 2)))) ⟨[],canonicalBits 76 27025446726049794⟩ ∧
+      (∀ i, WordBitView (out.bank (.inl (a (.inr i)))) ⟨[],[]⟩) ∧
+      ContinuationBitView (toomContinuationCodec 3) out.stack [.data false] ∧
+      ContinuationBitView toomDepthBitCodec out.depth [()] ∧
+      out.bank (.inr ())=(reclaimAmbientEntry ready).bank (.inr ()) := by
+  obtain ⟨a,_,_,_,_,_,_,_,_,_,_,returned,ready,_,_,_,_,_,_,_,_,Reclaim,_,V,Blank,_,_,_,Older,Mark,_⟩ :=
+    sameBankArity3RealReclaimedReturn
+  obtain ⟨out,C,Phase,Q,Other⟩ := mountedToomHeadReclaimRun (by decide) (by decide)
+    (b:=arithmeticAmbientWires) (s:=reclaimAmbientEntry ready.board) Reclaim.bitRun rfl
+  have B (j : ToomGlobalRole 3) : out.bank (.inl j)=returned.bank j :=
+    congrArg (fun v : ToomBaseSixParentBoard 3 => v.bank j) Q
+  have A : out.layout=returned.layout := congrArg ToomBaseSixParentBoard.layout Q
+  have Z : out.stack=returned.stack := congrArg ToomBaseSixParentBoard.stack Q
+  have D : out.depth=returned.depth := congrArg ToomBaseSixParentBoard.depth Q
+  have Keep : out.bank (.inr ())=(reclaimAmbientEntry ready.board).bank (.inr ()) := Other _ (by
+    intro j E
+    change Sum.inr ()=Sum.inl j at E
+    cases E)
+  rw [Reclaim.layout] at V Blank
+  exact ⟨a,ready.board,_,out,C,Phase,A.trans Reclaim.layout,(B _).symm ▸ V,
+    fun i => (B _).symm ▸ Blank i,Z.symm ▸ Older,D.symm ▸ Mark,Keep⟩
+
+/-- The actual one-marker arity-three path reaches physical pop
+admission after three ticks, keeping the 76 occupied product cells.
+The surviving singleton data column is not an encoded caller frame,
+so this receipt makes no claim of a successful subsequent pop. -/
+theorem actual_arity3_mounted_reclaim_probe :
+    ∃ (a : ToomRoleLayout 3) (ready : ToomBaseSixParentBoard 3) (cap : Nat)
+        (out : ToomAmbientRootState 3 ArithmeticAmbientLane),
+      ChargedSegment (toomFullAmbientLeafHeadTick (by decide) (by decide) arithmeticAmbientWires)
+        (reclaimAmbientEntry ready) out [] (cap+3) ∧ out.phase=.basePop (.main (.popChoose (Fin.last _))) ∧
+      WordBitView (out.bank (.inl (a (.inl 2)))) ⟨[],canonicalBits 76 27025446726049794⟩ ∧
+      ContinuationBitView (toomContinuationCodec 3) out.stack [.data false] ∧
+      ContinuationBitView toomDepthBitCodec out.depth [] := by
+  obtain ⟨a,ready,cap,s,C,Phase,A,Product,_,Older,Mark,_⟩ := actual_arity3_mounted_reclaim_heads
+  obtain ⟨d,R,Empty⟩ := continuationBit_pop toomDepthBitCodec (fun _ => true) s.depth [] () Mark rfl
+  let t : ToomAmbientRootState 3 ArithmeticAmbientLane := {s with phase:=.egress (.probe (.popped ())),depth:=d}
+  let out : ToomAmbientRootState 3 ArithmeticAmbientLane := {t with phase:=.basePop (.main (.popChoose (Fin.last _)))}
+  have Two : execute (toomFullAmbientLeafHeadTick (by decide) (by decide) arithmeticAmbientWires) 2 s=(t,[]) := by
+    have V := toomNonleafHeadProbeRun (by decide) (by decide) arithmeticAmbientWires s.layout s.bank s.stack R
+    have E : s=⟨.egress (.probe .probe),s.layout,s.bank,s.stack,s.depth⟩ := by cases s; simp_all
+    rw [E]
+    exact V
+  have Step : execute (toomFullAmbientLeafHeadTick (by decide) (by decide) arithmeticAmbientWires) 1 t=(out,[]) := rfl
+  have Three : ChargedSegment (toomFullAmbientLeafHeadTick (by decide) (by decide) arithmeticAmbientWires) s out [] 3 :=
+    ⟨2+1,le_rfl,by simp only [execute_add,Two,Step,List.nil_append]⟩
+  exact ⟨a,ready,cap,out,by simpa only [List.nil_append] using C.join Three,rfl,Product,Older,Empty⟩
+
 end ToomFlatBasePrefixFixture

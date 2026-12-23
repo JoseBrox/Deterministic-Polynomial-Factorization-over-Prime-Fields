@@ -9633,3 +9633,10 @@ end
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.toomHeadNormalizeTick_eq
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomHeadNormalizeRun
 #print axioms ToomFlatBasePrefixFixture.actual_arity3_mounted_normalize_heads
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomLoanHeadPlan
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomLoanHeadPlan_eq
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomNonleafDepthHeadTick_eq
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomHeadReclaimRun
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomNonleafHeadProbeRun
+#print axioms ToomFlatBasePrefixFixture.actual_arity3_mounted_reclaim_heads
+#print axioms ToomFlatBasePrefixFixture.actual_arity3_mounted_reclaim_probe

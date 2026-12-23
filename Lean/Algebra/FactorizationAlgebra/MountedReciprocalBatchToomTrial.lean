@@ -1283,12 +1283,18 @@ theorem reciprocalBatchToomCorrectionHeadExecute_eq {k : Nat} {Lane : Type} [Dec
       execute (reciprocalBatchToomCorrectionTick hk H w) n s := by
   rw [funext (reciprocalBatchToomCorrectionHeadTick_eq hk H w)]
 
+-- Both loantape clocks use the same erase/restore primitive. The
+-- correction controller erases and moves left together; the loan
+-- controller has already paid for its separate left probe.
+private def wipeProbeHeadAction (occ eraseLeft : Bool) : ReciprocalHighHeadAction :=
+  if occ then (if eraseLeft then .eraseLeft else .erase) else .keep .right
+
 /-- The shared single-pair wipe or rewind table. Only the occupied
 bit selects the row; the original scanned digit is retained on
 moves except in the actual erase-left instruction. -/
 def correctionWipeHeadPlan (occ : Bool) : FlatBaseWipeLanePhase → FlatBaseWipeLanePhase × ReciprocalHighHeadAction
   | .gather => if occ then (.gather,.keep .right) else (.erase,.keep .left)
-  | .erase => if occ then (.erase,.eraseLeft) else (.ready,.keep .right)
+  | .erase => (if occ then .erase else .ready,wipeProbeHeadAction occ true)
   | .rewindStart => (.rewind,.keep .left)
   | .rewind => if occ then (.rewind,.keep .left) else (.ready,.keep .right)
   | .ready => (.ready,.stay)
@@ -1299,7 +1305,7 @@ def correctionWipeHeadTick (s : FlatBaseWipeLane) : FlatBaseWipeLane × List Boo
 
 theorem correctionWipeHeadTick_eq (s : FlatBaseWipeLane) : correctionWipeHeadTick s=flatBaseWipeLaneTick s := by
   rcases s with ⟨p,b⟩
-  cases p <;> cases O : (b false).current <;> simp [correctionWipeHeadTick,correctionWipeHeadPlan,flatBaseWipeLaneTick,O]
+  cases p <;> cases O : (b false).current <;> simp [correctionWipeHeadTick,correctionWipeHeadPlan,wipeProbeHeadAction,flatBaseWipeLaneTick,O]
   rfl
 
 private def correctionOffsetAction : FlatOperandBitMove → ReciprocalHighHeadAction
@@ -2222,6 +2228,47 @@ private def arithmeticNormalizeMoves {k : Nat} (a : ToomRoleLayout k)
   else if j=flatFullReadbackOutput a then arithmeticNormalizeAction m.output
   else .stay
 
+/-- One of the two genuine alternating loan waves. A left move is
+already paid by the first wave and must not be repeated during an
+erase; a blank probe is restored, not erased. -/
+def toomLoanHeadPlan (second occ : Bool) (p : FlatLoanPhase) : FlatLoanPhase × ReciprocalHighHeadAction :=
+  if second then
+    match p with
+    | .probe => if occ then (.wipe,wipeProbeHeadAction occ false) else (.ready,wipeProbeHeadAction occ false)
+    | p => (p,.stay)
+  else
+    match p with
+    | .gather => if occ then (.gather,(correctionWipeHeadPlan occ .gather).2) else (.wipe,.stay)
+    | .wipe => (.probe,(correctionWipeHeadPlan occ .rewindStart).2)
+    | p => (p,.stay)
+
+theorem toomLoanHeadPlan_eq (second : Bool) (p : FlatLoanPhase) (w : BaseBitPair) :
+    let g := toomLoanHeadPlan second (w false).current p
+    (g.1,reciprocalHighHeadApply g.2 w)=
+      (if second then flatLoanBitSecond p w else flatLoanBitFirst p w) := by
+  cases second <;> cases p <;> cases O : (w false).current <;>
+    simp only [toomLoanHeadPlan,wipeProbeHeadAction,correctionWipeHeadPlan,flatLoanBitFirst,flatLoanBitSecond,
+      O,Bool.false_eq_true,ite_true,ite_false] <;> rfl
+
+private def loanHeadReady : FlatLoanPhase → Bool
+  | .ready => true
+  | _ => false
+
+private def loanHeadAllReady {k : Nat} (p : Fin (toomRoleLoanCount k) → FlatLoanPhase) : Bool :=
+  (List.ofFn (fun j => loanHeadReady (p j))).all id
+
+private def loanHeadWavePlan {k : Nat} (second : Bool) (a : ToomRoleLayout k)
+    (rd : ToomGlobalRole k → Bool → Bool) (p : Fin (toomRoleLoanCount k) → FlatLoanPhase) :
+    ToomArithmeticHeadPlan k :=
+  let step (i : Fin (toomRoleLoanCount k)) := toomLoanHeadPlan second (rd (a (.inr i)) false) (p i)
+  ⟨if second then .eraseFirst (fun i => (step i).1) else .eraseSecond (fun i => (step i).1),
+    fun j => match a.symm j with | .inl _ => .stay | .inr i => (step i).2⟩
+
+private def arithmeticSeekMoves {k : Nat} (a : ToomRoleLayout k) (j : ToomGlobalRole k) : ReciprocalHighHeadAction :=
+  if j=flatSignedSweepAccumulator a then .keep .right
+  else if j=flatFullReadbackScratch a then .append false
+  else .stay
+
 /-- The nonleaf arithmetic control sees only the actual selected
 heads. Signed rates and divider remainders are bounded by the fixed
 arity, not by the width of the numerator or child products. -/
@@ -2240,7 +2287,9 @@ def toomArithmeticHeadPlan {k : Nat} (a : ToomRoleLayout k) (rd : ToomGlobalRole
       (rd (flatSignedSweepDelay a (toomScheduleRow u))) (rd (flatSignedSweepSample a (toomScheduleSite u)))
     some ⟨.signed u g.phase,arithmeticSignedMoves a u g.moves⟩
   | .signedReady => some {phase:=.seek}
-  | .seek => none
+  | .seek =>
+    if rd (flatSignedSweepAccumulator a) false then some ⟨.numeral,arithmeticSeekMoves a⟩
+    else some {phase:=.empty}
   | .numeral => some {phase:=.normalize .seek}
   | .empty => some {phase:=.empty}
   | .normalize .ready => some {phase:=.reclaim}
@@ -2248,6 +2297,12 @@ def toomArithmeticHeadPlan {k : Nat} (a : ToomRoleLayout k) (rd : ToomGlobalRole
     let g := normalizeBitControl (toomFixedDivisor_pos k) p (rd (flatSignedSweepAccumulator a))
       (rd (flatFullReadbackScratch a)) (rd (flatFullReadbackRuler a)) (rd (flatFullReadbackOutput a))
     some ⟨.normalize g.phase,arithmeticNormalizeMoves a g.moves⟩
+  | .reclaim => some {phase:=.eraseFirst (fun _ => .gather)}
+  | .eraseFirst p =>
+    if loanHeadAllReady p then some {phase:=.returned}
+    else some (loanHeadWavePlan false a rd p)
+  | .eraseSecond p => some (loanHeadWavePlan true a rd p)
+  | .returned => some {phase:=.probe .probe}
   | _ => none
 
 private def toomArithmeticHeadInstall {k : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
@@ -2374,10 +2429,67 @@ local elab "leaf_unfold_egress" : tactic => do
     evalTactic (← `(tactic| try unfold $(mkIdent (root ++ n)):ident))
     evalTactic (← `(tactic| try simp only [toomAmbientRootRead,toomAmbientStage]))
 
+private theorem arithmeticSeekMove_eq {k : Nat} (s : ToomBaseSixParentBoard k) :
+    flatFullReadbackFirstMove s={s with bank:=(fun j =>
+      reciprocalHighHeadApply (arithmeticSeekMoves s.layout j) (s.bank j))} := by
+  unfold flatFullReadbackFirstMove
+  dsimp only
+  congr 1
+  funext j
+  unfold arithmeticSeekMoves
+  by_cases A : j=flatSignedSweepAccumulator s.layout
+  · simp only [A,ite_true]; rfl
+  · simp only [ite_eq_right A]
+    by_cases Q : j=flatFullReadbackScratch s.layout
+    · simp only [Q,ite_true]; rfl
+    · simp only [ite_eq_right Q]; rfl
+
+local syntax "loan_origin " ident : term
+macro_rules
+  | `(loan_origin $n:ident) =>
+    let name := (Lean.Name.num `_private.FactorizationAlgebra.MountedToomFlatActiveReclaimBits 0) ++
+      `PrimeFieldTapeLedger.ReducedAddTape ++ n.getId
+    `($(Lean.mkIdent name):ident)
+
+private theorem activeLoanReady_eq {k : Nat} (s : FlatActiveLoanSweep k) :
+    (loan_origin activeLoanAllReady) s=loanHeadAllReady s.phases := by
+  leaf_unfold FactorizationAlgebra.MountedToomFlatActiveReclaimBits activeLoanAllReady
+  unfold loanHeadAllReady
+  have E (p : FlatLoanPhase) : (loan_origin activeLoanPhaseReady) p=loanHeadReady p := by cases p <;> rfl
+  simp only [E]
+
+private theorem arithmeticLoanWave_eq {k : Nat} (second : Bool) (s : FlatActiveLoanSweep k) :
+    let a := s.board.layout
+    let bank := s.board.bank
+    let rd := fun j i => (bank j i).current
+    let step (i : Fin (toomRoleLoanCount k)) := toomLoanHeadPlan second (rd (a (.inr i)) false) (s.phases i)
+    (loan_origin activeLoanWave) (if second then flatLoanBitSecond else flatLoanBitFirst) s=
+      ⟨fun i => (step i).1,{s.board with bank:=(fun j =>
+        reciprocalHighHeadApply ((loanHeadWavePlan second a rd s.phases).move j) (bank j))}⟩ := by
+  intro a bank rd step
+  leaf_unfold FactorizationAlgebra.MountedToomFlatActiveReclaimBits activeLoanWave
+  have E (p : FlatLoanPhase) (w : BaseBitPair) :
+      (if second then flatLoanBitSecond else flatLoanBitFirst) p w=
+        let g := toomLoanHeadPlan second (w false).current p
+        (g.1,reciprocalHighHeadApply g.2 w) := by
+    cases second
+    · exact (toomLoanHeadPlan_eq false p w).symm
+    · exact (toomLoanHeadPlan_eq true p w).symm
+  simp only [E,loanHeadWavePlan]
+  congr 2
+  funext j
+  cases P : a.symm j with
+  | inl i => rfl
+  | inr i =>
+    have J : a (.inr i)=j := by rw [← P,a.apply_symm_apply]
+    change reciprocalHighHeadApply (step i).2 (bank (a (.inr i)))=
+      reciprocalHighHeadApply (step i).2 (bank j)
+    exact congrArg (reciprocalHighHeadApply (step i).2) (congrArg bank J)
+
 set_option maxHeartbeats 1300000 in
 set_option linter.unusedSimpArgs false in
 /-- Pointwise literal equality for all backend controls. Inactive
-reclamation/continuation phases deliberately remain delegated. -/
+unary continuation is handled by the shared probe table below. -/
 theorem toomArithmeticHeadTick_eq {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
     (b : ToomAmbientWires k Lane) (a : ToomRoleLayout k) (bank : Lane → BaseBitPair)
     (z : ToomContinuationLane k → ContinuationBitTape) (d : Unit → ContinuationBitTape)
@@ -2393,6 +2505,31 @@ theorem toomArithmeticHeadTick_eq {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
       simp only [toomArithmeticHeadTick,toomArithmeticHeadPlan,C,dite_eq_left,dite_eq_right,
         toomArithmeticHeadInstall,flatPortRootBackendTick,flatFullReadbackTick,flatSignedSweepTick]
       rfl
+  case seek =>
+    leaf_unfold_egress
+    by_cases C : (bank (b.wire (flatSignedSweepAccumulator a)) false).current=true
+    all_goals
+      simp only [flatPortRootBackendTick,flatFullReadbackTick,C,ite_true,ite_false,arithmeticSeekMove_eq,
+        toomArithmeticHeadTick,toomArithmeticHeadPlan,toomArithmeticHeadInstall]
+      rfl
+  case eraseFirst p =>
+    leaf_unfold_egress
+    by_cases C : loanHeadAllReady p=true
+    · simp only [flatPortRootBackendTick,flatActiveReclaimTick,activeLoanReady_eq,C,ite_true,
+        toomArithmeticHeadTick,toomArithmeticHeadPlan,toomArithmeticHeadInstall]
+      rfl
+    · have W := arithmeticLoanWave_eq false ⟨p,⟨a,fun i => bank (b.wire i),z,d⟩⟩
+      simp only [Bool.false_eq_true,ite_false] at W
+      simp only [flatPortRootBackendTick,flatActiveReclaimTick,activeLoanReady_eq,C,Bool.false_eq_true,ite_false,
+        toomArithmeticHeadTick,toomArithmeticHeadPlan,toomArithmeticHeadInstall,W]
+      rfl
+  case eraseSecond p =>
+    leaf_unfold_egress
+    have W := arithmeticLoanWave_eq true ⟨p,⟨a,fun i => bank (b.wire i),z,d⟩⟩
+    simp only [ite_true] at W
+    simp only [flatPortRootBackendTick,flatActiveReclaimTick,toomArithmeticHeadTick,toomArithmeticHeadPlan,
+      toomArithmeticHeadInstall,W]
+    rfl
   case signed u p =>
     cases p <;> try rfl
     all_goals
@@ -2407,6 +2544,28 @@ theorem toomArithmeticHeadTick_eq {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
       leaf_unfold_egress
       simp only [flatPortRootBackendTick,toomHeadNormalizeTick_eq]
       rfl
+
+private def nonleafDepthPhase {k : Nat} {Lane : Type}
+    (t : ToomAmbientRootState k Lane × List Bool) : ToomAmbientRootState k Lane × List Bool :=
+  match t.1.phase with
+  | .baseDepth q => ({t.1 with phase:=.egress (.probe q)},t.2)
+  | _ => t
+
+private def toomNonleafDepthHeadTick {k : Nat} {Lane : Type}
+    (s : ToomAmbientRootState k Lane) (p : ContinuationBitPhase Unit) : ToomAmbientRootState k Lane × List Bool :=
+  nonleafDepthPhase (toomBaseReturnHeadTick s p)
+
+/-- The original egress uses the same single depth head as a base
+return. A true marker takes exactly the same pop-admission path;
+blank is the actual root terminal. Neither gate scans the frame. -/
+theorem toomNonleafDepthHeadTick_eq {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    (b : ToomAmbientWires k Lane) (a : ToomRoleLayout k) (bank : Lane → BaseBitPair)
+    (z : ToomContinuationLane k → ContinuationBitTape) (d : Unit → ContinuationBitTape)
+    (p : ContinuationBitPhase Unit) :
+    toomNonleafDepthHeadTick ⟨.egress (.probe p),a,bank,z,d⟩ p=
+      toomFullAmbientTick hk H b ⟨.egress (.probe p),a,bank,z,d⟩ := by
+  have E := congrArg nonleafDepthPhase (toomBaseReturnHeadTick_eq hk H b a bank z d p)
+  cases p <;> (try cases ‹Unit›) <;> exact E
 
 /-- At the actual base-run phase the mounted common multiplier
 selects the same six literal roles, at the same clock, including
@@ -2424,6 +2583,7 @@ def toomFullAmbientLeafHeadTick {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
   | .basePop p => toomAmbientPopHeadTick b s p
   | .child (.readTag p) => toomAmbientRestoredTagHeadTick b s (.readTag p)
   | .child (.attach i a) => toomAmbientRestoredTagHeadTick b s (.attach i a)
+  | .egress (.probe p) => toomNonleafDepthHeadTick s p
   | .egress p => toomArithmeticHeadTick hk H b s p
   | .child (.readback _ .interpolate) => toomArithmeticHeadTick hk H b s (.entered .interpolate)
   | _ => toomFullAmbientTick hk H b s
@@ -2433,7 +2593,17 @@ theorem toomFullAmbientLeafHeadTick_eq {k : Nat} {Lane : Type} (hk : 0<k) (H : 1
     toomFullAmbientLeafHeadTick hk H b s=toomFullAmbientTick hk H b s := by
   rcases s with ⟨p,a,bank,z,d⟩
   cases p <;> try rfl
-  case egress p => exact toomArithmeticHeadTick_eq hk H b a bank z d p
+  case egress p =>
+    cases p <;> try exact toomArithmeticHeadTick_eq hk H b a bank z d _
+    case probe p => exact toomNonleafDepthHeadTick_eq hk H b a bank z d p
+    case eraseSecond ps =>
+      change toomArithmeticHeadTick hk H b ⟨.egress (.eraseSecond ps),a,bank,z,d⟩ (.eraseSecond ps)=_
+      exact toomArithmeticHeadTick_eq hk H b a bank z d (.eraseSecond ps)
+    case signedReady => exact toomArithmeticHeadTick_eq hk H b a bank z d .signedReady
+    case numeral => exact toomArithmeticHeadTick_eq hk H b a bank z d .numeral
+    case empty => exact toomArithmeticHeadTick_eq hk H b a bank z d .empty
+    case reclaim => exact toomArithmeticHeadTick_eq hk H b a bank z d .reclaim
+    case returned => exact toomArithmeticHeadTick_eq hk H b a bank z d .returned
   case baseDepth p => exact toomBaseReturnHeadTick_eq hk H b a bank z d p
   case basePop p => exact toomAmbientPopHeadTick_eq hk H b a bank z d p
   case child p =>
@@ -2531,6 +2701,70 @@ theorem mountedToomHeadNormalizeRun {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
   rw [← funext (toomFullAmbientLeafHeadTick_eq hk H b)] at F
   exact ⟨out,F,Phase,
     congrArg (fun u : ToomRootEntryLocal k => (⟨u.layout,u.bank,u.stack,u.depth⟩ : ToomBaseSixParentBoard k)) Exact,Other⟩
+
+/-- The measured physical loan reclaim ends at the original depth
+probe, on the same board. Exactly one gate follows the published
+two-wave erase receipt. -/
+theorem mountedToomHeadReclaimRun {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    {b : ToomAmbientWires k Lane} {s : ToomAmbientRootState k Lane}
+    {start done : ToomBaseSixParentBoard k} {cap : Nat}
+    (Run : ChargedSegment flatActiveReclaimTick (.normalizeReady start) (.returned done) [] cap)
+    (I : toomAmbientRootRead b s=⟨.egress .reclaim,start.layout,start.bank,start.stack,start.depth⟩) :
+    ∃ out, ChargedSegment (toomFullAmbientLeafHeadTick hk H b) s out [] (cap+1) ∧
+      out.phase=.egress (.probe .probe) ∧
+      (⟨out.layout,(toomAmbientRootRead b out).bank,out.stack,out.depth⟩ : ToomBaseSixParentBoard k)=done ∧
+      (∀ j, (∀ i, j≠b.wire i) → out.bank j=s.bank j) := by
+  obtain ⟨n,C,E⟩ := (backend_origin rootBackendReclaimRun) Run
+  let t : ToomRootEntryLocal k := ⟨.egress (.probe .probe),done.layout,done.bank,done.stack,done.depth⟩
+  have V := (frame_origin toomBackendSplitExecute) hk n _ _ E rfl
+  have R : ChargedSegment ((frame_origin toomRootReturnControllerLocalTick) hk) (toomAmbientRootRead b s) t []
+      (cap+1) := ⟨n,C,by rw [I]; exact V⟩
+  obtain ⟨out,Phys,Exact,Other⟩ := (frame_origin toomAmbientContinueTransport)
+    ((frame_origin toomRootReturnControllerLocalTick) hk) b R
+  have Phase : out.phase=.egress (.probe .probe) := congrArg (fun u : ToomRootEntryLocal k => u.phase) Exact
+  have Fence : (frame_origin toomFullReturnFence) out.phase=false := by rw [Phase]; rfl
+  have F := (frame_origin toomFullAmbientReturnTo) hk H Fence Phys
+  rw [← funext (toomFullAmbientLeafHeadTick_eq hk H b)] at F
+  exact ⟨out,F,Phase,
+    congrArg (fun u : ToomRootEntryLocal k => (⟨u.layout,u.bank,u.stack,u.depth⟩ : ToomBaseSixParentBoard k)) Exact,Other⟩
+
+private theorem toomNonleafHeadProbeStep {k : Nat} {Lane : Type}
+    (hk : 0<k) (H : 1<k) (b : ToomAmbientWires k Lane)
+    (a : ToomRoleLayout k) (bank : Lane → BaseBitPair) (z : ToomContinuationLane k → ContinuationBitTape)
+    (s : ContinuationBitState Unit Unit) (G : s.phase=.probe ∨ s.phase=.inspect) :
+    let t := (continuationBitTick toomDepthBitCodec (fun _ => true) s).1
+    toomFullAmbientLeafHeadTick hk H b ⟨.egress (.probe s.phase),a,bank,z,s.tracks⟩=
+      (⟨.egress (.probe t.phase),a,bank,z,t.tracks⟩,[]) := by
+  intro t
+  rw [toomFullAmbientLeafHeadTick_eq]
+  rcases s with ⟨p,d⟩
+  rcases G with (rfl|rfl)
+  all_goals
+    change ((⟨.egress (.probe t.phase),a,(fun j => match b.role j with
+      | some i => bank (b.wire i) | none => bank j),z,t.tracks⟩ : ToomAmbientRootState k Lane),[]) = _
+    rw [toomBaseAmbientBankReadWrite]
+
+/-- Lift the exact two physical unary ticks at a normalized nonleaf
+exit. Both terminal-none and live-marker results are preserved,
+with no assumptions about later frame layout or stack payload. -/
+theorem toomNonleafHeadProbeRun {k : Nat} {Lane : Type}
+    (hk : 0<k) (H : 1<k) (b : ToomAmbientWires k Lane)
+    (a : ToomRoleLayout k) (bank : Lane → BaseBitPair) (z : ToomContinuationLane k → ContinuationBitTape)
+    {d d' : Unit → ContinuationBitTape} {p : ContinuationBitPhase Unit}
+    (R : execute (continuationBitTick toomDepthBitCodec (fun _ => true)) 2 ⟨.probe,d⟩=(⟨p,d'⟩,[])) :
+    execute (toomFullAmbientLeafHeadTick hk H b) 2 ⟨.egress (.probe .probe),a,bank,z,d⟩=
+      (⟨.egress (.probe p),a,bank,z,d'⟩,[]) := by
+  let t := (continuationBitTick toomDepthBitCodec (fun _ => true) ⟨.probe,d⟩).1
+  let u := (continuationBitTick toomDepthBitCodec (fun _ => true) t).1
+  have U : u=⟨p,d'⟩ := congrArg Prod.fst R
+  have A := toomNonleafHeadProbeStep hk H b a bank z ⟨.probe,d⟩ (Or.inl rfl)
+  have B := toomNonleafHeadProbeStep hk H b a bank z t (Or.inr rfl)
+  change toomFullAmbientLeafHeadTick hk H b ⟨.egress (.probe .probe),a,bank,z,d⟩=
+    (⟨.egress (.probe t.phase),a,bank,z,t.tracks⟩,[]) at A
+  change toomFullAmbientLeafHeadTick hk H b ⟨.egress (.probe t.phase),a,bank,z,t.tracks⟩=
+    (⟨.egress (.probe u.phase),a,bank,z,u.tracks⟩,[]) at B
+  rw [U] at B
+  simp only [execute.eq_2,A,B,execute.eq_1,List.nil_append]
 
 /-- Both genuine multiplications use the same head-local leaf
 slice, including their recursive leaves. Nonmultiplication
