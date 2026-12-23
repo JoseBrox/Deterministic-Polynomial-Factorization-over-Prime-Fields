@@ -725,4 +725,66 @@ theorem actual_f7_mounted_correction_egress_head_trace :
   obtain ⟨n,out,N,E,V,R⟩ := actual_f7_mounted_toom_correction_power
   exact ⟨n,out,N,(reciprocalBatchToomEgressHeadExecute_eq hk H correctionToomWires n _).trans E,V,R⟩
 
+/-- The actual first Toom result and three real high-pass marks
+produce the original compact word. Its head-local admission takes
+exactly 25 ticks, retaining the current original source tail,
+ruler, spent count, and parked raw pair. -/
+theorem actual_f7_mounted_compact_head_admission :
+    let hk : 0<2 := by decide
+    let H : 1<2 := by decide
+    ∃ (firstOut : ToomAmbientRootState 2 TrialLane) (highOut t : ReciprocalHighSlotBoard 2 TrialLane),
+      ReciprocalBatchToomFirstReceipt hk H firstToomWires 3 wdata mu ruler [] [] firstToomInitial firstOut highOut ∧
+      execute (reciprocalBatchToomTrialHeadTick hk H trialToomWires) 25 (.prepare (.highDone ⟨.done,highOut⟩))=
+        (.product ⟨.enter,trialLayout,t.bank,t.stack,t.depth⟩,[]) ∧
+      WordBitView (t.bank (high' 2)) ⟨[],quotient⟩ ∧
+      WordBitView (t.bank (high' 0)) ⟨(wide.take 42).reverse,List.replicate 7 false⟩ ∧
+      t.bank (high' 1)=highOut.bank (high' 1) ∧ t.bank count'=highOut.bank count' ∧
+      t.bank (literalLane 11)=firstToomInitial.bank (literalLane 11) ∧
+      t.stack=highOut.stack ∧ t.depth=highOut.depth := by
+  intro hk H
+  obtain ⟨firstOut,highOut,F,_,_,_,Q,Source,_,_,_,_,Park⟩ := actual_f7_mounted_toom_first
+  obtain ⟨t,E,R⟩ := mountedReciprocalBatchToomCompactHeadAdmission hk H trialToomWires highOut quotient Q
+  have K : (high' 0)≠high' 2 := by decide
+  exact ⟨firstOut,highOut,t,F,E,R.word,(R.other _ K).symm ▸ Source,
+    R.other _ (by decide),R.other _ (by decide),(R.other _ (by decide)).trans Park,R.stack,R.depth⟩
+
+private def compactHeadProbe (past : List Bool) : ReciprocalHighSlotBoard 2 TrialLane :=
+  ⟨true,.ready,fun j => if j=high' 2 then wordBitMount ⟨past,[]⟩ else firstToomInitial.bank j,
+    firstToomInitial.stack,firstToomInitial.depth⟩
+
+/-- Blank pays only the two probe moves and two gates. One
+occupied zero costs one more movement and stays occupied at the
+actual second-product input. -/
+theorem actual_compact_head_blank_and_zero_clock :
+    let hk : 0<2 := by decide
+    let H : 1<2 := by decide
+    (∃ t : ReciprocalHighSlotBoard 2 TrialLane,
+      execute (reciprocalBatchToomTrialHeadTick hk H trialToomWires) 4 (.prepare (.highDone ⟨.done,compactHeadProbe []⟩))=
+        (.product ⟨.enter,trialLayout,t.bank,t.stack,t.depth⟩,[]) ∧ (t.bank (high' 2) false).current=false) ∧
+    (∃ t : ReciprocalHighSlotBoard 2 TrialLane,
+      execute (reciprocalBatchToomTrialHeadTick hk H trialToomWires) 5 (.prepare (.highDone ⟨.done,compactHeadProbe [false]⟩))=
+        (.product ⟨.enter,trialLayout,t.bank,t.stack,t.depth⟩,[]) ∧
+      (t.bank (high' 2) false).current=true ∧ (t.bank (high' 2) true).current=false) := by
+  intro hk H
+  obtain ⟨e,E,V⟩ := mountedReciprocalBatchToomCompactHeadAdmission hk H trialToomWires (compactHeadProbe []) []
+    (wordBitMount_view _)
+  obtain ⟨z,Z,U⟩ := mountedReciprocalBatchToomCompactHeadAdmission hk H trialToomWires (compactHeadProbe [false]) [false]
+    (wordBitMount_view _)
+  exact ⟨⟨e,E,V.word.current false⟩,⟨z,Z,U.word.current false,U.word.current true⟩⟩
+
+/-- The already verified F7 batch now runs with all its non-root
+stages on the checked head tables; the same actual multipliers
+supply both roots, and the original physical result is unchanged. -/
+theorem actual_f7_mounted_toom_shell_head_trace :
+    let hk : 0<2 := by decide
+    let H : 1<2 := by decide
+    ∃ (n : Nat) (out : FlatAttachedRadixState 2 CorrLane),
+      (n:ℝ)≤(reciprocalBatchToomPowerCoefficient 2 : ℝ)*(43:ℝ)^(toomFullAmbientChildExponent 2) ∧
+      execute (reciprocalBatchToomShellHeadTick hk H correctionToomWires) n
+        (.products (.first (.product correctionInitial)))=(.correction (.ready out),corrResidues) ∧
+      WordBitView (out.bank (corrWire 9)) ⟨[],corrResidues⟩ ∧ represented id corrResidues=193 := by
+  intro hk H
+  obtain ⟨n,out,N,E,V,R⟩ := actual_f7_mounted_toom_correction_power
+  exact ⟨n,out,N,(reciprocalBatchToomShellHeadExecute_eq hk H correctionToomWires n _).trans E,V,R⟩
+
 end ReciprocalBatchTrialFixture

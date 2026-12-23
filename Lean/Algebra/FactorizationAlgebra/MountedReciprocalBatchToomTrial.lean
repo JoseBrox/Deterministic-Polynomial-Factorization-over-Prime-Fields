@@ -1473,4 +1473,228 @@ theorem reciprocalBatchToomEgressHeadExecute_eq {k : Nat} {Lane : Type} [Decidab
       execute (reciprocalBatchToomCorrectionTick hk H w) n s := by
   rw [funext (reciprocalBatchToomEgressHeadTick_eq hk H w)]
 
+private def compactHeadInstall {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (q : Lane) (s : ReciprocalHighSlotBoard k Lane) (p : BaseBitPair) : ReciprocalHighSlotBoard k Lane :=
+  {s with bank:=fun j => if j=q then p else s.bank j}
+
+private theorem compactHeadSelected {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (q : Lane) (s : ReciprocalHighSlotBoard k Lane) (p : BaseBitPair) :
+    (compactHeadInstall q s p).bank q=p := by simp only [compactHeadInstall,ite_true]
+
+private theorem compactHeadParked {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (q : Lane) (s : ReciprocalHighSlotBoard k Lane) (p : BaseBitPair) (j : Lane) (N : j≠q) :
+    (compactHeadInstall q s p).bank j=s.bank j := by simp only [compactHeadInstall,ite_eq_right N]
+
+/-- At the actual consumed-mark boundary, rewind only the resident
+compact pair. Its two head bits use the common five-state wipe
+plan, and the original ready transition is one stationary
+admission to the same physical second multiplier. -/
+def reciprocalBatchToomTrialHeadTick {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (hk : 0<k) (H : 1<k) {b : Fin 3 ↪ Lane} {count : Lane} {a : ToomRoleLayout k}
+    (w : ReciprocalBatchToomTrialWires b count a) :
+    ReciprocalBatchToomTrialState k Lane → ReciprocalBatchToomTrialState k Lane × List Bool
+  | .prepare (.highDone s) =>
+    match s.phase with
+    | .done => (.prepare (.rewind .rewindStart s.board),[])
+    | _ => (.prepare (.highDone s),[])
+  | .prepare (.rewind .ready s) => (.product ⟨.enter,a,s.bank,s.stack,s.depth⟩,[])
+  | .prepare (.rewind p s) =>
+    let q := w.old.wire 0
+    let t := correctionWipeHeadTick ⟨p,s.bank q⟩
+    (.prepare (.rewind t.1.phase (compactHeadInstall q s t.1.pair)),t.2)
+  | .prepare (.multiply s) => (.prepare (.multiply s),[])
+  | .product s =>
+    let t := toomFullAmbientTick hk H w.ambient s
+    (.product t.1,t.2)
+
+theorem reciprocalBatchToomTrialHeadTick_eq {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (hk : 0<k) (H : 1<k) {b : Fin 3 ↪ Lane} {count : Lane} {a : ToomRoleLayout k}
+    (w : ReciprocalBatchToomTrialWires b count a) (s : ReciprocalBatchToomTrialState k Lane) :
+    reciprocalBatchToomTrialHeadTick hk H w s=reciprocalBatchToomTrialTick hk H w s := by
+  cases s with
+  | product _ => rfl
+  | prepare s =>
+    cases s with
+    | highDone s => cases s with | mk p _ => cases p <;> rfl
+    | rewind p s => cases p <;> simp only [reciprocalBatchToomTrialHeadTick,correctionWipeHeadTick_eq] <;> rfl
+    | multiply _ => rfl
+
+private theorem compactHeadRewindStep {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (hk : 0<k) (H : 1<k) {b : Fin 3 ↪ Lane} {count : Lane} {a : ToomRoleLayout k}
+    (w : ReciprocalBatchToomTrialWires b count a) (s : ReciprocalHighSlotBoard k Lane) (v : Bool)
+    (Occ : (s.bank (w.old.wire 0) false).current=v) :
+    reciprocalBatchToomTrialHeadTick hk H w (.prepare (.rewind .rewind s))=
+      (.prepare (.rewind (if v then .rewind else .ready)
+        (compactHeadInstall (w.old.wire 0) s (wordBitKeep (s.bank (w.old.wire 0)) (if v then .left else .right)))),[]) := by
+  cases v <;> simp [reciprocalBatchToomTrialHeadTick,correctionWipeHeadTick,correctionWipeHeadPlan,Occ]
+
+structure ReciprocalCompactHeadReturned {k : Nat} {Lane : Type}
+    (q : Lane) (s t : ReciprocalHighSlotBoard k Lane) (bits : List Bool) : Prop where
+  word : WordBitView (t.bank q) ⟨[],bits⟩
+  stack : t.stack=s.stack
+  depth : t.depth=s.depth
+  other : ∀ j, j≠q → t.bank j=s.bank j
+
+private theorem ReciprocalCompactHeadReturned.transInstall {k : Nat} {Lane : Type} [DecidableEq Lane]
+    {q : Lane} {s : ReciprocalHighSlotBoard k Lane} {p : BaseBitPair} {t : ReciprocalHighSlotBoard k Lane}
+    {bits : List Bool} (T : ReciprocalCompactHeadReturned q (compactHeadInstall q s p) t bits) :
+    ReciprocalCompactHeadReturned q s t bits :=
+  ⟨T.word,T.stack,T.depth,fun j N => (T.other j N).trans (compactHeadParked q s p j N)⟩
+
+private theorem compactHeadPrepend {A : Type} {step : A → A × List Bool} {n : Nat} {s u v : A}
+    (Step : step s=(u,[])) (Run : execute step n u=(v,[])) :
+    execute step (n+1) s=(v,[]) := by
+  rw [execute.eq_2,Step]
+  change ((execute step n u).1,[]++(execute step n u).2)=_
+  rw [Run]
+  rfl
+
+private theorem compactHeadScan {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (hk : 0<k) (H : 1<k) {b : Fin 3 ↪ Lane} {count : Lane} {a : ToomRoleLayout k}
+    (w : ReciprocalBatchToomTrialWires b count a) (s : ReciprocalHighSlotBoard k Lane)
+    (past rest : List Bool) (x : Bool) (V : WordBitView (s.bank (w.old.wire 0)) ⟨past,x::rest⟩) :
+    ∃ t, execute (reciprocalBatchToomTrialHeadTick hk H w) (past.length+3) (.prepare (.rewind .rewind s))=
+        (.product ⟨.enter,a,t.bank,t.stack,t.depth⟩,[]) ∧
+      ReciprocalCompactHeadReturned (w.old.wire 0) s t (past.reverse++x::rest) := by
+  induction past generalizing s x rest with
+  | nil =>
+    let q := w.old.wire 0
+    let l := compactHeadInstall q s (wordBitKeep (s.bank q) .left)
+    let t := compactHeadInstall q l (wordBitKeep (l.bank q) .right)
+    have E₁ : reciprocalBatchToomTrialHeadTick hk H w (.prepare (.rewind .rewind s))=
+        (.prepare (.rewind .rewind l),[]) := compactHeadRewindStep hk H w s true (V.current false)
+    have Blank : (l.bank q false).current=false := by
+      rw [compactHeadSelected]
+      exact congrFun (wordBitView_probeEmpty (s.bank q) (x::rest) V) false
+    have E₂ : reciprocalBatchToomTrialHeadTick hk H w (.prepare (.rewind .rewind l))=
+        (.prepare (.rewind .ready t),[]) := compactHeadRewindStep hk H w l false Blank
+    have Q : WordBitView (t.bank q) ⟨[],x::rest⟩ := by
+      change WordBitView ((compactHeadInstall q l (wordBitKeep (l.bank q) .right)).bank q) _
+      rw [compactHeadSelected]
+      change WordBitView (wordBitKeep ((compactHeadInstall q s (wordBitKeep (s.bank q) .left)).bank q) .right) _
+      rw [compactHeadSelected]
+      exact wordBitView_restoreEmpty _ _ V
+    refine ⟨t,?_,Q,rfl,rfl,fun j J => ?_⟩
+    · have Gate : reciprocalBatchToomTrialHeadTick hk H w (.prepare (.rewind .ready t))=
+          (.product ⟨.enter,a,t.bank,t.stack,t.depth⟩,[]) := rfl
+      exact compactHeadPrepend E₁ (compactHeadPrepend E₂ (compactHeadPrepend (n:=0) Gate rfl))
+    · exact (compactHeadParked q l _ j J).trans (compactHeadParked q s _ j J)
+  | cons y past ih =>
+    let q := w.old.wire 0
+    let l := compactHeadInstall q s (wordBitKeep (s.bank q) .left)
+    have U : WordBitView (l.bank q) ⟨past,y::x::rest⟩ := by
+      change WordBitView ((compactHeadInstall q s (wordBitKeep (s.bank q) .left)).bank q) _
+      rw [compactHeadSelected]
+      exact wordBitView_moveLeft _ _ _ _ V
+    obtain ⟨t,E,T⟩ := ih l (x::rest) y U
+    have Step : reciprocalBatchToomTrialHeadTick hk H w (.prepare (.rewind .rewind s))=
+        (.prepare (.rewind .rewind l),[]) := compactHeadRewindStep hk H w s true (V.current false)
+    refine ⟨t,?_,?_⟩
+    · exact compactHeadPrepend Step E
+    · simpa only [List.reverse_cons,List.append_assoc,List.singleton_append] using T.transInstall
+
+/-- Exact, non-padded trial admission clock: one paid high-pass
+adoption, one left entry, one left step per occupied compact
+cell, one return from the blank probe, and one ready-to-root
+gate. Even the zero-width case pays both physical probe steps. -/
+theorem mountedReciprocalBatchToomCompactHeadAdmission {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (hk : 0<k) (H : 1<k) {b : Fin 3 ↪ Lane} {count : Lane} {a : ToomRoleLayout k}
+    (w : ReciprocalBatchToomTrialWires b count a) (s : ReciprocalHighSlotBoard k Lane) (bits : List Bool)
+    (V : WordBitView (s.bank (b 2)) ⟨bits.reverse,[]⟩) :
+    ∃ t, execute (reciprocalBatchToomTrialHeadTick hk H w) (bits.length+4) (.prepare (.highDone ⟨.done,s⟩))=
+        (.product ⟨.enter,a,t.bank,t.stack,t.depth⟩,[]) ∧ ReciprocalCompactHeadReturned (b 2) s t bits := by
+  let q := w.old.wire 0
+  have V₀ : WordBitView (s.bank q) ⟨bits.reverse,[]⟩ := by simpa only [q,w.old.quotient] using V
+  have General (past : List Bool) (P : WordBitView (s.bank q) ⟨past,[]⟩) :
+      ∃ t, execute (reciprocalBatchToomTrialHeadTick hk H w) (past.length+4) (.prepare (.highDone ⟨.done,s⟩))=
+        (.product ⟨.enter,a,t.bank,t.stack,t.depth⟩,[]) ∧ ReciprocalCompactHeadReturned q s t past.reverse := by
+    let l := compactHeadInstall q s (wordBitKeep (s.bank q) .left)
+    have G : reciprocalBatchToomTrialHeadTick hk H w (.prepare (.highDone ⟨.done,s⟩))=
+        (.prepare (.rewind .rewindStart s),[]) := rfl
+    have L : reciprocalBatchToomTrialHeadTick hk H w (.prepare (.rewind .rewindStart s))=
+        (.prepare (.rewind .rewind l),[]) := rfl
+    cases past with
+    | nil =>
+      let t := compactHeadInstall q l (wordBitKeep (l.bank q) .right)
+      have Blank : (l.bank q false).current=false := by
+        change ((compactHeadInstall q s (wordBitKeep (s.bank q) .left)).bank q false).current=false
+        rw [compactHeadSelected]
+        exact congrFun (wordBitView_probeEmpty (s.bank q) [] P) false
+      have E : reciprocalBatchToomTrialHeadTick hk H w (.prepare (.rewind .rewind l))=
+          (.prepare (.rewind .ready t),[]) := compactHeadRewindStep hk H w l false Blank
+      have B : WordBitView (t.bank q) ⟨[],[]⟩ := by
+        change WordBitView ((compactHeadInstall q l (wordBitKeep (l.bank q) .right)).bank q) _
+        rw [compactHeadSelected]
+        change WordBitView (wordBitKeep ((compactHeadInstall q s (wordBitKeep (s.bank q) .left)).bank q) .right) _
+        rw [compactHeadSelected]
+        exact wordBitView_restoreEmpty _ _ P
+      refine ⟨t,?_,B,rfl,rfl,fun j J => ?_⟩
+      · have Gate : reciprocalBatchToomTrialHeadTick hk H w (.prepare (.rewind .ready t))=
+            (.product ⟨.enter,a,t.bank,t.stack,t.depth⟩,[]) := rfl
+        exact compactHeadPrepend G (compactHeadPrepend L (compactHeadPrepend E (compactHeadPrepend (n:=0) Gate rfl)))
+      · exact (compactHeadParked q l _ j J).trans (compactHeadParked q s _ j J)
+    | cons x past =>
+      have B : WordBitView (l.bank q) ⟨past,[x]⟩ := by
+        change WordBitView ((compactHeadInstall q s (wordBitKeep (s.bank q) .left)).bank q) _
+        rw [compactHeadSelected]
+        exact wordBitView_moveLeft _ _ _ _ P
+      obtain ⟨t,E,T⟩ := compactHeadScan hk H w l past [] x B
+      refine ⟨t,?_,?_⟩
+      · exact compactHeadPrepend G (compactHeadPrepend L E)
+      · simpa only [List.reverse_cons] using T.transInstall
+  obtain ⟨t,E,T⟩ := General bits.reverse V₀
+  rw [List.length_reverse] at E
+  refine ⟨t,E,?_⟩
+  simpa only [List.reverse_reverse,q,w.old.quotient] using T
+
+/-- All verified nonmultiplication stages use the head tables:
+marked compaction, the true compact-q rewind/admission, and the
+whole correction/egress branch. The two root arithmetic cases
+still use the actual common multiplier, not a purported compiler. -/
+def reciprocalBatchToomShellHeadTick {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (hk : 0<k) (H : 1<k) {b : Fin 3 ↪ Lane} {count : Lane} {a₁ a₂ : ToomRoleLayout k}
+    (w : ReciprocalBatchToomCorrectionWires b count a₁ a₂) (s : ReciprocalBatchToomCorrectionState k Lane) :
+    ReciprocalBatchToomCorrectionState k Lane × List Bool :=
+  match s with
+  | .products (.first (.high ⟨.done,u⟩)) =>
+    (.products (.trial (.prepare (.highDone ⟨.done,u⟩))),[])
+  | .products (.first (.high u)) =>
+    let v := reciprocalHighHeadTick b count u
+    (.products (.first (.high v.1)),v.2)
+  | .products (.trial (.prepare u)) =>
+    let v := reciprocalBatchToomTrialHeadTick hk H w.products.trial (.prepare u)
+    (.products (.trial v.1),v.2)
+  | .correction u =>
+    let v := batchCorrectionEgressHeadTick w.corr count u
+    (.correction v.1,v.2)
+  | _ => reciprocalBatchToomCorrectionTick hk H w s
+
+theorem reciprocalBatchToomShellHeadTick_eq {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (hk : 0<k) (H : 1<k) {b : Fin 3 ↪ Lane} {count : Lane} {a₁ a₂ : ToomRoleLayout k}
+    (w : ReciprocalBatchToomCorrectionWires b count a₁ a₂) (s : ReciprocalBatchToomCorrectionState k Lane) :
+    reciprocalBatchToomShellHeadTick hk H w s=reciprocalBatchToomCorrectionTick hk H w s := by
+  cases s with
+  | correction u => simp only [reciprocalBatchToomShellHeadTick,batchCorrectionEgressHeadTick_eq,reciprocalBatchToomCorrectionTick]
+  | products u =>
+    cases u with
+    | first u =>
+      cases u with
+      | product _ => rfl
+      | high u =>
+        cases u with
+        | mk p s =>
+          cases p <;> simp only [reciprocalBatchToomShellHeadTick,
+            reciprocalHighHeadTick_eq b count w.products.first.countSeparate] <;> rfl
+    | trial u =>
+      cases u with
+      | product _ => rfl
+      | prepare u => simp only [reciprocalBatchToomShellHeadTick,reciprocalBatchToomTrialHeadTick_eq]; rfl
+
+theorem reciprocalBatchToomShellHeadExecute_eq {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (hk : 0<k) (H : 1<k) {b : Fin 3 ↪ Lane} {count : Lane} {a₁ a₂ : ToomRoleLayout k}
+    (w : ReciprocalBatchToomCorrectionWires b count a₁ a₂) (n : Nat) (s : ReciprocalBatchToomCorrectionState k Lane) :
+    execute (reciprocalBatchToomShellHeadTick hk H w) n s=
+      execute (reciprocalBatchToomCorrectionTick hk H w) n s := by
+  rw [funext (reciprocalBatchToomShellHeadTick_eq hk H w)]
+
 end PrimeFieldTapeLedger.ReducedAddTape
