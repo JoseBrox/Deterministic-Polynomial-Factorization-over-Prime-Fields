@@ -1,4 +1,5 @@
 import CSLibReciprocalDeblock
+import CSLibReciprocalCost
 import CSLibReciprocalTwoTapeF7
 
 namespace PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter
@@ -56,5 +57,24 @@ theorem actual_f7_mounted_deblock_with {w : Nat} (C : BinaryCodec (DrainSymbol 6
 the published raw loader, not a second output encoding. -/
 theorem actual_f7_mounted_deblock : F7DeblockClaim (standardBinaryCodec (DrainSymbol 658)) :=
   actual_f7_mounted_deblock_with _
+
+set_option maxRecDepth 10000 in
+/-- The measured source steps of the genuine F7 mounted computation
+bound the actual raw first halt; the original wire lengths are 181
+and 19. No pre-encoded binary board or host answer is loaded. -/
+theorem actual_f7_mounted_raw_clock {w : Nat} (C : BinaryCodec (DrainSymbol 658) w) :
+    (bootWire f7Fields).length=181 ∧
+    prepackedField f7RawBits=f7WireAnswer ∧ f7WireAnswer.length=19 ∧
+    ∃ (M : FixedBitMultitape F7OriginalControl 658) (m t : Nat),
+      (m:ℝ)≤(reciprocalBatchToomPowerCoefficient 2 : ℝ)*(43:ℝ)^(toomFullAmbientChildExponent 2) ∧
+      t≤289+m+42 ∧ RawReciprocalResult C (m:=6) (n:=656) f7Fields M f7RawBits t := by
+  obtain ⟨Len,_,m,i,t,_,Cap,I,_,J,Run,Correct,_⟩ :=
+    ReciprocalBatchTrialFixture.actual_f7_mounted_ordinary_output
+  have B := mountedRawReciprocal_of_source C (m:=6) (n:=656) f7Fields (by decide)
+    _ (i+42) t _ f7RawBits Run (by
+      change Tape.mk₁ _=Tape.mk₁ _
+      rw [Correct]
+      rfl)
+  exact ⟨Len,rfl,rfl,_,m,t,Cap,by omega,B⟩
 
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter

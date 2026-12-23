@@ -115,8 +115,30 @@ length even when B is far from its origin: for L output bits, the
 exact decoder clock is `L*(2*W+8)+W+12`, including its final halt.
 The compiled F7 fixture carries the literal 181-bit input to the
 ordinary 19-bit answer and proves the true first halt on the single
-controller. Preparation of the prepacked fields and the overall
-factoring tariff are still separate.
+controller.
+
+`CSLibReciprocalCost.lean` applies that same controller to lawful
+mounted reciprocal receipts. The authenticated prepacked route
+supplies the input layout, and the original arithmetic receipt
+supplies its settled occupied output pair and charge. The theorem
+derives the conventional source's first-halt run and its actual
+serialized output; neither is an input to
+`mountedRawReciprocal_of_receipt`. For literal escaped lengths
+`L, r`, fixed conventional tape count `n`, fixed block width `W`,
+and actual conventional source time `t`, the proved binary first-halt
+bound is
+
+```text
+S = (80*n+2)*(t+2)*(log₂(t+2)+1)
+2*L*(W+1)+3 + 5*W*(61*L+2*S+r+12) + r*(2*W+8)+W+12
+```
+
+The simulator and drain charges use the actual observed prefix and
+its physical boot extent, without charging an extra conversion.
+The existing F7 fixture also verifies this bound for the real
+181-bit source and 19-bit answer. Preparing or checking the fields
+from an external polynomial input, and the factoring tariff, are
+still separate.
 
 ## Independent check
 
@@ -173,6 +195,7 @@ lean -DwarningAsError=true -o CSLibReciprocalBinaryF7.olean CSLibReciprocalBinar
 lean -DwarningAsError=true -o CSLibReciprocalRawBoot.olean CSLibReciprocalRawBoot.lean
 lean -DwarningAsError=true -o CSLibReciprocalRawBootF7.olean CSLibReciprocalRawBootF7.lean
 lean -DwarningAsError=true -o CSLibReciprocalDeblock.olean CSLibReciprocalDeblock.lean
+lean -DwarningAsError=true -o CSLibReciprocalCost.olean CSLibReciprocalCost.lean
 lean -DwarningAsError=true -o CSLibReciprocalDeblockF7.olean CSLibReciprocalDeblockF7.lean
 lean -DwarningAsError=true ScopedAudit.lean
 leanchecker CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Correct
@@ -197,5 +220,6 @@ leanchecker CSLibReciprocalBinaryF7
 leanchecker CSLibReciprocalRawBoot
 leanchecker CSLibReciprocalRawBootF7
 leanchecker CSLibReciprocalDeblock
+leanchecker CSLibReciprocalCost
 leanchecker CSLibReciprocalDeblockF7
 ```

@@ -110,3 +110,12 @@ import CSLibReciprocalDeblockF7
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.rawDeblock_ports
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.actual_f7_mounted_deblock_with
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.actual_f7_mounted_deblock
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.bootWireLength
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.rawReciprocalClock
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.RawReciprocalResult
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedRawReciprocal_of_source
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedReciprocalSourceOutput
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedRawReciprocal
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedRawReciprocal_of_receipt
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.actual_f7_mounted_raw_clock
