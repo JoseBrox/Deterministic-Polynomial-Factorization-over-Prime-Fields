@@ -197,7 +197,7 @@ theorem issue_from_built (he : depth p Q (ell+1) = depth p Q ell)
     change V' (.inl (markedAffineCenter (q := Q) hs (scalar T b.selected) ht)) =
       (if scalar T b.selected = scalar T b.selected then (b.r : ℤ) else 0) at H
     simpa using H
-  obtain ⟨out,target,J',hRun,_,hSel,hInf',_,hRows,hDen,hJ,hR,hG,hLow,hCentral,hTarget,hg,hDiv⟩ :=
+  obtain ⟨out,target,J',hRun,_,_,_,_,hRows,_,hJ,hR,hG,hLow,hCentral,hTarget,hg,hDiv⟩ :=
     advance_of_order D hs hq (scalar T) T.prime.one_lt b hd (hCover ▸ hP) (hDeck ▸ hz)
       hsp ht hpiv V' hAff hDeg hInf hSpan hMarked
   obtain ⟨j,hMap⟩ := Polynomial.map_surjective (scalar T) (IssuedLocalNorm.scalar_plateau_surjective T he) J'
@@ -231,7 +231,7 @@ theorem issue_from_built (he : depth p Q (ell+1) = depth p Q ell)
     change V' (.inl (markedAffineCenter (q := Q) hs (tp i) hi)) =
       (if tp i = scalar T b.selected then (b.r : ℤ) else 0) at H
     exact H.trans (ite_eq_right hne)
-  exact ⟨⟨j,⟨hAff,hDeg,hInf,hSpan,hj,hPrincipal⟩,out,target,hRun,hSel,hInf',hRows,hDen,
+  exact ⟨⟨j,⟨hAff,hDeg,hInf,hSpan,hj,hPrincipal⟩,out,target,hRun,hRows,
     (hg.normalize_eq_self.symm.trans (congrArg normalize hWord).symm),hNorm,hOff⟩,
     hR,hLow,hCentral⟩
 

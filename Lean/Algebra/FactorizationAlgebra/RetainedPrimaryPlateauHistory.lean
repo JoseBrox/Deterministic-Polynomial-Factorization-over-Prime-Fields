@@ -259,12 +259,12 @@ theorem issue_from_retained (he : depth p Q (ell+1) = depth p Q ell)
       (retainedDividend T he hP W) (.inl (markedAffineCenter (q := Q) hs (tp i) hr)) = 0) :
     ∃ I : Issued T D hs hq b (retainedDividend T he hP W) tp, I.geom = j := by
   let G := geometry_of_retained T D₀ D hs₀ hs hq₀ hq he hP hz b W hOld j hj hOrbit
-  obtain ⟨out,target,hRun,_,hMark,hInf,_,hSem,hDen,hG,hTarget⟩ :=
+  obtain ⟨out,target,hRun,_,_,_,_,hSem,_,hG,hTarget⟩ :=
     FinishedFieldHandoff.advance_exact D hs hq (scalar T) T.prime.one_lt b hd
       (hCover ▸ hP) (hDeck ▸ hz) hsp hpiv (retainedDividend T he hP W)
       G.effective G.degree_zero G.sheets G.span j hj
       (PrimaryReachedOwner.orbit_word_nonzero T b j hj) hOrbit
-  exact ⟨⟨j,G,out,target,hRun,hMark,hInf,hSem,hDen,hG,hTarget,hOff⟩,rfl⟩
+  exact ⟨⟨j,G,out,target,hRun,hSem,hG,hTarget,hOff⟩,rfl⟩
 
 end Issued
 

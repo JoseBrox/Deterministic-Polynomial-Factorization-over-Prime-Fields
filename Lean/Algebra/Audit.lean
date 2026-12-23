@@ -10221,3 +10221,6 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryAnchoredDriveF19.continued_power_stop_same_original
 
 #print axioms PrimeFieldFactorization.RiemannRoch.IssuedNormCheck.verify_keeps
+
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedFrame.handoff_readback
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedDrive.Issued.selected

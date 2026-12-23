@@ -60,6 +60,32 @@ theorem runMount_of_root_none (port : RetainedScalarRootPort K Q)
   exact MountedReachedFrame.mountReached_root_reject port (mapWord (scalar T) b.cover)
     (scalar T b.zeta) b.d α tp out r target hNone
 
+/-- The selected coordinate, infinity coefficient and the common
+denominator all read back from the single exact handoff. No mounted
+frame or second grade traversal is a premise. -/
+theorem handoff_readback (b : Finished (Old T) Q u s)
+    (out : DenseOrbitAllGrades.Output K Q u (DenseOrbitRestart.orbitWidth u s b.d n))
+    (target : DenseMaskRow K (DenseOrbitRestart.orbitWidth u s b.d n))
+    (h : run T b = some (out,b.r,target)) :
+    out.ready.selected = scalar T b.selected ∧ out.ready.inf = b.inf ∧
+      ∀ i j, φ (out.rows i j).1.den =
+        C ((Q : ℕ) : K) * (φ (mapWord (scalar T) b.cover) * φ out.ready.g) := by
+  change FinishedFieldHandoff.advance (scalar T) T.prime.one_lt b = some (out,b.r,target) at h
+  unfold FinishedFieldHandoff.advance at h
+  obtain ⟨o,hBuild,H⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨_,_,he⟩ := Option.map_eq_some_iff.mp H
+  have heq : o = out := congrArg Prod.fst he
+  subst o
+  have hDen := DenseOrbitAllGrades.build_den _ _ _ _ _ _ _ _ hBuild
+  have hFields : out.ready.selected = scalar T b.selected ∧ out.ready.inf = b.inf := by
+    unfold DenseOrbitAllGrades.build at hBuild
+    split at hBuild
+    · obtain ⟨_,_,he⟩ := Option.map_eq_some_iff.mp hBuild
+      subst out
+      exact ⟨rfl,rfl⟩
+    · contradiction
+  exact ⟨hFields.1,hFields.2,hDen⟩
+
 variable {F : (Next T)[X]} {d : ℕ}
 variable [Fact (Irreducible (coverKummerPolynomial F (n+1)))]
 variable [FiniteDimensional (RatFunc (Next T)) (CoverFunctionField F (n+1))]
@@ -143,7 +169,6 @@ theorem from_return_cols (port : RetainedScalarRootPort K Q) (b : Finished (Old 
     (out : DenseOrbitAllGrades.Output K Q u (DenseOrbitRestart.orbitWidth u s b.d n))
     (target : DenseMaskRow K (DenseOrbitRestart.orbitWidth u s b.d n))
     (hRun : run T b = some (out,b.r,target))
-    (hSel : out.ready.selected = scalar T b.selected) (hInf : out.ready.inf = b.inf)
     (hRows : DenseReducedGrades.Semantics D hs W out.rows)
     (hTarget : φ target = (C ((φ b.cover).derivative.eval b.selected ^ b.r / j.eval b.selected) *
       j * (X-C b.selected)^b.r).map (scalar T))
@@ -159,6 +184,7 @@ theorem from_return_cols (port : RetainedScalarRootPort K Q) (b : Finished (Old 
       (∀ i : Ix, normCRT_reducedCols D W hs row.basis i =
         denseMarkedBranchValue (F := F) (out.rows i.2 i.1).1) := by
   subst d
+  obtain ⟨hSel,hInf,_⟩ := handoff_readback T b out target hRun
   have hPromise := issued_promise T D hs hq b W j hGeom target hTarget a ha
   obtain ⟨xs,hXs⟩ := rootTable_of_norm T D hs port target (scalar T b.selected) tp b.r
     (cubicBranch_originalRoot tp hprod) hAuth a ha
@@ -180,7 +206,6 @@ theorem from_return (port : RetainedScalarRootPort K Q) (b : Finished (Old T) Q 
     (out : DenseOrbitAllGrades.Output K Q u (DenseOrbitRestart.orbitWidth u s b.d n))
     (target : DenseMaskRow K (DenseOrbitRestart.orbitWidth u s b.d n))
     (hRun : run T b = some (out,b.r,target))
-    (hSel : out.ready.selected = scalar T b.selected) (hInf : out.ready.inf = b.inf)
     (hRows : DenseReducedGrades.Semantics D hs W out.rows)
     (hTarget : φ target = (C ((φ b.cover).derivative.eval b.selected ^ b.r / j.eval b.selected) *
       j * (X-C b.selected)^b.r).map (scalar T))
@@ -195,7 +220,7 @@ theorem from_return (port : RetainedScalarRootPort K Q) (b : Finished (Old T) Q 
       input.leading = postFirstN4LeadingFrame D hs tp row := by
   obtain ⟨input,row,hMounted,hRoots,hG,hRows',hStages,hWidths,hFinite,hLead,_⟩ :=
     from_return_cols T D hs hq port b hd hf hv hζ tp hprod W j hGeom out target
-      hRun hSel hInf hRows hTarget hAuth a ha
+      hRun hRows hTarget hAuth a ha
   exact ⟨input,row,hMounted,hRoots,hG,hRows',hStages,hWidths,hFinite,hLead⟩
 
 end

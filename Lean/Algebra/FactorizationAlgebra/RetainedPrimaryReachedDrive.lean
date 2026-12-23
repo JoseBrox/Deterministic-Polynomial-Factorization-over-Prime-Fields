@@ -130,15 +130,18 @@ structure Issued {u : ℕ} (b : Finished (Old T) Q u s) (W : V) (tp : Fin m → 
   out : DenseOrbitAllGrades.Output K Q u (DenseOrbitRestart.orbitWidth u s b.d n)
   target : DenseMaskRow K (DenseOrbitRestart.orbitWidth u s b.d n)
   issued : run T b = some (out,b.r,target)
-  selected : out.ready.selected = scalar T b.selected
-  inf : out.ready.inf = b.inf
   rows : DenseReducedGrades.Semantics D hs W out.rows
-  den : ∀ i j, φ (out.rows i j).1.den = C ((Q : ℕ) : K)*(F*φ out.ready.g)
   monicOrbit : φ out.ready.g = normalize ((geom*(X-C b.selected)^b.r).map (scalar T))
   normalizedTarget : φ target = (C ((φ b.cover).derivative.eval b.selected ^ b.r / geom.eval b.selected) *
     geom * (X-C b.selected)^b.r).map (scalar T)
   off_selected : ∀ i (hr : F.IsRoot (tp i)), tp i ≠ scalar T b.selected →
     W (.inl (markedAffineCenter (q := Q) hs (tp i) hr)) = 0
+variable {T D hs hq} in
+/-- The original selected coordinate is carried by the returned tuple. -/
+theorem Issued.selected {u : ℕ} {b : Finished (Old T) Q u s} {W : V} {tp : Fin m → K}
+    (I : Issued T D hs hq b W tp) : I.out.ready.selected = scalar T b.selected :=
+  (PrimaryReachedFrame.handoff_readback T b I.out I.target I.issued).1
+
 /-- The same issued tuple, now equipped with a norm of its literal target. -/
 structure Returned {u : ℕ} (b : Finished (Old T) Q u s) (W : V) (tp : Fin m → K)
     extends Issued T D hs hq b W tp where
@@ -170,7 +173,7 @@ theorem prepareSlot_exact (f : DenseMaskRow K s) (hf : φ f = F) (hv : 1 < s)
     R.geometry R.off_selected R.target R.normalizedTarget
   obtain ⟨input,row,hMounted,_,hTarget,hRows,_,hWidths,hFinite,hLead,hCols⟩ :=
     PrimaryReachedFrame.from_return_cols T D hs hq port b.2 hd hf' hv hζ tp hprod W R.geom
-      R.geometry R.out R.target R.issued R.selected R.inf R.rows R.normalizedTarget hAuth a ha
+      R.geometry R.out R.target R.issued R.rows R.normalizedTarget hAuth a ha
   have hPrep := hMounted
   rw [PrimaryReachedFrame.runMount,R.issued,Option.bind_some] at hPrep
   let fresh : Captured K Q := ⟨b.1,_,R.out,R.target⟩
@@ -193,8 +196,11 @@ theorem prepareSlot_exact (f : DenseMaskRow K s) (hf : φ f = F) (hv : 1 < s)
       exact congrArg (coverPolynomial F Q) R.monicOrbit.symm
     rw [he] at H
     exact R.geometry.orbit.trans H.symm
+  have hDen := (PrimaryReachedFrame.handoff_readback T b.2
+    R.out R.target R.issued).2.2
+  rw [hf'] at hDen
   exact ⟨⟨input,fresh⟩,row,hPrep',rfl,hRows,hWidths,hFinite,hLead,
-    ⟨R.geometry.effective,hg,hDiv,hTarget,R.rows,hCols,R.den⟩⟩
+    ⟨R.geometry.effective,hg,hDiv,hTarget,R.rows,hCols,hDen⟩⟩
 
 set_option maxHeartbeats 1900000 in
 /-- One actual later step uses the original ordered marks, the
@@ -245,7 +251,7 @@ theorem driveAt_exact (f : DenseMaskRow K s) (hf : φ f = F) (hv : 1 < s) (hF : 
   have hLabels (i : Fin m) : (pre i).2.out.ready.selected = tp i := by
     rw [hCapt i]
     change (R i).out.ready.selected = tp i
-    rw [(R i).selected,hOld i,PrimaryReachedOwner.scalar_base,hTp]
+    rw [(R i).toIssued.selected,hOld i,PrimaryReachedOwner.scalar_base,hTp]
   refine ⟨pre,rows,reply,hPrepare,hCapt,hLabels,?_,hObserved⟩
   rw [driveAt,hPrepare,Option.bind_some]
   change (MountedOwnerSeal.run F T.prime.one_lt f D.zeta d level cap tp
