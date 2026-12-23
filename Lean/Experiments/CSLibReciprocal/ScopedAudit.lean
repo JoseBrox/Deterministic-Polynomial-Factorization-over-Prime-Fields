@@ -6,6 +6,7 @@ import CSLibReciprocalFillF7
 import CSLibReciprocalBootLoopF7
 import CSLibReciprocalAdmissionF7
 import CSLibReciprocalTwoTapeF7
+import CSLibReciprocalBinaryF7
 
 #print axioms Turing.MultiTapeTM.hennieStearns_recorded_prefix
 #print axioms Turing.MultiTapeTM.hennieStearns_spec
@@ -72,3 +73,14 @@ import CSLibReciprocalTwoTapeF7
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.serialTwoTape_ports
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedSerialTwoTape
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.actual_f7_mounted_two_tape
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.standardBinaryCodec
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.binaryBlock_finite
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.reciprocalBinary_finite
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.binaryBlock_ports
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.binaryBlock_step
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.binaryBlock_run
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.binaryBlock_firstHalt
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.binaryBlock_symbol
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.binaryBlock_blank
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.actual_f7_mounted_binary

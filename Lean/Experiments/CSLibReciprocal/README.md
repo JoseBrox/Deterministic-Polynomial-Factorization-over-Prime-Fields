@@ -82,6 +82,20 @@ answer at the first halt. This is the reciprocal subroutine on
 authenticated prepacked input, not a proof of the preparation of
 those fields or the outer factoring tariff.
 
+`CSLibReciprocalBinary.lean` checks a literal binary refinement of
+the same two physical heads, not a simulator with an extra tape. A
+fixed-width symbol block has all-zero blank. One read sweep, one return
+sweep, one rewrite sweep and two landing sweeps take exactly `5*W`
+binary transitions per live enlarged-symbol transition, where `W`
+is fixed by the alphabet (here a one-hot code with a spare bit).
+The compiler transfers the actual first halt to the final microtick,
+and decoding each physical block recovers the original tape symbol.
+The F7 fixture carries the already block-encoded 181-bit source
+through the actual full run, with B initially all blank, to binary
+blocks representing the same 19-bit answer at the rewound head.
+The ordinary wire-to-block and block-to-ordinary conversions are
+not included in this refinement.
+
 ## Independent check
 
 Use an isolated checkout of
@@ -132,6 +146,8 @@ lean -DwarningAsError=true -o CSLibReciprocalAdmission.olean CSLibReciprocalAdmi
 lean -DwarningAsError=true -o CSLibReciprocalAdmissionF7.olean CSLibReciprocalAdmissionF7.lean
 lean -DwarningAsError=true -o CSLibReciprocalTwoTape.olean CSLibReciprocalTwoTape.lean
 lean -DwarningAsError=true -o CSLibReciprocalTwoTapeF7.olean CSLibReciprocalTwoTapeF7.lean
+lean -DwarningAsError=true -o CSLibReciprocalBinary.olean CSLibReciprocalBinary.lean
+lean -DwarningAsError=true -o CSLibReciprocalBinaryF7.olean CSLibReciprocalBinaryF7.lean
 lean -DwarningAsError=true ScopedAudit.lean
 leanchecker CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Correct
 leanchecker CSLibReciprocalAdapter
@@ -150,4 +166,6 @@ leanchecker CSLibReciprocalAdmission
 leanchecker CSLibReciprocalAdmissionF7
 leanchecker CSLibReciprocalTwoTape
 leanchecker CSLibReciprocalTwoTapeF7
+leanchecker CSLibReciprocalBinary
+leanchecker CSLibReciprocalBinaryF7
 ```
