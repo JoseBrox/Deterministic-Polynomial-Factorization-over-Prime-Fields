@@ -1,5 +1,6 @@
 import CSLibReciprocalSpread
 import PrimeFieldFactorization.RadixInputEmitter
+import CSLibReciprocalResidentF7
 
 namespace PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter
 
@@ -600,5 +601,315 @@ theorem actual_f7_dense_packed_operands :
   · intro v
     rw [prepackedWordTape_eq]
     exact (B 3 v).trans (toomStandardWordTape_eq BD v)
+
+
+/-- Static addresses for treating an old finite row as a row on more
+physical tapes. In particular `select` is a supplied executable finite
+index selector, not a search through any tape. -/
+structure ResidentTapeLanes (m n : Nat) where
+  address : Fin m → Fin n
+  select : Fin n → Option (Fin m)
+  selected : ∀ i, select (address i)=some i
+  exactSelect : ∀ j i, select j=some i → address i=j
+
+def residentTapeView {Q : Type} {m n : Nat} (E : ResidentTapeLanes m n)
+    (s : FixedBitMultitape.Config Q n) : FixedBitMultitape.Config Q m :=
+  (s.1,fun i => s.2 (E.address i))
+
+/-- The old transition reads only its old heads at static addresses and
+writes its chosen row directly to the live array. Outside heads stay;
+there is no second tape array or intermediate state reconstruction. -/
+def residentTapeMachine {Q : Type} {m n : Nat} (E : ResidentTapeLanes m n)
+    (M : FixedBitMultitape Q m) : FixedBitMultitape Q n where
+  controlFinite := M.controlFinite
+  transition p heads := (M.transition p (fun i => heads (E.address i))).map fun (q,row) =>
+    (q,fun j => match E.select j with | some i => row i | none => (heads j,none))
+
+set_option linter.unusedSimpArgs false in
+theorem residentTapeAdvance {Q : Type} {m n : Nat} (E : ResidentTapeLanes m n)
+    (M : FixedBitMultitape Q m) (s : FixedBitMultitape.Config Q n) :
+    residentTapeView E ((residentTapeMachine E M).advance s)=M.advance (residentTapeView E s) ∧
+    ∀ j, E.select j=none → ((residentTapeMachine E M).advance s).2 j=s.2 j := by
+  rcases s with ⟨p,t⟩
+  simp only [FixedBitMultitape.advance,FixedBitMultitape.step,residentTapeMachine,residentTapeView,
+    Prod.fst,Prod.snd]
+  cases R : M.transition p (fun i => (t (E.address i)).head) with
+  | none => exact ⟨rfl,fun _ _ => rfl⟩
+  | some row =>
+    rcases row with ⟨q,row⟩
+    simp only [Option.map_some,Option.getD_some]
+    refine ⟨?_,?_⟩
+    · congr 1
+      funext i
+      rw [E.selected]
+    · intro j J
+      rw [J]
+      exact Tape.write_self _
+
+/-- Exact same transition count, and every address unselected by the
+original machine is literally unchanged throughout this execution. -/
+theorem residentTapeRun {Q : Type} {m n : Nat} (E : ResidentTapeLanes m n)
+    (M : FixedBitMultitape Q m) (s : FixedBitMultitape.Config Q n) (ticks : Nat) :
+    residentTapeView E ((residentTapeMachine E M).run ticks s)=M.run ticks (residentTapeView E s) ∧
+    ∀ j, E.select j=none → ((residentTapeMachine E M).run ticks s).2 j=s.2 j := by
+  induction ticks generalizing s with
+  | zero => exact ⟨rfl,fun _ _ => rfl⟩
+  | succ ticks IH =>
+    obtain ⟨At,Keep⟩ := residentTapeAdvance E M s
+    obtain ⟨Later,Park⟩ := IH ((residentTapeMachine E M).advance s)
+    exact ⟨Later.trans (congrArg (M.run ticks) At),fun j J => (Park j J).trans (Keep j J)⟩
+
+inductive DenseInvokePhase (Q : Type) where
+  | pack (p : DensePairPhase)
+  | compute (p : Q)
+
+abbrev DenseInvokeFixed (Q : Type) (n : Nat) := DenseInvokePhase Q × (Fin n → Tape Bool)
+
+private def densePairReady (s : DensePairFixed n) : Bool :=
+  match s.1 with | .right .ready => true | _ => false
+
+/-- After the actual right-ready packer state, exactly one stationary
+row adopts the original multiplication entry code, not an input image. -/
+def denseInvokeTick {k n : Nat} {Lane Q : Type} [DecidableEq Lane]
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (left right : Fin 4 ↪ Lane)
+    (M : FixedBitMultitape Q n) (enter : Q) :
+    DenseInvokeFixed Q n → DenseInvokeFixed Q n × List Bool
+  | (.pack p,bank) =>
+    if densePairReady (p,bank) then ((.compute enter,bank),[])
+    else
+      let s := densePairTick number left right (p,bank)
+      ((.pack s.1.1,s.1.2),s.2)
+  | (.compute p,bank) =>
+    let s := M.advance (p,bank)
+    ((.compute s.1,s.2),[])
+
+private theorem densePairIdle {k n : Nat} {Lane : Type} [DecidableEq Lane]
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (left right : Fin 4 ↪ Lane)
+    (s : DensePairFixed n) (R : densePairReady s=true) :
+    densePairTick number left right s=(s,[]) := by
+  rcases s with ⟨p,t⟩
+  cases p with
+  | left p => contradiction
+  | right p =>
+    cases p <;> try contradiction
+    simp only [densePairTick,denseFixedIdle number right (.ready,t) (by rfl)]
+
+theorem mountedDenseInvoke {k n : Nat} {Lane Q : Type} [DecidableEq Lane]
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (left right : Fin 4 ↪ Lane)
+    (M : FixedBitMultitape Q n) (enter : Q) (start bank : Fin n → Tape Bool) (bound : Nat)
+    (Packed : ChargedSegment (densePairTick number left right) (.left .choose,start) (.right .ready,bank) [] bound) :
+    ChargedSegment (denseInvokeTick number left right M enter)
+      (.pack (.left .choose),start) (.compute enter,bank) [] (bound+1) := by
+  obtain ⟨ticks,T,Run⟩ := Packed
+  obtain ⟨i,I,J⟩ := toomChargedRoute (densePairTick number left right) (denseInvokeTick number left right M enter)
+    densePairReady (fun s => (.pack s.1,s.2)) (fun s => (.compute enter,s.2)) (densePairIdle number left right)
+    (fun s D => by simp only [denseInvokeTick,D,Bool.false_eq_true,ite_false])
+    (fun s D => by simp only [denseInvokeTick,D,ite_true]) Run rfl
+  exact ⟨i,I.trans (Nat.succ_le_succ T),J⟩
+
+theorem mountedDenseInvokeRun {k n : Nat} {Lane Q : Type} [DecidableEq Lane]
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (left right : Fin 4 ↪ Lane)
+    (M : FixedBitMultitape Q n) (enter : Q) (s : FixedBitMultitape.Config Q n) (ticks : Nat) :
+    execute (denseInvokeTick number left right M enter) ticks (.compute s.1,s.2) =
+      let t := M.run ticks s
+      ((.compute t.1,t.2),[]) := by
+  induction ticks generalizing s with
+  | zero => rfl
+  | succ ticks IH =>
+    simp only [execute.eq_2,denseInvokeTick,FixedBitMultitape.run,IH,List.nil_append]
+
+
+private abbrev F7OldLane := Fin 17 ⊕ Fin (toomRoleLoanCount 2)
+
+private abbrev f7OldNumber : Fin 660 ≃ ToomFixedScheduleAddr 2 F7OldLane :=
+  dense_origin CSLibReciprocalResidentF7 PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.f7ResidentNumber
+private abbrev f7OldPrimary :=
+  dense_origin CSLibReciprocalResidentF7 PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.f7Primary
+private abbrev f7OldSpread :=
+  dense_origin CSLibReciprocalResidentF7 PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.f7ResidentPorts
+private abbrev f7OldWires :=
+  dense_origin CSLibReciprocalResidentF7 PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.f7BatchWires
+private abbrev f7OldCorrection :=
+  dense_origin CSLibReciprocalResidentF7 PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.f7CorrectionPorts
+private abbrev f7OldPayload :=
+  dense_origin CSLibReciprocalResidentF7 PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.f7ResidentPayload
+private abbrev f7OldStart :=
+  dense_origin CSLibReciprocalResidentF7 PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.f7ResidentStart
+private abbrev f7OldBits :=
+  dense_origin CSLibReciprocalResidentF7 PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.f7Result
+private abbrev f7OldBudget : Nat :=
+  dense_origin CSLibReciprocalResidentF7 PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.F7ResidentBudget
+private def f7OldMachine (hk : 0<2) (Hk : 1<2) :=
+  residentMultitape hk Hk f7OldNumber f7OldPrimary f7OldSpread f7OldWires
+
+private abbrev f7OldEntry (hk : 0<2) : FixedBitMultitape.Config (ResidentControl 2 hk) 660 :=
+  (dense_origin CSLibReciprocalResidentF7
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentEnterFields) hk f7OldPayload
+
+private def f7DenseLiftAddr : ToomFixedScheduleAddr 2 F7OldLane → ToomFixedScheduleAddr 2 F7DenseLane
+  | .inl (.inl i,b) => .inl (.inl ⟨i.val,i.isLt.trans (by decide : 17<21)⟩,b)
+  | .inl (.inr i,b) => .inl (.inr i,b)
+  | .inr c => .inr c
+
+private def f7DenseSelectAddr : ToomFixedScheduleAddr 2 F7DenseLane →
+    Option (ToomFixedScheduleAddr 2 F7OldLane)
+  | .inl (.inl i,b) => if H : i.val<17 then some (.inl (.inl ⟨i.val,H⟩,b)) else none
+  | .inl (.inr i,b) => some (.inl (.inr i,b))
+  | .inr c => some (.inr c)
+
+private theorem f7SelectLift (a : ToomFixedScheduleAddr 2 F7OldLane) :
+    f7DenseSelectAddr (f7DenseLiftAddr a)=some a := by
+  rcases a with ⟨lane,v⟩|c
+  · rcases lane with i|i
+    · simp only [f7DenseLiftAddr,f7DenseSelectAddr,dite_eq_left i.isLt]
+    · rfl
+  · rfl
+
+private theorem f7LiftSelect (b : ToomFixedScheduleAddr 2 F7DenseLane)
+    (a : ToomFixedScheduleAddr 2 F7OldLane) (H : f7DenseSelectAddr b=some a) :
+    f7DenseLiftAddr a=b := by
+  rcases b with ⟨lane,v⟩|c
+  · rcases lane with i|i
+    · by_cases S : i.val<17
+      · simp only [f7DenseSelectAddr,dite_eq_left S] at H
+        rw [←Option.some.inj H]
+        rfl
+      · simp only [f7DenseSelectAddr,dite_eq_right S] at H
+        cases H
+    · rw [←Option.some.inj H]; rfl
+  · rw [←Option.some.inj H]; rfl
+
+private def f7DenseInclusion : ResidentTapeLanes 660 668 where
+  address i := f7DenseNumber.symm (f7DenseLiftAddr (f7OldNumber i))
+  select j := (f7DenseSelectAddr (f7DenseNumber j)).map f7OldNumber.symm
+  selected i := by
+    simp only [Equiv.apply_symm_apply,f7SelectLift,Option.map_some,Equiv.symm_apply_apply]
+  exactSelect j i H := by
+    cases C : f7DenseSelectAddr (f7DenseNumber j) with
+    | none => rw [C] at H; cases H
+    | some a =>
+      rw [C] at H
+      have A : f7OldNumber.symm a=i := Option.some.inj H
+      rw [←A,Equiv.apply_symm_apply,f7LiftSelect _ _ C,Equiv.symm_apply_apply]
+
+private theorem f7OldBankAddress (hk : 0<2) (a : ToomFixedScheduleAddr 2 F7OldLane) :
+    (f7OldEntry hk).2 (f7OldNumber.symm a)=toomStandardBitTape (match a with
+      | .inl (j,v) => f7OldStart.bank j v
+      | .inr (.inl j) => f7OldStart.stack j
+      | .inr (.inr j) => f7OldStart.depth j) :=
+  (dense_origin CSLibReciprocalResidentF7 PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentBankAddress)
+    hk f7OldPayload a
+
+set_option maxRecDepth 10000 in
+/-- Authentication of the actual right-ready tape bank. It establishes
+all original addresses, including the complete stack/depth and supplied
+seed; the two operand pairs are justified by the paid producer. It
+does not install the mathematical comparison bank. -/
+theorem actual_f7_dense_ready_view (hk : 0<2) (bank : Fin 668 → Tape Bool) (x y : BaseBitPair)
+    (X : ∀ v, bank (f7DenseNumber.symm (.inl (.inl 15,v)))=toomStandardBitTape (x v))
+    (Y : ∀ v, bank (f7DenseNumber.symm (.inl (.inl 16,v)))=toomStandardBitTape (y v))
+    (VX : WordBitView x ⟨[],canonicalBits 14 646⟩) (VY : WordBitView y ⟨[],canonicalBits 14 262⟩)
+    (K : ∀ a, spreadParked f7DenseLeft a → spreadParked f7DenseRight a →
+      bank (f7DenseNumber.symm a)=f7DenseBank (f7DenseNumber.symm a)) :
+    residentTapeView f7DenseInclusion ((f7OldEntry hk).1,bank)=f7OldEntry hk := by
+  refine Prod.ext rfl (funext fun i => ?_)
+  rw [←Equiv.symm_apply_apply f7OldNumber i]
+  change bank (f7DenseNumber.symm (f7DenseLiftAddr (f7OldNumber (f7OldNumber.symm (f7OldNumber i)))))=
+    (f7OldEntry hk).2 (f7OldNumber.symm (f7OldNumber i))
+  rw [Equiv.apply_symm_apply,f7OldBankAddress]
+  generalize f7OldNumber i=a
+  rcases a with ⟨lane,v⟩|c
+  · rcases lane with j|j
+    · fin_cases j
+      all_goals first
+        | exact (X v).trans (toomStandardWordTape_eq VX v)
+        | exact (Y v).trans (toomStandardWordTape_eq VY v)
+        | (simp only [f7DenseLiftAddr]
+           rw [K _ (by intro l; fin_cases l <;> decide) (by intro l; fin_cases l <;> decide),f7DenseAt]
+           rfl)
+    · simp only [f7DenseLiftAddr]
+      rw [K _ (by intro l E; fin_cases l <;> cases E) (by intro l E; fin_cases l <;> cases E),f7DenseAt]
+      rfl
+  · rcases c with j|j
+    · simp only [f7DenseLiftAddr,K (.inr (.inl j)) trivial trivial,f7DenseBank,Equiv.apply_symm_apply]
+      rfl
+    · cases j
+      simp only [f7DenseLiftAddr,K (.inr (.inr ())) trivial trivial,f7DenseBank,Equiv.apply_symm_apply]
+      rfl
+
+
+private def f7DenseResidentMachine (hk : 0<2) (Hk : 1<2) :=
+  residentTapeMachine f7DenseInclusion (f7OldMachine hk Hk)
+
+private def f7DenseResidentTick (hk : 0<2) (Hk : 1<2) :=
+  denseInvokeTick f7DenseNumber f7DenseLeft f7DenseRight (f7DenseResidentMachine hk Hk) (f7OldEntry hk).1
+
+set_option maxRecDepth 10000 in
+set_option maxHeartbeats 1300000 in
+/-- The actual six-bit dense input pairs run through both physical
+packers, one paid multiplication-entry retag, and the unchanged
+resident arithmetic on one preallocated bank. The final occupied/data
+pair at original residue address 14 is not a copied or mounted answer. -/
+theorem actual_f7_dense_resident_correction :
+    let hk : 0<2 := by decide
+    let Hk : 1<2 := by decide
+    ∃ (out : FixedBitMultitape.Config (ResidentControl 2 hk) 668)
+        (old : ToomFixedBatchState 2 660 hk) (word : BaseBitPair) (entry : Fin 668 → Tape Bool),
+      ChargedSegment (f7DenseResidentTick hk Hk)
+        (.pack (.left .choose),f7DenseBank) (.compute out.1,out.2) [] (120+f7OldBudget) ∧
+      ChargedSegment (f7DenseResidentTick hk Hk)
+        (.pack (.left .choose),f7DenseBank) (.compute (f7OldEntry hk).1,entry) [] 120 ∧
+      residentTapeView f7DenseInclusion ((f7OldEntry hk).1,entry)=f7OldEntry hk ∧
+      residentTapeView f7DenseInclusion out=residentConfig (.reciprocal old) ∧
+      (∀ j, f7DenseInclusion.select j=none → out.2 j=entry j) ∧
+      (∀ v, out.2 (f7DenseNumber.symm (.inl (.inl 14,v)))=toomStandardBitTape (word v)) ∧
+      WordBitView word ⟨[],f7OldBits⟩ ∧ toomFixedBatchOutput f7OldCorrection f7OldNumber old=
+        some (fun v => toomStandardBitTape (word v)) ∧ represented id f7OldBits=193 := by
+  intro hk Hk
+  obtain ⟨entry,x,y,Packed,X,Y,VX,VY,Keep,_,_⟩ := actual_f7_dense_packed_operands
+  have E := actual_f7_dense_ready_view hk entry x y X Y VX VY Keep
+  have Gate : ChargedSegment (f7DenseResidentTick hk Hk)
+      (.pack (.left .choose),f7DenseBank) (.compute (f7OldEntry hk).1,entry) [] 120 :=
+    mountedDenseInvoke f7DenseNumber f7DenseLeft f7DenseRight (f7DenseResidentMachine hk Hk)
+      (f7OldEntry hk).1 f7DenseBank entry 119 Packed
+  obtain ⟨result,⟨ticks,Bound,Run⟩,Observe,Word,Value⟩ :=
+    actual_f7_resident_spread_correction f7OldNumber
+  let old := toomFixedBatchAmbient hk f7OldNumber (.correction (.ready result))
+  have Ref := residentMultitape_run hk Hk f7OldNumber f7OldPrimary f7OldSpread f7OldWires ticks
+    (.convolution (toomFixedProductAmbient hk f7OldPrimary f7OldNumber f7OldStart))
+  rw [Run] at Ref
+  have Ref' : (f7OldMachine hk Hk).run ticks (f7OldEntry hk)=residentConfig (.reciprocal old) := Ref
+  let M := f7DenseResidentMachine hk Hk
+  let out := M.run ticks ((f7OldEntry hk).1,entry)
+  obtain ⟨Projected,Preserved⟩ :=
+    residentTapeRun f7DenseInclusion (f7OldMachine hk Hk) ((f7OldEntry hk).1,entry) ticks
+  rw [E,Ref'] at Projected
+  have Paid : ChargedSegment (f7DenseResidentTick hk Hk) (.compute (f7OldEntry hk).1,entry)
+      (.compute out.1,out.2) [] ticks :=
+    ⟨ticks,le_rfl,mountedDenseInvokeRun f7DenseNumber f7DenseLeft f7DenseRight M (f7OldEntry hk).1
+      ((f7OldEntry hk).1,entry) ticks⟩
+  obtain ⟨j,J,Whole⟩ := Gate.join Paid
+  let word := result.bank (f7OldCorrection 9)
+  have On : WordBitView word ⟨[],f7OldBits⟩ := Word
+  have Observed : toomFixedBatchOutput f7OldCorrection f7OldNumber old=
+      some (fun v => toomStandardBitTape (word v)) :=
+    (toomFixedBatchOutput_ready hk f7OldCorrection f7OldNumber result)
+  have Physical : ticks≤f7OldBudget := Bound
+  have Prefix : j≤120+ticks := J
+  have Charge : j≤120+f7OldBudget := Prefix.trans (Nat.add_le_add_left Physical 120)
+  have Joined : ChargedSegment (f7DenseResidentTick hk Hk)
+      (.pack (.left .choose),f7DenseBank) (.compute out.1,out.2) [] (120+f7OldBudget) :=
+    ⟨j,Charge,Whole⟩
+  refine ⟨out,old,word,entry,Joined,Gate,E,Projected,Preserved,?_,On,Observed,Value⟩
+  intro v
+  let i := f7OldNumber.symm (.inl (f7OldCorrection 9,v))
+  have Port := congrFun (congrArg Prod.snd Projected) i
+  have Address : f7DenseInclusion.address i=f7DenseNumber.symm (.inl (.inl 14,v)) := by
+    change f7DenseNumber.symm (f7DenseLiftAddr (f7OldNumber (f7OldNumber.symm (.inl (f7OldCorrection 9,v)))))=_
+    rw [Equiv.apply_symm_apply]
+    rfl
+  change out.2 (f7DenseInclusion.address i)=old.tapes i at Port
+  rw [Address] at Port
+  exact Port.trans (toomFixedBatchOutput_pair f7OldCorrection f7OldNumber old _ Observed v)
 
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter

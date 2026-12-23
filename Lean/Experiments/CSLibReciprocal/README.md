@@ -240,6 +240,24 @@ the supplied seed and divisor, are preserved. This stops before multiplication
 admission, input loading from the ordinary serial wire, or a compiled
 two-binary-tape extension of that newly staged packer.
 
+## Dense packer entering resident arithmetic
+
+The packer's actual right-ready state takes one stationary multiplication-entry
+gate. A static finite index selector sends the existing resident arithmetic
+rows directly to the same enlarged numbered bank. It reads only the original
+heads, writes their original instructions, and does not create, copy, or
+restore a second bank. The exact-step projection theorem also proves that
+unselected physical tapes are unchanged.
+
+The F7 receipt starts with the actual two dense coefficient tapes, both
+permanent operand locations blank, and the original supplied seed, divisor,
+rulers and carriers. After the paid packer and entry gate the exact original
+arithmetic executes and reaches the occupied residue word [1,0,3] (value 193)
+on its original pair. The extra packer tapes are unchanged throughout
+arithmetic; 120 ticks are budgeted before the old arithmetic charge. This
+does not yet extend the ordinary serial input loader or the enclosing
+two-binary-tape compilation to this dense-input machine.
+
 ## Independent check
 
 Use an isolated checkout of

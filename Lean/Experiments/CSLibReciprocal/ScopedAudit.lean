@@ -184,3 +184,13 @@ import CSLibDenseOperandPack
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.densePairTick
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDensePairRoute
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.actual_f7_dense_packed_operands
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentTapeView
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentTapeMachine
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentTapeAdvance
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentTapeRun
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseInvokeTick
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseInvoke
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseInvokeRun
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.actual_f7_dense_ready_view
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.actual_f7_dense_resident_correction
