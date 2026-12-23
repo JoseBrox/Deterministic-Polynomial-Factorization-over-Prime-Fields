@@ -113,11 +113,11 @@ theorem run_cap
       run p h c later hm reader = some (.terminal reply) ∧
       markedNativeReplyProper p h reply.2.2 ∧ OnChart p h hm c.cover D.zeta x c.port reply := by
   have hsep : Polynomial.Separable HF := hs.map
-  obtain ⟨seed,A,R,g,hRoute,hRead,hAuth,_,hDeg,hLive⟩ :=
+  obtain ⟨seed,_,R,_,hRoute,hRead,hAuth,_,hDeg,hLive⟩ :=
     MountedTerminalJoin.cap_live D hsep hq Fact.out hq3 (hsp.map _) c hf hd hz out later hRun hL
   rw [hDepth] at hLive
   obtain ⟨x,_,_,t,packet,reply,hDesc,_,_,_,hn,hNative,hProper,hChart⟩ :=
-    MountedS2Join.native_from_terminal p h D hq hm hsp hs hne c.cover hf A R seed g hRead hAuth hDeg hLive
+    MountedS2Join.native_from_terminal p h D hq hm hsp hs hne c.cover hf R seed hRead.pivot hAuth hDeg hLive
       c.port reader
   refine ⟨seed,x,(t,packet,reply),hRoute,hDesc,hn,?_,hProper,hChart⟩
   rw [run,route,hRoute,Option.bind_some]

@@ -47,10 +47,10 @@ theorem sourced_trace_search_exact :
       | none => ∀ t < 2, ¬ ∃ u : Lfˣ, coverPrincipalFinsupp D u =
           retainedPrincipalTarget D 2 Div (terminalInfinityDivisor (F := F) F.natDegree) t
       | some (t,a) => Selected D fRows x Div t a := by
-  obtain ⟨banks,W,R,seed,g,hRoute,hRead,x,Div,reduce,hRun,hTrace,_⟩ :=
+  obtain ⟨banks,_,R,seed,_,hRoute,hRead,x,Div,reduce,hRun,hTrace,_⟩ :=
     MountedOuterInitialF7.sourced_seed_rewinds
-  obtain ⟨hNone,hSome⟩ := MountedS2Join.observed_search D hsep h3 hp fRows fRows_exact W R seed g
-    hRead x Div reduce hTrace
+  obtain ⟨hNone,hSome⟩ := MountedS2Join.observed_search D hsep h3 hp fRows fRows_exact R seed
+    hRead.pivot x Div reduce hTrace
   refine ⟨banks,seed,R,x,Div,reduce,hRoute,hRun,hTrace,?_⟩
   cases h : search fRows 1 (2:k) x with
   | none => exact hNone.mp h

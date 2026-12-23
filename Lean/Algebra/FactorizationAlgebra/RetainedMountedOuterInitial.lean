@@ -17,7 +17,7 @@ noncomputable section
 open MountedOwnerLive (Live LiveAt live_edge)
 open MountedOwnerSeal (shift)
 open SignedOuterDescent (Seed Trace AuthenticTrace)
-open SignedOuterNative (TerminalRead)
+
 
 variable {K : Type} [Field K] [DecidableEq K] {F : K[X]} {n d s : ℕ}
 local notation "Q" => (n+1)
@@ -47,22 +47,20 @@ theorem rewind (I₀ : V) (m : ℕ) (Div : ℕ → V) (reduce : ℕ → Lˣ)
     apply ih (fun t ht => edge t (Nat.lt_trans ht (Nat.lt_succ_self m)))
     exact (live_edge D I₀ (Div m) (Div (m+1)) m (reduce m) (edge m (Nat.lt_succ_self m))).mpr top
 
-/-- Descend from the exact terminal section/seed receipt. All
-signed edges come from the returned outer trace, not from caller
-data or an additional evaluation of the selected functions. -/
+/-- Descend from the authentic seed. All signed edges come from the
+returned trace, without a second evaluation of the selected functions. -/
 theorem descend_at (prime : Nat.Prime (n+1)) (hsp : F.Splits)
-    (f : DenseMaskRow K s) (hf : φ f = F) (A R I₀ : V) (seed : Seed K Q) (g : Lˣ)
-    (terminal : TerminalRead D hs hq f A R seed g)
+    (f : DenseMaskRow K s) (hf : φ f = F) (R I₀ : V) (seed : Seed K Q)
     (hAuth : SignedOuterAdvance.Authentic D hs hq R seed.packet)
     (m : ℕ) (hLive : LiveAt D I₀ m R) :
     ∃ (x : Trace K Q m) (Div : ℕ → V) (reduce : ℕ → Lˣ),
       SignedOuterDescent.descend f d D.zeta (shift n d) m seed = some x ∧
       AuthenticTrace D hs hq f (shift n d) m seed R x Div reduce ∧
-      TerminalRead D hs hq f A R seed g ∧ LiveAt D I₀ 0 (Div 0) := by
+      LiveAt D I₀ 0 (Div 0) := by
   obtain ⟨x,Div,reduce,hr,hx⟩ :=
     SignedOuterDescent.descend_exact D hs hq prime hsp f hf (shift n d) m seed R hAuth
   have top : LiveAt D I₀ m (Div m) := hx.terminalDiv.symm ▸ hLive
-  exact ⟨x,Div,reduce,hr,hx,terminal,rewind D I₀ m Div reduce hx.signed top⟩
+  exact ⟨x,Div,reduce,hr,hx,rewind D I₀ m Div reduce hx.signed top⟩
 
 omit [DecidableEq K] in
 /-- The zero-weight certificate is exactly the original first S2
@@ -77,19 +75,17 @@ theorem initial_target (Div : ℕ → V) :
 certificate makes the actual level-zero test principal. The
 binary S2 search and scalar/native readback are not run here. -/
 theorem descend_initial [Fact (Nat.Prime (n+1))] (hsp : F.Splits)
-    (f : DenseMaskRow K s) (hf : φ f = F) (A R : V) (seed : Seed K Q) (g : Lˣ)
-    (terminal : TerminalRead D hs hq f A R seed g)
+    (f : DenseMaskRow K s) (hf : φ f = F) (R : V) (seed : Seed K Q)
     (hAuth : SignedOuterAdvance.Authentic D hs hq R seed.packet)
     (hDeg : splitCoverDivisorDegree R = 0) (hLive : Live D m₀ R) :
     ∃ (x : Trace K Q m₀) (Div : ℕ → V) (reduce : ℕ → Lˣ),
       SignedOuterDescent.descend f d D.zeta (shift n d) m₀ seed = some x ∧
       AuthenticTrace D hs hq f (shift n d) m₀ seed R x Div reduce ∧
-      TerminalRead D hs hq f A R seed g ∧ splitCoverDivisorDegree (Div m₀) = 0 ∧
+      splitCoverDivisorDegree (Div m₀) = 0 ∧
       Live D 0 (Div 0) ∧ ∃ u : Lˣ, divisor u = retainedPrincipalTarget D (m₀+1) Div Wt 0 := by
-  obtain ⟨x,Div,reduce,hRun,hx,hT,h0⟩ :=
-    descend_at D hs hq Fact.out hsp f hf A R (retainedInfinityAt D F.natDegree 0) seed g
-      terminal hAuth m₀ hLive
-  exact ⟨x,Div,reduce,hRun,hx,hT,hx.terminalDiv.symm ▸ hDeg,h0,(initial_target D Div).mp h0⟩
+  obtain ⟨x,Div,reduce,hRun,hx,h0⟩ :=
+    descend_at D hs hq Fact.out hsp f hf R (retainedInfinityAt D F.natDegree 0) seed hAuth m₀ hLive
+  exact ⟨x,Div,reduce,hRun,hx,hx.terminalDiv.symm ▸ hDeg,h0,(initial_target D Div).mp h0⟩
 
 end
 end PrimeFieldFactorization.RiemannRoch.MountedOuterInitial

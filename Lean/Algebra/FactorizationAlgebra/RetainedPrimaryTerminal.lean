@@ -189,7 +189,7 @@ theorem native_of_observed
   have hL : MountedOwnerLive.Live D m₀ R :=
     hSigned.symm ▸ MountedOwnerLive.live_principal_add D _ _ m₀ g hL'
   obtain ⟨x,_,_,t,packet,reply,hDesc,_,_,_,hn,hNative,hProper,hChart⟩ :=
-    MountedS2Join.native_from_terminal p h D hq hm hsp hs hne f hf (∑ i, W' i) R seed g ht ha hd hL
+    MountedS2Join.native_from_terminal p h D hq hm hsp hs hne f hf R seed ht.pivot ha hd hL
       port reader
   refine ⟨W',u,seed,x,(t,packet,reply),heu,hr,hDesc,hn,?_,hProper,hChart⟩
   rw [nativeOf,hr,Option.bind_some,hM]

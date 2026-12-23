@@ -49,8 +49,8 @@ theorem sourced_seed_rewinds :
             terminalInfinitySeed D := by
   obtain ⟨banks,W,R,seed,g,_,_,hRoute,hRead,hAuth,_,hLive⟩ :=
     MountedTerminalJoinF7.sourced_cap_issues_seed
-  obtain ⟨x,Div,reduce,hRun,hTrace,_,hInit⟩ := MountedOuterInitial.descend_at D hsep h3 hp hsplit
-    fRows fRows_exact W R (terminalInfinitySeed D) seed g hRead hAuth 1 hLive
+  obtain ⟨x,Div,reduce,hRun,hTrace,hInit⟩ := MountedOuterInitial.descend_at D hsep h3 hp hsplit
+    fRows fRows_exact R (terminalInfinitySeed D) seed hAuth 1 hLive
   exact ⟨banks,W,R,seed,g,hRoute,hRead,x,Div,reduce,hRun,hTrace,hInit⟩
 
 end PrimeFieldFactorization.RiemannRoch.MountedOuterInitialF7
