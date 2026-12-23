@@ -282,3 +282,9 @@ import CSLibReciprocalSeedTransfer
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentFreshSeedRows_le_product
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentFreshSeedCore
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedReciprocalSeedDenseEntry
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.densePacketLoadTicks
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseProductArithmeticAt
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentSeedFreeSourceClockAt
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentSeedFreeDenseSourceAt
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedSeedFreeDenseSourceAt

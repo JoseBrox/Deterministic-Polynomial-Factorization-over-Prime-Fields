@@ -446,6 +446,19 @@ tracks. It ends at dense admission: no new literal loader domain,
 ordinary output proof beyond F7, binary compilation, or factoring
 tariff is asserted.
 
+The conventional seed-free source now has an all-input correctness
+receipt for every fixed supported arity and the authenticated dense
+eight-field format. It shares the same proved dense arithmetic
+receipt as the nine-field driver; neither a seed nor a product
+appears in the ordinary input. The first halt returns the actual
+serialized dense residue word. Its source cap subtracts only the
+old seed field's loader charge `3*w+4` from the nine-field cap
+(instantiated at the actual width-`w` seed), then adds the separate
+fresh allowance `residentFreshSeedRows w d`. The receipt assumes
+the stated coefficient, divisor, and ruler relationships; it
+does not validate malformed packets, compile the seed-free program
+to binary tapes, or claim a near-linear fresh-seed or factoring cost.
+
 ## Independent check
 
 Use an isolated checkout of

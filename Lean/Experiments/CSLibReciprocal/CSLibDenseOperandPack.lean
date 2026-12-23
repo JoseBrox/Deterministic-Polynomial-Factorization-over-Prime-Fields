@@ -1459,7 +1459,7 @@ theorem denseFieldWireLength (payload : Fin 9 → List Bool) :
     (bootWire (List.ofFn payload)).length=2*denseFieldSize payload+9 := by
   rw [bootWireLength,List.length_ofFn,denseFieldSize]
 
-private theorem denseLoaderCount (fields : List (Fin 9 × List Bool)) :
+private theorem denseLoaderCount {m : Nat} (fields : List (Fin m × List Bool)) :
     prepackedTicks fields=3*(fields.map (fun x => x.2.length)).sum+4*fields.length := by
   induction fields with
   | nil => rfl
@@ -1469,13 +1469,17 @@ private theorem denseLoaderCount (fields : List (Fin 9 × List Bool)) :
     rw [IH,prepackedFieldTicks]
     omega
 
-theorem denseFieldLoadTicks (payload : Fin 9 → List Bool) :
-    prepackedTicks (staticPrepackedFields payload)=3*denseFieldSize payload+36 := by
+theorem densePacketLoadTicks {m : Nat} (payload : Fin (m+1) → List Bool) :
+    prepackedTicks (staticPrepackedFields payload)=3*((List.ofFn payload).map List.length).sum+4*(m+1) := by
   have E : ((staticPrepackedFields payload).map (fun x => x.2.length))=(List.ofFn payload).map List.length := by
     change (staticPrepackedFields payload).map (List.length ∘ Prod.snd)=_
     rw [←List.map_map]
     rw [(dense_origin CSLibReciprocalCost PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.staticMap)]
-  rw [denseLoaderCount,E,staticPrepackedFields,List.length_ofFn,denseFieldSize]
+  rw [denseLoaderCount,E,staticPrepackedFields,List.length_ofFn]
+
+theorem denseFieldLoadTicks (payload : Fin 9 → List Bool) :
+    prepackedTicks (staticPrepackedFields payload)=3*denseFieldSize payload+36 :=
+  densePacketLoadTicks payload
 
 private theorem denseFieldLoadRunAt (k : Nat) (hk : 0<k) (Hk : 1<k) (payload : Fin 9 → List Bool) :
     ((residentDenseLoader k) hk Hk).run (3*denseFieldSize payload+36) (prepackedInitial 0 (bootWire (List.ofFn payload))) =
@@ -1681,15 +1685,12 @@ private theorem denseFieldSize_eq (rawX rawY seed div rw marks ow width pad : Li
 
 set_option maxRecDepth 10000 in
 set_option maxHeartbeats 1300000 in
-/-- For each fixed chosen arity, one head program on all lawful variable-length
-dense inputs, with the longer operand first. Nine literal input fields
-consume their paid physical loader; both binary output and first halt
-come from compiling this single complete execution. The caller supplies
-valid seed/divisor words and the stated occupied rulers, not any packed
-operand, product, intermediate run or output. -/
-theorem mountedRawDensePackedProductAt {k p b : Nat} [NeZero p]
+/-- The arithmetic receipt for lawful dense coefficient inputs, before
+any choice of serial loader. Both seeded source drivers use this
+same actual mounted multiplication and residue proof. -/
+theorem mountedDenseProductArithmeticAt {k p : Nat} [NeZero p]
     (hk : 0<k) (Hk : 1<k)
-    (C : BinaryCodec (DrainSymbol (residentDenseTapeCount k+2)) b) (f g : Polynomial (ZMod p)) (m a o D E : Nat)
+    (f g : Polynomial (ZMod p)) (m a o D E : Nat)
     (seed div : List Bool) (Pos : 0<m) (ModWidth : p≤2^m) (F : f.natDegree≤D) (G : g.natDegree≤E)
     (Order : E≤D) (Safe : (min D E+1)*(p-1)^2<2^(m+a)) (Small : o+1≤m+a)
     (Prime : 1<p) (Fits : p≤2^o) (First : seed.length≤(2*(m+a))*(D+E+1))
@@ -1702,11 +1703,17 @@ theorem mountedRawDensePackedProductAt {k p b : Nat} [NeZero p]
     let payload := denseFieldPayload xs.flatten ys.flatten seed div (List.replicate w false)
       (List.replicate n true) (List.replicate o false) (List.replicate m false) (List.replicate a false)
     let bits := packFixedBlocks o ((denseCoeffs (f*g) n).map ZMod.val)
-    (bootWire (List.ofFn payload)).length=2*residentDenseInputSize m a o D E seed.length div.length+9 ∧
-    (prepackedField bits).length=2*(o*n)+1 ∧
-    ∃ t≤residentDenseSourceClockAt k m a o D E seed.length div.length,
-      RawReciprocalResult C (m:=8) (n:=residentDenseTapeCount k) (List.ofFn payload) ((residentDenseSource k) hk Hk) bits t := by
-  intro w n xs ys payload bits
+    let budget := residentDensePackingBudget m a (D+1) (E+1)+1+
+      residentOperandBudgetAt k (w*(D+1)) (w*(E+1)) seed.length div.length w n o
+    ∃ (out : FixedBitMultitape.Config (ResidentControl k hk) (residentDenseTapeCount k))
+        (old : ToomFixedBatchState k (residentPackedTapeCount k) hk) (word : BaseBitPair),
+      ChargedSegment ((residentDenseTickAt k) hk Hk)
+        (.pack (.left .choose),denseFieldBankAt k payload) (.compute out.1,out.2) [] budget ∧
+      residentTapeView (residentDenseInclusion k) out=residentConfig (.reciprocal old) ∧
+      (∀ v, out.2 ((residentDenseNumber k).symm (.inl (.inl 14,v)))=toomStandardBitTape (word v)) ∧
+      WordBitView word ⟨[],bits⟩ ∧ toomFixedBatchOutput (residentCorrectionAt k) (residentPackedNumber k) old=
+        some (fun v => toomStandardBitTape (word v)) := by
+  intro w n xs ys payload bits budget
   let x := packedResidueBits w D f
   let y := packedResidueBits w E g
   let ds := liftedProductDigits D E f g
@@ -1738,6 +1745,42 @@ theorem mountedRawDensePackedProductAt {k p b : Nat} [NeZero p]
     change WordBitView word ⟨[],packFixedBlocks o (ds.map (·%p))⟩ at OW
     rw [Correct] at OW
     exact OW
+  have Paid : ChargedSegment ((residentDenseTickAt k) hk Hk)
+      (.pack (.left .choose),(denseFieldBankAt k) payload) (.compute out.1,out.2) [] budget := by
+    simpa only [budget,List.length_replicate,CX,CY,XL,YL] using Run
+  exact ⟨out,old,word,Paid,View,Pair,RV,Observe⟩
+
+set_option maxRecDepth 10000 in
+set_option maxHeartbeats 1300000 in
+/-- For each fixed chosen arity, one head program on all lawful variable-length
+dense inputs, with the longer operand first. Nine literal input fields
+consume their paid physical loader; both binary output and first halt
+come from compiling this single complete execution. The caller supplies
+valid seed/divisor words and the stated occupied rulers, not any packed
+operand, product, intermediate run or output. -/
+theorem mountedRawDensePackedProductAt {k p b : Nat} [NeZero p]
+    (hk : 0<k) (Hk : 1<k)
+    (C : BinaryCodec (DrainSymbol (residentDenseTapeCount k+2)) b) (f g : Polynomial (ZMod p)) (m a o D E : Nat)
+    (seed div : List Bool) (Pos : 0<m) (ModWidth : p≤2^m) (F : f.natDegree≤D) (G : g.natDegree≤E)
+    (Order : E≤D) (Safe : (min D E+1)*(p-1)^2<2^(m+a)) (Small : o+1≤m+a)
+    (Prime : 1<p) (Fits : p≤2^o) (First : seed.length≤(2*(m+a))*(D+E+1))
+    (Trial : div.length≤(D+E+1)*(m+a))
+    (Divisor : represented id div=p) (Seed : ReciprocalCertificate p (m+a) (represented id seed)) :
+    let w := m+a
+    let n := D+E+1
+    let xs := residentDenseCoefficients m D f
+    let ys := residentDenseCoefficients m E g
+    let payload := denseFieldPayload xs.flatten ys.flatten seed div (List.replicate w false)
+      (List.replicate n true) (List.replicate o false) (List.replicate m false) (List.replicate a false)
+    let bits := packFixedBlocks o ((denseCoeffs (f*g) n).map ZMod.val)
+    (bootWire (List.ofFn payload)).length=2*residentDenseInputSize m a o D E seed.length div.length+9 ∧
+    (prepackedField bits).length=2*(o*n)+1 ∧
+    ∃ t≤residentDenseSourceClockAt k m a o D E seed.length div.length,
+      RawReciprocalResult C (m:=8) (n:=residentDenseTapeCount k) (List.ofFn payload) ((residentDenseSource k) hk Hk) bits t := by
+  intro w n xs ys payload bits
+  obtain ⟨out,old,word,Paid,View,Pair,RV,Observe⟩ :=
+    mountedDenseProductArithmeticAt hk Hk f g m a o D E seed div Pos ModWidth F G Order Safe
+      Small Prime Fits First Trial Divisor Seed
   have FieldSize : denseFieldSize payload=residentDenseInputSize m a o D E seed.length div.length := by
     change denseFieldSize (denseFieldPayload xs.flatten ys.flatten seed div (List.replicate w false)
       (List.replicate n true) (List.replicate o false) (List.replicate m false) (List.replicate a false))=_
@@ -1747,9 +1790,6 @@ theorem mountedRawDensePackedProductAt {k p b : Nat} [NeZero p]
     simp [bits,packFixedBlocksLength,denseCoeffs]
   let budget := residentDensePackingBudget m a (D+1) (E+1)+1+
     residentOperandBudgetAt k (w*(D+1)) (w*(E+1)) seed.length div.length w n o
-  have Paid : ChargedSegment ((residentDenseTickAt k) hk Hk)
-      (.pack (.left .choose),(denseFieldBankAt k) payload) (.compute out.1,out.2) [] budget := by
-    simpa only [budget,List.length_replicate,CX,CY,XL,YL] using Run
   obtain ⟨d,t,last,T,Cap,Source,Word⟩ :=
     mountedResidentDenseSourceAt k payload bits budget hk Hk out old word Paid View Pair RV Observe
   have FinalCap : d≤residentDenseSourceClockAt k m a o D E seed.length div.length := by

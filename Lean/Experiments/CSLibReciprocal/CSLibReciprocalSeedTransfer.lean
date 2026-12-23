@@ -2115,4 +2115,385 @@ theorem mountedReciprocalSeedDenseEntry {n : Nat} {Lane Frame Q : Type} [Decidab
           rw [ite_eq_right H]
           exact (Park j (by intro c K; rw [E] at K; exact H (congrArg Prod.fst (Sum.inl.inj K)))).trans (Keep j)
 
+
+/-- The actual literal input has eight fields. Neither a seed field nor
+a packed intermediate is present in the wire. -/
+def residentSeedFreeFields (rawX rawY div rw marks ow width pad : List Bool) :
+    Fin 8 → List Bool := ![rawX,rawY,div,rw,marks,ow,width,pad]
+
+private def seedDomainNumber (k : Nat) := residentDenseNumber k
+private abbrev seedDomainSize (k : Nat) := residentDenseTapeCount k
+private def seedDomainDest (k : Nat) : ResidentDenseLane k := .inl 1
+private def seedDomainRuler (k : Nat) : ResidentDenseLane k := .inl 4
+private def seedDomainDivisor (k : Nat) : ResidentDenseLane k := .inl 7
+
+private def seedDomainOldAddress (k : Nat) : Fin 9 × Bool ↪ Fin (seedDomainSize k) :=
+  (seed_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentDenseLoadPort) k
+
+private def seedDomainAddress (k : Nat) : Fin 8 × Bool ↪ Fin (14+seedDomainSize k) :=
+  ⟨fun (i,b) => (seedNumber _).symm (.inr (seedDomainOldAddress k (seedInsertSlot i,b))),by
+    rintro ⟨i,b⟩ ⟨j,c⟩ E
+    have H := (seedDomainOldAddress k).injective (Sum.inr.inj ((seedNumber _).symm.injective E))
+    have K : Function.Injective seedInsertSlot := by decide
+    have G : b=c := congrArg Prod.snd H
+    exact Prod.ext (K (congrArg Prod.fst H)) G⟩
+
+private noncomputable def seedDomainLoaded (k : Nat) (fields : Fin 8 → List Bool) :
+    Fin (14+seedDomainSize k) → Tape Bool :=
+  (seed_origin CSLibReciprocalCost PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.staticPrepackedBank)
+    (seedDomainAddress k) fields 8
+
+private theorem seedDomainLoadedAt (k : Nat) (fields : Fin 8 → List Bool) (i : Fin 8) (b : Bool) :
+    seedDomainLoaded k fields (seedDomainAddress k (i,b))=seedPlace ⟨[],fields i⟩ b := by
+  unfold seedDomainLoaded
+  rw [(seed_origin CSLibReciprocalCost
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.staticBank_selected),ite_eq_left i.isLt]
+  exact prepackedWordTape_eq _ _ _
+
+private theorem seedDomainLoadedAway (k : Nat) (fields : Fin 8 → List Bool) (j : Fin (14+seedDomainSize k))
+    (H : ∀ i b, seedDomainAddress k (i,b)≠j) : seedDomainLoaded k fields j=Tape.mk₂ [] [] := by
+  unfold seedDomainLoaded
+  rw [(seed_origin CSLibReciprocalCost
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.staticBank_blank) (seedDomainAddress k) fields 8 j H]
+  rfl
+
+private theorem seedDomainOldLoaded (k : Nat) (payload : Fin 9 → List Bool) :
+    (seed_origin CSLibReciprocalCost PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.staticPrepackedBank)
+      (seedDomainOldAddress k) payload 9=
+    (seed_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseFieldBankAt)
+      k payload :=
+  (seed_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseFieldLoadedAt)
+    k payload
+
+private theorem seedDomainOldAt (k : Nat) (payload : Fin 9 → List Bool) (i : Fin 9) (b : Bool) :
+    (seed_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseFieldBankAt)
+      k payload (seedDomainOldAddress k (i,b))=seedPlace ⟨[],payload i⟩ b := by
+  rw [←seedDomainOldLoaded k payload,(seed_origin CSLibReciprocalCost
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.staticBank_selected),ite_eq_left i.isLt]
+  exact prepackedWordTape_eq _ _ _
+
+/-- The exact arithmetic ingress compares one original bank image.
+Only original field 2 is absent from the eight-field loader. Its
+physical pair after seed computation has precisely that field's view. -/
+private theorem seedDomainImage (k : Nat) (fields : Fin 8 → List Bool) (payload : Fin 9 → List Bool)
+    (H : ∀ i, payload (seedInsertSlot i)=fields i) (j : Fin (seedDomainSize k)) :
+    residentSeedImage (seedDomainNumber k) (seedDomainDest k) (seedDomainLoaded k fields) (payload 2) j=
+      (seed_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseFieldBankAt)
+        k payload j := by
+  have Slot (b : Bool) : seedDomainOldAddress k (2,b) =
+      (seedDomainNumber k).symm (.inl (seedDomainDest k,b)) := rfl
+  by_cases D : ∃ b, seedDomainNumber k j=.inl (seedDomainDest k,b)
+  · obtain ⟨b,K⟩ := D
+    have E := (seedDomainNumber k).symm_apply_eq.mpr K.symm
+    rw [←E,←Slot]
+    have V : residentSeedImage (seedDomainNumber k) (seedDomainDest k) (seedDomainLoaded k fields) (payload 2)
+        (seedDomainOldAddress k (2,b))=seedPlace ⟨[],payload 2⟩ b := by
+      rw [Slot]
+      simp only [residentSeedImage,Equiv.apply_symm_apply,eq_self,ite_true]
+    exact V.trans (seedDomainOldAt k payload 2 b).symm
+  · have V : residentSeedImage (seedDomainNumber k) (seedDomainDest k)
+        (seedDomainLoaded k fields) (payload 2) j=seedDomainLoaded k fields ((seedNumber _).symm (.inr j)) := by
+      unfold residentSeedImage
+      cases E : seedDomainNumber k j with
+      | inr _ => rfl
+      | inl v =>
+          rcases v with ⟨l,b⟩
+          have N : l≠seedDomainDest k := by intro G; exact D ⟨b,E.trans (by rw [G])⟩
+          change (if l=seedDomainDest k then seedPlace ⟨[],payload 2⟩ b else _) = _
+          rw [ite_eq_right N]
+    rw [V]
+    by_cases F : ∃ i b, seedDomainOldAddress k (i,b)=j
+    · obtain ⟨i,b,E⟩ := F
+      have W : ∀ i : Fin 9, i=2 ∨ ∃ l : Fin 8, i=seedInsertSlot l := by decide
+      rcases W i with U|⟨l,L⟩
+      · subst i
+        exact (D ⟨b,by rw [←E,Slot,Equiv.apply_symm_apply]⟩).elim
+      · rw [←E,L]
+        change seedDomainLoaded k fields (seedDomainAddress k (l,b))=_
+        rw [seedDomainLoadedAt,seedDomainOldAt,H]
+    · have C := seedDomainLoadedAway k fields ((seedNumber _).symm (.inr j))
+        (fun i b K => F ⟨seedInsertSlot i,b,Sum.inr.inj ((seedNumber _).symm.injective K)⟩)
+      rw [C,←seedDomainOldLoaded]
+      exact ((seed_origin CSLibReciprocalCost
+        PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.staticBank_blank) (seedDomainOldAddress k)
+          payload 9 j (fun i b K => F ⟨i,b,K⟩)).symm
+
+private def seedDomainDenseCore (k : Nat) (hk : 0<k) (Hk : 1<k) :=
+  (seed_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentDenseCore)
+    k hk Hk
+
+private def seedDomainHead (k : Nat) (hk : 0<k) : DenseInvokePhase (ResidentControl k hk) :=
+  .pack (.left .choose)
+
+private theorem seedDomainApart (k : Nat) : seedDomainDest k≠seedDomainRuler k :=
+  fun E => (by decide : (1:Fin 21)≠4) (Sum.inl.inj E)
+
+private def seedDomainSourceCore (k : Nat) (hk : 0<k) (Hk : 1<k) :=
+  residentFreshSeedCore (seedDomainNumber k) (seedDomainDest k) (seedDomainRuler k)
+    (seedDomainDivisor k) (seedDomainApart k)
+    (seedDomainDenseCore k hk Hk) (seedDomainHead k hk)
+
+private def seedDomainSourceLoader (k : Nat) (hk : 0<k) (Hk : 1<k) :=
+  prepackedMultitape (seedDomainSourceCore k hk Hk) (.inl 0) (fun i b => seedDomainAddress k (i,b))
+
+private def seedDomainDrain (k : Nat) (b : Bool) : Fin (14+seedDomainSize k+1) :=
+  (prepResidentAddress (seedDomainNumber k) (.inl 14) b).succ
+
+/-- For each fixed arity, the actual conventional loader, seed
+preparation, original dense core and ordinary drain are one program. -/
+def residentSeedFreeDenseSourceAt (k : Nat) (hk : 0<k) (Hk : 1<k) :=
+  prepackedOutputMultitape (seedDomainSourceLoader k hk Hk) (seedDomainDrain k)
+
+private theorem seedDomainDrain_injective (k : Nat) : Function.Injective (seedDomainDrain k) := by
+  intro b c E
+  exact congrArg Prod.snd (Sum.inl.inj ((seedDomainNumber k).symm.injective
+    (Sum.inr.inj ((seedNumber _).symm.injective (Fin.succ_inj.mp E)))))
+
+private theorem seedDomainLoadRun (k : Nat) (hk : 0<k) (Hk : 1<k) (fields : Fin 8 → List Bool) :
+    (seedDomainSourceLoader k hk Hk).run (prepackedTicks (staticPrepackedFields fields))
+      (prepackedInitial 0 (bootWire (List.ofFn fields))) =
+      prepackedLift (Tape.mk₂ (bootWire (List.ofFn fields)).reverse []) (.inl 0,seedDomainLoaded k fields) :=
+  (seed_origin CSLibReciprocalResidentF7
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentLoadRoute)
+      (seedDomainSourceCore k hk Hk) (.inl 0) (seedDomainAddress k) fields (seedDomainLoaded k fields) rfl
+
+private theorem seedDomainBlankAux (k : Nat) (fields : Fin 8 → List Bool) (a : QuotientAddr) :
+    seedDomainLoaded k fields (prepDividerAddress (seedDomainSize k) a)=Tape.mk₂ [] [] := by
+  refine seedDomainLoadedAway k fields _ ?_
+  intro i b E
+  cases (seedNumber _).symm.injective E
+
+private theorem seedDomainBlankSeed (k : Nat) (fields : Fin 8 → List Bool) (b : Bool) :
+    seedDomainLoaded k fields (prepResidentAddress (seedDomainNumber k) (seedDomainDest k) b)=Tape.mk₂ [] [] := by
+  refine seedDomainLoadedAway k fields _ ?_
+  intro i v E
+  have H := Sum.inr.inj ((seedNumber _).symm.injective E)
+  have C : seedDomainOldAddress k (seedInsertSlot i,v)=seedDomainOldAddress k (2,b) := H
+  have Z : ∀ i : Fin 8, seedInsertSlot i≠2 := by decide
+  exact Z i (congrArg Prod.fst ((seedDomainOldAddress k).injective C))
+
+private theorem seedDomainPrefix (k : Nat) (hk : 0<k) (Hk : 1<k)
+    (fields : Fin 8 → List Bool) (payload : Fin 9 → List Bool)
+    (Fields : ∀ i, payload (seedInsertSlot i)=fields i)
+    (P : 1<represented id (fields 2))
+    (Seed : payload 2=canonicalBits (fields 3).length (2^(fields 3).length / represented id (fields 2))) :
+    ∃ t≤residentFreshSeedRows (fields 3).length (fields 2).length,
+      ∃ out : Fin (14+seedDomainSize k) → Tape Bool,
+        (seedDomainSourceCore k hk Hk).run t (.inl 0,seedDomainLoaded k fields) =
+          (.inr (.inr (.inr (seedDomainHead k hk))),out) ∧
+        residentTapeView (seedDenseLanes (seedDomainSize k)) (seedDomainHead k hk,out) =
+          (seedDomainHead k hk,
+            (seed_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseFieldBankAt)
+              k payload) := by
+  obtain ⟨t,T,out,Run,_,Image,_⟩ :=
+    mountedReciprocalSeedDenseEntry (seedDomainNumber k) (seedDomainDest k) (seedDomainRuler k)
+      (seedDomainDivisor k) (seedDomainApart k) (seedDomainDenseCore k hk Hk) (seedDomainHead k hk)
+      (fields 3) (fields 2) (seedDomainLoaded k fields) P
+      (seedDomainLoadedAt k fields 3) (seedDomainLoadedAt k fields 2)
+      (seedDomainBlankSeed k fields) (seedDomainBlankAux k fields)
+  refine ⟨t,T,out,Run,Prod.ext rfl ?_⟩
+  funext j
+  change out ((seedNumber _).symm (.inr j))=_
+  exact (Image j).trans (Seed ▸ seedDomainImage k fields payload Fields j)
+
+private theorem seedDomainDenseRun (k : Nat) (hk : 0<k) (Hk : 1<k)
+    (s : FixedBitMultitape.Config (DenseInvokePhase (ResidentControl k hk)) (14+seedDomainSize k)) (j : Nat) :
+    (seedDomainSourceCore k hk Hk).run j (.inr (.inr (.inr s.1)),s.2)=
+      let z := (residentTapeMachine (seedDenseLanes (seedDomainSize k)) (seedDomainDenseCore k hk Hk)).run j s
+      (.inr (.inr (.inr z.1)),z.2) := by
+  let md := seedResidentModulusAndDense (seedDomainNumber k) (seedDomainDest k) (seedDomainRuler k)
+    (seedDomainDivisor k) (seedDomainApart k) (seedDomainDenseCore k hk Hk) (seedDomainHead k hk)
+  let core := seedToDenseFixed (seedResidentLanes (seedDomainNumber k) (seedDomainDest k) (seedDomainRuler k)
+    (seedDomainApart k)) (seedDomainDenseCore k hk Hk) (seedDomainHead k hk)
+  unfold seedDomainSourceCore residentFreshSeedCore
+  rw [seedFuseRightRun (seedNumeratorPrep (seedDomainNumber k) (seedDomainRuler k)) md
+    (seedPrepGate (.inl 0)) (.inr (.inr s.1),s.2) j]
+  unfold md seedResidentModulusAndDense
+  rw [seedFuseRightRun (seedModulusPrep (seedDomainNumber k) (seedDomainDivisor k)) core
+    (seedPrepGate (.inl (.inl (.ready .zero)))) (.inr s.1,s.2) j]
+  unfold core
+  rw [seedDenseResidentPower
+    (seedResidentLanes (seedDomainNumber k) (seedDomainDest k) (seedDomainRuler k) (seedDomainApart k))
+    (seedDomainDenseCore k hk Hk) (seedDomainHead k hk) s j]
+
+private theorem seedDomainSourceStop (k : Nat) (hk : 0<k) (Hk : 1<k)
+    (s : FixedBitMultitape.Config (DenseInvokePhase (ResidentControl k hk)) (14+seedDomainSize k))
+    (H : (seedDomainDenseCore k hk Hk).step (residentTapeView (seedDenseLanes (seedDomainSize k)) s)=none) :
+    (seedDomainSourceCore k hk Hk).step (.inr (.inr (.inr s.1)),s.2)=none := by
+  let md := seedResidentModulusAndDense (seedDomainNumber k) (seedDomainDest k) (seedDomainRuler k)
+    (seedDomainDivisor k) (seedDomainApart k) (seedDomainDenseCore k hk Hk) (seedDomainHead k hk)
+  let core := seedToDenseFixed (seedResidentLanes (seedDomainNumber k) (seedDomainDest k) (seedDomainRuler k)
+    (seedDomainApart k)) (seedDomainDenseCore k hk Hk) (seedDomainHead k hk)
+  unfold seedDomainSourceCore residentFreshSeedCore
+  rw [seedFuseRightStep (seedNumeratorPrep (seedDomainNumber k) (seedDomainRuler k)) md
+    (seedPrepGate (.inl 0)) (.inr (.inr s.1),s.2)]
+  unfold md seedResidentModulusAndDense
+  rw [seedFuseRightStep (seedModulusPrep (seedDomainNumber k) (seedDomainDivisor k)) core
+    (seedPrepGate (.inl (.inl (.ready .zero)))) (.inr s.1,s.2)]
+  unfold core
+  rw [seedDenseResidentStop _ _ _ s H]
+  rfl
+
+
+/-- The arithmetic and ordinary drain keep their existing tariff.
+Remove just the seed's escaped field from the old paid loader and
+add the separate fresh preparation and admission bound. -/
+def residentSeedFreeSourceClockAt (k m a o D E d : Nat) : Nat :=
+  residentDenseSourceClockAt k m a o D E (m+a) d - (3*(m+a)+4) +
+    residentFreshSeedRows (m+a) d
+
+private theorem residentSeedFreeSourceClock_split (k m a o D E d : Nat) :
+    let w := m+a
+    let n := D+E+1
+    let budget := residentDensePackingBudget m a (D+1) (E+1)+1+
+      residentOperandBudgetAt k (w*(D+1)) (w*(E+1)) w d w n o
+    residentSeedFreeSourceClockAt k m a o D E d =
+      3*residentDenseInputSize m a o D E 0 d+32+
+        residentFreshSeedRows w d+budget+(4*(o*n)+6) := by
+  intro w n budget
+  have K : residentDenseInputSize m a o D E w d=residentDenseInputSize m a o D E 0 d+w := by
+    unfold residentDenseInputSize
+    omega
+  unfold residentSeedFreeSourceClockAt residentDenseSourceClockAt
+  change 3*residentDenseInputSize m a o D E w d+36+budget+(4*(o*n)+6)-(3*w+4)+
+    residentFreshSeedRows w d=_
+  rw [K]
+  omega
+
+set_option maxRecDepth 10000 in
+set_option maxHeartbeats 1300000 in
+/-- Fixed-arity conventional source on the authenticated eight-field
+dense domain. The seed is computed from occupied divisor and ruler
+fields on the same board. The actual generated seed and complete
+bank equality admit the unchanged dense arithmetic and ordinary drain.
+These are input-format hypotheses, not a malformed-wire validator. -/
+theorem mountedSeedFreeDenseSourceAt {k p : Nat} [NeZero p]
+    (hk : 0<k) (Hk : 1<k) (f g : Polynomial (ZMod p)) (m a o D E : Nat)
+    (div : List Bool) (Pos : 0<m) (ModWidth : p≤2^m) (F : f.natDegree≤D) (G : g.natDegree≤E)
+    (Order : E≤D) (Safe : (min D E+1)*(p-1)^2<2^(m+a)) (Small : o+1≤m+a)
+    (Prime : 1<p) (Fits : p≤2^o) (Trial : div.length≤(D+E+1)*(m+a))
+    (Divisor : represented id div=p) :
+    let w := m+a
+    let n := D+E+1
+    let xs := residentDenseCoefficients m D f
+    let ys := residentDenseCoefficients m E g
+    let fields := residentSeedFreeFields xs.flatten ys.flatten div (List.replicate w false)
+      (List.replicate n true) (List.replicate o false) (List.replicate m false) (List.replicate a false)
+    let wire := bootWire (List.ofFn fields)
+    let bits := packFixedBlocks o ((denseCoeffs (f*g) n).map ZMod.val)
+    wire.length=2*residentDenseInputSize m a o D E 0 div.length+8 ∧
+    (prepackedField bits).length=2*(o*n)+1 ∧
+    ∃ (d t : Nat) (out : FixedBitMultitape.Config _ (14+residentDenseTapeCount k+2)),
+      t≤d ∧ d≤residentSeedFreeSourceClockAt k m a o D E div.length ∧
+      (residentSeedFreeDenseSourceAt k hk Hk).runToHalt d
+        (prepackedOutputLift (Tape.mk₁ []) (prepackedInitial 0 wire))=some (t,out) ∧
+      out.2 0=Tape.mk₁ (prepackedField bits) := by
+  intro w n xs ys fields wire bits
+  let seed := canonicalBits w (2^w/p)
+  let payload := denseFieldPayload xs.flatten ys.flatten seed div (List.replicate w false)
+      (List.replicate n true) (List.replicate o false) (List.replicate m false) (List.replicate a false)
+  have SL : seed.length=w := canonicalBits_length _ _
+  have FP : seed.length≤(2*(m+a))*(D+E+1) := by
+    rw [SL]
+    change w≤(2*w)*n
+    have H := Nat.mul_le_mul_left (2*w) (show 1≤n by dsimp only [n]; omega)
+    rw [Nat.mul_one] at H
+    exact (by omega : w≤2*w).trans H
+  have Cert := (canonicalReciprocalCertificate Prime w).2
+  obtain ⟨s,old,word,Runs,Proj,Pair,Word,Output⟩ :=
+    mountedDenseProductArithmeticAt hk Hk f g m a o D E seed div Pos ModWidth F G Order Safe
+      Small Prime Fits FP Trial Divisor Cert
+  obtain ⟨ticks,Cap,Run⟩ := Runs
+  have FieldLink (i : Fin 8) : payload (seedInsertSlot i)=fields i := by
+    fin_cases i <;> rfl
+  have Prime' : 1<represented id (fields 2) := Divisor.symm ▸ Prime
+  have Ident : payload 2=canonicalBits (fields 3).length (2^(fields 3).length / represented id (fields 2)) := by
+    change seed=canonicalBits (List.replicate w false).length
+      (2^(List.replicate w false).length / represented id div)
+    rw [List.length_replicate,Divisor]
+  obtain ⟨prep,Bound,entry,Init,View⟩ := seedDomainPrefix k hk Hk fields payload FieldLink Prime' Ident
+  let core := residentTapeMachine (seedDenseLanes (seedDomainSize k)) (seedDomainDenseCore k hk Hk)
+  let final := core.run ticks (seedDomainHead k hk,entry)
+  have Ref := denseInvokeMultitape_run (residentDenseNumber k)
+    ((seed_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentDenseLeft) k)
+    ((seed_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentDenseRight) k)
+    ((seed_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentDenseMachineAt)
+      k hk Hk)
+    (.inl (.front .enter,
+      (seed_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentLayoutAt) k))
+    (seedDomainHead k hk,
+      (seed_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseFieldBankAt)
+        k payload) ticks
+  have Paid : (seedDomainDenseCore k hk Hk).run ticks
+      (seedDomainHead k hk,
+        (seed_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseFieldBankAt)
+          k payload)=(.compute s.1,s.2) := Ref.trans (congrArg Prod.fst Run)
+  obtain ⟨Final,_⟩ :=
+    residentTapeRun (seedDenseLanes (seedDomainSize k)) (seedDomainDenseCore k hk Hk)
+      (seedDomainHead k hk,entry) ticks
+  rw [View,Paid] at Final
+  change residentTapeView (seedDenseLanes (seedDomainSize k)) final=(.compute s.1,s.2) at Final
+  let endCfg : FixedBitMultitape.Config
+      (Fin 4 ⊕ (Fin 4 ⊕ (SeedCombinedControl ⊕ DenseInvokePhase (ResidentControl k hk))))
+      (14+seedDomainSize k) := (.inr (.inr (.inr final.1)),final.2)
+  have Reach : (seedDomainSourceCore k hk Hk).run (prep+ticks) (.inl 0,seedDomainLoaded k fields)=endCfg := by
+    rw [FixedBitMultitape.run_add,Init]
+    exact seedDomainDenseRun k hk Hk (seedDomainHead k hk,entry) ticks
+  let z := prepackedLift (m:=8) (Tape.mk₂ wire.reverse []) endCfg
+  have Ready : (seedDomainSourceLoader k hk Hk).run (prepackedTicks (staticPrepackedFields fields)+(prep+ticks))
+      (prepackedInitial 0 wire)=z := by
+    rw [FixedBitMultitape.run_add,seedDomainLoadRun]
+    change (prepackedMultitape (seedDomainSourceCore k hk Hk) (.inl 0) (fun i b => seedDomainAddress k (i,b))).run
+      (prep+ticks) (prepackedLift (Tape.mk₂ wire.reverse []) (.inl 0,seedDomainLoaded k fields))=z
+    rw [prepackedMultitape_liftRun,Reach]
+  have AH : (seedDomainDenseCore k hk Hk).step (.compute s.1,s.2)=none :=
+    (seed_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentDenseCoreReady)
+      k hk Hk s old Proj (congrArg Option.isSome Output)
+  have Halt : (seedDomainSourceCore k hk Hk).step endCfg=none :=
+    seedDomainSourceStop k hk Hk final ((congrArg (seedDomainDenseCore k hk Hk).step Final).trans AH)
+  have Stop : (seedDomainSourceLoader k hk Hk).step z=none := by
+    change (prepackedMultitape (seedDomainSourceCore k hk Hk) (.inl 0) (fun i b => seedDomainAddress k (i,b))).step
+      (prepackedLift (Tape.mk₂ wire.reverse []) endCfg)=none
+    simp only [prepackedMultitape_liftStep,Halt,Option.map_none]
+  have W (b : Bool) : z.2 (seedDomainDrain k b)=prepackedWordTape [] bits b := by
+    rw [prepackedWordTape_eq]
+    change final.2 ((seedDenseLanes (seedDomainSize k)).address (seedDomainNumber k |>.symm (.inl (.inl 14,b))))=_
+    exact (congrFun (congrArg Prod.snd Final) _).trans ((Pair b).trans (toomStandardWordTape_eq Word b))
+  obtain ⟨d,J,t,T,All⟩ := mountedReciprocalSourceOutput (seedDomainSourceLoader k hk Hk)
+    wire (seedDomainDrain k) (seedDomainDrain_injective k) (prepackedTicks (staticPrepackedFields fields)+(prep+ticks))
+    z bits Ready Stop W
+  have CX : xs.flatten.length=m*(D+1) :=
+    (seed_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseCoefficientLength) m D f
+  have CY : ys.flatten.length=m*(E+1) :=
+    (seed_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseCoefficientLength) m E g
+  have FieldSize : ((List.ofFn fields).map List.length).sum=residentDenseInputSize m a o D E 0 div.length := by
+    change [xs.flatten.length,ys.flatten.length,div.length,(List.replicate w false).length,
+      (List.replicate n true).length,(List.replicate o false).length,(List.replicate m false).length,
+      (List.replicate a false).length].sum=_
+    simp only [CX,CY,List.length_replicate,List.sum_cons,List.sum_nil,residentDenseInputSize,w,n]
+    omega
+  have Load : prepackedTicks (staticPrepackedFields fields)=3*residentDenseInputSize m a o D E 0 div.length+32 := by
+    rw [densePacketLoadTicks,FieldSize]
+  have OutLength : bits.length=o*n := by simp [bits,packFixedBlocksLength,denseCoeffs]
+  have Size : wire.length=2*residentDenseInputSize m a o D E 0 div.length+8 := by
+    rw [show wire=bootWire (List.ofFn fields) from rfl,bootWireLength,FieldSize,List.length_ofFn]
+  have Budget : d≤residentSeedFreeSourceClockAt k m a o D E div.length := by
+    rw [residentSeedFreeSourceClock_split]
+    rw [Load,OutLength] at J
+    change prep≤residentFreshSeedRows (List.replicate w false).length div.length at Bound
+    rw [List.length_replicate] at Bound
+    change ticks≤residentDensePackingBudget m a (D+1) (E+1)+1+
+      residentOperandBudgetAt k (w*(D+1)) (w*(E+1)) seed.length div.length w n o at Cap
+    rw [SL] at Cap
+    have Am : residentDensePackingBudget m a (D+1) (E+1)+1+
+      residentOperandBudgetAt k (w*(D+1)) (w*(E+1)) w div.length w n o =
+      residentDensePackingBudget m a (D+1) (E+1)+1+
+      residentOperandBudgetAt k ((m+a)*(D+1)) ((m+a)*(E+1)) (m+a) div.length (m+a) (D+E+1) o := rfl
+    rw [Am] at Cap
+    have Prep : prep≤residentFreshSeedRows (m+a) div.length := Bound
+    have CJ : d≤3*residentDenseInputSize m a o D E 0 div.length+32+(prep+ticks)+(4*(o*(D+E+1))+6) := J
+    omega
+  refine ⟨Size,?_,d,t,_,T,Budget,All,rfl⟩
+  rw [(seed_origin CSLibReciprocalCost PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.fieldLength),OutLength]
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter
