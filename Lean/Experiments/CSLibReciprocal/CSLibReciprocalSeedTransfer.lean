@@ -1794,4 +1794,325 @@ theorem actual_f7_seed_free_dense_source :
   rw [L] at D
   exact ⟨by decide,by decide,d,t,_,T,D.trans (by omega),All,rfl,Value⟩
 
+private theorem seedEncodeDivisor (bits : List Bool) :
+    encode bits.length 0 0 (represented id bits)=bits.map (fun b => ⟨false,false,b⟩) := by
+  induction bits with
+  | nil => rfl
+  | cons b bs IH =>
+      have V : represented id (b::bs)=bitN b+2*represented id bs := rfl
+      have L : low (bitN b+2*represented id bs)=b := by
+        cases b
+        · change decide ((0+2*represented id bs)%2=1)=false
+          exact decide_eq_false (by omega)
+        · change decide ((1+2*represented id bs)%2=1)=true
+          exact decide_eq_true (by omega)
+      have R : (bitN b+2*represented id bs)/2=represented id bs := by
+        cases b
+        · change (0+2*represented id bs)/2=represented id bs; omega
+        · change (1+2*represented id bs)/2=represented id bs; omega
+      simp only [List.length_cons,V,encode,L,R,List.map_cons]
+      exact congrArg (List.cons ⟨false,false,b⟩) IH
+
+private theorem seedRepresentedPower (w : Nat) :
+    represented id (List.replicate w false++[true])=2^w := by
+  induction w with
+  | zero => rfl
+  | succ w IH =>
+      change 0+2*represented id (List.replicate w false++[true])=2^(w+1)
+      rw [Nat.zero_add,IH,pow_succ,Nat.mul_comm]
+
+private theorem seedPowerWord (w : Nat) :
+    canonicalBits (w+1) (2^w)=List.replicate w false++[true] := by
+  have B : 2^w<2^(w+1) := by
+    rw [pow_succ]
+    have := Nat.two_pow_pos w
+    omega
+  have V := (seed_origin CSLibReciprocalSeedDivider
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedWordValue) (w+1) (2^w) B
+  apply sameBits
+  · simp only [canonicalBits_length,List.length_append,List.length_replicate,List.length_cons,List.length_nil,Nat.zero_add]
+  · exact V.trans (seedRepresentedPower w).symm
+
+private theorem seedRulerZeros (ruler : List Bool) :
+    ruler.map (fun _ => false)=List.replicate ruler.length false := by
+  induction ruler with
+  | nil => rfl
+  | cons _ xs IH => simp only [List.map_cons,List.length_cons,List.replicate_succ,IH]
+
+/-- The measured physical preparation presents the original divider's
+literal start, for every occupied ruler and divisor word. There is no
+code here to manufacture a dividend, reshape a divisor, or infer a
+cross-field width at run time. -/
+theorem seedPreparedWork_eq_start (ruler divisor : List Bool) :
+    seedPreparedWork ruler divisor =
+      ⟨ConductorRemainderTape.start divisor.length (ruler.length+1) (2^ruler.length)
+        (represented id divisor) [],[],[],[]⟩ := by
+  unfold seedPreparedWork ConductorRemainderTape.start
+  change (⟨ConductorRemainderTape.ready .zero (true::ruler.map (fun _ => false))
+    (divisor.map (fun b => ⟨false,false,b⟩)) [],[],[],[]⟩ : Work) =
+    ⟨ConductorRemainderTape.ready .zero (canonicalBits (ruler.length+1) (2^ruler.length)).reverse
+      (encode divisor.length 0 0 (represented id divisor)) [],[],[],[]⟩
+  rw [seedEncodeDivisor,seedPowerWord,seedRulerZeros,List.reverse_append,
+    List.reverse_cons,List.reverse_nil,List.nil_append,List.reverse_replicate,List.singleton_append]
+
+private theorem seedFirstHaltFuel {Q : Type} {n : Nat} (M : FixedBitMultitape Q n)
+    (s out : FixedBitMultitape.Config Q n) (fuel ticks : Nat)
+    (H : M.runToHalt fuel s=some (ticks,out)) :
+    M.runToHalt ticks s=some (ticks,out) := by
+  obtain ⟨R,Stop,Live⟩ := M.runToHalt_spec _ _ _ _ H
+  obtain ⟨j,J,E⟩ := M.runToHalt_of_run s ticks (R.symm ▸ Stop)
+  have Z : j=ticks := by
+    by_contra C
+    obtain ⟨R',S,_⟩ := M.runToHalt_spec _ _ _ _ E
+    exact (Live j (lt_of_le_of_ne J C)) (R'.symm ▸ S)
+  rwa [Z,R] at E
+
+/-- Cap the first actual divider-done index on the exact prepared
+bank. Both physical quotient cursors at that first index hold the
+width-word and one extra occupied high zero. -/
+theorem mountedReciprocalSeedFirstDone (ruler divisor : List Bool)
+    (P : 1<represented id divisor) :
+    let d := divisor.length
+    let w := ruler.length
+    let p := represented id divisor
+    let seed := canonicalBits w (2^w/p)
+    ∃ j≤ConductorRemainderTape.cost d (w+1), ∃ out : Work,
+      quotientFixedMachine.runToHalt j (quotientConfig (seedPreparedWork ruler divisor)) =
+        some (j,quotientConfig out) ∧
+      out.core.mode=.done (ConductorRemainderTape.classify (2^w%p)) ∧
+      out.expLeft=seed++[false] ∧ out.expRight=seed++[false] ∧
+      ReciprocalCertificate p w (represented id seed) := by
+  intro d w p seed
+  obtain ⟨rows,_,_,_,Cert,Run,Stop⟩ := mountedReciprocalSeedQuotient d w p []
+    (represented_lt id divisor) P
+  change quotientFixedMachine.run (ConductorRemainderTape.cost d (w+1))
+    (quotientConfig (⟨ConductorRemainderTape.start divisor.length (ruler.length+1)
+      (2^ruler.length) (represented id divisor) [],[],[],[]⟩ : Work))=_ at Run
+  rw [←seedPreparedWork_eq_start] at Run
+  obtain ⟨j,J,F⟩ := quotientFixedMachine.runToHalt_of_run
+    (quotientConfig (seedPreparedWork ruler divisor)) (ConductorRemainderTape.cost d (w+1)) (Run.symm ▸ Stop)
+  rw [Run] at F
+  exact ⟨j,J,_,seedFirstHaltFuel quotientFixedMachine _ _ _ j F,rfl,rfl,rfl,Cert⟩
+
+private theorem seedResidentPortSource {n : Nat} {Lane Frame : Type} [DecidableEq Lane]
+    (number : Fin n ≃ (Lane × Bool) ⊕ Frame) (dest ruler : Lane) (N : dest≠ruler) (b : Bool) :
+    (seedResidentLanes number dest ruler N).address (seedPort 0 b)=
+      prepDividerAddress n (.inr (false,b)) := by
+  simp only [seedResidentLanes,seedLaneAddr,seedPort,Equiv.apply_symm_apply,ite_true,eq_self,
+    prepDividerAddress,seedDividendLanes]
+
+private theorem seedResidentPortDestination {n : Nat} {Lane Frame : Type} [DecidableEq Lane]
+    (number : Fin n ≃ (Lane × Bool) ⊕ Frame) (dest ruler : Lane) (N : dest≠ruler) (b : Bool) :
+    (seedResidentLanes number dest ruler N).address (seedPort 1 b)=prepResidentAddress number dest b := by
+  simp only [seedResidentLanes,seedLaneAddr,seedPort,Equiv.apply_symm_apply,ite_true,eq_self,
+    show (1:Fin 3)≠0 by decide,ite_false,prepResidentAddress]
+
+private theorem seedResidentPortRuler {n : Nat} {Lane Frame : Type} [DecidableEq Lane]
+    (number : Fin n ≃ (Lane × Bool) ⊕ Frame) (dest ruler : Lane) (N : dest≠ruler) (b : Bool) :
+    (seedResidentLanes number dest ruler N).address (seedPort 2 b)=prepResidentAddress number ruler b := by
+  simp only [seedResidentLanes,seedLaneAddr,seedPort,Equiv.apply_symm_apply,
+    show (2:Fin 3)≠0 by decide,show (2:Fin 3)≠1 by decide,ite_false,prepResidentAddress]
+
+private theorem seedResidentDivisorPreserved {n : Nat} {Lane Frame : Type} [DecidableEq Lane]
+    (number : Fin n ≃ (Lane × Bool) ⊕ Frame) (dest ruler : Lane) (N : dest≠ruler)
+    (a b : Fin (14+n) → Tape Bool)
+    (Park : ∀ j, (seedResidentLanes number dest ruler N).select j=none → b j=a j)
+    (R : ∀ v, b ((seedResidentLanes number dest ruler N).address (seedPort 2 v))=
+      a ((seedResidentLanes number dest ruler N).address (seedPort 2 v)))
+    (j : Fin n) (J : ∀ v, number j≠.inl (dest,v)) :
+    b ((seedNumber n).symm (.inr j))=a ((seedNumber n).symm (.inr j)) := by
+  cases E : number j with
+  | inr _ =>
+      exact Park _ (by simp only [seedResidentLanes,seedLaneSelect,Equiv.apply_symm_apply,E])
+  | inl v =>
+      rcases v with ⟨l,c⟩
+      have D : l≠dest := by intro V; exact J c (E.trans (by rw [V]))
+      by_cases W : l=ruler
+      · subst l
+        have K := R c
+        rw [seedResidentPortRuler,prepResidentAddress,←E,Equiv.symm_apply_apply] at K
+        exact K
+      · exact Park _ (by
+          simp only [seedResidentLanes,seedLaneSelect,Equiv.apply_symm_apply,E,D,W,ite_false])
+
+/-- Generic reached-board stage from prepared divider to the actual
+resident LSB seed. The source first-done bound and the paid transfer
+are charged once. All resident tapes except the designated seed pair
+are retained exactly; this includes the ruler and original divisor. -/
+theorem mountedReciprocalSeedResidentFirst {n : Nat} {Lane Frame : Type} [DecidableEq Lane]
+    (number : Fin n ≃ (Lane × Bool) ⊕ Frame) (dest ruler : Lane) (N : dest≠ruler)
+    (rulerBits divisor : List Bool) (bank : Fin (14+n) → Tape Bool)
+    (Prime : 1<represented id divisor)
+    (Q : residentTapeView (seedDividendLanes n) (.ready .zero,bank) =
+      quotientConfig (seedPreparedWork rulerBits divisor))
+    (D : ∀ b, bank (prepResidentAddress number dest b)=Tape.mk₂ [] [])
+    (R : ∀ b, bank (prepResidentAddress number ruler b)=seedPlace ⟨[],rulerBits⟩ b) :
+    let w := rulerBits.length
+    let d := divisor.length
+    let p := represented id divisor
+    let seed := canonicalBits w (2^w/p)
+    ∃ t≤ConductorRemainderTape.cost d (w+1)+(2*w+3), ∃ out : Fin (14+n) → Tape Bool,
+      (seedCombinedFixed (seedResidentLanes number dest ruler N)).runToHalt t (.inl (.ready .zero),bank) =
+        some (t,(.inr 3,out)) ∧
+      (∀ b, out (prepResidentAddress number dest b)=seedPlace ⟨[],seed⟩ b) ∧
+      (∀ j : Fin n, (∀ b, number j≠.inl (dest,b)) →
+        out ((seedNumber n).symm (.inr j))=bank ((seedNumber n).symm (.inr j))) ∧
+      ReciprocalCertificate p w (represented id seed) := by
+  intro w d p seed
+  let L := seedResidentLanes number dest ruler N
+  let s : FixedBitMultitape.Config QuotientMode (14+n) := (.ready .zero,bank)
+  obtain ⟨ticks,H,localOut,Run,Mode,Left,_,Cert⟩ :=
+    mountedReciprocalSeedFirstDone rulerBits divisor Prime
+  rw [←Q] at Run
+  obtain ⟨mid,A,V,Park⟩ := residentExactHalt (seedDividendLanes n) quotientFixedMachine s
+    (quotientConfig localOut) ticks ticks Run
+  have PM (j : Fin n) : mid.2 ((seedNumber n).symm (.inr j))=bank ((seedNumber n).symm (.inr j)) :=
+    Park _ (by simp only [seedDividendLanes,Equiv.apply_symm_apply])
+  have M : mid.1=.done (ConductorRemainderTape.classify (2^w%p)) :=
+    (congrArg Prod.fst V).trans Mode
+  have S (b : Bool) : mid.2 (L.address (seedPort 0 b))=seedPlace ⟨seed++[false],[]⟩ b := by
+    change mid.2 ((seedResidentLanes number dest ruler N).address (seedPort 0 b))=_
+    rw [seedResidentPortSource]
+    refine (congrFun (congrArg Prod.snd V) _).trans ?_
+    simp only [quotientConfig,Equiv.apply_symm_apply]
+    change seedPlace ⟨localOut.expLeft,[]⟩ b=_
+    rw [Left]
+  have B (b : Bool) : mid.2 (L.address (seedPort 1 b))=seedPlace ⟨[],[]⟩ b := by
+    change mid.2 ((seedResidentLanes number dest ruler N).address (seedPort 1 b))=_
+    rw [seedResidentPortDestination]
+    exact (PM _).trans (D b)
+  have C (b : Bool) : mid.2 (L.address (seedPort 2 b))=seedPlace ⟨[],rulerBits⟩ b := by
+    change mid.2 ((seedResidentLanes number dest ruler N).address (seedPort 2 b))=_
+    rw [seedResidentPortRuler]
+    exact (PM _).trans (R b)
+  have SZ : seed.length=rulerBits.length := (canonicalBits_length _ _)
+  obtain ⟨out,F,E,_,G,u,U,Word⟩ := mountedReciprocalSeedTransfer L _ mid.2 seed rulerBits SZ S B C
+  have A' : (seedDivider n).runToHalt ticks s=some (ticks,(.done (ConductorRemainderTape.classify (2^w%p)),mid.2)) :=
+    A.trans (congrArg (fun z => some (ticks,z)) (Prod.ext M rfl))
+  have J := seedCombinedJoin L s _ mid.2 out ticks (2*seed.length+3) A' F
+  refine ⟨ticks+(2*w+3),Nat.add_le_add_right H _,out,?_,?_,?_,Cert⟩
+  · rw [SZ] at J
+    exact J
+  · intro b
+    rw [←seedResidentPortDestination number dest ruler N b]
+    exact (Word b).trans (toomStandardWordTape_eq U b)
+  · intro j C
+    exact (seedResidentDivisorPreserved number dest ruler N mid.2 out E G j C).trans (PM j)
+
+/-- Exact source-side allowance for the fresh seed and its dense
+admission. Loading the input fields and running the dense machine
+after admission are not part of this allowance. -/
+def residentFreshSeedRows (w d : Nat) : Nat :=
+  ConductorRemainderTape.cost d (w+1)+4*w+2*d+12
+
+theorem residentFreshSeedRows_le_product (w d : Nat) :
+    residentFreshSeedRows w d≤16*(w+1)*(d+1) := by
+  calc
+    _=2*(w*d)+7*w+4*d+16 := by unfold residentFreshSeedRows ConductorRemainderTape.cost; ring
+    _≤16*(w*d)+16*w+16*d+16 := by omega
+    _=_ := by ring
+
+/-- Proof-only view of the original resident lane numbering after the
+actual seed preparation; this is never executed by the machine. -/
+def residentSeedImage {n : Nat} {Lane Frame : Type} [DecidableEq Lane]
+    (number : Fin n ≃ (Lane × Bool) ⊕ Frame) (dest : Lane)
+    (bank : Fin (14+n) → Tape Bool) (seed : List Bool) (j : Fin n) : Tape Bool :=
+  match number j with
+  | .inl (l,b) =>
+      if l=dest then seedPlace ⟨[],seed⟩ b else bank ((seedNumber n).symm (.inr j))
+  | .inr _ => bank ((seedNumber n).symm (.inr j))
+
+private def seedResidentModulusAndDense {n : Nat} {Lane Frame Q : Type} [DecidableEq Lane]
+    (number : Fin n ≃ (Lane × Bool) ⊕ Frame) (dest ruler div : Lane) (N : dest≠ruler)
+    (M : FixedBitMultitape Q n) (enter : Q) :=
+  seedFuseFixed (seedModulusPrep number div)
+    (seedToDenseFixed (seedResidentLanes number dest ruler N) M enter)
+    (seedPrepGate (.inl (.inl (.ready .zero))))
+
+/-- Static expanded source controller using the two existing physical
+prep scans, the actual variable-divisor drive and the LSB transfer.
+The last gate selects the original dense machine at the same bank. -/
+def residentFreshSeedCore {n : Nat} {Lane Frame Q : Type} [DecidableEq Lane]
+    (number : Fin n ≃ (Lane × Bool) ⊕ Frame) (dest ruler div : Lane) (N : dest≠ruler)
+    (M : FixedBitMultitape Q n) (enter : Q) :=
+  seedFuseFixed (seedNumeratorPrep number ruler)
+    (seedResidentModulusAndDense number dest ruler div N M enter)
+    (seedPrepGate (.inl 0))
+
+/-- On physical authenticated resident inputs, the generic prefix
+installs the correct seed at the existing seed address, then performs
+the real paid dense admission. Neither a quotient nor an arithmetic
+trace is supplied. Every other original numbered resident tape is
+literally unchanged. This receipt does not run the dense suffix. -/
+theorem mountedReciprocalSeedDenseEntry {n : Nat} {Lane Frame Q : Type} [DecidableEq Lane]
+    (number : Fin n ≃ (Lane × Bool) ⊕ Frame) (dest ruler div : Lane) (N : dest≠ruler)
+    (M : FixedBitMultitape Q n) (enter : Q)
+    (rulerBits divisor : List Bool) (bank : Fin (14+n) → Tape Bool)
+    (Prime : 1<represented id divisor)
+    (R : ∀ b, bank (prepResidentAddress number ruler b)=seedPlace ⟨[],rulerBits⟩ b)
+    (D : ∀ b, bank (prepResidentAddress number div b)=seedPlace ⟨[],divisor⟩ b)
+    (BlankSeed : ∀ b, bank (prepResidentAddress number dest b)=Tape.mk₂ [] [])
+    (BlankAux : ∀ a, bank (prepDividerAddress n a)=Tape.mk₂ [] []) :
+    let w := rulerBits.length
+    let d := divisor.length
+    let p := represented id divisor
+    let seed := canonicalBits w (2^w/p)
+    ∃ t≤residentFreshSeedRows w d, ∃ out : Fin (14+n) → Tape Bool,
+      (residentFreshSeedCore number dest ruler div N M enter).run t (.inl 0,bank) =
+        (.inr (.inr (.inr enter)),out) ∧
+      (∀ b, out (prepResidentAddress number dest b)=seedPlace ⟨[],seed⟩ b) ∧
+      (∀ j : Fin n, out ((seedNumber n).symm (.inr j))=residentSeedImage number dest bank seed j) ∧
+      ReciprocalCertificate p w (represented id seed) := by
+  intro w d p seed
+  obtain ⟨mid,ready,A,B,V,Keep⟩ :=
+    mountedReciprocalSeedPreparation number ruler div rulerBits divisor bank R D BlankAux
+  have BlankAt (b : Bool) : ready (prepResidentAddress number dest b)=Tape.mk₂ [] [] :=
+    (Keep _).trans (BlankSeed b)
+  have R' (b : Bool) : ready (prepResidentAddress number ruler b)=seedPlace ⟨[],rulerBits⟩ b :=
+    (Keep _).trans (R b)
+  obtain ⟨j,J,out,S,Word,Park,Cert⟩ :=
+    mountedReciprocalSeedResidentFirst number dest ruler N rulerBits divisor ready Prime V BlankAt R'
+  let G := seedResidentLanes number dest ruler N
+  let core := seedToDenseFixed G M enter
+  let md := seedResidentModulusAndDense number dest ruler div N M enter
+  let next := seedPrepGate (Sum.inl (Sum.inl (ConductorRemainderTape.Mode.ready .zero)) :
+    SeedCombinedControl ⊕ Q)
+  have A' : (residentFreshSeedCore number dest ruler div N M enter).run
+      ((2*w+3)+1) (.inl 0,bank)=(.inr (.inl 0),mid) :=
+    seedFusePrefix (seedNumeratorPrep number ruler) md (seedPrepGate (.inl 0))
+      (0,bank) (3,mid) (.inl 0) (2*w+3) A rfl
+  have B' : md.run ((2*d+3)+1) (.inl 0,mid)=(.inr (.inl (.inl (.ready .zero))),ready) :=
+    seedFusePrefix (seedModulusPrep number div) core next
+      (0,mid) (3,ready) (.inl (.inl (.ready .zero))) (2*d+3) B rfl
+  have S' : core.run (j+1) (.inl (.inl (.ready .zero)),ready)=(.inr enter,out) :=
+    mountedSeedEnterDense G M enter (.inl (.ready .zero),ready) out j S
+  refine ⟨((2*w+3)+1)+(((2*d+3)+1)+(j+1)),?_,out,?_,Word,?_,Cert⟩
+  · have H : j≤ConductorRemainderTape.cost d (w+1)+(2*w+3) := J
+    unfold residentFreshSeedRows
+    omega
+  · rw [FixedBitMultitape.run_add,A']
+    change (seedFuseFixed (seedNumeratorPrep number ruler) md (seedPrepGate (.inl 0))).run
+      (((2*d+3)+1)+(j+1)) (.inr (.inl 0),mid)=_
+    rw [seedFuseRightRun (seedNumeratorPrep number ruler) md
+      (seedPrepGate (.inl 0)) (.inl 0,mid) _,FixedBitMultitape.run_add,B']
+    unfold md seedResidentModulusAndDense
+    rw [seedFuseRightRun (seedModulusPrep number div) core next
+      (.inl (.inl (.ready .zero)),ready) (j+1),S']
+  · intro j
+    unfold residentSeedImage
+    cases E : number j with
+    | inr _ => exact (Park j (by intro b K; rw [E] at K; contradiction)).trans (Keep j)
+    | inl v =>
+        rcases v with ⟨l,b⟩
+        by_cases H : l=dest
+        · subst l
+          have F := Word b
+          rw [prepResidentAddress,←E,Equiv.symm_apply_apply] at F
+          change _ = if dest=dest then seedPlace ⟨[],seed⟩ b else _
+          rw [ite_eq_left rfl]
+          exact F
+        · change _ = if l=dest then seedPlace ⟨[],seed⟩ b else _
+          rw [ite_eq_right H]
+          exact (Park j (by intro c K; rw [E] at K; exact H (congrArg Prod.fst (Sum.inl.inj K)))).trans (Keep j)
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter

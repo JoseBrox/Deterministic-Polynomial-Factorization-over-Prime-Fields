@@ -430,6 +430,22 @@ unchanged F7 dense arithmetic budget (including its packers). There
 is no second seed run or dense arithmetic; no seed-free binary
 compiler or public factoring bound is asserted here.
 
+The seed prefix also has a generic reached-bank admission receipt.
+For an authenticated occupied width ruler and divisor on the
+existing numbered lanes, the physically prepared divider is the
+original canonical start, and the original divider's first done
+index is bounded without assuming it equals the powered-run cap.
+The same shared phase router reaches the chosen dense entry and
+proves an exact image of the original resident bank with only its
+seed pair changed. For measured ruler length `w` and divisor length
+`d`, the separate fresh allowance is
+`cost d (w+1) + 4*w + 2*d + 12 <= 16*(w+1)*(d+1)`, including both
+prep switches and the dense admission. This proof assumes the
+authenticated occupied inputs and initially blank auxiliary/seed
+tracks. It ends at dense admission: no new literal loader domain,
+ordinary output proof beyond F7, binary compilation, or factoring
+tariff is asserted.
+
 ## Independent check
 
 Use an isolated checkout of
