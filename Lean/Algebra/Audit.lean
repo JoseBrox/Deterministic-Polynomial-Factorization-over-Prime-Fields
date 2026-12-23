@@ -10319,3 +10319,6 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerPreflight.observed_next_plateau
 
 #print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerPreflight.AnchoredObserved
+
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPlateauHistory.indexed_history
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPlateauHistory.retained_history

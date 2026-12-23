@@ -153,6 +153,29 @@ theorem indexed_geometry (hle : v ≤ w) (he : w = v)
   exact ⟨HEq.rfl,hOld.uniform.choose_spec.2.2.1,hOld.uniform.choose_spec.2.1,
     fun j => (hOld.auth.sheets j).symm,hOld.auth.span⟩
 
+include hq₀ in
+/-- The equal-depth cast carries both the aggregate and the individual
+signed histories on the exact retained vector. No geometry, norm, or
+new issue is required when the dividend is already this canonical cast. -/
+theorem indexed_history {m : ℕ} (hle : v ≤ w) (he : w = v)
+    (hP : P.map (step hle) = F) (hz : (step hle) D₀.zeta = D.zeta)
+    (W : Fin m → V₀) (k : ℕ)
+    (hSum : MountedOwnerLive.Live D₀ k (∑ j, W j))
+    (hEach : ∀ j, MountedOwnerLive.LiveAt D₀ (terminalInfinitySeed D₀) k (W j)) :
+    let U := fun j => indexedDividend T hle he hP (W j)
+    MountedOwnerLive.Live D k (∑ j, U j) ∧
+      ∀ j, MountedOwnerLive.LiveAt D (terminalInfinitySeed D) k (U j) := by
+  subst w
+  have hstep : (advance Q v v T.omega hle).toRingHom = RingHom.id A[v] := by
+    rw [advance_same]
+    rfl
+  have hf : P = F := by simpa only [hstep,Polynomial.map_id] using hP
+  cases hf
+  have hz' : D₀.zeta = D.zeta := by simpa only [hstep,RingHom.id_apply] using hz
+  have hD := chart_eq hq₀ D₀ D hz'
+  subst D
+  simpa only [indexedDividend,cast_eq] using And.intro hSum hEach
+
 end DepthBridge
 
 section Issued
@@ -218,6 +241,19 @@ identity at a plateau. No ideal or orbit is built. -/
 def retainedDividend (he : depth p Q (ell+1) = depth p Q ell)
     (hP : P.map (scalar T) = F) (W : V₀) : V₁ :=
   indexedDividend T (by rw [he]) he hP W
+
+include hq₀ in
+/-- Apply the exact cast of histories on the literal adjacent scheduled
+fields. Both signed witnesses keep their existing index. -/
+theorem retained_history (he : depth p Q (ell+1) = depth p Q ell)
+    (hP : P.map (scalar T) = F) (hz : scalar T D₀.zeta = D.zeta)
+    (W : Fin m → V₀) (k : ℕ)
+    (hSum : MountedOwnerLive.Live D₀ k (∑ j, W j))
+    (hEach : ∀ j, MountedOwnerLive.LiveAt D₀ (terminalInfinitySeed D₀) k (W j)) :
+    let U := fun j => retainedDividend T he hP (W j)
+    MountedOwnerLive.Live D k (∑ j, U j) ∧
+      ∀ j, MountedOwnerLive.LiveAt D (terminalInfinitySeed D) k (U j) :=
+  indexed_history T D₀ D hq₀ (by rw [he]) he hP hz W k hSum hEach
 
 omit [FiniteDimensional (RatFunc (Old T)) (CoverFunctionField P (n+1))] in
 /-- Only the original orbit equation and nonzero selected cofactor
