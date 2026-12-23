@@ -1182,21 +1182,14 @@ private theorem toomFixedReturnOriginDepthPlan {k : Nat} (nonleaf read : Bool) (
   · cases read <;> rfl
   · cases read <;> rfl
 
-/-- On every live unary, pop, decoded-header or attach phase, one
-standard row is paired with exactly the original ambient tick.
-The final chooser is only the handoff, not another scheduled child. -/
-theorem toomFixedReturnOriginalTick_eq {k n : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
-    (b : ToomAmbientWires k Lane) (number : Fin n ≃ ToomFixedScheduleAddr k Lane)
-    (park : Lane → BaseBitPair) (a : ToomRoleLayout k) (r : FlatResumeRails k)
+private theorem toomFixedReturnOriginalRails {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    (b : ToomAmbientWires k Lane) (park : Lane → BaseBitPair) (a : ToomRoleLayout k) (r : FlatResumeRails k)
     (p : ToomFixedReturnControl k) (On : toomFixedReturnIsActive p=true) :
     let s := toomFixedBackendMounted b park (toomFixedReturnControlOrigin p) a r
     let g := toomFixedReturnRow a (flatResumeRead r) p
-    ∃ out, toomFullAmbientTick hk H b s=
-        (toomFixedBackendMounted b park (toomFixedReturnControlOrigin g.next) g.layout out,[]) ∧
-      toomFixedReturnTick b number (toomFixedReturnEncode b number park p a r)=
-        (toomFixedReturnEncode b number park g.next g.layout out,[]) := by
+    toomFullAmbientTick hk H b s=
+      (toomFixedBackendMounted b park (toomFixedReturnControlOrigin g.next) g.layout (toomReturnPhysicalRails r g.instruction),[]) := by
   intro s g
-  refine ⟨toomReturnPhysicalRails r g.instruction,?_,toomFixedReturnTick_eq b number park p a r⟩
   cases p with
   | depth nl q =>
     let h : ToomAmbientRootPhase k × _ := toomBaseReturnHeadPlan (r.depth ()).current q
@@ -1263,6 +1256,23 @@ theorem toomFixedReturnOriginalTick_eq {k n : Nat} {Lane : Type} (hk : 0<k) (H :
     unfold toomAmbientChildScheduleHeadTick
     rw [toomFixedReturnFrameRails]
     exact congrArg (fun u => (u,[])) (toomFixedReturnFrameInstall b park (.child p) a r j)
+
+/-- On every live unary, pop, decoded-header or attach phase, one
+standard row is paired with exactly the original ambient tick.
+The final chooser is only the handoff, not another scheduled child. -/
+theorem toomFixedReturnOriginalTick_eq {k n : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    (b : ToomAmbientWires k Lane) (number : Fin n ≃ ToomFixedScheduleAddr k Lane)
+    (park : Lane → BaseBitPair) (a : ToomRoleLayout k) (r : FlatResumeRails k)
+    (p : ToomFixedReturnControl k) (On : toomFixedReturnIsActive p=true) :
+    let s := toomFixedBackendMounted b park (toomFixedReturnControlOrigin p) a r
+    let g := toomFixedReturnRow a (flatResumeRead r) p
+    ∃ out, toomFullAmbientTick hk H b s=
+        (toomFixedBackendMounted b park (toomFixedReturnControlOrigin g.next) g.layout out,[]) ∧
+      toomFixedReturnTick b number (toomFixedReturnEncode b number park p a r)=
+        (toomFixedReturnEncode b number park g.next g.layout out,[]) := by
+  intro s g
+  exact ⟨_, toomFixedReturnOriginalRails hk H b park a r p On,
+    toomFixedReturnTick_eq b number park p a r⟩
 
 /-- After a real nonleaf depth pop, the composed interface spends
 exactly the existing stationary admission tick. In particular
@@ -2631,21 +2641,14 @@ private theorem toomFixedBaseAmbientLeaf {k : Nat} {Lane : Type} (hk : 0<k) (H :
     case wipe p e => cases p <;> first | rfl | contradiction
   rw [S,Read,toomBaseLeafHeadTick_eq]
 
-/-- Seed admission, all live arithmetic, and the actual final
-stationary transfer to the already-compiled unary return. Each row
-costs exactly one original ambient step, with the old carriers. -/
-theorem toomFixedBaseOriginalTick_eq {k n : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
-    (b : ToomAmbientWires k Lane) (number : Fin n ≃ ToomFixedScheduleAddr k Lane)
-    (park : Lane → BaseBitPair) (a : ToomRoleLayout k) (r : FlatResumeRails k)
+private theorem toomFixedBaseOriginalRails {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    (b : ToomAmbientWires k Lane) (park : Lane → BaseBitPair) (a : ToomRoleLayout k) (r : FlatResumeRails k)
     (p : ToomFixedBaseControl) (Live : p≠.probe) :
     let s := toomFixedBackendMounted b park (toomFixedBaseOrigin p) a r
     let g := toomFixedBaseRow a (flatResumeRead r) p
-    ∃ out, toomFullAmbientTick hk H b s=
-        (toomFixedBackendMounted b park (toomFixedBaseOrigin g.next) a out,[]) ∧
-      toomFixedBaseTick b number (toomFixedBaseEncode b number park p a r)=
-        (toomFixedBaseEncode b number park g.next a out,[]) := by
+    toomFullAmbientTick hk H b s=
+      (toomFixedBackendMounted b park (toomFixedBaseOrigin g.next) a (toomFixedBaseRowRails r g),[]) := by
   intro s g
-  refine ⟨toomFixedBaseRowRails r g,?_,toomFixedBaseTickRow b number park p a r⟩
   have Read (q : ToomAmbientRootPhase k) :
       toomAmbientRootRead b (toomFixedBackendMounted b park q a r)=⟨q,a,r.ordinary,r.frame,r.depth⟩ := by
     unfold toomAmbientRootRead toomFixedBackendMounted
@@ -2682,6 +2685,23 @@ theorem toomFixedBaseOriginalTick_eq {k n : Nat} {Lane : Type} (hk : 0<k) (H : 1
       change g.next=.run q at Q
       exact Q ▸ A
 
+
+/-- Seed admission, all live arithmetic, and the actual final
+stationary transfer to the already-compiled unary return. Each row
+costs exactly one original ambient step, with the old carriers. -/
+theorem toomFixedBaseOriginalTick_eq {k n : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    (b : ToomAmbientWires k Lane) (number : Fin n ≃ ToomFixedScheduleAddr k Lane)
+    (park : Lane → BaseBitPair) (a : ToomRoleLayout k) (r : FlatResumeRails k)
+    (p : ToomFixedBaseControl) (Live : p≠.probe) :
+    let s := toomFixedBackendMounted b park (toomFixedBaseOrigin p) a r
+    let g := toomFixedBaseRow a (flatResumeRead r) p
+    ∃ out, toomFullAmbientTick hk H b s=
+        (toomFixedBackendMounted b park (toomFixedBaseOrigin g.next) a out,[]) ∧
+      toomFixedBaseTick b number (toomFixedBaseEncode b number park p a r)=
+        (toomFixedBaseEncode b number park g.next a out,[]) := by
+  intro s g
+  exact ⟨_, toomFixedBaseOriginalRails hk H b park a r p Live,
+    toomFixedBaseTickRow b number park p a r⟩
 
 /-- The issued cutoff and the base seed are adjacent controls of
 the same physical bank, not a reconstruction of selected inputs. -/
@@ -2838,5 +2858,498 @@ theorem toomFixedBaseReadFinite (k n : Nat) :
       cases p <;> simp only [toomFixedBaseCode,toomFixedBaseDecode,ite_true,ite_false,Bool.false_eq_true,A]
   have : Finite ToomFixedBaseControl := Finite.of_injective toomFixedBaseCode E.injective
   infer_instance
+
+
+/-- The unified product program chooses one of the existing
+finite head plans. Tags and role permutations belong to control;
+occupied words, cursors and arbitrarily old frames stay on the
+one numbered tape family. -/
+inductive ToomFixedProductControl (k : Nat) (hk : 0<k) where
+  | front (p : ToomFixedFrontControl k)
+  | operands (p : ToomFixedOperandControl k hk)
+  | schedule (p : FlatResumeControl k)
+  | base (p : ToomFixedBaseControl)
+  | backend (p : ToomAmbientBackendControl k)
+  | returning (p : ToomFixedReturnControl k)
+  | readback (a : ToomRoleLayout k)
+  | gate (p : FlatFirstChildGate)
+
+private def toomFixedProductOf {k : Nat} (hk : 0<k) : ToomAmbientRootPhase k → ToomFixedProductControl k hk
+  | .enter => .front .enter
+  | .cutoff p => .front (.cutoff p)
+  | .child (.cutoff a (.issued q)) => .front (.childIssued a q)
+  | .left p => .front (.left p)
+  | .tail p => .front (.tail p)
+  | .fan => .front .fan
+  | .fanRun p q => .front (.fanRun p q)
+  | .operand p => .front (.operand p)
+  | .leftSites j p q => .operands (.initial j p q)
+  | .bilateral _ p => .operands (.bilateral p)
+  | .childGate .rightReady => .operands .rightReady
+  | .childGate .childrenChoose => .operands .childrenChoose
+  | .childGate p => .gate p
+  | .child (.readTag p) => .returning (.resume (.readTag p))
+  | .child (.attach j a) => .returning (.resume (.attach j a))
+  | .child (.readback a .interpolate) => .readback a
+  | .child p => .schedule p
+  | .base => .base .enter
+  | .baseRun p => .base (.run p)
+  | .baseDepth p => .returning (.depth false p)
+  | .basePop p => .returning (.pop p)
+  | .egress (.probe p) => .returning (.depth true p)
+  | .egress p => .backend p
+
+private structure ToomFixedProductRow (k : Nat) where
+  phase : ToomAmbientRootPhase k
+  layout : ToomRoleLayout k
+  instruction : FlatResumeLane k → Option (Bool × ContinuationBitMove) := fun _ => none
+
+private def toomFixedProductGate {k : Nat} (hk : 0<k) (a : ToomRoleLayout k) :
+    FlatFirstChildGate → ToomFixedProductRow k
+  | .rightReady => ⟨.childGate .childrenChoose,a,fun _ => none⟩
+  | .childrenChoose =>
+    ⟨.child (.choose (flatRoutedChildCount (flatOperandFirstPoint hk)) a),a,fun _ => none⟩
+  | .roleChoose => ⟨.childGate .callSite,a,fun _ => none⟩
+  | .callSite => ⟨.childGate .frame,toomChildRoleLayout a (flatOperandFirstPoint hk),fun _ => none⟩
+  | .saved => ⟨.childGate .packet,a,fun _ => none⟩
+  | .packet => ⟨.childGate .request,a,fun _ => none⟩
+  | .frame => ⟨.childGate .frame,a,fun _ => none⟩
+  | .request => ⟨.childGate .request,a,fun _ => none⟩
+
+private def toomFixedProductBackend {k : Nat} (a : ToomRoleLayout k) (read : FlatResumeLane k → Bool)
+    (p : ToomAmbientBackendControl k) : ToomFixedProductRow k :=
+  let g := toomFixedBackendRow a read p
+  ⟨.egress g.next,a,toomFixedBackendInstruction g read⟩
+
+private def toomFixedProductRow {k : Nat} (hk : 0<k) (H : 1<k) (a : ToomRoleLayout k)
+    (read : FlatResumeLane k → Bool) : ToomFixedProductControl k hk → ToomFixedProductRow k
+  | .front p =>
+    let origin := toomFixedFrontOrigin hk p
+    match toomFrontHeadPlan hk a (fun j v => read (.inl (j,v))) origin with
+    | some g => ⟨g.phase,a,toomFixedFrontInstruction g read⟩
+    | none => ⟨origin,a,fun _ => none⟩
+  | .operands p =>
+    let g := toomFixedOperandRow H a (fun j v => read (.inl (j,v))) p
+    ⟨toomFixedOperandOrigin a g.next,a,toomFixedOperandInstruction g read⟩
+  | .schedule p =>
+    let g := flatResumePlan read p
+    ⟨.child g.next,(fixed_pop_origin frameResumeLayout) g.next,flatResumePortInstruction g read⟩
+  | .base p =>
+    let g := toomFixedBaseRow a read p
+    ⟨toomFixedBaseOrigin g.next,a,toomFixedBaseInstruction g read⟩
+  | .backend p => toomFixedProductBackend a read p
+  | .readback _ => toomFixedProductBackend a read (.entered .interpolate)
+  | .returning p =>
+    let g := toomFixedReturnRow a read p
+    ⟨toomFixedReturnControlOrigin g.next,g.layout,g.instruction⟩
+  | .gate p => toomFixedProductGate hk a p
+
+structure ToomFixedProductState (k n : Nat) (hk : 0<k) where
+  control : ToomFixedProductControl k hk
+  layout : ToomRoleLayout k
+  tapes : Fin n → Turing.Tape Bool
+
+/-- Select exactly one existing head plan and apply one standard
+simultaneous row. A phase change merely retags its result, without
+a second tape application, admission delay or bank reconstruction. -/
+def toomFixedProductTick {k n : Nat} {Lane : Type} (hk : 0<k) (H : 1<k) (b : ToomAmbientWires k Lane)
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (s : ToomFixedProductState k n hk) :
+    ToomFixedProductState k n hk × List Bool :=
+  let read := fun j => (s.tapes (number.symm (toomFixedScheduleWire b j))).head
+  let g := toomFixedProductRow hk H s.layout read s.control
+  (⟨toomFixedProductOf hk g.phase,g.layout,toomFixedApplyRow number s.tapes
+    (fun j => (toomFixedScheduleRole b j).bind g.instruction)⟩,[])
+
+private def toomFixedProductEncode {k n : Nat} {Lane : Type} (hk : 0<k) (b : ToomAmbientWires k Lane)
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (park : Lane → BaseBitPair)
+    (p : ToomAmbientRootPhase k) (a : ToomRoleLayout k) (r : FlatResumeRails k) :
+    ToomFixedProductState k n hk :=
+  ⟨toomFixedProductOf hk p,a,(toomFixedScheduleEncode b number park (.readback a .interpolate) r).tapes⟩
+
+/-- Comparison of the full original board with its standard tape
+representation. It is not called by the product transition. -/
+def toomFixedProductAmbient {k n : Nat} {Lane : Type} (hk : 0<k) (b : ToomAmbientWires k Lane)
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (s : ToomAmbientRootState k Lane) :
+    ToomFixedProductState k n hk :=
+  toomFixedProductEncode hk b number s.bank s.phase s.layout ⟨fun i => s.bank (b.wire i),s.stack,s.depth⟩
+
+private theorem toomFixedProductStandardRow {k n : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    (b : ToomAmbientWires k Lane) (number : Fin n ≃ ToomFixedScheduleAddr k Lane)
+    (park : Lane → BaseBitPair) (p : ToomAmbientRootPhase k) (a : ToomRoleLayout k) (r : FlatResumeRails k) :
+    let g := toomFixedProductRow hk H a (flatResumeRead r) (toomFixedProductOf hk p)
+    toomFixedProductTick hk H b number (toomFixedProductEncode hk b number park p a r)=
+      (toomFixedProductEncode hk b number park g.phase g.layout (toomReturnPhysicalRails r g.instruction),[]) := by
+  intro g
+  have Read : (fun j => ((toomFixedProductEncode hk b number park p a r).tapes
+      (number.symm (toomFixedScheduleWire b j))).head)=flatResumeRead r :=
+    toomFixedScheduleReadEncode b number park (.readback a .interpolate) r
+  unfold toomFixedProductTick
+  rw [Read]
+  change ((⟨toomFixedProductOf hk g.phase,g.layout,_⟩ : ToomFixedProductState k n hk),[]) =
+    ((⟨toomFixedProductOf hk g.phase,g.layout,_⟩ : ToomFixedProductState k n hk),[])
+  congr 2
+  exact toomFixedMappedRow_eq b number park (.readback a .interpolate) r g.instruction
+
+
+private theorem toomFixedProductMountedRead {k : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (park : Lane → BaseBitPair) (p : ToomAmbientRootPhase k) (a : ToomRoleLayout k) (r : FlatResumeRails k) :
+    toomAmbientRootRead b (toomFixedBackendMounted b park p a r)=⟨p,a,r.ordinary,r.frame,r.depth⟩ := by
+  unfold toomAmbientRootRead toomFixedBackendMounted
+  congr 1
+  funext j
+  change (match b.role (b.wire j) with | some i => r.ordinary i | none => park (b.wire j))=_
+  rw [b.selected]
+
+private def toomFixedProductRowCorrect {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    (b : ToomAmbientWires k Lane) (park : Lane → BaseBitPair) (p : ToomAmbientRootPhase k)
+    (a : ToomRoleLayout k) (r : FlatResumeRails k) (g : ToomFixedProductRow k) : Prop :=
+  toomFullAmbientTick hk H b (toomFixedBackendMounted b park p a r)=
+    (toomFixedBackendMounted b park g.phase g.layout (toomReturnPhysicalRails r g.instruction),[])
+
+private theorem toomFixedProductLiftLocal {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    (b : ToomAmbientWires k Lane) (park : Lane → BaseBitPair) (p : ToomAmbientRootPhase k)
+    (a : ToomRoleLayout k) (r : FlatResumeRails k) (g : ToomFixedProductRow k)
+    (E : (fixed_operand_origin FactorizationAlgebra.MountedToomAmbientRootEntry toomFullAmbientLocalTick)
+      hk H ⟨p,a,r.ordinary,r.frame,r.depth⟩=
+        let t := toomReturnPhysicalRails r g.instruction
+        (⟨g.phase,g.layout,t.ordinary,t.frame,t.depth⟩,[])) :
+    toomFixedProductRowCorrect hk H b park p a r g := by
+  unfold toomFixedProductRowCorrect toomFullAmbientTick
+  operand_simp [priv FactorizationAlgebra.MountedToomAmbientRootEntry toomAmbientContinue,
+    toomFixedProductMountedRead,E]
+  operand_simp [priv FactorizationAlgebra.MountedToomAmbientRootEntry toomAmbientRootWrite,toomFixedBackendMounted]
+  congr 2
+  funext j
+  cases J : b.role j <;> rfl
+
+private theorem toomFixedProductFrontOriginal {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    (b : ToomAmbientWires k Lane) (park : Lane → BaseBitPair) (p : ToomAmbientRootPhase k)
+    (a : ToomRoleLayout k) (r : FlatResumeRails k) (V : toomFixedFrontActive p=true) :
+    toomFixedProductRowCorrect hk H b park p a r
+      (toomFixedProductRow hk H a (flatResumeRead r) (.front (toomFixedFrontOf p))) := by
+  obtain ⟨g,G⟩ := toomFixedFrontPlanActive hk a (fun j v => (r.ordinary j v).current) p V
+  have P : toomFrontHeadPlan hk a (fun j v => flatResumeRead r (.inl (j,v)))
+      (toomFixedFrontOrigin hk (toomFixedFrontOf p))=some g := by
+    rw [toomFixedFrontActiveOrigin hk p V]
+    exact G
+  have S := (fixed_operand_origin FactorizationAlgebra.MountedReciprocalBatchToomTrial frontHeadPlanStage)
+    hk a (fun j v => (r.ordinary j v).current) p g G
+  have E := toomFixedFrontLocalPlan hk ⟨p,a,r.ordinary,r.frame,r.depth⟩ g G
+  simp only [toomFixedProductRow,P]
+  apply toomFixedProductLiftLocal
+  operand_simp [priv FactorizationAlgebra.MountedToomAmbientRootEntry toomFullAmbientLocalTick]
+  change (match toomAmbientStage p with | .front => _ | .bilateral => _ | .returning => _)=_
+  rw [S,E]
+  rfl
+
+private theorem toomFixedProductOperandsOriginal {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    (b : ToomAmbientWires k Lane) (park : Lane → BaseBitPair) (p : ToomAmbientRootPhase k)
+    (a : ToomRoleLayout k) (r : FlatResumeRails k) (V : toomFixedOperandActive p=true) :
+    toomFixedProductRowCorrect hk H b park p a r
+      (toomFixedProductRow hk H a (flatResumeRead r) (.operands (toomFixedOperandOf hk p))) :=
+  toomFixedProductLiftLocal hk H b park p a r _ (toomFixedOperandLocalRow hk H ⟨p,a,r.ordinary,r.frame,r.depth⟩ V)
+
+private theorem toomFixedProductScheduleOriginal {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    (b : ToomAmbientWires k Lane) (park : Lane → BaseBitPair) (p : FlatResumeControl k)
+    (a : ToomRoleLayout k) (r : FlatResumeRails k) (V : toomAmbientChildScheduleActive p=true) :
+    toomFixedProductRowCorrect hk H b park (.child p) a r
+      (toomFixedProductRow hk H a (flatResumeRead r) (.schedule p)) := by
+  let s := toomFixedBackendMounted b park (.child p) a r
+  let g := flatResumePlan (flatResumeRead r) p
+  let j : ToomAmbientFrameHeadPlan k := ⟨.child g.next,(fixed_pop_origin frameResumeLayout) g.next,g⟩
+  change toomFullAmbientTick hk H b ⟨.child p,a,s.bank,r.frame,r.depth⟩=
+    (toomFixedBackendMounted b park j.phase j.layout
+      (toomReturnPhysicalRails r (flatResumePortInstruction g (flatResumeRead r))),[])
+  rw [← toomAmbientChildScheduleHeadTick_eq hk H b a s.bank r.frame r.depth p V,toomReturnPhysicalResumeRails]
+  change toomAmbientChildScheduleHeadTick b s p=(toomFixedBackendMounted b park j.phase j.layout (flatResumeApply r g),[])
+  unfold toomAmbientChildScheduleHeadTick
+  rw [toomFixedReturnFrameRails]
+  exact congrArg (fun u => (u,[])) (toomFixedReturnFrameInstall b park (.child p) a r j)
+
+private theorem toomFixedProductBaseOriginal {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    (b : ToomAmbientWires k Lane) (park : Lane → BaseBitPair) (p : ToomFixedBaseControl)
+    (a : ToomRoleLayout k) (r : FlatResumeRails k) (V : p≠.probe) :
+    toomFixedProductRowCorrect hk H b park (toomFixedBaseOrigin p) a r
+      (toomFixedProductRow hk H a (flatResumeRead r) (.base p)) :=
+  toomFixedBaseOriginalRails hk H b park a r p V
+
+private theorem toomFixedProductBackendOriginal {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    (b : ToomAmbientWires k Lane) (park : Lane → BaseBitPair) (p : ToomAmbientBackendControl k)
+    (a : ToomRoleLayout k) (r : FlatResumeRails k) (V : ∀ q, p≠.probe q) :
+    toomFixedProductRowCorrect hk H b park (.egress p) a r
+      (toomFixedProductBackend a (flatResumeRead r) p) := by
+  obtain ⟨g,G⟩ := toomFixedBackendPlanSome a (fun i v => (r.ordinary i v).current) p V
+  unfold toomFixedProductRowCorrect toomFixedProductBackend
+  rw [toomFixedBackendRowArithmetic a r p g G]
+  exact toomFixedBackendArithmeticOriginal hk H b park a r p g G
+
+private theorem toomFixedProductCompletedChildren {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    (b : ToomAmbientWires k Lane) (park : Lane → BaseBitPair) (l a : ToomRoleLayout k)
+    (r : FlatResumeRails k) :
+    toomFixedProductRowCorrect hk H b park (.child (.readback l .interpolate)) a r
+      (toomFixedProductRow hk H a (flatResumeRead r) (.readback l)) :=
+  toomFixedProductBackendOriginal hk H b park (.entered .interpolate) a r (by intro q E; cases E)
+
+private theorem toomFixedProductReturnOriginal {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    (b : ToomAmbientWires k Lane) (park : Lane → BaseBitPair) (p : ToomFixedReturnControl k)
+    (a : ToomRoleLayout k) (r : FlatResumeRails k) (V : toomFixedReturnIsActive p=true) :
+    toomFixedProductRowCorrect hk H b park (toomFixedReturnControlOrigin p) a r
+      (toomFixedProductRow hk H a (flatResumeRead r) (.returning p)) :=
+  toomFixedReturnOriginalRails hk H b park a r p V
+
+private theorem toomFixedProductGateOriginal {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    (b : ToomAmbientWires k Lane) (park : Lane → BaseBitPair) (p : FlatFirstChildGate)
+    (a : ToomRoleLayout k) (r : FlatResumeRails k) :
+    toomFixedProductRowCorrect hk H b park (.childGate p) a r (toomFixedProductGate hk a p) := by
+  apply toomFixedProductLiftLocal
+  cases p <;> rfl
+
+set_option maxHeartbeats 1300000 in
+private theorem toomFixedProductOriginalRow {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    (b : ToomAmbientWires k Lane) (park : Lane → BaseBitPair) (p : ToomAmbientRootPhase k)
+    (a : ToomRoleLayout k) (r : FlatResumeRails k) :
+    toomFixedProductRowCorrect hk H b park p a r
+      (toomFixedProductRow hk H a (flatResumeRead r) (toomFixedProductOf hk p)) := by
+  have Front q (R : toomFixedFrontActive q=true) := toomFixedProductFrontOriginal hk H b park q a r R
+  have Operands q (R : toomFixedOperandActive q=true) := toomFixedProductOperandsOriginal hk H b park q a r R
+  have Schedule q (R : toomAmbientChildScheduleActive q=true) := toomFixedProductScheduleOriginal hk H b park q a r R
+  have Base q (R : q≠.probe) := toomFixedProductBaseOriginal hk H b park q a r R
+  have Return q (R : toomFixedReturnIsActive q=true) := toomFixedProductReturnOriginal hk H b park q a r R
+  cases p <;> try exact Front _ rfl
+  all_goals try exact Operands _ rfl
+  case base => exact Base .enter (by intro E; cases E)
+  case baseRun q => exact Base (.run q) (by intro E; cases E)
+  case baseDepth q => exact Return (.depth false q) rfl
+  case basePop q => exact Return (.pop q) rfl
+  case childGate q =>
+    cases q <;> first | exact Operands _ rfl | exact toomFixedProductGateOriginal hk H b park _ a r
+  case child q =>
+    cases q with
+    | readTag p => exact Return (.resume (.readTag p)) rfl
+    | attach i l => exact Return (.resume (.attach i l)) rfl
+    | choose c l => exact Schedule (.choose c l) rfl
+    | gates t p l => exact Schedule (.gates t p l) rfl
+    | saving t l p => exact Schedule (.saving t l p) rfl
+    | cutoff l p => cases p <;> first | exact Front _ rfl | exact Schedule _ rfl
+    | readback l p => cases p <;> first
+      | exact Schedule _ rfl
+      | exact toomFixedProductCompletedChildren hk H b park l a r
+  case egress q =>
+    cases q <;> first
+      | exact Return (.depth true _) rfl
+      | exact toomFixedProductBackendOriginal hk H b park _ a r (by intro _ E; cases E)
+
+
+private theorem toomFixedProductMountedSelf {k : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (s : ToomAmbientRootState k Lane) :
+    toomFixedBackendMounted b s.bank s.phase s.layout ⟨fun i => s.bank (b.wire i),s.stack,s.depth⟩=s := by
+  rcases s with ⟨p,a,bank,z,d⟩
+  unfold toomFixedBackendMounted
+  congr 1
+  funext j
+  change (match b.role j with | some i => bank (b.wire i) | none => bank j)=bank j
+  cases E : b.role j with
+  | none => rfl
+  | some i => exact congrArg bank (b.exactRole E).symm
+
+/-- The selected finite row acts on the original common ambient
+step for every phase, including terminal readback, occupied cutoff
+and saved-frame continuation. No path is given a free handoff tick. -/
+theorem toomFixedProductStep_eq {k n : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    (b : ToomAmbientWires k Lane) (number : Fin n ≃ ToomFixedScheduleAddr k Lane)
+    (s : ToomAmbientRootState k Lane) :
+    let t := toomFullAmbientTick hk H b s
+    toomFixedProductTick hk H b number (toomFixedProductAmbient hk b number s)=
+      (toomFixedProductAmbient hk b number t.1,t.2) := by
+  intro t
+  let r : FlatResumeRails k := ⟨fun i => s.bank (b.wire i),s.stack,s.depth⟩
+  let g := toomFixedProductRow hk H s.layout (flatResumeRead r) (toomFixedProductOf hk s.phase)
+  let r' := toomReturnPhysicalRails r g.instruction
+  let out := toomFixedBackendMounted b s.bank g.phase g.layout r'
+  have O : t=(out,[]) := by
+    have E := toomFixedProductOriginalRow hk H b s.bank s.phase s.layout r
+    change toomFullAmbientTick hk H b (toomFixedBackendMounted b s.bank s.phase s.layout r)=(out,[]) at E
+    rw [toomFixedProductMountedSelf] at E
+    exact E
+  change toomFixedProductTick hk H b number (toomFixedProductEncode hk b number s.bank s.phase s.layout r)=_
+  rw [O,toomFixedProductStandardRow]
+  have B : (fun i => out.bank (b.wire i))=r'.ordinary := by
+    funext j
+    change (match b.role (b.wire j) with | some i => r'.ordinary i | none => s.bank (b.wire j))=_
+    rw [b.selected]
+  change (toomFixedProductEncode hk b number s.bank g.phase g.layout r',[])=
+    (toomFixedProductEncode hk b number out.bank g.phase g.layout
+      ⟨fun i => out.bank (b.wire i),r'.frame,r'.depth⟩,[])
+  rw [B]
+  have E := toomFixedFrontParkedCongr b number s.bank out.bank .first g.layout r' (by
+    intro j J
+    change _=(match b.role j with | some i => r'.ordinary i | none => s.bank j)
+    rw [J])
+  exact congrArg (fun u : ToomFixedFrontState k n =>
+    ((⟨toomFixedProductOf hk g.phase,g.layout,u.tapes⟩ : ToomFixedProductState k n hk),([] : List Bool))) E
+
+/-- One induction transports any original run, including arbitrary
+recursive activations and their real charged stack steps. This is
+the common product, not the surrounding reciprocal batch. -/
+theorem toomFixedProductExecute_eq {k n : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    (b : ToomAmbientWires k Lane) (number : Fin n ≃ ToomFixedScheduleAddr k Lane)
+    (m : Nat) (s : ToomAmbientRootState k Lane) :
+    let t := execute (toomFullAmbientTick hk H b) m s
+    execute (toomFixedProductTick hk H b number) m (toomFixedProductAmbient hk b number s)=
+      (toomFixedProductAmbient hk b number t.1,t.2) := by
+  induction m generalizing s with
+  | zero => rfl
+  | succ m ih => simp only [execute.eq_2,toomFixedProductStep_eq,ih]
+
+theorem toomFixedProductCharged {k n : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    (b : ToomAmbientWires k Lane) (number : Fin n ≃ ToomFixedScheduleAddr k Lane)
+    {s t : ToomAmbientRootState k Lane} {bits : List Bool} {cap : Nat}
+    (Run : ChargedSegment (toomFullAmbientTick hk H b) s t bits cap) :
+    ChargedSegment (toomFixedProductTick hk H b number)
+      (toomFixedProductAmbient hk b number s) (toomFixedProductAmbient hk b number t) bits cap := by
+  obtain ⟨m,M,E⟩ := Run
+  refine ⟨m,M,?_⟩
+  rw [toomFixedProductExecute_eq,E]
+
+
+private def toomFixedProductDone {k : Nat} {hk : 0<k} : ToomFixedProductControl k hk → Bool
+  | .returning (.depth _ (.retained none)) => true
+  | _ => false
+
+private def toomAmbientProductDone {k : Nat} : ToomAmbientRootPhase k → Bool
+  | .baseDepth (.retained none) | .egress (.probe (.retained none)) => true
+  | _ => false
+
+private theorem toomFixedProductDone_eq {k : Nat} (hk : 0<k) (p : ToomAmbientRootPhase k) :
+    toomFixedProductDone (toomFixedProductOf hk p)=toomAmbientProductDone p := by
+  cases p <;> try rfl
+  case childGate p => cases p <;> rfl
+  case child p =>
+    cases p <;> try rfl
+    case cutoff l q => cases q <;> rfl
+    case readback l q => cases q <;> rfl
+  case baseDepth p =>
+    cases p <;> try rfl
+    case retained p => cases p <;> rfl
+  case egress p =>
+    cases p <;> try rfl
+    case probe p =>
+      cases p <;> try rfl
+      case retained p => cases p <;> rfl
+
+private theorem toomAmbientProductDone_output {k : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (a : ToomRoleLayout k) (s : ToomAmbientRootState k Lane) :
+    toomFullAmbientRootOutput b a s=
+      if toomAmbientProductDone s.phase then some (s.bank (b.wire (a (.inl 2)))) else none := by
+  rcases s with ⟨p,l,r,z,d⟩
+  cases p <;> try rfl
+  case baseDepth p =>
+    cases p <;> try rfl
+    case retained p => cases p <;> rfl
+  case egress p =>
+    cases p <;> try rfl
+    case probe p =>
+      cases p <;> try rfl
+      case retained p => cases p <;> rfl
+
+/-- At the original blank-depth root exit the result is still the
+literal pair of numbered occupied/data tapes, not a readback copy. -/
+def toomFixedProductOutput {k n : Nat} {Lane : Type} {hk : 0<k} (b : ToomAmbientWires k Lane)
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (a : ToomRoleLayout k) (s : ToomFixedProductState k n hk) :
+    Option (Bool → Turing.Tape Bool) :=
+  if toomFixedProductDone s.control then
+    some (fun v => s.tapes (number.symm (.inl (b.wire (a (.inl 2)),v))))
+  else none
+
+theorem toomFixedProductOutput_eq {k n : Nat} {Lane : Type} (hk : 0<k)
+    (b : ToomAmbientWires k Lane) (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (a : ToomRoleLayout k)
+    (s : ToomAmbientRootState k Lane) :
+    toomFixedProductOutput b number a (toomFixedProductAmbient hk b number s)=
+      (toomFullAmbientRootOutput b a s).map (fun q v => toomStandardBitTape (q v)) := by
+  have P (v : Bool) :
+      (toomFixedProductAmbient hk b number s).tapes (number.symm (.inl (b.wire (a (.inl 2)),v)))=
+        toomStandardBitTape (s.bank (b.wire (a (.inl 2))) v) := by
+    change toomStandardBitTape (toomFixedScheduleLane b
+      ⟨fun i => s.bank (b.wire i),s.stack,s.depth⟩ s.bank (number (number.symm _)))=_
+    simp only [Equiv.apply_symm_apply,toomFixedScheduleLane,toomFixedScheduleRole,b.selected,Option.map_some]
+    rfl
+  unfold toomFixedProductOutput
+  change (if toomFixedProductDone (toomFixedProductOf hk s.phase) then some _ else none)=_
+  rw [toomFixedProductDone_eq,toomAmbientProductDone_output]
+  split <;> simp only [Option.map_none,Option.map_some,funext P]
+
+
+private abbrev ToomFixedProductCode (k : Nat) (hk : 0<k) :=
+  ToomFixedFrontControl k ⊕ ToomFixedOperandControl k hk ⊕ FlatResumeControl k ⊕ ToomFixedBaseControl ⊕
+    ToomAmbientBackendControl k ⊕ ToomFixedReturnControl k ⊕ ToomRoleLayout k ⊕ FlatFirstChildGate
+
+private def toomFixedProductCode {k : Nat} {hk : 0<k} : ToomFixedProductControl k hk → ToomFixedProductCode k hk
+  | .front p => .inl p
+  | .operands p => .inr (.inl p)
+  | .schedule p => .inr (.inr (.inl p))
+  | .base p => .inr (.inr (.inr (.inl p)))
+  | .backend p => .inr (.inr (.inr (.inr (.inl p))))
+  | .returning p => .inr (.inr (.inr (.inr (.inr (.inl p)))))
+  | .readback a => .inr (.inr (.inr (.inr (.inr (.inr (.inl a))))))
+  | .gate p => .inr (.inr (.inr (.inr (.inr (.inr (.inr p))))))
+
+private def toomFixedProductDecode {k : Nat} {hk : 0<k} : ToomFixedProductCode k hk → ToomFixedProductControl k hk
+  | .inl p => .front p
+  | .inr (.inl p) => .operands p
+  | .inr (.inr (.inl p)) => .schedule p
+  | .inr (.inr (.inr (.inl p))) => .base p
+  | .inr (.inr (.inr (.inr (.inl p)))) => .backend p
+  | .inr (.inr (.inr (.inr (.inr (.inl p))))) => .returning p
+  | .inr (.inr (.inr (.inr (.inr (.inr (.inl a)))))) => .readback a
+  | .inr (.inr (.inr (.inr (.inr (.inr (.inr p)))))) => .gate p
+
+set_option linter.style.haveILetI false in
+/-- Fixed arity and fixed numbered ports give a finite control/read
+domain for the unified product. It contains no bounds on tape
+contents, recursive depth, or positions of any head. -/
+theorem toomFixedProductReadFinite {k : Nat} (hk : 0<k) (n : Nat) :
+    Finite (ToomFixedProductControl k hk × ToomRoleLayout k × (Fin n → Bool)) := by
+  let a := Equiv.refl (ToomGlobalRole k)
+  let zero := fun _ : Fin 0 => false
+  letI : Finite (ToomFixedFrontControl k) :=
+    @Finite.of_injective _ _ (toomFixedFrontReadFinite k 0) (fun p => (p,a,zero)) (fun _ _ E => congrArg Prod.fst E)
+  letI : Finite (ToomFixedOperandControl k hk) := @Finite.of_injective _ _ (toomFixedOperandReadFinite (n:=0) hk)
+    (fun p => (p,a,zero)) (fun _ _ E => congrArg Prod.fst E)
+  letI : Finite (FlatResumeControl k) := flatResumeControlFinite k
+  letI : Finite ToomFixedBaseControl :=
+    @Finite.of_injective _ _ (toomFixedBaseReadFinite k 0) (fun p => (p,a,zero)) (fun _ _ E => congrArg Prod.fst E)
+  letI : Finite (ToomAmbientBackendControl k) := toomFixedBackendFinite k
+  letI : Finite (ToomFixedReturnControl k) :=
+    @Finite.of_injective _ _ (toomFixedReturnReadFinite k 0) (fun p => (p,a,zero)) (fun _ _ E => congrArg Prod.fst E)
+  letI : Finite FlatFirstChildGate := Finite.of_injective
+    (fun p => FlatResumeControl.gates ⟨compactToomRoleLayout a,flatOperandFirstPoint hk⟩ p a)
+    (fun _ _ E => (FlatResumeControl.gates.inj E).2.1)
+  have L : Function.LeftInverse (toomFixedProductDecode (hk:=hk)) toomFixedProductCode := by
+    intro p
+    cases p <;> rfl
+  have : Finite (ToomFixedProductControl k hk) := Finite.of_injective toomFixedProductCode L.injective
+  infer_instance
+
+
+/-- The zipper view and the standard tape have exactly the same
+word contents and head. Their only representational difference is
+a trailing run of blank bits, quotiented by the standard tape. -/
+theorem toomStandardWordTape_eq {t : BaseBitPair} {w : WordHead} (V : WordBitView t w) (v : Bool) :
+    toomStandardBitTape (t v)=toomStandardBitTape (wordBitMount w v) := by
+  have Expand (l : List Bool) (Z : bitZeroTail l) : l=List.replicate l.length false := by
+    induction l with
+    | nil => rfl
+    | cons h t ih =>
+      have A : h=false := Z h (by simp)
+      have B : bitZeroTail t := fun b E => Z b (List.mem_cons_of_mem _ E)
+      rw [List.length_cons,List.replicate_succ,A,← ih B]
+  have Blank (target xs : List Bool) (P : ∃ tail, target=xs++tail ∧ bitZeroTail tail) :
+      Turing.ListBlank.mk target=Turing.ListBlank.mk xs := by
+    obtain ⟨tail,E,Z⟩ := P
+    exact Quotient.sound (Or.inr ⟨tail.length,E.trans (congrArg (xs++·) (Expand tail Z))⟩ : Turing.BlankRel _ _)
+  change (⟨(t v).current,Turing.ListBlank.mk (t v).left,Turing.ListBlank.mk (t v).right⟩ :
+    Turing.Tape Bool)=⟨wordBitRead w.rest v,Turing.ListBlank.mk (w.past.map (fun b => wordBitCode b v)),
+      Turing.ListBlank.mk (w.rest.tail.map (fun b => wordBitCode b v))⟩
+  rw [V.current v,Blank _ _ (V.left v),Blank _ _ (V.right v)]
 
 end PrimeFieldTapeLedger.ReducedAddTape

@@ -114,7 +114,7 @@ variable [Fintype K] [DecidableEq K]
 variable (R : FibreRead o K) (hcard : cardK = Fintype.card K)
 
 include hcard in
-private theorem zeroBit_eval (x : A) :
+theorem zeroBit_eval (x : A) :
     R.eval (zeroBit o cardK x) = if R.eval x = 0 then 1 else 0 := by
   rw [zeroBit,R.sub,R.one,power_eval,hcard]
   by_cases h : R.eval x = 0
@@ -275,7 +275,7 @@ noncomputable def model {F : K[X]} (hf : denseCertificatePolynomial f = F)
    fun a b => by simp only [ops,freeze_eq,M.mul_spec,map_mul]⟩
 
 omit [Fintype K] in
-private theorem model_scalar {F : K[X]} (hf : denseCertificatePolynomial f = F)
+theorem model_scalar {F : K[X]} (hf : denseCertificatePolynomial f = F)
     (hm : F.Monic) (hd : 1 < F.natDegree) (t : K) (ht : F.IsRoot t) (c : K) :
     (model f hf hm hd t ht).eval (scalarWord F.natDegree c) = c := by
   change markSpecialization F t ht (AdjoinRoot.mk F
@@ -284,7 +284,7 @@ private theorem model_scalar {F : K[X]} (hf : denseCertificatePolynomial f = F)
   rfl
 
 omit [Fintype K] in
-private theorem model_mark {F : K[X]} (hf : denseCertificatePolynomial f = F)
+theorem model_mark {F : K[X]} (hf : denseCertificatePolynomial f = F)
     (hm : F.Monic) (hd : 1 < F.natDegree) (t : K) (ht : F.IsRoot t) :
     (model f hf hm hd t ht).eval (markX (K := K) F.natDegree) = t := by
   change markSpecialization F t ht (AdjoinRoot.mk F

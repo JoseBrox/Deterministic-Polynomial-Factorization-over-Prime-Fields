@@ -2330,4 +2330,40 @@ theorem actual_ambient_59_by_7_fixed_standard_operands :
     have N : ∀ i, (Sum.inl j : Lane)≠wires.wire i := by intro i E; cases E
     exact (B.other _ N).trans (Caller j)
 
+
+set_option maxHeartbeats 1300000 in
+/-- The original caller-mounted arity-three width-59/7 pair now
+finishes on one unified numbered product program, including
+genuine nonleaf descent, width-31 base grandchildren, tagged
+returns, interpolation, normalization, reclaim and the final
+empty-depth probe. The observer sees the literal 66-bit result
+pair on those same tapes, without serialization or remounting. -/
+theorem actual_ambient_59_by_7_fixed_standard_product :
+    let hk : 0<3 := by decide
+    let H : 1<3 := by decide
+    ∃ (out : ToomAmbientRootState 3 Lane),
+      let fixed := toomFixedProductAmbient hk wires arityThreeStandardNumber out
+      ChargedSegment (toomFixedProductTick hk H wires arityThreeStandardNumber)
+        (toomFixedProductAmbient hk wires arityThreeStandardNumber (seed x y)) fixed []
+        (toomFullAmbientRootPhysicalBudget 3 59 7) ∧
+      toomFixedProductOutput wires arityThreeStandardNumber a fixed=
+        some (fun v => toomStandardBitTape (wordBitMount ⟨[],canonicalBits 66 19791303671862⟩ v)) ∧
+      WordBitView (out.bank (wires.wire (a (.inl 0)))) ⟨[],x⟩ ∧
+      WordBitView (out.bank (wires.wire (a (.inl 1)))) ⟨[],y⟩ ∧
+      (∀ j, WordBitView (out.bank (wires.wire (a (.inr j)))) ⟨[],[]⟩) ∧
+      ContinuationBitView (toomContinuationCodec 3) out.stack [] ∧
+      ContinuationBitView toomDepthBitCodec out.depth [] ∧
+      (∀ j, out.bank (.inl j)=(seed x y).bank (.inl j)) := by
+  intro hk H
+  obtain ⟨out,T⟩ := mountedToomFullAmbientMeteredRoot hk H (seedInput x y) (by decide)
+  have Mul : flatBaseMixedProduct x y=canonicalBits 66 19791303671862 := by decide
+  have Product : WordBitView (out.bank (wires.wire (a (.inl 2)))) ⟨[],canonicalBits 66 19791303671862⟩ :=
+    Mul ▸ T.product
+  refine ⟨out,toomFixedProductCharged hk H wires arityThreeStandardNumber T.physical,?_,
+    T.left,T.right,T.loans,T.stack,T.depth,fun j => T.other (.inl j) (fun _ E => by cases E)⟩
+  rw [toomFixedProductOutput_eq]
+  have Port : toomFullAmbientRootOutput wires a out=some (out.bank (wires.wire (a (.inl 2)))) := T.port
+  rw [Port]
+  exact congrArg some (funext (toomStandardWordTape_eq Product))
+
 end ToomAmbientRootEntryFixture

@@ -339,6 +339,9 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedDenseRed
 lake build +FactorizationAlgebra.RetainedQuotientBranchResidues
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedQuotientBranchResidues.lean
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedQuotientBranchResiduesF7.olean RetainedQuotientBranchResiduesF7.lean
+lake build +FactorizationAlgebra.RetainedQuotientBranchFrame
+lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedQuotientBranchFrame.lean
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedQuotientBranchFrameF7.olean RetainedQuotientBranchFrameF7.lean
 # Actual normalized second N4 frame: kernel solve/receiver and bounded F7 gauge probe.
 lake build +FactorizationAlgebra.RetainedDenseReducedN4Leading
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedDenseReducedN4Leading.lean
