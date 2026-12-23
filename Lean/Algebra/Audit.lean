@@ -1,3 +1,4 @@
+import RetainedPrimaryFirstOwnersF19
 import RetainedPrimaryFirstWindowF19
 import RetainedPrimaryBinomialFieldF19
 import RetainedReachedWindowNormF7
@@ -9190,3 +9191,20 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstWindowF19.denseRow
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstWindowF19.dense_exact
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstWindowF19.literal_mounted
+
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedFirstIssued.rootEquiv
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedFirstIssued.rootEquiv_label
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedFirstIssued.Sealed
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedFirstIssued.Exact
+#print axioms PrimeFieldFactorization.RiemannRoch.MountedFirstIssued.from_observed
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstOwners.owner
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstOwners.owner_product
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstOwners.ownerEquiv
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstOwners.owner_label
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstOwners.callback
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstOwners.all_promises
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstOwners.shared_observed
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstOwners.first_issued
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstOwnersF19.old_product
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstOwnersF19.callback_values
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstOwnersF19.exact_first

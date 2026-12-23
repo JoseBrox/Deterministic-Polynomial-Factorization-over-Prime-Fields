@@ -425,3 +425,4 @@ public import FactorizationAlgebra.RetainedScheduledFirstSeal
 public import FactorizationAlgebra.RetainedReachedWindowNorm
 public import FactorizationAlgebra.RetainedPrimaryBinomialField
 public import FactorizationAlgebra.RetainedPrimaryFirstWindow
+public import FactorizationAlgebra.RetainedPrimaryFirstOwners
