@@ -5,6 +5,7 @@ public import FactorizationAlgebra.RetainedPrimaryAnchoredDrive
 public import FactorizationAlgebra.RetainedElementaryNormDescent
 public import FactorizationAlgebra.RetainedSealedOrbitRead
 public import FactorizationAlgebra.RetainedPrimaryFirstOwners
+public import FactorizationAlgebra.RetainedPrimaryReachedNative
 
 /-! Inspect the actual reached owner words before mounting a norm
 frame. A proper factor stops the traversal; otherwise the same
@@ -401,6 +402,31 @@ theorem anchored_observed_not_empty (start : Fin m) (port : RetainedScalarRootPo
     obtain ⟨u,y,hRun,_⟩ := hSelect
     change postFirstBoundedSelected D hs labels (Fact.out : Nat.Prime Q) (rows j) = some (u,y) at hRun
     cases hRun.symm.trans (H.2 j)
+
+omit [Fintype KK] in
+/-- The actual observed early width/rank/homogenizer payload gives
+native factors and their exact original root predicates. No second solve
+or separately supplied split certificate is used. -/
+theorem anchored_observed_early (start : Fin m) (port : RetainedScalarRootPort KK Q)
+    (level cap : ℕ) (Wi : Fin m → SplitCoverDivisor F Q)
+    (r : SolverReply T (PrimaryAnchoredDrive.ctx A ell f tp start port))
+    (obs : AnchoredObservedOn A f tp hprod start port level cap Wi r)
+    (reader : PrimeFieldScalarReader (K := KK) p) {w g b : KK[X]}
+    (he : PrimaryReachedNative.earlyWords r.2 = some (w,g,b)) :
+    ∃ c : (ZMod p)[X], PrimaryReachedNative.readEarly p reader r.2 = some (c,poly /ₘ c) ∧
+      ProperSplit poly c (poly /ₘ c) ∧
+      ∀ x : ZMod p, (poly).eval x = 0 →
+        (c.eval x = 0 ↔ w.eval (incl x) = 0) ∧
+        ((poly /ₘ c).eval x = 0 ↔ w.eval (incl x) ≠ 0) := by
+  let _ := cI
+  let _ := cD
+  let _ := cG
+  obtain ⟨rows,H⟩ := obs
+  have H' := PrimaryReachedNative.observed_words D hs hq labels (Fact.out : Nat.Prime Q) rows
+    (Fact.out : Nat.Prime Q).one_lt word labels start (fun j => (r.1 j).1) _
+    (fun j => (r.1 j).2) level cap r.2 H he
+  exact PrimaryReachedNative.readEarly_of_words p reader poly A.original.monic A.original.splits
+    rfl r.2 he H'
 
 include hf hprod hOld in
 /-- The actual ready branch reuses exactly its captured words. If their
