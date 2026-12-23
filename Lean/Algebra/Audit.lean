@@ -1,3 +1,4 @@
+import RetainedScheduledFirstSealF7
 import RetainedScheduledFirstOwnersF7
 import FactorizationAlgebra.RetainedIssuedSignedOrbitF7
 import RetainedScheduledFirstWindowF7
@@ -9076,3 +9077,12 @@ end
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.ToomAmbientNonleafReturn
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomAmbientNonleafReturn
 #print axioms ToomAmbientRootEntryFixture.actual_ambient_59_by_7_nonleaf_parent_return
+
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFirstSeal.tame_cast
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFirstSeal.SealedFirst
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFirstSeal.ExactFirst
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFirstSeal.first_handoff
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFirstSeal.first_issued
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFirstSealF7.ctx
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFirstSealF7.actual_first_output
+#print axioms PrimeFieldFactorization.RiemannRoch.ScheduledFirstSealF7.continuation_order
