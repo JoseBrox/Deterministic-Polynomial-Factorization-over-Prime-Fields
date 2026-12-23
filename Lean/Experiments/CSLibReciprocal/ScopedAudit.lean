@@ -1,0 +1,13 @@
+import CSLibReciprocalAdapterF7
+
+#print axioms Turing.MultiTapeTM.hennieStearns_recorded_prefix
+#print axioms Turing.MultiTapeTM.hennieStearns_spec
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.row_ports
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.simulator_ports
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.simulator_finite_heads
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.step_live
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.step_ready
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.run_ready
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.recordedBit_eq
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.recorded_ready
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.actual_f7_recorded_reciprocal
