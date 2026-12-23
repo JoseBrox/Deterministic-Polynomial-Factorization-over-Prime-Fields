@@ -4047,4 +4047,151 @@ theorem mountedToomFullAmbientRoutedActivation {B : Type} {k : Nat} {Lane : Type
     by simpa only [List.nil_append] using ((toomFullAmbientFrontPhysical hk H Front).join B.fullPhysical).join A.gates,
     fun j N => (A.other j N).trans (K j N)⟩
 
+/-- Exact cap of the measured arithmetic/reclaim prefix plus the
+actual saved-caller probe, tag read, and restore. The admission from
+the terminal chooser is accounted separately. -/
+def toomFullAmbientNonleafFinishBudget {k : Nat} (a : ToomRoleLayout k) (i : Fin (toomPointCount k))
+    (p q : ToomPhysicalPorts k) (w : Nat) (xs ys : List Bool) : Nat :=
+  let ruler := (flatFreshNestedExtent xs ys).rest
+  flatPortBackendPrefixBudget k w (2*toomPointWidth w k)
+    (flatFanIngressAnchor k w) ruler.length (flatActiveReclaimCap (toomChildRoleLayout a i) q ruler)+
+    (toomBaseSixParentPhysicalBudget a i p+1)
+
+def toomFullAmbientNonleafFinishRefBudget {k : Nat} (a : ToomRoleLayout k) (i : Fin (toomPointCount k))
+    (p q : ToomPhysicalPorts k) (w : Nat) (xs ys : List Bool) : Nat :=
+  toomFullAmbientRootFinishRefBudget (toomChildRoleLayout a i) q w xs ys+
+    (toomBaseSixPopFrameRefTicks a i p+4)
+
+/-- Actual signed readback and tagged nonleaf return, beginning at
+an already-admitted archive. The corrected original output pair
+is not copied by the pop; the archived caller's original older
+suffix survives, and unbound ambient pairs do not move. -/
+structure ToomFullAmbientNonleafFinish {B : Type} {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    (b : ToomAmbientWires k Lane) (bank : B) (marks : List Unit) (a : ToomRoleLayout k)
+    (i : Fin (toomPointCount k)) (p q : ToomPhysicalPorts k) (z : ToomRoleStack k)
+    (w : Nat) (xs ys : List Bool) (entry probe out : ToomAmbientRootState k Lane)
+    (done : ToomBaseSixParentBoard k) (d : Unit → ContinuationBitTape)
+    (scan : ToomBaseSixPopFrame k) (parent : ToomBaseSixParentBoard k) : Prop where
+  probeView : ToomAmbientReturnProbe b probe done
+  returned : ToomAmbientNonleafReturn hk b bank marks a i p z q (flatBaseMixedProduct xs ys) probe out done d scan parent
+  physical : ChargedSegment (toomFullAmbientTick hk H b) entry out []
+    (toomFullAmbientNonleafFinishBudget a i p q w xs ys)
+  reference : ChargedSegment (toomFlatTick hk)
+    (flatBaseReadbackChooseRef bank (()::marks) (toomChildRoleLayout a i) q (toomRoleImage a i p z))
+    (flatBasePrefixChooseRef bank marks a (flatBasePrefixUpdate a p i) z (nextStackSite i)) []
+    (toomFullAmbientNonleafFinishRefBudget a i p q w xs ys)
+  product : WordBitView (out.bank (b.wire (flatBasePrefixSlot a i 2))) ⟨[],flatBaseMixedProduct xs ys⟩
+  sameResult : out.bank (b.wire (flatBasePrefixSlot a i 2))=probe.bank (b.wire (done.layout (.inl 2)))
+  stack : ContinuationBitView (toomContinuationCodec k) out.stack z
+  depth : ContinuationBitView toomDepthBitCodec out.depth marks
+  other : ∀ j, (∀ i, j≠b.wire i) → out.bank j=entry.bank j
+
+set_option maxHeartbeats 1300000 in
+/-- Finish any admitted nonleaf archive whose words came from the
+normal operand and child-product path. The continuation is the
+original pushed frame, even when it contains an older suffix. -/
+theorem mountedToomFullAmbientNonleafFinish {B : Type} {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    {b : ToomAmbientWires k Lane} {bank : B} {marks : List Unit} {a : ToomRoleLayout k}
+    {i : Fin (toomPointCount k)} {p q : ToomPhysicalPorts k} {z : ToomRoleStack k}
+    {w : Nat} {entry : ToomAmbientRootState k Lane} {s : ToomBaseSixParentBoard k}
+    (E : ToomAmbientReadbackEntry b entry s)
+    (Own : FlatBasePrefixOwned (toomChildRoleLayout a i) q (toomRoleImage a i p z) (()::marks) s)
+    (Args : FlatFreshReadbackArgs (toomChildRoleLayout a i) q w (flatRoutedChildSource a i p)
+      (flatRoutedChildHold bank a i p z).right.rest)
+    (Rewound : ∀ j, (p j).past=[]) :
+    let xs := flatRoutedChildSource a i p
+    let ys := (flatRoutedChildHold bank a i p z).right.rest
+    ∃ probe out done d scan parent,
+      ToomFullAmbientNonleafFinish hk H b bank marks a i p q z w xs ys entry probe out done d scan parent := by
+  intro xs ys
+  let c := toomChildRoleLayout a i
+  let ruler := (flatFreshNestedExtent xs ys).rest
+  let width := 2*toomPointWidth w k
+  obtain ⟨probe,seek,first,bit,tail,norm,done,B⟩ :=
+    mountedToomAmbientBackendPrefix (hk:=hk) (bank:=bank) E Own w width ruler
+      Args.fit Args.children Args.clean Args.zero Args.leftFit Args.rightFit Args.ruler Args.width
+  have Loan := B.backend.reclaim
+  rw [Args.product] at Loan
+  have Raw : flatActiveReturnedRaw c q (flatBaseMixedProduct xs ys)=flatMixedParentRaw xs ys := by
+    funext j
+    fin_cases j
+    · change q (c (.inl 0))=⟨[],xs⟩
+      exact Args.left
+    · change q (c (.inl 1))=⟨[],ys⟩
+      exact Args.right
+    · rfl
+  obtain ⟨out,d,scan,parent,V⟩ := mountedToomAmbientNonleafReturn B.probe Loan B.backend.stack B.backend.depth Rewound Raw
+  have Before := toomFullAmbientReturnTo hk H
+    (by simp only [B.phase,toomFullReturnFence,toomAmbientStage,ite_true]) B.physical
+  have After := toomFullAmbientReturnPhysical hk H V.chooser V.physical
+  have Num : (bit::tail).length=flatFanIngressAnchor k w := B.backend.sweep.widthEq
+  have WireOut (j : ToomGlobalRole k) : out.bank (b.wire j)=parent.bank j :=
+    congrArg (fun u : ToomBaseSixParentBoard k => u.bank j) V.chooser.board
+  have WireProbe (j : ToomGlobalRole k) : probe.bank (b.wire j)=done.bank j :=
+    congrArg (fun u : ToomBaseSixParentBoard k => u.bank j) B.board
+  refine ⟨probe,out,done,d,scan,parent,B.probe,V,?_,?_,?_,?_,?_,?_,
+    fun j N => (V.other j N).trans (B.other j N)⟩
+  · have Run := Before.join After
+    rw [Num] at Run
+    simpa only [List.nil_append,toomFullAmbientNonleafFinishBudget,c,ruler,width] using Run
+  · have Ref := B.backend.reference
+    rw [Args.product,Num] at Ref
+    simpa only [List.nil_append,toomFullAmbientNonleafFinishRefBudget,toomFullAmbientRootFinishRefBudget,c,ruler,width,flatFanIngressAnchor] using
+      Ref.join V.reference
+  · rw [WireOut]
+    have K := V.pop.rawWords 2
+    rw [Raw] at K
+    exact K
+  · rw [WireOut,WireProbe]
+    exact V.pop.rawSame 2
+  · rw [show out.stack=parent.stack from congrArg ToomBaseSixParentBoard.stack V.chooser.board]
+    exact V.owned.stack
+  · rw [show out.depth=parent.depth from congrArg ToomBaseSixParentBoard.depth V.chooser.board]
+    exact V.owned.depth
+
+set_option maxHeartbeats 1300000 in
+/-- From a true completed indexed child schedule, admit its actual
+archive and finish the node on the very same common controller.
+Both ledgers carry the existing child charges, readback admission,
+arithmetic/reclaim, and real tagged parent reattachment. -/
+theorem ToomFullAmbientActivation.finishNonleaf
+    {B : Type} {k : Nat} {Lane : Type} {hk : 0<k} {H : 1<k}
+    {b : ToomAmbientWires k Lane} {bank : B} {marks : List Unit} {a : ToomRoleLayout k}
+    {i : Fin (toomPointCount k)} {p q : ToomPhysicalPorts k} {z : ToomRoleStack k}
+    {w : Nat} {ready atZero terminal : ToomAmbientRootState k Lane}
+    {initial final : ToomBaseSixParentBoard k} {physical refTicks : Nat}
+    (Lay : ready.layout=toomChildRoleLayout a i) (Rewound : ∀ j, (p j).past=[]) :
+    let h := flatRoutedChildHold bank a i p z
+    let xs := flatRoutedChildSource a i p
+    let ys := h.right.rest
+    (A : ToomFullAmbientActivation hk H b h (()::marks) xs ys w ready atZero initial) →
+    (F : ToomFullAmbientSuffix hk H b bank (()::marks) ready.layout h.stack
+      (toomAmbientChildPortsFor ready.layout h xs ys w) q 0 (toomPointCount k)
+      (toomAmbientShallowCap k w xs.length ys.length) (by simp)
+      atZero terminal final physical refTicks) →
+    ∃ entry probe out done d scan parent,
+      ToomAmbientReadbackEntry b entry final ∧
+      ToomFullAmbientNonleafFinish hk H b bank marks a i p q z w xs ys entry probe out done d scan parent ∧
+      ChargedSegment (toomFullAmbientTick hk H b) atZero out []
+        (physical+3+toomFullAmbientNonleafFinishBudget a i p q w xs ys) ∧
+      ChargedSegment (toomFlatTick hk)
+        (flatBasePrefixChooseRef bank (()::marks) ready.layout (toomAmbientChildPortsFor ready.layout h xs ys w)
+          h.stack (flatBasePrefixCount k 0 (Nat.zero_le _)))
+        (flatBasePrefixChooseRef bank marks a (flatBasePrefixUpdate a p i) z (nextStackSite i)) []
+        (refTicks+3+toomFullAmbientNonleafFinishRefBudget a i p q w xs ys) ∧
+      (∀ j, (∀ i, j≠b.wire i) → out.bank j=atZero.bank j) := by
+  intro h xs ys A F
+  have Args : FlatFreshReadbackArgs ready.layout q w xs ys :=
+    flatFreshReadbackArgs hk h ready.layout q w xs ys A.fits A.fitsRight A.blank
+      (fun j N => F.stable j (fun u _ _ => N u))
+      (fun j => F.products j (Nat.zero_le _) (by simpa only [Nat.zero_add] using j.isLt))
+  obtain ⟨entry,E,_,_,FromZero,Ref,Same⟩ := F.readback (by simp)
+  have Own := F.owned
+  rw [Lay] at Own Args Ref
+  obtain ⟨probe,out,done,d,scan,parent,Z⟩ := mountedToomFullAmbientNonleafFinish hk H E Own Args Rewound
+  refine ⟨entry,probe,out,done,d,scan,parent,E,Z,?_,?_,fun j N => (Z.other j N).trans (Same j N)⟩
+  · simpa only [List.nil_append] using FromZero.join Z.physical
+  · rw [Lay]
+    simpa only [List.nil_append] using Ref.join Z.reference
+
 end PrimeFieldTapeLedger.ReducedAddTape
