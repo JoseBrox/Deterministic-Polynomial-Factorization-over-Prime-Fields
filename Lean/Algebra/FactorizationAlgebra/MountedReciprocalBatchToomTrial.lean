@@ -2567,6 +2567,336 @@ theorem toomNonleafDepthHeadTick_eq {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
   have E := congrArg nonleafDepthPhase (toomBaseReturnHeadTick_eq hk H b a bank z d p)
   cases p <;> (try cases ‹Unit›) <;> exact E
 
+/-- One actual front-end step in the same bit-action vocabulary as
+the mounted leaf and nonleaf backend. All addresses are placed roles. -/
+structure ToomFrontHeadPlan (k : Nat) where
+  phase : ToomAmbientRootPhase k
+  move : ToomGlobalRole k → ReciprocalHighHeadAction := fun _ => .stay
+
+private def frontBoolMove (go : Bool) (m : ReciprocalHighHeadAction) : ReciprocalHighHeadAction :=
+  if go then m else .stay
+
+private def frontCutoffActions {k : Nat} (a : ToomRoleLayout k) (m : Option ContinuationBitMove)
+    (j : ToomGlobalRole k) : ReciprocalHighHeadAction :=
+  match m with
+  | none => .stay
+  | some d => if j=flatCutoffSource a then .keep d else .stay
+
+private def frontLeftActions {k : Nat} (a : ToomRoleLayout k) (p : FlatRawLeftPlan k)
+    (j : ToomGlobalRole k) : ReciprocalHighHeadAction :=
+  if j=flatCutoffSource a then frontBoolMove p.advanceSource (.keep .right)
+  else if j=flatRawLimbRole a then frontBoolMove p.writeLimb (.append false)
+  else if j=flatRawExtentRole a then frontBoolMove p.writeExtent (.append false)
+  else .stay
+
+private def frontTailAction : FlatRawTailMove → ReciprocalHighHeadAction
+  | .keep => .stay
+  | .left => .keep .left
+  | .right => .keep .right
+  | .writeZero => .append false
+
+private def frontTailActions {k : Nat} (sel : Fin 4 ↪ ToomGlobalRole k) (p : FlatRawTailPlan)
+    (j : ToomGlobalRole k) : ReciprocalHighHeadAction :=
+  if j=sel 0 then frontTailAction (p.moves 0)
+  else if j=sel 1 then frontTailAction (p.moves 1)
+  else if j=sel 2 then frontTailAction (p.moves 2)
+  else if j=sel 3 then frontTailAction (p.moves 3)
+  else .stay
+
+-- Reuse the pinned arity-only burst mask rather than replicate its
+-- padding/rate arithmetic. It takes the write card and target, not a tape.
+local syntax "fan_front_original " ident : term
+macro_rules
+  | `(fan_front_original $n:ident) =>
+    let name := (Lean.Name.num `_private.FactorizationAlgebra.MountedToomFlatRawFanBits 0) ++
+      `PrimeFieldTapeLedger.ReducedAddTape ++ n.getId
+    `($(Lean.mkIdent name):ident)
+
+private def frontFanBurstActions {k : Nat} (a : ToomRoleLayout k) (p : FlatFanBitPlan k)
+    (j : ToomGlobalRole k) : ReciprocalHighHeadAction :=
+  if j=flatRawLimbRole a then frontBoolMove p.masterRight (.keep .right)
+  else match flatFanRoleDecode (a.symm j) with
+    | none => .stay
+    | some t => frontBoolMove ((fan_front_original flatFanBitWrite) p t) (.append false)
+
+private def frontFanActive {k : Nat} (a : ToomRoleLayout k) (j : ToomGlobalRole k) : Bool :=
+  if j=flatRawLimbRole a then true else (flatFanRoleDecode (a.symm j)).isSome
+
+private def frontFanCommitActions {k : Nat} (a : ToomRoleLayout k) (rd : ToomGlobalRole k → Bool → Bool)
+    (j : ToomGlobalRole k) : ReciprocalHighHeadAction :=
+  frontBoolMove (frontFanActive a j && !(rd (flatFanRole a .accumulator) false && rd j false)) (.keep .right)
+
+private def frontOperandActions {k : Nat} (sel : Fin 3 ↪ ToomGlobalRole k) (p : FlatOperandBitPlan)
+    (j : ToomGlobalRole k) : ReciprocalHighHeadAction :=
+  if j=sel 0 then correctionOffsetAction (p.moves 0)
+  else if j=sel 1 then correctionOffsetAction (p.moves 1)
+  else if j=sel 2 then correctionOffsetAction (p.moves 2)
+  else .stay
+
+/-- Raw width is carried by emitted ruler cells, not by the control.
+Fan writes use the original fixed-arity mask and the real accumulator
+anchor; operand ingress copies only the first mounted window. -/
+def toomFrontHeadPlan {k : Nat} (hk : 0<k) (a : ToomRoleLayout k)
+    (rd : ToomGlobalRole k → Bool → Bool) : ToomAmbientRootPhase k → Option (ToomFrontHeadPlan k)
+  | .enter => some {phase:=.cutoff (.scan ⟨0,by omega⟩)}
+  | .cutoff (.issued true) | .child (.cutoff _ (.issued true)) => some {phase:=.base}
+  | .cutoff (.issued false) | .child (.cutoff _ (.issued false)) => some {phase:=.left (.left ⟨0,hk⟩)}
+  | .cutoff p =>
+    let g := flatCutoffBitControl true (rd (flatCutoffSource a) false) p
+    some ⟨.cutoff g.1,frontCutoffActions a g.2⟩
+  | .left .right => some {phase:=.tail .right}
+  | .left p =>
+    let g := flatRawLeftControl (rd (flatCutoffSource a) false) p
+    some ⟨.left g.phase,frontLeftActions a g⟩
+  | .tail .fan => some {phase:=.fan}
+  | .tail p =>
+    let sel := flatRawWidthSelect a
+    let g := flatRawTailControl true p (fun i => rd (sel i) false)
+    some ⟨.tail g.phase,frontTailActions sel g⟩
+  | .fan => some {phase:=.fanRun .run .scan}
+  | .fanRun .layer _ => some {phase:=.operand .limb}
+  | .fanRun .rawReady p => some {phase:=.fanRun .layer p}
+  | .fanRun .run .ready => some {phase:=.fanRun .rawReady .ready}
+  | .fanRun .run .back =>
+    some ⟨.fanRun .probe .back,fun j => frontBoolMove (frontFanActive a j) (.keep .left)⟩
+  | .fanRun .probe _ =>
+    let p : ToomFanPhase (toomRawBurst k) := if rd (flatFanRole a .accumulator) false then .back else .ready
+    some ⟨.fanRun .run p,frontFanCommitActions a rd⟩
+  | .fanRun .run p =>
+    let g := flatFanBitControl p (rd (flatRawLimbRole a) false)
+    some ⟨.fanRun .run g.phase,frontFanBurstActions a g⟩
+  | .operand .site => some {phase:=.leftSites ⟨0,hk⟩ (.site 0) .site}
+  | .operand p =>
+    let sel := flatOperandRole a
+    let g := flatOperandBitControl p (fun i => rd (sel i) false) (rd (sel 0) true)
+    some ⟨.operand g.phase,frontOperandActions sel g⟩
+  | _ => none
+
+private def frontHeadInstall {k : Nat} (s : ToomRootEntryLocal k) (g : ToomFrontHeadPlan k) : ToomRootEntryLocal k :=
+  {s with phase:=g.phase,bank:=fun j => reciprocalHighHeadApply (g.move j) (s.bank j)}
+
+private def toomFrontHeadLocalTick {k : Nat} (hk : 0<k) (s : ToomRootEntryLocal k) : ToomRootEntryLocal k × List Bool :=
+  match toomFrontHeadPlan hk s.layout (fun i j => (s.bank i j).current) s.phase with
+  | none => toomRootEntryLocalTick hk s
+  | some g => (frontHeadInstall s g,[])
+
+private theorem frontLeftApply_eq {k : Nat} (a : ToomRoleLayout k) (bank : ToomGlobalRole k → BaseBitPair)
+    (p : FlatRawLeftPlan k) (j : ToomGlobalRole k) :
+    reciprocalHighHeadApply (frontLeftActions a p j) (bank j)=
+    (if j=flatCutoffSource a then (if p.advanceSource then wordBitKeep (bank j) .right else bank j)
+     else if j=flatRawLimbRole a then (if p.writeLimb then wordBitMove (bank j) (wordBitCode false) .right else bank j)
+     else if j=flatRawExtentRole a then (if p.writeExtent then wordBitMove (bank j) (wordBitCode false) .right else bank j)
+     else bank j) := by
+  unfold frontLeftActions
+  split
+  · cases p.advanceSource <;> rfl
+  · split
+    · cases p.writeLimb <;> rfl
+    · split
+      · cases p.writeExtent <;> rfl
+      · rfl
+
+private theorem frontFanApply_eq {k : Nat} (a : ToomRoleLayout k) (bank : ToomGlobalRole k → BaseBitPair)
+    (p : FlatFanBitPlan k) (j : ToomGlobalRole k) :
+    reciprocalHighHeadApply (frontFanBurstActions a p j) (bank j)=(fan_front_original fanBitBank) a bank p j := by
+  unfold frontFanBurstActions
+  leaf_unfold FactorizationAlgebra.MountedToomFlatRawFanBits fanBitBank
+  split
+  · leaf_unfold FactorizationAlgebra.MountedToomFlatRawFanBits fanBitAdvance
+    cases p.masterRight <;> rfl
+  · cases O : flatFanRoleDecode (a.symm j)
+    · rfl
+    · rename_i t
+      leaf_unfold FactorizationAlgebra.MountedToomFlatRawFanBits fanBitZero
+      cases B : (fan_front_original flatFanBitWrite) p t <;>
+        simp only [B,frontBoolMove,Bool.false_eq_true,ite_true,ite_false] <;> rfl
+
+private theorem frontFanCommit_eq {k : Nat} (v : FlatFanBitState k) :
+    let rd := fun i j => (v.bank i j).current
+    let anchor := rd (flatFanRole v.layout .accumulator) false
+    (fun j => reciprocalHighHeadApply (frontFanCommitActions v.layout rd j) (v.bank j))=
+      (fun j => if frontFanActive v.layout j && !(anchor && rd j false)
+        then wordBitKeep (v.bank j) .right else v.bank j) := by
+  intro rd anchor
+  funext j
+  unfold frontFanCommitActions
+  cases (frontFanActive v.layout j && !(anchor && rd j false)) <;> rfl
+
+local syntax "front_origin " ident ident : term
+macro_rules
+  | `(front_origin $m:ident $n:ident) =>
+    let name := (Lean.Name.num (`_private ++ m.getId) 0) ++ `PrimeFieldTapeLedger.ReducedAddTape ++ n.getId
+    `($(Lean.mkIdent name):ident)
+
+private theorem frontTailAction_eq (m : FlatRawTailMove) (w : BaseBitPair) :
+    reciprocalHighHeadApply (frontTailAction m) w=
+      (front_origin FactorizationAlgebra.MountedToomFlatRawTailBits rawTailMove) m w := by
+  cases m <;> rfl
+
+private theorem frontOperandAction_eq (m : FlatOperandBitMove) (w : BaseBitPair) :
+    reciprocalHighHeadApply (correctionOffsetAction m) w=
+      (front_origin FactorizationAlgebra.MountedToomFlatOperandIngressBits operandMove) m w := by
+  cases m <;> rfl
+
+set_option maxHeartbeats 1800000 in
+set_option linter.unusedSimpArgs false in
+/-- Each typed front plan agrees with the literal original physical
+phase. Other stages are not modelled by a second front controller. -/
+theorem toomFrontHeadLocalTick_eq {k : Nat} (hk : 0<k) (s : ToomRootEntryLocal k) :
+    toomFrontHeadLocalTick hk s=toomRootEntryLocalTick hk s := by
+  rcases s with ⟨p,a,bank,z,d⟩
+  cases p <;> try rfl
+  case child p =>
+    cases p <;> try rfl
+    case cutoff l p =>
+      cases p <;> try rfl
+      case issued v => cases v <;> rfl
+  case cutoff p =>
+    cases p
+    case issued v => cases v <;> rfl
+    all_goals
+      simp only [toomFrontHeadLocalTick,toomFrontHeadPlan,frontHeadInstall,toomRootEntryLocalTick,toomRootEntryCutoff,
+        flatCutoffBitTick]
+      leaf_unfold FactorizationAlgebra.MountedToomFlatCutoffBits cutoffBitApply
+      leaf_unfold FactorizationAlgebra.MountedToomFlatCutoffBits cutoffBitPlanAt
+      dsimp only
+      congr 2
+    all_goals
+      funext j
+      leaf_unfold FactorizationAlgebra.MountedToomFlatCutoffBits cutoffBitBank
+      unfold frontCutoffActions
+      split <;> rename_i E
+      · rw [E]
+        rfl
+      · rw [E]
+        by_cases J : j=flatCutoffSource a <;> simp only [J,ite_true,ite_false] <;> rfl
+  case left p =>
+    cases p <;> try rfl
+    simp only [toomFrontHeadLocalTick,toomFrontHeadPlan,frontHeadInstall,toomRootEntryLocalTick,toomRootEntryLeft,
+        flatRawLeftBitTick]
+    leaf_unfold FactorizationAlgebra.MountedToomFlatRawLeftBits rawLeftApply
+    leaf_unfold FactorizationAlgebra.MountedToomFlatRawLeftBits rawLeftPlanAt
+    leaf_unfold FactorizationAlgebra.MountedToomFlatRawLeftBits rawLeftBank
+    leaf_unfold FactorizationAlgebra.MountedToomFlatRawLeftBits rawLeftPreserveDigit
+    leaf_unfold FactorizationAlgebra.MountedToomFlatRawLeftBits rawLeftWriteZero
+    dsimp only
+    congr 2
+    exact funext (frontLeftApply_eq a bank _)
+  case tail p =>
+    cases p <;> try rfl
+    all_goals
+      simp only [toomFrontHeadLocalTick,toomFrontHeadPlan,frontHeadInstall,toomRootEntryLocalTick,toomRootEntryTail,
+        flatRawTailBitTick]
+      leaf_unfold FactorizationAlgebra.MountedToomFlatRawTailBits rawTailApply
+      leaf_unfold FactorizationAlgebra.MountedToomFlatRawTailBits rawTailPlanAt
+      leaf_unfold FactorizationAlgebra.MountedToomFlatRawTailBits rawTailRead
+      leaf_unfold FactorizationAlgebra.MountedToomFlatRawTailBits rawTailBank
+      dsimp only
+      congr 2
+      funext j
+      unfold frontTailActions
+      by_cases A : j=flatRawWidthSelect a 0
+      · simp only [ite_eq_left A,frontTailAction_eq]
+      · simp only [ite_eq_right A]
+        by_cases B : j=flatRawWidthSelect a 1
+        · simp only [ite_eq_left B,frontTailAction_eq]
+        · simp only [ite_eq_right B]
+          by_cases C : j=flatRawWidthSelect a 2
+          · simp only [ite_eq_left C,frontTailAction_eq]
+          · simp only [ite_eq_right C]
+            by_cases D : j=flatRawWidthSelect a 3
+            · simp only [ite_eq_left D,frontTailAction_eq]
+            · simp only [ite_eq_right D]; rfl
+  case fanRun stage p =>
+    cases stage <;> try rfl
+    case run =>
+      cases p <;> try rfl
+      all_goals
+        simp only [toomFrontHeadLocalTick,toomFrontHeadPlan,frontHeadInstall,toomRootEntryLocalTick,toomRootEntryFanRun,
+          flatFanIngressBitTick,flatFanBitTick]
+        try leaf_unfold FactorizationAlgebra.MountedToomFlatRawFanBits fanBitApply
+        try leaf_unfold FactorizationAlgebra.MountedToomFlatRawFanBits fanBitPlanAt
+        try leaf_unfold FactorizationAlgebra.MountedToomFlatFanIngressBits fanIngressProbe
+        dsimp only
+        congr 2
+        first
+        | exact funext (frontFanApply_eq a bank _)
+        | funext j
+          leaf_unfold FactorizationAlgebra.MountedToomFlatFanIngressBits fanIngressActive
+          cases O : frontFanActive a j <;> simp only [frontFanActive] at O <;> simp only [O,Bool.false_eq_true,ite_true,ite_false, frontBoolMove,frontFanActive] <;> rfl
+    case probe =>
+      simp only [toomFrontHeadLocalTick,toomFrontHeadPlan,frontHeadInstall,toomRootEntryLocalTick,toomRootEntryFanRun,
+        flatFanIngressBitTick]
+      leaf_unfold FactorizationAlgebra.MountedToomFlatFanIngressBits fanIngressCommit
+      leaf_unfold FactorizationAlgebra.MountedToomFlatFanIngressBits fanAnchorOccupied
+      leaf_unfold FactorizationAlgebra.MountedToomFlatFanIngressBits fanIngressActive
+      dsimp only
+      congr 2
+      exact frontFanCommit_eq ⟨p,a,bank,z,d⟩
+  case operand p =>
+    cases p <;> try rfl
+    all_goals
+      simp only [toomFrontHeadLocalTick,toomFrontHeadPlan,frontHeadInstall,toomRootEntryLocalTick,toomRootEntryOperand,
+        flatOperandBitTick]
+      leaf_unfold FactorizationAlgebra.MountedToomFlatOperandIngressBits operandApply
+      leaf_unfold FactorizationAlgebra.MountedToomFlatOperandIngressBits operandPlanAt
+      leaf_unfold FactorizationAlgebra.MountedToomFlatOperandIngressBits operandRead
+      leaf_unfold FactorizationAlgebra.MountedToomFlatOperandIngressBits operandDigit
+      leaf_unfold FactorizationAlgebra.MountedToomFlatOperandIngressBits operandBank
+      dsimp only
+      congr 2
+      funext j
+      unfold frontOperandActions
+      by_cases A : j=flatOperandRole a 0
+      · simp only [ite_eq_left A,frontOperandAction_eq]
+      · simp only [ite_eq_right A]
+        by_cases B : j=flatOperandRole a 1
+        · simp only [ite_eq_left B,frontOperandAction_eq]
+        · simp only [ite_eq_right B]
+          by_cases C : j=flatOperandRole a 2
+          · simp only [ite_eq_left C,frontOperandAction_eq]
+          · simp only [ite_eq_right C]; rfl
+
+private theorem frontHeadPlanStage {k : Nat} (hk : 0<k) (a : ToomRoleLayout k)
+    (rd : ToomGlobalRole k → Bool → Bool) (p : ToomAmbientRootPhase k) (g : ToomFrontHeadPlan k)
+    (E : toomFrontHeadPlan hk a rd p=some g) : toomAmbientStage p=.front := by
+  cases p <;> try rfl
+  case child p =>
+    cases p <;> simp [toomFrontHeadPlan] at E
+    case cutoff a p => cases p <;> first | rfl | simp at E
+  all_goals simp [toomFrontHeadPlan] at E
+
+private def toomFrontHeadTick {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k) (b : ToomAmbientWires k Lane)
+    (s : ToomAmbientRootState k Lane) : ToomAmbientRootState k Lane × List Bool :=
+  match toomFrontHeadPlan hk s.layout (fun i j => (s.bank (b.wire i) j).current) s.phase with
+  | none => toomFullAmbientTick hk H b s
+  | some g =>
+    (⟨g.phase,s.layout,fun j => match b.role j with
+      | some i => reciprocalHighHeadApply (g.move i) (s.bank (b.wire i)) | none => s.bank j,s.stack,s.depth⟩,[])
+
+theorem toomFrontHeadTick_eq {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    (b : ToomAmbientWires k Lane) (s : ToomAmbientRootState k Lane) :
+    toomFrontHeadTick hk H b s=toomFullAmbientTick hk H b s := by
+  let u := toomAmbientRootRead b s
+  cases P : toomFrontHeadPlan hk u.layout (fun i j => (u.bank i j).current) u.phase with
+  | none =>
+    change toomFrontHeadPlan hk s.layout (fun i j => (s.bank (b.wire i) j).current) s.phase=none at P
+    simp only [toomFrontHeadTick,P]
+  | some g =>
+    have G := frontHeadPlanStage hk u.layout (fun i j => (u.bank i j).current) u.phase g P
+    have V := toomFrontHeadLocalTick_eq hk u
+    unfold toomFrontHeadLocalTick at V
+    rw [P] at V
+    have P' : toomFrontHeadPlan hk s.layout (fun i j => (s.bank (b.wire i) j).current) s.phase=some g := P
+    simp only [toomFrontHeadTick,P']
+    unfold toomFullAmbientTick
+    leaf_unfold FactorizationAlgebra.MountedToomAmbientRootEntry toomAmbientContinue
+    leaf_unfold FactorizationAlgebra.MountedToomAmbientRootEntry toomFullAmbientLocalTick
+    change (_,[]) = (_, _)
+    rw [show toomAmbientStage (toomAmbientRootRead b s).phase=.front from G]
+    rw [← V]
+    rfl
+
 /-- At the actual base-run phase the mounted common multiplier
 selects the same six literal roles, at the same clock, including
 when a nonleaf has saved its live parent frame. The existing
@@ -2586,13 +2916,13 @@ def toomFullAmbientLeafHeadTick {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
   | .egress (.probe p) => toomNonleafDepthHeadTick s p
   | .egress p => toomArithmeticHeadTick hk H b s p
   | .child (.readback _ .interpolate) => toomArithmeticHeadTick hk H b s (.entered .interpolate)
-  | _ => toomFullAmbientTick hk H b s
+  | _ => toomFrontHeadTick hk H b s
 
 theorem toomFullAmbientLeafHeadTick_eq {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
     (b : ToomAmbientWires k Lane) (s : ToomAmbientRootState k Lane) :
     toomFullAmbientLeafHeadTick hk H b s=toomFullAmbientTick hk H b s := by
   rcases s with ⟨p,a,bank,z,d⟩
-  cases p <;> try rfl
+  cases p <;> (try (first | rfl | exact toomFrontHeadTick_eq hk H b _))
   case egress p =>
     cases p <;> try exact toomArithmeticHeadTick_eq hk H b a bank z d _
     case probe p => exact toomNonleafDepthHeadTick_eq hk H b a bank z d p
@@ -2607,7 +2937,7 @@ theorem toomFullAmbientLeafHeadTick_eq {k : Nat} {Lane : Type} (hk : 0<k) (H : 1
   case baseDepth p => exact toomBaseReturnHeadTick_eq hk H b a bank z d p
   case basePop p => exact toomAmbientPopHeadTick_eq hk H b a bank z d p
   case child p =>
-    cases p <;> try rfl
+    cases p <;> (try (first | rfl | exact toomFrontHeadTick_eq hk H b _))
     case readTag p => exact toomAmbientRestoredTagHeadTick_eq hk H b a bank z d _ (Or.inl ⟨p,rfl⟩)
     case readback a p => cases p <;> rfl
   case baseRun p =>
@@ -2616,6 +2946,16 @@ theorem toomFullAmbientLeafHeadTick_eq {k : Nat} {Lane : Type} (hk : 0<k) (H : 1
       cases p with
       | ready => rfl
       | wipe => simp only [toomFullAmbientLeafHeadTick,toomBaseLeafHeadTick_eq]; rfl
+
+/-- The measured original front receipt transfers to the common
+head controller without padding the first arrival. -/
+theorem toomFrontHeadPhysical {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    {b : ToomAmbientWires k Lane} {s out : ToomAmbientRootState k Lane} {cap : Nat}
+    (Run : ChargedSegment (toomAmbientRootTick hk b) s out [] cap) :
+    ChargedSegment (toomFullAmbientLeafHeadTick hk H b) s out [] cap := by
+  have P := toomFullAmbientFrontPhysical hk H Run
+  rw [← funext (toomFullAmbientLeafHeadTick_eq hk H b)] at P
+  exact P
 
 -- Access only already checked, proof-side first-arrival lemmas.
 -- The runtime plans above do not use these execution certificates.

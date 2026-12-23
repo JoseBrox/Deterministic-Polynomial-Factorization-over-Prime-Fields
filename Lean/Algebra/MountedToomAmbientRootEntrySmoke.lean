@@ -1,4 +1,5 @@
 import FactorizationAlgebra.MountedToomAmbientRootEntry
+import FactorizationAlgebra.MountedReciprocalBatchToomTrial
 
 open PrimeFieldTapeLedger PrimeFieldTapeLedger.ReducedAddTape
 
@@ -2032,5 +2033,23 @@ theorem actual_ambient_metered_root_both_outcomes :
     rw [flatBaseMixedProduct,L,R,Mul]
   exact ⟨short,wide,S,W,S.phase.trans rfl,W.phase.trans rfl,Small ▸ S.product,Product ▸ W.product,
     fun j => S.other (.inl j) (fun _ A => by cases A),fun j => W.other (.inl j) (fun _ A => by cases A)⟩
+
+/-- Real width-59/7 arity-three nonidentity front: both raw sweeps
+and the actual fan produce the original placed 66-cell extent,
+80-cell delay and 38-cell point, then the first physical 20-cell
+sample is copied. No signed site has executed. -/
+theorem actual_ambient_59_by_7_front_heads :
+    ∃ out, ChargedSegment (toomFullAmbientLeafHeadTick (by decide : 0<3) (by decide) wires) (seed x y) out []
+        (368+(flatFanIngressBitBudget 3 20+2+65)) ∧ out.phase=.operand .site ∧
+      WordBitView (out.bank (wires.wire (flatOperandRole a 0))) ⟨(x.take 20).reverse,x.drop 20⟩ ∧
+      WordBitView (out.bank (wires.wire (flatOperandRole a 2))) ⟨[],canonicalBits 20 3⟩ ∧
+      WordBitView (out.bank (wires.wire (a (.inl 1)))) ⟨[],y⟩ ∧
+      WordBitView (out.bank (wires.wire (flatRawExtentRole a))) ⟨[],List.replicate 66 false⟩ ∧
+      WordBitView (out.bank (wires.wire (flatFanRole a (.delay lastPoint)))) ⟨[],List.replicate 80 false⟩ ∧
+      WordBitView (out.bank (wires.wire (flatFanRole a (.right lastPoint)))) ⟨[],List.replicate 38 false⟩ ∧
+      out.bank (wires.wire (a (.inl 2)))=(seed x y).bank (wires.wire (a (.inl 2))) ∧
+      out.stack=(seed x y).stack ∧ out.depth=(seed x y).depth ∧ (∀ j, out.bank (.inl j)=(seed x y).bank (.inl j)) := by
+  obtain ⟨_,_,out,_,_,S,Run,X,_,W,Y,E,T,R,Product,Z,D,Other⟩ := actual_ambient_59_by_7_first_site
+  exact ⟨out,toomFrontHeadPhysical (by decide) (by decide) Run,S.phase,X,W,Y,E,T,R,Product,Z,D,Other⟩
 
 end ToomAmbientRootEntryFixture
