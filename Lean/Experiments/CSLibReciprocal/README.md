@@ -210,6 +210,18 @@ source step count. The compiler runs the whole resident subroutine once; it is
 not run separately at each arithmetic boundary. This does not produce or
 validate arbitrary field packets or seeds, nor constitute outer factoring.
 
+Although the wiring numbers are fixed, the resident polynomial-product
+theorem is not restricted to the F7 example. With the longer prepacked operand
+first and the no-carry and modulus/ruler conditions stated, the actual
+multiplier's output has the ordered lifted convolution blocks, followed by
+one occupied zero block. The marked spread reads only the counted prefix.
+The supplied seed need only satisfy the reciprocal certificate; the source
+does not supply the convolution digits, spread word, trial product, or an
+arithmetic receipt. The same source steps are bounded from the actual
+operand lengths and supplied fields, and one existing binary compiler
+implements the complete first-halt trace with the dense field product
+on its ordinary output. This does not produce the packed input or seed.
+
 ## Independent check
 
 Use an isolated checkout of

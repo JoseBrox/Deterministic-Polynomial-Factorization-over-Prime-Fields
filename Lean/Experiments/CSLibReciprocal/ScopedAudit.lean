@@ -168,3 +168,10 @@ import CSLibReciprocalResidentF7
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentMultitape_ready
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.actual_f7_resident_ordinary_io
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.actual_f7_resident_raw_binary
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentOperandFields
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentOperandBudget
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedResidentOperands
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedResidentSource
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentPackedDigits
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedRawResidentPackedProduct
