@@ -1,3 +1,4 @@
+import RetainedPrimaryReachedOwnerF19
 import RetainedPrimaryCoefficientHandoffF19
 import RetainedPrimaryFirstOwnersF19
 import RetainedPrimaryFirstWindowF19
@@ -9258,3 +9259,20 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryCoefficientHandoffF19.same_original_labels
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryCoefficientHandoffF19.same_deck_root
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryCoefficientHandoffF19.injective_extension
+
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedOwner.Tower
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedOwner.Old
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedOwner.Next
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedOwner.oldField
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedOwner.nextField
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedOwner.scalar
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedOwner.scalar_base
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedOwner.run
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedOwner.rows_stride
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedOwner.rows_plateau
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedOwner.refused
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedOwner.orbit_word_nonzero
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedOwner.NextGeometry
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedOwner.from_sealed
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedOwnerF19.tower
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedOwnerF19.continued_original_slot
