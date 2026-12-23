@@ -912,4 +912,294 @@ theorem actual_f7_dense_resident_correction :
   rw [Address] at Port
   exact Port.trans (toomFixedBatchOutput_pair f7OldCorrection f7OldNumber old _ Observed v)
 
+
+private def densePackPhaseCode : DensePackPhase → Fin 5 ⊕ Fin 3 ⊕ Fin 3
+  | .choose => .inl 0 | .body false => .inl 1 | .body true => .inl 2
+  | .ready => .inl 3 | .bad => .inl 4
+  | .startBack i => .inr (.inl i) | .back i => .inr (.inr i)
+
+private def densePackPhaseDecode : Fin 5 ⊕ Fin 3 ⊕ Fin 3 → DensePackPhase
+  | .inl i => match i.val with | 0 => .choose | 1 => .body false | 2 => .body true | 3 => .ready | _ => .bad
+  | .inr (.inl i) => .startBack i | .inr (.inr i) => .back i
+
+set_option linter.style.haveILetI false in
+private theorem denseInvokeFinite {Q : Type} (F : Finite Q) : Finite (DenseInvokePhase Q) := by
+  letI : Finite Q := F
+  letI : Finite DensePackPhase := Finite.of_injective densePackPhaseCode
+    (show Function.LeftInverse densePackPhaseDecode densePackPhaseCode from by
+      intro p
+      cases p with
+      | body b => cases b <;> rfl
+      | choose | startBack | back | ready | bad => rfl).injective
+  let Code : DenseInvokePhase Q → (Bool × DensePackPhase) ⊕ Q :=
+    fun | .pack (.left p) => .inl (false,p) | .pack (.right p) => .inl (true,p) | .compute p => .inr p
+  let Decode : (Bool × DensePackPhase) ⊕ Q → DenseInvokePhase Q :=
+    fun | .inl (false,p) => .pack (.left p) | .inl (true,p) => .pack (.right p) | .inr p => .compute p
+  exact Finite.of_injective Code (show Function.LeftInverse Decode Code from by
+    intro p
+    cases p with | pack p => cases p <;> rfl | compute p => rfl).injective
+
+private def denseInputRow {k n : Nat} {Lane : Type} [DecidableEq Lane]
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (ports : Fin 4 ↪ Lane)
+    (p : DensePackPhase) (heads : Fin n → Bool) : DensePackPhase × (Fin n → Bool × Option Dir) :=
+  let rd := fun i v => heads (number.symm (.inl (ports i,v)))
+  let g := densePackPlan rd p
+  (g.1,fun j => (dense_origin FactorizationAlgebra.MountedToomFixedSchedule
+    PrimeFieldTapeLedger.ReducedAddTape.toomConventionalAction) (heads j)
+      (denseSharedRow ports rd g.2 (number j)))
+
+private theorem denseInputRow_eq {k n : Nat} {Lane : Type} [DecidableEq Lane]
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (ports : Fin 4 ↪ Lane)
+    (p : DensePackPhase) (t : Fin n → Tape Bool) :
+    let g := denseInputRow number ports p (fun j => (t j).head)
+    (g.1,fun j => match (g.2 j).2 with
+      | none => (t j).write (g.2 j).1
+      | some d => ((t j).write (g.2 j).1).move d)=(densePackFixedTick number ports (p,t)).1 := by
+  intro g
+  refine Prod.ext rfl (funext fun j => ?_)
+  exact (dense_origin FactorizationAlgebra.MountedToomFixedSchedule
+    PrimeFieldTapeLedger.ReducedAddTape.toomConventionalAction_eq) (t j) _
+
+/-- Conventional finite-control presentation of the very same mounted
+dense-input path. The packing rows use the original head selector; no
+new arithmetic row or additional tape array is introduced. -/
+def denseInvokeMultitape {k n : Nat} {Lane Q : Type} [DecidableEq Lane]
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (left right : Fin 4 ↪ Lane)
+    (M : FixedBitMultitape Q n) (enter : Q) : FixedBitMultitape (DenseInvokePhase Q) n where
+  controlFinite := denseInvokeFinite M.controlFinite
+  transition p heads :=
+    match p with
+    | .pack (.left p) =>
+      if denseSettled p then some (.pack (.right .choose),fun i => (heads i,none))
+      else let g := denseInputRow number left p heads; some (.pack (.left g.1),g.2)
+    | .pack (.right p) =>
+      if denseSettled p then some (.compute enter,fun i => (heads i,none))
+      else let g := denseInputRow number right p heads; some (.pack (.right g.1),g.2)
+    | .compute p => (M.transition p heads).map fun (q,row) => (.compute q,row)
+
+private theorem denseConventionalComputeStep {k n : Nat} {Lane Q : Type} [DecidableEq Lane]
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (left right : Fin 4 ↪ Lane)
+    (M : FixedBitMultitape Q n) (enter : Q) (s : FixedBitMultitape.Config Q n) :
+    (denseInvokeMultitape number left right M enter).step (.compute s.1,s.2)=
+      (M.step s).map (fun q => (.compute q.1,q.2)) := by
+  simp only [FixedBitMultitape.step,denseInvokeMultitape]
+  generalize M.transition s.1 (fun i => (s.2 i).head)=r
+  rcases r with _|⟨p,row⟩ <;> rfl
+
+set_option linter.unusedSimpArgs false in
+theorem denseInvokeMultitape_advance {k n : Nat} {Lane Q : Type} [DecidableEq Lane]
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (left right : Fin 4 ↪ Lane)
+    (M : FixedBitMultitape Q n) (enter : Q) (s : DenseInvokeFixed Q n) :
+    (denseInvokeMultitape number left right M enter).advance s=(denseInvokeTick number left right M enter s).1 := by
+  rcases s with ⟨p,t⟩
+  cases p with
+  | pack p =>
+    cases p with
+    | left p =>
+      by_cases D : denseSettled p=true
+      · simp only [FixedBitMultitape.advance,FixedBitMultitape.step,denseInvokeMultitape,denseInvokeTick,
+          densePairReady,densePairTick,D,ite_true,Bool.false_eq_true,ite_false,Option.map_some,Option.getD_some,
+          Tape.write_self]
+      · simp only [FixedBitMultitape.advance,FixedBitMultitape.step,denseInvokeMultitape,denseInvokeTick,
+          densePairReady,densePairTick,ite_eq_right D,Bool.false_eq_true,ite_false,Option.map_some,Option.getD_some]
+        exact congrArg (fun x : DensePackFixed n => (DenseInvokePhase.pack (Q:=Q) (.left x.1),x.2)) (denseInputRow_eq number left p t)
+    | right p =>
+      have R : densePairReady (.right p,t)=denseSettled p := by cases p <;> rfl
+      by_cases D : denseSettled p=true
+      · simp only [FixedBitMultitape.advance,FixedBitMultitape.step,denseInvokeMultitape,denseInvokeTick,
+          R,D,ite_true,Option.map_some,Option.getD_some,Tape.write_self]
+      · simp only [FixedBitMultitape.advance,FixedBitMultitape.step,denseInvokeMultitape,denseInvokeTick,
+          R,densePairTick,ite_eq_right D,Option.map_some,Option.getD_some]
+        exact congrArg (fun x : DensePackFixed n => (DenseInvokePhase.pack (Q:=Q) (.right x.1),x.2)) (denseInputRow_eq number right p t)
+  | compute p =>
+    rw [FixedBitMultitape.advance,denseConventionalComputeStep number left right M enter (p,t)]
+    change _ = (let q := (M.step (p,t)).getD (p,t); (DenseInvokePhase.compute q.1,q.2))
+    generalize M.step (p,t)=z
+    cases z <;> rfl
+
+theorem denseInvokeMultitape_run {k n : Nat} {Lane Q : Type} [DecidableEq Lane]
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (left right : Fin 4 ↪ Lane)
+    (M : FixedBitMultitape Q n) (enter : Q) (s : DenseInvokeFixed Q n) (ticks : Nat) :
+    (denseInvokeMultitape number left right M enter).run ticks s=
+      (execute (denseInvokeTick number left right M enter) ticks s).1 := by
+  induction ticks generalizing s with
+  | zero => rfl
+  | succ ticks IH => simp only [FixedBitMultitape.run,denseInvokeMultitape_advance,IH,execute.eq_2]
+
+private theorem residentTapeStop {Q : Type} {m n : Nat} (E : ResidentTapeLanes m n)
+    (M : FixedBitMultitape Q m) (s : FixedBitMultitape.Config Q n)
+    (Halt : M.step (residentTapeView E s)=none) :
+    (residentTapeMachine E M).step s=none := by
+  rcases s with ⟨p,t⟩
+  simp only [FixedBitMultitape.step,residentTapeView,residentTapeMachine] at Halt ⊢
+  cases T : M.transition p (fun i => (t (E.address i)).head)
+  · rfl
+  · rw [T] at Halt
+    cases Halt
+
+theorem denseInvokeMultitape_halt {k n : Nat} {Lane Q : Type} [DecidableEq Lane]
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (left right : Fin 4 ↪ Lane)
+    (M : FixedBitMultitape Q n) (enter : Q) (s : FixedBitMultitape.Config Q n)
+    (Halt : M.step s=none) :
+    (denseInvokeMultitape number left right M enter).step (.compute s.1,s.2)=none := by
+  rw [denseConventionalComputeStep,Halt]
+  rfl
+
+
+private def f7DensePayload : Fin 9 → List Bool :=
+  ![f7DenseXs.flatten,f7DenseYs.flatten,f7DenseSeed,f7DenseDivisor,List.replicate 7 false,
+    [true,true,true],List.replicate 3 false,f7DenseWidth,f7DensePad]
+
+private def f7DenseWireInput : List (List Bool) := List.ofFn f7DensePayload
+
+private def f7DenseLoadLane : Fin 9 ↪ Fin 21 :=
+  ⟨![17,18,1,7,4,6,9,19,20],by
+    intro i j E; fin_cases i <;> fin_cases j <;> first | rfl | contradiction⟩
+
+private def f7DenseLoadPort : Fin 9 × Bool ↪ Fin 668 :=
+  ⟨fun (i,v) => f7DenseNumber.symm (.inl (.inl (f7DenseLoadLane i),v)),by
+    intro i j E
+    have H := Sum.inl.inj (f7DenseNumber.symm.injective E)
+    exact Prod.ext (f7DenseLoadLane.injective (Sum.inl.inj (congrArg Prod.fst H)))
+      (congrArg (fun z : F7DenseLane × Bool => z.2) H)⟩
+
+set_option maxRecDepth 10000 in
+private theorem f7DenseLoaded :
+    (dense_origin CSLibReciprocalCost PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.staticPrepackedBank)
+      f7DenseLoadPort f7DensePayload 9=f7DenseBank := by
+  funext j
+  by_cases E : ∃ i v, f7DenseLoadPort (i,v)=j
+  · obtain ⟨i,v,rfl⟩ := E
+    rw [(dense_origin CSLibReciprocalCost PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.staticBank_selected),
+      ite_eq_left i.isLt,
+      show f7DenseLoadPort (i,v)=f7DenseNumber.symm (.inl (.inl (f7DenseLoadLane i),v)) from rfl,
+      f7DenseAt,prepackedWordTape_eq]
+    fin_cases i <;> rfl
+  · rw [(dense_origin CSLibReciprocalCost PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.staticBank_blank)
+      f7DenseLoadPort f7DensePayload 9 j (fun i v H => E ⟨i,v,H⟩)]
+    unfold f7DenseBank
+    generalize J : f7DenseNumber j=addr
+    have N : f7DenseNumber.symm addr=j := by rw [←J,Equiv.symm_apply_apply]
+    rcases addr with ⟨word,v⟩|carrier
+    · rcases word with i|i
+      · have Away (q : Fin 9) : f7DenseLoadLane q≠i := by
+          intro H
+          apply E
+          refine ⟨q,v,?_⟩
+          change f7DenseNumber.symm (.inl (.inl (f7DenseLoadLane q),v))=j
+          rw [H]
+          exact N
+        fin_cases i
+        all_goals first
+          | (cases v <;> rfl)
+          | (exfalso; exact Away 0 rfl)
+          | (exfalso; exact Away 1 rfl)
+          | (exfalso; exact Away 2 rfl)
+          | (exfalso; exact Away 3 rfl)
+          | (exfalso; exact Away 4 rfl)
+          | (exfalso; exact Away 5 rfl)
+          | (exfalso; exact Away 6 rfl)
+          | (exfalso; exact Away 7 rfl)
+          | (exfalso; exact Away 8 rfl)
+      · cases v <;> rfl
+    · rfl
+
+private def f7DenseCore (hk : 0<2) (Hk : 1<2) :=
+  denseInvokeMultitape f7DenseNumber f7DenseLeft f7DenseRight (f7DenseResidentMachine hk Hk) (f7OldEntry hk).1
+
+private def f7DenseLoader (hk : 0<2) (Hk : 1<2) :=
+  prepackedMultitape (f7DenseCore hk Hk) (.pack (.left .choose)) (fun i v => f7DenseLoadPort (i,v))
+
+private def f7DenseDrain (v : Bool) : Fin 669 :=
+  (f7DenseNumber.symm (.inl (.inl 14,v))).succ
+
+private theorem f7DenseDrain_injective : Function.Injective f7DenseDrain := by
+  intro v u E
+  exact congrArg Prod.snd (Sum.inl.inj (f7DenseNumber.symm.injective (Fin.succ_inj.mp E)))
+
+private def f7DenseSource (hk : 0<2) (Hk : 1<2) :=
+  prepackedOutputMultitape (f7DenseLoader hk Hk) f7DenseDrain
+
+private theorem f7DenseLoadRun (hk : 0<2) (Hk : 1<2) :
+    (f7DenseLoader hk Hk).run 165 (prepackedInitial 0 (bootWire f7DenseWireInput)) =
+      prepackedLift (Tape.mk₂ (bootWire f7DenseWireInput).reverse []) (.pack (.left .choose),f7DenseBank) := by
+  have P := (dense_origin CSLibReciprocalResidentF7
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentLoadRoute)
+    (f7DenseCore hk Hk) (.pack (.left .choose)) f7DenseLoadPort f7DensePayload f7DenseBank f7DenseLoaded
+  have C : prepackedTicks (staticPrepackedFields f7DensePayload)=165 := by decide
+  rw [C] at P
+  exact P
+
+private theorem f7DenseCoreReady (hk : 0<2) (Hk : 1<2)
+    (s : FixedBitMultitape.Config (ResidentControl 2 hk) 668) (old : ToomFixedBatchState 2 660 hk)
+    (Proj : residentTapeView f7DenseInclusion s=residentConfig (.reciprocal old))
+    (Seen : (toomFixedBatchOutput f7OldCorrection f7OldNumber old).isSome=true) :
+    (f7DenseCore hk Hk).step (.compute s.1,s.2)=none := by
+  have Old : (f7OldMachine hk Hk).step (residentConfig (.reciprocal old))=none :=
+    residentMultitape_ready hk Hk f7OldNumber f7OldPrimary f7OldSpread f7OldWires old Seen
+  have Full : (f7DenseResidentMachine hk Hk).step s=none :=
+    residentTapeStop f7DenseInclusion (f7OldMachine hk Hk) s (by rw [Proj]; exact Old)
+  exact denseInvokeMultitape_halt f7DenseNumber f7DenseLeft f7DenseRight
+    (f7DenseResidentMachine hk Hk) (f7OldEntry hk).1 s Full
+
+set_option maxRecDepth 10000 in
+set_option maxHeartbeats 1300000 in
+/-- Nine literal fields are physically loaded: two dense operands,
+the supplied reciprocal seed and divisor, reduction
+ruler/count/output ruler, and the two genuine packing rulers. The
+whole mounted run then drains its actual 19-bit ordinary output once. -/
+theorem actual_f7_dense_ordinary_io :
+    let hk : 0<2 := by decide
+    let Hk : 1<2 := by decide
+    (bootWire f7DenseWireInput).length=95 ∧ (prepackedField f7OldBits).length=19 ∧
+    ∃ (d t : Nat) (out : FixedBitMultitape.Config _ 670),
+      t≤d ∧ d≤165+(120+f7OldBudget)+42 ∧
+      (f7DenseSource hk Hk).runToHalt d
+        (prepackedOutputLift (Tape.mk₁ []) (prepackedInitial 0 (bootWire f7DenseWireInput)))=some (t,out) ∧
+      out.2 0=Tape.mk₁ (prepackedField f7OldBits) ∧ represented id f7OldBits=193 := by
+  intro hk Hk
+  obtain ⟨s,old,word,_,⟨ticks,Cap,Run⟩,_,_,Proj,_,Pair,View,Output,Value⟩ :=
+    actual_f7_dense_resident_correction
+  let src := bootWire f7DenseWireInput
+  let z := prepackedLift (m:=9) (Tape.mk₂ src.reverse []) (DenseInvokePhase.compute s.1,s.2)
+  have Paid := denseInvokeMultitape_run f7DenseNumber f7DenseLeft f7DenseRight
+    (f7DenseResidentMachine hk Hk) (f7OldEntry hk).1 (.pack (.left .choose),f7DenseBank) ticks
+  change (f7DenseCore hk Hk).run ticks (.pack (.left .choose),f7DenseBank)=
+    (execute (f7DenseResidentTick hk Hk) ticks (.pack (.left .choose),f7DenseBank)).1 at Paid
+  rw [Run] at Paid
+  have Ready : (f7DenseLoader hk Hk).run (165+ticks) (prepackedInitial 0 src)=z := by
+    rw [FixedBitMultitape.run_add,f7DenseLoadRun]
+    change (prepackedMultitape (f7DenseCore hk Hk) (.pack (.left .choose)) (fun i v => f7DenseLoadPort (i,v))).run ticks
+      (prepackedLift (Tape.mk₂ src.reverse []) (.pack (.left .choose),f7DenseBank))=_
+    rw [prepackedMultitape_liftRun]
+    exact congrArg (prepackedLift (m:=9) (Tape.mk₂ src.reverse [])) Paid
+  have Halt : (f7DenseCore hk Hk).step (.compute s.1,s.2)=none :=
+    f7DenseCoreReady hk Hk s old Proj (by rw [Output]; rfl)
+  have Stop : (f7DenseLoader hk Hk).step z=none := by
+    change (prepackedMultitape (f7DenseCore hk Hk) (.pack (.left .choose)) (fun i v => f7DenseLoadPort (i,v))).step
+      (prepackedLift (Tape.mk₂ src.reverse []) (.compute s.1,s.2))=none
+    simp only [prepackedMultitape_liftStep,Halt,Option.map_none]
+  have Word (v : Bool) : z.2 (f7DenseDrain v)=prepackedWordTape [] f7OldBits v := by
+    rw [prepackedWordTape_eq]
+    exact (Pair v).trans (toomStandardWordTape_eq View v)
+  obtain ⟨d,D,t,T,All⟩ := mountedReciprocalSourceOutput (f7DenseLoader hk Hk)
+    src f7DenseDrain f7DenseDrain_injective (165+ticks) z f7OldBits Ready Stop Word
+  have Drain : 4*f7OldBits.length+6=42 := by decide
+  rw [Drain] at D
+  have Budget : d≤165+(120+f7OldBudget)+42 :=
+    D.trans (Nat.add_le_add_right (Nat.add_le_add_left Cap 165) 42)
+  exact ⟨by decide,by decide,d,t,_,T,Budget,All,rfl,Value⟩
+
+/-- The existing verified binary compiler is invoked once with the
+complete genuine first-halt trace of the nine-field dense driver. -/
+theorem actual_f7_dense_raw_binary {w : Nat} (C : BinaryCodec (DrainSymbol 670) w) :
+    let hk : 0<2 := by decide
+    let Hk : 1<2 := by decide
+    ∃ t≤165+(120+f7OldBudget)+42,
+      RawReciprocalResult C (m:=8) (n:=668) f7DenseWireInput (f7DenseSource hk Hk) f7OldBits t := by
+  intro hk Hk
+  obtain ⟨_,_,d,t,out,T,D,E,Word,_⟩ := actual_f7_dense_ordinary_io
+  exact ⟨t,T.trans D,mountedRawReciprocal_of_source C f7DenseWireInput (by decide)
+    (f7DenseSource hk Hk) d t out f7OldBits E Word⟩
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter

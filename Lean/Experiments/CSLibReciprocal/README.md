@@ -258,6 +258,28 @@ arithmetic; 120 ticks are budgeted before the old arithmetic charge. This
 does not yet extend the ordinary serial input loader or the enclosing
 two-binary-tape compilation to this dense-input machine.
 
+## Ordinary dense input and first halt
+
+The dense-input router has a conventional head-only finite transition table.
+It uses the original packing plan at the two input phases and the original
+arithmetic rows after their stationary admission. The whole program has
+668 work tapes; its serial source and output give 670 conventional tapes.
+
+The F7 driver consumes **nine** escaped fields, not seven: two six-bit dense
+operand words, the supplied reciprocal seed, the supplied modulus, the
+reduction-width ruler, count marks, output-width ruler, and the payload-width
+and padding rulers. This is a 95-bit literal source and 165 paid loader
+transitions. No packed operand, product, or widened block is loaded. On the
+genuine original residue pair, one 42-transition drain returns the 19-bit
+escaped output representing 193 at ordinary first halt.
+
+The same complete first-halt execution is passed once to the existing
+two-binary-tape compiler, with the established `rawReciprocalClock` for
+670 source tapes and the measured conventional first-halt count bounded by
+165 + (120 + the resident arithmetic bound) + 42. The two-tape result
+does not manufacture the ordinary input fields or reciprocal seed,
+generalize this fixture to all dense inputs, or assert whole factoring.
+
 ## Independent check
 
 Use an isolated checkout of

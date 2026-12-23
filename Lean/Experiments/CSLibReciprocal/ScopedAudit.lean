@@ -194,3 +194,10 @@ import CSLibDenseOperandPack
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseInvokeRun
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.actual_f7_dense_ready_view
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.actual_f7_dense_resident_correction
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseInvokeMultitape
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseInvokeMultitape_advance
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseInvokeMultitape_run
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseInvokeMultitape_halt
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.actual_f7_dense_ordinary_io
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.actual_f7_dense_raw_binary
