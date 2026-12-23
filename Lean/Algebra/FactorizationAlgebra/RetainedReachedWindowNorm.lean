@@ -71,6 +71,31 @@ theorem mapped_read_regular (e : K →+* E) (f : DenseMaskRow K s) (g target : D
     ((word_polynomial e f).trans (congrArg (Polynomial.map e) hf)) hs.map (e t) htE
     r (e k) (j.map e) ((map_ne_zero_iff e e.injective).mpr hk) hjE hgE hrE
 
+omit [DecidableEq K] [Field E] [DecidableEq E] in
+/-- The nonzero target polynomial follows from the literal formula,
+without replaying the Hasse read. -/
+theorem formula_ne_zero (target : DenseMaskRow K u) (hs : F.Separable)
+    (t : K) (ht : F.IsRoot t) (r : ℕ) (j : K[X]) (hj : j.eval t ≠ 0)
+    (hTarget : φ target = C (F.derivative.eval t ^ r / j.eval t) * j * (X-C t)^r) :
+    φ target ≠ 0 := by
+  rw [hTarget]
+  exact mul_ne_zero (mul_ne_zero (C_ne_zero.mpr (div_ne_zero
+    (pow_ne_zero _ (stripRootDerivative F hs t ht)) hj)) (fun h => hj (h ▸ eval_zero)))
+    (pow_ne_zero _ (X_sub_C_ne_zero t))
+
+omit [Field E] [DecidableEq E] in
+/-- The exact derivative normalization retained by a successful read. -/
+theorem read_formula (f : DenseMaskRow K s) (g target : DenseMaskRow K u)
+    (hf : φ f = F) (t : K) (r : ℕ) (k : K) (j : K[X]) (hk : k ≠ 0) (hj : j.eval t ≠ 0)
+    (hOrbit : φ g = C k*j*(X-C t)^r)
+    (hRead : readRoundedHasseTarget f g t r = some target) :
+    φ target = C (F.derivative.eval t ^ r / j.eval t) * j * (X-C t)^r := by
+  obtain ⟨_,_,other,hOther,hTarget⟩ :=
+    readRoundedHasseTarget_exact f g F hf t k j r hOrbit hk hj
+  have hSame := Option.some.inj (hOther.symm.trans hRead)
+  subst other
+  exact hTarget
+
 omit [Field E] [DecidableEq E] in
 /-- The accepted derivative-normalized row has a nonzero polynomial,
 including when its selected multiplicity is positive. -/
@@ -78,15 +103,8 @@ theorem target_ne_zero (f : DenseMaskRow K s) (g target : DenseMaskRow K u)
     (hf : φ f = F) (hs : F.Separable) (t : K) (ht : F.IsRoot t)
     (r : ℕ) (k : K) (j : K[X]) (hk : k ≠ 0) (hj : j.eval t ≠ 0)
     (hOrbit : φ g = C k*j*(X-C t)^r)
-    (hRead : readRoundedHasseTarget f g t r = some target) : φ target ≠ 0 := by
-  obtain ⟨_,_,other,hOther,hTarget⟩ :=
-    readRoundedHasseTarget_exact f g F hf t k j r hOrbit hk hj
-  have hSame := Option.some.inj (hOther.symm.trans hRead)
-  subst other
-  rw [hTarget]
-  exact mul_ne_zero (mul_ne_zero (C_ne_zero.mpr (div_ne_zero
-    (pow_ne_zero _ (stripRootDerivative F hs t ht)) hj)) (fun h => hj (h ▸ eval_zero)))
-    (pow_ne_zero _ (X_sub_C_ne_zero t))
+    (hRead : readRoundedHasseTarget f g t r = some target) : φ target ≠ 0 :=
+  formula_ne_zero target hs t ht r j hj (read_formula f g target hf t r k j hk hj hOrbit hRead)
 
 end Read
 
@@ -138,6 +156,76 @@ variable {K : Type} [Field K] [DecidableEq K] {F : K[X]} {n d s u : ℕ}
 variable [Fact (Nat.Prime (n+1))]
 local notation "Q" => (n+1)
 
+/-- A proof-only finite extension with the canonical Hensel series
+and the image of the original deck scalar. The norm and the local
+factorization refer to the same word and the same mapped mark. -/
+def NormalizedAux (F : K[X]) (q d : ℕ) [NeZero q] (ζ t : K) (target : DenseMaskRow K u) (r : ℕ) : Prop :=
+    ∃ (E' : IntermediateField K (AlgebraicClosure K)), FiniteDimensional K E' ∧
+      let e := algebraMap K E'
+      let F' := F.map e
+      let target' := mapWord e target
+      let T := algebraMap E'[X] (RatFunc E') (φ target')
+      ∃ (hI : Irreducible (coverKummerPolynomial F' q)),
+        let _ : Fact (Irreducible (coverKummerPolynomial F' q)) := ⟨hI⟩
+        ∃ (D : SplitKummerInfinityData F' q d) (htE : F'.IsRoot (e t)),
+          D.zeta = e ζ ∧ D.S = normalizedHensel q (fun k => F'.reverse.coeff k) ∧
+          ∃ (a : (CoverFunctionField F' q)ˣ)
+            (v : (BranchRing F' q (e t) (branchRootProof F' q (e t) htE))ˣ),
+            let v₀ := branchFieldMap F' q (e t) (branchRootProof F' q (e t) htE) v
+            let N := branchNormUnitPart F' T (r : ℤ)
+            Algebra.norm (RatFunc E') (a : CoverFunctionField F' q) = T ∧
+            (a : CoverFunctionField F' q) = v₀ * (coverBranchCoordinate (F := F') (q := q))^(r : ℤ) ∧
+            Algebra.norm (RatFunc E') v₀ = N ∧
+            N.denom.eval (e t) ≠ 0 ∧ N.num.eval (e t) / N.denom.eval (e t) = 1 ∧
+            localResidue (branchEval F' q (e t) (branchRootProof F' q (e t) htE))
+              (v : BranchRing F' q (e t) _) ^ q = 1
+
+omit [DecidableEq K] in
+/-- The literal normalized target has a genuine auxiliary norm without
+a second read or a supplied raw orbit word. The divisor admission
+needed for scheduled descent is not included. -/
+theorem exists_normalized_formula (hm : F.Monic) (hs : F.Separable) (hdeg : F.natDegree = Q*d)
+    (ho : Odd Q) (ζ : K) (hζ : IsPrimitiveRoot ζ Q) (t : K) (ht : F.IsRoot t)
+    (target : DenseMaskRow K u) (r : ℕ) (j : K[X]) (hj : j.eval t ≠ 0)
+    (hTarget : φ target = C (F.derivative.eval t ^ r / j.eval t) * j * (X-C t)^r) :
+    NormalizedAux F Q d ζ t target r := by
+  classical
+  have hNZ := formula_ne_zero target hs t ht r j hj hTarget
+  have hder := stripRootDerivative F hs t ht
+  obtain ⟨E',hfin,hI,cols,den,_,_,_,hn⟩ := FiniteExtensionNorm.exists_actual_norm
+    F (φ target) (1:K[X]) (Fact.out : Nat.Prime Q) t ht hder one_ne_zero
+  let e := algebraMap K E'
+  let F' := F.map e
+  let target' := mapWord e target
+  let _ : Fact (Irreducible (coverKummerPolynomial F' Q)) := ⟨hI⟩
+  let _ : FiniteDimensional (RatFunc E') (CoverFunctionField F' Q) := (AdjoinRoot.powerBasis hI.ne_zero).finite
+  have hzE := hζ.map_of_injective e.injective
+  let _ : IsGalois (RatFunc E') (CoverFunctionField F' Q) :=
+    (coverKummer_galois_degree F' (Nat.succ_ne_zero n) hI (e ζ) hzE).1
+  have hdE : F'.natDegree = Q*d := by rw [show F' = F.map e from rfl,natDegree_map_eq_of_injective e.injective,hdeg]
+  let D := normalizedKummerInfinityData F' Q d (hm.map e) hdE hzE.neZero'.out (e ζ) hzE
+  have htE : F'.IsRoot (e t) := by change (F.map e).eval (e t) = 0; rw [eval_map_apply,ht,map_zero]
+  have hsE : F'.Separable := hs.map
+  let a₀ := FiniteExtensionNorm.quotient F' cols den
+  have hnE : Algebra.norm (RatFunc E') a₀ = algebraMap E'[X] (RatFunc E') (φ target') := by
+    rw [show Algebra.norm (RatFunc E') a₀ = _ from hn,Polynomial.map_one,map_one,div_one]
+    rw [show φ target' = (φ target).map e from word_polynomial e target]
+  have hNZ' : φ target' ≠ 0 := by
+    rw [show φ target' = (φ target).map e from word_polynomial e target]
+    exact (Polynomial.map_ne_zero_iff e.injective).mpr hNZ
+  have hNZ₀ : a₀ ≠ 0 := Algebra.norm_ne_zero_iff.mp (by
+    rw [hnE]
+    exact RatFunc.algebraMap_ne_zero hNZ')
+  let a := Units.mk0 a₀ hNZ₀
+  have hReg := mapped_formula_regular e target hs t ht r j hj hTarget
+  obtain ⟨v,hv,hvN,hvr⟩ := normalized_unit D hsE (e t) htE ho target' r hReg a hnE
+  have hY : branchFieldMap F' Q (e t) (branchRootProof F' Q (e t) htE)
+      (branchY F' Q (e t) (branchRootProof F' Q (e t) htE)) =
+        coverBranchCoordinate (F := F') (q := Q) := by
+    rw [coverMarkFieldMap_on_chart,coverChartMap_y]
+    rfl
+  exact ⟨E',hfin,hI,D,htE,rfl,rfl,a,v,hnE,by simpa only [hY] using hv,hvN,hReg.1,hReg.2,hvr⟩
+
 /-- Over some finite coefficient extension, the literal issued
 polynomial has a genuine norm witness, whose own selected unit is
 regular and has norm residue one. This is not a scheduled-field
@@ -167,42 +255,10 @@ theorem exists_normalized_aux (hm : F.Monic) (hs : F.Separable) (hdeg : F.natDeg
             N.denom.eval (e t) ≠ 0 ∧ N.num.eval (e t) / N.denom.eval (e t) = 1 ∧
             localResidue (branchEval F' Q (e t) (branchRootProof F' Q (e t) htE))
               (v : BranchRing F' Q (e t) _) ^ Q = 1 := by
-  classical
-  have hNZ := target_ne_zero f g target hf hs t ht r k j hk hj hOrbit hRead
-  have hder := stripRootDerivative F hs t ht
-  obtain ⟨E',hfin,hI,cols,den,_,_,_,hn⟩ := FiniteExtensionNorm.exists_actual_norm
-    F (φ target) (1:K[X]) (Fact.out : Nat.Prime Q) t ht hder one_ne_zero
-  let e := algebraMap K E'
-  let F' := F.map e
-  let target' := mapWord e target
-  let _ : Fact (Irreducible (coverKummerPolynomial F' Q)) := ⟨hI⟩
-  let _ : FiniteDimensional (RatFunc E') (CoverFunctionField F' Q) := (AdjoinRoot.powerBasis hI.ne_zero).finite
-  have hzE := hζ.map_of_injective e.injective
-  let _ : IsGalois (RatFunc E') (CoverFunctionField F' Q) :=
-    (coverKummer_galois_degree F' (Nat.succ_ne_zero n) hI (e ζ) hzE).1
-  have hdE : F'.natDegree = Q*d := by rw [show F' = F.map e from rfl,natDegree_map_eq_of_injective e.injective,hdeg]
-  let D := normalizedKummerInfinityData F' Q d (hm.map e) hdE hzE.neZero'.out (e ζ) hzE
-  have htE : F'.IsRoot (e t) := by change (F.map e).eval (e t) = 0; rw [eval_map_apply,ht,map_zero]
-  have hsE : F'.Separable := hs.map
-  let a₀ := FiniteExtensionNorm.quotient F' cols den
-  have hnE : Algebra.norm (RatFunc E') a₀ = algebraMap E'[X] (RatFunc E') (φ target') := by
-    rw [show Algebra.norm (RatFunc E') a₀ = _ from hn,Polynomial.map_one,map_one,div_one]
-    rw [show φ target' = (φ target).map e from word_polynomial e target]
-  have hNZ' : φ target' ≠ 0 := by
-    rw [show φ target' = (φ target).map e from word_polynomial e target]
-    exact (Polynomial.map_ne_zero_iff e.injective).mpr hNZ
-  have hNZ₀ : a₀ ≠ 0 := Algebra.norm_ne_zero_iff.mp (by
-    rw [hnE]
-    exact RatFunc.algebraMap_ne_zero hNZ')
-  let a := Units.mk0 a₀ hNZ₀
-  have hReg := mapped_read_regular e f g target hf hs t ht r k j hk hj hOrbit hRead
-  obtain ⟨v,hv,hvN,hvr⟩ := normalized_unit D hsE (e t) htE ho target' r hReg a hnE
-  have hY : branchFieldMap F' Q (e t) (branchRootProof F' Q (e t) htE)
-      (branchY F' Q (e t) (branchRootProof F' Q (e t) htE)) =
-        coverBranchCoordinate (F := F') (q := Q) := by
-    rw [coverMarkFieldMap_on_chart,coverChartMap_y]
-    rfl
-  exact ⟨E',hfin,hI,D,htE,rfl,a,v,hnE,by simpa only [hY] using hv,hvN,hReg.1,hReg.2,hvr⟩
+  obtain ⟨E',hfin,hI,D,htE,hζE,_,a,v,hn,hv,hvN,hdom,hreg,hres⟩ :=
+    exists_normalized_formula hm hs hdeg ho ζ hζ t ht target r j hj
+      (read_formula f g target hf t r k j hk hj hOrbit hRead)
+  exact ⟨E',hfin,hI,D,htE,hζE,a,v,hn,hv,hvN,hdom,hreg,hres⟩
 
 end AuxiliaryExists
 

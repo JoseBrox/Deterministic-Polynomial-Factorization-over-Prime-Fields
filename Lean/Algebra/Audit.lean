@@ -1,6 +1,7 @@
 import RetainedPrimaryReachedDriveF19
 import RetainedReachedScalarAuthF19
 import RetainedPrimaryReachedDescentF19
+import RetainedPrimaryReachedAuxF19
 import RetainedPrimaryReachedFrameF19
 import RetainedPrimaryReachedOwnerF19
 import RetainedPrimaryCoefficientHandoffF19
@@ -9389,3 +9390,11 @@ end
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.ReciprocalBatchToomTrialReceipt
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedReciprocalBatchToomTrial
 #print axioms ReciprocalBatchTrialFixture.actual_f7_mounted_toom_trial
+
+#print axioms PrimeFieldFactorization.RiemannRoch.ReachedWindowNorm.formula_ne_zero
+#print axioms PrimeFieldFactorization.RiemannRoch.ReachedWindowNorm.read_formula
+#print axioms PrimeFieldFactorization.RiemannRoch.ReachedWindowNorm.NormalizedAux
+#print axioms PrimeFieldFactorization.RiemannRoch.ReachedWindowNorm.exists_normalized_formula
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedDescent.issued_shape
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedDescent.exists_issued_aux
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedAuxF19.literal_multiplicity_two_auxiliary

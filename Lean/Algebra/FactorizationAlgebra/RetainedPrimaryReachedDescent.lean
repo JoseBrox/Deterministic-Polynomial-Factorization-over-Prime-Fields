@@ -59,6 +59,23 @@ local notation "lam'" => principalLambda (AddEquiv.toAddMonoidHom (coverPrincipa
 local notation "sigma'" => coverKummerGenerator F' Q D'.zeta D'.zeta_pow_eq_one
 local notation "G'" target => algebraMap E[X] (RatFunc E) (φ (mapWord e target))
 
+omit [Fact (Nat.Prime p)] [Algebra (ZMod p) K₀] [Field E] [Finite E] [DecidableEq E]
+  [Algebra (ZMod p) E] [Algebra (Next T) E] [IsScalarTower (ZMod p) (Next T) E]
+  [Fact (Irreducible (coverKummerPolynomial (F.map (algebraMap (Next T) E)) (n+1)))]
+  [FiniteDimensional (RatFunc E) (CoverFunctionField (F.map (algebraMap (Next T) E)) (n+1))]
+  [IsGalois (RatFunc E) (CoverFunctionField (F.map (algebraMap (Next T) E)) (n+1))] in
+/-- The selected formula and its nonvanishing cofactor come from
+one literal issued receipt, for both auxiliary existence and descent. -/
+theorem issued_shape (b : Finished (Old T) Q u s)
+    (hf : φ (mapWord (scalar T) b.cover) = F)
+    (W : SplitCoverDivisor F Q) (tp : Fin m → K) (I : Issued T D hs hq b W tp) :
+    let t := scalar T b.selected
+    let j := I.geom.map (scalar T)
+    j.eval t ≠ 0 ∧ φ I.target = C (F.derivative.eval t ^ b.r / j.eval t) * j * (X-C t)^b.r := by
+  refine ⟨?_,ReachedScalarAuth.issued_formula T b hf I.geom I.target I.normalizedTarget⟩
+  rw [eval_map_apply]
+  exact (_root_.map_ne_zero (scalar T)).mpr I.geometry.offmark
+
 omit [Fact (Nat.Prime p)] [Algebra (ZMod p) K₀] [Finite E] [DecidableEq E]
   [Algebra (ZMod p) E] [IsScalarTower (ZMod p) (Next T) E]
   [Fact (Irreducible (coverKummerPolynomial (F.map (algebraMap (Next T) E)) (n+1)))]
@@ -73,13 +90,29 @@ theorem issued_regular (b : Finished (Old T) Q u s)
     let N := branchNormUnitPart (F') (G' I.target) (b.r : ℤ)
     N.denom.eval (e (scalar T b.selected)) ≠ 0 ∧
       N.num.eval (e (scalar T b.selected)) / N.denom.eval (e (scalar T b.selected)) = 1 := by
-  let j := I.geom.map (scalar T)
-  have hj : j.eval (scalar T b.selected) ≠ 0 := by
-    change (I.geom.map (scalar T)).eval ((scalar T) b.selected) ≠ 0
-    rw [eval_map_apply]
-    exact (_root_.map_ne_zero (scalar T)).mpr I.geometry.offmark
-  exact ReachedWindowNorm.mapped_formula_regular e I.target hs (scalar T b.selected) ht b.r j hj
-    (ReachedScalarAuth.issued_formula T b hf I.geom I.target I.normalizedTarget)
+  obtain ⟨hj,hTarget⟩ := issued_shape T D hs hq b hf W tp I
+  exact ReachedWindowNorm.mapped_formula_regular e I.target hs (scalar T b.selected) ht b.r
+    (I.geom.map (scalar T)) hj hTarget
+
+omit [Fact (Nat.Prime p)] [Algebra (ZMod p) K₀] [Field E] [Finite E] [DecidableEq E]
+  [Algebra (ZMod p) E] [Algebra (Next T) E] [IsScalarTower (ZMod p) (Next T) E]
+  [Fact (Irreducible (coverKummerPolynomial (F.map (algebraMap (Next T) E)) (n+1)))]
+  [FiniteDimensional (RatFunc E) (CoverFunctionField (F.map (algebraMap (Next T) E)) (n+1))]
+  [IsGalois (RatFunc E) (CoverFunctionField (F.map (algebraMap (Next T) E)) (n+1))] in
+/-- A proof-side auxiliary witness for the actual emitted target
+and physical selected mark. It uses the literal coefficient field
+and the image of the same deck scalar. In particular no second
+read, new target word, or new choice of marked label is required. -/
+theorem exists_issued_aux (b : Finished (Old T) Q u s)
+    (hf : φ (mapWord (scalar T) b.cover) = F)
+    (ht : F.IsRoot (scalar T b.selected))
+    (W : SplitCoverDivisor F Q) (tp : Fin m → K) (I : Issued T D hs hq b W tp) :
+    ReachedWindowNorm.NormalizedAux F Q d D.zeta I.out.ready.selected I.target b.r := by
+  rw [I.selected]
+  let _ : Fact (Nat.Prime Q) := ⟨T.prime⟩
+  obtain ⟨hj,hTarget⟩ := issued_shape T D hs hq b hf W tp I
+  exact ReachedWindowNorm.exists_normalized_formula D.monic hs D.degree_eq T.odd D.zeta
+    (splitInfinity_primitive D) (scalar T b.selected) ht I.target b.r (I.geom.map (scalar T)) hj hTarget
 
 /-- The literal next-level receipt gets precisely its missing norm
 field. The corrected norm word is for the issued target itself;
