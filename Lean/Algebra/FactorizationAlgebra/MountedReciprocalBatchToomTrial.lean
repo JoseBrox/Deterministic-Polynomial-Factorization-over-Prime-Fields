@@ -825,4 +825,235 @@ theorem ReciprocalBatchToomCorrectionReceipt.physicalPower
   refine ⟨n,N'.trans ?_,Run⟩
   exact reciprocalBatchToomCorrectionBudget_rpow (by omega) (by omega) First F.products.trialFit Bits
 
+/-- Actions for a pair of existing synchronized occupied/data bit
+tracks. Keeping a bit while moving is a write of the scanned bit. -/
+inductive ReciprocalHighHeadAction where
+  | stay | keep (move : ContinuationBitMove) | append (digit : Bool)
+
+/-- A single bit-track instruction, using only the two scanned bits
+of this pair. No instruction reads a tail as part of the decision. -/
+def reciprocalHighHeadInstruction (a : ReciprocalHighHeadAction) (read : Bool → Bool)
+    (lane : Bool) : Option (Bool × ContinuationBitMove) :=
+  match a with
+  | .stay => none
+  | .keep d => some (read lane,d)
+  | .append q => some (wordBitCode q lane,.right)
+
+def reciprocalHighHeadApply (a : ReciprocalHighHeadAction) (p : BaseBitPair) : BaseBitPair :=
+  fun i => match reciprocalHighHeadInstruction a (fun j => (p j).current) i with
+    | none => p i
+    | some (write,move) => continuationBitStep (p i) write move
+
+/-- 4 pass states, 2 halves and 4 slot states: the entire control
+fits in 32 states independently of word width and mark count. -/
+abbrev ReciprocalHighHeadControl := ReciprocalHighPassPhase × Bool × FlatReciprocalShiftBitPhase
+
+def reciprocalHighHeadControlCode : ReciprocalHighHeadControl → Fin 4 × Bool × Fin 4
+  | (pass,high,slot) =>
+    ((match pass with | .choose => 0 | .slot => 1 | .done => 2 | .bad => 3),high,
+      (match slot with | .skip => 0 | .back => 1 | .probe => 2 | .ready => 3))
+
+theorem reciprocalHighHeadControlCode_injective : Function.Injective reciprocalHighHeadControlCode := by
+  rintro ⟨p,h,s⟩ ⟨p',h',s'⟩ E
+  have P := congrArg Prod.fst E
+  have H := congrArg (fun x : Fin 4 × Bool × Fin 4 => x.2.1) E
+  have S := congrArg (fun x : Fin 4 × Bool × Fin 4 => x.2.2) E
+  change h=h' at H
+  subst h'
+  have A : p=p' := by
+    cases p <;> cases p' <;> first | rfl | (exfalso; have V := congrArg Fin.val P; norm_num [reciprocalHighHeadControlCode] at V)
+  have B : s=s' := by
+    cases s <;> cases s' <;> first | rfl | (exfalso; have V := congrArg Fin.val S; norm_num [reciprocalHighHeadControlCode] at V)
+  rw [A,B]
+
+structure ReciprocalHighHeadPlan where
+  next : ReciprocalHighHeadControl
+  source : ReciprocalHighHeadAction := .stay
+  ruler : ReciprocalHighHeadAction := .stay
+  compact : ReciprocalHighHeadAction := .stay
+  count : ReciprocalHighHeadAction := .stay
+
+/-- Column order is original product, ruler, compact output, count.
+The instruction table can inspect the eight scanned bits only.
+In particular, occupied zero advances a source, while blank input
+does not move and can still emit one occupied zero. -/
+def reciprocalHighHeadPlan (read : Fin 4 → Bool → Bool) : ReciprocalHighHeadControl → ReciprocalHighHeadPlan
+  | (.choose,h,p) =>
+    if read 3 false then
+      if read 3 true then {next:=(.slot,false,.skip),count:=.keep .right} else {next:=(.bad,h,p)}
+    else {next:=(.done,h,p)}
+  | (.slot,h,.skip) =>
+    if read 1 false then
+      {next:=(.slot,h,.skip),source:=if read 0 false then .keep .right else .stay,ruler:=.keep .right,
+       compact:=if h then .append (read 0 false && read 0 true) else .stay}
+    else {next:=(.slot,h,.back)}
+  | (.slot,h,.back) => {next:=(.slot,h,.probe),ruler:=.keep .left}
+  | (.slot,h,.probe) =>
+    if read 1 false then {next:=(.slot,h,.back)}
+    else {next:=(.slot,h,.ready),ruler:=.keep .right}
+  | (.slot,h,.ready) =>
+    if h then {next:=(.choose,h,.ready)} else {next:=(.slot,true,.skip)}
+  | (.done,h,p) => {next:=(.done,h,p)}
+  | (.bad,h,p) => {next:=(.bad,h,p)}
+
+def reciprocalHighHeadLane {Lane : Type} (b : Fin 3 ↪ Lane) (count : Lane) : Fin 4 → Lane :=
+  ![b 0,b 1,b 2,count]
+
+/-- Tape semantics only: apply the selected finite column instruction
+to each original pair, retaining all other rails literally. -/
+private def highHeadApplyBank {Lane : Type} [DecidableEq Lane]
+    (b : Fin 3 ↪ Lane) (count : Lane) (g : ReciprocalHighHeadPlan) (bank : Lane → BaseBitPair) :
+    Lane → BaseBitPair :=
+  fun j => if j=b 0 then reciprocalHighHeadApply g.source (bank j)
+    else if j=b 1 then reciprocalHighHeadApply g.ruler (bank j)
+    else if j=b 2 then reciprocalHighHeadApply g.compact (bank j)
+    else if j=count then reciprocalHighHeadApply g.count (bank j)
+    else bank j
+
+def reciprocalHighHeadTick {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (b : Fin 3 ↪ Lane) (count : Lane) (s : ReciprocalHighPassBoard k Lane) : ReciprocalHighPassBoard k Lane × List Bool :=
+  let read := fun j i => (s.board.bank (reciprocalHighHeadLane b count j) i).current
+  let g := reciprocalHighHeadPlan read (s.phase,s.board.high,s.board.phase)
+  (⟨g.next.1,⟨g.next.2.1,g.next.2.2,highHeadApplyBank b count g s.board.bank,s.board.stack,s.board.depth⟩⟩,[])
+
+@[local simp] private theorem highHeadApplyStay (p : BaseBitPair) :
+    reciprocalHighHeadApply .stay p=p := rfl
+@[local simp] private theorem highHeadApplyKeep (p : BaseBitPair) (d : ContinuationBitMove) :
+    reciprocalHighHeadApply (.keep d) p=wordBitKeep p d := rfl
+@[local simp] private theorem highHeadApplyAppend (p : BaseBitPair) (q : Bool) :
+    reciprocalHighHeadApply (.append q) p=wordBitMove p (wordBitCode q) .right := rfl
+
+private theorem highHeadBankIdle {Lane : Type} [DecidableEq Lane] (b : Fin 3 ↪ Lane) (count : Lane)
+    (g : ReciprocalHighHeadControl) (bank : Lane → BaseBitPair) :
+    highHeadApplyBank b count ⟨g,.stay,.stay,.stay,.stay⟩ bank=bank := by
+  funext j
+  simp only [highHeadApplyBank,highHeadApplyStay,ite_self]
+
+private theorem highHeadBankMark {Lane : Type} [DecidableEq Lane] (b : Fin 3 ↪ Lane) (count : Lane)
+    (Sep : ∀ i, b i≠count) (g : ReciprocalHighHeadControl) (bank : Lane → BaseBitPair) :
+    highHeadApplyBank b count ⟨g,.stay,.stay,.stay,.keep .right⟩ bank=
+      (fun j => if j=count then wordBitKeep (bank count) .right else bank j) := by
+  funext j
+  by_cases E : j=count
+  · subst j
+    simp only [highHeadApplyBank,ite_eq_right (Ne.symm (Sep 0)),ite_eq_right (Ne.symm (Sep 1)),
+      ite_eq_right (Ne.symm (Sep 2)),ite_true,highHeadApplyKeep]
+  · simp only [highHeadApplyBank,ite_eq_right E,highHeadApplyStay,ite_self]
+
+private theorem highHeadBankSlot {Lane : Type} [DecidableEq Lane] (b : Fin 3 ↪ Lane) (count : Lane)
+    (g : ReciprocalHighHeadControl) (x r q : ReciprocalHighHeadAction) (bank : Lane → BaseBitPair) :
+    highHeadApplyBank b count ⟨g,x,r,q,.stay⟩ bank=(fun j =>
+      if j=b 0 then reciprocalHighHeadApply x (bank (b 0))
+      else if j=b 1 then reciprocalHighHeadApply r (bank (b 1))
+      else if j=b 2 then reciprocalHighHeadApply q (bank (b 2))
+      else bank j) := by
+  funext j
+  simp only [highHeadApplyBank,highHeadApplyStay,ite_self]
+  split <;> rename_i A
+  · rw [A]
+  · split <;> rename_i B
+    · rw [B]
+    · split <;> rename_i C
+      · rw [C]
+      · rfl
+
+private theorem highHeadSlotLow (p : FlatReciprocalShiftPair) (q : BaseBitPair) :
+    reciprocalHighSlotLocalTick (.low p q)=
+      (match p.phase with
+      | .ready => (.high {p with phase:=.skip} q,[])
+      | _ => let t := flatReciprocalShiftPairTick p; (.low t.1 q,t.2)) := rfl
+
+private theorem highHeadSlotHigh (p : FlatReciprocalShiftPair) (q : BaseBitPair) :
+    reciprocalHighSlotLocalTick (.high p q)=
+      let t := flatReciprocalShiftPairTick p
+      let q' := match p.phase with
+        | .skip => if (p.ruler false).current then
+            wordBitMove q (wordBitCode ((p.product false).current && (p.product true).current)) .right
+          else q
+        | _ => q
+      (.high t.1 q',t.2) := rfl
+
+private def highHeadInstallLocal {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (b : Fin 3 ↪ Lane) (s : ReciprocalHighSlotBoard k Lane) (h : Bool)
+    (p : FlatReciprocalShiftPair) (q : BaseBitPair) : ReciprocalHighSlotBoard k Lane :=
+  {s with high:=h,phase:=p.phase,bank:=fun j =>
+    if j=b 0 then p.product else if j=b 1 then p.ruler else if j=b 2 then q else s.bank j}
+
+private theorem highHeadSlotExpand {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (b : Fin 3 ↪ Lane) (s : ReciprocalHighSlotBoard k Lane) :
+    reciprocalHighSlotTick b s=
+      let v := reciprocalHighSlotLocalTick (reciprocalHighSlotRead b s)
+      ((match v.1 with
+        | .low p q => highHeadInstallLocal b s false p q
+        | .high p q => highHeadInstallLocal b s true p q),v.2) := by
+  unfold reciprocalHighSlotTick
+  dsimp only
+  generalize (reciprocalHighSlotLocalTick (reciprocalHighSlotRead b s))=v
+  rcases v with ⟨v,out⟩
+  cases v <;> rfl
+
+private theorem highHeadPassChoose {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (b : Fin 3 ↪ Lane) (count : Lane) (s : ReciprocalHighSlotBoard k Lane) :
+    reciprocalHighPassTick b count ⟨.choose,s⟩=
+      (if (s.bank count false).current then
+        if (s.bank count true).current then
+          (⟨.slot,{s with high:=false,phase:=.skip,bank:=fun j =>
+            if j=count then wordBitKeep (s.bank count) .right else s.bank j}⟩,[])
+        else (⟨.bad,s⟩,[])
+      else (⟨.done,s⟩,[])) := rfl
+
+private theorem highHeadPassSlot {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (b : Fin 3 ↪ Lane) (count : Lane) (s : ReciprocalHighSlotBoard k Lane) :
+    reciprocalHighPassTick b count ⟨.slot,s⟩=
+      (if (if s.high then (match s.phase with | .ready => true | _ => false) else false) then (⟨.choose,s⟩,[])
+       else let v := reciprocalHighSlotTick b s; (⟨.slot,v.1⟩,v.2)) := rfl
+
+set_option maxHeartbeats 1600000 in
+/-- Every step of the real marked high pass, including its
+ruler-rewind probes and malformed-mark refusal, is one fixed
+eight-head read/write/move transaction. All original inactive
+pairs and continuation rails are identical. -/
+theorem reciprocalHighHeadTick_eq {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (b : Fin 3 ↪ Lane) (count : Lane) (Sep : ∀ i, b i≠count) (s : ReciprocalHighPassBoard k Lane) :
+    reciprocalHighHeadTick b count s=reciprocalHighPassTick b count s := by
+  rcases s with ⟨c,⟨h,p,bank,z,d⟩⟩
+  cases c with
+  | choose =>
+    rw [highHeadPassChoose]
+    cases O : (bank count false).current <;> cases V : (bank count true).current <;>
+      simp [reciprocalHighHeadTick,reciprocalHighHeadPlan,reciprocalHighHeadLane,O,V,highHeadBankIdle,highHeadBankMark,Sep]
+  | done =>
+    simp [reciprocalHighHeadTick,reciprocalHighHeadPlan,reciprocalHighPassTick,highHeadBankIdle]
+  | bad =>
+    simp [reciprocalHighHeadTick,reciprocalHighHeadPlan,reciprocalHighPassTick,highHeadBankIdle]
+  | slot =>
+    rw [highHeadPassSlot,highHeadSlotExpand]
+    cases h <;> cases p <;> cases R : (bank (b 1) false).current <;> cases X : (bank (b 0) false).current <;>
+      simp [reciprocalHighHeadTick,reciprocalHighHeadPlan,reciprocalHighHeadLane,reciprocalHighSlotRead,
+        highHeadSlotLow,highHeadSlotHigh,flatReciprocalShiftPairTick,R,X,highHeadBankSlot,
+        highHeadInstallLocal]
+    all_goals
+      funext j
+      repeat' first | (split; next E => rw [E]) | rfl
+
+/-- The selected finite table is the actual high-pass case of the
+unchanged full batch controller, not an external simulation oracle. -/
+theorem reciprocalBatchToomCorrectionTick_highHeads {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (hk : 0<k) (H : 1<k) {b : Fin 3 ↪ Lane} {count : Lane} {a₁ a₂ : ToomRoleLayout k}
+    (w : ReciprocalBatchToomCorrectionWires b count a₁ a₂) (s : ReciprocalHighPassBoard k Lane)
+    (Live : s.phase≠.done) :
+    reciprocalBatchToomCorrectionTick hk H w (.products (.first (.high s)))=
+      let v := reciprocalHighHeadTick b count s
+      (.products (.first (.high v.1)),v.2) := by
+  rw [reciprocalHighHeadTick_eq b count w.products.first.countSeparate]
+  cases s with
+  | mk p s => cases p <;> first | contradiction | rfl
+
+/-- The table refines the entire true high-pass trace at an identical
+step count, not merely a read-only control projection. -/
+theorem reciprocalHighHeadExecute_eq {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (b : Fin 3 ↪ Lane) (count : Lane) (Sep : ∀ i, b i≠count) (n : Nat) (s : ReciprocalHighPassBoard k Lane) :
+    execute (reciprocalHighHeadTick b count) n s=execute (reciprocalHighPassTick b count) n s := by
+  rw [funext (reciprocalHighHeadTick_eq b count Sep)]
+
 end PrimeFieldTapeLedger.ReducedAddTape

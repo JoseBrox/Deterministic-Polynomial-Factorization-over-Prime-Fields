@@ -596,4 +596,49 @@ theorem actual_f7_mounted_toom_correction_power :
   obtain ⟨n,B,Run⟩ := F'.physicalPower
   exact ⟨n,out,B,Run,V,C⟩
 
+private def headFixturePorts : Fin 3 ↪ Fin 5 :=
+  ⟨(![2,4,0] : Fin 3 → Fin 5),
+    by intro i j E; fin_cases i <;> fin_cases j <;> first | rfl | contradiction⟩
+
+private def headFixtureStart (marks : List Bool) : ReciprocalHighSlotBoard 2 (Fin 5) :=
+  ⟨false,.skip,![blank,wordBitMount ⟨[],[true]⟩,wordBitMount ⟨[],[true,true,false]⟩,
+    wordBitMount ⟨[],marks⟩,wordBitMount ⟨[],[false,false]⟩],
+    continuationBitMount (toomContinuationCodec 2) [.data true],continuationBitMount toomDepthBitCodec [()]⟩
+
+/-- Nonidentity live board: the two high cells are an occupied zero
+followed by a blank. Both destination positions become occupied
+zero, but only the occupied original grows the source history.
+A literal occupied false count is rejected, not exhausted. -/
+theorem actual_high_head_short_and_bad_mark :
+    ∃ stop : ReciprocalHighSlotBoard 2 (Fin 5),
+      ChargedSegment (reciprocalHighHeadTick headFixturePorts 3) ⟨.choose,headFixtureStart [true]⟩ ⟨.done,stop⟩ [] 22 ∧
+      WordBitView (stop.bank (headFixturePorts 0)) ⟨[false,true,true],[]⟩ ∧
+      WordBitView (stop.bank (headFixturePorts 2)) ⟨[false,false],[]⟩ ∧
+      WordBitView (stop.bank 3) ⟨[true],[]⟩ ∧
+      stop.bank 1=(headFixtureStart [true]).bank 1 ∧
+      stop.stack=(headFixtureStart [true]).stack ∧ stop.depth=(headFixtureStart [true]).depth ∧
+      reciprocalHighHeadTick headFixturePorts 3 ⟨.choose,headFixtureStart [false,true]⟩=
+        (⟨.bad,headFixtureStart [false,true]⟩,[]) := by
+  have Sep (i : Fin 3) : headFixturePorts i≠3 := by fin_cases i <;> decide
+  obtain ⟨stop,F⟩ := mountedReciprocalHighPass headFixturePorts 3 Sep 1 (headFixtureStart [true])
+    [true,true,false] [false,false] [] [] [] (wordBitMount_view _) (wordBitMount_view _) (wordBitMount_view _) (wordBitMount_view _)
+  obtain ⟨n,C,E⟩ := F.physical
+  refine ⟨stop,⟨n,C,(reciprocalHighHeadExecute_eq headFixturePorts 3 Sep n _).trans E⟩,F.source,F.compact,
+    F.countDone,F.other 1 (by decide) (by intro i; fin_cases i <;> decide),F.stack,F.depth,?_⟩
+  rw [reciprocalHighHeadTick_eq _ _ Sep]
+  exact reciprocalHighPassBadMark _ _ _ rfl rfl
+
+/-- The exact high pass already reached by the original F7 physical
+first multiplication also admits the eight-track table, on the same
+mounted bank and with the original 154-tick cap. -/
+theorem actual_f7_mounted_high_head_trace :
+    ∃ (out : ToomAmbientRootState 2 TrialLane) (done : ReciprocalHighSlotBoard 2 TrialLane),
+      ChargedSegment (reciprocalHighHeadTick high' count') ⟨.choose,reciprocalBatchToomFirstHighStart out⟩
+        ⟨.done,done⟩ [] 154 ∧
+      WordBitView (done.bank (high' 2)) ⟨quotient.reverse,[]⟩ ∧
+      WordBitView (done.bank (high' 0)) ⟨(wide.take 42).reverse,List.replicate 7 false⟩ := by
+  obtain ⟨out,done,F,_,_,_,Q,Source,_,_,_,_,_⟩ := actual_f7_mounted_toom_first
+  obtain ⟨n,C,E⟩ := F.high.physical
+  exact ⟨out,done,⟨n,C,(reciprocalHighHeadExecute_eq high' count' firstToomWires.countSeparate n _).trans E⟩,Q,Source⟩
+
 end ReciprocalBatchTrialFixture
