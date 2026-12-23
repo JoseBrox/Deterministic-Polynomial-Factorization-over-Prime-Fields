@@ -3,6 +3,7 @@ module
 public import FactorizationAlgebra.RetainedSealedOrbitRead
 public import RetainedSealedMarkedOrdersF7
 public import FactorizationAlgebra.RetainedFirstAlternateF7Target
+public import FactorizationAlgebra.RetainedFirstAlternateF7SecondN4
 
 /-! The genuine F7 owner-zero sealed bank is used unchanged with the
 identity coefficient map. This tests the same-bank read, not an
@@ -116,6 +117,49 @@ theorem first_actual_orbit_read :
     exact hTarget
   exact ⟨W (.inl p), SealedOrbitRead.normalized_fixed_unramified_order D hsep h3 W
     (φ out.ready.g) (φ target) hg.ne_zero _ (div_ne_zero one_ne_zero hj0) hScale hDiv v p hOver hOff hFix⟩
+
+/-- The same literally issued F7 word has marked local units with
+residues [1,1,6], in the original root order. Here the returned
+stripping weight is zero; no norm witness is used for this readout. -/
+theorem first_actual_marked_local :
+    ∃ (w : (Fin Q × Fin Q) → ℕ)
+      (data : MountedFirstShared.Received k 2 4 F w sh)
+      (cell : MountedOwnerSeal.Sealed k 2 4 2 1 F w), ∃ out target,
+      MountedOwnerSeal.sealOwner F fRows (2 : k) 1 0 w data = some cell ∧
+      FinishedFieldHandoff.advance (RingHom.id k) (by decide : 1 < Q) cell.2 =
+        some (out,0,target) ∧ cell.2.selected = 0 ∧ φ target = alternateNextNormPolynomial ∧
+      ∀ i : Fin 3,
+        let s := tp i
+        let hi := cubicBranch_originalRoot tp F_prod i
+        let pr := branchRootProof F Q s hi
+        ∃ v : (BranchRing F Q s pr)ˣ,
+          stripMarkValuation F Q hsep s hi (coverPolynomial F Q (φ target)) = 1 ∧
+          coverPolynomial F Q (φ target) = branchFieldMap F Q s pr v ∧
+          localResidue (branchEval F Q s pr) (v : BranchRing F Q s pr) =
+            (![1,1,6] : Fin 3 → k) i := by
+  obtain ⟨_,_,w,data,cell,_,hSeal,_,hSel,_,out,target,hRun,_,_,_,hTarget,_⟩ := first_actual_orbit_read
+  let G := algebraMap k[X] Kb (φ target)
+  have hNZ (i : Fin 3) : alternateNextNormPolynomial.eval (tp i) ≠ 0 := by
+    rw [alternateNextNormPolynomial_marks]
+    fin_cases i <;> decide
+  have H := ReachedScalarAuth.of_formula hsep (0:k) ht tp 0 alternateNextNormPolynomial
+    (by rw [alternateNextNormPolynomial_zero]; exact one_ne_zero) (fun i _ => hNZ i) target
+    (by simpa only [pow_zero,mul_one,alternateNextNormPolynomial_zero,div_one,map_one,one_mul]
+      using hTarget)
+  refine ⟨w,data,cell,out,target,hSeal,hRun,hSel,hTarget,?_⟩
+  intro i
+  have hi := cubicBranch_originalRoot tp F_prod i
+  have hw : roundedBranchWeight (0:k) (tp i) 0 = 0 := by simp [roundedBranchWeight]
+  have hResolve : roundedBranchScalar target (0:k) (tp i) = (![1,1,6] : Fin 3 → k) i := by
+    unfold roundedBranchScalar
+    split_ifs with h
+    · rw [← alternateNextNormPolynomial_marks,h,alternateNextNormPolynomial_zero]
+    · rw [denseMarkedHasse_exact,taylor_coeff_zero,hTarget,alternateNextNormPolynomial_marks]
+  obtain ⟨v,hVal,hv,hRes⟩ := ReachedScalarAuth.marked_value (n := 2) hsep G target
+    (0:k) tp 0 H i hi
+  refine ⟨v,?_,?_,hRes.trans hResolve⟩
+  · simpa only [hw,mul_zero,neg_zero,WithZero.exp_zero,G,AdjoinRoot.algebraMap_eq] using hVal
+  · simpa only [hw,branchNormUnitPart,zpow_zero,div_one,G,AdjoinRoot.algebraMap_eq] using hv
 
 end
 end PrimeFieldFactorization.RiemannRoch.SealedOrbitReadF7

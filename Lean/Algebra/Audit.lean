@@ -9391,6 +9391,8 @@ end
 #print axioms ToomAmbientRootEntryFixture.actual_ambient_59_by_7_recursive_child_step
 
 #print axioms PrimeFieldFactorization.RiemannRoch.ReachedScalarAuth.of_formula
+#print axioms PrimeFieldFactorization.RiemannRoch.ReachedScalarAuth.regular_base_unit
+#print axioms PrimeFieldFactorization.RiemannRoch.ReachedScalarAuth.marked_value
 #print axioms PrimeFieldFactorization.RiemannRoch.ReachedScalarAuth.orbit_eval_ne_zero
 #print axioms PrimeFieldFactorization.RiemannRoch.ReachedScalarAuth.of_issued
 #print axioms PrimeFieldFactorization.RiemannRoch.ReachedScalarAuthF19.target
@@ -9992,6 +9994,7 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.SealedOrbitRead.advance_of_order
 #print axioms PrimeFieldFactorization.RiemannRoch.SealedOrbitRead.issue_from_built
 #print axioms PrimeFieldFactorization.RiemannRoch.SealedOrbitReadF7.first_actual_orbit_read
+#print axioms PrimeFieldFactorization.RiemannRoch.SealedOrbitReadF7.first_actual_marked_local
 
 #print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerSplit.residual
 #print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerSplit.residual_eval

@@ -52,6 +52,95 @@ theorem of_formula (hs : F.Separable) (t : K) (ht : F.IsRoot t) (tp : Fin m → 
 
 end Formula
 
+section MarkedValue
+
+variable {K : Type} [Field K] {F : K[X]} {n : ℕ}
+local notation "Q" => (n+1)
+local notation "L" => CoverFunctionField F Q
+local notation "B" => RatFunc K
+variable [Fact (Irreducible (coverKummerPolynomial F (n+1)))]
+
+/-- A regular nonzero rational scalar at the marked point is represented
+by its own affine-local fraction, with the same residue. -/
+theorem regular_base_unit (s : K) (hs : F.IsRoot s) (P : B)
+    (hd : P.denom.eval s ≠ 0) (hn : P.num.eval s / P.denom.eval s ≠ 0) :
+    let pr := branchRootProof F Q s hs
+    ∃ (v : (BranchRing F Q s pr)ˣ),
+      algebraMap B L P = branchFieldMap F Q s pr v ∧
+      localResidue (branchEval F Q s pr) (v : BranchRing F Q s pr) =
+        P.num.eval s / P.denom.eval s := by
+  let pr := branchRootProof F Q s hs
+  let f := branchEval F Q s pr
+  let a := AdjoinRoot.of (equation F Q) P.num
+  let b₀ := AdjoinRoot.of (equation F Q) P.denom
+  have ha : f a = P.num.eval s := by simp [f,a,evalPoint]
+  have hb : f b₀ = P.denom.eval s := by simp [f,b₀,evalPoint]
+  let b : markDenominators f := ⟨b₀,show f b₀ ≠ 0 from hb.symm ▸ hd⟩
+  let y : BranchRing F Q s pr := IsLocalization.mk' _ a b
+  have hres : localResidue f y = P.num.eval s / P.denom.eval s := by
+    rw [localResidue_fraction,ha]
+    rw [show f (b : Chart F Q) = P.denom.eval s from hb]
+  have hy : branchFieldMap F Q s pr y = algebraMap B L P := by
+    have H : branchFieldMap F Q s pr y =
+        coverChartMap F Q a / coverChartMap F Q b := by
+      change IsLocalization.lift _ (IsLocalization.mk' _ a b) = _
+      apply (IsLocalization.lift_mk'_spec _ a _ b).mpr
+      rw [mul_comm,div_mul_cancel₀ _]
+      exact fun he => b.2 (by
+        rw [(coverChartMap_injective F (Nat.succ_ne_zero n)) (he.trans (map_zero _).symm),map_zero])
+    rw [H]
+    change coverChartMap F Q (AdjoinRoot.of (equation F Q) P.num) /
+      coverChartMap F Q (AdjoinRoot.of (equation F Q) P.denom) = _
+    rw [coverChartMap_of,coverChartMap_of,← map_div₀,RatFunc.num_div_denom]
+  obtain ⟨v,hv⟩ := (localResidue_ne_zero_iff_unit f y).mp (hres.symm ▸ hn)
+  exact ⟨v,by simpa only [hv] using hy.symm,by simpa only [hv] using hres⟩
+
+/-- At each original mark the literal target has cover order q times
+its own stripping weight. The actual fraction G/F^w is a unit of
+the marked local ring with residue given by the dense target scalar.
+No norm witness and no choice of residue roots is used. -/
+theorem marked_value [DecidableEq K] {u m : ℕ} (hs : F.Separable)
+    (G : B) (target : DenseMaskRow K u) (t : K) (tp : Fin m → K) (r : ℕ)
+    (auth : RoundedBranchScalarsAuth F G target t tp r)
+    (i : Fin m) (hi : F.IsRoot (tp i)) :
+    let w := roundedBranchWeight t (tp i) r
+    let P := branchNormUnitPart F G w
+    let pr := branchRootProof F Q (tp i) hi
+    ∃ (v : (BranchRing F Q (tp i) pr)ˣ),
+      stripMarkValuation F Q hs (tp i) hi (algebraMap B L G) =
+        WithZero.exp (-((Q : ℤ)*w)) ∧
+      algebraMap B L P = branchFieldMap F Q (tp i) pr v ∧
+      localResidue (branchEval F Q (tp i) pr) (v : BranchRing F Q (tp i) pr) =
+        roundedBranchScalar target t (tp i) := by
+  let s := tp i
+  let w := roundedBranchWeight t s r
+  let P := branchNormUnitPart F G w
+  let pr := branchRootProof F Q s hi
+  obtain ⟨v,hv,hres⟩ := regular_base_unit (n := n) s hi P (auth.regular i)
+    ((auth.residue i).symm ▸ auth.nonzero i)
+  have hF : coverRadicand F ≠ 0 := RatFunc.algebraMap_ne_zero hs.ne_zero
+  have hG : G = P * (coverRadicand F)^w := by
+    exact (div_mul_cancel₀ G (zpow_ne_zero _ hF)).symm
+  have hY : (branchFieldMap F Q s pr (branchY F Q s pr))^Q =
+      algebraMap B L (coverRadicand F) := by
+    change (coverMarkFieldMap F (Nat.succ_ne_zero n) s pr
+      (algebraMap (Chart F Q) _ (yCoord F Q)))^Q = _
+    rw [coverMarkFieldMap_on_chart,coverChartMap_y]
+    exact coverBranchCoordinate_pow
+  have hFac : algebraMap B L G =
+      branchFieldMap F Q s pr v *
+        (branchFieldMap F Q s pr (branchY F Q s pr)) ^ ((Q : ℤ)*w) := by
+    calc
+      _ = algebraMap B L (P * (coverRadicand F)^w) := congrArg (algebraMap B L) hG
+      _ = _ := by
+        rw [map_mul,map_zpow₀,hv,← hY,← zpow_natCast,← zpow_mul]
+        push_cast
+        rfl
+  exact ⟨v,(branchValuation_of_signedUnit F Q s pr hi (stripRootDerivative F hs s hi)
+    _ _ v hFac).1,hv,hres.trans (auth.residue i)⟩
+
+end MarkedValue
+
 section Orbit
 
 variable {K : Type} [Field K] {F : K[X]} {n d : ℕ}
