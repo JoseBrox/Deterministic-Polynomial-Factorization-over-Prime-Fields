@@ -5,6 +5,7 @@ public import FactorizationAlgebra.RetainedReachedWindowNorm
 public import FactorizationAlgebra.RetainedReachedFixedDividend
 public import FactorizationAlgebra.RetainedReachedOrbitFromFinite
 public import FactorizationAlgebra.RetainedScalarInfinityTransfer
+public import FactorizationAlgebra.RetainedCoprimeAuxNorm
 
 /-! Supply the norm field of a reached-owner receipt by descending
 the same literal normalized target from a compatible auxiliary field.
@@ -285,6 +286,33 @@ theorem returned_of_canonical_aux (hd : 0 < d) (hell : 2 ≤ ell+1)
         hLiveFinite⟩
   exact returned_of_finite_orbit (E := A.E) T D hs hq A.data A.tame hd hell hRank
     P hBase hsp A.deckScalar.symm b hf ht W tp I U hDeg hEff hMap hLive a ha hFinite
+
+omit [Fact (Nat.Prime p)] [Algebra (ZMod p) K₀] in
+/-- If the exact chosen auxiliary field has coefficient degree
+coprime to the cover degree, no auxiliary geometry receipt is
+needed. The coprimality is explicitly tested by this proof hypothesis;
+the generic auxiliary existence theorem does not ensure it. -/
+theorem returned_of_coprime_aux
+    (b : Finished (Old T) Q u s)
+    (hf : φ (mapWord (scalar T) b.cover) = F)
+    (ht : F.IsRoot (scalar T b.selected))
+    (W : SplitCoverDivisor F Q) (tp : Fin m → K) (I : Issued T D hs hq b W tp)
+    (hCoprime : (Module.finrank K (issuedAuxChart T D hs hq b hf ht W tp I).E).Coprime Q) :
+    ∃ (R : Returned T D hs hq b W tp), R.toIssued = I := by
+  let A := issuedAuxChart T D hs hq b hf ht W tp I
+  let _ : FiniteDimensional K A.E := A.finiteDim
+  let _ : Finite A.E := Module.finite_of_finite (R := K)
+  let _ := A.irreducibleFact
+  have hn : A.HasNorm I.out.ready.selected I.target b.r :=
+    AuxChart.choose_hasNorm (exists_issued_aux T D hs hq b hf ht W tp I)
+  obtain ⟨_,a,_,ha,_,_,_,_,_⟩ := hn
+  let g := φ I.target
+  have ha' : Algebra.norm (RatFunc A.E) (a : CoverFunctionField A.polynomial Q) =
+      algebraMap A.E[X] (RatFunc A.E) (g.map (algebraMap K A.E)) := by
+    exact ha.trans (congrArg (algebraMap A.E[X] (RatFunc A.E))
+      (FinishedFieldHandoff.word_polynomial (algebraMap K A.E) I.target))
+  obtain ⟨v,hv⟩ := CoprimeAuxNorm.norm_of_coprime D.zeta (splitInfinity_primitive D) g a ha' hCoprime
+  exact ⟨⟨I,⟨v,hv⟩⟩,rfl⟩
 
 end Canonical
 

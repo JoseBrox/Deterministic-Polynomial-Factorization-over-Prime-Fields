@@ -5,6 +5,7 @@ import RetainedReachedScalarAuthF19
 import RetainedPrimaryReachedDescentF19
 import RetainedPrimaryReachedAuxF19
 import RetainedPrimaryReachedCanonicalAuxF19
+import RetainedCoprimeAuxNormF7
 import RetainedReachedFixedDividendF7
 import RetainedReachedOrbitFromFiniteF7
 import RetainedPrimaryReachedFrameF19
@@ -9423,6 +9424,15 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedCanonicalAuxF19.auxChart
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedCanonicalAuxF19.same_chart_and_mark
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedCanonicalAuxF19.exact_chosen_word
+#print axioms PrimeFieldFactorization.RiemannRoch.markedGluing_twist_norm
+#print axioms PrimeFieldFactorization.RiemannRoch.CoprimeAuxNorm.norm_power
+#print axioms PrimeFieldFactorization.RiemannRoch.CoprimeAuxNorm.norm_of_coprime
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedDescent.returned_of_coprime_aux
+#print axioms PrimeFieldFactorization.RiemannRoch.CoprimeAuxNormF7.auxiliaryTwist
+#print axioms PrimeFieldFactorization.RiemannRoch.CoprimeAuxNormF7.auxiliaryTwist_ne_zero
+#print axioms PrimeFieldFactorization.RiemannRoch.CoprimeAuxNormF7.auxiliary
+#print axioms PrimeFieldFactorization.RiemannRoch.CoprimeAuxNormF7.auxiliary_norm
+#print axioms PrimeFieldFactorization.RiemannRoch.CoprimeAuxNormF7.descended_same_norm
 
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomFullAmbientSuffixBounded
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.toomFullAmbientChildFrameBudget

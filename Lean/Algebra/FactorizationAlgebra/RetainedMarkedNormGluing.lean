@@ -15,7 +15,7 @@ open Polynomial WithZero IsDedekindDomain FactorizationAlgebra.CyclicCoverMarks
 namespace PrimeFieldFactorization.RiemannRoch
 noncomputable section
 
-private theorem markedGluing_twist_norm {k L : Type} [Field k] [Field L] [Algebra k L]
+theorem markedGluing_twist_norm {k L : Type} [Field k] [Field L] [Algebra k L]
     [FiniteDimensional k L] [IsGalois k L] (σ : L ≃ₐ[k] L) (q : ℕ)
     (ho : orderOf σ = q) (hc : Nat.card (L ≃ₐ[k] L) = q) (x : L) :
     n4Twist σ x q = algebraMap k L (Algebra.norm k x) := by
