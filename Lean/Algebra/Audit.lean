@@ -70,6 +70,7 @@ import RetainedDivisorFrobeniusF8
 import FactorizationAlgebra.RetainedIssuedSelectedNormalF7
 import RetainedInfinityPlaceFrobeniusF8
 import RetainedFinitePlaceFrobeniusF7
+import FactorizationAlgebra.RetainedUpperFactorCycle
 import FactorizationAlgebra.RetainedMountedIndividualLiveF7
 import RetainedMarkedNormOrbitF7
 import FactorizationAlgebra.RetainedMountedNativeRouteF7
@@ -8852,6 +8853,11 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.ConstantBaseOrder.order_ratMap
 #print axioms PrimeFieldFactorization.RiemannRoch.ConstantBaseOrder.order_eq_signed_factor_counts
 #print axioms PrimeFieldFactorization.RiemannRoch.ConstantBaseOrder.order_upper_off_branch
+#print axioms PrimeFieldFactorization.RiemannRoch.ConstantPrimeComap.split_deck_free
+#print axioms PrimeFieldFactorization.RiemannRoch.UpperFactorCycle.liesOver_iterate
+#print axioms PrimeFieldFactorization.RiemannRoch.UpperFactorCycle.iterate_rotation
+#print axioms PrimeFieldFactorization.RiemannRoch.UpperFactorCycle.factor_fibre
+#print axioms PrimeFieldFactorization.RiemannRoch.FinitePlaceFrobeniusF7.actual_factor_fibre_rotation
 #print axioms PrimeFieldFactorization.RiemannRoch.FixedCoverCoordinatesF7.actual_signed_pole_transport
 
 #print axioms PrimeFieldFactorization.RiemannRoch.ScheduledAbsoluteFrobenius.fieldAction

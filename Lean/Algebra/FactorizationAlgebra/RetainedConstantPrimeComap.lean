@@ -224,7 +224,7 @@ theorem upper_comap (g : K[X]) (h : E[X]) (hg : Irreducible g)
   exact ⟨p,rfl,⟨he⟩⟩
 
 omit [Fintype K] in
-private theorem split_deck_free (g : K[X]) (p : S) (hp : p.asIdeal.LiesOver (affineBaseIdeal g))
+theorem split_deck_free (g : K[X]) (p : S) (hp : p.asIdeal.LiesOver (affineBaseIdeal g))
     (hcard : Nat.card (Ideal.primesOver (affineBaseIdeal g) B) = q)
     (k : ℕ) (hpos : 0 < k) (hlt : k < q) :
     coverGaloisPlacePullback («A» := A) (σ^k) p ≠ p := by

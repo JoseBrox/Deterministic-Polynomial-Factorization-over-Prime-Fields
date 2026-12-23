@@ -3,6 +3,7 @@ module
 public import FactorizationAlgebra.RetainedFinitePlaceFrobenius
 public import FactorizationAlgebra.RetainedUnramifiedCoboundaryOrbit
 public import FactorizationAlgebra.RetainedConstantPrimeComap
+public import FactorizationAlgebra.RetainedUpperFactorCycle
 public import FactorizationAlgebra.AffineUnramifiedFiber
 public import RetainedCoefficientFrobeniusF7
 public import Mathlib.RingTheory.Finiteness.Cardinality
@@ -314,6 +315,42 @@ theorem actual_old_inert_comap :
     g g₂ hg (by decide) hdiv w w_over 1 1 (by decide) (by decide) (by
       simpa only [Function.iterate_one,pow_one,hη] using actual_rotating_orbit_order.1)
   exact ⟨p,hp,hi⟩
+
+
+/-- The actual F₄₉ point above X=2 has factor period one and
+its relative coefficient block is the positive deck pullback by one.
+Its two-block repetition is certified on the same fibre. -/
+theorem actual_factor_fibre_rotation :
+    ConstantExtensionNorm.factorPeriod k K49 g₂ = 1 ∧
+    (frobPull : HeightOneSpectrum B → HeightOneSpectrum B)^[1] w = deckPull w ∧
+    2 ∣ Module.finrank k K49 / ConstantExtensionNorm.factorPeriod k K49 g₂ ∧
+    ∀ s : ℕ, (frobPull : HeightOneSpectrum B → HeightOneSpectrum B)^[s] w =
+      coverGaloisPlacePullback («A» := K49[X]) (δ^s) w := by
+  let f := ConstantExtensionNorm.polyFrob k K49
+  have hfixed : Function.IsFixedPt f g₂ := by
+    change (g₂).map (fr).toRingHom = g₂
+    rw [Polynomial.map_sub,Polynomial.map_X,Polynomial.map_C]
+    exact congrArg (fun c : K49 => X-C c) ((fr).commutes (2:k))
+  have hr : ConstantExtensionNorm.factorPeriod k K49 g₂ = 1 := Function.minimalPeriod_eq_one_iff_isFixedPt.mpr hfixed
+  have hη : fr (-1) = -1 := by rw [map_neg,map_one]
+  have hg : ¬ g₂ ∣ Fext := by
+    rw [dvd_iff_isRoot,IsRoot]
+    change (radicand.map e).eval (e 2) ≠ 0
+    rw [new_specialization]
+    exact (map_ne_zero e).mpr (by decide : (3:k) ≠ 0)
+  let _ : Fact (Irreducible g₂) := ⟨irreducible_X_sub_C _⟩
+  have H := UpperFactorCycle.factor_fibre (F := radicand) (q := 2)
+    (-1:K49) minus_one_primitive two_ne geom_squarefree g₂ hg (by decide) hη w w_over
+  rcases H with H | ⟨n,hn,hn',hrot,_,hdiv⟩
+  · rw [hr,Function.iterate_one] at H
+    exact False.elim (moving_prime.2 (H.symm.trans moving_prime.1))
+  · have hn1 : n = 1 := by omega
+    subst n
+    rw [hr,pow_one] at hrot
+    refine ⟨hr,hrot,hdiv,fun s => ?_⟩
+    simpa only [Function.iterate_one,one_mul] using UpperFactorCycle.iterate_rotation
+      (F := radicand) (q := 2) (-1:K49) minus_one_primitive two_ne geom_squarefree hη w 1 1
+      (by simpa only [pow_one] using hrot) s
 
 end
 end PrimeFieldFactorization.RiemannRoch.FinitePlaceFrobeniusF7
