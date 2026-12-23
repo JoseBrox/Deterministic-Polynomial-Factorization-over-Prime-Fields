@@ -107,6 +107,33 @@ private theorem firstNorm_constUnit_div (c : K) (hc : c ≠ 0) :
     rw [basePolynomial_infinityOrder (C c) D j (C_ne_zero.mpr hc),natDegree_C]
     simp
 
+/-- The actual first target has the first dividend as its full
+deck orbit. Neither a later bank nor a norm witness is an input. -/
+theorem firstNorm_targetOrbit [DecidableEq K] (hs : F.Separable) (hq : ((q : ℕ) : K) ≠ 0)
+    (i : F.roots.toFinset) :
+    ∃ b : Lˣ, (b : L) = algebraMap B L (firstMarkN4Target (F := F) i.val) ∧
+      postNormPrefix D (firstMarkReferenceDividend D hs i) q = divisor b := by
+  let t := i.val
+  let ht := firstMarkReferenceRoot D i
+  let c := F.derivative.eval t
+  have hc : c ≠ 0 := stripRootDerivative F hs t ht
+  let u := firstNorm_constUnit (F := F) (n := n) c hc
+  let p := Units.mk0 (coverPolynomial F q (X-C t)) (basePolynomial_map_ne_zero (X_sub_C_ne_zero t))
+  let b := u*p
+  have hb : (b : L) = algebraMap B L (firstMarkN4Target (F := F) i.val) := by
+    change coverPolynomial F q (C c) * coverPolynomial F q (X-C t) = _
+    unfold firstMarkN4Target coverPolynomial
+    rw [map_mul,map_mul]
+    rfl
+  have hU : postNormPrefix D (firstMarkReferenceDividend D hs i) q = divisor b := by
+    have hp := postNormMark_linear_divisor D hq (splitInfinity_primitive D) hs t ht
+    change divisor p = _ at hp
+    have H := congrArg Multiplicative.toAdd ((coverPrincipalFinsuppHom D).map_mul u p)
+    change divisor b = divisor u + divisor p at H
+    rw [H,firstNorm_constUnit_div D,zero_add,hp]
+    exact firstNorm_dividendOrbit D hs hq i
+  exact ⟨b,hb,hU⟩
+
 /-- The first adapted divisor, like each reached successor, is not
 an independent input. This equivalence has the original promise's
 hypotheses and uses the literal derivative-normalized target. -/
@@ -118,25 +145,7 @@ theorem firstMarkNormPromise_iff_norm [DecidableEq K] (hs : F.Separable) (i : F.
     exact ⟨a,ha⟩
   · rintro ⟨a,ha⟩
     have hq : ((q : ℕ) : K) ≠ 0 := (splitInfinity_primitive D).neZero'.out
-    let t := i.val
-    let ht := firstMarkReferenceRoot D i
-    let c := F.derivative.eval t
-    have hc : c ≠ 0 := stripRootDerivative F hs t ht
-    let u := firstNorm_constUnit (F := F) (n := n) c hc
-    let p := Units.mk0 (coverPolynomial F q (X-C t)) (basePolynomial_map_ne_zero (X_sub_C_ne_zero t))
-    let b := u*p
-    have hb : (b : L) = algebraMap B L (firstMarkN4Target (F := F) i.val) := by
-      change coverPolynomial F q (C c) * coverPolynomial F q (X-C t) = _
-      unfold firstMarkN4Target coverPolynomial
-      rw [map_mul,map_mul]
-      rfl
-    have hU : postNormPrefix D (firstMarkReferenceDividend D hs i) q = divisor b := by
-      have hp := postNormMark_linear_divisor D hq (splitInfinity_primitive D) hs t ht
-      change divisor p = _ at hp
-      have H := congrArg Multiplicative.toAdd ((coverPrincipalFinsuppHom D).map_mul u p)
-      change divisor b = divisor u + divisor p at H
-      rw [H,firstNorm_constUnit_div D,zero_add,hp]
-      exact firstNorm_dividendOrbit D hs hq i
+    obtain ⟨b,hb,hU⟩ := firstNorm_targetOrbit D hs hq i
     exact reachedNormPromise_of_norm D _ _ b hU hb a ha
 
 end

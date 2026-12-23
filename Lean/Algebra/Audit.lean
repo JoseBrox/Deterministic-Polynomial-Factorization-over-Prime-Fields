@@ -1,3 +1,4 @@
+import RetainedFirstWindowNormF7
 import FactorizationAlgebra.RetainedIssuedWindowNormF7
 import RetainedIssuedFixedNormF7
 import FactorizationAlgebra.RetainedLevelPairWindowF7
@@ -8946,3 +8947,13 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.IssuedWindowNorm.norm_at_window
 #print axioms PrimeFieldFactorization.RiemannRoch.IssuedWindowNormF7.prescribed_degree_one
 #print axioms PrimeFieldFactorization.RiemannRoch.IssuedWindowNormF7.scheduled_marked_descent
+
+#print axioms PrimeFieldFactorization.RiemannRoch.firstNorm_targetOrbit
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstWindowNorm.target_map
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstWindowNorm.dividend_fixed
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstWindowNorm.local_unit
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstWindowNorm.norm_at_first_window
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstWindowNorm.exists_at_first_window
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstWindowNorm.promise_at_first_window
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstWindowNormF7.degree_two_window
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstWindowNormF7.actual_first_target_norm
