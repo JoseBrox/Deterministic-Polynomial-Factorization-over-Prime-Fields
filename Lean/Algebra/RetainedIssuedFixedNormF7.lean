@@ -1,6 +1,7 @@
 module
 
 public import FactorizationAlgebra.RetainedIssuedFixedNorm
+public import FactorizationAlgebra.RetainedMarkedCoboundaryOrder
 public import RetainedMarkedNormOrbitF7
 public import RetainedFinitePlaceFrobeniusF7
 
@@ -131,6 +132,86 @@ theorem actual_marked_descent :
       (show (originalNormWord : L) = j (originalUnit : Local) from rfl)) 1
     (by rw [original_norm,map_one]) 1 original_norm (by simp) (by simp)
   exact ⟨v,aK,hv,hNk⟩
+
+local instance coboundaryOrderDedekind :
+    IsDedekindDomain (CoverAffineIntegral Fext (1+1)) :=
+  integralClosure.isDedekindDomain K49[X] (RatFunc K49) L
+local instance coboundaryOrderFraction :
+    IsFractionRing (CoverAffineIntegral Fext (1+1)) L :=
+  integralClosure.isFractionRing_of_finite_extension (RatFunc K49) L
+
+/-- On the same genuine quadratic F₄₉ chart, retain the original
+norm-one word of 1+uY and compare it with its own Y⁻² shift.
+The actual signed marked order is −2, not +2. -/
+theorem actual_coboundary_pole :
+    let Y := j (branchY Fext 2 (φ (1:k)) hp)
+    ∃ b : Lˣ, (b : L) = (originalNormWord : L) * Y^(-2:ℤ) ∧
+      let m := coverAffinePrincipalCoeff Fext 2 (b : L)
+        (markedAffineCenter cover_separable (φ (1:k)) actual_mark_root)
+      m = -2 ∧ (2 : ℤ) ∣ m := by
+  let G := coverKummerPolynomial Fext 2
+  let τ := CoefficientFrobenius.scheduled K49 radicand 2
+  let Y := j (branchY Fext 2 (φ (1:k)) hp)
+  have hy : Y = AdjoinRoot.root G := by
+    change j (algebraMap (Chart Fext 2) Local (yCoord Fext 2)) = _
+    rw [coverMarkFieldMap_on_chart,coverChartMap_y]
+  have hy0 : Y ≠ 0 := fun h =>
+    branchY_ne_zero Fext 2 (φ (1:k)) hp actual_mark_simple
+      (branchFieldMap_injective Fext 2 (φ (1:k)) hp (h.trans (map_zero _).symm))
+  have hz : data.zeta = (-1:K49) := rfl
+  have hσY : σ Y = -Y := by
+    have H := coverKummerGenerator_y Fext 2 data.zeta data.zeta_pow_eq_one
+    rw [coverChartMap_y] at H
+    rw [hy,H,hz,map_neg,map_neg,map_one,map_one,neg_one_mul]
+  have hV : (fixtureV : L) = 1 + AdjoinRoot.of G (coverConstant u) * Y := by
+    change j (localWord_unit.unit : Local) = _
+    rw [localWord_unit.unit_spec,MarkedNormOrbitF7.localWord,map_add,map_mul,map_one,
+      MarkedNormCocycle.localConstant_field (F := radicand) (n := 1) (1:k) actual_mark_root]
+    rfl
+  have hTv : τ (fixtureV : L) = σ (fixtureV : L) := by
+    have hτY : τ Y = Y := hy.symm ▸ CoefficientFrobeniusF7.generator_and_coordinates.2.2
+    rw [hV,map_add,map_mul,map_one,map_add,map_mul,map_one,hτY,hσY]
+    congr 1
+    rw [CoefficientFrobeniusF7.generator_and_coordinates.1,map_neg (coverConstant : K49 →+* RatFunc K49),
+      map_neg (AdjoinRoot.of G)]
+    rw [show σ (AdjoinRoot.of G (coverConstant u)) = AdjoinRoot.of G (coverConstant u) from
+      (σ).commutes _]
+    rw [neg_mul,mul_neg]
+  have hcomm (x : L) : τ (σ x) = σ (τ x) := by
+    let fr := FiniteField.frobeniusAlgHom k K49
+    have hz' : fr data.zeta = data.zeta := by
+      rw [← same_zeta]
+      exact fr.commutes _
+    exact DFunLike.congr_fun
+      (CoefficientFrobenius.commutes_deck K49 radicand 2 fr data.zeta data.zeta_pow_eq_one hz') x
+  have ha : (originalNormWord : L) = σ (fixtureV : L) / (fixtureV : L) := by
+    rw [word_deck_div, Units.val_div_eq_div_val]
+    rfl
+  have ha' : τ (originalNormWord : L) = σ (originalNormWord : L) := by
+    rw [ha,map_div₀,map_div₀,hcomm,hTv]
+  let b := Units.mk0 ((originalNormWord : L) * Y^(-2:ℤ))
+    (mul_ne_zero originalNormWord.ne_zero (zpow_ne_zero _ hy0))
+  have hb : (b : L) = j (originalUnit : Local) * Y^(-2:ℤ) := rfl
+  have hb' : (b : L) = (originalNormWord : L) * Y^(-2:ℤ) := rfl
+  have hC : τ (originalNormWord : L) / (originalNormWord : L) = σ (b : L) / (b : L) := by
+    rw [ha',hb',map_mul,map_zpow₀,hσY,
+      (show Even (-2:ℤ) from by decide).neg_zpow Y,
+      mul_div_mul_right _ _ (zpow_ne_zero _ hy0)]
+  have he := MarkedNormCocycle.dvd_marked_order_of_coboundary
+    (F := radicand) (n := 1) (1:k) actual_mark_root cover_separable
+    data.zeta (splitInfinity_primitive data) (-1:k) 1 same_zeta one_ne_zero
+    originalNormWord b 0 originalUnit
+    (by change j (originalUnit : Local) = _; rw [zpow_zero,mul_one])
+    1 original_norm (by simp) (by simp) hC
+  refine ⟨b,hb',?_,he⟩
+  have hval := (branchValuation_of_signedUnit Fext 2 (φ (1:k)) hp actual_mark_root
+    actual_mark_simple (b : L) (-2) originalUnit hb).1
+  change stripMarkValuation Fext 2 cover_separable (φ (1:k)) actual_mark_root (b : L) = _ at hval
+  have H := coverAffinePrincipalCoeff_value Fext 2 (b : L) b.ne_zero
+    (markedAffineCenter cover_separable (φ (1:k)) actual_mark_root)
+  change _ = (branchGlobalPlace Fext 2 (φ (1:k)) hp actual_mark_root actual_mark_simple).valuation L (b : L) at H
+  rw [branchGlobalValuation_eq_strip Fext 2 cover_separable (φ (1:k)) actual_mark_root,hval] at H
+  exact neg_injective (WithZero.exp_inj.mp H)
 
 end
 end PrimeFieldFactorization.RiemannRoch.IssuedFixedNormF7
