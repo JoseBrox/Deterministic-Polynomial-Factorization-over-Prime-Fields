@@ -77,4 +77,46 @@ theorem actual_f7_mounted_raw_clock {w : Nat} (C : BinaryCodec (DrainSymbol 658)
       rfl)
   exact ⟨Len,rfl,rfl,_,m,t,Cap,by omega,B⟩
 
+private def f7DecodedPayload (i : Fin 7) := f7Fields.get (Fin.cast (by decide : 7=f7Fields.length) i)
+
+set_option maxRecDepth 10000 in
+set_option maxHeartbeats 300000 in
+/-- The actual literal F7 input, through the generic old physical
+loader with no supplied loading proof. At tick 289 each original
+digit has been read, the two zero-valued rulers still have occupied
+cells, and every unselected work tape is still blank. -/
+theorem actual_f7_mounted_decoded_input {n : Nat} {Q : Type}
+    (M : FixedBitMultitape Q n) (start : Q) (a : Fin 7 × Bool ↪ Fin n) :
+    let wire := bootWire f7Fields
+    let L := prepackedMultitape M start (fun i v => a (i,v))
+    wire.length=181 ∧
+    ∃ payload : Fin 7 → List Bool,
+      payload 4=List.replicate 7 false ∧ payload 6=List.replicate 3 false ∧
+      prepackedTicks (staticPrepackedFields payload)=289 ∧
+      let out := L.run (prepackedTicks (staticPrepackedFields payload)) (prepackedInitial 0 wire)
+      out.1=.inr start ∧ out.2 0=Tape.mk₂ wire.reverse [] ∧
+      (∀ i v, out.2 (a (i,v)).succ=prepackedWordTape [] (payload i) v) ∧
+      ∀ j : Fin n, (∀ i v, a (i,v)≠j) → out.2 j.succ=Tape.mk₁ [] := by
+  intro wire L
+  have B := bootWire_read (m:=6) (⟨6,by decide⟩ : Fin 7) f7Fields (by decide)
+  obtain ⟨payload,V,P,S,Bank,Blank⟩ := mountedEscapedStaticLoad (m:=6) M start a wire B
+  have F : List.ofFn payload=f7Fields :=
+    bootWire_injective (a₁:=List.ofFn payload) (a₂:=f7Fields) V
+  have D : List.ofFn f7DecodedPayload=f7Fields :=
+    (List.ofFn_congr (by decide : f7Fields.length=7) f7Fields.get).symm.trans (List.ofFn_get _)
+  have K : payload=f7DecodedPayload := List.ofFn_injective (F.trans D.symm)
+  have Clock : prepackedTicks (staticPrepackedFields payload)=289 := by rw [K]; decide
+  exact ⟨by decide,payload,congrFun K 4,congrFun K 6,Clock,P,S,Bank,Blank⟩
+
+/-- A false data cell is not a field delimiter. The literal two-bit
+fragment is accepted neither as an empty nor as a complete field. -/
+theorem actual_dangling_zero_rejected :
+    ¬ BootRead (.scan (0 : Fin 1) false) [true,false] .fence := by
+  intro H
+  obtain ⟨fields,N,V⟩ := bootRead_decode H
+  have D := congrArg List.length V
+  rw [bootWireLength] at D
+  simp only [Fin.val_zero,N,List.length_cons,List.length_nil] at D
+  omega
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter

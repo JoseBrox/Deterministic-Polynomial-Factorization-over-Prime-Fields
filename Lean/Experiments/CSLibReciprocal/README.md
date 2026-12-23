@@ -136,9 +136,22 @@ S = (80*n+2)*(t+2)*(log₂(t+2)+1)
 The simulator and drain charges use the actual observed prefix and
 its physical boot extent, without charging an extra conversion.
 The existing F7 fixture also verifies this bound for the real
-181-bit source and 19-bit answer. Preparing or checking the fields
-from an external polynomial input, and the factoring tariff, are
-still separate.
+181-bit source and 19-bit answer.
+
+The same files prove that the original physical escape parser accepts
+only an exact ordered list of fields and that a valid literal wire
+determines those fields uniquely. At any injective static address
+layout the paid conventional loader reaches the exact rewound field
+pairs, retains the original input history and leaves every other
+work tape blank. The original controller and clock are unchanged.
+`mountedRawReciprocalStatic` derives the load route at the canonical
+reciprocal root: no separately supplied route proof or mounted-input
+oracle is needed. The genuine F7 181-bit source checks the actual
+289-step loader, including the occupied zero rulers, and a short
+incomplete field is rejected by the parser. These statements verify
+the escape syntax, not the arithmetic validity of arbitrary field
+values. Preparing the fields from an external polynomial input and
+the overall factoring tariff are still separate.
 
 ## Independent check
 
