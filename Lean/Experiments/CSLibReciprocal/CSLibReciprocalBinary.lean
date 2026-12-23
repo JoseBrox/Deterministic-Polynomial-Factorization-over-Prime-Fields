@@ -492,4 +492,20 @@ theorem blockImage_support {w : Nat} {Γ Q : Type} (C : BinaryCodec Γ w) (c : C
   rw [B _ E,C.blank]
   rfl
 
+/-- The compiler also preserves support in a shifted source interval.
+This is used for the real output word starting at logical cell one. -/
+theorem blockImage_shiftedSupport {w : Nat} {Γ Q : Type} (C : BinaryCodec Γ w)
+    (c : Cfg 2 Γ Q []) (i : Fin 2) (lo hi : ℤ)
+    (B : ∀ z, z<lo ∨ hi≤z → c.workTapes i z=none)
+    (z : ℤ) (Z : z<lo*((w+1:Nat):ℤ) ∨ hi*((w+1:Nat):ℤ)≤z) :
+    (blockImage C c).workTapes i z=none := by
+  have P : 0<((w+1:Nat):ℤ) := by omega
+  have H : z/((w+1:Nat):ℤ)<lo ∨ hi≤z/((w+1:Nat):ℤ) := by
+    rcases Z with Z|Z
+    · exact Or.inl (lt_of_not_ge (fun E => (not_le_of_gt Z) ((Int.le_ediv_iff_mul_le P).1 E)))
+    · exact Or.inr ((Int.le_ediv_iff_mul_le P).2 Z)
+  change bitLetter (C.encode (c.workTapes i (z/((w+1:Nat):ℤ))) (slot z)) = none
+  rw [B _ H,C.blank]
+  rfl
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter

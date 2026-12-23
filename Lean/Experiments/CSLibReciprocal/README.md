@@ -104,9 +104,19 @@ exchanges the two logical addresses, not the physical tape contents.
 The F7 fixture verifies the actual literal 181-bit start and exact
 loader receipt, and retains the original first-halt and literal
 19-bit answer witnesses with exact binary continuation at every
-symbolic prefix. Physical deblocking remains separate; preparation
-of the prepacked fields and the overall factoring tariff are not
-claimed.
+symbolic prefix. `CSLibReciprocalDeblock.lean` completes the raw
+output direction on those two physical binary tapes. The old first
+halt is redirected to a live decoder while retaining that transition's
+writes and moves. The decoder reads and clears the actual output
+blocks on A, records a fenced marker/data strip at B's existing
+head without assuming B blank, and emits the canonical raw word on
+A with its head rewound to coordinate 1. It is linear in the answer
+length even when B is far from its origin: for L output bits, the
+exact decoder clock is `L*(2*W+8)+W+12`, including its final halt.
+The compiled F7 fixture carries the literal 181-bit input to the
+ordinary 19-bit answer and proves the true first halt on the single
+controller. Preparation of the prepacked fields and the overall
+factoring tariff are still separate.
 
 ## Independent check
 
@@ -162,6 +172,8 @@ lean -DwarningAsError=true -o CSLibReciprocalBinary.olean CSLibReciprocalBinary.
 lean -DwarningAsError=true -o CSLibReciprocalBinaryF7.olean CSLibReciprocalBinaryF7.lean
 lean -DwarningAsError=true -o CSLibReciprocalRawBoot.olean CSLibReciprocalRawBoot.lean
 lean -DwarningAsError=true -o CSLibReciprocalRawBootF7.olean CSLibReciprocalRawBootF7.lean
+lean -DwarningAsError=true -o CSLibReciprocalDeblock.olean CSLibReciprocalDeblock.lean
+lean -DwarningAsError=true -o CSLibReciprocalDeblockF7.olean CSLibReciprocalDeblockF7.lean
 lean -DwarningAsError=true ScopedAudit.lean
 leanchecker CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Correct
 leanchecker CSLibReciprocalAdapter
@@ -184,4 +196,6 @@ leanchecker CSLibReciprocalBinary
 leanchecker CSLibReciprocalBinaryF7
 leanchecker CSLibReciprocalRawBoot
 leanchecker CSLibReciprocalRawBootF7
+leanchecker CSLibReciprocalDeblock
+leanchecker CSLibReciprocalDeblockF7
 ```
