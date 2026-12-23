@@ -222,6 +222,24 @@ operand lengths and supplied fields, and one existing binary compiler
 implements the complete first-halt trace with the dense field product
 on its ordinary output. This does not produce the packed input or seed.
 
+## Dense operand packing before multiplication
+
+`CSLibDenseOperandPack` lowers the existing dense padding format to actual
+numbered occupied/data tapes, using the spread stage's head-action dictionary.
+A single shared payload ruler and padding ruler distinguish occupied zeros
+from the actual raw EOF. Every backward scan starts with a paid left probe and
+returns to the first real occupied cell, or to the original blank if empty.
+For `n` records of total padded width `w`, the executed one-operand schedule
+has `(3*w+7)*n+3` ticks. The two-operand router adds one stationary gate.
+
+The F7 run begins with six occupied bits on each source pair (two three-bit
+coefficients) and both permanent operand pairs blank. A single preallocated
+numbered bank produces the 14-bit operands 646 and 262 (bound 119 ticks).
+Both ruler pairs are restored and all nonselected physical tapes, including
+the supplied seed and divisor, are preserved. This stops before multiplication
+admission, input loading from the ordinary serial wire, or a compiled
+two-binary-tape extension of that newly staged packer.
+
 ## Independent check
 
 Use an isolated checkout of
@@ -283,6 +301,7 @@ lean -DwarningAsError=true -o CSLibReciprocalSpread.olean CSLibReciprocalSpread.
 lean -DwarningAsError=true -o CSLibReciprocalSpreadF7.olean CSLibReciprocalSpreadF7.lean
 lean -DwarningAsError=true -o CSLibReciprocalResident.olean CSLibReciprocalResident.lean
 lean -DwarningAsError=true -o CSLibReciprocalResidentF7.olean CSLibReciprocalResidentF7.lean
+lean -DwarningAsError=true -o CSLibDenseOperandPack.olean CSLibDenseOperandPack.lean
 lean -DwarningAsError=true ScopedAudit.lean
 leanchecker CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Correct
 leanchecker CSLibReciprocalAdapter
@@ -312,4 +331,5 @@ leanchecker CSLibReciprocalSpread
 leanchecker CSLibReciprocalSpreadF7
 leanchecker CSLibReciprocalResident
 leanchecker CSLibReciprocalResidentF7
+leanchecker CSLibDenseOperandPack
 ```

@@ -11,6 +11,7 @@ import CSLibReciprocalRawBootF7
 import CSLibReciprocalDeblockF7
 import CSLibReciprocalSpreadF7
 import CSLibReciprocalResidentF7
+import CSLibDenseOperandPack
 
 #print axioms Turing.MultiTapeTM.hennieStearns_recorded_prefix
 #print axioms Turing.MultiTapeTM.hennieStearns_spec
@@ -175,3 +176,11 @@ import CSLibReciprocalResidentF7
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedResidentSource
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentPackedDigits
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedRawResidentPackedProduct
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.densePackPlan
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.densePackClock
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.densePackFixedTick
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseOperandPack
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.densePairTick
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDensePairRoute
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.actual_f7_dense_packed_operands
