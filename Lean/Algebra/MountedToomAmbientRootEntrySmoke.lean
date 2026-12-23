@@ -2254,4 +2254,80 @@ theorem actual_ambient_59_by_7_fixed_standard_front :
       toomFixedFrontFirstHandoff hk wires arityThreeStandardNumber ready S.phase⟩
   exact ⟨ready,by simpa only [List.nil_append] using W₀.join W₁,S.phase,X,W,Y,E,T,R,Z,D,Other⟩
 
+
+/-- The nonidentity standard bank evaluates the actual 59/7-bit
+operands, restores both sources and sees the original first child
+chooser. Neither an operand pair nor a carrier is remounted. -/
+theorem actual_ambient_59_by_7_fixed_standard_operands :
+    let hk : 0<3 := by decide
+    let H : 1<3 := by decide
+    ∃ (site done : ToomAmbientRootState 3 Lane),
+      let entered := {site with phase:=.leftSites ⟨0,hk⟩ (.site 0) .site}
+      let fixed := toomFixedOperandAmbient hk wires arityThreeStandardNumber done
+      toomFixedFrontOperandPort hk (toomFixedFrontAmbient wires arityThreeStandardNumber entered)=
+        some (toomFixedOperandAmbient hk wires arityThreeStandardNumber entered) ∧
+      ChargedSegment (toomFixedOperandTick H wires arityThreeStandardNumber)
+        (toomFixedOperandAmbient hk wires arityThreeStandardNumber entered) fixed []
+        ((toomAmbientFirstLimbBudget 3 20-1)+4819+3) ∧
+      done.phase=.child (.choose (flatRoutedChildCount (flatOperandFirstPoint hk)) done.layout) ∧
+      (∀ i, WordBitView (done.bank (wires.wire (flatFanRole a (.left i))))
+        ⟨[],canonicalBits 38 ((![3,9,17,27,39] : Fin (toomPointCount 3) → Nat) i)⟩) ∧
+      (∀ i, WordBitView (done.bank (wires.wire (flatFanRole a (.right i)))) ⟨[],canonicalBits 38 18⟩) ∧
+      WordBitView (done.bank (wires.wire (a (.inl 0)))) ⟨[],x⟩ ∧
+      WordBitView (done.bank (wires.wire (a (.inl 1)))) ⟨[],y⟩ ∧
+      done.stack=(seed x y).stack ∧ done.depth=(seed x y).depth ∧
+      (∀ j, done.bank (.inl j)=(seed x y).bank (.inl j)) := by
+  intro hk H
+  obtain ⟨_,_,site,start,F,L,S,Q,_,_,_,_,_,_,_,_,_,St,De,Caller⟩ :=
+    actual_ambient_59_by_7_first_limb_sites
+  obtain ⟨ready,t,B⟩ := mountedToomAmbientRootBilateral hk H L S Q
+  let entered := {site with phase:=.leftSites ⟨0,hk⟩ (.site 0) .site}
+  let done := {ready with phase:=.child (.choose (flatRoutedChildCount (flatOperandFirstPoint hk)) ready.layout)}
+  let enc := toomFixedOperandAmbient hk wires arityThreeStandardNumber
+  let tick := toomFixedOperandTick (hk:=hk) H wires arityThreeStandardNumber
+  have P₁ : ChargedSegment tick (enc entered) (enc start) [] (toomAmbientFirstLimbBudget 3 20-1) :=
+    Q.fixedOperandPhysical H arityThreeStandardNumber S.phase
+  have P₂ : ChargedSegment tick (enc start) (enc ready) [] 4819 :=
+    B.fixedOperandPhysical arityThreeStandardNumber (by rw [Q.terminal]; trivial)
+  have P₃ : ChargedSegment tick (enc ready) (enc done) [] 3 :=
+    ⟨3,le_rfl,toomFixedOperandChooser hk H wires arityThreeStandardNumber ready _ _ B.terminal⟩
+  have T : t.layout=a := B.loop.layout.trans (Q.layout.trans (S.layout.trans (L.layout.trans F.layout)))
+  have Field (j : ToomGlobalRole 3) : ready.bank (wires.wire j)=t.bank j :=
+    congrArg (fun u : FlatOperandBitState 3 => u.bank j) B.board
+  have Left (i : Fin (toomPointCount 3)) :
+      flatNodeLeftPoints 3 (List.replicate 20 false) x i=
+        ⟨[],canonicalBits 38 ((![3,9,17,27,39] : Fin (toomPointCount 3) → Nat) i)⟩ := by
+    have V : flatOperandPrefix 20 3 x 3 i.val=(![3,9,17,27,39] : Fin (toomPointCount 3) → Nat) i := by
+      fin_cases i <;> decide
+    simp only [flatNodeLeftPoints,flatLaterPointBank,List.length_replicate,ite_eq_left i.isLt,V]
+    rfl
+  have Right (i : Fin (toomPointCount 3)) :
+      flatLastRightPoints 3 (List.replicate 20 false) y i=⟨[],canonicalBits 38 18⟩ := by
+    have V : flatOperandPrefix 20 3 y 3 i.val=18 := by fin_cases i <;> decide
+    simp only [flatLastRightPoints,flatLaterPointBank,List.length_replicate,Nat.not_lt_zero,ite_false,V]
+    rfl
+  have Z : ready.stack=(seed x y).stack :=
+    (congrArg FlatOperandBitState.stack B.board).trans (B.loop.stack.trans St)
+  have D : ready.depth=(seed x y).depth :=
+    (congrArg FlatOperandBitState.depth B.board).trans (B.loop.depth.trans De)
+  refine ⟨site,done,toomFixedFrontOperandPort_eq hk wires arityThreeStandardNumber entered rfl,
+    by simpa only [List.nil_append] using (P₁.join P₂).join P₃,rfl,?_,?_,?_,?_,Z,D,?_⟩
+  · intro i
+    change WordBitView (ready.bank (wires.wire (flatFanRole a (.left i)))) _
+    rw [Field,← T,← Left]
+    exact B.loop.leftPoints i
+  · intro i
+    change WordBitView (ready.bank (wires.wire (flatFanRole a (.right i)))) _
+    rw [Field,← T,← Right]
+    exact B.loop.rightPoints i
+  · change WordBitView (ready.bank (wires.wire (a (.inl 0)))) _
+    rw [Field,← T]
+    exact B.loop.leftSource
+  · change WordBitView (ready.bank (wires.wire (a (.inl 1)))) _
+    rw [Field,← T]
+    exact B.loop.rightSource
+  · intro j
+    have N : ∀ i, (Sum.inl j : Lane)≠wires.wire i := by intro i E; cases E
+    exact (B.other _ N).trans (Caller j)
+
 end ToomAmbientRootEntryFixture

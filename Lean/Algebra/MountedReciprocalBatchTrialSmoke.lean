@@ -919,4 +919,88 @@ theorem actual_f7_mounted_fixed_standard_front :
   rw [E] at Keep
   exact ⟨ready,by simpa only [List.nil_append] using P₀.join P₁,S.phase,Copy,Keep⟩
 
+
+set_option maxRecDepth 10000 in
+set_option maxHeartbeats 1300000 in
+/-- The actual first product of the coupled F7 machine uses the
+standard signed loader on its original 656 tapes. Both input
+cursors are restored and the next chooser sees the genuine points. -/
+theorem actual_f7_mounted_fixed_standard_operands :
+    let hk : 0<2 := by decide
+    let H : 1<2 := by decide
+    let b := corrProducts.first.ambient
+    ∃ (site done : ToomAmbientRootState 2 CorrLane),
+      let entered := {site with phase:=.leftSites ⟨0,hk⟩ (.site 0) .site}
+      ChargedSegment (toomFixedOperandTick H b f7FrontNumber)
+        (toomFixedOperandAmbient hk b f7FrontNumber entered)
+        (toomFixedOperandAmbient hk b f7FrontNumber done) []
+        ((toomAmbientFirstLimbBudget 2 21-1)+toomAmbientBilateralBudget 2 21 42 7+3) ∧
+      done.phase=.child (.choose (flatRoutedChildCount (flatOperandFirstPoint hk)) done.layout) ∧
+      (∀ i, WordBitView (done.bank (b.wire (flatFanRole done.layout (.left i))))
+        ⟨[],canonicalBits (toomPointWidth 21 2)
+          ((![688164,689444,690724] : Fin (toomPointCount 2) → Nat) i)⟩) ∧
+      (∀ i, WordBitView (done.bank (b.wire (flatFanRole done.layout (.right i))))
+        ⟨[],canonicalBits (toomPointWidth 21 2) 18⟩) ∧
+      WordBitView (done.bank (b.wire (done.layout (.inl 0)))) ⟨[],wdata⟩ ∧
+      WordBitView (done.bank (b.wire (done.layout (.inl 1)))) ⟨[],mu⟩ ∧
+      done.bank (.inr 0)=correctionInitial.bank (.inr 0) := by
+  intro hk H b
+  have I : ToomAmbientRootInput b correctionInitial wdata mu :=
+    ⟨rfl,firstToomInput.left,firstToomInput.right,firstToomInput.product,firstToomInput.loans,
+      firstToomInput.stack,firstToomInput.depth⟩
+  obtain ⟨w,before,Front,_⟩ := mountedToomAmbientRootFanIngress hk I (by decide)
+  have L := Front.lo
+  have U := Front.hi
+  change 42≤2*w at L
+  change 2*w<42+2 at U
+  have W : w=21 := by omega
+  subst w
+  obtain ⟨layer,site,F,S,Run⟩ := mountedToomAmbientRootFanAndFirstSite hk I Front (by decide)
+  obtain ⟨mid,Q⟩ := mountedToomAmbientRootFirstLimbSites hk F S
+  obtain ⟨ready,t,B⟩ := mountedToomAmbientRootBilateral hk H F S Q
+  let entered := {site with phase:=.leftSites ⟨0,hk⟩ (.site 0) .site}
+  let done := {ready with phase:=.child (.choose (flatRoutedChildCount (flatOperandFirstPoint hk)) ready.layout)}
+  let enc := toomFixedOperandAmbient hk b f7FrontNumber
+  let tick := toomFixedOperandTick (hk:=hk) H b f7FrontNumber
+  have P₁ : ChargedSegment tick (enc entered) (enc mid) [] (toomAmbientFirstLimbBudget 2 21-1) :=
+    Q.fixedOperandPhysical H f7FrontNumber S.phase
+  have P₂ : ChargedSegment tick (enc mid) (enc ready) [] (toomAmbientBilateralBudget 2 21 42 7) :=
+    B.fixedOperandPhysical f7FrontNumber (by rw [Q.terminal]; trivial)
+  have P₃ : ChargedSegment tick (enc ready) (enc done) [] 3 :=
+    ⟨3,le_rfl,toomFixedOperandChooser hk H b f7FrontNumber ready _ _ B.terminal⟩
+  have A : ready.layout=t.layout := congrArg FlatOperandBitState.layout B.board
+  have Field (j : ToomGlobalRole 2) : ready.bank (b.wire j)=t.bank j :=
+    congrArg (fun u : FlatOperandBitState 2 => u.bank j) B.board
+  have Left (i : Fin (toomPointCount 2)) :
+      flatNodeLeftPoints 2 (List.replicate 21 false) wdata i=
+        ⟨[],canonicalBits (toomPointWidth 21 2)
+          ((![688164,689444,690724] : Fin (toomPointCount 2) → Nat) i)⟩ := by
+    have V : flatOperandPrefix 21 2 wdata 2 i.val=
+        (![688164,689444,690724] : Fin (toomPointCount 2) → Nat) i := by fin_cases i <;> decide
+    simp only [flatNodeLeftPoints,flatLaterPointBank,List.length_replicate,ite_eq_left i.isLt,V]
+  have Right (i : Fin (toomPointCount 2)) :
+      flatLastRightPoints 2 (List.replicate 21 false) mu i=⟨[],canonicalBits (toomPointWidth 21 2) 18⟩ := by
+    have V : flatOperandPrefix 21 2 mu 2 i.val=18 := by fin_cases i <;> decide
+    simp only [flatLastRightPoints,flatLaterPointBank,List.length_replicate,Nat.not_lt_zero,ite_false,V]
+  refine ⟨site,done,by simpa only [List.nil_append] using (P₁.join P₂).join P₃,rfl,?_,?_,?_,?_,?_⟩
+  · intro i
+    change WordBitView (ready.bank (b.wire (flatFanRole ready.layout (.left i)))) _
+    rw [A,Field,← Left]
+    exact B.loop.leftPoints i
+  · intro i
+    change WordBitView (ready.bank (b.wire (flatFanRole ready.layout (.right i)))) _
+    rw [A,Field,← Right]
+    exact B.loop.rightPoints i
+  · change WordBitView (ready.bank (b.wire (ready.layout (.inl 0)))) _
+    rw [A,Field]
+    exact B.loop.leftSource
+  · change WordBitView (ready.bank (b.wire (ready.layout (.inl 1)))) _
+    rw [A,Field]
+    exact B.loop.rightSource
+  · have N : ∀ i, (Sum.inr 0 : CorrLane)≠b.wire i := by intro i E; cases E
+    obtain ⟨m,_,K⟩ := Front.physical.join Run
+    have Keep := toomAmbientRootOther hk b m correctionInitial (.inr 0) N
+    rw [K] at Keep
+    exact (B.other _ N).trans ((Q.other _ N).trans Keep)
+
 end ReciprocalBatchTrialFixture

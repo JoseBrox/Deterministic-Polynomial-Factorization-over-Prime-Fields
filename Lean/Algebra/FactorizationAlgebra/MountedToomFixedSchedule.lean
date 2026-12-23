@@ -1652,4 +1652,808 @@ theorem toomFixedFrontCommonTick_eq {k n : Nat} {Lane : Type} (hk : 0<k) (H : 1<
     | none => s.bank j)
   rw [J]
 
+
+/-- The bilateral loader's finite control. Bulky scan state lives in
+the numbered tapes, not in this cursor-free program state. -/
+inductive ToomFixedOperandControl (k : Nat) (hk : 0<k) where
+  | initial (j : Fin k) (p : FlatLaterSitesPhase j) (q : FlatOperandBitPhase)
+  | bilateral (p : ToomAmbientOperandsControl k hk)
+  | rightReady
+  | childrenChoose
+  | done
+
+private def toomFixedOperandOf {k : Nat} (hk : 0<k) :
+    ToomAmbientRootPhase k → ToomFixedOperandControl k hk
+  | .leftSites j p q => .initial j p q
+  | .bilateral _ p => .bilateral p
+  | .childGate .rightReady => .rightReady
+  | .childGate .childrenChoose => .childrenChoose
+  | _ => .done
+
+private def toomFixedOperandOrigin {k : Nat} {hk : 0<k} (a : ToomRoleLayout k) :
+    ToomFixedOperandControl k hk → ToomAmbientRootPhase k
+  | .initial j p q => .leftSites j p q
+  | .bilateral p => .bilateral hk p
+  | .rightReady => .childGate .rightReady
+  | .childrenChoose => .childGate .childrenChoose
+  | .done => .child (.choose (flatRoutedChildCount (flatOperandFirstPoint hk)) a)
+
+private structure ToomFixedOperandRow (k : Nat) (hk : 0<k) where
+  next : ToomFixedOperandControl k hk
+  move : ToomGlobalRole k → ReciprocalHighHeadAction
+
+private def toomFixedOperandStay {k : Nat} {hk : 0<k} (p : ToomFixedOperandControl k hk) :
+    ToomFixedOperandRow k hk := ⟨p,fun _ => .stay⟩
+
+private def operandOriginName (ns x : Lean.Name) : Lean.Name :=
+  (Lean.Name.num (`_private ++ ns) 0) ++ `PrimeFieldTapeLedger.ReducedAddTape ++ x
+
+local macro "fixed_operand_origin" ns:ident x:ident : term =>
+  pure ⟨Lean.mkIdent (operandOriginName ns.getId x.getId)⟩
+
+declare_syntax_cat operandSimpArg
+syntax "priv " ident ident : operandSimpArg
+syntax ident : operandSimpArg
+local macro "operand_simp" "[" args:operandSimpArg,* "]" : tactic => do
+  let rules ← args.getElems.mapM fun arg => do
+    let arg ← match arg with
+      | `(operandSimpArg| priv $ns:ident $x:ident) =>
+        pure (Lean.mkIdent (operandOriginName ns.getId x.getId))
+      | `(operandSimpArg| $i:ident) => pure i
+      | _ => Lean.Macro.throwUnsupported
+    `(Lean.Parser.Tactic.simpArg| $arg:ident)
+  let base ← `(tactic| simp only [True])
+  let separated := rules.foldl (fun (l : Array Lean.Syntax) r =>
+      if l.isEmpty then #[r.raw] else (l.push (Lean.mkAtom ",")).push r.raw) #[]
+  let rec insert : Lean.Syntax → Lean.Syntax
+    | .node i k l =>
+      if l.size = 1 && l[0]!.getKind == ``Lean.Parser.Tactic.simpLemma then
+        .node i k separated
+      else .node i k (l.map insert)
+    | x => x
+  pure ⟨insert base.raw⟩
+
+set_option linter.unusedVariables false in
+private def toomFixedOperandRow {k : Nat} {hk : 0<k} (H : 1<k) (a : ToomRoleLayout k)
+    (read : ToomGlobalRole k → Bool → Bool) : ToomFixedOperandControl k hk → ToomFixedOperandRow k hk
+  | .initial j p q =>
+    let ordinary := fun (_ : Unit) =>
+      let g := (fixed_operand_origin FactorizationAlgebra.MountedReciprocalBatchToomTrial operandSiteHeadPlan) a read q p
+      ⟨.initial j g.1 q,g.2⟩
+    match p,q with
+    | .site m,.site =>
+      if j.val=0 ∧ m.val=toomPointCount k then
+        toomFixedOperandStay (.bilateral (.leftTerminal j (.site m) .site))
+      else ordinary ()
+    | _,_ => ordinary ()
+  | .bilateral p =>
+    let stay := fun q => toomFixedOperandStay (.bilateral q)
+    let side := fun right => if right then flatRightViewLayout a else a
+    let site := fun {j : Fin k} right (q : FlatOperandBitPhase) (p : FlatLaterSitesPhase j)
+        (next : FlatLaterSitesPhase j → ToomAmbientOperandsControl k hk) =>
+      let g := (fixed_operand_origin FactorizationAlgebra.MountedReciprocalBatchToomTrial operandSiteHeadPlan)
+        (side right) read q p
+      ⟨.bilateral (next g.1),g.2⟩
+    let window := fun (right : Bool) (q : FlatOperandBitPhase) (next : FlatOperandBitPhase → ToomAmbientOperandsControl k hk) =>
+      let sel := flatOperandRole (side right)
+      let g := flatOperandBitControl q (fun i => read (sel i) false) (read (sel 0) true)
+      ⟨.bilateral (next g.phase),
+        (fixed_operand_origin FactorizationAlgebra.MountedReciprocalBatchToomTrial frontOperandActions) sel g⟩
+    let one := fun lane move next => ⟨.bilateral next,fun i => if i=lane then move else .stay⟩
+    let erase := fun (p : FlatLimbErasePhase) (next : FlatLimbErasePhase → ToomAmbientOperandsControl k hk) =>
+      let lane := flatOperandRole a 2
+      let g := (fixed_operand_origin FactorizationAlgebra.MountedReciprocalBatchToomTrial toomOperandEraseHeadPlan)
+        (read lane false) p
+      one lane g.2 (next g.1)
+    let restore := fun (lane : ToomGlobalRole k) (probe : Bool) (next : Bool → ToomAmbientOperandsControl k hk) =>
+      let occ := read lane false
+      one lane ((fixed_operand_origin FactorizationAlgebra.MountedReciprocalBatchToomTrial toomOperandRestoreAction)
+        probe occ) (next occ)
+    match p with
+    | .leftTerminal j (.site m) q =>
+      if m.val=toomPointCount k then
+        if J : j.val+1<k then stay (.leftErase (flatNextLeftIndex j J) .gather)
+        else stay p
+      else stay p
+    | .rightTerminal j (.site m) q =>
+      if m.val=toomPointCount k then
+        if J : j.val+1<k then stay (.rightErase (flatNextLeftIndex j J) .gather)
+        else stay p
+      else stay p
+    | .leftTerminal .. | .rightTerminal .. => stay p
+    | .leftErase j .limb => stay (.leftWindow j .limb)
+    | .leftErase j p => erase p (.leftErase j)
+    | .rightErase j .limb => stay (.rightWindow j .limb)
+    | .rightErase j p => erase p (.rightErase j)
+    | .leftWindow j .site => stay (.leftSites j (.site 0) .site)
+    | .leftWindow j q => window false q (.leftWindow j)
+    | .rightWindow j .site => stay (.rightSites j (.site 0) .site)
+    | .rightWindow j q => window true q (.rightWindow j)
+    | .copy .site => stay (.first (.site 0) .site)
+    | .copy q => window true q .copy
+    | .leftSites j v q =>
+      if (match v with | .site m => decide (m.val=toomPointCount k) | .pass .. => false) then
+        if j.val+1<k then stay (.leftTerminal j v q) else stay (.leftFinish j .terminalSite q)
+      else site false q v (fun p => .leftSites j p q)
+    | .rightSites j v q =>
+      if (match v with | .site m => decide (m.val=toomPointCount k) | .pass .. => false) then
+        if j.val+1<k then stay (.rightTerminal j v q) else stay (.rightLastErase j q .gather)
+      else site true q v (fun p => .rightSites j p q)
+    | .first v q =>
+      if (match v with | .site m => decide (m.val=toomPointCount k) | .pass .. => false) then
+        stay (.rightErase (flatSecondLimbIndex H) .gather)
+      else site true q v (fun p => .first p q)
+    | .leftFinish j .terminalSite q => stay (.leftFinish j (.erase .gather) q)
+    | .leftFinish j (.erase .limb) q =>
+      stay (.leftFinish j (if j.val+1<k then .nextCopy else .restore) q)
+    | .leftFinish j (.erase p) q => erase p (fun e => .leftFinish j (.erase e) q)
+    | .leftFinish j .restore q => restore (flatOperandRole a 0) false (fun _ => .leftFinish j .probe q)
+    | .leftFinish j .probe q => restore (flatOperandRole a 0) true
+        (fun occ => .leftFinish j (if occ then .restore else .leftReady) q)
+    | .leftFinish j .leftReady q => stay (.leftFinish j .rightLimb q)
+    | .leftFinish j .rightLimb q => stay (.leftFinish j .rightCopy q)
+    | .leftFinish _ .rightCopy _ => stay (.copy .copy)
+    | .leftFinish _ .nextCopy _ => stay p
+    | .rightLastErase j q .limb => stay (.rightRestore j .limb q)
+    | .rightLastErase j q p => erase p (.rightLastErase j q)
+    | .rightRestore j .limb q =>
+      stay (.rightRestore j (if j.val+1=k then .restore else .limb) q)
+    | .rightRestore j .restore q => restore (flatRightOperandRole a 0) false
+        (fun _ => .rightRestore j .probe q)
+    | .rightRestore j .probe q => restore (flatRightOperandRole a 0) true
+        (fun occ => .rightRestore j (if occ then .restore else .ready) q)
+    | .rightRestore _ .ready _ => toomFixedOperandStay .rightReady
+  | .rightReady => toomFixedOperandStay .childrenChoose
+  | .childrenChoose | .done => toomFixedOperandStay .done
+
+
+private def toomFixedOperandInstall {k : Nat} {hk : 0<k} (s : ToomRootEntryLocal k)
+    (g : ToomFixedOperandRow k hk) : ToomRootEntryLocal k :=
+  ⟨toomFixedOperandOrigin s.layout g.next,s.layout,
+    (fun j => reciprocalHighHeadApply (g.move j) (s.bank j)),s.stack,s.depth⟩
+
+set_option linter.unusedTactic false in
+set_option linter.unusedSimpArgs false in
+private theorem toomFixedOperandOne {k : Nat} (a : ToomGlobalRole k) (m : ReciprocalHighHeadAction)
+    (bank : ToomGlobalRole k → BaseBitPair) :
+    (fun j => reciprocalHighHeadApply (if j=a then m else .stay) (bank j))=
+      (fixed_operand_origin FactorizationAlgebra.MountedReciprocalBatchToomTrial toomOperandPairHeadApply) a m bank := by
+  cases m <;> (try rfl) <;> funext j <;> by_cases J : j=a <;> operand_simp [J,
+    priv FactorizationAlgebra.MountedReciprocalBatchToomTrial toomOperandPairHeadApply,
+    reciprocalHighHeadApply,ite_true,ite_false] <;> rfl
+
+set_option maxHeartbeats 1400000 in
+set_option linter.unusedSimpArgs false in
+private theorem toomFixedOperandInitialRow {k : Nat} (hk : 0<k) (H : 1<k) (s : ToomRootEntryLocal k)
+    (j : Fin k) (p : FlatLaterSitesPhase j) (q : FlatOperandBitPhase) (V : s.phase=.leftSites j p q) :
+    let localTick := (fixed_operand_origin FactorizationAlgebra.MountedToomAmbientRootEntry toomFullAmbientLocalTick) hk H
+    let row := toomFixedOperandRow H s.layout (fun i v => (s.bank i v).current) (.initial j p q : ToomFixedOperandControl k hk)
+    localTick s=(toomFixedOperandInstall s row,[]) := by
+  rcases s with ⟨ph,a,b,z,d⟩
+  cases V
+  have Sites : flatLaterSitesTick (⟨p,⟨q,a,b,z,d⟩⟩ : FlatLaterSites k j)=
+      toomOperandSiteHeadTick ⟨p,⟨q,a,b,z,d⟩⟩ := (toomOperandSiteHeadTick_eq _).symm
+  operand_simp [priv FactorizationAlgebra.MountedToomAmbientRootEntry toomFullAmbientLocalTick]
+  cases p with
+  | pass i p =>
+    simp only [toomAmbientStage,toomRootEntryLocalTick,Sites,toomOperandSiteHeadTick,
+      toomRootEntrySites,toomFixedOperandRow,toomFixedOperandInstall,toomFixedOperandOrigin]
+  | site m =>
+    cases q <;> simp only [toomAmbientStage,toomRootEntryLocalTick,Sites,toomOperandSiteHeadTick,
+      toomRootEntrySites,toomFixedOperandRow,toomFixedOperandInstall,toomFixedOperandOrigin]
+    case site =>
+      by_cases E : j.val=0 ∧ m.val=toomPointCount k
+      · have J : j.val+1<k := by omega
+        operand_simp [toomAmbientStage,E,ite_true,
+          priv FactorizationAlgebra.MountedToomAmbientRootEntry toomRootBilateralLocalTick,
+          flatNodeLeftRoute,J,H,toomFixedOperandRow,toomFixedOperandInstall,toomFixedOperandStay,
+          toomFixedOperandOrigin,and_self,true_and]
+        rfl
+      · simp only [toomAmbientStage,E,ite_false,toomRootEntryLocalTick,Sites,toomOperandSiteHeadTick,
+          toomRootEntrySites,toomFixedOperandRow,toomFixedOperandInstall,toomFixedOperandOrigin]
+
+private theorem toomFixedOperandBilateralOld {k : Nat} (hk : 0<k) (H : 1<k)
+    (s : ToomRootEntryLocal k) (p : ToomAmbientOperandsControl k hk)
+    (V : s.phase=.bilateral hk p) (On : toomAmbientStage s.phase=.bilateral) :
+    (fixed_operand_origin FactorizationAlgebra.MountedToomAmbientRootEntry toomFullAmbientLocalTick) hk H s =
+      let t := (fixed_operand_origin FactorizationAlgebra.MountedReciprocalBatchToomTrial toomBilateralHeadKernel) H
+        ((fixed_operand_origin FactorizationAlgebra.MountedToomAmbientRootEntry toomRootOperandJoin) s p)
+      ((fixed_operand_origin FactorizationAlgebra.MountedToomAmbientRootEntry toomRootOperandSplit) t.1,t.2) := by
+  operand_simp [priv FactorizationAlgebra.MountedToomAmbientRootEntry toomFullAmbientLocalTick,On]
+  operand_simp [priv FactorizationAlgebra.MountedToomAmbientRootEntry toomRootBilateralLocalTick,V,
+    toomBilateralHeadKernel_eq]
+
+set_option maxHeartbeats 2600000 in
+set_option linter.unusedSimpArgs false in
+set_option linter.unusedTactic false in
+set_option linter.unnecessarySeqFocus false in
+private theorem toomFixedOperandBilateralRow {k : Nat} (hk : 0<k) (H : 1<k) (s : ToomRootEntryLocal k)
+    (p : ToomAmbientOperandsControl k hk) (V : s.phase=.bilateral hk p) :
+    let localTick := (fixed_operand_origin FactorizationAlgebra.MountedToomAmbientRootEntry toomFullAmbientLocalTick) hk H
+    let row := toomFixedOperandRow H s.layout (fun i v => (s.bank i v).current) (.bilateral p)
+    localTick s=(toomFixedOperandInstall s row,[]) := by
+  rcases s with ⟨ph,a,b,z,d⟩
+  cases V
+  dsimp only
+  cases p with
+  | leftTerminal j p q =>
+    cases p with
+    | pass => rfl
+    | site m =>
+      by_cases M : m.val=toomPointCount k <;> by_cases J : j.val+1<k <;>
+        operand_simp [priv FactorizationAlgebra.MountedToomAmbientRootEntry toomFullAmbientLocalTick,
+          toomAmbientStage,priv FactorizationAlgebra.MountedToomAmbientRootEntry toomRootBilateralLocalTick,
+          priv FactorizationAlgebra.MountedToomAmbientRootEntry toomRootOperandJoin,
+          flatNodeOperandsTick,flatNodeLeftTick,flatNodeLeftDone,flatNextLeftLimbTick,
+          toomFixedOperandRow,toomFixedOperandInstall,toomFixedOperandStay,toomFixedOperandOrigin,
+          M,J,ite_true,ite_false,dite_true,dite_false] <;> rfl
+  | rightTerminal j p q =>
+    cases p with
+    | pass => rfl
+    | site m =>
+      by_cases M : m.val=toomPointCount k <;> by_cases J : j.val+1<k <;>
+        operand_simp [priv FactorizationAlgebra.MountedToomAmbientRootEntry toomFullAmbientLocalTick,
+          toomAmbientStage,priv FactorizationAlgebra.MountedToomAmbientRootEntry toomRootBilateralLocalTick,
+          priv FactorizationAlgebra.MountedToomAmbientRootEntry toomRootOperandJoin,
+          flatNodeOperandsTick,flatNodeRightTick,flatNodeRightDone,flatNextRightLimbTick,
+          toomFixedOperandRow,toomFixedOperandInstall,toomFixedOperandStay,toomFixedOperandOrigin,
+          M,J,ite_true,ite_false,dite_true,dite_false] <;> rfl
+  | leftSites j p q =>
+    rw [toomFixedOperandBilateralOld hk H _ _ rfl rfl]
+    cases p with
+    | pass => rfl
+    | site m =>
+      by_cases M : m.val=toomPointCount k <;> by_cases J : j.val+1<k <;>
+        operand_simp [priv FactorizationAlgebra.MountedToomAmbientRootEntry toomRootOperandJoin,
+          priv FactorizationAlgebra.MountedReciprocalBatchToomTrial toomBilateralHeadKernel,
+          flatNodeLeftDone,flatNodeOperandsTick,flatNodeLeftTick,flatNodeLeftRoute,
+          toomFixedOperandRow,toomFixedOperandInstall,toomFixedOperandStay,toomFixedOperandOrigin,
+          M,J,ite_true,ite_false,decide_true,decide_false,Bool.false_eq_true] <;> rfl
+  | rightSites j p q =>
+    rw [toomFixedOperandBilateralOld hk H _ _ rfl rfl]
+    cases p with
+    | pass => rfl
+    | site m =>
+      by_cases M : m.val=toomPointCount k <;> by_cases J : j.val+1<k <;>
+        operand_simp [priv FactorizationAlgebra.MountedToomAmbientRootEntry toomRootOperandJoin,
+          priv FactorizationAlgebra.MountedReciprocalBatchToomTrial toomBilateralHeadKernel,
+          flatNodeRightDone,flatNodeOperandsTick,flatNodeRightTick,flatNodeRightRoute,
+          toomFixedOperandRow,toomFixedOperandInstall,toomFixedOperandStay,toomFixedOperandOrigin,
+          M,J,ite_true,ite_false,decide_true,decide_false,Bool.false_eq_true] <;> rfl
+  | first p q =>
+    rw [toomFixedOperandBilateralOld hk H _ _ rfl rfl]
+    cases p with
+    | pass => rfl
+    | site m =>
+      by_cases M : m.val=toomPointCount k <;>
+        operand_simp [priv FactorizationAlgebra.MountedToomAmbientRootEntry toomRootOperandJoin,
+          priv FactorizationAlgebra.MountedReciprocalBatchToomTrial toomBilateralHeadKernel,
+          flatNodeRightDone,flatNodeOperandsTick,
+          priv FactorizationAlgebra.MountedToomFlatOperandLoopBits nodeBothSitesDone,
+          toomFixedOperandRow,toomFixedOperandInstall,toomFixedOperandStay,toomFixedOperandOrigin,
+          M,ite_true,ite_false,decide_true,decide_false,Bool.false_eq_true] <;> rfl
+  | leftWindow j q =>
+    rw [toomFixedOperandBilateralOld hk H _ _ rfl rfl]
+    cases q <;> rfl
+  | rightWindow j q =>
+    rw [toomFixedOperandBilateralOld hk H _ _ rfl rfl]
+    cases q <;> rfl
+  | copy q =>
+    rw [toomFixedOperandBilateralOld hk H _ _ rfl rfl]
+    cases q <;> rfl
+  | leftErase j p =>
+    rw [toomFixedOperandBilateralOld hk H _ _ rfl rfl]
+    cases p <;> operand_simp [
+      priv FactorizationAlgebra.MountedToomAmbientRootEntry toomRootOperandJoin,
+      priv FactorizationAlgebra.MountedReciprocalBatchToomTrial toomBilateralHeadKernel,
+      priv FactorizationAlgebra.MountedReciprocalBatchToomTrial operandEraseDone,
+      priv FactorizationAlgebra.MountedToomAmbientRootEntry toomRootOperandSplit,
+      toomOperandEraseHeadTick,toomFixedOperandRow,toomFixedOperandInstall,toomFixedOperandStay,
+      toomFixedOperandOrigin,toomFixedOperandOne,ite_true,ite_false,Bool.false_eq_true]; rfl
+  | rightErase j p =>
+    rw [toomFixedOperandBilateralOld hk H _ _ rfl rfl]
+    cases p <;> operand_simp [
+      priv FactorizationAlgebra.MountedToomAmbientRootEntry toomRootOperandJoin,
+      priv FactorizationAlgebra.MountedReciprocalBatchToomTrial toomBilateralHeadKernel,
+      priv FactorizationAlgebra.MountedReciprocalBatchToomTrial operandEraseDone,
+      priv FactorizationAlgebra.MountedToomAmbientRootEntry toomRootOperandSplit,
+      toomOperandEraseHeadTick,toomFixedOperandRow,toomFixedOperandInstall,toomFixedOperandStay,
+      toomFixedOperandOrigin,toomFixedOperandOne,ite_true,ite_false,Bool.false_eq_true]; rfl
+  | rightLastErase j q p =>
+    rw [toomFixedOperandBilateralOld hk H _ _ rfl rfl]
+    cases p <;> operand_simp [
+      priv FactorizationAlgebra.MountedToomAmbientRootEntry toomRootOperandJoin,
+      priv FactorizationAlgebra.MountedReciprocalBatchToomTrial toomBilateralHeadKernel,
+      priv FactorizationAlgebra.MountedReciprocalBatchToomTrial operandEraseDone,
+      priv FactorizationAlgebra.MountedToomAmbientRootEntry toomRootOperandSplit,
+      toomOperandEraseHeadTick,toomFixedOperandRow,toomFixedOperandInstall,toomFixedOperandStay,
+      toomFixedOperandOrigin,toomFixedOperandOne,ite_true,ite_false,Bool.false_eq_true]; rfl
+  | leftFinish j p q =>
+    rw [toomFixedOperandBilateralOld hk H _ _ rfl rfl]
+    cases p <;> try rfl
+    all_goals try cases ‹FlatLimbErasePhase›
+    all_goals
+      operand_simp [priv FactorizationAlgebra.MountedToomAmbientRootEntry toomRootOperandJoin,
+        priv FactorizationAlgebra.MountedReciprocalBatchToomTrial toomBilateralHeadKernel,
+        priv FactorizationAlgebra.MountedToomAmbientRootEntry toomRootOperandSplit,
+        toomOperandLeftExitHeadTick,flatLeftExitTick,toomOperandEraseHeadTick,toomFixedOperandRow,toomFixedOperandInstall,
+        toomFixedOperandStay,toomFixedOperandOrigin,toomFixedOperandOne] <;> try rfl
+    all_goals (split <;> simp_all <;> rfl)
+  | rightRestore j p q =>
+    cases p with
+    | ready => rfl
+    | limb =>
+      rw [toomFixedOperandBilateralOld hk H _ _ rfl rfl]
+      by_cases J : j.val+1=k <;> operand_simp [
+        priv FactorizationAlgebra.MountedToomAmbientRootEntry toomRootOperandJoin,
+        priv FactorizationAlgebra.MountedReciprocalBatchToomTrial toomBilateralHeadKernel,
+        priv FactorizationAlgebra.MountedToomAmbientRootEntry toomRootOperandSplit,
+        toomOperandRightExitHeadTick,flatRightRestoreTick,toomFixedOperandRow,toomFixedOperandInstall,
+        toomFixedOperandStay,toomFixedOperandOrigin,J,ite_true,ite_false] <;> rfl
+    | restore =>
+      rw [toomFixedOperandBilateralOld hk H _ _ rfl rfl]
+      operand_simp [priv FactorizationAlgebra.MountedToomAmbientRootEntry toomRootOperandJoin,
+        priv FactorizationAlgebra.MountedReciprocalBatchToomTrial toomBilateralHeadKernel,
+        priv FactorizationAlgebra.MountedToomAmbientRootEntry toomRootOperandSplit,
+        toomOperandRightExitHeadTick,toomFixedOperandRow,toomFixedOperandInstall,toomFixedOperandOrigin,
+        toomFixedOperandOne]
+    | probe =>
+      rw [toomFixedOperandBilateralOld hk H _ _ rfl rfl]
+      operand_simp [priv FactorizationAlgebra.MountedToomAmbientRootEntry toomRootOperandJoin,
+        priv FactorizationAlgebra.MountedReciprocalBatchToomTrial toomBilateralHeadKernel,
+        priv FactorizationAlgebra.MountedToomAmbientRootEntry toomRootOperandSplit,
+        toomOperandRightExitHeadTick,toomFixedOperandRow,toomFixedOperandInstall,toomFixedOperandOrigin,
+        toomFixedOperandOne]
+
+
+def toomFixedOperandActive {k : Nat} : ToomAmbientRootPhase k → Bool
+  | .leftSites .. | .bilateral .. | .childGate .rightReady | .childGate .childrenChoose => true
+  | _ => false
+
+private theorem toomFixedOperandLocalRow {k : Nat} (hk : 0<k) (H : 1<k) (s : ToomRootEntryLocal k)
+    (V : toomFixedOperandActive s.phase=true) :
+    let localTick := (fixed_operand_origin FactorizationAlgebra.MountedToomAmbientRootEntry toomFullAmbientLocalTick) hk H
+    let row := toomFixedOperandRow H s.layout (fun i v => (s.bank i v).current) (toomFixedOperandOf hk s.phase)
+    localTick s=(toomFixedOperandInstall s row,[]) := by
+  rcases s with ⟨p,a,b,z,d⟩
+  cases p <;> try contradiction
+  case leftSites j p q => exact toomFixedOperandInitialRow hk H _ j p q rfl
+  case bilateral hk' p => exact toomFixedOperandBilateralRow hk H _ p rfl
+  case childGate p => cases p <;> first | rfl | contradiction
+
+structure ToomFixedOperandState (k n : Nat) (hk : 0<k) where
+  phase : ToomFixedOperandControl k hk
+  layout : ToomRoleLayout k
+  tapes : Fin n → Turing.Tape Bool
+
+private def toomFixedOperandInstruction {k : Nat} {hk : 0<k} (g : ToomFixedOperandRow k hk)
+    (read : FlatResumeLane k → Bool) : FlatResumeLane k → Option (Bool × ContinuationBitMove)
+  | .inl (j,v) => reciprocalHighHeadInstruction (g.move j) (fun u => read (.inl (j,u))) v
+  | _ => none
+
+/-- All signed sites, raw windows and left/right restoring scans
+act on the same numbered standard bank. Only occupied/data heads
+are read; carriers and unselected lanes issue no instruction. -/
+def toomFixedOperandTick {k n : Nat} {Lane : Type} {hk : 0<k} (H : 1<k) (b : ToomAmbientWires k Lane)
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (s : ToomFixedOperandState k n hk) :
+    ToomFixedOperandState k n hk × List Bool :=
+  let read := fun j => (s.tapes (number.symm (toomFixedScheduleWire b j))).head
+  let g := toomFixedOperandRow H s.layout (fun j v => read (.inl (j,v))) s.phase
+  (⟨g.next,s.layout,toomFixedApplyRow number s.tapes
+    (fun i => (toomFixedScheduleRole b i).bind (toomFixedOperandInstruction g read))⟩,[])
+
+private def toomFixedOperandEncode {k n : Nat} {Lane : Type} {hk : 0<k} (b : ToomAmbientWires k Lane)
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (park : Lane → BaseBitPair)
+    (p : ToomFixedOperandControl k hk) (a : ToomRoleLayout k) (r : FlatResumeRails k) :
+    ToomFixedOperandState k n hk :=
+  ⟨p,a,(toomFixedScheduleEncode b number park (.readback a .interpolate) r).tapes⟩
+
+/-- Original tape contents as numbered standard tapes. Used only in
+the simulation statement, not as the implementation of a step. -/
+def toomFixedOperandAmbient {k n : Nat} {Lane : Type} (hk : 0<k) (b : ToomAmbientWires k Lane)
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (s : ToomAmbientRootState k Lane) :
+    ToomFixedOperandState k n hk :=
+  toomFixedOperandEncode b number s.bank (toomFixedOperandOf hk s.phase) s.layout
+    ⟨fun i => s.bank (b.wire i),s.stack,s.depth⟩
+
+private theorem toomFixedOperandTickRow {k n : Nat} {Lane : Type} {hk : 0<k} (H : 1<k)
+    (b : ToomAmbientWires k Lane) (number : Fin n ≃ ToomFixedScheduleAddr k Lane)
+    (park : Lane → BaseBitPair) (p : ToomFixedOperandControl k hk) (a : ToomRoleLayout k) (r : FlatResumeRails k) :
+    let g := toomFixedOperandRow H a (fun j v => (r.ordinary j v).current) p
+    toomFixedOperandTick H b number (toomFixedOperandEncode b number park p a r)=
+      (toomFixedOperandEncode b number park g.next a
+        ⟨fun j => reciprocalHighHeadApply (g.move j) (r.ordinary j),r.frame,r.depth⟩,[]) := by
+  intro g
+  have Read : (fun j => ((toomFixedOperandEncode b number park p a r).tapes
+      (number.symm (toomFixedScheduleWire b j))).head)=flatResumeRead r :=
+    toomFixedScheduleReadEncode b number park (.readback a .interpolate) r
+  unfold toomFixedOperandTick
+  rw [Read]
+  change ((⟨g.next,a,_⟩ : ToomFixedOperandState k n hk),[]) =
+    ((⟨g.next,a,_⟩ : ToomFixedOperandState k n hk),[])
+  congr 2
+  exact toomFixedMappedRow_eq b number park (.readback a .interpolate) r
+    (toomFixedOperandInstruction g (flatResumeRead r))
+
+private theorem toomFixedOperandOfOrigin {k : Nat} (hk : 0<k) (a : ToomRoleLayout k)
+    (p : ToomFixedOperandControl k hk) :
+    toomFixedOperandOf hk (toomFixedOperandOrigin a p)=p := by
+  cases p <;> rfl
+
+/-- Each standard operand step is one original live controller step,
+including the three stationary transitions after right restore. -/
+theorem toomFixedOperandCommonTick_eq {k n : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    (b : ToomAmbientWires k Lane) (number : Fin n ≃ ToomFixedScheduleAddr k Lane)
+    (s : ToomAmbientRootState k Lane) (V : toomFixedOperandActive s.phase=true) :
+    let t := toomFullAmbientTick hk H b s
+    toomFixedOperandTick H b number (toomFixedOperandAmbient hk b number s)=
+      (toomFixedOperandAmbient hk b number t.1,t.2) := by
+  intro t
+  let r : FlatResumeRails k := ⟨fun i => s.bank (b.wire i),s.stack,s.depth⟩
+  let p := toomFixedOperandOf hk s.phase
+  let g := toomFixedOperandRow H s.layout (fun i v => (r.ordinary i v).current) p
+  let r' : FlatResumeRails k := ⟨fun i => reciprocalHighHeadApply (g.move i) (r.ordinary i),r.frame,r.depth⟩
+  let out := toomFixedBackendMounted b s.bank (toomFixedOperandOrigin s.layout g.next) s.layout r'
+  have O : t=(out,[]) := by
+    change toomFullAmbientTick hk H b s=_
+    unfold toomFullAmbientTick
+    let observe (u : ToomRootEntryLocal k × List Bool) :=
+      ((fixed_operand_origin FactorizationAlgebra.MountedToomAmbientRootEntry toomAmbientRootWrite) b s u.1,u.2)
+    change observe ((fixed_operand_origin FactorizationAlgebra.MountedToomAmbientRootEntry toomFullAmbientLocalTick)
+      hk H (toomAmbientRootRead b s))=_
+    rw [toomFixedOperandLocalRow hk H (toomAmbientRootRead b s) V]
+    rfl
+  change toomFixedOperandTick H b number (toomFixedOperandEncode b number s.bank p s.layout r)=_
+  rw [O,toomFixedOperandTickRow H b number]
+  have B : (fun i => out.bank (b.wire i))=r'.ordinary := by
+    funext j
+    change (match b.role (b.wire j) with
+      | some i => r'.ordinary i
+      | none => s.bank (b.wire j))=_
+    rw [b.selected]
+  change (toomFixedOperandEncode b number s.bank g.next s.layout r',[])=
+    (toomFixedOperandEncode b number out.bank (toomFixedOperandOf hk (toomFixedOperandOrigin s.layout g.next))
+      s.layout ⟨fun i => out.bank (b.wire i),r'.frame,r'.depth⟩,[])
+  rw [B,toomFixedOperandOfOrigin]
+  have E := toomFixedFrontParkedCongr b number s.bank out.bank .first s.layout r' (by
+    intro j J
+    change _=(match b.role j with | some i => r'.ordinary i | none => s.bank j)
+    rw [J])
+  exact congrArg (fun u : ToomFixedFrontState k n =>
+    ((⟨g.next,s.layout,u.tapes⟩ : ToomFixedOperandState k n hk),([] : List Bool))) E
+
+/-- The preceding front has already paid for its first signed
+handoff. This is only a change of proof view of the same tapes. -/
+def toomFixedFrontOperandPort {k n : Nat} (hk : 0<k) (s : ToomFixedFrontState k n) :
+    Option (ToomFixedOperandState k n hk) :=
+  match s.phase with
+  | .first => some ⟨.initial ⟨0,hk⟩ (.site 0) .site,s.layout,s.tapes⟩
+  | _ => none
+
+theorem toomFixedFrontOperandPort_eq {k n : Nat} {Lane : Type} (hk : 0<k)
+    (b : ToomAmbientWires k Lane) (number : Fin n ≃ ToomFixedScheduleAddr k Lane)
+    (s : ToomAmbientRootState k Lane) (V : s.phase=.leftSites ⟨0,hk⟩ (.site 0) .site) :
+    toomFixedFrontOperandPort hk (toomFixedFrontAmbient b number s)=
+      some (toomFixedOperandAmbient hk b number s) := by
+  unfold toomFixedFrontAmbient toomFixedOperandAmbient
+  rw [V]
+  rfl
+
+/-- At the end of the actual three gates the scheduler owns the
+same tape family; no reset, scan or remount copies a tape. -/
+def toomFixedOperandSchedulePort {k n : Nat} {hk : 0<k} (s : ToomFixedOperandState k n hk) :
+    Option (ToomFixedScheduleState k n) :=
+  match s.phase with
+  | .done => some ⟨.choose (flatRoutedChildCount (flatOperandFirstPoint hk)) s.layout,s.tapes⟩
+  | _ => none
+
+theorem toomFixedOperandSchedulePort_eq {k n : Nat} {Lane : Type} (hk : 0<k)
+    (b : ToomAmbientWires k Lane) (number : Fin n ≃ ToomFixedScheduleAddr k Lane)
+    (s : ToomAmbientRootState k Lane)
+    (V : s.phase=.child (.choose (flatRoutedChildCount (flatOperandFirstPoint hk)) s.layout)) :
+    toomFixedOperandSchedulePort (toomFixedOperandAmbient hk b number s)=
+      some (toomFixedScheduleEncode b number s.bank (.choose (flatRoutedChildCount (flatOperandFirstPoint hk)) s.layout)
+        ⟨fun i => s.bank (b.wire i),s.stack,s.depth⟩) := by
+  unfold toomFixedOperandAmbient
+  rw [V]
+  rfl
+
+set_option linter.style.haveILetI false in
+private theorem toomFixedOperandSitesFinite {k : Nat} (j : Fin k) : Finite (FlatLaterSitesPhase j) := by
+  let code : FlatLaterSitesPhase j → Fin (toomPointCount k+1) ⊕
+      (Σ i : Fin (toomPointCount k), SignedBitPhase (flatLaterOperandRate j i)) :=
+    fun | .site m => .inl m | .pass i p => .inr ⟨i,p⟩
+  let decode : (Fin (toomPointCount k+1) ⊕
+      (Σ i : Fin (toomPointCount k), SignedBitPhase (flatLaterOperandRate j i))) → FlatLaterSitesPhase j := fun | .inl m => .site m | .inr ⟨i,p⟩ => .pass i p
+  letI (i : Fin (toomPointCount k)) : Finite (SignedBitPhase (flatLaterOperandRate j i)) := by
+    obtain ⟨f,g,E⟩ := signedBitControl_finite (flatLaterOperandRate j i)
+    exact Finite.of_injective f (show Function.LeftInverse g f from E).injective
+  exact Finite.of_injective code (show Function.LeftInverse decode code from fun p => by cases p <;> rfl).injective
+
+private abbrev ToomFixedOperandCode (k : Nat) :=
+  Fin 17 × Option (Fin k) × Option (Σ j : Fin k, FlatLaterSitesPhase j) ×
+    Option FlatOperandBitPhase × Option FlatLimbErasePhase × Option FlatLeftExitPhase × Option FlatRightRestorePhase
+
+private def toomFixedOperandCode {k : Nat} {hk : 0<k} : ToomFixedOperandControl k hk → ToomFixedOperandCode k
+  | .initial j p q => ⟨0,none,some ⟨j,p⟩,some q,none,none,none⟩
+  | .rightReady => ⟨1,none,none,none,none,none,none⟩
+  | .childrenChoose => ⟨2,none,none,none,none,none,none⟩
+  | .done => ⟨3,none,none,none,none,none,none⟩
+  | .bilateral (.leftTerminal j p q) => ⟨4,none,some ⟨j,p⟩,some q,none,none,none⟩
+  | .bilateral (.leftErase j p) => ⟨5,some j,none,none,some p,none,none⟩
+  | .bilateral (.leftWindow j q) => ⟨6,some j,none,some q,none,none,none⟩
+  | .bilateral (.leftSites j p q) => ⟨7,none,some ⟨j,p⟩,some q,none,none,none⟩
+  | .bilateral (.leftFinish j p q) => ⟨8,some j,none,some q,none,some p,none⟩
+  | .bilateral (.copy q) => ⟨9,none,none,some q,none,none,none⟩
+  | .bilateral (.first p q) => ⟨10,none,some ⟨⟨0,hk⟩,p⟩,some q,none,none,none⟩
+  | .bilateral (.rightTerminal j p q) => ⟨11,none,some ⟨j,p⟩,some q,none,none,none⟩
+  | .bilateral (.rightErase j p) => ⟨12,some j,none,none,some p,none,none⟩
+  | .bilateral (.rightWindow j q) => ⟨13,some j,none,some q,none,none,none⟩
+  | .bilateral (.rightSites j p q) => ⟨14,none,some ⟨j,p⟩,some q,none,none,none⟩
+  | .bilateral (.rightLastErase j q p) => ⟨15,some j,none,some q,some p,none,none⟩
+  | .bilateral (.rightRestore j p q) => ⟨16,some j,none,some q,none,none,some p⟩
+
+set_option maxHeartbeats 1300000 in
+set_option linter.unusedTactic false in
+set_option linter.style.haveILetI false in
+/-- Site, coefficient, carry and finite place of each scan are
+bounded by the fixed arity. The width and both cursor histories
+are deliberately absent from the controller state. -/
+theorem toomFixedOperandReadFinite {k n : Nat} (hk : 0<k) :
+    Finite (ToomFixedOperandControl k hk × ToomRoleLayout k × (Fin n → Bool)) := by
+  letI (j : Fin k) := toomFixedOperandSitesFinite j
+  letI : Finite FlatOperandBitPhase := @Finite.of_injective _ _ (flatOperandBitControl_finite k)
+    (fun p => (Equiv.refl (ToomGlobalRole k),p,fun _ => false,false)) (fun _ _ E => congrArg (fun x => x.2.1) E)
+  let erase : FlatLimbErasePhase → Fin 5 :=
+    fun | .gather => 0 | .eraseLeft => 1 | .probe => 2 | .cleared => 3 | .limb => 4
+  let eraseDecode : Fin 5 → FlatLimbErasePhase :=
+    fun i => match i.val with | 0 => .gather | 1 => .eraseLeft | 2 => .probe | 3 => .cleared | _ => .limb
+  letI : Finite FlatLimbErasePhase := Finite.of_injective erase
+    (show Function.LeftInverse eraseDecode erase from fun p => by cases p <;> rfl).injective
+  let left : FlatLeftExitPhase → Fin 7 ⊕ FlatLimbErasePhase :=
+    fun | .erase p => .inr p | .terminalSite => .inl 0 | .nextCopy => .inl 1 | .restore => .inl 2
+        | .probe => .inl 3 | .leftReady => .inl 4 | .rightLimb => .inl 5 | .rightCopy => .inl 6
+  let leftDecode : Fin 7 ⊕ FlatLimbErasePhase → FlatLeftExitPhase :=
+    fun | .inr p => .erase p
+        | .inl i => match i.val with
+          | 0 => .terminalSite | 1 => .nextCopy | 2 => .restore | 3 => .probe
+          | 4 => .leftReady | 5 => .rightLimb | _ => .rightCopy
+  letI : Finite FlatLeftExitPhase := Finite.of_injective left
+    (show Function.LeftInverse leftDecode left from fun p => by cases p <;> rfl).injective
+  let right : FlatRightRestorePhase → Fin 4 :=
+    fun | .limb => 0 | .restore => 1 | .probe => 2 | .ready => 3
+  let rightDecode : Fin 4 → FlatRightRestorePhase :=
+    fun i => match i.val with | 0 => .limb | 1 => .restore | 2 => .probe | _ => .ready
+  letI : Finite FlatRightRestorePhase := Finite.of_injective right
+    (show Function.LeftInverse rightDecode right from fun p => by cases p <;> rfl).injective
+  have C : Function.Injective (toomFixedOperandCode (hk:=hk)) := by
+    intro u v E
+    have D := congrArg (fun z : ToomFixedOperandCode k => z.1.val) E
+    cases u <;> cases v
+    case bilateral.bilateral u v =>
+      cases u <;> cases v <;> first | exact False.elim ((of_decide_eq_false (by rfl)) D) | (cases E; try rfl)
+    all_goals
+      first
+      | exact False.elim ((of_decide_eq_false (by rfl)) D)
+      | (cases E; try rfl)
+      | cases ‹ToomAmbientOperandsControl k hk› <;> exact False.elim ((of_decide_eq_false (by rfl)) D)
+  letI : Finite (ToomFixedOperandControl k hk) := Finite.of_injective toomFixedOperandCode C
+  infer_instance
+
+
+def toomFixedOperandFlatDomain {k : Nat} : ToomAmbientRootPhase k → Prop
+  | .leftSites .. | .bilateral .. => True
+  | _ => False
+
+private def toomFixedOperandBilateralEnd {k : Nat} : ToomAmbientRootPhase k → Bool
+  | .bilateral _ (.rightRestore _ .ready _) => true
+  | _ => false
+
+private theorem toomFixedOperandDomainActive {k : Nat} {p : ToomAmbientRootPhase k}
+    (S : toomFixedOperandFlatDomain p) : toomFixedOperandActive p=true := by
+  cases p <;> first | contradiction | rfl
+
+private theorem toomFixedOperandSplitDomain {k : Nat} {hk : 0<k} (v : FlatNodeOperandsBits k hk) :
+    toomFixedOperandFlatDomain
+      ((fixed_operand_origin FactorizationAlgebra.MountedToomAmbientRootEntry toomRootOperandSplit) v).phase := by
+  obtain ⟨p,X,_⟩ := (fixed_operand_origin FactorizationAlgebra.MountedToomAmbientRootEntry toomRootOperandJoinSplit) v
+  rw [X]
+  trivial
+
+private theorem toomFixedOperandInitialKeeps {k : Nat} (hk : 0<k) (s : ToomRootEntryLocal k)
+    (V : toomFixedOperandFlatDomain s.phase) :
+    toomFixedOperandFlatDomain (toomRootEntryLocalTick hk s).1.phase := by
+  rcases s with ⟨p,a,b,z,d⟩
+  cases p <;> first | contradiction | trivial
+
+private theorem toomFixedOperandBilateralKeeps {k : Nat} (hk : 0<k) (H : 1<k) (s : ToomRootEntryLocal k)
+    (V : toomFixedOperandFlatDomain s.phase) :
+    toomFixedOperandFlatDomain ((fixed_operand_origin FactorizationAlgebra.MountedToomAmbientRootEntry
+      toomRootBilateralLocalTick) hk H s).1.phase := by
+  operand_simp [priv FactorizationAlgebra.MountedToomAmbientRootEntry toomRootBilateralLocalTick]
+  split
+  · split
+    · exact toomFixedOperandSplitDomain _
+    · exact toomFixedOperandInitialKeeps hk s V
+  · exact toomFixedOperandSplitDomain _
+  · exact toomFixedOperandInitialKeeps hk s V
+
+private theorem toomFixedOperandSegmentLift {S U : Type} (old : S → S × List Bool) (next : U → U × List Bool)
+    (observe : S → U) (within : S → Prop) (stop : S → Bool)
+    (Keep : ∀ s, within s → within (old s).1)
+    (Idle : ∀ s, within s → stop s=true → old s=(s,[]))
+    (Step : ∀ s, within s → stop s=false → next (observe s)=(observe (old s).1,(old s).2))
+    {n : Nat} {s t : S} (V : within s) (Run : execute old n s=(t,[])) :
+    ChargedSegment next (observe s) (observe t) [] n := by
+  induction n generalizing s with
+  | zero =>
+    have E : s=t := congrArg Prod.fst Run
+    subst t
+    exact ⟨0,le_rfl,rfl⟩
+  | succ n ih =>
+    cases D : stop s with
+    | true =>
+      have I := Idle s V D
+      have E (m : Nat) : execute old m s=(s,[]) := by
+        induction m with
+        | zero => rfl
+        | succ m ih => simp only [execute.eq_2,I,ih,List.nil_append]
+      rw [E] at Run
+      cases Run
+      exact ⟨0,Nat.zero_le _,rfl⟩
+    | false =>
+      let u := old s
+      have X := congrArg Prod.snd Run
+      change u.2++(execute old n u.1).2=[] at X
+      obtain ⟨X₀,X₁⟩ := List.append_eq_nil_iff.mp X
+      have F := congrArg Prod.fst Run
+      change (execute old n u.1).1=t at F
+      obtain ⟨m,M,E⟩ := ih (Keep s V) (Prod.ext F X₁)
+      refine ⟨m+1,by omega,?_⟩
+      rw [execute.eq_2,Step s V D]
+      change ((execute next m (observe u.1)).1,u.2++(execute next m (observe u.1)).2)=_
+      change execute next m (observe u.1)=(observe t,[]) at E
+      simp only [E,X₀,List.nil_append]
+
+/-- Every paid step of the original signed first-limb pass is a
+real standard operand step up to first arrival at the terminal site. -/
+theorem toomFixedOperandFirstSitesPhysical {k n : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    (b : ToomAmbientWires k Lane) (number : Fin n ≃ ToomFixedScheduleAddr k Lane)
+    {before out : ToomAmbientRootState k Lane} {cap : Nat}
+    (V : toomFixedOperandFlatDomain before.phase)
+    (Run : ChargedSegment (toomAmbientRootTick hk b) before out [] cap) :
+    ChargedSegment (toomFixedOperandTick H b number) (toomFixedOperandAmbient hk b number before)
+      (toomFixedOperandAmbient hk b number out) [] cap := by
+  let old := toomAmbientRootTick hk b
+  let stop := fun s : ToomAmbientRootState k Lane => decide (toomAmbientStage s.phase≠.front)
+  have Keep (s : ToomAmbientRootState k Lane) (P : toomFixedOperandFlatDomain s.phase) :
+      toomFixedOperandFlatDomain (old s).1.phase :=
+    toomFixedOperandInitialKeeps hk (toomAmbientRootRead b s) P
+  have Idle (s : ToomAmbientRootState k Lane) (_ : toomFixedOperandFlatDomain s.phase) (D : stop s=true) :
+      old s=(s,[]) := by
+    have I := (fixed_operand_origin FactorizationAlgebra.MountedToomAmbientRootEntry toomFullFrontIdle)
+      hk (toomAmbientRootRead b s) (of_decide_eq_true D)
+    change ((fixed_operand_origin FactorizationAlgebra.MountedToomAmbientRootEntry toomAmbientRootWrite)
+      b s (toomRootEntryLocalTick hk (toomAmbientRootRead b s)).1,
+      (toomRootEntryLocalTick hk (toomAmbientRootRead b s)).2)=(s,[])
+    rw [I]
+    exact congrArg (fun v => (v,([] : List Bool)))
+      ((fixed_operand_origin FactorizationAlgebra.MountedToomAmbientRootEntry toomAmbientWriteRead) b s)
+  have Step (s : ToomAmbientRootState k Lane) (P : toomFixedOperandFlatDomain s.phase) (D : stop s=false) :
+      toomFixedOperandTick H b number (toomFixedOperandAmbient hk b number s)=
+        (toomFixedOperandAmbient hk b number (old s).1,(old s).2) := by
+    have G : toomAmbientStage s.phase=.front := Classical.not_not.mp (of_decide_eq_false D)
+    have E : toomFullAmbientTick hk H b s=old s := by
+      operand_simp [toomFullAmbientTick,priv FactorizationAlgebra.MountedToomAmbientRootEntry toomAmbientContinue,
+        priv FactorizationAlgebra.MountedToomAmbientRootEntry toomFullAmbientLocalTick,toomAmbientRootRead,G,
+        toomAmbientRootTick,old]
+    rw [←E]
+    exact toomFixedOperandCommonTick_eq hk H b number s (toomFixedOperandDomainActive P)
+  obtain ⟨m,M,E⟩ := Run
+  obtain ⟨p,P,F⟩ := toomFixedOperandSegmentLift old (toomFixedOperandTick H b number)
+    (toomFixedOperandAmbient hk b number) (fun s => toomFixedOperandFlatDomain s.phase) stop Keep Idle Step V E
+  exact ⟨p,le_trans P M,F⟩
+
+private theorem toomFixedOperandEndEq {k : Nat} {p : ToomAmbientRootPhase k}
+    (Q : toomFixedOperandFlatDomain p) :
+    toomFixedOperandBilateralEnd p=decide (toomAmbientStage p=.returning) := by
+  cases p <;> try contradiction
+  case leftSites j p q =>
+    cases p <;> cases q <;> try rfl
+    rename_i m
+    by_cases D : j.val=0 ∧ m.val=toomPointCount k <;> simp [toomAmbientStage,D,toomFixedOperandBilateralEnd]
+  case bilateral h p =>
+    cases p <;> try rfl
+    case rightRestore j p q => cases p <;> rfl
+
+/-- The measured original bilateral receipt executes on standard
+tapes up to its true right-ready port, with no paid idle padding. -/
+theorem ToomAmbientBilateralReadyFor.fixedOperandPhysical {B : Type} {k n : Nat} {Lane : Type} {hk : 0<k} {H : 1<k}
+    {b : ToomAmbientWires k Lane} {before out : ToomAmbientRootState k Lane} {x y : List Bool} {w : Nat}
+    {t : FlatOperandBitState k} {hold : ToomLeftHold B k} {z : ToomRoleStack k} {marks : List Unit}
+    (P : ToomAmbientBilateralReadyFor hk H b before out x y w t hold z marks)
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (V : toomFixedOperandFlatDomain before.phase) :
+    ChargedSegment (toomFixedOperandTick H b number) (toomFixedOperandAmbient hk b number before)
+      (toomFixedOperandAmbient hk b number out) [] (toomAmbientBilateralBudget k w x.length y.length) := by
+  let old := toomAmbientRootBilateralTick hk H b
+  let stop := fun s : ToomAmbientRootState k Lane => toomFixedOperandBilateralEnd s.phase
+  have Keep (s : ToomAmbientRootState k Lane) (Q : toomFixedOperandFlatDomain s.phase) :
+      toomFixedOperandFlatDomain (old s).1.phase :=
+    toomFixedOperandBilateralKeeps hk H (toomAmbientRootRead b s) Q
+  have Idle (s : ToomAmbientRootState k Lane) (Q : toomFixedOperandFlatDomain s.phase) (D : stop s=true) :
+      old s=(s,[]) := by
+    have D' : toomFixedOperandBilateralEnd s.phase=true := D
+    have G := of_decide_eq_true ((toomFixedOperandEndEq Q).symm.trans D')
+    have I := (fixed_operand_origin FactorizationAlgebra.MountedToomAmbientRootEntry toomFullBilateralIdle)
+      hk H (toomAmbientRootRead b s) G
+    operand_simp [toomAmbientRootBilateralTick,priv FactorizationAlgebra.MountedToomAmbientRootEntry toomAmbientContinue,
+      I,priv FactorizationAlgebra.MountedToomAmbientRootEntry toomAmbientWriteRead,old]
+  have Step (s : ToomAmbientRootState k Lane) (Q : toomFixedOperandFlatDomain s.phase) (D : stop s=false) :
+      toomFixedOperandTick H b number (toomFixedOperandAmbient hk b number s)=
+        (toomFixedOperandAmbient hk b number (old s).1,(old s).2) := by
+    have D' : toomFixedOperandBilateralEnd s.phase=false := D
+    have G := of_decide_eq_false ((toomFixedOperandEndEq Q).symm.trans D')
+    have J := (fixed_operand_origin FactorizationAlgebra.MountedToomAmbientRootEntry toomFullBilateralStep)
+      hk H (toomAmbientRootRead b s) G
+    have E : toomFullAmbientTick hk H b s=old s := by
+      operand_simp [toomFullAmbientTick,toomAmbientRootBilateralTick,
+        priv FactorizationAlgebra.MountedToomAmbientRootEntry toomAmbientContinue,J,old]
+    rw [←E]
+    exact toomFixedOperandCommonTick_eq hk H b number s (toomFixedOperandDomainActive Q)
+  obtain ⟨m,M,E⟩ := P.physical
+  obtain ⟨p,Q,F⟩ := toomFixedOperandSegmentLift old (toomFixedOperandTick H b number)
+    (toomFixedOperandAmbient hk b number) (fun s => toomFixedOperandFlatDomain s.phase) stop Keep Idle Step V E
+  exact ⟨p,le_trans Q M,F⟩
+
+/-- From bilateral right-ready to the original first chooser,
+exactly the existing three paid stationary ticks. -/
+theorem toomFixedOperandChooser {k n : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    (b : ToomAmbientWires k Lane) (number : Fin n ≃ ToomFixedScheduleAddr k Lane)
+    (s : ToomAmbientRootState k Lane) (j : Fin k) (q : FlatOperandBitPhase)
+    (V : s.phase=.bilateral hk (.rightRestore j .ready q)) :
+    execute (toomFixedOperandTick H b number) 3 (toomFixedOperandAmbient hk b number s)=
+      (toomFixedOperandAmbient hk b number
+        {s with phase:=.child (.choose (flatRoutedChildCount (flatOperandFirstPoint hk)) s.layout)},[]) := by
+  rcases s with ⟨p,a,bk,z,d⟩
+  cases V
+  let r : FlatResumeRails k := ⟨fun i => bk (b.wire i),z,d⟩
+  let encode := fun p : ToomFixedOperandControl k hk => toomFixedOperandEncode b number bk p a r
+  let start : ToomFixedOperandControl k hk := .bilateral (.rightRestore j .ready q)
+  let tick := toomFixedOperandTick (hk:=hk) H b number
+  have E₀ : tick (encode start)=(encode .rightReady,[]) := toomFixedOperandTickRow H b number bk start a r
+  have E₁ : tick (encode .rightReady)=(encode .childrenChoose,[]) := toomFixedOperandTickRow H b number bk .rightReady a r
+  have E₂ : tick (encode .childrenChoose)=(encode .done,[]) := toomFixedOperandTickRow H b number bk .childrenChoose a r
+  change execute tick 3 (encode start)=(encode .done,[])
+  simp only [execute.eq_2,execute.eq_1,E₀,E₁,E₂,List.nil_append]
+
+/-- The window→signed gate was already paid by the front. Remove
+that first observation tick from the original measured site run;
+standard tape execution starts at the actual admitted site. -/
+theorem ToomAmbientFirstLimbSites.fixedOperandPhysical {k n : Nat} {Lane : Type} {hk : 0<k}
+    (H : 1<k) {b : ToomAmbientWires k Lane} {before out : ToomAmbientRootState k Lane} {x y : List Bool} {w : Nat}
+    (P : ToomAmbientFirstLimbSites hk b before out x y w)
+    (number : Fin n ≃ ToomFixedScheduleAddr k Lane) (V : before.phase=.operand .site) :
+    let entered := {before with phase:=.leftSites ⟨0,hk⟩ (.site 0) .site}
+    ChargedSegment (toomFixedOperandTick H b number) (toomFixedOperandAmbient hk b number entered)
+      (toomFixedOperandAmbient hk b number out) [] (toomAmbientFirstLimbBudget k w-1) := by
+  intro entered
+  have Gate : toomAmbientRootTick hk b before=(entered,[]) := by
+    rcases before with ⟨p,a,bk,z,d⟩
+    cases V
+    have I := (fixed_operand_origin FactorizationAlgebra.MountedToomAmbientRootEntry toomAmbientWriteRead)
+      b entered
+    change ((fixed_operand_origin FactorizationAlgebra.MountedToomAmbientRootEntry toomAmbientRootWrite)
+      b entered (toomAmbientRootRead b entered),[])=_
+    exact congrArg (fun u => (u,([] : List Bool))) I
+  obtain ⟨m,M,E⟩ := P.physical
+  cases m with
+  | zero =>
+    have C : before=out := congrArg Prod.fst E
+    rw [C,P.terminal] at V
+    contradiction
+  | succ m =>
+    have F : execute (toomAmbientRootTick hk b) m entered=(out,[]) := by
+      simpa only [execute.eq_2,Gate,List.nil_append,Prod.mk.eta] using E
+    exact toomFixedOperandFirstSitesPhysical hk H b number (by trivial) ⟨m,by omega,F⟩
+
 end PrimeFieldTapeLedger.ReducedAddTape
