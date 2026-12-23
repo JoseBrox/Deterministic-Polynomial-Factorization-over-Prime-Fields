@@ -4465,4 +4465,158 @@ theorem mountedToomFullAmbientNonleafRoot {k : Nat} {Lane : Type} (hk : 0<k) (H 
     exact (Finish.other j N).trans ((Same j N).trans ((A.other j N).trans
       ((B.other j N).trans ((Q.other j N).trans ((S.other j N).trans ((L.other j N).trans (F.other j N)))))))
 
+/-- Inspect the original root-owned product pair only at one of
+the two actual empty-frame terminal phases. This is observation of
+the existing pair, not a phase change or a copy of the word. -/
+def toomFullAmbientRootOutput {k : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (a : ToomRoleLayout k) (out : ToomAmbientRootState k Lane) : Option BaseBitPair :=
+  match out.phase with
+  | .baseDepth (.retained none) | .egress (.probe (.retained none)) => some (out.bank (b.wire (a (.inl 2))))
+  | _ => none
+
+theorem ToomFullAmbientRootFinish.outputPort
+    {B : Type} {k : Nat} {Lane : Type} {hk : 0<k} {H : 1<k}
+    {b : ToomAmbientWires k Lane} {bank : B} {a : ToomRoleLayout k} {p : ToomPhysicalPorts k}
+    {w : Nat} {xs ys : List Bool} {start out : ToomAmbientRootState k Lane}
+    (T : ToomFullAmbientRootFinish hk H b bank a p w xs ys start out) :
+    toomFullAmbientRootOutput b a out=some (out.bank (b.wire (a (.inl 2)))) := by
+  rw [toomFullAmbientRootOutput,T.phase]
+
+/-- Paid cutoff/seed, actual mixed schoolbook arithmetic and cleanup,
+and the two real empty-depth probe ticks. No frame is popped. -/
+def toomFullAmbientBaseRootBudget (k X Y : Nat) : Nat :=
+  (4*min X (toomRecursiveCutoff k)+7)+(1+(flatBaseMixedPhysicalBudget X Y+1)+2)
+
+structure ToomFullAmbientBaseRoot {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    (b : ToomAmbientWires k Lane) (x y : List Bool) (start out : ToomAmbientRootState k Lane) : Prop where
+  phase : out.phase=.baseDepth (.retained none)
+  physical : ChargedSegment (toomFullAmbientTick hk H b) start out [] (toomFullAmbientBaseRootBudget k x.length y.length)
+  layout : out.layout=start.layout
+  left : WordBitView (out.bank (b.wire (start.layout (.inl 0)))) ⟨[],x⟩
+  right : WordBitView (out.bank (b.wire (start.layout (.inl 1)))) ⟨[],y⟩
+  product : WordBitView (out.bank (b.wire (start.layout (.inl 2)))) ⟨[],flatBaseMixedProduct x y⟩
+  loans : ∀ j, WordBitView (out.bank (b.wire (start.layout (.inr j)))) ⟨[],[]⟩
+  port : toomFullAmbientRootOutput b start.layout out=some (out.bank (b.wire (start.layout (.inl 2))))
+  stackEq : out.stack=start.stack
+  stack : ContinuationBitView (toomContinuationCodec k) out.stack []
+  depth : ContinuationBitView toomDepthBitCodec out.depth []
+  other : ∀ j, (∀ i, j≠b.wire i) → out.bank j=start.bank j
+
+private theorem toomBaseRootDepthTwo {k : Nat} (hk : 0<k) (s : ToomBaseSixState k)
+    (d : Unit → ContinuationBitTape)
+    (E : execute (continuationBitTick toomDepthBitCodec (fun _ => true)) 2
+      ⟨.probe,s.depth⟩=(⟨.retained none,d⟩,[])) :
+    execute (rootBaseReturnLocalTick hk) 2 (rootDepthState s.layout s.bank s.stack ⟨.probe,s.depth⟩)=
+      (rootDepthState s.layout s.bank s.stack ⟨.retained none,d⟩,[]) := by
+  let v (t : ContinuationBitState Unit Unit) := rootDepthState s.layout s.bank s.stack t
+  have P₁ : rootBaseReturnLocalTick hk (v ⟨.probe,s.depth⟩)=
+    (v (continuationBitTick toomDepthBitCodec (fun _ => true) ⟨.probe,s.depth⟩).1,[]) := rfl
+  have P₂ (t : ContinuationBitState Unit Unit) (G : t.phase=.inspect) :
+      rootBaseReturnLocalTick hk (v t)=(v (continuationBitTick toomDepthBitCodec (fun _ => true) t).1,[]) := by
+    rcases t with ⟨phase,d⟩
+    change phase=.inspect at G
+    subst phase
+    rfl
+  have A : (continuationBitTick toomDepthBitCodec (fun _ => true) ⟨.probe,s.depth⟩).1.phase=.inspect := rfl
+  have R := congrArg (fun t : ContinuationBitState Unit Unit × List Bool => (v t.1,t.2)) E
+  change execute (rootBaseReturnLocalTick hk) 2 (v ⟨.probe,s.depth⟩)=(v ⟨.retained none,d⟩,[])
+  have T (u : ContinuationBitState Unit Unit) :
+      (continuationBitTick toomDepthBitCodec (fun _ => true) u).2=[] := rfl
+  simpa only [execute.eq_2,execute.eq_1,List.nil_append,P₁,P₂ _ A,T] using R
+
+set_option maxHeartbeats 1300000 in
+/-- Finish the real below-cutoff root on its original occupied
+operands and six selected pairs. Cleanup returns to the empty
+depth probe, which retains none and does not issue a parent pop. -/
+theorem mountedToomFullAmbientBaseRoot {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    {b : ToomAmbientWires k Lane} {start : ToomAmbientRootState k Lane} {x y : List Bool}
+    (I : ToomAmbientRootInput b start x y) (Small : x.length≤toomRecursiveCutoff k) :
+    ∃ out, ToomFullAmbientBaseRoot hk H b x y start out := by
+  obtain ⟨mid,A,_⟩ := mountedToomAmbientRootBaseIngress hk I Small
+  let seed : ToomBaseSixState k := ⟨.seed .left,mid.layout,(toomAmbientRootRead b mid).bank,mid.stack,mid.depth⟩
+  have Held (j : ToomGlobalRole k) (N : j≠flatCutoffSource start.layout) :
+      seed.bank j=start.bank (b.wire j) := A.held j N
+  have SeedLayout : seed.layout=start.layout := A.layout
+  have BlankLoan (j : Fin (toomRoleLoanCount k)) :
+      WordBitView (seed.bank (start.layout (.inr j))) ⟨[],[]⟩ := by
+    rw [Held _ (by intro E; cases start.layout.injective E)]
+    exact I.loans j
+  have Work (j : Fin 3) : WordBitView (toomBaseSixCell seed (Fin.natAdd 3 j)) ⟨[],[]⟩ := by
+    unfold toomBaseSixCell toomBaseSixRole
+    rw [Fin.addCases_right,SeedLayout]
+    exact BlankLoan _
+  have Left : WordBitView (toomBaseSixCell seed 0) ⟨[],x⟩ := by
+    change WordBitView (mid.bank (b.wire (mid.layout (.inl 0)))) ⟨[],x⟩
+    rw [A.layout]
+    exact A.left
+  have Right : WordBitView (toomBaseSixCell seed 1) ⟨[],y⟩ := by
+    change WordBitView (seed.bank (seed.layout (.inl 1))) ⟨[],y⟩
+    rw [SeedLayout,Held _ (by intro E; exact (by decide : (1:Fin 3)≠0) (Sum.inl.inj (start.layout.injective E)))]
+    exact I.right
+  have Out : WordBitView (toomBaseSixCell seed 2) ⟨[],[]⟩ := by
+    change WordBitView (seed.bank (seed.layout (.inl 2))) ⟨[],[]⟩
+    rw [SeedLayout,Held _ (by intro E; exact (by decide : (2:Fin 3)≠0) (Sum.inl.inj (start.layout.injective E)))]
+    exact I.product
+  obtain ⟨done,M⟩ := mountedToomFlatBaseSix seed x y rfl ⟨Left,Right,Out,Work 0,Work 1,Work 2⟩
+  obtain ⟨lanes,Ready⟩ := M.phase
+  have Gate : ChargedSegment (rootBaseReturnLocalTick hk) (toomAmbientRootRead b mid) (rootBaseState seed) [] 1 :=
+    ⟨1,le_rfl,by simp only [execute.eq_2,execute.eq_1,toomAmbientRootRead,A.phase,rootBaseReturnLocalTick,
+      seed,rootBaseState,List.nil_append]⟩
+  have Arithmetic := rootBaseRunLift hk M.steps (by simp only [rootBaseDone,Ready])
+  have Depth₀ : done.depth=start.depth := M.keep.depth.trans A.depth
+  obtain ⟨d,E,D⟩ := continuationBit_empty toomDepthBitCodec (fun _ => true) done.depth (Depth₀.symm ▸ I.depth)
+  have Probe : ChargedSegment (rootBaseReturnLocalTick hk)
+      (rootDepthState done.layout done.bank done.stack ⟨.probe,done.depth⟩)
+      (rootDepthState done.layout done.bank done.stack ⟨.retained none,d⟩) [] 2 :=
+    ⟨2,le_rfl,toomBaseRootDepthTwo hk done d E⟩
+  obtain ⟨n,C,Run⟩ := (Gate.join Arithmetic).join Probe
+  simp only [List.nil_append] at Run
+  obtain ⟨out,Phys,Exact,Other⟩ := toomAmbientContinueTransport (toomRootReturnControllerLocalTick hk) b
+    (show ChargedSegment (toomRootReturnControllerLocalTick hk) (toomAmbientRootRead b mid)
+      (rootDepthState done.layout done.bank done.stack ⟨.retained none,d⟩) []
+      (1+(flatBaseMixedPhysicalBudget x.length y.length+1)+2) from
+      ⟨n,C,rootReturnBaseExecute hk n _ _ Run rfl⟩)
+  have Phase : out.phase=.baseDepth (.retained none) := congrArg ToomAmbientRootState.phase Exact
+  have Wire (j : ToomGlobalRole k) : out.bank (b.wire j)=done.bank j :=
+    congrArg (fun u : ToomRootEntryLocal k => u.bank j) Exact
+  have DoneLayout : done.layout=start.layout := M.keep.layout.trans SeedLayout
+  have DoneStack : out.stack=start.stack :=
+    (congrArg ToomAmbientRootState.stack Exact).trans (M.keep.stack.trans A.stack)
+  have Left' := M.left
+  have Right' := M.right
+  have Product' := M.product
+  change WordBitView (done.bank (done.layout (.inl 0))) ⟨[],x⟩ at Left'
+  change WordBitView (done.bank (done.layout (.inl 1))) ⟨[],y⟩ at Right'
+  change WordBitView (done.bank (done.layout (.inl 2))) ⟨[],flatBaseMixedProduct x y⟩ at Product'
+  rw [DoneLayout] at Left' Right' Product'
+  have Blank (j : Fin (toomRoleLoanCount k)) : WordBitView (done.bank (start.layout (.inr j))) ⟨[],[]⟩ := by
+    by_cases J : ∃ q : Fin 3, toomRolePark q=(.inr j : ToomGlobalRole k)
+    · obtain ⟨q,Q⟩ := J
+      have K := M.clean q
+      unfold toomBaseSixCell toomBaseSixRole at K
+      rw [Fin.addCases_right,DoneLayout,Q] at K
+      exact K
+    · have N : ∀ q, start.layout (.inr j)≠toomBaseSixRole seed.layout q := by
+        intro q
+        refine Fin.addCases (m:=3) (n:=3) ?_ ?_ q
+        · intro i
+          rw [toomBaseSixRole,Fin.addCases_left,SeedLayout]
+          intro E
+          cases start.layout.injective E
+        · intro i
+          rw [toomBaseSixRole,Fin.addCases_right,SeedLayout]
+          intro E
+          exact J ⟨i,(start.layout.injective E).symm⟩
+      rw [M.keep.other _ N]
+      exact BlankLoan j
+  have Complete := toomFullAmbientReturnTo hk H
+    (by simp only [Phase,toomFullReturnFence,toomAmbientStage,ite_true]) Phys
+  refine ⟨out,Phase,?_,(congrArg ToomAmbientRootState.layout Exact).trans DoneLayout,
+    Wire _ ▸ Left',Wire _ ▸ Right',Wire _ ▸ Product',fun j => Wire _ ▸ Blank j,
+    by rw [toomFullAmbientRootOutput,Phase],DoneStack,DoneStack.symm ▸ I.stack,
+    ?_,fun j N => (Other j N).trans (A.other j N)⟩
+  · simpa only [List.nil_append,toomFullAmbientBaseRootBudget] using (toomFullAmbientFrontPhysical hk H A.physical).join Complete
+  · rw [show out.depth=d from congrArg ToomAmbientRootState.depth Exact]
+    exact D
+
 end PrimeFieldTapeLedger.ReducedAddTape

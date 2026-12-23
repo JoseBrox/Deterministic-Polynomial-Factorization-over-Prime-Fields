@@ -9362,3 +9362,10 @@ end
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.ToomFullAmbientNonleafRoot
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomFullAmbientNonleafRoot
 #print axioms ToomAmbientRootEntryFixture.actual_ambient_59_by_7_recursive_root
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomFullAmbientRootOutput
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.ToomFullAmbientRootFinish.outputPort
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.toomFullAmbientBaseRootBudget
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.ToomFullAmbientBaseRoot
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedToomFullAmbientBaseRoot
+#print axioms ToomAmbientRootEntryFixture.actual_ambient_short_base_product

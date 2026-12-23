@@ -1922,4 +1922,27 @@ theorem actual_ambient_59_by_7_recursive_root :
   exact ⟨atZero,entry,out,q,c,r,T,T.finish.phase,Value ▸ T.finish.product,T.finish.left,T.finish.right,
     T.finish.stack,T.finish.depth,fun j => T.other (.inl j) (fun _ A => by cases A)⟩
 
+set_option maxHeartbeats 1000000 in
+/-- The nonidentity 5/3-bit caller-mounted root completes the actual
+schoolbook branch, returns the literal eight occupied product bits
+of 95, and observes its empty depth without a parent pop. -/
+theorem actual_ambient_short_base_product :
+    let hk : 0<3 := by decide
+    let H : 1<3 := by decide
+    let x := canonicalBits 5 19
+    let y := canonicalBits 3 5
+    ∃ out,
+      ToomFullAmbientBaseRoot hk H wires x y (seed x y) out ∧
+      toomFullAmbientRootOutput wires a (seed x y)=none ∧
+      toomFullAmbientRootOutput wires a out=some (out.bank (wires.wire (a (.inl 2)))) ∧
+      WordBitView (out.bank (wires.wire (a (.inl 2)))) ⟨[],canonicalBits 8 95⟩ ∧
+      WordBitView (out.bank (wires.wire (a (.inl 0)))) ⟨[],x⟩ ∧
+      WordBitView (out.bank (wires.wire (a (.inl 1)))) ⟨[],y⟩ ∧
+      (∀ j, out.bank (.inl j)=(seed x y).bank (.inl j)) := by
+  intro hk H x y
+  obtain ⟨out,T⟩ := mountedToomFullAmbientBaseRoot hk H (seedInput x y) (by decide)
+  have V : flatBaseMixedProduct x y=canonicalBits 8 95 := rfl
+  exact ⟨out,T,rfl,T.port,V ▸ T.product,T.left,T.right,
+    fun j => T.other (.inl j) (fun _ A => by cases A)⟩
+
 end ToomAmbientRootEntryFixture
