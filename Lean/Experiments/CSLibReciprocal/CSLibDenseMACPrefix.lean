@@ -5602,4 +5602,95 @@ theorem mountedDenseMACDoubleWidth {N : Nat}
       rfl
     exact G.trans ((congrArg (fun rs => macPackedTape ⟨[],rs⟩ v) Z).trans (macLeadWord _ _))
 
+private abbrev macSeedAddress {n : Nat} {Lane Frame : Type}
+    (number : Fin n ≃ (Lane × Bool) ⊕ Frame) (l : Lane) (b : Bool) : Fin (14+n) :=
+  (mac_origin CSLibReciprocalSeedTransfer PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.prepResidentAddress)
+    number l b
+private abbrev macSeedAuxAddress :=
+  mac_origin CSLibReciprocalSeedTransfer PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.prepDividerAddress
+private abbrev macSeedNumber :=
+  mac_origin CSLibReciprocalSeedTransfer PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedNumber
+
+private def macDoubleDone : DenseMACDoubleWidthPhase → Bool
+  | .ready => true
+  | _ => false
+
+def denseMACDoubleSeed {n : Nat} {Lane Frame Q : Type} [DecidableEq Lane]
+    (number : Fin n ≃ (Lane × Bool) ⊕ Frame)
+    (double : ResidentTapeLanes 4 (14+n)) (dest ruler div : Lane) (N : dest≠ruler)
+    (M : FixedBitMultitape Q n) (enter : Q) :=
+  macPaidThen (residentTapeMachine double denseMACDoubleWidth)
+    (residentFreshSeedCore number dest ruler div N M enter) macDoubleDone (.inl 0)
+
+set_option maxRecDepth 10000 in
+/-- Derive the actual double-width ruler and use it to run the existing
+physical seed division, on the same board. In particular neither a
+ruler nor a seed is supplied on input. The output is the real quotient
+word and the original resident computation is entered, not yet run. -/
+theorem mountedDenseMACDoubleSeed {n : Nat} {Lane Frame Q : Type} [DecidableEq Lane]
+    (number : Fin n ≃ (Lane × Bool) ⊕ Frame)
+    (double : ResidentTapeLanes 4 (14+n)) (dest ruler div : Lane) (N : dest≠ruler)
+    (M : FixedBitMultitape Q n) (enter : Q)
+    (modulus : List Bool) (bank : Fin (14+n) → Tape Bool)
+    (Prime : 1<represented id modulus)
+    (DivAddr : ∀ b, double.address (macComparePort false b)=macSeedAddress number div b)
+    (RulerAddr : ∀ b, double.address (macComparePort true b)=macSeedAddress number ruler b)
+    (D : ∀ b, bank (macSeedAddress number div b)=seedPlace ⟨[],modulus⟩ b)
+    (NoRuler : ∀ b, bank (macSeedAddress number ruler b)=seedPlace ⟨[],[]⟩ b)
+    (NoSeed : ∀ b, bank (macSeedAddress number dest b)=Tape.mk₂ [] [])
+    (NoAux : ∀ a, bank (macSeedAuxAddress n a)=Tape.mk₂ [] [])
+    (ParkSeed : ∀ b, double.select (macSeedAddress number dest b)=none)
+    (ParkAux : ∀ a, double.select (macSeedAuxAddress n a)=none) :
+    let w := modulus.length
+    let p := represented id modulus
+    let seed := canonicalBits (2*w) (2^(2*w)/p)
+    let mid := (residentTapeMachine double denseMACDoubleWidth).run (4*w+2) (.copy,bank)
+    let W := denseMACDoubleSeed number double dest ruler div N M enter
+    ∃ (j : ℕ) (out : Fin (14+n) → Tape Bool),
+      j≤4*w+2+1+residentFreshSeedRows (2*w) w ∧
+      W.run j (.inl .copy,bank)=(.inr (.inr (.inr (.inr enter))),out) ∧
+      (∀ b, out (macSeedAddress number dest b)=seedPlace ⟨[],seed⟩ b) ∧
+      (∀ i : Fin n, out ((macSeedNumber n).symm (.inr i))=residentSeedImage number dest mid.2 seed i) ∧
+      ReciprocalCertificate p (2*w) (represented id seed) := by
+  let w := modulus.length
+  let iv := 4*w+2
+  let r := List.replicate (2*w) false
+  let L := residentTapeMachine double denseMACDoubleWidth
+  let P := residentFreshSeedCore number dest ruler div N M enter
+  let W := denseMACDoubleSeed number double dest ruler div N M enter
+  let z := L.run iv (.copy,bank)
+  have On (b : Bool) : bank (double.address (macComparePort false b))=seedPlace ⟨[],modulus⟩ b :=
+    (congrArg bank (DivAddr b)).trans (D b)
+  have Blank (b : Bool) : bank (double.address (macComparePort true b))=seedPlace ⟨[],[]⟩ b :=
+    (congrArg bank (RulerAddr b)).trans (NoRuler b)
+  obtain ⟨tag,hStop,hDiv,hRuler,hKeep⟩ := mountedDenseMACDoubleWidth double bank modulus On Blank
+  have E : macDoubleDone z.1=true := by
+    change z.1=.ready at tag
+    rw [tag]
+    rfl
+  obtain ⟨j,J,R⟩ := macPaidThen_first L P macDoubleDone (.inl 0) (.copy,bank) z iv rfl hStop E
+  have Src (b : Bool) : z.2 (macSeedAddress number div b)=seedPlace ⟨[],modulus⟩ b := by
+    rw [←DivAddr b]
+    exact (hDiv b).trans (On b)
+  have Rul (b : Bool) : z.2 (macSeedAddress number ruler b)=seedPlace ⟨[],r⟩ b := by
+    rw [←RulerAddr b]
+    exact hRuler b
+  have Seed (b : Bool) : z.2 (macSeedAddress number dest b)=Tape.mk₂ [] [] :=
+    (hKeep _ (ParkSeed b)).trans (NoSeed b)
+  have Aux (a : QuotientAddr) : z.2 (macSeedAuxAddress n a)=Tape.mk₂ [] [] :=
+    (hKeep _ (ParkAux a)).trans (NoAux a)
+  obtain ⟨i,I,out,S,hSeed,hImage,hCert⟩ := mountedReciprocalSeedDenseEntry number dest ruler div N M enter
+    r modulus z.2 Prime Rul Src Seed Aux
+  have rl : r.length=2*w := List.length_replicate
+  simp only [rl] at I hSeed hImage hCert
+  have Bound : j+i≤4*w+2+1+residentFreshSeedRows (2*w) w := by
+    change i≤residentFreshSeedRows (2*w) w at I
+    change j≤4*w+2+1 at J
+    omega
+  refine ⟨j+i,out,Bound,?_,hSeed,hImage,hCert⟩
+  have H := macPaidThen_last L P macDoubleDone (.inl 0) i (.inl 0,z.2)
+  rw [S] at H
+  exact (FixedBitMultitape.run_add W j i (.inl .copy,bank)).trans
+    ((congrArg (W.run i) R).trans H)
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter

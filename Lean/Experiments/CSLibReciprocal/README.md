@@ -720,6 +720,15 @@ first cells; unrelated tapes are not touched. This does not yet begin
 or verify the subsequent reciprocal calculation.
 
 
+The double-width ruler now feeds the existing physical reciprocal seed
+division directly. The actual modulus and newly written ruler stay on
+the resident tape bank. With the designated scratch pairs blank, the
+controller writes the seed for the doubled radix, proves the reciprocal
+certificate, and transfers control to the supplied resident computation.
+Neither the ruler nor the seed is an input field to this joined path.
+It has not executed the supplied multiplication or cancellation.
+
+
 ## Independent check
 
 Use an isolated checkout of
