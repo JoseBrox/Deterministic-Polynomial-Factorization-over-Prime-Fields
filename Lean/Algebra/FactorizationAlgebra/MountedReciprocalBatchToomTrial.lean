@@ -2093,7 +2093,7 @@ private def toomAmbientPopHeadTick {k : Nat} {Lane : Type} (b : ToomAmbientWires
     ToomAmbientRootState k Lane × List Bool :=
   (toomAmbientFrameHeadInstall b s (toomAmbientFrameHeadPlan s.layout (flatResumeRead (toomAmbientFrameHeadRails b s)) p),[])
 
-private def toomAmbientRestoredTagHeadTick {k : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+def toomAmbientChildScheduleHeadTick {k : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
     (s : ToomAmbientRootState k Lane) (p : FlatResumeControl k) : ToomAmbientRootState k Lane × List Bool :=
   let g := flatResumePlan (flatResumeRead (toomAmbientFrameHeadRails b s)) p
   (toomAmbientFrameHeadInstall b s ⟨.child g.next,frameResumeLayout g.next,g⟩,[])
@@ -2191,7 +2191,7 @@ theorem toomAmbientRestoredTagHeadTick_eq {k : Nat} {Lane : Type} (hk : 0<k) (H 
     (b : ToomAmbientWires k Lane) (a : ToomRoleLayout k) (bank : Lane → BaseBitPair)
     (z : ToomContinuationLane k → ContinuationBitTape) (d : Unit → ContinuationBitTape)
     (p : FlatResumeControl k) (V : (∃ f, p=.readTag f) ∨ (∃ i l, p=.attach i l)) :
-    toomAmbientRestoredTagHeadTick b ⟨.child p,a,bank,z,d⟩ p=
+    toomAmbientChildScheduleHeadTick b ⟨.child p,a,bank,z,d⟩ p=
       toomFullAmbientTick hk H b ⟨.child p,a,bank,z,d⟩ := by
   rcases V with (⟨f,rfl⟩|⟨i,l,rfl⟩)
   · cases f with
@@ -3017,9 +3017,99 @@ private def bilateralWindowDone : FlatOperandBitPhase → Bool
   | .site => true
   | _ => false
 
-/-- Only the movement kernels are substituted: the old terminal
-site/limb fences, scratch erase and operand restore still dispatch
-exactly once at their original clock. -/
+/-- The original limb cleanup keeps an erase-left probe as a distinct
+paid transition. It shares the two occupied-bit wipe actions used by
+the nonleaf backend, without absorbing the following retag. -/
+private def toomOperandEraseHeadPlan (occ : Bool) :
+    FlatLimbErasePhase → FlatLimbErasePhase × ReciprocalHighHeadAction
+  | .gather => if occ then (.gather,(correctionWipeHeadPlan occ .gather).2) else (.eraseLeft,.stay)
+  | .eraseLeft => (.probe,(correctionWipeHeadPlan occ .rewindStart).2)
+  | .probe => (if occ then .eraseLeft else .cleared,wipeProbeHeadAction occ false)
+  | .cleared => (.limb,.stay)
+  | .limb => (.limb,.stay)
+
+private def toomOperandPairHeadApply {k : Nat} (j : ToomGlobalRole k) (m : ReciprocalHighHeadAction)
+    (bank : ToomGlobalRole k → BaseBitPair) : ToomGlobalRole k → BaseBitPair :=
+  match m with
+  | .stay => bank
+  | _ => fun i => if i=j then reciprocalHighHeadApply m (bank j) else bank i
+
+def toomOperandEraseHeadTick {k : Nat} (s : FlatLimbEraseBitState k) : FlatLimbEraseBitState k × List Bool :=
+  let j := flatOperandRole s.layout 2
+  let g := toomOperandEraseHeadPlan (s.bank j false).current s.phase
+  ({s with phase:=g.1,bank:=toomOperandPairHeadApply j g.2 s.bank},[])
+
+theorem toomOperandEraseHeadTick_eq {k : Nat} (s : FlatLimbEraseBitState k) :
+    toomOperandEraseHeadTick s=flatLimbEraseBitTick s := by
+  rcases s with ⟨p,a,b,z,d⟩
+  unfold flatLimbEraseBitTick
+  leaf_unfold FactorizationAlgebra.MountedToomFlatNextLimbBits eraseScratch
+  leaf_unfold FactorizationAlgebra.MountedToomFlatNextLimbBits eraseScratchRole
+  leaf_unfold FactorizationAlgebra.MountedToomFlatNextLimbBits eraseUpdate
+  cases p <;> cases O : (b (flatOperandRole a 2) false).current <;>
+    simp only [toomOperandEraseHeadTick,toomOperandEraseHeadPlan,correctionWipeHeadPlan,
+      wipeProbeHeadAction,toomOperandPairHeadApply,O,ite_true,ite_false,Bool.false_eq_true] <;> rfl
+
+/-- Left and right source restoration share the same two physical
+probe rows; an occupied false digit is retained, and only blank
+backs out into the ready gate. -/
+private def toomOperandRestoreAction (probe occ : Bool) : ReciprocalHighHeadAction :=
+  if probe then (if occ then .stay else .keep .right)
+  else (correctionWipeHeadPlan occ .rewindStart).2
+
+def toomOperandLeftExitHeadTick {k : Nat} (j : Fin k) (s : FlatLeftExitBits k) : FlatLeftExitBits k × List Bool :=
+  let b := s.board
+  let x := flatOperandRole b.layout 0
+  let occ := (b.bank x false).current
+  let move := fun m => {b with bank:=toomOperandPairHeadApply x m b.bank}
+  match s.phase with
+  | .erase .limb => flatLeftExitTick j s
+  | .erase p =>
+    let t := (toomOperandEraseHeadTick ⟨p,b.layout,b.bank,b.stack,b.depth⟩).1
+    (⟨.erase t.phase,⟨b.phase,t.layout,t.bank,t.stack,t.depth⟩⟩,[])
+  | .restore => (⟨.probe,move (toomOperandRestoreAction false occ)⟩,[])
+  | .probe => (⟨if occ then .restore else .leftReady,move (toomOperandRestoreAction true occ)⟩,[])
+  | _ => flatLeftExitTick j s
+
+theorem toomOperandLeftExitHeadTick_eq {k : Nat} (j : Fin k) (s : FlatLeftExitBits k) :
+    toomOperandLeftExitHeadTick j s=flatLeftExitTick j s := by
+  rcases s with ⟨p,⟨q,a,b,z,d⟩⟩
+  cases p <;> try rfl
+  case erase p =>
+    cases p <;> simp only [toomOperandLeftExitHeadTick,toomOperandEraseHeadTick_eq] <;> rfl
+  case probe =>
+    unfold toomOperandLeftExitHeadTick flatLeftExitTick
+    leaf_unfold FactorizationAlgebra.MountedToomFlatLeftExitBits leftRestoreWrite
+    cases O : (b (flatOperandRole a 0) false).current <;>
+      simp only [toomOperandRestoreAction,toomOperandPairHeadApply,O,Bool.false_eq_true,
+        ite_true,ite_false]; rfl
+
+def toomOperandRightExitHeadTick {k : Nat} (j : Fin k) (s : FlatRightRestoreBits k) :
+    FlatRightRestoreBits k × List Bool :=
+  let b := s.board
+  let x := flatRightOperandRole b.layout 0
+  let occ := (b.bank x false).current
+  let move := fun m => {b with bank:=toomOperandPairHeadApply x m b.bank}
+  match s.phase with
+  | .restore => (⟨.probe,move (toomOperandRestoreAction false occ)⟩,[])
+  | .probe => (⟨if occ then .restore else .ready,move (toomOperandRestoreAction true occ)⟩,[])
+  | _ => flatRightRestoreTick j s
+
+theorem toomOperandRightExitHeadTick_eq {k : Nat} (j : Fin k) (s : FlatRightRestoreBits k) :
+    toomOperandRightExitHeadTick j s=flatRightRestoreTick j s := by
+  rcases s with ⟨p,⟨q,a,b,z,d⟩⟩
+  cases p <;> try rfl
+  case probe =>
+    unfold toomOperandRightExitHeadTick flatRightRestoreTick
+    leaf_unfold FactorizationAlgebra.MountedToomFlatRightSecondBits rsRestoreWrite
+    cases O : (b (flatRightOperandRole a 0) false).current <;>
+      simp only [toomOperandRestoreAction,toomOperandPairHeadApply,O,Bool.false_eq_true,
+        ite_true,ite_false]; rfl
+
+private def operandEraseDone : FlatLimbErasePhase → Bool
+  | .limb => true
+  | _ => false
+
 private def toomBilateralHeadKernel {k : Nat} {hk : 0<k} (H : 1<k) :
     FlatNodeOperandsBits k hk → FlatNodeOperandsBits k hk × List Bool
   | c@(.left (.run (.sites j t))) =>
@@ -3040,6 +3130,21 @@ private def toomBilateralHeadKernel {k : Nat} {hk : 0<k} (H : 1<k) :
   | c@(.copy t) =>
     if bilateralWindowDone t.phase then flatNodeOperandsTick H c
     else let v := toomRightWindowHeadTick t; (.copy v.1,v.2)
+  | .left (.finish j t) =>
+    match t.phase with
+    | .rightCopy => flatNodeOperandsTick H (.left (.finish j t))
+    | _ => let v := toomOperandLeftExitHeadTick j t; (.left (.finish j v.1),v.2)
+  | c@(.left (.run (.erase j t))) =>
+    if operandEraseDone t.phase then flatNodeOperandsTick H c
+    else let v := toomOperandEraseHeadTick t; (.left (.run (.erase j v.1)),v.2)
+  | c@(.right (.run (.erase j t))) =>
+    if operandEraseDone t.phase then flatNodeOperandsTick H c
+    else let v := toomOperandEraseHeadTick t; (.right (.run (.erase j v.1)),v.2)
+  | c@(.right (.lastErase j p t)) =>
+    if operandEraseDone t.phase then flatNodeOperandsTick H c
+    else let v := toomOperandEraseHeadTick t; (.right (.lastErase j p v.1),v.2)
+  | .right (.restore j t) =>
+    let v := toomOperandRightExitHeadTick j t; (.right (.restore j v.1),v.2)
   | c => flatNodeOperandsTick H c
 
 set_option maxHeartbeats 1300000 in
@@ -3050,9 +3155,15 @@ theorem toomBilateralHeadKernel_eq {k : Nat} {hk : 0<k} (H : 1<k) (c : FlatNodeO
   cases c with
   | left v =>
     cases v with
-    | finish _ _ => rfl
+    | finish j t =>
+      rcases t with ⟨p,b⟩
+      cases p <;> simp only [toomBilateralHeadKernel,toomOperandLeftExitHeadTick_eq] <;> rfl
     | run v =>
       cases v <;> try rfl
+      case erase j t =>
+        rcases t with ⟨p,a,b,z,d⟩
+        cases p <;> simp only [toomBilateralHeadKernel,operandEraseDone,toomOperandEraseHeadTick_eq,
+          Bool.false_eq_true,ite_true,ite_false] <;> rfl
       case sites j t =>
         by_cases D : flatNodeLeftDone (.sites j t)=true
         · simp only [toomBilateralHeadKernel,D,ite_true]
@@ -3066,8 +3177,17 @@ theorem toomBilateralHeadKernel_eq {k : Nat} {hk : 0<k} (H : 1<k) (c : FlatNodeO
           toomOperandWindowHeadTick_eq]; try rfl
   | right v =>
     cases v <;> try rfl
+    case lastErase j p t =>
+      rcases t with ⟨q,a,b,z,d⟩
+      cases q <;> simp only [toomBilateralHeadKernel,operandEraseDone,toomOperandEraseHeadTick_eq,
+        Bool.false_eq_true,ite_true,ite_false] <;> rfl
+    case restore j t => simp only [toomBilateralHeadKernel,toomOperandRightExitHeadTick_eq]; rfl
     case run v =>
       cases v <;> try rfl
+      case erase j t =>
+        rcases t with ⟨p,a,b,z,d⟩
+        cases p <;> simp only [toomBilateralHeadKernel,operandEraseDone,toomOperandEraseHeadTick_eq,
+          Bool.false_eq_true,ite_true,ite_false] <;> rfl
       case sites j t =>
         by_cases D : flatNodeRightDone (.sites j t)=true <;>
           simp only [toomBilateralHeadKernel,D,ite_true,ite_false,toomRightSitesHeadTick_eq,
@@ -3135,6 +3255,79 @@ theorem toomPostWindowHeadTick_eq {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
 
   all_goals simp only [toomPostWindowHeadTick,toomFrontHeadTick_eq]
 
+/-- The scheduled admission, tagged save and occupied-width scan are
+part of the genuine first- and later-child path. Issued cutoff and
+terminal interpolation are not scheduler steps. -/
+def toomAmbientChildScheduleActive {k : Nat} : FlatResumeControl k → Bool
+  | .choose _ _ | .gates _ _ _ | .saving _ _ _ => true
+  | .cutoff _ (.issued _) | .readback _ .interpolate => false
+  | .cutoff _ _ | .readback _ _ => true
+  | _ => false
+
+private theorem toomAmbientChildSplitInstall {k : Nat} (r : FlatResumeRails k)
+    (p : FlatResumeControl k) :
+    (front_origin FactorizationAlgebra.MountedToomAmbientRootEntry toomRootChildSplit) (flatResumeInstall r p)=
+      ⟨.child p,frameResumeLayout p,r.ordinary,r.frame,r.depth⟩ := by
+  cases p <;> rfl
+
+theorem toomAmbientChildScheduleHeadTick_eq {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    (b : ToomAmbientWires k Lane) (a : ToomRoleLayout k) (bank : Lane → BaseBitPair)
+    (z : ToomContinuationLane k → ContinuationBitTape) (d : Unit → ContinuationBitTape)
+    (p : FlatResumeControl k) (On : toomAmbientChildScheduleActive p=true) :
+    toomAmbientChildScheduleHeadTick b ⟨.child p,a,bank,z,d⟩ p=
+      toomFullAmbientTick hk H b ⟨.child p,a,bank,z,d⟩ := by
+  let s : ToomRootEntryLocal k := ⟨.child p,a,(fun i => bank (b.wire i)),z,d⟩
+  let r : FlatResumeRails k := ⟨s.bank,z,d⟩
+  let g := flatResumePlan (flatResumeRead r) p
+  have E : (front_origin FactorizationAlgebra.MountedToomAmbientRootEntry toomFullAmbientLocalTick) hk H s =
+      (front_origin FactorizationAlgebra.MountedToomAmbientRootEntry toomRootChildLocalTick) hk s := by
+    cases p <;> try rfl
+    case cutoff a p => cases p <;> first | rfl | contradiction
+    case readback a p => cases p <;> first | rfl | contradiction
+  have G : flatResumePortTick (flatResumeInstall r p)=(flatResumeInstall (flatResumeApply r g) g.next,[]) := by
+    simp only [flatResumePortTick,flatResumeViewInstall,g]
+  unfold toomFullAmbientTick
+  leaf_unfold FactorizationAlgebra.MountedToomAmbientRootEntry toomAmbientContinue
+  change _=((front_origin FactorizationAlgebra.MountedToomAmbientRootEntry toomAmbientRootWrite)
+      b ⟨.child p,a,bank,z,d⟩ ((front_origin FactorizationAlgebra.MountedToomAmbientRootEntry toomFullAmbientLocalTick) hk H s).1,
+    ((front_origin FactorizationAlgebra.MountedToomAmbientRootEntry toomFullAmbientLocalTick) hk H s).2)
+  rw [E]
+  change _=((front_origin FactorizationAlgebra.MountedToomAmbientRootEntry toomAmbientRootWrite)
+      b ⟨.child p,a,bank,z,d⟩
+      ((front_origin FactorizationAlgebra.MountedToomAmbientRootEntry toomRootChildSplit)
+        (flatResumePortTick (flatResumeInstall r p)).1),
+    (flatResumePortTick (flatResumeInstall r p)).2)
+  rw [G,toomAmbientChildSplitInstall]
+  rfl
+
+/-- Exact instruction effect on the enclosing ordinary pairs and on
+every physical frame/depth bit. The outside lane is unchanged; the
+selected and carrier lanes execute the same single dictionary row.
+No cursor or stack history participates in the instruction selector. -/
+theorem toomAmbientChildScheduleHeadActions {k : Nat} {Lane : Type} (b : ToomAmbientWires k Lane)
+    (s : ToomAmbientRootState k Lane) (p : FlatResumeControl k) :
+    let r := toomAmbientFrameHeadRails b s
+    let g := flatResumePlan (flatResumeRead r) p
+    let t := (toomAmbientChildScheduleHeadTick b s p).1
+    t.phase=.child g.next ∧ t.layout=frameResumeLayout g.next ∧
+      (∀ j v, t.bank (b.wire j) v=flatResumeApplyLane r g (.inl (j,v))) ∧
+      (∀ j, b.role j=none → t.bank j=s.bank j) ∧
+      (∀ j, t.stack j=flatResumeApplyLane r g (.inr (.inl j))) ∧
+      (∀ j, t.depth j=flatResumeApplyLane r g (.inr (.inr j))) := by
+  intro r g t
+  refine ⟨rfl,rfl,?_,?_,fun _ => rfl,fun _ => rfl⟩
+  · intro j v
+    change (match b.role (b.wire j) with
+      | some i => (flatResumeApply r g).ordinary i
+      | none => s.bank (b.wire j)) v=_
+    rw [b.selected j]
+    rfl
+  · intro j N
+    change (match b.role j with
+      | some i => (flatResumeApply r g).ordinary i
+      | none => s.bank j)=_
+    rw [N]
+
 /-- At the actual base-run phase the mounted common multiplier
 selects the same six literal roles, at the same clock, including
 when a nonleaf has saved its live parent frame. The existing
@@ -3149,11 +3342,14 @@ def toomFullAmbientLeafHeadTick {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
     (toomLeafHeadWrite b s v.1,v.2)
   | .baseDepth p => toomBaseReturnHeadTick s p
   | .basePop p => toomAmbientPopHeadTick b s p
-  | .child (.readTag p) => toomAmbientRestoredTagHeadTick b s (.readTag p)
-  | .child (.attach i a) => toomAmbientRestoredTagHeadTick b s (.attach i a)
+  | .child (.readTag p) => toomAmbientChildScheduleHeadTick b s (.readTag p)
+  | .child (.attach i a) => toomAmbientChildScheduleHeadTick b s (.attach i a)
   | .egress (.probe p) => toomNonleafDepthHeadTick s p
   | .egress p => toomArithmeticHeadTick hk H b s p
   | .child (.readback _ .interpolate) => toomArithmeticHeadTick hk H b s (.entered .interpolate)
+  | .child p =>
+    if toomAmbientChildScheduleActive p then toomAmbientChildScheduleHeadTick b s p
+    else toomPostWindowHeadTick hk H b s
   | _ => toomPostWindowHeadTick hk H b s
 
 theorem toomFullAmbientLeafHeadTick_eq {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
@@ -3177,8 +3373,15 @@ theorem toomFullAmbientLeafHeadTick_eq {k : Nat} {Lane : Type} (hk : 0<k) (H : 1
   case child p =>
     cases p <;> try rfl
     case readTag p => exact toomAmbientRestoredTagHeadTick_eq hk H b a bank z d _ (Or.inl ⟨p,rfl⟩)
-    case readback a p => cases p <;> rfl
-    simp only [toomFullAmbientLeafHeadTick,toomPostWindowHeadTick_eq]
+    case cutoff a p =>
+      cases p with
+      | issued v =>
+        simp only [toomFullAmbientLeafHeadTick,toomAmbientChildScheduleActive,Bool.false_eq_true,ite_false,
+          toomPostWindowHeadTick_eq]
+      | _ => exact toomAmbientChildScheduleHeadTick_eq hk H b _ bank z d _ rfl
+    case readback a p =>
+      cases p <;> rfl
+    all_goals exact toomAmbientChildScheduleHeadTick_eq hk H b _ bank z d _ rfl
   case baseRun p =>
     cases p <;> try (simp only [toomFullAmbientLeafHeadTick,toomBaseLeafHeadTick_eq];rfl)
     case wipe p lanes =>
@@ -3187,6 +3390,40 @@ theorem toomFullAmbientLeafHeadTick_eq {k : Nat} {Lane : Type} (hk : 0<k) (H : 1
       | wipe => simp only [toomFullAmbientLeafHeadTick,toomBaseLeafHeadTick_eq]; rfl
 
   all_goals simp only [toomFullAmbientLeafHeadTick,toomPostWindowHeadTick_eq]
+
+/-- The genuine right-ready exit enters the common child chooser
+after exactly three original stationary ticks. This transfers all
+original bank, stack and depth cursors, without inspecting them. -/
+theorem toomBilateralHeadStationaryEntry {k : Nat} {Lane : Type} (hk : 0<k) (H : 1<k)
+    (b : ToomAmbientWires k Lane) (s : ToomAmbientRootState k Lane) (j : Fin k) (q : FlatOperandBitPhase)
+    (V : s.phase=.bilateral hk (.rightRestore j .ready q)) :
+    execute (toomFullAmbientLeafHeadTick hk H b) 3 s=
+      ({s with phase:=.child (.choose (flatRoutedChildCount (flatOperandFirstPoint hk)) s.layout)},[]) := by
+  rcases s with ⟨phase,a,bank,z,d⟩
+  cases V
+  rw [funext (toomFullAmbientLeafHeadTick_eq hk H b)]
+  let v : ToomAmbientRootPhase k := .child (.choose (flatRoutedChildCount (flatOperandFirstPoint hk)) a)
+  have Keep (p q : ToomAmbientRootPhase k)
+      (E : (front_origin FactorizationAlgebra.MountedToomAmbientRootEntry toomFullAmbientLocalTick) hk H
+        ⟨p,a,(fun i => bank (b.wire i)),z,d⟩=(⟨q,a,(fun i => bank (b.wire i)),z,d⟩,[])) :
+      toomFullAmbientTick hk H b ⟨p,a,bank,z,d⟩=(⟨q,a,bank,z,d⟩,[]) := by
+    unfold toomFullAmbientTick
+    leaf_unfold FactorizationAlgebra.MountedToomAmbientRootEntry toomAmbientContinue
+    change ((front_origin FactorizationAlgebra.MountedToomAmbientRootEntry toomAmbientRootWrite)
+      b ⟨p,a,bank,z,d⟩ ((front_origin FactorizationAlgebra.MountedToomAmbientRootEntry toomFullAmbientLocalTick)
+        hk H ⟨p,a,fun i => bank (b.wire i),z,d⟩).1,
+      ((front_origin FactorizationAlgebra.MountedToomAmbientRootEntry toomFullAmbientLocalTick)
+        hk H ⟨p,a,fun i => bank (b.wire i),z,d⟩).2)=_
+    rw [E]
+    change ((⟨q,a,(fun j => match b.role j with
+      | some i => bank (b.wire i)
+      | none => bank j),z,d⟩ : ToomAmbientRootState k Lane),[]) = _
+    rw [toomBaseAmbientBankReadWrite]
+  have A := Keep (.bilateral hk (.rightRestore j .ready q)) (.childGate .rightReady) rfl
+  have B := Keep (.childGate .rightReady) (.childGate .childrenChoose) rfl
+  have C := Keep (.childGate .childrenChoose) v rfl
+  simp only [execute.eq_2,execute.eq_1,A,B,C,List.nil_append]
+  rfl
 
 /-- The measured original front receipt transfers to the common
 head controller without padding the first arrival. -/

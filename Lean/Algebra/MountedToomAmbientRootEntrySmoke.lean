@@ -2075,4 +2075,84 @@ theorem actual_ambient_59_by_7_bilateral_heads :
       start out [] 4819 := toomBilateralHeadPhysical P
   exact ⟨start,out,t,P,by simpa only [List.nil_append] using Front.join Both,X,Y,L,R,Prod,Z,D,Other⟩
 
+set_option maxHeartbeats 2000000 in
+/-- Finish the original nonidentity arity-three operand bank, take
+the three paid stationary right-ready gates, save the literal
+parent frame, then issue the real 38-bit child (3 times 18).
+No issued-child arithmetic is performed. -/
+theorem actual_ambient_59_by_7_exit_to_child_heads :
+    let hk : 0<3 := by decide
+    let H : 1<3 := by decide
+    let i := flatOperandFirstPoint hk
+    ∃ ready chooser issued, ∃ c : FlatRoutedChildTrace 3,
+      execute (toomFullAmbientLeafHeadTick hk H wires) 3 ready=(chooser,[]) ∧
+      chooser.bank=ready.bank ∧ chooser.stack=ready.stack ∧ chooser.depth=ready.depth ∧
+      ChargedSegment (toomFullAmbientLeafHeadTick hk H wires) (seed x y) ready [] (3237+4819) ∧
+      ChargedSegment (toomFullAmbientLeafHeadTick hk H wires) ready issued []
+        (3+(flatRoutedChildPhysicalBudget ready.layout i (toomAmbientChildPorts ready.layout x y 20)+3)) ∧
+      ToomAmbientIssuedPort wires issued c.out ∧ c.out.phase=.issued false ∧
+      WordBitView (c.out.bank (c.out.layout (.inl 0))) ⟨[],canonicalBits 38 3⟩ ∧
+      WordBitView (c.out.bank (c.out.layout (.inl 1))) ⟨[],canonicalBits 38 18⟩ ∧
+      WordBitView (c.out.bank (c.out.layout (.inl 2))) ⟨[],[]⟩ ∧
+      ContinuationBitView (toomContinuationCodec 3) c.out.stack
+        (toomRoleImage a i (toomAmbientChildPorts a x y 20) []) ∧
+      ContinuationBitView toomDepthBitCodec c.out.depth [()] ∧
+      (∀ j, issued.bank (.inl j)=(seed x y).bank (.inl j)) := by
+  intro hk H i
+  obtain ⟨before,layer,site,start,F,L,S,Q,FrontRun,_,_,_,_,_,_,_,_,_,_,Caller⟩ :=
+    actual_ambient_59_by_7_first_limb_sites
+  obtain ⟨ready,t,B⟩ := mountedToomAmbientRootBilateral hk H L S Q
+  obtain ⟨_,_,C⟩ := mountedToomAmbientRootFirstChild hk (seedInput x y) F L S Q B
+  let parent : ToomBaseSixParentBoard 3 := ⟨ready.layout,(toomAmbientRootRead wires ready).bank,ready.stack,ready.depth⟩
+  let chooser := {ready with phase:=.child (.choose (flatRoutedChildCount i) ready.layout)}
+  have Z : ToomAmbientBaseChooser wires chooser (flatRoutedChildCount i) parent := ⟨rfl,rfl⟩
+  have Gate : execute (toomFullAmbientLeafHeadTick hk H wires) 3 ready=(chooser,[]) :=
+    toomBilateralHeadStationaryEntry hk H wires ready _ _ B.terminal
+  have Front := toomFrontHeadPhysical hk H FrontRun
+  have Both : ChargedSegment (toomFullAmbientLeafHeadTick hk H wires) start ready [] 4819 :=
+    toomBilateralHeadPhysical B
+  have Input : ChargedSegment (toomFullAmbientLeafHeadTick hk H wires) (seed x y) ready [] (3237+4819) := by
+    simpa only [List.nil_append] using Front.join Both
+  let ports := toomAmbientChildPorts ready.layout x y 20
+  have Own : FlatBasePrefixOwned ready.layout ports [] [] parent := C.owned
+  obtain ⟨issued,c,Call,Port,Run,Keep⟩ := mountedToomFullAmbientRoutedIssue hk H (bank:=()) (i:=i) (p:=ports) Z Own
+  rw [← funext (toomFullAmbientLeafHeadTick_eq hk H wires)] at Run
+  have Combined : ChargedSegment (toomFullAmbientLeafHeadTick hk H wires) ready issued []
+      (3+(flatRoutedChildPhysicalBudget ready.layout i ports+3)) := by
+    simpa only [List.nil_append] using (show ChargedSegment _ ready chooser [] 3 from ⟨3,le_rfl,Gate⟩).join Run
+  have ReadyLay : ready.layout=a :=
+    (congrArg FlatOperandBitState.layout B.board).trans
+      (B.loop.layout.trans (Q.layout.trans (S.layout.trans (L.layout.trans F.layout))))
+  let ruler := List.replicate 20 false
+  let extent : WordHead := ⟨[],List.replicate (x.length+y.length) false⟩
+  let h : ToomCutoffHold Unit 3 := ⟨((),toomRoleBlankLoans 3),⟨[],y⟩,⟨[],[]⟩,ready.layout,[]⟩
+  have Sel := flatNodeReadySelected hk h ruler x y extent ready.layout
+  let child := toomChildRoleLayout ready.layout i
+  have FX : flatRoutedChildSource ready.layout i ports=canonicalBits 38 3 := by
+    change (routeToomRaw child ports 0).rest=_
+    rw [show routeToomRaw child ports 0=flatNodeLeftPoints 3 ruler x i from Sel.1]
+    rfl
+  have FY : routeToomRaw child ports 1=⟨[],canonicalBits 38 18⟩ := Sel.2.1.trans rfl
+  have FZ : routeToomRaw child ports 2=⟨[],[]⟩ := Sel.2.2
+  have Branch : c.out.phase=.issued false := by
+    rw [Call.cutoffPhase,FX,canonicalBits_length]
+    rfl
+  have Save := Call.stack
+  dsimp only [ports] at Save
+  rw [ReadyLay] at Save
+  have W (j : Fin 3) : WordBitView (c.out.bank (c.out.layout (.inl j)))
+      (if j=0 then ⟨[],canonicalBits 38 3⟩ else routeToomRaw child ports j) := by
+    have V := Call.words (c.out.layout (.inl j))
+    rw [Call.layout,flatRoutedChildRawWord,FX] at V
+    rwa [Call.layout]
+  have L₀ := W 0
+  have L₁ := W 1
+  have L₂ := W 2
+  simp only [ite_true] at L₀
+  simp only [ite_eq_right (by decide : (1:Fin 3)≠0),FY] at L₁
+  simp only [ite_eq_right (by decide : (2:Fin 3)≠0),FZ] at L₂
+  exact ⟨ready,chooser,issued,c,Gate,rfl,rfl,rfl,Input,Combined,Port,Branch,L₀,L₁,L₂,Save,Call.depthView,
+    fun j => (Keep (.inl j) (fun _ E => by cases E)).trans
+      ((B.other (.inl j) (fun _ E => by cases E)).trans (Caller j))⟩
+
 end ToomAmbientRootEntryFixture
