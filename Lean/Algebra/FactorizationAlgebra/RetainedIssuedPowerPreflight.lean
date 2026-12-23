@@ -230,83 +230,129 @@ theorem drive_ready (reader : PrimeFieldScalarReader (K := Next T) p)
   change Sum.inr (cs,resume T c old cs level cap) = _
   rw [resume_eq_driveAt T reader c cardK old cs h]
 
+private theorem drive_of_guard_split (reader : PrimeFieldScalarReader (K := Next T) p)
+    (c : Chart KK n s m) (cardK : ℕ) (old : Banks (Old T) n s m) (level cap : ℕ)
+    (i : Fin m) (cs : Fresh KK Q) (pair : NativePair p s)
+    (h : guard T reader c.cover cardK old = .split i cs pair) :
+    drive T reader c cardK old level cap = .inl (.inr (i,cs,pair)) := by
+  rw [drive,h]
+
 end Driver
 
 section Anchored
 
-open PrimaryAnchoredDrive (Anchored)
-open PrimaryReachedDrive (Issued)
+noncomputable section
 
-variable {K₀ : Type} [Field K₀] [Finite K₀] {p n ell d s m : ℕ} [Fact (Nat.Prime p)]
-variable (T : Tower K₀ p n ell)
+set_option maxHeartbeats 1600000
+
+open PrimaryAnchoredDrive (Anchored owners)
+open PrimaryReachedDrive (Issued)
+open PrimaryWindowChart (Coeff chart source tower nativeWord nativeWord_exact nativeWord_step)
+
+variable {K₀ : Type} [Field K₀] [Finite K₀] {p n ell d s m : ℕ}
+variable [Fact (Nat.Prime p)] [Fact (Nat.Prime (n+1))] [Algebra (ZMod p) K₀]
+variable (A : PrimaryFirstWindow.Input p n d K₀)
+local notation "T" => tower A ell
 local notation "KK" => Next T
 local notation "KO" => Old T
 local notation "Q" => (n+1)
 local notation "φ" => denseCertificatePolynomial
-variable [DecidableEq (Next T)] [Fintype (Next T)] [CharP (Next T) p] [Algebra (ZMod p) (Next T)]
-variable {F : (Next T)[X]}
-variable [Fact (Irreducible (coverKummerPolynomial F (n+1)))]
-variable [FiniteDimensional (RatFunc (Next T)) (CoverFunctionField F (n+1))]
-variable [IsGalois (RatFunc (Next T)) (CoverFunctionField F (n+1))]
-variable (D : SplitKummerInfinityData F (n+1) d) (hs : F.Separable)
-variable (hq : ((n+1 : ℕ) : Next T) ≠ 0)
+local notation "F" => source A (ell+1)
+local notation "D" => chart A (ell+1)
+local notation "hs" => PrimaryWindowChart.separable A (ell+1)
+local notation "hq" => PrimaryWindowChart.tame A (ell+1)
 
-set_option maxHeartbeats 650000 in
-/-- The sealed-bank anchor identifies the actual cover and owner.
-The observed issuance is the same one passed to the preflight,
-with neither a new mark read nor any supplied norm. -/
-theorem anchored_slot_issued (reader : PrimeFieldScalarReader (K := Next T) p)
-    (f : DenseMaskRow (Old T) s) (hf : φ (mapWord (scalar T) f) = F)
-    (h : (ZMod p)[X]) (hF : F = h.map (algebraMap (ZMod p) KK))
-    (hm : h.Monic) (hsp : h.Splits) (hsep : h.Separable) (hd : 1 < h.natDegree)
-    (ζ : KO) (tp : Fin m → KO) (hprod : F = ∏ j, (X-C (scalar T (tp j))))
-    (old : Banks KO n s m) (hOld : Anchored f ζ d tp old)
-    (i : Fin m) (W : SplitCoverDivisor F Q)
-    (I : Issued T D hs hq (old i).2 W (fun j => scalar T (tp j))) :
-    let x := ((⟨(old i).1,_,I.out,I.target⟩ : Captured KK Q),(old i).2.r)
-    let r := IssuedPowerSplit.native reader (mapWord (scalar T) f) (Fintype.card KK) Q I.target
-    slot T reader (mapWord (scalar T) f) (Fintype.card KK) (old i) = some (x,r) ∧
-      (r = none ↔ ∀ j, scalar T (tp j) ≠ scalar T (tp i) →
-        ∃ z : KK, z^Q = (φ I.target).eval (scalar T (tp j))) ∧
-      ∀ g c, r = some (g,c) → ProperSplit h (φ g) (φ c) := by
-  have hc : mapWord (scalar T) (old i).2.cover = mapWord (scalar T) f := by rw [(hOld i).1]
-  have hf' : φ (mapWord (scalar T) (old i).2.cover) = F := hc ▸ hf
-  have ht : scalar T (old i).2.selected = scalar T (tp i) :=
-    congrArg (scalar T) (hOld i).2.2.2
-  have hRoot : F.IsRoot (scalar T (old i).2.selected) :=
-    ht.symm ▸ cubicBranch_originalRoot _ hprod i
-  have H := IssuedPowerSplit.issued_native_exact T D hs hq reader (old i).2 hf'
-    h hF hm hsp hsep hd W (fun j => scalar T (tp j)) hprod hRoot I
+variable [Fintype (Next (tower A ell))] [CharP (Next (tower A ell)) p]
+local instance nativePreflightDecEq : DecidableEq KK := Classical.decEq _
+local notation "cI" => PrimaryWindowChart.coverFact A (ell+1)
+local notation "cD" => PrimaryWindowChart.coverFiniteDim A (ell+1)
+local notation "cG" => PrimaryWindowChart.coverGalois A (ell+1)
+
+variable (f : DenseMaskRow (ZMod p) s) (hf : φ f = A.original.source)
+variable (tp : Fin m → K₀)
+variable (hprod : A.original.source.map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j)))
+local notation "word" => nativeWord A (ell+1) f
+local notation "labels" => owners A (ell+1) tp
+local notation "poly" => A.original.source
+local notation "incl" => algebraMap (ZMod p) KK
+
+variable (old : Banks (Coeff A ell) n s m)
+variable (hOld : Anchored (K := Coeff A ell) (nativeWord A ell f) (chart A ell).zeta d
+  (owners A ell tp) old)
+variable (i : Fin m) (W : SplitCoverDivisor (source A (ell+1)) (n+1))
+variable (I : @Issued K₀ _ _ p n ell (tower A ell) s m (source A (ell+1)) d
+  (PrimaryWindowChart.coverFact A (ell+1)) (PrimaryWindowChart.coverFiniteDim A (ell+1))
+  (PrimaryWindowChart.coverGalois A (ell+1)) (chart A (ell+1))
+  (PrimaryWindowChart.separable A (ell+1)) (PrimaryWindowChart.tame A (ell+1))
+  (old i).1 (old i).2 W (owners A (ell+1) tp))
+
+local notation "literalTarget" =>
+  @Issued.target K₀ _ _ p n ell T s m F d cI cD cG D hs hq
+    (Sigma.fst (old i)) (Sigma.snd (old i)) W labels I
+local notation "literalOut" =>
+  @Issued.out K₀ _ _ p n ell T s m F d cI cD cG D hs hq
+    (Sigma.fst (old i)) (Sigma.snd (old i)) W labels I
+
+include hf hprod hOld in
+/-- The sealed-bank anchor and the native input give the one original
+cover and owner on both sides of the actual scheduled map. No separately
+lifted cover, mapped polynomial, or normalized target is needed. -/
+theorem anchored_slot_issued (reader : PrimeFieldScalarReader (K := KK) p) :
+    let x := ((⟨(old i).1,_,literalOut,literalTarget⟩ : Captured KK Q),(old i).2.r)
+    let r := IssuedPowerSplit.native reader word (Fintype.card KK) Q literalTarget
+    slot T reader word (Fintype.card KK) (old i) = some (x,r) ∧
+      (r = none ↔ ∀ j, labels j ≠ labels i → ∃ z : KK, z^Q = (φ literalTarget).eval (labels j)) ∧
+      ∀ g c, r = some (g,c) → ProperSplit poly (φ g) (φ c) ∧
+        ∀ x : ZMod p, (poly).IsRoot x →
+          ((φ g).IsRoot x ↔ incl x = labels i ∨ ∃ z : KK, z^Q = (φ literalTarget).eval (incl x)) ∧
+          ((φ c).IsRoot x ↔ incl x ≠ labels i ∧ ¬ ∃ z : KK, z^Q = (φ literalTarget).eval (incl x)) := by
+  have hc : mapWord (scalar T) (old i).2.cover = word :=
+    (congrArg (mapWord (scalar T)) (hOld i).1).trans (nativeWord_step A ell f)
+  have hf' : φ (mapWord (scalar T) (old i).2.cover) = F := hc ▸ nativeWord_exact A (ell+1) f hf
+  have hLabels : F = ∏ j, (X-C (labels j)) := PrimaryWindowChart.labels A (ell+1) tp hprod
+  have ht : scalar T (old i).2.selected = labels i :=
+    (congrArg (scalar T) (hOld i).2.2.2).trans (PrimaryReachedOwner.scalar_base T (tp i))
+  have hRoot : (F).IsRoot (scalar T (old i).2.selected) :=
+    ht.symm ▸ cubicBranch_originalRoot _ hLabels i
+  have hd : 1 < (poly).natDegree := by
+    rw [A.original.degree]
+    exact lt_of_lt_of_le (Fact.out : Nat.Prime Q).one_lt
+      (Nat.le_mul_of_pos_right _ A.original.degree_pos)
+  have H := @IssuedPowerSplit.issued_native_exact K₀ _ _ p n ell _ T _ _ _ _ F d (old i).1 s m
+    cI cD cG D hs hq reader (old i).2 hf'
+    poly rfl A.original.monic A.original.splits A.original.separable hd W labels hLabels hRoot I
   dsimp only at H ⊢
   rw [hc,ht] at H
-  refine ⟨?_,H.1,fun g c hgc => (H.2 g c hgc).1⟩
-  rw [slot,I.issued,inspect_some]
+  refine ⟨?_,H.1,H.2⟩
+  have hIssue := @Issued.issued K₀ _ _ p n ell T s m F d cI cD cG D hs hq
+    (old i).1 (old i).2 W labels I
+  change inspect reader word (Fintype.card KK) (PrimaryReachedOwner.run T (old i).2) = _
+  rw [hIssue]
+  rfl
 
-/-- On an authentically issued local-power stop, no norm return is
-needed. The old solver and the remaining owners are not entered. -/
-theorem anchored_power_stop (reader : PrimeFieldScalarReader (K := Next T) p)
-    (f : DenseMaskRow (Old T) s) (hf : φ (mapWord (scalar T) f) = F)
-    (h : (ZMod p)[X]) (hF : F = h.map (algebraMap (ZMod p) KK))
-    (hm : h.Monic) (hsp : h.Splits) (hsep : h.Separable) (hd : 1 < h.natDegree)
-    (ζ : KO) (tp : Fin m → KO) (hprod : F = ∏ j, (X-C (scalar T (tp j))))
-    (old : Banks KO n s m) (hOld : Anchored f ζ d tp old)
+include hf hprod hOld in
+/-- The real early stop keeps the original unpadded chart used by
+the prepared driver. Its factors and their root labels are those of
+the same physical target; the old solver and remaining owners are not
+entered. No norm or different captured tuple is supplied. -/
+theorem anchored_power_stop (reader : PrimeFieldScalarReader (K := KK) p)
     (start : Fin m) (port : RetainedScalarRootPort KK Q) (level cap : ℕ)
-    (i : Fin m) (cs : Fresh KK Q) (g c : DenseMaskRow (ZMod p) s)
-    (hStop : guard T reader (mapWord (scalar T) f) (Fintype.card KK) old = .split i cs (g,c))
-    (W : SplitCoverDivisor F Q)
-    (I : Issued T D hs hq (old i).2 W (fun j => scalar T (tp j))) :
-    drive T reader (PrimaryReachedDrive.ctx T D (mapWord (scalar T) f)
-        (fun j => scalar T (tp j)) start port) (Fintype.card KK) old level cap =
-      .inl (.inr (i,cs,g,c)) ∧ ProperSplit h (φ g) (φ c) := by
-  have H := survey_trace (fun j => slot T reader (mapWord (scalar T) f) (Fintype.card KK) (old j))
-  change Trace _ (guard T reader (mapWord (scalar T) f) (Fintype.card KK) old) at H
+    (cs : Fresh KK Q) (g c : DenseMaskRow (ZMod p) s)
+    (hStop : guard T reader word (Fintype.card KK) old = .split i cs (g,c)) :
+    drive T reader (PrimaryAnchoredDrive.ctx A ell f tp start port) (Fintype.card KK) old level cap =
+      .inl (.inr (i,cs,g,c)) ∧ ProperSplit poly (φ g) (φ c) ∧
+      ∀ x : ZMod p, (poly).IsRoot x →
+        ((φ g).IsRoot x ↔ incl x = labels i ∨ ∃ z : KK, z^Q = (φ literalTarget).eval (incl x)) ∧
+        ((φ c).IsRoot x ↔ incl x ≠ labels i ∧ ¬ ∃ z : KK, z^Q = (φ literalTarget).eval (incl x)) := by
+  have H := survey_trace (fun j => slot T reader word (Fintype.card KK) (old j))
+  change Trace _ (guard T reader word (Fintype.card KK) old) at H
   rw [hStop] at H
-  have hh := anchored_slot_issued T D hs hq reader f hf h hF hm hsp hsep hd ζ tp hprod old hOld i W I
+  have hh := anchored_slot_issued A f hf tp hprod old hOld i W I reader
   have hPair := Prod.mk.inj (Option.some.inj (hh.1.symm.trans H.1))
   refine ⟨?_,hh.2.2 g c hPair.2⟩
-  have hc : (PrimaryReachedDrive.ctx T D (mapWord (scalar T) f)
-      (fun j => scalar T (tp j)) start port).cover = mapWord (scalar T) f := rfl
-  rw [drive,hc,hStop]
+  exact drive_of_guard_split T reader (PrimaryAnchoredDrive.ctx A ell f tp start port)
+    (Fintype.card KK) old level cap i cs (g,c) hStop
 
+end
 end Anchored
 end PrimeFieldFactorization.RiemannRoch.IssuedPowerPreflight
