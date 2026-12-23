@@ -1,3 +1,4 @@
+import FactorizationAlgebra.RetainedIssuedFiniteOrbitTransportF7
 import RetainedFirstWindowNormF7
 import FactorizationAlgebra.RetainedIssuedWindowNormF7
 import RetainedIssuedFixedNormF7
@@ -8957,3 +8958,9 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.FirstWindowNorm.promise_at_first_window
 #print axioms PrimeFieldFactorization.RiemannRoch.FirstWindowNormF7.degree_two_window
 #print axioms PrimeFieldFactorization.RiemannRoch.FirstWindowNormF7.actual_first_target_norm
+
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedFiniteOrbitTransport.affine_deck_comp
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedFiniteOrbitTransport.ideal_deck_map
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedFiniteOrbitTransport.ideal_prefix_map
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedFiniteOrbitTransport.finished_orbit_transport
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedFiniteOrbitTransportF7.mapped_mark_orbit

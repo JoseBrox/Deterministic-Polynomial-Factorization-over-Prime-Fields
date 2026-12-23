@@ -416,3 +416,4 @@ public import FactorizationAlgebra.RetainedLevelPairWindow
 public import FactorizationAlgebra.RetainedIssuedFixedNorm
 public import FactorizationAlgebra.RetainedIssuedWindowNorm
 public import FactorizationAlgebra.RetainedFirstWindowNorm
+public import FactorizationAlgebra.RetainedIssuedFiniteOrbitTransport
