@@ -463,4 +463,10 @@ theorem mirrorCentre_eq {n : Nat} (i : Fin n) (w : List Bool) :
       simp [centreOnly,Z,encA,P,aCell,N]
     · simp [centreOnly,Z,encA,P]
 
+/-- The same escaped-wire certificate used by the physical mirror,
+also available to a binary ingress using the identical parser. -/
+theorem bootWire_read {m : Nat} (r : Fin (m+1)) (fields : List (List Bool))
+    (H : fields.length=r.val+1) : BootRead (.scan r false) (bootWire fields) .fence :=
+  read_wire r fields H
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter

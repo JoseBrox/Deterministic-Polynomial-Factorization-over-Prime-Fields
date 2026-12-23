@@ -93,8 +93,20 @@ and decoding each physical block recovers the original tape symbol.
 The F7 fixture carries the already block-encoded 181-bit source
 through the actual full run, with B initially all blank, to binary
 blocks representing the same 19-bit answer at the rewound head.
-The ordinary wire-to-block and block-to-ordinary conversions are
-not included in this refinement.
+The separate `CSLibReciprocalRawBoot.lean` checks the ordinary
+wire-to-block direction on those same two physical binary tapes.
+It uses the original escape parser to read every cell, writes each
+fixed block on the second tape, and leaves one temporary true mark on
+the first for each consumed raw bit. A single return sweep erases
+those marks and rewinds each written block. The input cost is exactly
+`2*L*(W+1)+2`, plus one stationary admission. The controller then
+exchanges the two logical addresses, not the physical tape contents.
+The F7 fixture verifies the actual literal 181-bit start and exact
+loader receipt, and retains the original first-halt and literal
+19-bit answer witnesses with exact binary continuation at every
+symbolic prefix. Physical deblocking remains separate; preparation
+of the prepacked fields and the overall factoring tariff are not
+claimed.
 
 ## Independent check
 
@@ -148,6 +160,8 @@ lean -DwarningAsError=true -o CSLibReciprocalTwoTape.olean CSLibReciprocalTwoTap
 lean -DwarningAsError=true -o CSLibReciprocalTwoTapeF7.olean CSLibReciprocalTwoTapeF7.lean
 lean -DwarningAsError=true -o CSLibReciprocalBinary.olean CSLibReciprocalBinary.lean
 lean -DwarningAsError=true -o CSLibReciprocalBinaryF7.olean CSLibReciprocalBinaryF7.lean
+lean -DwarningAsError=true -o CSLibReciprocalRawBoot.olean CSLibReciprocalRawBoot.lean
+lean -DwarningAsError=true -o CSLibReciprocalRawBootF7.olean CSLibReciprocalRawBootF7.lean
 lean -DwarningAsError=true ScopedAudit.lean
 leanchecker CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Correct
 leanchecker CSLibReciprocalAdapter
@@ -168,4 +182,6 @@ leanchecker CSLibReciprocalTwoTape
 leanchecker CSLibReciprocalTwoTapeF7
 leanchecker CSLibReciprocalBinary
 leanchecker CSLibReciprocalBinaryF7
+leanchecker CSLibReciprocalRawBoot
+leanchecker CSLibReciprocalRawBootF7
 ```

@@ -464,4 +464,32 @@ theorem binaryBlock_blank {w : Nat} {Γ Q : Type} (C : BinaryCodec Γ w) (c : Cf
   rw [B,C.blank]
   rfl
 
+/-- Bit-level address form of the macro representation used by the
+physical loader. Unlike decoding agreement it identifies each bit. -/
+theorem blockImage_bit {w : Nat} {Γ Q : Type} (C : BinaryCodec Γ w) (c : Cfg 2 Γ Q [])
+    (i : Fin 2) (z : ℤ) (j : Fin (w+1)) :
+    (blockImage C c).workTapes i (z*((w+1:Nat):ℤ)+(j.val:ℤ)) =
+      (if C.encode (c.workTapes i z) j then some () else none) := by
+  change paint (fun k a => C.encode (c.workTapes k a)) i (addr w z j.val) = _
+  exact paint_addr _ _ _ _
+
+/-- Blank source cells outside the finite input interval remain
+literally blank outside the multiplied binary interval. -/
+theorem blockImage_support {w : Nat} {Γ Q : Type} (C : BinaryCodec Γ w) (c : Cfg 2 Γ Q [])
+    (i : Fin 2) (L : Nat) (B : ∀ z, z<0 ∨ (L:ℤ)≤z → c.workTapes i z=none)
+    (z : ℤ) (Z : z<0 ∨ ((L:ℤ)*((w+1:Nat):ℤ))≤z) :
+    (blockImage C c).workTapes i z=none := by
+  have P : 0<((w+1:Nat):ℤ) := by omega
+  have E : z/((w+1:Nat):ℤ)<0 ∨ (L:ℤ)≤z/((w+1:Nat):ℤ) := by
+    rcases Z with Z|Z
+    · left
+      apply lt_of_not_ge
+      intro N
+      have K := (Int.le_ediv_iff_mul_le P).1 N
+      omega
+    · exact Or.inr ((Int.le_ediv_iff_mul_le P).2 Z)
+  change bitLetter (C.encode (c.workTapes i (z/((w+1:Nat):ℤ))) (slot z)) = none
+  rw [B _ E,C.blank]
+  rfl
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter
