@@ -1,3 +1,4 @@
+import RetainedPrimaryWindowChartF19
 import RetainedPrimaryPacketF19
 import RetainedQuotientReachedReceiveF7
 import RetainedQuotientObservedLeadingF7
@@ -9899,3 +9900,34 @@ end
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.prepackedMultitape_loadInitial
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.toomFixedBatchFirstTape
 #print axioms ReciprocalBatchTrialFixture.actual_f7_mounted_prepacked_input
+
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryWindowChart.tower
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryWindowChart.Coeff
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryWindowChart.source
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryWindowChart.mark
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryWindowChart.zeta
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryWindowChart.degree
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryWindowChart.source_base
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryWindowChart.root
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryWindowChart.separable
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryWindowChart.splits
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryWindowChart.zeta_order
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryWindowChart.tame
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryWindowChart.irreducible
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryWindowChart.coverFact
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryWindowChart.coverFiniteDim
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryWindowChart.coverGalois
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryWindowChart.chart
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryWindowChart.first_chart
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryWindowChart.source_step
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryWindowChart.mark_step
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryWindowChart.deck_step
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryWindowChart.labels
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryWindowChart.hensel_step
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryWindowChart.sheet_step
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryWindowChart.sealed_ingress
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryWindowChartF19.first_unchanged
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryWindowChartF19.original_shape
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryWindowChartF19.named_sheet_one
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryWindowChartF19.plateau_then_step
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryWindowChartF19.same_cover_both_successors
