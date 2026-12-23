@@ -1585,6 +1585,232 @@ theorem mountedDenseMACFoldRewind {N : Nat} (p : DenseMACFoldPorts N) (bank : Fi
     cases F
   simp only [moved,foldMoveBank,U false,U true,or_self,ite_false]
 
+private theorem macZipMaps {α β γ δ : Type} (f : α → γ) (g : β → δ)
+    (l : List α) (r : List β) (E : l.length=r.length) :
+    List.zipWith (fun a _ => f a) l r=l.map f ∧
+    List.zipWith (fun _ b => g b) l r=r.map g := by
+  induction l generalizing r <;> cases r <;> simp_all
+
+private def foldComputedJoin (ds : List Digit) : List DenseMACJoinCell :=
+  let r := (scanColumns ds false false).cells
+  List.zipWith (fun a b => ⟨a.original.x,a.original.y,false,b.sum,b.diff⟩) r r.reverse
+
+private theorem foldComputedJoinSpec (ds : List Digit) :
+    let cs := foldComputedJoin ds
+    let r := (scanColumns ds false false).cells
+    cs.length=ds.length ∧ cs.map DenseMACJoinCell.product=ds.map Digit.x ∧
+    cs.map DenseMACJoinCell.addend=ds.map Digit.y ∧
+    cs.map DenseMACJoinCell.sum=(r.map PairBit.sum).reverse ∧
+    cs.map DenseMACJoinCell.diff=(r.map PairBit.diff).reverse := by
+  intro cs r
+  obtain ⟨X,Y,_⟩ := macPulledInputs ds false false
+  have E : r.length=r.reverse.length := List.length_reverse.symm
+  refine ⟨?_,?_,?_,?_,?_⟩
+  · simp only [cs,foldComputedJoin,List.length_zipWith,List.length_reverse,min_self,scanColumns_length]
+  · simpa only [cs,foldComputedJoin,List.map_zipWith] using
+      ((macZipMaps macX PairBit.sum r r.reverse E).1.trans X)
+  · simpa only [cs,foldComputedJoin,List.map_zipWith] using
+      ((macZipMaps macY PairBit.diff r r.reverse E).1.trans Y)
+  · simpa only [cs,foldComputedJoin,List.map_zipWith,List.map_reverse] using
+      (macZipMaps macX PairBit.sum r r.reverse E).2
+  · simpa only [cs,foldComputedJoin,List.map_zipWith,List.map_reverse] using
+      (macZipMaps macY PairBit.diff r r.reverse E).2
+
+/-- The two sources consist of the exact paired records in order.
+Each uses the same literal modulus word, not just its numerical value. -/
+def DenseMACRecordsValid (modulus : List Bool) (records : List (List Digit)) : Prop :=
+  ∀ ds ∈ records, ds.map Digit.p=modulus ∧ represented Digit.x ds<represented id modulus ∧
+    represented Digit.y ds<represented id modulus
+
+/-- Occupied physical views at the common chooser. The modulus is
+at the origin with no right suffix beyond its exact width. -/
+def DenseMACRecordView {N : Nat} (p : DenseMACFoldPorts N) (bank : Fin N → Tape Bool)
+    (modulus : List Bool) (x y o : WordHead) : Prop :=
+  (fun j => bank (p.words.address j))=macBank x y ⟨[],modulus⟩ macBlank macBlank o
+
+private theorem foldVerifiedRecord {N : Nat} (p : DenseMACFoldPorts N) (bank : Fin N → Tape Bool)
+    (modulus : List Bool) (ds : List Digit) (xp yp xt yt op cp cr : List Bool)
+    (D : ds.map Digit.p=modulus)
+    (X : represented Digit.x ds<represented id modulus)
+    (Y : represented Digit.y ds<represented id modulus)
+    (W : DenseMACRecordView p bank modulus ⟨xp,ds.map Digit.x++xt⟩ ⟨yp,ds.map Digit.y++yt⟩ ⟨op,[]⟩)
+    (Marks : ∀ v, bank (p.count v)=seedPlace ⟨cp,true::cr⟩ v) :
+    ∃ j≤4*modulus.length+7, ∃ t,
+      (denseMACFold p).run j (.choose,bank)=(.choose,t) ∧
+      DenseMACRecordView p t modulus ⟨(ds.map Digit.x).reverse++xp,xt⟩
+        ⟨(ds.map Digit.y).reverse++yp,yt⟩ ⟨(macSelectedBits ds).reverse++op,[]⟩ ∧
+      (∀ v, t (p.count v)=seedPlace ⟨true::cp,cr⟩ v) ∧
+      ∀ a, p.words.select a=none → a≠p.count false → a≠p.count true → t a=bank a := by
+  let cs := foldComputedJoin ds
+  obtain ⟨L,P,Q,S,F⟩ := foldComputedJoinSpec ds
+  change cs.length=ds.length at L
+  change cs.map DenseMACJoinCell.product=ds.map Digit.x at P
+  change cs.map DenseMACJoinCell.addend=ds.map Digit.y at Q
+  change cs.map DenseMACJoinCell.sum=_ at S
+  change cs.map DenseMACJoinCell.diff=_ at F
+  have H : residentTapeView p.words (DenseMACPhase.scan false false,bank)=
+      (.scan false false,foldStartBank ds xp yp xt yt op) := by
+    unfold foldStartBank
+    rw [D]
+    exact Prod.ext rfl W
+  have C : (macAppendDone ds xp yp xt yt op).2=
+      macJoinImage cs ⟨xp,xt⟩ ⟨yp,yt⟩ ⟨(macSelectedBits ds).reverse++op,[]⟩ ⟨[],modulus⟩ false := by
+    simp only [macAppendDone,macFinishImage,macJoinImage,D,P,Q,S,F,Bool.false_eq_true,ite_false]
+  have Mod : represented Digit.p ds=represented id modulus := by
+    exact (represented_map id Digit.p ds).symm.trans (congrArg (represented id) D)
+  obtain ⟨j,J,t,R,T,M,K,_⟩ := mountedDenseMACFoldRecord p bank ds xp yp xt yt op cp cr
+    cs ⟨xp,xt⟩ ⟨yp,yt⟩ ⟨(macSelectedBits ds).reverse++op,[]⟩ ⟨[],modulus⟩ (Mod.symm ▸ X) (Mod.symm ▸ Y) L H C Marks
+  have Len := congrArg List.length D
+  rw [List.length_map] at Len
+  have U := congrArg Prod.snd T
+  refine ⟨j,by omega,t,R,?_,M,K⟩
+  simpa only [DenseMACRecordView,residentTapeView,macJoinEnd,P,Q,Bool.false_eq_true,ite_false] using U
+
+private def macInputRecords (f : Digit → Bool) (rs : List (List Digit)) : List Bool :=
+  rs.flatMap (List.map f)
+
+/-- The coefficient bits from the original scan, with every occupied
+position retained (including a high all-zero record). -/
+def denseMACRecordBits (rs : List (List Digit)) : List Bool := rs.flatMap macSelectedBits
+
+private theorem foldRecordsLength (m : List Bool) (rs : List (List Digit))
+    (A : DenseMACRecordsValid m rs) : (denseMACRecordBits rs).length=rs.length*m.length := by
+  induction rs with
+  | nil => simp [denseMACRecordBits]
+  | cons ds rs IH =>
+    have E := congrArg List.length (A ds (List.mem_cons_self ..)).1
+    rw [List.length_map] at E
+    change (macSelectedBits ds++denseMACRecordBits rs).length=_
+    rw [List.length_append,macSelectedLength,E,IH (fun a h => A a (List.mem_cons_of_mem _ h)),List.length_cons,Nat.succ_mul]
+    omega
+
+private theorem foldAllRecords {N : Nat} (p : DenseMACFoldPorts N) (m : List Bool) (rs : List (List Digit))
+    (bank : Fin N → Tape Bool) (xp yp xt yt op cp : List Bool)
+    (A : DenseMACRecordsValid m rs)
+    (W : DenseMACRecordView p bank m ⟨xp,macInputRecords Digit.x rs++xt⟩ ⟨yp,macInputRecords Digit.y rs++yt⟩ ⟨op,[]⟩)
+    (Marks : ∀ v, bank (p.count v)=seedPlace ⟨cp,List.replicate rs.length true⟩ v) :
+    ∃ j≤rs.length*(4*m.length+7), ∃ t,
+      (denseMACFold p).run j (.choose,bank)=(.choose,t) ∧
+      DenseMACRecordView p t m ⟨(macInputRecords Digit.x rs).reverse++xp,xt⟩
+        ⟨(macInputRecords Digit.y rs).reverse++yp,yt⟩ ⟨(denseMACRecordBits rs).reverse++op,[]⟩ ∧
+      (∀ v, t (p.count v)=seedPlace ⟨List.replicate rs.length true++cp,[]⟩ v) ∧
+      ∀ a, p.words.select a=none → a≠p.count false → a≠p.count true → t a=bank a := by
+  induction rs generalizing bank xp yp op cp with
+  | nil => exact ⟨0,by omega,bank,rfl,W,Marks,fun _ _ _ _ => rfl⟩
+  | cons ds rs IH =>
+    obtain ⟨D,X,Y⟩ := A ds (List.mem_cons_self ..)
+    have A' : DenseMACRecordsValid m rs := fun d H => A d (List.mem_cons_of_mem _ H)
+    have W' : DenseMACRecordView p bank m ⟨xp,ds.map Digit.x++(macInputRecords Digit.x rs++xt)⟩
+        ⟨yp,ds.map Digit.y++(macInputRecords Digit.y rs++yt)⟩ ⟨op,[]⟩ := by
+      simpa only [macInputRecords,List.flatMap_cons,List.append_assoc] using W
+    obtain ⟨i,I,b,R,B,C,K⟩ := foldVerifiedRecord p bank m ds xp yp
+      (macInputRecords Digit.x rs++xt) (macInputRecords Digit.y rs++yt) op cp (List.replicate rs.length true)
+      D X Y W' Marks
+    obtain ⟨j,J,t,S,T,U,V⟩ := IH b ((ds.map Digit.x).reverse++xp) ((ds.map Digit.y).reverse++yp)
+      ((macSelectedBits ds).reverse++op) (true::cp) A' B C
+    refine ⟨i+j,?_ ,t,?_,?_,?_,fun a H F T => (V a H F T).trans (K a H F T)⟩
+    · rw [List.length_cons,Nat.succ_mul]
+      omega
+    · rw [FixedBitMultitape.run_add,R,S]
+    · simpa only [macInputRecords,denseMACRecordBits,List.flatMap_cons,List.reverse_append,List.append_assoc] using T
+    · intro v
+      simpa only [List.length_cons,List.replicate_succ',List.append_assoc,List.singleton_append] using U v
+
+private theorem macFixedWord {xs ys : List Bool} (L : xs.length=ys.length)
+    (E : represented id xs=represented id ys) : xs=ys := by
+  induction xs generalizing ys with
+  | nil => cases ys <;> simp_all
+  | cons x xs IH =>
+    cases ys with
+    | nil => simp at L
+    | cons y ys =>
+      have K : xs.length=ys.length := Nat.succ.inj L
+      cases x <;> cases y <;> simp [represented,bitN] at E
+      all_goals first | exact congrArg (List.cons _) (IH K (by omega)) | omega
+
+private def denseMACRecordValue (p : Nat) (ds : List Digit) : Nat :=
+  (represented Digit.x ds+represented Digit.y ds)%p
+
+private theorem foldRecordPacking (m : List Bool) (rs : List (List Digit)) (p : Nat)
+    (P : represented id m=p) (Prime : 1<p) (A : DenseMACRecordsValid m rs) :
+    denseMACRecordBits rs=packFixedBlocks m.length (rs.map (denseMACRecordValue p)) := by
+  induction rs with
+  | nil => rfl
+  | cons ds rs IH =>
+    obtain ⟨D,X,Y⟩ := A ds (List.mem_cons_self ..)
+    have M : represented Digit.p ds=p := by
+      exact (represented_map id Digit.p ds).symm.trans ((congrArg (represented id) D).trans P)
+    have L := congrArg List.length D
+    rw [List.length_map] at L
+    have B : denseMACRecordValue p ds<2^m.length :=
+      (Nat.mod_lt _ (by omega)).trans (P ▸ represented_lt id m)
+    have T : represented id (canonicalBits m.length (denseMACRecordValue p ds))=denseMACRecordValue p ds := by
+      unfold canonicalBits
+      rw [represented_map]
+      exact (encode_read _ _ 0 0 B (Nat.two_pow_pos _) (Nat.two_pow_pos _)).1
+    have E : macSelectedBits ds=canonicalBits m.length (denseMACRecordValue p ds) := by
+      apply macFixedWord (by rw [macSelectedLength,canonicalBits_length,L])
+      rw [T]
+      have U : represented id (macSelectedBits ds)=(represented Digit.x ds+represented Digit.y ds)%represented Digit.p ds :=
+        reduced_value ds (by omega) (by omega)
+      rw [M] at U
+      exact U
+    simp only [denseMACRecordBits,packFixedBlocks,List.map_cons,List.flatMap_cons] at IH ⊢
+    rw [E,IH (fun a h => A a (List.mem_cons_of_mem _ h))]
+
+/-- The existing finite MAC controller consumes just the mounted true
+marks and the corresponding occupied input records. It appends every
+n-bit reduced record at the actual right blank and rewinds once. The
+literal modulus uses its own original n occupied positions; the proof
+does not substitute a longer divisor tape (in particular `p < 2^n` by
+`represented_lt`) or infer an addend count
+from the product. Unread input suffixes and nonparticipating tapes
+are unchanged; prior output and high zero records stay occupied. -/
+theorem mountedDenseMACFoldAll {N : Nat} (ports : DenseMACFoldPorts N)
+    (bank : Fin N → Tape Bool) (m : List Bool) (p : Nat) (rs : List (List Digit))
+    (xp yp xt yt op cp : List Bool)
+    (Modulus : represented id m=p) (Prime : 1<p) (A : DenseMACRecordsValid m rs)
+    (W : DenseMACRecordView ports bank m ⟨xp,macInputRecords Digit.x rs++xt⟩
+      ⟨yp,macInputRecords Digit.y rs++yt⟩ ⟨op,[]⟩)
+    (Marks : ∀ v, bank (ports.count v)=seedPlace ⟨cp,List.replicate rs.length true⟩ v) :
+    ∃ (j : Nat) (out : FixedBitMultitape.Config DenseMACFoldPhase N),
+      j≤rs.length*(4*m.length+7)+op.length+rs.length*m.length+2 ∧
+      (denseMACFold ports).runToHalt j (.choose,bank)=some (j,out) ∧ out.1=.rewind .ready ∧
+      DenseMACRecordView ports out.2 m ⟨(macInputRecords Digit.x rs).reverse++xp,xt⟩
+        ⟨(macInputRecords Digit.y rs).reverse++yp,yt⟩
+        ⟨[],op.reverse++packFixedBlocks m.length (rs.map (denseMACRecordValue p))⟩ ∧
+      (∀ v, out.2 (ports.count v)=seedPlace ⟨List.replicate rs.length true++cp,[]⟩ v) ∧
+      ∀ a, ports.words.select a=none → a≠ports.count false → a≠ports.count true → out.2 a=bank a := by
+  obtain ⟨i,I,b,R,V,C,K⟩ := foldAllRecords ports m rs bank xp yp xt yt op cp A W Marks
+  let x : WordHead := ⟨(macInputRecords Digit.x rs).reverse++xp,xt⟩
+  let y : WordHead := ⟨(macInputRecords Digit.y rs).reverse++yp,yt⟩
+  let acc := (denseMACRecordBits rs).reverse++op
+  let E := denseMACFold ports
+  let out := E.run (acc.length+2) (.choose,b)
+  obtain ⟨Tag,Read,Keep⟩ := mountedDenseMACFoldRewind ports b (List.replicate rs.length true++cp)
+    acc x y ⟨[],m⟩ (Prod.ext rfl V) C
+  have Run : E.run (i+(acc.length+2)) (.choose,bank)=out := by
+    rw [FixedBitMultitape.run_add,R]
+  have Halt : E.step out=none := by
+    rw [show out=(.rewind .ready,out.2) from Prod.ext Tag rfl]
+    rfl
+  obtain ⟨j,J,F⟩ := E.runToHalt_of_run (.choose,bank) (i+(acc.length+2)) (Run.symm ▸ Halt)
+  have Exact := (mac_origin CSLibReciprocalSeedTransfer
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedFirstHaltFuel) E (.choose,bank) (E.run (i+(acc.length+2)) (.choose,bank)) _ j F
+  have Len : acc.length=rs.length*m.length+op.length := by
+    rw [show acc=(denseMACRecordBits rs).reverse++op from rfl,List.length_append,List.length_reverse,foldRecordsLength m rs A]
+  refine ⟨j,out,by omega,by simpa only [Run] using Exact,Tag,?_,?_,?_⟩
+  · have S : (fun a => out.2 (ports.words.address a))=macBank x y ⟨[],m⟩ macBlank macBlank ⟨[],acc.reverse⟩ :=
+      congrArg Prod.snd Read
+    have U : acc.reverse=op.reverse++packFixedBlocks m.length (rs.map (denseMACRecordValue p)) := by
+      simp only [acc,List.reverse_append,List.reverse_reverse,foldRecordPacking m rs p Modulus Prime A]
+    rw [U] at S
+    exact S
+  · intro v
+    exact (Keep _ (ports.away v)).trans (C v)
+  · intro a H F T
+    exact (Keep a H).trans (K a H F T)
+
 private def foldNumber : Fin 680 ≃ Fin 678 ⊕ Fin 2 := (finSumFinEquiv (m:=678) (n:=2)).symm
 private def foldOld (j : Fin 678) : Fin 680 := foldNumber.symm (.inl j)
 private def foldCountAt (v : Bool) : Fin 680 := foldNumber.symm (.inr (if v then 1 else 0))
@@ -1680,40 +1906,6 @@ private theorem foldF7Entry : ∃ j≤120+(mac_origin CSLibDenseOperandPack
 private def foldF7ThirdColumns : List Digit :=
   [⟨true,false,true⟩,⟨true,false,true⟩,⟨false,true,true⟩]
 
-private def foldF7ThirdJoin : List DenseMACJoinCell :=
-  [⟨true,false,false,true,false⟩,⟨true,false,false,true,false⟩,⟨false,true,false,true,false⟩]
-
-private def foldF7SecondJoin : List DenseMACJoinCell :=
-  [⟨false,false,false,true,true⟩,⟨false,false,false,false,false⟩,⟨false,true,false,false,true⟩]
-
-private def foldF7Words (z : Fin 680 → Tape Bool) (x y o : WordHead) : Prop :=
-  residentTapeView foldF7Ports.words (DenseMACPhase.scan false false,z)=
-    (.scan false false,macBank x y macF7Divisor macBlank macBlank o)
-
-private theorem foldF7Record (bank : Fin 680 → Tape Bool) (ds : List Digit)
-    (cs : List DenseMACJoinCell) (xp yp xt yt op cp cr : List Bool)
-    (X : represented Digit.x ds<represented Digit.p ds)
-    (Y : represented Digit.y ds<represented Digit.p ds)
-    (L : cs.length=ds.length) (D : ds.map Digit.p=macF7Divisor.rest)
-    (W : foldF7Words bank ⟨xp,ds.map Digit.x++xt⟩ ⟨yp,ds.map Digit.y++yt⟩ ⟨op,[]⟩)
-    (C : (macAppendDone ds xp yp xt yt op).2=
-      macJoinImage cs ⟨xp,xt⟩ ⟨yp,yt⟩ ⟨(macSelectedBits ds).reverse++op,[]⟩ macF7Divisor false)
-    (Marks : ∀ v, bank (foldF7Ports.count v)=seedPlace ⟨cp,true::cr⟩ v) :
-    ∃ j≤4*ds.length+7, ∃ t,
-      (denseMACFold foldF7Ports).run j (.choose,bank)=(.choose,t) ∧
-      foldF7Words t ⟨(cs.map (·.product)).reverse++xp,xt⟩
-        ⟨(cs.map (·.addend)).reverse++yp,yt⟩ ⟨(macSelectedBits ds).reverse++op,[]⟩ ∧
-      ∀ v, t (foldF7Ports.count v)=seedPlace ⟨true::cp,cr⟩ v := by
-  have H : residentTapeView foldF7Ports.words (DenseMACPhase.scan false false,bank)=
-      (.scan false false,foldStartBank ds xp yp xt yt op) := by
-    unfold foldStartBank
-    rw [D]
-    exact W
-  obtain ⟨j,J,t,R,T,M,_,_⟩ := mountedDenseMACFoldRecord foldF7Ports bank ds xp yp xt yt op cp cr
-    cs ⟨xp,xt⟩ ⟨yp,yt⟩ ⟨(macSelectedBits ds).reverse++op,[]⟩ macF7Divisor X Y L H C Marks
-  have U := congrArg Prod.snd T
-  exact ⟨j,J,t,R,Prod.ext rfl U,M⟩
-
 private def foldF7Output : List Bool := [false,false,false,false,false,true,false,false,false]
 
 set_option maxRecDepth 10000 in
@@ -1734,56 +1926,41 @@ theorem actual_f7_dense_mac_counted_fold :
         seedPlace ⟨([false,true,true]++foldF7Tail).reverse,[]⟩ v) ∧
       (∀ v, out.2 (foldF7Ports.count v)=seedPlace ⟨[true,true,true],[]⟩ v) := by
   obtain ⟨a,A,start,Ingress,V,Marks⟩ := foldF7Entry
-  obtain ⟨i,I,b,P₁,V₁,M₁⟩ := foldF7Record start macF7Columns macF7JoinCells
-    [] [] (macF7Bits.drop 3) foldF7Tail [] [] [true,true]
-    (by decide) (by decide) rfl rfl V rfl Marks
-  obtain ⟨j,J,c,P₂,V₂,M₂⟩ := foldF7Record b macF7SecondColumns foldF7SecondJoin
-    [false,false,true] [true,true,false] (macF7Bits.drop 6) [false,false,true]
-    [false,false,false] [true] [true] (by decide) (by decide) rfl rfl V₁ rfl M₁
-  obtain ⟨k,K,d,P₃,V₃,M₃⟩ := foldF7Record c foldF7ThirdColumns foldF7ThirdJoin
-    [false,false,false,false,false,true] [true,false,false,true,true,false] [] []
-    [true,false,false,false,false,false] [true,true] [] (by decide) (by decide) rfl rfl V₂ rfl M₂
+  let rs := [macF7Columns,macF7SecondColumns,foldF7ThirdColumns]
+  have Good : DenseMACRecordsValid macF7Divisor.rest rs := by
+    intro d D
+    simp only [rs,List.mem_cons,List.not_mem_nil,or_false] at D
+    rcases D with rfl|rfl|rfl <;> decide
   let E := denseMACFold foldF7Ports
-  let f := E.run 11 (.choose,d)
-  have W : residentTapeView foldF7Ports.words (DenseMACPhase.rewind,d)=
-      (.rewind,macBank ⟨macF7Bits.reverse,[]⟩ ⟨([false,true,true]++foldF7Tail).reverse,[]⟩
-        macF7Divisor macBlank macBlank ⟨foldF7Output.reverse,[]⟩) := by
-    unfold foldF7Words at V₃
-    have Q := congrArg Prod.snd V₃
-    exact Prod.ext rfl Q
-  obtain ⟨Ready,Last,Preserve⟩ := mountedDenseMACFoldRewind foldF7Ports d [true,true,true] foldF7Output.reverse
-    ⟨macF7Bits.reverse,[]⟩ ⟨([false,true,true]++foldF7Tail).reverse,[]⟩ macF7Divisor W M₃
-  let z : FixedBitMultitape.Config (MacCore ⊕ DenseMACFoldPhase) 680 := (.inr f.1,f.2)
-  have L : E.run (i+j+k+11) (.choose,start)=f := by
-    rw [FixedBitMultitape.run_add,FixedBitMultitape.run_add,FixedBitMultitape.run_add,P₁,P₂,P₃]
-  have H : f7DenseMACFold.run (a+1+(i+j+k+11)) foldF7Start=z := by
+  have W := congrArg Prod.snd V
+  obtain ⟨b,t,B,Done,Ready,Last,Preserve,_⟩ := mountedDenseMACFoldAll foldF7Ports start macF7Divisor.rest 7 rs
+    [] [] [] [] [] [] rfl (by decide) Good W Marks
+  have L := (E.runToHalt_spec (.choose,start) b b t Done).1
+  let z : FixedBitMultitape.Config (MacCore ⊕ DenseMACFoldPhase) 680 := (.inr t.1,t.2)
+  have H : f7DenseMACFold.run (a+1+b) foldF7Start=z := by
     rw [FixedBitMultitape.run_add,Ingress]
     have X := (mac_origin CSLibReciprocalSeedTransfer
       PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedFuseRightRun)
-      foldF7Front E foldF7Admit (.choose,start) (i+j+k+11)
+      foldF7Front E foldF7Admit (.choose,start) b
     exact X.trans (congrArg (fun q : FixedBitMultitape.Config DenseMACFoldPhase 680 => (Sum.inr q.1,q.2)) L)
   have T : z.1=.inr (.rewind .ready) := congrArg Sum.inr Ready
   have Stop : f7DenseMACFold.step z=none := by
     rw [show z=(.inr (.rewind .ready),z.2) from Prod.ext T rfl]
     rfl
-  obtain ⟨u,U,F⟩ := f7DenseMACFold.runToHalt_of_run foldF7Start (a+1+(i+j+k+11)) (H.symm ▸ Stop)
+  obtain ⟨u,U,F⟩ := f7DenseMACFold.runToHalt_of_run foldF7Start (a+1+b) (H.symm ▸ Stop)
   have Exact := (mac_origin CSLibReciprocalSeedTransfer
     PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedFirstHaltFuel)
-    f7DenseMACFold foldF7Start (f7DenseMACFold.run (a+1+(i+j+k+11)) foldF7Start) _ u F
-  have X₁ : i≤19 := I
-  have X₂ : j≤19 := J
-  have X₃ : k≤19 := K
-  refine ⟨u,z,by omega,by simpa only [H] using Exact,T,?_,?_,?_,?_⟩
+    f7DenseMACFold foldF7Start (f7DenseMACFold.run (a+1+b) foldF7Start) _ u F
+  have C : b≤68 := B
+  refine ⟨u,z,by omega,by simpa only [H] using Exact,T,?_,?_,?_,Preserve⟩
   · intro v
-    exact (congrFun (congrArg Prod.snd Last) (macPort 5 v)).trans
-      (by change macBank _ _ _ _ _ _ (macPort 5 v)=_; rw [macBankAt]; rfl)
+    exact (congrFun Last (macPort 5 v)).trans
+      (by rw [macBankAt]; rfl)
   · intro v
-    exact (congrFun (congrArg Prod.snd Last) (macPort 0 v)).trans
-      (by change macBank _ _ _ _ _ _ (macPort 0 v)=_; rw [macBankAt]; rfl)
+    exact (congrFun Last (macPort 0 v)).trans
+      (by rw [macBankAt]; rfl)
   · intro v
-    exact (congrFun (congrArg Prod.snd Last) (macPort 1 v)).trans
-      (by change macBank _ _ _ _ _ _ (macPort 1 v)=_; rw [macBankAt]; rfl)
-  · intro v
-    exact (Preserve _ (foldF7Ports.away v)).trans (M₃ v)
+    exact (congrFun Last (macPort 1 v)).trans
+      (by rw [macBankAt]; rfl)
 
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter
