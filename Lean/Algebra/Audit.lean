@@ -1,3 +1,4 @@
+import RetainedIssuedPowerSplitF7
 import RetainedSealedOrbitReadF7
 import RetainedSealedMarkedOrdersF7
 import RetainedPrimaryPointwiseLiveF19
@@ -9980,3 +9981,17 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.SealedOrbitRead.advance_of_order
 #print axioms PrimeFieldFactorization.RiemannRoch.SealedOrbitRead.issue_from_built
 #print axioms PrimeFieldFactorization.RiemannRoch.SealedOrbitReadF7.first_actual_orbit_read
+
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerSplit.residual
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerSplit.residual_eval
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerSplit.working
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerSplit.working_readback
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerSplit.native
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerSplit.Pass
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerSplit.residual_zero_iff
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerSplit.native_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerSplit.issued_native_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerSplitF7.control_geometry
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerSplitF7.literal_residual
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerSplitF7.literal_split
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerSplitF7.emitted_no_failure
