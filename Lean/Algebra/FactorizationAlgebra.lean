@@ -453,3 +453,4 @@ public import FactorizationAlgebra.RetainedPrimaryPlateauHistory
 public import FactorizationAlgebra.RetainedSealedMarkedOrders
 public import FactorizationAlgebra.RetainedSealedOrbitRead
 public import FactorizationAlgebra.RetainedIssuedPowerSplit
+public import FactorizationAlgebra.RetainedIssuedPowerPreflight

@@ -1,3 +1,4 @@
+import RetainedIssuedPowerPreflightF7
 import RetainedIssuedPowerSplitF7
 import RetainedSealedOrbitReadF7
 import RetainedSealedMarkedOrdersF7
@@ -9995,3 +9996,22 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerSplitF7.literal_residual
 #print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerSplitF7.literal_split
 #print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerSplitF7.emitted_no_failure
+
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerPreflight.survey
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerPreflight.Trace
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerPreflight.survey_trace
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerPreflight.survey_ready_iff
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerPreflight.capture
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerPreflight.inspect
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerPreflight.inspect_some
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerPreflight.slot
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerPreflight.guard
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerPreflight.mountSlot
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerPreflight.mountSlot_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerPreflight.resume
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerPreflight.resume_eq_driveAt
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerPreflight.drive
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerPreflight.drive_ready
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerPreflight.anchored_slot_issued
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerPreflight.anchored_power_stop
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerPreflightF7.sealed_owner_preflight
