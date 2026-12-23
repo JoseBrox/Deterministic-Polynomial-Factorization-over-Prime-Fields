@@ -34,9 +34,17 @@ first physical boot stage: the original escaped source is scanned
 once, A is cleared except for its exact folded centre, B receives
 tagged mirrored tokens and a literal fence, and both heads return
 once. The exact charge is `3*L+3` (546 for the original 181-bit F7
-source), starting with B blank. Balanced zone allocation/fill,
-explicit-level admission to the simulator, and a composed ordinary
-two-tape machine are still unproved, as is the factoring tariff.
+source), starting with B blank. The separate `CSLibReciprocalZone.lean`
+then verifies a general blank balanced-zone allocation: through
+actual flags in the previous A band (or the centre for the first
+one), build a positive B ruler, lay both native halves and erase the
+ruler, and return the physical heads to [first inner cell, 1]. Its
+exact charge is `zs J + 7*2^J + 6`. The real F7 continuation performs
+the first allocation in 14 steps on its existing mirrored board.
+No input token is consumed, so the tagged zero, one and EOF are
+still resident on B. Token fill and EOF processing, explicit-level
+admission to the simulator, and a composed ordinary two-tape machine
+and factoring tariff are still unproved.
 
 ## Independent check
 
@@ -65,6 +73,8 @@ lean -DwarningAsError=true -o CSLibReciprocalDrain.olean CSLibReciprocalDrain.le
 lean -DwarningAsError=true -o CSLibReciprocalDrainF7.olean CSLibReciprocalDrainF7.lean
 lean -DwarningAsError=true -o CSLibReciprocalBoot.olean CSLibReciprocalBoot.lean
 lean -DwarningAsError=true -o CSLibReciprocalBootF7.olean CSLibReciprocalBootF7.lean
+lean -DwarningAsError=true -o CSLibReciprocalZone.olean CSLibReciprocalZone.lean
+lean -DwarningAsError=true -o CSLibReciprocalZoneF7.olean CSLibReciprocalZoneF7.lean
 lean -DwarningAsError=true ScopedAudit.lean
 leanchecker CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Correct
 leanchecker CSLibReciprocalAdapter
@@ -73,4 +83,6 @@ leanchecker CSLibReciprocalDrain
 leanchecker CSLibReciprocalDrainF7
 leanchecker CSLibReciprocalBoot
 leanchecker CSLibReciprocalBootF7
+leanchecker CSLibReciprocalZone
+leanchecker CSLibReciprocalZoneF7
 ```

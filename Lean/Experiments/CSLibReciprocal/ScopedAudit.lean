@@ -1,6 +1,7 @@
 import CSLibReciprocalAdapterF7
 import CSLibReciprocalDrainF7
 import CSLibReciprocalBootF7
+import CSLibReciprocalZoneF7
 
 #print axioms Turing.MultiTapeTM.hennieStearns_recorded_prefix
 #print axioms Turing.MultiTapeTM.hennieStearns_spec
@@ -28,3 +29,11 @@ import CSLibReciprocalBootF7
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedBootMirror
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mirrorCentre_eq
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.actual_f7_mounted_boot_mirror
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.zoneBootMachine
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedZoneAllocate
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedZoneAllocated
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.encodedZoneFootprint
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.zonePaint_encoded
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedEncodedZone
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.actual_f7_first_balanced_zone
