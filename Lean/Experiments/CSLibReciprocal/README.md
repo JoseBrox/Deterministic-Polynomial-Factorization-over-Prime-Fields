@@ -920,6 +920,12 @@ original target pair; the measured budget adds exactly the four-field
 loader allowance to the existing cancellation allowance. No output
 serializer, two-tape compilation or repeated division is claimed.
 
+A read-only output pass serializes the actual two-track packed result
+to escaped bits on a separate pair. Four rows per packed cell and
+one delimiter row are charged, including the empty result case.
+The source and output heads finish at their right boundaries; rewind
+and the combined wire-to-wire controller are proved separately.
+
 ## Independent check
 
 Use an isolated checkout of

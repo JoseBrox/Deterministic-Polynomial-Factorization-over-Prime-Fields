@@ -447,3 +447,4 @@ import CSLibDenseMACPrefix
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseMACPackedIngress
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseMACPackedInputFields_cost
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseMACLiteralCapturedCancellation
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseMACOutput

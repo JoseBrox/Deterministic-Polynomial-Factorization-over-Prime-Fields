@@ -9203,4 +9203,151 @@ theorem mountedDenseMACLiteralCapturedCancellation {k p : Nat} [Fact p.Prime]
   · intro v
     exact (congrFun (congrArg Prod.snd View) _).trans (Result v)
 
+
+inductive DenseMACOutputPhase where
+  | scan | first | secondTag | second | done
+  deriving DecidableEq, Fintype
+
+private def macOutputRow (h : Fin 4 → Bool) (x : Bool) (bump : Bool)
+    (j : Fin 4) : Bool × Option Dir :=
+  let (side,v) := macCompareLane j
+  if side then (wordBitCode x v,some .right) else (h j,if bump then some .right else none)
+
+/-- Emit the escaped two-bit packed alphabet on a separate output pair.
+The input tracks are read-only and move together, once per packed cell. -/
+def denseMACOutput : FixedBitMultitape DenseMACOutputPhase 4 where
+  controlFinite := inferInstance
+  transition p h :=
+    match p with
+    | .scan =>
+      if (macCompareRead h false).isSome then some (.first,macOutputRow h true false)
+      else some (.done,macOutputRow h false false)
+    | .first => some (.secondTag,macOutputRow h (h (macComparePort false false)) false)
+    | .secondTag => some (.second,macOutputRow h true false)
+    | .second => some (.scan,macOutputRow h (h (macComparePort false true)) true)
+    | .done => none
+
+def denseMACOutputWire (cs : List PackedCell) : List Bool :=
+  prepackedField (cs.flatMap fun c => [macPackedCode c false,macPackedCode c true])
+
+private def macOutputImage (p : DenseMACOutputPhase) (x : PackedHead) (z : List Bool) :
+    FixedBitMultitape.Config DenseMACOutputPhase 4 :=
+  (p,fun j => let (s,v) := macCompareLane j
+             if s then prepackedWordTape z [] v else macPackedTape x v)
+
+private theorem macOutputRead (p : DenseMACOutputPhase) (x : PackedHead) (z : List Bool) :
+    macCompareRead (fun j => ((macOutputImage p x z).2 j).head) false=x.rest.head? := by
+  change macPackedRead (fun v => ((macOutputImage p x z).2 (macComparePort false v)).head)=_
+  simp only [macComparePort,macOutputImage,Equiv.apply_symm_apply,Bool.false_eq_true,ite_false]
+  exact macPackedReadRight x
+
+private theorem macOutputHead (p : DenseMACOutputPhase) (l r : List PackedCell) (c : PackedCell)
+    (z : List Bool) (v : Bool) :
+    ((macOutputImage p ⟨l,c::r⟩ z).2 (macComparePort false v)).head=macPackedCode c v := by
+  simp only [macComparePort,macOutputImage,Equiv.apply_symm_apply,Bool.false_eq_true,ite_false]
+  rfl
+
+private def macOutputMove (t : Tape Bool) (d : Option Dir) : Tape Bool :=
+  match d with | none => t | some e => t.move e
+
+private theorem macOutputAdvance (p q : DenseMACOutputPhase) (w w' : PackedHead)
+    (z : List Bool) (x bump : Bool)
+    (E : denseMACOutput.transition p (fun j => ((macOutputImage p w z).2 j).head) =
+      some (q,macOutputRow (fun j => ((macOutputImage p w z).2 j).head) x bump))
+    (Source : ∀ v, macOutputMove (macPackedTape w v) (if bump then some .right else none)=macPackedTape w' v) :
+    denseMACOutput.advance (macOutputImage p w z)=macOutputImage q w' (x::z) := by
+  simp only [FixedBitMultitape.advance,FixedBitMultitape.step,show (macOutputImage p w z).1=p from rfl,
+    E,Option.map_some,Option.getD_some]
+  refine Prod.ext rfl (funext fun j => ?_)
+  rw [←(macCompareLane).symm_apply_apply j]
+  simp only [macOutputRow,macOutputImage,Equiv.apply_symm_apply]
+  generalize (macCompareLane j).1=s
+  generalize (macCompareLane j).2=v
+  cases s
+  · simp only [Bool.false_eq_true,ite_false,Tape.write_self]
+    exact Source v
+  · simp only [ite_true]
+    exact (mac_origin FactorizationAlgebra.MountedToomFixedSchedule
+      PrimeFieldTapeLedger.ReducedAddTape.prepackedAppend) z x v
+
+private theorem macOutputOne (l r : List PackedCell) (c : PackedCell) (z : List Bool) :
+    denseMACOutput.run 4 (macOutputImage .scan ⟨l,c::r⟩ z)=
+      macOutputImage .scan ⟨c::l,r⟩ (macPackedCode c true::true::macPackedCode c false::true::z) := by
+  have E₁ : denseMACOutput.advance (macOutputImage .scan ⟨l,c::r⟩ z)=
+      macOutputImage .first ⟨l,c::r⟩ (true::z) := by
+    apply macOutputAdvance _ _ _ _ _ _ false
+    · simp only [denseMACOutput,macOutputRead,List.head?_cons,Option.isSome_some,ite_true]
+    · intro v; rfl
+  have E₂ : denseMACOutput.advance (macOutputImage .first ⟨l,c::r⟩ (true::z))=
+      macOutputImage .secondTag ⟨l,c::r⟩ (macPackedCode c false::true::z) := by
+    apply macOutputAdvance _ _ _ _ _ _ false
+    · simp only [denseMACOutput,macOutputHead]
+    · intro v; rfl
+  have E₃ : denseMACOutput.advance (macOutputImage .secondTag ⟨l,c::r⟩ (macPackedCode c false::true::z))=
+      macOutputImage .second ⟨l,c::r⟩ (true::macPackedCode c false::true::z) := by
+    apply macOutputAdvance _ _ _ _ _ _ false <;> (try intro v) <;> rfl
+  have E₄ : denseMACOutput.advance (macOutputImage .second ⟨l,c::r⟩ (true::macPackedCode c false::true::z))=
+      macOutputImage .scan ⟨c::l,r⟩ (macPackedCode c true::true::macPackedCode c false::true::z) := by
+    apply macOutputAdvance _ _ _ _ _ _ true
+    · simp only [denseMACOutput,macOutputHead]
+    · exact macPackedRight l r c
+  rw [FixedBitMultitape.run,E₁,FixedBitMultitape.run,E₂,FixedBitMultitape.run,E₃,
+    FixedBitMultitape.run,E₄]
+  rfl
+
+private theorem macOutputExact (r l : List PackedCell) (z : List Bool) :
+    denseMACOutput.run (4*r.length+1) (macOutputImage .scan ⟨l,r⟩ z)=
+      macOutputImage .done ⟨r.reverse++l,[]⟩ ((denseMACOutputWire r).reverse++z) := by
+  induction r generalizing l z with
+  | nil =>
+    change denseMACOutput.advance (macOutputImage .scan ⟨l,[]⟩ z)=
+      macOutputImage .done ⟨l,[]⟩ (false::z)
+    apply macOutputAdvance _ _ _ _ _ _ false
+    · simp only [denseMACOutput,macOutputRead,List.head?_nil,Option.isSome_none,Bool.false_eq_true,ite_false]
+    · intro v; rfl
+  | cons c r ih =>
+    rw [show 4*(c::r).length+1=4+(4*r.length+1) by simp; omega,
+      FixedBitMultitape.run_add,macOutputOne,ih]
+    simp [denseMACOutputWire,prepackedField,List.reverse_cons,List.append_assoc]
+
+/-- Drain the actual packed pair to the escaped output buffer, with one
+delimiter and no second target copy. The input pair ends at its original
+word's right boundary, and the output pair is at its right boundary. -/
+theorem mountedDenseMACOutput {N : Nat} (ports : ResidentTapeLanes 4 N)
+    (bank : Fin N → Tape Bool) (cs : List PackedCell)
+    (On : ∀ v, bank (ports.address (macComparePort false v))=macPackedTape ⟨[],cs⟩ v)
+    (Blank : ∀ v, bank (ports.address (macComparePort true v))=prepackedWordTape [] [] v) :
+    let M := residentTapeMachine ports denseMACOutput
+    let out := M.run (4*cs.length+1) (.scan,bank)
+    out.1=.done ∧ M.step out=none ∧
+      (∀ v, out.2 (ports.address (macComparePort false v))=macPackedTape ⟨cs.reverse,[]⟩ v) ∧
+      (∀ v, out.2 (ports.address (macComparePort true v))=prepackedWordTape (denseMACOutputWire cs).reverse [] v) ∧
+      ∀ j, ports.select j=none → out.2 j=bank j := by
+  intro M out
+  have I : residentTapeView ports (.scan,bank)=macOutputImage .scan ⟨[],cs⟩ [] := by
+    refine Prod.ext rfl (funext fun j => ?_)
+    rw [←(macCompareLane).symm_apply_apply j]
+    change bank (ports.address (macComparePort (macCompareLane j).1 (macCompareLane j).2))=_
+    simp only [macOutputImage,Equiv.apply_symm_apply]
+    generalize (macCompareLane j).1=s
+    generalize (macCompareLane j).2=v
+    cases s
+    · exact On v
+    · exact Blank v
+  obtain ⟨Proj,Keep⟩ := residentTapeRun ports denseMACOutput (.scan,bank) (4*cs.length+1)
+  have E : residentTapeView ports out=macOutputImage .done ⟨cs.reverse,[]⟩ (denseMACOutputWire cs).reverse := by
+    rw [Proj,I,macOutputExact,List.append_nil,List.append_nil]
+  have Halt : M.step out=none :=
+    (mac_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentTapeStop)
+      ports denseMACOutput out (by rw [E]; rfl)
+  refine ⟨congrArg Prod.fst E,Halt,?_,?_,Keep⟩
+  · intro v
+    have H := congrFun (congrArg Prod.snd E) (macComparePort false v)
+    simp only [macComparePort,macOutputImage,Equiv.apply_symm_apply,Bool.false_eq_true,ite_false] at H
+    exact H
+  · intro v
+    have H := congrFun (congrArg Prod.snd E) (macComparePort true v)
+    simp only [macComparePort,macOutputImage,Equiv.apply_symm_apply,ite_true] at H
+    exact H
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter
