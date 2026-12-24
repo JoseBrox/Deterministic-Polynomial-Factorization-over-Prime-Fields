@@ -5872,6 +5872,34 @@ private abbrev macLiveEntry :=
 private abbrev macLiveKernel :=
   mac_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentDenseMachineAt
 
+private def macScalarReady {k : Nat} {hk : 0<k} : ResidentControl k hk → Bool
+  | .inr (.inr (.correction (.ready _))) => true
+  | _ => false
+
+private theorem macScalarReadyStop {k : Nat} (hk : 0<k) (Hk : 1<k)
+    (out : FixedBitMultitape.Config (ResidentControl k hk) (residentDenseTapeCount k))
+    (old : ToomFixedBatchState k (residentPackedTapeCount k) hk)
+    (Proj : residentTapeView (residentDenseInclusion k) out=residentConfig (.reciprocal old))
+    (Seen : (toomFixedBatchOutput
+      ((mac_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentCorrectionAt) k)
+      (residentPackedNumber k) old).isSome=true) :
+    (macLiveKernel k hk Hk).step out=none ∧ macScalarReady out.1=true := by
+  have H := residentMultitape_ready hk Hk (residentPackedNumber k)
+    ((mac_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentPrimaryAt) k)
+    ((mac_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentSpreadAt) k)
+    ((mac_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentWiresAt) k) old Seen
+  refine ⟨?_,?_⟩
+  · exact (mac_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentTapeStop)
+      (residentDenseInclusion k)
+      ((mac_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentMachineAt) k hk Hk)
+      out (by rw [Proj]; exact H)
+  · have Tag : out.1=(residentConfig (.reciprocal old)).1 := congrArg Prod.fst Proj
+    rw [Tag]
+    rcases old with ⟨q,t⟩
+    cases q with
+    | correction p => cases p <;> first | contradiction | rfl
+    | _ => contradiction
+
 open Polynomial in
 set_option maxRecDepth 10000 in
 set_option maxHeartbeats 1500000 in
@@ -5880,7 +5908,7 @@ packed input. The one-term bound fits the doubled radix, including
 zero scalar and noncanonical high zero records. The actual ready
 board remains a hypothesis; the original machine then computes the
 entire physical coefficient word, without a multiplication witness. -/
-theorem mountedDenseMACScalarProduct {k p : Nat} [Fact p.Prime] (hk : 0<k) (Hk : 1<k)
+theorem mountedDenseMACScalarProductReady {k p : Nat} [Fact p.Prime] (hk : 0<k) (Hk : 1<k)
     (bank : Fin (residentDenseTapeCount k) → Tape Bool)
     (ys : List (ZMod p)) (hne : ys≠[]) (a : ZMod p)
     (Input :
@@ -5901,6 +5929,7 @@ theorem mountedDenseMACScalarProduct {k p : Nat} [Fact p.Prime] (hk : 0<k) (Hk :
     ∃ (j : ℕ) (out : FixedBitMultitape.Config (ResidentControl k hk) (residentDenseTapeCount k)),
       j≤residentOperandBudgetAt k ((2*w)*ys.length) (2*w) (2*w) w (2*w) ys.length w ∧
       (macLiveKernel k hk Hk).run j (active.1,bank)=out ∧
+      (macLiveKernel k hk Hk).step out=none ∧ macScalarReady out.1=true ∧
       (∀ v, out.2 ((residentDenseNumber k).symm (.inl (.inl 14,v)))=prepackedWordTape [] bits v) ∧
       ∀ i, (residentDenseInclusion k).select i=none → out.2 i=bank i := by
   intro w x y div seed active bits
@@ -5972,7 +6001,7 @@ theorem mountedDenseMACScalarProduct {k p : Nat} [Fact p.Prime] (hk : 0<k) (Hk :
       residentTapeView (residentDenseInclusion k) (old.1,bank)=old := by
     rw [←HX,←HY,N]
     exact Input
-  obtain ⟨j,out,old,word,J,R,_,Park,On,W,_⟩ :=
+  obtain ⟨j,out,old,word,J,R,Proj,Park,On,W,Output⟩ :=
     mountedLiveDenseProductAt hk Hk bank f (C a) (2*w) w d 0 seed div F (by simp) (Nat.zero_le _)
       (hpfit.le.trans (Nat.pow_le_pow_right (by decide) (by omega))) Safe (by omega)
       Prime hpfit.le First Trial VD Seed V
@@ -5980,10 +6009,48 @@ theorem mountedDenseMACScalarProduct {k p : Nat} [Fact p.Prime] (hk : 0<k) (Hk :
   rw [←HX,←HY,N] at R
   change WordBitView word ⟨[],packFixedBlocks w ((denseCoeffs (f * C a) (d+0+1)).map ZMod.val)⟩ at W
   rw [N,Prod,List.map_map] at W
-  refine ⟨j,out,J,R,?_,Park⟩
+  have Seen : (toomFixedBatchOutput
+      ((mac_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentCorrectionAt) k)
+      (residentPackedNumber k) old).isSome=true := by rw [Output]; rfl
+  obtain ⟨Stop,Admit⟩ := macScalarReadyStop hk Hk out old Proj Seen
+  refine ⟨j,out,J,R,Stop,Admit,?_,Park⟩
   intro v
   rw [prepackedWordTape_eq]
   exact (On v).trans (toomStandardWordTape_eq W v)
+
+open Polynomial in
+set_option maxRecDepth 10000 in
+set_option maxHeartbeats 1500000 in
+/-- A nonempty dense row times one field coefficient on the live
+packed input. The one-term bound fits the doubled radix, including
+zero scalar and noncanonical high zero records. The actual ready
+board remains a hypothesis; the original machine then computes the
+entire physical coefficient word, without a multiplication witness. -/
+theorem mountedDenseMACScalarProduct {k p : Nat} [Fact p.Prime] (hk : 0<k) (Hk : 1<k)
+    (bank : Fin (residentDenseTapeCount k) → Tape Bool)
+    (ys : List (ZMod p)) (hne : ys≠[]) (a : ZMod p)
+    (Input :
+      let w := PublicNonmonicPowerIngress.mountedWidth p
+      let x := radixPadded w (ys.map fun b => canonicalBits w b.val)
+      let y := radixPadded w [canonicalBits w a.val]
+      let div := canonicalBits w p
+      let seed := canonicalBits (2*w) (2^(2*w)/p)
+      let active := macLiveEntry k hk (residentOperandFields x y seed div (2*w) ys.length w)
+      residentTapeView (residentDenseInclusion k) (active.1,bank)=active) :
+    let w := PublicNonmonicPowerIngress.mountedWidth p
+    let x := radixPadded w (ys.map fun b => canonicalBits w b.val)
+    let y := radixPadded w [canonicalBits w a.val]
+    let div := canonicalBits w p
+    let seed := canonicalBits (2*w) (2^(2*w)/p)
+    let active := macLiveEntry k hk (residentOperandFields x y seed div (2*w) ys.length w)
+    let bits := packFixedBlocks w (ys.map fun b => (b*a).val)
+    ∃ (j : ℕ) (out : FixedBitMultitape.Config (ResidentControl k hk) (residentDenseTapeCount k)),
+      j≤residentOperandBudgetAt k ((2*w)*ys.length) (2*w) (2*w) w (2*w) ys.length w ∧
+      (macLiveKernel k hk Hk).run j (active.1,bank)=out ∧
+      (∀ v, out.2 ((residentDenseNumber k).symm (.inl (.inl 14,v)))=prepackedWordTape [] bits v) ∧
+      ∀ i, (residentDenseInclusion k).select i=none → out.2 i=bank i := by
+  obtain ⟨j,out,J,Run,_,_,W,Park⟩ := mountedDenseMACScalarProductReady hk Hk bank ys hne a Input
+  exact ⟨j,out,J,Run,W,Park⟩
 
 private theorem macFieldEncode (w x y p : Nat) :
     (encode w x y p).map Digit.x=canonicalBits w x ∧
@@ -7539,5 +7606,157 @@ theorem actual_f7_overwrite_crosses_alignment :
   simpa only [E] using Read
 
 end MacLowTrimExample
+
+private def macLiveCancellationEntry {k p : Nat} [Fact p.Prime] (hk : 0<k)
+    (gs : List (ZMod p)) (a : ZMod p) :=
+  let w := PublicNonmonicPowerIngress.mountedWidth p
+  let x := radixPadded w (gs.map fun b => canonicalBits w b.val)
+  let y := radixPadded w [canonicalBits w a.val]
+  let div := canonicalBits w p
+  let seed := canonicalBits (2*w) (2^(2*w)/p)
+  macLiveEntry k hk (residentOperandFields x y seed div (2*w) gs.length w)
+
+/-- The live packed-ready arithmetic runs first. Only its actual
+residue-ready halt admits the monic cancellation controller, which
+consumes the previously allocated result pair, not a loaded product. -/
+def denseMACLiveMonicCancellation {k N : Nat} (hk : 0<k) (Hk : 1<k)
+    (ambient : ResidentTapeLanes (residentDenseTapeCount k) N)
+    (unframe : ResidentTapeLanes 6 N) (fold : DenseMACFoldPorts N)
+    (ParkSource : ∀ v, fold.words.select (unframe.address (seedPort 0 v))=none) :=
+  macPaidThen (residentTapeMachine ambient (macLiveKernel k hk Hk))
+    (denseMACUnframeFieldWriteTrim unframe fold ParkSource) macScalarReady (.inl (.inl (.inl (.inl .copy))))
+
+open Polynomial in
+/-- Starting with the actual ready arithmetic bank, multiply the
+monic divisor by the supplied negative leading coefficient, then
+update and trim the original target in a single measured run.
+The exact Euclidean update, strict degree drop and invariant
+normalized GCD come from the returned physical multiplication.
+No claim is made about preparing the initial arithmetic view. -/
+theorem mountedDenseMACLiveMonicCancellation {k p N : Nat} [Fact p.Prime]
+    (hk : 0<k) (Hk : 1<k) (ambient : ResidentTapeLanes (residentDenseTapeCount k) N)
+    (unframe : ResidentTapeLanes 6 N) (fold : DenseMACFoldPorts N) (bank : Fin N → Tape Bool)
+    (low high gs : List (ZMod p))
+    (L : gs.length=high.length)
+    (CanF : PublicFactorInputCodec.CanonicalDense (low++high))
+    (CanG : PublicFactorInputCodec.CanonicalDense gs)
+    (Gm : (PublicFactorOutputCodec.ofDense gs).Monic)
+    (Pos : 0<(PublicFactorOutputCodec.ofDense (low++high)).natDegree)
+    (Input :
+      let a := -(PublicFactorOutputCodec.ofDense (low++high)).leadingCoeff
+      let active := macLiveCancellationEntry hk gs a
+      residentTapeView (residentDenseInclusion k) (residentTapeView ambient (active.1,bank))=active)
+    (Source : ∀ v, bank (unframe.address (seedPort 0 v))=macPackedTape
+      ⟨(PublicFactorInputCodec.paddedCoefficients low).reverse,PublicFactorInputCodec.paddedCoefficients high⟩ v)
+    (Raw : ∀ v, unframe.address (seedPort 1 v)=fold.words.address (macPort 1 v))
+    (Count : ∀ v, unframe.address (seedPort 2 v)=fold.count v)
+    (Product : ∀ v, fold.words.address (macPort 0 v)=
+      ambient.address ((residentDenseNumber k).symm (.inl (.inl 14,v))))
+    (Other : ∀ (i : Fin 6), i≠0 → ∀ v, bank (fold.words.address (macPort i v))=
+      seedPlace (if i=2 then ⟨[],canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p⟩ else ⟨[],[]⟩) v)
+    (BlankCount : ∀ v, bank (fold.count v)=seedPlace ⟨[],[]⟩ v)
+    (CoreSource : ∀ v, ambient.select (unframe.address (seedPort 0 v))=none)
+    (CoreCount : ∀ v, ambient.select (fold.count v)=none)
+    (CoreWords : ∀ (i : Fin 6), i≠0 → ∀ v, ambient.select (fold.words.address (macPort i v))=none)
+    (ParkWords : ∀ (i : Fin 6), i≠1 → ∀ v, unframe.select (fold.words.address (macPort i v))=none)
+    (ParkSource : ∀ v, fold.words.select (unframe.address (seedPort 0 v))=none) :
+    let w := PublicNonmonicPowerIngress.mountedWidth p
+    let F := PublicFactorOutputCodec.ofDense (low++high)
+    let G := PublicFactorOutputCodec.ofDense gs
+    let m := high.length
+    let total := low.length+m
+    let active := macLiveCancellationEntry hk gs (-F.leadingCoeff)
+    let M := denseMACLiveMonicCancellation hk Hk ambient unframe fold ParkSource
+    ∃ (j : Nat) (out : FixedBitMultitape.Config
+        (ResidentControl k hk ⊕ ((((DenseMACUnframePhase ⊕ DenseMACFoldPhase) ⊕ FramingPhase) ⊕
+          DenseMACWritePhase) ⊕ PublicHigherDerivativeTrim.Phase)) N) (kept : List (ZMod p)),
+      j≤residentOperandBudgetAt k ((2*w)*gs.length) (2*w) (2*w) w (2*w) gs.length w+1+
+        (2*(m*(w+1)+1)+1+(m*(4*w+7)+m*w+2)+1+((2*w+4)*m+1)+1+(2*((w+1)*m)+3)+1+
+          PublicRemainderDecision.tailCost w ((w+1)*total) total) ∧
+      M.runToHalt j (.inl active.1,bank)=some (j,out) ∧
+      ((kept=[] ∧ out.1=.inr (.inr .tail)) ∨
+        (PublicFactorInputCodec.CanonicalDense kept ∧ out.1=.inr (.inr .done))) ∧
+      PublicFactorOutputCodec.ofDense kept=F-X^(F.natDegree-G.natDegree)*(G*C F.leadingCoeff) ∧
+      (PublicFactorOutputCodec.ofDense kept).natDegree<F.natDegree ∧
+      normalize (EuclideanDomain.gcd (PublicFactorOutputCodec.ofDense kept) G)=normalize (EuclideanDomain.gcd F G) ∧
+      ∀ v, out.2 (unframe.address (seedPort 0 v))=
+        macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients kept⟩ v := by
+  let w := PublicNonmonicPowerIngress.mountedWidth p
+  let F := PublicFactorOutputCodec.ofDense (low++high)
+  let G := PublicFactorOutputCodec.ofDense gs
+  let a := -F.leadingCoeff
+  let active := macLiveCancellationEntry hk gs a
+  let A := residentTapeMachine ambient (macLiveKernel k hk Hk)
+  let B := denseMACUnframeFieldWriteTrim unframe fold ParkSource
+  let M := denseMACLiveMonicCancellation hk Hk ambient unframe fold ParkSource
+  let b := fun j => bank (ambient.address j)
+  have Gn : gs≠[] := by
+    intro E
+    rw [E] at CanG
+    rcases CanG with H | ⟨H,_⟩ <;> simp at H
+  obtain ⟨i,u,I,Run,Stop,Ad,On,_⟩ := mountedDenseMACScalarProductReady hk Hk b gs Gn a Input
+  let v := A.run i (active.1,bank)
+  have R : residentTapeView ambient v=u := by
+    obtain ⟨E,_⟩ := residentTapeRun ambient (macLiveKernel k hk Hk) (active.1,bank) i
+    exact E.trans Run
+  have T : A.step v=none :=
+    (mac_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentTapeStop)
+      ambient (macLiveKernel k hk Hk) v (by rw [R]; exact Stop)
+  have Q : macScalarReady v.1=true := by
+    change macScalarReady (residentTapeView ambient v).1=true
+    rw [R]
+    exact Ad
+  obtain ⟨j,J,Enter⟩ := macPaidThen_first A B macScalarReady (.inl (.inl (.inl (.inl .copy))))
+    (active.1,bank) v i rfl T Q
+  obtain ⟨_,Park⟩ := residentTapeRun ambient (macLiveKernel k hk Hk) (active.1,bank) i
+  have In (b : Bool) : v.2 (unframe.address (seedPort 0 b))=macPackedTape
+      ⟨(PublicFactorInputCodec.paddedCoefficients low).reverse,PublicFactorInputCodec.paddedCoefficients high⟩ b :=
+    (Park _ (CoreSource b)).trans (Source b)
+  have CountOn (b : Bool) : v.2 (fold.count b)=seedPlace ⟨[],[]⟩ b :=
+    (Park _ (CoreCount b)).trans (BlankCount b)
+  have View : DenseMACRecordView fold v.2 (canonicalBits w p)
+      ⟨[],packFixedBlocks w (gs.map fun b => (b*a).val)++[]⟩ ⟨[],[]⟩ ⟨[],[]⟩ := by
+    apply macExt
+    intro i b
+    rw [macBankAt]
+    by_cases H : i=0
+    · subst i
+      rw [Product]
+      have E := congrFun (congrArg Prod.snd R) ((residentDenseNumber k).symm (.inl (.inl 14,b)))
+      change v.2 (ambient.address ((residentDenseNumber k).symm (.inl (.inl 14,b))))=_ at E
+      rw [E,On b,prepackedWordTape_eq,List.append_nil]
+      rfl
+    · rw [Park _ (CoreWords i H b)]
+      have E := Other i H b
+      fin_cases i <;> first | exact E | exact (H rfl).elim
+  obtain ⟨l,out,kept,Cost,Done,Shape,Value,Drop,Gcd,Read⟩ := mountedDenseMACMonicCancellation unframe fold v.2
+    low high gs [] [] L CanF CanG Gm Pos In Raw Count View CountOn ParkWords ParkSource
+  obtain ⟨RunB,StopB,_⟩ := B.runToHalt_spec _ _ _ _ Done
+  let final : FixedBitMultitape.Config
+      (ResidentControl k hk ⊕ ((((DenseMACUnframePhase ⊕ DenseMACFoldPhase) ⊕ FramingPhase) ⊕
+        DenseMACWritePhase) ⊕ PublicHigherDerivativeTrim.Phase)) N := (.inr out.1,out.2)
+  have Both : M.run (j+l) (.inl active.1,bank)=final := by
+    rw [FixedBitMultitape.run_add]
+    change M.run j (.inl active.1,bank)=(.inr (.inl (.inl (.inl (.inl .copy)))),v.2) at Enter
+    rw [Enter]
+    exact (macPaidThen_last A B macScalarReady (.inl (.inl (.inl (.inl .copy)))) l
+      (.inl (.inl (.inl (.inl .copy))),v.2)).trans (by rw [RunB])
+  have Halt : M.step final=none := by
+    have H : B.transition out.1 (fun i => (out.2 i).head)=none := by
+      cases C : B.transition out.1 (fun i => (out.2 i).head) with
+      | none => rfl
+      | some b => simp only [FixedBitMultitape.step,C,Option.map_some,reduceCtorEq] at StopB
+    change (Option.map _ ((B.transition out.1 (fun i => (out.2 i).head)).map fun z => ((Sum.inr z.1),z.2)))=none
+    rw [H]
+    rfl
+  obtain ⟨t,K,U⟩ := M.runToHalt_of_run (.inl active.1,bank) (j+l) (Both.symm ▸ Halt)
+  have Exact := (mac_origin CSLibReciprocalSeedTransfer
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedFirstHaltFuel) M (.inl active.1,bank) _ _ t U
+  rw [Both] at Exact
+  refine ⟨t,final,kept,?_,Exact,?_,Value,Drop,Gcd,Read⟩
+  · exact K.trans (Nat.add_le_add (J.trans (Nat.add_le_add_right I 1)) Cost)
+  · rcases Shape with ⟨X,Y⟩ | ⟨X,Y⟩
+    · exact .inl ⟨X,congrArg Sum.inr Y⟩
+    · exact .inr ⟨X,congrArg Sum.inr Y⟩
 
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter

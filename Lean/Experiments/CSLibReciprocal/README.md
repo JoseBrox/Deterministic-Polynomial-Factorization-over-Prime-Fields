@@ -846,6 +846,14 @@ example independently checks trimming across the former alignment
 point: adding the staged [4,5] to [3,2] yields [0,0], and the original
 target returns exactly [0,4], not [0,4,0] or blank.
 
+The monic update now executes the scalar multiplication on the actual
+live arithmetic bank and waits for its recognized residue-ready halt.
+The result on the original arithmetic output pair is consumed in
+place, with no second loading of coefficients. Target, modulus and
+workspace are kept on their authenticated parked pairs. The theorem
+starts after preparing the two packed operands and the arithmetic
+view; it does not select the scalar or produce the seed.
+
 ## Independent check
 
 Use an isolated checkout of
