@@ -182,6 +182,83 @@ theorem RowPlan.simulateThreeRows {State : Type u} {Symbol : Type v} {Encoded : 
   refine ⟨T, ho, Nat.le_trans hc ?_⟩
   exact Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left ht r))
 
+/-- A single envelope for the three caps. This bounds their sum while
+leaving the actual row charges separate in the simulation. -/
+private theorem sourceBudget_exact_envelope (a b c loss : Nat) :
+    sourceBudget a b c loss + 1 ≤ 2 ^ (c+loss+2+((621*(a+b)+91)/92)) := by
+  let e := (621*(a+b)+91)/92
+  have row (A D : Nat) (hA : A ≤ 621) (hD : D ≤ 621) :
+      dyadicRow a b A D ≤ 2^e := by
+    have H : A*a+D*b ≤ 621*(a+b) := by
+      rw [Nat.mul_add]
+      exact Nat.add_le_add (Nat.mul_le_mul_right a hA) (Nat.mul_le_mul_right b hD)
+    apply Nat.pow_le_pow_right (by decide)
+    exact Nat.div_le_div_right (Nat.add_le_add_right H 91)
+  have H := Nat.add_le_add (Nat.add_le_add (row 621 92 (by decide) (by decide))
+    (row 519 184 (by decide) (by decide))) (row 276 368 (by decide) (by decide))
+  let M := 2^c * 2^loss
+  have hM : 0 < M := Nat.mul_pos (Nat.pow_pos (by decide)) (Nat.pow_pos (by decide))
+  have he : 0 < 2^e := Nat.pow_pos (by decide)
+  have hpos : 0 < M * 2^e := Nat.mul_pos hM he
+  have hcap : sourceBudget a b c loss ≤ 3*(M*2^e) := by
+    unfold sourceBudget
+    change M * (dyadicRow a b 621 92 + dyadicRow a b 519 184 + dyadicRow a b 276 368) ≤ _
+    calc
+      _ ≤ M * (2^e+2^e+2^e) := Nat.mul_le_mul_left M H
+      _ = 3*(M*2^e) := by
+        rw [Nat.mul_add, Nat.mul_add]
+        omega
+  have hex : 2^(c+loss+2+e) = 4*(M*2^e) := by
+    simp only [Nat.pow_add, M]
+    change 2^c * 2^loss * 4 * 2^e = _
+    ac_rfl
+  change _ ≤ 2^(c+loss+2+e)
+  rw [hex]
+  omega
+
+/-- Clear the denominator four in the headline exponent on the same
+verified run. The separate loss and outer simulation terms remain
+explicit; the theorem does not supply the run or any row charge. -/
+theorem RowPlan.simulateThreeRows_powerFour {State : Type u} {Symbol : Type v} {Encoded : Type w}
+    {step : State → State × List Symbol} {start stop : State}
+    {halted : State → Prop} {encode : Symbol → Encoded}
+    {result : Nat → List Encoded → Prop}
+    {used : RowCost} {out : List Symbol} {a b c loss k r : Nat}
+    (plan : RowPlan step start stop out used) (finalHalt : halted stop)
+    (simulator : BlankSimulationContract step start halted encode result k)
+    (charges : Fits used a b c loss) (lossCap : loss ≤ a+b) (hr : 0 < r) :
+    let q := a+b
+    ∃ T, result T (out.map encode) ∧
+      T^(r*4) ≤ ((80*k+2)*(c+11)*r)^(r*4) *
+        2^(r*(27*q+4*(c+loss+2)+3)+4*q) := by
+  intro q
+  obtain ⟨T, ho, hc⟩ := plan.simulateThreeRows finalHalt simulator charges lossCap hr
+  let e := (621*q+91)/92
+  let K := (80*k+2)*(c+11)*r
+  have HB : sourceBudget a b c loss + 1 ≤ 2^(c+loss+2+e) :=
+    sourceBudget_exact_envelope a b c loss
+  have H : T^r ≤ K^r * (2^(c+loss+2+e))^r * 2^q :=
+    Nat.le_trans hc (Nat.mul_le_mul_right _ (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left HB r)))
+  have he : 4*e ≤ 27*q+3 := by
+    dsimp [e]
+    omega
+  have hExp : (c+loss+2+e)*r*4+q*4 ≤ r*(27*q+4*(c+loss+2)+3)+4*q := by
+    have p : 4*(c+loss+2+e) ≤ 27*q+4*(c+loss+2)+3 := by
+      rw [Nat.mul_add]
+      omega
+    calc
+      _ = r*(4*(c+loss+2+e))+4*q := by ac_rfl
+      _ ≤ _ := Nat.add_le_add_right (Nat.mul_le_mul_left r p) _
+  refine ⟨T, ho, ?_⟩
+  calc
+    T^(r*4) = (T^r)^4 := Nat.pow_mul _ _ _
+    _ ≤ (K^r*(2^(c+loss+2+e))^r*2^q)^4 := Nat.pow_le_pow_left H 4
+    _ = K^(r*4) * (2^((c+loss+2+e)*r*4) * 2^(q*4)) := by
+      simp only [Nat.mul_pow, ← Nat.pow_mul, Nat.mul_assoc]
+    _ ≤ _ := by
+      rw [← Nat.pow_add]
+      exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by decide) hExp)
+
 /-- Exact rational-loss comparison: integer exponent test, no appeal to a
 real-log asymptotic theorem.  q is the base-2 exponent of the dyadic input cap. -/
 theorem rationalLossGate (q loss r numerator denominator : Nat)
