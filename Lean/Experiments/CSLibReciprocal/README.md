@@ -797,6 +797,13 @@ the same physical result, modulus and erased strip, it reaches the
 right blank of the original padded coefficient encoding without
 changing its width. Trimming and replacing the target remain separate.
 
+From an aligned packed target and an already mounted scalar-product
+stream, one finite run now deblocks the target, consumes its count in
+the field fold, and reframes the sums into the canonical packed width.
+The original source and modulus are preserved. The clock includes both
+routing rows and the exact-width framing pass; multiplication, trimming
+and replacing the target are still outside this fragment.
+
 ## Independent check
 
 Use an isolated checkout of
