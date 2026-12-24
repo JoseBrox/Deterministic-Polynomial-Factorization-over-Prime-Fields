@@ -10159,4 +10159,108 @@ theorem mountedDenseMACLiteralArithPreload {p : Nat} [Fact p.Prime] (k : Nat)
   · rw [E]
     rfl
 
+
+private theorem macSourceExtendAssoc {n : Nat}
+    (source : Tape Bool) (board : Fin n → Tape Bool) (extra : Fin 2 → Tape Bool) :
+    Fin.cases (motive:=fun _ => Tape Bool) source
+      (Fin.addCases (motive:=fun _ => Tape Bool) board extra) =
+    Fin.addCases (motive:=fun _ => Tape Bool)
+      (Fin.cases (motive:=fun _ => Tape Bool) source board) extra := by
+  funext q
+  refine Fin.cases ?_ (fun i => ?_) q
+  · rfl
+  · refine Fin.addCases (fun j => ?_) (fun j => ?_) i
+    · change Fin.addCases (motive:=fun _ => Tape Bool) board extra (j.castAdd 2)=
+        Fin.addCases (motive:=fun _ => Tape Bool)
+          (Fin.cases (motive:=fun _ => Tape Bool) source board) extra ((j.castAdd 2).succ)
+      have I : (j.castAdd 2).succ=j.succ.castAdd 2 := rfl
+      rw [I,Fin.addCases_left,Fin.addCases_left]
+      rfl
+    · change Fin.addCases (motive:=fun _ => Tape Bool) board extra (j.natAdd n)=
+        Fin.addCases (motive:=fun _ => Tape Bool)
+          (Fin.cases (motive:=fun _ => Tape Bool) source board) extra ((j.natAdd n).succ)
+      have I : (j.natAdd n).succ=j.natAdd (n+1) := Fin.ext (by
+        change n+j.val+1=(n+1)+j.val
+        omega)
+      rw [I,Fin.addCases_right,Fin.addCases_right]
+
+private def macLiteralStaticEntry (k : Nat) (hk : 0<k) : ResidentControl k hk :=
+  (macLiveEntry k hk (fun _ => [])).1
+
+private theorem macLiteralStaticEntry_eq {k p : Nat} [Fact p.Prime] (hk : 0<k)
+    (gs : List (ZMod p)) (a : ZMod p) :
+    (macLiveCancellationEntry hk gs a).1=macLiteralStaticEntry k hk := rfl
+
+/-- Fixed source controller with an input-independent arithmetic entry.
+The two loaders share one literal input head. -/
+def denseMACFullLiteralPass {k : Nat} (hk : 0<k) (Hk : 1<k) :=
+  macPaidThen (denseMACLiteralArithPreloader k) (denseMACLiteralWithOutput hk Hk (macLiteralStaticEntry k hk))
+    macArithPreloadReady (.inl (.inl (0,.tag)))
+
+open Polynomial in
+/-- One measured monic cancellation from a single escaped wire and
+otherwise blank work tapes. The supplied raw arithmetic words, including
+the reciprocal seed, are explicitly part of the ordinary wire. -/
+theorem mountedDenseMACFullLiteralPass {k p : Nat} [Fact p.Prime]
+    (hk : 0<k) (Hk : 1<k) (pre : List (ZMod p)) (a : ZMod p) (gs : List (ZMod p))
+    (ha : a≠0) (CanG : PublicFactorInputCodec.CanonicalDense gs) (Gm : (PublicFactorOutputCodec.ofDense gs).Monic)
+    (Pos : 0<(PublicFactorOutputCodec.ofDense (pre++[a])).natDegree)
+    (degree : (PublicFactorOutputCodec.ofDense gs).natDegree ≤
+      (PublicFactorOutputCodec.ofDense (pre++[a])).natDegree) :
+    let w := PublicNonmonicPowerIngress.mountedWidth p
+    let x := pre++[a]
+    let F := PublicFactorOutputCodec.ofDense x
+    let G := PublicFactorOutputCodec.ofDense gs
+    let xs := PublicFactorInputCodec.paddedCoefficients x
+    let ys := PublicFactorInputCodec.paddedCoefficients gs
+    let fields := denseMACLiteralArithFields gs
+    let data := prepackedStream (denseMACPackedInputFields xs ys)
+    let wire := prepackedStream fields++data
+    let s := prepackedInitial (0 : Fin 6) wire
+    let M := denseMACFullLiteralPass hk Hk
+    ∃ (j : Nat) (out : FixedBitMultitape.Config
+        (PrepackedControl 6 Unit ⊕
+          (MacLiteralOutputPhase k hk ⊕ (DenseMACOutputPhase ⊕ DenseMACOutputRewindPhase)))
+        (MacLiteralOutputTapes k)) (kept : List (ZMod p)),
+      j≤prepackedTicks fields+1+(6*(xs.length+ys.length)+16+
+        (residentDenseSourceCoefficientAt k+80)*(toomPointCount k)^(Nat.clog k (2*((2*w)*x.length)+1))+
+        (8*(PublicFactorInputCodec.paddedCoefficients kept).length+6)) ∧
+      M.runToHalt j (.inl s.1,s.2)=some (j,out) ∧ out.1=.inr (.inr (.inr .done)) ∧
+      out.2 (macLiteralOut k true)=Tape.mk₁ (denseMACOutputWire (PublicFactorInputCodec.paddedCoefficients kept)) ∧
+      (kept=[] ∨ PublicFactorInputCodec.CanonicalDense kept) ∧
+      PublicFactorOutputCodec.ofDense kept=F-X^(F.natDegree-G.natDegree)*(G*C F.leadingCoeff) ∧
+      (PublicFactorOutputCodec.ofDense kept).natDegree<F.natDegree ∧
+      normalize (EuclideanDomain.gcd (PublicFactorOutputCodec.ofDense kept) G)=normalize (EuclideanDomain.gcd F G) := by
+  let fields := denseMACLiteralArithFields gs
+  let xs := PublicFactorInputCodec.paddedCoefficients (pre++[a])
+  let ys := PublicFactorInputCodec.paddedCoefficients gs
+  let data := prepackedStream (denseMACPackedInputFields xs ys)
+  let wire := prepackedStream fields ++ data
+  let s : FixedBitMultitape.Config (PrepackedControl 6 Unit) (MacLiteralOutputTapes k) :=
+    prepackedInitial (0 : Fin 6) wire
+  let A := denseMACLiteralArithPreloader k
+  let B := denseMACLiteralWithOutput hk Hk (macLiteralStaticEntry k hk)
+  let M := denseMACFullLiteralPass hk Hk
+  let v := A.run (prepackedTicks fields) s
+  obtain ⟨Image,Halt,Ad⟩ := mountedDenseMACLiteralArithPreload k gs data
+  obtain ⟨IngressBlank,Blank,AtMod,Rulers,PackInputs,Untouched,Other,BlankCount⟩ :=
+    denseMACLiteralArithBoard_ready hk gs a
+  obtain ⟨l,u,kept,Cost,Done,Tag,Wire,Shape,Value,Drop,Gcd,_⟩ :=
+    mountedDenseMACLiteralEscapedResult hk Hk (denseMACLiteralArithBoard k gs) pre a gs ha CanG Gm Pos degree
+      IngressBlank Blank AtMod Rulers PackInputs Untouched Other BlankCount (prepackedStream fields).reverse
+  have E : v.2=macLiteralOutputBoot (denseMACLiteralArithBoard k gs) (prepackedStream fields).reverse data := by
+    have H := congrArg Prod.snd Image
+    have Assoc := macSourceExtendAssoc (Tape.mk₂ (prepackedStream fields).reverse data)
+      (denseMACLiteralArithBoard k gs) (fun _ : Fin 2 => Tape.mk₁ [])
+    exact H.trans Assoc
+  have D : B.runToHalt l (.inl (.inl (0,.tag)),v.2)=some (l,u) := by
+    rw [E]
+    exact Done
+  obtain ⟨i,I,Next⟩ := macPaidThen_first A B macArithPreloadReady (.inl (.inl (0,.tag)))
+    s v (prepackedTicks fields) rfl Halt Ad
+  obtain ⟨t,T,Exact⟩ := macPaidThen_finish A B macArithPreloadReady (.inl (.inl (0,.tag)))
+    s v.2 u i l Next D
+  refine ⟨t,(.inr u.1,u.2),kept,?_,Exact,congrArg Sum.inr Tag,Wire,Shape,Value,Drop,Gcd⟩
+  exact T.trans (Nat.add_le_add I Cost)
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter

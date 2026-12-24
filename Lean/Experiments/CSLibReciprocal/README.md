@@ -969,6 +969,15 @@ next part of the ordinary wire at the same head. Both future output
 tapes stay blank. The preload does not compute the reciprocal seed or
 deblock the supplied raw divisor.
 
+The measured monic-cancellation source now starts with one ordinary
+escaped wire and otherwise blank work tapes. It loads the six arithmetic
+fields and the four packed polynomial tracks at the same input head,
+then captures, cancels and emits the result at its first bit. The finite
+controller's entry is independent of the polynomial. All source rows
+are charged, including the handoff. The reciprocal seed and raw divisor
+are supplied fields; neither general division nor two-tape compilation
+is claimed here.
+
 ## Independent check
 
 Use an isolated checkout of
