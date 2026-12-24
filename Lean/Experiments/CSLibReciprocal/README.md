@@ -912,6 +912,14 @@ unchanged. For L packed cells across the two inputs, the wire has
 4L+4 bits and the measured loading route has 6L+16 rows. The raw
 divisor, reciprocal seed, and other mounted data are still separate.
 
+The source now reads the four escaped target and divisor tracks and
+continues into the fixed captured cancellation on that same board.
+The raw divisor and reciprocal seed remain mounted and do not move
+during loading. The first halt leaves the updated polynomial on the
+original target pair; the measured budget adds exactly the four-field
+loader allowance to the existing cancellation allowance. No output
+serializer, two-tape compilation or repeated division is claimed.
+
 ## Independent check
 
 Use an isolated checkout of
