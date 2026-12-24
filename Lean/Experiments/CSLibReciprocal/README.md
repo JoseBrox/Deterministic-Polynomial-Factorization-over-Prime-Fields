@@ -893,6 +893,12 @@ included, and each positive exponent slack admits one input-independent
 arity. This is a source-row tariff for one step, not a bound for a
 two-tape compilation or an iteration of Euclidean division.
 
+A fixed capture and cancellation board separates the original arithmetic
+core from sixteen outer tapes. Its literal addresses tie the captured
+scalar to the arithmetic scalar pair, the aligned target to the fold
+target, and the product to the existing multiplication output. The
+cross-stage parking facts follow from role separation, not caller claims.
+
 ## Independent check
 
 Use an isolated checkout of

@@ -8489,4 +8489,174 @@ theorem mountedDenseMACCapturedMonicCancellation {k p N : Nat} [Fact p.Prime]
   · exact .inl ⟨h,congrArg Sum.inr J⟩
   · exact .inr ⟨h,congrArg Sum.inr J⟩
 
+
+private abbrev MacCaptureRole := Fin 21 ⊕ Fin 8
+
+private def macCaptureOutsideNumber : Fin 16 ≃ Fin 8 × Bool :=
+  (finProdFinEquiv : Fin 8 × Fin 2 ≃ Fin (8*2)).symm.trans (Equiv.prodCongr (Equiv.refl _) finTwoEquiv)
+
+private def macCaptureAddress (k : Nat) (a : MacCaptureRole × Bool) :
+    Fin (residentDenseTapeCount k+16) :=
+  match a.1 with
+  | .inl r => ((residentDenseNumber k).symm (.inl (.inl r,a.2))).castAdd 16
+  | .inr r => (macCaptureOutsideNumber.symm (r,a.2)).natAdd (residentDenseTapeCount k)
+
+private theorem macCaptureAddressInj (k : Nat) : Function.Injective (macCaptureAddress k) := by
+  rintro ⟨a,u⟩ ⟨b,v⟩ H
+  rcases a with a|a <;> rcases b with b|b
+  · have V := congrArg Fin.val H
+    have E : (((.inl a : ResidentDenseLane k),u))=(.inl b,v) :=
+      Sum.inl.inj ((residentDenseNumber k).symm.injective (Fin.ext V))
+    have R : (a,u)=(b,v) :=
+      Prod.ext (Sum.inl.inj (congrArg Prod.fst E)) (congrArg (fun z : ResidentDenseLane k × Bool => z.2) E)
+    exact congrArg (fun z : Fin 21 × Bool => (Sum.inl z.1,z.2)) R
+  · have V := congrArg Fin.val H
+    change ((residentDenseNumber k).symm (.inl (.inl a,u))).val =
+      residentDenseTapeCount k+(macCaptureOutsideNumber.symm (b,v)).val at V
+    have B := ((residentDenseNumber k).symm (.inl (.inl a,u))).isLt
+    omega
+  · have V := congrArg Fin.val H
+    change residentDenseTapeCount k+(macCaptureOutsideNumber.symm (a,u)).val =
+      ((residentDenseNumber k).symm (.inl (.inl b,v))).val at V
+    have B := ((residentDenseNumber k).symm (.inl (.inl b,v))).isLt
+    omega
+  · have V := congrArg Fin.val H
+    change residentDenseTapeCount k+(macCaptureOutsideNumber.symm (a,u)).val =
+      residentDenseTapeCount k+(macCaptureOutsideNumber.symm (b,v)).val at V
+    have E : (a,u)=(b,v) := macCaptureOutsideNumber.symm.injective (Fin.ext (Nat.add_left_cancel V))
+    exact congrArg (fun z : Fin 8 × Bool => (Sum.inr z.1,z.2)) E
+
+private def macCaptureLanes {I : Type} {m : Nat} (k : Nat) (index : Fin m ≃ I × Bool)
+    (role : I → MacCaptureRole) (Inj : Function.Injective role) :
+    ResidentTapeLanes m (residentDenseTapeCount k+16) :=
+  macStaticLanes (fun j => macCaptureAddress k (role (index j).1,(index j).2)) (by
+    intro i j H
+    have E := macCaptureAddressInj k H
+    apply index.injective
+    exact Prod.ext (Inj (congrArg Prod.fst E)) (congrArg (fun p : MacCaptureRole × Bool => p.2) E))
+
+private theorem macCaptureLanes_address {I : Type} {m : Nat} (k : Nat)
+    (index : Fin m ≃ I × Bool) (role : I → MacCaptureRole) (Inj : Function.Injective role) (i : I) (v : Bool) :
+    (macCaptureLanes k index role Inj).address (index.symm (i,v))=macCaptureAddress k (role i,v) := by
+  change macCaptureAddress k (role (index (index.symm (i,v))).1,(index (index.symm (i,v))).2)=_
+  rw [Equiv.apply_symm_apply]
+
+private theorem macCaptureLanes_park {I : Type} {m : Nat} (k : Nat)
+    (index : Fin m ≃ I × Bool) (role : I → MacCaptureRole) (Inj : Function.Injective role)
+    (r : MacCaptureRole) (v : Bool) (Avoid : ∀ i, role i≠r) :
+    (macCaptureLanes k index role Inj).select (macCaptureAddress k (r,v))=none := by
+  cases E : (macCaptureLanes k index role Inj).select (macCaptureAddress k (r,v)) with
+  | none => rfl
+  | some j =>
+    have H := (macCaptureLanes k index role Inj).exactSelect _ _ E
+    apply False.elim
+    apply Avoid (index j).1
+    exact congrArg Prod.fst (macCaptureAddressInj k H)
+
+private def macFixedCaptureRole (i : Bool) : MacCaptureRole :=
+  if i then .inl 18 else .inr 0
+private def macFixedAlignRole (i : Bool) : MacCaptureRole :=
+  if i then .inr 1 else .inr 0
+private def macFixedNegRole (i : Bool) : MacCaptureRole :=
+  if i then .inl 18 else .inl 7
+
+/-- All three prefixes use the same physical pair addresses. In
+particular, the leading-word register is the raw scalar lane. -/
+def denseMACFixedCaptureLanes (k : Nat) :=
+  macCaptureLanes k macCompareLane macFixedCaptureRole (by decide)
+def denseMACFixedAlignLanes (k : Nat) :=
+  macCaptureLanes k macCompareLane macFixedAlignRole (by decide)
+def denseMACFixedNegLanes (k : Nat) :=
+  macCaptureLanes k macCompareLane macFixedNegRole (by decide)
+
+theorem denseMACFixedCaptureLinks (k : Nat) :
+    (∀ v, (denseMACFixedAlignLanes k).address (macComparePort false v)=
+      (denseMACFixedCaptureLanes k).address (macComparePort false v)) ∧
+    (∀ v, (denseMACFixedNegLanes k).address (macComparePort true v)=
+      (denseMACFixedCaptureLanes k).address (macComparePort true v)) ∧
+    (∀ v, (denseMACFixedCaptureLanes k).address (macComparePort true v)=
+      (denseLivePairAddr k 4 v).castAdd 16) ∧
+    ∀ v, (denseMACFixedNegLanes k).address (macComparePort false v)=
+      ((denseMACWidthThreePorts k).address (macWidthFanPort 3 0 v)).castAdd 16 := by
+  simp only [denseMACFixedCaptureLanes,denseMACFixedAlignLanes,denseMACFixedNegLanes,macComparePort,
+    macCaptureLanes_address,denseMACWidthThreePorts_exact]
+  exact ⟨fun _ => rfl,fun _ => rfl,fun _ => rfl,fun _ => rfl⟩
+
+theorem denseMACFixedCaptureParking (k : Nat) :
+    (∀ v, (denseMACFixedCaptureLanes k).select ((denseMACFixedAlignLanes k).address
+      (macComparePort true v))=none) ∧
+    (∀ v, (denseMACFixedAlignLanes k).select ((denseMACFixedCaptureLanes k).address
+      (macComparePort true v))=none) ∧
+    (∀ side v, (denseMACFixedNegLanes k).select ((denseMACFixedAlignLanes k).address
+      (macComparePort side v))=none) ∧
+    (∀ v, (denseMACFixedCaptureLanes k).select ((denseMACFixedNegLanes k).address
+      (macComparePort false v))=none) ∧
+    ∀ v, (denseMACFixedAlignLanes k).select ((denseMACFixedNegLanes k).address
+      (macComparePort false v))=none := by
+  simp only [denseMACFixedCaptureLanes,denseMACFixedAlignLanes,denseMACFixedNegLanes,macComparePort,
+    macCaptureLanes_address]
+  refine ⟨fun v => macCaptureLanes_park _ _ _ _ _ v (by decide),
+    fun v => macCaptureLanes_park _ _ _ _ _ v (by decide),?_,
+    fun v => macCaptureLanes_park _ _ _ _ _ v (by decide),
+    fun v => macCaptureLanes_park _ _ _ _ _ v (by decide)⟩
+  intro side v
+  cases side <;> exact macCaptureLanes_park _ _ _ _ _ v (by decide)
+
+/-- The arithmetic core occupies the initial segment of the ambient tape
+indices; the outer target, divisor, fold workspace and counter follow it. -/
+def denseMACFixedResidualCore (k : Nat) :
+    ResidentTapeLanes (residentDenseTapeCount k) (residentDenseTapeCount k+16) :=
+  macStaticLanes (fun j => j.castAdd 16) (by intro i j E; exact Fin.ext (congrArg (fun q : Fin (residentDenseTapeCount k+16) => q.val) E))
+
+private theorem macCaptureCoreAway (k : Nat) (r : Fin 8) (v : Bool) :
+    (denseMACFixedResidualCore k).select (macCaptureAddress k (.inr r,v))=none := by
+  cases E : (denseMACFixedResidualCore k).select (macCaptureAddress k (.inr r,v)) with
+  | none => rfl
+  | some j =>
+    have H := (denseMACFixedResidualCore k).exactSelect _ _ E
+    have V := congrArg Fin.val H
+    change j.val=residentDenseTapeCount k+(macCaptureOutsideNumber.symm (r,v)).val at V
+    have J := j.isLt
+    omega
+
+private def macFixedFoldRole (i : Fin 6) : MacCaptureRole :=
+  (![.inl 14,.inr 2,.inr 3,.inr 4,.inr 5,.inr 6] : Fin 6 → MacCaptureRole) i
+private def macFixedUnframeRole (i : Fin 3) : MacCaptureRole :=
+  (![.inr 0,.inr 2,.inr 7] : Fin 3 → MacCaptureRole) i
+
+def denseMACFixedResidualFold (k : Nat) : DenseMACFoldPorts (residentDenseTapeCount k+16) where
+  words := macCaptureLanes k macNumber macFixedFoldRole (by decide)
+  count := ⟨fun v => macCaptureAddress k (.inr 7,v),fun _ _ H =>
+    congrArg Prod.snd (macCaptureAddressInj k H)⟩
+  away v := macCaptureLanes_park k macNumber macFixedFoldRole (by decide) (.inr 7) v (by decide)
+
+def denseMACFixedResidualUnframe (k : Nat) : ResidentTapeLanes 6 (residentDenseTapeCount k+16) :=
+  macCaptureLanes k frameNumber macFixedUnframeRole (by decide)
+
+theorem denseMACFixedResidualLinks (k : Nat) :
+    let core := denseMACFixedResidualCore k
+    let unframe := denseMACFixedResidualUnframe k
+    let fold := denseMACFixedResidualFold k
+    (∀ v, unframe.address (seedPort 0 v)=(denseMACFixedAlignLanes k).address (macComparePort false v)) ∧
+    (∀ v, unframe.address (seedPort 1 v)=fold.words.address (macPort 1 v)) ∧
+    (∀ v, unframe.address (seedPort 2 v)=fold.count v) ∧
+    (∀ v, fold.words.address (macPort 0 v)=core.address ((residentDenseNumber k).symm (.inl (.inl 14,v)))) ∧
+    (∀ v, fold.words.select (unframe.address (seedPort 0 v))=none) ∧
+    (∀ v, core.select (unframe.address (seedPort 0 v))=none) ∧
+    (∀ v, core.select (fold.count v)=none) ∧
+    (∀ (i : Fin 6), i≠0 → ∀ v, core.select (fold.words.address (macPort i v))=none) ∧
+    ∀ (i : Fin 6), i≠1 → ∀ v, unframe.select (fold.words.address (macPort i v))=none := by
+  simp only [denseMACFixedResidualUnframe,denseMACFixedResidualFold,denseMACFixedAlignLanes,
+    macComparePort,show macPort=(fun i v => macNumber.symm (i,v)) from rfl,
+    show seedPort=(fun i v => frameNumber.symm (i,v)) from rfl,macCaptureLanes_address]
+  refine ⟨fun _ => rfl,fun _ => rfl,fun _ => rfl,fun _ => rfl,?_,?_,?_,?_,?_⟩
+  · intro v
+    exact macCaptureLanes_park k macNumber macFixedFoldRole (by decide) (.inr 0) v (by decide)
+  · exact macCaptureCoreAway k 0
+  · exact macCaptureCoreAway k 7
+  · intro i h v
+    fin_cases i <;> first | contradiction | exact macCaptureCoreAway k _ v
+  · intro i h v
+    fin_cases i <;> first | contradiction | exact (macCaptureLanes_park k frameNumber macFixedUnframeRole (by decide) _ v (by decide))
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter
