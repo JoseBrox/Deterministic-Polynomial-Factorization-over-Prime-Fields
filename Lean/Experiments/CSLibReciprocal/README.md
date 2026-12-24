@@ -886,6 +886,13 @@ negates, packs, multiplies and cancels, with strict degree decrease and normaliz
 GCD laws for the original target. The raw divisor and seed remain mounted
 inputs. The paid first-halt composition proof is shared between entries.
 
+The captured cancellation first-halt witness now carries the fixed-arity
+recursion-bucket bound as well as the exact stage budget. All controller
+rows for capture, alignment, pack, arithmetic, mutation and trim are
+included, and each positive exponent slack admits one input-independent
+arity. This is a source-row tariff for one step, not a bound for a
+two-tape compilation or an iteration of Euclidean division.
+
 ## Independent check
 
 Use an isolated checkout of

@@ -8210,6 +8210,112 @@ def denseMACCapturedMonicCancellation {k N : Nat} (hk : 0<k) (Hk : 1<k)
     (denseMACPackMonicCancellation hk Hk ambient (denseMACWidthThreePorts k) unframe fold ParkSource enter)
     macNegReady (.inl (.inl .copy))
 
+
+/-- The measured cap of the captured monic-cancellation step. The three
+lengths at the front are actual packed-word lengths; no tape compilation
+or repeated Euclidean step is included. -/
+def macCapturedCancellationClock (k w lo nx ng m total : Nat) : Nat :=
+  macLeadCost lo w+1+PublicRemainderCancel.alignCost nx ng+1+(w+1+(w+1))+1+
+    (2*(w+1)+1+(residentDensePackingBudget w w m 1+1)+1+
+      (residentOperandBudgetAt k ((2*w)*m) (2*w) (2*w) w (2*w) m w+1+
+        (2*(m*(w+1)+1)+1+(m*(4*w+7)+m*w+2)+1+((2*w+4)*m+1)+1+
+          (2*((w+1)*m)+3)+1+PublicRemainderDecision.tailCost w ((w+1)*total) total)))
+
+set_option maxHeartbeats 1500000 in
+/-- Reduce the complete measured one-step cap to the existing fixed-arity
+dense product bucket, plus linear scans bounded by the same bucket. -/
+theorem macCapturedCancellationClock_le_bucket {k w lo nx ng m total : Nat}
+    (K : 2≤k) (W : 0<w) (M : 0<m) (Fit : m≤total)
+    (Lo : lo≤(w+1)*total) (X : nx≤(w+1)*total) (G : ng≤(w+1)*total) :
+    let N := (2*w)*total
+    let h := Nat.clog k (2*N+1)
+    macCapturedCancellationClock k w lo nx ng m total ≤
+      (residentDenseSourceCoefficientAt k+80)*(toomPointCount k)^h := by
+  intro N h
+  let d := m-1
+  have E : d+1=m := by dsimp [d]; omega
+  have Q : 1≤w+w := by omega
+  have Q' : w≤w+w := by omega
+  have Seed : 2*w≤(2*(w+w))*(d+0+1) := by
+    rw [Nat.add_zero,E]
+    have H := Nat.mul_le_mul_left (2*(w+w)) (show 1≤m by omega)
+    simp only [Nat.mul_one] at H
+    omega
+  have Mod : w≤(d+0+1)*(w+w) := by
+    rw [Nat.add_zero,E]
+    have H := Nat.mul_le_mul_right (w+w) (show 1≤m by omega)
+    simp only [Nat.one_mul] at H
+    omega
+  have Source := residentDenseSourceClockAt_le_bucket K Q (Nat.zero_le d) Q' Seed Mod
+  dsimp only at Source
+  rw [Nat.add_zero,E,←two_mul] at Source
+  have Time : (Nat.clog k (2*(m*(2*w))+1)) ≤ h := by
+    apply Nat.clog_mono_right
+    dsimp only [N]
+    rw [Nat.mul_comm m (2*w)]
+    exact Nat.add_le_add_right (Nat.mul_le_mul_left 2 (Nat.mul_le_mul_left (2*w) Fit)) 1
+  have Pow : (toomPointCount k)^(Nat.clog k (2*(m*(2*w))+1)) ≤ (toomPointCount k)^h :=
+    Nat.pow_le_pow_right (by unfold toomPointCount; omega) Time
+  have Src : residentDenseSourceClockAt k w w w d 0 (2*w) w≤
+      residentDenseSourceCoefficientAt k*(toomPointCount k)^h :=
+    Source.trans (Nat.mul_le_mul_left _ Pow)
+  have Product :
+      residentDensePackingBudget w w m 1+residentOperandBudgetAt k ((2*w)*m) (2*w) (2*w) w (2*w) m w
+        ≤ residentDenseSourceClockAt k w w w d 0 (2*w) w := by
+    unfold residentDenseSourceClockAt
+    simp only [Nat.add_zero, E, ←two_mul,Nat.zero_add,Nat.mul_one]
+    omega
+  have Shell :
+      macCapturedCancellationClock k w lo nx ng m total ≤
+        residentDensePackingBudget w w m 1+residentOperandBudgetAt k ((2*w)*m) (2*w) (2*w) w (2*w) m w+
+        80*(2*N+1) := by
+    have H₁ := Nat.mul_le_mul_left w Fit
+    have H₂ := Nat.mul_le_mul_right total (show 1≤w by omega)
+    have H₃ := Nat.mul_le_mul_left w (show 1≤total by omega)
+    simp only [Nat.one_mul,Nat.mul_one] at H₂ H₃
+    unfold macCapturedCancellationClock macLeadCost PublicRemainderCancel.alignCost
+      PublicRemainderDecision.tailCost PublicHigherDerivativeTrim.zeroCost
+    dsimp only [N]
+    nlinarith only [H₁,H₂,H₃,Lo,X,G,Fit]
+  have B : 2*N+1≤(toomPointCount k)^h :=
+    (Nat.le_pow_clog (show 1<k by omega) _).trans
+      (Nat.pow_le_pow_left (by unfold toomPointCount; omega : k≤toomPointCount k) _)
+  rw [Nat.add_mul]
+  exact Shell.trans (Nat.add_le_add (Product.trans Src) (Nat.mul_le_mul_left _ B))
+
+/-- For any positive exponent slack, one fixed arity bounds the physical
+source rows of this cancellation step. The arity is input independent. -/
+theorem macCapturedCancellationClock_uniform_epsilon (ε : ℝ) (Eps : 0<ε) :
+    ∃ k : Nat, 2≤k ∧ ∃ cap : ℝ,
+      ∀ {w lo nx ng m total : Nat}, 0<w → 0<m → m≤total →
+        lo≤(w+1)*total → nx≤(w+1)*total → ng≤(w+1)*total →
+        (macCapturedCancellationClock k w lo nx ng m total : ℝ) ≤
+          cap*(2*((2*w)*total)+1 : Nat)^(1+ε) := by
+  let δ := ε/2
+  have D0 : 0<δ := by dsimp only [δ]; positivity
+  obtain ⟨k,K,G⟩ :=
+    (mac_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentDenseChooseArity) δ D0
+  let c := (residentDenseSourceCoefficientAt k+80 : Nat)
+  refine ⟨k,K,(c:ℝ)*((toomPointCount k:ℝ)*(2+1/(δ*Real.log k))),?_⟩
+  intro w lo nx ng m total W M Fit Lo X Ng
+  let B := 2*((2*w)*total)+1
+  let h := Nat.clog k B
+  have B0 : 1≤B := by dsimp only [B]; omega
+  have Lift :=
+    (mac_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentDenseBucketPower) K B0 D0 G
+  have U : (macCapturedCancellationClock k w lo nx ng m total : ℝ) ≤
+      (c:ℝ)*(toomPointCount k:ℝ)^h := by
+    exact_mod_cast (macCapturedCancellationClock_le_bucket K W M Fit Lo X Ng)
+  have S : 1+ε=1+2*δ := by dsimp only [δ]; ring
+  change _ ≤ (c:ℝ)*((toomPointCount k:ℝ)*(2+1/(δ*Real.log k)))*(B:ℝ)^(1+ε)
+  rw [S]
+  calc
+    _ ≤ _ := U
+    _ ≤ (c:ℝ)*((toomPointCount k:ℝ)^h*((h:ℝ)+1)) := by
+      apply mul_le_mul_of_nonneg_left _ (by positivity)
+      exact le_mul_of_one_le_right (by positivity) (by linarith [Nat.cast_nonneg (α:=ℝ) h])
+    _ ≤ _ := (mul_le_mul_of_nonneg_left Lift (by positivity)).trans_eq (by ring)
+
 open Polynomial in
 /-- The arithmetic consumes the actual captured negative leading coefficient
 and aligned suffix. The raw divisor and reciprocal seed remain caller data. -/
@@ -8283,14 +8389,11 @@ theorem mountedDenseMACCapturedMonicCancellation {k p N : Nat} [Fact p.Prime]
           ((DenseMACUnframePhase ⊕ DenseInvokePhase Unit) ⊕
             (ResidentControl k hk ⊕ ((((DenseMACUnframePhase ⊕ DenseMACFoldPhase) ⊕ FramingPhase) ⊕
               DenseMACWritePhase) ⊕ PublicHigherDerivativeTrim.Phase)))) N) (kept : List (ZMod p)),
-      j ≤ macLeadCost (PublicFactorInputCodec.paddedCoefficients pre).length w+1+
-        PublicRemainderCancel.alignCost (PublicFactorInputCodec.paddedCoefficients x).length
-          (PublicFactorInputCodec.paddedCoefficients gs).length+
-        1+(w+1+(w+1))+1+
-        (2*(w+1)+1+(residentDensePackingBudget w w m 1+1)+1+
-          (residentOperandBudgetAt k ((2*w)*m) (2*w) (2*w) w (2*w) m w+1+
-            (2*(m*(w+1)+1)+1+(m*(4*w+7)+m*w+2)+1+((2*w+4)*m+1)+1+(2*((w+1)*m)+3)+1+
-              PublicRemainderDecision.tailCost w ((w+1)*total) total))) ∧
+      j≤macCapturedCancellationClock k w
+        (PublicFactorInputCodec.paddedCoefficients pre).length
+        (PublicFactorInputCodec.paddedCoefficients x).length
+        (PublicFactorInputCodec.paddedCoefficients gs).length m total ∧
+      j≤(residentDenseSourceCoefficientAt k+80)*(toomPointCount k)^(Nat.clog k (2*((2*w)*total)+1)) ∧
       M.runToHalt j (.inl (.inl (.inl .seek)),bank)=some (j,out) ∧
       ((kept=[] ∧ out.1=.inr (.inr (.inr (.inr .tail)))) ∨
         (PublicFactorInputCodec.CanonicalDense kept ∧ out.1=.inr (.inr (.inr (.inr .done))))) ∧
@@ -8362,8 +8465,26 @@ theorem mountedDenseMACCapturedMonicCancellation {k p N : Nat} [Fact p.Prime]
     rw [←List.length_append,E]
   rw [Size,←L] at Cost
   rw [E] at Value Drop Gcd
-  refine ⟨t,(.inr u.1,u.2),kept,T.trans (Nat.add_le_add (I'.trans (Nat.add_le_add_right I 1)) Cost),
-    Exact,?_,Value,Drop,Gcd,Read⟩
+  have Measured : t≤macCapturedCancellationClock k w
+        (PublicFactorInputCodec.paddedCoefficients pre).length
+        (PublicFactorInputCodec.paddedCoefficients x).length
+        (PublicFactorInputCodec.paddedCoefficients gs).length gs.length x.length :=
+    T.trans (Nat.add_le_add (I'.trans (Nat.add_le_add_right I 1)) Cost)
+  have GPos : 0<gs.length := by rcases CanG with h|h <;> omega
+  have Fit : gs.length≤x.length := by rw [L,←Size]; omega
+  have Lo : (PublicFactorInputCodec.paddedCoefficients pre).length≤(w+1)*x.length := by
+    rw [macComparePaddedLength]
+    apply Nat.mul_le_mul_left
+    simp [x]
+  have Xu : (PublicFactorInputCodec.paddedCoefficients x).length≤(w+1)*x.length := by
+    rw [macComparePaddedLength]
+    rfl
+  have Gu : (PublicFactorInputCodec.paddedCoefficients gs).length≤(w+1)*x.length := by
+    rw [macComparePaddedLength]
+    exact Nat.mul_le_mul_left _ Fit
+  have Bucket := Measured.trans (macCapturedCancellationClock_le_bucket (by omega : 2≤k)
+    (Nat.zero_lt_succ _) GPos Fit Lo Xu Gu)
+  refine ⟨t,(.inr u.1,u.2),kept,Measured,Bucket,Exact,?_,Value,Drop,Gcd,Read⟩
   rcases Shape with ⟨h,J⟩|⟨h,J⟩
   · exact .inl ⟨h,congrArg Sum.inr J⟩
   · exact .inr ⟨h,congrArg Sum.inr J⟩

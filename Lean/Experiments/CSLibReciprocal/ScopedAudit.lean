@@ -438,3 +438,5 @@ import CSLibDenseMACPrefix
 
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseMACWidthThreePorts_exact
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseMACCapturedMonicCancellation
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macCapturedCancellationClock_le_bucket
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macCapturedCancellationClock_uniform_epsilon
