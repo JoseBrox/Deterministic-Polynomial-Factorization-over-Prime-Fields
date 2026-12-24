@@ -500,8 +500,25 @@ structure FullPacket (p : Nat) where
   input : Packet p
   generator : Vector (ZMod p) input.degree
 
+/-- Height one has no lifting step: return the original marked word.
+The higher-height reference search is unchanged. -/
+private def fullWord {p : Nat} (r : Nat) (P : Packet p) :
+    Option (Vector (ZMod p) P.degree) :=
+  if P.height = 1 then some P.mark else chooseGenerator r P
+
+private theorem fullWord_eq {p : Nat} [Fact p.Prime] (r : Nat) (P : Packet p)
+    (h : Authentic r P) : fullWord r P = chooseGenerator r P := by
+  by_cases H : P.height = 1
+  · obtain ⟨x,hx⟩ := chooseGenerator_total r P h
+    have Hx := (chooseGenerator_sound r P h x hx).1
+    have V : P.value x = P.value P.mark := by simpa [H] using Hx
+    have E : x = P.mark :=
+      valuation_view_injective P.modulus (monicPoly_monic P.tail) (monicPoly_degree P.tail) V
+    simp [fullWord,H,hx,E]
+  · simp [fullWord,H]
+
 def constructFull (p r : Nat) : Option (FullPacket p) :=
-  (construct p r).bind fun P => (chooseGenerator r P).map (FullPacket.mk P)
+  (construct p r).bind fun P => (fullWord r P).map (FullPacket.mk P)
 
 theorem constructFull_sound (p r : Nat) [Fact p.Prime] (F : FullPacket p)
     (h : constructFull p r = some F) :
@@ -511,7 +528,8 @@ theorem constructFull_sound (p r : Nat) [Fact p.Prime] (F : FullPacket p)
   obtain ⟨P,hP,hF⟩ := Option.bind_eq_some_iff.mp h
   obtain ⟨x,hx,he⟩ := Option.map_eq_some_iff.mp hF
   subst F
-  exact ⟨construct_sound p r P hP,chooseGenerator_sound r P (construct_sound p r P hP) x hx⟩
+  have H := construct_sound p r P hP
+  exact ⟨H,chooseGenerator_sound r P H x ((fullWord_eq r P H) ▸ hx)⟩
 
 theorem constructFull_none_iff (p r : Nat) :
     constructFull p r = none ↔ ¬ (p.Prime ∧ r.Prime ∧ p≠r) := by
@@ -519,9 +537,24 @@ theorem constructFull_none_iff (p r : Nat) :
   · intro hn h
     let _ : Fact p.Prime := ⟨h.1⟩
     obtain ⟨P,hP⟩ := construct_total p r h.1 h.2.1 h.2.2
-    obtain ⟨x,hx⟩ := chooseGenerator_total r P (construct_sound p r P hP)
-    simp [constructFull,hP,hx] at hn
+    have H := construct_sound p r P hP
+    obtain ⟨x,hx⟩ := chooseGenerator_total r P H
+    simp [constructFull,hP,fullWord_eq r P H,hx] at hn
   · intro h
     simp [constructFull,(construct_none_iff p r).mpr h]
+
+private def wordsAndHeight {p : Nat} (F : FullPacket p) :
+    List Nat :=
+  [F.input.degree, F.input.height, F.input.cofactor] ++
+    F.input.tail.toList.map ZMod.val ++ F.input.mark.toList.map ZMod.val ++
+    F.generator.toList.map ZMod.val
+
+set_option maxRecDepth 8192 in
+/-- The height-one path returns the literal mark; the height-two control
+still returns the reference search's distinct generator. -/
+theorem constructFull_height_fixtures :
+    (constructFull 5 3).map wordsAndHeight = some [2,1,8,1,1,0,1,0,1] ∧
+    (constructFull 17 3).map wordsAndHeight = some [2,2,32,1,1,0,1,2,8] := by
+  constructor <;> decide +kernel
 
 end PrimeFieldFactorization.CyclotomicReferenceInput
