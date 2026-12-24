@@ -991,6 +991,13 @@ serial computation includes the actual admitted simulator run and the
 drain of its observed output. It proves the first halt with the exact
 escaped answer, before binary blocking and deblocking.
 
+For a fixed finite-symbol codec, one monic cancellation now runs from
+the ten literal fields to the ordinary escaped remainder on two binary
+work tapes. The proof uses the actual original first halt, charges the
+paid raw boot, block simulation and deblock drain, and preserves degree
+decrease and normalized GCD. The raw divisor and reciprocal seed remain
+supplied fields. This is not a bound for full Euclidean division or factoring.
+
 ## Independent check
 
 Use an isolated checkout of

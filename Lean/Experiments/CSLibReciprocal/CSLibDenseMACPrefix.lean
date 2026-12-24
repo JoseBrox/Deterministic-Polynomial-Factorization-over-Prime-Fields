@@ -10457,4 +10457,134 @@ theorem mountedDenseMACOrdinarySerial {m n : Nat} {Q : Type} (fields : List (Lis
 
 end OrdinarySerial
 
+
+section OrdinaryBinary
+
+open Turing.MultiTapeTM.HennieStearns
+
+/-- Two binary tapes, literal escaped input, and ordinary escaped output
+at the first physical halt. The bound includes blocking and deblocking. -/
+def DenseMACOrdinaryBinaryResult {m n width : Nat} {Q : Type}
+    (C : BinaryCodec (DrainSymbol n) width) (fields : List (List Bool))
+    (i o : Fin n) (M : FixedBitMultitape Q n) (q₀ : Q) (bits : List Bool) (t : Nat) : Prop :=
+  let v := bootWire fields
+  let N := deblockAfter C (rawThenBinary m C (reverseTwoTape
+    (binaryBlockMachine C (serialTwoTape m i o M q₀))))
+  let start := deblockInitial (w:=width) ((rawBlockStart v).mapState (Option.map Sum.inl))
+  ∃ cost≤rawReciprocalClock n (width+1) v.length (2*bits.length+1) t,
+    let result := N.runFrom start cost
+    result.state=none ∧ result.workTapePos 0=1 ∧ result.workTapes 0=ordinaryDeblockWord (prepackedField bits) ∧
+    result.output=[] ∧ ∀ j<cost, (N.runFrom start j).state≠none
+
+/-- Compile the exact ordinary source first halt, without an externally
+supplied simulator or binary execution. -/
+theorem mountedDenseMACOrdinaryBinary {m n width : Nat} {Q : Type}
+    (C : BinaryCodec (DrainSymbol n) width) (fields : List (List Bool)) (Count : fields.length=m+1)
+    (i o : Fin n) (M : FixedBitMultitape Q n) (q₀ : Q)
+    (budget t : Nat) (out : FixedBitMultitape.Config Q n) (bits : List Bool)
+    (E : M.runToHalt budget (q₀,macOrdinaryBootBank i (bootWire fields))=some (t,out))
+    (Word : out.2 o=Tape.mk₁ (prepackedField bits)) :
+    DenseMACOrdinaryBinaryResult (m:=m) C fields i o M q₀ bits t := by
+  let v := bootWire fields
+  let r := (prepackedField bits).length
+  let S := (80*n+2)*(t+2)*(Nat.log 2 (t+2)+1)
+  let P := serialTwoTape m i o M q₀
+  obtain ⟨b,T,U,J,x,B,HS,D,UA,F,Live⟩ :=
+    mountedDenseMACOrdinarySerial fields Count i o M q₀ budget t out bits E Word
+  let q := (3*v.length+3+1)+(b+(1+T))+U+1
+  change T≤S at HS
+  change b≤54*v.length at B
+  change U≤max (zs (bootDepth v)) (T+1)+r+5 at UA
+  have L : 0<v.length := by
+    dsimp only [v]
+    rw [bootWireLength,Count]
+    omega
+  have Z := (mac_origin CSLibReciprocalCost PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.bootExtent) v L
+  have Max : max (zs (bootDepth v)) (T+1)≤4*v.length+T+1 := max_le (by omega) (by omega)
+  have Small : q≤61*v.length+2*S+r+12 := by
+    dsimp only [q]
+    omega
+  have A := mountedRawThenDeblock (m:=m) C fields Count i o M q₀ q bits
+    ⟨by rw [F]; rfl,by rw [F]; rfl,by rw [F]; rfl⟩ Live
+  let c := 2*(v.length*(1+(width+1)))+2+1+q*(5*(width+1))+deblockTime width r
+  refine ⟨c,?_,A⟩
+  have Mul := Nat.mul_le_mul_right (5*(width+1)) Small
+  rw [←(mac_origin CSLibReciprocalCost PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.fieldLength)]
+  unfold rawReciprocalClock
+  change c≤2*v.length*((width+1)+1)+3+5*(width+1)*(61*v.length+2*S+r+12)+r*(2*(width+1)+8)+(width+1)+12
+  rw [show 2*v.length*((width+1)+1)=2*(v.length*(1+(width+1))) by ac_rfl,
+    show 5*(width+1)*(61*v.length+2*S+r+12)=(61*v.length+2*S+r+12)*(5*(width+1)) by ac_rfl]
+  dsimp only [c,deblockTime]
+  omega
+
+/-- The six arithmetic fields and four packed Boolean tracks, in the
+literal order used by the measured source. -/
+def denseMACFullLiteralFields {p : Nat} [Fact p.Prime] (pre : List (ZMod p)) (a : ZMod p)
+    (gs : List (ZMod p)) : List (List Bool) :=
+  (denseMACLiteralArithFields gs).map Prod.snd ++
+    (denseMACPackedInputFields (PublicFactorInputCodec.paddedCoefficients (pre++[a]))
+      (PublicFactorInputCodec.paddedCoefficients gs)).map Prod.snd
+
+private theorem macFullFieldsLength {p : Nat} [Fact p.Prime] (pre : List (ZMod p)) (a : ZMod p)
+    (gs : List (ZMod p)) : (denseMACFullLiteralFields pre a gs).length=10 := rfl
+
+private theorem macBootWireAppend (a b : List (List Bool)) : bootWire (a++b)=bootWire a++bootWire b := by
+  induction a with
+  | nil => rfl
+  | cons h t IH =>
+    change prepackedField h ++ bootWire (t++b)=(prepackedField h++bootWire t)++bootWire b
+    rw [IH,List.append_assoc]
+
+private theorem macFullFieldWire {p : Nat} [Fact p.Prime] (pre : List (ZMod p)) (a : ZMod p)
+    (gs : List (ZMod p)) :
+    bootWire (denseMACFullLiteralFields pre a gs)=prepackedStream (denseMACLiteralArithFields gs)++
+      prepackedStream (denseMACPackedInputFields (PublicFactorInputCodec.paddedCoefficients (pre++[a]))
+        (PublicFactorInputCodec.paddedCoefficients gs)) := by
+  have E {m : Nat} (f : List (Fin m × List Bool)) := (mac_origin CSLibReciprocalCost PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.wireStream) f
+  unfold denseMACFullLiteralFields
+  rw [macBootWireAppend,E,E]
+
+open Polynomial in
+/-- One measured monic cancellation on two binary tapes, from the ten
+supplied fields to the ordinary escaped remainder. The raw divisor
+and reciprocal seed are input fields; this theorem does not derive
+them or claim a full factorization clock. -/
+theorem mountedDenseMACFullLiteralBinary {k p width : Nat} [Fact p.Prime]
+    (hk : 0<k) (Hk : 1<k) (codec : BinaryCodec (DrainSymbol (MacLiteralOutputTapes k)) width)
+    (pre : List (ZMod p)) (a : ZMod p) (gs : List (ZMod p)) (ha : a≠0)
+    (CanG : PublicFactorInputCodec.CanonicalDense gs) (Gm : (PublicFactorOutputCodec.ofDense gs).Monic)
+    (Pos : 0<(PublicFactorOutputCodec.ofDense (pre++[a])).natDegree)
+    (degree : (PublicFactorOutputCodec.ofDense gs).natDegree ≤
+      (PublicFactorOutputCodec.ofDense (pre++[a])).natDegree) :
+    let w := PublicNonmonicPowerIngress.mountedWidth p
+    let x := pre++[a]
+    let F := PublicFactorOutputCodec.ofDense x
+    let G := PublicFactorOutputCodec.ofDense gs
+    let xs := PublicFactorInputCodec.paddedCoefficients x
+    let ys := PublicFactorInputCodec.paddedCoefficients gs
+    let fields := denseMACFullLiteralFields pre a gs
+    let M := denseMACFullLiteralPass hk Hk
+    let q₀ : PrepackedControl 6 Unit ⊕
+      (MacLiteralOutputPhase k hk ⊕ (DenseMACOutputPhase ⊕ DenseMACOutputRewindPhase)) := .inl (.inl (0,.tag))
+    ∃ (t : Nat) (kept : List (ZMod p)),
+      t≤prepackedTicks (denseMACLiteralArithFields gs)+1+(6*(xs.length+ys.length)+16+
+        (residentDenseSourceCoefficientAt k+80)*(toomPointCount k)^(Nat.clog k (2*((2*w)*x.length)+1))+
+        (8*(PublicFactorInputCodec.paddedCoefficients kept).length+6)) ∧
+      DenseMACOrdinaryBinaryResult (m:=9) codec fields 0 (macLiteralOut k true) M q₀
+        ((PublicFactorInputCodec.paddedCoefficients kept).flatMap
+          fun c => [macPackedCode c false,macPackedCode c true]) t ∧
+      (kept=[] ∨ PublicFactorInputCodec.CanonicalDense kept) ∧
+      PublicFactorOutputCodec.ofDense kept=F-X^(F.natDegree-G.natDegree)*(G*Polynomial.C F.leadingCoeff) ∧
+      (PublicFactorOutputCodec.ofDense kept).natDegree<F.natDegree ∧
+      normalize (EuclideanDomain.gcd (PublicFactorOutputCodec.ofDense kept) G)=normalize (EuclideanDomain.gcd F G) := by
+  intro w x F G xs ys fields M q₀
+  obtain ⟨t,out,kept,Cost,Done,_,On,Shape,Value,Drop,Gcd⟩ :=
+    mountedDenseMACFullLiteralPass hk Hk pre a gs ha CanG Gm Pos degree
+  have I : M.runToHalt t (q₀,macOrdinaryBootBank 0 (bootWire fields))=some (t,out) := by
+    rw [show fields=denseMACFullLiteralFields pre a gs from rfl,macFullFieldWire,macFullLiteralBootBank]
+    exact Done
+  exact ⟨t,kept,Cost,mountedDenseMACOrdinaryBinary codec fields (macFullFieldsLength pre a gs)
+    0 (macLiteralOut k true) M q₀ t t out _ I On,Shape,Value,Drop,Gcd⟩
+
+end OrdinaryBinary
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter
