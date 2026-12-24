@@ -512,3 +512,4 @@ example : scan (fun n => decide (n = 5)) (List.range 4) = (none, 4) := by decide
 #print axioms PrimeFieldTapeLedger.RowCost.total_combine
 #print axioms PrimeFieldTapeLedger.RowPlan.append
 #print axioms PrimeFieldTapeLedger.RowPlan.simulateThreeRows_powerFour
+#print axioms PrimeFieldTapeLedger.RowPlan.simulateThreeRows_epsilon_guard

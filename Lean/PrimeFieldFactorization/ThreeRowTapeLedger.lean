@@ -268,6 +268,62 @@ theorem rationalLossGate (q loss r numerator denominator : Nat)
   apply Nat.pow_le_pow_right (by decide : 0 < (2 : Nat))
   simpa only [Nat.mul_comm, Nat.mul_left_comm, Nat.mul_assoc] using lossFit
 
+/-- Apply the exact loss guard to an already authenticated three-row run.
+Only an integer comparison of exponents is used. The result is a
+conditional budget for this run, not the construction of its driver. -/
+theorem RowPlan.simulateThreeRows_epsilon_guard {State : Type u} {Symbol : Type v} {Encoded : Type w}
+    {step : State → State × List Symbol} {start stop : State}
+    {halted : State → Prop} {encode : Symbol → Encoded}
+    {result : Nat → List Encoded → Prop}
+    {used : RowCost} {out : List Symbol} {a b c loss k r numerator denominator : Nat}
+    (plan : RowPlan step start stop out used) (finalHalt : halted stop)
+    (simulator : BlankSimulationContract step start halted encode result k)
+    (charges : Fits used a b c loss) (lossCap : loss ≤ a+b) (hr : 0 < r)
+    (_hd : 0 < denominator)
+    (lossFit : denominator * (r*loss + (a+b)) ≤ numerator*r*(a+b)) :
+    let q := a+b
+    let C := (80*k+2)*(c+11)*r * 2^(c+3)
+    ∃ T, result T (out.map encode) ∧
+      T^(r*4*denominator) ≤ C^(r*4*denominator) * (2^q)^(r*(27*denominator+4*numerator)) := by
+  intro q C
+  obtain ⟨T, ho, hc⟩ := plan.simulateThreeRows_powerFour finalHalt simulator charges lossCap hr
+  let K := (80*k+2)*(c+11)*r
+  let E := r*(27*q+4*(c+loss+2)+3)+4*q
+  have hc' : T^(r*4) ≤ K^(r*4) * 2^E := hc
+  have hE : E ≤ (c+3)*(r*4) + (27*q)*r + 4*(r*loss+q) := by
+    have H : 27*q+4*(c+loss+2)+3 ≤ (c+3)*4+27*q+4*loss := by omega
+    calc
+      E ≤ r*((c+3)*4+27*q+4*loss)+4*q :=
+        Nat.add_le_add_right (Nat.mul_le_mul_left r H) _
+      _ = _ := by
+        simp only [Nat.mul_add, Nat.add_mul]
+        ac_rfl
+  have ht : T^(r*4) ≤ C^(r*4) * (2^(27*q*r)*((2^loss)^r*2^q)^4) := by
+    calc
+      _ ≤ K^(r*4)*2^((c+3)*(r*4)+(27*q)*r+4*(r*loss+q)) :=
+        Nat.le_trans hc' (Nat.mul_le_mul_left _ (Nat.pow_le_pow_right (by decide) hE))
+      _ = _ := by
+        simp only [C, K, Nat.mul_pow, ← Nat.pow_mul, ← Nat.pow_add, Nat.mul_assoc]
+        congr 1
+        simp only [Nat.mul_add, Nat.add_mul]
+        ac_rfl
+  have hg := rationalLossGate q loss r numerator denominator lossFit
+  refine ⟨T, ho, ?_⟩
+  calc
+    T^(r*4*denominator) ≤ (C^(r*4)*(2^(27*q*r)*((2^loss)^r*2^q)^4))^denominator := by
+      rw [Nat.pow_mul T (r*4) denominator]
+      exact Nat.pow_le_pow_left ht denominator
+    _ = C^(r*4*denominator) * (2^(27*q*r*denominator) * ((((2^loss)^r*2^q)^denominator)^4)) := by
+      simp only [Nat.mul_pow, ← Nat.pow_mul, Nat.mul_assoc]
+      rw [Nat.mul_comm 4 denominator]
+    _ ≤ C^(r*4*denominator) * (2^(27*q*r*denominator) * (((2^q)^(numerator*r))^4)) :=
+      Nat.mul_le_mul_left _ (Nat.mul_le_mul_left _ (Nat.pow_le_pow_left hg 4))
+    _ = _ := by
+      simp only [← Nat.pow_mul, ← Nat.pow_add]
+      congr 1
+      simp only [Nat.mul_add]
+      ac_rfl
+
 private def countingStep (s : Nat) : Nat × List Nat := (s + 1, [s])
 
 private theorem countingSegment (s : Nat) : ChargedSegment countingStep s (s+1) [s] 1 :=
