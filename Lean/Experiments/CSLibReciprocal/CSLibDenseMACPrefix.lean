@@ -6035,4 +6035,137 @@ theorem mountedDenseMACFieldAdd {p N : Nat} [Fact p.Prime]
     (Fact.out : p.Prime).one_lt A (by rw [X,Y]; exact View) (by rwa [Len])
   simpa only [X,Y,Sum,Len,canonicalBits_length] using B
 
+private def macUnframeFoldAdmit : DenseMACUnframePhase → Bool
+  | .ready => true
+  | _ => false
+
+/-- Deblock the original packed addend, then use its exact count and raw
+output at the same physical fold entry. The existing product is parked
+during deblocking and is not copied. The packed source stays at its
+original suffix head, outside the fold's writable lanes. -/
+def denseMACUnframeFieldAdd {N : Nat} (unframe : ResidentTapeLanes 6 N)
+    (fold : DenseMACFoldPorts N) :
+    FixedBitMultitape (DenseMACUnframePhase ⊕ DenseMACFoldPhase) N :=
+  macPaidThen (residentTapeMachine unframe denseMACUnframe) (denseMACFold fold)
+    macUnframeFoldAdmit .choose
+
+/-- The measured physical join uses the target's own count, not a separately
+supplied ruler. The already present product and target have the same number
+of coefficients, including high zero words; the sum is still untrimmed. -/
+theorem mountedDenseMACUnframeFieldAdd {p N : Nat} [Fact p.Prime]
+    (unframe : ResidentTapeLanes 6 N) (fold : DenseMACFoldPorts N) (bank : Fin N → Tape Bool)
+    (rows : List (ZMod p × ZMod p)) (pre : List PackedCell) (xp xt op : List Bool)
+    (Source : ∀ v, bank (unframe.address (seedPort 0 v)) =
+      macPackedTape ⟨pre,PublicFactorInputCodec.paddedCoefficients (rows.map Prod.snd)⟩ v)
+    (Raw : ∀ v, unframe.address (seedPort 1 v)=fold.words.address (macPort 1 v))
+    (Count : ∀ v, unframe.address (seedPort 2 v)=fold.count v)
+    (View : DenseMACRecordView fold bank (canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p)
+      ⟨xp,packFixedBlocks (PublicNonmonicPowerIngress.mountedWidth p) (rows.map fun a => a.1.val)++xt⟩
+      ⟨[],[]⟩ ⟨op,[]⟩)
+    (BlankCount : ∀ v, bank (fold.count v)=seedPlace ⟨[],[]⟩ v)
+    (ParkWords : ∀ (i : Fin 6), i≠1 → ∀ v,
+      unframe.select (fold.words.address (macPort i v))=none)
+    (ParkSource : ∀ v, fold.words.select (unframe.address (seedPort 0 v))=none) :
+    let w := PublicNonmonicPowerIngress.mountedWidth p
+    ∃ (j : Nat) (out : FixedBitMultitape.Config (DenseMACUnframePhase ⊕ DenseMACFoldPhase) N),
+      j≤2*(rows.length*(w+1)+1)+1+(rows.length*(4*w+7)+op.length+rows.length*w+2) ∧
+      (denseMACUnframeFieldAdd unframe fold).runToHalt j (.inl .copy,bank)=some (j,out) ∧
+      out.1=.inr (.rewind .ready) ∧
+      DenseMACRecordView fold out.2 (canonicalBits w p)
+        ⟨(packFixedBlocks w (rows.map fun a => a.1.val)).reverse++xp,xt⟩
+        ⟨(packFixedBlocks w (rows.map fun a => a.2.val)).reverse,[]⟩
+        ⟨[],op.reverse++packFixedBlocks w (rows.map fun a => (a.1+a.2).val)⟩ ∧
+      (∀ v, out.2 (unframe.address (seedPort 0 v))=bank (unframe.address (seedPort 0 v))) ∧
+      (∀ v, out.2 (fold.count v)=seedPlace ⟨List.replicate rows.length true,[]⟩ v) ∧
+      ∀ a, unframe.select a=none → fold.words.select a=none →
+        a≠fold.count false → a≠fold.count true → out.2 a=bank a := by
+  let w := PublicNonmonicPowerIngress.mountedWidth p
+  let x : WordHead := ⟨xp,packFixedBlocks w (rows.map fun a => a.1.val)++xt⟩
+  let y : WordHead := ⟨[],packFixedBlocks w (rows.map fun a => a.2.val)⟩
+  let U := residentTapeMachine unframe denseMACUnframe
+  let F := denseMACFold fold
+  let M := denseMACUnframeFieldAdd unframe fold
+  let n := 2*(rows.length*(w+1)+1)
+  let z := U.run n (.copy,bank)
+  have On : ∀ (i : Fin 3), i≠0 → ∀ v, bank (unframe.address (seedPort i v))=seedPlace ⟨[],[]⟩ v := by
+    intro i hi v
+    fin_cases i
+    · exact (hi rfl).elim
+    · rw [show (⟨1,by decide⟩ : Fin 3)=1 from rfl, Raw]
+      have H := congrFun View (macPort 1 v)
+      rw [macBankAt] at H
+      exact H
+    · rw [show (⟨2,by decide⟩ : Fin 3)=2 from rfl, Count]
+      exact BlankCount v
+  obtain ⟨Tag,Stop,Keep,Read,Marks,Park⟩ := mountedDenseMACUnframe unframe bank pre
+    (rows.map Prod.snd) Source On
+  simp only [List.length_map] at Tag Stop Keep Read Marks Park
+  have Ad : macUnframeFoldAdmit z.1=true := by
+    change z.1=.ready at Tag
+    rw [Tag]
+    rfl
+  obtain ⟨i,I,Run⟩ := macPaidThen_first U F macUnframeFoldAdmit .choose (.copy,bank) z n rfl Stop Ad
+  have RawView : DenseMACRecordView fold z.2 (canonicalBits w p) x y ⟨op,[]⟩ := by
+    apply macExt
+    intro i v
+    rw [macBankAt]
+    by_cases H : i=1
+    · subst i
+      rw [← Raw v]
+      have E : (rows.map Prod.snd).flatMap (fun a => canonicalBits w a.val)=y.rest := by
+        simp only [y,packFixedBlocks,List.flatMap_def,List.map_map,Function.comp_def]
+      change z.2 (unframe.address (seedPort 1 v))=seedPlace y v
+      have R := Read v
+      change z.2 (unframe.address (seedPort 1 v))=seedPlace ⟨[],(rows.map Prod.snd).flatMap (fun a => canonicalBits w a.val)⟩ v at R
+      rw [E] at R
+      exact R
+    · rw [Park _ (ParkWords i H v)]
+      have V := congrFun View (macPort i v)
+      rw [macBankAt] at V
+      fin_cases i <;> first | exact V | exact (H rfl).elim
+  have RealCount : ∀ v, z.2 (fold.count v)=seedPlace ⟨[],List.replicate rows.length true⟩ v := by
+    intro v
+    rw [← Count v]
+    exact Marks v
+  have Fit : p<2^w := by
+    change p<2^(PublicFactorInputCodec.rawWidth p+1)
+    rw [Nat.pow_succ]
+    have B : p≤2^PublicFactorInputCodec.rawWidth p := Nat.le_pow_clog (by decide) p
+    have := Nat.two_pow_pos (PublicFactorInputCodec.rawWidth p)
+    omega
+  obtain ⟨j,Last,J,Done,Out,ViewOut,CountOut,Other⟩ := mountedDenseMACFieldAdd fold z.2 w rows
+    xp [] xt [] op [] Fit (by simpa only [x,y,List.append_nil] using RawView) RealCount
+  let out : FixedBitMultitape.Config (DenseMACUnframePhase ⊕ DenseMACFoldPhase) N := (.inr Last.1,Last.2)
+  obtain ⟨Exec,_,_⟩ := F.runToHalt_spec _ _ _ _ Done
+  have Both : M.run (i+j) (.inl .copy,bank)=out := by
+    rw [FixedBitMultitape.run_add]
+    change M.run i (.inl .copy,bank)=(.inr .choose,z.2) at Run
+    rw [Run]
+    exact (macPaidThen_last U F macUnframeFoldAdmit .choose j (.choose,z.2)).trans (by rw [Exec])
+  have End : M.step out=none := by
+    change M.step (.inr Last.1,Last.2)=none
+    rw [Out]
+    rfl
+  obtain ⟨k,K,First⟩ := M.runToHalt_of_run (.inl .copy,bank) (i+j) (Both.symm ▸ End)
+  have Exact := (mac_origin CSLibReciprocalSeedTransfer
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedFirstHaltFuel) M (.inl .copy,bank) _ _ k First
+  rw [Both] at Exact
+  refine ⟨k,out,?_,Exact,congrArg Sum.inr Out,?_,?_,?_,?_⟩
+  · change k≤n+1+(rows.length*(4*w+7)+op.length+rows.length*w+2)
+    omega
+  · simpa only [out,List.append_nil] using ViewOut
+  · intro v
+    have ne (b : Bool) : unframe.address (seedPort 0 v)≠fold.count b := by
+      rw [← Count b]
+      intro h
+      have hh := congrArg unframe.select h
+      rw [unframe.selected,unframe.selected,Option.some.injEq] at hh
+      have different : seedPort 0 v ≠ seedPort 2 b := by
+        cases v <;> cases b <;> decide
+      exact different hh
+    exact (Other _ (ParkSource v) (ne false) (ne true)).trans (Keep v)
+  · simpa only [out,List.append_nil] using CountOut
+  · intro a A B C D
+    exact (Other a B C D).trans (Park a A)
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter

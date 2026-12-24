@@ -783,6 +783,13 @@ mounted scalar-product stream, but does not yet compose its producer or
 acquire the target addend and count.
 
 
+The packed-addend path now feeds its own deblocked coefficients and
+unary count directly into the measured field-addition fold. The same
+execution preserves the original packed suffix and uses the existing
+product in place. The budget includes both scans, the routing step and
+the fold. The scalar-product producer and the final trim/writeback are
+not part of this join.
+
 ## Independent check
 
 Use an isolated checkout of
