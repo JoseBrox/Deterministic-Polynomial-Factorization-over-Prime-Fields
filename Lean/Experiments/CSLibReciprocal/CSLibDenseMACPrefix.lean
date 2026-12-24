@@ -5973,4 +5973,66 @@ theorem mountedDenseMACScalarProduct {k p : Nat} [Fact p.Prime] (hk : 0<k) (Hk :
   rw [prepackedWordTape_eq]
   exact (On v).trans (toomStandardWordTape_eq W v)
 
+private theorem macFieldEncode (w x y p : Nat) :
+    (encode w x y p).map Digit.x=canonicalBits w x ∧
+    (encode w x y p).map Digit.y=canonicalBits w y ∧
+    (encode w x y p).map Digit.p=canonicalBits w p := by
+  induction w generalizing x y p with
+  | zero => exact ⟨rfl,rfl,rfl⟩
+  | succ w ih =>
+    obtain ⟨X,Y,P⟩ := ih (x/2) (y/2) (p/2)
+    exact ⟨congrArg (List.cons _) X,congrArg (List.cons _) Y,congrArg (List.cons _) P⟩
+
+/-- Add on the actual paired occupied streams, preserving high zero words.
+The first stream may be a scalar product already returned by arithmetic.
+No data is loaded or moved into a new bank. The supplied true marks are
+the actual record count; this theorem does not acquire or trim them. -/
+theorem mountedDenseMACFieldAdd {p N : Nat} [Fact p.Prime]
+    (ports : DenseMACFoldPorts N) (bank : Fin N → Tape Bool) (w : Nat)
+    (rows : List (ZMod p × ZMod p)) (xp yp xt yt op cp : List Bool) (Fit : p<2^w)
+    (View : DenseMACRecordView ports bank (canonicalBits w p)
+      ⟨xp,packFixedBlocks w (rows.map fun a => a.1.val)++xt⟩
+      ⟨yp,packFixedBlocks w (rows.map fun a => a.2.val)++yt⟩ ⟨op,[]⟩)
+    (Marks : ∀ v, bank (ports.count v)=seedPlace ⟨cp,List.replicate rows.length true⟩ v) :
+    ∃ (j : Nat) (out : FixedBitMultitape.Config DenseMACFoldPhase N),
+      j≤rows.length*(4*w+7)+op.length+rows.length*w+2 ∧
+      (denseMACFold ports).runToHalt j (.choose,bank)=some (j,out) ∧ out.1=.rewind .ready ∧
+      DenseMACRecordView ports out.2 (canonicalBits w p)
+        ⟨(packFixedBlocks w (rows.map fun a => a.1.val)).reverse++xp,xt⟩
+        ⟨(packFixedBlocks w (rows.map fun a => a.2.val)).reverse++yp,yt⟩
+        ⟨[],op.reverse++packFixedBlocks w (rows.map fun a => (a.1+a.2).val)⟩ ∧
+      (∀ v, out.2 (ports.count v)=seedPlace ⟨List.replicate rows.length true++cp,[]⟩ v) ∧
+      ∀ a, ports.words.select a=none → a≠ports.count false → a≠ports.count true → out.2 a=bank a := by
+  let e (a : ZMod p × ZMod p) := encode w a.1.val a.2.val p
+  let rs := rows.map e
+  have P : represented id (canonicalBits w p)=p :=
+    PublicFactorOutputCodec.readCanonicalBits _ _ Fit
+  have R (a : ZMod p × ZMod p) := encode_read w a.1.val a.2.val p
+    ((ZMod.val_lt a.1).trans Fit) ((ZMod.val_lt a.2).trans Fit) Fit
+  have A : DenseMACRecordsValid (canonicalBits w p) rs := by
+    intro ds H
+    obtain ⟨a,_,rfl⟩ := List.mem_map.mp H
+    obtain ⟨X,Y,_⟩ := R a
+    exact ⟨(macFieldEncode w a.1.val a.2.val p).2.2, by rw [X,P]; exact ZMod.val_lt _,
+      by rw [Y,P]; exact ZMod.val_lt _⟩
+  have X : macInputRecords Digit.x rs=packFixedBlocks w (rows.map fun a => a.1.val) := by
+    change (rs.flatMap fun ds => ds.map Digit.x) = _
+    simp only [rs,packFixedBlocks,List.flatMap_def,List.map_map,Function.comp_def,e]
+    exact congrArg List.flatten (List.map_congr_left fun a _ => (macFieldEncode w a.1.val a.2.val p).1)
+  have Y : macInputRecords Digit.y rs=packFixedBlocks w (rows.map fun a => a.2.val) := by
+    change (rs.flatMap fun ds => ds.map Digit.y) = _
+    simp only [rs,packFixedBlocks,List.flatMap_def,List.map_map,Function.comp_def,e]
+    exact congrArg List.flatten (List.map_congr_left fun a _ => (macFieldEncode w a.1.val a.2.val p).2.1)
+  have Sum : rs.map (denseMACRecordValue p)=rows.map (fun a => (a.1+a.2).val) := by
+    simp only [rs,List.map_map,Function.comp_def]
+    apply List.map_congr_left
+    intro a _
+    obtain ⟨h,k,_⟩ := R a
+    change (represented Digit.x (e a)+represented Digit.y (e a))%p=(a.1+a.2).val
+    rw [h,k,ZMod.val_add]
+  have Len : rs.length=rows.length := List.length_map _
+  have B := mountedDenseMACFoldAll ports bank (canonicalBits w p) p rs xp yp xt yt op cp P
+    (Fact.out : p.Prime).one_lt A (by rw [X,Y]; exact View) (by rwa [Len])
+  simpa only [X,Y,Sum,Len,canonicalBits_length] using B
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter

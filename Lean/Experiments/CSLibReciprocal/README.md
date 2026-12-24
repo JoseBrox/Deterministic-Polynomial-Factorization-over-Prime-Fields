@@ -775,6 +775,14 @@ The old two-ruler entry is still the specialization of the shared
 proof. This does not execute the product or cancel a polynomial.
 
 
+The measured dense fold now has a field-coefficient entry theorem. It
+takes two already occupied canonical streams and an actual mounted true
+count, runs the original finite controller, and outputs the canonical
+pointwise sum without dropping high zero records. This can consume a
+mounted scalar-product stream, but does not yet compose its producer or
+acquire the target addend and count.
+
+
 ## Independent check
 
 Use an isolated checkout of
