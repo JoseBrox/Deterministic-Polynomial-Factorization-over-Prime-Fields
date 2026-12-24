@@ -939,6 +939,12 @@ original target pair, including the empty terminal branch. The source
 and output clocks add with one paid handoff. This does not yet load the
 separately mounted arithmetic inputs from one wire or compile to two tapes.
 
+The public measured receipt now joins literal packed input to ordinary
+escaped output at the first cell, without a caller-supplied halt receipt.
+The same run certifies degree decrease, normalized GCD preservation and
+output on the original target tracks. The source clock includes output.
+The other arithmetic inputs remain mounted; no two-tape bound is claimed.
+
 ## Independent check
 
 Use an isolated checkout of

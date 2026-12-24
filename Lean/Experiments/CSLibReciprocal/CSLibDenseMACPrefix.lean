@@ -9642,4 +9642,96 @@ theorem mountedDenseMACLiteralWithOutput {k : Nat} (hk : 0<k) (Hk : 1<k)
     rw [Address] at H
     exact H
 
+
+private def macLiteralOutputBoot {k : Nat}
+    (bank : Fin (MacIngressTapes k) → Tape Bool) (wire : List Bool) :
+    Fin (MacLiteralOutputTapes k) → Tape Bool :=
+  Fin.addCases (Fin.cases (Tape.mk₁ wire) bank) (fun _ => Tape.mk₁ [])
+
+private theorem macPlainOutputWord (bits : List Bool) : prepackedWordTape [] bits true=Tape.mk₁ bits := by
+  have E (b : Bool) : wordBitCode b true=b := by cases b <;> rfl
+  simp only [prepackedWordTape,Tape.mk₁,List.map_nil,E]
+  change Tape.mk₂ [] (List.map id bits)=_
+  rw [List.map_id]
+
+open Polynomial in
+/-- The complete mounted source pass from the literal packed inputs to
+the literal escaped result at its first bit. The other arithmetic inputs
+are mounted before this pass; all output tapes start blank. -/
+theorem mountedDenseMACLiteralEscapedResult {k p : Nat} [Fact p.Prime]
+    (hk : 0<k) (Hk : 1<k) (bank : Fin (MacIngressTapes k) → Tape Bool)
+    (pre : List (ZMod p)) (a : ZMod p) (gs : List (ZMod p)) (ha : a≠0)
+    (CanG : PublicFactorInputCodec.CanonicalDense gs) (Gm : (PublicFactorOutputCodec.ofDense gs).Monic)
+    (Pos : 0<(PublicFactorOutputCodec.ofDense (pre++[a])).natDegree)
+    (degree : (PublicFactorOutputCodec.ofDense gs).natDegree ≤
+      (PublicFactorOutputCodec.ofDense (pre++[a])).natDegree)
+    (IngressBlank : ∀ i v, bank (macIngressPort k i v)=prepackedWordTape [] [] v)
+    (Blank : ∀ lane, bank (((denseMACFixedCaptureLanes k).address (macComparePort true lane)).castAdd 4) = seedPlace ⟨[],[]⟩ lane)
+    (AtMod : ∀ lane, bank (((denseMACFixedNegLanes k).address (macComparePort false lane)).castAdd 4) =
+      seedPlace ⟨[],canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p⟩ lane)
+    (Rulers :
+      ∀ i : Fin 4, i≠0 → ∀ v,
+        let q := (denseMACFixedResidualCore k).address ((denseMACWidthThreePorts k).address (macWidthFanPort 3 i v))
+        bank (q.castAdd 4)=seedPlace ⟨[],[]⟩ v)
+    (PackInputs :
+      let w := PublicNonmonicPowerIngress.mountedWidth p
+      let xs := gs.map fun b => canonicalBits w b.val
+      ∀ i : Fin 6, i≠1 → i≠3 → i≠4 → ∀ v,
+        let q := (denseMACFixedResidualCore k).address (denseLivePairAddr k i v)
+        bank (q.castAdd 4)=seedPlace ⟨[],denseLivePairWord xs [] [] [] i⟩ v)
+    (Untouched :
+      let active := macLiveCancellationEntry hk gs (-a)
+      ∀ c, ¬macWidthOwned k c →
+        let q := (denseMACFixedResidualCore k).address ((residentDenseNumber k).symm (macOldLift k c))
+        bank (q.castAdd 4)=active.2 ((residentPackedNumber k).symm c))
+    (Other : ∀ (i : Fin 6), i≠0 → ∀ v, bank (((denseMACFixedResidualFold k).words.address (macPort i v)).castAdd 4)=
+      seedPlace (if i=2 then ⟨[],canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p⟩ else ⟨[],[]⟩) v)
+    (BlankCount : ∀ v, bank (((denseMACFixedResidualFold k).count v).castAdd 4)=seedPlace ⟨[],[]⟩ v) :
+    let w := PublicNonmonicPowerIngress.mountedWidth p
+    let x := pre++[a]
+    let F := PublicFactorOutputCodec.ofDense x
+    let G := PublicFactorOutputCodec.ofDense gs
+    let total := x.length
+    let active := macLiveCancellationEntry hk gs (-a)
+    let xs := PublicFactorInputCodec.paddedCoefficients x
+    let ys := PublicFactorInputCodec.paddedCoefficients gs
+    let wire := prepackedStream (denseMACPackedInputFields xs ys)
+    let M := denseMACLiteralWithOutput hk Hk active.1
+    ∃ (j : Nat) (out : FixedBitMultitape.Config
+        (MacLiteralOutputPhase k hk ⊕ (DenseMACOutputPhase ⊕ DenseMACOutputRewindPhase))
+        (MacLiteralOutputTapes k)) (kept : List (ZMod p)),
+      j≤6*(xs.length+ys.length)+16+
+        (residentDenseSourceCoefficientAt k+80)*(toomPointCount k)^(Nat.clog k (2*((2*w)*total)+1))+
+        (8*(PublicFactorInputCodec.paddedCoefficients kept).length+6) ∧
+      M.runToHalt j (.inl (.inl (0,.tag)),macLiteralOutputBoot bank wire)=some (j,out) ∧
+      out.1=.inr (.inr .done) ∧
+      out.2 (macLiteralOut k true)=Tape.mk₁ (denseMACOutputWire (PublicFactorInputCodec.paddedCoefficients kept)) ∧
+      (kept=[] ∨ PublicFactorInputCodec.CanonicalDense kept) ∧
+      PublicFactorOutputCodec.ofDense kept=F-X^(F.natDegree-G.natDegree)*(G*C F.leadingCoeff) ∧
+      (PublicFactorOutputCodec.ofDense kept).natDegree<F.natDegree ∧
+      normalize (EuclideanDomain.gcd (PublicFactorOutputCodec.ofDense kept) G)=normalize (EuclideanDomain.gcd F G) ∧
+      ∀ v, out.2 ((macLiteralTarget k v).castAdd 2)=
+        macPackedTape ⟨(PublicFactorInputCodec.paddedCoefficients kept).reverse,[]⟩ v := by
+  let active := macLiveCancellationEntry hk gs (-a)
+  let xs := PublicFactorInputCodec.paddedCoefficients (pre++[a])
+  let ys := PublicFactorInputCodec.paddedCoefficients gs
+  let wire := prepackedStream (denseMACPackedInputFields xs ys)
+  let s : FixedBitMultitape.Config (MacLiteralOutputPhase k hk) (MacLiteralSourceTapes k) :=
+    (.inl (0,.tag),Fin.cases (Tape.mk₁ wire) bank)
+  obtain ⟨i,u,kept,_,Bucket,Run,_,Shape,Value,Drop,Gcd,Result⟩ :=
+    mountedDenseMACLiteralCapturedCancellation hk Hk bank pre a gs ha CanG Gm Pos degree
+      IngressBlank Blank AtMod Rulers PackInputs Untouched Other BlankCount
+  have I (q : Fin (MacLiteralSourceTapes k)) : (macLiteralOutputBoot bank wire) (q.castAdd 2)=s.2 q := by
+    exact Fin.addCases_left q
+  have B (v : Bool) : (macLiteralOutputBoot bank wire) (macLiteralOut k v)=prepackedWordTape [] [] v := by
+    unfold macLiteralOutputBoot macLiteralOut
+    rw [Fin.addCases_right]
+    cases v <;> rfl
+  have Tag := Shape.imp And.right And.right
+  obtain ⟨j,out,J,Done,Admit,Target,Output⟩ := mountedDenseMACLiteralWithOutput hk Hk active.1 s u
+    (macLiteralOutputBoot bank wire) (PublicFactorInputCodec.paddedCoefficients kept) i I B Run Tag Result
+  refine ⟨j,out,kept,?_,Done,Admit,(Output true).trans (macPlainOutputWord _),
+    Shape.imp And.left And.left,Value,Drop,Gcd,Target⟩
+  exact J.trans (by omega)
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter
