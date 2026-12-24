@@ -10340,3 +10340,5 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryTerminalHistory.depth_between_eq
 
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryTerminalHistory.live_vector_of_issued_history
+
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryTerminalHistory.native_of_plateau_pointwise_observation

@@ -176,4 +176,69 @@ theorem live_at_cap_of_history (f : DenseMaskRow B s) (hf : denseCertificatePoly
 
 end Live
 end
+section AnchoredTerminal
+
+noncomputable section
+
+open PrimaryWindowChart (chart source tower nativeWord nativeWord_exact)
+open PrimaryAnchoredDrive (owners ctx)
+open IssuedPowerPreflight (AnchoredObservedOn plateauVector)
+open PrimaryReachedOwner (Old Next)
+open PrimaryReachedDrive (Slot windowCap)
+
+variable {K₀ : Type} [Field K₀] [Finite K₀] {p n ell d s a : ℕ}
+variable [Fact p.Prime] [Fact (Nat.Prime (n+1))] [Algebra (ZMod p) K₀]
+variable (A : PrimaryFirstWindow.Input p n d K₀)
+local notation "T" => tower A ell
+local notation "KK" => Next T
+local notation "Q" => (n+1)
+local notation "h" => A.original.source
+local notation "F" => source A (ell+1)
+local notation "D" => chart A (ell+1)
+local notation "D₀" => chart A ell
+local notation "iI" => PrimaryWindowChart.coverFact A (ell+1)
+local notation "iD" => PrimaryWindowChart.coverFiniteDim A (ell+1)
+local notation "iG" => PrimaryWindowChart.coverGalois A (ell+1)
+local notation "tame" => PrimaryWindowChart.tame A (ell+1)
+local instance anchoredTerminalEq : DecidableEq KK := Classical.decEq _
+variable [Fintype (Next (tower A ell))] [CharP (Next (tower A ell)) p]
+
+set_option maxHeartbeats 2700000 in
+/-- The actual terminal observation can consume only the individual old
+signed histories. The original split product supplies the seed count,
+and the existing aggregate transport and descent use the same observed
+terminal cells, without a second solver call. -/
+theorem native_of_plateau_pointwise_observation
+    (he : PrimaryCoefficientHandoff.depth p Q (ell+1) = PrimaryCoefficientHandoff.depth p Q ell)
+    (f : DenseMaskRow (ZMod p) s) (hf : denseCertificatePolynomial f = h)
+    (tp : Fin (a+1) → K₀)
+    (hprod : (h).map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j)))
+    (start : Fin (a+1)) (port : RetainedScalarRootPort KK Q)
+    (reader : PrimeFieldScalarReader (K := KK) p)
+    (hq3 : 3 ≤ Q) (hWindow : 3 ≤ ell+1 ∧ ell+1 ≤ windowCap T (nativeWord A (ell+1) f))
+    (W : Fin (a+1) → SplitCoverDivisor (source A ell) Q)
+    (prev : let _ := PrimaryWindowChart.coverFact A ell
+      let _ := PrimaryWindowChart.coverFiniteDim A ell
+      let _ := PrimaryWindowChart.coverGalois A ell
+      ∀ j, MountedOwnerLive.LiveAt D₀ (terminalInfinitySeed D₀) (ell+1-2) (W j))
+    (pre : Fin (a+1) → Slot KK n s (a+1))
+    (w : Fin Q × Fin Q → ℕ) (free checks : ℕ)
+    (cells : ∀ i, MountedOwnerSeal.Sealed KK n s (pre i).2.v d F w)
+    (obs : AnchoredObservedOn A f tp hprod start port (ell+1) (windowCap T (nativeWord A (ell+1) f))
+      (plateauVector A he W) ⟨pre,.terminal (ell+1) w free checks cells⟩) :
+    ∃ reply : SignedOuterNative.NativeOut KK p Q,
+      PrimaryTerminal.nativeOf T h A.original.monic (nativeWord A (ell+1) f) (D).zeta port reader
+        (.terminal (source := fun j => (pre j).2) (ell+1) w free checks cells) = some reply ∧
+      markedNativeReplyProper p h reply.2.2 := by
+  let _ := PrimaryWindowChart.coverFact A ell
+  let _ := PrimaryWindowChart.coverFiniteDim A ell
+  let _ := PrimaryWindowChart.coverGalois A ell
+  have P := PrimaryWindowChart.labels A ell tp hprod
+  have agg := PrimaryPointwiseLive.of_product D₀
+    (owners A ell tp) P (ell+1-2) W prev
+  exact PrimaryTerminal.native_of_plateau_observation A he f hf tp hprod start port reader hq3 hWindow
+    W agg pre w free checks cells obs
+
+end
+end AnchoredTerminal
 end PrimeFieldFactorization.RiemannRoch.PrimaryTerminalHistory
