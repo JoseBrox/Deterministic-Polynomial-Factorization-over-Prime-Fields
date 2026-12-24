@@ -830,6 +830,13 @@ target and freshly packed result pairs from the certified layout.
 The full modified target reaches its right blank; an all-zero new
 suffix does not discard the old lower prefix.
 
+The canonical tail proof is shared between the standalone suffix and
+the updated original target. After the measured rewrite of the high
+suffix, the existing paid probe and trimmer act on the original pair.
+The output can trim past the former alignment point when the new high
+suffix is zero. It denotes the same polynomial as the concatenation
+of the retained low prefix and the field sums.
+
 ## Independent check
 
 Use an isolated checkout of
