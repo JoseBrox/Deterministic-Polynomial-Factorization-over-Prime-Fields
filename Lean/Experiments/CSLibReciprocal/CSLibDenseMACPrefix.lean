@@ -7289,4 +7289,255 @@ theorem mountedDenseMACUnframeFieldWriteTrim {p N : Nat} [Fact p.Prime]
         cases X
     exact (Other _ Park).trans (Keep a X Y Z W)
 
+open Polynomial in
+private theorem macDenseScalar {p : Nat} [Fact p.Prime] (xs : List (ZMod p)) (a : ZMod p) :
+    PublicFactorOutputCodec.ofDense (xs.map fun b => b*a)=PublicFactorOutputCodec.ofDense xs*C a := by
+  ext i
+  rw [coeff_mul_C]
+  change ((xs.map fun b => b*a)[i]?).getD 0=(xs[i]?).getD 0*a
+  rw [List.getElem?_map]
+  cases xs[i]? <;> simp
+
+private def macCancelFieldRows {p : Nat} (gs high : List (ZMod p)) (a : ZMod p) :
+    List (ZMod p × ZMod p) :=
+  (gs.zip high).map fun v => (v.1*(-a),v.2)
+
+private theorem macCancelFieldSnd {p : Nat} (gs high : List (ZMod p)) (a : ZMod p)
+    (L : gs.length=high.length) : (macCancelFieldRows gs high a).map Prod.snd=high := by
+  simpa only [macCancelFieldRows,List.map_map,Function.comp_def] using List.map_snd_zip L.ge
+
+private theorem macCancelFieldFst {p : Nat} (gs high : List (ZMod p)) (a : ZMod p)
+    (L : gs.length=high.length) :
+    (macCancelFieldRows gs high a).map (fun v => v.1.val)=gs.map (fun b => (b*(-a)).val) := by
+  simpa only [macCancelFieldRows,List.map_map,Function.comp_def] using
+    congrArg (List.map fun b => (b*(-a)).val) (List.map_fst_zip L.le)
+
+private theorem macCancelFieldValues {p : Nat} (gs high : List (ZMod p)) (a : ZMod p) :
+    (macCancelFieldRows gs high a).map (fun v => v.1+v.2)=
+      high.zipWith (· - ·) (gs.map fun b => b*a) := by
+  induction gs generalizing high with
+  | nil => cases high <;> rfl
+  | cons g gs ih =>
+    cases high with
+    | nil => rfl
+    | cons h high =>
+      change (g*(-a)+h) :: (macCancelFieldRows gs high a).map (fun v => v.1+v.2) =
+        (h-g*a) :: high.zipWith (· - ·) (gs.map fun b => b*a)
+      rw [ih,mul_neg,sub_eq_add_neg,add_comm (-(g*a)) h]
+
+open Polynomial in
+private theorem macMonicCancelDrops {p : Nat} [Fact p.Prime] (F G : (ZMod p)[X])
+    (Gm : G.Monic) (Pos : 0<F.natDegree) (L : G.natDegree≤F.natDegree) :
+    (F-X^(F.natDegree-G.natDegree)*(G*C F.leadingCoeff)).natDegree<F.natDegree := by
+  let n := F.natDegree
+  let g := G.natDegree
+  let k := n-g
+  let R := F-X^k*(G*C F.leadingCoeff)
+  have Le : k≤n := Nat.sub_le _ _
+  have K : n-k=g := by dsimp [n,g,k] at *; omega
+  have B : R.natDegree≤n-1 := by
+    refine natDegree_le_iff_coeff_eq_zero.mpr ?_
+    intro i Hi
+    have Hn : n ≤ i := by omega
+    have Hk : k ≤ i := Le.trans Hn
+    change (F-X^k*(G*C F.leadingCoeff)).coeff i=0
+    rw [coeff_sub,coeff_X_pow_mul',ite_eq_left Hk,coeff_mul_C]
+    rcases Nat.eq_or_lt_of_le Hn with E | E
+    · rw [←E,K,coeff_natDegree,coeff_natDegree,Gm,one_mul,sub_self]
+    · have Eg : g < i-k := by omega
+      rw [coeff_eq_zero_of_natDegree_lt E,coeff_eq_zero_of_natDegree_lt Eg,zero_mul,sub_zero]
+  change R.natDegree<n
+  omega
+
+open Polynomial in
+private theorem macCancelGCD {p : Nat} [Fact p.Prime] (F G : (ZMod p)[X]) (a : ZMod p) (k : Nat) :
+    normalize (EuclideanDomain.gcd (F-X^k*(G*C a)) G)=normalize (EuclideanDomain.gcd F G) := by
+  let R := F-X^k*(G*C a)
+  change normalize (EuclideanDomain.gcd R G)=normalize (EuclideanDomain.gcd F G)
+  have step (x : (ZMod p)[X]) (D : x ∣ G) : x ∣ X^k*(G*C a) :=
+    dvd_mul_of_dvd_right (dvd_mul_of_dvd_left D _) _
+  apply normalize_eq_normalize
+  · have DG := EuclideanDomain.gcd_dvd_right R G
+    apply EuclideanDomain.dvd_gcd _ DG
+    have E : R+X^k*(G*C a)=F := sub_add_cancel _ _
+    rw [← E]
+    exact dvd_add (EuclideanDomain.gcd_dvd_left R G) (step _ DG)
+  · have DG := EuclideanDomain.gcd_dvd_right F G
+    exact EuclideanDomain.dvd_gcd (dvd_sub (EuclideanDomain.gcd_dvd_left F G) (step _ DG)) DG
+
+open Polynomial in
+/-- The measured physical target update implements exact cancellation by a
+monic divisor, assuming the already mounted scalar product with minus the
+original leading coefficient. Positive target degree strictly decreases;
+the normalized GCD is unchanged. This does not execute the multiplication
+or select its scalar. -/
+theorem mountedDenseMACMonicCancellation {p N : Nat} [Fact p.Prime]
+    (unframe : ResidentTapeLanes 6 N) (fold : DenseMACFoldPorts N) (bank : Fin N → Tape Bool)
+    (low high gs : List (ZMod p)) (xp xt : List Bool)
+    (L : gs.length=high.length)
+    (CanF : PublicFactorInputCodec.CanonicalDense (low++high))
+    (CanG : PublicFactorInputCodec.CanonicalDense gs)
+    (Gm : (PublicFactorOutputCodec.ofDense gs).Monic)
+    (Pos : 0<(PublicFactorOutputCodec.ofDense (low++high)).natDegree)
+    (Source : ∀ v, bank (unframe.address (seedPort 0 v)) =
+      macPackedTape ⟨(PublicFactorInputCodec.paddedCoefficients low).reverse,
+        PublicFactorInputCodec.paddedCoefficients high⟩ v)
+    (Raw : ∀ v, unframe.address (seedPort 1 v)=fold.words.address (macPort 1 v))
+    (Count : ∀ v, unframe.address (seedPort 2 v)=fold.count v)
+    (View :
+      let w := PublicNonmonicPowerIngress.mountedWidth p
+      let a := (PublicFactorOutputCodec.ofDense (low++high)).leadingCoeff
+      DenseMACRecordView fold bank (canonicalBits w p)
+        ⟨xp,packFixedBlocks w (gs.map fun b => (b*(-a)).val)++xt⟩ ⟨[],[]⟩ ⟨[],[]⟩)
+    (BlankCount : ∀ v, bank (fold.count v)=seedPlace ⟨[],[]⟩ v)
+    (ParkWords : ∀ (i : Fin 6), i≠1 → ∀ v,
+      unframe.select (fold.words.address (macPort i v))=none)
+    (ParkSource : ∀ v, fold.words.select (unframe.address (seedPort 0 v))=none) :
+    let w := PublicNonmonicPowerIngress.mountedWidth p
+    let F := PublicFactorOutputCodec.ofDense (low++high)
+    let G := PublicFactorOutputCodec.ofDense gs
+    let m := high.length
+    let total := low.length+m
+    let M := denseMACUnframeFieldWriteTrim unframe fold ParkSource
+    ∃ (j : Nat) (out : FixedBitMultitape.Config
+        ((((DenseMACUnframePhase ⊕ DenseMACFoldPhase) ⊕ FramingPhase) ⊕ DenseMACWritePhase) ⊕
+          PublicHigherDerivativeTrim.Phase) N) (kept : List (ZMod p)),
+      j≤2*(m*(w+1)+1)+1+(m*(4*w+7)+m*w+2)+1+((2*w+4)*m+1)+1+(2*((w+1)*m)+3)+1+
+        PublicRemainderDecision.tailCost w ((w+1)*total) total ∧
+      M.runToHalt j (.inl (.inl (.inl (.inl .copy))),bank)=some (j,out) ∧
+      ((kept=[] ∧ out.1=.inr .tail) ∨ (PublicFactorInputCodec.CanonicalDense kept ∧ out.1=.inr .done)) ∧
+      PublicFactorOutputCodec.ofDense kept=F-X^(F.natDegree-G.natDegree)*(G*C F.leadingCoeff) ∧
+      (PublicFactorOutputCodec.ofDense kept).natDegree<F.natDegree ∧
+      normalize (EuclideanDomain.gcd (PublicFactorOutputCodec.ofDense kept) G)=normalize (EuclideanDomain.gcd F G) ∧
+      ∀ v, out.2 (unframe.address (seedPort 0 v))=
+        macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients kept⟩ v := by
+  let w := PublicNonmonicPowerIngress.mountedWidth p
+  let F := PublicFactorOutputCodec.ofDense (low++high)
+  let G := PublicFactorOutputCodec.ofDense gs
+  let a := F.leadingCoeff
+  let rows := macCancelFieldRows gs high a
+  let m := high.length
+  have Snd : rows.map Prod.snd=high := macCancelFieldSnd gs high a L
+  have Fst : rows.map (fun b => b.1.val)=gs.map (fun b => (b*(-a)).val) := macCancelFieldFst gs high a L
+  have Len : rows.length=m := by simp only [rows,macCancelFieldRows,List.length_map,List.length_zip,L,min_self,m]
+  have In (v : Bool) : bank (unframe.address (seedPort 0 v))=macPackedTape
+      ⟨(PublicFactorInputCodec.paddedCoefficients low).reverse,PublicFactorInputCodec.paddedCoefficients (rows.map Prod.snd)⟩ v := by
+    rw [Snd]
+    exact Source v
+  obtain ⟨j,out,kept,J,Run,Shape,Same,Read,_⟩ := mountedDenseMACUnframeFieldWriteTrim unframe fold bank
+    rows low xp xt In Raw Count (by rwa [Fst]) BlankCount ParkWords ParkSource
+  have FD : F.natDegree=(low++high).length-1 := PublicFactorInputCodec.ofDense_degree _ CanF
+  have GD : G.natDegree=gs.length-1 := PublicFactorInputCodec.ofDense_degree _ CanG
+  have LenPos : 0 < gs.length := by rcases CanG with H | ⟨H,_⟩ <;> omega
+  have Align : F.natDegree-G.natDegree=low.length := by
+    rw [FD,GD,List.length_append,← L]
+    omega
+  have Deg : G.natDegree≤F.natDegree := by
+    rw [FD,GD,List.length_append,← L]
+    omega
+  have B : high.length=(gs.map fun b => b*a).length := by simpa only [List.length_map] using L.symm
+  have E : PublicFactorOutputCodec.ofDense kept=F-X^(F.natDegree-G.natDegree)*(G*C F.leadingCoeff) := by
+    rw [Same,show rows.map (fun v => v.1+v.2)=_ from macCancelFieldValues gs high a,
+      PublicRemainderCancel.affine_update low high _ B,macDenseScalar,Align]
+  refine ⟨j,out,kept,?_,Run,Shape,E,?_,?_,Read⟩
+  · simpa only [Len] using J
+  · rw [E]
+    exact macMonicCancelDrops F G Gm Pos Deg
+  · rw [E]
+    exact macCancelGCD F G _ _
+
+section MacLowTrimExample
+
+local instance : Fact (Nat.Prime 7) := ⟨by decide⟩
+
+private def macLowTrimFold : DenseMACFoldPorts 16 where
+  words := macStaticLanes (fun i => (⟨i.val,by omega⟩ : Fin 16)) (by
+    intro i j H
+    exact Fin.ext (congrArg (fun x : Fin 16 => x.val) H))
+  count := ⟨fun v => if v then 13 else 12, by decide⟩
+  away := by decide
+
+private def macLowTrimUnframe : ResidentTapeLanes 6 16 :=
+  macStaticLanes (fun j =>
+    let (i,v) := frameNumber j
+    if i=0 then (if v then 15 else 14)
+    else if i=1 then macLowTrimFold.words.address (macPort 1 v)
+    else macLowTrimFold.count v) (by decide)
+
+private def macLowTrimRows : List (ZMod 7 × ZMod 7) := [(4,3),(5,2)]
+private def macLowTrimPrefix : List (ZMod 7) := [0,4,0]
+
+private def macLowTrimBank : Fin 16 → Tape Bool := fun j =>
+  if h : j.val<12 then
+    macBank ⟨[],packFixedBlocks 4 [4,5]⟩ ⟨[],[]⟩ ⟨[],canonicalBits 4 7⟩
+      ⟨[],[]⟩ ⟨[],[]⟩ ⟨[],[]⟩ ⟨j.val,h⟩
+  else if j=14 ∨ j=15 then
+    macPackedTape ⟨(PublicFactorInputCodec.paddedCoefficients macLowTrimPrefix).reverse,
+      PublicFactorInputCodec.paddedCoefficients (macLowTrimRows.map Prod.snd)⟩ (decide (j=15))
+  else seedPlace ⟨[],[]⟩ false
+
+private theorem macLowTrimPark : ∀ v, macLowTrimFold.words.select (macLowTrimUnframe.address (seedPort 0 v))=none := by
+  decide
+
+set_option maxRecDepth 10000 in
+set_option maxHeartbeats 1500000 in
+/-- The measured F7 example replaces [3,2] by [0,0] after the
+staged product [4,5] is added. Trimming continues across the former
+alignment point: it drops the final zero of the old lower [0,4,0].
+The original target pair returns the codec for exactly [0,4]. -/
+theorem actual_f7_overwrite_crosses_alignment :
+    ∃ (j : Nat) (out : FixedBitMultitape.Config
+        ((((DenseMACUnframePhase ⊕ DenseMACFoldPhase) ⊕ FramingPhase) ⊕ DenseMACWritePhase) ⊕
+          PublicHigherDerivativeTrim.Phase) 16),
+      j≤247 ∧
+      (denseMACUnframeFieldWriteTrim macLowTrimUnframe macLowTrimFold macLowTrimPark).runToHalt j
+        (.inl (.inl (.inl (.inl .copy))),macLowTrimBank)=some (j,out) ∧
+      out.1=.inr .done ∧
+      ∀ v, out.2 (macLowTrimUnframe.address (seedPort 0 v))=
+        macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients ([0,4] : List (ZMod 7))⟩ v := by
+  have Src (v : Bool) : macLowTrimBank (macLowTrimUnframe.address (seedPort 0 v)) =
+      macPackedTape ⟨(PublicFactorInputCodec.paddedCoefficients macLowTrimPrefix).reverse,
+        PublicFactorInputCodec.paddedCoefficients (macLowTrimRows.map Prod.snd)⟩ v := by cases v <;> rfl
+  have View : DenseMACRecordView macLowTrimFold macLowTrimBank (canonicalBits 4 7)
+      ⟨[],packFixedBlocks 4 (macLowTrimRows.map fun a => a.1.val)⟩ ⟨[],[]⟩ ⟨[],[]⟩ := by
+    funext j
+    fin_cases j <;> rfl
+  have Width : PublicNonmonicPowerIngress.mountedWidth 7=4 := by decide
+  obtain ⟨j,out,kept,J,Run,Shape,Same,Read,_⟩ := mountedDenseMACUnframeFieldWriteTrim
+    macLowTrimUnframe macLowTrimFold macLowTrimBank macLowTrimRows macLowTrimPrefix [] []
+    Src (by decide) (by decide) (by simpa only [Width,List.append_nil] using View)
+    (by intro v; cases v <;> rfl) (by decide) macLowTrimPark
+  have Z : macLowTrimPrefix++macLowTrimRows.map (fun v => v.1+v.2)=
+      ([0,4] : List (ZMod 7))++List.replicate 3 0 := by decide
+  rw [Z,PublicHigherDerivativeTrim.trailing_zeros] at Same
+  have Can : PublicFactorInputCodec.CanonicalDense ([0,4] : List (ZMod 7)) := by decide
+  have Degree : (PublicFactorOutputCodec.ofDense kept).natDegree=1 := by
+    rw [Same,PublicFactorInputCodec.ofDense_degree _ Can]
+    rfl
+  have R : PublicFactorInputCodec.CanonicalDense kept ∧ out.1=.inr .done := by
+    rcases Shape with ⟨H,_⟩ | H
+    · subst kept
+      have Zero : PublicFactorOutputCodec.ofDense ([] : List (ZMod 7))=(0 : Polynomial (ZMod 7)) := by
+        ext i
+        rfl
+      rw [Zero,Polynomial.natDegree_zero] at Degree
+      cases Degree
+    · exact H
+  have L : kept.length=([0,4] : List (ZMod 7)).length := by
+    have H := PublicFactorInputCodec.ofDense_degree kept R.1
+    rw [Degree] at H
+    change kept.length=2
+    omega
+  have E : kept=([0,4] : List (ZMod 7)) := by
+    refine List.ext_getElem L ?_
+    intro i I K
+    have H := congrArg (fun f : Polynomial (ZMod 7) => f.coeff i) Same
+    change (kept[i]?).getD 0=(([0,4] : List (ZMod 7))[i]?).getD 0 at H
+    rw [List.getElem?_eq_getElem I,List.getElem?_eq_getElem K] at H
+    exact H
+  refine ⟨j,out,J.trans (by decide),Run,R.2,?_⟩
+  simpa only [E] using Read
+
+end MacLowTrimExample
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter

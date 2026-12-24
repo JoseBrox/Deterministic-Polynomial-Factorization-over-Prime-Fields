@@ -837,6 +837,15 @@ The output can trim past the former alignment point when the new high
 suffix is zero. It denotes the same polynomial as the concatenation
 of the retained low prefix and the field sums.
 
+For a canonical target with positive degree and an aligned monic
+divisor, if the existing product stream uses the negative target
+leading coefficient, the measured overwrite and trim return exactly
+the Euclidean update: its degree drops and its normalized GCD is
+unchanged. This does not select or compute the product. A measured F7
+example independently checks trimming across the former alignment
+point: adding the staged [4,5] to [3,2] yields [0,0], and the original
+target returns exactly [0,4], not [0,4,0] or blank.
+
 ## Independent check
 
 Use an isolated checkout of
