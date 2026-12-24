@@ -9506,4 +9506,140 @@ theorem mountedDenseMACOutputAtStart {N : Nat} (ports : ResidentTapeLanes 4 N)
     simp only [macComparePort,macOutputRewindImage,Equiv.apply_symm_apply,ite_true,Bool.false_eq_true,ite_false] at P
     exact P
 
+
+private abbrev MacLiteralOutputPhase (k : Nat) (hk : 0<k) :=
+  PrepackedControl 4
+    (((DenseMACLeadPhase ⊕ MACAlignMode) ⊕ DenseMACNegPhase) ⊕
+      ((DenseMACUnframePhase ⊕ DenseInvokePhase Unit) ⊕
+        (ResidentControl k hk ⊕ ((((DenseMACUnframePhase ⊕ DenseMACFoldPhase) ⊕ FramingPhase) ⊕
+          DenseMACWritePhase) ⊕ PublicHigherDerivativeTrim.Phase))))
+
+private def macLiteralOutputAdmit {k : Nat} {hk : 0<k} : MacLiteralOutputPhase k hk → Bool
+  | .inr (.inr (.inr (.inr (.inr .tail)))) => true
+  | .inr (.inr (.inr (.inr (.inr .done)))) => true
+  | _ => false
+
+private abbrev MacLiteralSourceTapes (k : Nat) := MacIngressTapes k+1
+private abbrev MacLiteralOutputTapes (k : Nat) := MacLiteralSourceTapes k+2
+
+private def macLiteralTarget (k : Nat) (v : Bool) : Fin (MacLiteralSourceTapes k) :=
+  (((denseMACFixedResidualUnframe k).address (seedPort 0 v)).castAdd 4).succ
+
+private def macLiteralOut (k : Nat) (v : Bool) : Fin (MacLiteralOutputTapes k) :=
+  (finTwoEquiv.symm v).natAdd (MacLiteralSourceTapes k)
+
+private def macLiteralExtend (k : Nat) :
+    ResidentTapeLanes (MacLiteralSourceTapes k) (MacLiteralOutputTapes k) :=
+  macStaticLanes (fun j => j.castAdd 2) (by
+    intro i j H
+    exact Fin.ext (congrArg (fun q : Fin (MacLiteralOutputTapes k) => q.val) H))
+
+private theorem macLiteralOutPark (k : Nat) (v : Bool) :
+    (macLiteralExtend k).select (macLiteralOut k v)=none := by
+  cases E : (macLiteralExtend k).select (macLiteralOut k v) with
+  | none => rfl
+  | some i =>
+    have H := (macLiteralExtend k).exactSelect _ _ E
+    have V := congrArg (fun q : Fin (MacLiteralOutputTapes k) => q.val) H
+    change i.val=MacLiteralSourceTapes k+(finTwoEquiv.symm v).val at V
+    have I := i.isLt
+    omega
+
+private def macLiteralOutputPair (k : Nat) (a : Bool × Bool) : Fin (MacLiteralOutputTapes k) :=
+  if a.1 then macLiteralOut k a.2 else (macLiteralTarget k a.2).castAdd 2
+
+private theorem macLiteralOutputPairInj (k : Nat) : Function.Injective (macLiteralOutputPair k) := by
+  rintro ⟨s,v⟩ ⟨t,b⟩ H
+  have E := congrArg (fun q : Fin (MacLiteralOutputTapes k) => q.val) H
+  cases s <;> cases t
+  · have V : macLiteralTarget k v=macLiteralTarget k b := Fin.ext E
+    have Q : ((denseMACFixedResidualUnframe k).address (seedPort 0 v))=
+        ((denseMACFixedResidualUnframe k).address (seedPort 0 b)) := by
+      have U := congrArg (fun q : Fin (MacLiteralSourceTapes k) => q.val) V
+      exact Fin.ext (by change _+1=_+1 at U; omega)
+    have S := congrArg (denseMACFixedResidualUnframe k).select Q
+    rw [(denseMACFixedResidualUnframe k).selected,(denseMACFixedResidualUnframe k).selected] at S
+    have Z := Option.some.inj S
+    have R : v=b := by
+      cases v <;> cases b <;> first | rfl | cases Z
+    exact congrArg (fun x => (false,x)) R
+  · have B := (macLiteralTarget k v).isLt
+    change (macLiteralTarget k v).val=MacLiteralSourceTapes k+(finTwoEquiv.symm b).val at E
+    omega
+  · have B := (macLiteralTarget k b).isLt
+    change MacLiteralSourceTapes k+(finTwoEquiv.symm v).val=(macLiteralTarget k b).val at E
+    omega
+  · change MacLiteralSourceTapes k+(finTwoEquiv.symm v).val=
+      MacLiteralSourceTapes k+(finTwoEquiv.symm b).val at E
+    exact congrArg (fun x => (true,x)) (finTwoEquiv.symm.injective (Fin.ext (Nat.add_left_cancel E)))
+
+private def macLiteralOutPorts (k : Nat) : ResidentTapeLanes 4 (MacLiteralOutputTapes k) :=
+  macStaticLanes (fun j => macLiteralOutputPair k (macCompareLane j))
+    (fun _ _ h => macCompareLane.injective (macLiteralOutputPairInj k h))
+
+/-- The measured source continues from the literal cancellation halt
+into the actual packed target serializer, with two extra output tapes. -/
+def denseMACLiteralWithOutput {k : Nat} (hk : 0<k) (Hk : 1<k) (enter : ResidentControl k hk) :=
+  macPaidThen (residentTapeMachine (macLiteralExtend k) (denseMACLiteralCapturedCancellation hk Hk enter))
+    (denseMACOutputAtStart (macLiteralOutPorts k)) macLiteralOutputAdmit (.inl .scan)
+
+/-- Consumes the actual first-halt receipt of literal cancellation.
+Both valid terminal branches serialize their original target pair.
+No mounted result is reconstructed at the handoff. -/
+theorem mountedDenseMACLiteralWithOutput {k : Nat} (hk : 0<k) (Hk : 1<k)
+    (enter : ResidentControl k hk)
+    (s u : FixedBitMultitape.Config (MacLiteralOutputPhase k hk) (MacLiteralSourceTapes k))
+    (bank : Fin (MacLiteralOutputTapes k) → Tape Bool) (cs : List PackedCell) (i : Nat)
+    (Initial : ∀ q, bank (q.castAdd 2)=s.2 q)
+    (Blank : ∀ v, bank (macLiteralOut k v)=prepackedWordTape [] [] v)
+    (Done : (denseMACLiteralCapturedCancellation hk Hk enter).runToHalt i s=some (i,u))
+    (Tag : (u.1=.inr (.inr (.inr (.inr (.inr .tail)))) ∨
+      u.1=.inr (.inr (.inr (.inr (.inr .done))))))
+    (On : ∀ v, u.2 (macLiteralTarget k v)=macPackedTape ⟨[],cs⟩ v) :
+    let M := denseMACLiteralWithOutput hk Hk enter
+    ∃ (j : Nat) (out : FixedBitMultitape.Config
+        (MacLiteralOutputPhase k hk ⊕ (DenseMACOutputPhase ⊕ DenseMACOutputRewindPhase))
+        (MacLiteralOutputTapes k)),
+      j ≤ i + 8*cs.length+6 ∧ M.runToHalt j (.inl s.1,bank)=some (j,out) ∧ out.1=.inr (.inr .done) ∧
+      (∀ v, out.2 ((macLiteralTarget k v).castAdd 2)=macPackedTape ⟨cs.reverse,[]⟩ v) ∧
+      ∀ v, out.2 (macLiteralOut k v)=prepackedWordTape [] (denseMACOutputWire cs) v := by
+  let core := macLiteralExtend k
+  let A := denseMACLiteralCapturedCancellation hk Hk enter
+  let B := residentTapeMachine core A
+  let ports := macLiteralOutPorts k
+  let C := denseMACOutputAtStart ports
+  have In : residentTapeView core (s.1,bank)=s := Prod.ext rfl (funext Initial)
+  obtain ⟨Run,Stop,_⟩ := A.runToHalt_spec _ _ _ _ Done
+  let v := B.run i (s.1,bank)
+  obtain ⟨P,Keep⟩ := residentTapeRun core A (s.1,bank) i
+  have View : residentTapeView core v=u := P.trans (by rw [In,Run])
+  have Halt : B.step v=none :=
+    (mac_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentTapeStop)
+      core A v (by rw [View]; exact Stop)
+  have Ad : macLiteralOutputAdmit v.1=true := by
+    have F := congrArg Prod.fst View
+    change v.1=u.1 at F
+    rcases Tag with T|T <;> (rw [F,T]; rfl)
+  obtain ⟨n,N,Next⟩ := macPaidThen_first B C macLiteralOutputAdmit (.inl .scan) (s.1,bank) v i rfl Halt Ad
+  have Address (side b : Bool) : ports.address (macComparePort side b)=macLiteralOutputPair k (side,b) := by
+    change macLiteralOutputPair k (macCompareLane (macCompareLane.symm (side,b)))=_
+    rw [Equiv.apply_symm_apply]
+  have Read (b : Bool) : v.2 (ports.address (macComparePort false b))=macPackedTape ⟨[],cs⟩ b := by
+    rw [Address]
+    exact (congrFun (congrArg Prod.snd View) (macLiteralTarget k b)).trans (On b)
+  have Empty (b : Bool) : v.2 (ports.address (macComparePort true b))=prepackedWordTape [] [] b := by
+    rw [Address]
+    exact (Keep _ (macLiteralOutPark k b)).trans (Blank b)
+  obtain ⟨l,z,L,S,Ready,Original,Wire⟩ := mountedDenseMACOutputAtStart ports v.2 cs Read Empty
+  obtain ⟨t,T,Exact⟩ := macPaidThen_finish B C macLiteralOutputAdmit (.inl .scan) (s.1,bank) v.2 z n l Next S
+  refine ⟨t,(.inr z.1,z.2),by omega,Exact,congrArg Sum.inr Ready,?_,?_⟩
+  · intro b
+    have H := Original b
+    rw [Address] at H
+    exact H
+  · intro b
+    have H := Wire b
+    rw [Address] at H
+    exact H
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter

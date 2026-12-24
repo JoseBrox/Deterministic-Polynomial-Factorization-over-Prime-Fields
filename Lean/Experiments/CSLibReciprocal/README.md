@@ -932,6 +932,13 @@ the false delimiter and the empty packed result. The combined pass
 charges at most 8L+5 source rows and leaves its target unchanged after
 the read pass. It is not yet attached to the whole cancellation run.
 
+The actual literal-cancellation first-halt receipt now admits a single
+measured continuation to escaped output. Two fixed additional tapes
+receive the serialized result at its first cell; the output reads the
+original target pair, including the empty terminal branch. The source
+and output clocks add with one paid handoff. This does not yet load the
+separately mounted arithmetic inputs from one wire or compile to two tapes.
+
 ## Independent check
 
 Use an isolated checkout of
