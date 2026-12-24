@@ -324,6 +324,51 @@ theorem RowPlan.simulateThreeRows_epsilon_guard {State : Type u} {Symbol : Type 
       simp only [Nat.mul_add]
       ac_rfl
 
+/-- Fix the simulation exponent before reading the size of the input.
+Half the rational slack pays the certified source loss; the other
+half pays the outer simulation. No per-input choice of exponent or
+separate loss-cap proof is needed. -/
+theorem RowPlan.simulateThreeRows_epsilon_uniform {State : Type u} {Symbol : Type v} {Encoded : Type w}
+    {step : State → State × List Symbol} {start stop : State}
+    {halted : State → Prop} {encode : Symbol → Encoded}
+    {result : Nat → List Encoded → Prop}
+    {used : RowCost} {out : List Symbol} {a b c loss k numerator denominator : Nat}
+    (plan : RowPlan step start stop out used) (finalHalt : halted stop)
+    (simulator : BlankSimulationContract step start halted encode result k)
+    (charges : Fits used a b c loss)
+    (hn : 0 < numerator) (hn_d : numerator ≤ denominator)
+    (halfLoss : 2*denominator*loss ≤ numerator*(a+b)) :
+    let q := a+b
+    let r := 2*denominator
+    let C := (80*k+2)*(c+11)*r * 2^(c+3)
+    ∃ T, result T (out.map encode) ∧
+      T^(r*4*denominator) ≤ C^(r*4*denominator) * (2^q)^(r*(27*denominator+4*numerator)) := by
+  intro q r C
+  have hd : 0 < denominator := Nat.lt_of_lt_of_le hn hn_d
+  have hr : 0 < r := Nat.mul_pos (by decide) hd
+  have hLossCap : loss ≤ q := by
+    apply Nat.le_of_mul_le_mul_left _ hd
+    calc
+      denominator*loss ≤ 2*denominator*loss :=
+        Nat.mul_le_mul_right loss (Nat.le_mul_of_pos_left denominator (by decide))
+      _ ≤ numerator*q := halfLoss
+      _ ≤ denominator*q := Nat.mul_le_mul_right q hn_d
+  have hAllowance : ∀ t : Nat, r*t ≤ numerator*r*t := fun t =>
+    Nat.mul_le_mul_right t (Nat.le_mul_of_pos_left r hn)
+  have hSource : 2*denominator*(r*loss) ≤ numerator*r*q := by
+    have H := Nat.mul_le_mul_right r halfLoss
+    simpa only [Nat.mul_left_comm, Nat.mul_comm, Nat.mul_assoc] using H
+  have hBoth : 2*(denominator*(r*loss+q)) ≤ 2*(numerator*r*q) := by
+    calc
+      _ = 2*denominator*(r*loss) + r*q := by
+        dsimp only [r]
+        simp only [Nat.mul_add]
+        ac_rfl
+      _ ≤ numerator*r*q + numerator*r*q := Nat.add_le_add hSource (hAllowance q)
+      _ = _ := by omega
+  exact plan.simulateThreeRows_epsilon_guard finalHalt simulator charges hLossCap hr hd
+    (Nat.le_of_mul_le_mul_left hBoth (by decide))
+
 private def countingStep (s : Nat) : Nat × List Nat := (s + 1, [s])
 
 private theorem countingSegment (s : Nat) : ChargedSegment countingStep s (s+1) [s] 1 :=
