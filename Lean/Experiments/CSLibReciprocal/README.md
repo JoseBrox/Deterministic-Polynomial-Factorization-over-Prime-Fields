@@ -790,6 +790,13 @@ product in place. The budget includes both scans, the routing step and
 the fold. The scalar-product producer and the final trim/writeback are
 not part of this join.
 
+Field-fold results already have the full padded coefficient width.
+The exact-width framing mode keeps the framer's copying, separator and
+ruler rows but suppresses another high zero at the ruler fence. Using
+the same physical result, modulus and erased strip, it reaches the
+right blank of the original padded coefficient encoding without
+changing its width. Trimming and replacing the target remain separate.
+
 ## Independent check
 
 Use an isolated checkout of

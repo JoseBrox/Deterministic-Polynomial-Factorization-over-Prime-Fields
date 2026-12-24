@@ -2483,16 +2483,20 @@ private theorem frameMacExact (j : Fin 12) (i : Fin 6) (H : frameMacSelect j=som
   rw [←K] at H ⊢
   exact frameMacExactAt _ _ _ H
 
-private def f7FrameLanes : ResidentTapeLanes 6 678 where
-  address i := foldF7Ports.words.address (frameMacAddress i)
-  select j := (foldF7Ports.words.select j).bind frameMacSelect
-  selected i := by rw [foldF7Ports.words.selected]; exact frameMacSelected i
+/-- Shared projection for both framing modes: the result, modulus ruler,
+and first erased arithmetic strip already live in these exact lanes. -/
+def denseMACFrameLanes {N : Nat} (ports : DenseMACFoldPorts N) : ResidentTapeLanes 6 N where
+  address i := ports.words.address (frameMacAddress i)
+  select j := (ports.words.select j).bind frameMacSelect
+  selected i := by rw [ports.words.selected]; exact frameMacSelected i
   exactSelect j i H := by
-    cases E : foldF7Ports.words.select j with
+    cases E : ports.words.select j with
     | none => rw [E] at H; cases H
     | some a =>
       rw [E] at H
-      exact (congrArg foldF7Ports.words.address (frameMacExact a i H)).trans (foldF7Ports.words.exactSelect j a E)
+      exact (congrArg ports.words.address (frameMacExact a i H)).trans (ports.words.exactSelect j a E)
+
+private def f7FrameLanes : ResidentTapeLanes 6 678 := denseMACFrameLanes foldF7Ports
 
 private def f7FrameRaw : List (List Bool) := [[false,false,false],[false,false,true],[false,false,false]]
 private abbrev F7MACControl := MacCore ⊕ (FlatBaseWipeLanePhase ⊕ DenseMACFoldPhase)
@@ -6167,5 +6171,243 @@ theorem mountedDenseMACUnframeFieldAdd {p N : Nat} [Fact p.Prime]
   · simpa only [out,List.append_nil] using CountOut
   · intro a A B C D
     exact (Other a B C D).trans (Park a A)
+
+/-- For coefficient words that already have the codec's full padded width,
+the ruler fence enters the separator phase without writing another bit.
+All copying, separator writes, and ruler movement use the same framer. -/
+def denseMACReframe : FixedBitMultitape FramingPhase 6 where
+  controlFinite := frameFinite
+  transition q h :=
+    match q with
+    | .copy =>
+      if h (seedPort 1 false) then denseMACFrame.transition q h
+      else some (.delimiter,frameRow h none none none)
+    | _ => denseMACFrame.transition q h
+
+private theorem reframeAdvance (s : FixedBitMultitape.Config FramingPhase 6)
+    (H : ¬ (s.1=.copy ∧ (s.2 (seedPort 1 false)).head=false)) :
+    denseMACReframe.advance s=denseMACFrame.advance s := by
+  rcases s with ⟨q,b⟩
+  cases q <;> try rfl
+  have B : (b (seedPort 1 false)).head=true := by
+    cases C : (b (seedPort 1 false)).head
+    · exact (H ⟨rfl,C⟩).elim
+    · rfl
+  simp only [denseMACReframe,FixedBitMultitape.advance,FixedBitMultitape.step,B,ite_true]
+
+private theorem reframeBoundary (x r : WordHead) (o : PackedHead) (H : r.rest=[]) :
+    denseMACReframe.advance (.copy,frameBank x r false o)=(.delimiter,frameBank x r false o) := by
+  have E : (frameBank x r false o (seedPort 1 false)).head=false := by
+    rw [(frameHeads x r false o).2,H]
+    rfl
+  simp only [denseMACReframe,FixedBitMultitape.advance,FixedBitMultitape.step,E,Bool.false_eq_true,ite_false,
+    Option.map_some,Option.getD_some]
+  refine Prod.ext rfl (frameExt fun i v => ?_)
+  change macApply (frameBank x r false o (seedPort i v))
+    (frameRow (fun j => (frameBank x r false o j).head) none none none (seedPort i v))=_
+  rw [frameApplied]
+  fin_cases i <;> rfl
+
+private theorem reframeCopy (xs rs ip rp : List Bool) (op : List PackedCell)
+    (hlen : xs.length=rs.length) (tail : List Bool) :
+    denseMACReframe.run xs.length (.copy,frameBank ⟨ip,xs++tail⟩ ⟨rp,rs⟩ false ⟨op,[]⟩)=
+      (.copy,frameBank ⟨xs.reverse++ip,tail⟩ ⟨rs.reverse++rp,[]⟩ false
+        ⟨(xs.map PackedCell.data).reverse++op,[]⟩) := by
+  induction xs generalizing rs ip rp op with
+  | nil => cases rs <;> first | rfl | simp at hlen
+  | cons x xs ih =>
+    cases rs with
+    | nil => simp at hlen
+    | cons a rs =>
+      have E : denseMACReframe.advance (.copy,frameBank ⟨ip,x::(xs++tail)⟩ ⟨rp,a::rs⟩ false ⟨op,[]⟩)=
+          (.copy,frameBank ⟨x::ip,xs++tail⟩ ⟨a::rp,rs⟩ false ⟨.data x::op,[]⟩) := by
+        rw [reframeAdvance _ (by
+          intro H
+          have K := (frameHeads ⟨ip,x::(xs++tail)⟩ ⟨rp,a::rs⟩ false ⟨op,[]⟩).2
+          exact Bool.noConfusion (K.symm.trans H.2))]
+        exact frameRowBank (p:=.copy) (q:=.copy) ⟨ip,x::(xs++tail)⟩ ⟨rp,a::rs⟩
+          ⟨x::ip,xs++tail⟩ ⟨a::rp,rs⟩ ⟨op,[]⟩ ⟨.data x::op,[]⟩
+          (some .right) (some .right) (some (.data x))
+          (by simp only [denseMACFrame,frameBankAt]; rfl)
+          (macSeedRight ip _ x) (macSeedRight rp rs a) (macPackedAppend op (.data x))
+      simp only [List.length_cons,Nat.succ_inj] at hlen
+      rw [List.length_cons,FixedBitMultitape.run,List.cons_append,E,ih rs (x::ip) (a::rp) (.data x::op) hlen]
+      simp only [List.reverse_cons,List.map_cons,List.append_assoc,List.singleton_append]
+
+private theorem reframeRewind (x : WordHead) (op : List PackedCell) (rp rr : List Bool) :
+    denseMACReframe.run (rp.length+1) (.rulerBack,frameBank x ⟨rp,rr⟩ true ⟨op,[]⟩)=
+      (.start,frameBank x ⟨[],rp.reverse++rr⟩ false ⟨op,[]⟩) := by
+  induction rp generalizing rr with
+  | nil =>
+    rw [List.length_nil,FixedBitMultitape.run,reframeAdvance _ (fun H => FramingPhase.noConfusion H.1)]
+    have H : (frameBank x ⟨[],rr⟩ (frameBack .rulerBack) ⟨op,[]⟩ (seedPort 1 false)).head=false :=
+      (frameHeads x ⟨[],rr⟩ true ⟨op,[]⟩).2
+    exact frameRowBank (p:=.rulerBack) (q:=.start) x ⟨[],rr⟩ x ⟨[],rr⟩ ⟨op,[]⟩ ⟨op,[]⟩
+      none (some .right) none
+      (by simp only [denseMACFrame,H,Bool.false_eq_true,ite_false]) (fun _ => rfl)
+      (fun v => Tape.move_left_right (seedPlace ⟨[],rr⟩ v)) (fun _ => rfl)
+  | cons a rp ih =>
+    have E : denseMACReframe.advance (.rulerBack,frameBank x ⟨a::rp,rr⟩ true ⟨op,[]⟩)=
+        (.rulerBack,frameBank x ⟨rp,a::rr⟩ true ⟨op,[]⟩) := by
+      rw [reframeAdvance _ (fun H => FramingPhase.noConfusion H.1)]
+      have H : (frameBank x ⟨a::rp,rr⟩ (frameBack .rulerBack) ⟨op,[]⟩ (seedPort 1 false)).head=true :=
+        (frameHeads x ⟨a::rp,rr⟩ true ⟨op,[]⟩).2
+      exact frameRowBank (p:=.rulerBack) (q:=.rulerBack) x ⟨a::rp,rr⟩ x ⟨rp,a::rr⟩ ⟨op,[]⟩ ⟨op,[]⟩
+        none (some .left) none
+        (by simp only [denseMACFrame,H,ite_true]) (fun _ => rfl)
+        (fun v => congrArg (fun t : Tape Bool => t.move .left) (macSeedLeft rp rr a v)) (fun _ => rfl)
+    rw [show (a::rp).length+1=(rp.length+1)+1 from rfl,FixedBitMultitape.run,E,ih]
+    simp only [List.reverse_cons,List.append_assoc,List.singleton_append]
+
+private theorem reframeOne (xs r ip tail : List Bool) (op : List PackedCell)
+    (hlen : xs.length=r.length) (pos : 0<xs.length) :
+    denseMACReframe.run (2*xs.length+4) (.start,frameBank ⟨ip,xs++tail⟩ ⟨[],r⟩ false ⟨op,[]⟩)=
+      (.start,frameBank ⟨xs.reverse++ip,tail⟩ ⟨[],r⟩ false ⟨(packet xs).reverse++op,[]⟩) := by
+  let src : WordHead := ⟨xs.reverse++ip,tail⟩
+  let r' : WordHead := ⟨r.reverse,[]⟩
+  let out : List PackedCell := (xs.map PackedCell.data).reverse++op
+  have A : denseMACReframe.advance (.start,frameBank ⟨ip,xs++tail⟩ ⟨[],r⟩ false ⟨op,[]⟩)=
+      (.copy,frameBank ⟨ip,xs++tail⟩ ⟨[],r⟩ false ⟨op,[]⟩) := by
+    rw [reframeAdvance _ (fun H => FramingPhase.noConfusion H.1)]
+    cases xs with
+    | nil => simp at pos
+    | cons x xs =>
+      exact frameRowBank (p:=.start) (q:=.copy) ⟨ip,x::(xs++tail)⟩ ⟨[],r⟩
+        ⟨ip,x::(xs++tail)⟩ ⟨[],r⟩ ⟨op,[]⟩ ⟨op,[]⟩ none none none
+        (by simp only [denseMACFrame,frameBankAt]; rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
+  have B : denseMACReframe.advance (.delimiter,frameBank src r' false ⟨out,[]⟩)=
+      (.rulerBack,frameBank src r' true ⟨.sep::out,[]⟩) := by
+    rw [reframeAdvance _ (fun H => FramingPhase.noConfusion H.1)]
+    exact frameRowBank (p:=.delimiter) (q:=.rulerBack) src r' src r' ⟨out,[]⟩ ⟨.sep::out,[]⟩
+      none (some .left) (some .sep) rfl (fun _ => rfl) (fun _ => rfl) (macPackedAppend out .sep)
+  have C := reframeCopy xs r ip [] op hlen tail
+  simp only [List.append_nil] at C
+  have D := reframeRewind src (.sep::out) r.reverse []
+  simp only [List.length_reverse,List.reverse_reverse,List.append_nil] at D
+  rw [show 2*xs.length+4=(xs.length+((r.length+1)+1+1))+1 by omega,FixedBitMultitape.run,A,
+    FixedBitMultitape.run_add,C]
+  change denseMACReframe.run ((r.length+1)+1+1) (.copy,frameBank src r' false ⟨out,[]⟩)=_
+  rw [FixedBitMultitape.run,reframeBoundary _ _ _ rfl,FixedBitMultitape.run,B]
+  exact D.trans (by simp only [src,out,packet,List.reverse_append,List.reverse_cons,List.reverse_nil,
+    List.nil_append,List.cons_append])
+
+private theorem reframeWords (n : Nat) (ws : List (List Bool)) (r ip : List Bool) (op : List PackedCell)
+    (hlen : r.length=n) (pos : 0<n) (Each : ∀ bits ∈ ws, bits.length=n) :
+    denseMACReframe.run ((2*n+4)*ws.length) (.start,frameBank ⟨ip,ws.flatten⟩ ⟨[],r⟩ false ⟨op,[]⟩)=
+      (.start,frameBank ⟨ws.flatten.reverse++ip,[]⟩ ⟨[],r⟩ false ⟨(ws.flatMap packet).reverse++op,[]⟩) := by
+  induction ws generalizing ip op with
+  | nil => rfl
+  | cons bs ws ih =>
+    have H := Each bs List.mem_cons_self
+    have One := reframeOne bs r ip ws.flatten op (H.trans hlen.symm) (by omega)
+    rw [H] at One
+    rw [List.length_cons,Nat.mul_succ,Nat.add_comm ((2*n+4)*ws.length) (2*n+4),
+      FixedBitMultitape.run_add,List.flatten_cons,One,ih _ _ (by intro a A; exact Each a (List.mem_cons_of_mem _ A))]
+    simp only [List.flatMap_cons,List.reverse_append,List.append_assoc]
+
+/-- Already-padded field records go back to the exact original packet
+format. Each record is copied without inserting a second padding zero;
+only the usual separator is added, then the original ruler is restored. -/
+theorem mountedDenseMACReframeTail {N : Nat} (ports : ResidentTapeLanes 6 N)
+    (bank : Fin N → Tape Bool) (n : Nat) (ws : List (List Bool)) (r : List Bool)
+    (W : r.length=n) (Pos : 0<n) (Each : ∀ bits ∈ ws, bits.length=n)
+    (On : residentTapeView ports (FramingPhase.start,bank)=
+      (.start,frameBank ⟨[],ws.flatten⟩ ⟨[],r⟩ false ⟨[],[]⟩)) :
+    let M := residentTapeMachine ports denseMACReframe
+    let t := M.run ((2*n+4)*ws.length+1) (.start,bank)
+    t.1=.outputBack ∧ M.step t=none ∧
+    residentTapeView ports t=(.outputBack,frameBank ⟨ws.flatten.reverse,[]⟩ ⟨[],r⟩ false
+      ⟨(ws.flatMap packet).reverse,[]⟩) ∧ ∀ a, ports.select a=none → t.2 a=bank a := by
+  let E := denseMACReframe
+  let M := residentTapeMachine ports E
+  let n' := (2*n+4)*ws.length+1
+  let t := M.run n' (.start,bank)
+  let x : WordHead := ⟨ws.flatten.reverse,[]⟩
+  let o : PackedHead := ⟨(ws.flatMap packet).reverse,[]⟩
+  have End : E.advance (.start,frameBank x ⟨[],r⟩ false o)=(.outputBack,frameBank x ⟨[],r⟩ false o) := by
+    change denseMACReframe.advance _=_
+    rw [reframeAdvance _ (fun H => FramingPhase.noConfusion H.1)]
+    exact frameRowBank (p:=.start) (q:=.outputBack) x ⟨[],r⟩ x ⟨[],r⟩ o o
+      none none none (by simp only [denseMACFrame,frameBankAt,x]; rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
+  obtain ⟨R,K⟩ := residentTapeRun ports E (.start,bank) n'
+  have Words := reframeWords n ws r [] [] W Pos Each
+  simp only [List.append_nil] at Words
+  have Finish : residentTapeView ports t=(.outputBack,frameBank x ⟨[],r⟩ false o) := by
+    refine R.trans ?_
+    rw [On]
+    change denseMACReframe.run ((2*n+4)*ws.length+1) _=_
+    rw [FixedBitMultitape.run_add,Words]
+    exact End
+  have Tag : t.1=.outputBack := congrArg Prod.fst Finish
+  refine ⟨Tag,?_,Finish,K⟩
+  change M.step t=none
+  rw [show t=(.outputBack,t.2) from Prod.ext Tag rfl]
+  rfl
+
+/-- Reframe a pure fresh field fold output on its own physical lanes, with
+no extra zero per word. The hard boundary for trimming is the right blank
+of the canonical input-codec packets, not a shifted or widened encoding. -/
+theorem mountedDenseMACReframeFieldTail {p N : Nat} [Fact p.Prime]
+    (ports : DenseMACFoldPorts N) (bank : Fin N → Tape Bool) (x y : WordHead) (zs : List (ZMod p))
+    (View : DenseMACRecordView ports bank (canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p)
+      x y ⟨[],packFixedBlocks (PublicNonmonicPowerIngress.mountedWidth p) (zs.map fun a => a.val)⟩) :
+    let w := PublicNonmonicPowerIngress.mountedWidth p
+    let lanes := denseMACFrameLanes ports
+    let M := residentTapeMachine lanes denseMACReframe
+    let t := M.run ((2*w+4)*zs.length+1) (.start,bank)
+    t.1=.outputBack ∧ M.step t=none ∧
+    (∀ v, t.2 (lanes.address (seedPort 2 v))=
+      macPackedTape ⟨(PublicFactorInputCodec.paddedCoefficients zs).reverse,[]⟩ v) ∧
+    (∀ v, t.2 (ports.words.address (macPort 2 v))=seedPlace ⟨[],canonicalBits w p⟩ v) ∧
+    ∀ a, lanes.select a=none → t.2 a=bank a := by
+  let w := PublicNonmonicPowerIngress.mountedWidth p
+  let r := canonicalBits w p
+  let ws := zs.map fun a => canonicalBits w a.val
+  let lanes := denseMACFrameLanes ports
+  have B : ws.flatten=packFixedBlocks w (zs.map fun a => a.val) := by
+    simp only [ws,packFixedBlocks,List.flatMap_def,List.map_map,Function.comp_def]
+  have On : residentTapeView lanes (FramingPhase.start,bank)=
+      (FramingPhase.start,frameBank ⟨[],ws.flatten⟩ ⟨[],r⟩ false ⟨[],[]⟩) := by
+    refine Prod.ext rfl (frameExt fun i v => ?_)
+    change bank (ports.words.address (frameMacAddress (seedPort i v)))=
+      frameBank ⟨[],ws.flatten⟩ ⟨[],r⟩ false ⟨[],[]⟩ (seedPort i v)
+    rw [frameMacAddressAt,frameBankAt]
+    have V := congrFun View (macPort (frameMacRole i) v)
+    rw [macBankAt] at V
+    rw [B]
+    fin_cases i <;> exact V
+  have Each : ∀ bits ∈ ws, bits.length=w := by
+    intro bits H
+    obtain ⟨a,_,rfl⟩ := List.mem_map.mp H
+    exact canonicalBits_length _ _
+  have Padded : ws.flatMap packet=PublicFactorInputCodec.paddedCoefficients zs := by
+    simp only [ws,PublicFactorInputCodec.paddedCoefficients,framedWords,List.flatMap_def,List.map_map,Function.comp_def]
+    apply congrArg List.flatten
+    apply List.map_congr_left
+    intro a _
+    rw [← PublicNonmonicPowerIngress.padded_word a]
+  obtain ⟨Tag,Stop,V,Keep⟩ := mountedDenseMACReframeTail lanes bank w ws r (canonicalBits_length _ _)
+    (Nat.succ_pos _) Each On
+  simp only [ws,List.length_map] at Tag Stop V Keep
+  let t := (residentTapeMachine lanes denseMACReframe).run ((2*w+4)*zs.length+1) (.start,bank)
+  refine ⟨Tag,Stop,?_,?_,Keep⟩
+  · intro v
+    have H := congrFun (congrArg Prod.snd V) (seedPort 2 v)
+    change t.2 (lanes.address (seedPort 2 v))=
+      frameBank ⟨ws.flatten.reverse,[]⟩ ⟨[],r⟩ false ⟨(ws.flatMap packet).reverse,[]⟩ (seedPort 2 v) at H
+    rw [frameBankAt] at H
+    change _ = macPackedTape ⟨(ws.flatMap packet).reverse,[]⟩ v at H
+    rwa [Padded] at H
+  · intro v
+    have H := congrFun (congrArg Prod.snd V) (seedPort 1 v)
+    change t.2 (lanes.address (seedPort 1 v))=
+      frameBank ⟨ws.flatten.reverse,[]⟩ ⟨[],r⟩ false ⟨(ws.flatMap packet).reverse,[]⟩ (seedPort 1 v) at H
+    rw [frameBankAt] at H
+    change _ = seedPlace ⟨[],r⟩ v at H
+    have A : lanes.address (seedPort 1 v)=ports.words.address (macPort 2 v) := by
+      change ports.words.address (frameMacAddress (seedPort 1 v))=_
+      rw [frameMacAddressAt]
+      rfl
+    rwa [A] at H
 
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter
