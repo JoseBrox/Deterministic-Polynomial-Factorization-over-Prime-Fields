@@ -818,6 +818,12 @@ zero, with both denoting the same polynomial as the untrimmed sums.
 The original target survives; multiplication and writeback remain
 outside this fragment.
 
+An exact-width packed result at its right blank now rewinds on its
+own pair and copies over the aligned original suffix in one forward
+pass. It checks both right fences simultaneously, preserves the lower
+prefix and leaves the full modified target at its right blank, so a
+later trim can cross the alignment boundary if needed.
+
 ## Independent check
 
 Use an isolated checkout of

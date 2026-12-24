@@ -6752,4 +6752,214 @@ theorem mountedDenseMACUnframeFieldTrim {p N : Nat} [Fact p.Prime]
     change j ≤ i+1+PublicRemainderDecision.tailCost w ((w+1)*before.length) d at J
     omega
 
+inductive DenseMACWritePhase where
+  | probe | rewind | copy | ready | bad
+  deriving DecidableEq, Fintype
+
+private def macWriteRow (h : Fin 4 → Bool) (x y : Option Dir) (c : Option PackedCell)
+    (j : Fin 4) : Bool × Option Dir :=
+  let (side,v) := macCompareLane j
+  if side then (h j,y) else ((c.map fun a => macPackedCode a v).getD (h j),x)
+
+/-- Rewind only the new packed result, then copy over the old aligned
+suffix. Both blank fences are checked together. The original lower
+prefix is never visited by the overwrite pass. -/
+def denseMACWriteBack : FixedBitMultitape DenseMACWritePhase 4 where
+  controlFinite := inferInstance
+  transition q h := match q with
+    | .probe => some (.rewind,macWriteRow h none (some .left) none)
+    | .rewind =>
+      match macCompareRead h true with
+      | some _ => some (.rewind,macWriteRow h none (some .left) none)
+      | none => some (.copy,macWriteRow h none (some .right) none)
+    | .copy =>
+      match macCompareRead h false,macCompareRead h true with
+      | some _,some c => some (.copy,macWriteRow h (some .right) (some .right) (some c))
+      | none,none => some (.ready,macWriteRow h none none none)
+      | _,_ => some (.bad,macWriteRow h none none none)
+    | .ready | .bad => none
+
+private def macWriteImage (q : DenseMACWritePhase) (o : Bool) (x y : PackedHead) :
+    FixedBitMultitape.Config DenseMACWritePhase 4 :=
+  (q,fun j => macCompareTape (o && (macCompareLane j).1) x y (macCompareLane j).1 (macCompareLane j).2)
+
+private theorem macWriteAt (q : DenseMACWritePhase) (o : Bool) (x y : PackedHead)
+    (s v : Bool) : (macWriteImage q o x y).2 (macComparePort s v)=macCompareTape (o && s) x y s v := by
+  simp only [macWriteImage,macComparePort,Equiv.apply_symm_apply]
+
+private theorem macWriteReads (q : DenseMACWritePhase) (o : Bool) (x y : PackedHead) (s : Bool) :
+    macCompareRead (fun j => ((macWriteImage q o x y).2 j).head) s =
+      if o && s then (if s then y else x).past.head? else (if s then y else x).rest.head? := by
+  change macPackedRead (fun v => ((macWriteImage q o x y).2 (macComparePort s v)).head)=_
+  simp only [macWriteAt]
+  change macPackedRead (fun v =>
+    (if o && s then (macPackedTape (if s then y else x) v).move .left
+    else macPackedTape (if s then y else x) v).head)=_
+  cases o <;> cases s
+  · exact macPackedReadRight x
+  · exact macPackedReadRight y
+  · exact macPackedReadRight x
+  · exact macPackedReadLeft y
+
+private theorem macWriteDrive (q q' : DenseMACWritePhase) (o o' : Bool) (x y x' y' : PackedHead)
+    (d e : Option Dir) (c : Option PackedCell)
+    (H : denseMACWriteBack.transition q (fun j => ((macWriteImage q o x y).2 j).head) =
+      some (q',macWriteRow (fun j => ((macWriteImage q o x y).2 j).head) d e c))
+    (X : ∀ v, let t := macCompareTape false x y false v
+      macApply t ((c.map fun a => macPackedCode a v).getD t.head,d)=macCompareTape false x' y' false v)
+    (Y : ∀ v, let t := macCompareTape o x y true v
+      macApply t (t.head,e)=macCompareTape o' x' y' true v) :
+    denseMACWriteBack.advance (macWriteImage q o x y)=macWriteImage q' o' x' y' := by
+  have E : denseMACWriteBack.transition (macWriteImage q o x y).1
+      (fun j => ((macWriteImage q o x y).2 j).head)=_ := H
+  simp only [FixedBitMultitape.advance,FixedBitMultitape.step,E,Option.map_some,Option.getD_some]
+  refine Prod.ext rfl (funext fun j => ?_)
+  rw [←macCompareLane.symm_apply_apply j]
+  let s := (macCompareLane j).1
+  let v := (macCompareLane j).2
+  change macApply ((macWriteImage q o x y).2 (macComparePort s v))
+      (macWriteRow (fun i => ((macWriteImage q o x y).2 i).head) d e c (macComparePort s v)) =
+    (macWriteImage q' o' x' y').2 (macComparePort s v)
+  simp only [macWriteRow,macComparePort,Equiv.apply_symm_apply]
+  change macApply ((macWriteImage q o x y).2 (macComparePort s v))
+    (if s then (((macWriteImage q o x y).2 (macComparePort s v)).head,e)
+     else ((c.map fun a => macPackedCode a v).getD ((macWriteImage q o x y).2 (macComparePort s v)).head,d))=
+    (macWriteImage q' o' x' y').2 (macComparePort s v)
+  rw [macWriteAt,macWriteAt]
+  cases s
+  · simpa only [Bool.and_false,Bool.false_eq_true,ite_false] using X v
+  · simpa only [Bool.and_true,ite_true] using Y v
+
+private theorem macWriteRewind (x : PackedHead) (l r : List PackedCell) :
+    denseMACWriteBack.run (l.length+1) (macWriteImage .rewind true x ⟨l,r⟩)=
+      macWriteImage .copy false x ⟨[],l.reverse++r⟩ := by
+  induction l generalizing r with
+  | nil =>
+    rw [List.length_nil,FixedBitMultitape.run]
+    apply macWriteDrive _ _ _ _ _ _ _ _ none (some .right) none
+    · simp only [denseMACWriteBack,macWriteReads]; rfl
+    · intro v
+      exact Tape.write_self _
+    · intro v
+      change ((macPackedTape ⟨[],r⟩ v).move .left |>.write ((macPackedTape ⟨[],r⟩ v).move .left).head).move .right=_
+      rw [Tape.write_self]
+      exact Tape.move_left_right _
+  | cons a l ih =>
+    have E : denseMACWriteBack.advance (macWriteImage .rewind true x ⟨a::l,r⟩)=
+        macWriteImage .rewind true x ⟨l,a::r⟩ := by
+      apply macWriteDrive _ _ _ _ _ _ _ _ none (some .left) none
+      · simp only [denseMACWriteBack,macWriteReads]; rfl
+      · intro v
+        exact Tape.write_self _
+      · intro v
+        change (((macPackedTape ⟨a::l,r⟩ v).move .left).write ((macPackedTape ⟨a::l,r⟩ v).move .left).head).move .left=_
+        rw [Tape.write_self]
+        exact congrArg (fun t : Tape Bool => t.move .left) (macPackedLeft l r a v)
+    rw [show (a::l).length+1=(l.length+1)+1 from rfl,FixedBitMultitape.run,E,ih]
+    simp only [List.reverse_cons,List.append_assoc,List.singleton_append]
+
+private theorem macPackedOverwrite (l r : List PackedCell) (old fresh : PackedCell) (v : Bool) :
+    ((macPackedTape ⟨l,old::r⟩ v).write (macPackedCode fresh v)).move .right =
+      macPackedTape ⟨fresh::l,r⟩ v := by
+  simp [macPackedTape,Tape.mk₂,Tape.mk',Tape.write,Tape.move,ListBlank.cons_mk,ListBlank.head_mk,ListBlank.tail_mk]
+
+private theorem macWriteCopy (lp rp old fresh : List PackedCell) (L : old.length=fresh.length) :
+    denseMACWriteBack.run (fresh.length+1) (macWriteImage .copy false ⟨lp,old⟩ ⟨rp,fresh⟩)=
+      macWriteImage .ready false ⟨fresh.reverse++lp,[]⟩ ⟨fresh.reverse++rp,[]⟩ := by
+  induction fresh generalizing old lp rp with
+  | nil =>
+    cases old with
+    | nil =>
+      rw [List.length_nil,FixedBitMultitape.run]
+      apply macWriteDrive _ _ _ _ _ _ _ _ none none none
+      · simp only [denseMACWriteBack,macWriteReads]; rfl
+      · intro v
+        exact Tape.write_self _
+      · intro v
+        exact Tape.write_self _
+    | cons => simp at L
+  | cons a fresh ih =>
+    cases old with
+    | nil => simp at L
+    | cons b old =>
+      have E : denseMACWriteBack.advance (macWriteImage .copy false ⟨lp,b::old⟩ ⟨rp,a::fresh⟩)=
+          macWriteImage .copy false ⟨a::lp,old⟩ ⟨a::rp,fresh⟩ := by
+        apply macWriteDrive _ _ _ _ _ _ _ _ (some .right) (some .right) (some a)
+        · simp only [denseMACWriteBack,macWriteReads]; rfl
+        · intro v
+          exact macPackedOverwrite lp old b a v
+        · intro v
+          change ((macPackedTape ⟨rp,a::fresh⟩ v).write (macPackedTape ⟨rp,a::fresh⟩ v).head).move .right=_
+          rw [Tape.write_self]
+          exact macPackedRight rp fresh a v
+      simp only [List.length_cons,Nat.succ_inj] at L
+      rw [show (a::fresh).length+1=(fresh.length+1)+1 from rfl,FixedBitMultitape.run,E,ih _ _ _ L]
+      simp only [List.reverse_cons,List.append_assoc,List.singleton_append]
+
+/-- From a true right blank on the new result, replace only the original
+aligned equal-width suffix, keeping every lower cell, every cell of
+the source, and all unrelated tapes. Both resulting heads end at a
+right blank, with all physical motion charged. -/
+theorem mountedDenseMACWriteBack {N : Nat} (ports : ResidentTapeLanes 4 N) (bank : Fin N → Tape Bool)
+    (low old fresh : List PackedCell) (L : old.length=fresh.length)
+    (Target : ∀ v, bank (ports.address (macComparePort false v))=macPackedTape ⟨low.reverse,old⟩ v)
+    (New : ∀ v, bank (ports.address (macComparePort true v))=macPackedTape ⟨fresh.reverse,[]⟩ v) :
+    let M := residentTapeMachine ports denseMACWriteBack
+    let u := M.run (2*fresh.length+3) (.probe,bank)
+    u.1=.ready ∧ M.step u=none ∧
+    (∀ v, u.2 (ports.address (macComparePort false v))=macPackedTape ⟨(low++fresh).reverse,[]⟩ v) ∧
+    (∀ v, u.2 (ports.address (macComparePort true v))=bank (ports.address (macComparePort true v))) ∧
+    ∀ a, ports.select a=none → u.2 a=bank a := by
+  let x : PackedHead := ⟨low.reverse,old⟩
+  let y : PackedHead := ⟨fresh.reverse,[]⟩
+  let z := macWriteImage .ready false ⟨(low++fresh).reverse,[]⟩ y
+  have On : residentTapeView ports (DenseMACWritePhase.probe,bank)=macWriteImage .probe false x y := by
+    refine Prod.ext rfl (funext fun j => ?_)
+    rw [←macCompareLane.symm_apply_apply j]
+    change bank (ports.address (macComparePort (macCompareLane j).1 (macCompareLane j).2))=
+      (macWriteImage .probe false x y).2 (macComparePort (macCompareLane j).1 (macCompareLane j).2)
+    rw [macWriteAt]
+    cases (macCompareLane j).1
+    · exact Target _
+    · exact New _
+  have Probe : denseMACWriteBack.advance (macWriteImage .probe false x y)=macWriteImage .rewind true x y := by
+    apply macWriteDrive _ _ _ _ _ _ _ _ none (some .left) none
+    · rfl
+    · intro v
+      exact Tape.write_self _
+    · intro v
+      change (macPackedTape y v |>.write (macPackedTape y v).head).move .left=_
+      rw [Tape.write_self]
+      rfl
+  have R := macWriteRewind x fresh.reverse []
+  simp only [List.length_reverse,List.reverse_reverse,List.append_nil] at R
+  have C := macWriteCopy low.reverse [] old fresh L
+  simp only [List.append_nil,←List.reverse_append] at C
+  have All : denseMACWriteBack.run (2*fresh.length+3) (macWriteImage .probe false x y)=z := by
+    rw [show 2*fresh.length+3=((fresh.length+1)+(fresh.length+1))+1 by omega,FixedBitMultitape.run,
+      Probe,FixedBitMultitape.run_add]
+    change denseMACWriteBack.run (fresh.length+1)
+      (denseMACWriteBack.run (fresh.length+1) (macWriteImage .rewind true x ⟨fresh.reverse,[]⟩))=_
+    rw [R]
+    exact C
+  let M := residentTapeMachine ports denseMACWriteBack
+  let u := M.run (2*fresh.length+3) (.probe,bank)
+  obtain ⟨E,K⟩ := residentTapeRun ports denseMACWriteBack (.probe,bank) (2*fresh.length+3)
+  have Out : residentTapeView ports u=z := E.trans ((congrArg (denseMACWriteBack.run _) On).trans All)
+  have Tag : u.1=.ready := congrArg Prod.fst Out
+  refine ⟨Tag,?_,?_,?_,K⟩
+  · change M.step u=none
+    rw [show u=(.ready,u.2) from Prod.ext Tag rfl]
+    rfl
+  · intro v
+    have H := congrFun (congrArg Prod.snd Out) (macComparePort false v)
+    change u.2 (ports.address (macComparePort false v))=_
+      at H
+    exact H.trans (macWriteAt _ _ _ _ _ _)
+  · intro v
+    have H := congrFun (congrArg Prod.snd Out) (macComparePort true v)
+    change u.2 (ports.address (macComparePort true v))=_
+      at H
+    exact (H.trans (macWriteAt _ _ _ _ _ _)).trans (New v).symm
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter
