@@ -1004,6 +1004,14 @@ blocking, boot, simulation and deblocking through the exact binary
 tariff, adding one logarithmic factor; the coefficient is independent
 of both polynomials. The all-input factorization tariff is unchanged.
 
+For every positive exponent slack, one fixed arity and standard
+binary codec apply before the input is chosen. The actual first-halt
+cost on two binary work tapes is bounded by a constant times
+(4 * mounted width * target coefficient count + 1)^(1+slack).
+The exact same run gives the escaped result, degree decrease and
+normalized GCD equality. Raw divisor coefficients and seed remain
+supplied data; repeated Euclidean division and factoring are separate.
+
 ## Independent check
 
 Use an isolated checkout of

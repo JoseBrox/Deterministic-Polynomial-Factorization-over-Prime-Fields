@@ -10781,4 +10781,119 @@ theorem macDenseMACBinaryClock_le_bucket {k p W t : Nat} [Fact p.Prime]
   exact macBinaryClockBucket K (by dsimp [B]; omega) In Out Time
 
 end BinaryClock
+
+section UniformBinary
+
+open Turing.MultiTapeTM.HennieStearns
+
+private def macBinaryLiteralCoefficient (k W : Nat) : Nat :=
+  let n := MacLiteralOutputTapes k
+  let c := residentDenseSourceCoefficientAt k+80+64
+  let j := Nat.clog 2 (toomPointCount k)
+  let e := Nat.clog 2 (c+2)
+  let u := 80*n+2
+  2*12*(W+1)+5*W*(61*12+2*(u*(c+2)*(e+j))+2+12)+2*(2*W+8)+W+15
+
+/-- Strengthen the numerical bound on the same first-halt receipt,
+without changing any state, output or machine. -/
+def DenseMACOrdinaryBinaryWithin {m n width : Nat} {Q : Type}
+    (codec : BinaryCodec (DrainSymbol n) width) (fields : List (List Bool))
+    (i o : Fin n) (M : FixedBitMultitape Q n) (q₀ : Q) (bits : List Bool) (bound : ℝ) : Prop :=
+  let v := bootWire fields
+  let N := deblockAfter codec (rawThenBinary m codec (reverseTwoTape
+    (binaryBlockMachine codec (serialTwoTape m i o M q₀))))
+  let start := deblockInitial (w:=width) ((rawBlockStart v).mapState (Option.map Sum.inl))
+  ∃ (cost : Nat), (cost:ℝ)≤bound ∧
+    let result := N.runFrom start cost
+    result.state=none ∧ result.workTapePos 0=1 ∧ result.workTapes 0=ordinaryDeblockWord (prepackedField bits) ∧
+    result.output=[] ∧ ∀ j<cost, (N.runFrom start j).state≠none
+
+open Polynomial in
+/-- Each positive exponent slack admits one fixed arity and binary
+codec before the input is chosen. The *actual two-binary-tape first
+halt* of one supplied-data monic cancellation is bounded by the stated
+power of the input coefficient span. Not a complete division bound. -/
+theorem mountedDenseMACFullLiteralBinary_uniform_epsilon (ε : ℝ) (Eps : 0<ε) :
+    ∃ (k : Nat) (K : 2≤k) (cap : ℝ),
+      ∀ {p : Nat} [Fact p.Prime] (pre : List (ZMod p)) (a : ZMod p) (gs : List (ZMod p)),
+        a≠0 → PublicFactorInputCodec.CanonicalDense gs → (PublicFactorOutputCodec.ofDense gs).Monic →
+        0<(PublicFactorOutputCodec.ofDense (pre++[a])).natDegree →
+        (PublicFactorOutputCodec.ofDense gs).natDegree ≤ (PublicFactorOutputCodec.ofDense (pre++[a])).natDegree →
+        let x := pre++[a]
+        let F := PublicFactorOutputCodec.ofDense x
+        let G := PublicFactorOutputCodec.ofDense gs
+        let w := PublicNonmonicPowerIngress.mountedWidth p
+        let B := 2*((2*w)*x.length)+1
+        let hk : 0<k := by omega
+        let Hk : 1<k := by omega
+        let codec := standardBinaryCodec (DrainSymbol (MacLiteralOutputTapes k))
+        let q₀ : PrepackedControl 6 Unit ⊕
+          (MacLiteralOutputPhase k hk ⊕ (DenseMACOutputPhase ⊕ DenseMACOutputRewindPhase)) := .inl (.inl (0,.tag))
+        ∃ kept : List (ZMod p),
+          DenseMACOrdinaryBinaryWithin (m:=9) codec (denseMACFullLiteralFields pre a gs) 0 (macLiteralOut k true)
+            (denseMACFullLiteralPass hk Hk) q₀
+            ((PublicFactorInputCodec.paddedCoefficients kept).flatMap
+              fun c => [macPackedCode c false,macPackedCode c true]) (cap*(B:ℝ)^(1+ε)) ∧
+          (kept=[] ∨ PublicFactorInputCodec.CanonicalDense kept) ∧
+          PublicFactorOutputCodec.ofDense kept=F-X^(F.natDegree-G.natDegree)*(G*Polynomial.C F.leadingCoeff) ∧
+          (PublicFactorOutputCodec.ofDense kept).natDegree<F.natDegree ∧
+          normalize (EuclideanDomain.gcd (PublicFactorOutputCodec.ofDense kept) G)=normalize (EuclideanDomain.gcd F G) := by
+  let δ := ε/2
+  have D0 : 0<δ := by dsimp only [δ]; positivity
+  obtain ⟨k,K,Exp⟩ :=
+    (mac_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentDenseChooseArity) δ D0
+  let width := Fintype.card (DrainSymbol (MacLiteralOutputTapes k))
+  let C₀ := macBinaryLiteralCoefficient k (width+1)
+  let C₁ := (toomPointCount k : ℝ)*(2+1/(δ*Real.log k))
+  refine ⟨k,K,(C₀:ℝ)*C₁,?_⟩
+  intro p _ pre a gs ha CanG Gm Pos Deg x F G w B hk Hk codec q₀
+  obtain ⟨t,kept,Cost,Run,Shape,Value,Drop,Gcd⟩ :=
+    mountedDenseMACFullLiteralBinary hk Hk codec pre a gs ha CanG Gm Pos Deg
+  have XL : x.length=pre.length+1 := by simp [x]
+  have Last : (x[x.length-1]?).getD 0=a := by
+    rw [XL,Nat.add_sub_cancel]
+    simp [x]
+  have CanX : PublicFactorInputCodec.CanonicalDense x := by
+    by_cases E : x.length=1
+    · exact .inl E
+    · exact .inr ⟨by omega,by rw [Last]; exact ha⟩
+  have GPos : 0<gs.length := by rcases CanG with h|h <;> omega
+  have FX : F.natDegree=x.length-1 := PublicFactorInputCodec.ofDense_degree _ CanX
+  have GX : G.natDegree=gs.length-1 := PublicFactorInputCodec.ofDense_degree _ CanG
+  have Fit : gs.length≤x.length := by
+    change G.natDegree≤F.natDegree at Deg
+    omega
+  have Kept : kept.length≤x.length := by
+    rcases Shape with E|H
+    · rw [E]; exact Nat.zero_le _
+    · have R := PublicFactorInputCodec.ofDense_degree kept H
+      change (PublicFactorOutputCodec.ofDense kept).natDegree<F.natDegree at Drop
+      omega
+  have Bound := macDenseMACBinaryClock_le_bucket K pre a gs kept Fit Kept Cost (W:=width+1)
+  let h := Nat.clog k B
+  have B0 : 1≤B := by dsimp only [B]; omega
+  have Lift :=
+    (mac_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentDenseBucketPower)
+      K B0 D0 Exp
+  obtain ⟨cost,Upper,Result⟩ := Run
+  have R : cost ≤ C₀*(toomPointCount k)^h*(h+1) := by
+    have L :
+        (prepackedField ((PublicFactorInputCodec.paddedCoefficients kept).flatMap
+          fun c => [macPackedCode c false,macPackedCode c true])).length=
+        2*((PublicFactorInputCodec.paddedCoefficients kept).flatMap
+          fun c => [macPackedCode c false,macPackedCode c true]).length+1 :=
+      (mac_origin CSLibReciprocalCost PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.fieldLength) _
+    unfold denseMACOutputWire at Bound
+    rw [L] at Bound
+    exact Upper.trans Bound
+  have R' : (cost:ℝ)≤(C₀:ℝ)*(toomPointCount k:ℝ)^h*((h:ℝ)+1) := by exact_mod_cast R
+  have S : 1+ε=1+2*δ := by dsimp only [δ]; ring
+  refine ⟨kept,⟨cost,?_,Result⟩,Shape,Value,Drop,Gcd⟩
+  rw [S]
+  calc
+    _ ≤ _ := R'
+    _ = (C₀:ℝ)*((toomPointCount k:ℝ)^h*((h:ℝ)+1)) := by ring
+    _ ≤ (C₀:ℝ)*C₁*(B:ℝ)^(1+2*δ) := (mul_le_mul_of_nonneg_left Lift (by positivity)).trans_eq (by dsimp only [C₁]; ring)
+
+end UniformBinary
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter

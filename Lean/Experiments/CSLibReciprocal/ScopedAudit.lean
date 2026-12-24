@@ -462,3 +462,4 @@ import CSLibDenseMACPrefix
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseMACOrdinaryBinary
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseMACFullLiteralBinary
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macDenseMACBinaryClock_le_bucket
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseMACFullLiteralBinary_uniform_epsilon
