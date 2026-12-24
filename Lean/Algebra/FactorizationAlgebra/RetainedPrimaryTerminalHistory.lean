@@ -98,6 +98,37 @@ local notation "V" => SplitCoverDivisor F Q
 local notation "L" => CoverFunctionField F Q
 
 set_option maxHeartbeats 1550000 in
+/-- Transport the signed histories of the actual issued owner bank once
+on a plateau. The individual vector and its aggregate use those same
+witnesses, so an input aggregate or an independent norm solve is not
+needed. The index is not restricted to the terminal window. -/
+theorem live_vector_of_issued_history
+    (he : PrimaryCoefficientHandoff.depth p Q (ell+1) =
+      PrimaryCoefficientHandoff.depth p Q ell)
+    (origin : K₀[X]) (hP : origin.map (algebraMap K₀ A) = P)
+    (hF : origin.map (algebraMap K₀ B) = F)
+    (hz₀ : D₀.zeta = algebraMap K₀ A T.zeta)
+    (hz₁ : D.zeta = algebraMap K₀ B T.zeta)
+    (old : MountedOwnerLoop.Banks A n s m)
+    (W : Fin m → SplitCoverDivisor P Q)
+    (banks : ∀ i, MountedOwnerSeal.RoundedBank D₀ hs₀ hq₀
+      (MountedOwnerSeal.aggregatePacket (old i).2) (W i))
+    (k : ℕ)
+    (hist : ∀ i, MountedOwnerLive.LiveAt D₀ (terminalInfinitySeed D₀) k (W i))
+    (U : Fin m → V) (tp : Fin m → B) (hprod : F = ∏ j, (X-C (tp j)))
+    (I : ∀ i, Issued T D hs hq (old i).2 (U i) tp) :
+    (∀ i, MountedOwnerLive.LiveAt D (terminalInfinitySeed D) k (U i)) ∧
+      MountedOwnerLive.Live D k (∑ i, U i) := by
+  let _ : Fact (Nat.Prime Q) := ⟨T.prime⟩
+  have each (i : Fin m) : ∃ c : Lˣ, coverPrincipalFinsupp D c =
+      (principalLambda (coverPrincipalFinsuppDeck D).toAddMonoidHom)^[k+1] (U i) -
+        terminalInfinitySeed D := by
+    obtain ⟨_,c,_,_,_,hc⟩ := PrimaryPlateauHistory.issued_from_history T D₀ D hs₀ hs hq₀ hq
+      he origin hP hF hz₀ hz₁ old i k (W i) (banks i) (hist i) (U i) tp (I i)
+    exact ⟨c,hc⟩
+  exact ⟨each,PrimaryPointwiseLive.of_product D tp hprod k U each⟩
+
+set_option maxHeartbeats 1550000 in
 /-- Derive the terminal driver's incoming aggregate Live from the
 actual old individual bank history and the very same issued owner
 dividends. The product witness uses the transported signed units,
@@ -140,13 +171,8 @@ theorem live_at_cap_of_history (f : DenseMaskRow B s) (hf : denseCertificatePoly
     change LevelPairWindow.depth (ell+1) e (Q-1) = LevelPairWindow.depth ell e (Q-1)
     rw [hLevel,Nat.succ_sub_one]
     exact (depth_at_terminal_iff hePos heSmall.le hv).mpr heSmall
-  have each (i : Fin m) : ∃ c : Lˣ, coverPrincipalFinsupp D c =
-      (principalLambda (coverPrincipalFinsuppDeck D).toAddMonoidHom)^[ell+1-2+1] (U i) -
-        terminalInfinitySeed D := by
-    obtain ⟨_,c,_,_,_,hc⟩ := PrimaryPlateauHistory.issued_from_history T D₀ D hs₀ hs hq₀ hq
-      he origin hP hF hz₀ hz₁ old i (ell+1-2) (W i) (banks i) (hist i) (U i) tp (I i)
-    exact ⟨c,hc⟩
-  exact PrimaryPointwiseLive.of_product D tp hprod (ell+1-2) U each
+  exact (live_vector_of_issued_history T D₀ D hs₀ hs hq₀ hq
+    he origin hP hF hz₀ hz₁ old W banks (ell+1-2) hist U tp hprod I).2
 
 end Live
 end
