@@ -4992,137 +4992,202 @@ theorem mountedDenseMACUnframe {p N : Nat} [Fact p.Prime]
     rw [macUnframeAt] at U
     exact U
 
-/-- Build both exact-width occupied zero rulers from the same resident
-modulus. The data bits of the modulus are irrelevant to ruler generation,
-and no second length input or cold boot is used. -/
-def denseMACWidthPair : FixedBitMultitape DenseMACUnframePhase 6 where
+private def macWidthFanNumber (r : Nat) : Fin ((r+1)*2) ≃ Fin (r+1) × Bool :=
+  (finProdFinEquiv (m:=r+1) (n:=2)).symm.trans (Equiv.prodCongr (Equiv.refl _) finTwoEquiv)
+
+def macWidthFanPort (r : Nat) (i : Fin (r+1)) (v : Bool) : Fin ((r+1)*2) :=
+  (macWidthFanNumber r).symm (i,v)
+
+private def macWidthFanRow (r : Nat) (h : Fin ((r+1)*2) → Bool) (d : Dir) (emit : Bool)
+    (j : Fin ((r+1)*2)) : Bool × Option Dir :=
+  let (i,v) := macWidthFanNumber r j
+  (if i≠0 ∧ emit=true then wordBitCode false v else h j,some d)
+
+/-- Copy occupation from the live modulus into any statically fixed
+number of separate zero rulers. All writes happen in the same row;
+adding the output-width ruler does not add another scan. -/
+def denseMACWidthFanout (r : Nat) : FixedBitMultitape DenseMACUnframePhase ((r+1)*2) where
   controlFinite := inferInstance
   transition q h :=
-    let cell := macPackedRead (fun v => h (seedPort 0 v))
-    let L := some Dir.left
-    let R := some Dir.right
-    let row := macUnframeRow h
+    let cell := macPackedRead (fun v => h (macWidthFanPort r 0 v))
+    let row := macWidthFanRow r h
     match q with
     | .copy => match cell with
-      | some (.data _) => some (.copy,row R R R (some false) (some false))
-      | none => some (.back,row L L L none none)
+      | some (.data _) => some (.copy,row .right true)
+      | none => some (.back,row .left false)
       | some .sep => none
     | .back => match cell with
-      | some (.data _) => some (.back,row L L L none none)
-      | none => some (.ready,row R R R none none)
+      | some (.data _) => some (.back,row .left false)
+      | none => some (.ready,row .right false)
       | some .sep => none
     | .ready => none
 
-private theorem macWidthCopy (l t : List PackedCell) (r c : List Bool) (x : Bool) :
-    denseMACWidthPair.advance (macUnframeImg .copy false ⟨l,.data x::t⟩ ⟨r,[]⟩ ⟨c,[]⟩) =
-      macUnframeImg .copy false ⟨.data x::l,t⟩ ⟨false::r,[]⟩ ⟨false::c,[]⟩ := by
-  apply macUnframeDrive denseMACWidthPair _ _ _ _ _ _ _ _ _ _ (some .right) (some .right)
-    (some .right) (some false) (some false)
-  · simp only [denseMACWidthPair,macUnframeRead]; rfl
-  · intro i v
-    fin_cases i
-    · let u := macPackedTape ⟨l,.data x::t⟩ v
-      change (u.write u.head).move .right = _
-      rw [Tape.write_self]
-      exact macPackedRight l t (.data x) v
-    · exact (mac_origin CSLibReciprocalSeedTransfer PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedAppend) r false v
-    · exact (mac_origin CSLibReciprocalSeedTransfer PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedAppend) c false v
+private def macWidthFanTape {r : Nat} (o : Bool) (s : PackedHead) (c : WordHead)
+    (i : Fin (r+1)) (v : Bool) : Tape Bool :=
+  let t := if i=0 then macPackedTape s v else seedPlace c v
+  if o then t.move .left else t
 
-private theorem macWidthCopies (xs : List Bool) (l : List PackedCell) (r c : List Bool) :
-    denseMACWidthPair.run xs.length
-      (macUnframeImg .copy false ⟨l,xs.map PackedCell.data⟩ ⟨r,[]⟩ ⟨c,[]⟩) =
-      macUnframeImg .copy false ⟨(xs.map PackedCell.data).reverse++l,[]⟩
-        ⟨List.replicate xs.length false++r,[]⟩ ⟨List.replicate xs.length false++c,[]⟩ := by
-  induction xs generalizing l r c with
+private def macWidthFanImg (r : Nat) (q : DenseMACUnframePhase) (o : Bool) (s : PackedHead) (c : WordHead) :
+    FixedBitMultitape.Config DenseMACUnframePhase ((r+1)*2) :=
+  (q,fun j => macWidthFanTape o s c (macWidthFanNumber r j).1 (macWidthFanNumber r j).2)
+
+private theorem macWidthFanAt (r : Nat) (q : DenseMACUnframePhase) (o : Bool) (s : PackedHead)
+    (c : WordHead) (i : Fin (r+1)) (v : Bool) :
+    (macWidthFanImg r q o s c).2 (macWidthFanPort r i v)=macWidthFanTape o s c i v := by
+  simp only [macWidthFanImg,macWidthFanPort,Equiv.apply_symm_apply]
+
+private theorem macWidthFanRead (r : Nat) (q : DenseMACUnframePhase) (o : Bool) (s : PackedHead) (c : WordHead) :
+    macPackedRead (fun v => ((macWidthFanImg r q o s c).2 (macWidthFanPort r 0 v)).head) =
+      if o then s.past.head? else s.rest.head? := by
+  simp only [macWidthFanAt,macWidthFanTape,ite_true]
+  cases o
+  · exact macPackedReadRight s
+  · exact macPackedReadLeft s
+
+private theorem macWidthFanDrive (r : Nat) (q q' : DenseMACUnframePhase) (o o' : Bool)
+    (s s' : PackedHead) (c c' : WordHead) (d : Dir) (emit : Bool)
+    (H : (denseMACWidthFanout r).transition q (fun j => ((macWidthFanImg r q o s c).2 j).head) =
+      some (q',macWidthFanRow r (fun j => ((macWidthFanImg r q o s c).2 j).head) d emit))
+    (K : ∀ i v, let t := macWidthFanTape (r:=r) o s c i v
+      (t.write (if i≠0 ∧ emit=true then wordBitCode false v else t.head)).move d =
+        macWidthFanTape (r:=r) o' s' c' i v) :
+    (denseMACWidthFanout r).advance (macWidthFanImg r q o s c)=macWidthFanImg r q' o' s' c' := by
+  have E : (denseMACWidthFanout r).transition (macWidthFanImg r q o s c).1
+      (fun j => ((macWidthFanImg r q o s c).2 j).head)=_ := H
+  simp only [FixedBitMultitape.advance,FixedBitMultitape.step,E,Option.map_some,Option.getD_some]
+  exact Prod.ext rfl (funext fun j => K (macWidthFanNumber r j).1 (macWidthFanNumber r j).2)
+
+private theorem macWidthFanCopy (r : Nat) (l t : List PackedCell) (c : List Bool) (a : Bool) :
+    (denseMACWidthFanout r).advance (macWidthFanImg r .copy false ⟨l,.data a::t⟩ ⟨c,[]⟩) =
+      macWidthFanImg r .copy false ⟨.data a::l,t⟩ ⟨false::c,[]⟩ := by
+  apply macWidthFanDrive _ _ _ _ _ _ _ _ _ .right true
+  · simp only [denseMACWidthFanout,macWidthFanRead]; rfl
+  · intro j v
+    by_cases h : j=0
+    · simp [macWidthFanTape,h,Tape.write_self,macPackedRight]
+    · simpa only [macWidthFanTape,h,ne_eq,not_false_eq_true,and_self,ite_true,ite_false,Bool.false_eq_true] using
+        (mac_origin CSLibReciprocalSeedTransfer PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedAppend) c false v
+
+private theorem macWidthFanCopies (r : Nat) (xs : List Bool) (l : List PackedCell) (c : List Bool) :
+    (denseMACWidthFanout r).run xs.length
+      (macWidthFanImg r .copy false ⟨l,xs.map PackedCell.data⟩ ⟨c,[]⟩) =
+      macWidthFanImg r .copy false ⟨(xs.map PackedCell.data).reverse++l,[]⟩
+        ⟨List.replicate xs.length false++c,[]⟩ := by
+  induction xs generalizing l c with
   | nil => rfl
-  | cons x xs ih =>
-    simp only [List.length_cons,List.map_cons,FixedBitMultitape.run,macWidthCopy,List.reverse_cons,
+  | cons a xs ih =>
+    simp only [List.length_cons,List.map_cons,FixedBitMultitape.run,macWidthFanCopy,List.reverse_cons,
       List.append_assoc,List.singleton_append,List.replicate_succ']
-    simpa only [List.append_assoc,List.singleton_append] using ih (.data x::l) (false::r) (false::c)
+    simpa only [List.append_assoc,List.singleton_append] using ih (.data a::l) (false::c)
 
-private theorem macWidthFinish (x : List PackedCell) (r c : List Bool) :
-    denseMACWidthPair.advance (macUnframeImg .back true ⟨[],x⟩ ⟨[],r⟩ ⟨[],c⟩) =
-      macUnframeImg .ready false ⟨[],x⟩ ⟨[],r⟩ ⟨[],c⟩ := by
-  apply macUnframeDrive denseMACWidthPair _ _ _ _ _ _ _ _ _ _ (some .right) (some .right) (some .right) none none
-  · simp only [denseMACWidthPair,macUnframeRead]; rfl
-  · intro i v
-    let u := if i=0 then macPackedTape ⟨[],x⟩ v else seedPlace (if i=1 then ⟨[],r⟩ else ⟨[],c⟩) v
-    have P : (if i=0 then (some Dir.right) else if i=1 then some .right else some .right)=some .right := by
-      split <;> simp
-    have Q (h : Bool) : (if i=0 then h else ((if i=1 then (none : Option Bool) else none).map
-      (fun b => wordBitCode b v)).getD h)=h := by split <;> simp
-    rw [P]
-    dsimp only
-    rw [Q]
-    change ((u.move .left).write (u.move .left).head).move .right = u
-    rw [Tape.write_self,Tape.move_left_right]
+private theorem macWidthFanTurn (r : Nat) (l : List PackedCell) (c : List Bool) :
+    (denseMACWidthFanout r).advance (macWidthFanImg r .copy false ⟨l,[]⟩ ⟨c,[]⟩) =
+      macWidthFanImg r .back true ⟨l,[]⟩ ⟨c,[]⟩ := by
+  apply macWidthFanDrive _ _ _ _ _ _ _ _ _ .left false
+  · simp only [denseMACWidthFanout,macWidthFanRead]; rfl
+  · intro j v
+    simp [macWidthFanTape,Tape.write_self]
 
-private theorem macWidthTurn (l : List PackedCell) (r c : List Bool) :
-    denseMACWidthPair.advance (macUnframeImg .copy false ⟨l,[]⟩ ⟨r,[]⟩ ⟨c,[]⟩) =
-      macUnframeImg .back true ⟨l,[]⟩ ⟨r,[]⟩ ⟨c,[]⟩ := by
-  apply macUnframeDrive denseMACWidthPair _ _ _ _ _ _ _ _ _ _ (some .left) (some .left) (some .left) none none
-  · simp only [denseMACWidthPair,macUnframeRead]; rfl
-  · intro i v
-    fin_cases i
-    · let u := macPackedTape ⟨l,[]⟩ v
-      change (u.write u.head).move .left = u.move .left
-      rw [Tape.write_self]
-    · let u := seedPlace ⟨r,[]⟩ v
-      change (u.write u.head).move .left = u.move .left
-      rw [Tape.write_self]
-    · let u := seedPlace ⟨c,[]⟩ v
-      change (u.write u.head).move .left = u.move .left
-      rw [Tape.write_self]
+private theorem macWidthFanBack (r : Nat) (l t : List PackedCell) (c cs : List Bool) (a : Bool) :
+    (denseMACWidthFanout r).advance (macWidthFanImg r .back true ⟨.data a::l,t⟩ ⟨false::c,cs⟩) =
+      macWidthFanImg r .back true ⟨l,.data a::t⟩ ⟨c,false::cs⟩ := by
+  apply macWidthFanDrive _ _ _ _ _ _ _ _ _ .left false
+  · simp only [denseMACWidthFanout,macWidthFanRead]; rfl
+  · intro j v
+    by_cases h : j=0
+    · simpa [macWidthFanTape,h,Tape.write_self] using
+        congrArg (fun z : Tape Bool => z.move .left) (macPackedLeft l t (.data a) v)
+    · simpa [macWidthFanTape,h,Tape.write_self] using
+        congrArg (fun z : Tape Bool => z.move .left) (macSeedLeft c cs false v)
 
-private theorem macWidthBack (l t : List PackedCell) (r c rs cs : List Bool) (x : Bool) :
-    denseMACWidthPair.advance (macUnframeImg .back true ⟨.data x::l,t⟩ ⟨false::r,rs⟩ ⟨false::c,cs⟩) =
-      macUnframeImg .back true ⟨l,.data x::t⟩ ⟨r,false::rs⟩ ⟨c,false::cs⟩ := by
-  apply macUnframeDrive denseMACWidthPair _ _ _ _ _ _ _ _ _ _ (some .left) (some .left) (some .left) none none
-  · simp only [denseMACWidthPair,macUnframeRead]; rfl
-  · intro i v
-    fin_cases i
-    · let u := (macPackedTape ⟨.data x::l,t⟩ v).move .left
-      change (u.write u.head).move .left = _
-      rw [Tape.write_self]
-      exact congrArg (fun z : Tape Bool => z.move .left) (macPackedLeft l t (.data x) v)
-    · let u := (seedPlace ⟨false::r,rs⟩ v).move .left
-      change (u.write u.head).move .left = _
-      rw [Tape.write_self]
-      exact congrArg (fun z : Tape Bool => z.move .left) (macSeedLeft r rs false v)
-    · let u := (seedPlace ⟨false::c,cs⟩ v).move .left
-      change (u.write u.head).move .left = _
-      rw [Tape.write_self]
-      exact congrArg (fun z : Tape Bool => z.move .left) (macSeedLeft c cs false v)
+private theorem macWidthFanFinish (r : Nat) (x : List PackedCell) (c : List Bool) :
+    (denseMACWidthFanout r).advance (macWidthFanImg r .back true ⟨[],x⟩ ⟨[],c⟩) =
+      macWidthFanImg r .ready false ⟨[],x⟩ ⟨[],c⟩ := by
+  apply macWidthFanDrive _ _ _ _ _ _ _ _ _ .right false
+  · simp only [denseMACWidthFanout,macWidthFanRead]; rfl
+  · intro j v
+    simp [macWidthFanTape,Tape.write_self,Tape.move_left_right]
 
-private theorem macWidthBacks (xs : List Bool) (t : List PackedCell) (r c : List Bool) :
-    let z := List.replicate xs.length false
-    denseMACWidthPair.run (xs.length+1) (macUnframeImg .back true ⟨xs.map PackedCell.data,t⟩
-      ⟨z,r⟩ ⟨z,c⟩) = macUnframeImg .ready false ⟨[],(xs.map PackedCell.data).reverse++t⟩
-        ⟨[],z++r⟩ ⟨[],z++c⟩ := by
-  induction xs generalizing t r c with
-  | nil => exact macWidthFinish t r c
-  | cons x xs ih =>
-    dsimp only
+private theorem macWidthFanBacks (r : Nat) (xs : List Bool) (t : List PackedCell) (c : List Bool) :
+    (denseMACWidthFanout r).run (xs.length+1) (macWidthFanImg r .back true ⟨xs.map PackedCell.data,t⟩
+        ⟨List.replicate xs.length false,c⟩) =
+      macWidthFanImg r .ready false ⟨[],(xs.map PackedCell.data).reverse++t⟩
+        ⟨[],List.replicate xs.length false++c⟩ := by
+  induction xs generalizing t c with
+  | nil => exact macWidthFanFinish r t c
+  | cons a xs ih =>
     simp only [List.length_cons,List.replicate_succ,List.map_cons]
-    rw [FixedBitMultitape.run,macWidthBack]
+    rw [FixedBitMultitape.run,macWidthFanBack]
     have Q : false::List.replicate xs.length false=List.replicate xs.length false++[false] :=
       List.replicate_succ'
-    simpa only [List.reverse_cons,Q,List.append_assoc,List.singleton_append] using ih (.data x::t) (false::r) (false::c)
+    simpa only [List.reverse_cons,Q,List.append_assoc,List.singleton_append] using ih (.data a::t) (false::c)
 
-private theorem macWidthExact (bits : List Bool) :
+private theorem macWidthFanExact (r : Nat) (bits : List Bool) :
     let z := List.replicate bits.length false
-    let t := ⟨[],bits.map PackedCell.data⟩
-    denseMACWidthPair.run (bits.length+1+(bits.length+1))
-      (macUnframeImg .copy false t ⟨[],[]⟩ ⟨[],[]⟩) =
-      macUnframeImg .ready false t ⟨[],z⟩ ⟨[],z⟩ := by
+    let t : PackedHead := ⟨[],bits.map PackedCell.data⟩
+    (denseMACWidthFanout r).run (bits.length+1+(bits.length+1))
+      (macWidthFanImg r .copy false t ⟨[],[]⟩) = macWidthFanImg r .ready false t ⟨[],z⟩ := by
   dsimp only
-  have C := macWidthCopies bits [] [] []
+  have C := macWidthFanCopies r bits [] []
   simp only [List.append_nil] at C
-  have B := macWidthBacks bits.reverse [] [] []
+  have B := macWidthFanBacks r bits.reverse [] []
   simp only [List.length_reverse,List.map_reverse,List.reverse_reverse,List.append_nil] at B
   rw [Nat.add_assoc,FixedBitMultitape.run_add,C,
-    show 1+(bits.length+1)=bits.length+1+1 by omega,FixedBitMultitape.run,macWidthTurn]
+    show 1+(bits.length+1)=bits.length+1+1 by omega,FixedBitMultitape.run,macWidthFanTurn]
   exact B
+
+/-- The actual modulus and every requested ruler return to their first
+cell. Each ruler's length is exactly the original occupied width. -/
+theorem mountedDenseMACWidthFanout {N : Nat} (r : Nat)
+    (ports : ResidentTapeLanes ((r+1)*2) N) (bank : Fin N → Tape Bool) (modulus : List Bool)
+    (On : ∀ v, bank (ports.address (macWidthFanPort r 0 v)) = seedPlace ⟨[],modulus⟩ v)
+    (Blank : ∀ i : Fin (r+1), i≠0 → ∀ v, bank (ports.address (macWidthFanPort r i v))=seedPlace ⟨[],[]⟩ v) :
+    let z := List.replicate modulus.length false
+    let M := residentTapeMachine ports (denseMACWidthFanout r)
+    let out := M.run (2*(modulus.length+1)) (.copy,bank)
+    out.1=.ready ∧ M.step out=none ∧
+    (∀ v, out.2 (ports.address (macWidthFanPort r 0 v))=bank (ports.address (macWidthFanPort r 0 v))) ∧
+    (∀ i : Fin (r+1), i≠0 → ∀ v, out.2 (ports.address (macWidthFanPort r i v))=seedPlace ⟨[],z⟩ v) ∧
+    ∀ j, ports.select j=none → out.2 j=bank j := by
+  let t : PackedHead := ⟨[],modulus.map PackedCell.data⟩
+  let z := List.replicate modulus.length false
+  let n := 2*(modulus.length+1)
+  have A : residentTapeView ports (DenseMACUnframePhase.copy,bank) =
+      macWidthFanImg r .copy false t ⟨[],[]⟩ := by
+    refine Prod.ext rfl (funext fun j => ?_)
+    rw [←(macWidthFanNumber r).symm_apply_apply j]
+    change bank (ports.address (macWidthFanPort r (macWidthFanNumber r j).1 (macWidthFanNumber r j).2))=
+      (macWidthFanImg r .copy false t ⟨[],[]⟩).2 (macWidthFanPort r (macWidthFanNumber r j).1 (macWidthFanNumber r j).2)
+    rw [macWidthFanAt]
+    generalize (macWidthFanNumber r j).1=i
+    by_cases h : i=0
+    · subst i
+      exact (On _).trans (macLeadWord modulus _).symm
+    · simpa only [macWidthFanTape,h,ite_false,Bool.false_eq_true] using Blank i h (macWidthFanNumber r j).2
+  have B : (denseMACWidthFanout r).run n (macWidthFanImg r .copy false t ⟨[],[]⟩) =
+      macWidthFanImg r .ready false t ⟨[],z⟩ := by
+    rw [show n=modulus.length+1+(modulus.length+1) by dsimp [n]; omega]
+    exact macWidthFanExact r modulus
+  intro _ M out
+  obtain ⟨R,K⟩ := residentTapeRun ports (denseMACWidthFanout r) (.copy,bank) n
+  have H := R.trans ((congrArg ((denseMACWidthFanout r).run n) A).trans B)
+  have Tag : out.1=.ready := congrArg Prod.fst H
+  refine ⟨Tag,?_,?_,?_,K⟩
+  · simp only [M,FixedBitMultitape.step,residentTapeMachine,Tag,denseMACWidthFanout]
+    rfl
+  · intro v
+    have U := congrFun (congrArg Prod.snd H) (macWidthFanPort r 0 v)
+    rw [macWidthFanAt] at U
+    exact U.trans ((macLeadWord modulus v).trans (On v).symm)
+  · intro i hi v
+    have U := congrFun (congrArg Prod.snd H) (macWidthFanPort r i v)
+    rw [macWidthFanAt] at U
+    simp only [macWidthFanTape,hi,ite_false,Bool.false_eq_true] at U
+    exact U
+
+/-- The existing two shared operand rulers are the two-output case. -/
+def denseMACWidthPair : FixedBitMultitape DenseMACUnframePhase 6 :=
+  denseMACWidthFanout 2
 
 /-- Two actual packer rulers, with separate physical addresses, derived
 from an already mounted modulus in two passes and two boundary rows. -/
@@ -5136,41 +5201,8 @@ theorem mountedDenseMACWidthPair {N : Nat}
     out.1=.ready ∧ M.step out=none ∧
     (∀ v, out.2 (ports.address (seedPort 0 v))=bank (ports.address (seedPort 0 v))) ∧
     (∀ i : Fin 3, i≠0 → ∀ v, out.2 (ports.address (seedPort i v))=seedPlace ⟨[],z⟩ v) ∧
-    ∀ j, ports.select j=none → out.2 j=bank j := by
-  let t : PackedHead := ⟨[],modulus.map PackedCell.data⟩
-  let z := List.replicate modulus.length false
-  let n := 2*(modulus.length+1)
-  have A : residentTapeView ports (DenseMACUnframePhase.copy,bank) =
-      macUnframeImg .copy false t ⟨[],[]⟩ ⟨[],[]⟩ := by
-    refine Prod.ext rfl (frameExt fun i v => ?_)
-    change bank (ports.address (seedPort i v)) = _
-    rw [macUnframeAt]
-    fin_cases i
-    · exact (On v).trans (macLeadWord modulus v).symm
-    · exact Blank 1 (by decide) v
-    · exact Blank 2 (by decide) v
-  have B : denseMACWidthPair.run n (macUnframeImg .copy false t ⟨[],[]⟩ ⟨[],[]⟩) =
-      macUnframeImg .ready false t ⟨[],z⟩ ⟨[],z⟩ := by
-    rw [show n=modulus.length+1+(modulus.length+1) by dsimp [n]; omega]
-    exact macWidthExact modulus
-  intro _ M out
-  obtain ⟨R,K⟩ := residentTapeRun ports denseMACWidthPair (.copy,bank) n
-  have H := R.trans ((congrArg (denseMACWidthPair.run n) A).trans B)
-  have Tag : out.1=.ready := congrArg Prod.fst H
-  refine ⟨Tag,?_,?_,?_,K⟩
-  · simp only [M,FixedBitMultitape.step,residentTapeMachine,Tag,denseMACWidthPair]
-    rfl
-  · intro v
-    have U := congrFun (congrArg Prod.snd H) (seedPort 0 v)
-    rw [macUnframeAt] at U
-    exact U.trans ((macLeadWord modulus v).trans (On v).symm)
-  · intro i hi v
-    have U := congrFun (congrArg Prod.snd H) (seedPort i v)
-    rw [macUnframeAt] at U
-    fin_cases i
-    · exact (hi rfl).elim
-    · exact U
-    · exact U
+    ∀ j, ports.select j=none → out.2 j=bank j :=
+  mountedDenseMACWidthFanout 2 ports bank modulus On Blank
 
 private abbrev macDenseInvokeLeft :=
   mac_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentDenseLeft

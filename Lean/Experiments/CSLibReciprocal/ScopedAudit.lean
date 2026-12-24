@@ -395,3 +395,7 @@ import CSLibDenseMACPrefix
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedLiveDenseProductAt
 
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseMACScalarProduct
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macWidthFanPort
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseMACWidthFanout
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseMACWidthFanout

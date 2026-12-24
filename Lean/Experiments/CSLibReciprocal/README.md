@@ -757,6 +757,15 @@ that source and every other ambient tape untouched by both controllers.
 The core address map is static; no alternate initial bank is created.
 
 
+Width preparation is now a single controller for a fixed number of
+destination rulers. The zero data cells on every requested pair are
+physically occupied, with one simultaneous write per modulus cell;
+the modulus and all destinations return to their first cells. The old
+two-destination interface is the specialization of this proof. A third
+output-width ruler can be issued in the same two passes, without a
+second modulus scan. This does not execute the product.
+
+
 ## Independent check
 
 Use an isolated checkout of
