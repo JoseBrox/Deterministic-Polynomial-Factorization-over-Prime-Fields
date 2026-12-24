@@ -7964,12 +7964,47 @@ def denseMACPackMonicCancellation {k N : Nat} (hk : 0<k) (Hk : 1<k)
     (macPackStop (residentDenseTapeCount k)) ()))
     (denseMACLiveMonicCancellation hk Hk ambient unframe fold ParkSource) macPackAdmit (.inl enter)
 
+
+private theorem macWidthThreeLaneInj : Function.Injective macWidthThreeLane := by decide
+
+/-- The fixed physical width board: modulus, two packer rulers, output ruler.
+Its addresses depend only on the chosen arity, not on the input. -/
+def denseMACWidthThreePorts (k : Nat) : ResidentTapeLanes 8 (residentDenseTapeCount k) :=
+  macStaticLanes (fun j =>
+    let q := macWidthFanNumber 3 j
+    (residentDenseNumber k).symm (.inl (.inl (macWidthThreeLane q.1),q.2))) (by
+      intro i j H
+      have E := Sum.inl.inj ((residentDenseNumber k).symm.injective H)
+      apply (macWidthFanNumber 3).injective
+      exact Prod.ext (macWidthThreeLaneInj (Sum.inl.inj (congrArg Prod.fst E))) (congrArg (fun z : ResidentDenseLane k × Bool => z.2) E))
+
+theorem denseMACWidthThreePorts_exact (k : Nat) (i : Fin 4) (v : Bool) :
+    (denseMACWidthThreePorts k).address (macWidthFanPort 3 i v) =
+      (residentDenseNumber k).symm (.inl (.inl (macWidthThreeLane i),v)) := by
+  change (let q := macWidthFanNumber 3 ((macWidthFanNumber 3).symm (i,v))
+          (residentDenseNumber k).symm (.inl (.inl (macWidthThreeLane q.1),q.2))) = _
+  rw [Equiv.apply_symm_apply]
+
+private theorem macWidthThreePortsPark (k : Nat) (i : Fin 6) (A : i≠1) (B : i≠3) (v : Bool) :
+    (denseMACWidthThreePorts k).select (denseLivePairAddr k i v)=none := by
+  cases E : (denseMACWidthThreePorts k).select (denseLivePairAddr k i v) with
+  | none => rfl
+  | some j =>
+    have H := (denseMACWidthThreePorts k).exactSelect _ _ E
+    rw [←(macWidthFanNumber 3).symm_apply_apply j,show
+      (macWidthFanNumber 3).symm ((macWidthFanNumber 3) j)=
+        macWidthFanPort 3 ((macWidthFanNumber 3) j).1 ((macWidthFanNumber 3) j).2 from rfl,
+      denseMACWidthThreePorts_exact] at H
+    have V := congrArg Prod.fst (Sum.inl.inj ((residentDenseNumber k).symm.injective H))
+    have Q := Sum.inl.inj V
+    generalize ((macWidthFanNumber 3) j).1 = s at Q
+    fin_cases i <;> fin_cases s <;> contradiction
+
 open Polynomial in
-/-- From the mounted raw divisor and scalar, run the paid width and packer
-prefix, original scalar multiplication, and exact monic update on the same board. -/
+/-- Measured same-board monic cancellation from mounted raw coefficients.
+The fixed width board derives the address equations and packer noninterference. -/
 theorem mountedDenseMACPackMonicCancellation {k p N : Nat} [Fact p.Prime]
     (hk : 0<k) (Hk : 1<k) (ambient : ResidentTapeLanes (residentDenseTapeCount k) N)
-    (width : ResidentTapeLanes 8 (residentDenseTapeCount k))
     (unframe : ResidentTapeLanes 6 N) (fold : DenseMACFoldPorts N) (bank : Fin N → Tape Bool)
     (low high gs : List (ZMod p))
     (L : gs.length=high.length)
@@ -7977,13 +8012,10 @@ theorem mountedDenseMACPackMonicCancellation {k p N : Nat} [Fact p.Prime]
     (CanG : PublicFactorInputCodec.CanonicalDense gs)
     (Gm : (PublicFactorOutputCodec.ofDense gs).Monic)
     (Pos : 0<(PublicFactorOutputCodec.ofDense (low++high)).natDegree)
-    (Ports : ∀ i v, width.address (macWidthFanPort 3 i v) =
-      (residentDenseNumber k).symm (.inl (.inl (macWidthThreeLane i),v)))
-    (On : ∀ v, bank (ambient.address (width.address (macWidthFanPort 3 0 v))) = seedPlace
+    (On : ∀ v, bank (ambient.address ((denseMACWidthThreePorts k).address (macWidthFanPort 3 0 v))) = seedPlace
       ⟨[],canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p⟩ v)
     (Blank : ∀ i : Fin 4, i≠0 → ∀ v,
-      bank (ambient.address (width.address (macWidthFanPort 3 i v)))=seedPlace ⟨[],[]⟩ v)
-    (Park : ∀ i : Fin 6, i≠1 → i≠3 → ∀ v, width.select (denseLivePairAddr k i v)=none)
+      bank (ambient.address ((denseMACWidthThreePorts k).address (macWidthFanPort 3 i v)))=seedPlace ⟨[],[]⟩ v)
     (Inputs :
       let w := PublicNonmonicPowerIngress.mountedWidth p
       let F := PublicFactorOutputCodec.ofDense (low++high)
@@ -8016,7 +8048,7 @@ theorem mountedDenseMACPackMonicCancellation {k p N : Nat} [Fact p.Prime]
     let m := high.length
     let total := low.length+m
     let active := macLiveCancellationEntry hk gs (-F.leadingCoeff)
-    let M := denseMACPackMonicCancellation hk Hk ambient width unframe fold ParkSource active.1
+    let M := denseMACPackMonicCancellation hk Hk ambient (denseMACWidthThreePorts k) unframe fold ParkSource active.1
     ∃ (j : Nat) (out : FixedBitMultitape.Config
         ((DenseMACUnframePhase ⊕ DenseInvokePhase Unit) ⊕
           (ResidentControl k hk ⊕ ((((DenseMACUnframePhase ⊕ DenseMACFoldPhase) ⊕ FramingPhase) ⊕
@@ -8033,6 +8065,9 @@ theorem mountedDenseMACPackMonicCancellation {k p N : Nat} [Fact p.Prime]
       normalize (EuclideanDomain.gcd (PublicFactorOutputCodec.ofDense kept) G)=normalize (EuclideanDomain.gcd F G) ∧
       ∀ v, out.2 (unframe.address (seedPort 0 v))=
         macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients kept⟩ v := by
+  let width := denseMACWidthThreePorts k
+  have Ports := denseMACWidthThreePorts_exact k
+  have Park := macWidthThreePortsPark k
   let w := PublicNonmonicPowerIngress.mountedWidth p
   let F := PublicFactorOutputCodec.ofDense (low++high)
   let a := -F.leadingCoeff

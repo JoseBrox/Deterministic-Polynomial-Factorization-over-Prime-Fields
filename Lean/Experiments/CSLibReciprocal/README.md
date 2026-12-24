@@ -869,6 +869,11 @@ on the same tapes. The result gives strict degree decrease and normalized
 GCD preservation. Scalar and seed acquisition and the full division loop
 are still separate.
 
+The cancellation endpoint now uses the fixed three-ruler board. Its
+addresses and noninterference with packed operands follow from the
+four role indices. Neither the caller nor another proof stage
+supplies width-layout equations or a separate parking proof.
+
 ## Independent check
 
 Use an isolated checkout of
