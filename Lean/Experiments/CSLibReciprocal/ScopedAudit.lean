@@ -453,3 +453,4 @@ import CSLibDenseMACPrefix
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseMACLiteralEscapedResult
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseMACArityBootThen
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseMACArityBoot
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseMACLiteralArithBoard_ready

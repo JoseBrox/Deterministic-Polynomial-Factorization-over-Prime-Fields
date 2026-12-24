@@ -9863,4 +9863,200 @@ theorem mountedDenseMACArityBoot {m N : Nat} {Q : Type} (pos : 0<m)
   simpa only [List.append_nil,prepackedInitial,Tape.mk₁] using
     mountedDenseMACArityBootThen pos ports M enter payload [] []
 
+
+private def macLiteralArithRoles (i : Fin 6) : MacCaptureRole :=
+  (![.inl 17,.inl 1,.inl 7,.inl 4,.inl 6,.inr 3] : Fin 6 → MacCaptureRole) i
+
+private def macLiteralArithPorts (k : Nat) : ResidentTapeLanes 12 (MacIngressTapes k) :=
+  macStaticLanes (fun j => (macCaptureAddress k (macLiteralArithRoles (macNumber j).1,(macNumber j).2)).castAdd 4)
+    (by
+      intro i j H
+      have E := macCaptureAddressInj k (Fin.ext (congrArg (fun q : Fin (MacIngressTapes k) => q.val) H))
+      have K : Function.Injective macLiteralArithRoles := by decide
+      apply macNumber.injective
+      exact Prod.ext (K (congrArg Prod.fst E)) (congrArg (fun q : MacCaptureRole × Bool => q.2) E))
+
+/-- The arithmetic words that must be mounted before the literal
+cancellation. Scope is the given raw divisor and reciprocal seed;
+this does not find or recompute either from another tape. -/
+def denseMACLiteralArithWords {p : Nat} [Fact p.Prime] (gs : List (ZMod p)) : Fin 6 → List Bool :=
+  let w := PublicNonmonicPowerIngress.mountedWidth p
+  let div := canonicalBits w p
+  ![(gs.map fun b => canonicalBits w b.val).flatten,
+    canonicalBits (2*w) (2^(2*w)/p),div,List.replicate (2*w) false,List.replicate gs.length true,div]
+
+/-- Fixed physical view of the six words, with blank on every other
+track. A later loader must produce this view on the actual board. -/
+def denseMACLiteralArithBoard {p : Nat} [Fact p.Prime] (k : Nat) (gs : List (ZMod p)) :
+    Fin (MacIngressTapes k) → Tape Bool :=
+  fun q => match (macLiteralArithPorts k).select q with
+    | none => Tape.mk₁ []
+    | some j => prepackedWordTape [] (denseMACLiteralArithWords gs (macNumber j).1) (macNumber j).2
+
+private theorem macLiteralArithAt {p : Nat} [Fact p.Prime] (k : Nat) (gs : List (ZMod p))
+    (i : Fin 6) (v : Bool) :
+    denseMACLiteralArithBoard k gs ((macCaptureAddress k (macLiteralArithRoles i,v)).castAdd 4)=
+      prepackedWordTape [] (denseMACLiteralArithWords gs i) v := by
+  have E : (macLiteralArithPorts k).address (macPort i v)=
+      (macCaptureAddress k (macLiteralArithRoles i,v)).castAdd 4 := by
+    change (macCaptureAddress k (macLiteralArithRoles (macNumber (macNumber.symm (i,v))).1,
+      (macNumber (macNumber.symm (i,v))).2)).castAdd 4=_
+    rw [Equiv.apply_symm_apply]
+  unfold denseMACLiteralArithBoard
+  rw [←E,(macLiteralArithPorts k).selected]
+  change prepackedWordTape [] (denseMACLiteralArithWords gs (macNumber (macNumber.symm (i,v))).1)
+    (macNumber (macNumber.symm (i,v))).2=_
+  rw [Equiv.apply_symm_apply]
+
+private theorem macLiteralArithAway {p : Nat} [Fact p.Prime] (k : Nat) (gs : List (ZMod p))
+    (q : Fin (MacIngressTapes k)) (H : ∀ i v, q≠(macCaptureAddress k (macLiteralArithRoles i,v)).castAdd 4) :
+    denseMACLiteralArithBoard k gs q=Tape.mk₁ [] := by
+  unfold denseMACLiteralArithBoard
+  split
+  · rfl
+  · rename_i j E
+    have V := (macLiteralArithPorts k).exactSelect _ _ E
+    exact (H (macNumber j).1 (macNumber j).2 V.symm).elim
+
+private theorem macLiteralArithTaggedAway {p : Nat} [Fact p.Prime] (k : Nat) (gs : List (ZMod p))
+    (a : MacCaptureRole) (v : Bool) (H : ∀ i, a≠macLiteralArithRoles i) :
+    denseMACLiteralArithBoard k gs ((macCaptureAddress k (a,v)).castAdd 4)=Tape.mk₁ [] := by
+  apply macLiteralArithAway
+  intro i b E
+  exact H i (congrArg Prod.fst (macCaptureAddressInj k
+    (Fin.ext (congrArg (fun q : Fin (MacIngressTapes k) => q.val) E))))
+
+set_option maxHeartbeats 2400000 in
+set_option maxRecDepth 10000 in
+/-- The six explicitly named arithmetic fields and blank workspace
+supply every initial mounted-data premise of the literal source pass. -/
+theorem denseMACLiteralArithBoard_ready {p k : Nat} [Fact p.Prime] (hk : 0<k)
+    (gs : List (ZMod p)) (a : ZMod p) :
+    let bank := denseMACLiteralArithBoard k gs
+    (∀ i v, bank (macIngressPort k i v)=prepackedWordTape [] [] v) ∧
+    (∀ lane, bank (((denseMACFixedCaptureLanes k).address (macComparePort true lane)).castAdd 4) = seedPlace ⟨[],[]⟩ lane) ∧
+    (∀ lane, bank (((denseMACFixedNegLanes k).address (macComparePort false lane)).castAdd 4) =
+      seedPlace ⟨[],canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p⟩ lane) ∧
+    (
+      ∀ i : Fin 4, i≠0 → ∀ v,
+        let q := (denseMACFixedResidualCore k).address ((denseMACWidthThreePorts k).address (macWidthFanPort 3 i v))
+        bank (q.castAdd 4)=seedPlace ⟨[],[]⟩ v) ∧
+    (
+      let w := PublicNonmonicPowerIngress.mountedWidth p
+      let xs := gs.map fun b => canonicalBits w b.val
+      ∀ i : Fin 6, i≠1 → i≠3 → i≠4 → ∀ v,
+        let q := (denseMACFixedResidualCore k).address (denseLivePairAddr k i v)
+        bank (q.castAdd 4)=seedPlace ⟨[],denseLivePairWord xs [] [] [] i⟩ v) ∧
+    (
+      let active := macLiveCancellationEntry hk gs (-a)
+      ∀ c, ¬macWidthOwned k c →
+        let q := (denseMACFixedResidualCore k).address ((residentDenseNumber k).symm (macOldLift k c))
+        bank (q.castAdd 4)=active.2 ((residentPackedNumber k).symm c)) ∧
+    (∀ (i : Fin 6), i≠0 → ∀ v, bank (((denseMACFixedResidualFold k).words.address (macPort i v)).castAdd 4)=
+      seedPlace (if i=2 then ⟨[],canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p⟩ else ⟨[],[]⟩) v) ∧
+    (∀ v, bank (((denseMACFixedResidualFold k).count v).castAdd 4)=seedPlace ⟨[],[]⟩ v) := by
+  let bank := denseMACLiteralArithBoard k gs
+  refine ⟨?_,?_,?_,?_,?_,?_,?_,?_⟩
+  · intro j v
+    cases v
+    · change denseMACLiteralArithBoard k gs (j.natAdd (residentDenseTapeCount k+16))=_
+      apply macLiteralArithAway
+      intro i b E
+      have V := congrArg (fun q : Fin (MacIngressTapes k) => q.val) E
+      change residentDenseTapeCount k+16+j.val=(macCaptureAddress k (macLiteralArithRoles i,b)).val at V
+      have I := (macCaptureAddress k (macLiteralArithRoles i,b)).isLt
+      omega
+    · change denseMACLiteralArithBoard k gs (((denseMACFixedAlignLanes k).address j).castAdd 4)=_
+      change denseMACLiteralArithBoard k gs
+        ((macCaptureAddress k (macFixedAlignRole (macCompareLane j).1,(macCompareLane j).2)).castAdd 4)=_
+      apply macLiteralArithTaggedAway
+      intro i
+      cases (macCompareLane j).1 <;> fin_cases i <;> decide
+  · intro v
+    have H := (denseMACFixedCaptureLinks k).2.2.1 v
+    rw [H]
+    exact macLiteralArithTaggedAway k gs (.inl 18) v (by decide)
+  · intro v
+    rw [(denseMACFixedCaptureLinks k).2.2.2 v,denseMACWidthThreePorts_exact]
+    exact macLiteralArithAt k gs 2 v
+  · intro i h v
+    rw [denseMACWidthThreePorts_exact]
+    exact macLiteralArithTaggedAway k gs (.inl (macWidthThreeLane i)) v
+      (by fin_cases i <;> first | contradiction | decide)
+  · intro w xs i h j s v
+    fin_cases i
+    · have E := macLiteralArithAt k gs 0 v
+      rw [prepackedWordTape_eq] at E
+      exact E
+    · exact (h rfl).elim
+    · exact macLiteralArithTaggedAway k gs (.inl 15) v (by decide)
+    · exact (j rfl).elim
+    · exact (s rfl).elim
+    · exact macLiteralArithTaggedAway k gs (.inl 16) v (by decide)
+  · intro active c h
+    change bank _=(macLiveEntry k hk _).2 _
+    rw [(mac_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentBankAddressAt)]
+    rcases c with ⟨lane,v⟩|c
+    · rcases lane with i|i
+      · fin_cases i
+        · exact macLiteralArithTaggedAway k gs (.inl 0) v (by decide)
+        · have E := macLiteralArithAt k gs 1 v
+          rw [prepackedWordTape_eq] at E
+          exact E
+        · exact macLiteralArithTaggedAway k gs (.inl 2) v (by decide)
+        · exact macLiteralArithTaggedAway k gs (.inl 3) v (by decide)
+        · have E := macLiteralArithAt k gs 3 v
+          rw [prepackedWordTape_eq] at E
+          exact E
+        · exact macLiteralArithTaggedAway k gs (.inl 5) v (by decide)
+        · have E := macLiteralArithAt k gs 4 v
+          rw [prepackedWordTape_eq] at E
+          exact E
+        · exact (h (show (7 : Fin 17)=7 ∨ (7 : Fin 17)=9 ∨ (7 : Fin 17)=15 ∨ (7 : Fin 17)=16 by decide)).elim
+        · exact macLiteralArithTaggedAway k gs (.inl 8) v (by decide)
+        · exact (h (show (9 : Fin 17)=7 ∨ (9 : Fin 17)=9 ∨ (9 : Fin 17)=15 ∨ (9 : Fin 17)=16 by decide)).elim
+        · exact macLiteralArithTaggedAway k gs (.inl 10) v (by decide)
+        · exact macLiteralArithTaggedAway k gs (.inl 11) v (by decide)
+        · exact macLiteralArithTaggedAway k gs (.inl 12) v (by decide)
+        · exact macLiteralArithTaggedAway k gs (.inl 13) v (by decide)
+        · exact macLiteralArithTaggedAway k gs (.inl 14) v (by decide)
+        · exact (h (show (15 : Fin 17)=7 ∨ (15 : Fin 17)=9 ∨ (15 : Fin 17)=15 ∨ (15 : Fin 17)=16 by decide)).elim
+        · exact (h (show (16 : Fin 17)=7 ∨ (16 : Fin 17)=9 ∨ (16 : Fin 17)=15 ∨ (16 : Fin 17)=16 by decide)).elim
+      · apply macLiteralArithAway
+        intro j b E
+        have V := congrArg (fun q : Fin (MacIngressTapes k) => q.val) E
+        fin_cases j <;> first |
+          (have T := (residentDenseNumber k).symm.injective (Fin.ext V); cases T) |
+          (have Q := ((residentDenseNumber k).symm (.inl (.inr i,v))).isLt
+           change ((residentDenseNumber k).symm (.inl (.inr i,v))).val =
+             residentDenseTapeCount k+_ at V; omega)
+    · have Empty : bank (((denseMACFixedResidualCore k).address
+            ((residentDenseNumber k).symm (macOldLift k (.inr c)))).castAdd 4)=Tape.mk₁ [] := by
+        apply macLiteralArithAway
+        intro j b E
+        have V := congrArg (fun q : Fin (MacIngressTapes k) => q.val) E
+        fin_cases j <;> first |
+          (have T := (residentDenseNumber k).symm.injective (Fin.ext V); cases T) |
+          (have Q := ((residentDenseNumber k).symm (.inr c)).isLt
+           change ((residentDenseNumber k).symm (.inr c)).val =
+             residentDenseTapeCount k+_ at V; omega)
+      refine Empty.trans ?_
+      rcases c with j|j
+      · rfl
+      · cases j; rfl
+
+  · intro i h v
+    change bank (((macCaptureLanes k macNumber macFixedFoldRole (by decide)).address
+      (macNumber.symm (i,v))).castAdd 4) = _
+    rw [macCaptureLanes_address]
+    fin_cases i
+    · exact (h rfl).elim
+    · exact macLiteralArithTaggedAway k gs (.inr 2) v (by decide)
+    · exact macLiteralArithAt k gs 5 v
+    · exact macLiteralArithTaggedAway k gs (.inr 4) v (by decide)
+    · exact macLiteralArithTaggedAway k gs (.inr 5) v (by decide)
+    · exact macLiteralArithTaggedAway k gs (.inr 6) v (by decide)
+  · intro v
+    exact macLiteralArithTaggedAway k gs (.inr 7) v (by decide)
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter

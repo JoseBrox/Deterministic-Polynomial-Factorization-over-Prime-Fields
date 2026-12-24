@@ -957,6 +957,12 @@ fields are read; the source history survives in the observed cancellation
 halt. The empty-history case is unchanged. This allows a paid arithmetic
 preload to hand off at the actual source head, without rewinding or copying.
 
+The literal cancellation pass's mounted arithmetic data now reduces to
+six explicitly addressed words and blank workspace. The proof checks
+the actual projected arithmetic entry, including blank recursive
+carriers and the four fields that the earlier phase overwrites. It does
+not install those words at runtime; the paid loader provides that step.
+
 ## Independent check
 
 Use an isolated checkout of
