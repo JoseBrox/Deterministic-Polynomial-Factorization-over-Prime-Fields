@@ -17,30 +17,63 @@ noncomputable section
 open PrimaryReachedOwner (Tower Old Next)
 open PrimaryReachedDrive (Issued Returned windowCap)
 
-/-- In the manuscript schedule the final transition from n*v to
-n*v+1 is a plateau exactly when the positive order e is less than n.
-The full-order case e=n cannot use equal-depth transport. -/
+/-- The ceiling schedule grows at the right endpoint of a coefficient
+window, and never skips a depth. Both the plateau and strict successor
+come from this one test, including the initial truncated window. -/
+theorem depth_succ_eq_test {e n ell : ℕ} (hn : 0 < n) :
+    let d := LevelPairWindow.depth ell e n
+    LevelPairWindow.depth (ell+1) e n = d + if ell=e+n*d then 1 else 0 := by
+  intro d
+  let d' := LevelPairWindow.depth (ell+1) e n
+  have E : ell≤e+n*d := (LevelPairWindow.depth_le_iff hn).mp (le_refl d)
+  have E' : ell+1≤e+n*d' := (LevelPairWindow.depth_le_iff hn).mp (le_refl d')
+  have L : d≤d' := (LevelPairWindow.depth_le_iff hn).mpr (by omega)
+  have U : d'≤d+1 := (LevelPairWindow.depth_le_iff hn).mpr (by rw [Nat.mul_add,Nat.mul_one]; omega)
+  by_cases H : ell=e+n*d
+  · have N : ¬d'≤d := by
+      rw [LevelPairWindow.depth_le_iff hn]
+      omega
+    rw [ite_eq_left H]
+    change d'=d+1
+    omega
+  · have V : d'≤d := (LevelPairWindow.depth_le_iff hn).mpr (by omega)
+    rw [ite_eq_right H,Nat.add_zero]
+    exact le_antisymm V L
+
+/-- Two points in the same scheduled window have every intervening
+depth equal. The plateau case requires only endpoint equality. -/
+theorem depth_between_eq {e n lo mid hi : ℕ} (hn : 0 < n)
+    (L : lo≤mid) (R : mid≤hi)
+    (E : LevelPairWindow.depth hi e n=LevelPairWindow.depth lo e n) :
+    LevelPairWindow.depth mid e n=LevelPairWindow.depth lo e n := by
+  have Upper (j : ℕ) : j≤e+n*LevelPairWindow.depth j e n :=
+    (LevelPairWindow.depth_le_iff hn).mp le_rfl
+  exact le_antisymm ((LevelPairWindow.depth_le_iff hn).mpr (R.trans (E ▸ Upper hi)))
+    ((LevelPairWindow.depth_le_iff hn).mpr (L.trans (Upper mid)))
+
+/-- The terminal plateau is an instance of the same right-endpoint
+test; equality cannot be used for full order. -/
 theorem depth_at_terminal_iff {e n v : ℕ} (he : 0 < e) (hen : e ≤ n)
     (hv : 0 < v) :
     LevelPairWindow.depth (n*v+1) e n = LevelPairWindow.depth (n*v) e n ↔ e < n := by
   have hn : 0 < n := he.trans_le hen
-  have hprev : n*(v-1)+n = n*v := by
+  have P : n*(v-1)+n = n*v := by
     rw [← Nat.mul_succ]
     exact congrArg (n * ·) (show (v-1).succ = v by omega)
-  have hNextUpper : LevelPairWindow.depth (n*v+1) e n ≤ v :=
-    (LevelPairWindow.depth_le_iff hn).mpr (by omega)
-  have hNextLower : ¬ LevelPairWindow.depth (n*v+1) e n ≤ v-1 := by
-    rw [LevelPairWindow.depth_le_iff hn]
-    omega
-  by_cases h : e < n
-  · have hOldUpper : LevelPairWindow.depth (n*v) e n ≤ v :=
-      (LevelPairWindow.depth_le_iff hn).mpr (by omega)
-    have hOldLower : ¬ LevelPairWindow.depth (n*v) e n ≤ v-1 := by
-      rw [LevelPairWindow.depth_le_iff hn]
-      omega
-    exact iff_of_true (by omega) h
-  · have hOldUpper : LevelPairWindow.depth (n*v) e n ≤ v-1 :=
-      (LevelPairWindow.depth_le_iff hn).mpr (by omega)
+  let d := LevelPairWindow.depth (n*v) e n
+  rw [depth_succ_eq_test hn]
+  change d + (if n*v=e+n*d then 1 else 0)=d ↔ e<n
+  by_cases h : e<n
+  · have U : d≤v := (LevelPairWindow.depth_le_iff hn).mpr (by omega)
+    have L : ¬d≤v-1 := by rw [LevelPairWindow.depth_le_iff hn]; omega
+    have V : d=v := by omega
+    rw [V,ite_eq_right (by omega),Nat.add_zero,iff_true_intro rfl]
+    exact iff_of_true trivial h
+  · have U : d≤v-1 := (LevelPairWindow.depth_le_iff hn).mpr (by omega)
+    have D : n*v≤e+n*d := (LevelPairWindow.depth_le_iff hn).mp (le_refl d)
+    have M := Nat.mul_le_mul_left n U
+    have B : n*v=e+n*d := by omega
+    rw [ite_eq_left B]
     exact iff_of_false (by omega) h
 
 section Live

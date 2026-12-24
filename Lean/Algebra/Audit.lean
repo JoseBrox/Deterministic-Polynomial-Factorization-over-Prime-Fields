@@ -10335,3 +10335,6 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstWindow.exists_full_primary
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstWindow.Input.ofOriginal
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryFirstWindow.Input.ofOriginal_original
+
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryTerminalHistory.depth_succ_eq_test
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryTerminalHistory.depth_between_eq
