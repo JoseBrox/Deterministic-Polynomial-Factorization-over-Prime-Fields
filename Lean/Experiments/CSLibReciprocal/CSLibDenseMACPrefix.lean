@@ -2974,84 +2974,121 @@ private theorem macTailFrameExact (j : Fin 6) (i : Fin 2) (H : macTailFramePick 
   · simp only [E, ite_false] at H
     cases H
 
-private def f7TailLanes : ResidentTapeLanes 2 678 where
-  address i := f7FrameLanes.address (seedPort 2 (finTwoEquiv i))
-  select j := (f7FrameLanes.select j).bind macTailFramePick
+private theorem macMonicEmbedStep {Q R : Type} {N : Nat}
+    (A : FixedBitMultitape Q N) (M : FixedBitMultitape R N) (tag : Q → R)
+    (F : ∀ a h b row, A.transition a h=some (b,row) →
+      M.transition (tag a) h=some (tag b,row))
+    (s t : FixedBitMultitape.Config Q N) (H : A.step s=some t) :
+    M.advance (tag s.1,s.2)=(tag t.1,t.2) := by
+  rcases s with ⟨q,b⟩
+  cases E : A.transition q (fun i => (b i).head) with
+  | none => simp only [FixedBitMultitape.step,E,Option.map_none,reduceCtorEq] at H
+  | some z =>
+    rcases z with ⟨q',row⟩
+    simp only [FixedBitMultitape.step,E,Option.map_some,Option.some.injEq] at H
+    rw [←H]
+    simp only [FixedBitMultitape.advance,FixedBitMultitape.step,F _ _ _ _ E,Option.map_some,Option.getD_some]
+
+/-- The selected packed result pair, with no second set of tapes. -/
+def denseMACTailLanes {N : Nat} (frame : ResidentTapeLanes 6 N) : ResidentTapeLanes 2 N where
+  address i := frame.address (seedPort 2 (finTwoEquiv i))
+  select j := (frame.select j).bind macTailFramePick
   selected i := by
-    rw [f7FrameLanes.selected]
+    rw [frame.selected]
     exact (macTailFrameSelected (finTwoEquiv i)).trans (congrArg some (finTwoEquiv.symm_apply_apply i))
   exactSelect j i H := by
-    cases E : f7FrameLanes.select j with
+    cases E : frame.select j with
     | none => rw [E] at H; cases H
     | some a =>
       rw [E] at H
-      exact (congrArg f7FrameLanes.address (macTailFrameExact a i H).symm).trans (f7FrameLanes.exactSelect j a E)
+      exact (congrArg frame.address (macTailFrameExact a i H).symm).trans (frame.exactSelect j a E)
+
+private def macLeftProbe {N : Nat} (ports : ResidentTapeLanes 2 N) (b : Fin N → Tape Bool) (j : Fin N) :=
+  if (ports.select j).isSome then (b j).move .left else b j
+
+/-- One measured routing row adds the physical left probe to the existing
+packed pair. The original controller is not restarted at its output gate. -/
+def macPaidTrim {Q : Type} {N : Nat} (A : FixedBitMultitape Q N) (ports : ResidentTapeLanes 2 N)
+    (admit : Q → Bool) : FixedBitMultitape (Q ⊕ PublicHigherDerivativeTrim.Phase) N where
+  controlFinite := by
+    let : Finite Q := A.controlFinite
+    let : Finite PublicHigherDerivativeTrim.Phase := denseMACTail.controlFinite
+    infer_instance
+  transition q h := match q with
+    | .inl a => match A.transition a h with
+      | some (r,row) => some (.inl r,row)
+      | none =>
+        if admit a then some (.inr .tail,fun j => (h j,if (ports.select j).isSome then some .left else none))
+        else none
+    | .inr a => ((residentTapeMachine ports denseMACTail).transition a h).map fun z => (.inr z.1,z.2)
+
+private theorem macPaidTrim_join {Q : Type} {N : Nat} (A : FixedBitMultitape Q N)
+    (ports : ResidentTapeLanes 2 N) (admit : Q → Bool)
+    (s u : FixedBitMultitape.Config Q N) (i n : Nat)
+    (H : A.runToHalt i s=some (i,u)) (D : admit u.1=true) :
+    let M := macPaidTrim A ports admit
+    let P := residentTapeMachine ports denseMACTail
+    let v := P.run n (.tail,macLeftProbe ports u.2)
+    P.step v=none →
+    ∃ k ≤ i+1+n, M.runToHalt k (.inl s.1,s.2)=some (k,(.inr v.1,v.2)) := by
+  intro M P v S
+  obtain ⟨R,Stop,_⟩ := A.runToHalt_spec _ _ _ _ H
+  have E : A.transition u.1 (fun j => (u.2 j).head)=none := by
+    cases L : A.transition u.1 (fun j => (u.2 j).head) with
+    | none => rfl
+    | some z => simp only [FixedBitMultitape.step,L,Option.map_some,reduceCtorEq] at Stop
+  have Gate : M.advance (.inl u.1,u.2)=(.inr .tail,macLeftProbe ports u.2) := by
+    simp only [M,FixedBitMultitape.advance,FixedBitMultitape.step,macPaidTrim,E,D,ite_true,
+      Option.map_some,Option.getD_some]
+    refine Prod.ext rfl (funext fun j => ?_)
+    by_cases J : (ports.select j).isSome <;> simp [macLeftProbe,J,Tape.write_self]
+  obtain ⟨j,J,Enter⟩ := foldRouteRun A M Sum.inl
+    (macMonicEmbedStep A M Sum.inl (by intro a h r row W; simp only [M,macPaidTrim,W])) s i u R Stop _ Gate
+  have Right (t : FixedBitMultitape.Config PublicHigherDerivativeTrim.Phase N) :
+      M.step (.inr t.1,t.2)=(P.step t).map fun z => (.inr z.1,z.2) := by
+    simp only [M,P,FixedBitMultitape.step,macPaidTrim,Option.map_map]
+    rfl
+  have RightRun (m : Nat) (t : FixedBitMultitape.Config PublicHigherDerivativeTrim.Phase N) :
+      M.run m (.inr t.1,t.2)=(.inr (P.run m t).1,(P.run m t).2) := by
+    induction m generalizing t with
+    | zero => rfl
+    | succ m ih =>
+      cases K : P.step t <;>
+        simp only [FixedBitMultitape.run,FixedBitMultitape.advance,Right,K,
+          Option.map_none,Option.map_some,Option.getD_none,Option.getD_some,ih]
+  have All : M.run (j+n) (.inl s.1,s.2)=(.inr v.1,v.2) := by
+    rw [FixedBitMultitape.run_add, Enter]
+    exact RightRun n (.tail,macLeftProbe ports u.2)
+  have End : M.step (.inr v.1,v.2)=none := by rw [Right,S]; rfl
+  obtain ⟨k,K,F⟩ := M.runToHalt_of_run (.inl s.1,s.2) (j+n) (All.symm ▸ End)
+  have G := (mac_origin CSLibReciprocalSeedTransfer
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedFirstHaltFuel) M (.inl s.1,s.2) _ _ k F
+  rw [All] at G
+  exact ⟨k,by omega,G⟩
+
+private theorem macProbeAt {N : Nat} (frame : ResidentTapeLanes 6 N) (b : Fin N → Tape Bool) (v : Bool) :
+    macLeftProbe (denseMACTailLanes frame) b ((denseMACTailLanes frame).address (finTwoEquiv.symm v))=
+      (b (frame.address (seedPort 2 v))).move .left := by
+  rw [macLeftProbe,(denseMACTailLanes frame).selected]
+  change (b (frame.address (seedPort 2 (finTwoEquiv (finTwoEquiv.symm v))))).move .left=_
+  rw [Equiv.apply_symm_apply]
+
+private def f7TailLanes : ResidentTapeLanes 2 678 := denseMACTailLanes f7FrameLanes
 
 private abbrev F7FrameControl := F7MACControl ⊕ FramingPhase
 private abbrev f7TrimLocal := residentTapeMachine f7TailLanes denseMACTail
 
-private def f7TailProbeRow (h : Fin 678 → Bool) (j : Fin 678) : Bool × Option Dir :=
-  (h j,if (f7TailLanes.select j).isSome then some .left else none)
+private def f7TailAdmit : F7FrameControl → Bool
+  | .inr .outputBack => true
+  | _ => false
 
-/-- The actual framer halt probes the packed pair left on its admission
-row. No rightward seek, extra tape, or operand is inserted. -/
-def f7DenseMACTrim : FixedBitMultitape (F7FrameControl ⊕ MACTailPhase) 678 where
-  controlFinite := by
-    have := f7DenseMACFrame.controlFinite
-    have := f7TrimLocal.controlFinite
-    infer_instance
-  transition q h := match q with
-    | .inl p =>
-      match f7DenseMACFrame.transition p h with
-      | some (r,row) => some (.inl r,row)
-      | none => match p with
-        | .inr .outputBack => some (.inr .tail,f7TailProbeRow h)
-        | _ => none
-    | .inr p => (f7TrimLocal.transition p h).map fun (r,row) => (.inr r,row)
+/-- The measured F7 framer uses the shared paid left probe and the
+original physical tail controller. -/
+def f7DenseMACTrim : FixedBitMultitape (F7FrameControl ⊕ MACTailPhase) 678 :=
+  macPaidTrim f7DenseMACFrame f7TailLanes f7TailAdmit
 
 private def f7DenseMACTrimStart : FixedBitMultitape.Config (F7FrameControl ⊕ MACTailPhase) 678 :=
   (.inl f7DenseMACFrameStart.1,f7DenseMACFrameStart.2)
-
-private def f7TailProbed (b : Fin 678 → Tape Bool) (j : Fin 678) : Tape Bool :=
-  if (f7TailLanes.select j).isSome then (b j).move .left else b j
-
-private theorem f7TailFollow (s t : FixedBitMultitape.Config F7FrameControl 678)
-    (H : f7DenseMACFrame.step s=some t) :
-    f7DenseMACTrim.advance (.inl s.1,s.2)=(.inl t.1,t.2) := by
-  rcases s with ⟨q,b⟩
-  cases E : f7DenseMACFrame.transition q (fun i => (b i).head) with
-  | none => simp only [FixedBitMultitape.step,E,Option.map_none,reduceCtorEq] at H
-  | some z =>
-    rcases z with ⟨r,row⟩
-    simp only [FixedBitMultitape.step,E,Option.map_some,Option.some.injEq] at H
-    rw [←H]
-    simp only [FixedBitMultitape.advance,FixedBitMultitape.step,f7DenseMACTrim,E,Option.map_some,Option.getD_some]
-
-private theorem f7TailAdopt (b : Fin 678 → Tape Bool) :
-    f7DenseMACTrim.advance (.inl (.inr .outputBack),b)=(.inr .tail,f7TailProbed b) := by
-  have E : (f7DenseMACFrame.transition (.inr .outputBack) (fun i => (b i).head))=none := rfl
-  simp only [FixedBitMultitape.advance,FixedBitMultitape.step,f7DenseMACTrim,E,Option.map_some,Option.getD_some]
-  refine Prod.ext rfl (funext fun j => ?_)
-  change (match (f7TailProbeRow (fun i => (b i).head) j).2 with
-    | none => (b j).write (b j).head
-    | some d => ((b j).write (b j).head).move d)=f7TailProbed b j
-  by_cases H : (f7TailLanes.select j).isSome <;> simp [f7TailProbeRow,f7TailProbed,H,Tape.write_self]
-
-private theorem f7TailStepRight (s : FixedBitMultitape.Config MACTailPhase 678) :
-    f7DenseMACTrim.step (.inr s.1,s.2)=(f7TrimLocal.step s).map (fun c => (.inr c.1,c.2)) := by
-  simp only [FixedBitMultitape.step,f7DenseMACTrim,Option.map_map]
-  rfl
-
-private theorem f7TailRunRight (s : FixedBitMultitape.Config MACTailPhase 678) (n : Nat) :
-    f7DenseMACTrim.run n (.inr s.1,s.2)=
-      let z := f7TrimLocal.run n s
-      (.inr z.1,z.2) := by
-  induction n generalizing s with
-  | zero => rfl
-  | succ n IH =>
-    cases K : f7TrimLocal.step s <;>
-      simp only [FixedBitMultitape.run,FixedBitMultitape.advance,f7TailStepRight,K,
-        Option.map_none,Option.map_some,Option.getD_none,Option.getD_some,IH]
 
 private def f7TailLow : List (List Bool) := [[false,false,false]]
 private def f7TailHigh : List Bool := [false,false,true]
@@ -3069,22 +3106,14 @@ theorem actual_f7_dense_mac_trim :
         ⟨[],framedWords (f7TailLow++[f7TailHigh])⟩ v) ∧
       (∀ v, out.2 (foldF7Ports.count v)=seedPlace ⟨[true,true,true],[]⟩ v) := by
   obtain ⟨a,u,A,Framed,Phase,Pair,_,_,Marks,_⟩ := actual_f7_dense_mac_frame_tail
-  let b := f7TailProbed u.2
-  have Gate : f7DenseMACTrim.advance (.inl u.1,u.2)=(.inr .tail,b) := by
-    rw [Phase]
-    exact f7TailAdopt u.2
-  have Prefix : f7DenseMACTrim.run (a+1) f7DenseMACTrimStart=(.inr .tail,b) :=
-    foldRoute f7DenseMACFrame f7DenseMACTrim Sum.inl f7TailFollow f7DenseMACFrameStart u a _ Framed Gate
+  let b := macLeftProbe f7TailLanes u.2
+  have Gate : f7TailAdmit u.1=true := by rw [Phase]; rfl
   have On (v : Bool) : b (f7TailLanes.address (finTwoEquiv.symm v))=(macPackedTape
       ⟨((framedWords f7TailLow++packet (f7TailHigh++[false]))++PublicHigherDerivativeTrim.zeroSuffix 4 1).reverse,[]⟩ v).move .left := by
-    dsimp only [b,f7TailProbed]
-    rw [f7TailLanes.selected]
-    have E : f7TailLanes.address (finTwoEquiv.symm v)=f7FrameLanes.address (seedPort 2 v) := by
-      change f7FrameLanes.address (seedPort 2 (finTwoEquiv (finTwoEquiv.symm v)))=_
-      rw [Equiv.apply_symm_apply]
-    have Q := congrArg (fun t : Tape Bool => t.move .left) (Pair v)
-    rw [E]
-    exact Q
+    change macLeftProbe (denseMACTailLanes f7FrameLanes) u.2
+      ((denseMACTailLanes f7FrameLanes).address (finTwoEquiv.symm v))=_
+    rw [macProbeAt]
+    exact congrArg (fun t : Tape Bool => t.move .left) (Pair v)
   have widths : ∀ bits ∈ f7TailLow, bits.length=3 := by
     intro x X
     simp only [f7TailLow,List.mem_cons,List.not_mem_nil,or_false] at X
@@ -3092,19 +3121,13 @@ theorem actual_f7_dense_mac_trim :
     rfl
   obtain ⟨Ready,Read,Keep⟩ := mountedDenseMACTailKeep f7TailLanes b 3 1 f7TailLow f7TailHigh widths rfl (by decide) On
   let t := f7TrimLocal.run 29 (.tail,b)
-  let z : FixedBitMultitape.Config (F7FrameControl ⊕ MACTailPhase) 678 := (.inr t.1,t.2)
-  have R : f7DenseMACTrim.run (a+1+29) f7DenseMACTrimStart=z := by
-    rw [FixedBitMultitape.run_add,Prefix]
-    exact f7TailRunRight (.tail,b) 29
-  have T : z.1=.inr .done := congrArg Sum.inr Ready
-  have Stop : f7DenseMACTrim.step z=none := by
-    rw [show z=(.inr .done,z.2) from Prod.ext T rfl]
+  have T : t.1=.done := Ready
+  have Stop : f7TrimLocal.step t=none := by
+    rw [show t=(.done,t.2) from Prod.ext T rfl]
     rfl
-  obtain ⟨i,I,J⟩ := f7DenseMACTrim.runToHalt_of_run f7DenseMACTrimStart (a+1+29) (R.symm ▸ Stop)
-  have Exact := (mac_origin CSLibReciprocalSeedTransfer
-    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedFirstHaltFuel)
-    f7DenseMACTrim f7DenseMACTrimStart (f7DenseMACTrim.run (a+1+29) f7DenseMACTrimStart) _ i J
-  refine ⟨i,z,by omega,by simpa only [R] using Exact,T,?_,?_⟩
+  obtain ⟨i,I,J⟩ := macPaidTrim_join f7DenseMACFrame f7TailLanes f7TailAdmit
+    f7DenseMACFrameStart u a 29 Framed Gate Stop
+  refine ⟨i,(.inr t.1,t.2),by omega,J,congrArg Sum.inr T,?_,?_⟩
   · intro v
     have Q := Read v
     change t.2 (f7FrameLanes.address (seedPort 2 (finTwoEquiv (finTwoEquiv.symm v))))=_ at Q
@@ -3119,7 +3142,7 @@ theorem actual_f7_dense_mac_trim :
       change ((f7FrameLanes.select (foldF7Ports.count v)).bind macTailFramePick)=none
       rw [H₀]
       rfl
-    exact (Keep _ H).trans (by simpa only [b,f7TailProbed,H,Option.isSome_none,Bool.false_eq_true,ite_false] using Marks v)
+    exact (Keep _ H).trans (by simpa only [b,macLeftProbe,H,Option.isSome_none,Bool.false_eq_true,ite_false] using Marks v)
 
 /-- The scan advances both packed rows in lockstep. The Boolean retained
 in the rewind state is true precisely when the remainder is shorter. -/
@@ -3397,21 +3420,6 @@ def denseMACMonicCompare {N : Nat} (frame : ResidentTapeLanes 6 N)
         | _ => none
     | .inr (.inr a) => ((residentTapeMachine compare denseMACCompare).transition a h).map
       (fun z => (.inr (.inr z.1),z.2))
-
-private theorem macMonicEmbedStep {Q R : Type} {N : Nat}
-    (A : FixedBitMultitape Q N) (M : FixedBitMultitape R N) (tag : Q → R)
-    (F : ∀ a h b row, A.transition a h=some (b,row) →
-      M.transition (tag a) h=some (tag b,row))
-    (s t : FixedBitMultitape.Config Q N) (H : A.step s=some t) :
-    M.advance (tag s.1,s.2)=(tag t.1,t.2) := by
-  rcases s with ⟨q,b⟩
-  cases E : A.transition q (fun i => (b i).head) with
-  | none => simp only [FixedBitMultitape.step,E,Option.map_none,reduceCtorEq] at H
-  | some z =>
-    rcases z with ⟨q',row⟩
-    simp only [FixedBitMultitape.step,E,Option.map_some,Option.some.injEq] at H
-    rw [←H]
-    simp only [FixedBitMultitape.advance,FixedBitMultitape.step,F _ _ _ _ E,Option.map_some,Option.getD_some]
 
 private theorem macMonicCompareRuns {N : Nat} (frame : ResidentTapeLanes 6 N)
     (compare : ResidentTapeLanes 4 N) (i : Nat)
@@ -6500,5 +6508,117 @@ theorem mountedDenseMACUnframeFieldReframe {p N : Nat} [Fact p.Prime]
     exact (Park _ (by change ((fold.words.select _).bind _)=none; rw [ParkSource l]; rfl)).trans (SourceKeep l)
   · intro a P F H₀ H₁
     exact (Park a (by change ((fold.words.select a).bind _)=none; rw [F]; rfl)).trans (Keep a P F H₀ H₁)
+
+/-- From an actual observed reframe halt with a nonzero top coefficient
+and trailing zeros, probe left once and run the existing measured tail
+trimmer on exactly those packets. The produced prefix is canonical. -/
+theorem mountedDenseMACTrimReframedKeep {p N : Nat} [Fact p.Prime] {Q : Type}
+    (A : FixedBitMultitape Q N) (frame : ResidentTapeLanes 6 N) (admit : Q → Bool)
+    (s u : FixedBitMultitape.Config Q N) (i : Nat)
+    (pre : List (ZMod p)) (a : ZMod p) (ha : a≠0) (d : Nat)
+    (H : A.runToHalt i s=some (i,u)) (D : admit u.1=true)
+    (On : ∀ v, u.2 (frame.address (seedPort 2 v))=
+      macPackedTape ⟨(PublicFactorInputCodec.paddedCoefficients ((pre++[a])++List.replicate d 0)).reverse,[]⟩ v) :
+    let w := PublicNonmonicPowerIngress.mountedWidth p
+    ∃ (j : Nat) (out : FixedBitMultitape.Config (Q ⊕ PublicHigherDerivativeTrim.Phase) N),
+      j ≤ i+1+PublicRemainderDecision.tailCost w ((w+1)*pre.length) d ∧
+      (macPaidTrim A (denseMACTailLanes frame) admit).runToHalt j (.inl s.1,s.2)=some (j,out) ∧
+      out.1=.inr .done ∧
+      (∀ v, out.2 (frame.address (seedPort 2 v))=
+        macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients (pre++[a])⟩ v) ∧
+      ∀ j, (denseMACTailLanes frame).select j=none → out.2 j=u.2 j := by
+  let P := denseMACTailLanes frame
+  let n := PublicFactorInputCodec.rawWidth p
+  let w := PublicNonmonicPowerIngress.mountedWidth p
+  let early := pre.map PublicFactorInputCodec.rawWord
+  let bits := PublicFactorInputCodec.rawWord a
+  let b := macLeftProbe P u.2
+  let budget := PublicRemainderDecision.tailCost w ((w+1)*pre.length) d
+  let v := (residentTapeMachine P denseMACTail).run budget (.tail,b)
+  have Top : bits.length=n := canonicalBits_length _ _
+  have Each : ∀ x ∈ early, x.length=n := by
+    intro x X
+    obtain ⟨c,_,rfl⟩ := List.mem_map.mp X
+    exact canonicalBits_length _ _
+  have Zeros : PublicFactorInputCodec.paddedCoefficients (List.replicate d (0 : ZMod p))=
+      PublicHigherDerivativeTrim.zeroSuffix (n+1) d :=
+    (mac_origin FactorizationAlgebra.PublicHigherDerivativeTrim
+      PrimeFieldTapeLedger.ReducedAddTape.PublicHigherDerivativeTrim.padded_zeros) d
+  have App := (mac_origin FactorizationAlgebra.PublicHigherDerivativeTrim
+    PrimeFieldTapeLedger.ReducedAddTape.PublicHigherDerivativeTrim.padded_append) (pre++[a]) (List.replicate d 0)
+  have Sbs : PublicFactorInputCodec.paddedCoefficients (pre++[a])=framedWords early++packet (bits++[false]) := by
+    change framedWords ((pre++[a]).map _)=_
+    simp only [early,bits,List.map_append,List.map_cons,List.map_nil,framedWords,List.flatMap_append,
+      List.flatMap_cons,List.flatMap_nil,List.append_nil]
+  have Nonzero : bits.any id=true := by
+    have B := (mac_origin FactorizationAlgebra.PublicHigherDerivativeTrim
+      PrimeFieldTapeLedger.ReducedAddTape.PublicHigherDerivativeTrim.a_bits_nz) a ha
+    change (canonicalBits w a.val).any id=true at B
+    rw [← PublicNonmonicPowerIngress.padded_word a] at B
+    simpa only [List.any_append,List.any_cons,List.any_nil,id,
+      Bool.false_or,Bool.or_false] using B
+  have In (l : Bool) : b (P.address (finTwoEquiv.symm l))=(macPackedTape
+      ⟨((framedWords early++packet (bits++[false]))++PublicHigherDerivativeTrim.zeroSuffix (n+1) d).reverse,[]⟩ l).move .left := by
+    change macLeftProbe (denseMACTailLanes frame) u.2 _=_
+    rw [macProbeAt,On,App,Zeros,Sbs]
+  obtain ⟨Tag,Out,Keep⟩ := mountedDenseMACTailKeep P b n d early bits Each Top Nonzero In
+  simp only [early,List.length_map] at Tag Out Keep
+  have T : v.1=.done := Tag
+  have Stop : (residentTapeMachine P denseMACTail).step v=none := by
+    rw [show v=(.done,v.2) from Prod.ext T rfl]
+    rfl
+  obtain ⟨j,J,Run⟩ := macPaidTrim_join A P admit s u i budget H D Stop
+  refine ⟨j,(.inr v.1,v.2),J,Run,congrArg Sum.inr T,?_,?_⟩
+  · intro l
+    have K := Out l
+    change v.2 (frame.address (seedPort 2 (finTwoEquiv (finTwoEquiv.symm l))))=
+      macPackedTape ⟨[],framedWords early++packet (bits++[false])⟩ l at K
+    rwa [Equiv.apply_symm_apply,← Sbs] at K
+  · intro j J
+    change P.select j=none at J
+    have K := Keep j J
+    change v.2 j=macLeftProbe P u.2 j at K
+    simpa only [macLeftProbe,J,Option.isSome_none,Bool.false_eq_true,ite_false] using K
+
+/-- The companion branch really halts with the original blank encoding
+when every framed coefficient is zero. It does not emit a zero record. -/
+theorem mountedDenseMACTrimReframedZero {p N : Nat} [Fact p.Prime] {Q : Type}
+    (A : FixedBitMultitape Q N) (frame : ResidentTapeLanes 6 N) (admit : Q → Bool)
+    (s u : FixedBitMultitape.Config Q N) (i d : Nat)
+    (H : A.runToHalt i s=some (i,u)) (D : admit u.1=true)
+    (On : ∀ v, u.2 (frame.address (seedPort 2 v))=macPackedTape
+      ⟨(PublicFactorInputCodec.paddedCoefficients (List.replicate d (0 : ZMod p))).reverse,[]⟩ v) :
+    let w := PublicNonmonicPowerIngress.mountedWidth p
+    ∃ (j : Nat) (out : FixedBitMultitape.Config (Q ⊕ PublicHigherDerivativeTrim.Phase) N),
+      j ≤ i+1+d*PublicHigherDerivativeTrim.zeroCost w ∧
+      (macPaidTrim A (denseMACTailLanes frame) admit).runToHalt j (.inl s.1,s.2)=some (j,out) ∧
+      out.1=.inr .tail ∧
+      (∀ v, out.2 (frame.address (seedPort 2 v))=macPackedTape ⟨[],[]⟩ v) ∧
+      ∀ j, (denseMACTailLanes frame).select j=none → out.2 j=u.2 j := by
+  let P := denseMACTailLanes frame
+  let n := PublicFactorInputCodec.rawWidth p
+  let b := macLeftProbe P u.2
+  let budget := d*PublicHigherDerivativeTrim.zeroCost (n+1)
+  let v := (residentTapeMachine P denseMACTail).run budget (.tail,b)
+  have Zeros : PublicFactorInputCodec.paddedCoefficients (List.replicate d (0 : ZMod p))=
+      PublicHigherDerivativeTrim.zeroSuffix (n+1) d :=
+    (mac_origin FactorizationAlgebra.PublicHigherDerivativeTrim
+      PrimeFieldTapeLedger.ReducedAddTape.PublicHigherDerivativeTrim.padded_zeros) d
+  have In (l : Bool) : b (P.address (finTwoEquiv.symm l))=(macPackedTape
+      ⟨(PublicHigherDerivativeTrim.zeroSuffix (n+1) d).reverse,[]⟩ l).move .left := by
+    change macLeftProbe (denseMACTailLanes frame) u.2 _=_
+    rw [macProbeAt,On,Zeros]
+  obtain ⟨Tag,Stop,Out,Keep⟩ := mountedDenseMACTailZero P b n d In
+  obtain ⟨j,J,Run⟩ := macPaidTrim_join A P admit s u i budget H D Stop
+  refine ⟨j,(.inr v.1,v.2),J,Run,congrArg Sum.inr Tag,?_,?_⟩
+  · intro l
+    have K := Out l
+    change v.2 (frame.address (seedPort 2 (finTwoEquiv (finTwoEquiv.symm l))))=_ at K
+    rwa [Equiv.apply_symm_apply] at K
+  · intro j J
+    change P.select j=none at J
+    have K := Keep j J
+    change v.2 j=macLeftProbe P u.2 j at K
+    simpa only [macLeftProbe,J,Option.isSome_none,Bool.false_eq_true,ite_false] using K
 
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter

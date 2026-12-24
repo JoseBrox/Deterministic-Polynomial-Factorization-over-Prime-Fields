@@ -804,6 +804,12 @@ The original source and modulus are preserved. The clock includes both
 routing rows and the exact-width framing pass; multiplication, trimming
 and replacing the target are still outside this fragment.
 
+The existing paid left-probe and physical tail run now accept an
+observed canonical framing halt. The same packed pair erases highest
+zero records and either rewinds the nonzero retained prefix or halts
+at the blank encoding for an all-zero stream. The original F7 trace
+uses the shared route rather than maintaining a second implementation.
+
 ## Independent check
 
 Use an isolated checkout of
