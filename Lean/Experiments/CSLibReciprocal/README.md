@@ -861,6 +861,14 @@ actual returned board. Only untouched projected lanes require agreement
 with the caller's entry data. This does not acquire the seed or select the
 scalar and does not by itself run cancellation.
 
+The mounted raw divisor and supplied negative leading coefficient can now
+pass through width fanout, packing, scalar multiplication, suffix mutation
+and canonical trim in one measured execution. The packing boundary adds
+one stationary control row; the original target and fold workspace remain
+on the same tapes. The result gives strict degree decrease and normalized
+GCD preservation. Scalar and seed acquisition and the full division loop
+are still separate.
+
 ## Independent check
 
 Use an isolated checkout of
