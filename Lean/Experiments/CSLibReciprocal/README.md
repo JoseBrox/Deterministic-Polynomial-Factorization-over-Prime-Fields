@@ -951,6 +951,12 @@ each word exactly once, and can leave an unread suffix at the same
 source head. No preinstalled bank or mathematical field selector is
 used by the runtime. Arithmetic-specific placement is separate.
 
+The measured literal load, cancellation and output pass now admits
+previously consumed bits on the same input tape. Only the next four
+fields are read; the source history survives in the observed cancellation
+halt. The empty-history case is unchanged. This allows a paid arithmetic
+preload to hand off at the actual source head, without rewinding or copying.
+
 ## Independent check
 
 Use an isolated checkout of
