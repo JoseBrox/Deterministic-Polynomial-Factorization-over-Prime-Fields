@@ -63,4 +63,29 @@ theorem bypass2 :
         ⟨[],[.data true,.data true,.data false,.sep,.data true,.sep,.data true,.sep,.data false,
           .data true,.sep,.data true,.data false,.sep,.data true,.data false,.sep]⟩⟩) blank,[]) := rfl
 
+
+private def base7 : WordHead := ⟨[],[false,true,false,false]⟩
+private def exp7after : WordHead := ⟨[false],[true,false,true]⟩
+private def firstSquare7 : ResultReissue.Work :=
+  (execute ResultReissue.tick 10
+    (ResultReissue.begin .square (cycleFrameAt .abc 4 1 0 7 [] [] [] [] [] []) base7)).1
+
+set_option maxRecDepth 8192 in
+/-- Reach the first square from the same raw ingress, then take the
+issued right word without scanning the old multiplier history. -/
+theorem first_square_right7 :
+    execute PublicNonmonicPowerIngress.tick 161 (fromRaw 7 raw7) =
+      (.powering kept7 (.prepare firstSquare7 false exp7after),[]) ∧
+    ResultReissue.powerTick (.prepare firstSquare7 false exp7after) =
+      (.multiply (.boundary (ResultReissue.issue firstSquare7)) false base7 exp7after,[]) ∧
+    execute radixWindowTick 10
+      ⟨.copy,(ResultReissue.issue firstSquare7).multiplier,
+        firstSquare7.modulus,⟨[],[]⟩⟩ =
+      (⟨.ready,⟨[false,false,false,true],[]⟩,
+        ⟨[],[true,true,true,false]⟩,⟨[],[true,false,false,false]⟩⟩,[]) := by
+  refine ⟨?_,rfl,rfl⟩
+  rw [show 161 = 150+11 by decide,execute_add,ready7]
+  simp only [powerLift,List.nil_append]
+  rfl
+
 end PublicNonmonicPowerIngressKernelFixture

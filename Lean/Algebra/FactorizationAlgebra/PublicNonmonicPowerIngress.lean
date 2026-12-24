@@ -1,5 +1,6 @@
 import FactorizationAlgebra.PublicMonicLinearOutputTape
 import PrimeFieldFactorization.MultiplierResultReissue
+import PrimeFieldFactorization.RadixOutputWindow
 
 namespace PrimeFieldTapeLedger.ReducedAddTape.PublicNonmonicPowerIngress
 
@@ -709,5 +710,36 @@ theorem ones_width (rs : List Bool) (pos : DigitPos) :
     (ones rs pos).length = rs.length := one_length rs pos
 
 end ModulusSeed
+
+
+/-- The ready row issues the actual operand heads. A bounded copy of its
+right operand leaves that original head in the consumed position expected
+by the multiplier, not at a fictitious fresh frontier. -/
+theorem ready_right_operand (w : ResultReissue.Work) (b : Bool) (e : WordHead)
+    (h : w.mode = .ready) (ruler : List Bool)
+    (hlen : ruler.length = w.multiplier.rest.length) :
+    let r := ResultReissue.issue w
+    powerTick (.prepare w b e) = (.multiply (.boundary r) b w.base e,[]) ∧
+      selectRoles r.roles r.tapes = ⟨w.zero,w.power,w.retired⟩ ∧
+      r.modulus = w.modulus ∧
+      execute radixWindowTick (2*ruler.length+2)
+        ⟨.copy,r.multiplier,⟨[],ruler⟩,⟨[],[]⟩⟩ =
+        (⟨.ready,⟨w.multiplier.rest.reverse ++ w.multiplier.past,[]⟩,
+          ⟨[],ruler⟩,⟨[],w.multiplier.rest⟩⟩,[]) := by
+  dsimp only
+  refine ⟨by simp [powerTick,h],?_,rfl,?_⟩
+  · change selectRoles w.priorRoles.next
+      (issuePhysical w.priorRoles ⟨w.power,w.retired,w.zero⟩) = _
+    rw [← rotate_issue w.priorRoles ⟨w.power,w.retired,w.zero⟩,select_issue]
+  · have pad (xs : List Bool) : paddedWindow xs.length xs = xs := by
+      induction xs with
+      | nil => rfl
+      | cons b bs ih =>
+        change b :: paddedWindow bs.length bs = b :: bs
+        rw [ih]
+    cases M : w.multiplier with
+    | mk pre bs =>
+      have Len : ruler.length = bs.length := by simpa only [M] using hlen
+      simpa [ResultReissue.issue,M,Len,pad] using radixWindowRun ruler bs pre
 
 end PrimeFieldTapeLedger.ReducedAddTape.PublicNonmonicPowerIngress
