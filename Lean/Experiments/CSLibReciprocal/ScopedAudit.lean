@@ -456,3 +456,5 @@ import CSLibDenseMACPrefix
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseMACLiteralArithBoard_ready
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseMACLiteralArithPreload
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseMACFullLiteralPass
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseMACOrdinaryAdmittedReady
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseMACFullLiteralAdmitted

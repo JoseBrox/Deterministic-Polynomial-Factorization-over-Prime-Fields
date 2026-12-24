@@ -10263,4 +10263,104 @@ theorem mountedDenseMACFullLiteralPass {k p : Nat} [Fact p.Prime]
   refine ⟨t,(.inr u.1,u.2),kept,?_,Exact,congrArg Sum.inr Tag,Wire,Shape,Value,Drop,Gcd⟩
   exact T.trans (Nat.add_le_add I Cost)
 
+
+section OrdinaryBootAdmission
+
+open Turing.MultiTapeTM.HennieStearns
+
+private def macOrdinaryBootBank {n : Nat} (i : Fin n) (w : List Bool) (j : Fin n) : Tape Bool :=
+  if j=i then Tape.mk₁ w else Tape.mk₁ []
+
+private theorem macOrdinaryBootImage {n : Nat} {Q : Type} (i : Fin n) (w : List Bool) (q : Q) :
+    ordinaryBootSource i w (some q)=image (some q) (macOrdinaryBootBank i w) (fun _ => 0) := by
+  refine Cfg.ext ?_ ?_ ?_ ?_ ?_ <;> try rfl
+  funext j z
+  change (if j=i ∧ 0≤z then letter (w.getD z.toNat false) else none) =
+    letter ((macOrdinaryBootBank i w j).nth (z-0))
+  rw [sub_zero]
+  have F := (mac_origin CSLibReciprocalAdmission PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mkOneAt)
+  by_cases E : j=i
+  · rw [show macOrdinaryBootBank i w j=Tape.mk₁ w from ite_eq_left E,F]
+    simp only [E,true_and]
+    split <;> rfl
+  · rw [show macOrdinaryBootBank i w j=Tape.mk₁ [] from ite_eq_right E,F]
+    simp [E,List.getD,letter]
+
+/-- From the actual paid boot at depth J, run the imported simulator
+to the exact source first-halt receipt. The source control and the input
+lane need not belong to the older prepacked arithmetic program. -/
+theorem mountedDenseMACOrdinaryAdmittedReady {n : Nat} {Q : Type}
+    (i : Fin n) (q₀ : Q) (w : List Bool) (J : Nat) (W : w.length≤2^J)
+    (M : FixedBitMultitape Q n) (budget t : Nat) (out : FixedBitMultitape.Config Q n)
+    (E : M.runToHalt budget (q₀,macOrdinaryBootBank i w)=some (t,out)) :
+    let H := (machine M q₀).hennieStearns
+    let c₀ := ordinaryBootSource i w (some q₀)
+    ∃ (T J' : Nat) (Z : Fin n → ZTrack Unit) (p : Fin n → ℤ),
+      T ≤ (80*n+2)*(t+2)*(Nat.log 2 (t+2)+1) ∧
+      let ready := H.runFrom (recordedCfg c₀ J) T
+      (bootAdmissionMachine i M q₀).runFrom ((bootFinal i w J).mapState (Option.map Sum.inl))
+          (1+T) = ready.mapState (Option.map Sum.inr) ∧
+      Rep (image none out.2 p) Z J' ready ∧ ready.state=some (.apply none) ∧ ready.output=[] ∧
+      ∀ a z, recordedBit (Z a) J' z=(out.2 a).nth z := by
+  intro H c₀
+  have B : c₀ = image (some q₀) (macOrdinaryBootBank i w) (fun _ => 0) := macOrdinaryBootImage i w q₀
+  have S := ordinaryBootSource_support i w (some q₀) J W
+  obtain ⟨p,R,L⟩ := run_ready M q₀ (q₀,macOrdinaryBootBank i w) out (fun _ => 0) budget t E
+  obtain ⟨_,All⟩ := (machine M q₀).hennieStearns_recorded_prefix_at_depth c₀ J S
+  have L' : _ := B.symm ▸ L
+  obtain ⟨T,K⟩ := All (t+1) L'
+  have live : ((machine M q₀).runFrom c₀ (t+1)).state ≠ none := by
+    rw [B]
+    rw [R]
+    exact Option.some_ne_none _
+  obtain ⟨Z,J',Rep0⟩ := K.rep live
+  have R' : Rep (image (Q:=_) none out.2 p) Z J' (H.runFrom (recordedCfg c₀ J) T) :=
+    (show (machine M q₀).runFrom c₀ (t+1)=image none out.2 p from B.symm ▸ R) ▸ Rep0
+  refine ⟨T,J',Z,p,K.time_le,?_,R',congrArg Cfg.state R'.eq,congrArg Cfg.output R'.eq,
+    recordedBit_eq R'⟩
+  rw [MultiTapeTM.runFrom_add]
+  change (bootAdmissionMachine i M q₀).runFrom
+    ((bootAdmissionMachine i M q₀).step ((bootFinal i w J).mapState (Option.map Sum.inl))) T = _
+  rw [bootAdmission_step i M q₀ w J W,bootAdmission_run]
+
+private theorem macFullLiteralBootBank (k : Nat) (w : List Bool) :
+    macOrdinaryBootBank (0 : Fin (MacLiteralOutputTapes k)) w =
+      Fin.cases (Tape.mk₁ w) (fun _ => Tape.mk₁ []) := by
+  funext j
+  refine Fin.cases ?_ (fun i => ?_) j
+  · rfl
+  · unfold macOrdinaryBootBank
+    rw [ite_eq_right (Fin.succ_ne_zero i)]
+    rfl
+
+/-- The measured one-wire cancellation receipt can enter the actual
+two-work-tape simulator from completed ordinary boot, without changing
+the source program or supplying a simulated output. This theorem stops
+at simulator readiness, before serialization to two binary tapes. -/
+theorem mountedDenseMACFullLiteralAdmitted {k : Nat} (hk : 0<k) (Hk : 1<k)
+    (w : List Bool) (J : Nat) (W : w.length≤2^J)
+    (budget t : Nat) (out : FixedBitMultitape.Config
+      (PrepackedControl 6 Unit ⊕
+        (MacLiteralOutputPhase k hk ⊕ (DenseMACOutputPhase ⊕ DenseMACOutputRewindPhase)))
+      (MacLiteralOutputTapes k))
+    (E : (denseMACFullLiteralPass hk Hk).runToHalt budget
+      (.inl (.inl (0,.tag)),Fin.cases (Tape.mk₁ w) (fun _ => Tape.mk₁ []))=some (t,out)) :
+    let M := denseMACFullLiteralPass hk Hk
+    let q₀ : PrepackedControl 6 Unit ⊕
+        (MacLiteralOutputPhase k hk ⊕ (DenseMACOutputPhase ⊕ DenseMACOutputRewindPhase)) := .inl (.inl (0,.tag))
+    let i : Fin (MacLiteralOutputTapes k) := 0
+    ∃ (T J' : Nat) (Z : Fin (MacLiteralOutputTapes k) → ZTrack Unit)
+      (p : Fin (MacLiteralOutputTapes k) → ℤ),
+      T ≤ (80*MacLiteralOutputTapes k+2)*(t+2)*(Nat.log 2 (t+2)+1) ∧
+      let ready := (machine M q₀).hennieStearns.runFrom (recordedCfg (ordinaryBootSource i w (some q₀)) J) T
+      (bootAdmissionMachine i M q₀).runFrom ((bootFinal i w J).mapState (Option.map Sum.inl))
+          (1+T) = ready.mapState (Option.map Sum.inr) ∧
+      Rep (image none out.2 p) Z J' ready ∧ ready.state=some (.apply none) ∧ ready.output=[] ∧
+      ∀ a z, recordedBit (Z a) J' z=(out.2 a).nth z := by
+  intro M q₀ i
+  exact mountedDenseMACOrdinaryAdmittedReady i q₀ w J W M budget t out (by
+    rw [show i=0 from rfl,macFullLiteralBootBank]
+    exact E)
+
+end OrdinaryBootAdmission
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter

@@ -978,6 +978,13 @@ are charged, including the handoff. The reciprocal seed and raw divisor
 are supplied fields; neither general division nor two-tape compilation
 is claimed here.
 
+Completed ordinary boot now admits the actual fixed one-wire source
+to the existing two-work-tape simulator at its selected depth. The
+proof checks the input tape, blank work tapes, initial heads, paid
+control handoff, same source first halt, simulator clock and the exact
+recorded output bits. This is the simulator's ready observation, not
+yet a two-binary-tape first halt with ordinary output.
+
 ## Independent check
 
 Use an isolated checkout of
