@@ -854,6 +854,13 @@ workspace are kept on their authenticated parked pairs. The theorem
 starts after preparing the two packed operands and the arithmetic
 view; it does not select the scalar or produce the seed.
 
+The measured three-ruler width fanout and operand packer now authenticate
+the exact entry view of the existing arithmetic kernel. The input modulus
+survives; the output-width ruler and two packed operands are read from the
+actual returned board. Only untouched projected lanes require agreement
+with the caller's entry data. This does not acquire the seed or select the
+scalar and does not by itself run cancellation.
+
 ## Independent check
 
 Use an isolated checkout of

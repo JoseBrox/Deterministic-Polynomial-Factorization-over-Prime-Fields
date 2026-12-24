@@ -7759,4 +7759,154 @@ theorem mountedDenseMACLiveMonicCancellation {k p N : Nat} [Fact p.Prime]
     · exact .inl ⟨X,congrArg Sum.inr Y⟩
     · exact .inr ⟨X,congrArg Sum.inr Y⟩
 
+
+private abbrev macOldLift :=
+  mac_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentDenseLiftAddr
+
+private def macWidthOwned (k : Nat) : ToomFixedScheduleAddr k (ResidentPackedLane k) → Prop
+  | .inl (.inl i,_) => i=7 ∨ i=9 ∨ i=15 ∨ i=16
+  | _ => False
+
+private def macWidthThreeLane (i : Fin 4) : Fin 21 :=
+  (![7,19,20,9] : Fin 4 → Fin 21) i
+
+private theorem macWidthThreeKeep {k : Nat}
+    (width : ResidentTapeLanes 8 (residentDenseTapeCount k))
+    (Ports : ∀ i v, width.address (macWidthFanPort 3 i v) =
+      (residentDenseNumber k).symm (.inl (.inl (macWidthThreeLane i),v)))
+    (bank out : Fin (residentDenseTapeCount k) → Tape Bool)
+    (Keep : ∀ a, width.select ((residentDenseNumber k).symm a)=none →
+      spreadParked (macDenseInvokeLeft k) a → spreadParked (macDenseInvokeRight k) a →
+      out ((residentDenseNumber k).symm a)=bank ((residentDenseNumber k).symm a))
+    (a : ToomFixedScheduleAddr k (ResidentPackedLane k)) (H : ¬macWidthOwned k a) :
+    out ((residentDenseNumber k).symm (macOldLift k a))=
+      bank ((residentDenseNumber k).symm (macOldLift k a)) := by
+  refine Keep _ ?_ ?_ ?_
+  · cases C : width.select ((residentDenseNumber k).symm (macOldLift k a)) with
+    | none => rfl
+    | some j =>
+      have E := width.exactSelect _ _ C
+      rw [←(macWidthFanNumber 3).symm_apply_apply j,show
+        (macWidthFanNumber 3).symm ((macWidthFanNumber 3) j)=
+          macWidthFanPort 3 ((macWidthFanNumber 3) j).1 ((macWidthFanNumber 3) j).2 from rfl,Ports] at E
+      have A := (residentDenseNumber k).symm.injective E
+      generalize ((macWidthFanNumber 3) j).1=i at A
+      generalize ((macWidthFanNumber 3) j).2=v at A
+      rcases a with ⟨lane,b⟩|c <;> try solve | cases A
+      rcases lane with l|l <;> try solve | cases A
+      change Sum.inl (Sum.inl (macWidthThreeLane i), v) =
+        Sum.inl (Sum.inl (⟨l.val, l.isLt.trans (by decide : 17<21)⟩ : Fin 21), b) at A
+      have I := congrArg Fin.val (Sum.inl.inj (congrArg Prod.fst (Sum.inl.inj A)))
+      change ¬(l=7 ∨ l=9 ∨ l=15 ∨ l=16) at H
+      have B := l.isLt
+      fin_cases i <;> (simp [macWidthThreeLane] at I; omega)
+  · rcases a with ⟨lane,b⟩|a <;> try exact trivial
+    rcases lane with l|l
+    · intro j E
+      have A := Sum.inl.inj E
+      change ¬(l=7 ∨ l=9 ∨ l=15 ∨ l=16) at H
+      have B := l.isLt
+      fin_cases j <;> (
+        have I := congrArg Fin.val A
+        first | change l.val=17 at I | change l.val=19 at I | change l.val=15 at I | change l.val=20 at I
+        omega)
+    · intro j E; fin_cases j <;> cases E
+  · rcases a with ⟨lane,b⟩|a <;> try exact trivial
+    rcases lane with l|l
+    · intro j E
+      have A := Sum.inl.inj E
+      change ¬(l=7 ∨ l=9 ∨ l=15 ∨ l=16) at H
+      have B := l.isLt
+      fin_cases j <;> (
+        have I := congrArg Fin.val A
+        first | change l.val=18 at I | change l.val=19 at I | change l.val=16 at I | change l.val=20 at I
+        omega)
+    · intro j E; fin_cases j <;> cases E
+
+
+set_option maxRecDepth 10000 in
+/-- Authenticate the arithmetic entry on the actual width-and-pack output.
+Only the projected, untouched tapes are compared with the caller's entry
+data. The four live pairs come from the physical producer's readbacks. -/
+theorem mountedDenseMACWidthThreeEntry {k : Nat} (hk : 0<k)
+    (width : ResidentTapeLanes 8 (residentDenseTapeCount k))
+    (Ports : ∀ i v, width.address (macWidthFanPort 3 i v) =
+      (residentDenseNumber k).symm (.inl (.inl (macWidthThreeLane i),v)))
+    (bank out : Fin (residentDenseTapeCount k) → Tape Bool)
+    (x y seed div : List Bool) (w count : Nat)
+    (Untouched : let old := macLiveEntry k hk (residentOperandFields x y seed div w count div.length)
+      ∀ a, ¬macWidthOwned k a → bank ((residentDenseNumber k).symm (macOldLift k a)) =
+        old.2 ((residentPackedNumber k).symm a))
+    (X : ∀ v, out ((residentDenseNumber k).symm (.inl (.inl 15,v)))=prepackedWordTape [] x v)
+    (Y : ∀ v, out ((residentDenseNumber k).symm (.inl (.inl 16,v)))=prepackedWordTape [] y v)
+    (Modulus : ∀ v, out ((residentDenseNumber k).symm (.inl (.inl 7,v)))=seedPlace ⟨[],div⟩ v)
+    (Ruler : ∀ v, out ((residentDenseNumber k).symm (.inl (.inl 9,v)))=
+      seedPlace ⟨[],List.replicate div.length false⟩ v)
+    (Keep : ∀ a, width.select ((residentDenseNumber k).symm a)=none →
+      spreadParked (macDenseInvokeLeft k) a → spreadParked (macDenseInvokeRight k) a →
+      out ((residentDenseNumber k).symm a)=bank ((residentDenseNumber k).symm a)) :
+    let old := macLiveEntry k hk (residentOperandFields x y seed div w count div.length)
+    residentTapeView (residentDenseInclusion k) (old.1,out)=old := by
+  intro old
+  refine Prod.ext rfl (funext fun i => ?_)
+  rw [←Equiv.symm_apply_apply (residentPackedNumber k) i]
+  change out ((residentDenseNumber k).symm (macOldLift k
+    ((residentPackedNumber k) ((residentPackedNumber k).symm ((residentPackedNumber k) i)))))=_
+  rw [Equiv.apply_symm_apply]
+  generalize (residentPackedNumber k) i=a
+  by_cases E : macWidthOwned k a
+  · rcases a with ⟨lane,v⟩|c <;> try contradiction
+    rcases lane with l|l <;> try contradiction
+    change l=7 ∨ l=9 ∨ l=15 ∨ l=16 at E
+    change _ = (macLiveEntry k hk (residentOperandFields x y seed div w count div.length)).2 _
+    rw [(mac_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentBankAddressAt)]
+    rcases E with rfl|rfl|rfl|rfl
+    · exact Modulus v
+    · exact Ruler v
+    · have R := X v
+      rw [prepackedWordTape_eq] at R
+      exact R
+    · have R := Y v
+      rw [prepackedWordTape_eq] at R
+      exact R
+  · exact (macWidthThreeKeep width Ports bank out Keep a E).trans (Untouched a E)
+
+set_option maxRecDepth 10000 in
+/-- The measured three-ruler producer reaches an authenticated entry to the
+original arithmetic kernel on the same board. In particular the output
+ruler need not be present before the fanout. -/
+theorem mountedDenseMACWidthPackReady {k : Nat} (hk : 0<k) (Hk : 1<k)
+    (width : ResidentTapeLanes 8 (residentDenseTapeCount k))
+    (Ports : ∀ i v, width.address (macWidthFanPort 3 i v) =
+      (residentDenseNumber k).symm (.inl (.inl (macWidthThreeLane i),v)))
+    (bank : Fin (residentDenseTapeCount k) → Tape Bool)
+    (modulus seed : List Bool) (xs ys : List (List Bool)) (count : Nat)
+    (On : ∀ v, bank (width.address (macWidthFanPort 3 0 v)) = seedPlace ⟨[],modulus⟩ v)
+    (Blank : ∀ i : Fin 4, i≠0 → ∀ v, bank (width.address (macWidthFanPort 3 i v))=seedPlace ⟨[],[]⟩ v)
+    (Park : ∀ i : Fin 6, i≠1 → i≠3 → ∀ v, width.select (denseLivePairAddr k i v)=none)
+    (Inputs : ∀ i : Fin 6, i≠1 → i≠3 → ∀ v, bank (denseLivePairAddr k i v) =
+      seedPlace ⟨[],denseLivePairWord xs ys [] [] i⟩ v)
+    (ShapeX : ∀ bits ∈ xs, bits.length=modulus.length)
+    (ShapeY : ∀ bits ∈ ys, bits.length=modulus.length) (Pos : 0<modulus.length)
+    (Untouched :
+      let n := modulus.length
+      let old := macLiveEntry k hk (residentOperandFields (radixPadded n xs) (radixPadded n ys)
+        seed modulus (2*n) count n)
+      ∀ a, ¬macWidthOwned k a → bank ((residentDenseNumber k).symm (macOldLift k a)) =
+        old.2 ((residentPackedNumber k).symm a)) :
+    let n := modulus.length
+    let old := macLiveEntry k hk (residentOperandFields (radixPadded n xs) (radixPadded n ys)
+      seed modulus (2*n) count n)
+    let W := denseMACWidthInvokeFanout k 3 width (macLiveKernel k hk Hk) old.1
+    ∃ (j : ℕ) (out : Fin (residentDenseTapeCount k) → Tape Bool),
+      j≤2*(n+1)+1+(residentDensePackingBudget n n xs.length ys.length+1) ∧
+      W.run j (.inl .copy,bank)=(.inr (.compute old.1),out) ∧
+      residentTapeView (residentDenseInclusion k) (old.1,out)=old := by
+  intro n old W
+  obtain ⟨j,out,J,R,X,Y,V,U,K⟩ := mountedDenseMACWidthInvokeThree k width
+    (macLiveKernel k hk Hk) old.1 bank modulus xs ys On Blank (Ports 0) (Ports 1) (Ports 2) (Ports 3)
+    Park Inputs ShapeX ShapeY Pos
+  exact ⟨j,out,J,R,mountedDenseMACWidthThreeEntry hk width Ports bank out _ _ seed modulus
+    (2*n) count Untouched X Y V U K⟩
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter
