@@ -1,4 +1,5 @@
 import FactorizationAlgebra.PublicNonmonicLinearOutput
+import FactorizationAlgebra.PublicSerialIngress
 
 open PrimeFieldTapeLedger PrimeFieldTapeLedger.ReducedAddTape
 open PrimeFieldTapeLedger.ReducedAddTape.PublicNonmonicLinearOutput hiding tick
@@ -85,5 +86,37 @@ theorem bypass2 :
         ⟨[],[.data true,.data true,.data false,.sep,.data true,.sep,.data true,.sep,.data false,
           .data true,.sep,.data true,.data false,.sep,.data true,.data false,.sep]⟩⟩)
           PublicNonmonicPowerIngress.blank)),[]) := rfl
+
+
+private def serialModulus7 : List Bool := [true,true,true,false]
+
+set_option maxRecDepth 8192 in
+/-- The actual serial 2X+3 source is parked at the original first cell;
+the reached public packed output has its own restored first cell. -/
+theorem serial_raw7_packet :
+    ∃ t : Nat, t ≤ 2272 ∧ ∃ (q : PublicNonmonicLinearOutput.Format) (out : List Bool),
+      execute PublicSerialIngress.nonmonicTick t
+        (PublicSerialIngress.nonmonicStart (PublicSerialIngress.wire serialModulus7 raw7)) =
+        (.running ⟨[],PublicSerialIngress.wire serialModulus7 raw7⟩ (.formatting q),out) ∧
+      q.mode = .ready ∧ q.fixed.raw = ⟨raw7.reverse,[]⟩ ∧
+      q.rest.modulus = ⟨[],serialModulus7⟩ ∧ q.output = ⟨[],result7⟩ ∧
+      parse (p := 7) result7 = some (some (2,[(X+C 5,1)])) := by
+  obtain ⟨t,ht,l,out,Run,Parse⟩ := raw7_packet
+  let q := finished (l.frame 4 7 5 []) ⟨[],[true,true,false,false]⟩
+    (PublicNonmonicNormalizedLower.rawHold (3 : ZMod 7) (2 : ZMod 7) exponent7) result7
+  have Clock : PublicSerialIngress.launchBudget serialModulus7 raw7+1=46 := by decide
+  have S := PublicSerialIngress.nonmonic_raw_run 7 raw7 t
+  change execute PublicSerialIngress.nonmonicTick
+      (PublicSerialIngress.launchBudget serialModulus7 raw7+1+t)
+      (PublicSerialIngress.nonmonicStart (PublicSerialIngress.wire serialModulus7 raw7)) =
+      (let z := execute PublicNonmonicLinearOutput.tick t
+        (PublicNonmonicLinearOutput.fromRaw 7 raw7);
+       (.running ⟨[],PublicSerialIngress.wire serialModulus7 raw7⟩ z.1,z.2)) at S
+  refine ⟨PublicSerialIngress.launchBudget serialModulus7 raw7+1+t,?_,q,out,?_,rfl,rfl,?_,rfl,Parse⟩
+  · rw [Clock]
+    omega
+  · simpa only [Run] using S
+  · change (l.frame 4 7 5 []).modulus = ⟨[],serialModulus7⟩
+    rw [PublicNonmonicNormalizedLower.liveModulus]; rfl
 
 end PublicNonmonicLinearOutputKernelFixture

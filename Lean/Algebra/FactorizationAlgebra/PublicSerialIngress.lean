@@ -1,4 +1,5 @@
 import FactorizationAlgebra.PublicFirstBranchTape
+import FactorizationAlgebra.PublicNonmonicLinearOutput
 
 namespace PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress
 
@@ -258,5 +259,82 @@ theorem encoded_dispatch {p : Nat} [Fact p.Prime] (f : (ZMod p)[X]) (n : Nat) :
       let q := execute PublicFirstBranchTape.tick n (PublicFirstBranchTape.fromRaw p (encodeRaw f))
       (.dispatch ⟨[],encode f⟩ q.1,q.2) :=
   serial_dispatch _ _ _
+
+
+inductive NonmonicState where
+  | prior (s : State)
+  | running (wire : WordHead) (s : PublicNonmonicLinearOutput.State)
+
+private def nonmonicEntry (s : PublicFirstBranchTape.State) :
+    PublicNonmonicLinearOutput.State :=
+  .before (.before (.input (.base (.input s ⟨[],[]⟩)) PublicNonmonicPowerIngress.blank))
+
+def nonmonicStart (w : List Bool) : NonmonicState := .prior (start w)
+
+def nonmonicTick : NonmonicState → NonmonicState × List Bool
+  | .prior (.dispatch w s) => (.running w (nonmonicEntry s),[])
+  | .prior (.loading s) =>
+    let q := tick (.loading s)
+    (.prior q.1,q.2)
+  | .running w s =>
+    let q := PublicNonmonicLinearOutput.tick s
+    (.running w q.1,q.2)
+
+private def stillLoading : State → Prop
+  | .loading _ => True
+  | .dispatch _ _ => False
+
+private theorem nonmonicPrelude (s : State) (n : Nat)
+    (H : ∀ i, i < n → stillLoading (execute tick i s).1) :
+    execute nonmonicTick n (.prior s) =
+      let q := execute tick n s
+      (.prior q.1,q.2) := by
+  induction n generalizing s with
+  | zero => rfl
+  | succ n ih =>
+    have h := H 0 (Nat.zero_lt_succ n)
+    have E : nonmonicTick (.prior s) = (.prior (tick s).1,(tick s).2) := by
+      cases s with
+      | loading _ => rfl
+      | dispatch _ _ => exact False.elim h
+    simp only [execute.eq_2,E]
+    rw [ih]
+    intro i hi
+    have hh := H (i+1) (by omega)
+    rw [execute.eq_2] at hh
+    exact hh
+
+private theorem nonmonicLaunch (ps raw : List Bool) :
+    execute nonmonicTick (launchBudget ps raw+1) (nonmonicStart (wire ps raw)) =
+      (.running ⟨[],wire ps raw⟩
+        (nonmonicEntry (.loading (PublicUnaryDegreeTape.input raw ps))),[]) := by
+  have H (i : Nat) (hi : i < launchBudget ps raw) :
+      stillLoading (execute tick i (start (wire ps raw))).1 := by
+    change i < loadBudget ps raw+1 at hi
+    have H' (j : Nat) (hj : j < i) :
+        (execute loadTick j (initial (wire ps raw))).1.mode ≠ .done :=
+      not_done_early ps raw j (by omega)
+    rw [start,load_lift_stable _ _ H']
+    trivial
+  rw [execute_add,nonmonicStart,nonmonicPrelude _ _ H,launch_exact]; rfl
+
+private theorem nonmonicRunLift (w : WordHead) (s : PublicNonmonicLinearOutput.State) (n : Nat) :
+    execute nonmonicTick n (.running w s) =
+      let q := execute PublicNonmonicLinearOutput.tick n s
+      (.running w q.1,q.2) := by
+  induction n generalizing s with
+  | zero => rfl
+  | succ n ih => simp only [execute.eq_2,nonmonicTick,ih]
+
+/-- The extra row changes only the controller; the modulus and payload
+were supplied by the actual serial loader, not mounted again. -/
+theorem nonmonic_raw_run (p : Nat) (raw : List Bool) (n : Nat) :
+    let ps := canonicalBits (rawWidth p+1) p
+    execute nonmonicTick (launchBudget ps raw+1+n) (nonmonicStart (wire ps raw)) =
+      let q := execute PublicNonmonicLinearOutput.tick n (PublicNonmonicLinearOutput.fromRaw p raw)
+      (.running ⟨[],wire ps raw⟩ q.1,q.2) := by
+  intro ps
+  rw [execute_add,nonmonicLaunch]
+  simp only [nonmonicRunLift,List.nil_append]; rfl
 
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress

@@ -1748,6 +1748,7 @@ import FactorizationAlgebra.RetainedFirstNormPromiseF7
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress.launchBudget_linear
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress.serial_dispatch
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress.encoded_dispatch
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress.nonmonic_raw_run
 #print axioms PublicSerialIngressKernelFixture.serial_higher7
 #print axioms PublicSerialIngressKernelFixture.serial_higher2
 #print axioms PublicSerialIngressKernelFixture.serial_truncated
@@ -1816,6 +1817,7 @@ import FactorizationAlgebra.RetainedFirstNormPromiseF7
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicNonmonicLinearOutput.raw_nonmonic_output
 #print axioms PublicNonmonicLinearOutputKernelFixture.history
 #print axioms PublicNonmonicLinearOutputKernelFixture.raw7_packet
+#print axioms PublicNonmonicLinearOutputKernelFixture.serial_raw7_packet
 #print axioms PublicNonmonicLinearOutputKernelFixture.bypass2
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicHigherLeadingCapture.capture_exact
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicHigherLeadingCapture.unopened
