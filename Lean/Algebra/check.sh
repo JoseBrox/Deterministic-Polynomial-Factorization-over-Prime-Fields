@@ -361,9 +361,8 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedDenseRed
 lake build +FactorizationAlgebra.RetainedQuotientObservedLeading
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedQuotientObservedLeading.lean
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedQuotientObservedLeadingF7.olean RetainedQuotientObservedLeadingF7.lean
-lake build +FactorizationAlgebra.RetainedMountedReachedN4F7 +FactorizationAlgebra.RetainedQuotientReachedReceive
+lake build +FactorizationAlgebra.RetainedQuotientReachedReceive
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedQuotientReachedReceive.lean
-lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedQuotientReachedReceiveF7.olean RetainedQuotientReachedReceiveF7.lean
 # Actual same-selected N4 wrap fraction and next-ideal test, checked on F7 in the kernel.
 lake build +FactorizationAlgebra.RetainedDenseN4Refresh
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedDenseN4Refresh.lean
@@ -735,6 +734,7 @@ RetainedMountedReachedFrameF7
 FactorizationAlgebra/RetainedDenseAllGradesRefreshF7
 RetainedMountedFirstFrameF7
 FactorizationAlgebra/RetainedMountedReachedN4F7
+RetainedQuotientReachedReceiveF7
 RetainedMountedFirstSolveF7
 FactorizationAlgebra/RetainedMountedOwnerNormalizeF5
 FactorizationAlgebra/RetainedMountedOwnerNormalizeF7
@@ -764,21 +764,22 @@ RetainedMarkedCoefficientFrobeniusF7
 RetainedMarkedNormCocycleF7
 RetainedMarkedNormOrbitF7
 FactorizationAlgebra/RetainedFixedCoverCoordinatesF7
+FactorizationAlgebra/RetainedMountedFirstLiveF7
+FactorizationAlgebra/RetainedMountedOwnerLoopF7
+FactorizationAlgebra/RetainedMountedLiveCapF7
 FactorizationAlgebra/RetainedMountedTerminalJoinF7
+FactorizationAlgebra/RetainedMountedOuterInitialF7
 FactorizationAlgebra/RetainedMountedS2JoinF7
 FactorizationAlgebra/RetainedMountedNativeRouteF7
-FactorizationAlgebra/RetainedMountedOuterInitialF7
-FactorizationAlgebra/RetainedMountedLiveCapF7
 FactorizationAlgebra/RetainedMountedIndividualLiveF7
+FactorizationAlgebra/RetainedMountedOwnerLiveF7
 FactorizationAlgebra/RetainedIssuedLevelPairF7
-FactorizationAlgebra/RetainedMountedFirstLiveF7
 RetainedSealedMarkedOrdersF7
 RetainedSealedOrbitReadF7
 RetainedIssuedPowerSplitF7
 RetainedIssuedPowerPreflightF7
 RetainedIssuedNormCheckF7
 RetainedIssuedNormClearF7
-FactorizationAlgebra/RetainedMountedOwnerLiveF7
 FactorizationAlgebra/RetainedBottomPairNormalF7
 RetainedTwistedLevelPairF8
 RetainedScheduledSecondPairF8
@@ -828,7 +829,6 @@ RetainedPolynomialNormFormF7
 RetainedFiniteExtensionNormF7
 RetainedFixedPairPrincipalF7
 RetainedSemilinearPrimeStepFixture
-FactorizationAlgebra/RetainedMountedOwnerLoopF7
 RETAINED_FIXTURES
 lake env lean -t0 -DwarningAsError=true Audit.lean | tee "$audit"
 python3 - "$audit" <<'PY'
