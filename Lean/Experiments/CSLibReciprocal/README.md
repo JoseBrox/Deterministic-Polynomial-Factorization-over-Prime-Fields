@@ -824,6 +824,12 @@ pass. It checks both right fences simultaneously, preserves the lower
 prefix and leaves the full modified target at its right blank, so a
 later trim can cross the alignment boundary if needed.
 
+The measured addition and exact-width packing run now feeds the
+actual in-place suffix replacement, selecting the existing original
+target and freshly packed result pairs from the certified layout.
+The full modified target reaches its right blank; an all-zero new
+suffix does not discard the old lower prefix.
+
 ## Independent check
 
 Use an isolated checkout of
