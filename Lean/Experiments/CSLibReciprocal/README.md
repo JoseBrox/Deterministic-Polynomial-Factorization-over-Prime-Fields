@@ -899,6 +899,12 @@ scalar to the arithmetic scalar pair, the aligned target to the fold
 target, and the product to the existing multiplication output. The
 cross-stage parking facts follow from role separation, not caller claims.
 
+The measured captured cancellation is instantiated on the fixed board.
+The run requires only the actual mounted words and blank workspace;
+layout and noninterference are derived from fixed addresses. The result
+still concerns a single Euclidean update, not the repeated division
+loop or the serialization of this board from a binary input.
+
 ## Independent check
 
 Use an isolated checkout of

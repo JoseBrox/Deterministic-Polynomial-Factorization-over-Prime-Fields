@@ -8659,4 +8659,193 @@ theorem denseMACFixedResidualLinks (k : Nat) :
   · intro i h v
     fin_cases i <;> first | contradiction | exact (macCaptureLanes_park k frameNumber macFixedUnframeRole (by decide) _ v (by decide))
 
+
+private theorem macCaptureLanes_parkCore {I : Type} {m : Nat} (k : Nat)
+    (index : Fin m ≃ I × Bool) (role : I → MacCaptureRole) (Inj : Function.Injective role)
+    (a : ToomFixedScheduleAddr k (ResidentDenseLane k))
+    (Avoid : ∀ i r, role i=.inl r → ∀ v, a≠ .inl (.inl r,v)) :
+    (macCaptureLanes k index role Inj).select (((residentDenseNumber k).symm a).castAdd 16)=none := by
+  cases E : (macCaptureLanes k index role Inj).select (((residentDenseNumber k).symm a).castAdd 16) with
+  | none => rfl
+  | some j =>
+    have H := (macCaptureLanes k index role Inj).exactSelect _ _ E
+    change macCaptureAddress k (role (index j).1,(index j).2) =
+      ((residentDenseNumber k).symm a).castAdd 16 at H
+    cases C : role (index j).1 with
+    | inl r =>
+      rw [C] at H
+      have V := congrArg (fun q : Fin (residentDenseTapeCount k+16) => q.val) H
+      exact False.elim (Avoid (index j).1 r C (index j).2
+        ((residentDenseNumber k).symm.injective (Fin.ext V)).symm)
+    | inr r =>
+      rw [C] at H
+      have V := congrArg (fun q : Fin (residentDenseTapeCount k+16) => q.val) H
+      change residentDenseTapeCount k+(macCaptureOutsideNumber.symm (r,(index j).2)).val =
+        ((residentDenseNumber k).symm a).val at V
+      have B := ((residentDenseNumber k).symm a).isLt
+      omega
+
+private theorem macFixedAheadCore {k : Nat} (a : ToomFixedScheduleAddr k (ResidentDenseLane k))
+    (H₇ : ∀ v, a≠ .inl (.inl 7,v)) (H₁₈ : ∀ v, a≠ .inl (.inl 18,v)) :
+    macAheadPark (denseMACFixedCaptureLanes k) (denseMACFixedAlignLanes k) (denseMACFixedNegLanes k)
+      (((residentDenseNumber k).symm a).castAdd 16) := by
+  refine ⟨macCaptureLanes_parkCore _ _ _ _ a ?_,macCaptureLanes_parkCore _ _ _ _ a ?_,
+    macCaptureLanes_parkCore _ _ _ _ a ?_⟩
+  · intro i r E v
+    cases i
+    · cases E
+    · exact (Sum.inl.inj E) ▸ H₁₈ v
+  · intro i r E v
+    cases i <;> cases E
+  · intro i r E v
+    cases i
+    · exact (Sum.inl.inj E) ▸ H₇ v
+    · exact (Sum.inl.inj E) ▸ H₁₈ v
+
+private theorem macFixedAheadOutside {k : Nat} (r : Fin 8) (v : Bool) (H₀ : r≠0) (H₁ : r≠1) :
+    macAheadPark (denseMACFixedCaptureLanes k) (denseMACFixedAlignLanes k) (denseMACFixedNegLanes k)
+      (macCaptureAddress k (.inr r,v)) := by
+  refine ⟨macCaptureLanes_park _ _ _ _ _ v ?_,macCaptureLanes_park _ _ _ _ _ v ?_,
+    macCaptureLanes_park _ _ _ _ _ v ?_⟩
+  · intro i E
+    cases i
+    · exact H₀ (Sum.inr.inj E).symm
+    · cases E
+  · intro i E
+    cases i
+    · exact H₀ (Sum.inr.inj E).symm
+    · exact H₁ (Sum.inr.inj E).symm
+  · intro i E
+    cases i <;> cases E
+
+private theorem macFixedAheadProjected {k : Nat} (a : ToomFixedScheduleAddr k (ResidentPackedLane k))
+    (H : ¬macWidthOwned k a) :
+    macAheadPark (denseMACFixedCaptureLanes k) (denseMACFixedAlignLanes k) (denseMACFixedNegLanes k)
+      (((residentDenseNumber k).symm (macOldLift k a)).castAdd 16) := by
+  refine macFixedAheadCore _ ?_ ?_
+  · intro v E
+    rcases a with ⟨lane,b⟩|c <;> try cases E
+    rcases lane with i|i <;> try cases E
+    have V := congrArg Fin.val (Sum.inl.inj (congrArg Prod.fst (Sum.inl.inj E)))
+    change i.val=7 at V
+    apply H
+    exact .inl (Fin.ext V)
+  · intro v E
+    rcases a with ⟨lane,b⟩|c <;> try cases E
+    rcases lane with i|i <;> try cases E
+    have V := congrArg Fin.val (Sum.inl.inj (congrArg Prod.fst (Sum.inl.inj E)))
+    change i.val=18 at V
+    have I := i.isLt
+    omega
+
+private theorem macFixedTargetPark (k : Nat) :
+    ∀ v, (denseMACFixedResidualFold k).words.select
+      ((denseMACFixedResidualUnframe k).address (seedPort 0 v))=none :=
+  (denseMACFixedResidualLinks k).2.2.2.2.1
+
+def denseMACFixedCapturedCancellation {k : Nat} (hk : 0<k) (Hk : 1<k) (enter : ResidentControl k hk) :=
+  denseMACCapturedMonicCancellation hk Hk (denseMACFixedCaptureLanes k) (denseMACFixedAlignLanes k)
+    (denseMACFixedNegLanes k) (denseMACFixedResidualCore k) (denseMACFixedResidualUnframe k)
+    (denseMACFixedResidualFold k) (macFixedTargetPark k) enter
+
+open Polynomial in
+/-- The actual cancellation step on a single fixed board. Only data
+placement, not inter-stage address equations, is assumed. -/
+theorem mountedDenseMACFixedCapturedCancellation {k p : Nat} [Fact p.Prime]
+    (hk : 0<k) (Hk : 1<k) (bank : Fin (residentDenseTapeCount k+16) → Tape Bool)
+    (pre : List (ZMod p)) (a : ZMod p) (gs : List (ZMod p)) (ha : a≠0)
+    (CanG : PublicFactorInputCodec.CanonicalDense gs) (Gm : (PublicFactorOutputCodec.ofDense gs).Monic)
+    (Pos : 0<(PublicFactorOutputCodec.ofDense (pre++[a])).natDegree)
+    (degree : (PublicFactorOutputCodec.ofDense gs).natDegree ≤
+      (PublicFactorOutputCodec.ofDense (pre++[a])).natDegree)
+    (AtX : ∀ lane, bank ((denseMACFixedCaptureLanes k).address (macComparePort false lane)) =
+      macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients (pre++[a])⟩ lane)
+    (Blank : ∀ lane, bank ((denseMACFixedCaptureLanes k).address (macComparePort true lane)) = seedPlace ⟨[],[]⟩ lane)
+    (AtY : ∀ lane, bank ((denseMACFixedAlignLanes k).address (macComparePort true lane)) =
+      macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients gs⟩ lane)
+    (AtMod : ∀ lane, bank ((denseMACFixedNegLanes k).address (macComparePort false lane)) =
+      seedPlace ⟨[],canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p⟩ lane)
+    (Rulers :
+      ∀ i : Fin 4, i≠0 → ∀ v,
+        let q := (denseMACFixedResidualCore k).address ((denseMACWidthThreePorts k).address (macWidthFanPort 3 i v))
+        bank q=seedPlace ⟨[],[]⟩ v)
+    (PackInputs :
+      let w := PublicNonmonicPowerIngress.mountedWidth p
+      let xs := gs.map fun b => canonicalBits w b.val
+      ∀ i : Fin 6, i≠1 → i≠3 → i≠4 → ∀ v,
+        let q := (denseMACFixedResidualCore k).address (denseLivePairAddr k i v)
+        bank q=seedPlace ⟨[],denseLivePairWord xs [] [] [] i⟩ v)
+    (Untouched :
+      let active := macLiveCancellationEntry hk gs (-a)
+      ∀ c, ¬macWidthOwned k c →
+        let q := (denseMACFixedResidualCore k).address ((residentDenseNumber k).symm (macOldLift k c))
+        bank q=active.2 ((residentPackedNumber k).symm c))
+    (Other : ∀ (i : Fin 6), i≠0 → ∀ v, bank ((denseMACFixedResidualFold k).words.address (macPort i v))=
+      seedPlace (if i=2 then ⟨[],canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p⟩ else ⟨[],[]⟩) v)
+    (BlankCount : ∀ v, bank ((denseMACFixedResidualFold k).count v)=seedPlace ⟨[],[]⟩ v) :
+    let w := PublicNonmonicPowerIngress.mountedWidth p
+    let x := pre++[a]
+    let F := PublicFactorOutputCodec.ofDense x
+    let G := PublicFactorOutputCodec.ofDense gs
+    let m := gs.length
+    let total := x.length
+    let active := macLiveCancellationEntry hk gs (-a)
+    let M := denseMACFixedCapturedCancellation hk Hk active.1
+    ∃ (j : Nat) (out : FixedBitMultitape.Config
+        (((DenseMACLeadPhase ⊕ MACAlignMode) ⊕ DenseMACNegPhase) ⊕
+          ((DenseMACUnframePhase ⊕ DenseInvokePhase Unit) ⊕
+            (ResidentControl k hk ⊕ ((((DenseMACUnframePhase ⊕ DenseMACFoldPhase) ⊕ FramingPhase) ⊕
+              DenseMACWritePhase) ⊕ PublicHigherDerivativeTrim.Phase)))) (residentDenseTapeCount k+16)) (kept : List (ZMod p)),
+      j≤macCapturedCancellationClock k w
+        (PublicFactorInputCodec.paddedCoefficients pre).length
+        (PublicFactorInputCodec.paddedCoefficients x).length
+        (PublicFactorInputCodec.paddedCoefficients gs).length m total ∧
+      j≤(residentDenseSourceCoefficientAt k+80)*(toomPointCount k)^(Nat.clog k (2*((2*w)*total)+1)) ∧
+      M.runToHalt j (.inl (.inl (.inl .seek)),bank)=some (j,out) ∧
+      ((kept=[] ∧ out.1=.inr (.inr (.inr (.inr .tail)))) ∨
+        (PublicFactorInputCodec.CanonicalDense kept ∧ out.1=.inr (.inr (.inr (.inr .done))))) ∧
+      PublicFactorOutputCodec.ofDense kept=F-X^(F.natDegree-G.natDegree)*(G*C F.leadingCoeff) ∧
+      (PublicFactorOutputCodec.ofDense kept).natDegree<F.natDegree ∧
+      normalize (EuclideanDomain.gcd (PublicFactorOutputCodec.ofDense kept) G)=normalize (EuclideanDomain.gcd F G) ∧
+      ∀ v, out.2 ((denseMACFixedResidualUnframe k).address (seedPort 0 v))=
+        macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients kept⟩ v := by
+  obtain ⟨SameX,SameLead,SameScalar,SameMod⟩ := denseMACFixedCaptureLinks k
+  obtain ⟨ParkY,ParkLead,ParkPoly,ParkModC,ParkModA⟩ := denseMACFixedCaptureParking k
+  obtain ⟨SameTarget,Raw,Count,Product,ParkSource,CoreSource,CoreCount,CoreWords,ParkWords⟩ :=
+    denseMACFixedResidualLinks k
+  apply mountedDenseMACCapturedMonicCancellation hk Hk (denseMACFixedCaptureLanes k)
+    (denseMACFixedAlignLanes k) (denseMACFixedNegLanes k) (denseMACFixedResidualCore k)
+    (denseMACFixedResidualUnframe k) (denseMACFixedResidualFold k) bank pre a gs ha CanG Gm Pos degree
+    AtX Blank AtY SameX ParkY ParkLead SameLead ParkPoly AtMod ParkModC ParkModA
+    SameTarget (fun v => (SameScalar v).symm) (fun v => (SameMod v).symm)
+    ?_ ?_ ?_ Raw Count Product Other ?_ ?_ BlankCount CoreSource CoreCount CoreWords ParkWords ParkSource
+  · intro i h v
+    refine ⟨?_,Rulers i h v⟩
+    rw [denseMACWidthThreePorts_exact]
+    change macAheadPark _ _ _ (((residentDenseNumber k).symm (.inl (.inl (macWidthThreeLane i),v))).castAdd 16)
+    apply macFixedAheadCore
+    all_goals
+      intro b E
+      have V := congrArg Prod.fst (Sum.inl.inj E)
+      have V' := Sum.inl.inj V
+      fin_cases i <;> contradiction
+  · intro w xs i h j s v
+    refine ⟨?_,PackInputs i h j s v⟩
+    change macAheadPark _ _ _ ((denseLivePairAddr k i v).castAdd 16)
+    apply macFixedAheadCore
+    all_goals
+      intro b E
+      have V := congrArg Prod.fst (Sum.inl.inj E)
+      have V' := Sum.inl.inj V
+      fin_cases i <;> contradiction
+  · intro active c h
+    exact ⟨macFixedAheadProjected c h,Untouched c h⟩
+  · intro i h v
+    change macAheadPark _ _ _
+      ((macCaptureLanes k macNumber macFixedFoldRole (by decide)).address (macNumber.symm (i,v)))
+    rw [macCaptureLanes_address]
+    fin_cases i <;> first | contradiction | exact macFixedAheadOutside _ v (by decide) (by decide)
+  · intro v
+    exact macFixedAheadOutside 7 v (by decide) (by decide)
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter
