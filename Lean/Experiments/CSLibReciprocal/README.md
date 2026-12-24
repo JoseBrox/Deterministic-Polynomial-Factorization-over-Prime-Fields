@@ -766,6 +766,15 @@ output-width ruler can be issued in the same two passes, without a
 second modulus scan. This does not execute the product.
 
 
+The live packing gate now uses the same fixed-width fanout proof.
+With three destinations, it places the two packer rulers and the
+arithmetic output-width ruler in their real resident pairs (lanes
+19, 20, and 9). The packer leaves that new output ruler and the
+original modulus at lane 7 intact when computation is entered.
+The old two-ruler entry is still the specialization of the shared
+proof. This does not execute the product or cancel a polynomial.
+
+
 ## Independent check
 
 Use an isolated checkout of

@@ -399,3 +399,7 @@ import CSLibDenseMACPrefix
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macWidthFanPort
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseMACWidthFanout
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseMACWidthFanout
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseMACWidthInvokeFanout
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseMACWidthInvokeFanout
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseMACWidthInvokeThree
