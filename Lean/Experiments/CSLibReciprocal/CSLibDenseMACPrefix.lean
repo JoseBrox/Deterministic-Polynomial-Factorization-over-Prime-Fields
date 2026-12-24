@@ -9734,4 +9734,135 @@ theorem mountedDenseMACLiteralEscapedResult {k p : Nat} [Fact p.Prime]
     Shape.imp And.left And.left,Value,Drop,Gcd,Target⟩
   exact J.trans (by omega)
 
+
+private def macBootIndex (m : Nat) : Fin (m*2) ≃ Fin m × Bool :=
+  (finProdFinEquiv (m:=m) (n:=2)).symm.trans (Equiv.prodCongr (Equiv.refl _) finTwoEquiv)
+
+private def macBootPort {m N : Nat} (ports : ResidentTapeLanes (m*2) N) (i : Fin m) (b : Bool) :=
+  ports.address ((macBootIndex m).symm (i,b))
+
+private def macBootBoard {m N : Nat} (ports : ResidentTapeLanes (m*2) N)
+    (payload : Fin m → List Bool) (mounted : Nat) (q : Fin N) : Tape Bool :=
+  match ports.select q with
+    | none => Tape.mk₁ []
+    | some j =>
+      let (i,b) := macBootIndex m j
+      if i.val < mounted then prepackedWordTape [] (payload i) b else Tape.mk₁ []
+
+private def macBootFields {m : Nat} (payload : Fin m → List Bool) :
+    (r : Nat) → r≤m → List (Fin m × List Bool)
+  | 0,_ => []
+  | r+1,h =>
+      let i : Fin m := ⟨m-(r+1),by omega⟩
+      (i,payload i)::macBootFields payload r (by omega)
+
+private theorem macBootPortInjective {m N : Nat} (ports : ResidentTapeLanes (m*2) N)
+    {i j : Fin m} {a b : Bool} (E : macBootPort ports i a=macBootPort ports j b) :
+    (i,a)=(j,b) := by
+  have K := congrArg ports.select E
+  change ports.select (ports.address ((macBootIndex m).symm (i,a)))=
+    ports.select (ports.address ((macBootIndex m).symm (j,b))) at K
+  rw [ports.selected,ports.selected] at K
+  exact (macBootIndex m).symm.injective (Option.some.inj K)
+
+private theorem macBootBlank {m N : Nat} (ports : ResidentTapeLanes (m*2) N)
+    (payload : Fin m → List Bool) (i : Fin m) (b : Bool) :
+    macBootBoard ports payload i.val (macBootPort ports i b)=prepackedWordTape [] [] b := by
+  simp only [macBootBoard,macBootPort,ports.selected,Equiv.apply_symm_apply,lt_self_iff_false,ite_false]
+  cases b <;> rfl
+
+private theorem macBootInstall {m N : Nat} (ports : ResidentTapeLanes (m*2) N)
+    (payload : Fin m → List Bool) (i : Fin m) :
+    prepackedInstall (macBootPort ports i) (prepackedWordTape [] (payload i))
+      (macBootBoard ports payload i.val)=macBootBoard ports payload (i.val+1) := by
+  funext q
+  by_cases L : q=macBootPort ports i false
+  · subst q
+    simp only [prepackedInstall,ite_true,macBootBoard,macBootPort,ports.selected,Equiv.apply_symm_apply]
+    rw [ite_eq_left (show i.val < i.val+1 by omega)]
+  by_cases R : q=macBootPort ports i true
+  · subst q
+    rw [prepackedInstall,ite_eq_right L,ite_eq_left rfl]
+    simp only [macBootBoard,macBootPort,ports.selected,Equiv.apply_symm_apply]
+    rw [ite_eq_left (show i.val < i.val+1 by omega)]
+  simp only [prepackedInstall,ite_eq_right L,ite_eq_right R,macBootBoard]
+  cases E : ports.select q with
+  | none => rfl
+  | some t =>
+    have H := ports.exactSelect _ _ E
+    have I : (macBootIndex m t).1≠i := by
+      intro G
+      have S : ports.address t=macBootPort ports i (macBootIndex m t).2 := by
+        unfold macBootPort
+        rw [←G]
+        exact congrArg ports.address ((macBootIndex m).symm_apply_apply t).symm
+      cases B : (macBootIndex m t).2
+      · exact L (H.symm.trans (B ▸ S))
+      · exact R (H.symm.trans (B ▸ S))
+    have F : ¬(macBootIndex m t).1.val=i.val := fun H => I (Fin.ext H)
+    have Eq : ((macBootIndex m t).1.val < i.val+1) = ((macBootIndex m t).1.val < i.val) := propext (by omega)
+    dsimp only
+    simp only [Eq]
+
+private def macBootTag {m : Nat} {Q : Type} (enter : Q) (t : Nat) : PrepackedControl m Q :=
+  if H : t < m then .inl (⟨t,H⟩,.tag) else .inr enter
+
+private theorem macBootRoute {m N : Nat} {Q : Type} (ports : ResidentTapeLanes (m*2) N)
+    (enter : Q) (payload : Fin m → List Bool) (r : Nat) (H : r≤m) :
+    PrepackedLoadRoute (macBootPort ports) enter (macBootFields payload r H)
+      (macBootTag enter (m-r)) (macBootBoard ports payload (m-r)) (macBootBoard ports payload m) := by
+  induction r with
+  | zero =>
+    simp only [Nat.sub_zero,macBootFields,macBootTag,dite_eq_right (not_lt_of_ge (le_refl m))]
+    exact .done _
+  | succ r IH =>
+    let i : Fin m := ⟨m-(r+1),by omega⟩
+    have B : macBootTag enter (m-(r+1))=.inl (i,.tag) := by
+      unfold macBootTag
+      rw [dite_eq_left i.isLt]
+    have K : i.val+1=m-r := by dsimp [i]; omega
+    have Next : prepackedNext enter i=macBootTag enter (m-r) := by
+      unfold prepackedNext macBootTag
+      simp only [K]
+    rw [B]
+    refine .more i (payload i) _ _ _ (fun a b E => congrArg Prod.snd
+      (macBootPortInjective ports E)) (macBootBlank ports payload i) ?_
+    rw [macBootInstall,K,Next]
+    exact IH (by omega)
+
+/-- The existing finite loader admits a fixed, ordered set of escaped fields
+from the actual input tape. Any remaining suffix stays at the same head.
+No payload, decoded image or route is supplied at run time except the wire. -/
+theorem mountedDenseMACArityBootThen {m N : Nat} {Q : Type} (pos : 0<m)
+    (ports : ResidentTapeLanes (m*2) N) (M : FixedBitMultitape Q N) (enter : Q)
+    (payload : Fin m → List Bool) (past rest : List Bool) :
+    let fields := macBootFields payload m (le_refl m)
+    (prepackedMultitape M enter (macBootPort ports)).run (prepackedTicks fields)
+      (.inl (⟨0,pos⟩,.tag),Fin.cases (Tape.mk₂ past (prepackedStream fields++rest))
+        (fun _ => Tape.mk₁ []))=
+    prepackedLift (Tape.mk₂ ((prepackedStream fields).reverse++past) rest) (enter,macBootBoard ports payload m) := by
+  intro fields
+  have E := macBootRoute ports enter payload m (le_refl m)
+  have Z : macBootBoard ports payload 0=(fun _ => Tape.mk₁ []) := by
+    funext j
+    unfold macBootBoard
+    cases C : ports.select j <;> simp only [Nat.not_lt_zero,ite_false]
+  rw [Nat.sub_self,macBootTag,dite_eq_left pos,Z] at E
+  exact prepackedMultitape_load M enter (macBootPort ports) E past rest
+
+
+/-- The existing finite loader admits a fixed, ordered set of escaped fields
+from the actual input tape. No payload, decoded image or route is supplied
+at run time except the wire itself. -/
+theorem mountedDenseMACArityBoot {m N : Nat} {Q : Type} (pos : 0<m)
+    (ports : ResidentTapeLanes (m*2) N) (M : FixedBitMultitape Q N) (enter : Q)
+    (payload : Fin m → List Bool) :
+    let fields := macBootFields payload m (le_refl m)
+    (prepackedMultitape M enter (macBootPort ports)).run (prepackedTicks fields)
+      (prepackedInitial (⟨0,pos⟩ : Fin m) (prepackedStream fields))=
+    prepackedLift (Tape.mk₂ (prepackedStream fields).reverse []) (enter,macBootBoard ports payload m) := by
+  intro fields
+  simpa only [List.append_nil,prepackedInitial,Tape.mk₁] using
+    mountedDenseMACArityBootThen pos ports M enter payload [] []
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter

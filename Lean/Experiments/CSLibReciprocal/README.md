@@ -945,6 +945,12 @@ The same run certifies degree decrease, normalized GCD preservation and
 output on the original target tracks. The source clock includes output.
 The other arithmetic inputs remain mounted; no two-tape bound is claimed.
 
+The existing paid sequential loader now has a single proof for any
+fixed ordered field layout. It starts with blank work tapes, installs
+each word exactly once, and can leave an unread suffix at the same
+source head. No preinstalled bank or mathematical field selector is
+used by the runtime. Arithmetic-specific placement is separate.
+
 ## Independent check
 
 Use an isolated checkout of
