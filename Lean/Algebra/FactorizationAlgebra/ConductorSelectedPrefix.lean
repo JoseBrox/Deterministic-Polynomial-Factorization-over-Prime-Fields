@@ -297,8 +297,6 @@ theorem controller_prefix_parsed {a : Nat} [Fact a.Prime] (ha : 3<a)
     (hb : out.solution.fixed.length=banks.length) (work : Work) (w : List Bool)
     (fit : (selectedClock W (protectedData a calBound (actualWords out.beta out.basis) d)
       out.cal out.separator).Fits)
-    (priorFit : ∀ q, 2≤q → q<out.separator.prime →
-      (clockAt W (nextData (protectedData a calBound (actualWords out.beta out.basis) d) out.cal) q).Fits)
     (early : ∀ q, 2≤q → q<out.separator.prime →
       (clockAt W (nextData (protectedData a calBound (actualWords out.beta out.basis) d) out.cal) q).bits.2.2=false) :
     let dp := protectedData a calBound (actualWords out.beta out.basis) d
@@ -317,7 +315,9 @@ theorem controller_prefix_parsed {a : Nat} [Fact a.Prime] (ha : 3<a)
   have bound (q : Nat) (hq : q ∈ qs) : 2≤q ∧ q<out.separator.prime := by
     have E := List.mem_range'_1.mp hq
     omega
-  obtain ⟨v,P⟩ := run_prefix W d' qs (fun q hq => priorFit q (bound q hq).1 (bound q hq).2)
+  have fitEarlier (q : Nat) (hq : q < out.separator.prime) : (clockAt W d' q).Fits :=
+    ⟨lt_trans hq fit.qFit, fit.rFit, fit.pFit, fit.dFit, fit.sqFit, fit.avoidFit, fit.rBig⟩
+  obtain ⟨v,P⟩ := run_prefix W d' qs (fun q hq => fitEarlier q (bound q hq).2)
     (fun q hq => early q (bound q hq).1 (bound q hq).2) (initial W w) rfl
   have fit' : (selectedClock (carry W v) dp out.cal out.separator).Fits :=
     ⟨fit.qFit,fit.rFit,fit.pFit,fit.dFit,fit.sqFit,fit.avoidFit,fit.rBig⟩
