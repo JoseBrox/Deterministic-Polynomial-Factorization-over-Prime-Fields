@@ -158,14 +158,14 @@ set_option maxHeartbeats 1300000 in
 /-- The actual two-window receiver and the native guarded continuation
 agree on the ready solver reply and its captures. The guarded branch
 may instead stop with a proper factor of the original polynomial.
-The shared cardinal word and the actual scheduled cap are used. -/
+The shared cardinal word is retained; the original positive degree
+and odd cover prime verify that the measured cap admits this window. -/
 theorem continued_native_plateau
     (he : PrimaryCoefficientHandoff.depth p Q 3 = PrimaryCoefficientHandoff.depth p Q 2)
     (hf : φ f = A.original.source) (hw : 1 < s)
     (hprod : A.original.source.map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j)))
     (bank : Banks K₂ n s m) (r : Option (Reached A (nextChart A f tp start nextPort)))
     (hRun : run A f tp start hE fallback nextPort = some (.inr (bank,r)))
-    (hCap : 3 ≤ PrimaryReachedDrive.windowCap T (nextChart A f tp start nextPort).cover)
     (reader : PrimeFieldScalarReader (K := J) p) :
     let c := nextChart A f tp start nextPort
     let a := IssuedPowerPreflight.drive T reader c (cardWord p n) bank 3
@@ -177,6 +177,24 @@ theorem continued_native_plateau
         IssuedPowerPreflight.AnchoredObserved A f tp hprod start nextPort 3
           (PrimaryReachedDrive.windowCap T c.cover) out) := by
   let c := nextChart A f tp start nextPort
+  have hCap : 3 ≤ PrimaryReachedDrive.windowCap T c.cover := by
+    have hDegree : (φ c.cover).natDegree = Q*d := by
+      change (φ (nativeWord A 3 f)).natDegree = Q*d
+      rw [nativeWord_exact A 3 f hf,PrimaryWindowChart.degree A 3]
+    have hClock : PrimaryReachedDrive.windowCap T c.cover = n*(Q*d).factorization Q+1 :=
+      (PrimaryReachedDrive.windowCap_exact T c.cover).trans
+        (congrArg (fun x : ℕ => n*x.factorization Q+1) hDegree)
+    have hq : Nat.Prime Q := Fact.out
+    have hValue : 1 ≤ (Q*d).factorization Q :=
+      (hq.pow_dvd_iff_le_factorization (Nat.mul_ne_zero hq.ne_zero A.original.degree_pos.ne')).mp
+        (by simpa only [pow_one] using dvd_mul_right Q d)
+    have hSize : 2 ≤ n := by
+      obtain ⟨k,hk⟩ := A.original.odd
+      have := hq.one_lt
+      omega
+    have hMul := Nat.mul_le_mul_left n hValue
+    rw [Nat.mul_one] at hMul
+    exact hClock.symm ▸ (show 3 ≤ n*(Q*d).factorization Q+1 by omega)
   have h := (continued_exact A f tp start hE fallback nextPort hf hw hprod bank r).mp hRun
   have hr : r = PrimaryReachedDrive.driveAt T c bank 3
       (PrimaryReachedDrive.windowCap T c.cover) := by
