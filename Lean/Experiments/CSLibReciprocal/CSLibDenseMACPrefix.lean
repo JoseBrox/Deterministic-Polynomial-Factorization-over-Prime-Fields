@@ -8027,6 +8027,35 @@ private theorem macWidthThreePortsPark (k : Nat) (i : Fin 6) (A : i≠1) (B : i�
     generalize ((macWidthFanNumber 3) j).1 = s at Q
     fin_cases i <;> fin_cases s <;> contradiction
 
+
+private theorem macPaidThen_finish {Q R : Type} {N : Nat}
+    (A : FixedBitMultitape Q N) (B : FixedBitMultitape R N) (admit : Q → Bool) (start : R)
+    (initial : FixedBitMultitape.Config Q N) (dst : Fin N → Tape Bool)
+    (u : FixedBitMultitape.Config R N) (j l : ℕ)
+    (Enter : (macPaidThen A B admit start).run j (.inl initial.1,initial.2)=(.inr start,dst))
+    (Done : B.runToHalt l (start,dst)=some (l,u)) :
+    ∃ t≤j+l, (macPaidThen A B admit start).runToHalt t (.inl initial.1,initial.2)
+      =some (t,(.inr u.1,u.2)) := by
+  let M := macPaidThen A B admit start
+  obtain ⟨RunB,StopB,_⟩ := B.runToHalt_spec _ _ _ _ Done
+  let final := (Sum.inr (α := Q) u.1,u.2)
+  have Both : M.run (j+l) (.inl initial.1,initial.2)=final := by
+    rw [FixedBitMultitape.run_add,Enter]
+    exact (macPaidThen_last A B admit start l (start,dst)).trans (by rw [RunB])
+  have StopM : M.step final=none := by
+    have H : B.transition u.1 (fun i => (u.2 i).head)=none := by
+      cases C : B.transition u.1 (fun i => (u.2 i).head) with
+      | none => rfl
+      | some z => simp only [FixedBitMultitape.step,C,Option.map_some,reduceCtorEq] at StopB
+    change (Option.map _ ((B.transition u.1 (fun i => (u.2 i).head)).map fun z => ((Sum.inr z.1),z.2)))=none
+    rw [H]
+    rfl
+  obtain ⟨t,K,U⟩ := M.runToHalt_of_run (.inl initial.1,initial.2) (j+l) (Both.symm ▸ StopM)
+  have Exact := (mac_origin CSLibReciprocalSeedTransfer
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedFirstHaltFuel) M (.inl initial.1,initial.2) _ _ t U
+  rw [Both] at Exact
+  exact ⟨t,K,Exact⟩
+
 open Polynomial in
 /-- Measured same-board monic cancellation from mounted raw coefficients.
 The fixed width board derives the address equations and packer noninterference. -/
@@ -8151,26 +8180,9 @@ theorem mountedDenseMACPackMonicCancellation {k p N : Nat} [Fact p.Prime]
     (fun z => (Keep _ (CoreSource z)).trans (Source z)) Raw Count Product
     (fun i h z => (Keep _ (CoreWords i h z)).trans (Other i h z))
     (fun z => (Keep _ (CoreCount z)).trans (BlankCount z)) CoreSource CoreCount CoreWords ParkWords ParkSource
-  obtain ⟨RunB,StopB,_⟩ := B.runToHalt_spec _ _ _ _ Done
-  let final := (Sum.inr (α := DenseMACUnframePhase ⊕ DenseInvokePhase Unit) u.1,u.2)
-  have Both : M.run (j'+l) (.inl (.inl .copy),bank)=final := by
-    rw [FixedBitMultitape.run_add]
-    change M.run j' (.inl (.inl .copy),bank)=(.inr (.inl active.1),v.2) at Enter
-    rw [Enter]
-    exact (macPaidThen_last A B macPackAdmit (.inl active.1) l (.inl active.1,v.2)).trans (by rw [RunB])
-  have StopM : M.step final=none := by
-    have H : B.transition u.1 (fun i => (u.2 i).head)=none := by
-      cases C : B.transition u.1 (fun i => (u.2 i).head) with
-      | none => rfl
-      | some z => simp only [FixedBitMultitape.step,C,Option.map_some,reduceCtorEq] at StopB
-    change (Option.map _ ((B.transition u.1 (fun i => (u.2 i).head)).map fun z => ((Sum.inr z.1),z.2)))=none
-    rw [H]
-    rfl
-  obtain ⟨t,K,U⟩ := M.runToHalt_of_run (.inl (.inl .copy),bank) (j'+l) (Both.symm ▸ StopM)
-  have Exact := (mac_origin CSLibReciprocalSeedTransfer
-    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedFirstHaltFuel) M (.inl (.inl .copy),bank) _ _ t U
-  rw [Both] at Exact
-  refine ⟨t,final,kept,?_,Exact,?_,Value,Drop,Gcd,Read⟩
+  obtain ⟨t,K,Exact⟩ := macPaidThen_finish A B macPackAdmit (.inl active.1)
+    (.inl .copy,bank) v.2 u j' l Enter Done
+  refine ⟨t,(.inr u.1,u.2),kept,?_,Exact,?_,Value,Drop,Gcd,Read⟩
   · have K' : j'≤2*(w+1)+1+(residentDensePackingBudget w w gs.length 1+1)+1 :=
       J'.trans (Nat.add_le_add_right (by
         simpa only [E,xs,List.length_map,ys,List.length_cons,List.length_nil,Nat.zero_add] using J) 1)
@@ -8178,5 +8190,182 @@ theorem mountedDenseMACPackMonicCancellation {k p N : Nat} [Fact p.Prime]
   · rcases Shape with ⟨X,Y⟩ | ⟨X,Y⟩
     · exact .inl ⟨X,congrArg Sum.inr Y⟩
     · exact .inr ⟨X,congrArg Sum.inr Y⟩
+
+private def macNegReady : (DenseMACLeadPhase ⊕ MACAlignMode) ⊕ DenseMACNegPhase → Bool
+  | .inr .ready => true
+  | _ => false
+
+private def macAheadPark {N : Nat} (capture align neg : ResidentTapeLanes 4 N) (j : Fin N) : Prop :=
+  capture.select j=none ∧ align.select j=none ∧ neg.select j=none
+
+/-- A single paid route: capture and negate, align, then pack and cancel.
+The resident arithmetic and the alignment use the original ambient bank. -/
+def denseMACCapturedMonicCancellation {k N : Nat} (hk : 0<k) (Hk : 1<k)
+    (capture align neg : ResidentTapeLanes 4 N)
+    (ambient : ResidentTapeLanes (residentDenseTapeCount k) N)
+    (unframe : ResidentTapeLanes 6 N) (fold : DenseMACFoldPorts N)
+    (ParkSource : ∀ v, fold.words.select (unframe.address (seedPort 0 v))=none)
+    (enter : ResidentControl k hk) :=
+  macPaidThen (denseMACLeadAlignNeg capture align neg)
+    (denseMACPackMonicCancellation hk Hk ambient (denseMACWidthThreePorts k) unframe fold ParkSource enter)
+    macNegReady (.inl (.inl .copy))
+
+open Polynomial in
+/-- The arithmetic consumes the actual captured negative leading coefficient
+and aligned suffix. The raw divisor and reciprocal seed remain caller data. -/
+theorem mountedDenseMACCapturedMonicCancellation {k p N : Nat} [Fact p.Prime]
+    (hk : 0<k) (Hk : 1<k) (capture align neg : ResidentTapeLanes 4 N)
+    (ambient : ResidentTapeLanes (residentDenseTapeCount k) N)
+    (unframe : ResidentTapeLanes 6 N) (fold : DenseMACFoldPorts N) (bank : Fin N → Tape Bool)
+    (pre : List (ZMod p)) (a : ZMod p) (gs : List (ZMod p)) (ha : a≠0)
+    (CanG : PublicFactorInputCodec.CanonicalDense gs) (Gm : (PublicFactorOutputCodec.ofDense gs).Monic)
+    (Pos : 0<(PublicFactorOutputCodec.ofDense (pre++[a])).natDegree)
+    (degree : (PublicFactorOutputCodec.ofDense gs).natDegree ≤
+      (PublicFactorOutputCodec.ofDense (pre++[a])).natDegree)
+    (AtX : ∀ lane, bank (capture.address (macComparePort false lane)) =
+      macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients (pre++[a])⟩ lane)
+    (Blank : ∀ lane, bank (capture.address (macComparePort true lane)) = seedPlace ⟨[],[]⟩ lane)
+    (AtY : ∀ lane, bank (align.address (macComparePort true lane)) =
+      macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients gs⟩ lane)
+    (SameX : ∀ lane, align.address (macComparePort false lane)=capture.address (macComparePort false lane))
+    (ParkY : ∀ lane, capture.select (align.address (macComparePort true lane))=none)
+    (ParkLead : ∀ lane, align.select (capture.address (macComparePort true lane))=none)
+    (SameLead : ∀ lane, neg.address (macComparePort true lane)=capture.address (macComparePort true lane))
+    (ParkPoly : ∀ side lane, neg.select (align.address (macComparePort side lane))=none)
+    (AtMod : ∀ lane, bank (neg.address (macComparePort false lane)) =
+      seedPlace ⟨[],canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p⟩ lane)
+    (ParkModC : ∀ lane, capture.select (neg.address (macComparePort false lane))=none)
+    (ParkModA : ∀ lane, align.select (neg.address (macComparePort false lane))=none)
+    (SameTarget : ∀ v, unframe.address (seedPort 0 v)=align.address (macComparePort false v))
+    (SameScalar : ∀ v, ambient.address (denseLivePairAddr k 4 v)=capture.address (macComparePort true v))
+    (SameMod : ∀ v, ambient.address ((denseMACWidthThreePorts k).address (macWidthFanPort 3 0 v))=
+      neg.address (macComparePort false v))
+    (Rulers :
+      ∀ i : Fin 4, i≠0 → ∀ v,
+        let q := ambient.address ((denseMACWidthThreePorts k).address (macWidthFanPort 3 i v))
+        macAheadPark capture align neg q ∧ bank q=seedPlace ⟨[],[]⟩ v)
+    (PackInputs :
+      let w := PublicNonmonicPowerIngress.mountedWidth p
+      let xs := gs.map fun b => canonicalBits w b.val
+      ∀ i : Fin 6, i≠1 → i≠3 → i≠4 → ∀ v,
+        let q := ambient.address (denseLivePairAddr k i v)
+        macAheadPark capture align neg q ∧ bank q=seedPlace ⟨[],denseLivePairWord xs [] [] [] i⟩ v)
+    (Untouched :
+      let active := macLiveCancellationEntry hk gs (-a)
+      ∀ c, ¬macWidthOwned k c →
+        let q := ambient.address ((residentDenseNumber k).symm (macOldLift k c))
+        macAheadPark capture align neg q ∧ bank q=active.2 ((residentPackedNumber k).symm c))
+    (Raw : ∀ v, unframe.address (seedPort 1 v)=fold.words.address (macPort 1 v))
+    (Count : ∀ v, unframe.address (seedPort 2 v)=fold.count v)
+    (Product : ∀ v, fold.words.address (macPort 0 v)=
+      ambient.address ((residentDenseNumber k).symm (.inl (.inl 14,v))))
+    (Other : ∀ (i : Fin 6), i≠0 → ∀ v, bank (fold.words.address (macPort i v))=
+      seedPlace (if i=2 then ⟨[],canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p⟩ else ⟨[],[]⟩) v)
+    (FoldPark : ∀ i : Fin 6, i≠0 → ∀ v,
+      macAheadPark capture align neg (fold.words.address (macPort i v)))
+    (CountPark : ∀ v, macAheadPark capture align neg (fold.count v))
+    (BlankCount : ∀ v, bank (fold.count v)=seedPlace ⟨[],[]⟩ v)
+    (CoreSource : ∀ v, ambient.select (unframe.address (seedPort 0 v))=none)
+    (CoreCount : ∀ v, ambient.select (fold.count v)=none)
+    (CoreWords : ∀ (i : Fin 6), i≠0 → ∀ v, ambient.select (fold.words.address (macPort i v))=none)
+    (ParkWords : ∀ (i : Fin 6), i≠1 → ∀ v, unframe.select (fold.words.address (macPort i v))=none)
+    (ParkSource : ∀ v, fold.words.select (unframe.address (seedPort 0 v))=none) :
+    let w := PublicNonmonicPowerIngress.mountedWidth p
+    let x := pre++[a]
+    let F := PublicFactorOutputCodec.ofDense x
+    let G := PublicFactorOutputCodec.ofDense gs
+    let m := gs.length
+    let total := x.length
+    let active := macLiveCancellationEntry hk gs (-a)
+    let M := denseMACCapturedMonicCancellation hk Hk capture align neg ambient unframe fold ParkSource active.1
+    ∃ (j : Nat) (out : FixedBitMultitape.Config
+        (((DenseMACLeadPhase ⊕ MACAlignMode) ⊕ DenseMACNegPhase) ⊕
+          ((DenseMACUnframePhase ⊕ DenseInvokePhase Unit) ⊕
+            (ResidentControl k hk ⊕ ((((DenseMACUnframePhase ⊕ DenseMACFoldPhase) ⊕ FramingPhase) ⊕
+              DenseMACWritePhase) ⊕ PublicHigherDerivativeTrim.Phase)))) N) (kept : List (ZMod p)),
+      j ≤ macLeadCost (PublicFactorInputCodec.paddedCoefficients pre).length w+1+
+        PublicRemainderCancel.alignCost (PublicFactorInputCodec.paddedCoefficients x).length
+          (PublicFactorInputCodec.paddedCoefficients gs).length+
+        1+(w+1+(w+1))+1+
+        (2*(w+1)+1+(residentDensePackingBudget w w m 1+1)+1+
+          (residentOperandBudgetAt k ((2*w)*m) (2*w) (2*w) w (2*w) m w+1+
+            (2*(m*(w+1)+1)+1+(m*(4*w+7)+m*w+2)+1+((2*w+4)*m+1)+1+(2*((w+1)*m)+3)+1+
+              PublicRemainderDecision.tailCost w ((w+1)*total) total))) ∧
+      M.runToHalt j (.inl (.inl (.inl .seek)),bank)=some (j,out) ∧
+      ((kept=[] ∧ out.1=.inr (.inr (.inr (.inr .tail)))) ∨
+        (PublicFactorInputCodec.CanonicalDense kept ∧ out.1=.inr (.inr (.inr (.inr .done))))) ∧
+      PublicFactorOutputCodec.ofDense kept=F-X^(F.natDegree-G.natDegree)*(G*C F.leadingCoeff) ∧
+      (PublicFactorOutputCodec.ofDense kept).natDegree<F.natDegree ∧
+      normalize (EuclideanDomain.gcd (PublicFactorOutputCodec.ofDense kept) G)=normalize (EuclideanDomain.gcd F G) ∧
+      ∀ v, out.2 (unframe.address (seedPort 0 v))=
+        macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients kept⟩ v := by
+  let w := PublicNonmonicPowerIngress.mountedWidth p
+  let x := pre++[a]
+  let low := x.take (x.length-gs.length)
+  let high := x.drop (x.length-gs.length)
+  let F := PublicFactorOutputCodec.ofDense x
+  let active := macLiveCancellationEntry hk gs (-a)
+  let A := denseMACLeadAlignNeg capture align neg
+  let B := denseMACPackMonicCancellation hk Hk ambient (denseMACWidthThreePorts k) unframe fold ParkSource active.1
+  obtain ⟨i,z,I,Run,Stop,Ready,Poly,Scalar,Mod,High,Join,CanX,Lead,Park⟩ :=
+    mountedDenseMACLeadAlignNeg capture align neg bank pre a gs ha CanG degree
+      AtX Blank AtY SameX ParkY ParkLead SameLead ParkPoly AtMod ParkModC ParkModA
+  have E : low++high=x := Join
+  have L : gs.length=high.length := High.symm
+  have Leading : (PublicFactorOutputCodec.ofDense (low++high)).leadingCoeff=a := by rw [E]; exact Lead
+  have Keep (q) (h : macAheadPark capture align neg q) : z.2 q=bank q :=
+    Park q h.1 h.2.1 h.2.2
+  have Source : ∀ v, z.2 (unframe.address (seedPort 0 v))=macPackedTape
+      ⟨(PublicFactorInputCodec.paddedCoefficients low).reverse,PublicFactorInputCodec.paddedCoefficients high⟩ v := by
+    intro v
+    rw [SameTarget]
+    exact Poly false v
+  have On : ∀ v, z.2 (ambient.address ((denseMACWidthThreePorts k).address (macWidthFanPort 3 0 v)))=
+      seedPlace ⟨[],canonicalBits w p⟩ v := by
+    intro v
+    rw [SameMod,Mod]
+    exact AtMod v
+  have Rul i h v := (Keep _ (Rulers i h v).1).trans (Rulers i h v).2
+  have Xs : ∀ (i : Fin 6), i≠1 → i≠3 → ∀ v, z.2 (ambient.address (denseLivePairAddr k i v))=
+      seedPlace ⟨[],denseLivePairWord (gs.map fun b => canonicalBits w b.val)
+        [canonicalBits w (-(PublicFactorOutputCodec.ofDense (low++high)).leadingCoeff).val] [] [] i⟩ v := by
+    intro i hi hj v
+    rw [Leading]
+    by_cases h : i=4
+    · subst i
+      rw [SameScalar]
+      change _ = seedPlace ⟨[],canonicalBits w (-a).val ++ []⟩ v
+      rw [List.append_nil]
+      exact Scalar v
+    · have R := (Keep _ (PackInputs i hi hj h v).1).trans (PackInputs i hi hj h v).2
+      fin_cases i <;> first | contradiction | exact R
+  have Un : ∀ c, ¬macWidthOwned k c → z.2 (ambient.address ((residentDenseNumber k).symm (macOldLift k c))) =
+      (macLiveCancellationEntry hk gs (-(PublicFactorOutputCodec.ofDense (low++high)).leadingCoeff)).2
+        ((residentPackedNumber k).symm c) := by
+    intro c h
+    rw [Leading]
+    exact (Keep _ (Untouched c h).1).trans (Untouched c h).2
+  obtain ⟨l,u,kept,Cost,Done,Shape,Value,Drop,Gcd,Read⟩ := mountedDenseMACPackMonicCancellation
+    hk Hk ambient unframe fold z.2 low high gs L (E.symm ▸ CanX) CanG Gm (E.symm ▸ Pos)
+    On Rul Xs Un Source Raw Count Product
+    (fun t h v => (Keep _ (FoldPark t h v)).trans (Other t h v))
+    (fun v => (Keep _ (CountPark v)).trans (BlankCount v)) CoreSource CoreCount CoreWords ParkWords ParkSource
+  have Done' : B.runToHalt l (.inl (.inl .copy),z.2)=some (l,u) := by
+    rw [Leading] at Done
+    exact Done
+  have Ad : macNegReady z.1=true := by rw [Ready]; rfl
+  obtain ⟨i',I',Enter⟩ := macPaidThen_first A B macNegReady (.inl (.inl .copy))
+    (.inl (.inl .seek),bank) z i Run Stop Ad
+  obtain ⟨t,T,Exact⟩ := macPaidThen_finish A B macNegReady (.inl (.inl .copy))
+    (.inl (.inl .seek),bank) z.2 u i' l Enter Done'
+  have Size : low.length+high.length=x.length := by
+    rw [←List.length_append,E]
+  rw [Size,←L] at Cost
+  rw [E] at Value Drop Gcd
+  refine ⟨t,(.inr u.1,u.2),kept,T.trans (Nat.add_le_add (I'.trans (Nat.add_le_add_right I 1)) Cost),
+    Exact,?_,Value,Drop,Gcd,Read⟩
+  rcases Shape with ⟨h,J⟩|⟨h,J⟩
+  · exact .inl ⟨h,congrArg Sum.inr J⟩
+  · exact .inr ⟨h,congrArg Sum.inr J⟩
 
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter

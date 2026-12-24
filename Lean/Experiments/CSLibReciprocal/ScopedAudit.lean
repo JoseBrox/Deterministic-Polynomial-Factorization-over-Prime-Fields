@@ -437,3 +437,4 @@ import CSLibDenseMACPrefix
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseMACPackMonicCancellation
 
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseMACWidthThreePorts_exact
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseMACCapturedMonicCancellation

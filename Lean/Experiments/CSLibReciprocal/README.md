@@ -880,6 +880,12 @@ captured scalar is the leading coefficient of that same polynomial, and
 all tapes outside the three selected layouts remain unchanged. The proof
 does not rerun capture or reinterpret the target.
 
+The captured negative leading coefficient now enters the very same
+arithmetic lane used by the packer. One measured run captures, aligns,
+negates, packs, multiplies and cancels, with strict degree decrease and normalized
+GCD laws for the original target. The raw divisor and seed remain mounted
+inputs. The paid first-halt composition proof is shared between entries.
+
 ## Independent check
 
 Use an isolated checkout of
