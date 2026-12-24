@@ -76,6 +76,41 @@ theorem depth_at_terminal_iff {e n v : ℕ} (he : 0 < e) (hen : e ≤ n)
     rw [ite_eq_left B]
     exact iff_of_false (by omega) h
 
+/-- For the measured terminal window the exact field-growth split
+depends only on whether the residue characteristic has full order.
+The cover word computes the level; no authenticated divisor, field
+cast, or factorization of the cover polynomial is needed for this test. -/
+theorem depth_at_window_cap_iff {K₀ : Type} [Field K₀] [Finite K₀]
+    {p n ell s : ℕ} (T : Tower K₀ p n ell) (f : DenseMaskRow (Next T) s)
+    (hl : 3 ≤ ell+1) (hCap : ell+1 = windowCap T f)
+    (hpUnit : IsUnit ((p : ℕ) : ZMod (n+1))) :
+    PrimaryCoefficientHandoff.depth p (n+1) (ell+1) =
+      PrimaryCoefficientHandoff.depth p (n+1) ell ↔
+      orderOf ((p : ℕ) : ZMod (n+1)) < n := by
+  let _ : Fact (Nat.Prime (n+1)) := ⟨T.prime⟩
+  let e := orderOf ((p : ℕ) : ZMod (n+1))
+  let v := (denseCertificatePolynomial f).natDegree.factorization (n+1)
+  have hePos : 0 < e := by
+    obtain ⟨t,ht⟩ := hpUnit
+    change 0 < orderOf ((p : ℕ) : ZMod (n+1))
+    rw [← ht,orderOf_units]
+    exact orderOf_pos t
+  have hn : 0 < n := by have H := T.prime.one_lt; omega
+  have heLe : e ≤ n := Nat.le_of_dvd hn (by
+    simpa only [Nat.succ_sub_one] using ZMod.orderOf_dvd_card_sub_one hpUnit.ne_zero)
+  have hLevel : ell = n*v := by
+    rw [PrimaryReachedDrive.windowCap_exact,Nat.succ_sub_one] at hCap
+    exact Nat.add_right_cancel hCap
+  have hv : 0 < v := by
+    by_contra! h
+    have hvz : v = 0 := by omega
+    rw [hvz,Nat.mul_zero] at hLevel
+    omega
+  change LevelPairWindow.depth (ell+1) e ((n+1)-1) =
+    LevelPairWindow.depth ell e ((n+1)-1) ↔ e < n
+  rw [hLevel,Nat.succ_sub_one]
+  exact depth_at_terminal_iff hePos heLe hv
+
 section Live
 
 variable {K₀ : Type} [Field K₀] [Finite K₀] {p n ell : ℕ} (T : Tower K₀ p n ell)
@@ -134,7 +169,7 @@ actual old individual bank history and the very same issued owner
 dividends. The product witness uses the transported signed units,
 counting each original mark exactly once. No new norm, finite prime
 mapping or additional solve is used. The old aggregate is not an input. -/
-theorem live_at_cap_of_history (f : DenseMaskRow B s) (hf : denseCertificatePolynomial f = F)
+theorem live_at_cap_of_history (f : DenseMaskRow B s)
     (hl : 3 ≤ ell+1) (hCap : ell+1 = windowCap T f)
     (hpUnit : IsUnit ((p : ℕ) : ZMod Q)) (heSmall : orderOf ((p : ℕ) : ZMod Q) < n)
     (origin : K₀[X]) (hP : origin.map (algebraMap K₀ A) = P)
@@ -149,28 +184,7 @@ theorem live_at_cap_of_history (f : DenseMaskRow B s) (hf : denseCertificatePoly
     (U : Fin m → V) (tp : Fin m → B) (hprod : F = ∏ j, (X-C (tp j)))
     (I : ∀ i, Issued T D hs hq (old i).2 (U i) tp) :
     MountedOwnerLive.Live D (ell+1-2) (∑ i, U i) := by
-  let _ : Fact (Nat.Prime Q) := ⟨T.prime⟩
-  let e := orderOf ((p : ℕ) : ZMod Q)
-  let v := F.natDegree.factorization Q
-  have hePos : 0 < e := by
-    obtain ⟨t,ht⟩ := hpUnit
-    change 0 < orderOf ((p : ℕ) : ZMod Q)
-    rw [← ht,orderOf_units]
-    exact orderOf_pos t
-  have hLevel : ell = n*v := by
-    have H := hCap
-    rw [PrimaryReachedDrive.windowCap_exact,hf,Nat.succ_sub_one] at H
-    exact Nat.add_right_cancel H
-  have hv : 0 < v := by
-    by_contra! h
-    have hvz : v = 0 := by omega
-    rw [hvz,Nat.mul_zero] at hLevel
-    omega
-  have he : PrimaryCoefficientHandoff.depth p Q (ell+1) =
-      PrimaryCoefficientHandoff.depth p Q ell := by
-    change LevelPairWindow.depth (ell+1) e (Q-1) = LevelPairWindow.depth ell e (Q-1)
-    rw [hLevel,Nat.succ_sub_one]
-    exact (depth_at_terminal_iff hePos heSmall.le hv).mpr heSmall
+  have he := (depth_at_window_cap_iff T f hl hCap hpUnit).mpr heSmall
   exact (live_vector_of_issued_history T D₀ D hs₀ hs hq₀ hq
     he origin hP hF hz₀ hz₁ old W banks (ell+1-2) hist U tp hprod I).2
 

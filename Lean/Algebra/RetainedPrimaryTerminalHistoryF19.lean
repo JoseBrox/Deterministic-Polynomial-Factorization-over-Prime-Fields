@@ -79,7 +79,7 @@ theorem first_seal_supplies_cap_live
   have hOrder : orderOf (19 : ZMod 3) = 1 := by rw [h1,orderOf_one]
   have hUnit : IsUnit (19 : ZMod 3) := h1.symm ▸ isUnit_one
   exact live_at_cap_of_history tower oldChart nextChart oldSepar nextSepar
-    oldPrimitive.neZero'.out nextPrimitive.neZero'.out nextWord word_exact
+    oldPrimitive.neZero'.out nextPrimitive.neZero'.out nextWord
     (by decide) cap_exact.symm hUnit (by change orderOf (19 : ZMod 3) < 2; rw [hOrder]; decide) originalPolynomial hp
     rfl rfl rfl out divs (fun i => (hBanks i).2.1)
     (fun i => MountedIndividualLive.first_edge oldChart oldSepar (e.symm i) (divs i)
