@@ -985,6 +985,12 @@ control handoff, same source first halt, simulator clock and the exact
 recorded output bits. This is the simulator's ready observation, not
 yet a two-binary-tape first halt with ordinary output.
 
+The existing paid mirror, boot and physical drain now accept a fixed
+ordinary source with arbitrary virtual input and output tracks. The
+serial computation includes the actual admitted simulator run and the
+drain of its observed output. It proves the first halt with the exact
+escaped answer, before binary blocking and deblocking.
+
 ## Independent check
 
 Use an isolated checkout of

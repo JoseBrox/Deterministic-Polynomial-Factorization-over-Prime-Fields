@@ -10363,4 +10363,98 @@ theorem mountedDenseMACFullLiteralAdmitted {k : Nat} (hk : 0<k) (Hk : 1<k)
     exact E)
 
 end OrdinaryBootAdmission
+
+section OrdinarySerial
+
+open Turing.MultiTapeTM.HennieStearns
+
+set_option maxHeartbeats 1500000 in
+/-- Paid ordinary mirror, boot, simulation and serial drain for a fixed
+source program with arbitrary virtual input and output lanes. The sole
+arithmetic receipt is that actual source's first halt. -/
+theorem mountedDenseMACOrdinarySerial {m n : Nat} {Q : Type} (fields : List (List Bool))
+    (Count : fields.length=m+1) (i o : Fin n) (M : FixedBitMultitape Q n) (q₀ : Q)
+    (budget t : Nat) (out : FixedBitMultitape.Config Q n) (bits : List Bool)
+    (E : M.runToHalt budget (q₀,macOrdinaryBootBank i (bootWire fields))=some (t,out))
+    (Word : out.2 o=Tape.mk₁ (prepackedField bits)) :
+    let w := bootWire fields
+    let J := bootDepth w
+    let c₀ := ordinaryBootSource i w (some q₀)
+    let P := serialTwoTape m i o M q₀
+    let start := serialTwoTapeStart w
+    ∃ (b T U J' : Nat) (x : ℤ),
+      b≤54*w.length ∧ T≤(80*n+2)*(t+2)*(Nat.log 2 (t+2)+1) ∧
+      U≤zs J'+(prepackedField bits).length+5 ∧
+      U≤max (zs J) (T+1)+(prepackedField bits).length+5 ∧
+      let ready := (machine M q₀).hennieStearns.runFrom (recordedCfg c₀ J) T
+      let cost := (3*w.length+3+1)+(b+(1+T))+U+1
+      P.runFrom start cost =
+        (drainBoard .done (ready.workTapes 0) (drainTape false (prepackedField bits)) x 1).mapState
+          (fun _ => none) ∧
+      ∀ j<cost, (P.runFrom start j).state≠none := by
+  intro w J c₀ P start
+  let a := 3*w.length+3
+  let mirror := (bootMachine m i).runFrom (bootStart (m:=m) w) a
+  have Mirror : mirror =
+      bootBoard .ready (centreOnly (bootCentre i (w.getD 0 false)))
+        (bootMirrorTape w (w.length-1) true) 0 1 := mountedBootMirror i m fields Count
+  have mState : mirror.state=some .ready := by rw [Mirror]; rfl
+  have mInput : mirror.inputPos=0 := by rw [Mirror]; rfl
+  have mOutput : mirror.output=[] := by rw [Mirror]; rfl
+  obtain ⟨b,BC,Reached,W⟩ := mountedRepeatedBoot i m fields Count
+  change (bootLoopMachine i).runFrom (bootLoopStart mirror) b=bootFinal i w J at Reached
+  obtain ⟨T,J',Z,p,Bound,Admit,Rep0,Phase,Stream,View⟩ :=
+    mountedDenseMACOrdinaryAdmittedReady i q₀ w J W M budget t out E
+  let ready := (machine M q₀).hennieStearns.runFrom (recordedCfg c₀ J) T
+  have R : Rep (image none out.2 p) Z J' ready := Rep0
+  have readyState : ready.state=some (.apply none) := Phase
+  have readyIn : ready.inputPos=0 := Fin.ext R.pos
+  have readyOut : ready.output=[] := Stream
+  obtain ⟨U,x,Clock,_,DB,Drain⟩ := mountedDrain R o bits (fun j => by
+    rw [View o (j:ℤ),Word]
+    exact (mac_origin CSLibReciprocalTwoTape PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.nthWire) _ j)
+  have Ext := drainExtent_le _ _ _ _ Z J J' T rfl rfl
+    (congrArg (fun c => c.workTapes 0) R.eq) rfl
+  have DB' : U≤max (zs J) (T+1)+(prepackedField bits).length+5 := by omega
+  have M1 : P.runFrom start a = mirror.mapState (Option.map Sum.inl) :=
+    (mac_origin CSLibReciprocalTwoTape PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mirrorLift) i o M q₀ _ a (by change mirror.state≠none; simp [mState])
+  have M2 : P.runFrom start (a+1) =
+      ((bootLoopStart mirror).mapState (Option.map Sum.inl)).mapState (Option.map (mac_origin CSLibReciprocalTwoTape PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.middleTag)) := by
+    rw [MultiTapeTM.runFrom_add,MultiTapeTM.runFrom_one,M1]
+    exact (mac_origin CSLibReciprocalTwoTape PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.toMiddle) i o M q₀ mirror mState mInput mOutput
+  have B1 : (bootAdmissionMachine i M q₀).runFrom
+      ((bootLoopStart mirror).mapState (Option.map Sum.inl)) (b+(1+T)) =
+      ready.mapState (Option.map Sum.inr) := by
+    rw [MultiTapeTM.runFrom_add,(mac_origin CSLibReciprocalTwoTape PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.bootLift) i M q₀ _ b (by rw [Reached]; exact Option.some_ne_none _),
+      Reached]
+    exact Admit
+  let mid := (a+1)+(b+(1+T))
+  have M3 : P.runFrom start mid = (ready.mapState (Option.map Sum.inr)).mapState
+      (Option.map (mac_origin CSLibReciprocalTwoTape PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.middleTag)) := by
+    dsimp only [mid]
+    rw [MultiTapeTM.runFrom_add,M2,(mac_origin CSLibReciprocalTwoTape PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.middleLift) i o M q₀ _ _ (by rw [B1]; simp [readyState]),B1]
+  let u := U-1
+  have UP : U=1+u := by dsimp [u]; omega
+  let done := drainBoard .done (ready.workTapes 0) (drainTape false (prepackedField bits)) x 1
+  have DL : (drainMachine o).runFrom ((drainMachine o).step (drainStart ready)) u=done := by
+    rw [←MultiTapeTM.runFrom_one,←MultiTapeTM.runFrom_add,←UP]
+    exact Drain
+  have M4 : P.runFrom start (mid+U) = done.mapState (Option.map (mac_origin CSLibReciprocalTwoTape PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.finishTag)) := by
+    rw [MultiTapeTM.runFrom_add,M3,UP,MultiTapeTM.runFrom_add,MultiTapeTM.runFrom_one,
+      (mac_origin CSLibReciprocalTwoTape PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.toDrain) i o M q₀ ready readyState readyIn readyOut,
+      (mac_origin CSLibReciprocalTwoTape PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.drainLift) i o M q₀ _ _ (by rw [DL]; exact Option.some_ne_none _),DL]
+  refine ⟨b,T,U,J',x,BC,Bound,DB,DB',?_,?_⟩
+  · change P.runFrom start (mid+U+1) = done.mapState (fun _ => none)
+    rw [MultiTapeTM.runFrom_add,MultiTapeTM.runFrom_one,M4]
+    exact (mac_origin CSLibReciprocalTwoTape PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.drainStop) i o M q₀ _ _ _ _
+  · intro j Jt Hj
+    have le : j≤mid+U := by change j<mid+U+1 at Jt; omega
+    have K := P.runFrom_eq_of_halt start le Hj
+    rw [M4] at K
+    have F := congrArg Cfg.state K
+    rw [Hj] at F
+    cases F
+
+end OrdinarySerial
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter
