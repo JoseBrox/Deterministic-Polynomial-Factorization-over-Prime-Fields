@@ -998,6 +998,12 @@ paid raw boot, block simulation and deblock drain, and preserves degree
 decrease and normalized GCD. The raw divisor and reciprocal seed remain
 supplied fields. This is not a bound for full Euclidean division or factoring.
 
+The ten-field input, escaped result and measured source clock fit
+one fixed-arity recursion bucket for monic cancellation. This counts
+blocking, boot, simulation and deblocking through the exact binary
+tariff, adding one logarithmic factor; the coefficient is independent
+of both polynomials. The all-input factorization tariff is unchanged.
+
 ## Independent check
 
 Use an isolated checkout of

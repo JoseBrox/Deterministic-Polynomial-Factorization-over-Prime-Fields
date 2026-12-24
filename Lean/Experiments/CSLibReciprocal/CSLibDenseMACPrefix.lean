@@ -10587,4 +10587,198 @@ theorem mountedDenseMACFullLiteralBinary {k p width : Nat} [Fact p.Prime]
     0 (macLiteralOut k true) M q₀ t t out _ I On,Shape,Value,Drop,Gcd⟩
 
 end OrdinaryBinary
+
+section BinaryClock
+
+open Turing.MultiTapeTM.HennieStearns
+
+private theorem macFlatConstLength {α β : Type} (f : α → List β) (xs : List α) (w : Nat)
+    (H : ∀ a, (f a).length=w) : (xs.flatMap f).length=w*xs.length := by
+  induction xs with
+  | nil => simp
+  | cons a rs ih =>
+    simp only [List.flatMap_cons,List.length_append,H,ih,List.length_cons,Nat.mul_succ]
+    omega
+
+private theorem macArithWordSum {p : Nat} [Fact p.Prime] (gs : List (ZMod p)) :
+    let w := PublicNonmonicPowerIngress.mountedWidth p
+    (((denseMACLiteralArithFields gs).map fun f => f.2.length).sum)=
+      (w+1)*gs.length+6*w := by
+  intro w
+  have E : ((gs.map fun b => canonicalBits w b.val).flatten).length=w*gs.length := by
+    change (gs.flatMap fun b => canonicalBits w b.val).length=_
+    exact macFlatConstLength _ gs w (fun _ => canonicalBits_length _ _)
+  have Wire : (denseMACLiteralArithFields gs).map (fun f => f.2.length) =
+      [(w*gs.length),(2*w),w,2*w,gs.length,w] := by
+    change [((gs.map fun b => canonicalBits w b.val).flatten).length,
+      (canonicalBits (2*w) (2^(2*w)/p)).length,(canonicalBits w p).length,
+      (List.replicate (2*w) false).length,(List.replicate gs.length true).length,
+      (canonicalBits w p).length]=_
+    simp only [E,canonicalBits_length,List.length_replicate]
+  rw [Wire]
+  simp only [List.sum_cons,List.sum_nil,Nat.add_mul,one_mul]
+  omega
+
+private theorem macLiteralArithTicks {p : Nat} [Fact p.Prime] (gs : List (ZMod p)) :
+    let w := PublicNonmonicPowerIngress.mountedWidth p
+    prepackedTicks (denseMACLiteralArithFields gs)=3*((w+1)*gs.length+6*w)+24 := by
+  intro w
+  have E : ∀ {m} (xs : List (Fin m × List Bool)),
+      prepackedTicks xs=3*(xs.map fun f => f.2.length).sum+4*xs.length := by
+    intro m xs
+    induction xs with
+    | nil => rfl
+    | cons h t IH =>
+      change prepackedFieldTicks h.2+prepackedTicks t=_
+      rw [IH]
+      simp only [prepackedFieldTicks,List.map_cons,List.sum_cons,List.length_cons,Nat.mul_add]
+      omega
+  rw [E,macArithWordSum]
+  rfl
+
+private theorem macLiteralInputLength {p : Nat} [Fact p.Prime]
+    (pre : List (ZMod p)) (a : ZMod p) (gs : List (ZMod p)) :
+    let w := PublicNonmonicPowerIngress.mountedWidth p
+    (bootWire (denseMACFullLiteralFields pre a gs)).length=
+      4*((w+1)*(pre++[a]).length)+6*((w+1)*gs.length)+12*w+10 := by
+  intro w
+  rw [macFullFieldWire,List.length_append,(denseMACPackedInputFields_cost _ _).1]
+  have E : (prepackedStream (denseMACLiteralArithFields gs)).length=
+      2*((w+1)*gs.length+6*w)+6 := by
+    have V := (mac_origin CSLibReciprocalCost PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.wireStream)
+      (denseMACLiteralArithFields gs)
+    rw [←V,bootWireLength,List.map_map]
+    have K := macArithWordSum gs
+    change 2*((denseMACLiteralArithFields gs).map (fun f => f.2.length)).sum+6=_
+    rw [K]
+  rw [E,macComparePaddedLength,macComparePaddedLength]
+  change 2*((w+1)*gs.length+6*w)+6+ (4*((w+1)*(pre++[a]).length+(w+1)*gs.length)+4)=_
+  omega
+
+private theorem macBinaryClockBucket {k n W L R t B c a d : Nat}
+    (K : 2≤k) (B0 : 1≤B)
+    (In : L≤a*B) (Out : R≤d*B)
+    (Source : t≤c*(toomPointCount k)^(Nat.clog k B)) :
+    let h := Nat.clog k B
+    let j := Nat.clog 2 (toomPointCount k)
+    let e := Nat.clog 2 (c+2)
+    let u := 80*n+2
+    let cap := 2*a*(W+1)+5*W*(61*a+2*(u*(c+2)*(e+j))+d+12)+d*(2*W+8)+W+15
+    rawReciprocalClock n W L R t≤cap*(toomPointCount k)^h*(h+1) := by
+  intro h j e u cap
+  let G := (toomPointCount k)^h
+  let P := G*(h+1)
+  have Point : k≤toomPointCount k := by unfold toomPointCount; omega
+  have BG : B≤G := (Nat.le_pow_clog (show 1<k by omega) _).trans (Nat.pow_le_pow_left Point _)
+  have GP : G≤P := by
+    simpa only [mul_one] using Nat.mul_le_mul_left G (show 1≤h+1 by omega)
+  have BP := BG.trans GP
+  have P₀ : 1≤P := B0.trans BP
+  have L' := In.trans (Nat.mul_le_mul_left a BP)
+  have R' := Out.trans (Nat.mul_le_mul_left d BP)
+  have T₂ : t+2≤(c+2)*G := by
+    have G₀ := B0.trans BG
+    have U : 2≤2*G := by simpa only [mul_one] using Nat.mul_le_mul_left 2 G₀
+    simp only [Nat.add_mul]
+    exact Nat.add_le_add Source U
+  have Pow : G≤2^(j*h) := by
+    rw [pow_mul]
+    exact Nat.pow_le_pow_left (Nat.le_pow_clog (by decide) _) _
+  have Ex : t+2≤2^(e+j*h) := by
+    rw [pow_add]
+    exact T₂.trans (Nat.mul_le_mul (Nat.le_pow_clog (by decide) _) Pow)
+  have Log : Nat.log 2 (t+2)+1≤(e+j)*(h+1) := by
+    have H := Nat.log_monotone (b:=2) Ex
+    rw [Nat.log_pow (by decide)] at H
+    have J : 1≤j := Nat.clog_pos (by decide) (by omega)
+    rw [show (e+j)*(h+1)=e*h+j*h+e+j by ring]
+    omega
+  have HS : u*(t+2)*(Nat.log 2 (t+2)+1)≤(u*(c+2)*(e+j))*P :=
+    (Nat.mul_le_mul (Nat.mul_le_mul_left u T₂) Log).trans (by dsimp only [P]; ring_nf; exact le_rfl)
+  have Mid : 61*L+2*(u*(t+2)*(Nat.log 2 (t+2)+1))+R+12≤
+      (61*a+2*(u*(c+2)*(e+j))+d+12)*P := by
+    calc
+      _≤61*(a*P)+2*((u*(c+2)*(e+j))*P)+d*P+12*P := by
+        gcongr
+        simpa only [mul_one] using Nat.mul_le_mul_left 12 P₀
+      _=_ := by ring
+  unfold rawReciprocalClock
+  change 2*L*(W+1)+3+5*W*(61*L+2*(u*(t+2)*(Nat.log 2 (t+2)+1))+R+12)+R*(2*W+8)+W+12 ≤ cap*G*(h+1)
+  calc
+    _ ≤ 2*(a*P)*(W+1)+3*P+5*W*((61*a+2*(u*(c+2)*(e+j))+d+12)*P)
+        +(d*P)*(2*W+8)+W*P+12*P := by
+      gcongr
+      · simpa only [mul_one] using Nat.mul_le_mul_left 3 P₀
+      · simpa only [mul_one] using Nat.mul_le_mul_left W P₀
+      · simpa only [mul_one] using Nat.mul_le_mul_left 12 P₀
+    _=_ := by dsimp only [P,cap]; ring
+
+/-- The measured source and exact input/output lengths for one complete
+binary cancellation fit one fixed-arity bucket with one logarithmic
+factor. The coefficients do not depend on either input polynomial. -/
+theorem macDenseMACBinaryClock_le_bucket {k p W t : Nat} [Fact p.Prime]
+    (K : 2≤k) (pre : List (ZMod p)) (a : ZMod p) (gs kept : List (ZMod p))
+    (Fit : gs.length≤(pre++[a]).length) (Kept : kept.length≤(pre++[a]).length)
+    (Source :
+      let w := PublicNonmonicPowerIngress.mountedWidth p
+      let x := pre++[a]
+      let xs := PublicFactorInputCodec.paddedCoefficients x
+      let ys := PublicFactorInputCodec.paddedCoefficients gs
+      t≤prepackedTicks (denseMACLiteralArithFields gs)+1+(6*(xs.length+ys.length)+16+
+        (residentDenseSourceCoefficientAt k+80)*(toomPointCount k)^(Nat.clog k (2*((2*w)*x.length)+1))+
+        (8*(PublicFactorInputCodec.paddedCoefficients kept).length+6))) :
+    let w := PublicNonmonicPowerIngress.mountedWidth p
+    let B := 2*((2*w)*(pre++[a]).length)+1
+    let h := Nat.clog k B
+    let n := MacLiteralOutputTapes k
+    let c := residentDenseSourceCoefficientAt k+80+64
+    let j := Nat.clog 2 (toomPointCount k)
+    let e := Nat.clog 2 (c+2)
+    let u := 80*n+2
+    let cap := 2*12*(W+1)+5*W*(61*12+2*(u*(c+2)*(e+j))+2+12)+2*(2*W+8)+W+15
+    rawReciprocalClock n W (bootWire (denseMACFullLiteralFields pre a gs)).length
+      (denseMACOutputWire (PublicFactorInputCodec.paddedCoefficients kept)).length t
+      ≤ cap*(toomPointCount k)^h*(h+1) := by
+  intro w B h n c j e u cap
+  let N := (pre++[a]).length
+  have W₀ : 1≤w := Nat.succ_le_succ (Nat.zero_le _)
+  have N₀ : 1≤N := by simp [N]
+  have WN := Nat.mul_le_mul_left w N₀
+  have NW := Nat.mul_le_mul_right N W₀
+  simp only [Nat.one_mul,Nat.mul_one] at WN NW
+  have GFit := Nat.mul_le_mul_left (w+1) Fit
+  have KFit := Nat.mul_le_mul_left (w+1) Kept
+  have Scale : (w+1)*N≤2*(w*N) := by nlinarith only [NW]
+  have In : (bootWire (denseMACFullLiteralFields pre a gs)).length≤12*B := by
+    rw [macLiteralInputLength]
+    change 4*((w+1)*N)+6*((w+1)*gs.length)+12*w+10≤12*(2*((2*w)*N)+1)
+    nlinarith only [GFit,Scale,WN]
+  have Len (cs : List PackedCell) : (denseMACOutputWire cs).length=4*cs.length+1 := by
+    unfold denseMACOutputWire
+    rw [(mac_origin CSLibReciprocalCost PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.fieldLength),
+      macOutputFlatLength]
+    omega
+  have Out : (denseMACOutputWire (PublicFactorInputCodec.paddedCoefficients kept)).length≤2*B := by
+    rw [Len,macComparePaddedLength]
+    change 4*((w+1)*kept.length)+1≤2*(2*((2*w)*N)+1)
+    nlinarith only [KFit,Scale]
+  let G := (toomPointCount k)^h
+  have Point : k≤toomPointCount k := by unfold toomPointCount; omega
+  have BG : B≤G := (Nat.le_pow_clog (show 1<k by omega) _).trans (Nat.pow_le_pow_left Point _)
+  have Cost : t≤(residentDenseSourceCoefficientAt k+80)*G+64*B := by
+    dsimp only at Source
+    rw [macLiteralArithTicks,macComparePaddedLength,macComparePaddedLength,macComparePaddedLength] at Source
+    change t≤3*((w+1)*gs.length+6*w)+24+1+
+      (6*((w+1)*N+(w+1)*gs.length)+16+(residentDenseSourceCoefficientAt k+80)*G+
+        (8*((w+1)*kept.length)+6)) at Source
+    change t≤(residentDenseSourceCoefficientAt k+80)*G+64*(2*((2*w)*N)+1)
+    nlinarith only [Source,GFit,KFit,Scale,WN]
+  have Time : t≤c*G := by
+    refine Cost.trans ?_
+    dsimp only [c]
+    simp only [Nat.add_mul]
+    exact Nat.add_le_add_left (Nat.mul_le_mul_left 64 BG) _
+  exact macBinaryClockBucket K (by dsimp [B]; omega) In Out Time
+
+end BinaryClock
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter
