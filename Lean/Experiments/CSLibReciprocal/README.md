@@ -926,6 +926,12 @@ one delimiter row are charged, including the empty result case.
 The source and output heads finish at their right boundaries; rewind
 and the combined wire-to-wire controller are proved separately.
 
+The emitted escaped output pair now rewinds to its first occupied cell.
+The rewind uses the occupied tape, not the data bits, so it handles
+the false delimiter and the empty packed result. The combined pass
+charges at most 8L+5 source rows and leaves its target unchanged after
+the read pass. It is not yet attached to the whole cancellation run.
+
 ## Independent check
 
 Use an isolated checkout of

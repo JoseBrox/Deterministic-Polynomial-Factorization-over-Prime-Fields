@@ -9350,4 +9350,160 @@ theorem mountedDenseMACOutput {N : Nat} (ports : ResidentTapeLanes 4 N)
     simp only [macComparePort,macOutputImage,Equiv.apply_symm_apply,ite_true] at H
     exact H
 
+
+inductive DenseMACOutputRewindPhase where
+  | start | walk | done
+  deriving DecidableEq, Fintype
+
+private def macOutputRewindRow (h : Fin 4 → Bool) (d : Dir) (j : Fin 4) :=
+  (h j,if (macCompareLane j).1 then some d else none)
+
+private def denseMACOutputRewind : FixedBitMultitape DenseMACOutputRewindPhase 4 where
+  controlFinite := inferInstance
+  transition p h := match p with
+    | .start => some (.walk,macOutputRewindRow h .left)
+    | .walk =>
+      if h (macComparePort true false) then some (.walk,macOutputRewindRow h .left)
+      else some (.done,macOutputRewindRow h .right)
+    | .done => none
+
+private def macOutputRewindImage (p : DenseMACOutputRewindPhase)
+    (x : PackedHead) (l r : List Bool) (offset : Bool) :
+    FixedBitMultitape.Config DenseMACOutputRewindPhase 4 :=
+  (p,fun j =>
+    let (s,v) := macCompareLane j
+    if s then
+      if offset then (prepackedWordTape l r v).move .left else prepackedWordTape l r v
+    else macPackedTape x v)
+
+private theorem macOutputRewindAdvance (p q : DenseMACOutputRewindPhase)
+    (x : PackedHead) (l r a b : List Bool) (off of' : Bool) (d : Dir)
+    (H : denseMACOutputRewind.transition p (fun j => ((macOutputRewindImage p x l r off).2 j).head)
+      =some (q,macOutputRewindRow (fun j => ((macOutputRewindImage p x l r off).2 j).head) d))
+    (Go : ∀ v, (if off then (prepackedWordTape l r v).move .left else prepackedWordTape l r v).move d=
+      if of' then (prepackedWordTape a b v).move .left else prepackedWordTape a b v) :
+    denseMACOutputRewind.advance (macOutputRewindImage p x l r off)=macOutputRewindImage q x a b of' := by
+  simp only [FixedBitMultitape.advance,FixedBitMultitape.step,
+    show (macOutputRewindImage p x l r off).1=p from rfl,H,Option.map_some,Option.getD_some]
+  refine Prod.ext rfl (funext fun j => ?_)
+  rw [←macCompareLane.symm_apply_apply j]
+  simp only [macOutputRewindRow,macOutputRewindImage,Equiv.apply_symm_apply]
+  generalize (macCompareLane j).1=s
+  generalize (macCompareLane j).2=v
+  cases s
+  · simp only [Bool.false_eq_true,ite_false,Tape.write_self]
+  · simp only [ite_true,Tape.write_self]
+    exact Go v
+
+private theorem macOutputRewindWalk (x : PackedHead) (l r : List Bool) :
+    denseMACOutputRewind.run (l.length+1) (macOutputRewindImage .walk x l r true)=
+      macOutputRewindImage .done x [] (l.reverse++r) false := by
+  induction l generalizing r with
+  | nil =>
+    have H : ((macOutputRewindImage .walk x [] r true).2 (macComparePort true false)).head=false := by
+      exact (mac_origin FactorizationAlgebra.MountedToomFixedSchedule
+        PrimeFieldTapeLedger.ReducedAddTape.prepackedBlankLeft) r
+    change denseMACOutputRewind.advance (macOutputRewindImage .walk x [] r true)=_
+    apply macOutputRewindAdvance _ _ _ _ _ _ _ _ _ .right
+    · simp only [denseMACOutputRewind,H,Bool.false_eq_true,ite_false]
+    · intro v
+      exact Tape.move_left_right (prepackedWordTape [] r v)
+  | cons c l ih =>
+    have Read (v : Bool) : (prepackedWordTape (c::l) r v).move .left=prepackedWordTape l (c::r) v :=
+      (mac_origin FactorizationAlgebra.MountedToomFixedSchedule
+        PrimeFieldTapeLedger.ReducedAddTape.prepackedOccupiedLeft) l r c v
+    have H : ((macOutputRewindImage .walk x (c::l) r true).2 (macComparePort true false)).head=true := by
+      change ((prepackedWordTape (c::l) r false).move .left).head=true
+      rw [Read]
+      cases c <;> rfl
+    have E : denseMACOutputRewind.advance (macOutputRewindImage .walk x (c::l) r true)=
+        macOutputRewindImage .walk x l (c::r) true := by
+      apply macOutputRewindAdvance _ _ _ _ _ _ _ _ _ .left
+      · simp only [denseMACOutputRewind,H,ite_true]
+      · intro v
+        change ((prepackedWordTape (c::l) r v).move .left).move .left=_
+        rw [Read]
+        rfl
+    rw [List.length_cons,Nat.succ_add,FixedBitMultitape.run,E,ih]
+    simp only [List.reverse_cons,List.append_assoc,List.singleton_append]
+
+private def macOutputDrainDone : DenseMACOutputPhase → Bool
+  | .done => true
+  | _ => false
+
+/-- After emission the same output pair rewinds by its occupied cells.
+The input tracks are not moved during this pass. -/
+def denseMACOutputAtStart {N : Nat} (ports : ResidentTapeLanes 4 N) :=
+  macPaidThen (residentTapeMachine ports denseMACOutput)
+    (residentTapeMachine ports denseMACOutputRewind) macOutputDrainDone .start
+
+private theorem macOutputFlatLength (cs : List PackedCell) :
+    (cs.flatMap fun c => [macPackedCode c false,macPackedCode c true]).length=2*cs.length := by
+  induction cs with
+  | nil => rfl
+  | cons a t ih => simp only [List.flatMap_cons,List.length_append,List.length_cons,List.length_nil,ih]; omega
+
+theorem mountedDenseMACOutputAtStart {N : Nat} (ports : ResidentTapeLanes 4 N)
+    (bank : Fin N → Tape Bool) (cs : List PackedCell)
+    (On : ∀ v, bank (ports.address (macComparePort false v))=macPackedTape ⟨[],cs⟩ v)
+    (Blank : ∀ v, bank (ports.address (macComparePort true v))=prepackedWordTape [] [] v) :
+    let M := denseMACOutputAtStart ports
+    ∃ (j : Nat) (out : FixedBitMultitape.Config (DenseMACOutputPhase ⊕ DenseMACOutputRewindPhase) N),
+      j≤8*cs.length+5 ∧ M.runToHalt j (.inl .scan,bank)=some (j,out) ∧ out.1=.inr .done ∧
+      (∀ v, out.2 (ports.address (macComparePort false v))=macPackedTape ⟨cs.reverse,[]⟩ v) ∧
+      ∀ v, out.2 (ports.address (macComparePort true v))=prepackedWordTape [] (denseMACOutputWire cs) v := by
+  let A := residentTapeMachine ports denseMACOutput
+  let B := residentTapeMachine ports denseMACOutputRewind
+  let M := denseMACOutputAtStart ports
+  let s := A.run (4*cs.length+1) (.scan,bank)
+  obtain ⟨Tag,Stop,Target,Word,_⟩ := mountedDenseMACOutput ports bank cs On Blank
+  have Ad : macOutputDrainDone s.1=true := by rw [Tag]; rfl
+  obtain ⟨i,I,Enter⟩ := macPaidThen_first A B macOutputDrainDone .start (.scan,bank)
+    s (4*cs.length+1) rfl Stop Ad
+  let wire := denseMACOutputWire cs
+  let x : PackedHead := ⟨cs.reverse,[]⟩
+  let v := B.run (wire.length+2) (.start,s.2)
+  have In : residentTapeView ports (.start,s.2)=macOutputRewindImage .start x wire.reverse [] false := by
+    refine Prod.ext rfl (funext fun j => ?_)
+    rw [←macCompareLane.symm_apply_apply j]
+    change s.2 (ports.address (macComparePort (macCompareLane j).1 (macCompareLane j).2))=_
+    simp only [macOutputRewindImage,Equiv.apply_symm_apply]
+    generalize (macCompareLane j).1=a
+    generalize (macCompareLane j).2=b
+    cases a
+    · exact Target b
+    · exact Word b
+  have Step : denseMACOutputRewind.advance (macOutputRewindImage .start x wire.reverse [] false)=
+      macOutputRewindImage .walk x wire.reverse [] true := by
+    apply macOutputRewindAdvance _ _ _ _ _ _ _ _ _ .left
+    · rfl
+    · intro v; rfl
+  have E : residentTapeView ports v=macOutputRewindImage .done x [] wire false := by
+    have P := (residentTapeRun ports denseMACOutputRewind (.start,s.2) (wire.length+2)).1
+    change residentTapeView ports v=_ at P
+    rw [P,In,show wire.length+2=(wire.reverse.length+1)+1 by simp,
+      FixedBitMultitape.run,Step,macOutputRewindWalk,List.reverse_reverse,List.append_nil]
+  have End : B.step v=none :=
+    (mac_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentTapeStop)
+      ports denseMACOutputRewind v (by rw [E]; rfl)
+  obtain ⟨l,L,H⟩ := B.runToHalt_of_run (.start,s.2) (wire.length+2) End
+  have Exact := (mac_origin CSLibReciprocalSeedTransfer
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedFirstHaltFuel) B (.start,s.2) _ _ l H
+  obtain ⟨t,T,Done⟩ := macPaidThen_finish A B macOutputDrainDone .start (.scan,bank) s.2 v i l Enter Exact
+  refine ⟨t,(.inr v.1,v.2),?_,Done,congrArg Sum.inr (congrArg Prod.fst E),?_,?_⟩
+  · have U : wire.length=4*cs.length+1 := by
+      have F := (mac_origin CSLibReciprocalCost PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.fieldLength)
+      change (prepackedField _).length=_
+      rw [F,macOutputFlatLength]
+      omega
+    omega
+  · intro b
+    have P := congrFun (congrArg Prod.snd E) (macComparePort false b)
+    simp only [macComparePort,macOutputRewindImage,Equiv.apply_symm_apply,Bool.false_eq_true,ite_false] at P
+    exact P
+  · intro b
+    have P := congrFun (congrArg Prod.snd E) (macComparePort true b)
+    simp only [macComparePort,macOutputRewindImage,Equiv.apply_symm_apply,ite_true,Bool.false_eq_true,ite_false] at P
+    exact P
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter
