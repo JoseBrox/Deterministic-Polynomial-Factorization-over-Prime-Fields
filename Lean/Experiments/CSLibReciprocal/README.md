@@ -1012,6 +1012,13 @@ The exact same run gives the escaped result, degree decrease and
 normalized GCD equality. Raw divisor coefficients and seed remain
 supplied data; repeated Euclidean division and factoring are separate.
 
+The mounted monic cut retains the original packed divisor at its first
+cell. Its nonblank trimmed result can enter the existing resident degree
+comparator in one paid stationary row, before any serialization. The
+comparator returns both original heads and leaves the rest of the board
+unchanged. This does not reset raw arithmetic operands, certify seed
+reuse, or run a second cancellation.
+
 ## Independent check
 
 Use an isolated checkout of
