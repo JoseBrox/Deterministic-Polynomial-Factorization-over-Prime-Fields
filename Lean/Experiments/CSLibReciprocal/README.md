@@ -874,6 +874,12 @@ addresses and noninterference with packed operands follow from the
 four role indices. Neither the caller nor another proof stage
 supplies width-layout equations or a separate parking proof.
 
+The existing capture, alignment and negation run now reports the exact
+suffix length and reconstruction of the original coefficient list. Its
+captured scalar is the leading coefficient of that same polynomial, and
+all tapes outside the three selected layouts remain unchanged. The proof
+does not rerun capture or reinterpret the target.
+
 ## Independent check
 
 Use an isolated checkout of

@@ -4616,7 +4616,11 @@ theorem mountedDenseMACLeadAlignNeg {p N : Nat} [Fact p.Prime]
         macPackedTape (if side then ⟨[],divisor⟩ else ⟨early.reverse,high⟩) lane) ∧
       (∀ lane, out.2 (capture.address (macComparePort true lane))=
         seedPlace ⟨[],canonicalBits w (-a).val⟩ lane) ∧
-      ∀ lane, out.2 (neg.address (macComparePort false lane))=bank (neg.address (macComparePort false lane)) := by
+      (∀ lane, out.2 (neg.address (macComparePort false lane))=bank (neg.address (macComparePort false lane))) ∧
+      (x.drop (x.length-y.length)).length=y.length ∧
+      x.take (x.length-y.length) ++ x.drop (x.length-y.length)=x ∧
+      PublicFactorInputCodec.CanonicalDense x ∧ (PublicFactorOutputCodec.ofDense x).leadingCoeff=a ∧
+      ∀ j, capture.select j=none → align.select j=none → neg.select j=none → out.2 j=bank j := by
   let L := denseMACLeadAlign capture align
   let C := residentTapeMachine neg denseMACNeg
   let M := denseMACLeadAlignNeg capture align neg
@@ -4641,7 +4645,7 @@ theorem mountedDenseMACLeadAlignNeg {p N : Nat} [Fact p.Prime]
     simp only [M,denseMACLeadAlignNeg,macPaidThen,FixedBitMultitape.step,residentTapeMachine,denseMACNeg]
     rfl
   rw [canonicalBits_length] at hi
-  refine ⟨j+m,(.inr out.1,out.2),by dsimp [m,w] at *; omega,?_,Stops,congrArg Sum.inr tag,?_,?_,?_⟩
+  refine ⟨j+m,(.inr out.1,out.2),by dsimp [m,w] at *; omega,?_,Stops,congrArg Sum.inr tag,?_,?_,?_,?_⟩
   · have H := macPaidThen_last L C macLeadAligned (.scan false) m (.scan false,z.2)
     exact (FixedBitMultitape.run_add M j m (.inl (.inl .seek),bank)).trans
       ((congrArg (M.run m) hRun).trans H)
@@ -4652,6 +4656,29 @@ theorem mountedDenseMACLeadAlignNeg {p N : Nat} [Fact p.Prime]
     exact hNeg lane
   · intro lane
     exact (hMod lane).trans (hKeep _ (ParkModC lane) (ParkModA lane))
+  · let x := pre++[a]
+    have X : x.length=pre.length+1 := by simp [x]
+    have Last : (x[x.length-1]?).getD 0=a := by
+      rw [X,Nat.add_sub_cancel]
+      simp [x]
+    have CanX : PublicFactorInputCodec.CanonicalDense x := by
+      by_cases E : x.length=1
+      · exact .inl E
+      · exact .inr ⟨by omega,by rw [Last]; exact ha⟩
+    have H := degree
+    change (PublicFactorOutputCodec.ofDense y).natDegree ≤ (PublicFactorOutputCodec.ofDense x).natDegree at H
+    rw [PublicFactorInputCodec.ofDense_degree y hy,PublicFactorInputCodec.ofDense_degree x CanX] at H
+    have Y : 0<y.length := by rcases hy with h|h <;> omega
+    have Align : (x.drop (x.length-y.length)).length=y.length := by
+      rw [List.length_drop]
+      omega
+    have Lead : (PublicFactorOutputCodec.ofDense x).leadingCoeff=a := by
+      change (PublicFactorOutputCodec.ofDense x).coeff (PublicFactorOutputCodec.ofDense x).natDegree=a
+      rw [PublicFactorInputCodec.ofDense_degree x CanX]
+      exact Last
+    refine ⟨Align,List.take_append_drop _ _,CanX,Lead,?_⟩
+    intro q hC hA hN
+    exact (hPark q hN).trans (hKeep q hC hA)
 
 inductive DenseMACUnframePhase where
   | copy | back | ready
