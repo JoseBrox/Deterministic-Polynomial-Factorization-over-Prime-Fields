@@ -810,6 +810,14 @@ zero records and either rewinds the nonzero retained prefix or halts
 at the blank encoding for an all-zero stream. The original F7 trace
 uses the shared route rather than maintaining a second implementation.
 
+One measured run now discovers and trims the high zero suffix after
+actual target decoding, addition and exact-width packing. The proof
+splits the possible sum lists, not the machine's input contract. A
+nonempty output is canonical, and blank is retained as the physical
+zero, with both denoting the same polynomial as the untrimmed sums.
+The original target survives; multiplication and writeback remain
+outside this fragment.
+
 ## Independent check
 
 Use an isolated checkout of

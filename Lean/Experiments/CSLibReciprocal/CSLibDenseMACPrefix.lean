@@ -6621,4 +6621,135 @@ theorem mountedDenseMACTrimReframedZero {p N : Nat} [Fact p.Prime] {Q : Type}
     change v.2 j=macLeftProbe P u.2 j at K
     simpa only [macLeftProbe,J,Option.isSome_none,Bool.false_eq_true,ite_false] using K
 
+private theorem macTrimShape {p : Nat} (xs : List (ZMod p)) :
+    (∃ d, xs=List.replicate d 0) ∨
+    ∃ (before : List (ZMod p)) (a : ZMod p) (d : Nat), a≠0 ∧ xs=(before++[a])++List.replicate d 0 := by
+  induction xs using List.reverseRecOn with
+  | nil => exact .inl ⟨0,rfl⟩
+  | append_singleton ys a ih =>
+    by_cases H : a=0
+    · subst a
+      rcases ih with ⟨d,rfl⟩ | ⟨before,a,d,Ne,rfl⟩
+      · exact .inl ⟨d+1,by rw [List.replicate_succ']⟩
+      · exact .inr ⟨before,a,d+1,Ne,by rw [List.replicate_succ',List.append_assoc]⟩
+    · exact .inr ⟨ys,a,0,H,by simp⟩
+
+private def macReframedAdmit : (DenseMACUnframePhase ⊕ DenseMACFoldPhase) ⊕ FramingPhase → Bool
+  | .inr .outputBack => true
+  | _ => false
+
+/-- After the measured decode, addition, and reframing passes, a single
+left probe on the physical output pair starts the existing tail trimmer.
+The original target is outside the result pair throughout. -/
+def denseMACUnframeFieldTrim {N : Nat} (unframe : ResidentTapeLanes 6 N)
+    (fold : DenseMACFoldPorts N) :=
+  macPaidTrim (denseMACUnframeFieldReframe unframe fold)
+    (denseMACTailLanes (denseMACFrameLanes fold)) macReframedAdmit
+
+/-- The measured run discovers the zero suffix itself. The case split in
+the proof does not supply a length, highest coefficient, or zero test to
+the machine. The blank result denotes zero; every nonblank result has the
+canonical padded codec and denotes the same polynomial as the field sums. -/
+theorem mountedDenseMACUnframeFieldTrim {p N : Nat} [Fact p.Prime]
+    (unframe : ResidentTapeLanes 6 N) (fold : DenseMACFoldPorts N) (bank : Fin N → Tape Bool)
+    (rows : List (ZMod p × ZMod p)) (pre : List PackedCell) (xp xt : List Bool)
+    (Source : ∀ v, bank (unframe.address (seedPort 0 v)) =
+      macPackedTape ⟨pre,PublicFactorInputCodec.paddedCoefficients (rows.map Prod.snd)⟩ v)
+    (Raw : ∀ v, unframe.address (seedPort 1 v)=fold.words.address (macPort 1 v))
+    (Count : ∀ v, unframe.address (seedPort 2 v)=fold.count v)
+    (View : DenseMACRecordView fold bank (canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p)
+      ⟨xp,packFixedBlocks (PublicNonmonicPowerIngress.mountedWidth p) (rows.map fun a => a.1.val)++xt⟩
+      ⟨[],[]⟩ ⟨[],[]⟩)
+    (BlankCount : ∀ v, bank (fold.count v)=seedPlace ⟨[],[]⟩ v)
+    (ParkWords : ∀ (i : Fin 6), i≠1 → ∀ v,
+      unframe.select (fold.words.address (macPort i v))=none)
+    (ParkSource : ∀ v, fold.words.select (unframe.address (seedPort 0 v))=none) :
+    let w := PublicNonmonicPowerIngress.mountedWidth p
+    let lanes := denseMACFrameLanes fold
+    let zs := rows.map fun a => a.1+a.2
+    let M := denseMACUnframeFieldTrim unframe fold
+    ∃ (j : Nat) (out : FixedBitMultitape.Config
+        (((DenseMACUnframePhase ⊕ DenseMACFoldPhase) ⊕ FramingPhase) ⊕ PublicHigherDerivativeTrim.Phase) N)
+      (kept : List (ZMod p)),
+      j≤2*(rows.length*(w+1)+1)+1+(rows.length*(4*w+7)+rows.length*w+2)+1+
+        ((2*w+4)*rows.length+1)+1+
+        PublicRemainderDecision.tailCost w ((w+1)*rows.length) rows.length ∧
+      M.runToHalt j (.inl (.inl (.inl .copy)),bank)=some (j,out) ∧
+      ((kept=[] ∧ out.1=.inr .tail) ∨
+        (PublicFactorInputCodec.CanonicalDense kept ∧ out.1=.inr .done)) ∧
+      PublicFactorOutputCodec.ofDense kept=PublicFactorOutputCodec.ofDense zs ∧
+      (∀ v, out.2 (lanes.address (seedPort 2 v))=
+        macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients kept⟩ v) ∧
+      (∀ v, out.2 (unframe.address (seedPort 0 v))=bank (unframe.address (seedPort 0 v))) ∧
+      ∀ a, unframe.select a=none → fold.words.select a=none →
+        a≠fold.count false → a≠fold.count true → out.2 a=bank a := by
+  let w := PublicNonmonicPowerIngress.mountedWidth p
+  let lanes := denseMACFrameLanes fold
+  let zs := rows.map fun a => a.1+a.2
+  let A := denseMACUnframeFieldReframe unframe fold
+  let s : FixedBitMultitape.Config ((DenseMACUnframePhase ⊕ DenseMACFoldPhase) ⊕ FramingPhase) N :=
+    (.inl (.inl .copy),bank)
+  let m := rows.length
+  let frameBound := 2*(m*(w+1)+1)+1+(m*(4*w+7)+m*w+2)+1+((2*w+4)*m+1)
+  let budget := PublicRemainderDecision.tailCost w ((w+1)*m) m
+  obtain ⟨i,u,I,First,Tag,Encoded,SourceKeep,_,Keep⟩ := mountedDenseMACUnframeFieldReframe unframe fold bank
+    rows pre xp xt Source Raw Count View BlankCount ParkWords ParkSource
+  have B : i≤frameBound := I
+  have H : A.runToHalt i s=some (i,u) := First
+  have Gate : macReframedAdmit u.1=true := by rw [Tag]; rfl
+  have Park (a : Fin N) (F : fold.words.select a=none) : (denseMACTailLanes lanes).select a=none := by
+    change ((lanes.select a).bind _) = none
+    have E : lanes.select a=none := by change ((fold.words.select a).bind _)=none; rw [F]; rfl
+    rw [E]
+    rfl
+  have Len : zs.length=m := List.length_map _
+  have SourceFinal (b : Fin N → Tape Bool) (K : ∀ a, (denseMACTailLanes lanes).select a=none → b a=u.2 a) :
+      ∀ v, b (unframe.address (seedPort 0 v))=bank (unframe.address (seedPort 0 v)) :=
+    fun v => (K _ (Park _ (ParkSource v))).trans (SourceKeep v)
+  have OthersFinal (b : Fin N → Tape Bool) (K : ∀ a, (denseMACTailLanes lanes).select a=none → b a=u.2 a) :
+      ∀ a, unframe.select a=none → fold.words.select a=none →
+        a≠fold.count false → a≠fold.count true → b a=bank a :=
+    fun a X Y Z W => (K _ (Park _ Y)).trans (Keep a X Y Z W)
+  rcases macTrimShape zs with ⟨d,E⟩ | ⟨before,a,d,Ne,E⟩
+  · have L : d=m := by rw [E,List.length_replicate] at Len; exact Len
+    obtain ⟨j,out,J,Run,End,Exact,TrimPark⟩ := mountedDenseMACTrimReframedZero A lanes macReframedAdmit
+      s u i d H Gate (by
+        intro v
+        have K := Encoded v
+        change u.2 (lanes.address (seedPort 2 v))=
+          macPackedTape ⟨(PublicFactorInputCodec.paddedCoefficients zs).reverse,[]⟩ v at K
+        rwa [E] at K)
+    have G : PublicFactorOutputCodec.ofDense ([] : List (ZMod p))=PublicFactorOutputCodec.ofDense zs := by
+      rw [E]
+      exact (PublicHigherDerivativeTrim.trailing_zeros ([] : List (ZMod p)) d).symm
+    refine ⟨j,out,[],?_,Run,.inl ⟨rfl,End⟩,G,Exact,SourceFinal out.2 TrimPark,OthersFinal out.2 TrimPark⟩
+    change j≤frameBound+1+budget
+    rw [L] at J
+    change j ≤ i+1+m*PublicHigherDerivativeTrim.zeroCost w at J
+    have U : m*PublicHigherDerivativeTrim.zeroCost w≤budget := by
+      exact Nat.le_add_right _ _
+    omega
+  · obtain ⟨j,out,J,Run,End,Exact,TrimPark⟩ := mountedDenseMACTrimReframedKeep A lanes macReframedAdmit
+      s u i before a Ne d H Gate (by
+        intro v
+        have K := Encoded v
+        change u.2 (lanes.address (seedPort 2 v))=
+          macPackedTape ⟨(PublicFactorInputCodec.paddedCoefficients zs).reverse,[]⟩ v at K
+        rwa [E] at K)
+    have G : PublicFactorOutputCodec.ofDense (before++[a])=PublicFactorOutputCodec.ofDense zs := by
+      rw [E,PublicHigherDerivativeTrim.trailing_zeros]
+    refine ⟨j,out,before++[a],?_,Run,.inr ⟨PublicHigherDerivativeTrim.canonical_kept before a Ne,End⟩,
+      G,Exact,SourceFinal out.2 TrimPark,OthersFinal out.2 TrimPark⟩
+    change j≤frameBound+1+budget
+    have L : before.length+1+d=m := by
+      rwa [E,List.length_append,List.length_append,List.length_replicate,List.length_singleton] at Len
+    have D : d*PublicHigherDerivativeTrim.zeroCost w≤m*PublicHigherDerivativeTrim.zeroCost w :=
+      Nat.mul_le_mul_right _ (by omega)
+    have P : (w+1)*before.length≤(w+1)*m := Nat.mul_le_mul_left _ (by omega)
+    have U : PublicRemainderDecision.tailCost w ((w+1)*before.length) d≤budget := by
+      unfold budget PublicRemainderDecision.tailCost
+      omega
+    change j ≤ i+1+PublicRemainderDecision.tailCost w ((w+1)*before.length) d at J
+    omega
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter
