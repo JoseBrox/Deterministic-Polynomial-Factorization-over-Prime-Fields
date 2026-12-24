@@ -10059,4 +10059,104 @@ theorem denseMACLiteralArithBoard_ready {p k : Nat} [Fact p.Prime] (hk : 0<k)
   · intro v
     exact macLiteralArithTaggedAway k gs (.inr 7) v (by decide)
 
+
+private def macLiteralArithWide (k : Nat) :
+    ResidentTapeLanes 12 (MacIngressTapes k+2) :=
+  macStaticLanes (fun j => ((macLiteralArithPorts k).address j).castAdd 2) (by
+    intro i j E
+    have H : (macLiteralArithPorts k).address i=(macLiteralArithPorts k).address j :=
+      Fin.ext (congrArg (fun q : Fin (MacIngressTapes k+2) => q.val) E)
+    have S := congrArg (macLiteralArithPorts k).select H
+    rw [(macLiteralArithPorts k).selected,(macLiteralArithPorts k).selected] at S
+    exact Option.some.inj S)
+
+private theorem macLiteralArithWideSelect (k : Nat) (q : Fin (MacIngressTapes k)) :
+    (macLiteralArithWide k).select (q.castAdd 2)=(macLiteralArithPorts k).select q := by
+  cases E : (macLiteralArithPorts k).select q with
+  | none =>
+    cases V : (macLiteralArithWide k).select (q.castAdd 2) with
+    | none => rfl
+    | some j =>
+      have A := (macLiteralArithWide k).exactSelect _ _ V
+      have W : (macLiteralArithPorts k).address j=q :=
+        Fin.ext (congrArg (fun x : Fin (MacIngressTapes k+2) => x.val) A)
+      rw [←W,(macLiteralArithPorts k).selected] at E
+      cases E
+  | some j =>
+    have W := (macLiteralArithPorts k).exactSelect _ _ E
+    have A : (macLiteralArithWide k).address j=q.castAdd 2 := congrArg (fun z => z.castAdd 2) W
+    rw [←A,(macLiteralArithWide k).selected]
+
+private theorem macLiteralArithWidePark (k : Nat) (q : Fin 2) :
+    (macLiteralArithWide k).select (q.natAdd (MacIngressTapes k))=none := by
+  cases V : (macLiteralArithWide k).select (q.natAdd (MacIngressTapes k)) with
+  | none => rfl
+  | some j =>
+    have A := (macLiteralArithWide k).exactSelect _ _ V
+    have E := congrArg (fun t : Fin (MacIngressTapes k+2) => t.val) A
+    change ((macLiteralArithPorts k).address j).val=MacIngressTapes k+q.val at E
+    have H := ((macLiteralArithPorts k).address j).isLt
+    omega
+
+private theorem macLiteralArithBootBoard {p : Nat} [Fact p.Prime] (k : Nat) (gs : List (ZMod p)) :
+    macBootBoard (macLiteralArithWide k) (denseMACLiteralArithWords gs) 6=
+      Fin.addCases (denseMACLiteralArithBoard k gs) (fun _ : Fin 2 => Tape.mk₁ []) := by
+  funext q
+  refine Fin.addCases (fun q => ?_) (fun q => ?_) q
+  · rw [Fin.addCases_left]
+    unfold macBootBoard denseMACLiteralArithBoard
+    rw [macLiteralArithWideSelect]
+    cases S : (macLiteralArithPorts k).select q with
+    | none => rfl
+    | some j =>
+      have B := (macBootIndex 6 j).1.isLt
+      change (if (macBootIndex 6 j).1.val < 6 then
+        prepackedWordTape [] (denseMACLiteralArithWords gs (macBootIndex 6 j).1) (macBootIndex 6 j).2
+        else Tape.mk₁ []) = _
+      rw [ite_eq_left B]
+      rfl
+  · rw [Fin.addCases_right]
+    unfold macBootBoard
+    rw [macLiteralArithWidePark]
+
+private def macArithPreloadStop (n : Nat) : FixedBitMultitape Unit n :=
+  ⟨inferInstance,fun _ _ => none⟩
+
+private def macArithPreloadReady : PrepackedControl 6 Unit → Bool
+  | .inr () => true
+  | _ => false
+
+def denseMACLiteralArithFields {p : Nat} [Fact p.Prime] (gs : List (ZMod p)) : List (Fin 6 × List Bool) :=
+  macBootFields (denseMACLiteralArithWords gs) 6 (le_refl 6)
+
+def denseMACLiteralArithPreloader (k : Nat) :=
+  prepackedMultitape (macArithPreloadStop (MacIngressTapes k+2)) ()
+    (macBootPort (m:=6) (macLiteralArithWide k))
+
+/-- The measured source reads the six escaped arithmetic words into
+their actual pairs from a blank board. It leaves the next part of the
+wire untouched at the same head and keeps both future output tapes blank. -/
+theorem mountedDenseMACLiteralArithPreload {p : Nat} [Fact p.Prime] (k : Nat)
+    (gs : List (ZMod p)) (rest : List Bool) :
+    let fields := denseMACLiteralArithFields gs
+    let M := denseMACLiteralArithPreloader k
+    let t := M.run (prepackedTicks fields) (prepackedInitial (0 : Fin 6)
+      (prepackedStream fields++rest))
+    t=prepackedLift (Tape.mk₂ (prepackedStream fields).reverse rest)
+      ((),Fin.addCases (denseMACLiteralArithBoard k gs) (fun _ : Fin 2 => Tape.mk₁ [])) ∧
+    M.step t=none ∧ macArithPreloadReady t.1=true := by
+  intro fields M t
+  have Run := mountedDenseMACArityBootThen (by decide : 0<6) (macLiteralArithWide k)
+    (macArithPreloadStop (MacIngressTapes k+2)) () (denseMACLiteralArithWords gs) [] rest
+  have E : t=prepackedLift (Tape.mk₂ (prepackedStream fields).reverse rest)
+      ((),Fin.addCases (denseMACLiteralArithBoard k gs) (fun _ : Fin 2 => Tape.mk₁ [])) := by
+    rw [macLiteralArithBootBoard] at Run
+    simp only [List.append_nil] at Run
+    exact Run
+  refine ⟨E,?_,?_⟩
+  · rw [E]
+    rfl
+  · rw [E]
+    rfl
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter

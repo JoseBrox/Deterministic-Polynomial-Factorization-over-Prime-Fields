@@ -963,6 +963,12 @@ the actual projected arithmetic entry, including blank recursive
 carriers and the four fields that the earlier phase overwrites. It does
 not install those words at runtime; the paid loader provides that step.
 
+The six arithmetic words now have a measured literal preload from
+blank work tapes. It writes their fixed pairs directly and leaves the
+next part of the ordinary wire at the same head. Both future output
+tapes stay blank. The preload does not compute the reciprocal seed or
+deblock the supplied raw divisor.
+
 ## Independent check
 
 Use an isolated checkout of
