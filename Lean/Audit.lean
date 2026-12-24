@@ -508,3 +508,6 @@ example : scan (fun n => decide (n = 5)) (List.range 4) = (none, 4) := by decide
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.signedBitStep
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.signedBitExecute
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.mountedSignedContributionBits
+#print axioms PrimeFieldTapeLedger.RowCost.combine
+#print axioms PrimeFieldTapeLedger.RowCost.total_combine
+#print axioms PrimeFieldTapeLedger.RowPlan.append

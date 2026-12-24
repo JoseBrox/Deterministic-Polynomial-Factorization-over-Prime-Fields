@@ -28,6 +28,20 @@ theorem RowCost.total_add (w : RowCost) (row : CostRow) (n : Nat) :
     (w.add row n).total = n + w.total := by
   cases row <;> simp only [add, total] <;> omega
 
+/-- Compose two independently classified charges without moving work to a
+different row. -/
+def RowCost.combine (a b : RowCost) : RowCost :=
+  ⟨a.arithmetic + b.arithmetic, a.powering + b.powering, a.setup + b.setup⟩
+
+theorem RowCost.total_combine (a b : RowCost) :
+    (a.combine b).total = a.total + b.total := by
+  simp only [combine, total]
+  ac_rfl
+
+private theorem RowCost.combine_add (a b : RowCost) (row : CostRow) (n : Nat) :
+    (a.add row n).combine b = (a.combine b).add row n := by
+  cases row <;> simp [combine, add, Nat.add_right_comm]
+
 universe u v w
 
 /-- Use an externally proved natural tariff only AFTER it bounds a concrete
@@ -46,6 +60,21 @@ inductive RowPlan {State : Type u} {Symbol : Type v}
       ChargedSegment step s m x n →
       RowPlan step m z y ledger →
       RowPlan step s z (x ++ y) (ledger.add row n)
+
+/-- Join charged fragments only at the very same reached state. In
+particular, setup receipts can be composed before simulation without
+converting them to an arithmetic charge or charging them twice. -/
+theorem RowPlan.append {State : Type u} {Symbol : Type v}
+    {step : State → State × List Symbol} {s m z : State}
+    {x y : List Symbol} {a b : RowCost}
+    (left : RowPlan step s m x a) (right : RowPlan step m z y b) :
+    RowPlan step s z (x ++ y) (a.combine b) := by
+  induction left with
+  | done =>
+    simpa [RowCost.combine] using right
+  | thenDo row piece _ ih =>
+    rw [RowCost.combine_add, List.append_assoc]
+    exact .thenDo row piece (ih right)
 
 theorem RowPlan.toStagePlan {State : Type u} {Symbol : Type v}
     {step : State → State × List Symbol} {s z : State} {out : List Symbol} {ledger : RowCost}
