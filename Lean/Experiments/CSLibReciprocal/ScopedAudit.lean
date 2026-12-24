@@ -444,3 +444,5 @@ import CSLibDenseMACPrefix
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseMACFixedCaptureParking
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseMACFixedResidualLinks
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseMACFixedCapturedCancellation
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseMACPackedIngress
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseMACPackedInputFields_cost

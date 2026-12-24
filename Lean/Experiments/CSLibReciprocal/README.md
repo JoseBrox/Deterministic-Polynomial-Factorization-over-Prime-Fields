@@ -905,6 +905,13 @@ layout and noninterference are derived from fixed addresses. The result
 still concerns a single Euclidean update, not the repeated division
 loop or the serialization of this board from a binary input.
 
+The existing paid loader now mounts the four literal Boolean tracks
+of the packed target and divisor directly on the fixed align board.
+Separate occupancy tracks leave the arithmetic lanes and other inputs
+unchanged. For L packed cells across the two inputs, the wire has
+4L+4 bits and the measured loading route has 6L+16 rows. The raw
+divisor, reciprocal seed, and other mounted data are still separate.
+
 ## Independent check
 
 Use an isolated checkout of

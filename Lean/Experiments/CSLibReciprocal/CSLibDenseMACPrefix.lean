@@ -8848,4 +8848,157 @@ theorem mountedDenseMACFixedCapturedCancellation {k p : Nat} [Fact p.Prime]
   · intro v
     exact macFixedAheadOutside 7 v (by decide) (by decide)
 
+
+private abbrev MacIngressTapes (k : Nat) := residentDenseTapeCount k+16+4
+
+private def macIngressPort (k : Nat) (i : Fin 4) (v : Bool) : Fin (MacIngressTapes k) :=
+  if v then ((denseMACFixedAlignLanes k).address i).castAdd 4
+  else i.natAdd (residentDenseTapeCount k+16)
+
+private theorem macIngressPort_inj (k : Nat) {i j : Fin 4} {u v : Bool}
+    (H : macIngressPort k i u=macIngressPort k j v) : i=j ∧ u=v := by
+  cases u <;> cases v
+  · have V := congrArg (fun q : Fin (MacIngressTapes k) => q.val) H
+    change residentDenseTapeCount k+16+i.val=residentDenseTapeCount k+16+j.val at V
+    exact ⟨Fin.ext (Nat.add_left_cancel V),rfl⟩
+  · have V := congrArg (fun q : Fin (MacIngressTapes k) => q.val) H
+    change residentDenseTapeCount k+16+i.val=((denseMACFixedAlignLanes k).address j).val at V
+    have B := ((denseMACFixedAlignLanes k).address j).isLt
+    omega
+  · have V := congrArg (fun q : Fin (MacIngressTapes k) => q.val) H
+    change ((denseMACFixedAlignLanes k).address i).val=residentDenseTapeCount k+16+j.val at V
+    have B := ((denseMACFixedAlignLanes k).address i).isLt
+    omega
+  · have V := congrArg (fun q : Fin (MacIngressTapes k) => q.val) H
+    have E : (denseMACFixedAlignLanes k).address i=(denseMACFixedAlignLanes k).address j := Fin.ext V
+    have S := congrArg (denseMACFixedAlignLanes k).select E
+    rw [(denseMACFixedAlignLanes k).selected,(denseMACFixedAlignLanes k).selected] at S
+    exact ⟨Option.some.inj S,rfl⟩
+
+private def macIngressBits (xs ys : List PackedCell) (i : Fin 4) : List Bool :=
+  let (s,v) := macCompareLane i
+  (if s then ys else xs).map fun c => macPackedCode c v
+
+def denseMACPackedInputFields (xs ys : List PackedCell) : List (Fin 4 × List Bool) :=
+  [(0,macIngressBits xs ys 0),(1,macIngressBits xs ys 1),
+    (2,macIngressBits xs ys 2),(3,macIngressBits xs ys 3)]
+
+private def macIngressInstall (k : Nat) (bits : Fin 4 → List Bool)
+    (i : Fin 4) (bank : Fin (MacIngressTapes k) → Tape Bool) :=
+  prepackedInstall (macIngressPort k i) (prepackedWordTape [] (bits i)) bank
+
+private theorem macIngressInstallAt (k : Nat) (bits : Fin 4 → List Bool) (i : Fin 4)
+    (bank : Fin (MacIngressTapes k) → Tape Bool) (v : Bool) :
+    macIngressInstall k bits i bank (macIngressPort k i v)=prepackedWordTape [] (bits i) v := by
+  unfold macIngressInstall prepackedInstall
+  cases v
+  · rw [ite_eq_left rfl]
+  · have N : macIngressPort k i true≠macIngressPort k i false := by
+      intro E
+      cases (macIngressPort_inj k E).2
+    rw [ite_eq_right N,ite_eq_left rfl]
+
+private theorem macIngressInstallAway (k : Nat) (bits : Fin 4 → List Bool) (i : Fin 4)
+    (bank : Fin (MacIngressTapes k) → Tape Bool) (q : Fin (MacIngressTapes k))
+    (h : ∀ v, q≠macIngressPort k i v) :
+    macIngressInstall k bits i bank q=bank q := by
+  unfold macIngressInstall prepackedInstall
+  rw [ite_eq_right (h false),ite_eq_right (h true)]
+
+private theorem macIngressOther (k : Nat) (bits : Fin 4 → List Bool) {i j : Fin 4} (N : i≠j)
+    (bank : Fin (MacIngressTapes k) → Tape Bool) (v : Bool) :
+    macIngressInstall k bits i bank (macIngressPort k j v)=bank (macIngressPort k j v) :=
+  macIngressInstallAway k bits i bank _ fun _ E => N (macIngressPort_inj k E).1.symm
+
+private theorem macIngressWord (xs ys : List PackedCell) (s v : Bool) :
+    prepackedWordTape [] (macIngressBits xs ys (macComparePort s v)) true=
+      macPackedTape ⟨[],if s then ys else xs⟩ v := by
+  unfold macIngressBits macComparePort
+  rw [Equiv.apply_symm_apply]
+  have C (b : Bool) : wordBitCode b true=b := by cases b <;> rfl
+  simp only [prepackedWordTape,macPackedTape,List.map_map,List.map_nil,C]
+  rfl
+
+/-- Load the four existing packed tracks from their literal escaped stream
+and enter the chosen continuation. Dummy occupancy tapes are separate.
+Every other mounted arithmetic input stays on its original tape. -/
+theorem mountedDenseMACPackedIngress {k : Nat} {Q : Type}
+    (M : FixedBitMultitape Q (MacIngressTapes k)) (enter : Q)
+    (bank : Fin (MacIngressTapes k) → Tape Bool) (xs ys : List PackedCell)
+    (Blank : ∀ i v, bank (macIngressPort k i v)=prepackedWordTape [] [] v) :
+    let fields := denseMACPackedInputFields xs ys
+    ∃ out : Fin (MacIngressTapes k) → Tape Bool,
+      (prepackedMultitape M enter (macIngressPort k)).run (prepackedTicks fields)
+        (.inl (0,.tag),Fin.cases (Tape.mk₁ (prepackedStream fields)) bank)=
+          prepackedLift (Tape.mk₂ (prepackedStream fields).reverse []) (enter,out) ∧
+      (∀ s v, out (((denseMACFixedAlignLanes k).address (macComparePort s v)).castAdd 4)=
+        macPackedTape ⟨[],if s then ys else xs⟩ v) ∧
+      ∀ q, (∀ i v, q≠macIngressPort k i v) → out q=bank q := by
+  intro fields
+  let bits := macIngressBits xs ys
+  let p₁ := macIngressInstall k bits 0 bank
+  let p₂ := macIngressInstall k bits 1 p₁
+  let p₃ := macIngressInstall k bits 2 p₂
+  let p₄ := macIngressInstall k bits 3 p₃
+  have I (i : Fin 4) : Function.Injective (macIngressPort k i) := fun _ _ H => (macIngressPort_inj k H).2
+  have B₁ v : p₁ (macIngressPort k 1 v)=prepackedWordTape [] [] v :=
+    (macIngressOther k bits (by decide : (0:Fin 4)≠1) bank v).trans (Blank 1 v)
+  have B₂ v : p₂ (macIngressPort k 2 v)=prepackedWordTape [] [] v := by
+    rw [show p₂=macIngressInstall k bits 1 p₁ from rfl,macIngressOther k bits (by decide : (1:Fin 4)≠2),
+      show p₁=macIngressInstall k bits 0 bank from rfl,macIngressOther k bits (by decide : (0:Fin 4)≠2)]
+    exact Blank 2 v
+  have B₃ v : p₃ (macIngressPort k 3 v)=prepackedWordTape [] [] v := by
+    rw [show p₃=macIngressInstall k bits 2 p₂ from rfl,macIngressOther k bits (by decide : (2:Fin 4)≠3),
+      show p₂=macIngressInstall k bits 1 p₁ from rfl,macIngressOther k bits (by decide : (1:Fin 4)≠3),
+      show p₁=macIngressInstall k bits 0 bank from rfl,macIngressOther k bits (by decide : (0:Fin 4)≠3)]
+    exact Blank 3 v
+  have Route : PrepackedLoadRoute (macIngressPort k) enter fields (.inl (0,.tag)) bank p₄ :=
+    .more 0 (bits 0) _ _ _ (I 0) (Blank 0)
+      (.more 1 (bits 1) _ _ _ (I 1) B₁
+        (.more 2 (bits 2) _ _ _ (I 2) B₂
+          (.more 3 (bits 3) _ _ _ (I 3) B₃ (.done p₄))))
+  have Read (i : Fin 4) : p₄ (macIngressPort k i true)=prepackedWordTape [] (bits i) true := by
+    fin_cases i
+    · exact (macIngressOther k bits (by decide : (3:Fin 4)≠0) p₃ true).trans
+        ((macIngressOther k bits (by decide : (2:Fin 4)≠0) p₂ true).trans
+          ((macIngressOther k bits (by decide : (1:Fin 4)≠0) p₁ true).trans
+            (macIngressInstallAt k bits 0 bank true)))
+    · exact (macIngressOther k bits (by decide : (3:Fin 4)≠1) p₃ true).trans
+        ((macIngressOther k bits (by decide : (2:Fin 4)≠1) p₂ true).trans
+          (macIngressInstallAt k bits 1 p₁ true))
+    · exact (macIngressOther k bits (by decide : (3:Fin 4)≠2) p₃ true).trans
+        (macIngressInstallAt k bits 2 p₂ true)
+    · exact macIngressInstallAt k bits 3 p₃ true
+  refine ⟨p₄,?_,?_,?_⟩
+  · simpa only [List.append_nil,Tape.mk₁] using
+      prepackedMultitape_load M enter (macIngressPort k) Route [] []
+  · intro s v
+    exact (Read (macComparePort s v)).trans (macIngressWord xs ys s v)
+  · intro q P
+    exact (macIngressInstallAway k bits 3 p₃ q (P 3)).trans
+      ((macIngressInstallAway k bits 2 p₂ q (P 2)).trans
+        ((macIngressInstallAway k bits 1 p₁ q (P 1)).trans
+          (macIngressInstallAway k bits 0 bank q (P 0))))
+
+/-- Exact ordinary bit length and measured source time for the four
+literal input tracks. No alternate representation of a packed cell is
+read by the source controller. -/
+theorem denseMACPackedInputFields_cost (xs ys : List PackedCell) :
+    let fields := denseMACPackedInputFields xs ys
+    (prepackedStream fields).length=4*(xs.length+ys.length)+4 ∧
+    prepackedTicks fields=6*(xs.length+ys.length)+16 := by
+  intro fields
+  have B₀ : (macIngressBits xs ys 0).length=xs.length := List.length_map _
+  have B₁ : (macIngressBits xs ys 1).length=xs.length := List.length_map _
+  have B₂ : (macIngressBits xs ys 2).length=ys.length := List.length_map _
+  have B₃ : (macIngressBits xs ys 3).length=ys.length := List.length_map _
+  have F := (mac_origin CSLibReciprocalCost PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.fieldLength)
+  constructor
+  · simp only [fields,denseMACPackedInputFields,prepackedStream,List.flatMap_cons,List.flatMap_nil,List.append_nil,
+      List.length_append,F,B₀,B₁,B₂,B₃]
+    omega
+  · simp only [fields,denseMACPackedInputFields,prepackedTicks,List.map_cons,List.map_nil,List.sum_cons,
+      List.sum_nil,prepackedFieldTicks,B₀,B₁,B₂,B₃]
+    omega
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter
