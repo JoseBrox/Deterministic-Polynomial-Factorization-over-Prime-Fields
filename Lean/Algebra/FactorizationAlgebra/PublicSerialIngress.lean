@@ -812,7 +812,8 @@ private theorem on_quotient (live : Lanes) (wire : WordHead) (flag : Bool)
   | zero => rfl
   | succ t ih => simp only [execute.eq_2,serialSquarefreeTick,ih]
 
-open PublicQuotientComplete (Terminal saved)
+open PublicQuotientComplete (Terminal saved oneWord)
+open PrimeFieldFactorization.PublicFactorOutputCodec (natFrame)
 
 private theorem splice_quotient (live : Lanes) {s : GcdState C k}
     (wire : WordHead) (flag : Bool) (d w : UnaryIndexTape.State)
@@ -1221,7 +1222,12 @@ theorem serial_nonunit_first_layer {p : ℕ} [Fact p.Prime] (live : Lanes)
             PublicSquarefreeLayerFrame.budgetMode (decide (p=2)) p zs)) ∧
       Outcome O Y W C₀ r ∧ v.keep.y=r.out.g ∧ v.keep.nextC=r.nextC ∧ v.keep.row.output=O.normalized ∧
       v.block=⟨[],blocks.flatMap factorFrame⟩ ∧
-      (∀ tail, readFactors blocks.length (v.block.rest++tail)=some (blocks,tail)) := by
+      
+      (∀ tail, readFactors blocks.length (v.block.rest++tail)=some (blocks,tail)) ∧
+      ∃ last : Terminal p,
+        v.keep.row=bankRow (p := p) O last.layout last.pos ∧ v.keep.b=oneWord p ∧
+        v.keep.y=bank (ys++[1]) ∧ v.keep.spare=⟨[],[]⟩ ∧ v.count=⟨[],[]⟩ ∧
+        v.z=bank zs ∧ v.tags.rest=natFrame 2 := by
   dsimp only
   have noUnit : normalize (EuclideanDomain.gcd R G) ≠ 1 := same ▸ nonunit
   obtain ⟨l,i,ys,retired,b,e,inv,ev,ht,sz,hi,hy,Y,P⟩ :=
@@ -1255,7 +1261,7 @@ theorem serial_nonunit_first_layer {p : ℕ} [Fact p.Prime] (live : Lanes)
     have pre : PublicSquarefreeFirstQuotients.preflight r₀=true :=
       PublicSquarefreeFirstQuotients.owned_preflight O l i ws cs ys retired b inv
     simp [execute,serialFramedTick,frameInlet,stop,pre,pad]
-  obtain ⟨r,T,Hr,hBlank,hMonic⟩ :=
+  obtain ⟨r,T,Hr,hBlank,hMonic,last,hs⟩ :=
     PublicSquarefreeFirstQuotients.both_from_owned_bounded O l i ws cs ys hy e.reverse ht retired b inv B A
   obtain ⟨zs,can,word,hz⟩ := Hr.z
   have clean : PublicSquarefreeLayerFrame.Clean r := ⟨Hr.remainderBlank,
@@ -1276,7 +1282,7 @@ theorem serial_nonunit_first_layer {p : ℕ} [Fact p.Prime] (live : Lanes)
       normalize (EuclideanDomain.gcd (ofDense (ws++[1])) (ofDense (cs++[1]))) := hz.trans (by rw [gp])
   have read := PublicSquarefreeLayerFrame.read_next_layer r zs can fMonic
   rw [gp] at Hr
-  refine ⟨r,v,ys,zs,retired,e,inv,ev,?_,Hr,rfl,rfl,Hr.parked.1,?_,?_⟩
+  refine ⟨r,v,ys,zs,retired,e,inv,ev,?_,Hr,rfl,rfl,Hr.parked.1,?_,?_,?_⟩
   · simpa only [k₀,List.append_nil] using (front.join gate).join tail
   · dsimp [v,PublicSquarefreeLayerFrame.serialized]; rw [hz']
   · intro l
@@ -1284,6 +1290,10 @@ theorem serial_nonunit_first_layer {p : ℕ} [Fact p.Prime] (live : Lanes)
     change readFactors (PublicSquarefreeLayerFrame.semanticBlocks (ofDense zs)).length
       (v.block.rest++l)=some (PublicSquarefreeLayerFrame.semanticBlocks (ofDense zs),l) at H
     rwa [hz'] at H
+
+  · refine ⟨last,?_,?_,?_,?_,rfl,word,rfl⟩ <;>
+      simp only [v,PublicSquarefreeLayerFrame.serialized,PublicSquarefreeLayerFrame.parked,hs,
+        saved,PublicRemainderSecond.blank]
 
 /-- For a unit inner gcd, the existing w and c are already the first
 block and the residual. Only the occupied scalar lane is erased. -/

@@ -281,7 +281,8 @@ theorem both_from_owned_bounded (C : Ports) (l : Layout) (i : Nat) (ws cs ys : L
       ChargedSegment tick (start (owned C l i ws cs ys retired b inv)) (.ready r) []
         (ownedCost p ws.length cs.length (paddedCoefficients ys).length retired.length inv.length) ∧
       Outcome C (ofDense (ys++[1])) (ofDense (ws++[1])) (ofDense (cs++[1])) r ∧
-      r.out.work = blank ∧ (ofDense (ws++[1]) /ₘ ofDense (ys++[1])).Monic := by
+      r.out.work = blank ∧ (ofDense (ws++[1]) /ₘ ofDense (ys++[1])).Monic ∧
+      ∃ last : Terminal p, r.out=saved C ys last := by
   let r := owned C l i ws cs ys retired b inv
   let h : Hold := ⟨bankRow (p := p) C l i,bank (ys++[1]),r.answer.b,bank (ws++[1]),bank (cs++[1]),
     ⟨[],[]⟩,⟨[],[]⟩⟩
@@ -310,7 +311,7 @@ theorem both_from_owned_bounded (C : Ports) (l : Layout) (i : Nat) (ws cs ys : L
   refine ⟨_,⟨m,bound,by simpa only [List.nil_append] using M⟩,?_⟩
   refine ⟨⟨⟨ys++[1],PublicHigherDerivativeTrim.canonical_kept ys 1 one_ne_zero,rfl,rfl⟩,
     ⟨outW,canW,rfl,valW⟩,⟨outC,canC,rfl,valC⟩,
-    ⟨zeroW,zeroC⟩,rfl,rfl,rfl,rfl,rfl⟩,rfl,?_⟩
+    ⟨zeroW,zeroC⟩,rfl,rfl,rfl,rfl,rfl⟩,rfl,?_,lastW,rfl⟩
   rwa [← valW]
 
 

@@ -873,6 +873,8 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicSquarefree
 
 lake build +FactorizationAlgebra.PublicSerialResidual
 
+lake build +FactorizationAlgebra.PublicSerialNextLayer
+
 lake env lean -t0 -DwarningAsError=true Audit.lean | tee "$audit"
 python3 - "$audit" <<'PY'
 import re

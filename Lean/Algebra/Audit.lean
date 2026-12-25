@@ -1,3 +1,4 @@
+import FactorizationAlgebra.PublicSerialNextLayer
 import FactorizationAlgebra.PublicSerialResidual
 import PublicSquarefreePadModeF2
 import RetainedPrimaryPairWindowF5
@@ -10722,3 +10723,6 @@ end
 
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSquarefreeLayerFrame.through_quotients_mode
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSquarefreeLayerFrame.from_clean_return_mode
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialNextLayer.serial_next_gcd
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialNextLayer.serial_first_then_next

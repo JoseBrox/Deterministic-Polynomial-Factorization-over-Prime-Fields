@@ -437,7 +437,7 @@ theorem from_mounted (C : Ports) (w c : List (ZMod p)) (z : Terminal p)
     obtain ⟨r,ev,n,D,keep,Y⟩ := old_euclid C z.layout z.pos old w c cp (by omega) auth
     exact ⟨r,ev,_,by simpa only [start,saved,cfg,bank,x,y,List.nil_append] using P.join (O.join (B.join D)),keep,Y⟩
 
-private theorem leading_one_words (xs : List (ZMod p)) (hm : (ofDense xs).Monic)
+theorem leading_one_words (xs : List (ZMod p)) (hm : (ofDense xs).Monic)
     (hd : (ofDense xs).natDegree=xs.length-1) : ∃ pre, xs=pre++[1] := by
   induction xs using List.reverseRecOn with
   | nil =>
