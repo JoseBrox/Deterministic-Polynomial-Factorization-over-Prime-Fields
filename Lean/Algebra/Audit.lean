@@ -10786,3 +10786,5 @@ end
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialThirdContinue.first_nonunit_finishes
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialThirdContinue.second_unit_finishes
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialThirdContinue.finish_earlier
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialThirdContinue.finish_first_exhausted
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialThirdContinue.first_positive_to_next

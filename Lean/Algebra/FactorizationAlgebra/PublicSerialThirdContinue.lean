@@ -1,6 +1,7 @@
 import FactorizationAlgebra.PublicSerialThirdQuotients
 import FactorizationAlgebra.PublicSquarefreeMultiplicity
 import FactorizationAlgebra.PublicSerialResidual
+import FactorizationAlgebra.PublicSerialUnitTail
 
 namespace PrimeFieldTapeLedger.ReducedAddTape.PublicSerialThirdContinue
 
@@ -47,6 +48,7 @@ structure Carry (k : ℕ) where
   exit : WriteExit
 
 inductive State (C k : ℕ) where
+  | first (s : PublicSerialUnitTail.State C k)
   | prior (s : PublicSerialThirdQuotients.State C k)
   | residual (h : Carry k) (q : ShapeMode)
   | seed (h : Carry k) (q : ROMPhase 3)
@@ -173,6 +175,24 @@ private def priorInlet (s : PublicSerialThirdQuotients.State C k) : Option (Stat
   | some z => some z
   | none => regularPriorInlet s
 
+/-- The first-layer controller has one residual selector, the existing
+UnitTail scan. Its positive branch transfers the actual old next inlet. -/
+def firstStart (s : PublicSerialIngress.FramedState C k) (extra : PackedHead) : State C k :=
+  .first (.prior s extra)
+
+private def nextLayerEntry (s : PublicSerialNextLayer.State C k) : State C k :=
+  .prior (.prior (.prior (.prior s)))
+
+private def firstLegExit : PublicSerialUnitTail.State C k → Option (State C k)
+  | .prior (.prior (.unitBlock wire flag d w z pad (.ready v))) extra =>
+    some (.innerComplete ⟨⟨wire,flag,d,w,z,pad⟩,extra,v,.done⟩)
+  | .prior (.frame wire flag d w z true pad (.ready v)) extra =>
+    if PublicSerialResidual.retiredGuard v then some (.innerDone ⟨⟨wire,flag,d,w,z,pad⟩,extra,v,.done⟩) else none
+  | .append wire flag d w z pad (.ready v) extra =>
+    some (.innerComplete ⟨⟨wire,flag,d,w,z,pad⟩,extra,v,.done⟩)
+  | .next s => some (nextLayerEntry s)
+  | _ => none
+
 private def finishResidual (h : Carry k) (s : PublicEuclidRotation.Shape) : State C k :=
   match h.exit,s with
   | .done,.positive =>
@@ -202,6 +222,10 @@ private def afterAdvance (h : Carry k) : State C k :=
 /-- One residual scan selects the next Euclid chain or the terminal retained
 factor. An occupied multiplicity is not cleared or re-seeded. -/
 def tick (live : Lanes) : State C k → State C k × List Bool
+  | .first s =>
+    match firstLegExit s with
+    | some z => (z,[])
+    | none => let q := PublicSerialUnitTail.tick live s; (.first q.1,q.2)
   | .prior s =>
     match priorInlet s with
     | some v => (v,[])
@@ -551,6 +575,135 @@ theorem finish_earlier (live : Lanes) (s z : PublicSerialThirdQuotients.State C 
     | secondExhausted m v oldTags => rfl
   simpa only [List.append_nil] using (before_prior_inlet live s z out t H).join
     (show ChargedSegment (tick live) (.prior z) u [] 1 from ⟨1,by decide,by simp [execute,gate]⟩)
+
+private theorem first_leg_stop (live : Lanes) (s : PublicSerialUnitTail.State C k)
+    (h : (firstLegExit s).isSome=true) :
+    PublicSerialUnitTail.tick live s=(s,[]) ∨ ∃ q, s=.next q := by
+  cases s <;> try contradiction
+  case next q => exact Or.inr ⟨q,rfl⟩
+  case append wire flag d w z pad f extra =>
+    cases f <;> first | exact Or.inl rfl | cases h
+  case prior a extra =>
+    cases a <;> try contradiction
+    case frame wire flag d w z fromUnit pad f =>
+      cases fromUnit <;> try contradiction
+      cases f <;> first | exact Or.inl rfl | cases h
+    case prior a =>
+      cases a <;> try contradiction
+      rename_i wire flag d w z pad f
+      cases f <;> first | exact Or.inl rfl | cases h
+
+private theorem unit_tail_stays_next (live : Lanes) (s : PublicSerialNextLayer.State C k) (t : ℕ) :
+    (execute (PublicSerialUnitTail.tick live) t (.next s)).1=
+      .next ((execute (PublicSerialNextLayer.tick live) t s).1) := by
+  induction t generalizing s with
+  | zero => rfl
+  | succ t ih => simp only [execute.eq_2,PublicSerialUnitTail.tick,ih]
+
+/-- An exhausted UnitTail trace cannot pass the active positive handoff:
+the old .next constructor stays .next. Other earlier accepted cuts idle. -/
+private theorem before_first_terminal (live : Lanes) (s z : PublicSerialUnitTail.State C k)
+    (out : List Bool) (t : ℕ) (Z : ∀ q, z≠.next q)
+    (H : execute (PublicSerialUnitTail.tick live) t s=(z,out)) :
+    ∃ n ≤ t, execute (tick live) n (.first s)=(.first z,out) := by
+  induction t generalizing s out with
+  | zero =>
+    simp only [execute.eq_1,Prod.mk.injEq] at H
+    rcases H with ⟨rfl,rfl⟩
+    exact ⟨0,le_rfl,rfl⟩
+  | succ t ih =>
+    cases E : firstLegExit s with
+    | none =>
+      let a := PublicSerialUnitTail.tick live s
+      let f := execute (PublicSerialUnitTail.tick live) t a.1
+      have K : (f.1,a.2++f.2)=(z,out) := H
+      obtain ⟨A,B⟩ := Prod.mk.inj K
+      obtain ⟨n,hn,N⟩ := ih a.1 f.2 (Prod.ext A rfl)
+      refine ⟨n+1,by omega,?_⟩
+      simp only [execute.eq_2,tick,E]
+      change ((execute (tick live) n (.first a.1)).1,
+        a.2++(execute (tick live) n (.first a.1)).2)=(.first z,out)
+      rw [N,B]
+    | some u =>
+      rcases first_leg_stop live s (by simp only [E,Option.isSome_some]) with idle | ⟨q,rfl⟩
+      · have I (n : ℕ) : execute (PublicSerialUnitTail.tick live) n s=(s,[]) := by
+          induction n with
+          | zero => rfl
+          | succ n ih => simp only [execute.eq_2,idle,ih,List.nil_append]
+        rw [I] at H
+        rcases Prod.mk.inj H with ⟨rfl,rfl⟩
+        exact ⟨0,Nat.zero_le _,rfl⟩
+      · exact (Z _ ((congrArg Prod.fst H).symm.trans (unit_tail_stays_next live q (t+1)))).elim
+
+/-- The actual terminal UnitTail append is already paid. Only its final
+parked frame is selected; no second writer or residual bank is created. -/
+theorem finish_first_exhausted (live : Lanes) (m : Meta k) (s : PublicSerialIngress.FramedState C k)
+    (extra : PackedHead) (v : F) (out : List Bool) (t : ℕ)
+    (H : ChargedSegment (PublicSerialUnitTail.tick live) (.prior s extra)
+      (.append m.wire m.flag m.d m.w m.z m.pad (.ready v) extra) out t) :
+    ChargedSegment (tick (C := C) live) (firstStart s extra)
+      (.innerComplete ⟨m,extra,v,.done⟩) out (t+1) := by
+  obtain ⟨n,hn,N⟩ := H
+  obtain ⟨j,hj,J⟩ := before_first_terminal live _ _ out n (by intro q h; cases h) N
+  have P : ChargedSegment (tick (C := C) live) (firstStart s extra)
+      (.first (.append m.wire m.flag m.d m.w m.z m.pad (.ready v) extra)) out t :=
+    ⟨j,hj.trans hn,J⟩
+  simpa only [List.append_nil] using P.join
+    (show ChargedSegment (tick (C := C) live) _ (.innerComplete ⟨m,extra,v,.done⟩) [] 1
+      from ⟨1,by decide,rfl⟩)
+
+/-- The same UnitTail scan on a positive retained C′ transfers its actual
+active NextLayer inlet once. Nothing invokes an old first-layer solve. -/
+theorem first_positive_to_next {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Meta k)
+    (v : F) (extra : PackedHead) (cs : List (ZMod p)) (cp : cs≠[])
+    (Cs : v.keep.nextC=bank (cs++[1])) (Y : v.keep.y.past=[])
+    (B : v.block.past=[]) (count : v.count=⟨[],[]⟩) :
+    let fr : PublicSerialIngress.FramedState C k := .frame m.wire m.flag m.d m.w m.z false m.pad (.ready v)
+    ChargedSegment (tick live) (firstStart fr extra) (nextLayerEntry (.prior fr extra))
+      [] (1+(shapeCost (PublicSquarefreeLayerFrame.mountedWidth p)+1)+1) := by
+  dsimp only
+  let fr : PublicSerialIngress.FramedState C k := .frame m.wire m.flag m.d m.w m.z false m.pad (.ready v)
+  let ins : PublicSerialUnitTail.State C k := .inspect (.first false) m.wire m.flag m.d m.w m.z m.pad v extra
+  let accept := v.keep.nextC.past.isEmpty && v.keep.y.past.isEmpty && v.block.past.isEmpty &&
+    v.count.past.isEmpty && v.count.rest.isEmpty
+  have acc : accept=true := by simp [accept,Cs,Y,B,count,bank]
+  have gate : ChargedSegment (tick live) (firstStart fr extra) (.first ins) [] 1 := by
+    refine ⟨1,by decide,?_⟩
+    simp only [execute.eq_2,execute.eq_1,List.append_nil]
+    change (let q := match (if accept then some ins else none) with
+      | some a => (a,([] : List Bool))
+      | none => let b := PublicSerialIngress.serialFramedTick live fr; (.prior b.1 extra,b.2)
+      (State.first q.1,q.2)) = (.first ins,[])
+    simp only [acc,ite_true]
+  let a : PublicEuclidRotation.Scan := ⟨.first false,v.keep.nextC⟩
+  let b : PublicEuclidRotation.Scan := ⟨.done .positive,v.keep.nextC⟩
+  let put (q : PackedHead) : F := {v with keep := {v.keep with nextC := q}}
+  have same : put v.keep.nextC=v := by cases v with | mk h z t block c => cases h; rfl
+  let scan (s : PublicEuclidRotation.Scan) : State C k :=
+    .first (.inspect s.mode m.wire m.flag m.d m.w m.z m.pad (put s.lane) extra)
+  have E : execute shapeTick (shapeCost (PublicSquarefreeLayerFrame.mountedWidth p)) a=(b,[]) := by
+    have H := (PublicSquarefreeLayerFrame.canonical_word_view (cs++[1])
+      (PublicHigherDerivativeTrim.canonical_kept cs (1 : ZMod p) one_ne_zero)).1
+    cases cs with
+    | nil => exact (cp rfl).elim
+    | cons x xs => simpa [a,b,Cs,PublicSquarefreeDisposition.useFirst] using H
+  have scanRun := PublicSquarefreeLayerFrame.relayCharged (step := tick live)
+    shapeTick (fun s => shapeReady s.mode) scan (fun s => (tick live (scan s)).1)
+    ?_ ?_ ?_ _ a b [] E rfl
+  · have A₀ : scan a=.first ins := by simp only [scan,a,ins,same]
+    have L : (tick live (scan b)).1=.first (.next (.prior fr extra)) := by
+      change (.first (.next (.prior (.frame m.wire m.flag m.d m.w m.z false m.pad
+        (.ready (put v.keep.nextC))) extra)) : State C k)=_
+      rw [same]
+    have S : ChargedSegment (tick live) (.first ins) (.first (.next (.prior fr extra))) []
+        (shapeCost (PublicSquarefreeLayerFrame.mountedWidth p)+1) := by
+      simpa only [A₀,L] using scanRun
+    have go : ChargedSegment (tick live) (.first (.next (.prior fr extra))) (nextLayerEntry (.prior fr extra)) [] 1 :=
+      ⟨1,by decide,rfl⟩
+    exact (gate.join S).join go
+  all_goals
+    rintro ⟨mode,lane⟩ h
+    cases mode <;> first | rfl | cases h
 
 private def makeCarry (m : Meta k) (earlier : PackedHead)
     (r : PublicSquarefreeFirstQuotients.Result) : Carry k :=
