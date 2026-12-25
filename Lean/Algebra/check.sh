@@ -42,6 +42,7 @@ lake build +FactorizationAlgebra.PublicMonicLinearOutputTape
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicMonicLinearOutputTapeKernelFixture.olean PublicMonicLinearOutputTapeKernelFixture.lean
 # Kernel check of actual nonmonic power ingress, F7 inversion, F17 borrow and F2 bypass.
 lake build +FactorizationAlgebra.PublicNonmonicPowerIngress
+lake build +FactorizationAlgebra.PublicHigherNormalizeRows
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicNonmonicPowerIngressKernelFixture.olean PublicNonmonicPowerIngressKernelFixture.lean
 # Kernel check of physical lower load and same-bank F7 normalization.
 lake build +FactorizationAlgebra.PublicNonmonicNormalizedLower
@@ -56,7 +57,6 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicHigherLead
 lake build +FactorizationAlgebra.PublicHigherLeadingInverse
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicHigherLeadingInverseKernelFixture.olean PublicHigherLeadingInverseKernelFixture.lean
 # Kernel check of the physical stream of all higher normalized rows and exact F7 parser readback.
-lake build +FactorizationAlgebra.PublicHigherNormalizeRows
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicHigherNormalizeRowsKernelFixture.olean PublicHigherNormalizeRowsKernelFixture.lean
 # Kernel check of the physical derivative-zero guard, both raw F2 branches and literal counter wrap.
 lake build +FactorizationAlgebra.PublicHigherDerivativeGuard

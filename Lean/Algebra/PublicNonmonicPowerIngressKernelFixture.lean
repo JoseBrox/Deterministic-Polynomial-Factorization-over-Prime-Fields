@@ -1,3 +1,4 @@
+import FactorizationAlgebra.PublicHigherNormalizeRows
 import FactorizationAlgebra.PublicNonmonicPowerIngress
 import PrimeFieldFactorization.RadixOutputWindow
 
@@ -102,5 +103,23 @@ theorem first_square_left7 :
       ⟨.copy,⟨[true,false,true],[false,true]⟩,⟨[],[true,false]⟩,⟨[],[]⟩⟩ =
       (⟨.ready,⟨[true,false,true],[false,true]⟩,⟨[],[true,false]⟩,⟨[],[false,true]⟩⟩,[]) :=
   ⟨rfl,rfl⟩
+
+set_option maxRecDepth 8192 in
+/-- The issued F7 square's zero slot is already occupied. Given the
+four-bit residue of 1 in the reducer's output slot, the raw return
+step writes it to that destination and rewinds without consuming the
+residue or scanning either older history. This does not run the reducer. -/
+theorem first_square_raw_write7 :
+    let r := ResultReissue.issue firstSquare7
+    let dest := (selectRoles r.roles r.tapes).t0
+    let res : WordHead := ⟨[],[true,false,false,false]⟩
+    execute PublicHigherNormalizeRows.rawOverwriteTick 10 ⟨.copy,res,r.modulus,dest⟩ =
+      (⟨.ready,res,r.modulus,⟨dest.past,res.rest⟩⟩,[]) ∧
+    execute PublicHigherNormalizeRows.rawOverwriteTick 6
+      ⟨.copy,⟨[true,false],[false,true,false]⟩,⟨[],[false,false]⟩,
+        ⟨[false,true],[true,false,true]⟩⟩ =
+      (⟨.ready,⟨[true,false],[false,true,false]⟩,⟨[],[false,false]⟩,
+        ⟨[false,true],[false,true,true]⟩⟩,[]) := by
+  exact ⟨rfl,rfl⟩
 
 end PublicNonmonicPowerIngressKernelFixture

@@ -1794,6 +1794,7 @@ import FactorizationAlgebra.RetainedFirstNormPromiseF7
 #print axioms PublicNonmonicPowerIngressKernelFixture.ready7
 #print axioms PublicNonmonicPowerIngressKernelFixture.first_square_right7
 #print axioms PublicNonmonicPowerIngressKernelFixture.first_square_left7
+#print axioms PublicNonmonicPowerIngressKernelFixture.first_square_raw_write7
 #print axioms PublicNonmonicPowerIngressKernelFixture.inverse7
 #print axioms PublicNonmonicPowerIngressKernelFixture.borrow17
 #print axioms PublicNonmonicPowerIngressKernelFixture.bypass2
@@ -1843,6 +1844,7 @@ import FactorizationAlgebra.RetainedFirstNormPromiseF7
 #print axioms PublicHigherLeadingInverseKernelFixture.inverse7
 #print axioms PublicHigherLeadingInverseKernelFixture.monic2
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicHigherNormalizeRows.load_exact
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicHigherNormalizeRows.rawOverwrite_exact
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicHigherNormalizeRows.emit_exact
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicHigherNormalizeRows.frameWord
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicHigherNormalizeRows.row_exact

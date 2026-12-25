@@ -1,4 +1,5 @@
 import FactorizationAlgebra.PublicHigherLeadingInverse
+import PrimeFieldFactorization.RadixOutputWindow
 
 namespace PrimeFieldTapeLedger.ReducedAddTape.PublicHigherNormalizeRows
 
@@ -114,6 +115,68 @@ theorem emit_exact (s : Transfer) (bs wp : List Bool) (ps : List PackedCell) :
   simp only [List.length_reverse,List.reverse_reverse,List.append_nil] at hx
   rw [hx]
   rfl
+
+/-- Overwrite one occupied raw window. All three return moves are
+bounded by the width ruler, not by either head's old left history. -/
+def rawOverwriteTick (s : RadixWindow) : RadixWindow × List Bool :=
+  match s.phase with
+  | .copy =>
+    match s.width.rest,s.product.rest,s.chunk.rest with
+    | a::as,b::bs,_::ds =>
+      ({s with product := s.product.advance b bs, width := s.width.advance a as, chunk := s.chunk.advance b ds},[])
+    | [],_,_ => ({s with phase := .back},[])
+    | _,_,_ => (s,[])
+  | _ => radixLoanTick s
+
+private theorem rawOverwriteForward (r src dst sp sr dp dr rp : List Bool)
+    (hs : src.length = r.length) (hd : dst.length = r.length) :
+    execute rawOverwriteTick (r.length+1)
+      ⟨.copy,⟨sp,src++sr⟩,⟨rp,r⟩,⟨dp,dst++dr⟩⟩ =
+      (⟨.back,⟨src.reverse++sp,sr⟩,⟨r.reverse++rp,[]⟩,⟨src.reverse++dp,dr⟩⟩,[]) := by
+  induction r generalizing src dst sp dp rp with
+  | nil => cases src <;> cases dst <;> simp_all [rawOverwriteTick,execute]
+  | cons a r ih =>
+    cases src with
+    | nil => simp at hs
+    | cons b src =>
+      cases dst with
+      | nil => simp at hd
+      | cons d dst =>
+        simp only [List.length_cons,Nat.succ_inj] at hs hd
+        rw [List.length_cons,execute.eq_2]
+        simp only [List.cons_append,rawOverwriteTick,WordHead.advance,ih src dst (b::sp) (b::dp) (a::rp) hs hd,List.nil_append]
+        simp [List.reverse_cons,List.append_assoc]
+
+private theorem rawOverwriteBack (r src sp dp sr dr rr : List Bool)
+    (h : src.length = r.length) :
+    execute rawOverwriteTick (r.length+1)
+      ⟨.back,⟨src++sp,sr⟩,⟨r,rr⟩,⟨src++dp,dr⟩⟩ =
+      (⟨.ready,⟨sp,src.reverse++sr⟩,⟨[],r.reverse++rr⟩,⟨dp,src.reverse++dr⟩⟩,[]) := by
+  induction r generalizing src sr dr rr with
+  | nil => cases src <;> simp_all [rawOverwriteTick,radixLoanTick,execute]
+  | cons a r ih =>
+    cases src with
+    | nil => simp at h
+    | cons b src =>
+      simp only [List.length_cons,Nat.succ_inj] at h
+      rw [List.length_cons,execute.eq_2]
+      simp only [List.cons_append,rawOverwriteTick,radixLoanTick,ih src (b::sr) (b::dr) (a::rr) h,List.nil_append]
+      simp [List.reverse_cons,List.append_assoc]
+
+/-- A raw reducer result can replace an already occupied block in
+exactly two local passes. Neither tail beyond the block nor either
+older head history is changed, and all three cursors return. -/
+theorem rawOverwrite_exact (r src dst sp sr dp dr : List Bool)
+    (hs : src.length = r.length) (hd : dst.length = r.length) :
+    execute rawOverwriteTick (transferCost r.length)
+      ⟨.copy,⟨sp,src++sr⟩,⟨[],r⟩,⟨dp,dst++dr⟩⟩ =
+      (⟨.ready,⟨sp,src++sr⟩,⟨[],r⟩,⟨dp,src++dr⟩⟩,[]) := by
+  unfold transferCost
+  rw [execute_add,rawOverwriteForward r src dst sp sr dp dr [] hs hd]
+  have B := rawOverwriteBack r.reverse src.reverse sp dp sr dr []
+    (by simpa only [List.length_reverse] using hs)
+  simp only [List.length_reverse,List.reverse_reverse,List.append_nil] at B
+  simpa only [List.append_nil,List.nil_append] using B
 
 structure Fixed where
   raw : WordHead
