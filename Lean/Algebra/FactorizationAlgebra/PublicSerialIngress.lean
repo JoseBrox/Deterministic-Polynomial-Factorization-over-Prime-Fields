@@ -789,6 +789,39 @@ private theorem splice_pure_root_rows (live : Lanes) {s : PureRestartState C k}
     simpa only [List.append_nil] using P.join Q
 
 open PrimeFieldFactorization.PublicFactorOutputCodec (ofDense) in
+private theorem first_pure_root_words {p : ℕ} [Fact p.Prime] (pre : List (ZMod p))
+    (lead : ZMod p) (h : 2 ≤ pre.length) (hl : lead≠0)
+    (originalZero : (ofDense (normalizedCoeffs pre lead)).derivative=0) :
+    let ys := PrimeFieldFactorization.denseCoefficientStride p (normalizedCoeffs pre lead)
+    1<ys.length ∧ ys[ys.length-1]?.getD 0=1 := by
+  intro ys
+  let F := normalizedCoeffs pre lead
+  obtain ⟨_,read,pow,_⟩ := PublicHigherStride.stridePacket_semantics pre lead h hl originalZero
+  have rowF : F=PublicQuotientRaw.normPrefix pre lead++[1] := PublicQuotientRaw.normalized_rows pre lead hl
+  have degF : (ofDense F).natDegree=pre.length := by
+    rw [rowF,ofDense_degree _ (PublicHigherDerivativeTrim.canonical_kept _ _ one_ne_zero)]
+    simp [PublicQuotientRaw.normPrefix]
+  have Gdeg : (ofDense ys).natDegree=ys.length-1 := readPadded_degree read
+  have pw : ofDense F=ofDense ys ^ p := pow
+  have degPow := congrArg Polynomial.natDegree pw
+  rw [degF,Polynomial.natDegree_pow,Gdeg] at degPow
+  have pos : 1<ys.length := by
+    by_contra! A
+    rw [show ys.length-1=0 by omega,Nat.mul_zero] at degPow
+    omega
+  have last : ys[ys.length-1]?.getD 0=1 := by
+    have E := PrimeFieldFactorization.denseCoefficientStride_getD p (Fact.out : p.Prime).pos F (ys.length-1)
+    change ys[ys.length-1]?.getD 0=F[(ys.length-1)*p]?.getD 0 at E
+    rw [E,Nat.mul_comm (ys.length-1) p,← degPow]
+    have monic : (ofDense F).Monic := by
+      rw [rowF]
+      exact PublicSquarefreeDivision.monic_dense _
+    change (ofDense F).coeff pre.length=1
+    rw [← degF]
+    exact monic.coeff_natDegree
+  exact ⟨pos,last⟩
+
+open PrimeFieldFactorization.PublicFactorOutputCodec (ofDense) in
 /-- Finish the actual restarted guard on its one reserved work packet.
 The switch executes the first Rows tick, rather than charging another
 selector. The two outputs use exactly the existing physical row passes. -/
@@ -824,30 +857,8 @@ theorem serial_pure_guard_rows {p : ℕ} [Fact p.Prime] (live : Lanes)
         (t+(1+PublicHigherDerivativeRows.stageBudget n r.output.rest.length ys.tail.length
           (paddedCoefficients ds).length)))) := by
   intro n ys r zero next ds wrap
-  let F := normalizedCoeffs pre lead
-  obtain ⟨_,read,pow,_⟩ := PublicHigherStride.stridePacket_semantics pre lead h hl originalZero
-  have rowF : F=PublicQuotientRaw.normPrefix pre lead++[1] := PublicQuotientRaw.normalized_rows pre lead hl
-  have degF : (ofDense F).natDegree=pre.length := by
-    rw [rowF,ofDense_degree _ (PublicHigherDerivativeTrim.canonical_kept _ _ one_ne_zero)]
-    simp [PublicQuotientRaw.normPrefix]
-  have Gdeg : (ofDense ys).natDegree=ys.length-1 := readPadded_degree read
-  have pw : ofDense F=ofDense ys ^ p := pow
-  have degPow := congrArg Polynomial.natDegree pw
-  rw [degF,Polynomial.natDegree_pow,Gdeg] at degPow
-  have pos : 1<ys.length := by
-    by_contra! A
-    rw [show ys.length-1=0 by omega,Nat.mul_zero] at degPow
-    omega
-  have last : ys[ys.length-1]?.getD 0=1 := by
-    have E := PrimeFieldFactorization.denseCoefficientStride_getD p (Fact.out : p.Prime).pos F (ys.length-1)
-    change ys[ys.length-1]?.getD 0=F[(ys.length-1)*p]?.getD 0 at E
-    rw [E,Nat.mul_comm (ys.length-1) p,← degPow]
-    have monic : (ofDense F).Monic := by
-      rw [rowF]
-      exact PublicSquarefreeDivision.monic_dense _
-    change (ofDense F).coeff pre.length=1
-    rw [← degF]
-    exact monic.coeff_natDegree
+  obtain ⟨pos,last⟩ := first_pure_root_words pre lead h hl originalZero
+  change 1<ys.length at pos
   obtain ⟨M,_,B⟩ := PublicHigherDerivativeRoute.origin_reads pre lead e old O
   let vs := ys.map ZMod.val
   have pk : r.output=⟨[],PublicHigherNormalizeRows.packets n vs⟩ := by
@@ -1470,6 +1481,399 @@ theorem serial_pure_root_shape {p : ℕ} [Fact p.Prime] (live : Lanes)
       (PureRootShapeState.inspect (C := C) wire old cap bank d w z r q.1,q.2)) shapeRun
     simpa only [execute.eq_2,serialPureRootShapeTick,pure_root_inspect_lift] using K⟩
   exact ⟨current,tag,gs,a,j,ha,E,span,R,by simpa only [List.append_nil] using P.join S⟩
+
+/-- At the first root only, an actual request for another contraction
+stays parked at the Rows end. The other phases are exactly the old
+shape driver, and no new lane is reserved. -/
+def serialPureOnceShapeTick (live : Lanes) (s : PureRootShapeState C k) :
+    PureRootShapeState C k × List Bool :=
+  match s with
+  | .prior (.prior (.rows _ _ _ _ _ _ _ (.pure _ _))) => (s,[])
+  | _ => serialPureRootShapeTick live s
+
+theorem pure_once_second_park (live : Lanes) (wire : WordHead) (old : PackedHead)
+    (cap : WordHead) (bank : PublicRemainderSecond.Workspace) (d w : UnaryIndexTape.State)
+    (z : WiredSchoolbookState k (Fin 6)) (r : Row) (next : PackedHead) :
+    let s : PureRootShapeState C k := .prior (.prior (.rows wire old cap bank d w z (.pure r next)))
+    serialPureOnceShapeTick live s=(s,[]) := rfl
+
+private def pureOnceRowsDone : PureRootRowsState C k → Bool
+  | .rows _ _ _ _ _ _ _ (.pure _ _) | .rows _ _ _ _ _ _ _ (.regular _ _) => true
+  | _ => false
+
+private theorem pure_once_rows_prefix (live : Lanes) {s q : PureRootRowsState C k}
+    {ev : List Bool} {t : ℕ} (H : ChargedSegment (serialPureRootRowsTick live) s q ev t) :
+    ChargedSegment (serialPureOnceShapeTick live) (.prior (.prior s)) (.prior (.prior q)) ev t := by
+  obtain ⟨i,hi,E⟩ := H
+  let wrap (s : PureRootRowsState C k) : PureRootShapeState C k := .prior (.prior s)
+  have idle (s : PureRootRowsState C k) (hs : pureOnceRowsDone s=true) :
+      serialPureRootRowsTick live s=(s,[]) := by
+    cases s with
+    | prior _ => simp [pureOnceRowsDone] at hs
+    | rows _ _ _ _ _ _ _ m => cases m <;> first | rfl | simp [pureOnceRowsDone] at hs
+  have go (s : PureRootRowsState C k) (hs : pureOnceRowsDone s=false) :
+      serialPureOnceShapeTick live (wrap s)=(wrap (serialPureRootRowsTick live s).1,(serialPureRootRowsTick live s).2) := by
+    cases s with
+    | prior _ => rfl
+    | rows _ _ _ _ _ _ _ m => cases m <;> first | rfl | simp [pureOnceRowsDone] at hs
+  obtain ⟨j,hj,J⟩ := PublicHigherCutoffFourth.before_switch pureOnceRowsDone
+    (serialPureRootRowsTick live) (serialPureOnceShapeTick live) wrap idle go i s q ev E
+  exact ⟨j,hj.trans hi,J⟩
+
+private def pureOnceActive : PureRootShapeState C k → Bool
+  | .prior (.prior (.rows _ _ _ _ _ _ _ (.regular _ _))) => true
+  | .trim .. | .inspect .. => true
+  | _ => false
+
+private theorem pure_once_active_tick (live : Lanes) (s : PureRootShapeState C k)
+    (H : pureOnceActive s=true) :
+    serialPureOnceShapeTick live s=serialPureRootShapeTick live s ∧
+      pureOnceActive (serialPureRootShapeTick live s).1=true := by
+  cases s with
+  | prior q =>
+    cases q with
+    | prior q =>
+      cases q with
+      | prior _ => simp [pureOnceActive] at H
+      | rows _ _ _ _ _ _ _ m =>
+        cases m <;> first | exact ⟨rfl,rfl⟩ | simp [pureOnceActive] at H
+    | wipe _ _ _ _ _ _ _ _ _ => simp [pureOnceActive] at H
+    | restart _ => simp [pureOnceActive] at H
+  | trim _ _ _ _ _ _ _ q => cases q <;> exact ⟨rfl,rfl⟩
+  | inspect _ _ _ _ _ _ _ _ _ => exact ⟨rfl,rfl⟩
+
+private theorem pure_once_execute (live : Lanes) (s : PureRootShapeState C k) (t : ℕ)
+    (H : pureOnceActive s=true) :
+    execute (serialPureOnceShapeTick live) t s=execute (serialPureRootShapeTick live) t s := by
+  induction t generalizing s with
+  | zero => rfl
+  | succ t ih =>
+    obtain ⟨step,next⟩ := pure_once_active_tick live s H
+    simp only [execute.eq_2,step,ih _ next]
+
+open PrimeFieldFactorization.PublicFactorOutputCodec (ofDense) in
+private theorem pure_once_finish_singleton {p : ℕ} [Fact p.Prime] (live : Lanes)
+    (s : PureRootRowsState C k) (wire : WordHead) (old : PackedHead) (cap : WordHead)
+    (bank : PublicRemainderSecond.Workspace) (d w : UnaryIndexTape.State)
+    (z : WiredSchoolbookState k (Fin 6)) (r : Row) (fs : List (ZMod p)) (positive : fs≠[])
+    (current : r.output=⟨[],paddedCoefficients (fs++[1])⟩)
+    (nz : (ofDense (fs++[1])).derivative≠0)
+    (degree : (ofDense (fs++[1])).derivative.natDegree=0)
+    (tag : PublicHigherCutoffScale.TagPairBlank z) (ev : List Bool) (t : ℕ)
+    (H : let ds := PublicHigherDerivativeRows.coefficients 1 (fs++[1]).tail
+         ChargedSegment (serialPureRootRowsTick live) s
+           (.rows wire old cap bank d w z (.regular r ⟨[],paddedCoefficients ds⟩)) ev t) :
+    let ds := PublicHigherDerivativeRows.coefficients 1 (fs++[1]).tail
+    let n := PublicNonmonicPowerIngress.mountedWidth p
+    ∃ (a : ZMod p) (j : ℕ),
+      a≠0 ∧ ds=[a]++List.replicate j 0 ∧
+      readPadded (paddedCoefficients [a])=some (0,(ofDense (fs++[1])).derivative) ∧
+      ChargedSegment (serialPureOnceShapeTick live) (.prior (.prior s))
+        (.inspect wire old cap bank d w z r ⟨.done .singleton,⟨[],paddedCoefficients [a]⟩⟩) ev
+        (t+(PublicHigherDerivativeTrim.extraBudget p (paddedCoefficients ds).length 0 j+
+          PublicEuclidRotation.shapeCost n)) := by
+  intro ds n
+  let src : PureRootRecycleState C k :=
+    .prior (.rows wire old cap bank d w z (.regular r ⟨[],paddedCoefficients ds⟩))
+  have J : ChargedSegment (serialPureRootLoopTick live) src src [] 0 := ⟨0,by decide,rfl⟩
+  obtain ⟨_,_,gs,a,j,ha,E,_,R,S⟩ :=
+    serial_pure_root_shape live src wire old cap bank d w z r fs positive current nz tag [] 0 J
+  have gs0 : gs=[] := List.length_eq_zero_iff.mp ((readPadded_degree R).symm.trans degree)
+  subst gs
+  have P : ChargedSegment (serialPureOnceShapeTick live) (.prior (.prior s)) (.prior src) ev t :=
+    pure_once_rows_prefix live H
+  obtain ⟨q,hq,Q⟩ := S
+  rw [← pure_once_execute live (.prior src) q rfl] at Q
+  have D : ChargedSegment (serialPureOnceShapeTick live) (.prior src)
+      (.inspect wire old cap bank d w z r ⟨.done .singleton,⟨[],paddedCoefficients [a]⟩⟩) []
+      (PublicHigherDerivativeTrim.extraBudget p (paddedCoefficients ds).length 0 j+
+        PublicEuclidRotation.shapeCost n) :=
+    ⟨q,by simp only [Nat.zero_add] at hq; exact hq,Q⟩
+  exact ⟨a,j,ha,E,R,by simpa only [List.append_nil] using P.join D⟩
+
+open PrimeFieldFactorization.PublicFactorOutputCodec (ofDense) in
+/-- The actual first raw pure contraction reaches a rewound root and
+its nonzero constant derivative. No later contraction or writer runs. -/
+theorem serial_raw_first_pure_singleton {p : ℕ} [Fact p.Prime] (live : Lanes)
+    (hC : 1 ≤ C) (pre : List (ZMod p)) (lead : ZMod p)
+    (h : 2 ≤ pre.length) (hl : lead≠0)
+    (originalZero : (ofDense (normalizedCoeffs pre lead)).derivative=0)
+    (nz : let ys := PrimeFieldFactorization.denseCoefficientStride p (normalizedCoeffs pre lead)
+      (ofDense ys).derivative≠0)
+    (degree : let ys := PrimeFieldFactorization.denseCoefficientStride p (normalizedCoeffs pre lead)
+      (ofDense ys).derivative.natDegree=0)
+    (a b : BaseBitPair) (work : Work k)
+    (X : WordBitView a ⟨[],[]⟩) (Y : WordBitView b ⟨[],[]⟩)
+    (B : ∀ j, WordBitView (work.pair j) ⟨[],[]⟩)
+    (hWork : live.work=⟨[],[]⟩) (hBank : live.bank=PublicRemainderSecond.blank) :
+    let raw := PublicQuotientRaw.raw pre lead
+    let ps := canonicalBits (rawWidth p+1) p
+    let whead : WordHead := ⟨[],wire ps raw⟩
+    let source := serialShapeStart (C := C) (wire ps raw) a b work
+    let n := PublicNonmonicPowerIngress.mountedWidth p
+    let vals := (normalizedCoeffs pre lead).map ZMod.val
+    let ys := PrimeFieldFactorization.denseCoefficientStride p (normalizedCoeffs pre lead)
+    let L := (PublicHigherStride.stridePacket pre lead).length
+    ∃ (e : List Bool) (orig : Row) (events xs widthBits : List Bool) (z : WiredSchoolbookState k (Fin 6))
+      (l : ConductorLiveAccumulation.Layout) (i : ℕ) (fs : List (ZMod p)) (c : ZMod p) (j : ℕ),
+      let d := UnaryIndexTape.ready [] xs
+      let w := UnaryIndexTape.ready [] widthBits
+      let r : Row := ⟨l.frame n p i [],orig.master,orig.input,⟨[],paddedCoefficients (fs++[1])⟩,orig.fixed⟩
+      let ds := PublicHigherDerivativeRows.coefficients 1 ys.tail
+      let pureT := launchBudget ps raw+1+(routeBudget pre lead e C xs widthBits+1+scanBudget n orig vals+
+        PublicHigherDerivativeStrideJoin.strideBudget true true n p orig vals+3)
+      let guardT := pureT+1+(PublicHigherDerivativeGuard.guardCost n L ys.length+1)
+      let rowsT := guardT+(1+PublicHigherDerivativeRows.stageBudget n L ys.tail.length
+        (paddedCoefficients ds).length)
+      Origin pre lead e orig ∧ PublicHigherCutoffScale.TagPairBlank z ∧ live.bank=PublicRemainderSecond.blank ∧
+      ys=fs++[1] ∧ fs≠[] ∧ c≠0 ∧ ofDense (normalizedCoeffs pre lead)=ofDense (fs++[1])^p ∧
+      r.frame.modulus=⟨[],canonicalBits n p⟩ ∧ r.frame.left=[.start] ∧
+      readPadded (paddedCoefficients [c])=some (0,(ofDense (fs++[1])).derivative) ∧
+      ChargedSegment (serialPureOnceShapeTick live) (.prior (.prior (.prior (.prior source))))
+        (.inspect whead orig.output live.cap live.bank d w z r
+          ⟨.done .singleton,⟨[],paddedCoefficients [c]⟩⟩) events
+        (rowsT+(PublicHigherDerivativeTrim.extraBudget p (paddedCoefficients ds).length 0 j+
+          PublicEuclidRotation.shapeCost n)) := by
+  intro raw ps whead source n vals ys L
+  obtain ⟨e,orig,events,xs,widthBits,z,O,tag,_,read,pow,_,H⟩ :=
+    serial_raw_pure_stride (C := C) live hC pre lead h hl originalZero a b work X Y B
+  let d := UnaryIndexTape.ready [] xs
+  let w := UnaryIndexTape.ready [] widthBits
+  let pureT := launchBudget ps raw+1+(routeBudget pre lead e C xs widthBits+1+scanBudget n orig vals+
+    PublicHigherDerivativeStrideJoin.strideBudget true true n p orig vals+3)
+  obtain ⟨tag',_,zeroSpec,G⟩ := serial_pure_restart_guard live source whead pre lead e orig d w z O tag events pureT H
+  let guardT := pureT+1+(PublicHigherDerivativeGuard.guardCost n L ys.length+1)
+  let restart : PureRestartState C k := .prior source
+  obtain ⟨_,rows⟩ := serial_pure_guard_rows live restart whead pre lead e orig d w z h hl originalZero
+    O hWork tag' events guardT G
+  rcases rows with ⟨ztrue,_,_,_,_⟩ | ⟨_,_,l,i,J⟩
+  · exact (nz (zeroSpec.mp ztrue)).elim
+  · obtain ⟨pos,last⟩ := first_pure_root_words pre lead h hl originalZero
+    have semDeg : (ofDense ys).natDegree=ys.length-1 := readPadded_degree read
+    have monic : (ofDense ys).Monic := by
+      change ys[(ofDense ys).natDegree]?.getD 0=1
+      rw [semDeg]
+      exact last
+    obtain ⟨fs,rootEq⟩ := PublicSquarefreeGcd.leading_one_words ys monic semDeg
+    have fspos : fs≠[] := by
+      change 1<ys.length at pos
+      intro E
+      rw [rootEq,E] at pos
+      exact (Nat.lt_irrefl 1) pos
+    let r : Row := ⟨l.frame n p i [],orig.master,orig.input,⟨[],paddedCoefficients (fs++[1])⟩,orig.fixed⟩
+    let rowsT := guardT+(1+PublicHigherDerivativeRows.stageBudget n L ys.tail.length
+      (paddedCoefficients (PublicHigherDerivativeRows.coefficients 1 ys.tail)).length)
+    let atRows : PureRootRowsState C k := .prior restart
+    have rEq : ({orig with frame := l.frame n p i [], output := ⟨[],paddedCoefficients ys⟩} : Row)=r := by
+      rw [rootEq]
+    have rowsRun : ChargedSegment (serialPureRootRowsTick live) atRows
+        (.rows whead orig.output live.cap live.bank d w z
+          (.regular {orig with frame := l.frame n p i [], output := ⟨[],paddedCoefficients ys⟩}
+            ⟨[],paddedCoefficients (PublicHigherDerivativeRows.coefficients 1 ys.tail)⟩)) events rowsT := J
+    have rowsRun' : let ds := PublicHigherDerivativeRows.coefficients 1 (fs++[1]).tail
+        ChargedSegment (serialPureRootRowsTick live) atRows
+          (.rows whead orig.output live.cap live.bank d w z
+            (.regular r ⟨[],paddedCoefficients ds⟩)) events rowsT := by
+      rw [rEq,rootEq] at rowsRun
+      exact rowsRun
+    have nz' : (ofDense (fs++[1])).derivative≠0 := by
+      change (ofDense ys).derivative≠0 at nz
+      rwa [rootEq] at nz
+    have degree' : (ofDense (fs++[1])).derivative.natDegree=0 := by
+      change (ofDense ys).derivative.natDegree=0 at degree
+      rwa [rootEq] at degree
+    obtain ⟨c,j,hc,_,parsed,run⟩ := pure_once_finish_singleton live atRows whead orig.output
+      live.cap live.bank d w z r fs fspos rfl nz' degree' tag' events rowsT rowsRun'
+    have hPow : ofDense (normalizedCoeffs pre lead)=ofDense (fs++[1])^p :=
+      pow.trans (congrArg (fun ws => ofDense ws^p) rootEq)
+    refine ⟨e,orig,events,xs,widthBits,z,l,i,fs,c,j,O,tag',hBank,rootEq,fspos,hc,hPow,
+      PublicNonmonicNormalizedLower.liveModulus l n p i [],rfl,parsed,?_⟩
+    rw [← rootEq] at run
+    exact run
+
+/-- The nonloaned row fields stay parked while the block writer owns
+the root, modulus, guide and the original three workspace lanes. -/
+structure PureOnceBlockRowHold where
+  roles : TapeRoles
+  tapes : ThreeTapes
+  multiplier : WordHead
+  here : List Cell
+  master : WordHead
+  input : PackedHead
+  fixed : PublicHigherNormalizeRows.Fixed
+
+private def pureOnceBlockHold (r : Row) : PureOnceBlockRowHold :=
+  ⟨r.frame.roles,r.frame.tapes,r.frame.multiplier,r.frame.here,r.master,r.input,r.fixed⟩
+
+inductive PureOnceBlockState (C k : ℕ) where
+  | prior (s : PureRootShapeState C k)
+  | block (wire : WordHead) (old : PackedHead) (cap : WordHead)
+      (d w : UnaryIndexTape.State) (z : WiredSchoolbookState k (Fin 6))
+      (derivative : PackedHead) (row : PureOnceBlockRowHold)
+      (s : PublicSquarefreeBlockCodec.MountedPrimeBlock.State)
+
+private def pureOnceBlockInlet : PureRootShapeState C k → Option (PureOnceBlockState C k)
+  | .inspect wire old cap bank d w z r ⟨.done .singleton,x⟩ =>
+    some (.block wire old cap d w z x (pureOnceBlockHold r)
+      (.start r.output r.frame.modulus r.frame.left bank))
+  | _ => none
+
+/-- Only the completed singleton releases its loans. In particular
+the second-pure stop of the exact-one shape driver remains parked. -/
+def serialPureOnceBlockTick (live : Lanes) : PureOnceBlockState C k → PureOnceBlockState C k × List Bool
+  | .prior s =>
+    match pureOnceBlockInlet s with
+    | some q => (q,[])
+    | none => let q := serialPureOnceShapeTick live s; (.prior q.1,q.2)
+  | .block wire old cap d w z x r s =>
+    let q := PublicSquarefreeBlockCodec.MountedPrimeBlock.tick s
+    (.block wire old cap d w z x r q.1,q.2)
+
+theorem pure_once_block_second_park (live : Lanes) (wire : WordHead) (old : PackedHead)
+    (cap : WordHead) (bank : PublicRemainderSecond.Workspace) (d w : UnaryIndexTape.State)
+    (z : WiredSchoolbookState k (Fin 6)) (r : Row) (next : PackedHead) :
+    let s : PureOnceBlockState C k := .prior (.prior (.prior (.rows wire old cap bank d w z (.pure r next))))
+    serialPureOnceBlockTick live s=(s,[]) := rfl
+
+private theorem pure_once_block_admit (live : Lanes) {s : PureRootShapeState C k}
+    (wire : WordHead) (old : PackedHead) (cap : WordHead) (bank : PublicRemainderSecond.Workspace)
+    (d w : UnaryIndexTape.State) (z : WiredSchoolbookState k (Fin 6)) (r : Row) (x : PackedHead)
+    {events : List Bool} {t : ℕ}
+    (H : ChargedSegment (serialPureOnceShapeTick live) s
+      (.inspect wire old cap bank d w z r ⟨.done .singleton,x⟩) events t) :
+    ChargedSegment (serialPureOnceBlockTick live) (.prior s)
+      (.block wire old cap d w z x (pureOnceBlockHold r)
+        (.start r.output r.frame.modulus r.frame.left bank)) events (t+1) := by
+  obtain ⟨i,hi,E⟩ := H
+  let test (q : PureRootShapeState C k) := (pureOnceBlockInlet q).isSome
+  let next (q : PureRootShapeState C k) := (pureOnceBlockInlet q).getD (.prior q)
+  have go (q : PureRootShapeState C k) (B : test q=false) :
+      serialPureOnceBlockTick live (.prior q)=
+        (.prior (serialPureOnceShapeTick live q).1,(serialPureOnceShapeTick live q).2) := by
+    cases D : pureOnceBlockInlet q with
+    | none => simp [serialPureOnceBlockTick,D]
+    | some _ => simp [test,D] at B
+  have stop (q : PureRootShapeState C k) (B : test q=true) :
+      serialPureOnceBlockTick live (.prior q)=(next q,[]) := by
+    cases D : pureOnceBlockInlet q with
+    | none => simp [test,D] at B
+    | some _ => simp [serialPureOnceBlockTick,next,D]
+  have idle (q : PureRootShapeState C k) (B : test q=true) :
+      serialPureOnceShapeTick live q=(q,[]) := by
+    cases q with
+    | prior _ | trim _ _ _ _ _ _ _ _ => simp [test,pureOnceBlockInlet] at B
+    | inspect _ _ _ _ _ _ _ _ scan =>
+      rcases scan with ⟨m,_⟩
+      cases m with
+      | done _ => rfl
+      | first _ | ahead | back _ => simp [test,pureOnceBlockInlet] at B
+  obtain ⟨j,hj,J⟩ := PublicSquarefreeLayerFrame.relayCharged (step := serialPureOnceBlockTick live)
+    (serialPureOnceShapeTick live) test PureOnceBlockState.prior next go stop idle i s _ events E rfl
+  exact ⟨j,hj.trans (Nat.add_le_add_right hi 1),J⟩
+
+private theorem pure_once_block_execute (live : Lanes) (wire : WordHead) (old : PackedHead)
+    (cap : WordHead) (d w : UnaryIndexTape.State) (z : WiredSchoolbookState k (Fin 6))
+    (x : PackedHead) (r : PureOnceBlockRowHold) (s : PublicSquarefreeBlockCodec.MountedPrimeBlock.State)
+    (t : ℕ) :
+    execute (serialPureOnceBlockTick (C := C) live) t (.block wire old cap d w z x r s) =
+      let q := execute PublicSquarefreeBlockCodec.MountedPrimeBlock.tick t s
+      (.block wire old cap d w z x r q.1,q.2) := by
+  induction t generalizing s with
+  | zero => rfl
+  | succ t ih => simp only [execute.eq_2,serialPureOnceBlockTick,ih]
+
+open PublicSquarefreeBlockCodec (words rowCount) in
+/-- The writer's charge after the one ingress switch. The tag is the
+original mounted prime, not a supplied tag tape. -/
+def pureOnceBlockCost {p : ℕ} (cs : List (ZMod p)) : ℕ :=
+  let ws := words cs
+  PublicSquarefreeBlockCodec.MountedPrimeBlock.tagCost p+
+    (PublicSquarefreeBlockCodec.Counter.cost (ws.map (·++[false]))+1)+
+    PublicSquarefreeBlockCodec.Writer.widthCost (rowCount ws) ws
+
+open PrimeFieldFactorization.PublicFactorOutputCodec (ofDense factorFrame) in
+/-- A raw pure input whose first coefficient-stride root has a nonzero
+constant derivative emits one canonical packed block with multiplicity
+the mounted prime. The original wire, old normalized input and cap
+stay parked. The block is at its right fence, not rewound. -/
+theorem serial_raw_first_pure_singleton_block {p : ℕ} [Fact p.Prime] (live : Lanes)
+    (hC : 1 ≤ C) (pre : List (ZMod p)) (lead : ZMod p)
+    (h : 2 ≤ pre.length) (hl : lead≠0)
+    (originalZero : (ofDense (normalizedCoeffs pre lead)).derivative=0)
+    (nz : let ys := PrimeFieldFactorization.denseCoefficientStride p (normalizedCoeffs pre lead)
+      (ofDense ys).derivative≠0)
+    (degree : let ys := PrimeFieldFactorization.denseCoefficientStride p (normalizedCoeffs pre lead)
+      (ofDense ys).derivative.natDegree=0)
+    (a b : BaseBitPair) (work : Work k)
+    (X : WordBitView a ⟨[],[]⟩) (Y : WordBitView b ⟨[],[]⟩)
+    (B : ∀ j, WordBitView (work.pair j) ⟨[],[]⟩)
+    (hWork : live.work=⟨[],[]⟩) (hBank : live.bank=PublicRemainderSecond.blank) :
+    let raw := PublicQuotientRaw.raw pre lead
+    let ps := canonicalBits (rawWidth p+1) p
+    let whead : WordHead := ⟨[],wire ps raw⟩
+    let source := serialShapeStart (C := C) (wire ps raw) a b work
+    let n := PublicNonmonicPowerIngress.mountedWidth p
+    let vals := (normalizedCoeffs pre lead).map ZMod.val
+    let ys := PrimeFieldFactorization.denseCoefficientStride p (normalizedCoeffs pre lead)
+    let L := (PublicHigherStride.stridePacket pre lead).length
+    ∃ (e : List Bool) (orig : Row) (events xs widthBits : List Bool) (z : WiredSchoolbookState k (Fin 6))
+      (l : ConductorLiveAccumulation.Layout) (i : ℕ) (fs : List (ZMod p)) (c : ZMod p) (j : ℕ),
+      let d := UnaryIndexTape.ready [] xs
+      let w := UnaryIndexTape.ready [] widthBits
+      let cs := fs++[1]
+      let r : Row := ⟨l.frame n p i [],orig.master,orig.input,⟨[],paddedCoefficients cs⟩,orig.fixed⟩
+      let ds := PublicHigherDerivativeRows.coefficients 1 ys.tail
+      let pureT := launchBudget ps raw+1+(routeBudget pre lead e C xs widthBits+1+scanBudget n orig vals+
+        PublicHigherDerivativeStrideJoin.strideBudget true true n p orig vals+3)
+      let guardT := pureT+1+(PublicHigherDerivativeGuard.guardCost n L ys.length+1)
+      let rowsT := guardT+(1+PublicHigherDerivativeRows.stageBudget n L ys.tail.length
+        (paddedCoefficients ds).length)
+      let shapeT := rowsT+(PublicHigherDerivativeTrim.extraBudget p (paddedCoefficients ds).length 0 j+
+        PublicEuclidRotation.shapeCost n)
+      Origin pre lead e orig ∧ PublicHigherCutoffScale.TagPairBlank z ∧
+      ys=cs ∧ fs≠[] ∧ c≠0 ∧ ofDense (normalizedCoeffs pre lead)=(ofDense cs)^p ∧
+      readPadded (paddedCoefficients [c])=some (0,(ofDense cs).derivative) ∧
+      ChargedSegment (serialPureOnceBlockTick live) (.prior (.prior (.prior (.prior (.prior source)))))
+        (.block whead orig.output live.cap d w z ⟨[],paddedCoefficients [c]⟩ (pureOnceBlockHold r)
+          (.write (decide (p=2)) ⟨[],canonicalBits n p⟩ [.start]
+            ⟨.done,r.output,live.bank.divisor,live.bank.coefficient,
+              ⟨(factorFrame (ofDense cs,p)).reverse,[]⟩⟩)) events
+        (shapeT+1+pureOnceBlockCost cs) := by
+  intro raw ps whead source n vals ys L
+  obtain ⟨e,orig,events,xs,widthBits,z,l,i,fs,c,j,O,T,virgin,rootEq,nonempty,hc,pow,mu,guide,derivative,H⟩ :=
+    serial_raw_first_pure_singleton (C := C) live hC pre lead h hl originalZero nz degree a b work X Y B hWork hBank
+  dsimp only at O T virgin rootEq nonempty hc pow mu guide derivative H
+  let d := UnaryIndexTape.ready [] xs
+  let w := UnaryIndexTape.ready [] widthBits
+  let cs := fs++[1]
+  let r : Row := ⟨l.frame n p i [],orig.master,orig.input,⟨[],paddedCoefficients cs⟩,orig.fixed⟩
+  let x : PackedHead := ⟨[],paddedCoefficients [c]⟩
+  have enter := pure_once_block_admit live whead orig.output live.cap live.bank d w z r x H
+  have can : CanonicalDense cs :=
+    PublicHigherDerivativeTrim.canonical_kept fs 1 one_ne_zero
+  have run := PublicSquarefreeBlockCodec.MountedPrimeBlock.mounted cs can live.bank.divisor []
+  have bankEq : (⟨⟨[],[]⟩,live.bank.divisor,⟨[],[]⟩⟩ : PublicRemainderSecond.Workspace)=live.bank := by
+    rw [virgin]
+    rfl
+  have countEq : (⟨[],[]⟩ : WordHead)=live.bank.coefficient := by rw [virgin]; rfl
+  simp only [List.append_nil] at run
+  rw [bankEq,countEq] at run
+  have src : PublicQuotientComplete.bank cs=r.output := rfl
+  rw [src,← mu,← guide] at run
+  obtain ⟨m,hm,M⟩ := run
+  have write : ChargedSegment (serialPureOnceBlockTick (C := C) live)
+      (.block whead orig.output live.cap d w z x (pureOnceBlockHold r)
+        (.start r.output r.frame.modulus r.frame.left live.bank))
+      (.block whead orig.output live.cap d w z x (pureOnceBlockHold r)
+        (.write (decide (p=2)) r.frame.modulus r.frame.left
+          ⟨.done,r.output,live.bank.divisor,live.bank.coefficient,
+            ⟨(factorFrame (ofDense cs,p)).reverse,[]⟩⟩)) []
+      (pureOnceBlockCost cs) :=
+    ⟨m,hm,by rw [pure_once_block_execute,M]⟩
+  have mu' : r.frame.modulus=⟨[],canonicalBits n p⟩ := mu
+  have guide' : r.frame.left=[.start] := guide
+  refine ⟨e,orig,events,xs,widthBits,z,l,i,fs,c,j,O,T,rootEq,nonempty,hc,pow,derivative,?_⟩
+  simpa only [List.append_nil,mu',guide'] using enter.join write
 
 /-- Finish the first fraction-free cancellation on the live serial
 driver. Use the already paid shape decision and the same original row,

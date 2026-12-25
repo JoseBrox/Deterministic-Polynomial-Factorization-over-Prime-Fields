@@ -447,6 +447,33 @@ def cost (tag count : List Bool) (ws : List (List Bool)) : Nat :=
   (tag.length+1)+((count.length+1)+((count.length+1)+
     (scalarCost ws+(1+((padded ws).length+1)))))
 
+/-- The suffix after a tag already written at the right fence. Its
+counter and source loans are the same ones used by the full writer. -/
+def widthCost (count : List Bool) (ws : List (List Bool)) : Nat :=
+  (count.length+1)+((count.length+1)+(scalarCost ws+(1+((padded ws).length+1))))
+
+theorem write_exact_from_width (keepPad : Bool) (count : List Bool) (ws : List (List Bool))
+    (good : ∀ bs ∈ ws,bs≠[]) (tags : PackedHead) (os : List PackedCell) :
+    execute (tickMode keepPad) (widthCost count ws)
+      ⟨.width,⟨[],padded ws⟩,tags,⟨[],count⟩,⟨os,[]⟩⟩ =
+      (⟨.done,⟨[],padded ws⟩,tags,⟨[],[]⟩,
+        ⟨(packet count++coeffCells keepPad ws).reverse++os,[]⟩⟩,[]) := by
+  let x : PackedHead := ⟨[],padded ws⟩
+  let oc := (packet count).reverse++os
+  have B := width_word keepPad count [] os x tags
+  simp only [List.append_nil] at B
+  have C := clear_word keepPad count.reverse x tags ⟨oc,[]⟩
+  simp only [List.length_reverse] at C
+  have D := scalar_words keepPad ws good [] oc tags
+  simp only [List.append_nil] at D
+  let o : PackedHead := ⟨(coeffCells keepPad ws).reverse++oc,[]⟩
+  have E : execute (tickMode keepPad) 1 ⟨.first,⟨(padded ws).reverse,[]⟩,tags,⟨[],[]⟩,o⟩ =
+      (⟨.back,⟨(padded ws).reverse,[]⟩,tags,⟨[],[]⟩,o⟩,[]) := rfl
+  have F := back_source keepPad (padded ws).reverse [] tags o
+  simp only [List.length_reverse,List.reverse_reverse,List.append_nil] at F
+  simpa only [widthCost,o,oc,x,List.reverse_append,List.append_assoc] using
+    join B (join C (join D (join E F)))
+
 theorem write_exact_mode (keepPad : Bool) (tag count : List Bool) (ws : List (List Bool))
     (good : ∀ bs ∈ ws,bs≠[]) (ts rest os : List PackedCell) :
     execute (tickMode keepPad) (cost tag count ws)
@@ -455,23 +482,9 @@ theorem write_exact_mode (keepPad : Bool) (tag count : List Bool) (ws : List (Li
         ⟨(cellsMode keepPad tag count ws).reverse++os,[]⟩⟩,[]) := by
   let x : PackedHead := ⟨[],padded ws⟩
   let t : PackedHead := ⟨(packet tag).reverse++ts,rest⟩
-  let oc := (packet count).reverse++(packet tag).reverse++os
   have A := tag_word keepPad tag ts os x ⟨[],count⟩ rest
-  have B := width_word keepPad count [] ((packet tag).reverse++os) x t
-  simp only [List.append_nil,← List.append_assoc] at B
-  have C := clear_word keepPad count.reverse x t ⟨oc,[]⟩
-  simp only [List.length_reverse] at C
-  have D := scalar_words keepPad ws good [] oc t
-  simp only [List.append_nil] at D
-  let o : PackedHead := ⟨(coeffCells keepPad ws).reverse++oc,[]⟩
-  have E : execute (tickMode keepPad) 1 ⟨.first,⟨(padded ws).reverse,[]⟩,t,⟨[],[]⟩,o⟩ =
-      (⟨.back,⟨(padded ws).reverse,[]⟩,t,⟨[],[]⟩,o⟩,[]) := rfl
-  have F := back_source keepPad (padded ws).reverse [] t o
-  simp only [List.length_reverse,List.reverse_reverse,List.append_nil] at F
-  exact (by
-    simpa only [cost,cellsMode,o,oc,x,t,List.reverse_append,List.append_assoc] using
-      join A (join B (join C (join D (join E F)))))
-
+  have B := write_exact_from_width keepPad count ws good t ((packet tag).reverse++os)
+  simpa only [cost,widthCost,cellsMode,x,t,List.reverse_append,List.append_assoc] using join A B
 
 theorem write_exact (tag count : List Bool) (ws : List (List Bool))
     (good : ∀ bs ∈ ws,bs≠[]) (ts rest os : List PackedCell) :
@@ -547,13 +560,13 @@ def tick : State → State × List Bool
 /-- Standard exact-run relay with one paid first-stop handoff. A
 subphase allowed to idle after its own stop is never forced to idle
 on the integrated clock. -/
-private theorem relay {A : Type} (src : A → A × List Bool) (test : A → Bool)
-    (wrap finish : A → State)
-    (pass : ∀ a, test a=false → tick (wrap a)=(wrap (src a).1,(src a).2))
-    (stop : ∀ a, test a=true → tick (wrap a)=(finish a,[]))
+private theorem relay {A B : Type} {dst : B → B × List Bool} (src : A → A × List Bool) (test : A → Bool)
+    (wrap finish : A → B)
+    (pass : ∀ a, test a=false → dst (wrap a)=(wrap (src a).1,(src a).2))
+    (stop : ∀ a, test a=true → dst (wrap a)=(finish a,[]))
     (idle : ∀ a, test a=true → src a=(a,[]))
     (n : Nat) (a b : A) (H : execute src n a=(b,[])) (B : test b=true) :
-    ChargedSegment tick (wrap a) (finish b) [] (n+1) := by
+    ChargedSegment dst (wrap a) (finish b) [] (n+1) := by
   induction n generalizing a with
   | zero =>
     have E : a=b := congrArg Prod.fst H
@@ -825,6 +838,178 @@ theorem block_exact (pOdd : 2<p) (tag : Nat) (cs : List (ZMod p)) (hc : Canonica
   rw [show rowCount (words cs)=canonicalBits (width cs.length) cs.length from by
     simpa only [rowCount,words,List.length_map] using T]
   simp only [Writer.cells,tagBits,V,factorFrame,dense_ofDense cs hc,natFrame]
+
+namespace MountedPrimeBlock
+
+open PublicNonmonicLinearOutput (Pulse pulseTick wordCost)
+open PublicSquarefreeDisposition (UnitWriter unitTick)
+
+/-- These phases own, in turn, the live modulus and output fence, the
+real coefficient counter, and the original writer after its tag. -/
+inductive State where
+  | start (source : PackedHead) (modulus : WordHead) (guide : List Cell)
+      (w : PublicRemainderSecond.Workspace)
+  | evenTag (source tags : PackedHead) (count : WordHead) (guide : List Cell) (tag : UnitWriter)
+  | oddTag (source tags : PackedHead) (count : WordHead) (tag : Pulse)
+  | count (keepPad : Bool) (modulus : WordHead) (guide : List Cell)
+      (tags out : PackedHead) (s : Counter.State)
+  | write (keepPad : Bool) (modulus : WordHead) (guide : List Cell) (s : Writer.State)
+
+def tick : State → State × List Bool
+  | .start source p guide w =>
+    if p.rest.head? == some false then
+      (.evenTag source w.divisor w.coefficient guide ⟨.issue,p,w.target⟩,[])
+    else (.oddTag source w.divisor w.coefficient ⟨.first,false,p,w.target,guide⟩,[])
+  | .evenTag source tags count guide s =>
+    match s.mode with
+    | .backOutput => (.count true s.source guide tags s.lane ⟨.scan,source,count⟩,[])
+    | _ => let q := unitTick s; (.evenTag source tags count guide q.1,q.2)
+  | .oddTag source tags count s =>
+    match s.mode with
+    | .done => (.count false s.source s.guide tags s.output ⟨.scan,source,count⟩,[])
+    | _ => let q := pulseTick s; (.oddTag source tags count q.1,q.2)
+  | .count pad p guide tags out s =>
+    match s.mode with
+    | .done => (.write pad p guide ⟨.width,s.source,tags,s.count,out⟩,[])
+    | _ => let q := Counter.tick s; (.count pad p guide tags out q.1,q.2)
+  | .write pad p guide s =>
+    let q := Writer.tickMode pad s
+    (.write pad p guide q.1,q.2)
+
+private def oddDone (s : Pulse) : Bool :=
+  match s.mode with | .done => true | _ => false
+
+private theorem toCount (source tags : PackedHead) (count : WordHead)
+    (s z : Pulse) (t : ℕ) (H : execute pulseTick t s=(z,[])) (D : oddDone z=true) :
+    ChargedSegment tick (.oddTag source tags count s)
+      (.count false z.source z.guide tags z.output ⟨.scan,source,count⟩) [] (t+1) := by
+  refine relay pulseTick oddDone (State.oddTag source tags count)
+    (fun s => .count false s.source s.guide tags s.output ⟨.scan,source,count⟩)
+    ?_ ?_ ?_ t s z H D
+  all_goals
+    rintro ⟨m,one,src,out,g⟩ h
+    cases m <;> first | rfl | simp [oddDone] at h
+
+private theorem toWidth (pad : Bool) (p : WordHead) (g : List Cell) (tags out : PackedHead)
+    (s z : Counter.State) (t : ℕ) (H : execute Counter.tick t s=(z,[])) (D : counted z=true) :
+    ChargedSegment tick (.count pad p g tags out s)
+      (.write pad p g ⟨.width,z.source,tags,z.count,out⟩) [] (t+1) := by
+  refine relay Counter.tick counted (State.count pad p g tags out)
+    (fun s => .write pad p g ⟨.width,s.source,tags,s.count,out⟩) ?_ ?_ ?_ t s z H D
+  all_goals
+    rintro ⟨m,src,count⟩ h
+    cases m <;> first | rfl | simp [counted] at h
+
+private theorem writeLift (pad : Bool) (p : WordHead) (g : List Cell)
+    (s : Writer.State) (t : ℕ) :
+    execute tick t (.write pad p g s) =
+      let q := execute (Writer.tickMode pad) t s
+      (.write pad p g q.1,q.2) := by
+  induction t generalizing s with
+  | zero => rfl
+  | succ t ih => simp only [execute.eq_2,tick,ih]
+
+private theorem padValue (bs : List Bool) :
+    represented id (bs++[false])=represented id bs := by
+  induction bs with
+  | nil => rfl
+  | cons b bs ih => simp only [List.cons_append,represented,ih]
+
+private theorem oddModulus {p : ℕ} [Fact p.Prime] (h : 2<p) :
+    tagBits p++[false]=canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p := by
+  have W := PublicNonmonicLinearOutput.nonmonic_width h
+  have F : p<2^width p := Nat.lt_pow_succ_log_self (by decide : 1<2) p
+  apply sameBits
+  · simp [tagBits,canonicalBits_length,PublicNonmonicPowerIngress.mountedWidth,W]
+  · rw [padValue,tagBits,readCanonicalBits _ _ F,
+      readCanonicalBits _ _ (PublicNonmonicPowerIngress.mountedWidth_fits p)]
+
+def tagCost (p : ℕ) : ℕ :=
+  1+((if p=2 then 6 else wordCost (PublicNonmonicPowerIngress.mountedWidth p))+1)
+
+private theorem tag_to_count {p : ℕ} [Fact p.Prime] (source tags : PackedHead) (os : List PackedCell) :
+    let mu : WordHead := ⟨[],canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p⟩
+    ChargedSegment tick (.start source mu [.start] ⟨⟨os,[]⟩,tags,⟨[],[]⟩⟩)
+      (.count (decide (p=2)) mu [.start] tags ⟨(natFrame p).reverse++os,[]⟩
+        ⟨.scan,source,⟨[],[]⟩⟩) [] (tagCost p) := by
+  intro mu
+  obtain P|P := (Fact.out : p.Prime).eq_two_or_odd
+  · subst p
+    exact ⟨8,by decide,rfl⟩
+  · have ne : p≠2 := by omega
+    have H : 2<p := by have H := (Fact.out : p.Prime).two_le; omega
+    have bit : (mu.rest.head? == some false)=false := by
+      change (some (low p)==some false)=false
+      simp [low,P]
+    let s : Pulse := ⟨.first,false,mu,⟨os,[]⟩,[.start]⟩
+    let z : Pulse := ⟨.done,false,mu,⟨(natFrame p).reverse++os,[]⟩,[.start]⟩
+    have gate : ChargedSegment tick (.start source mu [.start] ⟨⟨os,[]⟩,tags,⟨[],[]⟩⟩)
+        (.oddTag source tags ⟨[],[]⟩ s) [] 1 := ⟨1,by decide,by
+          simp [execute,tick,s,bit]⟩
+    have nonempty : tagBits p≠[] := by
+      intro E
+      have K := canonicalBits_length (width p) p
+      change (tagBits p).length=width p at K
+      rw [E,List.length_nil] at K
+      simp [width] at K
+    have L : (tagBits p).length+1=PublicNonmonicPowerIngress.mountedWidth p := by
+      simp [tagBits,canonicalBits_length,PublicNonmonicLinearOutput.nonmonic_width H,
+        PublicNonmonicPowerIngress.mountedWidth]
+    have Q : execute pulseTick (wordCost (PublicNonmonicPowerIngress.mountedWidth p)) s=(z,[]) := by
+      have T := PublicNonmonicLinearOutput.pulse_exact false (tagBits p) [] os nonempty
+      rw [L,oddModulus H] at T
+      simpa only [s,z,mu,tagBits,natFrame,PublicNonmonicLinearOutput.bitsOut,Bool.false_eq_true,ite_false] using T
+    have R := toCount source tags ⟨[],[]⟩ s z _ Q rfl
+    simpa only [tagCost,ne,ite_false,decide_false,z,List.append_nil] using gate.join R
+
+/-- On the exact mounted prime ruler, emit its canonical tag and the
+coefficient frame into the same right fence. No tag tape is mounted:
+the original modulus and coefficient source are restored, its count is
+cleared, and the unused packed lane stays parked. The output has not
+been rewound. -/
+theorem mounted {p : ℕ} [Fact p.Prime] (cs : List (ZMod p)) (can : CanonicalDense cs)
+    (tags : PackedHead) (os : List PackedCell) :
+    let mu : WordHead := ⟨[],canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p⟩
+    let pad := decide (p=2)
+    let ws := words cs
+    ChargedSegment tick (.start (bank cs) mu [.start] ⟨⟨os,[]⟩,tags,⟨[],[]⟩⟩)
+      (.write pad mu [.start] ⟨.done,bank cs,tags,⟨[],[]⟩,
+        ⟨(factorFrame (ofDense cs,p)).reverse++os,[]⟩⟩) []
+      (tagCost p+(Counter.cost (ws.map (·++[false]))+1)+Writer.widthCost (rowCount ws) ws) := by
+  intro mu pad ws
+  let src : PackedHead := bank cs
+  let out : PackedHead := ⟨(natFrame p).reverse++os,[]⟩
+  let bits := rowCount ws
+  have T := tag_to_count (p := p) src tags os
+  have P := Counter.count_exact (ws.map (·++[false]))
+  have E : execute Counter.tick (Counter.cost (ws.map (·++[false])))
+      ⟨.scan,src,⟨[],[]⟩⟩=(⟨.done,src,⟨[],bits⟩⟩,[]) := by
+    simpa only [src,bank,← padded_words cs,ws,Writer.padded,rowCount,bits] using P
+  have C := toWidth pad mu [.start] tags out _ _ _ E rfl
+  have hw : width p=rawWidth p+pad.toNat := by
+    by_cases ep : p=2
+    · subst p
+      decide
+    · have hp : 2<p := by have H := (Fact.out : p.Prime).two_le; omega
+      simp [pad,ep,PublicNonmonicLinearOutput.nonmonic_width hp]
+  have F : Writer.cellsMode pad (tagBits p) bits ws=factorFrame (ofDense cs,p) :=
+    block_exact_mode pad hw p cs can
+  have V := Writer.write_exact_from_width pad bits ws (words_nonempty cs) tags out.past
+  have W : ChargedSegment tick (.write pad mu [.start] ⟨.width,src,tags,⟨[],bits⟩,out⟩)
+      (.write pad mu [.start] ⟨.done,src,tags,⟨[],[]⟩,
+        ⟨(factorFrame (ofDense cs,p)).reverse++os,[]⟩⟩) [] (Writer.widthCost bits ws) :=
+    ⟨_,Nat.le_refl _,by
+      rw [writeLift]
+      have K : execute (Writer.tickMode pad) (Writer.widthCost bits ws)
+          ⟨.width,src,tags,⟨[],bits⟩,out⟩ =
+          (⟨.done,src,tags,⟨[],[]⟩,⟨(factorFrame (ofDense cs,p)).reverse++os,[]⟩⟩,[]) := by
+        rw [← F]
+        simpa only [src,bank,← padded_words cs,ws,out,Writer.cellsMode,tagBits,natFrame,
+          List.reverse_append,List.append_assoc] using V
+      rw [K]⟩
+  simpa only [List.nil_append] using (T.join C).join W
+
+end MountedPrimeBlock
 
 def blocks (emitOne : Bool) (zs cs : List (ZMod p)) : List ((ZMod p)[X]×Nat) :=
   (if emitOne then [(ofDense zs,1)] else []) ++ [(ofDense cs,2)]
