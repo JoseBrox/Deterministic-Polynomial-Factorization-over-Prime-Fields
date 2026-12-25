@@ -165,8 +165,8 @@ theorem first_square_numbered_write7 :
   exact NumberedOccupiedOverwrite.mountedOverwrite [true,true,true,false] [true,false,false,false]
     [false,false,false,false] [] [] [] [] rfl rfl
 
-private def resumeLanes : NumberedOccupiedOverwrite.LaneSelection 8 where
-  address := ⟨fun i => ⟨i.val,by omega⟩,fun i j h => Fin.ext (congrArg (fun z : Fin 8 => z.val) h)⟩
+private def initialSix (N : ℕ) (hN : 6 ≤ N) : NumberedOccupiedOverwrite.LaneSelection N where
+  address := ⟨fun i => ⟨i.val,by omega⟩,fun i j h => Fin.ext (congrArg (fun z : Fin N => z.val) h)⟩
   select := fun i => if h : i.val < 6 then some ⟨i.val,h⟩ else none
   exactSelect := by
     intro i j
@@ -178,6 +178,8 @@ private def resumeLanes : NumberedOccupiedOverwrite.LaneSelection 8 where
       · intro h'
         have e : i.val = j.val := congrArg Fin.val h'
         omega
+
+private def resumeLanes : NumberedOccupiedOverwrite.LaneSelection 8 := initialSix 8 (by decide)
 
 private def withReader (s : FixedBitMultitape.Config (Fin 3) 6) (reader : WordHead) :
     FixedBitMultitape.Config (Fin 3) 8 :=
@@ -252,5 +254,79 @@ theorem first_square_numbered_unspent7 :
     (s.2 7).head = false ∧
       (NumberedPowerReturn.machine resumeLanes 6 false).step (NumberedPowerReturn.writing s) = none :=
   ⟨rfl,NumberedPowerReturn.ready_occupied_stops resumeLanes 6 false _ rfl⟩
+
+private def scanLanes : NumberedOccupiedOverwrite.LaneSelection 10 := initialSix 10 (by decide)
+
+private def expPair : Bool ↪ Fin 10 where
+  toFun := fun v => if v then 9 else 8
+  inj' := by intro a b; cases a <;> cases b <;> decide
+
+private def withExponent (s : FixedBitMultitape.Config (Fin 3) 8) (e : WordHead) :
+    FixedBitMultitape.Config (Fin 3) 10 :=
+  (s.1,fun i => if h : i.val < 8 then s.2 ⟨i.val,h⟩
+    else prepackedWordTape e.past e.rest (decide (i = 9)))
+
+private theorem withExponent_project (s : FixedBitMultitape.Config (Fin 3) 8) (e : WordHead) :
+    NumberedOccupiedOverwrite.project scanLanes (withExponent s e) =
+      NumberedOccupiedOverwrite.project resumeLanes s := by
+  obtain ⟨q,ts⟩ := s
+  change (q,_) = (q,_)
+  congr 1
+  funext j
+  change (if h : j.val < 8 then ts ⟨j.val,h⟩ else _) = ts (resumeLanes.address j)
+  rw [dite_eq_left (by omega : j.val < 8)]
+  rfl
+
+set_option maxRecDepth 8192 in
+/-- On the same supplied-residue return fixture, one additional
+numbered row consumes exactly the first exponent bit. The exponent
+pair was parked at entry, and the previous thirteen rows are not
+replayed or charged twice. Preparation itself has not yet run. -/
+theorem first_square_numbered_next_scan7 :
+    let r := ResultReissue.issue firstSquare7
+    let dest := (selectRoles r.roles r.tapes).t0
+    let spent := (execute radixWindowTick 10
+      ⟨.copy,r.multiplier,firstSquare7.modulus,⟨[],[]⟩⟩).1.product
+    let res : WordHead := ⟨[],[true,false,false,false]⟩
+    let acc : WordHead := ⟨dest.past,res.rest⟩
+    let s := withExponent (withReader (NumberedOccupiedOverwrite.copyCfg res dest r.modulus) spent)
+      exp7after
+    let ret := PublicNonmonicLinearOutput.restore
+      {PublicNonmonicLinearOutput.parked r with multiplier := spent} acc r.left
+    ∃ t,
+      (NumberedPowerReturn.scanMachine scanLanes 6 false expPair).runToHalt 14
+        (NumberedPowerReturn.scanLift (NumberedPowerReturn.writing s)) =
+      some (14,(.inr (some true),NumberedPowerReturn.scanTapes expPair t.2)) ∧
+      NumberedOccupiedOverwrite.project scanLanes t =
+        NumberedOccupiedOverwrite.readyCfg res acc r.modulus ∧
+      (∀ v, NumberedPowerReturn.scanTapes expPair t.2 (expPair v) =
+        prepackedWordTape [true,false] [false,true] v) ∧
+      NumberedPowerReturn.scanTapes expPair t.2 6 = s.2 6 ∧
+      NumberedPowerReturn.scanTapes expPair t.2 7 = s.2 7 ∧
+      ResultReissue.powerTick (.scan ret base7 exp7after) =
+        (.prepare (ResultReissue.begin .square ret base7) true ⟨[true,false],[false,true]⟩,[]) := by
+  dsimp only
+  have hSpent := congrArg (fun z : RadixWindow × List Bool => z.1.product) first_square_right7.2.2
+  rw [hSpent]
+  let r := ResultReissue.issue firstSquare7
+  let dest := (selectRoles r.roles r.tapes).t0
+  let res : WordHead := ⟨[],[true,false,false,false]⟩
+  let spent : WordHead := ⟨[false,false,false,true],[]⟩
+  let before := withExponent (withReader (NumberedOccupiedOverwrite.copyCfg res dest r.modulus) spent)
+    exp7after
+  have hProj : NumberedOccupiedOverwrite.project scanLanes before =
+      NumberedOccupiedOverwrite.copyCfg res dest r.modulus := by
+    simp only [before,withExponent_project,withReader_project]
+  obtain ⟨t,hRun,hResult,hOff⟩ := NumberedPowerReturn.mountedReturn scanLanes 6 false before
+    [true,true,true,false] [true,false,false,false] [false,false,false,false] [] [] [] []
+    (by decide) (by decide) hProj (by decide) rfl
+  have hPair (v : Bool) : t.2 (expPair v) = prepackedWordTape [false] [true,false,true] v := by
+    rw [hOff _ (by cases v <;> decide)]
+    cases v <;> rfl
+  refine ⟨t,NumberedPowerReturn.append_scan_occupied scanLanes 6 expPair 13 _ t.2
+    [false] [false,true] true hRun hPair,hResult,?_,?_,?_,rfl⟩
+  · exact NumberedPowerReturn.scanTapes_track expPair t.2 [false] [false,true] true hPair
+  · rw [NumberedPowerReturn.scanTapes_off _ _ _ (by decide),hOff 6 (by decide)]
+  · rw [NumberedPowerReturn.scanTapes_off _ _ _ (by decide),hOff 7 (by decide)]
 
 end PublicNonmonicPowerIngressKernelFixture
