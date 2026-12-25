@@ -53,6 +53,7 @@ lake build +FactorizationAlgebra.PublicHigherCutoffFourth
 lake build +FactorizationAlgebra.PublicHigherCutoffScale
 lake build +FactorizationAlgebra.PublicHigherCutoffOrder
 lake build +FactorizationAlgebra.PublicHigherCutoffRoute
+lake build +FactorizationAlgebra.PublicHigherDerivativeRoute
 lake build +FactorizationAlgebra.PublicPowerRawReturn
 lake build +FactorizationAlgebra.NumberedOccupiedOverwrite
 lake build +FactorizationAlgebra.NumberedPowerReturn
