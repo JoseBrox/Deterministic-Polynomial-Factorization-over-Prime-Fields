@@ -705,6 +705,213 @@ theorem first_positive_to_next {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Meta
     rintro ⟨mode,lane⟩ h
     cases mode <;> first | rfl | cases h
 
+private theorem on_first_frames (live : Lanes) (extra : PackedHead)
+    (s z : PublicSerialIngress.FramedState C k) (out : List Bool) (t : ℕ)
+    (H : ChargedSegment (PublicSerialIngress.serialFramedTick live) s z out t) :
+    ChargedSegment (tick live) (firstStart s extra) (firstStart z extra) out t := by
+  let ready : PublicSerialIngress.FramedState C k → Bool := fun q =>
+    match q with
+    | .frame _ _ _ _ _ _ _ (.ready _) => true
+    | .prior (.unitBlock _ _ _ _ _ _ (.ready _)) => true
+    | _ => false
+  have idle (q : PublicSerialIngress.FramedState C k) (h : ready q=true) :
+      PublicSerialIngress.serialFramedTick live q=(q,[]) := by
+    cases q with
+    | prior a =>
+      cases a with
+      | unitBlock wire flag d w z pad f => cases f <;> first | rfl | cases h
+      | _ => cases h
+    | frame wire flag d w z unit pad f => cases f <;> first | rfl | cases h
+    | unitWipe => cases h
+  have go (q : PublicSerialIngress.FramedState C k) (h : ready q=false) :
+      tick live (firstStart q extra) =
+        (firstStart ((PublicSerialIngress.serialFramedTick live q).1) extra,
+          (PublicSerialIngress.serialFramedTick live q).2) := by
+    cases q with
+    | prior a =>
+      cases a with
+      | unitBlock wire flag d w z pad f => cases f <;> first | rfl | cases h
+      | _ => rfl
+    | frame wire flag d w z unit pad f =>
+      cases f <;> first | (cases unit <;> rfl) | cases h
+    | unitWipe => rfl
+  obtain ⟨n,hn,N⟩ := H
+  obtain ⟨j,hj,J⟩ := PublicHigherCutoffFourth.before_switch ready
+    (PublicSerialIngress.serialFramedTick live) (tick live) (fun q => firstStart q extra)
+    idle go n s z out N
+  exact ⟨j,hj.trans hn,J⟩
+
+private theorem on_first_next_layer (live : Lanes) (s z : PublicSerialNextLayer.State C k)
+    (out : List Bool) (t : ℕ)
+    (H : ChargedSegment (PublicSerialNextLayer.tick live) s z out t) :
+    ChargedSegment (tick live) (nextLayerEntry s) (nextLayerEntry z) out t := by
+  let ready : PublicSerialNextLayer.State C k → Bool := fun q =>
+    match q with
+    | .prior (.frame _ _ _ _ _ true _ (.ready _)) _ => true
+    | .prior (.prior (.unitBlock _ _ _ _ _ _ (.ready _))) _ => true
+    | .gcd _ _ _ _ _ _ _ (.ready _) => true
+    | _ => false
+  have idle (q : PublicSerialNextLayer.State C k) (h : ready q=true) :
+      PublicSerialNextLayer.tick live q=(q,[]) := by
+    cases q with
+    | prior a extra =>
+      cases a with
+      | prior b =>
+        cases b with
+        | unitBlock wire flag d w z pad f => cases f <;> first | rfl | cases h
+        | _ => cases h
+      | frame wire flag d w z unit pad f => cases unit <;> cases f <;> first | rfl | cases h
+      | _ => cases h
+    | gcd wire flag d w z pad earlier f => cases f <;> first | rfl | cases h
+    | _ => cases h
+  have go (q : PublicSerialNextLayer.State C k) (h : ready q=false) :
+      tick live (nextLayerEntry q) =
+        (nextLayerEntry ((PublicSerialNextLayer.tick live q).1),
+          (PublicSerialNextLayer.tick live q).2) := by
+    cases q with
+    | prior a extra =>
+      cases a with
+      | prior b => cases b <;> first | rfl | (rename_i f; cases f <;> first | rfl | cases h)
+      | frame wire flag d w z unit pad f => cases unit <;> cases f <;> first | rfl | cases h
+      | _ => rfl
+    | gcd wire flag d w z pad earlier f => cases f <;> first | rfl | cases h
+    | _ => rfl
+  obtain ⟨n,hn,N⟩ := H
+  obtain ⟨j,hj,J⟩ := PublicHigherCutoffFourth.before_switch ready (PublicSerialNextLayer.tick live)
+    (tick live) nextLayerEntry idle go n s z out N
+  exact ⟨j,hj.trans hn,J⟩
+
+/-- The issued initial inner admission uses the shared first controller. Its
+two terminal arms preserve the actual output, and its positive continuation
+exports the very same local admission receipt used by the second layer. -/
+theorem mounted_first_admission {p : ℕ} [Fact p.Prime] (live : Lanes)
+    (s : PublicSerialIngress.FirstBlockState C k) (wire : WordHead) (flag : Bool)
+    (d w : UnaryIndexTape.State) (z : WiredSchoolbookState k (Fin 6))
+    {entry : PublicSquarefreeGcd.State} {W G : (ZMod p)[X]}
+    (a : PublicSquarefreeGcd.InnerAdmission p entry W G) (wp : a.ws≠[])
+    (out : List Bool) (t : ℕ)
+    (H : ChargedSegment (PublicSerialIngress.serialFirstBlockTick live) s
+      (.inner wire flag d w z (.run (.prior a.chain) ⟨bank (a.ws++[1]),bank (a.cs++[1])⟩)) out t) :
+    let m : Meta k := ⟨wire,flag,d,w,z,decide (p=2)⟩
+    let extra : PackedHead := ⟨[],[]⟩
+    let start := firstStart (C := C) (.prior s) extra
+    let Y := normalize (EuclideanDomain.gcd W G)
+    let blocks := PublicSquarefreeLayerFrame.semanticBlocks (W /ₘ Y)
+    (∃ (v : F) (cap : ℕ), Y=1 ∧
+      ChargedSegment (tick live) start (.innerDone ⟨m,extra,v,.done⟩) out cap ∧
+      v.keep.y=bank ([1] : List (ZMod p)) ∧ v.keep.nextC=bank (a.cs++[1]) ∧
+      v.block=⟨[],factorFrame (W,1)⟩ ∧
+      ∃ (l : ConductorLiveAccumulation.Layout) (j : ℕ),
+        v.keep.row=PublicQuotientComplete.bankRow (p := p) a.ports l j) ∨
+    (∃ (v : F) (ev : List Bool) (cap : ℕ), Y≠1 ∧ G /ₘ Y=1 ∧
+      ChargedSegment (tick live) start (.innerComplete ⟨m,extra,v,.done⟩) (out++ev) cap ∧
+      v.keep.nextC=bank ([1] : List (ZMod p)) ∧
+      v.block=⟨[],blocks.flatMap factorFrame++factorFrame (Y,2)⟩) ∨
+    (∃ (v : F) (ev : List Bool) (ys cs : List (ZMod p))
+       (a₂ : PublicSquarefreeGcd.InnerAdmission p
+          (PublicSerialNextLayer.startGcd ⟨.done,[],[]⟩ (PublicSquarefreeLayerTwo.hold v) extra extra)
+          (ofDense (ys++[1])) (ofDense (cs++[1]))) (cap : ℕ),
+      let fr : PublicSerialIngress.FramedState C k := .frame wire flag d w z false m.pad (.ready v)
+      let n : PublicSerialNextLayer.State C k := .gcd wire flag d w z m.pad v.block
+        (.run (.prior a₂.chain) ⟨bank (a₂.ws++[1]),bank (a₂.cs++[1])⟩)
+      ys≠[] ∧ cs≠[] ∧ a₂.ws=ys ∧ a₂.cs=cs ∧ a₂.ports=a.ports ∧
+      ofDense (ys++[1])=Y ∧ ofDense (cs++[1])=G /ₘ Y ∧
+      v.block=⟨[],blocks.flatMap factorFrame⟩ ∧
+      ChargedSegment (PublicSerialNextLayer.tick live) (.prior fr extra) n a₂.events
+        (PublicSquarefreeLayerTwo.prepBudget v+a₂.cost) ∧
+      ChargedSegment (tick live) start (nextLayerEntry n) ((out++ev)++a₂.events)
+        (cap+(PublicSquarefreeLayerTwo.prepBudget v+a₂.cost))) := by
+  dsimp only
+  let m : Meta k := ⟨wire,flag,d,w,z,decide (p=2)⟩
+  let extra : PackedHead := ⟨[],[]⟩
+  let Y := normalize (EuclideanDomain.gcd W G)
+  have Yd : normalize (EuclideanDomain.gcd (ofDense (a.ws++[1])) (ofDense (a.cs++[1])))=Y := by
+    rw [a.w_eq,a.c_eq]
+  have same := a.gcd_eq.trans Yd.symm
+  by_cases unit : Y=1
+  · obtain ⟨v,R,_,_,V,Cword,_,B,_,_,_,_,row⟩ :=
+      PublicSerialIngress.serial_unit_inner_layer live s wire flag d w z a.ports a.ws a.cs wp
+        a.receipt same (Yd.trans unit) out t H
+    let fr : PublicSerialIngress.FramedState C k := .frame wire flag d w z true m.pad (.ready v)
+    have ready := on_first_frames live extra (.prior s) fr out _ R
+    have guard : PublicSerialResidual.retiredGuard v=true := by
+      have ne : paddedCoefficients ([1] : List (ZMod p)) ≠ [] := by
+        intro E
+        have L := PublicRemainderFinite.paddedSpan ([1] : List (ZMod p))
+        simp [E] at L
+      simp [PublicSerialResidual.retiredGuard,V,Cword,bank,ne]
+    have gate : ChargedSegment (tick (C := C) live) (firstStart fr extra)
+        (.innerDone ⟨m,extra,v,.done⟩) [] 1 :=
+      ⟨1,by decide,by simp [execute,tick,firstStart,firstLegExit,fr,m,guard]⟩
+    rw [a.w_eq] at B
+    exact Or.inl ⟨v,_,unit,by simpa only [List.append_nil] using ready.join gate,V,Cword,B,row⟩
+  have noUnit : normalize (EuclideanDomain.gcd (ofDense (a.ws++[1])) (ofDense (a.cs++[1])))≠1 :=
+    fun h => unit (Yd.symm.trans h)
+  obtain ⟨r,v,ys,zs,retired,e,inv,ev,S,run,Hyr,Hcr,_,B,_,last,row,one,V,Spare,Count,Z,tags⟩ :=
+    PublicSerialIngress.serial_nonunit_first_layer live s wire flag d w z a.ports a.ws a.cs
+      a.receipt a.auth same noUnit out t H
+  rw [a.w_eq,a.c_eq] at B
+  have Yeq : ofDense (ys++[1])=Y := by
+    obtain ⟨rs,can,word,h⟩ := run.y
+    have read := readPadded_padded rs can
+    change readPadded (bank rs).rest = _ at read
+    rw [← word,Hyr.symm.trans V] at read
+    have read' := readPadded_padded (ys++[1])
+      (PublicHigherDerivativeTrim.canonical_kept ys (1 : ZMod p) one_ne_zero)
+    change readPadded (paddedCoefficients (ys++[1]))=some _ at read
+    rw [read'] at read
+    exact (congrArg Prod.snd (Option.some.inj read)).trans (h.trans Yd)
+  have WM : (ofDense (a.ws++[1])).Monic := PublicSquarefreeDivision.monic_dense _
+  have GM : (ofDense (a.cs++[1])).Monic := PublicSquarefreeDivision.monic_dense _
+  have monoOne : ofDense ([1] : List (ZMod p))=1 := by
+    ext j
+    cases j <;> simp [ofDense,coeff_one]
+  have wp' : ofDense (a.ws++[1])≠1 := by
+    intro E
+    have D := ofDense_degree _ (PublicHigherDerivativeTrim.canonical_kept a.ws (1 : ZMod p) one_ne_zero)
+    rw [E,natDegree_one,List.length_append,List.length_singleton] at D
+    exact wp (List.length_eq_zero_iff.mp (by omega))
+  obtain ⟨_,_,CM,_,_,_,_⟩ := squarefreeFiltrationStep _ _ WM GM wp'
+  obtain ⟨rows,canonical,word,poly⟩ := run.nextC
+  obtain ⟨cs,hcs⟩ := PublicSquarefreeGcd.leading_one_words rows (poly.symm ▸ CM) (ofDense_degree rows canonical)
+  have Cs : v.keep.nextC=bank (cs++[1]) := Hcr.trans (by rwa [hcs] at word)
+  have Ceq : ofDense (cs++[1])=G /ₘ Y := by rwa [hcs,Yd,a.c_eq] at poly
+  have rew := congrArg PackedHead.past B
+  let fr : PublicSerialIngress.FramedState C k := .frame wire flag d w z false m.pad (.ready v)
+  have front := on_first_frames live extra (.prior s) fr _ _ S
+  have I : ChargedSegment (PublicSerialIngress.serialFramedTick live) fr fr [] 0 :=
+    ⟨0,by decide,rfl⟩
+  by_cases cp : cs=[]
+  · have cOne : v.keep.nextC=bank ([1] : List (ZMod p)) := by simpa [cp] using Cs
+    obtain ⟨v',R,K,_,Block⟩ := PublicSerialUnitTail.serial_unit_next_tail live fr wire flag d w z m.pad
+      (PublicSerialIngress.squarefree_output_width p) v ys V cOne tags rew Count extra [] 0 I
+    have tail := finish_first_exhausted live m fr extra v' [] _ R
+    have Cv : v'.keep.nextC=bank ([1] : List (ZMod p)) := by
+      simpa only [K,PublicSerialUnitTail.terminalPark] using cOne
+    rw [show v.block.rest=(PublicSquarefreeLayerFrame.semanticBlocks (W /ₘ Y)).flatMap factorFrame
+          from congrArg PackedHead.rest B,Yeq] at Block
+    exact Or.inr (Or.inl ⟨v',ev,_,unit,by simpa [cp,monoOne] using Ceq.symm,
+      by simpa only [List.append_nil] using front.join tail,Cv,Block⟩)
+  have yp : ys≠[] := by
+    rintro rfl
+    exact unit (Yeq.symm.trans monoOne)
+  have pre : PublicSquarefreeLayerTwo.preflight v=true := by
+    simp [PublicSquarefreeLayerTwo.preflight,PublicSquarefreeGcd.virgin,
+      Spare,Count,Z,V,Cs,one,bank,PublicQuotientComplete.oneWord]
+  have first := first_positive_to_next (C := C) live m v extra cs cp Cs (by simp [V,bank]) rew Count
+  obtain ⟨a₂,aO,aY,aC,A,_⟩ := PublicSerialNextLayer.serial_next_gcd live fr wire flag d w z m.pad
+    v a.ports last.layout last.pos ys cs yp cp row one V Cs pre tags a.auth [] 0 I
+  let n (xs ys : List (ZMod p)) : PublicSerialNextLayer.State C k := .gcd wire flag d w z m.pad v.block
+    (.run (.prior a₂.chain) ⟨bank (xs++[1]),bank (ys++[1])⟩)
+  have ports : n ys cs=n a₂.ws a₂.cs := by rw [aY,aC]
+  have localNext : ChargedSegment (PublicSerialNextLayer.tick live) (.prior fr extra)
+      (n a₂.ws a₂.cs) a₂.events (PublicSquarefreeLayerTwo.prepBudget v+a₂.cost) := by
+    rw [← ports]
+    simpa only [Nat.zero_add,List.nil_append] using A
+  have frontNext := front.join first
+  exact Or.inr (Or.inr ⟨v,ev,ys,cs,a₂,_,yp,cp,aY,aC,aO,Yeq,Ceq,B,localNext,
+    by simpa only [List.append_nil] using frontNext.join (on_first_next_layer live _ _ _ _ localNext)⟩)
+
 private def makeCarry (m : Meta k) (earlier : PackedHead)
     (r : PublicSquarefreeFirstQuotients.Result) : Carry k :=
   ⟨m,r.out.work.target,
