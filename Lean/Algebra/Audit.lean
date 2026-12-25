@@ -10675,3 +10675,6 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerPreflight.observed_next_uniform
 
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.continued_native_uniform
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress.higher_loader_setup_fits
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress.higher_wire_derivative

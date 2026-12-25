@@ -1,5 +1,7 @@
 import FactorizationAlgebra.PublicFirstBranchTape
 import FactorizationAlgebra.PublicNonmonicLinearOutput
+import FactorizationAlgebra.PublicHigherDerivativeRoute
+import PrimeFieldFactorization.ThreeRowTapeLedger
 
 namespace PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress
 
@@ -284,39 +286,40 @@ private def stillLoading : State → Prop
   | .loading _ => True
   | .dispatch _ _ => False
 
-private theorem nonmonicPrelude (s : State) (n : Nat)
-    (H : ∀ i, i < n → stillLoading (execute tick i s).1) :
-    execute nonmonicTick n (.prior s) =
-      let q := execute tick n s
-      (.prior q.1,q.2) := by
+private theorem loaderPrelude {S : Type} (step : S → S × List Bool) (wrap : State → S)
+    (one : ∀ s, stillLoading s → step (wrap s) = (wrap (tick s).1,(tick s).2))
+    (s : State) (n : Nat) (H : ∀ i, i < n → stillLoading (execute tick i s).1) :
+    execute step n (wrap s) = let q := execute tick n s; (wrap q.1,q.2) := by
   induction n generalizing s with
   | zero => rfl
   | succ n ih =>
     have h := H 0 (Nat.zero_lt_succ n)
-    have E : nonmonicTick (.prior s) = (.prior (tick s).1,(tick s).2) := by
-      cases s with
-      | loading _ => rfl
-      | dispatch _ _ => exact False.elim h
-    simp only [execute.eq_2,E]
+    simp only [execute.eq_2,one s h]
     rw [ih]
     intro i hi
     have hh := H (i+1) (by omega)
     rw [execute.eq_2] at hh
     exact hh
 
+private theorem loading_until_launch (ps raw : List Bool) (i : Nat) (hi : i < launchBudget ps raw) :
+    stillLoading (execute tick i (start (wire ps raw))).1 := by
+  change i < loadBudget ps raw+1 at hi
+  have H (j : Nat) (hj : j < i) :
+      (execute loadTick j (initial (wire ps raw))).1.mode ≠ .done :=
+    not_done_early ps raw j (by omega)
+  rw [start,load_lift_stable _ _ H]
+  trivial
+
 private theorem nonmonicLaunch (ps raw : List Bool) :
     execute nonmonicTick (launchBudget ps raw+1) (nonmonicStart (wire ps raw)) =
       (.running ⟨[],wire ps raw⟩
         (nonmonicEntry (.loading (PublicUnaryDegreeTape.input raw ps))),[]) := by
-  have H (i : Nat) (hi : i < launchBudget ps raw) :
-      stillLoading (execute tick i (start (wire ps raw))).1 := by
-    change i < loadBudget ps raw+1 at hi
-    have H' (j : Nat) (hj : j < i) :
-        (execute loadTick j (initial (wire ps raw))).1.mode ≠ .done :=
-      not_done_early ps raw j (by omega)
-    rw [start,load_lift_stable _ _ H']
-    trivial
-  rw [execute_add,nonmonicStart,nonmonicPrelude _ _ H,launch_exact]; rfl
+  have H := loaderPrelude nonmonicTick NonmonicState.prior
+    (fun s hs => by cases s with
+      | loading _ => rfl
+      | dispatch _ _ => exact False.elim hs)
+    (start (wire ps raw)) (launchBudget ps raw) (loading_until_launch ps raw)
+  rw [execute_add,nonmonicStart,H,launch_exact]; rfl
 
 private theorem nonmonicRunLift (w : WordHead) (s : PublicNonmonicLinearOutput.State) (n : Nat) :
     execute nonmonicTick n (.running w s) =
@@ -336,5 +339,147 @@ theorem nonmonic_raw_run (p : Nat) (raw : List Bool) (n : Nat) :
   intro ps
   rw [execute_add,nonmonicLaunch]
   simp only [nonmonicRunLift,List.nil_append]; rfl
+
+section Higher
+
+open PublicHigherCutoffOperands (Work)
+open PublicHigherDerivativeRoute (Origin reached routeBudget scanBudget)
+open PublicHigherDerivativeGuard (normalizedCoeffs derivativeSeen)
+open PublicHigherNormalizeRows (Row)
+open PrimeFieldFactorization.PublicDispatcher (small)
+
+inductive HigherState (C k : ℕ) where
+  | prior (s : State) (a b : BaseBitPair) (w : Work k)
+  | running (wire : WordHead) (s : PublicHigherDerivativeRoute.State C k)
+
+/-- Views of the same freshly loaded frame and the reserved workspace;
+the original wire remains parked, and no raw frame is rebuilt. -/
+private def higherEntry {C k : ℕ} (s : PublicFirstBranchTape.State)
+    (a b : BaseBitPair) (w : Work k) : PublicHigherDerivativeRoute.State C k :=
+  let leading : PublicHigherLeadingCapture.State := .prior (nonmonicEntry s) ⟨[],[]⟩
+  let inverse : PublicHigherLeadingInverse.State := .input leading
+  let monic : PublicHigherNormalizeRows.State := .prior inverse
+  let degree : PublicHigherCutoffDegree.State := .prior monic (UnaryIndexTape.start [])
+  let width : PublicHigherCutoffWidth.State := .prior degree (UnaryIndexTape.start [])
+  let operands : PublicHigherCutoffOperands.State k := .prior width a b w
+  let product : PublicHigherCutoffProduct.State k := .prior operands
+  let base : PublicHigherCutoffBase.State k := .prior product
+  let fourth : PublicHigherCutoffFourth.State k := .prior base
+  let scale : PublicHigherCutoffScale.State C k := .prior fourth
+  let order : PublicHigherCutoffOrder.State C k := .prior scale
+  .prior (.prior order ⟨[],[]⟩)
+
+def higherStart {C k : ℕ} (inWire : List Bool) (a b : BaseBitPair) (w : Work k) :
+    HigherState C k := .prior (start inWire) a b w
+
+def higherTick {C k : ℕ} : HigherState C k → HigherState C k × List Bool
+  | .prior (.dispatch wire s) a b w => (.running wire (higherEntry s a b w),[])
+  | .prior (.loading s) a b w =>
+    let q := tick (.loading s)
+    (.prior q.1 a b w,q.2)
+  | .running wire s =>
+    let q := PublicHigherDerivativeRoute.tick s
+    (.running wire q.1,q.2)
+
+variable {C k : ℕ}
+
+theorem higher_launch (p : ℕ) (raw : List Bool) (a b : BaseBitPair) (w : Work k) :
+    let ps := canonicalBits (rawWidth p+1) p
+    ChargedSegment (higherTick (C := C) (k := k)) (higherStart (wire ps raw) a b w)
+      (.running ⟨[],wire ps raw⟩ (PublicHigherDerivativeRoute.fromRaw C p raw a b w))
+      [] (launchBudget ps raw+1) := by
+  intro ps
+  have H := loaderPrelude higherTick (fun s => HigherState.prior (C := C) s a b w)
+    (fun s hs => by cases s with
+      | loading _ => rfl
+      | dispatch _ _ => exact False.elim hs)
+    (start (wire ps raw)) (launchBudget ps raw) (loading_until_launch ps raw)
+  refine ⟨_,Nat.le_refl _,?_⟩
+  rw [execute_add,higherStart,H,launch_exact]
+  rfl
+
+private theorem higher_run (wire : WordHead) (s : PublicHigherDerivativeRoute.State C k) (t : ℕ) :
+    execute higherTick t (.running wire s) =
+      let q := execute PublicHigherDerivativeRoute.tick t s
+      (.running wire q.1,q.2) := by
+  induction t generalizing s with
+  | zero => rfl
+  | succ t ih => simp only [execute.eq_2,higherTick,ih]
+
+theorem higher_segment (wire : WordHead) {s z : PublicHigherDerivativeRoute.State C k}
+    {out : List Bool} {cost : ℕ} (H : ChargedSegment PublicHigherDerivativeRoute.tick s z out cost) :
+    ChargedSegment higherTick (.running wire s) (.running wire z) out cost := by
+  obtain ⟨t,ht,E⟩ := H
+  exact ⟨t,ht,by rw [higher_run,E]⟩
+
+/-- The actual serial load and unified launch have a setup charge on the
+same transition function that runs the entire reached derivative path. -/
+theorem higher_loader_setup (p : ℕ) (raw : List Bool) (a b : BaseBitPair) (w : Work k) :
+    let ps := canonicalBits (rawWidth p+1) p
+    RowPlan (higherTick (C := C) (k := k)) (higherStart (wire ps raw) a b w)
+      (.running ⟨[],wire ps raw⟩ (PublicHigherDerivativeRoute.fromRaw C p raw a b w))
+      [] ⟨0,0,launchBudget ps raw+1⟩ := by
+  intro ps
+  simpa only [ps,RowCost.add,Nat.zero_add,List.append_nil] using
+    (RowPlan.thenDo .setup (higher_launch (C := C) p raw a b w) (RowPlan.done _))
+
+/-- The measured loader is the setup prefix of this same machine;
+its setup charge fits the dyadic row without spending a source loss. -/
+theorem higher_loader_setup_fits (p N A B : ℕ) (raw : List Bool)
+    (hN : 1 ≤ N) (hRaw : raw.length ≤ N * rawWidth p)
+    (hA : N ≤ 2^A) (hB : rawWidth p+1 ≤ 2^B)
+    (a b : BaseBitPair) (w : Work k) :
+    let ps := canonicalBits (rawWidth p+1) p
+    let used : RowCost := ⟨0,0,launchBudget ps raw+1⟩
+    RowPlan (higherTick (C := C) (k := k)) (higherStart (wire ps raw) a b w)
+      (.running ⟨[],wire ps raw⟩ (PublicHigherDerivativeRoute.fromRaw C p raw a b w))
+      [] used ∧ Fits used A B 4 0 := by
+  intro ps used
+  refine ⟨higher_loader_setup p raw a b w,Nat.zero_le _,Nat.zero_le _,?_⟩
+  have hp : ps.length = rawWidth p+1 := by simp [ps,canonicalBits_length]
+  have hL : rawWidth p+1 ≤ N * (rawWidth p+1) := by
+    simpa using Nat.mul_le_mul_right (rawWidth p+1) hN
+  have hRL : N * rawWidth p ≤ N * (rawWidth p+1) := Nat.mul_le_mul_left N (by omega)
+  have he : N * (rawWidth p+1) ≤ 2^A * 2^B := Nat.mul_le_mul hA hB
+  have hExp : A+B ≤ (276*A+368*B+91)/92 := by omega
+  change launchBudget ps raw+1 ≤ 2^4 * 2^0 * dyadicRow A B 276 368
+  calc
+    _ ≤ 16 * (N * (rawWidth p+1)) := by
+      rw [launchBudget,loadBudget,hp]
+      have hR := hRaw.trans hRL
+      have hPos : 1 ≤ N * (rawWidth p+1) := by omega
+      omega
+    _ ≤ 16 * (2^A * 2^B) := Nat.mul_le_mul_left _ he
+    _ ≤ _ := by
+      rw [← Nat.pow_add]
+      exact Nat.mul_le_mul_left 16 (Nat.pow_le_pow_right (by decide) hExp)
+
+/-- The serially supplied coefficient word reaches the same normalized
+row and measured cutoff/derivative result. The launch and body charges
+are separate, without quoting the raw-start contract as a full bound. -/
+theorem higher_wire_derivative (p : ℕ) [Fact p.Prime] (hC : 1 ≤ C)
+    (pre : List (ZMod p)) (lead : ZMod p) (h : 2 ≤ pre.length) (hl : lead ≠ 0)
+    (a b : BaseBitPair) (w : Work k) (X : WordBitView a ⟨[],[]⟩) (Y : WordBitView b ⟨[],[]⟩)
+    (B : ∀ j, WordBitView (w.pair j) ⟨[],[]⟩) :
+    let raw := (PublicHigherLeadingCapture.words pre lead).flatten
+    let ps := canonicalBits (rawWidth p+1) p
+    ∃ (e : List Bool) (r : Row) (out xs ys : List Bool) (z : WiredSchoolbookState k (Fin 6)),
+      let ys' := (normalizedCoeffs pre lead).map ZMod.val
+      let flag := small C p pre.length
+      let zero := !derivativeSeen p 0 ys'
+      Origin pre lead e r ∧
+      (zero = true ↔ (PublicFactorOutputCodec.ofDense (normalizedCoeffs pre lead)).derivative = 0) ∧
+      (flag = false → zero = false) ∧
+      ChargedSegment (higherTick (C := C) (k := k)) (higherStart (wire ps raw) a b w)
+        (.running ⟨[],wire ps raw⟩ (reached flag zero r (UnaryIndexTape.ready [] xs)
+          (UnaryIndexTape.ready [] ys) z)) out
+        ((launchBudget ps raw+1) + (routeBudget pre lead e C xs ys+1+
+          (if flag then scanBudget (PublicNonmonicPowerIngress.mountedWidth p) r ys' else 0))) := by
+  intro raw ps
+  obtain ⟨e,r,out,xs,ys,z,H,hZero,hFlag,E⟩ :=
+    PublicHigherDerivativeRoute.raw_derivative_route C hC pre lead h hl a b w X Y B
+  exact ⟨e,r,out,xs,ys,z,H,hZero,hFlag,(higher_launch p raw a b w).join (higher_segment _ E)⟩
+
+end Higher
 
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress
