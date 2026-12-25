@@ -3,6 +3,7 @@ import FactorizationAlgebra.PublicNonmonicLinearOutput
 import FactorizationAlgebra.PublicHigherDerivativeShapeJoin
 import FactorizationAlgebra.PublicQuotientRaw
 import FactorizationAlgebra.PublicQuotientUnit
+import FactorizationAlgebra.PublicSquarefreeLayerFrame
 import PrimeFieldFactorization.ThreeRowTapeLedger
 
 namespace PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress
@@ -886,6 +887,108 @@ theorem serial_squarefree_initializer {p : ℕ} [Fact p.Prime] (live : Lanes)
     have S := splice_quotient live wire flag d w z _ out [] t _ _ H (E.join Q)
     refine Or.inr ⟨l,i,b,?_,B.1,B.2.1.trans (divByMonic_one _)⟩
     simpa only [List.append_nil,Nat.add_assoc] using S
+
+open PublicQuotientTerminal (Saved)
+open PublicSquarefreeLayerFrame (Keep tagLaunch nextTag frameBudget)
+open PublicSquarefreeBlockCodec (words)
+open PublicSquarefreeDisposition (tagCost)
+open PrimeFieldFactorization.PublicFactorOutputCodec (factorFrame readFactors readFactors_frames)
+
+private def unitKeep (out : Saved) (added : PackedHead) : Keep :=
+  ⟨out.row,out.g,out.b,added,out.work.divisor⟩
+
+/-- The extra packed head is reserved from wire ingress; it is not
+opened by the unit branch. The tag and frame writer use the actual
+returned quotient and scratch heads. -/
+inductive FirstBlockState (C k : ℕ) where
+  | prior (s : SquarefreeState C k) (added : PackedHead)
+  | unitBlock (wire : WordHead) (flag : Bool) (d w : UnaryIndexTape.State)
+      (z : WiredSchoolbookState k (Fin 6)) (s : PublicSquarefreeLayerFrame.State)
+
+private def unitBlockInlet (added : PackedHead) : SquarefreeState C k → Option (FirstBlockState C k)
+  | .quotient wire flag d w z (.emit (.unit out q)) =>
+    some (.unitBlock wire flag d w z
+      (tagLaunch true (unitKeep out added) out.x q out.work.target out.work.coefficient))
+  | _ => none
+
+def serialFirstBlockTick (live : Lanes) : FirstBlockState C k → FirstBlockState C k × List Bool
+  | .prior s added =>
+    match unitBlockInlet added s with
+    | some v => (v,[])
+    | none => let v := serialSquarefreeTick live s; (.prior v.1 added,v.2)
+  | .unitBlock wire flag d w z s =>
+    let v := PublicSquarefreeLayerFrame.tick s
+    (.unitBlock wire flag d w z v.1,v.2)
+
+private theorem ready_unit_block (live : Lanes) (added : PackedHead) (s : SquarefreeState C k)
+    (H : (unitBlockInlet added s).isSome = true) : serialSquarefreeTick live s = (s,[]) := by
+  cases s with
+  | prior _ _ => simp [unitBlockInlet] at H
+  | quotient wire flag d w z state =>
+    cases state with
+    | run _ => simp [unitBlockInlet] at H
+    | emit q => cases q <;> first | rfl | simp [unitBlockInlet] at H
+
+private theorem on_unit_block (live : Lanes) (wire : WordHead) (flag : Bool)
+    (d w : UnaryIndexTape.State) (z : WiredSchoolbookState k (Fin 6))
+    (s : PublicSquarefreeLayerFrame.State) (t : ℕ) :
+    execute (serialFirstBlockTick (C := C) live) t (.unitBlock wire flag d w z s) =
+      let q := execute PublicSquarefreeLayerFrame.tick t s
+      (.unitBlock wire flag d w z q.1,q.2) := by
+  induction t generalizing s with
+  | zero => rfl
+  | succ t ih => simp only [execute.eq_2,serialFirstBlockTick,ih]
+
+set_option maxHeartbeats 650000 in
+/-- From the reached unit alias, the carried normalized polynomial is
+the sole squarefree block. The old normalized input stays parked; only
+the copy already made by the initializer is read by the writer. -/
+theorem serial_unit_first_block {p : ℕ} [Fact p.Prime] (pOdd : 2<p) (live : Lanes)
+    (s : SquarefreeState C k) (wire : WordHead) (flag : Bool) (d w : UnaryIndexTape.State)
+    (z : WiredSchoolbookState k (Fin 6)) (O : Ports) (l : Layout) (i : ℕ)
+    (fs : List (ZMod p)) (positive : fs ≠ []) (b : WordHead)
+    (added : PackedHead) (out : List Bool) (t : ℕ)
+    (H : ChargedSegment (serialSquarefreeTick live) s
+      (.quotient wire flag d w z (.emit (.unit (PublicQuotientUnit.unitSaved O l i fs b) ⟨[],[]⟩)))
+      out t) :
+    let F := ofDense (fs++[1])
+    let buf := factorFrame (F,1)
+    let k := unitKeep (PublicQuotientUnit.unitSaved O l i fs b) added
+    ChargedSegment (serialFirstBlockTick live) (.prior s added)
+      (.unitBlock wire flag d w z
+        (.ready ⟨k,bank (fs++[1]),nextTag true,⟨[],buf⟩,⟨[],[]⟩⟩)) out
+      (t+1+(tagCost true+1+frameBudget (words (fs++[1])))) ∧
+    0 < F.natDegree ∧ readFactors 1 buf = some ([(F,1)],[]) := by
+  dsimp only
+  let v : SquarefreeState C k := .quotient wire flag d w z
+    (.emit (.unit (PublicQuotientUnit.unitSaved O l i fs b) ⟨[],[]⟩))
+  let h := unitKeep (PublicQuotientUnit.unitSaved O l i fs b) added
+  obtain ⟨i₀,hi,E⟩ := H
+  obtain ⟨j,hj,J⟩ := PublicHigherCutoffFourth.before_switch
+    (fun s => (unitBlockInlet added s).isSome) (serialSquarefreeTick live) (serialFirstBlockTick live)
+    (fun s => FirstBlockState.prior s added) (ready_unit_block live added)
+    (fun s hs => by cases D : unitBlockInlet added s with
+      | none => simp [serialFirstBlockTick,D]
+      | some v => simp [D] at hs) i₀ s v out E
+  have P : ChargedSegment (serialFirstBlockTick live) (.prior s added) (.prior v added) out t :=
+    ⟨j,hj.trans hi,J⟩
+  have A : ChargedSegment (serialFirstBlockTick live) (.prior v added)
+      (.unitBlock wire flag d w z (tagLaunch true h (bank (fs++[1])) ⟨[],[]⟩ ⟨[],[]⟩ ⟨[],[]⟩))
+      [] 1 := ⟨1,by decide,rfl⟩
+  have can := PublicHigherDerivativeTrim.canonical_kept fs (1 : ZMod p) one_ne_zero
+  have W := PublicSquarefreeLayerFrame.one_from_tag pOdd h (fs++[1]) can
+  obtain ⟨m,hm,M⟩ := W
+  have B : ChargedSegment (serialFirstBlockTick (C := C) live)
+      (.unitBlock wire flag d w z (tagLaunch true h (bank (fs++[1])) ⟨[],[]⟩ ⟨[],[]⟩ ⟨[],[]⟩))
+      (.unitBlock wire flag d w z (.ready ⟨h,bank (fs++[1]),nextTag true,
+        ⟨[],factorFrame (ofDense (fs++[1]),1)⟩,⟨[],[]⟩⟩)) []
+      (tagCost true+1+frameBudget (words (fs++[1]))) := ⟨m,hm,by rw [on_unit_block,M]⟩
+  refine ⟨?_,?_,?_⟩
+  · simpa only [List.append_nil] using (P.join A).join B
+  · rw [ofDense_degree _ can]
+    simpa using List.length_pos_iff.mpr positive
+  · simpa only [List.length_cons,List.length_nil,List.flatMap_cons,List.flatMap_nil,List.append_nil]
+      using readFactors_frames [(ofDense (fs++[1]),1)] (by simp) []
 
 end Higher
 

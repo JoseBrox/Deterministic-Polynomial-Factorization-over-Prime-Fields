@@ -329,6 +329,23 @@ theorem canonical_word_view (zs : List (ZMod p)) (can : CanonicalDense zs) :
     Writer.padded (words zs)=paddedCoefficients zs ∧ ∀ bs∈words zs,bs≠[] :=
   ⟨mounted_shape zs can,padded_words zs,words_nonempty zs⟩
 
+/-- If the caller has already established that a block must be emitted,
+start directly at the existing tag-one writer. No shape scan is paid
+or repeated on this already classified route. -/
+theorem one_from_tag (pOdd : 2<p) (h : Keep) (zs : List (ZMod p))
+    (can : CanonicalDense zs) :
+    ChargedSegment tick (tagLaunch true h (bank zs) ⟨[],[]⟩ ⟨[],[]⟩ ⟨[],[]⟩)
+      (.ready ⟨h,bank zs,nextTag true,⟨[],factorFrame (ofDense zs,1)⟩,⟨[],[]⟩⟩) []
+      (tagCost true+1+frameBudget (words zs)) := by
+  let z := bank zs
+  have A := liftTag _ _ true h z ⟨[],[]⟩ ⟨[],[]⟩ _ (PublicSquarefreeDisposition.tags_exact true) rfl
+  have B := one_frame h (words zs) (words_nonempty zs)
+  rw [padded_words,block_exact pOdd 1 zs can] at B
+  have W : afterTag true ⟨.done,⟨[],tagCells true⟩⟩ h z ⟨[],[]⟩ ⟨[],[]⟩ =
+      .count ⟨.scan,z,⟨[],[]⟩⟩ h ⟨[],natFrame 1++natFrame 2⟩ ⟨[],[]⟩ := rfl
+  rw [W] at A
+  exact A.join B
+
 structure Clean (r : Prior) : Prop where
   tags : r.out.x=⟨[],[]⟩
   output : r.out.work.target=⟨[],[]⟩

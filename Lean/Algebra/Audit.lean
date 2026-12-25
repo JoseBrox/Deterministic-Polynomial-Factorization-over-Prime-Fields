@@ -10688,3 +10688,6 @@ end
 
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicQuotientUnit.from_owned_unit_bounded
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress.serial_squarefree_initializer
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSquarefreeLayerFrame.one_from_tag
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress.serial_unit_first_block
