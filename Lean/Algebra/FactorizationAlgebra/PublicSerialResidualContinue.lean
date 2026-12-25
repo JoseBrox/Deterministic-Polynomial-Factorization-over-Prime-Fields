@@ -16,6 +16,13 @@ open ConductorLiveAccumulation (Layout)
 set_option autoImplicit false
 variable {C k : ℕ}
 
+/-- The original public raw wire with the already-reserved blank heads. -/
+private abbrev rawOrdinaryStart (ps raw : List Bool) (a b : BaseBitPair)
+    (work : PublicHigherCutoffOperands.Work k) : PublicSerialThirdContinue.State C k :=
+  PublicSerialThirdContinue.firstStart
+    (.prior (.prior (.prior (.prior (PublicSerialIngress.serialShapeStart
+      (PublicSerialIngress.wire ps raw) a b work)) ⟨[],[]⟩) ⟨[],[]⟩)) ⟨[],[]⟩
+
 /-- Only an old unit-layer result on the actual residual stride route may lend its
 retired lanes. The certificate is erased; it does not retain a second bank. -/
 inductive Retired (C : ℕ) (live : Lanes) (v : SerialPark k) : Held → Prop where
@@ -40,10 +47,23 @@ inductive Retired (C : ℕ) (live : Lanes) (v : SerialPark k) : Held → Prop wh
         (.stride old.m.pad old.extra (.stride old.m.wire old.m.flag old.m.d old.m.w old.m.z
           (residualKeep old.v) (.done (PublicSerialResidual.residualSource old.v) root))) [] u) :
       Retired C live v (hold (residualKeep old.v))
+  | fromRawOrdinary {p : ℕ} [Fact p.Prime] (modulus raw : List Bool) (a b : BaseBitPair) (work : PublicHigherCutoffOperands.Work k)
+      (old : PublicSerialThirdContinue.Carry k) (root : PackedHead)
+      (samePark : v=⟨old.m.wire,old.m.flag,old.m.d,old.m.w,old.m.z⟩)
+      (unit : old.v.keep.y=bank ([1] : List (ZMod p)))
+      (words : PublicSerialThirdContinue.RetirementWords old.v) (out : List Bool) (t u : ℕ)
+      (H : ChargedSegment (PublicSerialThirdContinue.tick (C := C) live)
+        (rawOrdinaryStart modulus raw a b work) (.innerDone old) out t)
+      (J : ChargedSegment (PublicSerialThirdContinue.tick (C := C) live) (.innerDone old)
+        (.stride old.m.pad old.extra (.stride old.m.wire old.m.flag old.m.d old.m.w old.m.z
+          (residualKeep old.v) (.done (PublicSerialResidual.residualSource old.v) root))) [] u) :
+      Retired C live v (hold (residualKeep old.v))
 
 theorem Retired.count_blank {live : Lanes} {v : SerialPark k} {h : Held}
     (R : Retired C live v h) : h.count = ⟨[],[]⟩ := by
-  cases R <;> simpa only [hold,residualKeep] using ‹_›
+  cases R <;> first
+    | simpa only [hold,residualKeep] using ‹_›
+    | exact (‹PublicSerialThirdContinue.RetirementWords _›).1
 
 abbrev Park (k : ℕ) := SerialPark k × PackedHead × PackedHead
 private def keepOnly (v : SerialPark k) (h : Held) : Park k := (v,h.original,h.block)
@@ -501,6 +521,56 @@ private theorem on_cross (live : Lanes) (p : Extras × PublicSerialResidualCross
   | zero => rfl
   | succ n ih => simp only [execute.eq_2,crossTick,ih]
 
+private theorem regular_cross_at_stride {p : ℕ} [Fact p.Prime] (live : Lanes)
+    (old : PublicSerialThirdContinue.Carry k) (O : Ports) (l : Layout) (i : ℕ)
+    (cs ps : List (ZMod p)) (hist : List Bool)
+    (row : old.v.keep.row=bankRow (p := p) O l i)
+    (Cs : old.v.keep.nextC=bank (cs++[1]))
+    (auth : O.fixed.spentExponent=⟨hist,[]⟩)
+    (reg : (!PublicHigherDerivativeGuard.derivativeSeen p 0 (ps.map ZMod.val))=false) :
+    let v : SerialPark k := ⟨old.m.wire,old.m.flag,old.m.d,old.m.w,old.m.z⟩
+    let h := residualKeep old.v
+    let s : PublicSerialResidual.ResidualState C k :=
+      .stride v.wire v.flag v.d v.w v.z h (.done (residualSource old.v) (bank ps))
+    ∃ (gs : List (ZMod p)) (b : ZMod p) (finish : PublicSerialResidualCross.State C k) (cap : ℕ),
+      b≠0 ∧ ofDense (gs++[b])=(ofDense ps).derivative ∧
+      ChargedSegment (crossTick live) (.inl (.stride old.m.pad old.extra s))
+        (.inr ((old.m.pad,old.extra),finish)) [] (1+cap) ∧
+      ((gs=[] ∧ IsUnit (Polynomial.C b : (ZMod p)[X]) ∧ ∃ (l' : Layout) (i' : ℕ),
+        finish=.singleton v (restartRow (bankRow (p := p) O l' i') (bank ps)) (bank [b]) h) ∨
+       (gs≠[] ∧ ∃ (lo hi : List (ZMod p)) (l' : Layout) (i' : ℕ),
+        ps=lo++hi ∧ hi.length=(gs++[b]).length ∧
+        let x := PublicRemainderCancel.crossCoeffs lo hi (gs++[b]) b
+        normalize (EuclideanDomain.gcd ((ofDense ps).derivative) (ofDense x)) =
+          normalize (EuclideanDomain.gcd (ofDense ps) ((ofDense ps).derivative)) ∧
+        finish=.cross v (hold h)
+          (.ready (restartRow (bankRow (p := p) O l' i') (bank ps)) (bank (gs++[b])) (bank x)
+            ⟨[],canonicalBits (PublicRemainderCancel.mountedWidth p) b.val⟩))) := by
+  dsimp only
+  let v : SerialPark k := ⟨old.m.wire,old.m.flag,old.m.d,old.m.w,old.m.z⟩
+  let h := residualKeep old.v
+  let s : PublicSerialResidual.ResidualState C k :=
+    .stride v.wire v.flag v.d v.w v.z h (.done (residualSource old.v) (bank ps))
+  have src : residualSource old.v=restartRow (bankRow (p := p) O l i) (bank (cs++[1])) := by
+    simp only [residualSource,restartRow,row,Cs]
+  have ne : ps≠[] := by
+    intro N
+    simp [N,PublicHigherDerivativeGuard.derivativeSeen] at reg
+  obtain ⟨c,ys,rfl⟩ := List.exists_cons_of_ne_nil ne
+  have E : ChargedSegment (PublicSerialResidual.serialResidualTick live) s
+      (.stride v.wire v.flag v.d v.w v.z h
+        (.done (restartRow (bankRow (p := p) O l i) (bank (cs++[1]))) (bank (c::ys)))) [] 0 :=
+    ⟨0,by decide,by simp [s,src,execute]⟩
+  obtain ⟨gs,b,finish,cap,hb,D,Run,shape⟩ := PublicSerialResidualCross.from_contracted_regular live s v h
+    O l i (cs++[1]) ys c hist auth reg [] 0 E
+  let pack := (old.m.pad,old.extra)
+  have A : ChargedSegment (crossTick live) (.inl (.stride old.m.pad old.extra s))
+      (.inr (pack,crossStart s)) [] 1 := ⟨1,by decide,rfl⟩
+  obtain ⟨n,hn,N⟩ := keepSegment pack Run
+  have B : ChargedSegment (crossTick live) (.inr (pack,crossStart s))
+      (.inr (pack,finish)) [] cap := ⟨n,hn,by rw [on_cross]; simp only [crossStart,N]⟩
+  exact ⟨gs,b,finish,cap,hb,D,by simpa only [List.nil_append] using A.join B,shape⟩
+
 /-- From the literal later stride fence, execute the existing regular restart
 and cross; do not replay the ordinary prefix or reclaim its occupied scalar. -/
 theorem later_stride_cross {p : ℕ} [Fact p.Prime] (live : Lanes)
@@ -543,30 +613,74 @@ theorem later_stride_cross {p : ℕ} [Fact p.Prime] (live : Lanes)
   dsimp only
   constructor
   · exact .fromOrdinary a m before old (bank ps) rfl Y count spentTag out t u H J
-  let v : SerialPark k := ⟨old.m.wire,old.m.flag,old.m.d,old.m.w,old.m.z⟩
-  let h := residualKeep old.v
-  let s : PublicSerialResidual.ResidualState C k :=
-    .stride v.wire v.flag v.d v.w v.z h (.done (residualSource old.v) (bank ps))
-  have src : residualSource old.v=restartRow (bankRow (p := p) a.ports l i) (bank (cs++[1])) := by
-    simp only [residualSource,restartRow,row,Cs]
-  have ne : ps≠[] := by
-    intro N
-    simp [N,PublicHigherDerivativeGuard.derivativeSeen] at reg
-  obtain ⟨c,ys,rfl⟩ := List.exists_cons_of_ne_nil ne
   obtain ⟨exp,auth,_,_⟩ := a.auth
-  have E : ChargedSegment (PublicSerialResidual.serialResidualTick live) s
-      (.stride v.wire v.flag v.d v.w v.z h
-        (.done (restartRow (bankRow (p := p) a.ports l i) (bank (cs++[1]))) (bank (c::ys)))) [] 0 :=
-    ⟨0,by decide,by simp [s,src,execute]⟩
-  obtain ⟨gs,b,finish,cap,hb,D,Run,shape⟩ := PublicSerialResidualCross.from_contracted_regular live s v h
-    a.ports l i (cs++[1]) ys c exp.reverse auth reg [] 0 E
-  let pack := (old.m.pad,old.extra)
-  have A : ChargedSegment (crossTick live) (.inl (.stride old.m.pad old.extra s))
-      (.inr (pack,crossStart s)) [] 1 := ⟨1,by decide,rfl⟩
-  obtain ⟨n,hn,N⟩ := keepSegment pack Run
-  have B : ChargedSegment (crossTick live) (.inr (pack,crossStart s))
-      (.inr (pack,finish)) [] cap := ⟨n,hn,by rw [on_cross]; simp only [crossStart,N]⟩
-  exact ⟨gs,b,finish,cap,hb,D,by simpa only [List.nil_append] using A.join B,shape⟩
+  exact regular_cross_at_stride (C := C) live old a.ports l i cs ps exp.reverse row Cs auth reg
+
+private theorem through_raw_stride (live : Lanes)
+    (s z : PublicSerialThirdContinue.State C k) (out : List Bool) (t : ℕ)
+    (H : ChargedSegment (PublicSerialThirdContinue.tick live) s z out t) :
+    ChargedSegment (crossTick live) (.inl s) (.inl z) out t := by
+  have idle (q : PublicSerialThirdContinue.State C k) (h : (reachedStride q).isSome=true) :
+      PublicSerialThirdContinue.tick live q=(q,[]) := by
+    cases q with
+    | stride pad extra r =>
+      cases r with
+      | stride wire flag d w z h₀ f => cases f <;> first | rfl | cases h
+      | _ => cases h
+    | _ => cases h
+  have go (q : PublicSerialThirdContinue.State C k) (h : (reachedStride q).isSome=false) :
+      crossTick live (.inl q) =
+        (.inl ((PublicSerialThirdContinue.tick live q).1),(PublicSerialThirdContinue.tick live q).2) := by
+    cases E : reachedStride q with
+    | none => simp [crossTick,E]
+    | some r => simp [E] at h
+  obtain ⟨n,hn,N⟩ := H
+  obtain ⟨j,hj,J⟩ := PublicHigherCutoffFourth.before_switch (fun q => (reachedStride q).isSome)
+    (PublicSerialThirdContinue.tick live) (crossTick live) Sum.inl idle go n s z out N
+  exact ⟨j,hj.trans hn,J⟩
+
+/-- Continue the real raw ordinary and stride receipts at the existing
+regular fence. The singleton sibling still has no cross or settle step. -/
+theorem raw_stride_regular_cross {p : ℕ} [Fact p.Prime] (live : Lanes)
+    (modulus raw : List Bool) (left right : BaseBitPair) (work : PublicHigherCutoffOperands.Work k)
+    (old : PublicSerialThirdContinue.Carry k) (O : Ports) (l : Layout) (i : ℕ)
+    (cs ps : List (ZMod p)) (hist : List Bool)
+    (row : old.v.keep.row=bankRow (p := p) O l i)
+    (Cs : old.v.keep.nextC=bank (cs++[1]))
+    (auth : O.fixed.spentExponent=⟨hist,[]⟩)
+    (unit : old.v.keep.y=bank ([1] : List (ZMod p)))
+    (words : PublicSerialThirdContinue.RetirementWords old.v)
+    (reg : (!PublicHigherDerivativeGuard.derivativeSeen p 0 (ps.map ZMod.val))=false)
+    (out : List Bool) (t u : ℕ)
+    (H : ChargedSegment (PublicSerialThirdContinue.tick (C := C) live)
+      (rawOrdinaryStart modulus raw left right work) (.innerDone old) out t)
+    (J : ChargedSegment (PublicSerialThirdContinue.tick (C := C) live) (.innerDone old)
+      (.stride old.m.pad old.extra (.stride old.m.wire old.m.flag old.m.d old.m.w old.m.z
+        (residualKeep old.v) (.done (residualSource old.v) (bank ps)))) [] u) :
+    let v : SerialPark k := ⟨old.m.wire,old.m.flag,old.m.d,old.m.w,old.m.z⟩
+    let h := residualKeep old.v
+    Retired C live v (hold h) ∧
+    ∃ (gs : List (ZMod p)) (b : ZMod p) (finish : PublicSerialResidualCross.State C k) (cap : ℕ),
+      b≠0 ∧ ofDense (gs++[b])=(ofDense ps).derivative ∧
+      ChargedSegment (crossTick live) (.inl (rawOrdinaryStart modulus raw left right work))
+        (.inr ((old.m.pad,old.extra),finish)) out (t+u+(1+cap)) ∧
+      ((gs=[] ∧ IsUnit (Polynomial.C b : (ZMod p)[X]) ∧ ∃ (l' : Layout) (i' : ℕ),
+        finish=.singleton v (restartRow (bankRow (p := p) O l' i') (bank ps)) (bank [b]) h) ∨
+       (gs≠[] ∧ ∃ (lo hi : List (ZMod p)) (l' : Layout) (i' : ℕ),
+        ps=lo++hi ∧ hi.length=(gs++[b]).length ∧
+        let x := PublicRemainderCancel.crossCoeffs lo hi (gs++[b]) b
+        normalize (EuclideanDomain.gcd ((ofDense ps).derivative) (ofDense x)) =
+          normalize (EuclideanDomain.gcd (ofDense ps) ((ofDense ps).derivative)) ∧
+        finish=.cross v (hold h)
+          (.ready (restartRow (bankRow (p := p) O l' i') (bank ps)) (bank (gs++[b])) (bank x)
+            ⟨[],canonicalBits (PublicRemainderCancel.mountedWidth p) b.val⟩))) := by
+  dsimp only
+  constructor
+  · exact .fromRawOrdinary modulus raw left right work old (bank ps) rfl unit words out t u H J
+  obtain ⟨gs,b,finish,cap,hb,D,Run,shape⟩ := regular_cross_at_stride (C := C)
+    live old O l i cs ps hist row Cs auth reg
+  have front := through_raw_stride live _ _ _ _ (H.join J)
+  exact ⟨gs,b,finish,cap,hb,D,by simpa only [List.append_nil] using front.join Run,shape⟩
 
 /-- The actual cross-ready constructor gives all fields for the existing
 classification admission. Both zero and nonzero run its original paid rows.
@@ -582,7 +696,7 @@ theorem settle_reached_cross {p : ℕ} [Fact p.Prime] (live : Lanes)
         (ofDense (PublicRemainderCancel.crossCoeffs lo hi (gs++[b]) b))) =
       normalize (EuclideanDomain.gcd (ofDense ps) ((ofDense ps).derivative))) :
     let O' := rootPorts O (bank ps)
-    let r := bankRow (p := p) O' l i
+    let r := restartRow (bankRow (p := p) O l i) (bank ps)
     let g := bank (gs++[b])
     let f : WordHead := ⟨[],canonicalBits (PublicQuotientRaw.width p) b.val⟩
     let x := bank (PublicRemainderCancel.crossCoeffs lo hi (gs++[b]) b)
