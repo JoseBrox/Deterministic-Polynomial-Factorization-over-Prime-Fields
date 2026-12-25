@@ -1,0 +1,715 @@
+import FactorizationAlgebra.PublicSerialThirdQuotients
+import FactorizationAlgebra.PublicSquarefreeMultiplicity
+
+namespace PrimeFieldTapeLedger.ReducedAddTape.PublicSerialThirdContinue
+
+open PrimeFieldFactorization Polynomial PublicFactorInputCodec PublicFactorOutputCodec
+open PublicHigherDerivativeShapeJoin (Lanes)
+open PublicEuclidRotation (ShapeMode shapeTick shapeCost)
+open PublicHigherCutoffScale (thresholdWire ROMPhase romTick rom_exact writeCost)
+open PublicSquarefreeMultiplicity (Phase CopyPhase)
+open PublicQuotientComplete (bank)
+open PublicSquarefreeBlockCodec (tagBits words blockCost tapeBlockMode)
+set_option autoImplicit false
+variable {C k : ℕ}
+
+abbrev F := PublicSquarefreeLayerFrame.Result
+
+structure Meta (k : ℕ) where
+  wire : WordHead
+  flag : Bool
+  d : UnaryIndexTape.State
+  w : UnaryIndexTape.State
+  z : WiredSchoolbookState k (Fin 6)
+  pad : Bool
+
+private def pair (m : Meta k) : BaseBitPair := m.z.bank (thresholdWire 3)
+private def install (m : Meta k) (p : BaseBitPair) : Meta k :=
+  {m with z := {m.z with bank := Function.update m.z.bank (thresholdWire 3) p}}
+
+@[simp] private theorem pair_install (m : Meta k) (p : BaseBitPair) :
+    pair (install m p) = p := by simp [pair,install]
+@[simp] private theorem install_same (m : Meta k) : install m (pair m) = m := by
+  simp [install,pair]
+@[simp] private theorem install_install (m : Meta k) (p q : BaseBitPair) :
+    install (install m p) q = install m q := by simp [install,Function.update_idem]
+
+structure Carry (k : ℕ) where
+  m : Meta k
+  extra : PackedHead
+  v : F
+
+inductive State (C k : ℕ) where
+  | prior (s : PublicSerialThirdQuotients.State C k)
+  | residual (h : Carry k) (q : ShapeMode)
+  | seed (h : Carry k) (q : ROMPhase 3)
+  | factor (h : Carry k) (q : ShapeMode)
+  | pack (h : Carry k) (q : CopyPhase)
+  | emit (m : Meta k) (extra : PackedHead) (s : PublicSquarefreeLayerTwoWire.State)
+  | advance (h : Carry k) (q : Phase)
+  | next (s : PublicSerialNextLayer.State C k)
+  | outside (h : Carry k)
+
+private def inlet : PublicSerialThirdQuotients.State C k → Option (Carry k)
+  | .quotient wire flag d w z pad earlier (.ready r) =>
+    some ⟨⟨wire,flag,d,w,z,pad⟩,r.out.work.target,
+      ⟨PublicSquarefreeLayerFrame.parked r,r.z,r.out.x,earlier,r.out.work.coefficient⟩⟩
+  | _ => none
+
+/-- Receive the exact later nonunit GCD return without re-entering the
+admission prefix. A rejected packet is still handled by the old controller. -/
+private def nextInlet : PublicSerialNextLayer.State C k → Option (State C k)
+  | .gcd wire flag d w z pad earlier (.ready v) =>
+    if PublicSquarefreeFirstQuotients.preflight v then
+      some (.prior (.quotient wire flag d w z pad earlier (PublicSquarefreeFirstQuotients.start v)))
+    else none
+  | _ => none
+
+private def residualAt (h : Carry k) (p : PackedHead) : Carry k :=
+  {h with v := {h.v with keep := {h.v.keep with nextC := p}}}
+
+private def factorAt (h : Carry k) (p : PackedHead) : Carry k :=
+  {h with v := {h.v with z := p}}
+
+private def atPair (h : Carry k) (p : BaseBitPair) : Carry k := {h with m := install h.m p}
+
+@[simp] private theorem atPair_same (h : Carry k) : atPair h (pair h.m) = h := by simp [atPair]
+@[simp] private theorem atPair_twice (h : Carry k) (p q : BaseBitPair) :
+    atPair (atPair h p) q = atPair h q := by simp [atPair]
+@[simp] private theorem residualAt_same (h : Carry k) : residualAt h h.v.keep.nextC = h := by
+  cases h with | mk m a v => cases v; rfl
+@[simp] private theorem residualAt_twice (h : Carry k) (p q : PackedHead) :
+    residualAt (residualAt h p) q = residualAt h q := rfl
+
+@[simp] private theorem atPair_pair (h : Carry k) (p : BaseBitPair) :
+    pair (atPair h p).m = p := pair_install _ _
+@[simp] private theorem residualAt_source (h : Carry k) (p : PackedHead) :
+    (residualAt h p).v.keep.nextC = p := rfl
+
+private def packAt (h : Carry k) (p : BaseBitPair) (tags : PackedHead) : Carry k :=
+  {(atPair h p) with v := {h.v with tags := tags}}
+
+@[simp] private theorem packAt_same (h : Carry k) : packAt h (pair h.m) h.v.tags = h := by
+  cases h with | mk m a v => cases v; simp [packAt,atPair]
+@[simp] private theorem packAt_twice (h : Carry k) (p q : BaseBitPair) (a b : PackedHead) :
+    packAt (packAt h p a) q b = packAt h q b := by simp [packAt,atPair]
+@[simp] private theorem packAt_pair (h : Carry k) (p : BaseBitPair) (tags : PackedHead) :
+    pair (packAt h p tags).m = p := pair_install _ _
+
+@[simp] private theorem packAt_tags (h : Carry k) (p : BaseBitPair) (tags : PackedHead) :
+    (packAt h p tags).v.tags = tags := rfl
+
+@[simp] private theorem install_pad (m : Meta k) (p : BaseBitPair) :
+    (install m p).pad = m.pad := rfl
+
+private def resume (h : Carry k) : PublicSerialNextLayer.State C k :=
+  .prep h.m.wire h.m.flag h.m.d h.m.w h.m.z h.m.pad
+    (.wipeTag ⟨.erase,h.v.tags.past,[]⟩ (PublicSquarefreeLayerTwo.hold h.v) h.v.z) h.extra
+
+private def startTag (h : Carry k) : State C k :=
+  if (pair h.m false).current then .factor h (.first false) else .seed h (.write 0)
+
+/-- Only the true residual-positive arm enters the tag cycle. An already
+occupied multiplicity is not cleared or re-seeded. A unit quotient
+advances that same pair without opening the old output. -/
+def tick (live : Lanes) : State C k → State C k × List Bool
+  | .prior s =>
+    match inlet s with
+    | some h => (.residual h (.first false),[])
+    | none => let q := PublicSerialThirdQuotients.tick live s; (.prior q.1,q.2)
+  | .residual h (.done .positive) => (startTag h,[])
+  | .residual h (.done _) => (.outside h,[])
+  | .residual h q =>
+    let x := shapeTick ⟨q,h.v.keep.nextC⟩
+    (.residual (residualAt h x.1.lane) x.1.mode,x.2)
+  | .seed h (.back .ready) => (.factor h (.first false),[])
+  | .seed h q =>
+    let x := romTick ⟨q,pair h.m⟩
+    (.seed (atPair h x.1.pair) x.1.phase,x.2)
+  | .factor h (.done .positive) => (.pack h .issue,[])
+  | .factor h (.done .singleton) => (.advance h .carry,[])
+  | .factor h (.done .bad) => (.outside h,[])
+  | .factor h q =>
+    let x := shapeTick ⟨q,h.v.z⟩
+    (.factor (factorAt h x.1.lane) x.1.mode,x.2)
+  | .pack h .ready => (.emit h.m h.extra (.seek h.v.keep h.v.z h.v.tags h.v.block h.v.count),[])
+  | .pack h .bad => (.outside h,[])
+  | .pack h q =>
+    let x := PublicSquarefreeMultiplicity.copyTick ⟨q,pair h.m,h.v.tags⟩
+    (.pack (packAt h x.1.word x.1.dest) x.1.phase,x.2)
+  | .emit m extra (.ready v) => (.advance ⟨m,extra,v⟩ .carry,[])
+  | .emit m extra s =>
+    let q := PublicSquarefreeLayerTwoWire.tickMode m.pad s
+    (.emit m extra q.1,q.2)
+  | .advance h (.back .ready) => (.next (resume h),[])
+  | .advance h q =>
+    let x := PublicSquarefreeMultiplicity.tick ⟨q,pair h.m⟩
+    (.advance (atPair h x.1.word) x.1.phase,x.2)
+  | .next s =>
+    match nextInlet s with
+    | some a => (a,[])
+    | none => let q := PublicSerialNextLayer.tick live s; (.next q.1,q.2)
+  | s@(.outside _) => (s,[])
+
+/-- The only comparison update is its threshold coordinate, not the
+clean ordinary work pair used later by the inner multiplicity. -/
+theorem compared_pair {n : ℕ} (a : PublicHigherCutoffOrder.State C k) (b : PublicHigherCutoffOrder.State C k)
+    (out : List Bool) (R : execute PublicHigherCutoffOrder.tick n a=(b,out))
+    (p q : PublicHigherNormalizeRows.Row) (d w d' w' : UnaryIndexTape.State)
+    (z z' : WiredSchoolbookState k (Fin 6)) (s t : PublicHigherCutoffOrder.Phase)
+    (A : a=.comparing p d w z s) (B : b=.comparing q d' w' z' t) :
+    z'.bank (thresholdWire 3)=z.bank (thresholdWire 3) := by
+  subst a b
+  induction n generalizing p d w z s with
+  | zero =>
+    simp only [execute.eq_1,Prod.mk.injEq,PublicHigherCutoffOrder.State.comparing.injEq] at R
+    rw [R.1.2.2.2.1]
+  | succ n ih =>
+    rw [execute.eq_2] at R
+    let x := PublicHigherCutoffOrder.compareTick ⟨s,p.frame.modulus,z.bank (thresholdWire 2)⟩
+    let z₀ : WiredSchoolbookState k (Fin 6) := {z with bank := Function.update z.bank (thresholdWire 2) x.1.limit}
+    let p₀ : PublicHigherNormalizeRows.Row := {p with frame := {p.frame with modulus := x.1.word}}
+    have H : PublicHigherCutoffOrder.tick (.comparing p d w z s : PublicHigherCutoffOrder.State C k) =
+        (.comparing p₀ d w z₀ x.1.phase,x.2) := rfl
+    rw [H] at R
+    have X : x.2=[] := rfl
+    simp only [X,List.nil_append] at R
+    exact (ih p₀ d w z₀ x.1.phase R).trans (Function.update_of_ne (show thresholdWire 3 ≠ thresholdWire 2 by decide) x.1.limit z.bank)
+
+/-- Blankness is obtained from the real cutoff multiplication followed by the
+actual comparison on that board. It is not a new input lane or a clean-side premise. -/
+theorem clean_from_cutoff {n : ℕ} (s z₀ z : WiredSchoolbookState k (Fin 6))
+    (xs ys : List Bool) (mul : WiredSchoolbookReceipt thresholdWire s z₀ xs ys)
+    (p q : PublicHigherNormalizeRows.Row) (d w : UnaryIndexTape.State) (flag : Bool)
+    (cmp : execute PublicHigherCutoffOrder.tick n
+      (.comparing p d w z₀ (.forward true) : PublicHigherCutoffOrder.State C k) =
+      (.comparing q d w z (.rightBack flag .ready),[])) :
+    WordBitView (z.bank (thresholdWire 3)) ⟨[],[]⟩ := by
+  rw [compared_pair _ _ _ cmp p q d w d w z₀ z _ _ rfl rfl]
+  exact mul.clean 0
+
+private def shapeReady (q : ShapeMode) : Bool :=
+  match q with | .done _ => true | _ => false
+
+private theorem residual_paid (live : Lanes) (h : Carry k) (p : ℕ)
+    (E : execute shapeTick (shapeCost (PublicSquarefreeLayerFrame.mountedWidth p))
+      ⟨.first false,h.v.keep.nextC⟩=(⟨.done .positive,h.v.keep.nextC⟩,[])) :
+    ChargedSegment (tick (C := C) live) (.residual h (.first false)) (startTag h)
+      [] (shapeCost (PublicSquarefreeLayerFrame.mountedWidth p)+1) := by
+  let done (x : PublicEuclidRotation.Scan) : State C k :=
+    match x.mode with
+    | .done .positive => startTag (residualAt h x.lane)
+    | _ => .outside (residualAt h x.lane)
+  have H := PublicSquarefreeLayerFrame.relayCharged (step := tick live) shapeTick (fun x => shapeReady x.mode)
+    (fun x => State.residual (C := C) (residualAt h x.lane) x.mode) done
+    ?_ ?_ ?_ _ _ _ [] E rfl
+  · simpa only [done,residualAt_same] using H
+  · rintro ⟨q,b⟩ R
+    cases q <;> first | (simp only [tick,residualAt_source,residualAt_twice]; done) | cases R
+  · rintro ⟨q,b⟩ R
+    cases q with
+    | done a => cases a <;> rfl
+    | _ => cases R
+  · rintro ⟨q,b⟩ R
+    cases q <;> first | rfl | cases R
+
+private theorem seed_paid (live : Lanes) (h : Carry k) (V : WordBitView (pair h.m) ⟨[],[]⟩) :
+    ∃ b, WordBitView b ⟨[],tagBits 3⟩ ∧
+      ChargedSegment (tick (C := C) live) (.seed h (.write 0))
+        (.factor (atPair h b) (.first false)) [] (writeCost 3+1) := by
+  obtain ⟨b,E,W⟩ := rom_exact 3 _ V
+  refine ⟨b,W,?_⟩
+  have T := PublicSquarefreeLayerFrame.relayCharged (step := tick live) romTick
+    (fun x : PublicHigherCutoffScale.ROM 3 => match x.phase with | .back .ready => true | _ => false)
+    (fun x => State.seed (C := C) (atPair h x.pair) x.phase)
+    (fun x => State.factor (C := C) (atPair h x.pair) (.first false))
+    ?_ ?_ ?_ _ _ _ [] E rfl
+  · simpa only [atPair_same] using T
+  all_goals
+    rintro ⟨q,p⟩ H
+    cases q with
+    | write i => first | (simp only [tick,atPair_pair,atPair_twice]; done) | cases H
+    | back a => cases a <;> first | rfl | (simp only [tick,atPair_pair,atPair_twice]; done) | cases H
+
+/-- A new first entry requires the original cutoff transaction; an
+occupied entry is certified by the previous issued pair, not a second ROM. -/
+inductive TagInput (m : Meta k) (C tag : ℕ) : ℕ → Prop where
+  | live (view : WordBitView (m.z.bank (thresholdWire 3)) ⟨[],tagBits tag⟩) : TagInput m C tag 0
+  | first (isThree : tag=3) (n : ℕ) (seed cutoff : WiredSchoolbookState k (Fin 6))
+      (xs ys : List Bool) (mul : WiredSchoolbookReceipt thresholdWire seed cutoff xs ys)
+      (p₀ p₁ : PublicHigherNormalizeRows.Row)
+      (cmp : execute PublicHigherCutoffOrder.tick n
+        (.comparing p₀ m.d m.w cutoff (.forward true) : PublicHigherCutoffOrder.State C k) =
+        (.comparing p₁ m.d m.w m.z (.rightBack m.flag .ready),[])) :
+      TagInput m C tag (writeCost 3+1)
+
+private theorem tag_ne (tag : ℕ) (positive : 0<tag) : tagBits tag≠[] := by
+  intro E
+  have H := PublicHigherCutoffScale.constantWord_value tag
+  change represented id (tagBits tag)=tag at H
+  rw [E] at H
+  change 0=tag at H
+  omega
+
+private theorem tag_entry (live : Lanes) (h : Carry k) (tag n : ℕ) (positive : 0<tag) (I : TagInput h.m C tag n) :
+    ∃ b, WordBitView b ⟨[],tagBits tag⟩ ∧
+      ChargedSegment (tick (C := C) live) (startTag h)
+        (.factor (atPair h b) (.first false)) [] n := by
+  cases I with
+  | live V =>
+    have O : (pair h.m false).current=true := by
+      change (h.m.z.bank (thresholdWire 3) false).current=true
+      rw [V.current false]
+      cases E : tagBits tag with
+      | nil => exact (tag_ne tag positive E).elim
+      | cons a b => rfl
+    refine ⟨pair h.m,V,⟨0,Nat.le_refl _,?_⟩⟩
+    simp only [execute.eq_1,startTag,O,ite_true,atPair_same]
+  | first e n seed cutoff xs ys mul p₀ p₁ cmp =>
+    subst tag
+    have V : WordBitView (pair h.m) ⟨[],[]⟩ :=
+      clean_from_cutoff seed cutoff h.m.z xs ys mul p₀ p₁ h.m.d h.m.w h.m.flag cmp
+    simpa only [startTag,V.current false,wordBitRead,Bool.false_eq_true,ite_false] using
+      seed_paid (C := C) live h V
+
+open PublicSquarefreeBlockCodec.Counter in
+private theorem succ_tagBits (tag : ℕ) (positive : 0<tag) :
+    PublicSquarefreeBlockCodec.Counter.succBits (tagBits tag)=tagBits (tag+1) := by
+  let ws := List.replicate tag ([] : List Bool)
+  have last : ∀ (ws : List (List Bool)) (bits : List Bool),
+      tally (ws++[[]]) bits = succBits (tally ws bits) := by
+    intro ws bits
+    induction ws generalizing bits with
+    | nil => rfl
+    | cons w ws ih =>
+      change tally (ws++[[]]) (succBits bits)=succBits (tally ws (succBits bits))
+      exact ih _
+  have L : ws.length=tag := by simp [ws]
+  have N : ws≠[] := by
+    intro E
+    rw [E,List.length_nil] at L
+    omega
+  have L' : (ws++[[]]).length=tag+1 := by simp [L]
+  have N' : ws++[[]]≠[] := by simp
+  have A := PublicSquarefreeBlockCodec.Counter.tally_bits ws N
+  have B := PublicSquarefreeBlockCodec.Counter.tally_bits (ws++[[]]) N'
+  rw [L] at A
+  rw [L'] at B
+  exact (congrArg PublicSquarefreeBlockCodec.Counter.succBits A).symm.trans
+    ((last ws []).symm.trans B)
+
+private theorem advance_paid (live : Lanes) (h : Carry k) (tag : ℕ) (ht : 0<tag)
+    (V : WordBitView (pair h.m) ⟨[],tagBits tag⟩) :
+    ∃ b, WordBitView b ⟨[],tagBits (tag+1)⟩ ∧
+      ChargedSegment (tick (C := C) live) (.advance h .carry)
+        (.next (resume (atPair h b))) [] (PublicSquarefreeMultiplicity.carryCost (tagBits tag)+1) := by
+  obtain ⟨b,E,W⟩ := PublicSquarefreeMultiplicity.increment_exact _ [] (tagBits tag) V
+  rw [List.reverse_nil,List.nil_append,succ_tagBits tag ht] at W
+  refine ⟨b,W,?_⟩
+  have T := PublicSquarefreeLayerFrame.relayCharged (step := tick live) PublicSquarefreeMultiplicity.tick
+    (fun x : PublicSquarefreeMultiplicity.State => match x.phase with | .back .ready => true | _ => false)
+    (fun x => State.advance (C := C) (atPair h x.word) x.phase)
+    (fun x => State.next (C := C) (resume (atPair h x.word)))
+    ?_ ?_ ?_ _ _ _ [] (by simpa only [List.length_nil,Nat.add_zero] using E) rfl
+  · simpa only [atPair_same] using T
+  all_goals
+    rintro ⟨q,p⟩ H
+    cases q with
+    | carry => first | (simp only [tick,atPair_pair,atPair_twice]; done) | cases H
+    | back a => cases a <;> first | rfl | (simp only [tick,atPair_pair,atPair_twice]; done) | cases H
+
+private def makeCarry (m : Meta k) (earlier : PackedHead)
+    (r : PublicSquarefreeFirstQuotients.Result) : Carry k :=
+  ⟨m,r.out.work.target,
+    ⟨PublicSquarefreeLayerFrame.parked r,r.z,r.out.x,earlier,r.out.work.coefficient⟩⟩
+
+private theorem from_prior (live : Lanes) (s : PublicSerialThirdQuotients.State C k)
+    (m : Meta k) (earlier : PackedHead) (r : PublicSquarefreeFirstQuotients.Result)
+    (out : List Bool) (t : ℕ)
+    (H : ChargedSegment (PublicSerialThirdQuotients.tick live) s
+      (.quotient m.wire m.flag m.d m.w m.z m.pad earlier (.ready r)) out t) :
+    ChargedSegment (tick live) (.prior s)
+      (.residual (makeCarry m earlier r) (.first false)) out (t+1) := by
+  let stop : PublicSerialThirdQuotients.State C k :=
+    .quotient m.wire m.flag m.d m.w m.z m.pad earlier (.ready r)
+  obtain ⟨n,hn,N⟩ := H
+  have I (q : PublicSerialThirdQuotients.State C k) (h : (inlet q).isSome=true) :
+      PublicSerialThirdQuotients.tick live q=(q,[]) := by
+    cases q with
+    | prior _ => simp [inlet] at h
+    | quotient a b c d e f g q => cases q <;> first | rfl | simp [inlet] at h
+  obtain ⟨j,hj,J⟩ := PublicHigherCutoffFourth.before_switch
+    (fun s => (inlet s).isSome) (PublicSerialThirdQuotients.tick live) (tick live)
+    State.prior I (fun s hs => by cases D : inlet s with
+      | none => simp [tick,D]
+      | some v => simp [D] at hs) n s stop out N
+  have F : ChargedSegment (tick live) (.prior s) (.prior stop) out t := ⟨j,hj.trans hn,J⟩
+  have G : ChargedSegment (tick live) (.prior stop) (.residual (makeCarry m earlier r) (.first false)) [] 1 :=
+    ⟨1,by decide,by cases m; rfl⟩
+  simpa only [List.append_nil] using F.join G
+
+@[simp] private theorem factorAt_same (h : Carry k) : factorAt h h.v.z = h := by
+  cases h with | mk m a v => cases v; rfl
+@[simp] private theorem factorAt_twice (h : Carry k) (p q : PackedHead) :
+    factorAt (factorAt h p) q = factorAt h q := rfl
+@[simp] private theorem factorAt_source (h : Carry k) (p : PackedHead) :
+    (factorAt h p).v.z = p := rfl
+
+private def finishFactor (h : Carry k) (x : PublicEuclidRotation.Scan) : State C k :=
+  match x.mode with
+  | .done .singleton => .advance (factorAt h x.lane) .carry
+  | .done .positive => .pack (factorAt h x.lane) .issue
+  | _ => .outside (factorAt h x.lane)
+
+private theorem factor_paid (live : Lanes) (h : Carry k) (p : ℕ) (b : PublicEuclidRotation.Shape)
+    (E : execute shapeTick (shapeCost (PublicSquarefreeLayerFrame.mountedWidth p))
+      ⟨.first false,h.v.z⟩=(⟨.done b,h.v.z⟩,[])) :
+    ChargedSegment (tick (C := C) live) (.factor h (.first false))
+      (finishFactor h ⟨.done b,h.v.z⟩) [] (shapeCost (PublicSquarefreeLayerFrame.mountedWidth p)+1) := by
+  have T := PublicSquarefreeLayerFrame.relayCharged (step := tick live) shapeTick
+    (fun x => shapeReady x.mode) (fun x => State.factor (C := C) (factorAt h x.lane) x.mode)
+    (finishFactor h) ?_ ?_ ?_ _ _ _ [] E rfl
+  · simpa only [factorAt_same] using T
+  · rintro ⟨q,b⟩ R
+    cases q <;> first | (simp only [tick,factorAt_source,factorAt_twice]; done) | cases R
+  · rintro ⟨q,b⟩ R
+    cases q with
+    | done a => cases a <;> rfl
+    | _ => cases R
+  · rintro ⟨q,b⟩ R
+    cases q <;> first | rfl | cases R
+
+private def packReady (x : PublicSquarefreeMultiplicity.Copy) : Bool :=
+  match x.phase with | .ready | .bad => true | _ => false
+
+private def afterPack (h : Carry k) (x : PublicSquarefreeMultiplicity.Copy) : State C k :=
+  let v := packAt h x.word x.dest
+  match x.phase with
+  | .ready => .emit v.m v.extra (.seek v.v.keep v.v.z v.v.tags v.v.block v.v.count)
+  | _ => .outside v
+
+private theorem pack_paid (live : Lanes) (h : Carry k) (tag : ℕ) (positive : 0<tag) (bt : h.v.tags=⟨[],[]⟩)
+    (V : WordBitView (pair h.m) ⟨[],tagBits tag⟩) :
+    ∃ b, WordBitView b ⟨[],tagBits tag⟩ ∧
+      ChargedSegment (tick (C := C) live) (.pack h .issue)
+        (.emit (install h.m b) h.extra (.seek h.v.keep h.v.z ⟨[],natFrame tag⟩ h.v.block h.v.count))
+        [] (PublicSquarefreeMultiplicity.copyCost (tagBits tag).length+1) := by
+  have B := tag_ne tag positive
+  obtain ⟨b,hb,j,hj,J⟩ := PublicSquarefreeMultiplicity.copy_exact _ _ B V
+  have S : packAt h (pair h.m) ⟨[],[]⟩ = h := by rw [← bt,packAt_same]
+  refine ⟨b,hb,?_⟩
+  have T := PublicSquarefreeLayerFrame.relayCharged (step := tick live)
+    PublicSquarefreeMultiplicity.copyTick packReady
+    (fun x => State.pack (C := C) (packAt h x.word x.dest) x.phase) (afterPack h)
+    ?_ ?_ ?_ j _ _ [] J rfl
+  · obtain ⟨q,hq,Q⟩ := T
+    change execute (tick live) q (.pack (packAt h (pair h.m) ⟨[],[]⟩) .issue)=_ at Q
+    rw [S] at Q
+    exact ⟨q,by omega,by simpa only [afterPack,packAt,atPair,show packet (tagBits tag)=natFrame tag from rfl] using Q⟩
+  · rintro ⟨ph,p,t⟩ H
+    cases ph with
+    | backSource a => cases a <;> simp only [tick,packAt_pair,packAt_tags,packAt_twice]
+    | ready | bad => cases H
+    | _ => simp only [tick,packAt_pair,packAt_tags,packAt_twice]
+  · rintro ⟨ph,p,t⟩ H
+    cases ph <;> first | rfl | cases H
+  · rintro ⟨ph,p,t⟩ H
+    cases ph <;> first | rfl | cases H
+
+private def emitReady (x : PublicSquarefreeLayerTwoWire.State) : Bool :=
+  match x with | .ready _ => true | _ => false
+
+private theorem through_emitter (live : Lanes) (m : Meta k) (extra : PackedHead)
+    (s : PublicSquarefreeLayerTwoWire.State) (r : F) (n : ℕ)
+    (H : ChargedSegment (PublicSquarefreeLayerTwoWire.tickMode m.pad) s (.ready r) [] n) :
+    ChargedSegment (tick (C := C) live) (.emit m extra s) (.advance ⟨m,extra,r⟩ .carry) [] (n+1) := by
+  obtain ⟨j,hj,J⟩ := H
+  have T := PublicSquarefreeLayerFrame.relayCharged (step := tick live)
+    (PublicSquarefreeLayerTwoWire.tickMode m.pad) emitReady (State.emit (C := C) m extra)
+    (fun x => match x with | .ready v => .advance ⟨m,extra,v⟩ .carry | _ => .emit m extra x)
+    ?_ ?_ ?_ j s (.ready r) [] J rfl
+  · obtain ⟨t,ht,E⟩ := T
+    exact ⟨t,by omega,E⟩
+  · intro x H
+    cases x <;> first | rfl | cases H
+  · intro x H
+    cases x <;> first | rfl | cases H
+  · intro x H
+    cases x <;> first | rfl | cases H
+
+noncomputable def wireAfter {p : ℕ} (tag : ℕ) (emit : Bool) (before : List PackedCell) (Z : (ZMod p)[X]) [Fact p.Prime] :
+    List PackedCell :=
+  before++(if emit then factorFrame (Z,tag) else [])
+
+def writeBudget {p : ℕ} (pad : Bool) (tag : ℕ) (emit : Bool) [Fact p.Prime] (before : List PackedCell) (zs : List (ZMod p)) : ℕ :=
+  if emit then PublicSquarefreeMultiplicity.copyCost (tagBits tag).length+1+
+    ((before.length+1)+(blockCost (tagBits tag) (words zs)+
+      ((before++tapeBlockMode pad tag (words zs)).length+1)+1)+1)
+  else 0
+
+/-- Both shape outcomes converge at the same carry state. Positive quotient
+materializes the physical tag once, then uses the existing append receipt. -/
+private theorem before_advance {p : ℕ} [Fact p.Prime] (live : Lanes) (h : Carry k) (tag : ℕ) (positive : 0<tag)
+    (hw : width p=rawWidth p+h.m.pad.toNat) (before : List PackedCell) (zs : List (ZMod p))
+    (can : CanonicalDense zs) (Z : h.v.z=bank zs)
+    (bt : h.v.tags=⟨[],[]⟩) (bc : h.v.count=⟨[],[]⟩) (bw : h.v.block=⟨[],before⟩)
+    (V : WordBitView (pair h.m) ⟨[],tagBits tag⟩) :
+    let emit := PublicSquarefreeDisposition.useFirst zs
+    let rr : F := ⟨h.v.keep,h.v.z,⟨(if emit then (natFrame tag).reverse else []),[]⟩,
+      ⟨[],wireAfter tag emit before (ofDense zs)⟩,h.v.count⟩
+    ∃ b, WordBitView b ⟨[],tagBits tag⟩ ∧
+      ChargedSegment (tick (C := C) live) (.factor h (.first false))
+        (.advance ⟨install h.m b,h.extra,rr⟩ .carry) []
+        ((shapeCost (PublicSquarefreeLayerFrame.mountedWidth p)+1)+writeBudget h.m.pad tag emit before zs) := by
+  dsimp only
+  have E := (PublicSquarefreeLayerFrame.canonical_word_view zs can).1
+  rw [← Z] at E
+  cases T : PublicSquarefreeDisposition.useFirst zs with
+  | false =>
+    rw [T] at E
+    have H := factor_paid (C := C) live h p .singleton (by simpa only [Bool.false_eq_true,ite_false] using E)
+    have R : (⟨h.v.keep,h.v.z,⟨[],[]⟩,⟨[],wireAfter tag false before (ofDense zs)⟩,h.v.count⟩ : F)=h.v := by
+      cases E' : h.v with
+      | mk k z tags block count =>
+        simp only [E'] at bt bw
+        simp [wireAfter,bt,bw]
+    exact ⟨pair h.m,V,by simpa only [T,writeBudget,Bool.false_eq_true,ite_false,install_same,R,finishFactor,factorAt_same,
+      Nat.add_zero] using H⟩
+  | true =>
+    rw [T] at E
+    have H := factor_paid (C := C) live h p .positive (by simpa only [ite_true] using E)
+    obtain ⟨b,hb,A⟩ := pack_paid (C := C) live h tag positive bt V
+    have R : (⟨h.v.keep,h.v.z,⟨(natFrame tag).reverse,[]⟩,⟨[],wireAfter tag true before (ofDense zs)⟩,h.v.count⟩ : F)=
+        ⟨h.v.keep,bank zs,⟨(natFrame tag).reverse,[]⟩,⟨[],before++factorFrame (ofDense zs,tag)⟩,⟨[],[]⟩⟩ := by
+      cases E' : h.v with
+      | mk k z tags block count =>
+        simp only [E'] at Z bc
+        simp [wireAfter,Z,bc]
+    have K := PublicSquarefreeLayerTwoWire.append_from_seek h.m.pad hw h.v.keep tag before zs can
+    have B := through_emitter (C := C) live (install h.m b) h.extra _ _ _ K
+    have A' : ChargedSegment (tick (C := C) live) (.pack h .issue)
+        (.emit (install h.m b) h.extra (.seek h.v.keep (bank zs) ⟨[],natFrame tag⟩ ⟨[],before⟩ ⟨[],[]⟩)) []
+        (PublicSquarefreeMultiplicity.copyCost (tagBits tag).length+1) := by simpa only [Z,bw,bc] using A
+    have H' : ChargedSegment (tick (C := C) live) (.factor h (.first false)) (.pack h .issue) []
+        (shapeCost (PublicSquarefreeLayerFrame.mountedWidth p)+1) := by
+      simpa only [finishFactor,factorAt_same] using H
+    exact ⟨b,hb,by simpa only [T,writeBudget,ite_true,R,List.nil_append,Nat.add_assoc] using
+      (H'.join A').join B⟩
+
+/-- Replay the proof of the old prefix only up to the actual bound.
+A ready old state is idle, but its new wrapper is not. -/
+private theorem on_next (live : Lanes) (s z : PublicSerialNextLayer.State C k)
+    (out : List Bool) (t : ℕ)
+    (H : ChargedSegment (PublicSerialNextLayer.tick live) s z out t) :
+    ChargedSegment (tick live) (.next s) (.next z) out t := by
+  have idle (a : PublicSerialNextLayer.State C k) (A : (nextInlet a).isSome=true) :
+      PublicSerialNextLayer.tick live a=(a,[]) := by
+    cases a with
+    | gcd wire flag d w z pad earlier q =>
+      cases q <;> first | rfl | simp [nextInlet] at A
+    | _ => simp [nextInlet] at A
+  obtain ⟨n,hn,N⟩ := H
+  obtain ⟨j,hj,J⟩ := PublicHigherCutoffFourth.before_switch
+    (fun s => (nextInlet s).isSome) (PublicSerialNextLayer.tick live) (tick live)
+    State.next idle (fun s hs => by cases D : nextInlet s with
+      | none => simp [tick,D]
+      | some v => simp [D] at hs) n s z out N
+  exact ⟨j,hj.trans hn,J⟩
+
+
+/-- A real quotient either appends the authenticated tag or suppresses the
+unit block. Both branches advance the same physical pair and admit the next
+Euclid chain, without a new tag authoring state or a second solve. -/
+theorem continues {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Meta k)
+    (s : PublicSerialThirdQuotients.State C k) (before : List PackedCell)
+    (r : PublicSquarefreeFirstQuotients.Result) (out : List Bool) (t : ℕ)
+    (H : ChargedSegment (PublicSerialThirdQuotients.tick live) s
+      (.quotient m.wire m.flag m.d m.w m.z m.pad ⟨[],before⟩ (.ready r)) out t)
+    (tag initCost : ℕ) (positive : 0<tag) (input : TagInput m C tag initCost)
+    (O : PublicQuotientComplete.Ports) (l : ConductorLiveAccumulation.Layout) (i : ℕ)
+    (as cs zs : List (ZMod p)) (ap : as≠[]) (cp : cs≠[]) (can : CanonicalDense zs)
+    (row : r.out.row=PublicQuotientComplete.bankRow (p := p) O l i)
+    (one : r.out.b=PublicQuotientComplete.oneWord p) (A : r.out.g=bank (as++[1]))
+    (B : r.nextC=bank (cs++[1])) (Z : r.z=bank zs)
+    (blank : r.out.work=PublicRemainderSecond.blank) (tags : r.out.x=⟨[],[]⟩)
+    (hw : width p=rawWidth p+m.pad.toNat) (auth : PublicEuclidMonic.Spent p O.fixed) :
+    let emit := PublicSquarefreeDisposition.useFirst zs
+    let past := if emit then (natFrame tag).reverse else []
+    let wire := wireAfter tag emit before (ofDense zs)
+    let v : F := ⟨PublicSquarefreeLayerFrame.parked r,r.z,⟨past,[]⟩,⟨[],wire⟩,r.out.work.coefficient⟩
+    let inletState := PublicSerialNextLayer.startGcd ⟨.done,[],[]⟩ (PublicSquarefreeLayerTwo.hold v)
+      ⟨[],[]⟩ ⟨[],[]⟩
+    ∃ (q : BaseBitPair) (a : PublicSquarefreeGcd.InnerAdmission p inletState
+      (ofDense (as++[1])) (ofDense (cs++[1]))),
+      WordBitView q ⟨[],tagBits (tag+1)⟩ ∧ a.ports=O ∧ a.ws=as ∧ a.cs=cs ∧
+      ChargedSegment (tick live) (.prior s)
+        (.next (.gcd m.wire m.flag m.d m.w (install m q).z m.pad ⟨[],wire⟩
+          (.run (.prior a.chain) ⟨bank (as++[1]),bank (cs++[1])⟩)))
+        (out++a.events) (t+1+(shapeCost (PublicSquarefreeLayerFrame.mountedWidth p)+1)+initCost+
+          ((shapeCost (PublicSquarefreeLayerFrame.mountedWidth p)+1)+writeBudget m.pad tag emit before zs)+
+          (PublicSquarefreeMultiplicity.carryCost (tagBits tag)+1)+
+          (past.length+2+(PublicRemainderSettle.wipeCost r.z.rest.length+1)+a.cost)) := by
+  dsimp only
+  let emit := PublicSquarefreeDisposition.useFirst zs
+  let past := if emit then (natFrame tag).reverse else []
+  let wire := wireAfter tag emit before (ofDense zs)
+  let h := makeCarry m ⟨[],before⟩ r
+  let v : F := ⟨PublicSquarefreeLayerFrame.parked r,r.z,⟨past,[]⟩,⟨[],wire⟩,r.out.work.coefficient⟩
+  have P := from_prior live s m ⟨[],before⟩ r out t H
+  have Pc : execute shapeTick (shapeCost (PublicSquarefreeLayerFrame.mountedWidth p))
+      ⟨.first false,h.v.keep.nextC⟩=(⟨.done .positive,h.v.keep.nextC⟩,[]) := by
+    have E := (PublicSquarefreeLayerFrame.canonical_word_view (cs++[1])
+      (PublicHigherDerivativeTrim.canonical_kept cs (1 : ZMod p) one_ne_zero)).1
+    rw [show h.v.keep.nextC=bank (cs++[1]) from B]
+    cases cs with
+    | nil => exact (cp rfl).elim
+    | cons c cs => simpa [PublicSquarefreeDisposition.useFirst] using E
+  have S := residual_paid (C := C) live h p Pc
+  obtain ⟨b,hb,T⟩ := tag_entry live h tag initCost positive input
+  have bc : (atPair h b).v.count=⟨[],[]⟩ := by
+    simp only [h,makeCarry,atPair,blank,PublicRemainderSecond.blank]
+  obtain ⟨b',hb',U⟩ := before_advance (C := C) live (atPair h b) tag positive hw before zs can Z tags bc rfl
+    (by simpa only [atPair_pair] using hb)
+  let h' : Carry k := ⟨install m b',r.out.work.target,v⟩
+  have U' : ChargedSegment (tick (C := C) live) (.factor (atPair h b) (.first false))
+      (.advance h' .carry) [] ((shapeCost (PublicSquarefreeLayerFrame.mountedWidth p)+1)+
+        writeBudget m.pad tag emit before zs) := by
+    simpa only [h',h,makeCarry,atPair,v,wire,past,emit,install_install,install_pad] using U
+  obtain ⟨q,hq,V⟩ := advance_paid (C := C) live h' tag positive
+    (by simpa only [h',pair_install] using hb')
+  have pre : PublicSquarefreeLayerTwo.preflight v=true := by
+    simp [v,PublicSquarefreeLayerFrame.parked,PublicSquarefreeLayerTwo.preflight,
+      PublicSquarefreeGcd.virgin,Z,A,B,one,blank,PublicRemainderSecond.blank,bank,
+      PublicQuotientComplete.oneWord]
+  obtain ⟨a,aO,aW,aC,J,_⟩ :=
+    PublicSerialNextLayer.from_wipe_tag (C := C) live m.wire m.flag m.d m.w (install m q).z m.pad
+      v O l i as cs ap cp row one A B pre past auth
+  have eq : resume (C := C) (atPair h' q)=.prep m.wire m.flag m.d m.w (install m q).z m.pad
+      (.wipeTag ⟨.erase,past,[]⟩ (PublicSquarefreeLayerTwo.hold v) v.z) ⟨[],[]⟩ := by
+    simp [resume,h',v,atPair,install,blank,PublicRemainderSecond.blank,Function.update_idem]
+  have F : ChargedSegment (tick (C := C) live) (.next (resume (atPair h' q)))
+      (.next (.gcd m.wire m.flag m.d m.w (install m q).z m.pad ⟨[],wire⟩
+        (.run (.prior a.chain) ⟨bank (as++[1]),bank (cs++[1])⟩)))
+      a.events (past.length+2+(PublicRemainderSettle.wipeCost r.z.rest.length+1)+a.cost) := by
+    rw [eq]
+    exact on_next live _ _ _ _ J
+  exact ⟨q,a,hq,aO,aW,aC,by simpa only [List.append_nil,emit,past,wire] using
+    ((((P.join S).join T).join U').join V).join F⟩
+
+private theorem ownedQuotient_lift (live : Lanes) (m : Meta k) (earlier : PackedHead)
+    (s : PublicSquarefreeFirstQuotients.State) (n : ℕ) :
+    execute (PublicSerialThirdQuotients.tick (C := C) live) n
+      (.quotient m.wire m.flag m.d m.w m.z m.pad earlier s) =
+      let q := execute PublicSquarefreeFirstQuotients.tick n s
+      (.quotient m.wire m.flag m.d m.w m.z m.pad earlier q.1,q.2) := by
+  induction n generalizing s with
+  | zero => rfl
+  | succ n ih => simp only [execute.eq_2,PublicSerialThirdQuotients.tick,ih]
+
+/-- At the actually admitted later GCD, finish the observed nonunit return,
+then use its two owned quotient lanes and the existing occupied-tag path.
+The reached bank is passed to the next Euclid launch with tag i+1. -/
+theorem later_nonunit_continues {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Meta k)
+    (before : List PackedCell) (tag : ℕ) (positive : 0<tag)
+    (V : WordBitView (m.z.bank (thresholdWire 3)) ⟨[],tagBits tag⟩)
+    {entry : PublicSquarefreeGcd.State} {W G : (ZMod p)[X]}
+    (a : PublicSquarefreeGcd.InnerAdmission p entry W G)
+    (nonunit : normalize (EuclideanDomain.gcd W G)≠1)
+    (more : G /ₘ normalize (EuclideanDomain.gcd W G)≠1)
+    (hw : width p=rawWidth p+m.pad.toNat) :
+    let Y := normalize (EuclideanDomain.gcd W G)
+    ∃ (q : BaseBitPair) (r : PublicSquarefreeFirstQuotients.Result) (zs : List (ZMod p))
+      (s' : PublicSquarefreeGcd.State) (a' : PublicSquarefreeGcd.InnerAdmission p s' Y (G /ₘ Y))
+      (ev : List Bool) (cap : ℕ),
+      WordBitView q ⟨[],tagBits (tag+1)⟩ ∧
+      PublicSquarefreeFirstQuotients.Outcome a.ports Y W G r ∧ ofDense zs=W /ₘ Y ∧ a'.ports=a.ports ∧
+      ChargedSegment (tick (C := C) live)
+        (.next (.gcd m.wire m.flag m.d m.w m.z m.pad ⟨[],before⟩
+          (.run (.prior a.chain) ⟨bank (a.ws++[1]),bank (a.cs++[1])⟩)))
+        (.next (.gcd m.wire m.flag m.d m.w (install m q).z m.pad
+          ⟨[],wireAfter tag (PublicSquarefreeDisposition.useFirst zs) before (ofDense zs)⟩
+          (.run (.prior a'.chain) ⟨bank (a'.ws++[1]),bank (a'.cs++[1])⟩)))
+        (ev++a'.events) cap := by
+  dsimp only
+  let Y := normalize (EuclideanDomain.gcd W G)
+  have noUnit : normalize (EuclideanDomain.gcd a.left a.right)≠1 := a.gcd_eq ▸ nonunit
+  obtain ⟨l,i,ys,retired,b,e,inv,ev,ht,_,_,hy,Yeq,E⟩ :=
+    PublicSquarefreeFirstQuotients.gcd_owned_metered a.ports a.ws a.cs a.receipt a.auth noUnit
+  have gp : ofDense (ys++[1])=Y := Yeq.trans a.gcd_eq
+  have dvdW : ofDense (ys++[1]) ∣ ofDense (a.ws++[1]) := by
+    rw [gp,a.w_eq,show Y=normalize (EuclideanDomain.gcd W G) from rfl,normalize_dvd_iff]
+    exact EuclideanDomain.gcd_dvd_left _ _
+  have dvdC : ofDense (ys++[1]) ∣ ofDense (a.cs++[1]) := by
+    rw [gp,a.c_eq,show Y=normalize (EuclideanDomain.gcd W G) from rfl,normalize_dvd_iff]
+    exact EuclideanDomain.gcd_dvd_right _ _
+  let v := PublicSquarefreeFirstQuotients.owned a.ports l i a.ws a.cs ys retired b inv
+  let old (s : PublicSquarefreeGcd.State) : PublicSerialNextLayer.State C k :=
+    .gcd m.wire m.flag m.d m.w m.z m.pad ⟨[],before⟩ s
+  let start := PublicSquarefreeGcd.State.run (.prior a.chain) ⟨bank (a.ws++[1]),bank (a.cs++[1])⟩
+  let q0 : PublicSerialThirdQuotients.State C k :=
+    .quotient m.wire m.flag m.d m.w m.z m.pad ⟨[],before⟩ (PublicSquarefreeFirstQuotients.start v)
+  let gc := a.receipt.budget+1+PublicEuclidMonic.divisorCost p (ys.length+1) e+1
+  obtain ⟨j,hj,J⟩ := E
+  have P : ChargedSegment (PublicSerialNextLayer.tick live) (old start) (old (.ready v)) ev gc := by
+    refine ⟨j,hj,?_⟩
+    simp only [old,start,PublicSerialNextLayer.on_gcd,J,v]
+  have gate : ChargedSegment (tick (C := C) live) (.next (old (.ready v))) (.prior q0) [] 1 := by
+    refine ⟨1,by decide,?_⟩
+    have H := PublicSquarefreeFirstQuotients.owned_preflight a.ports l i a.ws a.cs ys retired b inv
+    simp [execute,tick,nextInlet,old,q0,v,H]
+  obtain ⟨r,T,Hr,hBlank,_,last,hs⟩ :=
+    PublicSquarefreeFirstQuotients.both_from_owned_bounded a.ports l i a.ws a.cs ys hy
+      e.reverse ht retired b inv dvdC dvdW
+  rw [gp,a.w_eq,a.c_eq] at Hr
+  obtain ⟨n,hn,N⟩ := T
+  have Q : ChargedSegment (PublicSerialThirdQuotients.tick live) q0
+      (.quotient m.wire m.flag m.d m.w m.z m.pad ⟨[],before⟩ (.ready r)) []
+      (PublicSquarefreeFirstQuotients.ownedCost p a.ws.length a.cs.length
+        (paddedCoefficients ys).length retired.length inv.length) := by
+    refine ⟨n,hn,?_⟩
+    simp only [q0,v,ownedQuotient_lift,N]
+  have WM : W.Monic := by rw [←a.w_eq]; exact PublicSquarefreeDivision.monic_dense _
+  have GM : G.Monic := by rw [←a.c_eq]; exact PublicSquarefreeDivision.monic_dense _
+  have Wn : W≠1 := by
+    intro I
+    have D : EuclideanDomain.gcd W G ∣ (1 : (ZMod p)[X]) :=
+      (EuclideanDomain.gcd_dvd_left W G).trans (by rw [I])
+    exact nonunit (normalize_eq_one.mpr (isUnit_of_dvd_one D))
+  obtain ⟨_,_,hc,_,_,_,_⟩ := squarefreeFiltrationStep W G WM GM Wn
+  obtain ⟨cs,canonical,word,poly⟩ := Hr.nextC
+  obtain ⟨next,hnext⟩ := PublicSquarefreeGcd.leading_one_words cs
+    (poly.symm ▸ hc) (ofDense_degree cs canonical)
+  have B : r.nextC=bank (next++[1]) := by rwa [hnext] at word
+  have Ceq : ofDense (next++[1])=G /ₘ Y := by rwa [hnext] at poly
+  have cp : next≠[] := by
+    rintro rfl
+    have E₁ : ofDense ([1] : List (ZMod p))=1 := by
+      ext k
+      cases k <;> simp [ofDense,coeff_one]
+    exact more (Ceq.symm.trans E₁)
+  obtain ⟨zs,can,Z,Zeq⟩ := Hr.z
+  have row : r.out.row=PublicQuotientComplete.bankRow (p := p) a.ports last.layout last.pos := by
+    rw [hs]
+    rfl
+  have one : r.out.b=PublicQuotientComplete.oneWord p := by
+    rw [hs]
+    rfl
+  have A : r.out.g=bank (ys++[1]) := by
+    rw [hs]
+    rfl
+  obtain ⟨q,a₁,hq,aO,aW,aC,U⟩ := continues live m q0 before r [] _ Q
+    tag 0 positive (TagInput.live V) a.ports last.layout last.pos ys next zs
+    hy cp can row one A B Z hBlank Hr.remainderBlank hw a.auth
+  have aqW : ofDense (a₁.ws++[1])=Y := by rw [aW,gp]
+  have aqC : ofDense (a₁.cs++[1])=G /ₘ Y := by rw [aC,Ceq]
+  let a' : PublicSquarefreeGcd.InnerAdmission p _ Y (G /ₘ Y) :=
+    { a₁ with
+      w_eq := aqW
+      c_eq := aqC
+      gcd_eq := a₁.gcd_eq.trans (congrArg₂ (fun W G => normalize (EuclideanDomain.gcd W G)) gp Ceq) }
+  have P' := (on_next live _ _ _ _ P).join gate
+  obtain ⟨cap,_,M⟩ := P'.join U
+  refine ⟨q,r,zs,_,a',ev,cap,hq,Hr,Zeq,aO,⟨cap,Nat.le_refl _,?_⟩⟩
+  simpa only [a',aW,aC,List.nil_append,List.append_nil,old,start] using M
+
+end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialThirdContinue

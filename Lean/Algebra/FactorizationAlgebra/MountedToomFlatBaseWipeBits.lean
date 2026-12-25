@@ -121,7 +121,7 @@ theorem flatBaseWipeEraseRun (p : BaseBitPair) (past rest : List Bool)
   rw [E]
   rfl
 
-private theorem wipeRewindScan (p : BaseBitPair) (past rest : List Bool) (b : Bool)
+theorem wipeRewindScan (p : BaseBitPair) (past rest : List Bool) (b : Bool)
     (V : WordBitView p ⟨past,b::rest⟩) :
     ∃ r, execute flatBaseWipeLaneTick (past.length+2) ⟨.rewind,p⟩=(⟨.ready,r⟩,[]) ∧
       WordBitView r ⟨[],past.reverse++b::rest⟩ := by
