@@ -517,6 +517,7 @@ import FactorizationAlgebra.PublicHigherCutoffOrder
 import FactorizationAlgebra.PublicHigherCutoffRoute
 import FactorizationAlgebra.PublicHigherDerivativeRoute
 import FactorizationAlgebra.PublicHigherDerivativeStrideJoin
+import FactorizationAlgebra.PublicHigherDerivativeStreamJoin
 import PublicHigherNormalizeRowsKernelFixture
 import FactorizationAlgebra.PublicHigherDerivativeGuard
 import PublicHigherDerivativeGuardKernelFixture
@@ -10641,3 +10642,6 @@ end
 
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicHigherStride.stridePacket_semantics
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicHigherDerivativeStrideJoin.reached_pure_reread
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicHigherDerivativeStreamJoin.from_pure
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicHigherDerivativeStreamJoin.from_regular

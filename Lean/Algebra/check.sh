@@ -55,6 +55,7 @@ lake build +FactorizationAlgebra.PublicHigherCutoffOrder
 lake build +FactorizationAlgebra.PublicHigherCutoffRoute
 lake build +FactorizationAlgebra.PublicHigherDerivativeRoute
 lake build +FactorizationAlgebra.PublicHigherDerivativeStrideJoin
+lake build +FactorizationAlgebra.PublicHigherDerivativeStreamJoin
 lake build +FactorizationAlgebra.PublicPowerRawReturn
 lake build +FactorizationAlgebra.NumberedOccupiedOverwrite
 lake build +FactorizationAlgebra.NumberedPowerReturn
