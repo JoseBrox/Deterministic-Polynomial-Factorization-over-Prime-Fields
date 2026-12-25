@@ -224,6 +224,7 @@ theorem serial_unit_first_and_residual {p : ℕ} [Fact p.Prime] (live : Lanes)
           (PublicHigherDerivativeGuard.guardCost n (bank (cs++[1])).rest.length (cs.length+1)+1+
             (pkt.length+1))) ∧
       (∀ tail, readFactors 1 ((residualKeep v).block.rest++tail)=some ([(ofDense (ws++[1]),1)],tail)) ∧
+      v.keep.y=bank ([1] : List (ZMod p)) ∧ v.count=⟨[],[]⟩ ∧
       (residualKeep v).original=O.normalized ∧ (residualSource v).output=bank (cs++[1]) ∧
       readPadded pkt = some (ys.length-1,ofDense ys) ∧
       (ofDense (cs++[1])=ofDense ys^p ∧ (ofDense ys).natDegree<(ofDense (cs++[1])).natDegree) ∧
@@ -232,7 +233,7 @@ theorem serial_unit_first_and_residual {p : ℕ} [Fact p.Prime] (live : Lanes)
       ∃ (l : ConductorLiveAccumulation.Layout) (i : ℕ),
         v.keep.row=PublicQuotientComplete.bankRow (p := p) O l i := by
   dsimp only
-  obtain ⟨v,T,deg,_,Y,Cs,F₀,_,M,B,parse,layout⟩ :=
+  obtain ⟨v,T,deg,_,Y,Cs,F₀,_,M,B,parse,count,layout⟩ :=
     PublicSerialIngress.serial_unit_inner_layer live s wire flag d w z O ws cs wpos E same unit out t H
   have pos : init.w ≠ 1 := by
     intro W
@@ -243,7 +244,7 @@ theorem serial_unit_first_and_residual {p : ℕ} [Fact p.Prime] (live : Lanes)
   rw [ic] at hz
   obtain ⟨U,read,D⟩ := serial_unit_residual live (.prior s) wire flag d w z v cs cpos hz Y Cs M B out _ T
   rw [Cs] at U
-  exact ⟨v,U,parse,F₀,Cs,read,D,M,B,layout⟩
+  exact ⟨v,U,parse,Y,count,F₀,Cs,read,D,M,B,layout⟩
 
 def restartRow (r : Row) (next : PackedHead) : Row := {r with output := next}
 

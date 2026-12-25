@@ -1321,6 +1321,7 @@ theorem serial_unit_inner_layer {p : ℕ} [Fact p.Prime] (live : Lanes)
       v.keep.row.frame.modulus=⟨[],canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p⟩ ∧
       (selectRoles v.keep.row.frame.roles v.keep.row.frame.tapes).t2.rest=[] ∧
       (∀ tail, readFactors 1 (v.block.rest++tail)=some ([(W,1)],tail)) ∧
+      v.count=⟨[],[]⟩ ∧
       ∃ (l : Layout) (i : ℕ), v.keep.row=bankRow (p := p) O l i := by
   dsimp only
   obtain ⟨l,i,g,b,a,P⟩ := PublicSquarefreeGcd.unit_return_bounded O ws cs E (same.trans unit)
@@ -1371,7 +1372,7 @@ theorem serial_unit_inner_layer {p : ℕ} [Fact p.Prime] (live : Lanes)
       [] (wipeCost (PublicEuclidMonic.mountedWidth p+1)+1) := by
     have pad : squarefreeKeepPad r.answer.row=decide (p=2) := squarefreeKeepPad_bankRow (p := p) O l i
     simpa only [unitFrame,pad] using clean
-  refine ⟨v,?_,?_,rfl,rfl,rfl,rfl,rfl,?_,?_,?_,l,i,rfl⟩
+  refine ⟨v,?_,?_,rfl,rfl,rfl,rfl,rfl,?_,?_,?_,rfl,l,i,rfl⟩
   · simpa only [cap,List.append_nil] using ((front.join gate).join Hclean).join tail
   · rw [ofDense_degree _ can]
     simpa using List.length_pos_iff.mpr wpos
