@@ -546,6 +546,72 @@ theorem serial_shape_reaches (p : ℕ) (raw : List Bool) (a b : BaseBitPair) (w 
   exact (serial_shape_launch p raw a b w live).join
     (serial_body_segment (shapeEntry live) PublicHigherDerivativeShapeJoin.tick _ H)
 
+/-- The raw pure-power branch returns its already written and rewound
+stride packet. The serial wire, normalized row, cutoff heads and reserved
+workspace are retained; neither a derivative stream nor a restart is run. -/
+theorem serial_raw_pure_stride {p : ℕ} [Fact p.Prime] (live : Lanes)
+    (hC : 1 ≤ C) (pre : List (ZMod p)) (lead : ZMod p)
+    (h : 2 ≤ pre.length) (hl : lead ≠ 0)
+    (zero : (PublicFactorOutputCodec.ofDense (normalizedCoeffs pre lead)).derivative=0)
+    (a b : BaseBitPair) (work : Work k)
+    (X : WordBitView a ⟨[],[]⟩) (Y : WordBitView b ⟨[],[]⟩)
+    (B : ∀ j, WordBitView (work.pair j) ⟨[],[]⟩) :
+    let raw := PublicQuotientRaw.raw pre lead
+    let ps := canonicalBits (rawWidth p+1) p
+    let F := normalizedCoeffs pre lead
+    let root := PrimeFieldFactorization.denseCoefficientStride p F
+    let output := PublicHigherStride.stridePacket pre lead
+    let n := PublicNonmonicPowerIngress.mountedWidth p
+    ∃ (e : List Bool) (r : Row) (events xs ys : List Bool)
+      (z : WiredSchoolbookState k (Fin 6)),
+      let vals := F.map ZMod.val
+      Origin pre lead e r ∧ PublicHigherCutoffScale.TagPairBlank z ∧
+      small C p pre.length = true ∧
+      readPadded output = some (root.length-1,PublicFactorOutputCodec.ofDense root) ∧
+      PublicFactorOutputCodec.ofDense F = PublicFactorOutputCodec.ofDense root ^ p ∧
+      (PublicFactorOutputCodec.ofDense root).natDegree < (PublicFactorOutputCodec.ofDense F).natDegree ∧
+      ChargedSegment (serialShapeTick (C := C) live) (serialShapeStart (wire ps raw) a b work)
+        (.running ⟨[],wire ps raw⟩ (.pure true r ⟨[],output⟩ live
+          (UnaryIndexTape.ready [] xs) (UnaryIndexTape.ready [] ys) z)) events
+        (launchBudget ps raw+1+(routeBudget pre lead e C xs ys+1+scanBudget n r vals+
+          PublicHigherDerivativeStrideJoin.strideBudget true true n p r vals+3)) := by
+  intro raw ps F root output n
+  let vals := F.map ZMod.val
+  let flag := small C p pre.length
+  let dz := !derivativeSeen p 0 vals
+  obtain ⟨e,r,events,xs,ys,z,origin,hZero,hLarge,H,tag⟩ :=
+    PublicHigherDerivativeStrideJoin.raw_stride_route C hC pre lead h hl a b work X Y B
+  have Z : dz=true := hZero.mpr zero
+  have S : flag=true := by
+    cases E : flag with
+    | false => rw [show dz=false from hLarge E] at Z; cases Z
+    | true => rfl
+  obtain ⟨disp,parse,power,descent⟩ :=
+    PublicHigherDerivativeStrideJoin.reached_pure_reread pre lead h hl r flag dz hZero hLarge zero
+  let d := UnaryIndexTape.ready [] xs
+  let w := UnaryIndexTape.ready [] ys
+  let s := PublicHigherDerivativeStrideJoin.fromRaw C p raw a b work
+  let out : PackedHead := ⟨[],output⟩
+  let routeT := routeBudget pre lead e C xs ys+1+scanBudget n r vals+
+    PublicHigherDerivativeStrideJoin.strideBudget true true n p r vals
+  have stride : ChargedSegment PublicHigherDerivativeStrideJoin.tick s
+      (.stride true (.done r out) d w z) events routeT := by
+    change ChargedSegment PublicHigherDerivativeStrideJoin.tick s
+      (.stride flag (PublicHigherDerivativeStrideJoin.disposition flag dz r
+        (PublicHigherDerivativeStrideJoin.strideWord n p vals)) d w z) events
+      (routeBudget pre lead e C xs ys+1+(if flag then scanBudget n r vals else 0)+
+        PublicHigherDerivativeStrideJoin.strideBudget flag dz n p r vals) at H
+    rw [disp,S,Z] at H
+    exact H
+  have rows := PublicHigherDerivativeStreamJoin.from_pure s true r out d w z events routeT stride
+  have trim := PublicHigherDerivativeTrimJoin.from_pure (.prior s) true r out d w z events (routeT+1) rows
+  have shape := PublicHigherDerivativeShapeJoin.from_pure (.prior (.prior s)) true r out live d w z
+    events (routeT+1+1) trim
+  have endRun := serial_shape_reaches (C := C) p raw a b work live (.pure true r out live d w z)
+    events (routeT+1+1+1) shape
+  refine ⟨e,r,events,xs,ys,z,origin,tag,S,parse,power,descent,?_⟩
+  simpa only [routeT,Nat.add_assoc] using endRun
+
 /-- Finish the first fraction-free cancellation on the live serial
 driver. Use the already paid shape decision and the same original row,
 not a new trim/capture run. The cutoff tapes and the original wire stay
