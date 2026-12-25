@@ -1,0 +1,264 @@
+import FactorizationAlgebra.RetainedGrowthRootAdmission
+
+open scoped Polynomial
+open Polynomial FactorizationAlgebra.CyclicCoverMarks
+namespace PrimeFieldFactorization.RiemannRoch
+namespace GrowthRootAdmission
+
+section Local
+
+variable {K : Type} [Field K] [DecidableEq K] {q v : ℕ}
+
+/-- A simple cover mark off the zeros of the orbit word has precisely
+one order of denominator vanishing. No input width is assumed. -/
+theorem firstDenominator_orderOne (den : DenseMaskRow K v) (F G : K[X]) (t : K) (c : K)
+    (hden : denseCertificatePolynomial den = C c * (F*G))
+    (hF : F.Separable) (ht : F.IsRoot t) (hG : G.eval t ≠ 0) (hc : c ≠ 0) :
+    denseBranchFirstHasse den t = some 1 := by
+  have ht₀ : F.eval t = 0 := ht
+  have hDer := stripRootDerivative F hF t ht
+  have h0 : denseMarkedHasse den t 0 = 0 := by
+    simp [denseMarkedHasse_exact,taylor_coeff_zero,hden,ht₀]
+  have h1 : denseMarkedHasse den t 1 ≠ 0 := by
+    rw [denseMarkedHasse_exact,taylor_coeff_one,hden,derivative_C_mul,derivative_mul]
+    simp [ht₀,hc,hG,hDer]
+  have hv : 1 < v := by
+    by_contra! h
+    exact h1 (denseBranchHasse_outside den t h)
+  apply (denseBranchFirstHasse_some den t 1).mpr
+  refine ⟨h1,hv,?_⟩
+  intro j hj
+  have E : j=0 := by omega
+  simpa only [E] using h0
+
+/-- At an order-one denominator, the sole possible lower probe is
+row-zero evaluation. This also applies at a selected mark of weight 0. -/
+theorem residue_orderOne_isSome [NeZero q] (A : DenseMarkedBranchColumn K q)
+    (t ζ ρ deriv : K) (w : ℤ) (hw : 0 ≤ w) (s b : Fin q)
+    (hDen : denseBranchFirstHasse A.den t = some 1)
+    (hZero : denseMarkedHasse (A.num 0) t 0 = 0) :
+    ∃ c, denseBranchColumnResidue A t w ζ ρ deriv s b = some c := by
+  let r := denseBranchRowExponent w s b
+  have E : (r.1.val : ℤ)+w*(b.val : ℤ)+(s.val : ℤ) = (q : ℤ)*r.2 :=
+    (denseBranchRowExponent_exact w s b).1
+  have hq : (0 : ℤ) < q := by exact_mod_cast NeZero.pos q
+  have hb : (0 : ℤ) ≤ b.val := by positivity
+  have hwb := mul_nonneg hw hb
+  have he : 0 ≤ r.2 := by
+    by_contra! h
+    have H := mul_neg_of_pos_of_neg hq h
+    omega
+  change ∃ c, denseBranchResidue (A.num r.1) A.den t r.2 _ ρ deriv b.val = some c
+  unfold denseBranchResidue
+  rw [hDen]
+  by_cases h : 1 < r.2
+  · simp [h]
+  · have H : r.2 = 0 ∨ r.2 = 1 := by omega
+    rcases H with h0 | h1
+    · have hL : r.1 = 0 := by
+        apply Fin.ext
+        rw [h0,mul_zero] at E
+        change r.1.val=0
+        omega
+      have hB : denseBranchBelowZero (A.num 0) t 1 = true := by
+        apply (denseBranchBelowZero_exact _ _ _).mpr
+        intro j hj
+        have E : j=0 := by omega
+        simpa only [E] using hZero
+      simp [h0,hL,hB]
+    · have hB : denseBranchBelowZero (A.num r.1) t 0 = true :=
+        (denseBranchBelowZero_exact _ _ _).mpr (by intro j hj; omega)
+      simp [h1,hB]
+
+omit [DecidableEq K] in
+/-- Row zero of an actual complementary numerator wraps through F.
+This is a property of the literal convolution, not of a supplied basis. -/
+theorem rawNumerator_rowZero {n r s : ℕ} (hn : 1 < n+1)
+    (f : DenseMaskRow K s) (ζ : K) (b : Fin (n+1))
+    (a : DensePivotCancel.Rows K (n+1) r) (t : K)
+    (ht : (denseCertificatePolynomial f).IsRoot t) :
+    denseMarkedHasse (DenseComplementaryPacket.numerator hn f ζ b a 0) t 0 = 0 := by
+  let row := (DenseOrbitStage.deckRows (ζ^b.val) a) (⟨n,by omega⟩ : Fin (n+1))
+  have hRow : DenseComplementaryPacket.numerator hn f ζ b a 0 =
+      DenseComplementaryPacket.commonDen row f 1 := by
+    funext j
+    simp [DenseComplementaryPacket.numerator,denseAffineFoldColumn,DenseComplementaryPacket.commonDen,
+      denseMaskFreeze_apply,row]
+  rw [hRow,denseMarkedHasse_exact,taylor_coeff_zero,DenseComplementaryPacket.commonDen_exact]
+  have hT : (denseCertificatePolynomial f).eval t = 0 := ht
+  simp [hT]
+
+open DenseOrbitAllGrades (build rawEntries capture capture_exact positiveRef attachEntry mountRows)
+open DenseComplementaryPacket (grade commonDen)
+open DenseGradeStream (grade_injective)
+
+/-- Read row-zero vanishing from the packets of the actual successful
+build. The reference prefix below identifies captured data in the proof
+only; it is not another call in the receiver. -/
+theorem builtNumerator_rowZero {n u s : ℕ} (hn : 1 < n+1) (f : Fin s → K)
+    (ζ : K) (d : ℕ) (mark : K) (inf : ℤ)
+    (seed : DensePivotRun.State K (n+1) u)
+    (o : DenseOrbitAllGrades.Output K (n+1) u (DenseOrbitRestart.orbitWidth u s d n))
+    (hBuild : build hn f ζ d mark inf seed = some o)
+    (t : K) (ht : (denseCertificatePolynomial f).IsRoot t) (i b : Fin (n+1)) :
+    denseMarkedHasse ((o.rows i b).1.num 0) t 0 = 0 := by
+  let a := DenseRefreshPivot.rows seed
+  cases hcap : capture hn f ζ d (-inf) a (n*d) n (Nat.le_refl n) with
+  | halted h =>
+    change capture hn f ζ d (-inf) (DenseRefreshPivot.rows seed) (n*d) n (Nat.le_refl n) = .halted h at hcap
+    simp [build,hcap] at hBuild
+  | done last credit table stages =>
+    have H := capture_exact hn f ζ d (-inf) a (n*d) n (Nat.le_refl n)
+    rw [hcap] at H
+    let b₀ : Fin (n+1) := Fin.last n
+    let filled := table.set b₀ (some (rawEntries hn f ζ d (-inf) b₀ seed))
+    let den := commonDen f (DenseOrbitRestart.scalarWord last) (n+1)
+    change capture hn f ζ d (-inf) (DenseRefreshPivot.rows seed) (n*d) n (Nat.le_refl n) =
+      .done last credit table stages at hcap
+    have HBuild : (mountRows den filled).map (fun rows =>
+      (⟨⟨mark,inf,seed,DenseOrbitRestart.scalarWord last⟩,rows,stages⟩ :
+        DenseOrbitAllGrades.Output K (n+1) u (DenseOrbitRestart.orbitWidth u s d n))) = some o := by
+      simpa only [build,hcap] using hBuild
+    obtain ⟨rows,hRows,ho⟩ := Option.map_eq_some_iff.mp HBuild
+    subst o
+    unfold mountRows at hRows
+    split at hRows
+    · rename_i hAll
+      have hR := Option.some.inj hRows
+      subst rows
+      have hPre : ∃ (w : ℕ) (st : DensePivotRun.State K (n+1) w),
+          filled[b.val] = some (rawEntries hn f ζ d (-inf) b st) := by
+        by_cases hb : b=b₀
+        · subst b
+          exact ⟨_,seed,Vector.getElem_set_self _⟩
+        · have hbVal : b₀.val ≠ b.val := fun h => hb (Fin.ext h.symm)
+          have hlast : grade b₀ = 0 := by simp [b₀,grade]
+          have hpos : 0 < grade b := by
+            by_contra hb'
+            exact hb (grade_injective (by omega))
+          have hle : grade b ≤ n := Nat.sub_le _ _
+          have hFilled : filled[b.val] = positiveRef hn f ζ d (-inf) a (n*d) b := by
+            dsimp only [filled]
+            rw [Vector.getElem_set_ne _ _ hbVal,H.2.2,ite_eq_left ⟨hpos,hle⟩]
+          unfold positiveRef at hFilled
+          split at hFilled
+          · rename_i st _ _
+            exact ⟨_,st,hFilled⟩
+          · have hLive := hAll b
+            simp [hFilled] at hLive
+      obtain ⟨w,st,hPre⟩ := hPre
+      change denseMarkedHasse ((attachEntry den ((filled[b.val]).get (hAll b))[i.val]).1.num 0) t 0 = 0
+      rw [Option.get_of_eq_some _ hPre,DenseOrbitAllGrades.attachEntry_exact]
+      exact rawNumerator_rowZero hn f ζ b (DensePivotRun.unpack st.bank[i]) t ht
+    · contradiction
+
+end Local
+
+noncomputable section
+
+open PrimaryReachedOwner (Tower Old Next scalar run)
+open FinishedFieldHandoff (Finished mapWord)
+
+variable {K₀ : Type} [Field K₀] [Finite K₀] {p n ell u s : ℕ}
+variable (T : Tower K₀ p n ell)
+local notation "Q" => (n+1)
+local notation "K" => Next T
+local instance : DecidableEq K := Classical.decEq _
+local instance : DecidableEq (Old T) := Classical.decEq _
+
+/-- A nonzero value of the actual emitted target at a simple cover root
+certifies that every denominator in that same returned bank has order
+one there. No separate orbit generator or geometric span is needed. -/
+theorem returnedDenominator_orderOne
+    (b : Finished (Old T) Q u s)
+    (out : DenseOrbitAllGrades.Output K Q u (DenseOrbitRestart.orbitWidth u s b.d n))
+    (target : DenseMaskRow K (DenseOrbitRestart.orbitWidth u s b.d n))
+    (hRaw : run T b = some (out,b.r,target))
+    {F : K[X]} (hF : denseCertificatePolynomial (mapWord (scalar T) b.cover) = F)
+    (hs : F.Separable) (hq : ((Q : ℕ) : K) ≠ 0) (t : K) (ht : F.IsRoot t)
+    (hn : (denseCertificatePolynomial target).eval t ≠ 0) (i j : Fin Q) :
+    denseBranchFirstHasse (out.rows i j).1.den t = some 1 := by
+  have H := hRaw
+  change FinishedFieldHandoff.advance (scalar T) T.prime.one_lt b = _ at H
+  unfold FinishedFieldHandoff.advance at H
+  obtain ⟨o,_,ho⟩ := Option.bind_eq_some_iff.mp H
+  obtain ⟨v,hRead,hout⟩ := Option.map_eq_some_iff.mp ho
+  have eo : o=out := congrArg Prod.fst hout
+  have ev : v=target := congrArg (fun r => r.2.2) hout
+  subst o
+  subst v
+  obtain ⟨c,hScale⟩ : ∃ c : K, denseCertificatePolynomial target = C c * denseCertificatePolynomial out.ready.g := by
+    dsimp only [readRoundedHasseTarget] at hRead
+    split at hRead
+    · contradiction
+    · obtain rfl := Option.some.inj hRead
+      exact ⟨_,roundedHasseTarget_scale_exact _ _⟩
+  have hG : (denseCertificatePolynomial out.ready.g).eval t ≠ 0 := by
+    intro hz
+    exact hn (by rw [hScale,eval_mul,hz,mul_zero])
+  have hd := (PrimaryReachedFrame.handoff_readback T b out target hRaw).2.2 i j
+  rw [hF] at hd
+  exact firstDenominator_orderOne _ F _ t _ hd hs ht hG hq
+
+/-- Each matching-grade finite read at a simple off-selected cover mark
+succeeds on the actual returned orbit. The selected mark's higher order
+and the leading Laurent checks are not part of this statement. -/
+theorem offmarkResidue_of_run
+    (b : Finished (Old T) Q u s)
+    (out : DenseOrbitAllGrades.Output K Q u (DenseOrbitRestart.orbitWidth u s b.d n))
+    (target : DenseMaskRow K (DenseOrbitRestart.orbitWidth u s b.d n))
+    (hRaw : run T b = some (out,b.r,target))
+    {F : K[X]} (hF : denseCertificatePolynomial (mapWord (scalar T) b.cover) = F)
+    (hs : F.Separable) (hq : ((Q : ℕ) : K) ≠ 0) (t : K) (ht : F.IsRoot t)
+    (hn : (denseCertificatePolynomial target).eval t ≠ 0) (i b' s₀ : Fin Q) (ρ : K) :
+    ∃ c, denseBranchColumnResidue (out.rows i b').1 t 0 (scalar T b.zeta) ρ
+      (F.derivative.eval t) s₀ b' = some c := by
+  have H := hRaw
+  change FinishedFieldHandoff.advance (scalar T) T.prime.one_lt b = _ at H
+  unfold FinishedFieldHandoff.advance at H
+  obtain ⟨o,hBuild,ho⟩ := Option.bind_eq_some_iff.mp H
+  obtain ⟨_,_,hout⟩ := Option.map_eq_some_iff.mp ho
+  have eo : o=out := congrArg Prod.fst hout
+  subst o
+  have ht' : (denseCertificatePolynomial (mapWord (scalar T) b.cover)).IsRoot t := by
+    rw [hF]
+    exact ht
+  have : NeZero Q := ⟨Nat.succ_ne_zero n⟩
+  apply residue_orderOne_isSome _ _ _ _ _ _ (by decide)
+  · exact returnedDenominator_orderOne T b out target hRaw hF hs hq t ht hn i b'
+  · exact builtNumerator_rowZero T.prime.one_lt (mapWord (scalar T) b.cover) (scalar T b.zeta)
+      b.d (scalar T b.selected) b.inf (FinishedFieldHandoff.mapState (scalar T) b.seed)
+      out hBuild t ht' i b'
+
+/-- The actual finite CRT request at any unselected covered mark
+cannot be the failing entry. A selected positive-weight request
+and the subsequent leading read remain separate. -/
+theorem offmarkFiniteRowAccepted
+    (b : Finished (Old T) Q u s)
+    (out : DenseOrbitAllGrades.Output K Q u (DenseOrbitRestart.orbitWidth u s b.d n))
+    (target : DenseMaskRow K (DenseOrbitRestart.orbitWidth u s b.d n))
+    (hRaw : run T b = some (out,b.r,target))
+    {F : K[X]} (hF : denseCertificatePolynomial (mapWord (scalar T) b.cover) = F)
+    (hs : F.Separable) (hq : ((Q : ℕ) : K) ≠ 0) {m : ℕ}
+    (tp : Fin m → K) (xs : Vector K m) (j : Fin m)
+    (ht : F.IsRoot (tp j)) (hoff : tp j ≠ out.ready.selected)
+    (hn : (denseCertificatePolynomial target).eval (tp j) ≠ 0) (sb ij : Fin Q × Fin Q) :
+    ∃ c, roundedBranchReweighted xs
+      (DenseReducedN4Frame.frozenTable (mapWord (scalar T) b.cover) tp
+        (fun j => roundedBranchWeight out.ready.selected (tp j) b.r) (scalar T b.zeta) out.rows)
+      j sb ij = some c := by
+  by_cases he : ij.1 = sb.2
+  · have := offmarkResidue_of_run T b out target hRaw hF hs hq (tp j) ht hn ij.2 sb.2 sb.1 1
+    obtain ⟨c,hc⟩ := this
+    refine ⟨xs[j.val]^sb.2.val*c,?_⟩
+    rw [roundedBranchReweighted,ite_eq_left he,DenseReducedN4Frame.frozenTable_exact]
+    change (denseBranchColumnResidue (out.rows ij.2 sb.2).1 (tp j)
+        (roundedBranchWeight out.ready.selected (tp j) b.r) (scalar T b.zeta) 1
+        (denseMarkedHasse (mapWord (scalar T) b.cover) (tp j) 1) sb.1 sb.2).map _ = _
+    rw [roundedBranchWeight,ite_eq_right hoff,denseMarkedHasse_exact,hF,taylor_coeff_one,hc]
+    rfl
+  · exact ⟨0,by simp [roundedBranchReweighted,he]⟩
+
+end
+end GrowthRootAdmission
+end PrimeFieldFactorization.RiemannRoch
