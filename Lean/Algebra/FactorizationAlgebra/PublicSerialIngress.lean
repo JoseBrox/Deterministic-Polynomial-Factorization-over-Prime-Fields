@@ -1383,6 +1383,143 @@ theorem serial_unit_inner_layer {p : ℕ} [Fact p.Prime] (live : Lanes)
     simpa only [v,List.length_cons,List.length_nil,List.flatMap_cons,List.flatMap_nil,List.append_nil]
       using readFactors_frames [(ofDense (ws++[1]),1)] (by simp) l
 
+private theorem positive_packet_head {p : ℕ} [Fact p.Prime]
+    (gs : List (ZMod p)) (c : ZMod p) (hg : gs ≠ []) :
+    ∃ (bs : List Bool) (x : Bool) (tail : List PackedCell),
+      bs ≠ [] ∧ bs.length=PublicNonmonicPowerIngress.mountedWidth p ∧
+      paddedCoefficients (gs++[c])=packet bs++PackedCell.data x::tail := by
+  obtain ⟨u,us,hgs⟩ := List.exists_cons_of_ne_nil hg
+  let bs := rawWord u++[false]
+  have L : bs.length=PublicNonmonicPowerIngress.mountedWidth p := by
+    rw [show bs=_ from PublicNonmonicPowerIngress.padded_word u,canonicalBits_length]
+  obtain ⟨v,vs,hv⟩ := List.exists_cons_of_ne_nil (show us++[c]≠[] by simp)
+  obtain ⟨x,xt,ht⟩ := List.exists_cons_of_ne_nil (show rawWord v++[false]≠[] by simp)
+  refine ⟨bs,x,xt.map PackedCell.data++[.sep]++paddedCoefficients vs,by simp [bs],L,?_⟩
+  rw [hgs, List.cons_append, hv]
+  change packet bs ++ (packet (rawWord v++[false]) ++ paddedCoefficients vs) = _
+  rw [ht]
+  simp only [packet,List.map_cons,List.cons_append,List.append_assoc]
+
+/-- On the regular branch with positive derivative degree, the original
+serial wire admits the actual first cross, keeping both live shape heads
+and the exact parked cutoff board. No cross has yet executed. -/
+theorem serial_raw_positive_prior {p : ℕ} [Fact p.Prime] (live : Lanes)
+    (hC : 1 ≤ C) (pre : List (ZMod p)) (lead : ZMod p)
+    (h : 2 ≤ pre.length) (hl : lead ≠ 0)
+    (positive : 0 < (ofDense (normalizedCoeffs pre lead)).derivative.natDegree)
+    (a b : BaseBitPair) (work : Work k)
+    (X : WordBitView a ⟨[],[]⟩) (Y : WordBitView b ⟨[],[]⟩)
+    (B : ∀ j, WordBitView (work.pair j) ⟨[],[]⟩) :
+    let raw := PublicQuotientRaw.raw pre lead
+    let ps := canonicalBits (rawWidth p+1) p
+    let F := normalizedCoeffs pre lead
+    let flag := small C p pre.length
+    let n := PublicNonmonicPowerIngress.mountedWidth p
+    ∃ (e : List Bool) (r : Row) (events xs ys : List Bool)
+      (z : WiredSchoolbookState k (Fin 6)) (l : Layout) (i : ℕ)
+      (gs : List (ZMod p)) (c : ZMod p) (trailing : ℕ),
+      let O := PublicQuotientRaw.rawPorts pre lead e r.master
+      let g := gs++[c]
+      let vals := F.map ZMod.val
+      let d := UnaryIndexTape.ready [] xs
+      let w := UnaryIndexTape.ready [] ys
+      Origin pre lead e r ∧ PublicEuclidMonic.Spent p O.fixed ∧
+      PublicHigherCutoffScale.TagPairBlank z ∧
+      gs ≠ [] ∧ c ≠ 0 ∧ g.length ≤ pre.length ∧
+      ofDense g=(ofDense F).derivative ∧
+      ChargedSegment (serialShapeTick (C := C) live) (serialShapeStart (wire ps raw) a b work)
+        (.running ⟨[],wire ps raw⟩
+          (.shape flag (.cross (.prior (.ready (bankRow (p := p) O l i) (bank g))
+            live.work live.cap) live.bank) d w z))
+        events
+        (launchBudget ps raw+1+
+          ((routeBudget pre lead e C xs ys+1+(if flag then scanBudget n r vals else 0)+
+              PublicHigherDerivativeStrideJoin.strideBudget flag false n p r vals)+
+            PublicHigherDerivativeRows.stageBudget n r.output.rest.length pre.length
+              (PublicHigherNormalizeRows.packets n (PublicHigherDerivativeRows.products p 1 vals.tail)).length+
+            PublicHigherDerivativeTrim.extraBudget p
+              (PublicHigherDerivativeRows.derivativePacket pre lead).length
+              (paddedCoefficients gs).length trailing+
+            (1+PublicEuclidRotation.shapeCost n+1))) := by
+  intro raw ps F flag n
+  let vals := F.map ZMod.val
+  obtain ⟨e,r,events,xs,ys,z,O,hZero,_,S₀,tag⟩ :=
+    PublicHigherDerivativeStrideJoin.raw_stride_route C hC pre lead h hl a b work X Y B
+  have hnz : (ofDense F).derivative ≠ 0 := by
+    intro Z
+    rw [Z,Polynomial.natDegree_zero] at positive
+    exact (Nat.lt_irrefl 0) positive
+  have zero : (!derivativeSeen p 0 vals) = false := by
+    cases D : !derivativeSeen p 0 vals with
+    | false => rfl
+    | true => exact (hnz (hZero.mp D)).elim
+  let d := UnaryIndexTape.ready [] xs
+  let w := UnaryIndexTape.ready [] ys
+  let qₛ := PublicHigherDerivativeStrideJoin.fromRaw C p raw a b work
+  let qᵣ : PublicHigherDerivativeStreamJoin.State C k := .prior qₛ
+  let qₜ : PublicHigherDerivativeTrimJoin.State C k := .prior qᵣ
+  let routeT := routeBudget pre lead e C xs ys+1+(if flag then scanBudget n r vals else 0)+
+    PublicHigherDerivativeStrideJoin.strideBudget flag false n p r vals
+  have S : ChargedSegment PublicHigherDerivativeStrideJoin.tick qₛ
+      (.stride flag (.regular r ⟨[],[]⟩) d w z) events routeT := by
+    rw [zero] at S₀
+    simp only [PublicHigherDerivativeStrideJoin.disposition,Bool.and_false,Bool.false_eq_true,ite_false] at S₀
+    exact S₀
+  let derivWord := PublicHigherNormalizeRows.packets n (PublicHigherDerivativeRows.products p 1 vals.tail)
+  let rowsT := routeT + PublicHigherDerivativeRows.stageBudget n r.output.rest.length pre.length derivWord.length
+  obtain ⟨l,i,J₀⟩ := PublicHigherDerivativeStreamJoin.from_regular qₛ pre lead e r flag d w z events routeT O S
+  let r₁ := {r with frame := l.frame n p i []}
+  have J : ChargedSegment PublicHigherDerivativeStreamJoin.tick qᵣ
+      (.rows flag (.regular r₁ ⟨[],derivWord⟩) d w z) events rowsT := J₀
+  obtain ⟨gs,c,trailing,hc,gcoef,_,T₀⟩ := PublicHigherDerivativeTrimJoin.from_regular qᵣ pre lead r₁ flag d w z
+    events rowsT hnz J
+  let g := gs++[c]
+  let trimT := rowsT + PublicHigherDerivativeTrim.extraBudget p
+    (PublicHigherDerivativeRows.derivativePacket pre lead).length (paddedCoefficients gs).length trailing
+  have T : ChargedSegment PublicHigherDerivativeTrimJoin.tick qₜ
+      (.trimmed flag (.ready r₁ (bank g)) d w z) events trimT := T₀
+  have gSem : ofDense g = (ofDense F).derivative := by
+    have V := PublicHigherDerivativeRows.derivative_packet_exact pre lead
+    rw [gcoef,PublicHigherDerivativeTrim.trailing_zeros,← PublicHigherDerivativeGuard.normalized_poly] at V
+    exact V
+  have gdeg : (ofDense g).natDegree=gs.length := by
+    rw [ofDense_degree g (PublicHigherDerivativeTrim.canonical_kept gs c hc)]
+    simp [g]
+  have hg : gs ≠ [] := by
+    intro Z
+    rw [← gSem,gdeg,Z,List.length_nil] at positive
+    exact (Nat.lt_irrefl 0) positive
+  have gsize : g.length ≤ pre.length := by
+    have E := congrArg List.length gcoef
+    rw [PublicRemainderCancel.derivative_rows_length,List.length_append,List.length_replicate] at E
+    change (gs++[c]).length ≤ pre.length
+    omega
+  obtain ⟨bs,x,tail,hbs,blen,hpacket⟩ := positive_packet_head gs c hg
+  let gPacked : PackedHead := ⟨[],packet bs++PackedCell.data x::tail⟩
+  have packEq : bank g=gPacked := congrArg (fun ws => (⟨[],ws⟩ : PackedHead)) hpacket
+  have Tpacked : ChargedSegment PublicHigherDerivativeTrimJoin.tick qₜ
+      (.trimmed flag (.ready r₁ gPacked) d w z) events trimT := by rw [← packEq]; exact T
+  have P₀ := PublicHigherDerivativeShapeJoin.from_positive qₜ flag r₁ bs x tail hbs live d w z events trimT Tpacked
+  let shapeT := trimT + (1+PublicEuclidRotation.shapeCost n+1)
+  have K := O
+  obtain ⟨l₀,i₀,m,rEq,power,eLen,_⟩ := K
+  let ports := PublicQuotientRaw.rawPorts pre lead e r.master
+  have rowEq : r₁=bankRow (p := p) ports l i := by
+    simp only [r₁,ports,rEq]
+    rfl
+  let qₓ : PublicHigherDerivativeShapeJoin.State C k :=
+    .shape flag (.cross (.prior (.ready (bankRow (p := p) ports l i) (bank g)) live.work live.cap) live.bank) d w z
+  have P : ChargedSegment PublicHigherDerivativeShapeJoin.tick (shapeRawStart C p raw a b work live)
+      qₓ events shapeT := by
+    change ChargedSegment PublicHigherDerivativeShapeJoin.tick (.prior qₜ live) _ _ _
+    change ChargedSegment PublicHigherDerivativeShapeJoin.tick (.prior qₜ live)
+      (.shape flag (.cross (.prior (.ready _ gPacked) live.work live.cap) live.bank) d w z) events
+      (trimT+(1+PublicEuclidRotation.shapeCost bs.length+1)) at P₀
+    rw [← packEq, rowEq, blen] at P₀
+    exact P₀
+  have H := serial_shape_reaches (C := C) p raw a b work live qₓ events shapeT P
+  exact ⟨e,r,events,xs,ys,z,l,i,gs,c,trailing,O,⟨e,rfl,eLen,power⟩,tag,hg,hc,gsize,gSem,H⟩
+
 end Higher
 
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress
