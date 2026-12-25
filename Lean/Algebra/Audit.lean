@@ -10748,3 +10748,7 @@ end
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialNextLayer.from_wipe_tag
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialThirdAdmission.admit_from_second
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialThirdAdmission.serial_second_then_next
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSquarefreeLayerTwoWire.append_from_seek
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialThirdAdmission.finish_from_second
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialThirdAdmission.serial_second_then_tail

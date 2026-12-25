@@ -188,6 +188,35 @@ def appendBudget (keepPad : Bool) (before : List PackedCell) (zs : List (ZMod p)
   (shapeCost (PublicSquarefreeLayerFrame.mountedWidth p)+1)+
     if useFirst zs then positiveAppendBudget keepPad before zs else 0
 
+/-- The measured tag already occupies the actual tag head; the
+same block writer handles every such multiplicity. -/
+theorem append_from_seek (keepPad : Bool) (hw : width p=rawWidth p+keepPad.toNat)
+    (h : Keep) (tag : ℕ) (before : List PackedCell) (zs : List (ZMod p)) (can : CanonicalDense zs) :
+    ChargedSegment (tickMode keepPad)
+      (.seek h (bank zs) ⟨[],natFrame tag⟩ ⟨[],before⟩ ⟨[],[]⟩)
+      (.ready ⟨h,bank zs,⟨(natFrame tag).reverse,[]⟩,
+        ⟨[],before++factorFrame (ofDense zs,tag)⟩,⟨[],[]⟩⟩) []
+      ((before.length+1)+(blockCost (tagBits tag) (words zs)+
+        ((before++tapeBlockMode keepPad tag (words zs)).length+1)+1)) := by
+  let z := bank zs
+  have ⟨_,P,G⟩ := PublicSquarefreeLayerFrame.canonical_word_view zs can
+  have U := seek_wire_mode keepPad before [] h z ⟨[],natFrame tag⟩ ⟨[],[]⟩
+  simp only [List.append_nil] at U
+  have Q := PublicSquarefreeLayerFrame.append_frame_mode keepPad h (tagBits tag) (words zs) G before []
+  change ChargedSegment (PublicSquarefreeLayerFrame.tickMode keepPad)
+    (.count ⟨.scan,⟨[],Writer.padded (words zs)⟩,⟨[],[]⟩⟩ h
+      ⟨[],natFrame tag++[]⟩ ⟨before.reverse,[]⟩)
+    (.ready ⟨h,⟨[],Writer.padded (words zs)⟩,⟨(natFrame tag).reverse,[]⟩,
+      ⟨[],before++tapeBlockMode keepPad tag (words zs)⟩,⟨[],[]⟩⟩) []
+    (blockCost (tagBits tag) (words zs)+((before++tapeBlockMode keepPad tag (words zs)).length+1)) at Q
+  simp only [P,List.append_nil] at Q
+  have W := lift_append_mode keepPad _ _ _ Q
+  have Y : ChargedSegment (tickMode keepPad) (.seek h z ⟨[],natFrame tag⟩ ⟨[],before⟩ ⟨[],[]⟩)
+      (.append (.count ⟨.scan,z,⟨[],[]⟩⟩ h ⟨[],natFrame tag⟩ ⟨before.reverse,[]⟩)) [] (before.length+1) :=
+    ⟨_,Nat.le_refl _,U⟩
+  have D := block_exact_mode keepPad hw tag zs can
+  simpa only [Nat.add_assoc,D,z,bank,List.nil_append] using Y.join W
+
 /-- The caller already knows that the retained dividend is positive.  Enter
 the shared tag writer directly, without running another shape scan. -/
 theorem append_positive (keepPad : Bool) (hw : width p=rawWidth p+keepPad.toNat)
@@ -196,26 +225,9 @@ theorem append_positive (keepPad : Bool) (hw : width p=rawWidth p+keepPad.toNat)
       (.ready ⟨h,bank zs,⟨(natFrame 2).reverse,[]⟩,
         ⟨[],before++factorFrame (ofDense zs,2)⟩,⟨[],[]⟩⟩) []
       (positiveAppendBudget keepPad before zs) := by
-  let z := bank zs
-  have ⟨_,P,G⟩ := PublicSquarefreeLayerFrame.canonical_word_view zs can
-  have T := liftTag keepPad h z ⟨[],before⟩ ⟨[],[]⟩
-  have U := seek_wire_mode keepPad before [] h z ⟨[],natFrame 2⟩ ⟨[],[]⟩
-  simp only [List.append_nil] at U
-  have Q := PublicSquarefreeLayerFrame.append_frame_mode keepPad h (tagBits 2) (words zs) G before []
-  change ChargedSegment (PublicSquarefreeLayerFrame.tickMode keepPad)
-    (.count ⟨.scan,⟨[],Writer.padded (words zs)⟩,⟨[],[]⟩⟩ h
-      ⟨[],natFrame 2++[]⟩ ⟨before.reverse,[]⟩)
-    (.ready ⟨h,⟨[],Writer.padded (words zs)⟩,⟨(natFrame 2).reverse,[]⟩,
-      ⟨[],before++tapeBlockMode keepPad 2 (words zs)⟩,⟨[],[]⟩⟩) []
-    (blockCost (tagBits 2) (words zs)+((before++tapeBlockMode keepPad 2 (words zs)).length+1)) at Q
-  simp only [P,List.append_nil] at Q
-  have W := lift_append_mode keepPad _ _ _ Q
-  have Y : ChargedSegment (tickMode keepPad) (.seek h z ⟨[],natFrame 2⟩ ⟨[],before⟩ ⟨[],[]⟩)
-      (.append (.count ⟨.scan,z,⟨[],[]⟩⟩ h ⟨[],natFrame 2⟩ ⟨before.reverse,[]⟩)) [] (before.length+1) :=
-    ⟨_,Nat.le_refl _,U⟩
-  have A := T.join (Y.join W)
-  have D := block_exact_mode keepPad hw 2 zs can
-  simpa only [positiveAppendBudget,Nat.add_assoc,D,z,bank,List.nil_append] using A
+  have T := liftTag keepPad h (bank zs) ⟨[],before⟩ ⟨[],[]⟩
+  simpa only [positiveAppendBudget,Nat.add_assoc,List.nil_append] using
+    T.join (append_from_seek keepPad hw h 2 before zs can)
 
 def budget (r : Prior) (zs : List (ZMod p)) : Nat :=
   appendBudget false r.earlier.rest zs
