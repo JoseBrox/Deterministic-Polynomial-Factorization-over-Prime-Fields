@@ -719,6 +719,206 @@ theorem serial_pure_restart_guard {p : ℕ} [Fact p.Prime] (live : Lanes)
   rw [Bool.not_eq_true']
   exact PublicHigherDerivativeGuard.derivative_zero ys
 
+/-- The restarted guard lends only the work packet. The earlier packet,
+cutoff heads, and other startup workspace stay parked. -/
+inductive PureRootRowsState (C k : ℕ) where
+  | prior (s : PureRestartState C k)
+  | rows (wire : WordHead) (old : PackedHead) (cap : WordHead)
+      (bank : PublicRemainderSecond.Workspace) (d w : UnaryIndexTape.State)
+      (z : WiredSchoolbookState k (Fin 6)) (s : PublicHigherDerivativeRows.State)
+
+private def pureRootRowsInlet :
+    PureRestartState C k → Option (PureRootRowsState C k × List Bool)
+  | .guard wire held old d w z s@(.ready _ _) =>
+    let q := PublicHigherDerivativeRows.tick (.prior (.prior s held.work))
+    some (.rows wire old held.cap held.bank d w z q.1,q.2)
+  | _ => none
+
+def serialPureRootRowsTick (live : Lanes) : PureRootRowsState C k →
+    PureRootRowsState C k × List Bool
+  | .prior s =>
+    match pureRootRowsInlet s with
+    | some a => a
+    | none => let q := serialPureRestartTick live s; (.prior q.1,q.2)
+  | .rows wire old cap bank d w z s =>
+    let q := PublicHigherDerivativeRows.tick s
+    (.rows wire old cap bank d w z q.1,q.2)
+
+private theorem pure_root_rows_lift (live : Lanes) (wire : WordHead) (old : PackedHead)
+    (cap : WordHead) (bank : PublicRemainderSecond.Workspace) (d w : UnaryIndexTape.State)
+    (z : WiredSchoolbookState k (Fin 6)) (s : PublicHigherDerivativeRows.State) (t : ℕ) :
+    execute (serialPureRootRowsTick (C := C) live) t (.rows wire old cap bank d w z s) =
+      let q := execute PublicHigherDerivativeRows.tick t s
+      (.rows wire old cap bank d w z q.1,q.2) := by
+  induction t generalizing s with
+  | zero => rfl
+  | succ t ih => simp only [execute.eq_2,serialPureRootRowsTick,ih]
+
+private theorem splice_pure_root_rows (live : Lanes) {s : PureRestartState C k}
+    (wire : WordHead) (old : PackedHead) (d w : UnaryIndexTape.State)
+    (z : WiredSchoolbookState k (Fin 6)) (b : Bool) (r : Row)
+    (out : PublicHigherDerivativeRows.State) (ev : List Bool) (t cap : ℕ)
+    (H : ChargedSegment (serialPureRestartTick live) s
+      (.guard wire live old d w z (.ready b r)) ev t)
+    (J : ChargedSegment PublicHigherDerivativeRows.tick (.prior (.prior (.ready b r) live.work)) out [] cap)
+    (moved : out ≠ .prior (.prior (.ready b r) live.work)) :
+    ChargedSegment (serialPureRootRowsTick live) (.prior s)
+      (.rows wire old live.cap live.bank d w z out) ev (t+cap) := by
+  let stop : PureRestartState C k := .guard wire live old d w z (.ready b r)
+  obtain ⟨i,hi,E⟩ := H
+  obtain ⟨j,hj,K⟩ := PublicHigherCutoffFourth.before_switch
+    (fun s => (pureRootRowsInlet s).isSome) (serialPureRestartTick live) (serialPureRootRowsTick live)
+    PureRootRowsState.prior (fun s h => by
+      cases s with
+      | prior _ => simp [pureRootRowsInlet] at h
+      | guard _ _ _ _ _ _ q => cases q <;> first | rfl | simp [pureRootRowsInlet] at h)
+    (fun s h => by cases D : pureRootRowsInlet s with
+      | none => simp [serialPureRootRowsTick,D]
+      | some a => simp [D] at h) i s stop ev E
+  have P : ChargedSegment (serialPureRootRowsTick live) (.prior s) (.prior stop) ev t :=
+    ⟨j,hj.trans hi,K⟩
+  obtain ⟨u,hu,U⟩ := J
+  cases u with
+  | zero => exact (moved (congrArg Prod.fst U).symm).elim
+  | succ u =>
+    have Q : ChargedSegment (serialPureRootRowsTick live) (.prior stop)
+        (.rows wire old live.cap live.bank d w z out) [] cap := ⟨u+1,hu,by
+      have W := congrArg (fun q : PublicHigherDerivativeRows.State × List Bool =>
+        (PureRootRowsState.rows (C := C) wire old live.cap live.bank d w z q.1,q.2)) U
+      simpa only [execute.eq_2,stop,serialPureRootRowsTick,pureRootRowsInlet,pure_root_rows_lift] using W⟩
+    simpa only [List.append_nil] using P.join Q
+
+open PrimeFieldFactorization.PublicFactorOutputCodec (ofDense) in
+/-- Finish the actual restarted guard on its one reserved work packet.
+The switch executes the first Rows tick, rather than charging another
+selector. The two outputs use exactly the existing physical row passes. -/
+theorem serial_pure_guard_rows {p : ℕ} [Fact p.Prime] (live : Lanes)
+    (s : PureRestartState C k) (wire : WordHead) (pre : List (ZMod p)) (lead : ZMod p)
+    (e : List Bool) (old : Row) (d w : UnaryIndexTape.State)
+    (z : WiredSchoolbookState k (Fin 6)) (h : 2 ≤ pre.length) (hl : lead≠0)
+    (originalZero : (ofDense (normalizedCoeffs pre lead)).derivative=0)
+    (O : Origin pre lead e old) (blank : live.work=⟨[],[]⟩)
+    (tag : PublicHigherCutoffScale.TagPairBlank z) (ev : List Bool) (t : ℕ)
+    (H : let ys := PrimeFieldFactorization.denseCoefficientStride p (normalizedCoeffs pre lead)
+         let r : Row := {old with output := ⟨[],PublicHigherStride.stridePacket pre lead⟩}
+         ChargedSegment (serialPureRestartTick live) s
+           (.guard wire live old.output d w z (.ready (!derivativeSeen p 0 (ys.map ZMod.val)) r)) ev t) :
+    let n := PublicNonmonicPowerIngress.mountedWidth p
+    let ys := PrimeFieldFactorization.denseCoefficientStride p (normalizedCoeffs pre lead)
+    let r : Row := {old with output := ⟨[],PublicHigherStride.stridePacket pre lead⟩}
+    let zero := !derivativeSeen p 0 (ys.map ZMod.val)
+    let next := PrimeFieldFactorization.denseCoefficientStride p ys
+    let ds := PublicHigherDerivativeRows.coefficients 1 ys.tail
+    let wrap := PureRootRowsState.rows (C := C) wire old.output live.cap live.bank d w z
+    PublicHigherCutoffScale.TagPairBlank z ∧
+    ((zero=true ∧ readPadded (paddedCoefficients next)=some (next.length-1,ofDense next) ∧
+      ofDense ys=ofDense next ^ p ∧ (ofDense next).natDegree<(ofDense ys).natDegree ∧
+      ChargedSegment (serialPureRootRowsTick live) (.prior s)
+        (wrap (.pure r ⟨[],paddedCoefficients next⟩)) ev
+        (t+(PublicHigherStride.extraBudget n r.output.rest.length ys.length
+          (paddedCoefficients next).length+1))) ∨
+    (zero=false ∧ ofDense ds=(ofDense ys).derivative ∧
+      ∃ (l : ConductorLiveAccumulation.Layout) (j : ℕ),
+      ChargedSegment (serialPureRootRowsTick live) (.prior s)
+        (wrap (.regular {r with frame := l.frame n p j []} ⟨[],paddedCoefficients ds⟩)) ev
+        (t+(1+PublicHigherDerivativeRows.stageBudget n r.output.rest.length ys.tail.length
+          (paddedCoefficients ds).length)))) := by
+  intro n ys r zero next ds wrap
+  let F := normalizedCoeffs pre lead
+  obtain ⟨_,read,pow,_⟩ := PublicHigherStride.stridePacket_semantics pre lead h hl originalZero
+  have rowF : F=PublicQuotientRaw.normPrefix pre lead++[1] := PublicQuotientRaw.normalized_rows pre lead hl
+  have degF : (ofDense F).natDegree=pre.length := by
+    rw [rowF,ofDense_degree _ (PublicHigherDerivativeTrim.canonical_kept _ _ one_ne_zero)]
+    simp [PublicQuotientRaw.normPrefix]
+  have Gdeg : (ofDense ys).natDegree=ys.length-1 := readPadded_degree read
+  have pw : ofDense F=ofDense ys ^ p := pow
+  have degPow := congrArg Polynomial.natDegree pw
+  rw [degF,Polynomial.natDegree_pow,Gdeg] at degPow
+  have pos : 1<ys.length := by
+    by_contra! A
+    rw [show ys.length-1=0 by omega,Nat.mul_zero] at degPow
+    omega
+  have last : ys[ys.length-1]?.getD 0=1 := by
+    have E := PrimeFieldFactorization.denseCoefficientStride_getD p (Fact.out : p.Prime).pos F (ys.length-1)
+    change ys[ys.length-1]?.getD 0=F[(ys.length-1)*p]?.getD 0 at E
+    rw [E,Nat.mul_comm (ys.length-1) p,← degPow]
+    have monic : (ofDense F).Monic := by
+      rw [rowF]
+      exact PublicSquarefreeDivision.monic_dense _
+    change (ofDense F).coeff pre.length=1
+    rw [← degF]
+    exact monic.coeff_natDegree
+  obtain ⟨M,_,B⟩ := PublicHigherDerivativeRoute.origin_reads pre lead e old O
+  let vs := ys.map ZMod.val
+  have pk : r.output=⟨[],PublicHigherNormalizeRows.packets n vs⟩ := by
+    rw [PublicHigherStride.mountedPackets]
+    rfl
+  have fit (xs : List (ZMod p)) : ∀ a ∈ xs.map ZMod.val, a<p := by
+    intro a ha
+    obtain ⟨c,_,rfl⟩ := List.mem_map.mp ha
+    exact ZMod.val_lt c
+  refine ⟨tag,?_⟩
+  cases Z : zero with
+  | true =>
+    have Hz : (ofDense ys).derivative=0 := by
+      apply (PublicHigherDerivativeGuard.derivative_zero ys).mp
+      change (!derivativeSeen p 0 vs)=true at Z
+      rwa [Bool.not_eq_true'] at Z
+    obtain ⟨packet,rd,P,D⟩ := PublicHigherStride.selected_packet_semantics ys pos last Hz
+    let cur : PublicHigherDerivativeGuard.State := .ready true r
+    have I : ChargedSegment PublicHigherDerivativeGuard.tick cur cur [] 0 := ⟨0,by decide,rfl⟩
+    have S := PublicHigherStride.ready_true cur r [] 0 n p vs (Fact.out : p.Prime).pos
+      (PublicNonmonicPowerIngress.mountedWidth_fits p) (fit ys) I pk M B
+    change PublicHigherNormalizeRows.packets n (PublicHigherStride.chosen p 0 vs)=paddedCoefficients next at packet
+    rw [packet] at S
+    have J := PublicHigherDerivativeRows.preserve_pure (.prior cur ⟨[],[]⟩) r _ [] _ S
+    have U : ChargedSegment PublicHigherDerivativeRows.tick (.prior (.prior (.ready true r) live.work))
+        (.pure r ⟨[],paddedCoefficients next⟩) []
+        (PublicHigherStride.extraBudget n r.output.rest.length ys.length (paddedCoefficients next).length+1) := by
+      simpa only [blank,cur,vs,List.length_map,Nat.zero_add] using J
+    have A : ChargedSegment (serialPureRestartTick live) s
+        (.guard wire live old.output d w z (.ready true r)) ev t := by simpa only [← Z] using H
+    exact Or.inl ⟨rfl,rd,P,D,splice_pure_root_rows live wire old.output d w z true r _ ev t _ A U (by intro E; cases E)⟩
+  | false =>
+    obtain ⟨a,rest,rows⟩ := List.exists_cons_of_ne_nil (show ys≠[] by intro E; rw [E,List.length_nil] at pos; omega)
+    have Eq : r.output=⟨[],PublicHigherNormalizeRows.packets n (a.val::rest.map ZMod.val)⟩ := by
+      simpa only [vs,rows,List.map_cons] using pk
+    obtain ⟨l,i,master,eq,_,_,_⟩ := O
+    have frame : old.frame=l.frame n p i [] := congrArg Row.frame eq
+    have spent : old.fixed.spentExponent=⟨e.reverse,[]⟩ := by rw [eq]; rfl
+    let row : Row := ⟨l.frame n p i [],old.master,old.input,
+      ⟨[],PublicHigherNormalizeRows.packets n (a.val::rest.map ZMod.val)⟩,old.fixed⟩
+    have R : row=r := by
+      dsimp only [row]
+      rw [← frame,← Eq]
+    let cur : PublicHigherDerivativeGuard.State := .ready false r
+    have I : ChargedSegment PublicHigherDerivativeGuard.tick cur cur [] 0 := ⟨0,by decide,rfl⟩
+    have V : ChargedSegment PublicHigherStride.tick (.prior cur ⟨[],[]⟩)
+        (.regular row ⟨[],[]⟩) [] 1 := by
+      rw [R]
+      exact PublicHigherStride.ready_false cur r [] 0 ⟨[],[]⟩ I
+    obtain ⟨l',j,J⟩ := PublicHigherDerivativeRows.mounted_regular (.prior cur ⟨[],[]⟩)
+      l n p i a.val old.master old.fixed old.input e.reverse (rest.map ZMod.val) [] 1
+      (Fact.out : p.Prime).one_lt (PublicNonmonicPowerIngress.mountedWidth_fits p) (fit rest) spent V
+    have outEq : PublicHigherNormalizeRows.packets n (PublicHigherDerivativeRows.products p 1 (rest.map ZMod.val))=
+        paddedCoefficients ds := by
+      rw [PublicHigherDerivativeRows.products_coefficients_packet]
+      simp only [ds,rows,List.tail_cons]
+    have rowEq : (⟨l'.frame n p j [],old.master,old.input,
+        ⟨[],PublicHigherNormalizeRows.packets n (a.val::rest.map ZMod.val)⟩,old.fixed⟩ : Row)=
+        {r with frame := l'.frame n p j []} := by rw [← Eq]
+    have lenEq := congrArg (fun q : PackedHead => q.rest.length) Eq
+    rw [outEq,rowEq,← lenEq] at J
+    have U : ChargedSegment PublicHigherDerivativeRows.tick (.prior (.prior (.ready false r) live.work))
+        (.regular {r with frame := l'.frame n p j []} ⟨[],paddedCoefficients ds⟩) []
+        (1+PublicHigherDerivativeRows.stageBudget n r.output.rest.length ys.tail.length (paddedCoefficients ds).length) := by
+      simpa only [blank,cur,rows,List.tail_cons,List.length_map] using J
+    have A : ChargedSegment (serialPureRestartTick live) s
+        (.guard wire live old.output d w z (.ready false r)) ev t := by simpa only [← Z] using H
+    have deriv : ofDense ds=(ofDense ys).derivative := by
+      simpa only [ds,rows,List.tail_cons] using PublicHigherDerivativeRows.coefficients_exact (a::rest)
+    exact Or.inr ⟨rfl,deriv,l',j,splice_pure_root_rows live wire old.output d w z false r _ ev t _ A U (by intro E; cases E)⟩
+
 /-- Finish the first fraction-free cancellation on the live serial
 driver. Use the already paid shape decision and the same original row,
 not a new trim/capture run. The cutoff tapes and the original wire stay

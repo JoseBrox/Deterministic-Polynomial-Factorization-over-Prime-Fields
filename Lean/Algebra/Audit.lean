@@ -10690,6 +10690,7 @@ end
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress.higher_wire_derivative
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress.serial_raw_pure_stride
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress.serial_pure_restart_guard
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress.serial_pure_guard_rows
 
 #print axioms PublicHigherDerivativeShapeJoinKernelFixture.serial_nonunit
 
