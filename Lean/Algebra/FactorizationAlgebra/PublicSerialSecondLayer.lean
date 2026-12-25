@@ -112,7 +112,9 @@ theorem serial_second_quotients {p : ℕ} [Fact p.Prime] (live : Lanes)
         (ofDense (ws++[1])) (ofDense (cs++[1])) r ∧
       r.out.work=PublicRemainderSecond.blank ∧
       (ofDense (ws++[1]) /ₘ normalize (EuclideanDomain.gcd
-        (ofDense (ws++[1])) (ofDense (cs++[1])))).Monic := by
+        (ofDense (ws++[1])) (ofDense (cs++[1])))).Monic ∧ ys≠[] ∧
+      (ofDense (ys++[1])=normalize (EuclideanDomain.gcd (ofDense (ws++[1])) (ofDense (cs++[1])))) ∧
+      ∃ last : Terminal p, r.out=PublicQuotientComplete.saved O ys last := by
   have noUnit : normalize (EuclideanDomain.gcd R G) ≠ 1 := same ▸ nonunit
   obtain ⟨l,i,ys,retired,b,e,inv,ev,ht,sz,hi,hy,Y,P⟩ :=
     PublicSquarefreeFirstQuotients.gcd_owned_metered O ws cs E auth noUnit
@@ -154,7 +156,7 @@ theorem serial_second_quotients {p : ℕ} [Fact p.Prime] (live : Lanes)
     on_quotient live wire flag d w z pad earlier q₀ r _ T
   rw [gp] at Hr hMonic
   exact ⟨r,ys,retired,e,inv,ev,by simpa only [k₀,List.append_nil] using (front.join gate).join tail,
-    Hr,hBlank,hMonic⟩
+    Hr,hBlank,hMonic,hy,gp,last,hs⟩
 
 /-- Append the nontrivial second quotient to the original block, or leave
 that block untouched when the quotient is one. The emitted result
@@ -171,7 +173,7 @@ theorem append_second_quotient {p : ℕ} [Fact p.Prime] (live : Lanes)
     ∃ (v : PublicSquarefreeLayerFrame.Result) (zs : List (ZMod p)),
       ChargedSegment (tick live) (.prior s) (.emit wire flag d w z pad r.out.work.target (.ready v)) out
         (t+1+PublicSquarefreeLayerTwoWire.appendBudget pad before zs) ∧
-      v.keep=PublicSquarefreeLayerFrame.parked r ∧ v.z=r.z ∧
+      v.keep=PublicSquarefreeLayerFrame.parked r ∧ v.z=r.z ∧ v.tags.rest=[] ∧ v.count=⟨[],[]⟩ ∧
       v.block=⟨[],before++(PublicSquarefreeLayerTwoWire.optionalBlock (W /ₘ Y)).flatMap factorFrame⟩ := by
   obtain ⟨zs,can,word,hz⟩ := Hr.z
   let h := PublicSquarefreeLayerFrame.parked r
@@ -188,7 +190,7 @@ theorem append_second_quotient {p : ℕ} [Fact p.Prime] (live : Lanes)
   have tail : ChargedSegment (tick (C := C) live) (.emit wire flag d w z pad r.out.work.target a)
       (.emit wire flag d w z pad r.out.work.target (.ready v)) [] (PublicSquarefreeLayerTwoWire.appendBudget pad before zs) :=
     ⟨n,hn,by rw [on_emit,N]⟩
-  exact ⟨v,zs,by simpa only [List.append_nil] using (H.join gate).join tail,rfl,word.symm,
+  exact ⟨v,zs,by simpa only [List.append_nil] using (H.join gate).join tail,rfl,word.symm,rfl,rfl,
     by simp only [v,hz]⟩
 
 /-- If the actual second GCD is one, emit the restored nonconstant
@@ -286,13 +288,15 @@ theorem serial_nonunit_second_layer {p : ℕ} [Fact p.Prime] (live : Lanes)
         (t+(E.budget+1+PublicEuclidMonic.divisorCost p (ys.length+1) e+1)+1+
           ownedCost p ws.length cs.length (paddedCoefficients ys).length retired.length inv.length+
           1+PublicSquarefreeLayerTwoWire.appendBudget pad before zs) ∧
-      Outcome O Y W C₀ r ∧ v.keep.nextC=r.nextC ∧ v.z=r.z ∧
+      Outcome O Y W C₀ r ∧ v.keep=PublicSquarefreeLayerFrame.parked r ∧ v.z=r.z ∧
+      v.tags.rest=[] ∧ v.count=⟨[],[]⟩ ∧ r.out.work=PublicRemainderSecond.blank ∧ ys≠[] ∧ ofDense (ys++[1])=Y ∧
+      (∃ last : Terminal p, r.out=PublicQuotientComplete.saved O ys last) ∧
       v.block=⟨[],before++(PublicSquarefreeLayerTwoWire.optionalBlock (W /ₘ Y)).flatMap factorFrame⟩ := by
   dsimp only
-  obtain ⟨r,ys,retired,e,inv,ev,Q,Hr,clean,monic⟩ :=
+  obtain ⟨r,ys,retired,e,inv,ev,Q,Hr,clean,monic,hy,Yeq,last⟩ :=
     serial_second_quotients live s wire flag d w z pad ⟨[],before⟩ O ws cs E auth same nonunit out t H
-  obtain ⟨v,zs,T,K,V,B⟩ :=
+  obtain ⟨v,zs,T,K,V,tag,count,B⟩ :=
     append_second_quotient live s wire flag d w z pad before O _ _ _ r Hr clean monic hw _ _ Q
-  exact ⟨r,v,ys,zs,retired,e,inv,ev,T,Hr,(congrArg PublicSquarefreeLayerFrame.Keep.nextC K),V,B⟩
+  exact ⟨r,v,ys,zs,retired,e,inv,ev,T,Hr,K,V,tag,count,clean,hy,Yeq,last,B⟩
 
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialSecondLayer

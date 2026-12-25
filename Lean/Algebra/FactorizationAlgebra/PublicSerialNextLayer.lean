@@ -105,6 +105,68 @@ theorem on_gcd (live : Lanes) (wire : WordHead) (flag : Bool)
   | zero => rfl
   | succ t ih => simp only [execute.eq_2,tick,ih]
 
+/-- Enter the next Euclid chain after the tag head is already at its
+right boundary. Both released heads are erased on the real board. -/
+theorem from_wipe_tag {p : ℕ} [Fact p.Prime] (live : Lanes)
+    (wire : WordHead) (flag : Bool) (d w : UnaryIndexTape.State)
+    (z : WiredSchoolbookState k (Fin 6)) (keepPad : Bool)
+    (v : PublicSquarefreeLayerFrame.Result) (O : Ports) (l : Layout) (i : ℕ)
+    (ys cs : List (ZMod p)) (yp : ys ≠ []) (cp : cs ≠ [])
+    (row : v.keep.row=bankRow (p := p) O l i) (one : v.keep.b=oneWord p)
+    (Y : v.keep.y=bank (ys++[1])) (Cs : v.keep.nextC=bank (cs++[1]))
+    (pre : PublicSquarefreeLayerTwo.preflight v=true) (ps : List PackedCell)
+    (auth : PublicEuclidMonic.Spent p O.fixed) :
+    let inletState := startGcd ⟨.done,[],[]⟩ (hold v) ⟨[],[]⟩ ⟨[],[]⟩
+    ∃ a : InnerAdmission p inletState (ofDense (ys++[1])) (ofDense (cs++[1])),
+      a.ports=O ∧ a.ws=ys ∧ a.cs=cs ∧
+      ChargedSegment (tick (C := C) live)
+        (.prep wire flag d w z keepPad (.wipeTag ⟨.erase,ps,[]⟩ (hold v) v.z) ⟨[],[]⟩)
+        (.gcd wire flag d w z keepPad v.block (.run (.prior a.chain) ⟨bank (ys++[1]),bank (cs++[1])⟩))
+        a.events (ps.length+2+(wipeCost v.z.rest.length+1)+a.cost) ∧
+      a.cost=PublicSquarefreeGcd.mountedAdmissionCost p v.keep.y.rest.length v.keep.nextC.rest.length := by
+  dsimp only
+  have Q : v.z.past=[] ∧ v.keep.spare=⟨[],[]⟩ ∧ v.count=⟨[],[]⟩ := by
+    have H := pre
+    simp only [PublicSquarefreeLayerTwo.preflight,virgin,Bool.and_eq_true,List.isEmpty_iff] at H
+    refine ⟨H.1.1.1.2,?_,?_⟩
+    · cases K : v.keep.spare
+      simp only [K] at H
+      rcases H.1.1.1.1.1.1 with ⟨rfl,rfl⟩
+      rfl
+    · cases K : v.count
+      simp only [K] at H
+      have P := H.1.1.1.1.1.2
+      have R := H.1.1.1.1.2
+      subst_vars
+      rfl
+  have B : ChargedSegment (tick (C := C) live)
+      (.prep wire flag d w z keepPad (.wipeTag ⟨.erase,ps,[]⟩ (hold v) v.z) ⟨[],[]⟩)
+      (.prep wire flag d w z keepPad (.wipeOld ⟨.begin,v.z.past,v.z.rest⟩ (hold v) ⟨[],[]⟩) ⟨[],[]⟩)
+      [] (ps.length+2) :=
+    ⟨_,Nat.le_refl _,clear_tag live wire flag d w z keepPad (hold v) v.z ⟨[],[]⟩ ps⟩
+  have B' := B
+  rw [Q.1] at B'
+  have K := enter_gcd (C := C) live wire flag d w z keepPad (hold v) v.z.rest ⟨[],[]⟩
+  let launch := startGcd ⟨.done,[],[]⟩ (hold v) ⟨[],[]⟩ ⟨[],[]⟩
+  let old : Terminal p := ⟨l,i,[]⟩
+  have L : launch=PublicSquarefreeGcd.start (saved O cs old) (bank (ys++[1])) ⟨[],[]⟩ := by
+    simp only [launch,startGcd,hold,Y,Cs,row,one,Q.2.1,Q.2.2,
+      PublicSquarefreeGcd.start,saved,old,PublicRemainderSecond.blank]
+  have admit := PublicSquarefreeGcd.mounted_admission_exact O ys cs old yp cp auth
+  rw [← L] at admit
+  obtain ⟨a,aport,ay,ac,acost⟩ := admit
+  obtain ⟨n,hn,N⟩ := a.launch
+  have Wd : bank (ys++[1])=bank (a.ws++[1]) := by rw [ay]
+  have Cd : bank (cs++[1])=bank (a.cs++[1]) := by rw [ac]
+  have G : ChargedSegment (tick (C := C) live)
+      (.gcd wire flag d w z keepPad v.block launch)
+      (.gcd wire flag d w z keepPad v.block (.run (.prior a.chain) ⟨bank (ys++[1]),bank (cs++[1])⟩))
+      a.events a.cost := by
+    refine ⟨n,hn,?_⟩
+    rw [on_gcd (C := C) live wire flag d w z keepPad v.block _ n,N,Wd,Cd]
+  exact ⟨a,aport,ay,ac,by simpa only [List.nil_append] using (B'.join K).join G,
+    by simpa only [Y,Cs,bank] using acost⟩
+
 /-- Start the actual next GCD from the two retained heads and original
 row. No divisibility shortcut, remount, or arithmetic replay is used. -/
 theorem serial_next_gcd {p : ℕ} [Fact p.Prime] (live : Lanes)
@@ -143,49 +205,15 @@ theorem serial_next_gcd {p : ℕ} [Fact p.Prime] (live : Lanes)
   have A : ChargedSegment (tick (C := C) live) (.prep wire flag d w z keepPad (.read .low v) extra)
       (.prep wire flag d w z keepPad (.wipeTag ⟨.erase,ps,[]⟩ (hold v) v.z) extra) [] 4 :=
     ⟨4,by decide,next_tag live wire flag d w z keepPad v extra T⟩
-  have B : ChargedSegment (tick (C := C) live)
-      (.prep wire flag d w z keepPad (.wipeTag ⟨.erase,ps,[]⟩ (hold v) v.z) extra)
-      (.prep wire flag d w z keepPad (.wipeOld ⟨.begin,v.z.past,v.z.rest⟩ (hold v) ⟨[],[]⟩) extra)
-      [] (v.tags.past.length+3+2) :=
-    ⟨ps.length+2,by simp [ps],clear_tag live wire flag d w z keepPad (hold v) v.z extra ps⟩
-  have Q : v.z.past=[] ∧ v.keep.spare=⟨[],[]⟩ ∧ v.count=⟨[],[]⟩ := by
-    have H := pre
-    simp only [PublicSquarefreeLayerTwo.preflight,virgin,Bool.and_eq_true,List.isEmpty_iff] at H
-    refine ⟨H.1.1.1.2,?_,?_⟩
-    · cases K : v.keep.spare
-      simp only [K] at H
-      rcases H.1.1.1.1.1.1 with ⟨rfl,rfl⟩
-      rfl
-    · cases K : v.count
-      simp only [K] at H
-      have P := H.1.1.1.1.1.2
-      have R := H.1.1.1.1.2
-      subst_vars
-      rfl
-  have B' := B
-  rw [Q.1] at B'
-  have K := enter_gcd (C := C) live wire flag d w z keepPad (hold v) v.z.rest extra
-  let launch := startGcd ⟨.done,[],[]⟩ (hold v) ⟨[],[]⟩ extra
-  let old : Terminal p := ⟨l,i,[]⟩
-  have L : launch=PublicSquarefreeGcd.start (saved O cs old) (bank (ys++[1])) ⟨[],[]⟩ := by
-    simp only [launch,startGcd,hold,Y,Cs,row,one,Q.2.1,Q.2.2,extra,
-      PublicSquarefreeGcd.start,saved,old,PublicRemainderSecond.blank]
-  have admit := PublicSquarefreeGcd.mounted_admission_exact O ys cs old yp cp auth
-  rw [← L] at admit
-  obtain ⟨a,aport,ay,ac,acost⟩ := admit
-  obtain ⟨n,hn,N⟩ := a.launch
-  have Wd : bank (ys++[1])=bank (a.ws++[1]) := by rw [ay]
-  have Cd : bank (cs++[1])=bank (a.cs++[1]) := by rw [ac]
-  have G : ChargedSegment (tick (C := C) live)
-      (.gcd wire flag d w z keepPad v.block launch)
-      (.gcd wire flag d w z keepPad v.block (.run (.prior a.chain) ⟨bank (ys++[1]),bank (cs++[1])⟩))
-      a.events a.cost := by
-    refine ⟨n,hn,?_⟩
-    rw [on_gcd (C := C) live wire flag d w z keepPad v.block _ n,N,Wd,Cd]
-  have all := (((front.join gate).join A).join B').join K
-  refine ⟨a,aport,ay,ac,?_,?_⟩
-  · simpa only [PublicSquarefreeLayerTwo.prepBudget,hold,extra,List.append_nil,Nat.add_assoc] using all.join G
-  · simpa only [Y,Cs,bank] using acost
+  obtain ⟨a,ap,ay,ac,G,hcost⟩ :=
+    from_wipe_tag live wire flag d w z keepPad v O l i ys cs yp cp row one Y Cs pre ps auth
+  have cost : t+PublicSquarefreeLayerTwo.prepBudget v+a.cost =
+      t+1+4+(ps.length+2+(wipeCost v.z.rest.length+1)+a.cost) := by
+    simp only [PublicSquarefreeLayerTwo.prepBudget,hold,ps,List.length_cons]
+    omega
+  refine ⟨a,ap,ay,ac,?_,hcost⟩
+  rw [cost]
+  simpa only [extra,List.append_nil] using ((front.join gate).join A).join G
 
 /-- For a nonunit inner gcd whose actual updated c is also nonunit,
 carry its emitted block and continue on the authentic y,c′ lanes.

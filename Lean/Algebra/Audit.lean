@@ -1,3 +1,4 @@
+import FactorizationAlgebra.PublicSerialThirdAdmission
 import FactorizationAlgebra.PublicSerialResidualRows
 import FactorizationAlgebra.PublicSerialSecondLayer
 import FactorizationAlgebra.PublicSerialUnitTail
@@ -10743,3 +10744,7 @@ end
 
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicHigherDerivativeRows.mounted_from_enterScan
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialResidualRows.regular_from_restarted
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialNextLayer.from_wipe_tag
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialThirdAdmission.admit_from_second
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialThirdAdmission.serial_second_then_next
