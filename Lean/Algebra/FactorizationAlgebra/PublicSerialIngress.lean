@@ -851,7 +851,7 @@ theorem serial_squarefree_initializer {p : ℕ} [Fact p.Prime] (live : Lanes)
       ChargedSegment (serialSquarefreeTick live) (.prior s ⟨[],[]⟩)
         (.quotient wire flag d w z (.emit (.ready (saved O gs q) (bank cs)))) (out++ev)
         (t+1+PublicQuotientFresh.divisorToEmitBudget p (fs.length+1) (gs.length+1) e) ∧
-      (saved O gs q).row.output = bank (fs++[1]) ∧ CanonicalDense cs ∧
+      (saved O gs q).row.output = bank (fs++[1]) ∧ CanonicalDense cs ∧ gs≠[] ∧
       ofDense (gs++[1]) = init.c ∧ ofDense cs = init.w) ∨
     (∃ (l : Layout) (i : ℕ) (b : WordHead),
       let retired := match stop with | .unit _ g _ _ _ => g.rest.length | _ => 0
@@ -874,7 +874,7 @@ theorem serial_squarefree_initializer {p : ℕ} [Fact p.Prime] (live : Lanes)
       PublicQuotientFresh.from_euclid_divisor_bounded O l i fs oldGs b hgs hb e auth power hout dvd
     have S := splice_quotient live wire flag d w z _ out ev t
       (PublicQuotientFresh.divisorToEmitBudget p (fs.length+1) (oldGs.length+1) e) _ H ⟨j,hj,J⟩
-    refine Or.inl ⟨_,cs,q,ev,?_,hout,K,B.1.symm,value.trans B.2.1.symm⟩
+    refine Or.inl ⟨_,cs,q,ev,?_,hout,K,by simpa using hgs,B.1.symm,value.trans B.2.1.symm⟩
     simpa only [List.length_map] using S
   | unit l i oldG b a ha =>
     have A : (1 : (ZMod p)[X]) = normalize (EuclideanDomain.gcd
@@ -1718,7 +1718,7 @@ theorem serial_raw_positive_initializer {p : ℕ} [Fact p.Prime] (live : Lanes)
         ChargedSegment (serialSquarefreeTick live) start
           (.quotient whead flag d w z (.emit (.ready (saved O gs q) (bank cs)))) (events++ev)
           (t+1+PublicQuotientFresh.divisorToEmitBudget p (fs.length+1) (gs.length+1) e) ∧
-        (saved O gs q).row.output=bank (fs++[1]) ∧ CanonicalDense cs ∧
+        (saved O gs q).row.output=bank (fs++[1]) ∧ CanonicalDense cs ∧ gs≠[] ∧
         ofDense (gs++[1])=init.c ∧ ofDense cs=init.w) ∨
       (∃ (l : Layout) (i : ℕ) (b : WordHead),
         let retired := match stop with | .unit _ g _ _ _ => g.rest.length | _ => 0
@@ -1771,6 +1771,106 @@ theorem serial_raw_positive_initializer {p : ℕ} [Fact p.Prime] (live : Lanes)
   have result := serial_squarefree_initializer live source whead flag d w z stop O fs P e
     hout spent power phys target events gcdCap K
   exact ⟨e,r₀,events,xs,ys,z,gs,c,trailing,stop,P,origin,tag,K,phys,target,result⟩
+
+/-- Continue the original positive-derivative raw wire through the actual
+first block. A unit initializer finishes the existing tag-one writer; the
+nonunit initializer admits the first inner GCD on its actual retained lanes. -/
+theorem serial_raw_positive_first_admission {p : ℕ} [Fact p.Prime] (live : Lanes)
+    (hC : 1 ≤ C) (pre : List (ZMod p)) (lead : ZMod p)
+    (h : 2 ≤ pre.length) (hl : lead ≠ 0)
+    (positive : 0 < (ofDense (normalizedCoeffs pre lead)).derivative.natDegree)
+    (a b : BaseBitPair) (work : Work k)
+    (X : WordBitView a ⟨[],[]⟩) (Y : WordBitView b ⟨[],[]⟩)
+    (B : ∀ j, WordBitView (work.pair j) ⟨[],[]⟩)
+    (hWork : live.work=⟨[],[]⟩) (hCap : live.cap=⟨[],[]⟩)
+    (hBank : live.bank=PublicRemainderSecond.blank) :
+    let raw := PublicQuotientRaw.raw pre lead
+    let ps := canonicalBits (rawWidth p+1) p
+    let fs := PublicQuotientRaw.normPrefix pre lead
+    let F := ofDense (fs++[1])
+    let init := squarefreeInitialize p F (PublicSquarefreeDivision.monic_dense fs)
+    let whead : WordHead := ⟨[],wire ps raw⟩
+    let flag := small C p pre.length
+    let N := pre.length+1
+    let start : FirstBlockState C k := .prior
+      (.prior (.prior (serialShapeStart (wire ps raw) a b work)) ⟨[],[]⟩) ⟨[],[]⟩
+    ∃ (e : List Bool) (r₀ : Row) (events xs ys : List Bool)
+      (z : WiredSchoolbookState k (Fin 6)) (gs₀ : List (ZMod p)) (c : ZMod p) (trailing : ℕ)
+      (stop : PublicEuclidChain.Stop),
+      let O := PublicQuotientRaw.rawPorts pre lead e r₀.master
+      let d := UnaryIndexTape.ready [] xs
+      let w := UnaryIndexTape.ready [] ys
+      let t := rawPositiveCrossCost C pre lead e r₀ xs ys gs₀ c trailing+1+
+        (decisionBound p N+2+(rotationBound p N+PublicEuclidChain.spanBudget p N))
+      Origin pre lead e r₀ ∧ PublicHigherCutoffScale.TagPairBlank z ∧
+      ((∃ (ws gs : List (ZMod p)) (q : Terminal p) (ev : List Bool)
+          (j : PublicSquarefreeGcd.InnerAdmission p
+            (PublicSquarefreeGcd.start (saved O gs q) (bank (ws++[1])) ⟨[],[]⟩)
+            (ofDense (ws++[1])) (ofDense (gs++[1]))),
+        j.ports=O ∧ j.ws=ws ∧ j.cs=gs ∧ j.ws≠[] ∧ j.cs≠[] ∧
+        ofDense (ws++[1])=init.w ∧ ofDense (gs++[1])=init.c ∧
+        j.receipt.budget ≤ PublicEuclidChain.spanBudget p (max (ws.length+1) (gs.length+1)) ∧
+        j.cost=PublicSquarefreeGcd.mountedAdmissionCost p (paddedCoefficients (ws++[1])).length
+          (paddedCoefficients (gs++[1])).length ∧
+        ChargedSegment (serialFirstBlockTick live) start
+          (.inner whead flag d w z (.run (.prior j.chain) ⟨bank (j.ws++[1]),bank (j.cs++[1])⟩))
+          ((events++ev)++j.events)
+          (t+1+PublicQuotientFresh.divisorToEmitBudget p (fs.length+1) (gs.length+1) e+1+j.cost)) ∨
+      (∃ (v : PublicSquarefreeLayerFrame.Result) (l : Layout) (i : ℕ),
+        let retired := match stop with | .unit _ g _ _ _ => g.rest.length | _ => 0
+        let pay := PublicQuotientUnit.ownedUnitCost p (paddedCoefficients (fs++[1])).length retired
+        init.c=1 ∧ init.w=F ∧
+        ChargedSegment (serialFirstBlockTick live) start
+          (.unitBlock whead flag d w z (decide (p=2)) (.ready v)) events
+          (t+1+pay+1+1+(tagCost true+1+frameBudgetMode (decide (p=2)) (words (fs++[1])))) ∧
+        v.keep.row=bankRow (p := p) O l i ∧ v.keep.nextC=⟨[],[]⟩ ∧
+        v.block=⟨[],factorFrame (F,1)⟩ ∧ readFactors 1 v.block.rest=some ([(F,1)],[]))) := by
+  intro raw ps fs F init whead flag N start
+  obtain ⟨e,r₀,events,xs,ys,z,gs₀,c,trailing,stop,_,origin,tag,_,_,_,result⟩ :=
+    serial_raw_positive_initializer (C := C) live hC pre lead h hl positive a b work X Y B hWork hCap hBank
+  let O := PublicQuotientRaw.rawPorts pre lead e r₀.master
+  let d := UnaryIndexTape.ready [] xs
+  let w := UnaryIndexTape.ready [] ys
+  let s : SquarefreeState C k := .prior (.prior (serialShapeStart (wire ps raw) a b work)) ⟨[],[]⟩
+  let t := rawPositiveCrossCost C pre lead e r₀ xs ys gs₀ c trailing+1+
+    (decisionBound p N+2+(rotationBound p N+PublicEuclidChain.spanBudget p N))
+  refine ⟨e,r₀,events,xs,ys,z,gs₀,c,trailing,stop,origin,tag,?_⟩
+  rcases result with ⟨gs,cs,q,ev,H,_,can,gp,G,W⟩ | ⟨l,i,b,H,G,W⟩
+  · have auth : PublicEuclidMonic.Spent p O.fixed := by
+      obtain ⟨_,_,_,_,power,len,_⟩ := origin
+      exact ⟨e,rfl,len,power⟩
+    obtain ⟨ws,rows⟩ := PublicSquarefreeGcd.leading_one_words cs (W.symm ▸ init.w_monic)
+      (ofDense_degree cs can)
+    rw [rows] at H W
+    have dpos : 0<F.derivative.natDegree := by
+      simpa only [PublicQuotientRaw.normalized_rows pre lead hl] using positive
+    have d0 : F.derivative≠0 := by intro E; simp [E] at dpos
+    have Fpos : F.natDegree≠0 := by
+      intro E
+      exact d0 (by rw [Polynomial.eq_C_of_natDegree_eq_zero E,Polynomial.derivative_C])
+    have wp : ws≠[] := by
+      intro E
+      have Wone : init.w=1 := by
+        rw [E,List.nil_append] at W
+        rw [← W]
+        ext n
+        cases n <;> simp [ofDense,coeff_one]
+      have cF : init.c=F := by simpa only [Wone,one_mul] using init.reconstruct
+      have dvd : init.c ∣ F.derivative := normalize_dvd_iff.mpr (EuclideanDomain.gcd_dvd_right _ _)
+      rw [cF] at dvd
+      exact (not_lt.mpr (Polynomial.natDegree_le_of_dvd dvd d0)) (Polynomial.natDegree_derivative_lt Fpos)
+    obtain ⟨j,jO,jW,jC,span,cost,J⟩ := serial_nonunit_inner_admit live s whead flag d w z
+      O q ws gs wp gp auth (events++ev) _ H
+    exact Or.inl ⟨ws,gs,q,ev,j,jO,jW,jC,by rwa [jW],by rwa [jC],W,G,span,cost,
+      by simpa only [jW,jC] using J⟩
+  · have fspos : fs≠[] := by
+      intro E
+      have L : fs.length=pre.length := by simp [fs,PublicQuotientRaw.normPrefix]
+      rw [E,List.length_nil] at L
+      omega
+    obtain ⟨J,_,parsed⟩ := serial_unit_first_block_exact live s whead flag d w z O l i fs fspos b
+      ⟨[],[]⟩ events _ H
+    exact Or.inr ⟨_,l,i,G,W,J,rfl,rfl,rfl,parsed⟩
 
 end Higher
 
