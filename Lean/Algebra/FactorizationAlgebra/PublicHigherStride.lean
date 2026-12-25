@@ -653,6 +653,30 @@ private theorem stride_canonical (cs : List (ZMod p)) (h : 1<cs.length)
 def stridePacket (pre : List (ZMod p)) (b : ZMod p) : List PackedCell :=
   paddedCoefficients (denseCoefficientStride p (normalizedCoeffs pre b))
 
+/-- The selected word, without any execution premise, is the canonical
+encoding of the smaller polynomial whose p-th power is the normalized input. -/
+theorem stridePacket_semantics (pre : List (ZMod p)) (b : ZMod p) (h : 2 ≤ pre.length)
+    (hb : b ≠ 0) (hz : (ofDense (normalizedCoeffs pre b)).derivative = 0) :
+    let cs := normalizedCoeffs pre b
+    let ys := denseCoefficientStride p cs
+    packets (PublicNonmonicPowerIngress.mountedWidth p) (chosen p 0 (cs.map ZMod.val)) =
+      stridePacket pre b ∧
+    readPadded (stridePacket pre b) = some (ys.length - 1, ofDense ys) ∧
+    (ofDense cs = ofDense ys ^ p ∧ (ofDense ys).natDegree < (ofDense cs).natDegree) := by
+  let cs := normalizedCoeffs pre b
+  let ys := denseCoefficientStride p cs
+  have P := (Fact.out : p.Prime)
+  have C : 1 < cs.length := by dsimp [cs, normalizedCoeffs]; simp only [List.length_map,
+    List.length_append, List.length_cons, List.length_nil]; omega
+  have last : cs[cs.length-1]?.getD 0 = 1 := lastOne pre b hb
+  have can : CanonicalDense cs := Or.inr ⟨C, by rw [last]; exact one_ne_zero⟩
+  have deg : 0 < (ofDense cs).natDegree := by rw [ofDense_degree cs can]; omega
+  refine ⟨?_, readPadded_padded ys (stride_canonical cs C last hz),
+    stride_descent cs ((PublicHigherDerivativeGuard.derivative_zero cs).2 hz) deg⟩
+  change packets _ (chosen p 0 (cs.map ZMod.val)) = _
+  rw [chosen_map, chosen_stride p P.one_lt, mountedPackets]
+  rfl
+
 def rawBudget (pre : List (ZMod p)) (b : ZMod p) (e : List Bool) : Nat :=
   PublicHigherDerivativeGuard.budget pre b e +
     extraBudget (PublicNonmonicPowerIngress.mountedWidth p) (packetResult pre b).length (pre.length+1) (stridePacket pre b).length
@@ -688,19 +712,12 @@ theorem raw_stride_true (pre : List (ZMod p)) (b : ZMod p) (h : 2≤pre.length) 
     obtain ⟨a,_,rfl⟩ := List.mem_map.mp ha
     exact ZMod.val_lt a
   have run := ready_true _ r events _ n p xs P.pos (PublicNonmonicPowerIngress.mountedWidth_fits p) vals start input modulus blank
-  have Sel : packets n (chosen p 0 xs) = stridePacket pre b := by
-    change packets n (chosen p 0 (cs.map ZMod.val)) = _
-    rw [chosen_map,chosen_stride p P.one_lt,mountedPackets]
-    rfl
-  rw [Sel,out] at run
+  have Normal : (ofDense cs).derivative = 0 := by
+    rw [show ofDense cs = _ from normalized_poly pre b]
+    exact hz
+  obtain ⟨Sel,parse,D⟩ := stridePacket_semantics pre b h hb Normal
+  rw [show packets n (chosen p 0 xs) = stridePacket pre b from Sel,out] at run
   have len : xs.length=pre.length+1 := by simp [xs,cs,normalizedCoeffs]
-  have C : 1<cs.length := by simpa only [xs,List.length_map] using (show 1<xs.length by omega)
-  have last : cs[cs.length-1]?.getD 0=1 := lastOne pre b hb
-  have Normal : (ofDense cs).derivative=0 := by rw [show ofDense cs = _ from normalized_poly pre b]; exact hz
-  have can : CanonicalDense cs := Or.inr ⟨C,by rw [last]; exact one_ne_zero⟩
-  have deg : 0 < (ofDense cs).natDegree := by rw [ofDense_degree cs can]; omega
-  have D := stride_descent cs ((PublicHigherDerivativeGuard.derivative_zero cs).2 Normal) deg
-  have parse := readPadded_padded ys (stride_canonical cs C last Normal)
   refine ⟨e,r,events,he,hlen,ip,out,modulus,blank,parse,D,?_⟩
   simpa only [fromRaw,rawBudget,n,len] using run
 

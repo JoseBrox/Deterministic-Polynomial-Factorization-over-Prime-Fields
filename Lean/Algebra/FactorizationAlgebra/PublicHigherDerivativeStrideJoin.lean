@@ -155,5 +155,29 @@ theorem raw_stride_route (C : ℕ) (hC : 1 ≤ C) (pre : List (ZMod p)) (lead : 
     from_derivative _ _ r (ready [] xs) (ready [] ys) z (small C p pre.length) (!derivativeSeen p 0 ys') out _ p ys'
       (Fact.out : p.Prime).pos (PublicNonmonicPowerIngress.mountedWidth_fits p) ha hP hMod hBlank R⟩
 
+/-- Read the literal terminal packet of the joined controller in its pure-power
+case. The degree descent is about that very packet, not a second run. -/
+theorem reached_pure_reread (pre : List (ZMod p)) (lead : ZMod p)
+    (h : 2 ≤ pre.length) (hl : lead ≠ 0) (r : Row) (flag zero : Bool)
+    (hZero : zero = true ↔ (ofDense (normalizedCoeffs pre lead)).derivative = 0)
+    (hLarge : flag = false → zero = false)
+    (hz : (ofDense (normalizedCoeffs pre lead)).derivative = 0) :
+    let cs := normalizedCoeffs pre lead
+    let ys := PrimeFieldFactorization.denseCoefficientStride p cs
+    disposition flag zero r
+      (strideWord (PublicNonmonicPowerIngress.mountedWidth p) p (cs.map ZMod.val)) =
+        .done r ⟨[],PublicHigherStride.stridePacket pre lead⟩ ∧
+    PrimeFieldFactorization.PublicFactorInputCodec.readPadded (PublicHigherStride.stridePacket pre lead) =
+      some (ys.length - 1, ofDense ys) ∧
+    (ofDense cs = ofDense ys ^ p ∧ (ofDense ys).natDegree < (ofDense cs).natDegree) := by
+  have Z := hZero.mpr hz
+  have F : flag = true := by
+    cases flag
+    · simp [Z] at hLarge
+    · rfl
+  obtain ⟨E,R,D⟩ := PublicHigherStride.stridePacket_semantics pre lead h hl hz
+  refine ⟨?_,R,D⟩
+  simp only [disposition,F,Z,Bool.true_and,ite_true,strideWord,E]
+
 end Raw
 end PrimeFieldTapeLedger.ReducedAddTape.PublicHigherDerivativeStrideJoin

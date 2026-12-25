@@ -10638,3 +10638,6 @@ end
 
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.firstIngressAt
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.firstIngress_scheduled
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicHigherStride.stridePacket_semantics
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicHigherDerivativeStrideJoin.reached_pure_reread
