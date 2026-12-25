@@ -10484,3 +10484,6 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.AffineFieldExtension.mapped_marked_mem
 #print axioms PrimeFieldFactorization.RiemannRoch.DenseOrbitSlot.step_marked_mem
 #print axioms PrimeFieldFactorization.RiemannRoch.DenseOrbitSlot.prefix_marked_mem
+
+#print axioms PrimeFieldFactorization.RiemannRoch.GrowthRootAdmission.builtNumerator_predicate
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseOrbitSlot.built_numerator_marked_mem

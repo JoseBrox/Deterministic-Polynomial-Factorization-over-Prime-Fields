@@ -93,16 +93,21 @@ open DenseOrbitAllGrades (build rawEntries capture capture_exact positiveRef att
 open DenseComplementaryPacket (grade commonDen)
 open DenseGradeStream (grade_injective)
 
-/-- Read row-zero vanishing from the packets of the actual successful
-build. The reference prefix below identifies captured data in the proof
-only; it is not another call in the receiver. -/
-theorem builtNumerator_rowZero {n u s : ℕ} (hn : 1 < n+1) (f : Fin s → K)
+/-- Each literal mounted numerator comes from its own successful
+prefix, except for the last grade, which uses the original seed. -/
+theorem builtNumerator_predicate {n u s : ℕ} (hn : 1 < n+1) (f : Fin s → K)
     (ζ : K) (d : ℕ) (mark : K) (inf : ℤ)
     (seed : DensePivotRun.State K (n+1) u)
     (o : DenseOrbitAllGrades.Output K (n+1) u (DenseOrbitRestart.orbitWidth u s d n))
     (hBuild : build hn f ζ d mark inf seed = some o)
-    (t : K) (ht : (denseCertificatePolynomial f).IsRoot t) (i b : Fin (n+1)) :
-    denseMarkedHasse ((o.rows i b).1.num 0) t 0 = 0 := by
+    (b : Fin (n+1)) (pred : ∀ {w : ℕ}, DensePivotCancel.Rows K (n+1) w → Prop)
+    (hSeed : b = Fin.last n → ∀ i : Fin (n+1), pred (DenseComplementaryPacket.numerator hn f ζ b
+      (DensePivotRun.unpack seed.bank[i])))
+    (hPrefix : ∀ (st : DensePivotRun.State K (n+1) (DenseOrbitPrefix.width u s (n*d) (grade b))) credit,
+      DenseOrbitSlot.runPrefix f ζ (DenseRefreshPivot.rows seed) (fun i => i.val*d) (n*d) (grade b) =
+        .done st credit → ∀ i : Fin (n+1), pred (DenseComplementaryPacket.numerator hn f ζ b
+          (DensePivotRun.unpack st.bank[i])))
+    (i : Fin (n+1)) : pred (o.rows i b).1.num := by
   let a := DenseRefreshPivot.rows seed
   cases hcap : capture hn f ζ d (-inf) a (n*d) n (Nat.le_refl n) with
   | halted h =>
@@ -128,10 +133,11 @@ theorem builtNumerator_rowZero {n u s : ℕ} (hn : 1 < n+1) (f : Fin s → K)
       have hR := Option.some.inj hRows
       subst rows
       have hPre : ∃ (w : ℕ) (st : DensePivotRun.State K (n+1) w),
-          filled[b.val] = some (rawEntries hn f ζ d (-inf) b st) := by
+          filled[b.val] = some (rawEntries hn f ζ d (-inf) b st) ∧
+          (∀ i : Fin (n+1), pred (DenseComplementaryPacket.numerator hn f ζ b (DensePivotRun.unpack st.bank[i]))) := by
         by_cases hb : b=b₀
         · subst b
-          exact ⟨_,seed,Vector.getElem_set_self _⟩
+          exact ⟨_,seed,Vector.getElem_set_self _,hSeed rfl⟩
         · have hbVal : b₀.val ≠ b.val := fun h => hb (Fin.ext h.symm)
           have hlast : grade b₀ = 0 := by simp [b₀,grade]
           have hpos : 0 < grade b := by
@@ -142,16 +148,36 @@ theorem builtNumerator_rowZero {n u s : ℕ} (hn : 1 < n+1) (f : Fin s → K)
             dsimp only [filled]
             rw [Vector.getElem_set_ne _ _ hbVal,H.2.2,ite_eq_left ⟨hpos,hle⟩]
           unfold positiveRef at hFilled
-          split at hFilled
-          · rename_i st _ _
-            exact ⟨_,st,hFilled⟩
-          · have hLive := hAll b
+          cases hp : DenseOrbitSlot.runPrefix f ζ a (fun i => i.val*d) (n*d) (grade b) with
+          | done st c =>
+            rw [hp] at hFilled
+            exact ⟨_,st,hFilled,hPrefix st c hp⟩
+          | halted e =>
+            rw [hp] at hFilled
+            have hLive := hAll b
             simp [hFilled] at hLive
-      obtain ⟨w,st,hPre⟩ := hPre
-      change denseMarkedHasse ((attachEntry den ((filled[b.val]).get (hAll b))[i.val]).1.num 0) t 0 = 0
+      obtain ⟨w,st,hPre,hPred⟩ := hPre
+      change pred (attachEntry den ((filled[b.val]).get (hAll b))[i.val]).1.num
       rw [Option.get_of_eq_some _ hPre,DenseOrbitAllGrades.attachEntry_exact]
-      exact rawNumerator_rowZero hn f ζ b (DensePivotRun.unpack st.bank[i]) t ht
+      exact hPred i
     · contradiction
+
+/-- Read row-zero vanishing from the packets of the actual successful
+build. The reference prefix below identifies captured data in the proof
+only; it is not another call in the receiver. -/
+theorem builtNumerator_rowZero {n u s : ℕ} (hn : 1 < n+1) (f : Fin s → K)
+    (ζ : K) (d : ℕ) (mark : K) (inf : ℤ)
+    (seed : DensePivotRun.State K (n+1) u)
+    (o : DenseOrbitAllGrades.Output K (n+1) u (DenseOrbitRestart.orbitWidth u s d n))
+    (hBuild : build hn f ζ d mark inf seed = some o)
+    (t : K) (ht : (denseCertificatePolynomial f).IsRoot t) (i b : Fin (n+1)) :
+    denseMarkedHasse ((o.rows i b).1.num 0) t 0 = 0 := by
+  apply builtNumerator_predicate hn f ζ d mark inf seed o hBuild b
+    (fun col => denseMarkedHasse (col 0) t 0 = 0)
+  · intro _ j
+    exact rawNumerator_rowZero hn f ζ b _ t ht
+  · intro st credit h j
+    exact rawNumerator_rowZero hn f ζ b _ t ht
 
 end Local
 

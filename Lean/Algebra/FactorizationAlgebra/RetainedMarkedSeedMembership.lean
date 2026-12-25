@@ -1,3 +1,4 @@
+import FactorizationAlgebra.RetainedOrderOneResidue
 import FactorizationAlgebra.RetainedMountedOwnerSeal
 import FactorizationAlgebra.RetainedAffineFieldExtension
 
@@ -245,6 +246,91 @@ theorem prefix_marked_mem (f : Fin s → K) (hf : denseCertificatePolynomial f =
         intro j
         have h := step_marked_mem D hs hq f hf t ht r ((k+1)*r) a prev next c hRun ha ih j
         simpa only [Nat.succ_eq_add_one,Nat.add_mul,one_mul] using h
+
+omit [DecidableEq K] [FiniteDimensional (RatFunc K) (CoverFunctionField F (n + 1))] in
+private theorem deckRows_pow_marked_mem (t : K) (ht : F.IsRoot t) (k b : ℕ)
+    (col : DensePivotCancel.Rows K Q v)
+    (h : DenseRefreshMod.read D hs hq col ∈ (markedAffineCenter (q := Q) hs t ht).asIdeal ^ k) :
+    DenseRefreshMod.read D hs hq (DenseOrbitStage.deckRows (D.zeta^b) col) ∈
+      (markedAffineCenter (q := Q) hs t ht).asIdeal ^ k := by
+  induction b with
+  | zero =>
+    have E : DenseOrbitStage.deckRows (D.zeta^0) col = col := by
+      funext i j
+      simp [DenseOrbitStage.deckRows]
+    rw [E]
+    exact h
+  | succ b ih =>
+    have E : DenseOrbitStage.deckRows (D.zeta^(b+1)) col =
+        DenseOrbitStage.deckRows D.zeta (DenseOrbitStage.deckRows (D.zeta^b) col) := by
+      funext i j
+      simp [DenseOrbitStage.deckRows,pow_succ',mul_pow,mul_assoc]
+    rw [E]
+    change (β).equivFun.symm (DensePivotCancel.reveal (DenseOrbitStage.deckRows D.zeta
+      (DenseOrbitStage.deckRows (D.zeta^b) col))) ∈ _
+    rw [DenseOrbitStage.deck_value D hs hq]
+    exact deck_marked_mem D hs t ht k _ ih
+
+omit [DecidableEq K] in
+private theorem numerator_marked_mem (hn : 1 < Q) (f : Fin s → K)
+    (hf : denseCertificatePolynomial f = F) (t : K) (ht : F.IsRoot t) (k : ℕ)
+    (b : J) (col : DensePivotCancel.Rows K Q v)
+    (h : DenseRefreshMod.read D hs hq col ∈ (markedAffineCenter (q := Q) hs t ht).asIdeal ^ k) :
+    DenseRefreshMod.read D hs hq (DenseComplementaryPacket.numerator hn f D.zeta b col) ∈
+      (markedAffineCenter (q := Q) hs t ht).asIdeal ^ (k+1) := by
+  let P := (markedAffineCenter (q := Q) hs t ht).asIdeal
+  let Y := (β) (⟨1,hn⟩ : J)
+  let a := DenseOrbitStage.deckRows (D.zeta^b.val) col
+  have E : DenseRefreshMod.read D hs hq (DenseComplementaryPacket.numerator hn f D.zeta b col) =
+      Y * DenseRefreshMod.read D hs hq a := by
+    change (β).equivFun.symm (DensePivotCancel.reveal (DenseComplementaryPacket.numerator hn f D.zeta b col)) = _
+    apply (β).equivFun.injective
+    rw [LinearEquiv.apply_symm_apply]
+    funext j
+    change denseCertificatePolynomial (denseAffineFoldColumn f a ⟨1,hn⟩ j) = _
+    rw [denseAffineFoldColumn_repr D.zeta (splitInfinity_primitive D) hq hs.squarefree f hf le_rfl,
+      ← DenseOrbitStage.read_value D hs hq]
+    rfl
+  have hY : Y ∈ P := by
+    have H := DenseRefreshMarked.mark_power_pair D hs hq hn t ht 1 (by omega)
+    rw [pow_one,pow_one] at H
+    change Y ∈ (markedAffineCenter (q := Q) hs t ht).asIdeal
+    rw [H]
+    exact Ideal.subset_span (by simp [Y])
+  have ha := deckRows_pow_marked_mem D hs hq t ht k b.val col h
+  rw [E]
+  change Y * DenseRefreshMod.read D hs hq a ∈ P^(k+1)
+  rw [pow_succ']
+  exact Ideal.mul_mem_mul hY ha
+
+/-- Each captured numerator has the marked level of its literal
+successful prefix, plus one from the last Y-fold. No replacement
+column, proposed ideal basis, or next-divisor geometry is needed. -/
+theorem built_numerator_marked_mem (hn : 1 < Q) (f : Fin s → K)
+    (hf : denseCertificatePolynomial f = F) (t : K) (ht : F.IsRoot t) (inf : ℤ)
+    (seed : DensePivotRun.State K Q u)
+    (o : DenseOrbitAllGrades.Output K Q u (DenseOrbitRestart.orbitWidth u s d n))
+    (hBuild : DenseOrbitAllGrades.build hn f D.zeta d t inf seed = some o)
+    (r : ℕ) (ha : ∀ i, DenseRefreshMod.read D hs hq (DenseRefreshPivot.rows seed i) ∈
+      (markedAffineCenter (q := Q) hs t ht).asIdeal ^ r) (i b : J) :
+    DenseRefreshMod.read D hs hq (o.rows i b).1.num ∈
+      (markedAffineCenter (q := Q) hs t ht).asIdeal ^ ((Q-b.val)*r+1) := by
+  apply GrowthRootAdmission.builtNumerator_predicate hn f D.zeta d t inf seed o hBuild b
+    (fun col => DenseRefreshMod.read D hs hq col ∈
+      (markedAffineCenter (q := Q) hs t ht).asIdeal ^ ((Q-b.val)*r+1))
+  · intro hb j
+    have E : DensePivotIdeal.bankColumn seed j = DensePivotCancel.reveal (DensePivotRun.unpack seed.bank[j]) := rfl
+    have H := numerator_marked_mem D hs hq hn f hf t ht r b (DensePivotRun.unpack seed.bank[j])
+      (by simpa only [DenseRefreshMod.read,DenseRefreshPivot.rows_read,E] using ha j)
+    simpa [hb] using H
+  · intro st credit h j
+    have H := prefix_marked_mem D hs hq f hf t ht r (DenseRefreshPivot.rows seed) ha
+      (DenseComplementaryPacket.grade b)
+    rw [h] at H
+    have E : DensePivotIdeal.bankColumn st j = DensePivotCancel.reveal (DensePivotRun.unpack st.bank[j]) := rfl
+    exact numerator_marked_mem D hs hq hn f hf t ht ((Q-b.val)*r) b (DensePivotRun.unpack st.bank[j])
+      (by simpa only [DenseComplementaryPacket.grade_succ,DenseRefreshMod.read,
+        DenseRefreshPivot.rows_read,E] using H j)
 
 end
 end DenseOrbitSlot
