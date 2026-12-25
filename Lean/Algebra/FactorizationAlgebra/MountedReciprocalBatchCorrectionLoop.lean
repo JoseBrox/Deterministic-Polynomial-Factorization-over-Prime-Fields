@@ -415,6 +415,38 @@ structure BatchCorrectionOutputRewind {k : Nat} {Lane : Type} [DecidableEq Lane]
   depth : out.depth=s.depth
   other : ∀ j, j≠b 9 → out.bank j=s.bank j
 
+private theorem batchCorrectionEgressWipe {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (b : BatchCorrectionWires Lane) (count : Lane) (s : FlatAttachedRadixState k Lane)
+    (p : FlatBaseWipeLanePhase) (n : Nat) (moved : BaseBitPair)
+    (E : execute flatBaseWipeLaneTick n ⟨p,s.bank (b 9)⟩=(⟨.ready,moved⟩,[])) :
+    ∃ out, ChargedSegment (batchCorrectionEgressTick b count) (.rewind p s) (.ready out) [] (n+1) ∧
+      out.bank (b 9)=moved ∧ out.phase=s.phase ∧ out.stack=s.stack ∧ out.depth=s.depth ∧
+      ∀ j, j≠b 9 → out.bank j=s.bank j := by
+  have E' := batchCountRewindLift (b 9) n p s
+  rw [E] at E'
+  obtain ⟨out,R,Q,Ph,S,D,K⟩ := E'
+  have A := toomChargedRoute (batchCountRewindTick (b 9)) (batchCorrectionEgressTick b count)
+    (fun p => batchCountReady p.1) (fun p => .rewind p.1 p.2) (fun p => .ready p.2)
+    (batchCountRewindIdle (b 9))
+    (by rintro ⟨p,t⟩ H; cases p <;> first | contradiction | rfl)
+    (by rintro ⟨p,t⟩ H; cases p <;> first | contradiction | rfl) R rfl
+  exact ⟨out,A,Q,Ph,S,D,K⟩
+
+/-- After a caller has selected a lane to reclaim, replay the same
+egress wipe rows, this time in erase mode. All off-lane pairs and
+continuation carriers stay literally unchanged. -/
+theorem mountedReciprocalBatchCorrectionErase {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (b : BatchCorrectionWires Lane) (count : Lane) (s : FlatAttachedRadixState k Lane)
+    (past rest : List Bool) (V : WordBitView (s.bank (b 9)) ⟨past,rest⟩) :
+    ∃ out, ChargedSegment (batchCorrectionEgressTick b count) (.rewind .gather s) (.ready out) []
+      (past.length+2*rest.length+3) ∧ WordBitView (out.bank (b 9)) ⟨[],[]⟩ ∧
+      out.phase=s.phase ∧ out.stack=s.stack ∧ out.depth=s.depth ∧
+      ∀ j, j≠b 9 → out.bank j=s.bank j := by
+  obtain ⟨moved,E,Blank⟩ := flatBaseWipeEraseRun _ _ _ V
+  obtain ⟨out,A,Q,Ph,S,D,K⟩ := batchCorrectionEgressWipe b count s _ _ _ E
+  refine ⟨out,?_,Q.symm ▸ Blank,Ph,S,D,K⟩
+  simpa only [eraseCost,Nat.add_assoc] using A
+
 set_option maxHeartbeats 1300000 in
 /-- One measured rewind of the actual output, preserving every
 other resident cursor. On an empty word the old blank probe and
@@ -427,21 +459,7 @@ theorem mountedReciprocalBatchCorrectionOutputRewind {k : Nat} {Lane : Type} [De
   let n := past.length+bits.length+2
   obtain ⟨moved,E,V⟩ := flatBaseWipeRewindRun _ _ View
   rw [List.length_append,List.length_reverse,Nat.add_comm bits.length past.length] at E
-  have E' := batchCountRewindLift (b 9) n .rewindStart s
-  change (∃ out, execute (batchCountRewindTick (b 9)) n (.rewindStart,s)=
-      (((execute flatBaseWipeLaneTick n ⟨.rewindStart,s.bank (b 9)⟩).1.phase,out),
-        (execute flatBaseWipeLaneTick n ⟨.rewindStart,s.bank (b 9)⟩).2) ∧
-      out.bank (b 9)=(execute flatBaseWipeLaneTick n ⟨.rewindStart,s.bank (b 9)⟩).1.pair ∧
-      out.phase=s.phase ∧ out.stack=s.stack ∧ out.depth=s.depth ∧
-      ∀ j, j≠b 9 → out.bank j=s.bank j) at E'
-  change execute flatBaseWipeLaneTick n ⟨.rewindStart,s.bank (b 9)⟩=(⟨.ready,moved⟩,[]) at E
-  rw [E] at E'
-  obtain ⟨out,R,Q,Ph,S,D,K⟩ := E'
-  have A := toomChargedRoute (batchCountRewindTick (b 9)) (batchCorrectionEgressTick b count)
-    (fun p => batchCountReady p.1) (fun p => .rewind p.1 p.2) (fun p => .ready p.2)
-    (batchCountRewindIdle (b 9))
-    (by rintro ⟨p,t⟩ H; cases p <;> first | contradiction | rfl)
-    (by rintro ⟨p,t⟩ H; cases p <;> first | contradiction | rfl) R rfl
+  obtain ⟨out,A,Q,Ph,S,D,K⟩ := batchCorrectionEgressWipe b count s .rewindStart n moved E
   exact ⟨out,⟨A,by rw [Q]; simpa only [List.reverse_append,List.reverse_reverse] using V,Ph,S,D,K⟩⟩
 
 /-- Append the egress to a genuinely executed original loop trace,

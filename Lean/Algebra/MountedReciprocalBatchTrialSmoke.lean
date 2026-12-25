@@ -576,6 +576,37 @@ theorem actual_f7_mounted_toom_correction :
   rw [Word,Q,ite_eq_right (by decide : ¬ quotient.length≤toomRecursiveCutoff 2)] at Phase₂
   exact ⟨firstOut,highOut,inlet,arithmetic,ready,stop,out,F,Phase₁,Phase₂,F.egress.output,by decide,A,V,Source,Count⟩
 
+private def reclaimRaw := (Equiv.swap (0 : Fin 10) 9).toEmbedding.trans corrWire
+
+/-- Clear the actual consumed raw lane after the genuine F7 correction
+run, without touching its residue, spent count, or any other pair.
+The local clock starts after selection; this does not relaunch a job. -/
+theorem actual_f7_mounted_raw_reclaim :
+    let hk : 0<2 := by decide
+    let H : 1<2 := by decide
+    ∃ (firstOut : ToomAmbientRootState 2 CorrLane) (highOut : ReciprocalHighSlotBoard 2 CorrLane)
+      (inlet arithmetic : ToomAmbientRootState 2 CorrLane)
+      (ready stop out clean : FlatAttachedRadixState 2 CorrLane),
+      ReciprocalBatchToomCorrectionReceipt hk H correctionToomWires 3 wdata mu divisor ruler corrOutWidth raw [] corrResidues
+        correctionInitial firstOut highOut inlet arithmetic ready stop out ∧
+      ChargedSegment (batchCorrectionEgressTick reclaimRaw corrCount)
+        (.rewind .gather out) (.ready clean) [] 24 ∧
+      WordBitView (clean.bank (corrWire 0)) ⟨[],[]⟩ ∧
+      WordBitView (clean.bank (corrWire 9)) ⟨[],corrResidues⟩ ∧ represented id corrResidues=193 ∧
+      clean.phase=out.phase ∧ clean.stack=out.stack ∧ clean.depth=out.depth ∧
+      ∀ j, j≠corrWire 0 → clean.bank j=out.bank j := by
+  intro hk H
+  obtain ⟨firstOut,highOut,inlet,arithmetic,ready,stop,out,F,_,_,V,A,P,_,_,_⟩ :=
+    actual_f7_mounted_toom_correction
+  have K : reclaimRaw 9 = corrWire 0 := by decide
+  obtain ⟨clean,R,Blank,Ph,S,D,Keep⟩ := mountedReciprocalBatchCorrectionErase reclaimRaw corrCount
+    out raw.reverse [] (K.symm ▸ P)
+  have E : raw.reverse.length+2*([ ] : List Bool).length+3=24 := by decide
+  rw [E] at R
+  rw [K] at Blank Keep
+  have Y := Keep (corrWire 9) (by decide)
+  exact ⟨firstOut,highOut,inlet,arithmetic,ready,stop,out,clean,F,R,Blank,Y.symm ▸ V,A,Ph,S,D,Keep⟩
+
 /-- Lift the true F7 mounted emission itself, not just a numerical
 budget computed independently of the real run. No arithmetic or
 stage is replayed. The mounted packed aperture is 21 bits and
