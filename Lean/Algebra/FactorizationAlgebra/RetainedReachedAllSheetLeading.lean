@@ -67,16 +67,21 @@ theorem prepareSlotAllSheets_eq (c : Chart K n s m) (b : Σ u, Finished (Old T) 
   rcases x with ⟨out,r,target⟩
   simp only [hα,MountedReachedFrame.mountReachedAllSheets_eq D hq c.port _ hf]
 
-/-- Certified sibling using the same actual cap check, captured
-vector, solver and seal. No arbitrary-sheet API is changed. -/
+/-- Use the same reached solver and seal after preparing the
+captured inputs with the certified all-sheet reader. -/
+def driveAtAllSheets (c : Chart K n s m) (old : Banks (Old T) n s m) (level cap : ℕ) :
+    Option (Σ pre : Fin m → Slot K n s m,
+      MountedOwnerSeal.Reply K n s m c.d c.F (fun i => (pre i).2)) :=
+  (MountedOwnerTraverse.traverse (fun i => prepareSlotAllSheets T c (old i))).bind fun pre =>
+    (MountedOwnerSeal.run c.F c.order c.cover c.zeta c.d level cap c.owner
+      (fun i => (pre i).1) c.start (fun i => (pre i).2)).map (Sigma.mk pre)
+
+/-- The generic sibling keeps the same cap check. Only a separate
+measured first-to-next entry can bypass it. -/
 def driveWindowAtCapAllSheets (c : Chart K n s m) (old : Banks (Old T) n s m) (cap : ℕ) :
     Option (Σ pre : Fin m → Slot K n s m,
       MountedOwnerSeal.Reply K n s m c.d c.F (fun i => (pre i).2)) :=
-  if 3 ≤ ell+1 ∧ ell+1 ≤ cap then
-    (MountedOwnerTraverse.traverse (fun i => prepareSlotAllSheets T c (old i))).bind fun pre =>
-      (MountedOwnerSeal.run c.F c.order c.cover c.zeta c.d (ell+1) cap c.owner
-        (fun i => (pre i).1) c.start (fun i => (pre i).2)).map (Sigma.mk pre)
-  else none
+  if 3 ≤ ell+1 ∧ ell+1 ≤ cap then driveAtAllSheets T c old (ell+1) cap else none
 
 theorem driveWindowAtCapAllSheets_eq (c : Chart K n s m) (old : Banks (Old T) n s m) (cap : ℕ)
     {F : K[X]} {d : ℕ} (D : SplitKummerInfinityData F Q d)
@@ -85,7 +90,7 @@ theorem driveWindowAtCapAllSheets_eq (c : Chart K n s m) (old : Banks (Old T) n 
     (hf : ∀ i, denseCertificatePolynomial (mapWord (scalar T) (old i).2.cover) = F) :
     driveWindowAtCapAllSheets T c old cap = driveWindowAtCap T c old cap := by
   have H := funext (fun i : Fin m => prepareSlotAllSheets_eq T c (old i) D hq (hd i) hα (hf i))
-  simp only [driveWindowAtCapAllSheets,driveWindowAtCap,driveAt,prepare,H]
+  simp only [driveWindowAtCapAllSheets,driveWindowAtCap,driveAtAllSheets,driveAt,prepare,H]
 
 end
 end PrimaryReachedDrive
