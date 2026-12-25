@@ -29,6 +29,7 @@ import RetainedPrimaryPlateauHistoryF19
 import RetainedPrimaryOwnerHistoryF19
 import RetainedIssuedLocalNormF19
 import FactorizationAlgebra.RetainedOrderOneResidue
+import FactorizationAlgebra.RetainedMarkedSeedMembership
 import FactorizationAlgebra.RetainedGrowthRootAdmission
 import FactorizationAlgebra.RetainedOrbitPrefixTransport
 import FactorizationAlgebra.RetainedOrbitScalarTransport
@@ -10476,3 +10477,6 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.GrowthRootAdmission.fromPacketsSelected_eq_of_run
 #print axioms PrimeFieldFactorization.RiemannRoch.GrowthRootAdmission.mountReachedSelected
 #print axioms PrimeFieldFactorization.RiemannRoch.GrowthRootAdmission.mountReachedSelected_eq_of_run
+
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseRefreshFinal.finish_marked_mem
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseRefreshFinal.sealOwner_marked_mem

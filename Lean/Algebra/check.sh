@@ -359,6 +359,7 @@ lake build +FactorizationAlgebra.RetainedOrbitCancelTransport
 lake build +FactorizationAlgebra.RetainedOrbitPrefixTransport
 lake build +FactorizationAlgebra.RetainedGrowthRootAdmission
 lake build +FactorizationAlgebra.RetainedOrderOneResidue
+lake build +FactorizationAlgebra.RetainedMarkedSeedMembership
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedFirstPairReceiveF5.olean RetainedFirstPairReceiveF5.lean
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedPrimaryPairWindow.lean
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedPrimaryPairWindowF5.olean RetainedPrimaryPairWindowF5.lean
