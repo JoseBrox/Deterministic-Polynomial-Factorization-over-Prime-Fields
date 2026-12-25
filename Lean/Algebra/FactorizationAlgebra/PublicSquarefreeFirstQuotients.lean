@@ -207,22 +207,8 @@ another copy of the active dividend. -/
 theorem emit_parked (C : Ports) (l : Layout) (i : Nat) (xs ys : List (ZMod p))
     (hy : ys≠[]) (hist : List Bool) (spent : C.fixed.spentExponent=⟨hist,[]⟩)
     (dvd : ofDense (ys++[1]) ∣ ofDense (xs++[1])) :
-    Emitted C ys (ofDense (xs++[1])) (PublicQuotientFresh.freshInlet C l i xs ys) [] := by
-  obtain ⟨t,Z|A⟩ := PublicQuotientFresh.first_cut C l i xs ys hy hist spent dvd
-  · obtain ⟨z,_,Run,balance⟩ := Z
-    obtain ⟨cs,n,Q,K,R,V,M,D⟩ := PublicQuotientComplete.finish (C := C)
-      (PublicSquarefreeDivision.monic_dense xs) balance
-    exact ⟨z,cs,t+(n-1),by simp only [execute_add,Run,PublicQuotientFresh.skip_settled Q,List.nil_append],
-      K,R,V,M,D⟩
-  · obtain ⟨s,_,_,Run,front⟩ := A
-    obtain ⟨z,stamps,T,_,_,balance⟩ := PublicQuotientComplete.complete hy spent dvd front
-    obtain ⟨cs,n,Q,K,R,V,M,D⟩ := PublicQuotientComplete.finish (C := C)
-      (PublicSquarefreeDivision.monic_dense xs) balance
-    have H : execute PublicQuotientLoop.tick (stamps.sum+n) (PublicQuotientComplete.again C ys s)=
-        (.emit (.ready (saved C ys z) (bank cs)),[]) := by
-      simp only [execute_add,T.execution,Q,List.nil_append]
-    exact ⟨z,cs,t+(stamps.sum+n-1),
-      by simp only [execute_add,Run,PublicQuotientFresh.skip_resume H,List.nil_append],K,R,V,M,D⟩
+    Emitted C ys (ofDense (xs++[1])) (PublicQuotientFresh.freshInlet C l i xs ys) [] :=
+  (PublicQuotientFresh.emit_from_inlet_parked_bounded C l i xs ys hy hist spent dvd).forget
 
 private theorem launch_parked (C : Ports) (l : Layout) (i : Nat) (cs ys : List (ZMod p))
     (hy : ys≠[]) (old : ZMod p) :
@@ -276,6 +262,56 @@ structure Outcome (C : Ports) (Y W G : (ZMod p)[X]) (r : Result) : Prop where
   parked : r.out.row.output=C.normalized ∧ r.out.row.input=C.original ∧
     r.out.row.master=C.word ∧ r.out.row.fixed=C.fixed
 
+def ownedCost (p wPrefix cPrefix yCells retired inverse : ℕ) : ℕ :=
+  (wipeCost retired+1)+(wipeCost inverse+1)+
+    ((PublicSquarefreeDivision.guardBudget (mountedWidth p) yCells+
+      PublicQuotientComplete.controllerBudget p (cPrefix+1)+1)+
+      (PublicQuotientComplete.controllerBudget p (wPrefix+1)+1))
+
+/-- Exact whole first filtration arithmetic on the recovered owned
+ports, with c/y first and z=w/y second. The saved actual divisor,
+zero remainder lane and clean scratch are used again, rather than
+re-mounted. The parked raw input is not used as either dividend. -/
+theorem both_from_owned_bounded (C : Ports) (l : Layout) (i : Nat) (ws cs ys : List (ZMod p))
+    (hy : ys≠[]) (hist : List Bool) (spent : C.fixed.spentExponent=⟨hist,[]⟩)
+    (retired : List PackedCell) (b : ZMod p) (inv : List Bool)
+    (dvdC : ofDense (ys++[1]) ∣ ofDense (cs++[1]))
+    (dvdW : ofDense (ys++[1]) ∣ ofDense (ws++[1])) :
+    ∃ r : Result,
+      ChargedSegment tick (start (owned C l i ws cs ys retired b inv)) (.ready r) []
+        (ownedCost p ws.length cs.length (paddedCoefficients ys).length retired.length inv.length) ∧
+      Outcome C (ofDense (ys++[1])) (ofDense (ws++[1])) (ofDense (cs++[1])) r := by
+  let r := owned C l i ws cs ys retired b inv
+  let h : Hold := ⟨bankRow (p := p) C l i,bank (ys++[1]),r.answer.b,bank (ws++[1]),bank (cs++[1]),
+    ⟨[],[]⟩,⟨[],[]⟩⟩
+  have G := clearedG retired h ⟨[],inv⟩
+  have A := clearedA inv h ⟨[],[]⟩
+  let startGuard := bind (.guard (PublicSquarefreeDivision.startGuard
+    ⟨bankRow (p := p) C l i,bank (cs++[1]),bank (ys++[1]),r.answer.b⟩ blank)) ⟨[],[]⟩
+  have S : ChargedSegment tick (start r) (.first startGuard (bank (ws++[1]))) []
+      ((wipeCost retired.length+1)+(wipeCost inv.length+1)) := G.join A
+  obtain ⟨prep,hprep,P⟩ := launch_parked C l i cs ys hy b
+  obtain ⟨lastC,outC,nC,hC,E,canC,_,valC,_,zeroC⟩ :=
+    PublicQuotientFresh.emit_from_inlet_parked_bounded C l i cs ys hy hist spent dvdC
+  have EC : execute PublicQuotientLoop.tick (prep+nC) startGuard=(.emit (.ready (saved C ys lastC) (bank outC)),[]) := by
+    simp only [execute_add,startGuard,r,owned,PublicQuotientFresh.owned,P,E,List.nil_append]
+  have F := through_first _ (bank (ws++[1])) (saved C ys lastC) (bank outC) _ EC
+  obtain ⟨lastW,outW,nW,hW,Q,canW,_,valW,_,zeroW⟩ :=
+    PublicQuotientFresh.emit_from_inlet_parked_bounded C lastC.layout lastC.pos ws ys hy hist spent dvdW
+  have KW : execute PublicQuotientLoop.tick nW (nextDivision (saved C ys lastC) (bank (ws++[1])))=
+      (.emit (.ready (saved C ys lastW) (bank outW)),[]) := Q
+  have L := through_last _ (bank outC) (saved C ys lastW) (bank outW) nW KW
+  obtain ⟨m,hm,M⟩ := S.join (F.join L)
+  have cap := Nat.add_le_add
+    (Nat.add_le_add_right (Nat.add_le_add hprep hC) 1) (Nat.add_le_add_right hW 1)
+  have bound : m≤ownedCost p ws.length cs.length (paddedCoefficients ys).length retired.length inv.length :=
+    hm.trans (Nat.add_le_add_left cap _)
+  refine ⟨_,⟨m,bound,by simpa only [List.nil_append] using M⟩,?_⟩
+  exact ⟨⟨ys++[1],PublicHigherDerivativeTrim.canonical_kept ys 1 one_ne_zero,rfl,rfl⟩,
+    ⟨outW,canW,rfl,valW⟩,⟨outC,canC,rfl,valC⟩,
+    ⟨zeroW,zeroC⟩,rfl,rfl,rfl,rfl,rfl⟩
+
+
 /-- Exact whole first filtration arithmetic on the recovered owned
 ports, with c/y first and z=w/y second. The saved actual divisor,
 zero remainder lane and clean scratch are used again, rather than
@@ -288,29 +324,8 @@ theorem both_from_owned (C : Ports) (l : Layout) (i : Nat) (ws cs ys : List (ZMo
     ∃ (r : Result) (n : Nat),
       ChargedSegment tick (start (owned C l i ws cs ys retired b inv)) (.ready r) [] n ∧
       Outcome C (ofDense (ys++[1])) (ofDense (ws++[1])) (ofDense (cs++[1])) r := by
-  let r := owned C l i ws cs ys retired b inv
-  let h : Hold := ⟨bankRow (p := p) C l i,bank (ys++[1]),r.answer.b,bank (ws++[1]),bank (cs++[1]),
-    ⟨[],[]⟩,⟨[],[]⟩⟩
-  have G := clearedG retired h ⟨[],inv⟩
-  have A := clearedA inv h ⟨[],[]⟩
-  let startGuard := bind (.guard (PublicSquarefreeDivision.startGuard
-    ⟨bankRow (p := p) C l i,bank (cs++[1]),bank (ys++[1]),r.answer.b⟩ blank)) ⟨[],[]⟩
-  have S : ChargedSegment tick (start r) (.first startGuard (bank (ws++[1]))) []
-      ((wipeCost retired.length+1)+(wipeCost inv.length+1)) := G.join A
-  obtain ⟨prep,_,P⟩ := launch_parked C l i cs ys hy b
-  obtain ⟨lastC,outC,nC,E,canC,_,valC,_,zeroC⟩ := emit_parked C l i cs ys hy hist spent dvdC
-  have EC : execute PublicQuotientLoop.tick (prep+nC) startGuard=(.emit (.ready (saved C ys lastC) (bank outC)),[]) := by
-    simp only [execute_add,startGuard,r,owned,PublicQuotientFresh.owned,P,E,List.nil_append]
-  have F := through_first _ (bank (ws++[1])) (saved C ys lastC) (bank outC) _ EC
-  obtain ⟨lastW,outW,nW,Q,canW,_,valW,_,zeroW⟩ := emit_parked C lastC.layout lastC.pos ws ys hy hist spent dvdW
-  have KW : execute PublicQuotientLoop.tick nW (nextDivision (saved C ys lastC) (bank (ws++[1])))=
-      (.emit (.ready (saved C ys lastW) (bank outW)),[]) := Q
-  have L := through_last _ (bank outC) (saved C ys lastW) (bank outW) nW KW
-  refine ⟨_,_,by simpa only [List.nil_append] using S.join (F.join L),?_⟩
-  exact ⟨⟨ys++[1],PublicHigherDerivativeTrim.canonical_kept ys 1 one_ne_zero,rfl,rfl⟩,
-    ⟨outW,canW,rfl,valW⟩,⟨outC,canC,rfl,valC⟩,
-    ⟨zeroW,zeroC⟩,rfl,rfl,rfl,rfl,rfl⟩
-
+  obtain ⟨r,H,E⟩ := both_from_owned_bounded C l i ws cs ys hy hist spent retired b inv dvdC dvdW
+  exact ⟨r,_,H,E⟩
 
 /-- The nonunit finish exposes the same existing exact physical
 ownership used by the normalizer's divisor theorem. This refines, but

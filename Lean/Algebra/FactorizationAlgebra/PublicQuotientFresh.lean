@@ -704,9 +704,8 @@ theorem BoundedEmitted.forget {cap : Nat} {C : Ports} {gs : List (ZMod p)} {F : 
   obtain ⟨z,cs,t,_,R,K,Q,V,M,D⟩ := E
   exact ⟨z,cs,t,R,K,Q,V,M,D⟩
 
-theorem emit_from_inlet_bounded (C : Ports) (l : Layout) (i : Nat) (fs gs : List (ZMod p))
+theorem emit_from_inlet_parked_bounded (C : Ports) (l : Layout) (i : Nat) (fs gs : List (ZMod p))
     (hgs : gs≠[]) (hist : List Bool) (spent : C.fixed.spentExponent=⟨hist,[]⟩)
-    (hout : C.normalized=bank (fs++[1]))
     (dvd : ofDense (gs++[1]) ∣ ofDense (fs++[1])) :
     BoundedEmitted (PublicQuotientComplete.controllerBudget p (fs.length+1))
       C gs (ofDense (fs++[1])) (freshInlet C l i fs gs) [] := by
@@ -741,7 +740,7 @@ theorem emit_from_inlet_bounded (C : Ports) (l : Layout) (i : Nat) (fs gs : List
   · obtain ⟨s,qs,lower,Run,front⟩ := A
     have sz : s.q.length=N := qs ▸ qLen
     obtain ⟨z,stamps,cs,n,_,_,_,_,cap,_,_,_,Q,_,_,K,R,value,monic,rem⟩ :=
-      PublicQuotientComplete.complete_and_emit_bounded hout (PublicSquarefreeDivision.monic_dense fs)
+      PublicQuotientComplete.complete_and_emit_parked_bounded (PublicSquarefreeDivision.monic_dense fs)
         hgs spent dvd front
     rw [sz] at cap
     have W : 1*B+(gap gs s+1)*B≤N*B := by
@@ -758,6 +757,14 @@ theorem emit_from_inlet_bounded (C : Ports) (l : Layout) (i : Nat) (fs gs : List
       omega
     exact ⟨z,cs,t+(stamps.sum+n-1),bound,
       by simp only [execute_add,Run,skip_resume Q,List.nil_append],K,R,value,monic,rem⟩
+
+theorem emit_from_inlet_bounded (C : Ports) (l : Layout) (i : Nat) (fs gs : List (ZMod p))
+    (hgs : gs≠[]) (hist : List Bool) (spent : C.fixed.spentExponent=⟨hist,[]⟩)
+    (_hout : C.normalized=bank (fs++[1]))
+    (dvd : ofDense (gs++[1]) ∣ ofDense (fs++[1])) :
+    BoundedEmitted (PublicQuotientComplete.controllerBudget p (fs.length+1))
+      C gs (ofDense (fs++[1])) (freshInlet C l i fs gs) [] :=
+  emit_from_inlet_parked_bounded C l i fs gs hgs hist spent dvd
 
 theorem emit_from_inlet (C : Ports) (l : Layout) (i : Nat) (fs gs : List (ZMod p))
     (hgs : gs≠[]) (hist : List Bool) (spent : C.fixed.spentExponent=⟨hist,[]⟩)

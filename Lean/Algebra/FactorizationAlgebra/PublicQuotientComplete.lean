@@ -364,11 +364,11 @@ clock. Every recorded stamp is charged, the stopped bank is the
 original canonical output, and only the final ready state is padded
 to the sufficient uniform budget. No budget or degree is stored by
 the runtime. -/
-theorem complete_and_emit_bounded {C : Ports} {gs fs : List (ZMod p)} {s : Cursor p}
+theorem complete_and_emit_parked_bounded {C : Ports} {gs : List (ZMod p)} {F : (ZMod p)[X]} {s : Cursor p}
     {hist : List Bool}
-    (mountedF : C.normalized=bank fs) (Fmonic : (ofDense fs).Monic)
+    (Fmonic : F.Monic)
     (hg : gs≠[]) (spent : C.fixed.spentExponent=⟨hist,[]⟩)
-    (exactInput : ofDense (gs++[1]) ∣ ofDense fs) (auth : Frontier gs (ofDense fs) s) :
+    (exactInput : ofDense (gs++[1]) ∣ F) (auth : Frontier gs (F) s) :
     let N := s.q.length
     ∃ (z : Terminal p) (stamps : List Nat) (cs : List (ZMod p)) (t : Nat),
       Trace C gs s z stamps ∧ (∀ u∈stamps, u≤recordedPassBudget p N) ∧
@@ -380,9 +380,9 @@ theorem complete_and_emit_bounded {C : Ports} {gs fs : List (ZMod p)} {s : Curso
         (.emit (.ready (saved C gs z) (bank cs)),[]) ∧
       execute PublicQuotientLoop.tick (controllerBudget p N) (again C gs s)=
         (.emit (.ready (saved C gs z) (bank cs)),[]) ∧
-      (saved C gs z).row.output=bank fs ∧
+      (saved C gs z).row.output=C.normalized ∧
       CanonicalDense cs ∧ readCoeffsAt (mountedWidth p) cs.length (bank cs).rest=some (cs,[]) ∧
-      ofDense cs=ofDense fs /ₘ ofDense (gs++[1]) ∧ (ofDense cs).Monic ∧ ofDense fs %ₘ ofDense (gs++[1])=0 := by
+      ofDense cs=F /ₘ ofDense (gs++[1]) ∧ (ofDense cs).Monic ∧ F %ₘ ofDense (gs++[1])=0 := by
   dsimp only
   let N := s.q.length
   obtain ⟨z,stamps,T,caps,L,P,B⟩ := complete_bounded hg spent exactInput auth N (Nat.le_refl _)
@@ -406,7 +406,30 @@ theorem complete_and_emit_bounded {C : Ports} {gs fs : List (ZMod p)} {s : Curso
     have U := Nat.add_sub_of_le H
     rw [← U]
     simp only [execute_add,E,ready_ticks,List.nil_append]
-  exact ⟨z,stamps,cs,t,T,caps,tCap,cutBound,sharp,uniform,L,P,E,full,mountedF,K,R,Q,M,D⟩
+  exact ⟨z,stamps,cs,t,T,caps,tCap,cutBound,sharp,uniform,L,P,E,full,rfl,K,R,Q,M,D⟩
+
+theorem complete_and_emit_bounded {C : Ports} {gs fs : List (ZMod p)} {s : Cursor p}
+    {hist : List Bool}
+    (mountedF : C.normalized=bank fs) (Fmonic : (ofDense fs).Monic)
+    (hg : gs≠[]) (spent : C.fixed.spentExponent=⟨hist,[]⟩)
+    (exactInput : ofDense (gs++[1]) ∣ ofDense fs) (auth : Frontier gs (ofDense fs) s) :
+    let N := s.q.length
+    ∃ (z : Terminal p) (stamps : List Nat) (cs : List (ZMod p)) (t : Nat),
+      Trace C gs s z stamps ∧ (∀ u∈stamps, u≤recordedPassBudget p N) ∧
+      t≤terminalBudget p N ∧ stamps.length≤gap gs s+1 ∧
+      stamps.sum+t≤(gap gs s+1)*recordedPassBudget p N+terminalBudget p N ∧
+      (gap gs s+1)*recordedPassBudget p N+terminalBudget p N≤controllerBudget p N ∧
+      z.q.length=s.q.length ∧ (∀ i, gap gs s < i → z.q[i]? = s.q[i]?) ∧
+      execute PublicQuotientLoop.tick (stamps.sum+t) (again C gs s)=
+        (.emit (.ready (saved C gs z) (bank cs)),[]) ∧
+      execute PublicQuotientLoop.tick (controllerBudget p N) (again C gs s)=
+        (.emit (.ready (saved C gs z) (bank cs)),[]) ∧
+      (saved C gs z).row.output=bank fs ∧
+      CanonicalDense cs ∧ readCoeffsAt (mountedWidth p) cs.length (bank cs).rest=some (cs,[]) ∧
+      ofDense cs=ofDense fs /ₘ ofDense (gs++[1]) ∧ (ofDense cs).Monic ∧ ofDense fs %ₘ ofDense (gs++[1])=0 := by
+  obtain ⟨z,stamps,cs,t,T,caps,tCap,cutBound,sharp,uniform,L,P,E,full,park,K,R,Q,M,D⟩ :=
+    complete_and_emit_parked_bounded Fmonic hg spent exactInput auth
+  exact ⟨z,stamps,cs,t,T,caps,tCap,cutBound,sharp,uniform,L,P,E,full,park.trans mountedF,K,R,Q,M,D⟩
 
 end Field
 end PrimeFieldTapeLedger.ReducedAddTape.PublicQuotientComplete
