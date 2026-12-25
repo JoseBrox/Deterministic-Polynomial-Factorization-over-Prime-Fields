@@ -268,7 +268,7 @@ theorem serial_unit_first_and_residual {p : ℕ} [Fact p.Prime] (live : Lanes)
       ∃ (l : ConductorLiveAccumulation.Layout) (i : ℕ),
         v.keep.row=PublicQuotientComplete.bankRow (p := p) O l i := by
   dsimp only
-  obtain ⟨v,T,deg,_,Y,Cs,F₀,_,M,B,parse,count,layout⟩ :=
+  obtain ⟨v,T,deg,_,Y,Cs,F₀,_,M,B,parse,count,_,layout⟩ :=
     PublicSerialIngress.serial_unit_inner_layer live s wire flag d w z O ws cs wpos E same unit out t H
   have pos : init.w ≠ 1 := by
     intro W

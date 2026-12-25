@@ -217,6 +217,7 @@ theorem serial_unit_second_layer {p : ℕ} [Fact p.Prime] (live : Lanes)
       v.z=bank (ws++[1]) ∧ v.keep.y=bank ([1] : List (ZMod p)) ∧ v.keep.nextC=bank (cs++[1]) ∧
       v.keep.row.output=O.normalized ∧
       v.block=⟨[],before++factorFrame (ofDense (ws++[1]),2)⟩ ∧
+      v.count=⟨[],[]⟩ ∧ v.tags=⟨(natFrame 2).reverse,[]⟩ ∧
       ∃ (l : ConductorLiveAccumulation.Layout) (i : ℕ), v.keep.row=bankRow (p := p) O l i := by
   obtain ⟨l,i,g,b,a,P⟩ := PublicSquarefreeGcd.unit_return_bounded O ws cs E unit
   let r : PublicSquarefreeGcd.Result := ⟨⟨bank (ws++[1]),bank (cs++[1])⟩,
@@ -262,7 +263,7 @@ theorem serial_unit_second_layer {p : ℕ} [Fact p.Prime] (live : Lanes)
     rw [ofDense_degree _ can]
     simpa [List.length_pos_iff] using wpos
   exact ⟨v,a,by simpa only [cap,List.append_nil] using (front.join gate).join tail,
-    deg,rfl,rfl,rfl,rfl,rfl,⟨l,i,rfl⟩⟩
+    deg,rfl,rfl,rfl,rfl,rfl,rfl,rfl,⟨l,i,rfl⟩⟩
 
 /-- Complete the nonunit second-GCD arm on the original parked output.
 Both quotient divisions are charged once; a unit quotient emits no block. -/
