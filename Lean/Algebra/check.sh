@@ -114,6 +114,8 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicEuclidChai
 # Kernel check of same-bank monic gcd packet emission on the actual Euclidean terminals.
 lake build +FactorizationAlgebra.PublicEuclidMonic
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicEuclidMonicKernelFixture.olean PublicEuclidMonicKernelFixture.lean
+lake build +FactorizationAlgebra.PublicInitialDerivativeShape
+lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicInitialDerivativeShapeKernelFixture.olean PublicInitialDerivativeShapeKernelFixture.lean
 # Kernel check of actual same-bank monic division, zero remainder, and singleton quotient bypass.
 lake build +FactorizationAlgebra.PublicSquarefreeDivision
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicSquarefreeDivisionKernelFixture.olean PublicSquarefreeDivisionKernelFixture.lean

@@ -545,6 +545,8 @@ import FactorizationAlgebra.PublicEuclidChain
 import PublicEuclidChainKernelFixture
 import FactorizationAlgebra.PublicEuclidMonic
 import PublicEuclidMonicKernelFixture
+import FactorizationAlgebra.PublicInitialDerivativeShape
+import PublicInitialDerivativeShapeKernelFixture
 import FactorizationAlgebra.PublicSquarefreeDivision
 import PublicSquarefreeDivisionKernelFixture
 import FactorizationAlgebra.PublicQuotientFirst
@@ -10645,3 +10647,9 @@ end
 
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicHigherDerivativeStreamJoin.from_pure
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicHigherDerivativeStreamJoin.from_regular
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicInitialDerivativeShape.reached_trim
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicInitialDerivativeShape.initial_positive
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicInitialDerivativeShape.initial_singleton
+#print axioms PublicInitialDerivativeShapeKernelFixture.raw2
+#print axioms PublicInitialDerivativeShapeKernelFixture.raw7
