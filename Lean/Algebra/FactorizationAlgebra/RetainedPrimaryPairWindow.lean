@@ -145,49 +145,57 @@ theorem run_reuses_degree :
   rw [← hCap]
   rfl
 
+/-- The sealed first chart already certifies a degree greater than
+one. Its nonzero leading coefficient must fit in the original word. -/
+theorem firstIngress_word_width {c : Chart K₂ n s m} {cardK d₀ : ℕ}
+    (I : FirstPairReceive.GradeZeroIngress c cardK d₀) : 1 < s := by
+  have H := denseCertificatePolynomial_coeff c.cover c.F.natDegree
+  rw [I.cover,coeff_natDegree,I.monic.leadingCoeff] at H
+  have hFit : c.F.natDegree < s := by
+    by_contra ht
+    exact one_ne_zero (H.trans (by simp [denseCertificateRead,ht]))
+  have hD : 1 < c.F.natDegree := I.degree
+  omega
+
 set_option maxHeartbeats 1300000 in
 /-- Remove the old first frame build from execution while preserving
 the identical original first observation. Its existence proof uses
 the already established first-window theorem on this same tower. -/
-theorem first_exact (hf : φ f = A.original.source) (hw : 1 < s)
+theorem first_exact (hf : φ f = A.original.source)
     (hprod : A.original.source.map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j))) :
     FirstPairReceive.run (firstChart A f tp start hE fallback) p (cardWord p n) =
       MountedOwnerLoop.first (firstChart A f tp start hE fallback) := by
   let pol := FirstPairAssembly.compatiblePolicy (Fact.out : Nat.Prime Q) hE fallback
   let c := firstChart A f tp start hE fallback
   let f₂ : DenseMaskRow K₂ s := nativeWord A 2 f
-  have hf₂ : φ f₂ = PrimaryFirstWindow.polynomial A := nativeWord_exact A 2 f hf
-  obtain ⟨inputs,hPrepared,_⟩ := PrimaryFirstOwners.prepare_first A tp pol f₂ hf₂ hw hprod start
-  have hD : 1 < c.F.natDegree := by
-    change 1 < (source A 2).natDegree
-    rw [PrimaryWindowChart.degree A 2]
-    exact lt_of_lt_of_le (Fact.out : Nat.Prime Q).one_lt
-      (Nat.le_mul_of_pos_right _ A.original.degree_pos)
-  exact FirstPairReceive.run_exact c _ (cardWord_exact A) hf₂ hw (chart A 2).monic
-    (PrimaryWindowChart.separable A 2) hD Fact.out hE fallback rfl
+  let I := firstIngress A f tp start hE fallback hf
+  have hw := firstIngress_word_width A I
+  obtain ⟨inputs,hPrepared,_⟩ := PrimaryFirstOwners.prepare_first A tp pol f₂ I.cover hw hprod start
+  exact FirstPairReceive.run_exact c _ I.card I.cover hw I.monic
+    I.separable I.degree Fact.out hE fallback rfl
     (PrimaryFirstOwners.owner_product A tp hprod) (algebraMap (ZMod p) K₂) rfl A.original.splits
     inputs hPrepared
 
 /-- The same immutable first reply controls the same existing next
 scheduled computation; no first solve is repeated even when it fails. -/
-theorem run_exact (hf : φ f = A.original.source) (hw : 1 < s)
+theorem run_exact (hf : φ f = A.original.source)
     (hprod : A.original.source.map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j))) :
     run A f tp start hE fallback nextPort =
       (MountedOwnerLoop.first (firstChart A f tp start hE fallback)).map
         (after A f tp start nextPort) := by
-  rw [run_reuses_degree A f tp start hE fallback nextPort, first_exact A f tp start hE fallback hf hw hprod]
+  rw [run_reuses_degree A f tp start hE fallback nextPort, first_exact A f tp start hE fallback hf hprod]
 
 /-- In a continued result the bank was literally returned by the first
 seal and retains cover, deck, degree and original selected marks. The
 following option is exactly the existing scheduled observation of it. -/
-theorem continued_exact (hf : φ f = A.original.source) (hw : 1 < s)
+theorem continued_exact (hf : φ f = A.original.source)
     (hprod : A.original.source.map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j)))
     (bank : Banks K₂ n s m) (r : Option (Reached A (nextChart A f tp start nextPort))) :
     run A f tp start hE fallback nextPort = some (.inr (bank,r)) ↔
       MountedOwnerLoop.first (firstChart A f tp start hE fallback) = some (.inr bank) ∧
       r = PrimaryReachedDrive.driveWindow (tower A 2) (nextChart A f tp start nextPort) bank ∧
       PrimaryAnchoredDrive.Anchored (nativeWord A 2 f) (chart A 2).zeta d (PrimaryFirstOwners.owner A tp) bank := by
-  rw [run_exact A f tp start hE fallback nextPort hf hw hprod]
+  rw [run_exact A f tp start hE fallback nextPort hf hprod]
   constructor
   · intro h
     obtain ⟨r₀,h₀,he⟩ := Option.map_eq_some_iff.mp h
@@ -234,7 +242,7 @@ The shared cardinal word is retained; the original positive degree
 and odd cover prime verify that the measured cap admits this window. -/
 theorem continued_native_plateau
     (he : PrimaryCoefficientHandoff.depth p Q 3 = PrimaryCoefficientHandoff.depth p Q 2)
-    (hf : φ f = A.original.source) (hw : 1 < s)
+    (hf : φ f = A.original.source)
     (hprod : A.original.source.map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j)))
     (bank : Banks K₂ n s m) (r : Option (Reached A (nextChart A f tp start nextPort)))
     (hRun : runCertified A f tp start hE fallback nextPort hf = some (.inr (bank,r)))
@@ -267,7 +275,7 @@ theorem continued_native_plateau
     have hMul := Nat.mul_le_mul_left n hValue
     rw [Nat.mul_one] at hMul
     exact hClock.symm ▸ (show 3 ≤ n*(Q*d).factorization Q+1 by omega)
-  have h := (continued_exact A f tp start hE fallback nextPort hf hw hprod bank r).mp
+  have h := (continued_exact A f tp start hE fallback nextPort hf hprod bank r).mp
     ((runCertified_eq A f tp start hE fallback nextPort hf).symm.trans hRun)
   have hr : r = PrimaryReachedDrive.driveAt T c bank 3
       (PrimaryReachedDrive.windowCap T c.cover) := by
@@ -276,6 +284,7 @@ theorem continued_native_plateau
     rw [ite_eq_left (show 3 ≤ 2+1 ∧ 2+1 ≤ PrimaryReachedDrive.windowCap T c.cover from
       ⟨by decide,hCap⟩)] at H
     exact H
+  have hw := firstIngress_word_width A (firstIngress A f tp start hE fallback hf)
   have H := IssuedPowerPreflight.first_plateau_after_seal A he f hf hw tp hprod start
     (FirstPairAssembly.compatiblePolicy Fact.out hE fallback) nextPort bank h.1 reader 3
     (PrimaryReachedDrive.windowCap T c.cover)

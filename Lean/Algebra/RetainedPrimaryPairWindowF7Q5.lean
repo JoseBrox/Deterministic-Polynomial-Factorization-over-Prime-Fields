@@ -84,7 +84,7 @@ theorem actual_optimized_route :
   obtain ⟨r,hOld,hExact⟩ := PrimaryFirstOwners.first_issued first labels policy
     (PrimaryWindowChart.nativeWord first 2 row) hrow (by decide) labels_exact (0 : Fin 5)
   have hNew := PrimaryPairWindow.first_exact first row labels (0 : Fin 5) order_gt reference
-    row_exact (by decide) labels_exact
+    row_exact labels_exact
   change MountedOwnerLoop.first actualChart = some r at hOld
   change FirstPairReceive.run actualChart 7 (PrimaryPairWindow.cardWord 7 4) =
     MountedOwnerLoop.first actualChart at hNew

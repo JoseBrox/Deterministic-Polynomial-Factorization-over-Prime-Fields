@@ -103,7 +103,7 @@ theorem actual_issued_route (ζ : B) (hζ : IsPrimitiveRoot ζ 3) :
   let pol := FirstPairAssembly.compatiblePolicy (p := 5) (by decide : (2+1).Prime) he
     (reference (K := Coeff A 2))
   have hp : A.original.source.map (algebraMap k B) = ∏ j, (X-C (tp j)) := base_product
-  have hrw := run_exact A row tp 0 he reference reference (row_exact ζ hζ) (by decide) hp
+  have hrw := run_exact A row tp 0 he reference reference (row_exact ζ hζ) hp
   obtain ⟨r,hOld,hExact⟩ := PrimaryFirstOwners.first_issued A tp pol (nativeWord A 2 row)
     (nativeWord_exact A 2 row (row_exact ζ hζ)) (by decide) hp 0
   change MountedOwnerLoop.first (firstChart A row tp 0 he reference) = some r at hOld
