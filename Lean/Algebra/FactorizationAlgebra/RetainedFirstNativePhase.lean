@@ -134,7 +134,7 @@ structure Prepared (A : Type) (q : ℕ) where
 
 /-- The optional grade-zero prefill bypasses the selected slot scan
 while sharing the original phase, inverse, and all nonzero grades. -/
-def mountWithGradeZero (prefill : Bool) (f : DenseMaskRow K s)
+def mountWithChecks (prefill checkLower : Bool) (f : DenseMaskRow K s)
     (p cardK d₀ e₀ d : ℕ) (ζ : K) :
     Prepared (FirstPairJets.Word K d₀ e₀) Q :=
   let O := FirstPairJets.ops f d₀ e₀
@@ -148,9 +148,15 @@ def mountWithGradeZero (prefill : Bool) (f : DenseMaskRow K s)
   let entries := Vector.ofFn fun b : J => Vector.ofFn fun s₀ : J => Vector.ofFn fun i : J =>
     if prefill && decide (b = 0) then
       ⟨O.one, if s₀.val+i.val=n then O.one else O.zero⟩
-    else FirstPairJets.slot O cardK C₀ U f c d ζ s₀ b i
+    else FirstPairJets.slotWithLowerGuard O cardK C₀ U f checkLower c d ζ s₀ b i
   let jets := fun sb i => entries[sb.2.val][sb.1.val][i.val]
   ⟨a,ρ,jets,fun sb i => reweight O (grades sb.2) (jets sb i)⟩
+
+/-- The previously exposed entry still checks lower Hasse probes. -/
+def mountWithGradeZero (prefill : Bool) (f : DenseMaskRow K s)
+    (p cardK d₀ e₀ d : ℕ) (ζ : K) :
+    Prepared (FirstPairJets.Word K d₀ e₀) Q :=
+  mountWithChecks prefill true f p cardK d₀ e₀ d ζ
 
 /-- Preserve grading, checks and output of the unchecked original mount. -/
 def mount (f : DenseMaskRow K s) (p cardK d₀ e₀ d : ℕ) (ζ : K) :
@@ -159,12 +165,15 @@ def mount (f : DenseMaskRow K s) (p cardK d₀ e₀ d : ℕ) (ζ : K) :
 
 /-- Literal equality of the whole prepared packet if grade-zero words
 are already authenticated. This preserves the receiver's pivot order. -/
-theorem mountWithGradeZero_eq (f : DenseMaskRow K s) (p cardK d₀ e₀ d : ℕ) (ζ : K)
+theorem mountWithChecks_eq (checkLower : Bool) (f : DenseMaskRow K s) (p cardK d₀ e₀ d : ℕ) (ζ : K)
     (hfill : ∀ s₀ i : J, FirstPairJets.mount f cardK d₀ e₀ d ζ (s₀,0) i =
       ⟨(FirstPairJets.ops f d₀ e₀).one,
         if s₀.val+i.val=n then (FirstPairJets.ops f d₀ e₀).one
-        else (FirstPairJets.ops f d₀ e₀).zero⟩) :
-    mountWithGradeZero true f p cardK d₀ e₀ d ζ =
+        else (FirstPairJets.ops f d₀ e₀).zero⟩)
+    (hSame : ∀ (s₀ b i : J), b ≠ 0 →
+      FirstPairJets.mountWithLowerGuard f checkLower cardK d₀ e₀ d ζ (s₀,b) i =
+        FirstPairJets.mount f cardK d₀ e₀ d ζ (s₀,b) i) :
+    mountWithChecks true checkLower f p cardK d₀ e₀ d ζ =
       mount (n := n) f p cardK d₀ e₀ d ζ := by
   let O := FirstPairJets.ops f d₀ e₀
   let C₀ := FirstPairJets.scalar f d₀ e₀
@@ -173,20 +182,31 @@ theorem mountWithGradeZero_eq (f : DenseMaskRow K s) (p cardK d₀ e₀ d : ℕ)
   let c := FirstPairJets.shared O cardK (O.sub U T) (hasse O C₀ U f 1)
   have he (b s₀ i : J) :
       (if b = 0 then ⟨O.one, if s₀.val+i.val=n then O.one else O.zero⟩
-       else FirstPairJets.slot O cardK C₀ U f c d ζ s₀ b i) =
-      FirstPairJets.slot O cardK C₀ U f c d ζ s₀ b i := by
+       else FirstPairJets.slotWithLowerGuard O cardK C₀ U f checkLower c d ζ s₀ b i) =
+      FirstPairJets.slotWithLowerGuard O cardK C₀ U f true c d ζ s₀ b i := by
     by_cases h : b = 0
     · subst b
       rw [ite_eq_left rfl]
       exact (hfill s₀ i).symm
-    · exact ite_eq_right h
+    · rw [ite_eq_right h]
+      exact hSame s₀ b i h
   dsimp [O,C₀,U,T,c] at he
-  simp only [mount,mountWithGradeZero,Bool.true_and,Bool.false_and,
+  simp only [mount,mountWithGradeZero,mountWithChecks,Bool.true_and,Bool.false_and,
     Bool.false_eq_true,ite_false,decide_eq_true_eq,he]
+
+
+theorem mountWithGradeZero_eq (f : DenseMaskRow K s) (p cardK d₀ e₀ d : ℕ) (ζ : K)
+    (hfill : ∀ s₀ i : J, FirstPairJets.mount f cardK d₀ e₀ d ζ (s₀,0) i =
+      ⟨(FirstPairJets.ops f d₀ e₀).one,
+        if s₀.val+i.val=n then (FirstPairJets.ops f d₀ e₀).one
+        else (FirstPairJets.ops f d₀ e₀).zero⟩) :
+    mountWithGradeZero true f p cardK d₀ e₀ d ζ =
+      mount (n := n) f p cardK d₀ e₀ d ζ :=
+  mountWithChecks_eq true f p cardK d₀ e₀ d ζ hfill (fun _ _ _ _ => rfl)
 
 theorem mount_jets (f : DenseMaskRow K s) (p cardK d₀ e₀ d : ℕ) (ζ : K) (sb : Ix) (i : J) :
     (mount f p cardK d₀ e₀ d ζ).jets sb i = FirstPairJets.mount f cardK d₀ e₀ d ζ sb i := by
-  simp [mount,mountWithGradeZero,FirstPairJets.mount]
+  simp [mount,mountWithGradeZero,mountWithChecks,FirstPairJets.mount,FirstPairJets.mountWithLowerGuard]
 
 theorem mount_rho (f : DenseMaskRow K s) (p cardK d₀ e₀ d : ℕ) (ζ : K) :
     (mount (n := n) f p cardK d₀ e₀ d ζ).rho =

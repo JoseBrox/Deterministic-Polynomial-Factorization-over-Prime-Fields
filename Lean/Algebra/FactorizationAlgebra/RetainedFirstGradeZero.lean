@@ -299,6 +299,34 @@ theorem firstPositiveResidue_isSome {K : Type} [Field K] [DecidableEq K]
     simp [hN,hz]
 
 
+/-- The positive-grade proof certifies the exact active lower predicate. -/
+theorem firstPositiveLowerOK {K : Type} [Field K] [DecidableEq K]
+    {n v : ℕ} (hn : 1 < n+1) (f : DenseMaskRow K v)
+    {F : K[X]} (hf : denseCertificatePolynomial f = F) (hs : F.Separable)
+    (d : ℕ) (ζ t u : K) (hu : F.IsRoot u) (s b i : Fin (n+1)) (hb : b ≠ 0) :
+    FirstPairJets.ActiveLowerOK hn f d ζ t u s b i := by
+  let w : ℕ := if u=t then 1 else 0
+  let r := denseBranchRowExponent (w : ℤ) s b
+  let A := DenseN4Wrap.firstFraction hn f d ζ t b i
+  have hw : firstMarkBranchWeight t u = (w : ℤ) := by
+    by_cases h : u=t <;> simp [firstMarkBranchWeight,w,h]
+  have hm : denseBranchFirstHasse A.den u = some (w+1) :=
+    (FirstPairJets.first_denominator f t u hf hu hs hn d ζ b i).1
+  obtain ⟨z,hz⟩ := firstPositiveResidue_isSome hn f hf hs d ζ t u (1 : K) hu s b i hb
+  rw [hw] at hz
+  change denseBranchResidue (A.num r.1) A.den u r.2 _ 1 (F.derivative.eval u) b.val = some z at hz
+  unfold denseBranchResidue at hz
+  rw [hm] at hz
+  let k := ((w+1 : ℕ) : ℤ)-r.2
+  change ¬ k < 0 → denseBranchBelowZero (A.num r.1) u k.toNat = true
+  intro hk
+  change (if k < 0 then some 0 else
+    if denseBranchBelowZero (A.num r.1) u k.toNat then some _ else none) = some z at hz
+  rw [ite_eq_right hk] at hz
+  by_contra hp
+  simp [hp] at hz
+
+
 section LiteralOk
 
 open QuotientBranchResidues
@@ -330,6 +358,44 @@ theorem firstJet_literal_ok (hn : 1 < n+1) (cardK : ℕ) (hcard : cardK = Fintyp
       by_contra hp
       simp [specialize,hp] at H
     exact hOk.trans R.one.symm
+
+include hf hm hd hs hsep in
+/-- While keeping the same shared inverse and selected value probe,
+the merged literal packet need not perform the lower-Hasse validity
+computation at a certified positive grade. -/
+theorem firstPositivePacket_skip_eq (hn : 1 < n+1) (cardK : ℕ) (hcard : cardK = Fintype.card K)
+    (d : ℕ) (ζ : K) (sb : Fin (n+1) × Fin (n+1)) (i : Fin (n+1)) (hb : sb.2 ≠ 0) :
+    FirstPairJets.mountWithLowerGuard f false cardK F.natDegree (F₁).natDegree d ζ sb i =
+      FirstPairJets.mount f cardK F.natDegree (F₁).natDegree d ζ sb i := by
+  let P := FirstPairJets.mountWithLowerGuard f false cardK F.natDegree (F₁).natDegree d ζ sb i
+  let P₀ := FirstPairJets.mount f cardK F.natDegree (F₁).natDegree d ζ sb i
+  have H (t u : K) (ht : F.IsRoot t) (hu : F.IsRoot u) :
+      let R := FirstNativePhase.fibre f hf hm hd t u ht hu
+      R.eval P.ok = R.eval P₀.ok ∧ R.eval P.value = R.eval P₀.value := by
+    let R := FirstNativePhase.fibre f hf hm hd t u ht hu
+    have hLower := firstPositiveLowerOK hn f hf hsep d ζ t u hu sb.1 sb.2 i hb
+    obtain ⟨z,hz⟩ := firstPositiveResidue_isSome hn f hf hsep d ζ t u (1 : K) hu sb.1 sb.2 i hb
+    have h₁ := FirstPairJets.mountWithLowerGuard_exact f hf hm hd hsep t u ht hu cardK hcard
+      hn d ζ sb i false (fun _ => hLower)
+    have h₀ := FirstPairJets.mount_exact f hf hm hd hsep t u ht hu cardK hcard hn d ζ sb i
+    dsimp only at h₁ h₀
+    rw [MountedFirstFrame.rows_exact,denseMarkedHasse_exact,hf,taylor_coeff_one,hz] at h₁ h₀
+    have elim (B : Packet (FirstPairJets.Word K F.natDegree (F₁).natDegree))
+        (h : specialize O R B = some z) : R.eval B.ok = 1 ∧ R.eval B.value = z := by
+      unfold specialize at h
+      by_cases hO : R.eval B.ok = 1
+      · rw [ite_eq_left hO,Option.some.injEq] at h
+        exact ⟨hO,h⟩
+      · rw [ite_eq_right hO] at h
+        contradiction
+    exact ⟨(elim P h₁).1.trans (elim P₀ h₀).1.symm,(elim P h₁).2.trans (elim P₀ h₀).2.symm⟩
+  have ha : P.ok = P₀.ok := firstGradeZeroWord_ext f hf hm hd hs hsep
+    (fun t u ht hu => (H t u ht hu).1)
+  have hv : P.value = P₀.value := firstGradeZeroWord_ext f hf hm hd hs hsep
+    (fun t u ht hu => (H t u ht hu).2)
+  change (⟨P.ok,P.value⟩ : Packet _) = ⟨P₀.ok,P₀.value⟩
+  rw [ha,hv]
+
 
 end LiteralOk
 

@@ -313,28 +313,37 @@ def numerator (diff : A) (d : ℕ) (ζ : K) (b i l : J) (k : ℕ) : A :=
   let raw := jetMul O powJet linJet
   if l.val = 0 then jetMul O raw (hasse O C₀ U f) k else raw k
 
-def selected (c : Common A)
+def selectedWithLowerGuard (check : Bool) (c : Common A)
     (d : ℕ) (ζ : K) (s₀ b i : J) (w : ℕ) : Packet A :=
   let r := denseBranchRowExponent (w : ℤ) s₀ b
   let k := ((w+1 : ℕ) : ℤ) - r.2
   if k < 0 then ⟨c.valid,O.zero⟩
   else if k.toNat ≤ 2 then
     let P := numerator O C₀ U f c.difference d ζ b i r.1
-    let guard := if k.toNat = 0 then O.one
-      else if k.toNat = 1 then zeroBit O cardK (P 0)
-      else O.mul (zeroBit O cardK (P 0)) (zeroBit O cardK (P 1))
-    let ok := O.mul c.valid guard
+    let ok :=
+      if check then
+        let guard := if k.toNat = 0 then O.one
+          else if k.toNat = 1 then zeroBit O cardK (P 0)
+          else O.mul (zeroBit O cardK (P 0)) (zeroBit O cardK (P 1))
+        O.mul c.valid guard
+      else c.valid
     let phase := C₀ (ζ^(w*Nat.choose b.val 2))
     let value := O.mul (O.mul (O.mul phase (power O c.derivative r.2.toNat)) (P k.toNat)) c.inverse
     ⟨ok,O.mul ok value⟩
   else ⟨O.zero,O.zero⟩
 
-def slot (c : Common A) (d : ℕ) (ζ : K) (s₀ b i : J) : Packet A :=
-  let diag := selected O cardK C₀ U f c d ζ s₀ b i 1
-  let away := selected O cardK C₀ U f c d ζ s₀ b i 0
+def slotWithLowerGuard (check : Bool) (c : Common A) (d : ℕ) (ζ : K) (s₀ b i : J) : Packet A :=
+  let diag := selectedWithLowerGuard O cardK C₀ U f check c d ζ s₀ b i 1
+  let away := selectedWithLowerGuard O cardK C₀ U f check c d ζ s₀ b i 0
   let δ := c.diagonal
   let merge (x y : A) := O.add (O.mul δ x) (O.mul (O.sub O.one δ) y)
   ⟨merge diag.ok away.ok,merge diag.value away.value⟩
+
+def selected (c : Common A) (d : ℕ) (ζ : K) (s₀ b i : J) (w : ℕ) : Packet A :=
+  selectedWithLowerGuard O cardK C₀ U f true c d ζ s₀ b i w
+
+def slot (c : Common A) (d : ℕ) (ζ : K) (s₀ b i : J) : Packet A :=
+  slotWithLowerGuard O cardK C₀ U f true c d ζ s₀ b i
 
 end Short
 
@@ -343,13 +352,16 @@ variable [DecidableEq K] (f : DenseMaskRow K s)
 
 /-- One common inverse is built for the entire actual first-column
 table. Both roots occur only in specialization theorems. -/
-def mount (cardK d₀ e₀ d : ℕ) (ζ : K) : (J × J) → J → Packet (Word K d₀ e₀) :=
+def mountWithLowerGuard (check : Bool) (cardK d₀ e₀ d : ℕ) (ζ : K) : (J × J) → J → Packet (Word K d₀ e₀) :=
   let O := ops f d₀ e₀
   let C₀ := scalar f d₀ e₀
   let U := inner f d₀ e₀
   let T := outer f d₀ e₀
   let c := shared O cardK (O.sub U T) (hasse O C₀ U f 1)
-  fun sb i => slot O cardK C₀ U f c d ζ sb.1 sb.2 i
+  fun sb i => slotWithLowerGuard O cardK C₀ U f check c d ζ sb.1 sb.2 i
+
+def mount (cardK d₀ e₀ d : ℕ) (ζ : K) : (J × J) → J → Packet (Word K d₀ e₀) :=
+  mountWithLowerGuard f true cardK d₀ e₀ d ζ
 
 end Mount
 
@@ -524,13 +536,23 @@ private theorem smallBelow {v : ℕ} (a : DenseMaskRow K v) (u : K) (k : ℕ) (h
       · exact H.2
 
 
+/-- Proof-only premise for the lower check at the active evaluation
+mark; the inactive candidate does not need to satisfy it. -/
+abbrev ActiveLowerOK (hn : 1 < Q) (f : DenseMaskRow K s)
+    (d : ℕ) (ζ t u : K) (s₀ b i : J) : Prop :=
+  let w : ℕ := if u = t then 1 else 0
+  let r := denseBranchRowExponent (w : ℤ) s₀ b
+  let k := ((w+1 : ℕ) : ℤ)-r.2
+  ¬ k < 0 → denseBranchBelowZero ((DenseN4Wrap.firstFraction hn f d ζ t b i).num r.1) u k.toNat = true
+
 include hC hU hDiff hf hu hs hcard in
 /-- Every flag/value preserves the old distinction between a pole
 (refusal) and a regular value that happens to be zero. -/
-private theorem selected_exact (hn : 1 < Q) (D : A) (hD : R.eval D = F.derivative.eval u)
-    (d : ℕ) (ζ : K) (s₀ b i : J) :
+private theorem selectedWithLowerGuard_exact (hn : 1 < Q) (D : A) (hD : R.eval D = F.derivative.eval u)
+    (d : ℕ) (ζ : K) (s₀ b i : J) (check : Bool)
+    (hLower : check = false → ActiveLowerOK hn f d ζ t u s₀ b i) :
     let w : ℕ := if u = t then 1 else 0
-    specialize O R (selected O cardK C₀ U f (shared O cardK diff D) d ζ s₀ b i w) =
+    specialize O R (selectedWithLowerGuard O cardK C₀ U f check (shared O cardK diff D) d ζ s₀ b i w) =
       denseBranchColumnResidue (DenseN4Wrap.firstFraction hn f d ζ t b i)
         u (w : ℤ) ζ 1 (F.derivative.eval u) s₀ b := by
   let w : ℕ := if u = t then 1 else 0
@@ -542,6 +564,7 @@ private theorem selected_exact (hn : 1 < Q) (D : A) (hD : R.eval D = F.derivativ
   let guard := if k.toNat = 0 then O.one
     else if k.toNat = 1 then zeroBit O cardK (P 0)
     else O.mul (zeroBit O cardK (P 0)) (zeroBit O cardK (P 1))
+  let ok := if check then O.mul c.valid guard else c.valid
   have hr : 0 ≤ r.2 := by
     have H := (denseBranchRowExponent_exact (q := Q) (w : ℤ) s₀ b).1
     change (r.1.val : ℤ) + (w : ℤ) * (b.val : ℤ) + (s₀.val : ℤ) = ((n+1 : ℕ) : ℤ) * r.2 at H
@@ -563,7 +586,7 @@ private theorem selected_exact (hn : 1 < Q) (D : A) (hD : R.eval D = F.derivativ
   have hPhase :
       ζ^((w : ℤ)*((Nat.choose b.val 2 : ℕ) : ℤ)) = ζ^(w*Nat.choose b.val 2) := by
     rw [← Int.natCast_mul,zpow_natCast]
-  change specialize O R (selected O cardK C₀ U f c d ζ s₀ b i w) = _
+  change specialize O R (selectedWithLowerGuard O cardK C₀ U f check c d ζ s₀ b i w) = _
   unfold denseBranchColumnResidue denseBranchResidue
   change _ = (denseBranchFirstHasse a.den u).bind (fun m =>
     if (m:ℤ)-r.2 < 0 then some 0
@@ -587,8 +610,8 @@ private theorem selected_exact (hn : 1 < Q) (D : A) (hD : R.eval D = F.derivativ
     simp [specialize,hV,R.zero]
   · rw [ite_eq_right hkneg]
     change specialize O R (if k < 0 then _ else if k.toNat ≤ 2 then
-      ⟨O.mul c.valid guard,
-        O.mul (O.mul c.valid guard) (O.mul (O.mul (O.mul (C₀ (ζ^(w*Nat.choose b.val 2)))
+      ⟨ok,
+        O.mul ok (O.mul (O.mul (O.mul (C₀ (ζ^(w*Nat.choose b.val 2)))
           (power O c.derivative r.2.toNat)) (P k.toNat)) c.inverse)⟩
       else _) = _
     rw [ite_eq_right hkneg,ite_eq_left hk]
@@ -609,28 +632,45 @@ private theorem selected_exact (hn : 1 < Q) (D : A) (hD : R.eval D = F.derivativ
           simp only [guard,h0,h1,ite_false,R.mul,zeroBit_eval O cardK R hcard,hjet,hb]
           by_cases hP0 : denseMarkedHasse (a.num r.1) u 0 = 0 <;>
             by_cases hP1 : denseMarkedHasse (a.num r.1) u 1 = 0 <;> simp [hP0,hP1]
+    have hok : R.eval ok = if denseBranchBelowZero (a.num r.1) u k.toNat then 1 else 0 := by
+      cases hcheck : check with
+      | false =>
+        have hl := hLower hcheck hkneg
+        change denseBranchBelowZero (a.num r.1) u k.toNat = true at hl
+        simp [ok,hcheck,hV,hl]
+      | true => simp [ok,hcheck,R.mul,hV,hguard]
     have hcD : R.eval c.derivative = F.derivative.eval u := hD
-    simp only [specialize,R.mul,hV,one_mul,hguard,hC,power_eval O R,hcD,hjet,hIn,
+    simp only [specialize,R.mul,hok,hC,power_eval O R,hcD,hjet,hIn,
       ← zpow_natCast,he,div_eq_mul_inv]
     split <;> simp_all
 
 include hC hU hDiff hf hu hs hcard in
-theorem slot_exact (hn : 1 < Q) (D : A) (hD : R.eval D = F.derivative.eval u)
-    (d : ℕ) (ζ : K) (s₀ b i : J) :
-    specialize O R (slot O cardK C₀ U f (shared O cardK diff D) d ζ s₀ b i) =
+theorem slotWithLowerGuard_exact (hn : 1 < Q) (D : A) (hD : R.eval D = F.derivative.eval u)
+    (d : ℕ) (ζ : K) (s₀ b i : J) (check : Bool)
+    (hLower : check = false → ActiveLowerOK hn f d ζ t u s₀ b i) :
+    specialize O R (slotWithLowerGuard O cardK C₀ U f check (shared O cardK diff D) d ζ s₀ b i) =
       denseBranchColumnResidue (DenseN4Wrap.firstFraction hn f d ζ t b i)
         u (if u = t then 1 else 0) ζ 1 (F.derivative.eval u) s₀ b := by
   have hD₀ : R.eval D ≠ 0 := hD ▸ stripRootDerivative F hs u hu
   have hδ := (shared_exact O R diff t u hDiff cardK hcard D hD₀).1
-  have H := selected_exact O R C₀ U diff f t u hC hU hDiff hf hu hs cardK hcard hn D hD d ζ s₀ b i
+  have H := selectedWithLowerGuard_exact O R C₀ U diff f t u hC hU hDiff hf hu hs cardK hcard hn D hD d ζ s₀ b i check hLower
   dsimp only at H
-  unfold slot specialize
+  unfold slotWithLowerGuard specialize
   simp only [R.add,R.mul,R.sub,R.one,hδ]
   by_cases ht : u = t
   · simp only [ht,ite_true,one_mul,sub_self,zero_mul,add_zero] at *
     exact H
   · simp only [ht,ite_false,zero_mul,sub_zero,one_mul,zero_add] at *
     exact H
+
+include hC hU hDiff hf hu hs hcard in
+theorem slot_exact (hn : 1 < Q) (D : A) (hD : R.eval D = F.derivative.eval u)
+    (d : ℕ) (ζ : K) (s₀ b i : J) :
+    specialize O R (slot O cardK C₀ U f (shared O cardK diff D) d ζ s₀ b i) =
+      denseBranchColumnResidue (DenseN4Wrap.firstFraction hn f d ζ t b i)
+        u (if u = t then 1 else 0) ζ 1 (F.derivative.eval u) s₀ b :=
+  slotWithLowerGuard_exact O R C₀ U diff f t u hC hU hDiff hf hu hs cardK hcard
+    hn D hD d ζ s₀ b i true (by intro h; contradiction)
 
 end Correct
 
@@ -651,11 +691,12 @@ local notation "F₁" => (F.map (AdjoinRoot.of F))
 include hs hcard in
 /-- The actual literal bounded two-mark table restricts to the old
 first mounted column at every independently chosen proof-side pair. -/
-theorem mount_exact (hn : 1 < Q) (d : ℕ) (ζ : K) (sb : J × J) (i : J) :
+theorem mountWithLowerGuard_exact (hn : 1 < Q) (d : ℕ) (ζ : K) (sb : J × J) (i : J) (check : Bool)
+    (hLower : check = false → ActiveLowerOK hn f d ζ t u sb.1 sb.2 i) :
     let he : 1 < (F₁).natDegree := by rw [second_degree hm hd]; exact hd
     let R := model f hf hm hd he t u ht hu
     specialize (ops f F.natDegree (F₁).natDegree) R
-      (mount f cardK F.natDegree (F₁).natDegree d ζ sb i) =
+      (mountWithLowerGuard f check cardK F.natDegree (F₁).natDegree d ζ sb i) =
     denseBranchColumnResidue (MountedFirstFrame.rows hn f d ζ t i sb.2).1
       u (firstMarkBranchWeight t u) ζ 1 (denseMarkedHasse f u 1) sb.1 sb.2 := by
   dsimp only
@@ -674,8 +715,18 @@ theorem mount_exact (hn : 1 < Q) (d : ℕ) (ζ : K) (sb : J × J) (i : J) :
   have hD' : denseMarkedHasse f u 1 = F.derivative.eval u := by
     rw [denseMarkedHasse_exact,hf,taylor_coeff_one]
   rw [MountedFirstFrame.rows_exact,hD']
-  exact slot_exact O R C₀ U (O.sub U T) f t u hC hU hDiff hf hu hs cardK hcard
-    hn (hasse O C₀ U f 1) hD d ζ sb.1 sb.2 i
+  exact slotWithLowerGuard_exact O R C₀ U (O.sub U T) f t u hC hU hDiff hf hu hs cardK hcard
+    hn (hasse O C₀ U f 1) hD d ζ sb.1 sb.2 i check hLower
+
+include hs hcard in
+theorem mount_exact (hn : 1 < Q) (d : ℕ) (ζ : K) (sb : J × J) (i : J) :
+    let he : 1 < (F₁).natDegree := by rw [second_degree hm hd]; exact hd
+    let R := model f hf hm hd he t u ht hu
+    specialize (ops f F.natDegree (F₁).natDegree) R
+      (mount f cardK F.natDegree (F₁).natDegree d ζ sb i) =
+    denseBranchColumnResidue (MountedFirstFrame.rows hn f d ζ t i sb.2).1
+      u (firstMarkBranchWeight t u) ζ 1 (denseMarkedHasse f u 1) sb.1 sb.2 :=
+  mountWithLowerGuard_exact f hf hm hd hs t u ht hu cardK hcard hn d ζ sb i true (by intro h; contradiction)
 
 end MountExact
 

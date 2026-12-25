@@ -18,11 +18,11 @@ structure GradeZeroIngress (c : MountedOwnerLoop.Chart K n s a) (cardK d₀ : �
   width : d₀ = c.F.natDegree
   card : cardK = Fintype.card K
 
-/-- Prefill grade zero and omit the certified finite guard. The frozen
-finite values and the original dispatch and seal are unchanged. -/
+/-- Prefill grade zero, omitting the certified lower-probe and table
+checks. The same frozen values, dispatch and seal are retained. -/
 noncomputable def runGradeZeroAtDegree (c : MountedOwnerLoop.Chart K n s a) (p cardK d₀ : ℕ)
     (_ : GradeZeroIngress c cardK d₀) : Option (MountedOwnerLoop.Reply K n s a) :=
-  let prepared := FirstNativePhase.mountWithGradeZero true c.cover p cardK d₀ d₀ c.d c.zeta
+  let prepared := FirstNativePhase.mountWithChecks true false c.cover p cardK d₀ d₀ c.d c.zeta
   let read := FirstPairAssembly.readPairsOfMount c.cover d₀ d₀ prepared
   let finite := some fun sb ij => (read sb ij).value
   let assembled := FirstPairLeading.assembleFrom c.cover d₀ c.d c.zeta c.order c.alpha finite
@@ -33,18 +33,27 @@ stored owner banks, not just equality of finite solution sets. -/
 theorem runGradeZeroAtDegree_eq (c : MountedOwnerLoop.Chart K n s a) (p cardK d₀ : ℕ)
     (cert : GradeZeroIngress c cardK d₀) :
     runGradeZeroAtDegree c p cardK d₀ cert = runAtDegree c p cardK d₀ := by
-  have H : FirstNativePhase.mountWithGradeZero true c.cover p cardK d₀ d₀ c.d c.zeta =
+  have H : FirstNativePhase.mountWithChecks true false c.cover p cardK d₀ d₀ c.d c.zeta =
       FirstNativePhase.mount (n := n) c.cover p cardK d₀ d₀ c.d c.zeta := by
-    apply FirstNativePhase.mountWithGradeZero_eq
-    intro s₀ i
-    rw [cert.width]
-    have E := firstGradeZeroPacket c.cover cert.cover cert.monic cert.degree cert.splits cert.separable
-      c.order cardK cert.card c.d c.zeta s₀ i
-    generalize hb : (c.F.map (AdjoinRoot.of c.F)).natDegree = b at E
-    have H := hb.symm.trans (FirstPairJets.second_degree cert.monic cert.degree)
-    clear hb
-    subst b
-    exact E
+    apply FirstNativePhase.mountWithChecks_eq
+    · intro s₀ i
+      rw [cert.width]
+      have E := firstGradeZeroPacket c.cover cert.cover cert.monic cert.degree cert.splits cert.separable
+        c.order cardK cert.card c.d c.zeta s₀ i
+      generalize hb : (c.F.map (AdjoinRoot.of c.F)).natDegree = b at E
+      have H := hb.symm.trans (FirstPairJets.second_degree cert.monic cert.degree)
+      clear hb
+      subst b
+      exact E
+    · intro s₀ b i hb
+      rw [cert.width]
+      have E := firstPositivePacket_skip_eq c.cover cert.cover cert.monic cert.degree
+        cert.splits cert.separable c.order cardK cert.card c.d c.zeta (s₀,b) i hb
+      generalize he : (c.F.map (AdjoinRoot.of c.F)).natDegree = e at E
+      have H := he.symm.trans (FirstPairJets.second_degree cert.monic cert.degree)
+      clear he
+      subst e
+      exact E
   let O := FirstPairJets.ops c.cover d₀ d₀
   let old := FirstNativePhase.mount (n := n) c.cover p cardK d₀ d₀ c.d c.zeta
   have Hchecked (sb : Fin (n+1) × Fin (n+1)) (i : Fin (n+1)) :
@@ -77,7 +86,7 @@ theorem runGradeZeroAtDegree_eq (c : MountedOwnerLoop.Chart K n s a) (p cardK d�
   change runObserved c (FirstPairLeading.runAssembled c.F c.d c.zeta
     (FirstPairLeading.assembleFrom c.cover d₀ c.d c.zeta c.order c.alpha
       (some fun sb ij => (FirstPairAssembly.readPairsOfMount c.cover d₀ d₀
-        (FirstNativePhase.mountWithGradeZero true c.cover p cardK d₀ d₀ c.d c.zeta) sb ij).value))) =
+        (FirstNativePhase.mountWithChecks true false c.cover p cardK d₀ d₀ c.d c.zeta) sb ij).value))) =
     runAtDegree c p cardK d₀
   rw [H]
   simp only [runAtDegree,FirstPairLeading.runAtDegree,FirstPairLeading.assemble,

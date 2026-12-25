@@ -10410,3 +10410,14 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.firstPositiveResidue_isSome
 #print axioms PrimeFieldFactorization.RiemannRoch.firstJet_literal_ok
 #print axioms PrimeFieldFactorization.RiemannRoch.FirstPairAssembly.readPairsOfMount
+
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairJets.selectedWithLowerGuard
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairJets.slotWithLowerGuard
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairJets.mountWithLowerGuard
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairJets.ActiveLowerOK
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairJets.slotWithLowerGuard_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairJets.mountWithLowerGuard_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstNativePhase.mountWithChecks
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstNativePhase.mountWithChecks_eq
+#print axioms PrimeFieldFactorization.RiemannRoch.firstPositiveLowerOK
+#print axioms PrimeFieldFactorization.RiemannRoch.firstPositivePacket_skip_eq
