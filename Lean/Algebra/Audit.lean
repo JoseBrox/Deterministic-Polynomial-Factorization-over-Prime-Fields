@@ -10635,3 +10635,6 @@ end
 
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicHigherDerivativeStrideJoin.from_derivative
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicHigherDerivativeStrideJoin.raw_stride_route
+
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.firstIngressAt
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.firstIngress_scheduled

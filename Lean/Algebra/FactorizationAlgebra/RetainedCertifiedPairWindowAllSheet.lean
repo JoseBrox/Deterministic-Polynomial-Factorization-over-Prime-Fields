@@ -66,14 +66,14 @@ def afterAtMeasuredAllSheets (ρ : ℕ) (r : MountedOwnerLoop.Reply (PrimaryFirs
       (nextChart A f tp start nextPort) bank 3 ((Q-1)*ρ.factorization Q+1))
 
 set_option maxHeartbeats 1600000 in
-/-- The measured degree and certified first receive are unchanged.
+/-- The certified first receive takes the same scheduled degree.
 Only on a continued reply does this sibling use the certified
 all-sheet read on the scheduled next chart. -/
 def runCertifiedAllSheets (hf : φ f = A.original.source) : Option (Result A f tp start nextPort) :=
   let c₀ : Chart (PrimaryFirstWindow.Coefficient A) n s m := firstChart A f tp start hE fallback
-  let ρ := denseMaskDegree c₀.cover
+  let ρ := Q*d
   (FirstPairReceive.runGradeZeroAtDegree c₀ p (cardWord p n) ρ
-    (firstIngress A f tp start hE fallback hf)).map (afterAtMeasuredAllSheets A f tp start nextPort ρ)
+    (firstIngress_scheduled A f tp start hE fallback hf)).map (afterAtMeasuredAllSheets A f tp start nextPort ρ)
 
 set_option maxHeartbeats 1800000 in
 /-- The literal first seal supplies the alignment. No product
@@ -82,9 +82,9 @@ theorem runCertifiedAllSheets_eq (hf : φ f = A.original.source) :
     runCertifiedAllSheets A f tp start hE fallback nextPort hf =
       runCertified A f tp start hE fallback nextPort hf := by
   let c : Chart (PrimaryFirstWindow.Coefficient A) n s m := firstChart A f tp start hE fallback
-  let ρ := denseMaskDegree c.cover
+  let ρ := Q*d
   let I : FirstPairReceive.GradeZeroIngress c (cardWord p n) ρ :=
-    firstIngress A f tp start hE fallback hf
+    firstIngress_scheduled A f tp start hE fallback hf
   let a := FirstPairReceive.runGradeZeroAtDegree c p (cardWord p n) ρ I
   change a.map (afterAtMeasuredAllSheets A f tp start nextPort ρ) =
     a.map (afterAtDegree A f tp start nextPort ρ)
@@ -97,9 +97,7 @@ theorem runCertifiedAllSheets_eq (hf : φ f = A.original.source) :
       have hA := FirstPairReceive.runGradeZero_anchored c p (cardWord p n) ρ I bank h
       have hBank : PrimaryAnchoredDrive.Anchored (nativeWord A 2 f) (chart A 2).zeta d
           (PrimaryFirstOwners.owner A tp) bank := hA
-      have hρ : ρ = Q*d := I.width.trans (PrimaryWindowChart.degree A 2)
       have hCap : 3 ≤ (Q-1)*ρ.factorization Q+1 := by
-        rw [hρ]
         change 3 ≤ n*(Q*d).factorization Q + 1
         have hq : Nat.Prime Q := Fact.out
         have hValue : 1 ≤ (Q*d).factorization Q :=

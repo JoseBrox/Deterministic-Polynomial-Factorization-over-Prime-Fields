@@ -83,9 +83,10 @@ def run : Option (Result A f tp start nextPort) :=
   (FirstPairReceive.runAtDegree c₀ p (cardWord p n) ρ).map
     (afterAtDegree A f tp start nextPort ρ)
 
-theorem firstIngress (hf : φ f = A.original.source) :
+theorem firstIngressAt (hf : φ f = A.original.source) (ρ : ℕ)
+    (hρ : ρ = (firstChart A f tp start hE fallback).F.natDegree) :
     FirstPairReceive.GradeZeroIngress (firstChart A f tp start hE fallback)
-      (cardWord p n) (denseMaskDegree (firstChart A f tp start hE fallback).cover) := by
+      (cardWord p n) ρ := by
   let c := firstChart A f tp start hE fallback
   have hc : φ c.cover = c.F := nativeWord_exact A 2 f hf
   have hd : 1 < c.F.natDegree := by
@@ -94,20 +95,34 @@ theorem firstIngress (hf : φ f = A.original.source) :
     exact lt_of_lt_of_le (Fact.out : Nat.Prime Q).one_lt
       (Nat.le_mul_of_pos_right _ A.original.degree_pos)
   exact ⟨hc,(PrimaryFirstWindow.chart A).monic,PrimaryFirstWindow.splits A,
-    PrimaryFirstWindow.separable A,hd,by rw [denseMaskDegree_exact,hc],cardWord_exact A⟩
+    PrimaryFirstWindow.separable A,hd,hρ,cardWord_exact A⟩
 
-/-- On the certified first cover, reuse the same measured degree and
-continuation while omitting redundant first-pivot tests. -/
+theorem firstIngress (hf : φ f = A.original.source) :
+    FirstPairReceive.GradeZeroIngress (firstChart A f tp start hE fallback)
+      (cardWord p n) (denseMaskDegree (firstChart A f tp start hE fallback).cover) := by
+  apply firstIngressAt A f tp start hE fallback hf
+  rw [denseMaskDegree_exact]
+  rw [show φ (firstChart A f tp start hE fallback).cover = (firstChart A f tp start hE fallback).F from nativeWord_exact A 2 f hf]
+
+theorem firstIngress_scheduled (hf : φ f = A.original.source) :
+    FirstPairReceive.GradeZeroIngress (firstChart A f tp start hE fallback)
+      (cardWord p n) (Q*d) :=
+  firstIngressAt A f tp start hE fallback hf _ (PrimaryWindowChart.degree A 2).symm
+
+/-- On the certified first cover, the schedule supplies the degree used
+by the first receive and its continuation; no dense degree scan is needed. -/
 def runCertified (hf : φ f = A.original.source) : Option (Result A f tp start nextPort) :=
   let c₀ := firstChart A f tp start hE fallback
-  let ρ := denseMaskDegree c₀.cover
+  let ρ := Q*d
   (FirstPairReceive.runGradeZeroAtDegree c₀ p (cardWord p n) ρ
-    (firstIngress A f tp start hE fallback hf)).map (afterAtDegree A f tp start nextPort ρ)
+    (firstIngress_scheduled A f tp start hE fallback hf)).map (afterAtDegree A f tp start nextPort ρ)
 
 theorem runCertified_eq (hf : φ f = A.original.source) :
     runCertified A f tp start hE fallback nextPort hf =
       run A f tp start hE fallback nextPort := by
-  simp only [runCertified,run,FirstPairReceive.runGradeZeroAtDegree_eq]
+  have E : denseMaskDegree (firstChart A f tp start hE fallback).cover = Q*d :=
+    (firstIngress A f tp start hE fallback hf).width.trans (PrimaryWindowChart.degree A 2)
+  simp only [runCertified,run,FirstPairReceive.runGradeZeroAtDegree_eq,E]
 
 /-- The injected coefficient word has exactly the same degree, even
 without a successful owner run or a well-formed-input assumption. -/
