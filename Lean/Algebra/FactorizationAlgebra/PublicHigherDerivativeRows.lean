@@ -815,13 +815,6 @@ private theorem mountedPackets (xs : List (ZMod p)) :
       packet (rawWord c++[false])++paddedCoefficients xs
     rw [← PublicNonmonicPowerIngress.padded_word c,ih]
 
-private theorem widthFits (p : Nat) : p < 2^PublicNonmonicPowerIngress.mountedWidth p := by
-  unfold PublicNonmonicPowerIngress.mountedWidth
-  rw [Nat.pow_succ]
-  have h : p ≤ 2^rawWidth p := Nat.le_pow_clog (by decide) p
-  have := Nat.two_pow_pos (rawWidth p)
-  omega
-
 end Algebra
 
 def stageBudget (w inputLength n outputLength : Nat) :=
@@ -943,7 +936,7 @@ theorem raw_regular (pre : List (ZMod p)) (b : ZMod p) (h : 2≤pre.length) (hb 
     obtain ⟨a,_,rfl⟩ := List.mem_map.mp ha
     exact ZMod.val_lt a
   have hlenvs : vs.length=pre.length+1 := by simp [vs,cs,normalizedCoeffs]
-  have t₀ := PublicHigherDerivativeGuard.ready_exact _ r events _ H w p vs HP.pos (widthFits p) hvs pk mod blank
+  have t₀ := PublicHigherDerivativeGuard.ready_exact _ r events _ H w p vs HP.pos (PublicNonmonicPowerIngress.mountedWidth_fits p) hvs pk mod blank
   have nonzero : derivativeSeen p 0 vs = true := by
     cases C : derivativeSeen p 0 vs
     · have E := (PublicHigherDerivativeGuard.derivative_zero cs).1 C
@@ -965,7 +958,7 @@ theorem raw_regular (pre : List (ZMod p)) (b : ZMod p) (h : 2≤pre.length) (hb 
     rw [← E]; simp only [r] at pk ⊢; rw [pk]
   rw [eq] at t₂
   obtain ⟨t,d,T⟩ := mounted_regular _ l w p last a master f orig e.reverse xs events _ HP.one_lt
-    (widthFits p) hx fexp t₂
+    (PublicNonmonicPowerIngress.mountedWidth_fits p) hx fexp t₂
   have srcFull : packets w (a::xs)=packetResult pre b := by rw [← E,mountedPackets]; rfl
   have len : xs.length=pre.length := by rw [E,List.length_cons] at hlenvs; omega
   rw [prod,srcFull,len] at T

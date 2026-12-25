@@ -1787,6 +1787,7 @@ import FactorizationAlgebra.RetainedFirstNormPromiseF7
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicNonmonicPowerIngress.prepared_issue
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicNonmonicPowerIngress.unopened
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicNonmonicPowerIngress.powerLift
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicNonmonicPowerIngress.mountedWidth_fits
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicNonmonicPowerIngress.padded_word
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicNonmonicPowerIngress.nonmonic_gt_two
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicNonmonicPowerIngress.raw_ready
@@ -9851,6 +9852,7 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedDrive.windowCap
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedDrive.windowCap_exact
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedDrive.driveWindow
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedDrive.driveWindowAtCap
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedDrive.driveWindow_of_slot_none
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedDrive.driveAt_exact
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryReachedDrive.driveWindow_at_cap_exact
@@ -10276,6 +10278,7 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.FirstPairLeading.leading_read_exact
 #print axioms PrimeFieldFactorization.RiemannRoch.FirstPairLeading.assemble
 #print axioms PrimeFieldFactorization.RiemannRoch.FirstPairLeading.run
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairLeading.runAtDegree
 #print axioms PrimeFieldFactorization.RiemannRoch.FirstPairLeading.assemble_replaces_leading
 #print axioms PrimeFieldFactorization.RiemannRoch.FirstPairLeading.run_replaces_leading
 #print axioms PrimeFieldFactorization.RiemannRoch.FirstPairLeading.run_exact
@@ -10289,6 +10292,7 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.FirstPairReceive.dispatch
 #print axioms PrimeFieldFactorization.RiemannRoch.FirstPairReceive.dispatch_exact
 #print axioms PrimeFieldFactorization.RiemannRoch.FirstPairReceive.run
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairReceive.runAtDegree
 #print axioms PrimeFieldFactorization.RiemannRoch.FirstPairReceive.run_of_normalizer
 #print axioms PrimeFieldFactorization.RiemannRoch.FirstPairReceive.run_exact
 #print axioms PrimeFieldFactorization.RiemannRoch.FirstPairReceiveF5.actual_first_reply
@@ -10304,6 +10308,7 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.run
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.first_exact
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.run_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.run_reuses_degree
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.continued_exact
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindowF5.input
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindowF5.row_exact

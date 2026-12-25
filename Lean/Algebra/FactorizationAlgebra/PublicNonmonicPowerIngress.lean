@@ -550,7 +550,7 @@ variable {p : Nat} [Fact p.Prime]
 
 def mountedWidth (p : Nat) : Nat := rawWidth p+1
 
-private theorem fits (p : Nat) : p < 2^mountedWidth p := by
+theorem mountedWidth_fits (p : Nat) : p < 2^mountedWidth p := by
   unfold mountedWidth
   rw [Nat.pow_succ]
   have h : p ≤ 2^rawWidth p := Nat.le_pow_clog (by decide) p
@@ -567,7 +567,7 @@ theorem padded_word (a : ZMod p) :
   apply sameBits
   · simp [rawWord,canonicalBits_length,mountedWidth]
   · have h : a.val < 2^rawWidth p := (ZMod.val_lt a).trans_le (Nat.le_pow_clog (by decide) p)
-    have h' : a.val < 2^mountedWidth p := (ZMod.val_lt a).trans (fits p)
+    have h' : a.val < 2^mountedWidth p := (ZMod.val_lt a).trans (mountedWidth_fits p)
     rw [padValue,rawWord,readCanonicalBits _ _ h,readCanonicalBits _ _ h']
 
 /-- In characteristic two there is no nonzero nonmonic leading scalar.
@@ -622,7 +622,7 @@ theorem raw_ready (c b : ZMod p) (hb : b ≠ 0) (h₁ : b ≠ 1) :
   rw [show (execute PublicMonicLinearOutputTape.tick t s).2 = [] from congrArg Prod.snd hr] at he
   have htape := ingressLayout (rawKept c b) w bs rs
     ((canonicalBits_length _ _).trans (canonicalBits_length _ _).symm)
-    (by rw [readCanonicalBits _ _ (fits p)]; exact hm)
+    (by rw [readCanonicalBits _ _ (mountedWidth_fits p)]; exact hm)
   have hPacked : rawPacked c b = ⟨[],packet w++packet bs⟩ := by
     unfold rawPacked w bs
     rw [← padded_word b]
@@ -632,7 +632,7 @@ theorem raw_ready (c b : ZMod p) (hb : b ≠ 0) (h₁ : b ≠ 1) :
     rw [← hPacked] at htape
     exact htape
   obtain ⟨k,hk,hz⟩ := enterPower a z _ hc rfl
-  have ⟨hI,hE,hP⟩ := prepared_issue (rawKept c b) w n p b.val (fits p) hm
+  have ⟨hI,hE,hP⟩ := prepared_issue (rawKept c b) w n p b.val (mountedWidth_fits p) hm
   have hEval : issue z =
       .scan (cycleFrameAt .abc n 1 0 p [] [] [] [] [] []) ⟨[],bs⟩ ⟨[],e⟩ := by
     simpa only [z,hPacked] using hI
@@ -669,7 +669,7 @@ theorem raw_inverse (c b : ZMod p) (hb : b ≠ 0) (h₁ : b ≠ 1) :
   let n := mountedWidth p
   obtain ⟨e,j,_,hExp,hj,hRun⟩ := raw_ready c b hb h₁
   obtain ⟨r,out,hr,hV,k,hk,hE⟩ := ResultReissue.square_and_multiply .abc n p b.val
-    [] [] [] [] [] [] [] e (fits p) (Fact.out : p.Prime).one_lt (ZMod.val_lt b)
+    [] [] [] [] [] [] [] e (mountedWidth_fits p) (Fact.out : p.Prime).one_lt (ZMod.val_lt b)
   refine ⟨e,j+k,r,out,hExp,Nat.add_le_add hj hk,?_,hr,?_⟩
   · rw [execute_add,hRun]
     change (let z := execute tick k (.powering _ _); (z.1,[]++z.2)) = _

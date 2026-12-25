@@ -52,7 +52,7 @@ theorem literal_at_cap (old : MountedOwnerLoop.Banks (Old tower) 2 4 3) :
     driveWindow tower chart old = driveAt tower chart old 3 3 := by
   have hc : windowCap tower chart.cover = 3 := cap_exact
   have ha : 3 ≤ 2+1 ∧ 2+1 ≤ windowCap tower chart.cover := ⟨le_rfl,by rw [hc]⟩
-  rw [driveWindow,ite_eq_left ha,hc]
+  rw [driveWindow,PrimaryReachedDrive.driveWindowAtCap,ite_eq_left ha,hc]
 
 local instance terminalFixtureFive : Fact (Nat.Prime 5) := ⟨by decide⟩
 

@@ -68,9 +68,52 @@ def after (r : MountedOwnerLoop.Reply K₂ n s m) : Result A f tp start nextPort
   | .inl stop => .inl stop
   | .inr bank => .inr (bank,PrimaryReachedDrive.driveWindow (tower A 2) (nextChart A f tp start nextPort) bank)
 
+/-- The measured degree is shared by the first solve and, only on
+continuation, by the next field's cap. -/
 def run : Option (Result A f tp start nextPort) :=
-  (FirstPairReceive.run (firstChart A f tp start hE fallback) p (cardWord p n)).map
-    (after A f tp start nextPort)
+  let c₀ := firstChart A f tp start hE fallback
+  let c₁ := nextChart A f tp start nextPort
+  let ρ := denseMaskDegree c₀.cover
+  (FirstPairReceive.runAtDegree c₀ p (cardWord p n) ρ).map fun
+    | .inl stop => .inl stop
+    | .inr bank => .inr (bank, PrimaryReachedDrive.driveWindowAtCap (tower A 2) c₁ bank
+      ((Q-1)*ρ.factorization Q+1))
+
+/-- The injected coefficient word has exactly the same degree, even
+without a successful owner run or a well-formed-input assumption. -/
+theorem run_reuses_degree :
+    run A f tp start hE fallback nextPort =
+      (FirstPairReceive.run (firstChart A f tp start hE fallback) p (cardWord p n)).map
+        (after A f tp start nextPort) := by
+  let c₀ := firstChart A f tp start hE fallback
+  let c₁ := nextChart A f tp start nextPort
+  have hCap : PrimaryReachedDrive.windowCap (tower A 2) c₁.cover =
+      (Q-1)*(denseMaskDegree c₀.cover).factorization Q+1 := by
+    calc
+      _ = (Q-1)*(φ c₁.cover).natDegree.factorization Q+1 :=
+        PrimaryReachedDrive.windowCap_exact (tower A 2) c₁.cover
+      _ = _ := by
+        change (Q-1)*(φ (nativeWord A 3 f)).natDegree.factorization Q+1 =
+          (Q-1)*(denseMaskDegree (nativeWord A 2 f)).factorization Q+1
+        let e : K₂ →+* K₃ := PrimaryReachedOwner.scalar (tower A 2)
+        have hw : FinishedFieldHandoff.mapWord e (nativeWord A 2 f) = nativeWord A 3 f :=
+          PrimaryWindowChart.nativeWord_step A 2 f
+        have hd : (φ (nativeWord A 3 f)).natDegree = (φ (nativeWord A 2 f)).natDegree := calc
+          _ = (φ (FinishedFieldHandoff.mapWord e (nativeWord A 2 f))).natDegree :=
+            congrArg (fun w : DenseMaskRow K₃ s => (φ w).natDegree) hw.symm
+          _ = ((φ (nativeWord A 2 f)).map e).natDegree :=
+            congrArg Polynomial.natDegree (FinishedFieldHandoff.word_polynomial e (nativeWord A 2 f))
+          _ = _ := Polynomial.natDegree_map_eq_of_injective e.injective (φ (nativeWord A 2 f))
+        rw [hd,denseMaskDegree_exact]
+
+  change (FirstPairReceive.run c₀ p (cardWord p n)).map
+    (fun (r : MountedOwnerLoop.Reply K₂ n s m) => match r with
+      | .inl stop => Sum.inl stop
+      | .inr bank => Sum.inr (bank, PrimaryReachedDrive.driveWindowAtCap (tower A 2) c₁ bank
+        ((Q-1)*(denseMaskDegree c₀.cover).factorization Q+1))) =
+      (FirstPairReceive.run c₀ p (cardWord p n)).map (after A f tp start nextPort)
+  rw [← hCap]
+  rfl
 
 set_option maxHeartbeats 1300000 in
 /-- Remove the old first frame build from execution while preserving
@@ -102,8 +145,7 @@ theorem run_exact (hf : φ f = A.original.source) (hw : 1 < s)
     run A f tp start hE fallback nextPort =
       (MountedOwnerLoop.first (firstChart A f tp start hE fallback)).map
         (after A f tp start nextPort) := by
-  unfold run
-  rw [first_exact A f tp start hE fallback hf hw hprod]
+  rw [run_reuses_degree A f tp start hE fallback nextPort, first_exact A f tp start hE fallback hf hw hprod]
 
 /-- In a continued result the bank was literally returned by the first
 seal and retains cover, deck, degree and original selected marks. The
@@ -199,7 +241,7 @@ theorem continued_native_plateau
   have hr : r = PrimaryReachedDrive.driveAt T c bank 3
       (PrimaryReachedDrive.windowCap T c.cover) := by
     have H := h.2.1
-    unfold PrimaryReachedDrive.driveWindow at H
+    unfold PrimaryReachedDrive.driveWindow PrimaryReachedDrive.driveWindowAtCap at H
     rw [ite_eq_left (show 3 ≤ 2+1 ∧ 2+1 ≤ PrimaryReachedDrive.windowCap T c.cover from
       ⟨by decide,hCap⟩)] at H
     exact H

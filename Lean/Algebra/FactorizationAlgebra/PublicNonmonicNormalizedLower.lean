@@ -276,13 +276,6 @@ def rawHold (c b : ZMod p) (e : List Bool) : Hold :=
   ⟨⟨rawKept c b,⟨[],canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) b.val⟩,
       ⟨e.reverse,[]⟩⟩,rawPacked c b⟩
 
-private theorem pFits (p : Nat) : p < 2^PublicNonmonicPowerIngress.mountedWidth p := by
-  unfold PublicNonmonicPowerIngress.mountedWidth
-  rw [Nat.pow_succ]
-  have h : p ≤ 2^rawWidth p := Nat.le_pow_clog (by decide) p
-  have := Nat.two_pow_pos (rawWidth p)
-  omega
-
 private theorem decodedInverse (b : ZMod p) (hb : b ≠ 0) (e : List Bool)
     (he : exponentFold e 0 = p-2) :
     let u := ResultReissue.valueFold p b.val e 1
@@ -315,7 +308,7 @@ theorem raw_normalized (c b : ZMod p) (hb : b ≠ 0) (h₁ : b ≠ 1) :
   let f : PublicNonmonicPowerIngress.Preserved := ⟨rawKept c b,rawPacked c b,⟨[],e.reverse⟩⟩
   let v := ResultReissue.valueFold p b.val e 1
   obtain ⟨hv,hInv⟩ := decodedInverse b hb e hExp
-  have hp := pFits p
+  have hp := PublicNonmonicPowerIngress.mountedWidth_fits p
   have hp1 := (Fact.out : p.Prime).one_lt
   obtain ⟨rQ,rX,pa,py,po,seen,out,rXlt,k,hk,E⟩ :=
     ResultReissue.mounted_power .abc n 1 0 p b.val [] [] [] [] [] [] [] e

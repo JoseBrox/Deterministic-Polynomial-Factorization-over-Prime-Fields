@@ -103,11 +103,15 @@ theorem dispatch_exact (c : MountedOwnerLoop.Chart K n s a)
 
 /-- A single W-1331 normalization. The original owner list remains
 available for the selected receiver and the unchanged original seal. -/
-noncomputable def run (c : MountedOwnerLoop.Chart K n s a) (p cardK : ℕ) :
+noncomputable def runAtDegree (c : MountedOwnerLoop.Chart K n s a) (p cardK d₀ : ℕ) :
     Option (MountedOwnerLoop.Reply K n s a) := do
-  let observed ← FirstPairLeading.run c.F c.cover p cardK c.d c.zeta c.order c.alpha
+  let observed ← FirstPairLeading.runAtDegree c.F c.cover p cardK d₀ c.d c.zeta c.order c.alpha
   let received ← dispatch c observed
   MountedOwnerLoop.sealFirst c received
+
+noncomputable def run (c : MountedOwnerLoop.Chart K n s a) (p cardK : ℕ) :
+    Option (MountedOwnerLoop.Reply K n s a) :=
+  runAtDegree c p cardK (denseMaskDegree c.cover)
 
 theorem run_of_normalizer (c : MountedOwnerLoop.Chart K n s a) (p cardK : ℕ)
     (inputs : Fin a → DenseReducedN4Leading.Input K Q a s)
@@ -120,7 +124,9 @@ theorem run_of_normalizer (c : MountedOwnerLoop.Chart K n s a) (p cardK : ℕ)
       MountedFirstFrame.rows c.order c.cover c.d c.zeta (c.owner i) :=
     (FirstPairAssembly.old_parts c.port c.order c.cover c.d c.zeta c.alpha (c.owner i)
       c.owner (inputs i) (each i)).2.2.1
-  rw [run,MountedOwnerLoop.first,hPrepare,hNormalize]
+  change (FirstPairLeading.run c.F c.cover p cardK c.d c.zeta c.order c.alpha).bind
+      (fun r => (dispatch c r).bind (MountedOwnerLoop.sealFirst c)) = MountedOwnerLoop.first c
+  rw [MountedOwnerLoop.first,hPrepare,hNormalize]
   change (MountedOwnerNormalize.run c.F c.cover c.zeta c.owner inputs c.start).bind
       (fun r => (dispatch c r).bind (MountedOwnerLoop.sealFirst c)) =
     ((MountedOwnerNormalize.run c.F c.cover c.zeta c.owner inputs c.start).bind

@@ -338,13 +338,6 @@ def readyBudget (pre : List (ZMod p)) (b : ZMod p) : Nat :=
   PublicHigherLeadingCapture.budget p (pre.map rawWord) (rawWord b)+1+
     (cost (PublicNonmonicPowerIngress.mountedWidth p)+1)
 
-private theorem pFits (p : Nat) : p < 2^PublicNonmonicPowerIngress.mountedWidth p := by
-  unfold PublicNonmonicPowerIngress.mountedWidth
-  rw [Nat.pow_succ]
-  have h : p ≤ 2^rawWidth p := Nat.le_pow_clog (by decide) p
-  have := Nat.two_pow_pos (rawWidth p)
-  omega
-
 /-- The actual higher capture, without a second coefficient copy, enters
 the existing square-and-multiply controller. Exact raw/packed/degree/
 output lanes are retained while the original ruler seats the request. -/
@@ -365,7 +358,7 @@ theorem raw_ready (pre : List (ZMod p)) (b : ZMod p) (h : 2 ≤ pre.length) (hb 
   have C := PublicHigherLeadingCapture.raw_canonical pre b h hb
   have B := boot_exact o base rs
   rw [show rs.length = n from canonicalBits_length _ _] at B
-  obtain ⟨HI,HL,HE⟩ := issue_reuses o n p b.val (pFits p) (Fact.out : p.Prime).two_le
+  obtain ⟨HI,HL,HE⟩ := issue_reuses o n p b.val (PublicNonmonicPowerIngress.mountedWidth_fits p) (Fact.out : p.Prime).two_le
   have T := throughBoot _ _ a z _ _ [] C rfl B rfl
   change ChargedSegment tick _ (.powering (hold z) (issue z)) [] _ at T
   rw [show issue z = .scan (cycleFrameAt .abc n 1 0 p [] [] [] [] [] []) base ⟨[],e⟩ from HI] at T
@@ -400,7 +393,7 @@ theorem raw_inverse (pre : List (ZMod p)) (b : ZMod p) (h : 2 ≤ pre.length) (h
         out (readyBudget pre b+powerBudget (PublicNonmonicPowerIngress.mountedWidth p) e) := by
   let n := PublicNonmonicPowerIngress.mountedWidth p
   obtain ⟨e,hExp,hL,S⟩ := raw_ready pre b h hb
-  have hp := pFits p
+  have hp := PublicNonmonicPowerIngress.mountedWidth_fits p
   have hp1 := (Fact.out : p.Prime).one_lt
   obtain ⟨rQ,rX,pa,py,po,seen,out,_,k,hk,E⟩ :=
     ResultReissue.mounted_power .abc n 1 0 p b.val [] [] [] [] [] [] [] e

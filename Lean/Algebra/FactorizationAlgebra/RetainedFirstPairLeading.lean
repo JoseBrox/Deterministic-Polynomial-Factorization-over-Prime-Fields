@@ -435,12 +435,16 @@ noncomputable def assemble (f : DenseMaskRow K s) (p cardK d₀ d : ℕ)
   let L ← leadingWords hn f d₀ d ζ α
   return ⟨fun sb ij => FirstPairAssembly.decode (W sb ij),fun k i => φ (L k i)⟩
 
-noncomputable def run (F : K[X]) (f : DenseMaskRow K s) (p cardK d : ℕ)
+noncomputable def runAtDegree (F : K[X]) (f : DenseMaskRow K s) (p cardK d₀ d : ℕ)
     (ζ : K) (hn : 1 < Q) (α : J → K) : Option (MountedOwnerNormalize.Reply K n F) :=
-  (assemble f p cardK (denseMaskDegree f) d ζ hn α).map fun a =>
+  (assemble f p cardK d₀ d ζ hn α).map fun a =>
     let w := fun i : Ix => firstMarkInfinityWidth d i.1 i.2
     .normalized w a (runMarkedBoundedNormalize w F a.finite (fun r j => C (n2KernelCols ζ r j))
       a.leading (fun s => C (normLeadingTarget s)))
+
+noncomputable def run (F : K[X]) (f : DenseMaskRow K s) (p cardK d : ℕ)
+    (ζ : K) (hn : 1 < Q) (α : J → K) : Option (MountedOwnerNormalize.Reply K n F) :=
+  runAtDegree F f p cardK (denseMaskDegree f) d ζ hn α
 
 end Assemble
 
@@ -515,7 +519,7 @@ include hf hv hm hs hsep hd hprod in
 theorem run_replaces_leading (hObs : FirstPairAssembly.OldObservation (p := p) (n := n)
     f hq hE fallback hn d ζ α tp inputs) :
     run F f p cardK d ζ hn α = FirstPairAssembly.run F f p cardK d ζ hn α tp := by
-  unfold run FirstPairAssembly.run
+  unfold run runAtDegree FirstPairAssembly.run
   rw [denseMaskDegree_exact,hf]
   dsimp only
   rw [assemble_replaces_leading f hf hv hm hs hsep hd hq hE fallback hn d ζ α tp hprod cardK inputs hObs]

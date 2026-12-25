@@ -84,10 +84,11 @@ theorem windowCap_exact (f : DenseMaskRow K s) :
 
 /-- A scheduled later window, with the cap read from the same
 unpadded cover word. Do not run first or beyond the cap. -/
+def driveWindowAtCap (c : Chart K n s m) (old : Banks (Old T) n s m) (cap : ℕ) :=
+  if 3 ≤ ell+1 ∧ ell+1 ≤ cap then driveAt T c old (ell+1) cap else none
+
 def driveWindow (c : Chart K n s m) (old : Banks (Old T) n s m) :=
-  if 3 ≤ ell+1 ∧ ell+1 ≤ windowCap T c.cover then
-    driveAt T c old (ell+1) (windowCap T c.cover)
-  else none
+  driveWindowAtCap T c old (windowCap T c.cover)
 
 theorem driveWindow_of_slot_none (c : Chart K n s m) (old : Banks (Old T) n s m)
     (i : Fin m) (h : prepareSlot T c (old i) = none) : driveWindow T c old = none := by
@@ -98,7 +99,7 @@ theorem driveWindow_of_slot_none (c : Chart K n s m) (old : Banks (Old T) n s m)
       have hSlot : prepareSlot T c (old i) = some (pre i) := (traverse_exact _ _).mp hp i
       rw [h] at hSlot
       cases hSlot
-  simp [driveWindow,driveAt,H]
+  simp [driveWindow,driveWindowAtCap,driveAt,H]
 
 theorem refuses_slot (c : Chart K n s m) (old : Banks (Old T) n s m) (level : ℕ)
     (i : Fin m) (h : runMount T c.port c.alpha c.owner (old i).2 = none) :
@@ -307,7 +308,7 @@ theorem driveWindow_at_cap_exact (f : DenseMaskRow K s) (hf : φ f = F) (hv : 1 
         (fun i => (pre i).1) e (fun i => (pre i).2) (ell+1) (ell+1) r := by
   have he : driveWindow T (ctx T D f tp start port) old =
       driveAt T (ctx T D f tp start port) old (ell+1) (ell+1) := by
-    unfold driveWindow
+    unfold driveWindow driveWindowAtCap
     change (if 3 ≤ ell+1 ∧ ell+1 ≤ windowCap T f then _ else _) = _
     rw [ite_eq_left ⟨hl,hCap.le⟩]
     change driveAt T (ctx T D f tp start port) old (ell+1) (windowCap T f) = _

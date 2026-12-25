@@ -611,13 +611,6 @@ private theorem mountedPackets (xs : List (ZMod p)) :
       packet (rawWord c++[false])++paddedCoefficients xs
     rw [← PublicNonmonicPowerIngress.padded_word c,ih]
 
-private theorem widthFits (p : Nat) : p < 2^PublicNonmonicPowerIngress.mountedWidth p := by
-  unfold PublicNonmonicPowerIngress.mountedWidth
-  rw [Nat.pow_succ]
-  have h : p ≤ 2^rawWidth p := Nat.le_pow_clog (by decide) p
-  have := Nat.two_pow_pos (rawWidth p)
-  omega
-
 private theorem lastOne (pre : List (ZMod p)) (b : ZMod p) (hb : b≠0) :
     let cs := normalizedCoeffs pre b
     cs[cs.length-1]?.getD 0=1 := by
@@ -694,7 +687,7 @@ theorem raw_stride_true (pre : List (ZMod p)) (b : ZMod p) (h : 2≤pre.length) 
     intro a ha
     obtain ⟨a,_,rfl⟩ := List.mem_map.mp ha
     exact ZMod.val_lt a
-  have run := ready_true _ r events _ n p xs P.pos (widthFits p) vals start input modulus blank
+  have run := ready_true _ r events _ n p xs P.pos (PublicNonmonicPowerIngress.mountedWidth_fits p) vals start input modulus blank
   have Sel : packets n (chosen p 0 xs) = stridePacket pre b := by
     change packets n (chosen p 0 (cs.map ZMod.val)) = _
     rw [chosen_map,chosen_stride p P.one_lt,mountedPackets]

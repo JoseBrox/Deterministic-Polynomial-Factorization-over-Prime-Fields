@@ -693,13 +693,6 @@ private theorem packetValues (xs : List (ZMod p)) :
       packet (rawWord c++[false])++paddedCoefficients xs
     rw [← PublicNonmonicPowerIngress.padded_word c,ih]
 
-private theorem widthFits (p : Nat) : p < 2^PublicNonmonicPowerIngress.mountedWidth p := by
-  unfold PublicNonmonicPowerIngress.mountedWidth
-  rw [Nat.pow_succ]
-  have h : p ≤ 2^rawWidth p := Nat.le_pow_clog (by decide) p
-  have := Nat.two_pow_pos (rawWidth p)
-  omega
-
 def budget (pre : List (ZMod p)) (b : ZMod p) (e : List Bool) : Nat :=
   rowBudget pre b e+1+
     (guardCost (PublicNonmonicPowerIngress.mountedWidth p) (packetResult pre b).length (pre.length+1)+1)
@@ -734,7 +727,7 @@ theorem raw_guard (pre : List (ZMod p)) (b : ZMod p) (h : 2≤pre.length) (hb : 
     intro a ha
     obtain ⟨a,_,rfl⟩ := List.mem_map.mp ha
     exact ZMod.val_lt a
-  have W := ready_exact _ r out _ E n p xs (Fact.out : p.Prime).pos (widthFits p) hx pk mod B
+  have W := ready_exact _ r out _ E n p xs (Fact.out : p.Prime).pos (PublicNonmonicPowerIngress.mountedWidth_fits p) hx pk mod B
   have len : xs.length=pre.length+1 := by simp [xs,ys,normalizedCoeffs]
   have test : (!derivativeSeen p 0 xs)=true ↔ (ofDense (pre++[b])*C b⁻¹).derivative=0 := by
     rw [← normalized_poly pre b,← derivative_zero ys]

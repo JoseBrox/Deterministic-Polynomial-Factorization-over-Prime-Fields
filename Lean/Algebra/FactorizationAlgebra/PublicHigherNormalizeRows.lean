@@ -616,13 +616,6 @@ def fixedRaw (pre : List (ZMod p)) (b : ZMod p) (e : List Bool) : Fixed :=
     ⟨[],List.replicate pre.length true⟩,⟨[],canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) b.val⟩,
     ⟨e.reverse,[]⟩⟩
 
-private theorem pFits (p : Nat) : p < 2^PublicNonmonicPowerIngress.mountedWidth p := by
-  unfold PublicNonmonicPowerIngress.mountedWidth
-  rw [Nat.pow_succ]
-  have h : p ≤ 2^rawWidth p := Nat.le_pow_clog (by decide) p
-  have := Nat.two_pow_pos (rawWidth p)
-  omega
-
 private theorem packetValues (xs : List (ZMod p)) :
     packets (PublicNonmonicPowerIngress.mountedWidth p) (xs.map ZMod.val) = paddedCoefficients xs := by
   induction xs with
@@ -654,7 +647,7 @@ private theorem scratchValue {e : List Bool} (he : exponentFold e 0 = p-2)
   · rw [List.length_reverse,canonical_len,hlen]
   · have H := PublicNonmonicPowerIngress.reverseExponent e.reverse 0
     rw [List.reverse_reverse,Nat.mul_zero,Nat.zero_add,he] at H
-    rw [readCanonicalBits _ _ (by have := pFits p; omega),← H]
+    rw [readCanonicalBits _ _ (by have := PublicNonmonicPowerIngress.mountedWidth_fits p; omega),← H]
 
 /-- The actual raw higher inverse is loaned as a single master. Each
 original row is normalized by one real fixed-factor multiplication
@@ -700,7 +693,7 @@ theorem raw_normalized (pre : List (ZMod p)) (b : ZMod p) (h : 2 ≤ pre.length)
     rw [s]
   have A := throughInverse _ _ (launchRows oldFrame bHead eHead oldKept) out _ Old rfl
   rw [startEq] at A
-  obtain ⟨t,last,Rows⟩ := streamRows l₀ n p (p-2) inv [] master f [] [] [] xs (pFits p) (ZMod.val_lt _) hm hx
+  obtain ⟨t,last,Rows⟩ := streamRows l₀ n p (p-2) inv [] master f [] [] [] xs (PublicNonmonicPowerIngress.mountedWidth_fits p) (ZMod.val_lt _) hm hx
   simp only [List.append_nil] at Rows
   let k : Row := ⟨t.frame n p last [],master,⟨(packets n xs).reverse,[]⟩,
     ⟨(normalized n p inv xs).reverse,[]⟩,f⟩
