@@ -2,6 +2,7 @@ import RetainedPrimaryPairWindowF5
 import RetainedFirstPairReceiveF5
 import RetainedFirstPairLeadingF5
 import RetainedFirstPairAssemblyF5
+import FactorizationAlgebra.RetainedFirstGradeZero
 import RetainedFirstNativePhaseF5
 import RetainedFirstPairJetsF7
 import RetainedIssuedNormClearF7
@@ -482,6 +483,7 @@ import PublicNonmonicPowerIngressKernelFixture
 import FactorizationAlgebra.PublicNonmonicNormalizedLower
 import PublicNonmonicNormalizedLowerKernelFixture
 import FactorizationAlgebra.PublicNonmonicLinearOutput
+import FactorizationAlgebra.PublicPowerWrittenResume
 import PublicNonmonicLinearOutputKernelFixture
 import FactorizationAlgebra.PublicHigherLeadingCapture
 import PublicHigherLeadingCaptureKernelFixture
@@ -1814,6 +1816,8 @@ import FactorizationAlgebra.RetainedFirstNormPromiseF7
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicNonmonicLinearOutput.same_frame
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicNonmonicLinearOutput.format_exact
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicNonmonicLinearOutput.finished_frame
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicPowerWrittenResume.resume_written_power
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicPowerWrittenResume.resume_written_public
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicNonmonicLinearOutput.unopened
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicNonmonicLinearOutput.throughFormat
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicNonmonicLinearOutput.readOriginal
@@ -10369,3 +10373,5 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryTerminalHistory.native_of_plateau_pointwise_observation
 
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryTerminalHistory.depth_at_window_cap_iff
+#print axioms PrimeFieldFactorization.RiemannRoch.firstGradeZeroResidue
+#print axioms PrimeFieldFactorization.RiemannRoch.firstGradeZeroPacket

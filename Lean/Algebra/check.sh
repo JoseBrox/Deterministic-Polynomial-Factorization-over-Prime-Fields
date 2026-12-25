@@ -49,6 +49,7 @@ lake build +FactorizationAlgebra.PublicNonmonicNormalizedLower
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicNonmonicNormalizedLowerKernelFixture.olean PublicNonmonicNormalizedLowerKernelFixture.lean
 # Kernel check of complete raw F7 nonmonic output and preserved old paths.
 lake build +FactorizationAlgebra.PublicNonmonicLinearOutput
+lake build +FactorizationAlgebra.PublicPowerWrittenResume
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicNonmonicLinearOutputKernelFixture.olean PublicNonmonicLinearOutputKernelFixture.lean
 # Kernel check of physical higher-leading capture, the exact F7 source, and the previous low paths.
 lake build +FactorizationAlgebra.PublicHigherLeadingCapture
@@ -344,6 +345,7 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedFirstPai
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstNativePhase.lean
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedFirstNativePhaseF5.olean RetainedFirstNativePhaseF5.lean
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstPairAssembly.lean
+lake build +FactorizationAlgebra.RetainedFirstGradeZero
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedFirstPairAssemblyF5.olean RetainedFirstPairAssemblyF5.lean
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedFirstPairLeading.lean
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedFirstPairLeadingF5.olean RetainedFirstPairLeadingF5.lean
