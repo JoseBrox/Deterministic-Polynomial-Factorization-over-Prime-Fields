@@ -6,15 +6,6 @@ namespace PrimeFieldFactorization.RiemannRoch.FinishedFieldHandoff
 
 variable {K K' : Type} [Field K] [DecidableEq K] [Field K'] [DecidableEq K'] {n s w : ℕ}
 
-omit [DecidableEq K] [DecidableEq K'] in
-private theorem decoded_mapWord (e : K →+* K') (a : Fin w → K) :
-    denseCertificatePolynomial (mapWord e a) = (denseCertificatePolynomial a).map e := by
-  ext j
-  rw [coeff_map,denseCertificatePolynomial_coeff,denseCertificatePolynomial_coeff]
-  by_cases h : j < w
-  · simp [denseCertificateRead,h,mapWord]
-  · simp [denseCertificateRead,h]
-
 /-- The literal bounded gcd result commutes with the field map. -/
 theorem maskGcd_mapWord (e : K →+* K') (a b : Fin w → K) :
     denseMaskGcd (mapWord e a) (mapWord e b) = mapWord e (denseMaskGcd a b) := by
@@ -22,9 +13,9 @@ theorem maskGcd_mapWord (e : K →+* K') (a b : Fin w → K) :
     denseCertificatePolynomial (denseMaskGcd (mapWord e a) (mapWord e b)) =
         normalize (EuclideanDomain.gcd ((denseCertificatePolynomial a).map e)
           ((denseCertificatePolynomial b).map e)) := by
-      rw [denseMaskGcd_exact,decoded_mapWord,decoded_mapWord]
+      rw [denseMaskGcd_exact,word_polynomial,word_polynomial]
     _ = denseCertificatePolynomial (mapWord e (denseMaskGcd a b)) := by
-      rw [decoded_mapWord,denseMaskGcd_exact,Polynomial.gcd_map,Polynomial.map_normalize]
+      rw [word_polynomial,denseMaskGcd_exact,Polynomial.gcd_map,Polynomial.map_normalize]
   funext j
   have H := congrArg (fun p : K'[X] => p.coeff j.val) H
   simpa only [denseCertificatePolynomial_coeff,denseCertificateRead,dite_eq_left j.isLt] using H

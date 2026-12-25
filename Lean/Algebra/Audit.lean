@@ -29,6 +29,7 @@ import RetainedPrimaryPlateauHistoryF19
 import RetainedPrimaryOwnerHistoryF19
 import RetainedIssuedLocalNormF19
 import FactorizationAlgebra.RetainedOrbitScalarTransport
+import FactorizationAlgebra.RetainedOrbitCancelTransport
 import RetainedCanonicalLiveFiniteF7
 import RetainedScalarInfinityTransferF7
 import RetainedPrimaryReachedDriveF19
@@ -10394,3 +10395,8 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.FinishedFieldHandoff.scalarWord_mapState
 #print axioms PrimeFieldFactorization.RiemannRoch.FinishedFieldHandoff.scalarTarget_mapState
 #print axioms PrimeFieldFactorization.RiemannRoch.FinishedFieldHandoff.advanceTarget_of_mapped_capture
+#print axioms PrimeFieldFactorization.RiemannRoch.FinishedFieldHandoff.degree_mapWord
+#print axioms PrimeFieldFactorization.RiemannRoch.FinishedFieldHandoff.cancel_mapRows
+#print axioms PrimeFieldFactorization.RiemannRoch.FinishedFieldHandoff.collide_mapState
+#print axioms PrimeFieldFactorization.RiemannRoch.FinishedFieldHandoff.step_mapped_preimage
+#print axioms PrimeFieldFactorization.RiemannRoch.FinishedFieldHandoff.runFuel_mapped_preimage
