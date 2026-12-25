@@ -47,6 +47,7 @@ lake build +FactorizationAlgebra.PublicHigherCutoffDegree
 lake build +FactorizationAlgebra.PublicHigherCutoffWidth
 lake build +FactorizationAlgebra.PublicHigherCutoffOperands
 lake build +FactorizationAlgebra.PublicHigherCutoffProduct
+lake build +FactorizationAlgebra.PublicHigherCutoffBase
 lake build +FactorizationAlgebra.PublicPowerRawReturn
 lake build +FactorizationAlgebra.NumberedOccupiedOverwrite
 lake build +FactorizationAlgebra.NumberedPowerReturn
