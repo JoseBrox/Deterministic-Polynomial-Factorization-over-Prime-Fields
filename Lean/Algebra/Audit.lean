@@ -15,6 +15,7 @@ import RetainedPrimaryAnchoredDriveF19
 import RetainedPrimaryWindowChartF19
 import RetainedPrimaryPacketF19
 import RetainedPrimaryPacketF7Q5
+import RetainedPrimaryPairWindowF7Q5
 import RetainedQuotientReachedReceiveF7
 import RetainedQuotientObservedLeadingF7
 import RetainedQuotientBranchFrameF7
@@ -10000,6 +10001,7 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPacketF7Q5.packet
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPacketF7Q5.depth_schedule
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPacketF7Q5.first_actual_rank
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindowF7Q5.actual_optimized_route
 
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.prepackedMultitape_liftStep
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.prepackedMultitape_liftRun
