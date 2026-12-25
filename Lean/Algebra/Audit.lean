@@ -505,6 +505,7 @@ import PublicHigherLeadingCaptureKernelFixture
 import FactorizationAlgebra.PublicHigherLeadingInverse
 import PublicHigherLeadingInverseKernelFixture
 import FactorizationAlgebra.PublicHigherNormalizeRows
+import FactorizationAlgebra.PublicHigherCutoffDegree
 import PublicHigherNormalizeRowsKernelFixture
 import FactorizationAlgebra.PublicHigherDerivativeGuard
 import PublicHigherDerivativeGuardKernelFixture
@@ -10559,3 +10560,8 @@ end
 
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.continued_native_plateau_live
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.next_native_plateau_from_live
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicHigherCutoffDegree.first_exact
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicHigherCutoffDegree.quadratic_suffix_exact
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicHigherCutoffDegree.from_normalized
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicHigherCutoffDegree.raw_cutoff_degree
