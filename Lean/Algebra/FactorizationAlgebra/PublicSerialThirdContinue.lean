@@ -2342,4 +2342,71 @@ theorem inner_done_stride {p : ℕ} [Fact p.Prime] (live : Lanes) (h : Carry k)
     ⟨n,hn,by rw [on_stride,N]⟩
   exact ⟨by simpa only [List.nil_append] using (gate.join S).join U,parse,power⟩
 
+
+/-- The nonunit residual of the actual positive raw ordinary pass takes the
+existing retired-unit wipe and stride. The original ordinary and stride
+receipts refer to the same carry and add their charges only once. -/
+theorem serial_raw_positive_residual_stride {p : ℕ} [Fact p.Prime] (live : Lanes)
+    (hC : 1 ≤ C) (pre : List (ZMod p)) (lead : ZMod p) (h : 2 ≤ pre.length) (hl : lead≠0)
+    (positive : 0 < (ofDense (PublicHigherDerivativeGuard.normalizedCoeffs pre lead)).derivative.natDegree)
+    (a b : BaseBitPair) (work : PublicHigherCutoffOperands.Work k)
+    (X : WordBitView a ⟨[],[]⟩) (Y : WordBitView b ⟨[],[]⟩)
+    (B : ∀ j, WordBitView (work.pair j) ⟨[],[]⟩)
+    (hWork : live.work=⟨[],[]⟩) (hCap : live.cap=⟨[],[]⟩)
+    (hBank : live.bank=PublicRemainderSecond.blank)
+    (nontrivial : let fs := PublicQuotientRaw.normPrefix pre lead
+      let init := squarefreeInitialize p (ofDense (fs++[1])) (PublicSquarefreeDivision.monic_dense fs)
+      (squarefreeInner init.w init.c 1 init.w_monic init.c_monic).residual≠1) :
+    let raw := PublicQuotientRaw.raw pre lead
+    let ps := canonicalBits (rawWidth p+1) p
+    let fs := PublicQuotientRaw.normPrefix pre lead
+    let init := squarefreeInitialize p (ofDense (fs++[1])) (PublicSquarefreeDivision.monic_dense fs)
+    let sem := squarefreeInner init.w init.c 1 init.w_monic init.c_monic
+    let s : PublicSerialIngress.FirstBlockState C k := .prior
+      (.prior (.prior (PublicSerialIngress.serialShapeStart (PublicSerialIngress.wire ps raw) a b work))
+        ⟨[],[]⟩) ⟨[],[]⟩
+    let start := firstStart (C := C) (.prior s) ⟨[],[]⟩
+    ∃ (e : List Bool) (r₀ : PublicHigherNormalizeRows.Row) (z : WiredSchoolbookState k (Fin 6))
+      (carry : Carry k) (cs : List (ZMod p)) (l : ConductorLiveAccumulation.Layout) (j : ℕ)
+      (events : List Bool) (cap : ℕ),
+      let O := PublicQuotientRaw.rawPorts pre lead e r₀.master
+      let ys := denseCoefficientStride p (cs++[1])
+      let stop : State C k := .stride carry.m.pad carry.extra
+        (.stride carry.m.wire carry.m.flag carry.m.d carry.m.w carry.m.z
+          (PublicSerialResidual.residualKeep carry.v)
+          (.done (PublicSerialResidual.residualSource carry.v) (bank ys)))
+      let strideCap := 1+(shapeCost (PublicSquarefreeLayerFrame.mountedWidth p)+1)+
+        PublicSerialResidual.retiredStrideBudget p cs.length carry.v.keep.nextC (bank ys)
+      PublicHigherDerivativeRoute.Origin pre lead e r₀ ∧ PublicHigherCutoffScale.TagPairBlank z ∧
+      carry.v.keep.row=PublicQuotientComplete.bankRow (p := p) O l j ∧
+      carry.v.block=⟨[],sem.emitted.flatMap factorFrame⟩ ∧ carry.exit=.done ∧
+      carry.v.keep.y=bank ([1] : List (ZMod p)) ∧ carry.v.keep.nextC=bank (cs++[1]) ∧ cs≠[] ∧
+      ofDense (cs++[1])=sem.residual ∧ sem.residual.derivative=0 ∧
+      ChargedSegment (tick live) start (.innerDone carry) events cap ∧
+      ChargedSegment (tick live) (.innerDone carry) stop [] strideCap ∧
+      ChargedSegment (tick live) start stop events (cap+strideCap) ∧
+      readPadded (bank ys).rest=some (ys.length-1,ofDense ys) ∧
+      sem.residual=ofDense ys^p ∧ (ofDense ys).natDegree<sem.residual.natDegree := by
+  intro raw ps fs init sem s start
+  obtain ⟨e,r₀,z,last,carry,l,j,events,cap,origin,blank,H,row,emitted,done⟩ :=
+    serial_raw_positive_ordinary (C := C) live hC pre lead h hl positive a b work X Y B hWork hCap hBank
+  rcases done with ⟨_,u,_⟩ | ⟨cs,atDone,Cs,residual,retired⟩
+  · exact (nontrivial u).elim
+  have cpos : cs≠[] := by
+    intro N
+    have one : ofDense ([1] : List (ZMod p))=1 := by
+      ext i
+      cases i <;> simp [ofDense,coeff_one]
+    rw [N,List.nil_append,one] at residual
+    exact nontrivial residual.symm
+  obtain ⟨exit,unit⟩ := retired cpos
+  rw [atDone] at H
+  let O := PublicQuotientRaw.rawPorts pre lead e r₀.master
+  let hf : (ofDense (fs++[1])).Monic := PublicSquarefreeDivision.monic_dense fs
+  obtain ⟨J,parsed,hPow,degree⟩ := inner_done_stride live carry exit O l j cs cpos
+    row unit Cs hf init residual
+  exact ⟨e,r₀,z,carry,cs,l,j,events,cap,origin,blank,row,emitted,exit,unit,Cs,cpos,residual,
+    squarefreeResidual_derivative_zero p hf init sem,H,J,by simpa only [List.append_nil] using H.join J,
+    parsed,residual.symm.trans hPow,by simpa only [residual] using degree⟩
+
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialThirdContinue
