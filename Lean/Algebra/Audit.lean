@@ -10791,3 +10791,5 @@ end
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialThirdContinue.finish_first_exhausted
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialThirdContinue.first_positive_to_next
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress.serial_raw_positive_prior
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress.serial_cross_from_positive_prior
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress.serial_raw_positive_cross

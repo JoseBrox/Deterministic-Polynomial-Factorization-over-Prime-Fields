@@ -1520,6 +1520,151 @@ theorem serial_raw_positive_prior {p : ℕ} [Fact p.Prime] (live : Lanes)
   have H := serial_shape_reaches (C := C) p raw a b work live qₓ events shapeT P
   exact ⟨e,r,events,xs,ys,z,l,i,gs,c,trailing,O,⟨e,rfl,eLen,power⟩,tag,hg,hc,gsize,gSem,H⟩
 
+/-- For the actual positive prior, finish the single cross at its symbolic
+front cost. Only this call needs the two mounted work heads to be blank. -/
+theorem serial_cross_from_positive_prior {p : ℕ} [Fact p.Prime] (live : Lanes)
+    (s : HigherState (PublicHigherDerivativeShapeJoin.State C k) k)
+    (wire : WordHead) (flag : Bool) (d w : UnaryIndexTape.State)
+    (z : WiredSchoolbookState k (Fin 6)) (O : Ports) (l : Layout) (i : ℕ)
+    (F gs : List (ZMod p)) (c : ZMod p)
+    (hg : gs ≠ []) (hc : c ≠ 0) (gBound : (gs++[c]).length ≤ F.length)
+    (gSem : ofDense (gs++[c])=(ofDense F).derivative)
+    (norm : O.normalized=bank F)
+    (hist : List Bool) (spent : O.fixed.spentExponent=⟨hist,[]⟩)
+    (hWork : live.work=⟨[],[]⟩) (hCap : live.cap=⟨[],[]⟩)
+    (tag : PublicHigherCutoffScale.TagPairBlank z) (events : List Bool) (frontT : ℕ)
+    (H₀ : ChargedSegment (serialShapeTick live) s
+      (.running wire (.shape flag (.cross (.prior (.ready (bankRow (p := p) O l i)
+        (bank (gs++[c]))) live.work live.cap) live.bank) d w z)) events frontT) :
+    let n := PublicRemainderCancel.mountedWidth p
+    let g := gs++[c]
+    let lo := F.take (F.length-g.length)
+    let hi := F.drop (F.length-g.length)
+    let R := PublicRemainderCancel.crossCoeffs lo hi g c
+    let crossT := PublicRemainderCancel.callCost n (paddedCoefficients (lo++hi)).length
+      (paddedCoefficients g).length (lo++hi).length g.length (paddedCoefficients gs).length
+    ∃ (l' : Layout) (i' : ℕ),
+      PublicHigherCutoffScale.TagPairBlank z ∧ R.length=F.length ∧
+      normalize (EuclideanDomain.gcd (ofDense g) (ofDense R)) =
+        normalize (EuclideanDomain.gcd (ofDense F) (ofDense F).derivative) ∧
+      ChargedSegment (serialShapeTick live) s
+        (.running wire (.shape flag (.cross (.ready (bankRow (p := p) O l' i') (bank g) (bank R)
+          ⟨[],canonicalBits n c.val⟩) live.bank) d w z)) events (frontT+crossT) := by
+  intro n g lo hi R crossT
+  have gLen : g.length ≤ F.length := gBound
+  have splitF : lo++hi=F := List.take_append_drop _ _
+  have hhi : hi.length=g.length := by
+    dsimp only [hi]
+    rw [List.length_drop]
+    omega
+  have rsize : R.length=F.length := by
+    simp only [R,PublicRemainderCancel.crossCoeffs,List.length_append,List.length_map,
+      List.length_zipWith,hhi,Nat.min_self]
+    simpa only [List.length_append,hhi] using congrArg List.length splitF
+  have crossEq : ofDense R=ofDense F*Polynomial.C c-X^lo.length*ofDense g :=
+    (PublicRemainderCancel.cross_formula lo hi g c hhi).trans
+      (congrArg (fun as => ofDense as*Polynomial.C c-X^lo.length*ofDense g) splitF)
+  have gEnt := (congrArg (fun Q : (ZMod p)[X] => normalize (EuclideanDomain.gcd (ofDense g) Q)) crossEq).trans
+    ((PublicRemainderCancel.normalized_gcd_preserved (ofDense F) (ofDense g) c hc lo.length).trans
+      (congrArg (fun Q : (ZMod p)[X] => normalize (EuclideanDomain.gcd (ofDense F) Q)) gSem))
+  let rowAt (L : Layout) (j : ℕ) : Row :=
+    ⟨L.frame n p j [],O.word,O.original,bank (lo++hi),O.fixed⟩
+  have rowBank (L : Layout) (j : ℕ) : rowAt L j=bankRow (p := p) O L j := by
+    dsimp only [rowAt,bankRow]
+    rw [norm,splitF]
+    rfl
+  have H : ChargedSegment (serialShapeTick live) s
+      (.running wire (.shape flag (.cross (.prior (.ready (rowAt l i) (bank g))
+        ⟨[],[]⟩ ⟨[],[]⟩) live.bank) d w z)) events frontT := by
+    rw [rowBank,← hWork,← hCap]
+    exact H₀
+  obtain ⟨l',i',U₀⟩ := serial_positive_cross (C := C) live s wire flag d w z l i O.word O.original O.fixed
+    hist lo hi gs c hg hhi spent events frontT H
+  have U₁ : ChargedSegment (serialShapeTick live) s
+      (.running wire (.shape flag (.cross (.ready (rowAt l' i') (bank g) (bank R)
+        ⟨[],canonicalBits n c.val⟩) live.bank) d w z)) events (frontT+crossT) := U₀
+  refine ⟨l',i',tag,rsize,gEnt,?_⟩
+  rw [← rowBank]
+  exact U₁
+
+/-- Use the actual raw positive prior once, then perform its first cross on
+the initially mounted blank heads. The returned cross has the same normalized
+gcd as the original input and derivative, on the same cutoff board. -/
+theorem serial_raw_positive_cross {p : ℕ} [Fact p.Prime] (live : Lanes)
+    (hC : 1 ≤ C) (pre : List (ZMod p)) (lead : ZMod p)
+    (h : 2 ≤ pre.length) (hl : lead ≠ 0)
+    (positive : 0 < (ofDense (normalizedCoeffs pre lead)).derivative.natDegree)
+    (a b : BaseBitPair) (work : Work k)
+    (X : WordBitView a ⟨[],[]⟩) (Y : WordBitView b ⟨[],[]⟩)
+    (B : ∀ j, WordBitView (work.pair j) ⟨[],[]⟩)
+    (hWork : live.work = ⟨[],[]⟩) (hCap : live.cap = ⟨[],[]⟩) :
+    let raw := PublicQuotientRaw.raw pre lead
+    let ps := canonicalBits (rawWidth p+1) p
+    let F := normalizedCoeffs pre lead
+    let flag := small C p pre.length
+    let n := PublicNonmonicPowerIngress.mountedWidth p
+    ∃ (e : List Bool) (r₀ : Row) (events xs ys : List Bool)
+      (z : WiredSchoolbookState k (Fin 6)) (l : Layout) (i : ℕ)
+      (gs : List (ZMod p)) (c : ZMod p) (trailing : ℕ),
+      let O := PublicQuotientRaw.rawPorts pre lead e r₀.master
+      let g := gs++[c]
+      let lo := F.take (F.length-g.length)
+      let hi := F.drop (F.length-g.length)
+      let R := PublicRemainderCancel.crossCoeffs lo hi g c
+      let vals := F.map ZMod.val
+      let d := UnaryIndexTape.ready [] xs
+      let w := UnaryIndexTape.ready [] ys
+      Origin pre lead e r₀ ∧ PublicEuclidMonic.Spent p O.fixed ∧
+      PublicHigherCutoffScale.TagPairBlank z ∧
+      gs ≠ [] ∧ c ≠ 0 ∧ g.length ≤ pre.length ∧ R.length=pre.length+1 ∧
+      ofDense g=(ofDense F).derivative ∧
+      normalize (EuclideanDomain.gcd (ofDense g) (ofDense R)) =
+        normalize (EuclideanDomain.gcd (ofDense F) (ofDense F).derivative) ∧
+      ChargedSegment (serialShapeTick (C := C) live) (serialShapeStart (wire ps raw) a b work)
+        (.running ⟨[],wire ps raw⟩
+          (.shape flag (.cross (.ready (bankRow (p := p) O l i) (bank g) (bank R)
+            ⟨[],canonicalBits n c.val⟩) live.bank) d w z))
+        events
+        (launchBudget ps raw+1+
+          ((routeBudget pre lead e C xs ys+1+(if flag then scanBudget n r₀ vals else 0)+
+              PublicHigherDerivativeStrideJoin.strideBudget flag false n p r₀ vals)+
+            PublicHigherDerivativeRows.stageBudget n r₀.output.rest.length pre.length
+              (PublicHigherNormalizeRows.packets n (PublicHigherDerivativeRows.products p 1 vals.tail)).length+
+            PublicHigherDerivativeTrim.extraBudget p
+              (PublicHigherDerivativeRows.derivativePacket pre lead).length
+              (paddedCoefficients gs).length trailing+
+            (1+PublicEuclidRotation.shapeCost n+1))+
+          PublicRemainderCancel.callCost n (paddedCoefficients (lo++hi)).length
+            (paddedCoefficients g).length (lo++hi).length g.length (paddedCoefficients gs).length) := by
+  intro raw ps F flag n
+  obtain ⟨e,r,events,xs,ys,z,l,i,gs,c,trailing,O,spent,tag,hg,hc,gsize,gSem,H₀⟩ :=
+    serial_raw_positive_prior (C := C) live hC pre lead h hl positive a b work X Y B
+  let ports := PublicQuotientRaw.rawPorts pre lead e r.master
+  let g := gs++[c]
+  have FL : F.length=pre.length+1 := by simp [F,normalizedCoeffs]
+  have gBound : g.length ≤ F.length := by
+    have D : g.length ≤ pre.length := gsize
+    omega
+  let vals := F.map ZMod.val
+  let d := UnaryIndexTape.ready [] xs
+  let w := UnaryIndexTape.ready [] ys
+  let routeT := routeBudget pre lead e C xs ys+1+(if flag then scanBudget n r vals else 0)+
+    PublicHigherDerivativeStrideJoin.strideBudget flag false n p r vals
+  let derivWord := PublicHigherNormalizeRows.packets n (PublicHigherDerivativeRows.products p 1 vals.tail)
+  let rowsT := routeT + PublicHigherDerivativeRows.stageBudget n r.output.rest.length pre.length derivWord.length
+  let trimT := rowsT + PublicHigherDerivativeTrim.extraBudget p
+    (PublicHigherDerivativeRows.derivativePacket pre lead).length (paddedCoefficients gs).length trailing
+  let shapeT := trimT + (1+PublicEuclidRotation.shapeCost n+1)
+  let frontT := launchBudget ps raw+1+shapeT
+  let s := serialShapeStart (C := C) (wire ps raw) a b work
+  let wireH : WordHead := ⟨[],wire ps raw⟩
+  have H : ChargedSegment (serialShapeTick live) s
+      (.running wireH (.shape flag (.cross (.prior (.ready (bankRow (p := p) ports l i) (bank g))
+        live.work live.cap) live.bank) d w z)) events frontT := H₀
+  obtain ⟨l',i',tag',rsize,gEnt,U⟩ := serial_cross_from_positive_prior live s wireH flag d w z
+    ports l i F gs c hg hc gBound gSem rfl e.reverse rfl hWork hCap tag events frontT H
+  exact ⟨e,r,events,xs,ys,z,l',i',gs,c,trailing,O,spent,tag',hg,hc,gsize,rsize.trans FL,gSem,gEnt,U⟩
+
 end Higher
 
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress
