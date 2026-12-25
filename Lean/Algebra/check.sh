@@ -363,6 +363,7 @@ lake build +FactorizationAlgebra.RetainedMarkedSeedMembership
 lake build +FactorizationAlgebra.RetainedAllSheetLeading
 lake build +FactorizationAlgebra.RetainedReachedAllSheetLeading
 lake build +FactorizationAlgebra.RetainedSharedFiniteRead
+lake build +FactorizationAlgebra.RetainedSharedLeadingDen
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedFirstPairReceiveF5.olean RetainedFirstPairReceiveF5.lean
 lake env lean -t0 -DwarningAsError=true FactorizationAlgebra/RetainedPrimaryPairWindow.lean
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/RetainedPrimaryPairWindowF5.olean RetainedPrimaryPairWindowF5.lean
