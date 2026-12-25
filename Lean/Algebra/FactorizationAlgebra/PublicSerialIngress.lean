@@ -902,15 +902,19 @@ For prime input this is precisely the exceptional two-bit public width. -/
 def squarefreeKeepPad (r : Row) : Bool :=
   r.frame.modulus.rest.head? == some false
 
-private theorem unit_keep_pad {p : ℕ} [Fact p.Prime] (O : Ports) (l : Layout) (i : ℕ)
-    (fs : List (ZMod p)) (b : WordHead) :
-    squarefreeKeepPad (PublicQuotientUnit.unitSaved O l i fs b).row=decide (p=2) := by
+private theorem squarefreeKeepPad_bankRow {p : ℕ} [Fact p.Prime] (O : Ports) (l : Layout) (i : ℕ) :
+    squarefreeKeepPad (bankRow (p := p) O l i)=decide (p=2) := by
   change (some (low p) == some false)=decide (p=2)
   obtain hp|hp := (Fact.out : p.Prime).eq_two_or_odd
   · subst p
     rfl
   · have ne : p ≠ 2 := by omega
     simp [low,hp,ne]
+
+private theorem unit_keep_pad {p : ℕ} [Fact p.Prime] (O : Ports) (l : Layout) (i : ℕ)
+    (fs : List (ZMod p)) (b : WordHead) :
+    squarefreeKeepPad (PublicQuotientUnit.unitSaved O l i fs b).row=decide (p=2) :=
+  squarefreeKeepPad_bankRow (p := p) O l i
 
 theorem squarefree_output_width (p : ℕ) [Fact p.Prime] :
     PrimeFieldFactorization.PublicFactorOutputCodec.width p =
@@ -1111,7 +1115,7 @@ have the existing first-layer transition function. -/
 inductive FramedState (C k : ℕ) where
   | prior (s : FirstBlockState C k)
   | frame (wire : WordHead) (flag : Bool) (d w : UnaryIndexTape.State)
-      (z : WiredSchoolbookState k (Fin 6)) (fromUnit : Bool) (s : PublicSquarefreeLayerFrame.State)
+      (z : WiredSchoolbookState k (Fin 6)) (fromUnit keepPad : Bool) (s : PublicSquarefreeLayerFrame.State)
 
   | unitWipe (wire : WordHead) (flag : Bool) (d w : UnaryIndexTape.State)
       (z : WiredSchoolbookState k (Fin 6)) (r : PublicSquarefreeGcd.Result) (x : Wipe PackedCell)
@@ -1130,13 +1134,13 @@ private def unitWiped (s : Wipe PackedCell) : Bool :=
 private def unitFrame (wire : WordHead) (flag : Bool) (d w : UnaryIndexTape.State)
     (z : WiredSchoolbookState k (Fin 6)) (r : PublicSquarefreeGcd.Result) (x : Wipe PackedCell) :
     FramedState C k :=
-  .frame wire flag d w z true (tagLaunch true (unitInnerKeep r) r.restored.w ⟨x.past,x.rest⟩
+  .frame wire flag d w z true (squarefreeKeepPad r.answer.row) (tagLaunch true (unitInnerKeep r) r.restored.w ⟨x.past,x.rest⟩
     r.answer.workspace.divisor r.answer.workspace.coefficient)
 
 private def frameInlet : FirstBlockState C k → Option (FramedState C k)
   | .inner wire flag d w z (.ready r) =>
     if PublicSquarefreeFirstQuotients.preflight r then
-      some (.frame wire flag d w z false (.prior (PublicSquarefreeFirstQuotients.start r)))
+      some (.frame wire flag d w z false (squarefreeKeepPad r.answer.row) (.prior (PublicSquarefreeFirstQuotients.start r)))
     else if unitFramePreflight r then
       some (.unitWipe wire flag d w z r ⟨.begin,r.answer.x.past,r.answer.x.rest⟩)
     else none
@@ -1147,9 +1151,9 @@ def serialFramedTick (live : Lanes) : FramedState C k → FramedState C k × Lis
     match frameInlet s with
     | some v => (v,[])
     | none => let v := serialFirstBlockTick live s; (.prior v.1,v.2)
-  | .frame wire flag d w z fromUnit s =>
-    let v := PublicSquarefreeLayerFrame.tick s
-    (.frame wire flag d w z fromUnit v.1,v.2)
+  | .frame wire flag d w z fromUnit keepPad s =>
+    let v := PublicSquarefreeLayerFrame.tickMode keepPad s
+    (.frame wire flag d w z fromUnit keepPad v.1,v.2)
 
   | .unitWipe wire flag d w z r x =>
     if unitWiped x then (unitFrame wire flag d w z r x,[])
@@ -1180,10 +1184,10 @@ private theorem ready_frame (live : Lanes) (s : FirstBlockState C k)
 
 private theorem on_frame (live : Lanes) (wire : WordHead) (flag : Bool)
     (d w : UnaryIndexTape.State) (z : WiredSchoolbookState k (Fin 6))
-    (s : PublicSquarefreeLayerFrame.State) (t : ℕ) {fromUnit : Bool} :
-    execute (serialFramedTick (C := C) live) t (.frame wire flag d w z fromUnit s) =
-      let q := execute PublicSquarefreeLayerFrame.tick t s
-      (.frame wire flag d w z fromUnit q.1,q.2) := by
+    (s : PublicSquarefreeLayerFrame.State) (t : ℕ) {fromUnit keepPad : Bool} :
+    execute (serialFramedTick (C := C) live) t (.frame wire flag d w z fromUnit keepPad s) =
+      let q := execute (PublicSquarefreeLayerFrame.tickMode keepPad) t s
+      (.frame wire flag d w z fromUnit keepPad q.1,q.2) := by
   induction t generalizing s with
   | zero => rfl
   | succ t ih => simp only [execute.eq_2,serialFramedTick,ih]
@@ -1193,7 +1197,7 @@ open PublicSquarefreeFirstQuotients (Outcome owned ownedCost)
 /-- The first block for a nonunit inner gcd comes from the actual
 bounded two-quotient return, not from replaying its final division.
 The source and next-c heads in the output are the retained ones. -/
-theorem serial_nonunit_first_layer {p : ℕ} [Fact p.Prime] (pOdd : 2<p) (live : Lanes)
+theorem serial_nonunit_first_layer {p : ℕ} [Fact p.Prime] (live : Lanes)
     (s : FirstBlockState C k) (wire : WordHead) (flag : Bool) (d w : UnaryIndexTape.State)
     (z : WiredSchoolbookState k (Fin 6)) (O : Ports) (ws cs : List (ZMod p))
     {chain : PublicEuclidChain.State} {span : ℕ} {R G : (ZMod p)[X]}
@@ -1211,10 +1215,10 @@ theorem serial_nonunit_first_layer {p : ℕ} [Fact p.Prime] (pOdd : 2<p) (live :
     let blocks := PublicSquarefreeLayerFrame.semanticBlocks (W /ₘ Y)
     ∃ (r : PublicSquarefreeFirstQuotients.Result) (v : PublicSquarefreeLayerFrame.Result)
       (ys zs : List (ZMod p)) (retired : List PackedCell) (e inv ev : List Bool),
-      ChargedSegment (serialFramedTick live) (.prior s) (.frame wire flag d w z false (.ready v)) (out++ev)
+      ChargedSegment (serialFramedTick live) (.prior s) (.frame wire flag d w z false (decide (p=2)) (.ready v)) (out++ev)
         (t+(E.budget+1+PublicEuclidMonic.divisorCost p (ys.length+1) e+1)+1+
           (ownedCost p ws.length cs.length (paddedCoefficients ys).length retired.length inv.length+1+
-            PublicSquarefreeLayerFrame.budget p zs)) ∧
+            PublicSquarefreeLayerFrame.budgetMode (decide (p=2)) p zs)) ∧
       Outcome O Y W C₀ r ∧ v.keep.y=r.out.g ∧ v.keep.nextC=r.nextC ∧ v.keep.row.output=O.normalized ∧
       v.block=⟨[],blocks.flatMap factorFrame⟩ ∧
       (∀ tail, readFactors blocks.length (v.block.rest++tail)=some (blocks,tail)) := by
@@ -1230,6 +1234,7 @@ theorem serial_nonunit_first_layer {p : ℕ} [Fact p.Prime] (pOdd : 2<p) (live :
     rw [gp,normalize_dvd_iff]
     exact EuclideanDomain.gcd_dvd_right _ _
   let r₀ := owned O l i ws cs ys retired b inv
+  have pad : squarefreeKeepPad r₀.answer.row=decide (p=2) := squarefreeKeepPad_bankRow (p := p) O l i
   let k₀ := E.budget+1+PublicEuclidMonic.divisorCost p (ys.length+1) e+1
   obtain ⟨a,ha,pa⟩ := P
   have I : ChargedSegment (serialFirstBlockTick (C := C) live)
@@ -1245,10 +1250,11 @@ theorem serial_nonunit_first_layer {p : ℕ} [Fact p.Prime] (pOdd : 2<p) (live :
   have front : ChargedSegment (serialFramedTick live) (.prior s) (.prior stop) (out++ev) (t+k₀) :=
     ⟨j,hj.trans hb,J⟩
   have gate : ChargedSegment (serialFramedTick live) (.prior stop)
-      (.frame wire flag d w z false (.prior (PublicSquarefreeFirstQuotients.start r₀))) [] 1 := by
+      (.frame wire flag d w z false (decide (p=2)) (.prior (PublicSquarefreeFirstQuotients.start r₀))) [] 1 := by
     refine ⟨1,by decide,?_⟩
-    simp [execute,serialFramedTick,frameInlet,stop,
-      PublicSquarefreeFirstQuotients.owned_preflight O l i ws cs ys retired b inv,r₀]
+    have pre : PublicSquarefreeFirstQuotients.preflight r₀=true :=
+      PublicSquarefreeFirstQuotients.owned_preflight O l i ws cs ys retired b inv
+    simp [execute,serialFramedTick,frameInlet,stop,pre,pad]
   obtain ⟨r,T,Hr,hBlank,hMonic⟩ :=
     PublicSquarefreeFirstQuotients.both_from_owned_bounded O l i ws cs ys hy e.reverse ht retired b inv B A
   obtain ⟨zs,can,word,hz⟩ := Hr.z
@@ -1256,16 +1262,16 @@ theorem serial_nonunit_first_layer {p : ℕ} [Fact p.Prime] (pOdd : 2<p) (live :
     by rw [hBlank]; rfl,by rw [hBlank]; rfl⟩
   have fPre := clean.preflight (by rw [word]; rfl)
   have fMonic : (ofDense zs).Monic := hz.symm ▸ hMonic
-  have A₀ := PublicSquarefreeLayerFrame.through_quotients _ r [] _ T fPre
-  have B₀ := PublicSquarefreeLayerFrame.from_clean_return pOdd r zs clean word can fMonic
+  have A₀ := PublicSquarefreeLayerFrame.through_quotients_mode (decide (p=2)) _ r [] _ T fPre
+  have B₀ := PublicSquarefreeLayerFrame.from_clean_return_mode (decide (p=2)) (squarefree_output_width p) r zs clean word can fMonic
   let v := PublicSquarefreeLayerFrame.serialized r (PublicSquarefreeDisposition.useFirst zs)
     ((PublicSquarefreeLayerFrame.semanticBlocks (ofDense zs)).flatMap factorFrame)
   obtain ⟨q,hq,Q⟩ := A₀.join B₀
   have tail : ChargedSegment (serialFramedTick (C := C) live)
-      (.frame wire flag d w z false (.prior (PublicSquarefreeFirstQuotients.start r₀)))
-      (.frame wire flag d w z false (.ready v)) []
+      (.frame wire flag d w z false (decide (p=2)) (.prior (PublicSquarefreeFirstQuotients.start r₀)))
+      (.frame wire flag d w z false (decide (p=2)) (.ready v)) []
       (ownedCost p ws.length cs.length (paddedCoefficients ys).length retired.length inv.length+1+
-        PublicSquarefreeLayerFrame.budget p zs) := ⟨q,hq,by rw [on_frame,Q]; rfl⟩
+        PublicSquarefreeLayerFrame.budgetMode (decide (p=2)) p zs) := ⟨q,hq,by rw [on_frame (C := C) live wire flag d w z _ q,Q]; rfl⟩
   have hz' : ofDense zs = ofDense (ws++[1]) /ₘ
       normalize (EuclideanDomain.gcd (ofDense (ws++[1])) (ofDense (cs++[1]))) := hz.trans (by rw [gp])
   have read := PublicSquarefreeLayerFrame.read_next_layer r zs can fMonic
@@ -1281,7 +1287,7 @@ theorem serial_nonunit_first_layer {p : ℕ} [Fact p.Prime] (pOdd : 2<p) (live :
 
 /-- For a unit inner gcd, the existing w and c are already the first
 block and the residual. Only the occupied scalar lane is erased. -/
-theorem serial_unit_inner_layer {p : ℕ} [Fact p.Prime] (pOdd : 2<p) (live : Lanes)
+theorem serial_unit_inner_layer {p : ℕ} [Fact p.Prime] (live : Lanes)
     (s : FirstBlockState C k) (wire : WordHead) (flag : Bool) (d w : UnaryIndexTape.State)
     (z : WiredSchoolbookState k (Fin 6)) (O : Ports) (ws cs : List (ZMod p))
     (wpos : ws ≠ [])
@@ -1295,10 +1301,10 @@ theorem serial_unit_inner_layer {p : ℕ} [Fact p.Prime] (pOdd : 2<p) (live : La
       (.inner wire flag d w z (.run (.prior chain) ⟨bank (ws++[1]),bank (cs++[1])⟩)) out t) :
     let W := ofDense (ws++[1])
     ∃ (v : PublicSquarefreeLayerFrame.Result),
-      ChargedSegment (serialFramedTick live) (.prior s) (.frame wire flag d w z true (.ready v)) out
+      ChargedSegment (serialFramedTick live) (.prior s) (.frame wire flag d w z true (decide (p=2)) (.ready v)) out
         (t+(E.budget+1+PublicEuclidMonic.unitCost p+1)+1+
           (wipeCost (PublicEuclidMonic.mountedWidth p+1)+1)+
-          (tagCost true+1+frameBudget (words (ws++[1])))) ∧
+          (tagCost true+1+frameBudgetMode (decide (p=2)) (words (ws++[1])))) ∧
       0<W.natDegree ∧ v.z=bank (ws++[1]) ∧ v.keep.y=bank ([1] : List (ZMod p)) ∧
       v.keep.nextC=bank (cs++[1]) ∧ v.keep.row.output=O.normalized ∧
       v.block=⟨[],factorFrame (W,1)⟩ ∧
@@ -1343,15 +1349,17 @@ theorem serial_unit_inner_layer {p : ℕ} [Fact p.Prime] (pOdd : 2<p) (live : La
   let v : PublicSquarefreeLayerFrame.Result := ⟨h,bank (ws++[1]),nextTag true,
     ⟨[],factorFrame (ofDense (ws++[1]),1)⟩,⟨[],[]⟩⟩
   have can := PublicHigherDerivativeTrim.canonical_kept ws (1 : ZMod p) one_ne_zero
-  obtain ⟨a₀,ha₀,A⟩ := PublicSquarefreeLayerFrame.one_from_tag pOdd h (ws++[1]) can
-  have tail : ChargedSegment (serialFramedTick live)
-      (.frame wire flag d w z true (tagLaunch true h (bank (ws++[1])) ⟨[],[]⟩ ⟨[],[]⟩ ⟨[],[]⟩))
-      (.frame wire flag d w z true (.ready v)) [] (tagCost true+1+frameBudget (words (ws++[1]))) :=
+  obtain ⟨a₀,ha₀,A⟩ := PublicSquarefreeLayerFrame.one_from_tag_mode (decide (p=2)) (squarefree_output_width p) h (ws++[1]) can
+  have tail : ChargedSegment (serialFramedTick (C := C) live)
+      (.frame wire flag d w z true (decide (p=2)) (tagLaunch true h (bank (ws++[1])) ⟨[],[]⟩ ⟨[],[]⟩ ⟨[],[]⟩))
+      (.frame wire flag d w z true (decide (p=2)) (.ready v)) [] (tagCost true+1+frameBudgetMode (decide (p=2)) (words (ws++[1]))) :=
     ⟨a₀,ha₀,by rw [on_frame (C := C) live wire flag d w z _ a₀, A]⟩
-  have Hclean : ChargedSegment (serialFramedTick live)
+  have Hclean : ChargedSegment (serialFramedTick (C := C) live)
       (.unitWipe wire flag d w z r ⟨.begin,[],paddedCoefficients [a]⟩)
-      (.frame wire flag d w z true (tagLaunch true h (bank (ws++[1])) ⟨[],[]⟩ ⟨[],[]⟩ ⟨[],[]⟩))
-      [] (wipeCost (PublicEuclidMonic.mountedWidth p+1)+1) := clean
+      (.frame wire flag d w z true (decide (p=2)) (tagLaunch true h (bank (ws++[1])) ⟨[],[]⟩ ⟨[],[]⟩ ⟨[],[]⟩))
+      [] (wipeCost (PublicEuclidMonic.mountedWidth p+1)+1) := by
+    have pad : squarefreeKeepPad r.answer.row=decide (p=2) := squarefreeKeepPad_bankRow (p := p) O l i
+    simpa only [unitFrame,pad] using clean
   refine ⟨v,?_,?_,rfl,rfl,rfl,rfl,rfl,?_,?_,?_⟩
   · simpa only [cap,List.append_nil] using ((front.join gate).join Hclean).join tail
   · rw [ofDense_degree _ can]

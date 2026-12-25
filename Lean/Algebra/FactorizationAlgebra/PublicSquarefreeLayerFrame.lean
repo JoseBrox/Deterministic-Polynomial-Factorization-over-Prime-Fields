@@ -276,26 +276,33 @@ private def priorReady (s : PublicSquarefreeFirstQuotients.State) : Bool :=
 
 /-- Preserve the actual predecessor run, including its event list.
 The only added tick owns the existing quotient and clean scratch. -/
-theorem through_quotients (s : PublicSquarefreeFirstQuotients.State) (r : Prior)
+theorem through_quotients_mode (keepPad : Bool) (s : PublicSquarefreeFirstQuotients.State) (r : Prior)
     (ev : List Bool) (n : Nat)
     (E : ChargedSegment PublicSquarefreeFirstQuotients.tick s (.ready r) ev n)
     (pre : preflight r=true) :
-    ChargedSegment tick (.prior s) (start r) ev (n+1) := by
+    ChargedSegment (tickMode keepPad) (.prior s) (start r) ev (n+1) := by
   obtain ⟨j,J,E⟩ := E
-  let f : PublicSquarefreeFirstQuotients.State → State := fun x => (tick (.prior x)).1
-  have H := relayCharged (step := tick) PublicSquarefreeFirstQuotients.tick priorReady State.prior f
+  let f : PublicSquarefreeFirstQuotients.State → State := fun x => (tickMode keepPad (.prior x)).1
+  have H := relayCharged (step := tickMode keepPad) PublicSquarefreeFirstQuotients.tick priorReady State.prior f
     (by intro x h; cases x <;> first | rfl | cases h)
     (by
       intro x h
       cases x <;> try (solve | cases h)
-      simp only [f,tick,tickMode]
+      simp only [f,tickMode]
       split <;> rfl)
     (by intro x h; cases x <;> first | (solve | cases h) | rfl)
     j s (.ready r) ev E rfl
   obtain ⟨k,K,R⟩ := H
-  have F : f (.ready r)=start r := by simp [f,tick,tickMode,pre]
+  have F : f (.ready r)=start r := by simp [f,tickMode,pre]
   rw [F] at R
   exact ⟨k,by omega,R⟩
+
+theorem through_quotients (s : PublicSquarefreeFirstQuotients.State) (r : Prior)
+    (ev : List Bool) (n : Nat)
+    (E : ChargedSegment PublicSquarefreeFirstQuotients.tick s (.ready r) ev n)
+    (pre : preflight r=true) :
+    ChargedSegment tick (.prior s) (start r) ev (n+1) :=
+  through_quotients_mode false s r ev n E pre
 
 section Field
 variable {p : Nat} [Fact p.Prime]
@@ -385,14 +392,9 @@ theorem one_from_tag (pOdd : 2<p) (h : Keep) (zs : List (ZMod p))
     ChargedSegment tick (tagLaunch true h (bank zs) ⟨[],[]⟩ ⟨[],[]⟩ ⟨[],[]⟩)
       (.ready ⟨h,bank zs,nextTag true,⟨[],factorFrame (ofDense zs,1)⟩,⟨[],[]⟩⟩) []
       (tagCost true+1+frameBudget (words zs)) := by
-  let z := bank zs
-  have A := liftTag false _ _ true h z ⟨[],[]⟩ ⟨[],[]⟩ _ (PublicSquarefreeDisposition.tags_exact true) rfl
-  have B := one_frame h (words zs) (words_nonempty zs)
-  rw [padded_words,block_exact pOdd 1 zs can] at B
-  have W : afterTag true ⟨.done,⟨[],tagCells true⟩⟩ h z ⟨[],[]⟩ ⟨[],[]⟩ =
-      .count ⟨.scan,z,⟨[],[]⟩⟩ h ⟨[],natFrame 1++natFrame 2⟩ ⟨[],[]⟩ := rfl
-  rw [W] at A
-  exact A.join B
+  have hw : width p=rawWidth p+false.toNat := by
+    simpa using PublicNonmonicLinearOutput.nonmonic_width pOdd
+  exact one_from_tag_mode false hw h zs can
 
 structure Clean (r : Prior) : Prop where
   tags : r.out.x=⟨[],[]⟩
@@ -402,9 +404,11 @@ structure Clean (r : Prior) : Prop where
 theorem Clean.preflight {r : Prior} (H : Clean r) (Z : r.z.past=[]) : preflight r=true := by
   simp [PublicSquarefreeLayerFrame.preflight,H.tags,H.output,H.counter,Z,virgin]
 
-def budget (p : Nat) (zs : List (ZMod p)) : Nat :=
+def budgetMode (keepPad : Bool) (p : Nat) (zs : List (ZMod p)) : Nat :=
   (shapeCost (mountedWidth p)+1)+((tagCost (useFirst zs)+1)+
-    if useFirst zs then frameBudget (words zs) else 0)
+    if useFirst zs then frameBudgetMode keepPad (words zs) else 0)
+
+def budget (p : Nat) (zs : List (ZMod p)) : Nat := budgetMode false p zs
 
 noncomputable def semanticBlocks (z : (ZMod p)[X]) : List ((ZMod p)[X]×Nat) :=
   PublicSquarefreeFirst.firstBlock z
@@ -425,10 +429,10 @@ theorem semantic_exact (zs : List (ZMod p)) (can : CanonicalDense zs) (monic : (
 /-- From the literal prior owned return, write one canonical block
 if nonunit and otherwise leave the output blank. In both paths the
 next layer has the original same y, c′ and actual tag-two cursor. -/
-theorem from_clean_return (pOdd : 2<p) (r : Prior) (zs : List (ZMod p))
+theorem from_clean_return_mode (keepPad : Bool) (hw : width p=rawWidth p+keepPad.toNat) (r : Prior) (zs : List (ZMod p))
     (clean : Clean r) (Z : r.z=bank zs) (can : CanonicalDense zs) (monic : (ofDense zs).Monic) :
     let wire := (semanticBlocks (ofDense zs)).flatMap factorFrame
-    ChargedSegment tick (start r) (.ready (serialized r (useFirst zs) wire)) [] (budget p zs) := by
+    ChargedSegment (tickMode keepPad) (start r) (.ready (serialized r (useFirst zs) wire)) [] (budgetMode keepPad p zs) := by
   dsimp only
   let z := bank zs
   let b := useFirst zs
@@ -436,16 +440,13 @@ theorem from_clean_return (pOdd : 2<p) (r : Prior) (zs : List (ZMod p))
   let sh := if b then PublicEuclidRotation.Shape.positive else .singleton
   have H := mounted_shape zs can
   have T : shapeReady ⟨.done sh,z⟩=true := rfl
-  have S := liftShape false ⟨.first false,z⟩ ⟨.done sh,z⟩ h ⟨[],[]⟩ ⟨[],[]⟩ ⟨[],[]⟩
+  have S := liftShape keepPad ⟨.first false,z⟩ ⟨.done sh,z⟩ h ⟨[],[]⟩ ⟨[],[]⟩ ⟨[],[]⟩
     (shapeCost (mountedWidth p)) H T
-  have A := liftTag false _ _ b h z ⟨[],[]⟩ ⟨[],[]⟩ _ (PublicSquarefreeDisposition.tags_exact b) rfl
-  have C := one_frame h (words zs) (words_nonempty zs)
-  rw [padded_words] at C
-  have F := block_exact pOdd 1 zs can
   have eq := semantic_exact zs can monic
   change semanticBlocks (ofDense zs)=(if b then [(ofDense zs,1)] else []) at eq
   cases B : b with
   | false =>
+    have A := liftTag keepPad _ _ b h z ⟨[],[]⟩ ⟨[],[]⟩ _ (PublicSquarefreeDisposition.tags_exact b) rfl
     have K : afterShape ⟨.done sh,z⟩ h ⟨[],[]⟩ ⟨[],[]⟩ ⟨[],[]⟩=
         tagLaunch b h z ⟨[],[]⟩ ⟨[],[]⟩ ⟨[],[]⟩ := by simp [sh,B,afterShape]
     rw [K] at S
@@ -454,22 +455,26 @@ theorem from_clean_return (pOdd : 2<p) (r : Prior) (zs : List (ZMod p))
     rw [TB] at A
     rw [eq,B]
     have BB : useFirst zs=false := B
-    simp only [Bool.false_eq_true,ite_false,List.flatMap_nil,budget,BB,Nat.add_zero]
-    simpa only [tick,start,z,h,clean.tags,clean.output,clean.counter,Z,B,List.nil_append] using (S.join A)
+    simp only [Bool.false_eq_true,ite_false,List.flatMap_nil,budgetMode,BB,Nat.add_zero]
+    simpa only [start,z,h,clean.tags,clean.output,clean.counter,Z,B,List.nil_append] using (S.join A)
   | true =>
     have K : afterShape ⟨.done sh,z⟩ h ⟨[],[]⟩ ⟨[],[]⟩ ⟨[],[]⟩=
-        tagLaunch b h z ⟨[],[]⟩ ⟨[],[]⟩ ⟨[],[]⟩ := by simp [sh,B,afterShape]
+        tagLaunch true h z ⟨[],[]⟩ ⟨[],[]⟩ ⟨[],[]⟩ := by simp [sh,B,afterShape]
     rw [K] at S
-    have TB : afterTag b ⟨.done,⟨[],tagCells b⟩⟩ h z ⟨[],[]⟩ ⟨[],[]⟩=
-        .count ⟨.scan,z,⟨[],[]⟩⟩ h ⟨[],natFrame 1++natFrame 2⟩ ⟨[],[]⟩ := by
-      simp [B,afterTag,tagCells]
-    rw [TB] at A
-    rw [F] at C
+    have H := one_from_tag_mode keepPad hw h zs can
     rw [eq,B]
     have BB : useFirst zs=true := B
-    simp only [ite_true,List.flatMap_cons,List.flatMap_nil,List.append_nil,budget,BB]
-    simpa only [tick,start,z,h,clean.tags,clean.output,clean.counter,Z,B,serialized,h,z,bank,tagLaunch,List.nil_append]
-      using S.join (A.join C)
+    simp only [ite_true,List.flatMap_cons,List.flatMap_nil,List.append_nil,budgetMode,BB]
+    simpa only [start,z,h,clean.tags,clean.output,clean.counter,Z,B,serialized,List.nil_append,
+      Nat.add_assoc] using S.join H
+
+theorem from_clean_return (pOdd : 2<p) (r : Prior) (zs : List (ZMod p))
+    (clean : Clean r) (Z : r.z=bank zs) (can : CanonicalDense zs) (monic : (ofDense zs).Monic) :
+    let wire := (semanticBlocks (ofDense zs)).flatMap factorFrame
+    ChargedSegment tick (start r) (.ready (serialized r (useFirst zs) wire)) [] (budget p zs) := by
+  have hw : width p=rawWidth p+false.toNat := by
+    simpa using PublicNonmonicLinearOutput.nonmonic_width pOdd
+  exact from_clean_return_mode false hw r zs clean Z can monic
 
 /-- Read the actual next multiplicity and only the single permitted
 block. A reference suffix stays unconsumed; there is no public

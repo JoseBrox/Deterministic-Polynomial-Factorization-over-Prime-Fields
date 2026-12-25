@@ -45,7 +45,7 @@ inductive ResidualState (C k : ℕ) where
       (z : WiredSchoolbookState k (Fin 6)) (h : ResidualKeep) (s : PublicHigherStride.State)
 
 private def residualInlet : FramedState C k → Option (ResidualState C k)
-  | .frame wire flag d w z true (.ready v) =>
+  | .frame wire flag d w z true _ (.ready v) =>
     if v.keep.y.past.isEmpty && !v.keep.y.rest.isEmpty && v.keep.nextC.past.isEmpty then
       some (.wipe wire flag d w z (residualKeep v) (residualSource v)
         ⟨.begin,v.keep.y.past,v.keep.y.rest⟩)
@@ -73,7 +73,7 @@ private theorem ready_residual (live : Lanes) (s : FramedState C k)
   cases s with
   | prior _ => simp [residualInlet] at H
   | unitWipe _ _ _ _ _ _ _ => simp [residualInlet] at H
-  | frame wire flag d w z fromUnit f =>
+  | frame wire flag d w z fromUnit keepPad f =>
     cases fromUnit <;> cases f <;> first | rfl | simp [residualInlet] at H
 
 private theorem residual_wipe (live : Lanes) (wire : WordHead) (flag : Bool)
@@ -112,8 +112,8 @@ theorem serial_unit_residual {p : ℕ} [Fact p.Prime] (live : Lanes)
     (Y : v.keep.y=bank ([1] : List (ZMod p))) (Cs : v.keep.nextC=bank (cs++[1]))
     (M : v.keep.row.frame.modulus=⟨[],canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p⟩)
     (B : (selectRoles v.keep.row.frame.roles v.keep.row.frame.tapes).t2.rest=[])
-    (out : List Bool) (t : ℕ)
-    (H : ChargedSegment (serialFramedTick live) s (.frame wire flag d w z true (.ready v)) out t) :
+    (out : List Bool) (t : ℕ) {keepPad : Bool}
+    (H : ChargedSegment (serialFramedTick live) s (.frame wire flag d w z true keepPad (.ready v)) out t) :
     let n := PublicNonmonicPowerIngress.mountedWidth p
     let ys := denseCoefficientStride p (cs++[1])
     let pkt := paddedCoefficients ys
@@ -128,7 +128,7 @@ theorem serial_unit_residual {p : ℕ} [Fact p.Prime] (live : Lanes)
   let ys := denseCoefficientStride p (cs++[1])
   let r := residualSource v
   let h := residualKeep v
-  let stop : FramedState C k := .frame wire flag d w z true (.ready v)
+  let stop : FramedState C k := .frame wire flag d w z true keepPad (.ready v)
   obtain ⟨j,hj,J⟩ := H
   obtain ⟨m,hm,M'⟩ := PublicHigherCutoffFourth.before_switch
     (fun s => (residualInlet s).isSome) (serialFramedTick live) (serialResidualTick live)
@@ -196,7 +196,7 @@ private theorem derivative_of_initial_unit {p : ℕ} [Fact p.Prime] {F : (ZMod p
 /-- For the actual admitted initializer, an inner unit gcd emits W at
 tag one and immediately contracts C on its original lane. The original
 normalized input and the emitted frame are kept during contraction. -/
-theorem serial_unit_first_and_residual {p : ℕ} [Fact p.Prime] (pOdd : 2<p) (live : Lanes)
+theorem serial_unit_first_and_residual {p : ℕ} [Fact p.Prime] (live : Lanes)
     (s : PublicSerialIngress.FirstBlockState C k) (wire : WordHead) (flag : Bool)
     (d w : UnaryIndexTape.State) (z : WiredSchoolbookState k (Fin 6)) (O : PublicQuotientComplete.Ports)
     (ws cs : List (ZMod p)) (wpos : ws ≠ []) (cpos : cs ≠ [])
@@ -219,7 +219,7 @@ theorem serial_unit_first_and_residual {p : ℕ} [Fact p.Prime] (pOdd : 2<p) (li
         (t+(E.budget+1+PublicEuclidMonic.unitCost p+1)+1+
           (wipeCost (PublicEuclidMonic.mountedWidth p+1)+1)+
           (PublicSquarefreeDisposition.tagCost true+1+
-            PublicSquarefreeLayerFrame.frameBudget (PublicSquarefreeBlockCodec.words (ws++[1])))+
+            PublicSquarefreeLayerFrame.frameBudgetMode (decide (p=2)) (PublicSquarefreeBlockCodec.words (ws++[1])))+
           1+(wipeCost (n+1)+1)+
           (PublicHigherDerivativeGuard.guardCost n (bank (cs++[1])).rest.length (cs.length+1)+1+
             (pkt.length+1))) ∧
@@ -229,7 +229,7 @@ theorem serial_unit_first_and_residual {p : ℕ} [Fact p.Prime] (pOdd : 2<p) (li
       (ofDense (cs++[1])=ofDense ys^p ∧ (ofDense ys).natDegree<(ofDense (cs++[1])).natDegree) := by
   dsimp only
   obtain ⟨v,T,deg,_,Y,Cs,F₀,_,M,B,parse⟩ :=
-    PublicSerialIngress.serial_unit_inner_layer pOdd live s wire flag d w z O ws cs wpos E same unit out t H
+    PublicSerialIngress.serial_unit_inner_layer live s wire flag d w z O ws cs wpos E same unit out t H
   have pos : init.w ≠ 1 := by
     intro W
     have D := deg

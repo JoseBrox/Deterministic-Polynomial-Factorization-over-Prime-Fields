@@ -10719,3 +10719,6 @@ end
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicHigherStride.copy_from_loan
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialResidual.serial_unit_residual
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialResidual.serial_unit_first_and_residual
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSquarefreeLayerFrame.through_quotients_mode
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSquarefreeLayerFrame.from_clean_return_mode
