@@ -42,12 +42,21 @@ private theorem kept (earlier : List (ZMod 2)) (a : ZMod 2) (k : ℕ) (ha : a �
   subst k
   exact List.append_cancel_right (bs := [0]) H.symm
 
+private def width := PublicRemainderCancel.mountedWidth 2
+private def lo : List (ZMod 2) := [1,1]
+private def hi : List (ZMod 2) := [0,1,1]
+open ConductorLiveAccumulation (Layout)
+open PublicHigherNormalizeRows (Fixed)
+
 /-- Raw F₂ input X⁴+X³+X+1: trim removes the final zero record of
 [1,0,1,0], retains the occupied interior zero, and reaches the positive
 initial capture entry. No older normalization or differentiation run is used. -/
-theorem raw_nonunit :
-    ∃ (r : Row) (d w : UnaryIndexTape.State) (z : WiredSchoolbookState 1 (Fin 6))
+private theorem raw_nonunit_frame :
+    ∃ (l : Layout) (v : ℕ) (m : WordHead) (orig : PackedHead) (f : Fixed) (hist : List Bool)
+      (d w : UnaryIndexTape.State) (z : WiredSchoolbookState 1 (Fin 6))
       (events : List Bool) (t : ℕ),
+      f.spentExponent = ⟨hist,[]⟩ ∧
+      let r : Row := ⟨l.frame width 2 v [],m,orig,⟨[],paddedCoefficients (lo++hi)⟩,f⟩
       ChargedSegment PublicHigherDerivativeShapeJoin.tick
         (.prior (.prior (.prior (PublicHigherDerivativeStrideJoin.fromRaw 1 2 src a0 a0 w0))) live)
         (.shape true (.cross (.prior (.ready r lane) live.work live.cap) live.bank) d w z) events t := by
@@ -79,7 +88,27 @@ theorem raw_nonunit :
       [.data false,.sep,.data true,.data false,.sep] (by decide) live
         (UnaryIndexTape.ready [] xs) (UnaryIndexTape.ready [] ys) z events _ T⟩
   obtain ⟨t,T⟩ := Q
-  exact ⟨_,_,_,_,_,t,T⟩
+  obtain ⟨l₀,v₀,m,Eq,_,_,_⟩ := O
+  let f := PublicHigherNormalizeRows.fixedRaw pre (1 : ZMod 2) e
+  let orig : PackedHead := ⟨[],framedWords (PublicHigherLeadingCapture.words pre (1 : ZMod 2))⟩
+  have P : PublicHigherNormalizeRows.packetResult pre (1 : ZMod 2) = paddedCoefficients (lo++hi) := by
+    change paddedCoefficients (normalizedCoeffs pre (1 : ZMod 2)) = _
+    rw [N]
+    rfl
+  refine ⟨l,v,m,orig,f,e.reverse,UnaryIndexTape.ready [] xs,UnaryIndexTape.ready [] ys,z,events,t,rfl,?_⟩
+  have L : packet [true,false] ++ [.data false,.data false,.sep,.data true,.data false,.sep] =
+      paddedCoefficients ([1,0,1] : List (ZMod 2)) := by decide
+  rw [Eq,L] at T
+  simpa only [PublicHigherDerivativeRoute.originRow,P,width,PublicRemainderCancel.mountedWidth,f,orig,src,lane] using T
+
+theorem raw_nonunit :
+    ∃ (r : Row) (d w : UnaryIndexTape.State) (z : WiredSchoolbookState 1 (Fin 6))
+      (events : List Bool) (t : ℕ),
+      ChargedSegment PublicHigherDerivativeShapeJoin.tick
+        (.prior (.prior (.prior (PublicHigherDerivativeStrideJoin.fromRaw 1 2 src a0 a0 w0))) live)
+        (.shape true (.cross (.prior (.ready r lane) live.work live.cap) live.bank) d w z) events t := by
+  obtain ⟨l,v,m,orig,f,hist,d,w,z,events,t,_,T⟩ := raw_nonunit_frame
+  exact ⟨_,d,w,z,events,t,T⟩
 
 /-- Reuse the checked positive-capture path, now from the literal raw wire
 and with the paid modulus/parser launch included on the same clock. -/
@@ -96,5 +125,29 @@ theorem serial_nonunit :
   intro ps bits
   obtain ⟨r,d,w,z,events,t,H⟩ := raw_nonunit
   exact ⟨r,d,w,z,events,t,PublicSerialIngress.serial_shape_reaches 2 src a0 a0 w0 live _ events t H⟩
+
+/-- The same F₂ wire reaches an actual first remainder word; the last
+zero record here is still present, ready for the real classifier. -/
+theorem serial_first_cross :
+    let ps := canonicalBits (rawWidth 2+1) 2
+    let bits := PublicSerialIngress.wire ps src
+    ∃ (r : Row) (d w : UnaryIndexTape.State) (z : WiredSchoolbookState 1 (Fin 6))
+      (events : List Bool) (t : ℕ),
+      ChargedSegment (PublicSerialIngress.serialShapeTick (C := 1) live)
+        (PublicSerialIngress.serialShapeStart bits a0 a0 w0)
+        (.running ⟨[],bits⟩ (.shape true (.cross (.ready r lane
+          ⟨[],paddedCoefficients ([1,1,1,1,0] : List (ZMod 2))⟩
+          ⟨[],canonicalBits width 1⟩) live.bank) d w z))
+        events t := by
+  intro ps bits
+  obtain ⟨l,v,m,orig,f,hist,d,w,z,events,t,hf,T⟩ := raw_nonunit_frame
+  have H := PublicSerialIngress.serial_shape_reaches 2 src a0 a0 w0 live _ events t T
+  obtain ⟨l',j,J⟩ := PublicSerialIngress.serial_positive_cross live _ ⟨[],bits⟩
+    true d w z l v m orig f hist lo hi [1,0] (1 : ZMod 2)
+      (by decide) (by decide) hf events _ H
+  have V : PublicRemainderCancel.crossCoeffs lo hi ([1,0]++[1]) (1 : ZMod 2) =
+      [1,1,1,1,0] := by decide
+  rw [V] at J
+  exact ⟨_,d,w,z,events,_,J⟩
 
 end PublicHigherDerivativeShapeJoinKernelFixture

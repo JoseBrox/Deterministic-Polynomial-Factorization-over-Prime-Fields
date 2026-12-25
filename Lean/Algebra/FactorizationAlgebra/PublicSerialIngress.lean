@@ -542,6 +542,56 @@ theorem serial_shape_reaches (p : ℕ) (raw : List Bool) (a b : BaseBitPair) (w 
   exact (serial_shape_launch p raw a b w live).join
     (serial_body_segment (shapeEntry live) PublicHigherDerivativeShapeJoin.tick _ H)
 
+/-- Finish the first fraction-free cancellation on the live serial
+driver. Use the already paid shape decision and the same original row,
+not a new trim/capture run. The cutoff tapes and the original wire stay
+parked. The result is the actual input to remainder classification. -/
+theorem serial_positive_cross {p : ℕ} [Fact p.Prime] (live : Lanes)
+    (start : HigherState (PublicHigherDerivativeShapeJoin.State C k) k)
+    (wire : WordHead) (flag : Bool) (d w : UnaryIndexTape.State)
+    (z : WiredSchoolbookState k (Fin 6)) (l : ConductorLiveAccumulation.Layout)
+    (i : ℕ) (m : WordHead) (orig : PackedHead) (f : PublicHigherNormalizeRows.Fixed)
+    (hist : List Bool) (lo hi gs : List (ZMod p)) (b : ZMod p)
+    (nonempty : gs ≠ []) (len : hi.length = (gs ++ [b]).length)
+    (spent : f.spentExponent = ⟨hist,[]⟩) (events : List Bool) (t : ℕ)
+    (H : let n := PublicRemainderCancel.mountedWidth p
+         let r : Row := ⟨l.frame n p i [],m,orig,⟨[],paddedCoefficients (lo++hi)⟩,f⟩
+         ChargedSegment (serialShapeTick live) start
+           (.running wire (.shape flag (.cross (.prior (.ready r
+             ⟨[],paddedCoefficients (gs++[b])⟩) ⟨[],[]⟩ ⟨[],[]⟩) live.bank) d w z)) events t) :
+    let n := PublicRemainderCancel.mountedWidth p
+    ∃ (l' : ConductorLiveAccumulation.Layout) (j : ℕ),
+      let r : Row := ⟨l'.frame n p j [],m,orig,⟨[],paddedCoefficients (lo++hi)⟩,f⟩
+      ChargedSegment (serialShapeTick live) start
+        (.running wire (.shape flag (.cross (.ready r ⟨[],paddedCoefficients (gs++[b])⟩
+          ⟨[],paddedCoefficients (PublicRemainderCancel.crossCoeffs lo hi (gs++[b]) b)⟩
+          ⟨[],canonicalBits n b.val⟩) live.bank) d w z)) events
+        (t + PublicRemainderCancel.callCost n (paddedCoefficients (lo++hi)).length
+          (paddedCoefficients (gs++[b])).length (lo++hi).length (gs++[b]).length
+            (paddedCoefficients gs).length) := by
+  let n := PublicRemainderCancel.mountedWidth p
+  let r : Row := ⟨l.frame n p i [],m,orig,⟨[],paddedCoefficients (lo++hi)⟩,f⟩
+  let g : PackedHead := ⟨[],paddedCoefficients (gs++[b])⟩
+  let s : PublicHigherDerivativeTrim.State := .ready r g
+  have P : ChargedSegment PublicHigherDerivativeTrim.tick s s [] 0 := ⟨0,by decide,rfl⟩
+  obtain ⟨l',j,a,ha,A⟩ := PublicRemainderCancel.mounted_cross s l i m f orig hist
+    lo hi gs b nonempty len spent [] 0 P
+  rw [Nat.zero_add] at ha
+  have E (q : PublicRemainderCancel.Call) (a : ℕ) :
+      execute (PublicHigherDerivativeShapeJoin.tick (C := C) (k := k)) a
+        (.shape flag (.cross q live.bank) d w z) =
+        let v := execute PublicRemainderCancel.callTick a q
+        (.shape flag (.cross v.1 live.bank) d w z,v.2) := by
+    induction a generalizing q with
+    | zero => rfl
+    | succ a ih =>
+      simp only [execute.eq_2,PublicHigherDerivativeShapeJoin.tick,PublicInitialDerivativeShape.tick,ih]
+  have J : ChargedSegment PublicHigherDerivativeShapeJoin.tick
+      (.shape flag (.cross (.prior s ⟨[],[]⟩ ⟨[],[]⟩) live.bank) d w z) _ [] _ :=
+    ⟨a,ha,by rw [E,A]⟩
+  have K := serial_body_segment (shapeEntry live) PublicHigherDerivativeShapeJoin.tick wire J
+  exact ⟨l',j,by simpa only [List.append_nil] using H.join K⟩
+
 end Higher
 
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress
