@@ -447,6 +447,78 @@ theorem mountedReciprocalBatchCorrectionErase {k : Nat} {Lane : Type} [Decidable
   refine ⟨out,?_,Q.symm ▸ Blank,Ph,S,D,K⟩
   simpa only [eraseCost,Nat.add_assoc] using A
 
+inductive BatchTwoRailResetState (k : Nat) (Lane : Type) where
+  | original (s : BatchCorrectionEgressState k Lane)
+  | raw (s : BatchCorrectionEgressState k Lane)
+  | count (s : FlatBaseWipeLanePhase × FlatAttachedRadixState k Lane)
+  | rearmed (s : FlatAttachedRadixState k Lane)
+
+private def batchResetRawDone {k : Nat} {Lane : Type} : BatchCorrectionEgressState k Lane → Bool
+  | .ready _ => true
+  | _ => false
+
+private def batchResetRawExit {k : Nat} {Lane : Type} :
+    BatchCorrectionEgressState k Lane → BatchTwoRailResetState k Lane
+  | .ready s => .count (.rewindStart,s)
+  | s => .raw s
+
+/-- After erasing the consumed lane, rewind the original count. Its
+ready gate returns to the caller, not to the mark-consuming chooser. -/
+def batchTwoRailResetTick {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (b reclaim : BatchCorrectionWires Lane) (ctr : Lane) :
+    BatchTwoRailResetState k Lane → BatchTwoRailResetState k Lane × List Bool
+  | .original (.ready s) => (.raw (.rewind .gather s),[])
+  | .original s => let t := batchCorrectionEgressTick b ctr s; (.original t.1,t.2)
+  | .raw s =>
+    if batchResetRawDone s then (batchResetRawExit s,[])
+    else let t := batchCorrectionEgressTick reclaim ctr s; (.raw t.1,t.2)
+  | .count s =>
+    if batchCountReady s.1 then (.rearmed s.2,[])
+    else let t := batchCountRewindTick ctr s; (.count t.1,t.2)
+  | .rearmed s => (.rearmed s,[])
+
+/-- Rewind count on the actual board returned by the authenticated
+raw erase. No arithmetic or residue consumer runs in this interval. -/
+theorem mountedReciprocalBatchTwoRailReset {k : Nat} {Lane : Type} [DecidableEq Lane]
+    (b reclaim : BatchCorrectionWires Lane) (ctr : Lane)
+    (out clean : FlatAttachedRadixState k Lane) (C m : Nat)
+    (Raw : ChargedSegment (batchCorrectionEgressTick reclaim ctr)
+      (.rewind .gather out) (.ready clean) [] C)
+    (Spent : WordBitView (clean.bank ctr) ⟨List.replicate m true,[]⟩) :
+    ∃ warm, ChargedSegment (batchTwoRailResetTick b reclaim ctr)
+        (.original (.ready out)) (.rearmed warm) [] (C+m+5) ∧
+      WordBitView (warm.bank ctr) ⟨[],List.replicate m true⟩ ∧
+      warm.phase=clean.phase ∧ warm.stack=clean.stack ∧ warm.depth=clean.depth ∧
+      ∀ j, j≠ctr → warm.bank j=clean.bank j := by
+  let g := batchTwoRailResetTick (k := k) b reclaim ctr
+  have Begin : ChargedSegment g (.original (.ready out)) (.raw (.rewind .gather out)) [] 1 :=
+    ⟨1,Nat.le_refl _,rfl⟩
+  obtain ⟨n,N,Run⟩ := Raw
+  have RR := batchLoopRoute (batchCorrectionEgressTick reclaim ctr) g
+    batchResetRawDone BatchTwoRailResetState.raw batchResetRawExit
+    (fun s D => by cases s <;> first | rfl | contradiction)
+    (fun s D => by simp only [g,batchTwoRailResetTick,D,Bool.false_eq_true,ite_false])
+    (fun s D => by simp only [g,batchTwoRailResetTick,D,ite_true]) Run rfl
+  have R : ChargedSegment g (.raw (.rewind .gather out))
+      (.count (.rewindStart,clean)) [] (C+1) := by
+    obtain ⟨q,Q,E⟩ := RR
+    exact ⟨q,by omega,E⟩
+  obtain ⟨moved,E,V⟩ := flatBaseWipeRewindRun _ _ Spent
+  rw [List.length_replicate] at E
+  have L := batchCountRewindLift ctr (m+2) .rewindStart clean
+  rw [E] at L
+  obtain ⟨warm,F,At,Ph,St,Dep,Keep⟩ := L
+  have K : ChargedSegment g (.count (.rewindStart,clean)) (.rearmed warm) [] (m+2+1) :=
+    batchLoopRoute (batchCountRewindTick ctr) g (fun s => batchCountReady s.1)
+      BatchTwoRailResetState.count (fun s => .rearmed s.2) (batchCountRewindIdle ctr)
+      (fun s D => by simp only [g,batchTwoRailResetTick,D,Bool.false_eq_true,ite_false])
+      (fun s D => by simp only [g,batchTwoRailResetTick,D,ite_true]) F rfl
+  obtain ⟨q,Q,T⟩ := (Begin.join R).join K
+  refine ⟨warm,⟨q,by omega,?_⟩,?_,Ph,St,Dep,Keep⟩
+  · simpa only [List.nil_append] using T
+  · rw [At]
+    simpa only [List.reverse_replicate] using V
+
 set_option maxHeartbeats 1300000 in
 /-- One measured rewind of the actual output, preserving every
 other resident cursor. On an empty word the old blank probe and

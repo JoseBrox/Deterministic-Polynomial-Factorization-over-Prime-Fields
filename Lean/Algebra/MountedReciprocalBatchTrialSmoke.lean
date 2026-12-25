@@ -607,6 +607,42 @@ theorem actual_f7_mounted_raw_reclaim :
   have Y := Keep (corrWire 9) (by decide)
   exact ⟨firstOut,highOut,inlet,arithmetic,ready,stop,out,clean,F,R,Blank,Y.symm ▸ V,A,Ph,S,D,Keep⟩
 
+/-- The actual F7 batch's original raw pair is cleared and its original
+three marks rewound under one finite continuation. Rearmed is absorbing:
+a partial reset cannot restart correction. -/
+theorem actual_f7_mounted_two_rail_reset :
+    let hk : 0<2 := by decide
+    let H : 1<2 := by decide
+    ∃ (firstOut : ToomAmbientRootState 2 CorrLane) (highOut : ReciprocalHighSlotBoard 2 CorrLane)
+      (inlet arithmetic : ToomAmbientRootState 2 CorrLane)
+      (ready stop out warm : FlatAttachedRadixState 2 CorrLane),
+      ReciprocalBatchToomCorrectionReceipt hk H correctionToomWires 3 wdata mu divisor ruler corrOutWidth raw [] corrResidues
+        correctionInitial firstOut highOut inlet arithmetic ready stop out ∧
+      ChargedSegment (batchTwoRailResetTick corrWire reclaimRaw corrCount)
+        (.original (.ready out)) (.rearmed warm) [] 32 ∧
+      WordBitView (warm.bank (corrWire 0)) ⟨[],[]⟩ ∧
+      WordBitView (warm.bank corrCount) ⟨[],[true,true,true]⟩ ∧
+      WordBitView (warm.bank (corrWire 9)) ⟨[],corrResidues⟩ ∧ represented id corrResidues=193 ∧
+      warm.phase=out.phase ∧ warm.stack=out.stack ∧ warm.depth=out.depth ∧
+      (∀ j, j≠corrWire 0 → j≠corrCount → warm.bank j=out.bank j) ∧
+      batchTwoRailResetTick corrWire reclaimRaw corrCount (.rearmed warm)=(.rearmed warm,[]) := by
+  intro hk H
+  obtain ⟨firstOut,highOut,inlet,arithmetic,ready,stop,out,clean,F,R,Blank,V,Value,Ph,St,Dep,Keep⟩ :=
+    actual_f7_mounted_raw_reclaim
+  have Count : WordBitView (clean.bank corrCount) ⟨List.replicate 3 true,[]⟩ := by
+    rw [Keep corrCount (by decide),F.egress.other corrCount (by decide)]
+    exact F.corrected.countDone
+  obtain ⟨warm,Trace,WCount,WPh,WSt,WDep,WKeep⟩ :=
+    mountedReciprocalBatchTwoRailReset corrWire reclaimRaw corrCount out clean 24 3 R Count
+  have Off (j : CorrLane) (A : j≠corrWire 0) (B : j≠corrCount) : warm.bank j=out.bank j :=
+    (WKeep j B).trans (Keep j A)
+  refine ⟨firstOut,highOut,inlet,arithmetic,ready,stop,out,warm,F,Trace,?_,WCount,?_,Value,
+    WPh.trans Ph,WSt.trans St,WDep.trans Dep,Off,rfl⟩
+  · rw [WKeep (corrWire 0) (by decide)]
+    exact Blank
+  · rw [WKeep (corrWire 9) (by decide)]
+    exact V
+
 /-- Lift the true F7 mounted emission itself, not just a numerical
 budget computed independently of the real run. No arithmetic or
 stage is replayed. The mounted packed aperture is 21 bits and
