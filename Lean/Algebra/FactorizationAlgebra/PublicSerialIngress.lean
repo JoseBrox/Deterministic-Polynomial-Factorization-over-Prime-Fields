@@ -1025,6 +1025,7 @@ theorem serial_nonunit_inner_admit {p : ℕ} [Fact p.Prime] (live : Lanes)
     let start := PublicSquarefreeGcd.start (saved O gs term) (bank (ws++[1])) ⟨[],[]⟩
     ∃ a : PublicSquarefreeGcd.InnerAdmission p start (ofDense (ws++[1])) (ofDense (gs++[1])),
       a.ports=O ∧ a.ws=ws ∧ a.cs=gs ∧
+      a.receipt.budget ≤ PublicEuclidChain.spanBudget p (max (ws.length+1) (gs.length+1)) ∧
       a.cost=PublicSquarefreeGcd.mountedAdmissionCost p (paddedCoefficients (ws++[1])).length
         (paddedCoefficients (gs++[1])).length ∧
       ChargedSegment (serialFirstBlockTick live) (.prior s ⟨[],[]⟩)
@@ -1052,7 +1053,9 @@ theorem serial_nonunit_inner_admit {p : ℕ} [Fact p.Prime] (live : Lanes)
   have Q : ChargedSegment (serialFirstBlockTick (C := C) live) (.inner wire flag d w z start)
       (.inner wire flag d w z (.run (.prior a.chain) ⟨bank (ws++[1]),bank (gs++[1])⟩))
       a.events a.cost := ⟨m,hm,by rw [on_inner,M]⟩
-  exact ⟨a,hO,hws,hgs,ha,by simpa only [List.append_nil] using (P.join I).join Q⟩
+  have cap := a.spanBound
+  rw [hws,hgs] at cap
+  exact ⟨a,hO,hws,hgs,cap,ha,by simpa only [List.append_nil] using (P.join I).join Q⟩
 
 end Higher
 

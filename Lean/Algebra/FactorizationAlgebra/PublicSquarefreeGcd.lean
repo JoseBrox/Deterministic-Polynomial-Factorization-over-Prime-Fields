@@ -592,6 +592,7 @@ structure InnerAdmission (p : Nat) [Fact p.Prime] (s : State) (W G : (ZMod p)[X]
   events : List Bool
   cost : Nat
   launch : ChargedSegment tick s (.run (.prior chain) ⟨bank (ws++[1]),bank (cs++[1])⟩) events cost
+  spanBound : receipt.budget ≤ PublicEuclidChain.spanBudget p (max (ws.length+1) (cs.length+1))
 
 private theorem typed_chain (C : Ports) (l : Layout) (i : Nat)
     (large small : List (ZMod p)) (pos : small≠[]) (deg : small.length≤large.length)
@@ -599,8 +600,9 @@ private theorem typed_chain (C : Ports) (l : Layout) (i : Nat)
     let cfg : Context := ⟨bankRow (p := p) C l i,oneWord p,blank⟩
     ∃ (s : PublicEuclidChain.State) (span : Nat),
       monicInlet cfg (bank (large++[1])) (bank (small++[1]))=.prior s ∧
-      Nonempty (PublicEuclidChain.Receipt span s C.word C.fixed C.original C.normalized
-        (ofDense (large++[1])) (ofDense (small++[1]))) := by
+      ∃ E : PublicEuclidChain.Receipt span s C.word C.fixed C.original C.normalized
+        (ofDense (large++[1])) (ofDense (small++[1])),
+        E.budget ≤ PublicEuclidChain.spanBudget p (large.length+1) := by
   dsimp only
   have ge : ¬ (ofDense (large++[1])).natDegree<(ofDense (small++[1])).natDegree := by
     rw [keptDegree,keptDegree]
@@ -609,12 +611,14 @@ private theorem typed_chain (C : Ports) (l : Layout) (i : Nat)
   let f : PublicRemainderFinite.Front p := ⟨l,i,low,hi,1⟩
   have rows : f.rows=large++[1] := by simp only [f,PublicRemainderFinite.Front.rows,H,List.append_assoc]
   obtain ⟨e,he,_,_⟩ := auth
-  have E := PublicEuclidChain.from_admitted .guarded C.word C.fixed C.original C.normalized
-    e.reverse he small 1 pos one_ne_zero f L one_ne_zero
+  have hw : f.rows.length ≤ large.length+1 := by rw [rows]; simp
+  have E := PublicEuclidChain.from_admitted_bounded .guarded C.word C.fixed C.original C.normalized
+    e.reverse he small 1 pos one_ne_zero f L one_ne_zero (large.length+1) hw
   rw [rows] at E
+  obtain ⟨receipt,cap,span⟩ := E
   let s := PublicEuclidChain.State.remainder (PublicEuclidChain.seed .guarded f C.word C.fixed
     C.original C.normalized (bank (small++[1])) 1)
-  refine ⟨s,_,?_,E⟩
+  refine ⟨s,_,?_,receipt,cap.trans span⟩
   change PublicEuclidMonic.State.prior (.remainder (.upstream (.ready .again (bankRow (p := p) C l i)
     (bank (small++[1])) (bank (large++[1])) (oneWord p) blank)))=
     .prior (.remainder (.upstream (.ready .again (bankRow (p := p) C l i)
@@ -643,12 +647,14 @@ theorem mounted_admission_exact (C : Ports) (w c : List (ZMod p)) (z : Terminal 
   · have L : x.length<y.length := (length_compare w c).mpr (by rw [keptDegree,keptDegree]; exact H)
     simp only [order,L,ite_true,finishOrder,afterOrder] at O
     have B := shape_launch C z.layout z.pos old (bank (c++[1])) w wp
-    obtain ⟨s,d,entry,⟨E⟩⟩ := typed_chain C z.layout z.pos c w wp (by omega) auth
+    obtain ⟨s,d,entry,E,cap⟩ := typed_chain C z.layout z.pos c w wp (by omega) auth
     dsimp only at B
     rw [entry] at B
     refine ⟨⟨C,w,c,rfl,rfl,s,_,_,d,E,normalized_gcd_comm _ _,auth,[],copiedBudget x.length y.length+
-      ((PublicRemainderDecision.compareCost x.length y.length+1)+(PublicEuclidRotation.shapeCost (width' p)+1)),?_⟩,rfl,rfl,rfl,rfl⟩
-    simpa only [start,saved,cfg,bank,x,y,List.nil_append] using P.join (O.join B)
+      ((PublicRemainderDecision.compareCost x.length y.length+1)+(PublicEuclidRotation.shapeCost (width' p)+1)),?_,?_⟩,rfl,rfl,rfl,rfl⟩
+    · simpa only [start,saved,cfg,bank,x,y,List.nil_append] using P.join (O.join B)
+    · rw [max_eq_right (by omega : w.length+1≤c.length+1)]
+      exact cap
   · have L : ¬ x.length<y.length := by
       intro L
       have K := (length_compare w c).mp L
@@ -656,12 +662,14 @@ theorem mounted_admission_exact (C : Ports) (w c : List (ZMod p)) (z : Terminal 
       exact H K
     simp only [order,L,ite_false,finishOrder,afterOrder] at O
     have B := shape_launch C z.layout z.pos old (bank (w++[1])) c cp
-    obtain ⟨s,d,entry,⟨E⟩⟩ := typed_chain C z.layout z.pos w c cp (by omega) auth
+    obtain ⟨s,d,entry,E,cap⟩ := typed_chain C z.layout z.pos w c cp (by omega) auth
     dsimp only at B
     rw [entry] at B
     refine ⟨⟨C,w,c,rfl,rfl,s,_,_,d,E,rfl,auth,[],copiedBudget x.length y.length+
-      ((PublicRemainderDecision.compareCost x.length y.length+1)+(PublicEuclidRotation.shapeCost (width' p)+1)),?_⟩,rfl,rfl,rfl,rfl⟩
-    simpa only [start,saved,cfg,bank,x,y,List.nil_append] using P.join (O.join B)
+      ((PublicRemainderDecision.compareCost x.length y.length+1)+(PublicEuclidRotation.shapeCost (width' p)+1)),?_,?_⟩,rfl,rfl,rfl,rfl⟩
+    · simpa only [start,saved,cfg,bank,x,y,List.nil_append] using P.join (O.join B)
+    · rw [max_eq_left (by omega : c.length+1≤w.length+1)]
+      exact cap
 
 private theorem from_mounted_admission (C : Ports) (w c : List (ZMod p)) (z : Terminal p)
     (wp : w≠[]) (cp : c≠[]) (auth : PublicEuclidMonic.Spent p C.fixed) :
@@ -697,7 +705,7 @@ theorem from_raw_admission (pre : List (ZMod p)) (a : ZMod p) (ha : a≠0) (hn :
   rw [qEq] at G
   obtain ⟨A⟩ := from_mounted_admission O ws gs z (List.length_pos_iff.mp wp) hgs auth
   refine ⟨⟨A.ports,A.ws,A.cs,A.w_eq.trans wEq,A.c_eq.trans (cEq.trans d.c_eq),A.chain,A.left,A.right,
-    A.d,A.receipt,?_,A.auth,ev++A.events,_,G.join A.launch⟩⟩
+    A.d,A.receipt,?_,A.auth,ev++A.events,_,G.join A.launch,A.spanBound⟩⟩
   rw [A.gcd_eq,wEq,cEq,d.c_eq]
 
 end Field
