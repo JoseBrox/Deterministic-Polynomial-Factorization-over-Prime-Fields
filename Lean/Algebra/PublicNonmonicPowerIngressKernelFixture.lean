@@ -1,3 +1,4 @@
+import FactorizationAlgebra.PublicPowerRawReturn
 import FactorizationAlgebra.PublicHigherNormalizeRows
 import FactorizationAlgebra.PublicNonmonicPowerIngress
 import PrimeFieldFactorization.RadixOutputWindow
@@ -121,5 +122,32 @@ theorem first_square_raw_write7 :
       (⟨.ready,⟨[true,false],[false,true,false]⟩,⟨[],[false,false]⟩,
         ⟨[false,true],[false,true,true]⟩⟩,[]) := by
   exact ⟨rfl,rfl⟩
+
+set_option maxRecDepth 8192 in
+/-- Starting with the actual issued F7 square and its consumed reader,
+an already supplied residue overwrites the occupied destination and
+re-enters the original scan, with one paid admission row. -/
+theorem first_square_raw_resume7 :
+    let r := ResultReissue.issue firstSquare7
+    let dest := (selectRoles r.roles r.tapes).t0
+    let spent : WordHead := ⟨[false,false,false,true],[]⟩
+    let res : WordHead := ⟨[],[true,false,false,false]⟩
+    let ret := PublicNonmonicLinearOutput.restore
+      {PublicNonmonicLinearOutput.parked r with multiplier := spent} ⟨dest.past,res.rest⟩ r.left
+    execute PublicPowerRawReturn.tick 13
+      (.overwrite kept7 r spent base7 exp7after false ⟨.copy,res,r.modulus,dest⟩) =
+      (.publicPower (.powering kept7 (.scan ret base7 exp7after)),[]) := rfl
+
+set_option maxRecDepth 8192 in
+/-- After only the first right-loan move the next digit is zero but
+occupied; it cannot admit the public continuation. -/
+theorem first_square_unspent_stalls7 :
+    let r := ResultReissue.issue firstSquare7
+    let partSpent := (execute radixWindowTick 1
+      ⟨.copy,r.multiplier,firstSquare7.modulus,⟨[],[]⟩⟩).1.product
+    let res : WordHead := ⟨[],[true,false,false,false]⟩
+    let q := PublicPowerRawReturn.State.overwrite kept7 r partSpent base7 exp7after false
+      ⟨.ready,res,r.modulus,res⟩
+    partSpent.rest = [false,false,false] ∧ PublicPowerRawReturn.tick q = (q,[]) := ⟨rfl,rfl⟩
 
 end PublicNonmonicPowerIngressKernelFixture

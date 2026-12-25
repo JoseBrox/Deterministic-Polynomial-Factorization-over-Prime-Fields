@@ -484,6 +484,7 @@ import PublicConstantOutputTapeKernelFixture
 import FactorizationAlgebra.PublicMonicLinearOutputTape
 import PublicMonicLinearOutputTapeKernelFixture
 import FactorizationAlgebra.PublicNonmonicPowerIngress
+import FactorizationAlgebra.PublicPowerRawReturn
 import PublicNonmonicPowerIngressKernelFixture
 import FactorizationAlgebra.PublicNonmonicNormalizedLower
 import PublicNonmonicNormalizedLowerKernelFixture
@@ -10423,3 +10424,8 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.firstPositiveLowerOK
 #print axioms PrimeFieldFactorization.RiemannRoch.firstPositivePacket_skip_eq
 #print axioms PrimeFieldFactorization.RiemannRoch.GrowthRootAdmission.rootTable_of_run
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicPowerRawReturn.State
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicPowerRawReturn.tick
+#print axioms PublicNonmonicPowerIngressKernelFixture.first_square_raw_resume7
+#print axioms PublicNonmonicPowerIngressKernelFixture.first_square_unspent_stalls7
