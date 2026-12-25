@@ -1117,14 +1117,36 @@ theorem serial_raw_contracted_initializer {p : ℕ} [Fact p.Prime] (live : Lanes
   exact ⟨e,r₀,old,cs,fs,stop,events,_,origin,block,Cs,split,by rw [← split,root],emitted⟩
 
 
-/-- The outer original moves into the inner row. Only the old prefix
-is carried alongside the inner controller; the contracted word is
-transferred to the wipe, not kept as a duplicate row field. -/
+/-- The contracted unit path loans its root, modulus, guide, count
+and earlier output to the scaled writer. These are the other actual
+heads; none is lent to it a second time. -/
+structure ContractedPrimeHold (k : ℕ) where
+  park : SerialPark k
+  original : PackedHead
+  row : PublicSerialIngress.PureOnceBlockRowHold
+  contracted : PackedHead
+  gcd : PackedHead
+  inverse : WordHead
+  quotient : PackedHead
+  spare : PackedHead
+
+private def contractedPrimeHold (v : SerialPark k) (original : PackedHead)
+    (r : PublicQuotientTerminal.Saved) (q : PackedHead) : ContractedPrimeHold k :=
+  ⟨v,original,⟨r.row.frame.roles,r.row.frame.tapes,r.row.frame.multiplier,r.row.frame.here,
+    r.row.master,r.row.input,r.row.fixed⟩,r.row.output,r.g,r.b,q,r.work.target⟩
+
+/-- On the nonunit arm the outer original moves into the inner row
+and the contracted word goes to the wipe. The unit arm uses the
+earlier output head directly, without writing an unscaled block. -/
 inductive ContractedFirst (C k : ℕ) (live : Lanes) where
   | prior (s : RestartInitializer C k live)
   | wipe (pad : Bool) (v : SerialPark k) (earlier : PackedHead)
       (s : PublicQuotientTerminal.State) (w : PublicRemainderSettle.Wipe PackedCell)
   | layer (pad : Bool) (earlier : PackedHead) (s : PublicSerialIngress.FirstBlockState C k)
+  | primeSeek (pad : Bool) (h : ContractedPrimeHold k) (root : PackedHead)
+      (modulus : WordHead) (guide : List Cell) (bank : PublicRemainderSecond.Workspace)
+  | primeBlock (pad : Bool) (h : ContractedPrimeHold k)
+      (s : PublicSquarefreeBlockCodec.MountedPrimeBlock.State)
 
 private def moveOriginal (r : PublicQuotientTerminal.Saved) (original : PackedHead) :
     PublicQuotientTerminal.Saved := {r with row := restartRow r.row original}
@@ -1134,7 +1156,8 @@ private def contractedFirstInlet {live : Lanes} :
   | .quotient pad (v,original,earlier) (.emit (.ready r q)) =>
     some (.wipe pad v earlier (.ready (moveOriginal r original) q) ⟨.seek,r.row.output.past,r.row.output.rest⟩)
   | .quotient pad (v,original,earlier) (.emit (.unit r q)) =>
-    some (.wipe pad v earlier (.unit (moveOriginal r original) q) ⟨.seek,r.row.output.past,r.row.output.rest⟩)
+    some (.primeSeek pad (contractedPrimeHold v original r q)
+      r.x r.row.frame.modulus r.row.frame.left ⟨earlier,r.work.divisor,r.work.coefficient⟩)
   | _ => none
 
 private def issuedSquarefree (v : SerialPark k) (s : PublicQuotientTerminal.State) :
@@ -1151,6 +1174,14 @@ def contractedFirstTick (live : Lanes) :
   | .layer pad earlier s =>
     let q := PublicSerialIngress.serialFirstBlockTick live s
     (.layer pad earlier q.1,q.2)
+  | .primeSeek pad h root modulus guide bank =>
+    match bank.target.rest with
+    | c::cs => (.primeSeek pad h root modulus guide
+        {bank with target := ⟨c::bank.target.past,cs⟩},[])
+    | [] => (.primeBlock pad h (.start root modulus guide bank),[])
+  | .primeBlock pad h s =>
+    let q := PublicSquarefreeBlockCodec.MountedPrimeBlock.tick s
+    (.primeBlock pad h q.1,q.2)
 
 def contractedReparkCost (r : PackedHead) : ℕ := 1+(extraClearCost r+1)
 
@@ -1177,16 +1208,12 @@ private theorem on_contracted_first (live : Lanes) (pad : Bool) (earlier : Packe
   | zero => rfl
   | succ n ih => simp only [execute.eq_2,contractedFirstTick,ih]
 
-private theorem contracted_first_from_emit (live : Lanes) {start : RestartInitializer C k live}
-    (pad : Bool) (park : Park k) (before after : PublicQuotientTerminal.State) (r : PackedHead)
-    (ready : contractedFirstInlet (.quotient pad park (.emit before)) =
-      some (ContractedFirst.wipe (C := C) (live := live) pad park.1 park.2.2 after ⟨.seek,r.past,r.rest⟩))
-    {out ev : List Bool} {t cap : ℕ} {z : PublicSerialIngress.FirstBlockState C k}
-    (H : ChargedSegment (restartInitializerTick live) start (.quotient pad park (.emit before)) out t)
-    (Q : ChargedSegment (PublicSerialIngress.serialFirstBlockTick live)
-      (.prior (issuedSquarefree park.1 after) ⟨[],[]⟩) z ev cap) :
-    ChargedSegment (contractedFirstTick live) (.prior start) (.layer pad park.2.2 z)
-      (out++ev) (t+contractedReparkCost r+cap) := by
+private theorem contracted_first_prefix (live : Lanes) {start : RestartInitializer C k live}
+    (pad : Bool) (park : Park k) (before : PublicQuotientTerminal.State)
+    {out : List Bool} {t : ℕ}
+    (H : ChargedSegment (restartInitializerTick live) start (.quotient pad park (.emit before)) out t) :
+    ChargedSegment (contractedFirstTick live) (.prior start)
+      (.prior (.quotient pad park (.emit before))) out t := by
   have idle (s : RestartInitializer C k live) (E : (contractedFirstInlet s).isSome=true) :
       restartInitializerTick live s=(s,[]) := by
     cases s with
@@ -1205,8 +1232,19 @@ private theorem contracted_first_from_emit (live : Lanes) {start : RestartInitia
   obtain ⟨n,hn,N⟩ := PublicHigherCutoffFourth.before_switch
     (fun s => (contractedFirstInlet s).isSome) (restartInitializerTick live) (contractedFirstTick live)
     ContractedFirst.prior idle go j _ _ out J
-  have front : ChargedSegment (contractedFirstTick live) (.prior start)
-      (.prior (.quotient pad park (.emit before))) out t := ⟨n,hn.trans hj,N⟩
+  exact ⟨n,hn.trans hj,N⟩
+
+private theorem contracted_first_from_emit (live : Lanes) {start : RestartInitializer C k live}
+    (pad : Bool) (park : Park k) (before after : PublicQuotientTerminal.State) (r : PackedHead)
+    (ready : contractedFirstInlet (.quotient pad park (.emit before)) =
+      some (ContractedFirst.wipe (C := C) (live := live) pad park.1 park.2.2 after ⟨.seek,r.past,r.rest⟩))
+    {out ev : List Bool} {t cap : ℕ} {z : PublicSerialIngress.FirstBlockState C k}
+    (H : ChargedSegment (restartInitializerTick live) start (.quotient pad park (.emit before)) out t)
+    (Q : ChargedSegment (PublicSerialIngress.serialFirstBlockTick live)
+      (.prior (issuedSquarefree park.1 after) ⟨[],[]⟩) z ev cap) :
+    ChargedSegment (contractedFirstTick live) (.prior start) (.layer pad park.2.2 z)
+      (out++ev) (t+contractedReparkCost r+cap) := by
+  have front := contracted_first_prefix live pad park before H
   have gate : ChargedSegment (contractedFirstTick (C := C) live)
       (.prior (.quotient pad park (.emit before)))
       (.wipe pad park.1 park.2.2 after ⟨.seek,r.past,r.rest⟩) [] 1 := by
@@ -1219,10 +1257,67 @@ private theorem contracted_first_from_emit (live : Lanes) {start : RestartInitia
   simpa only [contractedReparkCost,List.append_nil,Nat.add_assoc] using
     ((front.join gate).join (through_contracted_wipe live pad park.1 park.2.2 after r)).join tail
 
+private theorem contracted_prime_seek (live : Lanes) (pad : Bool) (h : ContractedPrimeHold k)
+    (root : PackedHead) (modulus : WordHead) (guide : List Cell) (tags : PackedHead)
+    (count : WordHead) (before past : List PackedCell) :
+    execute (contractedFirstTick (C := C) live) (before.length+1)
+      (.primeSeek pad h root modulus guide ⟨⟨past,before⟩,tags,count⟩) =
+      (.primeBlock pad h (.start root modulus guide ⟨⟨before.reverse++past,[]⟩,tags,count⟩),[]) := by
+  induction before generalizing past with
+  | nil => rfl
+  | cons c cs ih =>
+    have step : contractedFirstTick (C := C) live
+        (.primeSeek pad h root modulus guide ⟨⟨past,c::cs⟩,tags,count⟩) =
+        (.primeSeek pad h root modulus guide ⟨⟨c::past,cs⟩,tags,count⟩,[]) := rfl
+    rw [List.length_cons,execute.eq_2]
+    simp only [step,ih,List.nil_append,List.reverse_cons,List.append_assoc,List.singleton_append]
+
+private theorem contracted_prime_execute (live : Lanes) (pad : Bool) (h : ContractedPrimeHold k)
+    (s : PublicSquarefreeBlockCodec.MountedPrimeBlock.State) (n : ℕ) :
+    execute (contractedFirstTick (C := C) live) n (.primeBlock pad h s) =
+      let q := execute PublicSquarefreeBlockCodec.MountedPrimeBlock.tick n s
+      (.primeBlock pad h q.1,q.2) := by
+  induction n generalizing s with
+  | zero => rfl
+  | succ n ih => simp only [execute.eq_2,contractedFirstTick,ih]
+
+private theorem contracted_prime_from_emit (live : Lanes) {start : RestartInitializer C k live}
+    (pad : Bool) (v : SerialPark k) (original earlier : PackedHead)
+    (r : PublicQuotientTerminal.Saved) (q : PackedHead)
+    {out : List Bool} {t budget : ℕ} {stop : PublicSquarefreeBlockCodec.MountedPrimeBlock.State}
+    (H : ChargedSegment (restartInitializerTick live) start
+      (.quotient pad (v,original,earlier) (.emit (.unit r q))) out t)
+    (Q : ChargedSegment PublicSquarefreeBlockCodec.MountedPrimeBlock.tick
+      (.start r.x r.row.frame.modulus r.row.frame.left
+        ⟨⟨earlier.rest.reverse++earlier.past,[]⟩,r.work.divisor,r.work.coefficient⟩) stop [] budget) :
+    ChargedSegment (contractedFirstTick live) (.prior start)
+      (.primeBlock pad (contractedPrimeHold v original r q) stop) out
+      (t+(1+(earlier.rest.length+1)+budget)) := by
+  let h := contractedPrimeHold v original r q
+  let after := PublicSquarefreeBlockCodec.MountedPrimeBlock.State.start
+    r.x r.row.frame.modulus r.row.frame.left
+    ⟨⟨earlier.rest.reverse++earlier.past,[]⟩,r.work.divisor,r.work.coefficient⟩
+  have front := contracted_first_prefix live pad (v,original,earlier) (.unit r q) H
+  have gate : ChargedSegment (contractedFirstTick (C := C) live)
+      (.prior (.quotient pad (v,original,earlier) (.emit (.unit r q))))
+      (.primeSeek pad h r.x r.row.frame.modulus r.row.frame.left
+        ⟨earlier,r.work.divisor,r.work.coefficient⟩) [] 1 := ⟨1,by decide,rfl⟩
+  have seek : ChargedSegment (contractedFirstTick (C := C) live)
+      (.primeSeek pad h r.x r.row.frame.modulus r.row.frame.left
+        ⟨earlier,r.work.divisor,r.work.coefficient⟩)
+      (.primeBlock pad h after) [] (earlier.rest.length+1) :=
+    ⟨_,Nat.le_refl _,contracted_prime_seek live pad h r.x r.row.frame.modulus r.row.frame.left
+      r.work.divisor r.work.coefficient earlier.rest earlier.past⟩
+  obtain ⟨j,hj,J⟩ := Q
+  have write : ChargedSegment (contractedFirstTick (C := C) live) (.primeBlock pad h after)
+      (.primeBlock pad h stop) [] budget := ⟨j,hj,by rw [contracted_prime_execute,J]⟩
+  simpa only [List.append_nil,Nat.add_assoc] using front.join ((gate.join seek).join write)
+
 set_option maxHeartbeats 450000 in
 /-- The regular contracted pass consumes its actual initializer emission.
-Its own internal tag-one block is separate from the old prefix. There is
-no claim about the second-layer reserve or the eventual scaled append. -/
+The nonunit arm enters the ordinary inner controller. The unit arm
+appends the canonical tag-p block to the old output, without writing
+an internal tag-one block or rewinding the final result. -/
 theorem serial_raw_contracted_first_admission {p : ℕ} [Fact p.Prime] (live : Lanes)
     (hC : 1 ≤ C) (pre : List (ZMod p)) (lead : ZMod p) (h : 2 ≤ pre.length) (hl : lead≠0)
     (positive : 0 < (ofDense (PublicHigherDerivativeGuard.normalizedCoeffs pre lead)).derivative.natDegree)
@@ -1245,6 +1340,7 @@ theorem serial_raw_contracted_first_admission {p : ℕ} [Fact p.Prime] (live : L
     ∃ (e : List Bool) (r₀ : Row) (old : PublicSerialThirdContinue.Carry k)
       (cs fs : List (ZMod p)) (stop : PublicEuclidChain.Stop) (events : List Bool) (settled : ℕ),
       let O := PublicQuotientRaw.rawPorts pre lead e r₀.master
+      let R := rootPorts O (bank (fs++[1]))
       let kept := rootPorts O (residualKeep old.v).original
       let earlier := (residualKeep old.v).block
       let m := old.m
@@ -1267,19 +1363,21 @@ theorem serial_raw_contracted_first_admission {p : ℕ} [Fact p.Prime] (live : L
           (.inner m.wire m.flag m.d m.w m.z (.run (.prior j.chain) ⟨bank (j.ws++[1]),bank (j.cs++[1])⟩)))
           ((events++ev)++j.events) (base+
             PublicQuotientFresh.divisorToEmitBudget p (fs.length+1) (gs.length+1) e+wipe+(1+j.cost))) ∨
-      (∃ (v : PublicSquarefreeLayerFrame.Result) (l : Layout) (i : ℕ),
+      (∃ (l : Layout) (i : ℕ) (b : WordHead),
+        let r := PublicQuotientUnit.unitSaved R l i fs b
+        let v : SerialPark k := ⟨m.wire,m.flag,m.d,m.w,m.z⟩
         let retired := match stop with | .unit _ g _ _ _ => g.rest.length | _ => 0
         let pay := PublicQuotientUnit.ownedUnitCost p (paddedCoefficients (fs++[1])).length retired
         next.c=1 ∧ next.w=F ∧
-        ChargedSegment (contractedFirstTick live) start (.layer m.pad earlier
-          (.unitBlock m.wire m.flag m.d m.w m.z (decide (p=2)) (.ready v))) events
-          (base+(pay+1)+wipe+(1+(PublicSquarefreeDisposition.tagCost true+1+
-            PublicSquarefreeLayerFrame.frameBudgetMode (decide (p=2)) (PublicSquarefreeBlockCodec.words (fs++[1]))))) ∧
-        v.keep.row=bankRow (p := p) kept l i ∧ v.keep.nextC=⟨[],[]⟩ ∧
-        v.block=⟨[],factorFrame (F,1)⟩ ∧ readFactors 1 v.block.rest=some ([(F,1)],[]))) := by
+        ChargedSegment (contractedFirstTick live) start
+          (.primeBlock m.pad (contractedPrimeHold v (residualKeep old.v).original r ⟨[],[]⟩)
+            (.write (decide (p=2)) r.row.frame.modulus r.row.frame.left
+              ⟨.done,r.x,r.work.divisor,r.work.coefficient,
+                ⟨(factorFrame (F,p)).reverse++earlier.rest.reverse,[]⟩⟩)) events
+          (base+(pay+1)+(1+(earlier.rest.length+1)+PublicSerialIngress.pureOnceBlockCost (fs++[1]))))) := by
   intro modulus raw pre' init sem start
   change 0<(Polynomial.contract p sem.residual).derivative.natDegree at contractedPositive
-  obtain ⟨e,r₀,old,cs,fs,stop,events,settled,origin,earlier,_,word,root,emitted⟩ :=
+  obtain ⟨e,r₀,old,cs,fs,stop,events,settled,origin,earlier_eq,_,word,root,emitted⟩ :=
     serial_raw_contracted_initializer live hC pre lead h hl positive a b work X Y B hWork hCap hBank
       contractedPositive
   let O := PublicQuotientRaw.rawPorts pre lead e r₀.master
@@ -1296,7 +1394,7 @@ theorem serial_raw_contracted_first_admission {p : ℕ} [Fact p.Prime] (live : L
   have Fpos : F.natDegree≠0 := by
     intro E
     exact d0 (by rw [Polynomial.eq_C_of_natDegree_eq_zero E,Polynomial.derivative_C])
-  refine ⟨e,r₀,old,cs,fs,stop,events,settled,origin,earlier,word,root,?_⟩
+  refine ⟨e,r₀,old,cs,fs,stop,events,settled,origin,earlier_eq,word,root,?_⟩
   rcases emitted with ⟨gs,qs,q,ev,H,_,can,gp,G,W⟩ | ⟨l,i,b,H,G,W⟩
   · have auth : PublicEuclidMonic.Spent p kept.fixed := by
       obtain ⟨_,_,_,_,power,len,_⟩ := origin
@@ -1323,26 +1421,27 @@ theorem serial_raw_contracted_first_admission {p : ℕ} [Fact p.Prime] (live : L
     have E := contracted_first_from_emit live m.pad _ _ _ (bank (fs++[1])) rfl H J
     exact Or.inl ⟨ws,gs,q,ev,j,jO,jW,jC,wp,gp,G,W,cost,
       by simpa only [Nat.zero_add,List.nil_append,jW,jC] using E⟩
-  · have fspos : fs≠[] := by
-      intro E
-      apply Fpos
-      change (ofDense (fs++[1])).natDegree=0
-      rw [ofDense_degree _ (PublicHigherDerivativeTrim.canonical_kept fs 1 one_ne_zero),E]
-      rfl
-    let s : PublicSerialIngress.SquarefreeState C k :=
-      issuedSquarefree v (.unit (PublicQuotientUnit.unitSaved kept l i fs b) ⟨[],[]⟩)
-    have S : ChargedSegment (PublicSerialIngress.serialSquarefreeTick live) s s [] 0 := ⟨0,by decide,rfl⟩
-    obtain ⟨J,_,parsed⟩ := PublicSerialIngress.serial_unit_first_block_exact live s m.wire m.flag m.d m.w m.z kept
-      l i fs fspos b ⟨[],[]⟩ [] 0 S
-    have take : ∃ r : PublicSquarefreeLayerFrame.Result,
-        ChargedSegment (PublicSerialIngress.serialFirstBlockTick live) (.prior s ⟨[],[]⟩)
-          (.unitBlock m.wire m.flag m.d m.w m.z (decide (p=2)) (.ready r)) []
-          (0+1+(PublicSquarefreeDisposition.tagCost true+1+
-            PublicSquarefreeLayerFrame.frameBudgetMode (decide (p=2)) (PublicSquarefreeBlockCodec.words (fs++[1])))) ∧
-        r.keep.row=bankRow (p := p) kept l i ∧ r.keep.nextC=⟨[],[]⟩ ∧ r.block=⟨[],factorFrame (F,1)⟩ ∧
-        readFactors 1 r.block.rest=some ([(F,1)],[]) := ⟨_,J,rfl,rfl,rfl,parsed⟩
-    obtain ⟨ret,J',row,virgin,block,decode⟩ := take
-    have E := contracted_first_from_emit live m.pad _ _ _ (bank (fs++[1])) rfl H J'
-    exact Or.inr ⟨ret,l,i,G,W,by simpa only [Nat.zero_add,List.append_nil] using E,row,virgin,block,decode⟩
+  · let r := PublicQuotientUnit.unitSaved R l i fs b
+    let earlier := (residualKeep old.v).block
+    let n := PublicNonmonicPowerIngress.mountedWidth p
+    have left : earlier.past=[] := congrArg PackedHead.past earlier_eq
+    have can := PublicHigherDerivativeTrim.canonical_kept fs (1 : ZMod p) one_ne_zero
+    have src : r.x=bank (fs++[1]) := rfl
+    have mu : r.row.frame.modulus=⟨[],canonicalBits n p⟩ :=
+      PublicNonmonicNormalizedLower.liveModulus l n p i []
+    have guide : r.row.frame.left=[.start] := rfl
+    have count : r.work.coefficient=⟨[],[]⟩ := rfl
+    have D := PublicSquarefreeBlockCodec.MountedPrimeBlock.mounted (fs++[1]) can
+      r.work.divisor earlier.rest.reverse
+    have Q : ChargedSegment PublicSquarefreeBlockCodec.MountedPrimeBlock.tick
+        (.start r.x r.row.frame.modulus r.row.frame.left
+          ⟨⟨earlier.rest.reverse++earlier.past,[]⟩,r.work.divisor,r.work.coefficient⟩)
+        (.write (decide (p=2)) r.row.frame.modulus r.row.frame.left
+          ⟨.done,r.x,r.work.divisor,r.work.coefficient,
+            ⟨(factorFrame (F,p)).reverse++earlier.rest.reverse,[]⟩⟩) []
+        (PublicSerialIngress.pureOnceBlockCost (fs++[1])) := by
+      simpa only [src,mu,guide,count,left,List.append_nil,n,F,PublicSerialIngress.pureOnceBlockCost] using D
+    exact Or.inr ⟨l,i,b,G,W,
+      contracted_prime_from_emit live m.pad v (residualKeep old.v).original earlier r ⟨[],[]⟩ H Q⟩
 
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialResidualContinue
