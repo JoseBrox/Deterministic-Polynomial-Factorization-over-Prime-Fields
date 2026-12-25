@@ -69,16 +69,24 @@ abbrev Park (k : ℕ) := SerialPark k × PackedHead × PackedHead
 private def keepOnly (v : SerialPark k) (h : Held) : Park k := (v,h.original,h.block)
 
 inductive State (C k : ℕ) (live : Lanes) where
-  | opening (v : SerialPark k) (h : Held) (permit : Retired C live v h)
-      (r : Row) (g x : PackedHead) (b : WordHead)
-  | deciding (v : SerialPark k) (h : Held) (permit : Retired C live v h)
-      (q : PublicRemainderDecision.State)
+  | openingRows (v : SerialPark k) (h : Held) (r : Row) (g x : PackedHead) (b : WordHead)
+  | decidingRows (v : SerialPark k) (h : Held) (q : PublicRemainderDecision.State)
   | spare (park : Park k) (q : PublicRemainderDecision.State)
       (tags : PackedHead) (count : WordHead) (s : Wipe PackedCell)
   | tags (park : Park k) (q : PublicRemainderDecision.State)
       (target : PackedHead) (count : WordHead) (s : Wipe PackedCell)
   | chain (park : Park k) (s : PublicEuclidChain.State)
   | refused (park : Park k) (q : PublicRemainderDecision.State) (w : Workspace)
+
+/-- Compatibility at proof boundaries. The actual row step never inspects
+the ancestry; the reclaim theorems use it to authenticate the owned lanes. -/
+abbrev State.opening {live : Lanes} (v : SerialPark k) (h : Held)
+    (_permit : Retired C live v h) (r : Row) (g x : PackedHead) (b : WordHead) : State C k live :=
+  .openingRows v h r g x b
+
+abbrev State.deciding {live : Lanes} (v : SerialPark k) (h : Held)
+    (_permit : Retired C live v h) (q : PublicRemainderDecision.State) : State C k live :=
+  .decidingRows v h q
 
 private def beginReclaim (v : SerialPark k) (h : Held)
     (q : PublicRemainderDecision.State) (live : Lanes) : State C k live :=
@@ -102,11 +110,11 @@ private def afterTags (park : Park k) (q : PublicRemainderDecision.State)
 /-- Only ready or zero at the authenticated unit-origin classifier has an
 erasing exit. Malformed and pure remain in Decision. -/
 def tick (live : Lanes) : State C k live → State C k live × List Bool
-  | .opening v h permit r g x b =>
-      (.deciding v h permit (PublicRemainderSettle.admit r g x b),[])
-  | .deciding v h permit q =>
+  | .openingRows v h r g x b =>
+      (.decidingRows v h (PublicRemainderSettle.admit r g x b),[])
+  | .decidingRows v h q =>
       if decisionReady q then (beginReclaim v h q live,[])
-      else let u := PublicRemainderDecision.tick q; (.deciding v h permit u.1,u.2)
+      else let u := PublicRemainderDecision.tick q; (.decidingRows v h u.1,u.2)
   | .spare park q tags count s =>
     match s.mode with
     | .done => (afterSpare park q tags count s live,[])
@@ -728,5 +736,117 @@ theorem settle_reached_cross {p : ℕ} [Fact p.Prime] (live : Lanes)
   · obtain ⟨pre,a,j,stop,P,_,_,R,physical,eq⟩ :=
       finish_positive_cross live v h permit O l i ps gs cs b hg hb Z hist spent target T ps.length dSpan len.le
     exact ⟨stop,P,_,keepSegment (pad,extra) R,physical,eq⟩
+
+
+abbrev AtSettle (C k : ℕ) (live : Lanes) :=
+  Sum (AtCross C k) (Extras × State C k live)
+
+private def settleInlet (live : Lanes) : AtCross C k → Option (Extras × State C k live)
+  | .inr (extras,.cross v h (.ready r g x b)) =>
+    let q := tick live (.openingRows v h r g x b)
+    some (extras,q.1)
+  | _ => none
+
+/-- Take the paid opening step directly from the actual Cross-ready row.
+The stopped singleton and pure siblings never enter this inlet. -/
+def rawSettleTick (live : Lanes) : AtSettle C k live → AtSettle C k live × List Bool
+  | .inl s => match settleInlet live s with
+    | some a => (.inr a,[])
+    | none => let q := crossTick live s; (.inl q.1,q.2)
+  | .inr p => let q := keepTick (tick live) p; (.inr q.1,q.2)
+
+private theorem through_cross_ready (live : Lanes) {s z : AtCross C k} {out : List Bool} {n : ℕ}
+    (H : ChargedSegment (crossTick live) s z out n) :
+    ChargedSegment (rawSettleTick live) (.inl s) (.inl z) out n := by
+  have idle (q : AtCross C k) (W : (settleInlet live q).isSome=true) :
+      crossTick live q=(q,[]) := by
+    rcases q with a | ⟨extras,c⟩
+    · cases W
+    cases c with
+    | cross _ _ call => cases call <;> first | rfl | cases W
+    | _ => cases W
+  have go (q : AtCross C k) (W : (settleInlet live q).isSome=false) :
+      rawSettleTick live (.inl q) = (.inl (crossTick live q).1,(crossTick live q).2) := by
+    cases E : settleInlet live q with
+    | none => simp only [rawSettleTick,E]
+    | some => simp [E] at W
+  obtain ⟨j,hj,J⟩ := H
+  obtain ⟨u,hu,U⟩ := PublicHigherCutoffFourth.before_switch
+    (fun q => (settleInlet live q).isSome) (crossTick live) (rawSettleTick live) Sum.inl idle go j s z out J
+  exact ⟨u,hu.trans hj,U⟩
+
+private theorem on_settle (live : Lanes) (p : Extras × State C k live) (n : ℕ) :
+    execute (rawSettleTick live) n (.inr p) =
+      let q := execute (keepTick (tick live)) n p; (.inr q.1,q.2) := by
+  induction n generalizing p with
+  | zero => rfl
+  | succ n ih => simp only [execute.eq_2,rawSettleTick,ih]
+
+private theorem receive_ready (live : Lanes) (extras : Extras) (v : SerialPark k) (h : Held)
+    (r : Row) (g x : PackedHead) (b : WordHead) (stop : PublicEuclidChain.Stop) {n : ℕ}
+    (H : ChargedSegment (keepTick (tick (C := C) live)) (extras,.openingRows v h r g x b)
+      (extras,.chain (v,h.original,h.block) (.done stop)) [] n) :
+    ChargedSegment (rawSettleTick (C := C) live) (.inl (.inr (extras,.cross v h (.ready r g x b))))
+      (.inr (extras,.chain (v,h.original,h.block) (.done stop))) [] n := by
+  obtain ⟨j,hj,J⟩ := H
+  cases j with
+  | zero => cases (congrArg (fun x => x.1.2) J)
+  | succ j =>
+    let a : Extras × State C k live :=
+      (extras,.decidingRows v h (PublicRemainderSettle.admit r g x b))
+    have step : rawSettleTick (C := C) live (.inl (.inr (extras,.cross v h (.ready r g x b)))) =
+        (.inr a,[]) := rfl
+    have Q : execute (keepTick (tick live)) j a =
+        ((extras,.chain (v,h.original,h.block) (.done stop)),[]) := by
+      simpa only [execute.eq_2,keepTick,tick,a,List.nil_append] using J
+    exact ⟨j+1,hj,by simp only [execute.eq_2,step,on_settle,Q,List.nil_append]⟩
+
+/-- One measured run on the original raw board through regular positive
+Cross and its owned settlement. The opening tick is the switch itself. -/
+theorem raw_stride_regular_settled {p : ℕ} [Fact p.Prime] (live : Lanes)
+    (modulus raw : List Bool) (left right : BaseBitPair) (work : PublicHigherCutoffOperands.Work k)
+    (old : PublicSerialThirdContinue.Carry k) (O : Ports) (l : Layout) (i : ℕ)
+    (cs ps : List (ZMod p)) (hist : List Bool)
+    (row : old.v.keep.row=bankRow (p := p) O l i)
+    (Cs : old.v.keep.nextC=bank (cs++[1]))
+    (auth : O.fixed.spentExponent=⟨hist,[]⟩)
+    (unit : old.v.keep.y=bank ([1] : List (ZMod p)))
+    (words : PublicSerialThirdContinue.RetirementWords old.v)
+    (positive : 0 < (ofDense ps).derivative.natDegree)
+    (out : List Bool) (t u : ℕ)
+    (H : ChargedSegment (PublicSerialThirdContinue.tick (C := C) live)
+      (rawOrdinaryStart modulus raw left right work) (.innerDone old) out t)
+    (J : ChargedSegment (PublicSerialThirdContinue.tick (C := C) live) (.innerDone old)
+      (.stride old.m.pad old.extra (.stride old.m.wire old.m.flag old.m.d old.m.w old.m.z
+        (residualKeep old.v) (.done (residualSource old.v) (bank ps)))) [] u) :
+    let v : SerialPark k := ⟨old.m.wire,old.m.flag,old.m.d,old.m.w,old.m.z⟩
+    let h := hold (residualKeep old.v)
+    let O' := rootPorts O (bank ps)
+    ∃ (stop : PublicEuclidChain.Stop) (P : (ZMod p)[X]) (cross settle : ℕ),
+      ChargedSegment (rawSettleTick (C := C) live) (.inl (.inl (rawOrdinaryStart modulus raw left right work)))
+        (.inr ((old.m.pad,old.extra),.chain (v,h.original,h.block) (.done stop)))
+        out (t+u+(1+cross)+settle) ∧
+      PublicEuclidChain.Physical O'.word O'.fixed O'.original O'.normalized stop P ∧
+      normalize P=normalize (EuclideanDomain.gcd (ofDense ps) ((ofDense ps).derivative)) := by
+  dsimp only
+  have reg : (!PublicHigherDerivativeGuard.derivativeSeen p 0 (ps.map ZMod.val))=false := by
+    cases E : PublicHigherDerivativeGuard.derivativeSeen p 0 (ps.map ZMod.val) with
+    | true => rfl
+    | false =>
+      have Z := (PublicHigherDerivativeGuard.derivative_zero ps).1 E
+      simp only [Z,natDegree_zero,Nat.lt_irrefl] at positive
+  have W := raw_stride_regular_cross live modulus raw left right work old O l i cs ps hist
+    row Cs auth unit words reg out t u H J
+  obtain ⟨permit,gs,b,finish,cross,hb,D,Run,shape⟩ := W
+  have dg := PublicFactorInputCodec.ofDense_degree _ (PublicHigherDerivativeTrim.canonical_kept gs b hb)
+  rcases shape with ⟨empty,_⟩ | ⟨nonempty,lo,hi,l',i',split,span,G,fin⟩
+  · rw [← D, dg, empty] at positive
+    simp at positive
+  · subst finish
+    obtain ⟨stop,P,settle,S,phys,value⟩ := settle_reached_cross (C := C) live old.m.pad old.extra _ _
+      permit O l' i' ps lo hi gs b nonempty hb split span hist auth D G
+    have A := through_cross_ready live Run
+    have B := receive_ready live _ _ _ _ _ _ _ stop S
+    exact ⟨stop,P,cross,settle,by simpa only [List.append_nil] using A.join B,phys,value⟩
 
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialResidualContinue
