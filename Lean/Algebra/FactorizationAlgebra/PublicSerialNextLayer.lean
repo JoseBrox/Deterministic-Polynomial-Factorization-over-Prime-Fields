@@ -95,7 +95,7 @@ private theorem enter_gcd (live : Lanes) (wire : WordHead) (flag : Bool)
     rintro ⟨m,ps,rs⟩ H
     cases m <;> first | rfl | cases H
 
-private theorem on_gcd (live : Lanes) (wire : WordHead) (flag : Bool)
+theorem on_gcd (live : Lanes) (wire : WordHead) (flag : Bool)
     (d w : UnaryIndexTape.State) (z : WiredSchoolbookState k (Fin 6)) (keepPad : Bool)
     (earlier : PackedHead) (s : PublicSquarefreeGcd.State) (t : ℕ) :
     execute (tick (C := C) live) t (.gcd wire flag d w z keepPad earlier s)=

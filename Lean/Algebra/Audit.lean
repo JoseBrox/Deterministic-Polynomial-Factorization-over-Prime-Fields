@@ -1,3 +1,4 @@
+import FactorizationAlgebra.PublicSerialSecondLayer
 import FactorizationAlgebra.PublicSerialUnitTail
 import FactorizationAlgebra.PublicSerialNextLayer
 import FactorizationAlgebra.PublicSerialResidual
@@ -10730,3 +10731,8 @@ end
 
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialUnitTail.serial_unit_next_tail
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialUnitTail.serial_first_then_unit_tail
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialSecondLayer.serial_second_quotients
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialSecondLayer.append_second_quotient
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialSecondLayer.serial_unit_second_layer
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialSecondLayer.serial_nonunit_second_layer

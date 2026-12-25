@@ -76,10 +76,10 @@ private def afterShape (s : Scan) (h : Keep) (tags out : PackedHead) (c : WordHe
   | .done .singleton => .ready ⟨h,s.lane,tags,out,c⟩
   | _ => .shape s h tags out c
 
-private theorem liftShape (a z : Scan) (h : Keep) (tags out : PackedHead) (c : WordHead)
+private theorem liftShape (keepPad : Bool) (a z : Scan) (h : Keep) (tags out : PackedHead) (c : WordHead)
     (n : Nat) (E : execute shapeTick n a=(z,[])) (H : shapeReady z=true) :
-    ChargedSegment tick (.shape a h tags out c) (afterShape z h tags out c) [] (n+1) := by
-  apply relayCharged (step := tick) shapeTick shapeReady (fun x => .shape x h tags out c)
+    ChargedSegment (tickMode keepPad) (.shape a h tags out c) (afterShape z h tags out c) [] (n+1) := by
+  apply relayCharged (step := tickMode keepPad) shapeTick shapeReady (fun x => .shape x h tags out c)
     (fun x => afterShape x h tags out c) _ _ _ n a z [] E H
   · intro s hs
     cases s with
@@ -94,12 +94,12 @@ private theorem liftShape (a z : Scan) (h : Keep) (tags out : PackedHead) (c : W
 private def tagReady (s : TagWriter) : Bool :=
   match s.mode with | .done => true | _ => false
 
-private theorem liftTag (h : Keep) (z out : PackedHead) (c : WordHead) :
-    ChargedSegment tick (tagLaunch h z ⟨[],[]⟩ out c)
+private theorem liftTag (keepPad : Bool) (h : Keep) (z out : PackedHead) (c : WordHead) :
+    ChargedSegment (tickMode keepPad) (tagLaunch h z ⟨[],[]⟩ out c)
       (.seek h z ⟨[],natFrame 2⟩ out c) [] (tagCost false+1) := by
   have E := PublicSquarefreeDisposition.tags_exact false
   change execute tagTick (tagCost false) ⟨tagStart false,⟨[],[]⟩⟩=(⟨.done,⟨[],natFrame 2⟩⟩,[]) at E
-  exact relayCharged (step := tick) tagTick tagReady (fun s => .tag s h z out c)
+  exact relayCharged (step := tickMode keepPad) tagTick tagReady (fun s => .tag s h z out c)
     (fun s => .seek h z s.lane out c)
     (by intro s hs; cases s with | mk m q => cases m <;> first | rfl | cases hs)
     (by intro s hs; cases s with | mk m q => cases m <;> first | rfl | cases hs)
@@ -180,37 +180,64 @@ theorem Clean.preflight {r : Prior} (H : Clean r) (Z : r.z.past=[]) : preflight 
   rw [H.tag,H.rewind,H.counter,Z]
   rfl
 
-def budget (r : Prior) (zs : List (ZMod p)) : Nat :=
-  (shapeCost (PublicSquarefreeLayerFrame.mountedWidth p)+1)+
-    if useFirst zs then
-      (tagCost false+1)+(r.earlier.rest.length+1)+
-        (blockCost (tagBits 2) (words zs)+
-          ((r.earlier.rest++tapeBlock 2 (words zs)).length+1)+1)
-    else 0
+def positiveAppendBudget (keepPad : Bool) (before : List PackedCell) (zs : List (ZMod p)) : Nat :=
+  (tagCost false+1)+(before.length+1)+
+    (blockCost (tagBits 2) (words zs)+((before++tapeBlockMode keepPad 2 (words zs)).length+1)+1)
 
-/-- The actual old wire is not opened on the unit branch. On a
-nonunit branch the canonical (z,2) record is appended to that very
-wire and rewound, the same source is restored, and the same count
-lane is returned blank. The separate tag staging head has no
-fabricated next token. -/
-theorem append_ready (pOdd : 2<p) (r : Prior) (zs : List (ZMod p))
-    (clean : Clean r) (Z : r.z=bank zs) (can : CanonicalDense zs) (monic : (ofDense zs).Monic) :
-    let wire := r.earlier.rest++(optionalBlock (ofDense zs)).flatMap factorFrame
-    ChargedSegment tick (start r) (.ready (returned r (useFirst zs) wire)) [] (budget r zs) := by
+def appendBudget (keepPad : Bool) (before : List PackedCell) (zs : List (ZMod p)) : Nat :=
+  (shapeCost (PublicSquarefreeLayerFrame.mountedWidth p)+1)+
+    if useFirst zs then positiveAppendBudget keepPad before zs else 0
+
+/-- The caller already knows that the retained dividend is positive.  Enter
+the shared tag writer directly, without running another shape scan. -/
+theorem append_positive (keepPad : Bool) (hw : width p=rawWidth p+keepPad.toNat)
+    (h : Keep) (before : List PackedCell) (zs : List (ZMod p)) (can : CanonicalDense zs) :
+    ChargedSegment (tickMode keepPad) (tagLaunch h (bank zs) ⟨[],[]⟩ ⟨[],before⟩ ⟨[],[]⟩)
+      (.ready ⟨h,bank zs,⟨(natFrame 2).reverse,[]⟩,
+        ⟨[],before++factorFrame (ofDense zs,2)⟩,⟨[],[]⟩⟩) []
+      (positiveAppendBudget keepPad before zs) := by
+  let z := bank zs
+  have ⟨_,P,G⟩ := PublicSquarefreeLayerFrame.canonical_word_view zs can
+  have T := liftTag keepPad h z ⟨[],before⟩ ⟨[],[]⟩
+  have U := seek_wire_mode keepPad before [] h z ⟨[],natFrame 2⟩ ⟨[],[]⟩
+  simp only [List.append_nil] at U
+  have Q := PublicSquarefreeLayerFrame.append_frame_mode keepPad h (tagBits 2) (words zs) G before []
+  change ChargedSegment (PublicSquarefreeLayerFrame.tickMode keepPad)
+    (.count ⟨.scan,⟨[],Writer.padded (words zs)⟩,⟨[],[]⟩⟩ h
+      ⟨[],natFrame 2++[]⟩ ⟨before.reverse,[]⟩)
+    (.ready ⟨h,⟨[],Writer.padded (words zs)⟩,⟨(natFrame 2).reverse,[]⟩,
+      ⟨[],before++tapeBlockMode keepPad 2 (words zs)⟩,⟨[],[]⟩⟩) []
+    (blockCost (tagBits 2) (words zs)+((before++tapeBlockMode keepPad 2 (words zs)).length+1)) at Q
+  simp only [P,List.append_nil] at Q
+  have W := lift_append_mode keepPad _ _ _ Q
+  have Y : ChargedSegment (tickMode keepPad) (.seek h z ⟨[],natFrame 2⟩ ⟨[],before⟩ ⟨[],[]⟩)
+      (.append (.count ⟨.scan,z,⟨[],[]⟩⟩ h ⟨[],natFrame 2⟩ ⟨before.reverse,[]⟩)) [] (before.length+1) :=
+    ⟨_,Nat.le_refl _,U⟩
+  have A := T.join (Y.join W)
+  have D := block_exact_mode keepPad hw 2 zs can
+  simpa only [positiveAppendBudget,Nat.add_assoc,D,z,bank,List.nil_append] using A
+
+def budget (r : Prior) (zs : List (ZMod p)) : Nat :=
+  appendBudget false r.earlier.rest zs
+
+/-- Write an optional second block using explicitly retained heads.
+The caller supplies the actual residual, independently of the blank
+target used during quotient computation. -/
+theorem append_from_heads (keepPad : Bool) (hw : width p=rawWidth p+keepPad.toNat)
+    (h : Keep) (before : List PackedCell) (zs : List (ZMod p))
+    (can : CanonicalDense zs) (monic : (ofDense zs).Monic) :
+    let wire := before++(optionalBlock (ofDense zs)).flatMap factorFrame
+    ChargedSegment (tickMode keepPad)
+      (.shape ⟨.first false,bank zs⟩ h ⟨[],[]⟩ ⟨[],before⟩ ⟨[],[]⟩)
+      (.ready ⟨h,bank zs,⟨if useFirst zs then (natFrame 2).reverse else [],[]⟩,
+        ⟨[],wire⟩,⟨[],[]⟩⟩) [] (appendBudget keepPad before zs) := by
   dsimp only
   let z := bank zs
   let b := useFirst zs
-  let h := parked r
-  let before := r.earlier.rest
   let sh := if b then PublicEuclidRotation.Shape.positive else .singleton
   have ⟨S,P,G⟩ := PublicSquarefreeLayerFrame.canonical_word_view zs can
   have R : shapeReady ⟨.done sh,z⟩=true := by by_cases H : b=true <;> simp [sh,H,shapeReady]
-  have F := liftShape ⟨.first false,z⟩ ⟨.done sh,z⟩ h ⟨[],[]⟩ ⟨[],before⟩ ⟨[],[]⟩ _ S R
-  have L : (⟨[],before⟩ : PackedHead)=r.earlier := by
-    have H := clean.rewind
-    cases E : r.earlier
-    simp [E] at H
-    simp [before,E,H]
+  have F := liftShape keepPad ⟨.first false,z⟩ ⟨.done sh,z⟩ h ⟨[],[]⟩ ⟨[],before⟩ ⟨[],[]⟩ _ S R
   have B := PublicSquarefreeLayerFrame.semantic_exact zs can monic
   have M : optionalBlock (ofDense zs)=(if b then [(ofDense zs,2)] else []) := by
     change (if ofDense zs=1 then [] else [(ofDense zs,2)])=_
@@ -220,33 +247,30 @@ theorem append_ready (pOdd : 2<p) (r : Prior) (zs : List (ZMod p))
   | false =>
     rw [M,E]
     have K : useFirst zs=false := E
-    simpa only [E,sh,afterShape,List.flatMap_nil,List.append_nil,budget,K,Bool.false_eq_true,
-      ite_false,Nat.add_zero,returned,z,Z,h,clean.tag,before,L,clean.counter,start] using F
+    simpa only [E,sh,afterShape,List.flatMap_nil,List.append_nil,appendBudget,K,Bool.false_eq_true,
+      ite_false,Nat.add_zero,z] using F
   | true =>
     have H : useFirst zs=true := E
     have X : afterShape ⟨.done sh,z⟩ h ⟨[],[]⟩ ⟨[],before⟩ ⟨[],[]⟩=
         tagLaunch h z ⟨[],[]⟩ ⟨[],before⟩ ⟨[],[]⟩ := by simp [E,sh,afterShape]
     rw [X] at F
-    have T := liftTag h z ⟨[],before⟩ ⟨[],[]⟩
-    have U := seek_wire before [] h z ⟨[],natFrame 2⟩ ⟨[],[]⟩
-    simp only [List.append_nil] at U
-    have Q := PublicSquarefreeLayerFrame.append_frame h (tagBits 2) (words zs) G before []
-    change ChargedSegment PublicSquarefreeLayerFrame.tick
-      (.count ⟨.scan,⟨[],Writer.padded (words zs)⟩,⟨[],[]⟩⟩ h
-        ⟨[],natFrame 2++[]⟩ ⟨before.reverse,[]⟩)
-      (.ready ⟨h,⟨[],Writer.padded (words zs)⟩,⟨(natFrame 2).reverse,[]⟩,
-        ⟨[],before++tapeBlock 2 (words zs)⟩,⟨[],[]⟩⟩) []
-      (blockCost (tagBits 2) (words zs)+((before++tapeBlock 2 (words zs)).length+1)) at Q
-    simp only [P,List.append_nil] at Q
-    have W := lift_append _ _ _ Q
-    have Y : ChargedSegment tick (.seek h z ⟨[],natFrame 2⟩ ⟨[],before⟩ ⟨[],[]⟩)
-        (.append (.count ⟨.scan,z,⟨[],[]⟩⟩ h ⟨[],natFrame 2⟩ ⟨before.reverse,[]⟩)) []
-        (before.length+1) := ⟨_,Nat.le_refl _,U⟩
-    have A := F.join (T.join (Y.join W))
-    have D := block_exact pOdd 2 zs can
+    have A := F.join (append_positive keepPad hw h before zs can)
     rw [M,E]
-    simpa only [budget,H,ite_true,returned,List.flatMap_cons,List.flatMap_nil,List.append_nil,
-      List.nil_append,Nat.add_assoc,D,z,Z,h,before,L,clean.tag,clean.counter,start,bank] using A
+    simpa only [appendBudget,H,ite_true,List.flatMap_cons,List.flatMap_nil,List.append_nil,
+      List.nil_append,z,bank] using A
+
+theorem append_ready (pOdd : 2<p) (r : Prior) (zs : List (ZMod p))
+    (clean : Clean r) (Z : r.z=bank zs) (can : CanonicalDense zs) (monic : (ofDense zs).Monic) :
+    let wire := r.earlier.rest++(optionalBlock (ofDense zs)).flatMap factorFrame
+    ChargedSegment tick (start r) (.ready (returned r (useFirst zs) wire)) [] (budget r zs) := by
+  have hw : width p=rawWidth p+false.toNat := by simpa using PublicNonmonicLinearOutput.nonmonic_width pOdd
+  have L : (⟨[],r.earlier.rest⟩ : PackedHead)=r.earlier := by
+    cases E : r.earlier
+    have H := clean.rewind
+    simp [E] at H ⊢
+    exact H
+  simpa only [tick,start,returned,budget,clean.tag,clean.counter,Z,L] using
+    append_from_heads false hw (parked r) r.earlier.rest zs can monic
 
 /-- Use the literal returned tag-two state as the sole runtime
 admission; the shape, actual tape clock and wire claims are those

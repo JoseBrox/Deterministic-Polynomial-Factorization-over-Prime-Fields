@@ -877,6 +877,8 @@ lake build +FactorizationAlgebra.PublicSerialNextLayer
 
 lake build +FactorizationAlgebra.PublicSerialUnitTail
 
+lake build +FactorizationAlgebra.PublicSerialSecondLayer
+
 lake env lean -t0 -DwarningAsError=true Audit.lean | tee "$audit"
 python3 - "$audit" <<'PY'
 import re
