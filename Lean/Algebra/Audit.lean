@@ -10701,3 +10701,6 @@ end
 
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSquarefreeFirstQuotients.gcd_owned_metered
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress.serial_nonunit_first_layer
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSquarefreeGcd.unit_return_bounded
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress.serial_unit_inner_layer

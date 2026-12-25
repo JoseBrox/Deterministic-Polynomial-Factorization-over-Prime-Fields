@@ -204,6 +204,43 @@ theorem through_monic (s : PublicEuclidMonic.State) (old : Masters)
   obtain ⟨k,kb,R⟩ := K
   exact ⟨k,by omega,R⟩
 
+/-- Finish the actual inner Euclid receipt when its gcd is a unit.
+The scalar unit is written to the real unit lane, and both master
+polynomials remain untouched for the layer emitter and residual path. -/
+theorem unit_return_bounded {p : ℕ} [Fact p.Prime] {s : PublicEuclidChain.State}
+    {span : Nat} {R G : (ZMod p)[X]} (O : Ports) (ws cs : List (ZMod p))
+    (E : PublicEuclidChain.Receipt span s O.word O.fixed O.original O.normalized R G)
+    (unit : normalize (EuclideanDomain.gcd R G)=1) :
+    ∃ (l : ConductorLiveAccumulation.Layout) (i : Nat) (g : PackedHead)
+      (b : WordHead) (a : ZMod p),
+      ChargedSegment tick (.run (.prior s) ⟨bank (ws++[1]),bank (cs++[1])⟩)
+        (.ready ⟨⟨bank (ws++[1]),bank (cs++[1])⟩,
+          ⟨bankRow (p := p) O l i,g,bank [a],b,⟨bank ([1] : List (ZMod p)),⟨[],[]⟩,⟨[],[]⟩⟩⟩⟩)
+        [] (E.budget+1+PublicEuclidMonic.unitCost p+1) := by
+  have Run : ChargedSegment PublicEuclidChain.tick s (.done E.stop) [] E.budget :=
+    ⟨E.budget,Nat.le_refl _,E.at_budget⟩
+  have H := E.physical
+  have Y := E.gcd
+  generalize sameStop : E.stop = stop at Run H
+  generalize sameValue : E.value = V at H Y
+  cases H with
+  | divisor l old gs b pos nb =>
+    have V : normalize (ofDense (gs++[b]))=1 := by rw [Y,unit]
+    have K := PublicEuclidMonic.normalized_dense gs b nb
+    have W : ofDense (gs.map (· * b⁻¹)++[1])=(1 : (ZMod p)[X]) := by
+      simpa only [List.map_append,List.map_cons,List.map_nil,mul_inv_cancel₀ nb,V] using K
+    have N : (ofDense (gs.map (· * b⁻¹)++[1])).natDegree = gs.length := by
+      rw [ofDense_degree _ (PublicHigherDerivativeTrim.canonical_kept _ 1 one_ne_zero)]
+      simp
+    rw [W,Polynomial.natDegree_one] at N
+    exact (pos (List.length_eq_zero_iff.mp N.symm)).elim
+  | unit l old g b a ha =>
+    have T := PublicEuclidMonic.throughChain Run
+    have U := PublicEuclidMonic.unit_actual (bankRow (p := p) O l old) ⟨[],g⟩ b a
+    have Q := through_monic (.prior s) ⟨bank (ws++[1]),bank (cs++[1])⟩ _ []
+      (E.budget+1+PublicEuclidMonic.unitCost p) (by simpa only [List.nil_append] using T.join U)
+    exact ⟨l,old,⟨[],g⟩,b,a,Q⟩
+
 private def readyRaw (s : PublicQuotientLoop.State) : Bool :=
   match s with | .emit (.ready ..) => true | _ => false
 
