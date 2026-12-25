@@ -10438,3 +10438,10 @@ end
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.NumberedOccupiedOverwrite.onBank_halt_project
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.NumberedOccupiedOverwrite.mountedOverwriteOnBank
 #print axioms PublicNonmonicPowerIngressKernelFixture.first_square_numbered_write7
+
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairJets.sharedWithCheck
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairJets.sharedWithCheck_eq
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairJets.shared_valid_at_mark
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstNativePhase.mountWithAdmission
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstNativePhase.mountWithAdmission_eq
+#print axioms PrimeFieldFactorization.RiemannRoch.firstCommon_valid_literal

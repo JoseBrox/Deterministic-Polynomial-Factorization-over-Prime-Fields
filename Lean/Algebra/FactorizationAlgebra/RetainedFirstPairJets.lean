@@ -293,11 +293,21 @@ structure Common (A : Type) where
   inverse : A
   valid : A
 
-def shared (diff D : A) : Common A :=
+/-- The diagonal selector and inverse are used in both paths. Only
+the unchecked path computes the denominator validity power. -/
+def sharedWithCheck (check : Bool) (diff D : A) : Common A :=
   let δ := zeroBit O cardK diff
   let den := O.mul D (O.add δ (O.mul (O.sub O.one δ) diff))
   let inv := power O den (cardK-2)
-  ⟨δ,diff,D,den,inv,O.sub O.one (zeroBit O cardK den)⟩
+  ⟨δ,diff,D,den,inv,if check then O.sub O.one (zeroBit O cardK den) else O.one⟩
+
+def shared (diff D : A) : Common A := sharedWithCheck O cardK true diff D
+
+theorem sharedWithCheck_eq (diff D : A) (h : (shared O cardK diff D).valid = O.one) :
+    sharedWithCheck O cardK false diff D = shared O cardK diff D := by
+  let c := shared O cardK diff D
+  change {c with valid := O.one} = c
+  rw [← h]
 
 variable (C₀ : K → A) (U : A) (f : DenseMaskRow K s)
 
@@ -501,7 +511,7 @@ private theorem shared_exact (D : A) (hD : R.eval D ≠ 0) :
     R.eval c.diagonal = δ ∧
     R.eval c.denominator = R.eval D * (if u = t then 1 else u-t) ∧
     R.eval c.inverse = (R.eval D * (if u = t then 1 else u-t))⁻¹ ∧ R.eval c.valid = 1 := by
-  dsimp only [shared]
+  dsimp only [shared,sharedWithCheck,ite_eq_left rfl]
   have hδ : R.eval (zeroBit O cardK diff) = if u = t then 1 else 0 := by
     simp only [zeroBit_eval O cardK R hcard,hDiff,sub_eq_zero]
   have hmul :
@@ -515,7 +525,7 @@ private theorem shared_exact (D : A) (hD : R.eval D ≠ 0) :
     by_cases h : u = t <;> simp [h,sub_ne_zero.mpr]
   refine ⟨hδ,hmul,?_,?_⟩
   · rw [ordinary_inverse O R cardK hcard _ (hmul.symm ▸ hn),hmul]
-  · rw [R.sub,R.one,zeroBit_eval O cardK R hcard,hmul,ite_eq_right hn,sub_zero]
+  · rw [ite_eq_left rfl,R.sub,R.one,zeroBit_eval O cardK R hcard,hmul,ite_eq_right hn,sub_zero]
 
 omit [Fintype K] in
 private theorem smallBelow {v : ℕ} (a : DenseMaskRow K v) (u : K) (k : ℕ) (h : k ≤ 2) :
@@ -727,6 +737,34 @@ theorem mount_exact (hn : 1 < Q) (d : ℕ) (ζ : K) (sb : J × J) (i : J) :
     denseBranchColumnResidue (MountedFirstFrame.rows hn f d ζ t i sb.2).1
       u (firstMarkBranchWeight t u) ζ 1 (denseMarkedHasse f u 1) sb.1 sb.2 :=
   mountWithLowerGuard_exact f hf hm hd hs t u ht hu cardK hcard hn d ζ sb i true (by intro h; contradiction)
+
+include hs hcard in
+/-- The already computed common denominator is nonzero at every
+certified mark pair; specialize the existing exact inverse proof. -/
+theorem shared_valid_at_mark :
+    let O := ops f F.natDegree (F₁).natDegree
+    let C₀ := scalar f F.natDegree (F₁).natDegree
+    let U := inner f F.natDegree (F₁).natDegree
+    let T := outer f F.natDegree (F₁).natDegree
+    let he : 1 < (F₁).natDegree := by rw [second_degree hm hd]; exact hd
+    let R := model f hf hm hd he t u ht hu
+    R.eval (shared O cardK (O.sub U T) (hasse O C₀ U f 1)).valid = 1 := by
+  dsimp only
+  let he : 1 < (F₁).natDegree := by rw [second_degree hm hd]; exact hd
+  let O := ops f F.natDegree (F₁).natDegree
+  let R := model f hf hm hd he t u ht hu
+  let C₀ := scalar f F.natDegree (F₁).natDegree
+  let U := inner f F.natDegree (F₁).natDegree
+  let T := outer f F.natDegree (F₁).natDegree
+  have hC (a : K) : R.eval (C₀ a) = a := model_scalar f hf hm hd he t u ht hu a
+  have hU : R.eval U = u := model_inner f hf hm hd he t u ht hu
+  have hT : R.eval T = t := model_outer f hf hm hd he t u ht hu
+  have hDiff : R.eval (O.sub U T) = u-t := by rw [R.sub,hU,hT]
+  have hD : R.eval (hasse O C₀ U f 1) = F.derivative.eval u := by
+    rw [hasse_eval O R C₀ U u hC hU,denseMarkedHasse_exact,hf,taylor_coeff_one]
+  exact (shared_exact O R (O.sub U T) t u hDiff cardK hcard
+    (hasse O C₀ U f 1) (hD ▸ stripRootDerivative F hs u hu)).2.2.2
+
 
 end MountExact
 

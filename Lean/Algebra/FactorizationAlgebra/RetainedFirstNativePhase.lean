@@ -134,14 +134,14 @@ structure Prepared (A : Type) (q : ℕ) where
 
 /-- The optional grade-zero prefill bypasses the selected slot scan
 while sharing the original phase, inverse, and all nonzero grades. -/
-def mountWithChecks (prefill checkLower : Bool) (f : DenseMaskRow K s)
+def mountWithAdmission (prefill checkLower checkShared : Bool) (f : DenseMaskRow K s)
     (p cardK d₀ e₀ d : ℕ) (ζ : K) :
     Prepared (FirstPairJets.Word K d₀ e₀) Q :=
   let O := FirstPairJets.ops f d₀ e₀
   let C₀ := FirstPairJets.scalar f d₀ e₀
   let U := FirstPairJets.inner f d₀ e₀
   let T := FirstPairJets.outer f d₀ e₀
-  let c := FirstPairJets.shared O cardK (O.sub U T) (hasse O C₀ U f 1)
+  let c := FirstPairJets.sharedWithCheck O cardK checkShared (O.sub U T) (hasse O C₀ U f 1)
   let a := source O c (hasse O C₀ T f 1)
   let ρ := power O a (exponent p Q)
   let grades := QuotientBranchFrame.grades O ρ
@@ -151,6 +151,25 @@ def mountWithChecks (prefill checkLower : Bool) (f : DenseMaskRow K s)
     else FirstPairJets.slotWithLowerGuard O cardK C₀ U f checkLower c d ζ s₀ b i
   let jets := fun sb i => entries[sb.2.val][sb.1.val][i.val]
   ⟨a,ρ,jets,fun sb i => reweight O (grades sb.2) (jets sb i)⟩
+
+
+def mountWithChecks (prefill checkLower : Bool) (f : DenseMaskRow K s)
+    (p cardK d₀ e₀ d : ℕ) (ζ : K) :
+    Prepared (FirstPairJets.Word K d₀ e₀) Q :=
+  mountWithAdmission prefill checkLower true f p cardK d₀ e₀ d ζ
+
+theorem mountWithAdmission_eq (prefill checkLower : Bool) (f : DenseMaskRow K s)
+    (p cardK d₀ e₀ d : ℕ) (ζ : K)
+    (hValid :
+      let O := FirstPairJets.ops f d₀ e₀
+      let C₀ := FirstPairJets.scalar f d₀ e₀
+      let U := FirstPairJets.inner f d₀ e₀
+      let T := FirstPairJets.outer f d₀ e₀
+      (FirstPairJets.shared O cardK (O.sub U T) (hasse O C₀ U f 1)).valid = O.one) :
+    mountWithAdmission (n := n) prefill checkLower false f p cardK d₀ e₀ d ζ =
+      mountWithChecks prefill checkLower f p cardK d₀ e₀ d ζ := by
+  simp only [mountWithChecks,mountWithAdmission,FirstPairJets.sharedWithCheck_eq _ _ _ _ hValid]
+  rfl
 
 /-- The previously exposed entry still checks lower Hasse probes. -/
 def mountWithGradeZero (prefill : Bool) (f : DenseMaskRow K s)
@@ -190,8 +209,8 @@ theorem mountWithChecks_eq (checkLower : Bool) (f : DenseMaskRow K s) (p cardK d
       exact (hfill s₀ i).symm
     · rw [ite_eq_right h]
       exact hSame s₀ b i h
-  dsimp [O,C₀,U,T,c] at he
-  simp only [mount,mountWithGradeZero,mountWithChecks,Bool.true_and,Bool.false_and,
+  dsimp [O,C₀,U,T,c,FirstPairJets.shared] at he
+  simp only [mount,mountWithGradeZero,mountWithChecks,mountWithAdmission,Bool.true_and,Bool.false_and,
     Bool.false_eq_true,ite_false,decide_eq_true_eq,he]
 
 
@@ -206,7 +225,7 @@ theorem mountWithGradeZero_eq (f : DenseMaskRow K s) (p cardK d₀ e₀ d : ℕ)
 
 theorem mount_jets (f : DenseMaskRow K s) (p cardK d₀ e₀ d : ℕ) (ζ : K) (sb : Ix) (i : J) :
     (mount f p cardK d₀ e₀ d ζ).jets sb i = FirstPairJets.mount f cardK d₀ e₀ d ζ sb i := by
-  simp [mount,mountWithGradeZero,mountWithChecks,FirstPairJets.mount,FirstPairJets.mountWithLowerGuard]
+  simp [mount,mountWithGradeZero,mountWithChecks,mountWithAdmission,FirstPairJets.mount,FirstPairJets.mountWithLowerGuard,FirstPairJets.shared]
 
 theorem mount_rho (f : DenseMaskRow K s) (p cardK d₀ e₀ d : ℕ) (ζ : K) :
     (mount (n := n) f p cardK d₀ e₀ d ζ).rho =

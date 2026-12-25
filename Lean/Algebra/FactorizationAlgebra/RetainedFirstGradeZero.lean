@@ -397,6 +397,20 @@ theorem firstPositivePacket_skip_eq (hn : 1 < n+1) (cardK : ℕ) (hcard : cardK 
   rw [ha,hv]
 
 
+include hf hm hd hs hsep in
+/-- Nonvanishing of the shared denominator at every certified mark
+pair identifies its stored validity word with literal one. -/
+theorem firstCommon_valid_literal (cardK : ℕ) (hcard : cardK = Fintype.card K) :
+    let C₀ := FirstPairJets.scalar f F.natDegree (F₁).natDegree
+    let U := FirstPairJets.inner f F.natDegree (F₁).natDegree
+    let T := FirstPairJets.outer f F.natDegree (F₁).natDegree
+    (FirstPairJets.shared O cardK ((O).sub U T) (hasse O C₀ U f 1)).valid = (O).one := by
+  dsimp only
+  apply firstGradeZeroWord_ext f hf hm hd hs hsep
+  intro t u ht hu
+  exact (FirstPairJets.shared_valid_at_mark f hf hm hd hsep t u ht hu cardK hcard).trans
+    (FirstNativePhase.fibre f hf hm hd t u ht hu).one.symm
+
 end LiteralOk
 
 end PrimeFieldFactorization.RiemannRoch
