@@ -230,6 +230,33 @@ theorem offmarkResidue_of_run
       b.d (scalar T b.selected) b.inf (FinishedFieldHandoff.mapState (scalar T) b.seed)
       out hBuild t ht' i b'
 
+private theorem zeroWeightFiniteRowAccepted
+    (b : Finished (Old T) Q u s)
+    (out : DenseOrbitAllGrades.Output K Q u (DenseOrbitRestart.orbitWidth u s b.d n))
+    (target : DenseMaskRow K (DenseOrbitRestart.orbitWidth u s b.d n))
+    (hRaw : run T b = some (out,b.r,target))
+    {F : K[X]} (hF : denseCertificatePolynomial (mapWord (scalar T) b.cover) = F)
+    (hs : F.Separable) (hq : ((Q : ℕ) : K) ≠ 0) {m : ℕ}
+    (tp : Fin m → K) (xs : Vector K m) (j : Fin m)
+    (ht : F.IsRoot (tp j))
+    (hw : roundedBranchWeight out.ready.selected (tp j) b.r = 0)
+    (hn : (denseCertificatePolynomial target).eval (tp j) ≠ 0) (sb ij : Fin Q × Fin Q) :
+    ∃ c, roundedBranchReweighted xs
+      (DenseReducedN4Frame.frozenTable (mapWord (scalar T) b.cover) tp
+        (fun j => roundedBranchWeight out.ready.selected (tp j) b.r) (scalar T b.zeta) out.rows)
+      j sb ij = some c := by
+  by_cases he : ij.1 = sb.2
+  · have := offmarkResidue_of_run T b out target hRaw hF hs hq (tp j) ht hn ij.2 sb.2 sb.1 1
+    obtain ⟨c,hc⟩ := this
+    refine ⟨xs[j.val]^sb.2.val*c,?_⟩
+    rw [roundedBranchReweighted,ite_eq_left he,DenseReducedN4Frame.frozenTable_exact]
+    change (denseBranchColumnResidue (out.rows ij.2 sb.2).1 (tp j)
+        (roundedBranchWeight out.ready.selected (tp j) b.r) (scalar T b.zeta) 1
+        (denseMarkedHasse (mapWord (scalar T) b.cover) (tp j) 1) sb.1 sb.2).map _ = _
+    rw [hw,denseMarkedHasse_exact,hF,taylor_coeff_one,hc]
+    rfl
+  · exact ⟨0,by simp [roundedBranchReweighted,he]⟩
+
 /-- The actual finite CRT request at any unselected covered mark
 cannot be the failing entry. A selected positive-weight request
 and the subsequent leading read remain separate. -/
@@ -246,18 +273,75 @@ theorem offmarkFiniteRowAccepted
     ∃ c, roundedBranchReweighted xs
       (DenseReducedN4Frame.frozenTable (mapWord (scalar T) b.cover) tp
         (fun j => roundedBranchWeight out.ready.selected (tp j) b.r) (scalar T b.zeta) out.rows)
-      j sb ij = some c := by
-  by_cases he : ij.1 = sb.2
-  · have := offmarkResidue_of_run T b out target hRaw hF hs hq (tp j) ht hn ij.2 sb.2 sb.1 1
-    obtain ⟨c,hc⟩ := this
-    refine ⟨xs[j.val]^sb.2.val*c,?_⟩
-    rw [roundedBranchReweighted,ite_eq_left he,DenseReducedN4Frame.frozenTable_exact]
-    change (denseBranchColumnResidue (out.rows ij.2 sb.2).1 (tp j)
-        (roundedBranchWeight out.ready.selected (tp j) b.r) (scalar T b.zeta) 1
-        (denseMarkedHasse (mapWord (scalar T) b.cover) (tp j) 1) sb.1 sb.2).map _ = _
-    rw [roundedBranchWeight,ite_eq_right hoff,denseMarkedHasse_exact,hF,taylor_coeff_one,hc]
+      j sb ij = some c :=
+  zeroWeightFiniteRowAccepted T b out target hRaw hF hs hq tp xs j ht
+    (by simp [roundedBranchWeight,hoff]) hn sb ij
+
+private theorem returnedTarget_eval_selected_zero
+    (b : Finished (Old T) Q u s)
+    (out : DenseOrbitAllGrades.Output K Q u (DenseOrbitRestart.orbitWidth u s b.d n))
+    (target : DenseMaskRow K (DenseOrbitRestart.orbitWidth u s b.d n))
+    (hRaw : run T b = some (out,b.r,target)) (hr : b.r = 0) :
+    (denseCertificatePolynomial target).eval out.ready.selected = 1 := by
+  change FinishedFieldHandoff.advance (scalar T) T.prime.one_lt b = _ at hRaw
+  unfold FinishedFieldHandoff.advance at hRaw
+  obtain ⟨o,_,ho⟩ := Option.bind_eq_some_iff.mp hRaw
+  obtain ⟨v,hRead,hout⟩ := Option.map_eq_some_iff.mp ho
+  have eo : o=out := congrArg Prod.fst hout
+  have ev : v=target := congrArg (fun r => r.2.2) hout
+  subst o
+  subst v
+  dsimp only [readRoundedHasseTarget] at hRead
+  split at hRead
+  · contradiction
+  · rename_i h
+    obtain rfl := Option.some.inj hRead
+    simp only [hr,pow_zero,roundedHasseTarget_scale_exact,eval_mul,eval_C]
+    rw [hr,denseMarkedHasse_exact,taylor_coeff_zero] at h
+    rw [denseMarkedHasse_exact,taylor_coeff_zero,one_div,inv_mul_cancel₀ h]
+
+/-- At exponent zero the actual successful handoff normalizes its selected
+value to one. All finite requests therefore succeed once the root table
+has been admitted and the target is nonzero at the other simple marks.
+This is the finite successor frame, not the later leading Laurent frame. -/
+theorem finiteFrame_of_run_zero
+    (port : RetainedScalarRootPort K Q)
+    (b : Finished (Old T) Q u s)
+    (out : DenseOrbitAllGrades.Output K Q u (DenseOrbitRestart.orbitWidth u s b.d n))
+    (target : DenseMaskRow K (DenseOrbitRestart.orbitWidth u s b.d n))
+    (hRaw : run T b = some (out,b.r,target)) (hr : b.r = 0)
+    {F : K[X]} (hF : denseCertificatePolynomial (mapWord (scalar T) b.cover) = F)
+    (hs : F.Separable) (hq : ((Q : ℕ) : K) ≠ 0) {m : ℕ} (tp : Fin m → K)
+    (ht : ∀ j, F.IsRoot (tp j))
+    (hn : ∀ j, tp j ≠ out.ready.selected → (denseCertificatePolynomial target).eval (tp j) ≠ 0)
+    (xs : Vector K m)
+    (hx : runRoundedBranchRootTable port target out.ready.selected tp = some xs) :
+    ∃ frame, DenseReducedN4Frame.fromPackets port (mapWord (scalar T) b.cover) target
+      out.ready.selected tp b.r (scalar T b.zeta) out.rows out.stages = some frame := by
+  let f := mapWord (scalar T) b.cover
+  let read := roundedBranchReweighted xs
+    (DenseReducedN4Frame.frozenTable f tp
+      (fun j => roundedBranchWeight out.ready.selected (tp j) b.r) (scalar T b.zeta) out.rows)
+  have he (j : Fin m) : (denseCertificatePolynomial target).eval (tp j) ≠ 0 := by
+    by_cases hj : tp j = out.ready.selected
+    · rw [hj,returnedTarget_eval_selected_zero T b out target hRaw hr]
+      exact one_ne_zero
+    · exact hn j hj
+  have hM : denseBranchCRTAssemble f tp read ≠ none := by
+    intro h
+    obtain ⟨j,sb,ij,hbad⟩ := (denseBranchCRTAssemble_none_iff f tp read).mp h
+    obtain ⟨v,hv⟩ := zeroWeightFiniteRowAccepted T b out target hRaw hF hs hq tp xs j (ht j)
+      (by simp [roundedBranchWeight,hr]) (he j) sb ij
+    have H : read j sb ij = some v := hv
+    simp [H] at hbad
+  cases h : denseBranchCRTAssemble f tp read with
+  | none => exact (hM h).elim
+  | some M =>
+    refine ⟨⟨xs,M,out.rows,out.stages⟩,?_⟩
+    rw [DenseReducedN4Frame.fromPackets,hx]
+    change (denseBranchCRTAssemble f tp read).map _ = _
+    rw [h]
     rfl
-  · exact ⟨0,by simp [roundedBranchReweighted,he]⟩
 
 end
 end GrowthRootAdmission
