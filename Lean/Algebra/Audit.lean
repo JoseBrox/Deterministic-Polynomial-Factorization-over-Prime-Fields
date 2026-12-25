@@ -513,6 +513,7 @@ import FactorizationAlgebra.PublicHigherCutoffBase
 import FactorizationAlgebra.PublicHigherCutoffSquarePrep
 import FactorizationAlgebra.PublicHigherCutoffFourth
 import FactorizationAlgebra.PublicHigherCutoffScale
+import FactorizationAlgebra.PublicHigherCutoffOrder
 import PublicHigherNormalizeRowsKernelFixture
 import FactorizationAlgebra.PublicHigherDerivativeGuard
 import PublicHigherDerivativeGuardKernelFixture
@@ -10612,3 +10613,9 @@ end
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicHigherCutoffScale.scale_on_bank
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicHigherCutoffScale.from_fourth
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicHigherCutoffScale.raw_cutoff_threshold
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicHigherCutoffOrder.leBits_spec
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicHigherCutoffOrder.compare_exact
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicHigherCutoffOrder.padded_equal
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicHigherCutoffOrder.from_threshold
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicHigherCutoffOrder.raw_cutoff_compare

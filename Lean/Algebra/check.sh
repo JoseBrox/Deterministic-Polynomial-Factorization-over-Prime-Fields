@@ -51,6 +51,7 @@ lake build +FactorizationAlgebra.PublicHigherCutoffBase
 lake build +FactorizationAlgebra.PublicHigherCutoffSquarePrep
 lake build +FactorizationAlgebra.PublicHigherCutoffFourth
 lake build +FactorizationAlgebra.PublicHigherCutoffScale
+lake build +FactorizationAlgebra.PublicHigherCutoffOrder
 lake build +FactorizationAlgebra.PublicPowerRawReturn
 lake build +FactorizationAlgebra.NumberedOccupiedOverwrite
 lake build +FactorizationAlgebra.NumberedPowerReturn
