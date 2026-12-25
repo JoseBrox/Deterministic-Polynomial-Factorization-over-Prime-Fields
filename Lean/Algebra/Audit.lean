@@ -10807,3 +10807,4 @@ end
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress.serial_raw_first_boundary
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialThirdContinue.serial_raw_positive_ordinary
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialThirdContinue.serial_raw_positive_residual_stride
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress.serial_pure_root_recycle

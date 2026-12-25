@@ -919,6 +919,98 @@ theorem serial_pure_guard_rows {p : ℕ} [Fact p.Prime] (live : Lanes)
       simpa only [ds,rows,List.tail_cons] using PublicHigherDerivativeRows.coefficients_exact (a::rest)
     exact Or.inr ⟨rfl,deriv,l',j,splice_pure_root_rows live wire old.output d w z false r _ ev t _ A U (by intro E; cases E)⟩
 
+/-- Once a pure pass has returned the next root, erase just its retired
+source packet. The original normalized packet stays parked. -/
+inductive PureRootRecycleState (C k : ℕ) where
+  | prior (s : PureRootRowsState C k)
+  | wipe (wire : WordHead) (old : PackedHead) (cap : WordHead)
+      (bank : PublicRemainderSecond.Workspace) (d w : UnaryIndexTape.State)
+      (z : WiredSchoolbookState k (Fin 6)) (row : Row) (s : PublicRemainderSettle.Wipe PackedCell)
+  | restart (s : PureRestartState C k)
+
+private def pureRootRecycleInlet :
+    PureRootRowsState C k → Option (PureRootRecycleState C k × List Bool)
+  | .rows wire old cap bank d w z (.pure r next) =>
+    let q := PublicRemainderSettle.wipeTick ⟨.begin,r.output.past,r.output.rest⟩
+    some (.wipe wire old cap bank d w z {r with output := next} q.1,q.2)
+  | _ => none
+
+private def pureRootWiped : PublicRemainderSettle.Wipe PackedCell → Bool
+  | ⟨.done,[],[]⟩ => true
+  | _ => false
+
+private def pureRootAfterWipe (wire : WordHead) (old : PackedHead) (cap : WordHead)
+    (bank : PublicRemainderSecond.Workspace) (d w : UnaryIndexTape.State)
+    (z : WiredSchoolbookState k (Fin 6)) (row : Row)
+    (s : PublicRemainderSettle.Wipe PackedCell) : PureRootRecycleState C k :=
+  let g := PublicHigherDerivativeGuard.loan row
+  .restart (.guard wire ⟨⟨s.past,s.rest⟩,cap,bank⟩ old d w z (.scanning g.1 g.2))
+
+def serialPureRootRecycleTick (live : Lanes) : PureRootRecycleState C k →
+    PureRootRecycleState C k × List Bool
+  | .prior s =>
+    match pureRootRecycleInlet s with
+    | some a => a
+    | none => let q := serialPureRootRowsTick live s; (.prior q.1,q.2)
+  | .wipe wire old cap bank d w z row s =>
+    if pureRootWiped s then (pureRootAfterWipe wire old cap bank d w z row s,[])
+    else let q := PublicRemainderSettle.wipeTick s; (.wipe wire old cap bank d w z row q.1,q.2)
+  | .restart s =>
+    let q := serialPureRestartTick live s
+    (.restart q.1,q.2)
+
+/-- The pure-output switch is the real first wipe row. The subsequent
+guard loan uses the returned blank cursor, not a supplied work packet. -/
+theorem serial_pure_root_recycle (live : Lanes) (s : PureRootRowsState C k)
+    (wire : WordHead) (old : PackedHead) (cap : WordHead) (bank : PublicRemainderSecond.Workspace)
+    (d w : UnaryIndexTape.State) (z : WiredSchoolbookState k (Fin 6)) (r : Row)
+    (next : PackedHead) (left : r.output.past=[])
+    (tag : PublicHigherCutoffScale.TagPairBlank z) (ev : List Bool) (t : ℕ)
+    (H : ChargedSegment (serialPureRootRowsTick live) s
+      (.rows wire old cap bank d w z (.pure r next)) ev t) :
+    let row : Row := {r with output := next}
+    let g := PublicHigherDerivativeGuard.loan row
+    PublicHigherCutoffScale.TagPairBlank z ∧
+    ChargedSegment (serialPureRootRecycleTick live) (.prior s)
+      (.restart (.guard wire ⟨⟨[],[]⟩,cap,bank⟩ old d w z (.scanning g.1 g.2))) ev
+      (t+(PublicRemainderSettle.wipeCost r.output.rest.length+1)) := by
+  intro row g
+  let stop : PureRootRowsState C k := .rows wire old cap bank d w z (.pure r next)
+  let wrap := PureRootRecycleState.wipe (C := C) wire old cap bank d w z row
+  let nextState := pureRootAfterWipe (C := C) wire old cap bank d w z row
+  obtain ⟨i,hi,E⟩ := H
+  obtain ⟨j,hj,K⟩ := PublicHigherCutoffFourth.before_switch
+    (fun s => (pureRootRecycleInlet s).isSome)
+    (serialPureRootRowsTick live) (serialPureRootRecycleTick live) PureRootRecycleState.prior
+    (fun s h => by
+      cases s with
+      | prior _ => simp [pureRootRecycleInlet] at h
+      | rows _ _ _ _ _ _ _ q => cases q <;> first | rfl | simp [pureRootRecycleInlet] at h)
+    (fun s h => by cases D : pureRootRecycleInlet s with
+      | none => simp [serialPureRootRecycleTick,D]
+      | some a => simp [D] at h) i s stop ev E
+  have P : ChargedSegment (serialPureRootRecycleTick live) (.prior s) (.prior stop) ev t :=
+    ⟨j,hj.trans hi,K⟩
+  let seek : PublicRemainderSettle.Wipe PackedCell := ⟨.seek,[],r.output.rest⟩
+  let done : PublicRemainderSettle.Wipe PackedCell := ⟨.done,[],[]⟩
+  have S : ChargedSegment (serialPureRootRecycleTick live) (.prior stop) (wrap seek) [] 1 :=
+    ⟨1,by decide,by
+      simp only [execute.eq_2,execute.eq_1,stop,serialPureRootRecycleTick,pureRootRecycleInlet,
+        PublicRemainderSettle.wipeTick,left,List.nil_append,wrap,seek,row]⟩
+  have W : ChargedSegment (serialPureRootRecycleTick live) (wrap seek) (nextState done) []
+      ((r.output.rest.length+1)+(r.output.rest.length+0+1)+1) := by
+    refine PublicSquarefreeLayerFrame.relayCharged PublicRemainderSettle.wipeTick pureRootWiped
+      wrap nextState ?_ ?_ ?_ _ seek done [] (PublicRemainderSettle.wipe_from_split [] r.output.rest) rfl
+    · intro a ha
+      simp only [wrap,serialPureRootRecycleTick,ha,Bool.false_eq_true,ite_false]
+    · intro a ha
+      simp only [wrap,nextState,serialPureRootRecycleTick,ha,ite_true]
+    · rintro ⟨m,ps,rs⟩ ha
+      cases m <;> first | rfl | simp [pureRootWiped] at ha
+  exact ⟨tag,by
+    simpa only [nextState,done,pureRootAfterWipe,g,PublicRemainderSettle.wipeCost,
+      Nat.add_assoc,Nat.add_zero,List.append_nil] using (P.join S).join W⟩
+
 /-- Finish the first fraction-free cancellation on the live serial
 driver. Use the already paid shape decision and the same original row,
 not a new trim/capture run. The cutoff tapes and the original wire stay
