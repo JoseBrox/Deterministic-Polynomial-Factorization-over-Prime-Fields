@@ -28,6 +28,7 @@ import FactorizationAlgebra.MountedToomFixedSchedule
 import RetainedPrimaryPlateauHistoryF19
 import RetainedPrimaryOwnerHistoryF19
 import RetainedIssuedLocalNormF19
+import FactorizationAlgebra.RetainedGrowthRootAdmission
 import FactorizationAlgebra.RetainedOrbitPrefixTransport
 import FactorizationAlgebra.RetainedOrbitScalarTransport
 import FactorizationAlgebra.RetainedOrbitCancelTransport
@@ -10421,3 +10422,4 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.FirstNativePhase.mountWithChecks_eq
 #print axioms PrimeFieldFactorization.RiemannRoch.firstPositiveLowerOK
 #print axioms PrimeFieldFactorization.RiemannRoch.firstPositivePacket_skip_eq
+#print axioms PrimeFieldFactorization.RiemannRoch.GrowthRootAdmission.rootTable_of_run
