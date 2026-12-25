@@ -1793,6 +1793,7 @@ import FactorizationAlgebra.RetainedFirstNormPromiseF7
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicNonmonicPowerIngress.ready_right_operand
 #print axioms PublicNonmonicPowerIngressKernelFixture.ready7
 #print axioms PublicNonmonicPowerIngressKernelFixture.first_square_right7
+#print axioms PublicNonmonicPowerIngressKernelFixture.first_square_left7
 #print axioms PublicNonmonicPowerIngressKernelFixture.inverse7
 #print axioms PublicNonmonicPowerIngressKernelFixture.borrow17
 #print axioms PublicNonmonicPowerIngressKernelFixture.bypass2

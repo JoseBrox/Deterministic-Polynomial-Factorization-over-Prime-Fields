@@ -1,4 +1,5 @@
 import FactorizationAlgebra.PublicNonmonicPowerIngress
+import PrimeFieldFactorization.RadixOutputWindow
 
 open PrimeFieldTapeLedger PrimeFieldTapeLedger.ReducedAddTape
 open PrimeFieldTapeLedger.ReducedAddTape.PublicNonmonicPowerIngress hiding tick
@@ -87,5 +88,19 @@ theorem first_square_right7 :
   rw [show 161 = 150+11 by decide,execute_add,ready7]
   simp only [powerLift,List.nil_append]
   rfl
+
+
+set_option maxRecDepth 8192 in
+/-- The selected left word of that same reached square is copied onto
+a raw scratch head, and the original left cursor is restored. -/
+theorem first_square_left7 :
+    let r := ResultReissue.issue firstSquare7
+    let l := (selectRoles r.roles r.tapes).t1
+    execute radixLoanTick 10 ⟨.copy,l,r.modulus,⟨[],[]⟩⟩ =
+      (⟨.ready,l,r.modulus,⟨[],[true,false,false,false]⟩⟩,[]) ∧
+    execute radixLoanTick 6
+      ⟨.copy,⟨[true,false,true],[false,true]⟩,⟨[],[true,false]⟩,⟨[],[]⟩⟩ =
+      (⟨.ready,⟨[true,false,true],[false,true]⟩,⟨[],[true,false]⟩,⟨[],[false,true]⟩⟩,[]) :=
+  ⟨rfl,rfl⟩
 
 end PublicNonmonicPowerIngressKernelFixture

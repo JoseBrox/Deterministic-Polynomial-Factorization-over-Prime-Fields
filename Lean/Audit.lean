@@ -240,6 +240,7 @@ example : scan (fun n => decide (n = 5)) (List.range 4) = (none, 4) := by decide
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.radixWindowTick
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.paddedWindowValue
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.radixWindowRun
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.radixLoanRun
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.MountedResidueBound
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.radixDecodeTick
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.decodedRadixBits
