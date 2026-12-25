@@ -151,8 +151,50 @@ theorem period_exact (p r : Nat) [Fact p.Prime] (hr : r.Prime) (hne : p≠r) :
   | false => rfl
   | true => exact (hj.not_ge (hmin j (by omega) hjt)).elim
 
+/-- The full-degree factor is forced: emit its geometric-sum tail
+without visiting the coefficient table. -/
 def chooseFactor (p r e : Nat) : Option (Vector (ZMod p) e) :=
-  (words p e).find? (divisorFlag r)
+  if 1 < r ∧ e = r-1 then some (NativeFrobenius.pack e (fun _ => 1))
+  else (words p e).find? (divisorFlag r)
+
+private theorem monicPoly_geometricTail (p r : Nat) (hr : 1 < r) :
+    monicPoly (NativeFrobenius.pack (r-1) (fun _ => (1 : ZMod p))) =
+      primeCyclotomic p r := by
+  ext i
+  rw [monicPoly_coeff,monicRead,geometricWord_coeff]
+  by_cases h : i = r-1
+  · simp [h,geometricWord,show r-1 < r by omega]
+  · by_cases hi : i < r-1
+    · simp [h,NativeFrobenius.read_pack _ _ hi,geometricWord,show i < r by omega]
+    · simp [h,NativeFrobenius.read,hi,geometricWord,show ¬ i < r by omega]
+
+/-- Same literal tail as the exhaustive selector, including on the fast
+branch. In particular this does not change the reference generator. -/
+theorem chooseFactor_eq_search (p r e : Nat) [Fact p.Prime] :
+    chooseFactor p r e = (words p e).find? (divisorFlag r) := by
+  unfold chooseFactor
+  split
+  · rename_i h
+    obtain ⟨hr,rfl⟩ := h
+    let w : Vector (ZMod p) (r-1) := NativeFrobenius.pack (r-1) (fun _ => 1)
+    have hw : monicPoly w = primeCyclotomic p r := monicPoly_geometricTail p r hr
+    change some w = (words p (r-1)).find? (divisorFlag r)
+    cases hf : (words p (r-1)).find? (divisorFlag r) with
+    | none =>
+      exact ((List.find?_eq_none.mp hf w (words_complete _ _ _))
+        ((divisorFlag_iff r w).2 (hw.symm ▸ dvd_rfl))).elim
+    | some t =>
+      have hd : monicPoly t ∣ monicPoly w := by
+        rw [hw]
+        exact (divisorFlag_iff r t).1 (List.find?_some hf)
+      have hp := eq_of_monic_of_dvd_of_natDegree_le (monicPoly_monic t)
+        (monicPoly_monic w) hd (by rw [monicPoly_degree,monicPoly_degree])
+      congr 1
+      apply Vector.ext
+      intro i hi
+      have hh := congrArg (fun f : (ZMod p)[X] => f.coeff i) hp
+      simpa [monicPoly_coeff,monicRead,show i ≠ r-1 by omega,NativeFrobenius.read,hi] using hh
+  · rfl
 
 theorem chooseFactor_total (p r e : Nat) [Fact p.Prime] (hr : r.Prime) (hne : p≠r)
     (he : e = orderOf (p : ZMod r)) :
@@ -166,7 +208,7 @@ theorem chooseFactor_total (p r e : Nat) [Fact p.Prime] (hr : r.Prime) (hne : p�
   rw [show e=f.natDegree from he.trans hh.symm]
   have hf := (divisorFlag_iff r t).mpr (ht.symm ▸ hd)
   cases hz : chooseFactor p r f.natDegree with
-  | none => exact ((List.find?_eq_none.mp hz t (words_complete _ _ _)) hf).elim
+  | none => exact ((List.find?_eq_none.mp ((chooseFactor_eq_search _ _ _).symm.trans hz) t (words_complete _ _ _)) hf).elim
   | some t => exact ⟨t,rfl⟩
 
 /-- Any passing divisor at the authenticated period is irreducible:
@@ -176,7 +218,7 @@ theorem chooseFactor_sound (p r e : Nat) [Fact p.Prime] (hr : r.Prime) (hne : p�
     (ht : chooseFactor p r e = some t) :
     monicPoly t ∣ primeCyclotomic p r ∧ Irreducible (monicPoly t) := by
   let f := monicPoly t
-  have hF := (divisorFlag_iff r t).mp (List.find?_some ht)
+  have hF := (divisorFlag_iff r t).mp (List.find?_some ((chooseFactor_eq_search _ _ _).symm.trans ht))
   have hD := monicPoly_degree t
   have hp0 : 0<e := by
     rw [he]

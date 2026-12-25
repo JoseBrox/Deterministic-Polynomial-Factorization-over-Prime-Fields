@@ -5024,6 +5024,7 @@ import FactorizationAlgebra.RetainedFirstNormPromiseF7
 #print axioms PrimeFieldFactorization.CyclotomicReferenceInput.period
 #print axioms PrimeFieldFactorization.CyclotomicReferenceInput.period_exact
 #print axioms PrimeFieldFactorization.CyclotomicReferenceInput.chooseFactor
+#print axioms PrimeFieldFactorization.CyclotomicReferenceInput.chooseFactor_eq_search
 #print axioms PrimeFieldFactorization.CyclotomicReferenceInput.chooseFactor_total
 #print axioms PrimeFieldFactorization.CyclotomicReferenceInput.chooseFactor_sound
 #print axioms PrimeFieldFactorization.CyclotomicReferenceInput.Branch
