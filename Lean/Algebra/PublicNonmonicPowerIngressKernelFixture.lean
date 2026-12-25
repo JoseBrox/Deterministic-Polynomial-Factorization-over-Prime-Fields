@@ -1,3 +1,4 @@
+import FactorizationAlgebra.NumberedPowerReturn
 import FactorizationAlgebra.NumberedOccupiedOverwrite
 import FactorizationAlgebra.PublicPowerRawReturn
 import FactorizationAlgebra.PublicHigherNormalizeRows
@@ -163,5 +164,93 @@ theorem first_square_numbered_write7 :
       some (10,NumberedOccupiedOverwrite.readyCfg res ⟨dest.past,res.rest⟩ r.modulus) := by
   exact NumberedOccupiedOverwrite.mountedOverwrite [true,true,true,false] [true,false,false,false]
     [false,false,false,false] [] [] [] [] rfl rfl
+
+private def resumeLanes : NumberedOccupiedOverwrite.LaneSelection 8 where
+  address := ⟨fun i => ⟨i.val,by omega⟩,fun i j h => Fin.ext (congrArg (fun z : Fin 8 => z.val) h)⟩
+  select := fun i => if h : i.val < 6 then some ⟨i.val,h⟩ else none
+  exactSelect := by
+    intro i j
+    split_ifs with h
+    · simp only [Option.some.injEq,Fin.ext_iff]
+      rfl
+    · constructor
+      · intro h'; contradiction
+      · intro h'
+        have e : i.val = j.val := congrArg Fin.val h'
+        omega
+
+private def withReader (s : FixedBitMultitape.Config (Fin 3) 6) (reader : WordHead) :
+    FixedBitMultitape.Config (Fin 3) 8 :=
+  (s.1,fun i => match resumeLanes.select i with
+    | some j => s.2 j
+    | none => prepackedWordTape reader.past reader.rest (decide (i = 7)))
+
+private theorem withReader_project (s : FixedBitMultitape.Config (Fin 3) 6) (reader : WordHead) :
+    NumberedOccupiedOverwrite.project resumeLanes (withReader s reader) = s := by
+  obtain ⟨q,ts⟩ := s
+  change (q,_) = (q,ts)
+  congr 1
+  funext j
+  have H := (resumeLanes.exactSelect (resumeLanes.address j) j).2 rfl
+  change (match resumeLanes.select (resumeLanes.address j) with
+    | some k => ts k | none => _) = ts j
+  rw [H]
+
+set_option maxRecDepth 8192 in
+/-- The actual F7 right-loan result is already consumed. Its two
+parked reader tapes survive the ten numbered writeback rows and
+three stationary return rows. The supplied residue is not computed
+here, and the earlier loan is not a numbered-machine claim. -/
+theorem first_square_numbered_resume7 :
+    let r := ResultReissue.issue firstSquare7
+    let dest := (selectRoles r.roles r.tapes).t0
+    let spent := (execute radixWindowTick 10
+      ⟨.copy,r.multiplier,firstSquare7.modulus,⟨[],[]⟩⟩).1.product
+    let res : WordHead := ⟨[],[true,false,false,false]⟩
+    let acc : WordHead := ⟨dest.past,res.rest⟩
+    let s := withReader (NumberedOccupiedOverwrite.copyCfg res dest r.modulus) spent
+    let ret := PublicNonmonicLinearOutput.restore
+      {PublicNonmonicLinearOutput.parked r with multiplier := spent} acc r.left
+    ∃ t,
+      (NumberedPowerReturn.machine resumeLanes 6 false).runToHalt 13
+        (NumberedPowerReturn.writing s) = some (13,NumberedPowerReturn.stopped false t.2) ∧
+      NumberedOccupiedOverwrite.project resumeLanes t =
+        NumberedOccupiedOverwrite.readyCfg res acc r.modulus ∧
+      t.2 6 = s.2 6 ∧ t.2 7 = s.2 7 ∧
+      execute PublicNonmonicPowerIngress.tick 2
+        (.powering kept7 (.multiply (.boundary ret) false base7 exp7after)) =
+          (.powering kept7 (.scan ret base7 exp7after),[]) := by
+  dsimp only
+  have hSpent := congrArg (fun z : RadixWindow × List Bool => z.1.product) first_square_right7.2.2
+  have hEmpty : (execute radixWindowTick 10
+    ⟨.copy,(ResultReissue.issue firstSquare7).multiplier,firstSquare7.modulus,⟨[],[]⟩⟩).1.product.rest = [] :=
+    congrArg WordHead.rest hSpent
+  have hOcc (word : WordHead) (h : word.rest = []) :
+      ((withReader (NumberedOccupiedOverwrite.copyCfg
+        ⟨[],[true,false,false,false]⟩
+        (selectRoles (ResultReissue.issue firstSquare7).roles (ResultReissue.issue firstSquare7).tapes).t0
+        (ResultReissue.issue firstSquare7).modulus) word).2 6).head = false := by
+    obtain ⟨p,rs⟩ := word
+    change rs = [] at h
+    subst rs
+    rfl
+  obtain ⟨t,hRun,hResult,hOff⟩ := NumberedPowerReturn.mountedReturn resumeLanes 6 false _
+    [true,true,true,false] [true,false,false,false] [false,false,false,false] [] [] [] []
+    (by decide) (by decide) (withReader_project ..) (by decide) (hOcc _ hEmpty)
+  exact ⟨t,hRun,hResult,hOff 6 (by decide),hOff 7 (by decide),
+    PublicPowerWrittenResume.resume_written_public kept7 _ _ _ _ _ false hEmpty⟩
+
+set_option maxRecDepth 8192 in
+/-- One step of the actual right loan leaves an occupied zero, not
+a blank. Neither the data bit nor a ready tag can admit it. -/
+theorem first_square_numbered_unspent7 :
+    let r := ResultReissue.issue firstSquare7
+    let spent := (execute radixWindowTick 1
+      ⟨.copy,r.multiplier,firstSquare7.modulus,⟨[],[]⟩⟩).1.product
+    let res : WordHead := ⟨[],[true,false,false,false]⟩
+    let s := withReader (NumberedOccupiedOverwrite.readyCfg res res r.modulus) spent
+    (s.2 7).head = false ∧
+      (NumberedPowerReturn.machine resumeLanes 6 false).step (NumberedPowerReturn.writing s) = none :=
+  ⟨rfl,NumberedPowerReturn.ready_occupied_stops resumeLanes 6 false _ rfl⟩
 
 end PublicNonmonicPowerIngressKernelFixture

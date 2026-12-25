@@ -487,6 +487,7 @@ import PublicMonicLinearOutputTapeKernelFixture
 import FactorizationAlgebra.PublicNonmonicPowerIngress
 import FactorizationAlgebra.PublicPowerRawReturn
 import FactorizationAlgebra.NumberedOccupiedOverwrite
+import FactorizationAlgebra.NumberedPowerReturn
 import PublicNonmonicPowerIngressKernelFixture
 import FactorizationAlgebra.PublicNonmonicNormalizedLower
 import PublicNonmonicNormalizedLowerKernelFixture
@@ -10459,3 +10460,13 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.firstIngress
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.runCertified
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.runCertified_eq
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.NumberedPowerReturn.writing
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.NumberedPowerReturn.stopped
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.NumberedPowerReturn.machine
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.NumberedPowerReturn.writing_step
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.NumberedPowerReturn.ready_occupied_stops
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.NumberedPowerReturn.ready_run
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.NumberedPowerReturn.mountedReturn
+#print axioms PublicNonmonicPowerIngressKernelFixture.first_square_numbered_resume7
+#print axioms PublicNonmonicPowerIngressKernelFixture.first_square_numbered_unspent7
