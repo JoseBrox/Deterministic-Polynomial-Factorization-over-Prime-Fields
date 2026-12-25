@@ -1,6 +1,7 @@
 import FactorizationAlgebra.PublicFirstBranchTape
 import FactorizationAlgebra.PublicNonmonicLinearOutput
 import FactorizationAlgebra.PublicHigherDerivativeShapeJoin
+import FactorizationAlgebra.PublicQuotientRaw
 import PrimeFieldFactorization.ThreeRowTapeLedger
 
 namespace PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress
@@ -591,6 +592,161 @@ theorem serial_positive_cross {p : ℕ} [Fact p.Prime] (live : Lanes)
     ⟨a,ha,by rw [E,A]⟩
   have K := serial_body_segment (shapeEntry live) PublicHigherDerivativeShapeJoin.tick wire J
   exact ⟨l',j,by simpa only [List.append_nil] using H.join K⟩
+
+/-- The first classified remainder enters the existing physical Euclidean
+chain. The serial wire and measured cutoff state are parked throughout. -/
+inductive GcdState (C k : ℕ) where
+  | prior (s : HigherState (PublicHigherDerivativeShapeJoin.State C k) k)
+  | chain (wire : WordHead) (flag : Bool) (d w : UnaryIndexTape.State)
+      (z : WiredSchoolbookState k (Fin 6)) (s : PublicEuclidChain.State)
+
+private def gcdInlet : HigherState (PublicHigherDerivativeShapeJoin.State C k) k →
+    Option (GcdState C k)
+  | .running wire (.shape flag (.cross (.ready r g x b) bank) d w z) =>
+    some (.chain wire flag d w z
+      (.remainder (.upstream (.finishing (PublicRemainderSettle.admit r g x b) bank))))
+  | _ => none
+
+def serialGcdTick (live : Lanes) : GcdState C k → GcdState C k × List Bool
+  | .prior s =>
+    match gcdInlet s with
+    | some q => (q,[])
+    | none => let q := serialShapeTick live s; (.prior q.1,q.2)
+  | .chain wire flag d w z s =>
+    let q := PublicEuclidChain.tick s
+    (.chain wire flag d w z q.1,q.2)
+
+private theorem gcd_inlet_idle (live : Lanes)
+    (s : HigherState (PublicHigherDerivativeShapeJoin.State C k) k)
+    (h : (gcdInlet s).isSome = true) : serialShapeTick live s = (s,[]) := by
+  cases s with
+  | prior _ _ _ _ => simp [gcdInlet] at h
+  | running wire sh =>
+    cases sh with
+    | prior _ _ => simp [gcdInlet] at h
+    | pure _ _ _ _ _ _ _ => simp [gcdInlet] at h
+    | shape flag derivative d w z =>
+      cases derivative <;> simp [gcdInlet] at h
+      case cross q bank => cases q <;> first | rfl | simp at h
+
+private theorem gcd_prefix (live : Lanes)
+    {s q : HigherState (PublicHigherDerivativeShapeJoin.State C k) k} {out : List Bool} {t : ℕ}
+    (H : ChargedSegment (serialShapeTick live) s q out t) :
+    ChargedSegment (serialGcdTick live) (.prior s) (.prior q) out t := by
+  obtain ⟨i,hi,E⟩ := H
+  obtain ⟨j,hj,J⟩ := PublicHigherCutoffFourth.before_switch
+    (fun s => (gcdInlet s).isSome) (serialShapeTick live) (serialGcdTick live)
+    GcdState.prior (gcd_inlet_idle live) (fun s h => by
+      cases D : gcdInlet s with
+      | none => simp [serialGcdTick,D]
+      | some q => simp [D] at h) i s q out E
+  exact ⟨j,hj.trans hi,J⟩
+
+private theorem on_chain (live : Lanes) (wire : WordHead) (flag : Bool)
+    (d w : UnaryIndexTape.State) (z : WiredSchoolbookState k (Fin 6))
+    (s : PublicEuclidChain.State) (t : ℕ) :
+    execute (serialGcdTick (C := C) live) t (.chain wire flag d w z s) =
+      let q := execute PublicEuclidChain.tick t s
+      (.chain wire flag d w z q.1,q.2) := by
+  induction t generalizing s with
+  | zero => rfl
+  | succ t ih => simp only [execute.eq_2,serialGcdTick,ih]
+
+open PrimeFieldFactorization.PublicFactorOutputCodec (ofDense)
+open ConductorLiveAccumulation (Layout)
+open PublicQuotientComplete (Ports bank bankRow)
+open PublicQuotientRaw (decisionBound rotationBound)
+
+private theorem serial_chain_lift (live : Lanes) (wire : WordHead) (flag : Bool)
+    (d w : UnaryIndexTape.State) (z : WiredSchoolbookState k (Fin 6))
+    {s q : PublicEuclidChain.State} {out : List Bool} {t : ℕ}
+    (H : ChargedSegment PublicEuclidChain.tick s q out t) :
+    ChargedSegment (serialGcdTick (C := C) live) (.chain wire flag d w z s)
+      (.chain wire flag d w z q) out t := by
+  obtain ⟨i,hi,E⟩ := H
+  exact ⟨i,hi,by rw [on_chain,E]⟩
+
+/-- After the reached first cross, finish the real Euclidean chain in
+place. The classifier is run once on the current remainder and the
+authentic old divisor. Its zero case retains that divisor, and the
+two nonzero cases reuse the same bounded continuation as raw inputs.
+The bound here charges this suffix, not the whole squarefree driver. -/
+theorem serial_positive_gcd {p : ℕ} [Fact p.Prime] (live : Lanes)
+    (s : HigherState (PublicHigherDerivativeShapeJoin.State C k) k)
+    (wire : WordHead) (flag : Bool) (d w : UnaryIndexTape.State)
+    (z : WiredSchoolbookState k (Fin 6)) (O : Ports) (l : Layout) (i : ℕ)
+    (gs cs : List (ZMod p)) (b : ZMod p) (hg : gs ≠ []) (hb : b ≠ 0) (ne : cs ≠ [])
+    (hist : List Bool) (spent : O.fixed.spentExponent = ⟨hist,[]⟩)
+    (N : ℕ) (gSpan : (gs++[b]).length ≤ N) (cSpan : cs.length ≤ N)
+    (blank : live.bank = PublicRemainderSecond.blank) (out : List Bool) (t : ℕ)
+    (H : ChargedSegment (serialShapeTick live) s
+      (.running wire (.shape flag (.cross (.ready (bankRow (p := p) O l i)
+        (bank (gs++[b])) (bank cs) ⟨[],canonicalBits (PublicQuotientRaw.width p) b.val⟩)
+        live.bank) d w z)) out t) :
+    let T := normalize (EuclideanDomain.gcd (ofDense (gs++[b])) (ofDense cs))
+    ∃ (stop : PublicEuclidChain.Stop) (P : (ZMod p)[X]),
+      ChargedSegment (serialGcdTick live) (.prior s) (.chain wire flag d w z (.done stop)) out
+        (t+1+(decisionBound p N+2+(rotationBound p N+PublicEuclidChain.spanBudget p N))) ∧
+      PublicEuclidChain.Physical O.word O.fixed O.original O.normalized stop P ∧ normalize P = T := by
+  let r := bankRow (p := p) O l i
+  let g := bank (gs++[b])
+  let x := bank cs
+  let bh : WordHead := ⟨[],canonicalBits (PublicQuotientRaw.width p) b.val⟩
+  let q : PublicRemainderCancel.Call := .ready r g x bh
+  let a := PublicRemainderSettle.State.finishing (PublicRemainderSettle.admit r g x bh)
+    PublicRemainderSecond.blank
+  let T := normalize (EuclideanDomain.gcd (ofDense (gs++[b])) (ofDense cs))
+  let lim := decisionBound p N+2+(rotationBound p N+PublicEuclidChain.spanBudget p N)
+  have front : ChargedSegment (serialGcdTick live) (.prior s)
+      (.chain wire flag d w z (.remainder (.upstream a))) out (t+1) := by
+    have I : ChargedSegment (serialGcdTick (C := C) live)
+        (.prior (.running wire (.shape flag (.cross q live.bank) d w z)))
+        (.chain wire flag d w z (.remainder (.upstream a))) [] 1 :=
+      ⟨1,by decide,by simp [execute,serialGcdTick,gcdInlet,q,a,blank]⟩
+    simpa only [List.append_nil] using (gcd_prefix live H).join I
+  suffices B : PublicQuotientRaw.BoundedPhysicalRun lim O T (.remainder (.upstream a)) [] by
+    obtain ⟨stop,P,J,phys,gcd⟩ := B
+    refine ⟨stop,P,?_,phys,gcd⟩
+    simpa only [List.append_nil] using front.join (serial_chain_lift live wire flag d w z J)
+  have Q : ChargedSegment PublicRemainderCancel.callTick q q [] 0 := ⟨0,by decide,rfl⟩
+  have canon := PublicHigherDerivativeTrim.canonical_kept gs b hb
+  have M := PublicNonmonicNormalizedLower.liveModulus l (PublicQuotientRaw.width p) p i []
+  rcases PublicRemainderDecision.finish_classification q r bh cs (gs++[b]) ne canon [] 0 M Q with
+    ⟨zero,J⟩ | ⟨_,pre,c,j,hc,rows,J,_⟩
+  · rw [Nat.zero_add] at J
+    have S := PublicRemainderSettle.throughAdmission r g x bh PublicRemainderSecond.blank _ _ _ J rfl
+    let done := PublicRemainderCycle.State.done (.zero r g ⟨[],[]⟩ bh PublicRemainderSecond.blank)
+    have A := PublicRemainderCycle.throughUpstream a _ done [] _ S rfl
+    have U := PublicEuclidChain.throughRemainder _ _ (.done
+      (PublicQuotientRaw.divisorStop O l i gs b)) [] _ A rfl
+    have Z : normalize (ofDense (gs++[b])) = T := by
+      simp only [T,zero,EuclideanDomain.gcd_zero_right]
+    have K : PublicQuotientRaw.BoundedPhysicalRun
+        (PublicRemainderDecision.zeroCostTotal p cs.length+1+1) O T (.remainder (.upstream a)) [] :=
+      ⟨_,_,U,.divisor l i gs b hg hb,Z⟩
+    have W : PublicRemainderDecision.zeroCostTotal p cs.length ≤ decisionBound p N :=
+      PublicRemainderFinite.zero_cost_le_span p _ _ _ cSpan
+    exact K.weaken (by dsimp only [lim]; omega)
+  · rw [Nat.zero_add] at J
+    have n : cs.length = (pre++[c]).length+j := by
+      rw [rows,List.length_append,List.length_replicate]
+    have size : (pre++[c]).length ≤ N := by omega
+    have size' : pre.length ≤ N := by simp at size; omega
+    have pack (xs : List (ZMod p)) (h : xs.length ≤ N) :
+        (paddedCoefficients xs).length ≤ N*(PublicQuotientRaw.width p+1) := by
+      rw [PublicRemainderFinite.paddedSpan]
+      exact Nat.mul_le_mul_right _ h
+    have cost := PublicRemainderFinite.finish_cost_le_span p _ _ _ _ _ N _
+      cSpan (pack pre size') (show j≤N by omega) (pack (pre++[c]) size) (pack (gs++[b]) gSpan)
+    have P : ofDense cs = ofDense (pre++[c]) := by
+      rw [rows,PublicHigherDerivativeTrim.trailing_zeros]
+    rw [P] at J
+    have S := PublicRemainderSettle.throughAdmission r g x bh PublicRemainderSecond.blank _ _ _ J rfl
+    have Z : normalize (EuclideanDomain.gcd (ofDense (gs++[b])) (ofDense (pre++[c]))) = T := by
+      rw [← P]
+    have K := PublicQuotientRaw.continue_classified_bounded O l i gs pre b c hg hb hc
+      S hist spent T Z N gSpan size
+    exact K.weaken (Nat.add_le_add_right (Nat.add_le_add_right cost 2) _)
 
 end Higher
 

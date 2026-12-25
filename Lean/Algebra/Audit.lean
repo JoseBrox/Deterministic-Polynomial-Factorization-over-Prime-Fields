@@ -10683,3 +10683,5 @@ end
 
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress.serial_positive_cross
 #print axioms PublicHigherDerivativeShapeJoinKernelFixture.serial_first_cross
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress.serial_positive_gcd
