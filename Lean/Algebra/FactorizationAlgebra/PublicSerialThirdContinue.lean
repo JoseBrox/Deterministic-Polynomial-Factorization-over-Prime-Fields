@@ -71,12 +71,18 @@ private def unitCarry (m : Meta k) (earlier : PackedHead)
     ⟨PublicSerialSecondLayer.unitPark v,v.restored.w,v.answer.workspace.divisor,
       earlier,v.answer.workspace.coefficient⟩,.done⟩
 
-private def unitInlet (m : Meta k) (earlier : PackedHead) (v : PublicSquarefreeGcd.Result) : Bool :=
+private def unitAdmissible (earlier : PackedHead) (v : PublicSquarefreeGcd.Result) : Bool :=
   v.answer.x.past.isEmpty && !v.answer.x.rest.isEmpty &&
     PublicSquarefreeGcd.virgin v.answer.workspace.divisor &&
     v.answer.workspace.coefficient.past.isEmpty && v.answer.workspace.coefficient.rest.isEmpty &&
-    v.restored.w.past.isEmpty && v.restored.c.past.isEmpty && earlier.past.isEmpty &&
-    (pair m false).current
+    v.restored.w.past.isEmpty && v.restored.c.past.isEmpty && earlier.past.isEmpty
+
+private def firstUnitInlet : PublicSerialThirdQuotients.State C k → Option (Carry k)
+  | .prior (.next (.gcd wire flag d w z pad earlier (.ready v))) =>
+    let m : Meta k := ⟨wire,flag,d,w,z,pad⟩
+    if !PublicSquarefreeFirstQuotients.preflight v && unitAdmissible earlier v &&
+        !(pair m false).current then some (unitCarry m earlier v) else none
+  | _ => none
 
 /-- Receive the exact later GCD return without re-entering the admission
 prefix. The occupied unit lane is parked, not offered as quotient space. -/
@@ -86,7 +92,8 @@ private def nextInlet : PublicSerialNextLayer.State C k → Option (State C k)
       some (.prior (.quotient wire flag d w z pad earlier (PublicSquarefreeFirstQuotients.start v)))
     else
       let m : Meta k := ⟨wire,flag,d,w,z,pad⟩
-      if unitInlet m earlier v then some (.pack (unitCarry m earlier v) .issue) else none
+      if unitAdmissible earlier v && (pair m false).current then
+        some (.pack (unitCarry m earlier v) .issue) else none
   | _ => none
 
 private def residualAt (h : Carry k) (p : PackedHead) : Carry k :=
@@ -130,8 +137,18 @@ private def resume (h : Carry k) : PublicSerialNextLayer.State C k :=
   .prep h.m.wire h.m.flag h.m.d h.m.w h.m.z h.m.pad
     (.wipeTag ⟨.erase,h.v.tags.past,[]⟩ (PublicSquarefreeLayerTwo.hold h.v) h.v.z) h.extra
 
+private def enterTag (h : Carry k) : State C k :=
+  match h.exit with
+  | .done => .pack h .issue
+  | _ => .factor h (.first false)
+
 private def startTag (h : Carry k) : State C k :=
-  if (pair h.m false).current then .factor h (.first false) else .seed h (.write 0)
+  if (pair h.m false).current then enterTag h else .seed h (.write 0)
+
+private def priorInlet (s : PublicSerialThirdQuotients.State C k) : Option (State C k) :=
+  match firstUnitInlet s with
+  | some h => some (startTag h)
+  | none => (inlet s).map fun h => .residual h (.first false)
 
 private def finishResidual (h : Carry k) (s : PublicEuclidRotation.Shape) : State C k :=
   match h.exit,s with
@@ -163,14 +180,14 @@ private def afterAdvance (h : Carry k) : State C k :=
 factor. An occupied multiplicity is not cleared or re-seeded. -/
 def tick (live : Lanes) : State C k → State C k × List Bool
   | .prior s =>
-    match inlet s with
-    | some h => (.residual h (.first false),[])
+    match priorInlet s with
+    | some v => (v,[])
     | none => let q := PublicSerialThirdQuotients.tick live s; (.prior q.1,q.2)
   | .residual h (.done shape) => (finishResidual h shape,[])
   | .residual h q =>
     let x := shapeTick ⟨q,h.v.keep.nextC⟩
     (.residual (residualAt h x.1.lane) x.1.mode,x.2)
-  | .seed h (.back .ready) => (.factor h (.first false),[])
+  | .seed h (.back .ready) => (enterTag h,[])
   | .seed h q =>
     let x := romTick ⟨q,pair h.m⟩
     (.seed (atPair h x.1.pair) x.1.phase,x.2)
@@ -272,13 +289,13 @@ private theorem residual_paid (live : Lanes) (h : Carry k) (p : ℕ) (b : Public
 private theorem seed_paid (live : Lanes) (h : Carry k) (V : WordBitView (pair h.m) ⟨[],[]⟩) :
     ∃ b, WordBitView b ⟨[],tagBits 3⟩ ∧
       ChargedSegment (tick (C := C) live) (.seed h (.write 0))
-        (.factor (atPair h b) (.first false)) [] (writeCost 3+1) := by
+        (enterTag (atPair h b)) [] (writeCost 3+1) := by
   obtain ⟨b,E,W⟩ := rom_exact 3 _ V
   refine ⟨b,W,?_⟩
   have T := PublicSquarefreeLayerFrame.relayCharged (step := tick live) romTick
     (fun x : PublicHigherCutoffScale.ROM 3 => match x.phase with | .back .ready => true | _ => false)
     (fun x => State.seed (C := C) (atPair h x.pair) x.phase)
-    (fun x => State.factor (C := C) (atPair h x.pair) (.first false))
+    (fun x => enterTag (C := C) (atPair h x.pair))
     ?_ ?_ ?_ _ _ _ [] E rfl
   · simpa only [atPair_same] using T
   all_goals
@@ -310,7 +327,7 @@ private theorem tag_ne (tag : ℕ) (positive : 0<tag) : tagBits tag≠[] := by
 private theorem tag_entry (live : Lanes) (h : Carry k) (tag n : ℕ) (positive : 0<tag) (I : TagInput h.m C tag n) :
     ∃ b, WordBitView b ⟨[],tagBits tag⟩ ∧
       ChargedSegment (tick (C := C) live) (startTag h)
-        (.factor (atPair h b) (.first false)) [] n := by
+        (enterTag (atPair h b)) [] n := by
   cases I with
   | live V =>
     have O : (pair h.m false).current=true := by
@@ -374,6 +391,41 @@ private theorem advance_paid (live : Lanes) (h : Carry k) (tag : ℕ) (ht : 0<ta
     | carry => first | (simp only [tick,atPair_pair,atPair_twice]; done) | cases H
     | back a => cases a <;> first | rfl | (simp only [tick,atPair_pair,atPair_twice]; done) | cases H
 
+private theorem oldReady_tick (live : Lanes) (m : Meta k) (earlier : PackedHead)
+    (v : PublicSquarefreeGcd.Result) :
+    let s : PublicSerialThirdQuotients.State C k :=
+      .prior (.next (.gcd m.wire m.flag m.d m.w m.z m.pad earlier (.ready v)))
+    PublicSerialThirdQuotients.tick live s=
+      (if PublicSquarefreeFirstQuotients.preflight v then
+        .quotient m.wire m.flag m.d m.w m.z m.pad earlier (PublicSquarefreeFirstQuotients.start v)
+        else s,[]) := by
+  let s : PublicSerialThirdQuotients.State C k :=
+    .prior (.next (.gcd m.wire m.flag m.d m.w m.z m.pad earlier (.ready v)))
+  let t : PublicSerialThirdQuotients.State C k :=
+    .quotient m.wire m.flag m.d m.w m.z m.pad earlier (PublicSquarefreeFirstQuotients.start v)
+  change (match (if PublicSquarefreeFirstQuotients.preflight v then some t else none) with
+    | some q => (q,[])
+    | none => (s,[])) = (if PublicSquarefreeFirstQuotients.preflight v then t else s,[])
+  cases E : PublicSquarefreeFirstQuotients.preflight v <;> simp
+
+private theorem prior_idle (live : Lanes) (s : PublicSerialThirdQuotients.State C k)
+    (h : (priorInlet s).isSome=true) : PublicSerialThirdQuotients.tick live s=(s,[]) := by
+  cases s with
+  | quotient wire flag d w z pad earlier q =>
+    cases q <;> first | rfl | simp [priorInlet,firstUnitInlet,inlet] at h
+  | prior q =>
+    cases q <;> try contradiction
+    rename_i q
+    cases q <;> try contradiction
+    rename_i wire flag d w z pad earlier q
+    cases q <;> try contradiction
+    rename_i v
+    cases E : PublicSquarefreeFirstQuotients.preflight v with
+    | true => simp [priorInlet,firstUnitInlet,inlet,E] at h
+    | false =>
+      simpa only [E,Bool.false_eq_true,ite_false] using
+        oldReady_tick (C := C) live ⟨wire,flag,d,w,z,pad⟩ earlier v
+
 private def makeCarry (m : Meta k) (earlier : PackedHead)
     (r : PublicSquarefreeFirstQuotients.Result) : Carry k :=
   ⟨m,r.out.work.target,
@@ -389,14 +441,9 @@ private theorem from_prior (live : Lanes) (s : PublicSerialThirdQuotients.State 
   let stop : PublicSerialThirdQuotients.State C k :=
     .quotient m.wire m.flag m.d m.w m.z m.pad earlier (.ready r)
   obtain ⟨n,hn,N⟩ := H
-  have I (q : PublicSerialThirdQuotients.State C k) (h : (inlet q).isSome=true) :
-      PublicSerialThirdQuotients.tick live q=(q,[]) := by
-    cases q with
-    | prior _ => simp [inlet] at h
-    | quotient a b c d e f g q => cases q <;> first | rfl | simp [inlet] at h
   obtain ⟨j,hj,J⟩ := PublicHigherCutoffFourth.before_switch
-    (fun s => (inlet s).isSome) (PublicSerialThirdQuotients.tick live) (tick live)
-    State.prior I (fun s hs => by cases D : inlet s with
+    (fun s => (priorInlet s).isSome) (PublicSerialThirdQuotients.tick live) (tick live)
+    State.prior (prior_idle live) (fun s hs => by cases D : priorInlet s with
       | none => simp [tick,D]
       | some v => simp [D] at hs) n s stop out N
   have F : ChargedSegment (tick live) (.prior s) (.prior stop) out t := ⟨j,hj.trans hn,J⟩
@@ -891,6 +938,37 @@ theorem later_nonunit_exhausted {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Met
   · simpa only [show tail.exit=.done from rfl,finishWrite,wireAfter,Bool.true_eq,ite_true,List.append_nil,result,f]
       using M
 
+private def unitValue {p : ℕ} [Fact p.Prime] {entry : PublicSquarefreeGcd.State} {W G : (ZMod p)[X]}
+    (a : PublicSquarefreeGcd.InnerAdmission p entry W G) (l : ConductorLiveAccumulation.Layout)
+    (j : ℕ) (g : PackedHead) (b : WordHead) (u : ZMod p) : PublicSquarefreeGcd.Result :=
+  ⟨⟨bank (a.ws++[1]),bank (a.cs++[1])⟩,
+    ⟨PublicQuotientComplete.bankRow (p := p) a.ports l j,g,bank [u],b,
+      ⟨bank ([1] : List (ZMod p)),⟨[],[]⟩,⟨[],[]⟩⟩⟩⟩
+
+private theorem unit_ready_receipt {p : ℕ} [Fact p.Prime] (before : List PackedCell)
+    {entry : PublicSquarefreeGcd.State} {W G : (ZMod p)[X]}
+    (a : PublicSquarefreeGcd.InnerAdmission p entry W G)
+    (unit : normalize (EuclideanDomain.gcd W G)=1) :
+    ∃ (l : ConductorLiveAccumulation.Layout) (j : ℕ) (g : PackedHead) (b : WordHead) (u : ZMod p),
+      let v := unitValue a l j g b u
+      ChargedSegment PublicSquarefreeGcd.tick
+        (.run (.prior a.chain) ⟨bank (a.ws++[1]),bank (a.cs++[1])⟩) (.ready v)
+        [] (a.receipt.budget+1+PublicEuclidMonic.unitCost p+1) ∧
+      PublicSquarefreeFirstQuotients.preflight v=false ∧ unitAdmissible ⟨[],before⟩ v=true := by
+  obtain ⟨l,j,g,b,u,H⟩ :=
+    PublicSquarefreeGcd.unit_return_bounded a.ports a.ws a.cs a.receipt (a.gcd_eq.trans unit)
+  have hx : paddedCoefficients [u]≠[] := by
+    have L : (paddedCoefficients [u]).length=PublicEuclidMonic.mountedWidth p+1 := by
+      rw [PublicRemainderFinite.paddedSpan]
+      simp only [List.length_cons,List.length_nil,Nat.zero_add,Nat.one_mul]
+      rfl
+    intro N
+    rw [N,List.length_nil] at L
+    omega
+  refine ⟨l,j,g,b,u,H,?_,?_⟩
+  · simp [unitValue,bank,PublicSquarefreeFirstQuotients.preflight,PublicSquarefreeGcd.virgin,hx]
+  · simp [unitValue,bank,unitAdmissible,PublicSquarefreeGcd.virgin,hx]
+
 /-- Finish the actual later unit GCD without an inner restart.
 The scalar answer remains parked; the same occupied multiplicity is copied
 to the returned blank tag head and the restored dividend is appended once. -/
@@ -914,11 +992,8 @@ theorem later_unit_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Meta k)
         (.innerDone h) []
         (a.receipt.budget+1+PublicEuclidMonic.unitCost p+1+1+
           writeBudget m.pad tag true before (a.ws++[1])) := by
-  obtain ⟨l,i,g,b,u,H⟩ :=
-    PublicSquarefreeGcd.unit_return_bounded a.ports a.ws a.cs a.receipt (a.gcd_eq.trans unit)
-  let v : PublicSquarefreeGcd.Result := ⟨⟨bank (a.ws++[1]),bank (a.cs++[1])⟩,
-    ⟨PublicQuotientComplete.bankRow (p := p) a.ports l i,g,bank [u],b,
-      ⟨bank ([1] : List (ZMod p)),⟨[],[]⟩,⟨[],[]⟩⟩⟩⟩
+  obtain ⟨l,i,g,b,u,H,blank,owned⟩ := unit_ready_receipt before a unit
+  let v := unitValue a l i g b u
   let old (s : PublicSquarefreeGcd.State) : PublicSerialNextLayer.State C k :=
     .gcd m.wire m.flag m.d m.w m.z m.pad ⟨[],before⟩ s
   let start := PublicSquarefreeGcd.State.run (.prior a.chain) ⟨bank (a.ws++[1]),bank (a.cs++[1])⟩
@@ -927,14 +1002,6 @@ theorem later_unit_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Meta k)
   have P : ChargedSegment (PublicSerialNextLayer.tick live) (old start) (old (.ready v)) []
       (a.receipt.budget+1+PublicEuclidMonic.unitCost p+1) :=
     ⟨j,hj,by simp only [old,start,PublicSerialNextLayer.on_gcd,J,v]⟩
-  have hx : paddedCoefficients [u]≠[] := by
-    have L : (paddedCoefficients [u]).length=PublicEuclidMonic.mountedWidth p+1 := by
-      rw [PublicRemainderFinite.paddedSpan]
-      simp only [List.length_cons,List.length_nil,Nat.zero_add,Nat.one_mul]
-      rfl
-    intro N
-    rw [N,List.length_nil] at L
-    omega
   have ht : (pair m false).current=true := by
     change (m.z.bank (thresholdWire 3) false).current=true
     rw [V.current false]
@@ -943,8 +1010,9 @@ theorem later_unit_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Meta k)
     | cons a b => rfl
   have gate : ChargedSegment (tick (C := C) live) (.next (old (.ready v))) (.pack h .issue) [] 1 :=
     ⟨1,by decide,by
-      simp [execute,tick,nextInlet,unitInlet,old,h,v,hx,ht,bank,PublicSquarefreeGcd.virgin,
-        PublicSquarefreeFirstQuotients.preflight]⟩
+      simp [execute,tick,nextInlet,old,h,
+        show PublicSquarefreeFirstQuotients.preflight v=false from blank,
+        show unitAdmissible ⟨[],before⟩ v=true from owned,ht]⟩
   have can := PublicHigherDerivativeTrim.canonical_kept a.ws (1 : ZMod p) one_ne_zero
   obtain ⟨q,hq,B⟩ := append_paid (C := C) live h tag positive hw before (a.ws++[1]) can rfl rfl rfl rfl V
   let r : F := ⟨h.v.keep,bank (a.ws++[1]),⟨(natFrame tag).reverse,[]⟩,
@@ -954,7 +1022,7 @@ theorem later_unit_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Meta k)
     simpa [List.length_pos_iff] using wp
   refine ⟨q,u,⟨install m q,h.extra,r,.done⟩,hq,rfl,rfl,D,rfl,rfl,rfl,⟨l,i,rfl⟩,rfl,rfl,?_,rfl,?_⟩
   · rw [← a.w_eq]
-  · simpa only [finishWrite,wireAfter,Bool.true_eq,ite_true,List.nil_append,h,unitCarry,old,start,r]
+  · simpa only [finishWrite,wireAfter,Bool.true_eq,ite_true,List.nil_append,h,unitCarry,old,start,r,v,unitValue]
       using ((on_next live _ _ _ _ P).join gate).join B
 
 private noncomputable def innerBlock {p : ℕ} [Fact p.Prime] (Z : (ZMod p)[X]) (tag : ℕ) :
@@ -1001,6 +1069,91 @@ private theorem inner_unit_gcd_data {p : ℕ} [Fact p.Prime] (W G : (ZMod p)[X])
   dsimp only
   rw [inner_step_data W G tag WM GM wp YM CM]
   simp [E.1,E.2,u,innerBlock,wp]
+
+private theorem firstTag_blank (m : Meta k) (I : TagInput m C 3 (writeCost 3+1)) :
+    WordBitView (pair m) ⟨[],[]⟩ := by
+  cases I with
+  | first e n seed cutoff xs ys mul p₀ p₁ cmp =>
+    exact clean_from_cutoff seed cutoff m.z xs ys mul p₀ p₁ m.d m.w m.flag cmp
+
+private def wrapThird (m : Meta k) (earlier : PackedHead) (s : PublicSquarefreeGcd.State) : State C k :=
+  .prior (.prior (.next (.gcd m.wire m.flag m.d m.w m.z m.pad earlier s)))
+
+private theorem third_unit_switch (live : Lanes) (m : Meta k) (earlier : PackedHead)
+    (s : PublicSquarefreeGcd.State) (v : PublicSquarefreeGcd.Result) (n : ℕ)
+    (H : ChargedSegment PublicSquarefreeGcd.tick s (.ready v) [] n)
+    (vacant : (pair m false).current=false) (noQuotient : PublicSquarefreeFirstQuotients.preflight v=false)
+    (owned : unitAdmissible earlier v=true) :
+    ChargedSegment (tick (C := C) live) (wrapThird m earlier s)
+      (startTag (unitCarry m earlier v)) [] (n+1) := by
+  let wrap := wrapThird (C := C) m earlier
+  let park (s : PublicSquarefreeGcd.State) := (tick live (wrap s)).1
+  let test : PublicSquarefreeGcd.State → Bool := fun s => match s with | .ready _ => true | _ => false
+  have B : tick (C := C) live (wrap (.ready v))=(startTag (unitCarry m earlier v),[]) := by
+    simp [wrap,wrapThird,tick,priorInlet,firstUnitInlet,noQuotient,owned,vacant]
+  obtain ⟨t,ht,E⟩ := H
+  have R := PublicSquarefreeLayerFrame.relayCharged (step := tick live)
+    PublicSquarefreeGcd.tick test wrap park ?_ ?_ ?_ t s (.ready v) [] E rfl
+  · obtain ⟨q,hq,Q⟩ := R
+    exact ⟨q,by omega,by simpa only [park,B] using Q⟩
+  · intro a ha
+    cases a <;> first | rfl | cases ha
+  · intro a ha
+    cases a <;> cases ha
+    rename_i r
+    let old : PublicSerialThirdQuotients.State C k :=
+      .prior (.next (.gcd m.wire m.flag m.d m.w m.z m.pad earlier (.ready r)))
+    change tick live (.prior old) = ((tick live (.prior old)).1,[])
+    cases D : priorInlet old with
+    | some q => simp only [tick,D]
+    | none =>
+      simp only [tick,D,show PublicSerialThirdQuotients.tick live old=_ from oldReady_tick live m earlier r]
+  · intro a ha
+    cases a <;> first | rfl | cases ha
+
+/-- At the real wrapped third admission, a unit answer leaves the caller
+idle. Its original blank cutoff pair authors tag three once, then the
+normal unit append finishes without opening either quotient. -/
+theorem first_unit_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Meta k)
+    (before : List PackedCell) (input : TagInput m C 3 (writeCost 3+1))
+    {entry : PublicSquarefreeGcd.State} {W G : (ZMod p)[X]}
+    (a : PublicSquarefreeGcd.InnerAdmission p entry W G)
+    (unit : normalize (EuclideanDomain.gcd W G)=1) (wp : a.ws≠[])
+    (hw : width p=rawWidth p+m.pad.toNat) :
+    ∃ (q : BaseBitPair) (u : ZMod p) (h : Carry k),
+      WordBitView q ⟨[],tagBits 3⟩ ∧ h.m=install m q ∧ h.extra=bank [u] ∧
+      0<W.natDegree ∧ h.v.z=bank (a.ws++[1]) ∧
+      h.v.keep.y=bank ([1] : List (ZMod p)) ∧ h.v.keep.nextC=bank (a.cs++[1]) ∧
+      (∃ (l : ConductorLiveAccumulation.Layout) (j : ℕ),
+        h.v.keep.row=PublicQuotientComplete.bankRow (p := p) a.ports l j) ∧
+      h.v.count=⟨[],[]⟩ ∧ h.v.tags=⟨(natFrame 3).reverse,[]⟩ ∧
+      h.v.block=⟨[],before++factorFrame (W,3)⟩ ∧ h.exit=.done ∧
+      ChargedSegment (tick (C := C) live)
+        (wrapThird m ⟨[],before⟩ (.run (.prior a.chain) ⟨bank (a.ws++[1]),bank (a.cs++[1])⟩))
+        (.innerDone h) []
+        (a.receipt.budget+1+PublicEuclidMonic.unitCost p+1+1+(writeCost 3+1)+
+          writeBudget m.pad 3 true before (a.ws++[1])) := by
+  obtain ⟨l,j,g,b,u,H,N,O⟩ := unit_ready_receipt before a unit
+  let v := unitValue a l j g b u
+  let h := unitCarry m ⟨[],before⟩ v
+  have V₀ := firstTag_blank m input
+  have cold : (pair m false).current=false := by
+    rw [V₀.current false]
+    rfl
+  have ready := third_unit_switch (C := C) live m ⟨[],before⟩ _ v _ H cold N O
+  obtain ⟨q,hq,R⟩ := tag_entry (C := C) live h 3 (writeCost 3+1) (by decide) input
+  have can := PublicHigherDerivativeTrim.canonical_kept a.ws (1 : ZMod p) one_ne_zero
+  obtain ⟨q',hq',B⟩ := append_paid (C := C) live (atPair h q) 3 (by decide) hw before (a.ws++[1]) can
+    rfl rfl rfl rfl (by simpa only [atPair_pair] using hq)
+  let r : F := ⟨h.v.keep,bank (a.ws++[1]),⟨(natFrame 3).reverse,[]⟩,
+    ⟨[],before++factorFrame (ofDense (a.ws++[1]),3)⟩,⟨[],[]⟩⟩
+  have D : 0<W.natDegree := by
+    rw [← a.w_eq,ofDense_degree _ can]
+    simpa [List.length_pos_iff] using wp
+  refine ⟨q',u,⟨install m q',h.extra,r,.done⟩,hq',rfl,rfl,D,rfl,rfl,rfl,⟨l,j,rfl⟩,rfl,rfl,?_,rfl,?_⟩
+  · rw [← a.w_eq]
+  · simpa only [finishWrite,wireAfter,Bool.true_eq,ite_true,List.nil_append,atPair,h,unitCarry,r,v,unitValue,install_install,install_pad]
+      using (ready.join R).join B
 
 /-- Finish the actual already mounted ordinary admission. Induction uses
 only the received next admission; the old semantic loop is a specification. -/
