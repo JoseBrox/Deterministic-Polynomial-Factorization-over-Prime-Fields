@@ -1011,6 +1011,296 @@ theorem serial_pure_root_recycle (live : Lanes) (s : PureRootRowsState C k)
     simpa only [nextState,done,pureRootAfterWipe,g,PublicRemainderSettle.wipeCost,
       Nat.add_assoc,Nat.add_zero,List.append_nil] using (P.join S).join W⟩
 
+/-- Close the existing recycle port by returning to the same Rows inlet.
+The reissue row is the first Rows tick, not an extra selector. -/
+def serialPureRootLoopTick (live : Lanes) : PureRootRecycleState C k →
+    PureRootRecycleState C k × List Bool
+  | q@(.restart s) =>
+    match pureRootRowsInlet s with
+    | some a => (.prior a.1,a.2)
+    | none => serialPureRootRecycleTick live q
+  | q => serialPureRootRecycleTick live q
+
+private def pureLoopResume : PureRootRecycleState C k → Bool
+  | .restart s => (pureRootRowsInlet s).isSome
+  | _ => false
+
+private theorem pure_root_loop_prefix (live : Lanes) {s q : PureRootRecycleState C k}
+    {ev : List Bool} {t : ℕ} (H : ChargedSegment (serialPureRootRecycleTick live) s q ev t) :
+    ChargedSegment (serialPureRootLoopTick live) s q ev t := by
+  obtain ⟨i,hi,E⟩ := H
+  obtain ⟨j,hj,J⟩ := PublicHigherCutoffFourth.before_switch pureLoopResume
+    (serialPureRootRecycleTick live) (serialPureRootLoopTick live) id
+    (fun s h => by
+      cases s with
+      | prior _ => simp [pureLoopResume] at h
+      | wipe _ _ _ _ _ _ _ _ _ => simp [pureLoopResume] at h
+      | restart s =>
+        cases s with
+        | prior _ => simp [pureLoopResume,pureRootRowsInlet] at h
+        | guard _ _ _ _ _ _ q => cases q <;> first | rfl | simp [pureLoopResume,pureRootRowsInlet] at h)
+    (fun s h => by
+      cases s with
+      | prior _ | wipe _ _ _ _ _ _ _ _ _ => rfl
+      | restart s =>
+        cases D : pureRootRowsInlet s with
+        | none => simp [serialPureRootLoopTick,D]
+        | some a => simp [pureLoopResume,D] at h) i s q ev E
+  exact ⟨j,hj.trans hi,J⟩
+
+private def pureLoopGuardReady : PublicHigherDerivativeGuard.State → Bool
+  | .ready _ _ => true
+  | _ => false
+
+private theorem pure_root_loop_scan (live held : Lanes) (wire : WordHead) (old : PackedHead)
+    (d w : UnaryIndexTape.State) (z : WiredSchoolbookState k (Fin 6))
+    {s : PublicHigherDerivativeGuard.State} {b : Bool} {r : Row} {t : ℕ}
+    (H : ChargedSegment PublicHigherDerivativeGuard.tick s (.ready b r) [] t) :
+    ChargedSegment (serialPureRootLoopTick (C := C) live)
+      (.restart (.guard wire held old d w z s))
+      (.restart (.guard wire held old d w z (.ready b r))) [] t := by
+  obtain ⟨i,hi,E⟩ := H
+  obtain ⟨j,hj,J⟩ := PublicHigherCutoffFourth.before_switch pureLoopGuardReady
+    PublicHigherDerivativeGuard.tick (serialPureRootLoopTick (C := C) live)
+    (fun s => .restart (.guard wire held old d w z s))
+    (fun s h => by cases s <;> first | rfl | simp [pureLoopGuardReady] at h)
+    (fun s h => by cases s <;> first | rfl | simp [pureLoopGuardReady] at h)
+    i s (.ready b r) [] E
+  exact ⟨j,hj.trans hi,J⟩
+
+private def pureLoopRowsDone : PublicHigherDerivativeRows.State → Bool
+  | .pure _ _ => true
+  | _ => false
+
+private theorem pure_root_loop_rows (live held : Lanes) (wire : WordHead) (old : PackedHead)
+    (d w : UnaryIndexTape.State) (z : WiredSchoolbookState k (Fin 6))
+    (b : Bool) (r : Row) {out : PublicHigherDerivativeRows.State} {t : ℕ}
+    (H : ChargedSegment PublicHigherDerivativeRows.tick (.prior (.prior (.ready b r) held.work)) out [] t)
+    (moved : out ≠ .prior (.prior (.ready b r) held.work)) :
+    ChargedSegment (serialPureRootLoopTick (C := C) live)
+      (.restart (.guard wire held old d w z (.ready b r)))
+      (.prior (.rows wire old held.cap held.bank d w z out)) [] t := by
+  let src : PublicHigherDerivativeRows.State := .prior (.prior (.ready b r) held.work)
+  let wrap (q : PublicHigherDerivativeRows.State) : PureRootRecycleState C k :=
+    .prior (.rows wire old held.cap held.bank d w z q)
+  obtain ⟨i,hi,E⟩ := H
+  obtain ⟨j,hj,J⟩ := PublicHigherCutoffFourth.before_switch pureLoopRowsDone
+    PublicHigherDerivativeRows.tick (serialPureRootLoopTick (C := C) live) wrap
+    (fun s h => by cases s <;> first | rfl | simp [pureLoopRowsDone] at h)
+    (fun s h => by cases s <;> first | rfl | simp [pureLoopRowsDone] at h) i src out [] E
+  cases j with
+  | zero =>
+    have A : src=out := by
+      simpa [wrap,execute] using congrArg Prod.fst J
+    exact (moved A.symm).elim
+  | succ j =>
+    have eq : serialPureRootLoopTick (C := C) live (.restart (.guard wire held old d w z (.ready b r))) =
+        serialPureRootLoopTick live (wrap src) := rfl
+    exact ⟨j+1,hj.trans hi,by simpa only [execute.eq_2,eq] using J⟩
+
+section PureRootLoop
+
+open PrimeFieldFactorization.PublicFactorOutputCodec (ofDense)
+open ConductorLiveAccumulation (Layout)
+open PublicQuotientComplete (bank)
+
+/-- The trace is proof data. Its empty case pays the final regular
+Rows pass; each cons pays one guard, stride and retired-packet wipe. -/
+def pureRootLoopCost (p : ℕ) [Fact p.Prime] : List (ZMod p) → List (List (ZMod p)) → ℕ
+  | xs,[] =>
+    let n := PublicNonmonicPowerIngress.mountedWidth p
+    let L := (paddedCoefficients xs).length
+    (PublicHigherDerivativeGuard.guardCost n L xs.length+1)+
+      (1+PublicHigherDerivativeRows.stageBudget n L xs.tail.length
+        (paddedCoefficients (PublicHigherDerivativeRows.coefficients 1 xs.tail)).length)
+  | xs,ys::trace =>
+    let n := PublicNonmonicPowerIngress.mountedWidth p
+    let L := (paddedCoefficients xs).length
+    (PublicHigherDerivativeGuard.guardCost n L xs.length+1)+
+      (PublicHigherStride.extraBudget n L xs.length (paddedCoefficients ys).length+1)+
+      (PublicRemainderSettle.wipeCost L+1)+pureRootLoopCost p ys trace
+
+private def pureLoopRow (p : ℕ) [Fact p.Prime] (l : Layout) (i : ℕ)
+    (master : WordHead) (raw : PackedHead) (f : PublicHigherNormalizeRows.Fixed)
+    (cs : List (ZMod p)) : Row :=
+  ⟨l.frame (PublicNonmonicPowerIngress.mountedWidth p) p i [],master,raw,bank cs,f⟩
+
+private def pureLoopStart (wire : WordHead) (old : PackedHead) (cap : WordHead)
+    (bank : PublicRemainderSecond.Workspace) (d w : UnaryIndexTape.State)
+    (z : WiredSchoolbookState k (Fin 6)) (row : Row) : PureRootRecycleState C k :=
+  let g := PublicHigherDerivativeGuard.loan row
+  .restart (.guard wire ⟨⟨[],[]⟩,cap,bank⟩ old d w z (.scanning g.1 g.2))
+
+private theorem pure_root_loop_mounted {p : ℕ} [Fact p.Prime] (live : Lanes)
+    (wire : WordHead) (old : PackedHead) (cap : WordHead) (work : PublicRemainderSecond.Workspace)
+    (d w : UnaryIndexTape.State) (z : WiredSchoolbookState k (Fin 6))
+    (l : Layout) (i : ℕ) (master : WordHead) (raw : PackedHead)
+    (f : PublicHigherNormalizeRows.Fixed) (hist : List Bool) (spent : f.spentExponent=⟨hist,[]⟩)
+    (tag : PublicHigherCutoffScale.TagPairBlank z) (fs : List (ZMod p)) (positive : fs≠[]) :
+    ∃ (gs : List (ZMod p)) (trace : List (List (ZMod p))) (l' : Layout) (j : ℕ),
+      gs≠[] ∧ (ofDense (gs++[1])).derivative≠0 ∧
+      ofDense (fs++[1])=ofDense (gs++[1]) ^ (p^trace.length) ∧
+      ChargedSegment (serialPureRootLoopTick (C := C) live)
+        (pureLoopStart wire old cap work d w z (pureLoopRow p l i master raw f (fs++[1])))
+        (.prior (.rows wire old cap work d w z
+          (.regular (pureLoopRow p l' j master raw f (gs++[1]))
+            (bank (PublicHigherDerivativeRows.coefficients 1 (gs++[1]).tail))))) []
+        (pureRootLoopCost p (fs++[1]) trace) := by
+  let n := PublicNonmonicPowerIngress.mountedWidth p
+  let cs := fs++[1]
+  let r := pureLoopRow p l i master raw f cs
+  let held : Lanes := ⟨⟨[],[]⟩,cap,work⟩
+  let vals := cs.map ZMod.val
+  let b := !derivativeSeen p 0 vals
+  have fit (xs : List (ZMod p)) : ∀ a ∈ xs.map ZMod.val, a<p := by
+    intro a ha
+    obtain ⟨c,_,rfl⟩ := List.mem_map.mp ha
+    exact ZMod.val_lt c
+  have pk : r.output=⟨[],PublicHigherNormalizeRows.packets n vals⟩ := by
+    rw [PublicHigherStride.mountedPackets]
+    rfl
+  have M : r.frame.modulus=⟨[],canonicalBits n p⟩ :=
+    PublicNonmonicNormalizedLower.liveModulus l n p i []
+  have B : (selectRoles r.frame.roles r.frame.tapes).t2.rest=[] := by
+    simp [r,pureLoopRow,Layout.frame,cycleFrameAt,select_issue]
+  have scan := PublicHigherDerivativeGuard.scanning_exact r n p vals (Fact.out : p.Prime).pos
+    (PublicNonmonicPowerIngress.mountedWidth_fits p) (fit cs) pk M B
+  have A : ChargedSegment (serialPureRootLoopTick (C := C) live)
+      (pureLoopStart wire old cap work d w z r)
+      (.restart (.guard wire held old d w z (.ready b r))) []
+      (PublicHigherDerivativeGuard.guardCost n r.output.rest.length cs.length+1) := by
+    simpa only [vals,List.length_map,pureLoopStart,held,b] using
+      pure_root_loop_scan (C := C) live held wire old d w z scan
+  have flag : b=true ↔ (ofDense cs).derivative=0 := by
+    change (!derivativeSeen p 0 vals)=true ↔ _
+    rw [Bool.not_eq_true']
+    exact PublicHigherDerivativeGuard.derivative_zero cs
+  cases E : b with
+  | false =>
+    have NZ : (ofDense cs).derivative≠0 := by
+      intro G
+      have F := flag.mpr G
+      rw [E] at F
+      cases F
+    obtain ⟨a,rest,split⟩ := List.exists_cons_of_ne_nil (show cs≠[] by simp [cs])
+    let cur : PublicHigherDerivativeGuard.State := .ready false r
+    have I : ChargedSegment PublicHigherDerivativeGuard.tick cur cur [] 0 := ⟨0,by decide,rfl⟩
+    have srcEq : (⟨[],PublicHigherNormalizeRows.packets n (a.val::rest.map ZMod.val)⟩ : PackedHead)=r.output := by
+      rw [pk,show vals=a.val::rest.map ZMod.val by simp only [vals,split,List.map_cons]]
+    have P : ChargedSegment PublicHigherStride.tick (.prior cur ⟨[],[]⟩)
+        (.regular ⟨l.frame n p i [],master,raw,
+          ⟨[],PublicHigherNormalizeRows.packets n (a.val::rest.map ZMod.val)⟩,f⟩ ⟨[],[]⟩) [] 1 := by
+      rw [srcEq]
+      exact PublicHigherStride.ready_false cur r [] 0 ⟨[],[]⟩ I
+    obtain ⟨l',j,J⟩ := PublicHigherDerivativeRows.mounted_regular (.prior cur ⟨[],[]⟩)
+      l n p i a.val master f raw hist (rest.map ZMod.val) [] 1 (Fact.out : p.Prime).one_lt
+      (PublicNonmonicPowerIngress.mountedWidth_fits p) (fit rest) spent P
+    have outEq : PublicHigherNormalizeRows.packets n (PublicHigherDerivativeRows.products p 1 (rest.map ZMod.val))=
+        paddedCoefficients (PublicHigherDerivativeRows.coefficients 1 cs.tail) := by
+      rw [PublicHigherDerivativeRows.products_coefficients_packet]
+      simp only [split,List.tail_cons]
+    have lenEq := congrArg (fun q : PackedHead => q.rest.length) srcEq
+    rw [outEq,srcEq,lenEq] at J
+    have W := pure_root_loop_rows (C := C) live held wire old d w z false r J (by intro X; cases X)
+    rw [E] at A
+    refine ⟨fs,[],l',j,positive,NZ,by simp,?_⟩
+    simpa only [held,r,pureLoopRow,cs,cur,bank,n,pureRootLoopCost,split,List.tail_cons,
+      List.length_map,List.append_nil] using A.join W
+  | true =>
+    have HZ := flag.mp E
+    have len : 1<cs.length := by simpa [cs] using List.length_pos_iff.mpr positive
+    have last : cs[cs.length-1]?.getD 0=1 := by
+      simp only [cs,List.length_append,List.length_cons,List.length_nil,Nat.add_sub_cancel]
+      rw [List.getElem?_append_right (Nat.le_refl _),Nat.sub_self]
+      rfl
+    let next := PrimeFieldFactorization.denseCoefficientStride p cs
+    obtain ⟨op,read,pow,smaller⟩ := PublicHigherStride.selected_packet_semantics cs len last HZ
+    have deg : (ofDense cs).natDegree=fs.length := by
+      change (ofDense (fs++[1])).natDegree=fs.length
+      rw [ofDense_degree _ (PublicHigherDerivativeTrim.canonical_kept _ _ one_ne_zero)]
+      simp
+    have nextDeg : (ofDense next).natDegree=next.length-1 := readPadded_degree read
+    have power : ofDense cs=ofDense next ^ p := pow
+    have D := congrArg Polynomial.natDegree power
+    rw [deg,Polynomial.natDegree_pow,nextDeg] at D
+    have top : next[next.length-1]?.getD 0=1 := by
+      rw [show next[next.length-1]?.getD 0=cs[(next.length-1)*p]?.getD 0 from
+          PrimeFieldFactorization.denseCoefficientStride_getD p (Fact.out : p.Prime).pos cs _,
+        Nat.mul_comm (next.length-1) p,← D,show fs.length=cs.length-1 by simp [cs]]
+      exact last
+    have monic : (ofDense next).Monic := by
+      change (ofDense next).coeff (ofDense next).natDegree = 1
+      rw [nextDeg]
+      exact top
+    obtain ⟨ys,forms⟩ := PublicSquarefreeGcd.leading_one_words next monic nextDeg
+    have dec : ys.length<fs.length := by
+      have L : (ofDense next).natDegree<(ofDense cs).natDegree := smaller
+      rw [nextDeg,forms,deg,List.length_append,List.length_cons,List.length_nil,Nat.add_sub_cancel] at L
+      exact L
+    have ysPos : ys≠[] := by
+      intro Y
+      rw [forms,Y,List.nil_append,List.length_cons,List.length_nil,Nat.sub_self,Nat.mul_zero] at D
+      exact positive (List.length_eq_zero_iff.mp D)
+    let cur : PublicHigherDerivativeGuard.State := .ready true r
+    have I : ChargedSegment PublicHigherDerivativeGuard.tick cur cur [] 0 := ⟨0,by decide,rfl⟩
+    have S := PublicHigherStride.ready_true cur r [] 0 n p vals (Fact.out : p.Prime).pos
+      (PublicNonmonicPowerIngress.mountedWidth_fits p) (fit cs) I pk M B
+    change PublicHigherNormalizeRows.packets n (PublicHigherStride.chosen p 0 vals)=paddedCoefficients next at op
+    rw [op] at S
+    have J := PublicHigherDerivativeRows.preserve_pure (.prior cur ⟨[],[]⟩) r _ [] _ S
+    have J₀ : ChargedSegment PublicHigherDerivativeRows.tick (.prior (.prior (.ready true r) held.work))
+        (.pure r (bank next)) []
+        (PublicHigherStride.extraBudget n r.output.rest.length cs.length (paddedCoefficients next).length+1) := by
+      simpa only [held,cur,bank,vals,List.length_map,Nat.zero_add] using J
+    have W := pure_root_loop_rows (C := C) live held wire old d w z true r J₀ (by intro X; cases X)
+    rw [E] at A
+    let fence : PureRootRowsState C k := .rows wire old cap work d w z (.pure r (bank next))
+    have Z : ChargedSegment (serialPureRootRowsTick live) fence fence [] 0 := ⟨0,by decide,rfl⟩
+    obtain ⟨_,R⟩ := serial_pure_root_recycle live fence wire old cap work d w z r (bank next) rfl tag [] 0 Z
+    have R₀ : ChargedSegment (serialPureRootLoopTick live) (.prior fence)
+        (pureLoopStart wire old cap work d w z (pureLoopRow p l i master raw f (ys++[1]))) []
+        (PublicRemainderSettle.wipeCost r.output.rest.length+1) := by
+      simpa only [forms,n,r,pureLoopRow,pureLoopStart,Nat.zero_add] using pure_root_loop_prefix live R
+    obtain ⟨gs,trace,l',j,gsPos,NZ,P,T⟩ :=
+      pure_root_loop_mounted live wire old cap work d w z l i master raw f hist spent tag ys ysPos
+    refine ⟨gs,next::trace,l',j,gsPos,NZ,?_,?_⟩
+    · calc
+        ofDense cs = ofDense next ^ p := power
+        _ = (ofDense (gs++[1]) ^ (p^trace.length)) ^ p := by rw [forms,P]
+        _ = _ := by rw [← pow_mul,List.length_cons,pow_succ]
+    · have R₁ := ((A.join W).join R₀).join T
+      simpa only [← forms,r,pureLoopRow,cs,held,fence,bank,n,pureRootLoopCost,
+        List.append_nil] using R₁
+termination_by fs.length
+
+/-- On one already mounted positive monic root, the alternating work
+and root packets suffice until an actual regular derivative is written.
+The number of pure steps is a proof witness, not a physical tag. -/
+theorem serial_pure_root_loop {p : ℕ} [Fact p.Prime] (live : Lanes) (s : PureRootRecycleState C k)
+    (wire : WordHead) (old : PackedHead) (cap : WordHead) (work : PublicRemainderSecond.Workspace)
+    (d w : UnaryIndexTape.State) (z : WiredSchoolbookState k (Fin 6))
+    (l : Layout) (i : ℕ) (master : WordHead) (raw : PackedHead)
+    (f : PublicHigherNormalizeRows.Fixed) (hist : List Bool) (spent : f.spentExponent=⟨hist,[]⟩)
+    (tag : PublicHigherCutoffScale.TagPairBlank z) (fs : List (ZMod p)) (positive : fs≠[])
+    (ev : List Bool) (t : ℕ)
+    (H : ChargedSegment (serialPureRootRecycleTick live) s
+      (pureLoopStart wire old cap work d w z (pureLoopRow p l i master raw f (fs++[1]))) ev t) :
+    PublicHigherCutoffScale.TagPairBlank z ∧
+    ∃ (gs : List (ZMod p)) (trace : List (List (ZMod p))) (l' : Layout) (j : ℕ),
+      gs≠[] ∧ (ofDense (gs++[1])).derivative≠0 ∧
+      ofDense (fs++[1])=ofDense (gs++[1]) ^ (p^trace.length) ∧
+      ChargedSegment (serialPureRootLoopTick live) s
+        (.prior (.rows wire old cap work d w z
+          (.regular (pureLoopRow p l' j master raw f (gs++[1]))
+            (bank (PublicHigherDerivativeRows.coefficients 1 (gs++[1]).tail))))) ev
+        (t+pureRootLoopCost p (fs++[1]) trace) := by
+  obtain ⟨gs,trace,l',j,NZ,G,P,J⟩ :=
+    pure_root_loop_mounted live wire old cap work d w z l i master raw f hist spent tag fs positive
+  exact ⟨tag,gs,trace,l',j,NZ,G,P,by
+    simpa only [List.append_nil] using (pure_root_loop_prefix live H).join J⟩
+
+end PureRootLoop
+
 /-- Finish the first fraction-free cancellation on the live serial
 driver. Use the already paid shape decision and the same original row,
 not a new trim/capture run. The cutoff tapes and the original wire stay
