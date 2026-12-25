@@ -905,29 +905,40 @@ inductive FirstBlockState (C k : ℕ) where
   | unitBlock (wire : WordHead) (flag : Bool) (d w : UnaryIndexTape.State)
       (z : WiredSchoolbookState k (Fin 6)) (s : PublicSquarefreeLayerFrame.State)
 
-private def unitBlockInlet (added : PackedHead) : SquarefreeState C k → Option (FirstBlockState C k)
+  | inner (wire : WordHead) (flag : Bool) (d w : UnaryIndexTape.State)
+      (z : WiredSchoolbookState k (Fin 6)) (s : PublicSquarefreeGcd.State)
+
+private def firstBlockInlet (added : PackedHead) : SquarefreeState C k → Option (FirstBlockState C k)
   | .quotient wire flag d w z (.emit (.unit out q)) =>
     some (.unitBlock wire flag d w z
       (tagLaunch true (unitKeep out added) out.x q out.work.target out.work.coefficient))
+  | .quotient wire flag d w z (.emit (.ready out q)) =>
+    if PublicSquarefreeGcd.preflight out q added then
+      some (.inner wire flag d w z (PublicSquarefreeGcd.start out q added))
+    else none
   | _ => none
 
 def serialFirstBlockTick (live : Lanes) : FirstBlockState C k → FirstBlockState C k × List Bool
   | .prior s added =>
-    match unitBlockInlet added s with
+    match firstBlockInlet added s with
     | some v => (v,[])
     | none => let v := serialSquarefreeTick live s; (.prior v.1 added,v.2)
   | .unitBlock wire flag d w z s =>
     let v := PublicSquarefreeLayerFrame.tick s
     (.unitBlock wire flag d w z v.1,v.2)
 
-private theorem ready_unit_block (live : Lanes) (added : PackedHead) (s : SquarefreeState C k)
-    (H : (unitBlockInlet added s).isSome = true) : serialSquarefreeTick live s = (s,[]) := by
+  | .inner wire flag d w z s =>
+    let v := PublicSquarefreeGcd.tick s
+    (.inner wire flag d w z v.1,v.2)
+
+private theorem ready_first_block (live : Lanes) (added : PackedHead) (s : SquarefreeState C k)
+    (H : (firstBlockInlet added s).isSome = true) : serialSquarefreeTick live s = (s,[]) := by
   cases s with
-  | prior _ _ => simp [unitBlockInlet] at H
+  | prior _ _ => simp [firstBlockInlet] at H
   | quotient wire flag d w z state =>
     cases state with
-    | run _ => simp [unitBlockInlet] at H
-    | emit q => cases q <;> first | rfl | simp [unitBlockInlet] at H
+    | run _ => simp [firstBlockInlet] at H
+    | emit q => cases q <;> first | rfl | simp [firstBlockInlet] at H
 
 private theorem on_unit_block (live : Lanes) (wire : WordHead) (flag : Bool)
     (d w : UnaryIndexTape.State) (z : WiredSchoolbookState k (Fin 6))
@@ -965,9 +976,9 @@ theorem serial_unit_first_block {p : ℕ} [Fact p.Prime] (pOdd : 2<p) (live : La
   let h := unitKeep (PublicQuotientUnit.unitSaved O l i fs b) added
   obtain ⟨i₀,hi,E⟩ := H
   obtain ⟨j,hj,J⟩ := PublicHigherCutoffFourth.before_switch
-    (fun s => (unitBlockInlet added s).isSome) (serialSquarefreeTick live) (serialFirstBlockTick live)
-    (fun s => FirstBlockState.prior s added) (ready_unit_block live added)
-    (fun s hs => by cases D : unitBlockInlet added s with
+    (fun s => (firstBlockInlet added s).isSome) (serialSquarefreeTick live) (serialFirstBlockTick live)
+    (fun s => FirstBlockState.prior s added) (ready_first_block live added)
+    (fun s hs => by cases D : firstBlockInlet added s with
       | none => simp [serialFirstBlockTick,D]
       | some v => simp [D] at hs) i₀ s v out E
   have P : ChargedSegment (serialFirstBlockTick live) (.prior s added) (.prior v added) out t :=
@@ -989,6 +1000,59 @@ theorem serial_unit_first_block {p : ℕ} [Fact p.Prime] (pOdd : 2<p) (live : La
     simpa using List.length_pos_iff.mpr positive
   · simpa only [List.length_cons,List.length_nil,List.flatMap_cons,List.flatMap_nil,List.append_nil]
       using readFactors_frames [(ofDense (fs++[1]),1)] (by simp) []
+
+private theorem on_inner (live : Lanes) (wire : WordHead) (flag : Bool)
+    (d w : UnaryIndexTape.State) (z : WiredSchoolbookState k (Fin 6))
+    (s : PublicSquarefreeGcd.State) (t : ℕ) :
+    execute (serialFirstBlockTick (C := C) live) t (.inner wire flag d w z s) =
+      let q := execute PublicSquarefreeGcd.tick t s
+      (.inner wire flag d w z q.1,q.2) := by
+  induction t generalizing s with
+  | zero => rfl
+  | succ t ih => simp only [execute.eq_2,serialFirstBlockTick,ih]
+
+/-- Route the live nonunit initializer into its existing inner Euclid
+launch. The authenticated pair is copied once by the original paid
+controller; no input is remounted. Keep the actual ordered chain
+receipt, before a polynomial-only result would hide it. -/
+theorem serial_nonunit_inner_admit {p : ℕ} [Fact p.Prime] (live : Lanes)
+    (s : SquarefreeState C k) (wire : WordHead) (flag : Bool) (d w : UnaryIndexTape.State)
+    (z : WiredSchoolbookState k (Fin 6)) (O : Ports) (term : Terminal p)
+    (ws gs : List (ZMod p)) (wpos : ws ≠ []) (gpos : gs ≠ [])
+    (auth : PublicEuclidMonic.Spent p O.fixed) (out : List Bool) (t : ℕ)
+    (H : ChargedSegment (serialSquarefreeTick live) s
+      (.quotient wire flag d w z (.emit (.ready (saved O gs term) (bank (ws++[1]))))) out t) :
+    let start := PublicSquarefreeGcd.start (saved O gs term) (bank (ws++[1])) ⟨[],[]⟩
+    ∃ a : PublicSquarefreeGcd.InnerAdmission p start (ofDense (ws++[1])) (ofDense (gs++[1])),
+      a.ports=O ∧ a.ws=ws ∧ a.cs=gs ∧
+      a.cost=PublicSquarefreeGcd.mountedAdmissionCost p (paddedCoefficients (ws++[1])).length
+        (paddedCoefficients (gs++[1])).length ∧
+      ChargedSegment (serialFirstBlockTick live) (.prior s ⟨[],[]⟩)
+        (.inner wire flag d w z (.run (.prior a.chain) ⟨bank (ws++[1]),bank (gs++[1])⟩))
+        (out++a.events) (t+1+a.cost) := by
+  let added : PackedHead := ⟨[],[]⟩
+  let v : SquarefreeState C k := .quotient wire flag d w z
+    (.emit (.ready (saved O gs term) (bank (ws++[1]))))
+  let start := PublicSquarefreeGcd.start (saved O gs term) (bank (ws++[1])) added
+  obtain ⟨i,hi,E⟩ := H
+  obtain ⟨j,hj,J⟩ := PublicHigherCutoffFourth.before_switch
+    (fun s => (firstBlockInlet added s).isSome) (serialSquarefreeTick live) (serialFirstBlockTick live)
+    (fun s => FirstBlockState.prior s added) (ready_first_block live added)
+    (fun s hs => by cases D : firstBlockInlet added s with
+      | none => simp [serialFirstBlockTick,D]
+      | some v => simp [D] at hs) i s v out E
+  have P : ChargedSegment (serialFirstBlockTick live) (.prior s added) (.prior v added) out t :=
+    ⟨j,hj.trans hi,J⟩
+  have I : ChargedSegment (serialFirstBlockTick live) (.prior v added)
+      (.inner wire flag d w z start) [] 1 := ⟨1,by decide,rfl⟩
+  obtain ⟨a,hO,hws,hgs,ha⟩ := PublicSquarefreeGcd.mounted_admission_exact O ws gs term wpos gpos auth
+  have S := a.launch
+  rw [hws,hgs] at S
+  obtain ⟨m,hm,M⟩ := S
+  have Q : ChargedSegment (serialFirstBlockTick (C := C) live) (.inner wire flag d w z start)
+      (.inner wire flag d w z (.run (.prior a.chain) ⟨bank (ws++[1]),bank (gs++[1])⟩))
+      a.events a.cost := ⟨m,hm,by rw [on_inner,M]⟩
+  exact ⟨a,hO,hws,hgs,ha,by simpa only [List.append_nil] using (P.join I).join Q⟩
 
 end Higher
 

@@ -10695,3 +10695,6 @@ end
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicQuotientComplete.complete_and_emit_parked_bounded
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicQuotientFresh.emit_from_inlet_parked_bounded
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSquarefreeFirstQuotients.both_from_owned_bounded
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSquarefreeGcd.mounted_admission_exact
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress.serial_nonunit_inner_admit

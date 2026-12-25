@@ -621,10 +621,16 @@ private theorem typed_chain (C : Ports) (l : Layout) (i : Nat)
       (bank (small++[1])) (bank f.rows) (oneWord p) blank)))
   rw [rows]
 
-private theorem from_mounted_admission (C : Ports) (w c : List (ZMod p)) (z : Terminal p)
+def mountedAdmissionCost (p x y : ℕ) : ℕ :=
+  copiedBudget x y+((PublicRemainderDecision.compareCost x y+1)+(PublicEuclidRotation.shapeCost (width' p)+1))
+
+theorem mounted_admission_exact (C : Ports) (w c : List (ZMod p)) (z : Terminal p)
     (wp : w≠[]) (cp : c≠[]) (auth : PublicEuclidMonic.Spent p C.fixed) :
-    Nonempty (InnerAdmission p (start (saved C c z) (bank (w++[1])) ⟨[],[]⟩)
-      (ofDense (w++[1])) (ofDense (c++[1]))) := by
+    ∃ a : InnerAdmission p (start (saved C c z) (bank (w++[1])) ⟨[],[]⟩)
+        (ofDense (w++[1])) (ofDense (c++[1])),
+      a.ports=C ∧ a.ws=w ∧ a.cs=c ∧
+      a.cost=mountedAdmissionCost p (paddedCoefficients (w++[1])).length
+        (paddedCoefficients (c++[1])).length := by
   let cfg : Context := ⟨bankRow (p := p) C z.layout z.pos,oneWord p,blank⟩
   let x := paddedCoefficients (w++[1])
   let y := paddedCoefficients (c++[1])
@@ -641,7 +647,7 @@ private theorem from_mounted_admission (C : Ports) (w c : List (ZMod p)) (z : Te
     dsimp only at B
     rw [entry] at B
     refine ⟨⟨C,w,c,rfl,rfl,s,_,_,d,E,normalized_gcd_comm _ _,auth,[],copiedBudget x.length y.length+
-      ((PublicRemainderDecision.compareCost x.length y.length+1)+(PublicEuclidRotation.shapeCost (width' p)+1)),?_⟩⟩
+      ((PublicRemainderDecision.compareCost x.length y.length+1)+(PublicEuclidRotation.shapeCost (width' p)+1)),?_⟩,rfl,rfl,rfl,rfl⟩
     simpa only [start,saved,cfg,bank,x,y,List.nil_append] using P.join (O.join B)
   · have L : ¬ x.length<y.length := by
       intro L
@@ -654,8 +660,15 @@ private theorem from_mounted_admission (C : Ports) (w c : List (ZMod p)) (z : Te
     dsimp only at B
     rw [entry] at B
     refine ⟨⟨C,w,c,rfl,rfl,s,_,_,d,E,rfl,auth,[],copiedBudget x.length y.length+
-      ((PublicRemainderDecision.compareCost x.length y.length+1)+(PublicEuclidRotation.shapeCost (width' p)+1)),?_⟩⟩
+      ((PublicRemainderDecision.compareCost x.length y.length+1)+(PublicEuclidRotation.shapeCost (width' p)+1)),?_⟩,rfl,rfl,rfl,rfl⟩
     simpa only [start,saved,cfg,bank,x,y,List.nil_append] using P.join (O.join B)
+
+private theorem from_mounted_admission (C : Ports) (w c : List (ZMod p)) (z : Terminal p)
+    (wp : w≠[]) (cp : c≠[]) (auth : PublicEuclidMonic.Spent p C.fixed) :
+    Nonempty (InnerAdmission p (start (saved C c z) (bank (w++[1])) ⟨[],[]⟩)
+      (ofDense (w++[1])) (ofDense (c++[1]))) := by
+  obtain ⟨a,_,_,_,_⟩ := mounted_admission_exact C w c z wp cp auth
+  exact ⟨a⟩
 
 /-- Same raw computation and same first launch as from_raw, with the
 original typed arithmetic receipt still available to the following
