@@ -45,6 +45,7 @@ lake build +FactorizationAlgebra.PublicNonmonicPowerIngress
 lake build +FactorizationAlgebra.PublicHigherNormalizeRows
 lake build +FactorizationAlgebra.PublicHigherCutoffDegree
 lake build +FactorizationAlgebra.PublicHigherCutoffWidth
+lake build +FactorizationAlgebra.PublicHigherCutoffOperands
 lake build +FactorizationAlgebra.PublicPowerRawReturn
 lake build +FactorizationAlgebra.NumberedOccupiedOverwrite
 lake build +FactorizationAlgebra.NumberedPowerReturn
