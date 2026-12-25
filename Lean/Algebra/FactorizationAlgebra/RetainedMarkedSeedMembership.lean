@@ -1,4 +1,5 @@
 import FactorizationAlgebra.RetainedMountedOwnerSeal
+import FactorizationAlgebra.RetainedAffineFieldExtension
 
 open scoped Polynomial
 open Polynomial IsDedekindDomain FactorizationAlgebra.CyclicCoverMarks
@@ -94,4 +95,157 @@ theorem sealOwner_marked_mem {l : ℕ} (hn : 1 < Q) (f : DenseMaskRow K s)
 
 end
 end DenseRefreshFinal
+end PrimeFieldFactorization.RiemannRoch
+
+namespace PrimeFieldFactorization.RiemannRoch
+namespace AffineFieldExtension
+
+noncomputable section
+
+variable {K K' : Type} [Field K] [Field K'] {n u d : ℕ}
+variable (e : K →+* K') {F : K[X]}
+variable [Fact (Irreducible (coverKummerPolynomial F (n+1)))]
+variable [Fact (Irreducible (coverKummerPolynomial (F.map e) (n+1)))]
+variable (D : SplitKummerInfinityData F (n+1) d)
+variable (hs : F.Separable) (hq : ((n+1 : ℕ) : K) ≠ 0)
+variable (D' : SplitKummerInfinityData (F.map e) (n+1) d)
+variable (hs' : (F.map e).Separable) (hq' : ((n+1 : ℕ) : K') ≠ 0)
+
+/-- Extend the local containment of the same physical column, without
+a separate finite-span certificate or equality of tower depths. -/
+theorem mapped_marked_mem (seed : DensePivotRun.State K (n+1) u)
+    (t : K) (ht : F.IsRoot t) (r : ℕ) (i : Fin (n+1))
+    (hi : DenseRefreshMod.read D hs hq (DenseRefreshPivot.rows seed i) ∈
+      (markedAffineCenter (q := n+1) hs t ht).asIdeal ^ r) :
+    DenseRefreshMod.read D' hs' hq' (DenseRefreshPivot.rows (FinishedFieldHandoff.mapState e seed) i) ∈
+      (markedAffineCenter (q := n+1) hs' (e t) (ht.map e)).asIdeal ^ r := by
+  let ρ := affineMap e F (n+1) D.zeta (splitInfinity_primitive D) hq hs.squarefree
+    D'.zeta (splitInfinity_primitive D') hq' hs'.squarefree
+  rw [read_mapped_bank e D hs hq D' hs' hq']
+  have H := Ideal.mem_map_of_mem ρ hi
+  have E := marked_ideal_map e D hs hq D' hs' hq' t ht
+  change (markedAffineCenter (q := n+1) hs t ht).asIdeal.map ρ = _ at E
+  rw [Ideal.map_pow,E] at H
+  exact H
+
+end
+end AffineFieldExtension
+
+namespace DenseOrbitSlot
+
+noncomputable section
+
+variable {K : Type} [Field K] [DecidableEq K] {F : K[X]} {n d s u v : ℕ}
+local notation "Q" => (n+1)
+local notation "J" => Fin Q
+local notation "A" => K[X]
+local notation "L" => CoverFunctionField F Q
+local notation "B" => CoverAffineIntegral F Q
+variable [Fact (Irreducible (coverKummerPolynomial F (n+1)))]
+variable [FiniteDimensional (RatFunc K) (CoverFunctionField F (n+1))]
+variable [IsGalois (RatFunc K) (CoverFunctionField F (n+1))]
+variable (D : SplitKummerInfinityData F (n+1) d) (hs : F.Separable) (hq : ((n+1 : ℕ) : K) ≠ 0)
+local notation "β" => affineMonomialBasis D.zeta (splitInfinity_primitive D) hq hs.squarefree
+local instance : IsDedekindDomain B := integralClosure.isDedekindDomain A (RatFunc K) L
+
+omit [DecidableEq K] [FiniteDimensional (RatFunc K) (CoverFunctionField F (n+1))] in
+/-- The selected prime is unchanged by the deck action used by the
+literal product cells. Its powers therefore impose the same bound
+on the deck-translated bank. -/
+private theorem deck_marked_mem (t : K) (ht : F.IsRoot t) (r : ℕ) (x : B)
+    (hx : x ∈ (markedAffineCenter (q := Q) hs t ht).asIdeal ^ r) :
+    galRestrict A (RatFunc K) L B (coverKummerGenerator F Q D.zeta D.zeta_pow_eq_one) x ∈
+      (markedAffineCenter (q := Q) hs t ht).asIdeal ^ r := by
+  let τ := galRestrict A (RatFunc K) L B (coverKummerGenerator F Q D.zeta D.zeta_pow_eq_one)
+  let P := (markedAffineCenter (q := Q) hs t ht).asIdeal
+  have E := branchGlobalPlace_deck_fixed F Q t (branchRootProof F Q t ht) ht
+    (stripRootDerivative F hs t ht) D.zeta D.zeta_pow_eq_one
+  have ec : P.comap τ.toRingHom = P :=
+    congrArg (fun z : HeightOneSpectrum B => z.asIdeal) E
+  have em : P.map τ.toRingHom = P := by
+    exact (congrArg (Ideal.map τ.toRingHom) ec.symm).trans
+      (Ideal.map_comap_of_surjective _ τ.surjective _)
+  have H := Ideal.mem_map_of_mem τ.toRingHom hx
+  change τ x ∈ (P^r).map τ.toRingHom at H
+  rw [Ideal.map_pow,em] at H
+  exact H
+
+omit [FiniteDimensional (RatFunc K) (CoverFunctionField F (n+1))] in
+/-- A real successful product step adds the original seed's marked
+level to the current bank's, with no supplied span equality. -/
+theorem step_marked_mem (f : Fin s → K) (hf : denseCertificatePolynomial f = F)
+    (t : K) (ht : F.IsRoot t) (r k : ℕ)
+    (a : J → DensePivotCancel.Rows K Q u) (prev : DensePivotRun.State K Q v)
+    (next : DensePivotRun.State K Q (u+(v+s)+n*d)) (credit : ℕ)
+    (hDone : run f D.zeta a prev (fun i => i.val*d) (n*d) = .done next credit)
+    (ha : ∀ i, DenseRefreshMod.read D hs hq (a i) ∈
+      (markedAffineCenter (q := Q) hs t ht).asIdeal ^ r)
+    (hb : ∀ i, DenseRefreshMod.read D hs hq (DenseRefreshPivot.rows prev i) ∈
+      (markedAffineCenter (q := Q) hs t ht).asIdeal ^ k) (j : J) :
+    DenseRefreshMod.read D hs hq (DenseRefreshPivot.rows next j) ∈
+      (markedAffineCenter (q := Q) hs t ht).asIdeal ^ (k+r) := by
+  let ws := DenseOrbitStage.words f D.zeta a prev (n*d)
+  let shift : J → ℕ := fun i => i.val*d
+  let P := (markedAffineCenter (q := Q) hs t ht).asIdeal
+  let U : Submodule A (J → A) := ((P^(k+r)).restrictScalars A).comap (β).equivFun.symm.toLinearMap
+  have hw (g : StreamingPivotBank.Column K Q) (hg : g ∈ DensePivotIdeal.columnsProduct ws) :
+      shiftedColumnKey shift g ≤ Q*(u+(v+s)+n*d) := by
+    change g ∈ DensePivotIdeal.columnsProduct ws at hg
+    obtain ⟨i,l,rfl⟩ := (DensePivotIdeal.mem_columnsProduct ws g).mp hg
+    exact DenseOrbitStage.words_key f D.zeta a prev shift (n*d)
+      (fun i => Nat.mul_le_mul_right d (Nat.le_of_lt_succ i.isLt)) i l
+  obtain ⟨st,c,hRun,_,_,_,_,hSpan,_⟩ := DensePivotRun.run_exact shift (DensePivotIdeal.productWords ws) hw
+  rw [run_exact,DenseOrbitCursor.run_exact (Nat.succ_pos n),DenseOrbitStage.run] at hDone
+  have he : st = next := by
+    exact (DensePivotRun.Outcome.done.inj (hRun.symm.trans hDone)).1
+  subst st
+  have hContain : StreamingPivotBank.spanList (DensePivotIdeal.columnsProduct ws) ≤ U := by
+    unfold StreamingPivotBank.spanList
+    apply Submodule.span_le.mpr
+    intro g hg
+    change g ∈ DensePivotIdeal.columnsProduct ws at hg
+    obtain ⟨i,l,rfl⟩ := (DensePivotIdeal.mem_columnsProduct ws g).mp hg
+    change (β).equivFun.symm (DensePivotIdeal.packetColumn (ws i l)) ∈ P^(k+r)
+    rw [DenseOrbitStage.word_value D hs hq f hf a prev (n*d) i l,Nat.add_comm k r,pow_add]
+    apply Ideal.mul_mem_mul (ha i)
+    apply deck_marked_mem D hs t ht k
+    simpa only [DenseRefreshMod.read,DenseRefreshPivot.rows_read] using hb l
+  have hJ : DensePivotIdeal.bankColumn next j ∈ StreamingPivotBank.spanList (DensePivotIdeal.columnsProduct ws) :=
+    hSpan ▸ Submodule.subset_span (Set.mem_range_self j)
+  have H := hContain hJ
+  change (β).equivFun.symm (DensePivotIdeal.bankColumn next j) ∈ P^(k+r) at H
+  simpa only [P,DenseRefreshMod.read,DenseRefreshPivot.rows_read] using H
+
+omit [FiniteDimensional (RatFunc K) (CoverFunctionField F (n+1))] in
+/-- Containment propagates through the literal prefix. A failed
+prefix supplies no bank and is not turned into an accepted one. -/
+theorem prefix_marked_mem (f : Fin s → K) (hf : denseCertificatePolynomial f = F)
+    (t : K) (ht : F.IsRoot t) (r : ℕ) (a : J → DensePivotCancel.Rows K Q u)
+    (ha : ∀ i, DenseRefreshMod.read D hs hq (a i) ∈
+      (markedAffineCenter (q := Q) hs t ht).asIdeal ^ r) (k : ℕ) :
+    match runPrefix f D.zeta a (fun i => i.val*d) (n*d) k with
+    | .done st _ => ∀ j, DenseRefreshMod.read D hs hq (DenseRefreshPivot.rows st j) ∈
+        (markedAffineCenter (q := Q) hs t ht).asIdeal ^ ((k+1)*r)
+    | .halted _ => True := by
+  induction k with
+  | zero =>
+    simp only [runPrefix,zero_add,one_mul]
+    intro j
+    simpa only [DenseRefreshMod.read,DenseRefreshPivot.rows_read,DenseOrbitPrefix.seed_bankColumn] using ha j
+  | succ k ih =>
+    cases hp : runPrefix f D.zeta a (fun i => i.val*d) (n*d) k with
+    | halted err => simp only [runPrefix,hp]
+    | done prev spare =>
+      simp only [hp] at ih
+      cases hRun : run f D.zeta a prev (fun i => i.val*d) (n*d) with
+      | guard st i => simp only [runPrefix,hp,hRun]
+      | fuel st => simp only [runPrefix,hp,hRun]
+      | done next c =>
+        simp only [runPrefix,hp,hRun]
+        intro j
+        have h := step_marked_mem D hs hq f hf t ht r ((k+1)*r) a prev next c hRun ha ih j
+        simpa only [Nat.succ_eq_add_one,Nat.add_mul,one_mul] using h
+
+end
+end DenseOrbitSlot
 end PrimeFieldFactorization.RiemannRoch

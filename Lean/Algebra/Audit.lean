@@ -10481,3 +10481,6 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.DenseRefreshFinal.finish_marked_mem
 #print axioms PrimeFieldFactorization.RiemannRoch.DenseRefreshFinal.sealOwner_marked_mem
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.firstIngress_word_width
+#print axioms PrimeFieldFactorization.RiemannRoch.AffineFieldExtension.mapped_marked_mem
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseOrbitSlot.step_marked_mem
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseOrbitSlot.prefix_marked_mem
