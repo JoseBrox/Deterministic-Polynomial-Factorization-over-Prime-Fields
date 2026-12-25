@@ -145,10 +145,18 @@ private def enterTag (h : Carry k) : State C k :=
 private def startTag (h : Carry k) : State C k :=
   if (pair h.m false).current then enterTag h else .seed h (.write 0)
 
+private def secondUnitInlet : PublicSerialThirdQuotients.State C k → Option (Carry k)
+  | .prior (.prior (.emit wire flag d w z pad retired (.ready v))) =>
+    if !PublicSquarefreeGcd.virgin retired && retired.past.isEmpty && PublicSerialResidual.retiredGuard v then
+      some ⟨⟨wire,flag,d,w,z,pad⟩,retired,v,.done⟩ else none
+  | _ => none
+
 private def priorInlet (s : PublicSerialThirdQuotients.State C k) : Option (State C k) :=
-  match firstUnitInlet s with
-  | some h => some (startTag h)
-  | none => (inlet s).map fun h => .residual h (.first false)
+  match secondUnitInlet s with
+  | some h => some (.innerDone h)
+  | none => match firstUnitInlet s with
+    | some h => some (startTag h)
+    | none => (inlet s).map fun h => .residual h (.first false)
 
 private def finishResidual (h : Carry k) (s : PublicEuclidRotation.Shape) : State C k :=
   match h.exit,s with
@@ -408,23 +416,53 @@ private theorem oldReady_tick (live : Lanes) (m : Meta k) (earlier : PackedHead)
     | none => (s,[])) = (if PublicSquarefreeFirstQuotients.preflight v then t else s,[])
   cases E : PublicSquarefreeFirstQuotients.preflight v <;> simp
 
+private theorem oldSecondReady_tick (live : Lanes) (m : Meta k) (retired : PackedHead) (v : F) :
+    let a : PublicSerialThirdAdmission.State C k :=
+      .prior (.emit m.wire m.flag m.d m.w m.z m.pad retired (.ready v))
+    let b : PublicSerialThirdAdmission.State C k :=
+      .inspect (.first false) m.wire m.flag m.d m.w m.z m.pad retired v
+    PublicSerialThirdQuotients.tick live (.prior a)=(.prior
+      (if PublicSquarefreeGcd.virgin retired && v.tags.rest.isEmpty &&
+        PublicSquarefreeLayerTwo.preflight v then b else a),[]) := by
+  let a : PublicSerialThirdAdmission.State C k :=
+    .prior (.emit m.wire m.flag m.d m.w m.z m.pad retired (.ready v))
+  let b : PublicSerialThirdAdmission.State C k :=
+    .inspect (.first false) m.wire m.flag m.d m.w m.z m.pad retired v
+  let ready := PublicSquarefreeGcd.virgin retired && v.tags.rest.isEmpty && PublicSquarefreeLayerTwo.preflight v
+  change (let u := match (if ready then some b else none) with
+      | some t => (t, ([] : List Bool))
+      | none => (a,[])
+    (PublicSerialThirdQuotients.State.prior u.1,u.2)) =
+      (.prior (if ready then b else a),[])
+  cases E : ready <;> simp
+
 private theorem prior_idle (live : Lanes) (s : PublicSerialThirdQuotients.State C k)
     (h : (priorInlet s).isSome=true) : PublicSerialThirdQuotients.tick live s=(s,[]) := by
   cases s with
   | quotient wire flag d w z pad earlier q =>
-    cases q <;> first | rfl | simp [priorInlet,firstUnitInlet,inlet] at h
+    cases q <;> first | rfl | simp [priorInlet,secondUnitInlet,firstUnitInlet,inlet] at h
   | prior q =>
     cases q <;> try contradiction
-    rename_i q
-    cases q <;> try contradiction
-    rename_i wire flag d w z pad earlier q
-    cases q <;> try contradiction
-    rename_i v
-    cases E : PublicSquarefreeFirstQuotients.preflight v with
-    | true => simp [priorInlet,firstUnitInlet,inlet,E] at h
-    | false =>
-      simpa only [E,Bool.false_eq_true,ite_false] using
-        oldReady_tick (C := C) live ⟨wire,flag,d,w,z,pad⟩ earlier v
+    case prior q =>
+      cases q <;> try contradiction
+      rename_i wire flag d w z pad retired q
+      cases q <;> try contradiction
+      rename_i v
+      cases E : PublicSquarefreeGcd.virgin retired with
+      | true => simp [priorInlet,secondUnitInlet,firstUnitInlet,inlet,E] at h
+      | false =>
+        simpa only [E,Bool.false_and,Bool.false_eq_true,ite_false] using
+          oldSecondReady_tick (C := C) live ⟨wire,flag,d,w,z,pad⟩ retired v
+    case next q =>
+      cases q <;> try contradiction
+      rename_i wire flag d w z pad earlier q
+      cases q <;> try contradiction
+      rename_i v
+      cases E : PublicSquarefreeFirstQuotients.preflight v with
+      | true => simp [priorInlet,secondUnitInlet,firstUnitInlet,inlet,E] at h
+      | false =>
+        simpa only [E,Bool.false_eq_true,ite_false] using
+          oldReady_tick (C := C) live ⟨wire,flag,d,w,z,pad⟩ earlier v
 
 private def makeCarry (m : Meta k) (earlier : PackedHead)
     (r : PublicSquarefreeFirstQuotients.Result) : Carry k :=
@@ -1079,6 +1117,77 @@ theorem later_unit_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Meta k)
   · simpa only [finishWrite,wireAfter,Bool.true_eq,ite_true,List.nil_append,h,unitCarry,old,start,r,v,unitValue]
       using ((on_next live _ _ _ _ P).join gate).join B
 
+private theorem finish_second_unit (live : Lanes) (m : Meta k)
+    (s : PublicSerialSecondLayer.State C k) (v : F) (retired : PackedHead)
+    (fresh : retired.past=[]) (kept : retired.rest≠[]) (guard : PublicSerialResidual.retiredGuard v=true)
+    (ev : List Bool) (t : ℕ)
+    (H : ChargedSegment (PublicSerialSecondLayer.tick live) s
+      (.emit m.wire m.flag m.d m.w m.z m.pad retired (.ready v)) ev t) :
+    ChargedSegment (tick (C := C) live) (.prior (.prior (.prior s)))
+      (.innerDone ⟨m,retired,v,.done⟩) ev (t+1) := by
+  let wrap (q : PublicSerialSecondLayer.State C k) : State C k := .prior (.prior (.prior q))
+  let park (q : PublicSerialSecondLayer.State C k) := (tick live (wrap q)).1
+  let ready : PublicSerialSecondLayer.State C k → Bool := fun q =>
+    match q with | .emit _ _ _ _ _ _ _ (.ready _) => true | _ => false
+  let z : PublicSerialSecondLayer.State C k := .emit m.wire m.flag m.d m.w m.z m.pad retired (.ready v)
+  have gate : tick live (wrap z)=(.innerDone ⟨m,retired,v,.done⟩,[]) := by
+    simp [wrap,z,tick,priorInlet,secondUnitInlet,PublicSquarefreeGcd.virgin,fresh,kept,guard]
+  obtain ⟨n,hn,N⟩ := H
+  have K := PublicSquarefreeLayerFrame.relayCharged (step := tick live)
+    (PublicSerialSecondLayer.tick live) ready wrap park ?_ ?_ ?_ n s z ev N rfl
+  · obtain ⟨j,hj,J⟩ := K
+    exact ⟨j,by omega,by simpa only [park,gate] using J⟩
+  · intro q h
+    cases q <;> first | rfl | (rename_i q; cases q <;> first | rfl | cases h)
+  · intro q h
+    cases q <;> try contradiction
+    rename_i wire flag d w z pad retired q
+    cases q <;> try contradiction
+    rename_i v
+    let a : PublicSerialThirdQuotients.State C k := .prior (.prior (.emit wire flag d w z pad retired (.ready v)))
+    change tick live (.prior a)=((tick live (.prior a)).1,[])
+    cases D : priorInlet a with
+    | some t => simp only [tick,D]
+    | none =>
+      have E := oldSecondReady_tick (C := C) live ⟨wire,flag,d,w,z,pad⟩ retired v
+      simp only [tick,D,show PublicSerialThirdQuotients.tick live a=_ from E]
+  · intro q h
+    cases q with
+    | emit _ _ _ _ _ _ _ q => cases q <;> first | rfl | cases h
+    | _ => cases h
+
+/-- The actual second unit result has already emitted tag two. Park the
+same result and occupied scalar; there is no tag-three authoring step. -/
+theorem second_unit_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Meta k)
+    (s : PublicSerialNextLayer.State C k) (before : List PackedCell)
+    {entry : PublicSquarefreeGcd.State} {W G : (ZMod p)[X]}
+    (a : PublicSquarefreeGcd.InnerAdmission p entry W G) (wp : a.ws≠[])
+    (unit : normalize (EuclideanDomain.gcd W G)=1) (hw : width p=rawWidth p+m.pad.toNat)
+    (out : List Bool) (t : ℕ)
+    (H : ChargedSegment (PublicSerialNextLayer.tick live) s
+      (.gcd m.wire m.flag m.d m.w m.z m.pad ⟨[],before⟩
+        (.run (.prior a.chain) ⟨bank (a.ws++[1]),bank (a.cs++[1])⟩)) out t) :
+    ∃ (v : F) (u : ZMod p),
+      ChargedSegment (tick (C := C) live) (.prior (.prior (.prior (.prior s))))
+        (.innerDone ⟨m,bank [u],v,.done⟩) out
+        (t+(a.receipt.budget+1+PublicEuclidMonic.unitCost p+1)+1+
+          PublicSquarefreeLayerTwoWire.positiveAppendBudget m.pad before (a.ws++[1])+1) ∧
+      0<W.natDegree ∧ v.z=bank (a.ws++[1]) ∧ v.keep.y=bank ([1] : List (ZMod p)) ∧
+      v.keep.nextC=bank (a.cs++[1]) ∧ v.keep.row.output=a.ports.normalized ∧
+      v.block=⟨[],before++factorFrame (W,2)⟩ := by
+  obtain ⟨v,u,R,D,Z,Y,C,row,B⟩ := PublicSerialSecondLayer.serial_unit_second_layer live s
+    m.wire m.flag m.d m.w m.z m.pad before a.ports a.ws a.cs wp a.receipt (a.gcd_eq.trans unit) hw out t H
+  have nonempty (b : ZMod p) : paddedCoefficients [b]≠[] := by
+    have L := PublicRemainderFinite.paddedSpan [b]
+    intro N
+    simp [N] at L
+  have clean : PublicSerialResidual.retiredGuard v=true := by
+    simp [PublicSerialResidual.retiredGuard,Y,C,bank,nonempty]
+  refine ⟨v,u,finish_second_unit live m (.prior s) v (bank [u]) rfl (nonempty u) clean out _ R,
+    ?_,Z,Y,C,row,?_⟩
+  · rwa [a.w_eq] at D
+  · rwa [a.w_eq] at B
+
 private noncomputable def innerBlock {p : ℕ} [Fact p.Prime] (Z : (ZMod p)[X]) (tag : ℕ) :
     List ((ZMod p)[X] × ℕ) := if Z=1 then [] else [(Z,tag)]
 
@@ -1144,7 +1253,7 @@ private theorem third_unit_switch (live : Lanes) (m : Meta k) (earlier : PackedH
   let park (s : PublicSquarefreeGcd.State) := (tick live (wrap s)).1
   let test : PublicSquarefreeGcd.State → Bool := fun s => match s with | .ready _ => true | _ => false
   have B : tick (C := C) live (wrap (.ready v))=(startTag (unitCarry m earlier v),[]) := by
-    simp [wrap,wrapThird,tick,priorInlet,firstUnitInlet,noQuotient,owned,vacant]
+    simp [wrap,wrapThird,tick,priorInlet,secondUnitInlet,firstUnitInlet,noQuotient,owned,vacant]
   obtain ⟨t,ht,E⟩ := H
   have R := PublicSquarefreeLayerFrame.relayCharged (step := tick live)
     PublicSquarefreeGcd.tick test wrap park ?_ ?_ ?_ t s (.ready v) [] E rfl
