@@ -10811,3 +10811,4 @@ end
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialResidualContinue.raw_stride_regular_cross
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialResidualContinue.raw_stride_regular_settled
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress.serial_pure_root_loop
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress.serial_pure_root_shape

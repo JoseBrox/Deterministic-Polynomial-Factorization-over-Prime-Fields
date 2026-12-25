@@ -1301,6 +1301,176 @@ theorem serial_pure_root_loop {p : ℕ} [Fact p.Prime] (live : Lanes) (s : PureR
 
 end PureRootLoop
 
+/-- Trim and classify the derivative in its own returned lane. The two
+workspace packets are parked, not lent to a fictitious cross. -/
+inductive PureRootShapeState (C k : ℕ) where
+  | prior (s : PureRootRecycleState C k)
+  | trim (wire : WordHead) (old : PackedHead) (cap : WordHead)
+      (bank : PublicRemainderSecond.Workspace) (d w : UnaryIndexTape.State)
+      (z : WiredSchoolbookState k (Fin 6)) (s : PublicHigherDerivativeTrim.State)
+  | inspect (wire : WordHead) (old : PackedHead) (cap : WordHead)
+      (bank : PublicRemainderSecond.Workspace) (d w : UnaryIndexTape.State)
+      (z : WiredSchoolbookState k (Fin 6)) (row : Row) (s : PublicEuclidRotation.Scan)
+
+private def pureRootShapeInlet :
+    PureRootRecycleState C k → Option (PureRootShapeState C k × List Bool)
+  | .prior (.rows wire old cap bank d w z a@(.regular _ _)) =>
+    let q := PublicHigherDerivativeTrim.tick (.prior a)
+    some (.trim wire old cap bank d w z q.1,q.2)
+  | _ => none
+
+def serialPureRootShapeTick (live : Lanes) : PureRootShapeState C k →
+    PureRootShapeState C k × List Bool
+  | .prior s =>
+    match pureRootShapeInlet s with
+    | some a => a
+    | none => let q := serialPureRootLoopTick live s; (.prior q.1,q.2)
+  | .trim wire old cap bank d w z (.ready r x) =>
+    let q := PublicEuclidRotation.shapeTick ⟨.first false,x⟩
+    (.inspect wire old cap bank d w z r q.1,q.2)
+  | .trim wire old cap bank d w z s =>
+    let q := PublicHigherDerivativeTrim.tick s
+    (.trim wire old cap bank d w z q.1,q.2)
+  | .inspect wire old cap bank d w z r s =>
+    let q := PublicEuclidRotation.shapeTick s
+    (.inspect wire old cap bank d w z r q.1,q.2)
+
+private def pureRootTrimReady : PublicHigherDerivativeTrim.State → Bool
+  | .ready _ _ => true
+  | _ => false
+
+private theorem pure_root_trim_first (live : Lanes) {s : PureRootRecycleState C k}
+    (wire : WordHead) (old : PackedHead) (cap : WordHead) (bank : PublicRemainderSecond.Workspace)
+    (d w : UnaryIndexTape.State) (z : WiredSchoolbookState k (Fin 6)) (r : Row)
+    (x y : PackedHead) (ev : List Bool) (t u : ℕ)
+    (H : ChargedSegment (serialPureRootLoopTick live) s
+      (.prior (.rows wire old cap bank d w z (.regular r x))) ev t)
+    (J : ChargedSegment PublicHigherDerivativeTrim.tick (.prior (.regular r x)) (.ready r y) [] u) :
+    ChargedSegment (serialPureRootShapeTick live) (.prior s)
+      (.trim wire old cap bank d w z (.ready r y)) ev (t+u) := by
+  let stop : PureRootRecycleState C k := .prior (.rows wire old cap bank d w z (.regular r x))
+  let wrap (q : PublicHigherDerivativeTrim.State) : PureRootShapeState C k :=
+    .trim wire old cap bank d w z q
+  obtain ⟨i,hi,E⟩ := H
+  obtain ⟨j,hj,K⟩ := PublicHigherCutoffFourth.before_switch
+    (fun s => (pureRootShapeInlet s).isSome) (serialPureRootLoopTick live) (serialPureRootShapeTick live)
+    PureRootShapeState.prior (fun s h => by
+      cases s with
+      | wipe _ _ _ _ _ _ _ _ _ | restart _ => simp [pureRootShapeInlet] at h
+      | prior s =>
+        cases s with
+        | prior _ => simp [pureRootShapeInlet] at h
+        | rows _ _ _ _ _ _ _ q => cases q <;> first | rfl | simp [pureRootShapeInlet] at h)
+    (fun s h => by cases D : pureRootShapeInlet s with
+      | none => simp [serialPureRootShapeTick,D]
+      | some a => simp [D] at h) i s stop ev E
+  have P : ChargedSegment (serialPureRootShapeTick live) (.prior s) (.prior stop) ev t :=
+    ⟨j,hj.trans hi,K⟩
+  obtain ⟨a,ha,D⟩ := J
+  obtain ⟨m,hm,M⟩ := PublicHigherCutoffFourth.before_switch pureRootTrimReady
+    PublicHigherDerivativeTrim.tick (serialPureRootShapeTick (C := C) live) wrap
+    (fun q h => by cases q <;> first | rfl | simp [pureRootTrimReady] at h)
+    (fun q h => by cases q <;> first | rfl | simp [pureRootTrimReady] at h)
+    a (.prior (.regular r x)) (.ready r y) [] D
+  cases m with
+  | zero =>
+    have E := congrArg Prod.fst M
+    simp [wrap,execute] at E
+  | succ m =>
+    have same : serialPureRootShapeTick live (.prior stop) =
+        serialPureRootShapeTick live (wrap (.prior (.regular r x))) := rfl
+    have Q : ChargedSegment (serialPureRootShapeTick live) (.prior stop)
+        (wrap (.ready r y)) [] u :=
+      ⟨m+1,hm.trans ha,by simpa only [execute.eq_2,same] using M⟩
+    simpa only [List.append_nil,wrap] using P.join Q
+
+private theorem pure_root_inspect_lift (live : Lanes) (wire : WordHead) (old : PackedHead)
+    (cap : WordHead) (bank : PublicRemainderSecond.Workspace) (d w : UnaryIndexTape.State)
+    (z : WiredSchoolbookState k (Fin 6)) (r : Row) (s : PublicEuclidRotation.Scan) (t : ℕ) :
+    execute (serialPureRootShapeTick (C := C) live) t (.inspect wire old cap bank d w z r s) =
+      let q := execute PublicEuclidRotation.shapeTick t s
+      (.inspect wire old cap bank d w z r q.1,q.2) := by
+  induction t generalizing s with
+  | zero => rfl
+  | succ t ih => simp only [execute.eq_2,serialPureRootShapeTick,ih]
+
+open PrimeFieldFactorization.PublicFactorOutputCodec (ofDense) in
+/-- Finish the actual regular Rows output with its paid in-place trim
+and restored singleton/positive shape. Neither route opens the bank. -/
+theorem serial_pure_root_shape {p : ℕ} [Fact p.Prime] (live : Lanes)
+    (s : PureRootRecycleState C k) (wire : WordHead) (old : PackedHead) (cap : WordHead)
+    (bank : PublicRemainderSecond.Workspace) (d w : UnaryIndexTape.State)
+    (z : WiredSchoolbookState k (Fin 6)) (r : Row) (fs : List (ZMod p)) (positive : fs≠[])
+    (current : r.output=⟨[],paddedCoefficients (fs++[1])⟩)
+    (nz : (ofDense (fs++[1])).derivative≠0) (tag : PublicHigherCutoffScale.TagPairBlank z)
+    (ev : List Bool) (t : ℕ)
+    (H : let ds := PublicHigherDerivativeRows.coefficients 1 (fs++[1]).tail
+         ChargedSegment (serialPureRootLoopTick live) s
+           (.prior (.rows wire old cap bank d w z (.regular r ⟨[],paddedCoefficients ds⟩))) ev t) :
+    let ds := PublicHigherDerivativeRows.coefficients 1 (fs++[1]).tail
+    let n := PublicNonmonicPowerIngress.mountedWidth p
+    r.output=⟨[],paddedCoefficients (fs++[1])⟩ ∧ PublicHigherCutoffScale.TagPairBlank z ∧
+    ∃ (gs : List (ZMod p)) (a : ZMod p) (j : ℕ),
+      a≠0 ∧ ds=(gs++[a])++List.replicate j 0 ∧
+      (gs++[a]).length≤fs.length ∧
+      readPadded (paddedCoefficients (gs++[a]))=some (gs.length,(ofDense (fs++[1])).derivative) ∧
+      ChargedSegment (serialPureRootShapeTick live) (.prior s)
+        (.inspect wire old cap bank d w z r
+          ⟨.done (if gs.isEmpty then .singleton else .positive),⟨[],paddedCoefficients (gs++[a])⟩⟩) ev
+        (t+PublicHigherDerivativeTrim.extraBudget p (paddedCoefficients ds).length
+          (paddedCoefficients gs).length j+PublicEuclidRotation.shapeCost n) := by
+  intro ds n
+  have sem : ofDense ds=(ofDense (fs++[1])).derivative := PublicHigherDerivativeRows.coefficients_exact _
+  obtain ⟨gs,a,j,ha,E⟩ := PublicHigherDerivativeTrim.highestNonzero ds (by rwa [sem])
+  let g : PackedHead := ⟨[],paddedCoefficients (gs++[a])⟩
+  let x : PackedHead := ⟨[],paddedCoefficients ds⟩
+  let trimT := PublicHigherDerivativeTrim.extraBudget p x.rest.length (paddedCoefficients gs).length j
+  have D : ofDense (gs++[a])=(ofDense (fs++[1])).derivative := by
+    rw [E,PublicHigherDerivativeTrim.trailing_zeros] at sem
+    exact sem
+  have can := PublicHigherDerivativeTrim.canonical_kept gs a ha
+  have dg : (ofDense (gs++[a])).natDegree=gs.length := by
+    rw [ofDense_degree _ can]
+    simp
+  have df : (ofDense (fs++[1])).natDegree=fs.length := by
+    rw [ofDense_degree _ (PublicHigherDerivativeTrim.canonical_kept _ _ one_ne_zero)]
+    simp
+  have span : (gs++[a]).length≤fs.length := by
+    have L := Polynomial.natDegree_derivative_lt
+      (show (ofDense (fs++[1])).natDegree≠0 by rw [df]; exact (List.length_pos_iff.mpr positive).ne')
+    rw [← D,dg,df] at L
+    simpa using L
+  have R := readPadded_padded (gs++[a]) can
+  simp only [List.length_append,List.length_cons,List.length_nil,Nat.add_sub_cancel,D] at R
+  let q : PublicHigherDerivativeRows.State := .regular r x
+  have I : ChargedSegment PublicHigherDerivativeRows.tick q
+      (.regular r ⟨[],paddedCoefficients ((gs++[a])++List.replicate j 0)⟩) [] 0 := by
+    rw [← E]
+    exact ⟨0,by decide,rfl⟩
+  have J := PublicHigherDerivativeTrim.mounted_trim q r gs a ha j [] 0 I
+  have U : ChargedSegment PublicHigherDerivativeTrim.tick (.prior (.regular r x))
+      (.ready r g) [] trimT := by simpa only [q,g,x,trimT,← E,Nat.zero_add] using J
+  have P := pure_root_trim_first live wire old cap bank d w z r x g ev t trimT H U
+  let shape := if gs.isEmpty then PublicEuclidRotation.Shape.singleton else .positive
+  have shapeRun : execute PublicEuclidRotation.shapeTick (PublicEuclidRotation.shapeCost n)
+      ⟨.first false,g⟩=(⟨.done shape,g⟩,[]) := by
+    have K := (PublicSquarefreeLayerFrame.canonical_word_view (gs++[a]) can).1
+    rw [show PublicSquarefreeLayerFrame.mountedWidth p=n from rfl] at K
+    cases gs <;> simpa [shape,g,PublicQuotientComplete.bank,PublicSquarefreeDisposition.useFirst] using K
+  let m := PublicEuclidRotation.shapeCost n-1
+  have mEq : m+1=PublicEuclidRotation.shapeCost n := by
+    dsimp only [m,PublicEuclidRotation.shapeCost]
+    omega
+  have S : ChargedSegment (serialPureRootShapeTick (C := C) live)
+      (.trim wire old cap bank d w z (.ready r g))
+      (.inspect wire old cap bank d w z r ⟨.done shape,g⟩) []
+      (PublicEuclidRotation.shapeCost n) := ⟨m+1,mEq.le,by
+    rw [← mEq] at shapeRun
+    have K := congrArg (fun q : PublicEuclidRotation.Scan × List Bool =>
+      (PureRootShapeState.inspect (C := C) wire old cap bank d w z r q.1,q.2)) shapeRun
+    simpa only [execute.eq_2,serialPureRootShapeTick,pure_root_inspect_lift] using K⟩
+  exact ⟨current,tag,gs,a,j,ha,E,span,R,by simpa only [List.append_nil] using P.join S⟩
+
 /-- Finish the first fraction-free cancellation on the live serial
 driver. Use the already paid shape decision and the same original row,
 not a new trim/capture run. The cutoff tapes and the original wire stay
