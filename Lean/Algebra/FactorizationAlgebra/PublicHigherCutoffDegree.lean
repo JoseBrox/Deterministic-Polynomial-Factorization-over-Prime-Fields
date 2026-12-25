@@ -93,14 +93,19 @@ private theorem join {s z r : State} {i j : ℕ}
   rw [execute_add,hi]
   exact hj
 
-/-- Lift the exact counter run before its next ready state. No fake
-flag is introduced; genuine source movement belongs to the ready row. -/
-private theorem work_lift (r : Row) (t : ℕ) (w : UnaryIndexTape.State) (bs : List Bool)
-    (hflags : w.flags = [])
+/-- Transfer a counter run up to its ready boundary without consuming
+any fake flag on that boundary. The caller supplies its local parked step. -/
+theorem lift_no_flags {S : Type} (step : S → S × List Bool)
+    (wrap : UnaryIndexTape.State → S)
+    (allow : UnaryIndexTape.State → Prop)
+    (closed : ∀ w, allow w → allow (UnaryIndexTape.tick w).1)
+    (work : ∀ w, allow w → w.mode ≠ .ready → w.mode ≠ .bad → w.mode ≠ .hit →
+      step (wrap w) = (wrap (UnaryIndexTape.tick w).1,[]))
+    (t : ℕ) (w : UnaryIndexTape.State) (bs : List Bool) (ha : allow w) (hflags : w.flags = [])
     (h : execute UnaryIndexTape.tick t w = (UnaryIndexTape.ready [] bs,[])) :
-    execute tick t (.count r w) = (.count r (UnaryIndexTape.ready [] bs),[]) := by
+    execute step t (wrap w) = (wrap (UnaryIndexTape.ready [] bs),[]) := by
   induction t generalizing w with
-  | zero => exact congrArg (fun a : UnaryIndexTape.State × List Bool => (State.count r a.1,a.2)) h
+  | zero => exact congrArg (fun a : UnaryIndexTape.State × List Bool => (wrap a.1,a.2)) h
   | succ t ih =>
     cases hm : w.mode with
     | ready =>
@@ -125,9 +130,18 @@ private theorem work_lift (r : Row) (t : ℕ) (w : UnaryIndexTape.State) (bs : L
         let z := (UnaryIndexTape.tick w).1
         have e : UnaryIndexTape.tick w = (z,[]) := by cases w; rfl
         rw [UnaryIndexTape.silent e] at h
-        have hTick : tick (.count r w) = (.count r z,[]) := by simp [tick,hm,z]
-        rw [silent hTick]
-        exact ih z (counter_empty w hflags) h
+        have hTick : step (wrap w) = (wrap z,[]) :=
+          work w ha (by rw [hm]; decide) (by rw [hm]; decide) (by rw [hm]; decide)
+        rw [execute.eq_2,hTick]
+        simpa only [List.nil_append] using ih z (closed w ha) (counter_empty w hflags) h
+
+private theorem work_lift (r : Row) (t : ℕ) (w : UnaryIndexTape.State) (bs : List Bool)
+    (hflags : w.flags = [])
+    (h : execute UnaryIndexTape.tick t w = (UnaryIndexTape.ready [] bs,[])) :
+    execute tick t (.count r w) = (.count r (UnaryIndexTape.ready [] bs),[]) := by
+  apply lift_no_flags tick (State.count r) (fun _ => True) (fun _ _ => trivial) _ t w bs trivial hflags h
+  intro z _ hr hb hh
+  cases hm : z.mode <;> simp_all [tick]
 
 private theorem one (r : Row) (p rs bs : List Bool) :
     execute tick (2 * UnaryIndexTape.carried bs + 3) (.count (degree r ⟨p,true::rs⟩) (UnaryIndexTape.ready [] bs)) =

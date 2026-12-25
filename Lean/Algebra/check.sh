@@ -44,6 +44,7 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicMonicLinea
 lake build +FactorizationAlgebra.PublicNonmonicPowerIngress
 lake build +FactorizationAlgebra.PublicHigherNormalizeRows
 lake build +FactorizationAlgebra.PublicHigherCutoffDegree
+lake build +FactorizationAlgebra.PublicHigherCutoffWidth
 lake build +FactorizationAlgebra.PublicPowerRawReturn
 lake build +FactorizationAlgebra.NumberedOccupiedOverwrite
 lake build +FactorizationAlgebra.NumberedPowerReturn
