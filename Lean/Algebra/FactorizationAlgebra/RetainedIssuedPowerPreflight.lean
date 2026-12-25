@@ -434,7 +434,7 @@ issued geometry is available, the no-split tests provide the norms
 required by the existing mount and solver. No new solve is performed. -/
 theorem anchored_power_ready (reader : PrimeFieldScalarReader (K := KK) p)
     (start : Fin m) (port : RetainedScalarRootPort KK Q) (level cap : ℕ)
-    (hv : 1 < s) (cs : Fin m → Fresh KK Q)
+    (cs : Fin m → Fresh KK Q)
     (hReady : guard T reader word (Fintype.card KK) old = .ready cs)
     (Wi : Fin m → SplitCoverDivisor F Q)
     (Is : ∀ j, @Issued K₀ _ _ p n ell T s m F d cI cD cG D hs hq
@@ -461,7 +461,7 @@ theorem anchored_power_ready (reader : PrimeFieldScalarReader (K := KK) p)
       exact (hIssued j).2.1.mp (hPair j).2)
   choose R hSame using hReturned
   obtain ⟨pre,rows,reply,_,hCapt,_,hDrive,hObs⟩ :=
-    PrimaryAnchoredDrive.drive_of_anchored A ell f tp start port hf hv hprod old hOld level cap Wi R
+    PrimaryAnchoredDrive.drive_of_anchored A ell f tp start port hf hprod old hOld level cap Wi R
   change ∃ r : SolverReply T c,
     drive T reader c (Fintype.card KK) old level cap = .inr (cs,some r) ∧
     (∀ j, (r.1 j).2 = (cs j).1) ∧ AnchoredObservedOn A f tp hprod start port level cap Wi r
@@ -513,7 +513,7 @@ supply all issued geometry. The native guard either finds an original
 proper split or sends its same captures to the existing solver. -/
 theorem anchored_plateau_after_seal
     (he : PrimaryCoefficientHandoff.depth p Q (ell+1) = PrimaryCoefficientHandoff.depth p Q ell)
-    (f : DenseMaskRow (ZMod p) s) (hf : φ f = A.original.source) (hv : 1 < s)
+    (f : DenseMaskRow (ZMod p) s) (hf : φ f = A.original.source)
     (tp : Fin m → K₀)
     (hprod : A.original.source.map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j)))
     (start : Fin m) (nextPort : RetainedScalarRootPort J Q) (old : Banks KO n s m)
@@ -581,7 +581,7 @@ theorem anchored_plateau_after_seal
     exact .inl ⟨j,x,g,h,H.1,H.2.1⟩
   | ready cs =>
     obtain ⟨r,hr,hc,hObs⟩ := anchored_power_ready A f hf tp hprod old hA reader
-      start nextPort level cap hv cs hg V Is
+      start nextPort level cap cs hg V Is
     have H := drive_ready T reader c (Fintype.card J) old level cap cs hg
     exact .inr ⟨cs,r,hr,(Prod.mk.inj (Sum.inr.inj (H.symm.trans hr))).2,hc,hObs⟩
 
@@ -643,7 +643,7 @@ theorem first_plateau_after_seal
   have hr : r = .inr old := Option.some.inj (hRun.symm.trans hFirst)
   subst r
   obtain ⟨W,u,hBanks,hSum⟩ := hExact
-  rcases anchored_plateau_after_seal A he f hf hv tp hprod start nextPort old hA W
+  rcases anchored_plateau_after_seal A he f hf tp hprod start nextPort old hA W
     (fun j => ⟨(hBanks j).2.1,(hBanks j).2.2.2.2⟩) reader level cap with h | ⟨cs,r,hr,hOld,hcs,hObs⟩
   · exact .inl h
   · refine .inr ⟨cs,r,plateauVector A he W,hr,hOld,hcs,hObs,?_⟩
@@ -715,7 +715,7 @@ separate obligation. No second solve at the completed level is needed. -/
 theorem observed_next_plateau
     (he : PrimaryCoefficientHandoff.depth p Q (ell+2) =
       PrimaryCoefficientHandoff.depth p Q (ell+1))
-    (hf : φ f = A.original.source) (hv : 1 < s)
+    (hf : φ f = A.original.source)
     (start : Fin m) (nextPort : RetainedScalarRootPort K₂ Q)
     (W : Fin m → SplitCoverDivisor G Q)
     (rows : ∀ t : ↥(G).roots.toFinset, PostFirstNormRows D₁ s₁ labels (W (e t)))
@@ -781,7 +781,7 @@ theorem observed_next_plateau
     have h₁ := denseCertificatePolynomial_coeff word k.val
     simpa only [denseCertificateRead,dite_eq_left k.isLt] using h₀.symm.trans (h.trans h₁)
   refine ⟨by omega,?_⟩
-  rcases anchored_plateau_after_seal A he f hf hv tp hprod start nextPort old hA V
+  rcases anchored_plateau_after_seal A he f hf tp hprod start nextPort old hA V
     (fun j => ⟨(hEdge j).2.2.1,hRead j⟩) reader (ell+2) cap with h | ⟨cs,r,hr,hOld,hcs,hObs⟩
   · exact .inl h
   · refine .inr ⟨cs,r,V,hr,hOld,hcs,hObs,?_⟩

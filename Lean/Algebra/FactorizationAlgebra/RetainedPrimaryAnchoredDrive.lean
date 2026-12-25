@@ -108,7 +108,7 @@ def ctx : Chart K' n s m :=
 /-- Actual shared drive, with no second prepare or solve. Compatibility
 of the next cover/deck/degree/mark is derived from one read of the old
 sealed vector. The real next divisor/norm receipts remain explicit. -/
-theorem drive_of_anchored (hf : φ f = A.original.source) (hw : 1 < s)
+theorem drive_of_anchored (hf : φ f = A.original.source)
     (hprod : A.original.source.map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j)))
     (old : Banks K n s m) (hOld : Anchored (nativeWord A ell f) (chart A ell).zeta d (owners A ell tp) old)
     (level cap : ℕ) :
@@ -142,11 +142,6 @@ theorem drive_of_anchored (hf : φ f = A.original.source) (hw : 1 < s)
   dsimp only
   intro W R
   have hCover : φ (nativeWord A (ell+1) f) = F := nativeWord_exact A (ell+1) f hf
-  have hF : F ≠ 1 := by
-    intro he
-    have H := PrimaryWindowChart.degree A (ell+1)
-    rw [he,natDegree_one] at H
-    exact (Nat.mul_pos (Nat.succ_pos n) A.original.degree_pos).ne' H.symm
   have hd (i : Fin m) := (hOld i).2.2.1
   have hSame (i : Fin m) : mapWord (scalar T) (old i).2.cover = nativeWord A (ell+1) f := by
     exact (congrArg (mapWord (scalar T)) (hOld i).1).trans (nativeWord_step A ell f)
@@ -155,7 +150,7 @@ theorem drive_of_anchored (hf : φ f = A.original.source) (hw : 1 < s)
   have hSel (i : Fin m) : (old i).2.selected = algebraMap K₀ K (tp i) := (hOld i).2.2.2
   exact @PrimaryReachedDrive.driveAt_exact K₀ _ _ p n ell T s m F d
     (PrimaryWindowChart.coverFact A (ell+1)) (PrimaryWindowChart.coverFiniteDim A (ell+1))
-    (PrimaryWindowChart.coverGalois A (ell+1)) D hs hq (nativeWord A (ell+1) f) hCover hw hF
+    (PrimaryWindowChart.coverGalois A (ell+1)) D hs hq (nativeWord A (ell+1) f) hCover
     (owners A (ell+1) tp) (PrimaryWindowChart.labels A (ell+1) tp hprod)
     start port old level cap W hd hSame hζ tp rfl hSel R
 

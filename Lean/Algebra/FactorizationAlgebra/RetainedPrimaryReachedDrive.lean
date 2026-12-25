@@ -208,7 +208,7 @@ set_option maxHeartbeats 1900000 in
 exact prepared captures, then the unchanged solver and owner seals.
 The hypotheses authenticate that supplied window's geometry and norm;
 no totality for future windows is asserted here. -/
-theorem driveAt_exact (f : DenseMaskRow K s) (hf : φ f = F) (hv : 1 < s) (hF : F ≠ 1)
+theorem driveAt_exact (f : DenseMaskRow K s) (hf : φ f = F)
     (tp : Fin m → K) (hprod : F = ∏ j, (X-C (tp j))) (start : Fin m)
     (port : RetainedScalarRootPort K Q) (old : Banks (Old T) n s m) (level cap : ℕ)
     (W : Fin m → V)
@@ -228,6 +228,19 @@ theorem driveAt_exact (f : DenseMaskRow K s) (hf : φ f = F) (hv : 1 < s) (hF : 
       MountedOwnerSeal.Observed D hs hq tp T.prime rows T.prime.one_lt f tp start
         (fun i => (pre i).1) e (fun i => (pre i).2) level cap r := by
   let e := MountedFirstIssued.rootEquiv D.monic hs tp hprod
+  have hF : F ≠ 1 := by
+    intro he
+    have hr : F.eval (tp start) = 0 := cubicBranch_originalRoot tp hprod start
+    rw [he,eval_one] at hr
+    exact one_ne_zero hr
+  have hdense : F.natDegree < s := by
+    by_contra! h
+    have hc := denseCertificatePolynomial_coeff f F.natDegree
+    rw [hf,coeff_natDegree,D.monic.leadingCoeff] at hc
+    exact one_ne_zero (hc.trans (by simp [denseCertificateRead,not_lt.mpr h]))
+  have hv : 1 < s := by
+    have hpos := (D.monic.natDegree_pos).2 hF
+    omega
   have he := MountedFirstIssued.rootEquiv_label D.monic hs tp hprod
   have hi : Function.Injective tp := Polynomial.separable_prod_X_sub_C_iff.mp (hprod ▸ hs)
   have hsp : F.Splits := hprod ▸ Splits.prod (fun _ _ => Splits.X_sub_C _)
@@ -261,7 +274,7 @@ theorem driveAt_exact (f : DenseMaskRow K s) (hf : φ f = F) (hv : 1 < s) (hF : 
   rfl
 
 /-- Compatibility specialization to the ordinary successor. -/
-theorem drive_exact (f : DenseMaskRow K s) (hf : φ f = F) (hv : 1 < s) (hF : F ≠ 1)
+theorem drive_exact (f : DenseMaskRow K s) (hf : φ f = F)
     (tp : Fin m → K) (hprod : F = ∏ j, (X-C (tp j))) (start : Fin m)
     (port : RetainedScalarRootPort K Q) (old : Banks (Old T) n s m) (level : ℕ)
     (W : Fin m → V)
@@ -280,13 +293,13 @@ theorem drive_exact (f : DenseMaskRow K s) (hf : φ f = F) (hv : 1 < s) (hF : F 
       drive T (ctx T D f tp start port) old level = some ⟨pre,r⟩ ∧
       MountedOwnerSeal.Observed D hs hq tp T.prime rows T.prime.one_lt f tp start
         (fun i => (pre i).1) e (fun i => (pre i).2) level (level+1) r :=
-  driveAt_exact T D hs hq f hf hv hF tp hprod start port old level (level+1) W hd hc hζ oldLabels hTp hOld R
+  driveAt_exact T D hs hq f hf tp hprod start port old level (level+1) W hd hc hζ oldLabels hTp hOld R
 
 set_option maxHeartbeats 1900000 in
 /-- The actual cap uses the same captures and observed solve, not a
 second invocation of the ordinary route. Early and empty are still
 honest alternatives to a terminal vector. -/
-theorem driveWindow_at_cap_exact (f : DenseMaskRow K s) (hf : φ f = F) (hv : 1 < s) (hF : F ≠ 1)
+theorem driveWindow_at_cap_exact (f : DenseMaskRow K s) (hf : φ f = F)
     (tp : Fin m → K) (hprod : F = ∏ j, (X-C (tp j))) (start : Fin m)
     (port : RetainedScalarRootPort K Q) (old : Banks (Old T) n s m) (hl : 3 ≤ ell+1)
     (hCap : ell+1 = windowCap T f)
@@ -314,7 +327,7 @@ theorem driveWindow_at_cap_exact (f : DenseMaskRow K s) (hf : φ f = F) (hv : 1 
     change driveAt T (ctx T D f tp start port) old (ell+1) (windowCap T f) = _
     rw [← hCap]
   rw [he]
-  exact driveAt_exact T D hs hq f hf hv hF tp hprod start port old (ell+1) (ell+1) W hd hc hζ oldLabels hTp hOld R
+  exact driveAt_exact T D hs hq f hf tp hprod start port old (ell+1) (ell+1) W hd hc hζ oldLabels hTp hOld R
 
 section Continued
 

@@ -132,7 +132,7 @@ inputs of the literal primary solve; the original-chart early labels
 are conclusions from its one observation, not an external mask. -/
 theorem run_exact_of_returned (h : (ZMod p)[X]) (hm : h.Monic) (hsp : h.Splits)
     (hF : F = h.map (algebraMap (ZMod p) KK))
-    (f : DenseMaskRow KK s) (hf : denseCertificatePolynomial f = F) (hv : 1 < s) (h1 : F ≠ 1)
+    (f : DenseMaskRow KK s) (hf : denseCertificatePolynomial f = F)
     (tp : Fin m → KK) (hprod : F = ∏ j, (X-C (tp j))) (start : Fin m)
     (port : RetainedScalarRootPort KK Q) (old : Banks (Old T) n s m) (level : ℕ)
     (W : Fin m → SplitCoverDivisor F Q)
@@ -152,7 +152,7 @@ theorem run_exact_of_returned (h : (ZMod p)[X]) (hm : h.Monic) (hsp : h.Splits)
             (b.eval x = 0 ↔ w.eval (algebraMap (ZMod p) KK x) = 0) ∧
             ((h /ₘ b).eval x = 0 ↔ w.eval (algebraMap (ZMod p) KK x) ≠ 0))) := by
   obtain ⟨pre,rows,r,_,hCapt,hLabels,hRun,hObs⟩ :=
-    PrimaryReachedDrive.drive_exact T D hs hq f hf hv h1 tp hprod start port old level W hd hc hz
+    PrimaryReachedDrive.drive_exact T D hs hq f hf tp hprod start port old level W hd hc hz
       oldLabels hTp hOld R
   refine ⟨⟨pre,r⟩,by rw [run,hRun]; rfl,hCapt,hLabels,?_⟩
   intro w g c hWord
