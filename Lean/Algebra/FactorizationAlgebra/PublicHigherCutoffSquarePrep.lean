@@ -134,7 +134,7 @@ private def clearSlot (first : Bool) : Fin 6 := if first then 0 else 1
 
 /-- Only the departed copies are erased. The live base stays on its
 own pair and is duplicated to a disjoint, previously blank pair. -/
-def tick {k : ℕ} {Lane : Type} [DecidableEq Lane] (b : Fin 6 ↪ Lane)
+def step {k : ℕ} {Lane : Type} [DecidableEq Lane] (freezeCopy : Bool) (b : Fin 6 ↪ Lane)
     (s : State k Lane) : State k Lane × List Bool :=
   let w := s.board
   ((match s.phase with
@@ -146,11 +146,17 @@ def tick {k : ℕ} {Lane : Type} [DecidableEq Lane] (b : Fin 6 ↪ Lane)
         let a := (flatBaseWipeLaneTick ⟨q,w.bank j⟩).1
         ⟨.clear first a.phase,put w j a.pair⟩
   | .copy q =>
-      if copyReady q then ⟨.done,{w with phase := .seed .left}⟩
+      if freezeCopy then s
+      else if copyReady q then ⟨.done,{w with phase := .seed .left}⟩
       else
         let a := (copyTick ⟨q,w.bank (b 2),w.bank (b 3)⟩).1
         ⟨.copy a.phase,putBoth w (b 2) (b 3) a.left a.right⟩
   | .done => s),[])
+
+/-- Ordinary preparation proceeds through the copy phase. The reset-only
+caller selects the same rows with a frozen copy phase. -/
+def tick {k : ℕ} {Lane : Type} [DecidableEq Lane] (b : Fin 6 ↪ Lane) :=
+  step (k := k) false b
 
 private theorem lift_first {A S : Type} (stop : A → Bool) (f : A → A × List Bool)
     (g : S → S × List Bool) (wrap : A → S)
@@ -183,10 +189,10 @@ private theorem lift_first {A S : Type} (stop : A → Bool) (f : A → A × List
           obtain ⟨m,hm,hM⟩ := ih (f a).1 hnext
           exact ⟨m+1,by omega,by simp only [execute.eq_2,go a Q,hM,List.nil_append]⟩
 
-private theorem erase_one {k : ℕ} {Lane : Type} [DecidableEq Lane] (b : Fin 6 ↪ Lane)
+private theorem erase_one {k : ℕ} {Lane : Type} [DecidableEq Lane] (freezeCopy : Bool) (b : Fin 6 ↪ Lane)
     (s : WiredSchoolbookState k Lane) (first : Bool) (xs : List Bool)
     (H : WordBitView (s.bank (b (clearSlot first))) ⟨[],xs⟩) :
-    ∃ a, ChargedSegment (tick b) ⟨.clear first .gather,s⟩
+    ∃ a, ChargedSegment (step freezeCopy b) ⟨.clear first .gather,s⟩
         ⟨.clear first .ready,put s (b (clearSlot first)) a⟩ [] (eraseCost [] xs) ∧
       WordBitView a ⟨[],[]⟩ := by
   let j := b (clearSlot first)
@@ -196,10 +202,10 @@ private theorem erase_one {k : ℕ} {Lane : Type} [DecidableEq Lane] (b : Fin 6 
     cases q with
     | mk phase p => cases phase <;> simp_all [clearReady,flatBaseWipeLaneTick]
   have G (q : FlatBaseWipeLane) (h : clearReady q.phase = false) :
-      tick b (wrap q) = (wrap (flatBaseWipeLaneTick q).1,[]) := by
-    simp [wrap,tick,h,j]
+      step freezeCopy b (wrap q) = (wrap (flatBaseWipeLaneTick q).1,[]) := by
+    simp [wrap,step,h,j]
   obtain ⟨n,hn,J⟩ := lift_first (fun a : FlatBaseWipeLane => clearReady a.phase) flatBaseWipeLaneTick
-    (tick b) wrap (fun _ => rfl) I G _ _ _ E
+    (step freezeCopy b) wrap (fun _ => rfl) I G _ _ _ E
   exact ⟨a,⟨n,hn,by simpa only [wrap,put_self] using J⟩,V⟩
 
 private theorem copy_two {k : ℕ} {Lane : Type} [DecidableEq Lane] (b : Fin 6 ↪ Lane)
@@ -223,7 +229,7 @@ private theorem copy_two {k : ℕ} {Lane : Type} [DecidableEq Lane] (b : Fin 6 �
       simp only [putBoth,put_other _ _ _ _ ne,put_at]
     have R0 : (putBoth s (b 2) (b 3) q.left q.right).bank (b 3) = q.right := by
       simp only [putBoth,put_at]
-    simp only [wrap,tick,h,Bool.false_eq_true,ite_false,L0,R0,putBoth_twice]
+    simp only [wrap,tick,step,h,Bool.false_eq_true,ite_false,L0,R0,putBoth_twice]
   obtain ⟨n,hn,J⟩ := lift_first (fun q : Copy => copyReady q.phase) copyTick (tick b) wrap
     (fun _ => rfl) I G _ _ _ H
   exact ⟨l,r,⟨n,hn,by simpa only [wrap,putBoth,put_self] using J⟩,L,R⟩
@@ -233,6 +239,50 @@ private theorem one {k : ℕ} {Lane : Type} [DecidableEq Lane] (b : Fin 6 ↪ La
   ⟨1,by decide,by simp [execute,H]⟩
 
 def prepBudget (x y m : ℕ) : ℕ := (2*x+2)+1+(2*y+2)+1+(2*m+3)+1
+
+/-- The shared paid reset removes only the two retired copies. A caller
+can stop before the copy phase to load a different second operand. -/
+theorem clear_retired_using {k : ℕ} {Lane : Type} [DecidableEq Lane] (freezeCopy : Bool) (b : Fin 6 ↪ Lane)
+    (s : WiredSchoolbookState k Lane) (xs ys : List Bool)
+    (X : WordBitView (s.bank (b 0)) ⟨[],xs⟩) (Y : WordBitView (s.bank (b 1)) ⟨[],ys⟩) :
+    ∃ z, WordBitView (z.bank (b 0)) ⟨[],[]⟩ ∧ WordBitView (z.bank (b 1)) ⟨[],[]⟩ ∧
+      z.stack = s.stack ∧ z.depth = s.depth ∧
+      (∀ j, j ≠ b 0 → j ≠ b 1 → z.bank j = s.bank j) ∧
+      ChargedSegment (step freezeCopy b) ⟨.clear true .gather,s⟩ ⟨.copy .forward,z⟩ []
+        ((2*xs.length+2)+1+(2*ys.length+2)+1) := by
+  have ne {i j : Fin 6} (h : i ≠ j) : b i ≠ b j := fun e => h (b.injective e)
+  obtain ⟨p,hP,pV⟩ := erase_one freezeCopy b s true xs X
+  let u := put s (b 0) p
+  have Y' : WordBitView (u.bank (b 1)) ⟨[],ys⟩ := by
+    rw [show u.bank (b 1) = s.bank (b 1) from put_other _ _ _ _ (ne (by decide))]
+    exact Y
+  obtain ⟨q,hQ,qV⟩ := erase_one freezeCopy b u false ys Y'
+  let v := put u (b 1) q
+  have E₁ : WordBitView (v.bank (b 0)) ⟨[],[]⟩ := by
+    rw [show v.bank (b 0) = u.bank (b 0) from put_other _ _ _ _ (ne (by decide))]
+    simpa only [u,put_at] using pV
+  have E₂ : WordBitView (v.bank (b 1)) ⟨[],[]⟩ := by simpa only [v,put_at] using qV
+  have eP : ChargedSegment (step freezeCopy b) ⟨.clear true .ready,u⟩ ⟨.clear false .gather,u⟩ [] 1 :=
+    ⟨1,by decide,rfl⟩
+  have eQ : ChargedSegment (step freezeCopy b) ⟨.clear false .ready,v⟩ ⟨.copy .forward,v⟩ [] 1 :=
+    ⟨1,by decide,rfl⟩
+  refine ⟨v,E₁,E₂,rfl,rfl,?_,?_⟩
+  · intro j h₀ h₁
+    simp only [v,u,put_other _ _ _ _ h₁,put_other _ _ _ _ h₀]
+  · have K := ((hP.join eP).join hQ).join eQ
+    simpa only [List.nil_append,eraseCost,List.length_nil,Nat.zero_add,clearSlot,ite_true,
+      Bool.false_eq_true,ite_false] using K
+
+/-- The same paid clear prefix in the ordinary square controller. -/
+theorem clear_retired {k : ℕ} {Lane : Type} [DecidableEq Lane] (b : Fin 6 ↪ Lane)
+    (s : WiredSchoolbookState k Lane) (xs ys : List Bool)
+    (X : WordBitView (s.bank (b 0)) ⟨[],xs⟩) (Y : WordBitView (s.bank (b 1)) ⟨[],ys⟩) :
+    ∃ z, WordBitView (z.bank (b 0)) ⟨[],[]⟩ ∧ WordBitView (z.bank (b 1)) ⟨[],[]⟩ ∧
+      z.stack = s.stack ∧ z.depth = s.depth ∧
+      (∀ j, j ≠ b 0 → j ≠ b 1 → z.bank j = s.bank j) ∧
+      ChargedSegment (tick b) ⟨.clear true .gather,s⟩ ⟨.copy .forward,z⟩ []
+        ((2*xs.length+2)+1+(2*ys.length+2)+1) :=
+  clear_retired_using false b s xs ys X Y
 
 /-- The measured source really becomes two standard multiplier
 operands, and the other four selected slots are blank at reseeding.
@@ -251,30 +301,18 @@ theorem prepare_square {k : ℕ} {Lane : Type} [DecidableEq Lane] (b : Fin 6 ↪
       (∀ j, (∀ i, j ≠ b i) → z.bank j = s.bank j) ∧
       ChargedSegment (tick b) ⟨.clear true .gather,s⟩ ⟨.done,z⟩ [] (prepBudget xs.length ys.length bits.length) := by
   have ne {i j : Fin 6} (h : i ≠ j) : b i ≠ b j := fun e => h (b.injective e)
-  obtain ⟨p,hP,pV⟩ := erase_one b s true xs X
-  let u := put s (b 0) p
-  have Y' : WordBitView (u.bank (b 1)) ⟨[],ys⟩ := by
-    rw [show u.bank (b 1) = s.bank (b 1) from put_other _ _ _ _ (ne (by decide))]
-    exact Y
-  obtain ⟨q,hQ,qV⟩ := erase_one b u false ys Y'
-  let v := put u (b 1) q
+  obtain ⟨v,putP,putQ,hSt,hDe,K,hClear⟩ := clear_retired b s xs ys X Y
   have keep (i : Fin 6) (h₁ : i ≠ 0) (h₂ : i ≠ 1) : v.bank (b i) = s.bank (b i) :=
-    (put_other _ _ _ _ (ne h₂)).trans (put_other _ _ _ _ (ne h₁))
+    K _ (ne h₁) (ne h₂)
   have V' : WordBitView (v.bank (b 2)) ⟨[],bits⟩ := by rw [keep 2 (by decide) (by decide)]; exact V
   have A' : WordBitView (v.bank (b 3)) ⟨[],[]⟩ := by rw [keep 3 (by decide) (by decide)]; exact A
   obtain ⟨l,r,hC,lV,rV⟩ := copy_two b v bits V' A'
   let o := putBoth v (b 2) (b 3) l r
   let z : WiredSchoolbookState k Lane := {o with phase := .seed .left}
-  have eP := one b (s := ⟨.clear true .ready,u⟩) (z := ⟨.clear false .gather,u⟩) rfl
-  have eQ := one b (s := ⟨.clear false .ready,v⟩) (z := ⟨.copy .forward,v⟩) rfl
   have eC := one b (s := ⟨.copy (.back .ready .ready),o⟩) (z := ⟨.done,z⟩) rfl
-  have putP : WordBitView (v.bank (b 0)) ⟨[],[]⟩ := by
-    rw [show v.bank (b 0) = u.bank (b 0) from put_other _ _ _ _ (ne (by decide))]
-    simpa only [u,put_at] using pV
-  have putQ : WordBitView (v.bank (b 1)) ⟨[],[]⟩ := by simpa only [v,put_at] using qV
   have off (i : Fin 6) (h₂ : i ≠ 2) (h₃ : i ≠ 3) : o.bank (b i) = v.bank (b i) :=
     (put_other _ _ _ _ (ne h₃)).trans (put_other _ _ _ _ (ne h₂))
-  refine ⟨z,rfl,?_,?_,?_,rfl,rfl,?_,?_⟩
+  refine ⟨z,rfl,?_,?_,?_,hSt,hDe,?_,?_⟩
   · have E : o.bank (b 2) = l := by
       change (put (put v (b 2) l) (b 3) r).bank (b 2) = l
       rw [put_other _ _ _ _ (ne (by decide)),put_at]
@@ -298,9 +336,8 @@ theorem prepare_square {k : ℕ} {Lane : Type} [DecidableEq Lane] (b : Fin 6 ↪
       exact C
   · intro j h
     change o.bank j = s.bank j
-    simp only [o,v,u,putBoth,put_other _ _ _ _ (h 3),put_other _ _ _ _ (h 2),
-      put_other _ _ _ _ (h 1),put_other _ _ _ _ (h 0)]
-  · have K := ((((hP.join eP).join hQ).join eQ).join hC).join eC
-    simpa only [List.nil_append,prepBudget,eraseCost,List.length_nil,Nat.add_zero,Nat.zero_add,clearSlot,ite_true,Bool.false_eq_true,ite_false] using K
+    rw [show o.bank j = v.bank j from (put_other _ _ _ _ (h 3)).trans (put_other _ _ _ _ (h 2))]
+    exact K j (h 0) (h 1)
+  · simpa only [List.nil_append,prepBudget] using (hClear.join hC).join eC
 
 end PrimeFieldTapeLedger.ReducedAddTape.PublicHigherCutoffSquarePrep

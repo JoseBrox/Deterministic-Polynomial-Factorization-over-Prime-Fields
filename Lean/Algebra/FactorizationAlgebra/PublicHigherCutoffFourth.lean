@@ -7,7 +7,7 @@ open PublicHigherCutoffOperands (Work)
 open PublicHigherCutoffSquarePrep (squareOrder prepBudget)
 open UnaryIndexTape (ready)
 
-private theorem before_switch {A S : Type} (stop : A → Bool) (f : A → A × List Bool)
+theorem before_switch {A S : Type} (stop : A → Bool) (f : A → A × List Bool)
     (g : S → S × List Bool) (wrap : A → S)
     (idle : ∀ a, stop a = true → f a = (a,[]))
     (go : ∀ a, stop a = false → g (wrap a) = (wrap (f a).1,(f a).2))
@@ -94,7 +94,7 @@ theorem square_pass_exact {k : ℕ} (b : Fin 6 ↪ Fin 6)
   have stop (s : PublicHigherCutoffSquarePrep.State k (Fin 6)) (h : prepDone s = true) :
       PublicHigherCutoffSquarePrep.tick b s = (s,[]) := by
     cases s with
-    | mk phase bank => cases phase <;> simp_all [prepDone,PublicHigherCutoffSquarePrep.tick]
+    | mk phase bank => cases phase <;> simp_all [prepDone,PublicHigherCutoffSquarePrep.tick,PublicHigherCutoffSquarePrep.step]
   obtain ⟨i,hi,hStart⟩ := before_switch prepDone (PublicHigherCutoffSquarePrep.tick b)
     (passTick b) Pass.prep stop (by intro a h; simp [passTick,h]) _ _ _ _ hPrep
   obtain ⟨z,M⟩ := mountedWiredSchoolbookProduct (squareOrder.trans b) seed bits bits ph hX hY hB
@@ -196,9 +196,18 @@ def fourthBudget (x y : ℕ) (bits : List Bool) :=
   let n := (flatBaseMixedProduct bits bits).length
   1 + squareCost x y m + 1 + squareCost m m n + 1
 
+/-- The actual squared-twice bank exposes its terminal phase and the
+two real (retired) input copies, as well as output and clean work pairs. -/
+structure FourthReady {k : ℕ} (z : WiredSchoolbookState k (Fin 6)) (bits : List Bool) : Prop where
+  phase : ∃ lanes, z.phase = .wipe .ready lanes
+  left : WordBitView (z.bank ((squareOrder.trans squareOrder) 0)) ⟨[],flatBaseMixedProduct bits bits⟩
+  right : WordBitView (z.bank ((squareOrder.trans squareOrder) 1)) ⟨[],flatBaseMixedProduct bits bits⟩
+  product : WordBitView (z.bank ((squareOrder.trans squareOrder) 2)) ⟨[],fourthBits bits⟩
+  clean : ∀ j : Fin 3, WordBitView (z.bank ((squareOrder.trans squareOrder) (Fin.natAdd 3 j))) ⟨[],[]⟩
+
 /-- Starting from the actual mounted base, charge two genuine
 reseeded squares, reusing clean live roles by composition of wiring. -/
-theorem from_base {k : ℕ} (s : PublicHigherCutoffBase.State k) (t : ℕ)
+theorem from_base_ready {k : ℕ} (s : PublicHigherCutoffBase.State k) (t : ℕ)
     (r : Row) (d w : UnaryIndexTape.State) (b : WiredSchoolbookState k (Fin 6))
     (xs ys bits out : List Bool)
     (X : WordBitView (b.bank 0) ⟨[],xs⟩) (Y : WordBitView (b.bank 1) ⟨[],ys⟩)
@@ -206,7 +215,7 @@ theorem from_base {k : ℕ} (s : PublicHigherCutoffBase.State k) (t : ℕ)
     (A : WordBitView (b.bank 3) ⟨[],[]⟩) (B : WordBitView (b.bank 4) ⟨[],[]⟩)
     (C : WordBitView (b.bank 5) ⟨[],[]⟩)
     (H : ChargedSegment PublicHigherCutoffBase.tick s (.adding r d w b (.rewind .ready)) out t) :
-    ∃ z, WordBitView (z.bank ((squareOrder.trans squareOrder) 2)) ⟨[],fourthBits bits⟩ ∧
+    ∃ z, FourthReady z bits ∧
       represented id (fourthBits bits) = represented id bits ^ 4 ∧
       z.stack = b.stack ∧ z.depth = b.depth ∧
       ChargedSegment tick (.prior s) (.powered r d w z) out (t+fourthBudget xs.length ys.length bits) := by
@@ -242,8 +251,24 @@ theorem from_base {k : ℕ} (s : PublicHigherCutoffBase.State k) (t : ℕ)
   change represented id (fourthBits bits) = represented id sq * represented id sq at val
   rw [show represented id sq = represented id bits * represented id bits from M.value] at val
   have E : represented id (fourthBits bits) = represented id bits ^ 4 := by rw [val]; ring
-  refine ⟨z,N.product,E,Z1.trans U1,Z2.trans U2,?_⟩
+  refine ⟨z,⟨N.phase,N.left,N.right,N.product,N.clean⟩,E,Z1.trans U1,Z2.trans U2,?_⟩
   simpa only [List.append_nil,fourthBudget,sq,Nat.add_assoc] using Run
+
+/-- Project the output-only interface without forgetting that both passes ran. -/
+theorem from_base {k : ℕ} (s : PublicHigherCutoffBase.State k) (t : ℕ)
+    (r : Row) (d w : UnaryIndexTape.State) (b : WiredSchoolbookState k (Fin 6))
+    (xs ys bits out : List Bool)
+    (X : WordBitView (b.bank 0) ⟨[],xs⟩) (Y : WordBitView (b.bank 1) ⟨[],ys⟩)
+    (V : WordBitView (b.bank 2) ⟨[],bits⟩)
+    (A : WordBitView (b.bank 3) ⟨[],[]⟩) (B : WordBitView (b.bank 4) ⟨[],[]⟩)
+    (C : WordBitView (b.bank 5) ⟨[],[]⟩)
+    (H : ChargedSegment PublicHigherCutoffBase.tick s (.adding r d w b (.rewind .ready)) out t) :
+    ∃ z, WordBitView (z.bank ((squareOrder.trans squareOrder) 2)) ⟨[],fourthBits bits⟩ ∧
+      represented id (fourthBits bits) = represented id bits ^ 4 ∧
+      z.stack = b.stack ∧ z.depth = b.depth ∧
+      ChargedSegment tick (.prior s) (.powered r d w z) out (t+fourthBudget xs.length ys.length bits) := by
+  obtain ⟨z,Q,J,U,V,K⟩ := from_base_ready s t r d w b xs ys bits out X Y V A B C H
+  exact ⟨z,Q.product,J,U,V,K⟩
 
 section Raw
 
@@ -256,6 +281,30 @@ def fromRaw (p : ℕ) (src : List Bool) (a b : BaseBitPair) (w : Work k) : State
 /-- The mounted raw higher path reaches the fourth power of the
 actual cutoff base. The fixed multiplier C₀ and final order comparison
 are separate, unpaid by this receipt. -/
+theorem raw_cutoff_fourth_ready (pre : List (ZMod p)) (lead : ZMod p) (h : 2 ≤ pre.length) (hl : lead ≠ 0)
+    (a b : BaseBitPair) (w : Work k) (X : WordBitView a ⟨[],[]⟩) (Y : WordBitView b ⟨[],[]⟩)
+    (B : ∀ j, WordBitView (w.pair j) ⟨[],[]⟩) :
+    ∃ (e : List Bool) (r : Row) (out xs ys : List Bool) (z : WiredSchoolbookState k (Fin 6)),
+      r.output = ⟨[],packetResult pre lead⟩ ∧
+      r.frame.modulus = ⟨[],canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p⟩ ∧
+      FourthReady z (PublicHigherCutoffBase.baseBits (flatBaseMixedProduct xs ys)) ∧
+      represented id (fourthBits (PublicHigherCutoffBase.baseBits (flatBaseMixedProduct xs ys))) =
+        (20+(pre.length+1)*PublicNonmonicPowerIngress.mountedWidth p)^4 ∧
+      z.stack = w.stack ∧ z.depth = w.depth ∧
+      ChargedSegment tick (fromRaw p (PublicHigherLeadingCapture.words pre lead).flatten a b w)
+        (.powered r (ready [] xs) (ready [] ys) z) out
+        (rowBudget pre lead e+6*pre.length+6+(6*PublicNonmonicPowerIngress.mountedWidth p-1)
+          +(2*(xs.length+ys.length)+9)+1+flatBaseMixedPhysicalBudget xs.length ys.length
+          +(2*(flatBaseMixedProduct xs ys).length+14)
+          +fourthBudget xs.length ys.length (PublicHigherCutoffBase.baseBits (flatBaseMixedProduct xs ys))) := by
+  obtain ⟨e,r,out,xs,ys,seed,_,_,_,hOut,hMod,_,_,_,hX,hY,hV,hVal,hClean,hStack,hDepth,V⟩ :=
+    PublicHigherCutoffBase.raw_cutoff_base pre lead h hl a b w X Y B
+  obtain ⟨z,W,J,hS,hD,K⟩ := from_base_ready _ _ r (ready [] xs) (ready [] ys) seed xs ys _ out
+    hX hY hV (hClean 0) (hClean 1) (hClean 2) V
+  rw [hVal] at J
+  exact ⟨e,r,out,xs,ys,z,hOut,hMod,W,J,hS.trans hStack,hD.trans hDepth,K⟩
+
+/-- Original fourth-power view. -/
 theorem raw_cutoff_fourth (pre : List (ZMod p)) (lead : ZMod p) (h : 2 ≤ pre.length) (hl : lead ≠ 0)
     (a b : BaseBitPair) (w : Work k) (X : WordBitView a ⟨[],[]⟩) (Y : WordBitView b ⟨[],[]⟩)
     (B : ∀ j, WordBitView (w.pair j) ⟨[],[]⟩) :
@@ -273,12 +322,9 @@ theorem raw_cutoff_fourth (pre : List (ZMod p)) (lead : ZMod p) (h : 2 ≤ pre.l
           +(2*(xs.length+ys.length)+9)+1+flatBaseMixedPhysicalBudget xs.length ys.length
           +(2*(flatBaseMixedProduct xs ys).length+14)
           +fourthBudget xs.length ys.length (PublicHigherCutoffBase.baseBits (flatBaseMixedProduct xs ys))) := by
-  obtain ⟨e,r,out,xs,ys,seed,_,_,_,hOut,hMod,_,_,_,hX,hY,hV,hVal,hClean,hStack,hDepth,V⟩ :=
-    PublicHigherCutoffBase.raw_cutoff_base pre lead h hl a b w X Y B
-  obtain ⟨z,W,J,hS,hD,K⟩ := from_base _ _ r (ready [] xs) (ready [] ys) seed xs ys _ out
-    hX hY hV (hClean 0) (hClean 1) (hClean 2) V
-  rw [hVal] at J
-  exact ⟨e,r,out,xs,ys,z,hOut,hMod,W,J,hS.trans hStack,hD.trans hDepth,K⟩
+  obtain ⟨e,r,out,xs,ys,z,hOut,hMod,W,J,hS,hD,K⟩ :=
+    raw_cutoff_fourth_ready pre lead h hl a b w X Y B
+  exact ⟨e,r,out,xs,ys,z,hOut,hMod,W.product,J,hS,hD,K⟩
 
 end Raw
 end PrimeFieldTapeLedger.ReducedAddTape.PublicHigherCutoffFourth
