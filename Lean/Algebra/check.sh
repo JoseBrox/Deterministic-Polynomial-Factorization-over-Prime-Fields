@@ -44,6 +44,7 @@ lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicMonicLinea
 lake build +FactorizationAlgebra.PublicNonmonicPowerIngress
 lake build +FactorizationAlgebra.PublicHigherNormalizeRows
 lake build +FactorizationAlgebra.PublicPowerRawReturn
+lake build +FactorizationAlgebra.NumberedOccupiedOverwrite
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicNonmonicPowerIngressKernelFixture.olean PublicNonmonicPowerIngressKernelFixture.lean
 # Kernel check of physical lower load and same-bank F7 normalization.
 lake build +FactorizationAlgebra.PublicNonmonicNormalizedLower

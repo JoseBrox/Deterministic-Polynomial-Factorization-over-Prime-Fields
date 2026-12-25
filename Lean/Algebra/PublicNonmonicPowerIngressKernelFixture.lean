@@ -1,3 +1,4 @@
+import FactorizationAlgebra.NumberedOccupiedOverwrite
 import FactorizationAlgebra.PublicPowerRawReturn
 import FactorizationAlgebra.PublicHigherNormalizeRows
 import FactorizationAlgebra.PublicNonmonicPowerIngress
@@ -149,5 +150,18 @@ theorem first_square_unspent_stalls7 :
     let q := PublicPowerRawReturn.State.overwrite kept7 r partSpent base7 exp7after false
       ⟨.ready,res,r.modulus,res⟩
     partSpent.rest = [false,false,false] ∧ PublicPowerRawReturn.tick q = (q,[]) := ⟨rfl,rfl⟩
+
+set_option maxRecDepth 8192 in
+/-- The issued F7 square's real occupied destination and four-cell
+ruler accept a supplied residue in the same ten standard-tape rows. -/
+theorem first_square_numbered_write7 :
+    let r := ResultReissue.issue firstSquare7
+    let dest := (selectRoles r.roles r.tapes).t0
+    let res : WordHead := ⟨[],[true,false,false,false]⟩
+    NumberedOccupiedOverwrite.machine.runToHalt 10
+        (NumberedOccupiedOverwrite.copyCfg res dest r.modulus) =
+      some (10,NumberedOccupiedOverwrite.readyCfg res ⟨dest.past,res.rest⟩ r.modulus) := by
+  exact NumberedOccupiedOverwrite.mountedOverwrite [true,true,true,false] [true,false,false,false]
+    [false,false,false,false] [] [] [] [] rfl rfl
 
 end PublicNonmonicPowerIngressKernelFixture
