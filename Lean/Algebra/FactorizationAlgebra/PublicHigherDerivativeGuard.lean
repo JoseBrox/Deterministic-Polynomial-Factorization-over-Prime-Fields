@@ -627,6 +627,33 @@ private theorem finish (s z : Scanner) (h : Held) (t : Nat)
         all_goals first | exact (C (Or.inl e)).elim | exact (C (Or.inr e)).elim | simp only [tick,e,a]
       exact ⟨k+1,by omega,by simp only [execute.eq_2,sw,K,o,List.nil_append]⟩
 
+/-- Resume from an actual mounted row whose packet is already loaded.
+This same scanner suffix is shared by raw normalization and residual descent. -/
+theorem scanning_exact (r : Row) (n p : Nat) (xs : List Nat)
+    (hp : 0<p) (hfit : p<2^n) (ha : ∀ a ∈ xs, a<p)
+    (pk : r.output=⟨[],PublicHigherNormalizeRows.packets n xs⟩)
+    (modulus : r.frame.modulus=⟨[],canonicalBits n p⟩)
+    (blank : (selectRoles r.frame.roles r.frame.tapes).t2.rest=[]) :
+    ChargedSegment tick (.scanning (loan r).1 (loan r).2)
+      (.ready (!derivativeSeen p 0 xs) r) [] (guardCost n r.output.rest.length xs.length+1) := by
+  let sc := (loan r).1
+  let d := {sc with phase := .done,hit := derivativeSeen p 0 xs}
+  have blankEq : (selectRoles r.frame.roles r.frame.tapes).t2 =
+      ⟨(selectRoles r.frame.roles r.frame.tapes).t2.past,[]⟩ := by
+    cases H : (selectRoles r.frame.roles r.frame.tapes).t2
+    rw [H] at blank
+    subst_vars
+    rfl
+  have E : execute scanTick (guardCost n r.output.rest.length xs.length) sc=(d,[]) := by
+    have X := scanner_exact n p hp hfit xs ha (selectRoles r.frame.roles r.frame.tapes).t2.past
+    simp only [sc,d,loan,pk,modulus]
+    rw [blankEq]
+    exact X
+  have Y := finish sc d (loan r).2 _ E rfl
+  have eq : release d (loan r).2 = r := restore_same r
+  rw [eq] at Y
+  exact Y
+
 /-- Two real handoffs around the same physical scan. The successful
 continuation returns the entire original normalized Row unchanged. -/
 theorem ready_exact (s : PublicHigherNormalizeRows.State) (r : Row) (out : List Bool) (t : Nat)
@@ -644,24 +671,8 @@ theorem ready_exact (s : PublicHigherNormalizeRows.State) (r : Row) (out : List 
   rw [H] at K
   have J : ChargedSegment tick (.prior s) (.scanning (loan r).1 (loan r).2) out (t+1) :=
     ⟨k,by omega,K⟩
-  let sc := (loan r).1
-  let d := {sc with phase := .done,hit := derivativeSeen p 0 xs}
-  have blankEq : (selectRoles r.frame.roles r.frame.tapes).t2 =
-      ⟨(selectRoles r.frame.roles r.frame.tapes).t2.past,[]⟩ := by
-    cases H : (selectRoles r.frame.roles r.frame.tapes).t2
-    rw [H] at blank
-    subst_vars
-    rfl
-  have E : execute scanTick (guardCost n r.output.rest.length xs.length) sc=(d,[]) := by
-    have X := scanner_exact n p hp hfit xs ha (selectRoles r.frame.roles r.frame.tapes).t2.past
-    simp only [sc,d,loan,pk,modulus]
-    rw [blankEq]
-    exact X
-  have Y := finish sc d (loan r).2 _ E rfl
-  have eq : release d (loan r).2 = r := restore_same r
-  rw [eq] at Y
-  have Q := J.join Y
-  simpa only [List.append_nil,d] using Q
+  have Y := scanning_exact r n p xs hp hfit ha pk modulus blank
+  simpa only [List.append_nil] using J.join Y
 
 section Raw
 

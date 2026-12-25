@@ -226,7 +226,9 @@ theorem serial_unit_first_and_residual {p : ℕ} [Fact p.Prime] (live : Lanes)
       (∀ tail, readFactors 1 ((residualKeep v).block.rest++tail)=some ([(ofDense (ws++[1]),1)],tail)) ∧
       (residualKeep v).original=O.normalized ∧ (residualSource v).output=bank (cs++[1]) ∧
       readPadded pkt = some (ys.length-1,ofDense ys) ∧
-      (ofDense (cs++[1])=ofDense ys^p ∧ (ofDense ys).natDegree<(ofDense (cs++[1])).natDegree) := by
+      (ofDense (cs++[1])=ofDense ys^p ∧ (ofDense ys).natDegree<(ofDense (cs++[1])).natDegree) ∧
+      (residualSource v).frame.modulus=⟨[],canonicalBits n p⟩ ∧
+      (selectRoles (residualSource v).frame.roles (residualSource v).frame.tapes).t2.rest=[] := by
   dsimp only
   obtain ⟨v,T,deg,_,Y,Cs,F₀,_,M,B,parse⟩ :=
     PublicSerialIngress.serial_unit_inner_layer live s wire flag d w z O ws cs wpos E same unit out t H
@@ -239,6 +241,99 @@ theorem serial_unit_first_and_residual {p : ℕ} [Fact p.Prime] (live : Lanes)
   rw [ic] at hz
   obtain ⟨U,read,D⟩ := serial_unit_residual live (.prior s) wire flag d w z v cs cpos hz Y Cs M B out _ T
   rw [Cs] at U
-  exact ⟨v,U,parse,F₀,Cs,read,D⟩
+  exact ⟨v,U,parse,F₀,Cs,read,D,M,B⟩
+
+def restartRow (r : Row) (next : PackedHead) : Row := {r with output := next}
+
+inductive RestartState (C k : ℕ) where
+  | prior (s : ResidualState C k)
+  | guard (wire : WordHead) (flag : Bool) (d w : UnaryIndexTape.State)
+      (z : WiredSchoolbookState k (Fin 6)) (h : ResidualKeep)
+      (previous : PackedHead) (s : PublicHigherDerivativeGuard.State)
+
+private def restartInlet : ResidualState C k → Option (RestartState C k)
+  | .stride wire flag d w z h (.done r next) =>
+    let a := PublicHigherDerivativeGuard.loan (restartRow r next)
+    some (.guard wire flag d w z h r.output (.scanning a.1 a.2))
+  | _ => none
+
+def restartTick (live : Lanes) : RestartState C k → RestartState C k × List Bool
+  | .prior s =>
+    match restartInlet s with
+    | some a => (a,[])
+    | none => let a := serialResidualTick live s; (.prior a.1,a.2)
+  | .guard wire flag d w z h previous s =>
+    let a := PublicHigherDerivativeGuard.tick s
+    (.guard wire flag d w z h previous a.1,a.2)
+
+private theorem restart_idle (live : Lanes) (s : ResidualState C k)
+    (H : (restartInlet s).isSome = true) : serialResidualTick live s = (s,[]) := by
+  cases s with
+  | prior _ => simp [restartInlet] at H
+  | wipe _ _ _ _ _ _ _ _ => simp [restartInlet] at H
+  | stride wire flag d w z h a => cases a <;> first | rfl | simp [restartInlet] at H
+
+private theorem on_restart_guard (live : Lanes) (wire : WordHead) (flag : Bool)
+    (d w : UnaryIndexTape.State) (z : WiredSchoolbookState k (Fin 6)) (h : ResidualKeep)
+    (previous : PackedHead) (s : PublicHigherDerivativeGuard.State) (t : ℕ) :
+    execute (restartTick (C := C) live) t (.guard wire flag d w z h previous s)=
+      let q := execute PublicHigherDerivativeGuard.tick t s
+      (.guard wire flag d w z h previous q.1,q.2) := by
+  induction t generalizing s with
+  | zero => rfl
+  | succ t ih => simp only [execute.eq_2,restartTick,ih]
+
+/-- At the literal completion of a contraction, recheck the derivative
+on its returned packet. The old residual, serial input, and emitted
+block remain parked. No old flag, remount, or unearned workspace is used. -/
+theorem restart_from_contracted {p : ℕ} [Fact p.Prime] (live : Lanes)
+    (s : ResidualState C k) (wire : WordHead) (flag : Bool) (d w : UnaryIndexTape.State)
+    (z : WiredSchoolbookState k (Fin 6)) (h : ResidualKeep) (r : Row)
+    (ys : List (ZMod p)) (out : List Bool) (t : ℕ)
+    (H : ChargedSegment (serialResidualTick live) s
+      (.stride wire flag d w z h (.done r (bank ys))) out t)
+    (M : r.frame.modulus=⟨[],canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p⟩)
+    (B : (selectRoles r.frame.roles r.frame.tapes).t2.rest=[]) :
+    let n := PublicNonmonicPowerIngress.mountedWidth p
+    let row := restartRow r (bank ys)
+    let zero := !PublicHigherDerivativeGuard.derivativeSeen p 0 (ys.map ZMod.val)
+    ChargedSegment (restartTick live) (.prior s)
+      (.guard wire flag d w z h r.output (.ready zero row)) out
+      (t+1+(PublicHigherDerivativeGuard.guardCost n row.output.rest.length ys.length+1)) ∧
+    (zero=true ↔ (ofDense ys).derivative=0) := by
+  dsimp only
+  let row := restartRow r (bank ys)
+  let stop : ResidualState C k := .stride wire flag d w z h (.done r (bank ys))
+  let n := PublicNonmonicPowerIngress.mountedWidth p
+  let zero := !PublicHigherDerivativeGuard.derivativeSeen p 0 (ys.map ZMod.val)
+  obtain ⟨j,hj,J⟩ := H
+  obtain ⟨m,hm,K⟩ := PublicHigherCutoffFourth.before_switch
+    (fun s => (restartInlet s).isSome) (serialResidualTick live) (restartTick live)
+    RestartState.prior (restart_idle live) (fun s hs => by cases D : restartInlet s with
+      | none => simp [restartTick,D]
+      | some v => simp [D] at hs) j s stop out J
+  have front : ChargedSegment (restartTick live) (.prior s) (.prior stop) out t :=
+    ⟨m,hm.trans hj,K⟩
+  let a := PublicHigherDerivativeGuard.loan row
+  have gate : ChargedSegment (restartTick (C := C) live) (.prior stop)
+      (.guard wire flag d w z h r.output (.scanning a.1 a.2)) [] 1 :=
+    ⟨1,by decide,rfl⟩
+  have pk : row.output=⟨[],packets n (ys.map ZMod.val)⟩ := by
+    rw [PublicHigherStride.mountedPackets]
+    rfl
+  have vals : ∀ a ∈ ys.map ZMod.val, a<p := by
+    intro a ha
+    obtain ⟨b,_,rfl⟩ := List.mem_map.mp ha
+    exact ZMod.val_lt b
+  obtain ⟨q,hq,Q⟩ := PublicHigherDerivativeGuard.scanning_exact row n p _ (Fact.out : p.Prime).pos
+    (PublicNonmonicPowerIngress.mountedWidth_fits p) vals pk M B
+  have tail : ChargedSegment (restartTick (C := C) live)
+      (.guard wire flag d w z h r.output (.scanning a.1 a.2))
+      (.guard wire flag d w z h r.output (.ready zero row)) []
+      (PublicHigherDerivativeGuard.guardCost n row.output.rest.length ys.length+1) :=
+    ⟨q,by simpa only [List.length_map] using hq,by rw [on_restart_guard,Q]⟩
+  refine ⟨by simpa only [List.append_nil] using (front.join gate).join tail,?_⟩
+  cases hit : PublicHigherDerivativeGuard.derivativeSeen p 0 (ys.map ZMod.val) <;>
+    simpa [hit] using PublicHigherDerivativeGuard.derivative_zero ys
 
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialResidual

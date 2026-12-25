@@ -10736,3 +10736,6 @@ end
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialSecondLayer.append_second_quotient
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialSecondLayer.serial_unit_second_layer
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialSecondLayer.serial_nonunit_second_layer
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicHigherDerivativeGuard.scanning_exact
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialResidual.restart_from_contracted
