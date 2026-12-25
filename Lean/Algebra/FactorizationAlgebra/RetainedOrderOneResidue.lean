@@ -1,4 +1,5 @@
 import FactorizationAlgebra.RetainedGrowthRootAdmission
+import FactorizationAlgebra.RetainedMountedReachedFrame
 
 open scoped Polynomial
 open Polynomial FactorizationAlgebra.CyclicCoverMarks
@@ -153,6 +154,62 @@ theorem builtNumerator_rowZero {n u s : ℕ} (hn : 1 < n+1) (f : Fin s → K)
     · contradiction
 
 end Local
+
+section SelectedCRT
+
+variable {K : Type} [Field K] [DecidableEq K] {q m v : ℕ}
+local notation "Ix" => (Fin q × Fin q)
+
+/-- Check only the raw matching-grade slots at the selected mark.
+Interpolation still uses every original reweighted slot. -/
+def assembleSelected (f : DenseMaskRow K v) (tp : Fin m → K) (sel : Fin m)
+    (xs : Vector K m) (table : Fin m → Ix → Fin q → Option K) :
+    Option (Ix → Ix → DenseMaskRow K v) :=
+  if ∀ a : Ix × Fin q, (table sel a.1 a.2).isSome then
+    let read := roundedBranchReweighted xs table
+    let weights := denseBranchCRTWeight f ∘ tp
+    some fun r i => denseMaskFreeze fun k =>
+      ∑ j : Fin m, (read j r i).getD 0 * weights j k
+  else none
+
+/-- Reweighting preserves the presence of a matching entry; a
+different grade is literal zero. No selected entry is assumed present. -/
+theorem assembleSelected_eq (f : DenseMaskRow K v) (tp : Fin m → K) (sel : Fin m)
+    (xs : Vector K m) (table : Fin m → Ix → Fin q → Option K)
+    (hoff : ∀ j, j ≠ sel → ∀ r i, (roundedBranchReweighted xs table j r i).isSome) :
+    assembleSelected f tp sel xs table =
+      denseBranchCRTAssemble f tp (roundedBranchReweighted xs table) := by
+  let read := roundedBranchReweighted xs table
+  have E : (∀ a : Ix × Fin q, (table sel a.1 a.2).isSome) ↔
+      (∀ a : Fin m × Ix × Ix, (read a.1 a.2.1 a.2.2).isSome) := by
+    constructor
+    · intro h a
+      rcases a with ⟨j,r,i⟩
+      by_cases hj : j = sel
+      · subst j
+        by_cases hi : i.1 = r.2
+        · simpa [read,roundedBranchReweighted,hi] using h (r,i.2)
+        · simp [read,roundedBranchReweighted,hi]
+      · exact hoff _ hj _ _
+    · intro h a
+      rcases a with ⟨r,k⟩
+      simpa [read,roundedBranchReweighted] using h (sel,r,(r.2,k))
+  unfold assembleSelected denseBranchCRTAssemble
+  by_cases h : ∀ a : Ix × Fin q, (table sel a.1 a.2).isSome
+  · rw [ite_eq_left h,ite_eq_left (E.mp h)]
+  · rw [ite_eq_right h,ite_eq_right (fun H => h (E.mpr H))]
+
+/-- Admission still reads the actual root table once and uses the
+same frozen Hasse slots. Only the test before interpolation changes. -/
+def fromPacketsSelected {n : ℕ} (port : RetainedScalarRootPort K (n+1))
+    (f : DenseMaskRow K v) {z : ℕ} (target : DenseMaskRow K z) (t : K) (tp : Fin m → K)
+    (sel : Fin m) (r : ℕ) (ζ : K) (rows : Fin (n+1) → Fin (n+1) → DenseReducedGrades.Entry K (n+1))
+    (stages : ℕ) : Option (DenseReducedN4Frame.Output K (n+1) m v) :=
+  (runRoundedBranchRootTable port target t tp).bind fun xs =>
+    let table := DenseReducedN4Frame.frozenTable f tp (fun j => roundedBranchWeight t (tp j) r) ζ rows
+    (assembleSelected f tp sel xs table).map fun M => ⟨xs,M,rows,stages⟩
+
+end SelectedCRT
 
 noncomputable section
 
@@ -342,6 +399,65 @@ theorem finiteFrame_of_run_zero
     change (denseBranchCRTAssemble f tp read).map _ = _
     rw [h]
     rfl
+
+/-- On the exact reached bank all unselected slot tests are redundant.
+This proof does not alter root refusals or the matching selected guard. -/
+theorem fromPacketsSelected_eq_of_run
+    (port : RetainedScalarRootPort K Q)
+    (b : Finished (Old T) Q u s)
+    (out : DenseOrbitAllGrades.Output K Q u (DenseOrbitRestart.orbitWidth u s b.d n))
+    (target : DenseMaskRow K (DenseOrbitRestart.orbitWidth u s b.d n))
+    (hRaw : run T b = some (out,b.r,target))
+    {F : K[X]} (hF : denseCertificatePolynomial (mapWord (scalar T) b.cover) = F)
+    (hs : F.Separable) (hq : ((Q : ℕ) : K) ≠ 0) {m : ℕ} (tp : Fin m → K)
+    (sel : Fin m) (hsel : tp sel = out.ready.selected) (hinj : Function.Injective tp)
+    (ht : ∀ j, F.IsRoot (tp j))
+    (hn : ∀ j, j ≠ sel → (denseCertificatePolynomial target).eval (tp j) ≠ 0) :
+    fromPacketsSelected port (mapWord (scalar T) b.cover) target
+        out.ready.selected tp sel b.r (scalar T b.zeta) out.rows out.stages =
+      DenseReducedN4Frame.fromPackets port (mapWord (scalar T) b.cover) target
+        out.ready.selected tp b.r (scalar T b.zeta) out.rows out.stages := by
+  unfold fromPacketsSelected DenseReducedN4Frame.fromPackets
+  congr 1
+  funext xs
+  dsimp only
+  rw [assembleSelected_eq]
+  intro j hj sb ij
+  have hAway : tp j ≠ out.ready.selected := fun he => hj (hinj (he.trans hsel.symm))
+  obtain ⟨c,hc⟩ := offmarkFiniteRowAccepted T b out target hRaw hF hs hq tp xs j
+    (ht j) hAway (hn j hj) sb ij
+  rw [hc]
+  rfl
+
+/-- Same leading mount after the abbreviated finite admission test.
+Root and selected or leading failures still reach the original reply. -/
+def mountReachedSelected (port : RetainedScalarRootPort K Q)
+    (b : Finished (Old T) Q u s)
+    (out : DenseOrbitAllGrades.Output K Q u (DenseOrbitRestart.orbitWidth u s b.d n))
+    (target : DenseMaskRow K (DenseOrbitRestart.orbitWidth u s b.d n))
+    (α : Fin Q → K) {m : ℕ} (tp : Fin m → K) (sel : Fin m) :
+    Option (DenseReducedN4Leading.Input K Q m s) :=
+  let f := mapWord (scalar T) b.cover
+  (fromPacketsSelected port f target out.ready.selected tp sel b.r (scalar T b.zeta)
+      out.rows out.stages).bind (DenseReducedN4Leading.mount f target b.d (-out.ready.inf) α)
+
+theorem mountReachedSelected_eq_of_run
+    (port : RetainedScalarRootPort K Q)
+    (b : Finished (Old T) Q u s)
+    (out : DenseOrbitAllGrades.Output K Q u (DenseOrbitRestart.orbitWidth u s b.d n))
+    (target : DenseMaskRow K (DenseOrbitRestart.orbitWidth u s b.d n))
+    (hRaw : run T b = some (out,b.r,target))
+    {F : K[X]} (hF : denseCertificatePolynomial (mapWord (scalar T) b.cover) = F)
+    (hs : F.Separable) (hq : ((Q : ℕ) : K) ≠ 0) (α : Fin Q → K)
+    {m : ℕ} (tp : Fin m → K) (sel : Fin m) (hsel : tp sel = out.ready.selected)
+    (hinj : Function.Injective tp) (ht : ∀ j, F.IsRoot (tp j))
+    (hn : ∀ j, j ≠ sel → (denseCertificatePolynomial target).eval (tp j) ≠ 0) :
+    mountReachedSelected T port b out target α tp sel =
+      MountedReachedFrame.mountReached port (mapWord (scalar T) b.cover)
+        (scalar T b.zeta) b.d α tp out b.r target := by
+  dsimp only [mountReachedSelected,MountedReachedFrame.mountReached]
+  rw [fromPacketsSelected_eq_of_run T port b out target hRaw hF hs hq tp sel hsel hinj ht hn]
+  rfl
 
 end
 end GrowthRootAdmission
