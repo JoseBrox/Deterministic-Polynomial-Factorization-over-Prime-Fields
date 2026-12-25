@@ -1,3 +1,4 @@
+import PublicSquarefreePadModeF2
 import RetainedPrimaryPairWindowF5
 import RetainedFirstPairReceiveF5
 import RetainedFirstPairLeadingF5
@@ -10704,3 +10705,12 @@ end
 
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSquarefreeGcd.unit_return_bounded
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress.serial_unit_inner_layer
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSquarefreeBlockCodec.Writer.write_exact_mode
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSquarefreeBlockCodec.tapeBlockMode_pad_length
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSquarefreeBlockCodec.block_exact_mode
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSquarefreeLayerFrame.frameBudgetMode_pad
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSquarefreeLayerFrame.one_from_tag_mode
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress.squarefree_output_width
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress.serial_unit_first_block_exact
+#print axioms PublicSquarefreePadModeF2.first_actual₂

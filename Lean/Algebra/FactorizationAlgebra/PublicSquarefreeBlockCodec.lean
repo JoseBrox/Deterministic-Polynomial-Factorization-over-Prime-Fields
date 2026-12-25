@@ -276,7 +276,7 @@ structure State where
 copied, framed, and erased while rewinding. The scalar serializer
 holds one bit pending so the authenticated padding zero, and only
 that zero, is suppressed at each separator. -/
-def tick (s : State) : State × List Bool :=
+def tickMode (keepPad : Bool) (s : State) : State × List Bool :=
   let v := match s.mode with
   | .tag =>
     match s.tags.rest,s.out.rest with
@@ -296,13 +296,19 @@ def tick (s : State) : State × List Bool :=
     | [] => {s with mode := .first}
   | .first =>
     match s.source.rest with
-    | .data b::bs => {s with mode := .pending b,source := ⟨.data b::s.source.past,bs⟩}
+    | .data b::bs =>
+      let moved := {s with mode := .pending b,source := ⟨.data b::s.source.past,bs⟩}
+      if keepPad then
+        match s.out.rest with
+        | [] => {moved with out := ⟨.data b::s.out.past,[]⟩}
+        | _::_ => {s with mode := .bad}
+      else moved
     | [] => {s with mode := .back}
     | .sep::_ => {s with mode := .bad}
   | .pending q =>
     match s.source.rest,s.out.rest with
     | .data b::bs,[] =>
-      ⟨.pending b,⟨.data b::s.source.past,bs⟩,s.tags,s.count,⟨.data q::s.out.past,[]⟩⟩
+      ⟨.pending b,⟨.data b::s.source.past,bs⟩,s.tags,s.count,⟨.data (if keepPad then b else q)::s.out.past,[]⟩⟩
     | .sep::bs,[] =>
       if q then {s with mode := .bad}
       else {s with mode := .first,source := ⟨.sep::s.source.past,bs⟩,out := ⟨.sep::s.out.past,[]⟩}
@@ -314,96 +320,125 @@ def tick (s : State) : State × List Bool :=
   | .done | .bad => s
   (v,[])
 
-private theorem tag_word (bs : List Bool) (ts os : List PackedCell)
+def tick : State → State × List Bool := tickMode false
+
+private theorem tag_word (keepPad : Bool) (bs : List Bool) (ts os : List PackedCell)
     (source : PackedHead) (count : WordHead) (unread : List PackedCell) :
-    execute tick (bs.length+1) ⟨.tag,source,⟨ts,packet bs++unread⟩,count,⟨os,[]⟩⟩ =
+    execute (tickMode keepPad) (bs.length+1) ⟨.tag,source,⟨ts,packet bs++unread⟩,count,⟨os,[]⟩⟩ =
       (⟨.width,source,⟨(packet bs).reverse++ts,unread⟩,count,
         ⟨(packet bs).reverse++os,[]⟩⟩,[]) := by
   induction bs generalizing ts os with
   | nil => rfl
   | cons b bs ih =>
-    have T : tick ⟨.tag,source,⟨ts,packet (b::bs)++unread⟩,count,⟨os,[]⟩⟩ =
+    have T : tickMode keepPad ⟨.tag,source,⟨ts,packet (b::bs)++unread⟩,count,⟨os,[]⟩⟩ =
         (⟨.tag,source,⟨.data b::ts,packet bs++unread⟩,count,⟨.data b::os,[]⟩⟩,[]) := rfl
     rw [List.length_cons,next T,ih]
     simp [packet,List.reverse_append,List.map_cons,List.reverse_cons,List.append_assoc]
 
-private theorem width_word (bs us : List Bool) (os : List PackedCell)
+private theorem width_word (keepPad : Bool) (bs us : List Bool) (os : List PackedCell)
     (source tags : PackedHead) :
-    execute tick (bs.length+1) ⟨.width,source,tags,⟨us,bs⟩,⟨os,[]⟩⟩ =
+    execute (tickMode keepPad) (bs.length+1) ⟨.width,source,tags,⟨us,bs⟩,⟨os,[]⟩⟩ =
       (⟨.clear,source,tags,⟨bs.reverse++us,[]⟩,⟨(packet bs).reverse++os,[]⟩⟩,[]) := by
   induction bs generalizing us os with
   | nil => rfl
   | cons b bs ih =>
-    have T : tick ⟨.width,source,tags,⟨us,b::bs⟩,⟨os,[]⟩⟩ =
+    have T : tickMode keepPad ⟨.width,source,tags,⟨us,b::bs⟩,⟨os,[]⟩⟩ =
         (⟨.width,source,tags,⟨b::us,bs⟩,⟨.data b::os,[]⟩⟩,[]) := rfl
     rw [List.length_cons,next T,ih]
     simp [packet,List.reverse_append,List.map_cons,List.reverse_cons,List.append_assoc]
 
-private theorem clear_word (bs : List Bool) (source tags out : PackedHead) :
-    execute tick (bs.length+1) ⟨.clear,source,tags,⟨bs,[]⟩,out⟩ =
+private theorem clear_word (keepPad : Bool) (bs : List Bool) (source tags out : PackedHead) :
+    execute (tickMode keepPad) (bs.length+1) ⟨.clear,source,tags,⟨bs,[]⟩,out⟩ =
       (⟨.first,source,tags,⟨[],[]⟩,out⟩,[]) := by
   induction bs with
   | nil => rfl
   | cons b bs ih =>
-    rw [List.length_cons,next (show tick ⟨.clear,source,tags,⟨b::bs,[]⟩,out⟩ =
+    rw [List.length_cons,next (show tickMode keepPad ⟨.clear,source,tags,⟨b::bs,[]⟩,out⟩ =
       (⟨.clear,source,tags,⟨bs,[]⟩,out⟩,[]) from rfl),ih]
 
-private theorem pending_word (b : Bool) (bs : List Bool) (ps rs os : List PackedCell)
+def wireBits (keepPad : Bool) (bs : List Bool) : List Bool :=
+  if keepPad then bs++[false] else bs
+
+private def pendingBits (keepPad b : Bool) (bs : List Bool) : List Bool :=
+  if keepPad then bs++[false] else b::bs
+
+private theorem pending_word (keepPad : Bool) (b : Bool) (bs : List Bool) (ps rs os : List PackedCell)
     (tags : PackedHead) :
-    execute tick (bs.length+2)
+    execute (tickMode keepPad) (bs.length+2)
       ⟨.pending b,⟨ps,packet (bs++[false])++rs⟩,tags,⟨[],[]⟩,⟨os,[]⟩⟩ =
       (⟨.first,⟨(packet (bs++[false])).reverse++ps,rs⟩,tags,⟨[],[]⟩,
-        ⟨(packet (b::bs)).reverse++os,[]⟩⟩,[]) := by
+        ⟨(packet (pendingBits keepPad b bs)).reverse++os,[]⟩⟩,[]) := by
   induction bs generalizing b ps os with
-  | nil => rfl
+  | nil => cases keepPad <;> rfl
   | cons c bs ih =>
-    have T : tick ⟨.pending b,⟨ps,packet ((c::bs)++[false])++rs⟩,tags,⟨[],[]⟩,⟨os,[]⟩⟩ =
-        (⟨.pending c,⟨.data c::ps,packet (bs++[false])++rs⟩,tags,⟨[],[]⟩,⟨.data b::os,[]⟩⟩,[]) := rfl
+    have T : tickMode keepPad ⟨.pending b,⟨ps,packet ((c::bs)++[false])++rs⟩,tags,⟨[],[]⟩,⟨os,[]⟩⟩ =
+        (⟨.pending c,⟨.data c::ps,packet (bs++[false])++rs⟩,tags,⟨[],[]⟩,
+          ⟨.data (if keepPad then c else b)::os,[]⟩⟩,[]) := rfl
     rw [show (c::bs).length+2=(bs.length+2)+1 by simp, next T,ih]
-    simp [packet,List.reverse_append,List.map_cons,List.reverse_cons,List.append_assoc]
+    cases keepPad <;> simp [pendingBits,packet,List.reverse_append,List.map_cons,List.reverse_cons,List.append_assoc]
 
-private theorem scalar_word (bs : List Bool) (ps rs os : List PackedCell)
+private theorem scalar_word (keepPad : Bool) (bs : List Bool) (ps rs os : List PackedCell)
     (tags : PackedHead) (ne : bs≠[]) :
-    execute tick (bs.length+2)
+    execute (tickMode keepPad) (bs.length+2)
       ⟨.first,⟨ps,packet (bs++[false])++rs⟩,tags,⟨[],[]⟩,⟨os,[]⟩⟩ =
       (⟨.first,⟨(packet (bs++[false])).reverse++ps,rs⟩,tags,⟨[],[]⟩,
-        ⟨(packet bs).reverse++os,[]⟩⟩,[]) := by
+        ⟨(packet (wireBits keepPad bs)).reverse++os,[]⟩⟩,[]) := by
   cases bs with
   | nil => contradiction
   | cons b bs =>
-    have T : tick ⟨.first,⟨ps,packet ((b::bs)++[false])++rs⟩,tags,⟨[],[]⟩,⟨os,[]⟩⟩ =
-        (⟨.pending b,⟨.data b::ps,packet (bs++[false])++rs⟩,tags,⟨[],[]⟩,⟨os,[]⟩⟩,[]) := rfl
-    rw [show (b::bs).length+2=(bs.length+2)+1 by simp, next T,pending_word]
-    simp [packet,List.reverse_append,List.map_cons,List.reverse_cons,List.append_assoc]
+    have T : tickMode keepPad ⟨.first,⟨ps,packet ((b::bs)++[false])++rs⟩,tags,⟨[],[]⟩,⟨os,[]⟩⟩ =
+        (⟨.pending b,⟨.data b::ps,packet (bs++[false])++rs⟩,tags,⟨[],[]⟩,
+          ⟨(if keepPad then [.data b] else [])++os,[]⟩⟩,[]) := by cases keepPad <;> rfl
+    rw [show (b::bs).length+2=(bs.length+2)+1 by simp, next T,pending_word keepPad]
+    cases keepPad <;> simp [wireBits,pendingBits,packet,List.reverse_append,List.map_cons,List.reverse_cons,List.append_assoc]
 
 def scalarCost (ws : List (List Bool)) : Nat := (ws.map (·.length+2)).sum
 
 def padded (ws : List (List Bool)) : List PackedCell :=
   Counter.packed (ws.map (·++[false]))
 
-private theorem scalar_words (ws : List (List Bool)) (good : ∀ bs ∈ ws,bs≠[])
-    (ps os : List PackedCell) (tags : PackedHead) :
-    execute tick (scalarCost ws)
-      ⟨.first,⟨ps,padded ws⟩,tags,⟨[],[]⟩,⟨os,[]⟩⟩ =
-      (⟨.first,⟨(padded ws).reverse++ps,[]⟩,tags,⟨[],[]⟩,
-        ⟨(Counter.packed ws).reverse++os,[]⟩⟩,[]) := by
-  induction ws generalizing ps os with
+def coeffCells (keepPad : Bool) (ws : List (List Bool)) : List PackedCell :=
+  if keepPad then padded ws else Counter.packed ws
+
+private theorem coeffCells_cons (keepPad : Bool) (bs : List Bool) (ws : List (List Bool)) :
+    coeffCells keepPad (bs::ws)=packet (wireBits keepPad bs)++coeffCells keepPad ws := by
+  cases keepPad <;> rfl
+
+theorem coeffCells_pad_length (ws : List (List Bool)) :
+    (coeffCells true ws).length=(coeffCells false ws).length+ws.length := by
+  induction ws with
   | nil => rfl
   | cons bs ws ih =>
-    have H := scalar_word bs ps (padded ws) os tags (good _ List.mem_cons_self)
-    have G := ih (fun w h => good w (List.mem_cons_of_mem _ h))
-      ((packet (bs++[false])).reverse++ps) ((packet bs).reverse++os)
-    simpa [scalarCost,padded,Counter.packed,List.reverse_append,List.append_assoc] using join H G
+    rw [coeffCells_cons,coeffCells_cons,List.length_append,List.length_append,ih]
+    simp [wireBits,packet]
+    omega
 
-private theorem back_source (ps rs : List PackedCell) (tags out : PackedHead) :
-    execute tick (ps.length+1) ⟨.back,⟨ps,rs⟩,tags,⟨[],[]⟩,out⟩ =
+private theorem scalar_words (keepPad : Bool) (ws : List (List Bool)) (good : ∀ bs ∈ ws,bs≠[])
+    (ps os : List PackedCell) (tags : PackedHead) :
+    execute (tickMode keepPad) (scalarCost ws)
+      ⟨.first,⟨ps,padded ws⟩,tags,⟨[],[]⟩,⟨os,[]⟩⟩ =
+      (⟨.first,⟨(padded ws).reverse++ps,[]⟩,tags,⟨[],[]⟩,
+        ⟨(coeffCells keepPad ws).reverse++os,[]⟩⟩,[]) := by
+  induction ws generalizing ps os with
+  | nil => cases keepPad <;> rfl
+  | cons bs ws ih =>
+    have H := scalar_word keepPad bs ps (padded ws) os tags (good _ List.mem_cons_self)
+    have G := ih (fun w h => good w (List.mem_cons_of_mem _ h))
+      ((packet (bs++[false])).reverse++ps) ((packet (wireBits keepPad bs)).reverse++os)
+    simpa [scalarCost,padded,Counter.packed,coeffCells_cons,List.reverse_append,List.append_assoc] using join H G
+
+private theorem back_source (keepPad : Bool) (ps rs : List PackedCell) (tags out : PackedHead) :
+    execute (tickMode keepPad) (ps.length+1) ⟨.back,⟨ps,rs⟩,tags,⟨[],[]⟩,out⟩ =
       (⟨.done,⟨[],ps.reverse++rs⟩,tags,⟨[],[]⟩,out⟩,[]) := by
   induction ps generalizing rs with
   | nil => rfl
   | cons b bs ih =>
-    rw [List.length_cons,next (show tick ⟨.back,⟨b::bs,rs⟩,tags,⟨[],[]⟩,out⟩ =
+    rw [List.length_cons,next (show tickMode keepPad ⟨.back,⟨b::bs,rs⟩,tags,⟨[],[]⟩,out⟩ =
       (⟨.back,⟨bs,b::rs⟩,tags,⟨[],[]⟩,out⟩,[]) from rfl),ih]
     simp [List.reverse_cons,List.append_assoc]
+
+def cellsMode (keepPad : Bool) (tag count : List Bool) (ws : List (List Bool)) : List PackedCell :=
+  packet tag++packet count++coeffCells keepPad ws
 
 def cells (tag count : List Bool) (ws : List (List Bool)) : List PackedCell :=
   packet tag++packet count++Counter.packed ws
@@ -412,30 +447,39 @@ def cost (tag count : List Bool) (ws : List (List Bool)) : Nat :=
   (tag.length+1)+((count.length+1)+((count.length+1)+
     (scalarCost ws+(1+((padded ws).length+1)))))
 
+theorem write_exact_mode (keepPad : Bool) (tag count : List Bool) (ws : List (List Bool))
+    (good : ∀ bs ∈ ws,bs≠[]) (ts rest os : List PackedCell) :
+    execute (tickMode keepPad) (cost tag count ws)
+      ⟨.tag,⟨[],padded ws⟩,⟨ts,packet tag++rest⟩,⟨[],count⟩,⟨os,[]⟩⟩ =
+      (⟨.done,⟨[],padded ws⟩,⟨(packet tag).reverse++ts,rest⟩,⟨[],[]⟩,
+        ⟨(cellsMode keepPad tag count ws).reverse++os,[]⟩⟩,[]) := by
+  let x : PackedHead := ⟨[],padded ws⟩
+  let t : PackedHead := ⟨(packet tag).reverse++ts,rest⟩
+  let oc := (packet count).reverse++(packet tag).reverse++os
+  have A := tag_word keepPad tag ts os x ⟨[],count⟩ rest
+  have B := width_word keepPad count [] ((packet tag).reverse++os) x t
+  simp only [List.append_nil,← List.append_assoc] at B
+  have C := clear_word keepPad count.reverse x t ⟨oc,[]⟩
+  simp only [List.length_reverse] at C
+  have D := scalar_words keepPad ws good [] oc t
+  simp only [List.append_nil] at D
+  let o : PackedHead := ⟨(coeffCells keepPad ws).reverse++oc,[]⟩
+  have E : execute (tickMode keepPad) 1 ⟨.first,⟨(padded ws).reverse,[]⟩,t,⟨[],[]⟩,o⟩ =
+      (⟨.back,⟨(padded ws).reverse,[]⟩,t,⟨[],[]⟩,o⟩,[]) := rfl
+  have F := back_source keepPad (padded ws).reverse [] t o
+  simp only [List.length_reverse,List.reverse_reverse,List.append_nil] at F
+  exact (by
+    simpa only [cost,cellsMode,o,oc,x,t,List.reverse_append,List.append_assoc] using
+      join A (join B (join C (join D (join E F)))))
+
+
 theorem write_exact (tag count : List Bool) (ws : List (List Bool))
     (good : ∀ bs ∈ ws,bs≠[]) (ts rest os : List PackedCell) :
     execute tick (cost tag count ws)
       ⟨.tag,⟨[],padded ws⟩,⟨ts,packet tag++rest⟩,⟨[],count⟩,⟨os,[]⟩⟩ =
       (⟨.done,⟨[],padded ws⟩,⟨(packet tag).reverse++ts,rest⟩,⟨[],[]⟩,
-        ⟨(cells tag count ws).reverse++os,[]⟩⟩,[]) := by
-  let x : PackedHead := ⟨[],padded ws⟩
-  let t : PackedHead := ⟨(packet tag).reverse++ts,rest⟩
-  let oc := (packet count).reverse++(packet tag).reverse++os
-  have A := tag_word tag ts os x ⟨[],count⟩ rest
-  have B := width_word count [] ((packet tag).reverse++os) x t
-  simp only [List.append_nil,← List.append_assoc] at B
-  have C := clear_word count.reverse x t ⟨oc,[]⟩
-  simp only [List.length_reverse] at C
-  have D := scalar_words ws good [] oc t
-  simp only [List.append_nil] at D
-  let o : PackedHead := ⟨(Counter.packed ws).reverse++oc,[]⟩
-  have E : execute tick 1 ⟨.first,⟨(padded ws).reverse,[]⟩,t,⟨[],[]⟩,o⟩ =
-      (⟨.back,⟨(padded ws).reverse,[]⟩,t,⟨[],[]⟩,o⟩,[]) := rfl
-  have F := back_source (padded ws).reverse [] t o
-  simp only [List.length_reverse,List.reverse_reverse,List.append_nil] at F
-  exact (by
-    simpa only [cost,cells,o,oc,x,t,List.reverse_append,List.append_assoc] using
-      join A (join B (join C (join D (join E F)))))
+        ⟨(cells tag count ws).reverse++os,[]⟩⟩,[]) :=
+  write_exact_mode false tag count ws good ts rest os
 
 end Writer
 
@@ -607,6 +651,15 @@ private theorem return_tags (r : Result) (l t : List PackedCell) (H : l.reverse+
 def tapeBlock (tag : Nat) (ws : List (List Bool)) : List PackedCell :=
   Writer.cells (tagBits tag) (rowCount ws) ws
 
+def tapeBlockMode (keepPad : Bool) (tag : Nat) (ws : List (List Bool)) : List PackedCell :=
+  Writer.cellsMode keepPad (tagBits tag) (rowCount ws) ws
+
+theorem tapeBlockMode_pad_length (tag : Nat) (ws : List (List Bool)) :
+    (tapeBlockMode true tag ws).length=(tapeBlockMode false tag ws).length+ws.length := by
+  simp only [tapeBlockMode,Writer.cellsMode,List.length_append,Writer.coeffCells_pad_length,Nat.add_assoc]
+
+
+
 def blockPrefix (emitOne : Bool) (zs cs : List (List Bool)) : List PackedCell :=
   (if emitOne then tapeBlock 1 zs else []) ++ tapeBlock 2 cs
 
@@ -725,6 +778,35 @@ theorem dense_ofDense (cs : List (ZMod p)) (hc : CanonicalDense cs) :
   change cs[i]?.getD 0=cs[i]
   rw [List.getElem?_eq_getElem hj]
   rfl
+
+theorem block_exact_mode (keepPad : Bool) (hw : width p=rawWidth p+keepPad.toNat)
+    (tag : Nat) (cs : List (ZMod p)) (hc : CanonicalDense cs) :
+    tapeBlockMode keepPad tag (words cs)=factorFrame (ofDense cs,tag) := by
+  have ne : (words cs).map (·++[false])≠[] := by
+    have D := canonical_ne cs hc
+    cases cs <;> simp [words] at D ⊢
+  have T := Counter.tally_bits ((words cs).map (·++[false])) ne
+  have V : Writer.coeffCells keepPad (words cs)=cs.flatMap scalarFrame := by
+    clear T ne hc tag
+    induction cs with
+    | nil => cases keepPad <;> rfl
+    | cons a cs ih =>
+      change Writer.coeffCells keepPad (rawWord a::words cs)=scalarFrame a++cs.flatMap scalarFrame
+      rw [Writer.coeffCells_cons,ih]
+      have S : packet (Writer.wireBits keepPad (rawWord a))=scalarFrame a := by
+        cases keepPad with
+        | false =>
+          have h : width p=rawWidth p := by simpa using hw
+          simp [Writer.wireBits,scalarFrame,rawWord,h]
+        | true =>
+          have h : width p=rawWidth p+1 := by exact hw
+          simp [Writer.wireBits,scalarFrame,PublicNonmonicPowerIngress.padded_word,
+            PublicNonmonicPowerIngress.mountedWidth,h]
+      rw [S]
+  change Writer.cellsMode keepPad (tagBits tag) (rowCount (words cs)) (words cs)=_
+  rw [show rowCount (words cs)=canonicalBits (width cs.length) cs.length from by
+    simpa only [rowCount,words,List.length_map] using T]
+  simp only [Writer.cellsMode,tagBits,V,factorFrame,dense_ofDense cs hc,natFrame]
 
 theorem block_exact (pOdd : 2<p) (tag : Nat) (cs : List (ZMod p)) (hc : CanonicalDense cs) :
     tapeBlock tag (words cs)=factorFrame (ofDense cs,tag) := by

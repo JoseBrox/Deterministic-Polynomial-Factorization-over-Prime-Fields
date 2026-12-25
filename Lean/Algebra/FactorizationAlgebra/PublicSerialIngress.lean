@@ -889,7 +889,7 @@ theorem serial_squarefree_initializer {p : ℕ} [Fact p.Prime] (live : Lanes)
     simpa only [List.append_nil,Nat.add_assoc] using S
 
 open PublicQuotientTerminal (Saved)
-open PublicSquarefreeLayerFrame (Keep tagLaunch nextTag frameBudget)
+open PublicSquarefreeLayerFrame (Keep tagLaunch nextTag frameBudget frameBudgetMode)
 open PublicSquarefreeBlockCodec (words)
 open PublicSquarefreeDisposition (tagCost)
 open PrimeFieldFactorization.PublicFactorOutputCodec (factorFrame readFactors readFactors_frames)
@@ -897,20 +897,44 @@ open PrimeFieldFactorization.PublicFactorOutputCodec (factorFrame readFactors re
 private def unitKeep (out : Saved) (added : PackedHead) : Keep :=
   ⟨out.row,out.g,out.b,added,out.work.divisor⟩
 
+/-- Only the current low bit of the canonical prime ruler is inspected.
+For prime input this is precisely the exceptional two-bit public width. -/
+def squarefreeKeepPad (r : Row) : Bool :=
+  r.frame.modulus.rest.head? == some false
+
+private theorem unit_keep_pad {p : ℕ} [Fact p.Prime] (O : Ports) (l : Layout) (i : ℕ)
+    (fs : List (ZMod p)) (b : WordHead) :
+    squarefreeKeepPad (PublicQuotientUnit.unitSaved O l i fs b).row=decide (p=2) := by
+  change (some (low p) == some false)=decide (p=2)
+  obtain hp|hp := (Fact.out : p.Prime).eq_two_or_odd
+  · subst p
+    rfl
+  · have ne : p ≠ 2 := by omega
+    simp [low,hp,ne]
+
+theorem squarefree_output_width (p : ℕ) [Fact p.Prime] :
+    PrimeFieldFactorization.PublicFactorOutputCodec.width p =
+      rawWidth p + (decide (p=2) : Bool).toNat := by
+  by_cases e : p=2
+  · subst p
+    decide
+  · have H : 2<p := by have hp := (Fact.out : p.Prime).two_le; omega
+    simp [e,PublicNonmonicLinearOutput.nonmonic_width H]
+
 /-- The extra packed head is reserved from wire ingress; it is not
 opened by the unit branch. The tag and frame writer use the actual
 returned quotient and scratch heads. -/
 inductive FirstBlockState (C k : ℕ) where
   | prior (s : SquarefreeState C k) (added : PackedHead)
   | unitBlock (wire : WordHead) (flag : Bool) (d w : UnaryIndexTape.State)
-      (z : WiredSchoolbookState k (Fin 6)) (s : PublicSquarefreeLayerFrame.State)
+      (z : WiredSchoolbookState k (Fin 6)) (keepPad : Bool) (s : PublicSquarefreeLayerFrame.State)
 
   | inner (wire : WordHead) (flag : Bool) (d w : UnaryIndexTape.State)
       (z : WiredSchoolbookState k (Fin 6)) (s : PublicSquarefreeGcd.State)
 
 private def firstBlockInlet (added : PackedHead) : SquarefreeState C k → Option (FirstBlockState C k)
   | .quotient wire flag d w z (.emit (.unit out q)) =>
-    some (.unitBlock wire flag d w z
+    some (.unitBlock wire flag d w z (squarefreeKeepPad out.row)
       (tagLaunch true (unitKeep out added) out.x q out.work.target out.work.coefficient))
   | .quotient wire flag d w z (.emit (.ready out q)) =>
     if PublicSquarefreeGcd.preflight out q added then
@@ -923,9 +947,9 @@ def serialFirstBlockTick (live : Lanes) : FirstBlockState C k → FirstBlockStat
     match firstBlockInlet added s with
     | some v => (v,[])
     | none => let v := serialSquarefreeTick live s; (.prior v.1 added,v.2)
-  | .unitBlock wire flag d w z s =>
-    let v := PublicSquarefreeLayerFrame.tick s
-    (.unitBlock wire flag d w z v.1,v.2)
+  | .unitBlock wire flag d w z keepPad s =>
+    let v := PublicSquarefreeLayerFrame.tickMode keepPad s
+    (.unitBlock wire flag d w z keepPad v.1,v.2)
 
   | .inner wire flag d w z s =>
     let v := PublicSquarefreeGcd.tick s
@@ -942,10 +966,10 @@ private theorem ready_first_block (live : Lanes) (added : PackedHead) (s : Squar
 
 private theorem on_unit_block (live : Lanes) (wire : WordHead) (flag : Bool)
     (d w : UnaryIndexTape.State) (z : WiredSchoolbookState k (Fin 6))
-    (s : PublicSquarefreeLayerFrame.State) (t : ℕ) :
-    execute (serialFirstBlockTick (C := C) live) t (.unitBlock wire flag d w z s) =
-      let q := execute PublicSquarefreeLayerFrame.tick t s
-      (.unitBlock wire flag d w z q.1,q.2) := by
+    (keepPad : Bool) (s : PublicSquarefreeLayerFrame.State) (t : ℕ) :
+    execute (serialFirstBlockTick (C := C) live) t (.unitBlock wire flag d w z keepPad s) =
+      let q := execute (PublicSquarefreeLayerFrame.tickMode keepPad) t s
+      (.unitBlock wire flag d w z keepPad q.1,q.2) := by
   induction t generalizing s with
   | zero => rfl
   | succ t ih => simp only [execute.eq_2,serialFirstBlockTick,ih]
@@ -954,7 +978,7 @@ set_option maxHeartbeats 650000 in
 /-- From the reached unit alias, the carried normalized polynomial is
 the sole squarefree block. The old normalized input stays parked; only
 the copy already made by the initializer is read by the writer. -/
-theorem serial_unit_first_block {p : ℕ} [Fact p.Prime] (pOdd : 2<p) (live : Lanes)
+theorem serial_unit_first_block_exact {p : ℕ} [Fact p.Prime] (live : Lanes)
     (s : SquarefreeState C k) (wire : WordHead) (flag : Bool) (d w : UnaryIndexTape.State)
     (z : WiredSchoolbookState k (Fin 6)) (O : Ports) (l : Layout) (i : ℕ)
     (fs : List (ZMod p)) (positive : fs ≠ []) (b : WordHead)
@@ -966,9 +990,9 @@ theorem serial_unit_first_block {p : ℕ} [Fact p.Prime] (pOdd : 2<p) (live : La
     let buf := factorFrame (F,1)
     let k := unitKeep (PublicQuotientUnit.unitSaved O l i fs b) added
     ChargedSegment (serialFirstBlockTick live) (.prior s added)
-      (.unitBlock wire flag d w z
+      (.unitBlock wire flag d w z (decide (p=2))
         (.ready ⟨k,bank (fs++[1]),nextTag true,⟨[],buf⟩,⟨[],[]⟩⟩)) out
-      (t+1+(tagCost true+1+frameBudget (words (fs++[1])))) ∧
+      (t+1+(tagCost true+1+frameBudgetMode (decide (p=2)) (words (fs++[1])))) ∧
     0 < F.natDegree ∧ readFactors 1 buf = some ([(F,1)],[]) := by
   dsimp only
   let v : SquarefreeState C k := .quotient wire flag d w z
@@ -984,22 +1008,44 @@ theorem serial_unit_first_block {p : ℕ} [Fact p.Prime] (pOdd : 2<p) (live : La
   have P : ChargedSegment (serialFirstBlockTick live) (.prior s added) (.prior v added) out t :=
     ⟨j,hj.trans hi,J⟩
   have A : ChargedSegment (serialFirstBlockTick live) (.prior v added)
-      (.unitBlock wire flag d w z (tagLaunch true h (bank (fs++[1])) ⟨[],[]⟩ ⟨[],[]⟩ ⟨[],[]⟩))
-      [] 1 := ⟨1,by decide,rfl⟩
+      (.unitBlock wire flag d w z (decide (p=2)) (tagLaunch true h (bank (fs++[1])) ⟨[],[]⟩ ⟨[],[]⟩ ⟨[],[]⟩))
+      [] 1 := by
+    refine ⟨1,by decide,?_⟩
+    simp [execute,serialFirstBlockTick,firstBlockInlet,v,unit_keep_pad,h]
+    rfl
   have can := PublicHigherDerivativeTrim.canonical_kept fs (1 : ZMod p) one_ne_zero
-  have W := PublicSquarefreeLayerFrame.one_from_tag pOdd h (fs++[1]) can
+  have W := PublicSquarefreeLayerFrame.one_from_tag_mode (decide (p=2)) (squarefree_output_width p) h (fs++[1]) can
   obtain ⟨m,hm,M⟩ := W
   have B : ChargedSegment (serialFirstBlockTick (C := C) live)
-      (.unitBlock wire flag d w z (tagLaunch true h (bank (fs++[1])) ⟨[],[]⟩ ⟨[],[]⟩ ⟨[],[]⟩))
-      (.unitBlock wire flag d w z (.ready ⟨h,bank (fs++[1]),nextTag true,
+      (.unitBlock wire flag d w z (decide (p=2)) (tagLaunch true h (bank (fs++[1])) ⟨[],[]⟩ ⟨[],[]⟩ ⟨[],[]⟩))
+      (.unitBlock wire flag d w z (decide (p=2)) (.ready ⟨h,bank (fs++[1]),nextTag true,
         ⟨[],factorFrame (ofDense (fs++[1]),1)⟩,⟨[],[]⟩⟩)) []
-      (tagCost true+1+frameBudget (words (fs++[1]))) := ⟨m,hm,by rw [on_unit_block,M]⟩
+      (tagCost true+1+frameBudgetMode (decide (p=2)) (words (fs++[1]))) := ⟨m,hm,by rw [on_unit_block,M]⟩
   refine ⟨?_,?_,?_⟩
   · simpa only [List.append_nil] using (P.join A).join B
   · rw [ofDense_degree _ can]
     simpa using List.length_pos_iff.mpr positive
   · simpa only [List.length_cons,List.length_nil,List.flatMap_cons,List.flatMap_nil,List.append_nil]
       using readFactors_frames [(ofDense (fs++[1]),1)] (by simp) []
+
+theorem serial_unit_first_block {p : ℕ} [Fact p.Prime] (pOdd : 2<p) (live : Lanes)
+    (s : SquarefreeState C k) (wire : WordHead) (flag : Bool) (d w : UnaryIndexTape.State)
+    (z : WiredSchoolbookState k (Fin 6)) (O : Ports) (l : Layout) (i : ℕ)
+    (fs : List (ZMod p)) (positive : fs ≠ []) (b : WordHead)
+    (added : PackedHead) (out : List Bool) (t : ℕ)
+    (H : ChargedSegment (serialSquarefreeTick live) s
+      (.quotient wire flag d w z (.emit (.unit (PublicQuotientUnit.unitSaved O l i fs b) ⟨[],[]⟩)))
+      out t) :
+    let F := ofDense (fs++[1])
+    let buf := factorFrame (F,1)
+    let k := unitKeep (PublicQuotientUnit.unitSaved O l i fs b) added
+    ChargedSegment (serialFirstBlockTick live) (.prior s added)
+      (.unitBlock wire flag d w z false
+        (.ready ⟨k,bank (fs++[1]),nextTag true,⟨[],buf⟩,⟨[],[]⟩⟩)) out
+      (t+1+(tagCost true+1+frameBudget (words (fs++[1])))) ∧
+    0 < F.natDegree ∧ readFactors 1 buf = some ([(F,1)],[]) := by
+  have E := serial_unit_first_block_exact live s wire flag d w z O l i fs positive b added out t H
+  simpa only [Nat.ne_of_gt pOdd,decide_false,PublicSquarefreeLayerFrame.frameBudgetMode_false] using E
 
 private theorem on_inner (live : Lanes) (wire : WordHead) (flag : Bool)
     (d w : UnaryIndexTape.State) (z : WiredSchoolbookState k (Fin 6))
@@ -1129,7 +1175,7 @@ private theorem ready_frame (live : Lanes) (s : FirstBlockState C k)
     (H : (frameInlet s).isSome = true) : serialFirstBlockTick live s = (s,[]) := by
   cases s with
   | prior _ _ => simp [frameInlet] at H
-  | unitBlock _ _ _ _ _ _ => simp [frameInlet] at H
+  | unitBlock _ _ _ _ _ _ _ => simp [frameInlet] at H
   | inner wire flag d w z s => cases s <;> first | rfl | simp [frameInlet] at H
 
 private theorem on_frame (live : Lanes) (wire : WordHead) (flag : Bool)
