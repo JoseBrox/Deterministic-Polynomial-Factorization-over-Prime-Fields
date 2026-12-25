@@ -220,4 +220,117 @@ theorem firstGradeZeroPacket (hn : 1 < n+1) (cardK : ℕ) (hcard : cardK = Finty
 
 end LiteralPacket
 
+
+/-- The nonzero grade never refuses its finite residue. In the only
+case needing a lower Hasse check, the literal numerator has a factor
+vanishing at the evaluation mark. -/
+theorem firstPositiveResidue_isSome {K : Type} [Field K] [DecidableEq K]
+    {n v : ℕ} (hn : 1 < n+1) (f : DenseMaskRow K v)
+    {F : K[X]} (hf : denseCertificatePolynomial f = F) (hs : F.Separable)
+    (d : ℕ) (ζ t u ρ : K) (hu : F.IsRoot u) (s b i : Fin (n+1)) (hb : b ≠ 0) :
+    ∃ c, denseBranchColumnResidue (DenseN4Wrap.firstFraction hn f d ζ t b i)
+      u (firstMarkBranchWeight t u) ζ ρ (F.derivative.eval u) s b = some c := by
+  let A := DenseN4Wrap.firstFraction hn f d ζ t b i
+  let w := firstMarkBranchWeight t u
+  let data := denseBranchRowExponent w s b
+  let l := data.1
+  let e := data.2
+  let m : ℕ := (if u=t then 1 else 0)+1
+  have hm : denseBranchFirstHasse A.den u = some m :=
+    (FirstPairJets.first_denominator f t u hf hu hs hn d ζ b i).1
+  have H : (l.val : ℤ) + w*(b.val : ℤ)+(s.val : ℤ) = ((n+1 : ℕ) : ℤ)*e :=
+    (denseBranchRowExponent_exact w s b).1
+  have hq : (0 : ℤ) < ((n+1 : ℕ) : ℤ) := by positivity
+  have hb₀ : 0 < b.val := Nat.pos_of_ne_zero (fun h => hb (Fin.ext h))
+  have he : w ≤ e := by
+    rcases eq_or_ne u t with h | h
+    · have hW : w = 1 := by simp [w,firstMarkBranchWeight,h]
+      rw [hW] at H ⊢
+      by_contra! hneg
+      have hnon := mul_nonpos_of_nonneg_of_nonpos hq.le (show e ≤ 0 by omega)
+      omega
+    · have hW : w = 0 := by simp [w,firstMarkBranchWeight,h]
+      rw [hW] at H ⊢
+      by_contra! hneg
+      have hnon := mul_neg_of_pos_of_neg hq hneg
+      omega
+  have hmW : (m : ℤ) = w+1 := by
+    by_cases h : u=t <;> simp [m,w,firstMarkBranchWeight,h]
+  have hk : (m : ℤ)-e ≤ 1 := by omega
+  have H0 (hK : (m : ℤ)-e = 1) : denseMarkedHasse (A.num l) u 0 = 0 := by
+    have hEW : e = w := by omega
+    by_cases hL : l.val = 0
+    · have hu₀ : F.eval u = 0 := hu
+      rw [denseMarkedHasse_exact,taylor_coeff_zero]
+      change (denseCertificatePolynomial ((DenseN4Wrap.firstFraction hn f d ζ t b i).num l)).eval u = _
+      rw [FirstPairJets.literal_column,ite_eq_left hL,hf,eval_mul,hu₀,mul_zero]
+    · have hh : u = t := by
+        by_contra h
+        have hW : w = 0 := by simp [w,firstMarkBranchWeight,h]
+        rw [hEW,hW] at H
+        omega
+      have hW : w = 1 := by simp [w,firstMarkBranchWeight,hh]
+      rw [hEW,hW] at H
+      have hLpos : 0 < l.val := Nat.pos_of_ne_zero hL
+      have hR : FirstPairJets.rowLinear b l = true := by
+        unfold FirstPairJets.rowLinear
+        rw [FirstPairJets.rowPreimage,dite_eq_left hLpos,decide_eq_true_eq]
+        change l.val-1 < n+1-b.val
+        have hbnd := b.isLt
+        omega
+      rw [denseMarkedHasse_exact,taylor_coeff_zero]
+      change (denseCertificatePolynomial ((DenseN4Wrap.firstFraction hn f d ζ t b i).num l)).eval u = _
+      rw [FirstPairJets.literal_column,ite_eq_left hR,ite_eq_right hL]
+      simp [hh]
+  change ∃ c, denseBranchResidue (A.num l) A.den u e _ ρ (F.derivative.eval u) b.val = some c
+  unfold denseBranchResidue
+  rw [hm]
+  by_cases hn' : (m : ℤ)-e < 0
+  · have HN : (m : ℤ) < e := by omega
+    simp [HN]
+  · have hz : denseBranchBelowZero (A.num l) u ((m : ℤ)-e).toNat = true := by
+      apply (denseBranchBelowZero_exact _ _ _).mpr
+      intro j hj
+      have Hnat := Int.toNat_of_nonneg (show 0 ≤ (m : ℤ)-e by omega)
+      have h₀ : j=0 := by omega
+      have h₁ : (m : ℤ)-e=1 := by omega
+      simpa only [h₀] using H0 h₁
+    have hN : ¬ (m : ℤ) < e := by omega
+    simp [hN,hz]
+
+
+section LiteralOk
+
+open QuotientBranchResidues
+variable {K : Type} [Field K] [DecidableEq K] [Fintype K] {n v : ℕ}
+variable {F : K[X]} (f : DenseMaskRow K v) (hf : denseCertificatePolynomial f = F)
+variable (hm : F.Monic) (hd : 1 < F.natDegree) (hs : F.Splits) (hsep : F.Separable)
+local notation "F₁" => (F.map (AdjoinRoot.of F))
+local notation "O" => (FirstPairJets.ops f F.natDegree (Polynomial.natDegree F₁))
+
+include hf hm hd hs hsep in
+/-- Every checked finite packet has the canonical success word. -/
+theorem firstJet_literal_ok (hn : 1 < n+1) (cardK : ℕ) (hcard : cardK = Fintype.card K)
+    (d : ℕ) (ζ : K) (sb : Fin (n+1) × Fin (n+1)) (i : Fin (n+1)) :
+    (FirstPairJets.mount f cardK F.natDegree (F₁).natDegree d ζ sb i).ok = (O).one := by
+  rcases sb with ⟨s₀,b⟩
+  by_cases hb : b = 0
+  · subst b
+    rw [firstGradeZeroPacket f hf hm hd hs hsep hn cardK hcard d ζ s₀ i]
+  · apply firstGradeZeroWord_ext f hf hm hd hs hsep
+    intro t u ht hu
+    let R := FirstNativePhase.fibre f hf hm hd t u ht hu
+    let P := FirstPairJets.mount f cardK F.natDegree (F₁).natDegree d ζ (s₀,b) i
+    obtain ⟨z,hz⟩ := firstPositiveResidue_isSome hn f hf hsep d ζ t u 1 hu s₀ b i hb
+    have H := FirstPairJets.mount_exact f hf hm hd hsep t u ht hu cardK hcard hn d ζ (s₀,b) i
+    dsimp only at H
+    rw [MountedFirstFrame.rows_exact,denseMarkedHasse_exact,hf,taylor_coeff_one,hz] at H
+    change specialize O R P = some z at H
+    have hOk : R.eval P.ok = 1 := by
+      by_contra hp
+      simp [specialize,hp] at H
+    exact hOk.trans R.one.symm
+
+end LiteralOk
+
 end PrimeFieldFactorization.RiemannRoch

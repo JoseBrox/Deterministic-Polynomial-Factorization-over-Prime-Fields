@@ -10406,3 +10406,7 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.FinishedFieldHandoff.orbitPrefix_mapped_preimage
 #print axioms PrimeFieldFactorization.RiemannRoch.FinishedFieldHandoff.advanceTarget_from_actual_capture
 #print axioms PrimeFieldFactorization.RiemannRoch.FinishedFieldHandoff.advanceCofactor_from_actual_capture
+
+#print axioms PrimeFieldFactorization.RiemannRoch.firstPositiveResidue_isSome
+#print axioms PrimeFieldFactorization.RiemannRoch.firstJet_literal_ok
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairAssembly.readPairsOfMount

@@ -18,12 +18,13 @@ structure GradeZeroIngress (c : MountedOwnerLoop.Chart K n s a) (cardK d₀ : �
   width : d₀ = c.F.natDegree
   card : cardK = Fintype.card K
 
-/-- Fill grade-zero packets directly, then use the original finite
-test, leading assembly, normalizer, dispatch, and seal. -/
+/-- Prefill grade zero and omit the certified finite guard. The frozen
+finite values and the original dispatch and seal are unchanged. -/
 noncomputable def runGradeZeroAtDegree (c : MountedOwnerLoop.Chart K n s a) (p cardK d₀ : ℕ)
     (_ : GradeZeroIngress c cardK d₀) : Option (MountedOwnerLoop.Reply K n s a) :=
   let prepared := FirstNativePhase.mountWithGradeZero true c.cover p cardK d₀ d₀ c.d c.zeta
-  let finite := FirstPairAssembly.finiteWordsOfMount c.cover d₀ d₀ prepared
+  let read := FirstPairAssembly.readPairsOfMount c.cover d₀ d₀ prepared
+  let finite := some fun sb ij => (read sb ij).value
   let assembled := FirstPairLeading.assembleFrom c.cover d₀ c.d c.zeta c.order c.alpha finite
   runObserved c (FirstPairLeading.runAssembled c.F c.d c.zeta assembled)
 
@@ -44,7 +45,42 @@ theorem runGradeZeroAtDegree_eq (c : MountedOwnerLoop.Chart K n s a) (p cardK d�
     clear hb
     subst b
     exact E
-  simp only [runGradeZeroAtDegree,H,runAtDegree,FirstPairLeading.runAtDegree,
-    FirstPairLeading.assemble,FirstPairAssembly.finiteWords]
+  let O := FirstPairJets.ops c.cover d₀ d₀
+  let old := FirstNativePhase.mount (n := n) c.cover p cardK d₀ d₀ c.d c.zeta
+  have Hchecked (sb : Fin (n+1) × Fin (n+1)) (i : Fin (n+1)) :
+      (old.finite sb i).ok = O.one := by
+    change ((FirstNativePhase.mount (n := n) c.cover p cardK d₀ d₀ c.d c.zeta).finite sb i).ok = _
+    rw [FirstNativePhase.mount_finite,FirstNativePhase.reweight]
+    change ((FirstNativePhase.mount (n := n) c.cover p cardK d₀ d₀ c.d c.zeta).jets sb i).ok = _
+    rw [FirstNativePhase.mount_jets]
+    change (FirstPairJets.mount c.cover cardK d₀ d₀ c.d c.zeta sb i).ok = (FirstPairJets.ops c.cover d₀ d₀).one
+    rw [cert.width]
+    have E := firstJet_literal_ok c.cover cert.cover cert.monic cert.degree cert.splits cert.separable
+      c.order cardK cert.card c.d c.zeta sb i
+    generalize hb : (c.F.map (AdjoinRoot.of c.F)).natDegree = b at E
+    have H := hb.symm.trans (FirstPairJets.second_degree cert.monic cert.degree)
+    clear hb
+    subst b
+    exact E
+  have Hall (sb ij : Fin (n+1) × Fin (n+1)) :
+      O.eq (FirstPairAssembly.readPairsOfMount c.cover d₀ d₀ old sb ij).ok O.one = true := by
+    change (FirstPairJets.ops c.cover d₀ d₀).eq _ _ = _
+    rw [FirstPairAssembly.eq_words]
+    simp only [FirstPairAssembly.readPairsOfMount,Vector.getElem_ofFn]
+    rcases sb with ⟨s₀,b⟩
+    rcases ij with ⟨g,i⟩
+    change (FirstNativePhase.solverRead O old (s₀,b) (g,i)).ok = O.one
+    unfold FirstNativePhase.solverRead
+    split
+    · exact Hchecked (s₀,b) i
+    · rfl
+  change runObserved c (FirstPairLeading.runAssembled c.F c.d c.zeta
+    (FirstPairLeading.assembleFrom c.cover d₀ c.d c.zeta c.order c.alpha
+      (some fun sb ij => (FirstPairAssembly.readPairsOfMount c.cover d₀ d₀
+        (FirstNativePhase.mountWithGradeZero true c.cover p cardK d₀ d₀ c.d c.zeta) sb ij).value))) =
+    runAtDegree c p cardK d₀
+  rw [H]
+  simp only [runAtDegree,FirstPairLeading.runAtDegree,FirstPairLeading.assemble,
+    FirstPairAssembly.finiteWords,FirstPairAssembly.finiteWordsOfMount,ite_eq_left Hall,old,O]
 
 end PrimeFieldFactorization.RiemannRoch.FirstPairReceive

@@ -173,14 +173,19 @@ theorem pair_unique {a b : K[X][X]} (ha : a.natDegree < F.natDegree) (hb : b.nat
 
 end Uniqueness
 
-/-- Cache the exact requests, including checked off-grade zeros.
-The only admission is equality of these bounded ok words to one. -/
-def finiteWordsOfMount (f : DenseMaskRow K s) (d₀ e₀ : ℕ)
-    (out : FirstNativePhase.Prepared (Word K d₀ e₀) Q) : Option (Ix → Ix → Word K d₀ e₀) :=
+/-- Freeze the same finite reads once for both receiver entry points. -/
+def readPairsOfMount (f : DenseMaskRow K s) (d₀ e₀ : ℕ)
+    (out : FirstNativePhase.Prepared (Word K d₀ e₀) Q) : Ix → Ix → Packet (Word K d₀ e₀) :=
   let O := FirstPairJets.ops f d₀ e₀
   let tab := Vector.ofFn fun a : J => Vector.ofFn fun b : J =>
     Vector.ofFn fun c : J => Vector.ofFn fun d' : J => FirstNativePhase.solverRead O out (a,b) (c,d')
-  let read := fun (sb ij : Ix) => tab[sb.1.val][sb.2.val][ij.1.val][ij.2.val]
+  fun sb ij => tab[sb.1.val][sb.2.val][ij.1.val][ij.2.val]
+
+/-- Admission for an unchecked table. -/
+def finiteWordsOfMount (f : DenseMaskRow K s) (d₀ e₀ : ℕ)
+    (out : FirstNativePhase.Prepared (Word K d₀ e₀) Q) : Option (Ix → Ix → Word K d₀ e₀) :=
+  let O := FirstPairJets.ops f d₀ e₀
+  let read := readPairsOfMount f d₀ e₀ out
   if ∀ sb ij : Ix, O.eq (read sb ij).ok O.one = true then
     some fun sb ij => (read sb ij).value
   else none
@@ -195,7 +200,7 @@ theorem finiteWords_exact (f : DenseMaskRow K s) (p cardK d₀ e₀ d : ℕ) (ζ
     let read := FirstNativePhase.solverRead O out
     finiteWords (n := n) f p cardK d₀ e₀ d ζ =
       if ∀ sb ij, (read sb ij).ok = O.one then some fun sb ij => (read sb ij).value else none := by
-  simp only [finiteWords,finiteWordsOfMount,Vector.getElem_ofFn,eq_words]
+  simp only [finiteWords,finiteWordsOfMount,readPairsOfMount,Vector.getElem_ofFn,eq_words]
 
 section CRT
 variable {F : K[X]} (f : DenseMaskRow K s) (hf : φ f = F) (hv : 1 < s)
