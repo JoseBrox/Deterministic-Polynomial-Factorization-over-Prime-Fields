@@ -10556,3 +10556,6 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.afterAtMeasuredAllSheets
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.runCertifiedAllSheets
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.runCertifiedAllSheets_eq
+
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.continued_native_plateau_live
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.next_native_plateau_from_live

@@ -240,7 +240,7 @@ agree on the ready solver reply and its captures. The guarded branch
 may instead stop with a proper factor of the original polynomial.
 The shared cardinal word is retained; the original positive degree
 and odd cover prime verify that the measured cap admits this window. -/
-theorem continued_native_plateau
+theorem continued_native_plateau_live
     (he : PrimaryCoefficientHandoff.depth p Q 3 = PrimaryCoefficientHandoff.depth p Q 2)
     (hf : φ f = A.original.source)
     (hprod : A.original.source.map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j)))
@@ -254,8 +254,13 @@ theorem continued_native_plateau
       a = .inl (.inr (i,x,g,h)) ∧ ProperSplit A.original.source (φ g) (φ h)) ∨
     (∃ (cs : Fin m → Fresh J Q) (out : SolverReply T c),
       a = .inr (cs,some out) ∧ r = some out ∧ (∀ j, (out.1 j).2 = (cs j).1) ∧
-        IssuedPowerPreflight.AnchoredObserved A f tp hprod start nextPort 3
-          (PrimaryReachedDrive.windowCap T c.cover) out) := by
+        ∃ V : Fin m → SplitCoverDivisor (source A 3) Q,
+          IssuedPowerPreflight.AnchoredObservedOn A f tp hprod start nextPort 3
+            (PrimaryReachedDrive.windowCap T c.cover) V out ∧
+          (let _ := PrimaryWindowChart.coverFact A 3
+           let _ := PrimaryWindowChart.coverFiniteDim A 3
+           let _ := PrimaryWindowChart.coverGalois A 3
+           ∀ j, MountedOwnerLive.LiveAt (chart A 3) (terminalInfinitySeed (chart A 3)) 1 (V j))) := by
   let c := nextChart A f tp start nextPort
   have hCap : 3 ≤ PrimaryReachedDrive.windowCap T c.cover := by
     have hDegree : (φ c.cover).natDegree = Q*d := by
@@ -289,11 +294,82 @@ theorem continued_native_plateau
     (FirstPairAssembly.compatiblePolicy Fact.out hE fallback) nextPort bank h.1 reader 3
     (PrimaryReachedDrive.windowCap T c.cover)
   have hCard := cardWord_plateau A he
-  rcases H with ⟨i,x,g,b,hDrive,hSplit⟩ | ⟨cs,out,V,hDrive,hOld,hRows,hObs,_⟩
+  rcases H with ⟨i,x,g,b,hDrive,hSplit⟩ | ⟨cs,out,V,hDrive,hOld,hRows,hObs,hLive⟩
   · rw [← hCard] at hDrive
     exact .inl ⟨i,x,g,b,hDrive,hSplit⟩
   · rw [← hCard] at hDrive
-    exact .inr ⟨cs,out,hDrive,hr.trans hOld,hRows,⟨V,hObs⟩⟩
+    exact .inr ⟨cs,out,hDrive,hr.trans hOld,hRows,⟨V,hObs,hLive.2⟩⟩
+
+/-- Forget the per-owner receipts when the caller only needs the original
+two-window observation interface. -/
+theorem continued_native_plateau
+    (he : PrimaryCoefficientHandoff.depth p Q 3 = PrimaryCoefficientHandoff.depth p Q 2)
+    (hf : φ f = A.original.source)
+    (hprod : A.original.source.map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j)))
+    (bank : Banks K₂ n s m) (r : Option (Reached A (nextChart A f tp start nextPort)))
+    (hRun : runCertified A f tp start hE fallback nextPort hf = some (.inr (bank,r)))
+    (reader : PrimeFieldScalarReader (K := J) p) :
+    let c := nextChart A f tp start nextPort
+    let a := IssuedPowerPreflight.drive T reader c (cardWord p n) bank 3
+      (PrimaryReachedDrive.windowCap T c.cover)
+    (∃ (i : Fin m) (x : Fresh J Q) (g h : DenseMaskRow (ZMod p) s),
+      a = .inl (.inr (i,x,g,h)) ∧ ProperSplit A.original.source (φ g) (φ h)) ∨
+    (∃ (cs : Fin m → Fresh J Q) (out : SolverReply T c),
+      a = .inr (cs,some out) ∧ r = some out ∧ (∀ j, (out.1 j).2 = (cs j).1) ∧
+        IssuedPowerPreflight.AnchoredObserved A f tp hprod start nextPort 3
+          (PrimaryReachedDrive.windowCap T c.cover) out) := by
+  rcases continued_native_plateau_live A f tp start hE fallback nextPort he hf hprod bank r hRun reader with
+    h | ⟨cs,out,hDrive,hReply,hRows,V,hObs,_⟩
+  · exact .inl h
+  · exact .inr ⟨cs,out,hDrive,hReply,hRows,⟨V,hObs⟩⟩
+
+set_option maxHeartbeats 1300000 in
+omit [Fintype (Next (tower A 2))] [CharP (Next (tower A 2)) p] in
+/-- Continue with the very same mounted reply and per-owner histories.
+The literal next tag supplies the separate strict cap receipt. The
+guard may still return a proper split rather than another ready bank. -/
+theorem next_native_plateau_from_live
+    [Fintype (Next (tower A 3))] [CharP (Next (tower A 3)) p]
+    (he : PrimaryCoefficientHandoff.depth p Q 4 = PrimaryCoefficientHandoff.depth p Q 3)
+    (hf : φ f = A.original.source)
+    (hprod : A.original.source.map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j)))
+    (port : RetainedScalarRootPort (Next (tower A 3)) Q)
+    (reader : PrimeFieldScalarReader (K := Next (tower A 3)) p)
+    (out : SolverReply T (nextChart A f tp start nextPort)) (cap : ℕ)
+    (W : Fin m → SplitCoverDivisor (source A 3) Q)
+    (hObs : IssuedPowerPreflight.AnchoredObservedOn A f tp hprod start nextPort 3 cap W out)
+    (hEach : let _ := PrimaryWindowChart.coverFact A 3
+      let _ := PrimaryWindowChart.coverFiniteDim A 3
+      let _ := PrimaryWindowChart.coverGalois A 3
+      ∀ j, MountedOwnerLive.LiveAt (chart A 3) (terminalInfinitySeed (chart A 3)) 1 (W j))
+    (w : Fin Q × Fin Q → ℕ) (free checks : ℕ)
+    (cells : ∀ j, MountedOwnerSeal.Sealed K₃ n s (out.1 j).2.v d (source A 3) w)
+    (tag : out.2 = .next 3 w free checks cells) :
+    let old : Banks K₃ n s m := fun j => ⟨_,(cells j).2⟩
+    let c := PrimaryAnchoredDrive.ctx A 3 f tp start port
+    let a := IssuedPowerPreflight.drive (tower A 3) reader c (Fintype.card (Next (tower A 3))) old 4 cap
+    4 ≤ cap ∧
+    ((∃ (i : Fin m) (x : Fresh (Next (tower A 3)) Q) (g h : DenseMaskRow (ZMod p) s),
+      a = .inl (.inr (i,x,g,h)) ∧ ProperSplit A.original.source (φ g) (φ h)) ∨
+    (∃ (cs : Fin m → Fresh (Next (tower A 3)) Q) (r : SolverReply (tower A 3) c)
+        (U : Fin m → SplitCoverDivisor (source A 4) Q),
+      a = .inr (cs,some r) ∧ PrimaryReachedDrive.driveAt (tower A 3) c old 4 cap = some r ∧
+      (∀ j, (r.1 j).2 = (cs j).1) ∧
+      IssuedPowerPreflight.AnchoredObservedOn A f tp hprod start port 4 cap U r ∧
+      (let _ := PrimaryWindowChart.coverFact A 4
+       let _ := PrimaryWindowChart.coverFiniteDim A 4
+       let _ := PrimaryWindowChart.coverGalois A 4
+       MountedOwnerLive.Live (chart A 4) 2 (∑j, U j) ∧
+         ∀ j, MountedOwnerLive.LiveAt (chart A 4) (terminalInfinitySeed (chart A 4)) 2 (U j)))) := by
+  obtain ⟨rows, obs⟩ := hObs
+  rw [tag] at obs
+  obtain ⟨hCap, h⟩ :=
+    IssuedPowerPreflight.observed_next_plateau (ell := 2) A f tp hprod he hf start port W
+      rows out.1 w free checks cap cells obs reader
+  refine ⟨hCap, ?_⟩
+  rcases h with split | ⟨cs,r,V,hDrive,hRun,hRows,hNew,hRec⟩
+  · exact .inl split
+  · exact .inr ⟨cs,r,IssuedPowerPreflight.plateauVector A he V,hDrive,hRun,hRows,hNew,hRec 1 hEach⟩
 
 end NativePlateau
 
