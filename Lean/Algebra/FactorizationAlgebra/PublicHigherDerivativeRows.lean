@@ -894,6 +894,14 @@ def derivativeCoeffs (pre : List (ZMod p)) (b : ZMod p) : List (ZMod p) :=
 def derivativePacket (pre : List (ZMod p)) (b : ZMod p) : List PackedCell :=
   paddedCoefficients (derivativeCoeffs pre b)
 
+/-- The literal fixed-width word emitted by the derivative stream is
+the named derivative packet, including its high zero records. -/
+theorem products_packet (pre : List (ZMod p)) (b : ZMod p) :
+    packets (PublicNonmonicPowerIngress.mountedWidth p)
+      (products p 1 ((normalizedCoeffs pre b).map ZMod.val).tail) = derivativePacket pre b := by
+  rw [← List.map_tail,valProducts,mountedPackets]
+  rfl
+
 def rawBudget (pre : List (ZMod p)) (b : ZMod p) (e : List Bool) :=
   (PublicHigherDerivativeGuard.budget pre b e+1)+
     stageBudget (PublicNonmonicPowerIngress.mountedWidth p) (packetResult pre b).length
@@ -949,10 +957,10 @@ theorem raw_regular (pre : List (ZMod p)) (b : ZMod p) (h : 2≤pre.length) (hb 
   have t₂ := PublicHigherStride.ready_false _ r events _ ⟨[],[]⟩ t₁
   obtain ⟨a,xs,E⟩ : ∃ a xs, vs=a::xs := by cases E : vs <;> first | exact ⟨_,_,rfl⟩ | simp [E] at hlenvs
   have hx : ∀ a ∈ xs, a<p := fun c hmem => hvs c (by rw [E]; exact List.mem_cons_of_mem _ hmem)
-  have tail : xs=cs.tail.map ZMod.val := by rw [List.map_tail,← show vs=cs.map ZMod.val from rfl,E]; rfl
+  have tail : xs=vs.tail := by rw [E]; rfl
   have prod : packets w (products p 1 xs)=derivativePacket pre b := by
-    rw [tail,valProducts,mountedPackets]
-    rfl
+    rw [tail]
+    exact products_packet pre b
   have fexp : f.spentExponent=⟨e.reverse,[]⟩ := rfl
   have eq : r = ⟨l.frame w p last [],master,orig,⟨[],packets w (a::xs)⟩,f⟩ := by
     rw [← E]; simp only [r] at pk ⊢; rw [pk]
