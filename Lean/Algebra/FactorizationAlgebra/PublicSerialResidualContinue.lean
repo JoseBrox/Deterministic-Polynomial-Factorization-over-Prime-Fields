@@ -49,7 +49,7 @@ private def beginReclaim (v : SerialPark k) (h : Held)
   .spare (keepOnly v h) q h.tags h.count ⟨.seek,h.spare.past,h.spare.rest⟩
 
 private def decisionReady : PublicRemainderDecision.State → Bool
-  | .ready .. => true
+  | .ready .. | .zero .. => true
   | _ => false
 
 private def afterSpare (park : Park k) (q : PublicRemainderDecision.State)
@@ -60,11 +60,11 @@ private def afterTags (park : Park k) (q : PublicRemainderDecision.State)
     (target : PackedHead) (count : WordHead) (s : Wipe PackedCell) (live : Lanes) : State C k live :=
   let work : Workspace := ⟨target,⟨s.past,s.rest⟩,count⟩
   match PublicRemainderSettle.exit work q with
-  | some (s@(.ready ..)) => .chain park (.remainder (.upstream s))
+  | some (s@(.ready ..)) | some (s@(.zero ..)) => .chain park (.remainder (.upstream s))
   | _ => .refused park q work
 
-/-- Only the positively classified state on the authenticated unit-origin
-route has an erasing exit. Zero, malformed and pure remain in Decision. -/
+/-- Only ready or zero at the authenticated unit-origin classifier has an
+erasing exit. Malformed and pure remain in Decision. -/
 def tick (live : Lanes) : State C k live → State C k live × List Bool
   | .opening v h permit r g x b =>
       (.deciding v h permit (PublicRemainderSettle.admit r g x b),[])
@@ -114,6 +114,25 @@ private theorem throughTags (live : Lanes) (park : Park k) (q : PublicRemainderD
     rintro ⟨mode,l,r⟩ H
     cases mode <;> first | rfl | cases H
 
+private theorem settle_classified (live : Lanes) (v : SerialPark k) (h : Held)
+    (permit : Retired C live v h) (q : PublicRemainderDecision.State)
+    (s : PublicRemainderSettle.State) (ready : decisionReady q=true)
+    (exit : afterTags (C := C) (keepOnly v h) q ⟨[],[]⟩ ⟨[],[]⟩ ⟨.done,[],[]⟩ live =
+      .chain (keepOnly v h) (.remainder (.upstream s))) :
+    ChargedSegment (tick live) (.deciding v h permit q)
+      (.chain (v,h.original,h.block) (.remainder (.upstream s))) [] (reclaimBudget h) := by
+  let park := keepOnly v h
+  have E := permit.count_blank
+  have A : ChargedSegment (tick live) (.deciding v h permit q)
+      (.spare park q h.tags h.count ⟨.seek,h.spare.past,h.spare.rest⟩) [] 1 :=
+    ⟨1,by decide,by simp [execute,tick,ready,beginReclaim,park]⟩
+  have B := throughSpare (C := C) live park q h.tags h.count h.spare.past h.spare.rest
+  have AB := A.join B
+  rw [E] at AB
+  have D := throughTags (C := C) live (keepOnly v h) q h.tags.past h.tags.rest
+  rw [exit] at D
+  simpa only [reclaimBudget,List.nil_append,park,keepOnly] using AB.join D
+
 /-- Reclaim the two actual retired heads. The blank third lane is loaned
 unchanged. The final row is Settle.exit, not another classifier admission. -/
 theorem settle_ready (live : Lanes) (v : SerialPark k) (h : Held)
@@ -121,18 +140,8 @@ theorem settle_ready (live : Lanes) (v : SerialPark k) (h : Held)
     (r : Row) (g x : PackedHead) (b : WordHead) :
     ChargedSegment (tick live) (.deciding v h permit (.ready tag r g x b))
       (.chain (v,h.original,h.block) (.remainder (.upstream (.ready tag r g x b PublicRemainderSecond.blank))))
-      [] (reclaimBudget h) := by
-  let q := PublicRemainderDecision.State.ready tag r g x b
-  let park := keepOnly v h
-  have E := permit.count_blank
-  have A : ChargedSegment (tick live) (.deciding v h permit q)
-      (.spare park q h.tags h.count ⟨.seek,h.spare.past,h.spare.rest⟩) [] 1 :=
-    ⟨1,by decide,rfl⟩
-  have B := throughSpare (C := C) live park q h.tags h.count h.spare.past h.spare.rest
-  have AB := A.join B
-  rw [E] at AB
-  simpa only [reclaimBudget,List.nil_append,afterTags,q,park,keepOnly,PublicRemainderSettle.exit,PublicRemainderSecond.blank] using
-    AB.join (throughTags (C := C) live park q h.tags.past h.tags.rest)
+      [] (reclaimBudget h) :=
+  settle_classified live v h permit _ _ rfl rfl
 
 private theorem classify_prefix (live : Lanes) (v : SerialPark k) (h : Held)
     (permit : Retired C live v h) (r : Row) (g x : PackedHead) (b : WordHead)
@@ -162,8 +171,8 @@ section Field
 variable {p : ℕ} [Fact p.Prime]
 
 /-- Classify the genuine cross result once. The nonzero branch pays the exact
-retirement and reaches the existing upstream Euclid entry. Zero stops at the
-actual classifier control; closing that branch is not needed for this port. -/
+retirement and reaches the existing upstream Euclid entry. The zero receipt
+ends at the real classified control, before any reclamation. -/
 theorem cross_to_settle (live : Lanes) (v : SerialPark k) (h : Held)
     (permit : Retired C live v h) (O : Ports) (l : Layout) (i : ℕ)
     (ps gs cs : List (ZMod p)) (b : ZMod p) (hb : b≠0) (ne : cs≠[]) :
@@ -241,6 +250,58 @@ theorem from_settled_nonzero (live : Lanes) (v : SerialPark k) (h : Held)
     PublicQuotientRaw.continue_classified_bounded O' l i gs pre b a hg hb ha (s := s) H hist
       spent T target N divSpan remSpan
   exact ⟨z,F,⟨j,by simpa only [Nat.zero_add] using hj,by rw [on_chain,J]⟩,phys,eq⟩
+
+/-- Continue from the literal classified-zero control. The original two
+Euclid rows take the settled zero to its genuine retained-divisor stop. -/
+theorem finish_classified_zero (live : Lanes) (v : SerialPark k) (h : Held)
+    (permit : Retired C live v h) (O : Ports) (root : PackedHead) (l : Layout) (i : ℕ)
+    (gs : List (ZMod p)) (b : ZMod p) (hg : gs≠[]) (hb : b≠0) :
+    let O' := rootPorts O root
+    let r := bankRow (p := p) O' l i
+    let g := bank (gs++[b])
+    let f : WordHead := ⟨[],canonicalBits (PublicQuotientRaw.width p) b.val⟩
+    let stop := PublicEuclidChain.Stop.divisor r g ⟨[],[]⟩ f PublicRemainderSecond.blank
+    ChargedSegment (tick live) (.deciding v h permit (.zero r g ⟨[],[]⟩ f))
+      (.chain (v,h.original,h.block) (.done stop)) [] (reclaimBudget h+2) ∧
+      PublicEuclidChain.Physical O'.word O'.fixed O'.original O'.normalized stop (ofDense (gs++[b])) := by
+  dsimp only
+  let r := bankRow (p := p) (rootPorts O root) l i
+  let g := bank (gs++[b])
+  let f : WordHead := ⟨[],canonicalBits (PublicQuotientRaw.width p) b.val⟩
+  let z : PublicRemainderSettle.State := .zero r g ⟨[],[]⟩ f PublicRemainderSecond.blank
+  have A := settle_classified live v h permit (.zero r g ⟨[],[]⟩ f) z rfl rfl
+  have B : ChargedSegment (tick (C := C) live)
+      (.chain (v,h.original,h.block) (.remainder (.upstream z)))
+      (.chain (v,h.original,h.block) (.done (.divisor r g ⟨[],[]⟩ f PublicRemainderSecond.blank)))
+      [] 2 := ⟨2,by decide,rfl⟩
+  exact ⟨by simpa only [List.nil_append] using A.join B,.divisor l i gs b hg hb⟩
+
+/-- The same mounted classifier and paid cleanup reach the common Euclid
+done interface in the zero branch, with the original normalized-gcd value. -/
+theorem finish_zero_cross (live : Lanes) (v : SerialPark k) (h : Held)
+    (permit : Retired C live v h) (O : Ports) (l : Layout) (i : ℕ)
+    (ps gs cs : List (ZMod p)) (b : ZMod p) (hg : gs≠[]) (hb : b≠0) (ne : cs≠[])
+    (zero : ofDense cs=0) (T : (ZMod p)[X])
+    (target : normalize (EuclideanDomain.gcd (ofDense (gs++[b])) (ofDense cs))=T) :
+    let O' := rootPorts O (bank ps)
+    let r := bankRow (p := p) O' l i
+    let g := bank (gs++[b])
+    let f : WordHead := ⟨[],canonicalBits (PublicQuotientRaw.width p) b.val⟩
+    let stop := PublicEuclidChain.Stop.divisor r g ⟨[],[]⟩ f PublicRemainderSecond.blank
+    ChargedSegment (tick live) (.opening v h permit r g (bank cs) f)
+      (.chain (v,h.original,h.block) (.done stop)) []
+      (PublicRemainderDecision.zeroCostTotal p cs.length+reclaimBudget h+2) ∧
+      PublicEuclidChain.Physical O'.word O'.fixed O'.original O'.normalized stop (ofDense (gs++[b])) ∧
+      normalize (ofDense (gs++[b]))=T := by
+  dsimp only
+  cases cross_to_settle live v h permit O l i ps gs cs b hb ne with
+  | inl Z =>
+    obtain ⟨_,H⟩ := Z
+    obtain ⟨J,phys⟩ := finish_classified_zero live v h permit O (bank ps) l i gs b hg hb
+    have width : PublicQuotientRaw.width p = PublicRemainderDecision.mountedWidth p := rfl
+    exact ⟨by simpa only [List.nil_append,Nat.add_assoc,rootPorts,restartRow,bankRow,width] using H.join J,
+      phys,by simpa only [zero,EuclideanDomain.gcd_zero_right] using target⟩
+  | inr N => exact (N.1 zero).elim
 
 /-- The nonzero cross-result branch reaches the original bounded Euclid stop
 on one tick function, without a second classification or external mounting.
