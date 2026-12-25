@@ -765,21 +765,15 @@ theorem observed_next_plateau
     (PrimaryWindowChart.coverGalois A (ell+1)) D₁ s₁ q₁ labels e W rows
     word start pre (ell+1) w free checks cells cap htrace
   have hf₁ := nativeWord_exact A (ell+1) f hf
-  have hRead (j) := (hEdge j).2.2.2.2 hf₁
+  have hRead (j) := (hEdge j).2.2.2.2.2 hf₁
   have hA : Anchored word (D₁).zeta d labels old := by
     intro j
-    obtain ⟨hCover,hDeck,hd,_,_⟩ := hRead j
+    obtain ⟨_,hDeck,hd,_,_⟩ := hRead j
     have he := MountedFirstIssued.rootEquiv_label (D₁).monic s₁ labels hLabels ((e).symm j)
     have hMark : (cells j).2.selected = labels j := by
       rw [Equiv.apply_symm_apply] at he
       exact (hEdge j).2.1.trans he.symm
-    refine ⟨?_,hDeck,hd,hMark⟩
-    funext k
-    have hPoly : φ (old j).2.cover = φ word := hCover.trans hf₁.symm
-    have h := congrArg (fun g : K₁[X] => g.coeff k.val) hPoly
-    have h₀ := denseCertificatePolynomial_coeff (old j).2.cover k.val
-    have h₁ := denseCertificatePolynomial_coeff word k.val
-    simpa only [denseCertificateRead,dite_eq_left k.isLt] using h₀.symm.trans (h.trans h₁)
+    exact ⟨(hEdge j).2.2.2.2.1,hDeck,hd,hMark⟩
   refine ⟨by omega,?_⟩
   rcases anchored_plateau_after_seal A he f hf tp hprod start nextPort old hA V
     (fun j => ⟨(hEdge j).2.2.1,hRead j⟩) reader (ell+2) cap with h | ⟨cs,r,hr,hOld,hcs,hObs⟩

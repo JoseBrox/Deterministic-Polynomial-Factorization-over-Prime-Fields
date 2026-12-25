@@ -351,6 +351,7 @@ theorem sealed_edges (cap : ℕ)
         (cells i).2.selected = (e.symm i).val ∧
         MountedOwnerSeal.RoundedBank D hs hq (MountedOwnerSeal.aggregatePacket (cells i).2) (W' i) ∧
         runPostFirstNormStep D hs hq tp T.prime (e.symm i) (rows (e.symm i)) = some (W' i,h i) ∧
+        (cells i).2.cover = f ∧
         (φ f = F → MountedFirstIssued.Readback D hs (cells i).2 (W' i)) := by
   obtain ⟨old,_,H⟩ := observed
   cases old with
@@ -375,6 +376,7 @@ theorem sealed_edges (cap : ℕ)
             coverPrincipalFinsupp D hi ∧ (cells i).2.selected = (e.symm i).val ∧
           MountedOwnerSeal.RoundedBank D hs hq (MountedOwnerSeal.aggregatePacket (cells i).2) Wi ∧
           runPostFirstNormStep D hs hq tp T.prime (e.symm i) (rows (e.symm i)) = some (Wi,hi) ∧
+          (cells i).2.cover = f ∧
           (φ f = F → MountedFirstIssued.Readback D hs (cells i).2 Wi) := by
       by_cases hl : level < cap <;> simp only [hl,ite_true,ite_false] at he <;> cases he
       all_goals
@@ -382,14 +384,14 @@ theorem sealed_edges (cap : ℕ)
         have hOrders := SealedMarkedOrders.reached D hs hq tp T.prime (e.symm i)
           f _ _ _ _ Wi hi (rows (e.symm i)) hStep hBank hSigned
         obtain ⟨_,hCover,hDeck,hd,hSelected,_,_,_,_,hPivot,hAuth⟩ := hBank
-        exact ⟨Wi,hi,(eW i).symm.trans hSigned,hSelected,⟨hAuth,hUniform,hNo⟩,hStep,fun hf =>
+        exact ⟨Wi,hi,(eW i).symm.trans hSigned,hSelected,⟨hAuth,hUniform,hNo⟩,hStep,hCover,fun hf =>
           ⟨(congrArg denseCertificatePolynomial hCover).trans hf,hDeck,hd,by
             change ∀ j, ShiftPivot (MountedOwnerSeal.shift n (cells i).2.d)
               (DensePivotIdeal.bankColumn (cells i).2.seed j) j
             rw [hd]
             exact hPivot,hOrders⟩⟩
-    choose W' h hEdge hMark hBank hStep hRead using each
-    exact ⟨W',h,fun i => ⟨hEdge i,hMark i,hBank i,hStep i,hRead i⟩⟩
+    choose W' h hEdge hMark hBank hStep hCover hRead using each
+    exact ⟨W',h,fun i => ⟨hEdge i,hMark i,hBank i,hStep i,hCover i,hRead i⟩⟩
 
 section Ordinary
 
