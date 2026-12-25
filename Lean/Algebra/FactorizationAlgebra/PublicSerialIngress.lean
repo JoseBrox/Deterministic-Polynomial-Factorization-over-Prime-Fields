@@ -828,6 +828,8 @@ inductive SquarefreeState (C k : ℕ) where
 private def quotientInlet (q : PackedHead) : GcdState C k → Option (SquarefreeState C k)
   | .chain wire flag d w z (.done stop) => some (.quotient wire flag d w z
       (.run (.first (.prior (.prior (PublicEuclidMonic.admit stop)) q))))
+  | .prior (.running wire (.shape flag (.unit (.ready v)) d w z)) =>
+    some (.quotient wire flag d w z (.run (.first (.prior (PublicSquarefreeDivision.admit v) q))))
   | _ => none
 
 def serialSquarefreeTick (live : Lanes) : SquarefreeState C k → SquarefreeState C k × List Bool
@@ -842,19 +844,24 @@ def serialSquarefreeTick (live : Lanes) : SquarefreeState C k → SquarefreeStat
 private theorem ready_quotient (live : Lanes) (q : PackedHead) (s : GcdState C k)
     (H : (quotientInlet q s).isSome = true) : serialGcdTick live s = (s,[]) := by
   cases s with
-  | prior _ => simp [quotientInlet] at H
+  | prior s =>
+    cases s with
+    | prior _ _ _ _ => simp [quotientInlet] at H
+    | running wire sh =>
+      cases sh with
+      | prior _ _ => simp [quotientInlet] at H
+      | pure _ _ _ _ _ _ _ => simp [quotientInlet] at H
+      | shape flag q d w z =>
+        cases q <;> simp [quotientInlet] at H
+        case unit m => cases m <;> first | rfl | simp at H
   | chain wire flag d w z state => cases state <;> first | rfl | simp [quotientInlet] at H
 
-private theorem from_gcd_stop (live : Lanes) {s : GcdState C k}
-    (wire : WordHead) (flag : Bool) (d w : UnaryIndexTape.State)
-    (z : WiredSchoolbookState k (Fin 6)) (stop : PublicEuclidChain.Stop)
+private theorem from_gcd_inlet (live : Lanes) {s v : GcdState C k} {u : SquarefreeState C k}
     (out : List Bool) (t : ℕ)
-    (H : ChargedSegment (serialGcdTick live) s (.chain wire flag d w z (.done stop)) out t) :
-    ChargedSegment (serialSquarefreeTick live) (.prior s ⟨[],[]⟩)
-      (.quotient wire flag d w z (PublicQuotientFresh.fresh (.prior (PublicEuclidMonic.admit stop))))
-      out (t+1) := by
+    (H : ChargedSegment (serialGcdTick live) s v out t)
+    (Q : quotientInlet ⟨[],[]⟩ v = some u) :
+    ChargedSegment (serialSquarefreeTick live) (.prior s ⟨[],[]⟩) u out (t+1) := by
   let q : PackedHead := ⟨[],[]⟩
-  let v : GcdState C k := .chain wire flag d w z (.done stop)
   obtain ⟨i,hi,E⟩ := H
   obtain ⟨j,hj,J⟩ := PublicHigherCutoffFourth.before_switch
     (fun s => (quotientInlet q s).isSome) (serialGcdTick live) (serialSquarefreeTick live)
@@ -864,10 +871,19 @@ private theorem from_gcd_stop (live : Lanes) {s : GcdState C k}
       | some z => simp [D] at hs) i s v out E
   have P : ChargedSegment (serialSquarefreeTick live) (.prior s q) (.prior v q) out t :=
     ⟨j,hj.trans hi,J⟩
-  have A : ChargedSegment (serialSquarefreeTick live) (.prior v q)
-      (.quotient wire flag d w z (PublicQuotientFresh.fresh (.prior (PublicEuclidMonic.admit stop))))
-      [] 1 := ⟨1,by decide,rfl⟩
+  have A : ChargedSegment (serialSquarefreeTick live) (.prior v q) u [] 1 :=
+    ⟨1,by decide,by simp [execute,serialSquarefreeTick,q,Q]⟩
   simpa only [List.append_nil] using P.join A
+
+private theorem from_gcd_stop (live : Lanes) {s : GcdState C k}
+    (wire : WordHead) (flag : Bool) (d w : UnaryIndexTape.State)
+    (z : WiredSchoolbookState k (Fin 6)) (stop : PublicEuclidChain.Stop)
+    (out : List Bool) (t : ℕ)
+    (H : ChargedSegment (serialGcdTick live) s (.chain wire flag d w z (.done stop)) out t) :
+    ChargedSegment (serialSquarefreeTick live) (.prior s ⟨[],[]⟩)
+      (.quotient wire flag d w z (PublicQuotientFresh.fresh (.prior (PublicEuclidMonic.admit stop))))
+      out (t+1) :=
+  from_gcd_inlet live out t H rfl
 
 private theorem on_quotient (live : Lanes) (wire : WordHead) (flag : Bool)
     (d w : UnaryIndexTape.State) (z : WiredSchoolbookState k (Fin 6))
@@ -894,6 +910,40 @@ private theorem splice_quotient (live : Lanes) {s : GcdState C k}
   obtain ⟨j,hj,E⟩ := J
   exact (from_gcd_stop live wire flag d w z stop out t H).join
     ⟨j,hj,by rw [on_quotient,E]⟩
+
+/-- Consume the idle initial singleton's actual monic result. The original
+quotient head remains parked and the monic-unit write is not replayed. -/
+theorem serial_singleton_from_shape {p : ℕ} [Fact p.Prime] (live : Lanes)
+    (s : HigherState (PublicHigherDerivativeShapeJoin.State C k) k)
+    (wire : WordHead) (flag : Bool) (d w : UnaryIndexTape.State)
+    (z : WiredSchoolbookState k (Fin 6)) (O : Ports) (l : Layout) (i : ℕ)
+    (fs : List (ZMod p)) (oldG : List PackedCell) (a : ZMod p)
+    (hout : O.normalized=bank (fs++[1])) (out : List Bool) (t : ℕ)
+    (H : ChargedSegment (serialShapeTick live) s
+      (.running wire (.shape flag (.unit (.ready ⟨bankRow (p := p) O l i,⟨[],oldG⟩,
+        bank [a],live.cap,⟨bank [(1 : ZMod p)],⟨[],[]⟩,⟨[],[]⟩⟩⟩)) d w z)) out t) :
+    ChargedSegment (serialSquarefreeTick live) (.prior (.prior s) ⟨[],[]⟩)
+      (.quotient wire flag d w z (.emit (.unit (PublicQuotientUnit.unitSaved O l i fs live.cap) ⟨[],[]⟩)))
+      out (t+1+PublicQuotientUnit.normalizedUnitCost p (paddedCoefficients (fs++[1])).length oldG.length+1) := by
+  let owned : PublicEuclidMonic.Returned :=
+    ⟨bankRow (p := p) O l i,⟨[],oldG⟩,bank [a],live.cap,⟨bank [(1 : ZMod p)],⟨[],[]⟩,⟨[],[]⟩⟩⟩
+  let u := PublicQuotientFresh.fresh (PublicSquarefreeDivision.admit owned)
+  let v : GcdState C k := .prior (.running wire (.shape flag (.unit (.ready owned)) d w z))
+  have before : ChargedSegment (serialGcdTick live) (.prior s) v out t := gcd_prefix live H
+  have P : ChargedSegment (serialSquarefreeTick live) (.prior (.prior s) ⟨[],[]⟩)
+      (.quotient wire flag d w z u) out (t+1) := from_gcd_inlet live out t before rfl
+  have S := PublicQuotientUnit.from_normalized_unit_bounded O l i fs oldG live.cap a hout
+  obtain ⟨j,hj,J⟩ := S
+  change execute PublicQuotientLoop.tick j u=(PublicQuotientUnit.unitInlet O l i fs live.cap,[]) at J
+  have A : ChargedSegment (serialSquarefreeTick live) (.quotient wire flag d w z u)
+      (.quotient wire flag d w z (PublicQuotientUnit.unitInlet O l i fs live.cap)) []
+      (PublicQuotientUnit.normalizedUnitCost p (paddedCoefficients (fs++[1])).length oldG.length) :=
+    ⟨j,hj,by rw [on_quotient (C := C) live wire flag d w z u j,J]⟩
+  have E : ChargedSegment (serialSquarefreeTick (C := C) live)
+      (.quotient wire flag d w z (PublicQuotientUnit.unitInlet O l i fs live.cap))
+      (.quotient wire flag d w z (.emit (.unit (PublicQuotientUnit.unitSaved O l i fs live.cap) ⟨[],[]⟩))) [] 1 :=
+    ⟨1,by decide,rfl⟩
+  simpa only [List.append_nil] using (P.join A).join E
 
 /-- Consume the literal bounded Euclidean stop without replaying it.
 The two output tags are physically distinct: recorded quotient for
@@ -1937,6 +1987,172 @@ theorem serial_raw_positive_first_admission {p : ℕ} [Fact p.Prime] (live : Lan
     obtain ⟨J,_,parsed⟩ := serial_unit_first_block_exact live s whead flag d w z O l i fs fspos b
       ⟨[],[]⟩ events _ H
     exact Or.inr ⟨_,l,i,G,W,J,rfl,rfl,rfl,parsed⟩
+
+/-- Exact front meter for the initial constant derivative and its one
+monic-unit write. The later normalized suffix has its own cost. -/
+def rawSingletonShapeCost {p : ℕ} [Fact p.Prime] (C : ℕ)
+    (pre : List (ZMod p)) (lead : ZMod p) (e : List Bool) (r : Row)
+    (xs ys : List Bool) (trailing : ℕ) : ℕ :=
+  let raw := PublicQuotientRaw.raw pre lead
+  let ps := canonicalBits (rawWidth p+1) p
+  let vals := (normalizedCoeffs pre lead).map ZMod.val
+  let flag := small C p pre.length
+  let n := PublicNonmonicPowerIngress.mountedWidth p
+  launchBudget ps raw+1+
+    ((routeBudget pre lead e C xs ys+1+(if flag then scanBudget n r vals else 0)+
+        PublicHigherDerivativeStrideJoin.strideBudget flag false n p r vals)+
+      PublicHigherDerivativeRows.stageBudget n r.output.rest.length pre.length
+        (PublicHigherNormalizeRows.packets n (PublicHigherDerivativeRows.products p 1 vals.tail)).length+
+      PublicHigherDerivativeTrim.extraBudget p
+        (PublicHigherDerivativeRows.derivativePacket pre lead).length
+        (paddedCoefficients ([] : List (ZMod p))).length trailing+
+      (1+PublicEuclidRotation.shapeCost n+1+PublicEuclidMonic.unitCost p))
+
+/-- The nonzero constant-derivative raw wire reaches the real idle
+singleton writer's return, with the original cutoff board parked. -/
+theorem serial_raw_singleton_shape {p : ℕ} [Fact p.Prime] (live : Lanes)
+    (hC : 1 ≤ C) (pre : List (ZMod p)) (lead : ZMod p)
+    (h : 2 ≤ pre.length) (hl : lead ≠ 0)
+    (hnz : (ofDense (normalizedCoeffs pre lead)).derivative ≠ 0)
+    (degree : (ofDense (normalizedCoeffs pre lead)).derivative.natDegree=0)
+    (a b : BaseBitPair) (work : Work k)
+    (X : WordBitView a ⟨[],[]⟩) (Y : WordBitView b ⟨[],[]⟩)
+    (B : ∀ j, WordBitView (work.pair j) ⟨[],[]⟩)
+    (hBank : live.bank=PublicRemainderSecond.blank) :
+    let raw := PublicQuotientRaw.raw pre lead
+    let ps := canonicalBits (rawWidth p+1) p
+    let flag := small C p pre.length
+    ∃ (e : List Bool) (r : Row) (events xs ys : List Bool)
+      (z : WiredSchoolbookState k (Fin 6)) (l : Layout) (i : ℕ) (c : ZMod p) (trailing : ℕ),
+      let O := PublicQuotientRaw.rawPorts pre lead e r.master
+      let d := UnaryIndexTape.ready [] xs
+      let w := UnaryIndexTape.ready [] ys
+      Origin pre lead e r ∧ PublicHigherCutoffScale.TagPairBlank z ∧
+      IsUnit ((ofDense (normalizedCoeffs pre lead)).derivative) ∧
+      ChargedSegment (serialShapeTick (C := C) live) (serialShapeStart (wire ps raw) a b work)
+        (.running ⟨[],wire ps raw⟩
+          (.shape flag (.unit (.ready ⟨bankRow (p := p) O l i,live.work,bank [c],live.cap,
+            ⟨bank [(1 : ZMod p)],⟨[],[]⟩,⟨[],[]⟩⟩⟩)) d w z))
+        events (rawSingletonShapeCost C pre lead e r xs ys trailing) := by
+  intro raw ps flag
+  let n := PublicNonmonicPowerIngress.mountedWidth p
+  let vals := (normalizedCoeffs pre lead).map ZMod.val
+  obtain ⟨e,r,events,xs,ys,z,O,hZero,_,S₀,tag⟩ :=
+    PublicHigherDerivativeStrideJoin.raw_stride_route C hC pre lead h hl a b work X Y B
+  have zero : (!derivativeSeen p 0 vals) = false := by
+    cases D : !derivativeSeen p 0 vals with
+    | false => rfl
+    | true => exact (hnz (hZero.mp D)).elim
+  let d := UnaryIndexTape.ready [] xs
+  let w := UnaryIndexTape.ready [] ys
+  let qₛ := PublicHigherDerivativeStrideJoin.fromRaw C p raw a b work
+  let qᵣ : PublicHigherDerivativeStreamJoin.State C k := .prior qₛ
+  let qₜ : PublicHigherDerivativeTrimJoin.State C k := .prior qᵣ
+  let routeT := routeBudget pre lead e C xs ys+1+(if flag then scanBudget n r vals else 0)+
+    PublicHigherDerivativeStrideJoin.strideBudget flag false n p r vals
+  have S : ChargedSegment PublicHigherDerivativeStrideJoin.tick qₛ
+      (.stride flag (.regular r ⟨[],[]⟩) d w z) events routeT := by
+    rw [zero] at S₀
+    simp only [PublicHigherDerivativeStrideJoin.disposition,Bool.and_false,Bool.false_eq_true,ite_false] at S₀
+    exact S₀
+  let derivWord := PublicHigherNormalizeRows.packets n (PublicHigherDerivativeRows.products p 1 vals.tail)
+  let rowsT := routeT + PublicHigherDerivativeRows.stageBudget n r.output.rest.length pre.length derivWord.length
+  obtain ⟨l,i,J₀⟩ := PublicHigherDerivativeStreamJoin.from_regular qₛ pre lead e r flag d w z events routeT O S
+  let r₁ := {r with frame := l.frame n p i []}
+  have J : ChargedSegment PublicHigherDerivativeStreamJoin.tick qᵣ
+      (.rows flag (.regular r₁ ⟨[],derivWord⟩) d w z) events rowsT := J₀
+  obtain ⟨gs,c,trailing,hc,gcoef,_,T₀⟩ := PublicHigherDerivativeTrimJoin.from_regular qᵣ pre lead r₁ flag d w z
+    events rowsT hnz J
+  have gSem : ofDense (gs++[c]) = (ofDense (normalizedCoeffs pre lead)).derivative := by
+    have V := PublicHigherDerivativeRows.derivative_packet_exact pre lead
+    rw [gcoef,PublicHigherDerivativeTrim.trailing_zeros,← PublicHigherDerivativeGuard.normalized_poly] at V
+    exact V
+  have gdeg : (ofDense (gs++[c])).natDegree=gs.length := by
+    rw [ofDense_degree (gs++[c]) (PublicHigherDerivativeTrim.canonical_kept gs c hc)]
+    simp
+  have empty : gs=[] := List.length_eq_zero_iff.mp (gdeg.symm.trans (congrArg Polynomial.natDegree gSem |>.trans degree))
+  subst gs
+  let trimT := rowsT + PublicHigherDerivativeTrim.extraBudget p
+    (PublicHigherDerivativeRows.derivativePacket pre lead).length (paddedCoefficients ([] : List (ZMod p))).length trailing
+  have T : ChargedSegment PublicHigherDerivativeTrimJoin.tick qₜ
+      (.trimmed flag (.ready r₁ (bank [c])) d w z) events trimT := T₀
+  obtain ⟨unit,P₀⟩ := PublicHigherDerivativeShapeJoin.from_singleton qₜ flag r₁ c hc live hBank d w z events trimT T
+  have cEq : ofDense [c]=Polynomial.C c := by
+    ext j
+    cases j <;> simp [ofDense,coeff_C]
+  have derivUnit : IsUnit ((ofDense (normalizedCoeffs pre lead)).derivative) := (cEq.symm.trans gSem) ▸ unit
+  let shapeT := trimT + (1+PublicEuclidRotation.shapeCost n+1+PublicEuclidMonic.unitCost p)
+  have K := O
+  obtain ⟨l₀,i₀,m,rEq,_,_,_⟩ := K
+  let ports := PublicQuotientRaw.rawPorts pre lead e r.master
+  have rowEq : r₁=bankRow (p := p) ports l i := by
+    simp only [r₁,ports,rEq]
+    rfl
+  let q : PublicHigherDerivativeShapeJoin.State C k :=
+    .shape flag (.unit (.ready ⟨bankRow (p := p) ports l i,live.work,bank [c],live.cap,
+      ⟨bank [(1 : ZMod p)],⟨[],[]⟩,⟨[],[]⟩⟩⟩)) d w z
+  have P : ChargedSegment PublicHigherDerivativeShapeJoin.tick (shapeRawStart C p raw a b work live)
+      q events shapeT := by
+    rw [rowEq] at P₀
+    exact P₀
+  have H := serial_shape_reaches (C := C) p raw a b work live q events shapeT P
+  exact ⟨e,r,events,xs,ys,z,l,i,c,trailing,O,tag,derivUnit,H⟩
+
+/-- The raw singleton's already paid monic unit flows into the actual
+unit alias on the same board, through the shared normalized suffix. -/
+theorem serial_raw_singleton_initializer {p : ℕ} [Fact p.Prime] (live : Lanes)
+    (hC : 1 ≤ C) (pre : List (ZMod p)) (lead : ZMod p)
+    (h : 2 ≤ pre.length) (hl : lead ≠ 0)
+    (hnz : (ofDense (normalizedCoeffs pre lead)).derivative ≠ 0)
+    (degree : (ofDense (normalizedCoeffs pre lead)).derivative.natDegree=0)
+    (a b : BaseBitPair) (work : Work k)
+    (X : WordBitView a ⟨[],[]⟩) (Y : WordBitView b ⟨[],[]⟩)
+    (B : ∀ j, WordBitView (work.pair j) ⟨[],[]⟩)
+    (hBank : live.bank=PublicRemainderSecond.blank) (hWork : live.work.past=[]) :
+    let raw := PublicQuotientRaw.raw pre lead
+    let ps := canonicalBits (rawWidth p+1) p
+    let fs := PublicQuotientRaw.normPrefix pre lead
+    let F := ofDense (fs++[1])
+    let init := squarefreeInitialize p F (PublicSquarefreeDivision.monic_dense fs)
+    let whead : WordHead := ⟨[],wire ps raw⟩
+    let flag := small C p pre.length
+    let source := serialShapeStart (C := C) (wire ps raw) a b work
+    ∃ (e : List Bool) (r : Row) (events xs ys : List Bool)
+      (z : WiredSchoolbookState k (Fin 6)) (l : Layout) (i trailing : ℕ),
+      let O := PublicQuotientRaw.rawPorts pre lead e r.master
+      let d := UnaryIndexTape.ready [] xs
+      let w := UnaryIndexTape.ready [] ys
+      Origin pre lead e r ∧ PublicHigherCutoffScale.TagPairBlank z ∧ init.c=1 ∧ init.w=F ∧
+      ChargedSegment (serialSquarefreeTick live) (.prior (.prior source) ⟨[],[]⟩)
+        (.quotient whead flag d w z (.emit (.unit (PublicQuotientUnit.unitSaved O l i fs live.cap) ⟨[],[]⟩))) events
+        (rawSingletonShapeCost C pre lead e r xs ys trailing+1+
+          PublicQuotientUnit.normalizedUnitCost p (paddedCoefficients (fs++[1])).length live.work.rest.length+1) := by
+  intro raw ps fs F init whead flag source
+  obtain ⟨e,r,events,xs,ys,z,l,i,c,trailing,origin,tag,unit,H₀⟩ :=
+    serial_raw_singleton_shape (C := C) live hC pre lead h hl hnz degree a b work X Y B hBank
+  let O := PublicQuotientRaw.rawPorts pre lead e r.master
+  let d := UnaryIndexTape.ready [] xs
+  let w := UnaryIndexTape.ready [] ys
+  let shapeT := rawSingletonShapeCost C pre lead e r xs ys trailing
+  have eqRows : normalizedCoeffs pre lead=fs++[1] := PublicQuotientRaw.normalized_rows pre lead hl
+  have hout : O.normalized=bank (fs++[1]) := congrArg bank eqRows
+  have workEq : live.work = ⟨[],live.work.rest⟩ := by
+    cases E : live.work with
+    | mk pa rs =>
+      rw [E] at hWork
+      cases hWork
+      rfl
+  have H : ChargedSegment (serialShapeTick live) source
+      (.running whead (.shape flag (.unit (.ready ⟨bankRow (p := p) O l i,⟨[],live.work.rest⟩,
+        bank [c],live.cap,⟨bank [(1 : ZMod p)],⟨[],[]⟩,⟨[],[]⟩⟩⟩)) d w z)) events shapeT := by
+    rw [← workEq]
+    exact H₀
+  have U : IsUnit F.derivative := by rwa [eqRows] at unit
+  have gcd : normalize (EuclideanDomain.gcd F F.derivative)=1 :=
+    normalize_eq_one.mpr (isUnit_of_dvd_one ((EuclideanDomain.gcd_dvd_right _ _).trans (U.dvd : F.derivative ∣ 1)))
+  have S := PublicSquarefreeDivision.initializer_inputs F 1 (PublicSquarefreeDivision.monic_dense fs) gcd.symm
+  have J := serial_singleton_from_shape live source whead flag d w z O l i fs live.work.rest c hout events shapeT H
+  exact ⟨e,r,events,xs,ys,z,l,i,trailing,origin,tag,S.1,S.2.1.trans (divByMonic_one F),J⟩
 
 end Higher
 

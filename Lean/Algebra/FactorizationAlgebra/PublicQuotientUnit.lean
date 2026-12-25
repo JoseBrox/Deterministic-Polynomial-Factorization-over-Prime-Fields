@@ -183,10 +183,37 @@ def unitInlet (O : Ports) (l : Layout) (i : Nat) (fs : List (ZMod p)) (b : WordH
   let v := unitSaved O l i fs b
   fresh (.singleton v.row v.x v.g v.b v.work)
 
+/-- Preparation and alias guard after the same scalar has already been
+written as monic one. The unit writer is not part of this suffix. -/
+def normalizedUnitCost (p records retired : ℕ) :=
+  PublicSquarefreeDivision.prepCost records retired (width p+1) 0+
+    PublicEuclidRotation.shapeCost (width p)+2
+
 def ownedUnitCost (p records retired : ℕ) :=
-  PublicEuclidMonic.unitCost p+1+
-    (PublicSquarefreeDivision.prepCost records retired (width p+1) 0+
-      PublicEuclidRotation.shapeCost (width p)+2)
+  PublicEuclidMonic.unitCost p+1+normalizedUnitCost p records retired
+
+/-- Continue from the literal returned monic unit, without replaying the
+copy that produced it. The final quotient alias switch is still unpaid. -/
+theorem from_normalized_unit_bounded (O : Ports) (l : Layout) (i : Nat) (fs : List (ZMod p))
+    (oldG : List PackedCell) (b : WordHead) (a : ZMod p)
+    (hout : O.normalized=bank (fs++[1])) :
+    let owned : PublicEuclidMonic.Returned :=
+      ⟨bankRow (p := p) O l i,⟨[],oldG⟩,bank [a],b,⟨bank [(1 : ZMod p)],⟨[],[]⟩,⟨[],[]⟩⟩⟩
+    ChargedSegment PublicQuotientLoop.tick (fresh (PublicSquarefreeDivision.admit owned))
+      (unitInlet O l i fs b) []
+      (normalizedUnitCost p (paddedCoefficients (fs++[1])).length oldG.length) := by
+  intro owned
+  let r := bankRow (p := p) O l i
+  have K : r.output=⟨[],paddedCoefficients (fs++[1])⟩ := hout
+  obtain ⟨k,hk,E⟩ := PublicSquarefreeDivision.unit_actual (p := p) r
+    (paddedCoefficients (fs++[1])) oldG (paddedCoefficients [a]) b [] K
+  obtain ⟨t,ht,F⟩ := approach_singleton E
+  have L := PublicRemainderFinite.paddedSpan ([a] : List (ZMod p))
+  simp only [List.length_cons,List.length_nil,Nat.zero_add,one_mul] at L
+  change (paddedCoefficients [a]).length = width p+1 at L
+  refine ⟨t,?_,F⟩
+  rw [normalizedUnitCost,← L]
+  exact ht.trans hk
 
 /-- The literal scalar word is copied to monic c on a disjoint
 owned lane, then f is parked and the original singleton guard runs.
@@ -199,27 +226,14 @@ theorem from_owned_unit_bounded (O : Ports) (l : Layout) (i : Nat) (fs : List (Z
       (unitInlet O l i fs b) []
       (ownedUnitCost p (paddedCoefficients (fs++[1])).length oldG.length) := by
   let r := bankRow (p := p) O l i
-  have K : r.output=⟨[],paddedCoefficients (fs++[1])⟩ := hout
+  let owned : PublicEuclidMonic.Returned := ⟨r,⟨[],oldG⟩,bank [a],b,⟨bank [(1 : ZMod p)],⟨[],[]⟩,⟨[],[]⟩⟩⟩
   have A := PublicEuclidMonic.unit_actual r ⟨[],oldG⟩ b a
   obtain ⟨j,hj,J⟩ := PublicSquarefreeDivision.throughMonic _ _ _ _ A
-  have B := PublicQuotientFresh.lift_preparation J (by rfl)
-  have C := PublicSquarefreeDivision.unit_actual (p := p) r (paddedCoefficients (fs++[1])) oldG
-    (paddedCoefficients [a]) b [] K
-  obtain ⟨k,hk,E⟩ := C
-  obtain ⟨t,ht,F⟩ := approach_singleton E
-  let owned : PublicEuclidMonic.Returned := ⟨r,⟨[],oldG⟩,bank [a],b,⟨bank [(1 : ZMod p)],⟨[],[]⟩,⟨[],[]⟩⟩⟩
-  have B' : execute PublicQuotientLoop.tick j
-      (fresh (.prior (PublicEuclidMonic.admit (unitStop O l i oldG b a)))) =
-      (fresh (PublicSquarefreeDivision.admit owned),[]) := B
-  have F' : execute PublicQuotientLoop.tick t (fresh (PublicSquarefreeDivision.admit owned)) =
-      (unitInlet O l i fs b,[]) := F
-  have L := PublicRemainderFinite.paddedSpan ([a] : List (ZMod p))
-  simp only [List.length_cons,List.length_nil,Nat.zero_add,one_mul] at L
-  change (paddedCoefficients [a]).length = width p+1 at L
-  refine ⟨j+t,?_,?_⟩
-  · rw [ownedUnitCost,← L]
-    exact Nat.add_le_add hj (ht.trans hk)
-  · simp only [execute_add,B',F',List.nil_append]
+  have B : ChargedSegment PublicQuotientLoop.tick
+      (fresh (.prior (PublicEuclidMonic.admit (unitStop O l i oldG b a))))
+      (fresh (PublicSquarefreeDivision.admit owned)) [] (PublicEuclidMonic.unitCost p+1) :=
+    ⟨j,hj,PublicQuotientFresh.lift_preparation J (by rfl)⟩
+  simpa only [ownedUnitCost,List.nil_append] using B.join (from_normalized_unit_bounded O l i fs oldG b a hout)
 
 /-- The literal scalar word is copied to monic c on a disjoint
 owned lane, then f is parked and the original singleton guard runs.
