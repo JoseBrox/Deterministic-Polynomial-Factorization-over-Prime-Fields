@@ -1014,4 +1014,106 @@ theorem raw_settled_initializer {p : ℕ} [Fact p.Prime] (live : Lanes)
     exact Or.inr ⟨l,i,b,by simpa only [List.append_nil,Nat.add_assoc] using S,
       B.1,B.2.1.trans (divByMonic_one _)⟩
 
+
+/-- The issued packed read fixes the actual top entry of the contracted
+word. Monicity of the old residual does not licence a new serialization. -/
+private theorem contracted_monic_packet {p : ℕ} [Fact p.Prime] (S : (ZMod p)[X])
+    (ys : List (ZMod p)) (hm : S.Monic)
+    (read : readPadded (bank ys).rest=some (ys.length-1,ofDense ys)) (raised : S=ofDense ys^p) :
+    ys=ys.dropLast++[1] ∧ ofDense ys=Polynomial.contract p S := by
+  let f := ofDense ys
+  have hp : p.Prime := Fact.out
+  have E : Polynomial.expand (ZMod p) p f=S := by
+    rw [raised]
+    simpa only [ZMod.frobenius_zmod,Polynomial.map_id] using Polynomial.map_frobenius_expand p f
+  have M : f.Monic := (Polynomial.monic_expand_iff hp.pos).1 (E.symm ▸ hm)
+  have D : f.natDegree=ys.length-1 := PublicFactorInputCodec.readPadded_degree read
+  have N : ys≠[] := by
+    intro W
+    apply M.ne_zero
+    dsimp [f]
+    rw [W]
+    ext i
+    rfl
+  have top : ys.getLast N=1 := by
+    change ys[f.natDegree]?.getD 0=1 at M
+    have I : ys.length-1<ys.length := by cases ys <;> simp_all
+    rw [D,List.getElem?_eq_getElem I,Option.getD_some,← List.getLast_eq_getElem N] at M
+    exact M
+  refine ⟨by simpa only [top] using (List.dropLast_append_getLast N).symm,?_⟩
+  rw [← E,Polynomial.contract_expand p hp.ne_zero]
+
+/-- On the positive-degree contracted derivative branch, continue the same
+raw ordinary residual through its settled initializer. Source monicity and
+the exponent, packet and old output prefix all come from that one raw run. -/
+theorem serial_raw_contracted_initializer {p : ℕ} [Fact p.Prime] (live : Lanes)
+    (hC : 1 ≤ C) (pre : List (ZMod p)) (lead : ZMod p) (h : 2 ≤ pre.length) (hl : lead≠0)
+    (positive : 0 < (ofDense (PublicHigherDerivativeGuard.normalizedCoeffs pre lead)).derivative.natDegree)
+    (a b : BaseBitPair) (work : PublicHigherCutoffOperands.Work k)
+    (X : WordBitView a ⟨[],[]⟩) (Y : WordBitView b ⟨[],[]⟩)
+    (B : ∀ j, WordBitView (work.pair j) ⟨[],[]⟩)
+    (hWork : live.work=⟨[],[]⟩) (hCap : live.cap=⟨[],[]⟩)
+    (hBank : live.bank=PublicRemainderSecond.blank)
+    (contractedPositive : let pre' := PublicQuotientRaw.normPrefix pre lead
+      let init := squarefreeInitialize p (ofDense (pre'++[1])) (PublicSquarefreeDivision.monic_dense pre')
+      let sem := squarefreeInner init.w init.c 1 init.w_monic init.c_monic
+      0 < (Polynomial.contract p sem.residual).derivative.natDegree) :
+    let modulus := canonicalBits (rawWidth p+1) p
+    let raw := PublicQuotientRaw.raw pre lead
+    let pre' := PublicQuotientRaw.normPrefix pre lead
+    let init := squarefreeInitialize p (ofDense (pre'++[1])) (PublicSquarefreeDivision.monic_dense pre')
+    let sem := squarefreeInner init.w init.c 1 init.w_monic init.c_monic
+    let start := RestartInitializer.prior (.inl (.inl (rawOrdinaryStart (C := C) modulus raw a b work)))
+    ∃ (e : List Bool) (r₀ : Row) (old : PublicSerialThirdContinue.Carry k)
+      (cs fs : List (ZMod p)) (stop : PublicEuclidChain.Stop) (events : List Bool) (settled : ℕ),
+      let O := PublicQuotientRaw.rawPorts pre lead e r₀.master
+      let R := rootPorts O (bank (fs++[1]))
+      let park : Park k := (⟨old.m.wire,old.m.flag,old.m.d,old.m.w,old.m.z⟩,
+        (residualKeep old.v).original,(residualKeep old.v).block)
+      let F := ofDense (fs++[1])
+      let next := squarefreeInitialize p F (PublicSquarefreeDivision.monic_dense fs)
+      PublicHigherDerivativeRoute.Origin pre lead e r₀ ∧
+      old.v.block=⟨[],sem.emitted.flatMap factorFrame⟩ ∧ old.v.keep.nextC=bank (cs++[1]) ∧
+      denseCoefficientStride p (cs++[1])=fs++[1] ∧ F=Polynomial.contract p sem.residual ∧
+      ((∃ (gs ws : List (ZMod p)) (q : PublicQuotientComplete.Terminal p) (ev : List Bool),
+        ChargedSegment (restartInitializerTick live) start
+          (.quotient old.m.pad park (.emit (.ready (PublicQuotientComplete.saved R gs q) (bank ws))))
+          (events++ev) (settled+restartReserveCost old.extra+
+            PublicQuotientFresh.divisorToEmitBudget p (fs.length+1) (gs.length+1) e) ∧
+        (PublicQuotientComplete.saved R gs q).row.output=bank (fs++[1]) ∧
+        CanonicalDense ws ∧ gs≠[] ∧ ofDense (gs++[1])=next.c ∧ ofDense ws=next.w) ∨
+      (∃ (l : Layout) (i : ℕ) (b : WordHead),
+        let retired := match stop with | .unit _ g _ _ _ => g.rest.length | _ => 0
+        ChargedSegment (restartInitializerTick live) start
+          (.quotient old.m.pad park (.emit (.unit (PublicQuotientUnit.unitSaved R l i fs b) ⟨[],[]⟩)))
+          events (settled+restartReserveCost old.extra+
+            (PublicQuotientUnit.ownedUnitCost p (paddedCoefficients (fs++[1])).length retired+1)) ∧
+        next.c=1 ∧ next.w=F)) := by
+  intro modulus raw pre' init sem start
+  change 0<(Polynomial.contract p sem.residual).derivative.natDegree at contractedPositive
+  have nontrivial : sem.residual≠1 := by
+    intro E
+    rw [E,← Polynomial.C_1,Polynomial.contract_C,Polynomial.derivative_C,Polynomial.natDegree_zero]
+      at contractedPositive
+    exact (Nat.lt_irrefl 0) contractedPositive
+  obtain ⟨e,r₀,_,old,cs,l,j,events,_,origin,_,row,block,_,unit,Cs,_,words,_,_,H,J,_,parsed,raised,_⟩ :=
+    PublicSerialThirdContinue.serial_raw_positive_residual_stride (C := C) live hC pre lead h hl
+      positive a b work X Y B hWork hCap hBank nontrivial
+  let O := PublicQuotientRaw.rawPorts pre lead e r₀.master
+  let ys := denseCoefficientStride p (cs++[1])
+  let fs := ys.dropLast
+  have auth : O.fixed.spentExponent=⟨e.reverse,[]⟩ := rfl
+  have power : ResultReissue.exponentFold e 0=p-2 := by
+    obtain ⟨_,_,_,_,folded,_,_⟩ := origin
+    exact folded
+  obtain ⟨word,root⟩ := contracted_monic_packet sem.residual ys sem.residual_monic parsed raised
+  have main : 0<(ofDense ys).derivative.natDegree := by rw [root]; exact contractedPositive
+  obtain ⟨stop,P,_,_,run,physical,gcd⟩ := raw_stride_regular_settled (C := C) live modulus raw a b work
+    old O l j cs ys e.reverse row Cs auth unit words main events _ _ H J
+  have split : ys=fs++[1] := word
+  rw [split] at physical gcd
+  have emitted := raw_settled_initializer (C := C) live modulus raw a b work old O fs stop P e auth power
+    physical gcd events _ run
+  exact ⟨e,r₀,old,cs,fs,stop,events,_,origin,block,Cs,split,by rw [← split,root],emitted⟩
+
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialResidualContinue

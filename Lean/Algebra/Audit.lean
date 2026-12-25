@@ -10813,3 +10813,4 @@ end
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress.serial_pure_root_loop
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress.serial_pure_root_shape
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialResidualContinue.raw_settled_initializer
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialResidualContinue.serial_raw_contracted_initializer
