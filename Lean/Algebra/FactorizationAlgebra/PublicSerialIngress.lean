@@ -612,6 +612,113 @@ theorem serial_raw_pure_stride {p : ℕ} [Fact p.Prime] (live : Lanes)
   refine ⟨e,r,events,xs,ys,z,origin,tag,S,parse,power,descent,?_⟩
   simpa only [routeT,Nat.add_assoc] using endRun
 
+/-- The initial pure branch has no retired layer. Park its original
+normalized packet and use the exact reached root as the scanner's row. -/
+inductive PureRestartState (C k : ℕ) where
+  | prior (s : HigherState (PublicHigherDerivativeShapeJoin.State C k) k)
+  | guard (wire : WordHead) (live : Lanes) (old : PackedHead) (d w : UnaryIndexTape.State)
+      (z : WiredSchoolbookState k (Fin 6)) (s : PublicHigherDerivativeGuard.State)
+
+private def pureRestartInlet :
+    HigherState (PublicHigherDerivativeShapeJoin.State C k) k → Option (PureRestartState C k)
+  | .running wire (.pure true r root live d w z) =>
+    let g := PublicHigherDerivativeGuard.loan {r with output := root}
+    some (.guard wire live r.output d w z (.scanning g.1 g.2))
+  | _ => none
+
+def serialPureRestartTick (live : Lanes) : PureRestartState C k →
+    PureRestartState C k × List Bool
+  | .prior s =>
+    match pureRestartInlet s with
+    | some a => (a,[])
+    | none => let q := serialShapeTick live s; (.prior q.1,q.2)
+  | .guard wire held old d w z s =>
+    let q := PublicHigherDerivativeGuard.tick s
+    (.guard wire held old d w z q.1,q.2)
+
+private theorem pure_restart_lift (live held : Lanes) (wire : WordHead) (old : PackedHead)
+    (d w : UnaryIndexTape.State) (z : WiredSchoolbookState k (Fin 6))
+    (s : PublicHigherDerivativeGuard.State) (t : ℕ) :
+    execute (serialPureRestartTick (C := C) live) t (.guard wire held old d w z s) =
+      let q := execute PublicHigherDerivativeGuard.tick t s
+      (.guard wire held old d w z q.1,q.2) := by
+  induction t generalizing s with
+  | zero => rfl
+  | succ t ih => simp only [execute.eq_2,serialPureRestartTick,ih]
+
+/-- Consume the literal pure-stride fence once, without reloading or
+normalizing. One admission row starts the ordinary derivative guard on
+the selected packet. Its restored modulus is still the original p. -/
+theorem serial_pure_restart_guard {p : ℕ} [Fact p.Prime] (live : Lanes)
+    (s : HigherState (PublicHigherDerivativeShapeJoin.State C k) k)
+    (wire : WordHead) (pre : List (ZMod p)) (lead : ZMod p) (e : List Bool) (old : Row)
+    (d w : UnaryIndexTape.State) (z : WiredSchoolbookState k (Fin 6))
+    (O : Origin pre lead e old) (tag : PublicHigherCutoffScale.TagPairBlank z)
+    (events : List Bool) (t : ℕ)
+    (H : ChargedSegment (serialShapeTick live) s
+      (.running wire (.pure true old ⟨[],PublicHigherStride.stridePacket pre lead⟩ live d w z))
+      events t) :
+    let n := PublicNonmonicPowerIngress.mountedWidth p
+    let ys := PrimeFieldFactorization.denseCoefficientStride p (normalizedCoeffs pre lead)
+    let r : Row := {old with output := ⟨[],PublicHigherStride.stridePacket pre lead⟩}
+    let zero := !derivativeSeen p 0 (ys.map ZMod.val)
+    PublicHigherCutoffScale.TagPairBlank z ∧ r.frame.modulus=⟨[],canonicalBits n p⟩ ∧
+    (zero=true ↔ (PublicFactorOutputCodec.ofDense ys).derivative=0) ∧
+    ChargedSegment (serialPureRestartTick live) (.prior s)
+      (.guard wire live old.output d w z (.ready zero r)) events
+      (t+1+(PublicHigherDerivativeGuard.guardCost n r.output.rest.length ys.length+1)) := by
+  intro n ys r zero
+  let src : HigherState (PublicHigherDerivativeShapeJoin.State C k) k :=
+    .running wire (.pure true old r.output live d w z)
+  let get (u : HigherState (PublicHigherDerivativeShapeJoin.State C k) k) :=
+    (pureRestartInlet u).getD (.prior u)
+  obtain ⟨i,hi,E⟩ := H
+  have P : ChargedSegment (serialPureRestartTick live) (.prior s) (get src) events (i+1) := by
+    refine PublicSquarefreeLayerFrame.relayCharged (serialShapeTick live)
+      (fun u => (pureRestartInlet u).isSome) PureRestartState.prior get ?_ ?_ ?_ i s src events E rfl
+    · intro u hu
+      cases D : pureRestartInlet u with
+      | none => simp [serialPureRestartTick,D]
+      | some a => simp [D] at hu
+    · intro u hu
+      cases D : pureRestartInlet u with
+      | none => simp [D] at hu
+      | some a => simp [serialPureRestartTick,get,D]
+    · intro u hu
+      cases u with
+      | prior _ _ _ _ => simp [pureRestartInlet] at hu
+      | running _ q =>
+        cases q with
+        | prior _ _ => simp [pureRestartInlet] at hu
+        | shape _ _ _ _ _ => simp [pureRestartInlet] at hu
+        | pure _ _ _ _ _ _ _ => rfl
+  let g := PublicHigherDerivativeGuard.loan r
+  have F : ChargedSegment (serialPureRestartTick live) (.prior s)
+      (.guard wire live old.output d w z (.scanning g.1 g.2)) events (t+1) := by
+    obtain ⟨j,hj,J⟩ := P
+    exact ⟨j,hj.trans (Nat.add_le_add_right hi 1),J⟩
+  obtain ⟨M,_,B⟩ := PublicHigherDerivativeRoute.origin_reads pre lead e old O
+  let vals := ys.map ZMod.val
+  have pk : r.output=⟨[],PublicHigherNormalizeRows.packets n vals⟩ := by
+    rw [PublicHigherStride.mountedPackets]
+    rfl
+  have allFit : ∀ a ∈ vals, a<p := by
+    intro a ha
+    obtain ⟨c,_,rfl⟩ := List.mem_map.mp ha
+    exact ZMod.val_lt c
+  obtain ⟨j,hj,J⟩ := PublicHigherDerivativeGuard.scanning_exact r n p vals
+    (Fact.out : p.Prime).pos (PublicNonmonicPowerIngress.mountedWidth_fits p) allFit pk M B
+  have T : ChargedSegment (serialPureRestartTick (C := C) live)
+      (.guard wire live old.output d w z (.scanning g.1 g.2))
+      (.guard wire live old.output d w z (.ready zero r)) []
+      (PublicHigherDerivativeGuard.guardCost n r.output.rest.length ys.length+1) :=
+    ⟨j,by simpa only [vals,List.length_map] using hj,by
+      rw [pure_restart_lift (C := C) live live wire old.output d w z _ j,J]⟩
+  refine ⟨tag,M,?_,by simpa only [List.append_nil] using F.join T⟩
+  change (!derivativeSeen p 0 (ys.map ZMod.val))=true ↔ _
+  rw [Bool.not_eq_true']
+  exact PublicHigherDerivativeGuard.derivative_zero ys
+
 /-- Finish the first fraction-free cancellation on the live serial
 driver. Use the already paid shape decision and the same original row,
 not a new trim/capture run. The cutoff tapes and the original wire stay
