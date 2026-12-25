@@ -1,4 +1,5 @@
 import FactorizationAlgebra.RetainedOrderOneResidue
+import FactorizationAlgebra.RetainedMarkedLevelPacket
 import FactorizationAlgebra.RetainedMountedOwnerSeal
 import FactorizationAlgebra.RetainedAffineFieldExtension
 
@@ -331,6 +332,275 @@ theorem built_numerator_marked_mem (hn : 1 < Q) (f : Fin s → K)
     exact numerator_marked_mem D hs hq hn f hf t ht ((Q-b.val)*r) b (DensePivotRun.unpack st.bank[j])
       (by simpa only [DenseComplementaryPacket.grade_succ,DenseRefreshMod.read,
         DenseRefreshPivot.rows_read,E] using H j)
+
+end
+end DenseOrbitSlot
+end PrimeFieldFactorization.RiemannRoch
+
+open scoped Polynomial
+open Polynomial IsDedekindDomain FactorizationAlgebra.CyclicCoverMarks
+namespace PrimeFieldFactorization.RiemannRoch
+namespace GrowthRootAdmission
+
+section
+variable {K : Type} [Field K] [DecidableEq K] {v u : ℕ}
+
+/-- A successful selected coefficient read already bounds the first
+denominator index; exact order of the orbit word is not required. -/
+theorem firstDenominator_le_of_hasse (den : DenseMaskRow K v) (g : DenseMaskRow K u)
+    (F : K[X]) (t c : K) (r : ℕ)
+    (hDen : denseCertificatePolynomial den = C c * (F*denseCertificatePolynomial g))
+    (hs : F.Separable) (ht : F.IsRoot t) (hc : c ≠ 0) (hRead : denseMarkedHasse g t r ≠ 0) :
+    ∃ m ≤ r+1, denseBranchFirstHasse den t = some m := by
+  let G := denseCertificatePolynomial g
+  have hG : G ≠ 0 := by
+    intro h
+    exact hRead (by rw [denseMarkedHasse_exact,show denseCertificatePolynomial g = 0 from h,
+      map_zero,coeff_zero])
+  have hF0 : (F.taylor t).coeff 0 = 0 := by rw [taylor_coeff_zero]; exact ht
+  have hF1 : (F.taylor t).coeff 1 ≠ 0 := by
+    rw [taylor_coeff_one]
+    exact stripRootDerivative F hs t ht
+  have hFt : F.taylor t ≠ 0 := fun h => hF1 (by rw [h,coeff_zero])
+  have hGt : G.taylor t ≠ 0 := (taylor_eq_zero _ _).not.mpr hG
+  have hF : F ≠ 0 := fun h => hFt (by rw [h,map_zero])
+  have hOrderF : (F.taylor t).natTrailingDegree = 1 := by
+    have H := natTrailingDegree_le_of_ne_zero hF1
+    have E : (F.taylor t).natTrailingDegree ≠ 0 := by
+      intro hr
+      exact coeff_natTrailingDegree_ne_zero.mpr hFt (by simpa only [hr] using hF0)
+    omega
+  have hOrderG : (G.taylor t).natTrailingDegree ≤ r :=
+    natTrailingDegree_le_of_ne_zero (by rwa [← denseMarkedHasse_exact])
+  have hn : denseCertificatePolynomial den ≠ 0 := by
+    rw [hDen]
+    exact mul_ne_zero (C_ne_zero.mpr hc) (mul_ne_zero hF hG)
+  obtain ⟨m,hm⟩ := denseBranchFirstHasse_exists den t hn
+  refine ⟨m,?_,hm⟩
+  have H := (denseBranchFirstHasse_some den t m).mp hm
+  let P := (denseCertificatePolynomial den).taylor t
+  have hP : P ≠ 0 := (taylor_eq_zero _ _).not.mpr hn
+  have hm' : m ≤ P.natTrailingDegree := by
+    by_contra! h
+    exact coeff_natTrailingDegree_ne_zero.mpr hP (by
+      rw [← denseMarkedHasse_exact]; exact H.2.2 _ h)
+  have he : P.natTrailingDegree = 1+(G.taylor t).natTrailingDegree := by
+    change ((denseCertificatePolynomial den).taylor t).natTrailingDegree = _
+    rw [hDen,taylor_mul,taylor_C,taylor_mul,natTrailingDegree_mul (C_ne_zero.mpr hc)
+      (mul_ne_zero hFt hGt),natTrailingDegree_C,zero_add,natTrailingDegree_mul hFt hGt,hOrderF]
+  omega
+
+end
+end GrowthRootAdmission
+
+namespace DenseOrbitSlot
+
+noncomputable section
+
+variable {K : Type} [Field K] [DecidableEq K] {F : K[X]} {n d : ℕ}
+local notation "Q" => (n+1)
+local notation "J" => Fin Q
+local notation "A" => K[X]
+local notation "L" => CoverFunctionField F Q
+local notation "B" => CoverAffineIntegral F Q
+variable [Fact (Irreducible (coverKummerPolynomial F (n+1)))]
+variable [FiniteDimensional (RatFunc K) (CoverFunctionField F (n+1))]
+variable [IsGalois (RatFunc K) (CoverFunctionField F (n+1))]
+variable (D : SplitKummerInfinityData F (n+1) d) (hs : F.Separable) (hq : ((n+1 : ℕ) : K) ≠ 0)
+local notation "β" => affineMonomialBasis D.zeta (splitInfinity_primitive D) hq hs.squarefree
+local instance : IsDedekindDomain B := integralClosure.isDedekindDomain A (RatFunc K) L
+
+/-- The selected finite reader cannot reject a column at the marked
+level of its actual prefix plus the final fold. Only an upper bound
+on the denominator index is needed. -/
+theorem selectedColumnResidue_isSome (t : K) (ht : F.IsRoot t) (r : ℕ)
+    (col : DenseMarkedBranchColumn K Q) (b s₀ : J) (ζ ρ deriv : K)
+    (hNum : DenseRefreshMod.read D hs hq col.num ∈
+      (markedAffineCenter (q := Q) hs t ht).asIdeal ^ ((Q-b.val)*r+1))
+    (m : ℕ) (hDen : denseBranchFirstHasse col.den t = some m) (hm : m ≤ r+1) :
+    ∃ c, denseBranchColumnResidue col t (r : ℤ) ζ ρ deriv s₀ b = some c := by
+  let _ : NeZero Q := ⟨Nat.succ_ne_zero n⟩
+  let a := denseBranchRowExponent (r : ℤ) s₀ b
+  let ord := markedLevelExponent ((Q-b.val)*r+1) a.1
+  have hs₀ : (0 : ℤ) ≤ s₀.val := by positivity
+  have hq₀ : (0 : ℤ) < Q := by exact_mod_cast Nat.succ_pos n
+  have hDiv := ((markedPrimePow_mem_rows D (splitInfinity_primitive D) hq hs t ht
+    ((Q-b.val)*r+1) (DenseRefreshMod.read D hs hq col.num)).mp hNum) a.1
+  change (X-C t)^ord ∣ (β).equivFun (DenseRefreshMod.read D hs hq col.num) a.1 at hDiv
+  rw [DenseRefreshMod.read,LinearEquiv.apply_symm_apply] at hDiv
+  change (X-C t)^ord ∣ denseCertificatePolynomial (col.num a.1) at hDiv
+  have he := (denseBranchRowExponent_exact (r : ℤ) s₀ b).1
+  change (a.1.val : ℤ)+(r : ℤ)*b.val+(s₀.val : ℤ) = (Q : ℤ)*a.2 at he
+  have hNat := (markedLevelExponent_le_iff ((Q-b.val)*r+1) a.1 ord).mp le_rfl
+  have hNQ : b.val ≤ Q := Nat.le_of_lt b.isLt
+  have hCast : (((Q-b.val)*r+1 : ℕ) : ℤ) = (Q : ℤ)*r-(r : ℤ)*b.val+1 := by
+    rw [Nat.cast_add,Nat.cast_one,Nat.cast_mul,Nat.cast_sub hNQ]
+    push_cast
+    ring
+  have hInt : (((Q-b.val)*r+1 : ℕ) : ℤ) ≤ (Q : ℤ)*ord + (a.1.val : ℤ) := by
+    exact_mod_cast hNat
+  rw [hCast] at hInt
+  have hBound : (r : ℤ)+1 ≤ (ord : ℤ)+a.2 := by
+    by_contra! hn
+    have hz := mul_le_mul_of_nonneg_left (show (ord : ℤ)+a.2 ≤ r by omega) hq₀.le
+    rw [mul_add] at hz
+    omega
+  have hZeros : denseBranchBelowZero (col.num a.1) t ((m : ℤ)-a.2).toNat = true := by
+    apply (denseBranchBelowZero_exact _ _ _).mpr
+    intro j hj
+    have hj' : j < ord := by omega
+    obtain ⟨p,hp⟩ := hDiv
+    rw [denseMarkedHasse_exact,hp,taylor_mul,taylor_pow,taylor_X_sub_C,coeff_X_pow_mul']
+    simp [not_le.mpr hj']
+  change ∃ c, denseBranchResidue (col.num a.1) col.den t a.2 _ ρ deriv b.val = some c
+  unfold denseBranchResidue
+  rw [hDen]
+  by_cases hk : (m : ℤ)-a.2 < 0
+  · refine ⟨0,?_⟩
+    change (if (m : ℤ)-a.2 < 0 then some 0 else _) = some 0
+    exact ite_eq_left hk
+  · let c := ζ ^ ((r : ℤ)*((Nat.choose b.val 2 : ℕ) : ℤ)) * ρ^b.val * deriv^a.2 *
+      denseMarkedHasse (col.num a.1) t ((m : ℤ)-a.2).toNat / denseMarkedHasse col.den t m
+    refine ⟨c,?_⟩
+    change (if (m : ℤ)-a.2 < 0 then some 0
+      else if denseBranchBelowZero (col.num a.1) t ((m : ℤ)-a.2).toNat then some c else none) = some c
+    rw [ite_eq_right hk,ite_eq_left hZeros]
+
+end
+end DenseOrbitSlot
+namespace DenseOrbitSlot
+
+noncomputable section
+
+variable {K : Type} [Field K] [DecidableEq K] {F : K[X]} {n d s u : ℕ}
+local notation "Q" => (n+1)
+local notation "J" => Fin Q
+local notation "φ" => denseCertificatePolynomial
+local notation "B" => CoverAffineIntegral F Q
+local notation "L" => CoverFunctionField F Q
+variable [Fact (Irreducible (coverKummerPolynomial F (n+1)))]
+variable [FiniteDimensional (RatFunc K) (CoverFunctionField F (n+1))]
+variable [IsGalois (RatFunc K) (CoverFunctionField F (n+1))]
+variable (D : SplitKummerInfinityData F (n+1) d) (hs : F.Separable) (hq : ((n+1 : ℕ) : K) ≠ 0)
+local instance : IsDedekindDomain B := integralClosure.isDedekindDomain K[X] (RatFunc K) L
+
+open DenseOrbitAllGrades (build capture mountRows)
+open DenseComplementaryPacket (commonDen)
+open GrowthRootAdmission (firstDenominator_le_of_hasse firstDenominator_orderOne
+  builtNumerator_rowZero residue_orderOne_isSome)
+
+/-- All returned columns use the same literal denominator witnessed
+by the actual successful build. -/
+theorem built_denominator_literal (hn : 1 < Q) (f : Fin s → K) (ζ : K) (d : ℕ)
+    (t : K) (inf : ℤ) (seed : DensePivotRun.State K Q u)
+    (out : DenseOrbitAllGrades.Output K Q u (DenseOrbitRestart.orbitWidth u s d n))
+    (hBuild : build hn f ζ d t inf seed = some out) (i b : J) :
+    φ (out.rows i b).1.den = C (((Q : ℕ) : K)) * (φ f * φ out.ready.g) := by
+  cases hcap : capture hn f ζ d (-inf) (DenseRefreshPivot.rows seed) (n*d) n (Nat.le_refl n) with
+  | halted h => simp [build,hcap] at hBuild
+  | done last credit table stages =>
+    let g := DenseOrbitRestart.scalarWord last
+    let den := commonDen f g Q
+    let filled := table.set (Fin.last n)
+      (some (DenseOrbitAllGrades.rawEntries hn f ζ d (-inf) (Fin.last n) seed))
+    have HB : (mountRows den filled).map (fun rows =>
+        (⟨⟨t,inf,seed,g⟩,rows,stages⟩ :
+          DenseOrbitAllGrades.Output K Q u (DenseOrbitRestart.orbitWidth u s d n))) = some out := by
+      simpa only [build,hcap] using hBuild
+    obtain ⟨rows,hRows,he⟩ := Option.map_eq_some_iff.mp HB
+    subst out
+    unfold mountRows at hRows
+    split at hRows
+    · obtain rfl := Option.some.inj hRows
+      exact DenseComplementaryPacket.commonDen_exact f g Q
+    · contradiction
+
+/-- On the successful build, the selected coefficient guard and
+the local seed receipt suffice for the actual finite read. No full
+marked order, norm witness or subsequent leading success is assumed. -/
+theorem selectedResidue_of_marked_build (hn : 1 < Q) (f : DenseMaskRow K s)
+    (hf : φ f = F) (t : K) (ht : F.IsRoot t) (inf : ℤ) (seed : DensePivotRun.State K Q u)
+    (out : DenseOrbitAllGrades.Output K Q u (DenseOrbitRestart.orbitWidth u s d n))
+    (hBuild : build hn f D.zeta d t inf seed = some out) (r : ℕ)
+    (hSeed : ∀ j, DenseRefreshMod.read D hs hq (DenseRefreshPivot.rows seed j) ∈
+      (markedAffineCenter (q := Q) hs t ht).asIdeal ^ r)
+    (target : DenseMaskRow K (DenseOrbitRestart.orbitWidth u s d n))
+    (hRead : readRoundedHasseTarget f out.ready.g t r = some target)
+    (i b s₀ : J) (ρ deriv : K) :
+    ∃ c, denseBranchColumnResidue (out.rows i b).1 t (r : ℤ) D.zeta ρ deriv s₀ b = some c := by
+  have hHasse : denseMarkedHasse out.ready.g t r ≠ 0 := by
+    intro hz
+    simp [readRoundedHasseTarget,hz] at hRead
+  have hDen := built_denominator_literal hn f D.zeta d t inf seed out hBuild i b
+  rw [hf] at hDen
+  obtain ⟨m,hm,hM⟩ := firstDenominator_le_of_hasse _ _ F t _ r hDen hs ht hq hHasse
+  have hNum := built_numerator_marked_mem D hs hq hn f hf t ht inf seed out hBuild r hSeed i b
+  exact selectedColumnResidue_isSome D hs hq t ht r _ b s₀ _ ρ deriv hNum m hM hm
+
+/-- The selected and unselected finite entries both pass on the
+same originally frozen table once the original root table is present.
+The leading Laurent gate remains separate. -/
+theorem finiteFrame_of_marked_build (port : RetainedScalarRootPort K Q)
+    (hn : 1 < Q) (f : DenseMaskRow K s) (hf : φ f = F) (t : K) (ht : F.IsRoot t)
+    (inf : ℤ) (seed : DensePivotRun.State K Q u)
+    (out : DenseOrbitAllGrades.Output K Q u (DenseOrbitRestart.orbitWidth u s d n))
+    (hBuild : build hn f D.zeta d t inf seed = some out) (r : ℕ)
+    (hSeed : ∀ j, DenseRefreshMod.read D hs hq (DenseRefreshPivot.rows seed j) ∈
+      (markedAffineCenter (q := Q) hs t ht).asIdeal ^ r)
+    (target : DenseMaskRow K (DenseOrbitRestart.orbitWidth u s d n))
+    (hRead : readRoundedHasseTarget f out.ready.g t r = some target)
+    {m : ℕ} (tp : Fin m → K) (hRoot : ∀ j, F.IsRoot (tp j))
+    (hOff : ∀ j, tp j ≠ t → (φ target).eval (tp j) ≠ 0)
+    (xs : Vector K m) (hx : runRoundedBranchRootTable port target t tp = some xs) :
+    ∃ frame, DenseReducedN4Frame.fromPackets port f target t tp r D.zeta out.rows out.stages = some frame := by
+  have hScale : ∃ c : K, φ target = C c * φ out.ready.g := by
+    dsimp only [readRoundedHasseTarget] at hRead
+    split at hRead
+    · contradiction
+    · obtain rfl := Option.some.inj hRead
+      exact ⟨_,roundedHasseTarget_scale_exact _ _⟩
+  let table := DenseReducedN4Frame.frozenTable f tp (fun j => roundedBranchWeight t (tp j) r) D.zeta out.rows
+  let read := roundedBranchReweighted xs table
+  have hRow (j : Fin m) (sb ij : J × J) : ∃ c, read j sb ij = some c := by
+    by_cases hGrade : ij.1 = sb.2
+    · have hLocal : ∃ c, denseBranchColumnResidue (out.rows ij.2 sb.2).1 (tp j)
+          (roundedBranchWeight t (tp j) r) D.zeta 1 (denseMarkedHasse f (tp j) 1) sb.1 sb.2 = some c := by
+        by_cases hSel : tp j = t
+        · rw [roundedBranchWeight,ite_eq_left hSel,hSel]
+          exact selectedResidue_of_marked_build D hs hq hn f hf t ht inf seed out hBuild r hSeed target
+            hRead ij.2 sb.2 sb.1 1 (denseMarkedHasse f t 1)
+        · rw [roundedBranchWeight,ite_eq_right hSel]
+          have hg : (φ out.ready.g).eval (tp j) ≠ 0 := by
+            obtain ⟨c,hc⟩ := hScale
+            intro hz
+            exact hOff j hSel (by rw [hc,eval_mul,hz,mul_zero])
+          have hDen := built_denominator_literal hn f D.zeta d t inf seed out hBuild ij.2 sb.2
+          rw [hf] at hDen
+          exact residue_orderOne_isSome _ _ _ _ _ _ (by decide)
+            _ _ (firstDenominator_orderOne _ F _ _ _ hDen hs (hRoot j) hg hq)
+            (builtNumerator_rowZero hn f D.zeta d t inf seed out hBuild (tp j) (by rw [hf]; exact hRoot j) ij.2 sb.2)
+      obtain ⟨c,hc⟩ := hLocal
+      refine ⟨xs[j.val]^sb.2.val*c,?_⟩
+      dsimp only [read,table]
+      rw [roundedBranchReweighted,ite_eq_left hGrade,DenseReducedN4Frame.frozenTable_exact]
+      change (denseBranchColumnResidue (out.rows ij.2 sb.2).1 (tp j)
+        (roundedBranchWeight t (tp j) r) D.zeta 1 (denseMarkedHasse f (tp j) 1) sb.1 sb.2).map _ = _
+      rw [hc]
+      rfl
+    · exact ⟨0,by simp [read,roundedBranchReweighted,hGrade]⟩
+  have hM : denseBranchCRTAssemble f tp read ≠ none := by
+    intro H
+    obtain ⟨j,sb,ij,hbad⟩ := (denseBranchCRTAssemble_none_iff f tp read).mp H
+    obtain ⟨c,hc⟩ := hRow j sb ij
+    simp [hc] at hbad
+  cases h : denseBranchCRTAssemble f tp read with
+  | none => exact (hM h).elim
+  | some M =>
+    refine ⟨⟨xs,M,out.rows,out.stages⟩,?_⟩
+    rw [DenseReducedN4Frame.fromPackets,hx]
+    change (denseBranchCRTAssemble f tp read).map _ = _
+    rw [h]
+    rfl
 
 end
 end DenseOrbitSlot

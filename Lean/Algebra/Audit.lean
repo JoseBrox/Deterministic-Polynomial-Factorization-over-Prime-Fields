@@ -10487,3 +10487,8 @@ end
 
 #print axioms PrimeFieldFactorization.RiemannRoch.GrowthRootAdmission.builtNumerator_predicate
 #print axioms PrimeFieldFactorization.RiemannRoch.DenseOrbitSlot.built_numerator_marked_mem
+#print axioms PrimeFieldFactorization.RiemannRoch.GrowthRootAdmission.firstDenominator_le_of_hasse
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseOrbitSlot.selectedColumnResidue_isSome
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseOrbitSlot.built_denominator_literal
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseOrbitSlot.selectedResidue_of_marked_build
+#print axioms PrimeFieldFactorization.RiemannRoch.DenseOrbitSlot.finiteFrame_of_marked_build
