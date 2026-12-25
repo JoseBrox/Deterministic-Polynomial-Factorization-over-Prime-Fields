@@ -28,6 +28,7 @@ import FactorizationAlgebra.MountedToomFixedSchedule
 import RetainedPrimaryPlateauHistoryF19
 import RetainedPrimaryOwnerHistoryF19
 import RetainedIssuedLocalNormF19
+import FactorizationAlgebra.RetainedOrbitScalarTransport
 import RetainedCanonicalLiveFiniteF7
 import RetainedScalarInfinityTransferF7
 import RetainedPrimaryReachedDriveF19
@@ -10388,3 +10389,8 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.FirstPairReceive.runGradeZeroAtDegree_eq
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindowF7Q5.gradeZeroIngress
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindowF7Q5.actual_gradeZero_route
+#print axioms PrimeFieldFactorization.RiemannRoch.FinishedFieldHandoff.maskGcd_mapWord
+#print axioms PrimeFieldFactorization.RiemannRoch.FinishedFieldHandoff.rowGcdOn_mapWord
+#print axioms PrimeFieldFactorization.RiemannRoch.FinishedFieldHandoff.scalarWord_mapState
+#print axioms PrimeFieldFactorization.RiemannRoch.FinishedFieldHandoff.scalarTarget_mapState
+#print axioms PrimeFieldFactorization.RiemannRoch.FinishedFieldHandoff.advanceTarget_of_mapped_capture
