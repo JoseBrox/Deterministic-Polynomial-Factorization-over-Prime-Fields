@@ -849,4 +849,169 @@ theorem raw_stride_regular_settled {p : ℕ} [Fact p.Prime] (live : Lanes)
     have B := receive_ready live _ _ _ _ _ _ _ stop S
     exact ⟨stop,P,cross,settle,by simpa only [List.append_nil] using A.join B,phys,value⟩
 
+
+/-- The extra packed head is transferred from its retired role to the
+initializer. The old original and block stay in their separate Park. -/
+inductive RestartInitializer (C k : ℕ) (live : Lanes) where
+  | prior (s : AtSettle C k live)
+  | reclaim (pad : Bool) (park : Park k) (s : PublicEuclidChain.Stop) (w : PublicRemainderSettle.Wipe PackedCell)
+  | quotient (pad : Bool) (park : Park k) (s : PublicQuotientLoop.State)
+
+private def restartInitInlet {live : Lanes} :
+    AtSettle C k live → Option (RestartInitializer C k live)
+  | .inr ((pad,q),.chain park (.done (s@(.unit ..))))
+  | .inr ((pad,q),.chain park (.done (s@(.divisor ..)))) =>
+    some (.reclaim pad park s ⟨.seek,q.past,q.rest⟩)
+  | _ => none
+
+private def restartQuotient (s : PublicEuclidChain.Stop) (q : PackedHead) : PublicQuotientLoop.State :=
+  .run (.first (.prior (.prior (PublicEuclidMonic.admit s)) q))
+
+def restartInitializerTick (live : Lanes) :
+    RestartInitializer C k live → RestartInitializer C k live × List Bool
+  | .prior s => match restartInitInlet s with
+    | some q => (q,[])
+    | none => let q := rawSettleTick live s; (.prior q.1,q.2)
+  | .reclaim pad park s w => match w.mode with
+    | .done => (.quotient pad park (restartQuotient s ⟨w.past,w.rest⟩),[])
+    | _ => let q := PublicRemainderSettle.wipeTick w; (.reclaim pad park s q.1,q.2)
+  | .quotient pad park s =>
+    let q := PublicQuotientLoop.tick s
+    (.quotient pad park q.1,q.2)
+
+private def extraClearCost (q : PackedHead) : ℕ :=
+  (q.rest.length+1)+(q.rest.length+q.past.length+1)
+
+def restartReserveCost (q : PackedHead) : ℕ := 1+(extraClearCost q+1)
+
+private theorem retire_extra (live : Lanes) (pad : Bool) (park : Park k)
+    (stop : PublicEuclidChain.Stop) (q : PackedHead) :
+    ChargedSegment (restartInitializerTick (C := C) live)
+      (.reclaim pad park stop ⟨.seek,q.past,q.rest⟩)
+      (.quotient pad park (restartQuotient stop ⟨[],[]⟩)) [] (extraClearCost q+1) := by
+  refine PublicSquarefreeLayerFrame.relayCharged PublicRemainderSettle.wipeTick wiped
+    (RestartInitializer.reclaim (C := C) (live := live) pad park stop)
+    (fun w => RestartInitializer.quotient pad park (restartQuotient stop ⟨w.past,w.rest⟩))
+    ?_ ?_ ?_ _ ⟨.seek,q.past,q.rest⟩ ⟨.done,[],[]⟩ []
+    (PublicRemainderSettle.wipe_from_split q.past q.rest) rfl
+  all_goals
+    rintro ⟨m,ps,rs⟩ E
+    cases m <;> first | rfl | cases E
+
+private theorem on_restart_quotient (live : Lanes) (pad : Bool) (park : Park k)
+    (s : PublicQuotientLoop.State) (n : ℕ) :
+    execute (restartInitializerTick (C := C) live) n (.quotient pad park s) =
+      let q := execute PublicQuotientLoop.tick n s; (.quotient pad park q.1,q.2) := by
+  induction n generalizing s with
+  | zero => rfl
+  | succ n ih => simp only [execute.eq_2,restartInitializerTick,ih]
+
+private theorem restart_from_stop (live : Lanes) {start : AtSettle C k live}
+    (pad : Bool) (park : Park k) (stop : PublicEuclidChain.Stop) (extra : PackedHead)
+    (ready : restartInitInlet (live := live) (.inr ((pad,extra),.chain park (.done stop))) =
+      some (RestartInitializer.reclaim (C := C) pad park stop ⟨.seek,extra.past,extra.rest⟩))
+    {out ev : List Bool} {t cap : ℕ} {z : PublicQuotientLoop.State}
+    (H : ChargedSegment (rawSettleTick live) start (.inr ((pad,extra),.chain park (.done stop))) out t)
+    (Q : ChargedSegment PublicQuotientLoop.tick (restartQuotient stop ⟨[],[]⟩) z ev cap) :
+    ChargedSegment (restartInitializerTick live) (.prior start) (.quotient pad park z)
+      (out++ev) (t+restartReserveCost extra+cap) := by
+  have idle (s : AtSettle C k live) (E : (restartInitInlet s).isSome=true) :
+      rawSettleTick live s=(s,[]) := by
+    rcases s with a | ⟨⟨b,q⟩,s⟩
+    · cases E
+    cases s with
+    | chain _ s => cases s <;> first | rfl | cases E
+    | _ => cases E
+  have go (s : AtSettle C k live) (E : (restartInitInlet s).isSome=false) :
+      restartInitializerTick live (.prior s) =
+        (.prior (rawSettleTick live s).1,(rawSettleTick live s).2) := by
+    cases W : restartInitInlet s with
+    | none => simp only [restartInitializerTick,W]
+    | some => simp [W] at E
+  obtain ⟨j,hj,J⟩ := H
+  obtain ⟨n,hn,N⟩ := PublicHigherCutoffFourth.before_switch
+    (fun s => (restartInitInlet s).isSome) (rawSettleTick live) (restartInitializerTick live)
+    RestartInitializer.prior idle go j _ _ out J
+  have front : ChargedSegment (restartInitializerTick live) (.prior start)
+      (.prior (.inr ((pad,extra),.chain park (.done stop)))) out t := ⟨n,hn.trans hj,N⟩
+  have gate : ChargedSegment (restartInitializerTick (C := C) live)
+      (.prior (.inr ((pad,extra),.chain park (.done stop))))
+      (.reclaim pad park stop ⟨.seek,extra.past,extra.rest⟩) [] 1 := by
+    refine ⟨1,by decide,?_⟩
+    simp [execute,restartInitializerTick,ready]
+  obtain ⟨k,hk,K⟩ := Q
+  have tail : ChargedSegment (restartInitializerTick (C := C) live)
+      (.quotient pad park (restartQuotient stop ⟨[],[]⟩)) (.quotient pad park z) ev cap :=
+    ⟨k,hk,by rw [on_restart_quotient,K]⟩
+  simpa only [restartReserveCost,List.append_nil,Nat.add_assoc] using
+    ((front.join gate).join (retire_extra live pad park stop extra)).join tail
+
+/-- After the actual settled positive contracted branch, recycle exactly the
+old extra lane for the initializer. This receipt owns the new emitted word,
+not a new inner-layer reserve. The old prefix and original stay parked. -/
+theorem raw_settled_initializer {p : ℕ} [Fact p.Prime] (live : Lanes)
+    (modulus raw : List Bool) (left right : BaseBitPair) (work : PublicHigherCutoffOperands.Work k)
+    (old : PublicSerialThirdContinue.Carry k) (O : Ports) (fs : List (ZMod p))
+    (stop : PublicEuclidChain.Stop) (P : (ZMod p)[X]) (e : List Bool)
+    (auth : O.fixed.spentExponent=⟨e.reverse,[]⟩) (power : ResultReissue.exponentFold e 0=p-2)
+    (phys : PublicEuclidChain.Physical O.word O.fixed O.original (bank (fs++[1])) stop P)
+    (gcd : normalize P = normalize (EuclideanDomain.gcd (ofDense (fs++[1])) (ofDense (fs++[1])).derivative))
+    (out : List Bool) (t : ℕ)
+    (H : ChargedSegment (rawSettleTick (C := C) live)
+      (.inl (.inl (rawOrdinaryStart modulus raw left right work)))
+      (.inr ((old.m.pad,old.extra),.chain
+        (⟨old.m.wire,old.m.flag,old.m.d,old.m.w,old.m.z⟩,
+          (residualKeep old.v).original,(residualKeep old.v).block) (.done stop))) out t) :
+    let park : Park k := (⟨old.m.wire,old.m.flag,old.m.d,old.m.w,old.m.z⟩,
+      (residualKeep old.v).original,(residualKeep old.v).block)
+    let R := rootPorts O (bank (fs++[1]))
+    let F := ofDense (fs++[1])
+    let init := squarefreeInitialize p F (PublicSquarefreeDivision.monic_dense fs)
+    let start := RestartInitializer.prior (.inl (.inl (rawOrdinaryStart (C := C) modulus raw left right work)))
+    (∃ (gs cs : List (ZMod p)) (q : PublicQuotientComplete.Terminal p) (ev : List Bool),
+      ChargedSegment (restartInitializerTick live) start
+        (.quotient old.m.pad park (.emit (.ready (PublicQuotientComplete.saved R gs q) (bank cs))))
+        (out++ev) (t+restartReserveCost old.extra+
+          PublicQuotientFresh.divisorToEmitBudget p (fs.length+1) (gs.length+1) e) ∧
+      (PublicQuotientComplete.saved R gs q).row.output=bank (fs++[1]) ∧
+      CanonicalDense cs ∧ gs≠[] ∧ ofDense (gs++[1])=init.c ∧ ofDense cs=init.w) ∨
+    (∃ (l : Layout) (i : ℕ) (b : WordHead),
+      let retired := match stop with | .unit _ g _ _ _ => g.rest.length | _ => 0
+      ChargedSegment (restartInitializerTick live) start
+        (.quotient old.m.pad park (.emit (.unit (PublicQuotientUnit.unitSaved R l i fs b) ⟨[],[]⟩)))
+        out (t+restartReserveCost old.extra+
+          (PublicQuotientUnit.ownedUnitCost p (paddedCoefficients (fs++[1])).length retired+1)) ∧
+      init.c=1 ∧ init.w=F) := by
+  dsimp only
+  let R := rootPorts O (bank (fs++[1]))
+  have hout : R.normalized=bank (fs++[1]) := rfl
+  cases phys with
+  | divisor l i oldGs b hgs hb =>
+    let G := ofDense ((oldGs.map (· * b⁻¹))++[1])
+    have A : G = normalize (ofDense (oldGs++[b])) := by
+      simpa only [G,List.map_append,List.map_cons,List.map_nil,mul_inv_cancel₀ hb] using
+        PublicEuclidMonic.normalized_dense oldGs b hb
+    have B := PublicSquarefreeDivision.initializer_inputs (ofDense (fs++[1])) G
+      (PublicSquarefreeDivision.monic_dense fs) (A.trans gcd)
+    have dvd : G ∣ ofDense (fs++[1]) :=
+      (modByMonic_eq_zero_iff_dvd (PublicSquarefreeDivision.monic_dense _)).mp B.2.2.1
+    obtain ⟨ev,q,cs,j,hj,J,K,_,value,_,_⟩ :=
+      PublicQuotientFresh.from_euclid_divisor_bounded R l i fs oldGs b hgs hb e auth power hout dvd
+    have S := restart_from_stop live old.m.pad _ _ old.extra rfl H ⟨j,hj,J⟩
+    exact Or.inl ⟨_,cs,q,ev,by simpa only [List.length_map] using S,hout,K,
+      by simpa using hgs,B.1.symm,value.trans B.2.1.symm⟩
+  | unit l i oldG b a ha =>
+    have A : (1 : (ZMod p)[X]) = normalize (EuclideanDomain.gcd
+        (ofDense (fs++[1])) (ofDense (fs++[1])).derivative) :=
+      (normalize_eq_one.mpr ((isUnit_iff_ne_zero.mpr ha).map Polynomial.C)).symm.trans gcd
+    have B := PublicSquarefreeDivision.initializer_inputs (ofDense (fs++[1])) 1
+      (PublicSquarefreeDivision.monic_dense fs) A
+    have E := PublicQuotientUnit.from_owned_unit_bounded R l i fs oldG b a hout
+    have Q : ChargedSegment PublicQuotientLoop.tick (PublicQuotientUnit.unitInlet R l i fs b)
+        (.emit (.unit (PublicQuotientUnit.unitSaved R l i fs b) ⟨[],[]⟩)) [] 1 :=
+      ⟨1,by decide,rfl⟩
+    have S := restart_from_stop live old.m.pad _ _ old.extra rfl H (E.join Q)
+    exact Or.inr ⟨l,i,b,by simpa only [List.append_nil,Nat.add_assoc] using S,
+      B.1,B.2.1.trans (divByMonic_one _)⟩
+
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialResidualContinue
