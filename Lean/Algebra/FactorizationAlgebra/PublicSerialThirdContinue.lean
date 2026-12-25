@@ -806,7 +806,9 @@ theorem mounted_first_admission {p : ℕ} [Fact p.Prime] (live : Lanes)
     (∃ (v : F) (ev : List Bool) (cap : ℕ), Y≠1 ∧ G /ₘ Y=1 ∧
       ChargedSegment (tick live) start (.innerComplete ⟨m,extra,v,.done⟩) (out++ev) cap ∧
       v.keep.nextC=bank ([1] : List (ZMod p)) ∧
-      v.block=⟨[],blocks.flatMap factorFrame++factorFrame (Y,2)⟩) ∨
+      v.block=⟨[],blocks.flatMap factorFrame++factorFrame (Y,2)⟩ ∧
+      ∃ (l : ConductorLiveAccumulation.Layout) (j : ℕ),
+        v.keep.row=PublicQuotientComplete.bankRow (p := p) a.ports l j) ∨
     (∃ (v : F) (ev : List Bool) (ys cs : List (ZMod p))
        (a₂ : PublicSquarefreeGcd.InnerAdmission p
           (PublicSerialNextLayer.startGcd ⟨.done,[],[]⟩ (PublicSquarefreeLayerTwo.hold v) extra extra)
@@ -891,7 +893,8 @@ theorem mounted_first_admission {p : ℕ} [Fact p.Prime] (live : Lanes)
     rw [show v.block.rest=(PublicSquarefreeLayerFrame.semanticBlocks (W /ₘ Y)).flatMap factorFrame
           from congrArg PackedHead.rest B,Yeq] at Block
     exact Or.inr (Or.inl ⟨v',ev,_,unit,by simpa [cp,monoOne] using Ceq.symm,
-      by simpa only [List.append_nil] using front.join tail,Cv,Block⟩)
+      by simpa only [List.append_nil] using front.join tail,Cv,Block,
+      ⟨last.layout,last.pos,by simpa only [K,PublicSerialUnitTail.terminalPark] using row⟩⟩)
   have yp : ys≠[] := by
     rintro rfl
     exact unit (Yeq.symm.trans monoOne)
@@ -2099,6 +2102,178 @@ theorem mounted_second_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Met
     refine ⟨false,h,rs,l,j,out,cap,T,aO ▸ Hrow,?_,Cword,?_,(fun e => nomatch e),tail⟩
     · simpa only [Demit,← D₃.1,blockEq,List.flatMap_append,List.append_assoc] using Block
     · exact Cval.trans (D₃.2.trans Dres.symm)
+
+private theorem finish_initial_unit_frame (live : Lanes) (m : Meta k)
+    (s : PublicSerialIngress.FirstBlockState C k) (v : F) (extra : PackedHead)
+    (events : List Bool) (t : ℕ)
+    (H : ChargedSegment (PublicSerialIngress.serialFirstBlockTick live) s
+      (.unitBlock m.wire m.flag m.d m.w m.z m.pad (.ready v)) events t) :
+    ChargedSegment (tick live) (firstStart (.prior s) extra)
+      (.innerComplete ⟨m,extra,v,.done⟩) events (t+1) := by
+  let wrap (q : PublicSerialIngress.FirstBlockState C k) := firstStart (.prior q) extra
+  let ready : PublicSerialIngress.FirstBlockState C k → Bool := fun q =>
+    match q with
+    | .unitBlock _ _ _ _ _ _ (.ready _) => true
+    | .inner _ _ _ _ _ (.ready _) => true
+    | _ => false
+  have idle (q : PublicSerialIngress.FirstBlockState C k) (h : ready q=true) :
+      PublicSerialIngress.serialFirstBlockTick live q=(q,[]) := by
+    cases q with
+    | unitBlock wire flag d w z pad f => cases f <;> first | rfl | cases h
+    | inner wire flag d w z f => cases f <;> first | rfl | cases h
+    | prior => cases h
+  have go (q : PublicSerialIngress.FirstBlockState C k) (h : ready q=false) :
+      tick live (wrap q) =
+        (wrap ((PublicSerialIngress.serialFirstBlockTick live q).1),
+          (PublicSerialIngress.serialFirstBlockTick live q).2) := by
+    cases q with
+    | unitBlock wire flag d w z pad f => cases f <;> first | rfl | cases h
+    | inner wire flag d w z f => cases f <;> first | rfl | cases h
+    | prior => rfl
+  let r : PublicSerialIngress.FirstBlockState C k :=
+    .unitBlock m.wire m.flag m.d m.w m.z m.pad (.ready v)
+  obtain ⟨n,hn,N⟩ := H
+  obtain ⟨j,hj,J⟩ := PublicHigherCutoffFourth.before_switch ready
+    (PublicSerialIngress.serialFirstBlockTick live) (tick live) wrap idle go n s r events N
+  have P : ChargedSegment (tick live) (wrap s) (wrap r) events t := ⟨j,hj.trans hn,J⟩
+  have T : ChargedSegment (tick live) (wrap r) (.innerComplete ⟨m,extra,v,.done⟩) [] 1 :=
+    ⟨1,by decide,rfl⟩
+  simpa only [List.append_nil] using P.join T
+
+private theorem inner_outputs_congr {p : ℕ} [Fact p.Prime] (tag : ℕ)
+    {W G Y R : (ZMod p)[X]} (WM : W.Monic) (GM : G.Monic) (YM : Y.Monic) (RM : R.Monic)
+    (ew : W=Y) (eg : G=R) :
+    ((squarefreeInner W G tag WM GM).emitted,(squarefreeInner W G tag WM GM).residual) =
+      ((squarefreeInner Y R tag YM RM).emitted,(squarefreeInner Y R tag YM RM).residual) := by
+  subst Y R
+  rfl
+
+/-- The actual positive-derivative raw wire completes its ordinary
+squarefree pass. The original blank initial-unit reserve is distinct
+from the encoded unit left by an exhausted inner filtration. -/
+theorem serial_raw_positive_ordinary {p : ℕ} [Fact p.Prime] (live : Lanes)
+    (hC : 1 ≤ C) (pre : List (ZMod p)) (lead : ZMod p) (h : 2 ≤ pre.length) (hl : lead≠0)
+    (positive : 0 < (ofDense (PublicHigherDerivativeGuard.normalizedCoeffs pre lead)).derivative.natDegree)
+    (a b : BaseBitPair) (work : PublicHigherCutoffOperands.Work k)
+    (X : WordBitView a ⟨[],[]⟩) (Y : WordBitView b ⟨[],[]⟩)
+    (B : ∀ j, WordBitView (work.pair j) ⟨[],[]⟩)
+    (hWork : live.work=⟨[],[]⟩) (hCap : live.cap=⟨[],[]⟩)
+    (hBank : live.bank=PublicRemainderSecond.blank) :
+    let raw := PublicQuotientRaw.raw pre lead
+    let ps := canonicalBits (rawWidth p+1) p
+    let fs := PublicQuotientRaw.normPrefix pre lead
+    let F₀ := ofDense (fs++[1])
+    let init := squarefreeInitialize p F₀ (PublicSquarefreeDivision.monic_dense fs)
+    let sem := squarefreeInner init.w init.c 1 init.w_monic init.c_monic
+    let s : PublicSerialIngress.FirstBlockState C k := .prior
+      (.prior (.prior (PublicSerialIngress.serialShapeStart (PublicSerialIngress.wire ps raw) a b work))
+        ⟨[],[]⟩) ⟨[],[]⟩
+    ∃ (e : List Bool) (r₀ : PublicHigherNormalizeRows.Row) (z : WiredSchoolbookState k (Fin 6))
+      (last : State C k) (carry : Carry k) (l : ConductorLiveAccumulation.Layout) (j : ℕ)
+      (events : List Bool) (cap : ℕ),
+      let O := PublicQuotientRaw.rawPorts pre lead e r₀.master
+      PublicHigherDerivativeRoute.Origin pre lead e r₀ ∧ PublicHigherCutoffScale.TagPairBlank z ∧
+      ChargedSegment (tick live) (firstStart (.prior s) ⟨[],[]⟩) last events cap ∧
+      carry.v.keep.row=PublicQuotientComplete.bankRow (p := p) O l j ∧
+      carry.v.block=⟨[],sem.emitted.flatMap factorFrame⟩ ∧
+      ((last=.innerComplete carry ∧ sem.residual=1 ∧
+        (carry.v.keep.nextC=⟨[],[]⟩ ∨ carry.v.keep.nextC=bank ([1] : List (ZMod p)))) ∨
+        ∃ cs : List (ZMod p), last=.innerDone carry ∧
+          carry.v.keep.nextC=bank (cs++[1]) ∧ ofDense (cs++[1])=sem.residual ∧
+          (cs≠[] → carry.exit=.done ∧ carry.v.keep.y=bank ([1] : List (ZMod p)))) := by
+  intro raw ps fs F₀ init sem s
+  obtain ⟨e,r₀,events,xs,ys,z,_,_,_,_,origin,blank,rawRun⟩ :=
+    PublicSerialIngress.serial_raw_positive_first_admission (C := C) live hC pre lead h hl positive
+      a b work X Y B hWork hCap hBank
+  let wireH : WordHead := ⟨[],PublicSerialIngress.wire ps raw⟩
+  let flag := PrimeFieldFactorization.PublicDispatcher.small C p pre.length
+  let d := UnaryIndexTape.ready [] xs
+  let w := UnaryIndexTape.ready [] ys
+  let m : Meta k := ⟨wireH,flag,d,w,z,decide (p=2)⟩
+  let extra : PackedHead := ⟨[],[]⟩
+  have one : ofDense ([1] : List (ZMod p))=1 := by
+    ext i
+    cases i <;> simp [ofDense,coeff_one]
+  rcases rawRun with ⟨ws,gs,_,ev,ad,aO,aW,_,wp,_,W,G,_,_,H⟩ | ⟨v,l,j,G,W,H,row,blankC,B,_⟩
+  · let W₀ := ofDense (ws++[1])
+    let G₀ := ofDense (gs++[1])
+    let WM : W₀.Monic := PublicSquarefreeDivision.monic_dense ws
+    let GM : G₀.Monic := PublicSquarefreeDivision.monic_dense gs
+    let Y₀ := normalize (EuclideanDomain.gcd W₀ G₀)
+    let R₀ := G₀ /ₘ Y₀
+    let sem₀ := squarefreeInner W₀ G₀ 1 WM GM
+    have D := Prod.mk.inj (inner_outputs_congr 1 WM GM init.w_monic init.c_monic W G)
+    have W₁ : W₀≠1 := by
+      intro E
+      have deg := ofDense_degree _ (PublicHigherDerivativeTrim.canonical_kept ws (1 : ZMod p) one_ne_zero)
+      change W₀.natDegree=(ws++[1]).length-1 at deg
+      rw [E,natDegree_one] at deg
+      have wn : ws=[] := List.length_eq_zero_iff.mp (by simpa using deg.symm)
+      exact wp (aW.trans wn)
+    have step := mounted_first_admission live s wireH flag d w z ad wp ((events++ev)++ad.events) _ H
+    rcases step with ⟨v,cap,u,J,V,Cword,Bout,⟨l,j,row⟩⟩ | tail
+    · have D₁ := Prod.mk.inj (inner_unit_gcd_data W₀ G₀ 1 WM GM W₁ u)
+      refine ⟨e,r₀,z,_,⟨m,extra,v,.done⟩,l,j,_,cap,origin,blank,J,aO ▸ row,?_,
+        Or.inr ⟨ad.cs,rfl,Cword,ad.c_eq.trans (D₁.2.symm.trans D.2),fun _ => ⟨rfl,V⟩⟩⟩
+      have Emit : sem.emitted=[(W₀,1)] := D.1.symm.trans D₁.1
+      rw [Emit]
+      simpa only [List.flatMap_cons,List.flatMap_nil,List.append_nil] using Bout
+    obtain ⟨YM,RM,eqStep⟩ := PublicSquarefreeFirst.first_inner_data W₀ G₀ WM GM W₁
+    have Eq := Prod.mk.inj eqStep
+    have em : sem.emitted=PublicSquarefreeFirst.firstBlock (W₀ /ₘ Y₀)++
+        (squarefreeInner Y₀ R₀ 2 YM RM).emitted := D.1.symm.trans Eq.1
+    have rem : sem.residual=(squarefreeInner Y₀ R₀ 2 YM RM).residual := D.2.symm.trans Eq.2
+    rcases tail with ⟨v,ev',cap,y₁,r₁,J,Cword,Bout,⟨l,j,row⟩⟩ |
+      ⟨v,ev',us,gs',ad₂,cap,up,_,aY,_,aO₂,Yeq,Ceq,Bout,_,J⟩
+    · have unit₂ : normalize (EuclideanDomain.gcd Y₀ R₀)=1 := by
+        rw [show R₀=1 from r₁]
+        exact normalize_eq_one.mpr (isUnit_of_dvd_one (EuclideanDomain.gcd_dvd_right _ _))
+      have D₂ := Prod.mk.inj (inner_unit_gcd_data Y₀ R₀ 2 YM RM y₁ unit₂)
+      refine ⟨e,r₀,z,_,⟨m,extra,v,.done⟩,l,j,_,cap,origin,blank,J,aO ▸ row,?_,
+        Or.inl ⟨rfl,rem.trans (D₂.2.trans r₁),Or.inr Cword⟩⟩
+      simpa only [em,D₂.1,List.flatMap_append,List.flatMap_cons,List.flatMap_nil,List.append_nil,
+        PublicSquarefreeLayerFrame.semanticBlocks] using Bout
+    · let before := (PublicSquarefreeFirst.firstBlock (W₀ /ₘ Y₀)).flatMap factorFrame
+      have J' := mounted_second_finishes (C := C) live m before blank ad₂ (aY.symm ▸ up)
+        (PublicSerialIngress.squarefree_output_width p)
+      obtain ⟨done,carry,cs,l,j,ev₂,cap₂,T,row,B₂,Cword,Cval,complete,retained⟩ := J'
+      have transport := Prod.mk.inj (inner_outputs_congr 2
+        (ad₂.w_eq ▸ PublicSquarefreeDivision.monic_dense ad₂.ws)
+        (ad₂.c_eq ▸ PublicSquarefreeDivision.monic_dense ad₂.cs) YM RM Yeq Ceq)
+      change ChargedSegment (tick live) (firstStart (.prior s) extra)
+        (nextLayerEntry (.gcd m.wire m.flag m.d m.w m.z m.pad v.block
+          (.run (.prior ad₂.chain) ⟨bank (ad₂.ws++[1]),bank (ad₂.cs++[1])⟩))) _ _ at J
+      rw [Bout] at J
+      have joinRun := J.join T
+      have row' : carry.v.keep.row=PublicQuotientComplete.bankRow (p := p)
+          (PublicQuotientRaw.rawPorts pre lead e r₀.master) l j := (aO₂.trans aO) ▸ row
+      have blocks : carry.v.block=⟨[],sem.emitted.flatMap factorFrame⟩ := by
+        have Emit := em.trans (congrArg ((PublicSquarefreeFirst.firstBlock (W₀ /ₘ Y₀)) ++ ·) transport.1.symm)
+        rw [Emit,List.flatMap_append]
+        exact B₂
+      have residual : ofDense (cs++[1])=sem.residual := Cval.trans (transport.2.trans rem.symm)
+      refine ⟨e,r₀,z,_,carry,l,j,_,_,origin,blank,joinRun,row',blocks,?_⟩
+      cases done
+      · exact Or.inr ⟨cs,rfl,Cword,residual,fun h => ⟨(retained h).1,(retained h).2.1⟩⟩
+      · have csnil := complete rfl
+        rw [csnil,List.nil_append] at residual Cword
+        exact Or.inl ⟨rfl,residual.symm.trans one,Or.inr Cword⟩
+  · have Fone : F₀≠1 := by
+      intro E
+      have pos : 0<F₀.derivative.natDegree := by
+        simpa only [PublicQuotientRaw.normalized_rows pre lead hl] using positive
+      simp [E] at pos
+    have unit : normalize (EuclideanDomain.gcd init.w init.c)=1 := by
+      rw [G]
+      exact normalize_eq_one.mpr (isUnit_of_dvd_one (EuclideanDomain.gcd_dvd_right _ _))
+    have D := Prod.mk.inj (inner_unit_gcd_data init.w init.c 1 init.w_monic init.c_monic
+      (fun E => Fone (W.symm.trans E)) unit)
+    have ready := finish_initial_unit_frame live m s v extra events _ H
+    refine ⟨e,r₀,z,_,⟨m,extra,v,.done⟩,l,j,_,_,origin,blank,ready,row,?_,
+      Or.inl ⟨rfl,D.2.trans G,Or.inl blankC⟩⟩
+    have Emit : sem.emitted=[(F₀,1)] := D.1.trans (congrArg (fun w => [(w,1)]) W)
+    rw [Emit]
+    simpa only [List.flatMap_cons,List.flatMap_nil,List.append_nil] using B
 
 private theorem on_stride (live : Lanes) (pad : Bool) (extra : PackedHead)
     (s : PublicSerialResidual.ResidualState C k) (t : ℕ) :
