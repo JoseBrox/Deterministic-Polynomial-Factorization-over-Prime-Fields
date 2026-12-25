@@ -1,6 +1,6 @@
 import FactorizationAlgebra.PublicFirstBranchTape
 import FactorizationAlgebra.PublicNonmonicLinearOutput
-import FactorizationAlgebra.PublicHigherDerivativeRoute
+import FactorizationAlgebra.PublicHigherDerivativeShapeJoin
 import PrimeFieldFactorization.ThreeRowTapeLedger
 
 namespace PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress
@@ -348,9 +348,56 @@ open PublicHigherDerivativeGuard (normalizedCoeffs derivativeSeen)
 open PublicHigherNormalizeRows (Row)
 open PrimeFieldFactorization.PublicDispatcher (small)
 
-inductive HigherState (C k : ℕ) where
+/-- Reserve the same work at serial startup, and keep the original wire
+parked through a single chosen higher-degree body. -/
+inductive HigherState (S : Type) (k : ℕ) where
   | prior (s : State) (a b : BaseBitPair) (w : Work k)
-  | running (wire : WordHead) (s : PublicHigherDerivativeRoute.State C k)
+  | running (wire : WordHead) (s : S)
+
+private def serialBodyTick {S : Type} {k : ℕ}
+    (entry : PublicFirstBranchTape.State → BaseBitPair → BaseBitPair → Work k → S)
+    (step : S → S × List Bool) : HigherState S k → HigherState S k × List Bool
+  | .prior (.dispatch wire s) a b w => (.running wire (entry s a b w),[])
+  | .prior (.loading s) a b w =>
+    let q := tick (.loading s)
+    (.prior q.1 a b w,q.2)
+  | .running wire s =>
+    let q := step s
+    (.running wire q.1,q.2)
+
+private theorem serial_body_launch {S : Type} {k : ℕ}
+    (entry : PublicFirstBranchTape.State → BaseBitPair → BaseBitPair → Work k → S)
+    (step : S → S × List Bool)
+    (ps raw : List Bool) (a b : BaseBitPair) (w : Work k) :
+    ChargedSegment (serialBodyTick entry step) (.prior (start (wire ps raw)) a b w)
+      (.running ⟨[],wire ps raw⟩ (entry (.loading (PublicUnaryDegreeTape.input raw ps)) a b w))
+      [] (launchBudget ps raw+1) := by
+  have H := loaderPrelude (serialBodyTick entry step) (fun s => HigherState.prior (S := S) s a b w)
+    (fun s hs => by cases s with
+      | loading _ => rfl
+      | dispatch _ _ => exact False.elim hs)
+    (start (wire ps raw)) (launchBudget ps raw) (loading_until_launch ps raw)
+  refine ⟨_,Nat.le_refl _,?_⟩
+  rw [execute_add,H,launch_exact]
+  rfl
+
+private theorem serial_body_run {S : Type} {k : ℕ}
+    (entry : PublicFirstBranchTape.State → BaseBitPair → BaseBitPair → Work k → S)
+    (step : S → S × List Bool) (wire : WordHead) (s : S) (t : ℕ) :
+    execute (serialBodyTick entry step) t (.running wire s) =
+      let q := execute step t s
+      (.running wire q.1,q.2) := by
+  induction t generalizing s with
+  | zero => rfl
+  | succ t ih => simp only [execute.eq_2,serialBodyTick,ih]
+
+private theorem serial_body_segment {S : Type} {k : ℕ}
+    (entry : PublicFirstBranchTape.State → BaseBitPair → BaseBitPair → Work k → S)
+    (step : S → S × List Bool) (wire : WordHead) {s z : S}
+    {out : List Bool} {cost : ℕ} (H : ChargedSegment step s z out cost) :
+    ChargedSegment (serialBodyTick entry step) (.running wire s) (.running wire z) out cost := by
+  obtain ⟨t,ht,E⟩ := H
+  exact ⟨t,ht,by rw [serial_body_run,E]⟩
 
 /-- Views of the same freshly loaded frame and the reserved workspace;
 the original wire remains parked, and no raw frame is rebuilt. -/
@@ -370,16 +417,11 @@ private def higherEntry {C k : ℕ} (s : PublicFirstBranchTape.State)
   .prior (.prior order ⟨[],[]⟩)
 
 def higherStart {C k : ℕ} (inWire : List Bool) (a b : BaseBitPair) (w : Work k) :
-    HigherState C k := .prior (start inWire) a b w
+    HigherState (PublicHigherDerivativeRoute.State C k) k := .prior (start inWire) a b w
 
-def higherTick {C k : ℕ} : HigherState C k → HigherState C k × List Bool
-  | .prior (.dispatch wire s) a b w => (.running wire (higherEntry s a b w),[])
-  | .prior (.loading s) a b w =>
-    let q := tick (.loading s)
-    (.prior q.1 a b w,q.2)
-  | .running wire s =>
-    let q := PublicHigherDerivativeRoute.tick s
-    (.running wire q.1,q.2)
+def higherTick {C k : ℕ} : HigherState (PublicHigherDerivativeRoute.State C k) k →
+    HigherState (PublicHigherDerivativeRoute.State C k) k × List Bool :=
+  serialBodyTick higherEntry PublicHigherDerivativeRoute.tick
 
 variable {C k : ℕ}
 
@@ -387,30 +429,13 @@ theorem higher_launch (p : ℕ) (raw : List Bool) (a b : BaseBitPair) (w : Work 
     let ps := canonicalBits (rawWidth p+1) p
     ChargedSegment (higherTick (C := C) (k := k)) (higherStart (wire ps raw) a b w)
       (.running ⟨[],wire ps raw⟩ (PublicHigherDerivativeRoute.fromRaw C p raw a b w))
-      [] (launchBudget ps raw+1) := by
-  intro ps
-  have H := loaderPrelude higherTick (fun s => HigherState.prior (C := C) s a b w)
-    (fun s hs => by cases s with
-      | loading _ => rfl
-      | dispatch _ _ => exact False.elim hs)
-    (start (wire ps raw)) (launchBudget ps raw) (loading_until_launch ps raw)
-  refine ⟨_,Nat.le_refl _,?_⟩
-  rw [execute_add,higherStart,H,launch_exact]
-  rfl
-
-private theorem higher_run (wire : WordHead) (s : PublicHigherDerivativeRoute.State C k) (t : ℕ) :
-    execute higherTick t (.running wire s) =
-      let q := execute PublicHigherDerivativeRoute.tick t s
-      (.running wire q.1,q.2) := by
-  induction t generalizing s with
-  | zero => rfl
-  | succ t ih => simp only [execute.eq_2,higherTick,ih]
+      [] (launchBudget ps raw+1) :=
+  serial_body_launch higherEntry PublicHigherDerivativeRoute.tick _ raw a b w
 
 theorem higher_segment (wire : WordHead) {s z : PublicHigherDerivativeRoute.State C k}
     {out : List Bool} {cost : ℕ} (H : ChargedSegment PublicHigherDerivativeRoute.tick s z out cost) :
-    ChargedSegment higherTick (.running wire s) (.running wire z) out cost := by
-  obtain ⟨t,ht,E⟩ := H
-  exact ⟨t,ht,by rw [higher_run,E]⟩
+    ChargedSegment higherTick (.running wire s) (.running wire z) out cost :=
+  serial_body_segment higherEntry PublicHigherDerivativeRoute.tick wire H
 
 /-- The actual serial load and unified launch have a setup charge on the
 same transition function that runs the entire reached derivative path. -/
@@ -479,6 +504,43 @@ theorem higher_wire_derivative (p : ℕ) [Fact p.Prime] (hC : 1 ≤ C)
   obtain ⟨e,r,out,xs,ys,z,H,hZero,hFlag,E⟩ :=
     PublicHigherDerivativeRoute.raw_derivative_route C hC pre lead h hl a b w X Y B
   exact ⟨e,r,out,xs,ys,z,H,hZero,hFlag,(higher_launch p raw a b w).join (higher_segment _ E)⟩
+
+open PublicHigherDerivativeShapeJoin (Lanes)
+
+private def shapeEntry (live : Lanes) (s : PublicFirstBranchTape.State)
+    (a b : BaseBitPair) (w : Work k) : PublicHigherDerivativeShapeJoin.State C k :=
+  .prior (.prior (.prior (.prior (higherEntry s a b w)))) live
+
+def serialShapeStart (inWire : List Bool) (a b : BaseBitPair) (w : Work k) :
+    HigherState (PublicHigherDerivativeShapeJoin.State C k) k :=
+  .prior (start inWire) a b w
+
+def serialShapeTick (live : Lanes) : HigherState (PublicHigherDerivativeShapeJoin.State C k) k →
+    HigherState (PublicHigherDerivativeShapeJoin.State C k) k × List Bool :=
+  serialBodyTick (shapeEntry live) PublicHigherDerivativeShapeJoin.tick
+
+def shapeRawStart (C p : ℕ) (raw : List Bool) (a b : BaseBitPair) (w : Work k) (live : Lanes) :
+    PublicHigherDerivativeShapeJoin.State C k :=
+  .prior (.prior (.prior (PublicHigherDerivativeStrideJoin.fromRaw C p raw a b w))) live
+
+theorem serial_shape_launch (p : ℕ) (raw : List Bool) (a b : BaseBitPair) (w : Work k)
+    (live : Lanes) :
+    let ps := canonicalBits (rawWidth p+1) p
+    ChargedSegment (serialShapeTick (C := C) live) (serialShapeStart (wire ps raw) a b w)
+      (.running ⟨[],wire ps raw⟩ (shapeRawStart C p raw a b w live)) [] (launchBudget ps raw+1) :=
+  serial_body_launch (shapeEntry live) PublicHigherDerivativeShapeJoin.tick _ raw a b w
+
+/-- An existing checked stride/stream/trim/shape run now starts from
+the wire, paying the same loader prefix and never remounting its input. -/
+theorem serial_shape_reaches (p : ℕ) (raw : List Bool) (a b : BaseBitPair) (w : Work k)
+    (live : Lanes) (z : PublicHigherDerivativeShapeJoin.State C k) (events : List Bool) (t : ℕ)
+    (H : ChargedSegment PublicHigherDerivativeShapeJoin.tick (shapeRawStart C p raw a b w live) z events t) :
+    let ps := canonicalBits (rawWidth p+1) p
+    ChargedSegment (serialShapeTick live) (serialShapeStart (wire ps raw) a b w)
+      (.running ⟨[],wire ps raw⟩ z) events (launchBudget ps raw+1+t) := by
+  intro ps
+  exact (serial_shape_launch p raw a b w live).join
+    (serial_body_segment (shapeEntry live) PublicHigherDerivativeShapeJoin.tick _ H)
 
 end Higher
 

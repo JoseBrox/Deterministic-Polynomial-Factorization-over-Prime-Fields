@@ -1,4 +1,4 @@
-import FactorizationAlgebra.PublicHigherDerivativeShapeJoin
+import FactorizationAlgebra.PublicSerialIngress
 
 open PrimeFieldTapeLedger PrimeFieldTapeLedger.ReducedAddTape
 open PrimeFieldFactorization Polynomial PublicFactorInputCodec PublicFactorOutputCodec
@@ -80,5 +80,21 @@ theorem raw_nonunit :
         (UnaryIndexTape.ready [] xs) (UnaryIndexTape.ready [] ys) z events _ T⟩
   obtain ⟨t,T⟩ := Q
   exact ⟨_,_,_,_,_,t,T⟩
+
+/-- Reuse the checked positive-capture path, now from the literal raw wire
+and with the paid modulus/parser launch included on the same clock. -/
+theorem serial_nonunit :
+    let ps := canonicalBits (rawWidth 2+1) 2
+    let bits := PublicSerialIngress.wire ps src
+    ∃ (r : Row) (d w : UnaryIndexTape.State) (z : WiredSchoolbookState 1 (Fin 6))
+      (events : List Bool) (t : ℕ),
+      ChargedSegment (PublicSerialIngress.serialShapeTick (C := 1) live)
+        (PublicSerialIngress.serialShapeStart bits a0 a0 w0)
+        (.running ⟨[],bits⟩
+          (.shape true (.cross (.prior (.ready r lane) live.work live.cap) live.bank) d w z))
+        events (PublicSerialIngress.launchBudget ps src+1+t) := by
+  intro ps bits
+  obtain ⟨r,d,w,z,events,t,H⟩ := raw_nonunit
+  exact ⟨r,d,w,z,events,t,PublicSerialIngress.serial_shape_reaches 2 src a0 a0 w0 live _ events t H⟩
 
 end PublicHigherDerivativeShapeJoinKernelFixture
