@@ -59,6 +59,7 @@ lake build +FactorizationAlgebra.PublicHigherDerivativeStreamJoin
 lake build +FactorizationAlgebra.PublicHigherDerivativeTrimJoin
 lake build +FactorizationAlgebra.PublicHigherDerivativeShapeJoin
 lake build +FactorizationAlgebra.RetainedGrowthGeometry
+lake build +FactorizationAlgebra.RetainedIssuedPowerPreflight
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicHigherDerivativeShapeJoinKernelFixture.olean PublicHigherDerivativeShapeJoinKernelFixture.lean
 lake build +FactorizationAlgebra.PublicPowerRawReturn
 lake build +FactorizationAlgebra.NumberedOccupiedOverwrite

@@ -7,6 +7,7 @@ import RetainedFirstNativePhaseF5
 import RetainedFirstPairJetsF7
 import RetainedIssuedNormClearF7
 import RetainedIssuedNormCheckF7
+import FactorizationAlgebra.RetainedIssuedPowerPreflight
 import RetainedIssuedPowerPreflightF7
 import RetainedIssuedPowerSplitF7
 import RetainedSealedOrbitReadF7
@@ -10670,3 +10671,5 @@ end
 #print axioms PublicHigherDerivativeShapeJoinKernelFixture.raw_nonunit
 
 #print axioms PrimeFieldFactorization.RiemannRoch.GrowthGeometry.advance_from_uniform_seal
+
+#print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerPreflight.observed_next_uniform

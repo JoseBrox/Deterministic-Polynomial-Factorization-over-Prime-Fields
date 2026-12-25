@@ -1,6 +1,10 @@
-import FactorizationAlgebra.RetainedIssuedFiniteOrbitTransport
-import FactorizationAlgebra.RetainedUniformOrbitPrincipal
-import FactorizationAlgebra.RetainedSealedOrbitRead
+module
+
+public import FactorizationAlgebra.RetainedIssuedFiniteOrbitTransport
+public import FactorizationAlgebra.RetainedUniformOrbitPrincipal
+public import FactorizationAlgebra.RetainedSealedOrbitRead
+
+@[expose] public section
 
 open scoped Polynomial BigOperators
 open Polynomial IsDedekindDomain UniqueFactorizationMonoid FactorizationAlgebra.CyclicCoverMarks
@@ -234,6 +238,90 @@ theorem advance_from_uniform_seal
     SealedOrbitRead.advance_of_order D₀ hs₀ hq₀ e hn b hd (congrArg (Polynomial.map e) hCover)
       (hDeck ▸ hz) (hsp.map e) ht₀ hPivot U hU hZero (fun i => (hInf' i).trans (hSheets i)) hRead hr₀
   exact ⟨U,out,target,hRun,hRows,hOrders⟩
+
+omit source [IsGalois (RatFunc K) L] [FiniteDimensional (RatFunc K) L] in
+private theorem mapped_principal_eq (g h : K[X]) (hg : g.map e ≠ 0) (hh : h.map e ≠ 0)
+    (H : g = h) :
+    coverPrincipalFinsupp D₀ (Units.mk0 (coverPolynomial F₀ Q (g.map e)) (basePolynomial_map_ne_zero hg)) =
+    coverPrincipalFinsupp D₀ (Units.mk0 (coverPolynomial F₀ Q (h.map e)) (basePolynomial_map_ne_zero hh)) := by
+  subst h
+  rfl
+
+end
+end PrimeFieldFactorization.RiemannRoch.GrowthGeometry
+
+namespace PrimeFieldFactorization.RiemannRoch.GrowthGeometry
+noncomputable section
+
+open PrimaryReachedOwner (Tower Old Next scalar NextGeometry orbit_word_nonzero)
+open PrimaryReachedDrive (Issued)
+open FinishedFieldHandoff (Finished)
+open MountedOwnerSeal (RoundedBank aggregatePacket)
+
+variable {K₀ : Type} [Field K₀] [Finite K₀] {p n ell d u s m : ℕ}
+variable (T : Tower K₀ p n ell)
+local notation "K" => Old T
+local notation "E" => Next T
+local notation "Q" => (n+1)
+local notation "φ" => denseCertificatePolynomial
+local instance oldEq : DecidableEq K := Classical.decEq _
+local instance newEq : DecidableEq E := Classical.decEq _
+variable {P : (Old T)[X]} {F : (Next T)[X]}
+variable [Fact (Irreducible (coverKummerPolynomial P (n+1)))]
+variable [IsGalois (RatFunc (Old T)) (CoverFunctionField P (n+1))]
+variable [FiniteDimensional (RatFunc (Old T)) (CoverFunctionField P (n+1))]
+variable [Fact (Irreducible (coverKummerPolynomial F (n+1)))]
+variable [FiniteDimensional (RatFunc (Next T)) (CoverFunctionField F (n+1))]
+variable [IsGalois (RatFunc (Next T)) (CoverFunctionField F (n+1))]
+variable (D₀ : SplitKummerInfinityData P (n+1) d) (D : SplitKummerInfinityData F (n+1) d)
+variable (hs₀ : P.Separable) (hs : F.Separable)
+variable (hq₀ : ((n+1 : ℕ) : Old T) ≠ 0) (hq : ((n+1 : ℕ) : Next T) ≠ 0)
+
+set_option maxHeartbeats 1500000 in
+/-- Issue on the actual mapped rows of a uniform sealed bank. Unlike
+the literal plateau cast, this proof does not require the scalar map
+to be surjective. No next solver or norm answer is part of the input. -/
+theorem issue_from_uniform_seal
+    (hP : P.map (scalar T) = F) (hz : scalar T D₀.zeta = D.zeta)
+    (b : Finished K Q u s) (W : SplitCoverDivisor P Q)
+    (hBank : RoundedBank D₀ hs₀ hq₀ (aggregatePacket b) W)
+    (hRead : MountedFirstIssued.Readback D₀ hs₀ b W)
+    (hsp : P.Splits) (ht : P.IsRoot b.selected) (tp : Fin m → K) :
+    ∃ (U : SplitCoverDivisor F Q), Nonempty (Issued T D hs hq b U (fun i => scalar T (tp i))) := by
+  classical
+  subst F
+  obtain ⟨pole,_,hD,hAff,hInf,_⟩ := hBank.uniform
+  obtain ⟨U,hU,hZero,hSheets,hSpan,⟨g,hg,hOld,hNew⟩,hOrders⟩ :=
+    transport_uniform (scalar T) D₀ hs₀ hq₀ D hs hq hz b W pole hBank.auth.span hAff hD hInf hsp
+  have hOrder : W (.inl (markedAffineCenter (q := Q) hs₀ b.selected ht)) = (b.r : ℤ) := by
+    simpa using hRead.orders b.selected ht
+  have hR := SealedOrbitRead.multiplicity_of_orbit D₀ hs₀ b.selected ht W b.r hOrder g hg hOld
+  obtain ⟨j,hFac,hNot⟩ := g.exists_eq_pow_rootMultiplicity_mul_and_not_dvd hg b.selected
+  rw [hR,mul_comm] at hFac
+  have hj : j.eval b.selected ≠ 0 := fun h => hNot (dvd_iff_isRoot.mpr h)
+  have hOrbit : postNormPrefix D U Q = coverPrincipalFinsupp D
+      (Units.mk0 (coverPolynomial (P.map (scalar T)) Q ((j*(X-C b.selected)^b.r).map (scalar T)))
+        (basePolynomial_map_ne_zero (orbit_word_nonzero T b j hj))) := by
+    exact hNew.trans (mapped_principal_eq (scalar T) D g (j*(X-C b.selected)^b.r)
+      ((Polynomial.map_ne_zero_iff (scalar T).injective).mpr hg)
+      (orbit_word_nonzero T b j hj) hFac)
+  have hI (i : Fin Q) : U (.inr i) = b.inf := (hSheets i).trans (hBank.auth.sheets i).symm
+  let G : NextGeometry T D hs hq b U j := ⟨hU,hZero,hI,hSpan,hj,hOrbit⟩
+  obtain ⟨out,target,hRun,_,_,_,_,hSem,_,hG,hTarget⟩ :=
+    FinishedFieldHandoff.advance_exact D hs hq (scalar T) T.prime.one_lt b hRead.degree
+      (congrArg (Polynomial.map (scalar T)) hRead.cover) (hRead.deck ▸ hz)
+      (hsp.map (scalar T)) hRead.pivot U hU hZero hI hSpan j hj
+      (orbit_word_nonzero T b j hj) hOrbit
+  have hOff (i : Fin m) (hr : (P.map (scalar T)).IsRoot (scalar T (tp i)))
+      (hne : scalar T (tp i) ≠ scalar T b.selected) :
+      U (.inl (markedAffineCenter (q := Q) hs (scalar T (tp i)) hr)) = 0 := by
+    have hr₀ : P.IsRoot (tp i) := by
+      change ((P.map (scalar T)).eval (scalar T (tp i))) = 0 at hr
+      rw [eval_map_apply,← map_zero (scalar T)] at hr
+      exact (scalar T).injective hr
+    rw [hOrders (tp i) hr₀ hr]
+    exact (hRead.orders (tp i) hr₀).trans (ite_eq_right (fun h => hne (congrArg (scalar T) h)))
+  exact ⟨U,⟨⟨j,G,out,target,hRun,hSem,hG,hTarget,hOff⟩⟩⟩
 
 end
 end PrimeFieldFactorization.RiemannRoch.GrowthGeometry
