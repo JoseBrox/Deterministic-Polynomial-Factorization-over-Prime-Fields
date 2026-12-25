@@ -50,14 +50,16 @@ private theorem erase {α : Type} (xs : List α) :
 
 def wipeCost (n : Nat) := 1+((n+1)+(n+1))
 
+theorem wipe_from_split {α : Type} (ls rs : List α) :
+    execute wipeTick ((rs.length+1)+(rs.length+ls.length+1)) ⟨.seek,ls,rs⟩=(⟨.done,[],[]⟩,[]) := by
+  rw [execute_add,seek]
+  simpa only [List.length_append,List.length_reverse,List.nil_append] using erase (rs.reverse++ls)
+
 theorem wipe_exact {α : Type} (xs : List α) :
     execute wipeTick (wipeCost xs.length) ⟨.begin,[],xs⟩=(⟨.done,[],[]⟩,[]) := by
-  have E := erase xs.reverse
-  simp only [List.length_reverse] at E
   rw [wipeCost,execute_add]
   change execute wipeTick ((xs.length+1)+(xs.length+1)) ⟨.seek,[],xs⟩ = _
-  rw [execute_add,seek]
-  simp only [List.append_nil,E]
+  exact wipe_from_split [] xs
 
 theorem wipe_refuses_history {α : Type} (x : α) (xs rs : List α) :
     execute wipeTick 1 ⟨.begin,x::xs,rs⟩=(⟨.bad,x::xs,rs⟩,[]) := rfl

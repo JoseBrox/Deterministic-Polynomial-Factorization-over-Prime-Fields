@@ -1,3 +1,4 @@
+import FactorizationAlgebra.PublicSerialResidualCross
 import FactorizationAlgebra.PublicSerialThirdAdmission
 import FactorizationAlgebra.PublicSerialResidualRows
 import FactorizationAlgebra.PublicSerialSecondLayer
@@ -10752,3 +10753,9 @@ end
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSquarefreeLayerTwoWire.append_from_seek
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialThirdAdmission.finish_from_second
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialThirdAdmission.serial_second_then_tail
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicRemainderSettle.wipe_from_split
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialResidualTrim.trim_from_regular
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialResidualCross.singleton_from_trim
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialResidualCross.positive_from_trim
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialResidualCross.from_contracted_regular
