@@ -10673,3 +10673,5 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.GrowthGeometry.advance_from_uniform_seal
 
 #print axioms PrimeFieldFactorization.RiemannRoch.IssuedPowerPreflight.observed_next_uniform
+
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.continued_native_uniform

@@ -250,32 +250,17 @@ theorem cardWord_plateau
 variable [CharP (Next (tower A 2)) p]
 
 set_option maxHeartbeats 1300000 in
-/-- The actual two-window receiver and the native guarded continuation
-agree on the ready solver reply and its captures. The guarded branch
-may instead stop with a proper factor of the original polynomial.
-The shared cardinal word is retained; the original positive degree
-and odd cover prime verify that the measured cap admits this window. -/
-theorem continued_native_plateau_live
-    (he : PrimaryCoefficientHandoff.depth p Q 3 = PrimaryCoefficientHandoff.depth p Q 2)
+omit [Fintype J] [CharP J p] in
+private theorem native_continued_receipt
     (hf : φ f = A.original.source)
     (hprod : A.original.source.map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j)))
     (bank : Banks K₂ n s m) (r : Option (Reached A (nextChart A f tp start nextPort)))
     (hRun : runCertified A f tp start hE fallback nextPort hf = some (.inr (bank,r)))
-    (reader : PrimeFieldScalarReader (K := J) p) :
+    :
     let c := nextChart A f tp start nextPort
-    let a := IssuedPowerPreflight.drive T reader c (cardWord p n) bank 3
-      (PrimaryReachedDrive.windowCap T c.cover)
-    (∃ (i : Fin m) (x : Fresh J Q) (g h : DenseMaskRow (ZMod p) s),
-      a = .inl (.inr (i,x,g,h)) ∧ ProperSplit A.original.source (φ g) (φ h)) ∨
-    (∃ (cs : Fin m → Fresh J Q) (out : SolverReply T c),
-      a = .inr (cs,some out) ∧ r = some out ∧ (∀ j, (out.1 j).2 = (cs j).1) ∧
-        ∃ V : Fin m → SplitCoverDivisor (source A 3) Q,
-          IssuedPowerPreflight.AnchoredObservedOn A f tp hprod start nextPort 3
-            (PrimaryReachedDrive.windowCap T c.cover) V out ∧
-          (let _ := PrimaryWindowChart.coverFact A 3
-           let _ := PrimaryWindowChart.coverFiniteDim A 3
-           let _ := PrimaryWindowChart.coverGalois A 3
-           ∀ j, MountedOwnerLive.LiveAt (chart A 3) (terminalInfinitySeed (chart A 3)) 1 (V j))) := by
+    MountedOwnerLoop.first (firstChart A f tp start hE fallback) = some (.inr bank) ∧
+    r = PrimaryReachedDrive.driveAt T c bank 3 (PrimaryReachedDrive.windowCap T c.cover) ∧
+    1 < s := by
   let c := nextChart A f tp start nextPort
   have hCap : 3 ≤ PrimaryReachedDrive.windowCap T c.cover := by
     have hDegree : (φ c.cover).natDegree = Q*d := by
@@ -305,8 +290,40 @@ theorem continued_native_plateau_live
       ⟨by decide,hCap⟩)] at H
     exact H
   have hw := firstIngress_word_width A (firstIngress A f tp start hE fallback hf)
+  exact ⟨h.1,hr,hw⟩
+
+set_option maxHeartbeats 1300000 in
+/-- The actual two-window receiver and the native guarded continuation
+agree on the ready solver reply and its captures. The guarded branch
+may instead stop with a proper factor of the original polynomial.
+The shared cardinal word is retained; the original positive degree
+and odd cover prime verify that the measured cap admits this window. -/
+theorem continued_native_plateau_live
+    (he : PrimaryCoefficientHandoff.depth p Q 3 = PrimaryCoefficientHandoff.depth p Q 2)
+    (hf : φ f = A.original.source)
+    (hprod : A.original.source.map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j)))
+    (bank : Banks K₂ n s m) (r : Option (Reached A (nextChart A f tp start nextPort)))
+    (hRun : runCertified A f tp start hE fallback nextPort hf = some (.inr (bank,r)))
+    (reader : PrimeFieldScalarReader (K := J) p) :
+    let c := nextChart A f tp start nextPort
+    let a := IssuedPowerPreflight.drive T reader c (cardWord p n) bank 3
+      (PrimaryReachedDrive.windowCap T c.cover)
+    (∃ (i : Fin m) (x : Fresh J Q) (g h : DenseMaskRow (ZMod p) s),
+      a = .inl (.inr (i,x,g,h)) ∧ ProperSplit A.original.source (φ g) (φ h)) ∨
+    (∃ (cs : Fin m → Fresh J Q) (out : SolverReply T c),
+      a = .inr (cs,some out) ∧ r = some out ∧ (∀ j, (out.1 j).2 = (cs j).1) ∧
+        ∃ V : Fin m → SplitCoverDivisor (source A 3) Q,
+          IssuedPowerPreflight.AnchoredObservedOn A f tp hprod start nextPort 3
+            (PrimaryReachedDrive.windowCap T c.cover) V out ∧
+          (let _ := PrimaryWindowChart.coverFact A 3
+           let _ := PrimaryWindowChart.coverFiniteDim A 3
+           let _ := PrimaryWindowChart.coverGalois A 3
+           ∀ j, MountedOwnerLive.LiveAt (chart A 3) (terminalInfinitySeed (chart A 3)) 1 (V j))) := by
+  let c := nextChart A f tp start nextPort
+  obtain ⟨hFirst,hr,hw⟩ :=
+    native_continued_receipt A f tp start hE fallback nextPort hf hprod bank r hRun
   have H := IssuedPowerPreflight.first_plateau_after_seal A he f hf hw tp hprod start
-    (FirstPairAssembly.compatiblePolicy Fact.out hE fallback) nextPort bank h.1 reader 3
+    (FirstPairAssembly.compatiblePolicy Fact.out hE fallback) nextPort bank hFirst reader 3
     (PrimaryReachedDrive.windowCap T c.cover)
   have hCard := cardWord_plateau A he
   rcases H with ⟨i,x,g,b,hDrive,hSplit⟩ | ⟨cs,out,V,hDrive,hOld,hRows,hObs,hLive⟩
@@ -314,6 +331,44 @@ theorem continued_native_plateau_live
     exact .inl ⟨i,x,g,b,hDrive,hSplit⟩
   · rw [← hCard] at hDrive
     exact .inr ⟨cs,out,hDrive,hr.trans hOld,hRows,⟨V,hObs,hLive.2⟩⟩
+
+
+set_option maxHeartbeats 1800000 in
+/-- The actual two-window controller's first returned bank can enter
+the native guard even when the successor field grows. The guard uses
+the successor cardinal and the same measured window cap. -/
+theorem continued_native_uniform
+    (hf : φ f = A.original.source)
+    (hprod : A.original.source.map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j)))
+    (bank : Banks K₂ n s m) (r : Option (Reached A (nextChart A f tp start nextPort)))
+    (hRun : runCertified A f tp start hE fallback nextPort hf = some (.inr (bank,r)))
+    (reader : PrimeFieldScalarReader (K := J) p) :
+    let c := nextChart A f tp start nextPort
+    let a := IssuedPowerPreflight.drive T reader c (Fintype.card J) bank 3
+      (PrimaryReachedDrive.windowCap T c.cover)
+    (∃ (i : Fin m) (x : Fresh J Q) (g h : DenseMaskRow (ZMod p) s),
+      a = .inl (.inr (i,x,g,h)) ∧ ProperSplit A.original.source (φ g) (φ h)) ∨
+    (∃ (cs : Fin m → Fresh J Q) (out : SolverReply T c)
+        (U : Fin m → SplitCoverDivisor (source A 3) Q),
+      a = .inr (cs,some out) ∧ r = some out ∧ (∀ j, (out.1 j).2 = (cs j).1) ∧
+      IssuedPowerPreflight.AnchoredObservedOn A f tp hprod start nextPort 3
+        (PrimaryReachedDrive.windowCap T c.cover) U out) := by
+  let c := nextChart A f tp start nextPort
+  obtain ⟨hFirst,hr,hw⟩ :=
+    native_continued_receipt A f tp start hE fallback nextPort hf hprod bank r hRun
+  let port := FirstPairAssembly.compatiblePolicy Fact.out hE fallback
+  let hA := PrimaryAnchoredDrive.first_anchored (firstChart A f tp start hE fallback) bank hFirst
+  obtain ⟨first,hActual,hExact⟩ := PrimaryFirstOwners.first_issued A tp port (nativeWord A 2 f)
+    (nativeWord_exact A 2 f hf) hw hprod start
+  have E : first = .inr bank := Option.some.inj (hActual.symm.trans hFirst)
+  subst first
+  obtain ⟨W,_,hBanks,_⟩ := hExact
+  obtain ⟨U,H⟩ := IssuedPowerPreflight.anchored_after_uniform_seal A f hf tp hprod start nextPort bank hA W
+    (fun j => ⟨(hBanks j).2.1,(hBanks j).2.2.2.2⟩) reader 3
+    (PrimaryReachedDrive.windowCap T c.cover)
+  rcases H with ⟨i,x,g,b,hDrive,hSplit⟩ | ⟨cs,out,hDrive,hOld,hRows,hObs⟩
+  · exact .inl ⟨i,x,g,b,hDrive,hSplit⟩
+  · exact .inr ⟨cs,out,U,hDrive,hr.trans hOld,hRows,hObs⟩
 
 /-- Forget the per-owner receipts when the caller only needs the original
 two-window observation interface. -/
