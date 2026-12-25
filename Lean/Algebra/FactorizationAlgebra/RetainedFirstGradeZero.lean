@@ -1,4 +1,8 @@
-import FactorizationAlgebra.RetainedFirstPairAssembly
+module
+
+public import FactorizationAlgebra.RetainedFirstPairAssembly
+
+@[expose] public section
 
 open scoped Polynomial
 open Polynomial PrimeFieldFactorization FactorizationAlgebra.CyclicCoverMarks

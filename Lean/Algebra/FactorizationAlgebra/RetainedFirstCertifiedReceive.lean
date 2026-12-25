@@ -1,5 +1,9 @@
-import FactorizationAlgebra.RetainedFirstPairReceive
-import FactorizationAlgebra.RetainedFirstGradeZero
+module
+
+public import FactorizationAlgebra.RetainedFirstPairReceive
+public import FactorizationAlgebra.RetainedFirstGradeZero
+
+@[expose] public section
 
 open scoped Polynomial
 open Polynomial

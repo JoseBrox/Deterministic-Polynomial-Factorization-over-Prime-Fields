@@ -98,7 +98,7 @@ theorem actual_issued_route (ζ : B) (hζ : IsPrimitiveRoot ζ 3) :
     let A := input ζ hζ
     ∃ r, MountedOwnerLoop.first (firstChart A row tp 0 he reference) = some r ∧
       Checked A r ∧
-      run A row tp 0 he reference reference = some (after A row tp 0 reference r) := by
+      runCertified A row tp 0 he reference reference (row_exact ζ hζ) = some (after A row tp 0 reference r) := by
   let A := input ζ hζ
   let pol := FirstPairAssembly.compatiblePolicy (p := 5) (by decide : (2+1).Prime) he
     (reference (K := Coeff A 2))
@@ -107,7 +107,7 @@ theorem actual_issued_route (ζ : B) (hζ : IsPrimitiveRoot ζ 3) :
   obtain ⟨r,hOld,hExact⟩ := PrimaryFirstOwners.first_issued A tp pol (nativeWord A 2 row)
     (nativeWord_exact A 2 row (row_exact ζ hζ)) (by decide) hp 0
   change MountedOwnerLoop.first (firstChart A row tp 0 he reference) = some r at hOld
-  refine ⟨r,hOld,?_,by rw [hrw,hOld]; rfl⟩
+  refine ⟨r,hOld,?_,by rw [runCertified_eq,hrw,hOld]; rfl⟩
   cases r with
   | inl stop => cases stop <;> exact hExact
   | inr b => exact PrimaryAnchoredDrive.first_anchored _ b hOld
@@ -117,7 +117,7 @@ theorem actual_deck_route :
       let A := input ζ hζ
       ∃ r, MountedOwnerLoop.first (firstChart A row tp 0 he reference) = some r ∧
         Checked A r ∧
-        run A row tp 0 he reference reference = some (after A row tp 0 reference r) := by
+        runCertified A row tp 0 he reference reference (row_exact ζ hζ) = some (after A row tp 0 reference r) := by
   obtain ⟨ζ,hζ⟩ := deck_exists
   exact ⟨ζ,hζ,actual_issued_route ζ hζ⟩
 

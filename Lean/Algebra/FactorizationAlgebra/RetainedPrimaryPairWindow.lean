@@ -1,6 +1,6 @@
 module
 
-public import FactorizationAlgebra.RetainedFirstPairReceive
+public import FactorizationAlgebra.RetainedFirstCertifiedReceive
 public import FactorizationAlgebra.RetainedPrimaryFirstOwners
 public import FactorizationAlgebra.RetainedPrimaryAnchoredDrive
 public import FactorizationAlgebra.RetainedIssuedPowerPreflight
@@ -68,16 +68,46 @@ def after (r : MountedOwnerLoop.Reply K₂ n s m) : Result A f tp start nextPort
   | .inl stop => .inl stop
   | .inr bank => .inr (bank,PrimaryReachedDrive.driveWindow (tower A 2) (nextChart A f tp start nextPort) bank)
 
+def afterAtDegree (ρ : ℕ) (r : MountedOwnerLoop.Reply K₂ n s m) :
+    Result A f tp start nextPort :=
+  match r with
+  | .inl stop => .inl stop
+  | .inr bank => .inr (bank,PrimaryReachedDrive.driveWindowAtCap (tower A 2)
+      (nextChart A f tp start nextPort) bank ((Q-1)*ρ.factorization Q+1))
+
 /-- The measured degree is shared by the first solve and, only on
 continuation, by the next field's cap. -/
 def run : Option (Result A f tp start nextPort) :=
   let c₀ := firstChart A f tp start hE fallback
-  let c₁ := nextChart A f tp start nextPort
   let ρ := denseMaskDegree c₀.cover
-  (FirstPairReceive.runAtDegree c₀ p (cardWord p n) ρ).map fun
-    | .inl stop => .inl stop
-    | .inr bank => .inr (bank, PrimaryReachedDrive.driveWindowAtCap (tower A 2) c₁ bank
-      ((Q-1)*ρ.factorization Q+1))
+  (FirstPairReceive.runAtDegree c₀ p (cardWord p n) ρ).map
+    (afterAtDegree A f tp start nextPort ρ)
+
+theorem firstIngress (hf : φ f = A.original.source) :
+    FirstPairReceive.GradeZeroIngress (firstChart A f tp start hE fallback)
+      (cardWord p n) (denseMaskDegree (firstChart A f tp start hE fallback).cover) := by
+  let c := firstChart A f tp start hE fallback
+  have hc : φ c.cover = c.F := nativeWord_exact A 2 f hf
+  have hd : 1 < c.F.natDegree := by
+    change 1 < (source A 2).natDegree
+    rw [PrimaryWindowChart.degree A 2]
+    exact lt_of_lt_of_le (Fact.out : Nat.Prime Q).one_lt
+      (Nat.le_mul_of_pos_right _ A.original.degree_pos)
+  exact ⟨hc,(PrimaryFirstWindow.chart A).monic,PrimaryFirstWindow.splits A,
+    PrimaryFirstWindow.separable A,hd,by rw [denseMaskDegree_exact,hc],cardWord_exact A⟩
+
+/-- On the certified first cover, reuse the same measured degree and
+continuation while omitting redundant first-pivot tests. -/
+def runCertified (hf : φ f = A.original.source) : Option (Result A f tp start nextPort) :=
+  let c₀ := firstChart A f tp start hE fallback
+  let ρ := denseMaskDegree c₀.cover
+  (FirstPairReceive.runGradeZeroAtDegree c₀ p (cardWord p n) ρ
+    (firstIngress A f tp start hE fallback hf)).map (afterAtDegree A f tp start nextPort ρ)
+
+theorem runCertified_eq (hf : φ f = A.original.source) :
+    runCertified A f tp start hE fallback nextPort hf =
+      run A f tp start hE fallback nextPort := by
+  simp only [runCertified,run,FirstPairReceive.runGradeZeroAtDegree_eq]
 
 /-- The injected coefficient word has exactly the same degree, even
 without a successful owner run or a well-formed-input assumption. -/
@@ -207,7 +237,7 @@ theorem continued_native_plateau
     (hf : φ f = A.original.source) (hw : 1 < s)
     (hprod : A.original.source.map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j)))
     (bank : Banks K₂ n s m) (r : Option (Reached A (nextChart A f tp start nextPort)))
-    (hRun : run A f tp start hE fallback nextPort = some (.inr (bank,r)))
+    (hRun : runCertified A f tp start hE fallback nextPort hf = some (.inr (bank,r)))
     (reader : PrimeFieldScalarReader (K := J) p) :
     let c := nextChart A f tp start nextPort
     let a := IssuedPowerPreflight.drive T reader c (cardWord p n) bank 3
@@ -237,7 +267,8 @@ theorem continued_native_plateau
     have hMul := Nat.mul_le_mul_left n hValue
     rw [Nat.mul_one] at hMul
     exact hClock.symm ▸ (show 3 ≤ n*(Q*d).factorization Q+1 by omega)
-  have h := (continued_exact A f tp start hE fallback nextPort hf hw hprod bank r).mp hRun
+  have h := (continued_exact A f tp start hE fallback nextPort hf hw hprod bank r).mp
+    ((runCertified_eq A f tp start hE fallback nextPort hf).symm.trans hRun)
   have hr : r = PrimaryReachedDrive.driveAt T c bank 3
       (PrimaryReachedDrive.windowCap T c.cover) := by
     have H := h.2.1

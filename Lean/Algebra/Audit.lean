@@ -10454,3 +10454,8 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.GrowthRootAdmission.offmarkResidue_of_run
 #print axioms PrimeFieldFactorization.RiemannRoch.GrowthRootAdmission.offmarkFiniteRowAccepted
 #print axioms PrimeFieldFactorization.RiemannRoch.GrowthRootAdmission.finiteFrame_of_run_zero
+
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.afterAtDegree
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.firstIngress
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.runCertified
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.runCertified_eq
