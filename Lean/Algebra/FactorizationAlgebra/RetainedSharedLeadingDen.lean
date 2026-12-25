@@ -12,22 +12,46 @@ local notation "J" => Fin Q
 local notation "Ix" => J × J
 local notation "φ" => denseCertificatePolynomial
 
-/-- This version consumes the already measured degree and leading
-coefficient of the shared denominator. No local denominator row is
-read in the column loop. -/
+/-- The denominator has already been measured. Each numerator row
+contributes one cached weighted degree and coefficient, reused by the
+height, zero test and all index-zero sheet values. -/
 def readAllSheetsWithDenom (d : ℕ) (α : J → K) (p : DenseMarkedBranchColumn K Q)
     (m w : ℤ) (degree : ℕ) (lead : K) : Option (J → K) :=
-  let k := (denseNormJetHeight d p : ℤ) - degree - m - w
   if lead = 0 then none
-  else if (∀ i, denseNormLead (p.num i) = 0) ∨ k < 0 then some fun _ => 0
-  else if k = 0 then some fun j => jetZero d p (α j) / lead
-  else none
+  else
+    let num := Vector.ofFn fun i : J =>
+      let row := p.num i
+      let n := denseMaskDegree row
+      (n + i.val*d, denseCertificateRead row n)
+    let ent : J → ℕ × K := fun i => num[i.val]
+    let H := (Finset.univ.filter fun i : J => (ent i).2 ≠ 0).sup (fun i => (ent i).1)
+    let k := (H : ℤ) - degree - m - w
+    if (∀ i, (ent i).2 = 0) ∨ k < 0 then some fun _ => 0
+    else if k = 0 then
+      let inv := lead⁻¹
+      some fun j => (∑ i : J, if (ent i).1 = H then (ent i).2 * (α j)^i.val else 0) * inv
+    else none
+
+/-- Cache reuse preserves the full result, with no restriction on
+degree, denominator lead or the supplied sheet list. -/
+theorem readAllSheetsWithDenom_eq_uncached (d : ℕ) (α : J → K) (p : DenseMarkedBranchColumn K Q)
+    (m w : ℤ) (degree : ℕ) (lead : K) :
+    readAllSheetsWithDenom d α p m w degree lead =
+      let k := (denseNormJetHeight d p : ℤ) - degree - m - w
+      if lead = 0 then none
+      else if (∀ i, denseNormLead (p.num i) = 0) ∨ k < 0 then some fun _ => 0
+      else if k = 0 then some fun j => jetZero d p (α j) / lead
+      else none := by
+  simp only [readAllSheetsWithDenom, Vector.getElem_ofFn, denseNormJetWeight,
+    denseNormLead, denseNormJetHeight, jetZero, div_eq_mul_inv]
+  rfl
 
 private theorem readAllSheetsWithDenom_eq (f : DenseMaskRow K s)
     (d : ℕ) (α : J → K) (p : DenseMarkedBranchColumn K Q)
     (m w : ℤ) (degree : ℕ) (lead : K)
     (hd : degree = denseMaskDegree p.den) (hl : lead = denseNormLead p.den) :
     readAllSheetsWithDenom d α p m w degree lead = readAllSheets f d α p m w := by
+  rw [readAllSheetsWithDenom_eq_uncached]
   subst degree
   subst lead
   rfl
