@@ -217,6 +217,32 @@ theorem frameBudgetMode_pad (ws : List (List Bool)) :
 /-- The shared count/writer/rewind phase can append to a real occupied
 prefix at its right fence. No earlier block is read by the writer or
 replaced by a supplied serialization. -/
+theorem append_frame_mode_history (keepPad : Bool) (h : Keep) (tag : List Bool) (ws : List (List Bool))
+    (good : ∀ bs ∈ ws,bs≠[]) (before unread ts : List PackedCell) :
+    let z : PackedHead := ⟨[],Writer.padded ws⟩
+    let tags : PackedHead := ⟨ts,packet tag++unread⟩
+    let wire := before++Writer.cellsMode keepPad tag (rowCount ws) ws
+    ChargedSegment (tickMode keepPad) (.count ⟨.scan,z,⟨[],[]⟩⟩ h tags ⟨before.reverse,[]⟩)
+      (.ready ⟨h,z,⟨(packet tag).reverse++ts,unread⟩,⟨[],wire⟩,⟨[],[]⟩⟩) []
+      (blockCost tag ws+(wire.length+1)) := by
+  dsimp only
+  let z : PackedHead := ⟨[],Writer.padded ws⟩
+  let tags : PackedHead := ⟨ts,packet tag++unread⟩
+  let wire := before++Writer.cellsMode keepPad tag (rowCount ws) ws
+  let cnt := rowCount ws
+  have C := Counter.count_exact (ws.map (·++[false]))
+  have A := liftCount keepPad _ _ h tags ⟨before.reverse,[]⟩ _ C rfl
+  have W := Writer.write_exact_mode keepPad tag cnt ws good ts unread before.reverse
+  simp only [← List.reverse_append] at W
+  have B := liftWriter keepPad _ _ h _ W rfl
+  let r : Result := ⟨h,z,⟨(packet tag).reverse++ts,unread⟩,⟨[],wire⟩,⟨[],[]⟩⟩
+  have E := rewind_output keepPad r wire.reverse []
+  simp only [List.length_reverse,List.reverse_reverse,List.append_nil] at E
+  have R : ChargedSegment (tickMode keepPad) (.rewind {r with block := ⟨wire.reverse,[]⟩}) (.ready r) [] (wire.length+1) :=
+    ⟨_,Nat.le_refl _,E⟩
+  have J := A.join (B.join R)
+  simpa only [blockCost,r,z,tags,wire,cnt,Writer.padded,Nat.add_assoc,List.nil_append] using J
+
 theorem append_frame_mode (keepPad : Bool) (h : Keep) (tag : List Bool) (ws : List (List Bool))
     (good : ∀ bs ∈ ws,bs≠[]) (before unread : List PackedCell) :
     let z : PackedHead := ⟨[],Writer.padded ws⟩
@@ -225,23 +251,7 @@ theorem append_frame_mode (keepPad : Bool) (h : Keep) (tag : List Bool) (ws : Li
     ChargedSegment (tickMode keepPad) (.count ⟨.scan,z,⟨[],[]⟩⟩ h tags ⟨before.reverse,[]⟩)
       (.ready ⟨h,z,⟨(packet tag).reverse,unread⟩,⟨[],wire⟩,⟨[],[]⟩⟩) []
       (blockCost tag ws+(wire.length+1)) := by
-  dsimp only
-  let z : PackedHead := ⟨[],Writer.padded ws⟩
-  let tags : PackedHead := ⟨[],packet tag++unread⟩
-  let wire := before++Writer.cellsMode keepPad tag (rowCount ws) ws
-  let cnt := rowCount ws
-  have C := Counter.count_exact (ws.map (·++[false]))
-  have A := liftCount keepPad _ _ h tags ⟨before.reverse,[]⟩ _ C rfl
-  have W := Writer.write_exact_mode keepPad tag cnt ws good [] unread before.reverse
-  simp only [List.append_nil,← List.reverse_append] at W
-  have B := liftWriter keepPad _ _ h _ W rfl
-  let r : Result := ⟨h,z,⟨(packet tag).reverse,unread⟩,⟨[],wire⟩,⟨[],[]⟩⟩
-  have E := rewind_output keepPad r wire.reverse []
-  simp only [List.length_reverse,List.reverse_reverse,List.append_nil] at E
-  have R : ChargedSegment (tickMode keepPad) (.rewind {r with block := ⟨wire.reverse,[]⟩}) (.ready r) [] (wire.length+1) :=
-    ⟨_,Nat.le_refl _,E⟩
-  have J := A.join (B.join R)
-  simpa only [blockCost,r,z,tags,wire,cnt,Writer.padded,Nat.add_assoc,List.nil_append] using J
+  simpa only [List.append_nil] using append_frame_mode_history keepPad h tag ws good before unread []
 
 /-- Consume precisely the existing multiplicity word, and stop with
 its physical cursor just before the unread tag-two word. No other

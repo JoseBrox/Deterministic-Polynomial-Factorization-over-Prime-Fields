@@ -1,3 +1,4 @@
+import FactorizationAlgebra.PublicSerialUnitTail
 import FactorizationAlgebra.PublicSerialNextLayer
 import FactorizationAlgebra.PublicSerialResidual
 import PublicSquarefreePadModeF2
@@ -10726,3 +10727,6 @@ end
 
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialNextLayer.serial_next_gcd
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialNextLayer.serial_first_then_next
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialUnitTail.serial_unit_next_tail
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialUnitTail.serial_first_then_unit_tail

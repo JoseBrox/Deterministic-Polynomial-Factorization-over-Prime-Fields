@@ -45,7 +45,7 @@ def tagLaunch (h : Keep) (z tags out : PackedHead) (count : WordHead) : State :=
 The old wire is advanced to its actual right fence. Its past is then
 consumed as the occupied output prefix of the same count/writer/
 rewind state used for tag one. No next-tag token is made up. -/
-def tick : State → State × List Bool
+def tickMode (keepPad : Bool) : State → State × List Bool
   | .prior (.readyTagTwo r) => if preflight r then (start r,[]) else (.refused r,[])
   | .prior s => let e := PublicSquarefreeLayerTwo.tick s; (.prior e.1,e.2)
   | .shape s h tags out c =>
@@ -62,8 +62,10 @@ def tick : State → State × List Bool
     | x::xs => (.seek h z tags ⟨x::out.past,xs⟩ c,[])
     | [] => (.append (.count ⟨.scan,z,c⟩ h tags out),[])
   | .append (.ready r) => (.ready r,[])
-  | .append s => let e := PublicSquarefreeLayerFrame.tick s; (.append e.1,e.2)
+  | .append s => let e := PublicSquarefreeLayerFrame.tickMode keepPad s; (.append e.1,e.2)
   | s@(.ready _) | s@(.refused _) => (s,[])
+
+def tick : State → State × List Bool := tickMode false
 
 private def shapeReady (s : Scan) : Bool :=
   match s.mode with | .done .positive | .done .singleton => true | _ => false
@@ -104,24 +106,29 @@ private theorem liftTag (h : Keep) (z out : PackedHead) (c : WordHead) :
     (by intro s hs; cases s with | mk m q => cases m <;> first | rfl | cases hs)
     _ _ _ [] E rfl
 
-theorem seek_wire (before past : List PackedCell) (h : Keep) (z tags : PackedHead) (c : WordHead) :
-    execute tick (before.length+1) (.seek h z tags ⟨past,before⟩ c) =
+theorem seek_wire_mode (keepPad : Bool) (before past : List PackedCell) (h : Keep) (z tags : PackedHead) (c : WordHead) :
+    execute (tickMode keepPad) (before.length+1) (.seek h z tags ⟨past,before⟩ c) =
       (.append (.count ⟨.scan,z,c⟩ h tags ⟨before.reverse++past,[]⟩),[]) := by
   induction before generalizing past with
   | nil => rfl
   | cons a before ih =>
     rw [List.length_cons,execute.eq_2]
-    have T : tick (.seek h z tags ⟨past,a::before⟩ c)=(.seek h z tags ⟨a::past,before⟩ c,[]) := rfl
+    have T : tickMode keepPad (.seek h z tags ⟨past,a::before⟩ c)=(.seek h z tags ⟨a::past,before⟩ c,[]) := rfl
     simp only [T,ih,List.nil_append,List.reverse_cons,List.append_assoc,List.singleton_append]
+
+theorem seek_wire (before past : List PackedCell) (h : Keep) (z tags : PackedHead) (c : WordHead) :
+    execute tick (before.length+1) (.seek h z tags ⟨past,before⟩ c) =
+      (.append (.count ⟨.scan,z,c⟩ h tags ⟨before.reverse++past,[]⟩),[]) :=
+  seek_wire_mode false before past h z tags c
 
 private def appendReady (s : PublicSquarefreeLayerFrame.State) : Bool :=
   match s with | .ready _ => true | _ => false
 
-private theorem lift_append (s : PublicSquarefreeLayerFrame.State) (r : Result)
-    (n : Nat) (Q : ChargedSegment PublicSquarefreeLayerFrame.tick s (.ready r) [] n) :
-    ChargedSegment tick (.append s) (.ready r) [] (n+1) := by
+theorem lift_append_mode (keepPad : Bool) (s : PublicSquarefreeLayerFrame.State) (r : Result)
+    (n : Nat) (Q : ChargedSegment (PublicSquarefreeLayerFrame.tickMode keepPad) s (.ready r) [] n) :
+    ChargedSegment (tickMode keepPad) (.append s) (.ready r) [] (n+1) := by
   obtain ⟨j,J,E⟩ := Q
-  have H := relayCharged (step := tick) PublicSquarefreeLayerFrame.tick appendReady State.append
+  have H := relayCharged (step := tickMode keepPad) (PublicSquarefreeLayerFrame.tickMode keepPad) appendReady State.append
     (fun s => match s with | .ready r => .ready r | _ => .append s)
     (by intro s h; cases s <;> first | rfl | cases h)
     (by intro s h; cases s <;> first | rfl | cases h)
@@ -129,6 +136,11 @@ private theorem lift_append (s : PublicSquarefreeLayerFrame.State) (r : Result)
     j s (.ready r) [] E rfl
   obtain ⟨k,K,E⟩ := H
   exact ⟨k,by omega,E⟩
+
+private theorem lift_append (s : PublicSquarefreeLayerFrame.State) (r : Result)
+    (n : Nat) (Q : ChargedSegment PublicSquarefreeLayerFrame.tick s (.ready r) [] n) :
+    ChargedSegment tick (.append s) (.ready r) [] (n+1) :=
+  lift_append_mode false s r n Q
 
 private def priorReady (s : PublicSquarefreeLayerTwo.State) : Bool :=
   match s with | .readyTagTwo _ => true | _ => false
@@ -142,7 +154,7 @@ theorem through_layer_two (s : PublicSquarefreeLayerTwo.State) (r : Prior)
       | .readyTagTwo r => if preflight r then start r else .refused r
       | _ => .prior s)
     (by intro s h; cases s <;> first | rfl | cases h)
-    (by intro s h; cases s <;> first | rfl | (simp only [tick]; split <;> rfl) | cases h)
+    (by intro s h; cases s <;> first | rfl | (simp only [tick,tickMode]; split <;> rfl) | cases h)
     (by intro s h; cases s <;> first | rfl | cases h)
     n s (.readyTagTwo r) ev E rfl
   simpa only [h,ite_true] using H
@@ -246,7 +258,7 @@ theorem from_ready (pOdd : 2<p) (r : Prior) (zs : List (ZMod p))
       (1+budget r zs) := by
   have P : preflight r=true := clean.preflight (by rw [Z]; rfl)
   have A : ChargedSegment tick (.prior (.readyTagTwo r)) (start r) [] 1 :=
-    ⟨1,Nat.le_refl _,by simp only [execute.eq_2,tick,P,ite_true,execute.eq_1,List.nil_append]⟩
+    ⟨1,Nat.le_refl _,by simp only [execute.eq_2,tick,tickMode,P,ite_true,execute.eq_1,List.nil_append]⟩
   simpa only [List.nil_append] using A.join (append_ready pOdd r zs clean Z can monic)
 
 /-- If the parked old fragment was already the literal encoding of
