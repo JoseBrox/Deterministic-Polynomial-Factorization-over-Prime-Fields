@@ -10780,3 +10780,5 @@ end
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialThirdContinue.later_unit_finishes
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialThirdContinue.later_nonunit_exhausted
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialThirdContinue.later_finishes
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialResidual.stride_from_retired_wipe
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialThirdContinue.inner_done_stride

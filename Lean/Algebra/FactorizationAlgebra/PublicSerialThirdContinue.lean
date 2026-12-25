@@ -1,5 +1,6 @@
 import FactorizationAlgebra.PublicSerialThirdQuotients
 import FactorizationAlgebra.PublicSquarefreeMultiplicity
+import FactorizationAlgebra.PublicSerialResidual
 
 namespace PrimeFieldTapeLedger.ReducedAddTape.PublicSerialThirdContinue
 
@@ -53,6 +54,7 @@ inductive State (C k : ℕ) where
   | pack (h : Carry k) (q : CopyPhase)
   | emit (m : Meta k) (extra : PackedHead) (s : PublicSquarefreeLayerTwoWire.State) (exit : WriteExit)
   | innerDone (h : Carry k)
+  | stride (pad : Bool) (extra : PackedHead) (s : PublicSerialResidual.ResidualState C k)
   | advance (h : Carry k) (q : Phase)
   | next (s : PublicSerialNextLayer.State C k)
   | outside (h : Carry k)
@@ -131,10 +133,16 @@ private def resume (h : Carry k) : PublicSerialNextLayer.State C k :=
 private def startTag (h : Carry k) : State C k :=
   if (pair h.m false).current then .factor h (.first false) else .seed h (.write 0)
 
-private def finishResidual (h : Carry k) : PublicEuclidRotation.Shape → State C k
-  | .positive => startTag h
-  | .singleton => startTag {h with exit := .retained}
-  | .bad => .outside h
+private def finishResidual (h : Carry k) (s : PublicEuclidRotation.Shape) : State C k :=
+  match h.exit,s with
+  | .done,.positive =>
+    if PublicSerialResidual.retiredGuard h.v then
+      .stride h.m.pad h.extra (PublicSerialResidual.retiredWipe h.m.wire h.m.flag h.m.d h.m.w h.m.z h.v)
+    else .outside h
+  | .done,.singleton => .residual h (.done .singleton)
+  | _,.positive => startTag h
+  | _,.singleton => startTag {h with exit := .retained}
+  | _,.bad => .outside h
 
 private def finishWrite (m : Meta k) (extra : PackedHead) (v : F) (exit : WriteExit) : State C k :=
   match exit with
@@ -182,7 +190,13 @@ def tick (live : Lanes) : State C k → State C k × List Bool
   | .emit m extra s exit =>
     let q := PublicSquarefreeLayerTwoWire.tickMode m.pad s
     (.emit m extra q.1 exit,q.2)
-  | s@(.innerDone _) => (s,[])
+  | s@(.innerDone h) =>
+    match h.exit with
+    | .done => (.residual h (.first false),[])
+    | _ => (s,[])
+  | .stride pad extra s =>
+    let q := PublicSerialResidual.serialResidualTick live s
+    (.stride pad extra q.1,q.2)
   | .advance h (.back .ready) => (afterAdvance h,[])
   | .advance h q =>
     let x := PublicSquarefreeMultiplicity.tick ⟨q,pair h.m⟩
@@ -893,7 +907,7 @@ theorem later_unit_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Meta k)
       h.v.keep.y=bank ([1] : List (ZMod p)) ∧ h.v.keep.nextC=bank (a.cs++[1]) ∧
       (∃ (l : ConductorLiveAccumulation.Layout) (j : ℕ),
         h.v.keep.row=PublicQuotientComplete.bankRow (p := p) a.ports l j) ∧ h.v.count=⟨[],[]⟩ ∧ h.v.tags=⟨(natFrame tag).reverse,[]⟩ ∧
-      h.v.block=⟨[],before++factorFrame (W,tag)⟩ ∧
+      h.v.block=⟨[],before++factorFrame (W,tag)⟩ ∧ h.exit=.done ∧
       ChargedSegment (tick (C := C) live)
         (.next (.gcd m.wire m.flag m.d m.w m.z m.pad ⟨[],before⟩
           (.run (.prior a.chain) ⟨bank (a.ws++[1]),bank (a.cs++[1])⟩)))
@@ -938,7 +952,7 @@ theorem later_unit_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Meta k)
   have D : 0<W.natDegree := by
     rw [← a.w_eq,ofDense_degree _ can]
     simpa [List.length_pos_iff] using wp
-  refine ⟨q,u,⟨install m q,h.extra,r,.done⟩,hq,rfl,rfl,D,rfl,rfl,rfl,⟨l,i,rfl⟩,rfl,rfl,?_,?_⟩
+  refine ⟨q,u,⟨install m q,h.extra,r,.done⟩,hq,rfl,rfl,D,rfl,rfl,rfl,⟨l,i,rfl⟩,rfl,rfl,?_,rfl,?_⟩
   · rw [← a.w_eq]
   · simpa only [finishWrite,wireAfter,Bool.true_eq,ite_true,List.nil_append,h,unitCarry,old,start,r]
       using ((on_next live _ _ _ _ P).join gate).join B
@@ -1005,7 +1019,9 @@ theorem later_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Meta k)
           (.run (.prior a.chain) ⟨bank (a.ws++[1]),bank (a.cs++[1])⟩))) (.innerDone h) ev cap ∧
       h.v.keep.row=PublicQuotientComplete.bankRow (p := p) a.ports l j ∧
       h.v.block=⟨[],before++r.emitted.flatMap factorFrame⟩ ∧
-      h.v.keep.nextC=bank (cs++[1]) ∧ ofDense (cs++[1])=r.residual := by
+      h.v.keep.nextC=bank (cs++[1]) ∧ ofDense (cs++[1])=r.residual ∧
+      (cs≠[] → h.exit=.done ∧ h.v.keep.y=bank ([1] : List (ZMod p)) ∧
+        ∃ u : ZMod p, h.extra=bank [u]) := by
   dsimp only
   let WM : W.Monic := a.w_eq ▸ PublicSquarefreeDivision.monic_dense a.ws
   let GM : G.Monic := a.c_eq ▸ PublicSquarefreeDivision.monic_dense a.cs
@@ -1019,11 +1035,11 @@ theorem later_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Meta k)
     exact wp (List.length_eq_zero_iff.mp (by simpa using d.symm.trans d₀))
   let Y := normalize (EuclideanDomain.gcd W G)
   by_cases u : Y=1
-  · obtain ⟨q,x,h,_,_,_,_,_,_,C,⟨l,j,row⟩,_,_,B,R⟩ :=
+  · obtain ⟨q,x,h,_,_,X,_,_,Yone,C,⟨l,j,row⟩,_,_,B,ex,R⟩ :=
       later_unit_finishes (C := C) live m before tag positive V a u wp hw
     have D := Prod.mk.inj (inner_unit_gcd_data W G tag WM GM wp' u)
     exact ⟨h,a.cs,l,j,[],_,R,row,by simpa only [D.1,List.flatMap_cons,List.flatMap_nil,List.append_nil] using B,
-      C,a.c_eq.trans D.2.symm⟩
+      C,a.c_eq.trans D.2.symm,fun _ => ⟨ex,Yone,x,X⟩⟩
   · obtain ⟨YM,_,CM,_,_,_,_⟩ := squarefreeFiltrationStep W G WM GM wp'
     have D := Prod.mk.inj (inner_step_data W G tag WM GM wp' YM CM)
     by_cases done : G /ₘ Y=1
@@ -1035,7 +1051,7 @@ theorem later_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Meta k)
       have K := Prod.mk.inj (inner_unit_gcd_data Y (G /ₘ Y) (tag+1) YM CM u U)
       simp only [Y] at K
       rw [wireAfter_innerBlock _ _ _ _ E] at B
-      refine ⟨h,[],l,j,ev,cap,R,row,?_,C,?_⟩
+      refine ⟨h,[],l,j,ev,cap,R,row,?_,C,?_,fun no => (no rfl).elim⟩
       · simpa only [D.1,K.1,List.flatMap_append,List.flatMap_cons,List.flatMap_nil,List.append_nil,List.append_assoc]
           using B
       · exact one.trans (D.2.trans (K.2.trans done)).symm
@@ -1051,14 +1067,81 @@ theorem later_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Meta k)
         have L := a'.w_eq
         rw [emp] at L
         exact u (L.symm.trans one)
-      obtain ⟨h,cs,l,j,ev',t',S,row,B,C,res⟩ :=
+      obtain ⟨h,cs,l,j,ev',t',S,row,B,C,res,owned⟩ :=
         later_finishes live m' out₀ (tag+1) (by omega) V' a' wp₁ hw
       have K : out₀=before++(innerBlock (W /ₘ Y) tag).flatMap factorFrame := by
         dsimp only [out₀]
         rw [Zeq,wireAfter_innerBlock _ _ _ _ E]
-      refine ⟨h,cs,l,j,(ev++a'.events)++ev',t+t',R.join S,aO ▸ row,?_,C,res.trans D.2.symm⟩
+      refine ⟨h,cs,l,j,(ev++a'.events)++ev',t+t',R.join S,aO ▸ row,?_,C,res.trans D.2.symm,owned⟩
       · simpa only [D.1,K,List.flatMap_append,List.append_assoc] using B
 termination_by G.natDegree
 decreasing_by exact dec
+
+private theorem on_stride (live : Lanes) (pad : Bool) (extra : PackedHead)
+    (s : PublicSerialResidual.ResidualState C k) (t : ℕ) :
+    execute (tick live) t (.stride pad extra s) =
+      let q := execute (PublicSerialResidual.serialResidualTick live) t s
+      (.stride pad extra q.1,q.2) := by
+  induction t generalizing s with
+  | zero => rfl
+  | succ t ih => simp only [execute.eq_2,tick,ih]
+
+/-- At the actual ordinary stop, probe the real residual, pay the old
+retired-unit wipe and stride, and park the scalar and pack mode literally.
+Derivative zero follows from the original filtration residual. -/
+theorem inner_done_stride {p : ℕ} [Fact p.Prime] (live : Lanes) (h : Carry k)
+    (exit : h.exit=.done) (O : PublicQuotientComplete.Ports)
+    (l : ConductorLiveAccumulation.Layout) (j : ℕ) (cs : List (ZMod p)) (cpos : cs≠[])
+    (row : h.v.keep.row=PublicQuotientComplete.bankRow (p := p) O l j)
+    (Y : h.v.keep.y=bank ([1] : List (ZMod p))) (Cs : h.v.keep.nextC=bank (cs++[1]))
+    {F : (ZMod p)[X]} (hf : F.Monic) (init : SquarefreeInitialization p F)
+    (same : ofDense (cs++[1])=(squarefreeInner init.w init.c 1 init.w_monic init.c_monic).residual) :
+    let ys := denseCoefficientStride p (cs++[1])
+    ChargedSegment (tick (C := C) live) (.innerDone h)
+      (.stride h.m.pad h.extra (.stride h.m.wire h.m.flag h.m.d h.m.w h.m.z
+        (PublicSerialResidual.residualKeep h.v) (.done (PublicSerialResidual.residualSource h.v) (bank ys)))) []
+      (1+(shapeCost (PublicSquarefreeLayerFrame.mountedWidth p)+1)+
+        PublicSerialResidual.retiredStrideBudget p cs.length h.v.keep.nextC (bank ys)) ∧
+    readPadded (bank ys).rest=some (ys.length-1,ofDense ys) ∧
+      (ofDense (cs++[1])=ofDense ys^p ∧ (ofDense ys).natDegree<(ofDense (cs++[1])).natDegree) := by
+  dsimp only
+  have hz : (ofDense (cs++[1])).derivative=0 := by
+    rw [same]
+    exact squarefreeResidual_derivative_zero p hf init _
+  have M : h.v.keep.row.frame.modulus =
+      ⟨[],canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p⟩ := by
+    rw [row]
+    exact PublicNonmonicNormalizedLower.liveModulus l _ p j []
+  have B : (selectRoles h.v.keep.row.frame.roles h.v.keep.row.frame.tapes).t2.rest=[] := by
+    simp [row,PublicQuotientComplete.bankRow,ConductorLiveAccumulation.Layout.frame,
+      cycleFrameAt,select_issue]
+  have gate : ChargedSegment (tick (C := C) live) (.innerDone h) (.residual h (.first false)) [] 1 :=
+    ⟨1,by decide,by simp [execute,tick,exit]⟩
+  have probe : execute shapeTick (shapeCost (PublicSquarefreeLayerFrame.mountedWidth p))
+      ⟨.first false,h.v.keep.nextC⟩=(⟨.done .positive,h.v.keep.nextC⟩,[]) := by
+    have H := (PublicSquarefreeLayerFrame.canonical_word_view (cs++[1])
+      (PublicHigherDerivativeTrim.canonical_kept cs (1 : ZMod p) one_ne_zero)).1
+    cases cs with
+    | nil => exact (cpos rfl).elim
+    | cons a cs => simpa [Cs,bank,PublicSquarefreeDisposition.useFirst] using H
+  have clean : PublicSerialResidual.retiredGuard h.v=true := by
+    have L := PublicRemainderFinite.paddedSpan ([1] : List (ZMod p))
+    have ne : paddedCoefficients ([1] : List (ZMod p))≠[] := by
+      intro N
+      simp [N] at L
+    simp [PublicSerialResidual.retiredGuard,Y,Cs,bank,ne]
+  have S := residual_paid (C := C) live h p .positive probe
+  simp only [finishResidual,exit,clean,ite_true] at S
+  obtain ⟨⟨n,hn,N⟩,parse,power⟩ :=
+    PublicSerialResidual.stride_from_retired_wipe (C := C) live h.m.wire h.m.flag h.m.d h.m.w h.m.z
+      h.v cs cpos hz Y Cs M B
+  have U : ChargedSegment (tick (C := C) live)
+      (.stride h.m.pad h.extra (PublicSerialResidual.retiredWipe h.m.wire h.m.flag h.m.d h.m.w h.m.z h.v))
+      (.stride h.m.pad h.extra (.stride h.m.wire h.m.flag h.m.d h.m.w h.m.z
+        (PublicSerialResidual.residualKeep h.v)
+        (.done (PublicSerialResidual.residualSource h.v) (bank (denseCoefficientStride p (cs++[1])))))) []
+      (PublicSerialResidual.retiredStrideBudget p cs.length h.v.keep.nextC (bank (denseCoefficientStride p (cs++[1])))) :=
+    ⟨n,hn,by rw [on_stride,N]⟩
+  exact ⟨by simpa only [List.nil_append] using (gate.join S).join U,parse,power⟩
 
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialThirdContinue
