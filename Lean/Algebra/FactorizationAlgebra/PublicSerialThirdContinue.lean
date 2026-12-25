@@ -1642,8 +1642,10 @@ theorem second_unit_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Meta k
           PublicSquarefreeLayerTwoWire.positiveAppendBudget m.pad before (a.ws++[1])+1) ∧
       0<W.natDegree ∧ v.z=bank (a.ws++[1]) ∧ v.keep.y=bank ([1] : List (ZMod p)) ∧
       v.keep.nextC=bank (a.cs++[1]) ∧ v.keep.row.output=a.ports.normalized ∧
-      v.block=⟨[],before++factorFrame (W,2)⟩ := by
-  obtain ⟨v,u,R,D,Z,Y,C,row,B⟩ := PublicSerialSecondLayer.serial_unit_second_layer live s
+      v.block=⟨[],before++factorFrame (W,2)⟩ ∧
+      ∃ (l : ConductorLiveAccumulation.Layout) (i : ℕ),
+        v.keep.row=PublicQuotientComplete.bankRow (p := p) a.ports l i := by
+  obtain ⟨v,u,R,D,Z,Y,C,row,B,Hrow⟩ := PublicSerialSecondLayer.serial_unit_second_layer live s
     m.wire m.flag m.d m.w m.z m.pad before a.ports a.ws a.cs wp a.receipt (a.gcd_eq.trans unit) hw out t H
   have nonempty (b : ZMod p) : paddedCoefficients [b]≠[] := by
     have L := PublicRemainderFinite.paddedSpan [b]
@@ -1652,7 +1654,7 @@ theorem second_unit_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Meta k
   have clean : PublicSerialResidual.retiredGuard v=true := by
     simp [PublicSerialResidual.retiredGuard,Y,C,bank,nonempty]
   refine ⟨v,u,finish_second_unit live m (.prior s) v (bank [u]) rfl (nonempty u) clean out _ R,
-    ?_,Z,Y,C,row,?_⟩
+    ?_,Z,Y,C,row,?_,Hrow⟩
   · rwa [a.w_eq] at D
   · rwa [a.w_eq] at B
 
@@ -1929,6 +1931,174 @@ theorem first_nonunit_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Meta
       rw [Zeq,wireAfter_innerBlock _ _ _ _ E]
     refine ⟨h,cs,l,j,((out++ev)++a'.events)++ev',cap+t',U.join S,aO ▸ row,?_,C,res.trans D.2.symm,owned⟩
     simpa only [D.1,K,List.flatMap_append,List.append_assoc] using B
+
+private theorem on_admitted_third (live : Lanes) (s z : PublicSerialThirdAdmission.State C k)
+    (out : List Bool) (t : ℕ)
+    (H : ChargedSegment (PublicSerialThirdAdmission.tick live) s z out t) :
+    ChargedSegment (PublicSerialThirdQuotients.tick live) (.prior s) (.prior z) out t := by
+  let ready : PublicSerialThirdAdmission.State C k → Bool := fun q =>
+    match q with
+    | .next (.gcd _ _ _ _ _ _ _ (.ready _)) => true
+    | _ => false
+  have idle (q : PublicSerialThirdAdmission.State C k) (h : ready q=true) :
+      PublicSerialThirdAdmission.tick live q=(q,[]) := by
+    cases q with
+    | next q =>
+      cases q with
+      | gcd wire flag d w z pad earlier f => cases f <;> first | rfl | cases h
+      | _ => cases h
+    | _ => cases h
+  have go (q : PublicSerialThirdAdmission.State C k) (h : ready q=false) :
+      PublicSerialThirdQuotients.tick live (.prior q) =
+        (.prior ((PublicSerialThirdAdmission.tick live q).1),
+          (PublicSerialThirdAdmission.tick live q).2) := by
+    cases q with
+    | next q =>
+      cases q with
+      | gcd wire flag d w z pad earlier f => cases f <;> first | rfl | cases h
+      | _ => rfl
+    | _ => rfl
+  obtain ⟨n,hn,N⟩ := H
+  obtain ⟨j,hj,J⟩ := PublicHigherCutoffFourth.before_switch ready
+    (PublicSerialThirdAdmission.tick live) (PublicSerialThirdQuotients.tick live)
+    PublicSerialThirdQuotients.State.prior idle go n s z out N
+  exact ⟨j,hj.trans hn,J⟩
+
+/-- Finish the actual already reached second admission. Only one second
+solve is performed. Its true nonunit return supplies the same frame and
+one residual scan for either the terminal append or the third admission. -/
+theorem mounted_second_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Meta k)
+    (before : List PackedCell) (blank : PublicHigherCutoffScale.TagPairBlank m.z)
+    {entry : PublicSquarefreeGcd.State} {W G : (ZMod p)[X]}
+    (a : PublicSquarefreeGcd.InnerAdmission p entry W G) (wp : a.ws≠[])
+    (hw : width p=rawWidth p+m.pad.toNat) :
+    let n : PublicSerialNextLayer.State C k := .gcd m.wire m.flag m.d m.w m.z m.pad ⟨[],before⟩
+      (.run (.prior a.chain) ⟨bank (a.ws++[1]),bank (a.cs++[1])⟩)
+    let sem := squarefreeInner W G 2 (a.w_eq ▸ PublicSquarefreeDivision.monic_dense a.ws)
+      (a.c_eq ▸ PublicSquarefreeDivision.monic_dense a.cs)
+    ∃ (complete : Bool) (h : Carry k) (cs : List (ZMod p))
+      (l : ConductorLiveAccumulation.Layout) (j : ℕ) (events : List Bool) (cap : ℕ),
+      ChargedSegment (tick live) (nextLayerEntry n) (if complete then .innerComplete h else .innerDone h) events cap ∧
+      h.v.keep.row=PublicQuotientComplete.bankRow (p := p) a.ports l j ∧
+      h.v.block=⟨[],before++sem.emitted.flatMap factorFrame⟩ ∧
+      h.v.keep.nextC=bank (cs++[1]) ∧ ofDense (cs++[1])=sem.residual ∧
+      (complete=true → cs=[]) ∧
+      (cs≠[] → h.exit=.done ∧ h.v.keep.y=bank ([1] : List (ZMod p)) ∧ ∃ u : ZMod p, h.extra=bank [u]) := by
+  intro n sem
+  have I : ChargedSegment (PublicSerialNextLayer.tick live) n n [] 0 := ⟨0,by decide,rfl⟩
+  let WM : W.Monic := a.w_eq ▸ PublicSquarefreeDivision.monic_dense a.ws
+  let GM : G.Monic := a.c_eq ▸ PublicSquarefreeDivision.monic_dense a.cs
+  have DW : W.natDegree=a.ws.length := by
+    calc
+      W.natDegree=(ofDense (a.ws++[1])).natDegree := congrArg Polynomial.natDegree a.w_eq.symm
+      _=a.ws.length := by
+        rw [ofDense_degree _ (PublicHigherDerivativeTrim.canonical_kept a.ws (1 : ZMod p) one_ne_zero)]
+        simp
+  have W₁ : W≠1 := by
+    intro e
+    have E := (congrArg Polynomial.natDegree e).symm.trans DW
+    exact wp (List.length_eq_zero_iff.mp (by simpa using E.symm))
+  let Y := normalize (EuclideanDomain.gcd W G)
+  let R := G /ₘ Y
+  by_cases unit : Y=1
+  · obtain ⟨v,u,S,_,_,V,C,_,B,⟨l,j,row⟩⟩ :=
+      second_unit_finishes live m n before a wp unit hw [] 0 I
+    have D := Prod.mk.inj (inner_unit_gcd_data W G 2 WM GM W₁ unit)
+    refine ⟨false,⟨m,bank [u],v,.done⟩,a.cs,l,j,[],_,S,row,?_,C,a.c_eq.trans D.2.symm,
+      (fun h => nomatch h),fun _ => ⟨rfl,V,u,rfl⟩⟩
+    simpa only [sem,D.1,List.flatMap_cons,List.flatMap_nil,List.append_nil] using B
+  have Yd : normalize (EuclideanDomain.gcd (ofDense (a.ws++[1])) (ofDense (a.cs++[1])))=Y := by
+    rw [a.w_eq,a.c_eq]
+  have noUnit : normalize (EuclideanDomain.gcd (ofDense (a.ws++[1])) (ofDense (a.cs++[1])))≠1 :=
+    fun h => unit (Yd.symm.trans h)
+  obtain ⟨r,v,ys,zs,_,_,_,ev,S,run,keep,Zv,tags,Count,clean,yp,Yeq,⟨last,saved⟩,B⟩ :=
+    PublicSerialSecondLayer.serial_nonunit_second_layer live n m.wire m.flag m.d m.w m.z m.pad before
+      a.ports a.ws a.cs a.receipt a.auth (a.gcd_eq.trans Yd.symm) noUnit hw [] 0 I
+  rw [clean,List.nil_append] at S
+  rw [Yd] at Yeq
+  rw [Yd,a.w_eq] at B
+  obtain ⟨YM,_,RM,_,_,_,_⟩ := squarefreeFiltrationStep W G WM GM W₁
+  have D := Prod.mk.inj (inner_step_data W G 2 WM GM W₁ YM RM)
+  have Demit : sem.emitted=innerBlock (W /ₘ Y) 2++(squarefreeInner Y R 3 YM RM).emitted := D.1
+  have Dres : sem.residual=(squarefreeInner Y R 3 YM RM).residual := D.2
+  let block₂ := before++(PublicSquarefreeLayerTwoWire.optionalBlock (W /ₘ Y)).flatMap factorFrame
+  have blockEq : block₂=before++(innerBlock (W /ₘ Y) 2).flatMap factorFrame := rfl
+  have one : ofDense ([1] : List (ZMod p))=1 := by
+    ext i
+    cases i <;> simp [ofDense,coeff_one]
+  obtain ⟨rows,canonical,word,poly⟩ := run.nextC
+  have polyR : ofDense rows=R := by rwa [Yd,a.c_eq] at poly
+  obtain ⟨cs,hcs⟩ := PublicSquarefreeGcd.leading_one_words rows (polyR.symm ▸ RM)
+    (ofDense_degree rows canonical)
+  have Cs : v.keep.nextC=bank (cs++[1]) := by
+    rw [keep]; exact (by rwa [hcs] at word)
+  have Ceq : ofDense (cs++[1])=R := by rwa [hcs] at polyR
+  have V : v.keep.y=bank (ys++[1]) := by simp only [keep,PublicSquarefreeLayerFrame.parked,saved,PublicQuotientComplete.saved]
+  have row : v.keep.row=PublicQuotientComplete.bankRow (p := p) a.ports last.layout last.pos := by
+    simp only [keep,PublicSquarefreeLayerFrame.parked,saved,PublicQuotientComplete.saved]
+  have Bone : v.keep.b=PublicQuotientComplete.oneWord p := by
+    simp only [keep,PublicSquarefreeLayerFrame.parked,saved,PublicQuotientComplete.saved]
+  have spare : v.keep.spare=⟨[],[]⟩ := by
+    simp only [keep,PublicSquarefreeLayerFrame.parked,clean,PublicRemainderSecond.blank]
+  obtain ⟨zRows,_,zWord,_⟩ := run.z
+  have pre : PublicSquarefreeLayerTwo.preflight v=true := by
+    simp [PublicSquarefreeLayerTwo.preflight,PublicSquarefreeGcd.virgin,
+      spare,Count,Zv,zWord,V,Cs,Bone,bank,PublicQuotientComplete.oneWord]
+  by_cases cp : cs=[]
+  · have Rone : R=1 := by simpa [cp,one] using Ceq.symm
+    have cv : v.keep.nextC=bank ([1] : List (ZMod p)) := by simpa [cp] using Cs
+    obtain ⟨S',_⟩ := PublicSerialThirdAdmission.finish_from_second live (.prior n)
+      m.wire m.flag m.d m.w m.z m.pad hw v block₂ ys yp V cv B Count pre tags ev _ S
+    let r' : F := ⟨PublicSerialThirdAdmission.terminalPark v,v.keep.y,⟨(natFrame 3).reverse,[]⟩,
+      ⟨[],block₂++factorFrame (ofDense (ys++[1]),3)⟩,⟨[],[]⟩⟩
+    have T := finish_earlier live _ _ _ ev _ (on_admitted_third live _ _ ev _ S')
+      (EarlierEnd.secondExhausted m r' v.tags)
+    have U : normalize (EuclideanDomain.gcd Y R)=1 := by
+      rw [Rone]; exact normalize_eq_one.mpr (isUnit_of_dvd_one (EuclideanDomain.gcd_dvd_right _ _))
+    have D₃ := Prod.mk.inj (inner_unit_gcd_data Y R 3 YM RM unit U)
+    refine ⟨true,⟨m,v.tags,r',.done⟩,[],last.layout,last.pos,ev,_,T,row,?_,cv,?_,
+      fun _ => rfl,fun hn => (hn rfl).elim⟩
+    · change r'.block=_
+      simp only [r',blockEq,Yeq,Demit,D₃.1,List.flatMap_append,List.flatMap_cons,List.flatMap_nil,List.append_nil,List.append_assoc]
+    · exact one.trans (Dres.trans (D₃.2.trans Rone)).symm
+  have tag : TagInput m C 3 (writeCost 3+1) := .first rfl blank
+  obtain ⟨a₃,aO,aY,aC,A,_⟩ := PublicSerialThirdAdmission.admit_from_second live (.prior n)
+    m.wire m.flag m.d m.w m.z m.pad v a.ports last.layout last.pos ys cs yp cp row Bone V Cs pre tags a.auth ev _ S
+  let n₃ (xs ys : List (ZMod p)) : PublicSerialNextLayer.State C k := .gcd m.wire m.flag m.d m.w m.z m.pad
+    ⟨[],block₂⟩ (.run (.prior a₃.chain) ⟨bank (xs++[1]),bank (ys++[1])⟩)
+  have N : n₃ ys cs=n₃ a₃.ws a₃.cs := by rw [aY,aC]
+  rw [B] at A
+  change ChargedSegment (PublicSerialThirdAdmission.tick live) (.prior (.prior n))
+    (.next (n₃ ys cs)) (ev++a₃.events) _ at A
+  rw [N] at A
+  by_cases u : normalize (EuclideanDomain.gcd (ofDense (ys++[1])) (ofDense (cs++[1])))=1
+  · obtain ⟨q,b,h,_,_,e,_,_,y,c,⟨l,j,Hrow⟩,_,_,block,exit,T⟩ :=
+      first_unit_finishes live m block₂ tag a₃ u (by rwa [aY]) hw
+    have P := before_prior_inlet live _ _ _ _ (on_admitted_third live _ _ _ _ A)
+    change ChargedSegment (tick live) (nextLayerEntry n)
+      (wrapThird m ⟨[],block₂⟩ (.run (.prior a₃.chain) ⟨bank (a₃.ws++[1]),bank (a₃.cs++[1])⟩))
+      (ev++a₃.events) _ at P
+    have both := P.join T
+    have D₃ := Prod.mk.inj (inner_unit_gcd_data Y R 3 YM RM unit (by rwa [Yeq,Ceq] at u))
+    refine ⟨false,h,cs,l,j,ev++a₃.events,_,by simpa using both,
+      aO ▸ Hrow,?_,?_,Ceq.trans (Dres.trans D₃.2).symm,(fun e => nomatch e),fun _ => ⟨exit,y,b,e⟩⟩
+    · simpa only [Demit,D₃.1,Yeq,blockEq,List.flatMap_append,List.flatMap_cons,List.flatMap_nil,
+        List.append_nil,List.append_assoc] using block
+    · rwa [aC] at c
+  · obtain ⟨h,rs,l,j,out,cap,T,Hrow,Block,Cword,Cval,tail⟩ :=
+      first_nonunit_finishes live m (.prior (.prior n)) block₂ tag a₃ u hw _ _ A
+    have outputs (X P X' P' : (ZMod p)[X]) (x : X.Monic) (p₀ : P.Monic)
+        (x' : X'.Monic) (p₀' : P'.Monic) (hx : X=X') (hp : P=P') :
+        ((squarefreeInner X P 3 x p₀).emitted,(squarefreeInner X P 3 x p₀).residual) =
+        ((squarefreeInner X' P' 3 x' p₀').emitted,(squarefreeInner X' P' 3 x' p₀').residual) := by
+      subst X' P'
+      rfl
+    have D₃ := Prod.mk.inj (outputs _ _ Y R
+      (a₃.w_eq ▸ PublicSquarefreeDivision.monic_dense a₃.ws)
+      (a₃.c_eq ▸ PublicSquarefreeDivision.monic_dense a₃.cs) YM RM Yeq Ceq)
+    refine ⟨false,h,rs,l,j,out,cap,T,aO ▸ Hrow,?_,Cword,?_,(fun e => nomatch e),tail⟩
+    · simpa only [Demit,← D₃.1,blockEq,List.flatMap_append,List.append_assoc] using Block
+    · exact Cval.trans (D₃.2.trans Dres.symm)
 
 private theorem on_stride (live : Lanes) (pad : Bool) (extra : PackedHead)
     (s : PublicSerialResidual.ResidualState C k) (t : ℕ) :
