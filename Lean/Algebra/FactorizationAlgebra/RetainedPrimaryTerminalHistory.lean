@@ -229,7 +229,7 @@ theorem native_of_plateau_pointwise_observation
     (hprod : (h).map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j)))
     (start : Fin (a+1)) (port : RetainedScalarRootPort KK Q)
     (reader : PrimeFieldScalarReader (K := KK) p)
-    (hq3 : 3 ≤ Q) (hWindow : 3 ≤ ell+1 ∧ ell+1 ≤ windowCap T (nativeWord A (ell+1) f))
+    (hWindow : 3 ≤ ell+1 ∧ ell+1 ≤ windowCap T (nativeWord A (ell+1) f))
     (W : Fin (a+1) → SplitCoverDivisor (source A ell) Q)
     (prev : let _ := PrimaryWindowChart.coverFact A ell
       let _ := PrimaryWindowChart.coverFiniteDim A ell
@@ -250,7 +250,7 @@ theorem native_of_plateau_pointwise_observation
   have P := PrimaryWindowChart.labels A ell tp hprod
   have agg := PrimaryPointwiseLive.of_product D₀
     (owners A ell tp) P (ell+1-2) W prev
-  exact PrimaryTerminal.native_of_plateau_observation A he f hf tp hprod start port reader hq3 hWindow
+  exact PrimaryTerminal.native_of_plateau_observation A he f hf tp hprod start port reader hWindow
     W agg pre w free checks cells obs
 
 end

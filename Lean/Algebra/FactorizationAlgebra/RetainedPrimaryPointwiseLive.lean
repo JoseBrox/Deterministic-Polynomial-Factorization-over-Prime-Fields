@@ -132,7 +132,7 @@ An early, ordinary or refused reply cannot be passed to this theorem. -/
 theorem native_of_individual
     (hm : h.Monic) (hsp : h.Splits) (hs : h.Separable) (hne : h ≠ 1)
     (f : DenseMaskRow KK s) (hf : denseCertificatePolynomial f = F)
-    (hq3 : 3 ≤ Q) (hWindow : 3 ≤ ell+1 ∧ ell+1 ≤ PrimaryReachedDrive.windowCap T f)
+    (hWindow : 3 ≤ ell+1 ∧ ell+1 ≤ PrimaryReachedDrive.windowCap T f)
     (tp : Fin (a+1) → KK) (e : ↥(F).roots.toFinset ≃ Fin (a+1)) (W : Fin (a+1) → V)
     (rows : ∀ t : ↥(F).roots.toFinset, PostFirstNormRows D (hs.map) tp (W (e t)))
     (start : Fin (a+1)) (pre : Fin (a+1) → Slot KK n s (a+1))
@@ -155,7 +155,7 @@ theorem native_of_individual
     exact (hsp.map _).natDegree_eq_card_roots.trans hc
   have hLive := aggregate D hCount (ell+1-2) W hEach
   obtain ⟨_,_,_,x,r,_,_,_,_,hr,hProper,hChart⟩ :=
-    PrimaryTerminal.native_of_observed T h D hq hm hsp hs hne f hf hq3 hWindow tp e W rows start pre
+    PrimaryTerminal.native_of_observed T h D hq hm hsp hs hne f hf hWindow tp e W rows start pre
       w free checks cells obs hLive port reader
   exact ⟨x,r,hr,hProper,hChart⟩
 

@@ -61,7 +61,7 @@ force equality with the cap read from the original cover word.
 Nothing here creates a norm or a signed history
 for an unobserved chart. -/
 theorem seed_of_observed (f : DenseMaskRow K s) (hf : denseCertificatePolynomial f = F)
-    (hsp : F.Splits) (hq3 : 3 ≤ Q) (hWindow : 3 ≤ ell+1 ∧ ell+1 ≤ windowCap T f)
+    (hsp : F.Splits) (hWindow : 3 ≤ ell+1 ∧ ell+1 ≤ windowCap T f)
     (tp : Fin (a+1) → K) (e : ↑F.roots.toFinset ≃ Fin (a+1)) (W : Fin (a+1) → V)
     (rows : ∀ t : ↑F.roots.toFinset, PostFirstNormRows D hs tp (W (e t)))
     (start : Fin (a+1)) (pre : Fin (a+1) → Slot K n s (a+1))
@@ -80,6 +80,11 @@ theorem seed_of_observed (f : DenseMaskRow K s) (hf : denseCertificatePolynomial
       (∀ i, W i = principalLambda (AddEquiv.toAddMonoidHom (coverPrincipalFinsuppDeck D))
         (W' i) + coverPrincipalFinsupp D (u i)) ∧
       R = (∑ i, W' i) + coverPrincipalFinsupp D g ∧ ell+1 = (m₀ F) + 1 := by
+  have hq3 : 3 ≤ Q := by
+    have h2 := T.prime.two_le
+    by_contra! h
+    have he : Q = 2 := by omega
+    exact (by decide : ¬ Odd 2) (he ▸ T.odd)
   have hNoNext : ¬ell+1 < windowCap T f := by
     intro hlt
     obtain ⟨prior,_,H⟩ := obs
@@ -156,7 +161,7 @@ selector. The labels apply to the same original unpadded polynomial. -/
 theorem native_of_observed
     (hm : h.Monic) (hsp : h.Splits) (hs : h.Separable) (hne : h ≠ 1)
     (f : DenseMaskRow KK s) (hf : denseCertificatePolynomial f = HF)
-    (hq3 : 3 ≤ Q) (hWindow : 3 ≤ ell+1 ∧ ell+1 ≤ windowCap T f)
+    (hWindow : 3 ≤ ell+1 ∧ ell+1 ≤ windowCap T f)
     (tp : Fin (a+1) → KK) (e : ↑(HF).roots.toFinset ≃ Fin (a+1)) (W : Fin (a+1) → V)
     (rows : ∀ t : ↑(HF).roots.toFinset, PostFirstNormRows D (hs.map) tp (W (e t)))
     (start : Fin (a+1)) (pre : Fin (a+1) → Slot KK n s (a+1))
@@ -182,7 +187,7 @@ theorem native_of_observed
   let m₀ := (Q-1)*(HF).natDegree.factorization Q
   have hM : windowCap T f - 1 = m₀ := by rw [PrimaryReachedDrive.windowCap_exact,hf,Nat.add_sub_cancel]
   obtain ⟨W',u,seed,R,g,heu,hr,ht,ha,hd,hEdges,hSigned,hDepth⟩ := seed_of_observed T D (hs.map) hq f hf
-    (hsp.map _) hq3 hWindow tp e W rows start pre w free checks cells obs
+    (hsp.map _) hWindow tp e W rows start pre w free checks cells obs
   -- The outer seed is already authenticated. Only S2 needs the signed history.
   have hi : ell+1-2+1 = m₀ := by omega
   have hL' := (MountedOwnerLive.live_sum_edge D _ (ell+1-2) W W' u hEdges).mp hLive
@@ -237,7 +242,7 @@ theorem native_of_plateau_observation
     (hprod : (h).map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j)))
     (start : Fin (a+1)) (port : RetainedScalarRootPort KK Q)
     (reader : PrimeFieldScalarReader (K := KK) p)
-    (hq3 : 3 ≤ Q) (hWindow : 3 ≤ ell+1 ∧ ell+1 ≤ windowCap T (nativeWord A (ell+1) f))
+    (hWindow : 3 ≤ ell+1 ∧ ell+1 ≤ windowCap T (nativeWord A (ell+1) f))
     (W : Fin (a+1) → SplitCoverDivisor (source A ell) Q)
     (prev : let _ := PrimaryWindowChart.coverFact A ell
       let _ := PrimaryWindowChart.coverFiniteDim A ell
@@ -267,7 +272,7 @@ theorem native_of_plateau_observation
   obtain ⟨_,_,_,_,out,_,_,_,_,hRun,hProper,_⟩ :=
     @native_of_observed K₀ _ _ p n ell T d s a _ _ _ _ h iI iD iG D tame
       A.original.monic A.original.splits A.original.separable hne
-      (nativeWord A (ell+1) f) (nativeWord_exact A (ell+1) f hf) hq3 hWindow
+      (nativeWord A (ell+1) f) (nativeWord_exact A (ell+1) f hf) hWindow
       (owners A (ell+1) tp) _ V rows start pre w free checks cells ob (H.1.mp prev) port reader
   exact ⟨out,hRun,hProper⟩
 
