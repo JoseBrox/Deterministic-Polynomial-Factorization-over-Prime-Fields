@@ -1,3 +1,4 @@
+import FactorizationAlgebra.PublicSerialResidual
 import PublicSquarefreePadModeF2
 import RetainedPrimaryPairWindowF5
 import RetainedFirstPairReceiveF5
@@ -10714,3 +10715,7 @@ end
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress.squarefree_output_width
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress.serial_unit_first_block_exact
 #print axioms PublicSquarefreePadModeF2.first_actual₂
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicHigherStride.copy_from_loan
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialResidual.serial_unit_residual
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialResidual.serial_unit_first_and_residual

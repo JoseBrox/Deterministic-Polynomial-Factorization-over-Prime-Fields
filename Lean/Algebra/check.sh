@@ -871,6 +871,8 @@ RetainedSemilinearPrimeStepFixture
 RETAINED_FIXTURES
 lake env lean -t0 -DwarningAsError=true -o .lake/build/lib/lean/PublicSquarefreePadModeF2.olean PublicSquarefreePadModeF2.lean
 
+lake build +FactorizationAlgebra.PublicSerialResidual
+
 lake env lean -t0 -DwarningAsError=true Audit.lean | tee "$audit"
 python3 - "$audit" <<'PY'
 import re

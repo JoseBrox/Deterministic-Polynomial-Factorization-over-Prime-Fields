@@ -1302,6 +1302,8 @@ theorem serial_unit_inner_layer {p : ℕ} [Fact p.Prime] (pOdd : 2<p) (live : La
       0<W.natDegree ∧ v.z=bank (ws++[1]) ∧ v.keep.y=bank ([1] : List (ZMod p)) ∧
       v.keep.nextC=bank (cs++[1]) ∧ v.keep.row.output=O.normalized ∧
       v.block=⟨[],factorFrame (W,1)⟩ ∧
+      v.keep.row.frame.modulus=⟨[],canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p⟩ ∧
+      (selectRoles v.keep.row.frame.roles v.keep.row.frame.tapes).t2.rest=[] ∧
       (∀ tail, readFactors 1 (v.block.rest++tail)=some ([(W,1)],tail)) := by
   dsimp only
   obtain ⟨l,i,g,b,a,P⟩ := PublicSquarefreeGcd.unit_return_bounded O ws cs E (same.trans unit)
@@ -1350,10 +1352,12 @@ theorem serial_unit_inner_layer {p : ℕ} [Fact p.Prime] (pOdd : 2<p) (live : La
       (.unitWipe wire flag d w z r ⟨.begin,[],paddedCoefficients [a]⟩)
       (.frame wire flag d w z true (tagLaunch true h (bank (ws++[1])) ⟨[],[]⟩ ⟨[],[]⟩ ⟨[],[]⟩))
       [] (wipeCost (PublicEuclidMonic.mountedWidth p+1)+1) := clean
-  refine ⟨v,?_,?_,rfl,rfl,rfl,rfl,rfl,?_⟩
+  refine ⟨v,?_,?_,rfl,rfl,rfl,rfl,rfl,?_,?_,?_⟩
   · simpa only [cap,List.append_nil] using ((front.join gate).join Hclean).join tail
   · rw [ofDense_degree _ can]
     simpa using List.length_pos_iff.mpr wpos
+  · exact PublicNonmonicNormalizedLower.liveModulus l _ p i []
+  · simp [v,h,unitInnerKeep,r,bankRow,Layout.frame,cycleFrameAt,select_issue]
   · intro l
     simpa only [v,List.length_cons,List.length_nil,List.flatMap_cons,List.flatMap_nil,List.append_nil]
       using readFactors_frames [(ofDense (ws++[1]),1)] (by simp) l

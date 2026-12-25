@@ -466,6 +466,36 @@ theorem rewind_output (r : Row) (l u : List PackedCell) :
 def extraBudget (n beforeLength count afterLength : Nat) :=
   1+(guardCost n beforeLength count+1)+(afterLength+1)
 
+/-- Reuse the actual charged stride suffix once a caller lends the
+packed source, modulus, counter, and blank append destination. -/
+theorem copy_from_loan (r : Row) (n p : Nat) (xs : List Nat)
+    (hp : 0<p) (hfit : p<2^n) (ha : ∀ a ∈ xs, a<p)
+    (pk : r.output=⟨[],packets n xs⟩) (modulus : r.frame.modulus=⟨[],canonicalBits n p⟩)
+    (blank : (selectRoles r.frame.roles r.frame.tapes).t2.rest=[]) :
+    let op := packets n (chosen p 0 xs)
+    ChargedSegment tick (.copying ⟨(loan r).1,true,[]⟩ (loan r).2) (.done r ⟨[],op⟩) []
+      (guardCost n r.output.rest.length xs.length+1+(op.length+1)) := by
+  let op := packets n (chosen p 0 xs)
+  let sc := (loan r).1
+  let d : Copier := ⟨{sc with phase := .done,hit := derivativeSeen p 0 xs},decide (xs.length%p=0),op.reverse⟩
+  have blankEq : (selectRoles r.frame.roles r.frame.tapes).t2 =
+      ⟨(selectRoles r.frame.roles r.frame.tapes).t2.past,[]⟩ := by
+    cases H : (selectRoles r.frame.roles r.frame.tapes).t2
+    rw [H] at blank
+    subst_vars
+    rfl
+  have S : execute copyTick (guardCost n r.output.rest.length xs.length) ⟨sc,true,[]⟩=(d,[]) := by
+    have E := scan_copy_exact n p hp hfit xs ha (selectRoles r.frame.roles r.frame.tapes).t2.past
+    simp only [sc,d,loan,pk,modulus]
+    rw [blankEq]
+    exact E
+  have W := throughCopy ⟨sc,true,[]⟩ d (loan r).2 _ S rfl
+  have eq : release d.scan (loan r).2=r := PublicHigherDerivativeGuard.restore_same r
+  rw [eq] at W
+  have right : ChargedSegment tick (.rewinding r ⟨op.reverse,[]⟩) (.done r ⟨[],op⟩) []
+      (op.length+1) := ⟨op.length+1,Nat.le_refl _,by simpa using rewind_output r op.reverse []⟩
+  exact W.join right
+
 /-- The authentic true guard is the only branch opening the extra
 premounted lane. The original entire normalized row is restored and
 the physically emitted selected rows are rewound for the next caller. -/
@@ -479,27 +509,10 @@ theorem ready_true (s : PublicHigherDerivativeGuard.State) (r : Row)
     ChargedSegment tick (.prior s ⟨[],[]⟩) (.done r ⟨[],op⟩) events
       (t+extraBudget n r.output.rest.length xs.length op.length) := by
   let op := packets n (chosen p 0 xs)
-  let sc := (loan r).1
-  let d : Copier := ⟨{sc with phase := .done,hit := derivativeSeen p 0 xs},decide (xs.length%p=0),op.reverse⟩
-  have blankEq : (selectRoles r.frame.roles r.frame.tapes).t2 =
-      ⟨(selectRoles r.frame.roles r.frame.tapes).t2.past,[]⟩ := by
-    cases H : (selectRoles r.frame.roles r.frame.tapes).t2
-    rw [H] at blank
-    subst_vars
-    rfl
   have H := throughGuard s true r ⟨[],[]⟩ events t prev
-  change ChargedSegment tick (.prior s ⟨[],[]⟩) (.copying ⟨sc,true,[]⟩ (loan r).2) events (t+1) at H
-  have S : execute copyTick (guardCost n r.output.rest.length xs.length) ⟨sc,true,[]⟩=(d,[]) := by
-    have E := scan_copy_exact n p hp hfit xs ha (selectRoles r.frame.roles r.frame.tapes).t2.past
-    simp only [sc,d,loan,pk,modulus]
-    rw [blankEq]
-    exact E
-  have W := throughCopy ⟨sc,true,[]⟩ d (loan r).2 _ S rfl
-  have eq : release d.scan (loan r).2=r := PublicHigherDerivativeGuard.restore_same r
-  rw [eq] at W
-  have right : ChargedSegment tick (.rewinding r ⟨op.reverse,[]⟩) (.done r ⟨[],op⟩) []
-      (op.length+1) := ⟨op.length+1,Nat.le_refl _,by simpa using rewind_output r op.reverse []⟩
-  simpa only [extraBudget,op,d,List.append_nil,Nat.add_assoc] using (H.join W).join right
+  change ChargedSegment tick (.prior s ⟨[],[]⟩) (.copying ⟨(loan r).1,true,[]⟩ (loan r).2) events (t+1) at H
+  have W := copy_from_loan r n p xs hp hfit ha pk modulus blank
+  simpa only [extraBudget,op,List.append_nil,Nat.add_assoc] using H.join W
 
 theorem ready_false (s : PublicHigherDerivativeGuard.State) (r : Row)
     (events : List Bool) (t : Nat) (out : PackedHead)
@@ -601,7 +614,7 @@ open PublicHigherDerivativeGuard (normalizedCoeffs normalized_poly stride_descen
 open PublicHigherNormalizeRows (packetResult)
 variable {p : Nat} [Fact p.Prime]
 
-private theorem mountedPackets (xs : List (ZMod p)) :
+theorem mountedPackets (xs : List (ZMod p)) :
     packets (PublicNonmonicPowerIngress.mountedWidth p) (xs.map ZMod.val) = paddedCoefficients xs := by
   induction xs with
   | nil => rfl
@@ -650,6 +663,22 @@ private theorem stride_canonical (cs : List (ZMod p)) (h : 1<cs.length)
   · exact Or.inl e.symm
   · exact Or.inr ⟨e,by rw [LY]; exact one_ne_zero⟩
 
+/-- The selected word from a canonical positive-degree marked row
+uses the same dense contraction as the original raw-ingress caller. -/
+theorem selected_packet_semantics (cs : List (ZMod p)) (C : 1 < cs.length)
+    (last : cs[cs.length-1]?.getD 0 = 1) (hz : (ofDense cs).derivative=0) :
+    let ys := denseCoefficientStride p cs
+    packets (PublicNonmonicPowerIngress.mountedWidth p) (chosen p 0 (cs.map ZMod.val)) =
+      paddedCoefficients ys ∧
+    readPadded (paddedCoefficients ys) = some (ys.length - 1, ofDense ys) ∧
+    (ofDense cs = ofDense ys ^ p ∧ (ofDense ys).natDegree < (ofDense cs).natDegree) := by
+  let ys := denseCoefficientStride p cs
+  have can : CanonicalDense cs := Or.inr ⟨C, by rw [last]; exact one_ne_zero⟩
+  have deg : 0 < (ofDense cs).natDegree := by rw [ofDense_degree cs can]; omega
+  refine ⟨?_, readPadded_padded ys (stride_canonical cs C last hz),
+    stride_descent cs ((PublicHigherDerivativeGuard.derivative_zero cs).2 hz) deg⟩
+  rw [chosen_map, chosen_stride p (Fact.out : p.Prime).one_lt, mountedPackets]
+
 def stridePacket (pre : List (ZMod p)) (b : ZMod p) : List PackedCell :=
   paddedCoefficients (denseCoefficientStride p (normalizedCoeffs pre b))
 
@@ -664,18 +693,10 @@ theorem stridePacket_semantics (pre : List (ZMod p)) (b : ZMod p) (h : 2 ≤ pre
     readPadded (stridePacket pre b) = some (ys.length - 1, ofDense ys) ∧
     (ofDense cs = ofDense ys ^ p ∧ (ofDense ys).natDegree < (ofDense cs).natDegree) := by
   let cs := normalizedCoeffs pre b
-  let ys := denseCoefficientStride p cs
-  have P := (Fact.out : p.Prime)
   have C : 1 < cs.length := by dsimp [cs, normalizedCoeffs]; simp only [List.length_map,
     List.length_append, List.length_cons, List.length_nil]; omega
   have last : cs[cs.length-1]?.getD 0 = 1 := lastOne pre b hb
-  have can : CanonicalDense cs := Or.inr ⟨C, by rw [last]; exact one_ne_zero⟩
-  have deg : 0 < (ofDense cs).natDegree := by rw [ofDense_degree cs can]; omega
-  refine ⟨?_, readPadded_padded ys (stride_canonical cs C last hz),
-    stride_descent cs ((PublicHigherDerivativeGuard.derivative_zero cs).2 hz) deg⟩
-  change packets _ (chosen p 0 (cs.map ZMod.val)) = _
-  rw [chosen_map, chosen_stride p P.one_lt, mountedPackets]
-  rfl
+  exact selected_packet_semantics cs C last hz
 
 def rawBudget (pre : List (ZMod p)) (b : ZMod p) (e : List Bool) : Nat :=
   PublicHigherDerivativeGuard.budget pre b e +
