@@ -280,7 +280,8 @@ theorem both_from_owned_bounded (C : Ports) (l : Layout) (i : Nat) (ws cs ys : L
     ∃ r : Result,
       ChargedSegment tick (start (owned C l i ws cs ys retired b inv)) (.ready r) []
         (ownedCost p ws.length cs.length (paddedCoefficients ys).length retired.length inv.length) ∧
-      Outcome C (ofDense (ys++[1])) (ofDense (ws++[1])) (ofDense (cs++[1])) r := by
+      Outcome C (ofDense (ys++[1])) (ofDense (ws++[1])) (ofDense (cs++[1])) r ∧
+      r.out.work = blank ∧ (ofDense (ws++[1]) /ₘ ofDense (ys++[1])).Monic := by
   let r := owned C l i ws cs ys retired b inv
   let h : Hold := ⟨bankRow (p := p) C l i,bank (ys++[1]),r.answer.b,bank (ws++[1]),bank (cs++[1]),
     ⟨[],[]⟩,⟨[],[]⟩⟩
@@ -296,7 +297,7 @@ theorem both_from_owned_bounded (C : Ports) (l : Layout) (i : Nat) (ws cs ys : L
   have EC : execute PublicQuotientLoop.tick (prep+nC) startGuard=(.emit (.ready (saved C ys lastC) (bank outC)),[]) := by
     simp only [execute_add,startGuard,r,owned,PublicQuotientFresh.owned,P,E,List.nil_append]
   have F := through_first _ (bank (ws++[1])) (saved C ys lastC) (bank outC) _ EC
-  obtain ⟨lastW,outW,nW,hW,Q,canW,_,valW,_,zeroW⟩ :=
+  obtain ⟨lastW,outW,nW,hW,Q,canW,_,valW,monW,zeroW⟩ :=
     PublicQuotientFresh.emit_from_inlet_parked_bounded C lastC.layout lastC.pos ws ys hy hist spent dvdW
   have KW : execute PublicQuotientLoop.tick nW (nextDivision (saved C ys lastC) (bank (ws++[1])))=
       (.emit (.ready (saved C ys lastW) (bank outW)),[]) := Q
@@ -307,9 +308,10 @@ theorem both_from_owned_bounded (C : Ports) (l : Layout) (i : Nat) (ws cs ys : L
   have bound : m≤ownedCost p ws.length cs.length (paddedCoefficients ys).length retired.length inv.length :=
     hm.trans (Nat.add_le_add_left cap _)
   refine ⟨_,⟨m,bound,by simpa only [List.nil_append] using M⟩,?_⟩
-  exact ⟨⟨ys++[1],PublicHigherDerivativeTrim.canonical_kept ys 1 one_ne_zero,rfl,rfl⟩,
+  refine ⟨⟨⟨ys++[1],PublicHigherDerivativeTrim.canonical_kept ys 1 one_ne_zero,rfl,rfl⟩,
     ⟨outW,canW,rfl,valW⟩,⟨outC,canC,rfl,valC⟩,
-    ⟨zeroW,zeroC⟩,rfl,rfl,rfl,rfl,rfl⟩
+    ⟨zeroW,zeroC⟩,rfl,rfl,rfl,rfl,rfl⟩,rfl,?_⟩
+  rwa [← valW]
 
 
 /-- Exact whole first filtration arithmetic on the recovered owned
@@ -324,23 +326,25 @@ theorem both_from_owned (C : Ports) (l : Layout) (i : Nat) (ws cs ys : List (ZMo
     ∃ (r : Result) (n : Nat),
       ChargedSegment tick (start (owned C l i ws cs ys retired b inv)) (.ready r) [] n ∧
       Outcome C (ofDense (ys++[1])) (ofDense (ws++[1])) (ofDense (cs++[1])) r := by
-  obtain ⟨r,H,E⟩ := both_from_owned_bounded C l i ws cs ys hy hist spent retired b inv dvdC dvdW
+  obtain ⟨r,H,E,_,_⟩ := both_from_owned_bounded C l i ws cs ys hy hist spent retired b inv dvdC dvdW
   exact ⟨r,_,H,E⟩
 
 /-- The nonunit finish exposes the same existing exact physical
 ownership used by the normalizer's divisor theorem. This refines, but
 does not reinterpret, the weaker polynomial-only gcd Outcome. -/
-theorem gcd_owned {s : PublicEuclidChain.State} {span : Nat} {R G : (ZMod p)[X]}
+theorem gcd_owned_metered {s : PublicEuclidChain.State} {span : Nat} {R G : (ZMod p)[X]}
     (C : Ports) (ws cs : List (ZMod p))
     (E : PublicEuclidChain.Receipt span s C.word C.fixed C.original C.normalized R G)
     (auth : PublicEuclidMonic.Spent p C.fixed)
     (nonunit : normalize (EuclideanDomain.gcd R G)≠1) :
     ∃ (l : Layout) (i : Nat) (ys : List (ZMod p)) (retired : List PackedCell)
-      (b : ZMod p) (inv ev : List Bool) (n : Nat),
-      ys≠[] ∧ ofDense (ys++[1])=normalize (EuclideanDomain.gcd R G) ∧
+      (b : ZMod p) (e inv ev : List Bool),
+      C.fixed.spentExponent=⟨e.reverse,[]⟩ ∧ retired.length=(ys.length+1)*(mountedWidth p+1) ∧
+      inv.length=mountedWidth p ∧ ys≠[] ∧ ofDense (ys++[1])=normalize (EuclideanDomain.gcd R G) ∧
       ChargedSegment PublicSquarefreeGcd.tick
         (.run (.prior s) ⟨bank (ws++[1]),bank (cs++[1])⟩)
-        (.ready (owned C l i ws cs ys retired b inv)) ev n := by
+        (.ready (owned C l i ws cs ys retired b inv)) ev
+        (E.budget+1+PublicEuclidMonic.divisorCost p (ys.length+1) e+1) := by
   have Run : ChargedSegment PublicEuclidChain.tick s (.done E.stop) [] E.budget :=
     ⟨E.budget,Nat.le_refl _,E.at_budget⟩
   have H := E.physical
@@ -372,11 +376,30 @@ theorem gcd_owned {s : PublicEuclidChain.State} {span : Nat} {R G : (ZMod p)[X]}
       (by simpa only [List.nil_append] using B.join AA)
     have value : ofDense (ys++[1])=normalize (EuclideanDomain.gcd R G) := by
       rw [← V,PublicEuclidMonic.normalized_dense gs b nb,Y]
-    exact ⟨L,i,ys,paddedCoefficients (gs++[b]),b,canonicalBits (mountedWidth p) (b⁻¹).val,
-      ev,_,yspos,value,Z⟩
+    have sz : (paddedCoefficients (gs++[b])).length=(ys.length+1)*(mountedWidth p+1) := by
+      rw [PublicRemainderFinite.paddedSpan]
+      simp only [ys,List.length_map,List.length_append,List.length_cons,List.length_nil,Nat.zero_add]
+      rfl
+    refine ⟨L,i,ys,paddedCoefficients (gs++[b]),b,e,canonicalBits (mountedWidth p) (b⁻¹).val,
+      ev,he,sz,canonicalBits_length _ _,yspos,value,?_⟩
+    simpa only [ys,List.length_map,List.length_append,List.length_cons,List.length_nil,Nat.zero_add,owned,oldHeads] using Z
   | unit l old oldG b a ha =>
     have U : IsUnit (Polynomial.C a : (ZMod p)[X]) := (isUnit_iff_ne_zero.mpr ha).map Polynomial.C
     exact (nonunit (Y.symm.trans (normalize_eq_one.mpr U))).elim
+
+theorem gcd_owned {s : PublicEuclidChain.State} {span : Nat} {R G : (ZMod p)[X]}
+    (C : Ports) (ws cs : List (ZMod p))
+    (E : PublicEuclidChain.Receipt span s C.word C.fixed C.original C.normalized R G)
+    (auth : PublicEuclidMonic.Spent p C.fixed)
+    (nonunit : normalize (EuclideanDomain.gcd R G)≠1) :
+    ∃ (l : Layout) (i : Nat) (ys : List (ZMod p)) (retired : List PackedCell)
+      (b : ZMod p) (inv ev : List Bool) (n : Nat),
+      ys≠[] ∧ ofDense (ys++[1])=normalize (EuclideanDomain.gcd R G) ∧
+      ChargedSegment PublicSquarefreeGcd.tick
+        (.run (.prior s) ⟨bank (ws++[1]),bank (cs++[1])⟩)
+        (.ready (owned C l i ws cs ys retired b inv)) ev n := by
+  obtain ⟨l,i,ys,retired,b,e,inv,ev,_,_,_,hy,Y,H⟩ := gcd_owned_metered C ws cs E auth nonunit
+  exact ⟨l,i,ys,retired,b,inv,ev,_,hy,Y,H⟩
 
 /-- Starting on the actual inner Euclid chain used by the general
 mounted gcd route, compute y and both exact first quotients. The

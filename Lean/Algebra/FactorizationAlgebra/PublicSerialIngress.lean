@@ -1057,6 +1057,138 @@ theorem serial_nonunit_inner_admit {p : ℕ} [Fact p.Prime] (live : Lanes)
   rw [hws,hgs] at cap
   exact ⟨a,hO,hws,hgs,cap,ha,by simpa only [List.append_nil] using (P.join I).join Q⟩
 
+/-- Keep the measured serial state while the genuine first filtration
+uses the actual inner return. The two quotient runs and frame writer
+have the existing first-layer transition function. -/
+inductive FramedState (C k : ℕ) where
+  | prior (s : FirstBlockState C k)
+  | frame (wire : WordHead) (flag : Bool) (d w : UnaryIndexTape.State)
+      (z : WiredSchoolbookState k (Fin 6)) (s : PublicSquarefreeLayerFrame.State)
+
+private def frameInlet : FirstBlockState C k → Option (FramedState C k)
+  | .inner wire flag d w z (.ready r) =>
+    if PublicSquarefreeFirstQuotients.preflight r then
+      some (.frame wire flag d w z (.prior (PublicSquarefreeFirstQuotients.start r)))
+    else none
+  | _ => none
+
+def serialFramedTick (live : Lanes) : FramedState C k → FramedState C k × List Bool
+  | .prior s =>
+    match frameInlet s with
+    | some v => (v,[])
+    | none => let v := serialFirstBlockTick live s; (.prior v.1,v.2)
+  | .frame wire flag d w z s =>
+    let v := PublicSquarefreeLayerFrame.tick s
+    (.frame wire flag d w z v.1,v.2)
+
+private theorem ready_frame (live : Lanes) (s : FirstBlockState C k)
+    (H : (frameInlet s).isSome = true) : serialFirstBlockTick live s = (s,[]) := by
+  cases s with
+  | prior _ _ => simp [frameInlet] at H
+  | unitBlock _ _ _ _ _ _ => simp [frameInlet] at H
+  | inner wire flag d w z s => cases s <;> first | rfl | simp [frameInlet] at H
+
+private theorem on_frame (live : Lanes) (wire : WordHead) (flag : Bool)
+    (d w : UnaryIndexTape.State) (z : WiredSchoolbookState k (Fin 6))
+    (s : PublicSquarefreeLayerFrame.State) (t : ℕ) :
+    execute (serialFramedTick (C := C) live) t (.frame wire flag d w z s) =
+      let q := execute PublicSquarefreeLayerFrame.tick t s
+      (.frame wire flag d w z q.1,q.2) := by
+  induction t generalizing s with
+  | zero => rfl
+  | succ t ih => simp only [execute.eq_2,serialFramedTick,ih]
+
+open PublicSquarefreeFirstQuotients (Outcome owned ownedCost)
+
+/-- The first block for a nonunit inner gcd comes from the actual
+bounded two-quotient return, not from replaying its final division.
+The source and next-c heads in the output are the retained ones. -/
+theorem serial_nonunit_first_layer {p : ℕ} [Fact p.Prime] (pOdd : 2<p) (live : Lanes)
+    (s : FirstBlockState C k) (wire : WordHead) (flag : Bool) (d w : UnaryIndexTape.State)
+    (z : WiredSchoolbookState k (Fin 6)) (O : Ports) (ws cs : List (ZMod p))
+    {chain : PublicEuclidChain.State} {span : ℕ} {R G : (ZMod p)[X]}
+    (E : PublicEuclidChain.Receipt span chain O.word O.fixed O.original O.normalized R G)
+    (auth : PublicEuclidMonic.Spent p O.fixed)
+    (same : normalize (EuclideanDomain.gcd R G) =
+      normalize (EuclideanDomain.gcd (ofDense (ws++[1])) (ofDense (cs++[1]))))
+    (nonunit : normalize (EuclideanDomain.gcd (ofDense (ws++[1])) (ofDense (cs++[1]))) ≠ 1)
+    (out : List Bool) (t : ℕ)
+    (H : ChargedSegment (serialFirstBlockTick live) s
+      (.inner wire flag d w z (.run (.prior chain) ⟨bank (ws++[1]),bank (cs++[1])⟩)) out t) :
+    let W := ofDense (ws++[1])
+    let C₀ := ofDense (cs++[1])
+    let Y := normalize (EuclideanDomain.gcd W C₀)
+    let blocks := PublicSquarefreeLayerFrame.semanticBlocks (W /ₘ Y)
+    ∃ (r : PublicSquarefreeFirstQuotients.Result) (v : PublicSquarefreeLayerFrame.Result)
+      (ys zs : List (ZMod p)) (retired : List PackedCell) (e inv ev : List Bool),
+      ChargedSegment (serialFramedTick live) (.prior s) (.frame wire flag d w z (.ready v)) (out++ev)
+        (t+(E.budget+1+PublicEuclidMonic.divisorCost p (ys.length+1) e+1)+1+
+          (ownedCost p ws.length cs.length (paddedCoefficients ys).length retired.length inv.length+1+
+            PublicSquarefreeLayerFrame.budget p zs)) ∧
+      Outcome O Y W C₀ r ∧ v.keep.y=r.out.g ∧ v.keep.nextC=r.nextC ∧ v.keep.row.output=O.normalized ∧
+      v.block=⟨[],blocks.flatMap factorFrame⟩ ∧
+      (∀ tail, readFactors blocks.length (v.block.rest++tail)=some (blocks,tail)) := by
+  dsimp only
+  have noUnit : normalize (EuclideanDomain.gcd R G) ≠ 1 := same ▸ nonunit
+  obtain ⟨l,i,ys,retired,b,e,inv,ev,ht,sz,hi,hy,Y,P⟩ :=
+    PublicSquarefreeFirstQuotients.gcd_owned_metered O ws cs E auth noUnit
+  have gp := Y.trans same
+  have A : ofDense (ys++[1]) ∣ ofDense (ws++[1]) := by
+    rw [gp,normalize_dvd_iff]
+    exact EuclideanDomain.gcd_dvd_left _ _
+  have B : ofDense (ys++[1]) ∣ ofDense (cs++[1]) := by
+    rw [gp,normalize_dvd_iff]
+    exact EuclideanDomain.gcd_dvd_right _ _
+  let r₀ := owned O l i ws cs ys retired b inv
+  let k₀ := E.budget+1+PublicEuclidMonic.divisorCost p (ys.length+1) e+1
+  obtain ⟨a,ha,pa⟩ := P
+  have I : ChargedSegment (serialFirstBlockTick (C := C) live)
+      (.inner wire flag d w z (.run (.prior chain) ⟨bank (ws++[1]),bank (cs++[1])⟩))
+      (.inner wire flag d w z (.ready r₀)) ev k₀ := ⟨a,ha,by rw [on_inner,pa]⟩
+  let stop : FirstBlockState C k := .inner wire flag d w z (.ready r₀)
+  obtain ⟨b₀,hb,E₀⟩ := H.join I
+  obtain ⟨j,hj,J⟩ := PublicHigherCutoffFourth.before_switch
+    (fun s => (frameInlet s).isSome) (serialFirstBlockTick live) (serialFramedTick live)
+    FramedState.prior (ready_frame live) (fun s hs => by cases D : frameInlet s with
+      | none => simp [serialFramedTick,D]
+      | some v => simp [D] at hs) b₀ s stop (out++ev) E₀
+  have front : ChargedSegment (serialFramedTick live) (.prior s) (.prior stop) (out++ev) (t+k₀) :=
+    ⟨j,hj.trans hb,J⟩
+  have gate : ChargedSegment (serialFramedTick live) (.prior stop)
+      (.frame wire flag d w z (.prior (PublicSquarefreeFirstQuotients.start r₀))) [] 1 := by
+    refine ⟨1,by decide,?_⟩
+    simp [execute,serialFramedTick,frameInlet,stop,
+      PublicSquarefreeFirstQuotients.owned_preflight O l i ws cs ys retired b inv,r₀]
+  obtain ⟨r,T,Hr,hBlank,hMonic⟩ :=
+    PublicSquarefreeFirstQuotients.both_from_owned_bounded O l i ws cs ys hy e.reverse ht retired b inv B A
+  obtain ⟨zs,can,word,hz⟩ := Hr.z
+  have clean : PublicSquarefreeLayerFrame.Clean r := ⟨Hr.remainderBlank,
+    by rw [hBlank]; rfl,by rw [hBlank]; rfl⟩
+  have fPre := clean.preflight (by rw [word]; rfl)
+  have fMonic : (ofDense zs).Monic := hz.symm ▸ hMonic
+  have A₀ := PublicSquarefreeLayerFrame.through_quotients _ r [] _ T fPre
+  have B₀ := PublicSquarefreeLayerFrame.from_clean_return pOdd r zs clean word can fMonic
+  let v := PublicSquarefreeLayerFrame.serialized r (PublicSquarefreeDisposition.useFirst zs)
+    ((PublicSquarefreeLayerFrame.semanticBlocks (ofDense zs)).flatMap factorFrame)
+  obtain ⟨q,hq,Q⟩ := A₀.join B₀
+  have tail : ChargedSegment (serialFramedTick (C := C) live)
+      (.frame wire flag d w z (.prior (PublicSquarefreeFirstQuotients.start r₀)))
+      (.frame wire flag d w z (.ready v)) []
+      (ownedCost p ws.length cs.length (paddedCoefficients ys).length retired.length inv.length+1+
+        PublicSquarefreeLayerFrame.budget p zs) := ⟨q,hq,by rw [on_frame,Q]; rfl⟩
+  have hz' : ofDense zs = ofDense (ws++[1]) /ₘ
+      normalize (EuclideanDomain.gcd (ofDense (ws++[1])) (ofDense (cs++[1]))) := hz.trans (by rw [gp])
+  have read := PublicSquarefreeLayerFrame.read_next_layer r zs can fMonic
+  rw [gp] at Hr
+  refine ⟨r,v,ys,zs,retired,e,inv,ev,?_,Hr,rfl,rfl,Hr.parked.1,?_,?_⟩
+  · simpa only [k₀,List.append_nil] using (front.join gate).join tail
+  · dsimp [v,PublicSquarefreeLayerFrame.serialized]; rw [hz']
+  · intro l
+    have H := (read l).2
+    change readFactors (PublicSquarefreeLayerFrame.semanticBlocks (ofDense zs)).length
+      (v.block.rest++l)=some (PublicSquarefreeLayerFrame.semanticBlocks (ofDense zs),l) at H
+    rwa [hz'] at H
+
 end Higher
 
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress

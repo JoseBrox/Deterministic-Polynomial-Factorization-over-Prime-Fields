@@ -10698,3 +10698,6 @@ end
 
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSquarefreeGcd.mounted_admission_exact
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress.serial_nonunit_inner_admit
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSquarefreeFirstQuotients.gcd_owned_metered
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress.serial_nonunit_first_layer
