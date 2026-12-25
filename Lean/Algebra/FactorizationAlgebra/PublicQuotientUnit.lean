@@ -183,6 +183,44 @@ def unitInlet (O : Ports) (l : Layout) (i : Nat) (fs : List (ZMod p)) (b : WordH
   let v := unitSaved O l i fs b
   fresh (.singleton v.row v.x v.g v.b v.work)
 
+def ownedUnitCost (p records retired : ℕ) :=
+  PublicEuclidMonic.unitCost p+1+
+    (PublicSquarefreeDivision.prepCost records retired (width p+1) 0+
+      PublicEuclidRotation.shapeCost (width p)+2)
+
+/-- The literal scalar word is copied to monic c on a disjoint
+owned lane, then f is parked and the original singleton guard runs.
+The final alias switch has not yet been taken. -/
+theorem from_owned_unit_bounded (O : Ports) (l : Layout) (i : Nat) (fs : List (ZMod p))
+    (oldG : List PackedCell) (b : WordHead) (a : ZMod p)
+    (hout : O.normalized=bank (fs++[1])) :
+    ChargedSegment PublicQuotientLoop.tick
+      (fresh (.prior (PublicEuclidMonic.admit (unitStop O l i oldG b a))))
+      (unitInlet O l i fs b) []
+      (ownedUnitCost p (paddedCoefficients (fs++[1])).length oldG.length) := by
+  let r := bankRow (p := p) O l i
+  have K : r.output=⟨[],paddedCoefficients (fs++[1])⟩ := hout
+  have A := PublicEuclidMonic.unit_actual r ⟨[],oldG⟩ b a
+  obtain ⟨j,hj,J⟩ := PublicSquarefreeDivision.throughMonic _ _ _ _ A
+  have B := PublicQuotientFresh.lift_preparation J (by rfl)
+  have C := PublicSquarefreeDivision.unit_actual (p := p) r (paddedCoefficients (fs++[1])) oldG
+    (paddedCoefficients [a]) b [] K
+  obtain ⟨k,hk,E⟩ := C
+  obtain ⟨t,ht,F⟩ := approach_singleton E
+  let owned : PublicEuclidMonic.Returned := ⟨r,⟨[],oldG⟩,bank [a],b,⟨bank [(1 : ZMod p)],⟨[],[]⟩,⟨[],[]⟩⟩⟩
+  have B' : execute PublicQuotientLoop.tick j
+      (fresh (.prior (PublicEuclidMonic.admit (unitStop O l i oldG b a)))) =
+      (fresh (PublicSquarefreeDivision.admit owned),[]) := B
+  have F' : execute PublicQuotientLoop.tick t (fresh (PublicSquarefreeDivision.admit owned)) =
+      (unitInlet O l i fs b,[]) := F
+  have L := PublicRemainderFinite.paddedSpan ([a] : List (ZMod p))
+  simp only [List.length_cons,List.length_nil,Nat.zero_add,one_mul] at L
+  change (paddedCoefficients [a]).length = width p+1 at L
+  refine ⟨j+t,?_,?_⟩
+  · rw [ownedUnitCost,← L]
+    exact Nat.add_le_add hj (ht.trans hk)
+  · simp only [execute_add,B',F',List.nil_append]
+
 /-- The literal scalar word is copied to monic c on a disjoint
 owned lane, then f is parked and the original singleton guard runs.
 The final alias switch has not yet been taken. -/
@@ -191,23 +229,8 @@ theorem from_owned_unit (O : Ports) (l : Layout) (i : Nat) (fs : List (ZMod p))
     (hout : O.normalized=bank (fs++[1])) :
     ∃ t, execute PublicQuotientLoop.tick t (fresh (.prior (PublicEuclidMonic.admit (unitStop O l i oldG b a))))=
       (unitInlet O l i fs b,[]) := by
-  let r := bankRow (p := p) O l i
-  have K : r.output=⟨[],paddedCoefficients (fs++[1])⟩ := hout
-  have A := PublicEuclidMonic.unit_actual r ⟨[],oldG⟩ b a
-  obtain ⟨j,_,J⟩ := PublicSquarefreeDivision.throughMonic _ _ _ _ A
-  have B := PublicQuotientFresh.lift_preparation J (by rfl)
-  have C := PublicSquarefreeDivision.unit_actual (p := p) r (paddedCoefficients (fs++[1])) oldG
-    (paddedCoefficients [a]) b [] K
-  obtain ⟨k,_,E⟩ := C
-  obtain ⟨t,_,F⟩ := approach_singleton E
-  let owned : PublicEuclidMonic.Returned := ⟨r,⟨[],oldG⟩,bank [a],b,⟨bank [(1 : ZMod p)],⟨[],[]⟩,⟨[],[]⟩⟩⟩
-  have B' : execute PublicQuotientLoop.tick j
-      (fresh (.prior (PublicEuclidMonic.admit (unitStop O l i oldG b a)))) =
-      (fresh (PublicSquarefreeDivision.admit owned),[]) := B
-  have F' : execute PublicQuotientLoop.tick t (fresh (PublicSquarefreeDivision.admit owned)) =
-      (unitInlet O l i fs b,[]) := F
-  refine ⟨j+t,?_⟩
-  simp only [execute_add,B',F',List.nil_append]
+  obtain ⟨t,_,H⟩ := from_owned_unit_bounded O l i fs oldG b a hout
+  exact ⟨t,H⟩
 
 /-- A positive-degree derivative and unit normalized gcd produce
 the genuine unit alias on the old normalized f lane. Every preceding

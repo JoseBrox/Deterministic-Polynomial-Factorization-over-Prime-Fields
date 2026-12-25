@@ -2,6 +2,7 @@ import FactorizationAlgebra.PublicFirstBranchTape
 import FactorizationAlgebra.PublicNonmonicLinearOutput
 import FactorizationAlgebra.PublicHigherDerivativeShapeJoin
 import FactorizationAlgebra.PublicQuotientRaw
+import FactorizationAlgebra.PublicQuotientUnit
 import PrimeFieldFactorization.ThreeRowTapeLedger
 
 namespace PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress
@@ -747,6 +748,144 @@ theorem serial_positive_gcd {p : ℕ} [Fact p.Prime] (live : Lanes)
     have K := PublicQuotientRaw.continue_classified_bounded O l i gs pre b c hg hb hc
       S hist spent T Z N gSpan size
     exact K.weaken (Nat.add_le_add_right (Nat.add_le_add_right cost 2) _)
+
+/-- The extra packed head is reserved from the original serial inlet.
+It is passed to the quotient controller once, never manufactured by
+copying or discarding a head at the Euclidean stop. -/
+inductive SquarefreeState (C k : ℕ) where
+  | prior (s : GcdState C k) (q : PackedHead)
+  | quotient (wire : WordHead) (flag : Bool) (d w : UnaryIndexTape.State)
+      (z : WiredSchoolbookState k (Fin 6)) (s : PublicQuotientLoop.State)
+
+private def quotientInlet (q : PackedHead) : GcdState C k → Option (SquarefreeState C k)
+  | .chain wire flag d w z (.done stop) => some (.quotient wire flag d w z
+      (.run (.first (.prior (.prior (PublicEuclidMonic.admit stop)) q))))
+  | _ => none
+
+def serialSquarefreeTick (live : Lanes) : SquarefreeState C k → SquarefreeState C k × List Bool
+  | .prior s q =>
+    match quotientInlet q s with
+    | some v => (v,[])
+    | none => let v := serialGcdTick live s; (.prior v.1 q,v.2)
+  | .quotient wire flag d w z s =>
+    let v := PublicQuotientLoop.tick s
+    (.quotient wire flag d w z v.1,v.2)
+
+private theorem ready_quotient (live : Lanes) (q : PackedHead) (s : GcdState C k)
+    (H : (quotientInlet q s).isSome = true) : serialGcdTick live s = (s,[]) := by
+  cases s with
+  | prior _ => simp [quotientInlet] at H
+  | chain wire flag d w z state => cases state <;> first | rfl | simp [quotientInlet] at H
+
+private theorem from_gcd_stop (live : Lanes) {s : GcdState C k}
+    (wire : WordHead) (flag : Bool) (d w : UnaryIndexTape.State)
+    (z : WiredSchoolbookState k (Fin 6)) (stop : PublicEuclidChain.Stop)
+    (out : List Bool) (t : ℕ)
+    (H : ChargedSegment (serialGcdTick live) s (.chain wire flag d w z (.done stop)) out t) :
+    ChargedSegment (serialSquarefreeTick live) (.prior s ⟨[],[]⟩)
+      (.quotient wire flag d w z (PublicQuotientFresh.fresh (.prior (PublicEuclidMonic.admit stop))))
+      out (t+1) := by
+  let q : PackedHead := ⟨[],[]⟩
+  let v : GcdState C k := .chain wire flag d w z (.done stop)
+  obtain ⟨i,hi,E⟩ := H
+  obtain ⟨j,hj,J⟩ := PublicHigherCutoffFourth.before_switch
+    (fun s => (quotientInlet q s).isSome) (serialGcdTick live) (serialSquarefreeTick live)
+    (fun s => SquarefreeState.prior s q) (ready_quotient live q) (fun s hs => by
+      cases D : quotientInlet q s with
+      | none => simp [serialSquarefreeTick,D]
+      | some z => simp [D] at hs) i s v out E
+  have P : ChargedSegment (serialSquarefreeTick live) (.prior s q) (.prior v q) out t :=
+    ⟨j,hj.trans hi,J⟩
+  have A : ChargedSegment (serialSquarefreeTick live) (.prior v q)
+      (.quotient wire flag d w z (PublicQuotientFresh.fresh (.prior (PublicEuclidMonic.admit stop))))
+      [] 1 := ⟨1,by decide,rfl⟩
+  simpa only [List.append_nil] using P.join A
+
+private theorem on_quotient (live : Lanes) (wire : WordHead) (flag : Bool)
+    (d w : UnaryIndexTape.State) (z : WiredSchoolbookState k (Fin 6))
+    (s : PublicQuotientLoop.State) (t : ℕ) :
+    execute (serialSquarefreeTick (C := C) live) t (.quotient wire flag d w z s) =
+      let q := execute PublicQuotientLoop.tick t s
+      (.quotient wire flag d w z q.1,q.2) := by
+  induction t generalizing s with
+  | zero => rfl
+  | succ t ih => simp only [execute.eq_2,serialSquarefreeTick,ih]
+
+open PublicQuotientComplete (Terminal saved)
+
+private theorem splice_quotient (live : Lanes) {s : GcdState C k}
+    (wire : WordHead) (flag : Bool) (d w : UnaryIndexTape.State)
+    (z : WiredSchoolbookState k (Fin 6)) (stop : PublicEuclidChain.Stop)
+    (out ev : List Bool) (t cap : ℕ) (u : PublicQuotientLoop.State)
+    (H : ChargedSegment (serialGcdTick live) s (.chain wire flag d w z (.done stop)) out t)
+    (J : ChargedSegment PublicQuotientLoop.tick
+      (PublicQuotientFresh.fresh (.prior (PublicEuclidMonic.admit stop))) u ev cap) :
+    ChargedSegment (serialSquarefreeTick live) (.prior s ⟨[],[]⟩)
+      (.quotient wire flag d w z u) (out++ev) (t+1+cap) := by
+  obtain ⟨j,hj,E⟩ := J
+  exact (from_gcd_stop live wire flag d w z stop out t H).join
+    ⟨j,hj,by rw [on_quotient,E]⟩
+
+/-- Consume the literal bounded Euclidean stop without replaying it.
+The two output tags are physically distinct: recorded quotient for
+a nonunit gcd, or an alias of the original normalized input for a
+unit gcd. Both preserve the original wire and measured branch. -/
+theorem serial_squarefree_initializer {p : ℕ} [Fact p.Prime] (live : Lanes)
+    (s : GcdState C k) (wire : WordHead) (flag : Bool) (d w : UnaryIndexTape.State)
+    (z : WiredSchoolbookState k (Fin 6)) (stop : PublicEuclidChain.Stop)
+    (O : Ports) (fs : List (ZMod p)) (P : (ZMod p)[X]) (e : List Bool)
+    (hout : O.normalized = bank (fs++[1]))
+    (auth : O.fixed.spentExponent = ⟨e.reverse,[]⟩)
+    (power : ResultReissue.exponentFold e 0 = p-2)
+    (phys : PublicEuclidChain.Physical O.word O.fixed O.original O.normalized stop P)
+    (gcd : normalize P = normalize (EuclideanDomain.gcd (ofDense (fs++[1]))
+      (ofDense (fs++[1])).derivative))
+    (out : List Bool) (t : ℕ)
+    (H : ChargedSegment (serialGcdTick live) s (.chain wire flag d w z (.done stop)) out t) :
+    let F := ofDense (fs++[1])
+    let init := squarefreeInitialize p F (PublicSquarefreeDivision.monic_dense fs)
+    (∃ (gs cs : List (ZMod p)) (q : Terminal p) (ev : List Bool),
+      ChargedSegment (serialSquarefreeTick live) (.prior s ⟨[],[]⟩)
+        (.quotient wire flag d w z (.emit (.ready (saved O gs q) (bank cs)))) (out++ev)
+        (t+1+PublicQuotientFresh.divisorToEmitBudget p (fs.length+1) (gs.length+1) e) ∧
+      (saved O gs q).row.output = bank (fs++[1]) ∧ CanonicalDense cs ∧
+      ofDense (gs++[1]) = init.c ∧ ofDense cs = init.w) ∨
+    (∃ (l : Layout) (i : ℕ) (b : WordHead),
+      let retired := match stop with | .unit _ g _ _ _ => g.rest.length | _ => 0
+      ChargedSegment (serialSquarefreeTick live) (.prior s ⟨[],[]⟩)
+        (.quotient wire flag d w z (.emit (.unit (PublicQuotientUnit.unitSaved O l i fs b) ⟨[],[]⟩)))
+        out (t+1+PublicQuotientUnit.ownedUnitCost p (paddedCoefficients (fs++[1])).length retired+1) ∧
+      init.c = 1 ∧ init.w = F) := by
+  dsimp only
+  cases phys with
+  | divisor l i oldGs b hgs hb =>
+    let G := ofDense ((oldGs.map (· * b⁻¹))++[1])
+    have A : G = normalize (ofDense (oldGs++[b])) := by
+      simpa only [G,List.map_append,List.map_cons,List.map_nil,mul_inv_cancel₀ hb] using
+        PublicEuclidMonic.normalized_dense oldGs b hb
+    have B := PublicSquarefreeDivision.initializer_inputs (ofDense (fs++[1])) G
+      (PublicSquarefreeDivision.monic_dense fs) (A.trans gcd)
+    have dvd : G ∣ ofDense (fs++[1]) :=
+      (modByMonic_eq_zero_iff_dvd (PublicSquarefreeDivision.monic_dense _)).mp B.2.2.1
+    obtain ⟨ev,q,cs,j,hj,J,K,_,value,_,_⟩ :=
+      PublicQuotientFresh.from_euclid_divisor_bounded O l i fs oldGs b hgs hb e auth power hout dvd
+    have S := splice_quotient live wire flag d w z _ out ev t
+      (PublicQuotientFresh.divisorToEmitBudget p (fs.length+1) (oldGs.length+1) e) _ H ⟨j,hj,J⟩
+    refine Or.inl ⟨_,cs,q,ev,?_,hout,K,B.1.symm,value.trans B.2.1.symm⟩
+    simpa only [List.length_map] using S
+  | unit l i oldG b a ha =>
+    have A : (1 : (ZMod p)[X]) = normalize (EuclideanDomain.gcd
+        (ofDense (fs++[1])) (ofDense (fs++[1])).derivative) :=
+      (normalize_eq_one.mpr ((isUnit_iff_ne_zero.mpr ha).map Polynomial.C)).symm.trans gcd
+    have B := PublicSquarefreeDivision.initializer_inputs (ofDense (fs++[1])) 1
+      (PublicSquarefreeDivision.monic_dense fs) A
+    have E := PublicQuotientUnit.from_owned_unit_bounded O l i fs oldG b a hout
+    have Q : ChargedSegment PublicQuotientLoop.tick (PublicQuotientUnit.unitInlet O l i fs b)
+        (.emit (.unit (PublicQuotientUnit.unitSaved O l i fs b) ⟨[],[]⟩)) [] 1 :=
+      ⟨1,by decide,rfl⟩
+    have S := splice_quotient live wire flag d w z _ out [] t _ _ H (E.join Q)
+    refine Or.inr ⟨l,i,b,?_,B.1,B.2.1.trans (divByMonic_one _)⟩
+    simpa only [List.append_nil,Nat.add_assoc] using S
 
 end Higher
 
