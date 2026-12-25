@@ -815,34 +815,35 @@ private theorem mountedPackets (xs : List (ZMod p)) :
       packet (rawWord c++[false])++paddedCoefficients xs
     rw [← PublicNonmonicPowerIngress.padded_word c,ih]
 
+theorem products_coefficients_packet (xs : List (ZMod p)) :
+    packets (PublicNonmonicPowerIngress.mountedWidth p) (products p 1 (xs.map ZMod.val)) =
+      paddedCoefficients (coefficients 1 xs) := by
+  rw [valProducts,mountedPackets]
+
 end Algebra
 
-def stageBudget (w inputLength n outputLength : Nat) :=
-  1+(2*w+3)+skipCost w+n*rowCost w+finishCost w inputLength outputLength
+def scanBudget (w inputLength n outputLength : Nat) :=
+  (2*w+3)+skipCost w+n*rowCost w+finishCost w inputLength outputLength
 
-/-- A complete derivative pass on the actual regular route, with the
-original raw polynomial/normalization heads and retired exponent history
-returned intact. The proof-only numerals specify contents, not runtime
-construction. -/
-theorem mounted_regular (s : PublicHigherStride.State) (l : Layout) (w p old a : Nat)
+def stageBudget (w inputLength n outputLength : Nat) :=
+  1+scanBudget w inputLength n outputLength
+
+/-- Run the real derivative-row producer from its already mounted inlet.
+This is the same pass used after the raw guard; only the inlet differs. -/
+theorem mounted_from_enterScan (l : Layout) (w p old a : Nat)
     (master : WordHead) (f : Fixed) (orig : PackedHead) (hist : List Bool) (xs : List Nat)
-    (events : List Bool) (time : Nat) (hp : 1<p) (fit : p<2^w) (hx : ∀ c ∈ xs, c<p)
-    (hf : f.spentExponent=⟨hist,[]⟩)
-    (prev : ChargedSegment PublicHigherStride.tick s
-      (.regular ⟨l.frame w p old [],master,orig,⟨[],packets w (a::xs)⟩,f⟩ ⟨[],[]⟩) events time) :
+    (hp : 1<p) (fit : p<2^w) (hx : ∀ c ∈ xs, c<p) (hf : f.spentExponent=⟨hist,[]⟩) :
     let op := packets w (products p 1 xs)
     ∃ t : Layout, ∃ d : Nat,
-      ChargedSegment tick (.prior s)
+      ChargedSegment tick (enterScan ⟨l.frame w p old [],master,orig,⟨[],packets w (a::xs)⟩,f⟩ ⟨[],[]⟩)
         (.regular ⟨t.frame w p d [],master,orig,⟨[],packets w (a::xs)⟩,f⟩ ⟨[],op⟩)
-        events (time+stageBudget w (packets w (a::xs)).length xs.length op.length) := by
+        [] (scanBudget w (packets w (a::xs)).length xs.length op.length) := by
   let src : PackedHead := ⟨[],packets w (a::xs)⟩
   let op := packets w (products p 1 xs)
   let r : Row := ⟨l.frame w p old [],master,orig,src,f⟩
   let boot : Row := ⟨l.frame w p old [],master,src,⟨[],[]⟩,f⟩
-  have H := throughPrior s (.regular r ⟨[],[]⟩) (false,r,⟨[],[]⟩) events time prev rfl
-  have H' : handoff (false,r,⟨[],[]⟩) = .booting orig (scanFrom .boot boot) (park boot) := by
-    simp [handoff,enterScan,r,boot,hf]
-  rw [H'] at H
+  have H' : enterScan r ⟨[],[]⟩ = .booting orig (scanFrom .boot boot) (park boot) := by
+    simp [enterScan,r,boot,hf]
   have B := bootExact orig boot (canonicalBits w p) hist
     (PublicNonmonicNormalizedLower.liveModulus l w p old []) hf
   rw [canonical_len] at B
@@ -870,8 +871,31 @@ theorem mounted_regular (s : PublicHigherStride.State) (l : Layout) (w p old a :
       (xs.length*rowCost w) := K
   simp only [List.append_nil] at Skip
   rw [A] at K'
-  have M := ((((H.join B').join Skip).join K').join End)
-  simpa only [r,src,op,stageBudget,List.append_nil,Nat.add_assoc] using M
+  have M := ((B'.join Skip).join K').join End
+  simpa only [← H',r,src,op,scanBudget,List.nil_append,Nat.add_assoc] using M
+
+/-- A complete derivative pass on the actual regular route, with the
+original raw polynomial/normalization heads and retired exponent history
+returned intact. The proof-only numerals specify contents, not runtime
+construction. -/
+theorem mounted_regular (s : PublicHigherStride.State) (l : Layout) (w p old a : Nat)
+    (master : WordHead) (f : Fixed) (orig : PackedHead) (hist : List Bool) (xs : List Nat)
+    (events : List Bool) (time : Nat) (hp : 1<p) (fit : p<2^w) (hx : ∀ c ∈ xs, c<p)
+    (hf : f.spentExponent=⟨hist,[]⟩)
+    (prev : ChargedSegment PublicHigherStride.tick s
+      (.regular ⟨l.frame w p old [],master,orig,⟨[],packets w (a::xs)⟩,f⟩ ⟨[],[]⟩) events time) :
+    let op := packets w (products p 1 xs)
+    ∃ t : Layout, ∃ d : Nat,
+      ChargedSegment tick (.prior s)
+        (.regular ⟨t.frame w p d [],master,orig,⟨[],packets w (a::xs)⟩,f⟩ ⟨[],op⟩)
+        events (time+stageBudget w (packets w (a::xs)).length xs.length op.length) := by
+  let src : PackedHead := ⟨[],packets w (a::xs)⟩
+  let op := packets w (products p 1 xs)
+  let r : Row := ⟨l.frame w p old [],master,orig,src,f⟩
+  have H := throughPrior s (.regular r ⟨[],[]⟩) (false,r,⟨[],[]⟩) events time prev rfl
+  obtain ⟨t,d,A⟩ := mounted_from_enterScan l w p old a master f orig hist xs hp fit hx hf
+  exact ⟨t,d,by simpa only [handoff,Bool.false_eq_true,ite_false,r,src,stageBudget,
+    List.append_nil,Nat.add_assoc] using H.join A⟩
 
 /-- A genuine pth-power stride result forwards the actual existing
 physical output without opening the retired exponent scratch. -/
@@ -899,7 +923,7 @@ the named derivative packet, including its high zero records. -/
 theorem products_packet (pre : List (ZMod p)) (b : ZMod p) :
     packets (PublicNonmonicPowerIngress.mountedWidth p)
       (products p 1 ((normalizedCoeffs pre b).map ZMod.val).tail) = derivativePacket pre b := by
-  rw [← List.map_tail,valProducts,mountedPackets]
+  rw [← List.map_tail,products_coefficients_packet]
   rfl
 
 def rawBudget (pre : List (ZMod p)) (b : ZMod p) (e : List Bool) :=

@@ -228,9 +228,11 @@ theorem serial_unit_first_and_residual {p : ℕ} [Fact p.Prime] (live : Lanes)
       readPadded pkt = some (ys.length-1,ofDense ys) ∧
       (ofDense (cs++[1])=ofDense ys^p ∧ (ofDense ys).natDegree<(ofDense (cs++[1])).natDegree) ∧
       (residualSource v).frame.modulus=⟨[],canonicalBits n p⟩ ∧
-      (selectRoles (residualSource v).frame.roles (residualSource v).frame.tapes).t2.rest=[] := by
+      (selectRoles (residualSource v).frame.roles (residualSource v).frame.tapes).t2.rest=[] ∧
+      ∃ (l : ConductorLiveAccumulation.Layout) (i : ℕ),
+        v.keep.row=PublicQuotientComplete.bankRow (p := p) O l i := by
   dsimp only
-  obtain ⟨v,T,deg,_,Y,Cs,F₀,_,M,B,parse⟩ :=
+  obtain ⟨v,T,deg,_,Y,Cs,F₀,_,M,B,parse,layout⟩ :=
     PublicSerialIngress.serial_unit_inner_layer live s wire flag d w z O ws cs wpos E same unit out t H
   have pos : init.w ≠ 1 := by
     intro W
@@ -241,7 +243,7 @@ theorem serial_unit_first_and_residual {p : ℕ} [Fact p.Prime] (live : Lanes)
   rw [ic] at hz
   obtain ⟨U,read,D⟩ := serial_unit_residual live (.prior s) wire flag d w z v cs cpos hz Y Cs M B out _ T
   rw [Cs] at U
-  exact ⟨v,U,parse,F₀,Cs,read,D,M,B⟩
+  exact ⟨v,U,parse,F₀,Cs,read,D,M,B,layout⟩
 
 def restartRow (r : Row) (next : PackedHead) : Row := {r with output := next}
 
