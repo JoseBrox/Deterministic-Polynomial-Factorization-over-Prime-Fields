@@ -856,11 +856,9 @@ private theorem ready_quotient (live : Lanes) (q : PackedHead) (s : GcdState C k
         case unit m => cases m <;> first | rfl | simp at H
   | chain wire flag d w z state => cases state <;> first | rfl | simp [quotientInlet] at H
 
-private theorem from_gcd_inlet (live : Lanes) {s v : GcdState C k} {u : SquarefreeState C k}
-    (out : List Bool) (t : ℕ)
-    (H : ChargedSegment (serialGcdTick live) s v out t)
-    (Q : quotientInlet ⟨[],[]⟩ v = some u) :
-    ChargedSegment (serialSquarefreeTick live) (.prior s ⟨[],[]⟩) u out (t+1) := by
+private theorem squarefree_prefix (live : Lanes) {s v : GcdState C k} {out : List Bool} {t : ℕ}
+    (H : ChargedSegment (serialGcdTick live) s v out t) :
+    ChargedSegment (serialSquarefreeTick live) (.prior s ⟨[],[]⟩) (.prior v ⟨[],[]⟩) out t := by
   let q : PackedHead := ⟨[],[]⟩
   obtain ⟨i,hi,E⟩ := H
   obtain ⟨j,hj,J⟩ := PublicHigherCutoffFourth.before_switch
@@ -869,8 +867,15 @@ private theorem from_gcd_inlet (live : Lanes) {s v : GcdState C k} {u : Squarefr
       cases D : quotientInlet q s with
       | none => simp [serialSquarefreeTick,D]
       | some z => simp [D] at hs) i s v out E
-  have P : ChargedSegment (serialSquarefreeTick live) (.prior s q) (.prior v q) out t :=
-    ⟨j,hj.trans hi,J⟩
+  exact ⟨j,hj.trans hi,J⟩
+
+private theorem from_gcd_inlet (live : Lanes) {s v : GcdState C k} {u : SquarefreeState C k}
+    (out : List Bool) (t : ℕ)
+    (H : ChargedSegment (serialGcdTick live) s v out t)
+    (Q : quotientInlet ⟨[],[]⟩ v = some u) :
+    ChargedSegment (serialSquarefreeTick live) (.prior s ⟨[],[]⟩) u out (t+1) := by
+  let q : PackedHead := ⟨[],[]⟩
+  have P := squarefree_prefix live H
   have A : ChargedSegment (serialSquarefreeTick live) (.prior v q) u [] 1 :=
     ⟨1,by decide,by simp [execute,serialSquarefreeTick,q,Q]⟩
   simpa only [List.append_nil] using P.join A
@@ -1086,6 +1091,18 @@ private theorem ready_first_block (live : Lanes) (added : PackedHead) (s : Squar
     | run _ => simp [firstBlockInlet] at H
     | emit q => cases q <;> first | rfl | simp [firstBlockInlet] at H
 
+private theorem first_block_prefix (live : Lanes) (added : PackedHead) {s v : SquarefreeState C k}
+    {out : List Bool} {t : ℕ} (H : ChargedSegment (serialSquarefreeTick live) s v out t) :
+    ChargedSegment (serialFirstBlockTick live) (.prior s added) (.prior v added) out t := by
+  obtain ⟨i₀,hi,E⟩ := H
+  obtain ⟨j,hj,J⟩ := PublicHigherCutoffFourth.before_switch
+    (fun s => (firstBlockInlet added s).isSome) (serialSquarefreeTick live) (serialFirstBlockTick live)
+    (fun s => FirstBlockState.prior s added) (ready_first_block live added)
+    (fun s hs => by cases D : firstBlockInlet added s with
+      | none => simp [serialFirstBlockTick,D]
+      | some v => simp [D] at hs) i₀ s v out E
+  exact ⟨j,hj.trans hi,J⟩
+
 private theorem on_unit_block (live : Lanes) (wire : WordHead) (flag : Bool)
     (d w : UnaryIndexTape.State) (z : WiredSchoolbookState k (Fin 6))
     (keepPad : Bool) (s : PublicSquarefreeLayerFrame.State) (t : ℕ) :
@@ -1120,15 +1137,7 @@ theorem serial_unit_first_block_exact {p : ℕ} [Fact p.Prime] (live : Lanes)
   let v : SquarefreeState C k := .quotient wire flag d w z
     (.emit (.unit (PublicQuotientUnit.unitSaved O l i fs b) ⟨[],[]⟩))
   let h := unitKeep (PublicQuotientUnit.unitSaved O l i fs b) added
-  obtain ⟨i₀,hi,E⟩ := H
-  obtain ⟨j,hj,J⟩ := PublicHigherCutoffFourth.before_switch
-    (fun s => (firstBlockInlet added s).isSome) (serialSquarefreeTick live) (serialFirstBlockTick live)
-    (fun s => FirstBlockState.prior s added) (ready_first_block live added)
-    (fun s hs => by cases D : firstBlockInlet added s with
-      | none => simp [serialFirstBlockTick,D]
-      | some v => simp [D] at hs) i₀ s v out E
-  have P : ChargedSegment (serialFirstBlockTick live) (.prior s added) (.prior v added) out t :=
-    ⟨j,hj.trans hi,J⟩
+  have P := first_block_prefix live added H
   have A : ChargedSegment (serialFirstBlockTick live) (.prior v added)
       (.unitBlock wire flag d w z (decide (p=2)) (tagLaunch true h (bank (fs++[1])) ⟨[],[]⟩ ⟨[],[]⟩ ⟨[],[]⟩))
       [] 1 := by
@@ -2153,6 +2162,107 @@ theorem serial_raw_singleton_initializer {p : ℕ} [Fact p.Prime] (live : Lanes)
   have S := PublicSquarefreeDivision.initializer_inputs F 1 (PublicSquarefreeDivision.monic_dense fs) gcd.symm
   have J := serial_singleton_from_shape live source whead flag d w z O l i fs live.work.rest c hout events shapeT H
   exact ⟨e,r,events,xs,ys,z,l,i,trailing,origin,tag,S.1,S.2.1.trans (divByMonic_one F),J⟩
+
+/-- The three initial observable boundaries on the existing first-block
+controller. This is proof data, not a new selector or machine state. -/
+inductive RawFirstBoundary {p : ℕ} [Fact p.Prime] (live : Lanes)
+    (pre : List (ZMod p)) (lead : ZMod p) (r : Row) (O : Ports)
+    (fs : List (ZMod p)) (init : SquarefreeInitialization p (ofDense (fs++[1])))
+    (wire : WordHead) (flag : Bool) (d w : UnaryIndexTape.State)
+    (z : WiredSchoolbookState k (Fin 6)) : FirstBlockState C k → Prop where
+  | pure
+      (zero : (ofDense (normalizedCoeffs pre lead)).derivative=0)
+      (small : flag=true)
+      (parsed : let root := PrimeFieldFactorization.denseCoefficientStride p (normalizedCoeffs pre lead)
+        readPadded (PublicHigherStride.stridePacket pre lead) = some (root.length-1,ofDense root))
+      (power : let root := PrimeFieldFactorization.denseCoefficientStride p (normalizedCoeffs pre lead)
+        ofDense (normalizedCoeffs pre lead)=ofDense root^p)
+      (drop : let root := PrimeFieldFactorization.denseCoefficientStride p (normalizedCoeffs pre lead)
+        (ofDense root).natDegree<(ofDense (normalizedCoeffs pre lead)).natDegree) :
+      RawFirstBoundary live pre lead r O fs init wire flag d w z
+        (.prior (.prior (.prior (.running wire
+          (.pure true r ⟨[],PublicHigherStride.stridePacket pre lead⟩ live d w z))) ⟨[],[]⟩) ⟨[],[]⟩)
+  | unit (v : PublicSquarefreeLayerFrame.Result) (l : Layout) (i : ℕ)
+      (nonzero : (ofDense (normalizedCoeffs pre lead)).derivative≠0)
+      (ic : init.c=1) (iw : init.w=ofDense (fs++[1]))
+      (row : v.keep.row=bankRow (p := p) O l i) (next : v.keep.nextC=⟨[],[]⟩)
+      (block : v.block=⟨[],factorFrame (ofDense (fs++[1]),1)⟩)
+      (parsed : readFactors 1 v.block.rest=some ([(ofDense (fs++[1]),1)],[])) :
+      RawFirstBoundary live pre lead r O fs init wire flag d w z
+        (.unitBlock wire flag d w z (decide (p=2)) (.ready v))
+  | inner {ws gs : List (ZMod p)} (q : Terminal p)
+      (j : PublicSquarefreeGcd.InnerAdmission p
+        (PublicSquarefreeGcd.start (saved O gs q) (bank (ws++[1])) ⟨[],[]⟩)
+        (ofDense (ws++[1])) (ofDense (gs++[1])))
+      (positive : 0<(ofDense (normalizedCoeffs pre lead)).derivative.natDegree)
+      (ports : j.ports=O) (hw : j.ws=ws) (hc : j.cs=gs)
+      (wp : j.ws≠[]) (cp : j.cs≠[])
+      (iw : ofDense (ws++[1])=init.w) (ic : ofDense (gs++[1])=init.c)
+      (span : j.receipt.budget ≤ PublicEuclidChain.spanBudget p (max (ws.length+1) (gs.length+1))) :
+      RawFirstBoundary live pre lead r O fs init wire flag d w z
+        (.inner wire flag d w z (.run (.prior j.chain) ⟨bank (j.ws++[1]),bank (j.cs++[1])⟩))
+
+/-- Select only in the proof. The actual charged segment in each arm starts
+at the same existing serial first-block startup with its parked lanes. A
+pure-power arm stops at the actual parked stride packet, not a restart. -/
+theorem serial_raw_first_boundary {p : ℕ} [Fact p.Prime] (live : Lanes)
+    (hC : 1 ≤ C) (pre : List (ZMod p)) (lead : ZMod p)
+    (h : 2 ≤ pre.length) (hl : lead ≠ 0)
+    (a b : BaseBitPair) (work : Work k)
+    (X : WordBitView a ⟨[],[]⟩) (Y : WordBitView b ⟨[],[]⟩)
+    (B : ∀ j, WordBitView (work.pair j) ⟨[],[]⟩)
+    (hWork : live.work=⟨[],[]⟩) (hCap : live.cap=⟨[],[]⟩)
+    (hBank : live.bank=PublicRemainderSecond.blank) :
+    let raw := PublicQuotientRaw.raw pre lead
+    let ps := canonicalBits (rawWidth p+1) p
+    let fs := PublicQuotientRaw.normPrefix pre lead
+    let init := squarefreeInitialize p (ofDense (fs++[1])) (PublicSquarefreeDivision.monic_dense fs)
+    let whead : WordHead := ⟨[],wire ps raw⟩
+    let flag := small C p pre.length
+    let source := serialShapeStart (C := C) (wire ps raw) a b work
+    let start : FirstBlockState C k := .prior (.prior (.prior source) ⟨[],[]⟩) ⟨[],[]⟩
+    ∃ (e : List Bool) (r : Row) (events xs ys : List Bool)
+      (z : WiredSchoolbookState k (Fin 6)) (stop : FirstBlockState C k) (t : ℕ),
+      let O := PublicQuotientRaw.rawPorts pre lead e r.master
+      let d := UnaryIndexTape.ready [] xs
+      let w := UnaryIndexTape.ready [] ys
+      Origin pre lead e r ∧ PublicHigherCutoffScale.TagPairBlank z ∧
+      ChargedSegment (serialFirstBlockTick live) start stop events t ∧
+      RawFirstBoundary live pre lead r O fs init whead flag d w z stop := by
+  intro raw ps fs init whead flag source start
+  let D := (ofDense (normalizedCoeffs pre lead)).derivative
+  by_cases zero : D=0
+  · obtain ⟨e,r,events,xs,ys,z,origin,tag,smallFlag,parsed,power,drop,H⟩ :=
+      serial_raw_pure_stride (C := C) live hC pre lead h hl zero a b work X Y B
+    have H' := first_block_prefix live ⟨[],[]⟩ (squarefree_prefix live (gcd_prefix live H))
+    exact ⟨e,r,events,xs,ys,z,_,_,origin,tag,H',.pure zero smallFlag parsed power drop⟩
+  · by_cases d0 : D.natDegree=0
+    · obtain ⟨e,r,events,xs,ys,z,l,i,trailing,origin,tag,ic,iw,H⟩ :=
+        serial_raw_singleton_initializer (C := C) live hC pre lead h hl zero d0
+          a b work X Y B hBank (by rw [hWork])
+      let O := PublicQuotientRaw.rawPorts pre lead e r.master
+      let d := UnaryIndexTape.ready [] xs
+      let w := UnaryIndexTape.ready [] ys
+      let s : SquarefreeState C k := .prior (.prior source) ⟨[],[]⟩
+      let shapeT := rawSingletonShapeCost C pre lead e r xs ys trailing
+      let t := shapeT+1+PublicQuotientUnit.normalizedUnitCost p
+        (paddedCoefficients (fs++[1])).length live.work.rest.length+1
+      have fspos : fs≠[] := by
+        intro E
+        have L : fs.length=pre.length := by simp [fs,PublicQuotientRaw.normPrefix]
+        rw [E,List.length_nil] at L
+        omega
+      obtain ⟨J,_,parsed⟩ := serial_unit_first_block_exact live s whead flag d w z O l i
+        fs fspos live.cap ⟨[],[]⟩ events t H
+      exact ⟨e,r,events,xs,ys,z,_,_,origin,tag,J,.unit _ l i zero ic iw rfl rfl rfl parsed⟩
+    · have positive : 0<D.natDegree := Nat.pos_of_ne_zero d0
+      obtain ⟨e,r,events,xs,ys,z,_,_,_,_,origin,tag,res⟩ :=
+        serial_raw_positive_first_admission (C := C) live hC pre lead h hl positive
+          a b work X Y B hWork hCap hBank
+      rcases res with ⟨ws,gs,q,ev,j,ports,hw,hc,wp,cp,iw,ic,span,_,H⟩ |
+        ⟨v,l,i,ic,iw,H,row,next,block,parsed⟩
+      · exact ⟨e,r,_,xs,ys,z,_,_,origin,tag,H,.inner q j positive ports hw hc wp cp iw ic span⟩
+      · exact ⟨e,r,events,xs,ys,z,_,_,origin,tag,H,.unit v l i zero ic iw row next block parsed⟩
 
 end Higher
 
