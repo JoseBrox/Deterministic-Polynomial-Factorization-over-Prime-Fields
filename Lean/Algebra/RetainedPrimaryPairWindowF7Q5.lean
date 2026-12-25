@@ -1,4 +1,5 @@
 import FactorizationAlgebra.RetainedPrimaryPairWindow
+import FactorizationAlgebra.RetainedFirstCertifiedReceive
 import RetainedPrimaryPacketF7Q5
 
 open scoped Polynomial BigOperators
@@ -88,6 +89,28 @@ theorem actual_optimized_route :
   change FirstPairReceive.run actualChart 7 (PrimaryPairWindow.cardWord 7 4) =
     MountedOwnerLoop.first actualChart at hNew
   exact ⟨r,hNew.trans hOld,hExact⟩
+
+
+/-- Use the cover and field already present on the real first chart. -/
+theorem gradeZeroIngress : FirstPairReceive.GradeZeroIngress actualChart
+    (PrimaryPairWindow.cardWord 7 4) (denseMaskDegree actualChart.cover) := by
+  have hc : denseCertificatePolynomial actualChart.cover = actualChart.F :=
+    PrimaryWindowChart.nativeWord_exact first 2 row row_exact
+  have hd : 1 < actualChart.F.natDegree := by
+    change 1 < (PrimaryWindowChart.source first 2).natDegree
+    rw [PrimaryWindowChart.degree first 2]
+    exact lt_of_lt_of_le (by decide : 1 < 4+1)
+      (Nat.le_mul_of_pos_right _ first.original.degree_pos)
+  exact ⟨hc,(PrimaryFirstWindow.chart first).monic,PrimaryFirstWindow.splits first,
+    PrimaryFirstWindow.separable first,hd,by rw [denseMaskDegree_exact,hc],
+    PrimaryPairWindow.cardWord_exact first⟩
+
+/-- The actual first split-or-seal receipt with grade-zero prefill. -/
+theorem actual_gradeZero_route :
+    ∃ r, FirstPairReceive.runGradeZeroAtDegree actualChart 7 (PrimaryPairWindow.cardWord 7 4)
+      (denseMaskDegree actualChart.cover) gradeZeroIngress = some r ∧ FirstExact r := by
+  rw [FirstPairReceive.runGradeZeroAtDegree_eq]
+  exact actual_optimized_route
 
 end
 end PrimeFieldFactorization.RiemannRoch.PrimaryPairWindowF7Q5

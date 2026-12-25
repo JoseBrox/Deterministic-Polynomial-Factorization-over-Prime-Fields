@@ -101,13 +101,19 @@ theorem dispatch_exact (c : MountedOwnerLoop.Chart K n s a)
         (MountedOwnerTraverse.traverse cell).map (MountedFirstShared.Reply.continued w j checks)
       exact congrArg finish (funext H)
 
+/-- Dispatch and seal the exact reply of either first finite table. -/
+noncomputable def runObserved (c : MountedOwnerLoop.Chart K n s a)
+    (observed : Option (MountedOwnerNormalize.Reply K n c.F)) :
+    Option (MountedOwnerLoop.Reply K n s a) := do
+  let observed ← observed
+  let received ← dispatch c observed
+  MountedOwnerLoop.sealFirst c received
+
 /-- A single W-1331 normalization. The original owner list remains
 available for the selected receiver and the unchanged original seal. -/
 noncomputable def runAtDegree (c : MountedOwnerLoop.Chart K n s a) (p cardK d₀ : ℕ) :
-    Option (MountedOwnerLoop.Reply K n s a) := do
-  let observed ← FirstPairLeading.runAtDegree c.F c.cover p cardK d₀ c.d c.zeta c.order c.alpha
-  let received ← dispatch c observed
-  MountedOwnerLoop.sealFirst c received
+    Option (MountedOwnerLoop.Reply K n s a) :=
+  runObserved c (FirstPairLeading.runAtDegree c.F c.cover p cardK d₀ c.d c.zeta c.order c.alpha)
 
 noncomputable def run (c : MountedOwnerLoop.Chart K n s a) (p cardK : ℕ) :
     Option (MountedOwnerLoop.Reply K n s a) :=

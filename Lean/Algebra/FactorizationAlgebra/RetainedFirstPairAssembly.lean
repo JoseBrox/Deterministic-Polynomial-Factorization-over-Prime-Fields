@@ -175,10 +175,9 @@ end Uniqueness
 
 /-- Cache the exact requests, including checked off-grade zeros.
 The only admission is equality of these bounded ok words to one. -/
-def finiteWords (f : DenseMaskRow K s) (p cardK d₀ e₀ d : ℕ) (ζ : K) :
-    Option (Ix → Ix → Word K d₀ e₀) :=
+def finiteWordsOfMount (f : DenseMaskRow K s) (d₀ e₀ : ℕ)
+    (out : FirstNativePhase.Prepared (Word K d₀ e₀) Q) : Option (Ix → Ix → Word K d₀ e₀) :=
   let O := FirstPairJets.ops f d₀ e₀
-  let out := FirstNativePhase.mount (n := n) f p cardK d₀ e₀ d ζ
   let tab := Vector.ofFn fun a : J => Vector.ofFn fun b : J =>
     Vector.ofFn fun c : J => Vector.ofFn fun d' : J => FirstNativePhase.solverRead O out (a,b) (c,d')
   let read := fun (sb ij : Ix) => tab[sb.1.val][sb.2.val][ij.1.val][ij.2.val]
@@ -186,13 +185,17 @@ def finiteWords (f : DenseMaskRow K s) (p cardK d₀ e₀ d : ℕ) (ζ : K) :
     some fun sb ij => (read sb ij).value
   else none
 
+def finiteWords (f : DenseMaskRow K s) (p cardK d₀ e₀ d : ℕ) (ζ : K) :
+    Option (Ix → Ix → Word K d₀ e₀) :=
+  finiteWordsOfMount f d₀ e₀ (FirstNativePhase.mount (n := n) f p cardK d₀ e₀ d ζ)
+
 theorem finiteWords_exact (f : DenseMaskRow K s) (p cardK d₀ e₀ d : ℕ) (ζ : K) :
     let O := FirstPairJets.ops f d₀ e₀
     let out := FirstNativePhase.mount (n := n) f p cardK d₀ e₀ d ζ
     let read := FirstNativePhase.solverRead O out
     finiteWords (n := n) f p cardK d₀ e₀ d ζ =
       if ∀ sb ij, (read sb ij).ok = O.one then some fun sb ij => (read sb ij).value else none := by
-  simp only [finiteWords,Vector.getElem_ofFn,eq_words]
+  simp only [finiteWords,finiteWordsOfMount,Vector.getElem_ofFn,eq_words]
 
 section CRT
 variable {F : K[X]} (f : DenseMaskRow K s) (hf : φ f = F) (hv : 1 < s)

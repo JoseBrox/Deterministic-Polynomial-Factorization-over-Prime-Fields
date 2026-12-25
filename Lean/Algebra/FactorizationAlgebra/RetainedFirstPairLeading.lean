@@ -427,20 +427,32 @@ end LeadingExact
 
 section Assemble
 
-/-- Neither the first finite table nor the first leading table
-receives an owner label in the new ingress. -/
-noncomputable def assemble (f : DenseMaskRow K s) (p cardK d₀ d : ℕ)
-    (ζ : K) (hn : 1 < Q) (α : J → K) : Option (MarkedOuterFrame.Entries K Ix Ix SIdx) := do
-  let W ← FirstPairAssembly.finiteWords (n := n) f p cardK d₀ d₀ d ζ
+/-- Use the same leading read and assembly for either finite table. -/
+noncomputable def assembleFrom (f : DenseMaskRow K s) (d₀ d : ℕ)
+    (ζ : K) (hn : 1 < Q) (α : J → K)
+    (finite : Option (Ix → Ix → FirstPairJets.Word K d₀ d₀)) :
+    Option (MarkedOuterFrame.Entries K Ix Ix SIdx) := do
+  let W ← finite
   let L ← leadingWords hn f d₀ d ζ α
   return ⟨fun sb ij => FirstPairAssembly.decode (W sb ij),fun k i => φ (L k i)⟩
 
-noncomputable def runAtDegree (F : K[X]) (f : DenseMaskRow K s) (p cardK d₀ d : ℕ)
-    (ζ : K) (hn : 1 < Q) (α : J → K) : Option (MountedOwnerNormalize.Reply K n F) :=
-  (assemble f p cardK d₀ d ζ hn α).map fun a =>
+/-- Neither the first finite table nor the first leading table
+receives an owner label in the new ingress. -/
+noncomputable def assemble (f : DenseMaskRow K s) (p cardK d₀ d : ℕ)
+    (ζ : K) (hn : 1 < Q) (α : J → K) : Option (MarkedOuterFrame.Entries K Ix Ix SIdx) :=
+  assembleFrom f d₀ d ζ hn α (FirstPairAssembly.finiteWords (n := n) f p cardK d₀ d₀ d ζ)
+
+noncomputable def runAssembled (F : K[X]) (d : ℕ) (ζ : K)
+    (entries : Option (MarkedOuterFrame.Entries K Ix Ix SIdx)) :
+    Option (MountedOwnerNormalize.Reply K n F) :=
+  entries.map fun a =>
     let w := fun i : Ix => firstMarkInfinityWidth d i.1 i.2
     .normalized w a (runMarkedBoundedNormalize w F a.finite (fun r j => C (n2KernelCols ζ r j))
       a.leading (fun s => C (normLeadingTarget s)))
+
+noncomputable def runAtDegree (F : K[X]) (f : DenseMaskRow K s) (p cardK d₀ d : ℕ)
+    (ζ : K) (hn : 1 < Q) (α : J → K) : Option (MountedOwnerNormalize.Reply K n F) :=
+  runAssembled F d ζ (assemble f p cardK d₀ d ζ hn α)
 
 noncomputable def run (F : K[X]) (f : DenseMaskRow K s) (p cardK d : ℕ)
     (ζ : K) (hn : 1 < Q) (α : J → K) : Option (MountedOwnerNormalize.Reply K n F) :=
@@ -519,7 +531,7 @@ include hf hv hm hs hsep hd hprod in
 theorem run_replaces_leading (hObs : FirstPairAssembly.OldObservation (p := p) (n := n)
     f hq hE fallback hn d ζ α tp inputs) :
     run F f p cardK d ζ hn α = FirstPairAssembly.run F f p cardK d ζ hn α tp := by
-  unfold run runAtDegree FirstPairAssembly.run
+  unfold run runAtDegree runAssembled FirstPairAssembly.run
   rw [denseMaskDegree_exact,hf]
   dsimp only
   rw [assemble_replaces_leading f hf hv hm hs hsep hd hq hE fallback hn d ζ α tp hprod cardK inputs hObs]

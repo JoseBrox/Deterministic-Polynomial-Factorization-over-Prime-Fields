@@ -16,6 +16,7 @@ import RetainedPrimaryAnchoredDriveF19
 import RetainedPrimaryWindowChartF19
 import RetainedPrimaryPacketF19
 import RetainedPrimaryPacketF7Q5
+import FactorizationAlgebra.RetainedFirstCertifiedReceive
 import RetainedPrimaryPairWindowF7Q5
 import RetainedQuotientReachedReceiveF7
 import RetainedQuotientObservedLeadingF7
@@ -10375,3 +10376,15 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryTerminalHistory.depth_at_window_cap_iff
 #print axioms PrimeFieldFactorization.RiemannRoch.firstGradeZeroResidue
 #print axioms PrimeFieldFactorization.RiemannRoch.firstGradeZeroPacket
+
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstNativePhase.mountWithGradeZero
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstNativePhase.mountWithGradeZero_eq
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairAssembly.finiteWordsOfMount
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairLeading.assembleFrom
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairLeading.runAssembled
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairReceive.runObserved
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairReceive.GradeZeroIngress
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairReceive.runGradeZeroAtDegree
+#print axioms PrimeFieldFactorization.RiemannRoch.FirstPairReceive.runGradeZeroAtDegree_eq
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindowF7Q5.gradeZeroIngress
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindowF7Q5.actual_gradeZero_route
