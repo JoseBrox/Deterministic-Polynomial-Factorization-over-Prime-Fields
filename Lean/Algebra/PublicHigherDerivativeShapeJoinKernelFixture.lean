@@ -61,7 +61,7 @@ private theorem raw_nonunit_frame :
         (.prior (.prior (.prior (PublicHigherDerivativeStrideJoin.fromRaw 1 2 src a0 a0 w0))) live)
         (.shape true (.cross (.prior (.ready r lane) live.work live.cap) live.bank) d w z) events t := by
   have A : WordBitView a0 ⟨[],[]⟩ := wordBitMount_view _
-  obtain ⟨e,r,events,xs,ys,z,O,hZero,_,S⟩ :=
+  obtain ⟨e,r,events,xs,ys,z,O,hZero,_,S,_⟩ :=
     PublicHigherDerivativeStrideJoin.raw_stride_route 1 (by decide) pre (1 : ZMod 2)
       (by decide) one_ne_zero a0 a0 w0 A A (fun _ => A)
   have N : normalizedCoeffs pre (1 : ZMod 2) = [1,1,0,1,1] := by simp [pre,normalizedCoeffs]

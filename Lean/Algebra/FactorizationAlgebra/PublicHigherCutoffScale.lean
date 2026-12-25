@@ -96,6 +96,10 @@ theorem rom_exact (C : ℕ) (a : BaseBitPair) (V : WordBitView a ⟨[],[]⟩) :
 def powerWire : Fin 6 ↪ Fin 6 := squareOrder.trans squareOrder
 def thresholdWire : Fin 6 ↪ Fin 6 := squareOrder.trans powerWire
 
+/-- The existing work pair returned blank by the cutoff multiplication. -/
+abbrev TagPairBlank {k : ℕ} (z : WiredSchoolbookState k (Fin 6)) : Prop :=
+  WordBitView (z.bank (thresholdWire 3)) ⟨[],[]⟩
+
 private def putConst {k : ℕ} (s : WiredSchoolbookState k (Fin 6)) (a : BaseBitPair) : WiredSchoolbookState k (Fin 6) :=
   {s with bank := Function.update s.bank (powerWire 3) a}
 
@@ -170,7 +174,7 @@ theorem scale_on_bank (C : ℕ) {k : ℕ} (r : Row) (d w : UnaryIndexTape.State)
       represented id (flatBaseMixedProduct bits (constantWord C)) = C * represented id bits ∧
       z.stack = s.stack ∧ z.depth = s.depth ∧
       ChargedSegment (tick (C := C)) (.prior (.powered r d w s)) (.running r d w z) []
-        (scaleBudget C xs.length ys.length bits.length) := by
+        (scaleBudget C xs.length ys.length bits.length) ∧ TagPairBlank z := by
   obtain ⟨u,u0,u1,hSt,hDe,K,hClear⟩ :=
     PublicHigherCutoffSquarePrep.clear_retired_using true powerWire s xs ys X Y
   have ne {i j : Fin 6} (h : i ≠ j) : powerWire i ≠ powerWire j := fun e => h (powerWire.injective e)
@@ -242,7 +246,7 @@ theorem scale_on_bank (C : ℕ) {k : ℕ} (r : Row) (d w : UnaryIndexTape.State)
   have val := M.value
   rw [constantWord_value,Nat.mul_comm] at val
   have Run := ((((e0.join clear).join e1).join load).join e2).join mul
-  exact ⟨z,M.phase,M.product,val,M.stack.trans hSt,M.depth.trans hDe,Run⟩
+  exact ⟨z,M.phase,M.product,val,M.stack.trans hSt,M.depth.trans hDe,Run,M.clean 0⟩
 
 private theorem powIdle {k : ℕ} (s : PublicHigherCutoffFourth.State k) (h : powReady s = true) :
     PublicHigherCutoffFourth.tick s = (s,[]) := by cases s <;> simp_all [powReady,PublicHigherCutoffFourth.tick]
@@ -264,14 +268,14 @@ theorem from_fourth (C : ℕ) {k : ℕ} (s : PublicHigherCutoffFourth.State k)
       z.stack = b.stack ∧ z.depth = b.depth ∧
       ChargedSegment (tick (C := C)) (.prior s) (.running r d w z) out
         (t+scaleBudget C (flatBaseMixedProduct bits bits).length (flatBaseMixedProduct bits bits).length
-          (fourthBits bits).length) := by
+          (fourthBits bits).length) ∧ TagPairBlank z := by
   obtain ⟨i,hi,hE⟩ := H
   obtain ⟨j,hj,hJ⟩ := before_switch powReady PublicHigherCutoffFourth.tick (tick (C := C)) State.prior
     powIdle powGo _ _ _ _ hE
   have prior : ChargedSegment (tick (C := C)) (.prior s) (.prior (.powered r d w b)) out t := ⟨j,by omega,hJ⟩
-  obtain ⟨z,p,V,val,hSt,hDe,hScale⟩ :=
+  obtain ⟨z,p,V,val,hSt,hDe,hScale,tag⟩ :=
     scale_on_bank C r d w b _ _ _ R.left R.right R.product (R.clean 0) (R.clean 1) (R.clean 2)
-  exact ⟨z,p,V,val,hSt,hDe,by simpa only [List.append_nil] using prior.join hScale⟩
+  exact ⟨z,p,V,val,hSt,hDe,by simpa only [List.append_nil] using prior.join hScale,tag⟩
 
 section Raw
 
@@ -302,7 +306,7 @@ theorem raw_cutoff_threshold (C : ℕ) (pre : List (ZMod p)) (lead : ZMod p) (h 
             (fourthBits bits).length) := by
   obtain ⟨e,r,out,xs,ys,seed,hOut,hMod,R,J,hS,hD,K⟩ :=
     PublicHigherCutoffFourth.raw_cutoff_fourth_ready pre lead h hl a b w X Y B
-  obtain ⟨z,hPhase,hView,hVal,hs,hd,hRun⟩ := from_fourth C _ r (ready [] xs) (ready [] ys) seed _ out _ R K
+  obtain ⟨z,hPhase,hView,hVal,hs,hd,hRun,_⟩ := from_fourth C _ r (ready [] xs) (ready [] ys) seed _ out _ R K
   rw [J] at hVal
   exact ⟨e,r,out,xs,ys,z,hOut,hMod,hPhase,hView,hVal,hs.trans hS,hd.trans hD,hRun⟩
 

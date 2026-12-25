@@ -142,9 +142,10 @@ theorem raw_stride_route (C : ℕ) (hC : 1 ≤ C) (pre : List (ZMod p)) (lead : 
       (flag = false → zero = false) ∧
       ChargedSegment tick (fromRaw C p (PublicHigherLeadingCapture.words pre lead).flatten a b w)
         (.stride flag (disposition flag zero r (strideWord n p ys')) (ready [] xs) (ready [] ys) z) out
-        (routeBudget pre lead e C xs ys+1+(if flag then scanBudget n r ys' else 0)+strideBudget flag zero n p r ys') := by
+        (routeBudget pre lead e C xs ys+1+(if flag then scanBudget n r ys' else 0)+strideBudget flag zero n p r ys') ∧
+      PublicHigherCutoffScale.TagPairBlank z := by
   let ys' := (normalizedCoeffs pre lead).map ZMod.val
-  obtain ⟨e,r,out,xs,ys,z,H,hZero,hLarge,R⟩ :=
+  obtain ⟨e,r,out,xs,ys,z,H,hZero,hLarge,R,tag⟩ :=
     PublicHigherDerivativeRoute.raw_derivative_route C hC pre lead h hl a b w X Y B
   obtain ⟨hMod,hP,hBlank⟩ := origin_reads pre lead e r H
   have ha : ∀ a ∈ ys', a < p := by
@@ -153,7 +154,7 @@ theorem raw_stride_route (C : ℕ) (hC : 1 ≤ C) (pre : List (ZMod p)) (lead : 
     exact ZMod.val_lt b
   exact ⟨e,r,out,xs,ys,z,H,hZero,hLarge,
     from_derivative _ _ r (ready [] xs) (ready [] ys) z (small C p pre.length) (!derivativeSeen p 0 ys') out _ p ys'
-      (Fact.out : p.Prime).pos (PublicNonmonicPowerIngress.mountedWidth_fits p) ha hP hMod hBlank R⟩
+      (Fact.out : p.Prime).pos (PublicNonmonicPowerIngress.mountedWidth_fits p) ha hP hMod hBlank R,tag⟩
 
 /-- Read the literal terminal packet of the joined controller in its pure-power
 case. The degree descent is about that very packet, not a second run. -/

@@ -502,11 +502,12 @@ theorem higher_wire_derivative (p : ℕ) [Fact p.Prime] (hC : 1 ≤ C)
         (.running ⟨[],wire ps raw⟩ (reached flag zero r (UnaryIndexTape.ready [] xs)
           (UnaryIndexTape.ready [] ys) z)) out
         ((launchBudget ps raw+1) + (routeBudget pre lead e C xs ys+1+
-          (if flag then scanBudget (PublicNonmonicPowerIngress.mountedWidth p) r ys' else 0))) := by
+          (if flag then scanBudget (PublicNonmonicPowerIngress.mountedWidth p) r ys' else 0))) ∧
+      PublicHigherCutoffScale.TagPairBlank z := by
   intro raw ps
-  obtain ⟨e,r,out,xs,ys,z,H,hZero,hFlag,E⟩ :=
+  obtain ⟨e,r,out,xs,ys,z,H,hZero,hFlag,E,tag⟩ :=
     PublicHigherDerivativeRoute.raw_derivative_route C hC pre lead h hl a b w X Y B
-  exact ⟨e,r,out,xs,ys,z,H,hZero,hFlag,(higher_launch p raw a b w).join (higher_segment _ E)⟩
+  exact ⟨e,r,out,xs,ys,z,H,hZero,hFlag,(higher_launch p raw a b w).join (higher_segment _ E),tag⟩
 
 open PublicHigherDerivativeShapeJoin (Lanes)
 

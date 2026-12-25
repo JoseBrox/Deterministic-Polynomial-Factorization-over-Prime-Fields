@@ -312,16 +312,11 @@ private theorem seed_paid (live : Lanes) (h : Carry k) (V : WordBitView (pair h.
     | write i => first | (simp only [tick,atPair_pair,atPair_twice]; done) | cases H
     | back a => cases a <;> first | rfl | (simp only [tick,atPair_pair,atPair_twice]; done) | cases H
 
-/-- A new first entry requires the original cutoff transaction; an
-occupied entry is certified by the previous issued pair, not a second ROM. -/
+/-- The first entry uses the blank pair returned by cutoff; later entries
+use the previous issued word, not a second ROM. -/
 inductive TagInput (m : Meta k) (C tag : ℕ) : ℕ → Prop where
   | live (view : WordBitView (m.z.bank (thresholdWire 3)) ⟨[],tagBits tag⟩) : TagInput m C tag 0
-  | first (isThree : tag=3) (n : ℕ) (seed cutoff : WiredSchoolbookState k (Fin 6))
-      (xs ys : List Bool) (mul : WiredSchoolbookReceipt thresholdWire seed cutoff xs ys)
-      (p₀ p₁ : PublicHigherNormalizeRows.Row)
-      (cmp : execute PublicHigherCutoffOrder.tick n
-        (.comparing p₀ m.d m.w cutoff (.forward true) : PublicHigherCutoffOrder.State C k) =
-        (.comparing p₁ m.d m.w m.z (.rightBack m.flag .ready),[])) :
+  | first (isThree : tag=3) (blank : PublicHigherCutoffScale.TagPairBlank m.z) :
       TagInput m C tag (writeCost 3+1)
 
 private theorem tag_ne (tag : ℕ) (positive : 0<tag) : tagBits tag≠[] := by
@@ -346,10 +341,9 @@ private theorem tag_entry (live : Lanes) (h : Carry k) (tag n : ℕ) (positive :
       | cons a b => rfl
     refine ⟨pair h.m,V,⟨0,Nat.le_refl _,?_⟩⟩
     simp only [execute.eq_1,startTag,O,ite_true,atPair_same]
-  | first e n seed cutoff xs ys mul p₀ p₁ cmp =>
+  | first e blank =>
     subst tag
-    have V : WordBitView (pair h.m) ⟨[],[]⟩ :=
-      clean_from_cutoff seed cutoff h.m.z xs ys mul p₀ p₁ h.m.d h.m.w h.m.flag cmp
+    have V : WordBitView (pair h.m) ⟨[],[]⟩ := blank
     simpa only [startTag,V.current false,wordBitRead,Bool.false_eq_true,ite_false] using
       seed_paid (C := C) live h V
 
@@ -1236,8 +1230,7 @@ private theorem inner_unit_gcd_data {p : ℕ} [Fact p.Prime] (W G : (ZMod p)[X])
 private theorem firstTag_blank (m : Meta k) (I : TagInput m C 3 (writeCost 3+1)) :
     WordBitView (pair m) ⟨[],[]⟩ := by
   cases I with
-  | first e n seed cutoff xs ys mul p₀ p₁ cmp =>
-    exact clean_from_cutoff seed cutoff m.z xs ys mul p₀ p₁ m.d m.w m.flag cmp
+  | first _ blank => exact blank
 
 private def wrapThird (m : Meta k) (earlier : PackedHead) (s : PublicSquarefreeGcd.State) : State C k :=
   .prior (.prior (.next (.gcd m.wire m.flag m.d m.w m.z m.pad earlier s)))
