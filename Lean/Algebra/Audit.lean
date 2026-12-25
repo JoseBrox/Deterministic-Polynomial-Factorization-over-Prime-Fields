@@ -511,6 +511,7 @@ import FactorizationAlgebra.PublicHigherCutoffOperands
 import FactorizationAlgebra.PublicHigherCutoffProduct
 import FactorizationAlgebra.PublicHigherCutoffBase
 import FactorizationAlgebra.PublicHigherCutoffSquarePrep
+import FactorizationAlgebra.PublicHigherCutoffFourth
 import PublicHigherNormalizeRowsKernelFixture
 import FactorizationAlgebra.PublicHigherDerivativeGuard
 import PublicHigherDerivativeGuardKernelFixture
@@ -10596,3 +10597,7 @@ end
 
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicHigherCutoffSquarePrep.copy_ordinary_exact
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicHigherCutoffSquarePrep.prepare_square
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicHigherCutoffFourth.square_pass_exact
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicHigherCutoffFourth.from_base
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicHigherCutoffFourth.raw_cutoff_fourth
