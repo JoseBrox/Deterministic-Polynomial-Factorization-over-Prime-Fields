@@ -10917,3 +10917,7 @@ end
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialThirdContinue.laterExhaustionCost
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialThirdContinue.laterWriteBudget_le
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialThirdContinue.laterContinuationCost_le_writer
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicEuclidChain.rotation_mono
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicEuclidChain.spanBudget_mono
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicQuotientRaw.power_cap

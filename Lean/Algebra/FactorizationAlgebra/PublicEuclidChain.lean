@@ -346,10 +346,22 @@ theorem degreeGap_telescope (r g d P H : Nat) (hg : g≤r) (hd : d<g) :
       rw [E]
       exact Nat.add_le_add_left (Nat.mul_le_mul_right _ hd) _
 
-private theorem rotation_mono (w l L : Nat) (h : l≤L) :
+theorem rotation_mono (w l L : Nat) (h : l≤L) :
     PublicEuclidRotation.rotateCost w l≤PublicEuclidRotation.rotateCost w L := by
   unfold PublicEuclidRotation.rotateCost PublicHigherLeadingCapture.cost
   gcongr
+
+/-- The same Euclidean span tariff grows with its allowed coefficient count. -/
+theorem spanBudget_mono (p : ℕ) {n N : ℕ} (H : n≤N) :
+    spanBudget p n≤spanBudget p N := by
+  let w := mountedWidth p
+  have rot : rotationAllowance w (n*(w+1))≤rotationAllowance w (N*(w+1)) := by
+    unfold rotationAllowance
+    exact max_le_max (Nat.add_le_add_right (rotation_mono _ _ _ (Nat.mul_le_mul_right _ H)) 3) le_rfl
+  change n*(2*PublicRemainderFinite.passBudget p n+rotationAllowance w (n*(w+1)))≤
+    N*(2*PublicRemainderFinite.passBudget p N+rotationAllowance w (N*(w+1)))
+  exact Nat.mul_le_mul H
+    (Nat.add_le_add (Nat.mul_le_mul_left _ (PublicRemainderFinite.passBudget_mono p H)) rot)
 
 private theorem descend (m : WordHead) (f : Fixed) (orig original : PackedHead)
     (hist : List Bool) (hf : f.spentExponent=⟨hist,[]⟩) (N d : Nat) :

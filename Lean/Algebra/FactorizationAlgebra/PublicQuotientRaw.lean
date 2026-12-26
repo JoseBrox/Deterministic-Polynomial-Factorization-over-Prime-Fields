@@ -413,7 +413,7 @@ private theorem keptDecisionCap (cs pref : List (ZMod p)) (a : ZMod p) (k : Nat)
   exact PublicRemainderFinite.finish_cost_le_span p _ _ _ _ _ N _
     hcs (packCap _ W') (by omega) (packCap _ next) (packCap _ hg)
 
-private theorem power_cap (w : Nat) (e : List Bool) :
+theorem power_cap (w : Nat) (e : List Bool) :
     ResultReissue.powerBudget w e≤ResultReissue.powerBudget w (List.replicate e.length true) := by
   induction e with
   | nil => exact Nat.le_refl _

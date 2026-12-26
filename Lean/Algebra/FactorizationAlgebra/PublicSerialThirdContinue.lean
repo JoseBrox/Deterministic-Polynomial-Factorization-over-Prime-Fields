@@ -2353,6 +2353,110 @@ theorem laterContinuationCost_le_writer {p : ℕ} [Fact p.Prime] (pad : Bool)
         PublicSquarefreeGcd.mountedAdmissionCost p M M)
   omega
 
+private def laterOwnedUniformCap (p N : ℕ) : ℕ :=
+  let w := PublicRecordedCut.mountedWidth p
+  let M := N*(w+1)
+  PublicSquarefreeFirstQuotients.ownedCost p (N-1) (N-1) M M w
+
+private def laterNonunitHeadCap (p N : ℕ) : ℕ :=
+  let w := PublicEuclidMonic.mountedWidth p
+  PublicEuclidChain.spanBudget p N+1+
+    PublicEuclidMonic.divisorCost p N (List.replicate w true)+1+1
+
+/-- One physical ordinary step at a fixed coefficient-count and tag
+ceiling. The bound includes at most two writers at the final fence. -/
+def laterOrdinaryStepCap (p N J B : ℕ) : ℕ :=
+  let T := width J
+  let U := laterWriterCap p N T B
+  max (PublicEuclidChain.spanBudget p N+1+PublicEuclidMonic.unitCost p+1+1+U)
+    (laterNonunitHeadCap p N+(laterContinuationWriterCap p (laterOwnedUniformCap p N) N T B+U))
+
+private theorem laterKeptDegree {p : ℕ} [Fact p.Prime] (xs : List (ZMod p)) :
+    (ofDense (xs++[1])).natDegree=xs.length := by
+  rw [ofDense_degree _ (PublicHigherDerivativeTrim.canonical_kept xs (1 : ZMod p) one_ne_zero)]
+  simp
+
+private theorem laterController_mono (p : ℕ) {n N : ℕ} (H : n≤N) :
+    PublicQuotientComplete.controllerBudget p n≤PublicQuotientComplete.controllerBudget p N := by
+  let w := PublicRecordedCut.mountedWidth p
+  let L := n*(w+1)
+  let M := N*(w+1)
+  have fit : L≤M := Nat.mul_le_mul_right _ H
+  have passFit := PublicRemainderFinite.passBudget_mono p H
+  have record : PublicQuotientResident.recordCost L L w L≤PublicQuotientResident.recordCost M M w M := by
+    unfold PublicQuotientResident.recordCost PublicRemainderCancel.alignCost PublicQuotientFirst.Record.cost
+    gcongr
+  have stop : PublicQuotientComplete.terminalBudget p n≤PublicQuotientComplete.terminalBudget p N := by
+    change 4+PublicHigherDerivativeTrim.trimCost w L L n≤4+PublicHigherDerivativeTrim.trimCost w M M N
+    unfold PublicHigherDerivativeTrim.trimCost
+    gcongr
+  change n*(PublicRemainderFinite.passBudget p n+PublicQuotientResident.recordCost L L w L+1)+
+      PublicQuotientComplete.terminalBudget p n≤
+    N*(PublicRemainderFinite.passBudget p N+PublicQuotientResident.recordCost M M w M+1)+
+      PublicQuotientComplete.terminalBudget p N
+  exact Nat.add_le_add (Nat.mul_le_mul H (Nat.add_le_add_right (Nat.add_le_add passFit record) 1)) stop
+
+private theorem laterOwned_le {p : ℕ} [Fact p.Prime] {wPrefix cPrefix N : ℕ}
+    (ys : List (ZMod p)) (W : wPrefix+1≤N) (C : cPrefix+1≤N) (Y : ys.length+1≤N) :
+    laterOwnedQuotientCost p wPrefix cPrefix ys≤laterOwnedUniformCap p N := by
+  let w := PublicRecordedCut.mountedWidth p
+  let M := N*(w+1)
+  have prefixFit : (paddedCoefficients ys).length≤M := by
+    rw [PublicRecordedCut.paddedSpan]
+    exact Nat.mul_le_mul_right _ (by omega)
+  have retired : (ys.length+1)*(w+1)≤M := Nat.mul_le_mul_right _ Y
+  have wc : PublicQuotientComplete.controllerBudget p (wPrefix+1)≤
+      PublicQuotientComplete.controllerBudget p (N-1+1) := laterController_mono p (by omega)
+  have cc : PublicQuotientComplete.controllerBudget p (cPrefix+1)≤
+      PublicQuotientComplete.controllerBudget p (N-1+1) := laterController_mono p (by omega)
+  have rot := PublicEuclidChain.rotation_mono w (paddedCoefficients ys).length M prefixFit
+  change PublicSquarefreeFirstQuotients.ownedCost p wPrefix cPrefix (paddedCoefficients ys).length
+      ((ys.length+1)*(w+1)) w≤PublicSquarefreeFirstQuotients.ownedCost p (N-1) (N-1) M M w
+  have wipe : PublicRemainderSettle.wipeCost ((ys.length+1)*(w+1))≤PublicRemainderSettle.wipeCost M := by
+    unfold PublicRemainderSettle.wipeCost
+    omega
+  have guard : PublicSquarefreeDivision.guardBudget w (paddedCoefficients ys).length≤
+      PublicSquarefreeDivision.guardBudget w M := Nat.add_le_add_right rot 1
+  unfold PublicSquarefreeFirstQuotients.ownedCost
+  exact Nat.add_le_add
+    (Nat.add_le_add_right (Nat.add_le_add_right wipe 1) (PublicRemainderSettle.wipeCost w+1))
+    (Nat.add_le_add (Nat.add_le_add_right (Nat.add_le_add guard cc) 1) (Nat.add_le_add_right wc 1))
+
+private theorem laterHead_le (p : ℕ) {cost rows N : ℕ} (e : List Bool)
+    (gc : cost≤PublicEuclidChain.spanBudget p N) (row : rows≤N)
+    (ew : e.length=PublicEuclidMonic.mountedWidth p) :
+    cost+1+PublicEuclidMonic.divisorCost p rows e+1+1≤laterNonunitHeadCap p N := by
+  have power := PublicQuotientRaw.power_cap (PublicEuclidMonic.mountedWidth p) e
+  rw [ew] at power
+  have divisor : PublicEuclidMonic.divisorCost p rows e≤
+      PublicEuclidMonic.divisorCost p N (List.replicate (PublicEuclidMonic.mountedWidth p) true) := by
+    unfold PublicEuclidMonic.divisorCost
+    rw [ew,List.length_replicate]
+    gcongr
+  exact Nat.add_le_add_right (Nat.add_le_add_right
+    (Nat.add_le_add (Nat.add_le_add_right gc 1) divisor) 1) 1
+
+private theorem laterWriterCap_mono (p : ℕ) {n N t T B : ℕ} (hn : n≤N) (ht : t≤T) :
+    laterWriterCap p n t B≤laterWriterCap p N T B := by
+  unfold laterWriterCap PublicSquarefreeMultiplicity.copyCost
+  gcongr
+
+private theorem laterExhaustCap_le (p : ℕ) {tag q Q n N J B : ℕ}
+    (hq : q≤Q) (hn : n≤N) (hj : tag+1≤J) :
+    laterExhaustionWriterCap p tag q 0 n (width (tag+1)) B≤
+      laterContinuationWriterCap p Q N (width J) B+laterWriterCap p N (width J) B := by
+  have tag₁ : width (tag+1)≤width J := Nat.succ_le_succ (Nat.log_mono_right hj)
+  have tag₀ : width tag≤width J := Nat.succ_le_succ (Nat.log_mono_right (by omega))
+  have U := laterWriterCap_mono p (B := B) hn tag₁
+  have C := laterCarryCost_le (tagBits tag)
+  rw [show (tagBits tag).length=width tag from canonicalBits_length _ _] at C
+  unfold laterExhaustionWriterCap laterContinuationWriterCap
+  dsimp only
+  omega
+
+private theorem laterStep_le_repeat (g K : ℕ) : K≤(g+1)*K := by
+  simpa only [Nat.one_mul] using Nat.mul_le_mul_right K (show 1≤g+1 by omega)
+
 /-- Finish the actual already mounted ordinary admission. Induction uses
 only the received next admission; the old semantic loop is a specification. -/
 theorem later_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Meta k)
@@ -2374,7 +2478,9 @@ theorem later_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Meta k)
       (cs≠[] → h.exit=.done ∧ h.v.keep.y=bank ([1] : List (ZMod p)) ∧
         RetirementWords h.v ∧ (∃ u : ZMod p, h.extra=bank [u]) ∧ RetiredPairMeasured h) ∧
       OffTagBank m.z h.m.z ∧ RetiredOutput h ∧
-      (cs≠[] → PublicEuclidChain.UnitSpareFits p G.natDegree h.v.keep.spare) := by
+      (cs≠[] → PublicEuclidChain.UnitSpareFits p G.natDegree h.v.keep.spare) ∧
+      (∀ N J : ℕ, max (W.natDegree+1) (G.natDegree+1)≤N → tag+G.natDegree≤J →
+        cap≤(G.natDegree+1)*laterOrdinaryStepCap p N J h.v.block.rest.length) := by
   dsimp only
   let WM : W.Monic := a.w_eq ▸ PublicSquarefreeDivision.monic_dense a.ws
   let GM : G.Monic := a.c_eq ▸ PublicSquarefreeDivision.monic_dense a.cs
@@ -2386,19 +2492,52 @@ theorem later_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Meta k)
     have d := ofDense_degree _ (PublicHigherDerivativeTrim.canonical_kept a.ws (1 : ZMod p) one_ne_zero)
     have d₀ := (congrArg natDegree (a.w_eq.trans E)).trans natDegree_one
     exact wp (List.length_eq_zero_iff.mp (by simpa using d.symm.trans d₀))
+  have Wd : W.natDegree=a.ws.length :=
+    (congrArg natDegree a.w_eq).symm.trans (laterKeptDegree a.ws)
+  have Gd : G.natDegree=a.cs.length :=
+    (congrArg natDegree a.c_eq).symm.trans (laterKeptDegree a.cs)
+  have span (N : ℕ) (H : max (W.natDegree+1) (G.natDegree+1)≤N) :
+      PublicEuclidChain.spanBudget p (max (a.ws.length+1) (a.cs.length+1))≤
+        PublicEuclidChain.spanBudget p N := by
+    apply PublicEuclidChain.spanBudget_mono
+    simpa only [Wd,Gd] using H
   let Y := normalize (EuclideanDomain.gcd W G)
   by_cases u : Y=1
   · obtain ⟨q,x,h,word,hM,X,_,_,Yone,C,⟨l,j,row⟩,count,tagWord,B,ex,R,spare⟩ :=
       later_unit_finishes_with_spare (C := C) live m before tag positive V a u wp hw
     have D := Prod.mk.inj (inner_unit_gcd_data W G tag WM GM wp' u)
-    exact ⟨h,a.cs,l,j,[],_,R,row,by simpa only [D.1,List.flatMap_cons,List.flatMap_nil,List.append_nil] using B,
+    refine ⟨h,a.cs,l,j,[],_,R,row,by simpa only [D.1,List.flatMap_cons,List.flatMap_nil,List.append_nil] using B,
       C,a.c_eq.trans D.2.symm,(fun _ => ⟨ex,Yone,⟨count,Or.inr ⟨tag,positive,tagWord⟩⟩,⟨x,X⟩,
         retiredPairMeasured_at_frame h m q before W tag hM word B⟩), hM.symm ▸ park_install m q,
-      ⟨ex,count,retiredPairMeasured_at_frame h m q before W tag hM word B⟩,fun _ => spare⟩
+      ⟨ex,count,retiredPairMeasured_at_frame h m q before W tag hM word B⟩,fun _ => spare,?_⟩
+    intro N J hn hj
+    have rows : (a.ws++[1]).length≤N := by
+      simpa only [List.length_append,List.length_singleton,Wd] using (le_max_left (W.natDegree+1) (G.natDegree+1)).trans hn
+    have tagFit : width tag≤width J := Nat.succ_le_succ (Nat.log_mono_right (by omega))
+    have fence : (wireAfter tag true before (ofDense (a.ws++[1]))).length≤h.v.block.rest.length := by
+      simpa only [wireAfter,Bool.true_eq,ite_true,a.w_eq,B] using
+        (le_rfl : h.v.block.rest.length≤h.v.block.rest.length)
+    have write := laterWriteBudget_le m.pad true tag N (width J) h.v.block.rest.length before (a.ws++[1])
+      (PublicHigherDerivativeTrim.canonical_kept a.ws (1 : ZMod p) one_ne_zero) hw rows tagFit fence
+    have gc := a.spanBound.trans (span N hn)
+    let K := laterOrdinaryStepCap p N J h.v.block.rest.length
+    have step : a.receipt.budget+1+PublicEuclidMonic.unitCost p+1+1+
+        writeBudget m.pad tag true before (a.ws++[1])≤K := by
+      calc
+        _≤PublicEuclidChain.spanBudget p N+1+PublicEuclidMonic.unitCost p+1+1+
+          laterWriterCap p N (width J) h.v.block.rest.length := by omega
+        _≤K := le_max_left _ _
+    exact step.trans (laterStep_le_repeat G.natDegree K)
   · obtain ⟨YM,ZM,CM,WY,GY,_,_⟩ := squarefreeFiltrationStep W G WM GM wp'
     have D := Prod.mk.inj (inner_step_data W G tag WM GM wp' YM CM)
+    change Y * (W /ₘ Y)=W at WY
+    change Y * (G /ₘ Y)=G at GY
+    have Wsum : Y.natDegree+(W /ₘ Y).natDegree=W.natDegree := by
+      rw [← natDegree_mul YM.ne_zero ZM.ne_zero,WY]
+    have Gsum : Y.natDegree+(G /ₘ Y).natDegree=G.natDegree := by
+      rw [← natDegree_mul YM.ne_zero CM.ne_zero,GY]
     by_cases done : G /ₘ Y=1
-    · obtain ⟨q,r,zs,ys,h,ev,cap,_,hM,_,Z,_,E,_,_,C,⟨l,j,row⟩,_,B,R,retired,_,_,_,_,_,writer⟩ :=
+    · obtain ⟨q,r,zs,ys,h,ev,cap,_,hM,_,Z,Yeq,E,_,_,C,⟨l,j,row⟩,_,B,R,retired,can,_,e,ew,_,writer⟩ :=
         later_nonunit_exhausted (C := C) live m before tag positive V a u done hw
       have U : normalize (EuclideanDomain.gcd Y (G /ₘ Y))=1 := by
         rw [done]
@@ -2406,13 +2545,35 @@ theorem later_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Meta k)
       have K := Prod.mk.inj (inner_unit_gcd_data Y (G /ₘ Y) (tag+1) YM CM u U)
       simp only [Y] at K
       rw [wireAfter_innerBlock _ _ _ _ E] at B
-      obtain ⟨clock,fit,trace⟩ := R
-      refine ⟨h,[],l,j,ev,_,⟨clock,fit.trans writer,trace⟩,row,?_,C,?_,
-        (fun no => (no rfl).elim),hM.symm ▸ park_install m q,retired,fun no => (no rfl).elim⟩
+      refine ⟨h,[],l,j,ev,cap,R,row,?_,C,?_,
+        (fun no => (no rfl).elim),hM.symm ▸ park_install m q,retired,fun no => (no rfl).elim,?_⟩
       · simpa only [D.1,K.1,List.flatMap_append,List.flatMap_cons,List.flatMap_nil,List.append_nil,List.append_assoc]
           using B
       · exact one.trans (D.2.trans (K.2.trans done)).symm
-    · obtain ⟨q,r,zs,_,a',ev,t,hq,_,Zeq,aO,E,dec,R,e,_,meter,can⟩ :=
+      · intro N J hn hj
+        have Wcap := (le_max_left (W.natDegree+1) (G.natDegree+1)).trans hn
+        have Gcap := (le_max_right (W.natDegree+1) (G.natDegree+1)).trans hn
+        have Yd := laterKeptDegree ys
+        rw [Yeq] at Yd
+        change Y.natDegree=ys.length at Yd
+        have Ycap : ys.length+1≤N := by omega
+        have Zd := ofDense_degree zs can
+        rw [Z] at Zd
+        change (W /ₘ Y).natDegree=zs.length-1 at Zd
+        have Zcap : zs.length≤N := by omega
+        have ypos : 0<Y.natDegree := Nat.pos_of_ne_zero
+          (fun h => u (eq_one_of_monic_natDegree_zero YM h))
+        let B₀ := h.v.block.rest.length
+        let K₀ := laterOrdinaryStepCap p N J B₀
+        have Q := laterOwned_le (wPrefix := a.ws.length) (cPrefix := a.cs.length)
+          ys (by rwa [← Wd]) (by rwa [← Gd]) Ycap
+        have H := laterHead_le p e (a.spanBound.trans (span N hn)) Ycap ew
+        have tail := laterExhaustCap_le p (B := B₀) Q
+          (max_le_iff.mpr ⟨Zcap,Ycap⟩) (show tag+1≤J by omega)
+        have step : cap≤K₀ := (writer.trans (Nat.add_le_add H tail)).trans
+          (le_max_right _ _)
+        exact step.trans (laterStep_le_repeat G.natDegree K₀)
+    · obtain ⟨q,r,zs,_,a',ev,t,hq,_,Zeq,aO,E,dec,R,e,ew,meter,can⟩ :=
         later_nonunit_continues (C := C) live m before tag positive V a u done hw
       let m' := install m q
       let out₀ := wireAfter tag (PublicSquarefreeDisposition.useFirst zs) before (ofDense zs)
@@ -2424,53 +2585,58 @@ theorem later_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Meta k)
         have L := a'.w_eq
         rw [emp] at L
         exact u (L.symm.trans one)
-      obtain ⟨h,cs,l,j,ev',t',S,row,B,Cword,res,owned,park,retired,spare⟩ :=
+      obtain ⟨h,cs,l,j,ev',t',S,row,B,Cword,res,owned,park,retired,spare,bound⟩ :=
         later_finishes live m' out₀ (tag+1) (by omega) V' a' wp₁ hw
       have K : out₀=before++(innerBlock (W /ₘ Y) tag).flatMap factorFrame := by
         dsimp only [out₀]
         rw [Zeq,wireAfter_innerBlock _ _ _ _ E]
-      let N := max (W.natDegree+1) (G.natDegree+1)
-      let T := width (tag+G.natDegree)
-      have Wcap : W.natDegree+1≤N := le_max_left _ _
-      have Gcap : G.natDegree+1≤N := le_max_right _ _
-      change Y * (W /ₘ Y)=W at WY
-      change Y * (G /ₘ Y)=G at GY
-      have Wsum : Y.natDegree+(W /ₘ Y).natDegree=W.natDegree := by
-        rw [← natDegree_mul YM.ne_zero ZM.ne_zero,WY]
-      have Gsum : Y.natDegree+(G /ₘ Y).natDegree=G.natDegree := by
-        rw [← natDegree_mul YM.ne_zero CM.ne_zero,GY]
-      have Zd := ofDense_degree zs can
-      rw [Zeq] at Zd
-      change (W /ₘ Y).natDegree=zs.length-1 at Zd
-      have Zfit : zs.length≤N := by omega
-      have Yd := ofDense_degree _ (PublicHigherDerivativeTrim.canonical_kept a'.ws (1 : ZMod p) one_ne_zero)
-      rw [a'.w_eq] at Yd
-      change Y.natDegree=(a'.ws++[1]).length-1 at Yd
-      have Yfit : (a'.ws++[1]).length≤N := by omega
-      have Cd := ofDense_degree _ (PublicHigherDerivativeTrim.canonical_kept a'.cs (1 : ZMod p) one_ne_zero)
-      rw [a'.c_eq] at Cd
-      change (G /ₘ Y).natDegree=(a'.cs++[1]).length-1 at Cd
-      have Cfit : (a'.cs++[1]).length≤N := by omega
-      have tagFit : width tag≤T := Nat.succ_le_succ (Nat.log_mono_right (by omega))
-      have fence : out₀.length≤h.v.block.rest.length := by
-        have F := congrArg (fun z : PackedHead => z.rest.length) B
-        change h.v.block.rest.length=(out₀++_).length at F
-        rw [List.length_append] at F
-        omega
-      have cap := laterContinuationCost_le_writer m.pad tag
-        (laterOwnedQuotientCost p a.ws.length a.cs.length a'.ws) N T h.v.block.rest.length
-        before zs a'.ws a'.cs can hw Zfit Yfit Cfit tagFit fence
-      obtain ⟨clock,fit,trace⟩ := R
-      have P : ChargedSegment (tick (C := C) live)
-          (.next (.gcd m.wire m.flag m.d m.w m.z m.pad ⟨[],before⟩
-            (.run (.prior a.chain) ⟨bank (a.ws++[1]),bank (a.cs++[1])⟩)))
-          (.next (.gcd m.wire m.flag m.d m.w m'.z m.pad ⟨[],out₀⟩
-            (.run (.prior a'.chain) ⟨bank (a'.ws++[1]),bank (a'.cs++[1])⟩)))
-          (ev++a'.events) _ :=
-        ⟨clock,fit.trans (meter.trans (Nat.add_le_add_left cap _)),trace⟩
-      refine ⟨h,cs,l,j,(ev++a'.events)++ev',_,P.join S,aO ▸ row,?_,Cword,res.trans D.2.symm,owned,(park_install m q).trans park,
-        retired,fun nz => (spare nz).mono (Nat.le_of_lt dec)⟩
+      refine ⟨h,cs,l,j,(ev++a'.events)++ev',t+t',R.join S,aO ▸ row,?_,Cword,res.trans D.2.symm,owned,(park_install m q).trans park,
+        retired,(fun nz => (spare nz).mono (Nat.le_of_lt dec)),?_⟩
       · simpa only [D.1,K,List.flatMap_append,List.append_assoc] using B
+      · intro N J hn hj
+        have Wcap := (le_max_left (W.natDegree+1) (G.natDegree+1)).trans hn
+        have Gcap := (le_max_right (W.natDegree+1) (G.natDegree+1)).trans hn
+        have Zd := ofDense_degree zs can
+        rw [Zeq] at Zd
+        change (W /ₘ Y).natDegree=zs.length-1 at Zd
+        have Zfit : zs.length≤N := by omega
+        have Yd := laterKeptDegree a'.ws
+        rw [a'.w_eq] at Yd
+        change Y.natDegree=a'.ws.length at Yd
+        have Yfit : a'.ws.length+1≤N := by omega
+        have Cfit : max (Y.natDegree+1) ((G /ₘ Y).natDegree+1)≤N :=
+          max_le_iff.mpr ⟨by omega,by omega⟩
+        have tagFit : width tag≤width J := Nat.succ_le_succ (Nat.log_mono_right (by omega))
+        let B₀ := h.v.block.rest.length
+        let K₀ := laterOrdinaryStepCap p N J B₀
+        have fence : out₀.length≤B₀ := by
+          have F := congrArg (fun z : PackedHead => z.rest.length) B
+          change B₀=(out₀++_).length at F
+          rw [List.length_append] at F
+          omega
+        have Wnext : (a'.ws++[1]).length≤N := by simpa only [List.length_append,List.length_singleton] using Yfit
+        have Cnext : (a'.cs++[1]).length≤N := by
+          have d := laterKeptDegree a'.cs
+          rw [a'.c_eq] at d
+          simpa only [← d,List.length_append,List.length_singleton] using (le_max_right (Y.natDegree+1) ((G /ₘ Y).natDegree+1)).trans Cfit
+        have localCap := laterContinuationCost_le_writer m.pad tag
+          (laterOwnedQuotientCost p a.ws.length a.cs.length a'.ws) N (width J) B₀
+          before zs a'.ws a'.cs can hw Zfit Wnext Cnext tagFit fence
+        have Q := laterOwned_le (wPrefix := a.ws.length) (cPrefix := a.cs.length)
+          a'.ws (by rwa [← Wd]) (by rwa [← Gd]) Yfit
+        have uniform : laterContinuationWriterCap p (laterOwnedQuotientCost p a.ws.length a.cs.length a'.ws) N (width J) B₀≤
+            laterContinuationWriterCap p (laterOwnedUniformCap p N) N (width J) B₀ := by
+          simp only [laterContinuationWriterCap]
+          omega
+        have H := laterHead_le p e (span N hn) Yfit ew
+        have step : t≤K₀ := (meter.trans (Nat.add_le_add H ((localCap.trans uniform).trans
+          (Nat.le_add_right _ _)))).trans (le_max_right _ _)
+        have rank : (G /ₘ Y).natDegree+1≤G.natDegree := Nat.succ_le_of_lt dec
+        have tail := bound N J Cfit (by omega)
+        calc
+          t+t'≤K₀+((G /ₘ Y).natDegree+1)*K₀ := Nat.add_le_add step tail
+          _≤K₀+G.natDegree*K₀ := Nat.add_le_add_left (Nat.mul_le_mul_right _ rank) _
+          _=(G.natDegree+1)*K₀ := by rw [Nat.add_mul,Nat.one_mul,Nat.add_comm K₀ (G.natDegree*K₀)]
 termination_by G.natDegree
 decreasing_by exact dec
 
@@ -2539,7 +2705,7 @@ theorem first_nonunit_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Meta
       have L := a'.w_eq
       rw [emp] at L
       exact nonunit (L.symm.trans one)
-    obtain ⟨h,cs,l,j,ev',t',S,row,B,Cword,res,owned,park,retired,spare⟩ :=
+    obtain ⟨h,cs,l,j,ev',t',S,row,B,Cword,res,owned,park,retired,spare,_⟩ :=
       later_finishes (C := C) live m' out₀ 4 (by decide) V' a' wp₁ hw
     have K : out₀=before++(innerBlock (W /ₘ Y) 3).flatMap factorFrame := by
       dsimp only [out₀]
