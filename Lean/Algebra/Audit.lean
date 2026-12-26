@@ -10878,3 +10878,6 @@ end
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag.rearmed_singleton_output
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag.resumed_advance_on_stride
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag.resumed_advance_on_inner_done
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag.release_pure_from_guard
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag.resumed_advance_on_true_guard
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag.rearmed_pure_advance
