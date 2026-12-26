@@ -4383,6 +4383,20 @@ private theorem resident_squarefree_of_gcd_one {p : ℕ} [Fact p.Prime] (f : (ZM
     rwa [normalize_eq_one, EuclideanDomain.gcd_isUnit_iff, ← separable_def] at h
   exact H.squarefree
 
+/-- The actual idle resident stop owns the two retired packed heads for
+one record receiver. This records their current state, not a paid clear. -/
+def ResidentTerminalLoan (p : ℕ) [Fact p.Prime] {live : Lanes}
+    (stop : ResumeUnit C k live) : Prop :=
+  let ruler : WordHead := ⟨[],canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p⟩
+  match stop with
+  | .unit (.body park _ (.write _ mu _ w)) =>
+      w.mode=.done ∧ w.out.rest=[] ∧ w.count=⟨[],[]⟩ ∧ mu=ruler ∧
+        (∃ b : ZMod p, park.gcd=bank [b]) ∧ w.tags=⟨(natFrame 1).reverse,[]⟩
+  | .merged _ row a =>
+      a.mode=.done ∧ a.out.rest=[] ∧ a.source.rest=[] ∧ a.count=⟨[],[]⟩ ∧
+        row.frame.modulus=ruler
+  | _ => False
+
 /-- The actual next round either returns canonical local records on the
 existing fence, or hands its literal smaller successor to the same entry. -/
 private def ResidentRound.Step {p s : ℕ} [Fact p.Prime] (live : Lanes)
@@ -4393,7 +4407,8 @@ private def ResidentRound.Step {p s : ℕ} [Fact p.Prime] (live : Lanes)
     ResidentRecordSpec records ∧
     ((∃ (stop : ResumeUnit C k live),
         ChargedSegment (resumeUnitTick (C := C) live) (.prior x.entry) stop events clock ∧
-        resumeUnitOutput stop=some ⟨before,[]⟩ ∧ residentFactors scaled = ofDense x.coeffs^s) ∨
+        resumeUnitOutput stop=some ⟨before,[]⟩ ∧ residentFactors scaled = ofDense x.coeffs^s ∧
+          ResidentTerminalLoan p stop) ∨
     (∃ y : ResidentRound (p := p) k (s*p),
         y.before=before ∧ (ofDense y.coeffs).natDegree < (ofDense x.coeffs).natDegree ∧
         ofDense x.coeffs^s = residentFactors scaled * ofDense y.coeffs^(s*p) ∧
@@ -4439,7 +4454,7 @@ private theorem resident_pure_step {p s : ℕ} [Fact p.Prime] (live : Lanes)
 private theorem resident_done_single {p s : ℕ} [Fact p.Prime] (live : Lanes)
     (x : ResidentRound (p := p) k s) (stop : ResumeUnit C k live) (t : ℕ)
     (run : ChargedSegment (resumeUnitTick (C := C) live) (.prior x.entry) stop [] t)
-    (squarefree : Squarefree (ofDense x.coeffs))
+    (squarefree : Squarefree (ofDense x.coeffs)) (loan : ResidentTerminalLoan p stop)
     (out : resumeUnitOutput stop=some ⟨(factorFrame (ofDense x.coeffs,s)).reverse++x.before,[]⟩) :
     x.Step (C := C) live := by
   have spec : ResidentRecordSpec [(ofDense x.coeffs,1)] := by
@@ -4447,7 +4462,7 @@ private theorem resident_done_single {p s : ℕ} [Fact p.Prime] (live : Lanes)
     rw [List.mem_singleton] at ha
     subst a
     exact ⟨x.monic,squarefree,Nat.zero_lt_one⟩
-  refine ⟨[(ofDense x.coeffs,1)],t,[],spec,Or.inl ⟨stop,run,?_,?_⟩⟩
+  refine ⟨[(ofDense x.coeffs,1)],t,[],spec,Or.inl ⟨stop,run,?_,?_,loan⟩⟩
   · simpa only [residentScaled,List.map_cons,List.map_nil,List.flatMap_cons,List.flatMap_nil,
       List.append_nil,Nat.mul_one] using out
   · simp [residentFactors,residentScaled]
@@ -4463,14 +4478,15 @@ private theorem resident_singleton_step {p s : ℕ} [Fact p.Prime] (live : Lanes
     x.Step (C := C) live := by
   let F := ofDense x.coeffs
   obtain ⟨e,exp,_,_⟩ := x.spent
-  obtain ⟨_,unit,_,_,_,_,_,_,_,_,H,output⟩ := rearmed_singleton_output (C := C) live x.park x.row x.board x.before
+  obtain ⟨_,unit,l',i',b,_,_,_,_,_,H,output⟩ := rearmed_singleton_output (C := C) live x.park x.row x.board x.before
     x.origin x.layout x.cursor x.old x.coeffs e rfl x.root exp nonzero degree
     (F^p) (x.monic.pow p) x.read rfl s x.scaleWord x.scalePositive x.scale x.ready [] 0
     (resident_ready_entry (C := C) live x)
   have gcd : normalize (EuclideanDomain.gcd F F.derivative)=1 :=
     normalize_eq_one.mpr (isUnit_of_dvd_one
       ((EuclideanDomain.gcd_dvd_right _ _).trans (unit.dvd : F.derivative ∣ 1)))
-  exact resident_done_single (C := C) live x _ _ H (resident_squarefree_of_gcd_one F gcd) output
+  refine resident_done_single (C := C) live x _ _ H (resident_squarefree_of_gcd_one F gcd) ?_ output
+  exact ⟨rfl,rfl,rfl,PublicNonmonicNormalizedLower.liveModulus l' _ p i' [],⟨b,rfl⟩,rfl⟩
 
 private theorem resident_unit_step {p s : ℕ} [Fact p.Prime] (live : Lanes)
     (x : ResidentRound (p := p) k s) (regular : 0<(ofDense x.coeffs).derivative.natDegree)
@@ -4478,21 +4494,23 @@ private theorem resident_unit_step {p s : ℕ} [Fact p.Prime] (live : Lanes)
     x.Step (C := C) live := by
   let F := ofDense x.coeffs
   obtain ⟨e,exp,_,power⟩ := x.spent
-  obtain ⟨split,_,_,_,_,_,_,_,_,_,_,_,H⟩ := rearmed_regular_unit_output (C := C) live x.park x.row x.board x.before
+  obtain ⟨split,_,_,_,_,l',i',_,_,_,_,_,H⟩ := rearmed_regular_unit_output (C := C) live x.park x.row x.board x.before
     x.origin x.layout x.cursor x.old x.coeffs e rfl x.root exp power regular unit
     (F^p) (x.monic.pow p) x.read rfl s x.scaleWord x.scalePositive x.scale x.ready [] 0
     (resident_ready_entry (C := C) live x)
-  refine resident_done_single (C := C) live x _ _ H (resident_squarefree_of_gcd_one F unit) ?_
-  rw [show ofDense x.coeffs=ofDense (x.coeffs.dropLast++[1]) from congrArg ofDense split]
-  rfl
+  refine resident_done_single (C := C) live x _ _ H (resident_squarefree_of_gcd_one F unit) ?_ ?_
+  · exact ⟨rfl,rfl,rfl,PublicNonmonicNormalizedLower.liveModulus l' _ p i' [],⟨1,rfl⟩,rfl⟩
+  · rw [show ofDense x.coeffs=ofDense (x.coeffs.dropLast++[1]) from congrArg ofDense split]
+    rfl
 
 private theorem resident_done_records {p s : ℕ} [Fact p.Prime] (live : Lanes)
     (x : ResidentRound (p := p) k s) (rs : List ((ZMod p)[X]×ℕ))
     (stop : ResumeUnit C k live) (t : ℕ) (events : List Bool)
     (run : ChargedSegment (resumeUnitTick live) (.prior x.entry) stop events t)
     (out : resumeUnitOutput stop=some ⟨((residentScaled s rs).flatMap factorFrame).reverse++x.before,[]⟩)
-    (spec : ResidentRecordSpec rs) (prod : residentFactors rs = ofDense x.coeffs) : x.Step (C := C) live := by
-  refine ⟨rs,t,events,spec,Or.inl ⟨stop,run,out,?_⟩⟩
+    (spec : ResidentRecordSpec rs) (prod : residentFactors rs = ofDense x.coeffs)
+    (loan : ResidentTerminalLoan p stop) : x.Step (C := C) live := by
+  refine ⟨rs,t,events,spec,Or.inl ⟨stop,run,out,?_,loan⟩⟩
   rw [resident_weight,prod]
 
 private theorem resident_ordinary_step {p s : ℕ} [Fact p.Prime] (live : Lanes)
@@ -4517,13 +4535,18 @@ private theorem resident_ordinary_step {p s : ℕ} [Fact p.Prime] (live : Lanes)
     exact H.trans EF.symm
   have complete (one : inner.residual=1) : residentFactors inner.emitted=F := by
     simpa only [one,mul_one] using prod
+  have modulus : c.v.keep.row.frame.modulus =
+      ⟨[],canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p⟩ := by
+    rw [row]
+    exact PublicNonmonicNormalizedLower.liveModulus l _ p i []
   rcases shape with ⟨H,one,_,count,blank⟩ | ⟨cs,H,Cword,residual,owned⟩
   · have T : ChargedSegment (resumeUnitTick (C := C) live) (.prior x.entry)
         (.ordinary (.ordinary x.park.pad ⟨x.before,[]⟩ (.innerComplete c))) events t := by
       simpa only [List.nil_append,H] using trace
     obtain ⟨z,_,paid⟩ := finish_resumed_ordinary live x.park.pad x.before c s x.scaleWord
       x.scalePositive x.scale ready blank inner.emitted (initialOrdinaryTagsPositive fs) block count events t T
-    exact resident_done_records live x inner.emitted _ _ events paid rfl (resident_inner_spec fs) (complete one)
+    exact resident_done_records live x inner.emitted _ _ events paid rfl
+      (resident_inner_spec fs) (complete one) ⟨rfl,rfl,rfl,rfl,modulus⟩
   · have T : ChargedSegment (resumeUnitTick (C := C) live) (.prior x.entry)
         (.ordinary (.ordinary x.park.pad ⟨x.before,[]⟩ (.innerDone c))) events t := by
       simpa only [List.nil_append,H] using trace
@@ -4535,7 +4558,8 @@ private theorem resident_ordinary_step {p s : ℕ} [Fact p.Prime] (live : Lanes)
         cases j <;> simp [ofDense,coeff_one]
       obtain ⟨z,bits,_,_,paid⟩ := finish_resumed_exhausted live x.park.pad x.before c s x.scaleWord
         x.scalePositive x.scale ready kept (terminal H) inner.emitted (initialOrdinaryTagsPositive fs) block events t T
-      exact resident_done_records live x inner.emitted _ _ events paid rfl (resident_inner_spec fs) (complete one)
+      exact resident_done_records live x inner.emitted _ _ events paid rfl
+        (resident_inner_spec fs) (complete one) ⟨rfl,rfl,rfl,rfl,modulus⟩
     · obtain ⟨exit,Y,retWord,retPair⟩ := owned empty
       obtain ⟨parse,hpow,deg,b,bits,cap,_,R,V,paid⟩ :=
         resumed_advance_on_inner_done live x.park.pad ⟨x.before,[]⟩ c O l i fs cs empty row exit Y Cword
@@ -4595,19 +4619,19 @@ theorem resident_round_finishes {p s : ℕ} [Fact p.Prime] (live : Lanes)
     ∃ (rs : List ((ZMod p)[X]×ℕ)) (stop : ResumeUnit C k live) (t : ℕ) (events : List Bool),
       ChargedSegment (resumeUnitTick live) (.prior x.entry) stop events t ∧
       resumeUnitOutput stop=some ⟨(rs.flatMap factorFrame).reverse++x.before,[]⟩ ∧
-      residentFactors rs = ofDense x.coeffs^s ∧ ResidentRecordSpec rs := by
+      residentFactors rs = ofDense x.coeffs^s ∧ ResidentRecordSpec rs ∧ ResidentTerminalLoan p stop := by
   generalize E : (ofDense x.coeffs).natDegree=d
   induction d using Nat.strong_induction_on generalizing s x with
   | ind d ih =>
     obtain ⟨localRs,clock,events,spec,reply⟩ := resident_round_step (C := C) live x
     let scaled := residentScaled s localRs
-    rcases reply with ⟨stop,trace,out,product⟩ | ⟨y,fence,shrink,factor,trace⟩
-    · exact ⟨scaled,stop,clock,events,trace,out,product,resident_spec_scale s x.scalePositive spec⟩
+    rcases reply with ⟨stop,trace,out,product,loan⟩ | ⟨y,fence,shrink,factor,trace⟩
+    · exact ⟨scaled,stop,clock,events,trace,out,product,resident_spec_scale s x.scalePositive spec,loan⟩
     · have hlt : (ofDense y.coeffs).natDegree<d := by rw [← E]; exact shrink
-      obtain ⟨tail,stop,cost,rest,finish,output,product,restSpec⟩ :=
+      obtain ⟨tail,stop,cost,rest,finish,output,product,restSpec,loan⟩ :=
         ih (ofDense y.coeffs).natDegree hlt y rfl
       refine ⟨scaled++tail,stop,clock+cost,events++rest,trace.join finish,?_,?_,
-        resident_spec_append (resident_spec_scale s x.scalePositive spec) restSpec⟩
+        resident_spec_append (resident_spec_scale s x.scalePositive spec) restSpec,loan⟩
       · simpa only [List.flatMap_append,List.reverse_append,List.append_assoc,fence,scaled] using output
       · rw [residentFactors,List.map_append,List.prod_append,← residentFactors,← residentFactors,product]
         exact factor.symm
@@ -4622,10 +4646,10 @@ theorem resident_finishes_from_returned {p s : ℕ} [Fact p.Prime] (live : Lanes
     ∃ (rs : List ((ZMod p)[X]×ℕ)) (stop : ResumeUnit C k live) (cost : ℕ) (tail : List Bool),
       ChargedSegment (resumeUnitTick live) (.prior (.prior start)) stop (events++tail) ((t+1)+cost) ∧
       resumeUnitOutput stop=some ⟨(rs.flatMap factorFrame).reverse++x.before,[]⟩ ∧
-      residentFactors rs = ofDense x.coeffs^s ∧ ResidentRecordSpec rs := by
-  obtain ⟨rs,stop,cost,tail,finish,output,ident,spec⟩ := resident_round_finishes (C := C) live x
+      residentFactors rs = ofDense x.coeffs^s ∧ ResidentRecordSpec rs ∧ ResidentTerminalLoan p stop := by
+  obtain ⟨rs,stop,cost,tail,finish,output,ident,spec,loan⟩ := resident_round_finishes (C := C) live x
   have P := before_resume_unit live (resume_rearmed_prefix live x.park run)
-  exact ⟨rs,stop,cost,tail,P.join finish,output,ident,spec⟩
+  exact ⟨rs,stop,cost,tail,P.join finish,output,ident,spec,loan⟩
 
 /-- Starting from the existing literal raw nonunit rearm, the resident
 loop produces a packed list reconstructing the normalized input.
@@ -4668,7 +4692,7 @@ theorem serial_raw_resident_reconstructs {p : ℕ} [Fact p.Prime] (live : Lanes)
         ChargedSegment (resumeUnitTick live) (.prior (.prior (.merge (.prior true start))))
           stop (events++tail) paid ∧
         resumeUnitOutput stop=some ⟨(rs.flatMap factorFrame).reverse,[]⟩ ∧
-        residentFactors rs = ofDense (pre'++[1]) ∧ ResidentRecordSpec rs) := by
+        residentFactors rs = ofDense (pre'++[1]) ∧ ResidentRecordSpec rs ∧ ResidentTerminalLoan p stop) := by
   intro modulus raw pre' init sem start
   obtain ⟨e,r₀,old,fs,last,c,l,i,events,cap,origin,earlier,rootEq,prior,row,unfinished⟩ :=
     serial_raw_first_repeat_rearm live hC pre lead h hl positive a b work X Y B hWork hCap hBank
@@ -4709,7 +4733,7 @@ theorem serial_raw_resident_reconstructs {p : ℕ} [Fact p.Prime] (live : Lanes)
       (.returned (x.park.reenter x.row x.board ⟨x.before,[]⟩ ⟨[],[]⟩ ⟨[],[]⟩)) events clock := by
     rw [R]
     exact ⟨clock,le_rfl,exactRun⟩
-  obtain ⟨rs,stop,cost,tail,finish,output,ident,spec⟩ := resident_finishes_from_returned live x events clock startRun
+  obtain ⟨rs,stop,cost,tail,finish,output,ident,spec,loan⟩ := resident_finishes_from_returned live x events clock startRun
   let f := ofDense (pre'++[1])
   have fpos : 0<f.natDegree := by
     rw [ofDense_degree _ (PublicHigherDerivativeTrim.canonical_kept pre' (1 : ZMod p) one_ne_zero)]
@@ -4729,7 +4753,7 @@ theorem serial_raw_resident_reconstructs {p : ℕ} [Fact p.Prime] (live : Lanes)
   refine ⟨(sem.emitted++first)++rs,stop,_,tail,finish,?_,?_,
     resident_spec_append
       (resident_spec_append (resident_inner_spec pre') (resident_spec_scale p P.pos (resident_inner_spec fs)))
-      spec⟩
+      spec,loan⟩
   · have Hout : before=(sem.emitted.flatMap factorFrame).reverse := by
       change (residualKeep old.v).block.rest.reverse++(residualKeep old.v).block.past=_
       rw [earlier]
@@ -4744,5 +4768,265 @@ theorem serial_raw_resident_reconstructs {p : ℕ} [Fact p.Prime] (live : Lanes)
       ident',Nat.pow_two,pow_mul]
     rw [mul_assoc, ← power, ← mul_pow,contracted,← semPower]
     exact original
+
+
+namespace ResidentReceive
+
+open PublicSerialResidualContinue.PackedRecordRelay
+open PublicRemainderSettle (Wipe)
+
+/-- Exactly the active loans of this suffix. The source is the old global
+output head; neither the other terminal tapes nor a copy of the global
+output are available as extra workspace. -/
+structure Loan where
+  ruler : ReceiveOne.Ruler
+  source : PackedHead
+  metadata : PackedHead
+  denseBank : PackedHead
+  count : WordHead
+
+private def fencedLoan (r : ReceiveOne.Ruler) (source metadata denseBank : PackedHead)
+    (count : WordHead) : Option Loan :=
+  match source.rest,count.past,count.rest with
+  | [],[],[] => some ⟨r,source,metadata,denseBank,count⟩
+  | _,_,_ => none
+
+/-- Select only an actual idle writer/relay. Unit lends its old tag and
+gcd; merged lends the parked tag and the spent local source. Neither
+packed loan is required to be blank at this switch. -/
+def loans {live : Lanes} : ResumeUnit C k live → Option Loan
+  | .unit (.body park _ (.write _ mu _ a)) =>
+    match a.mode with
+    | .done => fencedLoan ⟨mu,park.flag⟩ a.out a.tags park.gcd a.count
+    | _ => none
+  | .merged park row a =>
+    match a.mode with
+    | .done => fencedLoan ⟨row.frame.modulus,park.flag⟩ a.out park.staleTag a.source a.count
+    | _ => none
+  | _ => none
+
+private theorem loans_idle (live : Lanes) (stop : ResumeUnit C k live) (a : Loan)
+    (h : loans stop=some a) : resumeUnitTick live stop=(stop,[]) := by
+  cases stop with
+  | unit u =>
+    cases u with
+    | body park b w =>
+      cases w with
+      | write pad mu guide w =>
+        cases E : w.mode <;> simp [loans,E] at h
+        simp [resumeUnitTick,repeatUnitTick,MountedPrimeBlock.tick,
+          PublicSquarefreeBlockCodec.Writer.tickMode,E]
+      | _ => cases h
+    | _ => cases h
+  | merged park row w =>
+    cases E : w.mode <;> simp [loans,E] at h
+    simp [resumeUnitTick,PackedRecordRelay.tick,E]
+  | _ => cases h
+
+private theorem loans_exact {p : ℕ} [Fact p.Prime] {live : Lanes} (stop : ResumeUnit C k live)
+    (h : ResidentTerminalLoan p stop) :
+    ∃ a : Loan, loans stop=some a ∧ a.count=⟨[],[]⟩ ∧
+      a.ruler.modulus=⟨[],canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p⟩ ∧
+      some a.source=resumeUnitOutput stop := by
+  cases stop with
+  | unit u =>
+    cases u with
+    | body park b w =>
+      cases w with
+      | write pad mu guide w =>
+        simp only [ResidentTerminalLoan] at h
+        obtain ⟨mode,fence,count,muEq,_,_⟩ := h
+        refine ⟨⟨⟨mu,park.flag⟩,w.out,w.tags,park.gcd,w.count⟩,?_,count,muEq,?_⟩
+        · simp [loans,fencedLoan,mode,fence,count]
+        · simp [resumeUnitOutput,mode]
+      | _ => cases h
+    | _ => cases h
+  | merged park row w =>
+    simp only [ResidentTerminalLoan] at h
+    obtain ⟨mode,fence,_,count,muEq⟩ := h
+    refine ⟨⟨⟨row.frame.modulus,park.flag⟩,w.out,park.staleTag,w.source,w.count⟩,
+      ?_,count,muEq,?_⟩
+    · simp [loans,fencedLoan,mode,fence,count]
+    · simp [resumeUnitOutput,mode]
+  | _ => cases h
+
+private theorem rulerLow {p : ℕ} [Fact p.Prime] (r : ReceiveOne.Ruler)
+    (h : r.modulus=⟨[],canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p⟩) :
+    (r.modulus.rest.head? == some false)=decide (p=2) := by
+  rw [h]
+  change (some (low p) == some false)=decide (p=2)
+  obtain hp | hp := (Fact.out : p.Prime).eq_two_or_odd
+  · subst p
+    rfl
+  · have ne : p≠2 := by omega
+    simp [low,hp,ne]
+
+private def wipeStart (a : PackedHead) : Wipe PackedCell :=
+  ⟨.seek,a.past,a.rest⟩
+
+private def wipeDone (a : Wipe PackedCell) : Bool :=
+  match a.mode with | .done => true | _ => false
+
+private def clearCost (a : PackedHead) : ℕ :=
+  (a.rest.length+1)+(a.rest.length+a.past.length+1)
+
+def Loan.inletCost (a : Loan) : ℕ :=
+  1+clearCost a.metadata+1+clearCost a.denseBank+1+(a.source.past.length+1)
+
+/-- During a wipe the other packed loan is parked in its literal state.
+After the second wipe they have separate uses, metadata and dense bank. -/
+inductive State (C k : ℕ) (live : Lanes) where
+  | prior (s : ResumeUnit C k live)
+  | wiping (second : Bool) (r : ReceiveOne.Ruler)
+      (source other : PackedHead) (count : WordHead) (w : Wipe PackedCell)
+  | rewind (r : ReceiveOne.Ruler) (source metadata denseBank : PackedHead) (count : WordHead)
+  | reading (s : ReceiveOne.Machine)
+  | empty (r : ReceiveOne.Ruler) (source metadata denseBank : PackedHead) (count : WordHead)
+
+/-- Continue the same resident run. Clear the two retired heads, then
+move the global cursor left once. All subsequent cursor moves belong to
+the existing one-record reader, not to another global seek. -/
+def tick (live : Lanes) : State C k live → State C k live × List Bool
+  | .prior s =>
+    match loans s with
+    | some a => (.wiping false a.ruler a.source a.denseBank a.count (wipeStart a.metadata),[])
+    | none => let q := resumeUnitTick live s; (.prior q.1,q.2)
+  | .wiping second r source other count w =>
+    if wipeDone w then
+      let cleared : PackedHead := ⟨w.past,w.rest⟩
+      if second then (.rewind r source other cleared count,[])
+      else (.wiping true r source cleared count (wipeStart other),[])
+    else
+      let q := PublicRemainderSettle.wipeTick w
+      (.wiping second r source other count q.1,q.2)
+  | .rewind r source metadata denseBank count =>
+    match source.past with
+    | c::cs => (.rewind r ⟨cs,c::source.rest⟩ metadata denseBank count,[])
+    | [] =>
+      match source.rest with
+      | [] => (.empty r source metadata denseBank count,[])
+      | _::_ => (.reading (ReceiveOne.start r source metadata denseBank count),[])
+  | .reading s => let q := ReceiveOne.step s; (.reading q.1,q.2)
+  | s@(.empty ..) => (s,[])
+
+private theorem before_loans (live : Lanes) {start stop : ResumeUnit C k live}
+    {events : List Bool} {clock : ℕ}
+    (H : ChargedSegment (resumeUnitTick live) start stop events clock) :
+    ChargedSegment (tick live) (.prior start) (.prior stop) events clock := by
+  let test (s : ResumeUnit C k live) := (loans s).isSome
+  have idle (s : ResumeUnit C k live) (h : test s=true) : resumeUnitTick live s=(s,[]) := by
+    cases E : loans s with
+    | none => simp [test,E] at h
+    | some a => exact loans_idle live s a E
+  have go (s : ResumeUnit C k live) (h : test s=false) :
+      tick live (.prior s)=(.prior (resumeUnitTick live s).1,(resumeUnitTick live s).2) := by
+    cases E : loans s with
+    | none => simp only [tick,E]
+    | some _ => simp [test,E] at h
+  obtain ⟨n,hn,N⟩ := H
+  obtain ⟨j,hj,J⟩ := PublicHigherCutoffFourth.before_switch test (resumeUnitTick live)
+    (tick live) State.prior idle go n start stop events N
+  exact ⟨j,hj.trans hn,J⟩
+
+private theorem cleared (live : Lanes) (second : Bool) (r : ReceiveOne.Ruler)
+    (source other a : PackedHead) (count : WordHead) :
+    ChargedSegment (tick (C := C) (k := k) live)
+      (.wiping second r source other count (wipeStart a))
+      (.wiping second r source other count ⟨.done,[],[]⟩) [] (clearCost a) := by
+  have idle (w : Wipe PackedCell) (h : wipeDone w=true) : PublicRemainderSettle.wipeTick w=(w,[]) := by
+    rcases w with ⟨mode,ps,rs⟩
+    cases mode <;> first | rfl | cases h
+  have go (w : Wipe PackedCell) (h : wipeDone w=false) :
+      tick (C := C) (k := k) live (.wiping second r source other count w)=
+        (.wiping second r source other count (PublicRemainderSettle.wipeTick w).1,(PublicRemainderSettle.wipeTick w).2) := by
+    simp [tick,h]
+  exact PublicHigherCutoffFourth.before_switch wipeDone PublicRemainderSettle.wipeTick (tick live)
+    (State.wiping second r source other count) idle go (clearCost a) (wipeStart a) ⟨.done,[],[]⟩ []
+    (PublicRemainderSettle.wipe_from_split a.past a.rest)
+
+private theorem rewind_to_reader (live : Lanes) (r : ReceiveOne.Ruler)
+    (metadata denseBank : PackedHead) (count : WordHead) (ps rs : List PackedCell)
+    (nonempty : ps.reverse++rs≠[]) :
+    execute (tick (C := C) (k := k) live) (ps.length+1)
+      (.rewind r ⟨ps,rs⟩ metadata denseBank count) =
+      (.reading (ReceiveOne.start r ⟨[],ps.reverse++rs⟩ metadata denseBank count),[]) := by
+  induction ps generalizing rs with
+  | nil =>
+    cases rs with
+    | nil => exact (nonempty rfl).elim
+    | cons c cs => rfl
+  | cons c ps ih =>
+    rw [List.length_cons,execute.eq_2]
+    change execute (tick live) (ps.length+1) (.rewind r ⟨ps,c::rs⟩ metadata denseBank count) = _
+    have H := ih (c::rs) (by simp)
+    simpa only [List.reverse_cons,List.append_assoc,List.singleton_append] using H
+
+private theorem on_reader (live : Lanes) (s : ReceiveOne.Machine) (n : ℕ) :
+    execute (tick (C := C) (k := k) live) n (.reading s) =
+      let q := execute ReceiveOne.step n s
+      (.reading q.1,q.2) := by
+  induction n generalizing s with
+  | zero => rfl
+  | succ n ih => simp only [execute.eq_2,tick,ih]
+
+private theorem one (live : Lanes) {s z : State C k live} (h : tick live s=(z,[])) :
+    ChargedSegment (tick live) s z [] 1 :=
+  ⟨1,le_rfl,by simp [execute,h]⟩
+
+/-- First record of the *same* successful resident run. There is one
+terminal switch, two paid clears, and one global rewind. The reader
+leaves the suffix on the same global head and the metadata/dense data
+on the two real loans. No further packet is read here. -/
+theorem mounted {p : ℕ} [Fact p.Prime] (live : Lanes)
+    {start stop : ResumeUnit C k live} {events : List Bool} {clock : ℕ}
+    (run : ChargedSegment (resumeUnitTick live) start stop events clock)
+    (owned : ResidentTerminalLoan p stop) (g : (ZMod p)[X]) (m : ℕ) (tail : List PackedCell)
+    (out : resumeUnitOutput stop=some ⟨(factorFrame (g,m)++tail).reverse,[]⟩) :
+    let cs := dense g
+    ∃ a : Loan, loans stop=some a ∧
+      ChargedSegment (tick live) (.prior start)
+        (.reading (.done a.ruler ⟨(natFrame m++natFrame cs.length).reverse,[]⟩
+          ⟨(factorFrame (g,m)).reverse,tail⟩ (bank cs) ⟨[],[]⟩))
+        events (clock+(a.inletCost+ReceiveOne.cost (decide (p=2)) m cs)) := by
+  intro cs
+  let packed := factorFrame (g,m)++tail
+  obtain ⟨a,choice,count,modulus,source⟩ := loans_exact stop owned
+  have src : a.source=⟨packed.reverse,[]⟩ := Option.some.inj (source.trans out)
+  have nonempty : packed≠[] := by simp [packed,factorFrame,natFrame,packet]
+  let r := a.ruler
+  let blank : PackedHead := ⟨[],[]⟩
+  let zeroCount : WordHead := ⟨[],[]⟩
+  have inlet : tick live (.prior stop)=
+      (.wiping false r a.source a.denseBank a.count (wipeStart a.metadata),[]) := by
+    simp only [tick,choice,r]
+  have first : tick (C := C) (k := k) live (.wiping false r a.source a.denseBank a.count ⟨.done,[],[]⟩)=
+      (.wiping true r a.source blank a.count (wipeStart a.denseBank),[]) := rfl
+  have second : tick (C := C) (k := k) live (.wiping true r a.source blank a.count ⟨.done,[],[]⟩)=
+      (.rewind r a.source blank blank a.count,[]) := rfl
+  have rewind : ChargedSegment (tick (C := C) (k := k) live) (.rewind r a.source blank blank a.count)
+      (.reading (ReceiveOne.start r ⟨[],packed⟩ blank blank zeroCount)) [] (a.source.past.length+1) := by
+    rw [src,count]
+    refine ⟨packed.reverse.length+1,le_rfl,?_⟩
+    have H := rewind_to_reader (C := C) (k := k) live r blank blank zeroCount packed.reverse []
+      (by simpa only [List.reverse_reverse,List.append_nil] using nonempty)
+    simpa only [List.reverse_reverse,List.append_nil] using H
+  have prep := ((((one live inlet).join (cleared live false r a.source a.denseBank a.metadata a.count)).join
+    (one live first)).join (cleared live true r a.source blank a.denseBank a.count)).join
+      ((one live second).join rewind)
+  obtain ⟨n,hn,N⟩ := ReceiveOne.mounted r (rulerLow r modulus) g m [] tail
+  have read : ChargedSegment (tick (C := C) (k := k) live)
+      (.reading (ReceiveOne.start r ⟨[],packed⟩ blank blank zeroCount))
+      (.reading (.done r ⟨(natFrame m++natFrame cs.length).reverse,[]⟩
+        ⟨(factorFrame (g,m)).reverse,tail⟩ (bank cs) ⟨[],[]⟩))
+      [] (ReceiveOne.cost (decide (p=2)) m cs) := by
+    refine ⟨n,hn,?_⟩
+    rw [on_reader,N]
+    simp only [List.append_nil]
+    rfl
+  refine ⟨a,choice,?_⟩
+  simpa only [Loan.inletCost,Nat.add_assoc,List.append_nil] using
+    (before_loans live run).join (prep.join read)
+
+end ResidentReceive
 
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag
