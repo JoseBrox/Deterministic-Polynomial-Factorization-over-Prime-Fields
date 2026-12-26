@@ -10898,3 +10898,5 @@ end
 #print axioms PrimeFieldFactorization.PublicDispatcher.jobsFromRecords_product
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.packetNativeReader
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.collectAfterFirstSealFromPacket
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.collectReached_terminal_sameChart
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.collectReached_early_of_observed

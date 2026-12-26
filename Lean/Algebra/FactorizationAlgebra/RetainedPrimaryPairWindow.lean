@@ -5,6 +5,7 @@ public import FactorizationAlgebra.RetainedPrimaryFirstOwners
 public import FactorizationAlgebra.RetainedPrimaryAnchoredDrive
 public import FactorizationAlgebra.RetainedIssuedPowerPreflight
 public import FactorizationAlgebra.RetainedPrimaryPacket
+public import FactorizationAlgebra.RetainedPrimaryPointwiseLive
 public import FactorizationAlgebra.RetainedPrimaryTerminal
 
 /-! Use the literal owner-free first normalization and original selected
@@ -593,6 +594,112 @@ def collectAfterFirstSealFromPacket (P : PrimaryPacket.Packet p (n+1))
     (hf : denseCertificatePolynomial f = A.original.source) :
     Option ((ZMod p)[X] × (ZMod p)[X]) :=
   collectAfterFirstSeal A f tp start port (packetNativeReader P A) fc hE fallback hf
+
+end
+end PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow
+
+namespace PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow
+noncomputable section
+open PrimaryWindowChart (chart source tower nativeWord nativeWord_exact)
+open PrimaryReachedOwner (Next)
+open PrimaryAnchoredDrive (owners)
+
+variable {p n d s a ell : ℕ} [Fact p.Prime] [Fact (Nat.Prime (n+1))]
+variable {K₀ : Type} [Field K₀] [Finite K₀] [Algebra (ZMod p) K₀]
+variable (A : PrimaryFirstWindow.Input p n d K₀)
+variable (f : DenseMaskRow (ZMod p) s) (tp : Fin (a+1) → K₀) (start : Fin (a+1))
+variable (port : (i : ℕ) → RetainedScalarRootPort (Next (tower A i)) (n+1))
+variable (reader : (i : ℕ) → PrimeFieldScalarReader (K := Next (tower A i)) p)
+variable (fc : (i : ℕ) → Fintype (Next (tower A i)))
+
+local notation "T" => tower A ell
+local notation "KK" => Next T
+local notation "D" => chart A (ell+1)
+local notation "F" => source A (ell+1)
+local notation "Q" => (n+1)
+local notation "word" => nativeWord A (ell+1) f
+local notation "cap" => reachedCap n d
+local notation "h" => A.original.source
+local notation "owner" => owners A (ell+1) tp
+local instance diagDecEq : DecidableEq KK := Classical.decEq _
+
+theorem collectReached_terminal_sameChart
+    (hf : denseCertificatePolynomial f = h)
+    (hprod : (h).map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j)))
+    (r : reachedReply A f tp start port ell)
+    (W : Fin (a+1) → SplitCoverDivisor F Q)
+    (hObs : IssuedPowerPreflight.AnchoredObservedOn A f tp hprod start (port ell) (ell+1) cap W r)
+    (hEach : let _ := PrimaryWindowChart.coverFact A (ell+1)
+      let _ := PrimaryWindowChart.coverFiniteDim A (ell+1)
+      let _ := PrimaryWindowChart.coverGalois A (ell+1)
+      ∀ j, MountedOwnerLive.LiveAt D (terminalInfinitySeed D) (ell+1-2) (W j))
+    (hWindow : 3 ≤ ell+1 ∧ ell+1 ≤ cap)
+    (ch : CharP KK p)
+    (w : Fin Q × Fin Q → ℕ) (free checks fuel : ℕ)
+    (cells : ∀ i, MountedOwnerSeal.Sealed KK n s (r.1 i).2.v d F w)
+    (ht : r.2 = .terminal (ell+1) w free checks cells) :
+    ∃ g b, collectReached A f tp start port reader fc cap fuel ell r = some (g,b) ∧ ProperSplit h g b := by
+  let _ := PrimaryWindowChart.coverFact A (ell+1)
+  let _ := PrimaryWindowChart.coverFiniteDim A (ell+1)
+  let _ := PrimaryWindowChart.coverGalois A (ell+1)
+  let _ : Fintype KK := fc ell
+  let _ : CharP KK p := ch
+  have hw := nativeWord_exact A (ell+1) f hf
+  have hc : PrimaryReachedDrive.windowCap T word = cap := calc
+    _ = _ := PrimaryReachedDrive.windowCap_exact T word
+    _ = cap := by erw [hw,PrimaryWindowChart.degree]
+  obtain ⟨rows,ob⟩ := hObs
+  rw [ht,← hc] at ob
+  have hne : h ≠ 1 := by
+    intro hy
+    have H := A.original.degree
+    rw [hy,natDegree_one] at H
+    exact (Nat.mul_pos (Nat.succ_pos n) A.original.degree_pos).ne' H.symm
+  obtain ⟨_,out,hr,hProper,_⟩ :=
+    @PrimaryPointwiseLive.native_of_individual K₀ _ _ p n ell T d s a _ (fc ell) ch _ h
+      (PrimaryWindowChart.coverFact A (ell+1)) (PrimaryWindowChart.coverFiniteDim A (ell+1))
+      (PrimaryWindowChart.coverGalois A (ell+1)) D (PrimaryWindowChart.tame A (ell+1))
+      A.original.monic A.original.splits A.original.separable hne word hw (hc.symm ▸ hWindow)
+      owner _ W rows start r.1 w free checks cells ob hEach (port ell) (reader ell)
+  let decode : SignedOuterNative.NativeOut KK p Q → (ZMod p)[X] × (ZMod p)[X] := fun x =>
+    match x.2.2 with
+    | .inl (g,b) | .inr (_,_,g,b) => (g,b)
+  have hCollect : collectReached A f tp start port reader fc cap fuel ell r = some (decode out) := by
+    rw [collectReached,ht]
+    dsimp only [reachedContext,PrimaryAnchoredDrive.ctx,PrimaryReachedDrive.ctx]
+    erw [hr]
+    simp only [Option.map_some]
+    rcases hTag : out.2.2 with ⟨g,b⟩ | ⟨γ,i,g,b⟩ <;> simp only [decode,hTag]
+  refine ⟨(decode out).1,(decode out).2,hCollect,?_⟩
+  rcases hTag : out.2.2 with ⟨g,b⟩ | ⟨γ,i,g,b⟩ <;>
+    simpa only [decode, markedNativeReplyProper, hTag] using hProper
+
+
+/-- A literal early collector reply uses the existing native reader,
+with its same anchors and original root predicates. -/
+theorem collectReached_early_of_observed
+    (hprod : (h).map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j)))
+    (r : reachedReply A f tp start port ell)
+    (W : Fin (a+1) → SplitCoverDivisor F Q)
+    (hObs : IssuedPowerPreflight.AnchoredObservedOn A f tp hprod start (port ell) (ell+1) cap W r)
+    (ch : CharP KK p) {w g b : KK[X]}
+    (he : PrimaryReachedNative.earlyWords r.2 = some (w,g,b)) (fuel : ℕ) :
+    ∃ c : (ZMod p)[X], collectReached A f tp start port reader fc cap fuel ell r = some (c,h /ₘ c) ∧
+      ProperSplit h c (h /ₘ c) := by
+  let _ : CharP KK p := ch
+  obtain ⟨c,expected,proper,_⟩ := IssuedPowerPreflight.anchored_observed_early A f tp hprod
+    start (port ell) (ell+1) cap W r hObs (reader ell) he
+  refine ⟨c,?_,proper⟩
+  have E : collectReached A f tp start port reader fc cap fuel ell r =
+      PrimaryReachedNative.readEarly p (reader ell) r.2 := by
+    cases tag : r.2 with
+    | widthSplit _ _ _ => rw [collectReached,tag]
+    | rank _ _ _ _ _ _ => rw [collectReached,tag]
+    | homogenizer _ _ _ _ _ => rw [collectReached,tag]
+    | empty _ => rw [tag] at he; cases he
+    | next _ _ _ _ _ => rw [tag] at he; cases he
+    | terminal _ _ _ _ _ => rw [tag] at he; cases he
+  exact E.trans expected
 
 end
 end PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow
