@@ -2899,6 +2899,34 @@ open ConductorLiveAccumulation (Layout)
 set_option autoImplicit false
 variable {C k : ℕ}
 
+/-- The measured regular lead through the reserve release. All wipes
+keep the actual previous row or held head as a parameter. -/
+def RepeatPark.regularLeadCap (park : RepeatPark) (p oldRows rows degree inlet : ℕ) : ℕ :=
+  inlet+((1+PublicSerialResidualCross.regularPositiveCrossCost p park.oldFactor park.cap oldRows rows degree)+
+    (settleCoreCap p rows+
+      (1+reclaimClock park.spare.past park.spare.rest+reclaimClock park.staleTag.past park.staleTag.rest)))+
+    restartReserveCost park.extra
+
+private theorem divisorToEmit_divRows_mono (p records : ℕ) (e : List Bool) {n N : ℕ} (H : n≤N) :
+    PublicQuotientFresh.divisorToEmitBudget p records n e≤
+      PublicQuotientFresh.divisorToEmitBudget p records N e := by
+  let w := PublicQuotientFresh.mountedWidth p
+  have div : PublicEuclidMonic.divisorCost p n e≤PublicEuclidMonic.divisorCost p N e := by
+    unfold PublicEuclidMonic.divisorCost
+    gcongr
+  have prep : PublicSquarefreeDivision.prepCost (records*(w+1)) (n*(w+1)) 0 w≤
+      PublicSquarefreeDivision.prepCost (records*(w+1)) (N*(w+1)) 0 w := by
+    unfold PublicSquarefreeDivision.prepCost PublicRemainderSettle.wipeCost
+    gcongr
+  have guard : PublicSquarefreeDivision.guardBudget w ((n-1)*(w+1))≤
+      PublicSquarefreeDivision.guardBudget w ((N-1)*(w+1)) :=
+    Nat.add_le_add_right (PublicEuclidChain.rotation_mono _ _ _
+      (Nat.mul_le_mul_right _ (show n-1≤N-1 by omega))) 1
+  unfold PublicQuotientFresh.divisorToEmitBudget
+  dsimp only
+  exact Nat.add_le_add (Nat.add_le_add_right div 1)
+    (Nat.add_le_add_right (Nat.add_le_add prep guard) _)
+
 /-- The rearmed regular branch reaches the actual next initializer
 without remounting. The reserve, right fence and resident
 board move to the returned emission unchanged. -/
@@ -2920,6 +2948,7 @@ theorem rearmed_regular_initializer {p : ℕ} [Fact p.Prime] (live : Lanes)
     ys=fs++[1] ∧ F=Polynomial.contract p S ∧
     ∃ (stop : PublicEuclidChain.Stop) (cross settle : ℕ),
       let leadCost := t+((1+cross)+settle)+restartReserveCost park.extra
+      let leadCap := park.regularLeadCap p old.length ys.length (ofDense ys).derivative.natDegree t
       (let owned : PublicSerialResidualCross.Held := ⟨park.original,park.spare,park.staleTag,out,⟨[],[]⟩⟩
        ∃ core : ℕ, settle=core+reclaimBudget owned ∧ core≤settleCoreCap p ys.length ∧
          ∀ N, PublicEuclidChain.UnitSpareFits p N park.spare →
@@ -2932,14 +2961,18 @@ theorem rearmed_regular_initializer {p : ℕ} [Fact p.Prime] (live : Lanes)
           (.initializer ⟨[],[]⟩ (.quotient park.pad held (.emit (.ready (PublicQuotientComplete.saved R gs q) (bank cs)))))
           (events++ev) (leadCost+PublicQuotientFresh.divisorToEmitBudget p (fs.length+1) (gs.length+1) e) ∧
         (PublicQuotientComplete.saved R gs q).row.output=bank (fs++[1]) ∧
-        CanonicalDense cs ∧ gs≠[] ∧ ofDense (gs++[1])=init.c ∧ ofDense cs=init.w) ∨
+        CanonicalDense cs ∧ gs≠[] ∧ ofDense (gs++[1])=init.c ∧ ofDense cs=init.w ∧
+        leadCost+PublicQuotientFresh.divisorToEmitBudget p (fs.length+1) (gs.length+1) e≤
+          leadCap+PublicQuotientFresh.divisorToEmitBudget p ys.length ((ofDense ys).derivative.natDegree+1) e) ∨
       (∃ (l' : Layout) (i' : ℕ) (b : WordHead),
         let retired := match stop with | .unit _ g _ _ _ => g.rest.length | _ => 0
         ChargedSegment (resumeRepeatTick live) start
           (.initializer ⟨[],[]⟩ (.quotient park.pad held
             (.emit (.unit (PublicQuotientUnit.unitSaved R l' i' fs b) ⟨[],[]⟩))))
           events (leadCost+(PublicQuotientUnit.ownedUnitCost p (paddedCoefficients (fs++[1])).length retired+1)) ∧
-        init.c=1 ∧ init.w=F)) := by
+        init.c=1 ∧ init.w=F ∧
+        leadCost+(PublicQuotientUnit.ownedUnitCost p (paddedCoefficients (fs++[1])).length retired+1)≤
+          leadCap+(PublicQuotientUnit.ownedUnitCost p (paddedCoefficients (fs++[1])).length retired+1))) := by
   intro fs R F init held
   let v : SerialPark k := ⟨park.serial,park.flag,park.d,park.w,z⟩
   let h : ResidualKeep := ⟨park.original,park.cap,park.spare,park.oldFactor,park.staleTag,out,⟨[],[]⟩⟩
@@ -2948,16 +2981,38 @@ theorem rearmed_regular_initializer {p : ℕ} [Fact p.Prime] (live : Lanes)
   let owned : PublicSerialResidualCross.Held := ⟨park.original,park.spare,park.staleTag,out,⟨[],[]⟩⟩
   have metered : ∃ core : ℕ, settle=core+reclaimBudget owned ∧ core≤settleCoreCap p ys.length := bill
   obtain ⟨core,cost,coreFit⟩ := metered
+  have leadFit : t+((1+cross)+settle)+restartReserveCost park.extra≤
+      park.regularLeadCap p old.length ys.length (ofDense ys).derivative.natDegree t := by
+    rw [crossExact,cost]
+    unfold RepeatPark.regularLeadCap reclaimBudget
+    dsimp only [owned,h]
+    omega
   refine ⟨split,field,stop,cross,settle,⟨core,cost,coreFit,?_⟩,crossExact,?_⟩
   · intro N fit
     rw [cost]
     exact Nat.add_le_add_left (reclaimBudget_spare_le owned fit) core
   · rcases emitted with ⟨gs,cs,q,ev,H,output,can,nonempty,G,W⟩ | ⟨l',i',b,H,G,W⟩
     · have T := resume_initializer_suffix live ⟨[],[]⟩ _ _ events ev t _ run H
-      exact Or.inl ⟨gs,cs,q,ev,by simpa only [Nat.add_assoc] using T,output,can,nonempty,G,W⟩
+      have dvd : init.c ∣ F.derivative := normalize_dvd_iff.mpr (EuclideanDomain.gcd_dvd_right _ _)
+      have same : ofDense ys=F := congrArg ofDense split
+      have nz : F.derivative≠0 := by
+        intro zero
+        rw [same,zero,natDegree_zero] at positive
+        exact (Nat.not_lt_zero 0) positive
+      have dG : init.c.natDegree=gs.length := by
+        rw [← G,ofDense_degree _ (PublicHigherDerivativeTrim.canonical_kept gs 1 one_ne_zero)]
+        simp only [List.length_append,List.length_singleton,Nat.add_sub_cancel]
+      have gFit : gs.length+1≤(ofDense ys).derivative.natDegree+1 := by
+        rw [← dG,same]
+        exact Nat.add_le_add_right (Polynomial.natDegree_le_of_dvd dvd nz) 1
+      have rows : fs.length+1=ys.length := by
+        simpa only [List.length_append,List.length_singleton] using (congrArg List.length split).symm
+      refine Or.inl ⟨gs,cs,q,ev,by simpa only [Nat.add_assoc] using T,output,can,nonempty,G,W,?_⟩
+      rw [rows]
+      exact Nat.add_le_add leadFit (divisorToEmit_divRows_mono p ys.length e gFit)
     · have T := resume_initializer_suffix live ⟨[],[]⟩ _ _ events [] t _ run H
       obtain ⟨clock,fit,trace⟩ := T
-      refine Or.inr ⟨l',i',b,⟨clock,?_,?_⟩,G,W⟩
+      refine Or.inr ⟨l',i',b,⟨clock,?_,?_⟩,G,W,Nat.add_le_add_right leadFit _⟩
       · simpa only [Nat.add_assoc,fs] using! fit
       · simpa only [List.append_nil,fs,R,held,v,h] using! trace
 
@@ -3624,7 +3679,7 @@ theorem rearmed_regular_unit_output {p : ℕ} [Fact p.Prime] (live : Lanes)
     rw [← EF]
     exact unit.symm
   have A := PublicSquarefreeDivision.initializer_inputs F 1 (PublicSquarefreeDivision.monic_dense fs) U
-  rcases emission with ⟨gs,qs,q,ev,_,_,_,nonempty,divisor,_⟩ | ⟨l',i',b,T,_,_⟩
+  rcases emission with ⟨gs,qs,q,ev,_,_,_,nonempty,divisor,_,_⟩ | ⟨l',i',b,T,_,_,_⟩
   · have one : ofDense (gs++[1])=1 := divisor.trans A.1
     have H := ofDense_degree _ (PublicHigherDerivativeTrim.canonical_kept gs (1 : ZMod p) one_ne_zero)
     rw [one,natDegree_one,List.length_append,List.length_singleton,Nat.add_sub_cancel] at H
@@ -3846,7 +3901,7 @@ theorem rearmed_regular_nonunit_ordinary {p : ℕ} [Fact p.Prime] (live : Lanes)
   let held : Park k := (⟨park.serial,park.flag,park.d,park.w,z⟩,park.original,out)
   have blank : WordBitView (held.1.z.bank (PublicHigherCutoffScale.thresholdWire 3)) ⟨[],[]⟩ :=
     Rdy.tag
-  rcases obs with ⟨gs,cs,q,ev,prior,_,can,gp,G,W⟩ | ⟨_,_,_,_,G,_⟩
+  rcases obs with ⟨gs,cs,q,ev,prior,_,can,gp,G,W,_initializerFit⟩ | ⟨_,_,_,_,G,_,_⟩
   · obtain ⟨last,carry,l',i',tail,_,H,row',blocks,off,shape,retiredOutput,tagThree⟩ :=
       contracted_nonunit_from_issued live ⟨[],[]⟩ rfl park.pad held R fs gs cs q rfl
         can gp G W d0 spent [] blank
