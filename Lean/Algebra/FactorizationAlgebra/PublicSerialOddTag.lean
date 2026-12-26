@@ -1063,3 +1063,161 @@ theorem serial_raw_contracted_complete_odd {p : ℕ} [Fact p.Prime] (odd : p ≠
     cases done
 
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag
+
+namespace PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag
+
+open PrimeFieldFactorization Polynomial PublicFactorInputCodec PublicFactorOutputCodec
+open PublicHigherDerivativeShapeJoin (Lanes)
+open PublicQuotientComplete (Ports bankRow)
+open PublicSerialResidualContinue
+open PublicHigherCutoffScale (RetainedScale TagPairBlank)
+open ConductorLiveAccumulation (Layout)
+set_option autoImplicit false
+variable {C k : ℕ}
+
+inductive ContractedScale (C k : ℕ) (live : Lanes) where
+  | prior (s : ContractedOrdinary C k live)
+  | binary (s : ContractedDouble C k live)
+  | odd (s : ContractedOdd C k live)
+
+private def scaleOddStart {live : Lanes} (pad : Bool) (out : PackedHead)
+    (c : PublicSerialThirdContinue.Carry k) : ContractedOdd C k live :=
+  .prepare (parkOdd pad c) c.v.block out c.v.count (Prep.start c.v.keep.row c.m.z)
+
+/-- The receiver inspects just the current low bit of the retained prime row,
+at the completed branch. The selected continuation owns the same heads. -/
+def contractedScaleTick (live : Lanes) : ContractedScale C k live → ContractedScale C k live × List Bool
+  | .prior (.ordinary pad out (.innerComplete c)) =>
+    if PublicSerialIngress.squarefreeKeepPad c.v.keep.row
+    then (.binary (.seek pad c out),[])
+    else (.odd (scaleOddStart pad out c),[])
+  | .prior s =>
+    let q := contractedOrdinaryTick live s
+    (.prior q.1,q.2)
+  | .binary s =>
+    let q := contractedDoubleTick live s
+    (.binary q.1,q.2)
+  | .odd s =>
+    let q := contractedOddTick live s
+    (.odd q.1,q.2)
+
+private def scaleStop {live : Lanes} : ContractedOrdinary C k live → Bool
+  | .ordinary _ _ (.innerComplete _) => true
+  | _ => false
+
+private theorem scale_before (live : Lanes) {s z : ContractedOrdinary C k live}
+    {events : List Bool} {t : ℕ}
+    (H : ChargedSegment (contractedOrdinaryTick live) s z events t) :
+    ChargedSegment (contractedScaleTick live) (.prior s) (.prior z) events t := by
+  have idle (x : ContractedOrdinary C k live) (h : scaleStop x=true) :
+      contractedOrdinaryTick live x=(x,[]) := by
+    cases x with
+    | ordinary _ _ s => cases s <;> first | rfl | simp [scaleStop] at h
+    | front _ _ | prepare _ _ | reset _ _ => simp [scaleStop] at h
+  have go (x : ContractedOrdinary C k live) (h : scaleStop x=false) :
+      contractedScaleTick live (.prior x)=
+        (.prior (contractedOrdinaryTick live x).1,(contractedOrdinaryTick live x).2) := by
+    cases x with
+    | ordinary _ _ s => cases s <;> first | rfl | simp [scaleStop] at h
+    | front _ _ | prepare _ _ | reset _ _ => rfl
+  obtain ⟨n,hn,N⟩ := H
+  obtain ⟨j,hj,J⟩ := PublicHigherCutoffFourth.before_switch scaleStop
+    (contractedOrdinaryTick live) (contractedScaleTick live) ContractedScale.prior idle go n s z events N
+  exact ⟨j,hj.trans hn,J⟩
+
+/-- Replace the first switch of a completed legacy receipt, then lift its
+suffix tick-for-tick. No second switch or replay is charged or executed. -/
+private theorem replaceGate {S T : Type}
+    {old : S → S × List Bool} {new : T → T × List Bool} (lift : S → T)
+    (next : ∀ s, new (lift s)=let q := old s; (lift q.1,q.2))
+    {s after z : S} {start : T} {cap : ℕ}
+    (first : old s=(after,[])) (gate : new start=(lift after,[])) (different : s≠z)
+    (run : ChargedSegment old s z [] cap) :
+    ChargedSegment new start (lift z) [] cap := by
+  have later (n : ℕ) (a : S) :
+      execute new n (lift a)=let q := execute old n a; (lift q.1,q.2) := by
+    induction n generalizing a with
+    | zero => rfl
+    | succ n ih => simp only [execute.eq_2,next,ih]
+  obtain ⟨n,hn,N⟩ := run
+  cases n with
+  | zero => exact (different (Prod.mk.inj N).1).elim
+  | succ n =>
+    rw [execute.eq_2,first] at N
+    simp only [List.nil_append] at N
+    have E : execute old n after=(z,[]) := N
+    exact ⟨n+1,hn,by rw [execute.eq_2,gate]; simp only [later,E,List.nil_append]⟩
+
+private theorem double_gate (live : Lanes) (pad : Bool) (earlier : PackedHead)
+    (c : PublicSerialThirdContinue.Carry k)
+    (H : PublicSerialIngress.squarefreeKeepPad c.v.keep.row=true) :
+    contractedDoubleTick (C := C) live (.prior (.ordinary pad earlier (.innerComplete c))) =
+      (.seek pad c earlier,[]) := by
+  let s : ContractedOrdinary C k live := .ordinary pad earlier (.innerComplete c)
+  change (match (if PublicSerialIngress.squarefreeKeepPad c.v.keep.row
+      then some (ContractedDouble.seek pad c earlier) else none) with
+    | some q => (q,[])
+    | none => let q := contractedOrdinaryTick live s; (.prior q.1,q.2)) = _
+  rw [H]
+  rfl
+
+/-- The selected tail has exactly its former charge. Both branches share
+one ordinary prefix and write their former result on the original output. -/
+theorem contracted_complete_scale {p : ℕ} [Fact p.Prime] (live : Lanes)
+    {start : ContractedOrdinary C k live} (pad : Bool) (earlier : PackedHead)
+    (c : PublicSerialThirdContinue.Carry k)
+    (O : Ports) (l : Layout) (i : ℕ) (before : List PackedCell)
+    (rs : List ((ZMod p)[X]×ℕ)) (tags : ∀ a∈rs,0<a.2) (events : List Bool) (t : ℕ)
+    (run : ChargedSegment (contractedOrdinaryTick live) start
+      (.ordinary pad earlier (.innerComplete c)) events t)
+    (row : c.v.keep.row=bankRow (p := p) O l i)
+    (prev : earlier=⟨[],before⟩) (localWord : c.v.block=⟨[],rs.flatMap factorFrame⟩)
+    (count : c.v.count=⟨[],[]⟩)
+    (oddBoard : p≠2 → RetainedScale C c.m.z ∧ TagPairBlank c.m.z) :
+    let full := (rs.flatMap factorFrame).reverse
+    let out := ((rs.map (fun x => (x.1,p*x.2))).flatMap factorFrame).reverse++before.reverse
+    let pword := canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p
+    if p=2 then
+      ChargedSegment (contractedScaleTick live) (.prior start)
+        (.binary (.relay ⟨pad,c.m,c.extra,c.v.keep,c.v.z,c.v.tags,c.exit⟩
+          ⟨.done,false,⟨full,[]⟩,⟨out,[]⟩,⟨[],[]⟩⟩)) events
+        (t+1+(before.length+1)+PackedRecordRelay.doubleCost rs)
+    else
+      ∃ z bits, Ready z pword ∧ z.stack=c.m.z.stack ∧ z.depth=c.m.z.depth ∧
+        ChargedSegment (contractedScaleTick live) (.prior start)
+          (.odd (.relay (parkOdd pad c) c.v.keep.row
+            ⟨.done,⟨.load none,z⟩,⟨full,[]⟩,⟨out,[]⟩,⟨[],[]⟩⟩)) events
+          (((t+1)+Prep.cost C pword bits+1)+(before.length+1)+
+            PackedRecordRelay.appendCost (fun m => 1+tagCost p m pword.length) rs) := by
+  intro full out pword
+  let stop : ContractedOrdinary C k live := .ordinary pad earlier (.innerComplete c)
+  have idle : ChargedSegment (contractedOrdinaryTick live) stop stop [] 0 :=
+    ⟨0,Nat.le_refl _,rfl⟩
+  have front := scale_before live run
+  have HP := PublicSerialIngress.squarefreeKeepPad_bankRow (p := p) O l i
+  rw [← row] at HP
+  by_cases P : p=2
+  · rw [ite_eq_left P]
+    subst p
+    have low : PublicSerialIngress.squarefreeKeepPad c.v.keep.row=true := HP
+    have old := contracted_complete_double live pad earlier c O l i before rs tags [] 0
+      idle row prev localWord count
+    have H := replaceGate (ContractedScale.binary (C := C) (k := k) (live := live))
+      (new := contractedScaleTick live) (fun _ => rfl) (double_gate live pad earlier c low)
+      (start := ContractedScale.prior stop)
+      (by simp [contractedScaleTick,stop,low]) (by intro h; cases h) old
+    simpa only [List.append_nil,Nat.add_assoc,Nat.zero_add] using! front.join H
+  · rw [ite_eq_right P]
+    have low : PublicSerialIngress.squarefreeKeepPad c.v.keep.row=false := by simpa [P] using HP
+    obtain ⟨retained,blank⟩ := oddBoard P
+    obtain ⟨z,bits,R,S,D,old⟩ := contracted_complete_odd P live pad earlier c O l i before rs
+      tags [] 0 idle row prev localWord count retained blank
+    have first : contractedOddTick live (.prior stop)=(scaleOddStart pad earlier c,[]) := by
+      simp [contractedOddTick,oddInlet,scaleOddStart,stop,low]
+    have H := replaceGate (ContractedScale.odd (C := C) (k := k) (live := live))
+      (new := contractedScaleTick live) (fun _ => rfl) first (start := ContractedScale.prior stop)
+      (by simp [contractedScaleTick,stop,low]) (by intro h; cases h) old
+    exact ⟨z,bits,R,S,D,by
+      simpa only [List.append_nil,Nat.add_assoc,Nat.zero_add] using front.join H⟩
+
+end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag

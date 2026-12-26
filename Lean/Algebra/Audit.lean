@@ -10841,3 +10841,4 @@ end
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag.append_list
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag.contracted_complete_odd
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag.serial_raw_contracted_complete_odd
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag.contracted_complete_scale
