@@ -17,13 +17,21 @@ noncomputable section
 variable {K : Type} [Field K] [DecidableEq K] [Fintype K]
 variable {F : K[X]} {q d v : ℕ} [NeZero q]
 
+/-- The order mask and the normalization may be compared independently
+in reference proofs. The scheduled driver supplies the same exact number
+to both. -/
+def consumeFactorFreeQuotientScalarAtCards (orderCard phaseCard : ℕ) (ζ : K) (hm : F.Monic)
+    (port : RetainedScalarRootPort K q) (level : RetainedFactorFreeLevel K q)
+    (a : AffineSupportFractionPacket K q) : Option (PreparedScalarS2Reply F q) :=
+  callFactorFreeCorrectionAtCard phaseCard hm port ζ (quotientOrderMask F orderCard level.affine.finiteBasis) a
+
 /-- The selected divisor's original columns determine the quotient
 buckets; the same packet goes directly to weighted regularization
 and the existing scalar port, without a second last-success call. -/
 def consumeFactorFreeQuotientScalar (cardK : ℕ) (ζ : K) (hm : F.Monic)
     (port : RetainedScalarRootPort K q) (level : RetainedFactorFreeLevel K q)
     (a : AffineSupportFractionPacket K q) : Option (PreparedScalarS2Reply F q) :=
-  callFactorFreeCorrection hm port ζ (quotientOrderMask F cardK level.affine.finiteBasis) a
+  consumeFactorFreeQuotientScalarAtCards cardK (Fintype.card K) ζ hm port level a
 
 theorem consumeFactorFreeQuotientScalar_eq_reference (cardK d : ℕ) (ζ : K)
     (f : Fin v → K) (A : ℕ → RetainedFactorFreeLevel K q) (N : ℕ)
@@ -40,14 +48,20 @@ variable (h : (ZMod p)[X])
 local notation "φ" => (algebraMap (ZMod p) K)
 local notation "HF" => (h.map (algebraMap (ZMod p) K))
 
+def consumeFactorFreeQuotientNativeAtCards (orderCard phaseCard : ℕ) (ζ : K) (hmF : F.Monic)
+    (port : RetainedScalarRootPort K q) (R : PrimeFieldScalarReader (K := K) p)
+    (level : RetainedFactorFreeLevel K q) (a : AffineSupportFractionPacket K q) :
+    Option (PreparedPrimeFieldReply K p q) :=
+  ((consumeFactorFreeQuotientScalarAtCards orderCard phaseCard ζ hmF port level a).bind
+    (finishPreparedScalarS2 hmF)).map (readPreparedPrimeFieldReply p h R)
+
 /-- Keep the existing early tag, or the existing first-passing gcd and
 quotient, followed by the same coefficient reader. -/
 def consumeFactorFreeQuotientNative (cardK : ℕ) (ζ : K) (hmF : F.Monic)
     (port : RetainedScalarRootPort K q) (R : PrimeFieldScalarReader (K := K) p)
     (level : RetainedFactorFreeLevel K q) (a : AffineSupportFractionPacket K q) :
     Option (PreparedPrimeFieldReply K p q) :=
-  ((consumeFactorFreeQuotientScalar cardK ζ hmF port level a).bind
-    (finishPreparedScalarS2 hmF)).map (readPreparedPrimeFieldReply p h R)
+  consumeFactorFreeQuotientNativeAtCards p h cardK (Fintype.card K) ζ hmF port R level a
 
 omit [CharP K p] in
 theorem consumeFactorFreeQuotientNative_eq_reference (cardK d : ℕ) (ζ : K)

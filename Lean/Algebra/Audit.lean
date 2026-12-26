@@ -9910,6 +9910,7 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryTerminal.seedOf
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryTerminal.seed_of_observed
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryTerminal.nativeOf
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryTerminal.nativeOfAtCard
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryTerminal.native_of_observed
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryTerminal.runWindow
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryTerminal.runWindow_capture
@@ -10886,6 +10887,7 @@ end
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialThirdContinue.inner_done_singleton
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag.finish_resumed_exhausted
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.collectReached
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.collectReachedAtCard
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.collectAfterFirstSeal
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.collectAfterFirstSeal_exact
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag.PostMergeBudget.mass
@@ -10899,6 +10901,8 @@ end
 #print axioms PrimeFieldFactorization.PublicDispatcher.jobsFromRecords_product
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.packetNativeReader
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.collectAfterFirstSealFromPacket
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.reachedCard_exact
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.collectAfterFirstSealFromPacket_eq
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.collectReached_terminal_sameChart
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.collectReached_early_of_observed
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.collectReached_next_plateau_of_live

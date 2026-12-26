@@ -186,7 +186,7 @@ theorem consume_erase (hm : (F).Monic) (port : RetainedScalarRootPort K q) (ζ :
     (consume h hm port ζ masks R a).map eraseNative =
       ((callFactorFreeCorrection hm port ζ masks a).bind (finishPreparedScalarS2 hm)).map
         (readPreparedPrimeFieldReply p h R) := by
-  unfold consume callFactorFreeCorrection branchWeightedRegularOrSplit
+  unfold consume callFactorFreeCorrection callFactorFreeCorrectionAtCard branchWeightedRegularOrSplit
   dsimp only
   split_ifs with ha
   · rw [← run_erase]
@@ -197,12 +197,16 @@ theorem consume_erase (hm : (F).Monic) (port : RetainedScalarRootPort K q) (ζ :
       | mixed k B g c => rfl
       | regular A B =>
         dsimp only [Option.bind_some, Option.map_some, Reply.erase]
-        cases hs : port.run (retainedNormFromRegularRows F q hm A B) with
+        simp only [retainedNormFromRegularRows]
+        cases hs : port.run (retainedNormFromRegularRowsAtCard F q (Fintype.card K) hm A B) with
         | none => rfl
         | some γ =>
           simp only [Option.bind_some, Option.map_some, finishPreparedScalarS2]
-          cases hj : selectPreparedMaskGcd F hm
-            (ramificationLabelTest masks (branchS2PhaseMask F q ζ (branchS2Normalized F γ A B))) with
+          let P := branchS2PhaseMaskAtCard F q (Fintype.card K) ζ
+            (branchS2NormalizedAtCard F (Fintype.card K) γ A B)
+          have hP : branchS2PhaseMask F q ζ (branchS2Normalized F γ A B) = P := rfl
+          rw [hP]
+          cases hj : selectPreparedMaskGcd F hm (ramificationLabelTest masks P) with
           | none => rfl
           | some jg => obtain ⟨j,g⟩ := jg; rfl
   · rfl

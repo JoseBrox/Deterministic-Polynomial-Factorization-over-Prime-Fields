@@ -110,7 +110,8 @@ theorem native_from_terminal
     SignedOuterNative.native_selected p h D hq hm hsp hs hne f hf (shift n d) seed R x Div reduce hx
       top hd port reader t a hS hSelected
   have hAll : descendNative p h m₀ hm f d D.zeta (shift n d) seed port reader = some (t,a,reply) := by
-    rw [descendNative,hr,Option.bind_some,hNative]
+    rw [descendNative,SignedOuterNative.descendNativeAtCard,hr,Option.bind_some]
+    exact hNative
   exact ⟨x,Div,reduce,t,a,reply,hr,hx,hS,hSelected,hNative,hAll,hProper,hChart⟩
 
 end Native

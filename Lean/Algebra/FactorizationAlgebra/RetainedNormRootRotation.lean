@@ -29,14 +29,14 @@ private theorem correctionPhase_rotate (ζ γ γ' : K) (hζ : IsPrimitiveRoot ζ
   have hscalar : γ'⁻¹ * c = γ⁻¹ := by rw [hk]; change (γ * c)⁻¹ * c = _; field_simp
   have hn : branchS2Normalized F γ A B =
       branchS2Normalized F γ' A B * AdjoinRoot.of F c := by
-    unfold branchS2Normalized
+    unfold branchS2Normalized branchS2NormalizedAtCard
     rw [← hscalar, map_mul, mul_assoc _ ((AdjoinRoot.of F) γ'⁻¹) _]
   have hp : ζ ^ (j+k).val = ζ ^ j.val * c := by
     change ζ ^ ((j.val + k.val) % q) = _
     rw [← pow_eq_pow_mod _ hζ.pow_eq_one, pow_add]
   have hc1 : AdjoinRoot.of F c ^ (Fintype.card K - 1) = 1 := by
     rw [← map_pow, FiniteField.pow_card_sub_one_eq_one _ hc, map_one]
-  unfold branchS2PhaseMask
+  unfold branchS2PhaseMask branchS2PhaseMaskAtCard
   rw [hn, hp, map_mul, ← sub_mul, mul_pow, hc1, mul_one]
 
 private theorem labelConvolution_rotate {R : Type*} [CommRing R] {r : ℕ} [NeZero r]

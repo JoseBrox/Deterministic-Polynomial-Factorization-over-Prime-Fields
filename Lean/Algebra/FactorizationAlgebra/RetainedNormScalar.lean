@@ -85,10 +85,13 @@ structure RetainedScalarRootPort (K : Type) [Field K] (q : ℕ) where
 omit [NeZero q] [DecidableEq K] [Fact (Irreducible (coverKummerPolynomial F q))]
   [FiniteDimensional (RatFunc K) (CoverFunctionField F q)]
   [IsGalois (RatFunc K) (CoverFunctionField F q)] in
-/-- Raise the normalized residue with gamma=1 in the ORIGINAL chart.
-Read just coefficient zero of the reduced representative. -/
+/-- Normalize the represented residue with the exact scheduled cardinality
+and read just the constant coefficient in the original chart. -/
+def retainedNormFromRegularRowsAtCard (cardK : ℕ) (hm : F.Monic) (A B : K[X][X]) : K :=
+  (AdjoinRoot.modByMonicHom hm (branchS2NormalizedAtCard F cardK 1 A B ^ q)).coeff 0
+
 def retainedNormFromRegularRows (hm : F.Monic) (A B : K[X][X]) : K :=
-  (AdjoinRoot.modByMonicHom hm (branchS2Normalized F 1 A B ^ q)).coeff 0
+  retainedNormFromRegularRowsAtCard F q (Fintype.card K) hm A B
 
 /-- The represented correction is assembled before regularization.
 An early split never calls the scalar-root routine; a regular run invokes

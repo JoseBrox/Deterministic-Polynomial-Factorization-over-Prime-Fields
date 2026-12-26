@@ -331,7 +331,7 @@ theorem callDenseFactorFreeSplit_exact (f : DenseMaskRow K w) (hf : poly f = F) 
     rw [denseYWeightedRegularize_exact f (hf.symm ▸ hm),hf,
       denseYPad_exact a.num hnw,denseYPad_exact a.den hdw]
     rfl
-  rw [callDenseFactorFreeSplit,callFactorFreeCorrection,ite_eq_left (And.intro hn hd),← hPoly]
+  rw [callDenseFactorFreeSplit,callFactorFreeCorrection,callFactorFreeCorrectionAtCard,ite_eq_left (And.intro hn hd),← hPoly]
   cases h : denseYWeightedRegularize f (denseYPad a.num w) (denseYPad a.den w) with
   | none => rfl
   | some out =>
@@ -341,7 +341,8 @@ theorem callDenseFactorFreeSplit_exact (f : DenseMaskRow K w) (hf : poly f = F) 
     | split g c => rfl
     | regular a b =>
       simp only [DenseYBranch.view,finishSparseYBranch]
-      cases port.run (retainedNormFromRegularRows F q hm (denseYPoly a) (denseYPoly b)) <;> rfl
+      simp only [retainedNormFromRegularRows]
+      cases port.run (retainedNormFromRegularRowsAtCard F q (Fintype.card K) hm (denseYPoly a) (denseYPoly b)) <;> rfl
 
 /-- Literal retained runner. The same chosen packet and index survive
 either tag, with dense arithmetic from regularization to final quotient. -/

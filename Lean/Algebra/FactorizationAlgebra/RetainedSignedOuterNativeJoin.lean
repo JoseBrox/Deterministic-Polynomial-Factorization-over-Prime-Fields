@@ -24,21 +24,30 @@ local notation "J" => Fin (n+1)
 abbrev NativeOut (K : Type) [Field K] (p q : ℕ) [Fact (Nat.Prime p)] :=
   ℕ × AffineSupportFractionPacket K q × PreparedPrimeFieldReply K p q
 
-/-- The selected packet is consumed directly, not reselected. -/
-def runNative {m : ℕ} (hm : h.Monic) (f : DenseMaskRow K s) (d : ℕ) (ζ : K)
+/-- The selected packet uses its scheduled numeric cardinality. -/
+def runNativeAtCard (cardK : ℕ) {m : ℕ} (hm : h.Monic) (f : DenseMaskRow K s) (d : ℕ) (ζ : K)
     (x : Trace K (n+1) m) (port : RetainedScalarRootPort K (n+1)) (R : PrimeFieldScalarReader (K := K) p) :
     Option (NativeOut K p (n+1)) :=
   (search f d ζ x).bind fun (t,a) =>
-    (consumeFactorFreeQuotientNative p h (Fintype.card K) ζ (hm.map φ) port R
+    (consumeFactorFreeQuotientNativeAtCards p h cardK cardK ζ (hm.map φ) port R
       (levels x (denseMaskDegree f) t) a).map fun reply => (t,a,reply)
 
-/-- The terminal seed descends once, then its actual trace enters
-the single-search native continuation. -/
-def descendNative (m : ℕ) (hm : h.Monic) (f : DenseMaskRow K s) (d : ℕ) (ζ : K)
+def runNative {m : ℕ} (hm : h.Monic) (f : DenseMaskRow K s) (d : ℕ) (ζ : K)
+    (x : Trace K (n+1) m) (port : RetainedScalarRootPort K (n+1)) (R : PrimeFieldScalarReader (K := K) p) :
+    Option (NativeOut K p (n+1)) :=
+  runNativeAtCard p h (Fintype.card K) hm f d ζ x port R
+
+/-- Descend once and use the scheduled cardinality at the selected packet. -/
+def descendNativeAtCard (cardK m : ℕ) (hm : h.Monic) (f : DenseMaskRow K s) (d : ℕ) (ζ : K)
     (shift : J → ℕ) (seed : Seed K (n+1)) (port : RetainedScalarRootPort K (n+1))
     (R : PrimeFieldScalarReader (K := K) p) : Option (NativeOut K p (n+1)) :=
   (SignedOuterDescent.descend f d ζ shift m seed).bind fun x =>
-    runNative p h hm f d ζ x port R
+    runNativeAtCard p h cardK hm f d ζ x port R
+
+def descendNative (m : ℕ) (hm : h.Monic) (f : DenseMaskRow K s) (d : ℕ) (ζ : K)
+    (shift : J → ℕ) (seed : Seed K (n+1)) (port : RetainedScalarRootPort K (n+1))
+    (R : PrimeFieldScalarReader (K := K) p) : Option (NativeOut K p (n+1)) :=
+  descendNativeAtCard p h (Fintype.card K) m hm f d ζ shift seed port R
 
 /-- At the already observed dispatch boundary, preserve marked early
 rank/homogenizer outright. A failed stage remains `none`. -/
@@ -131,7 +140,7 @@ theorem native_selected
       (hn : consumeFactorFreeQuotientNative p h (Fintype.card K) D.zeta (hm.map φ) port R
         (levels₀ t) a = some reply) :
       runNative p h hm f d D.zeta x port R = some (t,a,reply) := by
-    rw [runNative,hout,Option.bind_some]
+    rw [runNative,runNativeAtCard,hout,Option.bind_some]
     change Option.map (fun rr => (t,a,rr))
       (consumeFactorFreeQuotientNative p h (Fintype.card K) D.zeta (hm.map φ) port R (levels₀ t) a) = _
     rw [hn]
@@ -179,7 +188,9 @@ theorem native_marked
     exact Finset.sum_eq_zero fun i _ => (hU i).choose_spec.2.1
   obtain ⟨reply,hNative,hProper,hChart⟩ := native_selected p h D hq hm hsp hs hne
     f hf _ seed W x Div reduce hx terminal.pivot hDeg port R t a hout hSel
-  exact ⟨t,a,reply,hout,hSel,hNative,by rw [descendNative,hr,Option.bind_some,hNative],
+  exact ⟨t,a,reply,hout,hSel,hNative,by
+    rw [descendNative,descendNativeAtCard,hr,Option.bind_some]
+    exact hNative,
     by simp [route,hNative],hProper,hChart⟩
 
 end

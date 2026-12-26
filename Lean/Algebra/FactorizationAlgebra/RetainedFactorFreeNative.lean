@@ -24,17 +24,22 @@ variable [NeZero q]
 /-- No second retained solve or correction circuit: take the literal dense
 selected packet directly to weighted regularization. Early splits skip the
 scalar and the label convolution. -/
-noncomputable def callFactorFreeCorrection (hm : F.Monic) (port : RetainedScalarRootPort K q)
+noncomputable def callFactorFreeCorrectionAtCard (cardK : ℕ) (hm : F.Monic) (port : RetainedScalarRootPort K q)
     (ζ : K) (masks : Fin q → MarkAlgebra F) (a : AffineSupportFractionPacket K q) :
     Option (PreparedScalarS2Reply F q) :=
   let p := a.rows
   if p.num ≠ 0 ∧ p.den ≠ 0 then
     (branchWeightedRegularOrSplit F q p.num p.den).bind fun
       | .split g c => some (.inl (g,c))
-      | .regular A B => (port.run (retainedNormFromRegularRows F q hm A B)).map fun γ =>
+      | .regular A B => (port.run (retainedNormFromRegularRowsAtCard F q cardK hm A B)).map fun γ =>
         .inr (γ, ramificationLabelTest masks
-          (branchS2PhaseMask F q ζ (branchS2Normalized F γ A B)))
+          (branchS2PhaseMaskAtCard F q cardK ζ (branchS2NormalizedAtCard F cardK γ A B)))
   else none
+
+noncomputable def callFactorFreeCorrection (hm : F.Monic) (port : RetainedScalarRootPort K q)
+    (ζ : K) (masks : Fin q → MarkAlgebra F) (a : AffineSupportFractionPacket K q) :
+    Option (PreparedScalarS2Reply F q) :=
+  callFactorFreeCorrectionAtCard (Fintype.card K) hm port ζ masks a
 
 /-- Keep the selected index and original returned rows, even when the
 unverified downstream data causes no scalar reply. -/
@@ -98,7 +103,7 @@ private theorem factorFreeCorrection_join (hm : F.Monic) (port : RetainedScalarR
     | some (.inr (_,γ)) => callFactorFreeCorrection hm port ζ masks a =
         (callRetainedCircuitS2 F q ζ γ masks (some (rowsAsCorrection a))).map
           (Sum.map id (fun M => (γ,M))) := by
-  unfold prepareRetainedNormRoot callFactorFreeCorrection
+  unfold prepareRetainedNormRoot callFactorFreeCorrection callFactorFreeCorrectionAtCard
   rw [rowsAsCorrection_rows]
   by_cases hg : a.rows.num ≠ 0 ∧ a.rows.den ≠ 0
   · rw [ite_eq_left hg, ite_eq_left hg]
@@ -112,9 +117,12 @@ private theorem factorFreeCorrection_join (hm : F.Monic) (port : RetainedScalarR
       cases out with
       | split g c => rfl
       | regular A B =>
-        cases hγ : port.run (retainedNormFromRegularRows F q hm A B) with
+        simp only [retainedNormFromRegularRows]
+        cases hγ : port.run (retainedNormFromRegularRowsAtCard F q (Fintype.card K) hm A B) with
         | none => simp only [Option.bind_some,hγ,Option.map_none]
-        | some γ => simp only [Option.bind_some,hγ,Option.map_some,go,callBranchS2,hout,Sum.map_inr]
+        | some γ =>
+          simp only [Option.bind_some,hγ,Option.map_some,go,callBranchS2,hout,Sum.map_inr]
+          rfl
   · simp only [ite_eq_right hg]
 
 variable (D : SplitKummerInfinityData F q d) (hz : IsPrimitiveRoot D.zeta q)

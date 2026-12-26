@@ -469,14 +469,12 @@ abbrev reachedReply (i : ℕ) := IssuedPowerPreflight.SolverReply (tower A i) (r
 /-- Consume the literal reached reply. Only an observed next tag
 spends another unit of fuel and invokes another scheduled driver.
 Terminal and early tags go to their existing readers. -/
-noncomputable def collectReached (cap fuel ell : ℕ) (r : reachedReply A f tp start port ell) :
+noncomputable def collectReachedAtCard (cardAt : ℕ → ℕ) (cap fuel ell : ℕ) (r : reachedReply A f tp start port ell) :
     Option ((ZMod p)[X] × (ZMod p)[X]) :=
   letI : DecidableEq (Next (tower A ell)) := Classical.decEq _
-  letI : Fintype (Next (tower A ell)) := fc ell
-  letI : CharP (Next (tower A ell)) p := ch ell
   match r.2 with
   | .terminal _ _ _ _ _ =>
-      (PrimaryTerminal.nativeOf (tower A ell) A.original.source A.original.monic
+      (PrimaryTerminal.nativeOfAtCard (tower A ell) A.original.source (cardAt ell) A.original.monic
         (reachedContext A f tp start port ell).cover (reachedContext A f tp start port ell).zeta (port ell) (reader ell) r.2).map fun out =>
         match out.2.2 with
         | .inl (g,b) | .inr (_,_,g,b) => (g,b)
@@ -487,12 +485,17 @@ noncomputable def collectReached (cap fuel ell : ℕ) (r : reachedReply A f tp s
           letI : DecidableEq (Next (tower A (ell+1))) := Classical.decEq _
           let old : Banks (Next (tower A ell)) n s (a+1) := fun j => ⟨_,(cells j).2⟩
           match IssuedPowerPreflight.drive (tower A (ell+1)) (reader (ell+1))
-              (reachedContext A f tp start port (ell+1)) (@Fintype.card _ (fc (ell+1))) old (ell+2) cap with
+              (reachedContext A f tp start port (ell+1)) (cardAt (ell+1)) old (ell+2) cap with
           | .inl (.inr (_,_,g,b)) => some (denseCertificatePolynomial g,denseCertificatePolynomial b)
-          | .inr (_,some r') => collectReached cap k (ell+1) r'
+          | .inr (_,some r') => collectReachedAtCard cardAt cap k (ell+1) r'
           | _ => none
   | _ => PrimaryReachedNative.readEarly p (reader ell) r.2
 termination_by structural fuel
+
+/-- Reference wrapper with the same exact finite-field cardinalities. -/
+noncomputable def collectReached (cap fuel ell : ℕ) (r : reachedReply A f tp start port ell) :
+    Option ((ZMod p)[X] × (ZMod p)[X]) :=
+  collectReachedAtCard A f tp start port reader (fun i => @Fintype.card _ (fc i)) cap fuel ell r
 
 variable (hE : 1 < orderOf (p : ZMod (n+1)))
 variable (fallback : RetainedScalarRootPort (PrimaryFirstWindow.Coefficient A) (n+1))
@@ -507,11 +510,14 @@ abbrev reachedCap (n d : ℕ) : ℕ :=
 reply can enter the later guarded collector. Stops of the first receiver
 are outside this scoped endpoint. Its initial reached call
 at level three is the reference call, not native preflight. -/
-noncomputable def collectAfterFirstSeal : Option ((ZMod p)[X] × (ZMod p)[X]) :=
+noncomputable def collectAfterFirstSealAtCard (cardAt : ℕ → ℕ) : Option ((ZMod p)[X] × (ZMod p)[X]) :=
   match PrimaryPairWindow.runCertified A f tp start hE fallback (port 2) hf with
   | some (.inr (_,some r)) =>
-      collectReached A f tp start port reader fc (reachedCap n d) (reachedCap n d-3) 2 r
+      collectReachedAtCard A f tp start port reader cardAt (reachedCap n d) (reachedCap n d-3) 2 r
   | _ => none
+
+noncomputable def collectAfterFirstSeal : Option ((ZMod p)[X] × (ZMod p)[X]) :=
+  collectAfterFirstSealAtCard A f tp start port reader hE fallback hf (fun i => @Fintype.card _ (fc i))
 
 private theorem reachedCap_ge_three (A : PrimaryFirstWindow.Input p n d K₀) :
     3 ≤ reachedCap n d := by
@@ -542,7 +548,7 @@ theorem collectAfterFirstSeal_exact (bank : Banks (PrimaryFirstWindow.Coefficien
         3 (reachedCap n d)).bind
         (collectReached A f tp start port reader fc (reachedCap n d) (reachedCap n d-3) 2) := by
   have hCap := reachedCap_ge_three A
-  unfold collectAfterFirstSeal PrimaryPairWindow.runCertified
+  unfold collectAfterFirstSeal collectAfterFirstSealAtCard PrimaryPairWindow.runCertified
   dsimp only
   erw [hFirst,Option.map_some]
   simp only [PrimaryPairWindow.afterAtDegree,PrimaryReachedDrive.driveWindowAtCap,
@@ -585,9 +591,34 @@ def packetNativeReader (P : PrimaryPacket.Packet p (n+1))
     coeff_C_zero, R.onNative]
   exact degree_C_le.trans_lt (natDegree_pos_iff_degree_pos.mp hpos)
 
+/-- Exact cardinality of the prescribed successor chart, without a
+finite-element enumeration as an argument to the collector. -/
+def reachedCard (p n i : ℕ) : ℕ :=
+  p ^ LevelPairWindow.windowDegree p (n+1) (i+1)
+
+theorem reachedCard_exact {K₀ : Type} [Field K₀] [Finite K₀] [Algebra (ZMod p) K₀]
+    (A : PrimaryFirstWindow.Input p n d K₀) (i : ℕ) [Fintype (Next (tower A i))] :
+    reachedCard p n i = Fintype.card (Next (tower A i)) := by
+  have rank : Module.finrank (ZMod p) (Next (tower A i)) = LevelPairWindow.windowDegree p (n+1) (i+1) :=
+    PrimaryWindowChart.field_rank A (i+1)
+  unfold reachedCard
+  rw [Module.card_eq_pow_finrank (K := ZMod p),ZMod.card,rank]
+
 /-- The retained packet supplies native readback for every window.
 The successor root port remains a genuine caller input. -/
 def collectAfterFirstSealFromPacket (P : PrimaryPacket.Packet p (n+1))
+    (A : PrimaryFirstWindow.Input p n d (PrimaryPacket.Base P))
+    (f : DenseMaskRow (ZMod p) s) (tp : Fin (a+1) → PrimaryPacket.Base P) (start : Fin (a+1))
+    (port : (i : ℕ) → RetainedScalarRootPort (Next (tower A i)) (n+1))
+    (hE : 1 < orderOf (p : ZMod (n+1)))
+    (fallback : RetainedScalarRootPort (PrimaryFirstWindow.Coefficient A) (n+1))
+    (hf : denseCertificatePolynomial f = A.original.source) :
+    Option ((ZMod p)[X] × (ZMod p)[X]) :=
+  collectAfterFirstSealAtCard A f tp start port (packetNativeReader P A) hE fallback hf (reachedCard p n)
+
+/-- Same literal solver replies and output; only the source of the
+already-prescribed cardinalities differs. -/
+theorem collectAfterFirstSealFromPacket_eq (P : PrimaryPacket.Packet p (n+1))
     (A : PrimaryFirstWindow.Input p n d (PrimaryPacket.Base P))
     (f : DenseMaskRow (ZMod p) s) (tp : Fin (a+1) → PrimaryPacket.Base P) (start : Fin (a+1))
     (port : (i : ℕ) → RetainedScalarRootPort (Next (tower A i)) (n+1))
@@ -595,8 +626,16 @@ def collectAfterFirstSealFromPacket (P : PrimaryPacket.Packet p (n+1))
     (hE : 1 < orderOf (p : ZMod (n+1)))
     (fallback : RetainedScalarRootPort (PrimaryFirstWindow.Coefficient A) (n+1))
     (hf : denseCertificatePolynomial f = A.original.source) :
-    Option ((ZMod p)[X] × (ZMod p)[X]) :=
-  collectAfterFirstSeal A f tp start port (packetNativeReader P A) fc hE fallback hf
+    collectAfterFirstSealFromPacket P A f tp start port hE fallback hf =
+      collectAfterFirstSeal A f tp start port (packetNativeReader P A) fc hE fallback hf := by
+  have E : reachedCard p n = (fun i => @Fintype.card _ (fc i)) := by
+    funext i
+    let _ : Fintype (Next (tower A i)) := fc i
+    exact reachedCard_exact A i
+  change collectAfterFirstSealAtCard A f tp start port (packetNativeReader P A) hE fallback hf (reachedCard p n) =
+    collectAfterFirstSealAtCard A f tp start port (packetNativeReader P A) hE fallback hf
+      (fun i => @Fintype.card _ (fc i))
+  rw [E]
 
 end
 end PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow
@@ -668,9 +707,11 @@ theorem collectReached_terminal_sameChart
     match x.2.2 with
     | .inl (g,b) | .inr (_,_,g,b) => (g,b)
   have hCollect : collectReached A f tp start port reader fc cap fuel ell r = some (decode out) := by
-    rw [collectReached,ht]
+    rw [collectReached,collectReachedAtCard,ht]
     dsimp only [reachedContext,PrimaryAnchoredDrive.ctx,PrimaryReachedDrive.ctx]
-    erw [hr]
+    have hn : PrimaryTerminal.nativeOfAtCard T h (Fintype.card KK) A.original.monic word (D).zeta
+        (port ell) (reader ell) (.terminal (source := fun j => (r.1 j).2) (ell+1) w free checks cells) = some out := hr
+    erw [hn]
     simp only [Option.map_some]
     rcases hTag : out.2.2 with ⟨g,b⟩ | ⟨γ,i,g,b⟩ <;> simp only [decode,hTag]
   refine ⟨(decode out).1,(decode out).2,hCollect,?_⟩
@@ -696,9 +737,9 @@ theorem collectReached_early_of_observed
   have E : collectReached A f tp start port reader fc cap fuel ell r =
       PrimaryReachedNative.readEarly p (reader ell) r.2 := by
     cases tag : r.2 with
-    | widthSplit _ _ _ => rw [collectReached,tag]
-    | rank _ _ _ _ _ _ => rw [collectReached,tag]
-    | homogenizer _ _ _ _ _ => rw [collectReached,tag]
+    | widthSplit _ _ _ => rw [collectReached,collectReachedAtCard,tag]
+    | rank _ _ _ _ _ _ => rw [collectReached,collectReachedAtCard,tag]
+    | homogenizer _ _ _ _ _ => rw [collectReached,collectReachedAtCard,tag]
     | empty _ => rw [tag] at he; cases he
     | next _ _ _ _ _ => rw [tag] at he; cases he
     | terminal _ _ _ _ _ => rw [tag] at he; cases he
@@ -744,13 +785,14 @@ theorem collectReached_next_plateau_of_live
   refine ⟨hCap,?_⟩
   rcases H with ⟨_,_,g,b,drive,proper⟩ | ⟨cs,r',V,drive,_,_,found,nextEach⟩
   · refine .inl ⟨denseCertificatePolynomial g,denseCertificatePolynomial b,?_,proper⟩
-    rw [collectReached,tag]
+    rw [collectReached,collectReachedAtCard,tag]
     dsimp only [reachedContext,PrimaryAnchoredDrive.ctx,PrimaryReachedDrive.ctx] at drive ⊢
     erw [drive]
   · refine .inr ⟨r',IssuedPowerPreflight.plateauVector A depth V,?_,found,?_⟩
-    · rw [collectReached,tag]
+    · rw [collectReached,collectReachedAtCard,tag]
       dsimp only [reachedContext,PrimaryAnchoredDrive.ctx,PrimaryReachedDrive.ctx] at drive ⊢
       erw [drive]
+      rfl
     · have hstep : ell+1-2+1=ell+2-2 := by omega
       simpa only [hstep] using (nextEach (ell+1-2) each).2
 

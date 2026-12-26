@@ -120,14 +120,19 @@ local notation "HF" => h.map (algebraMap (ZMod p) (Next T))
 local notation "V" => SplitCoverDivisor HF Q
 local notation "L" => CoverFunctionField HF Q
 
-/-- Only consume a previously observed terminal reply. The actual
-seed goes directly to the existing native descent/search. -/
-def nativeOf (hm : h.Monic) (f : DenseMaskRow KK s) (ζ : KK)
+/-- Only consume a previously observed terminal reply. Its exact
+scheduled cardinality is passed directly to the existing native search. -/
+def nativeOfAtCard (cardK : ℕ) (hm : h.Monic) (f : DenseMaskRow KK s) (ζ : KK)
     (port : RetainedScalarRootPort KK Q) (reader : PrimeFieldScalarReader (K := KK) p)
     {G : KK[X]} {source : Fin (a+1) → Captured KK Q} (r : MountedOwnerSeal.Reply KK n s (a+1) d G source) :=
   (seedOf f ζ r).bind
-    (fun seed => SignedOuterNative.descendNative p h (windowCap T f - 1) hm f d ζ
+    (fun seed => SignedOuterNative.descendNativeAtCard p h cardK (windowCap T f - 1) hm f d ζ
       (MountedOwnerSeal.shift n d) seed port reader)
+
+def nativeOf (hm : h.Monic) (f : DenseMaskRow KK s) (ζ : KK)
+    (port : RetainedScalarRootPort KK Q) (reader : PrimeFieldScalarReader (K := KK) p)
+    {G : KK[X]} {source : Fin (a+1) → Captured KK Q} (r : MountedOwnerSeal.Reply KK n s (a+1) d G source) :=
+  nativeOfAtCard T h (Fintype.card (Next T)) hm f ζ port reader r
 
 
 /-- Keep the actual prepared reply and dispatch its two disjoint native
@@ -198,7 +203,7 @@ theorem native_of_observed
     MountedS2Join.native_from_terminal p h D hq hm hsp hs hne f hf R seed ht.pivot ha hd hL
       port reader
   refine ⟨W',u,seed,x,(t,packet,reply),heu,hr,hDesc,hn,?_,hProper,hChart⟩
-  rw [nativeOf,hr,Option.bind_some,hM]
+  rw [nativeOf,nativeOfAtCard,hr,Option.bind_some,hM]
   exact hNative
 
 end Native

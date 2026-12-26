@@ -81,14 +81,19 @@ section Readout
 
 variable [Fintype K] [DecidableEq K]
 
-/-- The mask is represented in the manuscript's final A = K[T]/F.
-Only the constant Y rows of the two regularized polynomials are read. -/
-def branchS2Normalized (γ : K) (N D : K[X][X]) : MarkAlgebra F :=
-  AdjoinRoot.mk F (N.coeff 0) * AdjoinRoot.mk F (D.coeff 0) ^ (Fintype.card K - 2) *
+/-- Use the exact scheduled cardinality to form the inverse power. -/
+def branchS2NormalizedAtCard (cardK : ℕ) (γ : K) (N D : K[X][X]) : MarkAlgebra F :=
+  AdjoinRoot.mk F (N.coeff 0) * AdjoinRoot.mk F (D.coeff 0) ^ (cardK - 2) *
     AdjoinRoot.of F γ⁻¹
 
+def branchS2Normalized (γ : K) (N D : K[X][X]) : MarkAlgebra F :=
+  branchS2NormalizedAtCard F (Fintype.card K) γ N D
+
+def branchS2PhaseMaskAtCard (cardK : ℕ) (ζ : K) (z : MarkAlgebra F) (j : Fin q) : MarkAlgebra F :=
+  1 - (z - AdjoinRoot.of F (ζ ^ j.val)) ^ (cardK - 1)
+
 def branchS2PhaseMask (ζ : K) (z : MarkAlgebra F) (j : Fin q) : MarkAlgebra F :=
-  1 - (z - AdjoinRoot.of F (ζ ^ j.val)) ^ (Fintype.card K - 1)
+  branchS2PhaseMaskAtCard F q (Fintype.card K) ζ z j
 
 omit [NeZero q] [Fact (Irreducible (coverKummerPolynomial F q))] in
 theorem branchS2PhaseMask_specializes (ζ : K) (z : MarkAlgebra F) (j : Fin q)
@@ -98,7 +103,7 @@ theorem branchS2PhaseMask_specializes (ζ : K) (z : MarkAlgebra F) (j : Fin q)
   have hc : Fintype.card K - 1 ≠ 0 := by have := Fintype.one_lt_card (α := K); omega
   have he : markSpecialization F t ht (AdjoinRoot.of F ζ) = ζ := by
     simp [markSpecialization]
-  simp only [branchS2PhaseMask, map_sub, map_pow, map_one, he]
+  simp only [branchS2PhaseMask, branchS2PhaseMaskAtCard, map_sub, map_pow, map_one, he]
   split
   · rename_i h
     rw [h, sub_self, zero_pow hc, sub_zero]
@@ -141,7 +146,7 @@ theorem branchS2Normalized_specializes {h : CoverFunctionField F q}
       markSpecialization F t ht (commonBranchResidue F q r) / γ := by
   have he : markSpecialization F t ht (AdjoinRoot.of F γ⁻¹) = γ⁻¹ := by
     simp [markSpecialization]
-  unfold branchS2Normalized commonBranchResidue commonBranchInverse
+  unfold branchS2Normalized branchS2NormalizedAtCard commonBranchResidue commonBranchInverse
   rw [hN,hD]
   simp only [branchChartMk, commonAffineMark_mk, map_mul, he, div_eq_mul_inv]
 

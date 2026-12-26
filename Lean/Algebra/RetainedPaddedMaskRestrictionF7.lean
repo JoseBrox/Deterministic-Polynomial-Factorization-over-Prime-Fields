@@ -71,11 +71,11 @@ theorem actual_larger_return (M : Fin 3 → A) :
   have b : branchWeightedRegularOrSplit H 3 1 1 = some (.regular 1 1) := by
     unfold branchWeightedRegularOrSplit
     cases branchRowWeight 3 (1 : k[X][X]) <;> simp [branchRegularOrSplit,gd]
-  have hn : branchS2Normalized H 1 1 1 = 1 := by simp [branchS2Normalized]
+  have hn : branchS2Normalized H 1 1 1 = 1 := by simp [branchS2Normalized,branchS2NormalizedAtCard]
   have hp (i : Fin 3) : branchS2PhaseMask H 3 (2 : k) 1 i = if i = 0 then 1 else 0 := by
     have Hk : (1-(1-(2 : k)^i.val)^6 : k) = if i = 0 then 1 else 0 := by
       fin_cases i <;> decide
-    unfold branchS2PhaseMask
+    unfold branchS2PhaseMask branchS2PhaseMaskAtCard
     rw [ZMod.card 7]
     let ofH := AdjoinRoot.of H
     change 1 - (1 - ofH ((2 : k)^i.val)) ^ (7-1) = _

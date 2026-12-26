@@ -293,6 +293,7 @@ private theorem denseMarkValue_exact (a b : DenseMaskRow K w) (γ : K)
     mk (poly (denseMarkConst (w := w) γ⁻¹)) = _
   rw [denseMarkPow_exact hf hm,
     mk_const hf hm,hA,hB,branchS2Normalized]
+  rfl
 
 omit [NeZero q] in
 theorem denseMarkNorm_exact (a b : DenseMaskRow K w)
@@ -301,6 +302,7 @@ theorem denseMarkNorm_exact (a b : DenseMaskRow K w)
   change rd (denseMarkRem f (denseMarkPow f (denseMarkValue f a b 1) q)) 0 = _
   rw [← denseCertificatePolynomial_coeff,denseMarkRem_representative hf hm,
     denseMarkPow_exact hf hm,denseMarkValue_exact hf hm a b 1 A B hA hB,retainedNormFromRegularRows]
+  rfl
 
 omit [NeZero q] in
 private theorem denseMarkPhase_exact (z : DenseMaskRow K w) (ζ : K) (j : Fin q) :
@@ -311,6 +313,7 @@ private theorem denseMarkPhase_exact (z : DenseMaskRow K w) (ζ : K) (j : Fin q)
     mk (poly (denseMarkPow f (denseMarkSub z (denseMarkConst (ζ ^ j.val))) (Fintype.card K - 1))) = _
   rw [denseMarkPow_exact hf hm,mk_sub,
     mk_const hf hm,mk_const hf hm,branchS2PhaseMask,map_one]
+  rfl
 
 omit [Fintype K] in
 theorem denseMarkConvolution_exact (V P : Fin q → DenseMaskRow K w) (j : Fin q) :
@@ -452,10 +455,11 @@ theorem denseImmediateFactorFreeMasks_exact
       unfold branchWeightedRegularOrSplit
       generalize branchRowWeight q a.rows.den = n
       cases n <;> simp only [branchRegularOrSplit,hg,ite_true]
-    rw [callFactorFreeCorrection,ite_eq_left (And.intro hn hd),hreg,Option.bind_some]
+    rw [callFactorFreeCorrection,callFactorFreeCorrectionAtCard,ite_eq_left (And.intro hn hd),hreg,Option.bind_some]
     rw [denseRegularMarked_exact hf hm _ _ port ζ V M hM _ _ hn0 hd0]
     dsimp only
-    cases port.run (retainedNormFromRegularRows F q hm a.rows.num a.rows.den) <;> rfl
+    simp only [retainedNormFromRegularRows]
+    cases port.run (retainedNormFromRegularRowsAtCard F q (Fintype.card K) hm a.rows.num a.rows.den) <;> rfl
   · rw [ite_eq_right (he.not.mpr hg),ite_eq_right hg]
     rfl
 

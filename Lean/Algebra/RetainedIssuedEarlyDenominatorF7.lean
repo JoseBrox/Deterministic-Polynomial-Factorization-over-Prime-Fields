@@ -97,8 +97,8 @@ theorem actual_issued_readout :
         issuedOuterF7LowerBasis 1 signedInput b issuedS2F7Input issuedS2F7Last
         hm port issuedNativeF7Read hOld
       rw [ZMod.card 7] at hN
-      unfold consumeFactorFreeQuotientNative at hN
-      rw [hS] at hN
+      unfold consumeFactorFreeQuotientNative consumeFactorFreeQuotientNativeAtCards at hN
+      rw [← consumeFactorFreeQuotientScalar,hS] at hN
       simp only [Option.bind_some,finishPreparedScalarS2,hSel,Option.map_none] at hN
       have H : r.map eraseNative = none := by
         exact (Prod.mk.inj (Prod.mk.inj (Option.some.inj
