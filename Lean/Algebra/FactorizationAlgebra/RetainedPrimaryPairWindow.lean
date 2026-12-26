@@ -513,6 +513,22 @@ noncomputable def collectAfterFirstSeal : Option ((ZMod p)[X] × (ZMod p)[X]) :=
       collectReached A f tp start port reader fc (reachedCap n d) (reachedCap n d-3) 2 r
   | _ => none
 
+private theorem reachedCap_ge_three (A : PrimaryFirstWindow.Input p n d K₀) :
+    3 ≤ reachedCap n d := by
+  have hq : (n+1).Prime := Fact.out
+  have hVal : 1 ≤ ((n+1)*d).factorization (n+1) :=
+    (hq.pow_dvd_iff_le_factorization
+      (Nat.mul_ne_zero hq.ne_zero A.original.degree_pos.ne')).mp
+      (by simpa only [pow_one] using dvd_mul_right (n+1) d)
+  have hn : 2 ≤ n := by
+    obtain ⟨k,hk⟩ := A.original.odd
+    have := hq.one_lt
+    omega
+  have hMul := Nat.mul_le_mul_left n hVal
+  rw [Nat.mul_one] at hMul
+  simp only [reachedCap,Nat.add_sub_cancel]
+  omega
+
 /-- An actually returned first seal drives exactly the scheduled
 reference solver on those banks, then consumes its literal reply.
 The input hypothesis describes the first receiver, not the result
@@ -525,20 +541,7 @@ theorem collectAfterFirstSeal_exact (bank : Banks (PrimaryFirstWindow.Coefficien
       (PrimaryReachedDrive.driveAt (tower A 2) (reachedContext A f tp start port 2) bank
         3 (reachedCap n d)).bind
         (collectReached A f tp start port reader fc (reachedCap n d) (reachedCap n d-3) 2) := by
-  have hq : (n+1).Prime := Fact.out
-  have hVal : 1 ≤ ((n+1)*d).factorization (n+1) :=
-    (hq.pow_dvd_iff_le_factorization
-      (Nat.mul_ne_zero hq.ne_zero A.original.degree_pos.ne')).mp
-      (by simpa only [pow_one] using dvd_mul_right (n+1) d)
-  have hn : 2 ≤ n := by
-    obtain ⟨k,hk⟩ := A.original.odd
-    have := hq.one_lt
-    omega
-  have hMul := Nat.mul_le_mul_left n hVal
-  rw [Nat.mul_one] at hMul
-  have hCap : 3 ≤ reachedCap n d := by
-    simp only [reachedCap, Nat.add_sub_cancel]
-    omega
+  have hCap := reachedCap_ge_three A
   unfold collectAfterFirstSeal PrimaryPairWindow.runCertified
   dsimp only
   erw [hFirst,Option.map_some]
@@ -700,6 +703,177 @@ theorem collectReached_early_of_observed
     | next _ _ _ _ _ => rw [tag] at he; cases he
     | terminal _ _ _ _ _ => rw [tag] at he; cases he
   exact E.trans expected
+
+
+/-- At the same depth only, the collector's actual next call either
+returns its certified guard split or hands its very same new reply and
+incremented individual histories to the recursive call. -/
+theorem collectReached_next_plateau_of_live
+    (hf : denseCertificatePolynomial f = h)
+    (hprod : (h).map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j)))
+    (depth : PrimaryCoefficientHandoff.depth p Q (ell+2) =
+      PrimaryCoefficientHandoff.depth p Q (ell+1))
+    (window : 3 ≤ ell+1)
+    (ch' : CharP (Next (tower A (ell+1))) p)
+    (r : reachedReply A f tp start port ell)
+    (W : Fin (a+1) → SplitCoverDivisor F Q)
+    (obs : IssuedPowerPreflight.AnchoredObservedOn A f tp hprod start (port ell) (ell+1) cap W r)
+    (each : let _ := PrimaryWindowChart.coverFact A (ell+1)
+      let _ := PrimaryWindowChart.coverFiniteDim A (ell+1)
+      let _ := PrimaryWindowChart.coverGalois A (ell+1)
+      ∀ j, MountedOwnerLive.LiveAt D (terminalInfinitySeed D) (ell+1-2) (W j))
+    (w : Fin Q × Fin Q → ℕ) (free checks fuel : ℕ)
+    (cells : ∀ i, MountedOwnerSeal.Sealed KK n s (r.1 i).2.v d F w)
+    (tag : r.2 = .next (ell+1) w free checks cells) :
+    ell+2 ≤ cap ∧
+    ((∃ g b, collectReached A f tp start port reader fc cap (fuel+1) ell r = some (g,b) ∧ ProperSplit h g b) ∨
+      (∃ (r' : reachedReply A f tp start port (ell+1)) (U : Fin (a+1) → SplitCoverDivisor (source A (ell+2)) Q),
+        collectReached A f tp start port reader fc cap (fuel+1) ell r =
+          collectReached A f tp start port reader fc cap fuel (ell+1) r' ∧
+        IssuedPowerPreflight.AnchoredObservedOn A f tp hprod start (port (ell+1)) (ell+2) cap U r' ∧
+        (let _ := PrimaryWindowChart.coverFact A (ell+2)
+         let _ := PrimaryWindowChart.coverFiniteDim A (ell+2)
+         let _ := PrimaryWindowChart.coverGalois A (ell+2)
+         ∀ j, MountedOwnerLive.LiveAt (chart A (ell+2)) (terminalInfinitySeed (chart A (ell+2))) (ell+2-2) (U j)))) := by
+  let _ : Fintype (Next (tower A (ell+1))) := fc (ell+1)
+  let _ : CharP (Next (tower A (ell+1))) p := ch'
+  obtain ⟨rows,ob⟩ := obs
+  rw [tag] at ob
+  obtain ⟨hCap,H⟩ := IssuedPowerPreflight.observed_next_plateau (ell := ell) A f tp hprod depth hf
+    start (port (ell+1)) W rows r.1 w free checks cap cells ob (reader (ell+1))
+  refine ⟨hCap,?_⟩
+  rcases H with ⟨_,_,g,b,drive,proper⟩ | ⟨cs,r',V,drive,_,_,found,nextEach⟩
+  · refine .inl ⟨denseCertificatePolynomial g,denseCertificatePolynomial b,?_,proper⟩
+    rw [collectReached,tag]
+    dsimp only [reachedContext,PrimaryAnchoredDrive.ctx,PrimaryReachedDrive.ctx] at drive ⊢
+    erw [drive]
+  · refine .inr ⟨r',IssuedPowerPreflight.plateauVector A depth V,?_,found,?_⟩
+    · rw [collectReached,tag]
+      dsimp only [reachedContext,PrimaryAnchoredDrive.ctx,PrimaryReachedDrive.ctx] at drive ⊢
+      erw [drive]
+    · have hstep : ell+1-2+1=ell+2-2 := by omega
+      simpa only [hstep] using (nextEach (ell+1-2) each).2
+
+
+private def reachedTagAt (r : reachedReply A f tp start port ell) : Prop :=
+  match r.2 with
+  | .next level _ _ _ _ => level=ell+1 ∧ ell+1<cap
+  | .terminal level _ _ _ _ => level=ell+1 ∧ cap≤ell+1
+  | _ => True
+
+private theorem reachedTagAt_of_observed
+    (hprod : (h).map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j)))
+    (r : reachedReply A f tp start port ell) (W : Fin (a+1) → SplitCoverDivisor F Q)
+    (obs : IssuedPowerPreflight.AnchoredObservedOn A f tp hprod start (port ell) (ell+1) cap W r) :
+    reachedTagAt A f tp start port r := by
+  let _ := PrimaryWindowChart.coverFact A (ell+1)
+  let _ := PrimaryWindowChart.coverFiniteDim A (ell+1)
+  let _ := PrimaryWindowChart.coverGalois A (ell+1)
+  obtain ⟨rows,old,_,H⟩ := obs
+  unfold reachedTagAt
+  cases old with
+  | widthSplit _ _ _ => rw [H.1]; trivial
+  | rank _ _ _ _ _ _ => rw [H.1]; trivial
+  | homogenizer _ _ _ _ _ => rw [H.1]; trivial
+  | empty _ => rw [H.1]; trivial
+  | continued _ _ _ _ =>
+    obtain ⟨_,tag,_⟩ := H
+    rw [tag]
+    by_cases hlt : ell+1<cap
+    · rw [ite_eq_left hlt]
+      exact ⟨rfl,hlt⟩
+    · rw [ite_eq_right hlt]
+      exact ⟨rfl,Nat.le_of_not_gt hlt⟩
+
+/-- From an actual observed reply with individual signed history, the
+collector returns a proper split if all remaining windows stay at the
+same coefficient-field depth. Strict-growth history is not supplied
+or inferred by this theorem. -/
+theorem collectReached_plateau_proper
+    (hf : denseCertificatePolynomial f = h)
+    (hprod : (h).map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j)))
+    (ch : (i : ℕ) → CharP (Next (tower A i)) p)
+    (r : reachedReply A f tp start port ell)
+    (W : Fin (a+1) → SplitCoverDivisor F Q)
+    (obs : IssuedPowerPreflight.AnchoredObservedOn A f tp hprod start (port ell) (ell+1) cap W r)
+    (each : let _ := PrimaryWindowChart.coverFact A (ell+1)
+      let _ := PrimaryWindowChart.coverFiniteDim A (ell+1)
+      let _ := PrimaryWindowChart.coverGalois A (ell+1)
+      ∀ j, MountedOwnerLive.LiveAt D (terminalInfinitySeed D) (ell+1-2) (W j))
+    (window : 3≤ell+1) (fuel : ℕ) (meter : ell+1+fuel=cap)
+    (stable : ∀ (i : ℕ), ell ≤ i → i + 2 ≤ cap →
+      PrimaryCoefficientHandoff.depth p Q (i+2) = PrimaryCoefficientHandoff.depth p Q (i+1)) :
+    ∃ g b, collectReached A f tp start port reader fc cap fuel ell r = some (g,b) ∧ ProperSplit h g b := by
+  induction fuel using Nat.strong_induction_on generalizing ell with
+  | ind fuel ih =>
+    have shape := reachedTagAt_of_observed A f tp start port hprod r W obs
+    have early {w g b : (Next (tower A ell))[X]} (he : PrimaryReachedNative.earlyWords r.2 = some (w,g,b)) :
+        ∃ g b, collectReached A f tp start port reader fc cap fuel ell r = some (g,b) ∧ ProperSplit h g b := by
+      obtain ⟨g,H,P⟩ :=
+        collectReached_early_of_observed A f tp start port reader fc hprod r W obs (ch ell) he fuel
+      exact ⟨g,(h) /ₘ g,H,P⟩
+    cases tag : r.2 with
+    | widthSplit w g b => exact early (by rw [tag]; rfl : _ = some (w,g,b))
+    | rank _ _ w g b _ => exact early (by rw [tag]; rfl : _ = some (w,g,b))
+    | homogenizer _ w g b _ => exact early (by rw [tag]; rfl : _ = some (w,g,b))
+    | empty checks =>
+      exact (IssuedPowerPreflight.anchored_observed_not_empty A f tp hprod start (port ell)
+        (ell+1) cap W r obs checks tag).elim
+    | terminal level w free checks cells =>
+      unfold reachedTagAt at shape
+      rw [tag] at shape
+      obtain ⟨rfl,_⟩ := shape
+      exact collectReached_terminal_sameChart A f tp start port reader fc hf hprod r W obs each
+        ⟨window,by omega⟩ (ch ell) w free checks fuel cells tag
+    | next level w free checks cells =>
+      unfold reachedTagAt at shape
+      rw [tag] at shape
+      obtain ⟨rfl,hn⟩ := shape
+      cases fuel with
+      | zero => omega
+      | succ k =>
+        have depth := stable ell (Nat.le_refl _) (by omega)
+        obtain ⟨_,step⟩ := collectReached_next_plateau_of_live A f tp start port reader fc hf hprod
+          depth window (ch (ell+1)) r W obs each w free checks k cells tag
+        rcases step with done | ⟨r',U,step,obs',each'⟩
+        · exact done
+        · obtain ⟨g,b,R,hProper⟩ := ih k (Nat.lt_succ_self k) r' U obs' each'
+            (by omega) (by omega) (fun i l hi => stable i (by omega) hi)
+          exact ⟨g,b,step.trans R,hProper⟩
+
+
+local instance sealedPacketEq : DecidableEq (PrimaryFirstWindow.Coefficient A) := Classical.decEq _
+noncomputable local instance sealedPacketFintype : Fintype (PrimaryFirstWindow.Coefficient A) := Fintype.ofFinite _
+
+/-- Compose the actual first seal and reference reply with the verified
+collector on an unchanged-depth suffix. The initial observation and
+same-chart signed witnesses are for the literal level-three reply. -/
+theorem collectAfterFirstSeal_plateau_proper
+    (hE : 1 < orderOf (p : ZMod (n+1)))
+    (fallback : RetainedScalarRootPort (PrimaryFirstWindow.Coefficient A) (n+1))
+    (hf : denseCertificatePolynomial f = h)
+    (hprod : (h).map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j)))
+    (ch : (i : ℕ) → CharP (Next (tower A i)) p)
+    (bank : MountedOwnerLoop.Banks (PrimaryFirstWindow.Coefficient A) n s (a+1))
+    (first : FirstPairReceive.runGradeZeroAtDegree (PrimaryPairWindow.firstChart A f tp start hE fallback)
+      p (PrimaryPairWindow.cardWord p n) ((n+1)*d)
+      (PrimaryPairWindow.firstIngress_scheduled A f tp start hE fallback hf) = some (.inr bank))
+    (r : reachedReply A f tp start port 2)
+    (reached : PrimaryReachedDrive.driveAt (tower A 2) (reachedContext A f tp start port 2) bank 3 cap = some r)
+    (W : Fin (a+1) → SplitCoverDivisor (source A 3) Q)
+    (obs : IssuedPowerPreflight.AnchoredObservedOn A f tp hprod start (port 2) 3 cap W r)
+    (each : let _ := PrimaryWindowChart.coverFact A 3
+      let _ := PrimaryWindowChart.coverFiniteDim A 3
+      let _ := PrimaryWindowChart.coverGalois A 3
+      ∀ j, MountedOwnerLive.LiveAt (chart A 3) (terminalInfinitySeed (chart A 3)) 1 (W j))
+    (stable : ∀ (i : ℕ), 2 ≤ i → i + 2 ≤ cap →
+      PrimaryCoefficientHandoff.depth p Q (i+2) = PrimaryCoefficientHandoff.depth p Q (i+1)) :
+    ∃ g b, collectAfterFirstSeal A f tp start port reader fc hE fallback hf = some (g,b) ∧ ProperSplit h g b := by
+  rw [collectAfterFirstSeal_exact A f tp start port reader fc hE fallback hf bank first,
+    reached,Option.bind_some]
+  exact collectReached_plateau_proper A f tp start port reader fc hf hprod ch r W obs each
+    (by decide) (cap-3) (Nat.add_sub_of_le (reachedCap_ge_three A)) stable
+
 
 end
 end PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow
