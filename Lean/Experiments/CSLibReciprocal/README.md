@@ -1025,6 +1025,14 @@ checks 328 live relay steps on one uninterrupted run, exact input on the
 second engine, and an untouched third engine. It does not claim a full
 polynomial remainder, a general relay clock, or a driver bound.
 
+The F7 second handoff reuses the same startup board: after the original
+second loader, product, and drain, 547 live rows put the exact nine-field
+wire on the third loader. The controller discards the actual nonzero
+third coefficient of the reversed product, retains the original dividend
+and divisor, and stops before the third loader runs. The 547-row proof
+uses 35 kernel-checked segments of the unchanged controller. It does not
+claim a full polynomial remainder or an asymptotic driver bound.
+
 ## Independent check
 
 Use an isolated checkout of

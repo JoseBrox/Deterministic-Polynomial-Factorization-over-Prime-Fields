@@ -468,3 +468,4 @@ import CSLibDenseMACPrefix
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseMACResidentCutCompare
 
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ColdFirstRelay.F7Fixture.joined_C1_exact
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ColdFirstRelay.F7Fixture.reached_C2_same_machine

@@ -396,6 +396,9 @@ def nextStart (k : Nat) (hk : 0<k) : Phase k hk :=
 def machine {k : Nat} (hk : 0<k) (Hk : 1<k) :
     FixedBitMultitape (Phase k hk) (tapeCount k) :=
   build (fixedPorts k) hk Hk
+-- Add inside ColdFirstRelay, immediately before namespace F7Fixture.
+-- Exact controller inspected: SHA256 73b622b336ff48e35e4730aeed4a07c7acdb618bce793094c3dd53c82c96253b.
+-- Source-only diagnostic repair, not rerun. Based on frame-first-errors.log for frame a203da17.
 
 private def relayAddr (k : Nat) : Fin 25 → Fin (tapeCount k) :=
   Fin.cases (engineAddress k 0 0)
@@ -821,6 +824,679 @@ theorem relay_engine_frames (hk : 0<k) (Hk : 1<k)
       (fun E => I (congrArg Prod.snd E))
       (fun E => (by decide : (0 : Fin 3)≠1) (congrArg Prod.fst E)))
 
+namespace ColdSecondRelay
+
+/-- Only three extra occupied/data pairs; the first controller keeps its
+original tape number and its original branch transitions. -/
+abbrev tapes (k : Nat) := tapeCount k + 6
+
+def oldAddress {n : Nat} (i : Fin n) : Fin (n + 6) :=
+  ⟨i.val, by have H := i.isLt; omega⟩
+
+private theorem oldAddress_injective (n : Nat) :
+    Function.Injective (@oldAddress n) := by
+  intro i j E
+  apply Fin.ext
+  exact congrArg (fun x : Fin (n + 6) => x.val) E
+
+def tailAddress (k : Nat) (i : Fin 6) : Fin (tapes k) :=
+  ⟨tapeCount k + i.val, by
+    have H := i.isLt
+    change tapeCount k + i.val < tapeCount k + 6
+    omega⟩
+
+def divisorAddress (k : Nat) (v : Bool) : Fin (tapes k) :=
+  tailAddress k (if v then 1 else 0)
+
+def c2CountAddress (k : Nat) (v : Bool) : Fin (tapes k) :=
+  tailAddress k (if v then 3 else 2)
+
+def quotientAddress (k : Nat) (v : Bool) : Fin (tapes k) :=
+  tailAddress k (if v then 5 else 4)
+
+private theorem old_ne_tail (k : Nat) (i : Fin (tapeCount k)) (j : Fin 6) :
+    oldAddress i ≠ tailAddress k j := by
+  intro E
+  have H := i.isLt
+  have V := congrArg Fin.val E
+  change i.val = tapeCount k + j.val at V
+  omega
+
+private theorem tail_ne_tail (k : Nat) {i j : Fin 6} (H : i ≠ j) :
+    tailAddress k i ≠ tailAddress k j := by
+  intro E
+  apply H
+  apply Fin.ext
+  have V := congrArg Fin.val E
+  change tapeCount k + i.val = tapeCount k + j.val at V
+  omega
+
+private def inclSelect {l n : Nat} (E : ResidentTapeLanes l n) (j : Fin (n + 6)) :
+    Option (Fin l) :=
+  if H : j.val < n then E.select ⟨j.val, H⟩ else none
+
+private def includeLanes {l n : Nat} (E : ResidentTapeLanes l n) :
+    ResidentTapeLanes l (n + 6) where
+  address i := oldAddress (E.address i)
+  select := inclSelect E
+  selected i := by
+    have H : (oldAddress (E.address i)).val < n := (E.address i).isLt
+    rw [inclSelect, dite_eq_left H]
+    exact E.selected i
+  exactSelect j i V := by
+    change inclSelect E j = some i at V
+    by_cases H : j.val < n
+    · rw [inclSelect, dite_eq_left H] at V
+      apply Fin.ext
+      exact congrArg (fun x : Fin n => x.val) (E.exactSelect ⟨j.val, H⟩ i V)
+    · simp [inclSelect, H] at V
+
+def initialLanes (k : Nat) : ResidentTapeLanes (tapeCount k) (tapes k) :=
+  includeLanes {
+    address := id
+    select := some
+    selected := fun _ => rfl
+    exactSelect := fun _ _ H => (Option.some.inj H).symm }
+
+private def input2 (k : Nat) : Fin (tapes k) :=
+  oldAddress (engineAddress k 2 1)
+
+private def decoder2 (k : Nat) : ResidentTapeLanes 3 (tapes k) :=
+  three (oldAddress (engineAddress k 1 0)) (quotientAddress k false)
+    (quotientAddress k true) (old_ne_tail k _ _) (old_ne_tail k _ _)
+    (tail_ne_tail k (by decide))
+
+private def append2 (k : Nat) (i : Fin 8) : ResidentTapeLanes 3 (tapes k) :=
+  if i = loanIndex .polynomialPreinversePrefix then
+    three (input2 k) (divisorAddress k false) (divisorAddress k true)
+      (old_ne_tail k _ _) (old_ne_tail k _ _) (tail_ne_tail k (by decide))
+  else if i = loanIndex .productCount then
+    three (input2 k) (c2CountAddress k false) (c2CountAddress k true)
+      (old_ne_tail k _ _) (old_ne_tail k _ _) (tail_ne_tail k (by decide))
+  else
+    three (input2 k) (oldAddress (loanAtIndex k i false)) (oldAddress (loanAtIndex k i true))
+      (fun H => engineAddress_ne_outer k 2 1 _ (oldAddress_injective _ H))
+      (fun H => engineAddress_ne_outer k 2 1 _ (oldAddress_injective _ H))
+      (fun H => loanAtIndex_ne_of_role_ne k i i false true (Or.inr (by decide))
+        (oldAddress_injective _ H))
+
+/-- The generic old field relay calls its destination C1; here that
+static address is physically engine 2. Nothing changes the old engine. -/
+private def ports2 (k : Nat) : Ports k (tapes k) where
+  C0 := includeLanes (engine k 1)
+  C1 := includeLanes (engine k 2)
+  C2 := includeLanes (engine k 2)
+  decode := decoder2 k
+  append := append2 k
+  a := quotientAddress k
+  tmp v := oldAddress (temporaryAddress k v)
+  highMarks v := oldAddress (highMarksAddress k v)
+  wmark := oldAddress (wireMarksAddress k)
+
+/-- End of the F field starts the ordinary reverse-record subroutine.
+End of Q skips the old preinverse loan, already used in engine 1. -/
+private def relay2 (P : Ports k N) (q : Mid) (h : Fin N → Bool) :
+    Option (Mid × Row N) :=
+  match q with
+  | .restore i =>
+    if i = loanIndex .polynomialPreinversePrefix then
+      if h (last P i false) then
+        some (.restore i, movePair h (hold h) (last P i) .left)
+      else some (.record, movePair h (hold h) (last P i) .right)
+    else advanceMid P q h
+  | .delimiter =>
+    if h P.wmark then none else
+      some (.field (loanIndex .integerReciprocalSeed) false, byte P (hold h) false)
+  | _ => advanceMid P q h
+
+inductive Scan where
+  | seekMark | clearMark | decodeGate
+  | countStart | block | digits | widthBack | relay (q : Mid)
+  deriving DecidableEq, Fintype
+
+abbrev Phase₂ (k : Nat) (hk : 0 < k) :=
+  Phase k hk ⊕ ((LoadQ ⊕ Scan) ⊕ SourceQ k hk)
+
+private def load₂ {hk : 0 < k} (q : LoadQ) : Phase₂ k hk :=
+  .inr (.inl (.inl q))
+
+private def scan₂ {hk : 0 < k} (q : Scan) : Phase₂ k hk :=
+  .inr (.inl (.inr q))
+
+private def core₂ {hk : 0 < k} (q : SourceQ k hk) : Phase₂ k hk :=
+  .inr (.inr q)
+
+def start₂ (k : Nat) (hk : 0 < k) : Phase₂ k hk :=
+  .inl (start k hk)
+
+def afterC1 (k : Nat) (hk : 0 < k) : Phase₂ k hk :=
+  .inl (.inr (.inr (.inr .done)))
+
+def nextStart₂ (k : Nat) (hk : 0 < k) : Phase₂ k hk :=
+  core₂ (.inl (.inl (0, .tag)))
+
+/-- Clear only the retired occupancy ruler, not the C1 bank. Then walk
+the already right-fenced e markers left as the decoded C1 prefix moves
+right; the old reversal starts just inside the selected prefix. -/
+private def scanRow (P : Ports k N) (q : Scan) (h : Fin N → Bool) :
+    Option (Scan × Row N) :=
+  let r := hold h
+  let a := P.a
+  let c := P.highMarks
+  let w := wd P
+  match q with
+  | .seekMark =>
+    if h P.wmark then some (.seekMark, keepMove h r P.wmark .right)
+    else some (.clearMark, keepMove h r P.wmark .left)
+  | .clearMark =>
+    if h P.wmark then some (.clearMark, put r P.wmark (false, some .left))
+    else some (.decodeGate, keepMove h r P.wmark .right)
+  | .decodeGate => none
+  | .countStart => some (.block, movePair h r c .left)
+  | .block =>
+    if h (c false) then
+      if h (c true) then some (.digits, movePair h r c .left) else none
+    else
+      some (.relay (.field (loanIndex .polynomialPreinversePrefix) false),
+        movePair h (movePair h r c .right) a .left)
+  | .digits =>
+    if h (w false) then
+      if h (a false) then some (.digits, movePair h (movePair h r w .right) a .right)
+      else none
+    else some (.widthBack, movePair h r w .left)
+  | .widthBack =>
+    if h (w false) then some (.widthBack, movePair h r w .left)
+    else some (.block, movePair h r w .right)
+  | .relay q => (relay2 P q h).map fun (s, act) => (.relay s, act)
+
+/-- Literal optional extended machine: no host result, no reload of
+C0/C1, and no fabricated next bank. The third source is unchanged. -/
+def machine₂ {k : Nat} (hk : 0 < k) (Hk : 1 < k) :
+    FixedBitMultitape (Phase₂ k hk) (tapes k) :=
+  let P := ports2 k
+  let A := residentTapeMachine (initialLanes k) (machine hk Hk)
+  let L := residentTapeMachine P.decode oneField
+  let C := residentTapeMachine P.C2 (residentDenseSource k hk Hk)
+  { controlFinite := by
+      let : Finite (Phase k hk) := A.controlFinite
+      let : Finite LoadQ := L.controlFinite
+      let : Finite (SourceQ k hk) := C.controlFinite
+      infer_instance
+    transition := fun q h =>
+      match q with
+      | .inl a =>
+        match A.transition a h with
+        | some (s, act) => some (.inl s, act)
+        | none =>
+          match a with
+          | .inr (.inr (.inr .done)) => some (scan₂ .seekMark, hold h)
+          | _ => none
+      | .inr (.inl (.inl r)) =>
+        match L.transition r h with
+        | some (s, act) => some (load₂ s, act)
+        | none =>
+          match r with
+          | .inr () => some (scan₂ .countStart, hold h)
+          | _ => none
+      | .inr (.inl (.inr .decodeGate)) =>
+        some (load₂ (.inl (0, .tag)), hold h)
+      | .inr (.inl (.inr (.relay .issue))) =>
+        some (nextStart₂ k hk, hold h)
+      | .inr (.inl (.inr q)) =>
+        (scanRow P q h).map fun (s, act) => (scan₂ s, act)
+      | .inr (.inr q) =>
+        (C.transition q h).map fun (s, act) => (core₂ s, act) }
+
+/-- Stop before the original third loader: useful for an exact bank
+receipt, or a small replay. This only changes behavior at that gate. -/
+def relayCut₂ {k : Nat} (hk : 0 < k) (Hk : 1 < k) :
+    FixedBitMultitape (Phase₂ k hk) (tapes k) :=
+  let M := machine₂ hk Hk
+  { controlFinite := M.controlFinite
+    transition := fun q h =>
+      match q with
+      | .inr (.inr _) => none
+      | _ => M.transition q h }
+
+
+-- Insert inside ColdFirstRelay.ColdSecondRelay, before its closing namespace.
+-- Source-only replay support; no change to machine₂ or its row definitions.
+
+private def outer29 (k : Nat) (i : Fin 29) : Fin (tapes k) :=
+  ⟨3*engineSpan k+i.val, by
+    have H := i.isLt
+    change 3*engineSpan k+i.val < (3*engineSpan k+23)+6
+    omega⟩
+
+private def c1Answer (k : Nat) : Fin (tapes k) :=
+  oldAddress (engineAddress k 1 0)
+
+def addr31 (k : Nat) : Fin 31 → Fin (tapes k) :=
+  Fin.cases (c1Answer k) (Fin.cases (input2 k) (outer29 k))
+
+private theorem c1Answer_ne_input2 (k : Nat) : c1Answer k≠input2 k :=
+  fun H => engineAddress_ne_of_engine_ne (by decide : (1 : Fin 3)≠2) 0 1
+    (oldAddress_injective _ H)
+
+private theorem c1Answer_lt (k : Nat) : (c1Answer k).val<3*engineSpan k := by
+  have P := (0 : Fin (engineSpan k)).isLt
+  change 1*engineSpan k+0<3*engineSpan k
+  omega
+
+private theorem input2_lt (k : Nat) : (input2 k).val<3*engineSpan k := by
+  have P : 1 < engineSpan k := by
+    change 1 < residentDenseTapeCount k + 2
+    omega
+  change 2*engineSpan k+1<3*engineSpan k
+  omega
+
+private def select31 (k : Nat) (j : Fin (tapes k)) : Option (Fin 31) :=
+  if j=c1Answer k then some 0
+  else if j=input2 k then some 1
+  else if H : 3*engineSpan k≤j.val then
+    some ((⟨j.val-3*engineSpan k, by
+      have I := j.isLt
+      change j.val<(3*engineSpan k+23)+6 at I
+      omega⟩ : Fin 29).succ.succ)
+  else none
+
+/-- Only one tape from each engine enters the replay: the old literal
+answer and the new literal wire. No dormant engine is projected. -/
+def support31 (k : Nat) : ResidentTapeLanes 31 (tapes k) where
+  address := addr31 k
+  select := select31 k
+  selected i := by
+    refine Fin.cases ?_ (fun j => Fin.cases ?_ (fun a => ?_) j) i
+    · simp [addr31,select31]
+    · change select31 k (input2 k)=some 1
+      rw [select31,ite_eq_right (Ne.symm (c1Answer_ne_input2 k)),ite_eq_left rfl]
+    · change select31 k (outer29 k a)=some a.succ.succ
+      have H : 3*engineSpan k≤(outer29 k a).val := by
+        change 3*engineSpan k≤3*engineSpan k+a.val
+        omega
+      have U : outer29 k a≠c1Answer k := fun E =>
+        (Nat.not_lt_of_ge (E ▸ H)) (c1Answer_lt k)
+      have V : outer29 k a≠input2 k := fun E =>
+        (Nat.not_lt_of_ge (E ▸ H)) (input2_lt k)
+      rw [select31,ite_eq_right U,ite_eq_right V,dite_eq_left H]
+      apply congrArg some
+      apply Fin.ext
+      change 3*engineSpan k+a.val-3*engineSpan k+1+1=a.val+1+1
+      omega
+  exactSelect j i E := by
+    by_cases A : j=c1Answer k
+    · rw [select31,ite_eq_left A] at E
+      have I := (Option.some.inj E).symm
+      subst i
+      exact A.symm
+    · by_cases B : j=input2 k
+      · rw [select31,ite_eq_right A,ite_eq_left B] at E
+        have I := (Option.some.inj E).symm
+        subst i
+        exact B.symm
+      · by_cases H : 3*engineSpan k≤j.val
+        · rw [select31,ite_eq_right A,ite_eq_right B,dite_eq_left H] at E
+          have I := (Option.some.inj E).symm
+          subst i
+          apply Fin.ext
+          change 3*engineSpan k+(j.val-3*engineSpan k)=j.val
+          omega
+        · simp [select31,A,B,H] at E
+
+private theorem on_old (k : Nat) (a : Fin 23) :
+    On (support31 k) (oldAddress (outerAddress k a)) :=
+  ⟨(⟨a.val,by have H := a.isLt; omega⟩ : Fin 29).succ.succ,Fin.ext rfl⟩
+
+private theorem on_new (k : Nat) (a : Fin 6) :
+    On (support31 k) (tailAddress k a) :=
+  ⟨(⟨23+a.val,by have H := a.isLt; omega⟩ : Fin 29).succ.succ,
+    Fin.ext (by change 3*engineSpan k+(23+a.val)=(3*engineSpan k+23)+a.val; omega)⟩
+
+private theorem on_input (k : Nat) : On (support31 k) (wire (ports2 k)) := ⟨1,rfl⟩
+
+private theorem on_marker (k : Nat) : On (support31 k) (ports2 k).wmark :=
+  on_old k 22
+
+private theorem on_q (k : Nat) (v : Bool) : On (support31 k) ((ports2 k).a v) :=
+  on_new k _
+
+private theorem on_tmp₂ (k : Nat) (v : Bool) : On (support31 k) ((ports2 k).tmp v) :=
+  on_old k _
+
+private theorem on_count (k : Nat) (v : Bool) : On (support31 k) ((ports2 k).highMarks v) :=
+  on_old k _
+
+private theorem on_decoder (k : Nat) (j : Fin 3) :
+    On (support31 k) ((ports2 k).decode.address j) := by
+  fin_cases j
+  · exact ⟨0,rfl⟩
+  · exact on_q k false
+  · exact on_q k true
+
+private theorem on_appender (k : Nat) (i : Fin 8) (j : Fin 3) :
+    On (support31 k) (((ports2 k).append i).address j) := by
+  change On (support31 k) ((append2 k i).address j)
+  unfold append2
+  split
+  · fin_cases j <;> first | exact on_input k | exact on_new k _
+  · split
+    · fin_cases j <;> first | exact on_input k | exact on_new k _
+    · fin_cases j <;> first | exact on_input k | exact on_old k _
+
+private theorem on_last₂ (k : Nat) (i : Fin 8) (v : Bool) :
+    On (support31 k) (last (ports2 k) i v) :=
+  on_appender k i _
+
+private theorem on_wd₂ (k : Nat) (v : Bool) :
+    On (support31 k) (wd (ports2 k) v) :=
+  on_last₂ k _ v
+
+private theorem rows_byte₂ {k : Nat} {h : Fin (tapes k) → Bool} {a b : Row (tapes k)}
+    (R : Rows (support31 k) h a b) (v : Bool) :
+    Rows (support31 k) h (byte (ports2 k) a v) (byte (ports2 k) b v) :=
+  rows_put (rows_put R (on_input k) _) (on_marker k) _
+
+private theorem rows_seek₂ {k : Nat} {h g : Fin (tapes k) → Bool}
+    (H : Heads (support31 k) h g) (d : Dir) :
+    Rows (support31 k) h (seekWire (ports2 k) h d) (seekWire (ports2 k) g d) :=
+  rows_keep H (rows_keep H (rows_hold H) (on_input k) _) (on_marker k) _
+
+private theorem related_append₂ {k : Nat} {h g : Fin (tapes k) → Bool}
+    (H : Heads (support31 k) h g) (i : Fin 8) (digit : Bool) :
+    Related (support31 k) h (appendForward (ports2 k) i digit h)
+      (appendForward (ports2 k) i digit g) := by
+  unfold appendForward
+  rw [read_on H (on_marker k)]
+  split
+  · exact .halt
+  · let q : Unit ⊕ PrepackedDrainPhase := .inr (if digit then .digit else .tag)
+    let L := residentTapeMachine ((ports2 k).append i) oldForward
+    let finish : (Unit ⊕ PrepackedDrainPhase) × Row (tapes k) → Option (Mid × Row (tapes k)) :=
+      fun (p,r) =>
+        match p with
+        | .inr .digit => some (.field i true,put r (ports2 k).wmark (true,some .right))
+        | .inr .tag => some (.field i false,put r (ports2 k).wmark (true,some .right))
+        | .inr .back => some (.restoreStart i,byte (ports2 k) r (r (wire (ports2 k))).1)
+        | _ => none
+    change Related (support31 k) h ((L.transition q h).bind finish) ((L.transition q g).bind finish)
+    refine related_bind (related_sublayout ((ports2 k).append i) oldForward
+      (on_appender k i) H q) finish ?_
+    intro p a b W
+    cases p with
+    | inl _ => exact .halt
+    | inr p =>
+      cases p with
+      | tag => exact .move _ _ _ (rows_put W (on_marker k) _)
+      | digit => exact .move _ _ _ (rows_put W (on_marker k) _)
+      | back =>
+        refine .move (Mid.restoreStart i) _ _ ?_
+        rw [row_on W (on_input k)]
+        exact rows_byte₂ W _
+      | check => exact .halt
+      | probe => exact .halt
+      | home => exact .halt
+      | done => exact .halt
+
+private theorem related_mid₂ {k : Nat} {h g : Fin (tapes k) → Bool}
+    (H : Heads (support31 k) h g) (q : Mid) :
+    Related (support31 k) h (advanceMid (ports2 k) q h) (advanceMid (ports2 k) q g) := by
+  have I := rows_hold H
+  have A0 := read_on H (on_q k false)
+  have A1 := read_on H (on_q k true)
+  have T0 := read_on H (on_tmp₂ k false)
+  have T1 := read_on H (on_tmp₂ k true)
+  have C0 := read_on H (on_count k false)
+  have C1 := read_on H (on_count k true)
+  have W0 := read_on H (on_wd₂ k false)
+  have M0 := read_on H (on_marker k)
+  cases q with
+  | seekA =>
+    simp only [advanceMid,A0,C0,C1,W0]
+    split
+    · exact .move _ _ _ (rows_pair H I (on_q k) .right)
+    · split
+      · exact .move _ _ _ (rows_pair H I (on_q k) .left)
+      · exact .halt
+  | record =>
+    simp only [advanceMid,C0,C1]
+    split
+    · split
+      · exact .move _ _ _ (rows_pair H I (on_count k) .right)
+      · exact .halt
+    · exact .move _ _ _ I
+  | take =>
+    simp only [advanceMid,W0,A0,A1,T0]
+    split
+    · split
+      · exact .move _ _ _ (rows_set
+          (rows_pair H (rows_pair H I (on_q k) .left) (on_wd₂ k) .right)
+          (on_tmp₂ k) true (g ((ports2 k).a true)) .right)
+      · exact .halt
+    · exact .move _ _ _ I
+  | popStart =>
+    exact .move _ _ _ (rows_pair H (rows_pair H I (on_wd₂ k) .left) (on_tmp₂ k) .left)
+  | popTag =>
+    simp only [advanceMid,T0,W0,M0]
+    split
+    · split
+      · exact .move _ _ _ (rows_byte₂ I true)
+      · exact .halt
+    · split
+      · exact .halt
+      · exact .move _ _ _ (rows_pair H (rows_pair H I (on_wd₂ k) .right) (on_tmp₂ k) .right)
+  | popBit =>
+    simp only [advanceMid,M0,T1]
+    split
+    · exact .halt
+    · exact .move _ _ _ (rows_set
+        (rows_pair H (rows_byte₂ I (g ((ports2 k).tmp true))) (on_wd₂ k) .left)
+        (on_tmp₂ k) false false .left)
+  | delimiter =>
+    simp only [advanceMid,M0]
+    split
+    · exact .halt
+    · exact .move _ _ _ (rows_byte₂ I false)
+  | field i digit => exact related_append₂ H i digit
+  | restoreStart i => exact .move _ _ _ (rows_pair H I (on_last₂ k i) .left)
+  | restore i =>
+    simp only [advanceMid,read_on H (on_last₂ k i false)]
+    split
+    · exact .move _ _ _ (rows_pair H I (on_last₂ k i) .left)
+    · exact .move _ _ _ (rows_pair H I (on_last₂ k i) .right)
+  | wireStart => exact .move _ _ _ (rows_seek₂ H .left)
+  | wireLeft =>
+    simp only [advanceMid,M0]
+    split
+    · exact .move _ _ _ (rows_seek₂ H .left)
+    · exact .move _ _ _ (rows_seek₂ H .right)
+  | issue => exact .halt
+
+private theorem related_relay₂ {k : Nat} {h g : Fin (tapes k) → Bool}
+    (H : Heads (support31 k) h g) (q : Mid) :
+    Related (support31 k) h (relay2 (ports2 k) q h) (relay2 (ports2 k) q g) := by
+  cases q with
+  | seekA => simpa only [relay2] using related_mid₂ H .seekA
+  | record => simpa only [relay2] using related_mid₂ H .record
+  | take => simpa only [relay2] using related_mid₂ H .take
+  | popStart => simpa only [relay2] using related_mid₂ H .popStart
+  | popTag => simpa only [relay2] using related_mid₂ H .popTag
+  | popBit => simpa only [relay2] using related_mid₂ H .popBit
+  | delimiter =>
+    simp only [relay2,read_on H (on_marker k)]
+    split
+    · exact .halt
+    · exact .move _ _ _ (rows_byte₂ (rows_hold H) false)
+  | field i b => simpa only [relay2] using related_mid₂ H (.field i b)
+  | restoreStart i => simpa only [relay2] using related_mid₂ H (.restoreStart i)
+  | restore i =>
+    by_cases J : i=loanIndex .polynomialPreinversePrefix
+    · simp only [relay2,ite_eq_left J,read_on H (on_last₂ k i false)]
+      split
+      · exact .move _ _ _ (rows_pair H (rows_hold H) (on_last₂ k i) .left)
+      · exact .move _ _ _ (rows_pair H (rows_hold H) (on_last₂ k i) .right)
+    · simpa only [relay2,ite_eq_right J] using related_mid₂ H (.restore i)
+  | wireStart => simpa only [relay2] using related_mid₂ H .wireStart
+  | wireLeft => simpa only [relay2] using related_mid₂ H .wireLeft
+  | issue => simpa only [relay2] using related_mid₂ H .issue
+
+private theorem related_scan₂ {k : Nat} {h g : Fin (tapes k) → Bool}
+    (H : Heads (support31 k) h g) (q : Scan) :
+    Related (support31 k) h (scanRow (ports2 k) q h) (scanRow (ports2 k) q g) := by
+  have I := rows_hold H
+  have M0 := read_on H (on_marker k)
+  have C0 := read_on H (on_count k false)
+  have C1 := read_on H (on_count k true)
+  have A0 := read_on H (on_q k false)
+  have W0 := read_on H (on_wd₂ k false)
+  cases q with
+  | seekMark =>
+    simp only [scanRow,M0]
+    split
+    · exact .move _ _ _ (rows_keep H I (on_marker k) .right)
+    · exact .move _ _ _ (rows_keep H I (on_marker k) .left)
+  | clearMark =>
+    simp only [scanRow,M0]
+    split
+    · exact .move _ _ _ (rows_put I (on_marker k) (false,some .left))
+    · exact .move _ _ _ (rows_keep H I (on_marker k) .right)
+  | decodeGate => exact .halt
+  | countStart => exact .move _ _ _ (rows_pair H I (on_count k) .left)
+  | block =>
+    simp only [scanRow,C0,C1]
+    split
+    · split
+      · exact .move _ _ _ (rows_pair H I (on_count k) .left)
+      · exact .halt
+    · exact .move _ _ _ (rows_pair H (rows_pair H I (on_count k) .right) (on_q k) .left)
+  | digits =>
+    simp only [scanRow,W0,A0]
+    split
+    · split
+      · exact .move _ _ _ (rows_pair H (rows_pair H I (on_wd₂ k) .right) (on_q k) .right)
+      · exact .halt
+    · exact .move _ _ _ (rows_pair H I (on_wd₂ k) .left)
+  | widthBack =>
+    simp only [scanRow,W0]
+    split
+    · exact .move _ _ _ (rows_pair H I (on_wd₂ k) .left)
+    · exact .move _ _ _ (rows_pair H I (on_wd₂ k) .right)
+  | relay q => exact related_map (related_relay₂ H q) Scan.relay
+
+def withinSecond {hk : 0<k} : Phase₂ k hk → Bool
+  | .inl (.inr (.inr (.inr .done))) => true
+  | .inr (.inl _) => true
+  | _ => false
+
+/-- The selected control window ends just before the real C2 loader.
+All of its live rows are unchanged rows of machine₂. -/
+def relayWindow (hk : 0<k) (Hk : 1<k) : FixedBitMultitape (Phase₂ k hk) (tapes k) :=
+  let M := machine₂ hk Hk
+  { M with transition := fun q h => if withinSecond q then M.transition q h else none }
+
+private theorem related_window {hk : 0<k} (Hk : 1<k) {h g : Fin (tapes k) → Bool}
+    (H : Heads (support31 k) h g) (q : Phase₂ k hk) :
+    Related (support31 k) h ((relayWindow hk Hk).transition q h)
+      ((relayWindow hk Hk).transition q g) := by
+  rcases q with p | (p | p)
+  · rcases p with p | (p | (p | p))
+    · exact .halt
+    · exact .halt
+    · exact .halt
+    · cases p <;> first | exact .halt | exact .move _ _ _ (rows_hold H)
+  · cases p with
+    | inl r =>
+      simp only [relayWindow,withinSecond,ite_true,machine₂]
+      let L := residentTapeMachine (ports2 k).decode oneField
+      have W := related_sublayout (ports2 k).decode oneField (on_decoder k) H r
+      generalize Ea : L.transition r h=a at W ⊢
+      generalize Eb : L.transition r g=b at W ⊢
+      cases W with
+      | halt =>
+        rcases r with r | ⟨⟩
+        · exact .halt
+        · exact .move _ _ _ (rows_hold H)
+      | move p a b W => exact .move _ _ _ W
+    | inr r =>
+      cases r <;> simp only [relayWindow,withinSecond,ite_true,machine₂]
+      all_goals
+        first
+        | exact .move _ _ _ (rows_hold H)
+        | exact related_map (related_scan₂ H _) (scan₂ (hk:=hk))
+        | rename_i q
+          cases q <;> first
+            | exact .move _ _ _ (rows_hold H)
+            | exact related_map (related_scan₂ H _) (scan₂ (hk:=hk))
+  · exact .halt
+
+/-- Replay exactly the original transition on only the static support.
+The only C2 physical address here is the original input wire. -/
+def relay31 (hk : 0<k) (Hk : 1<k) : FixedBitMultitape (Phase₂ k hk) 31 where
+  controlFinite := (relayWindow hk Hk).controlFinite
+  transition q h :=
+    ((relayWindow hk Hk).transition q
+      (fun j => ((support31 k).select j).elim false h)).map
+        fun (p,r) => (p,fun i => r ((support31 k).address i))
+
+theorem relay31_factor (hk : 0<k) (Hk : 1<k) (q : Phase₂ k hk) (h : Fin (tapes k) → Bool) :
+    (relayWindow hk Hk).transition q h=
+      (residentTapeMachine (support31 k) (relay31 hk Hk)).transition q h := by
+  have H : Heads (support31 k) h (fun j =>
+      ((support31 k).select j).elim false (fun i => h ((support31 k).address i))) := by
+    intro i
+    change h ((support31 k).address i) = ((support31 k).select ((support31 k).address i)).elim false (fun j => h ((support31 k).address j))
+    rw [(support31 k).selected]
+    rfl
+  simp only [residentTapeMachine,relay31]
+  exact restore_rows (S:=support31 k) (related_window Hk H q)
+
+theorem relay31_run (hk : 0<k) (Hk : 1<k)
+    (s : FixedBitMultitape.Config (Phase₂ k hk) (tapes k)) (n : Nat) :
+    let S := support31 k
+    let out := (relayWindow hk Hk).run n s
+    residentTapeView S out=(relay31 hk Hk).run n (residentTapeView S s) ∧
+    ∀ j, S.select j=none → out.2 j=s.2 j := by
+  let W := relayWindow hk Hk
+  let R := residentTapeMachine (support31 k) (relay31 hk Hk)
+  have stepEq (z : FixedBitMultitape.Config (Phase₂ k hk) (tapes k)) : W.step z=R.step z := by
+    change (relayWindow hk Hk).step z = (residentTapeMachine (support31 k) (relay31 hk Hk)).step z
+    unfold FixedBitMultitape.step
+    rw [relay31_factor]
+  have runEq (i : Nat) (z : FixedBitMultitape.Config (Phase₂ k hk) (tapes k)) :
+      W.run i z=R.run i z := by
+    induction i generalizing z with
+    | zero => rfl
+    | succ i IH =>
+      rw [FixedBitMultitape.run,FixedBitMultitape.run]
+      rw [show W.advance z=R.advance z from by unfold FixedBitMultitape.advance; rw [stepEq]]
+      exact IH _
+  change residentTapeView (support31 k) (W.run n s) =
+    (relay31 hk Hk).run n (residentTapeView (support31 k) s) ∧
+    ∀ j, (support31 k).select j=none → (W.run n s).2 j=s.2 j
+  rw [runEq n s]
+  exact residentTapeRun (support31 k) (relay31 hk Hk) s n
+
+theorem relay31_halt (hk : 0<k) (Hk : 1<k)
+    (s : FixedBitMultitape.Config (Phase₂ k hk) (tapes k)) :
+    (relayWindow hk Hk).step s=none ↔
+      (relay31 hk Hk).step (residentTapeView (support31 k) s)=none := by
+  simp only [FixedBitMultitape.step,relay31_factor,residentTapeMachine,residentTapeView]
+  cases (relay31 hk Hk).transition s.1 (fun i => (s.2 ((support31 k).address i)).head) <;> simp
+
+theorem window_live {hk : 0<k} (Hk : 1<k)
+    {s t : FixedBitMultitape.Config (Phase₂ k hk) (tapes k)}
+    (E : (relayWindow hk Hk).step s=some t) : (machine₂ hk Hk).step s=some t := by
+  unfold FixedBitMultitape.step at E
+  change ((if withinSecond s.1 then (machine₂ hk Hk).transition s.1
+    (fun i => (s.2 i).head) else none).map _)=some t at E
+  by_cases H : withinSecond s.1=true
+  · rw [ite_eq_left H] at E
+    exact E
+  · rw [ite_eq_right H] at E
+    cases E
+
+
+end ColdSecondRelay
+
 namespace F7Fixture
 open Polynomial
 
@@ -926,6 +1602,9 @@ private def isC1Start (q : Phase 2 kpos) : Bool :=
   | .inr (.inr (.inl (.inl (i,.tag)))) => decide (i = 0)
   | _ => false
 
+-- Append inside F7Fixture, after lift0 and isC1Start.
+-- Requires the same-module Fin25 frame and the old actual C0 receipt.
+-- Source-only; not compiled. No native evaluator, no Tape equality oracle.
 
 private abbrev Rep := List Bool × List Bool -- nearest first; right includes current head
 
@@ -1482,6 +2161,1103 @@ theorem joined_C1_exact :
   rw [FixedBitMultitape.run_add,ColdPrefix]
   exact Carry
 
+#print axioms joined_C1_exact
+
+private noncomputable def U₁ : (ZMod 7)[X] := monomial 0 3 + monomial 1 1
+private noncomputable def B₁ : (ZMod 7)[X] := monomial 0 1 + monomial 1 4
+
+private theorem degU₁ : U₁.natDegree ≤ 1 := by
+  apply natDegree_le_iff_coeff_eq_zero.mpr
+  intro i hi
+  have E0 : 0 ≠ i := by omega
+  have E1 : 1 ≠ i := by omega
+  simp only [U₁,coeff_add,coeff_monomial,Finsupp.single_apply,ite_eq_right (Ne.symm E0),
+    ite_eq_right (Ne.symm E1),add_zero]
+
+private theorem degB₁ : B₁.natDegree ≤ 1 := by
+  apply natDegree_le_iff_coeff_eq_zero.mpr
+  intro i hi
+  have E0 : 0 ≠ i := by omega
+  have E1 : 1 ≠ i := by omega
+  simp only [B₁,coeff_add,coeff_monomial,Finsupp.single_apply,ite_eq_right (Ne.symm E0),
+    ite_eq_right (Ne.symm E1),add_zero]
+
+private theorem inletU₁ : (residentDenseCoefficients 3 1 U₁).flatten = high := by
+  change packFixedBlocks 3 ([U₁.coeff 0,U₁.coeff 1].map ZMod.val)=packFixedBlocks 3 [3,1]
+  simp only [U₁,coeff_add,coeff_monomial,Finsupp.single_apply]
+  decide
+
+private theorem inletB₁ : (residentDenseCoefficients 3 1 B₁).flatten = b := by
+  change packFixedBlocks 3 ([B₁.coeff 0,B₁.coeff 1].map ZMod.val)=packFixedBlocks 3 [1,4]
+  simp only [B₁,coeff_add,coeff_monomial,Finsupp.single_apply]
+  decide
+
+private def rawC1 : List Bool := packFixedBlocks 3 [3,6,4]
+
+private theorem literalC1 :
+    packFixedBlocks 3 ((denseCoeffs (U₁*B₁) 3).map ZMod.val) = rawC1 := by
+  change packFixedBlocks 3 ([(U₁*B₁).coeff 0,(U₁*B₁).coeff 1,(U₁*B₁).coeff 2].map ZMod.val)=rawC1
+  simp only [U₁,B₁,add_mul,mul_add,monomial_mul_monomial,coeff_add,coeff_monomial,Finsupp.single_apply]
+  decide
+
+/-- This is the existing original C1 loader, product and drain on the
+exact payload already authenticated by the predecessor, not a simulator
+certificate for an invented output or a truncated second product. -/
+private theorem cold1 :
+    ∃ fuel t out, C.runToHalt fuel (oldStart payload1)=some (t,out) ∧
+      out.2 0=Tape.mk₁ (prepackedField rawC1) := by
+  obtain ⟨s,old,word,Run,Proj,On,V,Observe⟩ :=
+    mountedDenseProductArithmeticAt (p:=7) kpos kgt U₁ B₁ 3 4 3 1 1 seed div
+      (by decide) (by decide) degU₁ degB₁ (by decide) (by decide) (by decide)
+      (by decide) (by decide) (by decide) (by decide) (by decide)
+      (by simpa [seed] using (canonicalReciprocalCertificate (p:=7) (by decide) 7).2)
+  obtain ⟨fuel,t,out,_,_,R,W⟩ := mountedResidentDenseSourceAt 2 _ _ _
+    kpos kgt s old word Run Proj On V Observe
+  have Eq : denseFieldPayload (residentDenseCoefficients 3 1 U₁).flatten
+      (residentDenseCoefficients 3 1 B₁).flatten seed div
+      (List.replicate 7 false) (List.replicate 3 true)
+      (List.replicate 3 false) (List.replicate 3 false) (List.replicate 4 false) = payload1 := by
+    rw [inletU₁,inletB₁]
+    funext j
+    fin_cases j <;> rfl
+  refine ⟨fuel,t,out,?_,literalC1 ▸ W⟩
+  rw [← Eq]
+  exact R
+
+private abbrev ColdAt := FixedBitMultitape.Config (SourceQ 2 kpos) (tapeCount 2)
+private def c1Engine := residentTapeMachine (engine 2 1) C
+private def c1Stamp (s : ColdAt) : J := (.inr (.inr s.1),s.2)
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 1500000 in
+private theorem c1_stamp_step (s : ColdAt) :
+    M.step (c1Stamp s)=(c1Engine.step s).map c1Stamp := by
+  let h : Fin (tapeCount 2) → Bool := fun i => (s.2 i).head
+  have E : M.transition (c1Stamp s).1 (fun i => ((c1Stamp s).2 i).head)=
+      (c1Engine.transition s.1 h).map (fun (p,r) => (cold1Tag p,r)) := by
+    simp only [c1Stamp,M,machine,build,c1Engine,C,h,fixedPorts]
+  unfold FixedBitMultitape.step
+  rw [E]
+  change ((c1Engine.transition s.1 h).map (fun (p,r) => (cold1Tag p,r))).map _ =
+    ((c1Engine.transition s.1 h).map _).map c1Stamp
+  cases V : c1Engine.transition s.1 h with
+  | none => rfl
+  | some pr =>
+    obtain ⟨p,r⟩ := pr
+    simp only [Option.map_some,c1Stamp,cold1Tag]
+
+private theorem c1_stamp_run (t : Nat) (s : ColdAt) :
+    M.run t (c1Stamp s)=c1Stamp (c1Engine.run t s) := by
+  induction t generalizing s with
+  | zero => rfl
+  | succ t ih =>
+    have H : M.advance (c1Stamp s)=c1Stamp (c1Engine.advance s) := by
+      unfold FixedBitMultitape.advance
+      rw [c1_stamp_step]
+      cases c1Engine.step s <;> rfl
+    simp only [FixedBitMultitape.run,H,ih]
+
+private theorem c1_engine_idle (s : ColdAt) :
+    c1Engine.step s=none ↔ C.step (residentTapeView (engine 2 1) s)=none := by
+  simp only [FixedBitMultitape.step,c1Engine,residentTapeMachine,residentTapeView]
+  cases C.transition s.1 (fun i => (s.2 ((engine 2 1).address i)).head) <;> simp
+
+/-- From the literal reached C1 bank, keep every non-C1 address and the
+whole actual C1 output. Live rows are exposed to lift through the new
+outer halt gate without completing the cut or starting a new machine. -/
+private theorem observed_cold1 (z : J) (Tag : z.1=nextStart 2 kpos)
+    (Bank : ∀ i, z.2 (engineAddress 2 1 i)=(oldStart payload1).2 i) :
+    ∃ t w, M.run t z=w ∧ w.1=.inr (.inr (.inr .done)) ∧
+      w.2 (engineAddress 2 1 0)=Tape.mk₁ (prepackedField rawC1) ∧
+      M.step w=none ∧ (∀ i<t, M.step (M.run i z)≠none) ∧
+      ∀ j, (engine 2 1).select j=none → w.2 j=z.2 j := by
+  obtain ⟨fuel,t,out,T,W⟩ := cold1
+  obtain ⟨Done,Idle,Live⟩ :=
+    FixedBitMultitape.runToHalt_spec C (oldStart payload1) fuel t out T
+  let init : ColdAt := ((oldStart payload1).1,z.2)
+  have Z : c1Stamp init=z := Prod.ext Tag.symm rfl
+  have I : residentTapeView (engine 2 1) init=oldStart payload1 :=
+    Prod.ext rfl (funext Bank)
+  let done := c1Engine.run t init
+  have V (i : Nat) : residentTapeView (engine 2 1) (c1Engine.run i init) =
+      C.run i (oldStart payload1) :=
+    ((residentTapeRun (engine 2 1) C init i).1).trans (congrArg (C.run i) I)
+  have D : residentTapeView (engine 2 1) done=out := (V t).trans Done
+  have H : done.1=.inr .done := (congrArg Prod.fst D).trans (cold0TagExact out Idle)
+  refine ⟨t,c1Stamp done,?_,congrArg (fun q => (.inr (.inr q) : Phase 2 kpos)) H,
+    (congrFun (congrArg Prod.snd D) 0).trans W,?_,?_,?_⟩
+  · rw [← Z,c1_stamp_run]
+  · have U : c1Engine.step done=none := (c1_engine_idle done).2 (D.symm ▸ Idle)
+    rw [c1_stamp_step,U]
+    rfl
+  · intro i Hi G
+    rw [← Z,c1_stamp_run,c1_stamp_step] at G
+    have H' : c1Engine.step (c1Engine.run i init)=none := by
+      cases E : c1Engine.step (c1Engine.run i init) with
+      | none => rfl
+      | some w => simp [E] at G
+    have L := (c1_engine_idle (c1Engine.run i init)).1 H'
+    rw [V i] at L
+    exact Live i Hi L
+  · exact (residentTapeRun (engine 2 1) C init t).2
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 1500000 in
+/-- Uninterrupted original C0→old relay→C1 execution, retaining the
+nonzero final coefficient 4 on the actual C1 output tape. -/
+theorem joined_C1_drained_exact :
+    ∃ t₀ z t₁ w,
+      M.run t₀ (lift0 (oldStart payload0))=z ∧
+      z.1=nextStart 2 kpos ∧ (∀ i, z.2 (engineAddress 2 1 i)=(oldStart payload1).2 i) ∧
+      M.run t₁ z=w ∧ M.run (t₀+t₁) (lift0 (oldStart payload0))=w ∧
+      w.1=.inr (.inr (.inr .done)) ∧
+      w.2 (engineAddress 2 1 0)=Tape.mk₁ (prepackedField rawC1) ∧
+      M.step w=none ∧ (∀ i<t₁, M.step (M.run i z)≠none) ∧
+      ∀ j, (engine 2 1).select j=none → w.2 j=z.2 j := by
+  obtain ⟨_,t,out,_,_,_,Start,Tag,_,Bank,_⟩ := joined_C1_exact
+  let z := (relayCut kpos kgt).run 328 (lift0 out)
+  obtain ⟨u,w,Run,End,Raw,Idle,Live,Frame⟩ := observed_cold1 z Tag Bank
+  refine ⟨t+328,z,u,w,Start,Tag,Bank,Run,?_,End,Raw,Idle,Live,Frame⟩
+  rw [FixedBitMultitape.run_add,Start,Run]
+
+
+/-- The expected *wire* of the third engine, without running it. -/
+private def payload₂ : Fin 9 → List Bool :=
+  denseFieldPayload (packFixedBlocks 3 [1,2,3,1]) (packFixedBlocks 3 [6,3]) seed div
+    (List.replicate 7 false) (List.replicate 5 true)
+    (List.replicate 3 false) (List.replicate 3 false) (List.replicate 4 false)
+
+-- Insert inside F7Fixture after the C1 drain fixture draft's rawC1/payload₂.
+-- Requires the original joined_C1_exact to retain its already established
+-- Projected conjunct, as staged in c9e9caee74a382e65b07dee9e2ad642b9ca44b09b3a0410f13f8b3c6701272a3.
+open ColdSecondRelay
+
+private def extraRep₂ (i : Fin 6) : Rep :=
+  if i.val<2 then repWord [] (packFixedBlocks 3 [1,2,3,1]) (decide (i.val=1))
+  else if i.val<4 then repWord [] (List.replicate 5 true) (decide (i.val=3))
+  else repOf [] []
+
+private def liftSecond (s : J) : FixedBitMultitape.Config (Phase₂ 2 kpos) (tapes 2) :=
+  (.inl s.1,fun j =>
+    if h : j.val<tapeCount 2 then s.2 ⟨j.val,h⟩
+    else repTape (extraRep₂ ⟨j.val-tapeCount 2,by
+      have I := j.isLt
+      change j.val<tapeCount 2+6 at I
+      omega⟩))
+
+private theorem liftSecond_old (s : J) (i : Fin (tapeCount 2)) :
+    (liftSecond s).2 (oldAddress i)=s.2 i := by
+  have H : (oldAddress i).val<tapeCount 2 := i.isLt
+  simp only [liftSecond,dite_eq_left H]
+  exact congrArg s.2
+    (show (⟨(oldAddress i).val,H⟩ : Fin (tapeCount 2))=i from Fin.ext rfl)
+
+private theorem liftSecond_new (s : J) (i : Fin 6) :
+    (liftSecond s).2 (tailAddress 2 i)=repTape (extraRep₂ i) := by
+  have H : ¬(tailAddress 2 i).val<tapeCount 2 := by
+    change ¬tapeCount 2+i.val<tapeCount 2
+    omega
+  simp only [liftSecond,dite_eq_right H]
+  apply congrArg (fun a => repTape (extraRep₂ a))
+  apply Fin.ext
+  change tapeCount 2+i.val-tapeCount 2=i.val
+  omega
+
+private def source29 (a : Fin 29) : Rep :=
+  if H : a.val<23 then retainedRep ⟨a.val,H⟩
+  else extraRep₂ ⟨a.val-23,by have I := a.isLt; omega⟩
+
+private def repIn₂Lanes : Fin 31 → Rep :=
+  Fin.cases (repOf [] (prepackedField rawC1)) (Fin.cases (repOf [] []) source29)
+
+private def repIn₂ : RCfg (Phase₂ 2 kpos) 31 :=
+  (afterC1 2 kpos,Vector.ofFn repIn₂Lanes)
+
+private theorem repIn₂_read (i : Fin 31) : (repCfg repIn₂).2 i=repTape (repIn₂Lanes i) :=
+  congrArg repTape (repGetOfFn repIn₂Lanes i)
+
+private theorem firstOuter (z : J)
+    (Projected : residentTapeView (relaySupport 2) z=repCfg (nextStart 2 kpos,repStop))
+    (a : Fin 23) : z.2 (outerAddress 2 a)=repTape (retainedRep a) := by
+  have R := congrFun (congrArg Prod.snd Projected) a.succ.succ
+  rw [repStop_read] at R
+  exact R
+
+private theorem outside_C1 (j : Fin (tapeCount 2))
+    (H : ∀ i, engineAddress 2 1 i≠j) : (engine 2 1).select j=none := by
+  cases E : (engine 2 1).select j with
+  | none => rfl
+  | some i => exact (H i ((engine 2 1).exactSelect j i E)).elim
+
+private theorem originalC2_blank
+    (out : FixedBitMultitape.Config (SourceQ 2 kpos) (engineSpan 2)) (i : Fin (engineSpan 2)) :
+    (lift0 out).2 (engineAddress 2 2 i)=Tape.mk₁ [] := by
+  have E := outside_c0 (k:=2) (engineAddress 2 2 i)
+    (fun j => engineAddress_ne_of_engine_ne (by decide) j i)
+  have K : ¬3*engineSpan 2≤(engineAddress 2 2 i).val := by
+    have I := i.isLt
+    change ¬3*engineSpan 2≤2*engineSpan 2+i.val
+    omega
+  simp only [lift0,E,dite_eq_right K]
+
+/-- Seed the small replay from the actual w returned by C1. The old
+heads are obtained from the same first run's Projected block and the
+literal C1 frame. Only the six tail addresses are startup test data. -/
+private theorem actual_second_projection (z w : J)
+    (Projected : residentTapeView (relaySupport 2) z=repCfg (nextStart 2 kpos,repStop))
+    (Frame : ∀ j, (engine 2 1).select j=none → w.2 j=z.2 j)
+    (Tag : w.1=.inr (.inr (.inr .done)))
+    (Raw : w.2 (engineAddress 2 1 0)=Tape.mk₁ (prepackedField rawC1))
+    (Virgin : z.2 (engineAddress 2 2 1)=Tape.mk₁ []) :
+    residentTapeView (support31 2) (liftSecond w)=repCfg repIn₂ := by
+  refine Prod.ext (congrArg Sum.inl Tag) (funext fun i => ?_)
+  rw [repIn₂_read]
+  change (liftSecond w).2 (addr31 2 i)=repTape (repIn₂Lanes i)
+  refine Fin.cases ?_ (fun j => Fin.cases ?_ (fun a => ?_) j) i
+  · change (liftSecond w).2 (oldAddress (engineAddress 2 1 0))=
+      repTape (repOf [] (prepackedField rawC1))
+    rw [liftSecond_old,Raw]
+    exact (repOf_tape [] (prepackedField rawC1)).symm
+  · change (liftSecond w).2 (oldAddress (engineAddress 2 2 1))=
+      repTape (repOf [] [])
+    have Keep : w.2 (engineAddress 2 2 1)=z.2 (engineAddress 2 2 1) :=
+      Frame (engineAddress 2 2 1) (outside_C1 _ (fun j =>
+        engineAddress_ne_of_engine_ne (by decide : (1 : Fin 3)≠2) j 1))
+    rw [liftSecond_old,Keep,Virgin]
+    exact (repOf_tape [] []).symm
+  · change (liftSecond w).2 (outer29 2 a)=repTape (source29 a)
+    by_cases H : a.val<23
+    · let j : Fin 23 := ⟨a.val,H⟩
+      have A : outer29 2 a=oldAddress (outerAddress 2 j) := Fin.ext rfl
+      rw [A,liftSecond_old,Frame _ (outside_C1 _ (fun i => engineAddress_ne_outer 2 1 i j)),
+        firstOuter z Projected j]
+      simp only [source29,dite_eq_left H,j]
+    · let j : Fin 6 := ⟨a.val-23,by have I := a.isLt; omega⟩
+      have A : outer29 2 a=tailAddress 2 j := by
+        apply Fin.ext
+        change 3*engineSpan 2+a.val=(3*engineSpan 2+23)+(a.val-23)
+        omega
+      rw [A,liftSecond_new]
+      simp only [source29,dite_eq_right H,j]
+
+private def c2Tag : Phase₂ 2 kpos → Bool
+  | .inr (.inr (.inl (.inl (i,.tag)))) => decide (i=0)
+  | _ => false
+
+private theorem c2Tag_exact (q : Phase₂ 2 kpos) (H : c2Tag q=true) :
+    q=nextStart₂ 2 kpos := by
+  rcases q with p | (p | (p | p))
+  · cases H
+  · cases H
+  · rcases p with (⟨i,p⟩ | compute)
+    · cases p with
+      | tag =>
+        have I : i=0 := of_decide_eq_true H
+        subst i
+        rfl
+      | digit => cases H
+      | back _ => cases H
+    · cases H
+  · cases H
+
+private def reads₂ (v : Vector Rep 31) : List Rep :=
+  [v.get 1,v.get 18,v.get 19,v.get 25,v.get 26]
+
+private def expected₂ : List Rep :=
+  [repOf [] (bootWire (List.ofFn payload₂)),retainedRep 16,retainedRep 17,extraRep₂ 0,extraRep₂ 1]
+
+private theorem repPrefix_join {Q : Type} {n : Nat}
+    (M : FixedBitMultitape Q n) (i j : Nat) (s u v : RCfg Q n)
+    (A : repPrefix M i s = some u) (B : repPrefix M j u = some v) :
+    repPrefix M (i+j) s = some v := by
+  induction i generalizing s with
+  | zero =>
+    have H : s=u := Option.some.inj A
+    simpa only [Nat.zero_add,H] using B
+  | succ i ih =>
+    rw [Nat.succ_add,repPrefix]
+    cases E : repStep M s with
+    | none =>
+      rw [repPrefix,E] at A
+      cases A
+    | some t =>
+      rw [repPrefix,E] at A
+      exact ih t A
+
+/-- Proof-only ground replay snapshots. The runner below still uses the
+original relay31; the snapshots do not occur in its transitions.
+Each changed lane is explicit, and every omitted lane is the source lane. -/
+private def c2Ground (q : Phase₂ 2 kpos) (changed : List (Fin 31 × Rep)) :
+    RCfg (Phase₂ 2 kpos) 31 :=
+  (q,Vector.ofFn fun i =>
+    match changed.find? (fun p => decide (p.1=i)) with
+    | none => repIn₂Lanes i
+    | some p => p.2)
+
+private def c2Snap016 : RCfg (Phase₂ 2 kpos) 31 :=
+  c2Ground (.inr (.inl (.inr .seekMark))) [(24,repOf (List.replicate 15 true) (List.replicate 80 true))]
+
+private def c2Snap032 : RCfg (Phase₂ 2 kpos) 31 :=
+  c2Ground (.inr (.inl (.inr .seekMark))) [(24,repOf (List.replicate 31 true) (List.replicate 64 true))]
+
+private def c2Snap048 : RCfg (Phase₂ 2 kpos) 31 :=
+  c2Ground (.inr (.inl (.inr .seekMark))) [(24,repOf (List.replicate 47 true) (List.replicate 48 true))]
+
+private def c2Snap064 : RCfg (Phase₂ 2 kpos) 31 :=
+  c2Ground (.inr (.inl (.inr .seekMark))) [(24,repOf (List.replicate 63 true) (List.replicate 32 true))]
+
+private def c2Snap080 : RCfg (Phase₂ 2 kpos) 31 :=
+  c2Ground (.inr (.inl (.inr .seekMark))) [(24,repOf (List.replicate 79 true) (List.replicate 16 true))]
+
+private def c2Snap096 : RCfg (Phase₂ 2 kpos) 31 :=
+  c2Ground (.inr (.inl (.inr .seekMark))) [(24,repOf (List.replicate 95 true) [])]
+
+private def c2Snap112 : RCfg (Phase₂ 2 kpos) 31 :=
+  c2Ground (.inr (.inl (.inr .clearMark))) [(24,repOf (List.replicate 79 true) [true])]
+
+private def c2Snap128 : RCfg (Phase₂ 2 kpos) 31 :=
+  c2Ground (.inr (.inl (.inr .clearMark))) [(24,repOf (List.replicate 63 true) [true])]
+
+private def c2Snap144 : RCfg (Phase₂ 2 kpos) 31 :=
+  c2Ground (.inr (.inl (.inr .clearMark))) [(24,repOf (List.replicate 47 true) [true])]
+
+private def c2Snap160 : RCfg (Phase₂ 2 kpos) 31 :=
+  c2Ground (.inr (.inl (.inr .clearMark))) [(24,repOf (List.replicate 31 true) [true])]
+
+private def c2Snap176 : RCfg (Phase₂ 2 kpos) 31 :=
+  c2Ground (.inr (.inl (.inr .clearMark))) [(24,repOf (List.replicate 15 true) [true])]
+
+private def c2Snap192 : RCfg (Phase₂ 2 kpos) 31 :=
+  c2Ground (.inr (.inl (.inr .clearMark))) [(24,repOf [] [])]
+
+private def c2Snap208 : RCfg (Phase₂ 2 kpos) 31 :=
+  c2Ground (.inr (.inl (.inl (.inl (0,.tag))))) [(0,repOf [false,true,true,true,true,true,false,true,false,true,true,true,true,true] [true,false,true,true]),
+    (24,repOf [] []),
+    (29,repOf (List.replicate 7 true) []),
+    (30,repOf [false,true,true,false,false,true,true] [])]
+
+private def c2Snap224 : RCfg (Phase₂ 2 kpos) 31 :=
+  c2Ground (.inr (.inl (.inl (.inl (0,.back .ready))))) [(0,repOf [false,true,true,false,true,false,true,true,true,true,true,false,true,false,true,true,true,true,true] []),
+    (24,repOf [] []),
+    (29,repOf [] (List.replicate 9 true)),
+    (30,repOf [] [true,true,false,false,true,true,false,false,true])]
+
+private def c2Snap240 : RCfg (Phase₂ 2 kpos) 31 :=
+  c2Ground (.inr (.inl (.inr .digits))) [(0,repOf [false,true,true,false,true,false,true,true,true,true,true,false,true,false,true,true,true,true,true] []),
+    (14,repOf [true,true,true] []),
+    (22,repOf [] [false,true,true]),
+    (23,repOf [] [false,true,true]),
+    (24,repOf [] []),
+    (29,repOf (List.replicate 6 true) [true,true,true]),
+    (30,repOf [true,true,false,false,true,true] [false,false,true])]
+
+private def c2Snap256 : RCfg (Phase₂ 2 kpos) 31 :=
+  c2Ground (.inr (.inl (.inr (.relay (.field 0 false))))) [(0,repOf [false,true,true,false,true,false,true,true,true,true,true,false,true,false,true,true,true,true,true] []),
+    (1,repOf [true,true,false,true,false,true,false,true,true,true] []),
+    (22,repOf [] [true,true]),
+    (23,repOf [] [true,true]),
+    (24,repOf (List.replicate 10 true) []),
+    (25,repOf (List.replicate 5 true) (List.replicate 7 true)),
+    (26,repOf [true,false,false,false,true] [false,true,true,false,true]),
+    (29,repOf (List.replicate 5 true) [true,true,true,true]),
+    (30,repOf [true,false,false,true,true] [true,false,false,true])]
+
+private def c2Snap272 : RCfg (Phase₂ 2 kpos) 31 :=
+  c2Ground (.inr (.inl (.inr (.relay (.restore 0))))) [(0,repOf [false,true,true,false,true,false,true,true,true,true,true,false,true,false,true,true,true,true,true] []),
+    (1,repOf [false,false,true,false,true,true,true,false,true,true,true,true,true,false,true,true,true,false,true,false,true,false,true,true,true] []),
+    (22,repOf [] [true,true]),
+    (23,repOf [] [true,true]),
+    (24,repOf (List.replicate 25 true) []),
+    (25,repOf (List.replicate 11 true) [true]),
+    (26,repOf [false,true,false,true,true,false,true,false,false,false,true] []),
+    (29,repOf (List.replicate 5 true) [true,true,true,true]),
+    (30,repOf [true,false,false,true,true] [true,false,false,true])]
+
+private def c2Snap288 : RCfg (Phase₂ 2 kpos) 31 :=
+  c2Ground (.inr (.inl (.inr (.relay .take)))) [(0,repOf [false,true,true,false,true,false,true,true,true,true,true,false,true,false,true,true,true,true,true] []),
+    (1,repOf [false,false,true,false,true,true,true,false,true,true,true,true,true,false,true,true,true,false,true,false,true,false,true,true,true] []),
+    (14,repOf [true,true] [true]),
+    (20,repOf [true,true] []),
+    (21,repOf [true,true] []),
+    (22,repOf [true] [true]),
+    (23,repOf [true] [true]),
+    (24,repOf (List.replicate 25 true) []),
+    (29,repOf [true,true,true] (List.replicate 6 true)),
+    (30,repOf [false,true,true] [false,true,true,false,false,true])]
+
+private def c2Snap304 : RCfg (Phase₂ 2 kpos) 31 :=
+  c2Ground (.inr (.inl (.inr (.relay .popTag)))) [(0,repOf [false,true,true,false,true,false,true,true,true,true,true,false,true,false,true,true,true,true,true] []),
+    (1,repOf [true,true,true,true,false,true,false,false,true,false,true,true,true,false,true,true,true,true,true,false,true,true,true,false,true,false,true,false,true,true,true] []),
+    (14,repOf [true,true] [true]),
+    (20,repOf [true,true] [true]),
+    (21,repOf [true] [true]),
+    (24,repOf (List.replicate 31 true) []),
+    (29,repOf [] [false,true,true,true,true,true,true,true,true,true]),
+    (30,repOf [] [false,true,true,false,false,true,true,false,false,true])]
+
+private def c2Snap320 : RCfg (Phase₂ 2 kpos) 31 :=
+  c2Ground (.inr (.inl (.inr (.relay (.field 1 true))))) [(0,repOf [false,true,true,false,true,false,true,true,true,true,true,false,true,false,true,true,true,true,true] []),
+    (1,repOf [true,false,true,true,true,false,true,false,false,true,true,true,true,true,true,true,true,true,false,true,false,false,true,false,true,true,true,false,true,true,true,true,true,false,true,true,true,false,true,false,true,false,true,true,true] []),
+    (4,repOf [true,true,true] [true,true,true,true]),
+    (5,repOf [false,true] [false,true]),
+    (24,repOf (List.replicate 45 true) []),
+    (29,repOf [] [false,true,true,true,true,true,true,true,true,true]),
+    (30,repOf [] [false,true,true,false,false,true,true,false,false,true])]
+
+private def c2Snap336 : RCfg (Phase₂ 2 kpos) 31 :=
+  c2Ground (.inr (.inl (.inr (.relay (.restore 1))))) [(0,repOf [false,true,true,false,true,false,true,true,true,true,true,false,true,false,true,true,true,true,true] []),
+    (1,repOf [false,false,true,false,true,true,true,false,true,false,true,true,true,false,true,false,false,true,true,true,true,true,true,true,true,true,false,true,false,false,true,false,true,true,true,false,true,true,true,true,true,false,true,true,true,false,true,false,true,false,true,true,true] []),
+    (4,repOf [] [false,true,true,true,true,true,true,true]),
+    (5,repOf [] [false,false,true,false,false,true]),
+    (24,repOf (List.replicate 53 true) []),
+    (29,repOf [] [false,true,true,true,true,true,true,true,true,true]),
+    (30,repOf [] [false,true,true,false,false,true,true,false,false,true])]
+
+private def c2Snap352 : RCfg (Phase₂ 2 kpos) 31 :=
+  c2Ground (.inr (.inl (.inr (.relay (.field 3 false))))) [(0,repOf [false,true,true,false,true,false,true,true,true,true,true,false,true,false,true,true,true,true,true] []),
+    (1,repOf [false,false,true,true,true,true,true,true,true,false,false,true,false,true,true,true,false,true,false,true,true,true,false,true,false,false,true,true,true,true,true,true,true,true,true,false,true,false,false,true,false,true,true,true,false,true,true,true,true,true,false,true,true,true,false,true,false,true,false,true,true,true] []),
+    (24,repOf (List.replicate 62 true) []),
+    (29,repOf [] [false,true,true,true,true,true,true,true,true,true]),
+    (30,repOf [] [false,true,true,false,false,true,true,false,false,true])]
+
+private def c2Snap368 : RCfg (Phase₂ 2 kpos) 31 :=
+  c2Ground (.inr (.inl (.inr (.relay (.restore 3))))) [(0,repOf [false,true,true,false,true,false,true,true,true,true,true,false,true,false,true,true,true,true,true] []),
+    (1,repOf [false,false,true,false,true,false,true,false,true,false,true,false,true,false,true,false,false,true,true,true,true,true,true,true,false,false,true,false,true,true,true,false,true,false,true,true,true,false,true,false,false,true,true,true,true,true,true,true,true,true,false,true,false,false,true,false,true,true,true,false,true,true,true,true,true,false,true,true,true,false,true,false,true,false,true,true,true] []),
+    (8,repOf (List.replicate 6 true) [true]),
+    (24,repOf (List.replicate 77 true) []),
+    (29,repOf [] [false,true,true,true,true,true,true,true,true,true]),
+    (30,repOf [] [false,true,true,false,false,true,true,false,false,true])]
+
+private def c2Snap384 : RCfg (Phase₂ 2 kpos) 31 :=
+  c2Ground (.inr (.inl (.inr (.relay (.field 4 false))))) [(0,repOf [false,true,true,false,true,false,true,true,true,true,true,false,true,false,true,true,true,true,true] []),
+    (1,repOf [true,true,true,true,true,true,true,true,false,false,true,false,true,false,true,false,true,false,true,false,true,false,true,false,false,true,true,true,true,true,true,true,false,false,true,false,true,true,true,false,true,false,true,true,true,false,true,false,false,true,true,true,true,true,true,true,true,true,false,true,false,false,true,false,true,true,true,false,true,true,true,true,true,false,true,true,true,false,true,false,true,false,true,true,true] []),
+    (24,repOf (List.replicate 85 true) []),
+    (27,repOf [true,true,true,true] [true]),
+    (28,repOf [true,true,true,true] [true]),
+    (29,repOf [] [false,true,true,true,true,true,true,true,true,true]),
+    (30,repOf [] [false,true,true,false,false,true,true,false,false,true])]
+
+private def c2Snap400 : RCfg (Phase₂ 2 kpos) 31 :=
+  c2Ground (.inr (.inl (.inr (.relay (.field 5 false))))) [(0,repOf [false,true,true,false,true,false,true,true,true,true,true,false,true,false,true,true,true,true,true] []),
+    (1,repOf [false,true,false,true,false,true,false,true,true,true,true,true,true,true,true,true,true,false,false,true,false,true,false,true,false,true,false,true,false,true,false,true,false,false,true,true,true,true,true,true,true,false,false,true,false,true,true,true,false,true,false,true,true,true,false,true,false,false,true,true,true,true,true,true,true,true,true,false,true,false,false,true,false,true,true,true,false,true,true,true,true,true,false,true,true,true,false,true,false,true,false,true,true,true] []),
+    (12,repOf [true,true,true] []),
+    (24,repOf (List.replicate 94 true) []),
+    (29,repOf [] [false,true,true,true,true,true,true,true,true,true]),
+    (30,repOf [] [false,true,true,false,false,true,true,false,false,true])]
+
+private def c2Snap416 : RCfg (Phase₂ 2 kpos) 31 :=
+  c2Ground (.inr (.inl (.inr (.relay (.restore 6))))) [(0,repOf [false,true,true,false,true,false,true,true,true,true,true,false,true,false,true,true,true,true,true] []),
+    (1,repOf [false,false,true,false,true,false,true,false,false,true,false,true,false,true,false,true,true,true,true,true,true,true,true,true,true,false,false,true,false,true,false,true,false,true,false,true,false,true,false,true,false,false,true,true,true,true,true,true,true,false,false,true,false,true,true,true,false,true,false,true,true,true,false,true,false,false,true,true,true,true,true,true,true,true,true,false,true,false,false,true,false,true,true,true,false,true,true,true,true,true,false,true,true,true,false,true,false,true,false,true,true,true] []),
+    (24,repOf (List.replicate 102 true) []),
+    (29,repOf [] [false,true,true,true,true,true,true,true,true,true]),
+    (30,repOf [] [false,true,true,false,false,true,true,false,false,true])]
+
+private def c2Snap432 : RCfg (Phase₂ 2 kpos) 31 :=
+  c2Ground (.inr (.inl (.inr (.relay (.restore 7))))) [(0,repOf [false,true,true,false,true,false,true,true,true,true,true,false,true,false,true,true,true,true,true] []),
+    (1,repOf [false,false,true,false,true,false,true,false,true,false,false,true,false,true,false,true,false,false,true,false,true,false,true,false,true,true,true,true,true,true,true,true,true,true,false,false,true,false,true,false,true,false,true,false,true,false,true,false,true,false,false,true,true,true,true,true,true,true,false,false,true,false,true,true,true,false,true,false,true,true,true,false,true,false,false,true,true,true,true,true,true,true,true,true,false,true,false,false,true,false,true,true,true,false,true,true,true,true,true,false,true,true,true,false,true,false,true,false,true,true,true] []),
+    (16,repOf [] [false,true,true,true,true]),
+    (24,repOf (List.replicate 111 true) []),
+    (29,repOf [] [false,true,true,true,true,true,true,true,true,true]),
+    (30,repOf [] [false,true,true,false,false,true,true,false,false,true])]
+
+private def c2Snap448 : RCfg (Phase₂ 2 kpos) 31 :=
+  c2Ground (.inr (.inl (.inr (.relay .wireLeft)))) [(0,repOf [false,true,true,false,true,false,true,true,true,true,true,false,true,false,true,true,true,true,true] []),
+    (1,repOf [true,false,false,true,false,true,false,true,false,true,true,true,true,true,true,true,true,true,true,false,false,true,false,true,false,true,false,true,false,true,false,true,false,true,false,false,true,true,true,true,true,true,true,false,false,true,false,true,true,true,false,true,false,true,true,true,false,true,false,false,true,true,true,true,true,true,true,true,true,false,true,false,false,true,false,true,true,true,false,true,true,true,true,true,false,true,true,true,false,true,false,true,false,true,true,true] [false,true,false,true,false,false,true,false,true,false,true,false,true]),
+    (24,repOf (List.replicate 96 true) (List.replicate 15 true)),
+    (29,repOf [] [false,true,true,true,true,true,true,true,true,true]),
+    (30,repOf [] [false,true,true,false,false,true,true,false,false,true])]
+
+private def c2Snap464 : RCfg (Phase₂ 2 kpos) 31 :=
+  c2Ground (.inr (.inl (.inr (.relay .wireLeft)))) [(0,repOf [false,true,true,false,true,false,true,true,true,true,true,false,true,false,true,true,true,true,true] []),
+    (1,repOf [true,true,true,false,false,true,false,true,false,true,false,true,false,true,false,true,false,true,false,false,true,true,true,true,true,true,true,false,false,true,false,true,true,true,false,true,false,true,true,true,false,true,false,false,true,true,true,true,true,true,true,true,true,false,true,false,false,true,false,true,true,true,false,true,true,true,true,true,false,true,true,true,false,true,false,true,false,true,true,true] [true,true,true,true,true,true,true,false,true,false,true,false,true,false,false,true,false,true,false,true,false,false,true,false,true,false,true,false,true]),
+    (24,repOf (List.replicate 80 true) (List.replicate 31 true)),
+    (29,repOf [] [false,true,true,true,true,true,true,true,true,true]),
+    (30,repOf [] [false,true,true,false,false,true,true,false,false,true])]
+
+private def c2Snap480 : RCfg (Phase₂ 2 kpos) 31 :=
+  c2Ground (.inr (.inl (.inr (.relay .wireLeft)))) [(0,repOf [false,true,true,false,true,false,true,true,true,true,true,false,true,false,true,true,true,true,true] []),
+    (1,repOf [false,true,false,false,true,true,true,true,true,true,true,false,false,true,false,true,true,true,false,true,false,true,true,true,false,true,false,false,true,true,true,true,true,true,true,true,true,false,true,false,false,true,false,true,true,true,false,true,true,true,true,true,false,true,true,true,false,true,false,true,false,true,true,true] [true,false,true,false,true,false,true,false,true,false,true,false,false,true,true,true,true,true,true,true,true,true,true,false,true,false,true,false,true,false,false,true,false,true,false,true,false,false,true,false,true,false,true,false,true]),
+    (24,repOf (List.replicate 64 true) (List.replicate 47 true)),
+    (29,repOf [] [false,true,true,true,true,true,true,true,true,true]),
+    (30,repOf [] [false,true,true,false,false,true,true,false,false,true])]
+
+private def c2Snap496 : RCfg (Phase₂ 2 kpos) 31 :=
+  c2Ground (.inr (.inl (.inr (.relay .wireLeft)))) [(0,repOf [false,true,true,false,true,false,true,true,true,true,true,false,true,false,true,true,true,true,true] []),
+    (1,repOf [true,true,false,true,false,true,true,true,false,true,false,false,true,true,true,true,true,true,true,true,true,false,true,false,false,true,false,true,true,true,false,true,true,true,true,true,false,true,true,true,false,true,false,true,false,true,true,true] [true,false,true,false,false,true,true,true,true,true,true,true,false,false,true,false,true,false,true,false,true,false,true,false,true,false,true,false,false,true,true,true,true,true,true,true,true,true,true,false,true,false,true,false,true,false,false,true,false,true,false,true,false,false,true,false,true,false,true,false,true]),
+    (24,repOf (List.replicate 48 true) (List.replicate 63 true)),
+    (29,repOf [] [false,true,true,true,true,true,true,true,true,true]),
+    (30,repOf [] [false,true,true,false,false,true,true,false,false,true])]
+
+private def c2Snap512 : RCfg (Phase₂ 2 kpos) 31 :=
+  c2Ground (.inr (.inl (.inr (.relay .wireLeft)))) [(0,repOf [false,true,true,false,true,false,true,true,true,true,true,false,true,false,true,true,true,true,true] []),
+    (1,repOf [true,true,true,true,true,false,true,false,false,true,false,true,true,true,false,true,true,true,true,true,false,true,true,true,false,true,false,true,false,true,true,true] [true,true,true,true,false,false,true,false,true,true,true,false,true,false,true,true,true,false,true,false,false,true,true,true,true,true,true,true,false,false,true,false,true,false,true,false,true,false,true,false,true,false,true,false,false,true,true,true,true,true,true,true,true,true,true,false,true,false,true,false,true,false,false,true,false,true,false,true,false,false,true,false,true,false,true,false,true]),
+    (24,repOf (List.replicate 32 true) (List.replicate 79 true)),
+    (29,repOf [] [false,true,true,true,true,true,true,true,true,true]),
+    (30,repOf [] [false,true,true,false,false,true,true,false,false,true])]
+
+private def c2Snap528 : RCfg (Phase₂ 2 kpos) 31 :=
+  c2Ground (.inr (.inl (.inr (.relay .wireLeft)))) [(0,repOf [false,true,true,false,true,false,true,true,true,true,true,false,true,false,true,true,true,true,true] []),
+    (1,repOf [true,true,true,true,false,true,true,true,false,true,false,true,false,true,true,true] [true,false,true,true,true,false,true,false,false,true,false,true,true,true,true,true,true,true,true,true,false,false,true,false,true,true,true,false,true,false,true,true,true,false,true,false,false,true,true,true,true,true,true,true,false,false,true,false,true,false,true,false,true,false,true,false,true,false,true,false,false,true,true,true,true,true,true,true,true,true,true,false,true,false,true,false,true,false,false,true,false,true,false,true,false,false,true,false,true,false,true,false,true]),
+    (24,repOf (List.replicate 16 true) (List.replicate 95 true)),
+    (29,repOf [] [false,true,true,true,true,true,true,true,true,true]),
+    (30,repOf [] [false,true,true,false,false,true,true,false,false,true])]
+
+private def c2Snap544 : RCfg (Phase₂ 2 kpos) 31 :=
+  c2Ground (.inr (.inl (.inr (.relay .wireLeft)))) [(0,repOf [false,true,true,false,true,false,true,true,true,true,true,false,true,false,true,true,true,true,true] []),
+    (1,repOf [] [true,true,true,false,true,false,true,false,true,true,true,false,true,true,true,true,true,false,true,true,true,false,true,false,false,true,false,true,true,true,true,true,true,true,true,true,false,false,true,false,true,true,true,false,true,false,true,true,true,false,true,false,false,true,true,true,true,true,true,true,false,false,true,false,true,false,true,false,true,false,true,false,true,false,true,false,false,true,true,true,true,true,true,true,true,true,true,false,true,false,true,false,true,false,false,true,false,true,false,true,false,false,true,false,true,false,true,false,true]),
+    (24,repOf [] (List.replicate 111 true)),
+    (29,repOf [] [false,true,true,true,true,true,true,true,true,true]),
+    (30,repOf [] [false,true,true,false,false,true,true,false,false,true])]
+
+private def c2Snap547 : RCfg (Phase₂ 2 kpos) 31 :=
+  c2Ground (nextStart₂ 2 kpos) [(0,repOf [false,true,true,false,true,false,true,true,true,true,true,false,true,false,true,true,true,true,true] []),
+    (1,repOf [] [true,true,true,false,true,false,true,false,true,true,true,false,true,true,true,true,true,false,true,true,true,false,true,false,false,true,false,true,true,true,true,true,true,true,true,true,false,false,true,false,true,true,true,false,true,false,true,true,true,false,true,false,false,true,true,true,true,true,true,true,false,false,true,false,true,false,true,false,true,false,true,false,true,false,true,false,false,true,true,true,true,true,true,true,true,true,true,false,true,false,true,false,true,false,false,true,false,true,false,true,false,false,true,false,true,false,true,false,true]),
+    (24,repOf [] (List.replicate 111 true)),
+    (29,repOf [] [false,true,true,true,true,true,true,true,true,true]),
+    (30,repOf [] [false,true,true,false,false,true,true,false,false,true])]
+
+set_option maxRecDepth 8192 in
+set_option cbv.maxSteps 800000 in
+set_option maxHeartbeats 1500000 in
+private theorem c2Chunk016 :
+    repPrefix (relay31 kpos kgt) 16 repIn₂=some c2Snap016 := by cbv
+
+set_option maxRecDepth 8192 in
+set_option cbv.maxSteps 800000 in
+set_option maxHeartbeats 1500000 in
+private theorem c2Chunk032 :
+    repPrefix (relay31 kpos kgt) 16 c2Snap016=some c2Snap032 := by cbv
+
+set_option maxRecDepth 8192 in
+set_option cbv.maxSteps 800000 in
+set_option maxHeartbeats 1500000 in
+private theorem c2Chunk048 :
+    repPrefix (relay31 kpos kgt) 16 c2Snap032=some c2Snap048 := by cbv
+
+set_option maxRecDepth 8192 in
+set_option cbv.maxSteps 800000 in
+set_option maxHeartbeats 1500000 in
+private theorem c2Chunk064 :
+    repPrefix (relay31 kpos kgt) 16 c2Snap048=some c2Snap064 := by cbv
+
+set_option maxRecDepth 8192 in
+set_option cbv.maxSteps 800000 in
+set_option maxHeartbeats 1500000 in
+private theorem c2Chunk080 :
+    repPrefix (relay31 kpos kgt) 16 c2Snap064=some c2Snap080 := by cbv
+
+set_option maxRecDepth 8192 in
+set_option cbv.maxSteps 800000 in
+set_option maxHeartbeats 1500000 in
+private theorem c2Chunk096 :
+    repPrefix (relay31 kpos kgt) 16 c2Snap080=some c2Snap096 := by cbv
+
+set_option maxRecDepth 8192 in
+set_option cbv.maxSteps 800000 in
+set_option maxHeartbeats 1500000 in
+private theorem c2Chunk112 :
+    repPrefix (relay31 kpos kgt) 16 c2Snap096=some c2Snap112 := by cbv
+
+set_option maxRecDepth 8192 in
+set_option cbv.maxSteps 800000 in
+set_option maxHeartbeats 1500000 in
+private theorem c2Chunk128 :
+    repPrefix (relay31 kpos kgt) 16 c2Snap112=some c2Snap128 := by cbv
+
+set_option maxRecDepth 8192 in
+set_option cbv.maxSteps 800000 in
+set_option maxHeartbeats 1500000 in
+private theorem c2Chunk144 :
+    repPrefix (relay31 kpos kgt) 16 c2Snap128=some c2Snap144 := by cbv
+
+set_option maxRecDepth 8192 in
+set_option cbv.maxSteps 800000 in
+set_option maxHeartbeats 1500000 in
+private theorem c2Chunk160 :
+    repPrefix (relay31 kpos kgt) 16 c2Snap144=some c2Snap160 := by cbv
+
+set_option maxRecDepth 8192 in
+set_option cbv.maxSteps 800000 in
+set_option maxHeartbeats 1500000 in
+private theorem c2Chunk176 :
+    repPrefix (relay31 kpos kgt) 16 c2Snap160=some c2Snap176 := by cbv
+
+set_option maxRecDepth 8192 in
+set_option cbv.maxSteps 800000 in
+set_option maxHeartbeats 1500000 in
+private theorem c2Chunk192 :
+    repPrefix (relay31 kpos kgt) 16 c2Snap176=some c2Snap192 := by cbv
+
+set_option maxRecDepth 8192 in
+set_option cbv.maxSteps 800000 in
+set_option maxHeartbeats 1500000 in
+private theorem c2Chunk208 :
+    repPrefix (relay31 kpos kgt) 16 c2Snap192=some c2Snap208 := by cbv
+
+set_option maxRecDepth 8192 in
+set_option cbv.maxSteps 800000 in
+set_option maxHeartbeats 1500000 in
+private theorem c2Chunk224 :
+    repPrefix (relay31 kpos kgt) 16 c2Snap208=some c2Snap224 := by cbv
+
+set_option maxRecDepth 8192 in
+set_option cbv.maxSteps 800000 in
+set_option maxHeartbeats 1500000 in
+private theorem c2Chunk240 :
+    repPrefix (relay31 kpos kgt) 16 c2Snap224=some c2Snap240 := by cbv
+
+set_option maxRecDepth 8192 in
+set_option cbv.maxSteps 800000 in
+set_option maxHeartbeats 1500000 in
+private theorem c2Chunk256 :
+    repPrefix (relay31 kpos kgt) 16 c2Snap240=some c2Snap256 := by cbv
+
+set_option maxRecDepth 8192 in
+set_option cbv.maxSteps 800000 in
+set_option maxHeartbeats 1500000 in
+private theorem c2Chunk272 :
+    repPrefix (relay31 kpos kgt) 16 c2Snap256=some c2Snap272 := by cbv
+
+set_option maxRecDepth 8192 in
+set_option cbv.maxSteps 800000 in
+set_option maxHeartbeats 1500000 in
+private theorem c2Chunk288 :
+    repPrefix (relay31 kpos kgt) 16 c2Snap272=some c2Snap288 := by cbv
+
+set_option maxRecDepth 8192 in
+set_option cbv.maxSteps 800000 in
+set_option maxHeartbeats 1500000 in
+private theorem c2Chunk304 :
+    repPrefix (relay31 kpos kgt) 16 c2Snap288=some c2Snap304 := by cbv
+
+set_option maxRecDepth 8192 in
+set_option cbv.maxSteps 800000 in
+set_option maxHeartbeats 1500000 in
+private theorem c2Chunk320 :
+    repPrefix (relay31 kpos kgt) 16 c2Snap304=some c2Snap320 := by cbv
+
+set_option maxRecDepth 8192 in
+set_option cbv.maxSteps 800000 in
+set_option maxHeartbeats 1500000 in
+private theorem c2Chunk336 :
+    repPrefix (relay31 kpos kgt) 16 c2Snap320=some c2Snap336 := by cbv
+
+set_option maxRecDepth 8192 in
+set_option cbv.maxSteps 800000 in
+set_option maxHeartbeats 1500000 in
+private theorem c2Chunk352 :
+    repPrefix (relay31 kpos kgt) 16 c2Snap336=some c2Snap352 := by cbv
+
+set_option maxRecDepth 8192 in
+set_option cbv.maxSteps 800000 in
+set_option maxHeartbeats 1500000 in
+private theorem c2Chunk368 :
+    repPrefix (relay31 kpos kgt) 16 c2Snap352=some c2Snap368 := by cbv
+
+set_option maxRecDepth 8192 in
+set_option cbv.maxSteps 800000 in
+set_option maxHeartbeats 1500000 in
+private theorem c2Chunk384 :
+    repPrefix (relay31 kpos kgt) 16 c2Snap368=some c2Snap384 := by cbv
+
+set_option maxRecDepth 8192 in
+set_option cbv.maxSteps 800000 in
+set_option maxHeartbeats 1500000 in
+private theorem c2Chunk400 :
+    repPrefix (relay31 kpos kgt) 16 c2Snap384=some c2Snap400 := by cbv
+
+set_option maxRecDepth 8192 in
+set_option cbv.maxSteps 800000 in
+set_option maxHeartbeats 1500000 in
+private theorem c2Chunk416 :
+    repPrefix (relay31 kpos kgt) 16 c2Snap400=some c2Snap416 := by cbv
+
+set_option maxRecDepth 8192 in
+set_option cbv.maxSteps 800000 in
+set_option maxHeartbeats 1500000 in
+private theorem c2Chunk432 :
+    repPrefix (relay31 kpos kgt) 16 c2Snap416=some c2Snap432 := by cbv
+
+set_option maxRecDepth 8192 in
+set_option cbv.maxSteps 800000 in
+set_option maxHeartbeats 1500000 in
+private theorem c2Chunk448 :
+    repPrefix (relay31 kpos kgt) 16 c2Snap432=some c2Snap448 := by cbv
+
+set_option maxRecDepth 8192 in
+set_option cbv.maxSteps 800000 in
+set_option maxHeartbeats 1500000 in
+private theorem c2Chunk464 :
+    repPrefix (relay31 kpos kgt) 16 c2Snap448=some c2Snap464 := by cbv
+
+set_option maxRecDepth 8192 in
+set_option cbv.maxSteps 800000 in
+set_option maxHeartbeats 1500000 in
+private theorem c2Chunk480 :
+    repPrefix (relay31 kpos kgt) 16 c2Snap464=some c2Snap480 := by cbv
+
+set_option maxRecDepth 8192 in
+set_option cbv.maxSteps 800000 in
+set_option maxHeartbeats 1500000 in
+private theorem c2Chunk496 :
+    repPrefix (relay31 kpos kgt) 16 c2Snap480=some c2Snap496 := by cbv
+
+set_option maxRecDepth 8192 in
+set_option cbv.maxSteps 800000 in
+set_option maxHeartbeats 1500000 in
+private theorem c2Chunk512 :
+    repPrefix (relay31 kpos kgt) 16 c2Snap496=some c2Snap512 := by cbv
+
+set_option maxRecDepth 8192 in
+set_option cbv.maxSteps 800000 in
+set_option maxHeartbeats 1500000 in
+private theorem c2Chunk528 :
+    repPrefix (relay31 kpos kgt) 16 c2Snap512=some c2Snap528 := by cbv
+
+set_option maxRecDepth 8192 in
+set_option cbv.maxSteps 800000 in
+set_option maxHeartbeats 1500000 in
+private theorem c2Chunk544 :
+    repPrefix (relay31 kpos kgt) 16 c2Snap528=some c2Snap544 := by cbv
+
+set_option maxRecDepth 8192 in
+set_option cbv.maxSteps 800000 in
+set_option maxHeartbeats 1500000 in
+private theorem c2Chunk547 :
+    repPrefix (relay31 kpos kgt) 3 c2Snap544=some c2Snap547 := by cbv
+
+set_option maxRecDepth 8192 in
+/-- No evaluation at budget 547: compose the opaque short equalities. -/
+private theorem c2Chunks :
+    repPrefix (relay31 kpos kgt) 547 repIn₂=some c2Snap547 := by
+  have H016 := c2Chunk016
+  have H032 := repPrefix_join (relay31 kpos kgt) 16 16 repIn₂ c2Snap016 c2Snap032
+    H016 c2Chunk032
+  have H048 := repPrefix_join (relay31 kpos kgt) 32 16 repIn₂ c2Snap032 c2Snap048
+    H032 c2Chunk048
+  have H064 := repPrefix_join (relay31 kpos kgt) 48 16 repIn₂ c2Snap048 c2Snap064
+    H048 c2Chunk064
+  have H080 := repPrefix_join (relay31 kpos kgt) 64 16 repIn₂ c2Snap064 c2Snap080
+    H064 c2Chunk080
+  have H096 := repPrefix_join (relay31 kpos kgt) 80 16 repIn₂ c2Snap080 c2Snap096
+    H080 c2Chunk096
+  have H112 := repPrefix_join (relay31 kpos kgt) 96 16 repIn₂ c2Snap096 c2Snap112
+    H096 c2Chunk112
+  have H128 := repPrefix_join (relay31 kpos kgt) 112 16 repIn₂ c2Snap112 c2Snap128
+    H112 c2Chunk128
+  have H144 := repPrefix_join (relay31 kpos kgt) 128 16 repIn₂ c2Snap128 c2Snap144
+    H128 c2Chunk144
+  have H160 := repPrefix_join (relay31 kpos kgt) 144 16 repIn₂ c2Snap144 c2Snap160
+    H144 c2Chunk160
+  have H176 := repPrefix_join (relay31 kpos kgt) 160 16 repIn₂ c2Snap160 c2Snap176
+    H160 c2Chunk176
+  have H192 := repPrefix_join (relay31 kpos kgt) 176 16 repIn₂ c2Snap176 c2Snap192
+    H176 c2Chunk192
+  have H208 := repPrefix_join (relay31 kpos kgt) 192 16 repIn₂ c2Snap192 c2Snap208
+    H192 c2Chunk208
+  have H224 := repPrefix_join (relay31 kpos kgt) 208 16 repIn₂ c2Snap208 c2Snap224
+    H208 c2Chunk224
+  have H240 := repPrefix_join (relay31 kpos kgt) 224 16 repIn₂ c2Snap224 c2Snap240
+    H224 c2Chunk240
+  have H256 := repPrefix_join (relay31 kpos kgt) 240 16 repIn₂ c2Snap240 c2Snap256
+    H240 c2Chunk256
+  have H272 := repPrefix_join (relay31 kpos kgt) 256 16 repIn₂ c2Snap256 c2Snap272
+    H256 c2Chunk272
+  have H288 := repPrefix_join (relay31 kpos kgt) 272 16 repIn₂ c2Snap272 c2Snap288
+    H272 c2Chunk288
+  have H304 := repPrefix_join (relay31 kpos kgt) 288 16 repIn₂ c2Snap288 c2Snap304
+    H288 c2Chunk304
+  have H320 := repPrefix_join (relay31 kpos kgt) 304 16 repIn₂ c2Snap304 c2Snap320
+    H304 c2Chunk320
+  have H336 := repPrefix_join (relay31 kpos kgt) 320 16 repIn₂ c2Snap320 c2Snap336
+    H320 c2Chunk336
+  have H352 := repPrefix_join (relay31 kpos kgt) 336 16 repIn₂ c2Snap336 c2Snap352
+    H336 c2Chunk352
+  have H368 := repPrefix_join (relay31 kpos kgt) 352 16 repIn₂ c2Snap352 c2Snap368
+    H352 c2Chunk368
+  have H384 := repPrefix_join (relay31 kpos kgt) 368 16 repIn₂ c2Snap368 c2Snap384
+    H368 c2Chunk384
+  have H400 := repPrefix_join (relay31 kpos kgt) 384 16 repIn₂ c2Snap384 c2Snap400
+    H384 c2Chunk400
+  have H416 := repPrefix_join (relay31 kpos kgt) 400 16 repIn₂ c2Snap400 c2Snap416
+    H400 c2Chunk416
+  have H432 := repPrefix_join (relay31 kpos kgt) 416 16 repIn₂ c2Snap416 c2Snap432
+    H416 c2Chunk432
+  have H448 := repPrefix_join (relay31 kpos kgt) 432 16 repIn₂ c2Snap432 c2Snap448
+    H432 c2Chunk448
+  have H464 := repPrefix_join (relay31 kpos kgt) 448 16 repIn₂ c2Snap448 c2Snap464
+    H448 c2Chunk464
+  have H480 := repPrefix_join (relay31 kpos kgt) 464 16 repIn₂ c2Snap464 c2Snap480
+    H464 c2Chunk480
+  have H496 := repPrefix_join (relay31 kpos kgt) 480 16 repIn₂ c2Snap480 c2Snap496
+    H480 c2Chunk496
+  have H512 := repPrefix_join (relay31 kpos kgt) 496 16 repIn₂ c2Snap496 c2Snap512
+    H496 c2Chunk512
+  have H528 := repPrefix_join (relay31 kpos kgt) 512 16 repIn₂ c2Snap512 c2Snap528
+    H512 c2Chunk528
+  have H544 := repPrefix_join (relay31 kpos kgt) 528 16 repIn₂ c2Snap528 c2Snap544
+    H528 c2Chunk544
+  have H547 := repPrefix_join (relay31 kpos kgt) 544 3 repIn₂ c2Snap544 c2Snap547
+    H544 c2Chunk547
+  exact H547
+
+set_option maxRecDepth 8192 in
+private theorem c2ChunkEndIdle : repStep (relay31 kpos kgt) c2Snap547=none := by rfl
+
+set_option maxRecDepth 8192 in
+set_option cbv.maxSteps 800000 in
+private theorem c2ChunkEndReads : reads₂ c2Snap547.2=expected₂ := by cbv
+
+private theorem exact_second_small :
+    ∃ b : Vector Rep 31,
+      (relay31 kpos kgt).runToHalt 555 (repCfg repIn₂)=
+        some (547,repCfg (nextStart₂ 2 kpos,b)) ∧ reads₂ b=expected₂ := by
+  have R : repRunToHalt (relay31 kpos kgt) 555 repIn₂=some (547,c2Snap547) :=
+    repPrefix_first (relay31 kpos kgt) 547 8 repIn₂ c2Snap547 c2Chunks c2ChunkEndIdle
+  refine ⟨c2Snap547.2,?_,c2ChunkEndReads⟩
+  (rw [repRunToHalt_denote,R]; rfl)
+
+private theorem replay_second_wire {v : Vector Rep 31} (E : reads₂ v=expected₂) :
+    v.get 1=repOf [] (bootWire (List.ofFn payload₂)) :=
+  Option.some.inj (congrArg (fun l : List Rep => l[0]?) E)
+
+private theorem secondWireProjection
+    (s : FixedBitMultitape.Config (Phase₂ 2 kpos) (tapes 2)) :
+    (residentTapeView (support31 2) s).2 (1 : Fin 31)=
+      s.2 (oldAddress (engineAddress 2 2 1)) := rfl
+
+private theorem secondWireOfView
+    (s : FixedBitMultitape.Config (Phase₂ 2 kpos) (tapes 2)) (b : Vector Rep 31)
+    (H : residentTapeView (support31 2) s=repCfg (nextStart₂ 2 kpos,b))
+    (E : reads₂ b=expected₂) :
+    s.2 (oldAddress (engineAddress 2 2 1))=Tape.mk₁ (bootWire (List.ofFn payload₂)) := by
+  have P := congrArg (fun c : FixedBitMultitape.Config (Phase₂ 2 kpos) 31 => c.2 (1 : Fin 31)) H
+  have T : s.2 (oldAddress (engineAddress 2 2 1))=repTape (b.get 1) :=
+    (secondWireProjection s).symm.trans P
+  rw [replay_second_wire E,repOf_tape] at T
+  exact T
+
+private theorem secondTagOfView
+    (s : FixedBitMultitape.Config (Phase₂ 2 kpos) (tapes 2)) (b : Vector Rep 31)
+    (H : residentTapeView (support31 2) s=repCfg (nextStart₂ 2 kpos,b)) :
+    s.1=nextStart₂ 2 kpos :=
+  congrArg (fun c : FixedBitMultitape.Config (Phase₂ 2 kpos) 31 => c.1) H
+
+private theorem secondFrameOfRun
+    (start stop : FixedBitMultitape.Config (Phase₂ 2 kpos) (tapes 2)) (i : Nat)
+    (H : (relayWindow kpos kgt).run i start=stop) :
+    ∀ a, (support31 2).select a=none → stop.2 a=start.2 a := by
+  subst stop
+  exact (relay31_run kpos kgt start i).2
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 1500000 in
+/-- On the exact reached old board, run precisely the paid second relay;
+its C2 wire and the old dividend and fixed F read from the same final
+board. No row of the next loader or multiplication is run. -/
+theorem observed_C2_inlet (z w : J)
+    (Projected : residentTapeView (relaySupport 2) z=repCfg (nextStart 2 kpos,repStop))
+    (Frame : ∀ j, (engine 2 1).select j=none → w.2 j=z.2 j)
+    (Tag : w.1=.inr (.inr (.inr .done)))
+    (Raw : w.2 (engineAddress 2 1 0)=Tape.mk₁ (prepackedField rawC1))
+    (Virgin : z.2 (engineAddress 2 2 1)=Tape.mk₁ []) :
+    ∃ stop, (machine₂ kpos kgt).run 547 (liftSecond w)=stop ∧
+      stop.1=nextStart₂ 2 kpos ∧
+      stop.2 (oldAddress (engineAddress 2 2 1))=Tape.mk₁ (bootWire (List.ofFn payload₂)) ∧
+      (∀ a, (support31 2).select a=none → stop.2 a=(liftSecond w).2 a) ∧
+      ∃ b : Vector Rep 31, residentTapeView (support31 2) stop=repCfg (nextStart₂ 2 kpos,b) ∧
+        reads₂ b=expected₂ := by
+  let W := relayWindow kpos kgt
+  let K := relay31 kpos kgt
+  let M₂ := machine₂ kpos kgt
+  let start := liftSecond w
+  let stop := W.run 547 start
+  have Begin := actual_second_projection z w Projected Frame Tag Raw Virgin
+  obtain ⟨b,Small,Read⟩ := exact_second_small
+  obtain ⟨End,_,Live⟩ := FixedBitMultitape.runToHalt_spec K (repCfg repIn₂) 555 547
+    (repCfg (nextStart₂ 2 kpos,b)) Small
+  have Large (i : Nat) : residentTapeView (support31 2) (W.run i start)=K.run i (repCfg repIn₂) :=
+    ((relay31_run kpos kgt start i).1).trans (congrArg (K.run i) Begin)
+  have Big : residentTapeView (support31 2) stop=repCfg (nextStart₂ 2 kpos,b) :=
+    (Large 547).trans End
+  have Active (i : Nat) (I : i<547) : W.step (W.run i start)≠none := by
+    intro E
+    have H := (relay31_halt kpos kgt (W.run i start)).1 E
+    rw [Large i] at H
+    exact Live i I H
+  have Same : M₂.run 547 start=stop :=
+    @live_prefix (Phase₂ 2 kpos) (Phase₂ 2 kpos) (tapes 2) (tapes 2)
+      W M₂ (fun s => s) (fun {s t} E => window_live (hk:=kpos) kgt (s:=s) (t:=t) E)
+      547 start Active
+  have Word := secondWireOfView stop b Big Read
+  have Ready : stop.1=nextStart₂ 2 kpos := secondTagOfView stop b Big
+  have Kept := secondFrameOfRun start stop 547 rfl
+  exact ⟨stop,Same,Ready,Word,Kept,b,Big,Read⟩
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 1500000 in
+/-- Only consume the same earlier returned z: Projected, virgin C2, and
+the C1 frame all come from its exact issued prefix. -/
+theorem reached_C2_inlet :
+    ∃ t₀ z t₁ w stop,
+      M.run t₀ (lift0 (oldStart payload0))=z ∧ M.run t₁ z=w ∧
+      w.2 (engineAddress 2 1 0)=Tape.mk₁ (prepackedField rawC1) ∧
+      (machine₂ kpos kgt).run 547 (liftSecond w)=stop ∧ stop.1=nextStart₂ 2 kpos ∧
+      stop.2 (oldAddress (engineAddress 2 2 1))=Tape.mk₁ (bootWire (List.ofFn payload₂)) := by
+  obtain ⟨_,t,out,_,_,_,Start,Tag,Projected,Inlet,C2⟩ := joined_C1_exact
+  let z := (relayCut kpos kgt).run 328 (lift0 out)
+  obtain ⟨u,w,Run,End,Raw,_,_,Frame⟩ := observed_cold1 z Tag Inlet
+  have Virgin := (C2 1).trans (originalC2_blank out 1)
+  obtain ⟨stop,Second,Ready,Wire,_,_,_,_⟩ := observed_C2_inlet z w Projected Frame End Raw Virgin
+  exact ⟨t+328,z,u,w,stop,Start,Run,Raw,Second,Ready,Wire⟩
+
+-- Optional strengthening of reached_C2_inlet, in the same F7Fixture
+-- namespace after the exact 31-lane draft. No extra machine transition.
+
+private abbrev Jwide := FixedBitMultitape.Config (Phase 2 kpos) (tapes 2)
+private def oldOnWide := residentTapeMachine (initialLanes 2) M
+
+private def detach (s : J) : Jwide := (s.1,(liftSecond s).2)
+
+private theorem detach_view (s : J) : residentTapeView (initialLanes 2) (detach s)=s :=
+  Prod.ext rfl (funext fun i => liftSecond_old s i)
+
+private theorem oldOnWide_idle (s : Jwide) :
+    oldOnWide.step s=none ↔ M.step (residentTapeView (initialLanes 2) s)=none := by
+  simp only [FixedBitMultitape.step,oldOnWide,residentTapeMachine,residentTapeView]
+  cases M.transition s.1 (fun i => (s.2 ((initialLanes 2).address i)).head) <;> simp
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 1500000 in
+/-- On each actual old live row, the additional start-up pairs are
+literally parked. No synthetic first halt or tape content is supplied. -/
+private theorem wide_step {s t : J} (E : M.step s=some t) :
+    (machine₂ kpos kgt).step (liftSecond s)=some (liftSecond t) := by
+  have H : oldOnWide.step (detach s)≠none := by
+    intro N
+    have B := (oldOnWide_idle (detach s)).1 N
+    rw [detach_view,E] at B
+    cases B
+  cases P : oldOnWide.step (detach s) with
+  | none => exact (H P).elim
+  | some z =>
+    obtain ⟨V,Frame⟩ := residentTapeAdvance (initialLanes 2) M (detach s)
+    change residentTapeView (initialLanes 2) (oldOnWide.advance (detach s))=
+      M.advance (residentTapeView (initialLanes 2) (detach s)) at V
+    have X : oldOnWide.advance (detach s)=z := by
+      unfold FixedBitMultitape.advance
+      rw [P]
+      rfl
+    have Y : M.advance s=t := by
+      unfold FixedBitMultitape.advance
+      rw [E]
+      rfl
+    rw [X,detach_view,Y] at V
+    have D : z=detach t := by
+      have Ztag : z.1=t.1 := congrArg (fun a : J => a.1) V
+      refine Prod.ext Ztag (funext fun j => ?_)
+      by_cases inner : j.val<tapeCount 2
+      · let i : Fin (tapeCount 2) := ⟨j.val,inner⟩
+        have L : oldAddress i=j := Fin.ext rfl
+        have K := congrFun (congrArg (fun a : J => a.2) V) i
+        change z.2 (oldAddress i)=t.2 i at K
+        rw [← L]
+        exact K.trans (liftSecond_old t i).symm
+      · have L : (initialLanes 2).select j=none := by
+          change (if K : j.val<tapeCount 2 then
+            some (⟨j.val,K⟩ : Fin (tapeCount 2)) else none)=none
+          rw [dite_eq_right inner]
+        have F := Frame j L
+        change (oldOnWide.advance (detach s)).2 j=(detach s).2 j at F
+        rw [X] at F
+        exact F.trans (by simp only [detach,liftSecond,dite_eq_right inner])
+    rw [D] at P
+    let h : Fin (tapes 2) → Bool := fun i => ((detach s).2 i).head
+    cases Q : oldOnWide.transition s.1 h with
+    | none =>
+      have N : oldOnWide.step (detach s)=none := by
+        unfold FixedBitMultitape.step
+        change (oldOnWide.transition s.1 h).map _=none
+        rw [Q]
+        rfl
+      exact (H N).elim
+    | some p =>
+      rcases p with ⟨q,r⟩
+      have Old : oldOnWide.step (detach s)=
+          some (q,fun i => onTape (r i) ((detach s).2 i)) := by
+        unfold FixedBitMultitape.step
+        change (oldOnWide.transition s.1 h).map _=_
+        rw [Q]
+        rfl
+      have DP : (q,fun i => onTape (r i) ((detach s).2 i))=detach t :=
+        Option.some.inj (Old.symm.trans P)
+      have New : (machine₂ kpos kgt).transition (liftSecond s).1 h=
+          some ((.inl q : Phase₂ 2 kpos),r) := by
+        have OldRow : (residentTapeMachine (initialLanes 2) (machine kpos kgt)).transition s.1 h =
+            some (q,r) := Q
+        simp only [machine₂,liftSecond,OldRow]
+      unfold FixedBitMultitape.step
+      change ((machine₂ kpos kgt).transition (liftSecond s).1 h).map _=_
+      rw [New]
+      exact congrArg (fun z : Jwide => some ((.inl z.1 : Phase₂ 2 kpos),z.2)) DP
+
+private theorem stopped_run {Q : Type} {n : Nat} (C₀ : FixedBitMultitape Q n)
+    (s : FixedBitMultitape.Config Q n) (H : C₀.step s=none) (i : Nat) :
+    C₀.run i s=s := by
+  induction i with
+  | zero => rfl
+  | succ i IH =>
+    have A : C₀.advance s=s := by
+      unfold FixedBitMultitape.advance
+      rw [H]
+      rfl
+    rw [FixedBitMultitape.run,A]
+    exact IH
+
+private theorem before_live {Q : Type} {n : Nat} (C₀ : FixedBitMultitape Q n)
+    (s : FixedBitMultitape.Config Q n) (i j : Nat) (I : i<j)
+    (H : C₀.step (C₀.run j s)≠none) : C₀.step (C₀.run i s)≠none := by
+  intro E
+  have X : C₀.run j s=C₀.run i s := by
+    conv_lhs => rw [show j=i+(j-i) by omega,FixedBitMultitape.run_add]
+    exact stopped_run C₀ _ E _
+  exact H (X.symm ▸ E)
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 1500000 in
+/-- One actual optional machine runs continuously from old C0 startup
+through both paid relays. Its six extra tapes are set only at startup.
+The final state is C2's literal boot gate, not a C2 product. -/
+theorem reached_C2_same_machine :
+    ∃ t₀ z t₁ w stop,
+      M.run t₀ (lift0 (oldStart payload0))=z ∧ M.run t₁ z=w ∧
+      w.2 (engineAddress 2 1 0)=Tape.mk₁ (prepackedField rawC1) ∧
+      (machine₂ kpos kgt).run (t₀+t₁+547) (liftSecond (lift0 (oldStart payload0)))=stop ∧
+      stop.1=nextStart₂ 2 kpos ∧
+      stop.2 (oldAddress (engineAddress 2 2 1))=Tape.mk₁ (bootWire (List.ofFn payload₂)) := by
+  obtain ⟨_,t,out,_,_,_,Start,Tag,Projected,Inlet,C2⟩ := joined_C1_exact
+  let z := (relayCut kpos kgt).run 328 (lift0 out)
+  obtain ⟨u,w,Run,End,Raw,_,Live,Frame⟩ := observed_cold1 z Tag Inlet
+  have Up : 0<u := by
+    cases u with
+    | zero =>
+      have Z : z=w := by simpa only [FixedBitMultitape.run] using Run
+      rw [← Z,Tag] at End
+      cases End
+    | succ u => exact Nat.zero_lt_succ _
+  have ZLive : M.step z≠none := Live 0 Up
+  let K := machine₂ kpos kgt
+  let first := lift0 (oldStart payload0)
+  have L₀ (i : Nat) (I : i<t+328) : M.step (M.run i first)≠none :=
+    before_live M first i (t+328) I (Start.symm ▸ ZLive)
+  have Lift₀ : K.run (t+328) (liftSecond first)=liftSecond z :=
+    (live_prefix M K liftSecond (fun E => wide_step E) (t+328) first L₀).trans (congrArg liftSecond Start)
+  have Lift₁ : K.run u (liftSecond z)=liftSecond w :=
+    (live_prefix M K liftSecond (fun E => wide_step E) u z Live).trans (congrArg liftSecond Run)
+  have Virgin := (C2 1).trans (originalC2_blank out 1)
+  obtain ⟨stop,Second,Ready,Wire,_,_,_,_⟩ := observed_C2_inlet z w Projected Frame End Raw Virgin
+  refine ⟨t+328,z,u,w,stop,Start,Run,Raw,?_,Ready,Wire⟩
+  rw [FixedBitMultitape.run_add,FixedBitMultitape.run_add,Lift₀,Lift₁,Second]
 
 end F7Fixture
 
