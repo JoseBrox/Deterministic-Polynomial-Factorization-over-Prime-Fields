@@ -1048,6 +1048,14 @@ dividend at the specified retained cursor, all loan heads restored, and every
 other second-engine tape unchanged. The bound counts only actual live rows;
 the statement stops before the second loader runs.
 
+The second cold handoff also has a width- and block-count-parametric
+proof on the original machine. It clears the original marker, decodes the
+actual second product once, scans the admitted low records without changing the
+high tail, restores the divisor and loans, and issues the exact next packet.
+The divisor and dividend are retained, the output marker is rewound, and
+all other third-engine tapes are unchanged. The theorem charges each live
+row and stops before the third loader runs.
+
 ## Independent check
 
 Use an isolated checkout of

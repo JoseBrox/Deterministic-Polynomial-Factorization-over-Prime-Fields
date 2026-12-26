@@ -357,12 +357,18 @@ private def recordApply (a : Bool × Option Dir) (t : Tape Bool) : Tape Bool :=
   let w := t.write a.1
   match a.2 with | none => w | some d => w.move d
 
-private theorem recordStepOfRow (P : Ports k N) (b : Fin N → Tape Bool) (p q : Mid) (r : Row N)
-    (E : advanceMid P p (fun j => (b j).head)=some (q,r)) :
-    (recordMachine P).step (p,b)=some (q,fun j => recordApply (r j) (b j)) := by
-  change (advanceMid P p (fun j => (b j).head)).map _=_
+private theorem fieldStepOfRow (A : FixedBitMultitape Mid N) (b : Fin N → Tape Bool)
+    (p q : Mid) (r : Row N)
+    (E : A.transition p (fun j => (b j).head)=some (q,r)) :
+    A.step (p,b)=some (q,fun j => recordApply (r j) (b j)) := by
+  change (A.transition p (fun j => (b j).head)).map _=_
   rw [E]
   rfl
+
+private theorem recordStepOfRow (P : Ports k N) (b : Fin N → Tape Bool) (p q : Mid) (r : Row N)
+    (E : advanceMid P p (fun j => (b j).head)=some (q,r)) :
+    (recordMachine P).step (p,b)=some (q,fun j => recordApply (r j) (b j)) :=
+  fieldStepOfRow (recordMachine P) b p q r E
 
 private theorem recordWordHead (p r : List Bool) (v : Bool) :
     (prepackedWordTape p r v).head=(r.map (fun x => wordBitCode x v)).headI := by
@@ -910,27 +916,41 @@ private def recordLive (P : Ports k N) (i : Nat)
   (recordMachine P).run i s=t ∧
     ∀ j < i, (recordMachine P).step ((recordMachine P).run j s)≠none
 
-private theorem recordLive_one (P : Ports k N) {s t : FixedBitMultitape.Config Mid N}
-    (R : (recordMachine P).step s=some t) : recordLive P 1 s t := by
+private def fieldLive (A : FixedBitMultitape Mid N) (i : Nat)
+    (s t : FixedBitMultitape.Config Mid N) : Prop :=
+  A.run i s=t ∧ ∀ j < i, A.step (A.run j s)≠none
+
+private theorem fieldLive_one (A : FixedBitMultitape Mid N)
+    {s t : FixedBitMultitape.Config Mid N} (R : A.step s=some t) :
+    fieldLive A 1 s t := by
   refine ⟨by simp only [FixedBitMultitape.run,FixedBitMultitape.advance,R,Option.getD_some],?_⟩
   intro j J
   have E : j=0 := by omega
   subst j
-  change (recordMachine P).step s≠none
+  change A.step s≠none
   rw [R]
   intro Q
   cases Q
 
-private theorem recordLive_join (P : Ports k N) {i j : Nat}
+private theorem fieldLive_join (A : FixedBitMultitape Mid N) {i j : Nat}
     {s t u : FixedBitMultitape.Config Mid N}
-    (A : recordLive P i s t) (B : recordLive P j t u) : recordLive P (i+j) s u := by
-  refine ⟨by rw [FixedBitMultitape.run_add,A.1]; exact B.1,?_⟩
+    (B : fieldLive A i s t) (C : fieldLive A j t u) : fieldLive A (i+j) s u := by
+  refine ⟨by rw [FixedBitMultitape.run_add,B.1]; exact C.1,?_⟩
   intro l L
   by_cases H : l < i
-  · exact A.2 l H
+  · exact B.2 l H
   · have K : l-i < j := by omega
-    rw [show l=i+(l-i) by omega,FixedBitMultitape.run_add,A.1]
-    exact B.2 _ K
+    rw [show l=i+(l-i) by omega,FixedBitMultitape.run_add,B.1]
+    exact C.2 _ K
+
+private theorem recordLive_one (P : Ports k N) {s t : FixedBitMultitape.Config Mid N}
+    (R : (recordMachine P).step s=some t) : recordLive P 1 s t :=
+  fieldLive_one (recordMachine P) R
+
+private theorem recordLive_join (P : Ports k N) {i j : Nat}
+    {s t u : FixedBitMultitape.Config Mid N}
+    (A : recordLive P i s t) (B : recordLive P j t u) : recordLive P (i+j) s u :=
+  fieldLive_join (recordMachine P) A B
 
 private def recordWireFrame (P : Ports k N) (b z : Fin N → Tape Bool) : Prop :=
   ∀ j, j≠wire P → j≠P.wmark → z j=b j
@@ -1360,28 +1380,86 @@ private theorem appendLocalRows (w o d : Bool) :
     funext j
     fin_cases j <;> rfl
 
-private theorem fixedAppendRows (k : Nat) (i : Fin 8) (h : Fin (tapeCount k) → Bool)
-    (M : h (fixedPorts k).wmark=false) :
-    let P := fixedPorts k
+private structure FieldLayout (P : Ports k N) (i : Fin 8) : Prop where
+  wireAt : (P.append i).address 0=wire P
+  wireMark : wire P≠P.wmark
+  markLoan : ∀ v, P.wmark≠last P i v
+
+private theorem fixedFieldLayout (k : Nat) (i : Fin 8) : FieldLayout (fixedPorts k) i := by
+  refine ⟨rfl,engineAddress_ne_outer k 1 1 _,?_⟩
+  intro v
+  cases v
+  · exact wireMark_ne_loan k i false
+  · exact wireMark_ne_loan k i true
+
+private theorem fieldAddressInj {P : Ports k N} {i : Fin 8} :
+    Function.Injective (P.append i).address := by
+  intro u v E
+  have H := congrArg (P.append i).select E
+  simpa only [(P.append i).selected,Option.some.injEq] using H
+
+private theorem fieldWireLoan {P : Ports k N} {i : Fin 8}
+    (G : FieldLayout P i) (v : Bool) : wire P≠last P i v := by
+  intro E
+  have A : (P.append i).address 0=(P.append i).address (localPair v).succ :=
+    G.wireAt.trans E
+  have K : (0 : Fin 3)=(localPair v).succ := fieldAddressInj (P:=P) (i:=i) A
+  cases v <;> cases K
+
+private theorem fieldLoanApart (P : Ports k N) (i : Fin 8) :
+    last P i false≠last P i true := by
+  intro E
+  have K : (1 : Fin 3)=2 := fieldAddressInj (P:=P) (i:=i) E
+  cases K
+
+private theorem fieldSelectThree {P : Ports k N} {i : Fin 8} (G : FieldLayout P i) (j : Fin N) :
+    (P.append i).select j=selectThree (wire P) (last P i false) (last P i true) j := by
+  let L := P.append i
+  have A0 : L.address 0=wire P := G.wireAt
+  have A1 : L.address 1=last P i false := rfl
+  have A2 : L.address 2=last P i true := rfl
+  by_cases W : j=wire P
+  · rw [selectThree,ite_eq_left W,W,← A0]
+    exact L.selected 0
+  by_cases O : j=last P i false
+  · rw [selectThree,ite_eq_right W,ite_eq_left O,O,← A1]
+    exact L.selected 1
+  by_cases D : j=last P i true
+  · rw [selectThree,ite_eq_right W,ite_eq_right O,ite_eq_left D,D,← A2]
+    exact L.selected 2
+  rw [selectThree,ite_eq_right W,ite_eq_right O,ite_eq_right D]
+  cases E : L.select j with
+  | none => rfl
+  | some u =>
+    have H := L.exactSelect j u E
+    fin_cases u
+    · exact (W (H.symm.trans A0)).elim
+    · exact (O (H.symm.trans A1)).elim
+    · exact (D (H.symm.trans A2)).elim
+
+private theorem appendRows (P : Ports k N) (i : Fin 8) (G : FieldLayout P i)
+    (h : Fin N → Bool) (M : h P.wmark=false) :
     (appendForward P i false h=
       if h (last P i false) then some (.field i true,byte P (hold h) true)
       else some (.restoreStart i,byte P (hold h) false)) ∧
     appendForward P i true h=
       some (.field i false,byte P (movePair h (hold h) (last P i) .right)
         (h (last P i true))) := by
-  intro P
   let L := P.append i
   let W := wire P
   let O := last P i false
   let D := last P i true
-  have S (j : Fin (tapeCount k)) :
-      L.select j=selectThree W O D j := rfl
+  have S (j : Fin N) :
+      L.select j=selectThree W O D j := fieldSelectThree G j
   have Hd : (fun j => h (L.address j))=(![h W,h O,h D] : Fin 3 → Bool) := by
     funext j
-    fin_cases j <;> rfl
-  have WO : W≠O := engineAddress_ne_outer k 1 1 _
-  have WD : W≠D := engineAddress_ne_outer k 1 1 _
-  have OD : O≠D := loanAtIndex_ne_of_role_ne k i i false true (Or.inr (by decide))
+    fin_cases j
+    · exact congrArg h G.wireAt
+    · rfl
+    · rfl
+  have WO : W≠O := fieldWireLoan G false
+  have WD : W≠D := fieldWireLoan G true
+  have OD : O≠D := fieldLoanApart P i
   have Row (a : Bool × Option Dir) (mv : Bool) :
       (fun z => match L.select z with
         | some u => appendRowLocal a (![h W,h O,h D] : Fin 3 → Bool)
@@ -1418,7 +1496,7 @@ private theorem fixedAppendRows (k : Nat) (i : Fin 8) (h : Fin (tapeCount k) →
       refine Prod.ext ?_ ?_
       · rfl
       funext j
-      have Q : L.select (wire P)=some 0 := L.selected 0
+      have Q : L.select (wire P)=some 0 := by rw [← G.wireAt]; exact L.selected 0
       simp only [Q]
       have Move := congrFun K j
       by_cases JM : j=P.wmark
@@ -1477,31 +1555,36 @@ private def fieldShift (t : Tape Bool) (d : Option Dir) : Tape Bool :=
 private def fieldStamp (t : Tape Bool) (x : Option Bool) : Tape Bool :=
   match x with | none => t | some a => (t.write a).move .right
 
-private theorem fieldStep (k : Nat) (i : Fin 8) (b : Fin (tapeCount k) → Tape Bool)
+
+private structure FieldRows (A : FixedBitMultitape Mid N) (P : Ports k N)
+    (i : Fin 8) (exit : Mid) : Prop where
+  forward : ∀ digit h, A.transition (.field i digit) h=appendForward P i digit h
+  turn : ∀ h, A.transition (.restoreStart i) h=
+    some (.restore i,fieldRow P i h (some .left) none)
+  restore : ∀ h, A.transition (.restore i) h=
+    if h (last P i false) then some (.restore i,fieldRow P i h (some .left) none)
+    else some (exit,fieldRow P i h (some .right) none)
+
+private theorem recordFieldRows (P : Ports k N) (i : Fin 8) :
+    FieldRows (recordMachine P) P i (fieldNext i) := ⟨fun _ _ => rfl,fun _ => rfl,fun _ => rfl⟩
+
+private theorem fieldStep_on (A : FixedBitMultitape Mid N) (P : Ports k N)
+    (i : Fin 8) (G : FieldLayout P i) (b : Fin N → Tape Bool)
     (p q : Mid) (d : Option Dir) (x : Option Bool)
-    (E : advanceMid (fixedPorts k) p (fun j => (b j).head)=
-      some (q,fieldRow (fixedPorts k) i (fun j => (b j).head) d x)) :
-    let P := fixedPorts k
-    ∃ z, recordLive P 1 (p,b) (q,z) ∧
+    (E : A.transition p (fun j => (b j).head)=some (q,fieldRow P i (fun j => (b j).head) d x)) :
+    ∃ z, fieldLive A 1 (p,b) (q,z) ∧
       (∀ v, z (last P i v)=fieldShift (b (last P i v)) d) ∧
       z (wire P)=fieldStamp (b (wire P)) x ∧
       z P.wmark=fieldStamp (b P.wmark) (x.map (fun _ => true)) ∧
       fieldFrame P i b z := by
-  intro P
   let h := fun j => (b j).head
   let r := fieldRow P i h d x
   let z := fun j => recordApply (r j) (b j)
-  have LO (v : Bool) : last P i v=loanAtIndex k i v := by cases v <;> rfl
-  have WO (v : Bool) : wire P≠last P i v := by
-    rw [LO]
-    exact engineAddress_ne_outer k 1 1 _
-  have WM : wire P≠P.wmark := engineAddress_ne_outer k 1 1 _
-  have MO (v : Bool) : P.wmark≠last P i v := by
-    rw [LO]
-    exact wireMark_ne_loan k i v
-  have LR : last P i false≠last P i true :=
-    loanAtIndex_ne_of_role_ne k i i false true (Or.inr (by decide))
-  refine ⟨z,recordLive_one P (recordStepOfRow P b p q r E),?_,?_,?_,?_⟩
+  have WO := fieldWireLoan G
+  have WM := G.wireMark
+  have MO := G.markLoan
+  have LR := fieldLoanApart P i
+  refine ⟨z,fieldLive_one A (fieldStepOfRow A b p q r E),?_,?_,?_,?_⟩
   · intro v
     cases v <;> cases x <;> cases d <;>
       simp [z,r,fieldRow,byte,movePair,keepMove,put,hold,Ne.symm (WO false),
@@ -1513,6 +1596,17 @@ private theorem fieldStep (k : Nat) (i : Fin 8) (b : Fin (tapeCount k) → Tape 
   · intro j W M L
     cases x <;> cases d <;>
       simp [z,r,fieldRow,byte,movePair,keepMove,put,hold,W,M,L,recordApply,h,Tape.write_self]
+
+private theorem fieldStep (k : Nat) (i : Fin 8) (b : Fin (tapeCount k) → Tape Bool)
+    (p q : Mid) (d : Option Dir) (x : Option Bool)
+    (E : advanceMid (fixedPorts k) p (fun j => (b j).head)=
+      some (q,fieldRow (fixedPorts k) i (fun j => (b j).head) d x)) :
+    let P := fixedPorts k
+    ∃ z, recordLive P 1 (p,b) (q,z) ∧
+      (∀ v, z (last P i v)=fieldShift (b (last P i v)) d) ∧
+      z (wire P)=fieldStamp (b (wire P)) x ∧
+      z P.wmark=fieldStamp (b P.wmark) (x.map (fun _ => true)) ∧ fieldFrame P i b z :=
+  fieldStep_on (recordMachine (fixedPorts k)) (fixedPorts k) i (fixedFieldLayout k i) b p q d x E
 
 private structure FieldView (P : Ports k N) (i : Fin 8) (b : Fin N → Tape Bool)
     (past todo wp mp : List Bool) : Prop where
@@ -1526,63 +1620,55 @@ private theorem fieldMarkOpen {P : Ports k N} {i : Fin 8} {b : Fin N → Tape Bo
   rw [D.marks]
   rfl
 
-private theorem advanceMid_field_forward (k : Nat) (i : Fin 8)
-    (b : Fin (tapeCount k) → Tape Bool) (past todo wp mp : List Bool)
-    (V : FieldView (fixedPorts k) i b past todo wp mp) :
-    let P := fixedPorts k
-    ∃ z, recordLive P (2*todo.length+1) (.field i false,b) (.restoreStart i,z) ∧
+private theorem fieldForward (A : FixedBitMultitape Mid N) (P : Ports k N)
+    (i : Fin 8) (G : FieldLayout P i) {exit : Mid} (C : FieldRows A P i exit)
+    (b : Fin N → Tape Bool) (past todo wp mp : List Bool) (V : FieldView P i b past todo wp mp) :
+    ∃ z, fieldLive A (2*todo.length+1) (.field i false,b) (.restoreStart i,z) ∧
       FieldView P i z (todo.reverse++past) [] ((prepackedField todo).reverse++wp)
         (List.replicate (2*todo.length+1) true++mp) ∧
       fieldFrame P i b z := by
-  intro P
   induction todo generalizing b past wp mp with
   | nil =>
-    have O : (b (last (fixedPorts k) i false)).head=false := by
+    have O : (b (last P i false)).head=false := by
       rw [V.loan,recordWordHead]
       rfl
-    have R : advanceMid P (.field i false) (fun j => (b j).head)=
+    have R : A.transition (.field i false) (fun j => (b j).head)=
         some (.restoreStart i,fieldRow P i (fun j => (b j).head) none (some false)) := by
-      simp only [advanceMid]
-      rw [(fixedAppendRows k i _ (fieldMarkOpen V)).1]
+      rw [C.forward,(appendRows P i G _ (fieldMarkOpen V)).1]
       simp only [O,Bool.false_eq_true,ite_false,fieldRow]
-      rfl
-    obtain ⟨z,run,loan,wire,marks,frame⟩ := fieldStep k i b _ _ _ _ R
+    obtain ⟨z,run,loan,wire,marks,frame⟩ := fieldStep_on A P i G b _ _ _ _ R
     exact ⟨z,run,⟨fun v => (loan v).trans (V.loan v),
       by rw [wire,V.data]; exact recordPopAppend wp false,
       by rw [marks,V.marks]; exact recordPopAppend mp true⟩,frame⟩
   | cons a todo ih =>
-    have O : (b (last (fixedPorts k) i false)).head=true := by
+    have O : (b (last P i false)).head=true := by
       rw [V.loan,recordWordHead]
       rfl
-    have R : advanceMid P (.field i false) (fun j => (b j).head)=
+    have R : A.transition (.field i false) (fun j => (b j).head)=
         some (.field i true,fieldRow P i (fun j => (b j).head) none (some true)) := by
-      simp only [advanceMid]
-      rw [(fixedAppendRows k i _ (fieldMarkOpen V)).1]
+      rw [C.forward,(appendRows P i G _ (fieldMarkOpen V)).1]
       simp only [O,ite_true,fieldRow]
-      rfl
-    obtain ⟨c,tag,loan,wire,marks,frame⟩ := fieldStep k i b _ _ _ _ R
-    have C : FieldView P i c past (a::todo) (true::wp) (true::mp) :=
+    obtain ⟨c,tag,loan,wire,marks,frame⟩ := fieldStep_on A P i G b _ _ _ _ R
+    have CV : FieldView P i c past (a::todo) (true::wp) (true::mp) :=
       ⟨fun v => (loan v).trans (V.loan v),
         by rw [wire,V.data]; exact recordPopAppend wp true,
         by rw [marks,V.marks]; exact recordPopAppend mp true⟩
-    have A : (c (last (fixedPorts k) i true)).head=a := by
-      rw [C.loan,recordWordHead]
+    have HA : (c (last P i true)).head=a := by
+      rw [CV.loan,recordWordHead]
       rfl
-    have R' : advanceMid P (.field i true) (fun j => (c j).head)=
+    have R' : A.transition (.field i true) (fun j => (c j).head)=
         some (.field i false,fieldRow P i (fun j => (c j).head) (some .right) (some a)) := by
-      simp only [advanceMid]
-      rw [(fixedAppendRows k i _ (fieldMarkOpen C)).2]
-      simp only [A,fieldRow]
-      rfl
-    obtain ⟨e,dig,eloan,ewire,emarks,eframe⟩ := fieldStep k i c _ _ _ _ R'
-    have G : FieldView P i e (a::past) todo (a::true::wp) (true::true::mp) :=
-      ⟨fun v => by rw [eloan,C.loan]; exact recordWordRight past todo a v,
-        by rw [ewire,C.data]; exact recordPopAppend (true::wp) a,
-        by rw [emarks,C.marks]; exact recordPopAppend (true::mp) true⟩
-    obtain ⟨z,run,view,keep⟩ := ih e (a::past) (a::true::wp) (true::true::mp) G
+      rw [C.forward,(appendRows P i G _ (fieldMarkOpen CV)).2]
+      simp only [HA,fieldRow]
+    obtain ⟨e,dig,eloan,ewire,emarks,eframe⟩ := fieldStep_on A P i G c _ _ _ _ R'
+    have EV : FieldView P i e (a::past) todo (a::true::wp) (true::true::mp) :=
+      ⟨fun v => by rw [eloan,CV.loan]; exact recordWordRight past todo a v,
+        by rw [ewire,CV.data]; exact recordPopAppend (true::wp) a,
+        by rw [emarks,CV.marks]; exact recordPopAppend (true::mp) true⟩
+    obtain ⟨z,run,view,keep⟩ := ih e (a::past) (a::true::wp) (true::true::mp) EV
     have Cost : 2*(a::todo).length+1=(1+1)+(2*todo.length+1) := by
       simp only [List.length_cons]; omega
-    refine ⟨z,by rw [Cost]; exact recordLive_join P (recordLive_join P tag dig) run,
+    refine ⟨z,by rw [Cost]; exact fieldLive_join A (fieldLive_join A tag dig) run,
       ⟨?_,?_,?_⟩,fieldFrame_trans (fieldFrame_trans frame eframe) keep⟩
     · simpa only [List.reverse_cons,List.append_assoc,List.singleton_append] using view.loan
     · simpa only [prepackedField,List.reverse_cons,List.append_assoc,List.cons_append,List.nil_append]
@@ -1592,40 +1678,70 @@ private theorem advanceMid_field_forward (k : Nat) (i : Fin 8)
       rw [Rn,List.replicate_add,List.append_assoc]
       exact view.marks
 
-private theorem advanceMid_field_restore (k : Nat) (i : Fin 8)
-    (b : Fin (tapeCount k) → Tape Bool) (p rs : List Bool)
-    (L : ∀ v, b (last (fixedPorts k) i v)=(prepackedWordTape p rs v).move .left) :
-    let P := fixedPorts k
-    ∃ z, recordLive P (p.length+1) (.restore i,b) (fieldNext i,z) ∧
+private theorem fieldRestore (A : FixedBitMultitape Mid N) (P : Ports k N)
+    (i : Fin 8) (G : FieldLayout P i) {exit : Mid} (C : FieldRows A P i exit)
+    (b : Fin N → Tape Bool) (p rs : List Bool)
+    (L : ∀ v, b (last P i v)=(prepackedWordTape p rs v).move .left) :
+    ∃ z, fieldLive A (p.length+1) (.restore i,b) (exit,z) ∧
       (∀ v, z (last P i v)=prepackedWordTape [] (p.reverse++rs) v) ∧
       z (wire P)=b (wire P) ∧ z P.wmark=b P.wmark ∧ fieldFrame P i b z := by
-  intro P
   induction p generalizing b rs with
   | nil =>
     have O : (b (last P i false)).head=false := by rw [L]; rfl
-    have R : advanceMid P (.restore i) (fun j => (b j).head)=
-        some (fieldNext i,fieldRow P i (fun j => (b j).head) (some .right) none) := by
-      simp only [advanceMid,O,Bool.false_eq_true,ite_false,fieldRow,fieldNext]
-    obtain ⟨z,run,loan,wire,marks,frame⟩ := fieldStep k i b _ _ _ _ R
+    have R : A.transition (.restore i) (fun j => (b j).head)=
+        some (exit,fieldRow P i (fun j => (b j).head) (some .right) none) := by
+      rw [C.restore]
+      simp only [O,Bool.false_eq_true,ite_false]
+    obtain ⟨z,run,loan,wire,marks,frame⟩ := fieldStep_on A P i G b _ _ _ _ R
     exact ⟨z,run,fun v => by rw [loan,L]; exact Tape.move_left_right (prepackedWordTape [] rs v),wire,marks,frame⟩
   | cons a p ih =>
     have O : (b (last P i false)).head=true := by
       rw [L,recordWordLeft,recordWordHead]
       rfl
-    have R : advanceMid P (.restore i) (fun j => (b j).head)=
+    have R : A.transition (.restore i) (fun j => (b j).head)=
         some (.restore i,fieldRow P i (fun j => (b j).head) (some .left) none) := by
-      simp only [advanceMid,O,ite_true,fieldRow]
-    obtain ⟨c,left,loan,wire,marks,frame⟩ := fieldStep k i b _ _ _ _ R
+      rw [C.restore]
+      simp only [O,ite_true]
+    obtain ⟨c,left,loan,wire,marks,frame⟩ := fieldStep_on A P i G b _ _ _ _ R
     have Cl (v : Bool) : c (last P i v)=(prepackedWordTape p (a::rs) v).move .left := by
       rw [loan,L]; simp only [fieldShift,recordWordLeft]
     obtain ⟨z,run,ret,Zwire,Zmarks,Zframe⟩ := ih c (a::rs) Cl
     have Cost : (a::p).length+1=1+(p.length+1) := by simp only [List.length_cons]; omega
-    exact ⟨z,by rw [Cost]; exact recordLive_join P left run,
+    exact ⟨z,by rw [Cost]; exact fieldLive_join A left run,
       by simpa only [List.reverse_cons,List.append_assoc,List.singleton_append] using ret,
       Zwire.trans wire,Zmarks.trans marks,fieldFrame_trans frame Zframe⟩
 
 /-- The actual forward loan and its own paid restore return both original
 physical loan heads; they do not rewind the accumulating output. -/
+private theorem fieldExact (A : FixedBitMultitape Mid N) (P : Ports k N)
+    (i : Fin 8) (G : FieldLayout P i) {exit : Mid} (C : FieldRows A P i exit)
+    (b : Fin N → Tape Bool) (xs wp mp : List Bool) (V : FieldView P i b [] xs wp mp) :
+    ∃ z, fieldLive A (3*xs.length+3) (.field i false,b) (exit,z) ∧
+      FieldView P i z [] xs ((prepackedField xs).reverse++wp)
+        (List.replicate (2*xs.length+1) true++mp) ∧
+      (∀ j, j ≠ wire P → j ≠ P.wmark → z j=b j) := by
+  obtain ⟨c,forw,CV,park⟩ := fieldForward A P i G C b [] xs wp mp V
+  have R : A.transition (.restoreStart i) (fun j => (c j).head)=
+      some (.restore i,fieldRow P i (fun j => (c j).head) (some .left) none) := C.turn _
+  obtain ⟨e,start,loan,ewire,emarks,epark⟩ := fieldStep_on A P i G c _ _ _ _ R
+  have EL (v : Bool) : e (last P i v)=(prepackedWordTape xs.reverse [] v).move .left := by
+    rw [loan,CV.loan,List.append_nil]; rfl
+  obtain ⟨z,rest,ret,zwire,zmarks,zpark⟩ := fieldRestore A P i G C e xs.reverse [] EL
+  have Cost : 3*xs.length+3=((2*xs.length+1)+1)+(xs.reverse.length+1) := by
+    rw [List.length_reverse]
+    omega
+  have Z : FieldView P i z [] xs ((prepackedField xs).reverse++wp)
+      (List.replicate (2*xs.length+1) true++mp) :=
+    ⟨by simpa only [List.reverse_reverse,List.append_nil] using ret,
+      zwire.trans (ewire.trans CV.data),zmarks.trans (emarks.trans CV.marks)⟩
+  refine ⟨z,by rw [Cost]; exact fieldLive_join A (fieldLive_join A forw start) rest,Z,?_⟩
+  intro j W M
+  by_cases H : ∃ v, j=last P i v
+  · obtain ⟨v,rfl⟩ := H
+    exact (Z.loan v).trans (V.loan v).symm
+  · exact fieldFrame_trans (fieldFrame_trans park epark) zpark j W M (fun v E => H ⟨v,E⟩)
+
+
 private theorem advanceMid_field_exact (k : Nat) (i : Fin 8)
     (b : Fin (tapeCount k) → Tape Bool) (xs wp mp : List Bool)
     (V : FieldView (fixedPorts k) i b [] xs wp mp) :
@@ -1633,28 +1749,9 @@ private theorem advanceMid_field_exact (k : Nat) (i : Fin 8)
     ∃ z, recordLive P (3*xs.length+3) (.field i false,b) (fieldNext i,z) ∧
       FieldView P i z [] xs ((prepackedField xs).reverse++wp)
         (List.replicate (2*xs.length+1) true++mp) ∧
-      (∀ j, j ≠ wire P → j ≠ P.wmark → z j=b j) := by
-  intro P
-  obtain ⟨c,forw,C,park⟩ := advanceMid_field_forward k i b [] xs wp mp V
-  have R : advanceMid P (.restoreStart i) (fun j => (c j).head)=
-      some (.restore i,fieldRow P i (fun j => (c j).head) (some .left) none) := rfl
-  obtain ⟨e,start,loan,ewire,emarks,epark⟩ := fieldStep k i c _ _ _ _ R
-  have EL (v : Bool) : e (last P i v)=(prepackedWordTape xs.reverse [] v).move .left := by
-    rw [loan,C.loan,List.append_nil]; rfl
-  obtain ⟨z,rest,ret,zwire,zmarks,zpark⟩ := advanceMid_field_restore k i e xs.reverse [] EL
-  have Cost : 3*xs.length+3=((2*xs.length+1)+1)+(xs.reverse.length+1) := by
-    rw [List.length_reverse]
-    omega
-  have Z : FieldView P i z [] xs ((prepackedField xs).reverse++wp)
-      (List.replicate (2*xs.length+1) true++mp) :=
-    ⟨by simpa only [List.reverse_reverse,List.append_nil] using ret,
-      zwire.trans (ewire.trans C.data),zmarks.trans (emarks.trans C.marks)⟩
-  refine ⟨z,by rw [Cost]; exact recordLive_join P (recordLive_join P forw start) rest,Z,?_⟩
-  intro j W M
-  by_cases H : ∃ v, j=last P i v
-  · obtain ⟨v,rfl⟩ := H
-    exact (Z.loan v).trans (V.loan v).symm
-  · exact fieldFrame_trans (fieldFrame_trans park epark) zpark j W M (fun v E => H ⟨v,E⟩)
+      (∀ j, j ≠ wire P → j ≠ P.wmark → z j=b j) :=
+  fieldExact (recordMachine (fixedPorts k)) (fixedPorts k) i (fixedFieldLayout k i)
+    (recordFieldRows (fixedPorts k) i) b xs wp mp V
 
 private def listedFieldBits (loans : Fin 8 → List Bool) (is : List (Fin 8)) : List Bool :=
   is.flatMap (fun i => prepackedField (loans i))
@@ -1666,9 +1763,15 @@ private def fieldEntry : List (Fin 8) → Mid
   | [] => .wireStart
   | i::_ => .field i false
 
-private def fieldChain : List (Fin 8) → Bool
+private def fieldChainFor (exit : Fin 8 → Mid) : List (Fin 8) → Bool
   | [] => true
-  | i::is => decide (fieldNext i=fieldEntry is) && fieldChain is
+  | i::is => decide (exit i=fieldEntry is) && fieldChainFor exit is
+
+private abbrev fieldChain := fieldChainFor fieldNext
+
+private def fieldLoanHeads (P : Ports k N) (loans : Fin 8 → List Bool)
+    (b : Fin N → Tape Bool) : Prop :=
+  ∀ i v, b (last P i v)=prepackedWordTape [] (loans i) v
 
 def originalLoanHeads (k : Nat) (loans : Fin 8 → List Bool)
     (b : Fin (tapeCount k) → Tape Bool) : Prop :=
@@ -1682,23 +1785,78 @@ private theorem fieldEncodedLength (xs : List Bool) :
     simp only [prepackedField,List.length_cons,ih]
     omega
 
+private theorem fieldLoanHeads_park (P : Ports k N) (G : ∀ i, FieldLayout P i)
+    (loans : Fin 8 → List Bool) (b z : Fin N → Tape Bool) (L : fieldLoanHeads P loans b)
+    (F : ∀ j, j ≠ wire P → j ≠ P.wmark → z j=b j) : fieldLoanHeads P loans z :=
+  fun i v => (F _ (fieldWireLoan (G i) v).symm ((G i).markLoan v).symm).trans (L i v)
+
 private theorem originalLoanHeads_park (k : Nat) (loans : Fin 8 → List Bool)
     (b z : Fin (tapeCount k) → Tape Bool)
     (L : originalLoanHeads k loans b)
     (F : ∀ j, j ≠ wire (fixedPorts k) → j ≠ (fixedPorts k).wmark → z j=b j) :
-    originalLoanHeads k loans z := by
-  intro i v
-  have E : last (fixedPorts k) i v=loanAtIndex k i v := by cases v <;> rfl
-  have W : wire (fixedPorts k) ≠ last (fixedPorts k) i v := by
-    rw [E]
-    exact engineAddress_ne_outer k 1 1 _
-  have M : (fixedPorts k).wmark ≠ last (fixedPorts k) i v := by
-    rw [E]
-    exact wireMark_ne_loan k i v
-  exact (F _ W.symm M.symm).trans (L i v)
+    originalLoanHeads k loans z :=
+  fieldLoanHeads_park (fixedPorts k) (fixedFieldLayout k) loans b z L F
+
+private theorem fieldOpenAfterRecord (A : FixedBitMultitape Mid N) (P : Ports k N)
+    (i : Fin 8) (G : FieldLayout P i) (b : Fin N → Tape Bool) (wp mp : List Bool)
+    (W : b (wire P)=Tape.mk₂ wp []) (M : b P.wmark=Tape.mk₂ mp [])
+    (R : A.transition .record (fun j => (b j).head)=some (.delimiter,hold (fun j => (b j).head)))
+    (Q : A.transition .delimiter (fun j => (b j).head)=
+      some (.field i false,fieldRow P i (fun j => (b j).head) none (some false))) :
+    ∃ c, fieldLive A 2 (.record,b) (.field i false,c) ∧
+      c (wire P)=Tape.mk₂ (false::wp) [] ∧ c P.wmark=Tape.mk₂ (true::mp) [] ∧
+      (∀ j, j ≠ wire P → j ≠ P.wmark → c j=b j) := by
+  let h := fun j => (b j).head
+  have B : A.step (.record,b)=some (.delimiter,b) := by
+    rw [fieldStepOfRow A b .record .delimiter (hold h) R]
+    exact congrArg some (Prod.ext rfl (funext fun j => Tape.write_self (b j)))
+  obtain ⟨c,delim,L,Cw,Cm,F⟩ := fieldStep_on A P i G b _ _ _ _ Q
+  refine ⟨c,fieldLive_join A (fieldLive_one A B) delim,?_,?_,?_⟩
+  · rw [Cw,W]
+    exact recordPopAppend wp false
+  · rw [Cm,M]
+    exact recordPopAppend mp true
+  · intro j JW JM
+    by_cases J : ∃ v, j=last P i v
+    · obtain ⟨v,rfl⟩ := J
+      exact L v
+    · exact F j JW JM (fun v E => J ⟨v,E⟩)
 
 /-- Compose only paths whose actual original exit is the next original
 field (or the final wire-start tag). The list is proof-side. -/
+private theorem fieldListed (A : FixedBitMultitape Mid N) (P : Ports k N)
+    (exit : Fin 8 → Mid) (G : ∀ i, FieldLayout P i) (R : ∀ i, FieldRows A P i (exit i))
+    (loans : Fin 8 → List Bool) (is : List (Fin 8)) (Valid : fieldChainFor exit is=true)
+    (b : Fin N → Tape Bool) (wp mp : List Bool) (L : fieldLoanHeads P loans b)
+    (W : b (wire P)=Tape.mk₂ wp []) (M : b P.wmark=Tape.mk₂ mp []) :
+    ∃ z, fieldLive A (listedFieldTicks loans is) (fieldEntry is,b) (.wireStart,z) ∧
+      z (wire P)=Tape.mk₂ ((listedFieldBits loans is).reverse++wp) [] ∧
+      z P.wmark=Tape.mk₂ (List.replicate (listedFieldBits loans is).length true++mp) [] ∧
+      (∀ j, j ≠ wire P → j ≠ P.wmark → z j=b j) := by
+  induction is generalizing b wp mp with
+  | nil =>
+    refine ⟨b,⟨rfl,?_⟩,W,M,fun _ _ _ => rfl⟩
+    intro j J
+    have N : j<0 := J
+    exact (Nat.not_lt_zero _ N).elim
+  | cons i is ih =>
+    obtain ⟨N,B⟩ : decide (exit i=fieldEntry is)=true ∧ fieldChainFor exit is=true := by
+      exact Bool.and_eq_true_iff.mp Valid
+    have Next : exit i=fieldEntry is := of_decide_eq_true N
+    obtain ⟨c,run,C,frame⟩ := fieldExact A P i (G i) (R i) b (loans i) wp mp ⟨L i,W,M⟩
+    have L' := fieldLoanHeads_park P G loans b c L frame
+    obtain ⟨z,tail,Zwire,Zmarks,Zframe⟩ := ih B c _ _ L' C.data C.marks
+    refine ⟨z,?_,?_,?_,fun j J H => (Zframe j J H).trans (frame j J H)⟩
+    · change fieldLive A ((3*(loans i).length+3)+listedFieldTicks loans is)
+        (.field i false,b) (.wireStart,z)
+      rw [← Next] at tail
+      exact fieldLive_join A run tail
+    · simpa only [listedFieldBits,List.flatMap_cons,List.reverse_append,List.append_assoc]
+        using Zwire
+    · simpa only [listedFieldBits,List.flatMap_cons,List.length_append,fieldEncodedLength,
+        List.replicate_add,List.append_assoc,Nat.add_comm (2*(loans i).length+1)]
+        using Zmarks
+
 private theorem advanceMid_listed_fields_exact (k : Nat) (loans : Fin 8 → List Bool)
     (is : List (Fin 8)) (Valid : fieldChain is=true)
     (b : Fin (tapeCount k) → Tape Bool) (wp mp : List Bool)
@@ -1709,31 +1867,9 @@ private theorem advanceMid_listed_fields_exact (k : Nat) (loans : Fin 8 → List
     ∃ z, recordLive P (listedFieldTicks loans is) (fieldEntry is,b) (.wireStart,z) ∧
       z (wire P)=Tape.mk₂ ((listedFieldBits loans is).reverse++wp) [] ∧
       z P.wmark=Tape.mk₂ (List.replicate (listedFieldBits loans is).length true++mp) [] ∧
-      (∀ j, j ≠ wire P → j ≠ P.wmark → z j=b j) := by
-  intro P
-  induction is generalizing b wp mp with
-  | nil =>
-    refine ⟨b,⟨rfl,?_⟩,W,M,fun _ _ _ => rfl⟩
-    intro j J
-    have N : j<0 := J
-    exact (Nat.not_lt_zero _ N).elim
-  | cons i is ih =>
-    obtain ⟨A,B⟩ : decide (fieldNext i=fieldEntry is)=true ∧ fieldChain is=true := by
-      exact Bool.and_eq_true_iff.mp Valid
-    have Next : fieldNext i=fieldEntry is := of_decide_eq_true A
-    obtain ⟨c,run,C,frame⟩ := advanceMid_field_exact k i b (loans i) wp mp ⟨L i,W,M⟩
-    have L' := originalLoanHeads_park k loans b c L frame
-    obtain ⟨z,tail,Zwire,Zmarks,Zframe⟩ := ih B c _ _ L' C.data C.marks
-    refine ⟨z,?_,?_,?_,fun j J H => (Zframe j J H).trans (frame j J H)⟩
-    · change recordLive P ((3*(loans i).length+3)+listedFieldTicks loans is)
-        (.field i false,b) (.wireStart,z)
-      rw [← Next] at tail
-      exact recordLive_join P run tail
-    · simpa only [listedFieldBits,List.flatMap_cons,List.reverse_append,List.append_assoc]
-        using Zwire
-    · simpa only [listedFieldBits,List.flatMap_cons,List.length_append,fieldEncodedLength,
-        List.replicate_add,List.append_assoc,Nat.add_comm (2*(loans i).length+1)]
-        using Zmarks
+      (∀ j, j ≠ wire P → j ≠ P.wmark → z j=b j) :=
+  fieldListed (recordMachine (fixedPorts k)) (fixedPorts k) fieldNext (fixedFieldLayout k)
+    (recordFieldRows (fixedPorts k)) loans is Valid b wp mp L W M
 
 /-- At the actual exhausted high-record counter, pay the two original rows
 before the eight-field append. This stops before the existing wire rewind. -/
@@ -1755,39 +1891,25 @@ private theorem advanceMid_record_all_fields_exact (k : Nat) (loans : Fin 8 → 
   have H : h (P.highMarks false)=false := Empty
   have R : advanceMid P .record h=some (.delimiter,hold h) := by
     simp only [advanceMid,H,Bool.false_eq_true,ite_false]
-  have B : (recordMachine P).step (.record,b)=some (.delimiter,b) := by
-    rw [recordStepOfRow P b .record .delimiter (hold h) R]
-    exact congrArg some (Prod.ext rfl (funext fun j => Tape.write_self (b j)))
   have S : h P.wmark=false := by
     change (b P.wmark).head=false
     rw [M]
     rfl
   have Q : advanceMid P .delimiter h=some (.field 0 false,fieldRow P 0 h none (some false)) := by
     simp only [advanceMid,S,Bool.false_eq_true,ite_false,fieldRow]
-  obtain ⟨c,delim,loan,wire',mark',frame⟩ := fieldStep k 0 b _ _ _ _ Q
-  have Cw : c (wire P)=Tape.mk₂ (false::wp) [] := by
-    rw [wire',W]
-    exact recordPopAppend wp false
-  have Cm : c P.wmark=Tape.mk₂ (true::mp) [] := by
-    rw [mark',M]
-    exact recordPopAppend mp true
-  have Frame (j) (JW : j≠wire P) (JM : j≠P.wmark) : c j=b j := by
-    by_cases J : ∃ v, j=last P 0 v
-    · obtain ⟨v,rfl⟩ := J
-      exact loan v
-    · exact frame j JW JM (fun v E => J ⟨v,E⟩)
+  obtain ⟨c,openRun,Cw,Cm,Frame⟩ :=
+    fieldOpenAfterRecord (recordMachine P) P 0 (fixedFieldLayout k 0) b wp mp W M R Q
   have L' := originalLoanHeads_park k loans b c L Frame
   have Valid : fieldChain fields=true := by decide
   obtain ⟨z,run,Zw,Zm,Zfr⟩ :=
     advanceMid_listed_fields_exact k loans fields Valid c (false::wp) (true::mp) L' Cw Cm
   refine ⟨z,?_,?_,?_,fun j JW JM => (Zfr j JW JM).trans (Frame j JW JM)⟩
   · have R' : recordLive P (listedFieldTicks loans fields) (.field 0 false,c) (.wireStart,z) := run
-    exact recordLive_join P (recordLive_join P (recordLive_one P B) delim) R'
+    exact recordLive_join P openRun R'
   · simpa only [packet,List.reverse_cons,List.append_assoc,List.singleton_append] using Zw
   · have Len : packet.length=(listedFieldBits loans fields).length+1 := rfl
     rw [Len,List.replicate_add,List.append_assoc]
     exact Zm
-
 /-- Runs the original initial cold product, the actual paid field relay
     and the unchanged original second cold product. After the second
     drain it halts; the quotient-to-FQ bridge is deliberately not included. -/
@@ -2075,11 +2197,10 @@ private theorem firstRelay_escape_length (ruler : List Bool) (blocks : List (Lis
     rw [List.flatMap_cons,List.length_append,H,ih (fun ys Y => lengths ys (List.mem_cons_of_mem _ Y)),
       List.length_cons,Nat.mul_succ,Nat.add_comm]
 
-/-- An admitted literal C0 answer reaches the original C1 loader without
-running a C1 row. The scan order is highest block first, each block
-low bit first; the retained A has the exact physical split at that
-boundary. All eight input loans are returned at their original heads. -/
-theorem firstRelay_uniform (hk : 0<k) (Hk : 1<k)
+/-- The same admitted first relay, retaining also the physical state
+needed by the next relay. The old counter is right-fenced, the wire's
+occupied marks are rewound, and the third bank has not moved. -/
+private theorem firstRelay_uniform_retained (hk : 0<k) (Hk : 1<k)
     (b : Fin (tapeCount k) → Tape Bool) (low : List Bool) (blocks : List (List Bool))
     (loans : Fin 8 → List Bool)
     (highNonempty : blocks≠[]) (widthNonempty : loans 6≠[])
@@ -2106,7 +2227,11 @@ theorem firstRelay_uniform (hk : 0<k) (Hk : 1<k)
       (∀ v, out (dividendAddress k v)=
         (prepackedWordTape low.reverse ((blocks.flatMap List.reverse).reverse) v).move .left) ∧
       originalLoanHeads k loans out ∧
-      ∀ i : Fin (engineSpan k), i≠1 → out (engineAddress k 1 i)=b (engineAddress k 1 i) := by
+      (∀ i : Fin (engineSpan k), i≠1 → out (engineAddress k 1 i)=b (engineAddress k 1 i)) ∧
+      out (wireMarksAddress k)=Tape.mk₁ (List.replicate packet.length true) ∧
+      (∀ v, out (highMarksAddress k v)=prepackedWordTape (List.replicate blocks.length true) [] v) ∧
+      (∀ v, out (temporaryAddress k v)=prepackedWordTape [] [] v) ∧
+      ∀ i : Fin (engineSpan k), out (engineAddress k 2 i)=b (engineAddress k 2 i) := by
   intro raw packet localTicks
   let P := fixedPorts k
   let D := fixedRecordApart k
@@ -2199,7 +2324,7 @@ theorem firstRelay_uniform (hk : 0<k) (Hk : 1<k)
     cases v <;> exact engineAddress_ne_outer k 1 1 _
   have BlankM : r P.wmark=Tape.mk₂ [] [] :=
     (OuterKept 22 (by decide) (by decide)).trans blankMark
-  obtain ⟨q,Scan,Afinal,Width,_,Counter,Data,Marks,BFrame⟩ :=
+  obtain ⟨q,Scan,Afinal,Width,Tmp,Counter,Data,Marks,BFrame⟩ :=
     advanceMid_blocks_exact P D blocks r low.reverse [] ruler [] [] [] []
       (fun xs X => (lengths xs X).symm) View Count BlankW BlankM
   have Loans : originalLoanHeads k loans q := by
@@ -2241,15 +2366,25 @@ theorem firstRelay_uniform (hk : 0<k) (Hk : 1<k)
   have Marks' : o P.wmark=Tape.mk₂ (List.replicate packet.length true) [] := by
     rw [FieldsMarks,Packet,List.length_append,Nat.add_comm esc.length,List.replicate_add,
       firstRelay_escape_length ruler blocks lengths,List.append_nil]
-  obtain ⟨out,Rewind,Wire,_,RFrame⟩ :=
+  obtain ⟨out,Rewind,Wire,RewoundMark,RFrame⟩ :=
     advanceMid_wire_exact P (engineAddress_ne_outer k 1 1 22) o packet Data' Marks'
   have All : recordLive P localTicks (.seekA,c) (.issue,out) :=
     recordLive_join P (recordLive_join P (recordLive_join P Seek Scan) Fields) Rewind
   obtain ⟨Issue,IssueLive⟩ := recordLive_issue hk Hk All
   have TailFrame (j) (X : j≠wire P) (Y : j≠P.wmark) : out j=q j :=
     (RFrame j X Y).trans (FFrame j X Y)
+  have EngineFrame (e : Fin 3) (j : Fin (engineSpan k)) (E : e≠0)
+      (X : engineAddress k e j≠wire P) : out (engineAddress k e j)=b (engineAddress k e j) := by
+    let a := engineAddress k e j
+    have O (i : Fin 23) : a≠outerAddress k i := engineAddress_ne_outer k e j i
+    have Y : a≠P.wmark := O 22
+    have T (i : Fin 3) (v : Bool) : a≠takePair P i v := by
+      fin_cases i <;> cases v <;> exact O _
+    have H (v : Bool) : a≠P.highMarks v := by cases v <;> exact O _
+    exact (TailFrame a X Y).trans <| (BFrame a T H X Y).trans <|
+      Kept a (engineAddress_ne_of_engine_ne E j 0) (T 0)
   refine ⟨(i+2)+(localTicks+1),out,by omega,?_,?_,Wire,?_,
-    originalLoanHeads_park k loans q out Loans TailFrame,?_⟩
+    originalLoanHeads_park k loans q out Loans TailFrame,?_,RewoundMark,?_,?_,?_⟩
   · rw [FixedBitMultitape.run_add,Decode]
     exact Issue
   · intro j J
@@ -2267,13 +2402,51 @@ theorem firstRelay_uniform (hk : 0<k) (Hk : 1<k)
       intro E
       have H : canonicalAddress k (.inl (1,j))=canonicalAddress k (.inl (1,1)) := E
       exact J (congrArg Prod.snd (Sum.inl.inj (canonicalAddress_injective k H)))
-    have O (i : Fin 23) : a≠outerAddress k i := engineAddress_ne_outer k 1 j i
-    have Y : a≠P.wmark := O 22
-    have T (i : Fin 3) (v : Bool) : a≠takePair P i v := by
-      fin_cases i <;> cases v <;> exact O _
-    have H (v : Bool) : a≠P.highMarks v := by cases v <;> exact O _
-    exact (TailFrame a X Y).trans <| (BFrame a T H X Y).trans <|
-      Kept a (engineAddress_ne_of_engine_ne (by decide : (1 : Fin 3)≠0) j 0) (T 0)
+    exact EngineFrame 1 j (by decide) X
+  · intro v
+    exact (TailFrame _ (D.highWire v) (D.highMark v)).trans (by
+      simpa only [List.append_nil] using Counter v)
+  · intro v
+    exact (TailFrame _ (D.pop.tmpWire v) (D.pop.tmpMark v)).trans (Tmp v)
+  · intro j
+    exact EngineFrame 2 j (by decide) (engineAddress_ne_of_engine_ne (by decide) j 1)
+
+/-- An admitted literal C0 answer reaches the original C1 loader without
+running a C1 row. The scan order is highest block first, each block
+low bit first; the retained A has the exact physical split at that
+boundary. All eight input loans are returned at their original heads. -/
+theorem firstRelay_uniform (hk : 0<k) (Hk : 1<k)
+    (b : Fin (tapeCount k) → Tape Bool) (low : List Bool) (blocks : List (List Bool))
+    (loans : Fin 8 → List Bool)
+    (highNonempty : blocks≠[]) (widthNonempty : loans 6≠[])
+    (lengths : ∀ xs ∈ blocks, xs.length=(loans 6).length)
+    (oldWire : b (engineAddress k 0 0)=Tape.mk₁
+      (prepackedField (low++(blocks.flatMap List.reverse).reverse)))
+    (blankA : ∀ v, b (dividendAddress k v)=prepackedWordTape [] [] v)
+    (blankTmp : ∀ v, b (temporaryAddress k v)=prepackedWordTape [] [] v)
+    (count : ∀ v, b (highMarksAddress k v)=prepackedWordTape []
+      (List.replicate blocks.length true) v)
+    (loanHeads : originalLoanHeads k loans b)
+    (blankWire : b (engineAddress k 1 1)=Tape.mk₁ [])
+    (blankMark : b (wireMarksAddress k)=Tape.mk₁ []) :
+    let raw := low++(blocks.flatMap List.reverse).reverse
+    let packet := bootWire (blocks.flatten::List.ofFn loans)
+    let localTicks := raw.length+1 + (3*(loans 6).length+4)*blocks.length +
+      (2+listedFieldTicks loans (List.finRange 8)) + (packet.length+2)
+    ∃ (n : Nat) (out : Fin (tapeCount k) → Tape Bool),
+      n ≤ prepackedFieldTicks raw+2+(localTicks+1) ∧
+      (machine hk Hk).run n (.inl (.inr .done),b)=(nextStart k hk,out) ∧
+      (∀ j < n, (machine hk Hk).step
+        ((machine hk Hk).run j (.inl (.inr .done),b))≠none) ∧
+      out (engineAddress k 1 1)=Tape.mk₁ packet ∧
+      (∀ v, out (dividendAddress k v)=
+        (prepackedWordTape low.reverse ((blocks.flatMap List.reverse).reverse) v).move .left) ∧
+      originalLoanHeads k loans out ∧
+      ∀ i : Fin (engineSpan k), i≠1 → out (engineAddress k 1 i)=b (engineAddress k 1 i) := by
+  obtain ⟨n,out,cap,run,live,wire,dividend,loan,keep,_⟩ :=
+    firstRelay_uniform_retained hk Hk b low blocks loans highNonempty widthNonempty lengths
+      oldWire blankA blankTmp count loanHeads blankWire blankMark
+  exact ⟨n,out,cap,run,live,wire,dividend,loan,keep⟩
 
 -- Add inside ColdFirstRelay, immediately before namespace F7Fixture.
 -- Exact controller inspected: SHA256 73b622b336ff48e35e4730aeed4a07c7acdb618bce793094c3dd53c82c96253b.
@@ -2828,6 +3001,163 @@ private def relay2 (P : Ports k N) (q : Mid) (h : Fin N → Bool) :
       some (.field (loanIndex .integerReciprocalSeed) false, byte P (hold h) false)
   | _ => advanceMid P q h
 
+
+private def secondFieldMachine (P : Ports k N) : FixedBitMultitape Mid N :=
+  ⟨inferInstance,relay2 P⟩
+
+private def secondFieldExit (i : Fin 8) : Mid :=
+  if i=loanIndex .polynomialPreinversePrefix then .record else fieldNext i
+
+private theorem ports2FieldLayout (k : Nat) (i : Fin 8) : FieldLayout (ports2 k) i := by
+  refine ⟨?_,?_,?_⟩
+  · change (append2 k i).address 0=input2 k
+    unfold append2
+    split
+    · rfl
+    · split <;> rfl
+  · intro E
+    exact engineAddress_ne_outer k 2 1 22 (oldAddress_injective _ E)
+  · intro v
+    change oldAddress (wireMarksAddress k)≠(append2 k i).address (localPair v).succ
+    unfold append2
+    split
+    · cases v <;> exact old_ne_tail k _ _
+    · split
+      · cases v <;> exact old_ne_tail k _ _
+      · cases v
+        · exact fun E => wireMark_ne_loan k i false (oldAddress_injective _ E)
+        · exact fun E => wireMark_ne_loan k i true (oldAddress_injective _ E)
+
+private theorem secondFieldRows (P : Ports k N) (i : Fin 8) :
+    FieldRows (secondFieldMachine P) P i (secondFieldExit i) := by
+  refine ⟨fun _ _ => rfl,fun _ => rfl,?_⟩
+  intro h
+  change relay2 P (.restore i) h=_
+  by_cases J : i=loanIndex .polynomialPreinversePrefix
+  · simp only [relay2,J,ite_true,fieldRow,secondFieldExit]
+  · simp only [relay2,J,ite_false,advanceMid,fieldRow,secondFieldExit,fieldNext]
+
+private theorem secondFieldExit_F : secondFieldExit (loanIndex .polynomialPreinversePrefix)=.record := rfl
+
+private theorem secondFieldExit_suffix (i : Fin 8) (I : i≠loanIndex .polynomialPreinversePrefix) :
+    secondFieldExit i=fieldNext i := ite_eq_right I
+
+/-- The actual second-relay F and loan rows share the field proof.
+Only the original blank-left exit tag is different at index zero. -/
+private theorem relay2_field_exact (k : Nat) (i : Fin 8) (b : Fin (tapes k) → Tape Bool)
+    (xs wp mp : List Bool) (V : FieldView (ports2 k) i b [] xs wp mp) :
+    let P := ports2 k
+    ∃ z, fieldLive (secondFieldMachine P) (3*xs.length+3) (.field i false,b) (secondFieldExit i,z) ∧
+      FieldView P i z [] xs ((prepackedField xs).reverse++wp)
+        (List.replicate (2*xs.length+1) true++mp) ∧
+      (∀ j, j ≠ wire P → j ≠ P.wmark → z j=b j) :=
+  fieldExact (secondFieldMachine (ports2 k)) (ports2 k) i (ports2FieldLayout k i)
+    (secondFieldRows (ports2 k) i) b xs wp mp V
+
+
+def secondSuffix : List (Fin 8) := (List.finRange 8).drop 1
+
+/-- At the authentic exhausted Q counter, the original delimiter targets
+seed field 1. No second F or rewind row occurs in this suffix. -/
+private theorem relay2_record_suffix_exact (k : Nat) (loans : Fin 8 → List Bool)
+    (b : Fin (tapes k) → Tape Bool) (wp mp : List Bool)
+    (L : fieldLoanHeads (ports2 k) loans b)
+    (W : b (wire (ports2 k))=Tape.mk₂ wp []) (M : b (ports2 k).wmark=Tape.mk₂ mp [])
+    (Empty : (b ((ports2 k).highMarks false)).head=false) :
+    let P := ports2 k
+    let packet := false :: listedFieldBits loans secondSuffix
+    ∃ z, fieldLive (secondFieldMachine P) (2+listedFieldTicks loans secondSuffix)
+      (.record,b) (.wireStart,z) ∧
+      z (wire P)=Tape.mk₂ (packet.reverse++wp) [] ∧
+      z P.wmark=Tape.mk₂ (List.replicate packet.length true++mp) [] ∧
+      (∀ j, j ≠ wire P → j ≠ P.wmark → z j=b j) := by
+  intro P packet
+  let A := secondFieldMachine P
+  let h := fun j => (b j).head
+  let i := loanIndex .integerReciprocalSeed
+  have H : h (P.highMarks false)=false := Empty
+  have R : A.transition .record h=some (.delimiter,hold h) := by
+    change relay2 P .record h=_
+    simp only [relay2,advanceMid,H,Bool.false_eq_true,ite_false]
+  have S : h P.wmark=false := by
+    change (b P.wmark).head=false
+    rw [M]
+    rfl
+  have Q : A.transition .delimiter h=some (.field i false,fieldRow P i h none (some false)) := by
+    change relay2 P .delimiter h=_
+    simp only [relay2,S,Bool.false_eq_true,ite_false,fieldRow]
+    rfl
+  obtain ⟨c,openRun,Cw,Cm,Frame⟩ :=
+    fieldOpenAfterRecord A P i (ports2FieldLayout k i) b wp mp W M R Q
+  have L' := fieldLoanHeads_park P (ports2FieldLayout k) loans b c L Frame
+  have Valid : fieldChainFor secondFieldExit secondSuffix=true := by decide
+  obtain ⟨z,run,Zw,Zm,Zfr⟩ :=
+    fieldListed A P secondFieldExit (ports2FieldLayout k) (secondFieldRows P)
+      loans secondSuffix Valid c (false::wp) (true::mp) L' Cw Cm
+  refine ⟨z,?_,?_,?_,fun j JW JM => (Zfr j JW JM).trans (Frame j JW JM)⟩
+  · have R' : fieldLive A (listedFieldTicks loans secondSuffix) (.field i false,c) (.wireStart,z) := run
+    exact fieldLive_join A openRun R'
+  · simpa only [packet,List.reverse_cons,List.append_assoc,List.singleton_append] using Zw
+  · have Len : packet.length=(listedFieldBits loans secondSuffix).length+1 := rfl
+    rw [Len,List.replicate_add,List.append_assoc]
+    exact Zm
+
+/-- Same-board F, Q receipt, and seven-loan composition. The Q hook ends
+at the original exhausted counter; the original wire rewind still has
+to consume this exact right-fenced packet. -/
+private theorem relay2_appendix_exact (k : Nat) (loans : Fin 8 → List Bool)
+    (b : Fin (tapes k) → Tape Bool) (wp mp : List Bool) (qTicks : Nat)
+    (blocks : List (List Bool))
+    (L : fieldLoanHeads (ports2 k) loans b)
+    (W : b (wire (ports2 k))=Tape.mk₂ wp []) (M : b (ports2 k).wmark=Tape.mk₂ mp [])
+    (consumeQ : let P := ports2 k
+      let i := loanIndex .polynomialPreinversePrefix
+      let fbits := prepackedField (loans i)
+      let qbits := blocks.flatMap recordPopEsc
+      ∀ c, c (wire P)=Tape.mk₂ (fbits.reverse++wp) [] →
+        c P.wmark=Tape.mk₂ (List.replicate fbits.length true++mp) [] →
+        (∀ j, j ≠ wire P → j ≠ P.wmark → c j=b j) →
+        ∃ q, fieldLive (secondFieldMachine P) qTicks (.record,c) (.record,q) ∧
+          q (wire P)=Tape.mk₂ (qbits.reverse++fbits.reverse++wp) [] ∧
+          q P.wmark=Tape.mk₂ (List.replicate qbits.length true++List.replicate fbits.length true++mp) [] ∧
+          fieldLoanHeads P loans q ∧ (q (P.highMarks false)).head=false ∧ recordFrame P c q) :
+    let P := ports2 k
+    let i := loanIndex .polynomialPreinversePrefix
+    let packet := prepackedField (loans i) ++ blocks.flatMap recordPopEsc ++
+      (false::listedFieldBits loans secondSuffix)
+    ∃ q z, fieldLive (secondFieldMachine P)
+      ((3*(loans i).length+3)+qTicks) (.field i false,b) (.record,q) ∧
+      fieldLive (secondFieldMachine P)
+        ((3*(loans i).length+3)+qTicks+(2+listedFieldTicks loans secondSuffix))
+        (.field i false,b) (.wireStart,z) ∧
+      z (wire P)=Tape.mk₂ (packet.reverse++wp) [] ∧
+      z P.wmark=Tape.mk₂ (List.replicate packet.length true++mp) [] ∧
+      fieldLoanHeads P loans z ∧
+      (∀ j, j ≠ wire P → j ≠ P.wmark → z j=q j) ∧ recordFrame P b z := by
+  intro P i packet
+  let A := secondFieldMachine P
+  obtain ⟨c,F,Fview,Fpark⟩ := relay2_field_exact k i b (loans i) wp mp ⟨L i,W,M⟩
+  have Fw := Fview.data
+  have Fm : c P.wmark=Tape.mk₂ (List.replicate (prepackedField (loans i)).length true++mp) [] := by
+    rw [fieldEncodedLength]
+    exact Fview.marks
+  obtain ⟨q,Q,Qw,Qm,Qloans,Qempty,Qpark⟩ := consumeQ c Fw Fm Fpark
+  obtain ⟨z,Last,Zw,Zm,Zpark⟩ := relay2_record_suffix_exact k loans q _ _ Qloans Qw Qm Qempty
+  have F' : fieldLive A (3*(loans i).length+3) (.field i false,b) (.record,c) := by
+    rw [← secondFieldExit_F]
+    exact F
+  have FQ := fieldLive_join A F' Q
+  refine ⟨q,z,FQ,fieldLive_join A FQ Last,?_,?_,?_,Zpark,?_⟩
+  · simpa only [packet,List.reverse_append,List.append_assoc] using Zw
+  · have N : packet.length=(false::listedFieldBits loans secondSuffix).length +
+        (blocks.flatMap recordPopEsc).length+(prepackedField (loans i)).length := by
+      simp only [packet,List.length_append]
+      omega
+    simpa only [N,List.replicate_add,List.append_assoc] using Zm
+  · exact fieldLoanHeads_park P (ports2FieldLayout k) loans q z Qloans Zpark
+  · intro j T H W M
+    exact (Zpark j W M).trans ((Qpark j T H W M).trans (Fpark j W M))
+
 inductive Scan where
   | seekMark | clearMark | decodeGate
   | countStart | block | digits | widthBack | relay (q : Mid)
@@ -2926,6 +3256,830 @@ def machine₂ {k : Nat} (hk : 0 < k) (Hk : 1 < k) :
       | .inr (.inr q) =>
         (C.transition q h).map fun (s, act) => (core₂ s, act) }
 
+-- Private draft: insert immediately after machine₂ and before relayCut₂.
+private def scanPair (k : Nat) (i : Fin 3) : Pair (tapes k) :=
+  (![ (ports2 k).a, wd (ports2 k), (ports2 k).highMarks ] : Fin 3 → Pair (tapes k)) i
+
+private theorem scanPairVal (k : Nat) (i : Fin 3) (v : Bool) :
+    (scanPair k i v).val = 3*engineSpan k + (![27,12,20] : Fin 3 → Nat) i + bitOffset v := by
+  fin_cases i <;> cases v <;> rfl
+
+private theorem scanPairEq (k : Nat) (i j : Fin 3) (v u : Bool) :
+    scanPair k i v=scanPair k j u ↔ i=j ∧ v=u := by
+  constructor
+  · intro E
+    have B := congrArg Fin.val E
+    rw [scanPairVal,scanPairVal] at B
+    fin_cases i <;> fin_cases j <;> cases v <;> cases u <;>
+      simp [bitOffset] at B ⊢
+  · rintro ⟨rfl,rfl⟩
+    rfl
+
+private theorem recordTakeVal₂ (k : Nat) (i : Fin 3) (v : Bool) :
+    (takePair (ports2 k) i v).val =
+      3*engineSpan k + (![27,12,18] : Fin 3 → Nat) i + bitOffset v := by
+  fin_cases i <;> cases v <;> rfl
+
+private theorem recordTakeEq₂ (k : Nat) (i j : Fin 3) (u v : Bool) :
+    takePair (ports2 k) i u=takePair (ports2 k) j v ↔ i=j ∧ u=v := by
+  constructor
+  · intro E
+    have H := congrArg Fin.val E
+    rw [recordTakeVal₂,recordTakeVal₂] at H
+    fin_cases i <;> fin_cases j <;> cases u <;> cases v <;>
+      simp [bitOffset] at H ⊢
+  · rintro ⟨rfl,rfl⟩
+    rfl
+
+private theorem secondHighVal (k : Nat) (v : Bool) :
+    ((ports2 k).highMarks v).val=3*engineSpan k+20+bitOffset v := by
+  cases v <;> rfl
+
+private theorem secondWireLowVal (k : Nat) :
+    (wire (ports2 k)).val < 3*engineSpan k := by
+  change 2*engineSpan k+1 < 3*engineSpan k
+  have H := (1 : Fin (engineSpan k)).isLt
+  change 1 < engineSpan k at H
+  omega
+
+private theorem secondWireMarkApart (k : Nat) : wire (ports2 k)≠(ports2 k).wmark := by
+  intro E
+  have H := congrArg Fin.val E
+  change (wire (ports2 k)).val=3*engineSpan k+22 at H
+  have L := secondWireLowVal k
+  omega
+
+/-- Literal addresses of the active Q, width, scratch, old count and
+    packet rails on the original engine-2 relay board. -/
+private theorem fixedRecordApart₂ (k : Nat) : RecordApart (ports2 k) := by
+  let P := ports2 k
+  have Take : TakeDisjoint P := by
+    rintro ⟨i,u⟩ ⟨j,v⟩ E
+    obtain ⟨rfl,rfl⟩ := (recordTakeEq₂ k i j u v).1 E
+    rfl
+  have D {i j : Fin 3} {u v : Bool} (I : i≠j ∨ u≠v) :
+      takePair P i u≠takePair P j v := by
+    intro E
+    obtain ⟨rfl,rfl⟩ := (recordTakeEq₂ k i j u v).1 E
+    exact I.elim (fun J => J rfl) (fun J => J rfl)
+  have Wire (i : Fin 3) (v : Bool) : takePair P i v≠wire P := by
+    intro E
+    have H : (takePair (ports2 k) i v).val=(wire (ports2 k)).val := congrArg Fin.val E
+    have B : 3*engineSpan k≤(takePair (ports2 k) i v).val := by
+      rw [recordTakeVal₂]
+      omega
+    exact (Nat.not_lt_of_ge (H ▸ B)) (secondWireLowVal k)
+  have Mark (i : Fin 3) (v : Bool) : takePair P i v≠P.wmark := by
+    intro E
+    have H := congrArg Fin.val E
+    change (takePair (ports2 k) i v).val=3*engineSpan k+22 at H
+    rw [recordTakeVal₂] at H
+    fin_cases i <;> cases v <;> simp [bitOffset] at H
+  have Pop : RecordPopApart P :=
+    ⟨D (i:=1) (j:=1) (u:=false) (v:=true) (Or.inr (by decide)),
+     D (i:=2) (j:=2) (u:=false) (v:=true) (Or.inr (by decide)),
+     fun u v => D (i:=1) (j:=2) (u:=u) (v:=v) (Or.inl (by decide)),
+     Wire 1,Mark 1,Wire 2,Mark 2,secondWireMarkApart k⟩
+  refine ⟨Take,Pop,?_,?_,Wire 0,Mark 0,?_,?_⟩
+  · intro E
+    have H := congrArg Fin.val E
+    rw [secondHighVal,secondHighVal] at H
+    simp [bitOffset] at H
+  · intro i u v E
+    have H := congrArg Fin.val E
+    rw [recordTakeVal₂,secondHighVal] at H
+    fin_cases i <;> cases u <;> cases v <;> simp [bitOffset] at H
+  · intro v E
+    have H := congrArg Fin.val E
+    rw [secondHighVal] at H
+    have L := secondWireLowVal k
+    omega
+  · intro v E
+    have H := congrArg Fin.val E
+    change ((ports2 k).highMarks v).val=3*engineSpan k+22 at H
+    rw [secondHighVal] at H
+    cases v <;> simp [bitOffset] at H
+
+/-- Exact outside-lane tests accepted by the existing unprojected scan
+    and record frames, plus separation from the one decoder input. -/
+private structure SecondFrameApart (k : Nat) (j : Fin (tapes k)) : Prop where
+  scan : ∀ i v, j≠scanPair k i v
+  take : ∀ i v, j≠takePair (ports2 k) i v
+  high : ∀ v, j≠(ports2 k).highMarks v
+  wire : j≠ColdFirstRelay.wire (ports2 k)
+  mark : j≠(ports2 k).wmark
+  answer : j≠oldAddress (engineAddress k 1 0)
+
+private theorem secondFrameApart_of_gap (k : Nat) (j : Fin (tapes k))
+    (L : j.val<3*engineSpan k ∨ j.val=3*engineSpan k+16 ∨ j.val=3*engineSpan k+17)
+    (W : j≠wire (ports2 k)) (A : j≠oldAddress (engineAddress k 1 0)) :
+    SecondFrameApart k j := by
+  refine ⟨?_,?_,?_,W,?_,A⟩
+  · intro i v E
+    have H := congrArg Fin.val E
+    rw [scanPairVal] at H
+    fin_cases i <;> cases v <;> simp [bitOffset] at H <;> omega
+  · intro i v E
+    have H := congrArg Fin.val E
+    rw [recordTakeVal₂] at H
+    fin_cases i <;> cases v <;> simp [bitOffset] at H <;> omega
+  · intro v E
+    have H := congrArg Fin.val E
+    rw [secondHighVal] at H
+    cases v <;> simp [bitOffset] at H <;> omega
+  · intro E
+    have H := congrArg Fin.val E
+    change j.val=3*engineSpan k+22 at H
+    omega
+
+private theorem secondEnginePeerApart (k : Nat) (i : Fin (engineSpan k)) (I : i≠1) :
+    SecondFrameApart k (oldAddress (engineAddress k 2 i)) := by
+  have L : (oldAddress (engineAddress k 2 i)).val < 3*engineSpan k := by
+    change 2*engineSpan k+i.val < 3*engineSpan k
+    have H := i.isLt
+    omega
+  refine secondFrameApart_of_gap k _ (Or.inl L) ?_ ?_
+  · intro E
+    apply differentEnginePosition (fun H => I (congrArg Prod.snd H))
+    exact oldAddress_injective _ E
+  · intro E
+    exact engineAddress_ne_of_engine_ne (by decide : (2 : Fin 3)≠1) i 0 (oldAddress_injective _ E)
+
+private theorem secondOriginalAApart (k : Nat) (v : Bool) :
+    SecondFrameApart k (oldAddress (dividendAddress k v)) := by
+  have L : (oldAddress (dividendAddress k v)).val=3*engineSpan k+16 ∨
+      (oldAddress (dividendAddress k v)).val=3*engineSpan k+17 := by
+    cases v
+    · exact Or.inl rfl
+    · exact Or.inr rfl
+  refine secondFrameApart_of_gap k _ (Or.inr L) ?_ ?_
+  · intro E
+    cases v
+    · exact engineAddress_ne_outer k 2 1 16 ((oldAddress_injective _ E).symm)
+    · exact engineAddress_ne_outer k 2 1 17 ((oldAddress_injective _ E).symm)
+  · intro E
+    cases v
+    · exact engineAddress_ne_outer k 1 0 16 ((oldAddress_injective _ E).symm)
+    · exact engineAddress_ne_outer k 1 0 17 ((oldAddress_injective _ E).symm)
+
+
+private def secondLoanOffset (i : Fin 8) : Nat :=
+  (![23,2,4,6,25,10,12,14] : Fin 8 → Nat) i
+
+private theorem secondLoanVal (k : Nat) (i : Fin 8) (v : Bool) :
+    (last (ports2 k) i v).val=3*engineSpan k+secondLoanOffset i+bitOffset v := by
+  fin_cases i <;> cases v <;> rfl
+
+private theorem secondLoanRange (i : Fin 8) (v : Bool) :
+    secondLoanOffset i+bitOffset v<16 ∨
+    23≤secondLoanOffset i+bitOffset v ∧ secondLoanOffset i+bitOffset v<27 := by
+  fin_cases i <;> cases v <;> decide
+
+private theorem secondLoanNotWidth (i : Fin 8) (v : Bool) (I : i≠loanIndex .coefficientWidth) :
+    secondLoanOffset i+bitOffset v≠12 ∧ secondLoanOffset i+bitOffset v≠13 := by
+  fin_cases i <;> cases v <;> simp_all [secondLoanOffset,bitOffset,loanIndex]
+
+/-- Every parked field pair is disjoint from the active scan/record
+    footprint, except for the literal coefficient ruler at pair 1.
+    Its actual rewind is proved by the physical phases, not disjointness. -/
+private structure SecondLoanApart (k : Nat) (i : Fin 8) (v : Bool) : Prop where
+  scan : ∀ p u, (i≠loanIndex .coefficientWidth ∨ p≠1) → last (ports2 k) i v≠scanPair k p u
+  take : ∀ p u, (i≠loanIndex .coefficientWidth ∨ p≠1) → last (ports2 k) i v≠takePair (ports2 k) p u
+  high : ∀ u, last (ports2 k) i v≠(ports2 k).highMarks u
+  wire : last (ports2 k) i v≠ColdFirstRelay.wire (ports2 k)
+  mark : last (ports2 k) i v≠(ports2 k).wmark
+  answer : last (ports2 k) i v≠oldAddress (engineAddress k 1 0)
+
+private theorem secondLoanApart (k : Nat) (i : Fin 8) (v : Bool) :
+    SecondLoanApart k i v := by
+  have B := secondLoanRange i v
+  have Away (p : Fin 3) (u : Bool) (I : i≠loanIndex .coefficientWidth ∨ p≠1) :
+      secondLoanOffset i+bitOffset v≠(![27,12,20] : Fin 3 → Nat) p+bitOffset u ∧
+      secondLoanOffset i+bitOffset v≠(![27,12,18] : Fin 3 → Nat) p+bitOffset u := by
+    fin_cases p
+    · cases u
+      · change secondLoanOffset i+bitOffset v≠27 ∧ secondLoanOffset i+bitOffset v≠27
+        omega
+      · change secondLoanOffset i+bitOffset v≠28 ∧ secondLoanOffset i+bitOffset v≠28
+        omega
+    · have C := secondLoanNotWidth i v (I.resolve_right (fun H => H rfl))
+      cases u
+      · exact ⟨C.1,C.1⟩
+      · exact ⟨C.2,C.2⟩
+    · cases u
+      · change secondLoanOffset i+bitOffset v≠20 ∧ secondLoanOffset i+bitOffset v≠18
+        omega
+      · change secondLoanOffset i+bitOffset v≠21 ∧ secondLoanOffset i+bitOffset v≠19
+        omega
+  refine ⟨?_,?_,?_,?_,?_,?_⟩
+  · intro p u I E
+    have H := congrArg Fin.val E
+    rw [secondLoanVal,scanPairVal] at H
+    have K : 3*engineSpan k+(secondLoanOffset i+bitOffset v)=
+        3*engineSpan k+((![27,12,20] : Fin 3 → Nat) p+bitOffset u) := by
+      simpa only [Nat.add_assoc] using H
+    exact (Away p u I).1 (Nat.add_left_cancel K)
+  · intro p u I E
+    have H := congrArg Fin.val E
+    rw [secondLoanVal,recordTakeVal₂] at H
+    have K : 3*engineSpan k+(secondLoanOffset i+bitOffset v)=
+        3*engineSpan k+((![27,12,18] : Fin 3 → Nat) p+bitOffset u) := by
+      simpa only [Nat.add_assoc] using H
+    exact (Away p u I).2 (Nat.add_left_cancel K)
+  · intro u E
+    have H := congrArg Fin.val E
+    rw [secondLoanVal,secondHighVal] at H
+    have K : 3*engineSpan k+(secondLoanOffset i+bitOffset v)=3*engineSpan k+(20+bitOffset u) := by
+      simpa only [Nat.add_assoc] using H
+    have X := Nat.add_left_cancel K
+    have U : 20+bitOffset u≤21 := by cases u <;> decide
+    omega
+  · intro E
+    have H := congrArg Fin.val E
+    rw [secondLoanVal] at H
+    have W := secondWireLowVal k
+    omega
+  · intro E
+    have H := congrArg Fin.val E
+    change (last (ports2 k) i v).val=3*engineSpan k+22 at H
+    rw [secondLoanVal] at H
+    omega
+  · intro E
+    have H := congrArg Fin.val E
+    change (last (ports2 k) i v).val=1*engineSpan k+0 at H
+    rw [secondLoanVal] at H
+    have K := (0 : Fin (engineSpan k)).isLt
+    change 0<engineSpan k at K
+    omega
+
+private theorem scanApply_at (k : Nat) (b : Fin (tapes k) → Tape Bool)
+    (r : Row (tapes k)) (i : Fin 3) (v : Bool) (d : Dir) :
+    recordApply (movePair (fun j => (b j).head) r (scanPair k i) d (scanPair k i v))
+        (b (scanPair k i v))=(b (scanPair k i v)).move d := by
+  cases v <;> simp [movePair,keepMove,put,scanPairEq,recordApply,Tape.write_self]
+
+private theorem scanApply_off (k : Nat) (b : Fin (tapes k) → Tape Bool)
+    (r : Row (tapes k)) (i : Fin 3) (j : Fin (tapes k)) (d : Dir)
+    (J : ∀ v, j≠scanPair k i v) :
+    recordApply (movePair (fun l => (b l).head) r (scanPair k i) d j) (b j)=
+      recordApply (r j) (b j) := by
+  simp [movePair,keepMove,put,J]
+
+private theorem scanPairApart {k : Nat} {i j : Fin 3} (v : Bool) (I : i≠j) :
+    ∀ u, scanPair k i v≠scanPair k j u :=
+  fun u E => I ((scanPairEq k i j v u).1 E).1
+
+def scanLive {k : Nat} (hk : 0<k) (Hk : 1<k) (n : Nat)
+    (s t : FixedBitMultitape.Config (Phase₂ k hk) (tapes k)) : Prop :=
+  (machine₂ hk Hk).run n s=t ∧
+  ∀ j < n, (machine₂ hk Hk).step ((machine₂ hk Hk).run j s)≠none
+
+private theorem scanLive_one {k : Nat} (hk : 0<k) (Hk : 1<k)
+    {s t : FixedBitMultitape.Config (Phase₂ k hk) (tapes k)}
+    (E : (machine₂ hk Hk).step s=some t) : scanLive hk Hk 1 s t := by
+  refine ⟨by simp only [FixedBitMultitape.run,FixedBitMultitape.advance,E,Option.getD_some],?_⟩
+  intro j J
+  obtain rfl := Nat.lt_one_iff.mp J
+  change (machine₂ hk Hk).step s≠none
+  rw [E]
+  exact Option.some_ne_none _
+
+private theorem scanLive_join {k : Nat} {hk : 0<k} {Hk : 1<k} {i j : Nat}
+    {s t u : FixedBitMultitape.Config (Phase₂ k hk) (tapes k)}
+    (A : scanLive hk Hk i s t) (B : scanLive hk Hk j t u) :
+    scanLive hk Hk (i+j) s u := by
+  refine ⟨by rw [FixedBitMultitape.run_add,A.1]; exact B.1,?_⟩
+  intro l L
+  by_cases H : l < i
+  · exact A.2 l H
+  · have K : l-i < j := by omega
+    rw [show l=i+(l-i) by omega,FixedBitMultitape.run_add,A.1]
+    exact B.2 _ K
+
+/-- Absorb the rewind in the scan induction. At the endpoint the width
+    head is one cell left of the old interval, not yet reset for free. -/
+private theorem scanWidthRound_exact {k : Nat} (hk : 0<k) (Hk : 1<k)
+    (b : Fin (tapes k) → Tape Bool) (chunk high qp wp ruler : List Bool)
+    (L : chunk.length=ruler.length)
+    (A : ∀ v, b (scanPair k 0 v)=prepackedWordTape qp (chunk++high) v)
+    (W : ∀ v, b (scanPair k 1 v)=prepackedWordTape wp ruler v) :
+    ∃ z, scanLive hk Hk (2*ruler.length+1) (scan₂ .digits,b) (scan₂ .widthBack,z) ∧
+    (∀ v, z (scanPair k 0 v)=prepackedWordTape (chunk.reverse++qp) high v) ∧
+    (∀ v, z (scanPair k 1 v)=(prepackedWordTape wp ruler v).move .left) ∧
+    (∀ j, (∀ v, j≠scanPair k 0 v) → (∀ v, j≠scanPair k 1 v) → z j=b j) := by
+  induction ruler generalizing b chunk qp wp with
+  | nil =>
+    have Empty : chunk=[] := List.length_eq_zero_iff.mp L
+    subst chunk
+    let h := fun j => (b j).head
+    let row := movePair h (hold h) (scanPair k 1) .left
+    let z := fun j => recordApply (row j) (b j)
+    have H : h (wd (ports2 k) false)=false := by
+      change (b (scanPair k 1 false)).head=false
+      rw [W,recordWordHead]
+      rfl
+    have E : scanRow (ports2 k) .digits h=some (.widthBack,row) := by
+      simp only [scanRow,H,Bool.false_eq_true,ite_false]
+      rfl
+    have S : (machine₂ hk Hk).step (scan₂ .digits,b)=some (scan₂ .widthBack,z) := by
+      change ((scanRow (ports2 k) .digits h).map _).map _=_
+      rw [E]
+      rfl
+    refine ⟨z,scanLive_one hk Hk S,?_,?_,?_⟩
+    · intro v
+      change recordApply (row _) (b _)=_
+      rw [scanApply_off k b _ 1 _ .left (scanPairApart v (by decide : (0 : Fin 3)≠1))]
+      simpa only [hold,h,recordApply,Tape.write_self,List.reverse_nil,List.nil_append] using A v
+    · intro v
+      change recordApply (row _) (b _)=_
+      rw [scanApply_at k, W]
+    · intro j _ J
+      change recordApply (row j) (b j)=_
+      rw [scanApply_off k b _ 1 j .left J]
+      exact Tape.write_self _
+  | cons r rs ih =>
+    cases chunk with
+    | nil => simp at L
+    | cons x xs =>
+      let h := fun j => (b j).head
+      let row₀ := movePair h (hold h) (scanPair k 1) .right
+      let row := movePair h row₀ (scanPair k 0) .right
+      let z := fun j => recordApply (row j) (b j)
+      have HW : h (wd (ports2 k) false)=true := by
+        change (b (scanPair k 1 false)).head=true
+        rw [W,recordWordHead]
+        rfl
+      have HA : h ((ports2 k).a false)=true := by
+        change (b (scanPair k 0 false)).head=true
+        rw [A,recordWordHead]
+        rfl
+      have E : scanRow (ports2 k) .digits h=some (.digits,row) := by
+        simp only [scanRow,HW,HA,ite_true]
+        rfl
+      have S : (machine₂ hk Hk).step (scan₂ .digits,b)=some (scan₂ .digits,z) := by
+        change ((scanRow (ports2 k) .digits h).map _).map _=_
+        rw [E]
+        rfl
+      have QA (v : Bool) : z (scanPair k 0 v)=prepackedWordTape (x::qp) (xs++high) v := by
+        change recordApply (row _) (b _)=_
+        rw [scanApply_at k,A]
+        exact recordWordRight _ _ _ _
+      have QW (v : Bool) : z (scanPair k 1 v)=prepackedWordTape (r::wp) rs v := by
+        change recordApply (row _) (b _)=_
+        rw [scanApply_off k b _ 0 _ .right (scanPairApart v (by decide : (1 : Fin 3)≠0)),
+          scanApply_at k,W,recordWordRight]
+      have F (j : Fin (tapes k)) (J : ∀ v, j≠scanPair k 0 v) (K : ∀ v, j≠scanPair k 1 v) :
+          z j=b j := by
+        change recordApply (row j) (b j)=_
+        rw [scanApply_off k b _ 0 j .right J,scanApply_off k b _ 1 j .right K]
+        exact Tape.write_self _
+      obtain ⟨out,Run,Q,U,Frame⟩ := ih z xs (x::qp) (r::wp) (Nat.succ.inj L) QA QW
+      have U' (v : Bool) : out (scanPair k 1 v)=prepackedWordTape wp (r::rs) v :=
+        (U v).trans (recordWordLeft wp rs r v)
+      let h' := fun j => (out j).head
+      let lastRow := movePair h' (hold h') (scanPair k 1) .left
+      let stop := fun j => recordApply (lastRow j) (out j)
+      have H' : h' (wd (ports2 k) false)=true := by
+        change (out (scanPair k 1 false)).head=true
+        rw [U',recordWordHead]
+        rfl
+      have T : scanRow (ports2 k) .widthBack h'=some (.widthBack,lastRow) := by
+        simp only [scanRow,H',ite_true]
+        rfl
+      have End : (machine₂ hk Hk).step (scan₂ .widthBack,out)=some (scan₂ .widthBack,stop) := by
+        change ((scanRow (ports2 k) .widthBack h').map _).map _=_
+        rw [T]
+        rfl
+      refine ⟨stop,?_,?_,?_,?_⟩
+      · have K : 1+(2*rs.length+1)+1=2*(r::rs).length+1 := by simp only [List.length_cons]; omega
+        rw [← K]
+        exact scanLive_join (scanLive_join (scanLive_one hk Hk S) Run) (scanLive_one hk Hk End)
+      · intro v
+        change recordApply (lastRow _) (out _)=_
+        rw [scanApply_off k out _ 1 _ .left (scanPairApart v (by decide : (0 : Fin 3)≠1))]
+        simpa only [hold,h',recordApply,Tape.write_self,List.reverse_cons,List.append_assoc,
+          List.singleton_append] using Q v
+      · intro v
+        change recordApply (lastRow _) (out _)=_
+        rw [scanApply_at k,U']
+      · intro j J K
+        change recordApply (lastRow j) (out j)=_
+        rw [scanApply_off k out _ 1 j .left K]
+        exact (Tape.write_self _).trans ((Frame j J K).trans (F j J K))
+
+
+/-- Spend exactly one old true count mark, traverse one physical block,
+    and restore the original width ruler; never enter a field writer. -/
+private theorem scanBlock_exact {k : Nat} (hk : 0<k) (Hk : 1<k)
+    (b : Fin (tapes k) → Tape Bool) (chunk high qp ruler cp cs : List Bool)
+    (L : chunk.length=ruler.length)
+    (A : ∀ v, b (scanPair k 0 v)=prepackedWordTape qp (chunk++high) v)
+    (W : ∀ v, b (scanPair k 1 v)=prepackedWordTape [] ruler v)
+    (C : ∀ v, b (scanPair k 2 v)=prepackedWordTape cp (true::cs) v) :
+    ∃ z, scanLive hk Hk (2*ruler.length+3) (scan₂ .block,b) (scan₂ .block,z) ∧
+    (∀ v, z (scanPair k 0 v)=prepackedWordTape (chunk.reverse++qp) high v) ∧
+    (∀ v, z (scanPair k 1 v)=prepackedWordTape [] ruler v) ∧
+    (∀ v, z (scanPair k 2 v)=(prepackedWordTape cp (true::cs) v).move .left) ∧
+    (∀ j, (∀ i v, j≠scanPair k i v) → z j=b j) := by
+  let h := fun j => (b j).head
+  let row := movePair h (hold h) (scanPair k 2) .left
+  let start := fun j => recordApply (row j) (b j)
+  have C' (v : Bool) : h ((ports2 k).highMarks v)=true := by
+    change (b (scanPair k 2 v)).head=true
+    rw [C,recordWordHead]
+    cases v <;> rfl
+  have E : scanRow (ports2 k) .block h=some (.digits,row) := by
+    simp only [scanRow,C',ite_true]
+    rfl
+  have S : (machine₂ hk Hk).step (scan₂ .block,b)=some (scan₂ .digits,start) := by
+    change ((scanRow (ports2 k) .block h).map _).map _=_
+    rw [E]
+    rfl
+  have FC (j : Fin (tapes k)) (J : ∀ v, j≠scanPair k 2 v) : start j=b j := by
+    change recordApply (row j) (b j)=_
+    rw [scanApply_off k b _ 2 j .left J]
+    exact Tape.write_self _
+  have SA (v : Bool) : start (scanPair k 0 v)=prepackedWordTape qp (chunk++high) v :=
+    (FC _ (scanPairApart v (by decide : (0 : Fin 3)≠2))).trans (A v)
+  have SW (v : Bool) : start (scanPair k 1 v)=prepackedWordTape [] ruler v :=
+    (FC _ (scanPairApart v (by decide : (1 : Fin 3)≠2))).trans (W v)
+  obtain ⟨mid,R,Q,Width,F⟩ := scanWidthRound_exact hk Hk start chunk high qp [] ruler L SA SW
+  let g := fun j => (mid j).head
+  let row' := movePair g (hold g) (scanPair k 1) .right
+  let z := fun j => recordApply (row' j) (mid j)
+  have BW : g (wd (ports2 k) false)=false := by
+    change (mid (scanPair k 1 false)).head=false
+    rw [Width]
+    rfl
+  have T : scanRow (ports2 k) .widthBack g=some (.block,row') := by
+    simp only [scanRow,BW,Bool.false_eq_true,ite_false]
+    rfl
+  have End : (machine₂ hk Hk).step (scan₂ .widthBack,mid)=some (scan₂ .block,z) := by
+    change ((scanRow (ports2 k) .widthBack g).map _).map _=_
+    rw [T]
+    rfl
+  have FW (j : Fin (tapes k)) (J : ∀ v, j≠scanPair k 1 v) : z j=mid j := by
+    change recordApply (row' j) (mid j)=_
+    rw [scanApply_off k mid _ 1 j .right J]
+    exact Tape.write_self _
+  refine ⟨z,?_,?_,?_,?_,?_⟩
+  · have K : 1+(2*ruler.length+1)+1=2*ruler.length+3 := by omega
+    rw [← K]
+    exact scanLive_join (scanLive_join (scanLive_one hk Hk S) R) (scanLive_one hk Hk End)
+  · intro v
+    exact (FW _ (scanPairApart v (by decide : (0 : Fin 3)≠1))).trans (Q v)
+  · intro v
+    change recordApply (row' _) (mid _)=_
+    rw [scanApply_at k,Width,Tape.move_left_right]
+  · intro v
+    have H := scanPairApart (k:=k) v (by decide : (2 : Fin 3)≠1)
+    rw [FW _ H,F _ (scanPairApart v (by decide : (2 : Fin 3)≠0)) H]
+    change recordApply (row _) (b _)=_
+    rw [scanApply_at k,C]
+  · intro j J
+    exact (FW j (J 1)).trans ((F j (J 0) (J 1)).trans (FC j (J 2)))
+
+/-- Consume the literal selected low blocks while preserving any high
+    tail and keeping the old marked counter on its original pair. -/
+private theorem scanBlocks_exact {k : Nat} (hk : 0<k) (Hk : 1<k)
+    (b : Fin (tapes k) → Tape Bool) (blocks : List (List Bool)) (high qp ruler spent : List Bool)
+    (L : ∀ x ∈ blocks, x.length=ruler.length)
+    (A : ∀ v, b (scanPair k 0 v)=prepackedWordTape qp (blocks.flatten++high) v)
+    (W : ∀ v, b (scanPair k 1 v)=prepackedWordTape [] ruler v)
+    (C : ∀ v, b (scanPair k 2 v)=
+      (prepackedWordTape (List.replicate blocks.length true) spent v).move .left) :
+    ∃ z, scanLive hk Hk (blocks.length*(2*ruler.length+3)) (scan₂ .block,b) (scan₂ .block,z) ∧
+    (∀ v, z (scanPair k 0 v)=prepackedWordTape (blocks.flatten.reverse++qp) high v) ∧
+    (∀ v, z (scanPair k 1 v)=prepackedWordTape [] ruler v) ∧
+    (∀ v, z (scanPair k 2 v)=
+      (prepackedWordTape [] (List.replicate blocks.length true++spent) v).move .left) ∧
+    (∀ j, (∀ i v, j≠scanPair k i v) → z j=b j) := by
+  induction blocks generalizing b qp spent with
+  | nil =>
+    simp only [List.length_nil,Nat.zero_mul,List.flatten_nil,List.reverse_nil,List.nil_append,
+      List.replicate_zero] at A C ⊢
+    exact ⟨b,⟨rfl,fun j J => (Nat.not_lt_zero j J).elim⟩,A,W,C,fun _ _ => rfl⟩
+  | cons x xs ih =>
+    have Ax (v : Bool) : b (scanPair k 0 v)=prepackedWordTape qp (x++(xs.flatten++high)) v := by
+      simpa only [List.flatten_cons,List.append_assoc] using A v
+    have Hx (v : Bool) : b (scanPair k 2 v)=
+        prepackedWordTape (List.replicate xs.length true) (true::spent) v := by
+      simpa only [List.length_cons,List.replicate_succ,recordWordLeft] using C v
+    obtain ⟨mid,O,Q,R,C',F⟩ := scanBlock_exact hk Hk b x (xs.flatten++high) qp ruler
+      (List.replicate xs.length true) spent (L x (List.mem_cons_self ..)) Ax W Hx
+    obtain ⟨z,O',Q',R',C'',F'⟩ := ih mid (x.reverse++qp) (true::spent)
+      (fun a M => L a (List.mem_cons_of_mem _ M)) Q R C'
+    refine ⟨z,?_,?_,R',?_,fun j J => (F' j J).trans (F j J)⟩
+    · simpa only [List.length_cons,Nat.succ_mul,Nat.add_comm] using scanLive_join O O'
+    · simpa only [List.flatten_cons,List.reverse_append,List.append_assoc] using Q'
+    · simpa only [List.length_cons,List.replicate_succ',List.append_assoc,
+        List.singleton_append] using C''
+
+/-- Exact first arrival at F's field on the old machine. No decoder,
+    C1 replay or field row is included; both outer cursor turns are paid. -/
+private theorem scanCountPrefix_exact {k : Nat} (hk : 0<k) (Hk : 1<k)
+    (b : Fin (tapes k) → Tape Bool) (blocks : List (List Bool)) (high ruler : List Bool)
+    (L : ∀ x ∈ blocks, x.length=ruler.length) (Pos : blocks.flatten≠[])
+    (A : ∀ v, b (scanPair k 0 v)=prepackedWordTape [] (blocks.flatten++high) v)
+    (W : ∀ v, b (scanPair k 1 v)=prepackedWordTape [] ruler v)
+    (C : ∀ v, b (scanPair k 2 v)=prepackedWordTape (List.replicate blocks.length true) [] v) :
+    ∃ z, scanLive hk Hk (blocks.length*(2*ruler.length+3)+2) (scan₂ .countStart,b)
+      (scan₂ (.relay (.field (loanIndex .polynomialPreinversePrefix) false)),z) ∧
+    (∀ v, z (scanPair k 0 v)=(prepackedWordTape blocks.flatten.reverse high v).move .left) ∧
+    (z (scanPair k 0 false)).head=true ∧
+    (∀ v, z (scanPair k 1 v)=b (scanPair k 1 v)) ∧
+    (∀ v, z (scanPair k 2 v)=prepackedWordTape [] (List.replicate blocks.length true) v) ∧
+    (∀ j, (∀ i v, j≠scanPair k i v) → z j=b j) := by
+  let h := fun j => (b j).head
+  let row := movePair h (hold h) (scanPair k 2) .left
+  let start := fun j => recordApply (row j) (b j)
+  have S : (machine₂ hk Hk).step (scan₂ .countStart,b)=some (scan₂ .block,start) := rfl
+  have FC (j : Fin (tapes k)) (J : ∀ v, j≠scanPair k 2 v) : start j=b j := by
+    change recordApply (row j) (b j)=_
+    rw [scanApply_off k b _ 2 j .left J]
+    exact Tape.write_self _
+  have SA (v : Bool) : start (scanPair k 0 v)=prepackedWordTape [] (blocks.flatten++high) v :=
+    (FC _ (scanPairApart v (by decide : (0 : Fin 3)≠2))).trans (A v)
+  have SW (v : Bool) : start (scanPair k 1 v)=prepackedWordTape [] ruler v :=
+    (FC _ (scanPairApart v (by decide : (1 : Fin 3)≠2))).trans (W v)
+  have SC (v : Bool) : start (scanPair k 2 v)=
+      (prepackedWordTape (List.replicate blocks.length true) [] v).move .left := by
+    change recordApply (row _) (b _)=_
+    rw [scanApply_at k,C]
+  obtain ⟨mid,R,Q,Width,Count,F⟩ := scanBlocks_exact hk Hk start blocks high [] ruler [] L SA SW SC
+  let g := fun j => (mid j).head
+  let row₀ := movePair g (hold g) (scanPair k 2) .right
+  let row' := movePair g row₀ (scanPair k 0) .left
+  let z := fun j => recordApply (row' j) (mid j)
+  have BC : g ((ports2 k).highMarks false)=false := by
+    change (mid (scanPair k 2 false)).head=false
+    rw [Count]
+    rfl
+  have T : scanRow (ports2 k) .block g=
+      some (.relay (.field (loanIndex .polynomialPreinversePrefix) false),row') := by
+    simp only [scanRow,BC,Bool.false_eq_true,ite_false]
+    rfl
+  have End : (machine₂ hk Hk).step (scan₂ .block,mid)=
+      some (scan₂ (.relay (.field (loanIndex .polynomialPreinversePrefix) false)),z) := by
+    change ((scanRow (ports2 k) .block g).map _).map _=_
+    rw [T]
+    rfl
+  have Z (v : Bool) : z (scanPair k 0 v)=(prepackedWordTape blocks.flatten.reverse high v).move .left := by
+    change recordApply (row' _) (mid _)=_
+    rw [scanApply_at k,Q,List.append_nil]
+  have FF (j : Fin (tapes k)) (J : ∀ v, j≠scanPair k 0 v) (K : ∀ v, j≠scanPair k 2 v) :
+      z j=mid j := by
+    change recordApply (row' j) (mid j)=_
+    rw [scanApply_off k mid _ 0 j .left J,scanApply_off k mid _ 2 j .right K]
+    exact Tape.write_self _
+  refine ⟨z,?_,Z,?_,?_,?_,?_⟩
+  · have K : 1+blocks.length*(2*ruler.length+3)+1=blocks.length*(2*ruler.length+3)+2 := by omega
+    rw [← K]
+    exact scanLive_join (scanLive_join (scanLive_one hk Hk S) R) (scanLive_one hk Hk End)
+  · rw [Z]
+    cases E : blocks.flatten.reverse with
+    | nil => exact (Pos (List.reverse_eq_nil_iff.mp E)).elim
+    | cons x xs => rw [recordWordLeft,recordWordHead]; rfl
+  · intro v
+    rw [FF _ (scanPairApart v (by decide : (1 : Fin 3)≠0))
+      (scanPairApart v (by decide : (1 : Fin 3)≠2)),Width,W]
+  · intro v
+    change recordApply (row' _) (mid _)=_
+    rw [scanApply_off k mid _ 0 _ .left (scanPairApart v (by decide : (2 : Fin 3)≠0)),
+      scanApply_at k,Count,Tape.move_left_right,List.append_nil]
+  · intro j J
+    exact (FF j (J 0) (J 2)).trans ((F j J).trans (FC j (J 2)))
+
+/-- Relabel the old live record bank, without copying any tape. -/
+private def recordLift₂ {hk : 0<k} (s : FixedBitMultitape.Config Mid (tapes k)) :
+    FixedBitMultitape.Config (Phase₂ k hk) (tapes k) :=
+  (scan₂ (.relay s.1),s.2)
+
+private def recordsAgree₂ (q : Mid) : Prop :=
+  q≠.delimiter ∧ q≠.restore (loanIndex .polynomialPreinversePrefix)
+
+private theorem fieldStep_lift₂ {k : Nat} (hk : 0<k) (Hk : 1<k)
+    {s t : FixedBitMultitape.Config Mid (tapes k)}
+    (E : (secondFieldMachine (ports2 k)).step s=some t) :
+    (machine₂ hk Hk).step (recordLift₂ s)=some (recordLift₂ t) := by
+  rcases s with ⟨q,b⟩
+  let h := fun j => (b j).head
+  change (relay2 (ports2 k) q h).map _=some t at E
+  have H : q≠.issue := by
+    rintro rfl
+    cases E
+  have R : (machine₂ hk Hk).transition (scan₂ (.relay q)) h =
+      (relay2 (ports2 k) q h).map (fun (t,row) => (scan₂ (.relay t),row)) := by
+    cases q <;> first | exact (H rfl).elim | simp only [machine₂,scan₂,scanRow,Option.map_map,Function.comp_def]
+  cases V : relay2 (ports2 k) q h with
+  | none => rw [V] at E; cases E
+  | some a =>
+    rcases a with ⟨u,row⟩
+    rw [V] at E
+    cases E
+    unfold FixedBitMultitape.step
+    change ((machine₂ hk Hk).transition (scan₂ (.relay q)) h).map _=_
+    rw [R,V]
+    rfl
+
+/-- Transport the exact live F/Q/field appendix of the original C2
+    relay. The local .issue has no live row and is not run here. -/
+private theorem fieldLive_lift₂ {k : Nat} (hk : 0<k) (Hk : 1<k) {i : Nat}
+    {s t : FixedBitMultitape.Config Mid (tapes k)}
+    (A : fieldLive (secondFieldMachine (ports2 k)) i s t) :
+    scanLive hk Hk i (recordLift₂ s) (recordLift₂ t) := by
+  let L := secondFieldMachine (ports2 k)
+  let M := machine₂ hk Hk
+  have P (j : Nat) (J : j ≤ i) : M.run j (recordLift₂ s)=recordLift₂ (L.run j s) :=
+    live_prefix L M recordLift₂ (fun E => fieldStep_lift₂ hk Hk E)
+      j s (fun p H => A.2 p (lt_of_lt_of_le H J))
+  refine ⟨(P i le_rfl).trans (congrArg recordLift₂ A.1),?_⟩
+  intro j J
+  change M.step (M.run j (recordLift₂ s))≠none
+  rw [P j (Nat.le_of_lt J)]
+  cases E : L.step (L.run j s) with
+  | none => exact (A.2 j J E).elim
+  | some z =>
+    rw [fieldStep_lift₂ hk Hk E]
+    exact Option.some_ne_none _
+
+private theorem recordStep_local₂ {k : Nat}
+    {s t : FixedBitMultitape.Config Mid (tapes k)} (G : recordsAgree₂ s.1)
+    (E : (recordMachine (ports2 k)).step s=some t) :
+    (secondFieldMachine (ports2 k)).step s=some t := by
+  rcases s with ⟨q,b⟩
+  let h := fun j => (b j).head
+  change (advanceMid (ports2 k) q h).map _=some t at E
+  change (relay2 (ports2 k) q h).map _=some t
+  have Rel : relay2 (ports2 k) q h=advanceMid (ports2 k) q h := by
+    cases q with
+    | delimiter => exact (G.1 rfl).elim
+    | restore j =>
+      have F : j≠loanIndex .polynomialPreinversePrefix := fun J => G.2 (congrArg Mid.restore J)
+      simp only [relay2,F,ite_false]
+    | _ => rfl
+  rw [Rel]
+  exact E
+
+private theorem recordStep_lift₂ {k : Nat} (hk : 0<k) (Hk : 1<k)
+    {s t : FixedBitMultitape.Config Mid (tapes k)} (G : recordsAgree₂ s.1)
+    (E : (recordMachine (ports2 k)).step s=some t) :
+    (machine₂ hk Hk).step (recordLift₂ s)=some (recordLift₂ t) :=
+  fieldStep_lift₂ hk Hk (recordStep_local₂ G E)
+
+/-- Reuse an existing live advanceMid prefix only on unchanged rows of
+    the local C2 relay. The different delimiter/restore remain real. -/
+private theorem recordLive_local₂ {k : Nat} {i : Nat}
+    {s t : FixedBitMultitape.Config Mid (tapes k)}
+    (A : recordLive (ports2 k) i s t)
+    (G : ∀ j < i, recordsAgree₂ ((recordMachine (ports2 k)).run j s).1) :
+    fieldLive (secondFieldMachine (ports2 k)) i s t := by
+  let M := recordMachine (ports2 k)
+  induction i generalizing s with
+  | zero =>
+    have E : s=t := A.1
+    subst t
+    exact ⟨rfl,fun j J => (Nat.not_lt_zero j J).elim⟩
+  | succ i ih =>
+    cases E : M.step s with
+    | none => exact (A.2 0 (Nat.zero_lt_succ i) E).elim
+    | some z =>
+      have Shift (j : Nat) : M.run (j+1) s=M.run j z := by
+        simp only [FixedBitMultitape.run,FixedBitMultitape.advance,E,Option.getD_some]
+      have S : recordLive (ports2 k) i z t := ⟨(Shift i).symm.trans A.1,
+        fun j J => by
+          change M.step (M.run j z)≠none
+          rw [← Shift j]
+          exact A.2 (j+1) (Nat.succ_lt_succ J)⟩
+      have P' (j : Nat) (J : j < i) : recordsAgree₂ (M.run j z).1 := by
+        rw [← Shift j]
+        exact G (j+1) (Nat.succ_lt_succ J)
+      have V := recordStep_local₂ (G 0 (Nat.zero_lt_succ i)) E
+      simpa only [Nat.one_add,Nat.succ_eq_add_one,FixedBitMultitape.run] using fieldLive_join (secondFieldMachine (ports2 k)) (fieldLive_one (secondFieldMachine (ports2 k)) V) (ih S P')
+
+private theorem recordLive_guarded₂ {k : Nat} (hk : 0<k) (Hk : 1<k) {i : Nat}
+    {s t : FixedBitMultitape.Config Mid (tapes k)}
+    (A : recordLive (ports2 k) i s t)
+    (G : ∀ j < i, recordsAgree₂ ((recordMachine (ports2 k)).run j s).1) :
+    scanLive hk Hk i (recordLift₂ s) (recordLift₂ t) :=
+  fieldLive_lift₂ hk Hk (recordLive_local₂ A G)
+
+private def afterRecords₂ : Mid → Bool
+  | .delimiter | .field _ _ | .restoreStart _ | .restore _ | .wireStart | .wireLeft | .issue => true
+  | _ => false
+
+private def wireRows₂ : Mid → Bool
+  | .wireStart | .wireLeft | .issue => true
+  | _ => false
+
+/-- Once the old relay leaves the reverse-record subroutine, none of
+    its outgoing rows can return to .record. -/
+private theorem afterRecords_step₂ (P : Ports k N) (q : Mid) (h : Fin N → Bool)
+    (t : Mid) (row : Row N) (G : afterRecords₂ q=true) (E : advanceMid P q h=some (t,row)) :
+    afterRecords₂ t=true := by
+  cases q <;> cases G
+  all_goals simp only [advanceMid] at E
+  case delimiter =>
+    split at E
+    · cases E
+    · cases E
+      rfl
+  case field i digit =>
+    unfold appendForward at E
+    split at E
+    · cases E
+    · cases V : (residentTapeMachine (P.append i) oldForward).transition
+          (.inr (if digit then .digit else .tag)) h with
+      | none => simp [V] at E
+      | some a =>
+        rcases a with ⟨p,r⟩
+        simp only [V] at E
+        cases p with
+        | inl _ => cases E
+        | inr p => cases p <;> cases E <;> rfl
+  case restoreStart => cases E; rfl
+  case restore i =>
+    split at E
+    · cases E; rfl
+    · by_cases J : i.val+1<8
+      · simp only [dite_eq_left J] at E
+        cases E
+        rfl
+      · simp only [dite_eq_right J] at E
+        cases E
+        rfl
+  case wireStart => cases E; rfl
+  case wireLeft => split at E <;> cases E <;> rfl
+  case issue => cases E
+
+private theorem wireRows_step₂ (P : Ports k N) (q : Mid) (h : Fin N → Bool)
+    (t : Mid) (row : Row N) (G : wireRows₂ q=true) (E : advanceMid P q h=some (t,row)) :
+    wireRows₂ t=true := by
+  cases q <;> cases G
+  all_goals simp only [advanceMid] at E
+  case wireStart => cases E; rfl
+  case wireLeft => split at E <;> cases E <;> rfl
+  case issue => cases E
+
+private theorem midRun_preserves₂ (P : Ports k N) (p : Mid → Bool)
+    (Step : ∀ q h t row, p q=true → advanceMid P q h=some (t,row) → p t=true)
+    (i : Nat) (s : FixedBitMultitape.Config Mid N) (G : p s.1=true) :
+    p ((recordMachine P).run i s).1=true := by
+  induction i generalizing s with
+  | zero => exact G
+  | succ i ih =>
+    rw [FixedBitMultitape.run]
+    apply ih
+    rcases s with ⟨q,b⟩
+    let h := fun j => (b j).head
+    cases V : advanceMid P q h with
+    | none =>
+      have D : (recordMachine P).step (q,b)=none := by
+        change (advanceMid P q h).map _=none
+        rw [V]
+        rfl
+      simpa only [FixedBitMultitape.advance,D,Option.getD_none] using G
+    | some a =>
+      rcases a with ⟨t,row⟩
+      have D := recordStepOfRow P b q t row V
+      simpa only [FixedBitMultitape.advance,D,Option.getD_some] using Step q h t row G V
+
+/-- The selected record loop uses the literal local C2 relay. Ending back at
+    .record excludes any earlier exit into the divergent field rows. -/
+private theorem recordLoop_local₂ {k : Nat} {i : Nat}
+    {b z : Fin (tapes k) → Tape Bool} (A : recordLive (ports2 k) i (.record,b) (.record,z)) :
+    fieldLive (secondFieldMachine (ports2 k)) i (.record,b) (.record,z) := by
+  apply recordLive_local₂ A
+  intro j J
+  let M := recordMachine (ports2 k)
+  let s : FixedBitMultitape.Config Mid (tapes k) := (.record,b)
+  have No : afterRecords₂ (M.run j s).1≠true := by
+    intro G
+    have H := midRun_preserves₂ (ports2 k) afterRecords₂ (afterRecords_step₂ (ports2 k))
+      (i-j) (M.run j s) G
+    change afterRecords₂ (M.run (i-j) (M.run j s)).1=true at H
+    rw [← FixedBitMultitape.run_add,show j+(i-j)=i by omega,A.1] at H
+    cases H
+  exact ⟨fun E => No (by rw [E]; rfl),fun E => No (by rw [E]; rfl)⟩
+
+private theorem recordLoop_lift₂ {k : Nat} (hk : 0<k) (Hk : 1<k) {i : Nat}
+    {b z : Fin (tapes k) → Tape Bool} (A : recordLive (ports2 k) i (.record,b) (.record,z)) :
+    scanLive hk Hk i (scan₂ (.relay .record),b) (scan₂ (.relay .record),z) :=
+  fieldLive_lift₂ hk Hk (recordLoop_local₂ A)
+
+/-- The same old wire rewind followed by the genuine single C2 issue
+    row. The issue row preserves the entire physical bank. -/
+private theorem recordWire_issue₂ {k : Nat} (hk : 0<k) (Hk : 1<k) {i : Nat}
+    {b z : Fin (tapes k) → Tape Bool} (A : recordLive (ports2 k) i (.wireStart,b) (.issue,z)) :
+    scanLive hk Hk (i+1) (scan₂ (.relay .wireStart),b) (nextStart₂ k hk,z) := by
+  have R := recordLive_guarded₂ hk Hk A (fun j _ => by
+    have G := midRun_preserves₂ (ports2 k) wireRows₂ (wireRows_step₂ (ports2 k)) j (.wireStart,b) rfl
+    constructor <;> (intro E; rw [E] at G; cases G))
+  have Gate : (machine₂ hk Hk).step (scan₂ (.relay .issue),z)=some (nextStart₂ k hk,z) := by
+    change some (nextStart₂ k hk,fun j => (z j).write (z j).head)=_
+    rw [funext fun j => Tape.write_self (z j)]
+  exact scanLive_join R (scanLive_one hk Hk Gate)
+
 /-- Stop before the original third loader: useful for an exact bank
 receipt, or a small replay. This only changes behavior at that gate. -/
 def relayCut₂ {k : Nat} (hk : 0 < k) (Hk : 1 < k) :
@@ -2937,6 +4091,521 @@ def relayCut₂ {k : Nat} (hk : 0 < k) (Hk : 1 < k) :
       | .inr (.inr _) => none
       | _ => M.transition q h }
 
+
+private def markerFrontLive (hk : 0<k) (Hk : 1<k) (n : Nat)
+    (s t : FixedBitMultitape.Config (Phase₂ k hk) (tapes k)) : Prop :=
+  (machine₂ hk Hk).run n s=t ∧
+  ∀ j < n, (machine₂ hk Hk).step ((machine₂ hk Hk).run j s)≠none
+
+private theorem markerFront_cons (hk : 0<k) (Hk : 1<k) {n : Nat}
+    {s t u : FixedBitMultitape.Config (Phase₂ k hk) (tapes k)}
+    (E : (machine₂ hk Hk).step s=some t) (T : markerFrontLive hk Hk n t u) :
+    markerFrontLive hk Hk (n+1) s u := by
+  refine ⟨by simpa only [FixedBitMultitape.run,FixedBitMultitape.advance,E,Option.getD_some]
+    using T.1,?_⟩
+  intro j J
+  cases j with
+  | zero =>
+    change (machine₂ hk Hk).step s≠none
+    rw [E]
+    exact Option.some_ne_none _
+  | succ j =>
+    simpa only [FixedBitMultitape.run,FixedBitMultitape.advance,E,Option.getD_some] using
+      T.2 j (Nat.lt_of_succ_lt_succ J)
+
+private theorem markerFront_hold (hk : 0<k) (Hk : 1<k)
+    (s t : Phase₂ k hk) (b : Fin (tapes k) → Tape Bool)
+    (E : (machine₂ hk Hk).transition s (fun j => (b j).head)=
+      some (t,hold (fun j => (b j).head))) :
+    (machine₂ hk Hk).step (s,b)=some (t,b) := by
+  unfold FixedBitMultitape.step
+  dsimp only [Prod.fst,Prod.snd]
+  rw [E]
+  exact congrArg some (Prod.ext rfl (funext fun j => Tape.write_self (b j)))
+
+/-- Proof of a literal one-marker row. No selector, state, or row
+table is added to the existing second controller. -/
+private theorem markerFront_step (hk : 0<k) (Hk : 1<k)
+    (s t : Scan) (S : s=.seekMark ∨ s=.clearMark)
+    (b : Fin (tapes k) → Tape Bool) (x : Bool) (d : Dir)
+    (E : let a := (ports2 k).wmark
+         let h := fun j => (b j).head
+         scanRow (ports2 k) s h=some (t,put (hold h) a (x,some d))) :
+    let a := (ports2 k).wmark
+    (machine₂ hk Hk).step (scan₂ s,b)=
+      some (scan₂ t,Function.update b a (((b a).write x).move d)) := by
+  let a := (ports2 k).wmark
+  let h := fun j => (b j).head
+  let row := put (hold h) a (x,some d)
+  have V : (machine₂ hk Hk).transition (scan₂ s) h=
+      (scanRow (ports2 k) s h).map (fun (t,row) => (scan₂ t,row)) := by
+    rcases S with rfl|rfl <;> rfl
+  change (scanRow (ports2 k) s h)=some (t,row) at E
+  unfold FixedBitMultitape.step
+  change ((machine₂ hk Hk).transition (scan₂ s) h).map _=_
+  rw [V,E]
+  apply congrArg some
+  refine Prod.ext rfl (funext fun j => ?_)
+  change recordApply (row j) (b j)=Function.update b a (((b a).write x).move d) j
+  by_cases J : j=a
+  · subst j
+    simp only [row,put,ite_true,recordApply,Function.update_self]
+  · simp only [row,put,ite_eq_right J,Function.update_of_ne J,hold,recordApply,h,Tape.write_self]
+
+private theorem markerFront_clear (hk : 0<k) (Hk : 1<k)
+    (n : Nat) (b : Fin (tapes k) → Tape Bool)
+    (B : b (ports2 k).wmark=(Tape.mk₂ (List.replicate n true) []).move .left) :
+    markerFrontLive hk Hk (n+2) (scan₂ .clearMark,b)
+      (load₂ (.inl (0,.tag)),Function.update b (ports2 k).wmark (Tape.mk₁ [])) := by
+  induction n generalizing b with
+  | zero =>
+    let z := Function.update b (ports2 k).wmark (Tape.mk₁ [])
+    have H : (b (ports2 k).wmark).head=false := by rw [show b (ports2 k).wmark=_ from B]; rfl
+    have B' : ((b (ports2 k).wmark).write false).move .right=Tape.mk₁ [] := by
+      rw [← H,Tape.write_self,B,Tape.move_left_right]
+      rfl
+    have Move : (machine₂ hk Hk).step (scan₂ .clearMark,b)=some (scan₂ .decodeGate,z) := by
+      have E := markerFront_step hk Hk .clearMark .decodeGate (Or.inr rfl) b false .right
+        (by
+          change scanRow (ports2 k) .clearMark (fun j => (b j).head)=_
+          simp only [scanRow,H,Bool.false_eq_true,ite_false,keepMove])
+      simpa only [B',z] using E
+    have Gate : (machine₂ hk Hk).step (scan₂ .decodeGate,z)=some (load₂ (.inl (0,.tag)),z) :=
+      markerFront_hold hk Hk _ _ z rfl
+    exact markerFront_cons hk Hk Move (markerFront_cons hk Hk Gate ⟨rfl,fun _ J => (Nat.not_lt_zero _ J).elim⟩)
+  | succ n ih =>
+    let z := Function.update b (ports2 k).wmark (((b (ports2 k).wmark).write false).move .left)
+    have H : (b (ports2 k).wmark).head=true := by
+      rw [show b (ports2 k).wmark=_ from B,List.replicate_succ,recordTapeLeft]
+      rfl
+    have Move : (machine₂ hk Hk).step (scan₂ .clearMark,b)=some (scan₂ .clearMark,z) := by
+      refine markerFront_step hk Hk .clearMark .clearMark (Or.inr rfl) b false .left ?_
+      change scanRow (ports2 k) .clearMark (fun j => (b j).head)=_
+      simp only [scanRow,H,ite_true]
+    have Z : z (ports2 k).wmark=(Tape.mk₂ (List.replicate n true) []).move .left := by
+      dsimp only [z]
+      rw [Function.update_self,B,List.replicate_succ,recordTapeLeft]
+      rfl
+    have Tail := markerFront_cons hk Hk Move (ih z Z)
+    change markerFrontLive hk Hk ((n+2)+1) (scan₂ .clearMark,b)
+      (load₂ (.inl (0,.tag)),Function.update z (ports2 k).wmark (Tape.mk₁ [])) at Tail
+    dsimp only [z] at Tail
+    rw [Function.update_idem] at Tail
+    simpa only [Nat.succ_add] using Tail
+
+private theorem markerFront_seek (hk : 0<k) (Hk : 1<k)
+    (p r : Nat) (b : Fin (tapes k) → Tape Bool)
+    (B : b (ports2 k).wmark=Tape.mk₂ (List.replicate p true) (List.replicate r true)) :
+    markerFrontLive hk Hk (p+2*r+3) (scan₂ .seekMark,b)
+      (load₂ (.inl (0,.tag)),Function.update b (ports2 k).wmark (Tape.mk₁ [])) := by
+  induction r generalizing p b with
+  | zero =>
+    let z := Function.update b (ports2 k).wmark ((b (ports2 k).wmark).move .left)
+    have H : (b (ports2 k).wmark).head=false := by rw [show b (ports2 k).wmark=_ from B]; rfl
+    have Move : (machine₂ hk Hk).step (scan₂ .seekMark,b)=some (scan₂ .clearMark,z) := by
+      have E := markerFront_step hk Hk .seekMark .clearMark (Or.inl rfl) b false .left
+        (by
+          change scanRow (ports2 k) .seekMark (fun j => (b j).head)=_
+          simp only [scanRow,H,Bool.false_eq_true,ite_false,keepMove])
+      simpa only [← H,Tape.write_self,z] using E
+    have Z : z (ports2 k).wmark=(Tape.mk₂ (List.replicate p true) []).move .left := by
+      dsimp only [z]
+      rw [Function.update_self,B]
+      rfl
+    have Tail := markerFront_cons hk Hk Move (markerFront_clear hk Hk p z Z)
+    change markerFrontLive hk Hk (p+2+1) (scan₂ .seekMark,b)
+      (load₂ (.inl (0,.tag)),Function.update z (ports2 k).wmark (Tape.mk₁ [])) at Tail
+    dsimp only [z] at Tail
+    rw [Function.update_idem] at Tail
+    simpa only [Nat.mul_zero,Nat.add_zero] using Tail
+  | succ r ih =>
+    let z := Function.update b (ports2 k).wmark ((b (ports2 k).wmark).move .right)
+    have H : (b (ports2 k).wmark).head=true := by rw [show b (ports2 k).wmark=_ from B,List.replicate_succ (n:=r)]; rfl
+    have Move : (machine₂ hk Hk).step (scan₂ .seekMark,b)=some (scan₂ .seekMark,z) := by
+      have E := markerFront_step hk Hk .seekMark .seekMark (Or.inl rfl) b true .right
+        (by
+          change scanRow (ports2 k) .seekMark (fun j => (b j).head)=_
+          simp only [scanRow,H,ite_true,keepMove])
+      simpa only [← H,Tape.write_self,z] using E
+    have Z : z (ports2 k).wmark=Tape.mk₂ (List.replicate (p+1) true) (List.replicate r true) := by
+      dsimp only [z]
+      rw [Function.update_self,B,List.replicate_succ (n:=r),List.replicate_succ (n:=p)]
+      rfl
+    have Tail := markerFront_cons hk Hk Move (ih (p+1) z Z)
+    change markerFrontLive hk Hk ((p+1+2*r+3)+1) (scan₂ .seekMark,b)
+      (load₂ (.inl (0,.tag)),Function.update z (ports2 k).wmark (Tape.mk₁ [])) at Tail
+    dsimp only [z] at Tail
+    rw [Function.update_idem] at Tail
+    have K : (p+1+2*r+3)+1=p+2*(r+1)+3 := by omega
+    exact K ▸ Tail
+
+/-- Retire only the rewound marker of the previous C1 input packet.
+The live original C1 answer and every other head are untouched until
+the literal single-field decoder has been entered. -/
+private theorem secondRelay_marker_front (hk : 0<k) (Hk : 1<k)
+    (n : Nat) (b : Fin (tapes k) → Tape Bool)
+    (B : b (oldAddress (wireMarksAddress k))=Tape.mk₁ (List.replicate n true)) :
+    markerFrontLive hk Hk (2*n+4) (afterC1 k hk,b)
+      (load₂ (.inl (0,.tag)), Function.update b (oldAddress (wireMarksAddress k)) (Tape.mk₁ [])) := by
+  have Gate : (machine₂ hk Hk).step (afterC1 k hk,b)=some (scan₂ .seekMark,b) :=
+    markerFront_hold hk Hk _ _ b rfl
+  change markerFrontLive hk Hk (2*n+4) (afterC1 k hk,b)
+    (load₂ (.inl (0,.tag)),Function.update b (ports2 k).wmark (Tape.mk₁ []))
+  have K : (0+2*n+3)+1=2*n+4 := by omega
+  exact K ▸ markerFront_cons hk Hk Gate (markerFront_seek hk Hk 0 n b B)
+
+/-- The decoder's genuine stopped control crosses the original
+stationary gate. This does not execute (or authenticate) the decoder. -/
+private theorem secondRelay_count_gate (hk : 0<k) (Hk : 1<k)
+    (b : Fin (tapes k) → Tape Bool) :
+    (machine₂ hk Hk).step (load₂ (.inr ()),b)=some (scan₂ .countStart,b) :=
+  markerFront_hold hk Hk _ _ b rfl
+
+/-- Use the already checked one-field copy/rewind theorem at its actual
+resident addresses. The padded observation is only used to recover the
+first halt, never to bill extra decoder rows. -/
+private theorem residentOneField_first {N : Nat} (D : ResidentTapeLanes 3 N)
+    (b : Fin N → Tape Bool) (raw : List Bool)
+    (Raw : b (D.address 0)=Tape.mk₁ (prepackedField raw))
+    (Virgin : ∀ v, b (D.address (localPair v).succ)=prepackedWordTape [] [] v) :
+    let L := residentTapeMachine D oneField
+    let x : FixedBitMultitape.Config LoadQ N := (.inl (0,.tag),b)
+    ∃ (i : Nat) (out : Fin N → Tape Bool),
+      i ≤ prepackedFieldTicks raw ∧
+      L.run i x=(.inr (),out) ∧ (∀ j < i, L.step (L.run j x)≠none) ∧
+      out (D.address 0)=Tape.mk₂ (prepackedField raw).reverse [] ∧
+      (∀ v, out (D.address (localPair v).succ)=prepackedWordTape [] raw v) ∧
+      ∀ j, D.select j=none → out j=b j := by
+  intro L x
+  let t := prepackedFieldTicks raw
+  let park : Fin 2 → Tape Bool := fun j => b (D.address j.succ)
+  let src := Tape.mk₂ [] (prepackedField raw++[])
+  let tap := Tape.mk₂ (prepackedField raw).reverse []
+  have B : residentTapeView D x =
+      (.inl (0,.tag),Fin.cases src (prepackedInstall localPair (prepackedWordTape [] []) park)) := by
+    refine Prod.ext rfl (funext fun j => ?_)
+    fin_cases j
+    · change b (D.address 0)=Tape.mk₂ [] (prepackedField raw++[])
+      simpa only [Tape.mk₁,List.append_nil] using Raw
+    · exact Virgin false
+    · exact Virgin true
+  have V : residentTapeView D (L.run t x)=
+      (.inr (),Fin.cases tap (prepackedInstall localPair (prepackedWordTape [] raw) park)) := by
+    rw [(residentTapeRun D oneField x t).1,B]
+    have R := prepackedMultitape_field noCore () (fun (_ : Fin 1) => localPair)
+      0 (by decide : Function.Injective localPair) raw [] [] park
+    refine R.trans (Prod.ext rfl (funext fun j => ?_))
+    fin_cases j
+    · simp only [tap,List.append_nil]
+    · rfl
+    · rfl
+  let out := (L.run t x).2
+  have Exit : (L.run t x).1=.inr () := congrArg Prod.fst V
+  have Y : L.run t x=(.inr (),out) := Prod.ext Exit rfl
+  have Halt : L.step (L.run t x)=none := by rw [Y]; rfl
+  obtain ⟨i,Bnd,First⟩ := FixedBitMultitape.runToHalt_of_run L x t Halt
+  obtain ⟨Run,_,Live⟩ := FixedBitMultitape.runToHalt_spec L x t i (L.run t x) First
+  refine ⟨i,out,Bnd,Run.trans Y,Live,congrFun (congrArg Prod.snd V) 0,?_,
+    (residentTapeRun D oneField x t).2⟩
+  intro v
+  cases v
+  · exact congrFun (congrArg Prod.snd V) 1
+  · exact congrFun (congrArg Prod.snd V) 2
+
+private def secondLoadLift {hk : 0<k} (s : FixedBitMultitape.Config LoadQ N) :
+    FixedBitMultitape.Config (Phase₂ k hk) N :=
+  (load₂ s.1,s.2)
+
+private theorem secondLoadStep (hk : 0<k) (Hk : 1<k)
+    {s z : FixedBitMultitape.Config LoadQ (tapes k)}
+    (E : (residentTapeMachine (decoder2 k) oneField).step s=some z) :
+    (machine₂ hk Hk).step (secondLoadLift s)=some (secondLoadLift z) := by
+  rcases s with ⟨p,b⟩
+  let h := fun j => (b j).head
+  let L := residentTapeMachine (decoder2 k) oneField
+  change (L.transition p h).map _=some z at E
+  cases V : L.transition p h with
+  | none => rw [V] at E; cases E
+  | some a =>
+    rcases a with ⟨q,row⟩
+    rw [V] at E
+    cases E
+    unfold FixedBitMultitape.step
+    change (match L.transition p h with
+      | some (s,act) => some (load₂ s,act)
+      | none => match p with
+        | .inr () => some (scan₂ .countStart,hold h)
+        | _ => none).map _=_
+    rw [V]
+    rfl
+
+/-- After retiring the old marker, consume the actual C1 answer once
+into the original virgin quotient pair and take the literal count-entry
+gate. No count move or C2 input write is included. -/
+private theorem secondRelay_front (hk : 0<k) (Hk : 1<k)
+    (b : Fin (tapes k) → Tape Bool) (m : Nat) (raw : List Bool)
+    (Mark : b (oldAddress (wireMarksAddress k))=Tape.mk₁ (List.replicate m true))
+    (Raw : b (oldAddress (engineAddress k 1 0))=Tape.mk₁ (prepackedField raw))
+    (Virgin : ∀ v, b (quotientAddress k v)=prepackedWordTape [] [] v) :
+    ∃ (i : Nat) (out : Fin (tapes k) → Tape Bool),
+      i ≤ prepackedFieldTicks raw ∧
+      markerFrontLive hk Hk ((2*m+4)+(i+1)) (afterC1 k hk,b) (scan₂ .countStart,out) ∧
+      out (oldAddress (engineAddress k 1 0))=Tape.mk₂ (prepackedField raw).reverse [] ∧
+      (∀ v, out (quotientAddress k v)=prepackedWordTape [] raw v) ∧
+      out (oldAddress (wireMarksAddress k))=Tape.mk₁ [] ∧
+      ∀ j, j≠oldAddress (wireMarksAddress k) → (decoder2 k).select j=none → out j=b j := by
+  let D := decoder2 k
+  let mark := oldAddress (wireMarksAddress k)
+  let b₁ := Function.update b mark (Tape.mk₁ [])
+  let L := residentTapeMachine D oneField
+  let x : FixedBitMultitape.Config LoadQ (tapes k) := (.inl (0,.tag),b₁)
+  have Away (j : Fin 3) : D.address j≠mark := by
+    fin_cases j
+    · intro E
+      exact engineAddress_ne_outer k 1 0 22 (oldAddress_injective _ E)
+    · exact (old_ne_tail k (wireMarksAddress k) 4).symm
+    · exact (old_ne_tail k (wireMarksAddress k) 5).symm
+  have R : b₁ (D.address 0)=Tape.mk₁ (prepackedField raw) :=
+    (Function.update_of_ne (Away 0) _ _).trans Raw
+  have Q (v : Bool) : b₁ (D.address (localPair v).succ)=prepackedWordTape [] [] v :=
+    (Function.update_of_ne (Away _) _ _).trans (by cases v <;> exact Virgin _)
+  obtain ⟨i,out,Bnd,Run,Live,W,Words,Frame⟩ := residentOneField_first D b₁ raw R Q
+  have Start : markerFrontLive hk Hk (2*m+4) (afterC1 k hk,b) (secondLoadLift x) :=
+    secondRelay_marker_front hk Hk m b Mark
+  have Lift (j : Nat) (J : j ≤ i) :
+      (machine₂ hk Hk).run j (secondLoadLift x)=secondLoadLift (L.run j x) :=
+    live_prefix L (machine₂ hk Hk) secondLoadLift (fun E => secondLoadStep hk Hk E)
+      j x (fun p H => Live p (lt_of_lt_of_le H J))
+  have Leave := secondRelay_count_gate hk Hk out
+  have Suffix : markerFrontLive hk Hk (i+1) (secondLoadLift x) (scan₂ .countStart,out) := by
+    refine ⟨?_,?_⟩
+    · rw [FixedBitMultitape.run_add,Lift i le_rfl,Run]
+      change (machine₂ hk Hk).run 1 (load₂ (.inr ()),out) = _
+      simp only [FixedBitMultitape.run,FixedBitMultitape.advance,Leave,Option.getD_some]
+    · intro j J
+      have K := Nat.lt_succ_iff.mp J
+      rw [Lift j K]
+      rcases lt_or_eq_of_le K with H|rfl
+      · cases E : L.step (L.run j x) with
+        | none => exact (Live j H E).elim
+        | some z =>
+          rw [secondLoadStep hk Hk E]
+          exact Option.some_ne_none _
+      · rw [Run]
+        change (machine₂ hk Hk).step (load₂ (.inr ()),out)≠none
+        rw [Leave]
+        exact Option.some_ne_none _
+  have Off : D.select mark=none := by
+    cases E : D.select mark with
+    | none => rfl
+    | some j => exact (Away j (D.exactSelect mark j E)).elim
+  refine ⟨i,out,Bnd,⟨?_,?_⟩,W,?_,?_,?_⟩
+  · rw [FixedBitMultitape.run_add,Start.1]
+    exact Suffix.1
+  · intro j J
+    by_cases H : j < 2*m+4
+    · exact Start.2 j H
+    · have K : j-(2*m+4) < i+1 := by omega
+      rw [show j=(2*m+4)+(j-(2*m+4)) by omega,FixedBitMultitape.run_add,Start.1]
+      exact Suffix.2 _ K
+  · intro v
+    cases v
+    · exact Words false
+    · exact Words true
+  · exact (Frame mark Off).trans (Function.update_self mark _ b)
+  · intro j J F
+    exact (Frame j F).trans (Function.update_of_ne J _ _)
+
+private theorem reverseRelayBlocks (blocks : List (List Bool)) :
+    blocks.reverse.flatMap List.reverse=blocks.flatten.reverse := by
+  induction blocks with
+  | nil => rfl
+  | cons x xs ih =>
+    simp only [List.reverse_cons,List.flatMap_append,List.flatMap_cons,List.flatMap_nil,
+      List.append_nil,List.flatten_cons,List.reverse_append,ih]
+
+private theorem decoder2_other (k : Nat) (j : Fin (tapes k))
+    (Answer : j≠oldAddress (engineAddress k 1 0)) (A : ∀ v, j≠(ports2 k).a v) :
+    (decoder2 k).select j=none := by
+  change selectThree (oldAddress (engineAddress k 1 0)) ((ports2 k).a false) ((ports2 k).a true) j=none
+  simp only [selectThree,ite_eq_right Answer,ite_eq_right (A false),ite_eq_right (A true)]
+
+/-- Same machine and original numbered tapes, from the genuine C1
+first halt to the genuine C2 loader (but not a step of C2). The prefix
+blocks are low coefficients first in the actual C1 answer; the Q field
+is emitted in the reverse block order from the reached boundary. -/
+theorem secondRelay_uniform (hk : 0<k) (Hk : 1<k)
+    (b : Fin (tapes k) → Tape Bool) (m : Nat) (blocks : List (List Bool)) (high : List Bool)
+    (loans : Fin 8 → List Bool)
+    (lengths : ∀ xs ∈ blocks, xs.length=(loans 6).length) (Pos : blocks.flatten≠[])
+    (Mark : b (oldAddress (wireMarksAddress k))=Tape.mk₁ (List.replicate m true))
+    (Raw : b (oldAddress (engineAddress k 1 0))=Tape.mk₁ (prepackedField (blocks.flatten++high)))
+    (Virgin : ∀ v, b (quotientAddress k v)=prepackedWordTape [] [] v)
+    (BlankTmp : ∀ v, b (oldAddress (temporaryAddress k v))=prepackedWordTape [] [] v)
+    (Count : ∀ v, b (oldAddress (highMarksAddress k v))=
+      prepackedWordTape (List.replicate blocks.length true) [] v)
+    (BlankWire : b (oldAddress (engineAddress k 2 1))=Tape.mk₁ [])
+    (Loans : fieldLoanHeads (ports2 k) loans b) :
+    let packet := bootWire (loans 0 :: blocks.reverse.flatten :: secondSuffix.map loans)
+    let scanTicks := blocks.length*(2*(loans 6).length+3)+2
+    let appendixTicks :=
+      (3*(loans 0).length+3)+(3*(loans 6).length+4)*blocks.reverse.length+
+        (2+listedFieldTicks loans secondSuffix)
+    ∃ (i : Nat) (out : Fin (tapes k) → Tape Bool),
+      i ≤ prepackedFieldTicks (blocks.flatten++high) ∧
+      scanLive hk Hk ((((2*m+4)+(i+1))+scanTicks)+appendixTicks+(packet.length+2+1))
+        (afterC1 k hk,b) (nextStart₂ k hk,out) ∧
+      out (oldAddress (engineAddress k 2 1))=Tape.mk₁ packet ∧
+      out (oldAddress (wireMarksAddress k))=Tape.mk₁ (List.replicate packet.length true) ∧
+      fieldLoanHeads (ports2 k) loans out ∧
+      (∀ v, out (divisorAddress k v)=b (divisorAddress k v)) ∧
+      (∀ v, out (oldAddress (dividendAddress k v))=b (oldAddress (dividendAddress k v))) ∧
+      ∀ j : Fin (engineSpan k), j≠1 →
+        out (oldAddress (engineAddress k 2 j))=b (oldAddress (engineAddress k 2 j)) := by
+  intro packet scanTicks appendixTicks
+  let P := ports2 k
+  let Apart := fixedRecordApart₂ k
+  let WireMarkApart := secondWireMarkApart k
+  let r := loans 6
+  let qblocks := blocks.reverse
+  let qTicks := (3*r.length+4)*qblocks.length
+  let fbits := prepackedField (loans 0)
+  let esc := qblocks.flatMap recordPopEsc
+  let suffix := false::listedFieldBits loans secondSuffix
+  have LR (xs : List Bool) (X : xs∈qblocks) : xs.length=r.length :=
+    lengths _ (List.mem_reverse.mp X)
+  have Rev : qblocks.flatMap List.reverse=blocks.flatten.reverse := reverseRelayBlocks blocks
+  obtain ⟨i,c,IB,Front,_,Q,BlankMark,FrontFrame⟩ :=
+    secondRelay_front hk Hk b m (blocks.flatten++high) Mark Raw Virgin
+  have FrontKeeps (j : Fin (tapes k)) (A : ∀ v, j≠P.a v)
+      (S : j≠oldAddress (engineAddress k 1 0)) (M : j≠P.wmark) : c j=b j :=
+    FrontFrame j M (decoder2_other k j S A)
+  have CountAt (v : Bool) : c (scanPair k 2 v)=
+      prepackedWordTape (List.replicate blocks.length true) [] v := by
+    refine (FrontKeeps _ (fun u => (Apart.takeHigh 0 u v).symm) ?_ (Apart.highMark v)).trans (Count v)
+    intro E
+    cases v
+    · exact engineAddress_ne_outer k 1 0 20 (oldAddress_injective _ E.symm)
+    · exact engineAddress_ne_outer k 1 0 21 (oldAddress_injective _ E.symm)
+  have Lc : fieldLoanHeads P loans c := by
+    intro j v
+    let A := secondLoanApart k j v
+    exact (FrontKeeps _ (fun u => A.scan 0 u (Or.inr (by decide)))
+      A.answer A.mark).trans (Loans j v)
+  have WidthAt (v : Bool) : c (scanPair k 1 v)=prepackedWordTape [] r v := Lc 6 v
+  obtain ⟨s,Scan,Qat,_,Width,Counts,ScanFrame⟩ :=
+    scanCountPrefix_exact hk Hk c blocks high r lengths Pos Q WidthAt CountAt
+  have Ls : fieldLoanHeads P loans s := by
+    intro j v
+    by_cases J : j=6
+    · subst j
+      exact (Width v).trans (Lc 6 v)
+    · exact (ScanFrame _ (fun p u => (secondLoanApart k j v).scan p u (Or.inl J))).trans (Lc j v)
+  have TmpAt (v : Bool) : s (P.tmp v)=prepackedWordTape [] [] v := by
+    have H (u : Bool) (p : Fin 3) (N : (2 : Fin 3)≠p) : P.tmp v≠takePair P p u := by
+      intro E
+      have F : ((2 : Fin 3),v)=(p,u) := Apart.take E
+      exact N (congrArg Prod.fst F)
+    have S : ∀ p u, P.tmp v≠scanPair k p u := by
+      intro p u
+      fin_cases p
+      · exact H u 0 (by decide)
+      · exact H u 1 (by decide)
+      · exact Apart.takeHigh 2 v u
+    have Answer : P.tmp v≠oldAddress (engineAddress k 1 0) := by
+      intro E
+      cases v
+      · exact engineAddress_ne_outer k 1 0 18 (oldAddress_injective _ E.symm)
+      · exact engineAddress_ne_outer k 1 0 19 (oldAddress_injective _ E.symm)
+    exact (ScanFrame _ S).trans
+      ((FrontKeeps _ (fun u => H u 0 (by decide)) Answer (Apart.pop.tmpMark v)).trans (BlankTmp v))
+  have WireTake (p : Fin 3) (v : Bool) : wire P≠takePair P p v := by
+    fin_cases p
+    · exact (Apart.sourceWire v).symm
+    · exact (Apart.pop.widthWire v).symm
+    · exact (Apart.pop.tmpWire v).symm
+  have WireScan (p : Fin 3) (v : Bool) : wire P≠scanPair k p v := by
+    fin_cases p
+    · exact WireTake 0 v
+    · exact WireTake 1 v
+    · exact (Apart.highWire v).symm
+  have MarkScan (p : Fin 3) (v : Bool) : P.wmark≠scanPair k p v := by
+    fin_cases p
+    · exact (Apart.sourceMark v).symm
+    · exact (Apart.pop.widthMark v).symm
+    · exact (Apart.highMark v).symm
+  have Ws : s (wire P)=Tape.mk₂ [] [] :=
+    (ScanFrame _ WireScan).trans
+      ((FrontKeeps _ (WireTake 0) (fun E => engineAddress_ne_of_engine_ne
+        (by decide : (2 : Fin 3)≠1) 1 0 (oldAddress_injective _ E)) WireMarkApart).trans BlankWire)
+  have Ms : s P.wmark=Tape.mk₂ [] [] := (ScanFrame _ MarkScan).trans BlankMark
+  have Consume : ∀ a, a (wire P)=Tape.mk₂ (fbits.reverse++[]) [] →
+      a P.wmark=Tape.mk₂ (List.replicate fbits.length true++[]) [] →
+      (∀ j, j≠wire P → j≠P.wmark → a j=s j) →
+      ∃ q, fieldLive (secondFieldMachine P) qTicks (.record,a) (.record,q) ∧
+        q (wire P)=Tape.mk₂ (esc.reverse++fbits.reverse++[]) [] ∧
+        q P.wmark=Tape.mk₂ (List.replicate esc.length true++List.replicate fbits.length true++[]) [] ∧
+        fieldLoanHeads P loans q ∧ (q (P.highMarks false)).head=false ∧ recordFrame P a q := by
+    intro a Wa Ma Keep
+    have V : TakeView P a (qblocks.flatMap List.reverse) [] high [] r [] := by
+      refine ⟨?_,?_,?_⟩
+      · intro v
+        change a (P.a v)=_
+        rw [Keep _ (Apart.sourceWire v) (Apart.sourceMark v),Rev,List.append_nil]
+        exact Qat v
+      · intro v
+        exact (Keep _ (Apart.pop.widthWire v) (Apart.pop.widthMark v)).trans (Ls 6 v)
+      · intro v
+        exact (Keep _ (Apart.pop.tmpWire v) (Apart.pop.tmpMark v)).trans (TmpAt v)
+    have H (v : Bool) : a (P.highMarks v)=
+        prepackedWordTape [] (List.replicate qblocks.length true++[]) v := by
+      rw [Keep _ (Apart.highWire v) (Apart.highMark v)]
+      change s (scanPair k 2 v)=_
+      simpa only [qblocks,List.length_reverse,List.append_nil] using Counts v
+    obtain ⟨q,ScanQ,_,WidthQ,_,CountQ,Wq,Mq,QFrame⟩ :=
+      advanceMid_blocks_exact P Apart qblocks a [] high r [] [] _ _
+        (fun xs X => (LR xs X).symm) V H Wa Ma
+    refine ⟨q,recordLoop_local₂ ScanQ,?_,?_,?_,?_,QFrame⟩
+    · simpa only [esc,List.append_assoc] using Wq
+    · simpa only [esc,firstRelay_escape_length r qblocks LR,List.append_assoc] using Mq
+    · intro j v
+      by_cases J : j=6
+      · subst j
+        exact WidthQ v
+      · let G := secondLoanApart k j v
+        exact (QFrame _ (fun p u => G.take p u (Or.inl J)) G.high G.wire G.mark).trans
+          ((Keep _ G.wire G.mark).trans (Ls j v))
+    · rw [CountQ false,recordWordHead]
+      rfl
+  obtain ⟨_,z,_,Append,Wz,Mz,LoansZ,_,AppendFrame⟩ :=
+    relay2_appendix_exact k loans s [] [] qTicks qblocks Ls Ws Ms Consume
+  have Packet : fbits++esc++suffix=packet := by
+    simp only [fbits,esc,suffix,packet,bootWire,List.flatMap_cons,List.flatMap_map,
+      ← firstRelay_escape_blocks,List.append_assoc,List.singleton_append]
+    rfl
+  have Wz' : z (wire P)=Tape.mk₂ packet.reverse [] := by
+    have E : z (wire P)=Tape.mk₂ ((fbits++esc++suffix).reverse++[]) [] := Wz
+    rw [E,Packet,List.append_nil]
+  have Mz' : z P.wmark=Tape.mk₂ (List.replicate packet.length true) [] := by
+    have E : z P.wmark=Tape.mk₂ (List.replicate (fbits++esc++suffix).length true++[]) [] := Mz
+    rw [E,Packet,List.append_nil]
+  obtain ⟨out,Rewind,Wire,Rewound,RewindFrame⟩ :=
+    advanceMid_wire_exact P WireMarkApart z packet Wz' Mz'
+  have Whole : scanLive hk Hk ((((2*m+4)+(i+1))+scanTicks)+appendixTicks+(packet.length+2+1))
+      (afterC1 k hk,b) (nextStart₂ k hk,out) :=
+    scanLive_join (scanLive_join (scanLive_join Front Scan) (fieldLive_lift₂ hk Hk Append))
+      (recordWire_issue₂ hk Hk Rewind)
+  have Stay (j : Fin (tapes k)) (G : SecondFrameApart k j) : out j=b j :=
+    (RewindFrame j G.wire G.mark).trans ((AppendFrame j G.take G.high G.wire G.mark).trans
+      ((ScanFrame j G.scan).trans (FrontKeeps j (G.scan 0) G.answer G.mark)))
+  have FinalLoans := fieldLoanHeads_park P (ports2FieldLayout k) loans z out LoansZ RewindFrame
+  have SameF (v : Bool) : out (divisorAddress k v)=b (divisorAddress k v) := by
+    cases v
+    · exact (FinalLoans 0 false).trans (Loans 0 false).symm
+    · exact (FinalLoans 0 true).trans (Loans 0 true).symm
+  exact ⟨i,out,IB,Whole,Wire,Rewound,FinalLoans,SameF,
+    fun v => Stay _ (secondOriginalAApart k v),
+    fun j J => Stay _ (secondEnginePeerApart k j J)⟩
 
 -- Insert inside ColdFirstRelay.ColdSecondRelay, before its closing namespace.
 -- Source-only replay support; no change to machine₂ or its row definitions.
