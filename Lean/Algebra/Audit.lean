@@ -10889,3 +10889,6 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.collectAfterFirstSeal_exact
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag.PostMergeBudget.mass
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag.resumed_advance_on_stride_bounded
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag.resident_round_step
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag.resident_round_finishes
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag.resident_finishes_from_returned
