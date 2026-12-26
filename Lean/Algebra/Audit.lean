@@ -10872,3 +10872,5 @@ end
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag.finish_resumed_ordinary
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag.rearmed_regular_nonunit_ordinary
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag.serial_raw_rearmed_positive_nonunit
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialThirdContinue.RetiredPairMeasured.forget
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialThirdContinue.RetiredPairMeasured.length_le

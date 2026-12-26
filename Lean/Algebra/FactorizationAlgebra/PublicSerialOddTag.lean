@@ -2176,13 +2176,13 @@ theorem merge_release_at_stride {p : ℕ} [Fact p.Prime] (live : Lanes)
     (resident : ReadyOutsideTag c.m.z sword)
     (rs : List ((ZMod p)[X] × ℕ)) (tags : ∀ a∈rs,0<a.2)
     (localWord : c.v.block=⟨[],rs.flatMap factorFrame⟩) (count : c.v.count=⟨[],[]⟩)
-    (retired : PublicSerialThirdContinue.RetiredPair c.m) :
+    (retired : PublicSerialThirdContinue.RetiredPairMeasured c) :
     let park := RepeatPark.ofCarry c root
     let before := out.rest.reverse++out.past
     let localCells := rs.flatMap factorFrame
     let scaled := (rs.map (fun a => (a.1,s*a.2))).flatMap factorFrame
     ∃ b bits, WordBitView (c.m.z.bank (wire 0)) ⟨[],bits⟩ ∧
-      Ready b sword ∧ b.stack=c.m.z.stack ∧ b.depth=c.m.z.depth ∧
+      bits.length ≤ localCells.length ∧ Ready b sword ∧ b.stack=c.m.z.stack ∧ b.depth=c.m.z.depth ∧
       ChargedSegment (repeatReleaseTick live) (.prior false start)
         (.released park (residualSource c.v) b ⟨scaled.reverse++before,[]⟩ ⟨[],[]⟩ ⟨[],[]⟩) events
         ((t+1+(eraseCost ([] : List Bool) bits+1))+
@@ -2191,7 +2191,8 @@ theorem merge_release_at_stride {p : ℕ} [Fact p.Prime] (live : Lanes)
               reclaimClock localCells.reverse []))) := by
   intro park before localCells scaled
   have A := repeat_from_stride live false outerPad out c root run
-  obtain ⟨bits,V⟩ := retired
+  obtain ⟨bits,V,L⟩ := retired
+  have extent : bits.length ≤ localCells.length := by simpa only [localWord] using L
   have old : WordBitView (c.m.z.bank (wire 0)) ⟨[],bits⟩ := V
   obtain ⟨z,blank,off,_,zs,zd,T⟩ := clear_repeat_tag (C := C) live false park (residualSource c.v)
     c.m.z c.v.block out c.v.count bits old
@@ -2214,7 +2215,7 @@ theorem merge_release_at_stride {p : ℕ} [Fact p.Prime] (live : Lanes)
       (.seek park (residualSource c.v) z c.v.block out ⟨[],[]⟩)
       [] (eraseCost ([] : List Bool) bits+1) := by
     simpa only [RepeatRelease.afterTag,Bool.false_eq_true,ite_false,count] using T
-  exact ⟨b,bits,old,hb,hs.trans zs,hd.trans zd,by simpa only [List.append_nil] using (A.join T').join U⟩
+  exact ⟨b,bits,old,extent,hb,hs.trans zs,hd.trans zd,by simpa only [List.append_nil] using (A.join T').join U⟩
 
 /-- First raw contraction: retire the actual occupied pair, then run the
 checked initial preparation on the same row. Its resident word is the
@@ -2345,7 +2346,7 @@ theorem serial_raw_contracted_next_stride {p : ℕ} [Fact p.Prime] (live : Lanes
         let ys := denseCoefficientStride p (cs++[1])
         carry.v.keep.nextC=bank (cs++[1]) ∧
         PublicSerialThirdContinue.RetirementWords carry.v ∧
-        PublicSerialThirdContinue.RetiredPair carry.m ∧
+        PublicSerialThirdContinue.RetiredPairMeasured carry ∧
         ChargedSegment (contractedOrdinaryTick live) start
           (.ordinary old.m.pad earlier (.stride carry.m.pad carry.extra
             (.stride carry.m.wire carry.m.flag carry.m.d carry.m.w carry.m.z
@@ -2544,7 +2545,7 @@ theorem serial_raw_first_repeat_rearm {p : ℕ} [Fact p.Prime] (live : Lanes)
         readPadded root.rest=some (ys.length-1,ofDense ys) ∧
         inner.residual=ofDense ys^p ∧ ((ofDense ys).natDegree < inner.residual.natDegree) ∧
         ∃ z bits fourth, WordBitView (carry.m.z.bank (wire 0)) ⟨[],bits⟩ ∧
-          WordBitView (carry.m.z.bank (wire 3)) ⟨[],fourth⟩ ∧
+          WordBitView (carry.m.z.bank (wire 3)) ⟨[],fourth⟩ ∧ bits.length ≤ localCells.length ∧
           Ready z updated ∧ represented id updated=p^2 ∧ z.stack=carry.m.z.stack ∧ z.depth=carry.m.z.depth ∧
           ChargedSegment (repeatAdvanceTick live) (.merge (.prior true start))
             (.returned (park.reenter r z ⟨scaled.reverse++before,[]⟩ ⟨[],[]⟩ ⟨[],[]⟩)) events
@@ -2578,12 +2579,15 @@ theorem serial_raw_first_repeat_rearm {p : ℕ} [Fact p.Prime] (live : Lanes)
     readCanonicalBits _ _ (PublicNonmonicPowerIngress.mountedWidth_fits p)
   obtain ⟨b₀,bits,fourth,hBits,hFourth,ready,stack,depth,H⟩ :=
     merge_release_from_cutoff live old.m.pad out c root events _ stride retained
-      source inner.emitted (initialOrdinaryTagsPositive fs) blocks retWord.1 retPair
+      source inner.emitted (initialOrdinaryTagsPositive fs) blocks retWord.1 retPair.forget
+  have bitExtent : bits.length ≤ (inner.emitted.flatMap factorFrame).length := by
+    have L := retPair.length_le hBits
+    simpa only [blocks] using L
   obtain ⟨z,R,V,zs,zd,J⟩ :=
     advance_released live park r b₀ _ ⟨[],[]⟩ ⟨[],[]⟩ pword pword p p source ready value value events _ H
   have src : r=PublicSerialResidual.restartRow (bankRow (p := p) kept l i) (bank (cs++[1])) := by
     simp only [r,residualSource,PublicSerialResidual.restartRow,row,csWord,kept,O]
-  exact ⟨cs,cpos,src,parse,power,degree,z,bits,fourth,hBits,hFourth,R,by simpa only [pow_two] using V,
+  exact ⟨cs,cpos,src,parse,power,degree,z,bits,fourth,hBits,hFourth,bitExtent,R,by simpa only [pow_two] using V,
     zs.trans stack,zd.trans depth,J⟩
 
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag
@@ -3258,7 +3262,7 @@ theorem serial_raw_rearmed_positive_unit {p : ℕ} [Fact p.Prime] (live : Lanes)
   let out := (residualKeep old.v).block
   refine ⟨e,r₀,old,fs,last,events,cap,origin,earlier,rootEq,prior,?_⟩
   intro nonterminal
-  obtain ⟨cs,cpos,row',parse,power,degree,z,bits,fourth,hBits,hFourth,ready,value,stack,depth,H⟩ :=
+  obtain ⟨cs,cpos,row',parse,power,degree,z,bits,fourth,hBits,hFourth,_,ready,value,stack,depth,H⟩ :=
     unfinished nonterminal
   let ys := denseCoefficientStride p (cs++[1])
   let pword := canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p
@@ -3317,7 +3321,7 @@ theorem rearmed_regular_nonunit_ordinary {p : ℕ} [Fact p.Prime] (live : Lanes)
         ∃ cs' : List (ZMod p), last=.innerDone carry ∧
           carry.v.keep.nextC=bank (cs'++[1]) ∧ ofDense (cs'++[1])=inner.residual ∧
           (cs'≠[] → carry.exit=.done ∧ carry.v.keep.y=bank ([1] : List (ZMod p)) ∧
-            PublicSerialThirdContinue.RetirementWords carry.v ∧ PublicSerialThirdContinue.RetiredPair carry.m)) := by
+            PublicSerialThirdContinue.RetirementWords carry.v ∧ PublicSerialThirdContinue.RetiredPairMeasured carry)) := by
   intro fs F R next inner
   obtain ⟨split,field,_,_,_,obs⟩ := rearmed_regular_initializer live park r z out O l i old ys e
     row root auth power regular S hm read raised events t run
@@ -3407,7 +3411,7 @@ theorem serial_raw_rearmed_positive_nonunit {p : ℕ} [Fact p.Prime] (live : Lan
   let out := (residualKeep old.v).block
   refine ⟨e,r₀,old,fs,last,events,cap,origin,earlier,rootEq,prior,?_⟩
   intro nonterminal
-  obtain ⟨cs,cpos,row',parse,power,degree,z,bits,fourth,hBits,hFourth,ready,value,stack,depth,H⟩ :=
+  obtain ⟨cs,cpos,row',parse,power,degree,z,bits,fourth,hBits,hFourth,_,ready,value,stack,depth,H⟩ :=
     unfinished nonterminal
   let ys := denseCoefficientStride p (cs++[1])
   let pword := canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p
