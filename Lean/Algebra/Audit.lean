@@ -10912,3 +10912,4 @@ end
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialThirdContinue.laterContinuationCost
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialThirdContinue.laterOwnedQuotientCost
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialThirdContinue.laterExhaustionCost
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialThirdContinue.laterWriteBudget_le

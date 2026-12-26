@@ -1136,6 +1136,143 @@ def writeBudget {p : ℕ} (pad : Bool) (tag : ℕ) (emit : Bool) [Fact p.Prime] 
       ((before++tapeBlockMode pad tag (words zs)).length+1)+1)+1)
   else 0
 
+section LaterWriterMeter
+
+open PublicSquarefreeBlockCodec
+
+private theorem laterCounterSucc_length (bs : List Bool) :
+    (Counter.succBits bs).length≤bs.length+1 := by
+  induction bs with
+  | nil => decide
+  | cons b bs ih =>
+    cases b <;> simp only [Counter.succBits,List.length_cons] <;> omega
+
+private theorem laterCounterInc_le (bs : List Bool) : Counter.incCost bs≤2*bs.length+3 := by
+  induction bs with
+  | nil => decide
+  | cons b bs ih =>
+    cases b <;> simp only [Counter.incCost,List.length_cons] <;> omega
+
+private theorem laterCounterTally_length (ws : List (List Bool)) (bs : List Bool) :
+    (Counter.tally ws bs).length≤bs.length+ws.length := by
+  induction ws generalizing bs with
+  | nil => simp [Counter.tally]
+  | cons w ws ih =>
+    change (Counter.tally ws (Counter.succBits bs)).length≤bs.length+(w::ws).length
+    have A := ih (Counter.succBits bs)
+    have B := laterCounterSucc_length bs
+    simp only [List.length_cons]
+    omega
+
+private theorem laterCounterScan_le (ws : List (List Bool)) (bs : List Bool) (v N : ℕ)
+    (rows : ∀ a∈ws,a.length≤v) (fit : bs.length+ws.length≤N) :
+    Counter.scanCost ws bs ≤ ws.length*(v+1+(2*N+3)) := by
+  induction ws generalizing bs with
+  | nil => simp [Counter.scanCost]
+  | cons a ws ih =>
+    have H := rows a List.mem_cons_self
+    have B := laterCounterSucc_length bs
+    have I := laterCounterInc_le bs
+    simp only [List.length_cons] at fit
+    have F : (Counter.succBits bs).length+ws.length≤N := by omega
+    have A := ih (Counter.succBits bs) (fun u hu => rows u (List.mem_cons_of_mem _ hu)) F
+    let c := v+1+(2*N+3)
+    change (a.length+1)+(Counter.incCost bs+Counter.scanCost ws (Counter.succBits bs)) ≤
+      (a::ws).length*c
+    rw [List.length_cons,Nat.succ_mul,Nat.add_comm (ws.length*c) c,← Nat.add_assoc]
+    exact Nat.add_le_add (by dsimp only [c]; omega) A
+
+private theorem laterCounterPacked_le (ws : List (List Bool)) (v : ℕ)
+    (rows : ∀ a∈ws,a.length≤v) :
+    (Counter.packed ws).length≤ws.length*(v+1) := by
+  induction ws with
+  | nil => simp [Counter.packed]
+  | cons a ws ih =>
+    have H := rows a List.mem_cons_self
+    have A := ih (fun u hu => rows u (List.mem_cons_of_mem _ hu))
+    change (packet a++Counter.packed ws).length≤(a::ws).length*(v+1)
+    have P : (packet a).length=a.length+1 := by simp [packet]
+    rw [List.length_append,P,List.length_cons,Nat.succ_mul]
+    omega
+
+private theorem laterWriterScalar_le (ws : List (List Bool)) (v : ℕ)
+    (rows : ∀ a∈ws,a.length≤v) : Writer.scalarCost ws≤ws.length*(v+2) := by
+  induction ws with
+  | nil => simp [Writer.scalarCost]
+  | cons a ws ih =>
+    have H := rows a List.mem_cons_self
+    have A := ih (fun u hu => rows u (List.mem_cons_of_mem _ hu))
+    change a.length+2+Writer.scalarCost ws≤(a::ws).length*(v+2)
+    rw [List.length_cons,Nat.succ_mul]
+    omega
+
+/-- Common budget for the real local writer at most N rows, at most T
+tag bits, and at most B cells at its final left fence. -/
+def laterWriterCap (p N T B : ℕ) : ℕ :=
+  PublicSquarefreeMultiplicity.copyCost T+
+    (T+N*(4*(rawWidth p+2)+2*N+5)+9)+2*B+5
+
+private theorem laterBlockCost_le (ws : List (List Bool)) (tag : List Bool) (v : ℕ)
+    (rows : ∀ a∈ws,a.length≤v) :
+    blockCost tag ws≤tag.length+ws.length*(4*(v+2)+2*ws.length+5)+9 := by
+  let ps := ws.map (·++[false])
+  have plen : ps.length=ws.length := by simp only [ps,List.length_map]
+  have P : ∀ a∈ps,a.length≤v+1 := by
+    intro a ha
+    obtain ⟨u,hu,rfl⟩ := List.mem_map.mp ha
+    simpa only [List.length_append,List.length_singleton] using Nat.add_le_add_right (rows u hu) 1
+  have S := laterCounterScan_le ps [] (v+1) ws.length P (by simp only [plen,List.length_nil,Nat.zero_add,le_rfl])
+  have L := laterCounterPacked_le ps (v+1) P
+  have W := laterWriterScalar_le ws v rows
+  have C : (rowCount ws).length≤ws.length := by
+    change (Counter.tally ps []).length≤ws.length
+    simpa only [plen,List.length_nil,Nat.zero_add] using laterCounterTally_length ps []
+  rw [plen] at S L
+  calc
+    blockCost tag ws ≤ tag.length+ws.length*(v+1+1+(2*ws.length+3))+
+        ws.length*(v+1+1)+ws.length*(v+1+1)+ws.length*(v+2)+ws.length+ws.length+9 := by
+      change ((Counter.scanCost ps []+(1+((Counter.packed ps).length+1)))+1)+
+        ((tag.length+1)+(((rowCount ws).length+1)+(((rowCount ws).length+1)+
+          (Writer.scalarCost ws+(1+((Counter.packed ps).length+1)))))+1) ≤ _
+      omega
+    _ = _ := by ring
+
+/-- Bound the existing writer/seek/rewind charge using the exact packed
+frame at its actual caller. Suppressed unit output pays no writer. -/
+theorem laterWriteBudget_le {p : ℕ} [Fact p.Prime] (pad emit : Bool) (tag N T B : ℕ)
+    (before : List PackedCell) (zs : List (ZMod p)) (can : CanonicalDense zs)
+    (hw : width p=rawWidth p+pad.toNat)
+    (rows : zs.length≤N) (tagWidth : width tag≤T)
+    (fence : (wireAfter tag emit before (ofDense zs)).length≤B) :
+    writeBudget pad tag emit before zs≤laterWriterCap p N T B := by
+  cases emit with
+  | false => simp only [writeBudget,Bool.false_eq_true,ite_false,Nat.zero_le]
+  | true =>
+    have tagLen : (tagBits tag).length=width tag := canonicalBits_length _ _
+    have W : ∀ a∈words zs,a.length≤rawWidth p := by
+      intro a ha
+      obtain ⟨x,_,rfl⟩ := List.mem_map.mp ha
+      exact (canonicalBits_length (rawWidth p) x.val).le
+    have L : (words zs).length≤N := by simpa only [words,List.length_map] using rows
+    have M : (words zs).length*(4*(rawWidth p+2)+2*(words zs).length+5)≤
+        N*(4*(rawWidth p+2)+2*N+5) :=
+      Nat.mul_le_mul L (by omega)
+    have A := laterBlockCost_le (words zs) (tagBits tag) (rawWidth p) W
+    rw [tagLen] at A
+    have D : PublicSquarefreeMultiplicity.copyCost (tagBits tag).length≤
+        PublicSquarefreeMultiplicity.copyCost T := by
+      rw [tagLen]
+      unfold PublicSquarefreeMultiplicity.copyCost
+      omega
+    simp only [wireAfter,ite_true] at fence
+    have prior : before.length≤B := by
+      simp only [List.length_append] at fence
+      omega
+    simp only [writeBudget,ite_true,block_exact_mode pad hw tag zs can,laterWriterCap]
+    omega
+
+end LaterWriterMeter
+
 private theorem append_paid {p : ℕ} [Fact p.Prime] (live : Lanes) (h : Carry k)
     (tag : ℕ) (positive : 0<tag) (hw : width p=rawWidth p+h.m.pad.toNat)
     (before : List PackedCell) (zs : List (ZMod p)) (can : CanonicalDense zs)
@@ -1423,7 +1560,7 @@ private theorem after_owned_continue {p : ℕ} [Fact p.Prime] (live : Lanes) (m 
       a'.cost=PublicSquarefreeGcd.mountedAdmissionCost p (paddedCoefficients (a'.ws++[1])).length
         (paddedCoefficients (a'.cs++[1])).length ∧
       cap=laterContinuationCost m.pad tag R.cost initCost before zs
-        (paddedCoefficients zs).length a'.cost := by
+        (paddedCoefficients zs).length a'.cost ∧ CanonicalDense zs := by
   obtain ⟨q0,r,ys,last,ev,ownedCap,Q,Hr,hBlank,monic,hy,gp,hs⟩ := R
   have GM : G.Monic := a.c_eq ▸ PublicSquarefreeDivision.monic_dense a.cs
   have YM : Y.Monic := gp ▸ PublicSquarefreeDivision.monic_dense ys
@@ -1470,7 +1607,7 @@ private theorem after_owned_continue {p : ℕ} [Fact p.Prime] (live : Lanes) (m 
     (fun h => nonunit (eq_one_of_monic_natDegree_zero YM h))
   have dec : (G /ₘ Y).natDegree<G.natDegree := by omega
   refine ⟨q,zs,_,a',laterContinuationCost m.pad tag ownedCap initCost before zs
-    r.z.rest.length a₁.cost,hq,Zeq,aO,I,dec,⟨clock,fit,?_⟩,aW,?_,?_⟩
+    r.z.rest.length a₁.cost,hq,Zeq,aO,I,dec,⟨clock,fit,?_⟩,aW,?_,?_,can⟩
   · simpa only [a',aW,aC] using M
   · simpa only [a',aW,aC] using admission
   · simp only [Z,bank,a']
@@ -1506,17 +1643,17 @@ theorem later_nonunit_continues {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Met
           laterContinuationCost m.pad tag (laterOwnedQuotientCost p a.ws.length a.cs.length a'.ws)
             0 before zs (paddedCoefficients zs).length
             (PublicSquarefreeGcd.mountedAdmissionCost p (paddedCoefficients (a'.ws++[1])).length
-              (paddedCoefficients (a'.cs++[1])).length) := by
+              (paddedCoefficients (a'.cs++[1])).length) ∧ CanonicalDense zs := by
   dsimp only
   obtain ⟨q0,r,ys,last,ev,t,ownedCap,P,Q,Hr,clean,monic,hy,Yeq,saved,e,width,tExact,ownedExact⟩ :=
     later_owned_ready (C := C) live m before a nonunit
   let O : OwnedAt (C := C) live m before a.ports
       (normalize (EuclideanDomain.gcd W G)) W G :=
     ⟨q0,r,ys,last,[],ownedCap,Q,Hr,clean,monic,hy,Yeq,saved⟩
-  obtain ⟨q,zs,_,a',tail,hq,Z,aO,E,dec,U,nextY,admission,tailExact⟩ :=
+  obtain ⟨q,zs,_,a',tail,hq,Z,aO,E,dec,U,nextY,admission,tailExact,can⟩ :=
     after_owned_continue live m before tag 0 positive (TagInput.live V) a O nonunit more hw
   have H := P.join U
-  refine ⟨q,r,zs,_,a',ev,t+tail,hq,Hr,Z,aO,E,dec,?_,e,width,?_⟩
+  refine ⟨q,r,zs,_,a',ev,t+tail,hq,Hr,Z,aO,E,dec,?_,e,width,?_,can⟩
   · simpa only [O,List.nil_append] using H
   · change a'.ws=ys at nextY
     change tail=laterContinuationCost m.pad tag ownedCap 0 before zs
@@ -1537,6 +1674,42 @@ noncomputable def laterExhaustionCost {p : ℕ} [Fact p.Prime] (pad : Bool) (tag
     ((shapeCost (PublicSquarefreeLayerFrame.mountedWidth p)+1)+writeBudget pad tag emit before zs)+
     (PublicSquarefreeMultiplicity.carryCost (tagBits tag)+1)+
     writeBudget pad (tag+1) true out (ys++[1])
+
+/-- Same exhaustion bill with a common bounded writer charge for
+the two actual appends. No fresh arithmetic or spare wipe is added. -/
+def laterExhaustionWriterCap (p tag t initCost N T B : ℕ) : ℕ :=
+  t+1+(shapeCost (PublicSquarefreeLayerFrame.mountedWidth p)+1)+initCost+
+    ((shapeCost (PublicSquarefreeLayerFrame.mountedWidth p)+1)+laterWriterCap p N T B)+
+    (PublicSquarefreeMultiplicity.carryCost (tagBits tag)+1)+laterWriterCap p N T B
+
+private theorem laterExhaustionCost_le_writer {p : ℕ} [Fact p.Prime] (pad : Bool) (tag t initCost : ℕ)
+    (before : List PackedCell) (zs ys : List (ZMod p)) (can : CanonicalDense zs)
+    (hw : width p=rawWidth p+pad.toNat) :
+    let emit := PublicSquarefreeDisposition.useFirst zs
+    let out := wireAfter tag emit before (ofDense zs)
+    let B := (out++factorFrame (ofDense (ys++[1]),tag+1)).length
+    laterExhaustionCost pad tag t initCost before zs ys≤
+      laterExhaustionWriterCap p tag t initCost (max zs.length (ys.length+1)) (width (tag+1)) B := by
+  intro emit out B
+  let N := max zs.length (ys.length+1)
+  let T := width (tag+1)
+  have old : out.length≤B := by simp only [B,List.length_append]; omega
+  have next : (wireAfter (tag+1) true out (ofDense (ys++[1]))).length≤B := le_rfl
+  have tagLe : width tag≤T := Nat.succ_le_succ (Nat.log_mono_right (Nat.le_succ tag))
+  have A := laterWriteBudget_le pad emit tag N T B before zs can hw (le_max_left _ _) tagLe old
+  have Y := PublicHigherDerivativeTrim.canonical_kept ys (1 : ZMod p) one_ne_zero
+  have rows : (ys++[1]).length≤N := by
+    simpa only [List.length_append,List.length_singleton,N] using (le_max_right zs.length (ys.length+1))
+  have D := laterWriteBudget_le pad true (tag+1) N T B out (ys++[1]) Y hw rows (Nat.le_refl _) next
+  let probe := shapeCost (PublicSquarefreeLayerFrame.mountedWidth p)+1
+  let carry := PublicSquarefreeMultiplicity.carryCost (tagBits tag)+1
+  let bill := laterWriterCap p N T B
+  change t+1+probe+initCost+(probe+writeBudget pad tag emit before zs)+carry+
+      writeBudget pad (tag+1) true out (ys++[1])≤
+    t+1+probe+initCost+(probe+bill)+carry+bill
+  change writeBudget pad tag emit before zs≤bill at A
+  change writeBudget pad (tag+1) true out (ys++[1])≤bill at D
+  omega
 
 private theorem after_owned_exhausted {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Meta k)
     (before : List PackedCell) (tag initCost : ℕ) (positive : 0<tag) (input : TagInput m C tag initCost)
@@ -1649,7 +1822,10 @@ theorem later_nonunit_exhausted {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Met
       ∃ e : List Bool, e.length=PublicEuclidMonic.mountedWidth p ∧
         cap=(a.receipt.budget+1+PublicEuclidMonic.divisorCost p (ys.length+1) e+1+1)+
           laterExhaustionCost m.pad tag (laterOwnedQuotientCost p a.ws.length a.cs.length ys)
-            0 before zs ys := by
+            0 before zs ys ∧
+        cap≤(a.receipt.budget+1+PublicEuclidMonic.divisorCost p (ys.length+1) e+1+1)+
+          laterExhaustionWriterCap p tag (laterOwnedQuotientCost p a.ws.length a.cs.length ys)
+            0 (max zs.length (ys.length+1)) (width (tag+1)) h.v.block.rest.length := by
   dsimp only
   obtain ⟨s,r,ys,last,ev,t,ownedCap,P,Q,Hr,clean,monic,hy,Yeq,saved,e,width,tExact,ownedExact⟩ :=
     later_owned_ready (C := C) live m before a nonunit
@@ -1658,10 +1834,17 @@ theorem later_nonunit_exhausted {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Met
     ⟨s,r,ys,last,[],ownedCap,Q,Hr,clean,monic,hy,Yeq,saved⟩
   obtain ⟨q,zs,h,tail,hq,hm,Z,E,y,z,C,row,tags,B,U,retired,can,spare,tailExact⟩ :=
     after_owned_exhausted live m before tag 0 positive (TagInput.live V) O stop hw
-  refine ⟨q,r,zs,ys,h,ev,t+tail,hq,hm,Hr,Z,Yeq,E,y,z,C,row,tags,B,
-    by simpa only [O,List.append_nil] using P.join U,retired,can,spare,e,width,?_⟩
   change tail=laterExhaustionCost m.pad tag ownedCap 0 before zs ys at tailExact
-  rw [tExact,tailExact,ownedExact]
+  refine ⟨q,r,zs,ys,h,ev,t+tail,hq,hm,Hr,Z,Yeq,E,y,z,C,row,tags,B,
+    by simpa only [O,List.append_nil] using P.join U,retired,can,spare,e,width,?_,?_⟩
+  · rw [tExact,tailExact,ownedExact]
+  · have H := laterExhaustionCost_le_writer m.pad tag
+      (laterOwnedQuotientCost p a.ws.length a.cs.length ys) 0 before zs ys can hw
+    have shape : h.v.block.rest.length=(wireAfter tag (PublicSquarefreeDisposition.useFirst zs)
+        before (ofDense zs)++factorFrame (ofDense (ys++[1]),tag+1)).length := by
+      simpa only [Z,Yeq] using congrArg (fun w : PackedHead => w.rest.length) B
+    rw [tExact,tailExact,ownedExact,shape]
+    exact Nat.add_le_add_left H _
 
 private def unitValue {p : ℕ} [Fact p.Prime] {entry : PublicSquarefreeGcd.State} {W G : (ZMod p)[X]}
     (a : PublicSquarefreeGcd.InnerAdmission p entry W G) (l : ConductorLiveAccumulation.Layout)
@@ -2022,7 +2205,7 @@ theorem later_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Meta k)
   · obtain ⟨YM,_,CM,_,_,_,_⟩ := squarefreeFiltrationStep W G WM GM wp'
     have D := Prod.mk.inj (inner_step_data W G tag WM GM wp' YM CM)
     by_cases done : G /ₘ Y=1
-    · obtain ⟨q,r,zs,ys,h,ev,cap,_,hM,_,Z,_,E,_,_,C,⟨l,j,row⟩,_,B,R,retired,_,_,_,_,bill⟩ :=
+    · obtain ⟨q,r,zs,ys,h,ev,cap,_,hM,_,Z,_,E,_,_,C,⟨l,j,row⟩,_,B,R,retired,_,_,_,_,_,writer⟩ :=
         later_nonunit_exhausted (C := C) live m before tag positive V a u done hw
       have U : normalize (EuclideanDomain.gcd Y (G /ₘ Y))=1 := by
         rw [done]
@@ -2030,8 +2213,9 @@ theorem later_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Meta k)
       have K := Prod.mk.inj (inner_unit_gcd_data Y (G /ₘ Y) (tag+1) YM CM u U)
       simp only [Y] at K
       rw [wireAfter_innerBlock _ _ _ _ E] at B
-      rw [bill] at R
-      refine ⟨h,[],l,j,ev,_,R,row,?_,C,?_,(fun no => (no rfl).elim),hM.symm ▸ park_install m q,retired⟩
+      obtain ⟨clock,fit,trace⟩ := R
+      refine ⟨h,[],l,j,ev,_,⟨clock,fit.trans writer,trace⟩,row,?_,C,?_,
+        (fun no => (no rfl).elim),hM.symm ▸ park_install m q,retired⟩
       · simpa only [D.1,K.1,List.flatMap_append,List.flatMap_cons,List.flatMap_nil,List.append_nil,List.append_assoc]
           using B
       · exact one.trans (D.2.trans (K.2.trans done)).symm
