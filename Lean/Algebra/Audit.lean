@@ -10896,3 +10896,5 @@ end
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag.ResidentRecordSpec
 #print axioms PrimeFieldFactorization.PublicDispatcher.jobsFromRecords
 #print axioms PrimeFieldFactorization.PublicDispatcher.jobsFromRecords_product
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.packetNativeReader
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.collectAfterFirstSealFromPacket

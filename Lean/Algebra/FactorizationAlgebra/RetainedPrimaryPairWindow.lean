@@ -4,6 +4,7 @@ public import FactorizationAlgebra.RetainedFirstCertifiedReceive
 public import FactorizationAlgebra.RetainedPrimaryFirstOwners
 public import FactorizationAlgebra.RetainedPrimaryAnchoredDrive
 public import FactorizationAlgebra.RetainedIssuedPowerPreflight
+public import FactorizationAlgebra.RetainedPrimaryPacket
 public import FactorizationAlgebra.RetainedPrimaryTerminal
 
 /-! Use the literal owner-free first normalization and original selected
@@ -546,6 +547,52 @@ theorem collectAfterFirstSeal_exact (bank : Banks (PrimaryFirstWindow.Coefficien
   cases PrimaryReachedDrive.driveAt (tower A 2)
     (PrimaryAnchoredDrive.ctx A 2 f tp start (port 2)) bank 3
     ((n+1-1)*((n+1)*d).factorization (n+1)+1) <;> rfl
+
+end
+end PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow
+
+namespace PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow
+noncomputable section
+open PrimaryWindowChart (tower)
+open PrimaryReachedOwner (Next)
+variable {p n d s a : ℕ} [Fact p.Prime] [Fact (Nat.Prime (n+1))]
+
+/-- Read the native constant coordinate of the same two nested quotients. -/
+def packetNativeReader (P : PrimaryPacket.Packet p (n+1))
+    (A : PrimaryFirstWindow.Input p n d (PrimaryPacket.Base P)) (i : ℕ) :
+    PrimeFieldScalarReader (K := Next (tower A i)) p := by
+  letI : Fact (Irreducible P.modulus) := ⟨P.irreducible⟩
+  let R : PrimeFieldScalarReader (K := PrimaryPacket.Base P) p :=
+    adjoinRootPrimeFieldScalarReader p P.monic
+      (natDegree_pos_iff_degree_pos.mpr (degree_pos_of_irreducible P.irreducible))
+  let w := PrimaryCoefficientHandoff.depth p (n+1) (i+1)
+  let M := PrimaryBinomialField.modulus (n+1) w A.omega
+  let hM : M.Monic := PrimaryCoefficientHandoff.modulus_monic (Nat.succ_pos n) w A.omega
+  have hpos : 0 < M.natDegree := by
+    change 0 < (PrimaryBinomialField.modulus (n+1) w A.omega).natDegree
+    rw [PrimaryCoefficientHandoff.modulus_degree]
+    exact pow_pos (Nat.succ_pos n) _
+  refine ⟨fun x => R.read ((AdjoinRoot.modByMonicHom hM x).coeff 0), ?_⟩
+  intro c
+  rw [IsScalarTower.algebraMap_apply (ZMod p) (PrimaryPacket.Base P) (Next (tower A i))]
+  change R.read ((AdjoinRoot.modByMonicHom hM
+    (AdjoinRoot.mk M (C (algebraMap (ZMod p) (PrimaryPacket.Base P) c)))).coeff 0) = c
+  rw [AdjoinRoot.modByMonicHom_mk, (modByMonic_eq_self_iff hM).mpr,
+    coeff_C_zero, R.onNative]
+  exact degree_C_le.trans_lt (natDegree_pos_iff_degree_pos.mp hpos)
+
+/-- The retained packet supplies native readback for every window.
+The successor root port remains a genuine caller input. -/
+def collectAfterFirstSealFromPacket (P : PrimaryPacket.Packet p (n+1))
+    (A : PrimaryFirstWindow.Input p n d (PrimaryPacket.Base P))
+    (f : DenseMaskRow (ZMod p) s) (tp : Fin (a+1) → PrimaryPacket.Base P) (start : Fin (a+1))
+    (port : (i : ℕ) → RetainedScalarRootPort (Next (tower A i)) (n+1))
+    (fc : (i : ℕ) → Fintype (Next (tower A i)))
+    (hE : 1 < orderOf (p : ZMod (n+1)))
+    (fallback : RetainedScalarRootPort (PrimaryFirstWindow.Coefficient A) (n+1))
+    (hf : denseCertificatePolynomial f = A.original.source) :
+    Option ((ZMod p)[X] × (ZMod p)[X]) :=
+  collectAfterFirstSeal A f tp start port (packetNativeReader P A) fc hE fallback hf
 
 end
 end PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow
