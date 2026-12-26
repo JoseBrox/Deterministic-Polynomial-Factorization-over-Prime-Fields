@@ -2925,6 +2925,8 @@ theorem rearmed_regular_initializer {p : ℕ} [Fact p.Prime] (live : Lanes)
          ∀ N, PublicEuclidChain.UnitSpareFits p N park.spare →
            settle≤core+(1+(2*((N+1)*(PublicEuclidChain.mountedWidth p+1))+3)+
              reclaimClock owned.tags.past owned.tags.rest)) ∧
+      cross=PublicSerialResidualCross.regularPositiveCrossCost p park.oldFactor park.cap old.length ys.length
+        (ofDense ys).derivative.natDegree ∧
       ((∃ (gs cs : List (ZMod p)) (q : PublicQuotientComplete.Terminal p) (ev : List Bool),
         ChargedSegment (resumeRepeatTick live) start
           (.initializer ⟨[],[]⟩ (.quotient park.pad held (.emit (.ready (PublicQuotientComplete.saved R gs q) (bank cs)))))
@@ -2941,12 +2943,12 @@ theorem rearmed_regular_initializer {p : ℕ} [Fact p.Prime] (live : Lanes)
   intro fs R F init held
   let v : SerialPark k := ⟨park.serial,park.flag,park.d,park.w,z⟩
   let h : ResidualKeep := ⟨park.original,park.cap,park.spare,park.oldFactor,park.staleTag,out,⟨[],[]⟩⟩
-  obtain ⟨split,field,stop,cross,settle,bill,emitted⟩ := initializer_at_regular_stride (C := C) live
+  obtain ⟨split,field,stop,cross,settle,bill,crossExact,emitted⟩ := initializer_at_regular_stride (C := C) live
     park.pad park.extra v h r park.root O l i old ys e row root auth power rfl positive S hm read raised
   let owned : PublicSerialResidualCross.Held := ⟨park.original,park.spare,park.staleTag,out,⟨[],[]⟩⟩
   have metered : ReclaimIncluded owned settle := bill
   obtain ⟨core,cost⟩ := metered
-  refine ⟨split,field,stop,cross,settle,⟨core,cost,?_⟩,?_⟩
+  refine ⟨split,field,stop,cross,settle,⟨core,cost,?_⟩,crossExact,?_⟩
   · intro N fit
     rw [cost]
     exact Nat.add_le_add_left (reclaimBudget_spare_le owned fit) core
@@ -3615,7 +3617,7 @@ theorem rearmed_regular_unit_output {p : ℕ} [Fact p.Prime] (live : Lanes)
           ((5+tagCost s 1 sword.length+1)+
             ((Counter.cost (ws.map (·++[false]))+1)+Writer.widthCost (rowCount ws) ws))) := by
   intro fs R F v ws
-  obtain ⟨E,rootEq,stop,cross,settle,_,emission⟩ := rearmed_regular_initializer live park r z ⟨before,[]⟩
+  obtain ⟨E,rootEq,stop,cross,settle,_,_,emission⟩ := rearmed_regular_initializer live park r z ⟨before,[]⟩
     O l i old ys e row root auth power positive S hm read raised events t run
   have U : (1 : (ZMod p)[X]) = normalize (EuclideanDomain.gcd F F.derivative) := by
     have EF : ofDense ys=F := congrArg ofDense E
@@ -3833,7 +3835,7 @@ theorem rearmed_regular_nonunit_ordinary {p : ℕ} [Fact p.Prime] (live : Lanes)
         (fun q => .ordinary (.ordinary park.pad out q)) next.w next.c last carry
         (events++suffix) cap := by
   intro fs F R next inner
-  obtain ⟨split,field,_,_,_,_,obs⟩ := rearmed_regular_initializer live park r z out O l i old ys e
+  obtain ⟨split,field,_,_,_,_,_crossExact,obs⟩ := rearmed_regular_initializer live park r z out O l i old ys e
     row root auth power regular S hm read raised events t run
   have E : ofDense ys=F := congrArg ofDense split
   have d0 : F.derivative≠0 := by

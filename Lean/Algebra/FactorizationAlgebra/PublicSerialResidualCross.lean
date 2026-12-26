@@ -325,6 +325,27 @@ theorem positive_from_trim {p : ℕ} [Fact p.Prime] (live : Lanes)
   exact ⟨l',i',by simpa only [List.append_nil] using ((P.join W).join U).join X⟩
 
 
+/-- The existing restarted positive cross allowance. Row sizes come
+from the actual old and current packets. Both additional retired wipes
+still use their own split heads, not the current dividend length. -/
+def regularPositiveCrossCost (p : ℕ) (work : PackedHead) (cap : WordHead)
+    (oldRows rows degree : ℕ) : ℕ :=
+  let w := PublicNonmonicPowerIngress.mountedWidth p
+  let src := rows*(w+1)
+  let d := rows-1
+  let padded := d*(w+1)
+  let kept := degree*(w+1)
+  let high := degree+1
+  let trim := d-high
+  (1+(PublicHigherDerivativeGuard.guardCost w src rows+1))+
+    (1+(PublicRemainderSettle.wipeCost (oldRows*(w+1))+1)+
+      PublicHigherDerivativeRows.scanBudget w src d padded)+
+    (1+PublicHigherDerivativeTrim.extraBudget p padded kept trim)+
+    (1+(shapeCost (PublicSquarefreeLayerFrame.mountedWidth p)+1)+
+      (seekBudget work.past work.rest+1)+(seekBudget cap.past cap.rest+1)+
+      PublicRemainderCancel.callCost (PublicRemainderCancel.mountedWidth p)
+        src (high*(w+1)) rows high kept)
+
 /-- The selected regular branch is one exact restarted guard, then the
 same rows, trim, and shape. A positive tag returns the first actual
 fraction-free cross remainder; singleton has no cross segment. -/
@@ -349,7 +370,9 @@ theorem from_contracted_regular {p : ℕ} [Fact p.Prime] (live : Lanes)
           normalize (EuclideanDomain.gcd (ofDense (a::ys)) ((ofDense (a::ys)).derivative)) ∧
         finish=.cross v (hold h)
           (.ready (restartRow (bankRow (p := p) O l' i') (bank (a::ys))) (bank (gs++[b])) (bank x)
-            ⟨[],canonicalBits (PublicRemainderCancel.mountedWidth p) b.val⟩))) := by
+            ⟨[],canonicalBits (PublicRemainderCancel.mountedWidth p) b.val⟩))) ∧
+      (gs≠[] → budget=t+regularPositiveCrossCost p h.w h.b old.length (a::ys).length
+        (ofDense (a::ys)).derivative.natDegree) := by
   let r := restartRow (bankRow (p := p) O l i) (bank old)
   have M : r.frame.modulus=⟨[],canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p⟩ :=
     PublicNonmonicNormalizedLower.liveModulus l _ p i []
@@ -373,7 +396,7 @@ theorem from_contracted_regular {p : ℕ} [Fact p.Prime] (live : Lanes)
   by_cases Z : gs=[]
   · subst gs
     obtain ⟨u,T⟩ := singleton_from_trim live (.prior (.prior (.prior s))) v _ h b hb out _ trim
-    exact ⟨[],b,_,_,hb,derivative,T,Or.inl ⟨rfl,u,l₁,i₁,rfl⟩⟩
+    exact ⟨[],b,_,_,hb,derivative,T,Or.inl ⟨rfl,u,l₁,i₁,rfl⟩,fun h => (h rfl).elim⟩
   · have length_coefficients (j : ℕ) (as : List (ZMod p)) :
         (PublicHigherDerivativeRows.coefficients j as).length=as.length := by
       induction as generalizing j with
@@ -406,6 +429,18 @@ theorem from_contracted_regular {p : ℕ} [Fact p.Prime] (live : Lanes)
     have gcd := PublicRemainderCancel.normalized_gcd_preserved
       (ofDense (a::ys)) ((ofDense (a::ys)).derivative) b hb lo.length
     rw [← K] at gcd
-    exact ⟨gs,b,_,_,hb,derivative,T,Or.inr ⟨Z,lo,hi,l₂,i₂,split,LL,gcd,rfl⟩⟩
+    refine ⟨gs,b,_,_,hb,derivative,T,Or.inr ⟨Z,lo,hi,l₂,i₂,split,LL,gcd,rfl⟩,fun _ => ?_⟩
+    have dEq : (ofDense (a::ys)).derivative.natDegree=gs.length := by
+      rw [← derivative,ofDense_degree _ (PublicHigherDerivativeTrim.canonical_kept gs b hb)]
+      simp only [List.length_append,List.length_singleton,Nat.add_sub_cancel]
+    have kEq : k₀=ys.length-(gs.length+1) := by
+      have e := congrArg List.length shape
+      simp only [cs,length_coefficients,List.length_append,List.length_singleton,List.length_replicate] at e
+      omega
+    have span (xs : List (ZMod p)) :
+        (bank xs).rest.length=xs.length*(PublicNonmonicPowerIngress.mountedWidth p+1) :=
+      PublicRemainderFinite.paddedSpan xs
+    simp only [regularPositiveCrossCost,dEq,span,cs,length_coefficients,restartRow,
+      List.length_cons,List.length_append,List.length_nil,Nat.zero_add,Nat.add_sub_cancel,kEq,Nat.add_assoc]
 
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialResidualCross

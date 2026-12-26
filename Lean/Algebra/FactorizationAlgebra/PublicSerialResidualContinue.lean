@@ -560,7 +560,7 @@ theorem from_unit_first_regular {p : ℕ} [Fact p.Prime] (live : Lanes)
   rw [words] at Hrun
   change (!PublicHigherDerivativeGuard.derivativeSeen p 0 (yp.map ZMod.val))=false at regular
   rw [words] at regular
-  obtain ⟨gs,b,finish,budget,hb,D,T,U⟩ := from_contracted_regular live (.prior (.prior s)) v
+  obtain ⟨gs,b,finish,budget,hb,D,T,U,_⟩ := from_contracted_regular live (.prior (.prior s)) v
     (residualKeep old) O l i (cs++[1]) ys a hist auth regular out _ Hrun
   rw [← words] at D U
   have permit : Retired C live v (hold (residualKeep old)) :=
@@ -648,7 +648,9 @@ theorem regular_cross_at_stride {p : ℕ} [Fact p.Prime] (live : Lanes)
           normalize (EuclideanDomain.gcd (ofDense ps) ((ofDense ps).derivative)) ∧
         finish=.cross v (hold h)
           (.ready (restartRow (bankRow (p := p) O l' i') (bank ps)) (bank (gs++[b])) (bank x)
-            ⟨[],canonicalBits (PublicRemainderCancel.mountedWidth p) b.val⟩))) := by
+            ⟨[],canonicalBits (PublicRemainderCancel.mountedWidth p) b.val⟩))) ∧
+      (gs≠[] → cap=PublicSerialResidualCross.regularPositiveCrossCost p h.w h.b old.length ps.length
+        (ofDense ps).derivative.natDegree) := by
   dsimp only
   subst r root
   let s : PublicSerialResidual.ResidualState C k :=
@@ -661,7 +663,7 @@ theorem regular_cross_at_stride {p : ℕ} [Fact p.Prime] (live : Lanes)
       (.stride v.wire v.flag v.d v.w v.z h
         (.done (restartRow (bankRow (p := p) O l i) (bank old)) (bank (c::ys)))) [] 0 :=
     ⟨0,by decide,rfl⟩
-  obtain ⟨gs,b,finish,cap,hb,D,Run,shape⟩ := PublicSerialResidualCross.from_contracted_regular live s v h
+  obtain ⟨gs,b,finish,cap,hb,D,Run,shape,paid⟩ := PublicSerialResidualCross.from_contracted_regular live s v h
     O l i old ys c hist auth reg [] 0 E
   let pack := (pad,extra)
   have A : ChargedSegment (crossTick live) (.inl (.stride pad extra s))
@@ -669,7 +671,8 @@ theorem regular_cross_at_stride {p : ℕ} [Fact p.Prime] (live : Lanes)
   obtain ⟨n,hn,N⟩ := keepSegment pack Run
   have B : ChargedSegment (crossTick live) (.inr (pack,crossStart s))
       (.inr (pack,finish)) [] cap := ⟨n,hn,by rw [on_cross]; simp only [crossStart,N]⟩
-  exact ⟨gs,b,finish,cap,hb,D,by simpa only [List.nil_append] using A.join B,shape⟩
+  exact ⟨gs,b,finish,cap,hb,D,by simpa only [List.nil_append] using A.join B,shape,
+    by simpa only [Nat.zero_add] using paid⟩
 
 /-- From the literal later stride fence, execute the existing regular restart
 and cross; do not replay the ordinary prefix or reclaim its occupied scalar. -/
@@ -714,9 +717,11 @@ theorem later_stride_cross {p : ℕ} [Fact p.Prime] (live : Lanes)
   constructor
   · exact .fromOrdinary a m before old (bank ps) rfl Y count spentTag out t u H J
   obtain ⟨exp,auth,_,_⟩ := a.auth
-  exact regular_cross_at_stride (C := C) live old.m.pad old.extra ⟨old.m.wire,old.m.flag,old.m.d,old.m.w,old.m.z⟩ (residualKeep old.v)
+  obtain ⟨gs,b,finish,cap,hb,D,Run,shape,_⟩ := regular_cross_at_stride (C := C) live old.m.pad old.extra
+    ⟨old.m.wire,old.m.flag,old.m.d,old.m.w,old.m.z⟩ (residualKeep old.v)
     (residualSource old.v) (bank ps) a.ports l i (cs++[1]) ps exp.reverse
     (by simp only [residualSource,restartRow,row,Cs]) rfl auth reg
+  exact ⟨gs,b,finish,cap,hb,D,Run,shape⟩
 
 private theorem through_raw_stride (live : Lanes)
     (s z : PublicSerialThirdContinue.State C k) (out : List Bool) (t : ℕ)
@@ -779,7 +784,7 @@ theorem raw_stride_regular_cross {p : ℕ} [Fact p.Prime] (live : Lanes)
   dsimp only
   constructor
   · exact .fromRawOrdinary modulus raw left right work old (bank ps) rfl unit words out t u H J
-  obtain ⟨gs,b,finish,cap,hb,D,Run,shape⟩ := regular_cross_at_stride (C := C)
+  obtain ⟨gs,b,finish,cap,hb,D,Run,shape,_⟩ := regular_cross_at_stride (C := C)
     live old.m.pad old.extra ⟨old.m.wire,old.m.flag,old.m.d,old.m.w,old.m.z⟩ (residualKeep old.v) (residualSource old.v) (bank ps) O l i (cs++[1]) ps hist
     (by simp only [residualSource,restartRow,row,Cs]) rfl auth reg
   have front := through_raw_stride live _ _ _ _ (H.join J)
@@ -944,7 +949,9 @@ theorem regular_settled_at_stride {p : ℕ} [Fact p.Prime] (live : Lanes)
         [] ((1+cross)+settle) ∧
       PublicEuclidChain.Physical O'.word O'.fixed O'.original O'.normalized stop P ∧
       normalize P=normalize (EuclideanDomain.gcd (ofDense ps) ((ofDense ps).derivative)) ∧
-      ReclaimIncluded (hold h) settle := by
+      ReclaimIncluded (hold h) settle ∧
+      cross=PublicSerialResidualCross.regularPositiveCrossCost p h.w h.b old.length ps.length
+        (ofDense ps).derivative.natDegree := by
   dsimp only
   have reg : (!PublicHigherDerivativeGuard.derivativeSeen p 0 (ps.map ZMod.val))=false := by
     cases E : PublicHigherDerivativeGuard.derivativeSeen p 0 (ps.map ZMod.val) with
@@ -952,7 +959,7 @@ theorem regular_settled_at_stride {p : ℕ} [Fact p.Prime] (live : Lanes)
     | false =>
       have Z := (PublicHigherDerivativeGuard.derivative_zero ps).1 E
       simp only [Z,natDegree_zero,Nat.lt_irrefl] at positive
-  obtain ⟨gs,b,finish,cross,hb,D,Run,shape⟩ := regular_cross_at_stride (C := C) live
+  obtain ⟨gs,b,finish,cross,hb,D,Run,shape,paid⟩ := regular_cross_at_stride (C := C) live
     pad extra v h r root O l i old ps hist row rootEq auth reg
   have dg := PublicFactorInputCodec.ofDense_degree _ (PublicHigherDerivativeTrim.canonical_kept gs b hb)
   rcases shape with ⟨empty,_⟩ | ⟨nonempty,lo,hi,l',i',split,span,G,fin⟩
@@ -964,7 +971,7 @@ theorem regular_settled_at_stride {p : ℕ} [Fact p.Prime] (live : Lanes)
       count' O l' i' ps lo hi gs b nonempty hb split span hist auth D G
     have A := through_cross_ready live Run
     have B := receive_ready live _ _ _ _ _ _ _ stop S
-    exact ⟨stop,P,cross,settle,by simpa only [List.nil_append,hold] using A.join B,phys,value,bill⟩
+    exact ⟨stop,P,cross,settle,by simpa only [List.nil_append,hold] using A.join B,phys,value,bill,paid nonempty⟩
 
 /-- One measured run on the original raw board through regular positive
 Cross and its owned settlement. The opening tick is the switch itself. -/
@@ -998,7 +1005,7 @@ theorem raw_stride_regular_settled {p : ℕ} [Fact p.Prime] (live : Lanes)
   have permit : Retired C live
       ⟨old.m.wire,old.m.flag,old.m.d,old.m.w,old.m.z⟩ (hold (residualKeep old.v)) :=
     .fromRawOrdinary modulus raw left right work old (bank ps) rfl unit words out t u H J
-  obtain ⟨stop,P,cross,settle,tail,phys,value,bill⟩ := regular_settled_at_stride (C := C) live
+  obtain ⟨stop,P,cross,settle,tail,phys,value,bill,_⟩ := regular_settled_at_stride (C := C) live
     old.m.pad old.extra ⟨old.m.wire,old.m.flag,old.m.d,old.m.w,old.m.z⟩ (residualKeep old.v) (residualSource old.v) (bank ps) O l i (cs++[1]) ps hist
     (by simp only [residualSource,restartRow,row,Cs]) rfl auth permit.count_blank positive
   have cross := through_raw_stride live _ _ _ _ (H.join J)
@@ -1230,7 +1237,7 @@ theorem singleton_at_stride {p : ℕ} [Fact p.Prime] (live : Lanes)
     cases E : PublicHigherDerivativeGuard.derivativeSeen p 0 (ps.map ZMod.val) with
     | true => rfl
     | false => exact (nonzero ((PublicHigherDerivativeGuard.derivative_zero ps).1 E)).elim
-  obtain ⟨gs,b,finish,cross,hb,D,Run,shape⟩ := regular_cross_at_stride (C := C) live
+  obtain ⟨gs,b,finish,cross,hb,D,Run,shape,_⟩ := regular_cross_at_stride (C := C) live
     pad extra v h r root O l i old ps hist row rootEq auth reg
   have dg := PublicFactorInputCodec.ofDense_degree _ (PublicHigherDerivativeTrim.canonical_kept gs b hb)
   have gslen : gs.length=0 := by
@@ -1297,6 +1304,8 @@ theorem initializer_at_regular_stride {p : ℕ} [Fact p.Prime] (live : Lanes)
     ys=fs++[1] ∧ F=Polynomial.contract p S ∧
     ∃ (stop : PublicEuclidChain.Stop) (cross settle : ℕ),
       ReclaimIncluded (hold h) settle ∧
+      cross=PublicSerialResidualCross.regularPositiveCrossCost p h.w h.b old.length ys.length
+        (ofDense ys).derivative.natDegree ∧
       ((∃ (gs cs : List (ZMod p)) (q : PublicQuotientComplete.Terminal p) (ev : List Bool),
         ChargedSegment (restartInitializerTick live) start
           (.quotient pad park (.emit (.ready (PublicQuotientComplete.saved R gs q) (bank cs))))
@@ -1313,11 +1322,11 @@ theorem initializer_at_regular_stride {p : ℕ} [Fact p.Prime] (live : Lanes)
         init.c=1 ∧ init.w=F)) := by
   intro fs R F init park s start
   obtain ⟨split,hroot⟩ := contracted_monic_packet S ys hm read raised
-  obtain ⟨stop,P,cross,settle,H,physical,gcd,bill⟩ := regular_settled_at_stride live pad extra v h r root O l i
+  obtain ⟨stop,P,cross,settle,H,physical,gcd,bill,crossExact⟩ := regular_settled_at_stride live pad extra v h r root O l i
     old ys e.reverse row rootEq auth blank positive
   have E : ys=fs++[1] := split
   rw [E] at physical gcd
-  refine ⟨E,?_,stop,cross,settle,bill,?_⟩
+  refine ⟨E,?_,stop,cross,settle,bill,crossExact,?_⟩
   · rw [← show ofDense ys=F by rw [E]]
     exact hroot
   · simpa only [List.nil_append] using
