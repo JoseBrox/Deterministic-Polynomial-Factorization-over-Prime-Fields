@@ -535,6 +535,48 @@ private theorem reachedCap_ge_three (A : PrimaryFirstWindow.Input p n d K₀) :
   simp only [reachedCap,Nat.add_sub_cancel]
   omega
 
+omit [Fact (Nat.Prime p)] in
+/-- With the actual cover cap and native order greater than one,
+the depth cannot remain unchanged from window two to the cap. -/
+theorem reachedCap_not_full_plateau (hd : 0 < d)
+    (order : 1 < orderOf (p : ZMod (n+1)))
+    (initial : PrimaryCoefficientHandoff.depth p (n+1) 3 =
+      PrimaryCoefficientHandoff.depth p (n+1) 2)
+    (stable : ∀ i : ℕ, 2 ≤ i → i+2 ≤ reachedCap n d →
+      PrimaryCoefficientHandoff.depth p (n+1) (i+2) =
+        PrimaryCoefficientHandoff.depth p (n+1) (i+1)) : False := by
+  let e := orderOf (p : ZMod (n+1))
+  have he : 1 < e := order
+  have hq : (n+1).Prime := Fact.out
+  have hn : 0 < n := by have H := hq.one_lt; omega
+  have hp0 : (p : ZMod (n+1)) ≠ 0 := by
+    intro hz
+    rw [hz,orderOf_zero] at order
+    omega
+  have hen : e ≤ n := Nat.le_of_dvd hn (by
+    simpa only [Nat.succ_sub_one] using ZMod.orderOf_dvd_card_sub_one hp0)
+  have hv : 1 ≤ ((n+1)*d).factorization (n+1) :=
+    (hq.pow_dvd_iff_le_factorization (Nat.mul_ne_zero hq.ne_zero hd.ne')).mp
+      (by simpa only [pow_one] using dvd_mul_right (n+1) d)
+  have hcap : n+1 ≤ reachedCap n d := by
+    have H := Nat.mul_le_mul_left n hv
+    rw [Nat.mul_one] at H
+    simp only [reachedCap,Nat.add_sub_cancel]
+    omega
+  have flat : PrimaryCoefficientHandoff.depth p (n+1) (e+1) =
+      PrimaryCoefficientHandoff.depth p (n+1) e := by
+    by_cases H : e=2
+    · simpa only [H] using initial
+    · have step := stable (e-1) (by omega) (by omega)
+      simpa only [show e-1+2=e+1 by omega,show e-1+1=e by omega] using step
+  have hn' : 0 < n+1-1 := by omega
+  have hz : LevelPairWindow.depth e e (n+1-1) = 0 :=
+    Nat.eq_zero_of_le_zero ((LevelPairWindow.depth_le_iff hn').mpr (by simp))
+  change LevelPairWindow.depth (e+1) e (n+1-1) = LevelPairWindow.depth e e (n+1-1) at flat
+  have H : e+1 ≤ e+(n+1-1)*0 :=
+    (LevelPairWindow.depth_le_iff hn').mp (flat.trans hz).le
+  omega
+
 /-- An actually returned first seal drives exactly the scheduled
 reference solver on those banks, then consumes its literal reply.
 The input hypothesis describes the first receiver, not the result
@@ -888,8 +930,9 @@ local instance sealedPacketEq : DecidableEq (PrimaryFirstWindow.Coefficient A) :
 noncomputable local instance sealedPacketFintype : Fintype (PrimaryFirstWindow.Coefficient A) := Fintype.ofFinite _
 
 /-- Compose the actual first seal and reference reply with the verified
-collector on an unchanged-depth suffix. The initial observation and
-same-chart signed witnesses are for the literal level-three reply. -/
+collector on an unchanged-depth suffix. This starts with an authenticated
+level-three observation and signed witnesses; it does not assert that
+levels two and three have the same depth or acquire those witnesses. -/
 theorem collectAfterFirstSeal_plateau_proper
     (hE : 1 < orderOf (p : ZMod (n+1)))
     (fallback : RetainedScalarRootPort (PrimaryFirstWindow.Coefficient A) (n+1))
@@ -943,9 +986,10 @@ noncomputable def collectAfterFirstSealGuarded
       | _ => none
   | _ => none
 
-/-- On the certified first-seal branch and unchanged-depth schedule,
-use the split or the individual signed witnesses from the actual
-level-three guard. No independent reference reply is a hypothesis. -/
+/-- Conditional composition of the first seal, guard, and plateau
+collector, retaining the existing interface. The initial and suffix
+equalities are incompatible at the actual cap by
+`reachedCap_not_full_plateau`; this is not a full-cap success result. -/
 theorem collectAfterFirstSealGuarded_plateau_proper
     (hE : 1 < orderOf (p : ZMod Q))
     (fallback : RetainedScalarRootPort (PrimaryFirstWindow.Coefficient A) Q)
@@ -1007,25 +1051,31 @@ theorem collectAfterFirstSealGuarded_plateau_proper
     rw [hCards]
     exact hRun
 
-/-- For admitted inputs, the first receiver itself establishes which
-first stop or sealed bank it returned. Rank and homogenizer consume
-that literal pair; only the sealed branch needs the guarded plateau proof. -/
-theorem collectAfterFirstSealGuarded_admitted_plateau_proper
+/-- Read the first decision on its literal GradeZero reply, without
+opening the level-three guard. -/
+private theorem collectAfterFirstSealGuarded_first_cases
     (hE : 1 < orderOf (p : ZMod Q))
     (fallback : RetainedScalarRootPort (PrimaryFirstWindow.Coefficient A) Q)
     (hf : denseCertificatePolynomial f = h)
     (hprod : (h).map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j)))
-    (depth : PrimaryCoefficientHandoff.depth p Q 3 = PrimaryCoefficientHandoff.depth p Q 2)
-    (finiteCharts : (i : ℕ) → Fintype (Next (tower A i)))
-    (ch : (i : ℕ) → CharP (Next (tower A i)) p)
-    (stable : ∀ i : ℕ, 2 ≤ i → i + 2 ≤ cap →
-      PrimaryCoefficientHandoff.depth p Q (i+2) = PrimaryCoefficientHandoff.depth p Q (i+1)) :
-    ∃ g b, collectAfterFirstSealGuarded A f tp start port reader hE fallback hf = some (g,b) ∧
-      ProperSplit h g b := by
+    (ch₂ : CharP (PrimaryFirstWindow.Coefficient A) p) :
+    let c₀ := PrimaryPairWindow.firstChart A f tp start hE fallback
+    let cert := PrimaryPairWindow.firstIngress_scheduled A f tp start hE fallback hf
+    let R : PrimeFieldScalarReader (K := PrimaryFirstWindow.Coefficient A) p := reader 1
+    ∃ r : MountedOwnerLoop.Reply (PrimaryFirstWindow.Coefficient A) n s (a+1),
+      FirstPairReceive.runGradeZeroAtDegree c₀ p (PrimaryPairWindow.cardWord p n) (Q*d) cert = some r ∧
+      match r with
+      | .inl (.rank _ _ _ g b _) | .inl (.homogenizer _ _ g b _) =>
+        collectAfterFirstSealGuarded A f tp start port reader hE fallback hf =
+          some (readPrimeFieldPolynomial p R g, readPrimeFieldPolynomial p R b) ∧
+        ProperSplit h (readPrimeFieldPolynomial p R g) (readPrimeFieldPolynomial p R b)
+      | .inl _ => False
+      | .inr _ => True := by
+  dsimp only
   let c₀ := PrimaryPairWindow.firstChart A f tp start hE fallback
   let cert := PrimaryPairWindow.firstIngress_scheduled A f tp start hE fallback hf
   let R : PrimeFieldScalarReader (K := PrimaryFirstWindow.Coefficient A) p := reader 1
-  let _ : CharP (PrimaryFirstWindow.Coefficient A) p := ch 1
+  let _ : CharP (PrimaryFirstWindow.Coefficient A) p := ch₂
   have hDegree : denseMaskDegree c₀.cover = Q*d := calc
     _ = (denseCertificatePolynomial c₀.cover).natDegree := denseMaskDegree_exact _
     _ = c₀.F.natDegree := congrArg Polynomial.natDegree cert.cover
@@ -1050,24 +1100,78 @@ theorem collectAfterFirstSealGuarded_admitted_plateau_proper
       markedEarlyPayload_labels p h A.original.monic A.original.splits H
     rw [← hg,← hb]
     simpa only [readPrimeFieldPolynomial_map] using hProper
+  refine ⟨r,hFirst,?_⟩
   cases r with
   | inl stop =>
     cases stop with
     | width _ _ _ => exact False.elim auth
     | empty _ => exact False.elim auth
-    | rank _ _ _ g b _ =>
-      refine ⟨readPrimeFieldPolynomial p R g,readPrimeFieldPolynomial p R b,?_,readProper auth⟩
+    | rank _ _ _ _ _ _ =>
+      refine ⟨?_,readProper auth⟩
       unfold collectAfterFirstSealGuarded
       dsimp only
       erw [hFirst]
-    | homogenizer _ _ g b _ =>
-      refine ⟨readPrimeFieldPolynomial p R g,readPrimeFieldPolynomial p R b,?_,readProper auth⟩
+    | homogenizer _ _ _ _ _ =>
+      refine ⟨?_,readProper auth⟩
       unfold collectAfterFirstSealGuarded
       dsimp only
       erw [hFirst]
+  | inr _ => trivial
+
+/-- The literal first rank or homogenizer stop returns its own
+native pair, with no hypothesis about any later coefficient window.
+Width and empty cannot arise for this certified first receiver. -/
+theorem collectAfterFirstSealGuarded_firstStop_proper
+    (hE : 1 < orderOf (p : ZMod Q))
+    (fallback : RetainedScalarRootPort (PrimaryFirstWindow.Coefficient A) Q)
+    (hf : denseCertificatePolynomial f = h)
+    (hprod : (h).map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j)))
+    (ch₂ : CharP (PrimaryFirstWindow.Coefficient A) p)
+    (stop : MountedOwnerLoop.Stop (PrimaryFirstWindow.Coefficient A))
+    (first : FirstPairReceive.runGradeZeroAtDegree (PrimaryPairWindow.firstChart A f tp start hE fallback)
+      p (PrimaryPairWindow.cardWord p n) (Q*d)
+      (PrimaryPairWindow.firstIngress_scheduled A f tp start hE fallback hf) = some (.inl stop)) :
+    let R : PrimeFieldScalarReader (K := PrimaryFirstWindow.Coefficient A) p := reader 1
+    match stop with
+    | .rank _ _ _ g b _ | .homogenizer _ _ g b _ =>
+      collectAfterFirstSealGuarded A f tp start port reader hE fallback hf =
+        some (readPrimeFieldPolynomial p R g, readPrimeFieldPolynomial p R b) ∧
+      ProperSplit h (readPrimeFieldPolynomial p R g) (readPrimeFieldPolynomial p R b)
+    | _ => False := by
+  obtain ⟨r,hr,out⟩ := collectAfterFirstSealGuarded_first_cases A f tp start port reader
+    hE fallback hf hprod ch₂
+  have E : r = .inl stop := Option.some.inj (hr.symm.trans first)
+  subst r
+  cases stop <;> exact out
+
+/-- Conditional composition from the entire certified entry. At the
+actual cap its combined depth premises are incompatible by
+`reachedCap_not_full_plateau`. Use `collectAfterFirstSealGuarded_firstStop_proper`
+for the genuinely reached first-stop branch without those premises. -/
+theorem collectAfterFirstSealGuarded_admitted_plateau_proper
+    (hE : 1 < orderOf (p : ZMod Q))
+    (fallback : RetainedScalarRootPort (PrimaryFirstWindow.Coefficient A) Q)
+    (hf : denseCertificatePolynomial f = h)
+    (hprod : (h).map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j)))
+    (depth : PrimaryCoefficientHandoff.depth p Q 3 = PrimaryCoefficientHandoff.depth p Q 2)
+    (finiteCharts : (i : ℕ) → Fintype (Next (tower A i)))
+    (ch : (i : ℕ) → CharP (Next (tower A i)) p)
+    (stable : ∀ i : ℕ, 2 ≤ i → i + 2 ≤ cap →
+      PrimaryCoefficientHandoff.depth p Q (i+2) = PrimaryCoefficientHandoff.depth p Q (i+1)) :
+    ∃ g b, collectAfterFirstSealGuarded A f tp start port reader hE fallback hf = some (g,b) ∧
+      ProperSplit h g b := by
+  obtain ⟨r,first,out⟩ := collectAfterFirstSealGuarded_first_cases A f tp start port reader
+    hE fallback hf hprod (ch 1)
+  cases r with
+  | inl stop =>
+    cases stop with
+    | width _ _ _ => exact False.elim out
+    | empty _ => exact False.elim out
+    | rank _ _ _ _ _ _ => exact ⟨_,_,out⟩
+    | homogenizer _ _ _ _ _ => exact ⟨_,_,out⟩
   | inr bank =>
     exact collectAfterFirstSealGuarded_plateau_proper A f tp start port reader hE fallback hf hprod
-      depth finiteCharts ch bank hFirst stable
+      depth finiteCharts ch bank first stable
 
 end
 end PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow
