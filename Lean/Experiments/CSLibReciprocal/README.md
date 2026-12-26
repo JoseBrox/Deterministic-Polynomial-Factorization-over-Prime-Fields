@@ -1033,6 +1033,13 @@ and divisor, and stops before the third loader runs. The 547-row proof
 uses 35 kernel-checked segments of the unchanged controller. It does not
 claim a full polynomial remainder or an asymptotic driver bound.
 
+The F7 example now reaches the first actual halt of all three product calls
+and the paid final remainder writer on one board. The returned packed coefficients
+are [4,0,6], the monic remainder of the original product, and the original divisor
+[1,2,3,1] remains on its original tapes. The return uses 279 live rows plus the C2
+dispatch step. This is one concrete fixed-modulus call, not a repeated DDF driver
+or a general bit-cost bound.
+
 ## Independent check
 
 Use an isolated checkout of

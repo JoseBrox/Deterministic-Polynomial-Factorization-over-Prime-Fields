@@ -7087,7 +7087,7 @@ private theorem macAddressInj {m N : Nat} (ports : ResidentTapeLanes m N) :
 /-- Finite static lookup tables for fixed distinct physical addresses.
 This lookup depends only on the allocated lane layout, not on tape
 contents or the size of any input word. -/
-private def macStaticLanes {m N : Nat} (address : Fin m → Fin N)
+def macStaticLanes {m N : Nat} (address : Fin m → Fin N)
     (hinj : Function.Injective address) : ResidentTapeLanes m N where
   address := address
   select j := (List.finRange m).find? fun i => decide (address i=j)
@@ -11024,4 +11024,91 @@ theorem mountedDenseMACResidentCutCompare {k p : Nat} [Fact p.Prime]
       rfl
     rw [D,C] at Ends
     exact Ends
+
+inductive ColdPackedSubPhase where
+  | probe | rewind | choose | scan (borrow carry : Bool)
+  | back (correct : Bool) | replay | afterRow | ready
+  deriving DecidableEq, Fintype
+
+private def coldSubNumber : Fin 8 ≃ Fin 4 × Bool :=
+  (finProdFinEquiv (m:=4) (n:=2)).symm.trans
+    (Equiv.prodCongr (Equiv.refl _) finTwoEquiv)
+
+def coldSubPort (i : Fin 4) (b : Bool) : Fin 8 :=
+  coldSubNumber.symm (i,b)
+
+private def coldSubRow (h : Fin 8 → Bool) (move : Fin 4 → Option Dir)
+    (write : Fin 4 → Option (Option PackedCell)) : Fin 8 → Bool × Option Dir := fun j =>
+  let (i,b) := coldSubNumber j
+  ((match write i with
+    | none => h j
+    | some none => false
+    | some (some c) => macPackedCode c b), move i)
+
+/-- The original one-coefficient borrow/carry kernel, on finite current
+heads. Roles: writable packed A, read-only packed FQ, field modulus,
+and a one-coefficient scratch. Back uses the one-left physical view. -/
+def coldPackedSubtract : FixedBitMultitape ColdPackedSubPhase 8 where
+  controlFinite := inferInstance
+  transition q h :=
+    let rd (i : Fin 4) := macPackedRead fun b => h (coldSubPort i b)
+    let row (a g m s : Option Dir)
+        (x z : Option (Option PackedCell)) :=
+      coldSubRow h ![a,g,m,s] ![x,none,none,z]
+    let stay := row none none none none none none
+    let l : Option Dir := some .left
+    let r : Option Dir := some .right
+    match q with
+    | .probe =>
+      match rd 0,rd 1 with
+      | none,none => some (.rewind,row l l none none none none)
+      | _,_ => none
+    | .rewind =>
+      match rd 0,rd 1 with
+      | some _,some _ => some (.rewind,row l l none none none none)
+      | none,none => some (.choose,row r r none none none none)
+      | _,_ => none
+    | .choose =>
+      match rd 0,rd 1 with
+      | some (.data _),some (.data _) => some (.scan false false,stay)
+      | none,none => some (.ready,stay)
+      | _,_ => none
+    | .scan b c =>
+      match rd 0,rd 1,rd 2,rd 3 with
+      | some (.data x),some (.data y),some (.data p),none =>
+        let a := PublicRemainderCancel.column x y p b c
+        some (.scan a.borrow a.carry,
+          row r r r r (some (some (.data a.lo))) (some (some (.data a.hi))))
+      | some .sep,some .sep,none,none =>
+        some (.back b,row l r l l none none)
+      | _,_,_,_ => none
+    | .back use =>
+      match rd 0,rd 2,rd 3 with
+      | some (.data x),some (.data _),some (.data y) =>
+        some (.back use,row l none l l (some (some (.data (if use then y else x)))) (some none))
+      | _,none,none => some (.replay,row r none r r none none)
+      | _,_,_ => none
+    | .replay =>
+      match rd 0 with
+      | some (.data _) => some (.replay,row r none none none none none)
+      | some .sep => some (.afterRow,row r none none none none none)
+      | none => none
+    | .afterRow => some (.choose,stay)
+    | .ready => none
+
+def coldSubTargetPorts {N : Nat} (ports : ResidentTapeLanes 8 N) :
+    ResidentTapeLanes 2 N :=
+  macStaticLanes (fun j => ports.address (coldSubPort 0 (finTwoEquiv j))) (by
+    intro i j H
+    have B := congrArg coldSubNumber (macAddressInj ports H)
+    apply finTwoEquiv.injective
+    simpa only [coldSubPort,Equiv.apply_symm_apply] using congrArg Prod.snd B)
+
+private def coldSubAdmit : ColdPackedSubPhase → Bool
+  | .ready => true
+  | _ => false
+
+def coldPackedSubtractTrim {N : Nat} (ports : ResidentTapeLanes 8 N) :=
+  macPaidTrim (residentTapeMachine ports coldPackedSubtract) (coldSubTargetPorts ports) coldSubAdmit
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter

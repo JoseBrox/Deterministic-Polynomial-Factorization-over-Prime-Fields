@@ -1,4 +1,5 @@
 import CSLibDenseOperandPack
+import CSLibDenseMACPrefix
 
 namespace PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter
 
@@ -1495,6 +1496,28 @@ theorem window_live {hk : 0<k} (Hk : 1<k)
     cases E
 
 
+/-- Away from its one serialized input tape, engine 2 was not visited
+by the second relay. -/
+theorem c2WindowOutside (k : Nat) (i : Fin (engineSpan k)) (I : i≠1) :
+    (support31 k).select (oldAddress (engineAddress k 2 i))=none := by
+  change select31 k (oldAddress (engineAddress k 2 i))=none
+  have A : oldAddress (engineAddress k 2 i)≠c1Answer k := by
+    intro E
+    exact engineAddress_ne_of_engine_ne (by decide : (2 : Fin 3)≠1) i 0
+      (oldAddress_injective _ E)
+  have B : oldAddress (engineAddress k 2 i)≠input2 k := by
+    intro E
+    have H := congrArg Fin.val E
+    apply I
+    apply Fin.ext
+    change 2*engineSpan k+i.val=2*engineSpan k+1 at H
+    exact Nat.add_left_cancel H
+  have D : ¬3*engineSpan k≤(oldAddress (engineAddress k 2 i)).val := by
+    have L := i.isLt
+    change ¬3*engineSpan k≤2*engineSpan k+i.val
+    omega
+  rw [select31,ite_eq_right A,ite_eq_right B,dite_eq_right D]
+
 end ColdSecondRelay
 
 namespace F7Fixture
@@ -1944,8 +1967,8 @@ private theorem expected_word :
 private theorem wireProjection (s : J) :
     (residentTapeView (relaySupport 2) s).2 (1 : Fin 25)=s.2 (engineAddress 2 1 1) := rfl
 
-private theorem oldStart_other (i : Fin (engineSpan 2)) (H : i≠1) :
-    (oldStart payload1).2 i=Tape.mk₁ [] := by
+private theorem oldStart_other {payload : Fin 9 → List Bool} (i : Fin (engineSpan 2)) (H : i≠1) :
+    (oldStart payload).2 i=Tape.mk₁ [] := by
   revert H
   refine Fin.cases ?_ (fun j => Fin.cases ?_ (fun _ => ?_) j) i
   · intro _
@@ -2461,10 +2484,11 @@ private theorem c2Tag_exact (q : Phase₂ 2 kpos) (H : c2Tag q=true) :
   · cases H
 
 private def reads₂ (v : Vector Rep 31) : List Rep :=
-  [v.get 1,v.get 18,v.get 19,v.get 25,v.get 26]
+  [v.get 1,v.get 18,v.get 19,v.get 25,v.get 26,v.get 6,v.get 7,v.get 14,v.get 15]
 
 private def expected₂ : List Rep :=
-  [repOf [] (bootWire (List.ofFn payload₂)),retainedRep 16,retainedRep 17,extraRep₂ 0,extraRep₂ 1]
+  [repOf [] (bootWire (List.ofFn payload₂)),retainedRep 16,retainedRep 17,extraRep₂ 0,extraRep₂ 1,
+    retainedRep 4,retainedRep 5,retainedRep 12,retainedRep 13]
 
 private theorem repPrefix_join {Q : Type} {n : Nat}
     (M : FixedBitMultitape Q n) (i j : Nat) (s u v : RCfg Q n)
@@ -3111,6 +3135,24 @@ theorem reached_C2_inlet :
   obtain ⟨stop,Second,Ready,Wire,_,_,_,_⟩ := observed_C2_inlet z w Projected Frame End Raw Virgin
   exact ⟨t+328,z,u,w,stop,Start,Run,Raw,Second,Ready,Wire⟩
 
+/-- The three original keepers needed after C2, ordered A/ruler/p. -/
+private def returnOuter7 (i : Fin 3) (v : Bool) : Fin 23 :=
+  (![if v then 17 else 16,if v then 13 else 12,if v then 5 else 4] : Fin 3 → Fin 23) i
+
+private def c2OldSlot7 (a : Fin 23) : Fin 31 :=
+  (⟨a.val,by have H := a.isLt; omega⟩ : Fin 29).succ.succ
+
+private theorem replay_second_outer {v : Vector Rep 31} (E : reads₂ v=expected₂)
+    (i : Fin 3) (d : Bool) :
+    v.get (c2OldSlot7 (returnOuter7 i d))=retainedRep (returnOuter7 i d) := by
+  fin_cases i <;> cases d
+  · exact Option.some.inj (congrArg (fun l : List Rep => l[1]?) E)
+  · exact Option.some.inj (congrArg (fun l : List Rep => l[2]?) E)
+  · exact Option.some.inj (congrArg (fun l : List Rep => l[7]?) E)
+  · exact Option.some.inj (congrArg (fun l : List Rep => l[8]?) E)
+  · exact Option.some.inj (congrArg (fun l : List Rep => l[5]?) E)
+  · exact Option.some.inj (congrArg (fun l : List Rep => l[6]?) E)
+
 -- Optional strengthening of reached_C2_inlet, in the same F7Fixture
 -- namespace after the exact 31-lane draft. No extra machine transition.
 
@@ -3234,7 +3276,12 @@ theorem reached_C2_same_machine :
       w.2 (engineAddress 2 1 0)=Tape.mk₁ (prepackedField rawC1) ∧
       (machine₂ kpos kgt).run (t₀+t₁+547) (liftSecond (lift0 (oldStart payload0)))=stop ∧
       stop.1=nextStart₂ 2 kpos ∧
-      stop.2 (oldAddress (engineAddress 2 2 1))=Tape.mk₁ (bootWire (List.ofFn payload₂)) := by
+      stop.2 (oldAddress (engineAddress 2 2 1))=Tape.mk₁ (bootWire (List.ofFn payload₂)) ∧
+      (∀ i, stop.2 (oldAddress (engineAddress 2 2 i))=(oldStart payload₂).2 i) ∧
+      (∀ (i : Fin 3) (v : Bool),
+        stop.2 (oldAddress (outerAddress 2 (returnOuter7 i v)))=
+          repTape (retainedRep (returnOuter7 i v))) ∧
+      ∀ v, stop.2 (divisorAddress 2 v)=prepackedWordTape [] (packFixedBlocks 3 [1,2,3,1]) v := by
   obtain ⟨_,t,out,_,_,_,Start,Tag,Projected,Inlet,C2⟩ := joined_C1_exact
   let z := (relayCut kpos kgt).run 328 (lift0 out)
   obtain ⟨u,w,Run,End,Raw,_,Live,Frame⟩ := observed_cold1 z Tag Inlet
@@ -3255,9 +3302,1241 @@ theorem reached_C2_same_machine :
   have Lift₁ : K.run u (liftSecond z)=liftSecond w :=
     (live_prefix M K liftSecond (fun E => wide_step E) u z Live).trans (congrArg liftSecond Run)
   have Virgin := (C2 1).trans (originalC2_blank out 1)
-  obtain ⟨stop,Second,Ready,Wire,_,_,_,_⟩ := observed_C2_inlet z w Projected Frame End Raw Virgin
-  refine ⟨t+328,z,u,w,stop,Start,Run,Raw,?_,Ready,Wire⟩
+  obtain ⟨stop,Second,Ready,Wire,WindowPark,b,Board,Read⟩ :=
+    observed_C2_inlet z w Projected Frame End Raw Virgin
+  have C2Bank (i : Fin (engineSpan 2)) :
+      stop.2 (oldAddress (engineAddress 2 2 i))=(oldStart payload₂).2 i := by
+    by_cases I : i=1
+    · subst i
+      exact Wire
+    · rw [WindowPark _ (c2WindowOutside 2 i I),liftSecond_old,
+        Frame _ (outside_C1 _ (fun j => engineAddress_ne_of_engine_ne
+          (by decide : (1 : Fin 3)≠2) j i)),C2,originalC2_blank,oldStart_other _ I]
+  have Keepers (i : Fin 3) (v : Bool) :
+      stop.2 (oldAddress (outerAddress 2 (returnOuter7 i v)))=
+        repTape (retainedRep (returnOuter7 i v)) := by
+    have P := congrFun (congrArg Prod.snd Board) (c2OldSlot7 (returnOuter7 i v))
+    change stop.2 (oldAddress (outerAddress 2 (returnOuter7 i v)))=
+      repTape (b.get (c2OldSlot7 (returnOuter7 i v))) at P
+    rw [replay_second_outer Read] at P
+    exact P
+  have FKeep (v : Bool) : stop.2 (divisorAddress 2 v)=
+      prepackedWordTape [] (packFixedBlocks 3 [1,2,3,1]) v := by
+    cases v
+    · have P := congrFun (congrArg Prod.snd Board) (25 : Fin 31)
+      change stop.2 (divisorAddress 2 false)=repTape (b.get 25) at P
+      have W : b.get 25=extraRep₂ 0 :=
+        Option.some.inj (congrArg (fun l : List Rep => l[3]?) Read)
+      rw [W] at P
+      exact P.trans (repWord_tape _ _ _)
+    · have P := congrFun (congrArg Prod.snd Board) (26 : Fin 31)
+      change stop.2 (divisorAddress 2 true)=repTape (b.get 26) at P
+      have W : b.get 26=extraRep₂ 1 :=
+        Option.some.inj (congrArg (fun l : List Rep => l[4]?) Read)
+      rw [W] at P
+      exact P.trans (repWord_tape _ _ _)
+  refine ⟨t+328,z,u,w,stop,Start,Run,Raw,?_,Ready,Wire,C2Bank,Keepers,FKeep⟩
   rw [FixedBitMultitape.run_add,FixedBitMultitape.run_add,Lift₀,Lift₁,Second]
+
+end F7Fixture
+
+namespace ColdFinalRelay
+
+open ColdSecondRelay
+
+/-- At startup, two packed returns and one coefficient scratch. All
+actual ColdSecondRelay addresses keep their numbers. -/
+abbrev tapes₃ (k : Nat) := tapes k+6
+
+private abbrev Place (k : Nat) := ((Fin 3 × Fin (engineSpan k)) ⊕ Fin 23) ⊕ Fin 6
+
+/-- Order: old A, resident FQ, width ruler, field prime, packed A,
+packed FQ, and the blank per-coefficient scratch. -/
+private def place (k : Nat) : Fin 7 × Bool → Place k
+  | (i,v) =>
+    match i.val with
+    | 0 => .inl (.inr (if v then 17 else 16))
+    | 1 => .inl (.inl (2,residentDenseOutputAddress k v))
+    | 2 => .inl (.inr (if v then 13 else 12))
+    | 3 => .inl (.inr (if v then 5 else 4))
+    | 4 => .inr (if v then 1 else 0)
+    | 5 => .inr (if v then 3 else 2)
+    | _ => .inr (if v then 5 else 4)
+
+private def locate (k : Nat) : Place k → Fin (tapes₃ k)
+  | .inl a => oldAddress (oldAddress (canonicalAddress k a))
+  | .inr a => ⟨tapes k+a.val, Nat.add_lt_add_left a.isLt (tapes k)⟩
+
+private theorem place_injective (k : Nat) : Function.Injective (place k) := by
+  have E (v u : Bool) : residentDenseOutputAddress k v=residentDenseOutputAddress k u ↔ v=u :=
+    ⟨fun h => residentDenseOutputAddress_injective k h,congrArg (residentDenseOutputAddress k)⟩
+  rintro ⟨i,v⟩ ⟨j,u⟩ H
+  fin_cases i <;> fin_cases j <;> cases v <;> cases u <;>
+    first | rfl | (simp [place,E] at H)
+
+private theorem locate_injective (k : Nat) : Function.Injective (locate k) := by
+  intro i j H
+  have V := congrArg Fin.val H
+  rcases i with a|a <;> rcases j with b|b
+  · have E : canonicalAddress k a=canonicalAddress k b := Fin.ext V
+    exact congrArg Sum.inl (canonicalAddress_injective k E)
+  · change (canonicalAddress k a).val=tapes k+b.val at V
+    have B := (canonicalAddress k a).isLt
+    unfold tapes at V
+    omega
+  · change tapes k+a.val=(canonicalAddress k b).val at V
+    have B := (canonicalAddress k b).isLt
+    unfold tapes at V
+    omega
+  · change tapes k+a.val=tapes k+b.val at V
+    exact congrArg Sum.inr (Fin.ext (by omega))
+
+def address₃ (k : Nat) (i : Fin 7) (v : Bool) : Fin (tapes₃ k) :=
+  locate k (place k (i,v))
+
+private theorem address₃_injective (k : Nat) :
+    Function.Injective (fun x : Fin 7 × Bool => address₃ k x.1 x.2) :=
+  (locate_injective k).comp (place_injective k)
+
+theorem inputA_address (k : Nat) (v : Bool) :
+    address₃ k 0 v=oldAddress (oldAddress (dividendAddress k v)) := by
+  cases v <;> rfl
+
+theorem inputFQ_address (k : Nat) (v : Bool) :
+    address₃ k 1 v=oldAddress (oldAddress
+      (engineAddress k 2 (residentDenseOutputAddress k v))) := rfl
+
+theorem ruler_address (k : Nat) (v : Bool) :
+    address₃ k 2 v=oldAddress (oldAddress (loanAddress k .coefficientWidth v)) := by
+  cases v <;> rfl
+
+theorem prime_address (k : Nat) (v : Bool) :
+    address₃ k 3 v=oldAddress (oldAddress (loanAddress k .primeDivisor v)) := by
+  cases v <;> rfl
+
+/-- The extra three ColdSecondRelay input-ownership pairs (F, count,
+Q) are outside every final-stage address. -/
+theorem address₃_parks_secondLoans (k : Nat) (i : Fin 7) (v : Bool)
+    (j : Fin (tapes k)) (older : tapeCount k≤j.val) :
+    address₃ k i v≠oldAddress j := by
+  intro H
+  have V := congrArg Fin.val H
+  cases P : place k (i,v) with
+  | inl a =>
+    change (locate k (place k (i,v))).val=j.val at V
+    rw [P] at V
+    change (canonicalAddress k a).val=j.val at V
+    have L := (canonicalAddress k a).isLt
+    omega
+  | inr a =>
+    change (locate k (place k (i,v))).val=j.val at V
+    rw [P] at V
+    change tapes k+a.val=j.val at V
+    have L := j.isLt
+    omega
+
+private def pairs (m : Nat) : Fin (m*2) ≃ Fin m × Bool :=
+  (finProdFinEquiv (m:=m) (n:=2)).symm.trans
+    (Equiv.prodCongr (Equiv.refl _) finTwoEquiv)
+
+private def mapped {m : Nat} (k : Nat) (f : Fin m ↪ Fin 7) :
+    ResidentTapeLanes (m*2) (tapes₃ k) :=
+  macStaticLanes (fun j => address₃ k (f (pairs m j).1) (pairs m j).2) (by
+    intro i j H
+    have E : (f (pairs m i).1,(pairs m i).2)=(f (pairs m j).1,(pairs m j).2) :=
+      address₃_injective k H
+    apply (pairs m).injective
+    have S : (pairs m i).2=(pairs m j).2 := congrArg (fun z : Fin 7 × Bool => z.2) E
+    exact Prod.ext (f.injective (congrArg Prod.fst E)) S)
+
+private def frameRole (fq : Bool) : Fin 3 ↪ Fin 7 where
+  toFun := if fq then ![1,2,5] else ![0,2,4]
+  inj' := by cases fq <;> decide
+
+private def finalSubRole : Fin 4 ↪ Fin 7 :=
+  ⟨![4,5,3,6],by decide⟩
+
+def frameLanes₃ (k : Nat) (fq : Bool) : ResidentTapeLanes 6 (tapes₃ k) :=
+  mapped k (frameRole fq)
+
+def subLanes₃ (k : Nat) : ResidentTapeLanes 8 (tapes₃ k) :=
+  mapped k finalSubRole
+
+theorem frameAddress₃ (k : Nat) (fq : Bool) (i : Fin 3) (v : Bool) :
+    (frameLanes₃ k fq).address (seedPort i v)=address₃ k (frameRole fq i) v := by
+  have E : pairs 3 (seedPort i v)=(i,v) := (pairs 3).apply_symm_apply (i,v)
+  change address₃ k (frameRole fq (pairs 3 (seedPort i v)).1) (pairs 3 (seedPort i v)).2=_
+  rw [E]
+
+theorem subAddress₃ (k : Nat) (i : Fin 4) (v : Bool) :
+    (subLanes₃ k).address (coldSubPort i v)=address₃ k (finalSubRole i) v := by
+  have E : pairs 4 (coldSubPort i v)=(i,v) := (pairs 4).apply_symm_apply (i,v)
+  change address₃ k (finalSubRole (pairs 4 (coldSubPort i v)).1) (pairs 4 (coldSubPort i v)).2=_
+  rw [E]
+
+def outputAddress₃ (k : Nat) (v : Bool) : Fin (tapes₃ k) := address₃ k 4 v
+
+private def priorLanes₃ (k : Nat) : ResidentTapeLanes (tapes k) (tapes₃ k) :=
+  macStaticLanes (@oldAddress (tapes k)) (fun _ _ H => Fin.ext (congrArg (fun a : Fin (tapes₃ k) => a.val) H))
+
+abbrev SubTrim₃ := ColdPackedSubPhase ⊕ PublicHigherDerivativeTrim.Phase
+abbrev Return₃ := Unit ⊕ ((Bool × FramingPhase) ⊕ SubTrim₃)
+abbrev Phase₃ (k : Nat) (hk : 0<k) := Phase₂ k hk ⊕ Return₃
+
+def afterC2 (k : Nat) (hk : 0<k) : Phase₂ k hk :=
+  .inr (.inr (.inr .done))
+
+def start₃ (k : Nat) (hk : 0<k) : Phase₃ k hk := .inl (start₂ k hk)
+
+/-- Allocate the extra tapes before the first product. No returned
+configuration is ever reconstructed by this constructor. -/
+def initialBank₃ (k : Nat) (b : Fin (tapes k) → Tape Bool) : Fin (tapes₃ k) → Tape Bool :=
+  fun i => if h : i.val<tapes k then b ⟨i.val,h⟩ else Tape.mk₁ []
+
+private def backA₃ {hk : 0<k} : Phase₃ k hk := .inr (.inl ())
+/-- Number the seven final roles independently of k and of the old
+board size; order inside each pair is occupancy, then data. -/
+def returnNumber₃ : Fin 14 ≃ Fin 7 × Bool := pairs 7
+
+def returnPort₃ (i : Fin 7) (v : Bool) : Fin 14 := returnNumber₃.symm (i,v)
+
+def returnLanes₃ (k : Nat) : ResidentTapeLanes 14 (tapes₃ k) :=
+  macStaticLanes (fun j => address₃ k (returnNumber₃ j).1 (returnNumber₃ j).2) (by
+    intro i j H
+    exact returnNumber₃.injective (address₃_injective k H))
+
+theorem returnKeepsSecondLoans₃ (k : Nat) (j : Fin (tapes k))
+    (H : tapeCount k≤j.val) : (returnLanes₃ k).select (oldAddress j)=none := by
+  cases E : (returnLanes₃ k).select (oldAddress j) with
+  | none => rfl
+  | some i =>
+    have B := (returnLanes₃ k).exactSelect (oldAddress j) i E
+    exact (address₃_parks_secondLoans k (returnNumber₃ i).1 (returnNumber₃ i).2 j H B).elim
+
+theorem returnLaneAt₃ (k : Nat) (i : Fin 7) (v : Bool) :
+    (returnLanes₃ k).address (returnPort₃ i v)=address₃ k i v := by
+  change address₃ k (pairs 7 (returnPort₃ i v)).1 (pairs 7 (returnPort₃ i v)).2=_
+  rw [show pairs 7 (returnPort₃ i v)=(i,v) from (pairs 7).apply_symm_apply _]
+
+private def returnLocalLanes₃ {m : Nat} (f : Fin m ↪ Fin 7) :
+    ResidentTapeLanes (m*2) 14 :=
+  macStaticLanes (fun j => returnPort₃ (f (pairs m j).1) (pairs m j).2) (by
+    intro i j H
+    have E : (f (pairs m i).1,(pairs m i).2)=(f (pairs m j).1,(pairs m j).2) :=
+      (pairs 7).symm.injective H
+    apply (pairs m).injective
+    have S : (pairs m i).2=(pairs m j).2 := congrArg (fun z : Fin 7 × Bool => z.2) E
+    exact Prod.ext (f.injective (congrArg Prod.fst E)) S)
+
+/-- The actual return row table, shared by the mounted controller and
+the local replay. No phase clock or tape model has changed. -/
+def returnLocal₃ : FixedBitMultitape Return₃ 14 :=
+  let frame (fq : Bool) := residentTapeMachine (returnLocalLanes₃ (frameRole fq)) denseMACFrame
+  let back := coldPackedSubtractTrim (returnLocalLanes₃ finalSubRole)
+  { controlFinite := by
+      let : Finite FramingPhase := denseMACFrame.controlFinite
+      let : Finite SubTrim₃ := back.controlFinite
+      infer_instance
+    transition := fun q h =>
+      match q with
+      | .inl () =>
+        let a := returnPort₃ 0
+        if h (a false) then some (.inl (),movePair h (hold h) a .left)
+        else if h (a true) then none
+        else some (.inr (.inl (false,.start)),movePair h (hold h) a .right)
+      | .inr (.inl (fq,s)) =>
+        match (frame fq).transition s h with
+        | some (q,row) => some (.inr (.inl (fq,q)),row)
+        | none =>
+          match s with
+          | .outputBack =>
+            some (if fq then .inr (.inr (.inl .probe))
+                  else .inr (.inl (true,.start)),hold h)
+          | _ => none
+      | .inr (.inr s) =>
+        (back.transition s h).map fun (q,row) => (.inr (.inr q),row) }
+
+/-- After an actual C2 source halt, rewind the retained A, frame the
+two real words, subtract and trim on the fixed board. C2's escaped
+answer is left parked; its own paid drain restored the resident pair. -/
+def machine₃ {k : Nat} (hk : 0<k) (Hk : 1<k) :
+    FixedBitMultitape (Phase₃ k hk) (tapes₃ k) :=
+  let prior := residentTapeMachine (priorLanes₃ k) (machine₂ hk Hk)
+  let suffix := residentTapeMachine (returnLanes₃ k) returnLocal₃
+  { controlFinite := by
+      let : Finite (Phase₂ k hk) := prior.controlFinite
+      let : Finite Return₃ := returnLocal₃.controlFinite
+      infer_instance
+    transition := fun q h =>
+      match q with
+      | .inl a =>
+        match prior.transition a h with
+        | some (s,row) => some (.inl s,row)
+        | none =>
+          match a with
+          | .inr (.inr (.inr .done)) => some (backA₃,hold h)
+          | _ => none
+      | .inr s => (suffix.transition s h).map fun (q,row) => (.inr q,row) }
+
+theorem afterC2_admits₃ {k : Nat} (hk : 0<k) (Hk : 1<k) (h : Fin (tapes₃ k) → Bool) :
+    (machine₃ hk Hk).transition (.inl (afterC2 k hk)) h=some (backA₃,hold h) := rfl
+
+/-- Proof-side observation only. A live trim .tail is not an output,
+nor is a blocked earlier work phase. Blank output is allowed. -/
+def returnedResidue₃ {k : Nat} {hk : 0<k} (Hk : 1<k)
+    (s : FixedBitMultitape.Config (Phase₃ k hk) (tapes₃ k)) :
+    Option (Bool → Tape Bool) :=
+  match s.1 with
+  | .inr (.inr (.inr (.inr .tail))) | .inr (.inr (.inr (.inr .done))) =>
+    if ((machine₃ hk Hk).step s).isNone then some (fun v => s.2 (outputAddress₃ k v)) else none
+  | _ => none
+
+private def finalIn₃ {k : Nat} {hk : 0<k} :
+    FixedBitMultitape.Config Return₃ (tapes₃ k) →
+      FixedBitMultitape.Config (Phase₃ k hk) (tapes₃ k) :=
+  fun s => (.inr s.1,s.2)
+
+private theorem finalStep₃ {k : Nat} (hk : 0<k) (Hk : 1<k)
+    (s : FixedBitMultitape.Config Return₃ (tapes₃ k)) :
+    (machine₃ hk Hk).step (finalIn₃ s)=
+      ((residentTapeMachine (returnLanes₃ k) returnLocal₃).step s).map finalIn₃ := by
+  simp only [FixedBitMultitape.step,finalIn₃,machine₃,Option.map_map]
+  rfl
+
+private theorem finalHalt₃ {k : Nat} (hk : 0<k) (Hk : 1<k)
+    (s : FixedBitMultitape.Config Return₃ (tapes₃ k)) :
+    ((machine₃ hk Hk).step (finalIn₃ s)).isNone =
+      (returnLocal₃.step (residentTapeView (returnLanes₃ k) s)).isNone := by
+  rw [finalStep₃]
+  rcases s with ⟨q,b⟩
+  simp only [FixedBitMultitape.step,residentTapeView,residentTapeMachine,Option.map_map]
+  cases returnLocal₃.transition q (fun i => (b ((returnLanes₃ k).address i)).head) <;> rfl
+
+private theorem finalRun₃ {k : Nat} (hk : 0<k) (Hk : 1<k) (j : Nat)
+    (s : FixedBitMultitape.Config Return₃ (tapes₃ k)) :
+    (machine₃ hk Hk).run j (finalIn₃ s)=
+      finalIn₃ ((residentTapeMachine (returnLanes₃ k) returnLocal₃).run j s) := by
+  induction j generalizing s with
+  | zero => rfl
+  | succ j ih =>
+    cases E : (residentTapeMachine (returnLanes₃ k) returnLocal₃).step s <;>
+      simp only [FixedBitMultitape.run,FixedBitMultitape.advance,finalStep₃,E,
+        Option.map_none,Option.map_some,Option.getD_none,Option.getD_some,ih]
+
+/-- Lift a first halt of the exact small return table to the original
+board, starting immediately at its actual C2 terminal control. The
+only extra transition is the original stationary C2 dispatch gate. -/
+theorem mountedAfterC2₃ {k : Nat} (hk : 0<k) (Hk : 1<k)
+    (b : Fin (tapes₃ k) → Tape Bool) (n : Nat)
+    (out : FixedBitMultitape.Config Return₃ 14)
+    (L : returnLocal₃.runToHalt n
+      (residentTapeView (returnLanes₃ k) (.inl (),b))=some (n,out)) :
+    ∃ b' : Fin (tapes₃ k) → Tape Bool,
+      (machine₃ hk Hk).runToHalt (n+1) (.inl (afterC2 k hk),b)=
+        some (n+1,(.inr out.1,b')) ∧
+      residentTapeView (returnLanes₃ k) (out.1,b')=out ∧
+      ∀ a, (returnLanes₃ k).select a=none → b' a=b a := by
+  let M := machine₃ hk Hk
+  let P := residentTapeMachine (returnLanes₃ k) returnLocal₃
+  let s : FixedBitMultitape.Config Return₃ (tapes₃ k) := (.inl (),b)
+  let start : FixedBitMultitape.Config (Phase₃ k hk) (tapes₃ k) :=
+    (.inl (afterC2 k hk),b)
+  let z := P.run n s
+  obtain ⟨R,Stop,Live⟩ := returnLocal₃.runToHalt_spec _ _ _ _ L
+  have GateStep : M.step start=some (finalIn₃ s) := by
+    change (machine₃ hk Hk).step (.inl (afterC2 k hk),b)=_
+    simp only [FixedBitMultitape.step,afterC2_admits₃,Option.map_some]
+    refine congrArg some (Prod.ext rfl (funext fun j => ?_))
+    exact Tape.write_self _
+  have Run (j : Nat) : M.run (j+1) start=finalIn₃ (P.run j s) := by
+    rw [FixedBitMultitape.run,FixedBitMultitape.advance,GateStep,Option.getD_some]
+    exact finalRun₃ hk Hk j s
+  have V (j : Nat) : residentTapeView (returnLanes₃ k) (P.run j s)=
+      returnLocal₃.run j (residentTapeView (returnLanes₃ k) s) :=
+    (residentTapeRun (returnLanes₃ k) returnLocal₃ s j).1
+  have Z : residentTapeView (returnLanes₃ k) z=out := (V n).trans R
+  have End : M.step (finalIn₃ z)=none := by
+    apply Option.isNone_iff_eq_none.mp
+    change ((machine₃ hk Hk).step (finalIn₃ z)).isNone=true
+    rw [finalHalt₃,Z,Stop]
+    rfl
+  obtain ⟨j,J,E⟩ := M.runToHalt_of_run start (n+1) (by rw [Run]; exact End)
+  have Exact : j=n+1 := by
+    by_contra Ne
+    have Small : j<n+1 := lt_of_le_of_ne J Ne
+    have Bad := (M.runToHalt_spec _ _ _ _ E).2.1
+    rw [←(M.runToHalt_spec _ _ _ _ E).1] at Bad
+    cases j with
+    | zero =>
+      change M.step start=none at Bad
+      rw [GateStep] at Bad
+      cases Bad
+    | succ i =>
+      rw [Run] at Bad
+      have N : returnLocal₃.step
+          (returnLocal₃.run i (residentTapeView (returnLanes₃ k) s))=none := by
+        apply Option.isNone_iff_eq_none.mp
+        rw [←V,←finalHalt₃ hk Hk]
+        change (M.step (finalIn₃ (P.run i s))).isNone=true
+        rw [Bad]
+        rfl
+      exact Live i (by omega) N
+  have Tag : z.1=out.1 := congrArg Prod.fst Z
+  refine ⟨z.2,?_,?_,(residentTapeRun (returnLanes₃ k) returnLocal₃ s n).2⟩
+  · rw [Exact,Run] at E
+    change M.runToHalt (n+1) start=some (n+1,(.inr out.1,z.2))
+    rw [← Tag]
+    exact E
+  · rw [←Tag]
+    exact Z
+
+end ColdFinalRelay
+
+namespace F7Fixture
+
+open ColdSecondRelay ColdFinalRelay
+
+private def c2ReturnRaw (xs : List Nat) : List Bool := packFixedBlocks 3 xs
+private def c2ReturnPacked (xs : List Nat) : List PackedCell :=
+  framedWords (xs.map (canonicalBits 3))
+
+private def c2A7 := c2ReturnRaw [3,1,2,1,3]
+private def c2FQ7 := c2ReturnRaw [6,1,3,1,3]
+private def c2Width7 := List.replicate 3 false
+private def c2Prime7 := canonicalBits 4 7
+def c2R7 := c2ReturnPacked [4,0,6]
+
+/-- These are observations of the seven real pairs *after C2*. At
+this point A is still on bit 8, not at either end. The FQ pair is
+the paid C2 drain's original restored arithmetic output. -/
+def c2ReturnIn7 (b : Fin (tapes₃ 2) → Tape Bool) : Prop :=
+  ∀ (i : Fin 7) (v : Bool), b (address₃ 2 i v)=
+    match i.val with
+    | 0 => prepackedWordTape (c2A7.take 8).reverse (c2A7.drop 8) v
+    | 1 => prepackedWordTape [] c2FQ7 v
+    | 2 => prepackedWordTape [] c2Width7 v
+    | 3 => prepackedWordTape [] c2Prime7 v
+    | _ => Tape.mk₂ [] []
+
+private def repPacked₃ (l r : List PackedCell) (v : Bool) : Rep :=
+  repOf (l.map (fun x => macPackedCode x v)) (r.map (fun x => macPackedCode x v))
+
+private theorem repPacked₃_eq (l r : List PackedCell) (v : Bool) :
+    repTape (repPacked₃ l r v)=macPackedTape ⟨l,r⟩ v := repOf_tape _ _
+
+private def retIn7 (i : Fin 7) (v : Bool) : Rep :=
+  match i.val with
+  | 0 => repWord (c2A7.take 8).reverse (c2A7.drop 8) v
+  | 1 => repWord [] c2FQ7 v
+  | 2 => repWord [] c2Width7 v
+  | 3 => repWord [] c2Prime7 v
+  | _ => repOf [] []
+
+private def retOut7 (i : Fin 7) (v : Bool) : Rep :=
+  match i.val with
+  | 0 => repWord c2A7.reverse [] v
+  | 1 => repWord c2FQ7.reverse [] v
+  | 2 => repWord [] c2Width7 v
+  | 3 => repWord [] c2Prime7 v
+  | 4 => repPacked₃ [] c2R7 v
+  | 5 => repPacked₃ (c2ReturnPacked [6,1,3,1,3]).reverse [] v
+  | _ => repOf [] []
+
+private def returnVector7 (t : Fin 7 → Bool → Rep) : Vector Rep 14 :=
+  Vector.ofFn fun j =>
+    t ((returnNumber₃ j).1) ((returnNumber₃ j).2)
+
+private theorem returnVectorAt7 (t : Fin 7 → Bool → Rep) (i : Fin 7) (v : Bool) :
+    (returnVector7 t).get (returnPort₃ i v)=t i v := by
+  unfold returnVector7
+  rw [repGetOfFn]
+  rw [show returnNumber₃ (returnPort₃ i v)=(i,v) from returnNumber₃.apply_symm_apply _]
+
+private def returnStart7 : RCfg Return₃ 14 := (.inl (),returnVector7 retIn7)
+private def returnStop7 : RCfg Return₃ 14 := (.inr (.inr (.inr .done)),returnVector7 retOut7)
+
+/-- Ground suggestions for the prefix proof only; this does not change
+`returnLocal₃`. Cell codes 0,1,2,3 stand for blank, false, true, separator.
+Each omitted pair is the corresponding original source pair. -/
+private def returnGround7 (q : Return₃) (ds : List (Fin 7 × List Nat × List Nat)) :
+    RCfg Return₃ 14 :=
+  let cell (c : Nat) (v : Bool) : Bool :=
+    match c with
+    | 0 => false
+    | 1 => !v
+    | 2 => true
+    | _ => v
+  (q,Vector.ofFn fun j =>
+    let (i,v) := returnNumber₃ j
+    match ds.find? (fun p => decide (p.1=i)) with
+    | none => retIn7 i v
+    | some (_,l,r) => repOf (l.map fun c => cell c v) (r.map fun c => cell c v))
+
+section
+set_option maxRecDepth 8192
+set_option cbv.maxSteps 800000
+set_option maxHeartbeats 1500000
+
+private def returnSnap012 : RCfg Return₃ 14 :=
+  returnGround7 (.inr (.inl (false,.copy))) [
+    (0,[2],[2,1,2,1,1,1,2,1,2,1,1,2,2,1]),
+    (2,[1],[1,1]),
+    (4,[2],[])]
+
+private def returnSnap024 : RCfg Return₃ 14 :=
+  returnGround7 (.inr (.inl (false,.copy))) [
+    (0,[1,1,2,1,2,2],[1,2,1,2,1,1,2,2,1]),
+    (2,[1,1,1],[]),
+    (4,[1,1,2,3,1,1,2,2],[])]
+
+private def returnSnap036 : RCfg Return₃ 14 :=
+  returnGround7 (.inr (.inl (false,.rulerBack))) [
+    (0,[1,2,1,1,1,2,1,2,2],[2,1,1,2,2,1]),
+    (2,[1,1],[1]),
+    (4,[3,1,1,2,1,3,1,1,1,2,3,1,1,2,2],[])]
+
+private def returnSnap048 : RCfg Return₃ 14 :=
+  returnGround7 (.inr (.inl (false,.rulerBack))) [
+    (0,[1,1,2,1,2,1,1,1,2,1,2,2],[2,2,1]),
+    (4,[3,1,1,1,2,3,1,1,2,1,3,1,1,1,2,3,1,1,2,2],[])]
+
+private def returnSnap060 : RCfg Return₃ 14 :=
+  returnGround7 (.inr (.inl (false,.start))) [
+    (0,[1,2,2,1,1,2,1,2,1,1,1,2,1,2,2],[]),
+    (4,[3,1,1,2,2,3,1,1,1,2,3,1,1,2,1,3,1,1,1,2,3,1,1,2,2],[])]
+
+private def returnSnap072 : RCfg Return₃ 14 :=
+  returnGround7 (.inr (.inl (true,.start))) [
+    (0,[1,2,2,1,1,2,1,2,1,1,1,2,1,2,2],[]),
+    (1,[2,2,1],[2,1,1,2,2,1,2,1,1,2,2,1]),
+    (4,[3,1,1,2,2,3,1,1,1,2,3,1,1,2,1,3,1,1,1,2,3,1,1,2,2],[]),
+    (5,[3,1,2,2,1],[])]
+
+private def returnSnap084 : RCfg Return₃ 14 :=
+  returnGround7 (.inr (.inl (true,.copy))) [
+    (0,[1,2,2,1,1,2,1,2,1,1,1,2,1,2,2],[]),
+    (1,[2,1,1,2,2,2,1],[2,1,2,1,1,2,2,1]),
+    (2,[1],[1,1]),
+    (4,[3,1,1,2,2,3,1,1,1,2,3,1,1,2,1,3,1,1,1,2,3,1,1,2,2],[]),
+    (5,[2,3,1,1,1,2,3,1,2,2,1],[])]
+
+private def returnSnap096 : RCfg Return₃ 14 :=
+  returnGround7 (.inr (.inl (true,.copy))) [
+    (0,[1,2,2,1,1,2,1,2,1,1,1,2,1,2,2],[]),
+    (1,[1,1,2,1,2,2,1,1,2,2,2,1],[2,2,1]),
+    (2,[1,1,1],[]),
+    (4,[3,1,1,2,2,3,1,1,1,2,3,1,1,2,1,3,1,1,1,2,3,1,1,2,2],[]),
+    (5,[1,1,2,3,1,1,2,2,3,1,1,1,2,3,1,2,2,1],[])]
+
+private def returnSnap108 : RCfg Return₃ 14 :=
+  returnGround7 (.inr (.inl (true,.rulerBack))) [
+    (0,[1,2,2,1,1,2,1,2,1,1,1,2,1,2,2],[]),
+    (1,[1,2,2,1,1,2,1,2,2,1,1,2,2,2,1],[]),
+    (2,[1,1],[1]),
+    (4,[3,1,1,2,2,3,1,1,1,2,3,1,1,2,1,3,1,1,1,2,3,1,1,2,2],[]),
+    (5,[3,1,1,2,2,3,1,1,1,2,3,1,1,2,2,3,1,1,1,2,3,1,2,2,1],[])]
+
+private def returnSnap120 : RCfg Return₃ 14 :=
+  returnGround7 (.inr (.inr (.inl (.rewind)))) [
+    (0,[1,2,2,1,1,2,1,2,1,1,1,2,1,2,2],[]),
+    (1,[1,2,2,1,1,2,1,2,2,1,1,2,2,2,1],[]),
+    (4,[1,1,1,2,3,1,1,2,1,3,1,1,1,2,3,1,1,2,2],[3,2,2,1,1,3]),
+    (5,[1,1,1,2,3,1,1,2,2,3,1,1,1,2,3,1,2,2,1],[3,2,2,1,1,3])]
+
+private def returnSnap132 : RCfg Return₃ 14 :=
+  returnGround7 (.inr (.inr (.inl (.rewind)))) [
+    (0,[1,2,2,1,1,2,1,2,1,1,1,2,1,2,2],[]),
+    (1,[1,2,2,1,1,2,1,2,2,1,1,2,2,2,1],[]),
+    (4,[1,2,3,1,1,2,2],[1,1,3,1,2,1,1,3,2,1,1,1,3,2,2,1,1,3]),
+    (5,[1,2,3,1,2,2,1],[1,1,3,2,2,1,1,3,2,1,1,1,3,2,2,1,1,3])]
+
+private def returnSnap144 : RCfg Return₃ 14 :=
+  returnGround7 (.inr (.inr (.inl (.scan false true)))) [
+    (0,[1,2,2,1,1,2,1,2,1,1,1,2,1,2,2],[]),
+    (1,[1,2,2,1,1,2,1,2,2,1,1,2,2,2,1],[]),
+    (3,[2,2],[2,1]),
+    (4,[1,2],[1,1,3,2,1,1,1,3,1,2,1,1,3,2,1,1,1,3,2,2,1,1,3]),
+    (5,[2,1],[2,1,3,2,1,1,1,3,2,2,1,1,3,2,1,1,1,3,2,2,1,1,3]),
+    (6,[1,1],[])]
+
+private def returnSnap156 : RCfg Return₃ 14 :=
+  returnGround7 (.inr (.inr (.inl (.replay)))) [
+    (0,[1,2,2,1,1,2,1,2,1,1,1,2,1,2,2],[]),
+    (1,[1,2,2,1,1,2,1,2,2,1,1,2,2,2,1],[]),
+    (4,[1,2,1,1],[3,2,1,1,1,3,1,2,1,1,3,2,1,1,1,3,2,2,1,1,3]),
+    (5,[3,1,2,2,1],[2,1,1,1,3,2,2,1,1,3,2,1,1,1,3,2,2,1,1,3])]
+
+private def returnSnap168 : RCfg Return₃ 14 :=
+  returnGround7 (.inr (.inr (.inl (.back false)))) [
+    (0,[1,2,2,1,1,2,1,2,1,1,1,2,1,2,2],[]),
+    (1,[1,2,2,1,1,2,1,2,2,1,1,2,2,2,1],[]),
+    (3,[],[0,2,2,2,1]),
+    (4,[1,2,1,1],[3,1,1,1,1,3,1,2,1,1,3,2,1,1,1,3,2,2,1,1,3]),
+    (5,[3,1,1,1,2,3,1,2,2,1],[2,2,1,1,3,2,1,1,1,3,2,2,1,1,3])]
+
+private def returnSnap180 : RCfg Return₃ 14 :=
+  returnGround7 (.inr (.inr (.inl (.scan true true)))) [
+    (0,[1,2,2,1,1,2,1,2,1,1,1,2,1,2,2],[]),
+    (1,[1,2,2,1,1,2,1,2,2,1,1,2,2,2,1],[]),
+    (3,[1,2,2,2],[]),
+    (4,[2,2,2,2,3,1,1,1,1,3,1,2,1,1],[3,2,1,1,1,3,2,2,1,1,3]),
+    (5,[1,1,2,2,3,1,1,1,2,3,1,2,2,1],[3,2,1,1,1,3,2,2,1,1,3]),
+    (6,[1,2,2,1],[])]
+
+private def returnSnap192 : RCfg Return₃ 14 :=
+  returnGround7 (.inr (.inr (.inl (.choose)))) [
+    (0,[1,2,2,1,1,2,1,2,1,1,1,2,1,2,2],[]),
+    (1,[1,2,2,1,1,2,1,2,2,1,1,2,2,2,1],[]),
+    (4,[3,1,2,2,1,3,1,1,1,1,3,1,2,1,1],[2,1,1,1,3,2,2,1,1,3]),
+    (5,[3,1,1,2,2,3,1,1,1,2,3,1,2,2,1],[2,1,1,1,3,2,2,1,1,3])]
+
+private def returnSnap204 : RCfg Return₃ 14 :=
+  returnGround7 (.inr (.inr (.inl (.replay)))) [
+    (0,[1,2,2,1,1,2,1,2,1,1,1,2,1,2,2],[]),
+    (1,[1,2,2,1,1,2,1,2,2,1,1,2,2,2,1],[]),
+    (4,[1,3,1,2,2,1,3,1,1,1,1,3,1,2,1,1],[1,1,1,3,2,2,1,1,3]),
+    (5,[3,1,1,1,2,3,1,1,2,2,3,1,1,1,2,3,1,2,2,1],[2,2,1,1,3])]
+
+private def returnSnap216 : RCfg Return₃ 14 :=
+  returnGround7 (.inr (.inr (.inl (.back false)))) [
+    (0,[1,2,2,1,1,2,1,2,1,1,1,2,1,2,2],[]),
+    (1,[1,2,2,1,1,2,1,2,2,1,1,2,2,2,1],[]),
+    (3,[2,2],[2,1]),
+    (4,[1,1,3,1,1,1,1,3,1,2,2,1,3,1,1,1,1,3,1,2,1,1],[1,1,3]),
+    (5,[3,1,1,2,2,3,1,1,1,2,3,1,1,2,2,3,1,1,1,2,3,1,2,2,1],[]),
+    (6,[2,2],[2])]
+
+private def returnSnap228 : RCfg Return₃ 14 :=
+  returnGround7 (.inr (.inr (.inr (.tail)))) [
+    (0,[1,2,2,1,1,2,1,2,1,1,1,2,1,2,2],[]),
+    (1,[1,2,2,1,1,2,1,2,2,1,1,2,2,2,1],[]),
+    (4,[1,1,1,1,3,1,1,1,1,3,1,2,2,1,3,1,1,1,1,3,1,2,1,1],[3]),
+    (5,[3,1,1,2,2,3,1,1,1,2,3,1,1,2,2,3,1,1,1,2,3,1,2,2,1],[])]
+
+private def returnSnap240 : RCfg Return₃ 14 :=
+  returnGround7 (.inr (.inr (.inr (.eraseBits)))) [
+    (0,[1,2,2,1,1,2,1,2,1,1,1,2,1,2,2],[]),
+    (1,[1,2,2,1,1,2,1,2,2,1,1,2,2,2,1],[]),
+    (4,[1,1,1,3,1,1,1,1,3,1,2,2,1,3,1,1,1,1,3,1,2,1,1],[1]),
+    (5,[3,1,1,2,2,3,1,1,1,2,3,1,1,2,2,3,1,1,1,2,3,1,2,2,1],[])]
+
+private def returnSnap252 : RCfg Return₃ 14 :=
+  returnGround7 (.inr (.inr (.inr (.replayZero)))) [
+    (0,[1,2,2,1,1,2,1,2,1,1,1,2,1,2,2],[]),
+    (1,[1,2,2,1,1,2,1,2,2,1,1,2,2,2,1],[]),
+    (4,[1,3,1,2,2,1,3,1,1,1,1,3,1,2,1,1],[1,1,1,3]),
+    (5,[3,1,1,2,2,3,1,1,1,2,3,1,1,2,2,3,1,1,1,2,3,1,2,2,1],[])]
+
+private def returnSnap264 : RCfg Return₃ 14 :=
+  returnGround7 (.inr (.inr (.inr (.probe true false)))) [
+    (0,[1,2,2,1,1,2,1,2,1,1,1,2,1,2,2],[]),
+    (1,[1,2,2,1,1,2,1,2,2,1,1,2,2,2,1],[]),
+    (4,[2,1,3,1,1,1,1,3,1,2,1,1],[2,1,3]),
+    (5,[3,1,1,2,2,3,1,1,1,2,3,1,1,2,2,3,1,1,1,2,3,1,2,2,1],[])]
+
+private def returnSnap276 : RCfg Return₃ 14 :=
+  returnGround7 (.inr (.inr (.inr (.rewind)))) [
+    (0,[1,2,2,1,1,2,1,2,1,1,1,2,1,2,2],[]),
+    (1,[1,2,2,1,1,2,1,2,2,1,1,2,2,2,1],[]),
+    (4,[1],[1,2,1,3,1,1,1,1,3,1,2,2,1,3]),
+    (5,[3,1,1,2,2,3,1,1,1,2,3,1,1,2,2,3,1,1,1,2,3,1,2,2,1],[])]
+
+private theorem returnChunk012 :
+    repPrefix returnLocal₃ 12 returnStart7=some returnSnap012 := by cbv
+
+private theorem returnChunk024 :
+    repPrefix returnLocal₃ 12 returnSnap012=some returnSnap024 := by cbv
+
+private theorem returnChunk036 :
+    repPrefix returnLocal₃ 12 returnSnap024=some returnSnap036 := by cbv
+
+private theorem returnChunk048 :
+    repPrefix returnLocal₃ 12 returnSnap036=some returnSnap048 := by cbv
+
+private theorem returnChunk060 :
+    repPrefix returnLocal₃ 12 returnSnap048=some returnSnap060 := by cbv
+
+private theorem returnChunk072 :
+    repPrefix returnLocal₃ 12 returnSnap060=some returnSnap072 := by cbv
+
+private theorem returnChunk084 :
+    repPrefix returnLocal₃ 12 returnSnap072=some returnSnap084 := by cbv
+
+private theorem returnChunk096 :
+    repPrefix returnLocal₃ 12 returnSnap084=some returnSnap096 := by cbv
+
+private theorem returnChunk108 :
+    repPrefix returnLocal₃ 12 returnSnap096=some returnSnap108 := by cbv
+
+private theorem returnChunk120 :
+    repPrefix returnLocal₃ 12 returnSnap108=some returnSnap120 := by cbv
+
+private theorem returnChunk132 :
+    repPrefix returnLocal₃ 12 returnSnap120=some returnSnap132 := by cbv
+
+private theorem returnChunk144 :
+    repPrefix returnLocal₃ 12 returnSnap132=some returnSnap144 := by cbv
+
+private theorem returnChunk156 :
+    repPrefix returnLocal₃ 12 returnSnap144=some returnSnap156 := by cbv
+
+private theorem returnChunk168 :
+    repPrefix returnLocal₃ 12 returnSnap156=some returnSnap168 := by cbv
+
+private theorem returnChunk180 :
+    repPrefix returnLocal₃ 12 returnSnap168=some returnSnap180 := by cbv
+
+private theorem returnChunk192 :
+    repPrefix returnLocal₃ 12 returnSnap180=some returnSnap192 := by cbv
+
+private theorem returnChunk204 :
+    repPrefix returnLocal₃ 12 returnSnap192=some returnSnap204 := by cbv
+
+private theorem returnChunk216 :
+    repPrefix returnLocal₃ 12 returnSnap204=some returnSnap216 := by cbv
+
+private theorem returnChunk228 :
+    repPrefix returnLocal₃ 12 returnSnap216=some returnSnap228 := by cbv
+
+private theorem returnChunk240 :
+    repPrefix returnLocal₃ 12 returnSnap228=some returnSnap240 := by cbv
+
+private theorem returnChunk252 :
+    repPrefix returnLocal₃ 12 returnSnap240=some returnSnap252 := by cbv
+
+private theorem returnChunk264 :
+    repPrefix returnLocal₃ 12 returnSnap252=some returnSnap264 := by cbv
+
+private theorem returnChunk276 :
+    repPrefix returnLocal₃ 12 returnSnap264=some returnSnap276 := by cbv
+
+private theorem returnChunk279 :
+    repPrefix returnLocal₃ 3 returnSnap276=some returnStop7 := by cbv
+
+end
+
+private theorem returnAll7 : repPrefix returnLocal₃ 279 returnStart7=some returnStop7 := by
+  have H012 := returnChunk012
+  have H024 := repPrefix_join returnLocal₃ 12 12 returnStart7 returnSnap012 returnSnap024
+    H012 returnChunk024
+  have H036 := repPrefix_join returnLocal₃ 24 12 returnStart7 returnSnap024 returnSnap036
+    H024 returnChunk036
+  have H048 := repPrefix_join returnLocal₃ 36 12 returnStart7 returnSnap036 returnSnap048
+    H036 returnChunk048
+  have H060 := repPrefix_join returnLocal₃ 48 12 returnStart7 returnSnap048 returnSnap060
+    H048 returnChunk060
+  have H072 := repPrefix_join returnLocal₃ 60 12 returnStart7 returnSnap060 returnSnap072
+    H060 returnChunk072
+  have H084 := repPrefix_join returnLocal₃ 72 12 returnStart7 returnSnap072 returnSnap084
+    H072 returnChunk084
+  have H096 := repPrefix_join returnLocal₃ 84 12 returnStart7 returnSnap084 returnSnap096
+    H084 returnChunk096
+  have H108 := repPrefix_join returnLocal₃ 96 12 returnStart7 returnSnap096 returnSnap108
+    H096 returnChunk108
+  have H120 := repPrefix_join returnLocal₃ 108 12 returnStart7 returnSnap108 returnSnap120
+    H108 returnChunk120
+  have H132 := repPrefix_join returnLocal₃ 120 12 returnStart7 returnSnap120 returnSnap132
+    H120 returnChunk132
+  have H144 := repPrefix_join returnLocal₃ 132 12 returnStart7 returnSnap132 returnSnap144
+    H132 returnChunk144
+  have H156 := repPrefix_join returnLocal₃ 144 12 returnStart7 returnSnap144 returnSnap156
+    H144 returnChunk156
+  have H168 := repPrefix_join returnLocal₃ 156 12 returnStart7 returnSnap156 returnSnap168
+    H156 returnChunk168
+  have H180 := repPrefix_join returnLocal₃ 168 12 returnStart7 returnSnap168 returnSnap180
+    H168 returnChunk180
+  have H192 := repPrefix_join returnLocal₃ 180 12 returnStart7 returnSnap180 returnSnap192
+    H180 returnChunk192
+  have H204 := repPrefix_join returnLocal₃ 192 12 returnStart7 returnSnap192 returnSnap204
+    H192 returnChunk204
+  have H216 := repPrefix_join returnLocal₃ 204 12 returnStart7 returnSnap204 returnSnap216
+    H204 returnChunk216
+  have H228 := repPrefix_join returnLocal₃ 216 12 returnStart7 returnSnap216 returnSnap228
+    H216 returnChunk228
+  have H240 := repPrefix_join returnLocal₃ 228 12 returnStart7 returnSnap228 returnSnap240
+    H228 returnChunk240
+  have H252 := repPrefix_join returnLocal₃ 240 12 returnStart7 returnSnap240 returnSnap252
+    H240 returnChunk252
+  have H264 := repPrefix_join returnLocal₃ 252 12 returnStart7 returnSnap252 returnSnap264
+    H252 returnChunk264
+  have H276 := repPrefix_join returnLocal₃ 264 12 returnStart7 returnSnap264 returnSnap276
+    H264 returnChunk276
+  have H279 := repPrefix_join returnLocal₃ 276 3 returnStart7 returnSnap276 returnStop7
+    H276 returnChunk279
+  exact H279
+
+private theorem returnFirst7 :
+    returnLocal₃.runToHalt 279 (repCfg returnStart7)=some (279,repCfg returnStop7) := by
+  have Idle : repStep returnLocal₃ returnStop7=none := by rfl
+  have R : repRunToHalt returnLocal₃ 279 returnStart7=some (279,returnStop7) :=
+    repPrefix_first returnLocal₃ 279 0 returnStart7 returnStop7 returnAll7 Idle
+  (rw [repRunToHalt_denote,R]; rfl)
+
+private theorem c2InProjection7 (b : Fin (tapes₃ 2) → Tape Bool) (C : c2ReturnIn7 b) :
+    residentTapeView (returnLanes₃ 2) (.inl (),b)=repCfg returnStart7 := by
+  have Lane (i : Fin 7) (v : Bool) : b ((returnLanes₃ 2).address (returnPort₃ i v))=
+      repTape ((returnVector7 retIn7).get (returnPort₃ i v)) := by
+    rw [returnLaneAt₃,returnVectorAt7,C i v]
+    fin_cases i <;> first | exact (repWord_tape _ _ v).symm | exact (repOf_tape [] []).symm
+  refine Prod.ext rfl (funext fun j => ?_)
+  rw [←returnNumber₃.symm_apply_apply j]
+  exact Lane (returnNumber₃ j).1 (returnNumber₃ j).2
+
+/-- Only examine the true C2 halt returned by the preceding run. No
+earlier product is evaluated again, no wire is decoded a second time,
+and the old protected F/Q/count lanes are not used by the suffix. -/
+theorem c2_residue_first_f7
+    (u : FixedBitMultitape.Config (ColdSecondRelay.Phase₂ 2 kpos) (tapes₃ 2))
+    (Tag : u.1=afterC2 2 kpos) (On : c2ReturnIn7 u.2) :
+    ∃ z : FixedBitMultitape.Config (Phase₃ 2 kpos) (tapes₃ 2),
+      (machine₃ kpos kgt).runToHalt 280 (.inl u.1,u.2)=some (280,z) ∧
+      z.1=.inr (.inr (.inr (.inr .done))) ∧
+      (∀ v, z.2 (outputAddress₃ 2 v)=macPackedTape ⟨[],c2R7⟩ v) ∧
+      (∀ (i : Fin 7) (v : Bool), z.2 (address₃ 2 i v)=
+        match i.val with
+        | 0 => prepackedWordTape c2A7.reverse [] v
+        | 1 => prepackedWordTape c2FQ7.reverse [] v
+        | 2 => prepackedWordTape [] c2Width7 v
+        | 3 => prepackedWordTape [] c2Prime7 v
+        | 4 => macPackedTape ⟨[],c2R7⟩ v
+        | 5 => macPackedTape ⟨(c2ReturnPacked [6,1,3,1,3]).reverse,[]⟩ v
+        | _ => Tape.mk₂ [] []) ∧
+      ∀ a, (returnLanes₃ 2).select a=none → z.2 a=u.2 a := by
+  have L : returnLocal₃.runToHalt 279 (residentTapeView (returnLanes₃ 2) (.inl (),u.2))=
+      some (279,repCfg returnStop7) := by rw [c2InProjection7 _ On]; exact returnFirst7
+  obtain ⟨b,Run,Read,Keep⟩ := mountedAfterC2₃ kpos kgt u.2 279 (repCfg returnStop7) L
+  have At (i : Fin 7) (v : Bool) : b (address₃ 2 i v)=repTape (retOut7 i v) := by
+    have E := congrFun (congrArg Prod.snd Read) (returnPort₃ i v)
+    change b ((returnLanes₃ 2).address (returnPort₃ i v))=
+      repTape ((returnVector7 retOut7).get (returnPort₃ i v)) at E
+    rwa [returnLaneAt₃,returnVectorAt7] at E
+  refine ⟨(.inr (repCfg returnStop7).1,b),?_,rfl,?_,?_,Keep⟩
+  · rw [Tag]; exact Run
+  · intro v
+    exact (At 4 v).trans (repPacked₃_eq _ _ _)
+  · intro i v
+    change b (address₃ 2 i v)=_
+    rw [At i v]
+    fin_cases i <;> first | exact repWord_tape _ _ v |
+      exact repPacked₃_eq _ _ v | exact repOf_tape [] []
+
+private noncomputable def polyF₂ : Polynomial (ZMod 7) :=
+  Polynomial.monomial 0 1 + Polynomial.monomial 1 2 +
+    Polynomial.monomial 2 3 + Polynomial.monomial 3 1
+private noncomputable def polyQ₂ : Polynomial (ZMod 7) :=
+  Polynomial.monomial 0 6 + Polynomial.monomial 1 3
+
+private theorem degF₂ : polyF₂.natDegree≤3 := by
+  apply Polynomial.natDegree_le_iff_coeff_eq_zero.mpr
+  intro i hi
+  have E0 : 0≠i := by omega
+  have E1 : 1≠i := by omega
+  have E2 : 2≠i := by omega
+  have E3 : 3≠i := by omega
+  simp only [polyF₂,Polynomial.coeff_add,Polynomial.coeff_monomial,Finsupp.single_apply,
+    ite_eq_right (Ne.symm E0),ite_eq_right (Ne.symm E1),ite_eq_right (Ne.symm E2),
+    ite_eq_right (Ne.symm E3),add_zero]
+
+private theorem degQ₂ : polyQ₂.natDegree≤1 := by
+  apply Polynomial.natDegree_le_iff_coeff_eq_zero.mpr
+  intro i hi
+  have E0 : 0≠i := by omega
+  have E1 : 1≠i := by omega
+  simp only [polyQ₂,Polynomial.coeff_add,Polynomial.coeff_monomial,Finsupp.single_apply,
+    ite_eq_right (Ne.symm E0),ite_eq_right (Ne.symm E1),add_zero]
+
+private theorem rowF₂ : (residentDenseCoefficients 3 3 polyF₂).flatten=packFixedBlocks 3 [1,2,3,1] := by
+  change packFixedBlocks 3 ([polyF₂.coeff 0,polyF₂.coeff 1,polyF₂.coeff 2,polyF₂.coeff 3].map ZMod.val)=_
+  simp only [polyF₂,Polynomial.coeff_add,Polynomial.coeff_monomial,Finsupp.single_apply]
+  decide
+
+private theorem rowQ₂ : (residentDenseCoefficients 3 1 polyQ₂).flatten=packFixedBlocks 3 [6,3] := by
+  change packFixedBlocks 3 ([polyQ₂.coeff 0,polyQ₂.coeff 1].map ZMod.val)=_
+  simp only [polyQ₂,Polynomial.coeff_add,Polynomial.coeff_monomial,Finsupp.single_apply]
+  decide
+
+private theorem literalFQ₂ :
+    packFixedBlocks 3 ((denseCoeffs (polyF₂*polyQ₂) 5).map ZMod.val)=c2FQ7 := by
+  change packFixedBlocks 3 ([(polyF₂*polyQ₂).coeff 0,(polyF₂*polyQ₂).coeff 1,
+    (polyF₂*polyQ₂).coeff 2,(polyF₂*polyQ₂).coeff 3,(polyF₂*polyQ₂).coeff 4].map ZMod.val)=_
+  simp only [polyF₂,polyQ₂,add_mul,mul_add,Polynomial.monomial_mul_monomial,Polynomial.coeff_add,
+    Polynomial.coeff_monomial,Finsupp.single_apply]
+  decide
+
+/-- Certified original engine rows at the precise wire already emitted
+by the second relay. In particular this retains the real restored pair,
+not a new mount of the computed FQ digits. -/
+private theorem cold2 :
+    ∃ fuel t out, C.runToHalt fuel (oldStart payload₂)=some (t,out) ∧
+      out.1=.inr .done ∧ ∀ v, out.2 (residentDenseOutputAddress 2 v)=prepackedWordTape [] c2FQ7 v := by
+  obtain ⟨s,old,word,Run,Proj,On,V,Observe⟩ :=
+    mountedDenseProductArithmeticAt (p:=7) kpos kgt polyF₂ polyQ₂ 3 4 3 3 1 seed div
+      (by decide) (by decide) degF₂ degQ₂ (by decide) (by decide) (by decide)
+      (by decide) (by decide) (by decide) (by decide) (by decide)
+      (by simpa [seed] using (canonicalReciprocalCertificate (p:=7) (by decide) 7).2)
+  obtain ⟨fuel,t,out,_,_,R,_,Tag,Keep⟩ := mountedResidentDenseSourceAt_withView 2 _ _ _
+    kpos kgt s old word Run Proj On V Observe
+  have W : denseFieldPayload (residentDenseCoefficients 3 3 polyF₂).flatten
+      (residentDenseCoefficients 3 1 polyQ₂).flatten seed div
+      (List.replicate 7 false) (List.replicate 5 true)
+      (List.replicate 3 false) (List.replicate 3 false) (List.replicate 4 false)=payload₂ := by
+    rw [rowF₂,rowQ₂]
+    rfl
+  refine ⟨fuel,t,out,?_,Tag,fun v => literalFQ₂ ▸ Keep v⟩
+  rw [←W]
+  exact R
+
+private abbrev J₂ := FixedBitMultitape.Config (Phase₂ 2 kpos) (tapes 2)
+private abbrev S₂ := FixedBitMultitape.Config (SourceQ 2 kpos) (tapes 2)
+private def K₂ := machine₂ kpos kgt
+private def c2Lanes7 := (ColdSecondRelay.ports2 2).C2
+private def c2Engine7 := residentTapeMachine c2Lanes7 C
+private def c2Stamp7 (s : S₂) : J₂ := (.inr (.inr s.1),s.2)
+
+private theorem c2_stamp_step (s : S₂) : K₂.step (c2Stamp7 s)=(c2Engine7.step s).map c2Stamp7 := by
+  simp only [FixedBitMultitape.step,K₂,c2Stamp7,c2Engine7,machine₂,Option.map_map]
+  rfl
+
+private theorem c2_stamp_run (t : Nat) (s : S₂) :
+    K₂.run t (c2Stamp7 s)=c2Stamp7 (c2Engine7.run t s) := by
+  induction t generalizing s with
+  | zero => rfl
+  | succ t ih =>
+    cases E : c2Engine7.step s <;>
+      simp only [FixedBitMultitape.run,FixedBitMultitape.advance,c2_stamp_step,E,
+        Option.map_none,Option.map_some,Option.getD_none,Option.getD_some,ih]
+
+private theorem ambient_idle {Q : Type} {m n : Nat} (E : ResidentTapeLanes m n)
+    (A : FixedBitMultitape Q m) (s : FixedBitMultitape.Config Q n) :
+    (residentTapeMachine E A).step s=none ↔ A.step (residentTapeView E s)=none := by
+  simp only [FixedBitMultitape.step,residentTapeMachine,residentTapeView]
+  cases A.transition s.1 (fun i => (s.2 (E.address i)).head) <;> simp
+
+private theorem c2_engine_away (a : Fin 23) :
+    c2Lanes7.select (oldAddress (outerAddress 2 a))=none := by
+  cases E : c2Lanes7.select (oldAddress (outerAddress 2 a)) with
+  | none => rfl
+  | some i =>
+    have H := c2Lanes7.exactSelect _ _ E
+    change oldAddress (engineAddress 2 2 i)=oldAddress (outerAddress 2 a) at H
+    exact (engineAddress_ne_outer 2 2 i a (ColdSecondRelay.oldAddress_injective _ H)).elim
+
+private theorem c2_engine_keeps_loan (j : Fin (tapes 2)) (H : tapeCount 2≤j.val) :
+    c2Lanes7.select j=none := by
+  cases E : c2Lanes7.select j with
+  | none => rfl
+  | some i =>
+    have B := c2Lanes7.exactSelect j i E
+    change oldAddress (engineAddress 2 2 i)=j at B
+    have V : (engineAddress 2 2 i).val=j.val := congrArg Fin.val B
+    exact ((Nat.not_lt_of_ge H) (V ▸ (engineAddress 2 2 i).isLt)).elim
+
+private theorem observed_C2_product (s : J₂) (Tag : s.1=nextStart₂ 2 kpos)
+    (Bank : ∀ i, s.2 (oldAddress (engineAddress 2 2 i))=(oldStart payload₂).2 i) :
+    ∃ t w, 0<t ∧ K₂.run t s=w ∧ w.1=afterC2 2 kpos ∧
+      (∀ v, w.2 (oldAddress (engineAddress 2 2 (residentDenseOutputAddress 2 v)))=
+        prepackedWordTape [] c2FQ7 v) ∧
+      (∀ i<t, K₂.step (K₂.run i s)≠none) ∧
+      ∀ j, c2Lanes7.select j=none → w.2 j=s.2 j := by
+  obtain ⟨fuel,t,out,R,End,Raw⟩ := cold2
+  obtain ⟨Done,_,Live⟩ := C.runToHalt_spec _ _ _ _ R
+  let init : S₂ := ((oldStart payload₂).1,s.2)
+  have S : c2Stamp7 init=s := Prod.ext Tag.symm rfl
+  have I : residentTapeView c2Lanes7 init=oldStart payload₂ := Prod.ext rfl (funext Bank)
+  let done := c2Engine7.run t init
+  have V (i : Nat) : residentTapeView c2Lanes7 (c2Engine7.run i init)=C.run i (oldStart payload₂) :=
+    ((residentTapeRun c2Lanes7 C init i).1).trans (congrArg (C.run i) I)
+  have D : residentTapeView c2Lanes7 done=out := (V t).trans Done
+  have Positive : 0<t := by
+    cases t with
+    | zero =>
+      have B := congrArg Prod.fst Done
+      rw [End] at B
+      cases B
+    | succ t => exact Nat.zero_lt_succ _
+  have Phase := (congrArg Prod.fst D).trans End
+  refine ⟨t,c2Stamp7 done,Positive,?_,congrArg (fun q => (.inr (.inr q) : Phase₂ 2 kpos)) Phase,?_,?_,?_⟩
+  · rw [←S,c2_stamp_run]
+  · intro v
+    exact (congrFun (congrArg Prod.snd D) (residentDenseOutputAddress 2 v)).trans (Raw v)
+  · intro i Hi H
+    rw [←S,c2_stamp_run,c2_stamp_step] at H
+    have Idle : c2Engine7.step (c2Engine7.run i init)=none := by
+      cases E : c2Engine7.step (c2Engine7.run i init) with
+      | none => rfl
+      | some z => simp [E] at H
+    have L := (ambient_idle c2Lanes7 C (c2Engine7.run i init)).1 Idle
+    rw [V i] at L
+    exact Live i Hi L
+  · exact (residentTapeRun c2Lanes7 C init t).2
+
+private def finalMachine7 := machine₃ kpos kgt
+private def prior7 := ColdFinalRelay.priorLanes₃ 2
+private def oldOnFinal7 := residentTapeMachine prior7 K₂
+private abbrev Jprior₃ := FixedBitMultitape.Config (Phase₂ 2 kpos) (tapes₃ 2)
+private abbrev J₃ := FixedBitMultitape.Config (Phase₃ 2 kpos) (tapes₃ 2)
+private def priorStamp₃ (s : Jprior₃) : J₃ := (.inl s.1,s.2)
+
+set_option maxRecDepth 8192 in
+private theorem prior_stamp_live (s t : Jprior₃) (H : oldOnFinal7.step s=some t) :
+    finalMachine7.step (priorStamp₃ s)=some (priorStamp₃ t) := by
+  unfold FixedBitMultitape.step at H
+  cases E : oldOnFinal7.transition s.1 (fun j => (s.2 j).head) with
+  | none => rw [E] at H; cases H
+  | some p =>
+    rcases p with ⟨q,row⟩
+    rw [E] at H
+    have T : (q,fun j => onTape (row j) (s.2 j))=t := Option.some.inj H
+    subst t
+    have E' : (residentTapeMachine (ColdFinalRelay.priorLanes₃ 2)
+        (machine₂ kpos kgt)).transition s.1 (fun j => (s.2 j).head)=some (q,row) := by
+      simpa only [oldOnFinal7,prior7,K₂] using E
+    have F : finalMachine7.transition (.inl s.1) (fun j => (s.2 j).head)=some (.inl q,row) := by
+      simp only [finalMachine7,machine₃,E']
+    simp only [FixedBitMultitape.step,priorStamp₃,F,Option.map_some]
+    rfl
+
+private theorem initial_final_at (b : Fin (tapes 2) → Tape Bool) (a : Fin (tapes 2)) :
+    initialBank₃ 2 b (oldAddress a)=b a := by
+  have H : (oldAddress a).val<tapes 2 := a.isLt
+  simp only [initialBank₃,dite_eq_left H]
+  rfl
+
+private theorem initial_final_park (b : Fin (tapes 2) → Tape Bool) (a : Fin (tapes₃ 2))
+    (H : tapes 2≤a.val) : initialBank₃ 2 b a=Tape.mk₁ [] := by
+  simp only [initialBank₃,dite_eq_right (Nat.not_lt_of_ge H)]
+
+private theorem prior_select_park (a : Fin (tapes₃ 2)) (H : tapes 2≤a.val) :
+    prior7.select a=none := by
+  cases E : prior7.select a with
+  | none => rfl
+  | some j =>
+    have J := prior7.exactSelect a j E
+    have V : j.val=a.val := congrArg Fin.val J
+    exact ((Nat.not_lt_of_ge H) (V ▸ j.isLt)).elim
+
+/-- Only the original prior live rows are transported. At the C2
+terminal the new return gate has not yet been taken. -/
+private theorem before_return7 (s : J₂) (n : Nat) (L : ∀ i<n, K₂.step (K₂.run i s)≠none) :
+    ∃ b : Fin (tapes₃ 2) → Tape Bool,
+      finalMachine7.run n (.inl s.1,initialBank₃ 2 s.2)=(.inl (K₂.run n s).1,b) ∧
+      (∀ a, b (oldAddress a)=(K₂.run n s).2 a) ∧
+      (∀ a, tapes 2≤a.val → b a=Tape.mk₁ []) ∧
+      ∀ i<n, finalMachine7.step (finalMachine7.run i (.inl s.1,initialBank₃ 2 s.2))≠none := by
+  let init : Jprior₃ := (s.1,initialBank₃ 2 s.2)
+  have On : residentTapeView prior7 init=s := Prod.ext rfl (funext fun j => initial_final_at s.2 j)
+  have V (i : Nat) : residentTapeView prior7 (oldOnFinal7.run i init)=K₂.run i s :=
+    ((residentTapeRun prior7 K₂ init i).1).trans (congrArg (K₂.run i) On)
+  have Active (i : Nat) (I : i<n) : oldOnFinal7.step (oldOnFinal7.run i init)≠none := by
+    intro N
+    have E := (ambient_idle prior7 K₂ (oldOnFinal7.run i init)).1 N
+    rw [V i] at E
+    exact L i I E
+  have R (i : Nat) (I : i≤n) : finalMachine7.run i (priorStamp₃ init)=priorStamp₃ (oldOnFinal7.run i init) :=
+    live_prefix oldOnFinal7 finalMachine7 priorStamp₃ (fun E => prior_stamp_live _ _ E) i init
+      (fun j J => Active j (lt_of_lt_of_le J I))
+  refine ⟨(oldOnFinal7.run n init).2,?_,?_,?_,?_⟩
+  · change finalMachine7.run n (priorStamp₃ init)=_
+    rw [R n le_rfl]
+    exact Prod.ext (congrArg Sum.inl (congrArg Prod.fst (V n))) rfl
+  · intro j
+    exact congrFun (congrArg Prod.snd (V n)) j
+  · intro a A
+    exact ((residentTapeRun prior7 K₂ init n).2 _ (prior_select_park a A)).trans (initial_final_park s.2 a A)
+  · intro i I
+    change finalMachine7.step (finalMachine7.run i (priorStamp₃ init))≠none
+    rw [R i I.le]
+    cases E : oldOnFinal7.step (oldOnFinal7.run i init) with
+    | none => exact (Active i I E).elim
+    | some t =>
+      rw [prior_stamp_live _ _ E]
+      simp
+
+private theorem append_first7 {Q : Type} {n : Nat} (A : FixedBitMultitape Q n)
+    (s z out : FixedBitMultitape.Config Q n) (i j : Nat)
+    (Run : A.run i s=z) (Live : ∀ l < i, A.step (A.run l s)≠none)
+    (Tail : A.runToHalt j z=some (j,out)) :
+    A.runToHalt (i+j) s=some (i+j,out) := by
+  induction i generalizing s with
+  | zero =>
+    change s=z at Run
+    subst s
+    simpa only [Nat.zero_add] using Tail
+  | succ i ih =>
+    cases E : A.step s with
+    | none => exact (Live 0 (Nat.zero_lt_succ i) E).elim
+    | some next =>
+      have R : A.run i next=z := by
+        simpa only [FixedBitMultitape.run,FixedBitMultitape.advance,E,Option.getD_some] using Run
+      have L (l : Nat) (H : l < i) : A.step (A.run l next)≠none := by
+        have F := Live (l+1) (Nat.succ_lt_succ H)
+        simpa only [FixedBitMultitape.run,FixedBitMultitape.advance,E,Option.getD_some] using F
+      rw [Nat.succ_add,FixedBitMultitape.runToHalt,E]
+      change (A.runToHalt (i+j) next).map (fun p => (p.1+1,p.2)) = _
+      rw [ih next R L]
+      rfl
+
+private theorem exact_return_outer7 (i : Fin 3) (v : Bool) :
+    repTape (retainedRep (returnOuter7 i v))=
+      match i.val with
+      | 0 => prepackedWordTape (c2A7.take 8).reverse (c2A7.drop 8) v
+      | 1 => prepackedWordTape [] c2Width7 v
+      | _ => prepackedWordTape [] c2Prime7 v := by
+  fin_cases i <;> cases v
+  · exact repWord_tape _ _ _
+  · exact repWord_tape _ _ _
+  · exact ownedRep_tape 12
+  · exact ownedRep_tape 13
+  · exact ownedRep_tape 4
+  · exact ownedRep_tape 5
+
+private noncomputable def coldStartup₃ : J₃ :=
+  let s := liftSecond (lift0 (oldStart payload0))
+  (.inl s.1,initialBank₃ 2 s.2)
+
+/-- The three original arithmetic invocations and the paid residue
+return are one first halt on the already numbered board. The six
+final tapes are blank from startup, not rebuilt at the C2 terminal. -/
+theorem one_cold_residue_first_f7_withDivisor :
+    ∃ (oldTicks c2Ticks : Nat) (out : J₃),
+      finalMachine7.runToHalt (oldTicks+c2Ticks+280) coldStartup₃=
+        some (oldTicks+c2Ticks+280,out) ∧
+      out.1=.inr (.inr (.inr (.inr .done))) ∧
+      (∀ v, out.2 (outputAddress₃ 2 v)=macPackedTape ⟨[],c2R7⟩ v) ∧
+      ∀ v, out.2 (oldAddress (divisorAddress 2 v))=
+        prepackedWordTape [] (packFixedBlocks 3 [1,2,3,1]) v := by
+  obtain ⟨t₀,_,t₁,_,s,_,_,_,Reached,Tag,_,Bank,Keepers,FKeep⟩ := reached_C2_same_machine
+  obtain ⟨t,w,Pos,Run,End,FQ,Live,OldPark⟩ := observed_C2_product s Tag Bank
+  let first := liftSecond (lift0 (oldStart payload0))
+  let a := t₀+t₁+547
+  have Before : K₂.run a first=s := Reached
+  have ActiveAt : K₂.step (K₂.run a first)≠none := by
+    rw [Before]
+    exact Live 0 Pos
+  have Prefix : K₂.run (a+t) first=w := by rw [FixedBitMultitape.run_add,Before,Run]
+  have OldLive (i : Nat) (I : i<a+t) : K₂.step (K₂.run i first)≠none := by
+    by_cases H : i<a
+    · exact before_live K₂ first i a H ActiveAt
+    · have J : i-a<t := by omega
+      rw [show i=a+(i-a) by omega,FixedBitMultitape.run_add,Before]
+      exact Live _ J
+  obtain ⟨b,Big,At,Blank,BigLive⟩ := before_return7 first (a+t) OldLive
+  rw [Prefix] at Big At
+  have K (i : Fin 3) (v : Bool) :
+      b (oldAddress (oldAddress (outerAddress 2 (returnOuter7 i v))))=
+        repTape (retainedRep (returnOuter7 i v)) :=
+    (At _).trans ((OldPark _ (c2_engine_away (returnOuter7 i v))).trans (Keepers i v))
+  have Ready : c2ReturnIn7 b := by
+    intro i v
+    fin_cases i
+    · change b (address₃ 2 0 v)=_
+      rw [inputA_address]
+      cases v
+      · exact (K 0 false).trans (exact_return_outer7 0 false)
+      · exact (K 0 true).trans (exact_return_outer7 0 true)
+    · change b (address₃ 2 1 v)=_
+      rw [inputFQ_address,At]
+      exact FQ v
+    · change b (address₃ 2 2 v)=_
+      rw [ruler_address]
+      cases v
+      · exact (K 1 false).trans (exact_return_outer7 1 false)
+      · exact (K 1 true).trans (exact_return_outer7 1 true)
+    · change b (address₃ 2 3 v)=_
+      rw [prime_address]
+      cases v
+      · exact (K 2 false).trans (exact_return_outer7 2 false)
+      · exact (K 2 true).trans (exact_return_outer7 2 true)
+    · exact Blank _ (by cases v <;> decide)
+    · exact Blank _ (by cases v <;> decide)
+    · exact Blank _ (by cases v <;> decide)
+  obtain ⟨out,Suffix,Done,W,_,Keep⟩ := c2_residue_first_f7 (w.1,b) End Ready
+  refine ⟨a,t,out,append_first7 finalMachine7 _ _ _ (a+t) 280 Big BigLive Suffix,Done,W,?_⟩
+  intro v
+  let a := divisorAddress 2 v
+  have I : tapeCount 2≤a.val := by
+    cases v <;> decide
+  exact (Keep _ (returnKeepsSecondLoans₃ 2 a I)).trans
+    ((At a).trans ((OldPark a (c2_engine_keeps_loan a I)).trans (FKeep v)))
+
+/-- The legacy residue-only observation of the same first halt. -/
+theorem one_cold_residue_first_f7 :
+    ∃ (oldTicks c2Ticks : Nat) (out : J₃),
+      finalMachine7.runToHalt (oldTicks+c2Ticks+280) coldStartup₃=
+        some (oldTicks+c2Ticks+280,out) ∧
+      out.1=.inr (.inr (.inr (.inr .done))) ∧
+      ∀ v, out.2 (outputAddress₃ 2 v)=macPackedTape ⟨[],c2R7⟩ v := by
+  obtain ⟨a,t,out,Run,Done,R,_⟩ := one_cold_residue_first_f7_withDivisor
+  exact ⟨a,t,out,Run,Done,R⟩
+
+open Polynomial
+
+private noncomputable def polyR7 : Polynomial (ZMod 7) := monomial 0 4 + monomial 2 6
+
+private theorem degR7 : polyR7.natDegree≤2 := by
+  apply natDegree_le_iff_coeff_eq_zero.mpr
+  intro i hi
+  have E0 : i≠0 := by omega
+  have E2 : i≠2 := by omega
+  simp only [polyR7,coeff_add,coeff_monomial,Finsupp.single_apply,
+    ite_eq_right E0,ite_eq_right E2,add_zero]
+
+/-- At the literal degrees the actual C2 quotient already identifies
+    the monic residue. This uses finite coefficient arithmetic, not
+    another execution of any arithmetic transaction. -/
+private theorem actual_modByMonic7 : (x*y) %ₘ polyF₂=polyR7 := by
+  let : Fact (1 < (7 : Nat)) := ⟨by decide⟩
+  have F3 : polyF₂.coeff 3=1 := by
+    simp only [polyF₂,coeff_add,coeff_monomial,Finsupp.single_apply]
+    decide
+  have Fn : polyF₂.natDegree=3 :=
+    natDegree_eq_of_le_of_coeff_ne_zero degF₂
+      (by simpa only [F3] using (one_ne_zero : (1 : ZMod 7)≠0))
+  have Fm : polyF₂.Monic := monic_of_natDegree_le_of_coeff_eq_one 3 degF₂ F3
+  have dXY : (x*y).natDegree≤4 := natDegree_mul_le.trans (Nat.add_le_add dx dy)
+  have dFQ : (polyF₂*polyQ₂).natDegree≤4 := natDegree_mul_le.trans (Nat.add_le_add degF₂ degQ₂)
+  have sum : polyR7 + polyF₂*polyQ₂=x*y := by
+    have low (i : Fin 5) : (polyR7+polyF₂*polyQ₂).coeff i.val=(x*y).coeff i.val := by
+      fin_cases i <;> (simp only [polyR7,polyF₂,polyQ₂,x,y,add_mul,mul_add,
+        monomial_mul_monomial,coeff_add,coeff_monomial,Finsupp.single_apply]; decide)
+    ext i
+    by_cases I : i<5
+    · exact low ⟨i,I⟩
+    · have R0 : polyR7.coeff i=0 := coeff_eq_zero_of_natDegree_lt (degR7.trans_lt (by omega))
+      have P0 : (polyF₂*polyQ₂).coeff i=0 := coeff_eq_zero_of_natDegree_lt (dFQ.trans_lt (by omega))
+      have A0 : (x*y).coeff i=0 := coeff_eq_zero_of_natDegree_lt (dXY.trans_lt (by omega))
+      rw [coeff_add,R0,P0,A0,add_zero]
+  have dr : polyR7.degree<polyF₂.degree := by
+    rw [degree_eq_natDegree Fm.ne_zero,Fn,degree_lt_iff_coeff_zero]
+    intro i I
+    exact coeff_eq_zero_of_natDegree_lt (degR7.trans_lt (by omega))
+  exact (div_modByMonic_unique polyQ₂ polyR7 Fm ⟨sum,dr⟩).2
+
+private theorem actual_modByMonic_packed7 :
+    c2R7=c2ReturnPacked ((denseCoeffs ((x*y) %ₘ polyF₂) 3).map ZMod.val) := by
+  rw [actual_modByMonic7]
+  have Bits : (denseCoeffs polyR7 3).map ZMod.val = [4,0,6] := by
+    change ([polyR7.coeff 0,polyR7.coeff 1,polyR7.coeff 2].map ZMod.val) = [4,0,6]
+    simp only [polyR7,coeff_add,coeff_monomial,Finsupp.single_apply]
+    decide
+  rw [Bits]
+  rfl
+
+/-- Literal same first halt and same returned packed head. The three
+    displayed coefficient slots encode the canonical monic remainder
+    of the original x*y modulo this run's polyF₂. -/
+theorem one_cold_modByMonic_first_f7 :
+    ∃ (oldTicks c2Ticks : Nat) (out : J₃),
+      finalMachine7.runToHalt (oldTicks+c2Ticks+280) coldStartup₃=
+        some (oldTicks+c2Ticks+280,out) ∧
+      out.1=.inr (.inr (.inr (.inr .done))) ∧
+      ∀ v, out.2 (outputAddress₃ 2 v)=macPackedTape
+        ⟨[],c2ReturnPacked ((denseCoeffs ((x*y) %ₘ polyF₂) 3).map ZMod.val)⟩ v := by
+  obtain ⟨oldTicks,c2Ticks,out,Run,Done,Word⟩ := one_cold_residue_first_f7
+  refine ⟨oldTicks,c2Ticks,out,Run,Done,?_⟩
+  intro v
+  rw [← actual_modByMonic_packed7]
+  exact Word v
 
 end F7Fixture
 

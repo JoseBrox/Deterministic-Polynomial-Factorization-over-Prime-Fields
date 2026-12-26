@@ -1664,11 +1664,24 @@ private theorem residentDenseCoreReady (k : Nat) (hk : 0<k) (Hk : 1<k)
   exact denseInvokeMultitape_halt (residentDenseNumber k) (residentDenseLeft k) (residentDenseRight k)
     ((residentDenseMachineAt k) hk Hk) (.inl (.front .enter,residentLayoutAt k)) s Full
 
+/-- The arithmetic output pair inside the already serialized cold source;
+the two outer tapes are ordinary output and ordinary input. -/
+def residentDenseOutputAddress (k : Nat) (v : Bool) : Fin (residentDenseTapeCount k+2) :=
+  (residentDenseDrain k v).succ
+
+/-- These two restored residue tracks are distinct even after both
+ordinary source tapes were added. -/
+theorem residentDenseOutputAddress_injective (k : Nat) :
+    Function.Injective (residentDenseOutputAddress k) := by
+  intro v u E
+  exact residentDenseDrain_injective k (Fin.succ_inj.mp E)
+
 set_option maxRecDepth 10000 in
 set_option maxHeartbeats 1300000 in
 /-- Use the same physical nine-field loader and output drain, without
-a caller-specific source serializer or a second computation. -/
-theorem mountedResidentDenseSourceAt (k : Nat) (payload : Fin 9 → List Bool) (bits : List Bool) (budget : Nat)
+a caller-specific source serializer or a second computation. The
+escaped field and its original restored resident pair are both returned. -/
+theorem mountedResidentDenseSourceAt_withView (k : Nat) (payload : Fin 9 → List Bool) (bits : List Bool) (budget : Nat)
     (hk : 0<k) (Hk : 1<k) (s : FixedBitMultitape.Config (ResidentControl k hk) (residentDenseTapeCount k))
     (old : ToomFixedBatchState k (residentPackedTapeCount k) hk) (word : BaseBitPair)
     (Run : ChargedSegment ((residentDenseTickAt k) hk Hk)
@@ -1681,7 +1694,8 @@ theorem mountedResidentDenseSourceAt (k : Nat) (payload : Fin 9 → List Bool) (
       t≤d ∧ d≤3*denseFieldSize payload+36+budget+(4*bits.length+6) ∧
       ((residentDenseSource k) hk Hk).runToHalt d
         (prepackedOutputLift (Tape.mk₁ []) (prepackedInitial 0 (bootWire (List.ofFn payload))))=some (t,out) ∧
-      out.2 0=Tape.mk₁ (prepackedField bits) := by
+      out.2 0=Tape.mk₁ (prepackedField bits) ∧ out.1=.inr .done ∧
+      ∀ v, out.2 (residentDenseOutputAddress k v)=prepackedWordTape [] bits v := by
   obtain ⟨ticks,Cap,Run⟩ := Run
   let src := bootWire (List.ofFn payload)
   let z := prepackedLift (m:=9) (Tape.mk₂ src.reverse []) (DenseInvokePhase.compute s.1,s.2)
@@ -1707,7 +1721,28 @@ theorem mountedResidentDenseSourceAt (k : Nat) (payload : Fin 9 → List Bool) (
     exact (Pair v).trans (toomStandardWordTape_eq View v)
   obtain ⟨d,D,t,T,All⟩ := mountedReciprocalSourceOutput ((residentDenseLoader k) hk Hk)
     src (residentDenseDrain k) (residentDenseDrain_injective k) (3*denseFieldSize payload+36+ticks) z bits Ready Stop Word
-  exact ⟨d,t,_,T,D.trans (Nat.add_le_add_right (Nat.add_le_add_left Cap _) _),All,rfl⟩
+  refine ⟨d,t,_,T,D.trans (Nat.add_le_add_right (Nat.add_le_add_left Cap _) _),All,rfl,rfl,?_⟩
+  intro v
+  exact Word v
+
+/-- Ordinary escaped output projection of the same paid source and drain. -/
+theorem mountedResidentDenseSourceAt (k : Nat) (payload : Fin 9 → List Bool) (bits : List Bool) (budget : Nat)
+    (hk : 0<k) (Hk : 1<k) (s : FixedBitMultitape.Config (ResidentControl k hk) (residentDenseTapeCount k))
+    (old : ToomFixedBatchState k (residentPackedTapeCount k) hk) (word : BaseBitPair)
+    (Run : ChargedSegment ((residentDenseTickAt k) hk Hk)
+      (.pack (.left .choose),(denseFieldBankAt k) payload) (.compute s.1,s.2) [] budget)
+    (Proj : residentTapeView (residentDenseInclusion k) s=residentConfig (.reciprocal old))
+    (Pair : ∀ v, s.2 ((residentDenseNumber k).symm (.inl (.inl 14,v)))=toomStandardBitTape (word v))
+    (View : WordBitView word ⟨[],bits⟩)
+    (Output : toomFixedBatchOutput (residentCorrectionAt k) (residentPackedNumber k) old=some (fun v => toomStandardBitTape (word v))) :
+    ∃ (d t : Nat) (out : FixedBitMultitape.Config _ (residentDenseTapeCount k+2)),
+      t≤d ∧ d≤3*denseFieldSize payload+36+budget+(4*bits.length+6) ∧
+      ((residentDenseSource k) hk Hk).runToHalt d
+        (prepackedOutputLift (Tape.mk₁ []) (prepackedInitial 0 (bootWire (List.ofFn payload))))=some (t,out) ∧
+      out.2 0=Tape.mk₁ (prepackedField bits) := by
+  obtain ⟨d,t,z,T,D,R,W,_,_⟩ :=
+    mountedResidentDenseSourceAt_withView k payload bits budget hk Hk s old word Run Proj Pair View Output
+  exact ⟨d,t,z,T,D,R,W⟩
 
 set_option maxRecDepth 10000 in
 set_option maxHeartbeats 1300000 in
