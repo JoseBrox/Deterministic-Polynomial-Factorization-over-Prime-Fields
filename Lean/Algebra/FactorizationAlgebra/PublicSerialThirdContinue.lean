@@ -822,7 +822,7 @@ theorem mounted_first_admission {p : ℕ} [Fact p.Prime] (live : Lanes)
     (∃ (v : F) (ev : List Bool) (cap : ℕ), Y≠1 ∧ G /ₘ Y=1 ∧
       ChargedSegment (tick live) start (.innerComplete ⟨m,extra,v,.done⟩) (out++ev) cap ∧
       v.keep.nextC=bank ([1] : List (ZMod p)) ∧
-      v.block=⟨[],blocks.flatMap factorFrame++factorFrame (Y,2)⟩ ∧
+      v.block=⟨[],blocks.flatMap factorFrame++factorFrame (Y,2)⟩ ∧ v.count=⟨[],[]⟩ ∧
       ∃ (l : ConductorLiveAccumulation.Layout) (j : ℕ),
         v.keep.row=PublicQuotientComplete.bankRow (p := p) a.ports l j) ∨
     (∃ (v : F) (ev : List Bool) (ys cs : List (ZMod p))
@@ -901,7 +901,7 @@ theorem mounted_first_admission {p : ℕ} [Fact p.Prime] (live : Lanes)
     ⟨0,by decide,rfl⟩
   by_cases cp : cs=[]
   · have cOne : v.keep.nextC=bank ([1] : List (ZMod p)) := by simpa [cp] using Cs
-    obtain ⟨v',R,K,_,Block⟩ := PublicSerialUnitTail.serial_unit_next_tail live fr wire flag d w z m.pad
+    obtain ⟨v',R,K,_,Block,vCount⟩ := PublicSerialUnitTail.serial_unit_next_tail live fr wire flag d w z m.pad
       (PublicSerialIngress.squarefree_output_width p) v ys V cOne tags rew Count extra [] 0 I
     have tail := finish_first_exhausted live m fr extra v' [] _ R
     have Cv : v'.keep.nextC=bank ([1] : List (ZMod p)) := by
@@ -909,7 +909,7 @@ theorem mounted_first_admission {p : ℕ} [Fact p.Prime] (live : Lanes)
     rw [show v.block.rest=(PublicSquarefreeLayerFrame.semanticBlocks (W /ₘ Y)).flatMap factorFrame
           from congrArg PackedHead.rest B,Yeq] at Block
     exact Or.inr (Or.inl ⟨v',ev,_,unit,by simpa [cp,monoOne] using Ceq.symm,
-      by simpa only [List.append_nil] using front.join tail,Cv,Block,
+      by simpa only [List.append_nil] using front.join tail,Cv,Block,vCount,
       ⟨last.layout,last.pos,by simpa only [K,PublicSerialUnitTail.terminalPark] using row⟩⟩)
   have yp : ys≠[] := by
     rintro rfl
@@ -2002,7 +2002,7 @@ theorem mounted_second_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Met
       h.v.keep.row=PublicQuotientComplete.bankRow (p := p) a.ports l j ∧
       h.v.block=⟨[],before++sem.emitted.flatMap factorFrame⟩ ∧
       h.v.keep.nextC=bank (cs++[1]) ∧ ofDense (cs++[1])=sem.residual ∧
-      (complete=true → cs=[]) ∧
+      (complete=true → cs=[] ∧ h.v.count=⟨[],[]⟩) ∧
       (cs≠[] → h.exit=.done ∧ h.v.keep.y=bank ([1] : List (ZMod p)) ∧
         RetirementWords h.v ∧ (∃ u : ZMod p, h.extra=bank [u]) ∧ RetiredPair h.m) := by
   intro n sem
@@ -2078,7 +2078,7 @@ theorem mounted_second_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Met
       rw [Rone]; exact normalize_eq_one.mpr (isUnit_of_dvd_one (EuclideanDomain.gcd_dvd_right _ _))
     have D₃ := Prod.mk.inj (inner_unit_gcd_data Y R 3 YM RM unit U)
     refine ⟨true,⟨m,v.tags,r',.done⟩,[],last.layout,last.pos,ev,_,T,row,?_,cv,?_,
-      fun _ => rfl,fun hn => (hn rfl).elim⟩
+      fun _ => ⟨rfl,rfl⟩,fun hn => (hn rfl).elim⟩
     · change r'.block=_
       simp only [r',blockEq,Yeq,Demit,D₃.1,List.flatMap_append,List.flatMap_cons,List.flatMap_nil,List.append_nil,List.append_assoc]
     · exact one.trans (Dres.trans (D₃.2.trans Rone)).symm
@@ -2187,7 +2187,8 @@ theorem mounted_ordinary_after_admission {p : ℕ} [Fact p.Prime] (live : Lanes)
       ChargedSegment (tick live) (firstStart (.prior s) ⟨[],[]⟩) last events cap ∧
       carry.v.keep.row=PublicQuotientComplete.bankRow (p := p) a.ports l j ∧
       carry.v.block=⟨[],sem.emitted.flatMap factorFrame⟩ ∧
-      ((last=.innerComplete carry ∧ sem.residual=1 ∧ carry.v.keep.nextC=bank ([1] : List (ZMod p))) ∨
+      ((last=.innerComplete carry ∧ sem.residual=1 ∧ carry.v.keep.nextC=bank ([1] : List (ZMod p)) ∧
+          carry.v.count=⟨[],[]⟩) ∨
         ∃ cs : List (ZMod p), last=.innerDone carry ∧
           carry.v.keep.nextC=bank (cs++[1]) ∧ ofDense (cs++[1])=sem.residual ∧
           (cs≠[] → carry.exit=.done ∧ carry.v.keep.y=bank ([1] : List (ZMod p)) ∧
@@ -2219,13 +2220,13 @@ theorem mounted_ordinary_after_admission {p : ℕ} [Fact p.Prime] (live : Lanes)
   have em : sem.emitted=PublicSquarefreeFirst.firstBlock (W /ₘ Y)++
       (squarefreeInner Y R 2 YM RM).emitted := Eq.1
   have rem : sem.residual=(squarefreeInner Y R 2 YM RM).residual := Eq.2
-  rcases tail with ⟨v,ev',cap,y₁,r₁,J,Cword,Bout,⟨l,j,row⟩⟩ |
+  rcases tail with ⟨v,ev',cap,y₁,r₁,J,Cword,Bout,count,⟨l,j,row⟩⟩ |
     ⟨v,ev',us,gs',a₂,cap,up,_,aY,_,aO₂,Yeq,Ceq,Bout,_,J⟩
   · have unit₂ : normalize (EuclideanDomain.gcd Y R)=1 := by
       rw [show R=1 from r₁]
       exact normalize_eq_one.mpr (isUnit_of_dvd_one (EuclideanDomain.gcd_dvd_right _ _))
     have D₂ := Prod.mk.inj (inner_unit_gcd_data Y R 2 YM RM y₁ unit₂)
-    refine ⟨_,⟨m,extra,v,.done⟩,l,j,_,cap,J,row,?_,Or.inl ⟨rfl,rem.trans (D₂.2.trans r₁),Cword⟩⟩
+    refine ⟨_,⟨m,extra,v,.done⟩,l,j,_,cap,J,row,?_,Or.inl ⟨rfl,rem.trans (D₂.2.trans r₁),Cword,count⟩⟩
     simpa only [em,D₂.1,List.flatMap_append,List.flatMap_cons,List.flatMap_nil,List.append_nil,
       PublicSquarefreeLayerFrame.semanticBlocks] using Bout
   · let before := (PublicSquarefreeFirst.firstBlock (W /ₘ Y)).flatMap factorFrame
@@ -2249,9 +2250,9 @@ theorem mounted_ordinary_after_admission {p : ℕ} [Fact p.Prime] (live : Lanes)
     cases done
     · exact Or.inr ⟨cs,rfl,Cword,residual,fun h =>
         ⟨(retained h).1,(retained h).2.1,(retained h).2.2.1,(retained h).2.2.2.2⟩⟩
-    · have csnil := complete rfl
+    · obtain ⟨csnil,count⟩ := complete rfl
       rw [csnil,List.nil_append] at residual Cword
-      exact Or.inl ⟨rfl,residual.symm.trans one,Cword⟩
+      exact Or.inl ⟨rfl,residual.symm.trans one,Cword,count⟩
 
 /-- The actual positive-derivative raw wire completes its ordinary
 squarefree pass. The original blank initial-unit reserve is distinct
@@ -2311,7 +2312,7 @@ theorem serial_raw_positive_ordinary {p : ℕ} [Fact p.Prime] (live : Lanes)
     refine ⟨e,r₀,z,last,carry,l,j,ev',cap,origin,blank,run,aO ▸ row,?_,?_⟩
     · have emit : (squarefreeInner W₀ G₀ 1 WM GM).emitted=sem.emitted := D.1
       exact blocks.trans (congrArg (fun bs => (⟨[],bs.flatMap factorFrame⟩ : PackedHead)) emit)
-    · rcases shape with ⟨done,residual,Cword⟩ | ⟨rs,done,Cword,residual,retired⟩
+    · rcases shape with ⟨done,residual,Cword,_⟩ | ⟨rs,done,Cword,residual,retired⟩
       · exact Or.inl ⟨done,D.2.symm.trans residual,Or.inr Cword⟩
       · exact Or.inr ⟨rs,done,Cword,residual.trans D.2,retired⟩
   · have Fone : F₀≠1 := by

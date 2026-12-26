@@ -1622,7 +1622,7 @@ theorem serial_raw_contracted_ordinary {p : ℕ} [Fact p.Prime] (live : Lanes)
       carry.v.keep.row=bankRow (p := p) kept l i ∧
       carry.v.block=⟨[],inner.emitted.flatMap factorFrame⟩ ∧
       ((last=.innerComplete carry ∧ inner.residual=1 ∧
-          carry.v.keep.nextC=bank ([1] : List (ZMod p))) ∨
+          carry.v.keep.nextC=bank ([1] : List (ZMod p)) ∧ carry.v.count=⟨[],[]⟩) ∨
         ∃ cs : List (ZMod p), last=.innerDone carry ∧
           carry.v.keep.nextC=bank (cs++[1]) ∧ ofDense (cs++[1])=inner.residual ∧
           (cs≠[] → carry.exit=.done ∧ carry.v.keep.y=bank ([1] : List (ZMod p)) ∧
@@ -1707,11 +1707,590 @@ theorem serial_raw_contracted_ordinary {p : ℕ} [Fact p.Prime] (live : Lanes)
     have savedRow : carry.v.keep.row=bankRow (p := p) kept l i := by simpa only [jO] using row
     refine ⟨e,r₀,old,fs,last,carry,l,i,_,_,origin,earlier,root,run,savedRow,?_,?_⟩
     · exact blocks.trans (congrArg (fun fs => (⟨[],fs.flatMap factorFrame⟩ : PackedHead)) transport.1)
-    · rcases shape with ⟨done,residual,Cword⟩ | ⟨cs,done,Cword,residual,retired⟩
-      · exact Or.inl ⟨done,transport.2.symm.trans residual,Cword⟩
+    · rcases shape with ⟨done,residual,Cword,count⟩ | ⟨cs,done,Cword,residual,retired⟩
+      · exact Or.inl ⟨done,transport.2.symm.trans residual,Cword,count⟩
       · exact Or.inr ⟨cs,done,Cword,residual.trans transport.2,retired⟩
   · have K : normalize (EuclideanDomain.gcd F F.derivative)=1 := G
     have EE := congrArg (fun f => normalize (EuclideanDomain.gcd f f.derivative)) root
     exact (contractedNonunit (EE.symm.trans K)).elim
+
+namespace PackedRecordRelay
+
+open PublicHigherDerivativeGuard (decBorrow decWord decValue decLength)
+
+/-- A tag port owns its context between records, and receives exactly two
+current packed heads. The shared body never interprets its context. -/
+inductive TagMode where | more | done | bad
+
+structure TagReply (σ : Type) where
+  mode : TagMode
+  held : σ
+  source : PackedHead
+  out : PackedHead
+
+abbrev TagTick (σ : Type) := σ → PackedHead → PackedHead → TagReply σ
+
+inductive Mode where
+  | between | tag | width (nonzero : Bool) | widthBack | coeff (seen : Bool)
+  | subtract (borrow nonzero : Bool) | subtractBack (clear : Bool) | done | bad
+
+structure State (σ : Type) where
+  mode : Mode
+  held : σ
+  source : PackedHead
+  out : PackedHead
+  count : WordHead
+
+/-- Only tag and count words are interpreted. Coefficient cells are
+copied unchanged, and neither packed head is ever rewound. -/
+def tick {σ : Type} (port : TagTick σ) (s : State σ) : State σ × List Bool :=
+  let v := match s.mode with
+  | .between =>
+    match s.source.rest with
+    | [] => {s with mode := .done}
+    | .sep::_ => {s with mode := .bad}
+    | .data _::_ => {s with mode := .tag}
+  | .tag =>
+    let q := port s.held s.source s.out
+    ⟨(match q.mode with | .more => .tag | .done => .width false | .bad => .bad),
+      q.held,q.source,q.out,s.count⟩
+  | .width seen =>
+    match s.source.rest,s.out.rest,s.count.rest with
+    | .data b::rs,[],[] => ⟨.width (seen || b),s.held,⟨.data b::s.source.past,rs⟩,
+        ⟨.data b::s.out.past,[]⟩,s.count.advance b []⟩
+    | .sep::rs,[],[] =>
+      if seen then ⟨.widthBack,s.held,⟨.sep::s.source.past,rs⟩,⟨.sep::s.out.past,[]⟩,s.count⟩
+      else {s with mode := .bad}
+    | _,_,_ => {s with mode := .bad}
+  | .widthBack =>
+    match s.count.past with
+    | b::bs => {s with count := ⟨bs,b::s.count.rest⟩}
+    | [] => {s with mode := .coeff false}
+  | .coeff seen =>
+    match s.source.rest,s.out.rest with
+    | .data b::rs,[] => ⟨.coeff true,s.held,⟨.data b::s.source.past,rs⟩,
+        ⟨.data b::s.out.past,[]⟩,s.count⟩
+    | .sep::rs,[] =>
+      if seen then ⟨.subtract true false,s.held,⟨.sep::s.source.past,rs⟩,⟨.sep::s.out.past,[]⟩,s.count⟩
+      else {s with mode := .bad}
+    | _,_ => {s with mode := .bad}
+  | .subtract b seen =>
+    match s.count.rest with
+    | x::xs =>
+      let y := Bool.xor x b
+      {s with mode := .subtract (!x && b) (seen || y), count := s.count.advance y xs}
+    | [] => {s with mode := if b then .bad else .subtractBack (!seen)}
+  | .subtractBack clear =>
+    match s.count.past with
+    | b::bs => {s with count := ⟨bs,if clear then [] else b::s.count.rest⟩}
+    | [] => {s with mode := if clear then .between else .coeff false}
+  | .done | .bad => s
+  (v,[])
+
+/-- Characteristic two needs only the pending prefix bit. The word
+itself remains on the original packed source until it is copied. -/
+def doubleTag : TagTick Bool
+  | false,src,out =>
+    match src.rest,out.rest with
+    | .data _::_,[] => ⟨.more,true,src,⟨.data false::out.past,[]⟩⟩
+    | _,_ => ⟨.bad,false,src,out⟩
+  | true,src,out =>
+    match src.rest,out.rest with
+    | .data b::rs,[] => ⟨.more,true,⟨.data b::src.past,rs⟩,⟨.data b::out.past,[]⟩⟩
+    | .sep::rs,[] => ⟨.done,false,⟨.sep::src.past,rs⟩,⟨.sep::out.past,[]⟩⟩
+    | _,_ => ⟨.bad,true,src,out⟩
+
+private theorem next {σ : Type} {port : TagTick σ} {s z : State σ}
+    (h : tick port s=(z,[])) (n : ℕ) :
+    execute (tick port) (n+1) s=execute (tick port) n z := by
+  simp only [execute.eq_2,h,List.nil_append]
+
+
+private theorem load_count {σ : Type} (port : TagTick σ) (held : σ)
+    (bits cs : List Bool) (past tail out : List PackedCell) (seen : Bool)
+    (pos : (seen || bits.any id) = true) :
+    execute (tick port) (bits.length+1)
+      ⟨.width seen,held,⟨past,packet bits++tail⟩,⟨out,[]⟩,⟨cs,[]⟩⟩ =
+      (⟨.widthBack,held,⟨(packet bits).reverse++past,tail⟩,
+        ⟨(packet bits).reverse++out,[]⟩,⟨bits.reverse++cs,[]⟩⟩,[]) := by
+  induction bits generalizing cs past out seen with
+  | nil =>
+    have H : seen=true := by simpa using pos
+    subst seen
+    rfl
+  | cons b bs ih =>
+    have H : tick port ⟨.width seen,held,⟨past,packet (b::bs)++tail⟩,⟨out,[]⟩,⟨cs,[]⟩⟩=
+        (⟨.width (seen || b),held,⟨.data b::past,packet bs++tail⟩,⟨.data b::out,[]⟩,⟨b::cs,[]⟩⟩,[]) := rfl
+    have B : ((seen || b) || bs.any id) = true := by
+      simpa only [List.any_cons,id_eq,Bool.or_assoc] using pos
+    rw [List.length_cons,next H]
+    simpa [packet,List.reverse_cons,List.reverse_append,List.map_append,List.map_cons,List.map_nil,
+      List.append_assoc] using ih (b::cs) (.data b::past) (.data b::out) (seen || b) B
+
+private theorem restore_count {σ : Type} (port : TagTick σ) (held : σ) (src out : PackedHead)
+    (ps rs : List Bool) :
+    execute (tick port) (ps.length+1) ⟨.widthBack,held,src,out,⟨ps,rs⟩⟩ =
+      (⟨.coeff false,held,src,out,⟨[],ps.reverse++rs⟩⟩,[]) := by
+  induction ps generalizing rs with
+  | nil => rfl
+  | cons b bs ih =>
+    rw [List.length_cons,next (show tick port ⟨.widthBack,held,src,out,⟨b::bs,rs⟩⟩ =
+      (⟨.widthBack,held,src,out,⟨bs,b::rs⟩⟩,[]) from rfl)]
+    simpa [List.reverse_cons,List.append_assoc] using ih (b::rs)
+
+private theorem copy_coeff {σ : Type} (port : TagTick σ) (held : σ) (cnt : WordHead)
+    (bits : List Bool) (past tail out : List PackedCell) (seen : Bool) (ok : seen=true ∨ bits≠[]) :
+    execute (tick port) (bits.length+1)
+      ⟨.coeff seen,held,⟨past,packet bits++tail⟩,⟨out,[]⟩,cnt⟩ =
+      (⟨.subtract true false,held,⟨(packet bits).reverse++past,tail⟩,
+        ⟨(packet bits).reverse++out,[]⟩,cnt⟩,[]) := by
+  induction bits generalizing past out seen with
+  | nil =>
+    have h := ok.resolve_right (by simp)
+    subst seen
+    rfl
+  | cons b bs ih =>
+    have H : tick port ⟨.coeff seen,held,⟨past,packet (b::bs)++tail⟩,⟨out,[]⟩,cnt⟩ =
+        (⟨.coeff true,held,⟨.data b::past,packet bs++tail⟩,⟨.data b::out,[]⟩,cnt⟩,[]) := rfl
+    rw [List.length_cons,next H]
+    simpa [packet,List.reverse_cons,List.reverse_append,List.map_append,List.map_cons,List.map_nil,
+      List.append_assoc] using ih (.data b::past) (.data b::out) true (Or.inl rfl)
+
+private theorem subtract_count {σ : Type} (port : TagTick σ) (held : σ) (src out : PackedHead)
+    (bits ps : List Bool) (b seen : Bool) (ok : decBorrow bits b=false) :
+    execute (tick port) (bits.length+1) ⟨.subtract b seen,held,src,out,⟨ps,bits⟩⟩ =
+      (⟨.subtractBack (!(seen || (decWord bits b).any id)),held,src,out,
+        ⟨(decWord bits b).reverse++ps,[]⟩⟩,[]) := by
+  induction bits generalizing ps b seen with
+  | nil =>
+    change b=false at ok
+    subst b
+    simp [execute,tick,decWord]
+  | cons x xs ih =>
+    let y := Bool.xor x b
+    have H : tick port ⟨.subtract b seen,held,src,out,⟨ps,x::xs⟩⟩ =
+        (⟨.subtract (!x && b) (seen || y),held,src,out,⟨y::ps,xs⟩⟩,[]) := rfl
+    rw [List.length_cons,next H]
+    simpa only [decWord,List.any_cons,id_eq,List.reverse_cons,List.append_assoc,List.singleton_append,
+      Bool.or_assoc,y] using ih (y::ps) (!x && b) (seen || y) ok
+
+private theorem return_count {σ : Type} (port : TagTick σ) (held : σ) (src out : PackedHead)
+    (ps rs : List Bool) (erase : Bool) (H : erase=true → rs=[]) :
+    execute (tick port) (ps.length+1) ⟨.subtractBack erase,held,src,out,⟨ps,rs⟩⟩ =
+      (⟨if erase then .between else .coeff false,held,src,out,
+        ⟨[],if erase then [] else ps.reverse++rs⟩⟩,[]) := by
+  induction ps generalizing rs with
+  | nil =>
+    cases erase
+    · rfl
+    · rw [H rfl]
+      rfl
+  | cons b bs ih =>
+    have T : tick port ⟨.subtractBack erase,held,src,out,⟨b::bs,rs⟩⟩ =
+        (⟨.subtractBack erase,held,src,out,⟨bs,if erase then [] else b::rs⟩⟩,[]) := rfl
+    rw [List.length_cons,next T,ih _ (by intro e; rw [e]; rfl)]
+    cases erase <;> simp [List.reverse_cons,List.append_assoc]
+
+private theorem any_bits (bits : List Bool) : bits.any id = false ↔ represented id bits=0 := by
+  induction bits with
+  | nil => simp [represented]
+  | cons b bs ih => cases b <;> simp [represented,bitN,ih]
+
+private theorem pred_count (bits : List Bool) {n : ℕ} (H : represented id bits=n+1) :
+    decBorrow bits true=false ∧ represented id (decWord bits true)=n := by
+  have E := decValue bits true
+  have B := represented_lt id (decWord bits true)
+  rw [decLength] at B
+  by_cases K : decBorrow bits true=true
+  · simp [H,K,bitN] at E
+    omega
+  · have K' : decBorrow bits true=false := Bool.eq_false_iff.mpr K
+    simp [H,K',bitN] at E
+    exact ⟨K',by omega⟩
+
+private theorem count_nonzero (bits : List Bool) {n : ℕ} (H : represented id bits=n+1) :
+    bits.any id = true := by
+  cases E : bits.any id with
+  | true => rfl
+  | false => have P := (any_bits bits).mp E; omega
+
+
+def bodyCost {p : ℕ} [Fact p.Prime] (w : ℕ) : List (ZMod p) → ℕ
+  | [] => 0
+  | _::cs => ((width p+1)+(w+1)+(w+1))+bodyCost w cs
+
+private def bodyMode {p : ℕ} (cs : List (ZMod p)) : Mode :=
+  if cs.isEmpty then .between else .coeff false
+
+private theorem copy_body {σ : Type} (port : TagTick σ) (held : σ) {p : ℕ} [Fact p.Prime]
+    (cs : List (ZMod p)) (bits : List Bool) (past tail out : List PackedCell)
+    (value : represented id bits=cs.length) :
+    execute (tick port) (bodyCost bits.length cs)
+      ⟨bodyMode cs,held,⟨past,cs.flatMap scalarFrame++tail⟩,⟨out,[]⟩,
+        ⟨[],if cs.isEmpty then [] else bits⟩⟩ =
+      (⟨.between,held,⟨(cs.flatMap scalarFrame).reverse++past,tail⟩,
+        ⟨(cs.flatMap scalarFrame).reverse++out,[]⟩,⟨[],[]⟩⟩,[]) := by
+  induction cs generalizing bits past out with
+  | nil => rfl
+  | cons x cs ih =>
+    let bs := canonicalBits (width p) x.val
+    let tail' := cs.flatMap scalarFrame++tail
+    let src : PackedHead := ⟨(scalarFrame x).reverse++past,tail'⟩
+    let dst : PackedHead := ⟨(scalarFrame x).reverse++out,[]⟩
+    let dec := decWord bits true
+    have lengthB : bs.length=width p := canonicalBits_length _ _
+    have nonempty : bs≠[] := by
+      intro E
+      rw [E,List.length_nil] at lengthB
+      exact Nat.succ_ne_zero _ lengthB.symm
+    have A := copy_coeff port held ⟨[],bits⟩ bs past tail' out false (Or.inr nonempty)
+    have D := pred_count bits (by simpa only [List.length_cons] using value)
+    have B := subtract_count port held src dst bits [] true false D.1
+    have E : dec.any id = !cs.isEmpty := by
+      cases cs with
+      | nil => exact (any_bits dec).2 D.2
+      | cons a cs => exact count_nonzero dec D.2
+    have M : (decWord bits true).length=bits.length := decLength bits true
+    have S := return_count port held src dst dec.reverse [] cs.isEmpty (by intros; rfl)
+    rw [List.length_reverse] at S
+    change dec.length=bits.length at M
+    rw [M] at S
+    simp only [List.reverse_reverse,Bool.false_or,List.append_nil] at B S
+    rw [show (decWord bits true).any id= !cs.isEmpty from E,Bool.not_not] at B
+    have T := ih dec ((scalarFrame x).reverse++past) ((scalarFrame x).reverse++out) D.2
+    rw [M] at T
+    rw [show packet bs=scalarFrame x from rfl,lengthB] at A
+    dsimp only [src,dst,tail',dec] at A B S T
+    simp only [bodyMode] at T
+    simp only [List.flatMap_cons,bodyCost,bodyMode,List.isEmpty_cons,Bool.false_eq_true,ite_false,List.append_assoc]
+    simp only [execute_add,A,B,S,T,List.nil_append,List.reverse_append,List.append_assoc]
+
+def recordBodyCost {p : ℕ} [Fact p.Prime] (cs : List (ZMod p)) : ℕ :=
+  let w := width cs.length
+  (w+1)+(w+1)+bodyCost w cs
+
+/-- The selected tag stage has already returned the original count. The
+subsequent stream path is independent of the tag implementation. -/
+theorem append_body {σ : Type} (port : TagTick σ) (held : σ) {p : ℕ} [Fact p.Prime]
+    (cs : List (ZMod p)) (nonempty : cs≠[]) (past tail out : List PackedCell) :
+    let b := natFrame cs.length++cs.flatMap scalarFrame
+    execute (tick port) (recordBodyCost cs)
+      ⟨.width false,held,⟨past,b++tail⟩,⟨out,[]⟩,⟨[],[]⟩⟩ =
+      (⟨.between,held,⟨b.reverse++past,tail⟩,⟨b.reverse++out,[]⟩,⟨[],[]⟩⟩,[]) := by
+  intro b
+  let bits := canonicalBits (width cs.length) cs.length
+  let tail' := cs.flatMap scalarFrame++tail
+  have E : represented id bits=cs.length := readCanonicalBits _ _
+    (Nat.lt_pow_succ_log_self (by decide : 1<2) _)
+  have lengthB : bits.length=width cs.length := canonicalBits_length _ _
+  have B : (false || bits.any id)=true := by
+    have pos := List.length_pos_iff.mpr nonempty
+    simp only [Bool.false_or]
+    exact count_nonzero bits (show represented id bits=(cs.length-1)+1 by omega)
+  have A := load_count port held bits [] past tail' out false B
+  have R := restore_count port held ⟨(packet bits).reverse++past,tail'⟩ ⟨(packet bits).reverse++out,[]⟩
+    bits.reverse []
+  have C := copy_body port held cs bits ((packet bits).reverse++past) tail
+    ((packet bits).reverse++out) E
+  have N : cs.isEmpty=false := List.isEmpty_eq_false_iff.mpr nonempty
+  simp only [List.length_reverse,List.reverse_reverse,List.append_nil,lengthB] at A R
+  simp only [lengthB,bodyMode,N,Bool.false_eq_true,ite_false] at C
+  dsimp only [tail'] at A R
+  dsimp only [recordBodyCost,b]
+  rw [show natFrame cs.length=packet bits from rfl]
+  simp only [execute_add,List.append_assoc,A,R,C,List.nil_append,List.reverse_append]
+
+
+private theorem double_frame {m : ℕ} (hm : 0<m) :
+    natFrame (2*m)=.data false::natFrame m := by
+  have hi : m<2^(width m) := Nat.lt_pow_succ_log_self (by decide : 1<2) _
+  have lo : 2^(Nat.log 2 m)≤m := Nat.pow_log_le_self _ hm.ne'
+  have lo' : 2^(Nat.log 2 m+1)≤2*m := by rw [pow_succ]; omega
+  have hi' : 2*m<2^((Nat.log 2 m+1)+1) := by
+    rw [pow_succ]
+    change m<2^(Nat.log 2 m+1) at hi
+    omega
+  have W : width (2*m)=width m+1 := by
+    unfold width
+    rw [Nat.log_eq_of_pow_le_of_lt_pow lo' hi']
+  have D : canonicalBits (width (2*m)) (2*m)=false::canonicalBits (width m) m := by
+    apply sameBits
+    · simp [W,canonicalBits_length]
+    · have h : 2*m<2^width (2*m) := Nat.lt_pow_succ_log_self (by decide : 1<2) _
+      rw [readCanonicalBits _ _ h]
+      simp [represented,bitN,readCanonicalBits _ _ hi]
+  simp only [natFrame,D]
+  rfl
+
+private theorem double_tag_copy (bits : List Bool) (past tail out : List PackedCell) :
+    execute (tick doubleTag) (bits.length+1)
+      ⟨.tag,true,⟨past,packet bits++tail⟩,⟨out,[]⟩,⟨[],[]⟩⟩ =
+      (⟨.width false,false,⟨(packet bits).reverse++past,tail⟩,
+        ⟨(packet bits).reverse++out,[]⟩,⟨[],[]⟩⟩,[]) := by
+  induction bits generalizing past out with
+  | nil => rfl
+  | cons b bs ih =>
+    have H : tick doubleTag ⟨.tag,true,⟨past,packet (b::bs)++tail⟩,⟨out,[]⟩,⟨[],[]⟩⟩ =
+        (⟨.tag,true,⟨.data b::past,packet bs++tail⟩,⟨.data b::out,[]⟩,⟨[],[]⟩⟩,[]) := rfl
+    rw [List.length_cons,next H]
+    simpa [packet,List.reverse_cons,List.reverse_append,List.map_append,List.map_cons,List.map_nil,
+      List.append_assoc] using ih (.data b::past) (.data b::out)
+
+private theorem double_tag (m : ℕ) (pos : 0<m) (past tail out : List PackedCell) :
+    execute (tick doubleTag) ((width m+1)+2)
+      ⟨.between,false,⟨past,natFrame m++tail⟩,⟨out,[]⟩,⟨[],[]⟩⟩ =
+      (⟨.width false,false,⟨(natFrame m).reverse++past,tail⟩,
+        ⟨(natFrame (2*m)).reverse++out,[]⟩,⟨[],[]⟩⟩,[]) := by
+  let bits := canonicalBits (width m) m
+  have L : bits.length=width m := canonicalBits_length _ _
+  have ne : bits≠[] := by
+    intro N
+    rw [N,List.length_nil] at L
+    exact Nat.succ_ne_zero _ L.symm
+  have F : tick doubleTag ⟨.between,false,⟨past,natFrame m++tail⟩,⟨out,[]⟩,⟨[],[]⟩⟩=
+      (⟨.tag,false,⟨past,natFrame m++tail⟩,⟨out,[]⟩,⟨[],[]⟩⟩,[]) := by
+    change tick doubleTag ⟨.between,false,⟨past,packet bits++tail⟩,⟨out,[]⟩,⟨[],[]⟩⟩=_
+    cases H : bits with
+    | nil => exact (ne H).elim
+    | cons b bs => simp only [natFrame,← show bits=canonicalBits (width m) m from rfl,H]; rfl
+  have G : tick doubleTag ⟨.tag,false,⟨past,natFrame m++tail⟩,⟨out,[]⟩,⟨[],[]⟩⟩=
+      (⟨.tag,true,⟨past,natFrame m++tail⟩,⟨.data false::out,[]⟩,⟨[],[]⟩⟩,[]) := by
+    change tick doubleTag ⟨.tag,false,⟨past,packet bits++tail⟩,⟨out,[]⟩,⟨[],[]⟩⟩=_
+    cases H : bits with
+    | nil => exact (ne H).elim
+    | cons b bs => simp only [natFrame,← show bits=canonicalBits (width m) m from rfl,H]; rfl
+  have B := double_tag_copy bits past tail (.data false::out)
+  rw [L] at B
+  rw [next F,next G,double_frame pos]
+  simpa only [natFrame,bits,List.reverse_cons,List.append_assoc,List.singleton_append] using B
+
+def doubleCost {p : ℕ} [Fact p.Prime] : List ((ZMod p)[X]×ℕ) → ℕ
+  | [] => 1
+  | (f,m)::rs => (((width m+1)+2)+recordBodyCost (dense f))+doubleCost rs
+
+/-- All records on the local fence are relayed in their original order.
+The count scratch is cleared between records and at the final fence. -/
+theorem append_double {p : ℕ} [Fact p.Prime] (rs : List ((ZMod p)[X]×ℕ))
+    (positive : ∀ a∈rs,0<a.2) (past out : List PackedCell) :
+    let localCells := rs.flatMap factorFrame
+    let scaled := (rs.map (fun a => (a.1,2*a.2))).flatMap factorFrame
+    execute (tick doubleTag) (doubleCost rs)
+      ⟨.between,false,⟨past,localCells⟩,⟨out,[]⟩,⟨[],[]⟩⟩ =
+      (⟨.done,false,⟨localCells.reverse++past,[]⟩,⟨scaled.reverse++out,[]⟩,⟨[],[]⟩⟩,[]) := by
+  dsimp only
+  induction rs generalizing past out with
+  | nil => rfl
+  | cons a rs ih =>
+    obtain ⟨f,m⟩ := a
+    have H := positive (f,m) List.mem_cons_self
+    have hR : ∀ a∈rs,0<a.2 := fun a ha => positive a (List.mem_cons_of_mem _ ha)
+    let tail := rs.flatMap factorFrame
+    let body := natFrame (dense f).length++(dense f).flatMap scalarFrame
+    have A := double_tag m H past (body++tail) out
+    have N : dense f≠[] := by
+      intro E
+      have L := List.length_ofFn (f := fun i : Fin (f.natDegree+1) => f.coeff i)
+      change (dense f).length=f.natDegree+1 at L
+      simp [E] at L
+    have B := append_body (p := p) doubleTag false (dense f) N ((natFrame m).reverse++past)
+      tail ((natFrame (2*m)).reverse++out)
+    have C := ih hR ((factorFrame (f,m)).reverse++past) ((factorFrame (f,2*m)).reverse++out)
+    simp only [doubleCost,List.flatMap_cons,List.map_cons,factorFrame,List.append_assoc]
+    simp only [body,tail,List.append_assoc] at A B
+    rw [execute_add,execute_add,A]
+    simp only [List.nil_append]
+    rw [B]
+    simp only [List.nil_append]
+    simpa only [factorFrame,List.reverse_append,List.append_assoc] using C
+
+end PackedRecordRelay
+
+/-- The nonloaned fields of the actual completed local branch. -/
+structure ContractedDoubleHold (k : ℕ) where
+  pad : Bool
+  savedMeta : PublicSerialThirdContinue.Meta k
+  extra : PackedHead
+  keep : PublicSquarefreeLayerFrame.Keep
+  factor : PackedHead
+  staleTag : PackedHead
+  exit : PublicSerialThirdContinue.WriteExit
+
+private def holdDouble (pad : Bool) (c : PublicSerialThirdContinue.Carry k) : ContractedDoubleHold k :=
+  ⟨pad,c.m,c.extra,c.v.keep,c.v.z,c.v.tags,c.exit⟩
+
+inductive ContractedDouble (C k : ℕ) (live : Lanes) where
+  | prior (s : ContractedOrdinary C k live)
+  | seek (pad : Bool) (c : PublicSerialThirdContinue.Carry k) (out : PackedHead)
+  | relay (h : ContractedDoubleHold k) (s : PackedRecordRelay.State Bool)
+
+private def doubleInlet {live : Lanes} :
+    ContractedOrdinary C k live → Option (ContractedDouble C k live)
+  | .ordinary pad earlier (.innerComplete carry) =>
+    if PublicSerialIngress.squarefreeKeepPad carry.v.keep.row
+    then some (.seek pad carry earlier) else none
+  | _ => none
+
+/-- Only the absorbed binary-field completion opens the two real
+output heads. The original controller on every other branch is unchanged. -/
+def contractedDoubleTick (live : Lanes) :
+    ContractedDouble C k live → ContractedDouble C k live × List Bool
+  | .prior s =>
+    match doubleInlet s with
+    | some q => (q,[])
+    | none => let q := contractedOrdinaryTick live s; (.prior q.1,q.2)
+  | .seek pad c out =>
+    match out.rest with
+    | a::as => (.seek pad c ⟨a::out.past,as⟩,[])
+    | [] => (.relay (holdDouble pad c) ⟨.between,false,c.v.block,out,c.v.count⟩,[])
+  | .relay h s =>
+    let q := PackedRecordRelay.tick PackedRecordRelay.doubleTag s
+    (.relay h q.1,q.2)
+
+private theorem on_double_relay (live : Lanes) (h : ContractedDoubleHold k)
+    (s : PackedRecordRelay.State Bool) (n : ℕ) :
+    execute (contractedDoubleTick (C := C) live) n (.relay h s) =
+      let q := execute (PackedRecordRelay.tick PackedRecordRelay.doubleTag) n s
+      (.relay h q.1,q.2) := by
+  induction n generalizing s with
+  | zero => rfl
+  | succ n ih => simp only [execute.eq_2,contractedDoubleTick,ih]
+
+private theorem seek_double (live : Lanes) (pad : Bool) (c : PublicSerialThirdContinue.Carry k)
+    (before past : List PackedCell) :
+    execute (contractedDoubleTick (C := C) live) (before.length+1) (.seek pad c ⟨past,before⟩) =
+      (.relay (holdDouble pad c) ⟨.between,false,c.v.block,⟨before.reverse++past,[]⟩,c.v.count⟩,[]) := by
+  induction before generalizing past with
+  | nil => rfl
+  | cons a as ih =>
+    have H : contractedDoubleTick (C := C) live (.seek pad c ⟨past,a::as⟩)=
+        (.seek pad c ⟨a::past,as⟩,[]) := rfl
+    rw [List.length_cons,execute.eq_2]
+    simp only [H,ih,List.nil_append,List.reverse_cons,List.append_assoc,List.singleton_append]
+
+/-- Consume the actual completed output on the original two heads.
+The receiver uses the exact finished coefficient count, not a new
+scratch lane. The charge includes one old-prefix seek, not a rewind. -/
+theorem contracted_complete_double (live : Lanes)
+    {start : ContractedOrdinary C k live} (pad : Bool) (earlier : PackedHead)
+    (c : PublicSerialThirdContinue.Carry k)
+    (O : Ports) (l : Layout) (i : ℕ) (before : List PackedCell)
+    (rs : List ((ZMod 2)[X]×ℕ)) (tags : ∀ a∈rs,0<a.2) (events : List Bool) (t : ℕ)
+    (run : ChargedSegment (contractedOrdinaryTick live) start
+      (.ordinary pad earlier (.innerComplete c)) events t)
+    (row : c.v.keep.row=bankRow (p := 2) O l i)
+    (prev : earlier=⟨[],before⟩) (localWord : c.v.block=⟨[],rs.flatMap factorFrame⟩)
+    (count : c.v.count=⟨[],[]⟩) :
+    let scaled := (rs.map (fun a => (a.1,2*a.2))).flatMap factorFrame
+    ChargedSegment (contractedDoubleTick live) (.prior start)
+      (.relay (holdDouble pad c) ⟨.done,false,⟨(rs.flatMap factorFrame).reverse,[]⟩,
+        ⟨scaled.reverse++before.reverse,[]⟩,⟨[],[]⟩⟩) events
+      (t+1+(before.length+1)+PackedRecordRelay.doubleCost rs) := by
+  let stop : ContractedOrdinary C k live := .ordinary pad earlier (.innerComplete c)
+  let test (s : ContractedOrdinary C k live) := (doubleInlet s).isSome
+  have idle (s : ContractedOrdinary C k live) (H : test s=true) :
+      contractedOrdinaryTick live s=(s,[]) := by
+    cases s with
+    | ordinary _ _ s => cases s <;> first | rfl | simp [test,doubleInlet] at H
+    | front _ _ | prepare _ _ | reset _ _ => simp [test,doubleInlet] at H
+  have go (s : ContractedOrdinary C k live) (H : test s=false) :
+      contractedDoubleTick live (.prior s)=
+        (.prior (contractedOrdinaryTick live s).1,(contractedOrdinaryTick live s).2) := by
+    cases D : doubleInlet s with
+    | none => simp [contractedDoubleTick,D]
+    | some _ => simp [test,D] at H
+  obtain ⟨n,hn,N⟩ := run
+  obtain ⟨j,hj,J⟩ := PublicHigherCutoffFourth.before_switch test
+    (contractedOrdinaryTick live) (contractedDoubleTick live) ContractedDouble.prior idle go n start stop events N
+  have front : ChargedSegment (contractedDoubleTick live) (.prior start) (.prior stop) events t :=
+    ⟨j,hj.trans hn,J⟩
+  have p2 : PublicSerialIngress.squarefreeKeepPad c.v.keep.row=true := by rw [row];rfl
+  have gate : ChargedSegment (contractedDoubleTick (C := C) live) (.prior stop) (.seek pad c earlier) [] 1 :=
+    ⟨1,by decide,by simp [execute,contractedDoubleTick,stop,doubleInlet,p2]⟩
+  have seek : ChargedSegment (contractedDoubleTick (C := C) live) (.seek pad c earlier)
+      (.relay (holdDouble pad c) ⟨.between,false,c.v.block,⟨before.reverse,[]⟩,c.v.count⟩)
+      [] (before.length+1) := ⟨_,Nat.le_refl _,by
+    simpa only [prev,List.append_nil] using seek_double live pad c before []⟩
+  let scaled := (rs.map (fun a => (a.1,2*a.2))).flatMap factorFrame
+  have write : ChargedSegment (contractedDoubleTick (C := C) live)
+      (.relay (holdDouble pad c) ⟨.between,false,c.v.block,⟨before.reverse,[]⟩,c.v.count⟩)
+      (.relay (holdDouble pad c) ⟨.done,false,⟨(rs.flatMap factorFrame).reverse,[]⟩,
+        ⟨scaled.reverse++before.reverse,[]⟩,⟨[],[]⟩⟩) [] (PackedRecordRelay.doubleCost rs) := by
+    refine ⟨_,Nat.le_refl _,?_⟩
+    rw [on_double_relay,localWord,count]
+    have K := PackedRecordRelay.append_double rs tags [] before.reverse
+    simp only [List.append_nil] at K
+    rw [K]
+  simpa only [List.append_nil,scaled] using ((front.join gate).join seek).join write
+
+/-- The actual raw nonunit-contracted observation supplies both heads
+and the returned blank count. Only an observed complete branch obtains
+the scaled append; a further residual is not called a complete output. -/
+theorem serial_raw_contracted_complete_double (live : Lanes)
+    (hC : 1 ≤ C) (pre : List (ZMod 2)) (lead : ZMod 2) (h : 2 ≤ pre.length) (hl : lead≠0)
+    (positive : 0 < (ofDense (PublicHigherDerivativeGuard.normalizedCoeffs pre lead)).derivative.natDegree)
+    (a b : BaseBitPair) (work : PublicHigherCutoffOperands.Work k)
+    (X : WordBitView a ⟨[],[]⟩) (Y : WordBitView b ⟨[],[]⟩)
+    (B : ∀ j, WordBitView (work.pair j) ⟨[],[]⟩)
+    (hWork : live.work=⟨[],[]⟩) (hCap : live.cap=⟨[],[]⟩)
+    (hBank : live.bank=PublicRemainderSecond.blank)
+    (contractedPositive : let pre' := PublicQuotientRaw.normPrefix pre lead
+      let init := squarefreeInitialize 2 (ofDense (pre'++[1])) (PublicSquarefreeDivision.monic_dense pre')
+      let sem := squarefreeInner init.w init.c 1 init.w_monic init.c_monic
+      0 < (Polynomial.contract 2 sem.residual).derivative.natDegree)
+    (contractedNonunit : let pre' := PublicQuotientRaw.normPrefix pre lead
+      let init := squarefreeInitialize 2 (ofDense (pre'++[1])) (PublicSquarefreeDivision.monic_dense pre')
+      let sem := squarefreeInner init.w init.c 1 init.w_monic init.c_monic
+      let F := Polynomial.contract 2 sem.residual
+      normalize (EuclideanDomain.gcd F F.derivative)≠1) :
+    let modulus := canonicalBits (rawWidth 2+1) 2
+    let raw := PublicQuotientRaw.raw pre lead
+    let pre' := PublicQuotientRaw.normPrefix pre lead
+    let init := squarefreeInitialize 2 (ofDense (pre'++[1])) (PublicSquarefreeDivision.monic_dense pre')
+    let sem := squarefreeInner init.w init.c 1 init.w_monic init.c_monic
+    let start := ContractedOrdinary.front ⟨[],[]⟩
+      (.prior (.inl (.inl (rawOrdinaryStart (C := C) modulus raw a b work))))
+    ∃ (e : List Bool) (r₀ : Row) (old : PublicSerialThirdContinue.Carry k) (fs : List (ZMod 2))
+      (last : PublicSerialThirdContinue.State C k) (carry : PublicSerialThirdContinue.Carry k)
+      (events : List Bool) (cap : ℕ),
+      let F := ofDense (fs++[1])
+      let n := squarefreeInitialize 2 F (PublicSquarefreeDivision.monic_dense fs)
+      let inner := squarefreeInner n.w n.c 1 n.w_monic n.c_monic
+      let before := sem.emitted.flatMap factorFrame
+      let scaled := (inner.emitted.map (fun a => (a.1,2*a.2))).flatMap factorFrame
+      PublicHigherDerivativeRoute.Origin pre lead e r₀ ∧ F=Polynomial.contract 2 sem.residual ∧
+      ChargedSegment (contractedOrdinaryTick live) start
+        (.ordinary old.m.pad (residualKeep old.v).block last) events cap ∧
+      (last=.innerComplete carry → inner.residual=1 ∧
+        ChargedSegment (contractedDoubleTick live) (.prior start)
+          (.relay (holdDouble old.m.pad carry)
+            ⟨.done,false,⟨(inner.emitted.flatMap factorFrame).reverse,[]⟩,
+              ⟨scaled.reverse++before.reverse,[]⟩,⟨[],[]⟩⟩) events
+          (cap+1+(before.length+1)+PackedRecordRelay.doubleCost inner.emitted)) := by
+  intro modulus raw pre' init sem start
+  obtain ⟨e,r₀,old,fs,last,carry,l,i,events,cap,origin,earlier,root,run,row,blocks,shape⟩ :=
+    serial_raw_contracted_ordinary live hC pre lead h hl positive a b work X Y B hWork hCap hBank
+      contractedPositive contractedNonunit
+  let F := ofDense (fs++[1])
+  let n := squarefreeInitialize 2 F (PublicSquarefreeDivision.monic_dense fs)
+  let inner := squarefreeInner n.w n.c 1 n.w_monic n.c_monic
+  let O := PublicQuotientRaw.rawPorts pre lead e r₀.master
+  let kept := rootPorts O (residualKeep old.v).original
+  refine ⟨e,r₀,old,fs,last,carry,events,cap,origin,root,run,?_⟩
+  intro complete
+  rcases shape with ⟨_,residual,_,count⟩ | ⟨cs,done,_,_,_⟩
+  · have tags (v : (ZMod 2)[X]×ℕ) (hv : v∈inner.emitted) : 0<v.2 := by
+      obtain ⟨monic,notOne⟩ := inner.emitted_monic v hv
+      have degree : 0<v.1.natDegree := by
+        by_contra! h
+        exact notOne (Polynomial.eq_one_of_monic_natDegree_zero monic (Nat.eq_zero_of_le_zero h))
+      obtain ⟨q,hq,dvd⟩ := Polynomial.exists_irreducible_of_natDegree_pos degree
+      have small : multiplicity q n.w≤1 := by rw [n.w_multiplicity q hq]; split <;> omega
+      have tag := inner.tags q hq.prime small v hv dvd
+      omega
+    rw [complete] at run
+    exact ⟨residual,contracted_complete_double live old.m.pad (residualKeep old.v).block carry kept l i
+      (sem.emitted.flatMap factorFrame) inner.emitted tags events cap run row earlier blocks count⟩
+  · rw [complete] at done
+    cases done
 
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialResidualContinue

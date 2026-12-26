@@ -118,7 +118,7 @@ theorem serial_unit_next_tail {p : ℕ} [Fact p.Prime] (live : Lanes)
         (.append wire flag d w z keepPad (.ready r) extra) out
         (t+1+(shapeCost (PublicSquarefreeLayerFrame.mountedWidth p)+1)+
           (v.block.rest.length+1)+(blockCost (tagBits 2) ws+(wireOut.length+1)+1)) ∧
-      r.keep=terminalPark v ∧ r.z=v.keep.y ∧ r.block=⟨[],wireOut⟩ := by
+      r.keep=terminalPark v ∧ r.z=v.keep.y ∧ r.block=⟨[],wireOut⟩ ∧ r.count=⟨[],[]⟩ := by
   dsimp only
   let stop : FramedState C k := .frame wire flag d w z false keepPad (.ready v)
   obtain ⟨j,hj,J⟩ := H
@@ -190,7 +190,7 @@ theorem serial_unit_next_tail {p : ℕ} [Fact p.Prime] (live : Lanes)
       (blockCost (tagBits 2) ws+((before++factorFrame (ofDense (ys++[1]),2)).length+1)+1) :=
     ⟨k,hk,by rw [on_append (C := C) live wire flag d w z keepPad _ extra k,K]⟩
   exact ⟨r,by simpa only [List.append_nil] using ((((front.join gate).join pre).join seek).join appendRun),
-    rfl,rfl,rfl⟩
+    rfl,rfl,rfl,rfl⟩
 
 /-- If the authentic first filtration leaves c′=1, the public driver
 finishes by appending y with the original next multiplicity. -/
@@ -253,7 +253,7 @@ theorem serial_first_then_unit_tail {p : ℕ} [Fact p.Prime] (live : Lanes)
     rw [X,Z,List.nil_append] at word
     exact Hcr.trans word
   have rew : v.block.past=[] := congrArg PackedHead.past block
-  obtain ⟨r,U,K,Z,B⟩ := serial_unit_next_tail live (.prior s) wire flag d w z (decide (p=2))
+  obtain ⟨r,U,K,Z,B,_⟩ := serial_unit_next_tail live (.prior s) wire flag d w z (decide (p=2))
     (PublicSerialIngress.squarefree_output_width p) v ys Yv Cv tags rew Count extra (out++ev) _ S
   have bw : v.block.rest++factorFrame (ofDense (ys++[1]),2)=bs.flatMap factorFrame := by
     rw [show v.block.rest=blocks.flatMap factorFrame from congrArg PackedHead.rest block,Yeq]
