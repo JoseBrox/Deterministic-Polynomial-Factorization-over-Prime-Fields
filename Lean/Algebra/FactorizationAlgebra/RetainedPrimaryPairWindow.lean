@@ -4,6 +4,7 @@ public import FactorizationAlgebra.RetainedFirstCertifiedReceive
 public import FactorizationAlgebra.RetainedPrimaryFirstOwners
 public import FactorizationAlgebra.RetainedPrimaryAnchoredDrive
 public import FactorizationAlgebra.RetainedIssuedPowerPreflight
+public import FactorizationAlgebra.RetainedPrimaryTerminal
 
 /-! Use the literal owner-free first normalization and original selected
 receiver on the primary tower. Only its actual sealed banks can open the
@@ -442,6 +443,109 @@ theorem next_native_plateau_from_live
   · exact .inr ⟨cs,r,IssuedPowerPreflight.plateauVector A he V,hDrive,hRun,hRows,hNew,hRec 1 hEach⟩
 
 end NativePlateau
+
+end
+end PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow
+
+namespace PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow
+noncomputable section
+open PrimaryWindowChart (tower)
+open PrimaryReachedOwner (Next)
+open MountedOwnerLoop (Banks)
+
+variable {p n d s a : ℕ} [Fact p.Prime] [Fact (Nat.Prime (n+1))]
+variable {K₀ : Type} [Field K₀] [Finite K₀] [Algebra (ZMod p) K₀]
+variable (A : PrimaryFirstWindow.Input p n d K₀)
+variable (f : DenseMaskRow (ZMod p) s) (tp : Fin (a+1) → K₀) (start : Fin (a+1))
+variable (port : (i : ℕ) → RetainedScalarRootPort (Next (tower A i)) (n+1))
+variable (reader : (i : ℕ) → PrimeFieldScalarReader (K := Next (tower A i)) p)
+variable (fc : (i : ℕ) → Fintype (Next (tower A i)))
+variable (ch : (i : ℕ) → CharP (Next (tower A i)) p)
+abbrev reachedContext (i : ℕ) := PrimaryAnchoredDrive.ctx A i f tp start (port i)
+abbrev reachedReply (i : ℕ) := IssuedPowerPreflight.SolverReply (tower A i) (reachedContext A f tp start port i)
+
+/-- Consume the literal reached reply. Only an observed next tag
+spends another unit of fuel and invokes another scheduled driver.
+Terminal and early tags go to their existing readers. -/
+noncomputable def collectReached (cap fuel ell : ℕ) (r : reachedReply A f tp start port ell) :
+    Option ((ZMod p)[X] × (ZMod p)[X]) :=
+  letI : DecidableEq (Next (tower A ell)) := Classical.decEq _
+  letI : Fintype (Next (tower A ell)) := fc ell
+  letI : CharP (Next (tower A ell)) p := ch ell
+  match r.2 with
+  | .terminal _ _ _ _ _ =>
+      (PrimaryTerminal.nativeOf (tower A ell) A.original.source A.original.monic
+        (reachedContext A f tp start port ell).cover (reachedContext A f tp start port ell).zeta (port ell) (reader ell) r.2).map fun out =>
+        match out.2.2 with
+        | .inl (g,b) | .inr (_,_,g,b) => (g,b)
+  | .next _ _ _ _ cells =>
+      match fuel with
+      | 0 => none
+      | k+1 =>
+          letI : DecidableEq (Next (tower A (ell+1))) := Classical.decEq _
+          let old : Banks (Next (tower A ell)) n s (a+1) := fun j => ⟨_,(cells j).2⟩
+          match IssuedPowerPreflight.drive (tower A (ell+1)) (reader (ell+1))
+              (reachedContext A f tp start port (ell+1)) (@Fintype.card _ (fc (ell+1))) old (ell+2) cap with
+          | .inl (.inr (_,_,g,b)) => some (denseCertificatePolynomial g,denseCertificatePolynomial b)
+          | .inr (_,some r') => collectReached cap k (ell+1) r'
+          | _ => none
+  | _ => PrimaryReachedNative.readEarly p (reader ell) r.2
+termination_by structural fuel
+
+variable (hE : 1 < orderOf (p : ZMod (n+1)))
+variable (fallback : RetainedScalarRootPort (PrimaryFirstWindow.Coefficient A) (n+1))
+variable (hf : denseCertificatePolynomial f = A.original.source)
+local instance collectFirstEq : DecidableEq (PrimaryFirstWindow.Coefficient A) := Classical.decEq _
+noncomputable local instance collectFirstFintype : Fintype (PrimaryFirstWindow.Coefficient A) := Fintype.ofFinite _
+
+abbrev reachedCap (n d : ℕ) : ℕ :=
+  (n+1-1)*((n+1)*d).factorization (n+1)+1
+
+/-- Observe the certified reference pair once. Only its actual reached
+reply can enter the later guarded collector. Stops of the first receiver
+are outside this scoped endpoint. Its initial reached call
+at level three is the reference call, not native preflight. -/
+noncomputable def collectAfterFirstSeal : Option ((ZMod p)[X] × (ZMod p)[X]) :=
+  match PrimaryPairWindow.runCertified A f tp start hE fallback (port 2) hf with
+  | some (.inr (_,some r)) =>
+      collectReached A f tp start port reader fc (reachedCap n d) (reachedCap n d-3) 2 r
+  | _ => none
+
+/-- An actually returned first seal drives exactly the scheduled
+reference solver on those banks, then consumes its literal reply.
+The input hypothesis describes the first receiver, not the result
+of the second solve or the result of the collector. -/
+theorem collectAfterFirstSeal_exact (bank : Banks (PrimaryFirstWindow.Coefficient A) n s (a+1))
+    (hFirst : FirstPairReceive.runGradeZeroAtDegree (PrimaryPairWindow.firstChart A f tp start hE fallback)
+      p (PrimaryPairWindow.cardWord p n) ((n+1)*d)
+      (PrimaryPairWindow.firstIngress_scheduled A f tp start hE fallback hf) = some (.inr bank)) :
+    collectAfterFirstSeal A f tp start port reader fc hE fallback hf =
+      (PrimaryReachedDrive.driveAt (tower A 2) (reachedContext A f tp start port 2) bank
+        3 (reachedCap n d)).bind
+        (collectReached A f tp start port reader fc (reachedCap n d) (reachedCap n d-3) 2) := by
+  have hq : (n+1).Prime := Fact.out
+  have hVal : 1 ≤ ((n+1)*d).factorization (n+1) :=
+    (hq.pow_dvd_iff_le_factorization
+      (Nat.mul_ne_zero hq.ne_zero A.original.degree_pos.ne')).mp
+      (by simpa only [pow_one] using dvd_mul_right (n+1) d)
+  have hn : 2 ≤ n := by
+    obtain ⟨k,hk⟩ := A.original.odd
+    have := hq.one_lt
+    omega
+  have hMul := Nat.mul_le_mul_left n hVal
+  rw [Nat.mul_one] at hMul
+  have hCap : 3 ≤ reachedCap n d := by
+    simp only [reachedCap, Nat.add_sub_cancel]
+    omega
+  unfold collectAfterFirstSeal PrimaryPairWindow.runCertified
+  dsimp only
+  erw [hFirst,Option.map_some]
+  simp only [PrimaryPairWindow.afterAtDegree,PrimaryReachedDrive.driveWindowAtCap,
+    PrimaryPairWindow.nextChart, reachedContext, reachedCap] at *
+  rw [ite_eq_left ⟨by decide,hCap⟩]
+  cases PrimaryReachedDrive.driveAt (tower A 2)
+    (PrimaryAnchoredDrive.ctx A 2 f tp start (port 2)) bank 3
+    ((n+1-1)*((n+1)*d).factorization (n+1)+1) <;> rfl
 
 end
 end PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow

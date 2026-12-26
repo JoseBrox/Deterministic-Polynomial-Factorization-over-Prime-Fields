@@ -10884,3 +10884,6 @@ end
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialThirdContinue.RetiredOutput
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialThirdContinue.inner_done_singleton
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag.finish_resumed_exhausted
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.collectReached
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.collectAfterFirstSeal
+#print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.collectAfterFirstSeal_exact
