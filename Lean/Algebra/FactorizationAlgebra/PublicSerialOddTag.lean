@@ -2921,7 +2921,7 @@ theorem rearmed_regular_initializer {p : ℕ} [Fact p.Prime] (live : Lanes)
     ∃ (stop : PublicEuclidChain.Stop) (cross settle : ℕ),
       let leadCost := t+((1+cross)+settle)+restartReserveCost park.extra
       (let owned : PublicSerialResidualCross.Held := ⟨park.original,park.spare,park.staleTag,out,⟨[],[]⟩⟩
-       ∃ core : ℕ, settle=core+reclaimBudget owned ∧
+       ∃ core : ℕ, settle=core+reclaimBudget owned ∧ core≤settleCoreCap p ys.length ∧
          ∀ N, PublicEuclidChain.UnitSpareFits p N park.spare →
            settle≤core+(1+(2*((N+1)*(PublicEuclidChain.mountedWidth p+1))+3)+
              reclaimClock owned.tags.past owned.tags.rest)) ∧
@@ -2946,9 +2946,9 @@ theorem rearmed_regular_initializer {p : ℕ} [Fact p.Prime] (live : Lanes)
   obtain ⟨split,field,stop,cross,settle,bill,crossExact,emitted⟩ := initializer_at_regular_stride (C := C) live
     park.pad park.extra v h r park.root O l i old ys e row root auth power rfl positive S hm read raised
   let owned : PublicSerialResidualCross.Held := ⟨park.original,park.spare,park.staleTag,out,⟨[],[]⟩⟩
-  have metered : ReclaimIncluded owned settle := bill
-  obtain ⟨core,cost⟩ := metered
-  refine ⟨split,field,stop,cross,settle,⟨core,cost,?_⟩,crossExact,?_⟩
+  have metered : ∃ core : ℕ, settle=core+reclaimBudget owned ∧ core≤settleCoreCap p ys.length := bill
+  obtain ⟨core,cost,coreFit⟩ := metered
+  refine ⟨split,field,stop,cross,settle,⟨core,cost,coreFit,?_⟩,crossExact,?_⟩
   · intro N fit
     rw [cost]
     exact Nat.add_le_add_left (reclaimBudget_spare_le owned fit) core

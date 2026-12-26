@@ -790,6 +790,14 @@ theorem raw_stride_regular_cross {p : ℕ} [Fact p.Prime] (live : Lanes)
   have front := through_raw_stride live _ _ _ _ (H.join J)
   exact ⟨gs,b,finish,cap,hb,D,by simpa only [List.append_nil] using front.join Run,shape⟩
 
+/-- The non-reclamation part of the actual zero or positive settlement.
+The reclaim allowance remains the one for the original two held heads. -/
+def settleCoreCap (p rows : ℕ) : ℕ :=
+  let cells := rows*(PublicRemainderDecision.mountedWidth p+1)
+  max (PublicRemainderDecision.zeroCostTotal p rows+2)
+    (PublicRemainderDecision.finishCost p rows cells rows cells cells+
+      (2+(PublicQuotientRaw.rotationBound p rows+PublicEuclidChain.spanBudget p rows)))
+
 /-- The actual cross-ready constructor gives all fields for the existing
 classification admission. Both zero and nonzero run its original paid rows.
 This does not merge or rerun the previous Cross or ordinary controller. -/
@@ -813,7 +821,7 @@ theorem settle_reached_cross_of_blank {p : ℕ} [Fact p.Prime] (live : Lanes)
         ((pad,extra),.chain (v,h.original,h.block) (.done stop)) [] cap ∧
       PublicEuclidChain.Physical O'.word O'.fixed O'.original O'.normalized stop P ∧
       normalize P=normalize (EuclideanDomain.gcd (ofDense ps) ((ofDense ps).derivative)) ∧
-      ReclaimIncluded h cap := by
+      (∃ core : ℕ, cap=core+reclaimBudget h ∧ core≤settleCoreCap p ps.length) := by
   dsimp only
   let cs := PublicRemainderCancel.crossCoeffs lo hi (gs++[b]) b
   let target := normalize (EuclideanDomain.gcd (ofDense ps) ((ofDense ps).derivative))
@@ -834,13 +842,45 @@ theorem settle_reached_cross_of_blank {p : ℕ} [Fact p.Prime] (live : Lanes)
   by_cases Z : ofDense cs=0
   · have R := finish_zero_cross_of_blank (C := C) live v h blankCount O l i ps gs cs b hg hb ne Z target T
     refine ⟨_,_,_,keepSegment (pad,extra) R.1,R.2.1,R.2.2,?_⟩
-    exact ⟨PublicRemainderDecision.zeroCostTotal p cs.length+2,by omega⟩
-  · obtain ⟨pre,a,j,stop,P,_,_,R,physical,eq⟩ :=
+    refine ⟨PublicRemainderDecision.zeroCostTotal p cs.length+2,by omega,?_⟩
+    rw [len]
+    exact le_max_left _ _
+  · obtain ⟨pre,a,j,stop,P,_,rows,R,physical,eq⟩ :=
       finish_positive_cross_of_blank (C := C) live v h blankCount O l i ps gs cs b hg hb Z hist spent target T ps.length dSpan len.le
     refine ⟨stop,P,_,keepSegment (pad,extra) R,physical,eq,?_⟩
-    exact ⟨PublicRemainderDecision.finishCost p cs.length (bank pre).rest.length j (bank (pre++[a])).rest.length
-      (bank (gs++[b])).rest.length+(2+(PublicQuotientRaw.rotationBound p ps.length+PublicEuclidChain.spanBudget p ps.length)),
-      by omega⟩
+    let w := PublicRemainderDecision.mountedWidth p
+    let cells := ps.length*(w+1)
+    have count := congrArg List.length rows
+    simp only [len,List.length_append,List.length_singleton,List.length_replicate] at count
+    have dropFit : j≤ps.length := by omega
+    have packedFit (xs : List (ZMod p)) (fit : xs.length≤ps.length) :
+        (bank xs).rest.length≤cells := by
+      change (paddedCoefficients xs).length≤cells
+      rw [PublicRemainderFinite.paddedSpan]
+      exact Nat.mul_le_mul_right _ fit
+    have preFit := packedFit pre (by omega)
+    have keptFit := packedFit (pre++[a]) (by simp only [List.length_append,List.length_singleton]; omega)
+    have dropped := Nat.mul_le_mul_right (PublicHigherDerivativeTrim.zeroCost w) dropFit
+    have trimFit : PublicRemainderDecision.tailCost w (bank pre).rest.length j≤
+        PublicRemainderDecision.tailCost w cells ps.length := by
+      unfold PublicRemainderDecision.tailCost
+      omega
+    have compareFit : PublicRemainderDecision.compareCost (bank (pre++[a])).rest.length
+        (bank (gs++[b])).rest.length≤PublicRemainderDecision.compareCost cells cells := by
+      have least := (min_le_left (bank (pre++[a])).rest.length (bank (gs++[b])).rest.length).trans keptFit
+      unfold PublicRemainderDecision.compareCost
+      rw [min_self]
+      omega
+    have finishFit : PublicRemainderDecision.finishCost p cs.length (bank pre).rest.length j
+        (bank (pre++[a])).rest.length (bank (gs++[b])).rest.length≤
+        PublicRemainderDecision.finishCost p ps.length cells ps.length cells cells := by
+      simpa only [PublicRemainderDecision.finishCost,len,w] using
+        Nat.add_le_add (Nat.add_le_add_left (Nat.add_le_add_right trimFit 1) (PublicRemainderDecision.admitCost p ps.length))
+          (Nat.add_le_add_right compareFit 1)
+    let chain := 2+(PublicQuotientRaw.rotationBound p ps.length+PublicEuclidChain.spanBudget p ps.length)
+    refine ⟨PublicRemainderDecision.finishCost p cs.length (bank pre).rest.length j (bank (pre++[a])).rest.length
+      (bank (gs++[b])).rest.length+chain,by dsimp only [chain]; omega,?_⟩
+    exact (Nat.add_le_add_right finishFit chain).trans (le_max_right _ _)
 
 
 theorem settle_reached_cross {p : ℕ} [Fact p.Prime] (live : Lanes)
@@ -949,7 +989,7 @@ theorem regular_settled_at_stride {p : ℕ} [Fact p.Prime] (live : Lanes)
         [] ((1+cross)+settle) ∧
       PublicEuclidChain.Physical O'.word O'.fixed O'.original O'.normalized stop P ∧
       normalize P=normalize (EuclideanDomain.gcd (ofDense ps) ((ofDense ps).derivative)) ∧
-      ReclaimIncluded (hold h) settle ∧
+      (∃ core : ℕ, settle=core+reclaimBudget (hold h) ∧ core≤settleCoreCap p ps.length) ∧
       cross=PublicSerialResidualCross.regularPositiveCrossCost p h.w h.b old.length ps.length
         (ofDense ps).derivative.natDegree := by
   dsimp only
@@ -1005,12 +1045,12 @@ theorem raw_stride_regular_settled {p : ℕ} [Fact p.Prime] (live : Lanes)
   have permit : Retired C live
       ⟨old.m.wire,old.m.flag,old.m.d,old.m.w,old.m.z⟩ (hold (residualKeep old.v)) :=
     .fromRawOrdinary modulus raw left right work old (bank ps) rfl unit words out t u H J
-  obtain ⟨stop,P,cross,settle,tail,phys,value,bill,_⟩ := regular_settled_at_stride (C := C) live
+  obtain ⟨stop,P,cross,settle,tail,phys,value,⟨core,bill,_⟩,_⟩ := regular_settled_at_stride (C := C) live
     old.m.pad old.extra ⟨old.m.wire,old.m.flag,old.m.d,old.m.w,old.m.z⟩ (residualKeep old.v) (residualSource old.v) (bank ps) O l i (cs++[1]) ps hist
     (by simp only [residualSource,restartRow,row,Cs]) rfl auth permit.count_blank positive
   have cross := through_raw_stride live _ _ _ _ (H.join J)
   have front := through_cross_ready live cross
-  exact ⟨stop,P,_,_,by simpa only [List.append_nil,Nat.add_assoc,hold] using front.join tail,phys,value,bill⟩
+  exact ⟨stop,P,_,_,by simpa only [List.append_nil,Nat.add_assoc,hold] using front.join tail,phys,value,⟨core,bill⟩⟩
 
 /-- The extra packed head is transferred from its retired role to the
 initializer. The old original and block stay in their separate Park. -/
@@ -1303,7 +1343,7 @@ theorem initializer_at_regular_stride {p : ℕ} [Fact p.Prime] (live : Lanes)
     let start : RestartInitializer C k live := .prior (.inl (.inl (.stride pad extra s)))
     ys=fs++[1] ∧ F=Polynomial.contract p S ∧
     ∃ (stop : PublicEuclidChain.Stop) (cross settle : ℕ),
-      ReclaimIncluded (hold h) settle ∧
+      (∃ core : ℕ, settle=core+reclaimBudget (hold h) ∧ core≤settleCoreCap p ys.length) ∧
       cross=PublicSerialResidualCross.regularPositiveCrossCost p h.w h.b old.length ys.length
         (ofDense ys).derivative.natDegree ∧
       ((∃ (gs cs : List (ZMod p)) (q : PublicQuotientComplete.Terminal p) (ev : List Bool),
