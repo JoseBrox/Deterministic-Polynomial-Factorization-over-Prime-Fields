@@ -544,6 +544,42 @@ theorem actual_working_power :
     [c] receipt actual_working_result
   exact ⟨rfl,congrArg (fun x => x.word) h.2.2.2.2.1,h.2.2.2.2.2⟩
 
+open scoped BigOperators
+
+noncomputable def actualPrimaryPacket : RiemannRoch.PrimaryPacket.Packet 17 3 :=
+  ConductorRayWorkingFinish.primaryPacketOfRun packet authentic_packet t 59 false 13 2
+    [c] receipt actual_working_result
+
+theorem actual_primary_words :
+    actualPrimaryPacket.modulus = packet.modulus ∧
+    actualPrimaryPacket.deckWord = ExactMonic.poly packet.degree (NativeFrobenius.read packet.mark) ∧
+    actualPrimaryPacket.omegaWord = ExactMonic.poly packet.degree
+      (NativeFrobenius.read (#v[6,15] : Word packet)) := ⟨rfl,rfl,rfl⟩
+
+private def originalLabels17 : Fin 3 → ZMod 17 := ![0,1,2]
+private noncomputable def originalSource17 : (ZMod 17)[X] := ∏ j, (X - C (originalLabels17 j))
+
+noncomputable def actualPrimaryFirst : RiemannRoch.PrimaryFirstWindow.Input 17 2 1
+    (RiemannRoch.PrimaryPacket.Base actualPrimaryPacket) := by
+  refine ConductorRayWorkingFinish.firstInputOfRun (n := 2) (d := 1)
+    packet authentic_packet t 59 false 13 2 [c] receipt actual_working_result
+    originalSource17 (monic_prod_X_sub_C originalLabels17 Finset.univ)
+    (separable_prod_X_sub_C_iff.mpr (by decide :
+      ∀ i j : Fin 3, originalLabels17 i = originalLabels17 j → i=j))
+    (Splits.prod (fun _ _ => Splits.X_sub_C _)) ?_ (by decide) 0 ?_
+  · unfold originalSource17
+    rw [natDegree_prod_of_monic Finset.univ _ (fun i _ => monic_X_sub_C (originalLabels17 i))]
+    simp
+  · change originalSource17.eval 0 = 0
+    rw [originalSource17,eval_prod]
+    exact Finset.prod_eq_zero (Finset.mem_univ (0 : Fin 3)) (by simp [originalLabels17])
+
+theorem actual_primary_first_omega :
+    actualPrimaryFirst.omega = packet.value (#v[6,15] : Word packet) ∧
+    actualPrimaryFirst.original.source = originalSource17 ∧
+    actualPrimaryFirst.original.mark = algebraMap (ZMod 17) (RiemannRoch.PrimaryPacket.Base actualPrimaryPacket) 0 :=
+  ⟨rfl,rfl,rfl⟩
+
 #check literal_cross_numerator
 #check literal_projected_denominator
 #check composed_selected_ray
