@@ -4583,4 +4583,119 @@ theorem resident_finishes_from_returned {p s : ℕ} [Fact p.Prime] (live : Lanes
   have P := before_resume_unit live (resume_rearmed_prefix live x.park run)
   exact ⟨rs,stop,cost,tail,P.join finish,output,ident⟩
 
+/-- Starting from the existing literal raw nonunit rearm, the resident
+loop produces a packed list reconstructing the normalized input.
+The initial ordinary and first contracted decisions are explicit;
+this statement makes no uniform clock or full factored-output claim. -/
+theorem serial_raw_resident_reconstructs {p : ℕ} [Fact p.Prime] (live : Lanes)
+    (hC : 1 ≤ C) (pre : List (ZMod p)) (lead : ZMod p) (h : 2 ≤ pre.length) (hl : lead≠0)
+    (positive : 0 < (ofDense (PublicHigherDerivativeGuard.normalizedCoeffs pre lead)).derivative.natDegree)
+    (a b : BaseBitPair) (work : PublicHigherCutoffOperands.Work k)
+    (X : WordBitView a ⟨[],[]⟩) (Y : WordBitView b ⟨[],[]⟩)
+    (B : ∀ j, WordBitView (work.pair j) ⟨[],[]⟩)
+    (hWork : live.work=⟨[],[]⟩) (hCap : live.cap=⟨[],[]⟩)
+    (hBank : live.bank=PublicRemainderSecond.blank)
+    (contractedPositive : let pre' := PublicQuotientRaw.normPrefix pre lead
+      let init := squarefreeInitialize p (ofDense (pre'++[1])) (PublicSquarefreeDivision.monic_dense pre')
+      let sem := squarefreeInner init.w init.c 1 init.w_monic init.c_monic
+      0 < (Polynomial.contract p sem.residual).derivative.natDegree)
+    (contractedNonunit : let pre' := PublicQuotientRaw.normPrefix pre lead
+      let init := squarefreeInitialize p (ofDense (pre'++[1])) (PublicSquarefreeDivision.monic_dense pre')
+      let sem := squarefreeInner init.w init.c 1 init.w_monic init.c_monic
+      let F := Polynomial.contract p sem.residual
+      normalize (EuclideanDomain.gcd F F.derivative)≠1) :
+    let modulus := canonicalBits (rawWidth p+1) p
+    let raw := PublicQuotientRaw.raw pre lead
+    let pre' := PublicQuotientRaw.normPrefix pre lead
+    let init := squarefreeInitialize p (ofDense (pre'++[1])) (PublicSquarefreeDivision.monic_dense pre')
+    let sem := squarefreeInner init.w init.c 1 init.w_monic init.c_monic
+    let start : ContractedOrdinary C k live := rawContractedOrdinaryStart modulus raw a b work
+    ∃ (e : List Bool) (r₀ : Row) (old : PublicSerialThirdContinue.Carry k) (fs : List (ZMod p))
+      (last : PublicSerialThirdContinue.State C k) (events : List Bool) (cap : ℕ),
+      let F := ofDense (fs++[1])
+      let next := squarefreeInitialize p F (PublicSquarefreeDivision.monic_dense fs)
+      let inner := squarefreeInner next.w next.c 1 next.w_monic next.c_monic
+      let out := (residualKeep old.v).block
+      PublicHigherDerivativeRoute.Origin pre lead e r₀ ∧
+      out=⟨[],sem.emitted.flatMap factorFrame⟩ ∧ F=Polynomial.contract p sem.residual ∧
+      ChargedSegment (contractedOrdinaryTick live) start (.ordinary old.m.pad out last) events cap ∧
+      (inner.residual≠1 → ∃ (rs : List ((ZMod p)[X]×ℕ)) (stop : ResumeUnit C k live)
+        (paid : ℕ) (tail : List Bool),
+        ChargedSegment (resumeUnitTick live) (.prior (.prior (.merge (.prior true start))))
+          stop (events++tail) paid ∧
+        resumeUnitOutput stop=some ⟨(rs.flatMap factorFrame).reverse,[]⟩ ∧
+        residentFactors rs = ofDense (pre'++[1])) := by
+  intro modulus raw pre' init sem start
+  obtain ⟨e,r₀,old,fs,last,c,l,i,events,cap,origin,earlier,rootEq,prior,row,unfinished⟩ :=
+    serial_raw_first_repeat_rearm live hC pre lead h hl positive a b work X Y B hWork hCap hBank
+      contractedPositive contractedNonunit
+  let F := ofDense (fs++[1])
+  let next := squarefreeInitialize p F (PublicSquarefreeDivision.monic_dense fs)
+  let inner := squarefreeInner next.w next.c 1 next.w_monic next.c_monic
+  let O := PublicQuotientRaw.rawPorts pre lead e r₀.master
+  let kept := rootPorts O (residualKeep old.v).original
+  let out := (residualKeep old.v).block
+  refine ⟨e,r₀,old,fs,last,events,cap,origin,earlier,rootEq,prior,?_⟩
+  intro ongoing
+  obtain ⟨cs,cpos,row',parse,power,degree,z,bits,fourth,hBits,hFourth,_,ready,value,stack,depth,H⟩ :=
+    unfinished ongoing
+  let ys := denseCoefficientStride p (cs++[1])
+  let pword := canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p
+  let update := flatBaseMixedProduct pword pword
+  let park : RepeatPark := ⟨c.m.pad,c.extra,c.m.wire,c.m.flag,c.m.d,c.m.w,c.v.keep.row.output,
+    c.v.keep.b,c.v.keep.spare,c.v.z,c.v.tags,bank ys⟩
+  let before := out.rest.reverse++out.past
+  let first := residentScaled p inner.emitted
+  have P : p.Prime := Fact.out
+  have monic : (ofDense ys).Monic := (resident_of_power inner.residual_monic
+    (Nat.lt_of_le_of_lt (Nat.zero_le _) degree) power).1
+  have pos : 0<(ofDense ys).natDegree := by
+    by_contra! h
+    have one := Polynomial.eq_one_of_monic_natDegree_zero monic (Nat.eq_zero_of_le_zero h)
+    exact ongoing (by rw [power,one,one_pow])
+  have spent : PublicEuclidMonic.Spent p kept.fixed := by
+    obtain ⟨_,_,_,_,folded,len,_⟩ := origin
+    exact ⟨e,rfl,len,folded⟩
+  let x : ResidentRound (p := p) k (p^2) :=
+    ⟨park,z,(first.flatMap factorFrame).reverse++before,kept,l,i,cs++[1],ys,update,rfl,parse,
+      monic,pos,spent,ready,value,pow_pos P.pos _⟩
+  have R : x.row=residualSource c.v := row'.symm
+  obtain ⟨clock,_,exactRun⟩ := H
+  have startRun : ChargedSegment (repeatAdvanceTick live) (.merge (.prior true start))
+      (.returned (x.park.reenter x.row x.board ⟨x.before,[]⟩ ⟨[],[]⟩ ⟨[],[]⟩)) events clock := by
+    rw [R]
+    exact ⟨clock,le_rfl,exactRun⟩
+  obtain ⟨rs,stop,cost,tail,finish,output,ident⟩ := resident_finishes_from_returned live x events clock startRun
+  let f := ofDense (pre'++[1])
+  have fpos : 0<f.natDegree := by
+    rw [ofDense_degree _ (PublicHigherDerivativeTrim.canonical_kept pre' (1 : ZMod p) one_ne_zero)]
+    simpa [pre',PublicQuotientRaw.normPrefix] using (show 0<pre.length by omega)
+  have semPower : sem.residual=F^p := by
+    obtain ⟨_,power',_,_⟩ := squarefreeResidual_contract p (PublicSquarefreeDivision.monic_dense pre') fpos init sem
+    rw [show F=Polynomial.contract p sem.residual from rootEq]
+    exact power'
+  have original : residentFactors sem.emitted * sem.residual=f := by
+    have K := sem.reconstruct
+    rw [pow_one,init.reconstruct] at K
+    exact K
+  have contracted : residentFactors inner.emitted * inner.residual=F := by
+    have K := inner.reconstruct
+    rw [pow_one,next.reconstruct] at K
+    exact K
+  refine ⟨(sem.emitted++first)++rs,stop,_,tail,finish,?_,?_⟩
+  · have Hout : before=(sem.emitted.flatMap factorFrame).reverse := by
+      change (residualKeep old.v).block.rest.reverse++(residualKeep old.v).block.past=_
+      rw [earlier]
+      simp only [List.append_nil]
+      rfl
+    simpa only [x,Hout,List.flatMap_append,List.reverse_append,List.append_assoc] using output
+  · have prodAppend (a b : List ((ZMod p)[X]×ℕ)) :
+      residentFactors (a++b)=residentFactors a*residentFactors b := by
+        simp only [residentFactors,List.map_append,List.prod_append]
+    have ident' : residentFactors rs = ofDense ys^(p^2) := ident
+    rw [prodAppend,prodAppend,show residentFactors first=residentFactors inner.emitted^p from resident_weight _ _,
+      ident',Nat.pow_two,pow_mul]
+    rw [mul_assoc, ← power, ← mul_pow,contracted,← semPower]
+    exact original
+
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag

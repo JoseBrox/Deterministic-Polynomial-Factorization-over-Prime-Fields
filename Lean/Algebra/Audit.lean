@@ -10892,3 +10892,4 @@ end
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag.resident_round_step
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag.resident_round_finishes
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag.resident_finishes_from_returned
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag.serial_raw_resident_reconstructs
