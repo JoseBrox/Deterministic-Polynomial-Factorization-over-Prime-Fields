@@ -1526,6 +1526,18 @@ theorem later_nonunit_continues {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Met
       (Nat.add_le_add_right (Nat.add_le_add_right (Nat.add_le_add_right
         (Nat.add_le_add_right a.spanBound 1) _) 1) 1) _
 
+/-- The measured tail of the exhausted filtration step on the owned
+quotients. The optional block and the retained gcd block reuse the
+actual local fence. There is no next admission in this bill. -/
+noncomputable def laterExhaustionCost {p : ℕ} [Fact p.Prime] (pad : Bool) (tag t initCost : ℕ)
+    (before : List PackedCell) (zs ys : List (ZMod p)) : ℕ :=
+  let emit := PublicSquarefreeDisposition.useFirst zs
+  let out := wireAfter tag emit before (ofDense zs)
+  t+1+(shapeCost (PublicSquarefreeLayerFrame.mountedWidth p)+1)+initCost+
+    ((shapeCost (PublicSquarefreeLayerFrame.mountedWidth p)+1)+writeBudget pad tag emit before zs)+
+    (PublicSquarefreeMultiplicity.carryCost (tagBits tag)+1)+
+    writeBudget pad (tag+1) true out (ys++[1])
+
 private theorem after_owned_exhausted {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Meta k)
     (before : List PackedCell) (tag initCost : ℕ) (positive : 0<tag) (input : TagInput m C tag initCost)
     {W G Y : (ZMod p)[X]} {O : PublicQuotientComplete.Ports}
@@ -1539,8 +1551,10 @@ private theorem after_owned_exhausted {p : ℕ} [Fact p.Prime] (live : Lanes) (m
         h.v.keep.row=PublicQuotientComplete.bankRow (p := p) O l j) ∧ h.v.tags=⟨(natFrame (tag+1)).reverse,[]⟩ ∧
       h.v.block=⟨[],wireAfter tag (PublicSquarefreeDisposition.useFirst zs) before (W /ₘ Y) ++
         factorFrame (Y,tag+1)⟩ ∧
-      ChargedSegment (tick (C := C) live) (.prior R.start) (.innerDone h) R.events cap ∧ RetiredOutput h := by
-  obtain ⟨s,r,ys,last,ev,_,Q,Hr,clean,monic,_,Yeq,saved⟩ := R
+      ChargedSegment (tick (C := C) live) (.prior R.start) (.innerDone h) R.events cap ∧
+      RetiredOutput h ∧ CanonicalDense zs ∧ h.v.keep.spare=⟨[],[]⟩ ∧
+      cap=laterExhaustionCost m.pad tag R.cost initCost before zs R.ys := by
+  obtain ⟨s,r,ys,last,ev,ownedCap,Q,Hr,clean,monic,_,Yeq,saved⟩ := R
   obtain ⟨cs,canC,Cword,Ceq⟩ := Hr.nextC
   have C₁ : ofDense cs=1 := Ceq.trans stop
   obtain ⟨cs₀,C₀⟩ := PublicSquarefreeGcd.leading_one_words cs
@@ -1585,20 +1599,24 @@ private theorem after_owned_exhausted {p : ℕ} [Fact p.Prime] (live : Lanes) (m
   let result : Carry k := ⟨install tail.m q,tail.extra,f,.done⟩
   have I : PublicSquarefreeDisposition.useFirst zs=true ↔ W /ₘ Y≠1 :=
     Zeq ▸ PublicSquarefreeDisposition.useFirst_iff zs can (Zeq.symm ▸ monic)
-  have H := (from_prior live s m ⟨[],before⟩ r ev _ Q).join S
-  obtain ⟨cap,_,M⟩ := (((H.join T).join U₁).join A₁).join B
+  have H := (from_prior live s m ⟨[],before⟩ r ev ownedCap Q).join S
+  have M := (((H.join T).join U₁).join A₁).join B
+  let cap := laterExhaustionCost m.pad tag ownedCap initCost before zs ys
   have Mres : result.m=install m q := by
     simp [result,tail,tailCarry,atPair,h₁,h₀,h,makeCarry]
   have retired : RetiredOutput result :=
     ⟨rfl,count,retiredPairMeasured_at_frame result m q out₀ (ofDense (ys++[1])) (tag+1) Mres hq rfl⟩
   refine ⟨q,zs,result,cap,hq,Mres,Zeq,I,Z,Yword,Cword,⟨last.layout,last.pos,?_⟩,rfl,?_,
-    ⟨cap,le_rfl,?_⟩,retired⟩
+    ?_,retired,can,?_,rfl⟩
   · change r.out.row=_
     rw [saved]
     rfl
   · simp only [result,f,out₀,Zeq,Yeq]
-  · simpa only [show tail.exit=.done from rfl,finishWrite,wireAfter,Bool.true_eq,ite_true,List.append_nil,result,f]
+  · simpa only [show tail.exit=.done from rfl,show tail.m.pad=m.pad from rfl,show (atPair h₀ b).m.pad=m.pad from rfl,
+      finishWrite,wireAfter,Bool.true_eq,ite_true,List.append_nil,result,f,cap,laterExhaustionCost,out₀]
       using M
+  · change r.out.work.divisor=⟨[],[]⟩
+    rw [clean]; rfl
 
 /-- If the actual second quotient is one, finish the later nonunit
 round without launching another Euclid chain. The first quotient is
@@ -1627,14 +1645,23 @@ theorem later_nonunit_exhausted {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Met
       ChargedSegment (tick (C := C) live)
         (.next (.gcd m.wire m.flag m.d m.w m.z m.pad ⟨[],before⟩
           (.run (.prior a.chain) ⟨bank (a.ws++[1]),bank (a.cs++[1])⟩)))
-        (.innerDone h) ev cap ∧ RetiredOutput h := by
+        (.innerDone h) ev cap ∧ RetiredOutput h ∧ CanonicalDense zs ∧ h.v.keep.spare=⟨[],[]⟩ ∧
+      ∃ e : List Bool, e.length=PublicEuclidMonic.mountedWidth p ∧
+        cap=(a.receipt.budget+1+PublicEuclidMonic.divisorCost p (ys.length+1) e+1+1)+
+          laterExhaustionCost m.pad tag (laterOwnedQuotientCost p a.ws.length a.cs.length ys)
+            0 before zs ys := by
   dsimp only
-  obtain ⟨s,r,ys,last,ev,_,_,P,Q,Hr,clean,monic,hy,Yeq,saved,_⟩ :=
+  obtain ⟨s,r,ys,last,ev,t,ownedCap,P,Q,Hr,clean,monic,hy,Yeq,saved,e,width,tExact,ownedExact⟩ :=
     later_owned_ready (C := C) live m before a nonunit
-  obtain ⟨q,zs,h,_,hq,hm,Z,E,y,z,C,row,tags,B,U,retired⟩ := after_owned_exhausted live m before tag 0 positive
-    (TagInput.live V) ⟨s,r,ys,last,[],_,Q,Hr,clean,monic,hy,Yeq,saved⟩ stop hw
-  exact ⟨q,r,zs,ys,h,ev,_,hq,hm,Hr,Z,Yeq,E,y,z,C,row,tags,B,
-    by simpa only [List.append_nil] using P.join U,retired⟩
+  let O : OwnedAt (C := C) live m before a.ports
+      (normalize (EuclideanDomain.gcd W G)) W G :=
+    ⟨s,r,ys,last,[],ownedCap,Q,Hr,clean,monic,hy,Yeq,saved⟩
+  obtain ⟨q,zs,h,tail,hq,hm,Z,E,y,z,C,row,tags,B,U,retired,can,spare,tailExact⟩ :=
+    after_owned_exhausted live m before tag 0 positive (TagInput.live V) O stop hw
+  refine ⟨q,r,zs,ys,h,ev,t+tail,hq,hm,Hr,Z,Yeq,E,y,z,C,row,tags,B,
+    by simpa only [O,List.append_nil] using P.join U,retired,can,spare,e,width,?_⟩
+  change tail=laterExhaustionCost m.pad tag ownedCap 0 before zs ys at tailExact
+  rw [tExact,tailExact,ownedExact]
 
 private def unitValue {p : ℕ} [Fact p.Prime] {entry : PublicSquarefreeGcd.State} {W G : (ZMod p)[X]}
     (a : PublicSquarefreeGcd.InnerAdmission p entry W G) (l : ConductorLiveAccumulation.Layout)
@@ -1995,7 +2022,7 @@ theorem later_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Meta k)
   · obtain ⟨YM,_,CM,_,_,_,_⟩ := squarefreeFiltrationStep W G WM GM wp'
     have D := Prod.mk.inj (inner_step_data W G tag WM GM wp' YM CM)
     by_cases done : G /ₘ Y=1
-    · obtain ⟨q,r,zs,ys,h,ev,cap,_,hM,_,Z,_,E,_,_,C,⟨l,j,row⟩,_,B,R,retired⟩ :=
+    · obtain ⟨q,r,zs,ys,h,ev,cap,_,hM,_,Z,_,E,_,_,C,⟨l,j,row⟩,_,B,R,retired,_,_,_,_,bill⟩ :=
         later_nonunit_exhausted (C := C) live m before tag positive V a u done hw
       have U : normalize (EuclideanDomain.gcd Y (G /ₘ Y))=1 := by
         rw [done]
@@ -2003,7 +2030,8 @@ theorem later_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Meta k)
       have K := Prod.mk.inj (inner_unit_gcd_data Y (G /ₘ Y) (tag+1) YM CM u U)
       simp only [Y] at K
       rw [wireAfter_innerBlock _ _ _ _ E] at B
-      refine ⟨h,[],l,j,ev,cap,R,row,?_,C,?_,(fun no => (no rfl).elim),hM.symm ▸ park_install m q,retired⟩
+      rw [bill] at R
+      refine ⟨h,[],l,j,ev,_,R,row,?_,C,?_,(fun no => (no rfl).elim),hM.symm ▸ park_install m q,retired⟩
       · simpa only [D.1,K.1,List.flatMap_append,List.flatMap_cons,List.flatMap_nil,List.append_nil,List.append_assoc]
           using B
       · exact one.trans (D.2.trans (K.2.trans done)).symm
@@ -2070,7 +2098,7 @@ theorem first_nonunit_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Meta
   obtain ⟨YM,_,CM,_,_,_,_⟩ := squarefreeFiltrationStep W G WM GM wp
   have D := Prod.mk.inj (inner_step_data W G 3 WM GM wp YM CM)
   by_cases stop : G /ₘ Y=1
-  · obtain ⟨q,zs,h,cap,_,hM,Z,E,_,_,C,⟨l,j,row⟩,_,B,U,retired⟩ :=
+  · obtain ⟨q,zs,h,cap,_,hM,Z,E,_,_,C,⟨l,j,row⟩,_,B,U,retired,_⟩ :=
       after_owned_exhausted live m before 3 (writeCost 3+1) (by decide) input O stop hw
     have N : normalize (EuclideanDomain.gcd Y (G /ₘ Y))=1 := by
       rw [stop]

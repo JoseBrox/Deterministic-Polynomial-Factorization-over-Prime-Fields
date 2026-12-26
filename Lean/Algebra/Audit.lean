@@ -10906,3 +10906,4 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.collectAfterFirstSeal_plateau_proper
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialThirdContinue.laterContinuationCost
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialThirdContinue.laterOwnedQuotientCost
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialThirdContinue.laterExhaustionCost
