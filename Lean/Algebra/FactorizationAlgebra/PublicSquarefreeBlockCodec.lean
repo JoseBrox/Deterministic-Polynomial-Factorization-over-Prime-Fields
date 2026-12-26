@@ -962,6 +962,50 @@ private theorem tag_to_count {p : ℕ} [Fact p.Prime] (source tags : PackedHead)
     have R := toCount source tags ⟨[],[]⟩ s z _ Q rfl
     simpa only [tagCost,ne,ite_false,decide_false,z,List.append_nil] using gate.join R
 
+/-- The existing counter and coefficient writer, starting after the exact
+tag is at the output fence. The prime controls only coefficient padding. -/
+theorem mounted_from_count {p : ℕ} [Fact p.Prime] (s : ℕ) (cs : List (ZMod p))
+    (can : CanonicalDense cs) (mu : WordHead) (guide : List Cell) (tags : PackedHead)
+    (os : List PackedCell) :
+    let pad := decide (p=2)
+    let ws := words cs
+    ChargedSegment tick (.count pad mu guide tags ⟨(natFrame s).reverse++os,[]⟩
+      ⟨.scan,bank cs,⟨[],[]⟩⟩)
+      (.write pad mu guide ⟨.done,bank cs,tags,⟨[],[]⟩,
+        ⟨(factorFrame (ofDense cs,s)).reverse++os,[]⟩⟩) []
+      ((Counter.cost (ws.map (·++[false]))+1)+Writer.widthCost (rowCount ws) ws) := by
+  intro pad ws
+  let src : PackedHead := bank cs
+  let out : PackedHead := ⟨(natFrame s).reverse++os,[]⟩
+  let bits := rowCount ws
+  have P := Counter.count_exact (ws.map (·++[false]))
+  have E : execute Counter.tick (Counter.cost (ws.map (·++[false])))
+      ⟨.scan,src,⟨[],[]⟩⟩=(⟨.done,src,⟨[],bits⟩⟩,[]) := by
+    simpa only [src,bank,← padded_words cs,ws,Writer.padded,rowCount,bits] using P
+  have C := toWidth pad mu guide tags out _ _ _ E rfl
+  have hw : width p=rawWidth p+pad.toNat := by
+    by_cases ep : p=2
+    · subst p
+      decide
+    · have hp : 2<p := by have H := (Fact.out : p.Prime).two_le; omega
+      simp [pad,ep,PublicNonmonicLinearOutput.nonmonic_width hp]
+  have F : Writer.cellsMode pad (tagBits s) bits ws=factorFrame (ofDense cs,s) :=
+    block_exact_mode pad hw s cs can
+  have V := Writer.write_exact_from_width pad bits ws (words_nonempty cs) tags out.past
+  have W : ChargedSegment tick (.write pad mu guide ⟨.width,src,tags,⟨[],bits⟩,out⟩)
+      (.write pad mu guide ⟨.done,src,tags,⟨[],[]⟩,
+        ⟨(factorFrame (ofDense cs,s)).reverse++os,[]⟩⟩) [] (Writer.widthCost bits ws) :=
+    ⟨_,Nat.le_refl _,by
+      rw [writeLift]
+      have K : execute (Writer.tickMode pad) (Writer.widthCost bits ws)
+          ⟨.width,src,tags,⟨[],bits⟩,out⟩ =
+          (⟨.done,src,tags,⟨[],[]⟩,⟨(factorFrame (ofDense cs,s)).reverse++os,[]⟩⟩,[]) := by
+        rw [← F]
+        simpa only [src,bank,← padded_words cs,ws,out,Writer.cellsMode,tagBits,natFrame,
+          List.reverse_append,List.append_assoc] using V
+      rw [K]⟩
+  simpa only [List.nil_append] using C.join W
+
 /-- On the exact mounted prime ruler, emit its canonical tag and the
 coefficient frame into the same right fence. No tag tape is mounted:
 the original modulus and coefficient source are restored, its count is
@@ -977,37 +1021,9 @@ theorem mounted {p : ℕ} [Fact p.Prime] (cs : List (ZMod p)) (can : CanonicalDe
         ⟨(factorFrame (ofDense cs,p)).reverse++os,[]⟩⟩) []
       (tagCost p+(Counter.cost (ws.map (·++[false]))+1)+Writer.widthCost (rowCount ws) ws) := by
   intro mu pad ws
-  let src : PackedHead := bank cs
-  let out : PackedHead := ⟨(natFrame p).reverse++os,[]⟩
-  let bits := rowCount ws
-  have T := tag_to_count (p := p) src tags os
-  have P := Counter.count_exact (ws.map (·++[false]))
-  have E : execute Counter.tick (Counter.cost (ws.map (·++[false])))
-      ⟨.scan,src,⟨[],[]⟩⟩=(⟨.done,src,⟨[],bits⟩⟩,[]) := by
-    simpa only [src,bank,← padded_words cs,ws,Writer.padded,rowCount,bits] using P
-  have C := toWidth pad mu [.start] tags out _ _ _ E rfl
-  have hw : width p=rawWidth p+pad.toNat := by
-    by_cases ep : p=2
-    · subst p
-      decide
-    · have hp : 2<p := by have H := (Fact.out : p.Prime).two_le; omega
-      simp [pad,ep,PublicNonmonicLinearOutput.nonmonic_width hp]
-  have F : Writer.cellsMode pad (tagBits p) bits ws=factorFrame (ofDense cs,p) :=
-    block_exact_mode pad hw p cs can
-  have V := Writer.write_exact_from_width pad bits ws (words_nonempty cs) tags out.past
-  have W : ChargedSegment tick (.write pad mu [.start] ⟨.width,src,tags,⟨[],bits⟩,out⟩)
-      (.write pad mu [.start] ⟨.done,src,tags,⟨[],[]⟩,
-        ⟨(factorFrame (ofDense cs,p)).reverse++os,[]⟩⟩) [] (Writer.widthCost bits ws) :=
-    ⟨_,Nat.le_refl _,by
-      rw [writeLift]
-      have K : execute (Writer.tickMode pad) (Writer.widthCost bits ws)
-          ⟨.width,src,tags,⟨[],bits⟩,out⟩ =
-          (⟨.done,src,tags,⟨[],[]⟩,⟨(factorFrame (ofDense cs,p)).reverse++os,[]⟩⟩,[]) := by
-        rw [← F]
-        simpa only [src,bank,← padded_words cs,ws,out,Writer.cellsMode,tagBits,natFrame,
-          List.reverse_append,List.append_assoc] using V
-      rw [K]⟩
-  simpa only [List.nil_append] using (T.join C).join W
+  have A := tag_to_count (p := p) (bank cs) tags os
+  have B := mounted_from_count p cs can mu [.start] tags os
+  simpa only [List.append_nil,Nat.add_assoc] using A.join B
 
 end MountedPrimeBlock
 
