@@ -1056,6 +1056,15 @@ The divisor and dividend are retained, the output marker is rewound, and
 all other third-engine tapes are unchanged. The theorem charges each live
 row and stops before the third loader runs.
 
+The full fixed-monic modular product now has one uniform machine theorem
+from the supplied mounted startup to the first actual halt. It derives both
+intermediate packets, runs the three products and the paid final return once,
+and proves that the physical output encodes the monic remainder. The output
+is empty exactly for zero, otherwise canonical, and the original divisor
+is retained. This single-call theorem assumes the initially mounted
+reciprocals and rulers and the polynomial inverse relation. It does not
+construct them, recycle the work tapes, or bound the full factoring driver.
+
 ## Independent check
 
 Use an isolated checkout of

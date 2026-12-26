@@ -6729,7 +6729,7 @@ private theorem macTrimShape {p : Nat} (xs : List (ZMod p)) :
 at its observed right blank, not a phase-specific lane bundle. It
 discovers the high zero suffix. A blank is the physical zero; other
 outputs have the canonical nonempty codec. -/
-theorem mountedDenseMACTrimCanonical {p N : Nat} [Fact p.Prime] {Q : Type}
+theorem mountedDenseMACTrimCanonicalNonzero {p N : Nat} [Fact p.Prime] {Q : Type}
     (A : FixedBitMultitape Q N) (P : ResidentTapeLanes 2 N) (admit : Q → Bool)
     (s u : FixedBitMultitape.Config Q N) (i : Nat) (zs : List (ZMod p))
     (H : A.runToHalt i s=some (i,u)) (D : admit u.1=true)
@@ -6741,7 +6741,8 @@ theorem mountedDenseMACTrimCanonical {p N : Nat} [Fact p.Prime] {Q : Type}
       j ≤ i+1+PublicRemainderDecision.tailCost w ((w+1)*zs.length) zs.length ∧
       (macPaidTrim A P admit).runToHalt j (.inl s.1,s.2)=some (j,out) ∧
       ((kept=[] ∧ out.1=.inr .tail) ∨
-        (PublicFactorInputCodec.CanonicalDense kept ∧ out.1=.inr .done)) ∧
+        (PublicFactorInputCodec.CanonicalDense kept ∧ PublicFactorOutputCodec.ofDense kept≠0 ∧
+          out.1=.inr .done)) ∧
       PublicFactorOutputCodec.ofDense kept=PublicFactorOutputCodec.ofDense zs ∧
       (∀ v, out.2 (P.address (finTwoEquiv.symm v))=
         macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients kept⟩ v) ∧
@@ -6766,7 +6767,12 @@ theorem mountedDenseMACTrimCanonical {p N : Nat} [Fact p.Prime] {Q : Type}
       s u i before a Ne d H D (by simpa only [E] using On)
     have G : PublicFactorOutputCodec.ofDense (before++[a])=PublicFactorOutputCodec.ofDense zs := by
       rw [E,PublicHigherDerivativeTrim.trailing_zeros]
-    refine ⟨j,out,before++[a],?_,Run,.inr ⟨PublicHigherDerivativeTrim.canonical_kept before a Ne,End⟩,
+    have NZ : PublicFactorOutputCodec.ofDense (before++[a])≠0 := by
+      intro Eq
+      have C := congrArg (fun f : Polynomial (ZMod p) => f.coeff before.length) Eq
+      change ((before++[a])[before.length]?).getD 0=0 at C
+      exact Ne (by simpa [List.getElem?_append_right le_rfl] using C)
+    refine ⟨j,out,before++[a],?_,Run,.inr ⟨PublicHigherDerivativeTrim.canonical_kept before a Ne,NZ,End⟩,
       G,Exact,TrimPark⟩
     change j ≤ i+1+budget
     have L : before.length+1+d=m := by simp only [m,E,List.length_append,List.length_replicate,List.length_singleton]
@@ -6779,6 +6785,33 @@ theorem mountedDenseMACTrimCanonical {p N : Nat} [Fact p.Prime] {Q : Type}
       omega
     change j ≤ i+1+PublicRemainderDecision.tailCost w ((w+1)*before.length) d at J
     omega
+
+/-- The measured physical trimmer needs only the actual packed pair
+at its observed right blank, not a phase-specific lane bundle. It
+discovers the high zero suffix. A blank is the physical zero; other
+outputs have the canonical nonempty codec. -/
+theorem mountedDenseMACTrimCanonical {p N : Nat} [Fact p.Prime] {Q : Type}
+    (A : FixedBitMultitape Q N) (P : ResidentTapeLanes 2 N) (admit : Q → Bool)
+    (s u : FixedBitMultitape.Config Q N) (i : Nat) (zs : List (ZMod p))
+    (H : A.runToHalt i s=some (i,u)) (D : admit u.1=true)
+    (On : ∀ v, u.2 (P.address (finTwoEquiv.symm v))=
+      macPackedTape ⟨(PublicFactorInputCodec.paddedCoefficients zs).reverse,[]⟩ v) :
+    let w := PublicNonmonicPowerIngress.mountedWidth p
+    ∃ (j : Nat) (out : FixedBitMultitape.Config (Q ⊕ PublicHigherDerivativeTrim.Phase) N)
+      (kept : List (ZMod p)),
+      j ≤ i+1+PublicRemainderDecision.tailCost w ((w+1)*zs.length) zs.length ∧
+      (macPaidTrim A P admit).runToHalt j (.inl s.1,s.2)=some (j,out) ∧
+      ((kept=[] ∧ out.1=.inr .tail) ∨
+        (PublicFactorInputCodec.CanonicalDense kept ∧ out.1=.inr .done)) ∧
+      PublicFactorOutputCodec.ofDense kept=PublicFactorOutputCodec.ofDense zs ∧
+      (∀ v, out.2 (P.address (finTwoEquiv.symm v))=
+        macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients kept⟩ v) ∧
+      ∀ a, P.select a=none → out.2 a=u.2 a := by
+  obtain ⟨j,out,kept,Cost,Run,Shape,Value,Read,Frame⟩ :=
+    mountedDenseMACTrimCanonicalNonzero A P admit s u i zs H D On
+  exact ⟨j,out,kept,Cost,Run,
+    Shape.elim Or.inl (fun ⟨Canonical,_,Done⟩ => Or.inr ⟨Canonical,Done⟩),
+    Value,Read,Frame⟩
 
 private def macReframedAdmit : (DenseMACUnframePhase ⊕ DenseMACFoldPhase) ⊕ FramingPhase → Bool
   | .inr .outputBack => true
@@ -11110,5 +11143,690 @@ private def coldSubAdmit : ColdPackedSubPhase → Bool
 
 def coldPackedSubtractTrim {N : Nat} (ports : ResidentTapeLanes 8 N) :=
   macPaidTrim (residentTapeMachine ports coldPackedSubtract) (coldSubTargetPorts ports) coldSubAdmit
+
+open PublicRemainderCancel (Diff DiffMode diffTick diffCost)
+
+private def coldDiffTag : DiffMode → ColdPackedSubPhase
+  | .forward b c => .scan b c
+  | .back use => .back use
+  | .replay => .replay
+  | .done => .afterRow
+  | .bad => .probe -- not related to any admitted step
+
+private def coldDiffOffset (s : Diff) (i : Fin 4) : Bool :=
+  match s.mode with | .back _ => i≠1 | _ => false
+
+private def coldDiffWord (a : WordHead) : PackedHead :=
+  ⟨a.past.map PackedCell.data,a.rest.map PackedCell.data⟩
+
+private def coldDiffRole (s : Diff) (i : Fin 4) : PackedHead :=
+  (![s.target,s.divisor,coldDiffWord s.modulus,coldDiffWord s.scratch] : Fin 4 → PackedHead) i
+
+private def coldDiffTape (s : Diff) (i : Fin 4) (v : Bool) : Tape Bool :=
+  let t := macPackedTape (coldDiffRole s i) v
+  if coldDiffOffset s i then t.move .left else t
+
+private def coldDiffImage (s : Diff) : FixedBitMultitape.Config ColdPackedSubPhase 8 :=
+  (coldDiffTag s.mode,fun j => coldDiffTape s (coldSubNumber j).1 (coldSubNumber j).2)
+
+private theorem coldDiffRead (s : Diff) (i : Fin 4) :
+    macPackedRead (fun v => ((coldDiffImage s).2 (coldSubPort i v)).head)=
+      if coldDiffOffset s i then (coldDiffRole s i).past.head? else (coldDiffRole s i).rest.head? := by
+  simp only [coldDiffImage,coldSubPort,Equiv.apply_symm_apply,coldDiffTape]
+  split
+  · exact macPackedReadLeft _
+  · exact macPackedReadRight _
+
+private def coldDiffEffect (t : Tape Bool) (v : Bool)
+    (d : Option Dir) (w : Option (Option PackedCell)) : Tape Bool :=
+  let x := match w with | none => t | some none => t.write false | some (some a) => t.write (macPackedCode a v)
+  match d with | none => x | some m => x.move m
+
+private theorem coldDiffDrive (s z : Diff) (d : Fin 4 → Option Dir)
+    (w : Fin 4 → Option (Option PackedCell))
+    (E : coldPackedSubtract.transition (coldDiffImage s).1 (fun j => ((coldDiffImage s).2 j).head)=
+      some (coldDiffTag z.mode,coldSubRow (fun j => ((coldDiffImage s).2 j).head) d w))
+    (H : ∀ i v, coldDiffEffect (coldDiffTape s i v) v (d i) (w i)=coldDiffTape z i v) :
+    coldPackedSubtract.step (coldDiffImage s)=some (coldDiffImage z) := by
+  change (coldPackedSubtract.transition _ _).map _=_
+  rw [E]
+  apply congrArg some
+  refine Prod.ext rfl (funext fun j => ?_)
+  let i := (coldSubNumber j).1
+  let v := (coldSubNumber j).2
+  have K := H i v
+  let x := match w i with
+    | none => (coldDiffTape s i v).head
+    | some none => false
+    | some (some c) => macPackedCode c v
+  change macApply (coldDiffTape s i v) (x,d i)=coldDiffTape z i v
+  rw [← K]
+  cases W : w i with
+  | none =>
+    cases d i with
+    | none =>
+      change (coldDiffTape s i v).write x=_
+      simp only [x,W,coldDiffEffect,Tape.write_self]
+    | some m =>
+      change ((coldDiffTape s i v).write x).move m=_
+      simp only [x,W,coldDiffEffect,Tape.write_self]
+  | some c => cases c <;> cases d i <;> simp only [x,W,coldDiffEffect] <;> rfl
+
+private theorem coldPackedOverwrite (l r : List PackedCell) (x y : PackedCell) (v : Bool) :
+    (macPackedTape ⟨l,x::r⟩ v).write (macPackedCode y v)=macPackedTape ⟨l,y::r⟩ v := by
+  simp only [macPackedTape,Tape.mk₂,List.map_cons,ListBlank.head_mk,ListBlank.tail_mk,
+    Tape.mk',Tape.write,List.headI_cons,List.tail_cons]
+
+set_option linter.unusedSimpArgs false in
+private theorem coldDiffScanBit (x y p b c : Bool) (lp lu gp gu : List PackedCell)
+    (mp ps hist : List Bool) :
+    let s : Diff := ⟨.forward b c,⟨lp,.data x::lu⟩,⟨gp,.data y::gu⟩,⟨mp,p::ps⟩,⟨hist,[]⟩⟩
+    coldPackedSubtract.step (coldDiffImage s)=some (coldDiffImage (diffTick s).1) := by
+  intro s
+  let a := PublicRemainderCancel.column x y p b c
+  apply coldDiffDrive (d:=![some .right,some .right,some .right,some .right])
+    (w:=![some (some (.data a.lo)),none,none,some (some (.data a.hi))])
+  · simp only [s, a, coldPackedSubtract,coldDiffTag,coldDiffRead,coldDiffOffset,coldDiffRole,
+      coldDiffWord,diffTick]
+    rfl
+  · intro i v
+    fin_cases i <;> simp [s,a,coldDiffEffect,coldDiffTape,coldDiffOffset,coldDiffRole,coldDiffWord,
+      diffTick,WordHead.advance,coldPackedOverwrite,macPackedRight,macPackedAppend]
+
+set_option linter.unusedSimpArgs false in
+private theorem coldDiffScanSep (b c : Bool) (lp lu gp gu : List PackedCell) (mp hist : List Bool) :
+    let s : Diff := ⟨.forward b c,⟨lp,.sep::lu⟩,⟨gp,.sep::gu⟩,⟨mp,[]⟩,⟨hist,[]⟩⟩
+    coldPackedSubtract.step (coldDiffImage s)=some (coldDiffImage (diffTick s).1) := by
+  intro s
+  apply coldDiffDrive (d:=![some .left,some .right,some .left,some .left])
+    (w:=![none,none,none,none])
+  · simp only [s,coldPackedSubtract,coldDiffTag,coldDiffRead,coldDiffOffset,coldDiffRole,
+      coldDiffWord,diffTick]
+    rfl
+  · intro i v
+    fin_cases i <;> simp [s,coldDiffEffect,coldDiffTape,coldDiffOffset,coldDiffRole,coldDiffWord,diffTick,macPackedRight]
+
+set_option linter.unusedSimpArgs false in
+private theorem coldDiffBackBit (use x p y : Bool) (lp lu : List PackedCell)
+    (g : PackedHead) (mp mr hist : List Bool) :
+    let s : Diff := ⟨.back use,⟨.data x::lp,lu⟩,g,⟨p::mp,mr⟩,⟨y::hist,[]⟩⟩
+    coldPackedSubtract.step (coldDiffImage s)=some (coldDiffImage (diffTick s).1) := by
+  intro s
+  apply coldDiffDrive (d:=![some .left,none,some .left,some .left])
+    (w:=![some (some (.data (if use then y else x))),none,none,some none])
+  · simp only [s,coldPackedSubtract,coldDiffTag,coldDiffRead,coldDiffOffset,coldDiffRole,
+      coldDiffWord,diffTick]
+    rfl
+  · intro i v
+    fin_cases i <;>
+      first
+      | (simp [s,coldDiffEffect,coldDiffTape,coldDiffOffset,coldDiffRole,coldDiffWord,diffTick,
+          coldPackedOverwrite,macPackedEraseLeft,macPackedLeft]; done)
+      | (change (((macPackedTape ⟨.data y::hist.map PackedCell.data,[]⟩ v).move .left).write false).move .left=_
+         exact macPackedEraseLeft (hist.map PackedCell.data) (.data y) v)
+
+set_option linter.unusedSimpArgs false in
+private theorem coldDiffBackFence (use : Bool) (a g : PackedHead) (ps : List Bool) :
+    let s : Diff := ⟨.back use,a,g,⟨[],ps⟩,⟨[],[]⟩⟩
+    coldPackedSubtract.step (coldDiffImage s)=some (coldDiffImage (diffTick s).1) := by
+  intro s
+  apply coldDiffDrive (d:=![some .right,none,some .right,some .right])
+    (w:=![none,none,none,none])
+  · change coldPackedSubtract.transition (.back use) (fun j => ((coldDiffImage s).2 j).head)=_
+    rcases a with ⟨l,r⟩
+    cases l with
+    | nil =>
+      simp only [s,coldPackedSubtract,coldDiffTag,coldDiffRead,coldDiffOffset,coldDiffRole,
+        coldDiffWord,diffTick]
+      rfl
+    | cons x l =>
+      cases x <;>
+        simp only [s,coldPackedSubtract,coldDiffTag,coldDiffRead,coldDiffOffset,coldDiffRole,
+          coldDiffWord,diffTick] <;> rfl
+  · intro i v
+    fin_cases i <;> simp [s,coldDiffEffect,coldDiffTape,coldDiffOffset,coldDiffRole,coldDiffWord,
+      diffTick,Tape.move_left_right]
+
+set_option linter.unusedSimpArgs false in
+private theorem coldDiffReplayCell (a : PackedCell) (l r : List PackedCell)
+    (g : PackedHead) (p h : WordHead) :
+    let s : Diff := ⟨.replay,⟨l,a::r⟩,g,p,h⟩
+    coldPackedSubtract.step (coldDiffImage s)=some (coldDiffImage (diffTick s).1) := by
+  intro s
+  cases a <;>
+    (apply coldDiffDrive (d:=![some .right,none,none,none]) (w:=![none,none,none,none])
+     · simp only [s,coldPackedSubtract,coldDiffTag,coldDiffRead,coldDiffOffset,coldDiffRole,
+         coldDiffWord,diffTick]
+       rfl
+     · intro i v
+       fin_cases i <;> simp [s,coldDiffEffect,coldDiffTape,coldDiffOffset,coldDiffRole,coldDiffWord,
+         diffTick,macPackedRight])
+
+private def coldDiffVirgin (s : Diff) : Prop :=
+  s.scratch.rest=[] ∧ s.scratch.past.length=s.modulus.past.length
+
+set_option maxHeartbeats 800000 in
+private theorem coldDiffStep (s : Diff) (G : coldDiffVirgin s)
+    (Live : s.mode ≠ .done) (Good : (diffTick s).1.mode ≠ .bad) :
+    coldPackedSubtract.step (coldDiffImage s)=some (coldDiffImage (diffTick s).1) ∧
+      coldDiffVirgin (diffTick s).1 := by
+  rcases s with ⟨mode,⟨lp,lu⟩,⟨gp,gu⟩,⟨mp,pr⟩,⟨hist,sr⟩⟩
+  obtain ⟨E,L⟩ : sr=[] ∧ hist.length=mp.length := G
+  subst sr
+  cases mode with
+  | forward b c =>
+    cases lu with
+    | nil => exact (Good rfl).elim
+    | cons x lu =>
+      cases gu with
+      | nil => cases x <;> cases pr <;> exact (Good rfl).elim
+      | cons y gu =>
+        cases x <;> cases y <;> cases pr <;> try exact (Good rfl).elim
+        · exact ⟨coldDiffScanBit _ _ _ b c lp lu gp gu mp _ hist,
+            ⟨rfl,congrArg Nat.succ L⟩⟩
+        · exact ⟨coldDiffScanSep b c lp lu gp gu mp hist,⟨rfl,L⟩⟩
+  | back use =>
+    cases mp with
+    | nil =>
+      have E : hist=[] := List.length_eq_zero_iff.mp L
+      subst hist
+      exact ⟨coldDiffBackFence use ⟨lp,lu⟩ ⟨gp,gu⟩ pr,⟨rfl,rfl⟩⟩
+    | cons p mp =>
+      cases lp with
+      | nil => exact (Good rfl).elim
+      | cons x lp =>
+        cases x with
+        | sep => exact (Good rfl).elim
+        | data x =>
+          cases hist with
+          | nil => exact (Good rfl).elim
+          | cons y hist =>
+            exact ⟨coldDiffBackBit use x p y lp lu ⟨gp,gu⟩ mp pr hist,
+              ⟨rfl,Nat.succ.inj L⟩⟩
+  | replay =>
+    cases lu with
+    | nil => exact (Good rfl).elim
+    | cons x lu =>
+      refine ⟨coldDiffReplayCell x lp lu ⟨gp,gu⟩ ⟨mp,pr⟩ ⟨hist,[]⟩,?_⟩
+      cases x <;> exact ⟨rfl,L⟩
+  | done => exact (Live rfl).elim
+  | bad => exact (Good rfl).elim
+
+private theorem coldDiffIdle (s : Diff) (E : s.mode=.done ∨ s.mode=.bad) (n : Nat) :
+    (execute diffTick n s).1=s := by
+  have H : diffTick s=(s,[]) := by rcases E with H|H <;> simp only [diffTick,H]
+  induction n with
+  | zero => rfl
+  | succ n ih => simp only [execute.eq_2,H,ih]
+
+private theorem coldDiffTrace (s z : Diff) (n : Nat) (G : coldDiffVirgin s)
+    (R : (execute diffTick n s).1=z) (Z : z.mode=.done) :
+    ∃ t≤n, coldPackedSubtract.run t (coldDiffImage s)=coldDiffImage z ∧
+      ∀ j<t, coldPackedSubtract.step (coldPackedSubtract.run j (coldDiffImage s))≠none := by
+  induction n generalizing s with
+  | zero =>
+    have H : s=z := R
+    subst z
+    exact ⟨0,Nat.le_refl _,rfl,fun _ J => (Nat.not_lt_zero _ J).elim⟩
+  | succ n ih =>
+    by_cases D : s.mode=.done
+    · rw [coldDiffIdle s (.inl D)] at R
+      subst z
+      exact ⟨0,Nat.zero_le _,rfl,fun _ J => (Nat.not_lt_zero _ J).elim⟩
+    · let q := (diffTick s).1
+      have T : (execute diffTick n q).1=z := by
+        simpa only [execute.eq_2] using R
+      have N : q.mode≠.bad := by
+        intro B
+        rw [coldDiffIdle q (.inr B)] at T
+        rw [T,Z] at B
+        cases B
+      obtain ⟨Step,Q⟩ := coldDiffStep s G D N
+      obtain ⟨t,K,Run,Live⟩ := ih q Q T
+      refine ⟨t+1,Nat.succ_le_succ K,?_,?_⟩
+      · simpa only [FixedBitMultitape.run,FixedBitMultitape.advance,Step,Option.getD_some] using Run
+      · intro j J
+        cases j with
+        | zero =>
+          change coldPackedSubtract.step (coldDiffImage s)≠none
+          rw [Step]
+          intro Z
+          cases Z
+        | succ j =>
+          simpa only [FixedBitMultitape.run,FixedBitMultitape.advance,Step,Option.getD_some] using
+            Live j (Nat.lt_of_succ_lt_succ J)
+
+/-- The original one-coefficient trace, on the eight physical tapes. Its
+two candidates and rewind are the supplied diff_exact arithmetic;
+the mounted scratch starts truly virgin and returns to the same blank. -/
+private theorem coldDiffCoefficientExact (w p x y : Nat) (hp : 0<p) (fit : p<2^w)
+    (hx : x<p) (hy : y<p) (lp lu gp gu : List PackedCell) :
+    let a := packet (canonicalBits w x)
+    let g := packet (canonicalBits w y)
+    let d := packet (canonicalBits w (PublicRemainderCancel.subValue p x y))
+    let s : Diff := ⟨.forward false false,⟨lp,a++lu⟩,⟨gp,g++gu⟩,⟨[],canonicalBits w p⟩,⟨[],[]⟩⟩
+    let z : Diff := ⟨.done,⟨d.reverse++lp,lu⟩,⟨g.reverse++gp,gu⟩,⟨[],canonicalBits w p⟩,⟨[],[]⟩⟩
+    ∃ t≤diffCost w, coldPackedSubtract.run t (coldDiffImage s)=coldDiffImage z ∧
+      ∀ j<t, coldPackedSubtract.step (coldPackedSubtract.run j (coldDiffImage s))≠none := by
+  intro a g d s z
+  have R : execute diffTick (diffCost w) s=(z,[]) :=
+    PublicRemainderCancel.diff_exact w p x y hp fit hx hy lp lu gp gu []
+  exact coldDiffTrace s z _ ⟨rfl,rfl⟩ (congrArg Prod.fst R) rfl
+
+open PublicHigherNormalizeRows (packets packets_length)
+open PublicRemainderCancel (zipSub subValue)
+
+private def coldSubLive (n : Nat) (s z : FixedBitMultitape.Config ColdPackedSubPhase 8) : Prop :=
+  coldPackedSubtract.run n s=z ∧
+    ∀ j<n, coldPackedSubtract.step (coldPackedSubtract.run j s)≠none
+
+private theorem coldSubLive_one {s z : FixedBitMultitape.Config ColdPackedSubPhase 8}
+    (R : coldPackedSubtract.step s=some z) : coldSubLive 1 s z := by
+  refine ⟨by simp only [FixedBitMultitape.run,FixedBitMultitape.advance,R,Option.getD_some],?_⟩
+  intro j J
+  have E : j=0 := by omega
+  subst j
+  change coldPackedSubtract.step s≠none
+  rw [R]
+  intro Q
+  cases Q
+
+private theorem coldSubLive_join {i j : Nat} {s m z : FixedBitMultitape.Config ColdPackedSubPhase 8}
+    (A : coldSubLive i s m) (B : coldSubLive j m z) : coldSubLive (i+j) s z := by
+  refine ⟨by rw [FixedBitMultitape.run_add,A.1]; exact B.1,?_⟩
+  intro l L
+  by_cases H : l < i
+  · exact A.2 l H
+  · have K : l-i<j := by omega
+    rw [show l=i+(l-i) by omega,FixedBitMultitape.run_add,A.1]
+    exact B.2 _ K
+
+/-- Only the probe/rewind view offsets the two packed tapes. It is
+a view of the literal eight-lane board, not a second machine. -/
+private def coldSubView (q : ColdPackedSubPhase) (back : Bool)
+    (a g : PackedHead) (p h : WordHead) : FixedBitMultitape.Config ColdPackedSubPhase 8 :=
+  (q,fun j =>
+    let i := (coldSubNumber j).1
+    let v := (coldSubNumber j).2
+    let t := macPackedTape ((![a,g,coldDiffWord p,coldDiffWord h] : Fin 4 → PackedHead) i) v
+    if back && (i.val<2) then t.move .left else t)
+
+private theorem coldSubViewAt (q : ColdPackedSubPhase) (back : Bool)
+    (a g : PackedHead) (p h : WordHead) (i : Fin 4) (v : Bool) :
+    (coldSubView q back a g p h).2 (coldSubPort i v)=
+      let t := macPackedTape ((![a,g,coldDiffWord p,coldDiffWord h] : Fin 4 → PackedHead) i) v
+      if back && (i.val<2) then t.move .left else t := by
+  simp only [coldSubView,coldSubPort,Equiv.apply_symm_apply]
+
+private theorem coldSubReadAt (q : ColdPackedSubPhase) (back : Bool)
+    (a g : PackedHead) (p h : WordHead) (i : Fin 4) :
+    macPackedRead (fun v => ((coldSubView q back a g p h).2 (coldSubPort i v)).head)=
+      let u := (![a,g,coldDiffWord p,coldDiffWord h] : Fin 4 → PackedHead) i
+      if back && (i.val<2) then u.past.head? else u.rest.head? := by
+  simp only [coldSubViewAt]
+  split
+  · exact macPackedReadLeft _
+  · exact macPackedReadRight _
+
+private def coldSubShift (t : Tape Bool) (d : Option Dir) : Tape Bool :=
+  match d with | none => t | some m => t.move m
+
+private theorem coldSubBoundaryDrive (s z : FixedBitMultitape.Config ColdPackedSubPhase 8)
+    (d : Fin 4 → Option Dir)
+    (E : coldPackedSubtract.transition s.1 (fun j => (s.2 j).head)=
+      some (z.1,coldSubRow (fun j => (s.2 j).head) d ![none,none,none,none]))
+    (H : ∀ i v, coldSubShift (s.2 (coldSubPort i v)) (d i)=z.2 (coldSubPort i v)) :
+    coldPackedSubtract.step s=some z := by
+  change (coldPackedSubtract.transition _ _).map _=_
+  rw [E]
+  apply congrArg some
+  refine Prod.ext rfl (funext fun j => ?_)
+  let i := (coldSubNumber j).1
+  let v := (coldSubNumber j).2
+  have J : coldSubPort i v=j := Equiv.symm_apply_apply coldSubNumber j
+  have K := H i v
+  rw [J] at K
+  have W (u : Fin 4) : (![none,none,none,none] : Fin 4 → Option (Option PackedCell)) u=none := by
+    fin_cases u <;> rfl
+  have E' : coldSubRow (fun j => (s.2 j).head) d ![none,none,none,none] j=
+      ((s.2 j).head,d i) := by
+    change ((match (![none,none,none,none] : Fin 4 → Option (Option PackedCell)) i with
+      | none => (s.2 j).head
+      | some none => false
+      | some (some a) => macPackedCode a v),d i)=_
+    rw [W]
+  change macApply (s.2 j) (coldSubRow (fun j => (s.2 j).head) d ![none,none,none,none] j)=z.2 j
+  rw [E',←K]
+  cases d i with
+  | none => exact Tape.write_self _
+  | some m => exact congrArg (fun t : Tape Bool => t.move m) (Tape.write_self _)
+
+set_option linter.unusedSimpArgs false in
+private theorem coldSubProbe (a g : List PackedCell) (p h : WordHead) :
+    coldSubLive 1 (coldSubView .probe false ⟨a,[]⟩ ⟨g,[]⟩ p h)
+      (coldSubView .rewind true ⟨a,[]⟩ ⟨g,[]⟩ p h) := by
+  apply coldSubLive_one
+  apply coldSubBoundaryDrive (d:=![some .left,some .left,none,none])
+  · change coldPackedSubtract.transition .probe _=_
+    simp only [coldPackedSubtract,coldSubReadAt]
+    rfl
+  · intro i v
+    fin_cases i <;> simp [coldSubViewAt,coldSubShift]
+
+set_option linter.unusedSimpArgs false in
+private theorem coldSubRewind (ap ar gp gr : List PackedCell) (Eq : ap.length=gp.length)
+    (p h : WordHead) :
+    coldSubLive (ap.length+1) (coldSubView .rewind true ⟨ap,ar⟩ ⟨gp,gr⟩ p h)
+      (coldSubView .choose false ⟨[],ap.reverse++ar⟩ ⟨[],gp.reverse++gr⟩ p h) := by
+  induction ap generalizing ar gp gr with
+  | nil =>
+    have E : gp=[] := List.length_eq_zero_iff.mp Eq.symm
+    subst gp
+    apply coldSubLive_one
+    apply coldSubBoundaryDrive (d:=![some .right,some .right,none,none])
+    · change coldPackedSubtract.transition .rewind _=_
+      simp only [coldPackedSubtract,coldSubReadAt]
+      rfl
+    · intro i v
+      fin_cases i <;> simp [coldSubViewAt,coldSubShift,Tape.move_left_right]
+  | cons a ap ih =>
+    cases gp with
+    | nil => simp at Eq
+    | cons g gp =>
+      have R : coldSubLive 1 (coldSubView .rewind true ⟨a::ap,ar⟩ ⟨g::gp,gr⟩ p h)
+          (coldSubView .rewind true ⟨ap,a::ar⟩ ⟨gp,g::gr⟩ p h) := by
+        apply coldSubLive_one
+        apply coldSubBoundaryDrive (d:=![some .left,some .left,none,none])
+        · change coldPackedSubtract.transition .rewind _=_
+          simp only [coldPackedSubtract,coldSubReadAt]
+          cases a <;> cases g <;> rfl
+        · intro i v
+          fin_cases i <;> simp [coldSubViewAt,coldSubShift,macPackedLeft]
+      have T := coldSubLive_join R (ih (a::ar) gp (g::gr) (Nat.succ.inj Eq))
+      have K : (a::ap).length+1=1+(ap.length+1) := by simp only [List.length_cons]; omega
+      rw [K]
+      simpa only [List.reverse_cons,List.append_assoc,List.singleton_append] using T
+
+private theorem coldSubChoose (a g : PackedHead) (p h : WordHead) (x y : Bool)
+    (A : a.rest.head?=some (.data x)) (G : g.rest.head?=some (.data y)) :
+    coldSubLive 1 (coldSubView .choose false a g p h) (coldSubView (.scan false false) false a g p h) := by
+  apply coldSubLive_one
+  apply coldSubBoundaryDrive (d:=![none,none,none,none])
+  · change coldPackedSubtract.transition .choose _=_
+    simp only [coldPackedSubtract,coldSubReadAt]
+    change (match a.rest.head?,g.rest.head? with
+      | some (.data _),some (.data _) => _
+      | none,none => _
+      | _,_ => none)=_
+    rw [A,G]
+    rfl
+  · intro i v
+    fin_cases i <;> rfl
+
+private theorem coldSubAfter (a g : PackedHead) (p h : WordHead) :
+    coldSubLive 1 (coldSubView .afterRow false a g p h) (coldSubView .choose false a g p h) := by
+  apply coldSubLive_one
+  apply coldSubBoundaryDrive (d:=![none,none,none,none])
+  · rfl
+  · intro i v
+    fin_cases i <;> rfl
+
+private theorem coldSubReady (a g : List PackedCell) (p h : WordHead) :
+    coldSubLive 1 (coldSubView .choose false ⟨a,[]⟩ ⟨g,[]⟩ p h)
+      (coldSubView .ready false ⟨a,[]⟩ ⟨g,[]⟩ p h) := by
+  apply coldSubLive_one
+  apply coldSubBoundaryDrive (d:=![none,none,none,none])
+  · change coldPackedSubtract.transition .choose _=_
+    simp only [coldPackedSubtract,coldSubReadAt]
+    rfl
+  · intro i v
+    fin_cases i <;> rfl
+
+private theorem coldPackedHeadData (w x : Nat) (W : 0<w) (r : List PackedCell) :
+    ∃ c, (packet (canonicalBits w x)++r).head?=some (.data c) := by
+  cases E : canonicalBits w x with
+  | nil =>
+    have H := congrArg List.length E
+    rw [canonicalBits_length] at H
+    exact (Nat.ne_of_gt W H).elim
+  | cons c cs =>
+    exact ⟨c,rfl⟩
+
+private theorem coldSubStream (w p : Nat) (xs ys : List Nat) (Eq : xs.length=ys.length)
+    (hp : 0<p) (fit : p<2^w) (hx : ∀ a ∈ xs, a<p) (hy : ∀ b ∈ ys, b<p)
+    (lp lu gp gu : List PackedCell) :
+    let m : WordHead := ⟨[],canonicalBits w p⟩
+    let h : WordHead := ⟨[],[]⟩
+    ∃ t≤xs.length*(1+(diffCost w+1)),
+      coldSubLive t
+        (coldSubView .choose false ⟨lp,packets w xs++lu⟩ ⟨gp,packets w ys++gu⟩ m h)
+        (coldSubView .choose false ⟨(packets w (zipSub p xs ys)).reverse++lp,lu⟩
+          ⟨(packets w ys).reverse++gp,gu⟩ m h) := by
+  intro m h
+  have W : 0<w := by
+    cases w
+    · simp only [pow_zero] at fit
+      omega
+    · omega
+  induction xs generalizing ys lp gp with
+  | nil =>
+    have E : ys=[] := List.length_eq_zero_iff.mp Eq.symm
+    subst ys
+    exact ⟨0,Nat.zero_le _,rfl,fun _ J => (Nat.not_lt_zero _ J).elim⟩
+  | cons x xs ih =>
+    cases ys with
+    | nil => simp at Eq
+    | cons y ys =>
+      let a := packet (canonicalBits w x)
+      let g := packet (canonicalBits w y)
+      let d := packet (canonicalBits w (subValue p x y))
+      let ar := packets w xs++lu
+      let gr := packets w ys++gu
+      obtain ⟨first,HA⟩ := coldPackedHeadData w x W ar
+      obtain ⟨second,HG⟩ := coldPackedHeadData w y W gr
+      have In := coldSubChoose ⟨lp,a++ar⟩ ⟨gp,g++gr⟩ m h first second HA HG
+      obtain ⟨c,C,Run,Live⟩ := coldDiffCoefficientExact w p x y hp fit
+        (hx x (by simp)) (hy y (by simp)) lp ar gp gr
+      have One : coldSubLive c
+          (coldSubView (.scan false false) false ⟨lp,a++ar⟩ ⟨gp,g++gr⟩ m h)
+          (coldSubView .afterRow false ⟨d.reverse++lp,ar⟩ ⟨g.reverse++gp,gr⟩ m h) :=
+        ⟨Run,Live⟩
+      have Out := coldSubAfter ⟨d.reverse++lp,ar⟩ ⟨g.reverse++gp,gr⟩ m h
+      obtain ⟨t,T,Rest⟩ := ih ys (Nat.succ.inj Eq) (fun u U => hx u (by simp [U]))
+        (fun u U => hy u (by simp [U])) (d.reverse++lp) (g.reverse++gp)
+      refine ⟨((1+c)+1)+t,?_,?_⟩
+      · rw [List.length_cons,Nat.succ_mul]
+        omega
+      · have J := coldSubLive_join (coldSubLive_join (coldSubLive_join In One) Out) Rest
+        simpa [ar,gr,a,g,d,packets,zipSub,List.reverse_append,List.append_assoc] using J
+
+private theorem coldSubPackedReady (w p : Nat) (xs ys : List Nat)
+    (Eq : xs.length=ys.length) (hp : 0<p) (fit : p<2^w)
+    (hx : ∀ a ∈ xs, a<p) (hy : ∀ b ∈ ys, b<p) :
+    let a := packets w xs
+    let g := packets w ys
+    let d := packets w (zipSub p xs ys)
+    let m : WordHead := ⟨[],canonicalBits w p⟩
+    let h : WordHead := ⟨[],[]⟩
+    ∃ t≤a.length+3+xs.length*(1+(diffCost w+1)),
+      coldSubLive t (coldSubView .probe false ⟨a.reverse,[]⟩ ⟨g.reverse,[]⟩ m h)
+        (coldSubView .ready false ⟨d.reverse,[]⟩ ⟨g.reverse,[]⟩ m h) := by
+  intro a g d m h
+  have E : a.reverse.length=g.reverse.length := by
+    simp only [a,g,List.length_reverse,packets_length,Eq]
+  have Probe := coldSubProbe a.reverse g.reverse m h
+  have Rewind := coldSubRewind a.reverse [] g.reverse [] E m h
+  obtain ⟨t,T,R⟩ := coldSubStream w p xs ys Eq hp fit hx hy [] [] [] []
+  have End := coldSubReady d.reverse g.reverse m h
+  have Front : coldSubLive (1+(a.length+1))
+      (coldSubView .probe false ⟨a.reverse,[]⟩ ⟨g.reverse,[]⟩ m h)
+      (coldSubView .choose false ⟨[],a⟩ ⟨[],g⟩ m h) := by
+    simpa only [List.length_reverse,List.reverse_reverse,List.append_nil] using coldSubLive_join Probe Rewind
+  have Mid : coldSubLive t (coldSubView .choose false ⟨[],a⟩ ⟨[],g⟩ m h)
+      (coldSubView .choose false ⟨d.reverse,[]⟩ ⟨g.reverse,[]⟩ m h) := by
+    simpa only [a,g,d,List.append_nil] using R
+  refine ⟨((1+(a.length+1))+t)+1,by omega,?_⟩
+  exact coldSubLive_join (coldSubLive_join Front Mid) End
+
+private theorem coldSubWordTape (x y : List Bool) (v : Bool) :
+    macPackedTape (coldDiffWord ⟨x,y⟩) v=prepackedWordTape x y v := by
+  simp only [macPackedTape,coldDiffWord,List.map_map,Function.comp_def,macPackedCode,prepackedWordTape]
+
+private theorem coldSubMountedStops {N : Nat} (ports : ResidentTapeLanes 8 N)
+    (s : FixedBitMultitape.Config ColdPackedSubPhase N) :
+    (residentTapeMachine ports coldPackedSubtract).step s=none ↔
+      coldPackedSubtract.step (residentTapeView ports s)=none := by
+  let q := coldPackedSubtract.transition s.1 (fun i => (s.2 (ports.address i)).head)
+  change ((q.map _).map _=none) ↔ (q.map _=none)
+  cases q <;> simp only [Option.map_none,Option.map_some,reduceCtorEq]
+
+open PrimeFieldFactorization
+
+/-- Exact mounted post-framer subtraction on the original packed A/FQ
+pairs and original modulus with a true virgin scratch; the original
+macPaidTrim consumes the actual right-fenced computed A and retains the
+trimmer's nonzero witness on its `.done` branch. -/
+theorem mountedColdPackedSubtractTrimNonzero {p N : Nat} [Fact p.Prime]
+    (ports : ResidentTapeLanes 8 N) (bank : Fin N → Tape Bool) (xs ys : List (ZMod p))
+    (Eq : xs.length=ys.length)
+    (OnA : ∀ v, bank (ports.address (coldSubPort 0 v))=
+      macPackedTape ⟨(PublicFactorInputCodec.paddedCoefficients xs).reverse,[]⟩ v)
+    (OnG : ∀ v, bank (ports.address (coldSubPort 1 v))=
+      macPackedTape ⟨(PublicFactorInputCodec.paddedCoefficients ys).reverse,[]⟩ v)
+    (OnP : ∀ v, bank (ports.address (coldSubPort 2 v))=
+      prepackedWordTape [] (canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p) v)
+    (OnS : ∀ v, bank (ports.address (coldSubPort 3 v))=Tape.mk₂ [] []) :
+    let w := PublicNonmonicPowerIngress.mountedWidth p
+    let B := residentTapeMachine ports coldPackedSubtract
+    let target := coldSubTargetPorts ports
+    ∃ (i : Nat) (u : FixedBitMultitape.Config ColdPackedSubPhase N) (j : Nat)
+        (out : FixedBitMultitape.Config (ColdPackedSubPhase ⊕ PublicHigherDerivativeTrim.Phase) N)
+        (kept : List (ZMod p)),
+      i ≤ (PublicFactorInputCodec.paddedCoefficients xs).length+3+xs.length*(1+(diffCost w+1)) ∧
+      B.runToHalt i (.probe,bank)=some (i,u) ∧ u.1=.ready ∧
+      j ≤ i+1+PublicRemainderDecision.tailCost w ((w+1)*xs.length) xs.length ∧
+      (coldPackedSubtractTrim ports).runToHalt j (.inl .probe,bank)=some (j,out) ∧
+      ((kept=[] ∧ out.1=.inr .tail) ∨
+        (PublicFactorInputCodec.CanonicalDense kept ∧ PublicFactorOutputCodec.ofDense kept≠0 ∧ out.1=.inr .done)) ∧
+      PublicFactorOutputCodec.ofDense kept=PublicFactorOutputCodec.ofDense xs-PublicFactorOutputCodec.ofDense ys ∧
+      (∀ v, out.2 (ports.address (coldSubPort 0 v))=
+        macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients kept⟩ v) ∧
+      (∀ a, ports.select a=none → u.2 a=bank a) ∧
+      (∀ a, target.select a=none → out.2 a=u.2 a) := by
+  intro w B target
+  let x := xs.map ZMod.val
+  let y := ys.map ZMod.val
+  let zs := xs.zipWith (· - ·) ys
+  let m : WordHead := ⟨[],canonicalBits w p⟩
+  let h : WordHead := ⟨[],[]⟩
+  have Padded (l : List (ZMod p)) : packets w (l.map ZMod.val)=PublicFactorInputCodec.paddedCoefficients l :=
+    (mac_origin FactorizationAlgebra.PublicRemainderCancel
+      PrimeFieldTapeLedger.ReducedAddTape.PublicRemainderCancel.paddedPackets) l
+  have D : packets w (zipSub p x y)=PublicFactorInputCodec.paddedCoefficients zs := by
+    change packets w (zipSub p (xs.map ZMod.val) (ys.map ZMod.val))=PublicFactorInputCodec.paddedCoefficients zs
+    rw [(mac_origin FactorizationAlgebra.PublicRemainderCancel
+      PrimeFieldTapeLedger.ReducedAddTape.PublicRemainderCancel.mapped_diff) xs ys]
+    exact Padded zs
+  have V (l : List (ZMod p)) : ∀ a ∈ l.map ZMod.val, a<p := by
+    intro a A
+    obtain ⟨b,_,rfl⟩ := List.mem_map.mp A
+    exact ZMod.val_lt b
+  have L : x.length=y.length := by simpa only [x,y,List.length_map] using Eq
+  obtain ⟨t,T,Local⟩ := coldSubPackedReady w p x y L (Fact.out : p.Prime).pos
+    (PublicNonmonicPowerIngress.mountedWidth_fits p) (V xs) (V ys)
+  let s : FixedBitMultitape.Config ColdPackedSubPhase N := (.probe,bank)
+  let u := B.run t s
+  have Init : residentTapeView ports s=coldSubView .probe false
+      ⟨(PublicFactorInputCodec.paddedCoefficients xs).reverse,[]⟩ ⟨(PublicFactorInputCodec.paddedCoefficients ys).reverse,[]⟩ m h := by
+    refine Prod.ext rfl (funext fun j => ?_)
+    rcases E : coldSubNumber j with ⟨i,v⟩
+    have J : coldSubPort i v=j := by
+      change (coldSubNumber).symm (i,v)=j
+      rw [←E,Equiv.symm_apply_apply]
+    rw [←J]
+    change bank (ports.address (coldSubPort i v))=
+      (coldSubView .probe false ⟨(PublicFactorInputCodec.paddedCoefficients xs).reverse,[]⟩
+        ⟨(PublicFactorInputCodec.paddedCoefficients ys).reverse,[]⟩ m h).2 (coldSubPort i v)
+    rw [coldSubViewAt]
+    fin_cases i
+    · exact OnA v
+    · exact OnG v
+    · change bank (ports.address (coldSubPort 2 v))=
+        macPackedTape (coldDiffWord ⟨[],canonicalBits w p⟩) v
+      rw [coldSubWordTape]
+      exact OnP v
+    · exact OnS v
+  have At : residentTapeView ports u=coldSubView .ready false
+      ⟨(PublicFactorInputCodec.paddedCoefficients zs).reverse,[]⟩ ⟨(PublicFactorInputCodec.paddedCoefficients ys).reverse,[]⟩ m h := by
+    rw [(residentTapeRun ports coldPackedSubtract s t).1,Init]
+    have Xa : packets w x=PublicFactorInputCodec.paddedCoefficients xs := Padded xs
+    have Ya : packets w y=PublicFactorInputCodec.paddedCoefficients ys := Padded ys
+    simpa only [Xa,Ya,D,m,h] using Local.1
+  have Tag : u.1=.ready := congrArg Prod.fst At
+  have Halt : B.step u=none := by
+    apply (coldSubMountedStops ports u).2
+    rw [At]
+    rfl
+  obtain ⟨i,I,J⟩ := B.runToHalt_of_run s t Halt
+  have First := (mac_origin CSLibReciprocalSeedTransfer
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedFirstHaltFuel) B s u t i J
+  have OnZ (v : Bool) : u.2 (target.address (finTwoEquiv.symm v))=
+      macPackedTape ⟨(PublicFactorInputCodec.paddedCoefficients zs).reverse,[]⟩ v := by
+    have Q := congrArg (fun c : FixedBitMultitape.Config ColdPackedSubPhase 8 => c.2 (coldSubPort 0 v)) At
+    rw [coldSubViewAt] at Q
+    change u.2 (ports.address (coldSubPort 0 v))=
+      macPackedTape ⟨(PublicFactorInputCodec.paddedCoefficients zs).reverse,[]⟩ v at Q
+    change u.2 (ports.address (coldSubPort 0 (finTwoEquiv (finTwoEquiv.symm v))))=_
+    rw [Equiv.apply_symm_apply]
+    exact Q
+  obtain ⟨j,out,kept,Jbound,Run,Shape,Same,Read,Other⟩ :=
+    mountedDenseMACTrimCanonicalNonzero B target coldSubAdmit s u i zs First (by rw [Tag]; rfl) OnZ
+  have Size : zs.length=xs.length := by simp [zs,List.length_zipWith,Eq]
+  have Poly : PublicFactorOutputCodec.ofDense zs=PublicFactorOutputCodec.ofDense xs-PublicFactorOutputCodec.ofDense ys := by
+    simpa [zs] using PublicRemainderCancel.affine_update [] xs ys Eq
+  refine ⟨i,u,j,out,kept,?_,First,Tag,?_,Run,Shape,Same.trans Poly,?_,
+    (residentTapeRun ports coldPackedSubtract s t).2,Other⟩
+  · have T' : t≤(PublicFactorInputCodec.paddedCoefficients xs).length+3+xs.length*(1+(diffCost w+1)) := by
+      simpa only [Padded xs,x,List.length_map] using T
+    exact I.trans T'
+  · simpa only [Size] using Jbound
+  · intro v
+    have R := Read v
+    change out.2 (ports.address (coldSubPort 0 (finTwoEquiv (finTwoEquiv.symm v))))=_ at R
+    rwa [Equiv.apply_symm_apply] at R
+
+/-- Compatibility projection of the same mounted subtraction and trim run. -/
+theorem mountedColdPackedSubtractTrim {p N : Nat} [Fact p.Prime]
+    (ports : ResidentTapeLanes 8 N) (bank : Fin N → Tape Bool) (xs ys : List (ZMod p))
+    (Eq : xs.length=ys.length)
+    (OnA : ∀ v, bank (ports.address (coldSubPort 0 v))=
+      macPackedTape ⟨(PublicFactorInputCodec.paddedCoefficients xs).reverse,[]⟩ v)
+    (OnG : ∀ v, bank (ports.address (coldSubPort 1 v))=
+      macPackedTape ⟨(PublicFactorInputCodec.paddedCoefficients ys).reverse,[]⟩ v)
+    (OnP : ∀ v, bank (ports.address (coldSubPort 2 v))=
+      prepackedWordTape [] (canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p) v)
+    (OnS : ∀ v, bank (ports.address (coldSubPort 3 v))=Tape.mk₂ [] []) :
+    let w := PublicNonmonicPowerIngress.mountedWidth p
+    let B := residentTapeMachine ports coldPackedSubtract
+    let target := coldSubTargetPorts ports
+    ∃ (i : Nat) (u : FixedBitMultitape.Config ColdPackedSubPhase N) (j : Nat)
+        (out : FixedBitMultitape.Config (ColdPackedSubPhase ⊕ PublicHigherDerivativeTrim.Phase) N)
+        (kept : List (ZMod p)),
+      i ≤ (PublicFactorInputCodec.paddedCoefficients xs).length+3+xs.length*(1+(diffCost w+1)) ∧
+      B.runToHalt i (.probe,bank)=some (i,u) ∧ u.1=.ready ∧
+      j ≤ i+1+PublicRemainderDecision.tailCost w ((w+1)*xs.length) xs.length ∧
+      (coldPackedSubtractTrim ports).runToHalt j (.inl .probe,bank)=some (j,out) ∧
+      ((kept=[] ∧ out.1=.inr .tail) ∨
+        (PublicFactorInputCodec.CanonicalDense kept ∧ out.1=.inr .done)) ∧
+      PublicFactorOutputCodec.ofDense kept=PublicFactorOutputCodec.ofDense xs-PublicFactorOutputCodec.ofDense ys ∧
+      (∀ v, out.2 (ports.address (coldSubPort 0 v))=
+        macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients kept⟩ v) ∧
+      (∀ a, ports.select a=none → u.2 a=bank a) ∧
+      (∀ a, target.select a=none → out.2 a=u.2 a) := by
+  obtain ⟨i,u,j,out,kept,Cost,Sub,Ready,TrimCost,Trim,Shape,Value,Read,SubFrame,TrimFrame⟩ :=
+    mountedColdPackedSubtractTrimNonzero ports bank xs ys Eq OnA OnG OnP OnS
+  exact ⟨i,u,j,out,kept,Cost,Sub,Ready,TrimCost,Trim,
+    Shape.elim Or.inl (fun ⟨Canonical,_,Done⟩ => Or.inr ⟨Canonical,Done⟩),
+    Value,Read,SubFrame,TrimFrame⟩
 
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter
