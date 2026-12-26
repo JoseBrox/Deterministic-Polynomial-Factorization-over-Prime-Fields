@@ -100,6 +100,49 @@ def thresholdWire : Fin 6 ↪ Fin 6 := squareOrder.trans powerWire
 abbrev TagPairBlank {k : ℕ} (z : WiredSchoolbookState k (Fin 6)) : Prop :=
   WordBitView (z.bank (thresholdWire 3)) ⟨[],[]⟩
 
+/-- Literal physical word layout after the scaled cutoff multiplication:
+two retained operands, its original product, and three blank work pairs. -/
+def scaleWord (C : ℕ) (bits product : List Bool) (i : Fin 6) : WordHead :=
+  ⟨[],(![[],bits,constantWord C,product,[],[]] : Fin 6 → List Bool) i⟩
+
+def ScaleViews (C : ℕ) (bits product : List Bool)
+    {k : ℕ} (z : WiredSchoolbookState k (Fin 6)) : Prop :=
+  ∀ i, WordBitView (z.bank i) (scaleWord C bits product i)
+
+/-- The same fixed cutoff table, except for the tag pair that only
+the subsequent ordinary writer owns. This is proof-only. -/
+def RetainedScale (C : ℕ) {k : ℕ} (z : WiredSchoolbookState k (Fin 6)) : Prop :=
+  ∃ bits, ∀ i, i≠thresholdWire 3 →
+    WordBitView (z.bank i) (scaleWord C bits (flatBaseMixedProduct bits (constantWord C)) i)
+
+/-- The cutoff comparison provides the actual restored product pair
+and leaves every other pair untouched. -/
+theorem ScaleViews.retainAfterCompare {C k : ℕ} {a z : WiredSchoolbookState k (Fin 6)}
+    {bits : List Bool}
+    (V : ScaleViews C bits (flatBaseMixedProduct bits (constantWord C)) a)
+    (product : WordBitView (z.bank (thresholdWire 2)) ⟨[],flatBaseMixedProduct bits (constantWord C)⟩)
+    (keep : ∀ i, i≠thresholdWire 2 → z.bank i=a.bank i) :
+    RetainedScale C z := by
+  refine ⟨bits,?_⟩
+  intro i _
+  by_cases E : i=thresholdWire 2
+  · subst i
+    exact product
+  · rw [keep i E]
+    exact V i
+
+private theorem ScaleViews.ofProduct {C k : ℕ} {a z : WiredSchoolbookState k (Fin 6)}
+    {bits : List Bool} (M : WiredSchoolbookReceipt thresholdWire a z bits (constantWord C)) :
+    ScaleViews C bits (flatBaseMixedProduct bits (constantWord C)) z := by
+  intro i
+  fin_cases i
+  · exact M.clean 1
+  · exact M.left
+  · exact M.right
+  · exact M.product
+  · exact M.clean 0
+  · exact M.clean 2
+
 private def putConst {k : ℕ} (s : WiredSchoolbookState k (Fin 6)) (a : BaseBitPair) : WiredSchoolbookState k (Fin 6) :=
   {s with bank := Function.update s.bank (powerWire 3) a}
 
@@ -163,7 +206,7 @@ def scaleBudget (C x y m : ℕ) :=
 
 open PublicHigherCutoffFourth (before_switch)
 
-theorem scale_on_bank (C : ℕ) {k : ℕ} (r : Row) (d w : UnaryIndexTape.State) (s : WiredSchoolbookState k (Fin 6))
+theorem scale_on_bank_with_views (C : ℕ) {k : ℕ} (r : Row) (d w : UnaryIndexTape.State) (s : WiredSchoolbookState k (Fin 6))
     (xs ys bits : List Bool)
     (X : WordBitView (s.bank (powerWire 0)) ⟨[],xs⟩) (Y : WordBitView (s.bank (powerWire 1)) ⟨[],ys⟩)
     (V : WordBitView (s.bank (powerWire 2)) ⟨[],bits⟩)
@@ -174,7 +217,8 @@ theorem scale_on_bank (C : ℕ) {k : ℕ} (r : Row) (d w : UnaryIndexTape.State)
       represented id (flatBaseMixedProduct bits (constantWord C)) = C * represented id bits ∧
       z.stack = s.stack ∧ z.depth = s.depth ∧
       ChargedSegment (tick (C := C)) (.prior (.powered r d w s)) (.running r d w z) []
-        (scaleBudget C xs.length ys.length bits.length) ∧ TagPairBlank z := by
+        (scaleBudget C xs.length ys.length bits.length) ∧
+      ScaleViews C bits (flatBaseMixedProduct bits (constantWord C)) z := by
   obtain ⟨u,u0,u1,hSt,hDe,K,hClear⟩ :=
     PublicHigherCutoffSquarePrep.clear_retired_using true powerWire s xs ys X Y
   have ne {i j : Fin 6} (h : i ≠ j) : powerWire i ≠ powerWire j := fun e => h (powerWire.injective e)
@@ -246,7 +290,22 @@ theorem scale_on_bank (C : ℕ) {k : ℕ} (r : Row) (d w : UnaryIndexTape.State)
   have val := M.value
   rw [constantWord_value,Nat.mul_comm] at val
   have Run := ((((e0.join clear).join e1).join load).join e2).join mul
-  exact ⟨z,M.phase,M.product,val,M.stack.trans hSt,M.depth.trans hDe,Run,M.clean 0⟩
+  exact ⟨z,M.phase,M.product,val,M.stack.trans hSt,M.depth.trans hDe,Run,ScaleViews.ofProduct M⟩
+
+theorem scale_on_bank (C : ℕ) {k : ℕ} (r : Row) (d w : UnaryIndexTape.State) (s : WiredSchoolbookState k (Fin 6))
+    (xs ys bits : List Bool)
+    (X : WordBitView (s.bank (powerWire 0)) ⟨[],xs⟩) (Y : WordBitView (s.bank (powerWire 1)) ⟨[],ys⟩)
+    (V : WordBitView (s.bank (powerWire 2)) ⟨[],bits⟩)
+    (A : WordBitView (s.bank (powerWire 3)) ⟨[],[]⟩) (B : WordBitView (s.bank (powerWire 4)) ⟨[],[]⟩)
+    (F : WordBitView (s.bank (powerWire 5)) ⟨[],[]⟩) :
+    ∃ z, (∃ lanes, z.phase = .wipe .ready lanes) ∧
+      WordBitView (z.bank (thresholdWire 2)) ⟨[],flatBaseMixedProduct bits (constantWord C)⟩ ∧
+      represented id (flatBaseMixedProduct bits (constantWord C)) = C * represented id bits ∧
+      z.stack = s.stack ∧ z.depth = s.depth ∧
+      ChargedSegment (tick (C := C)) (.prior (.powered r d w s)) (.running r d w z) []
+        (scaleBudget C xs.length ys.length bits.length) ∧ TagPairBlank z := by
+  obtain ⟨z,P,V,A,S,D,R,views⟩ := scale_on_bank_with_views C r d w s xs ys bits X Y V A B F
+  exact ⟨z,P,V,A,S,D,R,views (thresholdWire 3)⟩
 
 private theorem powIdle {k : ℕ} (s : PublicHigherCutoffFourth.State k) (h : powReady s = true) :
     PublicHigherCutoffFourth.tick s = (s,[]) := by cases s <;> simp_all [powReady,PublicHigherCutoffFourth.tick]
@@ -257,6 +316,27 @@ private theorem powGo {C k : ℕ} (s : PublicHigherCutoffFourth.State k) (h : po
 
 /-- Start scaling from the actual fourth-power receipt. C is a fixed
 machine parameter and all its occupied cells are written by this run. -/
+theorem from_fourth_with_views (C : ℕ) {k : ℕ} (s : PublicHigherCutoffFourth.State k)
+    (r : Row) (d w : UnaryIndexTape.State) (b : WiredSchoolbookState k (Fin 6))
+    (bits out : List Bool) (t : ℕ) (R : FourthReady b bits)
+    (H : ChargedSegment PublicHigherCutoffFourth.tick s (.powered r d w b) out t) :
+    ∃ z, (∃ lanes, z.phase = .wipe .ready lanes) ∧
+      WordBitView (z.bank (thresholdWire 2)) ⟨[],flatBaseMixedProduct (fourthBits bits) (constantWord C)⟩ ∧
+      represented id (flatBaseMixedProduct (fourthBits bits) (constantWord C)) =
+        C * represented id (fourthBits bits) ∧
+      z.stack = b.stack ∧ z.depth = b.depth ∧
+      ChargedSegment (tick (C := C)) (.prior s) (.running r d w z) out
+        (t+scaleBudget C (flatBaseMixedProduct bits bits).length (flatBaseMixedProduct bits bits).length
+          (fourthBits bits).length) ∧
+      ScaleViews C (fourthBits bits) (flatBaseMixedProduct (fourthBits bits) (constantWord C)) z := by
+  obtain ⟨i,hi,hE⟩ := H
+  obtain ⟨j,hj,hJ⟩ := before_switch powReady PublicHigherCutoffFourth.tick (tick (C := C)) State.prior
+    powIdle powGo _ _ _ _ hE
+  have prior : ChargedSegment (tick (C := C)) (.prior s) (.prior (.powered r d w b)) out t := ⟨j,by omega,hJ⟩
+  obtain ⟨z,p,V,val,hSt,hDe,hScale,views⟩ :=
+    scale_on_bank_with_views C r d w b _ _ _ R.left R.right R.product (R.clean 0) (R.clean 1) (R.clean 2)
+  exact ⟨z,p,V,val,hSt,hDe,by simpa only [List.append_nil] using prior.join hScale,views⟩
+
 theorem from_fourth (C : ℕ) {k : ℕ} (s : PublicHigherCutoffFourth.State k)
     (r : Row) (d w : UnaryIndexTape.State) (b : WiredSchoolbookState k (Fin 6))
     (bits out : List Bool) (t : ℕ) (R : FourthReady b bits)
@@ -269,13 +349,8 @@ theorem from_fourth (C : ℕ) {k : ℕ} (s : PublicHigherCutoffFourth.State k)
       ChargedSegment (tick (C := C)) (.prior s) (.running r d w z) out
         (t+scaleBudget C (flatBaseMixedProduct bits bits).length (flatBaseMixedProduct bits bits).length
           (fourthBits bits).length) ∧ TagPairBlank z := by
-  obtain ⟨i,hi,hE⟩ := H
-  obtain ⟨j,hj,hJ⟩ := before_switch powReady PublicHigherCutoffFourth.tick (tick (C := C)) State.prior
-    powIdle powGo _ _ _ _ hE
-  have prior : ChargedSegment (tick (C := C)) (.prior s) (.prior (.powered r d w b)) out t := ⟨j,by omega,hJ⟩
-  obtain ⟨z,p,V,val,hSt,hDe,hScale,tag⟩ :=
-    scale_on_bank C r d w b _ _ _ R.left R.right R.product (R.clean 0) (R.clean 1) (R.clean 2)
-  exact ⟨z,p,V,val,hSt,hDe,by simpa only [List.append_nil] using prior.join hScale,tag⟩
+  obtain ⟨z,P,V,A,S,D,R,views⟩ := from_fourth_with_views C s r d w b bits out t R H
+  exact ⟨z,P,V,A,S,D,R,views (thresholdWire 3)⟩
 
 section Raw
 
@@ -311,4 +386,231 @@ theorem raw_cutoff_threshold (C : ℕ) (pre : List (ZMod p)) (lead : ZMod p) (h 
   exact ⟨e,r,out,xs,ys,z,hOut,hMod,hPhase,hView,hVal,hs.trans hS,hd.trans hD,hRun⟩
 
 end Raw
+end PrimeFieldTapeLedger.ReducedAddTape.PublicHigherCutoffScale
+
+namespace PrimeFieldTapeLedger.ReducedAddTape.PublicHigherCutoffScale
+
+namespace ModulusCopy
+
+open PublicHigherNormalizeRows (Row)
+
+inductive Phase where
+  | forward
+  | back (q : FlatBaseWipeLanePhase)
+
+structure State where
+  phase : Phase
+  source : WordHead
+  pair : BaseBitPair
+
+private def pop (s : WordHead) : WordHead :=
+  match s.past with
+  | [] => s
+  | b::bs => ⟨bs,b::s.rest⟩
+
+/-- After the destination first steps left from its right blank, it is
+one cell behind the source. Its occupied digits pay for exactly the
+source's left moves. At the final blank the source is already rewound. -/
+def tick (s : State) : State × List Bool :=
+  match s.phase with
+  | .forward =>
+    match s.source.rest with
+    | [] => ({s with phase := .back .rewindStart},[])
+    | b::bs => (⟨.forward,s.source.advance b bs,
+        wordBitMove s.pair (wordBitCode b) .right⟩,[])
+  | .back q =>
+    let z := (flatBaseWipeLaneTick ⟨q,s.pair⟩).1
+    let src := match q with
+      | .rewind => if (s.pair false).current then pop s.source else s.source
+      | _ => s.source
+    (⟨.back z.phase,src,z.pair⟩,[])
+
+private theorem forward (a : BaseBitPair) (past rs : List Bool)
+    (V : WordBitView a ⟨past,[]⟩) :
+    ∃ b, execute tick (rs.length+1) ⟨.forward,⟨past,rs⟩,a⟩ =
+      (⟨.back .rewindStart,⟨rs.reverse++past,[]⟩,b⟩,[]) ∧
+      WordBitView b ⟨rs.reverse++past,[]⟩ := by
+  induction rs generalizing a past with
+  | nil => exact ⟨a,rfl,V⟩
+  | cons x rs ih =>
+    let a' := wordBitMove a (wordBitCode x) .right
+    obtain ⟨b,E,B⟩ := ih a' (x::past) (wordBitView_writeRight a ⟨past,[]⟩ x V)
+    have T : tick ⟨.forward,⟨past,x::rs⟩,a⟩=(⟨.forward,⟨x::past,rs⟩,a'⟩,[]) := rfl
+    refine ⟨b,?_,?_⟩
+    · rw [List.length_cons,execute.eq_2,T]
+      simpa only [List.nil_append,List.reverse_cons,List.append_assoc,List.singleton_append] using E
+    · simpa only [List.reverse_cons,List.append_assoc,List.singleton_append] using B
+
+private theorem rewind_step (a : BaseBitPair) (past rs : List Bool) (b : Bool)
+    (H : (a false).current=true) :
+    tick ⟨.back .rewind,⟨b::past,rs⟩,a⟩ =
+      (⟨.back .rewind,⟨past,b::rs⟩,wordBitKeep a .left⟩,[]) := by
+  simp [tick,flatBaseWipeLaneTick,H,pop]
+
+private theorem rewind (a : BaseBitPair) (past rs : List Bool) (b : Bool)
+    (V : WordBitView a ⟨past,b::rs⟩) :
+    ∃ q, execute tick (past.length+2) ⟨.back .rewind,⟨b::past,rs⟩,a⟩ =
+      (⟨.back .ready,⟨[],past.reverse++b::rs⟩,q⟩,[]) ∧
+      WordBitView q ⟨[],past.reverse++b::rs⟩ := by
+  induction past generalizing a b rs with
+  | nil =>
+    let z := wordBitKeep a .left
+    let q := wordBitKeep z .right
+    have I : (z false).current=false := congrFun (wordBitView_probeEmpty a (b::rs) V) false
+    have U : tick ⟨.back .rewind,⟨[],b::rs⟩,z⟩=(⟨.back .ready,⟨[],b::rs⟩,q⟩,[]) := by
+      simp [tick,flatBaseWipeLaneTick,I,q]
+    refine ⟨q,?_,wordBitView_restoreEmpty a (b::rs) V⟩
+    change execute tick (1+1) ⟨.back .rewind,⟨b::[],rs⟩,a⟩=_
+    rw [execute.eq_2,rewind_step a [] rs b (V.current false)]
+    change execute tick (0+1) ⟨.back .rewind,⟨[],b::rs⟩,z⟩ = _
+    rw [execute.eq_2,U]
+    rfl
+  | cons x past ih =>
+    obtain ⟨q,E,W⟩ := ih (wordBitKeep a .left) (b::rs) x (wordBitView_moveLeft a past (b::rs) x V)
+    refine ⟨q,?_,?_⟩
+    · rw [show (x::past).length+2 = (past.length+2)+1 by simp,execute.eq_2,
+        rewind_step a (x::past) rs b (V.current false)]
+      simpa only [List.nil_append,List.reverse_cons,List.append_assoc,List.singleton_append] using E
+    · simpa only [List.reverse_cons,List.append_assoc,List.singleton_append] using W
+
+theorem copy_exact (a : BaseBitPair) (bits : List Bool) (A : WordBitView a ⟨[],[]⟩) :
+    ∃ q, execute tick (2*bits.length+3) ⟨.forward,⟨[],bits⟩,a⟩ =
+      (⟨.back .ready,⟨[],bits⟩,q⟩,[]) ∧ WordBitView q ⟨[],bits⟩ := by
+  obtain ⟨v,E,V⟩ := forward a [] bits A
+  simp only [List.append_nil] at E V
+  have T : tick ⟨.back .rewindStart,⟨bits.reverse,[]⟩,v⟩ =
+      (⟨.back .rewind,⟨bits.reverse,[]⟩,wordBitKeep v .left⟩,[]) := rfl
+  have B : ∃ q, execute tick (bits.reverse.length+2)
+      ⟨.back .rewindStart,⟨bits.reverse,[]⟩,v⟩ =
+      (⟨.back .ready,⟨[],bits.reverse.reverse⟩,q⟩,[]) ∧ WordBitView q ⟨[],bits.reverse.reverse⟩ := by
+    generalize K : bits.reverse = ps at V T ⊢
+    cases ps with
+    | nil =>
+      let z := wordBitKeep v .left
+      let q := wordBitKeep z .right
+      have I : (z false).current=false := congrFun (wordBitView_probeEmpty v [] V) false
+      have U : tick ⟨.back .rewind,⟨[],[]⟩,z⟩=(⟨.back .ready,⟨[],[]⟩,q⟩,[]) := by
+        simp [tick,flatBaseWipeLaneTick,I,q]
+      refine ⟨q,?_,wordBitView_restoreEmpty v [] V⟩
+      change execute tick (1+1) ⟨.back .rewindStart,⟨[],[]⟩,v⟩=_
+      rw [execute.eq_2,T]
+      change execute tick (0+1) ⟨.back .rewind,⟨[],[]⟩,z⟩ = _
+      rw [execute.eq_2,U]
+      rfl
+    | cons b ps =>
+      obtain ⟨q,Q,W⟩ := rewind (wordBitKeep v .left) ps [] b (wordBitView_moveLeft v ps [] b V)
+      refine ⟨q,?_,?_⟩
+      · rw [show (b::ps).length+2=(ps.length+2)+1 by simp,execute.eq_2,T]
+        simpa only [List.nil_append,List.reverse_cons,List.singleton_append] using Q
+      · simpa only [List.reverse_cons,List.singleton_append] using W
+  obtain ⟨q,Q,W⟩ := B
+  simp only [List.length_reverse,List.reverse_reverse] at Q W
+  refine ⟨q,?_,W⟩
+  rw [show 2*bits.length+3=(bits.length+1)+(bits.length+2) by omega,execute_add,E]
+  change execute tick (bits.length+2) ⟨.back .rewindStart,⟨bits.reverse,[]⟩,v⟩ = _
+  exact Q
+
+/-- Only physical pair 2 is reused; in cutoff coordinates this is
+the old right operand (the fixed cutoff constant, not the threshold). -/
+def wire : Fin 6 := thresholdWire 1
+
+theorem wire_eq : wire = 2 := by decide
+
+def putPair {k : ℕ} (z : WiredSchoolbookState k (Fin 6)) (a : BaseBitPair) :
+    WiredSchoolbookState k (Fin 6) :=
+  {z with bank := Function.update z.bank wire a}
+
+private def putSource (r : Row) (w : WordHead) : Row :=
+  {r with frame := {r.frame with modulus := w}}
+
+@[simp] theorem readPair {k : ℕ} (z : WiredSchoolbookState k (Fin 6)) (a : BaseBitPair) :
+    (putPair z a).bank wire=a := by simp [putPair]
+
+@[simp] private theorem putPair_self {k : ℕ} (z : WiredSchoolbookState k (Fin 6)) :
+    putPair z (z.bank wire)=z := by simp [putPair]
+
+@[simp] private theorem putPair_twice {k : ℕ} (z : WiredSchoolbookState k (Fin 6)) (a b : BaseBitPair) :
+    putPair (putPair z a) b=putPair z b := by simp [putPair,Function.update_idem]
+
+@[simp] private theorem readSource (r : Row) (w : WordHead) :
+    (putSource r w).frame.modulus=w := rfl
+
+@[simp] private theorem putSource_self (r : Row) : putSource r r.frame.modulus=r := rfl
+
+@[simp] private theorem putSource_twice (r : Row) (v w : WordHead) :
+    putSource (putSource r v) w=putSource r w := rfl
+
+inductive Mounted (k : ℕ) where
+  | wiping (r : Row) (z : WiredSchoolbookState k (Fin 6)) (q : FlatBaseWipeLanePhase)
+  | copying (r : Row) (z : WiredSchoolbookState k (Fin 6)) (q : Phase)
+
+def mountedTick {k : ℕ} : Mounted k → Mounted k × List Bool
+  | .wiping r z .ready => (.copying r z .forward,[])
+  | .wiping r z q =>
+    let t := flatBaseWipeLaneTick ⟨q,z.bank wire⟩
+    (.wiping r (putPair z t.1.pair) t.1.phase,t.2)
+  | .copying r z q =>
+    let t := tick ⟨q,r.frame.modulus,z.bank wire⟩
+    (.copying (putSource r t.1.source) (putPair z t.1.pair) t.1.phase,t.2)
+
+private def wipeReady (s : FlatBaseWipeLane) : Bool :=
+  match s.phase with | .ready => true | _ => false
+
+private theorem actualWipe {k : ℕ} (r : Row) (z : WiredSchoolbookState k (Fin 6))
+    (old : List Bool) (V : WordBitView (z.bank wire) ⟨[],old⟩) :
+    ∃ a, WordBitView a ⟨[],[]⟩ ∧ ChargedSegment mountedTick
+      (.wiping r z .gather) (.copying r (putPair z a) .forward) [] (eraseCost [] old+1) := by
+  obtain ⟨a,E,A⟩ := flatBaseWipeEraseRun (z.bank wire) [] old V
+  let wrap (s : FlatBaseWipeLane) : Mounted k := .wiping r (putPair z s.pair) s.phase
+  have I (s : FlatBaseWipeLane) (H : wipeReady s=true) :
+      flatBaseWipeLaneTick s=(s,[]) := by
+    rcases s with ⟨q,p⟩
+    cases q <;> first | rfl | cases H
+  have G (s : FlatBaseWipeLane) (H : wipeReady s=false) :
+      mountedTick (wrap s)=(wrap (flatBaseWipeLaneTick s).1,(flatBaseWipeLaneTick s).2) := by
+    rcases s with ⟨q,p⟩
+    cases q with
+    | ready => cases H
+    | _ => simp only [wrap,mountedTick,readPair,putPair_twice]
+  obtain ⟨n,hn,N⟩ := PublicHigherCutoffFourth.before_switch wipeReady flatBaseWipeLaneTick
+    mountedTick wrap I G _ _ _ _ E
+  have W : ChargedSegment mountedTick (.wiping r z .gather) (.wiping r (putPair z a) .ready)
+      [] (eraseCost [] old) := ⟨n,hn,by simpa only [wrap,putPair_self] using N⟩
+  have S : ChargedSegment mountedTick (.wiping r (putPair z a) .ready)
+      (.copying r (putPair z a) .forward) [] 1 := ⟨1,by decide,rfl⟩
+  exact ⟨a,A,by simpa only [List.nil_append] using W.join S⟩
+
+private theorem copyLift {k : ℕ} (r : Row) (z : WiredSchoolbookState k (Fin 6)) (s : State)
+    (n : ℕ) :
+    execute mountedTick n (.copying (putSource r s.source) (putPair z s.pair) s.phase) =
+      let t := execute tick n s
+      (.copying (putSource r t.1.source) (putPair z t.1.pair) t.1.phase,t.2) := by
+  induction n generalizing s with
+  | zero => rfl
+  | succ n ih =>
+    cases s
+    simp only [execute.eq_2,mountedTick,readSource,readPair,putPair_twice,putSource_twice,ih]
+
+/-- The borrower runs on the original modulus field of the row and
+the single cutoff pair. No other word, frame, or stack lane is moved. -/
+theorem mounted_exact {k : ℕ} (r : Row) (z : WiredSchoolbookState k (Fin 6)) (bits old : List Bool)
+    (source : r.frame.modulus=⟨[],bits⟩) (retired : WordBitView (z.bank wire) ⟨[],old⟩) :
+    ∃ q, WordBitView q ⟨[],bits⟩ ∧
+      ChargedSegment mountedTick (.wiping r z .gather) (.copying r (putPair z q) (.back .ready))
+        [] (eraseCost [] old+1+(2*bits.length+3)) ∧
+      (∀ j, j≠wire → (putPair z q).bank j=z.bank j) ∧
+      (putPair z q).phase=z.phase ∧ (putPair z q).stack=z.stack ∧ (putPair z q).depth=z.depth := by
+  obtain ⟨a,A,W⟩ := actualWipe r z old retired
+  obtain ⟨q,E,Q⟩ := copy_exact a bits A
+  have I : putSource r ⟨[],bits⟩=r := by rw [← source,putSource_self]
+  have C : ChargedSegment mountedTick (.copying r (putPair z a) .forward)
+      (.copying r (putPair z q) (.back .ready)) [] (2*bits.length+3) := by
+    have H := copyLift r z ⟨.forward,⟨[],bits⟩,a⟩ (2*bits.length+3)
+    rw [E] at H
+    exact ⟨_,Nat.le_refl _,by simpa only [I] using H⟩
+  exact ⟨q,Q,by simpa only [List.nil_append] using W.join C,
+    fun j h => by simp [putPair,Function.update_of_ne h],rfl,rfl,rfl⟩
+
+end ModulusCopy
+
 end PrimeFieldTapeLedger.ReducedAddTape.PublicHigherCutoffScale

@@ -886,6 +886,7 @@ lake build +FactorizationAlgebra.PublicSerialThirdAdmission
 lake build +FactorizationAlgebra.PublicSerialResidualCross
 
 lake build +FactorizationAlgebra.PublicSerialResidualContinue
+lake build +FactorizationAlgebra.PublicSerialOddTag
 
 lake build +FactorizationAlgebra.PublicSerialThirdContinue
 

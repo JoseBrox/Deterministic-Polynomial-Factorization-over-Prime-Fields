@@ -507,7 +507,7 @@ theorem higher_wire_derivative (p : ℕ) [Fact p.Prime] (hC : 1 ≤ C)
   intro raw ps
   obtain ⟨e,r,out,xs,ys,z,H,hZero,hFlag,E,tag⟩ :=
     PublicHigherDerivativeRoute.raw_derivative_route C hC pre lead h hl a b w X Y B
-  exact ⟨e,r,out,xs,ys,z,H,hZero,hFlag,(higher_launch p raw a b w).join (higher_segment _ E),tag⟩
+  exact ⟨e,r,out,xs,ys,z,H,hZero,hFlag,(higher_launch p raw a b w).join (higher_segment _ E),tag.1⟩
 
 open PublicHigherDerivativeShapeJoin (Lanes)
 
@@ -609,7 +609,7 @@ theorem serial_raw_pure_stride {p : ℕ} [Fact p.Prime] (live : Lanes)
     events (routeT+1+1) trim
   have endRun := serial_shape_reaches (C := C) p raw a b work live (.pure true r out live d w z)
     events (routeT+1+1+1) shape
-  refine ⟨e,r,events,xs,ys,z,origin,tag,S,parse,power,descent,?_⟩
+  refine ⟨e,r,events,xs,ys,z,origin,tag.1,S,parse,power,descent,?_⟩
   simpa only [routeT,Nat.add_assoc] using endRun
 
 /-- The initial pure branch has no retired layer. Park its original
@@ -2288,7 +2288,7 @@ For prime input this is precisely the exceptional two-bit public width. -/
 def squarefreeKeepPad (r : Row) : Bool :=
   r.frame.modulus.rest.head? == some false
 
-private theorem squarefreeKeepPad_bankRow {p : ℕ} [Fact p.Prime] (O : Ports) (l : Layout) (i : ℕ) :
+theorem squarefreeKeepPad_bankRow {p : ℕ} [Fact p.Prime] (O : Ports) (l : Layout) (i : ℕ) :
     squarefreeKeepPad (bankRow (p := p) O l i)=decide (p=2) := by
   change (some (low p) == some false)=decide (p=2)
   obtain hp|hp := (Fact.out : p.Prime).eq_two_or_odd
@@ -2812,7 +2812,7 @@ theorem serial_raw_positive_prior {p : ℕ} [Fact p.Prime] (live : Lanes)
       let d := UnaryIndexTape.ready [] xs
       let w := UnaryIndexTape.ready [] ys
       Origin pre lead e r ∧ PublicEuclidMonic.Spent p O.fixed ∧
-      PublicHigherCutoffScale.TagPairBlank z ∧
+      PublicHigherCutoffScale.TagPairBlank z ∧ PublicHigherCutoffScale.RetainedScale C z ∧
       gs ≠ [] ∧ c ≠ 0 ∧ g.length ≤ pre.length ∧
       ofDense g=(ofDense F).derivative ∧
       ChargedSegment (serialShapeTick (C := C) live) (serialShapeStart (wire ps raw) a b work)
@@ -2831,7 +2831,7 @@ theorem serial_raw_positive_prior {p : ℕ} [Fact p.Prime] (live : Lanes)
             (1+PublicEuclidRotation.shapeCost n+1))) := by
   intro raw ps F flag n
   let vals := F.map ZMod.val
-  obtain ⟨e,r,events,xs,ys,z,O,hZero,_,S₀,tag⟩ :=
+  obtain ⟨e,r,events,xs,ys,z,O,hZero,_,S₀,tag,scale⟩ :=
     PublicHigherDerivativeStrideJoin.raw_stride_route C hC pre lead h hl a b work X Y B
   have hnz : (ofDense F).derivative ≠ 0 := by
     intro Z
@@ -2906,7 +2906,7 @@ theorem serial_raw_positive_prior {p : ℕ} [Fact p.Prime] (live : Lanes)
     rw [← packEq, rowEq, blen] at P₀
     exact P₀
   have H := serial_shape_reaches (C := C) p raw a b work live qₓ events shapeT P
-  exact ⟨e,r,events,xs,ys,z,l,i,gs,c,trailing,O,⟨e,rfl,eLen,power⟩,tag,hg,hc,gsize,gSem,H⟩
+  exact ⟨e,r,events,xs,ys,z,l,i,gs,c,trailing,O,⟨e,rfl,eLen,power⟩,tag,scale,hg,hc,gsize,gSem,H⟩
 
 /-- For the actual positive prior, finish the single cross at its symbolic
 front cost. Only this call needs the two mounted work heads to be blank. -/
@@ -3028,7 +3028,7 @@ theorem serial_raw_positive_cross {p : ℕ} [Fact p.Prime] (live : Lanes)
       let d := UnaryIndexTape.ready [] xs
       let w := UnaryIndexTape.ready [] ys
       Origin pre lead e r₀ ∧ PublicEuclidMonic.Spent p O.fixed ∧
-      PublicHigherCutoffScale.TagPairBlank z ∧
+      PublicHigherCutoffScale.TagPairBlank z ∧ PublicHigherCutoffScale.RetainedScale C z ∧
       gs ≠ [] ∧ c ≠ 0 ∧ g.length ≤ pre.length ∧ R.length=pre.length+1 ∧
       ofDense g=(ofDense F).derivative ∧
       normalize (EuclideanDomain.gcd (ofDense g) (ofDense R)) =
@@ -3040,7 +3040,7 @@ theorem serial_raw_positive_cross {p : ℕ} [Fact p.Prime] (live : Lanes)
         events
         (rawPositiveCrossCost C pre lead e r₀ xs ys gs c trailing) := by
   intro raw ps F flag n
-  obtain ⟨e,r,events,xs,ys,z,l,i,gs,c,trailing,O,spent,tag,hg,hc,gsize,gSem,H₀⟩ :=
+  obtain ⟨e,r,events,xs,ys,z,l,i,gs,c,trailing,O,spent,tag,scale,hg,hc,gsize,gSem,H₀⟩ :=
     serial_raw_positive_prior (C := C) live hC pre lead h hl positive a b work X Y B
   let ports := PublicQuotientRaw.rawPorts pre lead e r.master
   let g := gs++[c]
@@ -3066,7 +3066,7 @@ theorem serial_raw_positive_cross {p : ℕ} [Fact p.Prime] (live : Lanes)
         live.work live.cap) live.bank) d w z)) events frontT := H₀
   obtain ⟨l',i',tag',rsize,gEnt,U⟩ := serial_cross_from_positive_prior live s wireH flag d w z
     ports l i F gs c hg hc gBound gSem rfl e.reverse rfl hWork hCap tag events frontT H
-  exact ⟨e,r,events,xs,ys,z,l',i',gs,c,trailing,O,spent,tag',hg,hc,gsize,rsize.trans FL,gSem,gEnt,U⟩
+  exact ⟨e,r,events,xs,ys,z,l',i',gs,c,trailing,O,spent,tag',scale,hg,hc,gsize,rsize.trans FL,gSem,gEnt,U⟩
 
 /-- On the original positive-derivative raw wire, consume the actually reached
 first cross through the existing Euclid and initializer ports. The blank
@@ -3098,7 +3098,7 @@ theorem serial_raw_positive_initializer {p : ℕ} [Fact p.Prime] (live : Lanes)
       let w := UnaryIndexTape.ready [] ys
       let t := rawPositiveCrossCost C pre lead e r₀ xs ys gs₀ c trailing+1+
         (decisionBound p N+2+(rotationBound p N+PublicEuclidChain.spanBudget p N))
-      Origin pre lead e r₀ ∧ PublicHigherCutoffScale.TagPairBlank z ∧
+      Origin pre lead e r₀ ∧ PublicHigherCutoffScale.TagPairBlank z ∧ PublicHigherCutoffScale.RetainedScale C z ∧
       ChargedSegment (serialGcdTick live) source (.chain whead flag d w z (.done stop)) events t ∧
       PublicEuclidChain.Physical O.word O.fixed O.original O.normalized stop P ∧
       normalize P = normalize (EuclideanDomain.gcd F F.derivative) ∧
@@ -3115,7 +3115,7 @@ theorem serial_raw_positive_initializer {p : ℕ} [Fact p.Prime] (live : Lanes)
           events (t+1+PublicQuotientUnit.ownedUnitCost p (paddedCoefficients (fs++[1])).length retired+1) ∧
         init.c=1 ∧ init.w=F)) := by
   intro raw ps fs F init whead flag source start N
-  obtain ⟨e,r₀,events,xs,ys,z,l,i,gs,c,trailing,origin,_,tag,hg,hc,gSize,rSize,_,gcd,H⟩ :=
+  obtain ⟨e,r₀,events,xs,ys,z,l,i,gs,c,trailing,origin,_,tag,scale,hg,hc,gSize,rSize,_,gcd,H⟩ :=
     serial_raw_positive_cross (C := C) live hC pre lead h hl positive a b work X Y B hWork hCap
   let O := PublicQuotientRaw.rawPorts pre lead e r₀.master
   let rows := normalizedCoeffs pre lead
@@ -3158,7 +3158,7 @@ theorem serial_raw_positive_initializer {p : ℕ} [Fact p.Prime] (live : Lanes)
       (.chain whead flag d w z (.done stop)) events gcdCap := J
   have result := serial_squarefree_initializer live source whead flag d w z stop O fs P e
     hout spent power phys target events gcdCap K
-  exact ⟨e,r₀,events,xs,ys,z,gs,c,trailing,stop,P,origin,tag,K,phys,target,result⟩
+  exact ⟨e,r₀,events,xs,ys,z,gs,c,trailing,stop,P,origin,tag,scale,K,phys,target,result⟩
 
 /-- Continue the original positive-derivative raw wire through the actual
 first block. A unit initializer finishes the existing tag-one writer; the
@@ -3190,7 +3190,7 @@ theorem serial_raw_positive_first_admission {p : ℕ} [Fact p.Prime] (live : Lan
       let w := UnaryIndexTape.ready [] ys
       let t := rawPositiveCrossCost C pre lead e r₀ xs ys gs₀ c trailing+1+
         (decisionBound p N+2+(rotationBound p N+PublicEuclidChain.spanBudget p N))
-      Origin pre lead e r₀ ∧ PublicHigherCutoffScale.TagPairBlank z ∧
+      Origin pre lead e r₀ ∧ PublicHigherCutoffScale.TagPairBlank z ∧ PublicHigherCutoffScale.RetainedScale C z ∧
       ((∃ (ws gs : List (ZMod p)) (q : Terminal p) (ev : List Bool)
           (j : PublicSquarefreeGcd.InnerAdmission p
             (PublicSquarefreeGcd.start (saved O gs q) (bank (ws++[1])) ⟨[],[]⟩)
@@ -3214,7 +3214,7 @@ theorem serial_raw_positive_first_admission {p : ℕ} [Fact p.Prime] (live : Lan
         v.keep.row=bankRow (p := p) O l i ∧ v.keep.nextC=⟨[],[]⟩ ∧
         v.block=⟨[],factorFrame (F,1)⟩ ∧ readFactors 1 v.block.rest=some ([(F,1)],[]))) := by
   intro raw ps fs F init whead flag N start
-  obtain ⟨e,r₀,events,xs,ys,z,gs₀,c,trailing,stop,_,origin,tag,_,_,_,result⟩ :=
+  obtain ⟨e,r₀,events,xs,ys,z,gs₀,c,trailing,stop,_,origin,tag,scale,_,_,_,result⟩ :=
     serial_raw_positive_initializer (C := C) live hC pre lead h hl positive a b work X Y B hWork hCap hBank
   let O := PublicQuotientRaw.rawPorts pre lead e r₀.master
   let d := UnaryIndexTape.ready [] xs
@@ -3222,7 +3222,7 @@ theorem serial_raw_positive_first_admission {p : ℕ} [Fact p.Prime] (live : Lan
   let s : SquarefreeState C k := .prior (.prior (serialShapeStart (wire ps raw) a b work)) ⟨[],[]⟩
   let t := rawPositiveCrossCost C pre lead e r₀ xs ys gs₀ c trailing+1+
     (decisionBound p N+2+(rotationBound p N+PublicEuclidChain.spanBudget p N))
-  refine ⟨e,r₀,events,xs,ys,z,gs₀,c,trailing,stop,origin,tag,?_⟩
+  refine ⟨e,r₀,events,xs,ys,z,gs₀,c,trailing,stop,origin,tag,scale,?_⟩
   rcases result with ⟨gs,cs,q,ev,H,_,can,gp,G,W⟩ | ⟨l,i,b,H,G,W⟩
   · have auth : PublicEuclidMonic.Spent p O.fixed := by
       obtain ⟨_,_,_,_,power,len,_⟩ := origin
@@ -3368,7 +3368,7 @@ theorem serial_raw_singleton_shape {p : ℕ} [Fact p.Prime] (live : Lanes)
     rw [rowEq] at P₀
     exact P₀
   have H := serial_shape_reaches (C := C) p raw a b work live q events shapeT P
-  exact ⟨e,r,events,xs,ys,z,l,i,c,trailing,O,tag,derivUnit,H⟩
+  exact ⟨e,r,events,xs,ys,z,l,i,c,trailing,O,tag.1,derivUnit,H⟩
 
 /-- The raw singleton's already paid monic unit flows into the actual
 unit alias on the same board, through the shared normalized suffix. -/
@@ -3519,7 +3519,7 @@ theorem serial_raw_first_boundary {p : ℕ} [Fact p.Prime] (live : Lanes)
         fs fspos live.cap ⟨[],[]⟩ events t H
       exact ⟨e,r,events,xs,ys,z,_,_,origin,tag,J,.unit _ l i zero ic iw rfl rfl rfl parsed⟩
     · have positive : 0<D.natDegree := Nat.pos_of_ne_zero d0
-      obtain ⟨e,r,events,xs,ys,z,_,_,_,_,origin,tag,res⟩ :=
+      obtain ⟨e,r,events,xs,ys,z,_,_,_,_,origin,tag,_,res⟩ :=
         serial_raw_positive_first_admission (C := C) live hC pre lead h hl positive
           a b work X Y B hWork hCap hBank
       rcases res with ⟨ws,gs,q,ev,j,ports,hw,hc,wp,cp,iw,ic,span,_,H⟩ |

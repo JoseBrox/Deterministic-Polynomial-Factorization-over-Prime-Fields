@@ -1074,7 +1074,7 @@ theorem serial_raw_contracted_initializer {p : ℕ} [Fact p.Prime] (live : Lanes
       let next := squarefreeInitialize p F (PublicSquarefreeDivision.monic_dense fs)
       PublicHigherDerivativeRoute.Origin pre lead e r₀ ∧
       old.v.block=⟨[],sem.emitted.flatMap factorFrame⟩ ∧ old.v.keep.nextC=bank (cs++[1]) ∧
-      PublicSerialThirdContinue.RetiredPair old.m ∧
+      PublicSerialThirdContinue.RetiredPair old.m ∧ PublicHigherCutoffScale.RetainedScale C old.m.z ∧
       denseCoefficientStride p (cs++[1])=fs++[1] ∧ F=Polynomial.contract p sem.residual ∧
       ((∃ (gs ws : List (ZMod p)) (q : PublicQuotientComplete.Terminal p) (ev : List Bool),
         ChargedSegment (restartInitializerTick live) start
@@ -1097,7 +1097,7 @@ theorem serial_raw_contracted_initializer {p : ℕ} [Fact p.Prime] (live : Lanes
     rw [E,← Polynomial.C_1,Polynomial.contract_C,Polynomial.derivative_C,Polynomial.natDegree_zero]
       at contractedPositive
     exact (Nat.lt_irrefl 0) contractedPositive
-  obtain ⟨e,r₀,_,old,cs,l,j,events,_,origin,_,row,block,_,unit,Cs,_,words,pairWord,_,_,H,J,_,parsed,raised,_⟩ :=
+  obtain ⟨e,r₀,_,old,cs,l,j,events,_,origin,_,scale,row,block,_,unit,Cs,_,words,pairWord,_,_,H,J,_,parsed,raised,_⟩ :=
     PublicSerialThirdContinue.serial_raw_positive_residual_stride (C := C) live hC pre lead h hl
       positive a b work X Y B hWork hCap hBank nontrivial
   let O := PublicQuotientRaw.rawPorts pre lead e r₀.master
@@ -1115,7 +1115,7 @@ theorem serial_raw_contracted_initializer {p : ℕ} [Fact p.Prime] (live : Lanes
   rw [split] at physical gcd
   have emitted := raw_settled_initializer (C := C) live modulus raw a b work old O fs stop P e auth power
     physical gcd events _ run
-  exact ⟨e,r₀,old,cs,fs,stop,events,_,origin,block,Cs,pairWord,split,by rw [← split,root],emitted⟩
+  exact ⟨e,r₀,old,cs,fs,stop,events,_,origin,block,Cs,pairWord,scale,split,by rw [← split,root],emitted⟩
 
 
 /-- The contracted unit path loans its root, modulus, guide, count
@@ -1378,7 +1378,7 @@ theorem serial_raw_contracted_first_admission {p : ℕ} [Fact p.Prime] (live : L
           (base+(pay+1)+(1+(earlier.rest.length+1)+PublicSerialIngress.pureOnceBlockCost (fs++[1]))))) := by
   intro modulus raw pre' init sem start
   change 0<(Polynomial.contract p sem.residual).derivative.natDegree at contractedPositive
-  obtain ⟨e,r₀,old,cs,fs,stop,events,settled,origin,earlier_eq,_,_,word,root,emitted⟩ :=
+  obtain ⟨e,r₀,old,cs,fs,stop,events,settled,origin,earlier_eq,_,_,_,word,root,emitted⟩ :=
     serial_raw_contracted_initializer live hC pre lead h hl positive a b work X Y B hWork hCap hBank
       contractedPositive
   let O := PublicQuotientRaw.rawPorts pre lead e r₀.master
@@ -1621,8 +1621,10 @@ theorem serial_raw_contracted_ordinary {p : ℕ} [Fact p.Prime] (live : Lanes)
       ChargedSegment (contractedOrdinaryTick live) start (.ordinary old.m.pad earlier last) events cap ∧
       carry.v.keep.row=bankRow (p := p) kept l i ∧
       carry.v.block=⟨[],inner.emitted.flatMap factorFrame⟩ ∧
+      PublicHigherCutoffScale.RetainedScale C carry.m.z ∧
       ((last=.innerComplete carry ∧ inner.residual=1 ∧
-          carry.v.keep.nextC=bank ([1] : List (ZMod p)) ∧ carry.v.count=⟨[],[]⟩) ∨
+          carry.v.keep.nextC=bank ([1] : List (ZMod p)) ∧ carry.v.count=⟨[],[]⟩ ∧
+          PublicHigherCutoffScale.TagPairBlank carry.m.z) ∨
         ∃ cs : List (ZMod p), last=.innerDone carry ∧
           carry.v.keep.nextC=bank (cs++[1]) ∧ ofDense (cs++[1])=inner.residual ∧
           (cs≠[] → carry.exit=.done ∧ carry.v.keep.y=bank ([1] : List (ZMod p)) ∧
@@ -1631,7 +1633,7 @@ theorem serial_raw_contracted_ordinary {p : ℕ} [Fact p.Prime] (live : Lanes)
   change 0<(Polynomial.contract p sem.residual).derivative.natDegree at contractedPositive
   change normalize (EuclideanDomain.gcd (Polynomial.contract p sem.residual)
     (Polynomial.contract p sem.residual).derivative)≠1 at contractedNonunit
-  obtain ⟨e,r₀,old,_,fs,stop,events,settled,origin,earlier,_,pairWord,_,root,emitted⟩ :=
+  obtain ⟨e,r₀,old,_,fs,stop,events,settled,origin,earlier,_,pairWord,scale,_,root,emitted⟩ :=
     serial_raw_contracted_initializer live hC pre lead h hl positive a b work X Y B hWork hCap hBank
       contractedPositive
   let O := PublicQuotientRaw.rawPorts pre lead e r₀.master
@@ -1685,8 +1687,8 @@ theorem serial_raw_contracted_ordinary {p : ℕ} [Fact p.Prime] (live : Lanes)
     have blank' : PublicHigherCutoffScale.TagPairBlank v'.z := by
       change WordBitView (A.install pair).pair ⟨[],[]⟩
       simpa only [OrdinaryRepark.pair_install] using blank
-    obtain ⟨last,carry,l,i,ev',cap',J',row,blocks,shape⟩ :=
-      PublicSerialThirdContinue.mounted_ordinary_after_admission live (.prior s ⟨[],[]⟩)
+    obtain ⟨last,carry,l,i,ev',cap',J',row,blocks,shape,park⟩ :=
+      PublicSerialThirdContinue.mounted_ordinary_after_admission_with_park live (.prior s ⟨[],[]⟩)
         v'.wire v'.flag v'.d v'.w v'.z blank' j (jW.symm ▸ wp) ([]++j.events) (0+1+j.cost)
         (by simpa only [jW,jC] using J)
     obtain ⟨n,hn,N⟩ := J'
@@ -1705,10 +1707,15 @@ theorem serial_raw_contracted_ordinary {p : ℕ} [Fact p.Prime] (live : Lanes)
       (PublicSquarefreeDivision.monic_dense ws) (PublicSquarefreeDivision.monic_dense gs)
       next.w_monic next.c_monic W G
     have savedRow : carry.v.keep.row=bankRow (p := p) kept l i := by simpa only [jO] using row
-    refine ⟨e,r₀,old,fs,last,carry,l,i,_,_,origin,earlier,root,run,savedRow,?_,?_⟩
+    have resetPark : PublicSerialThirdContinue.OffTagBank old.m.z v'.z := by
+      intro i ne
+      change Function.update old.m.z.bank (PublicHigherCutoffScale.thresholdWire 3) pair i=old.m.z.bank i
+      exact Function.update_of_ne ne pair old.m.z.bank
+    have retained := (resetPark.trans park).retainedScale scale
+    refine ⟨e,r₀,old,fs,last,carry,l,i,_,_,origin,earlier,root,run,savedRow,?_,retained,?_⟩
     · exact blocks.trans (congrArg (fun fs => (⟨[],fs.flatMap factorFrame⟩ : PackedHead)) transport.1)
-    · rcases shape with ⟨done,residual,Cword,count⟩ | ⟨cs,done,Cword,residual,retired⟩
-      · exact Or.inl ⟨done,transport.2.symm.trans residual,Cword,count⟩
+    · rcases shape with ⟨done,residual,Cword,count,tagBlank⟩ | ⟨cs,done,Cword,residual,retired⟩
+      · exact Or.inl ⟨done,transport.2.symm.trans residual,Cword,count,tagBlank⟩
       · exact Or.inr ⟨cs,done,Cword,residual.trans transport.2,retired⟩
   · have K : normalize (EuclideanDomain.gcd F F.derivative)=1 := G
     have EE := congrArg (fun f => normalize (EuclideanDomain.gcd f f.derivative)) root
@@ -2222,6 +2229,28 @@ theorem contracted_complete_double (live : Lanes)
     rw [K]
   simpa only [List.append_nil,scaled] using ((front.join gate).join seek).join write
 
+/-- Actual ordinary emitted tags are positive, independently of the
+later writer selected to rescale them. -/
+theorem initialOrdinaryTagsPositive {p : ℕ} [Fact p.Prime] (fs : List (ZMod p)) :
+    let n := squarefreeInitialize p (ofDense (fs++[1])) (PublicSquarefreeDivision.monic_dense fs)
+    let inner := squarefreeInner n.w n.c 1 n.w_monic n.c_monic
+    ∀ v ∈ inner.emitted, 0 < v.2 := by
+  intro n inner v hv
+  obtain ⟨monic,notOne⟩ := inner.emitted_monic v hv
+  have degree : 0<v.1.natDegree := by
+    by_contra! h
+    exact notOne (Polynomial.eq_one_of_monic_natDegree_zero monic (Nat.eq_zero_of_le_zero h))
+  obtain ⟨q,hq,dvd⟩ := Polynomial.exists_irreducible_of_natDegree_pos degree
+  have small : multiplicity q n.w≤1 := by rw [n.w_multiplicity q hq]; split <;> omega
+  have tag := inner.tags q hq.prime small v hv dvd
+  omega
+
+/-- The same raw entry with its original fixed startup reserve, for
+a consumer borrowing the completed ordinary output. -/
+abbrev rawContractedOrdinaryStart {live : Lanes} (modulus raw : List Bool)
+    (a b : BaseBitPair) (work : PublicHigherCutoffOperands.Work k) : ContractedOrdinary C k live :=
+  .front ⟨[],[]⟩ (.prior (.inl (.inl (rawOrdinaryStart (C := C) modulus raw a b work))))
+
 /-- The actual raw nonunit-contracted observation supplies both heads
 and the returned blank count. Only an observed complete branch obtains
 the scaled append; a further residual is not called a complete output. -/
@@ -2267,7 +2296,7 @@ theorem serial_raw_contracted_complete_double (live : Lanes)
               ⟨scaled.reverse++before.reverse,[]⟩,⟨[],[]⟩⟩) events
           (cap+1+(before.length+1)+PackedRecordRelay.doubleCost inner.emitted)) := by
   intro modulus raw pre' init sem start
-  obtain ⟨e,r₀,old,fs,last,carry,l,i,events,cap,origin,earlier,root,run,row,blocks,shape⟩ :=
+  obtain ⟨e,r₀,old,fs,last,carry,l,i,events,cap,origin,earlier,root,run,row,blocks,_,shape⟩ :=
     serial_raw_contracted_ordinary live hC pre lead h hl positive a b work X Y B hWork hCap hBank
       contractedPositive contractedNonunit
   let F := ofDense (fs++[1])
@@ -2277,16 +2306,8 @@ theorem serial_raw_contracted_complete_double (live : Lanes)
   let kept := rootPorts O (residualKeep old.v).original
   refine ⟨e,r₀,old,fs,last,carry,events,cap,origin,root,run,?_⟩
   intro complete
-  rcases shape with ⟨_,residual,_,count⟩ | ⟨cs,done,_,_,_⟩
-  · have tags (v : (ZMod 2)[X]×ℕ) (hv : v∈inner.emitted) : 0<v.2 := by
-      obtain ⟨monic,notOne⟩ := inner.emitted_monic v hv
-      have degree : 0<v.1.natDegree := by
-        by_contra! h
-        exact notOne (Polynomial.eq_one_of_monic_natDegree_zero monic (Nat.eq_zero_of_le_zero h))
-      obtain ⟨q,hq,dvd⟩ := Polynomial.exists_irreducible_of_natDegree_pos degree
-      have small : multiplicity q n.w≤1 := by rw [n.w_multiplicity q hq]; split <;> omega
-      have tag := inner.tags q hq.prime small v hv dvd
-      omega
+  rcases shape with ⟨_,residual,_,count,_⟩ | ⟨cs,done,_,_,_⟩
+  · have tags := initialOrdinaryTagsPositive fs
     rw [complete] at run
     exact ⟨residual,contracted_complete_double live old.m.pad (residualKeep old.v).block carry kept l i
       (sem.emitted.flatMap factorFrame) inner.emitted tags events cap run row earlier blocks count⟩
@@ -2294,3 +2315,60 @@ theorem serial_raw_contracted_complete_double (live : Lanes)
     cases done
 
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialResidualContinue
+
+namespace PrimeFieldTapeLedger.ReducedAddTape.PublicSerialResidualContinue.PackedRecordRelay
+
+open PrimeFieldFactorization Polynomial PublicFactorInputCodec PublicFactorOutputCodec
+
+/-- Inclusive of a tag stage's entry tick, body/count work and final EOF. -/
+def appendCost {p : ℕ} [Fact p.Prime] (tagCost : ℕ → ℕ) :
+    List ((ZMod p)[X] × ℕ) → ℕ
+  | [] => 1
+  | (f,m)::rs => (tagCost m + recordBodyCost (dense f)) + appendCost tagCost rs
+
+/-- One tag port is borrowed for every record; the common body leaves its
+returned owner untouched. The initial and final packed fences are explicit. -/
+theorem append_records {σ : Type} (port : TagTick σ) (ok : σ → Prop)
+    (scale tagCost : ℕ → ℕ)
+    (tag : ∀ held, ok held → ∀ m : ℕ, 0 < m → ∀ past tail out : List PackedCell,
+      ∃ next, ok next ∧
+        ChargedSegment (tick port)
+          ⟨.between,held,⟨past,natFrame m++tail⟩,⟨out,[]⟩,⟨[],[]⟩⟩
+          ⟨.width false,next,⟨(natFrame m).reverse++past,tail⟩,
+            ⟨(natFrame (scale m)).reverse++out,[]⟩,⟨[],[]⟩⟩ [] (tagCost m))
+    {p : ℕ} [Fact p.Prime] (rs : List ((ZMod p)[X] × ℕ))
+    (positive : ∀ a∈rs, 0 < a.2) (held : σ) (ready : ok held) (past out : List PackedCell) :
+    let localCells := rs.flatMap factorFrame
+    let scaled := (rs.map (fun a => (a.1,scale a.2))).flatMap factorFrame
+    ∃ next, ok next ∧
+      ChargedSegment (tick port) ⟨.between,held,⟨past,localCells⟩,⟨out,[]⟩,⟨[],[]⟩⟩
+        ⟨.done,next,⟨localCells.reverse++past,[]⟩,⟨scaled.reverse++out,[]⟩,⟨[],[]⟩⟩
+        [] (appendCost tagCost rs) := by
+  dsimp only
+  induction rs generalizing held past out with
+  | nil => exact ⟨held,ready,1,Nat.le_refl 1,rfl⟩
+  | cons a rs ih =>
+    obtain ⟨f,m⟩ := a
+    have H := positive (f,m) List.mem_cons_self
+    have hR : ∀ a∈rs,0<a.2 := fun a ha => positive a (List.mem_cons_of_mem _ ha)
+    let tail := rs.flatMap factorFrame
+    let body := natFrame (dense f).length++(dense f).flatMap scalarFrame
+    obtain ⟨next,hnext,A⟩ := tag held ready m H past (body++tail) out
+    have N : dense f≠[] := by
+      intro E
+      have L := List.length_ofFn (f := fun i : Fin (f.natDegree+1) => f.coeff i)
+      change (dense f).length=f.natDegree+1 at L
+      simp [E] at L
+    let src := (natFrame m).reverse++past
+    let dst := (natFrame (scale m)).reverse++out
+    have B : ChargedSegment (tick port)
+        ⟨.width false,next,⟨src,body++tail⟩,⟨dst,[]⟩,⟨[],[]⟩⟩
+        ⟨.between,next,⟨body.reverse++src,tail⟩,⟨body.reverse++dst,[]⟩,⟨[],[]⟩⟩
+        [] (recordBodyCost (dense f)) :=
+      ⟨_,Nat.le_refl _,append_body port next (dense f) N src tail dst⟩
+    obtain ⟨z,hz,D⟩ := ih hR next hnext (body.reverse++src) (body.reverse++dst)
+    refine ⟨z,hz,?_⟩
+    simpa only [appendCost,List.flatMap_cons,List.map_cons,factorFrame,List.append_assoc,
+      List.reverse_append,List.nil_append,body,tail,src,dst] using (A.join B).join D
+
+end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialResidualContinue.PackedRecordRelay

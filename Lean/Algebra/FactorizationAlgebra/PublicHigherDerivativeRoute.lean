@@ -80,7 +80,8 @@ theorem raw_cutoff_origin {k : ℕ} (C : ℕ) (pre : List (ZMod p)) (lead : ZMod
       ChargedSegment PublicHigherCutoffRoute.tick
         (PublicHigherCutoffRoute.fromRaw C p (PublicHigherLeadingCapture.words pre lead).flatten a b w)
         (PublicHigherCutoffRoute.route (small C p pre.length) ⟨[],[]⟩ r (ready [] xs) (ready [] ys) z)
-        out (routeBudget pre lead e C xs ys) ∧ PublicHigherCutoffScale.TagPairBlank z := by
+        out (routeBudget pre lead e C xs ys) ∧ PublicHigherCutoffScale.TagPairBlank z ∧
+      PublicHigherCutoffScale.RetainedScale C z := by
   let m := PublicNonmonicPowerIngress.mountedWidth p
   let n₀ := pre.length-1
   have hn : n₀+1 = pre.length := by dsimp [n₀]; omega
@@ -124,7 +125,8 @@ theorem raw_cutoff_origin {k : ℕ} (C : ℕ) (pre : List (ZMod p)) (lead : ZMod
   obtain ⟨q,R,hPower,_,_,HFourth⟩ := PublicHigherCutoffFourth.from_base_ready _ _ r
     (ready [] xs) (ready [] ys) v xs ys bits out X' Y' hV (B' 0) (B' 1) (B' 2) HBase
   rw [hBase] at hPower
-  obtain ⟨z,hPhase,hThreshold,hScale,_,_,HScale,tag⟩ := PublicHigherCutoffScale.from_fourth C _ r
+  obtain ⟨z,hPhase,hThreshold,hScale,_,_,HScale,views⟩ :=
+    PublicHigherCutoffScale.from_fourth_with_views C _ r
     (ready [] xs) (ready [] ys) q bits out _ R HFourth
   rw [hPower] at hScale
   obtain ⟨z',hZ,hOff,_,_,HOrder⟩ := PublicHigherCutoffOrder.from_threshold _ _ r
@@ -134,10 +136,11 @@ theorem raw_cutoff_origin {k : ℕ} (C : ℕ) (pre : List (ZMod p)) (lead : ZMod
   have tag' : PublicHigherCutoffScale.TagPairBlank z' := by
     change WordBitView (z'.bank (thresholdWire 3)) ⟨[],[]⟩
     rw [hOff _ (by decide : thresholdWire 3 ≠ thresholdWire 2)]
-    exact tag
+    exact views (thresholdWire 3)
+  have retained := PublicHigherCutoffScale.ScaleViews.retainAfterCompare views hZ hOff
   exact ⟨e,r,out,xs,ys,z',hOrg,
     PublicHigherCutoffRoute.from_comparison _ _ r (ready [] xs) (ready [] ys) z'
-      (small C p pre.length) ⟨[],[]⟩ out HOrder,tag'⟩
+      (small C p pre.length) ⟨[],[]⟩ out HOrder,tag',retained⟩
 
 end Origin
 
@@ -241,7 +244,7 @@ theorem raw_derivative_route (C : ℕ) (hC : 1 ≤ C) (pre : List (ZMod p)) (lea
         (reached flag zero r (ready [] xs) (ready [] ys) z) out
         (routeBudget pre lead e C xs ys+1+
           (if flag then scanBudget (PublicNonmonicPowerIngress.mountedWidth p) r ys' else 0)) ∧
-      PublicHigherCutoffScale.TagPairBlank z := by
+      PublicHigherCutoffScale.TagPairBlank z ∧ PublicHigherCutoffScale.RetainedScale C z := by
   let ys' := (normalizedCoeffs pre lead).map ZMod.val
   obtain ⟨e,r,out,xs,ys,z,H,R,tag⟩ := raw_cutoff_origin C pre lead h hl a b w X Y B
   obtain ⟨hMod,hP,hBlank⟩ := origin_reads pre lead e r H
