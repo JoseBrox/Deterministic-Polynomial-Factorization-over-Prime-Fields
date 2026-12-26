@@ -77,12 +77,11 @@ private theorem atSite_of_workingRun {p r h : Nat} [Fact p.Prime] (P : Packet p)
   ((ConductorRayRetainedFinish.run_exact P t bound r inverse a u cs R.site R.horizontal).mp
     ((run_exact P t bound r inverse a u cs R).mp hh)).2.2.2
 
-/-- Package the accepted generator in its original quotient. The proof uses
-the stored lift in that quotient, not a second generator search. -/
-noncomputable def primaryPacketOfRun {p r h : Nat} [Fact p.Prime] (P : Packet p)
-    (H : Authentic r P) (t : Fin (h+1) → ZMod p) (bound : Nat) (inverse : Bool) (a u : Nat)
-    (cs : List (ConductorRayCrossKernel.Case p P.degree (h+1))) (R : Receipt (h := h) P)
-    (hh : run P t bound r inverse a u cs = some R) : RiemannRoch.PrimaryPacket.Packet p r where
+/-- One packet constructor for a literal lift in the accepted field. -/
+private noncomputable def primaryPacketOfAnchor {p r : Nat} [Fact p.Prime] (P : Packet p)
+    (H : Authentic r P) (x : Word P)
+    (hl : (P.value x)^(r^(P.height-1)) = AdjoinRoot.root P.modulus) :
+    RiemannRoch.PrimaryPacket.Packet p r where
   modulus := P.modulus
   monic := monicPoly_monic P.tail
   irreducible := H.irreducible
@@ -93,17 +92,26 @@ noncomputable def primaryPacketOfRun {p r h : Nat} [Fact p.Prime] (P : Packet p)
     · exact (Fact.out : Nat.Prime p).ne_one hp
     · exact H.distinct he
   deckWord := ExactMonic.poly P.degree (NativeFrobenius.read P.mark)
-  omegaWord := ExactMonic.poly P.degree (NativeFrobenius.read R.horizontal.generator)
+  omegaWord := ExactMonic.poly P.degree (NativeFrobenius.read x)
   deck_exact := H.root_word
   lift_exact := by
-    have ho := atSite_of_workingRun P t bound inverse a u cs R hh
-    have hl := (ConductorRayRetainedFinish.atSite_retained_sound P H t inverse R.site cs R.horizontal ho).2.2.1
-    change (P.value R.horizontal.generator) ^ (r ^ ((Nat.card (AdjoinRoot P.modulus) - 1).factorization r - 1))
+    change (P.value x) ^ (r ^ ((Nat.card (AdjoinRoot P.modulus) - 1).factorization r - 1))
       = P.value P.mark
     have hc : Nat.card (AdjoinRoot P.modulus) = p^P.degree := by
       rw [CyclotomicPrimary.card_quotient p _ (monicPoly_monic P.tail),monicPoly_degree]
     rw [hc, ← Nat.multiplicity_eq_factorization H.rPrime, ← H.height_exact]
-    exact hl
+    exact hl.trans H.root_word.symm
+
+/-- Package the accepted generator in its original quotient. The proof uses
+the stored lift in that quotient, not a second generator search. -/
+noncomputable def primaryPacketOfRun {p r h : Nat} [Fact p.Prime] (P : Packet p)
+    (H : Authentic r P) (t : Fin (h+1) → ZMod p) (bound : Nat) (inverse : Bool) (a u : Nat)
+    (cs : List (ConductorRayCrossKernel.Case p P.degree (h+1))) (R : Receipt (h := h) P)
+    (hh : run P t bound r inverse a u cs = some R) : RiemannRoch.PrimaryPacket.Packet p r := by
+  have ho := atSite_of_workingRun P t bound inverse a u cs R hh
+  have hl := (ConductorRayRetainedFinish.atSite_retained_sound
+    P H t inverse R.site cs R.horizontal ho).2.2.1
+  exact primaryPacketOfAnchor P H R.horizontal.generator (hl.trans H.root_word)
 
 /-- The window inherits the actual odd branch and the exact returned
 generator. The original cover and selected root remain supplied inputs. -/
@@ -131,5 +139,44 @@ theorem firstInputOfRun_omega {p n h d : Nat} [Fact p.Prime] (P : Packet p)
     (hdeg : F.natDegree = (n+1)*d) (hd : 0 < d) (x : ZMod p) (hx : F.IsRoot x) :
     (firstInputOfRun P H t bound inverse a u cs R hh F hm hs hsp hdeg hd x hx).omega =
       P.value R.horizontal.generator := rfl
+
+/-- A successful native maximal projector supplies the original quotient
+word. No generator is searched for or chosen again. -/
+noncomputable def primaryPacketOfProjectorRun {p r : Nat} [Fact p.Prime]
+    (P : Packet p) (H : Authentic r P) (bound : Nat)
+    (D : ConductorAnchoredProjector.Input P) (O : ConductorAnchoredProjector.Output P H D)
+    (hr : ConductorAnchoredProjector.run H bound D = some O) :
+    RiemannRoch.PrimaryPacket.Packet p r :=
+  primaryPacketOfAnchor P H O.generator
+    (ConductorAnchoredProjector.atSite_anchor H D O
+      ((ConductorAnchoredProjector.run_exact H bound D O).mp hr).2).1
+
+/-- The selected maximal route enters the same first window with the
+returned generator; the original split cover remains caller supplied. -/
+noncomputable def firstInputOfProjectorRun {p n d : Nat} [Fact p.Prime]
+    (P : Packet p) (H : Authentic (n+1) P) (bound : Nat)
+    (D : ConductorAnchoredProjector.Input P) (O : ConductorAnchoredProjector.Output P H D)
+    (hr : ConductorAnchoredProjector.run H bound D = some O)
+    (F : Polynomial (ZMod p)) (hm : F.Monic) (hs : F.Separable) (hsp : F.Splits)
+    (hdeg : F.natDegree = (n+1)*d) (hd : 0 < d) (x : ZMod p) (hx : F.IsRoot x) :
+    RiemannRoch.PrimaryFirstWindow.Input p n d
+      (RiemannRoch.PrimaryPacket.Base (primaryPacketOfProjectorRun P H bound D O hr)) := by
+  letI : Fact (n+1).Prime := ⟨H.rPrime⟩
+  have ho := ((ConductorAnchoredProjector.run_exact H bound D O).mp hr).2
+  have hb := ((ConductorAnchoredProjector.atSite_exact H D O).mp ho).1
+  rw [H.branch_exact] at hb
+  have hn := ((dispatch_higher_iff _ _ _ H.positive H.height_pos).mp hb).1
+  exact RiemannRoch.PrimaryPacket.firstInput
+    (primaryPacketOfProjectorRun P H bound D O hr) (H.rPrime.odd_of_ne_two hn)
+    F hm hs hsp hdeg hd x hx
+
+theorem firstInputOfProjectorRun_omega {p n d : Nat} [Fact p.Prime]
+    (P : Packet p) (H : Authentic (n+1) P) (bound : Nat)
+    (D : ConductorAnchoredProjector.Input P) (O : ConductorAnchoredProjector.Output P H D)
+    (hr : ConductorAnchoredProjector.run H bound D = some O)
+    (F : Polynomial (ZMod p)) (hm : F.Monic) (hs : F.Separable) (hsp : F.Splits)
+    (hdeg : F.natDegree = (n+1)*d) (hd : 0 < d) (x : ZMod p) (hx : F.IsRoot x) :
+    (firstInputOfProjectorRun P H bound D O hr F hm hs hsp hdeg hd x hx).omega =
+      P.value O.generator := rfl
 
 end PrimeFieldFactorization.ConductorRayWorkingFinish
