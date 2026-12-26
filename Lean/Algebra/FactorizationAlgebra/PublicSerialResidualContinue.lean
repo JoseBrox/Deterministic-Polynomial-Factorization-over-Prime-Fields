@@ -1074,6 +1074,7 @@ theorem serial_raw_contracted_initializer {p : ℕ} [Fact p.Prime] (live : Lanes
       let next := squarefreeInitialize p F (PublicSquarefreeDivision.monic_dense fs)
       PublicHigherDerivativeRoute.Origin pre lead e r₀ ∧
       old.v.block=⟨[],sem.emitted.flatMap factorFrame⟩ ∧ old.v.keep.nextC=bank (cs++[1]) ∧
+      PublicSerialThirdContinue.RetiredPair old.m ∧
       denseCoefficientStride p (cs++[1])=fs++[1] ∧ F=Polynomial.contract p sem.residual ∧
       ((∃ (gs ws : List (ZMod p)) (q : PublicQuotientComplete.Terminal p) (ev : List Bool),
         ChargedSegment (restartInitializerTick live) start
@@ -1096,7 +1097,7 @@ theorem serial_raw_contracted_initializer {p : ℕ} [Fact p.Prime] (live : Lanes
     rw [E,← Polynomial.C_1,Polynomial.contract_C,Polynomial.derivative_C,Polynomial.natDegree_zero]
       at contractedPositive
     exact (Nat.lt_irrefl 0) contractedPositive
-  obtain ⟨e,r₀,_,old,cs,l,j,events,_,origin,_,row,block,_,unit,Cs,_,words,_,_,H,J,_,parsed,raised,_⟩ :=
+  obtain ⟨e,r₀,_,old,cs,l,j,events,_,origin,_,row,block,_,unit,Cs,_,words,pairWord,_,_,H,J,_,parsed,raised,_⟩ :=
     PublicSerialThirdContinue.serial_raw_positive_residual_stride (C := C) live hC pre lead h hl
       positive a b work X Y B hWork hCap hBank nontrivial
   let O := PublicQuotientRaw.rawPorts pre lead e r₀.master
@@ -1114,7 +1115,7 @@ theorem serial_raw_contracted_initializer {p : ℕ} [Fact p.Prime] (live : Lanes
   rw [split] at physical gcd
   have emitted := raw_settled_initializer (C := C) live modulus raw a b work old O fs stop P e auth power
     physical gcd events _ run
-  exact ⟨e,r₀,old,cs,fs,stop,events,_,origin,block,Cs,split,by rw [← split,root],emitted⟩
+  exact ⟨e,r₀,old,cs,fs,stop,events,_,origin,block,Cs,pairWord,split,by rw [← split,root],emitted⟩
 
 
 /-- The contracted unit path loans its root, modulus, guide, count
@@ -1377,7 +1378,7 @@ theorem serial_raw_contracted_first_admission {p : ℕ} [Fact p.Prime] (live : L
           (base+(pay+1)+(1+(earlier.rest.length+1)+PublicSerialIngress.pureOnceBlockCost (fs++[1]))))) := by
   intro modulus raw pre' init sem start
   change 0<(Polynomial.contract p sem.residual).derivative.natDegree at contractedPositive
-  obtain ⟨e,r₀,old,cs,fs,stop,events,settled,origin,earlier_eq,_,word,root,emitted⟩ :=
+  obtain ⟨e,r₀,old,cs,fs,stop,events,settled,origin,earlier_eq,_,_,word,root,emitted⟩ :=
     serial_raw_contracted_initializer live hC pre lead h hl positive a b work X Y B hWork hCap hBank
       contractedPositive
   let O := PublicQuotientRaw.rawPorts pre lead e r₀.master
@@ -1443,5 +1444,274 @@ theorem serial_raw_contracted_first_admission {p : ℕ} [Fact p.Prime] (live : L
       simpa only [src,mu,guide,count,left,List.append_nil,n,F,PublicSerialIngress.pureOnceBlockCost] using D
     exact Or.inr ⟨l,i,b,G,W,
       contracted_prime_from_emit live m.pad v (residualKeep old.v).original earlier r ⟨[],[]⟩ H Q⟩
+
+
+/-- The extra slot is mounted once at the outer startup. None of the
+older raw/settlement controllers receives it as an auxiliary lane. -/
+structure OrdinaryRepark (k : ℕ) where
+  pad : Bool
+  v : SerialPark k
+  earlier : PackedHead
+  issued : PublicQuotientTerminal.State
+  added : PackedHead
+  reserve : PackedHead
+
+private def OrdinaryRepark.pair (a : OrdinaryRepark k) : BaseBitPair :=
+  a.v.z.bank (PublicHigherCutoffScale.thresholdWire 3)
+
+private def OrdinaryRepark.install (a : OrdinaryRepark k) (p : BaseBitPair) : OrdinaryRepark k :=
+  {a with v := {a.v with z := {a.v.z with
+    bank := Function.update a.v.z.bank (PublicHigherCutoffScale.thresholdWire 3) p}}}
+
+@[simp] private theorem OrdinaryRepark.pair_install (a : OrdinaryRepark k) (p : BaseBitPair) :
+    (a.install p).pair=p := by simp [OrdinaryRepark.pair,OrdinaryRepark.install]
+
+@[simp] private theorem OrdinaryRepark.install_same (a : OrdinaryRepark k) :
+    a.install a.pair=a := by simp [OrdinaryRepark.pair,OrdinaryRepark.install]
+
+@[simp] private theorem OrdinaryRepark.install_install (a : OrdinaryRepark k) (p q : BaseBitPair) :
+    (a.install p).install q=a.install q := by simp [OrdinaryRepark.install,Function.update_idem]
+
+@[simp] private theorem OrdinaryRepark.install_pad (a : OrdinaryRepark k) (p : BaseBitPair) :
+    (a.install p).pad=a.pad := rfl
+
+@[simp] private theorem OrdinaryRepark.install_earlier (a : OrdinaryRepark k) (p : BaseBitPair) :
+    (a.install p).earlier=a.earlier := rfl
+
+private def OrdinaryRepark.start (a : OrdinaryRepark k) : PublicSerialThirdContinue.State C k :=
+  PublicSerialThirdContinue.firstStart (.prior (.prior (issuedSquarefree a.v a.issued) a.added)) a.reserve
+
+inductive ContractedOrdinary (C k : ℕ) (live : Lanes) where
+  | front (reserve : PackedHead) (s : RestartInitializer C k live)
+  | prepare (reserve : PackedHead) (s : ContractedFirst C k live)
+  | reset (a : OrdinaryRepark k) (phase : FlatBaseWipeLanePhase)
+  | ordinary (pad : Bool) (earlier : PackedHead) (s : PublicSerialThirdContinue.State C k)
+
+def contractedOrdinaryTick (live : Lanes) :
+    ContractedOrdinary C k live → ContractedOrdinary C k live × List Bool
+  | .front reserve s => match contractedFirstInlet s with
+    | some q => (.prepare reserve q,[])
+    | none => let q := restartInitializerTick live s; (.front reserve q.1,q.2)
+  | .prepare reserve s@(.wipe pad v earlier e w) => match w.mode with
+    | .done => (.reset ⟨pad,v,earlier,e,⟨w.past,w.rest⟩,reserve⟩ .gather,[])
+    | _ => let q := contractedFirstTick live s; (.prepare reserve q.1,q.2)
+  | .prepare reserve s =>
+    let q := contractedFirstTick live s
+    (.prepare reserve q.1,q.2)
+  | .reset a .ready => (.ordinary a.pad a.earlier a.start,[])
+  | .reset a ph =>
+    let q := flatBaseWipeLaneTick ⟨ph,a.pair⟩
+    (.reset (a.install q.1.pair) q.1.phase,q.2)
+  | .ordinary pad earlier s =>
+    let q := PublicSerialThirdContinue.tick live s
+    (.ordinary pad earlier q.1,q.2)
+
+private theorem ordinary_front (live : Lanes) {start : RestartInitializer C k live}
+    (reserve : PackedHead) (pad : Bool) (park : Park k) (before : PublicQuotientTerminal.State)
+    {out : List Bool} {t : ℕ}
+    (H : ChargedSegment (restartInitializerTick live) start (.quotient pad park (.emit before)) out t) :
+    ChargedSegment (contractedOrdinaryTick live) (.front reserve start)
+      (.front reserve (.quotient pad park (.emit before))) out t := by
+  have idle (s : RestartInitializer C k live) (E : (contractedFirstInlet s).isSome=true) :
+      restartInitializerTick live s=(s,[]) := by
+    cases s with
+    | quotient pad park q =>
+      cases q with
+      | run a => cases E
+      | emit a => cases a <;> first | rfl | cases E
+    | _ => cases E
+  have go (s : RestartInitializer C k live) (E : (contractedFirstInlet s).isSome=false) :
+      contractedOrdinaryTick live (.front reserve s) =
+        (.front reserve (restartInitializerTick live s).1,(restartInitializerTick live s).2) := by
+    cases R : contractedFirstInlet s with
+    | none => simp only [contractedOrdinaryTick,R]
+    | some => simp [R] at E
+  obtain ⟨j,hj,J⟩ := H
+  obtain ⟨n,hn,N⟩ := PublicHigherCutoffFourth.before_switch
+    (fun s => (contractedFirstInlet s).isSome) (restartInitializerTick live) (contractedOrdinaryTick live)
+    (.front reserve) idle go j _ _ out J
+  exact ⟨n,hn.trans hj,N⟩
+
+private theorem ordinary_repark_wipe (live : Lanes) (a : OrdinaryRepark k) (r : PackedHead) :
+    ChargedSegment (contractedOrdinaryTick (C := C) live)
+      (.prepare a.reserve (.wipe a.pad a.v a.earlier a.issued ⟨.seek,r.past,r.rest⟩))
+      (.reset {a with added := ⟨[],[]⟩} .gather) [] (extraClearCost r+1) := by
+  refine PublicSquarefreeLayerFrame.relayCharged PublicRemainderSettle.wipeTick wiped
+    (fun w => ContractedOrdinary.prepare (C := C) (live := live) a.reserve (.wipe a.pad a.v a.earlier a.issued w))
+    (fun w => ContractedOrdinary.reset {a with added := ⟨w.past,w.rest⟩} .gather)
+    ?_ ?_ ?_ _ ⟨.seek,r.past,r.rest⟩ ⟨.done,[],[]⟩ []
+    (PublicRemainderSettle.wipe_from_split r.past r.rest) rfl
+  all_goals
+    rintro ⟨m,ps,rs⟩ E
+    cases m <;> first | rfl | cases E
+
+private theorem ordinary_reset (live : Lanes) (a : OrdinaryRepark k) (bs : List Bool)
+    (view : WordBitView a.pair ⟨[],bs⟩) :
+    ∃ q, WordBitView q ⟨[],[]⟩ ∧
+      ChargedSegment (contractedOrdinaryTick (C := C) live) (.reset a .gather)
+        (.ordinary a.pad a.earlier (a.install q).start) [] (eraseCost ([] : List Bool) bs+1) := by
+  obtain ⟨q,E,V⟩ := flatBaseWipeEraseRun a.pair [] bs view
+  refine ⟨q,V,?_⟩
+  have D : ChargedSegment (contractedOrdinaryTick (C := C) live) (.reset (a.install a.pair) .gather)
+      (.ordinary (a.install q).pad (a.install q).earlier (a.install q).start)
+      [] (eraseCost ([] : List Bool) bs+1) := by
+    refine PublicSquarefreeLayerFrame.relayCharged flatBaseWipeLaneTick
+      (fun r => match r.phase with | .ready => true | _ => false)
+      (fun r => ContractedOrdinary.reset (a.install r.pair) r.phase)
+      (fun r => .ordinary (a.install r.pair).pad (a.install r.pair).earlier (a.install r.pair).start)
+      ?_ ?_ ?_ _ ⟨.gather,a.pair⟩ ⟨.ready,q⟩ [] E rfl
+    · rintro ⟨phase,pair⟩ H
+      cases phase with
+      | ready => cases H
+      | _ => simp only [contractedOrdinaryTick,OrdinaryRepark.pair_install,OrdinaryRepark.install_install]
+    · rintro ⟨phase,pair⟩ H
+      cases phase <;> first | rfl | cases H
+    · rintro ⟨phase,pair⟩ H
+      cases phase <;> first | rfl | cases H
+  simpa only [OrdinaryRepark.install_same,OrdinaryRepark.install_pad,OrdinaryRepark.install_earlier] using D
+
+private theorem on_ordinary (live : Lanes) (pad : Bool) (earlier : PackedHead)
+    (s : PublicSerialThirdContinue.State C k) (n : ℕ) :
+    execute (contractedOrdinaryTick live) n (.ordinary pad earlier s) =
+      let q := execute (PublicSerialThirdContinue.tick live) n s
+      (.ordinary pad earlier q.1,q.2) := by
+  induction n generalizing s with
+  | zero => rfl
+  | succ n ih => simp only [execute.eq_2,contractedOrdinaryTick,ih]
+
+set_option maxHeartbeats 550000 in
+/-- Whole ordinary nonunit contracted pass on the same board. The
+prefix is still in the outer frame; the returned block uses local,
+unscaled multiplicities. No subsequent scaled append is performed. -/
+theorem serial_raw_contracted_ordinary {p : ℕ} [Fact p.Prime] (live : Lanes)
+    (hC : 1 ≤ C) (pre : List (ZMod p)) (lead : ZMod p) (h : 2 ≤ pre.length) (hl : lead≠0)
+    (positive : 0 < (ofDense (PublicHigherDerivativeGuard.normalizedCoeffs pre lead)).derivative.natDegree)
+    (a b : BaseBitPair) (work : PublicHigherCutoffOperands.Work k)
+    (X : WordBitView a ⟨[],[]⟩) (Y : WordBitView b ⟨[],[]⟩)
+    (B : ∀ j, WordBitView (work.pair j) ⟨[],[]⟩)
+    (hWork : live.work=⟨[],[]⟩) (hCap : live.cap=⟨[],[]⟩)
+    (hBank : live.bank=PublicRemainderSecond.blank)
+    (contractedPositive : let pre' := PublicQuotientRaw.normPrefix pre lead
+      let init := squarefreeInitialize p (ofDense (pre'++[1])) (PublicSquarefreeDivision.monic_dense pre')
+      let sem := squarefreeInner init.w init.c 1 init.w_monic init.c_monic
+      0 < (Polynomial.contract p sem.residual).derivative.natDegree)
+    (contractedNonunit : let pre' := PublicQuotientRaw.normPrefix pre lead
+      let init := squarefreeInitialize p (ofDense (pre'++[1])) (PublicSquarefreeDivision.monic_dense pre')
+      let sem := squarefreeInner init.w init.c 1 init.w_monic init.c_monic
+      let F := Polynomial.contract p sem.residual
+      normalize (EuclideanDomain.gcd F F.derivative)≠1) :
+    let modulus := canonicalBits (rawWidth p+1) p
+    let raw := PublicQuotientRaw.raw pre lead
+    let pre' := PublicQuotientRaw.normPrefix pre lead
+    let init := squarefreeInitialize p (ofDense (pre'++[1])) (PublicSquarefreeDivision.monic_dense pre')
+    let sem := squarefreeInner init.w init.c 1 init.w_monic init.c_monic
+    let start := ContractedOrdinary.front ⟨[],[]⟩
+      (.prior (.inl (.inl (rawOrdinaryStart (C := C) modulus raw a b work))))
+    ∃ (e : List Bool) (r₀ : Row) (old : PublicSerialThirdContinue.Carry k) (fs : List (ZMod p))
+      (last : PublicSerialThirdContinue.State C k) (carry : PublicSerialThirdContinue.Carry k)
+      (l : Layout) (i : ℕ) (events : List Bool) (cap : ℕ),
+      let O := PublicQuotientRaw.rawPorts pre lead e r₀.master
+      let kept := rootPorts O (residualKeep old.v).original
+      let F := ofDense (fs++[1])
+      let next := squarefreeInitialize p F (PublicSquarefreeDivision.monic_dense fs)
+      let inner := squarefreeInner next.w next.c 1 next.w_monic next.c_monic
+      let earlier := (residualKeep old.v).block
+      PublicHigherDerivativeRoute.Origin pre lead e r₀ ∧
+      earlier=⟨[],sem.emitted.flatMap factorFrame⟩ ∧ F=Polynomial.contract p sem.residual ∧
+      ChargedSegment (contractedOrdinaryTick live) start (.ordinary old.m.pad earlier last) events cap ∧
+      carry.v.keep.row=bankRow (p := p) kept l i ∧
+      carry.v.block=⟨[],inner.emitted.flatMap factorFrame⟩ ∧
+      ((last=.innerComplete carry ∧ inner.residual=1 ∧
+          carry.v.keep.nextC=bank ([1] : List (ZMod p))) ∨
+        ∃ cs : List (ZMod p), last=.innerDone carry ∧
+          carry.v.keep.nextC=bank (cs++[1]) ∧ ofDense (cs++[1])=inner.residual ∧
+          (cs≠[] → carry.exit=.done ∧ carry.v.keep.y=bank ([1] : List (ZMod p)) ∧
+            PublicSerialThirdContinue.RetirementWords carry.v ∧ PublicSerialThirdContinue.RetiredPair carry.m)) := by
+  intro modulus raw pre' init sem start
+  change 0<(Polynomial.contract p sem.residual).derivative.natDegree at contractedPositive
+  change normalize (EuclideanDomain.gcd (Polynomial.contract p sem.residual)
+    (Polynomial.contract p sem.residual).derivative)≠1 at contractedNonunit
+  obtain ⟨e,r₀,old,_,fs,stop,events,settled,origin,earlier,_,pairWord,_,root,emitted⟩ :=
+    serial_raw_contracted_initializer live hC pre lead h hl positive a b work X Y B hWork hCap hBank
+      contractedPositive
+  let O := PublicQuotientRaw.rawPorts pre lead e r₀.master
+  let R := rootPorts O (bank (fs++[1]))
+  let kept := rootPorts O (residualKeep old.v).original
+  let v : SerialPark k := ⟨old.m.wire,old.m.flag,old.m.d,old.m.w,old.m.z⟩
+  let park : Park k := (v,(residualKeep old.v).original,(residualKeep old.v).block)
+  let F := ofDense (fs++[1])
+  let next := squarefreeInitialize p F (PublicSquarefreeDivision.monic_dense fs)
+  rcases emitted with ⟨gs,qs,q,ev,H,_,can,gp,G,W⟩ | ⟨l,i,b,H,G,W⟩
+  · have auth : PublicEuclidMonic.Spent p kept.fixed := by
+      obtain ⟨_,_,_,_,power,len,_⟩ := origin
+      exact ⟨e,rfl,len,power⟩
+    obtain ⟨ws,rows⟩ := PublicSquarefreeGcd.leading_one_words qs (W.symm ▸ next.w_monic)
+      (ofDense_degree qs can)
+    rw [rows] at H W
+    have dpos : 0<F.derivative.natDegree := by
+      rw [show F=Polynomial.contract p sem.residual from root]
+      exact contractedPositive
+    have d0 : F.derivative≠0 := by intro E; simp [E] at dpos
+    have Fpos : F.natDegree≠0 := by
+      intro E
+      exact d0 (by rw [Polynomial.eq_C_of_natDegree_eq_zero E,Polynomial.derivative_C])
+    have wp : ws≠[] := by
+      intro E
+      have Wone : next.w=1 := by
+        rw [E,List.nil_append] at W
+        rw [← W]
+        ext n
+        cases n <;> simp [ofDense,coeff_one]
+      have cF : next.c=F := by simpa only [Wone,one_mul] using next.reconstruct
+      have dvd : next.c ∣ F.derivative := normalize_dvd_iff.mpr (EuclideanDomain.gcd_dvd_right _ _)
+      rw [cF] at dvd
+      exact (not_lt.mpr (Polynomial.natDegree_le_of_dvd dvd d0)) (Polynomial.natDegree_derivative_lt Fpos)
+    let before : PublicQuotientTerminal.State := .ready (PublicQuotientComplete.saved R gs q) (bank (ws++[1]))
+    let after : PublicQuotientTerminal.State := .ready (PublicQuotientComplete.saved kept gs q) (bank (ws++[1]))
+    let A : OrdinaryRepark k := ⟨old.m.pad,v,park.2.2,after,⟨[],[]⟩,⟨[],[]⟩⟩
+    have Hfront := ordinary_front live ⟨[],[]⟩ old.m.pad park before H
+    have gate : ChargedSegment (contractedOrdinaryTick (C := C) live)
+        (.front ⟨[],[]⟩ (.quotient old.m.pad park (.emit before)))
+        (.prepare A.reserve (.wipe A.pad A.v A.earlier A.issued ⟨.seek,[],(bank (fs++[1])).rest⟩)) [] 1 :=
+      ⟨1,by decide,rfl⟩
+    have repark := ordinary_repark_wipe (C := C) live A (bank (fs++[1]))
+    obtain ⟨bs,V⟩ := pairWord
+    obtain ⟨pair,blank,reset⟩ := ordinary_reset (C := C) live A bs V
+    let v' := (A.install pair).v
+    let s : PublicSerialIngress.SquarefreeState C k := issuedSquarefree v' after
+    have S : ChargedSegment (PublicSerialIngress.serialSquarefreeTick live) s s [] 0 := ⟨0,by decide,rfl⟩
+    obtain ⟨j,jO,jW,jC,_,_,J⟩ := PublicSerialIngress.serial_nonunit_inner_admit live s
+      v'.wire v'.flag v'.d v'.w v'.z kept q ws gs wp gp auth [] 0 S
+    have blank' : PublicHigherCutoffScale.TagPairBlank v'.z := by
+      change WordBitView (A.install pair).pair ⟨[],[]⟩
+      simpa only [OrdinaryRepark.pair_install] using blank
+    obtain ⟨last,carry,l,i,ev',cap',J',row,blocks,shape⟩ :=
+      PublicSerialThirdContinue.mounted_ordinary_after_admission live (.prior s ⟨[],[]⟩)
+        v'.wire v'.flag v'.d v'.w v'.z blank' j (jW.symm ▸ wp) ([]++j.events) (0+1+j.cost)
+        (by simpa only [jW,jC] using J)
+    obtain ⟨n,hn,N⟩ := J'
+    have joined : ChargedSegment (contractedOrdinaryTick (C := C) live)
+        (.ordinary A.pad A.earlier (A.install pair).start) (.ordinary A.pad A.earlier last) ev' cap' :=
+      ⟨n,hn,by rw [on_ordinary]; rw [show (A.install pair).start =
+        PublicSerialThirdContinue.firstStart (.prior (.prior s ⟨[],[]⟩)) ⟨[],[]⟩ from rfl,N]⟩
+    have run := (((Hfront.join gate).join repark).join reset).join joined
+    have outputs (W₀ G₀ W₁ G₁ : (ZMod p)[X]) (w₀ : W₀.Monic) (g₀ : G₀.Monic)
+        (w₁ : W₁.Monic) (g₁ : G₁.Monic) (w : W₀=W₁) (g : G₀=G₁) :
+        (squarefreeInner W₀ G₀ 1 w₀ g₀).emitted=(squarefreeInner W₁ G₁ 1 w₁ g₁).emitted ∧
+        (squarefreeInner W₀ G₀ 1 w₀ g₀).residual=(squarefreeInner W₁ G₁ 1 w₁ g₁).residual := by
+      subst W₁ G₁
+      exact ⟨rfl,rfl⟩
+    have transport := outputs _ _ next.w next.c
+      (PublicSquarefreeDivision.monic_dense ws) (PublicSquarefreeDivision.monic_dense gs)
+      next.w_monic next.c_monic W G
+    have savedRow : carry.v.keep.row=bankRow (p := p) kept l i := by simpa only [jO] using row
+    refine ⟨e,r₀,old,fs,last,carry,l,i,_,_,origin,earlier,root,run,savedRow,?_,?_⟩
+    · exact blocks.trans (congrArg (fun fs => (⟨[],fs.flatMap factorFrame⟩ : PackedHead)) transport.1)
+    · rcases shape with ⟨done,residual,Cword⟩ | ⟨cs,done,Cword,residual,retired⟩
+      · exact Or.inl ⟨done,transport.2.symm.trans residual,Cword⟩
+      · exact Or.inr ⟨cs,done,Cword,residual.trans transport.2,retired⟩
+  · have K : normalize (EuclideanDomain.gcd F F.derivative)=1 := G
+    have EE := congrArg (fun f => normalize (EuclideanDomain.gcd f f.derivative)) root
+    exact (contractedNonunit (EE.symm.trans K)).elim
 
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialResidualContinue
