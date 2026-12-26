@@ -4350,6 +4350,39 @@ private theorem resident_weight {p : ℕ} [Fact p.Prime] (s : ℕ) (rs : List ((
     residentFactors (residentScaled s rs) = residentFactors rs ^ s := by
   simpa only [residentFactors,residentScaled,Nat.mul_comm s] using (squarefreeScaleTagProduct rs s).symm
 
+/-- Exactly the conditions the degree jobs need on the returned records.
+Pairwise coprimality is not used by the per-record job constructor. -/
+def ResidentRecordSpec {p : ℕ} [Fact p.Prime] (rs : List ((ZMod p)[X] × ℕ)) : Prop :=
+  ∀ a ∈ rs, a.1.Monic ∧ Squarefree a.1 ∧ 0 < a.2
+
+private theorem resident_spec_append {p : ℕ} [Fact p.Prime]
+    {a b : List ((ZMod p)[X] × ℕ)} (A : ResidentRecordSpec a) (B : ResidentRecordSpec b) :
+    ResidentRecordSpec (a++b) :=
+  fun x h => (List.mem_append.mp h).elim (A x) (B x)
+
+private theorem resident_spec_scale {p : ℕ} [Fact p.Prime] (s : ℕ)
+    (spos : 0<s) {rs : List ((ZMod p)[X] × ℕ)} (R : ResidentRecordSpec rs) :
+    ResidentRecordSpec (residentScaled s rs) := by
+  intro a ha
+  obtain ⟨b,hb,rfl⟩ := List.mem_map.mp ha
+  obtain ⟨hm,hs,hp⟩ := R b hb
+  exact ⟨hm,hs,Nat.mul_pos spos hp⟩
+
+private theorem resident_inner_spec {p : ℕ} [Fact p.Prime] (fs : List (ZMod p)) :
+    let init := squarefreeInitialize p (ofDense (fs++[1])) (PublicSquarefreeDivision.monic_dense fs)
+    let inner := squarefreeInner init.w init.c 1 init.w_monic init.c_monic
+    ResidentRecordSpec inner.emitted := by
+  intro init inner a ha
+  exact ⟨(inner.emitted_monic a ha).1,
+    (squarefreeInner_emitted_squarefree inner init.w_squarefree).1 a ha,
+    initialOrdinaryTagsPositive fs a ha⟩
+
+private theorem resident_squarefree_of_gcd_one {p : ℕ} [Fact p.Prime] (f : (ZMod p)[X])
+    (h : normalize (EuclideanDomain.gcd f f.derivative)=1) : Squarefree f := by
+  have H : f.Separable := by
+    rwa [normalize_eq_one, EuclideanDomain.gcd_isUnit_iff, ← separable_def] at h
+  exact H.squarefree
+
 /-- The actual next round either returns canonical local records on the
 existing fence, or hands its literal smaller successor to the same entry. -/
 private def ResidentRound.Step {p s : ℕ} [Fact p.Prime] (live : Lanes)
@@ -4357,13 +4390,14 @@ private def ResidentRound.Step {p s : ℕ} [Fact p.Prime] (live : Lanes)
   ∃ (records : List ((ZMod p)[X]×ℕ)) (clock : ℕ) (events : List Bool),
     let scaled := residentScaled s records
     let before := (scaled.flatMap factorFrame).reverse++x.before
-    (∃ (stop : ResumeUnit C k live),
+    ResidentRecordSpec records ∧
+    ((∃ (stop : ResumeUnit C k live),
         ChargedSegment (resumeUnitTick (C := C) live) (.prior x.entry) stop events clock ∧
         resumeUnitOutput stop=some ⟨before,[]⟩ ∧ residentFactors scaled = ofDense x.coeffs^s) ∨
     (∃ y : ResidentRound (p := p) k (s*p),
         y.before=before ∧ (ofDense y.coeffs).natDegree < (ofDense x.coeffs).natDegree ∧
         ofDense x.coeffs^s = residentFactors scaled * ofDense y.coeffs^(s*p) ∧
-        ChargedSegment (resumeUnitTick (C := C) live) (.prior x.entry) (.prior y.entry) events clock)
+        ChargedSegment (resumeUnitTick (C := C) live) (.prior x.entry) (.prior y.entry) events clock))
 
 private theorem resident_of_power {p : ℕ} [Fact p.Prime] {f g : (ZMod p)[X]}
     (hf : f.Monic) (hfpos : 0<f.natDegree) (power : f=g^p) :
@@ -4396,7 +4430,7 @@ private theorem resident_pure_step {p s : ℕ} [Fact p.Prime] (live : Lanes)
   let y : ResidentRound (p := p) k (s*p) :=
     ⟨{x.park with root:=bank next},b,x.before,x.origin,x.layout,x.cursor,x.coeffs,next,word,
       rfl,parse,monic,pos,x.spent,R,V,Nat.mul_pos x.scalePositive (Fact.out : p.Prime).pos⟩
-  refine ⟨[],t,[],Or.inr ⟨y,rfl,shrink,?_,?_⟩⟩
+  refine ⟨[],t,[],by simp [ResidentRecordSpec],Or.inr ⟨y,rfl,shrink,?_,?_⟩⟩
   · change F^s=residentFactors (residentScaled s []) * ofDense next^(s*p)
     rw [show F=ofDense next^p from power,← pow_mul,Nat.mul_comm p s]
     simp [residentFactors,residentScaled]
@@ -4405,9 +4439,15 @@ private theorem resident_pure_step {p s : ℕ} [Fact p.Prime] (live : Lanes)
 private theorem resident_done_single {p s : ℕ} [Fact p.Prime] (live : Lanes)
     (x : ResidentRound (p := p) k s) (stop : ResumeUnit C k live) (t : ℕ)
     (run : ChargedSegment (resumeUnitTick (C := C) live) (.prior x.entry) stop [] t)
+    (squarefree : Squarefree (ofDense x.coeffs))
     (out : resumeUnitOutput stop=some ⟨(factorFrame (ofDense x.coeffs,s)).reverse++x.before,[]⟩) :
     x.Step (C := C) live := by
-  refine ⟨[(ofDense x.coeffs,1)],t,[],Or.inl ⟨stop,run,?_,?_⟩⟩
+  have spec : ResidentRecordSpec [(ofDense x.coeffs,1)] := by
+    intro a ha
+    rw [List.mem_singleton] at ha
+    subst a
+    exact ⟨x.monic,squarefree,Nat.zero_lt_one⟩
+  refine ⟨[(ofDense x.coeffs,1)],t,[],spec,Or.inl ⟨stop,run,?_,?_⟩⟩
   · simpa only [residentScaled,List.map_cons,List.map_nil,List.flatMap_cons,List.flatMap_nil,
       List.append_nil,Nat.mul_one] using out
   · simp [residentFactors,residentScaled]
@@ -4423,11 +4463,14 @@ private theorem resident_singleton_step {p s : ℕ} [Fact p.Prime] (live : Lanes
     x.Step (C := C) live := by
   let F := ofDense x.coeffs
   obtain ⟨e,exp,_,_⟩ := x.spent
-  obtain ⟨_,_,_,_,_,_,_,_,_,_,H,output⟩ := rearmed_singleton_output (C := C) live x.park x.row x.board x.before
+  obtain ⟨_,unit,_,_,_,_,_,_,_,_,H,output⟩ := rearmed_singleton_output (C := C) live x.park x.row x.board x.before
     x.origin x.layout x.cursor x.old x.coeffs e rfl x.root exp nonzero degree
     (F^p) (x.monic.pow p) x.read rfl s x.scaleWord x.scalePositive x.scale x.ready [] 0
     (resident_ready_entry (C := C) live x)
-  exact resident_done_single (C := C) live x _ _ H output
+  have gcd : normalize (EuclideanDomain.gcd F F.derivative)=1 :=
+    normalize_eq_one.mpr (isUnit_of_dvd_one
+      ((EuclideanDomain.gcd_dvd_right _ _).trans (unit.dvd : F.derivative ∣ 1)))
+  exact resident_done_single (C := C) live x _ _ H (resident_squarefree_of_gcd_one F gcd) output
 
 private theorem resident_unit_step {p s : ℕ} [Fact p.Prime] (live : Lanes)
     (x : ResidentRound (p := p) k s) (regular : 0<(ofDense x.coeffs).derivative.natDegree)
@@ -4439,7 +4482,7 @@ private theorem resident_unit_step {p s : ℕ} [Fact p.Prime] (live : Lanes)
     x.origin x.layout x.cursor x.old x.coeffs e rfl x.root exp power regular unit
     (F^p) (x.monic.pow p) x.read rfl s x.scaleWord x.scalePositive x.scale x.ready [] 0
     (resident_ready_entry (C := C) live x)
-  refine resident_done_single (C := C) live x _ _ H ?_
+  refine resident_done_single (C := C) live x _ _ H (resident_squarefree_of_gcd_one F unit) ?_
   rw [show ofDense x.coeffs=ofDense (x.coeffs.dropLast++[1]) from congrArg ofDense split]
   rfl
 
@@ -4448,8 +4491,8 @@ private theorem resident_done_records {p s : ℕ} [Fact p.Prime] (live : Lanes)
     (stop : ResumeUnit C k live) (t : ℕ) (events : List Bool)
     (run : ChargedSegment (resumeUnitTick live) (.prior x.entry) stop events t)
     (out : resumeUnitOutput stop=some ⟨((residentScaled s rs).flatMap factorFrame).reverse++x.before,[]⟩)
-    (prod : residentFactors rs = ofDense x.coeffs) : x.Step (C := C) live := by
-  refine ⟨rs,t,events,Or.inl ⟨stop,run,out,?_⟩⟩
+    (spec : ResidentRecordSpec rs) (prod : residentFactors rs = ofDense x.coeffs) : x.Step (C := C) live := by
+  refine ⟨rs,t,events,spec,Or.inl ⟨stop,run,out,?_⟩⟩
   rw [resident_weight,prod]
 
 private theorem resident_ordinary_step {p s : ℕ} [Fact p.Prime] (live : Lanes)
@@ -4480,7 +4523,7 @@ private theorem resident_ordinary_step {p s : ℕ} [Fact p.Prime] (live : Lanes)
       simpa only [List.nil_append,H] using trace
     obtain ⟨z,_,paid⟩ := finish_resumed_ordinary live x.park.pad x.before c s x.scaleWord
       x.scalePositive x.scale ready blank inner.emitted (initialOrdinaryTagsPositive fs) block count events t T
-    exact resident_done_records live x inner.emitted _ _ events paid rfl (complete one)
+    exact resident_done_records live x inner.emitted _ _ events paid rfl (resident_inner_spec fs) (complete one)
   · have T : ChargedSegment (resumeUnitTick (C := C) live) (.prior x.entry)
         (.ordinary (.ordinary x.park.pad ⟨x.before,[]⟩ (.innerDone c))) events t := by
       simpa only [List.nil_append,H] using trace
@@ -4492,7 +4535,7 @@ private theorem resident_ordinary_step {p s : ℕ} [Fact p.Prime] (live : Lanes)
         cases j <;> simp [ofDense,coeff_one]
       obtain ⟨z,bits,_,_,paid⟩ := finish_resumed_exhausted live x.park.pad x.before c s x.scaleWord
         x.scalePositive x.scale ready kept (terminal H) inner.emitted (initialOrdinaryTagsPositive fs) block events t T
-      exact resident_done_records live x inner.emitted _ _ events paid rfl (complete one)
+      exact resident_done_records live x inner.emitted _ _ events paid rfl (resident_inner_spec fs) (complete one)
     · obtain ⟨exit,Y,retWord,retPair⟩ := owned empty
       obtain ⟨parse,hpow,deg,b,bits,cap,_,R,V,paid⟩ :=
         resumed_advance_on_inner_done live x.park.pad ⟨x.before,[]⟩ c O l i fs cs empty row exit Y Cword
@@ -4522,7 +4565,7 @@ private theorem resident_ordinary_step {p s : ℕ} [Fact p.Prime] (live : Lanes)
           Nat.mul_pos x.scalePositive (Fact.out : p.Prime).pos⟩
       have sameRow : y.row=residualSource c.v := by
         simp only [ResidentRound.row,y,residualSource,restartRow,row,Cword,O,fs]
-      refine ⟨inner.emitted,cap,events,Or.inr ⟨y,rfl,dec,?_,?_⟩⟩
+      refine ⟨inner.emitted,cap,events,resident_inner_spec fs,Or.inr ⟨y,rfl,dec,?_,?_⟩⟩
       · change F^s=residentFactors (residentScaled s inner.emitted) * ofDense ys^(s*p)
         rw [← prod,hpow,mul_pow,← pow_mul,Nat.mul_comm p s,resident_weight]
       · unfold ResidentRound.entry
@@ -4552,18 +4595,19 @@ theorem resident_round_finishes {p s : ℕ} [Fact p.Prime] (live : Lanes)
     ∃ (rs : List ((ZMod p)[X]×ℕ)) (stop : ResumeUnit C k live) (t : ℕ) (events : List Bool),
       ChargedSegment (resumeUnitTick live) (.prior x.entry) stop events t ∧
       resumeUnitOutput stop=some ⟨(rs.flatMap factorFrame).reverse++x.before,[]⟩ ∧
-      residentFactors rs = ofDense x.coeffs^s := by
+      residentFactors rs = ofDense x.coeffs^s ∧ ResidentRecordSpec rs := by
   generalize E : (ofDense x.coeffs).natDegree=d
   induction d using Nat.strong_induction_on generalizing s x with
   | ind d ih =>
-    obtain ⟨localRs,clock,events,reply⟩ := resident_round_step (C := C) live x
+    obtain ⟨localRs,clock,events,spec,reply⟩ := resident_round_step (C := C) live x
     let scaled := residentScaled s localRs
     rcases reply with ⟨stop,trace,out,product⟩ | ⟨y,fence,shrink,factor,trace⟩
-    · exact ⟨scaled,stop,clock,events,trace,out,product⟩
+    · exact ⟨scaled,stop,clock,events,trace,out,product,resident_spec_scale s x.scalePositive spec⟩
     · have hlt : (ofDense y.coeffs).natDegree<d := by rw [← E]; exact shrink
-      obtain ⟨tail,stop,cost,rest,finish,output,product⟩ :=
+      obtain ⟨tail,stop,cost,rest,finish,output,product,restSpec⟩ :=
         ih (ofDense y.coeffs).natDegree hlt y rfl
-      refine ⟨scaled++tail,stop,clock+cost,events++rest,trace.join finish,?_,?_⟩
+      refine ⟨scaled++tail,stop,clock+cost,events++rest,trace.join finish,?_,?_,
+        resident_spec_append (resident_spec_scale s x.scalePositive spec) restSpec⟩
       · simpa only [List.flatMap_append,List.reverse_append,List.append_assoc,fence,scaled] using output
       · rw [residentFactors,List.map_append,List.prod_append,← residentFactors,← residentFactors,product]
         exact factor.symm
@@ -4578,10 +4622,10 @@ theorem resident_finishes_from_returned {p s : ℕ} [Fact p.Prime] (live : Lanes
     ∃ (rs : List ((ZMod p)[X]×ℕ)) (stop : ResumeUnit C k live) (cost : ℕ) (tail : List Bool),
       ChargedSegment (resumeUnitTick live) (.prior (.prior start)) stop (events++tail) ((t+1)+cost) ∧
       resumeUnitOutput stop=some ⟨(rs.flatMap factorFrame).reverse++x.before,[]⟩ ∧
-      residentFactors rs = ofDense x.coeffs^s := by
-  obtain ⟨rs,stop,cost,tail,finish,output,ident⟩ := resident_round_finishes (C := C) live x
+      residentFactors rs = ofDense x.coeffs^s ∧ ResidentRecordSpec rs := by
+  obtain ⟨rs,stop,cost,tail,finish,output,ident,spec⟩ := resident_round_finishes (C := C) live x
   have P := before_resume_unit live (resume_rearmed_prefix live x.park run)
-  exact ⟨rs,stop,cost,tail,P.join finish,output,ident⟩
+  exact ⟨rs,stop,cost,tail,P.join finish,output,ident,spec⟩
 
 /-- Starting from the existing literal raw nonunit rearm, the resident
 loop produces a packed list reconstructing the normalized input.
@@ -4624,7 +4668,7 @@ theorem serial_raw_resident_reconstructs {p : ℕ} [Fact p.Prime] (live : Lanes)
         ChargedSegment (resumeUnitTick live) (.prior (.prior (.merge (.prior true start))))
           stop (events++tail) paid ∧
         resumeUnitOutput stop=some ⟨(rs.flatMap factorFrame).reverse,[]⟩ ∧
-        residentFactors rs = ofDense (pre'++[1])) := by
+        residentFactors rs = ofDense (pre'++[1]) ∧ ResidentRecordSpec rs) := by
   intro modulus raw pre' init sem start
   obtain ⟨e,r₀,old,fs,last,c,l,i,events,cap,origin,earlier,rootEq,prior,row,unfinished⟩ :=
     serial_raw_first_repeat_rearm live hC pre lead h hl positive a b work X Y B hWork hCap hBank
@@ -4665,7 +4709,7 @@ theorem serial_raw_resident_reconstructs {p : ℕ} [Fact p.Prime] (live : Lanes)
       (.returned (x.park.reenter x.row x.board ⟨x.before,[]⟩ ⟨[],[]⟩ ⟨[],[]⟩)) events clock := by
     rw [R]
     exact ⟨clock,le_rfl,exactRun⟩
-  obtain ⟨rs,stop,cost,tail,finish,output,ident⟩ := resident_finishes_from_returned live x events clock startRun
+  obtain ⟨rs,stop,cost,tail,finish,output,ident,spec⟩ := resident_finishes_from_returned live x events clock startRun
   let f := ofDense (pre'++[1])
   have fpos : 0<f.natDegree := by
     rw [ofDense_degree _ (PublicHigherDerivativeTrim.canonical_kept pre' (1 : ZMod p) one_ne_zero)]
@@ -4682,7 +4726,10 @@ theorem serial_raw_resident_reconstructs {p : ℕ} [Fact p.Prime] (live : Lanes)
     have K := inner.reconstruct
     rw [pow_one,next.reconstruct] at K
     exact K
-  refine ⟨(sem.emitted++first)++rs,stop,_,tail,finish,?_,?_⟩
+  refine ⟨(sem.emitted++first)++rs,stop,_,tail,finish,?_,?_,
+    resident_spec_append
+      (resident_spec_append (resident_inner_spec pre') (resident_spec_scale p P.pos (resident_inner_spec fs)))
+      spec⟩
   · have Hout : before=(sem.emitted.flatMap factorFrame).reverse := by
       change (residualKeep old.v).block.rest.reverse++(residualKeep old.v).block.past=_
       rw [earlier]

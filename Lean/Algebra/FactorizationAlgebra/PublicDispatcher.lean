@@ -63,27 +63,39 @@ theorem jobsFor_product (a : (ZMod p)[X] × ℕ) (hm : a.1.Monic) (hs : Squarefr
     | cons hd tl ih => simp [ih,mul_pow]
   exact E.trans (congrArg (· ^ a.2) ds.product_eq)
 
+/-- Feed already emitted squarefree records directly into the degree
+jobs. No squarefree procedure is called on this interface. -/
+noncomputable def jobsFromRecords (rs : List ((ZMod p)[X] × ℕ))
+    (spec : ∀ a ∈ rs, a.1.Monic ∧ Squarefree a.1 ∧ 0 < a.2) : List (Job p) :=
+  rs.attach.flatMap fun a => jobsFor a.val
+    (spec a.val a.property).1 (spec a.val a.property).2.1 (spec a.val a.property).2.2
+
+theorem jobsFromRecords_product (rs : List ((ZMod p)[X] × ℕ))
+    (spec : ∀ a ∈ rs, a.1.Monic ∧ Squarefree a.1 ∧ 0 < a.2) :
+    ((jobsFromRecords rs spec).map Job.weight).prod = (rs.map (fun a => a.1^a.2)).prod := by
+  let fiber : {a // a ∈ rs} → List (Job p) := fun a => jobsFor a.val
+    (spec a.val a.property).1 (spec a.val a.property).2.1 (spec a.val a.property).2.2
+  have H (xs : List {a // a ∈ rs}) :
+      ((xs.flatMap fiber).map Job.weight).prod = (xs.map (fun a => a.val.1^a.val.2)).prod := by
+    induction xs with
+    | nil => rfl
+    | cons a xs ih =>
+      simp only [List.flatMap_cons, List.map_append, List.prod_append, List.map_cons, List.prod_cons]
+      rw [ih, show ((fiber a).map Job.weight).prod = a.val.1^a.val.2 from jobsFor_product _ _ _ _]
+  simpa only [jobsFromRecords,List.map_subtype,List.unattach_attach,fiber] using H rs.attach
+
 noncomputable def jobs (h : (ZMod p)[X]) (hm : h.Monic) : List (Job p) :=
   let sf := squarefreeDecompose p h hm
-  sf.factors.attach.flatMap fun a => jobsFor a.val
-    (sf.factor_spec a.val a.property).1 (sf.factor_spec a.val a.property).2.2.1 (sf.factor_spec a.val a.property).2.2.2
+  jobsFromRecords sf.factors fun a ha =>
+    ⟨(sf.factor_spec a ha).1, (sf.factor_spec a ha).2.2.1, (sf.factor_spec a ha).2.2.2⟩
 
 theorem jobs_product (h : (ZMod p)[X]) (hm : h.Monic) :
     ((jobs h hm).map Job.weight).prod = h := by
   let sf := squarefreeDecompose p h hm
-  let fiber : {a // a ∈ sf.factors} → List (Job p) := fun a => jobsFor a.val
-    (sf.factor_spec a.val a.property).1 (sf.factor_spec a.val a.property).2.2.1 (sf.factor_spec a.val a.property).2.2.2
-  have H : ((sf.factors.attach.flatMap fiber).map Job.weight).prod =
-      (sf.factors.attach.map (fun a => a.val.1^a.val.2)).prod := by
-    have H' (xs : List {a // a ∈ sf.factors}) :
-        ((xs.flatMap fiber).map Job.weight).prod = (xs.map (fun a => a.val.1^a.val.2)).prod := by
-      induction xs with
-      | nil => rfl
-      | cons a xs ih =>
-        simp only [List.flatMap_cons, List.map_append, List.prod_append, List.map_cons, List.prod_cons]
-        rw [ih, show ((fiber a).map Job.weight).prod = a.val.1^a.val.2 from jobsFor_product _ _ _ _]
-    exact H' _
-  exact H.trans (by simpa only [List.map_subtype,List.unattach_attach] using sf.reconstruct)
+  let spec : ∀ a ∈ sf.factors, a.1.Monic ∧ Squarefree a.1 ∧ 0 < a.2 := fun a ha =>
+    ⟨(sf.factor_spec a ha).1, (sf.factor_spec a ha).2.2.1, (sf.factor_spec a ha).2.2.2⟩
+  exact (jobsFromRecords_product sf.factors spec).trans sf.reconstruct
+
 
 theorem degree_monic_mul_leading_inv {f : (ZMod p)[X]} (hf : f ≠ 0) :
     (f * C f.leadingCoeff⁻¹).natDegree = f.natDegree := by
