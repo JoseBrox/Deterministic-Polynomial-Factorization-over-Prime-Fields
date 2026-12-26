@@ -85,10 +85,18 @@ theorem from_admitted {p : ℕ} [Fact p.Prime] (live : Lanes)
         (t+(a.receipt.budget+1+PublicEuclidMonic.divisorCost p (ys.length+1) e+1)+1+
           ownedCost p a.ws.length a.cs.length (paddedCoefficients ys).length retired.length inv.length) ∧
       Outcome a.ports Y W G r ∧ r.out.work=PublicRemainderSecond.blank ∧ (W /ₘ Y).Monic ∧
-      ys≠[] ∧ ofDense (ys++[1])=Y ∧ (∃ last : Terminal p, r.out=saved a.ports ys last) := by
+      ys≠[] ∧ ofDense (ys++[1])=Y ∧ (∃ last : Terminal p, r.out=saved a.ports ys last) ∧
+      e.length=PublicEuclidMonic.mountedWidth p ∧
+      retired.length=(ys.length+1)*(PublicSquarefreeFirstQuotients.mountedWidth p+1) ∧
+      inv.length=PublicSquarefreeFirstQuotients.mountedWidth p := by
   have noUnit : normalize (EuclideanDomain.gcd a.left a.right)≠1 := a.gcd_eq ▸ nonunit
-  obtain ⟨l,i,ys,retired,b,e,inv,ev,ht,_,_,hy,Y,P⟩ :=
+  obtain ⟨l,i,ys,retired,b,e,inv,ev,ht,retiredWidth,inverseWidth,hy,Y,P⟩ :=
     PublicSquarefreeFirstQuotients.gcd_owned_metered a.ports a.ws a.cs a.receipt a.auth noUnit
+  obtain ⟨e₀,he₀,hWidth,_⟩ := a.auth
+  have exponentWidth : e.length=PublicEuclidMonic.mountedWidth p := by
+    have same := congrArg (fun h : WordHead => h.past.length) (ht.symm.trans he₀)
+    change e.reverse.length=e₀.reverse.length at same
+    simpa only [List.length_reverse,hWidth] using same
   have gp := Y.trans a.gcd_eq
   have A : ofDense (ys++[1]) ∣ ofDense (a.ws++[1]) := by
     rw [gp,a.w_eq,normalize_dvd_iff]
@@ -129,6 +137,6 @@ theorem from_admitted {p : ℕ} [Fact p.Prime] (live : Lanes)
   rw [a.w_eq,a.c_eq,gp] at Hr
   rw [a.w_eq,gp] at hMonic
   exact ⟨r,ys,retired,e,inv,ev,by simpa only [k₀,List.append_nil] using (front.join gate).join tail,
-    Hr,hBlank,hMonic,hy,gp,last,hs⟩
+    Hr,hBlank,hMonic,hy,gp,⟨last,hs⟩,exponentWidth,retiredWidth,inverseWidth⟩
 
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialThirdQuotients
