@@ -113,6 +113,10 @@ theorem RetiredPairMeasured.length_le {h : Carry k} (H : RetiredPairMeasured h)
   have E : bs=ws := congrArg WordHead.rest (mountedWordBitViewUnique _ _ _ V W)
   exact E ▸ L
 
+-- The actual local output is retired, even if its residual is constant.
+def RetiredOutput (h : Carry k) : Prop :=
+  h.exit=.done ∧ h.v.count=⟨[],[]⟩ ∧ RetiredPairMeasured h
+
 private theorem retiredPairMeasured_at_frame {p : ℕ} [Fact p.Prime] (h : Carry k)
     (m : Meta k) (q : BaseBitPair) (before : List PackedCell) (f : (ZMod p)[X]) (tag : ℕ)
     (M : h.m=install m q) (V : WordBitView q ⟨[],tagBits tag⟩)
@@ -412,6 +416,25 @@ private theorem residual_paid (live : Lanes) (h : Carry k) (p : ℕ) (b : Public
     | _ => cases R
   · rintro ⟨q,b⟩ R
     cases q <;> first | rfl | cases R
+
+/-- Pay the ordinary residual selector on the actual unit packet. Its
+idle result is the same carry in the singleton residual mode, not the
+distinct earlier-completion constructor. -/
+theorem inner_done_singleton {p : ℕ} [Fact p.Prime] (live : Lanes) (h : Carry k)
+    (exit : h.exit=.done) (Cword : h.v.keep.nextC=bank ([1] : List (ZMod p))) :
+    ChargedSegment (tick (C := C) live) (.innerDone h) (.residual h (.done .singleton)) []
+      (1+(shapeCost (PublicSquarefreeLayerFrame.mountedWidth p)+1)) := by
+  have E : execute shapeTick (shapeCost (PublicSquarefreeLayerFrame.mountedWidth p))
+      ⟨.first false,h.v.keep.nextC⟩=(⟨.done .singleton,h.v.keep.nextC⟩,[]) := by
+    have can := PublicHigherDerivativeTrim.canonical_kept [] (1 : ZMod p) one_ne_zero
+    simpa [Cword,PublicSquarefreeDisposition.useFirst] using
+      (PublicSquarefreeLayerFrame.canonical_word_view ([1] : List (ZMod p)) can).1
+  have H : ChargedSegment (tick (C := C) live) (.innerDone h) (.residual h (.first false)) [] 1 :=
+    ⟨1,by decide,by simp [execute,tick,exit]⟩
+  have J := residual_paid (C := C) live h p .singleton E
+  simp only [finishResidual,exit] at J
+  simpa only [List.nil_append] using H.join J
+
 
 private theorem seed_paid (live : Lanes) (h : Carry k) (V : WordBitView (pair h.m) ⟨[],[]⟩) :
     ∃ b, WordBitView b ⟨[],tagBits 3⟩ ∧
@@ -1461,7 +1484,7 @@ private theorem after_owned_exhausted {p : ℕ} [Fact p.Prime] (live : Lanes) (m
         h.v.keep.row=PublicQuotientComplete.bankRow (p := p) O l j) ∧ h.v.tags=⟨(natFrame (tag+1)).reverse,[]⟩ ∧
       h.v.block=⟨[],wireAfter tag (PublicSquarefreeDisposition.useFirst zs) before (W /ₘ Y) ++
         factorFrame (Y,tag+1)⟩ ∧
-      ChargedSegment (tick (C := C) live) (.prior R.start) (.innerDone h) R.events cap := by
+      ChargedSegment (tick (C := C) live) (.prior R.start) (.innerDone h) R.events cap ∧ RetiredOutput h := by
   obtain ⟨s,r,ys,last,ev,_,Q,Hr,clean,monic,_,Yeq,saved⟩ := R
   obtain ⟨cs,canC,Cword,Ceq⟩ := Hr.nextC
   have C₁ : ofDense cs=1 := Ceq.trans stop
@@ -1509,8 +1532,12 @@ private theorem after_owned_exhausted {p : ℕ} [Fact p.Prime] (live : Lanes) (m
     Zeq ▸ PublicSquarefreeDisposition.useFirst_iff zs can (Zeq.symm ▸ monic)
   have H := (from_prior live s m ⟨[],before⟩ r ev _ Q).join S
   obtain ⟨cap,_,M⟩ := (((H.join T).join U₁).join A₁).join B
-  refine ⟨q,zs,result,cap,hq,?_,Zeq,I,Z,Yword,Cword,⟨last.layout,last.pos,?_⟩,rfl,?_,⟨cap,le_rfl,?_⟩⟩
-  · simp [result,tail,tailCarry,atPair,h₁,h₀,h,makeCarry]
+  have Mres : result.m=install m q := by
+    simp [result,tail,tailCarry,atPair,h₁,h₀,h,makeCarry]
+  have retired : RetiredOutput result :=
+    ⟨rfl,count,retiredPairMeasured_at_frame result m q out₀ (ofDense (ys++[1])) (tag+1) Mres hq rfl⟩
+  refine ⟨q,zs,result,cap,hq,Mres,Zeq,I,Z,Yword,Cword,⟨last.layout,last.pos,?_⟩,rfl,?_,
+    ⟨cap,le_rfl,?_⟩,retired⟩
   · change r.out.row=_
     rw [saved]
     rfl
@@ -1545,14 +1572,14 @@ theorem later_nonunit_exhausted {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Met
       ChargedSegment (tick (C := C) live)
         (.next (.gcd m.wire m.flag m.d m.w m.z m.pad ⟨[],before⟩
           (.run (.prior a.chain) ⟨bank (a.ws++[1]),bank (a.cs++[1])⟩)))
-        (.innerDone h) ev cap := by
+        (.innerDone h) ev cap ∧ RetiredOutput h := by
   dsimp only
   obtain ⟨s,r,ys,last,ev,_,_,P,Q,Hr,clean,monic,hy,Yeq,saved⟩ :=
     later_owned_ready (C := C) live m before a nonunit
-  obtain ⟨q,zs,h,_,hq,hm,Z,E,y,z,C,row,tags,B,U⟩ := after_owned_exhausted live m before tag 0 positive
+  obtain ⟨q,zs,h,_,hq,hm,Z,E,y,z,C,row,tags,B,U,retired⟩ := after_owned_exhausted live m before tag 0 positive
     (TagInput.live V) ⟨s,r,ys,last,[],_,Q,Hr,clean,monic,hy,Yeq,saved⟩ stop hw
-  exact ⟨q,r,zs,ys,h,ev,_,hq,hm,Hr,Z,Yeq,E,y,z,C,row,tags,B,by
-    simpa only [List.append_nil] using P.join U⟩
+  exact ⟨q,r,zs,ys,h,ev,_,hq,hm,Hr,Z,Yeq,E,y,z,C,row,tags,B,
+    by simpa only [List.append_nil] using P.join U,retired⟩
 
 private def unitValue {p : ℕ} [Fact p.Prime] {entry : PublicSquarefreeGcd.State} {W G : (ZMod p)[X]}
     (a : PublicSquarefreeGcd.InnerAdmission p entry W G) (l : ConductorLiveAccumulation.Layout)
@@ -1889,7 +1916,7 @@ theorem later_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Meta k)
       h.v.keep.nextC=bank (cs++[1]) ∧ ofDense (cs++[1])=r.residual ∧
       (cs≠[] → h.exit=.done ∧ h.v.keep.y=bank ([1] : List (ZMod p)) ∧
         RetirementWords h.v ∧ (∃ u : ZMod p, h.extra=bank [u]) ∧ RetiredPairMeasured h) ∧
-      OffTagBank m.z h.m.z := by
+      OffTagBank m.z h.m.z ∧ RetiredOutput h := by
   dsimp only
   let WM : W.Monic := a.w_eq ▸ PublicSquarefreeDivision.monic_dense a.ws
   let GM : G.Monic := a.c_eq ▸ PublicSquarefreeDivision.monic_dense a.cs
@@ -1908,11 +1935,12 @@ theorem later_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Meta k)
     have D := Prod.mk.inj (inner_unit_gcd_data W G tag WM GM wp' u)
     exact ⟨h,a.cs,l,j,[],_,R,row,by simpa only [D.1,List.flatMap_cons,List.flatMap_nil,List.append_nil] using B,
       C,a.c_eq.trans D.2.symm,(fun _ => ⟨ex,Yone,⟨count,Or.inr ⟨tag,positive,tagWord⟩⟩,⟨x,X⟩,
-        retiredPairMeasured_at_frame h m q before W tag hM word B⟩), hM.symm ▸ park_install m q⟩
+        retiredPairMeasured_at_frame h m q before W tag hM word B⟩), hM.symm ▸ park_install m q,
+      ⟨ex,count,retiredPairMeasured_at_frame h m q before W tag hM word B⟩⟩
   · obtain ⟨YM,_,CM,_,_,_,_⟩ := squarefreeFiltrationStep W G WM GM wp'
     have D := Prod.mk.inj (inner_step_data W G tag WM GM wp' YM CM)
     by_cases done : G /ₘ Y=1
-    · obtain ⟨q,r,zs,ys,h,ev,cap,_,hM,_,Z,_,E,_,_,C,⟨l,j,row⟩,_,B,R⟩ :=
+    · obtain ⟨q,r,zs,ys,h,ev,cap,_,hM,_,Z,_,E,_,_,C,⟨l,j,row⟩,_,B,R,retired⟩ :=
         later_nonunit_exhausted (C := C) live m before tag positive V a u done hw
       have U : normalize (EuclideanDomain.gcd Y (G /ₘ Y))=1 := by
         rw [done]
@@ -1920,7 +1948,7 @@ theorem later_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Meta k)
       have K := Prod.mk.inj (inner_unit_gcd_data Y (G /ₘ Y) (tag+1) YM CM u U)
       simp only [Y] at K
       rw [wireAfter_innerBlock _ _ _ _ E] at B
-      refine ⟨h,[],l,j,ev,cap,R,row,?_,C,?_,(fun no => (no rfl).elim),hM.symm ▸ park_install m q⟩
+      refine ⟨h,[],l,j,ev,cap,R,row,?_,C,?_,(fun no => (no rfl).elim),hM.symm ▸ park_install m q,retired⟩
       · simpa only [D.1,K.1,List.flatMap_append,List.flatMap_cons,List.flatMap_nil,List.append_nil,List.append_assoc]
           using B
       · exact one.trans (D.2.trans (K.2.trans done)).symm
@@ -1936,12 +1964,12 @@ theorem later_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Meta k)
         have L := a'.w_eq
         rw [emp] at L
         exact u (L.symm.trans one)
-      obtain ⟨h,cs,l,j,ev',t',S,row,B,C,res,owned,park⟩ :=
+      obtain ⟨h,cs,l,j,ev',t',S,row,B,C,res,owned,park,retired⟩ :=
         later_finishes live m' out₀ (tag+1) (by omega) V' a' wp₁ hw
       have K : out₀=before++(innerBlock (W /ₘ Y) tag).flatMap factorFrame := by
         dsimp only [out₀]
         rw [Zeq,wireAfter_innerBlock _ _ _ _ E]
-      refine ⟨h,cs,l,j,(ev++a'.events)++ev',t+t',R.join S,aO ▸ row,?_,C,res.trans D.2.symm,owned,(park_install m q).trans park⟩
+      refine ⟨h,cs,l,j,(ev++a'.events)++ev',t+t',R.join S,aO ▸ row,?_,C,res.trans D.2.symm,owned,(park_install m q).trans park,retired⟩
       · simpa only [D.1,K,List.flatMap_append,List.append_assoc] using B
 termination_by G.natDegree
 decreasing_by exact dec
@@ -1969,7 +1997,7 @@ theorem first_nonunit_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Meta
       h.v.keep.nextC=bank (cs++[1]) ∧ ofDense (cs++[1])=sem.residual ∧
       (cs≠[] → h.exit=.done ∧ h.v.keep.y=bank ([1] : List (ZMod p)) ∧
         RetirementWords h.v ∧ (∃ u : ZMod p, h.extra=bank [u]) ∧ RetiredPairMeasured h) ∧
-      OffTagBank m.z h.m.z := by
+      OffTagBank m.z h.m.z ∧ RetiredOutput h := by
   dsimp only
   let Y := normalize (EuclideanDomain.gcd W G)
   obtain ⟨r,ys,_,_,_,ev,Q,Hr,clean,monic,hy,Yeq,⟨last,saved⟩⟩ :=
@@ -1987,7 +2015,7 @@ theorem first_nonunit_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Meta
   obtain ⟨YM,_,CM,_,_,_,_⟩ := squarefreeFiltrationStep W G WM GM wp
   have D := Prod.mk.inj (inner_step_data W G 3 WM GM wp YM CM)
   by_cases stop : G /ₘ Y=1
-  · obtain ⟨q,zs,h,cap,_,hM,Z,E,_,_,C,⟨l,j,row⟩,_,B,U⟩ :=
+  · obtain ⟨q,zs,h,cap,_,hM,Z,E,_,_,C,⟨l,j,row⟩,_,B,U,retired⟩ :=
       after_owned_exhausted live m before 3 (writeCost 3+1) (by decide) input O stop hw
     have N : normalize (EuclideanDomain.gcd Y (G /ₘ Y))=1 := by
       rw [stop]
@@ -1995,7 +2023,7 @@ theorem first_nonunit_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Meta
     have K := Prod.mk.inj (inner_unit_gcd_data Y (G /ₘ Y) 4 YM CM nonunit N)
     simp only [Y] at K
     rw [wireAfter_innerBlock _ _ _ _ E] at B
-    refine ⟨h,[],l,j,out++ev,cap,U,row,?_,C,?_,(fun no => (no rfl).elim),hM.symm ▸ park_install m q⟩
+    refine ⟨h,[],l,j,out++ev,cap,U,row,?_,C,?_,(fun no => (no rfl).elim),hM.symm ▸ park_install m q,retired⟩
     · simpa only [D.1,K.1,List.flatMap_append,List.flatMap_cons,List.flatMap_nil,List.append_nil,List.append_assoc]
         using B
     · exact one.trans (D.2.trans (K.2.trans stop)).symm
@@ -2009,12 +2037,12 @@ theorem first_nonunit_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Meta
       have L := a'.w_eq
       rw [emp] at L
       exact nonunit (L.symm.trans one)
-    obtain ⟨h,cs,l,j,ev',t',S,row,B,C,res,owned,park⟩ :=
+    obtain ⟨h,cs,l,j,ev',t',S,row,B,C,res,owned,park,retired⟩ :=
       later_finishes (C := C) live m' out₀ 4 (by decide) V' a' wp₁ hw
     have K : out₀=before++(innerBlock (W /ₘ Y) 3).flatMap factorFrame := by
       dsimp only [out₀]
       rw [Zeq,wireAfter_innerBlock _ _ _ _ E]
-    refine ⟨h,cs,l,j,((out++ev)++a'.events)++ev',cap+t',U.join S,aO ▸ row,?_,C,res.trans D.2.symm,owned,(park_install m q).trans park⟩
+    refine ⟨h,cs,l,j,((out++ev)++a'.events)++ev',cap+t',U.join S,aO ▸ row,?_,C,res.trans D.2.symm,owned,(park_install m q).trans park,retired⟩
     simpa only [D.1,K,List.flatMap_append,List.append_assoc] using B
 
 private theorem on_admitted_third (live : Lanes) (s z : PublicSerialThirdAdmission.State C k)
@@ -2070,7 +2098,7 @@ theorem mounted_second_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Met
       (complete=true → cs=[] ∧ h.v.count=⟨[],[]⟩ ∧ PublicHigherCutoffScale.TagPairBlank h.m.z) ∧
       (cs≠[] → h.exit=.done ∧ h.v.keep.y=bank ([1] : List (ZMod p)) ∧
         RetirementWords h.v ∧ (∃ u : ZMod p, h.extra=bank [u]) ∧ RetiredPairMeasured h) ∧
-      OffTagBank m.z h.m.z := by
+      OffTagBank m.z h.m.z ∧ (complete=false → RetiredOutput h) := by
   intro n sem
   have I : ChargedSegment (PublicSerialNextLayer.tick live) n n [] 0 := ⟨0,by decide,rfl⟩
   let WM : W.Monic := a.w_eq ▸ PublicSquarefreeDivision.monic_dense a.ws
@@ -2092,7 +2120,8 @@ theorem mounted_second_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Met
       second_unit_finishes live m n before a wp unit hw [] 0 I
     have D := Prod.mk.inj (inner_unit_gcd_data W G 2 WM GM W₁ unit)
     refine ⟨false,⟨m,bank [u],v,.done⟩,a.cs,l,j,[],_,S,row,?_,C,a.c_eq.trans D.2.symm,
-      (fun h => nomatch h),(fun _ => ⟨rfl,V,stamp,⟨u,rfl⟩,⟨[],blank,Nat.zero_le _⟩⟩),OffTagBank.refl m.z⟩
+      (fun h => nomatch h),(fun _ => ⟨rfl,V,stamp,⟨u,rfl⟩,⟨[],blank,Nat.zero_le _⟩⟩),OffTagBank.refl m.z,
+      fun _ => ⟨rfl,stamp.1,⟨[],blank,Nat.zero_le _⟩⟩⟩
     simpa only [sem,D.1,List.flatMap_cons,List.flatMap_nil,List.append_nil] using B
   have Yd : normalize (EuclideanDomain.gcd (ofDense (a.ws++[1])) (ofDense (a.cs++[1])))=Y := by
     rw [a.w_eq,a.c_eq]
@@ -2144,7 +2173,7 @@ theorem mounted_second_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Met
       rw [Rone]; exact normalize_eq_one.mpr (isUnit_of_dvd_one (EuclideanDomain.gcd_dvd_right _ _))
     have D₃ := Prod.mk.inj (inner_unit_gcd_data Y R 3 YM RM unit U)
     refine ⟨true,⟨m,v.tags,r',.done⟩,[],last.layout,last.pos,ev,_,T,row,?_,cv,?_,
-      (fun _ => ⟨rfl,rfl,blank⟩),(fun hn => (hn rfl).elim),OffTagBank.refl m.z⟩
+      (fun _ => ⟨rfl,rfl,blank⟩),(fun hn => (hn rfl).elim),OffTagBank.refl m.z,fun e => nomatch e⟩
     · change r'.block=_
       simp only [r',blockEq,Yeq,Demit,D₃.1,List.flatMap_append,List.flatMap_cons,List.flatMap_nil,List.append_nil,List.append_assoc]
     · exact one.trans (Dres.trans (D₃.2.trans Rone)).symm
@@ -2170,11 +2199,12 @@ theorem mounted_second_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Met
     refine ⟨false,h,cs,l,j,ev++a₃.events,_,by simpa using both,
       aO ▸ Hrow,?_,?_,Ceq.trans (Dres.trans D₃.2).symm,(fun e => nomatch e),
       (fun _ => ⟨exit,y,⟨count,Or.inr ⟨3,by decide,tagWord⟩⟩,⟨b,e⟩,
-        retiredPairMeasured_at_frame h m q block₂ _ 3 hM word block⟩),hM.symm ▸ park_install m q⟩
+        retiredPairMeasured_at_frame h m q block₂ _ 3 hM word block⟩),hM.symm ▸ park_install m q,
+      fun _ => ⟨exit,count,retiredPairMeasured_at_frame h m q block₂ _ 3 hM word block⟩⟩
     · simpa only [Demit,D₃.1,Yeq,blockEq,List.flatMap_append,List.flatMap_cons,List.flatMap_nil,
         List.append_nil,List.append_assoc] using block
     · rwa [aC] at c
-  · obtain ⟨h,rs,l,j,out,cap,T,Hrow,Block,Cword,Cval,tail,park⟩ :=
+  · obtain ⟨h,rs,l,j,out,cap,T,Hrow,Block,Cword,Cval,tail,park,retired⟩ :=
       first_nonunit_finishes live m (.prior (.prior n)) block₂ tag a₃ u hw _ _ A
     have outputs (X P X' P' : (ZMod p)[X]) (x : X.Monic) (p₀ : P.Monic)
         (x' : X'.Monic) (p₀' : P'.Monic) (hx : X=X') (hp : P=P') :
@@ -2185,7 +2215,7 @@ theorem mounted_second_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Met
     have D₃ := Prod.mk.inj (outputs _ _ Y R
       (a₃.w_eq ▸ PublicSquarefreeDivision.monic_dense a₃.ws)
       (a₃.c_eq ▸ PublicSquarefreeDivision.monic_dense a₃.cs) YM RM Yeq Ceq)
-    refine ⟨false,h,rs,l,j,out,cap,T,aO ▸ Hrow,?_,Cword,?_,(fun e => nomatch e),tail,park⟩
+    refine ⟨false,h,rs,l,j,out,cap,T,aO ▸ Hrow,?_,Cword,?_,(fun e => nomatch e),tail,park,fun _ => retired⟩
     · simpa only [Demit,← D₃.1,blockEq,List.flatMap_append,List.append_assoc] using Block
     · exact Cval.trans (D₃.2.trans Dres.symm)
 
@@ -2258,7 +2288,8 @@ theorem mounted_ordinary_after_admission_with_park {p : ℕ} [Fact p.Prime] (liv
         ∃ cs : List (ZMod p), last=.innerDone carry ∧
           carry.v.keep.nextC=bank (cs++[1]) ∧ ofDense (cs++[1])=sem.residual ∧
           (cs≠[] → carry.exit=.done ∧ carry.v.keep.y=bank ([1] : List (ZMod p)) ∧
-            RetirementWords carry.v ∧ RetiredPairMeasured carry)) ∧ OffTagBank z carry.m.z := by
+            RetirementWords carry.v ∧ RetiredPairMeasured carry)) ∧ OffTagBank z carry.m.z ∧
+      (last=.innerDone carry → RetiredOutput carry) := by
   intro sem
   let m : Meta k := ⟨wire,flag,d,w,z,decide (p=2)⟩
   let extra : PackedHead := ⟨[],[]⟩
@@ -2278,7 +2309,8 @@ theorem mounted_ordinary_after_admission_with_park {p : ℕ} [Fact p.Prime] (liv
   rcases step with ⟨v,cap,u,J,V,Cword,Bout,stamp,⟨l,j,row⟩⟩ | tail
   · have D := Prod.mk.inj (inner_unit_gcd_data W G 1 WM GM W₁ u)
     refine ⟨_,⟨m,extra,v,.done⟩,l,j,_,cap,J,row,?_,
-      Or.inr ⟨a.cs,rfl,Cword,a.c_eq.trans D.2.symm,fun _ => ⟨rfl,V,stamp,⟨[],blank,Nat.zero_le _⟩⟩⟩,OffTagBank.refl z⟩
+      Or.inr ⟨a.cs,rfl,Cword,a.c_eq.trans D.2.symm,fun _ => ⟨rfl,V,stamp,⟨[],blank,Nat.zero_le _⟩⟩⟩,OffTagBank.refl z,
+      fun _ => ⟨rfl,stamp.1,⟨[],blank,Nat.zero_le _⟩⟩⟩
     change v.block=⟨[],(squarefreeInner W G 1 WM GM).emitted.flatMap factorFrame⟩
     simpa only [D.1,List.flatMap_cons,List.flatMap_nil,List.append_nil] using Bout
   obtain ⟨YM,RM,eqStep⟩ := PublicSquarefreeFirst.first_inner_data W G WM GM W₁
@@ -2292,13 +2324,13 @@ theorem mounted_ordinary_after_admission_with_park {p : ℕ} [Fact p.Prime] (liv
       rw [show R=1 from r₁]
       exact normalize_eq_one.mpr (isUnit_of_dvd_one (EuclideanDomain.gcd_dvd_right _ _))
     have D₂ := Prod.mk.inj (inner_unit_gcd_data Y R 2 YM RM y₁ unit₂)
-    refine ⟨_,⟨m,extra,v,.done⟩,l,j,_,cap,J,row,?_,Or.inl ⟨rfl,rem.trans (D₂.2.trans r₁),Cword,count,blank⟩,OffTagBank.refl z⟩
+    refine ⟨_,⟨m,extra,v,.done⟩,l,j,_,cap,J,row,?_,Or.inl ⟨rfl,rem.trans (D₂.2.trans r₁),Cword,count,blank⟩,OffTagBank.refl z,fun h => nomatch h⟩
     simpa only [em,D₂.1,List.flatMap_append,List.flatMap_cons,List.flatMap_nil,List.append_nil,
       PublicSquarefreeLayerFrame.semanticBlocks] using Bout
   · let before := (PublicSquarefreeFirst.firstBlock (W /ₘ Y)).flatMap factorFrame
     have J' := mounted_second_finishes (C := C) live m before blank a₂ (aY.symm ▸ up)
       (PublicSerialIngress.squarefree_output_width p)
-    obtain ⟨done,carry,cs,l,j,ev₂,cap₂,T,row,B₂,Cword,Cval,complete,retained,park⟩ := J'
+    obtain ⟨done,carry,cs,l,j,ev₂,cap₂,T,row,B₂,Cword,Cval,complete,retained,park,retired⟩ := J'
     have transport := Prod.mk.inj (inner_outputs_congr 2
       (a₂.w_eq ▸ PublicSquarefreeDivision.monic_dense a₂.ws)
       (a₂.c_eq ▸ PublicSquarefreeDivision.monic_dense a₂.cs) YM RM Yeq Ceq)
@@ -2312,13 +2344,17 @@ theorem mounted_ordinary_after_admission_with_park {p : ℕ} [Fact p.Prime] (liv
       rw [Emit,List.flatMap_append]
       exact B₂
     have residual : ofDense (cs++[1])=sem.residual := Cval.trans (transport.2.trans rem.symm)
-    refine ⟨_,carry,l,j,_,_,joinRun,aO₂ ▸ row,blocks,?_,park⟩
-    cases done
-    · exact Or.inr ⟨cs,rfl,Cword,residual,fun h =>
-        ⟨(retained h).1,(retained h).2.1,(retained h).2.2.1,(retained h).2.2.2.2⟩⟩
-    · obtain ⟨csnil,count,blank'⟩ := complete rfl
-      rw [csnil,List.nil_append] at residual Cword
-      exact Or.inl ⟨rfl,residual.symm.trans one,Cword,count,blank'⟩
+    refine ⟨_,carry,l,j,_,_,joinRun,aO₂ ▸ row,blocks,?_,park,?_⟩
+    · cases done
+      · exact Or.inr ⟨cs,rfl,Cword,residual,fun h =>
+          ⟨(retained h).1,(retained h).2.1,(retained h).2.2.1,(retained h).2.2.2.2⟩⟩
+      · obtain ⟨csnil,count,blank'⟩ := complete rfl
+        rw [csnil,List.nil_append] at residual Cword
+        exact Or.inl ⟨rfl,residual.symm.trans one,Cword,count,blank'⟩
+    · cases done
+      · exact fun _ => retired rfl
+      · intro h
+        cases h
 
 theorem mounted_ordinary_after_admission {p : ℕ} [Fact p.Prime] (live : Lanes)
     (s : PublicSerialIngress.FirstBlockState C k) (wire : WordHead) (flag : Bool)
@@ -2341,7 +2377,7 @@ theorem mounted_ordinary_after_admission {p : ℕ} [Fact p.Prime] (live : Lanes)
           carry.v.keep.nextC=bank (cs++[1]) ∧ ofDense (cs++[1])=sem.residual ∧
           (cs≠[] → carry.exit=.done ∧ carry.v.keep.y=bank ([1] : List (ZMod p)) ∧
             RetirementWords carry.v ∧ RetiredPair carry.m)) := by
-  obtain ⟨last,h,l,j,events,cap,run,row,blocks,shape,_⟩ :=
+  obtain ⟨last,h,l,j,events,cap,run,row,blocks,shape,_,_⟩ :=
     mounted_ordinary_after_admission_with_park live s wire flag d w z blank a wp out t H
   refine ⟨last,h,l,j,events,cap,run,row,blocks,?_⟩
   rcases shape with ⟨complete,residual,word,count,_⟩ | ⟨cs,done,word,residual,retired⟩
@@ -2405,7 +2441,7 @@ theorem serial_raw_positive_ordinary {p : ℕ} [Fact p.Prime] (live : Lanes)
     let WM : W₀.Monic := PublicSquarefreeDivision.monic_dense ws
     let GM : G₀.Monic := PublicSquarefreeDivision.monic_dense gs
     have D := Prod.mk.inj (inner_outputs_congr 1 WM GM init.w_monic init.c_monic W G)
-    obtain ⟨last,carry,l,j,ev',cap,run,row,blocks,shape,park⟩ :=
+    obtain ⟨last,carry,l,j,ev',cap,run,row,blocks,shape,park,_⟩ :=
       mounted_ordinary_after_admission_with_park live s wireH flag d w z blank ad wp ((events++ev)++ad.events) _ H
     refine ⟨e,r₀,z,last,carry,l,j,ev',cap,origin,blank,park.retainedScaleWithin scale,run,aO ▸ row,?_,?_⟩
     · have emit : (squarefreeInner W₀ G₀ 1 WM GM).emitted=sem.emitted := D.1

@@ -1864,7 +1864,8 @@ theorem contracted_nonunit_from_issued {p : ℕ} [Fact p.Prime] (live : Lanes)
         ∃ cs' : List (ZMod p), last=.innerDone carry ∧
           carry.v.keep.nextC=bank (cs'++[1]) ∧ ofDense (cs'++[1])=inner.residual ∧
           (cs'≠[] → carry.exit=.done ∧ carry.v.keep.y=bank ([1] : List (ZMod p)) ∧
-            PublicSerialThirdContinue.RetirementWords carry.v ∧ PublicSerialThirdContinue.RetiredPairMeasured carry)) := by
+            PublicSerialThirdContinue.RetirementWords carry.v ∧ PublicSerialThirdContinue.RetiredPairMeasured carry)) ∧
+      (last=.innerDone carry → PublicSerialThirdContinue.RetiredOutput carry) := by
   intro kept F next inner
   subst reserve
   obtain ⟨ws,rows⟩ := PublicSquarefreeGcd.leading_one_words cs (W.symm ▸ next.w_monic)
@@ -1902,7 +1903,7 @@ theorem contracted_nonunit_from_issued {p : ℕ} [Fact p.Prime] (live : Lanes)
   have blank' : PublicHigherCutoffScale.TagPairBlank v'.z := by
     change WordBitView (A.install pair).pair ⟨[],[]⟩
     simpa only [OrdinaryRepark.pair_install] using blank
-  obtain ⟨last,carry,l,i,ev,cap,J',row,blocks,shape,off⟩ :=
+  obtain ⟨last,carry,l,i,ev,cap,J',row,blocks,shape,off,retiredOutput⟩ :=
     PublicSerialThirdContinue.mounted_ordinary_after_admission_with_park live (.prior s ⟨[],[]⟩)
       v'.wire v'.flag v'.d v'.w v'.z blank' j (jW.symm ▸ wp) ([]++j.events) (0+1+j.cost)
       (by simpa only [jW,jC] using J)
@@ -1926,7 +1927,7 @@ theorem contracted_nonunit_from_issued {p : ℕ} [Fact p.Prime] (live : Lanes)
     intro i ne
     change Function.update held.1.z.bank (PublicHigherCutoffScale.thresholdWire 3) pair i=held.1.z.bank i
     exact Function.update_of_ne ne pair held.1.z.bank
-  refine ⟨last,carry,l,i,ev,cap,?_,savedRow,?_,resetPark.trans off,?_⟩
+  refine ⟨last,carry,l,i,ev,cap,?_,savedRow,?_,resetPark.trans off,?_,retiredOutput⟩
   · simpa only [root,contractedReparkCost,List.nil_append] using run
   · exact blocks.trans (congrArg (fun fs => (⟨[],fs.flatMap factorFrame⟩ : PackedHead)) transport.1)
   · rcases shape with ⟨done,residual,Cword,count,tagBlank⟩ | ⟨cs',done,Cword,residual,retired⟩
@@ -2005,7 +2006,7 @@ theorem serial_raw_contracted_ordinary {p : ℕ} [Fact p.Prime] (live : Lanes)
       rw [show Polynomial.contract p sem.residual=F from root.symm,E] at contractedPositive
       simp at contractedPositive
     obtain ⟨bits,view⟩ := pairWord
-    obtain ⟨last,carry,l,i,ev',cap',tail,savedRow,blocks,off,shape⟩ :=
+    obtain ⟨last,carry,l,i,ev',cap',tail,savedRow,blocks,off,shape,_⟩ :=
       contracted_nonunit_from_issued live ⟨[],[]⟩ rfl old.m.pad park R fs gs qs q
         rfl can gp G W d0 auth bits view
     let before : PublicQuotientTerminal.State := .ready (PublicQuotientComplete.saved R gs q) (bank qs)
