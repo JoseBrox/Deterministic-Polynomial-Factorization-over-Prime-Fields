@@ -325,11 +325,10 @@ theorem positive_from_trim {p : ℕ} [Fact p.Prime] (live : Lanes)
   exact ⟨l',i',by simpa only [List.append_nil] using ((P.join W).join U).join X⟩
 
 
-/-- The existing restarted positive cross allowance. Row sizes come
-from the actual old and current packets. Both additional retired wipes
-still use their own split heads, not the current dividend length. -/
-def regularPositiveCrossCost (p : ℕ) (work : PackedHead) (cap : WordHead)
-    (oldRows rows degree : ℕ) : ℕ :=
+/-- Common positive cross allowance with the cap wipe debit separated
+from the surrounding clock. -/
+def regularPositiveCrossCostWithCap (p : ℕ) (work : PackedHead)
+    (capDebit oldRows rows degree : ℕ) : ℕ :=
   let w := PublicNonmonicPowerIngress.mountedWidth p
   let src := rows*(w+1)
   let d := rows-1
@@ -342,9 +341,28 @@ def regularPositiveCrossCost (p : ℕ) (work : PackedHead) (cap : WordHead)
       PublicHigherDerivativeRows.scanBudget w src d padded)+
     (1+PublicHigherDerivativeTrim.extraBudget p padded kept trim)+
     (1+(shapeCost (PublicSquarefreeLayerFrame.mountedWidth p)+1)+
-      (seekBudget work.past work.rest+1)+(seekBudget cap.past cap.rest+1)+
+      (seekBudget work.past work.rest+1)+capDebit+
       PublicRemainderCancel.callCost (PublicRemainderCancel.mountedWidth p)
         src (high*(w+1)) rows high kept)
+
+/-- Exact positive cross allowance from the actual split heads. -/
+def regularPositiveCrossCost (p : ℕ) (work : PackedHead) (cap : WordHead)
+    (oldRows rows degree : ℕ) : ℕ :=
+  regularPositiveCrossCostWithCap p work (seekBudget cap.past cap.rest+1) oldRows rows degree
+
+/-- A rewound old cap of canonical field width pays only its actual two
+traversals and three fixed ticks. Nothing is remounted. -/
+theorem regularPositiveCrossCost_capWidth (p : ℕ) (work : PackedHead) (cap : WordHead)
+    (oldRows rows degree : ℕ) (past : cap.past=[])
+    (width : cap.rest.length=PublicNonmonicPowerIngress.mountedWidth p) :
+    regularPositiveCrossCost p work cap oldRows rows degree =
+      regularPositiveCrossCostWithCap p work (2*PublicNonmonicPowerIngress.mountedWidth p+3)
+        oldRows rows degree := by
+  have paid : seekBudget cap.past cap.rest+1=2*PublicNonmonicPowerIngress.mountedWidth p+3 := by
+    simp only [seekBudget,past,width,List.length_nil,Nat.add_zero]
+    omega
+  unfold regularPositiveCrossCost
+  rw [paid]
 
 /-- The selected regular branch is one exact restarted guard, then the
 same rows, trim, and shape. A positive tag returns the first actual
@@ -440,7 +458,7 @@ theorem from_contracted_regular {p : ℕ} [Fact p.Prime] (live : Lanes)
     have span (xs : List (ZMod p)) :
         (bank xs).rest.length=xs.length*(PublicNonmonicPowerIngress.mountedWidth p+1) :=
       PublicRemainderFinite.paddedSpan xs
-    simp only [regularPositiveCrossCost,dEq,span,cs,length_coefficients,restartRow,
+    simp only [regularPositiveCrossCost,regularPositiveCrossCostWithCap,dEq,span,cs,length_coefficients,restartRow,
       List.length_cons,List.length_append,List.length_nil,Nat.zero_add,Nat.add_sub_cancel,kEq,Nat.add_assoc]
 
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialResidualCross

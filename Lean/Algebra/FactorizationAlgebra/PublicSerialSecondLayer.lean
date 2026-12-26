@@ -219,7 +219,7 @@ theorem serial_unit_second_layer_with_spare {p : ℕ} [Fact p.Prime] (live : Lan
       v.block=⟨[],before++factorFrame (ofDense (ws++[1]),2)⟩ ∧
       v.count=⟨[],[]⟩ ∧ v.tags=⟨(natFrame 2).reverse,[]⟩ ∧
       (∃ (l : ConductorLiveAccumulation.Layout) (i : ℕ), v.keep.row=bankRow (p := p) O l i) ∧
-      PublicEuclidChain.UnitSpareFits p span v.keep.spare := by
+      PublicEuclidChain.UnitRetiredFits p span v.keep.spare v.keep.b := by
   obtain ⟨l,i,g,b,a,P,spare⟩ := PublicSquarefreeGcd.unit_return_bounded_with_spare O ws cs E unit
   let r : PublicSquarefreeGcd.Result := ⟨⟨bank (ws++[1]),bank (cs++[1])⟩,
     ⟨bankRow (p := p) O l i,g,bank [a],b,⟨bank ([1] : List (ZMod p)),⟨[],[]⟩,⟨[],[]⟩⟩⟩⟩

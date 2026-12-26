@@ -1408,7 +1408,7 @@ theorem serial_raw_contracted_initializer {p : ℕ} [Fact p.Prime] (live : Lanes
       (let h := hold (residualKeep old.v)
        ReclaimIncluded h settled ∧ reclaimBudget h ≤
          1+(2*((pre.length+1)*(PublicEuclidChain.mountedWidth p+1))+3)+
-           reclaimClock h.tags.past h.tags.rest) ∧
+           reclaimClock h.tags.past h.tags.rest ∧ PublicEuclidChain.UnitCapFits p old.v.keep.b) ∧
       ((∃ (gs ws : List (ZMod p)) (q : PublicQuotientComplete.Terminal p) (ev : List Bool),
         ChargedSegment (restartInitializerTick live) start
           (.quotient old.m.pad park (.emit (.ready (PublicQuotientComplete.saved R gs q) (bank ws))))
@@ -1448,13 +1448,13 @@ theorem serial_raw_contracted_initializer {p : ℕ} [Fact p.Prime] (live : Lanes
   rw [split] at physical gcd
   have emitted := raw_settled_initializer (C := C) live modulus raw a b work old O fs stop P e auth power
     physical gcd events _ run
-  have cap := reclaimBudget_spare_le (hold (residualKeep old.v)) spare
+  have cap := reclaimBudget_spare_le (hold (residualKeep old.v)) spare.1
   obtain ⟨core,bill⟩ := bill
   have included : ∀ t u : ℕ, ReclaimIncluded (hold (residualKeep old.v)) (t+u+(1+cross)+settle) := by
     intro t u
     exact ⟨t+u+(1+cross)+core,by simp only [bill,Nat.add_assoc]⟩
   exact ⟨e,r₀,old,cs,fs,stop,events,_,origin,block,Cs,pairWord,scale,split,by rw [← split,root],
-    ⟨included _ _,cap⟩,emitted⟩
+    ⟨included _ _,cap,spare.2⟩,emitted⟩
 
 
 /-- The contracted unit path loans its root, modulus, guide, count
@@ -1968,7 +1968,7 @@ theorem contracted_nonunit_from_issued {p : ℕ} [Fact p.Prime] (live : Lanes)
           carry.v.keep.nextC=bank (cs'++[1]) ∧ ofDense (cs'++[1])=inner.residual ∧
           (cs'≠[] → carry.exit=.done ∧ carry.v.keep.y=bank ([1] : List (ZMod p)) ∧
             PublicSerialThirdContinue.RetirementWords carry.v ∧ PublicSerialThirdContinue.RetiredPairMeasured carry ∧
-            PublicEuclidChain.UnitSpareFits p fs.length carry.v.keep.spare)) ∧
+            PublicEuclidChain.UnitRetiredFits p fs.length carry.v.keep.spare carry.v.keep.b)) ∧
       (last=.innerDone carry → PublicSerialThirdContinue.RetiredOutput carry) ∧
       OrdinaryTagThreePrefix live (contractedOrdinaryTick live)
         (.front reserve (.quotient pad held (.emit (.ready (PublicQuotientComplete.saved R gs q) (bank cs)))))
@@ -2107,7 +2107,7 @@ theorem serial_raw_contracted_ordinary {p : ℕ} [Fact p.Prime] (live : Lanes)
           carry.v.keep.nextC=bank (cs++[1]) ∧ ofDense (cs++[1])=inner.residual ∧
           (cs≠[] → carry.exit=.done ∧ carry.v.keep.y=bank ([1] : List (ZMod p)) ∧
             PublicSerialThirdContinue.RetirementWords carry.v ∧ PublicSerialThirdContinue.RetiredPairMeasured carry ∧
-            PublicEuclidChain.UnitSpareFits p pre.length carry.v.keep.spare)) := by
+            PublicEuclidChain.UnitRetiredFits p pre.length carry.v.keep.spare carry.v.keep.b)) := by
   intro modulus raw pre' init sem start
   change 0<(Polynomial.contract p sem.residual).derivative.natDegree at contractedPositive
   change normalize (EuclideanDomain.gcd (Polynomial.contract p sem.residual)

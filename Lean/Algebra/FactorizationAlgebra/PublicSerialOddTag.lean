@@ -2525,7 +2525,7 @@ theorem serial_raw_contracted_next_stride {p : ℕ} [Fact p.Prime] (live : Lanes
         carry.v.keep.nextC=bank (cs++[1]) ∧
         PublicSerialThirdContinue.RetirementWords carry.v ∧
         PublicSerialThirdContinue.RetiredPairMeasured carry ∧
-        PublicEuclidChain.UnitSpareFits p pre.length carry.v.keep.spare ∧
+        PublicEuclidChain.UnitRetiredFits p pre.length carry.v.keep.spare carry.v.keep.b ∧
         (ofDense ys).natDegree≤pre.length ∧
         ChargedSegment (contractedOrdinaryTick live) start
           (.ordinary old.m.pad earlier (.stride carry.m.pad carry.extra
@@ -2734,7 +2734,7 @@ theorem serial_raw_first_repeat_rearm {p : ℕ} [Fact p.Prime] (live : Lanes)
         r=PublicSerialResidual.restartRow (bankRow (p := p) kept l i) (bank (cs++[1])) ∧
         readPadded root.rest=some (ys.length-1,ofDense ys) ∧
         inner.residual=ofDense ys^p ∧ ((ofDense ys).natDegree < inner.residual.natDegree) ∧
-        PublicEuclidChain.UnitSpareFits p pre.length park.spare ∧ (ofDense ys).natDegree≤pre.length ∧
+        PublicEuclidChain.UnitRetiredFits p pre.length park.spare park.cap ∧ (ofDense ys).natDegree≤pre.length ∧
         ∃ z bits fourth, WordBitView (carry.m.z.bank (wire 0)) ⟨[],bits⟩ ∧
           WordBitView (carry.m.z.bank (wire 3)) ⟨[],fourth⟩ ∧ bits.length ≤ localCells.length ∧
           Ready z updated ∧ represented id updated=p^2 ∧ z.stack=carry.m.z.stack ∧ z.depth=carry.m.z.depth ∧
@@ -2954,8 +2954,11 @@ theorem rearmed_regular_initializer {p : ℕ} [Fact p.Prime] (live : Lanes)
          ∀ N, PublicEuclidChain.UnitSpareFits p N park.spare →
            settle≤core+(1+(2*((N+1)*(PublicEuclidChain.mountedWidth p+1))+3)+
              reclaimClock owned.tags.past owned.tags.rest)) ∧
-      cross=PublicSerialResidualCross.regularPositiveCrossCost p park.oldFactor park.cap old.length ys.length
-        (ofDense ys).derivative.natDegree ∧
+      (cross=PublicSerialResidualCross.regularPositiveCrossCost p park.oldFactor park.cap old.length ys.length
+          (ofDense ys).derivative.natDegree ∧
+        (PublicEuclidChain.UnitCapFits p park.cap →
+          cross=PublicSerialResidualCross.regularPositiveCrossCostWithCap p park.oldFactor
+            (2*PublicEuclidChain.mountedWidth p+3) old.length ys.length (ofDense ys).derivative.natDegree)) ∧
       ((∃ (gs cs : List (ZMod p)) (q : PublicQuotientComplete.Terminal p) (ev : List Bool),
         ChargedSegment (resumeRepeatTick live) start
           (.initializer ⟨[],[]⟩ (.quotient park.pad held (.emit (.ready (PublicQuotientComplete.saved R gs q) (bank cs)))))
@@ -2987,10 +2990,13 @@ theorem rearmed_regular_initializer {p : ℕ} [Fact p.Prime] (live : Lanes)
     unfold RepeatPark.regularLeadCap reclaimBudget
     dsimp only [owned,h]
     omega
-  refine ⟨split,field,stop,cross,settle,⟨core,cost,coreFit,?_⟩,crossExact,?_⟩
+  refine ⟨split,field,stop,cross,settle,⟨core,cost,coreFit,?_⟩,⟨crossExact,?_⟩,?_⟩
   · intro N fit
     rw [cost]
     exact Nat.add_le_add_left (reclaimBudget_spare_le owned fit) core
+  · intro fit
+    exact crossExact.trans (PublicSerialResidualCross.regularPositiveCrossCost_capWidth
+      p park.oldFactor park.cap old.length ys.length (ofDense ys).derivative.natDegree fit.1 fit.2)
   · rcases emitted with ⟨gs,cs,q,ev,H,output,can,nonempty,G,W⟩ | ⟨l',i',b,H,G,W⟩
     · have T := resume_initializer_suffix live ⟨[],[]⟩ _ _ events ev t _ run H
       have dvd : init.c ∣ F.derivative := normalize_dvd_iff.mpr (EuclideanDomain.gcd_dvd_right _ _)
@@ -3884,7 +3890,7 @@ theorem rearmed_regular_nonunit_ordinary {p : ℕ} [Fact p.Prime] (live : Lanes)
           carry.v.keep.nextC=bank (cs'++[1]) ∧ ofDense (cs'++[1])=inner.residual ∧
           (cs'≠[] → carry.exit=.done ∧ carry.v.keep.y=bank ([1] : List (ZMod p)) ∧
             PublicSerialThirdContinue.RetirementWords carry.v ∧ PublicSerialThirdContinue.RetiredPairMeasured carry ∧
-            PublicEuclidChain.UnitSpareFits p fs.length carry.v.keep.spare)) ∧
+            PublicEuclidChain.UnitRetiredFits p fs.length carry.v.keep.spare carry.v.keep.b)) ∧
       (last=.innerDone carry → PublicSerialThirdContinue.RetiredOutput carry) ∧
       OrdinaryTagThreePrefix live (resumeUnitTick live) (.prior start)
         (fun q => .ordinary (.ordinary park.pad out q)) next.w next.c last carry
@@ -4488,12 +4494,12 @@ def ResidentTerminalLoan (p : ℕ) [Fact p.Prime] {live : Lanes}
         row.frame.modulus=ruler
   | _ => False
 
-/-- A common outer ceiling bounds both this root and the actual retired
-spare. Pure contractions preserve the spare, not its fit at the smaller
-root degree. -/
+/-- A common outer ceiling bounds this root and the actual retired
+spare; the saved cap has one fixed field width. Pure contractions keep
+both retired heads, not a smaller bound on the old spare. -/
 def ResidentRound.SpareWithin {p s : ℕ} [Fact p.Prime] (x : ResidentRound (p := p) k s)
     (N : ℕ) : Prop :=
-  (ofDense x.coeffs).natDegree≤N ∧ PublicEuclidChain.UnitSpareFits p N x.park.spare
+  (ofDense x.coeffs).natDegree≤N ∧ PublicEuclidChain.UnitRetiredFits p N x.park.spare x.park.cap
 
 /-- The actual next round either returns canonical local records on the
 existing fence, or hands its literal smaller successor to the same entry. -/

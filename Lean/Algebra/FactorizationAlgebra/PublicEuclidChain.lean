@@ -234,6 +234,24 @@ theorem UnitSpareFits.mono {p d D : Nat} {g : PackedHead}
     (H : UnitSpareFits p d g) (le : d≤D) : UnitSpareFits p D g :=
   ⟨H.1,H.2.trans (Nat.mul_le_mul_right _ (Nat.add_le_add_right le 1))⟩
 
+/-- The actual old scalar lane retired with a positive-degree Euclid
+divisor is still at its canonical-width, rewound boundary. -/
+def UnitCapFits (p : Nat) (b : WordHead) : Prop :=
+  b.past=[] ∧ b.rest.length=mountedWidth p
+
+/-- Both retired lanes from the same unit stop. Only the packed lane
+uses the degree ceiling. -/
+def UnitRetiredFits (p d : Nat) (g : PackedHead) (b : WordHead) : Prop :=
+  UnitSpareFits p d g ∧ UnitCapFits p b
+
+theorem UnitRetiredFits.mono {p d D : Nat} {g : PackedHead} {b : WordHead}
+    (H : UnitRetiredFits p d g b) (le : d≤D) : UnitRetiredFits p D g b :=
+  ⟨UnitSpareFits.mono H.1 le,H.2⟩
+
+def UnitStopCapFits (p : Nat) : Stop → Prop
+  | .unit _ _ _ b _ => UnitCapFits p b
+  | _ => True
+
 def UnitStopSpareFits (p d : Nat) : Stop → Prop
   | .unit _ g _ _ _ => UnitSpareFits p d g
   | _ => True
@@ -256,6 +274,7 @@ structure Receipt {p : Nat} [Fact p.Prime] (d : Nat) (s : State)
   physical : Physical m f orig original stop value
   gcd : normalize value=normalize (EuclideanDomain.gcd R G)
   unitSpare : UnitStopSpareFits p d stop
+  unitCap : UnitStopCapFits p stop
 
 theorem Receipt.at_budget {d : Nat} {s : State} {m : WordHead} {f : Fixed}
     {orig original : PackedHead} {R G : (ZMod p)[X]} (F : Receipt d s m f orig original R G) :
@@ -432,7 +451,7 @@ private theorem descend (m : WordHead) (f : Fixed) (orig original : PackedHead)
       have Gcd := F.gcd
       rw [zero,EuclideanDomain.gcd_zero_right] at Gcd
       let cost := restBudget entry K+1
-      refine ⟨⟨z,G,1,cost,Nat.one_pos,dpos,.last A,.divisor F.layout F.last gs b hgs hb,Gcd,True.intro⟩,?_⟩
+      refine ⟨⟨z,G,1,cost,Nat.one_pos,dpos,.last A,.divisor F.layout F.last gs b hgs hb,Gcd,True.intro,True.intro⟩,?_⟩
       exact no_recurse cost (Nat.add_le_add Kcap Zcap)
     · let x : PackedHead := ⟨[],paddedCoefficients (pre++[a])⟩
       let smaller : PublicRemainderCycle.State := .done (.ready .smaller r g x bh blank)
@@ -465,8 +484,11 @@ private theorem descend (m : WordHead) (f : Fixed) (orig original : PackedHead)
           simpa only [PublicRemainderFinite.paddedSpan,dsLength,gDeg,n,mountedWidth,
             PublicEuclidRotation.mountedWidth,PublicRemainderCycle.mountedWidth] using
             (Nat.le_refl ((d+1)*(mountedWidth p+1)))
+        have cap : UnitStopCapFits p z := by
+          change UnitCapFits p bh
+          exact ⟨rfl,canonicalBits_length _ _⟩
         refine ⟨⟨z,C a,1,cost,Nat.one_pos,dpos,trace,.unit F.layout F.last (paddedCoefficients ds) bh a ha,
-          (constant_gcd G a ha).symm.trans Gcd,spare⟩,?_⟩
+          (constant_gcd G a ha).symm.trans Gcd,spare,cap⟩,?_⟩
         apply no_recurse
         change cost≤_
         have W := Nat.add_le_add Kcap Ucap
@@ -534,7 +556,7 @@ private theorem descend (m : WordHead) (f : Fixed) (orig original : PackedHead)
           exact Qcap.trans J.le
         have dLt : pre.length<gr := by rwa [gDeg]
         refine ⟨⟨Q.stop,Q.value,Q.rounds+1,cost+Q.budget,Nat.succ_pos _,bound,.more stage trace,Q.physical,
-          hFinal.trans F.gcd,UnitStopSpareFits.mono Q.unitSpare (Nat.le_of_lt dLower)⟩,?_⟩
+          hFinal.trans F.gcd,UnitStopSpareFits.mono Q.unitSpare (Nat.le_of_lt dLower),Q.unitCap⟩,?_⟩
         exact (Nat.add_le_add hCost Q').trans (degreeGap_telescope rr gr pre.length P H ge dLt)
 
 /-- Finite authenticated positive-degree Euclidean chain. Each actual

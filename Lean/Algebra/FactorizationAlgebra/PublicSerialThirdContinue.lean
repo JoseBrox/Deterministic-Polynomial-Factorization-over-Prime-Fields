@@ -905,7 +905,7 @@ theorem mounted_first_admission_with_spare {p : ℕ} [Fact p.Prime] (live : Lane
       v.block=⟨[],factorFrame (W,1)⟩ ∧ RetirementWords v ∧
       (∃ (l : ConductorLiveAccumulation.Layout) (j : ℕ),
         v.keep.row=PublicQuotientComplete.bankRow (p := p) a.ports l j) ∧
-      PublicEuclidChain.UnitSpareFits p G.natDegree v.keep.spare) ∨
+      PublicEuclidChain.UnitRetiredFits p G.natDegree v.keep.spare v.keep.b) ∨
     (∃ (v : F) (ev : List Bool) (cap : ℕ), Y≠1 ∧ G /ₘ Y=1 ∧
       ChargedSegment (tick live) start (.innerComplete ⟨m,extra,v,.done⟩) (out++ev) cap ∧
       v.keep.nextC=bank ([1] : List (ZMod p)) ∧
@@ -1910,7 +1910,7 @@ private theorem unit_ready_receipt {p : ℕ} [Fact p.Prime] (before : List Packe
         (.run (.prior a.chain) ⟨bank (a.ws++[1]),bank (a.cs++[1])⟩) (.ready v)
         [] (a.receipt.budget+1+PublicEuclidMonic.unitCost p+1) ∧
       PublicSquarefreeFirstQuotients.preflight v=false ∧ unitAdmissible ⟨[],before⟩ v=true ∧
-      PublicEuclidChain.UnitSpareFits p G.natDegree g := by
+      PublicEuclidChain.UnitRetiredFits p G.natDegree g b := by
   obtain ⟨l,j,g,b,u,H,spare⟩ :=
     PublicSquarefreeGcd.unit_return_bounded_with_spare a.ports a.ws a.cs a.receipt (a.gcd_eq.trans unit)
   have hx : paddedCoefficients [u]≠[] := by
@@ -1948,7 +1948,7 @@ theorem later_unit_finishes_with_spare {p : ℕ} [Fact p.Prime] (live : Lanes) (
         (.innerDone h) []
         (a.receipt.budget+1+PublicEuclidMonic.unitCost p+1+1+
           writeBudget m.pad tag true before (a.ws++[1])) ∧
-      PublicEuclidChain.UnitSpareFits p G.natDegree h.v.keep.spare := by
+      PublicEuclidChain.UnitRetiredFits p G.natDegree h.v.keep.spare h.v.keep.b := by
   obtain ⟨l,i,g,b,u,H,blank,owned,spare⟩ := unit_ready_receipt before a unit
   let v := unitValue a l i g b u
   let old (s : PublicSquarefreeGcd.State) : PublicSerialNextLayer.State C k :=
@@ -2093,7 +2093,7 @@ theorem second_unit_finishes_with_spare {p : ℕ} [Fact p.Prime] (live : Lanes) 
       v.block=⟨[],before++factorFrame (W,2)⟩ ∧ RetirementWords v ∧
       (∃ (l : ConductorLiveAccumulation.Layout) (i : ℕ),
         v.keep.row=PublicQuotientComplete.bankRow (p := p) a.ports l i) ∧
-      PublicEuclidChain.UnitSpareFits p G.natDegree v.keep.spare := by
+      PublicEuclidChain.UnitRetiredFits p G.natDegree v.keep.spare v.keep.b := by
   obtain ⟨v,u,R,D,Z,Y,C,row,B,count,tag,Hrow,spare⟩ :=
     PublicSerialSecondLayer.serial_unit_second_layer_with_spare live s
     m.wire m.flag m.d m.w m.z m.pad before a.ports a.ws a.cs wp a.receipt (a.gcd_eq.trans unit) hw out t H
@@ -2239,7 +2239,7 @@ theorem first_unit_finishes_with_spare {p : ℕ} [Fact p.Prime] (live : Lanes) (
         (.innerDone h) []
         (a.receipt.budget+1+PublicEuclidMonic.unitCost p+1+1+(writeCost 3+1)+
           writeBudget m.pad 3 true before (a.ws++[1])) ∧
-      PublicEuclidChain.UnitSpareFits p G.natDegree h.v.keep.spare := by
+      PublicEuclidChain.UnitRetiredFits p G.natDegree h.v.keep.spare h.v.keep.b := by
   obtain ⟨l,j,g,b,u,H,N,O,spare⟩ := unit_ready_receipt before a unit
   let v := unitValue a l j g b u
   let h := unitCarry m ⟨[],before⟩ v
@@ -2494,7 +2494,7 @@ theorem later_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Meta k)
       (cs≠[] → h.exit=.done ∧ h.v.keep.y=bank ([1] : List (ZMod p)) ∧
         RetirementWords h.v ∧ (∃ u : ZMod p, h.extra=bank [u]) ∧ RetiredPairMeasured h) ∧
       OffTagBank m.z h.m.z ∧ RetiredOutput h ∧
-      (cs≠[] → PublicEuclidChain.UnitSpareFits p G.natDegree h.v.keep.spare) ∧
+      (cs≠[] → PublicEuclidChain.UnitRetiredFits p G.natDegree h.v.keep.spare h.v.keep.b) ∧
       (∀ N J : ℕ, max (W.natDegree+1) (G.natDegree+1)≤N → tag+G.natDegree≤J →
         cap≤(G.natDegree+1)*laterOrdinaryStepCap p N J h.v.block.rest.length) := by
   dsimp only
@@ -2682,7 +2682,7 @@ theorem first_nonunit_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Meta
       (cs≠[] → h.exit=.done ∧ h.v.keep.y=bank ([1] : List (ZMod p)) ∧
         RetirementWords h.v ∧ (∃ u : ZMod p, h.extra=bank [u]) ∧ RetiredPairMeasured h) ∧
       OffTagBank m.z h.m.z ∧ RetiredOutput h ∧
-      (cs≠[] → PublicEuclidChain.UnitSpareFits p G.natDegree h.v.keep.spare) ∧
+      (cs≠[] → PublicEuclidChain.UnitRetiredFits p G.natDegree h.v.keep.spare h.v.keep.b) ∧
       (∀ N J : ℕ, max (W.natDegree+1) (G.natDegree+1)≤N → 3+G.natDegree≤J →
         cap≤t+(writeCost 3+1)+(G.natDegree+1)*laterOrdinaryStepCap p N J h.v.block.rest.length) := by
   dsimp only
@@ -2946,7 +2946,7 @@ theorem mounted_second_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Met
       (cs≠[] → h.exit=.done ∧ h.v.keep.y=bank ([1] : List (ZMod p)) ∧
         RetirementWords h.v ∧ (∃ u : ZMod p, h.extra=bank [u]) ∧ RetiredPairMeasured h) ∧
       OffTagBank m.z h.m.z ∧ (complete=false → RetiredOutput h) ∧
-      (cs≠[] → PublicEuclidChain.UnitSpareFits p G.natDegree h.v.keep.spare) ∧
+      (cs≠[] → PublicEuclidChain.UnitRetiredFits p G.natDegree h.v.keep.spare h.v.keep.b) ∧
       (¬TagThreeNonunit W G ∨
         TagThreeNonunit W G ∧ complete=false ∧ TagThreeNonunitCharge live m n
           (normalize (EuclideanDomain.gcd W G)) (G /ₘ normalize (EuclideanDomain.gcd W G)) h cap) := by
@@ -3044,7 +3044,7 @@ theorem mounted_second_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Met
   by_cases u : normalize (EuclideanDomain.gcd (ofDense (ys++[1])) (ofDense (cs++[1])))=1
   · obtain ⟨q,b,h,word,hM,e,_,_,y,c,⟨l,j,Hrow⟩,count,tagWord,block,exit,T,fit⟩ :=
       first_unit_finishes_with_spare live m block₂ tag a₃ u (by rwa [aY]) hw
-    have spare : PublicEuclidChain.UnitSpareFits p R.natDegree h.v.keep.spare := by
+    have spare : PublicEuclidChain.UnitRetiredFits p R.natDegree h.v.keep.spare h.v.keep.b := by
       simpa only [Ceq] using fit
     have P := before_prior_inlet live _ _ _ _ (on_admitted_third live _ _ _ _ A)
     change ChargedSegment (tick live) (nextLayerEntry n)
@@ -3083,7 +3083,7 @@ theorem mounted_second_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Met
     · simpa only [Demit,← D₃.1,blockEq,List.flatMap_append,List.append_assoc] using Block
     · exact Cval.trans (D₃.2.trans Dres.symm)
     · intro nz
-      have spare : PublicEuclidChain.UnitSpareFits p R.natDegree h.v.keep.spare := by
+      have spare : PublicEuclidChain.UnitRetiredFits p R.natDegree h.v.keep.spare h.v.keep.b := by
         simpa only [Ceq] using fit nz
       exact spare.mono residualDegree
 
@@ -3179,7 +3179,7 @@ theorem mounted_ordinary_after_admission_with_park {p : ℕ} [Fact p.Prime] (liv
           carry.v.keep.nextC=bank (cs++[1]) ∧ ofDense (cs++[1])=sem.residual ∧
           (cs≠[] → carry.exit=.done ∧ carry.v.keep.y=bank ([1] : List (ZMod p)) ∧
             RetirementWords carry.v ∧ RetiredPairMeasured carry ∧
-            PublicEuclidChain.UnitSpareFits p G.natDegree carry.v.keep.spare)) ∧ OffTagBank z carry.m.z ∧
+            PublicEuclidChain.UnitRetiredFits p G.natDegree carry.v.keep.spare carry.v.keep.b)) ∧ OffTagBank z carry.m.z ∧
       (last=.innerDone carry → RetiredOutput carry) ∧
       (¬OrdinaryTagThreeNonunit W G ∨
         OrdinaryTagThreeNonunit W G ∧ OrdinaryTagThreeNonunitCharge live W G (firstStart (.prior s) ⟨[],[]⟩)
@@ -3245,7 +3245,7 @@ theorem mounted_ordinary_after_admission_with_park {p : ℕ} [Fact p.Prime] (liv
           ⟨(retained h).1,(retained h).2.1,(retained h).2.2.1,(retained h).2.2.2.2,by
             have rel := (squarefreeFiltrationStep W G WM GM W₁).2.2.2.2.1
             have degree := right_factor_degree rel GM
-            have spare : PublicEuclidChain.UnitSpareFits p R.natDegree carry.v.keep.spare := by
+            have spare : PublicEuclidChain.UnitRetiredFits p R.natDegree carry.v.keep.spare carry.v.keep.b := by
               simpa only [Ceq] using fit h
             exact spare.mono degree⟩⟩
       · obtain ⟨csnil,count,blank'⟩ := complete rfl
@@ -3338,7 +3338,7 @@ theorem serial_raw_positive_ordinary {p : ℕ} [Fact p.Prime] (live : Lanes)
           carry.v.keep.nextC=bank (cs++[1]) ∧ ofDense (cs++[1])=sem.residual ∧
           (cs≠[] → carry.exit=.done ∧ carry.v.keep.y=bank ([1] : List (ZMod p)) ∧
             RetirementWords carry.v ∧ RetiredPair carry.m ∧
-            PublicEuclidChain.UnitSpareFits p pre.length carry.v.keep.spare)) := by
+            PublicEuclidChain.UnitRetiredFits p pre.length carry.v.keep.spare carry.v.keep.b)) := by
   intro raw ps fs F₀ init sem s
   obtain ⟨e,r₀,events,xs,ys,z,_,_,_,_,origin,blank,scale,rawRun⟩ :=
     PublicSerialIngress.serial_raw_positive_first_admission (C := C) live hC pre lead h hl positive
@@ -3498,7 +3498,7 @@ theorem serial_raw_positive_residual_stride {p : ℕ} [Fact p.Prime] (live : Lan
       carry.v.block=⟨[],sem.emitted.flatMap factorFrame⟩ ∧ carry.exit=.done ∧
       carry.v.keep.y=bank ([1] : List (ZMod p)) ∧ carry.v.keep.nextC=bank (cs++[1]) ∧ cs≠[] ∧
       RetirementWords carry.v ∧ RetiredPair carry.m ∧
-      PublicEuclidChain.UnitSpareFits p pre.length carry.v.keep.spare ∧
+      PublicEuclidChain.UnitRetiredFits p pre.length carry.v.keep.spare carry.v.keep.b ∧
       ofDense (cs++[1])=sem.residual ∧ sem.residual.derivative=0 ∧
       ChargedSegment (tick live) start (.innerDone carry) events cap ∧
       ChargedSegment (tick live) (.innerDone carry) stop [] strideCap ∧

@@ -2712,7 +2712,7 @@ theorem serial_unit_inner_layer_with_spare {p : ℕ} [Fact p.Prime] (live : Lane
       (∀ tail, readFactors 1 (v.block.rest++tail)=some ([(W,1)],tail)) ∧
       v.count=⟨[],[]⟩ ∧ v.tags=nextTag true ∧
       (∃ (l : Layout) (i : ℕ), v.keep.row=bankRow (p := p) O l i) ∧
-      PublicEuclidChain.UnitSpareFits p span v.keep.spare := by
+      PublicEuclidChain.UnitRetiredFits p span v.keep.spare v.keep.b := by
   dsimp only
   obtain ⟨l,i,g,b,a,P,spare⟩ :=
     PublicSquarefreeGcd.unit_return_bounded_with_spare O ws cs E (same.trans unit)

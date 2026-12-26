@@ -216,13 +216,14 @@ theorem unit_return_bounded_with_spare {p : ℕ} [Fact p.Prime] {s : PublicEucli
       ChargedSegment tick (.run (.prior s) ⟨bank (ws++[1]),bank (cs++[1])⟩)
         (.ready ⟨⟨bank (ws++[1]),bank (cs++[1])⟩,
           ⟨bankRow (p := p) O l i,g,bank [a],b,⟨bank ([1] : List (ZMod p)),⟨[],[]⟩,⟨[],[]⟩⟩⟩⟩)
-        [] (E.budget+1+PublicEuclidMonic.unitCost p+1) ∧ PublicEuclidChain.UnitSpareFits p span g := by
+        [] (E.budget+1+PublicEuclidMonic.unitCost p+1) ∧ PublicEuclidChain.UnitRetiredFits p span g b := by
   have Run : ChargedSegment PublicEuclidChain.tick s (.done E.stop) [] E.budget :=
     ⟨E.budget,Nat.le_refl _,E.at_budget⟩
   have H := E.physical
   have Y := E.gcd
   have spare := E.unitSpare
-  generalize sameStop : E.stop = stop at Run H spare
+  have cap := E.unitCap
+  generalize sameStop : E.stop = stop at Run H spare cap
   generalize sameValue : E.value = V at H Y
   cases H with
   | divisor l old gs b pos nb =>
@@ -240,9 +241,9 @@ theorem unit_return_bounded_with_spare {p : ℕ} [Fact p.Prime] {s : PublicEucli
     have U := PublicEuclidMonic.unit_actual (bankRow (p := p) O l old) ⟨[],g⟩ b a
     have Q := through_monic (.prior s) ⟨bank (ws++[1]),bank (cs++[1])⟩ _ []
       (E.budget+1+PublicEuclidMonic.unitCost p) (by simpa only [List.nil_append] using T.join U)
-    exact ⟨l,old,⟨[],g⟩,b,a,Q,spare⟩
+    exact ⟨l,old,⟨[],g⟩,b,a,Q,⟨spare,cap⟩⟩
 
-/-- The original unit return, forgetting only the spare extent. -/
+/-- The original unit return, forgetting the extents of the retired lanes. -/
 theorem unit_return_bounded {p : ℕ} [Fact p.Prime] {s : PublicEuclidChain.State}
     {span : Nat} {R G : (ZMod p)[X]} (O : Ports) (ws cs : List (ZMod p))
     (E : PublicEuclidChain.Receipt span s O.word O.fixed O.original O.normalized R G)
