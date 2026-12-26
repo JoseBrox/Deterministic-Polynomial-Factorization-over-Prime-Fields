@@ -2880,6 +2880,32 @@ theorem initializer_spare_degree {p : ℕ} [Fact p.Prime] (fs : List (ZMod p)) :
     simp
   exact (right_factor_degree init.reconstruct mf).trans D.le
 
+private theorem kept_nonempty_ne_one {p : ℕ} [Fact p.Prime] {xs : List (ZMod p)}
+    (nonempty : xs≠[]) : ofDense (xs++[1])≠1 := by
+  intro h
+  have d := laterKeptDegree xs
+  rw [h,natDegree_one] at d
+  exact nonempty (List.length_eq_zero_iff.mp d.symm)
+
+/-- The nonunit third arm of the already admitted second filtration pair.
+A unit at either solve, or exhaustion at the second step, does not take it. -/
+def TagThreeNonunit {p : ℕ} [Fact p.Prime] (W G : (ZMod p)[X]) : Prop :=
+  let Y := normalize (EuclideanDomain.gcd W G)
+  let R := G /ₘ Y
+  Y≠1 ∧ R≠1 ∧ normalize (EuclideanDomain.gcd Y R)≠1
+
+/-- The actual second-to-third admission segment and the bound of its
+original continuation. The admission budget is already part of `cap`. -/
+def TagThreeNonunitCharge {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Meta k)
+    (n : PublicSerialNextLayer.State C k) (W G : (ZMod p)[X]) (h : Carry k) (cap : ℕ) : Prop :=
+  ∃ (before : List PackedCell) (entry : PublicSquarefreeGcd.State)
+    (a : PublicSquarefreeGcd.InnerAdmission p entry W G) (events : List Bool) (admit : ℕ),
+    ChargedSegment (PublicSerialThirdAdmission.tick live) (.prior (.prior n))
+      (.next (.gcd m.wire m.flag m.d m.w m.z m.pad ⟨[],before⟩
+        (.run (.prior a.chain) ⟨bank (a.ws++[1]),bank (a.cs++[1])⟩))) events admit ∧
+    ∀ N J : ℕ, max (W.natDegree+1) (G.natDegree+1)≤N → 3+G.natDegree≤J →
+      cap≤admit+(writeCost 3+1)+(G.natDegree+1)*laterOrdinaryStepCap p N J h.v.block.rest.length
+
 /-- Finish the actual already reached second admission. Only one second
 solve is performed. Its true nonunit return supplies the same frame and
 one residual scan for either the terminal append or the third admission. -/
@@ -2902,7 +2928,10 @@ theorem mounted_second_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Met
       (cs≠[] → h.exit=.done ∧ h.v.keep.y=bank ([1] : List (ZMod p)) ∧
         RetirementWords h.v ∧ (∃ u : ZMod p, h.extra=bank [u]) ∧ RetiredPairMeasured h) ∧
       OffTagBank m.z h.m.z ∧ (complete=false → RetiredOutput h) ∧
-      (cs≠[] → PublicEuclidChain.UnitSpareFits p G.natDegree h.v.keep.spare) := by
+      (cs≠[] → PublicEuclidChain.UnitSpareFits p G.natDegree h.v.keep.spare) ∧
+      (¬TagThreeNonunit W G ∨
+        TagThreeNonunit W G ∧ complete=false ∧ TagThreeNonunitCharge live m n
+          (normalize (EuclideanDomain.gcd W G)) (G /ₘ normalize (EuclideanDomain.gcd W G)) h cap) := by
   intro n sem
   have I : ChargedSegment (PublicSerialNextLayer.tick live) n n [] 0 := ⟨0,by decide,rfl⟩
   let WM : W.Monic := a.w_eq ▸ PublicSquarefreeDivision.monic_dense a.ws
@@ -2925,7 +2954,8 @@ theorem mounted_second_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Met
     have D := Prod.mk.inj (inner_unit_gcd_data W G 2 WM GM W₁ unit)
     refine ⟨false,⟨m,bank [u],v,.done⟩,a.cs,l,j,[],_,S,row,?_,C,a.c_eq.trans D.2.symm,
       (fun h => nomatch h),(fun _ => ⟨rfl,V,stamp,⟨u,rfl⟩,⟨[],blank,Nat.zero_le _⟩⟩),OffTagBank.refl m.z,
-      (fun _ => ⟨rfl,stamp.1,⟨[],blank,Nat.zero_le _⟩⟩),fun _ => spare⟩
+      (fun _ => ⟨rfl,stamp.1,⟨[],blank,Nat.zero_le _⟩⟩),fun _ => spare,
+      Or.inl (fun arm => arm.1 unit)⟩
     simpa only [sem,D.1,List.flatMap_cons,List.flatMap_nil,List.append_nil] using B
   have Yd : normalize (EuclideanDomain.gcd (ofDense (a.ws++[1])) (ofDense (a.cs++[1])))=Y := by
     rw [a.w_eq,a.c_eq]
@@ -2979,7 +3009,7 @@ theorem mounted_second_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Met
     have D₃ := Prod.mk.inj (inner_unit_gcd_data Y R 3 YM RM unit U)
     refine ⟨true,⟨m,v.tags,r',.done⟩,[],last.layout,last.pos,ev,_,T,row,?_,cv,?_,
       (fun _ => ⟨rfl,rfl,blank⟩),(fun hn => (hn rfl).elim),OffTagBank.refl m.z,
-      (fun e => nomatch e),fun hn => (hn rfl).elim⟩
+      (fun e => nomatch e),fun hn => (hn rfl).elim,Or.inl (fun arm => arm.2.1 Rone)⟩
     · change r'.block=_
       simp only [r',blockEq,Yeq,Demit,D₃.1,List.flatMap_append,List.flatMap_cons,List.flatMap_nil,List.append_nil,List.append_assoc]
     · exact one.trans (Dres.trans (D₃.2.trans Rone)).symm
@@ -3009,12 +3039,18 @@ theorem mounted_second_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Met
       (fun _ => ⟨exit,y,⟨count,Or.inr ⟨3,by decide,tagWord⟩⟩,⟨b,e⟩,
         retiredPairMeasured_at_frame h m q block₂ _ 3 hM word block⟩),hM.symm ▸ park_install m q,
       (fun _ => ⟨exit,count,retiredPairMeasured_at_frame h m q block₂ _ 3 hM word block⟩),
-      fun _ => spare.mono residualDegree⟩
+      fun _ => spare.mono residualDegree,
+      Or.inl (fun arm => arm.2.2 (by simpa only [Yeq,Ceq] using u))⟩
     · simpa only [Demit,D₃.1,Yeq,blockEq,List.flatMap_append,List.flatMap_cons,List.flatMap_nil,
         List.append_nil,List.append_assoc] using block
     · rwa [aC] at c
-  · obtain ⟨h,rs,l,j,out,cap,T,Hrow,Block,Cword,Cval,tail,park,retired,fit,_⟩ :=
+  · obtain ⟨h,rs,l,j,out,cap,T,Hrow,Block,Cword,Cval,tail,park,retired,fit,bound⟩ :=
       first_nonunit_finishes live m (.prior (.prior n)) block₂ tag a₃ u hw _ _ A
+    have bill : TagThreeNonunitCharge live m n (ofDense (ys++[1])) (ofDense (cs++[1])) h cap :=
+      ⟨block₂,_,a₃,ev++a₃.events,_,A,bound⟩
+    have entered : TagThreeNonunit W G :=
+      ⟨unit,(fun h => kept_nonempty_ne_one cp (Ceq.trans h)),
+        fun h => u (by simpa only [Yeq,Ceq] using h)⟩
     have outputs (X P X' P' : (ZMod p)[X]) (x : X.Monic) (p₀ : P.Monic)
         (x' : X'.Monic) (p₀' : P'.Monic) (hx : X=X') (hp : P=P') :
         ((squarefreeInner X P 3 x p₀).emitted,(squarefreeInner X P 3 x p₀).residual) =
@@ -3025,7 +3061,7 @@ theorem mounted_second_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Met
       (a₃.w_eq ▸ PublicSquarefreeDivision.monic_dense a₃.ws)
       (a₃.c_eq ▸ PublicSquarefreeDivision.monic_dense a₃.cs) YM RM Yeq Ceq)
     refine ⟨false,h,rs,l,j,out,cap,T,aO ▸ Hrow,?_,Cword,?_,(fun e => nomatch e),tail,park,
-      (fun _ => retired),?_⟩
+      (fun _ => retired),?_,Or.inr ⟨entered,rfl,by simpa only [Yeq,Ceq] using bill⟩⟩
     · simpa only [Demit,← D₃.1,blockEq,List.flatMap_append,List.append_assoc] using Block
     · exact Cval.trans (D₃.2.trans Dres.symm)
     · intro nz
@@ -3079,6 +3115,28 @@ private theorem inner_outputs_congr {p : ℕ} [Fact p.Prime] (tag : ℕ)
   rfl
 
 
+/-- The exact nonunit-third applicability test measured from the first
+filtration pair, not from an arbitrary returned block. -/
+def OrdinaryTagThreeNonunit {p : ℕ} [Fact p.Prime] (W G : (ZMod p)[X]) : Prop :=
+  let Y := normalize (EuclideanDomain.gcd W G)
+  let R := G /ₘ Y
+  Y≠1 ∧ R≠1 ∧ TagThreeNonunit Y R
+
+/-- The old first leg and the old second-to-finish leg on their common
+physical boundary, with the tag-three bound attached to the latter only. -/
+def OrdinaryTagThreeNonunitCharge {p : ℕ} [Fact p.Prime] (live : Lanes)
+    (W G : (ZMod p)[X]) (start stop : State C k) (h : Carry k)
+    (events : List Bool) (cap : ℕ) : Prop :=
+  ∃ (m : Meta k) (n : PublicSerialNextLayer.State C k)
+    (pre post : List Bool) (first second : ℕ),
+    stop=.innerDone h ∧ events=pre++post ∧ cap=first+second ∧
+    ChargedSegment (tick live) start (nextLayerEntry n) pre first ∧
+    ChargedSegment (tick live) (nextLayerEntry n) (.innerDone h) post second ∧
+    let Y := normalize (EuclideanDomain.gcd W G)
+    let R := G /ₘ Y
+    let Y₂ := normalize (EuclideanDomain.gcd Y R)
+    TagThreeNonunitCharge live m n Y₂ (R /ₘ Y₂) h second
+
 /-- The nonunit initializer's actual first admission needs no raw front
 end. The original first and second receipts give the entire ordinary
 pass, with the old degree-decreasing continuation for later tags. -/
@@ -3104,7 +3162,10 @@ theorem mounted_ordinary_after_admission_with_park {p : ℕ} [Fact p.Prime] (liv
           (cs≠[] → carry.exit=.done ∧ carry.v.keep.y=bank ([1] : List (ZMod p)) ∧
             RetirementWords carry.v ∧ RetiredPairMeasured carry ∧
             PublicEuclidChain.UnitSpareFits p G.natDegree carry.v.keep.spare)) ∧ OffTagBank z carry.m.z ∧
-      (last=.innerDone carry → RetiredOutput carry) := by
+      (last=.innerDone carry → RetiredOutput carry) ∧
+      (¬OrdinaryTagThreeNonunit W G ∨
+        OrdinaryTagThreeNonunit W G ∧ OrdinaryTagThreeNonunitCharge live W G (firstStart (.prior s) ⟨[],[]⟩)
+          last carry events cap) := by
   intro sem
   let m : Meta k := ⟨wire,flag,d,w,z,decide (p=2)⟩
   let extra : PackedHead := ⟨[],[]⟩
@@ -3125,7 +3186,7 @@ theorem mounted_ordinary_after_admission_with_park {p : ℕ} [Fact p.Prime] (liv
   · have D := Prod.mk.inj (inner_unit_gcd_data W G 1 WM GM W₁ u)
     refine ⟨_,⟨m,extra,v,.done⟩,l,j,_,cap,J,row,?_,
       Or.inr ⟨a.cs,rfl,Cword,a.c_eq.trans D.2.symm,fun _ => ⟨rfl,V,stamp,⟨[],blank,Nat.zero_le _⟩,spare⟩⟩,OffTagBank.refl z,
-      fun _ => ⟨rfl,stamp.1,⟨[],blank,Nat.zero_le _⟩⟩⟩
+      (fun _ => ⟨rfl,stamp.1,⟨[],blank,Nat.zero_le _⟩⟩),Or.inl (fun arm => arm.1 u)⟩
     change v.block=⟨[],(squarefreeInner W G 1 WM GM).emitted.flatMap factorFrame⟩
     simpa only [D.1,List.flatMap_cons,List.flatMap_nil,List.append_nil] using Bout
   obtain ⟨YM,RM,eqStep⟩ := PublicSquarefreeFirst.first_inner_data W G WM GM W₁
@@ -3134,18 +3195,19 @@ theorem mounted_ordinary_after_admission_with_park {p : ℕ} [Fact p.Prime] (liv
       (squarefreeInner Y R 2 YM RM).emitted := Eq.1
   have rem : sem.residual=(squarefreeInner Y R 2 YM RM).residual := Eq.2
   rcases tail with ⟨v,ev',cap,y₁,r₁,J,Cword,Bout,count,⟨l,j,row⟩⟩ |
-    ⟨v,ev',us,gs',a₂,cap,up,_,aY,_,aO₂,Yeq,Ceq,Bout,_,J⟩
+    ⟨v,ev',us,gs',a₂,cap,up,cp,aY,_,aO₂,Yeq,Ceq,Bout,_,J⟩
   · have unit₂ : normalize (EuclideanDomain.gcd Y R)=1 := by
       rw [show R=1 from r₁]
       exact normalize_eq_one.mpr (isUnit_of_dvd_one (EuclideanDomain.gcd_dvd_right _ _))
     have D₂ := Prod.mk.inj (inner_unit_gcd_data Y R 2 YM RM y₁ unit₂)
-    refine ⟨_,⟨m,extra,v,.done⟩,l,j,_,cap,J,row,?_,Or.inl ⟨rfl,rem.trans (D₂.2.trans r₁),Cword,count,blank⟩,OffTagBank.refl z,fun h => nomatch h⟩
+    refine ⟨_,⟨m,extra,v,.done⟩,l,j,_,cap,J,row,?_,Or.inl ⟨rfl,rem.trans (D₂.2.trans r₁),Cword,count,blank⟩,
+      OffTagBank.refl z,(fun h => nomatch h),Or.inl (fun arm => arm.2.1 r₁)⟩
     simpa only [em,D₂.1,List.flatMap_append,List.flatMap_cons,List.flatMap_nil,List.append_nil,
       PublicSquarefreeLayerFrame.semanticBlocks] using Bout
   · let before := (PublicSquarefreeFirst.firstBlock (W /ₘ Y)).flatMap factorFrame
     have J' := mounted_second_finishes (C := C) live m before blank a₂ (aY.symm ▸ up)
       (PublicSerialIngress.squarefree_output_width p)
-    obtain ⟨done,carry,cs,l,j,ev₂,cap₂,T,row,B₂,Cword,Cval,complete,retained,park,retired,fit⟩ := J'
+    obtain ⟨done,carry,cs,l,j,ev₂,cap₂,T,row,B₂,Cword,Cval,complete,retained,park,retired,fit,paid⟩ := J'
     have transport := Prod.mk.inj (inner_outputs_congr 2
       (a₂.w_eq ▸ PublicSquarefreeDivision.monic_dense a₂.ws)
       (a₂.c_eq ▸ PublicSquarefreeDivision.monic_dense a₂.cs) YM RM Yeq Ceq)
@@ -3159,7 +3221,7 @@ theorem mounted_ordinary_after_admission_with_park {p : ℕ} [Fact p.Prime] (liv
       rw [Emit,List.flatMap_append]
       exact B₂
     have residual : ofDense (cs++[1])=sem.residual := Cval.trans (transport.2.trans rem.symm)
-    refine ⟨_,carry,l,j,_,_,joinRun,aO₂ ▸ row,blocks,?_,park,?_⟩
+    refine ⟨_,carry,l,j,_,_,joinRun,aO₂ ▸ row,blocks,?_,park,?_,?_⟩
     · cases done
       · exact Or.inr ⟨cs,rfl,Cword,residual,fun h =>
           ⟨(retained h).1,(retained h).2.1,(retained h).2.2.1,(retained h).2.2.2.2,by
@@ -3175,6 +3237,22 @@ theorem mounted_ordinary_after_admission_with_park {p : ℕ} [Fact p.Prime] (liv
       · exact fun _ => retired rfl
       · intro h
         cases h
+    · rcases paid with early | ⟨entered,notDone,meter⟩
+      · have early' : ¬TagThreeNonunit Y R := by simpa only [Yeq,Ceq] using early
+        exact Or.inl (fun arm => early' arm.2.2)
+      · have entered' : TagThreeNonunit Y R := by simpa only [Yeq,Ceq] using entered
+        have arm : OrdinaryTagThreeNonunit W G :=
+          ⟨(fun h => kept_nonempty_ne_one up (Yeq.trans h)),
+            (fun h => kept_nonempty_ne_one cp (Ceq.trans h)),entered'⟩
+        let n₂ : PublicSerialNextLayer.State C k := .gcd m.wire m.flag m.d m.w m.z m.pad
+          ⟨[],before⟩ (.run (.prior a₂.chain) ⟨bank (a₂.ws++[1]),bank (a₂.cs++[1])⟩)
+        refine Or.inr ⟨arm,m,n₂,(out++ev')++a₂.events,ev₂,
+          cap+(PublicSquarefreeLayerTwo.prepBudget v+a₂.cost),cap₂,?_,rfl,rfl,J,?_,?_⟩
+        · simp only [notDone,Bool.false_eq_true,ite_false]
+        · simpa only [notDone,Bool.false_eq_true,ite_false] using T
+        · change TagThreeNonunitCharge live m n₂ (normalize (EuclideanDomain.gcd Y R))
+            (R /ₘ normalize (EuclideanDomain.gcd Y R)) carry cap₂
+          simpa only [Yeq,Ceq] using meter
 
 theorem mounted_ordinary_after_admission {p : ℕ} [Fact p.Prime] (live : Lanes)
     (s : PublicSerialIngress.FirstBlockState C k) (wire : WordHead) (flag : Bool)
@@ -3197,7 +3275,7 @@ theorem mounted_ordinary_after_admission {p : ℕ} [Fact p.Prime] (live : Lanes)
           carry.v.keep.nextC=bank (cs++[1]) ∧ ofDense (cs++[1])=sem.residual ∧
           (cs≠[] → carry.exit=.done ∧ carry.v.keep.y=bank ([1] : List (ZMod p)) ∧
             RetirementWords carry.v ∧ RetiredPair carry.m)) := by
-  obtain ⟨last,h,l,j,events,cap,run,row,blocks,shape,_,_⟩ :=
+  obtain ⟨last,h,l,j,events,cap,run,row,blocks,shape,_,_,_⟩ :=
     mounted_ordinary_after_admission_with_park live s wire flag d w z blank a wp out t H
   refine ⟨last,h,l,j,events,cap,run,row,blocks,?_⟩
   rcases shape with ⟨complete,residual,word,count,_⟩ | ⟨cs,done,word,residual,retired⟩
@@ -3262,7 +3340,7 @@ theorem serial_raw_positive_ordinary {p : ℕ} [Fact p.Prime] (live : Lanes)
     let WM : W₀.Monic := PublicSquarefreeDivision.monic_dense ws
     let GM : G₀.Monic := PublicSquarefreeDivision.monic_dense gs
     have D := Prod.mk.inj (inner_outputs_congr 1 WM GM init.w_monic init.c_monic W G)
-    obtain ⟨last,carry,l,j,ev',cap,run,row,blocks,shape,park,_⟩ :=
+    obtain ⟨last,carry,l,j,ev',cap,run,row,blocks,shape,park,_,_⟩ :=
       mounted_ordinary_after_admission_with_park live s wireH flag d w z blank ad wp ((events++ev)++ad.events) _ H
     refine ⟨e,r₀,z,last,carry,l,j,ev',cap,origin,blank,park.retainedScaleWithin scale,run,aO ▸ row,?_,?_⟩
     · have emit : (squarefreeInner W₀ G₀ 1 WM GM).emitted=sem.emitted := D.1

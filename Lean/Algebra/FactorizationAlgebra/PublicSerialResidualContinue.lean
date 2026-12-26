@@ -1943,7 +1943,7 @@ theorem contracted_nonunit_from_issued {p : ℕ} [Fact p.Prime] (live : Lanes)
   have blank' : PublicHigherCutoffScale.TagPairBlank v'.z := by
     change WordBitView (A.install pair).pair ⟨[],[]⟩
     simpa only [OrdinaryRepark.pair_install] using blank
-  obtain ⟨last,carry,l,i,ev,cap,J',row,blocks,shape,off,retiredOutput⟩ :=
+  obtain ⟨last,carry,l,i,ev,cap,J',row,blocks,shape,off,retiredOutput,_⟩ :=
     PublicSerialThirdContinue.mounted_ordinary_after_admission_with_park live (.prior s ⟨[],[]⟩)
       v'.wire v'.flag v'.d v'.w v'.z blank' j (jW.symm ▸ wp) ([]++j.events) (0+1+j.cost)
       (by simpa only [jW,jC] using J)
