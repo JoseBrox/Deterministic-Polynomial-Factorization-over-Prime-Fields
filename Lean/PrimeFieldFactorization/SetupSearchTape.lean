@@ -137,16 +137,31 @@ private def afterValue (e : Bool) (q : Head) (p : List Frag) (tail : List Cell) 
   if e then ⟨.backCache,q,back p (.data .stop::tail)⟩
   else ⟨.backQuery,q,mount (.stop::p) tail⟩
 
-private theorem valueRun (v : List Bool) (p : List Frag) (t : List Cell) (q : Head) (e : Bool) :
-    execute tick (v.length+1) ⟨.value e,q,valueHead p v t⟩ =
-      (afterValue e q ((bits v).reverse ++ p) t,if e then frame v else []) := by
+private theorem value_prefix (v : List Bool) (p : List Frag) (t : List Cell) (q : Head)
+    (e : Bool) :
+    execute tick v.length ⟨.value e,q,valueHead p v t⟩ =
+      (⟨.value e,q,mount ((bits v).reverse ++ p) (.data .stop :: t)⟩,
+        if e then v.map some else []) := by
   induction v generalizing p with
-  | nil => cases e <;> cases p <;> rfl
+  | nil => cases e <;> rfl
   | cons b bs ih =>
     have h : tick ⟨.value e,q,valueHead p (b::bs) t⟩ =
         (⟨.value e,q,valueHead (.bit b::p) bs t⟩,if e then [some b] else []) := rfl
     rw [List.length_cons,next h,ih]
-    cases e <;> simp [bits, frame,List.append_assoc]
+    cases e <;> simp [bits,List.append_assoc]
+
+private theorem valueRun (v : List Bool) (p : List Frag) (t : List Cell) (q : Head) (e : Bool) :
+    execute tick (v.length+1) ⟨.value e,q,valueHead p v t⟩ =
+      (afterValue e q ((bits v).reverse ++ p) t,if e then frame v else []) := by
+  have E : tick ⟨.value e,q,mount ((bits v).reverse ++ p) (.data .stop :: t)⟩ =
+      (afterValue e q ((bits v).reverse ++ p) t, if e then [none] else []) := by
+    cases e <;> cases h : (bits v).reverse ++ p <;> rfl
+  rw [execute_add,value_prefix]
+  change ((execute tick 1 ⟨.value e,q,mount ((bits v).reverse ++ p) (.data .stop :: t)⟩).1,
+    (if e then v.map some else []) ++
+      (execute tick 1 ⟨.value e,q,mount ((bits v).reverse ++ p) (.data .stop :: t)⟩).2) = _
+  simp only [execute.eq_2,E,execute.eq_1,List.append_nil]
+  cases e <;> rfl
 
 /-- Initial ready state; the key's trailing separator is read and charged
 by the comparator, and the query is rewound to the same head position. -/
@@ -198,35 +213,109 @@ private def terminalTime (x v : List Bool) (p : List Frag) :=
   ((x.length+1)+(v.length+1))+
     ((((bits v).reverse ++ .sep :: (bits x).reverse ++ p).length+1)+(x.length+2))
 
-/-- The successful read returns to the original mount even after skipped
-records, paying for every backward move over the preserved history. -/
-private theorem readRun (x v : List Bool) (qt ct : List Cell) (p : List Frag) :
-    execute tick (terminalTime x v p) (readyPrefix x qt p (record x v ++ ct)) =
-      (ready x qt (cells p.reverse ++ record x v ++ ct), frame v) := by
-  have hstart : readyPrefix x qt p (record x v ++ ct) =
-      ⟨.cmp true,query [] x qt,key p x (cells (bits v) ++ .data .stop :: ct)⟩ := by
-    simp [readyPrefix,record,key,query,List.append_assoc]
-  have hcmp := compareRun x x [] p qt (cells (bits v) ++ .data .stop :: ct) true
-  rw [Nat.max_self] at hcmp
-  rw [hstart,terminalTime,execute_add,execute_add,hcmp]
-  simp only [decide_true, Bool.and_self, List.nil_append, List.append_nil]
+/-- Split the existing hit trace at its only delimiter; the return portion first reaches
+the comparison phase with both original heads restored. -/
+def HitTrace (source ready : State) (v : List Bool) (cost : Nat) : Prop :=
+  ∃ (before after : State) (pre backTime : Nat), cost = pre+1+backTime ∧ 0 < backTime ∧
+    execute tick pre source = (before,v.map some) ∧ tick before = (after,[none]) ∧
+    execute tick backTime after = (ready,[]) ∧ ready.phase = .cmp true ∧
+    ∀ i < backTime, (execute tick i after).1.phase ≠ .cmp true
+
+private def backState (cache : Bool) (p : List Frag) (r : List Cell) (other : Head) : State :=
+  if cache then ⟨.backCache,other,back p r⟩ else ⟨.backQuery,back p r,other⟩
+
+private theorem back_stays (cache : Bool) (p : List Frag) (r : List Cell)
+    (other : Head) (i : Nat) (hi : i ≤ p.length) :
+    (execute tick i (backState cache p r other)).1.phase =
+      (if cache then .backCache else .backQuery) := by
+  induction p generalizing r i with
+  | nil =>
+    have h : i = 0 := by simpa using hi
+    subst i
+    cases cache <;> rfl
+  | cons f fs ih =>
+    cases i with
+    | zero => cases cache <;> rfl
+    | succ i =>
+      have T : tick (backState cache (f::fs) r other) =
+          (backState cache fs (.data f::r) other,[]) := by
+        cases cache <;> cases fs <;> rfl
+      rw [execute.eq_2,T]
+      exact ih (.data f::r) i (by simp only [List.length_cons] at hi; omega)
+
+private theorem read_split (x v : List Bool) (qt ct : List Cell) (p : List Frag) :
+    HitTrace (readyPrefix x qt p (record x v ++ ct))
+      (ready x qt (cells p.reverse ++ record x v ++ ct)) v (terminalTime x v p) := by
+  let qp := Frag.sep :: (bits x).reverse
   let q := query ((bits x).reverse) [] qt
-  let z := (bits v).reverse ++ .sep :: (bits x).reverse ++ p
-  let vstart : State := ⟨.value true,q,valueHead (.sep :: (bits x).reverse ++ p) v ct⟩
-  have hv : execute tick (v.length+1) vstart =
-      (⟨.backCache,q,back z (.data .stop::ct)⟩,frame v) := by
-    simpa [vstart,z,afterValue] using valueRun v (.sep :: (bits x).reverse ++ p) ct q true
-  change ((execute tick ((z.length+1)+(x.length+2)) (execute tick (v.length+1) vstart).1).1,
-    (execute tick (v.length+1) vstart).2 ++
-      (execute tick ((z.length+1)+(x.length+2)) (execute tick (v.length+1) vstart).1).2) = _
-  rw [hv,execute_add]
-  simp only [cacheBack,List.nil_append]
-  change ((execute tick (x.length+2) ⟨.backQuery,query ((bits x).reverse) [] qt,
-      mount [] (cells z.reverse ++ .data .stop :: ct)⟩).1,
-    frame v ++ (execute tick (x.length+2) ⟨.backQuery,query ((bits x).reverse) [] qt,
-      mount [] (cells z.reverse ++ .data .stop :: ct)⟩).2) = _
-  rw [query_back]
-  simp [z,ready,record,cells,List.append_assoc]
+  have hq : q = back qp qt := rfl
+  let cp := (bits v).reverse ++ .sep :: (bits x).reverse ++ p
+  let c := mount [] (cells cp.reverse ++ .data .stop :: ct)
+  let before : State := ⟨.value true,q,mount cp (.data .stop :: ct)⟩
+  let after := backState true cp (.data .stop :: ct) q
+  refine ⟨before,after,x.length+1+v.length,(cp.length+1)+(qp.length+1),?_,by omega,?_,?_,?_,rfl,?_⟩
+  · simp [terminalTime,qp,cp,bits]
+    omega
+  · have hstart : readyPrefix x qt p (record x v ++ ct) =
+        ⟨.cmp true,query [] x qt,key p x (cells (bits v) ++ .data .stop :: ct)⟩ := by
+      simp [readyPrefix,record,key,query,List.append_assoc]
+    have hcmp := compareRun x x [] p qt (cells (bits v) ++ .data .stop :: ct) true
+    rw [Nat.max_self] at hcmp
+    rw [hstart,execute_add,hcmp]
+    simp only [List.append_nil,decide_true,Bool.and_self,List.nil_append]
+    change execute tick v.length ⟨.value true,q,valueHead (.sep :: (bits x).reverse ++ p) v ct⟩ = _
+    simp [value_prefix,before,cp]
+  · change tick ⟨.value true,q,mount cp (.data .stop :: ct)⟩ =
+      (⟨.backCache,q,back cp (.data .stop :: ct)⟩,[none])
+    cases cp <;> rfl
+  · rw [execute_add]
+    change ((execute tick _ (execute tick _ ⟨.backCache,q,back cp (.data .stop :: ct)⟩).1).1,
+      (execute tick _ ⟨.backCache,q,back cp (.data .stop :: ct)⟩).2 ++
+      (execute tick _ (execute tick _ ⟨.backCache,q,back cp (.data .stop :: ct)⟩).1).2) = _
+    rw [cacheBack]
+    change execute tick (qp.length+1) ⟨.backQuery,q,c⟩ = _
+    rw [hq,queryBack]
+    simp [c,cp,qp,ready,record,query,cells,List.append_assoc]
+  · intro i hi
+    by_cases h : i ≤ cp.length
+    · have R := back_stays true cp (.data .stop :: ct) q i h
+      rw [show (if true then Phase.backCache else .backQuery) = .backCache from rfl] at R
+      change (execute tick i after).1.phase = .backCache at R
+      rw [R]
+      decide
+    · have him : cp.length+1 ≤ i := by omega
+      obtain ⟨j,hj⟩ := Nat.exists_eq_add_of_le him
+      have hcap : j ≤ qp.length := by omega
+      rw [hj,execute_add]
+      change (execute tick j (execute tick (cp.length+1)
+        ⟨.backCache,q,back cp (.data .stop :: ct)⟩).1).1.phase ≠ _
+      rw [cacheBack]
+      change (execute tick j ⟨.backQuery,q,c⟩).1.phase ≠ _
+      rw [hq]
+      have R := back_stays false qp qt c j hcap
+      change (execute tick j ⟨.backQuery,back qp qt,c⟩).1.phase = .backQuery at R
+      rw [R]
+      decide
+
+theorem HitTrace.exec {source ready : State} {v : List Bool} {cost : Nat}
+    (h : HitTrace source ready v cost) :
+    execute tick cost source = (ready,frame v) := by
+  obtain ⟨a,b,pre,bk,rfl,_,P,D,R,_,_⟩ := h
+  rw [Nat.add_assoc,execute_add,P]
+  change ((execute tick (1+bk) a).1, v.map some ++ (execute tick (1+bk) a).2) = _
+  rw [show 1+bk=bk+1 by omega,execute.eq_2,D]
+  change ((execute tick bk b).1,v.map some ++ ([none] ++ (execute tick bk b).2)) = _
+  rw [R]
+  simp [frame]
+
+private theorem HitTrace.prepend {source middle ready : State} {v : List Bool}
+    {headTime time : Nat} (P : execute tick headTime source = (middle,[]))
+    (h : HitTrace middle ready v time) :
+    HitTrace source ready v (headTime+time) := by
+  obtain ⟨a,b,pre,bk,rfl,hbk,H,Q,R,rf,S⟩ := h
+  refine ⟨a,b,headTime+pre,bk,by omega,hbk,?_,Q,R,rf,S⟩
+  rw [execute_add,P]
+  simp [H]
 
 private theorem keyBits_inj {a b : Nat} (h : keyBits a = keyBits b) : a = b := by
   have hw : a.log2 + 1 = b.log2 + 1 := by
@@ -259,13 +348,13 @@ def cmpCost (width : Nat → Nat) (k j : Nat) : Nat :=
 are charged here. -/
 def readCost (encode : V → List Bool) (_k : Nat) (v : V) := 2*(encode v).length+2
 
-private theorem lookup_copy (encode : V → List Bool) (width : Nat → Nat)
+private theorem lookup_trace (encode : V → List Bool) (width : Nat → Nat)
     (k : Nat) (s : List (Nat × V)) (v : V) (qt : List Cell) (p : List Frag)
     (width_ok : ∀ a ∈ s, width a.1 = (encode a.2).length)
     (found : (lookup (cmpCost width) k s).1 = some v) :
-    execute tick ((lookup (cmpCost width) k s).2 + readCost encode k v + p.length)
-      (readyPrefix (keyBits k) qt p (pack encode s)) =
-      (ready (keyBits k) qt (cells p.reverse ++ pack encode s), frame (encode v)) := by
+    HitTrace (readyPrefix (keyBits k) qt p (pack encode s))
+      (ready (keyBits k) qt (cells p.reverse ++ pack encode s)) (encode v)
+      ((lookup (cmpCost width) k s).2 + readCost encode k v + p.length) := by
   induction s generalizing p with
   | nil => simp [lookup] at found
   | cons a xs ih =>
@@ -278,8 +367,8 @@ private theorem lookup_copy (encode : V → List Bool) (width : Nat → Nat)
       have ht : cmpCost width k k + readCost encode k v + p.length =
           terminalTime (keyBits k) (encode v) p := by
         simp [cmpCost,readCost,terminalTime,bits]; omega
-      rw [ht,readRun]
-      simp [List.append_assoc]
+      rw [ht]
+      simpa [List.append_assoc] using read_split (keyBits k) (encode v) qt (pack encode xs) p
     · have hkw : width j = (encode w).length := width_ok (j,w) (by simp)
       have hd : keyBits k ≠ keyBits j := fun h => e (keyBits_inj h)
       have hnext : (lookup (cmpCost width) k xs).1 = some v := by
@@ -299,12 +388,18 @@ private theorem lookup_copy (encode : V → List Bool) (width : Nat → Nat)
         simp only [List.length_append,List.length_reverse]
         omega
       simp only [lookup,e,↓reduceIte,pack]
-      rw [ht',execute_add,passRun _ _ _ _ _ p hd]
-      have hx := ih (f.reverse ++ p) hpre hnext
-      change ((execute tick _ (readyPrefix (keyBits k) qt (f.reverse ++ p) (pack encode xs))).1,
-        [] ++ (execute tick _ (readyPrefix (keyBits k) qt (f.reverse ++ p) (pack encode xs))).2) = _
-      rw [hx]
-      simp [f,record_cells,cells,List.append_assoc]
+      rw [ht']
+      have hx := (ih (f.reverse ++ p) hpre hnext).prepend
+        (passRun (keyBits k) (keyBits j) (encode w) qt (pack encode xs) p hd)
+      simpa [f,record_cells,cells,List.append_assoc] using hx
+
+theorem request_hit_trace (encode : V → List Bool) (width : Nat → Nat)
+    (k : Nat) (s : List (Nat × V)) (v : V) (qt : List Cell)
+    (width_ok : ∀ a ∈ s, width a.1 = (encode a.2).length)
+    (found : (lookup (cmpCost width) k s).1 = some v) :
+    let m := ready (keyBits k) qt (pack encode s)
+    HitTrace m m (encode v) ((lookup (cmpCost width) k s).2 + readCost encode k v) := by
+  simpa [ready,readyPrefix,cells] using lookup_trace encode width k s v qt [] width_ok found
 
 /-- For any official successful request, the physical two-head machine
 really searches from the front, skips every earlier nonmatching record,
@@ -322,8 +417,7 @@ theorem request_hit_exec (encode : V → List Bool) (width : Nat → Nat)
       (ready (keyBits k) qt (pack encode s),frame (encode v)) := by
   rw [show request (cmpCost width) (readCost encode) store build k s = _ from
       request_hit (cmpCost width) (readCost encode) store build k s found]
-  exact ⟨rfl,rfl,rfl,rfl, by
-    simpa [ready,readyPrefix,cells] using lookup_copy encode width k s v qt [] width_ok found⟩
+  exact ⟨rfl,rfl,rfl,rfl,(request_hit_trace encode width k s v qt width_ok found).exec⟩
 
 /-- A miss stops with the query ready, but with cache head *on* the
 original sentinel. The move to its right is a separate handoff tick. -/

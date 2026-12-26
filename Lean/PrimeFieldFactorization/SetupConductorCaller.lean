@@ -286,6 +286,32 @@ private theorem producer_recovery (rs : List Record) (r : Record) (tail : List I
   rw [H',hflags] at L
   exact ⟨digits,hv,n,Nat.le_trans hn ht,L⟩
 
+/-- Continue with the original selected-index producer and its actual cache store/readback.
+The query and cache here are precisely the ready owners returned by the miss handoff. -/
+theorem build_insert_from_produce (k : Nat) (old qt : List Cell) (rs : List Record) (r : Record)
+    (tail : List In) (fail : ∀ a ∈ rs, a.accepts = false) (pass : r.accepts = true) :
+    ∃ (digits : List Bool), UnaryIndexTape.value digits = rs.length+2 ∧
+      ChargedSegment tick
+        (.produce (.boot (encode (rs++[r])++tail))
+          (SearchTape.ready (keyBits k) qt old).query (SearchTape.ready (keyBits k) qt old).cache)
+        (.insert (InsertTape.finish (keyBits k) digits [] old))
+        (((List.replicate rs.length false ++ [true]).map .flag) ++ (frame digits).map .payload)
+        ((10*rs.length+17)+frameTime (keyBits k) digits+
+          (InsertTape.storeCost id k digits+InsertTape.readCost id k digits)) := by
+  let x := keyBits k
+  let m := SearchTape.ready x qt old
+  obtain ⟨digits,hv,P⟩ := producer_recovery rs r tail m.query m.cache fail pass
+  have F : ChargedSegment tick (.produce (.count (UnaryIndexTape.hit [] digits)) m.query m.cache)
+      (.insert (InsertTape.start x digits [] old)) [] (frameTime x digits) :=
+    ⟨_,Nat.le_refl _,frame_run x digits qt old⟩
+  have I : ChargedSegment tick (.insert (InsertTape.start x digits [] old))
+      (.insert (InsertTape.finish x digits [] old)) ((frame digits).map .payload)
+      (InsertTape.storeCost id k digits+InsertTape.readCost id k digits) := by
+    refine ⟨_,Nat.le_refl _,?_⟩
+    rw [lift_insert,show InsertTape.storeCost id k digits+InsertTape.readCost id k digits =
+      InsertTape.writeTime x digits+hitTime x digits from rfl,InsertTape.insert_and_read]
+  exact ⟨digits,hv,by simpa using (P.join F).join I⟩
+
 /-- All four stages are one trace: physical cache miss and handoff, the
 bounded existing conductor caller, framing its *actual* binary output,
 and physical cache insertion/readback. The final cache is the old cache
@@ -311,17 +337,8 @@ theorem miss_build_insert (k : Nat) (s : List (Nat × List Bool)) (width : Nat �
   let l := (lookup (SearchTape.cmpCost width) k s).2+1
   have L : ChargedSegment tick (.find m atoms) (.produce (.boot atoms) m.query m.cache) [] l :=
     ⟨l,Nat.le_refl _,start_producer id width k s qt atoms width_ok absent⟩
-  obtain ⟨digits,hv,P⟩ := producer_recovery rs r tail m.query m.cache fail pass
-  have F : ChargedSegment tick (.produce (.count (UnaryIndexTape.hit [] digits)) m.query m.cache)
-      (.insert (InsertTape.start x digits [] old)) [] (frameTime x digits) :=
-    ⟨_,Nat.le_refl _,frame_run x digits qt old⟩
-  have I : ChargedSegment tick (.insert (InsertTape.start x digits [] old))
-      (.insert (InsertTape.finish x digits [] old)) ((frame digits).map .payload)
-      (InsertTape.storeCost id k digits+InsertTape.readCost id k digits) := by
-    refine ⟨_,Nat.le_refl _,?_⟩
-    rw [lift_insert,show InsertTape.storeCost id k digits+InsertTape.readCost id k digits =
-      InsertTape.writeTime x digits+hitTime x digits from rfl,InsertTape.insert_and_read]
-  exact ⟨digits,hv,by simpa using ((L.join P).join F).join I⟩
+  obtain ⟨digits,hv,T⟩ := build_insert_from_produce k old qt rs r tail fail pass
+  exact ⟨digits,hv,by simpa [l,Nat.add_assoc] using L.join T⟩
 
 /-- Specialization to the existing executable short-circuit caller. The
 condition on the tape records follows from its exact Boolean callbacks,
