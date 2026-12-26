@@ -2371,6 +2371,22 @@ def laterOrdinaryStepCap (p N J B : ℕ) : ℕ :=
   max (PublicEuclidChain.spanBudget p N+1+PublicEuclidMonic.unitCost p+1+1+U)
     (laterNonunitHeadCap p N+(laterContinuationWriterCap p (laterOwnedUniformCap p N) N T B+U))
 
+/-- A longer returned block can only increase the shared writer allowance. -/
+theorem laterOrdinaryStepCap_mono_extent (p N J : ℕ) :
+    Monotone (laterOrdinaryStepCap p N J) := by
+  intro b B hb
+  have writer : laterWriterCap p N (width J) b≤laterWriterCap p N (width J) B := by
+    unfold laterWriterCap
+    omega
+  have nextWriter : laterContinuationWriterCap p (laterOwnedUniformCap p N) N (width J) b≤
+      laterContinuationWriterCap p (laterOwnedUniformCap p N) N (width J) B := by
+    unfold laterContinuationWriterCap
+    dsimp only
+    omega
+  unfold laterOrdinaryStepCap
+  dsimp only
+  exact max_le_max (by omega) (by omega)
+
 private theorem laterKeptDegree {p : ℕ} [Fact p.Prime] (xs : List (ZMod p)) :
     (ofDense (xs++[1])).natDegree=xs.length := by
   rw [ofDense_degree _ (PublicHigherDerivativeTrim.canonical_kept xs (1 : ZMod p) one_ne_zero)]
@@ -2897,14 +2913,16 @@ def TagThreeNonunit {p : ℕ} [Fact p.Prime] (W G : (ZMod p)[X]) : Prop :=
 /-- The actual second-to-third admission segment and the bound of its
 original continuation. The admission budget is already part of `cap`. -/
 def TagThreeNonunitCharge {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Meta k)
-    (n : PublicSerialNextLayer.State C k) (W G : (ZMod p)[X]) (h : Carry k) (cap : ℕ) : Prop :=
+    (n : PublicSerialNextLayer.State C k) (W G : (ZMod p)[X]) (h : Carry k) (cap : ℕ)
+    (extra : ℕ → Prop := fun _ => True) : Prop :=
   ∃ (before : List PackedCell) (entry : PublicSquarefreeGcd.State)
     (a : PublicSquarefreeGcd.InnerAdmission p entry W G) (events : List Bool) (admit : ℕ),
     ChargedSegment (PublicSerialThirdAdmission.tick live) (.prior (.prior n))
       (.next (.gcd m.wire m.flag m.d m.w m.z m.pad ⟨[],before⟩
         (.run (.prior a.chain) ⟨bank (a.ws++[1]),bank (a.cs++[1])⟩))) events admit ∧
-    ∀ N J : ℕ, max (W.natDegree+1) (G.natDegree+1)≤N → 3+G.natDegree≤J →
-      cap≤admit+(writeCost 3+1)+(G.natDegree+1)*laterOrdinaryStepCap p N J h.v.block.rest.length
+    (∀ N J : ℕ, max (W.natDegree+1) (G.natDegree+1)≤N → 3+G.natDegree≤J →
+      cap≤admit+(writeCost 3+1)+(G.natDegree+1)*laterOrdinaryStepCap p N J h.v.block.rest.length) ∧
+    extra admit
 
 /-- Finish the actual already reached second admission. Only one second
 solve is performed. Its true nonunit return supplies the same frame and
@@ -3047,7 +3065,7 @@ theorem mounted_second_finishes {p : ℕ} [Fact p.Prime] (live : Lanes) (m : Met
   · obtain ⟨h,rs,l,j,out,cap,T,Hrow,Block,Cword,Cval,tail,park,retired,fit,bound⟩ :=
       first_nonunit_finishes live m (.prior (.prior n)) block₂ tag a₃ u hw _ _ A
     have bill : TagThreeNonunitCharge live m n (ofDense (ys++[1])) (ofDense (cs++[1])) h cap :=
-      ⟨block₂,_,a₃,ev++a₃.events,_,A,bound⟩
+      ⟨block₂,_,a₃,ev++a₃.events,_,A,bound,True.intro⟩
     have entered : TagThreeNonunit W G :=
       ⟨unit,(fun h => kept_nonempty_ne_one cp (Ceq.trans h)),
         fun h => u (by simpa only [Yeq,Ceq] using h)⟩
@@ -3126,7 +3144,7 @@ def OrdinaryTagThreeNonunit {p : ℕ} [Fact p.Prime] (W G : (ZMod p)[X]) : Prop 
 physical boundary, with the tag-three bound attached to the latter only. -/
 def OrdinaryTagThreeNonunitCharge {p : ℕ} [Fact p.Prime] (live : Lanes)
     (W G : (ZMod p)[X]) (start stop : State C k) (h : Carry k)
-    (events : List Bool) (cap : ℕ) : Prop :=
+    (events : List Bool) (cap : ℕ) (extra : ℕ → ℕ → Prop := fun _ _ => True) : Prop :=
   ∃ (m : Meta k) (n : PublicSerialNextLayer.State C k)
     (pre post : List Bool) (first second : ℕ),
     stop=.innerDone h ∧ events=pre++post ∧ cap=first+second ∧
@@ -3135,7 +3153,7 @@ def OrdinaryTagThreeNonunitCharge {p : ℕ} [Fact p.Prime] (live : Lanes)
     let Y := normalize (EuclideanDomain.gcd W G)
     let R := G /ₘ Y
     let Y₂ := normalize (EuclideanDomain.gcd Y R)
-    TagThreeNonunitCharge live m n Y₂ (R /ₘ Y₂) h second
+    TagThreeNonunitCharge live m n Y₂ (R /ₘ Y₂) h second (extra first)
 
 /-- The nonunit initializer's actual first admission needs no raw front
 end. The original first and second receipts give the entire ordinary

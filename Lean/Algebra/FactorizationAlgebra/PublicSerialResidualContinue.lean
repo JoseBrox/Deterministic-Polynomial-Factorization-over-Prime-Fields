@@ -1869,6 +1869,21 @@ private theorem on_ordinary (live : Lanes) (pad : Bool) (earlier : PackedHead)
   | zero => rfl
   | succ n ih => simp only [execute.eq_2,contractedOrdinaryTick,ih]
 
+/-- A proof-only outer prefix ending at the already mounted ordinary
+entry. The guarded branch keeps its original local receipt and exact
+split of the aggregate emissions and allowance. -/
+def OrdinaryTagThreePrefix {p : ℕ} [Fact p.Prime] {σ : Type} (live : Lanes)
+    (step : σ → σ × List Bool) (start : σ) (wrap : PublicSerialThirdContinue.State C k → σ)
+    (W G : (ZMod p)[X]) (last : PublicSerialThirdContinue.State C k)
+    (h : PublicSerialThirdContinue.Carry k) (events : List Bool) (cap : ℕ)
+    (extra : ℕ → ℕ → ℕ → Prop := fun _ _ _ => True) : Prop :=
+  ¬PublicSerialThirdContinue.OrdinaryTagThreeNonunit W G ∨
+    PublicSerialThirdContinue.OrdinaryTagThreeNonunit W G ∧
+    ∃ (innerStart : PublicSerialThirdContinue.State C k) (pre post : List Bool) (outer core : ℕ),
+      events=pre++post ∧ cap=outer+core ∧
+      ChargedSegment step start (wrap innerStart) pre outer ∧
+      PublicSerialThirdContinue.OrdinaryTagThreeNonunitCharge live W G innerStart last h post core (extra outer)
+
 /-- Consume the literal nonunit initializer emission on the existing controller.
 The reserve and previous (possibly right-fenced) output are the supplied heads.
 Only the ordinary tag pair can change; the returned block starts empty and has
@@ -1905,7 +1920,11 @@ theorem contracted_nonunit_from_issued {p : ℕ} [Fact p.Prime] (live : Lanes)
           (cs'≠[] → carry.exit=.done ∧ carry.v.keep.y=bank ([1] : List (ZMod p)) ∧
             PublicSerialThirdContinue.RetirementWords carry.v ∧ PublicSerialThirdContinue.RetiredPairMeasured carry ∧
             PublicEuclidChain.UnitSpareFits p fs.length carry.v.keep.spare)) ∧
-      (last=.innerDone carry → PublicSerialThirdContinue.RetiredOutput carry) := by
+      (last=.innerDone carry → PublicSerialThirdContinue.RetiredOutput carry) ∧
+      OrdinaryTagThreePrefix live (contractedOrdinaryTick live)
+        (.front reserve (.quotient pad held (.emit (.ready (PublicQuotientComplete.saved R gs q) (bank cs)))))
+        (fun q => .ordinary pad held.2.2 q) next.w next.c last carry events
+        (contractedReparkCost (bank (fs++[1]))+(eraseCost ([] : List Bool) bits+1)+cap) := by
   intro kept F next inner
   subst reserve
   obtain ⟨ws,rows⟩ := PublicSquarefreeGcd.leading_one_words cs (W.symm ▸ next.w_monic)
@@ -1943,7 +1962,7 @@ theorem contracted_nonunit_from_issued {p : ℕ} [Fact p.Prime] (live : Lanes)
   have blank' : PublicHigherCutoffScale.TagPairBlank v'.z := by
     change WordBitView (A.install pair).pair ⟨[],[]⟩
     simpa only [OrdinaryRepark.pair_install] using blank
-  obtain ⟨last,carry,l,i,ev,cap,J',row,blocks,shape,off,retiredOutput,_⟩ :=
+  obtain ⟨last,carry,l,i,ev,cap,J',row,blocks,shape,off,retiredOutput,tagThree⟩ :=
     PublicSerialThirdContinue.mounted_ordinary_after_admission_with_park live (.prior s ⟨[],[]⟩)
       v'.wire v'.flag v'.d v'.w v'.z blank' j (jW.symm ▸ wp) ([]++j.events) (0+1+j.cost)
       (by simpa only [jW,jC] using J)
@@ -1952,7 +1971,8 @@ theorem contracted_nonunit_from_issued {p : ℕ} [Fact p.Prime] (live : Lanes)
       (.ordinary A.pad A.earlier (A.install pair).start) (.ordinary A.pad A.earlier last) ev cap :=
     ⟨n,hn,by rw [on_ordinary]; rw [show (A.install pair).start =
       PublicSerialThirdContinue.firstStart (.prior (.prior s ⟨[],[]⟩)) ⟨[],[]⟩ from rfl,N]⟩
-  have run := ((gate.join repark).join reset).join joined
+  have prepTrace := (gate.join repark).join reset
+  have run := prepTrace.join joined
   have outputs (W₀ G₀ W₁ G₁ : (ZMod p)[X]) (w₀ : W₀.Monic) (g₀ : G₀.Monic)
       (w₁ : W₁.Monic) (g₁ : G₁.Monic) (w : W₀=W₁) (g : G₀=G₁) :
       (squarefreeInner W₀ G₀ 1 w₀ g₀).emitted=(squarefreeInner W₁ G₁ 1 w₁ g₁).emitted ∧
@@ -1967,7 +1987,7 @@ theorem contracted_nonunit_from_issued {p : ℕ} [Fact p.Prime] (live : Lanes)
     intro i ne
     change Function.update held.1.z.bank (PublicHigherCutoffScale.thresholdWire 3) pair i=held.1.z.bank i
     exact Function.update_of_ne ne pair held.1.z.bank
-  refine ⟨last,carry,l,i,ev,cap,?_,savedRow,?_,resetPark.trans off,?_,retiredOutput⟩
+  refine ⟨last,carry,l,i,ev,cap,?_,savedRow,?_,resetPark.trans off,?_,retiredOutput,?_⟩
   · simpa only [root,contractedReparkCost,List.nil_append] using run
   · exact blocks.trans (congrArg (fun fs => (⟨[],fs.flatMap factorFrame⟩ : PackedHead)) transport.1)
   · rcases shape with ⟨done,residual,Cword,count,tagBlank⟩ | ⟨cs',done,Cword,residual,retired⟩
@@ -1979,6 +1999,14 @@ theorem contracted_nonunit_from_issued {p : ℕ} [Fact p.Prime] (live : Lanes)
         rw [G]
         exact PublicSerialThirdContinue.initializer_spare_degree fs
       exact ⟨exit,Y,word,pair,spare.mono degree⟩
+  · rcases tagThree with early | ⟨armed,bill⟩
+    · exact Or.inl (by simpa only [W,G] using early)
+    · refine Or.inr ⟨by simpa only [W,G] using armed,(A.install pair).start,[],ev,
+        contractedReparkCost (bank (fs++[1]))+(eraseCost ([] : List Bool) bits+1),cap,
+        rfl,rfl,?_,?_⟩
+      · simpa only [root,contractedReparkCost,List.nil_append] using prepTrace
+      · simpa only [show (A.install pair).start =
+          PublicSerialThirdContinue.firstStart (.prior (.prior s ⟨[],[]⟩)) ⟨[],[]⟩ from rfl,W,G] using bill
 
 set_option maxHeartbeats 550000 in
 /-- Whole ordinary nonunit contracted pass on the same board. The
@@ -2053,7 +2081,7 @@ theorem serial_raw_contracted_ordinary {p : ℕ} [Fact p.Prime] (live : Lanes)
       rw [show Polynomial.contract p sem.residual=F from root.symm,E] at contractedPositive
       simp at contractedPositive
     obtain ⟨bits,view⟩ := pairWord
-    obtain ⟨last,carry,l,i,ev',cap',tail,savedRow,blocks,off,shape,_⟩ :=
+    obtain ⟨last,carry,l,i,ev',cap',tail,savedRow,blocks,off,shape,_,_⟩ :=
       contracted_nonunit_from_issued live ⟨[],[]⟩ rfl old.m.pad park R fs gs qs q
         rfl can gp G W d0 auth bits view
     let before : PublicQuotientTerminal.State := .ready (PublicQuotientComplete.saved R gs q) (bank qs)

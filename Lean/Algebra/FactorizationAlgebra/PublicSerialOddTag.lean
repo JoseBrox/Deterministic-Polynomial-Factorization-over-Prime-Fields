@@ -3828,7 +3828,10 @@ theorem rearmed_regular_nonunit_ordinary {p : ℕ} [Fact p.Prime] (live : Lanes)
           (cs'≠[] → carry.exit=.done ∧ carry.v.keep.y=bank ([1] : List (ZMod p)) ∧
             PublicSerialThirdContinue.RetirementWords carry.v ∧ PublicSerialThirdContinue.RetiredPairMeasured carry ∧
             PublicEuclidChain.UnitSpareFits p fs.length carry.v.keep.spare)) ∧
-      (last=.innerDone carry → PublicSerialThirdContinue.RetiredOutput carry) := by
+      (last=.innerDone carry → PublicSerialThirdContinue.RetiredOutput carry) ∧
+      OrdinaryTagThreePrefix live (resumeUnitTick live) (.prior start)
+        (fun q => .ordinary (.ordinary park.pad out q)) next.w next.c last carry
+        (events++suffix) cap := by
   intro fs F R next inner
   obtain ⟨split,field,_,_,_,_,obs⟩ := rearmed_regular_initializer live park r z out O l i old ys e
     row root auth power regular S hm read raised events t run
@@ -3842,12 +3845,18 @@ theorem rearmed_regular_nonunit_ordinary {p : ℕ} [Fact p.Prime] (live : Lanes)
   have blank : WordBitView (held.1.z.bank (PublicHigherCutoffScale.thresholdWire 3)) ⟨[],[]⟩ :=
     Rdy.tag
   rcases obs with ⟨gs,cs,q,ev,prior,_,can,gp,G,W⟩ | ⟨_,_,_,_,G,_⟩
-  · obtain ⟨last,carry,l',i',tail,_,H,row',blocks,off,shape,retiredOutput⟩ :=
+  · obtain ⟨last,carry,l',i',tail,_,H,row',blocks,off,shape,retiredOutput,tagThree⟩ :=
       contracted_nonunit_from_issued live ⟨[],[]⟩ rfl park.pad held R fs gs cs q rfl
         can gp G W d0 spent [] blank
     have H' := resume_ordinary_on_received live park.pad held ⟨[],[]⟩ _ _ _ _ _ _ _ prior H
-    exact ⟨split,field,last,carry,l',i',ev++tail,_,
-      by simpa only [List.append_assoc] using H',row',blocks,Rdy.outsideTag off,shape,retiredOutput⟩
+    refine ⟨split,field,last,carry,l',i',ev++tail,_,
+      by simpa only [List.append_assoc] using H',row',blocks,Rdy.outsideTag off,shape,retiredOutput,?_⟩
+    rcases tagThree with early | ⟨armed,innerStart,pre,post,outer,core,eqEvents,eqBudget,prepTrace,bill⟩
+    · exact Or.inl early
+    · have liftedPrep := resume_ordinary_on_received live park.pad held ⟨[],[]⟩ _ _ _ _ _ _ _ prior prepTrace
+      refine Or.inr ⟨armed,innerStart,_,post,_,core,?_,?_,liftedPrep,bill⟩
+      · simp only [eqEvents,List.append_assoc]
+      · simp only [eqBudget,Nat.add_assoc]
   · exact (nonunit (E ▸ G)).elim
 
 /-- An observed nonunit carry with residual degree still positive runs the
@@ -4114,7 +4123,7 @@ theorem serial_raw_rearmed_positive_nonunit {p : ℕ} [Fact p.Prime] (live : Lan
     exact length
   refine ⟨cs,cpos,power,?_⟩
   intro regular nonunit
-  obtain ⟨_,_,last',carry,l',i',suffix,t,trace,row'',blocks,Rdy,shape,retiredOutput⟩ :=
+  obtain ⟨_,_,last',carry,l',i',suffix,t,trace,row'',blocks,Rdy,shape,retiredOutput,_⟩ :=
     rearmed_regular_nonunit_ordinary live park (residualSource c.v) z ⟨scaled.reverse++before,[]⟩
       kept l i (cs++[1]) ys e row' rfl auth exp width regular nonunit inner.residual inner.residual_monic
       parse power update ready events _ (resume_rearmed_prefix live park H)
@@ -4548,21 +4557,98 @@ private theorem resident_done_records {p s : ℕ} [Fact p.Prime] (live : Lanes)
   refine ⟨rs,t,events,spec,Or.inl ⟨stop,run,out,?_,loan⟩⟩
   rw [resident_weight,prod]
 
-private theorem resident_ordinary_step {p s : ℕ} [Fact p.Prime] (live : Lanes)
+/-- The measured tag-three arm at the ordinary stop of the real resident
+step. The original step still uses the same trace; the optional bound
+only replaces its tag-three tail estimate, not the previously paid prefix. -/
+theorem resident_ordinary_step_metered {p s : ℕ} [Fact p.Prime] (live : Lanes)
     (x : ResidentRound (p := p) k s) (regular : 0<(ofDense x.coeffs).derivative.natDegree)
     (nonunit : normalize (EuclideanDomain.gcd (ofDense x.coeffs) (ofDense x.coeffs).derivative)≠1) :
-    x.Step (C := C) live := by
+    let fs := x.coeffs.dropLast
+    let f := ofDense (fs++[1])
+    let ini := squarefreeInitialize p f (PublicSquarefreeDivision.monic_dense fs)
+    let inner := squarefreeInner ini.w ini.c 1 ini.w_monic ini.c_monic
+    let K := PublicSerialThirdContinue.laterOrdinaryStepCap p (fs.length+1) (fs.length+3)
+      (fs.length*(2*(width p+1)+5))
+    x.Step (C := C) live ∧
+    ∃ (last : PublicSerialThirdContinue.State C k) (c : PublicSerialThirdContinue.Carry k)
+      (events : List Bool) (t : ℕ),
+      ChargedSegment (resumeUnitTick live) (.prior x.entry)
+        (.ordinary (.ordinary x.park.pad ⟨x.before,[]⟩ last)) events t ∧
+      c.v.block=⟨[],inner.emitted.flatMap factorFrame⟩ ∧
+      OrdinaryTagThreePrefix live (resumeUnitTick live) (.prior x.entry)
+        (fun q => .ordinary (.ordinary x.park.pad ⟨x.before,[]⟩ q))
+        ini.w ini.c last c events t (fun outer first admit =>
+          t≤outer+first+admit+(PublicHigherCutoffScale.writeCost 3+1)+(fs.length+1)*K) := by
+  intro fs f ini inner K
   let F := ofDense x.coeffs
-  let fs := x.coeffs.dropLast
-  let f := ofDense (fs++[1])
-  let ini := squarefreeInitialize p f (PublicSquarefreeDivision.monic_dense fs)
-  let inner := squarefreeInner ini.w ini.c 1 ini.w_monic ini.c_monic
   let O := rootPorts (rootPorts x.origin (bank (fs++[1]))) x.park.original
-  obtain ⟨e,exp,width,power⟩ := x.spent
-  obtain ⟨split,_,last,c,l,i,events,t,trace,row,block,ready,shape,terminal⟩ :=
+  obtain ⟨e,exp,expWidth,power⟩ := x.spent
+  obtain ⟨split,_,last,c,l,i,events,t,trace,row,block,ready,shape,terminal,tagThree⟩ :=
     rearmed_regular_nonunit_ordinary (C := C) live x.park x.row x.board ⟨x.before,[]⟩
-      x.origin x.layout x.cursor x.old x.coeffs e rfl x.root exp power width regular nonunit
+      x.origin x.layout x.cursor x.old x.coeffs e rfl x.root exp power expWidth regular nonunit
       (F^p) (x.monic.pow p) x.read rfl x.scaleWord x.ready [] 0 (resident_ready_entry (C := C) live x)
+  refine ⟨?_,⟨last,c,events,t,by simpa only [List.nil_append] using trace,block,?_⟩⟩
+  swap
+  · rcases tagThree with early | ⟨arm,start,pre,post,outer,core,eqEv,eqCap,prep,pay⟩
+    · exact Or.inl early
+    rcases pay with ⟨m,n,ev₁,ev₂,first,second,stop,splitEv,splitCap,left,right,pay⟩
+    rcases pay with ⟨before,entry,a,evA,admit,admission,bill,_⟩
+    let W₂ := normalize (EuclideanDomain.gcd ini.w ini.c)
+    let G₂ := ini.c /ₘ W₂
+    let W₃ := normalize (EuclideanDomain.gcd W₂ G₂)
+    let G₃ := G₂ /ₘ W₃
+    have w₁ : ini.w≠1 := by
+      intro one
+      exact arm.1 (normalize_eq_one.mpr
+        (isUnit_of_dvd_one (one ▸ EuclideanDomain.gcd_dvd_left ini.w ini.c)))
+    obtain ⟨mw₂,_,mg₂,_,eq₂,_,_⟩ :=
+      squarefreeFiltrationStep ini.w ini.c ini.w_monic ini.c_monic w₁
+    obtain ⟨mw₃,_,mg₃,_,eq₃,_,_⟩ := squarefreeFiltrationStep W₂ G₂ mw₂ mg₂ arm.1
+    have df : f.natDegree=fs.length := by
+      change (ofDense (fs++[1])).natDegree=fs.length
+      rw [ofDense_degree _ (PublicHigherDerivativeTrim.canonical_kept fs 1 one_ne_zero)]
+      simp
+    have d₁ : ini.w.natDegree+ini.c.natDegree=fs.length := by
+      rw [← Polynomial.natDegree_mul ini.w_monic.ne_zero ini.c_monic.ne_zero,ini.reconstruct,df]
+    have d₂ : W₂.natDegree+G₂.natDegree=ini.c.natDegree := by
+      change W₂*G₂=ini.c at eq₂
+      rw [← Polynomial.natDegree_mul (show W₂.Monic from mw₂).ne_zero
+        (show G₂.Monic from mg₂).ne_zero,eq₂]
+    have d₃ : W₃.natDegree+G₃.natDegree=G₂.natDegree := by
+      change W₃*G₃=G₂ at eq₃
+      rw [← Polynomial.natDegree_mul (show W₃.Monic from mw₃).ne_zero
+        (show G₃.Monic from mg₃).ne_zero,eq₃]
+    have sp : max (W₃.natDegree+1) (G₃.natDegree+1)≤fs.length+1 :=
+      max_le_iff.mpr ⟨by omega,by omega⟩
+    have tag : 3+G₃.natDegree≤fs.length+3 := by omega
+    have pm := PostMergeBudget.product_mass inner.emitted (fun a ha => (inner.emitted_monic a ha).1)
+    have mass : PostMergeBudget.mass inner.emitted≤fs.length := by
+      have H := congrArg natDegree inner.reconstruct
+      rw [pow_one,ini.reconstruct,Polynomial.natDegree_mul pm.1.ne_zero inner.residual_monic.ne_zero,pm.2,df] at H
+      omega
+    have records : ∀ a ∈ inner.emitted, 0<a.1.natDegree ∧ 0<a.2 := by
+      intro a ha
+      obtain ⟨monic,ne⟩ := inner.emitted_monic a ha
+      exact ⟨PostMergeBudget.monic_degree_pos monic ne, initialOrdinaryTagsPositive fs a ha⟩
+    have extent : c.v.block.rest.length≤fs.length*(2*(width p+1)+5) := calc
+      _ = (inner.emitted.flatMap factorFrame).length := congrArg (fun h : PackedHead => h.rest.length) block
+      _ ≤ 2*PostMergeBudget.mass inner.emitted*(width p+1)+5*PostMergeBudget.mass inner.emitted :=
+        PostMergeBudget.old_length (width p+1) rfl inner.emitted records
+      _ = PostMergeBudget.mass inner.emitted*(2*(width p+1)+5) := by ring
+      _ ≤ _ := Nat.mul_le_mul_right _ mass
+    have bound := bill (fs.length+1) (fs.length+3) sp tag
+    have step := PublicSerialThirdContinue.laterOrdinaryStepCap_mono_extent p (fs.length+1) (fs.length+3) extent
+    have product := Nat.mul_le_mul (show G₃.natDegree+1≤fs.length+1 by omega) step
+    refine Or.inr ⟨arm,start,pre,post,outer,core,eqEv,eqCap,prep,
+      m,n,ev₁,ev₂,first,second,stop,splitEv,splitCap,left,right,
+      before,entry,a,evA,admit,admission,bill,?_⟩
+    change t≤outer+first+admit+(PublicHigherCutoffScale.writeCost 3+1)+(fs.length+1)*K
+    change second≤admit+(PublicHigherCutoffScale.writeCost 3+1)+
+      (G₃.natDegree+1)*PublicSerialThirdContinue.laterOrdinaryStepCap p (fs.length+1) (fs.length+3)
+        c.v.block.rest.length at bound
+    change (G₃.natDegree+1)*PublicSerialThirdContinue.laterOrdinaryStepCap p (fs.length+1)
+      (fs.length+3) c.v.block.rest.length≤(fs.length+1)*K at product
+    omega
   have EF : F=f := congrArg ofDense split
   have prod : residentFactors inner.emitted * inner.residual=F := by
     have H := inner.reconstruct
@@ -4637,6 +4723,12 @@ private theorem resident_ordinary_step {p s : ℕ} [Fact p.Prime] (live : Lanes)
             ofDense_degree _ (PublicHigherDerivativeTrim.canonical_kept fs (1 : ZMod p) one_ne_zero)]
           simp
         exact ⟨dec.le.trans bound.1,spare.mono (degree ▸ bound.1)⟩
+
+private theorem resident_ordinary_step {p s : ℕ} [Fact p.Prime] (live : Lanes)
+    (x : ResidentRound (p := p) k s) (regular : 0<(ofDense x.coeffs).derivative.natDegree)
+    (nonunit : normalize (EuclideanDomain.gcd (ofDense x.coeffs) (ofDense x.coeffs).derivative)≠1) :
+    x.Step (C := C) live :=
+  (resident_ordinary_step_metered (C := C) live x regular nonunit).1
 
 /-- One step of the real resident squarefree controller. Analytic guards
 select only a proof branch. Execution goes through the existing literal
