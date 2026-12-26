@@ -1020,7 +1020,8 @@ open PublicHigherCutoffScale (constantWord)
 
 variable {p : ℕ} [Fact p.Prime]
 
-private def mass (rs : List ((ZMod p)[X] × ℕ)) : ℕ :=
+/-- Weighted degree of the actual local records before outer tag scaling. -/
+def mass (rs : List ((ZMod p)[X] × ℕ)) : ℕ :=
   (rs.map fun x => x.2 * x.1.natDegree).sum
 
 private theorem width_pos (m : ℕ) : 0 < width m := Nat.succ_pos _
@@ -1102,11 +1103,11 @@ private theorem tag_cap (a m P : ℕ) (pa : 0<a) (pm : 0<m) (fit : a<2^P) :
       Nat.add_le_add_right (Nat.add_le_add_right M _) _
     _ = _ := by dsimp [d,v]; ring)
 
-private theorem record_cap (P g : ℕ) (hP : width p+1=P) (positive : 0<p)
-    (fit : p<2^P) (f : (ZMod p)[X]) (m : ℕ)
+private theorem record_cap (Q S a g : ℕ) (hQ : width p+1=Q) (positive : 0<a)
+    (fit : a<2^S) (f : (ZMod p)[X]) (m : ℕ)
     (hd : 0<f.natDegree) (hm : 0<m) (hg : m*f.natDegree≤g) :
-    (1+tagCost p m P)+recordBodyCost (dense f) ≤
-      (m*f.natDegree)*(7*P^2+39*P+54+6*(width (g+1)+1)) := by
+    (1+tagCost a m S)+recordBodyCost (dense f) ≤
+      (m*f.natDegree)*(7*S^2+37*S+54+2*Q+6*(width (g+1)+1)) := by
   let b := m*f.natDegree
   let s := (dense f).length
   let w := width s
@@ -1118,35 +1119,36 @@ private theorem record_cap (P g : ℕ) (hP : width p+1=P) (positive : 0<p)
   have sb : s≤2*b := by omega
   have sw : w≤W := width_mono (by omega)
   have tv : width m≤b := (width_le hm).trans mb
-  have A := (tag_cap p m P positive hm fit).trans
+  have A := (tag_cap a m S positive hm fit).trans
     (Nat.add_le_add (Nat.mul_le_mul_left _ tv)
-      (by simpa using Nat.mul_le_mul_right (7*P^2+33*P+37) (show 1≤b by omega)))
-  have B : recordBodyCost (dense f) ≤ b*(2*P+6*(W+1)) := by
+      (by simpa using Nat.mul_le_mul_right (7*S^2+33*S+37) (show 1≤b by omega)))
+  have B : recordBodyCost (dense f) ≤ b*(2*Q+6*(W+1)) := by
     change (w+1)+(w+1)+bodyCost w (dense f) ≤ _
-    rw [body_eq,hP]
-    change (w+1)+(w+1)+s*(P+2*(w+1)) ≤ _
+    rw [body_eq,hQ]
+    change (w+1)+(w+1)+s*(Q+2*(w+1)) ≤ _
     have h₁ : (w+1)+(w+1) ≤ b*(2*(W+1)) := calc
       _ ≤ (W+1)+(W+1) := by omega
       _ = 1*(2*(W+1)) := by ring
       _ ≤ _ := Nat.mul_le_mul_right _ (by omega)
-    have h₂ : s*(P+2*(w+1)) ≤ (2*b)*(P+2*(W+1)) :=
+    have h₂ : s*(Q+2*(w+1)) ≤ (2*b)*(Q+2*(W+1)) :=
       Nat.mul_le_mul sb (by omega)
     have E := Nat.add_le_add h₁ h₂
     exact E.trans_eq (by ring)
   exact (Nat.add_le_add A B).trans_eq (by ring)
 
-private theorem append_cap (P g : ℕ) (hP : width p+1=P) (fit : p<2^P)
+private theorem append_cap (Q S scale g : ℕ) (hQ : width p+1=Q) (positive : 0<scale)
+    (fit : scale<2^S)
     (rs : List ((ZMod p)[X] × ℕ)) (R : ∀ a ∈ rs, 0<a.1.natDegree ∧ 0<a.2)
     (hg : mass rs ≤ g) :
-    appendCost (fun m => 1+tagCost p m P) rs ≤
-      1+mass rs*(7*P^2+39*P+54+6*(width (g+1)+1)) := by
+    appendCost (fun m => 1+tagCost scale m S) rs ≤
+      1+mass rs*(7*S^2+37*S+54+2*Q+6*(width (g+1)+1)) := by
   induction rs with
   | nil => simp [appendCost,mass]
   | cons a rs ih =>
     obtain ⟨f,m⟩ := a
     have HM : mass ((f,m)::rs)=m*f.natDegree+mass rs := rfl
     have H := R (f,m) List.mem_cons_self
-    have A := record_cap P g hP (Fact.out : p.Prime).pos fit f m H.1 H.2 (by omega)
+    have A := record_cap Q S scale g hQ positive fit f m H.1 H.2 (by omega)
     have B := ih (fun a ha => R a (List.mem_cons_of_mem _ ha)) (by omega)
     simp only [appendCost,HM]
     exact (Nat.add_le_add A B).trans_eq (by ring)
@@ -1206,8 +1208,10 @@ private theorem merge_after_cap (C n g : ℕ) (odd : p ≠ 2) (ps bs : List Bool
   have A := (old_length P wid before B).trans
     (Nat.add_le_add (Nat.mul_le_mul_right P (Nat.mul_le_mul_left 2 (show mass before ≤ n by omega)))
       (Nat.mul_le_mul_left 5 (show mass before ≤ n by omega)))
-  have E := append_cap P g wid (PublicNonmonicPowerIngress.mountedWidth_fits p) rs R H₁.le
-  rw [H₁] at E
+  have E := append_cap P P p g wid (Fact.out : p.Prime).pos
+    (PublicNonmonicPowerIngress.mountedWidth_fits p) rs R H₁.le
+  rw [H₁,show 7*P^2+37*P+54+2*P+6*(width (g+1)+1) =
+    7*P^2+39*P+54+6*(width (g+1)+1) by ring] at E
   change _ ≤ 4*width C+2*P+4*bs.length+17+2*n*P+5*n+
       g*(7*P^2+39*P+54+6*(width (g+1)+1))
   rw [prep_cost_eq,len]
@@ -3342,6 +3346,64 @@ theorem resumed_advance_on_stride {p : ℕ} [Fact p.Prime] (live : Lanes)
       by simpa only [tail,RepeatPark.reenter,fence,List.append_assoc] using leave)
   simpa only [List.append_nil,tail,Nat.add_assoc] using joined
 
+/-- Only the measured resident merge, local release and scale update
+after the already reached stride. The right fence pays one admission
+tick. Coefficient frames use their own packed width, independently of
+the represented scale word; no exponent or canonical padding is assumed. -/
+theorem resumed_advance_on_stride_bounded {p : ℕ} [Fact p.Prime] (live : Lanes)
+    {start : ResumeUnit C k live} (pad : Bool) (out : PackedHead)
+    (atFence : out.rest=[]) (c : PublicSerialThirdContinue.Carry k) (root : PackedHead)
+    (events : List Bool) (t : ℕ)
+    (run : ChargedSegment (resumeUnitTick live) start
+      (.ordinary (RepeatPark.nestedStride pad out c root)) events t)
+    (s : ℕ) (sword pword : List Bool) (spos : 0<s)
+    (sValue : represented id sword=s) (pValue : represented id pword=p)
+    (modulus : (residualSource c.v).frame.modulus=⟨[],pword⟩)
+    (resident : ReadyOutsideTag c.m.z sword)
+    (rs : List ((ZMod p)[X]×ℕ)) (records : ∀ a∈rs,0<a.1.natDegree ∧ 0<a.2)
+    (g : ℕ) (massLe : PostMergeBudget.mass rs≤g)
+    (localWord : c.v.block=⟨[],rs.flatMap factorFrame⟩) (count : c.v.count=⟨[],[]⟩)
+    (retired : PublicSerialThirdContinue.RetiredPairMeasured c) :
+    let park := RepeatPark.ofCarry c root
+    let row := residualSource c.v
+    let Q := width p+1
+    let S := sword.length
+    let u := PostMergeBudget.mass rs
+    let scaled := (rs.map (fun x => (x.1,s*x.2))).flatMap factorFrame
+    let fence : PackedHead := ⟨scaled.reverse++out.past,[]⟩
+    let word := flatBaseMixedProduct sword pword
+    ∃ z, Ready z word ∧ represented id word=s*p ∧
+      ChargedSegment (resumeUnitTick live) start
+        (.prior (.initializer ⟨[],[]⟩ (.prior (.inl (.inl
+          (.stride park.pad park.extra (.stride park.serial park.flag park.d park.w z
+            ⟨park.original,park.cap,park.spare,park.oldFactor,park.staleTag,fence,⟨[],[]⟩⟩
+            (.done row park.root)))))))) events
+        (t+12+u*(7*S^2+37*S+69+8*Q+6*(width (g+1)+1))+(ScaleUpdate.cost sword pword+2)) := by
+  intro park row Q S u scaled fence word
+  obtain ⟨z,bits,extent,R,V,n,hn,N⟩ := resumed_advance_on_stride live pad out c root events t run
+    s sword pword spos sValue pValue modulus resident rs (fun a ha => (records a ha).2)
+    localWord count retired
+  refine ⟨z,R,V,n,hn.trans ?_,?_⟩
+  · have fit : s<2^S := by
+      simpa only [S,sValue] using represented_lt id sword
+    let localLen := (rs.flatMap factorFrame).length
+    let ap := PackedRecordRelay.appendCost (fun m => 1+tagCost s m S) rs
+    let W := width (g+1)+1
+    have A : ap ≤ 1+u*(7*S^2+37*S+54+2*Q+6*W) :=
+      PostMergeBudget.append_cap Q S s g rfl spos fit rs records massLe
+    have B : localLen ≤ (2*Q+5)*u :=
+      (PostMergeBudget.old_length Q rfl rs records).trans_eq (by dsimp only [u]; ring)
+    have E : 2*bits.length+localLen ≤ u*(6*Q+15) := calc
+      _ ≤ 3*localLen := by change bits.length ≤ localLen at extent; omega
+      _ ≤ 3*((2*Q+5)*u) := Nat.mul_le_mul_left 3 B
+      _ = _ := by ring
+    simp only [atFence,List.length_nil,List.length_reverse,eraseCost,reclaimClock]
+    change (((((t+1)+(0+1+(0+2*bits.length+2+1))+
+      ((0+1)+(ap+1+((0+1)+(0+localLen+1)+1))))+1)+ScaleUpdate.cost sword pword+1)+1) ≤ _
+    have U : u*(7*S^2+37*S+54+2*Q+6*W)+u*(6*Q+15) =
+        u*(7*S^2+37*S+69+8*Q+6*(width (g+1)+1)) := by dsimp only [W]; ring
+    omega
+  · simpa only [atFence,List.reverse_nil,List.append_nil,fence] using N
 
 private theorem on_resumed_merge (live : Lanes) (park : OddPark) (r : Row)
     (a : PackedRecordRelay.State (Context k)) (n : ℕ) :

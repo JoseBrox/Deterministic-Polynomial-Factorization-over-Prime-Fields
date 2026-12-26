@@ -10887,3 +10887,5 @@ end
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.collectReached
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.collectAfterFirstSeal
 #print axioms PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow.collectAfterFirstSeal_exact
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag.PostMergeBudget.mass
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag.resumed_advance_on_stride_bounded
