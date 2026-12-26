@@ -131,6 +131,14 @@ private theorem pad_value (xs : List Bool) (k : ℕ) :
 def baseBits (xs : List Bool) : List Bool :=
   (fixedSignedScan (xs++List.replicate 5 false) [] twenty).1
 
+/-- The five paid flush cells are part of the represented base word's physical extent. -/
+theorem baseBits_length (xs : List Bool) : (baseBits xs).length = xs.length+5 := by
+  have H (as : List Bool) (r : FixedSignedCarry 20) : (fixedSignedScan as [] r).1.length = as.length := by
+    induction as generalizing r with
+    | nil => rfl
+    | cons a as ih => simp only [fixedSignedScan,List.headD_nil,List.tail_nil,List.length_cons,ih]
+  simp only [baseBits,H,List.length_append,List.length_replicate]
+
 theorem baseBits_value (xs : List Bool) : represented id (baseBits xs) = represented id xs+20 := by
   have E := fixedSignedScanValue (xs++List.replicate 5 false) [] twenty
   have H := drain (fixedSignedScan xs [] twenty).2 (nonnegative_scan xs twenty (by decide))
@@ -157,12 +165,7 @@ theorem local_exact (a : BaseBitPair) (xs : List Bool) (V : WordBitView a ⟨[],
   have Q' : WordBitView q ⟨(baseBits xs).reverse,[]⟩ := by
     simpa only [baseBits,scan_append,List.reverse_append,z,u] using Q
   obtain ⟨b,hb,B⟩ := flatBaseWipeRewindRun q (baseBits xs).reverse Q'
-  have len : (baseBits xs).length = xs.length+5 := by
-    have H (as : List Bool) (r : FixedSignedCarry 20) : (fixedSignedScan as [] r).1.length = as.length := by
-      induction as generalizing r with
-      | nil => rfl
-      | cons a as ih => simp only [fixedSignedScan,List.headD_nil,List.tail_nil,List.length_cons,ih]
-    simp only [baseBits,H,List.length_append,List.length_replicate]
+  have len := baseBits_length xs
   simp only [List.length_reverse,len,List.reverse_reverse] at hb B
   have hh := rewind_lift ⟨.rewindStart,q⟩ (xs.length+5+2)
   rw [hb] at hh

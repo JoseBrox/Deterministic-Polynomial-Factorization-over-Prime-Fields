@@ -81,7 +81,8 @@ theorem raw_cutoff_origin {k : ℕ} (C : ℕ) (pre : List (ZMod p)) (lead : ZMod
         (PublicHigherCutoffRoute.fromRaw C p (PublicHigherLeadingCapture.words pre lead).flatten a b w)
         (PublicHigherCutoffRoute.route (small C p pre.length) ⟨[],[]⟩ r (ready [] xs) (ready [] ys) z)
         out (routeBudget pre lead e C xs ys) ∧ PublicHigherCutoffScale.TagPairBlank z ∧
-      PublicHigherCutoffScale.RetainedScale C z := by
+      PublicHigherCutoffScale.RetainedScaleWithin C z
+        (fun bits => bits.length ≤ 4*(pre.length+PublicNonmonicPowerIngress.mountedWidth p+6)) := by
   let m := PublicNonmonicPowerIngress.mountedWidth p
   let n₀ := pre.length-1
   have hn : n₀+1 = pre.length := by dsimp [n₀]; omega
@@ -96,11 +97,14 @@ theorem raw_cutoff_origin {k : ℕ} (C : ℕ) (pre : List (ZMod p)) (lead : ZMod
   have hOrg : Origin pre lead e r := ⟨l,last,master,rfl,hExp,hEL,hM⟩
   have hMod : r.frame.modulus = ⟨[],word⟩ := (origin_reads pre lead e r hOrg).1
   have hd : r.fixed.degree = ⟨[],List.replicate (n₀+1) true⟩ := by rw [hn]; rfl
-  obtain ⟨xs,hx,deg⟩ := PublicHigherCutoffDegree.from_normalized _ r out _ n₀ H hd
+  obtain ⟨xs,hx,dExtent,deg⟩ :=
+    PublicHigherCutoffDegree.from_normalized_extent _ r out _ n₀ H hd
   change value xs = (n₀+1)+1 at hx
-  rw [hn] at hx deg
-  obtain ⟨ys,hy,width⟩ := PublicHigherCutoffWidth.from_degree _ r (ready [] xs) out _ word (hlen.symm ▸ hm) deg hMod
-  rw [hlen] at hy width
+  change xs.length ≤ (n₀+1)+1 at dExtent
+  rw [hn] at hx dExtent deg
+  obtain ⟨ys,hy,wExtent,width⟩ :=
+    PublicHigherCutoffWidth.from_degree_extent _ r (ready [] xs) out _ word (hlen.symm ▸ hm) deg hMod
+  rw [hlen] at hy wExtent width
   obtain ⟨seed,ph,hX,hY,hB,_,_,load⟩ := PublicHigherCutoffOperands.sized_to_schoolbook_seed _
     r xs ys out a b w _ width X Y B
   obtain ⟨u,T,HM⟩ := PublicHigherCutoffProduct.from_operands _ _ r xs ys out seed load ph hX hY hB
@@ -137,7 +141,18 @@ theorem raw_cutoff_origin {k : ℕ} (C : ℕ) (pre : List (ZMod p)) (lead : ZMod
     change WordBitView (z'.bank (thresholdWire 3)) ⟨[],[]⟩
     rw [hOff _ (by decide : thresholdWire 3 ≠ thresholdWire 2)]
     exact views (thresholdWire 3)
-  have retained := PublicHigherCutoffScale.ScaleViews.retainAfterCompare views hZ hOff
+  have L (as bs : List Bool) : (flatBaseMixedProduct as bs).length=as.length+bs.length := by
+    simp [flatBaseMixedProduct,canonicalBits_length]
+  have extent : (fourthBits bits).length ≤ 4*(pre.length+m+6) := by
+    have H₄ : (fourthBits bits).length=4*bits.length := by
+      simp only [fourthBits,L]
+      omega
+    rw [H₄]
+    dsimp only [bits]
+    rw [PublicHigherCutoffBase.baseBits_length,L]
+    omega
+  have retained := PublicHigherCutoffScale.ScaleViews.retainWithinAfterCompare
+    (valid := fun bits => bits.length ≤ 4*(pre.length+m+6)) views hZ hOff extent
   exact ⟨e,r,out,xs,ys,z',hOrg,
     PublicHigherCutoffRoute.from_comparison _ _ r (ready [] xs) (ready [] ys) z'
       (small C p pre.length) ⟨[],[]⟩ out HOrder,tag',retained⟩
@@ -244,7 +259,8 @@ theorem raw_derivative_route (C : ℕ) (hC : 1 ≤ C) (pre : List (ZMod p)) (lea
         (reached flag zero r (ready [] xs) (ready [] ys) z) out
         (routeBudget pre lead e C xs ys+1+
           (if flag then scanBudget (PublicNonmonicPowerIngress.mountedWidth p) r ys' else 0)) ∧
-      PublicHigherCutoffScale.TagPairBlank z ∧ PublicHigherCutoffScale.RetainedScale C z := by
+      PublicHigherCutoffScale.TagPairBlank z ∧ PublicHigherCutoffScale.RetainedScaleWithin C z
+        (fun bits => bits.length ≤ 4*(pre.length+PublicNonmonicPowerIngress.mountedWidth p+6)) := by
   let ys' := (normalizedCoeffs pre lead).map ZMod.val
   obtain ⟨e,r,out,xs,ys,z,H,R,tag⟩ := raw_cutoff_origin C pre lead h hl a b w X Y B
   obtain ⟨hMod,hP,hBlank⟩ := origin_reads pre lead e r H

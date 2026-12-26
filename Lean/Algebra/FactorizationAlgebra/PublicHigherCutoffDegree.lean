@@ -245,14 +245,32 @@ private theorem ready_prior (s : PublicHigherNormalizeRows.State) (r : Row)
       simp only [a] at K
       simp only [execute.eq_2,tick,P,K]
 
+/-- Each paid carry pass can extend its own represented word by at most one cell.
+This bound applies to the actual counter witnesses retained below. -/
+theorem repeatInc_length_le (k : ℕ) (bs : List Bool) :
+    (UnaryIndexTape.repeatInc k bs).length ≤ bs.length+k := by
+  have one (w : List Bool) : (UnaryIndexTape.inc w).length ≤ w.length+1 := by
+    induction w with
+    | nil => decide
+    | cons b w ih =>
+      cases b <;> simp only [UnaryIndexTape.inc,List.length_cons] <;> omega
+  induction k generalizing bs with
+  | zero => simp [UnaryIndexTape.repeatInc]
+  | succ k ih =>
+    have H := ih (UnaryIndexTape.inc bs)
+    have J := one bs
+    simp only [UnaryIndexTape.repeatInc]
+    omega
+
 /-- Join the actual earlier controller at its first ready row. The
 literal row is preserved, including all heads, and the fresh counter
-held since ingress now contains the binary value of degree plus one. -/
-theorem from_normalized (s : PublicHigherNormalizeRows.State) (r : Row)
+held since ingress now contains the binary value of degree plus one,
+with a coarse bound on that same live word's occupied extent. -/
+theorem from_normalized_extent (s : PublicHigherNormalizeRows.State) (r : Row)
     (out : List Bool) (t k : ℕ)
     (start : ChargedSegment PublicHigherNormalizeRows.tick s (.ready r) out t)
     (hd : r.fixed.degree = ⟨[],List.replicate (k+1) true⟩) :
-    ∃ bs, UnaryIndexTape.value bs = k+2 ∧
+    ∃ bs, UnaryIndexTape.value bs = k+2 ∧ bs.length ≤ k+2 ∧
       ChargedSegment tick (.prior s (UnaryIndexTape.start [])) (.size r (UnaryIndexTape.ready [] bs)) out (t+6*(k+1)+6) := by
   obtain ⟨i,hi,H⟩ := start
   have H' : execute PublicHigherNormalizeRows.tick i s =
@@ -260,15 +278,28 @@ theorem from_normalized (s : PublicHigherNormalizeRows.State) (r : Row)
   obtain ⟨j,hj,hRun⟩ := ready_prior s r (UnaryIndexTape.start []) i H'
   rw [H] at hRun
   let bs := UnaryIndexTape.repeatInc k [false,true]
-  refine ⟨bs,?_ ,j + degreeCost k,?_,?_⟩
+  refine ⟨bs,?_,?_,j + degreeCost k,?_,?_⟩
   · rw [show bs = UnaryIndexTape.repeatInc k [false,true] from rfl, UnaryIndexTape.repeatInc_value]
     change 2 + k = k + 2
     exact Nat.add_comm _ _
+  · have B := repeatInc_length_le k [false,true]
+    change bs.length ≤ 2+k at B
+    omega
   · have hb := UnaryIndexTape.scanTime_exact k [false,true]
     change UnaryIndexTape.scanTime k [false,true] + 2 * UnaryIndexTape.ones bs = 5*k+1+2*1 at hb
     unfold degreeCost
     omega
   · simp only [execute_add,hRun,first_exact k r hd,List.append_nil,bs]
+
+/-- The legacy degree port forgets only the extent of the same word. -/
+theorem from_normalized (s : PublicHigherNormalizeRows.State) (r : Row)
+    (out : List Bool) (t k : ℕ)
+    (start : ChargedSegment PublicHigherNormalizeRows.tick s (.ready r) out t)
+    (hd : r.fixed.degree = ⟨[],List.replicate (k+1) true⟩) :
+    ∃ bs, UnaryIndexTape.value bs = k+2 ∧
+      ChargedSegment tick (.prior s (UnaryIndexTape.start [])) (.size r (UnaryIndexTape.ready [] bs)) out (t+6*(k+1)+6) := by
+  obtain ⟨bs,V,_,run⟩ := from_normalized_extent s r out t k start hd
+  exact ⟨bs,V,run⟩
 
 section Raw
 

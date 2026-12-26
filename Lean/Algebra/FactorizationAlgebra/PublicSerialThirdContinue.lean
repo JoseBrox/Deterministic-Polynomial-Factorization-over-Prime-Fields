@@ -59,6 +59,13 @@ theorem retainedScale {a b : WiredSchoolbookState k (Fin 6)} (H : OffTagBank a b
   obtain ⟨bits,V⟩ := V
   exact ⟨bits,H.views _ V⟩
 
+theorem retainedScaleWithin {a b : WiredSchoolbookState k (Fin 6)}
+    {valid : List Bool → Prop} (H : OffTagBank a b)
+    (V : PublicHigherCutoffScale.RetainedScaleWithin C a valid) :
+    PublicHigherCutoffScale.RetainedScaleWithin C b valid := by
+  obtain ⟨bits,h,V⟩ := V
+  exact ⟨bits,h,H.views _ V⟩
+
 end OffTagBank
 
 private theorem park_install (m : Meta k) (p : BaseBitPair) :
@@ -2340,7 +2347,7 @@ theorem serial_raw_positive_ordinary {p : ℕ} [Fact p.Prime] (live : Lanes)
       (events : List Bool) (cap : ℕ),
       let O := PublicQuotientRaw.rawPorts pre lead e r₀.master
       PublicHigherDerivativeRoute.Origin pre lead e r₀ ∧ PublicHigherCutoffScale.TagPairBlank z ∧
-      PublicHigherCutoffScale.RetainedScale C carry.m.z ∧
+      PublicHigherCutoffScale.RetainedScaleWithin C carry.m.z (fun bits => bits.length ≤ 4*(pre.length+PublicNonmonicPowerIngress.mountedWidth p+6)) ∧
       ChargedSegment (tick live) (firstStart (.prior s) ⟨[],[]⟩) last events cap ∧
       carry.v.keep.row=PublicQuotientComplete.bankRow (p := p) O l j ∧
       carry.v.block=⟨[],sem.emitted.flatMap factorFrame⟩ ∧
@@ -2371,7 +2378,7 @@ theorem serial_raw_positive_ordinary {p : ℕ} [Fact p.Prime] (live : Lanes)
     have D := Prod.mk.inj (inner_outputs_congr 1 WM GM init.w_monic init.c_monic W G)
     obtain ⟨last,carry,l,j,ev',cap,run,row,blocks,shape,park⟩ :=
       mounted_ordinary_after_admission_with_park live s wireH flag d w z blank ad wp ((events++ev)++ad.events) _ H
-    refine ⟨e,r₀,z,last,carry,l,j,ev',cap,origin,blank,park.retainedScale scale,run,aO ▸ row,?_,?_⟩
+    refine ⟨e,r₀,z,last,carry,l,j,ev',cap,origin,blank,park.retainedScaleWithin scale,run,aO ▸ row,?_,?_⟩
     · have emit : (squarefreeInner W₀ G₀ 1 WM GM).emitted=sem.emitted := D.1
       exact blocks.trans (congrArg (fun bs => (⟨[],bs.flatMap factorFrame⟩ : PackedHead)) emit)
     · rcases shape with ⟨done,residual,Cword,_,_⟩ | ⟨rs,done,Cword,residual,retired⟩
@@ -2497,7 +2504,7 @@ theorem serial_raw_positive_residual_stride {p : ℕ} [Fact p.Prime] (live : Lan
       let strideCap := 1+(shapeCost (PublicSquarefreeLayerFrame.mountedWidth p)+1)+
         PublicSerialResidual.retiredStrideBudget p cs.length carry.v.keep.nextC (bank ys)
       PublicHigherDerivativeRoute.Origin pre lead e r₀ ∧ PublicHigherCutoffScale.TagPairBlank z ∧
-      PublicHigherCutoffScale.RetainedScale C carry.m.z ∧
+      PublicHigherCutoffScale.RetainedScaleWithin C carry.m.z (fun bits => bits.length ≤ 4*(pre.length+PublicNonmonicPowerIngress.mountedWidth p+6)) ∧
       carry.v.keep.row=PublicQuotientComplete.bankRow (p := p) O l j ∧
       carry.v.block=⟨[],sem.emitted.flatMap factorFrame⟩ ∧ carry.exit=.done ∧
       carry.v.keep.y=bank ([1] : List (ZMod p)) ∧ carry.v.keep.nextC=bank (cs++[1]) ∧ cs≠[] ∧

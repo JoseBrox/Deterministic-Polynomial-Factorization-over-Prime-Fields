@@ -2812,7 +2812,8 @@ theorem serial_raw_positive_prior {p : ℕ} [Fact p.Prime] (live : Lanes)
       let d := UnaryIndexTape.ready [] xs
       let w := UnaryIndexTape.ready [] ys
       Origin pre lead e r ∧ PublicEuclidMonic.Spent p O.fixed ∧
-      PublicHigherCutoffScale.TagPairBlank z ∧ PublicHigherCutoffScale.RetainedScale C z ∧
+      PublicHigherCutoffScale.TagPairBlank z ∧ PublicHigherCutoffScale.RetainedScaleWithin C z
+        (fun bits => bits.length ≤ 4*(pre.length+PublicNonmonicPowerIngress.mountedWidth p+6)) ∧
       gs ≠ [] ∧ c ≠ 0 ∧ g.length ≤ pre.length ∧
       ofDense g=(ofDense F).derivative ∧
       ChargedSegment (serialShapeTick (C := C) live) (serialShapeStart (wire ps raw) a b work)
@@ -3028,7 +3029,8 @@ theorem serial_raw_positive_cross {p : ℕ} [Fact p.Prime] (live : Lanes)
       let d := UnaryIndexTape.ready [] xs
       let w := UnaryIndexTape.ready [] ys
       Origin pre lead e r₀ ∧ PublicEuclidMonic.Spent p O.fixed ∧
-      PublicHigherCutoffScale.TagPairBlank z ∧ PublicHigherCutoffScale.RetainedScale C z ∧
+      PublicHigherCutoffScale.TagPairBlank z ∧ PublicHigherCutoffScale.RetainedScaleWithin C z
+        (fun bits => bits.length ≤ 4*(pre.length+PublicNonmonicPowerIngress.mountedWidth p+6)) ∧
       gs ≠ [] ∧ c ≠ 0 ∧ g.length ≤ pre.length ∧ R.length=pre.length+1 ∧
       ofDense g=(ofDense F).derivative ∧
       normalize (EuclideanDomain.gcd (ofDense g) (ofDense R)) =
@@ -3098,7 +3100,8 @@ theorem serial_raw_positive_initializer {p : ℕ} [Fact p.Prime] (live : Lanes)
       let w := UnaryIndexTape.ready [] ys
       let t := rawPositiveCrossCost C pre lead e r₀ xs ys gs₀ c trailing+1+
         (decisionBound p N+2+(rotationBound p N+PublicEuclidChain.spanBudget p N))
-      Origin pre lead e r₀ ∧ PublicHigherCutoffScale.TagPairBlank z ∧ PublicHigherCutoffScale.RetainedScale C z ∧
+      Origin pre lead e r₀ ∧ PublicHigherCutoffScale.TagPairBlank z ∧ PublicHigherCutoffScale.RetainedScaleWithin C z
+        (fun bits => bits.length ≤ 4*(pre.length+PublicNonmonicPowerIngress.mountedWidth p+6)) ∧
       ChargedSegment (serialGcdTick live) source (.chain whead flag d w z (.done stop)) events t ∧
       PublicEuclidChain.Physical O.word O.fixed O.original O.normalized stop P ∧
       normalize P = normalize (EuclideanDomain.gcd F F.derivative) ∧
@@ -3190,7 +3193,8 @@ theorem serial_raw_positive_first_admission {p : ℕ} [Fact p.Prime] (live : Lan
       let w := UnaryIndexTape.ready [] ys
       let t := rawPositiveCrossCost C pre lead e r₀ xs ys gs₀ c trailing+1+
         (decisionBound p N+2+(rotationBound p N+PublicEuclidChain.spanBudget p N))
-      Origin pre lead e r₀ ∧ PublicHigherCutoffScale.TagPairBlank z ∧ PublicHigherCutoffScale.RetainedScale C z ∧
+      Origin pre lead e r₀ ∧ PublicHigherCutoffScale.TagPairBlank z ∧ PublicHigherCutoffScale.RetainedScaleWithin C z
+        (fun bits => bits.length ≤ 4*(pre.length+PublicNonmonicPowerIngress.mountedWidth p+6)) ∧
       ((∃ (ws gs : List (ZMod p)) (q : Terminal p) (ev : List Bool)
           (j : PublicSquarefreeGcd.InnerAdmission p
             (PublicSquarefreeGcd.start (saved O gs q) (bank (ws++[1])) ⟨[],[]⟩)

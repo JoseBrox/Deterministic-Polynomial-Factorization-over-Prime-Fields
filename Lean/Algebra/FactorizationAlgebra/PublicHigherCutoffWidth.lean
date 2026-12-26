@@ -185,12 +185,13 @@ private theorem size_prior (s : PublicHigherCutoffDegree.State) (r : Row) (d w :
       simp only [execute.eq_2,tick,P,K]
 
 /-- Compose with the first reached degree handoff on the same board,
-including the exact emissions of the previous controller. -/
-theorem from_degree (s : PublicHigherCutoffDegree.State) (r : Row) (d : UnaryIndexTape.State)
+including the exact emissions of the previous controller and a coarse
+bound on the very word returned by the mounted width counter. -/
+theorem from_degree_extent (s : PublicHigherCutoffDegree.State) (r : Row) (d : UnaryIndexTape.State)
     (out : List Bool) (t : ℕ) (word : List Bool) (hlen : 2 ≤ word.length)
     (H : ChargedSegment PublicHigherCutoffDegree.tick s (.size r d) out t)
     (hh : r.frame.modulus = ⟨[],word⟩) :
-    ∃ bs, UnaryIndexTape.value bs = word.length ∧
+    ∃ bs, UnaryIndexTape.value bs = word.length ∧ bs.length ≤ word.length ∧
       ChargedSegment tick (.prior s (start [])) (.sized r d (ready [] bs)) out
         (t+(6*word.length-1)) := by
   rcases word with _ | ⟨a,word⟩
@@ -203,9 +204,13 @@ theorem from_degree (s : PublicHigherCutoffDegree.State) (r : Row) (d : UnaryInd
   obtain ⟨j,hj,hprior⟩ := size_prior s r d (start []) i H'
   rw [hrun] at hprior
   let bs := repeatInc xs.length [false,true]
-  refine ⟨bs,?_,j + widthCost xs.length,?_,?_⟩
+  refine ⟨bs,?_,?_,j + widthCost xs.length,?_,?_⟩
   · rw [show bs = repeatInc xs.length [false,true] from rfl,UnaryIndexTape.repeatInc_value]
     change 2 + xs.length = xs.length+1+1
+    omega
+  · have B := PublicHigherCutoffDegree.repeatInc_length_le xs.length [false,true]
+    change bs.length ≤ 2+xs.length at B
+    change bs.length ≤ xs.length+1+1
     omega
   · have hb := UnaryIndexTape.scanTime_exact xs.length [false,true]
     change scanTime xs.length [false,true] + 2 * UnaryIndexTape.ones bs = 5*xs.length+1+2*1 at hb
@@ -213,6 +218,17 @@ theorem from_degree (s : PublicHigherCutoffDegree.State) (r : Row) (d : UnaryInd
     unfold widthCost
     omega
   · simp only [execute_add,hprior,width_exact r d a b xs hh,List.append_nil,bs]
+
+/-- The legacy width port forgets only the extent of the same word. -/
+theorem from_degree (s : PublicHigherCutoffDegree.State) (r : Row) (d : UnaryIndexTape.State)
+    (out : List Bool) (t : ℕ) (word : List Bool) (hlen : 2 ≤ word.length)
+    (H : ChargedSegment PublicHigherCutoffDegree.tick s (.size r d) out t)
+    (hh : r.frame.modulus = ⟨[],word⟩) :
+    ∃ bs, UnaryIndexTape.value bs = word.length ∧
+      ChargedSegment tick (.prior s (start [])) (.sized r d (ready [] bs)) out
+        (t+(6*word.length-1)) := by
+  obtain ⟨bs,V,_,run⟩ := from_degree_extent s r d out t word hlen H hh
+  exact ⟨bs,V,run⟩
 
 section Raw
 

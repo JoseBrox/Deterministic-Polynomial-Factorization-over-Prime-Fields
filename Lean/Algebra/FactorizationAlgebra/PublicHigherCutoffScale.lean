@@ -115,6 +115,35 @@ def RetainedScale (C : ℕ) {k : ℕ} (z : WiredSchoolbookState k (Fin 6)) : Pro
   ∃ bits, ∀ i, i≠thresholdWire 3 →
     WordBitView (z.bank i) (scaleWord C bits (flatBaseMixedProduct bits (constantWord C)) i)
 
+/-- Keep a proof about the very same retired fourth-power word through a
+phase that may borrow only the tag pair. No runtime owner is changed. -/
+def RetainedScaleWithin (C : ℕ) {k : ℕ} (z : WiredSchoolbookState k (Fin 6))
+    (valid : List Bool → Prop) : Prop :=
+  ∃ bits, valid bits ∧ ∀ i, i≠thresholdWire 3 →
+    WordBitView (z.bank i) (scaleWord C bits (flatBaseMixedProduct bits (constantWord C)) i)
+
+theorem RetainedScaleWithin.forget {C k : ℕ} {z : WiredSchoolbookState k (Fin 6)}
+    {valid : List Bool → Prop} (H : RetainedScaleWithin C z valid) :
+    RetainedScale C z := by
+  obtain ⟨bits,_,W⟩ := H
+  exact ⟨bits,W⟩
+
+/-- At the comparison exit, the designated fourth-power operand is still
+literally the input word to the cutoff multiplication. -/
+theorem ScaleViews.retainWithinAfterCompare {C k : ℕ} {a z : WiredSchoolbookState k (Fin 6)}
+    {bits : List Bool} {valid : List Bool → Prop}
+    (V : ScaleViews C bits (flatBaseMixedProduct bits (constantWord C)) a)
+    (product : WordBitView (z.bank (thresholdWire 2)) ⟨[],flatBaseMixedProduct bits (constantWord C)⟩)
+    (keep : ∀ i, i≠thresholdWire 2 → z.bank i=a.bank i) (hv : valid bits) :
+    RetainedScaleWithin C z valid := by
+  refine ⟨bits,hv,?_⟩
+  intro i _
+  by_cases E : i=thresholdWire 2
+  · subst i
+    exact product
+  · rw [keep _ E]
+    exact V i
+
 /-- The cutoff comparison provides the actual restored product pair
 and leaves every other pair untouched. -/
 theorem ScaleViews.retainAfterCompare {C k : ℕ} {a z : WiredSchoolbookState k (Fin 6)}
@@ -122,14 +151,8 @@ theorem ScaleViews.retainAfterCompare {C k : ℕ} {a z : WiredSchoolbookState k 
     (V : ScaleViews C bits (flatBaseMixedProduct bits (constantWord C)) a)
     (product : WordBitView (z.bank (thresholdWire 2)) ⟨[],flatBaseMixedProduct bits (constantWord C)⟩)
     (keep : ∀ i, i≠thresholdWire 2 → z.bank i=a.bank i) :
-    RetainedScale C z := by
-  refine ⟨bits,?_⟩
-  intro i _
-  by_cases E : i=thresholdWire 2
-  · subst i
-    exact product
-  · rw [keep i E]
-    exact V i
+    RetainedScale C z :=
+  (V.retainWithinAfterCompare (valid := fun _ => True) product keep trivial).forget
 
 private theorem ScaleViews.ofProduct {C k : ℕ} {a z : WiredSchoolbookState k (Fin 6)}
     {bits : List Bool} (M : WiredSchoolbookReceipt thresholdWire a z bits (constantWord C)) :

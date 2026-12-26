@@ -954,7 +954,7 @@ theorem contracted_complete_odd {p : ℕ} [Fact p.Prime] (odd : p ≠ 2) (live :
     (count : c.v.count=⟨[],[]⟩) (retained : RetainedScale C c.m.z) (blank : TagPairBlank c.m.z) :
     let pword := canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p
     let scaled := (rs.map (fun x => (x.1,p*x.2))).flatMap factorFrame
-    ∃ b bits, Ready b pword ∧ b.stack=c.m.z.stack ∧ b.depth=c.m.z.depth ∧
+    ∃ b bits, WordBitView (c.m.z.bank (wire 3)) ⟨[],bits⟩ ∧ Ready b pword ∧ b.stack=c.m.z.stack ∧ b.depth=c.m.z.depth ∧
       ChargedSegment (contractedOddTick live) (.prior start)
         (.relay (parkOdd pad c) c.v.keep.row
           ⟨.done,⟨.load none,b⟩,⟨(rs.flatMap factorFrame).reverse,[]⟩,
@@ -972,7 +972,7 @@ theorem contracted_complete_odd {p : ℕ} [Fact p.Prime] (odd : p ≠ 2) (live :
   have parity : PublicSerialIngress.squarefreeKeepPad r=false := by
     rw [show r=bankRow (p := p) O l i from row,PublicSerialIngress.squarefreeKeepPad_bankRow]
     simp [odd]
-  obtain ⟨bits,b,_,R,_,_,stack,depth,P⟩ := Prep.mounted_exact r c.m.z pword source retained blank
+  obtain ⟨bits,b,actual,R,_,_,stack,depth,P⟩ := Prep.mounted_exact r c.m.z pword source retained blank
   have A := before_odd live run
   have B : ChargedSegment (contractedOddTick (C := C) live)
       (.prior (.ordinary pad earlier (.innerComplete c)))
@@ -994,9 +994,310 @@ theorem contracted_complete_odd {p : ℕ} [Fact p.Prime] (odd : p ≠ 2) (live :
         ⟨scaled.reverse++before.reverse,[]⟩,⟨[],[]⟩⟩)
       [] (PackedRecordRelay.appendCost (fun m => 1+tagCost p m pword.length) rs) := by
     exact ⟨n,hn,by rw [on_odd_relay (C := C),localWord,count,N]⟩
-  exact ⟨z,bits,R',zstack.trans stack,zdepth.trans depth,
+  exact ⟨z,bits,actual,R',zstack.trans stack,zdepth.trans depth,
     by simpa only [List.append_nil,park,r] using (((((A.join B).join D).join E).join F).join G)⟩
 
+
+namespace PostMergeBudget
+
+open PrimeFieldFactorization Polynomial PublicFactorInputCodec PublicFactorOutputCodec
+open PublicSerialResidualContinue
+open PackedRecordRelay
+open PublicHigherCutoffScale (constantWord)
+
+variable {p : ℕ} [Fact p.Prime]
+
+private def mass (rs : List ((ZMod p)[X] × ℕ)) : ℕ :=
+  (rs.map fun x => x.2 * x.1.natDegree).sum
+
+private theorem width_pos (m : ℕ) : 0 < width m := Nat.succ_pos _
+private theorem width_le {m : ℕ} (hm : 0 < m) : width m ≤ m :=
+  Nat.succ_le_of_lt (Nat.log_lt_self 2 hm.ne')
+private theorem width_mono {m n : ℕ} (h : m ≤ n) : width m ≤ width n :=
+  Nat.succ_le_succ (Nat.log_mono_right h)
+
+private theorem monic_degree_pos {f : (ZMod p)[X]} (hf : f.Monic) (ne : f ≠ 1) :
+    0 < f.natDegree := by
+  by_contra! h
+  exact ne (Polynomial.eq_one_of_monic_natDegree_zero hf (Nat.eq_zero_of_le_zero h))
+
+private theorem product_mass (rs : List ((ZMod p)[X] × ℕ))
+    (monic : ∀ a ∈ rs, a.1.Monic) :
+    ((rs.map fun a : (ZMod p)[X] × ℕ => a.1^a.2).prod).Monic ∧
+      ((rs.map fun a : (ZMod p)[X] × ℕ => a.1^a.2).prod).natDegree = mass rs := by
+  induction rs with
+  | nil => simp [mass]
+  | cons a rs ih =>
+    have A := (monic a List.mem_cons_self).pow a.2
+    have B := ih (fun b hb => monic b (List.mem_cons_of_mem _ hb))
+    refine ⟨A.mul B.1, ?_⟩
+    simp only [List.map_cons, List.prod_cons]
+    rw [Polynomial.natDegree_mul A.ne_zero B.1.ne_zero,Polynomial.natDegree_pow,B.2]
+    rfl
+
+private theorem body_eq (w : ℕ) (cs : List (ZMod p)) :
+    bodyCost w cs = cs.length * (width p+1+2*(w+1)) := by
+  induction cs with
+  | nil => simp [bodyCost]
+  | cons a cs ih =>
+    simp only [bodyCost,List.length_cons,ih]
+    ring
+
+private theorem frame_len (a : (ZMod p)[X] × ℕ) :
+    (factorFrame a).length =
+      (width a.2+1)+(width (dense a.1).length+1)+(dense a.1).length*(width p+1) := by
+  have P (b : List Bool) : (packet b).length=b.length+1 := by
+    simp [packet]
+  unfold factorFrame
+  rw [List.length_append,List.length_append,List.length_flatMap]
+  simp only [natFrame,scalarFrame,P,canonicalBits_length]
+  have F (xs : List (ZMod p)) : (xs.map fun _ => width p+1).sum=xs.length*(width p+1) := by
+    induction xs with
+    | nil => simp
+    | cons x xs ih =>
+      simp only [List.map_cons,List.sum_cons,ih,List.length_cons]
+      ring
+  exact congrArg (fun z => (width a.2+1)+(width (dense a.1).length+1)+z) (F (dense a.1))
+
+private theorem tag_cap (a m P : ℕ) (pa : 0<a) (pm : 0<m) (fit : a<2^P) :
+    1+tagCost a m P ≤ (4*P+17)*width m+(7*P^2+33*P+37) := by
+  let v := width m
+  let d := v+P
+  let u := width (a*m)
+  have vf : m<2^v := Nat.lt_pow_succ_log_self (by decide : 1<2) _
+  have g : a*m < 2^d := calc
+    a*m < 2^P*m := Nat.mul_lt_mul_of_pos_right fit pm
+    _ ≤ 2^P*2^v := Nat.mul_le_mul_left _ vf.le
+    _ = 2^d := by simp [d,pow_add,Nat.mul_comm]
+  have U : u ≤ d := Nat.succ_le_of_lt
+    ((Nat.log_lt_iff_lt_pow (by decide : 1<2) (Nat.mul_ne_zero pa.ne' pm.ne')).mpr g)
+  have W : flatBaseMixedWipeCap d ≤ 2*d+4 := max_le (by omega) (by omega)
+  have M : flatBaseMixedPhysicalBudget v P ≤ P*(4*v+7*P+16)+9*d+20 := by
+    unfold flatBaseMixedPhysicalBudget flatBaseMixedSeedBudget flatBaseMixedRowBudget
+    change 2*(2*d+4)+1+P*(1+(2*(2*(d+1)+2)+1)+(3*P+5+1))+1+
+      (3*d+4+1)+(flatBaseMixedWipeCap d+1) ≤ _
+    rw [show 1+(2*(2*(d+1)+2)+1)+(3*P+5+1) = 4*v+7*P+16 by dsimp [d]; omega]
+    omega
+  have Q : 1+tagCost a m P ≤ flatBaseMixedPhysicalBudget v P+8*d+17 := by
+    unfold tagCost
+    change 1 + ((v+1)+(v+2)+1+(flatBaseMixedPhysicalBudget v P+1)+
+      (d+(2*(d-u)+2)+(u+1)+1)+(u+1)+(u+2)+1+(2*v+2)+1) ≤ _
+    have vd : v ≤ d := Nat.le_add_right v P
+    omega
+  exact Q.trans (calc
+    flatBaseMixedPhysicalBudget v P+8*d+17 ≤ (P*(4*v+7*P+16)+9*d+20)+8*d+17 :=
+      Nat.add_le_add_right (Nat.add_le_add_right M _) _
+    _ = _ := by dsimp [d,v]; ring)
+
+private theorem record_cap (P g : ℕ) (hP : width p+1=P) (positive : 0<p)
+    (fit : p<2^P) (f : (ZMod p)[X]) (m : ℕ)
+    (hd : 0<f.natDegree) (hm : 0<m) (hg : m*f.natDegree≤g) :
+    (1+tagCost p m P)+recordBodyCost (dense f) ≤
+      (m*f.natDegree)*(7*P^2+39*P+54+6*(width (g+1)+1)) := by
+  let b := m*f.natDegree
+  let s := (dense f).length
+  let w := width s
+  let W := width (g+1)
+  have sl : s=f.natDegree+1 := by simp [s,dense]
+  have db : f.natDegree≤b := by simpa [b] using Nat.mul_le_mul_right f.natDegree (show 1≤m by omega)
+  have mb : m≤b := by simpa [b] using Nat.mul_le_mul_left m (show 1≤f.natDegree by omega)
+  have bp : 0<b := Nat.mul_pos hm hd
+  have sb : s≤2*b := by omega
+  have sw : w≤W := width_mono (by omega)
+  have tv : width m≤b := (width_le hm).trans mb
+  have A := (tag_cap p m P positive hm fit).trans
+    (Nat.add_le_add (Nat.mul_le_mul_left _ tv)
+      (by simpa using Nat.mul_le_mul_right (7*P^2+33*P+37) (show 1≤b by omega)))
+  have B : recordBodyCost (dense f) ≤ b*(2*P+6*(W+1)) := by
+    change (w+1)+(w+1)+bodyCost w (dense f) ≤ _
+    rw [body_eq,hP]
+    change (w+1)+(w+1)+s*(P+2*(w+1)) ≤ _
+    have h₁ : (w+1)+(w+1) ≤ b*(2*(W+1)) := calc
+      _ ≤ (W+1)+(W+1) := by omega
+      _ = 1*(2*(W+1)) := by ring
+      _ ≤ _ := Nat.mul_le_mul_right _ (by omega)
+    have h₂ : s*(P+2*(w+1)) ≤ (2*b)*(P+2*(W+1)) :=
+      Nat.mul_le_mul sb (by omega)
+    have E := Nat.add_le_add h₁ h₂
+    exact E.trans_eq (by ring)
+  exact (Nat.add_le_add A B).trans_eq (by ring)
+
+private theorem append_cap (P g : ℕ) (hP : width p+1=P) (fit : p<2^P)
+    (rs : List ((ZMod p)[X] × ℕ)) (R : ∀ a ∈ rs, 0<a.1.natDegree ∧ 0<a.2)
+    (hg : mass rs ≤ g) :
+    appendCost (fun m => 1+tagCost p m P) rs ≤
+      1+mass rs*(7*P^2+39*P+54+6*(width (g+1)+1)) := by
+  induction rs with
+  | nil => simp [appendCost,mass]
+  | cons a rs ih =>
+    obtain ⟨f,m⟩ := a
+    have HM : mass ((f,m)::rs)=m*f.natDegree+mass rs := rfl
+    have H := R (f,m) List.mem_cons_self
+    have A := record_cap P g hP (Fact.out : p.Prime).pos fit f m H.1 H.2 (by omega)
+    have B := ih (fun a ha => R a (List.mem_cons_of_mem _ ha)) (by omega)
+    simp only [appendCost,HM]
+    exact (Nat.add_le_add A B).trans_eq (by ring)
+
+private theorem old_length (P : ℕ) (hP : width p+1=P)
+    (rs : List ((ZMod p)[X] × ℕ)) (R : ∀ a ∈ rs, 0<a.1.natDegree ∧ 0<a.2) :
+    (rs.flatMap factorFrame).length ≤ 2*mass rs*P+5*mass rs := by
+  induction rs with
+  | nil => simp [mass]
+  | cons a rs ih =>
+    obtain ⟨f,m⟩ := a
+    have HM : mass ((f,m)::rs)=m*f.natDegree+mass rs := rfl
+    obtain ⟨hd,hm⟩ := R (f,m) List.mem_cons_self
+    change 0<f.natDegree at hd
+    change 0<m at hm
+    let s := (dense f).length
+    let b := m*f.natDegree
+    have sl : s=f.natDegree+1 := by simp [s,dense]
+    have db : f.natDegree≤b := by simpa [b] using Nat.mul_le_mul_right f.natDegree (show 1≤m by omega)
+    have mb : m≤b := by simpa [b] using Nat.mul_le_mul_left m (show 1≤f.natDegree by omega)
+    have bp : 0<b := Nat.mul_pos hm hd
+    have sb : s≤2*b := by omega
+    have tm := width_le hm
+    have ts := width_le (show 0<s by omega)
+    have one : (factorFrame (f,m)).length ≤ 2*b*P+5*b := by
+      have F := frame_len (p := p) (f,m)
+      change (factorFrame (f,m)).length = (width m+1)+(width s+1)+s*(width p+1) at F
+      rw [F,hP]
+      have BC := Nat.mul_le_mul_right P sb
+      omega
+    have rest := ih (fun a ha => R a (List.mem_cons_of_mem _ ha))
+    simp only [List.flatMap_cons,List.length_append,HM]
+    exact (Nat.add_le_add one rest).trans_eq (by dsimp [b]; ring)
+
+private theorem prep_cost_eq (C : ℕ) (ps bs : List Bool) :
+    Prep.cost C ps bs = 4*width C+2*ps.length+4*bs.length+13 := by
+  simp [Prep.cost, eraseCost, constantWord,flatBaseMixedProduct,canonicalBits_length]
+  omega
+
+/-- Only the measured odd-tag append after the already proved ordinary pass. -/
+private theorem merge_after_cap (C n g : ℕ) (odd : p ≠ 2) (ps bs : List Bool)
+    (psEq : ps=canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p)
+    (before rs : List ((ZMod p)[X] × ℕ))
+    (B : ∀ a ∈ before, 0<a.1.natDegree ∧ 0<a.2)
+    (R : ∀ a ∈ rs, 0<a.1.natDegree ∧ 0<a.2)
+    (H₀ : mass before+p*g=n) (H₁ : mass rs=g) :
+    let P := PublicNonmonicPowerIngress.mountedWidth p
+    1+Prep.cost C ps bs+1+((before.flatMap factorFrame).length+1)+
+        appendCost (fun m => 1+tagCost p m ps.length) rs ≤
+      4*width C+2*P+4*bs.length+17+2*n*P+5*n+
+        g*(7*P^2+39*P+54+6*(width (g+1)+1)) := by
+  let P := PublicNonmonicPowerIngress.mountedWidth p
+  have len : ps.length=P := psEq ▸ canonicalBits_length _ _
+  have hp : 2<p := by have H := (Fact.out : p.Prime).two_le; omega
+  have wid : width p+1=P := by
+    rw [PublicNonmonicLinearOutput.nonmonic_width hp]; rfl
+  have A := (old_length P wid before B).trans
+    (Nat.add_le_add (Nat.mul_le_mul_right P (Nat.mul_le_mul_left 2 (show mass before ≤ n by omega)))
+      (Nat.mul_le_mul_left 5 (show mass before ≤ n by omega)))
+  have E := append_cap P g wid (PublicNonmonicPowerIngress.mountedWidth_fits p) rs R H₁.le
+  rw [H₁] at E
+  change _ ≤ 4*width C+2*P+4*bs.length+17+2*n*P+5*n+
+      g*(7*P^2+39*P+54+6*(width (g+1)+1))
+  rw [prep_cost_eq,len]
+  omega
+
+
+private theorem odd_mountedWidth_le (odd : p ≠ 2) :
+    PublicNonmonicPowerIngress.mountedWidth p ≤ p := by
+  have p3 : 3≤p := by have H := (Fact.out : p.Prime).two_le; omega
+  have fast : ∀ a : ℕ, 2≤a → a+1<2^a := by
+    intro a
+    induction a with
+    | zero => omega
+    | succ a ih =>
+      intro h
+      by_cases ha : 2≤a
+      · have I := ih ha
+        rw [pow_succ]
+        omega
+      · have ea : a=1 := by omega
+        subst a
+        decide
+  have F : p<2^(p-1) := by
+    have H := fast (p-1) (by omega)
+    have G : p-1+1=p := by omega
+    rwa [G] at H
+  have l := (Nat.log_lt_iff_lt_pow (by decide : 1<2) (Fact.out : p.Prime).ne_zero).mpr F
+  unfold PublicNonmonicPowerIngress.mountedWidth
+  rw [← PublicNonmonicLinearOutput.nonmonic_width (by omega : 2<p)]
+  unfold width
+  omega
+
+/-- The measured merge suffix at the actual completed single-contraction branch.
+The one observed retired word is still parametric until its extent is carried. -/
+theorem completed_append_overhead_bounded (C : ℕ) (odd : p ≠ 2)
+    (pre fs : List (ZMod p)) (positive : 0<pre.length) (bits : List Bool) :
+    let f := ofDense (pre++[1])
+    let init := squarefreeInitialize p f (PublicSquarefreeDivision.monic_dense pre)
+    let sem := squarefreeInner init.w init.c 1 init.w_monic init.c_monic
+    let F := ofDense (fs++[1])
+    let next := squarefreeInitialize p F (PublicSquarefreeDivision.monic_dense fs)
+    let inner := squarefreeInner next.w next.c 1 next.w_monic next.c_monic
+    F = Polynomial.contract p sem.residual → inner.residual=1 →
+    let P := PublicNonmonicPowerIngress.mountedWidth p
+    let ps := canonicalBits P p
+    let n := pre.length
+    let g := fs.length
+    1+Prep.cost C ps bits+1+((sem.emitted.flatMap factorFrame).length+1)+
+      appendCost (fun m => 1+tagCost p m ps.length) inner.emitted ≤
+        4*width C+2*P+4*bits.length+17+9*n*P+98*n+6*g*(width (g+1)+1) := by
+  intro f init sem F next inner root complete P ps n g
+  have hfn : f.natDegree=n := by
+    change (ofDense (pre++[1])).natDegree=pre.length
+    rw [ofDense_degree _ (PublicHigherDerivativeTrim.canonical_kept pre 1 one_ne_zero)]
+    simp
+  have hfg : F.natDegree=g := by
+    change (ofDense (fs++[1])).natDegree=fs.length
+    rw [ofDense_degree _ (PublicHigherDerivativeTrim.canonical_kept fs 1 one_ne_zero)]
+    simp
+  obtain ⟨_,hpow,_,_⟩ := squarefreeResidual_contract p (PublicSquarefreeDivision.monic_dense pre)
+    (hfn.symm ▸ positive) init sem
+  have psem := product_mass sem.emitted (fun a ha => (sem.emitted_monic a ha).1)
+  have pinner := product_mass inner.emitted (fun a ha => (inner.emitted_monic a ha).1)
+  have T := congrArg Polynomial.natDegree sem.reconstruct
+  rw [pow_one,init.reconstruct, Polynomial.natDegree_mul psem.1.ne_zero sem.residual_monic.ne_zero,
+    psem.2,hpow,← root, Polynomial.natDegree_pow,hfg,hfn] at T
+  have U := congrArg Polynomial.natDegree inner.reconstruct
+  rw [complete,mul_one,pow_one,next.reconstruct,pinner.2,hfg] at U
+  have B : ∀ a ∈ sem.emitted, 0<a.1.natDegree ∧ 0<a.2 := by
+    intro a ha
+    obtain ⟨monic,ne⟩ := sem.emitted_monic a ha
+    exact ⟨monic_degree_pos monic ne, initialOrdinaryTagsPositive pre a ha⟩
+  have R : ∀ a ∈ inner.emitted, 0<a.1.natDegree ∧ 0<a.2 := by
+    intro a ha
+    obtain ⟨monic,ne⟩ := inner.emitted_monic a ha
+    exact ⟨monic_degree_pos monic ne, initialOrdinaryTagsPositive fs a ha⟩
+  have H := merge_after_cap C n g odd ps bits rfl sem.emitted inner.emitted B R T U
+  have gp : g*P≤n := (Nat.mul_le_mul_left g (odd_mountedWidth_le odd)).trans
+    (by rw [Nat.mul_comm]; omega)
+  have gn : g≤n := by
+    have PN : 1≤P := Nat.succ_pos _
+    exact (by simpa using Nat.mul_le_mul_left g PN : g≤g*P).trans gp
+  have Q : g*P^2≤n*P := by
+    rw [pow_two,← Nat.mul_assoc]
+    exact Nat.mul_le_mul_right P gp
+  change _ ≤ 4*width C+2*P+4*bits.length+17+2*n*P+5*n+
+    g*(7*P^2+39*P+54+6*(width (g+1)+1)) at H
+  have M : g*(7*P^2+39*P+54+6*(width (g+1)+1)) ≤
+      7*(n*P)+93*n+6*g*(width (g+1)+1) := calc
+    _ = 7*(g*P^2)+39*(g*P)+54*g+6*g*(width (g+1)+1) := by ring
+    _ ≤ 7*(n*P)+39*n+54*n+6*g*(width (g+1)+1) :=
+      Nat.add_le_add_right
+        (Nat.add_le_add (Nat.add_le_add (Nat.mul_le_mul_left 7 Q)
+          (Nat.mul_le_mul_left 39 gp)) (Nat.mul_le_mul_left 54 gn)) _
+    _ = _ := by ring
+  change _ ≤ 4*width C+2*P+4*bits.length+17+9*n*P+98*n+6*g*(width (g+1)+1)
+  have EL : 2*n*P=2*(n*P) := by ring
+  have ER : 9*n*P=9*(n*P) := by ring
+  rw [EL] at H
+  rw [ER]
+  omega
+
+end PostMergeBudget
 
 /-- Only an actual completed nonunit contraction feeds the odd merge.
 All earlier frames and the original coefficient row remain the same. -/
@@ -1030,19 +1331,20 @@ theorem serial_raw_contracted_complete_odd {p : ℕ} [Fact p.Prime] (odd : p ≠
       let n := squarefreeInitialize p F (PublicSquarefreeDivision.monic_dense fs)
       let inner := squarefreeInner n.w n.c 1 n.w_monic n.c_monic
       let before := sem.emitted.flatMap factorFrame
-      let pword := canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p
+      let P := PublicNonmonicPowerIngress.mountedWidth p
+      let pword := canonicalBits P p
       let scaled := (inner.emitted.map (fun x => (x.1,p*x.2))).flatMap factorFrame
       PublicHigherDerivativeRoute.Origin pre lead e r₀ ∧ F=Polynomial.contract p sem.residual ∧
       ChargedSegment (contractedOrdinaryTick live) start
         (.ordinary old.m.pad (residualKeep old.v).block last) events cap ∧
-      (last=.innerComplete carry → inner.residual=1 ∧ ∃ z bits, Ready z pword ∧
+      (last=.innerComplete carry → inner.residual=1 ∧ ∃ z, Ready z pword ∧
         z.stack=carry.m.z.stack ∧ z.depth=carry.m.z.depth ∧
         ChargedSegment (contractedOddTick live) (.prior start)
           (.relay (parkOdd old.m.pad carry) carry.v.keep.row
             ⟨.done,⟨.load none,z⟩,⟨(inner.emitted.flatMap factorFrame).reverse,[]⟩,
               ⟨scaled.reverse++before.reverse,[]⟩,⟨[],[]⟩⟩) events
-          (((cap+1)+Prep.cost C pword bits+1)+(before.length+1)+
-            PackedRecordRelay.appendCost (fun m => 1+tagCost p m pword.length) inner.emitted)) := by
+          (cap+(4*width C+18*P+113+9*pre.length*P+114*pre.length+
+            6*fs.length*(width (fs.length+1)+1)))) := by
   intro modulus raw pre' init sem start
   obtain ⟨e,r₀,old,fs,last,carry,l,i,events,cap,origin,earlier,root,run,row,blocks,retained,shape⟩ :=
     serial_raw_contracted_ordinary live hC pre lead h hl positive a b work X Y B hWork hCap hBank
@@ -1056,9 +1358,33 @@ theorem serial_raw_contracted_complete_odd {p : ℕ} [Fact p.Prime] (odd : p ≠
   intro complete
   rcases shape with ⟨_,residual,_,count,blank⟩ | ⟨cs,done,_,_,_⟩
   · rw [complete] at run
-    exact ⟨residual,contracted_complete_odd odd live old.m.pad (residualKeep old.v).block carry kept l i
-      (sem.emitted.flatMap factorFrame) inner.emitted (initialOrdinaryTagsPositive fs) events cap
-      run row earlier blocks count retained blank⟩
+    obtain ⟨z,bits,actual,ready,stack,depth,time,leTime,trace⟩ :=
+      contracted_complete_odd odd live old.m.pad (residualKeep old.v).block carry kept l i
+        (sem.emitted.flatMap factorFrame) inner.emitted (initialOrdinaryTagsPositive fs) events cap
+        run row earlier blocks count retained.forget blank
+    let P := PublicNonmonicPowerIngress.mountedWidth p
+    have extent : bits.length ≤ 4*(pre.length+P+6) := by
+      obtain ⟨word,bound,views⟩ := retained
+      have same : bits=word := congrArg WordHead.rest
+        (mountedWordBitViewUnique _ _ _ actual (views 1 (by decide)))
+      exact same.symm ▸ bound
+    have nlen : pre'.length=pre.length := by simp [pre',PublicQuotientRaw.normPrefix]
+    have hpre : 0<pre'.length := by rw [nlen]; omega
+    let ps := canonicalBits P p
+    have cost := PostMergeBudget.completed_append_overhead_bounded C odd pre' fs hpre bits root residual
+    change 1+Prep.cost C ps bits+1+((sem.emitted.flatMap factorFrame).length+1)+
+      PackedRecordRelay.appendCost (fun m => 1+tagCost p m ps.length) inner.emitted ≤
+        4*width C+2*P+4*bits.length+17+9*pre'.length*P+98*pre'.length+
+          6*fs.length*(width (fs.length+1)+1) at cost
+    rw [nlen] at cost
+    refine ⟨residual,z,ready,stack,depth,time,?_,trace⟩
+    apply leTime.trans
+    change (((cap+1)+Prep.cost C ps bits+1)+((sem.emitted.flatMap factorFrame).length+1)+
+      PackedRecordRelay.appendCost (fun m => 1+tagCost p m ps.length) inner.emitted)
+        ≤ cap+(4*width C+18*P+113+9*pre.length*P+114*pre.length+
+          6*fs.length*(width (fs.length+1)+1))
+    have L : 4*bits.length≤16*(pre.length+P+6) := by omega
+    omega
   · rw [complete] at done
     cases done
 
@@ -1210,7 +1536,7 @@ theorem contracted_complete_scale {p : ℕ} [Fact p.Prime] (live : Lanes)
   · rw [ite_eq_right P]
     have low : PublicSerialIngress.squarefreeKeepPad c.v.keep.row=false := by simpa [P] using HP
     obtain ⟨retained,blank⟩ := oddBoard P
-    obtain ⟨z,bits,R,S,D,old⟩ := contracted_complete_odd P live pad earlier c O l i before rs
+    obtain ⟨z,bits,_,R,S,D,old⟩ := contracted_complete_odd P live pad earlier c O l i before rs
       tags [] 0 idle row prev localWord count retained blank
     have first : contractedOddTick live (.prior stop)=(scaleOddStart pad earlier c,[]) := by
       simp [contractedOddTick,oddInlet,scaleOddStart,stop,low]

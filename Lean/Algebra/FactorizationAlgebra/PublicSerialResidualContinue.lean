@@ -1074,7 +1074,7 @@ theorem serial_raw_contracted_initializer {p : ℕ} [Fact p.Prime] (live : Lanes
       let next := squarefreeInitialize p F (PublicSquarefreeDivision.monic_dense fs)
       PublicHigherDerivativeRoute.Origin pre lead e r₀ ∧
       old.v.block=⟨[],sem.emitted.flatMap factorFrame⟩ ∧ old.v.keep.nextC=bank (cs++[1]) ∧
-      PublicSerialThirdContinue.RetiredPair old.m ∧ PublicHigherCutoffScale.RetainedScale C old.m.z ∧
+      PublicSerialThirdContinue.RetiredPair old.m ∧ PublicHigherCutoffScale.RetainedScaleWithin C old.m.z (fun bits => bits.length ≤ 4*(pre.length+PublicNonmonicPowerIngress.mountedWidth p+6)) ∧
       denseCoefficientStride p (cs++[1])=fs++[1] ∧ F=Polynomial.contract p sem.residual ∧
       ((∃ (gs ws : List (ZMod p)) (q : PublicQuotientComplete.Terminal p) (ev : List Bool),
         ChargedSegment (restartInitializerTick live) start
@@ -1621,7 +1621,7 @@ theorem serial_raw_contracted_ordinary {p : ℕ} [Fact p.Prime] (live : Lanes)
       ChargedSegment (contractedOrdinaryTick live) start (.ordinary old.m.pad earlier last) events cap ∧
       carry.v.keep.row=bankRow (p := p) kept l i ∧
       carry.v.block=⟨[],inner.emitted.flatMap factorFrame⟩ ∧
-      PublicHigherCutoffScale.RetainedScale C carry.m.z ∧
+      PublicHigherCutoffScale.RetainedScaleWithin C carry.m.z (fun bits => bits.length ≤ 4*(pre.length+PublicNonmonicPowerIngress.mountedWidth p+6)) ∧
       ((last=.innerComplete carry ∧ inner.residual=1 ∧
           carry.v.keep.nextC=bank ([1] : List (ZMod p)) ∧ carry.v.count=⟨[],[]⟩ ∧
           PublicHigherCutoffScale.TagPairBlank carry.m.z) ∨
@@ -1711,7 +1711,7 @@ theorem serial_raw_contracted_ordinary {p : ℕ} [Fact p.Prime] (live : Lanes)
       intro i ne
       change Function.update old.m.z.bank (PublicHigherCutoffScale.thresholdWire 3) pair i=old.m.z.bank i
       exact Function.update_of_ne ne pair old.m.z.bank
-    have retained := (resetPark.trans park).retainedScale scale
+    have retained := (resetPark.trans park).retainedScaleWithin scale
     refine ⟨e,r₀,old,fs,last,carry,l,i,_,_,origin,earlier,root,run,savedRow,?_,retained,?_⟩
     · exact blocks.trans (congrArg (fun fs => (⟨[],fs.flatMap factorFrame⟩ : PackedHead)) transport.1)
     · rcases shape with ⟨done,residual,Cword,count,tagBlank⟩ | ⟨cs,done,Cword,residual,retired⟩
