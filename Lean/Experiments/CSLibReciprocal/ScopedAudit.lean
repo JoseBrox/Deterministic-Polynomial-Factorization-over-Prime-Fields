@@ -471,3 +471,4 @@ import CSLibDenseMACPrefix
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ColdFirstRelay.F7Fixture.reached_C2_same_machine
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ColdFirstRelay.F7Fixture.one_cold_residue_first_f7_withDivisor
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ColdFirstRelay.F7Fixture.one_cold_modByMonic_first_f7
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ColdFirstRelay.firstRelay_uniform

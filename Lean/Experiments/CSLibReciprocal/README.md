@@ -1040,6 +1040,14 @@ are [4,0,6], the monic remainder of the original product, and the original divis
 dispatch step. This is one concrete fixed-modulus call, not a repeated DDF driver
 or a general bit-cost bound.
 
+The first cold handoff now has a width- and block-count-parametric machine
+proof. From the actual first product exit with its admitted packed inputs, it
+runs the original decoder, coefficient relay, eight loan fields, and marked
+rewind. It leaves the exact nine-field packet on the second loader, the
+dividend at the specified retained cursor, all loan heads restored, and every
+other second-engine tape unchanged. The bound counts only actual live rows;
+the statement stops before the second loader runs.
+
 ## Independent check
 
 Use an isolated checkout of
