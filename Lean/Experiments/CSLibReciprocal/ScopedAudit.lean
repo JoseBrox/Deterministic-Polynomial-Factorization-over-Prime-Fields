@@ -1,3 +1,4 @@
+import CSLibDenseColdFirstRelay
 import CSLibReciprocalAdapterF7
 import CSLibReciprocalDrainF7
 import CSLibReciprocalBootF7
@@ -465,3 +466,5 @@ import CSLibDenseMACPrefix
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseMACFullLiteralBinary_uniform_epsilon
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseMACResidentCutCompare
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedDenseMACResidentCutCompare
+
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ColdFirstRelay.F7Fixture.joined_C1_exact

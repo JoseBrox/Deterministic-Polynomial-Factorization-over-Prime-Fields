@@ -1019,6 +1019,12 @@ comparator returns both original heads and leaves the rest of the board
 unchanged. This does not reset raw arithmetic operands, certify seed
 reuse, or run a second cancellation.
 
+`CSLibDenseColdFirstRelay.lean` implements the first cold handoff from the
+actual dense product to the existing second loader. The F7 certificate
+checks 328 live relay steps on one uninterrupted run, exact input on the
+second engine, and an untouched third engine. It does not claim a full
+polynomial remainder, a general relay clock, or a driver bound.
+
 ## Independent check
 
 Use an isolated checkout of
@@ -1084,6 +1090,7 @@ lean -DwarningAsError=true -o CSLibDenseOperandPack.olean CSLibDenseOperandPack.
 lean -DwarningAsError=true -o CSLibReciprocalSeedDivider.olean CSLibReciprocalSeedDivider.lean
 lean -DwarningAsError=true -o CSLibReciprocalSeedTransfer.olean CSLibReciprocalSeedTransfer.lean
 lean -DwarningAsError=true -o CSLibDenseMACPrefix.olean CSLibDenseMACPrefix.lean
+lean -DwarningAsError=true -o CSLibDenseColdFirstRelay.olean CSLibDenseColdFirstRelay.lean
 lean -DwarningAsError=true ScopedAudit.lean
 leanchecker CslibFrontier.Computability.Machines.Turing.MultiTape.HennieStearns.Correct
 leanchecker CSLibReciprocalAdapter
@@ -1117,4 +1124,5 @@ leanchecker CSLibDenseOperandPack
 leanchecker CSLibReciprocalSeedDivider
 leanchecker CSLibReciprocalSeedTransfer
 leanchecker CSLibDenseMACPrefix
+leanchecker CSLibDenseColdFirstRelay
 ```
