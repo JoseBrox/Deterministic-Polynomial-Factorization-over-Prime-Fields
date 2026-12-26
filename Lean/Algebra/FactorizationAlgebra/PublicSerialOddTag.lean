@@ -2960,6 +2960,7 @@ open PrimeFieldFactorization Polynomial PublicFactorInputCodec PublicFactorOutpu
 open PublicHigherDerivativeShapeJoin (Lanes)
 open PublicHigherNormalizeRows (Row)
 open PublicSerialResidualCross (SerialPark)
+open PublicSerialResidual (residualSource)
 open PublicSerialResidualContinue
 open PublicQuotientComplete (Ports)
 open PublicSquarefreeBlockCodec
@@ -2971,6 +2972,7 @@ inductive ResumeUnit (C k : ℕ) (live : Lanes) where
   | prior (s : ResumeRepeat C k live)
   | unit (s : RepeatUnit C k live)
   | ordinary (s : ContractedOrdinary C k live)
+  | advance (s : RepeatAdvance C k live)
   | merged (park : OddPark) (r : Row) (s : PackedRecordRelay.State (Context k))
 
 /-- The singleton lends the real restarted row's output, not a quotient.
@@ -3001,8 +3003,12 @@ def resumeUnitTick (live : Lanes) : ResumeUnit C k live → ResumeUnit C k live 
     | some q => (q,[])
     | none => let q := resumeRepeatTick live s; (.prior q.1,q.2)
   | .unit s => let q := repeatUnitTick live s; (.unit q.1,q.2)
+  | .ordinary s@(.ordinary _ _ (.stride _ _ (.stride _ _ _ _ _ _ (.done _ _)))) =>
+    (.advance (.merge (.prior false s)),[])
   | .ordinary (.ordinary pad out@⟨_,[]⟩ (.innerComplete c)) =>
     (.merged (parkOdd pad c) c.v.keep.row ⟨.between,⟨.load none,c.m.z⟩,c.v.block,out,c.v.count⟩,[])
+  | .advance (.returned (.front reserve s)) => (.prior (.initializer reserve s),[])
+  | .advance s => let q := repeatAdvanceTick live s; (.advance q.1,q.2)
   | .ordinary s => let q := contractedOrdinaryTick live s; (.ordinary q.1,q.2)
   | .merged park row a => let q := PackedRecordRelay.tick tagTick a; (.merged park row q.1,q.2)
 
@@ -3045,6 +3051,7 @@ private theorem on_resume_unit (live : Lanes) (s : RepeatUnit C k live) (n : ℕ
   | succ n ih => simp only [execute.eq_2,resumeUnitTick,ih]
 
 private def resumeOrdinaryStop {live : Lanes} : ContractedOrdinary C k live → Bool
+  | .ordinary _ _ (.stride _ _ (.stride _ _ _ _ _ _ (.done _ _))) => true
   | .ordinary _ ⟨_,[]⟩ (.innerComplete _) => true
   | _ => false
 
@@ -3057,7 +3064,13 @@ private theorem on_resume_ordinary (live : Lanes) {s z : ContractedOrdinary C k 
     cases x with
     | ordinary _ out s =>
       rcases out with ⟨_,rest⟩
-      cases s <;> cases rest <;> first | rfl | cases h
+      cases s with
+      | stride _ _ q =>
+        cases q with
+        | stride _ _ _ _ _ _ a =>
+          cases rest <;> cases a <;> first | rfl | simp [resumeOrdinaryStop] at h
+        | _ => cases rest <;> simp [resumeOrdinaryStop] at h
+      | _ => cases rest <;> first | rfl | cases h
     | front _ _ | prepare _ _ | reset _ _ => cases h
   have go (x : ContractedOrdinary C k live) (h : resumeOrdinaryStop x=false) :
       resumeUnitTick live (.ordinary x) =
@@ -3065,12 +3078,95 @@ private theorem on_resume_ordinary (live : Lanes) {s z : ContractedOrdinary C k 
     cases x with
     | ordinary _ out s =>
       rcases out with ⟨_,rest⟩
-      cases s <;> cases rest <;> first | rfl | cases h
+      cases s with
+      | stride _ _ q =>
+        cases q with
+        | stride _ _ _ _ _ _ a =>
+          cases rest <;> cases a <;> first | rfl | simp [resumeOrdinaryStop] at h
+        | _ => cases rest <;> rfl
+      | _ => cases rest <;> first | rfl | cases h
     | front _ _ | prepare _ _ | reset _ _ => rfl
   obtain ⟨n,hn,N⟩ := H
   obtain ⟨j,hj,J⟩ := PublicHigherCutoffFourth.before_switch resumeOrdinaryStop
     (contractedOrdinaryTick live) (resumeUnitTick live) ResumeUnit.ordinary idle go n s z events N
   exact ⟨j,hj.trans hn,J⟩
+
+private theorem before_resumed_advance (live : Lanes) {s z : RepeatAdvance C k live}
+    {events : List Bool} {t : ℕ}
+    (H : ChargedSegment (repeatAdvanceTick live) s z events t) :
+    ChargedSegment (resumeUnitTick live) (.advance s) (.advance z) events t := by
+  let test : RepeatAdvance C k live → Bool := fun x => match x with | .returned (.front ..) => true | _ => false
+  have idle (x : RepeatAdvance C k live) (h : test x=true) : repeatAdvanceTick live x=(x,[]) := by
+    cases x <;> first | rfl | simp [test] at h
+  have go (x : RepeatAdvance C k live) (h : test x=false) :
+      resumeUnitTick live (.advance x)=(.advance (repeatAdvanceTick live x).1,(repeatAdvanceTick live x).2) := by
+    cases x with
+    | merge _ | advance _ _ _ _ _ => rfl
+    | returned a => cases a <;> first | rfl | cases h
+  obtain ⟨n,hn,N⟩ := H
+  obtain ⟨j,hj,J⟩ := PublicHigherCutoffFourth.before_switch test
+    (repeatAdvanceTick live) (resumeUnitTick live) ResumeUnit.advance idle go n s z events N
+  exact ⟨j,hj.trans hn,J⟩
+
+/-- After an actual nonterminal stride, the same controller splices its
+resident merge and scale update. A single gate lends the recovered reserve
+to the next live initializer without repeating the raw or ordinary prefix. -/
+theorem resumed_advance_on_stride {p : ℕ} [Fact p.Prime] (live : Lanes)
+    {start : ResumeUnit C k live} (pad : Bool) (out : PackedHead)
+    (c : PublicSerialThirdContinue.Carry k) (root : PackedHead)
+    (events : List Bool) (t : ℕ)
+    (run : ChargedSegment (resumeUnitTick live) start
+      (.ordinary (RepeatPark.nestedStride pad out c root)) events t)
+    (s : ℕ) (sword pword : List Bool) (spos : 0<s)
+    (sValue : represented id sword=s) (pValue : represented id pword=p)
+    (modulus : (residualSource c.v).frame.modulus=⟨[],pword⟩)
+    (resident : ReadyOutsideTag c.m.z sword)
+    (rs : List ((ZMod p)[X]×ℕ)) (tags : ∀ a∈rs,0<a.2)
+    (localWord : c.v.block=⟨[],rs.flatMap factorFrame⟩) (count : c.v.count=⟨[],[]⟩)
+    (retired : PublicSerialThirdContinue.RetiredPairMeasured c) :
+    let park := RepeatPark.ofCarry c root
+    let row := residualSource c.v
+    let localCells := rs.flatMap factorFrame
+    let scaled := (rs.map (fun x => (x.1,s*x.2))).flatMap factorFrame
+    let fence : PackedHead := ⟨scaled.reverse++out.rest.reverse++out.past,[]⟩
+    let word := flatBaseMixedProduct sword pword
+    ∃ (z : Board k) (bits : List Bool), bits.length ≤ localCells.length ∧
+      Ready z word ∧ represented id word=s*p ∧
+      ChargedSegment (resumeUnitTick live) start
+        (.prior (.initializer ⟨[],[]⟩ (.prior (.inl (.inl
+          (.stride park.pad park.extra (.stride park.serial park.flag park.d park.w z
+            ⟨park.original,park.cap,park.spare,park.oldFactor,park.staleTag,fence,⟨[],[]⟩⟩
+            (.done row park.root)))))))) events
+        (((((t+1)+(0+1+(eraseCost ([] : List Bool) bits+1))+
+          ((out.rest.length+1)+
+            (PackedRecordRelay.appendCost (fun m => 1+tagCost s m sword.length) rs+1+
+              reclaimClock localCells.reverse [])))+1)+ScaleUpdate.cost sword pword+1)+1) := by
+  intro park row localCells scaled fence word
+  let prev := RepeatPark.nestedStride (C := C) (live := live) pad out c root
+  have enter : ChargedSegment (resumeUnitTick live) (.ordinary prev)
+      (.advance (.merge (.prior false prev))) [] 1 := ⟨1,by decide,rfl⟩
+  have idle : ChargedSegment (contractedOrdinaryTick live) prev prev [] 0 := ⟨0,by decide,rfl⟩
+  obtain ⟨b,bits,_,extent,r,_,_,release⟩ := merge_release_at_stride live pad out c root [] 0 idle
+    s sword spos sValue resident rs tags localWord count retired
+  obtain ⟨z,R,V,_,_,advance⟩ := advance_released live park row b
+    ⟨scaled.reverse++(out.rest.reverse++out.past),[]⟩ ⟨[],[]⟩ ⟨[],[]⟩
+    sword pword s p modulus r sValue pValue [] _ release
+  have advance' := before_resumed_advance live advance
+  let tail : RestartInitializer C k live := .prior (.inl (.inl
+    (.stride park.pad park.extra (.stride park.serial park.flag park.d park.w z
+      ⟨park.original,park.cap,park.spare,park.oldFactor,park.staleTag,fence,⟨[],[]⟩⟩
+      (.done row park.root)))))
+  have leave : ChargedSegment (resumeUnitTick live)
+      (.advance (.returned (.front ⟨[],[]⟩ tail))) (.prior (.initializer ⟨[],[]⟩ tail))
+      [] 1 := ⟨1,by decide,rfl⟩
+  refine ⟨z,bits,extent,R,V,?_⟩
+  have joined := ((run.join enter).join advance').join (show
+    ChargedSegment (resumeUnitTick live)
+      (.advance (.returned (park.reenter row z ⟨scaled.reverse++(out.rest.reverse++out.past),[]⟩
+        ⟨[],[]⟩ ⟨[],[]⟩))) (.prior (.initializer ⟨[],[]⟩ tail)) [] 1 from
+      by simpa only [tail,RepeatPark.reenter,fence,List.append_assoc] using leave)
+  simpa only [List.append_nil,tail,Nat.add_assoc] using joined
+
 
 private theorem on_resumed_merge (live : Lanes) (park : OddPark) (r : Row)
     (a : PackedRecordRelay.State (Context k)) (n : ℕ) :
@@ -3457,6 +3553,73 @@ theorem rearmed_regular_nonunit_ordinary {p : ℕ} [Fact p.Prime] (live : Lanes)
       by simpa only [List.append_assoc] using H',row',blocks,Rdy.outsideTag off,shape⟩
   · exact (nonunit (E ▸ G)).elim
 
+/-- An observed nonunit carry with residual degree still positive runs the
+existing stride once and feeds its real stop back through the same controller. -/
+theorem resumed_advance_on_inner_done {p : ℕ} [Fact p.Prime] (live : Lanes)
+    {start : ResumeUnit C k live} (pad : Bool) (out : PackedHead)
+    (c : PublicSerialThirdContinue.Carry k) (O : Ports) (l : Layout) (i : ℕ)
+    (fs cs : List (ZMod p)) (cpos : cs≠[])
+    (row : c.v.keep.row=bankRow (p := p) O l i)
+    (exit : c.exit=.done) (Y : c.v.keep.y=bank ([1] : List (ZMod p))) (Cword : c.v.keep.nextC=bank (cs++[1]))
+    (retWord : PublicSerialThirdContinue.RetirementWords c.v)
+    (retPair : PublicSerialThirdContinue.RetiredPairMeasured c)
+    (s : ℕ) (sword : List Bool) (spos : 0<s) (value : represented id sword=s)
+    (ready : ReadyOutsideTag c.m.z sword)
+    (events : List Bool) (t : ℕ)
+    (run : ChargedSegment (resumeUnitTick live) start
+      (.ordinary (.ordinary pad out (.innerDone c))) events t) :
+    let F := ofDense (fs++[1])
+    let init := squarefreeInitialize p F (PublicSquarefreeDivision.monic_dense fs)
+    let inner := squarefreeInner init.w init.c 1 init.w_monic init.c_monic
+    ofDense (cs++[1])=inner.residual →
+    c.v.block=⟨[],inner.emitted.flatMap factorFrame⟩ →
+    let ys := denseCoefficientStride p (cs++[1])
+    let pword := canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p
+    let park := RepeatPark.ofCarry c (bank ys)
+    let r := residualSource c.v
+    let old := (inner.emitted.map (fun x => (x.1,s*x.2))).flatMap factorFrame
+    let fence : PackedHead := ⟨old.reverse++out.rest.reverse++out.past,[]⟩
+    let word := flatBaseMixedProduct sword pword
+    readPadded (bank ys).rest=some (ys.length-1,ofDense ys) ∧
+    inner.residual=ofDense ys^p ∧ (ofDense ys).natDegree < inner.residual.natDegree ∧
+    ∃ (z : Board k) (bits : List Bool) (cap : ℕ),
+      bits.length ≤ (inner.emitted.flatMap factorFrame).length ∧
+      Ready z word ∧ represented id word=s*p ∧
+      ChargedSegment (resumeUnitTick live) start
+        (.prior (.initializer ⟨[],[]⟩ (.prior (.inl (.inl
+          (.stride park.pad park.extra (.stride park.serial park.flag park.d park.w z
+            ⟨park.original,park.cap,park.spare,park.oldFactor,park.staleTag,fence,⟨[],[]⟩⟩
+            (.done r park.root)))))))) events cap := by
+  intro F init inner residual blocks ys pword park r old fence word
+  obtain ⟨⟨n,hn,N⟩,parse,power,degree⟩ :=
+    PublicSerialThirdContinue.inner_done_stride (C := C) live c exit O l i cs cpos
+      row Y Cword (PublicSquarefreeDivision.monic_dense fs) init residual
+  have H := liftOrdinaryStride (C := C) live pad out (.innerDone c) n
+  rw [N] at H
+  have Q : ChargedSegment (contractedOrdinaryTick live)
+      (.ordinary pad out (.innerDone c)) (RepeatPark.nestedStride pad out c (bank ys)) []
+      (1+(PublicEuclidRotation.shapeCost (PublicSquarefreeLayerFrame.mountedWidth p)+1)+
+        PublicSerialResidual.retiredStrideBudget p cs.length c.v.keep.nextC (bank ys)) := ⟨n,hn,H⟩
+  have run' := run.join (on_resume_ordinary live Q)
+  have modulus : r.frame.modulus=⟨[],pword⟩ := by
+    change c.v.keep.row.frame.modulus=_
+    rw [row]
+    exact PublicNonmonicNormalizedLower.liveModulus l (PublicNonmonicPowerIngress.mountedWidth p) p i []
+  have pValue : represented id pword=p :=
+    readCanonicalBits _ _ (PublicNonmonicPowerIngress.mountedWidth_fits p)
+  obtain ⟨z,bits,extent,R,V,paid⟩ := resumed_advance_on_stride live pad out c (bank ys)
+    (events++[]) _ run' s sword pword spos value pValue modulus ready inner.emitted
+    (initialOrdinaryTagsPositive fs) blocks retWord.1 retPair
+  exact ⟨parse,residual.symm.trans power,residual ▸ degree,z,bits,_,extent,R,V,
+    by simpa only [List.append_nil,park,r,old,fence,word] using paid⟩
+
+/-- Expose the next selected coefficient word and current output only
+at the same controller's resumed live stride. -/
+def resumedRootOutput {live : Lanes} : ResumeUnit C k live → Option (PackedHead × PackedHead)
+  | .prior (.initializer _ (.prior (.inl (.inl (.stride _ _ (.stride _ _ _ _ _ h (.done _ root))))))) =>
+    some (root,h.block)
+  | _ => none
+
 /-- The actual raw first rearm supplies all live inputs for the next
 ordinary nonunit round. If that physical round completes, its real
 locally emitted records are appended with the resident p-squared scale. -/
@@ -3512,7 +3675,17 @@ theorem serial_raw_rearmed_positive_nonunit {p : ℕ} [Fact p.Prime] (live : Lan
                 stop (events++suffix) (t+after) ∧
               resumeUnitOutput stop =
                 some ⟨((nextSem.emitted.map (fun x => (x.1,p^2*x.2))).flatMap factorFrame).reverse++
-                  scaled.reverse++before,[]⟩))) := by
+                  scaled.reverse++before,[]⟩) ∧
+            (nextSem.residual≠1 → ∃ (remaining : List (ZMod p)) (stop : ResumeUnit C k live)
+              (paid : ℕ),
+              remaining≠[] ∧
+              nextSem.residual=ofDense (denseCoefficientStride p (remaining++[1]))^p ∧
+              ChargedSegment (resumeUnitTick live) (.prior (.prior (.merge (.prior true start))))
+                stop (events++suffix) paid ∧
+              resumedRootOutput stop =
+                some (bank (denseCoefficientStride p (remaining++[1])),⟨
+                  ((nextSem.emitted.map (fun x => (x.1,p^2*x.2))).flatMap factorFrame).reverse++
+                  scaled.reverse++before,[]⟩)))) := by
   intro modulus raw pre' init sem start
   obtain ⟨e,r₀,old,fs,last,c,l,i,events,cap,origin,earlier,rootEq,prior,row,unfinished⟩ :=
     serial_raw_first_repeat_rearm live hC pre lead h hl positive a b work X Y B hWork hCap hBank
@@ -3551,21 +3724,42 @@ theorem serial_raw_rearmed_positive_nonunit {p : ℕ} [Fact p.Prime] (live : Lan
   let K := ofDense (ds++[1])
   let ini := squarefreeInitialize p K (PublicSquarefreeDivision.monic_dense ds)
   let lastSem := squarefreeInner ini.w ini.c 1 ini.w_monic ini.c_monic
-  refine ⟨last',carry,park.pad,suffix,t,trace,?_⟩
-  intro terminal
-  have completed : carry.v.count=⟨[],[]⟩ ∧ PublicHigherCutoffScale.TagPairBlank carry.m.z := by
-    rcases shape with ⟨_,_,_,count,blank⟩ | ⟨rest,atDone,_,semEq,retired⟩
-    · exact ⟨count,blank⟩
-    · rw [terminal] at atDone
-      cases atDone
-  cases terminal
-  obtain ⟨v,V,paid⟩ := finish_resumed_ordinary live park.pad (scaled.reverse++before) carry
-    (p^2) update (pow_pos (Fact.out : Nat.Prime p).pos _) value Rdy completed.2
-    lastSem.emitted (initialOrdinaryTagsPositive ds) blocks completed.1 (events++suffix) t
-    trace
-  obtain ⟨elapsed,_,run⟩ := paid
-  refine ⟨_,elapsed-t,⟨elapsed,by omega,run⟩,?_⟩
-  simp only [resumeUnitOutput,List.append_assoc]
-  rfl
+  refine ⟨last',carry,park.pad,suffix,t,trace,?_,?_⟩
+  · intro terminal
+    have completed : carry.v.count=⟨[],[]⟩ ∧ PublicHigherCutoffScale.TagPairBlank carry.m.z := by
+      rcases shape with ⟨_,_,_,count,blank⟩ | ⟨rest,atDone,_,semEq,retired⟩
+      · exact ⟨count,blank⟩
+      · rw [terminal] at atDone
+        cases atDone
+    cases terminal
+    obtain ⟨v,V,paid⟩ := finish_resumed_ordinary live park.pad (scaled.reverse++before) carry
+      (p^2) update (pow_pos (Fact.out : Nat.Prime p).pos _) value Rdy completed.2
+      lastSem.emitted (initialOrdinaryTagsPositive ds) blocks completed.1 (events++suffix) t
+      trace
+    obtain ⟨elapsed,_,run⟩ := paid
+    refine ⟨_,elapsed-t,⟨elapsed,by omega,run⟩,?_⟩
+    simp only [resumeUnitOutput,List.append_assoc]
+    rfl
+  · intro nonterminal'
+    rcases shape with ⟨_,complete,_,_,_⟩ | ⟨rem,atDone,Cword,semEq,owns⟩
+    · exact (nonterminal' complete).elim
+    · have cpos' : rem≠[] := by
+        intro no
+        subst rem
+        apply nonterminal'
+        rw [← semEq]
+        ext n
+        cases n <;> simp [ofDense,coeff_one]
+      obtain ⟨exit,Y,retWord,retPair⟩ := owns cpos'
+      have observed : ChargedSegment (resumeUnitTick live) (.prior (.prior (.merge (.prior true start))))
+          (.ordinary (.ordinary park.pad ⟨scaled.reverse++before,[]⟩ (.innerDone carry)))
+          (events++suffix) t := atDone ▸ trace
+      obtain ⟨_,powEq,_,z',_,bill,_,Hready,Hvalue,paid⟩ := resumed_advance_on_inner_done live
+        park.pad ⟨scaled.reverse++before,[]⟩ carry _ l' i' ds rem cpos' row'' exit Y Cword
+        retWord retPair (p^2) update (pow_pos (Fact.out : Nat.Prime p).pos _) value Rdy
+        (events++suffix) t observed semEq blocks
+      refine ⟨rem,_,bill,cpos',powEq,paid,?_⟩
+      simp only [resumedRootOutput,List.append_assoc]
+      rfl
 
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag
