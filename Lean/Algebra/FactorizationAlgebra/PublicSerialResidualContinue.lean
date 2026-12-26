@@ -136,6 +136,25 @@ def reclaimClock (ps rs : List PackedCell) : ℕ := (rs.length+1)+(rs.length+ps.
 def reclaimBudget (h : Held) : ℕ :=
   1+reclaimClock h.spare.past h.spare.rest+reclaimClock h.tags.past h.tags.rest
 
+/-- Bound the spare term of the existing reclaim segment; the gate
+and the actual stale tag charge are still explicit. -/
+theorem reclaimBudget_spare_le {p d : ℕ} (h : Held)
+    (fit : PublicEuclidChain.UnitSpareFits p d h.spare) :
+    reclaimBudget h ≤ 1+(2*((d+1)*(PublicEuclidChain.mountedWidth p+1))+3)+
+      reclaimClock h.tags.past h.tags.rest := by
+  have wipe : reclaimClock h.spare.past h.spare.rest ≤
+      2*((d+1)*(PublicEuclidChain.mountedWidth p+1))+3 := by
+    rw [fit.1]
+    simp only [reclaimClock,List.length_nil,Nat.add_zero]
+    have extent := fit.2
+    omega
+  exact Nat.add_le_add_right (Nat.add_le_add_left wipe 1) _
+
+/-- The non-reclamation part is the bill from the chosen actual
+zero or positive classification, not the time of a second execution. -/
+def ReclaimIncluded (h : Held) (cap : ℕ) : Prop :=
+  ∃ core : ℕ, cap=core+reclaimBudget h
+
 private theorem throughSpare (live : Lanes) (park : Park k) (q : PublicRemainderDecision.State)
     (tags : PackedHead) (count : WordHead) (ps rs : List PackedCell) :
     ChargedSegment (tick (C := C) live) (.spare park q tags count ⟨.seek,ps,rs⟩)
@@ -788,7 +807,8 @@ theorem settle_reached_cross_of_blank {p : ℕ} [Fact p.Prime] (live : Lanes)
       ChargedSegment (keepTick (tick (C := C) live)) ((pad,extra),.openingRows v h r g x f)
         ((pad,extra),.chain (v,h.original,h.block) (.done stop)) [] cap ∧
       PublicEuclidChain.Physical O'.word O'.fixed O'.original O'.normalized stop P ∧
-      normalize P=normalize (EuclideanDomain.gcd (ofDense ps) ((ofDense ps).derivative)) := by
+      normalize P=normalize (EuclideanDomain.gcd (ofDense ps) ((ofDense ps).derivative)) ∧
+      ReclaimIncluded h cap := by
   dsimp only
   let cs := PublicRemainderCancel.crossCoeffs lo hi (gs++[b]) b
   let target := normalize (EuclideanDomain.gcd (ofDense ps) ((ofDense ps).derivative))
@@ -808,10 +828,14 @@ theorem settle_reached_cross_of_blank {p : ℕ} [Fact p.Prime] (live : Lanes)
     omega
   by_cases Z : ofDense cs=0
   · have R := finish_zero_cross_of_blank (C := C) live v h blankCount O l i ps gs cs b hg hb ne Z target T
-    exact ⟨_,_,_,keepSegment (pad,extra) R.1,R.2.1,R.2.2⟩
+    refine ⟨_,_,_,keepSegment (pad,extra) R.1,R.2.1,R.2.2,?_⟩
+    exact ⟨PublicRemainderDecision.zeroCostTotal p cs.length+2,by omega⟩
   · obtain ⟨pre,a,j,stop,P,_,_,R,physical,eq⟩ :=
       finish_positive_cross_of_blank (C := C) live v h blankCount O l i ps gs cs b hg hb Z hist spent target T ps.length dSpan len.le
-    exact ⟨stop,P,_,keepSegment (pad,extra) R,physical,eq⟩
+    refine ⟨stop,P,_,keepSegment (pad,extra) R,physical,eq,?_⟩
+    exact ⟨PublicRemainderDecision.finishCost p cs.length (bank pre).rest.length j (bank (pre++[a])).rest.length
+      (bank (gs++[b])).rest.length+(2+(PublicQuotientRaw.rotationBound p ps.length+PublicEuclidChain.spanBudget p ps.length)),
+      by omega⟩
 
 
 theorem settle_reached_cross {p : ℕ} [Fact p.Prime] (live : Lanes)
@@ -833,8 +857,10 @@ theorem settle_reached_cross {p : ℕ} [Fact p.Prime] (live : Lanes)
       ChargedSegment (keepTick (tick live)) ((pad,extra),.opening v h permit r g x f)
         ((pad,extra),.chain (v,h.original,h.block) (.done stop)) [] cap ∧
       PublicEuclidChain.Physical O'.word O'.fixed O'.original O'.normalized stop P ∧
-      normalize P=normalize (EuclideanDomain.gcd (ofDense ps) ((ofDense ps).derivative)) :=
-  settle_reached_cross_of_blank (C := C) live pad extra v h permit.count_blank O l i ps lo hi gs b hg hb split span hist spent D G
+      normalize P=normalize (EuclideanDomain.gcd (ofDense ps) ((ofDense ps).derivative)) := by
+  obtain ⟨stop,P,cap,H,physical,gcd,_⟩ :=
+    settle_reached_cross_of_blank (C := C) live pad extra v h permit.count_blank O l i ps lo hi gs b hg hb split span hist spent D G
+  exact ⟨stop,P,cap,H,physical,gcd⟩
 
 abbrev AtSettle (C k : ℕ) (live : Lanes) :=
   Sum (AtCross C k) (Extras × State C k live)
@@ -917,7 +943,8 @@ theorem regular_settled_at_stride {p : ℕ} [Fact p.Prime] (live : Lanes)
         (.inr ((pad,extra),.chain (v,h.original,h.block) (.done stop)))
         [] ((1+cross)+settle) ∧
       PublicEuclidChain.Physical O'.word O'.fixed O'.original O'.normalized stop P ∧
-      normalize P=normalize (EuclideanDomain.gcd (ofDense ps) ((ofDense ps).derivative)) := by
+      normalize P=normalize (EuclideanDomain.gcd (ofDense ps) ((ofDense ps).derivative)) ∧
+      ReclaimIncluded (hold h) settle := by
   dsimp only
   have reg : (!PublicHigherDerivativeGuard.derivativeSeen p 0 (ps.map ZMod.val))=false := by
     cases E : PublicHigherDerivativeGuard.derivativeSeen p 0 (ps.map ZMod.val) with
@@ -933,11 +960,11 @@ theorem regular_settled_at_stride {p : ℕ} [Fact p.Prime] (live : Lanes)
     simp at positive
   · subst finish
     have count' : (hold h).count=⟨[],[]⟩ := count
-    obtain ⟨stop,P,settle,S,phys,value⟩ := settle_reached_cross_of_blank (C := C) live pad extra _ _
+    obtain ⟨stop,P,settle,S,phys,value,bill⟩ := settle_reached_cross_of_blank (C := C) live pad extra _ _
       count' O l' i' ps lo hi gs b nonempty hb split span hist auth D G
     have A := through_cross_ready live Run
     have B := receive_ready live _ _ _ _ _ _ _ stop S
-    exact ⟨stop,P,cross,settle,by simpa only [List.nil_append,hold] using A.join B,phys,value⟩
+    exact ⟨stop,P,cross,settle,by simpa only [List.nil_append,hold] using A.join B,phys,value,bill⟩
 
 /-- One measured run on the original raw board through regular positive
 Cross and its owned settlement. The opening tick is the switch itself. -/
@@ -965,17 +992,18 @@ theorem raw_stride_regular_settled {p : ℕ} [Fact p.Prime] (live : Lanes)
         (.inr ((old.m.pad,old.extra),.chain (v,h.original,h.block) (.done stop)))
         out (t+u+(1+cross)+settle) ∧
       PublicEuclidChain.Physical O'.word O'.fixed O'.original O'.normalized stop P ∧
-      normalize P=normalize (EuclideanDomain.gcd (ofDense ps) ((ofDense ps).derivative)) := by
+      normalize P=normalize (EuclideanDomain.gcd (ofDense ps) ((ofDense ps).derivative)) ∧
+      ReclaimIncluded h settle := by
   dsimp only
   have permit : Retired C live
       ⟨old.m.wire,old.m.flag,old.m.d,old.m.w,old.m.z⟩ (hold (residualKeep old.v)) :=
     .fromRawOrdinary modulus raw left right work old (bank ps) rfl unit words out t u H J
-  obtain ⟨stop,P,cross,settle,tail,phys,value⟩ := regular_settled_at_stride (C := C) live
+  obtain ⟨stop,P,cross,settle,tail,phys,value,bill⟩ := regular_settled_at_stride (C := C) live
     old.m.pad old.extra ⟨old.m.wire,old.m.flag,old.m.d,old.m.w,old.m.z⟩ (residualKeep old.v) (residualSource old.v) (bank ps) O l i (cs++[1]) ps hist
     (by simp only [residualSource,restartRow,row,Cs]) rfl auth permit.count_blank positive
   have cross := through_raw_stride live _ _ _ _ (H.join J)
   have front := through_cross_ready live cross
-  exact ⟨stop,P,_,_,by simpa only [List.append_nil,Nat.add_assoc,hold] using front.join tail,phys,value⟩
+  exact ⟨stop,P,_,_,by simpa only [List.append_nil,Nat.add_assoc,hold] using front.join tail,phys,value,bill⟩
 
 /-- The extra packed head is transferred from its retired role to the
 initializer. The old original and block stay in their separate Park. -/
@@ -1268,6 +1296,7 @@ theorem initializer_at_regular_stride {p : ℕ} [Fact p.Prime] (live : Lanes)
     let start : RestartInitializer C k live := .prior (.inl (.inl (.stride pad extra s)))
     ys=fs++[1] ∧ F=Polynomial.contract p S ∧
     ∃ (stop : PublicEuclidChain.Stop) (cross settle : ℕ),
+      ReclaimIncluded (hold h) settle ∧
       ((∃ (gs cs : List (ZMod p)) (q : PublicQuotientComplete.Terminal p) (ev : List Bool),
         ChargedSegment (restartInitializerTick live) start
           (.quotient pad park (.emit (.ready (PublicQuotientComplete.saved R gs q) (bank cs))))
@@ -1284,11 +1313,11 @@ theorem initializer_at_regular_stride {p : ℕ} [Fact p.Prime] (live : Lanes)
         init.c=1 ∧ init.w=F)) := by
   intro fs R F init park s start
   obtain ⟨split,hroot⟩ := contracted_monic_packet S ys hm read raised
-  obtain ⟨stop,P,cross,settle,H,physical,gcd⟩ := regular_settled_at_stride live pad extra v h r root O l i
+  obtain ⟨stop,P,cross,settle,H,physical,gcd,bill⟩ := regular_settled_at_stride live pad extra v h r root O l i
     old ys e.reverse row rootEq auth blank positive
   have E : ys=fs++[1] := split
   rw [E] at physical gcd
-  refine ⟨E,?_,stop,cross,settle,?_⟩
+  refine ⟨E,?_,stop,cross,settle,bill,?_⟩
   · rw [← show ofDense ys=F by rw [E]]
     exact hroot
   · simpa only [List.nil_append] using
@@ -1327,6 +1356,10 @@ theorem serial_raw_contracted_initializer {p : ℕ} [Fact p.Prime] (live : Lanes
       old.v.block=⟨[],sem.emitted.flatMap factorFrame⟩ ∧ old.v.keep.nextC=bank (cs++[1]) ∧
       PublicSerialThirdContinue.RetiredPair old.m ∧ PublicHigherCutoffScale.RetainedScaleWithin C old.m.z (fun bits => bits.length ≤ 4*(pre.length+PublicNonmonicPowerIngress.mountedWidth p+6)) ∧
       denseCoefficientStride p (cs++[1])=fs++[1] ∧ F=Polynomial.contract p sem.residual ∧
+      (let h := hold (residualKeep old.v)
+       ReclaimIncluded h settled ∧ reclaimBudget h ≤
+         1+(2*((pre.length+1)*(PublicEuclidChain.mountedWidth p+1))+3)+
+           reclaimClock h.tags.past h.tags.rest) ∧
       ((∃ (gs ws : List (ZMod p)) (q : PublicQuotientComplete.Terminal p) (ev : List Bool),
         ChargedSegment (restartInitializerTick live) start
           (.quotient old.m.pad park (.emit (.ready (PublicQuotientComplete.saved R gs q) (bank ws))))
@@ -1348,7 +1381,7 @@ theorem serial_raw_contracted_initializer {p : ℕ} [Fact p.Prime] (live : Lanes
     rw [E,← Polynomial.C_1,Polynomial.contract_C,Polynomial.derivative_C,Polynomial.natDegree_zero]
       at contractedPositive
     exact (Nat.lt_irrefl 0) contractedPositive
-  obtain ⟨e,r₀,_,old,cs,l,j,events,_,origin,_,scale,row,block,_,unit,Cs,_,words,pairWord,_,_,H,J,_,parsed,raised,_⟩ :=
+  obtain ⟨e,r₀,_,old,cs,l,j,events,_,origin,_,scale,row,block,_,unit,Cs,_,words,pairWord,spare,_,_,H,J,_,parsed,raised,_⟩ :=
     PublicSerialThirdContinue.serial_raw_positive_residual_stride (C := C) live hC pre lead h hl
       positive a b work X Y B hWork hCap hBank nontrivial
   let O := PublicQuotientRaw.rawPorts pre lead e r₀.master
@@ -1360,13 +1393,19 @@ theorem serial_raw_contracted_initializer {p : ℕ} [Fact p.Prime] (live : Lanes
     exact folded
   obtain ⟨word,root⟩ := contracted_monic_packet sem.residual ys sem.residual_monic parsed raised
   have main : 0<(ofDense ys).derivative.natDegree := by rw [root]; exact contractedPositive
-  obtain ⟨stop,P,_,_,run,physical,gcd⟩ := raw_stride_regular_settled (C := C) live modulus raw a b work
+  obtain ⟨stop,P,cross,settle,run,physical,gcd,bill⟩ := raw_stride_regular_settled (C := C) live modulus raw a b work
     old O l j cs ys e.reverse row Cs auth unit words main events _ _ H J
   have split : ys=fs++[1] := word
   rw [split] at physical gcd
   have emitted := raw_settled_initializer (C := C) live modulus raw a b work old O fs stop P e auth power
     physical gcd events _ run
-  exact ⟨e,r₀,old,cs,fs,stop,events,_,origin,block,Cs,pairWord,scale,split,by rw [← split,root],emitted⟩
+  have cap := reclaimBudget_spare_le (hold (residualKeep old.v)) spare
+  obtain ⟨core,bill⟩ := bill
+  have included : ∀ t u : ℕ, ReclaimIncluded (hold (residualKeep old.v)) (t+u+(1+cross)+settle) := by
+    intro t u
+    exact ⟨t+u+(1+cross)+core,by simp only [bill,Nat.add_assoc]⟩
+  exact ⟨e,r₀,old,cs,fs,stop,events,_,origin,block,Cs,pairWord,scale,split,by rw [← split,root],
+    ⟨included _ _,cap⟩,emitted⟩
 
 
 /-- The contracted unit path loans its root, modulus, guide, count
@@ -1629,7 +1668,7 @@ theorem serial_raw_contracted_first_admission {p : ℕ} [Fact p.Prime] (live : L
           (base+(pay+1)+(1+(earlier.rest.length+1)+PublicSerialIngress.pureOnceBlockCost (fs++[1]))))) := by
   intro modulus raw pre' init sem start
   change 0<(Polynomial.contract p sem.residual).derivative.natDegree at contractedPositive
-  obtain ⟨e,r₀,old,cs,fs,stop,events,settled,origin,earlier_eq,_,_,_,word,root,emitted⟩ :=
+  obtain ⟨e,r₀,old,cs,fs,stop,events,settled,origin,earlier_eq,_,_,_,word,root,_,emitted⟩ :=
     serial_raw_contracted_initializer live hC pre lead h hl positive a b work X Y B hWork hCap hBank
       contractedPositive
   let O := PublicQuotientRaw.rawPorts pre lead e r₀.master
@@ -1864,7 +1903,8 @@ theorem contracted_nonunit_from_issued {p : ℕ} [Fact p.Prime] (live : Lanes)
         ∃ cs' : List (ZMod p), last=.innerDone carry ∧
           carry.v.keep.nextC=bank (cs'++[1]) ∧ ofDense (cs'++[1])=inner.residual ∧
           (cs'≠[] → carry.exit=.done ∧ carry.v.keep.y=bank ([1] : List (ZMod p)) ∧
-            PublicSerialThirdContinue.RetirementWords carry.v ∧ PublicSerialThirdContinue.RetiredPairMeasured carry)) ∧
+            PublicSerialThirdContinue.RetirementWords carry.v ∧ PublicSerialThirdContinue.RetiredPairMeasured carry ∧
+            PublicEuclidChain.UnitSpareFits p fs.length carry.v.keep.spare)) ∧
       (last=.innerDone carry → PublicSerialThirdContinue.RetiredOutput carry) := by
   intro kept F next inner
   subst reserve
@@ -1932,7 +1972,13 @@ theorem contracted_nonunit_from_issued {p : ℕ} [Fact p.Prime] (live : Lanes)
   · exact blocks.trans (congrArg (fun fs => (⟨[],fs.flatMap factorFrame⟩ : PackedHead)) transport.1)
   · rcases shape with ⟨done,residual,Cword,count,tagBlank⟩ | ⟨cs',done,Cword,residual,retired⟩
     · exact Or.inl ⟨done,transport.2.symm.trans residual,Cword,count,tagBlank⟩
-    · exact Or.inr ⟨cs',done,Cword,residual.trans transport.2,retired⟩
+    · refine Or.inr ⟨cs',done,Cword,residual.trans transport.2,?_⟩
+      intro nz
+      obtain ⟨exit,Y,word,pair,spare⟩ := retired nz
+      have degree : (ofDense (gs++[1])).natDegree≤fs.length := by
+        rw [G]
+        exact PublicSerialThirdContinue.initializer_spare_degree fs
+      exact ⟨exit,Y,word,pair,spare.mono degree⟩
 
 set_option maxHeartbeats 550000 in
 /-- Whole ordinary nonunit contracted pass on the same board. The
@@ -1973,7 +2019,7 @@ theorem serial_raw_contracted_ordinary {p : ℕ} [Fact p.Prime] (live : Lanes)
       let earlier := (residualKeep old.v).block
       PublicHigherDerivativeRoute.Origin pre lead e r₀ ∧
       earlier=⟨[],sem.emitted.flatMap factorFrame⟩ ∧ F=Polynomial.contract p sem.residual ∧
-      ChargedSegment (contractedOrdinaryTick live) start (.ordinary old.m.pad earlier last) events cap ∧
+      fs.length≤pre.length ∧ ChargedSegment (contractedOrdinaryTick live) start (.ordinary old.m.pad earlier last) events cap ∧
       carry.v.keep.row=bankRow (p := p) kept l i ∧
       carry.v.block=⟨[],inner.emitted.flatMap factorFrame⟩ ∧
       PublicHigherCutoffScale.RetainedScaleWithin C carry.m.z (fun bits => bits.length ≤ 4*(pre.length+PublicNonmonicPowerIngress.mountedWidth p+6)) ∧
@@ -1983,12 +2029,13 @@ theorem serial_raw_contracted_ordinary {p : ℕ} [Fact p.Prime] (live : Lanes)
         ∃ cs : List (ZMod p), last=.innerDone carry ∧
           carry.v.keep.nextC=bank (cs++[1]) ∧ ofDense (cs++[1])=inner.residual ∧
           (cs≠[] → carry.exit=.done ∧ carry.v.keep.y=bank ([1] : List (ZMod p)) ∧
-            PublicSerialThirdContinue.RetirementWords carry.v ∧ PublicSerialThirdContinue.RetiredPairMeasured carry)) := by
+            PublicSerialThirdContinue.RetirementWords carry.v ∧ PublicSerialThirdContinue.RetiredPairMeasured carry ∧
+            PublicEuclidChain.UnitSpareFits p pre.length carry.v.keep.spare)) := by
   intro modulus raw pre' init sem start
   change 0<(Polynomial.contract p sem.residual).derivative.natDegree at contractedPositive
   change normalize (EuclideanDomain.gcd (Polynomial.contract p sem.residual)
     (Polynomial.contract p sem.residual).derivative)≠1 at contractedNonunit
-  obtain ⟨e,r₀,old,_,fs,stop,events,settled,origin,earlier,_,pairWord,scale,_,root,emitted⟩ :=
+  obtain ⟨e,r₀,old,_,fs,stop,events,settled,origin,earlier,_,pairWord,scale,_,root,_,emitted⟩ :=
     serial_raw_contracted_initializer live hC pre lead h hl positive a b work X Y B hWork hCap hBank
       contractedPositive
   let O := PublicQuotientRaw.rawPorts pre lead e r₀.master
@@ -2011,8 +2058,29 @@ theorem serial_raw_contracted_ordinary {p : ℕ} [Fact p.Prime] (live : Lanes)
         rfl can gp G W d0 auth bits view
     let before : PublicQuotientTerminal.State := .ready (PublicQuotientComplete.saved R gs q) (bank qs)
     have Hfront := ordinary_front live ⟨[],[]⟩ old.m.pad park before H
-    exact ⟨e,r₀,old,fs,last,carry,l,i,_,_,origin,earlier,root,Hfront.join tail,
-      savedRow,blocks,off.retainedScaleWithin scale,shape⟩
+    let f := ofDense (pre'++[1])
+    have beforeDegree : f.natDegree=pre.length := by
+      change (ofDense (pre'++[1])).natDegree=pre.length
+      rw [ofDense_degree _ (PublicHigherDerivativeTrim.canonical_kept pre' (1 : ZMod p) one_ne_zero)]
+      simp [pre',PublicQuotientRaw.normPrefix]
+    have beforePositive : 0<f.natDegree := by rw [beforeDegree]; omega
+    obtain ⟨_,_,lower,_⟩ := squarefreeResidual_contract p (PublicSquarefreeDivision.monic_dense pre') beforePositive init sem
+    have contractedDegree : F.natDegree=fs.length := by
+      change (ofDense (fs++[1])).natDegree=fs.length
+      rw [ofDense_degree _ (PublicHigherDerivativeTrim.canonical_kept fs (1 : ZMod p) one_ne_zero)]
+      simp
+    change (Polynomial.contract p sem.residual).natDegree<f.natDegree at lower
+    rw [← root] at lower
+    change F.natDegree<f.natDegree at lower
+    rw [contractedDegree,beforeDegree] at lower
+    refine ⟨e,r₀,old,fs,last,carry,l,i,_,_,origin,earlier,root,lower.le,Hfront.join tail,
+      savedRow,blocks,off.retainedScaleWithin scale,?_⟩
+    rcases shape with terminal | ⟨rest,done,Cword,residual,owned⟩
+    · exact Or.inl terminal
+    · refine Or.inr ⟨rest,done,Cword,residual,?_⟩
+      intro nz
+      obtain ⟨exit,Y,word,pair,spare⟩ := owned nz
+      exact ⟨exit,Y,word,pair,spare.mono lower.le⟩
   · have K : normalize (EuclideanDomain.gcd F F.derivative)=1 := G
     have EE := congrArg (fun f => normalize (EuclideanDomain.gcd f f.derivative)) root
     exact (contractedNonunit (EE.symm.trans K)).elim
@@ -2907,7 +2975,7 @@ theorem serial_raw_contracted_complete_double (live : Lanes)
               ⟨scaled.reverse++before.reverse,[]⟩,⟨[],[]⟩⟩) events
           (cap+1+(before.length+1)+PackedRecordRelay.doubleCost inner.emitted)) := by
   intro modulus raw pre' init sem start
-  obtain ⟨e,r₀,old,fs,last,carry,l,i,events,cap,origin,earlier,root,run,row,blocks,_,shape⟩ :=
+  obtain ⟨e,r₀,old,fs,last,carry,l,i,events,cap,origin,earlier,root,_,run,row,blocks,_,shape⟩ :=
     serial_raw_contracted_ordinary live hC pre lead h hl positive a b work X Y B hWork hCap hBank
       contractedPositive contractedNonunit
   let F := ofDense (fs++[1])

@@ -197,7 +197,7 @@ theorem append_second_quotient {p : ℕ} [Fact p.Prime] (live : Lanes)
 dividend directly and retain the other master for residual descent.
 The occupied scalar head is parked; the returned blank divisor lane
 authors tag two. There are no quotient calls or additional shape probes. -/
-theorem serial_unit_second_layer {p : ℕ} [Fact p.Prime] (live : Lanes)
+theorem serial_unit_second_layer_with_spare {p : ℕ} [Fact p.Prime] (live : Lanes)
     (s : PublicSerialNextLayer.State C k) (wire : WordHead) (flag : Bool)
     (d w : UnaryIndexTape.State) (z : WiredSchoolbookState k (Fin 6)) (pad : Bool)
     (before : List PackedCell) (O : Ports) (ws cs : List (ZMod p))
@@ -218,8 +218,9 @@ theorem serial_unit_second_layer {p : ℕ} [Fact p.Prime] (live : Lanes)
       v.keep.row.output=O.normalized ∧
       v.block=⟨[],before++factorFrame (ofDense (ws++[1]),2)⟩ ∧
       v.count=⟨[],[]⟩ ∧ v.tags=⟨(natFrame 2).reverse,[]⟩ ∧
-      ∃ (l : ConductorLiveAccumulation.Layout) (i : ℕ), v.keep.row=bankRow (p := p) O l i := by
-  obtain ⟨l,i,g,b,a,P⟩ := PublicSquarefreeGcd.unit_return_bounded O ws cs E unit
+      (∃ (l : ConductorLiveAccumulation.Layout) (i : ℕ), v.keep.row=bankRow (p := p) O l i) ∧
+      PublicEuclidChain.UnitSpareFits p span v.keep.spare := by
+  obtain ⟨l,i,g,b,a,P,spare⟩ := PublicSquarefreeGcd.unit_return_bounded_with_spare O ws cs E unit
   let r : PublicSquarefreeGcd.Result := ⟨⟨bank (ws++[1]),bank (cs++[1])⟩,
     ⟨bankRow (p := p) O l i,g,bank [a],b,⟨bank ([1] : List (ZMod p)),⟨[],[]⟩,⟨[],[]⟩⟩⟩⟩
   let stop : PublicSerialNextLayer.State C k := .gcd wire flag d w z pad ⟨[],before⟩ (.ready r)
@@ -263,7 +264,34 @@ theorem serial_unit_second_layer {p : ℕ} [Fact p.Prime] (live : Lanes)
     rw [ofDense_degree _ can]
     simpa [List.length_pos_iff] using wpos
   exact ⟨v,a,by simpa only [cap,List.append_nil] using (front.join gate).join tail,
-    deg,rfl,rfl,rfl,rfl,rfl,rfl,rfl,⟨l,i,rfl⟩⟩
+    deg,rfl,rfl,rfl,rfl,rfl,rfl,rfl,⟨l,i,rfl⟩,spare⟩
+
+/-- The same execution, forgetting the retired-divisor extent. -/
+theorem serial_unit_second_layer {p : ℕ} [Fact p.Prime] (live : Lanes)
+    (s : PublicSerialNextLayer.State C k) (wire : WordHead) (flag : Bool)
+    (d w : UnaryIndexTape.State) (z : WiredSchoolbookState k (Fin 6)) (pad : Bool)
+    (before : List PackedCell) (O : Ports) (ws cs : List (ZMod p))
+    (wpos : ws ≠ [])
+    {chain : PublicEuclidChain.State} {span : ℕ} {R G : (ZMod p)[X]}
+    (E : PublicEuclidChain.Receipt span chain O.word O.fixed O.original O.normalized R G)
+    (unit : normalize (EuclideanDomain.gcd R G)=1) (hw : width p=rawWidth p+pad.toNat)
+    (out : List Bool) (t : ℕ)
+    (H : ChargedSegment (PublicSerialNextLayer.tick live) s
+      (.gcd wire flag d w z pad ⟨[],before⟩ (.run (.prior chain) ⟨bank (ws++[1]),bank (cs++[1])⟩))
+      out t) :
+    ∃ (v : PublicSquarefreeLayerFrame.Result) (a : ZMod p),
+      ChargedSegment (tick live) (.prior s) (.emit wire flag d w z pad (bank [a]) (.ready v)) out
+        (t+(E.budget+1+PublicEuclidMonic.unitCost p+1)+1+
+          PublicSquarefreeLayerTwoWire.positiveAppendBudget pad before (ws++[1])) ∧
+      0<(ofDense (ws++[1])).natDegree ∧
+      v.z=bank (ws++[1]) ∧ v.keep.y=bank ([1] : List (ZMod p)) ∧ v.keep.nextC=bank (cs++[1]) ∧
+      v.keep.row.output=O.normalized ∧
+      v.block=⟨[],before++factorFrame (ofDense (ws++[1]),2)⟩ ∧
+      v.count=⟨[],[]⟩ ∧ v.tags=⟨(natFrame 2).reverse,[]⟩ ∧
+      ∃ (l : ConductorLiveAccumulation.Layout) (i : ℕ), v.keep.row=bankRow (p := p) O l i := by
+  obtain ⟨v,a,T,deg,Z,Y,Cword,row,block,count,tag,layout,_⟩ :=
+    serial_unit_second_layer_with_spare live s wire flag d w z pad before O ws cs wpos E unit hw out t H
+  exact ⟨v,a,T,deg,Z,Y,Cword,row,block,count,tag,layout⟩
 
 /-- Complete the nonunit second-GCD arm on the original parked output.
 Both quotient divisions are charged once; a unit quotient emits no block. -/

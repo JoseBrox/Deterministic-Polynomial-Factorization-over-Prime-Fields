@@ -225,6 +225,25 @@ inductive Physical (m : WordHead) (f : Fixed) (orig original : PackedHead) :
         (.unit ⟨l.frame (mountedWidth p) p old [],m,orig,original,f⟩
           ⟨[],oldG⟩ ⟨[],paddedCoefficients [a]⟩ b blank) (C a)
 
+/-- Actual retired divisor at a unit stop. A unit answer does not
+make its older, independently owned divisor a singleton or blank. -/
+def UnitSpareFits (p d : Nat) (g : PackedHead) : Prop :=
+  g.past=[] ∧ g.rest.length≤(d+1)*(mountedWidth p+1)
+
+theorem UnitSpareFits.mono {p d D : Nat} {g : PackedHead}
+    (H : UnitSpareFits p d g) (le : d≤D) : UnitSpareFits p D g :=
+  ⟨H.1,H.2.trans (Nat.mul_le_mul_right _ (Nat.add_le_add_right le 1))⟩
+
+def UnitStopSpareFits (p d : Nat) : Stop → Prop
+  | .unit _ g _ _ _ => UnitSpareFits p d g
+  | _ => True
+
+private theorem UnitStopSpareFits.mono {p d D : Nat} {s : Stop}
+    (H : UnitStopSpareFits p d s) (le : d≤D) : UnitStopSpareFits p D s := by
+  cases s with
+  | unit r g x b w => exact UnitSpareFits.mono H le
+  | _ => trivial
+
 structure Receipt {p : Nat} [Fact p.Prime] (d : Nat) (s : State)
     (m : WordHead) (f : Fixed) (orig original : PackedHead) (R G : (ZMod p)[X]) where
   stop : Stop
@@ -236,6 +255,7 @@ structure Receipt {p : Nat} [Fact p.Prime] (d : Nat) (s : State)
   trace : Stages rounds budget s (.done stop)
   physical : Physical m f orig original stop value
   gcd : normalize value=normalize (EuclideanDomain.gcd R G)
+  unitSpare : UnitStopSpareFits p d stop
 
 theorem Receipt.at_budget {d : Nat} {s : State} {m : WordHead} {f : Fixed}
     {orig original : PackedHead} {R G : (ZMod p)[X]} (F : Receipt d s m f orig original R G) :
@@ -370,11 +390,10 @@ private theorem descend (m : WordHead) (f : Fixed) (orig original : PackedHead)
       rw [gDeg,rDeg,← hd,← L,List.length_append]
       omega
     have gpos : 0<gr := gDeg ▸ dpos
-    have gSpan : ds.length≤N := by
-      have W : ds.length=gr+1 := by
-        rw [gDeg,← hd]
-        simp only [ds,List.length_append,List.length_cons,List.length_nil]
-      omega
+    have dsLength : ds.length=gr+1 := by
+      rw [gDeg,← hd]
+      simp only [ds,List.length_append,List.length_cons,List.length_nil]
+    have gSpan : ds.length≤N := by omega
     have Kcap : restBudget entry K≤(rr-gr+1)*P := by
       have rest : restBudget entry K≤K := by cases entry <;> simp [restBudget]
       have old := Nat.mul_le_mul_left F.cuts (PublicRemainderFinite.passBudget_mono p span)
@@ -401,7 +420,7 @@ private theorem descend (m : WordHead) (f : Fixed) (orig original : PackedHead)
       have Gcd := F.gcd
       rw [zero,EuclideanDomain.gcd_zero_right] at Gcd
       let cost := restBudget entry K+1
-      refine ⟨⟨z,G,1,cost,Nat.one_pos,dpos,.last A,.divisor F.layout F.last gs b hgs hb,Gcd⟩,?_⟩
+      refine ⟨⟨z,G,1,cost,Nat.one_pos,dpos,.last A,.divisor F.layout F.last gs b hgs hb,Gcd,True.intro⟩,?_⟩
       exact no_recurse cost (Nat.add_le_add Kcap Zcap)
     · let x : PackedHead := ⟨[],paddedCoefficients (pre++[a])⟩
       let smaller : PublicRemainderCycle.State := .done (.ready .smaller r g x bh blank)
@@ -427,8 +446,15 @@ private theorem descend (m : WordHead) (f : Fixed) (orig original : PackedHead)
         have trace : Stages 1 cost (.remainder inlet) (.done z) := by
           apply Stages.last
           simpa only [List.nil_append] using stage
+        have spare : UnitStopSpareFits p d z := by
+          change UnitSpareFits p d g
+          refine ⟨rfl,?_⟩
+          change (paddedCoefficients ds).length≤(d+1)*(n+1)
+          simpa only [PublicRemainderFinite.paddedSpan,dsLength,gDeg,n,mountedWidth,
+            PublicEuclidRotation.mountedWidth,PublicRemainderCycle.mountedWidth] using
+            (Nat.le_refl ((d+1)*(mountedWidth p+1)))
         refine ⟨⟨z,C a,1,cost,Nat.one_pos,dpos,trace,.unit F.layout F.last (paddedCoefficients ds) bh a ha,
-          (constant_gcd G a ha).symm.trans Gcd⟩,?_⟩
+          (constant_gcd G a ha).symm.trans Gcd,spare⟩,?_⟩
         apply no_recurse
         change cost≤_
         have W := Nat.add_le_add Kcap Ucap
@@ -496,7 +522,7 @@ private theorem descend (m : WordHead) (f : Fixed) (orig original : PackedHead)
           exact Qcap.trans J.le
         have dLt : pre.length<gr := by rwa [gDeg]
         refine ⟨⟨Q.stop,Q.value,Q.rounds+1,cost+Q.budget,Nat.succ_pos _,bound,.more stage trace,Q.physical,
-          hFinal.trans F.gcd⟩,?_⟩
+          hFinal.trans F.gcd,UnitStopSpareFits.mono Q.unitSpare (Nat.le_of_lt dLower)⟩,?_⟩
         exact (Nat.add_le_add hCost Q').trans (degreeGap_telescope rr gr pre.length P H ge dLt)
 
 /-- Finite authenticated positive-degree Euclidean chain. Each actual

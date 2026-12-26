@@ -2686,7 +2686,7 @@ theorem serial_nonunit_first_layer {p : ℕ} [Fact p.Prime] (live : Lanes)
 
 /-- For a unit inner gcd, the existing w and c are already the first
 block and the residual. Only the occupied scalar lane is erased. -/
-theorem serial_unit_inner_layer {p : ℕ} [Fact p.Prime] (live : Lanes)
+theorem serial_unit_inner_layer_with_spare {p : ℕ} [Fact p.Prime] (live : Lanes)
     (s : FirstBlockState C k) (wire : WordHead) (flag : Bool) (d w : UnaryIndexTape.State)
     (z : WiredSchoolbookState k (Fin 6)) (O : Ports) (ws cs : List (ZMod p))
     (wpos : ws ≠ [])
@@ -2711,9 +2711,11 @@ theorem serial_unit_inner_layer {p : ℕ} [Fact p.Prime] (live : Lanes)
       (selectRoles v.keep.row.frame.roles v.keep.row.frame.tapes).t2.rest=[] ∧
       (∀ tail, readFactors 1 (v.block.rest++tail)=some ([(W,1)],tail)) ∧
       v.count=⟨[],[]⟩ ∧ v.tags=nextTag true ∧
-      ∃ (l : Layout) (i : ℕ), v.keep.row=bankRow (p := p) O l i := by
+      (∃ (l : Layout) (i : ℕ), v.keep.row=bankRow (p := p) O l i) ∧
+      PublicEuclidChain.UnitSpareFits p span v.keep.spare := by
   dsimp only
-  obtain ⟨l,i,g,b,a,P⟩ := PublicSquarefreeGcd.unit_return_bounded O ws cs E (same.trans unit)
+  obtain ⟨l,i,g,b,a,P,spare⟩ :=
+    PublicSquarefreeGcd.unit_return_bounded_with_spare O ws cs E (same.trans unit)
   let r : PublicSquarefreeGcd.Result := ⟨⟨bank (ws++[1]),bank (cs++[1])⟩,
     ⟨bankRow (p := p) O l i,g,bank [a],b,⟨bank ([1] : List (ZMod p)),⟨[],[]⟩,⟨[],[]⟩⟩⟩⟩
   let stop : FirstBlockState C k := .inner wire flag d w z (.ready r)
@@ -2761,7 +2763,7 @@ theorem serial_unit_inner_layer {p : ℕ} [Fact p.Prime] (live : Lanes)
       [] (wipeCost (PublicEuclidMonic.mountedWidth p+1)+1) := by
     have pad : squarefreeKeepPad r.answer.row=decide (p=2) := squarefreeKeepPad_bankRow (p := p) O l i
     simpa only [unitFrame,pad] using clean
-  refine ⟨v,?_,?_,rfl,rfl,rfl,rfl,rfl,?_,?_,?_,rfl,rfl,l,i,rfl⟩
+  refine ⟨v,?_,?_,rfl,rfl,rfl,rfl,rfl,?_,?_,?_,rfl,rfl,⟨l,i,rfl⟩,spare⟩
   · simpa only [cap,List.append_nil] using ((front.join gate).join Hclean).join tail
   · rw [ofDense_degree _ can]
     simpa using List.length_pos_iff.mpr wpos
@@ -2770,6 +2772,37 @@ theorem serial_unit_inner_layer {p : ℕ} [Fact p.Prime] (live : Lanes)
   · intro l
     simpa only [v,List.length_cons,List.length_nil,List.flatMap_cons,List.flatMap_nil,List.append_nil]
       using readFactors_frames [(ofDense (ws++[1]),1)] (by simp) l
+
+/-- The same execution, forgetting the retired-divisor extent. -/
+theorem serial_unit_inner_layer {p : ℕ} [Fact p.Prime] (live : Lanes)
+    (s : FirstBlockState C k) (wire : WordHead) (flag : Bool) (d w : UnaryIndexTape.State)
+    (z : WiredSchoolbookState k (Fin 6)) (O : Ports) (ws cs : List (ZMod p))
+    (wpos : ws ≠ [])
+    {chain : PublicEuclidChain.State} {span : ℕ} {R G : (ZMod p)[X]}
+    (E : PublicEuclidChain.Receipt span chain O.word O.fixed O.original O.normalized R G)
+    (same : normalize (EuclideanDomain.gcd R G) =
+      normalize (EuclideanDomain.gcd (ofDense (ws++[1])) (ofDense (cs++[1]))))
+    (unit : normalize (EuclideanDomain.gcd (ofDense (ws++[1])) (ofDense (cs++[1]))) = 1)
+    (out : List Bool) (t : ℕ)
+    (H : ChargedSegment (serialFirstBlockTick live) s
+      (.inner wire flag d w z (.run (.prior chain) ⟨bank (ws++[1]),bank (cs++[1])⟩)) out t) :
+    let W := ofDense (ws++[1])
+    ∃ (v : PublicSquarefreeLayerFrame.Result),
+      ChargedSegment (serialFramedTick live) (.prior s) (.frame wire flag d w z true (decide (p=2)) (.ready v)) out
+        (t+(E.budget+1+PublicEuclidMonic.unitCost p+1)+1+
+          (wipeCost (PublicEuclidMonic.mountedWidth p+1)+1)+
+          (tagCost true+1+frameBudgetMode (decide (p=2)) (words (ws++[1])))) ∧
+      0<W.natDegree ∧ v.z=bank (ws++[1]) ∧ v.keep.y=bank ([1] : List (ZMod p)) ∧
+      v.keep.nextC=bank (cs++[1]) ∧ v.keep.row.output=O.normalized ∧
+      v.block=⟨[],factorFrame (W,1)⟩ ∧
+      v.keep.row.frame.modulus=⟨[],canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p⟩ ∧
+      (selectRoles v.keep.row.frame.roles v.keep.row.frame.tapes).t2.rest=[] ∧
+      (∀ tail, readFactors 1 (v.block.rest++tail)=some ([(W,1)],tail)) ∧
+      v.count=⟨[],[]⟩ ∧ v.tags=nextTag true ∧
+      ∃ (l : Layout) (i : ℕ), v.keep.row=bankRow (p := p) O l i := by
+  obtain ⟨v,T,deg,Z,Y,Cword,row,block,modulus,blank,parsed,count,tag,layout,_⟩ :=
+    serial_unit_inner_layer_with_spare live s wire flag d w z O ws cs wpos E same unit out t H
+  exact ⟨v,T,deg,Z,Y,Cword,row,block,modulus,blank,parsed,count,tag,layout⟩
 
 private theorem positive_packet_head {p : ℕ} [Fact p.Prime]
     (gs : List (ZMod p)) (c : ZMod p) (hg : gs ≠ []) :

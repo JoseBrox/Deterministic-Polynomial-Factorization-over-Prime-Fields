@@ -1363,7 +1363,7 @@ theorem serial_raw_contracted_complete_odd {p : ℕ} [Fact p.Prime] (odd : p ≠
           (cap+(4*width C+18*P+113+9*pre.length*P+114*pre.length+
             6*fs.length*(width (fs.length+1)+1)))) := by
   intro modulus raw pre' init sem start
-  obtain ⟨e,r₀,old,fs,last,carry,l,i,events,cap,origin,earlier,root,run,row,blocks,retained,shape⟩ :=
+  obtain ⟨e,r₀,old,fs,last,carry,l,i,events,cap,origin,earlier,root,_,run,row,blocks,retained,shape⟩ :=
     serial_raw_contracted_ordinary live hC pre lead h hl positive a b work X Y B hWork hCap hBank
       contractedPositive contractedNonunit
   let F := ofDense (fs++[1])
@@ -2525,6 +2525,8 @@ theorem serial_raw_contracted_next_stride {p : ℕ} [Fact p.Prime] (live : Lanes
         carry.v.keep.nextC=bank (cs++[1]) ∧
         PublicSerialThirdContinue.RetirementWords carry.v ∧
         PublicSerialThirdContinue.RetiredPairMeasured carry ∧
+        PublicEuclidChain.UnitSpareFits p pre.length carry.v.keep.spare ∧
+        (ofDense ys).natDegree≤pre.length ∧
         ChargedSegment (contractedOrdinaryTick live) start
           (.ordinary old.m.pad earlier (.stride carry.m.pad carry.extra
             (.stride carry.m.wire carry.m.flag carry.m.d carry.m.w carry.m.z
@@ -2534,7 +2536,7 @@ theorem serial_raw_contracted_next_stride {p : ℕ} [Fact p.Prime] (live : Lanes
         readPadded (bank ys).rest=some (ys.length-1,ofDense ys) ∧
         inner.residual=ofDense ys^p ∧ ((ofDense ys).natDegree < inner.residual.natDegree)) := by
   intro modulus raw pre' init sem start
-  obtain ⟨e,r₀,old,fs,last,c,l,i,events,cap,origin,earlier,root,run,row,block,retained,shape⟩ :=
+  obtain ⟨e,r₀,old,fs,last,c,l,i,events,cap,origin,earlier,root,small,run,row,block,retained,shape⟩ :=
     serial_raw_contracted_ordinary live hC pre lead h hl positive a b work X Y B hWork hCap hBank
       contractedPositive contractedNonunit
   let F := ofDense (fs++[1])
@@ -2555,7 +2557,7 @@ theorem serial_raw_contracted_next_stride {p : ℕ} [Fact p.Prime] (live : Lanes
         ext j
         cases j <;> simp [ofDense,coeff_one]
       simpa only [List.nil_append] using one
-    obtain ⟨exit,Y,retWord,retPair⟩ := owned cpos
+    obtain ⟨exit,Y,retWord,retPair,spare⟩ := owned cpos
     obtain ⟨⟨t,ht,T⟩,parse,power,degree⟩ :=
       PublicSerialThirdContinue.inner_done_stride (C := C) live c exit kept l i cs cpos
         row Y csWord (PublicSquarefreeDivision.monic_dense fs) next residual
@@ -2571,8 +2573,18 @@ theorem serial_raw_contracted_next_stride {p : ℕ} [Fact p.Prime] (live : Lanes
         (1+(PublicEuclidRotation.shapeCost (PublicSquarefreeLayerFrame.mountedWidth p)+1)+
           PublicSerialResidual.retiredStrideBudget p cs.length c.v.keep.nextC (bank ys)) :=
       ⟨t,ht,H⟩
-    exact ⟨cs,cpos,csWord,retWord,retPair,by simpa only [List.append_nil] using run.join Q,parse,
-      residual.symm.trans power,residual ▸ degree⟩
+    have divides : inner.residual ∣ F :=
+      inner.residual_dvd.trans ⟨next.w,((mul_comm next.c next.w).trans next.reconstruct).symm⟩
+    have Fdegree : F.natDegree=fs.length := by
+      change (ofDense (fs++[1])).natDegree=fs.length
+      rw [ofDense_degree _ (PublicHigherDerivativeTrim.canonical_kept fs (1 : ZMod p) one_ne_zero)]
+      simp
+    have strict : (ofDense ys).natDegree < inner.residual.natDegree := residual ▸ degree
+    have lower := strict.le.trans
+      (Polynomial.natDegree_le_of_dvd divides (PublicSquarefreeDivision.monic_dense fs).ne_zero)
+    rw [Fdegree] at lower
+    exact ⟨cs,cpos,csWord,retWord,retPair,spare,lower.trans small,
+      by simpa only [List.append_nil] using run.join Q,parse,residual.symm.trans power,residual ▸ degree⟩
 
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialResidualContinue
 
@@ -2722,6 +2734,7 @@ theorem serial_raw_first_repeat_rearm {p : ℕ} [Fact p.Prime] (live : Lanes)
         r=PublicSerialResidual.restartRow (bankRow (p := p) kept l i) (bank (cs++[1])) ∧
         readPadded root.rest=some (ys.length-1,ofDense ys) ∧
         inner.residual=ofDense ys^p ∧ ((ofDense ys).natDegree < inner.residual.natDegree) ∧
+        PublicEuclidChain.UnitSpareFits p pre.length park.spare ∧ (ofDense ys).natDegree≤pre.length ∧
         ∃ z bits fourth, WordBitView (carry.m.z.bank (wire 0)) ⟨[],bits⟩ ∧
           WordBitView (carry.m.z.bank (wire 3)) ⟨[],fourth⟩ ∧ bits.length ≤ localCells.length ∧
           Ready z updated ∧ represented id updated=p^2 ∧ z.stack=carry.m.z.stack ∧ z.depth=carry.m.z.depth ∧
@@ -2742,7 +2755,7 @@ theorem serial_raw_first_repeat_rearm {p : ℕ} [Fact p.Prime] (live : Lanes)
   let out := (residualKeep old.v).block
   refine ⟨e,r₀,old,fs,last,c,l,i,events,cap,origin,earlier,rootEq,prior,row,?_⟩
   intro hres
-  obtain ⟨cs,cpos,csWord,retWord,retPair,stride,parse,power,degree⟩ := unfinished hres
+  obtain ⟨cs,cpos,csWord,retWord,retPair,spare,ceiling,stride,parse,power,degree⟩ := unfinished hres
   let ys := denseCoefficientStride p (cs++[1])
   let root := bank ys
   let r := residualSource c.v
@@ -2765,7 +2778,7 @@ theorem serial_raw_first_repeat_rearm {p : ℕ} [Fact p.Prime] (live : Lanes)
     advance_released live park r b₀ _ ⟨[],[]⟩ ⟨[],[]⟩ pword pword p p source ready value value events _ H
   have src : r=PublicSerialResidual.restartRow (bankRow (p := p) kept l i) (bank (cs++[1])) := by
     simp only [r,residualSource,PublicSerialResidual.restartRow,row,csWord,kept,O]
-  exact ⟨cs,cpos,src,parse,power,degree,z,bits,fourth,hBits,hFourth,bitExtent,R,by simpa only [pow_two] using V,
+  exact ⟨cs,cpos,src,parse,power,degree,spare,ceiling,z,bits,fourth,hBits,hFourth,bitExtent,R,by simpa only [pow_two] using V,
     zs.trans stack,zd.trans depth,J⟩
 
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag
@@ -2907,6 +2920,11 @@ theorem rearmed_regular_initializer {p : ℕ} [Fact p.Prime] (live : Lanes)
     ys=fs++[1] ∧ F=Polynomial.contract p S ∧
     ∃ (stop : PublicEuclidChain.Stop) (cross settle : ℕ),
       let leadCost := t+((1+cross)+settle)+restartReserveCost park.extra
+      (let owned : PublicSerialResidualCross.Held := ⟨park.original,park.spare,park.staleTag,out,⟨[],[]⟩⟩
+       ∃ core : ℕ, settle=core+reclaimBudget owned ∧
+         ∀ N, PublicEuclidChain.UnitSpareFits p N park.spare →
+           settle≤core+(1+(2*((N+1)*(PublicEuclidChain.mountedWidth p+1))+3)+
+             reclaimClock owned.tags.past owned.tags.rest)) ∧
       ((∃ (gs cs : List (ZMod p)) (q : PublicQuotientComplete.Terminal p) (ev : List Bool),
         ChargedSegment (resumeRepeatTick live) start
           (.initializer ⟨[],[]⟩ (.quotient park.pad held (.emit (.ready (PublicQuotientComplete.saved R gs q) (bank cs)))))
@@ -2923,17 +2941,23 @@ theorem rearmed_regular_initializer {p : ℕ} [Fact p.Prime] (live : Lanes)
   intro fs R F init held
   let v : SerialPark k := ⟨park.serial,park.flag,park.d,park.w,z⟩
   let h : ResidualKeep := ⟨park.original,park.cap,park.spare,park.oldFactor,park.staleTag,out,⟨[],[]⟩⟩
-  obtain ⟨split,field,stop,cross,settle,emitted⟩ := initializer_at_regular_stride (C := C) live
+  obtain ⟨split,field,stop,cross,settle,bill,emitted⟩ := initializer_at_regular_stride (C := C) live
     park.pad park.extra v h r park.root O l i old ys e row root auth power rfl positive S hm read raised
-  refine ⟨split,field,stop,cross,settle,?_⟩
-  rcases emitted with ⟨gs,cs,q,ev,H,output,can,nonempty,G,W⟩ | ⟨l',i',b,H,G,W⟩
-  · have T := resume_initializer_suffix live ⟨[],[]⟩ _ _ events ev t _ run H
-    exact Or.inl ⟨gs,cs,q,ev,by simpa only [Nat.add_assoc] using T,output,can,nonempty,G,W⟩
-  · have T := resume_initializer_suffix live ⟨[],[]⟩ _ _ events [] t _ run H
-    obtain ⟨clock,fit,trace⟩ := T
-    refine Or.inr ⟨l',i',b,⟨clock,?_,?_⟩,G,W⟩
-    · simpa only [Nat.add_assoc,fs] using! fit
-    · simpa only [List.append_nil,fs,R,held,v,h] using! trace
+  let owned : PublicSerialResidualCross.Held := ⟨park.original,park.spare,park.staleTag,out,⟨[],[]⟩⟩
+  have metered : ReclaimIncluded owned settle := bill
+  obtain ⟨core,cost⟩ := metered
+  refine ⟨split,field,stop,cross,settle,⟨core,cost,?_⟩,?_⟩
+  · intro N fit
+    rw [cost]
+    exact Nat.add_le_add_left (reclaimBudget_spare_le owned fit) core
+  · rcases emitted with ⟨gs,cs,q,ev,H,output,can,nonempty,G,W⟩ | ⟨l',i',b,H,G,W⟩
+    · have T := resume_initializer_suffix live ⟨[],[]⟩ _ _ events ev t _ run H
+      exact Or.inl ⟨gs,cs,q,ev,by simpa only [Nat.add_assoc] using T,output,can,nonempty,G,W⟩
+    · have T := resume_initializer_suffix live ⟨[],[]⟩ _ _ events [] t _ run H
+      obtain ⟨clock,fit,trace⟩ := T
+      refine Or.inr ⟨l',i',b,⟨clock,?_,?_⟩,G,W⟩
+      · simpa only [Nat.add_assoc,fs] using! fit
+      · simpa only [List.append_nil,fs,R,held,v,h] using! trace
 
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag
 
@@ -3591,7 +3615,7 @@ theorem rearmed_regular_unit_output {p : ℕ} [Fact p.Prime] (live : Lanes)
           ((5+tagCost s 1 sword.length+1)+
             ((Counter.cost (ws.map (·++[false]))+1)+Writer.widthCost (rowCount ws) ws))) := by
   intro fs R F v ws
-  obtain ⟨E,rootEq,stop,cross,settle,emission⟩ := rearmed_regular_initializer live park r z ⟨before,[]⟩
+  obtain ⟨E,rootEq,stop,cross,settle,_,emission⟩ := rearmed_regular_initializer live park r z ⟨before,[]⟩
     O l i old ys e row root auth power positive S hm read raised events t run
   have U : (1 : (ZMod p)[X]) = normalize (EuclideanDomain.gcd F F.derivative) := by
     have EF : ofDense ys=F := congrArg ofDense E
@@ -3742,7 +3766,7 @@ theorem serial_raw_rearmed_positive_unit {p : ℕ} [Fact p.Prime] (live : Lanes)
   let out := (residualKeep old.v).block
   refine ⟨e,r₀,old,fs,last,events,cap,origin,earlier,rootEq,prior,?_⟩
   intro nonterminal
-  obtain ⟨cs,cpos,row',parse,power,degree,z,bits,fourth,hBits,hFourth,_,ready,value,stack,depth,H⟩ :=
+  obtain ⟨cs,cpos,row',parse,power,degree,_,_,z,bits,fourth,hBits,hFourth,_,ready,value,stack,depth,H⟩ :=
     unfinished nonterminal
   let ys := denseCoefficientStride p (cs++[1])
   let pword := canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p
@@ -3802,10 +3826,11 @@ theorem rearmed_regular_nonunit_ordinary {p : ℕ} [Fact p.Prime] (live : Lanes)
         ∃ cs' : List (ZMod p), last=.innerDone carry ∧
           carry.v.keep.nextC=bank (cs'++[1]) ∧ ofDense (cs'++[1])=inner.residual ∧
           (cs'≠[] → carry.exit=.done ∧ carry.v.keep.y=bank ([1] : List (ZMod p)) ∧
-            PublicSerialThirdContinue.RetirementWords carry.v ∧ PublicSerialThirdContinue.RetiredPairMeasured carry)) ∧
+            PublicSerialThirdContinue.RetirementWords carry.v ∧ PublicSerialThirdContinue.RetiredPairMeasured carry ∧
+            PublicEuclidChain.UnitSpareFits p fs.length carry.v.keep.spare)) ∧
       (last=.innerDone carry → PublicSerialThirdContinue.RetiredOutput carry) := by
   intro fs F R next inner
-  obtain ⟨split,field,_,_,_,obs⟩ := rearmed_regular_initializer live park r z out O l i old ys e
+  obtain ⟨split,field,_,_,_,_,obs⟩ := rearmed_regular_initializer live park r z out O l i old ys e
     row root auth power regular S hm read raised events t run
   have E : ofDense ys=F := congrArg ofDense split
   have d0 : F.derivative≠0 := by
@@ -4071,7 +4096,7 @@ theorem serial_raw_rearmed_positive_nonunit {p : ℕ} [Fact p.Prime] (live : Lan
   let out := (residualKeep old.v).block
   refine ⟨e,r₀,old,fs,last,events,cap,origin,earlier,rootEq,prior,?_⟩
   intro nonterminal
-  obtain ⟨cs,cpos,row',parse,power,degree,z,bits,fourth,hBits,hFourth,_,ready,value,stack,depth,H⟩ :=
+  obtain ⟨cs,cpos,row',parse,power,degree,_,_,z,bits,fourth,hBits,hFourth,_,ready,value,stack,depth,H⟩ :=
     unfinished nonterminal
   let ys := denseCoefficientStride p (cs++[1])
   let pword := canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p
@@ -4147,7 +4172,7 @@ theorem serial_raw_rearmed_positive_nonunit {p : ℕ} [Fact p.Prime] (live : Lan
           (events++suffix) t := atDone ▸ trace
       obtain ⟨_,powEq,_,z',_,bill,_,Hready,Hvalue,paid⟩ := resumed_advance_on_inner_done live
         park.pad ⟨scaled.reverse++before,[]⟩ carry _ l' i' ds rem cpos' row'' exit Y Cword
-        retWord retPair (p^2) update (pow_pos (Fact.out : Nat.Prime p).pos _) value Rdy
+        retWord retPair.1 (p^2) update (pow_pos (Fact.out : Nat.Prime p).pos _) value Rdy
         (events++suffix) t observed semEq blocks
       refine ⟨rem,_,bill,cpos',powEq,paid,?_⟩
       simp only [resumedRootOutput,List.append_assoc]
@@ -4397,6 +4422,13 @@ def ResidentTerminalLoan (p : ℕ) [Fact p.Prime] {live : Lanes}
         row.frame.modulus=ruler
   | _ => False
 
+/-- A common outer ceiling bounds both this root and the actual retired
+spare. Pure contractions preserve the spare, not its fit at the smaller
+root degree. -/
+def ResidentRound.SpareWithin {p s : ℕ} [Fact p.Prime] (x : ResidentRound (p := p) k s)
+    (N : ℕ) : Prop :=
+  (ofDense x.coeffs).natDegree≤N ∧ PublicEuclidChain.UnitSpareFits p N x.park.spare
+
 /-- The actual next round either returns canonical local records on the
 existing fence, or hands its literal smaller successor to the same entry. -/
 private def ResidentRound.Step {p s : ℕ} [Fact p.Prime] (live : Lanes)
@@ -4412,7 +4444,8 @@ private def ResidentRound.Step {p s : ℕ} [Fact p.Prime] (live : Lanes)
     (∃ y : ResidentRound (p := p) k (s*p),
         y.before=before ∧ (ofDense y.coeffs).natDegree < (ofDense x.coeffs).natDegree ∧
         ofDense x.coeffs^s = residentFactors scaled * ofDense y.coeffs^(s*p) ∧
-        ChargedSegment (resumeUnitTick (C := C) live) (.prior x.entry) (.prior y.entry) events clock))
+        ChargedSegment (resumeUnitTick (C := C) live) (.prior x.entry) (.prior y.entry) events clock ∧
+        (∀ N, x.SpareWithin N → y.SpareWithin N)))
 
 private theorem resident_of_power {p : ℕ} [Fact p.Prime] {f g : (ZMod p)[X]}
     (hf : f.Monic) (hfpos : 0<f.natDegree) (power : f=g^p) :
@@ -4445,11 +4478,13 @@ private theorem resident_pure_step {p s : ℕ} [Fact p.Prime] (live : Lanes)
   let y : ResidentRound (p := p) k (s*p) :=
     ⟨{x.park with root:=bank next},b,x.before,x.origin,x.layout,x.cursor,x.coeffs,next,word,
       rfl,parse,monic,pos,x.spent,R,V,Nat.mul_pos x.scalePositive (Fact.out : p.Prime).pos⟩
-  refine ⟨[],t,[],by simp [ResidentRecordSpec],Or.inr ⟨y,rfl,shrink,?_,?_⟩⟩
+  refine ⟨[],t,[],by simp [ResidentRecordSpec],Or.inr ⟨y,rfl,shrink,?_,?_,?_⟩⟩
   · change F^s=residentFactors (residentScaled s []) * ofDense next^(s*p)
     rw [show F=ofDense next^p from power,← pow_mul,Nat.mul_comm p s]
     simp [residentFactors,residentScaled]
   · simpa only [ResidentRound.entry,ResidentRound.row,y,restartRow] using H
+  · intro N bound
+    exact ⟨shrink.le.trans bound.1,bound.2⟩
 
 private theorem resident_done_single {p s : ℕ} [Fact p.Prime] (live : Lanes)
     (x : ResidentRound (p := p) k s) (stop : ResumeUnit C k live) (t : ℕ)
@@ -4560,7 +4595,7 @@ private theorem resident_ordinary_step {p s : ℕ} [Fact p.Prime] (live : Lanes)
         x.scalePositive x.scale ready kept (terminal H) inner.emitted (initialOrdinaryTagsPositive fs) block events t T
       exact resident_done_records live x inner.emitted _ _ events paid rfl
         (resident_inner_spec fs) (complete one) ⟨rfl,rfl,rfl,rfl,modulus⟩
-    · obtain ⟨exit,Y,retWord,retPair⟩ := owned empty
+    · obtain ⟨exit,Y,retWord,retPair,spare⟩ := owned empty
       obtain ⟨parse,hpow,deg,b,bits,cap,_,R,V,paid⟩ :=
         resumed_advance_on_inner_done live x.park.pad ⟨x.before,[]⟩ c O l i fs cs empty row exit Y Cword
           retWord retPair s x.scaleWord x.scalePositive x.scale ready events t T residual block
@@ -4589,13 +4624,19 @@ private theorem resident_ordinary_step {p s : ℕ} [Fact p.Prime] (live : Lanes)
           Nat.mul_pos x.scalePositive (Fact.out : p.Prime).pos⟩
       have sameRow : y.row=residualSource c.v := by
         simp only [ResidentRound.row,y,residualSource,restartRow,row,Cword,O,fs]
-      refine ⟨inner.emitted,cap,events,resident_inner_spec fs,Or.inr ⟨y,rfl,dec,?_,?_⟩⟩
+      refine ⟨inner.emitted,cap,events,resident_inner_spec fs,Or.inr ⟨y,rfl,dec,?_,?_,?_⟩⟩
       · change F^s=residentFactors (residentScaled s inner.emitted) * ofDense ys^(s*p)
         rw [← prod,hpow,mul_pow,← pow_mul,Nat.mul_comm p s,resident_weight]
       · unfold ResidentRound.entry
         rw [sameRow]
         simpa only [y,ResidentRound.entry,RepeatPark.rearmed,List.reverse_nil,List.nil_append,List.append_nil,residentScaled,ys,inner,ini,f,fs]
           using paid
+      · intro N bound
+        have degree : F.natDegree=fs.length := by
+          rw [EF,show f=ofDense (fs++[1]) from rfl,
+            ofDense_degree _ (PublicHigherDerivativeTrim.canonical_kept fs (1 : ZMod p) one_ne_zero)]
+          simp
+        exact ⟨dec.le.trans bound.1,spare.mono (degree ▸ bound.1)⟩
 
 /-- One step of the real resident squarefree controller. Analytic guards
 select only a proof branch. Execution goes through the existing literal
@@ -4625,7 +4666,7 @@ theorem resident_round_finishes {p s : ℕ} [Fact p.Prime] (live : Lanes)
   | ind d ih =>
     obtain ⟨localRs,clock,events,spec,reply⟩ := resident_round_step (C := C) live x
     let scaled := residentScaled s localRs
-    rcases reply with ⟨stop,trace,out,product,loan⟩ | ⟨y,fence,shrink,factor,trace⟩
+    rcases reply with ⟨stop,trace,out,product,loan⟩ | ⟨y,fence,shrink,factor,trace,_⟩
     · exact ⟨scaled,stop,clock,events,trace,out,product,resident_spec_scale s x.scalePositive spec,loan⟩
     · have hlt : (ofDense y.coeffs).natDegree<d := by rw [← E]; exact shrink
       obtain ⟨tail,stop,cost,rest,finish,output,product,restSpec,loan⟩ :=
@@ -4705,7 +4746,7 @@ theorem serial_raw_resident_reconstructs {p : ℕ} [Fact p.Prime] (live : Lanes)
   let out := (residualKeep old.v).block
   refine ⟨e,r₀,old,fs,last,events,cap,origin,earlier,rootEq,prior,?_⟩
   intro ongoing
-  obtain ⟨cs,cpos,row',parse,power,degree,z,bits,fourth,hBits,hFourth,_,ready,value,stack,depth,H⟩ :=
+  obtain ⟨cs,cpos,row',parse,power,degree,_,_,z,bits,fourth,hBits,hFourth,_,ready,value,stack,depth,H⟩ :=
     unfinished ongoing
   let ys := denseCoefficientStride p (cs++[1])
   let pword := canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p
