@@ -918,10 +918,9 @@ theorem collectAfterFirstSeal_plateau_proper
 
 
 
-/-- Start the reached collector from the literal certified first seal.
-The native guard either supplies the returned proper pair or opens the
-same reached collector on its single ready reply. A first stop/refusal
-is outside this scoped endpoint. -/
+/-- Start from the literal certified first reply. Its rank and homogenizer
+stops return their native pair immediately. A sealed bank enters the
+native guard once, and only its ready reply enters the reached collector. -/
 noncomputable def collectAfterFirstSealGuarded
     (hE : 1 < orderOf (p : ZMod Q))
     (fallback : RetainedScalarRootPort (PrimaryFirstWindow.Coefficient A) Q)
@@ -931,6 +930,9 @@ noncomputable def collectAfterFirstSealGuarded
   let cert := PrimaryPairWindow.firstIngress_scheduled A f tp start hE fallback hf
   let _ : DecidableEq (Next (tower A 2)) := Classical.decEq _
   match FirstPairReceive.runGradeZeroAtDegree c₀ p (PrimaryPairWindow.cardWord p n) (Q*d) cert with
+  | some (.inl (.rank _ _ _ g b _)) | some (.inl (.homogenizer _ _ g b _)) =>
+      let R : PrimeFieldScalarReader (K := PrimaryFirstWindow.Coefficient A) p := reader 1
+      some (readPrimeFieldPolynomial p R g, readPrimeFieldPolynomial p R b)
   | some (.inr bank) =>
       match IssuedPowerPreflight.drive (tower A 2) (reader 2)
           (reachedContext A f tp start port 2) (reachedCard p n 2) bank 3 cap with
@@ -1004,6 +1006,68 @@ theorem collectAfterFirstSealGuarded_plateau_proper
     change collectReachedAtCard A f tp start port reader (reachedCard p n) cap (cap-3) 2 r = _
     rw [hCards]
     exact hRun
+
+/-- For admitted inputs, the first receiver itself establishes which
+first stop or sealed bank it returned. Rank and homogenizer consume
+that literal pair; only the sealed branch needs the guarded plateau proof. -/
+theorem collectAfterFirstSealGuarded_admitted_plateau_proper
+    (hE : 1 < orderOf (p : ZMod Q))
+    (fallback : RetainedScalarRootPort (PrimaryFirstWindow.Coefficient A) Q)
+    (hf : denseCertificatePolynomial f = h)
+    (hprod : (h).map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j)))
+    (depth : PrimaryCoefficientHandoff.depth p Q 3 = PrimaryCoefficientHandoff.depth p Q 2)
+    (finiteCharts : (i : ℕ) → Fintype (Next (tower A i)))
+    (ch : (i : ℕ) → CharP (Next (tower A i)) p)
+    (stable : ∀ i : ℕ, 2 ≤ i → i + 2 ≤ cap →
+      PrimaryCoefficientHandoff.depth p Q (i+2) = PrimaryCoefficientHandoff.depth p Q (i+1)) :
+    ∃ g b, collectAfterFirstSealGuarded A f tp start port reader hE fallback hf = some (g,b) ∧
+      ProperSplit h g b := by
+  let c₀ := PrimaryPairWindow.firstChart A f tp start hE fallback
+  let cert := PrimaryPairWindow.firstIngress_scheduled A f tp start hE fallback hf
+  let R : PrimeFieldScalarReader (K := PrimaryFirstWindow.Coefficient A) p := reader 1
+  let _ : CharP (PrimaryFirstWindow.Coefficient A) p := ch 1
+  have hDegree : denseMaskDegree c₀.cover = Q*d := calc
+    _ = (denseCertificatePolynomial c₀.cover).natDegree := denseMaskDegree_exact _
+    _ = c₀.F.natDegree := congrArg Polynomial.natDegree cert.cover
+    _ = _ := cert.width.symm
+  have hGrade : FirstPairReceive.runGradeZeroAtDegree c₀ p (PrimaryPairWindow.cardWord p n)
+      (Q*d) cert = MountedOwnerLoop.first c₀ := calc
+    _ = FirstPairReceive.runAtDegree c₀ p (PrimaryPairWindow.cardWord p n) (Q*d) :=
+      FirstPairReceive.runGradeZeroAtDegree_eq c₀ p (PrimaryPairWindow.cardWord p n) (Q*d) cert
+    _ = FirstPairReceive.run c₀ p (PrimaryPairWindow.cardWord p n) := by
+      unfold FirstPairReceive.run
+      rw [hDegree]
+    _ = _ := PrimaryPairWindow.first_exact A f tp start hE fallback hf hprod
+  obtain ⟨r,hLoop,auth⟩ := PrimaryFirstOwners.first_issued A tp
+    (FirstPairAssembly.compatiblePolicy Fact.out hE fallback) (nativeWord A 2 f)
+    (nativeWord_exact A 2 f hf) (PrimaryPairWindow.firstIngress_word_width A cert) hprod start
+  have hFirst : FirstPairReceive.runGradeZeroAtDegree c₀ p (PrimaryPairWindow.cardWord p n)
+      (Q*d) cert = some r := hGrade.trans hLoop
+  have readProper {w g b : (PrimaryFirstWindow.Coefficient A)[X]}
+      (H : MarkedOriginalSplit (PrimaryFirstWindow.polynomial A) w g b) :
+      ProperSplit h (readPrimeFieldPolynomial p R g) (readPrimeFieldPolynomial p R b) := by
+    obtain ⟨_,hProper,hg,hb,_,_,_⟩ :=
+      markedEarlyPayload_labels p h A.original.monic A.original.splits H
+    rw [← hg,← hb]
+    simpa only [readPrimeFieldPolynomial_map] using hProper
+  cases r with
+  | inl stop =>
+    cases stop with
+    | width _ _ _ => exact False.elim auth
+    | empty _ => exact False.elim auth
+    | rank _ _ _ g b _ =>
+      refine ⟨readPrimeFieldPolynomial p R g,readPrimeFieldPolynomial p R b,?_,readProper auth⟩
+      unfold collectAfterFirstSealGuarded
+      dsimp only
+      erw [hFirst]
+    | homogenizer _ _ g b _ =>
+      refine ⟨readPrimeFieldPolynomial p R g,readPrimeFieldPolynomial p R b,?_,readProper auth⟩
+      unfold collectAfterFirstSealGuarded
+      dsimp only
+      erw [hFirst]
+  | inr bank =>
+    exact collectAfterFirstSealGuarded_plateau_proper A f tp start port reader hE fallback hf hprod
+      depth finiteCharts ch bank hFirst stable
 
 end
 end PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow
