@@ -1033,15 +1033,9 @@ private theorem on_restart_quotient (live : Lanes) (pad : Bool) (park : Park k)
   | zero => rfl
   | succ n ih => simp only [execute.eq_2,restartInitializerTick,ih]
 
-private theorem restart_from_stop (live : Lanes) {start : AtSettle C k live}
-    (pad : Bool) (park : Park k) (stop : PublicEuclidChain.Stop) (extra : PackedHead)
-    (ready : restartInitInlet (live := live) (.inr ((pad,extra),.chain park (.done stop))) =
-      some (RestartInitializer.reclaim (C := C) pad park stop ⟨.seek,extra.past,extra.rest⟩))
-    {out ev : List Bool} {t cap : ℕ} {z : PublicQuotientLoop.State}
-    (H : ChargedSegment (rawSettleTick live) start (.inr ((pad,extra),.chain park (.done stop))) out t)
-    (Q : ChargedSegment PublicQuotientLoop.tick (restartQuotient stop ⟨[],[]⟩) z ev cap) :
-    ChargedSegment (restartInitializerTick live) (.prior start) (.quotient pad park z)
-      (out++ev) (t+restartReserveCost extra+cap) := by
+private theorem before_restart_initializer (live : Lanes) {start stop : AtSettle C k live}
+    {out : List Bool} {t : ℕ} (H : ChargedSegment (rawSettleTick live) start stop out t) :
+    ChargedSegment (restartInitializerTick live) (.prior start) (.prior stop) out t := by
   have idle (s : AtSettle C k live) (E : (restartInitInlet s).isSome=true) :
       rawSettleTick live s=(s,[]) := by
     rcases s with a | ⟨⟨b,q⟩,s⟩
@@ -1058,9 +1052,19 @@ private theorem restart_from_stop (live : Lanes) {start : AtSettle C k live}
   obtain ⟨j,hj,J⟩ := H
   obtain ⟨n,hn,N⟩ := PublicHigherCutoffFourth.before_switch
     (fun s => (restartInitInlet s).isSome) (rawSettleTick live) (restartInitializerTick live)
-    RestartInitializer.prior idle go j _ _ out J
-  have front : ChargedSegment (restartInitializerTick live) (.prior start)
-      (.prior (.inr ((pad,extra),.chain park (.done stop)))) out t := ⟨n,hn.trans hj,N⟩
+    RestartInitializer.prior idle go j start stop out J
+  exact ⟨n,hn.trans hj,N⟩
+
+private theorem restart_from_stop (live : Lanes) {start : AtSettle C k live}
+    (pad : Bool) (park : Park k) (stop : PublicEuclidChain.Stop) (extra : PackedHead)
+    (ready : restartInitInlet (live := live) (.inr ((pad,extra),.chain park (.done stop))) =
+      some (RestartInitializer.reclaim (C := C) pad park stop ⟨.seek,extra.past,extra.rest⟩))
+    {out ev : List Bool} {t cap : ℕ} {z : PublicQuotientLoop.State}
+    (H : ChargedSegment (rawSettleTick live) start (.inr ((pad,extra),.chain park (.done stop))) out t)
+    (Q : ChargedSegment PublicQuotientLoop.tick (restartQuotient stop ⟨[],[]⟩) z ev cap) :
+    ChargedSegment (restartInitializerTick live) (.prior start) (.quotient pad park z)
+      (out++ev) (t+restartReserveCost extra+cap) := by
+  have front := before_restart_initializer live H
   have gate : ChargedSegment (restartInitializerTick (C := C) live)
       (.prior (.inr ((pad,extra),.chain park (.done stop))))
       (.reclaim pad park stop ⟨.seek,extra.past,extra.rest⟩) [] 1 := by
@@ -1174,6 +1178,45 @@ theorem raw_settled_initializer {p : ℕ} [Fact p.Prime] (live : Lanes)
   exact settled_initializer live old.m.pad old.extra
     (⟨old.m.wire,old.m.flag,old.m.d,old.m.w,old.m.z⟩,(residualKeep old.v).original,(residualKeep old.v).block)
     O fs stop P e auth power phys gcd out t H
+
+/-- The nonzero constant derivative goes to the actual absorbed Cross
+singleton. It neither enters the positive Euclidean lane nor creates an
+initializer reply. -/
+theorem singleton_at_stride {p : ℕ} [Fact p.Prime] (live : Lanes)
+    (pad : Bool) (extra : PackedHead) (v : SerialPark k) (h : PublicSerialResidual.ResidualKeep)
+    (r : Row) (root : PackedHead) (O : Ports) (l : Layout) (i : ℕ)
+    (old ps : List (ZMod p)) (hist : List Bool)
+    (row : r=restartRow (bankRow (p := p) O l i) (bank old))
+    (rootEq : root=bank ps) (auth : O.fixed.spentExponent=⟨hist,[]⟩)
+    (nonzero : (ofDense ps).derivative≠0) (constant : (ofDense ps).derivative.natDegree=0) :
+    let s : PublicSerialResidual.ResidualState C k :=
+      .stride v.wire v.flag v.d v.w v.z h (.done r root)
+    ∃ (l' : Layout) (i' : ℕ) (b : ZMod p) (cross : ℕ),
+      IsUnit (ofDense ps).derivative ∧
+      ChargedSegment (restartInitializerTick live) (.prior (.inl (.inl (.stride pad extra s))))
+        (.prior (.inl (.inr ((pad,extra),
+          .singleton v (restartRow (bankRow (p := p) O l' i') (bank ps)) (bank [b]) h))))
+        [] (1+cross) := by
+  dsimp only
+  have reg : (!PublicHigherDerivativeGuard.derivativeSeen p 0 (ps.map ZMod.val))=false := by
+    cases E : PublicHigherDerivativeGuard.derivativeSeen p 0 (ps.map ZMod.val) with
+    | true => rfl
+    | false => exact (nonzero ((PublicHigherDerivativeGuard.derivative_zero ps).1 E)).elim
+  obtain ⟨gs,b,finish,cross,hb,D,Run,shape⟩ := regular_cross_at_stride (C := C) live
+    pad extra v h r root O l i old ps hist row rootEq auth reg
+  have dg := PublicFactorInputCodec.ofDense_degree _ (PublicHigherDerivativeTrim.canonical_kept gs b hb)
+  have gslen : gs.length=0 := by
+    rw [← D,dg] at constant
+    simpa only [List.length_append,List.length_cons,List.length_nil,Nat.zero_add,Nat.add_sub_cancel] using constant
+  have empty := List.length_eq_zero_iff.mp gslen
+  rcases shape with ⟨_,u,l',i',fin⟩ | ⟨ne,_⟩
+  · subst finish
+    have same : ofDense [b]=Polynomial.C b := by
+      ext j
+      cases j <;> simp [ofDense,coeff_C]
+    rw [empty,List.nil_append,same] at D
+    exact ⟨l',i',b,cross,D ▸ u,before_restart_initializer live (through_cross_ready live Run)⟩
+  · exact (ne empty).elim
 
 /-- The issued packed read fixes the actual top entry of the contracted
 word. Monicity of the old residual does not licence a new serialization. -/

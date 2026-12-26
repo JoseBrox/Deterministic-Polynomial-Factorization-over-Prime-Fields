@@ -2864,6 +2864,60 @@ private theorem unit_body_lift (live : Lanes) (park : RepeatUnitPark) (b : Board
   | zero => rfl
   | succ n ih => simp only [execute.eq_2,repeatUnitTick,ih]
 
+/-- Shared unit outlet after its issuing switch. The caller owns a real blank
+tag head and count, the original dense source, and the same output fence. -/
+private theorem repeat_unit_from_seed {p : ℕ} [Fact p.Prime] (live : Lanes)
+    (park : RepeatUnitPark) (loan : RepeatUnitSource) (board : Board k) (before : List PackedCell)
+    (cs : List (ZMod p)) (can : CanonicalDense cs) (source : loan.coefficients=PublicQuotientComplete.bank cs)
+    (low : (loan.modulus.rest.head? == some false)=decide (p=2))
+    (s : ℕ) (sword : List Bool) (spos : 0<s) (value : represented id sword=s)
+    (ready : Ready board sword) :
+    let ws := words cs
+    ∃ z, Ready z sword ∧ z.stack=board.stack ∧ z.depth=board.depth ∧
+      ChargedSegment (repeatUnitTick (C := C) live)
+        (.seed park loan board ⟨before,[]⟩ ⟨[],[]⟩ .bit ⟨[],[]⟩)
+        (.body park z (.write (decide (p=2)) loan.modulus loan.guide
+          ⟨.done,loan.coefficients,⟨(natFrame 1).reverse,[]⟩,⟨[],[]⟩,
+            ⟨(factorFrame (ofDense cs,s)).reverse++before,[]⟩⟩)) []
+        ((4+tagCost s 1 sword.length+1)+
+          ((Counter.cost (ws.map (·++[false]))+1)+Writer.widthCost (rowCount ws) ws)) := by
+  intro ws
+  let a : PackedRecordRelay.State (Context k) :=
+    ⟨.tag,⟨.load none,board⟩,⟨[],natFrame 1⟩,⟨before,[]⟩,⟨[],[]⟩⟩
+  have A : ChargedSegment (repeatUnitTick (C := C) live)
+      (.seed park loan board ⟨before,[]⟩ ⟨[],[]⟩ .bit ⟨[],[]⟩)
+      (.tag park loan a) [] 4 := ⟨4,by decide,rfl⟩
+  obtain ⟨z,R,stack,depth,T⟩ := tag_exact board s 1 sword spos Nat.one_pos value ready
+    [] [] before ⟨[],[]⟩
+  simp only [Nat.mul_one,List.append_nil] at T
+  let q : PackedHead := ⟨(natFrame 1).reverse,[]⟩
+  let out : PackedHead := ⟨(natFrame s).reverse++before,[]⟩
+  let d : PackedRecordRelay.State (Context k) :=
+    ⟨.width false,⟨.load none,z⟩,q,out,⟨[],[]⟩⟩
+  have B : ChargedSegment (repeatUnitTick (C := C) live) (.tag park loan a)
+      (.tag park loan d) [] (tagCost s 1 sword.length) := by
+    obtain ⟨n,hn,N⟩ := T
+    exact ⟨n,hn,unit_tag_prefix live park loan a d n rfl N⟩
+  let f := MountedPrimeBlock.State.count (decide (p=2)) loan.modulus loan.guide
+    q out ⟨.scan,loan.coefficients,⟨[],[]⟩⟩
+  have E : ChargedSegment (repeatUnitTick (C := C) live) (.tag park loan d)
+      (.body park z f) [] 1 := ⟨1,by decide,by
+        simp only [execute.eq_2,repeatUnitTick,d,unitTagDone,execute.eq_1]
+        change (RepeatUnit.body park z (.count (loan.modulus.rest.head? == some false)
+          loan.modulus loan.guide q out ⟨.scan,loan.coefficients,⟨[],[]⟩⟩),[]) = _
+        rw [low]⟩
+  have V := MountedPrimeBlock.mounted_from_count s cs can
+    loan.modulus loan.guide q before
+  let stop := MountedPrimeBlock.State.write (decide (p=2)) loan.modulus loan.guide
+    ⟨.done,loan.coefficients,q,⟨[],[]⟩,⟨(factorFrame (ofDense cs,s)).reverse++before,[]⟩⟩
+  have W : ChargedSegment (repeatUnitTick (C := C) live) (.body park z f) (.body park z stop)
+      [] ((Counter.cost (ws.map (·++[false]))+1)+Writer.widthCost (rowCount ws) ws) := by
+    obtain ⟨n,hn,N⟩ := V
+    have X : execute MountedPrimeBlock.tick n f=(stop,[]) := by simpa only [f,stop,source,q,out] using N
+    exact ⟨n,hn,by rw [unit_body_lift,X]⟩
+  exact ⟨z,R,stack,depth,by
+    simpa only [List.append_nil,stop,q] using (((A.join B).join E).join W)⟩
+
 /-- At the actual idle unit initializer emission, append the single
 squarefree root block with the current resident scale, not just p.
 Only the tag uses the retired quotient head; the existing counter and
@@ -2887,44 +2941,16 @@ theorem mounted_repeat_unit {p : ℕ} [Fact p.Prime] (live : Lanes)
   intro r ws
   let park := repeatUnitPark pad v original reserve r
   let loan := repeatUnitSource r
-  let a : PackedRecordRelay.State (Context k) :=
-    ⟨.tag,⟨.load none,v.z⟩,⟨[],natFrame 1⟩,⟨before,[]⟩,r.work.coefficient⟩
   have A : ChargedSegment (repeatUnitTick (C := C) live)
       (.prior (.front reserve (.quotient pad (v,original,⟨before,[]⟩) (.emit (.unit r ⟨[],[]⟩)))))
-      (.tag park loan a) [] 5 := ⟨5,by decide,rfl⟩
-  obtain ⟨z,R,stack,depth,T⟩ := tag_exact v.z s 1 sword spos Nat.one_pos value ready
-    [] [] before r.work.coefficient
-  simp only [Nat.mul_one,List.append_nil] at T
-  let q : PackedHead := ⟨(natFrame 1).reverse,[]⟩
-  let out : PackedHead := ⟨(natFrame s).reverse++before,[]⟩
-  let d : PackedRecordRelay.State (Context k) :=
-    ⟨.width false,⟨.load none,z⟩,q,out,r.work.coefficient⟩
-  have B : ChargedSegment (repeatUnitTick (C := C) live) (.tag park loan a)
-      (.tag park loan d) [] (tagCost s 1 sword.length) := by
-    obtain ⟨n,hn,N⟩ := T
-    exact ⟨n,hn,unit_tag_prefix live park loan a d n rfl N⟩
-  have low : (r.row.frame.modulus.rest.head? == some false)=decide (p=2) :=
-    PublicSerialIngress.squarefreeKeepPad_bankRow (p := p) O l i
-  let f := MountedPrimeBlock.State.count (decide (p=2)) r.row.frame.modulus r.row.frame.left
-    q out ⟨.scan,r.x,r.work.coefficient⟩
-  have E : ChargedSegment (repeatUnitTick (C := C) live) (.tag park loan d)
-      (.body park z f) [] 1 := ⟨1,by decide,by
-        simp only [execute.eq_2,repeatUnitTick,d,unitTagDone,execute.eq_1]
-        change (RepeatUnit.body park z (.count (r.row.frame.modulus.rest.head? == some false)
-          r.row.frame.modulus r.row.frame.left q out ⟨.scan,r.x,r.work.coefficient⟩),[]) = _
-        rw [low]⟩
+      (.seed park loan v.z ⟨before,[]⟩ ⟨[],[]⟩ .bit ⟨[],[]⟩) [] 1 := ⟨1,by decide,rfl⟩
   have can := PublicHigherDerivativeTrim.canonical_kept fs (1 : ZMod p) one_ne_zero
-  have V := MountedPrimeBlock.mounted_from_count s (fs++[1]) can
-    r.row.frame.modulus r.row.frame.left q before
-  let stop := MountedPrimeBlock.State.write (decide (p=2)) r.row.frame.modulus r.row.frame.left
-    ⟨.done,r.x,q,r.work.coefficient,⟨(factorFrame (ofDense (fs++[1]),s)).reverse++before,[]⟩⟩
-  have W : ChargedSegment (repeatUnitTick (C := C) live) (.body park z f) (.body park z stop)
-      [] ((Counter.cost (ws.map (·++[false]))+1)+Writer.widthCost (rowCount ws) ws) := by
-    obtain ⟨n,hn,N⟩ := V
-    have X : execute MountedPrimeBlock.tick n f=(stop,[]) := N
-    exact ⟨n,hn,by rw [unit_body_lift,X]⟩
+  have low : (loan.modulus.rest.head? == some false)=decide (p=2) :=
+    PublicSerialIngress.squarefreeKeepPad_bankRow (p := p) O l i
+  obtain ⟨z,R,stack,depth,B⟩ :=
+    repeat_unit_from_seed (C := C) live park loan v.z before (fs++[1]) can rfl low s sword spos value ready
   exact ⟨z,R,stack,depth,by
-    simpa only [List.append_nil,park,stop,q] using (((A.join B).join E).join W)⟩
+    simpa only [List.append_nil,show 5=1+4 by decide,Nat.add_assoc] using! A.join B⟩
 
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag
 
@@ -2947,10 +2973,24 @@ inductive ResumeUnit (C k : ℕ) (live : Lanes) where
   | ordinary (s : ContractedOrdinary C k live)
   | merged (park : OddPark) (r : Row) (s : PackedRecordRelay.State (Context k))
 
+/-- The singleton lends the real restarted row's output, not a quotient.
+Only the released reserve, count and global output leave their old roles. -/
+private def repeatSingletonPark (pad : Bool) (v : SerialPark k) (extra : PackedHead)
+    (r : Row) (g : PackedHead) (h : PublicSerialResidual.ResidualKeep) : RepeatUnitPark :=
+  ⟨pad,v.wire,v.flag,v.d,v.w,h.original,extra,
+    ⟨r.frame.roles,r.frame.tapes,r.frame.multiplier,r.frame.here,r.master,r.input,r.fixed⟩,
+    h.w,g,h.b,h.spare,h.tags⟩
+
+private def repeatSingletonSource (r : Row) : RepeatUnitSource :=
+  ⟨r.output,r.frame.modulus,r.frame.left⟩
+
 private def resumeUnitInlet {live : Lanes} :
     ResumeRepeat C k live → Option (ResumeUnit C k live)
   | .initializer reserve s@(.quotient _ _ (.emit (.unit _ _))) => some (.unit (.prior (.front reserve s)))
   | .initializer reserve s@(.quotient _ _ (.emit (.ready _ _))) => some (.ordinary (.front reserve s))
+  | .initializer reserve (.prior (.inl (.inr ((pad,extra),.singleton v r g h)))) =>
+    some (.unit (.seed (repeatSingletonPark pad v extra r g h) (repeatSingletonSource r)
+      v.z h.block h.count .bit reserve))
   | _ => none
 
 /-- Dispatch the actual idle reply on the same board. The unit
@@ -2979,6 +3019,12 @@ private theorem before_resume_unit (live : Lanes) {s z : ResumeRepeat C k live}
       | quotient _ _ q => cases q with
         | emit b => cases b <;> first | rfl | cases h
         | run _ => cases h
+      | prior s =>
+        rcases s with s | pair
+        · rcases s with s | ⟨⟨pad,extra⟩,s⟩
+          · cases h
+          · cases s <;> first | rfl | cases h
+        · cases h
       | _ => cases h
   have go (a : ResumeRepeat C k live) (h : test a=false) :
       resumeUnitTick live (.prior a)=(.prior (resumeRepeatTick live a).1,(resumeRepeatTick live a).2) := by
@@ -3202,6 +3248,74 @@ def resumeUnitOutput {live : Lanes} : ResumeUnit C k live → Option PackedHead
   | .merged _ _ a =>
     match a.mode with | .done => some a.out | _ => none
   | _ => none
+
+/-- The real resumed constant-derivative stop emits its own contracted
+word. The previous reserve and count are already clear at reentry, and no
+quotient initializer, Euclidean row, or global-output seek is run. -/
+theorem rearmed_singleton_output {p : ℕ} [Fact p.Prime] (live : Lanes)
+    {start : RepeatAdvance C k live} (park : RepeatPark) (r : Row) (z : Board k) (before : List PackedCell)
+    (O : Ports) (l : Layout) (i : ℕ) (old ys : List (ZMod p)) (e : List Bool)
+    (row : r=restartRow (bankRow (p := p) O l i) (bank old)) (root : park.root=bank ys)
+    (auth : O.fixed.spentExponent=⟨e.reverse,[]⟩)
+    (nonzero : (ofDense ys).derivative≠0) (degreeZero : (ofDense ys).derivative.natDegree=0)
+    (S : (ZMod p)[X]) (hm : S.Monic)
+    (read : readPadded (bank ys).rest=some (ys.length-1,ofDense ys)) (raised : S=ofDense ys^p)
+    (s : ℕ) (sword : List Bool) (spos : 0<s) (value : represented id sword=s)
+    (ready : Ready z sword) (events : List Bool) (t : ℕ)
+    (run : ChargedSegment (repeatAdvanceTick live) start
+      (.returned (park.reenter r z ⟨before,[]⟩ ⟨[],[]⟩ ⟨[],[]⟩)) events t) :
+    let ws := words ys
+    ofDense ys=Polynomial.contract p S ∧ IsUnit (ofDense ys).derivative ∧
+    ∃ (l' : Layout) (i' : ℕ) (b : ZMod p) (cross : ℕ) (z' : Board k),
+      let v : SerialPark k := ⟨park.serial,park.flag,park.d,park.w,z⟩
+      let h : PublicSerialResidual.ResidualKeep :=
+        ⟨park.original,park.cap,park.spare,park.oldFactor,park.staleTag,⟨before,[]⟩,⟨[],[]⟩⟩
+      let r' := restartRow (bankRow (p := p) O l' i') (bank ys)
+      let stop : ResumeUnit C k live := .unit (.body (repeatSingletonPark park.pad v park.extra r' (bank [b]) h) z'
+        (.write (decide (p=2)) r'.frame.modulus r'.frame.left
+          ⟨.done,r'.output,⟨(natFrame 1).reverse,[]⟩,⟨[],[]⟩,
+            ⟨(factorFrame (ofDense ys,s)).reverse++before,[]⟩⟩))
+      Ready z' sword ∧ z'.stack=z.stack ∧ z'.depth=z.depth ∧
+      ChargedSegment (resumeUnitTick live) (.prior (.prior start)) stop events
+        (((t+1+(1+cross))+1)+((4+tagCost s 1 sword.length+1)+
+          ((Counter.cost (ws.map (·++[false]))+1)+Writer.widthCost (rowCount ws) ws))) ∧
+      resumeUnitOutput stop=some ⟨(factorFrame (ofDense ys,s)).reverse++before,[]⟩ := by
+  intro ws
+  let v : SerialPark k := ⟨park.serial,park.flag,park.d,park.w,z⟩
+  let h : PublicSerialResidual.ResidualKeep :=
+    ⟨park.original,park.cap,park.spare,park.oldFactor,park.staleTag,⟨before,[]⟩,⟨[],[]⟩⟩
+  obtain ⟨written,field⟩ := contracted_monic_packet S ys hm read raised
+  have can : CanonicalDense ys := by
+    rw [written]
+    exact PublicHigherDerivativeTrim.canonical_kept _ 1 one_ne_zero
+  obtain ⟨l',i',b,cross,unit,U⟩ := singleton_at_stride (C := C) live park.pad park.extra v h
+    r park.root O l i old ys e.reverse row root auth nonzero degreeZero
+  let r' := restartRow (bankRow (p := p) O l' i') (bank ys)
+  let a : ResumeRepeat C k live :=
+    .initializer ⟨[],[]⟩ (.prior (.inl (.inr ((park.pad,park.extra),.singleton v r' (bank [b]) h))))
+  have P₀ := resume_returned_initializer live ⟨[],[]⟩ _ _ events [] t _ run U
+  have P : ChargedSegment (resumeRepeatTick live) (.prior start) a events (t+1+(1+cross)) := by
+    simpa only [List.append_nil,a] using P₀
+  let hold := repeatSingletonPark park.pad v park.extra r' (bank [b]) h
+  let loan := repeatSingletonSource r'
+  let inlet : RepeatUnit C k live :=
+    .seed hold loan z ⟨before,[]⟩ ⟨[],[]⟩ .bit ⟨[],[]⟩
+  have A := before_resume_unit live P
+  have B : ChargedSegment (resumeUnitTick live) (.prior a) (.unit inlet) [] 1 :=
+    ⟨1,by decide,rfl⟩
+  have low : (loan.modulus.rest.head? == some false)=decide (p=2) :=
+    PublicSerialIngress.squarefreeKeepPad_bankRow (p := p) O l' i'
+  obtain ⟨b',R,stack,depth,n,hn,N⟩ :=
+    repeat_unit_from_seed (C := C) live hold loan z before ys can rfl low s sword spos value ready
+  let stop : ResumeUnit C k live := .unit (.body hold b'
+    (.write (decide (p=2)) r'.frame.modulus r'.frame.left
+      ⟨.done,r'.output,⟨(natFrame 1).reverse,[]⟩,⟨[],[]⟩,⟨(factorFrame (ofDense ys,s)).reverse++before,[]⟩⟩))
+  have T : ChargedSegment (resumeUnitTick live) (.unit inlet) stop []
+      ((4+tagCost s 1 sword.length+1)+
+        ((Counter.cost (ws.map (·++[false]))+1)+Writer.widthCost (rowCount ws) ws)) :=
+    ⟨n,hn,by rw [on_resume_unit,show execute (repeatUnitTick live) n inlet = _ from N]; rfl⟩
+  exact ⟨field,unit,l',i',b,cross,b',R,stack,depth,by
+    simpa only [List.append_nil,hold,stop] using ((A.join B).join T),rfl⟩
 
 /-- An actual unfinished first contraction followed by a regular
 unit second root appends the canonical p-squared multiplicity. -/
