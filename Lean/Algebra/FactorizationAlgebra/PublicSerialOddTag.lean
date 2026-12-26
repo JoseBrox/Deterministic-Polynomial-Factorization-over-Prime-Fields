@@ -786,8 +786,34 @@ namespace PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag
 open PrimeFieldFactorization Polynomial PublicFactorInputCodec PublicFactorOutputCodec
 open PublicSerialResidualContinue
 
-/-- The count/body relay is shared with the binary path; only the tag
-transaction is replaced. The modulus stays resident across all records. -/
+/-- Multiply each positive tag by the same positive resident integer. The coefficient
+packets over `ZMod p` and the shared body relay are unchanged. -/
+theorem append_scaled_list {k p : ℕ} [Fact p.Prime] (b : Board k) (s : ℕ) (sword : List Bool)
+    (spos : 0 < s) (value : represented id sword=s) (R : Ready b sword)
+    (rs : List ((ZMod p)[X]×ℕ)) (tags : ∀ a∈rs,0<a.2) (before : List PackedCell) :
+    let source := rs.flatMap factorFrame
+    let scaled := (rs.map (fun x => (x.1,s*x.2))).flatMap factorFrame
+    ∃ z, Ready z sword ∧ z.stack=b.stack ∧ z.depth=b.depth ∧
+      ChargedSegment (PackedRecordRelay.tick tagTick)
+        ⟨.between,⟨.load none,b⟩,⟨[],source⟩,⟨before,[]⟩,⟨[],[]⟩⟩
+        ⟨.done,⟨.load none,z⟩,⟨source.reverse,[]⟩,⟨scaled.reverse++before,[]⟩,⟨[],[]⟩⟩
+        [] (PackedRecordRelay.appendCost (fun m => 1+tagCost s m sword.length) rs) := by
+  let ok (c : Context k) : Prop :=
+    c.phase=.load none ∧ Ready c.board sword ∧ c.board.stack=b.stack ∧ c.board.depth=b.depth
+  have H := PackedRecordRelay.append_records tagTick ok (fun m => s*m)
+    (fun m => 1+tagCost s m sword.length) ?_ rs tags ⟨.load none,b⟩
+    ⟨rfl,R,rfl,rfl⟩ [] before
+  · intro source scaled
+    obtain ⟨⟨ph,z⟩,⟨phase,hz,stack,depth⟩,E⟩ := H
+    cases phase
+    exact ⟨z,hz,stack,depth,by simpa only [List.append_nil,source,scaled] using E⟩
+  · rintro ⟨ph,c⟩ ⟨phase,hc,stack,depth⟩ m positive past tail out
+    cases phase
+    obtain ⟨z,hz,zstack,zdepth,E⟩ := append_tag c s m sword spos
+      positive value hc past tail out ⟨[],[]⟩
+    exact ⟨⟨.load none,z⟩,⟨rfl,hz,zstack.trans stack,zdepth.trans depth⟩,E⟩
+
+/-- Specialize the resident scale to the coefficient characteristic. -/
 theorem append_list {k p : ℕ} [Fact p.Prime] (b : Board k) (pword : List Bool)
     (value : represented id pword=p) (R : Ready b pword)
     (rs : List ((ZMod p)[X]×ℕ)) (tags : ∀ a∈rs,0<a.2) (before : List PackedCell) :
@@ -797,21 +823,8 @@ theorem append_list {k p : ℕ} [Fact p.Prime] (b : Board k) (pword : List Bool)
       ChargedSegment (PackedRecordRelay.tick tagTick)
         ⟨.between,⟨.load none,b⟩,⟨[],source⟩,⟨before,[]⟩,⟨[],[]⟩⟩
         ⟨.done,⟨.load none,z⟩,⟨source.reverse,[]⟩,⟨scaled.reverse++before,[]⟩,⟨[],[]⟩⟩
-        [] (PackedRecordRelay.appendCost (fun m => 1+tagCost p m pword.length) rs) := by
-  let ok (s : Context k) : Prop :=
-    s.phase=.load none ∧ Ready s.board pword ∧ s.board.stack=b.stack ∧ s.board.depth=b.depth
-  have H := PackedRecordRelay.append_records tagTick ok (fun m => p*m)
-    (fun m => 1+tagCost p m pword.length) ?_ rs tags ⟨.load none,b⟩
-    ⟨rfl,R,rfl,rfl⟩ [] before
-  · intro source scaled
-    obtain ⟨⟨ph,z⟩,⟨phase,hz,stack,depth⟩,E⟩ := H
-    cases phase
-    exact ⟨z,hz,stack,depth,by simpa only [List.append_nil,source,scaled] using E⟩
-  · rintro ⟨ph,c⟩ ⟨phase,hc,stack,depth⟩ m positive past tail out
-    cases phase
-    obtain ⟨z,hz,zstack,zdepth,E⟩ := append_tag c p m pword (Fact.out : Nat.Prime p).pos
-      positive value hc past tail out ⟨[],[]⟩
-    exact ⟨⟨.load none,z⟩,⟨rfl,hz,zstack.trans stack,zdepth.trans depth⟩,E⟩
+        [] (PackedRecordRelay.appendCost (fun m => 1+tagCost p m pword.length) rs) :=
+  append_scaled_list b p pword (Fact.out : Nat.Prime p).pos value R rs tags before
 
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag
 
@@ -1545,5 +1558,1025 @@ theorem contracted_complete_scale {p : ℕ} [Fact p.Prime] (live : Lanes)
       (by simp [contractedScaleTick,stop,low]) (by intro h; cases h) old
     exact ⟨z,bits,R,S,D,by
       simpa only [List.append_nil,Nat.add_assoc,Nat.zero_add] using front.join H⟩
+
+namespace ScaleUpdate
+
+open PublicHigherNormalizeRows (Row)
+open PublicHigherCutoffScale
+open PublicHigherCutoffSquarePrep (Copy)
+
+inductive Scrap where | oldScale | primeWord | product
+
+def Scrap.port : Scrap → Fin 6
+  | .oldScale => wire 1
+  | .primeWord => wire 0
+  | .product => wire 2
+
+/-- Only during the scale update, read the resident scale on the left
+and the modulus copy on the shorter, scanned right port. -/
+def wires : Fin 6 ↪ Fin 6 := ⟨![2,4,3,1,0,5],by decide⟩
+
+private def putWord (r : Row) (w : WordHead) : Row :=
+  {r with frame := {r.frame with modulus := w}}
+
+@[simp] private theorem readWord (r : Row) (w : WordHead) : (putWord r w).frame.modulus=w := rfl
+@[simp] private theorem putWord_self (r : Row) : putWord r r.frame.modulus=r := rfl
+@[simp] private theorem putWord_twice (r : Row) (v w : WordHead) : putWord (putWord r v) w=putWord r w := rfl
+
+private def putBack {k : ℕ} (b : Board k) (p s : BaseBitPair) : Board k :=
+  put (put b (wire 2) p) (wire 1) s
+
+@[simp] private theorem readBackLeft {k : ℕ} (b : Board k) (p s : BaseBitPair) :
+    (putBack b p s).bank (wire 2)=p := by
+  simp [putBack,show wire 2≠wire 1 by decide]
+
+@[simp] private theorem readBackRight {k : ℕ} (b : Board k) (p s : BaseBitPair) :
+    (putBack b p s).bank (wire 1)=s := by simp [putBack]
+
+@[simp] private theorem putBack_self {k : ℕ} (b : Board k) :
+    putBack b (b.bank (wire 2)) (b.bank (wire 1))=b := by simp [putBack]
+
+@[simp] private theorem putBack_twice {k : ℕ} (b : Board k) (p s q t : BaseBitPair) :
+    putBack (putBack b p s) q t=putBack b q t := by
+  cases b
+  simp only [putBack,put,WiredSchoolbookState.mk.injEq,true_and,and_true]
+  funext j
+  by_cases H : j=wire 1
+  · subst j
+    simp
+  by_cases J : j=wire 2
+  · subst j
+    simp [H]
+  · simp [Function.update_of_ne H,Function.update_of_ne J]
+
+inductive State (k : ℕ) where
+  | loading (r : Row) (b : Board k) (phase : ModulusCopy.Phase)
+  | multiply (r : Row) (b : Board k)
+  | erase (j : Scrap) (r : Row) (b : Board k) (phase : FlatBaseWipeLanePhase)
+  | copyBack (r : Row) (b : Board k) (phase : PublicHigherCutoffSquarePrep.CopyPhase)
+  | ready (r : Row) (b : Board k)
+
+private def afterErase {k : ℕ} (j : Scrap) (r : Row) (b : Board k) : State k :=
+  match j with
+  | .oldScale => .erase .primeWord r b .gather
+  | .primeWord => .copyBack r b .forward
+  | .product => .ready r b
+
+/-- The row's modulus is moved only while it is the real source.
+The old scale is physically cleared before the new scale is copied
+back into its original address. -/
+def tick {k : ℕ} : State k → State k × List Bool
+  | .loading r b (.back .ready) => (.multiply r {b with phase := .seed .left},[])
+  | .loading r b phase =>
+    let q := ModulusCopy.tick ⟨phase,r.frame.modulus,b.bank (wire 0)⟩
+    (.loading (putWord r q.1.source) (put b (wire 0) q.1.pair) q.1.phase,q.2)
+  | .multiply r b =>
+    if mulReady b then (.erase .oldScale r b .gather,[])
+    else let q := wiredSchoolbookTick wires b; (.multiply r q.1,q.2)
+  | .erase j r b .ready => (afterErase j r b,[])
+  | .erase j r b phase =>
+    let q := flatBaseWipeLaneTick ⟨phase,b.bank j.port⟩
+    (.erase j r (put b j.port q.1.pair) q.1.phase,q.2)
+  | .copyBack r b (.back .ready .ready) => (.erase .product r b .gather,[])
+  | .copyBack r b phase =>
+    let q := PublicHigherCutoffSquarePrep.copyTick ⟨phase,b.bank (wire 2),b.bank (wire 1)⟩
+    (.copyBack r (putBack b q.1.left q.1.right) q.1.phase,q.2)
+  | z@(.ready _ _) => (z,[])
+
+def start {k : ℕ} (r : Row) (b : Board k) : State k := .loading r b .forward
+def stop {k : ℕ} (r : Row) (b : Board k) : State k := .ready r b
+
+private def loadReady (s : ModulusCopy.State) : Bool :=
+  match s.phase with | .back .ready => true | _ => false
+
+private theorem loadExact {k : ℕ} (r : Row) (b : Board k) (pword : List Bool)
+    (source : r.frame.modulus=⟨[],pword⟩) (blank : WordBitView (b.bank (wire 0)) ⟨[],[]⟩) :
+    ∃ p, WordBitView p ⟨[],pword⟩ ∧ ChargedSegment tick (start r b)
+      (.multiply r {put b (wire 0) p with phase := .seed .left}) [] (2*pword.length+3+1) := by
+  obtain ⟨p,E,V⟩ := ModulusCopy.copy_exact (b.bank (wire 0)) pword blank
+  let wrap (s : ModulusCopy.State) : State k :=
+    .loading (putWord r s.source) (put b (wire 0) s.pair) s.phase
+  let next (s : ModulusCopy.State) : State k :=
+    .multiply (putWord r s.source) {put b (wire 0) s.pair with phase := .seed .left}
+  have G (s : ModulusCopy.State) (H : loadReady s=false) :
+      tick (wrap s)=(wrap (ModulusCopy.tick s).1,(ModulusCopy.tick s).2) := by
+    rcases s with ⟨q,w,a⟩
+    cases q with
+    | forward => simp only [wrap,tick,readWord,put_at,putWord_twice,put_put]
+    | back q =>
+      cases q with
+      | ready => cases H
+      | _ => simp only [wrap,tick,readWord,put_at,putWord_twice,put_put]
+  have F (s : ModulusCopy.State) (H : loadReady s=true) : tick (wrap s)=(next s,[]) := by
+    rcases s with ⟨q,w,a⟩
+    cases q with
+    | forward => cases H
+    | back q => cases q <;> first | rfl | cases H
+  have I (s : ModulusCopy.State) (H : loadReady s=true) : ModulusCopy.tick s=(s,[]) := by
+    rcases s with ⟨q,w,a⟩
+    cases q with
+    | forward => cases H
+    | back q => cases q <;> first | rfl | cases H
+  have K := PublicSquarefreeLayerFrame.relayCharged (step := @tick k) ModulusCopy.tick loadReady
+    wrap next G F I _ _ _ [] E rfl
+  have A : putWord r ⟨[],pword⟩=r := by rw [← source,putWord_self]
+  exact ⟨p,V,by simpa only [wrap,next,A,put_self,start] using K⟩
+
+private theorem liftMultiply {k : ℕ} (r : Row) (a b : Board k) (cap : ℕ)
+    (H : ChargedSegment (wiredSchoolbookTick wires) a b [] cap)
+    (Q : ∃ lanes, b.phase=.wipe .ready lanes) :
+    ChargedSegment tick (.multiply r a) (.erase .oldScale r b .gather) [] (cap+1) := by
+  let wrap (c : Board k) : State k := .multiply r c
+  let next (c : Board k) : State k := .erase .oldScale r c .gather
+  have G (c : Board k) (h : mulReady c=false) :
+      tick (wrap c)=(wrap (wiredSchoolbookTick wires c).1,(wiredSchoolbookTick wires c).2) := by
+    simp [wrap,tick,h]
+  have F (c : Board k) (h : mulReady c=true) : tick (wrap c)=(next c,[]) := by
+    simp [wrap,next,tick,h]
+  have I (c : Board k) (h : mulReady c=true) : wiredSchoolbookTick wires c=(c,[]) := by
+    cases P : c.phase with
+    | wipe q lanes =>
+      cases q with
+      | ready => exact wiredSchoolbookReadyIdle wires c lanes P
+      | _ => simp [mulReady,P] at h
+    | _ => simp [mulReady,P] at h
+  obtain ⟨n,hn,N⟩ := H
+  obtain ⟨lanes,L⟩ := Q
+  have T : mulReady b=true := by simp [mulReady,L]
+  obtain ⟨j,hj,J⟩ := PublicSquarefreeLayerFrame.relayCharged (step := @tick k) (wiredSchoolbookTick wires)
+    mulReady wrap next G F I n a b [] N T
+  exact ⟨j,by omega,J⟩
+
+private theorem eraseExact {k : ℕ} (j : Scrap) (r : Row) (b : Board k) (old : List Bool)
+    (V : WordBitView (b.bank j.port) ⟨[],old⟩) :
+    ∃ a, WordBitView a ⟨[],[]⟩ ∧ ChargedSegment tick (.erase j r b .gather)
+      (afterErase j r (put b j.port a)) [] (eraseCost [] old+1) := by
+  obtain ⟨a,E,A⟩ := flatBaseWipeEraseRun (b.bank j.port) [] old V
+  let done (s : FlatBaseWipeLane) : Bool := match s.phase with | .ready => true | _ => false
+  let wrap (s : FlatBaseWipeLane) : State k := .erase j r (put b j.port s.pair) s.phase
+  let next (s : FlatBaseWipeLane) : State k := afterErase j r (put b j.port s.pair)
+  have G (s : FlatBaseWipeLane) (H : done s=false) :
+      tick (wrap s)=(wrap (flatBaseWipeLaneTick s).1,(flatBaseWipeLaneTick s).2) := by
+    rcases s with ⟨q,d⟩
+    cases q with
+    | ready => cases H
+    | _ => simp only [wrap,tick,put_at,put_put]
+  have F (s : FlatBaseWipeLane) (H : done s=true) : tick (wrap s)=(next s,[]) := by
+    rcases s with ⟨q,d⟩
+    cases q <;> first | rfl | cases H
+  have I (s : FlatBaseWipeLane) (H : done s=true) : flatBaseWipeLaneTick s=(s,[]) := by
+    rcases s with ⟨q,d⟩
+    cases q <;> first | rfl | cases H
+  have K := PublicSquarefreeLayerFrame.relayCharged (step := @tick k) flatBaseWipeLaneTick done
+    wrap next G F I _ _ _ [] E rfl
+  exact ⟨a,A,by simpa only [wrap,next,put_self] using K⟩
+
+private def backReady (s : Copy) : Bool :=
+  match s.phase with | .back .ready .ready => true | _ => false
+
+private theorem copyBackExact {k : ℕ} (r : Row) (b : Board k) (w : List Bool)
+    (left : WordBitView (b.bank (wire 2)) ⟨[],w⟩) (right : WordBitView (b.bank (wire 1)) ⟨[],[]⟩) :
+    ∃ p s, WordBitView p ⟨[],w⟩ ∧ WordBitView s ⟨[],w⟩ ∧ ChargedSegment tick
+      (.copyBack r b .forward) (.erase .product r (putBack b p s) .gather) [] (2*w.length+3+1) := by
+  obtain ⟨p,s,E,H,K⟩ := PublicHigherCutoffSquarePrep.copy_ordinary_exact _ _ w left right
+  let wrap (a : Copy) : State k := .copyBack r (putBack b a.left a.right) a.phase
+  let next (a : Copy) : State k := .erase .product r (putBack b a.left a.right) .gather
+  have G (a : Copy) (Q : backReady a=false) :
+      tick (wrap a)=(wrap (PublicHigherCutoffSquarePrep.copyTick a).1,
+        (PublicHigherCutoffSquarePrep.copyTick a).2) := by
+    rcases a with ⟨ph,l,t⟩
+    cases ph with
+    | forward => simp only [wrap,tick,readBackLeft,readBackRight,putBack_twice]
+    | back p q =>
+      cases p <;> cases q <;> first
+      | contradiction
+      | simp only [wrap,tick,readBackLeft,readBackRight,putBack_twice]
+  have F (a : Copy) (Q : backReady a=true) : tick (wrap a)=(next a,[]) := by
+    rcases a with ⟨ph,l,t⟩
+    cases ph with
+    | forward => cases Q
+    | back p q => cases p <;> cases q <;> first | rfl | cases Q
+  have I (a : Copy) (Q : backReady a=true) : PublicHigherCutoffSquarePrep.copyTick a=(a,[]) := by
+    rcases a with ⟨ph,l,t⟩
+    cases ph with
+    | forward => cases Q
+    | back p q => cases p <;> cases q <;> first | rfl | cases Q
+  have R := PublicSquarefreeLayerFrame.relayCharged (step := @tick k) PublicHigherCutoffSquarePrep.copyTick
+    backReady wrap next G F I _ _ _ [] E rfl
+  exact ⟨p,s,H,K,by simpa only [wrap,next,putBack_self] using R⟩
+
+/-- All six local phases, including every paid handoff. The padding
+of the product is kept as occupied data on the resident scale. -/
+def cost (sword pword : List Bool) : ℕ :=
+  (2*pword.length+3+1)+(flatBaseMixedPhysicalBudget sword.length pword.length+1)+
+    (eraseCost [] sword+1)+(eraseCost [] pword+1)+
+    (2*(flatBaseMixedProduct sword pword).length+3+1)+
+    (eraseCost [] (flatBaseMixedProduct sword pword)+1)
+
+theorem mounted_exact {k : ℕ} (r : Row) (b : Board k) (sword pword : List Bool) (s p : ℕ)
+    (source : r.frame.modulus=⟨[],pword⟩) (S : Ready b sword)
+    (sValue : represented id sword=s) (pValue : represented id pword=p) :
+    let word := flatBaseMixedProduct sword pword
+    ∃ z, Ready z word ∧ represented id word=s*p ∧ z.stack=b.stack ∧ z.depth=b.depth ∧
+      ChargedSegment tick (start r b) (stop r z) [] (cost sword pword) := by
+  intro word
+  obtain ⟨prime,V,P⟩ := loadExact r b pword source S.tag
+  let a := {put b (wire 0) prime with phase := .seed .left}
+  have left : WordBitView (a.bank (wires 0)) ⟨[],sword⟩ := by
+    change WordBitView ((put b (wire 0) prime).bank (wire 1)) _
+    rw [put_other _ _ _ _ (by decide : wire 1≠wire 0)]
+    exact S.modulus
+  have right : WordBitView (a.bank (wires 1)) ⟨[],pword⟩ := by
+    change WordBitView ((put b (wire 0) prime).bank (wire 0)) _
+    simpa only [put_at] using V
+  have blanks (i : Fin 4) : WordBitView (a.bank (wires (Fin.natAdd 2 i))) ⟨[],[]⟩ := by
+    have ne : wires (Fin.natAdd 2 i)≠wire 0 := by fin_cases i <;> decide
+    change WordBitView ((put b (wire 0) prime).bank (wires (Fin.natAdd 2 i))) _
+    rw [put_other _ _ _ _ ne]
+    fin_cases i
+    · exact S.product
+    · exact S.scratch 0
+    · exact S.scratch 1
+    · exact S.scratch 2
+  obtain ⟨m,M⟩ := mountedWiredSchoolbookProduct wires a sword pword rfl left right blanks
+  have Q := liftMultiply r a m _ M.steps M.phase
+  obtain ⟨s0,S0,U⟩ := eraseExact .oldScale r m sword M.left
+  let m₀ := put m (wire 1) s0
+  have primeLive : WordBitView (m₀.bank (wire 0)) ⟨[],pword⟩ := by
+    rw [show m₀.bank (wire 0)=m.bank (wire 0) from put_other _ _ _ _ (by decide)]
+    exact M.right
+  obtain ⟨p0,P0,W⟩ := eraseExact .primeWord r m₀ pword primeLive
+  let m₁ := put m₀ (wire 0) p0
+  have prodLive : WordBitView (m₁.bank (wire 2)) ⟨[],word⟩ := by
+    rw [show m₁.bank (wire 2)=m₀.bank (wire 2) from put_other _ _ _ _ (by decide),
+      show m₀.bank (wire 2)=m.bank (wire 2) from put_other _ _ _ _ (by decide)]
+    exact M.product
+  have scaleBlank : WordBitView (m₁.bank (wire 1)) ⟨[],[]⟩ := by
+    rw [show m₁.bank (wire 1)=m₀.bank (wire 1) from put_other _ _ _ _ (by decide)]
+    simpa only [m₀,put_at] using S0
+  obtain ⟨p1,s1,P1,S1,X⟩ := copyBackExact r m₁ word prodLive scaleBlank
+  let m₂ := putBack m₁ p1 s1
+  have copiedProd : WordBitView (m₂.bank (wire 2)) ⟨[],word⟩ := by
+    simpa only [m₂,readBackLeft] using P1
+  obtain ⟨p2,P2,Y⟩ := eraseExact .product r m₂ word copiedProd
+  let z := put m₂ (wire 2) p2
+  have scale : WordBitView (z.bank (wire 1)) ⟨[],word⟩ := by
+    rw [show z.bank (wire 1)=m₂.bank (wire 1) from put_other _ _ _ _ (by decide)]
+    simpa only [m₂,readBackRight] using S1
+  have hold (i : Fin 6) (h0 : i≠wire 0) (h1 : i≠wire 1) (h2 : i≠wire 2) :
+      z.bank i=m.bank i := by
+    simp [z,m₂,m₁,m₀,putBack,put,Function.update_of_ne h0,Function.update_of_ne h1,Function.update_of_ne h2]
+  have tag : WordBitView (z.bank (wire 0)) ⟨[],[]⟩ := by
+    rw [show z.bank (wire 0)=m₂.bank (wire 0) from put_other _ _ _ _ (by decide)]
+    change WordBitView ((put (put m₁ (wire 2) p1) (wire 1) s1).bank (wire 0)) _
+    rw [put_other _ _ _ _ (by decide : wire 0≠wire 1),put_other _ _ _ _ (by decide : wire 0≠wire 2)]
+    simpa only [m₁,put_at] using P0
+  have product : WordBitView (z.bank (wire 2)) ⟨[],[]⟩ := by simpa only [z,put_at] using P2
+  have scratch (i : Fin 3) : WordBitView (z.bank (wire (Fin.natAdd 3 i))) ⟨[],[]⟩ := by
+    have h0 : wire (Fin.natAdd 3 i)≠wire 0 := by fin_cases i <;> decide
+    have h1 : wire (Fin.natAdd 3 i)≠wire 1 := by fin_cases i <;> decide
+    have h2 : wire (Fin.natAdd 3 i)≠wire 2 := by fin_cases i <;> decide
+    rw [hold _ h0 h1 h2]
+    fin_cases i <;> first | exact M.clean 0 | exact M.clean 1 | exact M.clean 2
+  have value : represented id word=s*p := by simpa only [word,sValue,pValue] using M.value
+  have H := ((((P.join Q).join U).join W).join X).join Y
+  exact ⟨z,⟨scale,tag,product,scratch⟩,value,M.stack,M.depth,
+    by simpa only [cost,word,List.nil_append,stop,afterErase,Scrap.port,z] using H⟩
+
+end ScaleUpdate
+
+end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag
+
+namespace PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag
+
+open PrimeFieldFactorization Polynomial PublicFactorInputCodec PublicFactorOutputCodec
+open PublicSerialResidualContinue
+open PublicHigherDerivativeShapeJoin (Lanes)
+open PublicHigherNormalizeRows (Row)
+open PublicSerialResidual (ResidualKeep residualKeep residualSource)
+open PublicRemainderSettle (Wipe)
+set_option autoImplicit false
+variable {C k : ℕ}
+
+/-- Only the heads not loaned to the tag/body relay. In particular neither
+board, local output, output destination, nor count is in this park. -/
+structure RepeatPark where
+  pad : Bool
+  extra : PackedHead
+  serial : WordHead
+  flag : Bool
+  d : UnaryIndexTape.State
+  w : UnaryIndexTape.State
+  original : PackedHead
+  cap : WordHead
+  spare : PackedHead
+  oldFactor : PackedHead
+  staleTag : PackedHead
+  root : PackedHead
+
+def RepeatPark.reenter {live : Lanes} (park : RepeatPark) (row : Row) (board : Board k)
+    (out : PackedHead) (count : WordHead) (reserve : PackedHead) :
+    ContractedOrdinary C k live :=
+  let h : ResidualKeep := ⟨park.original,park.cap,park.spare,park.oldFactor,park.staleTag,out,count⟩
+  let st : PublicSerialThirdContinue.State C k := .stride park.pad park.extra
+    (.stride park.serial park.flag park.d park.w board h (.done row park.root))
+  .front reserve (.prior (.inl (.inl st)))
+
+/-- The arithmetic board before retiring the ordinary multiplicity pair. -/
+structure ReadyOutsideTag (board : Board k) (sword : List Bool) : Prop where
+  scale : WordBitView (board.bank (wire 1)) ⟨[],sword⟩
+  product : WordBitView (board.bank (wire 2)) ⟨[],[]⟩
+  scratch : ∀ i : Fin 3, WordBitView (board.bank (wire (Fin.natAdd 3 i))) ⟨[],[]⟩
+
+theorem Ready.outsideTag {a b : Board k} {sword : List Bool}
+    (R : Ready a sword) (h : PublicSerialThirdContinue.OffTagBank a b) :
+    ReadyOutsideTag b sword := by
+  refine ⟨?_,?_,?_⟩
+  · rw [h _ (by decide : wire 1≠PublicHigherCutoffScale.thresholdWire 3)]
+    exact R.modulus
+  · rw [h _ (by decide : wire 2≠PublicHigherCutoffScale.thresholdWire 3)]
+    exact R.product
+  · intro j
+    have ne : wire (Fin.natAdd 3 j) ≠ PublicHigherCutoffScale.thresholdWire 3 := by
+      fin_cases j <;> decide
+    rw [h _ ne]
+    exact R.scratch j
+
+private def setRepeatTag (board : Board k) (pair : BaseBitPair) : Board k :=
+  {board with bank := Function.update board.bank (wire 0) pair}
+
+@[simp] private theorem repeatTag_at (board : Board k) (q : BaseBitPair) :
+    (setRepeatTag board q).bank (wire 0)=q := by simp [setRepeatTag]
+
+@[simp] private theorem repeatTag_same (board : Board k) :
+    setRepeatTag board (board.bank (wire 0))=board := by simp [setRepeatTag]
+
+@[simp] private theorem repeatTag_twice (board : Board k) (q r : BaseBitPair) :
+    setRepeatTag (setRepeatTag board q) r=setRepeatTag board r := by
+  simp [setRepeatTag,Function.update_idem]
+
+inductive RepeatRelease (C k : ℕ) (live : Lanes) where
+  | prior (first : Bool) (s : ContractedOrdinary C k live)
+  | clearTag (first : Bool) (park : RepeatPark) (row : Row) (board : Board k)
+      (src out : PackedHead) (count : WordHead) (phase : FlatBaseWipeLanePhase)
+  | prepare (park : RepeatPark) (src out : PackedHead) (count : WordHead) (s : Prep.State k)
+  | seek (park : RepeatPark) (row : Row) (board : Board k) (src out : PackedHead) (count : WordHead)
+  | relay (park : RepeatPark) (row : Row) (s : PackedRecordRelay.State (Context k))
+  | release (park : RepeatPark) (row : Row) (board : Board k) (out : PackedHead) (count : WordHead)
+      (src : Wipe PackedCell)
+  | released (park : RepeatPark) (row : Row) (board : Board k) (out : PackedHead)
+      (count : WordHead) (reserve : PackedHead)
+
+def RepeatRelease.afterTag {live : Lanes} (first : Bool) (park : RepeatPark) (row : Row)
+    (board : Board k) (src out : PackedHead) (count : WordHead) : RepeatRelease C k live :=
+  if first then .prepare park src out count (Prep.start row board)
+  else .seek park row board src out count
+
+private def releaseInlet {live : Lanes} (first : Bool) :
+    ContractedOrdinary C k live → Option (RepeatRelease C k live)
+  | .ordinary _ out (.stride pad extra (.stride serial flag d w board h (.done r root))) =>
+    some (.clearTag first ⟨pad,extra,serial,flag,d,w,h.original,h.b,h.spare,h.w,h.tags,root⟩
+      r board h.block out h.count .gather)
+  | _ => none
+
+/-- Single splice at the absorbed stride, never at the active innerDone. -/
+def repeatReleaseTick (live : Lanes) : RepeatRelease C k live → RepeatRelease C k live × List Bool
+  | .prior first s =>
+    match releaseInlet first s with
+    | some a => (a,[])
+    | none => let q := contractedOrdinaryTick live s; (.prior first q.1,q.2)
+  | .clearTag first park row board src out count .ready =>
+    (RepeatRelease.afterTag first park row board src out count,[])
+  | .clearTag first park row board src out count phase =>
+    let q := flatBaseWipeLaneTick ⟨phase,board.bank (wire 0)⟩
+    (.clearTag first park row (setRepeatTag board q.1.pair) src out count q.1.phase,q.2)
+  | .prepare park src out count (.ready row board) => (.seek park row board src out count,[])
+  | .prepare park src out count s => let q := Prep.tick s; (.prepare park src out count q.1,q.2)
+  | .seek park row board src out count =>
+    match out.rest with
+    | a::as => (.seek park row board src ⟨a::out.past,as⟩ count,[])
+    | [] => (.relay park row ⟨.between,⟨.load none,board⟩,src,out,count⟩,[])
+  | .relay park row s =>
+    match s.mode with
+    | .done => (.release park row s.held.board s.out s.count ⟨.seek,s.source.past,s.source.rest⟩,[])
+    | _ => let q := PackedRecordRelay.tick tagTick s; (.relay park row q.1,q.2)
+  | .release park row board out count s =>
+    match s.mode with
+    | .done => (.released park row board out count ⟨s.past,s.rest⟩,[])
+    | _ => let q := PublicRemainderSettle.wipeTick s; (.release park row board out count q.1,q.2)
+  | s@(.released ..) => (s,[])
+
+private theorem before_repeat_release (live : Lanes) (first : Bool)
+    {s z : ContractedOrdinary C k live} {ev : List Bool} {t : ℕ}
+    (H : ChargedSegment (contractedOrdinaryTick live) s z ev t) :
+    ChargedSegment (repeatReleaseTick live) (.prior first s) (.prior first z) ev t := by
+  let test (a : ContractedOrdinary C k live) := (releaseInlet first a).isSome
+  have idle (a : ContractedOrdinary C k live) (h : test a=true) :
+      contractedOrdinaryTick live a=(a,[]) := by
+    cases a with
+    | ordinary _ _ s =>
+      cases s with
+      | stride _ _ s =>
+        cases s with
+        | stride _ _ _ _ _ _ s => cases s <;> first | rfl | cases h
+        | _ => cases h
+      | _ => cases h
+    | _ => cases h
+  have go (a : ContractedOrdinary C k live) (h : test a=false) :
+      repeatReleaseTick live (.prior first a)=
+        (.prior first (contractedOrdinaryTick live a).1,(contractedOrdinaryTick live a).2) := by
+    cases E : releaseInlet first a with
+    | none => simp only [repeatReleaseTick,E]
+    | some a' => simp [test,E] at h
+  obtain ⟨n,hn,N⟩ := H
+  obtain ⟨j,hj,J⟩ := PublicHigherCutoffFourth.before_switch test (contractedOrdinaryTick live)
+    (repeatReleaseTick live) (RepeatRelease.prior first) idle go n s z ev N
+  exact ⟨j,hj.trans hn,J⟩
+
+
+/-- Clear exactly the actual retired ordinary pair; the sole row has not
+yet been loaned to initial preparation. -/
+theorem clear_repeat_tag (live : Lanes) (first : Bool) (park : RepeatPark) (row : Row)
+    (board : Board k) (src out : PackedHead) (count : WordHead) (bits : List Bool)
+    (old : WordBitView (board.bank (wire 0)) ⟨[],bits⟩) :
+    ∃ b, PublicHigherCutoffScale.TagPairBlank b ∧ PublicSerialThirdContinue.OffTagBank board b ∧
+      b.phase=board.phase ∧ b.stack=board.stack ∧ b.depth=board.depth ∧
+      ChargedSegment (repeatReleaseTick (C := C) live)
+        (.clearTag first park row board src out count .gather)
+        (RepeatRelease.afterTag first park row b src out count)
+        [] (eraseCost ([] : List Bool) bits+1) := by
+  obtain ⟨q,E,V⟩ := flatBaseWipeEraseRun (board.bank (wire 0)) [] bits old
+  let z := setRepeatTag board q
+  have other : PublicSerialThirdContinue.OffTagBank board z := by
+    intro i ne
+    exact Function.update_of_ne ne q board.bank
+  have blank : PublicHigherCutoffScale.TagPairBlank z := by
+    change WordBitView (z.bank (wire 0)) ⟨[],[]⟩
+    simpa only [z,repeatTag_at] using V
+  let wrap (a : FlatBaseWipeLane) : RepeatRelease C k live :=
+    .clearTag first park row (setRepeatTag board a.pair) src out count a.phase
+  let done (a : FlatBaseWipeLane) : Bool := match a.phase with | .ready => true | _ => false
+  have S : ChargedSegment (repeatReleaseTick (C := C) live) (wrap ⟨.gather,board.bank (wire 0)⟩)
+      (RepeatRelease.afterTag first park row z src out count) [] (eraseCost ([] : List Bool) bits+1) := by
+    refine PublicSquarefreeLayerFrame.relayCharged flatBaseWipeLaneTick done wrap
+      (fun a => RepeatRelease.afterTag first park row (setRepeatTag board a.pair) src out count)
+      ?_ ?_ ?_ _ ⟨.gather,board.bank (wire 0)⟩ ⟨.ready,q⟩ [] E rfl
+    · rintro ⟨m,a⟩ H
+      cases m with
+      | ready => cases H
+      | _ => simp only [wrap,repeatReleaseTick,repeatTag_at,repeatTag_twice]
+    · rintro ⟨m,a⟩ H
+      cases m <;> first | rfl | cases H
+    · rintro ⟨m,a⟩ H
+      cases m <;> first | rfl | cases H
+  exact ⟨z,blank,other,rfl,rfl,rfl,by simpa only [wrap,repeatTag_same] using S⟩
+
+private def repeatPrepDone (s : Prep.State k) : Bool :=
+  match s with | .ready .. => true | _ => false
+
+/-- Prep owns the row and board during the exact physical copy and clears. -/
+theorem repeat_prepare_exact (live : Lanes) (park : RepeatPark) (src out : PackedHead)
+    (count : WordHead) (row : Row) (b z : Board k) (cap : ℕ)
+    (H : ChargedSegment Prep.tick (Prep.start row b) (Prep.stop row z) [] cap) :
+    ChargedSegment (repeatReleaseTick (C := C) live)
+      (.prepare park src out count (Prep.start row b)) (.seek park row z src out count) [] (cap+1) := by
+  let wrap := RepeatRelease.prepare (C := C) (k := k) (live := live) park src out count
+  have idle (a : Prep.State k) (D : repeatPrepDone a=true) : Prep.tick a=(a,[]) := by
+    cases a <;> first | rfl | cases D
+  have go (a : Prep.State k) (D : repeatPrepDone a=false) :
+      repeatReleaseTick live (wrap a)=(wrap (Prep.tick a).1,(Prep.tick a).2) := by
+    cases a <;> first | rfl | cases D
+  obtain ⟨n,hn,N⟩ := H
+  obtain ⟨j,hj,J⟩ := PublicHigherCutoffFourth.before_switch repeatPrepDone Prep.tick
+    (repeatReleaseTick live) wrap idle go n _ _ [] N
+  have P : ChargedSegment (repeatReleaseTick (C := C) live)
+      (wrap (Prep.start row b)) (wrap (Prep.stop row z)) [] cap := ⟨j,hj.trans hn,J⟩
+  have Q : ChargedSegment (repeatReleaseTick (C := C) live)
+      (wrap (Prep.stop row z)) (.seek park row z src out count) [] 1 := ⟨1,by decide,rfl⟩
+  simpa only [List.nil_append,wrap] using P.join Q
+
+private theorem seek_repeat_release (live : Lanes) (park : RepeatPark) (row : Row) (board : Board k)
+    (src : PackedHead) (count : WordHead) (past rest : List PackedCell) :
+    execute (repeatReleaseTick (C := C) live) (rest.length+1) (.seek park row board src ⟨past,rest⟩ count) =
+      (.relay park row ⟨.between,⟨.load none,board⟩,src,⟨rest.reverse++past,[]⟩,count⟩,[]) := by
+  induction rest generalizing past with
+  | nil => rfl
+  | cons a as ih =>
+    have H : repeatReleaseTick (C := C) live (.seek park row board src ⟨past,a::as⟩ count)=
+        (.seek park row board src ⟨a::past,as⟩ count,[]) := rfl
+    rw [List.length_cons,execute.eq_2]
+    simp only [H,ih,List.nil_append,List.reverse_cons,List.append_assoc,List.singleton_append]
+
+private def relayDone (s : PackedRecordRelay.State (Context k)) : Bool :=
+  match s.mode with | .done => true | _ => false
+
+private theorem finish_repeat_release (live : Lanes) (park : RepeatPark) (row : Row)
+    {s : PackedRecordRelay.State (Context k)}
+    (z : Board k) (src out : List PackedCell) (cap : ℕ)
+    (H : ChargedSegment (PackedRecordRelay.tick tagTick) s
+      ⟨.done,⟨.load none,z⟩,⟨src,[]⟩,⟨out,[]⟩,⟨[],[]⟩⟩ [] cap) :
+    ChargedSegment (repeatReleaseTick (C := C) live) (.relay park row s)
+      (.released park row z ⟨out,[]⟩ ⟨[],[]⟩ ⟨[],[]⟩)
+      [] (cap+1+(reclaimClock src [])) := by
+  let e : PackedRecordRelay.State (Context k) := ⟨.done,⟨.load none,z⟩,⟨src,[]⟩,⟨out,[]⟩,⟨[],[]⟩⟩
+  have idle (q : PackedRecordRelay.State (Context k)) (h : relayDone q=true) :
+      PackedRecordRelay.tick tagTick q=(q,[]) := by
+    rcases q with ⟨m,_,_,_,_⟩
+    cases m <;> first | rfl | cases h
+  have go (q : PackedRecordRelay.State (Context k)) (h : relayDone q=false) :
+      repeatReleaseTick (C := C) live (.relay park row q)=
+        (.relay park row (PackedRecordRelay.tick tagTick q).1,(PackedRecordRelay.tick tagTick q).2) := by
+    rcases q with ⟨m,_,_,_,_⟩
+    cases m <;> first | rfl | cases h
+  obtain ⟨n,hn,N⟩ := H
+  obtain ⟨j,hj,J⟩ := PublicHigherCutoffFourth.before_switch relayDone (PackedRecordRelay.tick tagTick)
+    (repeatReleaseTick live) (RepeatRelease.relay park row) idle go n s e [] N
+  have body : ChargedSegment (repeatReleaseTick (C := C) live) (.relay park row s) (.relay park row e) [] cap :=
+    ⟨j,hj.trans hn,J⟩
+  let wrap (q : Wipe PackedCell) : RepeatRelease C k live := .release park row z ⟨out,[]⟩ ⟨[],[]⟩ q
+  let done (q : Wipe PackedCell) : Bool := match q.mode with | .done => true | _ => false
+  let stop := RepeatRelease.released (C := C) (live := live) park row z ⟨out,[]⟩ ⟨[],[]⟩ ⟨[],[]⟩
+  have wipe : ChargedSegment (repeatReleaseTick (C := C) live)
+      (wrap ⟨.seek,src,[]⟩) stop [] (reclaimClock src []) := by
+    refine PublicSquarefreeLayerFrame.relayCharged PublicRemainderSettle.wipeTick done wrap
+      (fun q => .released park row z ⟨out,[]⟩ ⟨[],[]⟩ ⟨q.past,q.rest⟩)
+      ?_ ?_ ?_ _ ⟨.seek,src,[]⟩ ⟨.done,[],[]⟩ []
+      (PublicRemainderSettle.wipe_from_split src []) rfl
+    all_goals
+      rintro ⟨m,ps,rs⟩ E
+      cases m <;> first | rfl | cases E
+  have gate : ChargedSegment (repeatReleaseTick (C := C) live)
+      (.relay park row e) (wrap ⟨.seek,src,[]⟩) [] 1 := ⟨1,by decide,rfl⟩
+  simpa only [List.nil_append,stop] using (body.join gate).join wipe
+
+
+/-- The shared physical merge owns both cursors. A right-fenced global
+prefix has empty rest and therefore pays only the seek-to-relay gate. -/
+theorem ready_repeat_seek_release (live : Lanes) (park : RepeatPark) (row : Row)
+    (board : Board k) (out : PackedHead) {p : ℕ} [Fact p.Prime]
+    (s : ℕ) (sword : List Bool) (spos : 0<s) (value : represented id sword=s)
+    (ready : Ready board sword) (rs : List ((ZMod p)[X] × ℕ)) (tags : ∀ a∈rs,0<a.2) :
+    let before := out.rest.reverse++out.past
+    let localCells := rs.flatMap factorFrame
+    let scaled := (rs.map (fun a => (a.1,s*a.2))).flatMap factorFrame
+    ∃ b, Ready b sword ∧ b.stack=board.stack ∧ b.depth=board.depth ∧
+      ChargedSegment (repeatReleaseTick (C := C) live)
+        (.seek park row board ⟨[],localCells⟩ out ⟨[],[]⟩)
+        (.released park row b ⟨scaled.reverse++before,[]⟩ ⟨[],[]⟩ ⟨[],[]⟩) []
+        ((out.rest.length+1)+
+          (PackedRecordRelay.appendCost (fun m => 1+tagCost s m sword.length) rs+1+
+            reclaimClock localCells.reverse [])) := by
+  intro before localCells scaled
+  have S : ChargedSegment (repeatReleaseTick (C := C) live)
+      (.seek park row board ⟨[],localCells⟩ out ⟨[],[]⟩)
+      (.relay park row ⟨.between,⟨.load none,board⟩,⟨[],localCells⟩,⟨before,[]⟩,⟨[],[]⟩⟩)
+      [] (out.rest.length+1) := by
+    refine ⟨_,Nat.le_refl _,?_⟩
+    obtain ⟨past,rest⟩ := out
+    exact seek_repeat_release (C := C) live park row board ⟨[],localCells⟩ ⟨[],[]⟩ past rest
+  obtain ⟨b,hb,hs,hd,R⟩ := append_scaled_list board s sword spos value ready rs tags before
+  have U := finish_repeat_release (C := C) live park row b localCells.reverse (scaled.reverse++before) _ R
+  exact ⟨b,hb,hs,hd,by simpa only [List.nil_append] using S.join U⟩
+
+def RepeatPark.ofCarry (c : PublicSerialThirdContinue.Carry k) (root : PackedHead) : RepeatPark :=
+  ⟨c.m.pad,c.extra,c.m.wire,c.m.flag,c.m.d,c.m.w,c.v.keep.row.output,c.v.keep.b,
+    c.v.keep.spare,c.v.z,c.v.tags,root⟩
+
+/-- Literal fence of the old controller after the charged residual copy. -/
+def RepeatPark.nestedStride {live : Lanes} (outerPad : Bool) (out : PackedHead)
+    (c : PublicSerialThirdContinue.Carry k) (root : PackedHead) : ContractedOrdinary C k live :=
+  .ordinary outerPad out (.stride c.m.pad c.extra (.stride c.m.wire c.m.flag c.m.d c.m.w
+    c.m.z (residualKeep c.v) (.done (residualSource c.v) root)))
+
+/-- The exact old segment, followed by its one live stride-to-clear switch. -/
+theorem repeat_from_stride (live : Lanes) (first outerPad : Bool) (out : PackedHead)
+    (c : PublicSerialThirdContinue.Carry k) (root : PackedHead)
+    {start : ContractedOrdinary C k live} {events : List Bool} {t : ℕ}
+    (run : ChargedSegment (contractedOrdinaryTick live) start
+      (RepeatPark.nestedStride outerPad out c root) events t) :
+    ChargedSegment (repeatReleaseTick live) (.prior first start)
+      (.clearTag first (RepeatPark.ofCarry c root) (residualSource c.v) c.m.z
+        c.v.block out c.v.count .gather) events (t+1) := by
+  have A := before_repeat_release live first run
+  have B : ChargedSegment (repeatReleaseTick (C := C) live)
+      (.prior first (RepeatPark.nestedStride outerPad out c root))
+      (.clearTag first (RepeatPark.ofCarry c root) (residualSource c.v) c.m.z
+        c.v.block out c.v.count .gather) [] 1 := ⟨1,by decide,rfl⟩
+  simpa only [List.append_nil] using A.join B
+
+/-- Subsequent rounds keep the literal resident scale and clear the only
+pair lent to the ordinary writer on the way to this stride. -/
+theorem merge_release_at_stride {p : ℕ} [Fact p.Prime] (live : Lanes)
+    {start : ContractedOrdinary C k live} (outerPad : Bool) (out : PackedHead)
+    (c : PublicSerialThirdContinue.Carry k) (root : PackedHead)
+    (events : List Bool) (t : ℕ)
+    (run : ChargedSegment (contractedOrdinaryTick live) start
+      (RepeatPark.nestedStride outerPad out c root) events t)
+    (s : ℕ) (sword : List Bool) (spos : 0<s) (value : represented id sword=s)
+    (resident : ReadyOutsideTag c.m.z sword)
+    (rs : List ((ZMod p)[X] × ℕ)) (tags : ∀ a∈rs,0<a.2)
+    (localWord : c.v.block=⟨[],rs.flatMap factorFrame⟩) (count : c.v.count=⟨[],[]⟩)
+    (retired : PublicSerialThirdContinue.RetiredPair c.m) :
+    let park := RepeatPark.ofCarry c root
+    let before := out.rest.reverse++out.past
+    let localCells := rs.flatMap factorFrame
+    let scaled := (rs.map (fun a => (a.1,s*a.2))).flatMap factorFrame
+    ∃ b bits, WordBitView (c.m.z.bank (wire 0)) ⟨[],bits⟩ ∧
+      Ready b sword ∧ b.stack=c.m.z.stack ∧ b.depth=c.m.z.depth ∧
+      ChargedSegment (repeatReleaseTick live) (.prior false start)
+        (.released park (residualSource c.v) b ⟨scaled.reverse++before,[]⟩ ⟨[],[]⟩ ⟨[],[]⟩) events
+        ((t+1+(eraseCost ([] : List Bool) bits+1))+
+          ((out.rest.length+1)+
+            (PackedRecordRelay.appendCost (fun m => 1+tagCost s m sword.length) rs+1+
+              reclaimClock localCells.reverse []))) := by
+  intro park before localCells scaled
+  have A := repeat_from_stride live false outerPad out c root run
+  obtain ⟨bits,V⟩ := retired
+  have old : WordBitView (c.m.z.bank (wire 0)) ⟨[],bits⟩ := V
+  obtain ⟨z,blank,off,_,zs,zd,T⟩ := clear_repeat_tag (C := C) live false park (residualSource c.v)
+    c.m.z c.v.block out c.v.count bits old
+  have ready : Ready z sword := by
+    refine ⟨?_,blank,?_,?_⟩
+    · rw [off _ (by decide : wire 1≠PublicHigherCutoffScale.thresholdWire 3)]
+      exact resident.scale
+    · rw [off _ (by decide : wire 2≠PublicHigherCutoffScale.thresholdWire 3)]
+      exact resident.product
+    · intro j
+      have ne : wire (Fin.natAdd 3 j) ≠ PublicHigherCutoffScale.thresholdWire 3 := by
+        fin_cases j <;> decide
+      rw [off _ ne]
+      exact resident.scratch j
+  obtain ⟨b,hb,hs,hd,U⟩ := ready_repeat_seek_release (C := C) live park (residualSource c.v)
+    z out s sword spos value ready rs tags
+  rw [← localWord] at U
+  have T' : ChargedSegment (repeatReleaseTick (C := C) live)
+      (.clearTag false park (residualSource c.v) c.m.z c.v.block out c.v.count .gather)
+      (.seek park (residualSource c.v) z c.v.block out ⟨[],[]⟩)
+      [] (eraseCost ([] : List Bool) bits+1) := by
+    simpa only [RepeatRelease.afterTag,Bool.false_eq_true,ite_false,count] using T
+  exact ⟨b,bits,old,hb,hs.trans zs,hd.trans zd,by simpa only [List.append_nil] using (A.join T').join U⟩
+
+/-- First raw contraction: retire the actual occupied pair, then run the
+checked initial preparation on the same row. Its resident word is the
+original characteristic, never assumed to exist on the cutoff board. -/
+theorem merge_release_from_cutoff {p : ℕ} [Fact p.Prime] (live : Lanes)
+    {start : ContractedOrdinary C k live} (outerPad : Bool) (out : PackedHead)
+    (c : PublicSerialThirdContinue.Carry k) (root : PackedHead) {fits : List Bool → Prop}
+    (events : List Bool) (t : ℕ)
+    (run : ChargedSegment (contractedOrdinaryTick live) start
+      (RepeatPark.nestedStride outerPad out c root) events t)
+    (retained : PublicHigherCutoffScale.RetainedScaleWithin C c.m.z fits)
+    (modulus : (residualSource c.v).frame.modulus=
+      ⟨[],canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p⟩)
+    (rs : List ((ZMod p)[X] × ℕ)) (tags : ∀ a∈rs,0<a.2)
+    (localWord : c.v.block=⟨[],rs.flatMap factorFrame⟩) (count : c.v.count=⟨[],[]⟩)
+    (retired : PublicSerialThirdContinue.RetiredPair c.m) :
+    let park := RepeatPark.ofCarry c root
+    let before := out.rest.reverse++out.past
+    let localCells := rs.flatMap factorFrame
+    let scaled := (rs.map (fun a => (a.1,p*a.2))).flatMap factorFrame
+    let pword := canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p
+    ∃ b bits fourth, WordBitView (c.m.z.bank (wire 0)) ⟨[],bits⟩ ∧
+      WordBitView (c.m.z.bank (wire 3)) ⟨[],fourth⟩ ∧
+      Ready b pword ∧ b.stack=c.m.z.stack ∧ b.depth=c.m.z.depth ∧
+      ChargedSegment (repeatReleaseTick live) (.prior true start)
+        (.released park (residualSource c.v) b ⟨scaled.reverse++before,[]⟩ ⟨[],[]⟩ ⟨[],[]⟩) events
+        (((t+1+(eraseCost ([] : List Bool) bits+1))+(Prep.cost C pword fourth+1))+
+          ((out.rest.length+1)+
+            (PackedRecordRelay.appendCost (fun m => 1+tagCost p m pword.length) rs+1+
+              reclaimClock localCells.reverse []))) := by
+  intro park before localCells scaled pword
+  have A := repeat_from_stride live true outerPad out c root run
+  obtain ⟨bits,V⟩ := retired
+  have old : WordBitView (c.m.z.bank (wire 0)) ⟨[],bits⟩ := V
+  obtain ⟨z,blank,off,_,zs,zd,T⟩ := clear_repeat_tag (C := C) live true park (residualSource c.v)
+    c.m.z c.v.block out c.v.count bits old
+  have keep := off.retainedScale retained.forget
+  obtain ⟨fourth,b,W,R,_,_,bs,bd,P⟩ := Prep.mounted_exact (residualSource c.v) z pword modulus keep blank
+  have W' : WordBitView (c.m.z.bank (wire 3)) ⟨[],fourth⟩ := by
+    rw [off _ (by decide : wire 3≠PublicHigherCutoffScale.thresholdWire 3)] at W
+    exact W
+  have Q := repeat_prepare_exact (C := C) live park c.v.block out c.v.count (residualSource c.v) z b _ P
+  have value : represented id pword=p :=
+    readCanonicalBits _ _ (PublicNonmonicPowerIngress.mountedWidth_fits p)
+  obtain ⟨b',hb,hs,hd,U⟩ := ready_repeat_seek_release (C := C) live park (residualSource c.v)
+    b out p pword (Fact.out : Nat.Prime p).pos value R rs tags
+  rw [← localWord] at U
+  have T' : ChargedSegment (repeatReleaseTick (C := C) live)
+      (.clearTag true park (residualSource c.v) c.m.z c.v.block out c.v.count .gather)
+      (.prepare park c.v.block out c.v.count (Prep.start (residualSource c.v) z))
+      [] (eraseCost ([] : List Bool) bits+1) := T
+  have WQ : ChargedSegment (repeatReleaseTick live) (.prior true start)
+      (.seek park (residualSource c.v) b c.v.block out ⟨[],[]⟩) events
+      (t+1+(eraseCost ([] : List Bool) bits+1)+(Prep.cost C pword fourth+1)) := by
+    have M := (A.join T').join Q
+    rw [count] at M
+    simpa only [List.append_nil] using M
+  have End := WQ.join U
+  rw [List.append_nil] at End
+  exact ⟨b',bits,fourth,old,W',hb,(hs.trans bs).trans zs,(hd.trans bd).trans zd,End⟩
+
+end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag
+
+
+namespace PrimeFieldTapeLedger.ReducedAddTape.PublicSerialResidualContinue
+
+open PrimeFieldFactorization Polynomial PublicFactorInputCodec PublicFactorOutputCodec
+open PublicHigherDerivativeShapeJoin (Lanes)
+open PublicHigherNormalizeRows (Row)
+open PublicQuotientComplete (Ports bank bankRow)
+open PublicSerialResidual (residualKeep)
+open ConductorLiveAccumulation (Layout)
+set_option autoImplicit false
+variable {C k : ℕ}
+
+private theorem liftOrdinaryStride (live : Lanes) (pad : Bool) (out : PackedHead)
+    (s : PublicSerialThirdContinue.State C k) (t : ℕ) :
+    execute (contractedOrdinaryTick live) t (.ordinary pad out s) =
+      let q := execute (PublicSerialThirdContinue.tick live) t s
+      (.ordinary pad out q.1,q.2) := by
+  induction t generalizing s with
+  | zero => rfl
+  | succ t ih => simp only [execute.eq_2,contractedOrdinaryTick,ih]
+
+/-- At the actual unfinished positive branch, the old controller takes
+one charged stride. Both output heads and their original count receipt
+are retained at the idle nested fence. -/
+theorem serial_raw_contracted_next_stride {p : ℕ} [Fact p.Prime] (live : Lanes)
+    (hC : 1 ≤ C) (pre : List (ZMod p)) (lead : ZMod p) (h : 2 ≤ pre.length) (hl : lead≠0)
+    (positive : 0 < (ofDense (PublicHigherDerivativeGuard.normalizedCoeffs pre lead)).derivative.natDegree)
+    (a b : BaseBitPair) (work : PublicHigherCutoffOperands.Work k)
+    (X : WordBitView a ⟨[],[]⟩) (Y : WordBitView b ⟨[],[]⟩)
+    (B : ∀ j, WordBitView (work.pair j) ⟨[],[]⟩)
+    (hWork : live.work=⟨[],[]⟩) (hCap : live.cap=⟨[],[]⟩)
+    (hBank : live.bank=PublicRemainderSecond.blank)
+    (contractedPositive : let pre' := PublicQuotientRaw.normPrefix pre lead
+      let init := squarefreeInitialize p (ofDense (pre'++[1])) (PublicSquarefreeDivision.monic_dense pre')
+      let sem := squarefreeInner init.w init.c 1 init.w_monic init.c_monic
+      0 < (Polynomial.contract p sem.residual).derivative.natDegree)
+    (contractedNonunit : let pre' := PublicQuotientRaw.normPrefix pre lead
+      let init := squarefreeInitialize p (ofDense (pre'++[1])) (PublicSquarefreeDivision.monic_dense pre')
+      let sem := squarefreeInner init.w init.c 1 init.w_monic init.c_monic
+      let F := Polynomial.contract p sem.residual
+      normalize (EuclideanDomain.gcd F F.derivative)≠1) :
+    let modulus := canonicalBits (rawWidth p+1) p
+    let raw := PublicQuotientRaw.raw pre lead
+    let pre' := PublicQuotientRaw.normPrefix pre lead
+    let init := squarefreeInitialize p (ofDense (pre'++[1])) (PublicSquarefreeDivision.monic_dense pre')
+    let sem := squarefreeInner init.w init.c 1 init.w_monic init.c_monic
+    let start : ContractedOrdinary C k live := rawContractedOrdinaryStart modulus raw a b work
+    ∃ (e : List Bool) (r₀ : Row) (old : PublicSerialThirdContinue.Carry k) (fs : List (ZMod p))
+      (last : PublicSerialThirdContinue.State C k) (carry : PublicSerialThirdContinue.Carry k)
+      (l : Layout) (i : ℕ) (events : List Bool) (cap : ℕ),
+      let O := PublicQuotientRaw.rawPorts pre lead e r₀.master
+      let kept := rootPorts O (residualKeep old.v).original
+      let F := ofDense (fs++[1])
+      let next := squarefreeInitialize p F (PublicSquarefreeDivision.monic_dense fs)
+      let inner := squarefreeInner next.w next.c 1 next.w_monic next.c_monic
+      let earlier := (residualKeep old.v).block
+      PublicHigherDerivativeRoute.Origin pre lead e r₀ ∧
+      earlier=⟨[],sem.emitted.flatMap factorFrame⟩ ∧ F=Polynomial.contract p sem.residual ∧
+      ChargedSegment (contractedOrdinaryTick live) start (.ordinary old.m.pad earlier last) events cap ∧
+      carry.v.keep.row=bankRow (p := p) kept l i ∧
+      carry.v.block=⟨[],inner.emitted.flatMap factorFrame⟩ ∧
+      PublicHigherCutoffScale.RetainedScaleWithin C carry.m.z
+        (fun bits => bits.length ≤ 4*(pre.length+PublicNonmonicPowerIngress.mountedWidth p+6)) ∧
+      (inner.residual≠1 → ∃ cs : List (ZMod p), cs≠[] ∧
+        let ys := denseCoefficientStride p (cs++[1])
+        PublicSerialThirdContinue.RetirementWords carry.v ∧
+        PublicSerialThirdContinue.RetiredPair carry.m ∧
+        ChargedSegment (contractedOrdinaryTick live) start
+          (.ordinary old.m.pad earlier (.stride carry.m.pad carry.extra
+            (.stride carry.m.wire carry.m.flag carry.m.d carry.m.w carry.m.z
+              (residualKeep carry.v) (.done (PublicSerialResidual.residualSource carry.v) (bank ys)))))
+          events (cap+(1+(PublicEuclidRotation.shapeCost (PublicSquarefreeLayerFrame.mountedWidth p)+1)+
+            PublicSerialResidual.retiredStrideBudget p cs.length carry.v.keep.nextC (bank ys))) ∧
+        readPadded (bank ys).rest=some (ys.length-1,ofDense ys) ∧
+        inner.residual=ofDense ys^p ∧ ((ofDense ys).natDegree < inner.residual.natDegree)) := by
+  intro modulus raw pre' init sem start
+  obtain ⟨e,r₀,old,fs,last,c,l,i,events,cap,origin,earlier,root,run,row,block,retained,shape⟩ :=
+    serial_raw_contracted_ordinary live hC pre lead h hl positive a b work X Y B hWork hCap hBank
+      contractedPositive contractedNonunit
+  let F := ofDense (fs++[1])
+  let next := squarefreeInitialize p F (PublicSquarefreeDivision.monic_dense fs)
+  let inner := squarefreeInner next.w next.c 1 next.w_monic next.c_monic
+  let O := PublicQuotientRaw.rawPorts pre lead e r₀.master
+  let kept := rootPorts O (residualKeep old.v).original
+  refine ⟨e,r₀,old,fs,last,c,l,i,events,cap,origin,earlier,root,run,row,block,retained,?_⟩
+  intro unfinished
+  rcases shape with ⟨_,complete,_,_,_⟩ | ⟨cs,done,csWord,residual,owned⟩
+  · exact (unfinished complete).elim
+  · have cpos : cs≠[] := by
+      intro N
+      subst cs
+      apply unfinished
+      rw [← residual]
+      have one : ofDense ([1] : List (ZMod p)) = 1 := by
+        ext j
+        cases j <;> simp [ofDense,coeff_one]
+      simpa only [List.nil_append] using one
+    obtain ⟨exit,Y,retWord,retPair⟩ := owned cpos
+    obtain ⟨⟨t,ht,T⟩,parse,power,degree⟩ :=
+      PublicSerialThirdContinue.inner_done_stride (C := C) live c exit kept l i cs cpos
+        row Y csWord (PublicSquarefreeDivision.monic_dense fs) next residual
+    have H := liftOrdinaryStride (C := C) live old.m.pad (residualKeep old.v).block (.innerDone c) t
+    rw [T] at H
+    rw [done] at run
+    let ys := denseCoefficientStride p (cs++[1])
+    have Q : ChargedSegment (contractedOrdinaryTick live)
+        (.ordinary old.m.pad (residualKeep old.v).block (.innerDone c))
+        (.ordinary old.m.pad (residualKeep old.v).block (.stride c.m.pad c.extra
+          (.stride c.m.wire c.m.flag c.m.d c.m.w c.m.z (residualKeep c.v)
+            (.done (PublicSerialResidual.residualSource c.v) (bank ys))))) []
+        (1+(PublicEuclidRotation.shapeCost (PublicSquarefreeLayerFrame.mountedWidth p)+1)+
+          PublicSerialResidual.retiredStrideBudget p cs.length c.v.keep.nextC (bank ys)) :=
+      ⟨t,ht,H⟩
+    exact ⟨cs,cpos,retWord,retPair,by simpa only [List.append_nil] using run.join Q,parse,
+      residual.symm.trans power,residual ▸ degree⟩
+
+end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialResidualContinue
+
+namespace PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag
+
+open PrimeFieldFactorization Polynomial PublicFactorInputCodec PublicFactorOutputCodec
+open PublicHigherDerivativeShapeJoin (Lanes)
+open PublicHigherNormalizeRows (Row)
+open PublicSerialResidualContinue
+set_option autoImplicit false
+variable {C k : ℕ}
+
+inductive RepeatAdvance (C k : ℕ) (live : Lanes) where
+  | merge (s : RepeatRelease C k live)
+  | advance (park : RepeatPark) (out : PackedHead) (count : WordHead) (reserve : PackedHead)
+      (s : ScaleUpdate.State k)
+  | returned (next : ContractedOrdinary C k live)
+
+/-- The released cursor remains the reserve. Only the single returned
+row and board are loaned while the multiplier updates the scale. -/
+def repeatAdvanceTick (live : Lanes) : RepeatAdvance C k live → RepeatAdvance C k live × List Bool
+  | .merge (.released park r b out count reserve) =>
+    (.advance park out count reserve (ScaleUpdate.start r b),[])
+  | .merge s => let q := repeatReleaseTick live s; (.merge q.1,q.2)
+  | .advance park out count reserve (.ready r b) =>
+    (.returned (park.reenter r b out count reserve),[])
+  | .advance park out count reserve s =>
+    let q := ScaleUpdate.tick s
+    (.advance park out count reserve q.1,q.2)
+  | s@(.returned _) => (s,[])
+
+private theorem before_repeat_advance (live : Lanes) {s z : RepeatRelease C k live}
+    {events : List Bool} {t : ℕ}
+    (H : ChargedSegment (repeatReleaseTick live) s z events t) :
+    ChargedSegment (repeatAdvanceTick live) (.merge s) (.merge z) events t := by
+  let test : RepeatRelease C k live → Bool := fun x => match x with | .released .. => true | _ => false
+  have idle (x : RepeatRelease C k live) (h : test x=true) : repeatReleaseTick live x=(x,[]) := by
+    cases x <;> first | rfl | simp [test] at h
+  have go (x : RepeatRelease C k live) (h : test x=false) :
+      repeatAdvanceTick live (.merge x)=(.merge (repeatReleaseTick live x).1,(repeatReleaseTick live x).2) := by
+    cases x <;> first | rfl | simp [test] at h
+  obtain ⟨n,hn,N⟩ := H
+  obtain ⟨j,hj,J⟩ := PublicHigherCutoffFourth.before_switch test
+    (repeatReleaseTick live) (repeatAdvanceTick live) RepeatAdvance.merge idle go n s z events N
+  exact ⟨j,hj.trans hn,J⟩
+
+private theorem next_scale_advance (live : Lanes) (park : RepeatPark)
+    (out : PackedHead) (count : WordHead) (reserve : PackedHead)
+    {s z : ScaleUpdate.State k} {t : ℕ} (H : ChargedSegment ScaleUpdate.tick s z [] t) :
+    ChargedSegment (repeatAdvanceTick (C := C) live)
+      (.advance park out count reserve s) (.advance park out count reserve z) [] t := by
+  let test : ScaleUpdate.State k → Bool := fun x => match x with | .ready _ _ => true | _ => false
+  let wrap := RepeatAdvance.advance (C := C) (k := k) (live := live) park out count reserve
+  have idle (x : ScaleUpdate.State k) (h : test x=true) : ScaleUpdate.tick x=(x,[]) := by
+    cases x <;> first | rfl | simp [test] at h
+  have go (x : ScaleUpdate.State k) (h : test x=false) :
+      repeatAdvanceTick live (wrap x)=(wrap (ScaleUpdate.tick x).1,(ScaleUpdate.tick x).2) := by
+    cases x <;> first | rfl | simp [test] at h
+  obtain ⟨n,hn,N⟩ := H
+  obtain ⟨j,hj,J⟩ := PublicHigherCutoffFourth.before_switch test ScaleUpdate.tick
+    (repeatAdvanceTick live) wrap idle go n s z [] N
+  exact ⟨j,hj.trans hn,J⟩
+
+/-- After the real release, advance the scale once and reenter with the
+same restored row, global right fence and newly empty local reserve. -/
+theorem advance_released (live : Lanes) {start : RepeatRelease C k live}
+    (park : RepeatPark) (r : Row) (b : Board k) (out : PackedHead) (count : WordHead)
+    (reserve : PackedHead) (sword pword : List Bool) (s p : ℕ)
+    (source : r.frame.modulus=⟨[],pword⟩) (ready : Ready b sword)
+    (sValue : represented id sword=s) (pValue : represented id pword=p)
+    (events : List Bool) (t : ℕ)
+    (H : ChargedSegment (repeatReleaseTick live) start
+      (.released park r b out count reserve) events t) :
+    let word := flatBaseMixedProduct sword pword
+    ∃ z, Ready z word ∧ represented id word=s*p ∧ z.stack=b.stack ∧ z.depth=b.depth ∧
+      ChargedSegment (repeatAdvanceTick live) (.merge start)
+        (.returned (park.reenter r z out count reserve)) events
+        ((t+1)+ScaleUpdate.cost sword pword+1) := by
+  intro word
+  obtain ⟨z,R,V,stack,depth,U⟩ := ScaleUpdate.mounted_exact r b sword pword s p source ready sValue pValue
+  have A := before_repeat_advance live H
+  have B : ChargedSegment (repeatAdvanceTick (C := C) live)
+      (.merge (.released park r b out count reserve))
+      (.advance park out count reserve (ScaleUpdate.start r b)) [] 1 := ⟨1,by decide,rfl⟩
+  have D := next_scale_advance (C := C) live park out count reserve U
+  have E : ChargedSegment (repeatAdvanceTick (C := C) live)
+      (.advance park out count reserve (ScaleUpdate.stop r z))
+      (.returned (park.reenter r z out count reserve)) [] 1 := ⟨1,by decide,rfl⟩
+  exact ⟨z,R,V,stack,depth,by simpa only [List.append_nil,word] using (((A.join B).join D).join E)⟩
+
+
+
+open PublicQuotientComplete (bank bankRow)
+open PublicSerialResidual (residualKeep residualSource)
+
+/-- The actual unfinished nonunit contracted pass scales its emitted records,
+releases their local source and enters the next pass with its paid scale. -/
+theorem serial_raw_first_repeat_rearm {p : ℕ} [Fact p.Prime] (live : Lanes)
+    (hC : 1 ≤ C) (pre : List (ZMod p)) (lead : ZMod p) (h : 2 ≤ pre.length) (hl : lead≠0)
+    (positive : 0 < (ofDense (PublicHigherDerivativeGuard.normalizedCoeffs pre lead)).derivative.natDegree)
+    (a b : BaseBitPair) (work : PublicHigherCutoffOperands.Work k)
+    (X : WordBitView a ⟨[],[]⟩) (Y : WordBitView b ⟨[],[]⟩)
+    (B : ∀ j, WordBitView (work.pair j) ⟨[],[]⟩)
+    (hWork : live.work=⟨[],[]⟩) (hCap : live.cap=⟨[],[]⟩)
+    (hBank : live.bank=PublicRemainderSecond.blank)
+    (contractedPositive : let pre' := PublicQuotientRaw.normPrefix pre lead
+      let init := squarefreeInitialize p (ofDense (pre'++[1])) (PublicSquarefreeDivision.monic_dense pre')
+      let sem := squarefreeInner init.w init.c 1 init.w_monic init.c_monic
+      0 < (Polynomial.contract p sem.residual).derivative.natDegree)
+    (contractedNonunit : let pre' := PublicQuotientRaw.normPrefix pre lead
+      let init := squarefreeInitialize p (ofDense (pre'++[1])) (PublicSquarefreeDivision.monic_dense pre')
+      let sem := squarefreeInner init.w init.c 1 init.w_monic init.c_monic
+      let F := Polynomial.contract p sem.residual
+      normalize (EuclideanDomain.gcd F F.derivative)≠1) :
+    let modulus := canonicalBits (rawWidth p+1) p
+    let raw := PublicQuotientRaw.raw pre lead
+    let pre' := PublicQuotientRaw.normPrefix pre lead
+    let init := squarefreeInitialize p (ofDense (pre'++[1])) (PublicSquarefreeDivision.monic_dense pre')
+    let sem := squarefreeInner init.w init.c 1 init.w_monic init.c_monic
+    let start : ContractedOrdinary C k live := rawContractedOrdinaryStart modulus raw a b work
+    ∃ (e : List Bool) (r₀ : Row) (old : PublicSerialThirdContinue.Carry k) (fs : List (ZMod p))
+      (last : PublicSerialThirdContinue.State C k) (carry : PublicSerialThirdContinue.Carry k)
+      (events : List Bool) (cap : ℕ),
+      let F := ofDense (fs++[1])
+      let next := squarefreeInitialize p F (PublicSquarefreeDivision.monic_dense fs)
+      let inner := squarefreeInner next.w next.c 1 next.w_monic next.c_monic
+      let out := (residualKeep old.v).block
+      PublicHigherDerivativeRoute.Origin pre lead e r₀ ∧
+      out=⟨[],sem.emitted.flatMap factorFrame⟩ ∧ F=Polynomial.contract p sem.residual ∧
+      ChargedSegment (contractedOrdinaryTick live) start (.ordinary old.m.pad out last) events cap ∧
+      (inner.residual≠1 → ∃ cs : List (ZMod p), cs≠[] ∧
+        let ys := denseCoefficientStride p (cs++[1])
+        let root := bank ys
+        let r := residualSource carry.v
+        let park : RepeatPark := ⟨carry.m.pad,carry.extra,carry.m.wire,carry.m.flag,carry.m.d,carry.m.w,
+          carry.v.keep.row.output,carry.v.keep.b,carry.v.keep.spare,carry.v.z,carry.v.tags,root⟩
+        let pword := canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p
+        let updated := flatBaseMixedProduct pword pword
+        let before := out.rest.reverse++out.past
+        let localCells := inner.emitted.flatMap factorFrame
+        let scaled := (inner.emitted.map (fun x => (x.1,p*x.2))).flatMap factorFrame
+        let strideCap := cap + (1+(PublicEuclidRotation.shapeCost (PublicSquarefreeLayerFrame.mountedWidth p)+1)+
+          PublicSerialResidual.retiredStrideBudget p cs.length carry.v.keep.nextC root)
+        readPadded root.rest=some (ys.length-1,ofDense ys) ∧
+        inner.residual=ofDense ys^p ∧ ((ofDense ys).natDegree < inner.residual.natDegree) ∧
+        ∃ z bits fourth, WordBitView (carry.m.z.bank (wire 0)) ⟨[],bits⟩ ∧
+          WordBitView (carry.m.z.bank (wire 3)) ⟨[],fourth⟩ ∧
+          Ready z updated ∧ represented id updated=p^2 ∧ z.stack=carry.m.z.stack ∧ z.depth=carry.m.z.depth ∧
+          ChargedSegment (repeatAdvanceTick live) (.merge (.prior true start))
+            (.returned (park.reenter r z ⟨scaled.reverse++before,[]⟩ ⟨[],[]⟩ ⟨[],[]⟩)) events
+            (((((strideCap+1+(eraseCost ([] : List Bool) bits+1))+(Prep.cost C pword fourth+1))+
+              ((out.rest.length+1)+(PackedRecordRelay.appendCost (fun m => 1+tagCost p m pword.length)
+                inner.emitted+1+reclaimClock localCells.reverse [])))+1)+ScaleUpdate.cost pword pword+1)) := by
+  intro modulus raw pre' init sem start
+  obtain ⟨e,r₀,old,fs,last,c,l,i,events,cap,origin,earlier,rootEq,prior,row,blocks,retained,unfinished⟩ :=
+    serial_raw_contracted_next_stride live hC pre lead h hl positive a b work X Y B hWork hCap hBank
+      contractedPositive contractedNonunit
+  let F := ofDense (fs++[1])
+  let next := squarefreeInitialize p F (PublicSquarefreeDivision.monic_dense fs)
+  let inner := squarefreeInner next.w next.c 1 next.w_monic next.c_monic
+  let O := PublicQuotientRaw.rawPorts pre lead e r₀.master
+  let kept := rootPorts O (residualKeep old.v).original
+  let out := (residualKeep old.v).block
+  refine ⟨e,r₀,old,fs,last,c,events,cap,origin,earlier,rootEq,prior,?_⟩
+  intro hres
+  obtain ⟨cs,cpos,retWord,retPair,stride,parse,power,degree⟩ := unfinished hres
+  let ys := denseCoefficientStride p (cs++[1])
+  let root := bank ys
+  let r := residualSource c.v
+  let pword := canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p
+  let park : RepeatPark := ⟨c.m.pad,c.extra,c.m.wire,c.m.flag,c.m.d,c.m.w,
+    c.v.keep.row.output,c.v.keep.b,c.v.keep.spare,c.v.z,c.v.tags,root⟩
+  have source : r.frame.modulus=⟨[],pword⟩ := by
+    change c.v.keep.row.frame.modulus=_
+    rw [show c.v.keep.row=bankRow (p := p) kept l i from row]
+    exact PublicNonmonicNormalizedLower.liveModulus l (PublicNonmonicPowerIngress.mountedWidth p) p i []
+  have value : represented id pword=p :=
+    readCanonicalBits _ _ (PublicNonmonicPowerIngress.mountedWidth_fits p)
+  obtain ⟨b₀,bits,fourth,hBits,hFourth,ready,stack,depth,H⟩ :=
+    merge_release_from_cutoff live old.m.pad out c root events _ stride retained
+      source inner.emitted (initialOrdinaryTagsPositive fs) blocks retWord.1 retPair
+  obtain ⟨z,R,V,zs,zd,J⟩ :=
+    advance_released live park r b₀ _ ⟨[],[]⟩ ⟨[],[]⟩ pword pword p p source ready value value events _ H
+  exact ⟨cs,cpos,parse,power,degree,z,bits,fourth,hBits,hFourth,R,by simpa only [pow_two] using V,
+    zs.trans stack,zd.trans depth,J⟩
 
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag
