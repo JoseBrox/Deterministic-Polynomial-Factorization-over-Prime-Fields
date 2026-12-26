@@ -547,5 +547,81 @@ theorem run_complete_of_selected [Fact r.Prime] (S : Supplied H D i roots)
   obtain ⟨O,hO⟩ := atSite_complete H D i roots ha S hHigher hh hu hroute hrel
   exact ⟨O,(run_exact H bound D O).mpr ⟨hs,hO⟩⟩
 
+/-- The selected Artin relation at the identity-labelled root suffices
+for the relative word, once the supplied class action has been checked. -/
+private theorem relativeFlag_of_identityAnchor (S : Supplied H D i roots)
+    (hh : 0 < D.h) (j : ConductorClassCharacter.Ix D.a)
+    (hAnchor : rootsOnClasses D roots ha (classAt ha j) =
+      (rootsOnClasses D roots ha 1) ^ (p^P.degree)) :
+    relativeFlag H D j = true := by
+  classical
+  let f := hilbertTail H D
+  let rs := rootsOnClasses D roots ha
+  let act := actionOnClasses H D ha
+  let b := classAt ha j
+  obtain ⟨hl,hp⟩ := lifted_checks H D i roots ha S
+  have hperm := (ConductorClassProjector.permutationFlag_iff i (lifts D ha) rs act).mp hp
+  have hall (g : ClassGroup (𝓞 (RawCM D.a))) : rs (g*b) = (rs g)^(p^P.degree) := by
+    calc
+      rs (g*b) = rs (b*g) := by rw [mul_comm g b]
+      _ = ConductorClassProjector.evalWord i (act g) (rs b) :=
+        (hperm g (hl.cover g) b (hl.cover b)).symm
+      _ = ConductorClassProjector.evalWord i (act g) ((rs 1)^(p^P.degree)) := by
+        rw [show rs b = (rs 1)^(p^P.degree) from hAnchor]
+      _ = (ConductorClassProjector.evalWord i (act g) (rs 1))^(p^P.degree) :=
+        (evalWord_frob H D i (act g) (rs 1)).symm
+      _ = (rs g)^(p^P.degree) := by rw [hperm g (hl.cover g) 1 (hl.cover 1), one_mul]
+  have heq : (classes D ha).symm (classAt ha j) = j :=
+    (classes D ha).symm_apply_apply j
+  have hact : act b = actionWords H D j := congrArg (actionWords H D) heq
+  have hw : act b = ConductorClassProjector.wordPow f (originalJ H D) (p^P.degree) := by
+    apply ConductorClassProjector.label_words_ext i f (lifts D ha) rs hl
+    intro g
+    let hz := (ConductorClassProjector.rootFlag_iff i f (lifts D ha) rs).mp
+      hl.rootCheck g (hl.cover g)
+    change ConductorClassProjector.point i f (rs g) hz
+        (ConductorClassProjector.read f (act b)) =
+      ConductorClassProjector.point i f (rs g) hz
+        (ConductorClassProjector.read f
+          (ConductorClassProjector.wordPow f (originalJ H D) (p^P.degree)))
+    rw [ConductorClassProjector.point_read,
+      ConductorClassProjector.read_wordPow, map_pow, read_originalJ H D hh]
+    have hroot : ConductorClassProjector.point i f (rs g) hz
+        (AdjoinRoot.root (ConductorClassProjector.modulus f)) = rs g :=
+      AdjoinRoot.lift_root hz
+    rw [hroot, hperm b (hl.cover b) g (hl.cover g)]
+    exact hall g
+  apply (relativeFlag_exact H D j).mpr
+  rw [← hact, ← ConductorClassProjector.read_wordPow]
+  exact congrArg (ConductorClassProjector.read f) hw
+
+/-- At the actually selected maximal-order site, one anchored arithmetic
+identity suffices; the checked caller still produces the literal word. -/
+theorem run_complete_of_selected_anchor (S : Supplied H D i roots)
+    (bound : Nat) (hs : ConductorHilbertCaller.sharedSite p bound = some ⟨D.a,D.u⟩)
+    (hHigher : P.branch = .higher) (hh : 0 < D.h)
+    (c j : ConductorClassCharacter.Ix D.a) (w : ConductorClassCharacter.Word D.a r)
+    (hc : ConductorClassCharacter.fromSite D.a p D.u r = some (c,w))
+    (hj : powerIndex D.a c.val P.degree = some j.val)
+    (hAnchor : rootsOnClasses D roots ha (classAt ha j) =
+      (rootsOnClasses D roots ha 1) ^ (p^P.degree)) :
+    ∃ O, run H bound D = some O ∧
+      (P.value O.generator)^(r^(P.height-1))=AdjoinRoot.root P.modulus ∧
+      orderOf (P.value O.generator)=r^P.height := by
+  let _ : Fact r.Prime := ⟨H.rPrime⟩
+  obtain ⟨_,_,_,_,hu,_⟩ := ConductorHilbertCaller.sharedSite_sound p bound _ hs
+  have hroute := (ConductorClassCharacter.fromSite_iff_maximal ha hu).mp ⟨c,w,hc⟩
+  have rel (c' : ConductorClassCharacter.Ix D.a) (w' : ConductorClassCharacter.Word D.a r)
+      (j' : ConductorClassCharacter.Ix D.a)
+      (hc' : ConductorClassCharacter.fromSite D.a p D.u r = some (c',w'))
+      (hj' : powerIndex D.a c'.val P.degree = some j'.val) : relativeFlag H D j' = true := by
+    have hC : c' = c := congrArg Prod.fst (Option.some.inj (hc'.symm.trans hc))
+    subst c'
+    have hJ : j' = j := Fin.ext (Option.some.inj (hj'.symm.trans hj))
+    subst j'
+    exact relativeFlag_of_identityAnchor H D i roots ha S hh j hAnchor
+  obtain ⟨O,e⟩ := run_complete_of_selected H D i roots ha S bound hs hHigher hh hroute rel
+  exact ⟨O,e,atSite_anchor H D O ((run_exact H bound D O).mp e).2⟩
+
 end Geometry
 end PrimeFieldFactorization.ConductorAnchoredProjector

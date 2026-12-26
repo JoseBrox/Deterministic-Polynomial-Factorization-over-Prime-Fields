@@ -10842,3 +10842,4 @@ end
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag.contracted_complete_odd
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag.serial_raw_contracted_complete_odd
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag.contracted_complete_scale
+#print axioms PrimeFieldFactorization.ConductorAnchoredProjector.run_complete_of_selected_anchor
