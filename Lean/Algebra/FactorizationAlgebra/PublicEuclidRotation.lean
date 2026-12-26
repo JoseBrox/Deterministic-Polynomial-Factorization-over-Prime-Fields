@@ -282,7 +282,7 @@ theorem guard_actual (s : PublicRemainderCycle.State) (r : Row) (g : PackedHead)
   have C := throughShape ⟨.first false,x⟩ ⟨.done (tailShape tail),x⟩ h _ _ (shape_exact bs tail hne) rfl
   simpa only [List.append_nil] using B.join C
 
-private theorem captured_inlet (r : Row) (oldDiv : PackedHead) (w : Workspace)
+theorem captured_inlet (r : Row) (oldDiv : PackedHead) (w : Workspace)
     (earlier : List PackedCell) (bs : List Bool) (ne : bs≠[]) :
     let newDiv : PackedHead := ⟨[],(earlier++[.sep])++packet bs⟩
     let a := takeCapture r newDiv w.target ⟨[],[]⟩

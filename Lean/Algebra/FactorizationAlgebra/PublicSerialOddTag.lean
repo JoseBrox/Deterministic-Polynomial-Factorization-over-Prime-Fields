@@ -5070,4 +5070,683 @@ theorem mounted {p : ℕ} [Fact p.Prime] (live : Lanes)
 
 end ResidentReceive
 
+
+namespace RegularUnitSquare
+
+open PublicSerialResidualContinue.PackedRecordRelay
+open PublicHigherNormalizeRows (Row)
+open PublicEuclidMonic.Prep (seedBits)
+open PublicRemainderSecond (Workspace)
+open PublicRemainderDecision (Compare Tag compareTick)
+open PublicRemainderSettle (Wipe)
+open PublicSerialResidualCross (SerialPark)
+
+/-- Exact complement of the old p ruler and the two reader loans.
+The three additional packed heads are those of the regular unit reply. -/
+structure UnitHold where
+  row : PublicSerialIngress.PureOnceBlockRowHold
+  guide : List Cell
+  rowOutput : PackedHead
+  dividend : PackedHead
+  target : PackedHead
+  divisor : PackedHead
+  oldFactor : WordHead
+
+private def UnitHold.restore (h : UnitHold) (modulus : WordHead) : Row :=
+  ⟨⟨h.row.roles,h.row.tapes,modulus,h.row.multiplier,h.guide,h.row.here⟩,
+    h.row.master,h.row.input,h.rowOutput,h.row.fixed⟩
+
+structure RecordHold where
+  flag : Bool
+  metadata : PackedHead
+  suffix : PackedHead
+
+inductive SeedPosition where | low | linear | square
+
+private def SeedPosition.next : SeedPosition → Option SeedPosition
+  | .low => some .linear
+  | .linear => some .square
+  | .square => none
+
+private def SeedPosition.first : SeedPosition → Bool
+  | .square => true
+  | _ => false
+
+inductive SeedPhase where
+  | write (pos : SeedPosition) (first : Bool)
+  | backRuler (pos : SeedPosition)
+  | backPacket
+  | done
+  | bad
+
+structure Seed where
+  phase : SeedPhase
+  row : Row
+  dividend : PackedHead
+
+private def withMod (r : Row) (b : WordHead) : Row :=
+  {r with frame := {r.frame with modulus := b}}
+
+/-- Append three fixed coefficient rows using the actual ruler to
+measure each word. Restore the same ruler after each row, and restore the
+single output lane before issuing the existing physical comparison. -/
+def seedTick (s : Seed) : Seed × List Bool :=
+  let p := s.row.frame.modulus
+  let x := s.dividend
+  let t : Seed :=
+    match s.phase with
+    | .write j first =>
+      match p.rest,x.rest with
+      | a::as,[] => ⟨.write j false,withMod s.row ⟨a::p.past,as⟩,
+          ⟨.data (first && j.first)::x.past,[]⟩⟩
+      | [],[] => {s with phase := .backRuler j,dividend := ⟨.sep::x.past,[]⟩}
+      | _,_ => {s with phase := .bad}
+    | .backRuler j =>
+      match p.past with
+      | a::as => {s with row := withMod s.row ⟨as,a::p.rest⟩}
+      | [] =>
+        match j.next with
+        | some i => {s with phase := .write i true}
+        | none => {s with phase := .backPacket}
+    | .backPacket =>
+      match x.past with
+      | a::as => {s with dividend := ⟨as,a::x.rest⟩}
+      | [] => {s with phase := .done}
+    | .done | .bad => s
+  (t,[])
+
+/-- Only consume the real regular initializer reply, before the old
+unit writer gate. In particular the singleton inlet is not selected. -/
+private def regularEntry {live : Lanes} :
+    ResumeRepeat C k live → Option (ResumeUnit C k live)
+  | .initializer reserve s@(.quotient _ _ (.emit (.unit _ _))) =>
+      some (.unit (.prior (.front reserve s)))
+  | _ => none
+
+private def startReader {live : Lanes} :
+    ResumeUnit C k live → Option (UnitHold × ResidentReceive.State C k live)
+  | s@(.unit (.body park _ (.write _ _ guide _))) =>
+    match ResidentReceive.loans s with
+    | some a => some
+        (⟨park.row,guide,park.contracted,park.reserve,park.spareTarget,park.spareDivisor,park.inverse⟩,
+         .wiping false a.ruler a.source a.denseBank a.count ⟨.seek,a.metadata.past,a.metadata.rest⟩)
+    | none => none
+  | _ => none
+
+inductive State (C k : ℕ) (live : Lanes) where
+  | prior (s : ResumeRepeat C k live)
+  | unit (s : ResumeUnit C k live)
+  | receive (h : UnitHold) (s : ResidentReceive.State C k live)
+  | seed (h : RecordHold) (g : PackedHead) (w : Workspace) (b : WordHead) (s : Seed)
+  | compare (h : RecordHold) (r : Row) (w : Workspace) (b : WordHead) (s : Compare)
+  | capture (h : RecordHold) (s : PublicEuclidRotation.State)
+  | reduce (h : RecordHold) (s : PublicRemainderCycle.State)
+  | smaller (h : RecordHold) (r : Row) (g x : PackedHead) (w : Workspace) (b : WordHead)
+
+/-- Continue the original regular-unit observation once. Reader outputs
+are moved out together, and the same dense packet is the divisor. -/
+def tick (live : Lanes) : State C k live → State C k live × List Bool
+  | .prior s =>
+    match regularEntry s with
+    | some u => (.unit u,[])
+    | none => let q := resumeRepeatTick live s; (.prior q.1,q.2)
+  | .unit s =>
+    match startReader s with
+    | some (h,v) => (.receive h v,[])
+    | none => let q := resumeUnitTick live s; (.unit q.1,q.2)
+  | .receive h (.reading (.done r metadata suffix g count)) =>
+    (.seed ⟨r.flag,metadata,suffix⟩ g ⟨h.target,h.divisor,count⟩ h.oldFactor
+      ⟨.write .low true,h.restore r.modulus,h.dividend⟩,[])
+  | .receive h s => let q := ResidentReceive.tick live s; (.receive h q.1,q.2)
+  | .seed h g w b s =>
+    match s.phase with
+    | .done => (.compare h s.row w b ⟨.forward,s.dividend,g⟩,[])
+    | _ => let q := seedTick s; (.seed h g w b q.1,q.2)
+  | .compare h r w b s =>
+    match s.mode with
+    | .done .smaller => (.smaller h r s.divisor s.word w b,[])
+    | .done .again =>
+      (.capture h (.wiping ⟨.seek,b.past,b.rest⟩ ⟨r,s.word,s.divisor,w⟩),[])
+    | _ => let q := compareTick s; (.compare h r w b q.1,q.2)
+  | .capture h (.started s) => (.reduce h s,[])
+  | .capture h s => let q := PublicEuclidRotation.tick s; (.capture h q.1,q.2)
+  | .reduce h s => let q := PublicRemainderCycle.tick s; (.reduce h q.1,q.2)
+  | z@(.smaller ..) => (z,[])
+
+/-- Only genuine completed exact residue boundaries have a readout.
+The source suffix and metadata are still the literal receiver outputs. -/
+def output {live : Lanes} : State C k live → Option (RecordHold × Row × PackedHead × PackedHead × Workspace × WordHead)
+  | .smaller h r g x w b => some (h,r,g,x,w,b)
+  | .reduce h (.done (.ready .smaller r g x b w)) | .reduce h (.done (.zero r g x b w)) =>
+      some (h,r,g,x,w,b)
+  | _ => none
+
+@[simp] private theorem withMod_twice (r : Row) (a b : WordHead) :
+    withMod (withMod r a) b=withMod r b := rfl
+@[simp] private theorem withMod_self (r : Row) : withMod r r.frame.modulus=r := by
+  cases r with | mk f _ _ _ _ => cases f; rfl
+
+private theorem nextExact {A : Type} {step : A → A × List Bool} {a b : A}
+    (h : step a=(b,[])) (n : ℕ) :
+    execute step (n+1) a=execute step n b := by simp only [execute.eq_2,h,List.nil_append]
+
+private theorem seedJoin {a b c : Seed} {m n : ℕ}
+    (h : execute seedTick m a=(b,[])) (j : execute seedTick n b=(c,[])) :
+    execute seedTick (m+n) a=(c,[]) := by simp only [execute_add,h,j,List.nil_append]
+
+private theorem seed_forward (j : SeedPosition) (first : Bool) (r : Row)
+    (ps bs : List Bool) (os : List PackedCell) :
+    execute seedTick (bs.length+1) ⟨.write j first,withMod r ⟨ps,bs⟩,⟨os,[]⟩⟩ =
+      (⟨.backRuler j,withMod r ⟨bs.reverse++ps,[]⟩,
+        ⟨(packet (seedBits (first && j.first) bs.length)).reverse++os,[]⟩⟩,[]) := by
+  induction bs generalizing ps os first with
+  | nil => rfl
+  | cons a as ih =>
+    rw [List.length_cons,nextExact (show
+      seedTick ⟨.write j first,withMod r ⟨ps,a::as⟩,⟨os,[]⟩⟩ =
+      (⟨.write j false,withMod r ⟨a::ps,as⟩,⟨.data (first && j.first)::os,[]⟩⟩,[]) from rfl)]
+    simpa [seedBits,packet,List.reverse_cons,List.reverse_append,List.append_assoc]
+      using ih false (a::ps) (.data (first && j.first)::os)
+
+private def following (j : SeedPosition) : SeedPhase :=
+  match j.next with | some i => .write i true | none => .backPacket
+
+private theorem seed_ruler_back (j : SeedPosition) (r : Row) (ps rs : List Bool) (x : PackedHead) :
+    execute seedTick (ps.length+1) ⟨.backRuler j,withMod r ⟨ps,rs⟩,x⟩ =
+      (⟨following j,withMod r ⟨[],ps.reverse++rs⟩,x⟩,[]) := by
+  induction ps generalizing rs with
+  | nil => cases j <;> rfl
+  | cons a as ih =>
+    rw [List.length_cons,nextExact (show seedTick ⟨.backRuler j,withMod r ⟨a::as,rs⟩,x⟩ =
+      (⟨.backRuler j,withMod r ⟨as,a::rs⟩,x⟩,[]) from rfl)]
+    simpa only [List.reverse_cons,List.append_assoc,List.singleton_append] using ih (a::rs)
+
+private theorem seed_packet_back (r : Row) (ps rs : List PackedCell) :
+    execute seedTick (ps.length+1) ⟨.backPacket,r,⟨ps,rs⟩⟩ =
+      (⟨.done,r,⟨[],ps.reverse++rs⟩⟩,[]) := by
+  induction ps generalizing rs with
+  | nil => rfl
+  | cons a as ih =>
+    rw [List.length_cons,nextExact (show seedTick ⟨.backPacket,r,⟨a::as,rs⟩⟩ =
+      (⟨.backPacket,r,⟨as,a::rs⟩⟩,[]) from rfl)]
+    simpa only [List.reverse_cons,List.append_assoc,List.singleton_append] using ih (a::rs)
+
+private theorem seed_row (j : SeedPosition) (r : Row) (bs : List Bool) (os : List PackedCell) :
+    execute seedTick ((bs.length+1)+(bs.length+1))
+      ⟨.write j true,withMod r ⟨[],bs⟩,⟨os,[]⟩⟩ =
+      (⟨following j,withMod r ⟨[],bs⟩,⟨(packet (seedBits j.first bs.length)).reverse++os,[]⟩⟩,[]) := by
+  have H := seed_forward j true r [] bs os
+  simp only [List.append_nil,Bool.true_and] at H
+  have K := seed_ruler_back j r bs.reverse [] ⟨(packet (seedBits j.first bs.length)).reverse++os,[]⟩
+  simp only [List.length_reverse,List.reverse_reverse,List.append_nil] at K
+  exact seedJoin H K
+
+private theorem seedCanonical (b : Bool) (n : ℕ) (pos : 0<n) :
+    seedBits b n=canonicalBits n (bitN b) := by
+  have length (a : Bool) (k : ℕ) : (seedBits a k).length=k := by
+    induction k generalizing a with
+    | zero => rfl
+    | succ k ih => simp [seedBits,ih]
+  have value (a : Bool) (k : ℕ) :
+      represented id (seedBits a k)=if k=0 then 0 else bitN a := by
+    induction k generalizing a with
+    | zero => rfl
+    | succ k ih => simp [seedBits,represented,ih,bitN]
+  have fit : bitN b<2^n := by
+    cases n with
+    | zero => omega
+    | succ k =>
+      rw [Nat.pow_succ]
+      have h := Nat.two_pow_pos k
+      cases b with
+      | false => simp [bitN]
+      | true =>
+        change 1 < 2^k*2
+        omega
+  apply sameBits
+  · rw [length,canonicalBits_length]
+  · rw [value,ite_eq_right (Nat.ne_of_gt pos),readCanonicalBits _ _ fit]
+
+def seedCost (width : ℕ) : ℕ := 9*(width+1)+1
+
+private theorem seed_exact {p : ℕ} [Fact p.Prime] (r : Row)
+    (modulus : r.frame.modulus=
+      ⟨[],canonicalBits (PublicRemainderCycle.mountedWidth p) p⟩) :
+    execute seedTick (seedCost (PublicRemainderCycle.mountedWidth p))
+      ⟨.write .low true,r,⟨[],[]⟩⟩ =
+      (⟨.done,r,bank ([0,0,1] : List (ZMod p))⟩,[]) := by
+  let w := PublicRemainderCycle.mountedWidth p
+  let mod := canonicalBits w p
+  let z := packet (canonicalBits w 0)
+  let a := packet (canonicalBits w 1)
+  have wp : 0<w := by
+    change 0<rawWidth p+1
+    omega
+  have mlen : mod.length=w := canonicalBits_length _ _
+  have K : withMod r ⟨[],mod⟩=r := by rw [← modulus,withMod_self]
+  have H₀ := seed_row .low r mod []
+  have H₁ := seed_row .linear r mod z.reverse
+  have H₂ := seed_row .square r mod ((z++z).reverse)
+  simp only [mlen,SeedPosition.first,seedCanonical false w wp,seedCanonical true w wp,bitN,
+    following,SeedPosition.next,List.append_nil,← List.reverse_append,K,Bool.false_eq_true,ite_false,ite_true] at H₀ H₁ H₂
+  have H₃ := seed_packet_back r (z++z++a).reverse []
+  have len : (z++z++a).length=3*(w+1) := by
+    simp [z,a,packet,canonicalBits_length]
+    omega
+  simp only [List.length_reverse,len,List.reverse_reverse,List.append_nil] at H₃
+  have bankEq : (bank ([0,0,1] : List (ZMod p)))=⟨[],z++z++a⟩ := by
+    simp [bank,paddedCoefficients,framedWords,PublicNonmonicPowerIngress.padded_word,
+      z,a,w,PublicRemainderCycle.mountedWidth,PublicRemainderSecond.mountedWidth,List.append_assoc,
+      ZMod.val_one_eq_one_mod,Nat.mod_eq_of_lt (Fact.out : p.Prime).one_lt]
+  rw [bankEq]
+  have clocks : ((w+1+(w+1))+(w+1+(w+1)))+(w+1+(w+1))+(3*(w+1)+1) = seedCost w := by
+    unfold seedCost
+    omega
+  have Run := seedJoin (seedJoin (seedJoin H₀ H₁) H₂) H₃
+  rw [clocks] at Run
+  exact Run
+
+private theorem transport {A B : Type} (f : A → A × List Bool) (g : B → B × List Bool)
+    (test : A → Bool) (wrap : A → B)
+    (idle : ∀ a, test a=true → f a=(a,[]))
+    (go : ∀ a, test a=false → g (wrap a)=(wrap (f a).1,(f a).2))
+    {a b : A} {ev : List Bool} {t : ℕ} (H : ChargedSegment f a b ev t) :
+    ChargedSegment g (wrap a) (wrap b) ev t := by
+  obtain ⟨n,hn,E⟩ := H
+  obtain ⟨j,hj,J⟩ := PublicHigherCutoffFourth.before_switch test f g wrap idle go n a b ev E
+  exact ⟨j,hj.trans hn,J⟩
+
+private theorem once (live : Lanes) {a b : State C k live} (h : tick live a=(b,[])) :
+    ChargedSegment (tick live) a b [] 1 :=
+  ⟨1,le_rfl,by simp [execute,h]⟩
+
+private theorem prior_lift (live : Lanes) {a b : ResumeRepeat C k live}
+    {ev : List Bool} {t : ℕ} (H : ChargedSegment (resumeRepeatTick live) a b ev t) :
+    ChargedSegment (tick live) (.prior a) (.prior b) ev t := by
+  refine transport (resumeRepeatTick live) (tick live) (fun u => (regularEntry u).isSome)
+    State.prior ?_ ?_ H
+  · intro s hs
+    cases s with
+    | prior _ => cases hs
+    | initializer q s =>
+      cases s with
+      | quotient pad h s =>
+        cases s with
+        | emit s => cases s <;> first | rfl | cases hs
+        | _ => cases hs
+      | _ => cases hs
+  · intro s hs
+    cases E : regularEntry s with
+    | none => simp only [tick,E]
+    | some _ => simp [E] at hs
+
+private theorem startReader_loans {live : Lanes} {s : ResumeUnit C k live}
+    {x : UnitHold × ResidentReceive.State C k live} (h : startReader s=some x) :
+    ∃ a, ResidentReceive.loans s=some a := by
+  cases s with
+  | unit u =>
+    cases u with
+    | body park b w =>
+      cases w with
+      | write pad mu guide w =>
+        cases E : ResidentReceive.loans (.unit (.body park b (.write pad mu guide w)) : ResumeUnit C k live) with
+        | none => simp [startReader,E] at h
+        | some a => exact ⟨a,rfl⟩
+      | _ => cases h
+    | _ => cases h
+  | _ => cases h
+
+private theorem unit_lift (live : Lanes) {a b : ResumeUnit C k live}
+    {ev : List Bool} {t : ℕ} (H : ChargedSegment (resumeUnitTick live) a b ev t) :
+    ChargedSegment (tick live) (.unit a) (.unit b) ev t := by
+  refine transport (resumeUnitTick live) (tick live) (fun u => (startReader u).isSome)
+    State.unit ?_ ?_ H
+  · intro s hs
+    cases K : startReader s with
+    | none => simp [K] at hs
+    | some x =>
+      obtain ⟨a,E⟩ := startReader_loans K
+      exact ResidentReceive.loans_idle live s a E
+  · intro s hs
+    cases E : startReader s with
+    | none => simp only [tick,E]
+    | some _ => simp [E] at hs
+
+private def received {live : Lanes} : ResidentReceive.State C k live → Bool
+  | .reading (.done ..) => true
+  | _ => false
+
+private theorem receive_lift (live : Lanes) (h : UnitHold)
+    {a b : ResidentReceive.State C k live} {ev : List Bool} {t : ℕ}
+    (H : ChargedSegment (ResidentReceive.tick live) a b ev t) :
+    ChargedSegment (tick live) (.receive h a) (.receive h b) ev t := by
+  refine transport (ResidentReceive.tick live) (tick live) received (State.receive h) ?_ ?_ H
+  · intro s hs
+    cases s with
+    | reading s => cases s <;> first | rfl | cases hs
+    | _ => cases hs
+  · intro s hs
+    cases s with
+    | reading s => cases s <;> first | rfl | cases hs
+    | _ => rfl
+
+private theorem seed_lift (live : Lanes) (h : RecordHold) (g : PackedHead)
+    (w : Workspace) (b : WordHead) {a z : Seed} {t : ℕ}
+    (H : execute seedTick t a=(z,[])) :
+    ChargedSegment (tick (C := C) (k := k) live) (.seed h g w b a) (.seed h g w b z) [] t := by
+  let done (s : Seed) : Bool := match s.phase with | .done => true | _ => false
+  refine transport seedTick (tick live) done (State.seed h g w b) ?_ ?_ ⟨t,le_rfl,H⟩
+  · rintro ⟨phase,_,_⟩ hs
+    cases phase <;> first | rfl | cases hs
+  · rintro ⟨phase,_,_⟩ hs
+    cases phase <;> first | rfl | cases hs
+
+private theorem compare_lift (live : Lanes) (h : RecordHold) (r : Row)
+    (w : Workspace) (b : WordHead) {a z : Compare} {t : ℕ}
+    (H : execute compareTick t a=(z,[])) :
+    ChargedSegment (tick (C := C) (k := k) live) (.compare h r w b a) (.compare h r w b z) [] t := by
+  let done (s : Compare) : Bool := match s.mode with | .done _ => true | _ => false
+  refine transport compareTick (tick live) done (State.compare h r w b) ?_ ?_ ⟨t,le_rfl,H⟩
+  · rintro ⟨mode,_,_⟩ hs
+    cases mode <;> first | rfl | cases hs
+  · rintro ⟨mode,_,_⟩ hs
+    cases mode <;> first | rfl | cases hs
+
+private theorem capture_lift (live : Lanes) (h : RecordHold) {a b : PublicEuclidRotation.State}
+    {t : ℕ} (H : ChargedSegment PublicEuclidRotation.tick a b [] t) :
+    ChargedSegment (tick (C := C) (k := k) live) (.capture h a) (.capture h b) [] t := by
+  let done (s : PublicEuclidRotation.State) : Bool := match s with | .started _ => true | _ => false
+  refine transport PublicEuclidRotation.tick (tick live) done (State.capture h) ?_ ?_ H
+  · intro s hs
+    cases s <;> first | rfl | cases hs
+  · intro s hs
+    cases s <;> first | rfl | cases hs
+
+private theorem on_cycle (live : Lanes) (h : RecordHold) (n : ℕ) (s : PublicRemainderCycle.State) :
+    execute (tick (C := C) (k := k) live) n (.reduce h s) =
+      let q := execute PublicRemainderCycle.tick n s
+      (.reduce h q.1,q.2) := by
+  induction n generalizing s with
+  | zero => rfl
+  | succ n ih => simp only [execute.eq_2,tick,ih]
+
+private theorem clear_factor (r : Row) (x g : PackedHead) (w : Workspace) (b : WordHead) :
+    let h : PublicEuclidRotation.WipeHold := ⟨r,x,g,w⟩
+    ChargedSegment PublicEuclidRotation.tick (.wiping ⟨.seek,b.past,b.rest⟩ h)
+      (PublicEuclidRotation.afterWipe ⟨.done,[],[]⟩ h) []
+      (((b.rest.length+1)+(b.rest.length+b.past.length+1))+1) := by
+  intro h
+  let done (s : Wipe Bool) : Bool := match s.mode with | .done => true | _ => false
+  refine PublicSquarefreeLayerFrame.relayCharged PublicRemainderSettle.wipeTick done
+    (fun s => .wiping s h) (fun s => PublicEuclidRotation.afterWipe s h)
+    ?_ ?_ ?_ _ _ _ [] (PublicRemainderSettle.wipe_from_split b.past b.rest) rfl
+  all_goals
+    rintro ⟨mode,_,_⟩ hs
+    cases mode <;> first | rfl | cases hs
+
+/-- Zero is the genuine erased remainder tape; otherwise this is the
+literal canonical remainder parser receipt. -/
+def ResidueHead {p : ℕ} [Fact p.Prime] (x : PackedHead) (v : (ZMod p)[X]) : Prop :=
+  (v=0 ∧ x=⟨[],[]⟩) ∨ ∃ n, x.past=[] ∧ readPadded x.rest=some (n,v)
+
+private theorem literalX2 {p : ℕ} [Fact p.Prime] :
+    ofDense ([0,0,1] : List (ZMod p)) = (X : (ZMod p)[X])^2 := by
+  ext j
+  change ([0,0,1] : List (ZMod p))[j]?.getD 0=((X : (ZMod p)[X])^2).coeff j
+  rw [coeff_X_pow]
+  rcases j with _ | _ | _ | j <;> simp
+
+def RowRetained (start stop : Row) : Prop :=
+  stop.input=start.input ∧ stop.output=start.output ∧ stop.master=start.master ∧
+  stop.fixed=start.fixed ∧ stop.frame.modulus=start.frame.modulus
+
+private theorem padded_append {p : ℕ} [Fact p.Prime] (a b : List (ZMod p)) :
+    paddedCoefficients (a++b)=paddedCoefficients a++paddedCoefficients b := by
+  simp [paddedCoefficients,framedWords,List.flatMap_append]
+
+private theorem padded_last {p : ℕ} [Fact p.Prime] (a : ZMod p) :
+    paddedCoefficients [a]=packet (canonicalBits (PublicRemainderCycle.mountedWidth p) a.val) := by
+  change packet (rawWord a++[false])++[] = _
+  rw [PublicNonmonicPowerIngress.padded_word,List.append_nil]
+  rfl
+
+private theorem padded_fence {p : ℕ} [Fact p.Prime] (xs : List (ZMod p)) (hn : xs≠[]) :
+    ∃ prior, paddedCoefficients xs=prior++[.sep] := by
+  rcases List.eq_nil_or_concat xs with h | ⟨pre,a,e⟩
+  · exact (hn h).elim
+  · have H : xs=pre++[a] := by simpa only [List.concat_eq_append] using e
+    refine ⟨paddedCoefficients pre++(canonicalBits (PublicRemainderCycle.mountedWidth p) a.val).map PackedCell.data,?_⟩
+    rw [H,padded_append,padded_last,packet,List.append_assoc]
+
+private theorem finish_regular_square {p : ℕ} [Fact p.Prime] (live : Lanes)
+    (h : RecordHold) (O : Ports) (l : Layout) (i : ℕ) (hist : List Bool)
+    (spent : O.fixed.spentExponent=⟨hist,[]⟩)
+    (b : WordHead) (g : (ZMod p)[X]) (monic : g.Monic) (degree : 2≤g.natDegree) :
+    let r := bankRow (p := p) O l i
+    let G := bank (dense g)
+    let w := PublicRemainderSecond.blank
+    ∃ stop : State C k live, ∃ t rr x currentFactor,
+      ChargedSegment (tick live)
+        (.seed h G w b ⟨.write .low true,r,⟨[],[]⟩⟩) stop [] t ∧
+      output stop=some (h,rr,G,x,w,currentFactor) ∧ RowRetained r rr ∧
+      ResidueHead x (((X : (ZMod p)[X])^2) %ₘ g) := by
+  intro r G w
+  let W := PublicRemainderCycle.mountedWidth p
+  let x := bank ([0,0,1] : List (ZMod p))
+  let pword := canonicalBits W p
+  have rmod : r.frame.modulus=⟨[],pword⟩ :=
+    PublicNonmonicNormalizedLower.liveModulus l W p i []
+  have seed := seed_lift (C := C) (k := k) live h G w b (seed_exact r rmod)
+  have routing : tick (C := C) (k := k) live (.seed h G w b ⟨.done,r,x⟩)=
+      (.compare h r w b ⟨.forward,x,G⟩,[]) := rfl
+  have first := seed.join (once live routing)
+  let d := dense g
+  have dlen : d.length=g.natDegree+1 := by simp [d,dense]
+  have span : (x.rest.length < G.rest.length) ↔ 2<g.natDegree := by
+    change (paddedCoefficients ([0,0,1] : List (ZMod p))).length <
+      (paddedCoefficients d).length ↔ _
+    rw [PublicRemainderFinite.paddedSpan,PublicRemainderFinite.paddedSpan,dlen]
+    change 3*(W+1)<(g.natDegree+1)*(W+1) ↔ _
+    rw [Nat.mul_lt_mul_right (by omega : 0<W+1)]
+    omega
+  have cmp := PublicRemainderDecision.compare_exact x.rest G.rest
+  change execute compareTick _ ⟨.forward,x,G⟩ =
+    (⟨.done (if x.rest.length<G.rest.length then .smaller else .again),x,G⟩,[]) at cmp
+  by_cases large : 2<g.natDegree
+  · simp only [ite_eq_left (span.mpr large)] at cmp
+    have read := compare_lift (C := C) (k := k) live h r w b cmp
+    have done : tick (C := C) (k := k) live (.compare h r w b ⟨.done .smaller,x,G⟩)=
+        (.smaller h r G x w b,[]) := rfl
+    refine ⟨_,_,r,x,b,(first.join read).join (once live done),rfl,⟨rfl,rfl,rfl,rfl,rfl⟩,?_⟩
+    have small : ((X : (ZMod p)[X])^2).degree < g.degree := by
+      rw [degree_eq_natDegree (pow_ne_zero _ X_ne_zero),degree_eq_natDegree monic.ne_zero]
+      simpa only [natDegree_X_pow,Nat.cast_lt] using large
+    rw [(modByMonic_eq_self_iff monic).2 small]
+    refine Or.inr ⟨2,rfl,?_⟩
+    simpa [x,bank,literalX2] using readPadded_padded ([0,0,1] : List (ZMod p))
+      (PublicHigherDerivativeTrim.canonical_kept [0,0] 1 one_ne_zero)
+  · simp only [ite_eq_right (fun h => large (span.mp h))] at cmp
+    have eqDegree : g.natDegree=2 := by omega
+    obtain ⟨gs,gshape⟩ := PublicSquarefreeGcd.leading_one_words d
+      (by simpa only [d,ofDense_dense] using monic)
+      (by rw [dlen]; simp only [d,ofDense_dense,Nat.add_sub_cancel])
+    have glen : gs.length=2 := by
+      rw [gshape,List.length_append,List.length_singleton,eqDegree] at dlen
+      omega
+    have gsem : ofDense (gs++[1])=g := by rw [← gshape]; exact ofDense_dense g
+    have gpos : gs≠[] := by intro e; rw [e,List.length_nil] at glen; omega
+    let one : WordHead := PublicQuotientComplete.oneWord p
+    have oneN : (canonicalBits W ((1 : ZMod p).val)).length=W := canonicalBits_length _ _
+    have oneNZ : canonicalBits W ((1 : ZMod p).val)≠[] := by
+      intro E
+      rw [E,List.length_nil] at oneN
+      change 0=rawWidth p+1 at oneN
+      omega
+    obtain ⟨preCells,lastSep⟩ := padded_fence gs gpos
+    have cellsG : G=⟨[],(preCells++[.sep])++packet (canonicalBits W ((1 : ZMod p).val))⟩ := by
+      change bank d=_
+      rw [gshape]
+      change (⟨[],paddedCoefficients (gs++[1])⟩ : PackedHead)=_
+      rw [padded_append,padded_last,lastSep]
+    let entry : PublicRemainderCycle.State := .upstream (.ready .again r G x one w)
+    let started : PublicRemainderCycle.State := .running (PublicRemainderCycle.body r G x one w)
+    have cmpRun := compare_lift (C := C) (k := k) live h r w b cmp
+    have rotateGate : tick (C := C) (k := k) live (.compare h r w b ⟨.done .again,x,G⟩)=
+        (.capture h (.wiping ⟨.seek,b.past,b.rest⟩ ⟨r,x,G,w⟩),[]) := rfl
+    have erase := clear_factor r x G w b
+    have cap := PublicEuclidRotation.captured_inlet r x w preCells
+      (canonicalBits W ((1 : ZMod p).val)) oneNZ
+    dsimp only at erase cap
+    rw [← cellsG] at cap
+    change ChargedSegment PublicEuclidRotation.tick
+      (PublicEuclidRotation.afterWipe ⟨.done,[],[]⟩ ⟨r,x,G,w⟩)
+      (.inlet entry) [] _ at cap
+    have launch := PublicEuclidRotation.launch_cycle r G x one w
+    have rotate := capture_lift (C := C) (k := k) live h ((erase.join cap).join launch)
+    have ready : tick (C := C) (k := k) live (.capture h (.started started))=
+        (.reduce h started,[]) := rfl
+    let q : PublicRemainderFinite.Front p := ⟨l,i,[],[0,0],1⟩
+    have hasReceipt : Nonempty (PublicRemainderFinite.Receipt 3 1 entry
+        O.word O.fixed O.original O.normalized G (1 : ZMod p) ((X : (ZMod p)[X])^2) g) := by
+      have F := PublicRemainderFinite.finite_from_again O.word O.fixed O.original O.normalized
+        hist spent gs (1 : ZMod p) gpos one_ne_zero q (by simpa only [q,List.length_cons,List.length_nil] using glen.symm)
+        (by exact one_ne_zero)
+      have rows : q.rows=([0,0,1] : List (ZMod p)) := rfl
+      have bankEq : (⟨[],paddedCoefficients (gs++[1])⟩ : PackedHead)=G := by
+        rw [← gshape]
+        rfl
+      have e : PublicRemainderCycle.State.upstream (q.inlet O.word O.fixed O.original O.normalized
+          G (1 : ZMod p))=entry := by
+        dsimp only [PublicRemainderFinite.Front.inlet]
+        rw [rows]
+        rfl
+      simpa only [rows,literalX2,gsem,eqDegree,natDegree_X_pow,Nat.sub_self,Nat.zero_add,
+        List.length_cons,List.length_nil,bankEq,e] using F
+    obtain ⟨F⟩ := hasReceipt
+    have stepExec : execute PublicRemainderCycle.tick (PublicRemainderFinite.passBudget p 3) entry=(F.final,[]) := by
+      simpa only [one_mul] using F.at_budget
+    let capClock := PublicRemainderFinite.passBudget p 3
+    have cpos : 0<capClock := by
+      simp only [capClock,PublicRemainderFinite.passBudget,PublicRemainderCycle.cutCost]
+      omega
+    have go : PublicRemainderCycle.tick entry=(started,[]) := rfl
+    have actual : execute PublicRemainderCycle.tick (capClock-1) started=(F.final,[]) := by
+      have same : capClock=capClock-1+1 := by omega
+      change execute PublicRemainderCycle.tick capClock entry=(F.final,[]) at stepExec
+      rw [same,nextExact go] at stepExec
+      exact stepExec
+    have terminal : ChargedSegment (tick (C := C) (k := k) live)
+        (.reduce h started) (.reduce h F.final) [] (capClock-1) :=
+      ⟨_,le_rfl,by rw [on_cycle,actual]⟩
+    have done := ((((first.join cmpRun).join (once live rotateGate)).join rotate).join (once live ready)).join terminal
+    have congruence : g ∣ (X : (ZMod p)[X])^2-F.value := by
+      simpa only [one_pow,map_one,mul_one] using F.scaled
+    have small : F.value.degree<g.degree := by
+      by_cases Z : F.value=0
+      · simpa only [Z,degree_zero] using bot_lt_iff_ne_bot.mpr (degree_ne_bot.mpr monic.ne_zero)
+      · rw [degree_eq_natDegree Z,degree_eq_natDegree monic.ne_zero]
+        exact_mod_cast F.smaller
+    have residue : (X : (ZMod p)[X])^2 %ₘ g=F.value :=
+      (modByMonic_eq_of_dvd_sub monic congruence).trans ((modByMonic_eq_self_iff monic).2 small)
+    let rr := bankRow (p := p) O F.layout F.last
+    have row : RowRetained r rr :=
+      ⟨rfl,rfl,rfl,rfl,(PublicNonmonicNormalizedLower.liveModulus F.layout W p F.last []).trans rmod.symm⟩
+    rcases F.observed with ⟨zero,eq⟩ | ⟨_,pre,a,an,eq,parse⟩
+    · refine ⟨_,_,rr,⟨[],[]⟩,one,done,?_,row,Or.inl ⟨residue.trans zero,rfl⟩⟩
+      rw [eq]
+      rfl
+    · refine ⟨_,_,rr,bank (pre++[a]),one,done,?_,row,Or.inr ⟨pre.length,rfl,?_⟩⟩
+      · rw [eq]; rfl
+      · simpa only [residue,bank] using parse
+
+/-- The suffix of the actual observed regular-unit initializer, not an
+entry accepting arbitrary finished unit heads. The prior segment is the
+one produced by the existing rearmed initializer. The first record may
+be in the older output preCells; its literal location is proof data. -/
+theorem mounted {p : ℕ} [Fact p.Prime] (live : Lanes)
+    {start : ResumeRepeat C k live} {events : List Bool} {clock : ℕ}
+    (pad : Bool) (v : SerialPark k) (original : PackedHead) (before : List PackedCell)
+    (O : Ports) (l : Layout) (i : ℕ) (fs : List (ZMod p)) (b : WordHead)
+    (s : ℕ) (sword : List Bool) (spos : 0<s) (value : represented id sword=s)
+    (ready : Ready v.z sword) (hist : List Bool) (spent : O.fixed.spentExponent=⟨hist,[]⟩)
+    (run : let R := rootPorts O (bank (fs++[1]))
+      let r := PublicQuotientUnit.unitSaved R l i fs b
+      ChargedSegment (resumeRepeatTick live) start
+        (.initializer ⟨[],[]⟩ (.quotient pad (v,original,⟨before,[]⟩)
+          (.emit (.unit r ⟨[],[]⟩)))) events clock)
+    (g : (ZMod p)[X]) (m : ℕ) (tail : List PackedCell) (gm : g.Monic) (degree : 2≤g.natDegree)
+    (first : before.reverse++factorFrame (ofDense (fs++[1]),s)=factorFrame (g,m)++tail) :
+    let R := rootPorts O (bank (fs++[1]))
+    let D := bank (dense g)
+    let h : RecordHold := ⟨v.flag,⟨(natFrame m++natFrame (dense g).length).reverse,[]⟩,
+      ⟨(factorFrame (g,m)).reverse,tail⟩⟩
+    ∃ stop : State C k live, ∃ t rr x currentFactor,
+      ChargedSegment (tick live) (.prior start) stop events t ∧
+      output stop=some (h,rr,D,x,PublicRemainderSecond.blank,currentFactor) ∧
+      RowRetained (bankRow (p := p) R l i) rr ∧
+      ResidueHead x (((X : (ZMod p)[X])^2) %ₘ g) := by
+  intro R D h
+  let r := PublicQuotientUnit.unitSaved R l i fs b
+  let q : RestartInitializer C k live :=
+    .quotient pad (v,original,⟨before,[]⟩) (.emit (.unit r ⟨[],[]⟩))
+  let observed : ResumeRepeat C k live := .initializer ⟨[],[]⟩ q
+  let u : RepeatUnit C k live := .prior (.front ⟨[],[]⟩ q)
+  let park := repeatUnitPark pad v original ⟨[],[]⟩ r
+  let oldOutput : PackedHead := ⟨(factorFrame (ofDense (fs++[1]),s)).reverse++before,[]⟩
+  let writer : Writer.State := ⟨.done,r.x,⟨(natFrame 1).reverse,[]⟩,r.work.coefficient,oldOutput⟩
+  obtain ⟨z,_,_,_,n,hn,N⟩ := mounted_repeat_unit (C := C) live pad v original ⟨[],[]⟩ before
+    R l i fs b s sword spos value ready
+  let last : ResumeUnit C k live :=
+    .unit (.body park z (.write (decide (p=2)) r.row.frame.modulus r.row.frame.left writer))
+  have enter : tick live (.prior observed)=(.unit (.unit u),[]) := rfl
+  have U : ChargedSegment (resumeUnitTick live) (.unit u) last [] _ :=
+    ⟨n,hn,by rw [on_resume_unit]; exact congrArg (fun z => (ResumeUnit.unit z.1,z.2)) N⟩
+  have begin := ((prior_lift live run).join (once live enter)).join (unit_lift live U)
+  have out : resumeUnitOutput last=some ⟨(factorFrame (g,m)++tail).reverse,[]⟩ := by
+    change some oldOutput=_
+    have E := congrArg List.reverse first
+    simpa only [List.reverse_append,List.reverse_reverse,oldOutput] using
+      congrArg (fun w : List PackedCell => some (⟨w,[]⟩ : PackedHead)) E
+  have owned : ResidentTerminalLoan p last :=
+    ⟨rfl,rfl,rfl,PublicNonmonicNormalizedLower.liveModulus l _ p i [],⟨1,rfl⟩,rfl⟩
+  have zeroRun : ChargedSegment (resumeUnitTick live) last last [] 0 := ⟨0,le_rfl,rfl⟩
+  obtain ⟨a,picked,j,hj,J⟩ := ResidentReceive.mounted live zeroRun owned g m tail out
+  let ruler : ReceiveOne.Ruler := ⟨r.row.frame.modulus,v.flag⟩
+  let actual : ResidentReceive.Loan :=
+    ⟨ruler,oldOutput,writer.tags,park.gcd,writer.count⟩
+  have readPick : ResidentReceive.loans last=some actual := rfl
+  have same : a=actual := Option.some.inj (picked.symm.trans readPick)
+  subst a
+  let hold : UnitHold :=
+    ⟨park.row,r.row.frame.left,park.contracted,park.reserve,park.spareTarget,park.spareDivisor,park.inverse⟩
+  let readStart : ResidentReceive.State C k live :=
+    .wiping false ruler oldOutput park.gcd writer.count ⟨.seek,writer.tags.past,writer.tags.rest⟩
+  let readDone : ResidentReceive.State C k live :=
+    .reading (.done ruler h.metadata h.suffix D ⟨[],[]⟩)
+  have baseGate : ResidentReceive.tick live (.prior last)=(readStart,[]) := by
+    simp only [ResidentReceive.tick,readPick]
+    rfl
+  have dispatch : tick live (.unit last)=(.receive hold readStart,[]) := by
+    simp only [tick,startReader,last,readPick]
+    rfl
+  have reader : ChargedSegment (ResidentReceive.tick live) readStart readDone []
+      (actual.inletCost+ReceiveOne.cost (decide (p=2)) m (dense g)) := by
+    cases j with
+    | zero => cases J
+    | succ j =>
+      refine ⟨j,by omega,?_⟩
+      simpa only [execute.eq_2,baseGate,List.nil_append] using J
+  have seeded : tick live (.receive hold readDone)=
+      (.seed h D PublicRemainderSecond.blank b ⟨.write .low true,r.row,⟨[],[]⟩⟩,[]) := by
+    cases v
+    rfl
+  obtain ⟨stop,t,rr,x,currentFactor,finish,readout,row,exactValue⟩ :=
+    finish_regular_square (C := C) (k := k) live h R l i hist spent b g gm degree
+  exact ⟨stop,_,rr,x,currentFactor,by
+    simpa only [List.append_nil] using
+      ((((begin.join (once live dispatch)).join (receive_lift live hold reader)).join
+        (once live seeded)).join finish),readout,row,exactValue⟩
+
+end RegularUnitSquare
+
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialOddTag
