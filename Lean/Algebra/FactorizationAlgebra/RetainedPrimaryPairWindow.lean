@@ -917,5 +917,93 @@ theorem collectAfterFirstSeal_plateau_proper
     (by decide) (cap-3) (Nat.add_sub_of_le (reachedCap_ge_three A)) stable
 
 
+
+/-- Start the reached collector from the literal certified first seal.
+The native guard either supplies the returned proper pair or opens the
+same reached collector on its single ready reply. A first stop/refusal
+is outside this scoped endpoint. -/
+noncomputable def collectAfterFirstSealGuarded
+    (hE : 1 < orderOf (p : ZMod Q))
+    (fallback : RetainedScalarRootPort (PrimaryFirstWindow.Coefficient A) Q)
+    (hf : denseCertificatePolynomial f = h) :
+    Option ((ZMod p)[X] × (ZMod p)[X]) :=
+  let c₀ := PrimaryPairWindow.firstChart A f tp start hE fallback
+  let cert := PrimaryPairWindow.firstIngress_scheduled A f tp start hE fallback hf
+  let _ : DecidableEq (Next (tower A 2)) := Classical.decEq _
+  match FirstPairReceive.runGradeZeroAtDegree c₀ p (PrimaryPairWindow.cardWord p n) (Q*d) cert with
+  | some (.inr bank) =>
+      match IssuedPowerPreflight.drive (tower A 2) (reader 2)
+          (reachedContext A f tp start port 2) (reachedCard p n 2) bank 3 cap with
+      | .inl (.inr (_,_,g,b)) =>
+          some (denseCertificatePolynomial g,denseCertificatePolynomial b)
+      | .inr (_,some r) =>
+          collectReachedAtCard A f tp start port reader (reachedCard p n) cap (cap-3) 2 r
+      | _ => none
+  | _ => none
+
+/-- On the certified first-seal branch and unchanged-depth schedule,
+use the split or the individual signed witnesses from the actual
+level-three guard. No independent reference reply is a hypothesis. -/
+theorem collectAfterFirstSealGuarded_plateau_proper
+    (hE : 1 < orderOf (p : ZMod Q))
+    (fallback : RetainedScalarRootPort (PrimaryFirstWindow.Coefficient A) Q)
+    (hf : denseCertificatePolynomial f = h)
+    (hprod : (h).map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j)))
+    (depth : PrimaryCoefficientHandoff.depth p Q 3 = PrimaryCoefficientHandoff.depth p Q 2)
+    (finiteCharts : (i : ℕ) → Fintype (Next (tower A i)))
+    (ch : (i : ℕ) → CharP (Next (tower A i)) p)
+    (bank : MountedOwnerLoop.Banks (PrimaryFirstWindow.Coefficient A) n s (a+1))
+    (first : FirstPairReceive.runGradeZeroAtDegree (PrimaryPairWindow.firstChart A f tp start hE fallback)
+      p (PrimaryPairWindow.cardWord p n) (Q*d)
+      (PrimaryPairWindow.firstIngress_scheduled A f tp start hE fallback hf) = some (.inr bank))
+    (stable : ∀ i : ℕ, 2 ≤ i → i + 2 ≤ cap →
+      PrimaryCoefficientHandoff.depth p Q (i+2) = PrimaryCoefficientHandoff.depth p Q (i+1)) :
+    ∃ g b, collectAfterFirstSealGuarded A f tp start port reader hE fallback hf = some (g,b) ∧
+      ProperSplit h g b := by
+  let c₀ := PrimaryPairWindow.firstChart A f tp start hE fallback
+  let cert := PrimaryPairWindow.firstIngress_scheduled A f tp start hE fallback hf
+  let _ : Fintype (Next (tower A 2)) := finiteCharts 2
+  let _ : CharP (Next (tower A 2)) p := ch 2
+  let _ : DecidableEq (Next (tower A 2)) := Classical.decEq _
+  have hDegree : denseMaskDegree c₀.cover = Q*d := calc
+    _ = (denseCertificatePolynomial c₀.cover).natDegree := denseMaskDegree_exact _
+    _ = c₀.F.natDegree := congrArg Polynomial.natDegree cert.cover
+    _ = _ := cert.width.symm
+  have hFirstRun : FirstPairReceive.run c₀ p (PrimaryPairWindow.cardWord p n) = some (.inr bank) := calc
+    _ = FirstPairReceive.runAtDegree c₀ p (PrimaryPairWindow.cardWord p n) (Q*d) := by
+      unfold FirstPairReceive.run
+      rw [hDegree]
+    _ = _ := (FirstPairReceive.runGradeZeroAtDegree_eq c₀ p (PrimaryPairWindow.cardWord p n)
+      (Q*d) cert).symm.trans first
+  have hFirst : MountedOwnerLoop.first c₀ = some (.inr bank) :=
+    (PrimaryPairWindow.first_exact A f tp start hE fallback hf hprod).symm.trans hFirstRun
+  have hWidth : 1 < s := PrimaryPairWindow.firstIngress_word_width A cert
+  have hCards : reachedCard p n = (fun i => @Fintype.card _ (finiteCharts i)) := by
+    funext i
+    let _ : Fintype (Next (tower A i)) := finiteCharts i
+    exact reachedCard_exact A i
+  have H := IssuedPowerPreflight.first_plateau_after_seal A depth f hf hWidth tp hprod start
+    (FirstPairAssembly.compatiblePolicy Fact.out hE fallback) (port 2) bank hFirst (reader 2) 3 cap
+  dsimp only at H
+  rw [← congrFun hCards 2] at H
+  rcases H with ⟨i,x,g,b,hDrive,hProper⟩ | ⟨cs,r,V,hDrive,_,_,obs,live⟩
+  · refine ⟨denseCertificatePolynomial g,denseCertificatePolynomial b,?_,hProper⟩
+    unfold collectAfterFirstSealGuarded
+    dsimp only
+    erw [first]
+    dsimp only [reachedContext,PrimaryAnchoredDrive.ctx,PrimaryReachedDrive.ctx] at hDrive ⊢
+    erw [hDrive]
+  · obtain ⟨g,b,hRun,hProper⟩ := collectReached_plateau_proper A f tp start port reader finiteCharts hf hprod ch
+      r V obs live.2 (by decide) (cap-3) (Nat.add_sub_of_le (reachedCap_ge_three A)) stable
+    refine ⟨g,b,?_,hProper⟩
+    unfold collectAfterFirstSealGuarded
+    dsimp only
+    erw [first]
+    dsimp only [reachedContext,PrimaryAnchoredDrive.ctx,PrimaryReachedDrive.ctx] at hDrive ⊢
+    erw [hDrive]
+    change collectReachedAtCard A f tp start port reader (reachedCard p n) cap (cap-3) 2 r = _
+    rw [hCards]
+    exact hRun
+
 end
 end PrimeFieldFactorization.RiemannRoch.PrimaryPairWindow
