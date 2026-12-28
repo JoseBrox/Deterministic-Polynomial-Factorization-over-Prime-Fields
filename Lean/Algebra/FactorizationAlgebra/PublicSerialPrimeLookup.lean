@@ -1208,6 +1208,351 @@ theorem mounted_held_prime_seat (live : Lanes) (u : FirstEulerReserve)
       [.start] rs view,execute.eq_1,List.nil_append]
   simpa only [List.nil_append] using (P.join Q).join U
 
+/-- The divider advances only the old opposed head on this one row.
+The added list is its missing left side, not a second recording tape. -/
+private def carryEulerOpposed (s : FirstEulerState C k k₀) (past : List Bool) : List Bool :=
+  match s with
+  | .seating _ (.run _ _ _ (.old (.reduction ⟨.ready _, b::_, _, _⟩ _))) => b::past
+  | _ => past
+
+private inductive EulerRejectedBank where
+  | untouched (ports : EulerInit.Ports)
+  | occupied (frame : CycleFrame) (base exponent : WordHead)
+
+/-- No parked copy of the old `Park`: its actual five trial owners have
+moved to the old restoring product. The independently owned residue and
+Euler banks are still occupied where the original stop left them. -/
+private structure EulerRejectedInlet (k : Nat) where
+  held : FirstEulerHeld k
+  prime : WordHead
+  guide : List Cell
+  trial : RawCandidateFirstComposite.State
+  residue : EraseHead Cell
+  bank : EulerRejectedBank
+
+private def eulerRejectedInlet (held : FirstEulerHeld k) (p : WordHead) (g : List Cell)
+    (park : SharedSiteEulerSeat.Park) (past : List Bool) (l r : List Cell)
+    (bank : EulerRejectedBank) : Option (EulerRejectedInlet k) :=
+  match park.gate,park.raw.rest,past with
+  | .finished true [] [.lower ⟨.done true,lp,[]⟩],[],b::bs =>
+    some ⟨held,p,g,
+      .restoring ⟨⟨.gather,park.raw.past,[]⟩,⟨.gather,lp,[]⟩,⟨.gather,b::bs,[]⟩,
+        ConductorUniformSignedIngress.Reset.startTwo park.trialLeft park.trialRight,park.counter⟩,
+      ⟨.gather,l,r⟩,bank⟩
+  | _,_,_ => none
+
+/-- Only both original rejecting terminal shapes qualify. In particular
+a zero residue is not represented by a false Euler-power reply. -/
+private def getEulerRejected (s : FirstEulerState C k k₀) (past : List Bool) :
+    Option (EulerRejectedInlet k) :=
+  match s with
+  | .seating h (.run p g park (.old (.refused ⟨.done .zero,[],l,r⟩ ports))) =>
+    eulerRejectedInlet h p g park past l r (.untouched ports)
+  | .seating h (.run p g park (.running (.done false f base e) l r)) =>
+    eulerRejectedInlet h p g park past l r (.occupied f base e)
+  | _ => none
+
+private inductive FirstEulerWithSpent (C k k₀ : Nat) where
+  | watching (old : FirstEulerState C k k₀) (opposedPast : List Bool)
+  | reclaimInlet (owned : EulerRejectedInlet k)
+
+private def startFirstEulerWithSpent (wire : List Bool) (a b : BaseBitPair)
+    (work : PublicHigherCutoffOperands.Work k) (req : Option Request)
+    (dst : SharedSiteEndpoint.Blank) : FirstEulerWithSpent C k k₀ :=
+  .watching (startFirstEuler wire a b work req dst) []
+
+private def requestFirstEulerWithSpent : FirstEulerWithSpent C k k₀ → Option (FirstEulerWithSpent C k k₀)
+  | .watching s [] => (requestFirstEuler s).map (fun r => .watching r [])
+  | _ => none
+
+/-- One old tick, including the actual last rejecting row. On that same
+row surrender the reached trial/residue/Euler owners to the inlet, with
+no extra read, false trial, or fabricated blank. This version stops
+there; cleaning and releasing the next trial is a separate caller. -/
+private def firstEulerWithSpentTick (live : Lanes) :
+    FirstEulerWithSpent C k k₀ → FirstEulerWithSpent C k k₀ × List Event
+  | .watching s past =>
+    let z := firstEulerTick live s
+    let past' := carryEulerOpposed s past
+    let next : FirstEulerWithSpent C k k₀ :=
+      match getEulerRejected z.1 past' with
+      | some r => .reclaimInlet r
+      | none => .watching z.1 past'
+    (next,z.2)
+  | s@(.reclaimInlet _) => (s,[])
+
+/-- The native bit read consumes the very same right side and keeps
+its bit at the front of the same opposed head's left side. -/
+private theorem firstEulerWithSpent_remainder_bit (live : Lanes) (h : FirstEulerHeld k)
+    (p : WordHead) (g : List Cell) (park : SharedSiteEulerSeat.Park)
+    (u : EulerInit.Ports) (cl : ConductorRemainderTape.Class)
+    (b : Bool) (bs past : List Bool) (l r : List Cell) :
+    firstEulerWithSpentTick live
+        (.watching (.seating h (.run p g park (.old (.reduction ⟨.ready cl,b::bs,l,r⟩ u))))
+          past : FirstEulerWithSpent C k k₀) =
+      (.watching (.seating h (.run p g park (.old (.reduction ⟨.scan b false,bs,l,r⟩ u))))
+        (b::past),[]) := rfl
+
+/-- The old zero-refusal row itself hands the reached residue, untouched
+Euler ports and occupied restoring product to the new caller. -/
+private theorem firstEulerWithSpent_zero_release (live : Lanes) (h : FirstEulerHeld k)
+    (p : WordHead) (g : List Cell) (park : SharedSiteEulerSeat.Park)
+    (u : EulerInit.Ports) (past : List Bool) (l r : List Cell) (port : EulerRejectedInlet k)
+    (ready : eulerRejectedInlet h p g park past l r (.untouched u) = some port) :
+    firstEulerWithSpentTick live
+        (.watching (.seating h (.run p g park (.old (.reduction ⟨.done .zero,[],l,r⟩ u))))
+          past : FirstEulerWithSpent C k k₀) = (.reclaimInlet port,[]) := by
+  change ((match eulerRejectedInlet h p g park past l r (.untouched u) with
+    | some i => (.reclaimInlet i : FirstEulerWithSpent C k k₀)
+    | none => .watching (.seating h (.run p g park (.old (.refused ⟨.done .zero,[],l,r⟩ u)))) past),
+    []) = (.reclaimInlet port,[])
+  rw [ready]
+
+private inductive EulerBankReclaim where
+  | unused (ports : EulerInit.Ports)
+  | wiping (words : Fin 7 → EraseHead Bool) (ruler : EraseHead Cell)
+
+private def beginEulerBankReclaim : EulerRejectedBank → EulerBankReclaim
+  | .untouched u => .unused u
+  | .occupied f base e =>
+    let toErase (h : WordHead) : EraseHead Bool := ⟨.gather,h.past,h.rest⟩
+    .wiping (fun i =>
+      match i.val with
+      | 0 => toErase f.tapes.t0
+      | 1 => toErase f.tapes.t1
+      | 2 => toErase f.tapes.t2
+      | 3 => toErase f.modulus
+      | 4 => toErase f.multiplier
+      | 5 => toErase base
+      | _ => toErase e) ⟨.gather,f.left,f.here⟩
+
+private def eulerBankReclaimTick : EulerBankReclaim → EulerBankReclaim × List Event
+  | s@(.unused _) => (s,[])
+  | .wiping words ruler =>
+    (.wiping (fun i => (eraseHeadTick (words i)).1) (eraseHeadTick ruler).1,[])
+
+private def eulerClearedWord (s : EraseHead Bool) : Option WordHead :=
+  match s with
+  | ⟨.ready,[],[]⟩ => some ⟨s.past,s.rest⟩
+  | _ => none
+
+/-- Return the actual seven cleared physical heads. The finite selector
+returns to abc only after all three physical operand tapes are blank.
+The separately generated ruler must also have been erased. -/
+private def eulerBankReclaimed : EulerBankReclaim → Option EulerInit.Ports
+  | .unused u => some u
+  | .wiping words ⟨.ready,[],[]⟩ => do
+    let a ← eulerClearedWord (words 0)
+    let z ← eulerClearedWord (words 1)
+    let append ← eulerClearedWord (words 2)
+    let p ← eulerClearedWord (words 3)
+    let bit ← eulerClearedWord (words 4)
+    let base ← eulerClearedWord (words 5)
+    let e ← eulerClearedWord (words 6)
+    pure ⟨.abc,⟨base,p,a,z⟩,append,bit,e⟩
+  | _ => none
+
+private theorem eulerBankReclaim_run (words : Fin 7 → EraseHead Bool) (ruler : EraseHead Cell) (j : Nat) :
+    execute eulerBankReclaimTick j (.wiping words ruler) =
+      (.wiping (fun i => (execute eraseHeadTick j (words i)).1) (execute eraseHeadTick j ruler).1,[]) := by
+  induction j generalizing words ruler with
+  | zero => rfl
+  | succ j ih => exact ih _ _
+
+/-- An on-run clock for the simultaneous word and ruler erasers. Each
+hypothesis refers to an actual returned head extent, including history. -/
+private theorem eulerBankReclaimed_at (words : Fin 7 → EraseHead Bool) (l r : List Cell) (j : Nat)
+    (W : ∀ i, ∃ a b, words i = ⟨.gather,a,b⟩ ∧ eraseCost a b ≤ j)
+    (R : eraseCost l r ≤ j) :
+    eulerBankReclaimed
+      (execute eulerBankReclaimTick j (.wiping words ⟨.gather,l,r⟩)).1 =
+      some FirstEulerReserve.boot.ports := by
+  have E (i : Fin 7) : (execute eraseHeadTick j (words i)).1 = ⟨.ready,[],[]⟩ := by
+    obtain ⟨a,b,H,K⟩ := W i
+    rw [H]
+    exact congrArg Prod.fst (eraseHeadAtCap a b j K)
+  have w : (fun i => (execute eraseHeadTick j (words i)).1) =
+      fun _ => (⟨.ready,[],[]⟩ : EraseHead Bool) := funext E
+  have z := congrArg Prod.fst (eraseHeadAtCap l r j R)
+  rw [eulerBankReclaim_run,w,z]
+  rfl
+
+private structure EulerReclaimWork (k : Nat) where
+  held : FirstEulerHeld k
+  prime : WordHead
+  guide : List Cell
+  trial : RawCandidateFirstComposite.State
+  residue : EraseHead Cell
+  bank : EulerBankReclaim
+
+private def EulerRejectedInlet.beginReclaim (s : EulerRejectedInlet k) : EulerReclaimWork k :=
+  ⟨s.held,s.prime,s.guide,s.trial,s.residue,beginEulerBankReclaim s.bank⟩
+
+/-- The trial reset, residue wipe and extra Euler erasers run in one
+fixed product. None touches the loaned original modulus or guide. -/
+private def eulerReclaimProduct (s : EulerReclaimWork k) : EulerReclaimWork k × List Event :=
+  (⟨s.held,s.prime,s.guide,(RawCandidateFirstComposite.tick s.trial).1,
+    (eraseHeadTick s.residue).1,(eulerBankReclaimTick s.bank).1⟩,[])
+
+private theorem eulerReclaimProduct_run (s : EulerReclaimWork k) (j : Nat) :
+    execute eulerReclaimProduct j s =
+      (⟨s.held,s.prime,s.guide,(execute RawCandidateFirstComposite.tick j s.trial).1,
+        (execute eraseHeadTick j s.residue).1,(execute eulerBankReclaimTick j s.bank).1⟩,[]) := by
+  induction j generalizing s with
+  | zero => cases s; rfl
+  | succ j ih => exact ih (eulerReclaimProduct s).1
+
+private def eulerReclaimReserve (s : EulerReclaimWork k) : Option FirstEulerReserve :=
+  match s.residue with
+  | ⟨.ready,[],[]⟩ => (eulerBankReclaimed s.bank).map (fun u => ⟨u,⟨s.residue.rest⟩⟩)
+  | _ => none
+
+/-- The existing trial controller only issues .next on ready false.
+An equal exclusive endpoint has actual ready true, with no writer. -/
+private def eulerTrialExhausted : RawCandidateFirstComposite.Work → Bool
+  | ⟨⟨.ready,[],[]⟩,⟨.ready,[],[]⟩,⟨.ready,[],[]⟩,
+      .original ⟨.ready,_,_⟩,⟨.ready true,_,_,_,_⟩⟩ => true
+  | _ => false
+
+private inductive FirstEulerRearming (C k k₀ : Nat) where
+  | following (s : FirstEulerWithSpent C k k₀)
+  | cleaning (s : EulerReclaimWork k)
+  | exhausted (held : FirstEulerHeld k) (p : WordHead) (g : List Cell)
+      (trial : RawCandidateFirstComposite.Work) (reserve : FirstEulerReserve)
+
+private def eulerReclaimReturn (s : EulerReclaimWork k) : Option (FirstEulerRearming C k k₀) := do
+  let u ← eulerReclaimReserve s
+  match s.trial with
+  | .next port =>
+    let h : FirstRetryHeld C k := ⟨originalGate s.held.serial s.prime s.guide,
+      s.held.replyPark,s.held.query,s.held.cache⟩
+    some (.following (.watching (.retry (.active (.form h port.writer
+      ⟨port.lower,port.opposed,port.divisor⟩ .next)) u) []))
+  | .restoring t =>
+    if eulerTrialExhausted t then some (.exhausted s.held s.prime s.guide t u) else none
+  | .rejected _ _ => none
+
+private def eulerRearmWorkTick (s : EulerReclaimWork k) :
+    FirstEulerRearming C k k₀ × List Event :=
+  match eulerReclaimReturn s with
+  | some z => (z,[])
+  | none => (.cleaning (eulerReclaimProduct s).1,[])
+
+private def startFirstEulerRearming (wire : List Bool) (a b : BaseBitPair)
+    (work : PublicHigherCutoffOperands.Work k) (req : Option Request)
+    (dst : SharedSiteEndpoint.Blank) : FirstEulerRearming C k k₀ :=
+  .following (startFirstEulerWithSpent wire a b work req dst)
+
+private def requestFirstEulerRearming : FirstEulerRearming C k k₀ → Option (FirstEulerRearming C k k₀)
+  | .following s => (requestFirstEulerWithSpent s).map FirstEulerRearming.following
+  | _ => none
+
+/-- The first row from reclaimInlet is the first actual cleanup row, not
+an adapter tick. The ready output is the old charged writing path, or
+an explicit exclusive-endpoint stop. No reset writes the original
+modulus, predicate park, query or cache, and no global coordinate is
+asserted for either erased left-growing tape. -/
+private def firstEulerRearmingTick (live : Lanes) :
+    FirstEulerRearming C k k₀ → FirstEulerRearming C k k₀ × List Event
+  | .following (.reclaimInlet s) => eulerRearmWorkTick s.beginReclaim
+  | .following s =>
+    let z := firstEulerWithSpentTick live s
+    (.following z.1,z.2)
+  | .cleaning s => eulerRearmWorkTick s
+  | s@(.exhausted _ _ _ _ _) => (s,[])
+
+/-- The old trial suffix expressed on its actual restoring inlet.
+The compatibility false state is used only in this proof's rewrite;
+it is not passed to either executable controller. -/
+private theorem eulerReclaim_trial_suffix (w a endpoint : Nat) (counterTail trialTail : List Cell)
+    (rows : List Digit) (W : rows.length=w) (width : 2≤w)
+    (next : a+1<endpoint) (bound : endpoint<2^w) :
+    let bs := canonicalBits w a
+    let trial : RawCandidateFirstComposite.Work :=
+      ⟨⟨.gather,(RawCandidateLower.frame bs).reverse,[]⟩,⟨.gather,bs.reverse,[]⟩,
+        ⟨.gather,ConductorTrialPrimeTape.candidate w a,[]⟩,
+        ConductorUniformSignedIngress.Reset.startTwo [.start] (rows.map .raw ++ .stop::trialTail),
+        RawCandidateFirstComposite.parkedAt w a endpoint counterTail⟩
+    execute RawCandidateFirstComposite.tick ((2*w+2)+1) (.restoring trial) =
+      (.next (RawCandidateFirstComposite.nextPort w (a+1) endpoint counterTail trialTail),[]) := by
+  intro bs trial
+  have edge : RawCandidateFirstComposite.tick
+      (.rejected (RawCandidateFirstComposite.parkedAt w a endpoint counterTail)
+        (RawCandidateFirstComposite.falseAt w a rows trialTail)) = (.restoring trial,[]) := by
+    simp [RawCandidateFirstComposite.tick,RawCandidateFirstComposite.falseAt,RawCandidateLower.installed,trial,bs]
+  have H := RawCandidateFirstComposite.reuse_false_on_next w a endpoint counterTail trialTail
+    rows W width next bound
+  rw [show RawCandidateFirstComposite.reuseCost w = ((2*w+2)+1)+1 by
+    simp [RawCandidateFirstComposite.reuseCost],execute.eq_2,edge] at H
+  simpa only [List.nil_append] using H
+
+/-- The wrapper clocks the real product only until its first ready row. -/
+private theorem eulerRearm_before_ready (live : Lanes) (s : EulerReclaimWork k) (j : Nat)
+    (fresh : ∀ i<j, eulerReclaimReturn (C:=C) (k₀:=k₀) (execute eulerReclaimProduct i s).1 = none) :
+    execute (firstEulerRearmingTick (C:=C) (k₀:=k₀) live) j (.cleaning s) =
+      (.cleaning (execute eulerReclaimProduct j s).1,[]) := by
+  induction j generalizing s with
+  | zero => rfl
+  | succ j ih =>
+    have first : eulerReclaimReturn (C:=C) (k₀:=k₀) s = none :=
+      fresh 0 (Nat.zero_lt_succ _)
+    have rest (i : Nat) (hi : i<j) :
+        eulerReclaimReturn (C:=C) (k₀:=k₀)
+          (execute eulerReclaimProduct i (eulerReclaimProduct s).1).1 = none :=
+      fresh (i+1) (by omega)
+    have row : firstEulerRearmingTick (C:=C) (k₀:=k₀) live (.cleaning s) =
+        (.cleaning (eulerReclaimProduct s).1,[]) := by
+      change eulerRearmWorkTick s = _
+      unfold eulerRearmWorkTick
+      rw [first]
+    rw [execute.eq_2,row]
+    exact congrArg (fun q : FirstEulerRearming C k k₀ × List Event => (q.1,[] ++ q.2))
+      (ih (eulerReclaimProduct s).1 rest)
+
+/-- A common physical component cap is only a bound. The actual elapsed
+clock ends at the first qualifying state plus its real release row;
+it does not idle through the remaining part of that component cap. -/
+private theorem eulerRearm_charged_at (live : Lanes) (s : EulerReclaimWork k) (cap : Nat)
+    (ready : (eulerReclaimReturn (C:=C) (k₀:=k₀) (execute eulerReclaimProduct cap s).1).isSome = true) :
+    ∃ (j : Nat), j≤cap ∧ ∃ (z : FirstEulerRearming C k k₀),
+      eulerReclaimReturn (execute eulerReclaimProduct j s).1 = some z ∧
+        execute (firstEulerRearmingTick live) (j+1) (.cleaning s) = (z,[]) := by
+  let good (i : Nat) :=
+    (eulerReclaimReturn (C:=C) (k₀:=k₀) (execute eulerReclaimProduct i s).1).isSome = true
+  have E : ∃ i, good i := ⟨cap,ready⟩
+  let j := Nat.find E
+  have J : j≤cap := Nat.find_min' E ready
+  have G : good j := Nat.find_spec E
+  have old (i : Nat) (hi : i<j) :
+      eulerReclaimReturn (C:=C) (k₀:=k₀) (execute eulerReclaimProduct i s).1 = none := by
+    cases F : eulerReclaimReturn (C:=C) (k₀:=k₀) (execute eulerReclaimProduct i s).1 with
+    | none => rfl
+    | some z =>
+      have K : good i := congrArg Option.isSome F
+      have L : j ≤ i := Nat.find_min' E K
+      omega
+  cases F : eulerReclaimReturn (C:=C) (k₀:=k₀) (execute eulerReclaimProduct j s).1 with
+  | none =>
+    have bad : false = true := (congrArg Option.isSome F).symm.trans G
+    cases bad
+  | some z =>
+    refine ⟨j,J,z,F,?_⟩
+    have H := eulerRearm_before_ready (C:=C) (k₀:=k₀) live s j old
+    have row : firstEulerRearmingTick (C:=C) (k₀:=k₀) live
+        (.cleaning (execute eulerReclaimProduct j s).1) = (z,[]) := by
+      change eulerRearmWorkTick (execute eulerReclaimProduct j s).1 = _
+      unfold eulerRearmWorkTick
+      rw [F]
+    have release : execute (firstEulerRearmingTick (C:=C) (k₀:=k₀) live) 1
+        (.cleaning (execute eulerReclaimProduct j s).1) = (z,[]) := by
+      rw [execute.eq_2,row]
+      rfl
+    exact join_empty _ H release
+
+private theorem eulerRearm_inlet_clock (live : Lanes) (s : EulerRejectedInlet k) (j : Nat) :
+    execute (firstEulerRearmingTick (C:=C) (k₀:=k₀) live) (j+1) (.following (.reclaimInlet s)) =
+      execute (firstEulerRearmingTick live) (j+1) (.cleaning s.beginReclaim) := rfl
+
 private theorem firstEuler_seating_projection (live : Lanes) (held : FirstEulerHeld k)
     (s : SharedSiteEulerSeat.State) (t : Nat) :
     execute (firstEulerTick live) t (.seating held s : FirstEulerState C k k₀) =
@@ -1215,6 +1560,387 @@ private theorem firstEuler_seating_projection (live : Lanes) (held : FirstEulerH
   induction t generalizing s with
   | zero => rfl
   | succ t ih => simp only [execute.eq_2,firstEulerTick,ih,List.nil_append]
+
+/-- The reduction inlet which the original seat actually reaches.
+This is a view of its owners, not another reducer or input mount. -/
+private def eulerReductionAt (held : FirstEulerHeld k) (p : WordHead) (g : List Cell)
+    (park : SharedSiteEulerSeat.Park) (u : EulerInit.Ports) (s : ConductorRemainderTape.State) :
+    FirstEulerState C k k₀ :=
+  .seating held (.run p g park (.old (.reduction s u)))
+
+private theorem eulerWithSpent_reduction_step (live : Lanes) (held : FirstEulerHeld k)
+    (p : WordHead) (g : List Cell) (park : SharedSiteEulerSeat.Park) (u : EulerInit.Ports)
+    (s : ConductorRemainderTape.State) (past : List Bool)
+    (openRow : ∀ c, s.mode ≠ .done c) :
+    let inlet := eulerReductionAt (C:=C) (k₀:=k₀) held p g park u s
+    firstEulerWithSpentTick live (.watching inlet past) =
+      (.watching (eulerReductionAt held p g park u (ConductorRemainderTape.tick s).1)
+        (carryEulerOpposed inlet past),[]) := by
+  intro inlet
+  rcases s with ⟨m,bs,l,r⟩
+  cases m with
+  | done c => exact (openRow c rfl).elim
+  | ready | scan | back | bad => rfl
+
+/-- Only the existing remainder bit-read changes the two sides of the
+owned dividend. This is the same prefix relation as the trial reducer,
+now on the literal Euler wrapper carry and its existing reduction row. -/
+private theorem eulerWithSpent_opposed_frame (held : FirstEulerHeld k) (p : WordHead)
+    (g : List Cell) (park : SharedSiteEulerSeat.Park) (u : EulerInit.Ports)
+    (s : ConductorRemainderTape.State) (past : List Bool) :
+    (carryEulerOpposed (eulerReductionAt (C:=C) (k₀:=k₀) held p g park u s) past).reverse ++
+      (ConductorRemainderTape.tick s).1.input = past.reverse ++ s.input := by
+  rcases s with ⟨m,bs,l,r⟩
+  cases m with
+  | ready =>
+    cases bs <;> simp [eulerReductionAt,carryEulerOpposed,ConductorRemainderTape.tick,
+      List.reverse_cons,List.append_assoc]
+  | done | bad => rfl
+  | scan =>
+    cases r with
+    | nil => rfl
+    | cons a r => cases a <;> first | rfl | cases l <;> rfl
+  | back =>
+    cases r with
+    | nil => rfl
+    | cons a r => cases a <;> first | rfl | cases l <;> rfl
+
+/-- Lift the old compute equation to the same charged wrapper, stopping
+at the reached reducer boundary rather than padding across its transfer
+row. No additional division or dividend construction is performed. -/
+private theorem eulerWithSpent_reduction_prefix (live : Lanes) (held : FirstEulerHeld k)
+    (p : WordHead) (g : List Cell) (park : SharedSiteEulerSeat.Park) (u : EulerInit.Ports)
+    (n : Nat) (s z : ConductorRemainderTape.State) (past : List Bool)
+    (R : (execute ConductorRemainderTape.tick n s).1 = z) :
+    ∃ (j : Nat), j ≤ n ∧ ∃ (spent : List Bool),
+      execute (firstEulerWithSpentTick (C:=C) (k₀:=k₀) live) j
+          (.watching (eulerReductionAt held p g park u s) past) =
+        (.watching (eulerReductionAt held p g park u z) spent,[]) ∧
+      spent.reverse ++ z.input = past.reverse ++ s.input := by
+  induction n generalizing s past with
+  | zero =>
+    change s = z at R
+    subst z
+    exact ⟨0,Nat.zero_le _,past,rfl,rfl⟩
+  | succ n ih =>
+    by_cases D : ∃ c, s.mode = .done c
+    · obtain ⟨c,H⟩ := D
+      have frozen : ConductorRemainderTape.tick s = (s,[]) := by
+        rcases s with ⟨m,bs,l,r⟩
+        change m = .done c at H
+        subst m
+        rfl
+      have stay (j : Nat) : (execute ConductorRemainderTape.tick j s).1 = s := by
+        induction j with
+        | zero => rfl
+        | succ j ih' => simpa only [execute.eq_2,frozen] using ih'
+      have Q : s = z := (stay (n+1)).symm.trans R
+      rw [← Q]
+      exact ⟨0,Nat.zero_le _,past,rfl,rfl⟩
+    · let cur := eulerReductionAt (C:=C) (k₀:=k₀) held p g park u s
+      let f := (ConductorRemainderTape.tick s).1
+      let nextPast := carryEulerOpposed cur past
+      have S : (execute ConductorRemainderTape.tick n f).1 = z := R
+      obtain ⟨j,hj,spent,K,F⟩ := ih f nextPast S
+      have Step : firstEulerWithSpentTick live (.watching cur past) =
+          (.watching (eulerReductionAt held p g park u f) nextPast,[]) :=
+        eulerWithSpent_reduction_step live held p g park u s past (fun c H => D ⟨c,H⟩)
+      have Frame : nextPast.reverse ++ f.input = past.reverse ++ s.input :=
+        eulerWithSpent_opposed_frame (C:=C) (k₀:=k₀) held p g park u s past
+      refine ⟨j+1,Nat.succ_le_succ hj,spent,?_,F.trans Frame⟩
+      change execute (firstEulerWithSpentTick (C:=C) (k₀:=k₀) live) (j+1) (.watching cur past) = _
+      rw [execute.eq_2,Step]
+      exact congrArg (fun q : FirstEulerWithSpent C k k₀ × List Event => (q.1,[] ++ q.2)) K
+
+/-- From the literal `mounted_from_trial` reduction endpoint, the
+existing zero computation and its original refusal row reach the real
+Euler rejection inlet. The counter, trial rails, both residue markers,
+original p and untouched Euler ports are all on this same run. -/
+private theorem mounted_zero_reclaim_inlet (live : Lanes) (held : FirstEulerHeld k)
+    (ps : List Bool) (n w p a endpoint : Nat) (counterTail trialTail : List Cell)
+    (hpFit : p<2^n) (hp : 0<p) (haFit : a<2^w) (ha : 2<a) (zero : a%p=0) :
+    let prime : WordHead := ⟨ps,canonicalBits n p⟩
+    let bits := canonicalBits w a
+    let i := retryPending w a endpoint counterTail
+    let gate : ConductorGateTape.State := .finished true [] [.lower ⟨.done true,bits.reverse,[]⟩]
+    let tr := (encode w 0 0 a).map .raw ++ .stop::trialTail
+    let park : SharedSiteEulerSeat.Park :=
+      ⟨i,gate,RawCandidateLower.installed bits [] [],[.start],tr⟩
+    let u := FirstEulerReserve.boot.ports
+    let s := ConductorRemainderTape.start n w a p []
+    let cand := ConductorTrialPrimeTape.candidate w a
+    ∃ (rows : List Digit), rows.length=n ∧ represented Digit.p rows=p ∧ represented Digit.x rows=0 ∧
+      let rr := rows.map .raw ++ [.stop]
+      let trial : RawCandidateFirstComposite.State :=
+        .restoring ⟨⟨.gather,(RawCandidateLower.frame bits).reverse,[]⟩,
+          ⟨.gather,bits.reverse,[]⟩,⟨.gather,cand,[]⟩,
+          ConductorUniformSignedIngress.Reset.startTwo [.start] tr,i⟩
+      let port : EulerRejectedInlet k := ⟨held,prime,[.start],trial,⟨.gather,[.start],rr⟩,.untouched u⟩
+      ChargedSegment (firstEulerWithSpentTick (C:=C) (k₀:=k₀) live)
+        (.watching (eulerReductionAt held prime [.start] park u s) [])
+        (.reclaimInlet port) [] (ConductorRemainderTape.cost n w+1) := by
+  intro prime bits i gate tr park u s cand
+  obtain ⟨rows,wl,mv,rv,E⟩ := ConductorRemainderTape.compute n w a p [] haFit hpFit hp
+  have Z : ConductorRemainderTape.classify (a%p) = .zero :=
+    (ConductorRemainderTape.classify_zero _).2 zero
+  rw [Z] at E
+  let rr := rows.map Cell.raw ++ [.stop]
+  let z : ConductorRemainderTape.State := ⟨.done .zero,[],[.start],rr⟩
+  have R : (execute ConductorRemainderTape.tick (ConductorRemainderTape.cost n w) s).1 = z :=
+    congrArg Prod.fst E
+  obtain ⟨j,hj,spent,Run,F⟩ :=
+    eulerWithSpent_reduction_prefix (C:=C) (k₀:=k₀) live held prime [.start] park u
+      (ConductorRemainderTape.cost n w) s z [] R
+  change spent.reverse ++ [] = cand.reverse at F
+  have S : spent = cand := List.reverse_inj.mp (by simpa only [List.append_nil] using F)
+  rw [S] at Run
+  let trial : RawCandidateFirstComposite.State :=
+    .restoring ⟨⟨.gather,(RawCandidateLower.frame bits).reverse,[]⟩,
+      ⟨.gather,bits.reverse,[]⟩,⟨.gather,cand,[]⟩,
+      ConductorUniformSignedIngress.Reset.startTwo [.start] tr,i⟩
+  let port : EulerRejectedInlet k := ⟨held,prime,[.start],trial,⟨.gather,[.start],rr⟩,.untouched u⟩
+  have N : cand ≠ [] := by
+    intro hd
+    have H : w = 0 := by
+      simpa only [cand,ConductorTrialPrimeTape.candidate,List.length_map,encode_length,List.length_nil]
+        using congrArg List.length hd
+    have bad : a < 1 := by simpa only [H,pow_zero] using haFit
+    omega
+  have portReady : eulerRejectedInlet held prime [.start] park cand [.start] rr (.untouched u) =
+      some port := by
+    cases Cw : cand with
+    | nil => exact (N Cw).elim
+    | cons b bs =>
+      simp only [eulerRejectedInlet,park,gate,RawCandidateLower.installed,port,trial,Cw,List.append_nil]
+  have Step : firstEulerWithSpentTick (C:=C) (k₀:=k₀) live
+        (.watching (eulerReductionAt held prime [.start] park u z) cand) = (.reclaimInlet port,[]) :=
+    firstEulerWithSpent_zero_release (C:=C) (k₀:=k₀) live held prime [.start] park u
+      cand [.start] rr port portReady
+  have Finish : execute (firstEulerWithSpentTick (C:=C) (k₀:=k₀) live) 1
+        (.watching (eulerReductionAt held prime [.start] park u z) cand) = (.reclaimInlet port,[]) := by
+    rw [execute.eq_2,Step]
+    rfl
+  exact ⟨rows,wl,mv,rv.trans zero,j+1,Nat.succ_le_succ hj,join_empty _ Run Finish⟩
+
+/-- The saved-residue suffix never returns to the opposed divider.
+The caller already owns its spent left side. -/
+private def eulerSpentPost : EulerExponent.State → Prop
+  | .old (.reduction _ _) => False
+  | .old (.refused _ _) => False
+  | _ => True
+
+private theorem eulerSpentPost_step (s : EulerExponent.State) (H : eulerSpentPost s) :
+    eulerSpentPost (EulerExponent.control s).1 := by
+  cases s with
+  | old s =>
+    cases s with
+    | reduction s u => exact False.elim H
+    | refused s u => exact False.elim H
+    | initialization s u =>
+      change eulerSpentPost (.old (EulerInit.control (.initialization s u)).1)
+      simp only [EulerInit.control]
+      split <;> exact True.intro
+    | evaluation s l r =>
+      cases s with
+      | power s =>
+        cases s with
+        | scan f base exp =>
+          simp only [EulerExponent.control]
+          split <;> exact True.intro
+        | prepare | multiply | done => exact True.intro
+      | low | high | done => exact True.intro
+  | forming w c =>
+    simp only [EulerExponent.control]
+    split <;> exact True.intro
+  | running => exact True.intro
+
+private theorem eulerSpent_carry_post (held : FirstEulerHeld k)
+    (p : WordHead) (g : List Cell) (park : SharedSiteEulerSeat.Park)
+    (s : EulerExponent.State) (past : List Bool) (H : eulerSpentPost s) :
+    carryEulerOpposed
+      (.seating held (.run p g park s) : FirstEulerState C k k₀) past = past := by
+  cases s with
+  | old s =>
+    cases s with
+    | reduction s u => exact False.elim H
+    | initialization | evaluation | refused => rfl
+  | forming | running => rfl
+
+private theorem eulerSpent_rejected_idle (held : FirstEulerHeld k)
+    (p : WordHead) (g : List Cell) (park : SharedSiteEulerSeat.Park)
+    (s : EulerExponent.State) (past : List Bool) (q : EulerRejectedInlet k)
+    (found : getEulerRejected
+      (.seating held (.run p g park s) : FirstEulerState C k k₀) past = some q) :
+    EulerExponent.control s = (s,[]) := by
+  cases s with
+  | old s =>
+    cases s with
+    | refused => rfl
+    | reduction | initialization | evaluation => cases found
+  | forming => cases found
+  | running s l r =>
+    cases s with
+    | done => rfl
+    | power | low | high => cases found
+
+/-- Lift the already checked suffix to its first stored false snapshot.
+The old false stop is absorbing; only the row that actually reaches it
+changes ownership. Neither power bits nor the final bit are public. -/
+private theorem eulerWithSpent_saved_false_prefix (live : Lanes) (held : FirstEulerHeld k)
+    (p : WordHead) (g : List Cell) (park : SharedSiteEulerSeat.Park)
+    (past : List Bool) (f : CycleFrame) (base exp : WordHead) (l r : List Cell)
+    (port : EulerRejectedInlet k)
+    (ready : eulerRejectedInlet held p g park past l r (.occupied f base exp) = some port)
+    (n : Nat) (s : EulerExponent.State) (post : eulerSpentPost s)
+    (fresh : getEulerRejected
+      (.seating held (.run p g park s) : FirstEulerState C k k₀) past = none)
+    (R : (execute EulerExponent.control n s).1 = .running (.done false f base exp) l r) :
+    ∃ j ≤ n, execute (firstEulerWithSpentTick (C:=C) (k₀:=k₀) live) j
+        (.watching (.seating held (.run p g park s)) past) = (.reclaimInlet port,[]) := by
+  let atRun (u : EulerExponent.State) : FirstEulerState C k k₀ :=
+    .seating held (.run p g park u)
+  let done : EulerExponent.State := .running (.done false f base exp) l r
+  have endReady : getEulerRejected (atRun done) past = some port := ready
+  change getEulerRejected (atRun s) past = none at fresh
+  change (execute EulerExponent.control n s).1 = done at R
+  change ∃ j ≤ n, execute (firstEulerWithSpentTick live) j
+    (.watching (atRun s) past) = (.reclaimInlet port,[])
+  induction n generalizing s with
+  | zero =>
+    change s = done at R
+    rw [R,endReady] at fresh
+    cases fresh
+  | succ n ih =>
+    let next := (EulerExponent.control s).1
+    have finish : (execute EulerExponent.control n next).1 = done := R
+    have step : firstEulerTick live (atRun s) = (atRun next,[]) := rfl
+    have carry : carryEulerOpposed (atRun s) past = past :=
+      eulerSpent_carry_post (C:=C) (k₀:=k₀) held p g park s past post
+    cases G : getEulerRejected (atRun next) past with
+    | none =>
+      have row : firstEulerWithSpentTick live (.watching (atRun s) past) =
+          (.watching (atRun next) past,[]) := by
+        simp only [firstEulerWithSpentTick,step,carry,G]
+      obtain ⟨j,hj,E⟩ := ih next (eulerSpentPost_step s post) G finish
+      refine ⟨j+1,Nat.succ_le_succ hj,?_⟩
+      rw [execute.eq_2,row]
+      exact congrArg (fun q : FirstEulerWithSpent C k k₀ × List Event =>
+        (q.1,[]++q.2)) E
+    | some q =>
+      have idle : EulerExponent.control next = (next,[]) :=
+        eulerSpent_rejected_idle (C:=C) (k₀:=k₀) held p g park next past q G
+      have still (i : Nat) : (execute EulerExponent.control i next).1 = next := by
+        induction i with
+        | zero => rfl
+        | succ i ih' => simpa only [execute.eq_2,idle] using ih'
+      have N : next = done := (still n).symm.trans finish
+      have E : getEulerRejected (atRun next) past = some port := by rw [N,endReady]
+      have row : firstEulerWithSpentTick live (.watching (atRun s) past) =
+          (.reclaimInlet port,[]) := by
+        simp only [firstEulerWithSpentTick,step,carry,E]
+      exact ⟨1,Nat.succ_le_succ (Nat.zero_le n),by
+        simp only [execute.eq_2,row,execute.eq_1,List.nil_append]⟩
+
+/-- At the original seated nonzero trial, a false Euler test transfers
+the seven actual word heads and both actual residue sides on the same
+charged run. The old counter, all parked rails, and the original p and
+guide remain owned; no arithmetic is repeated and no bank is cleared. -/
+private theorem mounted_nonzero_false_reclaim_inlet (live : Lanes) (held : FirstEulerHeld k)
+    (ps : List Bool) (n w p a endpoint : Nat) (counterTail trialTail : List Cell)
+    (hpFit : p<2^n) (hpBig : 2<p) (hpOdd : p%2=1)
+    (haFit : a<2^w) (ha : 2<a) (hNZ : a%p≠0)
+    (rejected : (p-a%p)^((p-1)/2)%p ≠ 1) :
+    let prime : WordHead := ⟨ps,canonicalBits n p⟩
+    let bits := canonicalBits w a
+    let i := retryPending w a endpoint counterTail
+    let gate : ConductorGateTape.State := .finished true [] [.lower ⟨.done true,bits.reverse,[]⟩]
+    let tr := (encode w 0 0 a).map .raw ++ .stop::trialTail
+    let park : SharedSiteEulerSeat.Park :=
+      ⟨i,gate,RawCandidateLower.installed bits [] [],[.start],tr⟩
+    let u := FirstEulerReserve.boot.ports
+    let s := ConductorRemainderTape.start n w a p []
+    let cand := ConductorTrialPrimeTape.candidate w a
+    let e := (canonicalBits n (p/2)).reverse
+    let base : WordHead := ⟨[],canonicalBits n (p-a%p)⟩
+    let exp : WordHead := ⟨e.reverse++[],[]⟩
+    ∃ (rows : List Digit) (frame : CycleFrame),
+      rows.length=n ∧ represented Digit.p rows=p ∧ represented Digit.x rows=a%p ∧
+      let rr := rows.map .raw ++ [.stop]
+      let trial : RawCandidateFirstComposite.State :=
+        .restoring ⟨⟨.gather,(RawCandidateLower.frame bits).reverse,[]⟩,
+          ⟨.gather,bits.reverse,[]⟩,⟨.gather,cand,[]⟩,
+          ConductorUniformSignedIngress.Reset.startTwo [.start] tr,i⟩
+      let port : EulerRejectedInlet k :=
+        ⟨held,prime,[.start],trial,⟨.gather,[.start],rr⟩,.occupied frame base exp⟩
+      ChargedSegment (firstEulerWithSpentTick (C:=C) (k₀:=k₀) live)
+        (.watching (eulerReductionAt held prime [.start] park u s) [])
+        (.reclaimInlet port) []
+        ((ConductorRemainderTape.cost n w+1)+
+          ((EulerInit.remountCost n+1)+(1+(EulerExponent.cost n+1))+
+            (ResultReissue.powerBudget n e+(n+2)))) := by
+  intro prime bits i gate tr park u s cand e base exp
+  obtain ⟨rows,wl,mv,rv,E⟩ :=
+    ConductorRemainderTape.compute n w a p [] haFit hpFit (by omega)
+  let cl := ConductorRemainderTape.classify (a%p)
+  let rr := rows.map Cell.raw ++ [.stop]
+  let z : ConductorRemainderTape.State := ⟨.done cl,[],[.start],rr⟩
+  have R : (execute ConductorRemainderTape.tick (ConductorRemainderTape.cost n w) s).1 = z :=
+    congrArg Prod.fst E
+  obtain ⟨j,hj,spent,Run,F⟩ :=
+    eulerWithSpent_reduction_prefix (C:=C) (k₀:=k₀) live held prime [.start] park u
+      (ConductorRemainderTape.cost n w) s z [] R
+  change spent.reverse ++ [] = cand.reverse at F
+  have S : spent = cand := List.reverse_inj.mp (by simpa only [List.append_nil] using F)
+  rw [S] at Run
+  let init : EulerExponent.State := .old (.initialization (EulerInit.start rows [] [] [] [] []) u.inactive)
+  let atRun (v : EulerExponent.State) : FirstEulerState C k k₀ :=
+    .seating held (.run prime [.start] park v)
+  have handoff : firstEulerWithSpentTick live
+        (.watching (eulerReductionAt (C:=C) (k₀:=k₀) held prime [.start] park u z) cand) =
+      (.watching (atRun init) cand,[]) := by
+    have nz : cl ≠ .zero := fun h =>
+      hNZ ((ConductorRemainderTape.classify_zero _).mp h)
+    dsimp only [z]
+    cases Cw : cl with
+    | zero => exact (nz Cw).elim
+    | one | other => rfl
+  have One : execute (firstEulerWithSpentTick live) 1
+        (.watching (eulerReductionAt (C:=C) (k₀:=k₀) held prime [.start] park u z) cand) =
+      (.watching (atRun init) cand,[]) := by
+    simp only [execute.eq_2,handoff,execute.eq_1,List.nil_append]
+  obtain ⟨frame,out,t,ht,F⟩ := EulerExponent.live_saved_residue .abc n p a rows
+    [] [] [] [] [] [] [] [] wl mv rv hpFit hpBig hpOdd hNZ
+  have B : decide ((p-a%p)^((p-1)/2)%p=1) = false := decide_eq_false rejected
+  have D : execute EulerExponent.control t init =
+      (.running (.done (decide ((p-a%p)^((p-1)/2)%p=1)) frame base exp) [.start] rr,
+        out++[decide ((p-a%p)^((p-1)/2)%p=1)]) := F
+  rw [B] at D
+  let trial : RawCandidateFirstComposite.State :=
+    .restoring ⟨⟨.gather,(RawCandidateLower.frame bits).reverse,[]⟩,
+      ⟨.gather,bits.reverse,[]⟩,⟨.gather,cand,[]⟩,
+      ConductorUniformSignedIngress.Reset.startTwo [.start] tr,i⟩
+  let port : EulerRejectedInlet k :=
+    ⟨held,prime,[.start],trial,⟨.gather,[.start],rr⟩,.occupied frame base exp⟩
+  have N : cand ≠ [] := by
+    intro hd
+    have W : w = 0 := by
+      simpa only [cand,ConductorTrialPrimeTape.candidate,List.length_map,encode_length,List.length_nil]
+        using congrArg List.length hd
+    have bad : a < 1 := by simpa only [W,pow_zero] using haFit
+    omega
+  have ready : eulerRejectedInlet held prime [.start] park cand [.start] rr
+      (.occupied frame base exp) = some port := by
+    cases Cw : cand with
+    | nil => exact (N Cw).elim
+    | cons b bs =>
+      simp only [eulerRejectedInlet,park,gate,RawCandidateLower.installed,port,trial,Cw,List.append_nil]
+  obtain ⟨v,hv,End⟩ := eulerWithSpent_saved_false_prefix (C:=C) (k₀:=k₀)
+    live held prime [.start] park cand frame base exp [.start] rr port ready t init
+    True.intro rfl (congrArg Prod.fst D)
+  refine ⟨rows,frame,wl,mv,rv,j+(1+v),?_,join_empty _ Run (join_empty _ One End)⟩
+  change t ≤ (EulerInit.remountCost n+1)+(1+(EulerExponent.cost n+1))+
+    (ResultReissue.powerBudget n e+(n+2)) at ht
+  omega
 
 /-- On the same reached nonzero Euler stop, retain the odd-exponent
 history when p is 3 modulo 4. It describes the actual terminal frame;
