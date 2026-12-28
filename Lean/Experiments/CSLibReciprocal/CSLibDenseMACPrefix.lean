@@ -12640,4 +12640,289 @@ theorem mountedDdfRole4SubX {p N : Nat} [Fact p.Prime] (P : ResidentTapeLanes 8 
       cases K
     exact (PostPark a (ddfTargetOff P a V)).trans (PrePark a H)
 
+/- The two local returns share the already implemented non-erasing
+   two-track rewind. In particular 01 is a packed separator, not EOF. -/
+abbrev MacDdfR0Rewind := Unit ⊕ PublicHigherDerivativeTrim.Phase
+
+private def macDdfR0Rewind : FixedBitMultitape MacDdfR0Rewind 2 where
+  controlFinite := by
+    let : Finite PublicHigherDerivativeTrim.Phase := denseMACTail.controlFinite
+    infer_instance
+  transition q h :=
+    match q with
+    | .inl () => some (.inr .rewind, fun j => (h j, some .left))
+    | .inr q => (denseMACTail.transition q h).map fun (r,row) => (.inr r,row)
+
+private def macDdfR0Pair {N : Nat} (frame : ResidentTapeLanes 6 N) (i : Fin 3) :
+    ResidentTapeLanes 2 N :=
+  macStaticLanes (fun j => frame.address (seedPort i (finTwoEquiv j))) (by
+    intro a b E
+    apply finTwoEquiv.injective
+    simpa only [seedPort,Equiv.apply_symm_apply] using
+      congrArg (fun j : Fin 6 => (frameNumber j).2) (macAddressInj frame E))
+
+private def macDdfR0Framed : FramingPhase → Bool
+  | .outputBack => true
+  | _ => false
+
+private def macDdfR0Back {N : Nat} (frame : ResidentTapeLanes 6 N) (i : Fin 3) :=
+  residentTapeMachine (macDdfR0Pair frame i) macDdfR0Rewind
+
+private def macDdfR0Packed {N : Nat} (frame : ResidentTapeLanes 6 N) :=
+  macPaidThen (residentTapeMachine frame denseMACFrame) (macDdfR0Back frame 2)
+    macDdfR0Framed (.inl ())
+
+abbrev MacDdfInitialResidualPhase := (FramingPhase ⊕ MacDdfR0Rewind) ⊕ MacDdfR0Rewind
+
+/-- Frame the original raw monic word into the actual reserved residual
+pair, then return that pair and the original source to their left
+fences. Ruler and other old heads are unchanged at the gate. -/
+def denseMACDdfInitialResidual {N : Nat} (frame : ResidentTapeLanes 6 N) :
+    FixedBitMultitape MacDdfInitialResidualPhase N :=
+  macPaidThen (macDdfR0Packed frame) (macDdfR0Back frame 0)
+    (fun q => match q with | .inr (.inr .done) => true | _ => false) (.inl ())
+
+def denseMACDdfInitialResidualReady : MacDdfInitialResidualPhase → Bool
+  | .inr (.inr .done) => true
+  | _ => false
+
+private theorem macDdfR0BackRef (l r : List PackedCell) :
+    execute macTailRef (l.length+1) ⟨.rewind,⟨l,r⟩⟩ =
+      (⟨.done,⟨[],l.reverse++r⟩⟩,[]) := by
+  induction l generalizing r with
+  | nil => rfl
+  | cons a l ih =>
+    rw [List.length_cons,execute.eq_2]
+    simpa [macTailRef,PublicRemainderDecision.tailTick,PublicRemainderDecision.erased,
+      PublicHigherDerivativeTrim.trimTick,List.reverse_cons,List.append_assoc] using ih (a::r)
+
+private theorem macDdfR0BackRun (i : Nat) (s : macTailCfg) :
+    macDdfR0Rewind.run i (.inr s.1,s.2) =
+      let t := denseMACTail.run i s
+      (.inr t.1,t.2) := by
+  let tag : macTailCfg → FixedBitMultitape.Config MacDdfR0Rewind 2 :=
+    fun s => (.inr s.1,s.2)
+  change macDdfR0Rewind.run i (tag s)=tag (denseMACTail.run i s)
+  have A (u : macTailCfg) :
+      macDdfR0Rewind.advance (tag u)=tag (denseMACTail.advance u) := by
+    cases u with
+    | mk q b =>
+      cases E : denseMACTail.transition q (fun j => (b j).head) <;>
+        simp only [tag,macDdfR0Rewind,FixedBitMultitape.advance,FixedBitMultitape.step,
+          E,Option.map_none,Option.map_some,Option.getD_none,Option.getD_some]
+  induction i generalizing s with
+  | zero => rfl
+  | succ i ih => rw [FixedBitMultitape.run,A,ih,FixedBitMultitape.run]
+
+private theorem mountedMacDdfR0Rewind {N : Nat} (ports : ResidentTapeLanes 2 N)
+    (b : Fin N → Tape Bool) (cs : List PackedCell)
+    (On : ∀ v, b (ports.address (finTwoEquiv.symm v))=macPackedTape ⟨cs.reverse,[]⟩ v) :
+    let M := residentTapeMachine ports macDdfR0Rewind
+    ∃ (j : Nat) (u : FixedBitMultitape.Config MacDdfR0Rewind N), j≤cs.length+2 ∧
+      M.runToHalt j (.inl (),b)=some (j,u) ∧ u.1=.inr .done ∧
+      (∀ v, u.2 (ports.address (finTwoEquiv.symm v))=macPackedTape ⟨[],cs⟩ v) ∧
+      ∀ a, ports.select a=none → u.2 a=b a := by
+  intro M
+  let bank := fun j : Fin 2 => macPackedTape ⟨cs.reverse,[]⟩ (finTwoEquiv j)
+  let src : FixedBitMultitape.Config MacDdfR0Rewind 2 := (.inl (),bank)
+  have Source : residentTapeView ports (.inl (),b)=src := by
+    refine Prod.ext rfl (funext fun j => ?_)
+    rw [←finTwoEquiv.symm_apply_apply j]
+    change b (ports.address (finTwoEquiv.symm (finTwoEquiv j)))=
+      macPackedTape ⟨cs.reverse,[]⟩ (finTwoEquiv (finTwoEquiv.symm (finTwoEquiv j)))
+    rw [Equiv.apply_symm_apply,On]
+  have Probe : macDdfR0Rewind.advance src=(.inr .rewind,(macTailImage ⟨.rewind,⟨cs.reverse,[]⟩⟩).2) := by
+    simp only [src,macDdfR0Rewind,FixedBitMultitape.advance,FixedBitMultitape.step,
+      Option.map_some,Option.getD_some]
+    refine Prod.ext rfl (funext fun j => ?_)
+    change ((bank j).write (bank j).head).move .left=(bank j).move .left
+    rw [Tape.write_self]
+  have Return : denseMACTail.run (cs.length+1) (macTailImage ⟨.rewind,⟨cs.reverse,[]⟩⟩)=
+      macTailImage ⟨.done,⟨[],cs⟩⟩ := by
+    have H := macTailRun ⟨.rewind,⟨cs.reverse,[]⟩⟩ True.intro (cs.reverse.length+1)
+    rw [macDdfR0BackRef,List.reverse_reverse,List.append_nil,List.length_reverse] at H
+    exact H
+  let u := M.run (cs.length+2) (.inl (),b)
+  have V : residentTapeView ports u=(.inr .done,(macTailImage ⟨.done,⟨[],cs⟩⟩).2) := by
+    rw [show residentTapeView ports u=_ from (residentTapeRun ports macDdfR0Rewind (.inl (),b) (cs.length+2)).1,
+      Source,show cs.length+2=(cs.length+1)+1 by omega,FixedBitMultitape.run,Probe]
+    exact (macDdfR0BackRun (cs.length+1) (macTailImage ⟨.rewind,⟨cs.reverse,[]⟩⟩)).trans
+      (congrArg (fun t : macTailCfg => ((.inr t.1 : MacDdfR0Rewind),t.2)) Return)
+  have Stop : M.step u=none :=
+    (mac_origin CSLibDenseOperandPack PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentTapeStop)
+      ports macDdfR0Rewind u (by rw [V]; rfl)
+  obtain ⟨j,J,T⟩ := M.runToHalt_of_run (.inl (),b) (cs.length+2) Stop
+  have E := (mac_origin CSLibReciprocalSeedTransfer
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedFirstHaltFuel) M (.inl (),b) u (cs.length+2) j T
+  refine ⟨j,u,J,E,congrArg Prod.fst V,?_,(residentTapeRun ports macDdfR0Rewind (.inl (),b) (cs.length+2)).2⟩
+  intro v
+  have K := congrFun (congrArg Prod.snd V) (finTwoEquiv.symm v)
+  simpa only [residentTapeView,macTailImage,Equiv.apply_symm_apply,macTailTape,macTailOffset,
+    Bool.false_eq_true,ite_false] using K
+
+private theorem macDdfR0PairAt {N : Nat} (P : ResidentTapeLanes 6 N) (i : Fin 3) (v : Bool) :
+    (macDdfR0Pair P i).address (finTwoEquiv.symm v)=P.address (seedPort i v) := by
+  change P.address (seedPort i (finTwoEquiv (finTwoEquiv.symm v)))=_
+  rw [Equiv.apply_symm_apply]
+
+private theorem macDdfR0PairAway {N : Nat} (P : ResidentTapeLanes 6 N) (i : Fin 3) (a : Fin N)
+    (A : ∀ v, P.address (seedPort i v)≠a) : (macDdfR0Pair P i).select a=none := by
+  cases E : (macDdfR0Pair P i).select a with
+  | none => rfl
+  | some j => exact (A (finTwoEquiv j) ((macDdfR0Pair P i).exactSelect a j E)).elim
+
+private theorem macDdfR0Raw (l r : List Bool) (v : Bool) :
+    macPackedTape ⟨l.map PackedCell.data,r.map PackedCell.data⟩ v=seedPlace ⟨l,r⟩ v := by
+  rw [mac_origin CSLibReciprocalSeedTransfer
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedPlace_mk]
+  simp only [macPackedTape,List.map_map,Function.comp_def,macPackedCode]
+
+private theorem macDdfR0RoleNe {N : Nat} (P : ResidentTapeLanes 6 N) {i j : Fin 3}
+    (H : i≠j) (v w : Bool) : P.address (seedPort i v)≠P.address (seedPort j w) := by
+  intro E
+  have K := congrArg (fun z : Fin 6 => (frameNumber z).1) (macAddressInj P E)
+  exact H (by simpa only [seedPort,Equiv.apply_symm_apply] using K)
+
+private theorem macDdfR0PairSkip {N : Nat} (P : ResidentTapeLanes 6 N) (i : Fin 3) (a : Fin N)
+    (H : P.select a=none) : (macDdfR0Pair P i).select a=none := by
+  apply macDdfR0PairAway
+  intro v E
+  have K := P.selected (seedPort i v)
+  rw [E,H] at K
+  cases K
+
+/-- Produce the first packed residual from the same raw word the
+fixed modulus controller already owns. The original source and ruler
+are restored exactly. The only newly occupied physical lane pair is
+frame role 2. Every other address is a literal frame. -/
+theorem mountedDenseMACDdfInitialResidual {N : Nat} (P : ResidentTapeLanes 6 N)
+    (b : Fin N → Tape Bool) (m : Nat) (ws : List (List Bool)) (r : List Bool)
+    (W : r.length=m) (Pos : 0<m) (Each : ∀ bits ∈ ws, bits.length=m)
+    (Source : ∀ v, b (P.address (seedPort 0 v))=seedPlace ⟨[],ws.flatten⟩ v)
+    (Width : ∀ v, b (P.address (seedPort 1 v))=seedPlace ⟨[],r⟩ v)
+    (Blank : ∀ v, b (P.address (seedPort 2 v))=Tape.mk₁ []) :
+    let M := denseMACDdfInitialResidual P
+    ∃ (j : Nat) (out : FixedBitMultitape.Config MacDdfInitialResidualPhase N),
+      j≤(2*m+4)*ws.length+(framedWords ws).length+ws.flatten.length+7 ∧
+      M.runToHalt j (.inl (.inl .start),b)=some (j,out) ∧ out.1=.inr (.inr .done) ∧
+      (∀ v, out.2 (P.address (seedPort 2 v))=macPackedTape ⟨[],framedWords ws⟩ v) ∧
+      ∀ a, (∀ v, P.address (seedPort 2 v)≠a) → out.2 a=b a := by
+  intro M
+  let A := residentTapeMachine P denseMACFrame
+  let B := macDdfR0Back P 2
+  let C := macDdfR0Back P 0
+  let G := macDdfR0Packed P
+  let n := (2*m+4)*ws.length+1
+  let cut := A.run n (.start,b)
+  have On : residentTapeView P (FramingPhase.start,b)=
+      (FramingPhase.start,frameBank ⟨[],ws.flatten⟩ ⟨[],r⟩ false ⟨[],[]⟩) := by
+    refine Prod.ext rfl (frameExt fun i v => ?_)
+    change b (P.address (seedPort i v))=
+      frameBank ⟨[],ws.flatten⟩ ⟨[],r⟩ false ⟨[],[]⟩ (seedPort i v)
+    rw [frameBankAt]
+    fin_cases i
+    · exact Source v
+    · exact Width v
+    · exact Blank v
+  obtain ⟨Tag,Read,Hold⟩ := mountedDenseMACFrameTail P b m ws r W Pos Each On
+  change cut.1=.outputBack at Tag
+  have Stop : A.step cut=none := by
+    simp only [A,FixedBitMultitape.step,residentTapeMachine,Tag,denseMACFrame,Option.map_none]
+  obtain ⟨i,I,J⟩ := macPaidThen_first A B macDdfR0Framed (.inl ()) (.start,b) cut n rfl Stop
+    (by rw [Tag]; rfl)
+  have A0 (v : Bool) : cut.2 (P.address (seedPort 0 v))=seedPlace ⟨ws.flatten.reverse,[]⟩ v := by
+    have H := congrFun (congrArg Prod.snd Read) (seedPort 0 v)
+    exact H.trans (by
+      change frameBank ⟨ws.flatten.reverse,[]⟩ ⟨[],r⟩ false
+        ⟨(framedWords ws).reverse,[]⟩ (seedPort 0 v)=_
+      rw [frameBankAt]
+      rfl)
+  have A1 (v : Bool) : cut.2 (P.address (seedPort 1 v))=b (P.address (seedPort 1 v)) := by
+    have H := congrFun (congrArg Prod.snd Read) (seedPort 1 v)
+    have R : frameBank ⟨ws.flatten.reverse,[]⟩ ⟨[],r⟩ false
+        ⟨(framedWords ws).reverse,[]⟩ (seedPort 1 v)=seedPlace ⟨[],r⟩ v := by
+      rw [frameBankAt]
+      rfl
+    exact H.trans (R.trans (Width v).symm)
+  have A2 (v : Bool) : cut.2 ((macDdfR0Pair P 2).address (finTwoEquiv.symm v))=
+      macPackedTape ⟨(framedWords ws).reverse,[]⟩ v := by
+    rw [macDdfR0PairAt]
+    have H := congrFun (congrArg Prod.snd Read) (seedPort 2 v)
+    exact H.trans (by
+      change frameBank ⟨ws.flatten.reverse,[]⟩ ⟨[],r⟩ false
+        ⟨(framedWords ws).reverse,[]⟩ (seedPort 2 v)=_
+      rw [frameBankAt]
+      rfl)
+  obtain ⟨h,u,H,BRun,BTag,PB,HB⟩ := mountedMacDdfR0Rewind (macDdfR0Pair P 2) cut.2
+    (framedWords ws) A2
+  obtain ⟨g,Gle,GRun⟩ := macPaidThen_finish A B macDdfR0Framed (.inl ())
+    (.start,b) cut.2 u i h J BRun
+  let stop := ((.inr u.1 : FramingPhase ⊕ MacDdfR0Rewind),u.2)
+  change G.runToHalt g (.inl .start,b)=some (g,stop) at GRun
+  obtain ⟨GEnd,GStop,_⟩ := G.runToHalt_spec _ _ _ _ GRun
+  obtain ⟨d,D,Enter⟩ := macPaidThen_first G C
+    (fun q => match q with | .inr (.inr .done) => true | _ => false)
+    (.inl ()) (.inl .start,b) stop g GEnd GStop (by simp only [stop,BTag])
+  let raw := ws.flatten.map PackedCell.data
+  have AC (v : Bool) : u.2 ((macDdfR0Pair P 0).address (finTwoEquiv.symm v))=
+      macPackedTape ⟨raw.reverse,[]⟩ v := by
+    rw [macDdfR0PairAt]
+    have S := HB _ (macDdfR0PairAway P 2 _ (fun w => macDdfR0RoleNe P (by decide : (2 : Fin 3)≠0) w v))
+    rw [show raw.reverse=ws.flatten.reverse.map PackedCell.data by simp only [raw,List.map_reverse]]
+    exact S.trans ((A0 v).trans (macDdfR0Raw _ [] v).symm)
+  obtain ⟨l,z,L,CRun,CTag,PC,HC⟩ := mountedMacDdfR0Rewind (macDdfR0Pair P 0) u.2 raw AC
+  obtain ⟨j,Jle,Final⟩ := macPaidThen_finish G C
+    (fun q => match q with | .inr (.inr .done) => true | _ => false)
+    (.inl ()) (.inl .start,b) u.2 z d l Enter CRun
+  refine ⟨j,(.inr z.1,z.2),?_,Final,congrArg Sum.inr CTag,?_,?_⟩
+  · have R : raw.length=ws.flatten.length := List.length_map _
+    dsimp only [n] at I
+    omega
+  · intro v
+    have S := HC _ (macDdfR0PairAway P 0 _ (fun w => macDdfR0RoleNe P (by decide : (0 : Fin 3)≠2) w v))
+    exact S.trans (by simpa only [macDdfR0PairAt] using PB v)
+  · intro a NotR
+    cases E : P.select a with
+    | none =>
+      exact (HC a (macDdfR0PairSkip P 0 a E)).trans
+        ((HB a (macDdfR0PairSkip P 2 a E)).trans (Hold a E))
+    | some j =>
+      have Addr := P.exactSelect a j E
+      have K : P.address (seedPort (frameNumber j).1 (frameNumber j).2)=a := by
+        change P.address (frameNumber.symm (frameNumber j))=a
+        rw [frameNumber.symm_apply_apply]
+        exact Addr
+      rcases T : frameNumber j with ⟨i,v⟩
+      have L : P.address (seedPort i v)=a := by simpa only [T] using K
+      clear Addr K
+      subst a
+      fin_cases i
+      · have R := PC v
+        rw [macDdfR0PairAt] at R
+        exact (R.trans (macDdfR0Raw [] ws.flatten v)).trans (Source v).symm
+      · exact (HC _ (macDdfR0PairAway P 0 _ (fun w => macDdfR0RoleNe P (by decide : (0 : Fin 3)≠1) w v))).trans
+          ((HB _ (macDdfR0PairAway P 2 _ (fun w => macDdfR0RoleNe P (by decide : (2 : Fin 3)≠1) w v))).trans (A1 v))
+      · exact (NotR v rfl).elim
+
+/-- Bind a completed retained-residual mount to its actual next machine
+on the same bank. The admission is a single paid stationary row. -/
+theorem mountedDenseMACDdfInitialResidual_continue {N : Nat} {Q : Type}
+    (P : ResidentTapeLanes 6 N) (D : FixedBitMultitape Q N) (start : Q)
+    (b : Fin N → Tape Bool) (j l : Nat)
+    (z : FixedBitMultitape.Config MacDdfInitialResidualPhase N)
+    (out : FixedBitMultitape.Config Q N)
+    (Mounted : (denseMACDdfInitialResidual P).runToHalt j (.inl (.inl .start),b)=some (j,z))
+    (Ready : z.1=.inr (.inr .done))
+    (Next : D.runToHalt l (start,z.2)=some (l,out)) :
+    ∃ t≤j+1+l, (macPaidThen (denseMACDdfInitialResidual P) D
+      denseMACDdfInitialResidualReady start).runToHalt t (.inl (.inl (.inl .start)),b)=
+        some (t,(.inr out.1,out.2)) := by
+  let A := denseMACDdfInitialResidual P
+  obtain ⟨Prefix,Stop,_⟩ := A.runToHalt_spec _ _ _ _ Mounted
+  obtain ⟨g,G,Enter⟩ := macPaidThen_first A D denseMACDdfInitialResidualReady start
+    (.inl (.inl .start),b) z j Prefix Stop (by rw [Ready]; rfl)
+  obtain ⟨t,T,Run⟩ := macPaidThen_finish A D denseMACDdfInitialResidualReady start
+    (.inl (.inl .start),b) z.2 out g l Enter Next
+  exact ⟨t,by omega,Run⟩
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter

@@ -672,6 +672,38 @@ private theorem warmReset_sweepHalt {Q : Type} {N : Nat} (A : FixedBitMultitape 
   simpa only [Exact,Option.map_some] using Image
 
 
+/-- Continue the one physical meter through an observed live prefix, then use
+the existing sweep on the very same board. The starting meter can already
+be occupied: only these live rows append marks. -/
+private theorem warmReset_observedSweep {Q : Type} {N : Nat}
+    (A : FixedBitMultitape Q N) (admit : Q → Bool) (D : Fin N → Bool)
+    (init : FixedBitMultitape.Config Q N) (q : Q) (b : Fin N → Tape Bool) (base t : Nat)
+    (Seen : A.runToHalt t init=some (t,(q,b))) (Gate : admit q=true)
+    (Radius : ∀ j, D j=true → WarmSweepWithin (base+t) (b j)) :
+    let G := warmResetExtend A admit D
+    let final := warmResetBank (warmResetCleared D b) (Tape.mk₁ [])
+    G.run t (warmOldImage init base)=warmOldImage (q,b) (base+t) ∧
+    G.runToHalt (t+(3*(base+t)+4)) (warmOldImage init base)=
+      some (t+(3*(base+t)+4),(.inr .resetReady,final)) ∧
+    (∀ j, D j=true → final j.castSucc=Tape.mk₁ []) ∧
+    (∀ j, D j=false → final j.castSucc=b j) ∧ final (Fin.last N)=Tape.mk₁ [] := by
+  intro G final
+  obtain ⟨Run,Stop,Live⟩ := A.runToHalt_spec init t t (q,b) Seen
+  obtain ⟨M,ML⟩ := warmReset_meterPrefixFrom A admit D init base t Live
+  rw [Run] at M
+  have Tail := warmReset_sweepHalt A admit D q b (base+t) Stop Gate Radius
+  obtain ⟨TR,TH,TL⟩ := G.runToHalt_spec (warmOldImage (q,b) (base+t))
+    (3*(base+t)+4) (3*(base+t)+4) (.inr .resetReady,final) Tail
+  have Whole : warmSweepLive G (t+(3*(base+t)+4)) (warmOldImage init base)
+      (.inr .resetReady,final) :=
+    warmSweep_join G ⟨M,ML⟩ ⟨TR,TL⟩
+  refine ⟨M,warmSweep_firstHalt G _ _ _ Whole TH,?_,?_,?_⟩
+  · intro j J
+    simp only [final,warmResetBank,Fin.lastCases_castSucc,warmResetCleared,warmSweepBlock,J,ite_true]
+  · intro j J
+    simp only [final,warmResetBank,Fin.lastCases_castSucc,warmResetCleared,warmSweepBlock,J]; rfl
+  · simp only [final,warmResetBank,Fin.lastCases_last]
+
 /-- Same complete actual carry prefix with one startup blank meter,
     followed by the physical reset only. The geometric premise is an
     explicit obligation on the original reached board. -/
@@ -690,24 +722,14 @@ theorem mountedWarmReset₃ {k : Nat} (hk : 0<k) (Hk : 1<k)
   let A := warmEntryMachine₃ hk Hk (warmCarry₃ k) .probe
   let admit : (Phase₃ k hk ⊕ WarmCarry₃) → Bool :=
     fun q => match q with | .inr .ready => true | _ => false
-  let G := warmResetExtend A admit D
   let init : FixedBitMultitape.Config (Phase₃ k hk ⊕ WarmCarry₃) (tapes₃ k) :=
     (.inl (start₃ k hk),initialBank₃ k s)
-  obtain ⟨Run,Stop,Live⟩ := A.runToHalt_spec init T T (.inr .ready,b) Carry
-  obtain ⟨M,ML⟩ := warmReset_meterPrefix A admit D init T Live
-  rw [Run] at M
-  have Tail := warmReset_sweepHalt A admit D (.inr .ready) b T Stop rfl Radius
-  obtain ⟨TR,TH,TL⟩ := G.runToHalt_spec (warmOldImage (.inr .ready,b) T)
-    (3*T+4) (3*T+4) (.inr .resetReady,final) Tail
-  have Whole : warmSweepLive G (T+(3*T+4)) (warmResetStart₃ hk s) (.inr .resetReady,final) :=
-    warmSweep_join G ⟨M,ML⟩ ⟨TR,TL⟩
-  refine ⟨warmSweep_firstHalt G _ _ _ Whole TH,?_,?_,?_⟩
-  · intro j J
-    simp only [final,warmResetBank,Fin.lastCases_castSucc,warmResetCleared,warmSweepBlock,J,ite_true]
-  · intro j J
-    simp only [final,warmResetBank,Fin.lastCases_castSucc,warmResetCleared,warmSweepBlock,J,
-      Bool.false_eq_true,ite_false]
-  · simp only [final,warmResetBank,Fin.lastCases_last]
+  have Cover : ∀ j, D j=true → WarmSweepWithin (0+T) (b j) := by
+    simpa only [Nat.zero_add] using Radius
+  have H := warmReset_observedSweep A admit D init (.inr .ready) b 0 T Carry rfl Cover
+  have Done := H.2
+  simp only [Nat.zero_add] at Done
+  exact Done
 
 private theorem warmSweepWithin_apply (a : Bool × Option Dir) (t : Tape Bool) (R : Nat)
     (H : WarmSweepWithin R t) : WarmSweepWithin (R+1) (warmResetApply a t) := by
@@ -1051,5 +1073,147 @@ theorem mountedWarmEntry_meterLiveFrom₃ {k : Nat} (hk : 0<k) (Hk : 1<k)
   exact warmReset_meterPrefixFrom A (fun q => match q with | .inr .ready => true | _ => false)
     (warmResetDisposable₃ k) s base n Live
 
+
+/-- Just the bare C0 arithmetic engine. Its ordinary output and input wires
+have local numbers 0 and 1 and are *not* lent or cleared here. -/
+def warmDdfC0WorkDisposable₃ (k : Nat) (a : Fin (tapesR₀ k)) : Bool :=
+  decide (2≤a.val ∧ a.val<engineSpan k)
+
+/-- Static numbering of the bare C0 engine after the paid sweep. The extra
+last track is the current meter; these addresses never select it. -/
+def warmDdfC0WorkAddress₃ (k : Nat) (i : Fin (residentDenseTapeCount k)) :
+    Fin (tapesR₀ k+1) :=
+  ((ddfR0Core₃ k).address (oldAddress (oldAddress (engineAddress k 0 i.succ.succ)))).castSucc
+
+private theorem warmDdfC0WorkAddress_value₃ (k : Nat) (i : Fin (residentDenseTapeCount k)) :
+    (warmDdfC0WorkAddress₃ k i).val=i.val+2 := by
+  change 0*engineSpan k+(i.val+1+1)=i.val+2
+  omega
+
+def warmDdfC0LoanPorts₃ (k : Nat) : ResidentTapeLanes (residentDenseTapeCount k) (tapesR₀ k+1) :=
+  macStaticLanes (warmDdfC0WorkAddress₃ k) (by
+    intro i j E
+    have H := congrArg Fin.val E
+    rw [warmDdfC0WorkAddress_value₃,warmDdfC0WorkAddress_value₃] at H
+    exact Fin.ext (by omega))
+
+/-- The selected positive comparison is the original comparator's
+`.done true`: the trimmed nonzero test is smaller than the parked R.
+The zero branch does not reach that gate and `.done false` does not clear
+anything. The one ordinary meter remains at the last address. -/
+def warmDdfFirstResidualLoan₃ {k : Nat} (hk : 0<k) (Hk : 1<k) :=
+  warmResetExtend (warmDdfFirstResidualCompare₃ hk Hk)
+    (fun q => match q with | .inr (.inr (.done true)) => true | _ => false)
+    (warmDdfC0WorkDisposable₃ k)
+
+private theorem warmDdfC0WorkVirgin₃ (k : Nat) (s : Fin (tapes k) → Tape Bool)
+    (Work0 : ∀ i : Fin (engineSpan k), i≠1 →
+      s (oldAddress (engineAddress k 0 i))=Tape.mk₁ [])
+    (a : Fin (tapesR₀ k)) (A : warmDdfC0WorkDisposable₃ k a=true) :
+    ddfR0InitialBank₃ k s a=Tape.mk₁ [] := by
+  have H : 2≤a.val ∧ a.val<engineSpan k := by
+    simpa only [warmDdfC0WorkDisposable₃,decide_eq_true_eq] using A
+  let i : Fin (engineSpan k) := ⟨a.val,H.2⟩
+  have I : i≠1 := by
+    intro E
+    have K := congrArg Fin.val E
+    change a.val=1 at K
+    omega
+  let j := oldAddress (engineAddress k 0 i)
+  let l := oldAddress j
+  have V : a.val=l.val := by
+    change a.val=0*engineSpan k+a.val
+    simp
+  have B : a.val<tapes₃ k := V.symm ▸ l.isLt
+  have L : (⟨a.val,B⟩ : Fin (tapes₃ k))=l := Fin.ext V
+  rw [ddfR0InitialBank₃,dite_eq_left B,L]
+  change initialBank₃ k s (oldAddress j)=Tape.mk₁ []
+  have J : (oldAddress j).val<tapes k := j.isLt
+  simp only [initialBank₃,dite_eq_left J]
+  exact Work0 i I
+
+private theorem warmDdfC0Work_disabled_above₃ (k : Nat) (a : Fin (tapesR₀ k))
+    (H : engineSpan k≤a.val) : warmDdfC0WorkDisposable₃ k a=false := by
+  simp only [warmDdfC0WorkDisposable₃,decide_eq_false_iff_not]
+  omega
+
+/-- Use the very first actual positive comparison from
+`mountedWarmDdfFirstResidualCompare₃`. Exact physical blankness concerns
+the native arithmetic inlet only; the two ordinary C0 wire tapes are
+kept. The same meter counts every live row to the comparison stop, then
+the first sweep row is fused at that stop. It is not a second run of
+the prefix, a metering pass, or a scalar multiplication. -/
+theorem mountedWarmDdfFirstResidualLoan₃ {k : Nat} (hk : 0<k) (Hk : 1<k)
+    (s : Fin (tapes k) → Tape Bool)
+    (Work0 : ∀ i : Fin (engineSpan k), i≠1 →
+      s (oldAddress (engineAddress k 0 i))=Tape.mk₁ [])
+    (t : Nat) (b : Fin (tapesR₀ k) → Tape Bool)
+    (Compare : (warmDdfFirstResidualCompare₃ hk Hk).runToHalt t
+        (.inl (.inl (.inl .start)),ddfR0InitialBank₃ k s)=
+      some (t,(.inr (.inr (.done true)),b))) :
+    let M := warmDdfFirstResidualLoan₃ hk Hk
+    let input := warmResetBank (ddfR0InitialBank₃ k s) (Tape.mk₁ [])
+    ∃ final : Fin (tapesR₀ k+1) → Tape Bool,
+      M.run t (.inl (.inl (.inl (.inl .start))),input)=(.inl (.inr (.inr (.done true))),
+        warmResetBank b (Tape.mk₂ (List.replicate t true) [])) ∧
+      M.runToHalt (t+(3*t+4)) (.inl (.inl (.inl (.inl .start))),input)=
+        some (t+(3*t+4),(.inr .resetReady,final)) ∧
+      (∀ i, final ((warmDdfC0LoanPorts₃ k).address i)=Tape.mk₁ []) ∧
+      (∀ a, warmDdfC0WorkDisposable₃ k a=false → final a.castSucc=b a) ∧
+      (∀ v, let a := (ddfR0Cmp₃ k).address (macComparePort true v)
+        final a.castSucc=b a) ∧
+      (∀ v, let a := (ddfR0Core₃ k).address (address₃ k 4 v)
+        let z := (ddfR0Core₃ k).address (address₃ k 5 v)
+        final a.castSucc=b a ∧ final z.castSucc=b z) ∧
+      final (Fin.last (tapesR₀ k))=Tape.mk₁ [] := by
+  intro M input
+  let A := warmDdfFirstResidualCompare₃ hk Hk
+  let D := warmDdfC0WorkDisposable₃ k
+  have End := (A.runToHalt_spec _ _ _ _ Compare).1
+  have Cover : ∀ a, D a=true → WarmSweepWithin (0+t) (b a) := by
+    intro a H
+    simpa only [End,Nat.zero_add] using warmSweepWithin_runVirgin A
+      (.inl (.inl (.inl .start)),ddfR0InitialBank₃ k s) a
+      (warmDdfC0WorkVirgin₃ k s Work0 a H) t
+  obtain ⟨At,Done,Clear,Keep,Meter⟩ := warmReset_observedSweep A
+    (fun q => match q with | .inr (.inr (.done true)) => true | _ => false)
+    D (.inl (.inl (.inl .start)),ddfR0InitialBank₃ k s)
+    (.inr (.inr (.done true))) b 0 t Compare rfl Cover
+  refine ⟨_,?_,?_,?_,Keep,?_,?_,Meter⟩
+  · simp only [Nat.zero_add] at At
+    exact At
+  · simp only [Nat.zero_add] at Done
+    exact Done
+  · intro i
+    let a := (ddfR0Core₃ k).address (oldAddress (oldAddress (engineAddress k 0 i.succ.succ)))
+    change (warmResetBank (warmResetCleared D b) (Tape.mk₁ [])) a.castSucc=Tape.mk₁ []
+    apply Clear
+    have I : i.val<residentDenseTapeCount k := i.isLt
+    have E : a.val=i.val+2 := warmDdfC0WorkAddress_value₃ k i
+    simp only [D,warmDdfC0WorkDisposable₃,decide_eq_true_eq,E,engineSpan]
+    omega
+  · intro v
+    apply Keep
+    apply warmDdfC0Work_disabled_above₃
+    simp only [ddfR0Cmp_at₃,ite_true]
+    cases v
+    · change engineSpan k≤tapes₃ k+0
+      simp only [tapes₃,tapes,tapeCount]
+      omega
+    · change engineSpan k≤tapes₃ k+1
+      simp only [tapes₃,tapes,tapeCount]
+      omega
+  · intro v
+    constructor <;> apply Keep <;> apply warmDdfC0Work_disabled_above₃
+    · cases v
+      · change engineSpan k≤3*engineSpan k+29
+        omega
+      · change engineSpan k≤3*engineSpan k+30
+        omega
+    · cases v
+      · change engineSpan k≤3*engineSpan k+31
+        omega
+      · change engineSpan k≤3*engineSpan k+32
+        omega
 
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ColdFirstRelay.ColdFinalRelay

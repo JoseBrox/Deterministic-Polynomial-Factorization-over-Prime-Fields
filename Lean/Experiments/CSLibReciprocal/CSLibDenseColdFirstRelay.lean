@@ -13885,6 +13885,453 @@ theorem mountedWarmFixedFDdfSubX_at_carry₃ {k p : Nat} [Fact p.Prime]
     simpa only [P,ddfSubXPort_at₃,
       show (![4,6,3,5] : Fin 4 → Fin 7) 3 = 5 from by decide] using Hold 3 v (by decide)
 
+/-- Only the old admitted halt changes its next row. The comparator's first
+native row executes there, with the original board, not a held/replayed prefix. -/
+private def ddfCompareFuse {Q : Type} {N : Nat}
+    (A : FixedBitMultitape Q N) (P : ResidentTapeLanes 4 N) (admit : Q → Bool) :
+    FixedBitMultitape (Q ⊕ DenseMACComparePhase) N :=
+  let C := residentTapeMachine P denseMACCompare
+  { controlFinite := by
+      let : Finite Q := A.controlFinite
+      infer_instance
+    transition := fun q h =>
+      let next := fun p => (C.transition p h).map fun (z,row) => (.inr z,row)
+      match q with
+      | .inl a => match A.transition a h with
+        | some (z,row) => some (.inl z,row)
+        | none => if admit a then next .scan else none
+      | .inr p => next p }
+
+private theorem ddfCompareFuse_first {Q : Type} {N : Nat}
+    (A : FixedBitMultitape Q N) (P : ResidentTapeLanes 4 N) (admit : Q → Bool)
+    (s u : FixedBitMultitape.Config Q N) (n fuel j : Nat)
+    (z : FixedBitMultitape.Config DenseMACComparePhase N)
+    (At : A.run n s=u) (Stop : A.step u=none)
+    (Live : ∀ l<n, A.step (A.run l s)≠none) (Accept : admit u.1=true)
+    (Pos : 0<j)
+    (Compare : (residentTapeMachine P denseMACCompare).runToHalt fuel (.scan,u.2)=some (j,z)) :
+    (ddfCompareFuse A P admit).runToHalt (n+j) (.inl s.1,s.2)=some (n+j,(.inr z.1,z.2)) := by
+  let C := residentTapeMachine P denseMACCompare
+  let W := ddfCompareFuse A P admit
+  let left (a : FixedBitMultitape.Config Q N) : FixedBitMultitape.Config (Q ⊕ DenseMACComparePhase) N :=
+    (.inl a.1,a.2)
+  let right (a : FixedBitMultitape.Config DenseMACComparePhase N) :
+      FixedBitMultitape.Config (Q ⊕ DenseMACComparePhase) N := (.inr a.1,a.2)
+  have L {a b : FixedBitMultitape.Config Q N} (E : A.step a=some b) :
+      W.step (left a)=some (left b) := by
+    rcases a with ⟨q,bank⟩
+    cases K : A.transition q (fun i => (bank i).head) with
+    | none => simp only [FixedBitMultitape.step,K,Option.map_none,reduceCtorEq] at E
+    | some row =>
+      rcases row with ⟨r,row⟩
+      simp only [FixedBitMultitape.step,K,Option.map_some,Option.some.injEq] at E
+      rw [←E]
+      simp only [W,left,FixedBitMultitape.step,ddfCompareFuse,K,Option.map_some]
+  have R (a : FixedBitMultitape.Config DenseMACComparePhase N) :
+      W.step (right a)=(C.step a).map right := by
+    simp only [W,C,right,FixedBitMultitape.step,ddfCompareFuse,Option.map_map]
+    rfl
+  have Gate : W.step (left u)=(C.step (.scan,u.2)).map right := by
+    have No : A.transition u.1 (fun i => (u.2 i).head)=none := by
+      simpa only [FixedBitMultitape.step,Option.map_eq_none_iff] using Stop
+    simp only [W,C,left,right,FixedBitMultitape.step,ddfCompareFuse,No,Accept,ite_true,Option.map_map]
+    rfl
+  have Prefix (t : Nat) (T : t≤n) : W.run t (left s)=left (A.run t s) :=
+    live_prefix A W left (fun E => L E) t s (fun l O => Live l (O.trans_le T))
+  obtain ⟨Crun,Chalt,Clive⟩ := C.runToHalt_spec (.scan,u.2) fuel j z Compare
+  cases E : C.step (.scan,u.2) with
+  | none => exact (Clive 0 Pos E).elim
+  | some a =>
+    have First : W.step (left u)=some (right a) :=
+      Gate.trans (congrArg (fun x => x.map right) E)
+    have Cf (t : Nat) : C.run (t+1) (.scan,u.2)=C.run t a := by
+      simp only [FixedBitMultitape.run,FixedBitMultitape.advance,E,Option.getD_some]
+    have Suffix (t : Nat) (T : t+1≤j) :
+        W.run (t+1) (left u)=right (C.run (t+1) (.scan,u.2)) := by
+      have Ready (l : Nat) (B : l<t) : C.step (C.run l a)≠none := by
+        rw [←Cf]
+        exact Clive (l+1) (by omega)
+      have F := live_prefix C W right
+        (fun {x y} H => (R x).trans (congrArg (fun a => a.map right) H)) t a Ready
+      rw [Cf]
+      simpa only [FixedBitMultitape.run,FixedBitMultitape.advance,First,Option.getD_some] using F
+    have EndRun : W.run j (left u)=right z := by
+      cases j with
+      | zero => omega
+      | succ t => exact (Suffix t le_rfl).trans (congrArg right Crun)
+    have All : W.run (n+j) (left s)=right z := by
+      rw [FixedBitMultitape.run_add,Prefix n le_rfl,At,EndRun]
+    have End : W.step (right z)=none :=
+      (R z).trans (congrArg (fun a => a.map right) Chalt)
+    obtain ⟨t,T,Out⟩ := W.runToHalt_of_run (left s) (n+j) (All.symm ▸ End)
+    have Exact : t=n+j := by
+      by_contra Bad
+      have Time : t<n+j := lt_of_le_of_ne T Bad
+      obtain ⟨Reached,Halted,_⟩ := W.runToHalt_spec _ _ _ _ Out
+      have Early : W.step (W.run t (left s))=none := Reached.symm ▸ Halted
+      by_cases Before : t<n
+      · rw [Prefix t Before.le] at Early
+        cases H : A.step (A.run t s) with
+        | none => exact Live t Before H
+        | some b => rw [L H] at Early; cases Early
+      · have Eq : t=n+(t-n) := by omega
+        have J : t-n<j := by omega
+        rw [Eq,FixedBitMultitape.run_add,Prefix n le_rfl,At] at Early
+        generalize T' : t-n = l at Early J
+        cases l with
+        | zero =>
+          change W.step (left u)=none at Early
+          rw [First] at Early
+          cases Early
+        | succ l =>
+          rw [Suffix l J.le,R,Option.map_eq_none_iff] at Early
+          exact Clive (l+1) J Early
+    change W.runToHalt (n+j) (left s)=some (n+j,right z)
+    simpa only [Exact,All] using Out
+
+private abbrev DdfWarmWithTrim₃ (k : Nat) (hk : 0<k) :=
+  DdfWarmQ₃ k hk ⊕ DdfWarmBody
+
+private def warmDdfCompareAccept₃ {k : Nat} {hk : 0<k} : DdfWarmWithTrim₃ k hk → Bool
+  | .inr (.inr .done) => true
+  | _ => false
+
+/-- Only a nonzero canonical trim can issue comparison. A zero trim
+remains the old halt, retaining its original held divisor word. -/
+def warmDdfCompare₃ {k N : Nat} (hk : 0<k) (Hk : 1<k)
+    (core : ResidentTapeLanes (tapes₃ k) N) (compare : ResidentTapeLanes 4 N) :
+    FixedBitMultitape (DdfWarmWithTrim₃ k hk ⊕ DenseMACComparePhase) N :=
+  ddfCompareFuse (residentTapeMachine core (warmFixedFDdfSubX₃ hk Hk)) compare warmDdfCompareAccept₃
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 1500000 in
+/-- The nonzero observed DDF stop and a disjoint resident canonical divisor
+admit the existing comparison directly from their identical left fences. -/
+theorem mountedWarmDdfCompare₃ {k p N : Nat} [Fact p.Prime] (hk : 0<k) (Hk : 1<k)
+    (core : ResidentTapeLanes (tapes₃ k) N) (compare : ResidentTapeLanes 4 N)
+    (init : FixedBitMultitape.Config (DdfWarmWithTrim₃ k hk) N)
+    (n : Nat) (old : Fin (tapes₃ k) → Tape Bool) (kept rs : List (ZMod p))
+    (Trace : (warmFixedFDdfSubX₃ hk Hk).runToHalt n (residentTapeView core init)=
+      some (n,(.inr (.inr .done),old)))
+    (Can : CanonicalDense kept) (CanR : CanonicalDense rs)
+    (Value : ∀ v, old (address₃ k 4 v)=macPackedTape ⟨[],paddedCoefficients kept⟩ v)
+    (Target : ∀ v, compare.address (macComparePort false v)=core.address (address₃ k 4 v))
+    (Away : ∀ v, core.select (compare.address (macComparePort true v))=none)
+    (Held : ∀ v, init.2 (compare.address (macComparePort true v))=
+      macPackedTape ⟨[],paddedCoefficients rs⟩ v) :
+    let K := (rawWidth p+2)*min kept.length rs.length
+    ∃ (j : Nat) (out : Fin N → Tape Bool),
+      0<j ∧ j≤(K+1)+(K+1) ∧
+      (warmDdfCompare₃ hk Hk core compare).runToHalt (n+j) (.inl init.1,init.2)=
+        some (n+j,(.inr (.done (decide ((ofDense kept).natDegree<(ofDense rs).natDegree))),out)) ∧
+      (∀ a, out (core.address a)=old a) ∧
+      ∀ a, core.select a=none → out a=init.2 a := by
+  intro K
+  let D := warmFixedFDdfSubX₃ hk Hk
+  let A := residentTapeMachine core D
+  let C := residentTapeMachine compare denseMACCompare
+  have Id (s : FixedBitMultitape.Config (DdfWarmWithTrim₃ k hk) N) :
+      A.step (id s.1,s.2)=(A.step s).map (fun z => (id z.1,z.2)) := by
+    rcases s with ⟨q,b⟩
+    change A.step (q,b)=(A.step (q,b)).map (fun z => (z.1,z.2))
+    cases A.step (q,b) with
+    | none => rfl
+    | some z => rcases z with ⟨r,c⟩; rfl
+  obtain ⟨bank,At,Alive,Stopped,Read,Hold⟩ :=
+    residentColdFirstHalt core D A id Id init (residentTapeView core init)
+      (.inr (.inr .done),old) n n rfl Trace
+  have On (side v : Bool) : bank (compare.address (macComparePort side v))=
+      macPackedTape ⟨[],paddedCoefficients (if side then rs else kept)⟩ v := by
+    cases side
+    · rw [Target]
+      exact (Read (address₃ k 4 v)).trans (Value v)
+    · exact (Hold _ (Away v)).trans (Held v)
+  let endC := C.run ((K+1)+(K+1)) (.scan,bank)
+  obtain ⟨Tag,Stop,Same⟩ := mountedDenseMACCompare compare bank kept rs Can CanR On
+  change endC.1=.done (decide ((ofDense kept).natDegree<(ofDense rs).natDegree)) at Tag
+  change C.step endC=none at Stop
+  change ∀ a, endC.2 a=bank a at Same
+  obtain ⟨j,Bound,First⟩ := C.runToHalt_of_run (.scan,bank) ((K+1)+(K+1)) Stop
+  have ScanLive : C.step (.scan,bank)≠none := by
+    intro Dead
+    have H : denseMACCompare.transition .scan (fun v => (bank (compare.address v)).head)=none := by
+      simpa only [C,FixedBitMultitape.step,residentTapeMachine,Option.map_eq_none_iff] using Dead
+    simp only [denseMACCompare] at H
+    split at H <;> cases H
+  have Pos : 0<j := by
+    by_contra Bad
+    have Eq : j=0 := by omega
+    have E : (.scan,bank)=endC := by
+      have R := (C.runToHalt_spec _ _ _ _ First).1
+      rw [Eq] at R
+      change (.scan,bank)=endC at R
+      exact R
+    exact ScanLive (E.symm ▸ Stop)
+  have Join := ddfCompareFuse_first A compare (warmDdfCompareAccept₃ (hk:=hk)) init
+    (.inr (.inr .done),bank) n ((K+1)+(K+1)) j endC At Stopped Alive rfl Pos First
+  refine ⟨j,endC.2,Pos,Bound,?_,?_,?_⟩
+  · rw [Tag] at Join
+    exact Join
+  · intro a
+    exact (Same _).trans (Read a)
+  · intro a Nonmember
+    exact (Same _).trans (Hold a Nonmember)
+
+/-- Initially allocate one genuinely new pair, outside the unchanged
+three-product/carry board. The actual residual is not a role4, role5
+or role6 alias. -/
+abbrev tapesR₀ (k : Nat) := tapes₃ k+2
+
+private def ddfR0Old₃ (k : Nat) (i : Fin (tapes₃ k)) : Fin (tapesR₀ k) :=
+  ⟨i.val,by
+    change i.val<tapes₃ k+2
+    have H := i.isLt
+    omega⟩
+
+private def ddfR0Addr₃ (k : Nat) (v : Bool) : Fin (tapesR₀ k) :=
+  ⟨tapes₃ k+bitOffset v,by
+    change tapes₃ k+bitOffset v<tapes₃ k+2
+    have H : bitOffset v<2 := by cases v <;> decide
+    omega⟩
+
+def ddfR0Core₃ (k : Nat) : ResidentTapeLanes (tapes₃ k) (tapesR₀ k) :=
+  macStaticLanes (ddfR0Old₃ k)
+    (fun _ _ H => Fin.ext (congrArg (fun z : Fin (tapesR₀ k) => z.val) H))
+
+private theorem ddfR0OffCore₃ (k : Nat) (v : Bool) :
+    (ddfR0Core₃ k).select (ddfR0Addr₃ k v)=none := by
+  cases E : (ddfR0Core₃ k).select (ddfR0Addr₃ k v) with
+  | none => rfl
+  | some i =>
+    have H := congrArg Fin.val ((ddfR0Core₃ k).exactSelect _ _ E)
+    change i.val=tapes₃ k+bitOffset v at H
+    have I := i.isLt
+    omega
+
+def ddfR0InitialBank₃ (k : Nat) (s : Fin (tapes k) → Tape Bool) :
+    Fin (tapesR₀ k) → Tape Bool :=
+  fun i => if h : i.val<tapes₃ k then initialBank₃ k s ⟨i.val,h⟩ else Tape.mk₁ []
+
+private theorem ddfR0InitialBank_old₃ (k : Nat) (s : Fin (tapes k) → Tape Bool)
+    (i : Fin (tapes₃ k)) : ddfR0InitialBank₃ k s (ddfR0Old₃ k i)=initialBank₃ k s i := by
+  change (if h : i.val<tapes₃ k then initialBank₃ k s ⟨i.val,h⟩ else Tape.mk₁ [])=_
+  calc
+    _ = initialBank₃ k s ⟨i.val,i.isLt⟩ := dite_eq_left i.isLt
+    _ = initialBank₃ k s i := rfl
+
+private def ddfR0FrameAddress₃ (k : Nat) (i : Fin 3) (v : Bool) : Fin (tapesR₀ k) :=
+  if i=0 then ddfR0Old₃ k (oldAddress (divisorAddress k v))
+  else if i=1 then ddfR0Old₃ k (address₃ k 2 v) else ddfR0Addr₃ k v
+
+private theorem ddfR0FrameValue₃ (k : Nat) (i : Fin 3) (v : Bool) :
+    (ddfR0FrameAddress₃ k i v).val=
+      3*engineSpan k+(if i=0 then 23 else if i=1 then 12 else 35)+bitOffset v := by
+  fin_cases i <;> cases v <;> rfl
+
+def ddfR0Frame₃ (k : Nat) : ResidentTapeLanes 6 (tapesR₀ k) :=
+  macStaticLanes (fun j => ddfR0FrameAddress₃ k (pairs 3 j).1 (pairs 3 j).2) (by
+    intro a b E
+    apply (pairs 3).injective
+    rcases X : pairs 3 a with ⟨i,v⟩
+    rcases Y : pairs 3 b with ⟨j,w⟩
+    simp only [X,Y] at *
+    have H := congrArg Fin.val E
+    change (ddfR0FrameAddress₃ k i v).val=(ddfR0FrameAddress₃ k j w).val at H
+    rw [ddfR0FrameValue₃,ddfR0FrameValue₃] at H
+    fin_cases i <;> fin_cases j <;> cases v <;> cases w <;>
+      first | rfl | simp [bitOffset] at H)
+
+private theorem ddfR0Frame_at₃ (k : Nat) (i : Fin 3) (v : Bool) :
+    (ddfR0Frame₃ k).address (seedPort i v)=ddfR0FrameAddress₃ k i v := by
+  have E : pairs 3 (seedPort i v)=(i,v) := (pairs 3).apply_symm_apply (i,v)
+  change ddfR0FrameAddress₃ k (pairs 3 (seedPort i v)).1 (pairs 3 (seedPort i v)).2=_
+  rw [E]
+
+private def ddfR0CmpAddress₃ (k : Nat) (side : Fin 2) (v : Bool) : Fin (tapesR₀ k) :=
+  if side=0 then ddfR0Old₃ k (address₃ k 4 v) else ddfR0Addr₃ k v
+
+private theorem ddfR0CmpValue₃ (k : Nat) (side : Fin 2) (v : Bool) :
+    (ddfR0CmpAddress₃ k side v).val=3*engineSpan k+(if side=0 then 29 else 35)+bitOffset v := by
+  fin_cases side <;> cases v <;> rfl
+
+def ddfR0Cmp₃ (k : Nat) : ResidentTapeLanes 4 (tapesR₀ k) :=
+  macStaticLanes (fun j => ddfR0CmpAddress₃ k (pairs 2 j).1 (pairs 2 j).2) (by
+    intro a b E
+    apply (pairs 2).injective
+    rcases X : pairs 2 a with ⟨i,v⟩
+    rcases Y : pairs 2 b with ⟨j,w⟩
+    simp only [X,Y] at *
+    have H := congrArg Fin.val E
+    change (ddfR0CmpAddress₃ k i v).val=(ddfR0CmpAddress₃ k j w).val at H
+    rw [ddfR0CmpValue₃,ddfR0CmpValue₃] at H
+    fin_cases i <;> fin_cases j <;> cases v <;> cases w <;>
+      first | rfl | simp [bitOffset] at H)
+
+theorem ddfR0Cmp_at₃ (k : Nat) (side v : Bool) :
+    (ddfR0Cmp₃ k).address (macComparePort side v)=
+      if side then ddfR0Addr₃ k v else (ddfR0Core₃ k).address (address₃ k 4 v) := by
+  cases side <;> cases v <;> rfl
+
+/-- Only the existing fixed-F startup's original raw divisor, existing
+coefficient width and the new startup-virgin pair are touched. Core
+projection displays the original input byte for byte, and the proof
+reads the separate canonical packed F from this one paid run. -/
+theorem mountedDdfR0₃ {k p : Nat} [Fact p.Prime] (e : Nat) (F : Polynomial (ZMod p))
+    (hF : F.Monic) (Degree : F.natDegree=e+1)
+    (s : Fin (tapes k) → Tape Bool)
+    (Ftail : ∀ v, s (divisorAddress k v)=prepackedWordTape []
+      (residentDenseCoefficients (rawWidth p) (e+1) F).flatten v)
+    (Width : ∀ v, initialBank₃ k s (address₃ k 2 v)=prepackedWordTape []
+      (List.replicate (rawWidth p) false) v) :
+    let rs := denseCoeffs F (e+2)
+    let M := denseMACDdfInitialResidual (ddfR0Frame₃ k)
+    ∃ (j : Nat) (z : FixedBitMultitape.Config MacDdfInitialResidualPhase (tapesR₀ k)),
+      j≤(4*rawWidth p+6)*(e+2)+7 ∧
+      M.runToHalt j (.inl (.inl .start),ddfR0InitialBank₃ k s)=some (j,z) ∧
+      z.1=.inr (.inr .done) ∧ CanonicalDense rs ∧ ofDense rs=F ∧
+      (∀ a, z.2 ((ddfR0Core₃ k).address a)=initialBank₃ k s a) ∧
+      ∀ v, z.2 (ddfR0Addr₃ k v)=macPackedTape ⟨[],paddedCoefficients rs⟩ v := by
+  intro rs M
+  let m := rawWidth p
+  let ws := rs.map rawWord
+  let ruler := List.replicate m false
+  let P := ddfR0Frame₃ k
+  let b := ddfR0InitialBank₃ k s
+  have Pos : 0<m := Nat.clog_pos (by decide) (Fact.out : p.Prime).one_lt
+  have Each : ∀ w ∈ ws, w.length=m := by
+    intro w W
+    obtain ⟨c,_,rfl⟩ := List.mem_map.mp W
+    exact canonicalBits_length _ _
+  have Raw : ws = residentDenseCoefficients m (e+1) F := by
+    change (denseCoeffs F (e+1+1)).map (fun c : ZMod p => canonicalBits m c.val)=_
+    simp only [residentDenseCoefficients,List.map_map,Function.comp_def]
+  have Frame0 (v : Bool) : P.address (seedPort 0 v)=
+      ddfR0Old₃ k (oldAddress (divisorAddress k v)) :=
+    ddfR0Frame_at₃ k 0 v
+  have Frame1 (v : Bool) : P.address (seedPort 1 v)=ddfR0Old₃ k (address₃ k 2 v) :=
+    ddfR0Frame_at₃ k 1 v
+  have Frame2 (v : Bool) : P.address (seedPort 2 v)=ddfR0Addr₃ k v :=
+    ddfR0Frame_at₃ k 2 v
+  have Source (v : Bool) : b (P.address (seedPort 0 v))=seedPlace ⟨[],ws.flatten⟩ v := by
+    rw [Frame0 v]
+    change ddfR0InitialBank₃ k s (ddfR0Old₃ k (oldAddress (divisorAddress k v)))=_
+    rw [ddfR0InitialBank_old₃]
+    have AtF : initialBank₃ k s (oldAddress (divisorAddress k v))=s (divisorAddress k v) := by
+      exact dite_eq_left (divisorAddress k v).isLt
+    calc
+      _ = prepackedWordTape [] ws.flatten v := by rw [AtF,Ftail v,←Raw]
+      _ = _ := prepackedWordTape_eq [] ws.flatten v
+  have W0 (v : Bool) : b (P.address (seedPort 1 v))=seedPlace ⟨[],ruler⟩ v := by
+    rw [Frame1 v]
+    change ddfR0InitialBank₃ k s (ddfR0Old₃ k (address₃ k 2 v))=_
+    rw [ddfR0InitialBank_old₃]
+    exact (Width v).trans (prepackedWordTape_eq [] ruler v)
+  have Virgin (v : Bool) : b (P.address (seedPort 2 v))=Tape.mk₁ [] := by
+    rw [Frame2 v]
+    change ddfR0InitialBank₃ k s (ddfR0Addr₃ k v)=_
+    have H : ¬(ddfR0Addr₃ k v).val<tapes₃ k := by
+      change ¬tapes₃ k+bitOffset v<tapes₃ k
+      omega
+    exact dite_eq_right H
+  obtain ⟨j,z,J,Run,Ready,Packed,Held⟩ := mountedDenseMACDdfInitialResidual P b m ws ruler
+    (by simp [ruler]) Pos Each Source W0 Virgin
+  have L : ws.length=e+2 := by simp [ws,rs,denseCoeffs]
+  have RawLen : ws.flatten.length=m*ws.length := by
+    have H (as : List (List Bool)) (each : ∀ w ∈ as, w.length=m) : as.flatten.length=m*as.length := by
+      induction as with
+      | nil => simp
+      | cons w as ih =>
+        rw [List.flatten_cons,List.length_append,each w (by simp),ih (fun u U => each u (by simp [U]))]
+        simp only [List.length_cons,Nat.mul_succ]
+        omega
+    exact H ws Each
+  have PackedLen : (framedWords ws).length=(m+2)*ws.length := by
+    change (paddedCoefficients rs).length=_
+    simpa only [ws,List.length_map] using (fixedFPaddedLength rs)
+  have Last : rs=denseCoeffs F (e+1)++[1] := by
+    change (List.range ((e+1)+1)).map F.coeff=(List.range (e+1)).map F.coeff++[1]
+    have C : F.coeff (e+1)=1 := by simpa only [Degree] using hF.coeff_natDegree
+    rw [List.range_succ,List.map_append,List.map_cons,List.map_nil,C]
+  have Copy : ofDense rs=F := ofDense_fixedPadded F (e+2) (by omega)
+  refine ⟨j,z,?_,Run,Ready,?_,Copy,?_,?_⟩
+  · rw [PackedLen,RawLen] at J
+    have T : (2*m+4)*ws.length+(m+2)*ws.length+m*ws.length+7=(4*m+6)*ws.length+7 := by ring
+    rw [T,L] at J
+    exact J
+  · rw [Last]
+    exact PublicHigherDerivativeTrim.canonical_kept _ 1 one_ne_zero
+  · intro a
+    change z.2 (ddfR0Old₃ k a)=_
+    rw [←ddfR0InitialBank_old₃ k s a]
+    apply Held
+    intro v H
+    rw [Frame2 v] at H
+    have Q := congrArg Fin.val H
+    change tapes₃ k+bitOffset v=a.val at Q
+    have A := a.isLt
+    omega
+  · intro v
+    change z.2 (ddfR0Addr₃ k v)=macPackedTape ⟨[],framedWords ws⟩ v
+    have H := Packed v
+    rw [Frame2 v] at H
+    exact H
+
+/-- First active-residual production and the positive fixed-F compare
+share one original physical startup. Nothing installs a host-built R
+or replaces the input of the already-admitted fixed-F trace. -/
+def warmDdfFirstResidualCompare₃ {k : Nat} (hk : 0<k) (Hk : 1<k) :=
+  macPaidThen (denseMACDdfInitialResidual (ddfR0Frame₃ k))
+    (warmDdfCompare₃ hk Hk (ddfR0Core₃ k) (ddfR0Cmp₃ k))
+    denseMACDdfInitialResidualReady (.inl (.inl (.inl (start₃ k hk))))
+
+theorem mountedWarmDdfFirstResidualCompare₃ {k p : Nat} [Fact p.Prime] (hk : 0<k) (Hk : 1<k)
+    (e : Nat) (F : Polynomial (ZMod p)) (hF : F.Monic) (Degree : F.natDegree=e+1)
+    (s : Fin (tapes k) → Tape Bool)
+    (Ftail : ∀ v, s (divisorAddress k v)=prepackedWordTape []
+      (residentDenseCoefficients (rawWidth p) (e+1) F).flatten v)
+    (Width : ∀ v, initialBank₃ k s (address₃ k 2 v)=prepackedWordTape []
+      (List.replicate (rawWidth p) false) v)
+    (n : Nat) (old : Fin (tapes₃ k) → Tape Bool) (kept : List (ZMod p))
+    (Trace : (warmFixedFDdfSubX₃ hk Hk).runToHalt n
+      (.inl (.inl (start₃ k hk)),initialBank₃ k s)=some (n,(.inr (.inr .done),old)))
+    (Can : CanonicalDense kept)
+    (Read : ∀ v, old (address₃ k 4 v)=macPackedTape ⟨[],paddedCoefficients kept⟩ v) :
+    let K := (rawWidth p+2)*min kept.length (e+2)
+    ∃ (prep cmp t : Nat) (out : Fin (tapesR₀ k) → Tape Bool),
+      prep≤(4*rawWidth p+6)*(e+2)+7 ∧ 0<cmp ∧ cmp≤(K+1)+(K+1) ∧ t≤prep+1+n+cmp ∧
+      (warmDdfFirstResidualCompare₃ hk Hk).runToHalt t
+        (.inl (.inl (.inl .start)),ddfR0InitialBank₃ k s)=
+        some (t,(.inr (.inr (.done (decide ((ofDense kept).natDegree<F.natDegree)))),out)) ∧
+      (∀ a, out ((ddfR0Core₃ k).address a)=old a) ∧
+      ∀ v, out (ddfR0Addr₃ k v)=macPackedTape ⟨[],paddedCoefficients (denseCoeffs F (e+2))⟩ v := by
+  intro K
+  let Q : DdfWarmWithTrim₃ k hk := .inl (.inl (start₃ k hk))
+  let C := ddfR0Core₃ k
+  let P := ddfR0Cmp₃ k
+  let rs := denseCoeffs F (e+2)
+  obtain ⟨prep,z,Clock,Seed,Ready,CanR,IsF,Core,Held⟩ := mountedDdfR0₃ e F hF Degree s Ftail Width
+  let init : FixedBitMultitape.Config (DdfWarmWithTrim₃ k hk) (tapesR₀ k) := (Q,z.2)
+  have On : residentTapeView C init=(Q,initialBank₃ k s) := Prod.ext rfl (funext Core)
+  have Real : (warmFixedFDdfSubX₃ hk Hk).runToHalt n (residentTapeView C init)=
+      some (n,(.inr (.inr .done),old)) := by rw [On]; exact Trace
+  have Target (v : Bool) : P.address (macComparePort false v)=C.address (address₃ k 4 v) := by
+    simp only [P,C,ddfR0Cmp_at₃,Bool.false_eq_true,ite_false]
+  have Away (v : Bool) : C.select (P.address (macComparePort true v))=none := by
+    simpa only [P,C,ddfR0Cmp_at₃,ite_true] using ddfR0OffCore₃ k v
+  have AtR (v : Bool) : init.2 (P.address (macComparePort true v))=macPackedTape ⟨[],paddedCoefficients rs⟩ v := by
+    simpa only [init,P,ddfR0Cmp_at₃,ite_true] using Held v
+  obtain ⟨cmp,out,Pos,B,Done,AtCore,Park⟩ := mountedWarmDdfCompare₃ hk Hk C P init n old kept rs
+    Real Can CanR Read Target Away AtR
+  rw [IsF] at Done
+  obtain ⟨t,T,First⟩ := mountedDenseMACDdfInitialResidual_continue
+    (ddfR0Frame₃ k) (warmDdfCompare₃ hk Hk C P) (.inl Q) (ddfR0InitialBank₃ k s) prep (n+cmp) z
+    (.inr (.done (decide ((ofDense kept).natDegree<F.natDegree))),out) Seed Ready Done
+  refine ⟨prep,cmp,t,out,Clock,Pos,?_,by omega,First,AtCore,?_⟩
+  · have L : rs.length=e+2 := by simp [rs,denseCoeffs]
+    simpa only [L,K] using B
+  · intro v
+    exact (Park _ (ddfR0OffCore₃ k v)).trans (Held v)
+
 end ColdFirstRelay.ColdFinalRelay
 
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter
