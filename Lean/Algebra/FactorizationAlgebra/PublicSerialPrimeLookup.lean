@@ -1207,4 +1207,77 @@ theorem mounted_held_prime_seat (live : Lanes) (u : FirstEulerReserve)
       [.start] rs view,execute.eq_1,List.nil_append]
   simpa only [List.nil_append] using (P.join Q).join U
 
+private theorem firstEuler_seating_projection (live : Lanes) (held : FirstEulerHeld k)
+    (s : SharedSiteEulerSeat.State) (t : Nat) :
+    execute (firstEulerTick live) t (.seating held s : FirstEulerState C k k₀) =
+      (.seating held (execute SharedSiteEulerSeat.tick t s).1,[]) := by
+  induction t generalizing s with
+  | zero => rfl
+  | succ t ih => simp only [execute.eq_2,firstEulerTick,ih,List.nil_append]
+
+/-- From the literal seek endpoint, compute the internal Euler bit on
+the nonzero-residue arm. The already paid inlet row is not repeated.
+A false bit is distinct from the silent zero-residue refusal. The
+outer driver emits no public reply and does not retain the spent
+opposed dividend. -/
+theorem mounted_positive_euler_from_seek (live : Lanes) (held : FirstEulerHeld k)
+    (park : SharedSiteEulerSeat.Park) (ps : List Bool) (n w p a : Nat)
+    (hpFit : p<2^n) (hpBig : 2<p) (hpOdd : p%2=1) (haFit : a<2^w) (hNZ : a%p≠0) :
+    let prime : WordHead := ⟨ps,canonicalBits n p⟩
+    let boot := FirstEulerReserve.boot
+    let msb := (ConductorTrialPrimeTape.candidate w a).reverse
+    let s : SharedSiteEulerSeat.State := .seek prime [.start] park msb boot.ports boot.residue
+    let e := (canonicalBits n (p/2)).reverse
+    let ok := decide ((p-a%p)^((p-1)/2)%p=1)
+    ∃ (rows : List Digit) (frame : CycleFrame) (out : List Bool) (clock : Nat),
+      let z : SharedSiteEulerSeat.State := .run prime [.start] park
+        (.running (.done ok frame ⟨[],canonicalBits n (p-a%p)⟩ ⟨e.reverse++[],[]⟩)
+          [.start] (rows.map .raw ++ [.stop]))
+      clock ≤ ((n+1)+(n+1))+
+        (((ConductorRemainderTape.cost n w+1)+(EulerInit.remountCost n+1))+
+          (1+(EulerExponent.cost n+1))+(ResultReissue.powerBudget n e+(n+2))) ∧
+      execute (firstEulerTick live) clock (.seating held s : FirstEulerState C k k₀) =
+        (.seating held z,[]) ∧
+      execute SharedSiteEulerSeat.tick clock s = (z,out++[ok]) := by
+  intro prime boot msb s e ok
+  let N := (n+1)+(n+1)
+  let r : EulerExponent.State :=
+    .old (.reduction (ConductorRemainderTape.start n w a p []) boot.ports)
+  let inlet : SharedSiteEulerSeat.State :=
+    .inlet prime [.start] park.counter
+      (.testing park.gate park.raw (.done true [] msb park.trialLeft park.trialRight))
+      boot.ports boot.residue
+  have P : execute SharedSiteEulerSeat.tick 1 inlet = (s,[]) := by
+    cases park
+    rfl
+  have A : execute SharedSiteEulerSeat.tick (1+N) inlet = (.run prime [.start] park r,[]) := by
+    have H := SharedSiteEulerSeat.mounted_from_trial n w p a ps park.counter park.gate park.raw
+      park.trialLeft park.trialRight [] boot.ports
+    have E : (⟨park.counter,park.gate,park.raw,park.trialLeft,park.trialRight⟩ :
+        SharedSiteEulerSeat.Park) = park := by cases park; rfl
+    change execute SharedSiteEulerSeat.tick (1+N) inlet =
+      (.run prime [.start] ⟨park.counter,park.gate,park.raw,park.trialLeft,park.trialRight⟩ r,[]) at H
+    rw [E] at H
+    exact H
+  have S : execute SharedSiteEulerSeat.tick N s = (.run prime [.start] park r,[]) := by
+    rw [execute_add,P] at A
+    change execute SharedSiteEulerSeat.tick N s = _ at A
+    exact A
+  obtain ⟨rows,frame,out,t,ht,F⟩ := EulerExponent.live_euler .abc n w p a
+    [] [] [] [] [] [] [] [] hpFit hpBig hpOdd haFit hNZ
+  let done : EulerExponent.State :=
+    .running (.done ok frame ⟨[],canonicalBits n (p-a%p)⟩ ⟨e.reverse++[],[]⟩)
+      [.start] (rows.map .raw ++ [.stop])
+  change execute EulerExponent.control t r = (done,out++[ok]) at F
+  let z : SharedSiteEulerSeat.State := .run prime [.start] park done
+  have R : execute SharedSiteEulerSeat.tick t (.run prime [.start] park r) =
+      (z,out++[ok]) := by
+    rw [SharedSiteEulerSeat.run_exact,F]
+  have E : execute SharedSiteEulerSeat.tick (N+t) s = (z,out++[ok]) := by
+    rw [execute_add,S]
+    change execute SharedSiteEulerSeat.tick t (.run prime [.start] park r) = _
+    exact R
+  refine ⟨rows,frame,out,N+t,Nat.add_le_add_left ht N,?_,E⟩
+  rw [firstEuler_seating_projection,E]
+
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialPrimeLookup
