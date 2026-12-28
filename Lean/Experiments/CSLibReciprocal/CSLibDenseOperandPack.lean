@@ -1689,6 +1689,65 @@ private theorem denseSourceFreezeFrom {Q : Type} {N : Nat}
     M.run r s = M.run (j+(r-j)) s := congrArg (fun b => M.run b s) (by omega)
     _ = _ := by rw [FixedBitMultitape.run_add]; exact Freeze _
 
+/-- Literal initial view of the existing dense source on its selected
+    engine rails. This is a reference for the inlet receipt, not a row
+    that installs a board. -/
+def residentDenseLoadInitialAt (k : Nat) (hk : 0<k) (payload : Fin 9 → List Bool) :
+    FixedBitMultitape.Config
+      (PrepackedControl 9 (DenseInvokePhase (ResidentControl k hk)) ⊕ PrepackedDrainPhase)
+      (residentDenseTapeCount k+2) :=
+  prepackedOutputLift (Tape.mk₁ []) (prepackedInitial 0 (bootWire (List.ofFn payload)))
+
+/-- The existing first packer phase with all nine input fields loaded.
+    The input is spent and the ordinary output is still blank. -/
+def residentDenseLoadReadyAt (k : Nat) (hk : 0<k) (payload : Fin 9 → List Bool) :
+    FixedBitMultitape.Config
+      (PrepackedControl 9 (DenseInvokePhase (ResidentControl k hk)) ⊕ PrepackedDrainPhase)
+      (residentDenseTapeCount k+2) :=
+  prepackedOutputLift (Tape.mk₁ [])
+    (prepackedLift (Tape.mk₂ (bootWire (List.ofFn payload)).reverse [])
+      (.pack (.left .choose),denseFieldBankAt k payload))
+
+/-- The actual native source's nine-field live prefix, stopping before
+    the weight/pack phase takes any row. No arithmetic witness is used. -/
+theorem mountedResidentDenseLoadOnlyAt (k : Nat) (hk : 0<k) (Hk : 1<k)
+    (payload : Fin 9 → List Bool) :
+    let ticks := 3*denseFieldSize payload+36
+    let C := residentDenseSource k hk Hk
+    let init := residentDenseLoadInitialAt k hk payload
+    C.run ticks init=residentDenseLoadReadyAt k hk payload ∧
+      ∀ j < ticks, C.step (C.run j init)≠none := by
+  intro ticks C init
+  let L := residentDenseLoader k hk Hk
+  let src := bootWire (List.ofFn payload)
+  let beginLoad : FixedBitMultitape.Config
+      (PrepackedControl 9 (DenseInvokePhase (ResidentControl k hk))) (residentDenseTapeCount k+1) :=
+    prepackedInitial 0 src
+  let loaded : FixedBitMultitape.Config
+      (PrepackedControl 9 (DenseInvokePhase (ResidentControl k hk))) (residentDenseTapeCount k+1) :=
+    prepackedLift (Tape.mk₂ src.reverse []) (.pack (.left .choose),denseFieldBankAt k payload)
+  have Load : L.run ticks beginLoad=loaded := denseFieldLoadRunAt k hk Hk payload
+  have Hit : L.step loaded≠none := by
+    intro E
+    change some _=none at E
+    cases E
+  have Live (j : Nat) (J : j < ticks) : L.step (L.run j beginLoad)≠none := by
+    intro E
+    have H := denseSourceFreezeFrom L beginLoad j ticks J.le E
+    rw [Load] at H
+    exact Hit (H.symm ▸ E)
+  refine ⟨?_,?_⟩
+  · change (prepackedOutputMultitape L (residentDenseDrain k)).run ticks
+      (prepackedOutputLift (Tape.mk₁ []) beginLoad)=prepackedOutputLift (Tape.mk₁ []) loaded
+    rw [prepackedOutput_runOld L (residentDenseDrain k) _ beginLoad ticks Live,Load]
+  · intro j J
+    change (prepackedOutputMultitape L (residentDenseDrain k)).step
+      ((prepackedOutputMultitape L (residentDenseDrain k)).run j
+        (prepackedOutputLift (Tape.mk₁ []) beginLoad))≠none
+    rw [prepackedOutput_runOld L (residentDenseDrain k) _ beginLoad j
+      (fun i I => Live i (I.trans J)),prepackedOutput_liftStep]
+    exact Option.some_ne_none _
+
 set_option maxRecDepth 10000 in
 set_option maxHeartbeats 1300000 in
 /-- The same paid source also retains its original input tape and the

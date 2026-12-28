@@ -10777,6 +10777,33 @@ theorem c1_product_uniform {k p : Nat} [NeZero p]
     fun i => Frame _ (Outside _ (fun j => engineAddress_ne_outer k 1 j i)),
     fun i => Frame _ (Outside _ (fun j =>
       engineAddress_ne_of_engine_ne (r:=1) (r':=2) (by decide) j i))⟩
+private theorem c0ResidentLiveStep₃ {k : Nat} (hk : 0<k) (Hk : 1<k)
+    {s t : FixedBitMultitape.Config (SourceQ k hk) (tapeCount k)}
+    (Hit : (residentTapeMachine (engine k 0) (residentDenseSource k hk Hk)).step s=some t) :
+    (machine hk Hk).step (.inl s.1,s.2)=some (.inl t.1,t.2) := by
+  let C₀ := residentTapeMachine (engine k 0) (residentDenseSource k hk Hk)
+  let M₀ := machine hk Hk
+  let stamp (s : FixedBitMultitape.Config (SourceQ k hk) (tapeCount k)) :
+    FixedBitMultitape.Config (Phase k hk) (tapeCount k) := (.inl s.1,s.2)
+  rcases s with ⟨q,d⟩
+  let h : Fin (tapeCount k) → Bool := fun i => (d i).head
+  change (C₀.transition q h).map _=some t at Hit
+  cases G : C₀.transition q h with
+  | none => rw [G] at Hit; cases Hit
+  | some row =>
+    rcases row with ⟨r,act⟩
+    have G' : (residentTapeMachine (fixedPorts k).C0
+        (residentDenseSource k hk Hk)).transition q h=some (r,act) := G
+    have W : M₀.transition (.inl q) h=some (.inl r,act) := by
+      unfold M₀ machine build
+      simp only [G']
+    unfold FixedBitMultitape.step
+    change (M₀.transition (.inl q) h).map _=_
+    rw [W]
+    rw [G] at Hit
+    exact congrArg (fun u : Option (FixedBitMultitape.Config (SourceQ k hk) (tapeCount k)) =>
+      u.map stamp) Hit
+
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1500000 in
 /-- The actual C0 receipt, retaining the already-consumed input tape
@@ -10859,25 +10886,8 @@ theorem c0_product_uniform_withInput {k p : Nat} [NeZero p]
   let embed (s : FixedBitMultitape.Config (SourceQ k hk) (tapeCount k)) :
       FixedBitMultitape.Config (Phase k hk) (tapeCount k) := (.inl s.1,s.2)
   have Carry {s z : FixedBitMultitape.Config (SourceQ k hk) (tapeCount k)}
-      (Hit : C₀.step s=some z) : M.step (embed s)=some (embed z) := by
-    rcases s with ⟨q,d⟩
-    let h : Fin (tapeCount k) → Bool := fun i => (d i).head
-    change (C₀.transition q h).map _=some z at Hit
-    cases G : C₀.transition q h with
-    | none => rw [G] at Hit; cases Hit
-    | some row =>
-      rcases row with ⟨r,act⟩
-      have G' : (residentTapeMachine (fixedPorts k).C0
-          (residentDenseSource k hk Hk)).transition q h=some (r,act) := G
-      have W : M.transition (.inl q) h=some (.inl r,act) := by
-        unfold M machine build
-        simp only [G']
-      unfold FixedBitMultitape.step
-      change (M.transition (.inl q) h).map _=_
-      rw [W]
-      rw [G] at Hit
-      exact congrArg (fun u : Option (FixedBitMultitape.Config (SourceQ k hk) (tapeCount k)) =>
-        u.map embed) Hit
+      (Hit : C₀.step s=some z) : M.step (embed s)=some (embed z) :=
+    c0ResidentLiveStep₃ hk Hk Hit
   have Enter : embed init=(start k hk,b) := rfl
   have Prefix (i : Nat) (I : i≤t) : M.run i (embed init)=embed (C₀.run i init) :=
     live_prefix C₀ M embed Carry i init (fun j J => Live j (J.trans_le I))
@@ -13045,6 +13055,129 @@ theorem mountedFixedFModProductCarry₃ {k p : Nat} [Fact p.Prime]
       DX DY MonicF DegreeF DB InverseB Safe s
       Wire0 Work0 Peers Loans StartA Tmp Mark Count Ftail CountTail QTail
   exact ⟨t₀,r₁,t₁,r₂,t₂,rA,rZ,i,j,out,BA,BZ,BI,BJ,Run,OldA,Carry,CountOut,LoanOut,FOut,TailOut⟩
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 1500000 in
+/-- Lift an actual live C0 interval through the existing nested resident
+    board and the unchanged left branch of warm entry. Left controls do
+    not visit the warm carry switch during this interval. -/
+theorem warmEntryC0_livePrefix₃ {k : Nat} (hk : 0<k) (Hk : 1<k)
+    (bank : Fin (tapes₃ k) → Tape Bool) (p : SourceQ k hk) (ticks : Nat)
+    (out : FixedBitMultitape.Config (SourceQ k hk) (engineSpan k)) :
+    let src : FixedBitMultitape.Config (SourceQ k hk) (engineSpan k) :=
+      (p,fun i => bank (oldAddress (oldAddress (engineAddress k 0 i))))
+    let C := residentDenseSource k hk Hk
+    C.run ticks src=out →
+    (∀ i < ticks, C.step (C.run i src)≠none) →
+    let A := warmEntryMachine₃ hk Hk (warmCarry₃ k) .probe
+    let tag : SourceQ k hk → Phase₃ k hk ⊕ WarmCarry₃ :=
+      fun q => .inl (.inl (.inl (.inl q)))
+    ∃ b : Fin (tapes₃ k) → Tape Bool,
+      A.run ticks (tag p,bank)=(tag out.1,b) ∧
+      (∀ i < ticks, A.step (A.run i (tag p,bank))≠none) ∧
+      ∀ i, b (oldAddress (oldAddress (engineAddress k 0 i)))=out.2 i := by
+  intro src C Done Live A tag
+  let L := engine k 0
+  let C₀ := residentTapeMachine L C
+  let M₀ := machine hk Hk
+  let M₃ := machine₃ hk Hk
+  let b₂ : Fin (tapes k) → Tape Bool := fun i => bank (oldAddress i)
+  let init : FixedBitMultitape.Config (SourceQ k hk) (tapeCount k) :=
+    (p,fun i => b₂ (oldAddress i))
+  let stamp (s : FixedBitMultitape.Config (SourceQ k hk) (tapeCount k)) :
+    FixedBitMultitape.Config (Phase k hk) (tapeCount k) := (.inl s.1,s.2)
+  have Start : residentTapeView L init=src := rfl
+  have View (i : Nat) : residentTapeView L (C₀.run i init)=C.run i src :=
+    ((residentTapeRun L C init i).1).trans (congrArg (C.run i) Start)
+  have Local (i : Nat) (I : i < ticks) : C₀.step (C₀.run i init)≠none := by
+    intro N
+    have Idle (s : FixedBitMultitape.Config (SourceQ k hk) (tapeCount k)) :
+        C₀.step s=none ↔ C.step (residentTapeView L s)=none := by
+      simp only [FixedBitMultitape.step,C₀,residentTapeMachine,residentTapeView,Option.map_eq_none_iff]
+    have H := (Idle _).mp N
+    rw [View i] at H
+    exact Live i I H
+  have Carry {s t : FixedBitMultitape.Config (SourceQ k hk) (tapeCount k)}
+      (Hit : C₀.step s=some t) : M₀.step (stamp s)=some (stamp t) :=
+    c0ResidentLiveStep₃ hk Hk Hit
+  have Prefix (i : Nat) (I : i≤ticks) : M₀.run i (stamp init)=stamp (C₀.run i init) :=
+    live_prefix C₀ M₀ stamp Carry i init (fun j J => Local j (J.trans_le I))
+  have Alive₀ (i : Nat) (I : i < ticks) : M₀.step (M₀.run i (stamp init))≠none := by
+    rw [Prefix i I.le]
+    cases K : C₀.step (C₀.run i init) with
+    | none => exact (Local i I K).elim
+    | some z => rw [Carry K]; exact Option.some_ne_none _
+  let boot₂ : FixedBitMultitape.Config (Phase k hk) (tapes k) := (.inl p,b₂)
+  let boot₃ : FixedBitMultitape.Config (Phase₂ k hk) (tapes₃ k) := (.inl boot₂.1,bank)
+  have V₂ : residentTapeView (initialLanes k) boot₂=stamp init := rfl
+  have V₃ : residentTapeView (priorLanes₃ k) boot₃=(.inl boot₂.1,boot₂.2) := rfl
+  obtain ⟨mid,L₂,Middle,Read₂,_⟩ := priorPrefix₂ hk Hk boot₂ ticks
+    (by rw [V₂]; exact Alive₀)
+  have MiddleTag : mid.1=.inl out.1 := by
+    rw [V₂,Prefix ticks le_rfl] at Middle
+    have P : mid.1=.inl (C₀.run ticks init).1 := congrArg Prod.fst Middle
+    have H := congrArg Prod.fst ((View ticks).trans Done)
+    exact P.trans (congrArg (fun q : SourceQ k hk => (.inl q : Phase k hk)) H)
+  obtain ⟨z,Run₃,Alive₃,Right,Read₃,_⟩ := priorPrefix₃ hk Hk boot₃ ticks
+    (by rw [V₃]; exact L₂.2)
+  have RightTag : z.1=.inl mid.1 := by
+    rw [V₃] at Right
+    exact congrArg Prod.fst (Right.trans L₂.1)
+  let root : FixedBitMultitape.Config (Phase₃ k hk) (tapes₃ k) := (.inl boot₃.1,boot₃.2)
+  let wrap (s : FixedBitMultitape.Config (Phase₃ k hk) (tapes₃ k)) :
+      FixedBitMultitape.Config (Phase₃ k hk ⊕ WarmCarry₃) (tapes₃ k) :=
+    (.inl s.1,s.2)
+  have Left (j : Nat) (J : j < ticks) : warmIsReady₃ (M₃.run j root).1=false := by
+    obtain ⟨u,P,_,_,_,_⟩ := priorPrefix₃ hk Hk boot₃ j
+      (by rw [V₃]; exact fun i I => L₂.2 i (I.trans J))
+    change M₃.run j root=(.inl u.1,u.2) at P
+    exact (congrArg (fun v => warmIsReady₃ v.1) P).trans rfl
+  have Step (i : Nat) (J : i < ticks) :
+      A.step (wrap (M₃.run i root))=(M₃.step (M₃.run i root)).map wrap := by
+    have N := Left i J
+    simp only [FixedBitMultitape.step,wrap,A,warmEntryMachine₃,N,Bool.false_eq_true,
+      ite_false,Option.map_map]
+    rfl
+  have Lift (i : Nat) (I : i≤ticks) : A.run i (wrap root)=wrap (M₃.run i root) := by
+    induction i with
+    | zero => rfl
+    | succ i ih =>
+      have J : i < ticks := by omega
+      let U := M₃.run i root
+      have P : A.step (wrap U)=(M₃.step U).map wrap := Step i J
+      have Q : M₃.step U≠none := Alive₃ i J
+      cases Hit : M₃.step U with
+      | none => exact (Q Hit).elim
+      | some v =>
+        have EqA : A.run (i+1) (wrap root)=A.advance (A.run i (wrap root)) := by
+          rw [FixedBitMultitape.run_add]
+          rfl
+        have EqB : M₃.run (i+1) root=M₃.advance U := by
+          rw [FixedBitMultitape.run_add]
+          rfl
+        rw [EqA,EqB,ih J.le]
+        change A.advance (wrap U)=wrap (M₃.advance U)
+        simp only [FixedBitMultitape.advance,P,Hit,Option.map_some,Option.getD_some]
+  have End : A.run ticks (tag p,bank)=(tag out.1,z.2) := by
+    change A.run ticks (wrap root)=(tag out.1,z.2)
+    calc
+      A.run ticks (wrap root) = wrap (M₃.run ticks root) := Lift ticks le_rfl
+      _ = wrap (.inl z.1,z.2) := congrArg wrap Run₃
+      _ = (tag out.1,z.2) := by simp only [wrap,RightTag,MiddleTag,tag]
+  refine ⟨z.2,End,?_,?_⟩
+  · intro j J
+    change A.step (A.run j (wrap root))≠none
+    rw [Lift j J.le]
+    intro H
+    rw [Step j J,Option.map_eq_none_iff] at H
+    exact Alive₃ j J H
+  · intro i
+    have H₃ := Read₃ (oldAddress (engineAddress k 0 i))
+    have H₂ := Read₂ (engineAddress k 0 i)
+    rw [V₃,L₂.1] at H₃
+    rw [V₂,Prefix ticks le_rfl] at H₂
+    exact H₃.trans (H₂.trans (congrFun (congrArg Prod.snd ((View ticks).trans Done)) i))
+
 
 end ColdFirstRelay.ColdFinalRelay
 

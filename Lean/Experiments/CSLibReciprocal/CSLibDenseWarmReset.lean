@@ -937,4 +937,21 @@ theorem mountedWarmReset_ofSpentC0₃ {k : Nat} (hk : 0<k) (Hk : 1<k)
       (warmReset_radius_of_spentInput A (warmResetDisposable₃ k) init T src wire Fits AtSpent Virgin)
   exact mountedWarmReset₃ hk Hk s b T Carry Radius
 
+/-- Meter any genuine live prefix of the original warm-entry machine
+    starting with its existing blank meter. A later reset is not taken. -/
+theorem mountedWarmEntry_meterLivePrefix₃ {k : Nat} (hk : 0<k) (Hk : 1<k)
+    (s : FixedBitMultitape.Config (Phase₃ k hk ⊕ WarmCarry₃) (tapes₃ k)) (n : Nat) :
+    let A := warmEntryMachine₃ hk Hk (warmCarry₃ k) .probe
+    (∀ i < n, A.step (A.run i s)≠none) →
+    let G := warmResetMachine₃ hk Hk
+    let src : FixedBitMultitape.Config (WarmResetPhase₃ k hk) (tapes₃ k+1) :=
+      (.inl s.1,warmResetBank s.2 (Tape.mk₁ []))
+    let out := A.run n s
+    G.run n src=(.inl out.1,warmResetBank out.2 (Tape.mk₂ (List.replicate n true) [])) ∧
+      ∀ i < n, G.step (G.run i src)≠none := by
+  intro A Live
+  exact warmReset_meterPrefix A (fun q => match q with | .inr .ready => true | _ => false)
+    (warmResetDisposable₃ k) s n Live
+
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ColdFirstRelay.ColdFinalRelay
