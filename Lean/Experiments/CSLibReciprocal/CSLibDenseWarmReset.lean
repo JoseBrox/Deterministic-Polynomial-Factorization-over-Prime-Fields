@@ -1,0 +1,940 @@
+import CSLibDenseColdFirstRelay
+
+namespace PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ColdFirstRelay.ColdFinalRelay
+
+open Turing ColdSecondRelay
+
+inductive WarmSweep₃ where
+  | start | seekLeft | eraseFirst | eraseLast | resetReady
+  deriving DecidableEq, Fintype
+
+private inductive WarmSweepAction
+  | stay | left | right | eraseLeft | eraseRight | erase
+
+private def warmSweepCell (a : WarmSweepAction) (h : Bool) : Bool × Option Dir :=
+  match a with
+  | .stay => (h,none)
+  | .left => (h,some .left)
+  | .right => (h,some .right)
+  | .eraseLeft => (false,some .left)
+  | .eraseRight => (false,some .right)
+  | .erase => (false,none)
+
+private def warmSweepEffect (a : WarmSweepAction) (t : Tape Bool) : Tape Bool :=
+  match a with
+  | .stay => t
+  | .left => t.move .left
+  | .right => t.move .right
+  | .eraseLeft => (t.write false).move .left
+  | .eraseRight => (t.write false).move .right
+  | .erase => t.write false
+
+private def warmResetApply (a : Bool × Option Dir) (t : Tape Bool) : Tape Bool :=
+  let w := t.write a.1
+  match a.2 with | none => w | some d => w.move d
+
+private theorem warmSweep_apply (a : WarmSweepAction) (t : Tape Bool) :
+    warmResetApply (warmSweepCell a t.head) t=warmSweepEffect a t := by
+  cases a <;> simp only [warmResetApply,warmSweepCell,warmSweepEffect,Tape.write_self]
+
+def warmResetBank {N : Nat} (b : Fin N → Tape Bool) (m : Tape Bool) :
+    Fin (N+1) → Tape Bool := Fin.lastCases m b
+
+private def warmSweepRow {N : Nat} (D : Fin N → Bool)
+    (a m : WarmSweepAction) (h : Fin (N+1) → Bool) : Row (N+1) :=
+  Fin.lastCases (warmSweepCell m (h (Fin.last N)))
+    (fun j => warmSweepCell (if D j then a else .stay) (h j.castSucc))
+
+private def warmSweepTransition {N : Nat} (D : Fin N → Bool) (q : WarmSweep₃)
+    (h : Fin (N+1) → Bool) : Option (WarmSweep₃ × Row (N+1)) :=
+  let mark := h (Fin.last N)
+  let row := fun a m => warmSweepRow D a m h
+  match q with
+  | .start => if mark then none else some (.seekLeft,row .stay .left)
+  | .seekLeft =>
+    if mark then some (.seekLeft,row .left .left)
+    else some (.eraseFirst,row .stay .right)
+  | .eraseFirst =>
+    if mark then some (.eraseFirst,row .eraseRight .right)
+    else some (.eraseLast,row .stay .left)
+  | .eraseLast =>
+    if mark then some (.eraseLast,row .eraseRight .eraseLeft)
+    else some (.resetReady,row .erase .stay)
+  | .resetReady => none
+
+def warmSweepMachine {N : Nat} (D : Fin N → Bool) :
+    FixedBitMultitape WarmSweep₃ (N+1) :=
+  ⟨inferInstance,warmSweepTransition D⟩
+
+/-- All addresses still have their original numbering. Only one new
+    Boolean track, at the end, starts blank for the whole call. -/
+private def warmResetExtend {Q : Type} {N : Nat}
+    (A : FixedBitMultitape Q N) (admit : Q → Bool) (D : Fin N → Bool) :
+    FixedBitMultitape (Q ⊕ WarmSweep₃) (N+1) where
+  controlFinite := by
+    let : Finite Q := A.controlFinite
+    infer_instance
+  transition q h :=
+    let sweep := fun r => (warmSweepTransition D r h).map fun (r',a) => (.inr r',a)
+    match q with
+    | .inr r => sweep r
+    | .inl r =>
+      match A.transition r (fun j => h j.castSucc) with
+      | some (r',a) => some (.inl r',Fin.lastCases (true,some .right) a)
+      | none => if admit r then sweep .start else none
+
+/-- Static disposables: engines, A/tmp, escaped-wire mask, the old Q,
+    and both old packed returns. All eight original loans, the real
+    high count, F, the C2 count and raw carry role 6 are excluded. -/
+def warmResetDisposable₃ (k : Nat) (i : Fin (tapes₃ k)) : Bool :=
+  let a := 3*engineSpan k
+  decide (i.val < a ∨ (a + 16 ≤ i.val ∧ i.val < a + 20) ∨ i.val = a + 22 ∨
+    (a + 27 ≤ i.val ∧ i.val < a + 33))
+
+abbrev WarmResetPhase₃ (k : Nat) (hk : 0<k) :=
+  (Phase₃ k hk ⊕ WarmCarry₃) ⊕ WarmSweep₃
+
+def warmResetMachine₃ {k : Nat} (hk : 0<k) (Hk : 1<k) :
+    FixedBitMultitape (WarmResetPhase₃ k hk) (tapes₃ k+1) :=
+  warmResetExtend (warmEntryMachine₃ hk Hk (warmCarry₃ k) .probe)
+    (fun q => match q with | .inr .ready => true | _ => false)
+    (warmResetDisposable₃ k)
+
+def warmResetStart₃ {k : Nat} (hk : 0<k) (s : Fin (tapes k) → Tape Bool) :
+    FixedBitMultitape.Config (WarmResetPhase₃ k hk) (tapes₃ k+1) :=
+  (.inl (.inl (start₃ k hk)),warmResetBank (initialBank₃ k s) (Tape.mk₁ []))
+
+/-- The proof-side radius is measured from each actual head. It is not
+    a field of the finite control or read by a transition. -/
+def WarmSweepWithin (T : Nat) (t : Tape Bool) : Prop :=
+  ∀ j : Int, j < -(T : Int) ∨ (T : Int) < j → t.nth j=false
+
+private def warmSweepMarks (n : Nat) : Tape Bool :=
+  Tape.mk₂ (List.replicate n true) []
+
+private def warmSweepLeftMeter (n : Nat) (r : List Bool) : Tape Bool :=
+  (Tape.mk₂ (List.replicate n true) r).move .left
+
+private def warmSweepMove : Nat → Tape Bool → Tape Bool
+  | 0,t => t
+  | n+1,t => warmSweepMove n (t.move .left)
+
+private def warmSweepErase : Nat → Tape Bool → Tape Bool
+  | 0,t => t
+  | n+1,t => warmSweepErase n ((t.write false).move .right)
+
+private theorem warmSweepMove_nth (n : Nat) (t : Tape Bool) (i : Int) :
+    (warmSweepMove n t).nth i=t.nth (i-(n : Int)) := by
+  induction n generalizing t with
+  | zero => simp [warmSweepMove]
+  | succ n ih =>
+    rw [warmSweepMove,ih,Tape.move_left_nth]
+    congr 1
+    omega
+
+private theorem warmSweepErase_nth (n : Nat) (t : Tape Bool) (i : Int) :
+    (warmSweepErase n t).nth i =
+      (if -(n : Int) ≤ i ∧ i < 0 then false else t.nth (i + (n : Int))) := by
+  induction n generalizing t with
+  | zero =>
+    change t.nth i = (if -(0 : Int) ≤ i ∧ i < 0 then false else t.nth (i + 0))
+    rw [ite_eq_right (show ¬ (-(0 : Int) ≤ i ∧ i < 0) by omega),Int.add_zero]
+  | succ n ih =>
+    rw [warmSweepErase,ih,Tape.move_right_nth,Tape.write_nth,Int.natCast_succ]
+    by_cases H : -(n : Int) ≤ i ∧ i < 0
+    · have J : -((n : Int) + 1) ≤ i ∧ i < 0 := by omega
+      rw [ite_eq_left H,ite_eq_left J]
+    · rw [ite_eq_right H]
+      by_cases Z : i + (n : Int) + 1 = 0
+      · have J : -((n : Int) + 1) ≤ i ∧ i < 0 := by omega
+        rw [ite_eq_left Z,ite_eq_left J]
+      · have J : ¬ (-((n : Int) + 1) ≤ i ∧ i < 0) := by omega
+        rw [ite_eq_right Z,ite_eq_right J]
+        congr 1
+        omega
+
+private theorem warmSweepErase_add (m n : Nat) (t : Tape Bool) :
+    warmSweepErase (m+n) t=warmSweepErase n (warmSweepErase m t) := by
+  induction m generalizing t with
+  | zero => simp only [Nat.zero_add,warmSweepErase]
+  | succ m ih =>
+    rw [Nat.succ_add]
+    change warmSweepErase (m+n) ((t.write false).move .right)=
+      warmSweepErase n (warmSweepErase m ((t.write false).move .right))
+    exact ih _
+
+private theorem warmSweep_blank_of_nth (t : Tape Bool)
+    (H : ∀ i : Int, t.nth i=false) : t=Tape.mk₁ [] := by
+  rcases t with ⟨h,l,r⟩
+  have B : h=false := H 0
+  have L : l=ListBlank.mk [] := ListBlank.ext fun j => by
+    rw [ListBlank.nth_mk,List.getI_nil]
+    exact H (Int.negSucc j)
+  have R : r=ListBlank.mk [] := ListBlank.ext fun j => by
+    rw [ListBlank.nth_mk,List.getI_nil]
+    exact H (Int.ofNat (j+1))
+  subst h l r
+  rfl
+
+private theorem warmSweep_clear (T : Nat) (t : Tape Bool) (W : WarmSweepWithin T t) :
+    (warmSweepErase T (warmSweepErase T (warmSweepMove T t))).write false=Tape.mk₁ [] := by
+  apply warmSweep_blank_of_nth
+  intro i
+  rw [←warmSweepErase_add,Tape.write_nth]
+  by_cases Z : i = 0
+  · rw [ite_eq_left Z]
+  rw [ite_eq_right Z,warmSweepErase_nth,Int.natCast_add]
+  by_cases B : -((T : Int) + (T : Int)) ≤ i ∧ i < 0
+  · rw [ite_eq_left B]
+  rw [ite_eq_right B,warmSweepMove_nth]
+  apply W
+  omega
+
+private def warmSweepBlock {N : Nat} (D : Fin N → Bool)
+    (F : Tape Bool → Tape Bool) (b : Fin N → Tape Bool) : Fin N → Tape Bool :=
+  fun i => if D i then F (b i) else b i
+
+private theorem warmSweepBlock_id {N : Nat} (D : Fin N → Bool)
+    (b : Fin N → Tape Bool) : warmSweepBlock D (fun t => t) b=b := by
+  funext i
+  exact ite_self (b i)
+
+private theorem warmSweepEffect_eraseRight :
+    warmSweepEffect .eraseRight = (fun t => (t.write false).move .right) := rfl
+
+private theorem warmSweepEffect_erase :
+    warmSweepEffect .erase = Tape.write false := rfl
+
+private theorem warmSweep_rawLeft (p r : List Bool) (x : Bool) :
+    (Tape.mk₂ (x::p) r).move .left=Tape.mk₂ p (x::r) := by
+  simp only [Tape.mk₂,Tape.move_left_mk',ListBlank.tail_mk,ListBlank.head_mk,
+    List.tail_cons,List.headI_cons,ListBlank.cons_mk]
+
+private theorem warmSweep_rawRight (p r : List Bool) (x : Bool) :
+    (Tape.mk₂ p (x::r)).move .right=Tape.mk₂ (x::p) r := by
+  simp only [Tape.mk₂,Tape.move_right_mk',ListBlank.tail_mk,ListBlank.head_mk,
+    List.tail_cons,List.headI_cons,ListBlank.cons_mk]
+
+private theorem warmSweep_rawErase (p r : List Bool) (x : Bool) :
+    (Tape.mk₂ p (x::r)).write false=Tape.mk₂ p (false::r) := rfl
+
+private theorem warmSweep_rawAppend (p : List Bool) :
+    ((Tape.mk₂ p []).write true).move .right=Tape.mk₂ (true::p) [] := by
+  simp only [Tape.mk₂,Tape.mk',Tape.write,Tape.move,ListBlank.cons_mk]
+  rfl
+
+private theorem warmSweep_empty_nth (i : Int) :
+    (Tape.mk₁ ([] : List Bool)).nth i=false := by
+  cases i with
+  | ofNat n => cases n <;> rfl
+  | negSucc n => rfl
+
+private theorem warmSweep_falseLeftBlank (n : Nat) :
+    (Tape.mk₂ [] (List.replicate n false)).move .left=Tape.mk₁ [] := by
+  have E : ListBlank.mk (List.replicate n false)=ListBlank.mk ([] : List Bool) :=
+    Quotient.sound' (Or.inr ⟨n,rfl⟩)
+  change (Tape.mk' (ListBlank.mk []) (ListBlank.mk (List.replicate n false))).move .left=_
+  rw [E]
+  apply warmSweep_blank_of_nth
+  intro i
+  rw [Tape.move_left_nth]
+  exact warmSweep_empty_nth (i-1)
+
+private theorem warmSweep_headLeftCons (p r : List Bool) :
+    ((Tape.mk₂ (true::p) r).move .left).head=true := by
+  rw [warmSweep_rawLeft]
+  rfl
+
+private theorem warmSweep_drive {N : Nat} (D : Fin N → Bool)
+    (b : Fin N → Tape Bool) (m : Tape Bool) {q r : WarmSweep₃}
+    (a am : WarmSweepAction)
+    (E : let h := fun j => (warmResetBank b m j).head
+         warmSweepTransition D q h=some (r,warmSweepRow D a am h)) :
+    (warmSweepMachine D).step (q,warmResetBank b m)=
+      some (r,warmResetBank (warmSweepBlock D (warmSweepEffect a) b)
+        (warmSweepEffect am m)) := by
+  unfold FixedBitMultitape.step
+  change (warmSweepTransition D q (fun j => (warmResetBank b m j).head)).map _=_
+  rw [E]
+  apply congrArg some
+  refine Prod.ext rfl (funext fun j => ?_)
+  refine Fin.lastCases ?_ (fun i => ?_) j
+  · simp only [warmResetBank,warmSweepRow,Fin.lastCases_last]
+    exact warmSweep_apply am m
+  · simp only [warmResetBank,warmSweepRow,Fin.lastCases_castSucc,warmSweepBlock]
+    change warmResetApply (warmSweepCell (if D i then a else .stay) (b i).head) (b i) =
+      (if D i then warmSweepEffect a (b i) else b i)
+    by_cases H : D i = true
+    · rw [ite_eq_left H,ite_eq_left H]; exact warmSweep_apply a (b i)
+    · rw [ite_eq_right H,ite_eq_right H]; exact warmSweep_apply .stay (b i)
+
+private theorem warmSweep_step_start {N : Nat} (D : Fin N → Bool)
+    (b : Fin N → Tape Bool) (T : Nat) :
+    (warmSweepMachine D).step (.start,warmResetBank b (warmSweepMarks T)) =
+      some (.seekLeft,warmResetBank b (warmSweepLeftMeter T [])) := by
+  have E := warmSweep_drive D b (warmSweepMarks T) (q:=.start) (r:=.seekLeft)
+    .stay .left (by simp only [warmSweepTransition,warmResetBank,Fin.lastCases_last]; rfl)
+  rw [show warmSweepBlock D (warmSweepEffect .stay) b=b from warmSweepBlock_id D b] at E
+  exact E
+
+private theorem warmSweep_step_seek {N : Nat} (D : Fin N → Bool)
+    (b : Fin N → Tape Bool) (n : Nat) (r : List Bool) :
+    (warmSweepMachine D).step (.seekLeft,warmResetBank b (warmSweepLeftMeter (n+1) r)) =
+      some (.seekLeft,warmResetBank (warmSweepBlock D (fun t => t.move .left) b)
+        (warmSweepLeftMeter n (true::r))) := by
+  rw [show warmSweepLeftMeter (n+1) r=Tape.mk₂ (List.replicate n true) (true::r) from
+    by rw [warmSweepLeftMeter,List.replicate_succ,warmSweep_rawLeft]]
+  exact warmSweep_drive D b _ .left .left
+    (by simp only [warmSweepTransition,warmResetBank,Fin.lastCases_last]; rfl)
+
+private theorem warmSweep_step_first {N : Nat} (D : Fin N → Bool)
+    (b : Fin N → Tape Bool) (p r : List Bool) (n : Nat) :
+    (warmSweepMachine D).step (.eraseFirst,
+      warmResetBank b (Tape.mk₂ p (List.replicate (n+1) true++r))) =
+      some (.eraseFirst,warmResetBank (warmSweepBlock D (fun t => (t.write false).move .right) b)
+        (Tape.mk₂ (true::p) (List.replicate n true++r))) := by
+  simp only [List.replicate_succ,List.cons_append]
+  have E := warmSweep_drive D b (Tape.mk₂ p (true::(List.replicate n true++r)))
+    (q:=.eraseFirst) (r:=.eraseFirst) .eraseRight .right
+    (by simp only [warmSweepTransition,warmResetBank,Fin.lastCases_last]; rfl)
+  rw [warmSweepEffect_eraseRight] at E
+  simpa only [warmSweepEffect,warmSweep_rawRight] using E
+
+private theorem warmSweep_step_last {N : Nat} (D : Fin N → Bool)
+    (b : Fin N → Tape Bool) (n : Nat) (r : List Bool) :
+    (warmSweepMachine D).step (.eraseLast,warmResetBank b (warmSweepLeftMeter (n+1) r)) =
+      some (.eraseLast,warmResetBank
+        (warmSweepBlock D (fun t => (t.write false).move .right) b)
+        (warmSweepLeftMeter n (false::r))) := by
+  rw [show warmSweepLeftMeter (n+1) r=Tape.mk₂ (List.replicate n true) (true::r) from
+    by rw [warmSweepLeftMeter,List.replicate_succ,warmSweep_rawLeft]]
+  have E := warmSweep_drive D b (Tape.mk₂ (List.replicate n true) (true::r))
+    (q:=.eraseLast) (r:=.eraseLast) .eraseRight .eraseLeft
+    (by simp only [warmSweepTransition,warmResetBank,Fin.lastCases_last]; rfl)
+  rw [warmSweepEffect_eraseRight] at E
+  simpa only [warmSweepEffect,warmSweep_rawErase,warmSweepLeftMeter] using E
+
+private theorem warmSweep_step_turnFirst {N : Nat} (D : Fin N → Bool)
+    (b : Fin N → Tape Bool) (r : List Bool) :
+    (warmSweepMachine D).step (.seekLeft,warmResetBank b (warmSweepLeftMeter 0 r)) =
+      some (.eraseFirst,warmResetBank b (Tape.mk₂ [] r)) := by
+  have E := warmSweep_drive D b (warmSweepLeftMeter 0 r) (q:=.seekLeft) (r:=.eraseFirst)
+    .stay .right (by simp only [warmSweepTransition,warmResetBank,Fin.lastCases_last]; rfl)
+  rw [show warmSweepBlock D (warmSweepEffect .stay) b=b from warmSweepBlock_id D b] at E
+  simpa only [warmSweepEffect,warmSweepLeftMeter,List.replicate_zero,Tape.move_left_right] using E
+
+private theorem warmSweep_step_turnLast {N : Nat} (D : Fin N → Bool)
+    (b : Fin N → Tape Bool) (n : Nat) :
+    (warmSweepMachine D).step (.eraseFirst,warmResetBank b (warmSweepMarks n)) =
+      some (.eraseLast,warmResetBank b (warmSweepLeftMeter n [])) := by
+  have E := warmSweep_drive D b (warmSweepMarks n) (q:=.eraseFirst) (r:=.eraseLast)
+    .stay .left (by simp only [warmSweepTransition,warmResetBank,Fin.lastCases_last]; rfl)
+  rw [show warmSweepBlock D (warmSweepEffect .stay) b=b from warmSweepBlock_id D b] at E
+  exact E
+
+private theorem warmSweep_step_final {N : Nat} (D : Fin N → Bool)
+    (b : Fin N → Tape Bool) (n : Nat) :
+    (warmSweepMachine D).step (.eraseLast,
+      warmResetBank b (warmSweepLeftMeter 0 (List.replicate n false))) =
+      some (.resetReady,warmResetBank (warmSweepBlock D (Tape.write false) b) (Tape.mk₁ [])) := by
+  have E := warmSweep_drive D b (warmSweepLeftMeter 0 (List.replicate n false))
+    (q:=.eraseLast) (r:=.resetReady) .erase .stay
+    (by simp only [warmSweepTransition,warmResetBank,Fin.lastCases_last]; rfl)
+  rw [warmSweepEffect_erase] at E
+  simpa only [warmSweepEffect,warmSweepLeftMeter,List.replicate_zero,warmSweep_falseLeftBlank]
+    using E
+
+private def warmSweepLive {Q : Type} {N : Nat} (A : FixedBitMultitape Q N)
+    (t : Nat) (b c : FixedBitMultitape.Config Q N) : Prop :=
+  A.run t b=c ∧ ∀ j<t, A.step (A.run j b)≠none
+
+private theorem warmSweep_join {Q : Type} {N : Nat} (A : FixedBitMultitape Q N)
+    {t u : Nat} {b c d : FixedBitMultitape.Config Q N}
+    (B : warmSweepLive A t b c) (C : warmSweepLive A u c d) :
+    warmSweepLive A (t+u) b d := by
+  constructor
+  · rw [FixedBitMultitape.run_add,B.1,C.1]
+  · intro j J
+    by_cases H : j<t
+    · exact B.2 j H
+    · have E : j=t+(j-t) := by omega
+      rw [E,FixedBitMultitape.run_add,B.1]
+      exact C.2 _ (by omega)
+
+private theorem warmSweep_one {N : Nat} (A : FixedBitMultitape WarmSweep₃ N)
+    {b c : FixedBitMultitape.Config WarmSweep₃ N} (E : A.step b=some c) :
+    warmSweepLive A 1 b c := by
+  constructor
+  · change (A.step b).getD b=c
+    rw [E]
+    rfl
+  · intro j J
+    have H : j=0 := by omega
+    subst j
+    change A.step b≠none
+    rw [E]
+    exact Option.some_ne_none _
+
+private theorem warmSweep_firstHalt {Q : Type} {N : Nat} (M : FixedBitMultitape Q N)
+    (s out : FixedBitMultitape.Config Q N) (n : Nat)
+    (H : warmSweepLive M n s out) (Stop : M.step out=none) :
+    M.runToHalt n s=some (n,out) := by
+  obtain ⟨i,B,J⟩ := M.runToHalt_of_run s n (by rw [H.1]; exact Stop)
+  obtain ⟨At,Idle,_⟩ := M.runToHalt_spec s n i (M.run n s) J
+  have E : i=n := by
+    by_contra NE
+    exact H.2 i (lt_of_le_of_ne B NE) (by rw [At]; exact Idle)
+  simpa only [E,H.1] using J
+
+/- All three loops below share the actual paid row above. Their list
+   arguments are proof-side descriptions of the real one-bit ruler. -/
+private theorem warmSweep_seekLive {N : Nat} (D : Fin N → Bool) (n : Nat)
+    (r : List Bool) (b : Fin N → Tape Bool) :
+    warmSweepLive (warmSweepMachine D) n (.seekLeft,warmResetBank b (warmSweepLeftMeter n r))
+      (.seekLeft,warmResetBank (warmSweepBlock D (warmSweepMove n) b)
+        (warmSweepLeftMeter 0 (List.replicate n true++r))) := by
+  induction n generalizing r b with
+  | zero =>
+    constructor
+    · change (WarmSweep₃.seekLeft,warmResetBank b (warmSweepLeftMeter 0 r)) =
+        (WarmSweep₃.seekLeft,warmResetBank (warmSweepBlock D (fun t => t) b) (warmSweepLeftMeter 0 r))
+      rw [warmSweepBlock_id]
+    · intro i I; omega
+  | succ n ih =>
+    have E := warmSweep_join (warmSweepMachine D)
+      (warmSweep_one _ (warmSweep_step_seek D b n r))
+      (ih (true::r) (warmSweepBlock D (fun t => t.move .left) b))
+    have M : warmSweepBlock D (warmSweepMove n)
+        (warmSweepBlock D (fun t => t.move .left) b)=
+        warmSweepBlock D (warmSweepMove (n+1)) b := by
+      funext i
+      unfold warmSweepBlock
+      cases D i <;> rfl
+    simpa only [Nat.one_add,M,List.replicate_succ' (n:=n),List.append_assoc,
+      List.singleton_append] using E
+
+private theorem warmSweep_firstLive {N : Nat} (D : Fin N → Bool) (n : Nat)
+    (p r : List Bool) (b : Fin N → Tape Bool) :
+    warmSweepLive (warmSweepMachine D) n
+      (.eraseFirst,warmResetBank b (Tape.mk₂ p (List.replicate n true++r)))
+      (.eraseFirst,warmResetBank (warmSweepBlock D (warmSweepErase n) b)
+        (Tape.mk₂ (List.replicate n true++p) r)) := by
+  induction n generalizing p b with
+  | zero =>
+    constructor
+    · change (WarmSweep₃.eraseFirst,warmResetBank b (Tape.mk₂ p r)) =
+        (WarmSweep₃.eraseFirst,warmResetBank (warmSweepBlock D (fun t => t) b) (Tape.mk₂ p r))
+      rw [warmSweepBlock_id]
+    · intro i I; omega
+  | succ n ih =>
+    have E := warmSweep_join (warmSweepMachine D)
+      (warmSweep_one _ (warmSweep_step_first D b p r n))
+      (ih (true::p) (warmSweepBlock D (fun t => (t.write false).move .right) b))
+    have M : warmSweepBlock D (warmSweepErase n)
+        (warmSweepBlock D (fun t => (t.write false).move .right) b)=
+        warmSweepBlock D (warmSweepErase (n+1)) b := by
+      funext i
+      unfold warmSweepBlock
+      cases D i <;> rfl
+    simpa only [Nat.one_add,M,List.replicate_succ' (n:=n),List.append_assoc,
+      List.singleton_append] using E
+
+private theorem warmSweep_lastLive {N : Nat} (D : Fin N → Bool) (n : Nat)
+    (r : List Bool) (b : Fin N → Tape Bool) :
+    warmSweepLive (warmSweepMachine D) n (.eraseLast,warmResetBank b (warmSweepLeftMeter n r))
+      (.eraseLast,warmResetBank (warmSweepBlock D (warmSweepErase n) b)
+        (warmSweepLeftMeter 0 (List.replicate n false++r))) := by
+  induction n generalizing r b with
+  | zero =>
+    constructor
+    · change (WarmSweep₃.eraseLast,warmResetBank b (warmSweepLeftMeter 0 r)) =
+        (WarmSweep₃.eraseLast,warmResetBank (warmSweepBlock D (fun t => t) b) (warmSweepLeftMeter 0 r))
+      rw [warmSweepBlock_id]
+    · intro i I; omega
+  | succ n ih =>
+    have E := warmSweep_join (warmSweepMachine D)
+      (warmSweep_one _ (warmSweep_step_last D b n r))
+      (ih (false::r) (warmSweepBlock D (fun t => (t.write false).move .right) b))
+    have M : warmSweepBlock D (warmSweepErase n)
+        (warmSweepBlock D (fun t => (t.write false).move .right) b)=
+        warmSweepBlock D (warmSweepErase (n+1)) b := by
+      funext i
+      unfold warmSweepBlock
+      cases D i <;> rfl
+    simpa only [Nat.one_add,M,List.replicate_succ' (n:=n),List.append_assoc,
+      List.singleton_append] using E
+
+private def warmResetCleared {N : Nat} (D : Fin N → Bool) (b : Fin N → Tape Bool) :
+    Fin N → Tape Bool := warmSweepBlock D (fun _ => Tape.mk₁ []) b
+
+/-- Paid sweep only, under a positive provenance for both the physical
+    ruler (literal shape) and the geometric coverage (not a head oracle).
+    This is also the zero-mark case: a single final erase covers radius 0. -/
+private theorem warmSweep_exact {N : Nat} (D : Fin N → Bool) (T : Nat)
+    (b : Fin N → Tape Bool) (R : ∀ i, D i=true → WarmSweepWithin T (b i)) :
+    warmSweepLive (warmSweepMachine D) (3*T+4)
+      (.start,warmResetBank b (warmSweepMarks T))
+      (.resetReady,warmResetBank (warmResetCleared D b) (Tape.mk₁ [])) := by
+  let A := warmSweepMachine D
+  let b₁ := warmSweepBlock D (warmSweepMove T) b
+  let b₂ := warmSweepBlock D (warmSweepErase T) b₁
+  let b₃ := warmSweepBlock D (warmSweepErase T) b₂
+  have Q₁ := warmSweep_join A (warmSweep_one A (warmSweep_step_start D b T))
+    (warmSweep_seekLive D T [] b)
+  rw [List.append_nil] at Q₁
+  have Q₂ := warmSweep_join A Q₁
+    (warmSweep_one A (warmSweep_step_turnFirst D b₁ (List.replicate T true)))
+  have S₂ := warmSweep_firstLive D T [] [] b₁
+  simp only [List.append_nil] at S₂
+  have Q₃ := warmSweep_join A Q₂ S₂
+  have Q₄ := warmSweep_join A Q₃ (warmSweep_one A (warmSweep_step_turnLast D b₂ T))
+  have Q₅ := warmSweep_join A Q₄ (warmSweep_lastLive D T [] b₂)
+  rw [List.append_nil] at Q₅
+  have Q₆ := warmSweep_join A Q₅ (warmSweep_one A (warmSweep_step_final D b₃ T))
+  have E : warmSweepBlock D (Tape.write false) b₃=warmResetCleared D b := by
+    funext j
+    by_cases H : D j=true
+    · simpa only [b₃,b₂,b₁,warmResetCleared,warmSweepBlock,H,ite_true] using
+        warmSweep_clear T (b j) (R j H)
+    · have K : D j=false := Bool.eq_false_of_not_eq_true H
+      simp only [b₃,b₂,b₁,warmResetCleared,warmSweepBlock,K,Bool.false_eq_true,ite_false]
+  rw [E] at Q₆
+  have Clock : ((((1+T)+1)+T)+1)+T+1=3*T+4 := by omega
+  rwa [Clock] at Q₆
+
+private def warmOldImage {Q : Type} {N : Nat}
+    (c : FixedBitMultitape.Config Q N) (n : Nat) :
+    FixedBitMultitape.Config (Q ⊕ WarmSweep₃) (N+1) :=
+  (.inl c.1,warmResetBank c.2 (warmSweepMarks n))
+
+private def warmSweepImage {Q : Type} {N : Nat}
+    (c : FixedBitMultitape.Config WarmSweep₃ (N+1)) :
+    FixedBitMultitape.Config (Q ⊕ WarmSweep₃) (N+1) :=
+  (.inr c.1,c.2)
+
+private theorem warmReset_liveRow {Q : Type} {N : Nat} (A : FixedBitMultitape Q N)
+    (admit : Q → Bool) (D : Fin N → Bool)
+    {s u : FixedBitMultitape.Config Q N} (E : A.step s=some u) (n : Nat) :
+    (warmResetExtend A admit D).step (warmOldImage s n)=some (warmOldImage u (n+1)) := by
+  rcases s with ⟨q,b⟩
+  let h := fun j => (b j).head
+  change (A.transition q h).map _=some u at E
+  cases X : A.transition q h with
+  | none => rw [X] at E; cases E
+  | some z =>
+    rcases z with ⟨q',row⟩
+    rw [X] at E
+    have U : (q',fun j => warmResetApply (row j) (b j))=u := Option.some.inj E
+    subst u
+    unfold FixedBitMultitape.step
+    change ((warmResetExtend A admit D).transition (.inl q)
+      (fun j => (warmResetBank b (warmSweepMarks n) j).head)).map _=_
+    have H : (fun j : Fin N => (warmResetBank b (warmSweepMarks n) j.castSucc).head)=h := by
+      funext j
+      simp only [warmResetBank,Fin.lastCases_castSucc,h]
+    simp only [warmResetExtend,H,X,Option.map_some]
+    apply congrArg some
+    refine Prod.ext rfl (funext fun j => ?_)
+    refine Fin.lastCases ?_ (fun i => ?_) j
+    · change warmResetApply (Fin.lastCases (true,some Dir.right) row (Fin.last N))
+          (warmResetBank b (warmSweepMarks n) (Fin.last N))=
+        warmResetBank _ (warmSweepMarks (n+1)) (Fin.last N)
+      simp only [Fin.lastCases_last,warmResetBank,warmResetApply,warmSweepMarks,List.replicate_succ]
+      exact warmSweep_rawAppend _
+    · change warmResetApply (Fin.lastCases (true,some Dir.right) row i.castSucc)
+          (warmResetBank b (warmSweepMarks n) i.castSucc)=
+        warmResetBank _ (warmSweepMarks (n+1)) i.castSucc
+      simp only [Fin.lastCases_castSucc,warmResetBank]
+
+private theorem warmReset_run_succ {Q : Type} {N : Nat} (A : FixedBitMultitape Q N)
+    (t : Nat) (s : FixedBitMultitape.Config Q N) :
+    A.run (t+1) s=A.advance (A.run t s) := by
+  rw [FixedBitMultitape.run_add]
+  rfl
+
+private theorem warmReset_meterPrefix {Q : Type} {N : Nat} (A : FixedBitMultitape Q N)
+    (admit : Q → Bool) (D : Fin N → Bool)
+    (s : FixedBitMultitape.Config Q N) (T : Nat)
+    (Live : ∀ i<T, A.step (A.run i s)≠none) :
+    let G := warmResetExtend A admit D
+    G.run T (warmOldImage s 0)=warmOldImage (A.run T s) T ∧
+      ∀ i<T, G.step (G.run i (warmOldImage s 0))≠none := by
+  intro G
+  have Run (n : Nat) (H : n≤T) :
+      G.run n (warmOldImage s 0)=warmOldImage (A.run n s) n := by
+    induction n with
+    | zero => rfl
+    | succ n ih =>
+      have P := ih (by omega)
+      cases Y : A.step (A.run n s) with
+      | none => exact (Live n (by omega) Y).elim
+      | some u =>
+        rw [warmReset_run_succ G,warmReset_run_succ A,P]
+        unfold FixedBitMultitape.advance
+        rw [warmReset_liveRow A admit D Y n,Y]
+        rfl
+  refine ⟨Run T le_rfl,?_⟩
+  intro j J
+  rw [Run j (Nat.le_of_lt J)]
+  cases X : A.step (A.run j s) with
+  | none => exact (Live j J X).elim
+  | some u =>
+    rw [warmReset_liveRow A admit D X j]
+    exact Option.some_ne_none _
+
+/-- This is the first reset row, not a second stationary gate. An old
+    genuine halt at the authenticated carry tag falls into it. -/
+private theorem warmReset_switch {Q : Type} {N : Nat} (A : FixedBitMultitape Q N)
+    (admit : Q → Bool) (D : Fin N → Bool) (q : Q) (b : Fin N → Tape Bool) (T : Nat)
+    (Stop : A.step (q,b)=none) (Gate : admit q=true) :
+    (warmResetExtend A admit D).step (warmOldImage (q,b) T) =
+      some (warmSweepImage (.seekLeft,warmResetBank b (warmSweepLeftMeter T []))) := by
+  have E : A.transition q (fun j => (b j).head)=none := by
+    change (A.transition q (fun j => (b j).head)).map _=none at Stop
+    exact Option.map_eq_none_iff.mp Stop
+  have H := warmSweep_step_start D b T
+  have W : (warmResetExtend A admit D).step (warmOldImage (q,b) T)=
+      ((warmSweepMachine D).step (.start,warmResetBank b (warmSweepMarks T))).map
+        (warmSweepImage (Q:=Q)) := by
+    simp only [warmOldImage,FixedBitMultitape.step,warmResetExtend,warmResetBank,
+      Fin.lastCases_castSucc,E,Gate,ite_true,warmSweepMachine,Option.map_map]
+    rfl
+  rw [W,H]
+  rfl
+
+private theorem warmReset_sweepStep {Q : Type} {N : Nat} (A : FixedBitMultitape Q N)
+    (admit : Q → Bool) (D : Fin N → Bool)
+    (s : FixedBitMultitape.Config WarmSweep₃ (N+1)) :
+    (warmResetExtend A admit D).step (warmSweepImage s)=
+      ((warmSweepMachine D).step s).map (warmSweepImage (Q:=Q)) := by
+  rcases s with ⟨q,b⟩
+  simp only [warmSweepImage,FixedBitMultitape.step,warmResetExtend,warmSweepMachine,Option.map_map]
+  rfl
+
+private theorem warmReset_sweepHaltMap {Q : Type} {N : Nat} (A : FixedBitMultitape Q N)
+    (admit : Q → Bool) (D : Fin N → Bool)
+    (fuel : Nat) (s : FixedBitMultitape.Config WarmSweep₃ (N+1)) :
+    (warmResetExtend A admit D).runToHalt fuel (warmSweepImage (Q:=Q) s)=
+      ((warmSweepMachine D).runToHalt fuel s).map
+        (fun c => (c.1,warmSweepImage (Q:=Q) c.2)) := by
+  induction fuel generalizing s with
+  | zero =>
+    simp only [FixedBitMultitape.runToHalt,warmReset_sweepStep]
+    cases (warmSweepMachine D).step s <;> rfl
+  | succ fuel ih =>
+    simp only [FixedBitMultitape.runToHalt,warmReset_sweepStep]
+    cases (warmSweepMachine D).step s with
+    | none => rfl
+    | some t => simp only [Option.map_some,ih,Option.map_map,Function.comp_def]
+
+private theorem warmReset_sweepHalt {Q : Type} {N : Nat} (A : FixedBitMultitape Q N)
+    (admit : Q → Bool) (D : Fin N → Bool)
+    (q : Q) (b : Fin N → Tape Bool) (T : Nat)
+    (Stop : A.step (q,b)=none) (Gate : admit q=true)
+    (Radius : ∀ j, D j=true → WarmSweepWithin T (b j)) :
+    (warmResetExtend A admit D).runToHalt (3*T+4) (warmOldImage (q,b) T)=
+      some (3*T+4,warmSweepImage
+        (.resetReady,warmResetBank (warmResetCleared D b) (Tape.mk₁ []))) := by
+  let G := warmResetExtend A admit D
+  let S := warmSweepMachine D
+  let K := 3*T+3
+  let start : FixedBitMultitape.Config WarmSweep₃ (N+1) :=
+    (.start,warmResetBank b (warmSweepMarks T))
+  let left : FixedBitMultitape.Config WarmSweep₃ (N+1) :=
+    (.seekLeft,warmResetBank b (warmSweepLeftMeter T []))
+  let out : FixedBitMultitape.Config WarmSweep₃ (N+1) :=
+    (.resetReady,warmResetBank (warmResetCleared D b) (Tape.mk₁ []))
+  have L : S.step start=some left := warmSweep_step_start D b T
+  have Initial : G.step (warmOldImage (q,b) T)=some (warmSweepImage left) :=
+    warmReset_switch A admit D q b T Stop Gate
+  have Exact : S.runToHalt (K+1) start=some (K+1,out) :=
+    warmSweep_firstHalt S start out (K+1) (warmSweep_exact D T b Radius) rfl
+  have FirstG : G.runToHalt (K+1) (warmOldImage (q,b) T)=
+      (G.runToHalt K (warmSweepImage left)).map (fun c => (c.1+1,c.2)) := by
+    rw [FixedBitMultitape.runToHalt,Initial]
+  have FirstS : S.runToHalt (K+1) start=
+      (S.runToHalt K left).map (fun c => (c.1+1,c.2)) := by
+    rw [FixedBitMultitape.runToHalt,L]
+  have Image : G.runToHalt (K+1) (warmOldImage (q,b) T)=
+      (S.runToHalt (K+1) start).map (fun c => (c.1,warmSweepImage (Q:=Q) c.2)) := by
+    rw [FirstG,FirstS,warmReset_sweepHaltMap A admit D K left]
+    simp only [Option.map_map,Function.comp_def]
+    rfl
+  simpa only [Exact,Option.map_some] using Image
+
+
+/-- Same complete actual carry prefix with one startup blank meter,
+    followed by the physical reset only. The geometric premise is an
+    explicit obligation on the original reached board. -/
+theorem mountedWarmReset₃ {k : Nat} (hk : 0<k) (Hk : 1<k)
+    (s : Fin (tapes k) → Tape Bool) (b : Fin (tapes₃ k) → Tape Bool) (T : Nat)
+    (Carry : (warmEntryMachine₃ hk Hk (warmCarry₃ k) .probe).runToHalt T
+      (.inl (start₃ k hk),initialBank₃ k s)=some (T,(.inr .ready,b)))
+    (Radius : ∀ j, warmResetDisposable₃ k j=true → WarmSweepWithin T (b j)) :
+    let D := warmResetDisposable₃ k
+    let final := warmResetBank (warmResetCleared D b) (Tape.mk₁ [])
+    (warmResetMachine₃ hk Hk).runToHalt (T+(3*T+4)) (warmResetStart₃ hk s)=
+      some (T+(3*T+4),(.inr .resetReady,final)) ∧
+    (∀ j, D j=true → final j.castSucc=Tape.mk₁ []) ∧
+    (∀ j, D j=false → final j.castSucc=b j) ∧ final (Fin.last _)=Tape.mk₁ [] := by
+  intro D final
+  let A := warmEntryMachine₃ hk Hk (warmCarry₃ k) .probe
+  let admit : (Phase₃ k hk ⊕ WarmCarry₃) → Bool :=
+    fun q => match q with | .inr .ready => true | _ => false
+  let G := warmResetExtend A admit D
+  let init : FixedBitMultitape.Config (Phase₃ k hk ⊕ WarmCarry₃) (tapes₃ k) :=
+    (.inl (start₃ k hk),initialBank₃ k s)
+  obtain ⟨Run,Stop,Live⟩ := A.runToHalt_spec init T T (.inr .ready,b) Carry
+  obtain ⟨M,ML⟩ := warmReset_meterPrefix A admit D init T Live
+  rw [Run] at M
+  have Tail := warmReset_sweepHalt A admit D (.inr .ready) b T Stop rfl Radius
+  obtain ⟨TR,TH,TL⟩ := G.runToHalt_spec (warmOldImage (.inr .ready,b) T)
+    (3*T+4) (3*T+4) (.inr .resetReady,final) Tail
+  have Whole : warmSweepLive G (T+(3*T+4)) (warmResetStart₃ hk s) (.inr .resetReady,final) :=
+    warmSweep_join G ⟨M,ML⟩ ⟨TR,TL⟩
+  refine ⟨warmSweep_firstHalt G _ _ _ Whole TH,?_,?_,?_⟩
+  · intro j J
+    simp only [final,warmResetBank,Fin.lastCases_castSucc,warmResetCleared,warmSweepBlock,J,ite_true]
+  · intro j J
+    simp only [final,warmResetBank,Fin.lastCases_castSucc,warmResetCleared,warmSweepBlock,J,
+      Bool.false_eq_true,ite_false]
+  · simp only [final,warmResetBank,Fin.lastCases_last]
+
+private theorem warmSweepWithin_apply (a : Bool × Option Dir) (t : Tape Bool) (R : Nat)
+    (H : WarmSweepWithin R t) : WarmSweepWithin (R+1) (warmResetApply a t) := by
+  rcases a with ⟨x,d⟩
+  intro i I
+  cases d with
+  | none =>
+    change (t.write x).nth i=false
+    rw [Tape.write_nth,ite_eq_right (show i≠0 by omega)]
+    exact H i (by omega)
+  | some d =>
+    cases d with
+    | left =>
+      change ((t.write x).move .left).nth i=false
+      rw [Tape.move_left_nth,Tape.write_nth,ite_eq_right (show i-1≠0 by omega)]
+      exact H (i-1) (by omega)
+    | right =>
+      change ((t.write x).move .right).nth i=false
+      rw [Tape.move_right_nth,Tape.write_nth,ite_eq_right (show i+1≠0 by omega)]
+      exact H (i+1) (by omega)
+
+private theorem warmSweepWithin_runVirgin {Q : Type} {N : Nat}
+    (A : FixedBitMultitape Q N) (s : FixedBitMultitape.Config Q N)
+    (j : Fin N) (Blank : s.2 j=Tape.mk₁ []) (T : Nat) :
+    WarmSweepWithin T ((A.run T s).2 j) := by
+  induction T with
+  | zero =>
+    intro i _
+    change (s.2 j).nth i=false
+    rw [Blank]
+    exact warmSweep_empty_nth i
+  | succ t ih =>
+    rw [warmReset_run_succ]
+    rcases ERun : A.run t s with ⟨q,b⟩
+    have IHold : WarmSweepWithin t (b j) := by simpa only [ERun] using ih
+    unfold FixedBitMultitape.advance FixedBitMultitape.step
+    cases E : A.transition q (fun i => (b i).head) with
+    | none =>
+      change WarmSweepWithin (t+1) (b j)
+      intro i I
+      exact IHold i (by omega)
+    | some row =>
+      rcases row with ⟨_,r⟩
+      change WarmSweepWithin (t+1) (warmResetApply (r j) (b j))
+      exact warmSweepWithin_apply (r j) (b j) t IHold
+
+private theorem warmSweepWithin_leftWire (wire : List Bool) (T : Nat) (E : wire.length≤T) :
+    WarmSweepWithin T (Tape.mk₂ wire.reverse []) := by
+  intro i H
+  cases i with
+  | ofNat n => cases n <;> rfl
+  | negSucc n =>
+    change (-((n+1 : Nat) : Int) < -(T : Int) ∨ (T : Int) < -((n+1 : Nat) : Int)) at H
+    push_cast at H
+    change (ListBlank.mk wire.reverse).nth n=false
+    rw [ListBlank.nth_mk]
+    apply List.getI_eq_default
+    simp only [List.length_reverse]
+    omega
+
+/-- All other disposable tapes start blank. The one exceptional
+    ordinary input is already observed at its real right fence; it is
+    not reread or remounted to manufacture this witness. -/
+private theorem warmReset_radius_of_spentInput {Q : Type} {N : Nat}
+    (A : FixedBitMultitape Q N) (D : Fin N → Bool)
+    (s : FixedBitMultitape.Config Q N) (T : Nat) (src : Fin N)
+    (wire : List Bool) (E : wire.length≤T)
+    (Spent : (A.run T s).2 src=Tape.mk₂ wire.reverse [])
+    (Virgin : ∀ j, D j=true → j≠src → s.2 j=Tape.mk₁ []) :
+    ∀ j, D j=true → WarmSweepWithin T ((A.run T s).2 j) := by
+  intro j J
+  by_cases H : j=src
+  · subst j
+    rw [Spent]
+    exact warmSweepWithin_leftWire wire T E
+  · exact warmSweepWithin_runVirgin A s j (Virgin j J H) T
+
+private theorem warmReset_keeperOffset₃ (k : Nat) (j : Fin (tapes₃ k))
+    (K : let a := 3*engineSpan k
+      (a≤j.val ∧ j.val<a+16) ∨ (a+20≤j.val ∧ j.val<a+22) ∨
+      (a+23≤j.val ∧ j.val<a+27) ∨ a+33≤j.val) :
+    warmResetDisposable₃ k j=false := by
+  simp only [warmResetDisposable₃,decide_eq_false_iff_not]
+  dsimp only at K
+  omega
+
+theorem warmReset_keepsCarry₃ (k : Nat) (v : Bool) :
+    warmResetDisposable₃ k (address₃ k 6 v)=false := by
+  apply warmReset_keeperOffset₃
+  right; right; right
+  cases v
+  · change 3*engineSpan k+33 ≤ 3*engineSpan k+33
+    omega
+  · change 3*engineSpan k+33 ≤ 3*engineSpan k+34
+    omega
+
+theorem warmReset_keepsHighCount₃ (k : Nat) (v : Bool) :
+    warmResetDisposable₃ k (oldAddress (oldAddress (highMarksAddress k v)))=false := by
+  apply warmReset_keeperOffset₃
+  right; left
+  cases v
+  · change 3*engineSpan k+20≤3*engineSpan k+20 ∧ 3*engineSpan k+20<3*engineSpan k+22
+    omega
+  · change 3*engineSpan k+20≤3*engineSpan k+21 ∧ 3*engineSpan k+21<3*engineSpan k+22
+    omega
+
+theorem warmReset_keepsLoans₃ (k : Nat) (i : Fin 8) (v : Bool) :
+    warmResetDisposable₃ k (oldAddress (oldAddress (loanAtIndex k i v)))=false := by
+  apply warmReset_keeperOffset₃
+  left
+  have H := i.isLt
+  cases v
+  · change 3*engineSpan k≤3*engineSpan k+(2*i.val+0) ∧
+      3*engineSpan k+(2*i.val+0)<3*engineSpan k+16
+    omega
+  · change 3*engineSpan k≤3*engineSpan k+(2*i.val+1) ∧
+      3*engineSpan k+(2*i.val+1)<3*engineSpan k+16
+    omega
+
+theorem warmReset_keepsSecondInputs₃ (k : Nat) (v : Bool) :
+    warmResetDisposable₃ k (oldAddress (divisorAddress k v))=false ∧
+      warmResetDisposable₃ k (oldAddress (c2CountAddress k v))=false := by
+  constructor
+  · apply warmReset_keeperOffset₃
+    right; right; left
+    cases v
+    · change 3*engineSpan k+23≤3*engineSpan k+23 ∧ 3*engineSpan k+23<3*engineSpan k+27
+      omega
+    · change 3*engineSpan k+23≤3*engineSpan k+24 ∧ 3*engineSpan k+24<3*engineSpan k+27
+      omega
+  · apply warmReset_keeperOffset₃
+    right; right; left
+    cases v
+    · change 3*engineSpan k+23≤3*engineSpan k+25 ∧ 3*engineSpan k+25<3*engineSpan k+27
+      omega
+    · change 3*engineSpan k+23≤3*engineSpan k+26 ∧ 3*engineSpan k+26<3*engineSpan k+27
+      omega
+
+/- Add immediately before the final namespace end of the exact standalone
+   CSLibDenseWarmReset source ab1067ae3c27f2f092866c649570df00afee2bf0b8bf86275dd1a30c5b1b7e6b.
+   This is an uncompiled, additive proof fragment, not a second controller. -/
+
+/-- Discharge sweep coverage from the literal old C0 keeper receipt.
+The warm trace, the spent tape and the loader lower bound refer to the
+same mounted result. The remaining initially virgin lanes are exactly
+those of the original warm caller's static disposable bank. -/
+theorem mountedWarmReset_ofSpentC0₃ {k : Nat} (hk : 0<k) (Hk : 1<k)
+    (s : Fin (tapes k) → Tape Bool) (b : Fin (tapes₃ k) → Tape Bool)
+    (payload : Fin 9 → List Bool) (t₀ T : Nat)
+    (Carry : (warmEntryMachine₃ hk Hk (warmCarry₃ k) .probe).runToHalt T
+      (.inl (start₃ k hk),initialBank₃ k s)=some (T,(.inr .ready,b)))
+    (Spent : b (oldAddress (oldAddress (engineAddress k 0 1)))=
+      Tape.mk₂ (bootWire (List.ofFn payload)).reverse [])
+    (PaidLoad : 3*denseFieldSize payload+36≤t₀) (Clock : t₀≤T)
+    (Work0 : ∀ i : Fin (engineSpan k), i≠1 →
+      s (oldAddress (engineAddress k 0 i))=Tape.mk₁ [])
+    (Peers : ∀ (r : Fin 3), r≠0 → ∀ i : Fin (engineSpan k),
+      s (oldAddress (engineAddress k r i))=Tape.mk₁ [])
+    (StartA : ∀ v, s (oldAddress (dividendAddress k v))=prepackedWordTape [] [] v)
+    (Tmp : ∀ v, s (oldAddress (temporaryAddress k v))=prepackedWordTape [] [] v)
+    (Mark : s (oldAddress (wireMarksAddress k))=Tape.mk₁ [])
+    (QTail : ∀ v, s (quotientAddress k v)=prepackedWordTape [] [] v) :
+    let D := warmResetDisposable₃ k
+    let final := warmResetBank (warmResetCleared D b) (Tape.mk₁ [])
+    (warmResetMachine₃ hk Hk).runToHalt (T+(3*T+4)) (warmResetStart₃ hk s)=
+      some (T+(3*T+4),(.inr .resetReady,final)) ∧
+    (∀ j, D j=true → final j.castSucc=Tape.mk₁ []) ∧
+    (∀ j, D j=false → final j.castSucc=b j) ∧ final (Fin.last _)=Tape.mk₁ [] := by
+  let A := warmEntryMachine₃ hk Hk (warmCarry₃ k) .probe
+  let init : FixedBitMultitape.Config (Phase₃ k hk ⊕ WarmCarry₃) (tapes₃ k) :=
+    (.inl (start₃ k hk),initialBank₃ k s)
+  let src : Fin (tapes₃ k) := oldAddress (oldAddress (engineAddress k 0 1))
+  let wire := bootWire (List.ofFn payload)
+  obtain ⟨Run,_,_⟩ := A.runToHalt_spec init T T (.inr .ready,b) Carry
+  have WireLen : wire.length=2*denseFieldSize payload+9 := denseFieldWireLength payload
+  have Fits : wire.length≤T := by omega
+  have AtSpent : (A.run T init).2 src=Tape.mk₂ wire.reverse [] := by
+    rw [Run]
+    exact Spent
+  have Boot (j : Fin (tapes k)) : initialBank₃ k s (oldAddress j)=s j := by
+    have H : (oldAddress j).val<tapes k := j.isLt
+    simp only [initialBank₃,dite_eq_left H]
+    rfl
+  have Old (j : Fin (tapeCount k)) :
+      initialBank₃ k s (oldAddress (oldAddress j))=s (oldAddress j) := Boot (oldAddress j)
+  let a := 3*engineSpan k
+  have Virgin : ∀ l, warmResetDisposable₃ k l=true → l≠src → init.2 l=Tape.mk₁ [] := by
+    intro l DL Other
+    change initialBank₃ k s l=Tape.mk₁ []
+    have M : l.val<a ∨ (a+16≤l.val ∧ l.val<a+20) ∨ l.val=a+22 ∨
+        (a+27≤l.val ∧ l.val<a+33) := by
+      simpa only [warmResetDisposable₃,decide_eq_true_eq,a] using DL
+    by_cases E : l.val<a
+    · let f : Fin (tapeCount k) := ⟨l.val,by
+        change l.val<a+23
+        omega⟩
+      have Cover : Function.Surjective (canonicalAddress k) :=
+        ((Fintype.bijective_iff_injective_and_card _).2
+          ⟨canonicalAddress_injective k,by
+            simp only [Fintype.card_sum,Fintype.card_prod,Fintype.card_fin,tapeCount]⟩).2
+      obtain ⟨port,J⟩ := Cover f
+      rcases port with ⟨r,q⟩ | o
+      · change engineAddress k r q=f at J
+        have L : l=oldAddress (oldAddress (engineAddress k r q)) :=
+          Fin.ext (congrArg Fin.val J).symm
+        rw [L,Old]
+        by_cases R : r=0
+        · subst r
+          exact Work0 q (fun Q => Other (by simpa only [src,Q] using L))
+        · exact Peers r R q
+      · have K : a+o.val=l.val := congrArg Fin.val J
+        exact False.elim (by omega)
+    · have K : l.val=a+16 ∨ l.val=a+17 ∨ l.val=a+18 ∨ l.val=a+19 ∨
+          l.val=a+22 ∨ l.val=a+27 ∨ l.val=a+28 ∨ a+29≤l.val := by omega
+      rcases K with V | V | V | V | V | V | V | V
+      · rw [show l=oldAddress (oldAddress (dividendAddress k false)) from Fin.ext V,Old]
+        exact StartA false
+      · rw [show l=oldAddress (oldAddress (dividendAddress k true)) from Fin.ext V,Old]
+        exact StartA true
+      · rw [show l=oldAddress (oldAddress (temporaryAddress k false)) from Fin.ext V,Old]
+        exact Tmp false
+      · rw [show l=oldAddress (oldAddress (temporaryAddress k true)) from Fin.ext V,Old]
+        exact Tmp true
+      · rw [show l=oldAddress (oldAddress (wireMarksAddress k)) from Fin.ext V,Old]
+        exact Mark
+      · rw [show l=oldAddress (quotientAddress k false) from Fin.ext V,Boot]
+        exact QTail false
+      · rw [show l=oldAddress (quotientAddress k true) from Fin.ext V,Boot]
+        exact QTail true
+      · have NL : ¬ l.val<tapes k := by
+          change ¬ l.val<a+29
+          omega
+        simp only [initialBank₃,dite_eq_right NL]
+  have Radius : ∀ l, warmResetDisposable₃ k l=true → WarmSweepWithin T (b l) := by
+    simpa only [Run] using
+      (warmReset_radius_of_spentInput A (warmResetDisposable₃ k) init T src wire Fits AtSpent Virgin)
+  exact mountedWarmReset₃ hk Hk s b T Carry Radius
+
+end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ColdFirstRelay.ColdFinalRelay
