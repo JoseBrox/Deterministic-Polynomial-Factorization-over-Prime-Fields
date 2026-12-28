@@ -1215,12 +1215,10 @@ private theorem firstEuler_seating_projection (live : Lanes) (held : FirstEulerH
   | zero => rfl
   | succ t ih => simp only [execute.eq_2,firstEulerTick,ih,List.nil_append]
 
-/-- From the literal seek endpoint, compute the internal Euler bit on
-the nonzero-residue arm. The already paid inlet row is not repeated.
-A false bit is distinct from the silent zero-residue refusal. The
-outer driver emits no public reply and does not retain the spent
-opposed dividend. -/
-theorem mounted_positive_euler_from_seek (live : Lanes) (held : FirstEulerHeld k)
+/-- On the same reached nonzero Euler stop, retain the odd-exponent
+history when p is 3 modulo 4. It describes the actual terminal frame;
+there is no history read, operand write, or public reply. -/
+theorem mounted_positive_euler_from_seek_with_odd_prefix (live : Lanes) (held : FirstEulerHeld k)
     (park : SharedSiteEulerSeat.Park) (ps : List Bool) (n w p a : Nat)
     (hpFit : p<2^n) (hpBig : 2<p) (hpOdd : p%2=1) (haFit : a<2^w) (hNZ : a%p≠0) :
     let prime : WordHead := ⟨ps,canonicalBits n p⟩
@@ -1238,7 +1236,8 @@ theorem mounted_positive_euler_from_seek (live : Lanes) (held : FirstEulerHeld k
           (1+(EulerExponent.cost n+1))+(ResultReissue.powerBudget n e+(n+2))) ∧
       execute (firstEulerTick live) clock (.seating held s : FirstEulerState C k k₀) =
         (.seating held z,[]) ∧
-      execute SharedSiteEulerSeat.tick clock s = (z,out++[ok]) := by
+      execute SharedSiteEulerSeat.tick clock s = (z,out++[ok]) ∧
+      (p%4=3 → EulerExponent.OddPrefixFrame n p a [] frame) := by
   intro prime boot msb s e ok
   let N := (n+1)+(n+1)
   let r : EulerExponent.State :=
@@ -1263,7 +1262,7 @@ theorem mounted_positive_euler_from_seek (live : Lanes) (held : FirstEulerHeld k
     rw [execute_add,P] at A
     change execute SharedSiteEulerSeat.tick N s = _ at A
     exact A
-  obtain ⟨rows,frame,out,t,ht,F⟩ := EulerExponent.live_euler .abc n w p a
+  obtain ⟨rows,frame,out,hist,t,ht,F⟩ := EulerExponent.live_euler_with_odd_prefix .abc n w p a
     [] [] [] [] [] [] [] [] hpFit hpBig hpOdd haFit hNZ
   let done : EulerExponent.State :=
     .running (.done ok frame ⟨[],canonicalBits n (p-a%p)⟩ ⟨e.reverse++[],[]⟩)
@@ -1277,7 +1276,36 @@ theorem mounted_positive_euler_from_seek (live : Lanes) (held : FirstEulerHeld k
     rw [execute_add,S]
     change execute SharedSiteEulerSeat.tick t (.run prime [.start] park r) = _
     exact R
-  refine ⟨rows,frame,out,N+t,Nat.add_le_add_left ht N,?_,E⟩
+  refine ⟨rows,frame,out,N+t,Nat.add_le_add_left ht N,?_,E,hist⟩
   rw [firstEuler_seating_projection,E]
+
+/-- From the literal seek endpoint, compute the internal Euler bit on
+the nonzero-residue arm. The already paid inlet row is not repeated.
+A false bit is distinct from the silent zero-residue refusal. The
+outer driver emits no public reply and does not retain the spent
+opposed dividend. -/
+theorem mounted_positive_euler_from_seek (live : Lanes) (held : FirstEulerHeld k)
+    (park : SharedSiteEulerSeat.Park) (ps : List Bool) (n w p a : Nat)
+    (hpFit : p<2^n) (hpBig : 2<p) (hpOdd : p%2=1) (haFit : a<2^w) (hNZ : a%p≠0) :
+    let prime : WordHead := ⟨ps,canonicalBits n p⟩
+    let boot := FirstEulerReserve.boot
+    let msb := (ConductorTrialPrimeTape.candidate w a).reverse
+    let s : SharedSiteEulerSeat.State := .seek prime [.start] park msb boot.ports boot.residue
+    let e := (canonicalBits n (p/2)).reverse
+    let ok := decide ((p-a%p)^((p-1)/2)%p=1)
+    ∃ (rows : List Digit) (frame : CycleFrame) (out : List Bool) (clock : Nat),
+      let z : SharedSiteEulerSeat.State := .run prime [.start] park
+        (.running (.done ok frame ⟨[],canonicalBits n (p-a%p)⟩ ⟨e.reverse++[],[]⟩)
+          [.start] (rows.map .raw ++ [.stop]))
+      clock ≤ ((n+1)+(n+1))+
+        (((ConductorRemainderTape.cost n w+1)+(EulerInit.remountCost n+1))+
+          (1+(EulerExponent.cost n+1))+(ResultReissue.powerBudget n e+(n+2))) ∧
+      execute (firstEulerTick live) clock (.seating held s : FirstEulerState C k k₀) =
+        (.seating held z,[]) ∧
+      execute SharedSiteEulerSeat.tick clock s = (z,out++[ok]) := by
+  obtain ⟨rows,frame,out,clock,hc,hgate,hseat,_⟩ :=
+    mounted_positive_euler_from_seek_with_odd_prefix live held park ps n w p a
+      hpFit hpBig hpOdd haFit hNZ
+  exact ⟨rows,frame,out,clock,hc,hgate,hseat⟩
 
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialPrimeLookup

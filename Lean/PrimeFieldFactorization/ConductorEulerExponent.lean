@@ -458,6 +458,16 @@ private theorem modulus_projection (n a x p : Nat) :
     simp only [canonicalBits,encode,List.map_cons,List.cons.injEq,true_and]
     exact ih _ _ _
 
+/-- Physical history at the Euler stop, not an extracted operand.
+The selected accumulator is at its right fence; it is not asserted blank. -/
+def OddPrefixFrame (n q D : Nat) (pm : List Bool) (r : CycleFrame) : Prop :=
+  let y := q-D%q
+  ∃ earlier : List Bool,
+    r.multiplier = ⟨(canonicalBits n y).reverse ++
+      (canonicalBits n (y^(q/4)%q)).reverse ++ earlier,[]⟩ ∧
+    r.modulus = ⟨pm,(encode n 0 0 q).map Digit.p⟩ ∧
+    (selectRoles r.roles r.tapes).t0.rest = []
+
 private theorem finish_prepared
     (role : TapeRoles) (n q D : Nat) (right : List Cell) (pa py po pm seen bp ep : List Bool)
     (hq : q<2^n) (qbig : 2<q) (odd : q%2=1) (hNZ : D%q ≠ 0)
@@ -469,6 +479,7 @@ private theorem finish_prepared
     let base : WordHead := ⟨bp,canonicalBits n (q-D%q)⟩
     let ok := decide ((q-D%q)^((q-1)/2)%q=1)
     ∃ (r : CycleFrame) (out : List Bool),
+      (q%4=3 → OddPrefixFrame n q D pm r) ∧
       ChargedSegment control (.old s)
         (.running (.done ok r base ⟨e.reverse++ep,[]⟩) [.start] right)
         (out++[ok]) (B+(1+(cost n+1))+(powerBudget n e+(n+2))) := by
@@ -490,15 +501,49 @@ private theorem finish_prepared
   rw [R] at C
   have C' : ChargedSegment control (.forming (start frame.modulus empty) c)
       (.running (.power (.scan frame base ⟨ep,e⟩)) [.start] right) [] (cost n+1) := C
-  obtain ⟨r,out,k,hk,E⟩ := ResultReissue.mounted_euler role n q D pa py po pm seen bp ep hq qbig odd hNZ
+  let ok := decide ((q-D%q)^((q-1)/2)%q=1)
+  have powered : ∃ (r : CycleFrame) (out : List Bool),
+      (q%4=3 → OddPrefixFrame n q D pm r) ∧
+      ChargedSegment eulerTick (.power (.scan frame base ⟨ep,e⟩))
+        (.done ok r base ⟨e.reverse++ep,[]⟩) (out++[ok]) (powerBudget n e+(n+2)) := by
+    by_cases h4 : q%4=3
+    · obtain ⟨r,out,earlier,M,Q,Z,S⟩ :=
+        ResultReissue.mounted_euler_odd_prefix role n q D pa py po pm seen bp ep
+          hq qbig h4 hNZ
+      exact ⟨r,out,fun _ => ⟨earlier,M,Q,Z⟩,S⟩
+    · obtain ⟨r,out,S⟩ :=
+        ResultReissue.mounted_euler role n q D pa py po pm seen bp ep hq qbig odd hNZ
+      exact ⟨r,out,fun h => False.elim (h4 h),S⟩
+  obtain ⟨r,out,hist,k,hk,E⟩ := powered
   have D' := running_lift k (.power (.scan frame base ⟨ep,e⟩)) [.start] right
   change execute eulerTick k (.power (.scan frame base ⟨ep,e⟩)) = _ at E
   rw [E] at D'
-  let ok := decide ((q-D%q)^((q-1)/2)%q=1)
   have D : ChargedSegment control (.running (.power (.scan frame base ⟨ep,e⟩)) [.start] right)
       (.running (.done ok r base ⟨e.reverse++ep,[]⟩) [.start] right) (out++[ok])
       (powerBudget n e+(n+2)) := ⟨k,hk,D'⟩
-  exact ⟨r,out,by simpa only [e,base,ok,List.reverse_reverse,List.nil_append] using (P.join (W.join C')).join D⟩
+  exact ⟨r,out,hist,by
+    simpa only [e,base,ok,List.reverse_reverse,List.nil_append] using (P.join (W.join C')).join D⟩
+
+/-- The same live Euler run, retaining the odd-exponent history when
+q is 3 modulo 4. The refinement concerns its actual terminal frame;
+it adds no input tape or move. -/
+theorem live_euler_with_odd_prefix (role : TapeRoles) (n w q D : Nat) (tail : List Cell)
+    (pa py po pm seen bp ep : List Bool)
+    (hq : q < 2^n) (qbig : 2<q) (odd : q%2=1) (hD : D < 2^w) (hNZ : D%q ≠ 0) :
+    let e := (canonicalBits n (q/2)).reverse
+    let u := EulerInit.ports role pa py po pm seen bp ep []
+    let base : WordHead := ⟨bp,canonicalBits n (q-D%q)⟩
+    let ok := decide ((q-D%q)^((q-1)/2)%q=1)
+    ∃ (rows : List Digit) (r : CycleFrame) (out : List Bool),
+      (q%4=3 → OddPrefixFrame n q D pm r) ∧
+      ChargedSegment control (.old (.reduction (ConductorRemainderTape.start n w D q tail) u))
+        (.running (.done ok r base ⟨e.reverse++ep,[]⟩) [.start] (rows.map .raw++ .stop::tail))
+        (out++[ok]) (((ConductorRemainderTape.cost n w+1)+(EulerInit.remountCost n+1))+
+          (1+(cost n+1))+(powerBudget n e+(n+2))) := by
+  obtain ⟨rows,H⟩ := EulerInit.prepared_euler role n w q D tail pa py po pm seen bp ep [] hq qbig hD hNZ
+  obtain ⟨r,out,hist,E⟩ := finish_prepared role n q D (rows.map .raw++ .stop::tail)
+    pa py po pm seen bp ep hq qbig odd hNZ _ _ H
+  exact ⟨rows,r,out,hist,E⟩
 
 /-- Full common-clock core: no shifted exponent word is supplied.
 The previous initializer supplies the actual modulus head, and the
@@ -516,9 +561,8 @@ theorem live_euler (role : TapeRoles) (n w q D : Nat) (tail : List Cell)
         (.running (.done ok r base ⟨e.reverse++ep,[]⟩) [.start] (rows.map .raw++ .stop::tail))
         (out++[ok]) (((ConductorRemainderTape.cost n w+1)+(EulerInit.remountCost n+1))+
           (1+(cost n+1))+(powerBudget n e+(n+2))) := by
-  obtain ⟨rows,H⟩ := EulerInit.prepared_euler role n w q D tail pa py po pm seen bp ep [] hq qbig hD hNZ
-  obtain ⟨r,out,E⟩ := finish_prepared role n q D (rows.map .raw++ .stop::tail)
-    pa py po pm seen bp ep hq qbig odd hNZ _ _ H
+  obtain ⟨rows,r,out,_,E⟩ :=
+    live_euler_with_odd_prefix role n w q D tail pa py po pm seen bp ep hq qbig odd hD hNZ
   exact ⟨rows,r,out,E⟩
 
 /-- The full Euler arithmetic path starting with the already completed,
@@ -539,7 +583,8 @@ theorem live_saved_residue (role : TapeRoles) (n q D : Nat) (rows : List Digit) 
           (1+(cost n+1))+(powerBudget n e+(n+2))) := by
   have H := EulerInit.prepare_saved_residue role n q (D%q) rows tail pa py po pm seen bp ep
     wl mv rv hq qbig (Nat.pos_of_ne_zero hNZ) (Nat.mod_lt _ (by omega))
-  exact finish_prepared role n q D (rows.map .raw++ .stop::tail)
+  obtain ⟨r,out,_,E⟩ := finish_prepared role n q D (rows.map .raw++ .stop::tail)
     pa py po pm seen bp ep hq qbig odd hNZ _ _ H
+  exact ⟨r,out,E⟩
 
 end PrimeFieldTapeLedger.ReducedAddTape.EulerExponent

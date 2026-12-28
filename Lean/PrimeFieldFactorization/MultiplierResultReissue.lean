@@ -432,6 +432,7 @@ private theorem one_power_job (f : Flavor) (doBase : Bool) (exp : WordHead)
     let base : WordHead := ⟨bp,canonicalBits n y⟩
     let v := (a*selectedOperand f a y)%p
     ∃ (q' : TapeRoles) (x' : Nat) (pa' py' po' seen' out : List Bool), x'<p ∧
+      seen' = (canonicalBits n (selectedOperand f a y)).reverse ++ seen ∧
       ChargedSegment powerTick (.prepare (begin f r base) doBase exp)
         (following doBase (cycleFrameAt q' n v x' p pa' py' po' pm seen' []) base exp)
         out (stageBudget n) := by
@@ -482,7 +483,7 @@ private theorem one_power_job (f : Flavor) (doBase : Bool) (exp : WordHead)
     (by intro s h; cases s <;> cases doBase <;> simp_all [productDoneLocal,powerTick,following])
     k (.boundary r') (by rw [H]; rfl)
   rw [H] at M
-  refine ⟨q',x',pa',py',po',bits.reverse++seen,out,hx',i+j,?_,?_⟩
+  refine ⟨q',x',pa',py',po',bits.reverse++seen,out,hx',rfl,i+j,?_,?_⟩
   · rw [lengths] at hk
     simp [stageBudget,mulBudget]; omega
   · change execute powerTick (i+j) (.prepare (begin f r base) doBase exp) =
@@ -497,12 +498,17 @@ def roundValue (p y : Nat) (b : Bool) (a : Nat) : Nat :=
 def roundBudget (n : Nat) (b : Bool) :=
   1+stageBudget n+(if b then stageBudget n else 0)
 
+private def roundHistory (n a y : Nat) (b : Bool) (seen : List Bool) : List Bool :=
+  if b then (canonicalBits n y).reverse ++ (canonicalBits n a).reverse ++ seen
+  else (canonicalBits n a).reverse ++ seen
+
 private theorem round_run (q : TapeRoles) (n a x p y : Nat) (b : Bool)
     (pa py po pm seen bp ep tail : List Bool) (hp : p < 2^n) (ha : a < p) (hy : y < p) :
     let r := cycleFrameAt q n a x p pa py po pm seen []
     let base : WordHead := ⟨bp,canonicalBits n y⟩
     let enext : WordHead := ⟨b::ep,tail⟩
     ∃ (q' : TapeRoles) (x' : Nat) (pa' py' po' seen' out : List Bool), x'<p ∧
+      seen' = roundHistory n a y b seen ∧
       ChargedSegment powerTick (.scan r base ⟨ep,b::tail⟩)
         (.scan (cycleFrameAt q' n (roundValue p y b a) x' p pa' py' po' pm seen' []) base enext)
         out (roundBudget n b) := by
@@ -511,19 +517,22 @@ private theorem round_run (q : TapeRoles) (n a x p y : Nat) (b : Bool)
   let e : WordHead := ⟨b::ep,tail⟩
   have H : ChargedSegment powerTick (.scan r base ⟨ep,b::tail⟩)
       (.prepare (begin .square r base) b e) [] 1 := ⟨1,Nat.le_refl _,rfl⟩
-  obtain ⟨q',x',pa',py',po',seen',out,hx',A⟩ := one_power_job .square b e q n a x p y
+  obtain ⟨q',x',pa',py',po',seen',out,hx',hs,A⟩ := one_power_job .square b e q n a x p y
     pa py po pm seen bp hp ha hy
   cases b with
   | false =>
-    exact ⟨q',x',pa',py',po',seen',out,hx',by
-      simpa [r,base,e,following,roundBudget,roundValue,selectedOperand] using H.join A⟩
+    refine ⟨q',x',pa',py',po',seen',out,hx',?_,?_⟩
+    · exact hs
+    · simpa [r,base,e,following,roundBudget,roundValue,selectedOperand] using H.join A
   | true =>
     have hv : a*a%p < p := Nat.mod_lt _ (by omega)
-    obtain ⟨rQ,rX,ra,ry,ro,rs,rest,hr,B⟩ :=
+    obtain ⟨rQ,rX,ra,ry,ro,rs,rest,hr,hs',B⟩ :=
       one_power_job .fixed false e q' n (a*a%p) x' p y pa' py' po' pm seen' bp hp hv hy
-    refine ⟨rQ,rX,ra,ry,ro,rs,out++rest,hr,?_⟩
-    have combined := (H.join A).join B
-    simpa [r,base,e,following,roundBudget,roundValue,selectedOperand] using combined
+    refine ⟨rQ,rX,ra,ry,ro,rs,out++rest,hr,?_,?_⟩
+    · rw [hs] at hs'
+      exact hs'.trans (List.append_assoc (canonicalBits n y).reverse (canonicalBits n a).reverse seen).symm
+    · have combined := (H.join A).join B
+      simpa [r,base,e,following,roundBudget,roundValue,selectedOperand] using combined
 
 def valueFold (p y : Nat) : List Bool → Nat → Nat
   | [],a => a
@@ -532,6 +541,47 @@ def valueFold (p y : Nat) : List Bool → Nat → Nat
 def powerBudget (n : Nat) : List Bool → Nat
   | [] => 1
   | b::bs => roundBudget n b + powerBudget n bs
+
+private def powerHistory (n p y : Nat) : List Bool → Nat → List Bool → List Bool
+  | [],_,seen => seen
+  | b::bs,a,seen =>
+    powerHistory n p y bs (roundValue p y b a) (roundHistory n a y b seen)
+
+private theorem powerHistory_append_true (n p y : Nat) (bs : List Bool) (a : Nat)
+    (seen : List Bool) :
+    powerHistory n p y (bs++[true]) a seen =
+      (canonicalBits n y).reverse ++ (canonicalBits n (valueFold p y bs a)).reverse ++
+        powerHistory n p y bs a seen := by
+  induction bs generalizing a seen with
+  | nil => rfl
+  | cons b bs ih =>
+    exact ih (roundValue p y b a) (roundHistory n a y b seen)
+
+private theorem mounted_power_history (q : TapeRoles) (n a x p y : Nat)
+    (pa py po pm seen bp ep bs : List Bool) (hp : p < 2^n) (ha : a < p) (hx : x < p) (hy : y < p) :
+    let base : WordHead := ⟨bp,canonicalBits n y⟩
+    ∃ (q' : TapeRoles) (x' : Nat) (pa' py' po' seen' out : List Bool), x'<p ∧
+      seen' = powerHistory n p y bs a seen ∧
+      ChargedSegment powerTick
+        (.scan (cycleFrameAt q n a x p pa py po pm seen []) base ⟨ep,bs⟩)
+        (.done (cycleFrameAt q' n (valueFold p y bs a) x' p pa' py' po' pm seen' [])
+          base ⟨bs.reverse++ep,[]⟩) out (powerBudget n bs) := by
+  induction bs generalizing q a x pa py po seen ep with
+  | nil => exact ⟨q,x,pa,py,po,seen,[],hx,rfl,1,Nat.le_refl _,rfl⟩
+  | cons b tail ih =>
+    obtain ⟨q',x',pa',py',po',seen',out,hx',hs,R⟩ :=
+      round_run q n a x p y b pa py po pm seen bp ep tail hp ha hy
+    have hl : roundValue p y b a < p := by
+      cases b
+      · exact Nat.mod_lt _ (by omega)
+      · exact Nat.mod_lt _ (by omega)
+    obtain ⟨q2,x2,pa2,py2,po2,seen2,rest,hx2,hs2,K⟩ :=
+      ih q' (roundValue p y b a) x' pa' py' po' seen' (b::ep) hl hx'
+    refine ⟨q2,x2,pa2,py2,po2,seen2,out++rest,hx2,?_,?_⟩
+    · change seen2 = powerHistory n p y tail (roundValue p y b a) (roundHistory n a y b seen)
+      rw [← hs]
+      exact hs2
+    · simpa [powerBudget,valueFold,List.reverse_cons,List.append_assoc] using R.join K
 
 /-- All rounds run on the same cyclic operand tapes, not re-encoded
 mathematical residues. Their multiply count is selected by the actual
@@ -544,19 +594,9 @@ theorem mounted_power (q : TapeRoles) (n a x p y : Nat)
         (.scan (cycleFrameAt q n a x p pa py po pm seen []) base ⟨ep,bs⟩)
         (.done (cycleFrameAt q' n (valueFold p y bs a) x' p pa' py' po' pm seen' [])
           base ⟨bs.reverse++ep,[]⟩) out (powerBudget n bs) := by
-  induction bs generalizing q a x pa py po seen ep with
-  | nil => exact ⟨q,x,pa,py,po,seen,[],hx,1,Nat.le_refl _,rfl⟩
-  | cons b tail ih =>
-    obtain ⟨q',x',pa',py',po',seen',out,hx',R⟩ :=
-      round_run q n a x p y b pa py po pm seen bp ep tail hp ha hy
-    have hl : roundValue p y b a < p := by
-      cases b
-      · exact Nat.mod_lt _ (by omega)
-      · exact Nat.mod_lt _ (by omega)
-    obtain ⟨q2,x2,pa2,py2,po2,seen2,rest,hx2,K⟩ :=
-      ih q' (roundValue p y b a) x' pa' py' po' seen' (b::ep) hl hx'
-    exact ⟨q2,x2,pa2,py2,po2,seen2,out++rest,hx2,by
-      simpa [powerBudget,valueFold,List.reverse_cons,List.append_assoc] using R.join K⟩
+  obtain ⟨q',x',pa',py',po',seen',out,hx',_,H⟩ :=
+    mounted_power_history q n a x p y pa py po pm seen bp ep bs hp ha hx hy
+  exact ⟨q',x',pa',py',po',seen',out,hx',H⟩
 
 def exponentFold : List Bool → Nat → Nat
   | [],e => e
@@ -581,6 +621,35 @@ theorem valueFold_pow (p y : Nat) (bs : List Bool) (e : Nat) :
     rw [valueFold,round_pow,ih]
     rfl
 
+private theorem square_and_multiply_history (q : TapeRoles) (n p y : Nat)
+    (pa py po pm seen bp ep bs : List Bool) (hp : p < 2^n) (p1 : 1<p) (hy : y<p) :
+    let base : WordHead := ⟨bp,canonicalBits n y⟩
+    ∃ r out, r.multiplier = ⟨powerHistory n p y bs 1 seen,[]⟩ ∧
+      r.modulus = ⟨pm,(encode n 0 0 p).map Digit.p⟩ ∧
+      (selectRoles r.roles r.tapes).t0.rest.length = n ∧
+      represented id (selectRoles r.roles r.tapes).t0.rest = y^(exponentFold bs 0)%p ∧
+      ChargedSegment powerTick
+        (.scan (cycleFrameAt q n 1 0 p pa py po pm seen []) base ⟨ep,bs⟩)
+        (.done r base ⟨bs.reverse++ep,[]⟩) out (powerBudget n bs) := by
+  have hp0 : 0 < p := by omega
+  obtain ⟨q',x',pa',py',po',seen',out,hx',hs,E⟩ :=
+    mounted_power_history q n 1 0 p y pa py po pm seen bp ep bs hp p1 hp0 hy
+  let a := valueFold p y bs 1
+  let r := cycleFrameAt q' n a x' p pa' py' po' pm seen' []
+  have h1 : y^0%p = 1 := by rw [Nat.pow_zero,Nat.mod_eq_of_lt p1]
+  have V : a = y^(exponentFold bs 0)%p := by
+    dsimp [a]
+    rw [← h1,valueFold_pow]
+  have hA : a < 2^n := V ▸ Nat.lt_trans (Nat.mod_lt _ hp0) hp
+  refine ⟨r,out,?_,?_,?_,?_,E⟩
+  · exact congrArg (fun bits => (⟨bits,[]⟩ : WordHead)) hs
+  · simp only [r,cycleFrameAt,canonical_modulus n a 0 x' 0 p]
+  · simp [r,cycleFrameAt,select_issue,encode_length]
+  change represented id (selectRoles q' (issuePhysical q'
+    ⟨⟨pa',(encode n a x' p).map Digit.x⟩,⟨py',(encode n a x' p).map Digit.y⟩,⟨po',[]⟩⟩)).t0.rest = _
+  rw [select_issue,represented_map]
+  exact ((encode_read n a x' p hA (Nat.lt_trans hx' hp) hp).1).trans V
+
 /-- Executable modular powering from a mounted one, fixed reduced base,
 and a mounted high-to-low exponent. The returned live word is the
 actual modulus-reduced power, and the same base head is returned. -/
@@ -592,22 +661,9 @@ theorem square_and_multiply (q : TapeRoles) (n p y : Nat)
       ChargedSegment powerTick
         (.scan (cycleFrameAt q n 1 0 p pa py po pm seen []) base ⟨ep,bs⟩)
         (.done r base ⟨bs.reverse++ep,[]⟩) out (powerBudget n bs) := by
-  have hp0 : 0 < p := by omega
-  obtain ⟨q',x',pa',py',po',seen',out,hx',E⟩ :=
-    mounted_power q n 1 0 p y pa py po pm seen bp ep bs hp p1 hp0 hy
-  let a := valueFold p y bs 1
-  let r := cycleFrameAt q' n a x' p pa' py' po' pm seen' []
-  have h1 : y^0%p = 1 := by rw [Nat.pow_zero,Nat.mod_eq_of_lt p1]
-  have V : a = y^(exponentFold bs 0)%p := by
-    dsimp [a]
-    rw [← h1,valueFold_pow]
-  have hA : a < 2^n := V ▸ Nat.lt_trans (Nat.mod_lt _ hp0) hp
-  refine ⟨r,out,?_,?_,E⟩
-  · simp [r,cycleFrameAt,select_issue,encode_length]
-  change represented id (selectRoles q' (issuePhysical q'
-    ⟨⟨pa',(encode n a x' p).map Digit.x⟩,⟨py',(encode n a x' p).map Digit.y⟩,⟨po',[]⟩⟩)).t0.rest = _
-  rw [select_issue,represented_map]
-  exact ((encode_read n a x' p hA (Nat.lt_trans hx' hp) hp).1).trans V
+  obtain ⟨r,out,_,_,L,V,H⟩ :=
+    square_and_multiply_history q n p y pa py po pm seen bp ep bs hp p1 hy
+  exact ⟨r,out,L,V,H⟩
 
 private def operand (r : CycleFrame) : WordHead := (selectRoles r.roles r.tapes).t0
 
@@ -739,6 +795,43 @@ private theorem exponent_reverse (xs : List Bool) (e : Nat) :
     rw [Nat.mul_add,← Nat.mul_assoc,Nat.mul_comm 2 (2^bs.length)]
     omega
 
+private theorem mounted_euler_history (role : TapeRoles) (n q D : Nat)
+    (pa py po pm seen bp ep : List Bool)
+    (hq : q < 2^n) (qbig : 2<q) (odd : q%2=1) (nonzero : D%q ≠ 0) :
+    let y := q-D%q
+    let e := (canonicalBits n (q/2)).reverse
+    let base : WordHead := ⟨bp,canonicalBits n y⟩
+    let ok := decide (y^((q-1)/2)%q=1)
+    ∃ r out, r.multiplier = ⟨powerHistory n q y e 1 seen,[]⟩ ∧
+      r.modulus = ⟨pm,(encode n 0 0 q).map Digit.p⟩ ∧ (operand r).rest = [] ∧
+      ChargedSegment eulerTick
+      (.power (.scan (cycleFrameAt role n 1 0 q pa py po pm seen []) base ⟨ep,e⟩))
+      (.done ok r base ⟨e.reverse++ep,[]⟩) (out++[ok]) (powerBudget n e + (n+2)) := by
+  let y := q-D%q
+  let e := (canonicalBits n (q/2)).reverse
+  let base : WordHead := ⟨bp,canonicalBits n y⟩
+  have yr : y < q := by dsimp [y]; omega
+  have p1 : 1<q := by omega
+  obtain ⟨r,out,M,Q,L,V,H⟩ := square_and_multiply_history role n q y pa py po pm seen bp ep e hq p1 yr
+  have expEq : exponentFold e 0 = (q-1)/2 := by
+    change exponentFold (canonicalBits n (q/2)).reverse 0 = (q-1)/2
+    rw [exponent_reverse,Nat.mul_zero,Nat.zero_add,canonical_val _ _ (by omega)]
+    omega
+  have V' : represented id (operand r).rest = y^((q-1)/2)%q := V.trans (by rw [expEq])
+  have A := powers_to_check H
+  have C := one_check r base ⟨e.reverse++ep,[]⟩
+  change (operand r).rest.length = n at L
+  dsimp only at C
+  rw [V',L] at C
+  let z := place r ⟨(operand r).rest.reverse++(operand r).past,[]⟩
+  have B : ChargedSegment eulerTick (.low r base ⟨e.reverse++ep,[]⟩)
+      (.done (decide (y^((q-1)/2)%q=1)) z base ⟨e.reverse++ep,[]⟩)
+      [decide (y^((q-1)/2)%q=1)] (n+1) := ⟨n+1,Nat.le_refl _,C⟩
+  refine ⟨z,out,M,Q,?_,?_⟩
+  · change (operand (place r ⟨(operand r).rest.reverse++(operand r).past,[]⟩)).rest = []
+    rw [read_place]
+  · simpa only [Nat.add_assoc,Nat.add_comm 1 (n+1)] using A.join B
+
 /-- Literal mounted Euler check for an odd candidate, assuming the
 negative discriminant residue and the shifted exponent are mounted in
 their specified encodings. It charges the real exponentiation, every
@@ -754,24 +847,58 @@ theorem mounted_euler (role : TapeRoles) (n q D : Nat)
     ∃ r out, ChargedSegment eulerTick
       (.power (.scan (cycleFrameAt role n 1 0 q pa py po pm seen []) base ⟨ep,e⟩))
       (.done ok r base ⟨e.reverse++ep,[]⟩) (out++[ok]) (powerBudget n e + (n+2)) := by
-  let y := q-D%q
-  let e := (canonicalBits n (q/2)).reverse
-  let base : WordHead := ⟨bp,canonicalBits n y⟩
-  have yr : y < q := by dsimp [y]; omega
-  have p1 : 1<q := by omega
-  obtain ⟨r,out,L,V,H⟩ := square_and_multiply role n q y pa py po pm seen bp ep e hq p1 yr
-  have expEq : exponentFold e 0 = (q-1)/2 := by
-    change exponentFold (canonicalBits n (q/2)).reverse 0 = (q-1)/2
-    rw [exponent_reverse,Nat.mul_zero,Nat.zero_add,canonical_val _ _ (by omega)]
-    omega
-  have V' : represented id (operand r).rest = y^((q-1)/2)%q := V.trans (by rw [expEq])
-  have A := powers_to_check H
-  have C := one_check r base ⟨e.reverse++ep,[]⟩
-  change (operand r).rest.length = n at L
-  dsimp only at C
-  rw [V',L] at C
-  have B : ChargedSegment eulerTick (.low r base ⟨e.reverse++ep,[]⟩) _ _ (n+1) :=
-    ⟨n+1,Nat.le_refl _,C⟩
-  exact ⟨_,out,by simpa only [Nat.add_assoc,Nat.add_comm 1 (n+1)] using A.join B⟩
+  obtain ⟨r,out,_,_,_,E⟩ := mounted_euler_history role n q D pa py po pm seen bp ep hq qbig odd nonzero
+  exact ⟨r,out,E⟩
+
+private theorem euler_odd_prefix (n q : Nat) (hq : q<2^n) (h4 : q%4=3) :
+    ∃ bs : List Bool, (canonicalBits n (q/2)).reverse = bs++[true] ∧
+      exponentFold bs 0 = q/4 := by
+  cases n with
+  | zero => simp only [Nat.pow_zero] at hq; omega
+  | succ n =>
+    have H : q/4 < 2^n := by
+      rw [Nat.pow_succ] at hq
+      omega
+    have L : low (q/2) = true := by
+      unfold low
+      exact decide_eq_true (by omega)
+    have E : q/2/2 = q/4 := by omega
+    refine ⟨(canonicalBits n (q/4)).reverse,?_,?_⟩
+    · change (low (q/2)::canonicalBits n (q/2/2)).reverse = _
+      rw [L,E,List.reverse_cons]
+    · rw [exponent_reverse,Nat.mul_zero,Nat.zero_add,canonical_val _ _ H]
+
+/-- At the actual Euler endpoint for q = 3 mod 4, the two latest
+multiplier records are the base and the accumulator before the last
+square. The one-check moves only the result cursor. This preserves the
+same clock and endpoint, and performs no history read or root write. -/
+theorem mounted_euler_odd_prefix (role : TapeRoles) (n q D : Nat)
+    (pa py po pm seen bp ep : List Bool)
+    (hq : q<2^n) (qbig : 2<q) (h4 : q%4=3) (nonzero : D%q ≠ 0) :
+    let y := q-D%q
+    let e := (canonicalBits n (q/2)).reverse
+    let base : WordHead := ⟨bp,canonicalBits n y⟩
+    let ok := decide (y^((q-1)/2)%q=1)
+    ∃ (r : CycleFrame) (out earlier : List Bool),
+      r.multiplier = ⟨(canonicalBits n y).reverse ++
+        (canonicalBits n (y^(q/4)%q)).reverse ++ earlier,[]⟩ ∧
+      r.modulus = ⟨pm,(encode n 0 0 q).map Digit.p⟩ ∧
+      (selectRoles r.roles r.tapes).t0.rest = [] ∧
+      ChargedSegment eulerTick
+        (.power (.scan (cycleFrameAt role n 1 0 q pa py po pm seen []) base ⟨ep,e⟩))
+        (.done ok r base ⟨e.reverse++ep,[]⟩) (out++[ok]) (powerBudget n e + (n+2)) := by
+  intro y e base ok
+  have odd : q%2=1 := by omega
+  obtain ⟨pre,E,V⟩ := euler_odd_prefix n q hq h4
+  obtain ⟨r,out,M,Q,Z,H⟩ :=
+    mounted_euler_history role n q D pa py po pm seen bp ep hq qbig odd nonzero
+  have P : valueFold q y pre 1 = y^(q/4)%q := by
+    have E' := valueFold_pow q y pre 0
+    rw [V,Nat.pow_zero,Nat.mod_eq_of_lt (by omega : 1<q)] at E'
+    exact E'
+  refine ⟨r,out,powerHistory n q y pre 1 seen,?_,Q,Z,H⟩
+  change r.multiplier = ⟨powerHistory n q y (canonicalBits n (q/2)).reverse 1 seen,[]⟩ at M
+  rw [E,powerHistory_append_true,P] at M
+  exact M
 
 end PrimeFieldTapeLedger.ReducedAddTape.ResultReissue
