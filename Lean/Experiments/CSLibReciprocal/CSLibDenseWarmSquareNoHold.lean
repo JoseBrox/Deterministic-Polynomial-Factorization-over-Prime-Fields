@@ -487,6 +487,155 @@ private theorem warmSquareEngineZeroVirgin₃ (k : Nat)
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1500000 in
+/-- The same paid reset/serializer frame restores both first and later
+    marker banks. All stationary words are actual reset readbacks. -/
+private theorem warmSquare_markerOwners₃ (k e : Nat) (loans : Fin 8 → List Bool)
+    (Fword : List Bool) (ready out : Fin (tapes₃ k+1) → Tape Bool)
+    (Blank : ∀ q : Fin (tapes₃ k), warmResetDisposable₃ k q=true →
+      ready q.castSucc=Tape.mk₁ [])
+    (Frame : ∀ q, q≠warmSerialC0Input₃ k → q≠warmSerialMark₃ k →
+      (∀ v, q≠warmSerialOperand₃ k v) → out q=ready q)
+    (OMark : out (warmSerialMark₃ k)=Tape.mk₁ [])
+    (ORaw : ∀ v, out (warmSerialOperand₃ k v)=Tape.mk₁ [])
+    (HighRead : ∀ v, warmSquarePriorBoard₃ k ready (highMarksAddress k v)=
+      prepackedWordTape [] (List.replicate e true) v)
+    (LoanRead : originalLoanHeads k loans (warmSquarePriorBoard₃ k ready))
+    (DivRead : ∀ v, ready (oldAddress (divisorAddress k v)).castSucc=
+      prepackedWordTape [] Fword v)
+    (CountRead : ∀ v, ready (warmSerialCount₃ k v)=
+      prepackedWordTape [] (List.replicate (2*e+1) true) v) :
+    WarmSquareRelayOwners₃ k e loans (warmSquarePriorBoard₃ k out) ∧
+    WarmSquareFKeep₃ k e Fword out ∧
+    ∀ q : Fin (tapes₃ k), warmResetDisposable₃ k q=true →
+      q≠oldAddress (oldAddress (engineAddress k 0 1)) → out q.castSucc=Tape.mk₁ [] := by
+  have OldC0 : (warmSerialC0Input₃ k).val=1 := by
+    change 0*engineSpan k+1 % engineSpan k=1
+    rw [Nat.zero_mul,Nat.zero_add,Nat.mod_eq_of_lt (show 1<engineSpan k by unfold engineSpan; omega)]
+  have Nontriv : 1<engineSpan k := by unfold engineSpan; omega
+  have ParkRange (j : Fin (tapes₃ k)) (Lo : engineSpan k≤j.val)
+      (NotMark : j.val≠3*engineSpan k+22) (Hi : j.val<3*engineSpan k+33) :
+      out j.castSucc=ready j.castSucc := by
+    apply Frame
+    · intro E
+      have H := congrArg Fin.val E
+      change j.val=(warmSerialC0Input₃ k).val at H
+      rw [OldC0] at H
+      omega
+    · intro E
+      exact NotMark (congrArg Fin.val E)
+    · intro v E
+      have H := congrArg Fin.val E
+      cases v
+      · change j.val=3*engineSpan k+33 at H
+        omega
+      · change j.val=3*engineSpan k+34 at H
+        omega
+  have ParkLane (j : Fin (tapeCount k)) (Lo : engineSpan k≤j.val) (Hi : j.val<3*engineSpan k+22) :
+      warmSquarePriorBoard₃ k out j=warmSquarePriorBoard₃ k ready j := by
+    apply ParkRange (oldAddress (oldAddress j)) Lo
+    · change j.val≠3*engineSpan k+22
+      omega
+    · change j.val<3*engineSpan k+33
+      omega
+  have ParkHigh (j : Fin (tapes₃ k)) (offset : Nat)
+      (At : j.val=3*engineSpan k+offset) (Lo : 23≤offset) (Hi : offset<33) :
+      out j.castSucc=ready j.castSucc :=
+    ParkRange j (by omega) (by omega) (by omega)
+  have NativeBlank (j : Fin (tapes₃ k)) (offset : Nat)
+      (At : j.val=3*engineSpan k+offset) (Lo : 27≤offset) (Hi : offset<33) :
+      out j.castSucc=Tape.mk₁ [] := by
+    refine (ParkHigh j offset At (by omega) Hi).trans (Blank j ?_)
+    unfold warmResetDisposable₃
+    exact decide_eq_true (Or.inr (Or.inr (Or.inr ⟨by omega,by omega⟩)))
+  have BlankLane (j : Fin (tapeCount k)) (Lo : engineSpan k≤j.val)
+      (D : j.val<3*engineSpan k ∨ (3*engineSpan k+16≤j.val ∧ j.val<3*engineSpan k+20)) :
+      warmSquarePriorBoard₃ k out j=Tape.mk₁ [] := by
+    refine (ParkLane j Lo (by rcases D with H|H <;> omega)).trans (Blank (oldAddress (oldAddress j)) ?_)
+    unfold warmResetDisposable₃
+    apply decide_eq_true
+    rcases D with H|H
+    · exact Or.inl H
+    · exact Or.inr (Or.inl H)
+  have Own : WarmSquareRelayOwners₃ k e loans (warmSquarePriorBoard₃ k out) := by
+    refine ⟨?_,?_,?_,?_,?_,OMark⟩
+    · intro v
+      cases v
+      · exact BlankLane (dividendAddress k false) (by change engineSpan k≤3*engineSpan k+16; omega)
+          (Or.inr ⟨le_rfl,
+            by change 3*engineSpan k+16<3*engineSpan k+20; omega⟩)
+      · exact BlankLane (dividendAddress k true) (by change engineSpan k≤3*engineSpan k+17; omega)
+          (Or.inr ⟨by change 3*engineSpan k+16≤3*engineSpan k+17; omega,
+            by change 3*engineSpan k+17<3*engineSpan k+20; omega⟩)
+    · intro v
+      cases v
+      · exact BlankLane (temporaryAddress k false) (by change engineSpan k≤3*engineSpan k+18; omega)
+          (Or.inr ⟨by change 3*engineSpan k+16≤3*engineSpan k+18; omega,
+            by change 3*engineSpan k+18<3*engineSpan k+20; omega⟩)
+      · exact BlankLane (temporaryAddress k true) (by change engineSpan k≤3*engineSpan k+19; omega)
+          (Or.inr ⟨by change 3*engineSpan k+16≤3*engineSpan k+19; omega,
+            by change 3*engineSpan k+19<3*engineSpan k+20; omega⟩)
+    · intro r N i
+      have H := warmSquarePeerRange₃ r N i
+      exact BlankLane _ H.1 (Or.inl H.2)
+    · intro v
+      have H := HighRead v
+      cases v
+      · exact (ParkLane (highMarksAddress k false) (by change engineSpan k≤3*engineSpan k+20; omega)
+          (by change 3*engineSpan k+20<3*engineSpan k+22; omega)).trans H
+      · exact (ParkLane (highMarksAddress k true) (by change engineSpan k≤3*engineSpan k+21; omega)
+          (by change 3*engineSpan k+21<3*engineSpan k+22; omega)).trans H
+    · intro i v
+      have I := i.isLt
+      have H := LoanRead i v
+      cases v
+      · change warmSquarePriorBoard₃ k ready (loanAtIndex k i false)=_ at H
+        change warmSquarePriorBoard₃ k out (loanAtIndex k i false)=_
+        exact (ParkLane _ (by change engineSpan k≤3*engineSpan k+(2*i.val+0); omega)
+          (by change 3*engineSpan k+(2*i.val+0)<3*engineSpan k+22; omega)).trans H
+      · change warmSquarePriorBoard₃ k ready (loanAtIndex k i true)=_ at H
+        change warmSquarePriorBoard₃ k out (loanAtIndex k i true)=_
+        exact (ParkLane _ (by change engineSpan k≤3*engineSpan k+(2*i.val+1); omega)
+          (by change 3*engineSpan k+(2*i.val+1)<3*engineSpan k+22; omega)).trans H
+  have FKeep : WarmSquareFKeep₃ k e Fword out := by
+    refine ⟨?_,?_,?_,?_⟩
+    · intro v
+      let q := oldAddress (divisorAddress k v)
+      have Q := ParkHigh q (if v then 24 else 23) (by cases v <;> rfl)
+        (by cases v <;> decide) (by cases v <;> decide)
+      exact Q.trans (DivRead v)
+    · intro v
+      have Q := ParkHigh (oldAddress (c2CountAddress k v)) (if v then 26 else 25)
+        (by cases v <;> rfl) (by cases v <;> decide) (by cases v <;> decide)
+      exact Q.trans (CountRead v)
+    · intro v
+      exact NativeBlank (oldAddress (quotientAddress k v)) (if v then 28 else 27)
+        (by cases v <;> rfl) (by cases v <;> decide) (by cases v <;> decide)
+    · intro i I v
+      rcases I with rfl|rfl|rfl
+      · exact NativeBlank (address₃ k 4 v) (if v then 30 else 29)
+          (by cases v <;> rfl) (by cases v <;> decide) (by cases v <;> decide)
+      · exact NativeBlank (address₃ k 5 v) (if v then 32 else 31)
+          (by cases v <;> rfl) (by cases v <;> decide) (by cases v <;> decide)
+      · exact ORaw v
+  have ResetVirgin : ∀ l : Fin (tapes₃ k), warmResetDisposable₃ k l=true →
+      l≠oldAddress (oldAddress (engineAddress k 0 1)) → out l.castSucc=Tape.mk₁ [] := by
+    intro l D J
+    by_cases M : l.castSucc=warmSerialMark₃ k
+    · rw [M]
+      exact OMark
+    · have JW : l.castSucc≠warmSerialC0Input₃ k := by
+        intro E
+        exact J (Fin.ext (congrArg (fun q : Fin (tapes₃ k+1) => q.val) E))
+      have JR (v : Bool) : l.castSucc≠warmSerialOperand₃ k v := by
+        intro E
+        have K : l=address₃ k 6 v := Fin.ext (congrArg (fun q : Fin (tapes₃ k+1) => q.val) E)
+        have Bad : false=true := by simpa only [K,warmReset_keepsCarry₃] using D
+        cases Bad
+      exact (Frame _ JW M JR).trans (Blank l D)
+  exact ⟨Own,FKeep,ResetVirgin⟩
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 1500000 in
 /-- Start from the original paid fixed-F inlet. The old timed keeper,
     its physical reset and the square serializer use the same mounted
     bank. The last tag is markerReady, not admission to the next C0. -/
@@ -586,131 +735,15 @@ private theorem mountedWarmSquareSerial_fixedFWithOwners₃ {k p : Nat} [Fact p.
       out q=ready q :=
     (RetireFrame q JM JR).trans (SerialFrame q JW JM)
   have Virgin := warmSquareEngineZeroVirgin₃ k ready out Blank Frame
-  have OldC0 : (warmSerialC0Input₃ k).val=1 := by
-    change 0*engineSpan k+1 % engineSpan k=1
-    rw [Nat.zero_mul,Nat.zero_add,Nat.mod_eq_of_lt (show 1<engineSpan k by unfold engineSpan; omega)]
-  have Nontriv : 1<engineSpan k := by unfold engineSpan; omega
-  have ParkRange (j : Fin (tapes₃ k)) (Lo : engineSpan k≤j.val)
-      (NotMark : j.val≠3*engineSpan k+22) (Hi : j.val<3*engineSpan k+33) :
-      out j.castSucc=ready j.castSucc := by
-    apply Frame
-    · intro E
-      have H := congrArg Fin.val E
-      change j.val=(warmSerialC0Input₃ k).val at H
-      rw [OldC0] at H
-      omega
-    · intro E
-      exact NotMark (congrArg Fin.val E)
-    · intro v E
-      have H := congrArg Fin.val E
-      cases v
-      · change j.val=3*engineSpan k+33 at H
-        omega
-      · change j.val=3*engineSpan k+34 at H
-        omega
-  have ParkLane (j : Fin (tapeCount k)) (Lo : engineSpan k≤j.val) (Hi : j.val<3*engineSpan k+22) :
-      warmSquarePriorBoard₃ k out j=warmSquarePriorBoard₃ k ready j := by
-    apply ParkRange (oldAddress (oldAddress j)) Lo
-    · change j.val≠3*engineSpan k+22
-      omega
-    · change j.val<3*engineSpan k+33
-      omega
-  have ParkHigh (j : Fin (tapes₃ k)) (offset : Nat)
-      (At : j.val=3*engineSpan k+offset) (Lo : 23≤offset) (Hi : offset<33) :
-      out j.castSucc=ready j.castSucc :=
-    ParkRange j (by omega) (by omega) (by omega)
-  have NativeBlank (j : Fin (tapes₃ k)) (offset : Nat)
-      (At : j.val=3*engineSpan k+offset) (Lo : 27≤offset) (Hi : offset<33) :
-      out j.castSucc=Tape.mk₁ [] := by
-    refine (ParkHigh j offset At (by omega) Hi).trans (Blank j ?_)
-    unfold warmResetDisposable₃
-    exact decide_eq_true (Or.inr (Or.inr (Or.inr ⟨by omega,by omega⟩)))
-  have BlankLane (j : Fin (tapeCount k)) (Lo : engineSpan k≤j.val)
-      (D : j.val<3*engineSpan k ∨ (3*engineSpan k+16≤j.val ∧ j.val<3*engineSpan k+20)) :
-      warmSquarePriorBoard₃ k out j=Tape.mk₁ [] := by
-    refine (ParkLane j Lo (by rcases D with H|H <;> omega)).trans (Blank (oldAddress (oldAddress j)) ?_)
-    unfold warmResetDisposable₃
-    apply decide_eq_true
-    rcases D with H|H
-    · exact Or.inl H
-    · exact Or.inr (Or.inl H)
-  have Own : WarmSquareRelayOwners₃ k e l₁ (warmSquarePriorBoard₃ k out) := by
-    refine ⟨?_,?_,?_,?_,?_,OMark⟩
-    · intro v
-      cases v
-      · exact BlankLane (dividendAddress k false) (by change engineSpan k≤3*engineSpan k+16; omega)
-          (Or.inr ⟨le_rfl,
-            by change 3*engineSpan k+16<3*engineSpan k+20; omega⟩)
-      · exact BlankLane (dividendAddress k true) (by change engineSpan k≤3*engineSpan k+17; omega)
-          (Or.inr ⟨by change 3*engineSpan k+16≤3*engineSpan k+17; omega,
-            by change 3*engineSpan k+17<3*engineSpan k+20; omega⟩)
-    · intro v
-      cases v
-      · exact BlankLane (temporaryAddress k false) (by change engineSpan k≤3*engineSpan k+18; omega)
-          (Or.inr ⟨by change 3*engineSpan k+16≤3*engineSpan k+18; omega,
-            by change 3*engineSpan k+18<3*engineSpan k+20; omega⟩)
-      · exact BlankLane (temporaryAddress k true) (by change engineSpan k≤3*engineSpan k+19; omega)
-          (Or.inr ⟨by change 3*engineSpan k+16≤3*engineSpan k+19; omega,
-            by change 3*engineSpan k+19<3*engineSpan k+20; omega⟩)
-    · intro r N i
-      have H := warmSquarePeerRange₃ r N i
-      exact BlankLane _ H.1 (Or.inl H.2)
-    · intro v
-      have H := (Keep _ (warmReset_keepsHighCount₃ k v)).trans (HighOut v)
-      cases v
-      · exact (ParkLane (highMarksAddress k false) (by change engineSpan k≤3*engineSpan k+20; omega)
-          (by change 3*engineSpan k+20<3*engineSpan k+22; omega)).trans H
-      · exact (ParkLane (highMarksAddress k true) (by change engineSpan k≤3*engineSpan k+21; omega)
-          (by change 3*engineSpan k+21<3*engineSpan k+22; omega)).trans H
-    · intro i v
-      have I := i.isLt
-      have H := KeepLoans i v
-      cases v
-      · change warmSquarePriorBoard₃ k ready (loanAtIndex k i false)=_ at H
-        change warmSquarePriorBoard₃ k out (loanAtIndex k i false)=_
-        exact (ParkLane _ (by change engineSpan k≤3*engineSpan k+(2*i.val+0); omega)
-          (by change 3*engineSpan k+(2*i.val+0)<3*engineSpan k+22; omega)).trans H
-      · change warmSquarePriorBoard₃ k ready (loanAtIndex k i true)=_ at H
-        change warmSquarePriorBoard₃ k out (loanAtIndex k i true)=_
-        exact (ParkLane _ (by change engineSpan k≤3*engineSpan k+(2*i.val+1); omega)
-          (by change 3*engineSpan k+(2*i.val+1)<3*engineSpan k+22; omega)).trans H
-  have FKeep : WarmSquareFKeep₃ k e (pad F (e+1)) out := by
-    refine ⟨?_,?_,?_,?_⟩
-    · intro v
-      let q := oldAddress (divisorAddress k v)
-      have Q := ParkHigh q (if v then 24 else 23) (by cases v <;> rfl)
-        (by cases v <;> decide) (by cases v <;> decide)
-      exact Q.trans ((Keep q (warmReset_keepsSecondInputs₃ k v).1).trans
-        ((FOut v).trans (Ftail v)))
-    · intro v
-      have Q := ParkHigh (oldAddress (c2CountAddress k v)) (if v then 26 else 25)
-        (by cases v <;> rfl) (by cases v <;> decide) (by cases v <;> decide)
-      exact Q.trans (Count v)
-    · intro v
-      exact NativeBlank (oldAddress (quotientAddress k v)) (if v then 28 else 27)
-        (by cases v <;> rfl) (by cases v <;> decide) (by cases v <;> decide)
-    · intro i I v
-      rcases I with rfl|rfl|rfl
-      · exact NativeBlank (address₃ k 4 v) (if v then 30 else 29)
-          (by cases v <;> rfl) (by cases v <;> decide) (by cases v <;> decide)
-      · exact NativeBlank (address₃ k 5 v) (if v then 32 else 31)
-          (by cases v <;> rfl) (by cases v <;> decide) (by cases v <;> decide)
-      · exact ORaw v
-  have ResetVirgin : ∀ l : Fin (tapes₃ k), warmResetDisposable₃ k l=true →
-      l≠oldAddress (oldAddress (engineAddress k 0 1)) → out l.castSucc=Tape.mk₁ [] := by
-    intro l D J
-    by_cases M : l.castSucc=warmSerialMark₃ k
-    · rw [M]
-      exact OMark
-    · have JW : l.castSucc≠warmSerialC0Input₃ k := by
-        intro E
-        exact J (Fin.ext (congrArg (fun q : Fin (tapes₃ k+1) => q.val) E))
-      have JR (v : Bool) : l.castSucc≠warmSerialOperand₃ k v := by
-        intro E
-        have K : l=address₃ k 6 v := Fin.ext (congrArg (fun q : Fin (tapes₃ k+1) => q.val) E)
-        have Bad : false=true := by simpa only [K,warmReset_keepsCarry₃] using D
-        cases Bad
-      exact (Frame _ JW M JR).trans (Blank l D)
+  have HighRead (v : Bool) : warmSquarePriorBoard₃ k ready (highMarksAddress k v)=
+      prepackedWordTape [] (List.replicate e true) v :=
+    (Keep _ (warmReset_keepsHighCount₃ k v)).trans (HighOut v)
+  have DivRead (v : Bool) : ready (oldAddress (divisorAddress k v)).castSucc=
+      prepackedWordTape [] (pad F (e+1)) v :=
+    (Keep _ (warmReset_keepsSecondInputs₃ k v).1).trans ((FOut v).trans (Ftail v))
+  obtain ⟨Own,FKeep,ResetVirgin⟩ :=
+    warmSquare_markerOwners₃ k e l₁ (pad F (e+1)) ready out Blank Frame OMark ORaw
+      HighRead KeepLoans DivRead Count
   have Init : warmSquareLoaderView₃ hk out=residentDenseLoadInitialAt k hk pay :=
     warmSquareLoaderView_initial₃ hk out pay OWire Virgin
   have Load := mountedResidentDenseLoadOnlyAt k hk Hk pay
@@ -934,20 +967,28 @@ private theorem warmSquareNextC0_nativeStep₃ {k : Nat} (hk : 0<k) (Hk : 1<k)
   intro r row H Q
   simp only [warmSquareNextC0Machine₃,warmSquareSerialMachine₃,H,Q]
 
+/-- The measured first native C0 row at a live marker, independent of how
+    that marker was reached. The outer prefix includes this row once. -/
+private abbrev WarmSquareC0Admitted₃ {k : Nat} (hk : 0<k) (Hk : 1<k)
+    (start : FixedBitMultitape.Config (WarmSquareSerialTag₃ k hk) (tapes₃ k+1))
+    (n : Nat) (out : Fin (tapes₃ k+1) → Tape Bool) : Prop :=
+  let M := warmSquareNextC0Machine₃ hk Hk
+  M.run n start=(.inr .markerReady,out) ∧
+  out (Fin.last (tapes₃ k))=Tape.mk₁ [] ∧
+  ∃ first : FixedBitMultitape.Config (WarmResetPhase₃ k hk) (tapes₃ k+1),
+    (warmResetMachine₃ hk Hk).step (warmSquareNextC0Start₃ k hk,out)=some first ∧
+    WarmSquareSerialLive M (n+1) start (.inl first.1,first.2)
+
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1500000 in
 /-- Reuse the same metered phase splice for any positive live engine-0
-    prefix. The first existing C0 row consumes markerReady, so the
-    remaining native interval has L−1 rows. -/
+    prefix. Reuse its first admitted C0 row at markerReady and transport
+    only the remaining L−1 rows. -/
 private theorem mountedWarmSquare_nextC0Prefix₃ {k : Nat} (hk : 0<k) (Hk : 1<k)
     (start : FixedBitMultitape.Config (WarmSquareSerialTag₃ k hk) (tapes₃ k+1))
-    (n : Nat) (ready out : Fin (tapes₃ k+1) → Tape Bool) (pay : Fin 9 → List Bool)
+    (n : Nat) (out : Fin (tapes₃ k+1) → Tape Bool)
     (L : Nat) (loaded : FixedBitMultitape.Config (SourceQ k hk) (engineSpan k)) (Lpos : 0 < L)
-    (Paid : (warmSquareSerialMachine₃ hk Hk).runToHalt n start=some (n,(.inr .markerReady,out)))
-    (Wire : out (warmSerialC0Input₃ k)=Tape.mk₁ (bootWire (List.ofFn pay)))
-    (Tick : ready (Fin.last (tapes₃ k))=Tape.mk₁ [])
-    (Park : ∀ i, i≠warmSerialC0Input₃ k → i≠warmSerialMark₃ k →
-      (∀ v, i≠warmSerialOperand₃ k v) → out i=ready i)
+    (Admitted : WarmSquareC0Admitted₃ hk Hk start n out)
     (Load : let C := residentDenseSource k hk Hk
             let init := warmSquareLoaderView₃ hk out
             C.run L init=loaded ∧
@@ -965,11 +1006,10 @@ private theorem mountedWarmSquare_nextC0Prefix₃ {k : Nat} (hk : 0<k) (Hk : 1<k
       (∀ i, last (warmSquareEngineZeroAddr₃ k i)=loaded.2 i) ∧
       WarmSquareC0Frame₃ k out last := by
   intro M tag
-  obtain ⟨b,Native,Gate,At,_,FirstLive,Fresh,_⟩ :=
-    mountedWarmSquare_nextC0Row₃ hk Hk start n ready out (bootWire (List.ofFn pay))
-      Paid Wire Tick Park
-  let first : FixedBitMultitape.Config (WarmResetPhase₃ k hk) (tapes₃ k+1) :=
-    (warmSquareNextC0AfterTag₃ k hk (out (warmSerialC0Input₃ k)).head,b)
+  obtain ⟨At,Fresh,first,Native,FirstLive⟩ := Admitted
+  have Gate : M.step (.inr .markerReady,out)=some (.inl first.1,first.2) := by
+    rcases first with ⟨q,b⟩
+    simpa only [Native,Option.map_some] using warmSquareNextC0_gate₃ hk Hk out
   let q₀ := warmSquareNextC0Start₃ k hk
   let N := warmResetMachine₃ hk Hk
   let core : Fin (tapes₃ k) → Tape Bool := fun i => out i.castSucc
@@ -1038,12 +1078,8 @@ set_option maxHeartbeats 1500000 in
     The remaining native interval has L−1 rows, not a second load of L. -/
 private theorem mountedWarmSquare_nextC0Load₃ {k : Nat} (hk : 0<k) (Hk : 1<k)
     (start : FixedBitMultitape.Config (WarmSquareSerialTag₃ k hk) (tapes₃ k+1))
-    (n : Nat) (ready out : Fin (tapes₃ k+1) → Tape Bool) (pay : Fin 9 → List Bool)
-    (Paid : (warmSquareSerialMachine₃ hk Hk).runToHalt n start=some (n,(.inr .markerReady,out)))
-    (Wire : out (warmSerialC0Input₃ k)=Tape.mk₁ (bootWire (List.ofFn pay)))
-    (Tick : ready (Fin.last (tapes₃ k))=Tape.mk₁ [])
-    (Park : ∀ i, i≠warmSerialC0Input₃ k → i≠warmSerialMark₃ k →
-      (∀ v, i≠warmSerialOperand₃ k v) → out i=ready i)
+    (n : Nat) (out : Fin (tapes₃ k+1) → Tape Bool) (pay : Fin 9 → List Bool)
+    (Admitted : WarmSquareC0Admitted₃ hk Hk start n out)
     (Load : let C := residentDenseSource k hk Hk
             let init := warmSquareLoaderView₃ hk out
             let L := 3*denseFieldSize pay+36
@@ -1067,7 +1103,7 @@ private theorem mountedWarmSquare_nextC0Load₃ {k : Nat} (hk : 0<k) (Hk : 1<k)
     dsimp only [L]
     omega
   obtain ⟨first,last,At,Gate,Once,Live,Meter,Read,_⟩ :=
-    mountedWarmSquare_nextC0Prefix₃ hk Hk start n ready out pay L loaded H Paid Wire Tick Park Load
+    mountedWarmSquare_nextC0Prefix₃ hk Hk start n out L loaded H Admitted Load
   exact ⟨first,last,At,Gate,Once,Live,Meter,Read⟩
 
 set_option maxRecDepth 8192 in
@@ -1078,17 +1114,13 @@ set_option maxHeartbeats 1500000 in
 private theorem mountedWarmSquare_nextC0Packed₃ {k p : Nat} [Fact p.Prime] (hk : 0<k) (Hk : 1<k)
     (e a : Nat) (R : Polynomial (ZMod p))
     (start : FixedBitMultitape.Config (WarmSquareSerialTag₃ k hk) (tapes₃ k+1))
-    (n : Nat) (ready out : Fin (tapes₃ k+1) → Tape Bool) :
+    (n : Nat) (out : Fin (tapes₃ k+1) → Tape Bool) :
     let pay := warmSerialFixedFPayload₃ (k:=k) e a R none
     let L := 3*denseFieldSize pay+36
     let C := residentDenseSource k hk Hk
     let init := warmSquareLoaderView₃ hk out
     let loaded := residentDenseLoadReadyAt k hk pay
-    (warmSquareSerialMachine₃ hk Hk).runToHalt n start=some (n,(.inr .markerReady,out)) →
-    out (warmSerialC0Input₃ k)=Tape.mk₁ (bootWire (List.ofFn pay)) →
-    ready (Fin.last (tapes₃ k))=Tape.mk₁ [] →
-    (∀ i, i≠warmSerialC0Input₃ k → i≠warmSerialMark₃ k →
-      (∀ v, i≠warmSerialOperand₃ k v) → out i=ready i) →
+    WarmSquareC0Admitted₃ hk Hk start n out →
     (C.run L init=loaded ∧ ∀ j < L, C.step (C.run j init)≠none) →
     let M := warmSquareNextC0Machine₃ hk Hk
     let tag : SourceQ k hk → WarmResetPhase₃ k hk :=
@@ -1110,9 +1142,9 @@ private theorem mountedWarmSquare_nextC0Packed₃ {k p : Nat} [Fact p.Prime] (hk
         prepackedWordTape [] (radixPadded a (residentDenseCoefficients m e R)) v) ∧
       ResidentDensePackedFrameAt k (fun j => loaded.2 j.succ.succ) packed ∧
       WarmSquareC0Frame₃ k out last := by
-  intro pay L C init loaded Paid Wire Tick Park Load M tag m
+  intro pay L C init loaded Admitted Load M tag m
   obtain ⟨_,cut,_,_,_,AtLoad,MeterLoad,ReadLoad⟩ :=
-    mountedWarmSquare_nextC0Load₃ hk Hk start n ready out pay Paid Wire Tick Park Load
+    mountedWarmSquare_nextC0Load₃ hk Hk start n out pay Admitted Load
   let actual : FixedBitMultitape.Config (SourceQ k hk) (engineSpan k) :=
     (loaded.1,fun j => cut (warmSquareEngineZeroAddr₃ k j))
   have Read : actual=loaded := Prod.ext rfl (funext ReadLoad)
@@ -1143,7 +1175,7 @@ private theorem mountedWarmSquare_nextC0Packed₃ {k p : Nat} [Fact p.Prime] (hk
     dsimp only [L]
     omega
   obtain ⟨_,last,_,_,_,Both,Meter,ReadLast,Frame⟩ :=
-    mountedWarmSquare_nextC0Prefix₃ hk Hk start n ready out pay (L+i) finish LP Paid Wire Tick Park Local
+    mountedWarmSquare_nextC0Prefix₃ hk Hk start n out (L+i) finish LP Admitted Local
   rw [← Nat.add_assoc] at Both
   have FromCut (j : Nat) :
       M.run j (.inl (tag loaded.1),cut)=M.run (n+L+j) start := by
@@ -1200,17 +1232,13 @@ private theorem mountedWarmSquare_nextC0Done₃ {k p : Nat} [Fact p.Prime] (hk :
     (e a : Nat) (R : Polynomial (ZMod p)) (Pad : 0<a) (Degree : R.natDegree≤e)
     (Safe : (e+1)*(p-1)^2<2^(rawWidth p+a))
     (start : FixedBitMultitape.Config (WarmSquareSerialTag₃ k hk) (tapes₃ k+1))
-    (n : Nat) (ready out : Fin (tapes₃ k+1) → Tape Bool) :
+    (n : Nat) (out : Fin (tapes₃ k+1) → Tape Bool) :
     let pay := warmSerialFixedFPayload₃ (k:=k) e a R none
     let L := 3*denseFieldSize pay+36
     let C := residentDenseSource k hk Hk
     let init := warmSquareLoaderView₃ hk out
     let loaded := residentDenseLoadReadyAt k hk pay
-    (warmSquareSerialMachine₃ hk Hk).runToHalt n start=some (n,(.inr .markerReady,out)) →
-    out (warmSerialC0Input₃ k)=Tape.mk₁ (bootWire (List.ofFn pay)) →
-    ready (Fin.last (tapes₃ k))=Tape.mk₁ [] →
-    (∀ i, i≠warmSerialC0Input₃ k → i≠warmSerialMark₃ k →
-      (∀ v, i≠warmSerialOperand₃ k v) → out i=ready i) →
+    WarmSquareC0Admitted₃ hk Hk start n out →
     WarmSquareSerialLive C L init loaded →
     let M := warmSquareNextC0Machine₃ hk Hk
     let tag : SourceQ k hk → WarmResetPhase₃ k hk :=
@@ -1232,9 +1260,9 @@ private theorem mountedWarmSquare_nextC0Done₃ {k p : Nat} [Fact p.Prime] (hk :
       (∀ v, finish (warmSquareEngineZeroAddr₃ k (residentDenseOutputAddress k v))=
         prepackedWordTape [] bits v) ∧
       WarmSquareC0Frame₃ k out finish := by
-  intro pay L C init loaded Paid Wire Tick Park Load M tag m w bits
+  intro pay L C init loaded Admitted Load M tag m w bits
   obtain ⟨i,_,last,packed,BC,_,_,_,Pack,Meter,Read,X,Y,K,PackFrame⟩ :=
-    mountedWarmSquare_nextC0Packed₃ hk Hk e a R start n ready out Paid Wire Tick Park Load
+    mountedWarmSquare_nextC0Packed₃ hk Hk e a R start n out Admitted Load
   let entry := residentDenseComputeEntryAt k hk loaded packed
   let xs := residentDenseCoefficients m e R
   let payload := denseFieldPayload xs.flatten xs.flatten (canonicalBits w (2^w/p)) (canonicalBits (m+1) p)
@@ -1334,17 +1362,13 @@ private theorem mountedWarmSquare_nextC1₃ {k p : Nat} [Fact p.Prime] (hk : 0<k
     (e a : Nat) (R : Polynomial (ZMod p)) (he : 0<e) (ha : 0<a) (Degree : R.natDegree≤e)
     (Safe : (e+1)*(p-1)^2<2^(rawWidth p+a))
     (start : FixedBitMultitape.Config (WarmSquareSerialTag₃ k hk) (tapes₃ k+1))
-    (n : Nat) (ready out : Fin (tapes₃ k+1) → Tape Bool) (loans : Fin 8 → List Bool)
+    (n : Nat) (out : Fin (tapes₃ k+1) → Tape Bool) (loans : Fin 8 → List Bool)
     (Owned : WarmSquareRelayOwners₃ k e loans (warmSquarePriorBoard₃ k out))
     (Width : loans 6=List.replicate (rawWidth p) false) :
     let pay := warmSerialFixedFPayload₃ (k:=k) e a R none
     let L := 3*denseFieldSize pay+36
     let C := residentDenseSource k hk Hk
-    (warmSquareSerialMachine₃ hk Hk).runToHalt n start=some (n,(.inr .markerReady,out)) →
-    out (warmSerialC0Input₃ k)=Tape.mk₁ (bootWire (List.ofFn pay)) →
-    ready (Fin.last (tapes₃ k))=Tape.mk₁ [] →
-    (∀ i, i≠warmSerialC0Input₃ k → i≠warmSerialMark₃ k →
-      (∀ v, i≠warmSerialOperand₃ k v) → out i=ready i) →
+    WarmSquareC0Admitted₃ hk Hk start n out →
     WarmSquareSerialLive C L (warmSquareLoaderView₃ hk out) (residentDenseLoadReadyAt k hk pay) →
     let M := warmSquareNextC0Machine₃ hk Hk
     let tag : Phase k hk → WarmResetPhase₃ k hk := fun q => .inl (.inl (.inl (.inl q)))
@@ -1369,9 +1393,9 @@ private theorem mountedWarmSquare_nextC1₃ {k p : Nat} [Fact p.Prime] (hk : 0<k
       WarmSquareIssued₃ k e packet low ((blocks.flatMap List.reverse).reverse)
         (bootWire (List.ofFn pay)) loans next ∧
       WarmSquareTailFrame₃ k out next := by
-  intro pay L C Paid Wire Tick Park Load M tag m w cs enc low blocks raw packet localTicks
+  intro pay L C Admitted Load M tag m w cs enc low blocks raw packet localTicks
   obtain ⟨i,j,_,_,done,BC,Cost,_,_,Done,Meter,Esc,Spent,_,FC⟩ :=
-    mountedWarmSquare_nextC0Done₃ hk Hk e a R ha Degree Safe start n ready out Paid Wire Tick Park Load
+    mountedWarmSquare_nextC0Done₃ hk Hk e a R ha Degree Safe start n out Admitted Load
   let b := warmSquarePriorBoard₃ k done
   have H := Owned.throughC0 FC
   have Len : blocks.length=e := by
@@ -1465,7 +1489,7 @@ private theorem mountedWarmSquare_nextC1Product₃ {k p : Nat} [Fact p.Prime]
     (he : 0<e) (ha : 0<a) (Degree : R.natDegree≤e) (DB : B.natDegree≤e-1)
     (Safe : (e+1)*(p-1)^2<2^(rawWidth p+a))
     (start : FixedBitMultitape.Config (WarmSquareSerialTag₃ k hk) (tapes₃ k+1))
-    (n : Nat) (ready out : Fin (tapes₃ k+1) → Tape Bool) (Fword : List Bool)
+    (n : Nat) (out : Fin (tapes₃ k+1) → Tape Bool) (Fword : List Bool)
     (FKeep : WarmSquareFKeep₃ k e Fword out) :
     let m := rawWidth p
     let w := m+a
@@ -1478,11 +1502,7 @@ private theorem mountedWarmSquare_nextC1Product₃ {k p : Nat} [Fact p.Prime]
     let L := 3*denseFieldSize pay+36
     let C := residentDenseSource k hk Hk
     WarmSquareRelayOwners₃ k e loans (warmSquarePriorBoard₃ k out) →
-    (warmSquareSerialMachine₃ hk Hk).runToHalt n start=some (n,(.inr .markerReady,out)) →
-    out (warmSerialC0Input₃ k)=Tape.mk₁ (bootWire (List.ofFn pay)) →
-    ready (Fin.last (tapes₃ k))=Tape.mk₁ [] →
-    (∀ i, i≠warmSerialC0Input₃ k → i≠warmSerialMark₃ k →
-      (∀ v, i≠warmSerialOperand₃ k v) → out i=ready i) →
+    WarmSquareC0Admitted₃ hk Hk start n out →
     WarmSquareSerialLive C L (warmSquareLoaderView₃ hk out) (residentDenseLoadReadyAt k hk pay) →
     let M := warmSquareNextC0Machine₃ hk Hk
     let tag : Phase k hk → WarmResetPhase₃ k hk := fun q => .inl (.inl (.inl (.inl q)))
@@ -1516,12 +1536,12 @@ private theorem mountedWarmSquare_nextC1Product₃ {k p : Nat} [Fact p.Prime]
       WarmSquareFKeep₃ k e Fword finish ∧
       ∀ q : Fin (tapeCount k), q.val < engineSpan k ∨ 2*engineSpan k ≤ q.val →
         warmSquarePriorBoard₃ k finish q=warmSquarePriorBoard₃ k next q := by
-  intro m w h seed div pad loans pay L C Owned Paid Wire Tick Park Load M tag exit
+  intro m w h seed div pad loans pay L C Owned Admitted Load M tag exit
     cs enc low blocks high raw packet localTicks U bits payload budget
   have Width : loans 6=List.replicate m false := rfl
   obtain ⟨i,j,r,_,next,BC,Cost,BR,_,_,Relayed,Meter,Issued,Tail⟩ :=
-    mountedWarmSquare_nextC1₃ hk Hk e a R he ha Degree Safe start n ready out loans Owned
-      Width Paid Wire Tick Park Load
+    mountedWarmSquare_nextC1₃ hk Hk e a R he ha Degree Safe start n out loans Owned
+      Width Admitted Load
   have Prime : 1<p := (Fact.out : Nat.Prime p).one_lt
   let : NeZero p := ⟨by omega⟩
   have Pos : 0<m := Nat.clog_pos (by decide) Prime
@@ -2141,6 +2161,291 @@ private theorem mountedWarmSquare_probeToReady₃ {k p : Nat} [Fact p.Prime] (hk
       fun v => (Read _).trans (H.divisor v)⟩
 
 
+/-- The only resident data the same fixed-F square needs at markerReady. -/
+private abbrev WarmSquareMarkerRoundInv₃ {k p : Nat} [Fact p.Prime]
+    (e a : Nat) (R F B : Polynomial (ZMod p))
+    (marker : Fin (tapes₃ k+1) → Tape Bool) : Prop :=
+  let pad := fun (G : Polynomial (ZMod p)) d =>
+    (residentDenseCoefficients (rawWidth p) d G).flatten
+  let loans := warmSerialOldLoans₃ p e a (pad B (e-1))
+  let pay := warmSerialFixedFPayload₃ (k:=k) e a R none
+  R.natDegree≤e ∧
+  marker (warmSerialC0Input₃ k)=Tape.mk₁ (bootWire (List.ofFn pay)) ∧
+  marker (Fin.last (tapes₃ k))=Tape.mk₁ [] ∧
+  WarmSquareRelayOwners₃ k e loans (warmSquarePriorBoard₃ k marker) ∧
+  WarmSquareFKeep₃ k e (pad F (e+1)) marker ∧
+  ∀ l : Fin (tapes₃ k), warmResetDisposable₃ k l=true →
+    l≠oldAddress (oldAddress (engineAddress k 0 1)) → marker l.castSucc=Tape.mk₁ []
+
+private abbrev WarmSquareRoundReceipt₃ {k p : Nat} [Fact p.Prime]
+    (hk : 0<k) (Hk : 1<k) (e a : Nat) (R F : Polynomial (ZMod p))
+    (start : FixedBitMultitape.Config (WarmSquareSerialTag₃ k hk) (tapes₃ k+1))
+    (old T : Nat) (marker ready final : Fin (tapes₃ k+1) → Tape Bool)
+    (End : (Fin (tapes₃ k+1) → Tape Bool) → Prop → Prop) : Prop :=
+  let pad := fun (G : Polynomial (ZMod p)) d =>
+    (residentDenseCoefficients (rawWidth p) d G).flatten
+  let R₂ := (R*R) %ₘ F
+  let pay := warmSerialFixedFPayload₃ (k:=k) e a R none
+  let L := 3*denseFieldSize pay+36
+  let M := warmSquareNextC0Machine₃ hk Hk
+  L≤T ∧
+  WarmSquareSerialLive M old start (.inr .markerReady,marker) ∧
+  WarmSquareSerialLive M T (.inr .markerReady,marker) (.inl (.inl (.inr .ready)),ready) ∧
+  ready (Fin.last (tapes₃ k))=Tape.mk₂ (List.replicate T true) [] ∧
+  ready (warmSerialC0Input₃ k)=Tape.mk₂ (bootWire (List.ofFn pay)).reverse [] ∧
+  (warmResetMachine₃ hk Hk).runToHalt (3*T+4) (.inl (.inr .ready),ready) =
+    some (3*T+4,(.inr .resetReady,final)) ∧
+  WarmSquareSerialLive M (old+T+(3*T+4)) start (.inl (.inr .resetReady),final) ∧
+  (∀ j, warmResetDisposable₃ k j=true → final j.castSucc=Tape.mk₁ []) ∧
+  (∀ j, warmResetDisposable₃ k j=false → final j.castSucc=ready j.castSucc) ∧
+  final (Fin.last (tapes₃ k))=Tape.mk₁ [] ∧
+  (∀ v, final (address₃ k 6 v).castSucc=
+    prepackedWordTape [] (rawCoefficients (denseCoeffs R₂ (e+1))) v) ∧
+  (let pay₂ := warmSerialFixedFPayload₃ (k:=k) e a R₂ none
+   let packet₂ := bootWire (List.ofFn pay₂)
+   ∃ serialized : Fin (tapes₃ k+1) → Tape Bool,
+     WarmSquareSerialLive M (warmSerialClock₃ pay₂) (.inl (.inr .resetReady),final)
+       (.inr .serialized,serialized) ∧
+     WarmSquareSerialLive M (old+T+(3*T+4)+warmSerialClock₃ pay₂) start (.inr .serialized,serialized) ∧
+     serialized (warmSerialC0Input₃ k)=Tape.mk₁ packet₂ ∧
+     serialized (warmSerialMark₃ k)=Tape.mk₁ (List.replicate packet₂.length true) ∧
+     WarmSerialWords₃ k none serialized pay₂ ∧
+     (∀ j, j≠warmSerialC0Input₃ k → j≠warmSerialMark₃ k → serialized j=final j) ∧
+     (let cut := old+T+(3*T+4)+warmSerialClock₃ pay₂+(packet₂.length+1)
+      ∃ marker₂ first : Fin (tapes₃ k+1) → Tape Bool,
+        let tag := warmSquareNextC0AfterTag₃ k hk (marker₂ (warmSerialC0Input₃ k)).head
+        End marker₂ (WarmSquareSerialLive M (packet₂.length+1) (.inr .serialized,serialized)
+          (.inr .markerReady,marker₂) ∧
+        WarmSquareSerialLive M cut start (.inr .markerReady,marker₂) ∧
+        marker₂ (warmSerialC0Input₃ k)=Tape.mk₁ packet₂ ∧
+        marker₂ (warmSerialMark₃ k)=Tape.mk₁ [] ∧
+        (∀ v, marker₂ (warmSerialOperand₃ k v)=Tape.mk₁ []) ∧
+        marker₂ (Fin.last (tapes₃ k))=Tape.mk₁ [] ∧
+        (∀ j, j≠warmSerialC0Input₃ k → j≠warmSerialMark₃ k →
+          (∀ v, j≠warmSerialOperand₃ k v) → marker₂ j=final j) ∧
+        warmSquareLoaderView₃ hk marker₂=residentDenseLoadInitialAt k hk pay₂ ∧
+        (∀ v, marker₂ (oldAddress (divisorAddress k v)).castSucc=
+          prepackedWordTape [] (pad F (e+1)) v) ∧
+        (warmResetMachine₃ hk Hk).step (warmSquareNextC0Start₃ k hk,marker₂)=some (tag,first) ∧
+        M.step (.inr .markerReady,marker₂)=some (.inl tag,first) ∧
+        WarmSquareSerialLive M (cut+1) start (.inl tag,first) ∧
+        first (Fin.last (tapes₃ k))=Tape.mk₂ [true] [])))
+
+private theorem warmSquare_modDegree₃ {p e : Nat} [Fact p.Prime]
+    (F G : Polynomial (ZMod p)) (he : 0<e) (MonicF : F.Monic)
+    (DegreeF : F.natDegree=e+1) : (G %ₘ F).natDegree<e+1 := by
+  have Fne : F≠1 := by
+    intro N
+    rw [N,Polynomial.natDegree_one] at DegreeF
+    omega
+  rw [← DegreeF]
+  exact Polynomial.natDegree_modByMonic_lt G MonicF Fne
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 1500000 in
+/-- The original admitted square, return, reset and serializer, shared
+    by the cold compatibility projection and a local live marker round. -/
+private theorem mountedWarmSquare_roundFromAdmitted₃ {k p : Nat} [Fact p.Prime]
+    (hk : 0<k) (Hk : 1<k) (e a : Nat) (he : 0<e) (ha : 0<a)
+    (R F B : Polynomial (ZMod p))
+    (DR : R.natDegree≤e) (MonicF : F.Monic) (DegreeF : F.natDegree=e+1)
+    (DB : B.natDegree≤e-1)
+    (InverseB : (Polynomial.X^e : Polynomial (ZMod p)) ∣ F.reflect (e+1)*B-1)
+    (Safe : (e+1)*(p-1)^2<2^(rawWidth p+a))
+    (start : FixedBitMultitape.Config (WarmSquareSerialTag₃ k hk) (tapes₃ k+1))
+    (old : Nat) (marker : Fin (tapes₃ k+1) → Tape Bool)
+    (Admitted : WarmSquareC0Admitted₃ hk Hk start old marker)
+    (Load : let pay := warmSerialFixedFPayload₃ (k:=k) e a R none
+            WarmSquareSerialLive (residentDenseSource k hk Hk) (3*denseFieldSize pay+36)
+              (warmSquareLoaderView₃ hk marker) (residentDenseLoadReadyAt k hk pay))
+    (Owners : WarmSquareRelayOwners₃ k e
+      (warmSerialOldLoans₃ p e a (residentDenseCoefficients (rawWidth p) (e-1) B).flatten)
+      (warmSquarePriorBoard₃ k marker))
+    (FKeep : WarmSquareFKeep₃ k e
+      (residentDenseCoefficients (rawWidth p) (e+1) F).flatten marker)
+    (Virgin : ∀ l : Fin (tapes₃ k), warmResetDisposable₃ k l=true →
+      l≠oldAddress (oldAddress (engineAddress k 0 1)) → marker l.castSucc=Tape.mk₁ []) :
+    ∃ (T : Nat) (ready final : Fin (tapes₃ k+1) → Tape Bool),
+      WarmSquareRoundReceipt₃ hk Hk e a R F start old T marker ready final
+        (fun next End => End ∧ WarmSquareMarkerRoundInv₃ e a ((R*R) %ₘ F) F B next) := by
+  let m := rawWidth p
+  let n := 2*e+1
+  let pad := fun (f : Polynomial (ZMod p)) d => (residentDenseCoefficients m d f).flatten
+  let loans := warmSerialOldLoans₃ p e a (pad B (e-1))
+  let R₂ := (R*R) %ₘ F
+  let pay := warmSerialFixedFPayload₃ (k:=k) e a R none
+  let L := 3*denseFieldSize pay+36
+  let M := warmSquareNextC0Machine₃ hk Hk
+  let O := warmSquareSerialMachine₃ hk Hk
+  have Marker : WarmSquareSerialLive M old start (.inr .markerReady,marker) := by
+    obtain ⟨At,_,_,_,First⟩ := Admitted
+    exact ⟨At,fun j J => First.2 j (J.trans (Nat.lt_succ_self _))⟩
+  have Rlt (G : Polynomial (ZMod p)) : (G %ₘ F).natDegree<e+1 :=
+    warmSquare_modDegree₃ F G he MonicF DegreeF
+  have C1 := mountedWarmSquare_nextC1Product₃ hk Hk e a R B he ha DR DB Safe start old
+    marker (pad F (e+1)) FKeep Owners Admitted Load
+  have N : e+e+1=2*e+1 := by omega
+  simp only [N] at C1
+  obtain ⟨i₀,j₀,r₁,t₁,issued,c1,_,_,_,_,_,C1live,C1meter,Answer,Issued,FNext,C1frame⟩ := C1
+  let xs := denseCoeffs (R*R) n
+  let enc := fun c : ZMod p => canonicalBits m c.val
+  let low := ((xs.take (e+1)).map enc).flatten
+  let blocks := (xs.drop (e+1)).reverse.map enc
+  let hi := (blocks.flatMap List.reverse).reverse
+  let U := PrimeFieldFactorization.PublicFactorOutputCodec.ofDense ((xs.drop (e+1)).reverse)
+  let P := U*B
+  let packet₁ := bootWire (blocks.flatten::List.ofFn loans)
+  let spent := bootWire (List.ofFn pay)
+  obtain ⟨_,next,_,_,C2in,C2meter,C2wire,C2peers,_,A,Count,OldLoans,C2F,Long,Blank,Spent⟩ :=
+    mountedWarmSquare_c1ToC2₃ hk Hk e he P start (old+L+i₀+j₀+r₁+t₁) (L+i₀+j₀+r₁+t₁)
+      issued c1 loans (pad F (e+1)) packet₁ low hi spent rfl Issued FNext C1frame C1meter
+      C1live Answer
+  obtain ⟨_,_,_,_,_,probe,_,_,_,_,_,_,_,ToProbe,ProbeMeter,Value,Product,FQ,Counts,Scratch,Input,ProbeFrame⟩ :=
+    mountedWarmSquare_c2ToProbe₃ hk Hk e a he ha R F B DR MonicF DegreeF InverseB Safe
+      start _ _ next spent C2in C2meter C2wire C2peers A Count OldLoans Blank Spent
+  let Q := PrimeFieldFactorization.PublicFactorOutputCodec.ofDense (((denseCoeffs P (2*e-1)).take e).reverse)
+  let ys := denseCoeffs (F*Q) n
+  let zs := xs.zipWith (· - ·) ys
+  have ZL : zs.length=2*e+1 := by simp [zs,xs,ys,n,denseCoeffs]
+  obtain ⟨_,ready,_,_,_,All,ReadyMeter,_,Raw,HighOut,_,ReadyInput,CarryFrame⟩ :=
+    mountedWarmSquare_probeToReady₃ hk Hk e R₂ zs ys ZL Value (Rlt (R*R))
+      start _ _ probe spent ToProbe ProbeMeter Product FQ Counts Scratch Input
+  have Built : ∃ T : Nat, L≤T ∧
+      ready (Fin.last (tapes₃ k))=Tape.mk₂ (List.replicate T true) [] ∧
+      WarmSquareSerialLive M (old+T) start (.inl (.inl (.inr .ready)),ready) := by
+    refine ⟨_,?_,ReadyMeter,?_⟩
+    · omega
+    · simpa only [Nat.add_assoc] using All
+  obtain ⟨T,Loaded,Meter,Done⟩ := Built
+  have Local : WarmSquareSerialLive M T (.inr .markerReady,marker)
+      (.inl (.inl (.inr .ready)),ready) := by
+    refine ⟨?_,?_⟩
+    · have E := Done.1
+      rwa [FixedBitMultitape.run_add,Marker.1] at E
+    · intro j J
+      have E := Done.2 (old+j) (by omega)
+      rwa [FixedBitMultitape.run_add,Marker.1] at E
+  let Nₘ := warmResetMachine₃ hk Hk
+  let final := warmResetBank
+    (fun j => if warmResetDisposable₃ k j then Tape.mk₁ [] else ready j.castSucc)
+    (Tape.mk₁ [])
+  obtain ⟨Reset,Clear,Keep,Untick⟩ :=
+    mountedWarmReset_fromWarmReady₃ hk Hk M marker ready T pay Local.1 Meter ReadyInput Loaded Virgin
+  obtain ⟨End,_,Live⟩ := Nₘ.runToHalt_spec (.inl (.inr .ready),ready) (3*T+4)
+    (3*T+4) (.inr .resetReady,final) Reset
+  have Last := warmSquareSerial_lift Nₘ M Sum.inl
+    (fun E => warmSquareNextC0_nativeStep₃ hk Hk E) (3*T+4) (.inl (.inr .ready),ready) Live
+  rw [End] at Last
+  have FinalRaw (v : Bool) : final (warmSerialOperand₃ k v)=
+      prepackedWordTape [] (rawCoefficients (denseCoeffs R₂ (e+1))) v :=
+    (Keep _ (warmReset_keepsCarry₃ k v)).trans (Raw v)
+  have AtNext (i : Fin 8) (v : Bool) :
+      next (oldAddress (oldAddress (loanAtIndex k i v))).castSucc=prepackedWordTape [] (loans i) v := by
+    have H := OldLoans i v
+    cases v
+    · change next (oldAddress (oldAddress (loanAtIndex k i false))).castSucc = _ at H
+      exact H
+    · change next (oldAddress (oldAddress (loanAtIndex k i true))).castSucc = _ at H
+      exact H
+  have FinalLoan (i : Fin 8) (v : Bool) :
+      final (oldAddress (oldAddress (loanAtIndex k i v))).castSucc=prepackedWordTape [] (loans i) v :=
+    (Keep _ (warmReset_keepsLoans₃ k i v)).trans <|
+      (CarryFrame.loans i v).trans <| (ProbeFrame.loans i v).trans (AtNext i v)
+  have FinalLoans : originalLoanHeads k loans (warmSquarePriorBoard₃ k final) := by
+    intro i v
+    cases v
+    · change final (oldAddress (oldAddress (loanAtIndex k i false))).castSucc = _
+      exact FinalLoan i false
+    · change final (oldAddress (oldAddress (loanAtIndex k i true))).castSucc = _
+      exact FinalLoan i true
+  have FinalCount (v : Bool) :
+      final (warmSerialCount₃ k v)=prepackedWordTape [] (List.replicate (2*e+1) true) v :=
+    (Keep _ (warmReset_keepsSecondInputs₃ k v).2).trans <|
+      (CarryFrame.count v).trans <| (ProbeFrame.count v).trans (Long v)
+  have FinalF (v : Bool) : final (oldAddress (divisorAddress k v)).castSucc=
+      prepackedWordTape [] (pad F (e+1)) v :=
+    (Keep _ (warmReset_keepsSecondInputs₃ k v).1).trans <|
+      (CarryFrame.divisor v).trans <| (ProbeFrame.divisor v).trans (C2F v)
+  let pay₂ := warmSerialFixedFPayload₃ (k:=k) e a R₂ none
+  have Heads : WarmSerialWords₃ k none final pay₂ :=
+    warmSerialFixedFWords₃ e a R₂ none final (pad B (e-1)) FinalRaw
+      (by intro _ _ H; cases H) FinalLoans FinalCount
+  have WireBlank : final (warmSerialC0Input₃ k)=Tape.mk₁ [] := by
+    apply Clear (oldAddress (oldAddress (engineAddress k 0 1)))
+    unfold warmResetDisposable₃
+    apply decide_eq_true
+    left
+    have H := (1 : Fin (engineSpan k)).isLt
+    change 1 < engineSpan k at H
+    change 0*engineSpan k+1 < 3*engineSpan k
+    omega
+  have MarkBlank : final (warmSerialMark₃ k)=Tape.mk₁ [] := by
+    apply Clear (oldAddress (oldAddress (wireMarksAddress k)))
+    unfold warmResetDisposable₃
+    apply decide_eq_true
+    exact Or.inr (Or.inr (Or.inl rfl))
+  obtain ⟨serialized,Write,Wire₂,Mark₂,Heads₂,Frame₂⟩ :=
+    mountedWarmSerial₃ k none final pay₂ Heads WireBlank MarkBlank
+  have Pos : 0 < warmSerialClock₃ pay₂ := by unfold warmSerialClock₃; omega
+  have Send := warmSquareSerial_resetReadyLive₃ hk Hk (warmSerialClock₃ pay₂)
+    .serialized final serialized Pos Write
+  let src : FixedBitMultitape.Config (WarmSquareSerialTag₃ k hk) (tapes₃ k+1) :=
+    (.inl (.inr .resetReady),final)
+  have Live := warmSquareSerial_lift O M id
+    (fun E => warmSquareNextC0_livePrefixStep₃ hk Hk E) (warmSerialClock₃ pay₂) src Send.2
+  rw [Send.1] at Live
+  change WarmSquareSerialLive M (warmSerialClock₃ pay₂) src (.inr .serialized,serialized) at Live
+  have ResetLive := warmSquareSerial_join M Done Last
+  refine ⟨T,ready,final,Loaded,Marker,Local,Meter,ReadyInput,Reset,
+    ResetLive,Clear,Keep,Untick,FinalRaw,?_⟩
+  have SerializedLive := warmSquareSerial_join M ResetLive Live
+  let packet₂ := bootWire (List.ofFn pay₂)
+  let S := warmSerialMachine₃ k none
+  have Fit : (pay₂ 0).length≤packet₂.length :=
+    warmSerial_fieldFits (pay₂ 0) (List.ofFn pay₂) (List.mem_ofFn.mpr ⟨0,rfl⟩)
+  obtain ⟨marker₂,Retired,WireAt,MarkAt,RawAt,_,RetireFrame⟩ :=
+    mountedWarmSerialRetire₃ k S .serialized .markerReady (fun _ => rfl)
+      (pay₂ 0) packet₂ serialized Fit Wire₂ Mark₂ (Heads₂ 0)
+  have NativeRetire : WarmSquareSerialLive S (packet₂.length+1)
+      (.serialized,serialized) (.markerReady,marker₂) := Retired
+  have Retire := warmSquareSerial_lift S M Sum.inr
+    (fun E => warmSquareNextC0_livePrefixStep₃ hk Hk (warmSquareSerial_rightStep₃ hk Hk E))
+    (packet₂.length+1) (.serialized,serialized) NativeRetire.2
+  rw [NativeRetire.1] at Retire
+  change WarmSquareSerialLive M (packet₂.length+1)
+    (.inr .serialized,serialized) (.inr .markerReady,marker₂) at Retire
+  have AtMarker₂ := warmSquareSerial_join M SerializedLive Retire
+  change (∀ q, q≠warmSerialMark₃ k → (∀ v, q≠warmSerialOperand₃ k v) →
+    marker₂ q=serialized q) at RetireFrame
+  have Park (q : Fin (tapes₃ k+1)) (JW : q≠warmSerialC0Input₃ k)
+      (JM : q≠warmSerialMark₃ k) (JR : ∀ v, q≠warmSerialOperand₃ k v) :
+      marker₂ q=final q :=
+    (RetireFrame q JM JR).trans (Frame₂ q JW JM)
+  let mtr := Fin.last (tapes₃ k)
+  have Apart (j : Fin (tapes₃ k)) : mtr≠j.castSucc := by
+    intro E
+    have H := congrArg (fun q : Fin (tapes₃ k+1) => q.val) E
+    change tapes₃ k=j.val at H
+    exact (Nat.ne_of_lt j.isLt) H.symm
+  have Fresh : marker₂ mtr=Tape.mk₁ [] :=
+    (Park _ (Apart _) (Apart _) (fun v => Apart (address₃ k 6 v))).trans Untick
+  have Initial := warmSquareLoaderView_initial₃ hk marker₂ pay₂ WireAt
+    (warmSquareEngineZeroVirgin₃ k final marker₂ Clear Park)
+  have HighRead (v : Bool) : warmSquarePriorBoard₃ k final (highMarksAddress k v)=
+      prepackedWordTape [] (List.replicate e true) v :=
+    (Keep _ (warmReset_keepsHighCount₃ k v)).trans (HighOut v)
+  obtain ⟨Owners₂,FKeep₂,Virgin₂⟩ :=
+    warmSquare_markerOwners₃ k e loans (pad F (e+1)) final marker₂ Clear Park MarkAt RawAt
+      HighRead FinalLoans FinalF FinalCount
+  have Owned₂ : WarmSquareMarkerRoundInv₃ e a R₂ F B marker₂ :=
+    ⟨Nat.le_of_lt_succ (Rlt (R*R)),WireAt,Fresh,Owners₂,FKeep₂,Virgin₂⟩
+  obtain ⟨first,Native,Gate,NextAdmitted,NextMeter⟩ :=
+    mountedWarmSquare_liveC0Row₃ hk Hk start _ marker₂ AtMarker₂ Fresh
+  exact ⟨serialized,Live,SerializedLive,Wire₂,Mark₂,Heads₂,Frame₂,marker₂,first,
+    ⟨Retire,AtMarker₂,WireAt,MarkAt,RawAt,Fresh,Park,Initial,FKeep₂.divisor,
+      Native,Gate,NextAdmitted,NextMeter⟩,Owned₂⟩
+
+
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1500000 in
 /-- One complete continuing square on the actual warmed inlet. Start
@@ -2233,199 +2538,87 @@ private theorem mountedWarmSquare_nextResetReady₃ {k p : Nat} [Fact p.Prime]
       DX DY MonicF DegreeF DB InverseB Safe s
       Wire0 Work0 Peers Loans StartA Tmp Mark High Ftail CountTail QTail
   let old := prior+(3*prior+4)+SClock
-  let O := warmSquareSerialMachine₃ hk Hk
-  obtain ⟨AtMarker,_,Before⟩ := O.runToHalt_spec start old old (.inr .markerReady,marker) Paid
-  have Marker := warmSquareSerial_lift O M id
-    (fun E => warmSquareNextC0_livePrefixStep₃ hk Hk E) old start Before
-  rw [AtMarker] at Marker
-  change WarmSquareSerialLive M old start (.inr .markerReady,marker) at Marker
-  have Fne : F≠1 := by
-    intro N
-    rw [N,Polynomial.natDegree_one] at DegreeF
-    omega
-  have Rlt (G : Polynomial (ZMod p)) : (G %ₘ F).natDegree<e+1 := by
-    rw [← DegreeF]
-    exact Polynomial.natDegree_modByMonic_lt G MonicF Fne
-  have DR : R.natDegree≤e := Nat.le_of_lt_succ (Rlt (x*y))
-  have C1 := mountedWarmSquare_nextC1Product₃ hk Hk e a R B he ha DR DB Safe start old
-    oldReset marker (pad F (e+1)) FKeep Owners Paid Wire Tick Frame Load
-  have N : e+e+1=2*e+1 := by omega
-  simp only [N] at C1
-  obtain ⟨i₀,j₀,r₁,t₁,issued,c1,_,_,_,_,_,C1live,C1meter,Answer,Issued,FNext,C1frame⟩ := C1
-  let xs := denseCoeffs (R*R) n
-  let enc := fun c : ZMod p => canonicalBits m c.val
-  let low := ((xs.take (e+1)).map enc).flatten
-  let blocks := (xs.drop (e+1)).reverse.map enc
-  let hi := (blocks.flatMap List.reverse).reverse
-  let U := PrimeFieldFactorization.PublicFactorOutputCodec.ofDense ((xs.drop (e+1)).reverse)
-  let P := U*B
-  let packet₁ := bootWire (blocks.flatten::List.ofFn loans)
-  let spent := bootWire (List.ofFn pay)
-  obtain ⟨_,next,_,_,C2in,C2meter,C2wire,C2peers,_,A,Count,OldLoans,C2F,Long,Blank,Spent⟩ :=
-    mountedWarmSquare_c1ToC2₃ hk Hk e he P start (old+L+i₀+j₀+r₁+t₁) (L+i₀+j₀+r₁+t₁)
-      issued c1 loans (pad F (e+1)) packet₁ low hi spent rfl Issued FNext C1frame C1meter
-      C1live Answer
-  obtain ⟨_,_,_,_,_,probe,_,_,_,_,_,_,_,ToProbe,ProbeMeter,Value,Product,FQ,Counts,Scratch,Input,ProbeFrame⟩ :=
-    mountedWarmSquare_c2ToProbe₃ hk Hk e a he ha R F B DR MonicF DegreeF InverseB Safe
-      start _ _ next spent C2in C2meter C2wire C2peers A Count OldLoans Blank Spent
-  let Q := PrimeFieldFactorization.PublicFactorOutputCodec.ofDense (((denseCoeffs P (2*e-1)).take e).reverse)
-  let ys := denseCoeffs (F*Q) n
-  let zs := xs.zipWith (· - ·) ys
-  have ZL : zs.length=2*e+1 := by simp [zs,xs,ys,n,denseCoeffs]
-  obtain ⟨_,ready,_,_,_,All,ReadyMeter,_,Raw,_,_,ReadyInput,CarryFrame⟩ :=
-    mountedWarmSquare_probeToReady₃ hk Hk e R₂ zs ys ZL Value (Rlt (R*R))
-      start _ _ probe spent ToProbe ProbeMeter Product FQ Counts Scratch Input
-  have Built : ∃ T : Nat, L≤T ∧
-      ready (Fin.last (tapes₃ k))=Tape.mk₂ (List.replicate T true) [] ∧
-      WarmSquareSerialLive M (old+T) start (.inl (.inl (.inr .ready)),ready) := by
-    refine ⟨_,?_,ReadyMeter,?_⟩
-    · omega
-    · simpa only [Nat.add_assoc] using All
-  obtain ⟨T,Loaded,Meter,Done⟩ := Built
-  have Local : WarmSquareSerialLive M T (.inr .markerReady,marker)
-      (.inl (.inl (.inr .ready)),ready) := by
-    refine ⟨?_,?_⟩
-    · have E := Done.1
-      rwa [FixedBitMultitape.run_add,Marker.1] at E
-    · intro j J
-      have E := Done.2 (old+j) (by omega)
-      rwa [FixedBitMultitape.run_add,Marker.1] at E
-  let Nₘ := warmResetMachine₃ hk Hk
-  let final := warmResetBank
-    (fun j => if warmResetDisposable₃ k j then Tape.mk₁ [] else ready j.castSucc)
-    (Tape.mk₁ [])
-  obtain ⟨Reset,Clear,Keep,Untick⟩ :=
-    mountedWarmReset_fromWarmReady₃ hk Hk M marker ready T pay Local.1 Meter ReadyInput Loaded Virgin
-  obtain ⟨End,_,Live⟩ := Nₘ.runToHalt_spec (.inl (.inr .ready),ready) (3*T+4)
-    (3*T+4) (.inr .resetReady,final) Reset
-  have Last := warmSquareSerial_lift Nₘ M Sum.inl
-    (fun E => warmSquareNextC0_nativeStep₃ hk Hk E) (3*T+4) (.inl (.inr .ready),ready) Live
-  rw [End] at Last
-  have FinalRaw (v : Bool) : final (warmSerialOperand₃ k v)=
-      prepackedWordTape [] (rawCoefficients (denseCoeffs R₂ (e+1))) v :=
-    (Keep _ (warmReset_keepsCarry₃ k v)).trans (Raw v)
-  have AtNext (i : Fin 8) (v : Bool) :
-      next (oldAddress (oldAddress (loanAtIndex k i v))).castSucc=prepackedWordTape [] (loans i) v := by
-    have H := OldLoans i v
-    cases v
-    · change next (oldAddress (oldAddress (loanAtIndex k i false))).castSucc = _ at H
-      exact H
-    · change next (oldAddress (oldAddress (loanAtIndex k i true))).castSucc = _ at H
-      exact H
-  have FinalLoan (i : Fin 8) (v : Bool) :
-      final (oldAddress (oldAddress (loanAtIndex k i v))).castSucc=prepackedWordTape [] (loans i) v :=
-    (Keep _ (warmReset_keepsLoans₃ k i v)).trans <|
-      (CarryFrame.loans i v).trans <| (ProbeFrame.loans i v).trans (AtNext i v)
-  have FinalLoans : originalLoanHeads k loans (warmSquarePriorBoard₃ k final) := by
-    intro i v
-    cases v
-    · change final (oldAddress (oldAddress (loanAtIndex k i false))).castSucc = _
-      exact FinalLoan i false
-    · change final (oldAddress (oldAddress (loanAtIndex k i true))).castSucc = _
-      exact FinalLoan i true
-  have FinalCount (v : Bool) :
-      final (warmSerialCount₃ k v)=prepackedWordTape [] (List.replicate (2*e+1) true) v :=
-    (Keep _ (warmReset_keepsSecondInputs₃ k v).2).trans <|
-      (CarryFrame.count v).trans <| (ProbeFrame.count v).trans (Long v)
-  have FinalF (v : Bool) : final (oldAddress (divisorAddress k v)).castSucc=
-      prepackedWordTape [] (pad F (e+1)) v :=
-    (Keep _ (warmReset_keepsSecondInputs₃ k v).1).trans <|
-      (CarryFrame.divisor v).trans <| (ProbeFrame.divisor v).trans (C2F v)
-  let pay₂ := warmSerialFixedFPayload₃ (k:=k) e a R₂ none
-  have Heads : WarmSerialWords₃ k none final pay₂ :=
-    warmSerialFixedFWords₃ e a R₂ none final (pad B (e-1)) FinalRaw
-      (by intro _ _ H; cases H) FinalLoans FinalCount
-  have WireBlank : final (warmSerialC0Input₃ k)=Tape.mk₁ [] := by
-    apply Clear (oldAddress (oldAddress (engineAddress k 0 1)))
-    unfold warmResetDisposable₃
-    apply decide_eq_true
-    left
-    have H := (1 : Fin (engineSpan k)).isLt
-    change 1 < engineSpan k at H
-    change 0*engineSpan k+1 < 3*engineSpan k
-    omega
-  have MarkBlank : final (warmSerialMark₃ k)=Tape.mk₁ [] := by
-    apply Clear (oldAddress (oldAddress (wireMarksAddress k)))
-    unfold warmResetDisposable₃
-    apply decide_eq_true
-    exact Or.inr (Or.inr (Or.inl rfl))
-  obtain ⟨serialized,Write,Wire₂,Mark₂,Heads₂,Frame₂⟩ :=
-    mountedWarmSerial₃ k none final pay₂ Heads WireBlank MarkBlank
-  have Pos : 0 < warmSerialClock₃ pay₂ := by unfold warmSerialClock₃; omega
-  have Send := warmSquareSerial_resetReadyLive₃ hk Hk (warmSerialClock₃ pay₂)
-    .serialized final serialized Pos Write
-  let src : FixedBitMultitape.Config (WarmSquareSerialTag₃ k hk) (tapes₃ k+1) :=
-    (.inl (.inr .resetReady),final)
-  have Live := warmSquareSerial_lift O M id
-    (fun E => warmSquareNextC0_livePrefixStep₃ hk Hk E) (warmSerialClock₃ pay₂) src Send.2
-  rw [Send.1] at Live
-  change WarmSquareSerialLive M (warmSerialClock₃ pay₂) src (.inr .serialized,serialized) at Live
-  have ResetLive := warmSquareSerial_join M Done Last
-  refine ⟨old,T,marker,ready,final,Loaded,Marker,Local,Meter,ReadyInput,Reset,
-    ResetLive,Clear,Keep,Untick,FinalRaw,?_⟩
-  have SerializedLive := warmSquareSerial_join M ResetLive Live
-  let packet₂ := bootWire (List.ofFn pay₂)
-  let S := warmSerialMachine₃ k none
-  have Fit : (pay₂ 0).length≤packet₂.length :=
-    warmSerial_fieldFits (pay₂ 0) (List.ofFn pay₂) (List.mem_ofFn.mpr ⟨0,rfl⟩)
-  obtain ⟨marker₂,Retired,WireAt,MarkAt,RawAt,_,RetireFrame⟩ :=
-    mountedWarmSerialRetire₃ k S .serialized .markerReady (fun _ => rfl)
-      (pay₂ 0) packet₂ serialized Fit Wire₂ Mark₂ (Heads₂ 0)
-  have NativeRetire : WarmSquareSerialLive S (packet₂.length+1)
-      (.serialized,serialized) (.markerReady,marker₂) := Retired
-  have Retire := warmSquareSerial_lift S M Sum.inr
-    (fun E => warmSquareNextC0_livePrefixStep₃ hk Hk (warmSquareSerial_rightStep₃ hk Hk E))
-    (packet₂.length+1) (.serialized,serialized) NativeRetire.2
-  rw [NativeRetire.1] at Retire
-  change WarmSquareSerialLive M (packet₂.length+1)
-    (.inr .serialized,serialized) (.inr .markerReady,marker₂) at Retire
-  have AtMarker₂ := warmSquareSerial_join M SerializedLive Retire
-  change (∀ q, q≠warmSerialMark₃ k → (∀ v, q≠warmSerialOperand₃ k v) →
-    marker₂ q=serialized q) at RetireFrame
-  have Park (q : Fin (tapes₃ k+1)) (JW : q≠warmSerialC0Input₃ k)
-      (JM : q≠warmSerialMark₃ k) (JR : ∀ v, q≠warmSerialOperand₃ k v) :
-      marker₂ q=final q :=
-    (RetireFrame q JM JR).trans (Frame₂ q JW JM)
-  let mtr := Fin.last (tapes₃ k)
-  have Apart (j : Fin (tapes₃ k)) : mtr≠j.castSucc := by
+  have DR : R.natDegree≤e :=
+    Nat.le_of_lt_succ (warmSquare_modDegree₃ F (x*y) he MonicF DegreeF)
+  obtain ⟨first₀,Native₀,_,At₀,_,Live₀,Fresh₀,_⟩ :=
+    mountedWarmSquare_nextC0Row₃ hk Hk start old oldReset marker (bootWire (List.ofFn pay))
+      Paid Wire Tick Frame
+  have Admitted₀ : WarmSquareC0Admitted₃ hk Hk start old marker := by
+    let q := warmSquareNextC0AfterTag₃ k hk (marker (warmSerialC0Input₃ k)).head
+    exact ⟨At₀,Fresh₀,(q,first₀),Native₀,Live₀⟩
+  obtain ⟨T,ready,final,Loaded,Marker,Local,Meter,ReadyInput,Reset,ResetLive,Clear,Keep,Untick,
+    FinalRaw,serialized,Live,SerializedLive,Wire₂,Mark₂,Heads₂,Frame₂,marker₂,first,Tail,_⟩ :=
+    mountedWarmSquare_roundFromAdmitted₃ hk Hk e a he ha R F B DR MonicF DegreeF DB InverseB
+      Safe start old marker Admitted₀ Load Owners FKeep Virgin
+  exact ⟨old,T,marker,ready,final,Loaded,Marker,Local,Meter,ReadyInput,Reset,ResetLive,Clear,Keep,
+    Untick,FinalRaw,serialized,Live,SerializedLive,Wire₂,Mark₂,Heads₂,Frame₂,marker₂,first,Tail⟩
+
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 1500000 in
+/-- One complete R,R round on a literal live marker. Its next loader
+    tag row belongs to the next round, not this clock. -/
+private theorem mountedWarmSquare_round₃ {k p : Nat} [Fact p.Prime]
+    (hk : 0<k) (Hk : 1<k) (e a : Nat) (he : 0<e) (ha : 0<a)
+    (R F B : Polynomial (ZMod p))
+    (MonicF : F.Monic) (DegreeF : F.natDegree=e+1) (DB : B.natDegree≤e-1)
+    (InverseB : (Polynomial.X^e : Polynomial (ZMod p)) ∣ F.reflect (e+1)*B-1)
+    (Safe : (e+1)*(p-1)^2<2^(rawWidth p+a))
+    (marker : Fin (tapes₃ k+1) → Tape Bool)
+    (Owned : WarmSquareMarkerRoundInv₃ e a R F B marker) :
+    let M := warmSquareNextC0Machine₃ hk Hk
+    let pay := warmSerialFixedFPayload₃ (k:=k) e a R none
+    let R' := (R*R) %ₘ F
+    let pay' := warmSerialFixedFPayload₃ (k:=k) e a R' none
+    let packet' := bootWire (List.ofFn pay')
+    let SClock := warmSerialClock₃ pay'+(packet'.length+1)
+    ∃ (T : Nat) (next : Fin (tapes₃ k+1) → Tape Bool),
+      3*denseFieldSize pay+36≤T ∧
+      WarmSquareSerialLive M (T+(3*T+4)+SClock)
+        (.inr .markerReady,marker) (.inr .markerReady,next) ∧
+      WarmSquareMarkerRoundInv₃ e a R' F B next := by
+  intro M pay R' pay' packet' SClock
+  obtain ⟨DR,Wire,Fresh,Owners,FKeep,Virgin⟩ := Owned
+  let start : FixedBitMultitape.Config (WarmSquareSerialTag₃ k hk) (tapes₃ k+1) :=
+    (.inr .markerReady,marker)
+  have Here : WarmSquareSerialLive M 0 start (.inr .markerReady,marker) :=
+    ⟨rfl,fun _ J => (Nat.not_lt_zero _ J).elim⟩
+  obtain ⟨first,Native,_,One,_⟩ := mountedWarmSquare_liveC0Row₃ hk Hk start 0 marker Here Fresh
+  have Admit : WarmSquareC0Admitted₃ hk Hk start 0 marker := by
+    let q := warmSquareNextC0AfterTag₃ k hk (marker (warmSerialC0Input₃ k)).head
+    exact ⟨Here.1,Fresh,(q,first),Native,One⟩
+  have Blank (i : Fin (engineSpan k)) (I : i≠1) :
+      marker (warmSquareEngineZeroAddr₃ k i)=Tape.mk₁ [] := by
+    let q := oldAddress (oldAddress (engineAddress k 0 i))
+    have D : warmResetDisposable₃ k q=true := by
+      unfold warmResetDisposable₃
+      apply decide_eq_true
+      left
+      have H := i.isLt
+      change 0*engineSpan k+i.val<3*engineSpan k
+      omega
+    refine Virgin q D ?_
     intro E
-    have H := congrArg (fun q : Fin (tapes₃ k+1) => q.val) E
-    change tapes₃ k=j.val at H
-    exact (Nat.ne_of_lt j.isLt) H.symm
-  have Fresh : marker₂ mtr=Tape.mk₁ [] :=
-    (Park _ (Apart _) (Apart _) (fun v => Apart (address₃ k 6 v))).trans Untick
-  have Initial := warmSquareLoaderView_initial₃ hk marker₂ pay₂ WireAt
-    (warmSquareEngineZeroVirgin₃ k final marker₂ Clear Park)
-  have FAt (v : Bool) : marker₂ (oldAddress (divisorAddress k v)).castSucc=
-      prepackedWordTape [] (pad F (e+1)) v := by
-    let q := (oldAddress (divisorAddress k v)).castSucc
-    have B : 3*engineSpan k+22<q.val ∧ q.val<3*engineSpan k+27 := by
-      cases v
-      · change 3*engineSpan k+22<3*engineSpan k+23 ∧ 3*engineSpan k+23<3*engineSpan k+27
-        omega
-      · change 3*engineSpan k+22<3*engineSpan k+24 ∧ 3*engineSpan k+24<3*engineSpan k+27
-        omega
-    refine (Park q ?_ ?_ ?_).trans (FinalF v)
-    · intro E
-      have H := congrArg (fun j : Fin (tapes₃ k+1) => j.val) E
-      change q.val=0*engineSpan k+1 % engineSpan k at H
-      have I := Nat.mod_lt 1 (show 0<engineSpan k by unfold engineSpan; omega)
-      omega
-    · intro E
-      have H := congrArg (fun j : Fin (tapes₃ k+1) => j.val) E
-      change q.val=3*engineSpan k+22 at H
-      omega
-    · intro u E
-      have H := congrArg (fun j : Fin (tapes₃ k+1) => j.val) E
-      cases u
-      · change q.val=3*engineSpan k+33 at H
-        omega
-      · change q.val=3*engineSpan k+34 at H
-        omega
-  obtain ⟨first,Native,Gate,Admitted,Meter⟩ :=
-    mountedWarmSquare_liveC0Row₃ hk Hk start _ marker₂ AtMarker₂ Fresh
-  exact ⟨serialized,Live,SerializedLive,Wire₂,Mark₂,Heads₂,Frame₂,marker₂,first,
-    Retire,AtMarker₂,WireAt,MarkAt,RawAt,Fresh,Park,Initial,FAt,Native,Gate,Admitted,Meter⟩
+    apply I
+    apply Fin.ext
+    have H := congrArg (fun j : Fin (tapes₃ k) => j.val) E
+    change 0*engineSpan k+i.val=0*engineSpan k+1 % engineSpan k at H
+    change i.val=1 % engineSpan k
+    simpa only [Nat.zero_mul,Nat.zero_add] using H
+  have Init := warmSquareLoaderView_initial₃ hk marker pay Wire Blank
+  have Load : WarmSquareSerialLive (residentDenseSource k hk Hk) (3*denseFieldSize pay+36)
+      (warmSquareLoaderView₃ hk marker) (residentDenseLoadReadyAt k hk pay) := by
+    rw [Init]
+    exact mountedResidentDenseLoadOnlyAt k hk Hk pay
+  obtain ⟨T,_,_,Loaded,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,next,_,Tail,Own⟩ :=
+    mountedWarmSquare_roundFromAdmitted₃ hk Hk e a he ha R F B DR MonicF DegreeF DB InverseB
+      Safe start 0 marker Admit Load Owners FKeep Virgin
+  refine ⟨T,next,Loaded,?_,Own⟩
+  have Cut := Tail.2.1
+  change WarmSquareSerialLive M (0+T+(3*T+4)+warmSerialClock₃ pay'+(packet'.length+1))
+    (.inr .markerReady,marker) (.inr .markerReady,next) at Cut
+  rw [Nat.zero_add,Nat.add_assoc (T+(3*T+4)) (warmSerialClock₃ pay') (packet'.length+1)] at Cut
+  exact Cut
 
 
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ColdFirstRelay.ColdFinalRelay
