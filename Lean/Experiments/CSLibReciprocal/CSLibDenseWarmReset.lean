@@ -785,6 +785,78 @@ private theorem warmReset_radius_of_spentInput {Q : Type} {N : Nat}
     exact warmSweepWithin_leftWire wire T E
   · exact warmSweepWithin_runVirgin A s j (Virgin j J H) T
 
+/-- Reset the actual metered warm result, not a second cold inlet.
+    The preceding live interval is the native product after its literal
+    markerReady cut. Its meter and consumed C0 packet refer to the same
+    carry-ready board. The proof derives the sweep coverage internally. -/
+theorem mountedWarmReset_fromWarmReady₃ {k : Nat} (hk : 0<k) (Hk : 1<k)
+    (M : FixedBitMultitape (WarmResetPhase₃ k hk ⊕ WarmSerialPhase₃) (tapes₃ k+1))
+    (marker ready : Fin (tapes₃ k+1) → Tape Bool) (T : Nat) (pay : Fin 9 → List Bool)
+    (Run : M.run T (.inr .markerReady,marker) = (.inl (.inl (.inr .ready)),ready))
+    (Meter : ready (Fin.last (tapes₃ k)) = Tape.mk₂ (List.replicate T true) [])
+    (Spent : ready (warmSerialC0Input₃ k) = Tape.mk₂ (bootWire (List.ofFn pay)).reverse [])
+    (Loaded : 3*denseFieldSize pay+36 ≤ T)
+    (Virgin : ∀ l : Fin (tapes₃ k), warmResetDisposable₃ k l=true →
+       l ≠ oldAddress (oldAddress (engineAddress k 0 1)) → marker l.castSucc=Tape.mk₁ []) :
+    let final := warmResetBank
+      (fun l => if warmResetDisposable₃ k l then Tape.mk₁ [] else ready l.castSucc)
+      (Tape.mk₁ [])
+    (warmResetMachine₃ hk Hk).runToHalt (3*T+4) (.inl (.inr .ready),ready) =
+      some (3*T+4,(.inr .resetReady,final)) ∧
+    (∀ l, warmResetDisposable₃ k l=true → final l.castSucc=Tape.mk₁ []) ∧
+    (∀ l, warmResetDisposable₃ k l=false → final l.castSucc=ready l.castSucc) ∧
+    final (Fin.last (tapes₃ k))=Tape.mk₁ [] := by
+  intro final
+  let D := warmResetDisposable₃ k
+  let Dm : Fin (tapes₃ k+1) → Bool := Fin.lastCases false D
+  let src₀ : Fin (tapes₃ k) := oldAddress (oldAddress (engineAddress k 0 1))
+  let wire := bootWire (List.ofFn pay)
+  let s : FixedBitMultitape.Config (WarmResetPhase₃ k hk ⊕ WarmSerialPhase₃) (tapes₃ k+1) :=
+    (.inr .markerReady,marker)
+  let core : Fin (tapes₃ k) → Tape Bool := fun l => ready l.castSucc
+  have Run' : M.run T s = (.inl (.inl (.inr .ready)),ready) := Run
+  have Fits : wire.length≤T := by
+    change (bootWire (List.ofFn pay)).length≤T
+    rw [denseFieldWireLength pay]
+    omega
+  have AtSpent : (M.run T s).2 src₀.castSucc = Tape.mk₂ wire.reverse [] := by
+    rw [Run']
+    exact Spent
+  have VirginM : ∀ l, Dm l=true → l≠src₀.castSucc → s.2 l=Tape.mk₁ [] := by
+    intro l
+    refine Fin.lastCases ?_ (fun u => ?_) l
+    · intro H _
+      simp [Dm] at H
+    · intro H Away
+      have Hd : D u=true := by simpa only [Dm,Fin.lastCases_castSucc] using H
+      exact Virgin u Hd (fun E => Away (congrArg Fin.castSucc E))
+  have Bound := warmReset_radius_of_spentInput M Dm s T src₀.castSucc wire
+    Fits AtSpent VirginM
+  rw [Run'] at Bound
+  have Radius (l : Fin (tapes₃ k)) (H : D l=true) : WarmSweepWithin T (core l) :=
+    Bound l.castSucc (by simpa only [Dm,Fin.lastCases_castSucc] using H)
+  let A := warmEntryMachine₃ hk Hk (warmCarry₃ k) .probe
+  let admit : (Phase₃ k hk ⊕ WarmCarry₃) → Bool :=
+    fun q => match q with | .inr .ready => true | _ => false
+  let q : Phase₃ k hk ⊕ WarmCarry₃ := .inr .ready
+  have Tail := warmReset_sweepHalt A admit D q core T (by rfl) rfl Radius
+  have Actual :
+      (warmOldImage (q,core) T : FixedBitMultitape.Config (WarmResetPhase₃ k hk) (tapes₃ k+1)) =
+        (.inl (.inr .ready),ready) := by
+    refine Prod.ext rfl (funext fun l => ?_)
+    refine Fin.lastCases ?_ (fun u => ?_) l
+    · simpa only [warmOldImage,warmResetBank,warmSweepMarks,Fin.lastCases_last] using Meter.symm
+    · simp only [warmOldImage,warmResetBank,Fin.lastCases_castSucc,core]
+  change (warmResetMachine₃ hk Hk).runToHalt (3*T+4) (warmOldImage (q,core) T) =
+    some (3*T+4,(.inr .resetReady,final)) at Tail
+  rw [Actual] at Tail
+  refine ⟨Tail,?_,?_,?_⟩
+  · intro l H
+    simp only [final,warmResetBank,Fin.lastCases_castSucc,H,ite_true]
+  · intro l H
+    simp only [final,warmResetBank,Fin.lastCases_castSucc,H,Bool.false_eq_true,ite_false]
+  · simp only [final,warmResetBank,Fin.lastCases_last]
+
 private theorem warmReset_keeperOffset₃ (k : Nat) (j : Fin (tapes₃ k))
     (K : let a := 3*engineSpan k
       (a≤j.val ∧ j.val<a+16) ∨ (a+20≤j.val ∧ j.val<a+22) ∨

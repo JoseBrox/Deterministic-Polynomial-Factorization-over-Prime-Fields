@@ -12754,6 +12754,36 @@ private theorem fixedFReturnKeepsOuter₃ (k : Nat) (j : Fin 23)
     · exact (Nat.not_lt_of_ge (F 5 (Or.inr (Or.inl rfl))) (X.symm ▸ Old)).elim
     · exact (Nat.not_lt_of_ge (F 6 (Or.inr (Or.inr rfl))) (X.symm ▸ Old)).elim
 
+private theorem fixedFReturnKeepsC0Input₃ (k : Nat) :
+    (returnLanes₃ k).select (oldAddress (oldAddress (engineAddress k 0 1)))=none := by
+  cases E : (returnLanes₃ k).select (oldAddress (oldAddress (engineAddress k 0 1))) with
+  | none => rfl
+  | some a =>
+    have H := (returnLanes₃ k).exactSelect _ _ E
+    rcases J : returnNumber₃ a with ⟨i,v⟩
+    change address₃ k (returnNumber₃ a).1 (returnNumber₃ a).2=_ at H
+    rw [J] at H
+    have X := congrArg Fin.val H
+    change (address₃ k i v).val=(engineAddress k 0 1).val at X
+    have Small : (engineAddress k 0 1).val<engineSpan k := by
+      have K : 1<engineSpan k := (1 : Fin (engineSpan k)).isLt
+      change 0*engineSpan k+1<engineSpan k
+      omega
+    have T : engineSpan k≤tapes k := by
+      change engineSpan k≤(3*engineSpan k+23)+6
+      omega
+    have Away : engineSpan k≤(address₃ k i v).val := by
+      fin_cases i
+      · cases v <;> change engineSpan k≤3*engineSpan k+_ <;> omega
+      · change engineSpan k≤2*engineSpan k+(residentDenseOutputAddress k v).val
+        omega
+      · cases v <;> change engineSpan k≤3*engineSpan k+_ <;> omega
+      · cases v <;> change engineSpan k≤3*engineSpan k+_ <;> omega
+      · cases v <;> exact T.trans (Nat.le_add_right _ _)
+      · cases v <;> exact T.trans (Nat.le_add_right _ _)
+      · cases v <;> exact T.trans (Nat.le_add_right _ _)
+    exact (Nat.not_lt_of_ge Away (X.symm ▸ Small)).elim
+
 /-- Both genuine packed subtraction and the original stationary entry
     run on the reached C2 answer. Stop at the carry's probe, before
     changing either its occupied e-count or its blank raw output. -/
@@ -12786,14 +12816,17 @@ theorem mountedWarmEntryAfterC2_probe₃ {k p : Nat} [Fact p.Prime] (hk : 0<k) (
       (∀ v, out (address₃ k 5 v)=macPackedTape ⟨(paddedCoefficients ys).reverse,[]⟩ v) ∧
       (∀ v, out (oldAddress (oldAddress (highMarksAddress k v)))=
         prepackedWordTape (List.replicate e true) [] v) ∧
-      ∀ v, out (address₃ k 6 v)=Tape.mk₁ [] := by
+      (∀ v, out (address₃ k 6 v)=Tape.mk₁ []) ∧
+      out (oldAddress (oldAddress (engineAddress k 0 1)))=
+        b (oldAddress (oldAddress (engineAddress k 0 1))) := by
   intro M m zs
   obtain ⟨rA,rZ,i,out,BA,BZ,BI,Ready,Value,Packed,_,_,FQrow,Scratch,Keep⟩ :=
     mountedColdRemainderReady₃ hk Hk b xs ys low high ruler Eq W Split A FQ Width OnP BlankA BlankFQ BlankS
   let dt := (low.length+1+rA+1+rZ+1)+i+1
   have Gate := warmEntryMachine₃_at_ready hk Hk (warmCarry₃ k) .probe dt
     (.inl (afterC2 k hk),b) out Ready.1 Ready.2
-  refine ⟨rA,rZ,i,out,BA,BZ,BI,Gate,Value,Packed,FQrow,?_,fun v => (Scratch v).trans (BlankS v)⟩
+  refine ⟨rA,rZ,i,out,BA,BZ,BI,Gate,Value,Packed,FQrow,?_,
+    (fun v => (Scratch v).trans (BlankS v)),Keep _ (fixedFReturnKeepsC0Input₃ k)⟩
   intro v
   refine (Keep _ ?_).trans (Count v)
   apply fixedFReturnKeepsOuter₃
@@ -12823,35 +12856,13 @@ private theorem fixedFWarmKeepsOld₃ (k : Nat) (j : Fin (tapes k))
       omega
 
 
-private theorem fixedFReturnKeepsC0Input₃ (k : Nat) :
-    (returnLanes₃ k).select (oldAddress (oldAddress (engineAddress k 0 1)))=none := by
-  cases E : (returnLanes₃ k).select (oldAddress (oldAddress (engineAddress k 0 1))) with
-  | none => rfl
-  | some a =>
-    have H := (returnLanes₃ k).exactSelect _ _ E
-    rcases J : returnNumber₃ a with ⟨i,v⟩
-    change address₃ k (returnNumber₃ a).1 (returnNumber₃ a).2=_ at H
-    rw [J] at H
-    have X := congrArg Fin.val H
-    change (address₃ k i v).val=(engineAddress k 0 1).val at X
-    have Small : (engineAddress k 0 1).val<engineSpan k := by
-      have K : 1<engineSpan k := (1 : Fin (engineSpan k)).isLt
-      change 0*engineSpan k+1<engineSpan k
-      omega
-    have T : engineSpan k≤tapes k := by
-      change engineSpan k≤(3*engineSpan k+23)+6
-      omega
-    have Away : engineSpan k≤(address₃ k i v).val := by
-      fin_cases i
-      · cases v <;> change engineSpan k≤3*engineSpan k+_ <;> omega
-      · change engineSpan k≤2*engineSpan k+(residentDenseOutputAddress k v).val
-        omega
-      · cases v <;> change engineSpan k≤3*engineSpan k+_ <;> omega
-      · cases v <;> change engineSpan k≤3*engineSpan k+_ <;> omega
-      · cases v <;> exact T.trans (Nat.le_add_right _ _)
-      · cases v <;> exact T.trans (Nat.le_add_right _ _)
-      · cases v <;> exact T.trans (Nat.le_add_right _ _)
-    exact (Nat.not_lt_of_ge Away (X.symm ▸ Small)).elim
+/-- The warm carry leaves the spent physical C0 wire on its old head. -/
+theorem warmCarryKeepsC0Input₃ (k : Nat) :
+    (warmCarryLanes₃ k).select (oldAddress (oldAddress (engineAddress k 0 1)))=none := by
+  apply fixedFWarmKeepsOld₃
+  intro v E
+  change 0*engineSpan k+1=3*engineSpan k+20+bitOffset v at E
+  omega
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1500000 in
@@ -13106,13 +13117,7 @@ theorem mountedFixedFModProductCarryClockWithC0InputFQ₃ {k p : Nat} [Fact p.Pr
       cases v <;> cases l <;> simp [c2CountAddress,tailAddress,tapeCount,bitOffset] at H
     exact (Park _ Away).trans ((Keep _ (returnKeepsSecondLoans₃ k _ (by
       cases v <;> exact Nat.le_add_right _ _))).trans ((At _).trans (RetC2Count v)))
-  · have Away : (warmCarryLanes₃ k).select
-        (oldAddress (oldAddress (engineAddress k 0 1)))=none := by
-      apply fixedFWarmKeepsOld₃
-      intro v E
-      change 0*engineSpan k+1=3*engineSpan k+20+bitOffset v at E
-      omega
-    exact (Park _ Away).trans ((Keep _ (fixedFReturnKeepsC0Input₃ k)).trans
+  · exact (Park _ (warmCarryKeepsC0Input₃ k)).trans ((Keep _ (fixedFReturnKeepsC0Input₃ k)).trans
       ((At _).trans RetInput))
 
 set_option maxRecDepth 8192 in
