@@ -35,6 +35,33 @@ theorem firstComputedSplit_eq (F : ℕ → (ZMod p)[X]) (tests : List ℕ)
     · simp [firstComputedSplit, firstCertifiedTest, h]
     · simp [firstComputedSplit, firstCertifiedTest, h, ih]
 
+/-- Each visited label is used for its one polynomial calculation and, on
+    first acceptance, returned with that very polynomial. -/
+noncomputable def firstComputedSplitWithLabel (label : ℕ → (ZMod p)[X])
+    (moment : (ZMod p)[X] → (ZMod p)[X]) (tests : List ℕ) :
+    Option (ℕ × (ZMod p)[X] × (ZMod p)[X]) :=
+  tests.findSome? fun t =>
+    let v := label t
+    let F := moment v
+    if normalize (EuclideanDomain.gcd F F.derivative) = 1 then
+      some (t,F,v)
+    else none
+
+private theorem firstComputedSplitWithLabel_eq (label : ℕ → (ZMod p)[X])
+    (moment : (ZMod p)[X] → (ZMod p)[X]) (tests : List ℕ) :
+    firstComputedSplitWithLabel label moment tests =
+      (firstComputedSplit (fun t => moment (label t)) tests).map
+        (fun q => (q.1,q.2,label q.1)) := by
+  induction tests with
+  | nil => rfl
+  | cons t ts ih =>
+    by_cases h : normalize (EuclideanDomain.gcd (moment (label t))
+        (moment (label t)).derivative) = 1
+    · simp only [firstComputedSplitWithLabel,List.findSome?_cons,firstComputedSplit,
+        ite_eq_left h,Option.map_some]
+    · simpa only [firstComputedSplitWithLabel,List.findSome?_cons,firstComputedSplit,
+        ite_eq_right h] using ih
+
 /-- Coefficients come from the actual Faddeev–LeVerrier recurrence,
 not a semantic characteristic-polynomial backend. -/
 def numericMomentCoeffs {b : ℕ} (T : BerlekampCachedTables (ZMod p) b) (t : ℕ) :
@@ -226,11 +253,15 @@ private theorem quotientFL_diag {b : ℕ} {L : Type*} [Field L] [DecidableEq L]
           (if i = k+1 then flScalar (k+1) G.trace else (faddeev M k).2 i)
         rw [hc,ih.2]
 
+noncomputable def quotientNumericMomentFromLabel (h v : (ZMod p)[X]) (d b : ℕ) :
+    (ZMod p)[X] :=
+  let coeff := (quotientFL h v d b).2
+  ExactMonic.poly (b+1) (fun i => if i ≤ b then coeff (b-i) else 0)
+
 noncomputable def quotientNumericMoment {b : ℕ}
     (h : (ZMod p)[X]) (A : Matrix (Fin h.natDegree) (Fin b) (ZMod p)) (d t : ℕ) :
     (ZMod p)[X] :=
-  let coeff := (quotientFL h (berlekampNativeMomentLabel h A (t : ZMod p)) d b).2
-  ExactMonic.poly (b+1) (fun i => if i ≤ b then coeff (b-i) else 0)
+  quotientNumericMomentFromLabel h (berlekampNativeMomentLabel h A (t : ZMod p)) d b
 
 /-- Same returned coefficients at every visited trial of the original first-pass basis.
     Taking i=1 gives the actual first Faddeev coefficient; all k use the same proof.
@@ -361,8 +392,9 @@ noncomputable def runFirstPassQuotientFL {Context : Type*}
   if b = 0 then none
   else if b = 1 then some ⟨[h],none⟩
   else do
-    let (t,F) ← firstComputedSplit (quotientNumericMoment h A d) (List.range (b^3+1))
-    let v := berlekampNativeMomentLabel h A (t : ZMod p)
+    let (t,F,v) ← firstComputedSplitWithLabel
+      (fun t => berlekampNativeMomentLabel h A (t : ZMod p))
+      (fun v => quotientNumericMomentFromLabel h v d b) (List.range (b^3+1))
     let xs ← splitter.run c F
     pure ⟨xs.map (nativeGcd h v),some ⟨t,F,v,xs⟩⟩
 
@@ -378,7 +410,7 @@ theorem runFirstPassQuotientFL_eq {Context : Type*}
   let T := buildBerlekampMomentTables h.coeff A (firstPassMinor o) 1
   have eq : quotientNumericMoment h A d = numericMoment T := by
     funext t
-    unfold quotientNumericMoment numericMoment
+    unfold quotientNumericMoment quotientNumericMomentFromLabel numericMoment
     apply congrArg (ExactMonic.poly (b+1))
     funext i
     simp only [numericMomentCoeffs]
@@ -395,9 +427,26 @@ theorem runFirstPassQuotientFL_eq {Context : Type*}
       let v := berlekampNativeMomentLabel h A (t : ZMod p)
       let xs ← splitter.run c F
       pure ⟨xs.map (nativeGcd h v),some ⟨t,F,v,xs⟩⟩
+  let label := fun t : ℕ => berlekampNativeMomentLabel h A (t : ZMod p)
+  let tests := List.range (b^3+1)
+  have pick : firstComputedSplitWithLabel label
+      (fun v => quotientNumericMomentFromLabel h v d b) tests =
+      (firstComputedSplit (quotientNumericMoment h A d) tests).map
+        (fun q => (q.1,q.2,label q.1)) :=
+    firstComputedSplitWithLabel_eq label (fun v => quotientNumericMomentFromLabel h v d b) tests
   simp only [runFirstPassQuotientFL,runFirstPassFL,ok,runOnTablesFL]
-  change finish (quotientNumericMoment h A d) = finish (numericMoment T)
-  exact congrArg finish eq
+  change (if b = 0 then none
+    else if b = 1 then some ⟨[h],none⟩
+    else do
+      let (t,F,v) ← firstComputedSplitWithLabel label
+        (fun v => quotientNumericMomentFromLabel h v d b) tests
+      let xs ← splitter.run c F
+      pure ⟨xs.map (nativeGcd h v),some ⟨t,F,v,xs⟩⟩) = finish (numericMoment T)
+  rw [← eq, pick]
+  dsimp only [finish]
+  cases firstComputedSplit (quotientNumericMoment h A d) tests with
+  | none => rfl
+  | some hit => cases hit; rfl
 
 theorem runFirstPassFL_eq {Context : Type*} (splitter : BalancedSplitPort p Context)
     (c : Context) (h : (ZMod p)[X]) (hm : h.Monic) (hs : Squarefree h) (hp : 0 < h.natDegree)
