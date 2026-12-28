@@ -552,16 +552,16 @@ private theorem warmReset_run_succ {Q : Type} {N : Nat} (A : FixedBitMultitape Q
   rw [FixedBitMultitape.run_add]
   rfl
 
-private theorem warmReset_meterPrefix {Q : Type} {N : Nat} (A : FixedBitMultitape Q N)
+private theorem warmReset_meterPrefixFrom {Q : Type} {N : Nat} (A : FixedBitMultitape Q N)
     (admit : Q → Bool) (D : Fin N → Bool)
-    (s : FixedBitMultitape.Config Q N) (T : Nat)
+    (s : FixedBitMultitape.Config Q N) (base T : Nat)
     (Live : ∀ i<T, A.step (A.run i s)≠none) :
     let G := warmResetExtend A admit D
-    G.run T (warmOldImage s 0)=warmOldImage (A.run T s) T ∧
-      ∀ i<T, G.step (G.run i (warmOldImage s 0))≠none := by
+    G.run T (warmOldImage s base)=warmOldImage (A.run T s) (base+T) ∧
+      ∀ i<T, G.step (G.run i (warmOldImage s base))≠none := by
   intro G
   have Run (n : Nat) (H : n≤T) :
-      G.run n (warmOldImage s 0)=warmOldImage (A.run n s) n := by
+      G.run n (warmOldImage s base)=warmOldImage (A.run n s) (base+n) := by
     induction n with
     | zero => rfl
     | succ n ih =>
@@ -571,7 +571,7 @@ private theorem warmReset_meterPrefix {Q : Type} {N : Nat} (A : FixedBitMultitap
       | some u =>
         rw [warmReset_run_succ G,warmReset_run_succ A,P]
         unfold FixedBitMultitape.advance
-        rw [warmReset_liveRow A admit D Y n,Y]
+        rw [warmReset_liveRow A admit D Y (base+n),Y]
         rfl
   refine ⟨Run T le_rfl,?_⟩
   intro j J
@@ -579,8 +579,17 @@ private theorem warmReset_meterPrefix {Q : Type} {N : Nat} (A : FixedBitMultitap
   cases X : A.step (A.run j s) with
   | none => exact (Live j J X).elim
   | some u =>
-    rw [warmReset_liveRow A admit D X j]
+    rw [warmReset_liveRow A admit D X (base+j)]
     exact Option.some_ne_none _
+
+private theorem warmReset_meterPrefix {Q : Type} {N : Nat} (A : FixedBitMultitape Q N)
+    (admit : Q → Bool) (D : Fin N → Bool)
+    (s : FixedBitMultitape.Config Q N) (T : Nat)
+    (Live : ∀ i<T, A.step (A.run i s)≠none) :
+    let G := warmResetExtend A admit D
+    G.run T (warmOldImage s 0)=warmOldImage (A.run T s) T ∧
+      ∀ i<T, G.step (G.run i (warmOldImage s 0))≠none := by
+  simpa only [Nat.zero_add] using warmReset_meterPrefixFrom A admit D s 0 T Live
 
 /-- This is the first reset row, not a second stationary gate. An old
     genuine halt at the authenticated carry tag falls into it. -/
@@ -952,6 +961,23 @@ theorem mountedWarmEntry_meterLivePrefix₃ {k : Nat} (hk : 0<k) (Hk : 1<k)
   intro A Live
   exact warmReset_meterPrefix A (fun q => match q with | .inr .ready => true | _ => false)
     (warmResetDisposable₃ k) s n Live
+
+
+/-- Continue the original meter at its actual occupied right fence.
+    Each existing live transition appends exactly one mark. -/
+theorem mountedWarmEntry_meterLiveFrom₃ {k : Nat} (hk : 0<k) (Hk : 1<k)
+    (s : FixedBitMultitape.Config (Phase₃ k hk ⊕ WarmCarry₃) (tapes₃ k)) (base n : Nat) :
+    let A := warmEntryMachine₃ hk Hk (warmCarry₃ k) .probe
+    (∀ i < n, A.step (A.run i s)≠none) →
+    let G := warmResetMachine₃ hk Hk
+    let src : FixedBitMultitape.Config (WarmResetPhase₃ k hk) (tapes₃ k+1) :=
+      (.inl s.1,warmResetBank s.2 (Tape.mk₂ (List.replicate base true) []))
+    let out := A.run n s
+    G.run n src=(.inl out.1,warmResetBank out.2 (Tape.mk₂ (List.replicate (base+n) true) [])) ∧
+      ∀ i < n, G.step (G.run i src)≠none := by
+  intro A Live
+  exact warmReset_meterPrefixFrom A (fun q => match q with | .inr .ready => true | _ => false)
+    (warmResetDisposable₃ k) s base n Live
 
 
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ColdFirstRelay.ColdFinalRelay

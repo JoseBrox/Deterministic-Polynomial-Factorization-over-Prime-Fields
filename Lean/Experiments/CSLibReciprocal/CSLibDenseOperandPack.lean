@@ -1768,11 +1768,18 @@ def residentDenseComputeEntryAt (k : Nat) (hk : 0<k)
   prepackedOutputLift (loaded.2 0)
     (prepackedLift (loaded.2 1) (.compute (.inl (.front .enter,residentLayoutAt k)),packed))
 
+/-- Literal frame of the two packing passes, on the reached engine bank.
+    It includes the seed, divisor, arithmetic rulers, stack and depth. -/
+def ResidentDensePackedFrameAt (k : Nat)
+    (loaded packed : Fin (residentDenseTapeCount k) → Tape Bool) : Prop :=
+  ∀ a, spreadParked (residentDenseLeft k) a → spreadParked (residentDenseRight k) a →
+    packed ((residentDenseNumber k).symm a)=loaded ((residentDenseNumber k).symm a)
+
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1500000 in
 /-- Use the existing whole packer on the actually loaded resident view.
     Stops at the original arithmetic entry; no arithmetic row is taken. -/
-theorem mountedResidentDensePackAfterLoadAt (k : Nat) (hk : 0<k) (Hk : 1<k)
+theorem mountedResidentDensePackAfterLoadAt_withFrame (k : Nat) (hk : 0<k) (Hk : 1<k)
     (xs ys : List (List Bool)) (width pad seed div rw marks ow : List Bool)
     (loaded : FixedBitMultitape.Config
       (PrepackedControl 9 (DenseInvokePhase (ResidentControl k hk)) ⊕ PrepackedDrainPhase)
@@ -1788,8 +1795,9 @@ theorem mountedResidentDensePackAfterLoadAt (k : Nat) (hk : 0<k) (Hk : 1<k)
       (∀ j < i, C.step (C.run j loaded)≠none) ∧
       (∀ v, packed ((residentDenseNumber k).symm (.inl (.inl 15,v)))=
         prepackedWordTape [] (radixPadded pad.length xs) v) ∧
-      ∀ v, packed ((residentDenseNumber k).symm (.inl (.inl 16,v)))=
-        prepackedWordTape [] (radixPadded pad.length ys) v := by
+      (∀ v, packed ((residentDenseNumber k).symm (.inl (.inl 16,v)))=
+        prepackedWordTape [] (radixPadded pad.length ys) v) ∧
+      ResidentDensePackedFrameAt k (fun j => loaded.2 j.succ.succ) packed := by
   intro C
   let bank : Fin (residentDenseTapeCount k) → Tape Bool := fun j => loaded.2 j.succ.succ
   let pay := denseFieldPayload xs.flatten ys.flatten seed div rw marks ow width pad
@@ -1800,7 +1808,7 @@ theorem mountedResidentDensePackAfterLoadAt (k : Nat) (hk : 0<k) (Hk : 1<k)
     rw [Bank]
     exact denseFieldLivePairInputAt k xs ys width pad seed div rw marks ow
   let enter : ResidentControl k hk := .inl (.front .enter,residentLayoutAt k)
-  obtain ⟨i,packed,Cost,Pack,X,Y,_,_,_⟩ := mountedLiveDenseInvokeAt k
+  obtain ⟨i,packed,Cost,Pack,X,Y,_,_,Keep⟩ := mountedLiveDenseInvokeAt k
     (residentDenseMachineAt k hk Hk) enter bank xs ys width pad Input ShapeX ShapeY Pos
   let A := residentDenseCore k hk Hk
   let boot : FixedBitMultitape.Config (DenseInvokePhase (ResidentControl k hk)) (residentDenseTapeCount k) :=
@@ -1848,7 +1856,7 @@ theorem mountedResidentDensePackAfterLoadAt (k : Nat) (hk : 0<k) (Hk : 1<k)
       _ = prepackedOutputLift (loaded.2 0) (L.run j src) :=
         prepackedOutput_runOld L (residentDenseDrain k) (loaded.2 0) src j (fun l H => LoaderLive l (H.trans_le J))
       _ = _ := congrArg (prepackedOutputLift (loaded.2 0)) (Lift j)
-  refine ⟨i,packed,Cost,?_,?_,X,Y⟩
+  refine ⟨i,packed,Cost,?_,?_,X,Y,Keep⟩
   · exact (At i le_rfl).trans
       (congrArg (fun s => prepackedOutputLift (loaded.2 0) (prepackedLift (m:=9) (loaded.2 1) s)) Arrived)
   · intro j J
@@ -1857,6 +1865,32 @@ theorem mountedResidentDensePackAfterLoadAt (k : Nat) (hk : 0<k) (Hk : 1<k)
       (prepackedOutputLift (loaded.2 0) (prepackedLift (m:=9) (loaded.2 1) (A.run j boot)))≠none
     rw [prepackedOutput_liftStep]
     exact Option.some_ne_none _
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 1500000 in
+/-- Original packing interface, forgetting the parked-lane readbacks. -/
+theorem mountedResidentDensePackAfterLoadAt (k : Nat) (hk : 0<k) (Hk : 1<k)
+    (xs ys : List (List Bool)) (width pad seed div rw marks ow : List Bool)
+    (loaded : FixedBitMultitape.Config
+      (PrepackedControl 9 (DenseInvokePhase (ResidentControl k hk)) ⊕ PrepackedDrainPhase)
+      (residentDenseTapeCount k+2))
+    (On : loaded=residentDenseLoadReadyAt k hk
+      (denseFieldPayload xs.flatten ys.flatten seed div rw marks ow width pad))
+    (ShapeX : ∀ bits ∈ xs, bits.length=width.length)
+    (ShapeY : ∀ bits ∈ ys, bits.length=width.length) (Pos : 0<width.length) :
+    let C := residentDenseSource k hk Hk
+    ∃ (i : Nat) (packed : Fin (residentDenseTapeCount k) → Tape Bool),
+      i≤residentDensePackingBudget width.length pad.length xs.length ys.length+1 ∧
+      C.run i loaded=residentDenseComputeEntryAt k hk loaded packed ∧
+      (∀ j < i, C.step (C.run j loaded)≠none) ∧
+      (∀ v, packed ((residentDenseNumber k).symm (.inl (.inl 15,v)))=
+        prepackedWordTape [] (radixPadded pad.length xs) v) ∧
+      ∀ v, packed ((residentDenseNumber k).symm (.inl (.inl 16,v)))=
+        prepackedWordTape [] (radixPadded pad.length ys) v := by
+  obtain ⟨i,packed,Cost,Run,Live,X,Y,_⟩ :=
+    mountedResidentDensePackAfterLoadAt_withFrame k hk Hk xs ys width pad seed div rw marks ow
+      loaded On ShapeX ShapeY Pos
+  exact ⟨i,packed,Cost,Run,Live,X,Y⟩
+
 
 set_option maxRecDepth 10000 in
 set_option maxHeartbeats 1300000 in
@@ -2175,6 +2209,118 @@ theorem mountedLiveDenseProductAt {k p : Nat} [NeZero p] (hk : 0<k) (Hk : 1<k)
   change WordBitView word ⟨[],packFixedBlocks o (ds.map (·%p))⟩ at W
   rw [Correct] at W
   exact ⟨j,out,old,word,J,R,H,K,On,W,O⟩
+
+set_option maxRecDepth 10000 in
+set_option maxHeartbeats 1300000 in
+/-- Finish the original square from the actual packed C0 inlet. Only
+    multiplication/reduction and the native output drain are charged. -/
+theorem mountedResidentDenseSquareAfterPackAt {k p : Nat} [NeZero p] (hk : 0<k) (Hk : 1<k)
+    (m a e : Nat) (R : Polynomial (ZMod p))
+    (Prime : 1<p) (Fits : p≤2^m) (Pad : 0<a) (Degree : R.natDegree≤e)
+    (Safe : (e+1)*(p-1)^2<2^(m+a))
+    (packed : Fin (residentDenseTapeCount k) → Tape Bool) :
+    let w := m+a
+    let n := e+e+1
+    let xs := residentDenseCoefficients m e R
+    let seed := canonicalBits w (2^w/p)
+    let div := canonicalBits (m+1) p
+    let payload := denseFieldPayload xs.flatten xs.flatten seed div (List.replicate w false)
+      (List.replicate n true) (List.replicate m false) (List.replicate m false) (List.replicate a false)
+    let loaded := residentDenseLoadReadyAt k hk payload
+    let C := residentDenseSource k hk Hk
+    let start := residentDenseComputeEntryAt k hk loaded packed
+    let bits := packFixedBlocks m ((denseCoeffs (R*R) n).map ZMod.val)
+    ResidentDensePackedFrameAt k (fun j => loaded.2 j.succ.succ) packed →
+    (∀ v, packed ((residentDenseNumber k).symm (.inl (.inl 15,v)))=
+      prepackedWordTape [] (radixPadded a xs) v) →
+    (∀ v, packed ((residentDenseNumber k).symm (.inl (.inl 16,v)))=
+      prepackedWordTape [] (radixPadded a xs) v) →
+    ∃ (j : Nat) (finish : FixedBitMultitape.Config _ (residentDenseTapeCount k+2)),
+      j≤residentOperandBudgetAt k (w*(e+1)) (w*(e+1)) w (m+1) w n m+(4*bits.length+6) ∧
+      C.run j start=finish ∧ (∀ i < j, C.step (C.run i start)≠none) ∧
+      finish.1=.inr .done ∧ finish.2 0=Tape.mk₁ (prepackedField bits) ∧
+      finish.2 1=Tape.mk₂ (bootWire (List.ofFn payload)).reverse [] ∧
+      ∀ v, finish.2 (residentDenseOutputAddress k v)=prepackedWordTape [] bits v := by
+  intro w n xs seed div payload loaded C start bits Keep X Y
+  let x := packedResidueBits w e R
+  let z := wordBitMount ⟨[],x⟩
+  let enter : ResidentControl k hk := .inl (.front .enter,residentLayoutAt k)
+  have PX : radixPadded a xs=x := denseCoefficientPadding m a e R Fits
+  have K : ∀ b, spreadParked (residentDenseLeft k) b → spreadParked (residentDenseRight k) b →
+      packed ((residentDenseNumber k).symm b)=denseFieldBankAt k payload ((residentDenseNumber k).symm b) :=
+    Keep
+  have X' (v : Bool) : packed ((residentDenseNumber k).symm (.inl (.inl 15,v)))=
+      toomStandardBitTape (z v) := by
+    rw [X v,PX,prepackedWordTape_eq]
+  have Y' (v : Bool) : packed ((residentDenseNumber k).symm (.inl (.inl 16,v)))=
+      toomStandardBitTape (z v) := by
+    rw [Y v,PX,prepackedWordTape_eq]
+  have In := mountedDenseReadyViewAt k hk xs.flatten xs.flatten seed div
+    (List.replicate m false) (List.replicate a false) x x w n m packed z z X' Y'
+    (wordBitMount_view ⟨[],x⟩) (wordBitMount_view ⟨[],x⟩) K
+  have Small : m+1≤w := by dsimp only [w]; omega
+  have Power : p≤2^w := Fits.trans (Nat.pow_le_pow_right (by decide) (by dsimp only [w]; omega))
+  have N : 1≤n := by dsimp only [n]; omega
+  have SeedBound : seed.length≤(2*w)*n := by
+    rw [show seed.length=w from canonicalBits_length _ _]
+    exact (by omega : w≤2*w).trans (by simpa only [Nat.mul_one] using Nat.mul_le_mul_left (2*w) N)
+  have DivBound : div.length≤n*w := by
+    rw [show div.length=m+1 from canonicalBits_length _ _]
+    exact Small.trans (by simpa only [Nat.one_mul] using Nat.mul_le_mul_right w N)
+  have DivP : represented id div=p := by
+    have Fit' : p<2^(m+1) := by rw [pow_succ]; have H := Nat.two_pow_pos m; omega
+    exact (dense_origin FactorizationAlgebra.PackedFieldProduct
+      PrimeFieldTapeLedger.ReducedAddTape.rawCanonicalValue) (m+1) p Fit'
+  obtain ⟨ticks,arith,old,word,Cost,Run,Proj,_,Pair,View,Seen⟩ :=
+    mountedLiveDenseProductAt hk Hk packed R R w m e e seed div Degree Degree le_rfl Power
+      (by simpa only [Nat.min_self] using Safe) Small Prime Fits SeedBound DivBound DivP
+      (canonicalReciprocalCertificate Prime w).2 In
+  let M := residentDenseMachineAt k hk Hk
+  let A := residentDenseCore k hk Hk
+  let L := residentDenseLoader k hk Hk
+  let inlet := prepackedLift (m:=9) (loaded.2 1) (DenseInvokePhase.compute enter,packed)
+  let reached := prepackedLift (m:=9) (loaded.2 1) (DenseInvokePhase.compute arith.1,arith.2)
+  change M.run ticks (enter,packed)=arith at Run
+  have Core : A.run ticks (.compute enter,packed)=(.compute arith.1,arith.2) := by
+    change (denseInvokeMultitape (residentDenseNumber k) (residentDenseLeft k)
+      (residentDenseRight k) M enter).run ticks (.compute enter,packed)=_
+    rw [denseInvokeMultitape_run]
+    have H := mountedDenseInvokeRun (residentDenseNumber k) (residentDenseLeft k)
+      (residentDenseRight k) M enter (enter,packed) ticks
+    rw [Run] at H
+    exact congrArg Prod.fst H
+  have LR : L.run ticks inlet=reached :=
+    (prepackedMultitape_liftRun A (.pack (.left .choose))
+      (fun i v => residentDenseLoadPort k (i,v)) (loaded.2 1) (.compute enter,packed) ticks).trans
+      (congrArg (prepackedLift (m:=9) (loaded.2 1)) Core)
+  have AStop : A.step (.compute arith.1,arith.2)=none :=
+    residentDenseCoreReady k hk Hk arith old Proj (by rw [Seen]; rfl)
+  have LStop : L.step reached=none := by
+    change (prepackedMultitape A (.pack (.left .choose)) (fun i v => residentDenseLoadPort k (i,v))).step
+      (prepackedLift (loaded.2 1) (.compute arith.1,arith.2))=none
+    simp only [prepackedMultitape_liftStep,AStop,Option.map_none]
+  obtain ⟨i,I,Find⟩ := L.runToHalt_of_run inlet ticks (LR.symm ▸ LStop)
+  rw [LR] at Find
+  obtain ⟨At,Halt,Live⟩ := L.runToHalt_spec inlet ticks i reached Find
+  have Word (v : Bool) : reached.2 (residentDenseDrain k v)=prepackedWordTape [] bits v := by
+    rw [prepackedWordTape_eq]
+    exact (Pair v).trans (toomStandardWordTape_eq View v)
+  let finish : FixedBitMultitape.Config
+      (PrepackedControl 9 (DenseInvokePhase (ResidentControl k hk)) ⊕ PrepackedDrainPhase)
+      (residentDenseTapeCount k+2) :=
+    prepackedDrainBoard .done (Tape.mk₁ (prepackedField bits)) reached.2
+  have Done : C.run (i+(4*bits.length+6)) start=finish := by
+    change (prepackedOutputMultitape L (residentDenseDrain k)).run (i+(4*bits.length+6))
+      (prepackedOutputLift (Tape.mk₁ []) inlet)=finish
+    rw [FixedBitMultitape.run_add,prepackedOutput_runOld L (residentDenseDrain k) _ inlet i Live,At]
+    exact prepackedOutput_serialize L (residentDenseDrain k) (residentDenseDrain_injective k) reached bits Halt Word
+  have Stop : C.step finish=none := prepackedOutput_done L (residentDenseDrain k) _ _
+  obtain ⟨j,J,End⟩ := C.runToHalt_of_run start (i+(4*bits.length+6)) (Done.symm ▸ Stop)
+  rw [Done] at End
+  obtain ⟨RunEnd,_,LiveEnd⟩ := C.runToHalt_spec start (i+(4*bits.length+6)) j finish End
+  rw [show seed.length=w from canonicalBits_length _ _,show div.length=m+1 from canonicalBits_length _ _] at Cost
+  exact ⟨j,finish,J.trans (Nat.add_le_add_right (I.trans Cost) _),RunEnd,LiveEnd,rfl,rfl,rfl,Word⟩
+
 
 set_option maxRecDepth 10000 in
 set_option maxHeartbeats 1300000 in
