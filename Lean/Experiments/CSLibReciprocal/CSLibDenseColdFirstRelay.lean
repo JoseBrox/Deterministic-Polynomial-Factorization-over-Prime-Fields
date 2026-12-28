@@ -10676,6 +10676,21 @@ theorem c2_product_uniform {k p : Nat} [NeZero p]
   · intro v
     exact (Reads (residentDenseOutputAddress k v)).trans (Keep v)
 
+/-- The selected C2 engine cannot touch the retained old lanes or either
+    physical loan tail. This exposes its frame using existing addresses. -/
+theorem c2_frame_outside {k : Nat} {b z : Fin (tapes k) → Tape Bool}
+    (Frame : ∀ j, (ports2 k).C2.select j=none → z j=b j)
+    (j : Fin (tapes k)) (Away : j.val<2*engineSpan k ∨ 3*engineSpan k≤j.val) :
+    z j=b j := by
+  apply Frame
+  cases S : (ports2 k).C2.select j with
+  | none => rfl
+  | some i =>
+    have H := congrArg Fin.val ((ports2 k).C2.exactSelect j i S)
+    have I := i.isLt
+    change 2*engineSpan k+i.val=j.val at H
+    rcases Away with A|A <;> omega
+
 end ColdSecondRelay
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1500000 in
@@ -11989,7 +12004,7 @@ open Turing Polynomial ColdSecondRelay
 open PrimeFieldFactorization.PublicFactorOutputCodec
 open PrimeFieldFactorization.PublicFactorInputCodec
 
-private theorem fixedFRawCells {p : Nat} [Fact p.Prime] (xs : List (ZMod p)) :
+theorem fixedFRawCells {p : Nat} [Fact p.Prime] (xs : List (ZMod p)) :
     rawCoefficients xs=packFixedBlocks (rawWidth p) (xs.map ZMod.val) := by
   change (xs.map (fun c : ZMod p => canonicalBits (rawWidth p) c.val)).flatten = _
   simp only [packFixedBlocks,List.flatMap_def,List.map_map,Function.comp_def]
@@ -12673,6 +12688,52 @@ private theorem fixedFReturnKeepsOuter₃ (k : Nat) (j : Fin 23)
     · exact (Nat.not_lt_of_ge (F 4 (Or.inl rfl)) (X.symm ▸ Old)).elim
     · exact (Nat.not_lt_of_ge (F 5 (Or.inr (Or.inl rfl))) (X.symm ▸ Old)).elim
     · exact (Nat.not_lt_of_ge (F 6 (Or.inr (Or.inr rfl))) (X.symm ▸ Old)).elim
+
+/-- Both genuine packed subtraction and the original stationary entry
+    run on the reached C2 answer. Stop at the carry's probe, before
+    changing either its occupied e-count or its blank raw output. -/
+theorem mountedWarmEntryAfterC2_probe₃ {k p : Nat} [Fact p.Prime] (hk : 0<k) (Hk : 1<k)
+    (e : Nat) (b : Fin (tapes₃ k) → Tape Bool)
+    (xs ys : List (ZMod p)) (low high ruler : List Bool) (Eq : xs.length=ys.length)
+    (W : ruler.length=rawWidth p) (Split : rawCoefficients xs=low++high)
+    (A : ∀ v, b (address₃ k 0 v)=(prepackedWordTape low.reverse high v).move .left)
+    (FQ : ∀ v, b (address₃ k 1 v)=prepackedWordTape [] (rawCoefficients ys) v)
+    (Width : ∀ v, b (address₃ k 2 v)=prepackedWordTape [] ruler v)
+    (OnP : ∀ v, b (address₃ k 3 v)=prepackedWordTape []
+      (canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p) v)
+    (BlankA : ∀ v, b (address₃ k 4 v)=Tape.mk₁ [])
+    (BlankFQ : ∀ v, b (address₃ k 5 v)=Tape.mk₁ [])
+    (BlankS : ∀ v, b (address₃ k 6 v)=Tape.mk₁ [])
+    (Count : ∀ v, b (oldAddress (oldAddress (highMarksAddress k v)))=
+      prepackedWordTape (List.replicate e true) [] v) :
+    let M := warmEntryMachine₃ hk Hk (warmCarry₃ k) .probe
+    let m := rawWidth p
+    let zs := xs.zipWith (· - ·) ys
+    ∃ (rA rZ i : Nat) (out : Fin (tapes₃ k) → Tape Bool),
+      rA≤(2*m+4)*xs.length+1 ∧ rZ≤(2*m+4)*ys.length+1 ∧
+      i≤(paddedCoefficients xs).length+3+
+        xs.length*(1+(PublicRemainderCancel.diffCost (PublicNonmonicPowerIngress.mountedWidth p)+1)) ∧
+      (let dt := (low.length+1+rA+1+rZ+1)+i+1
+       M.run (dt+1) (.inl (.inl (afterC2 k hk)),b)=(.inr .probe,out) ∧
+       ∀ j < dt+1, M.step (M.run j (.inl (.inl (afterC2 k hk)),b))≠none) ∧
+      ofDense zs=ofDense xs-ofDense ys ∧
+      (∀ v, out (outputAddress₃ k v)=macPackedTape ⟨(paddedCoefficients zs).reverse,[]⟩ v) ∧
+      (∀ v, out (address₃ k 5 v)=macPackedTape ⟨(paddedCoefficients ys).reverse,[]⟩ v) ∧
+      (∀ v, out (oldAddress (oldAddress (highMarksAddress k v)))=
+        prepackedWordTape (List.replicate e true) [] v) ∧
+      ∀ v, out (address₃ k 6 v)=Tape.mk₁ [] := by
+  intro M m zs
+  obtain ⟨rA,rZ,i,out,BA,BZ,BI,Ready,Value,Packed,_,_,FQrow,Scratch,Keep⟩ :=
+    mountedColdRemainderReady₃ hk Hk b xs ys low high ruler Eq W Split A FQ Width OnP BlankA BlankFQ BlankS
+  let dt := (low.length+1+rA+1+rZ+1)+i+1
+  have Gate := warmEntryMachine₃_at_ready hk Hk (warmCarry₃ k) .probe dt
+    (.inl (afterC2 k hk),b) out Ready.1 Ready.2
+  refine ⟨rA,rZ,i,out,BA,BZ,BI,Gate,Value,Packed,FQrow,?_,fun v => (Scratch v).trans (BlankS v)⟩
+  intro v
+  refine (Keep _ ?_).trans (Count v)
+  apply fixedFReturnKeepsOuter₃
+  intro i u
+  fin_cases i <;> cases v <;> cases u <;> decide
 
 private theorem fixedFWarmKeepsOld₃ (k : Nat) (j : Fin (tapes k))
     (Away : ∀ v, j.val≠3*engineSpan k+20+bitOffset v) :
