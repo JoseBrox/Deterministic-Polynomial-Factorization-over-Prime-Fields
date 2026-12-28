@@ -3251,4 +3251,201 @@ private theorem firstEulerOrient_complete_from_extracted (live : Lanes) (outer :
     simpa only [show (2*n+5)+1=2*n+6 from by omega,E] using entered (2*n+5)
   exact ⟨g,time,final,lane,bits,H.trans B,join_empty _ Old En,F,by simpa only [Tag] using K⟩
 
+/-- The measured miss that rejected literal composite `4`, opened its actual
+successor `5`, and returned a positive oriented root on the same board.
+The explicit old request selector is between two charged native segments;
+the mathematical reference selectors are not run by this receipt. -/
+theorem mounted_cold_five_first_orientation (live : Lanes) (wire : WordHead) (r : Row)
+    (out : PackedHead) (owner : Lanes) (d : UnaryIndexTape.State) (bs ps : List Bool)
+    (z : WiredSchoolbookState k (Fin 6)) (reply : PredicateStream.Stream)
+    (q cache : SearchTape.Head) (dst : SharedSiteEndpoint.Blank)
+    (n p : Nat) [Fact p.Prime] (hpFit : p<2^n) (hpBig : 2<p) (hp4 : p%4=3)
+    (hNZ : 5%p≠0) (positive : (p-5%p)^((p-1)/2)%p=1)
+    (hpHead : r.frame.modulus = ⟨ps,canonicalBits n p⟩) (hGuide : r.frame.left=[.start]) :
+    let ws := UnaryIndexTape.ready [] bs
+    let old := measuredGate (C := C) wire r out owner d ws z
+    let B := SharedSiteEndpoint.bound k₀ bs.length
+    let w := SharedSiteEndpoint.span k₀ bs.length
+    let h : FirstRetryHeld C k := ⟨old,reply,q,cache⟩
+    let cold : FirstRetryState C k k₀ :=
+      .prior (.lookup old (.coldPrep reply q cache)) dst retryBlank retryBlank
+    let i := retryPending w 5 (B+1) dst.counterSuffix
+    let t := retryTrial w 5 (RawCandidateTrial.DivisorPorts.two w dst.trialSuffix)
+    let next : FirstRetryState C k k₀ := .active (.nextTrial h i t)
+    let boot := FirstEulerReserve.boot
+    let opened : FirstEulerState C k k₀ := .retry (.resume h i t) boot
+    let held : FirstEulerHeld k := ⟨hold wire r out owner d ws z,reply,q,cache⟩
+    let prime : WordHead := ⟨ps,canonicalBits n p⟩
+    let bits5 := canonicalBits w 5
+    let gate : ConductorGateTape.State := .finished true [] [.lower ⟨.done true,bits5.reverse,[]⟩]
+    let park : SharedSiteEulerSeat.Park :=
+      ⟨i,gate,RawCandidateLower.installed bits5 [] [],[.start],
+        (encode w 0 0 5).map .raw ++ .stop :: dst.trialSuffix⟩
+    let seek : FirstEulerState C k k₀ :=
+      .seating held (.seek prime [.start] park (ConductorTrialPrimeTape.candidate w 5).reverse
+        boot.ports boot.residue)
+    let y := p-5%p
+    let x := (y*(y^(p/4)%p))%p
+    let u := min x (p-x)
+    ChargedSegment (firstEulerTick live) (.retry cold boot) (.retry next boot) []
+      ((1+(3*bs.length+k₀+8)+1)+sameOwnerFirstRetryCost w) ∧
+    requestFirstEuler (.retry next boot) = some opened ∧
+    ChargedSegment (firstEulerTick live) opened seek []
+      (1+((2*w+4)+(w+1)+ConductorTrialPrimeTape.budget w 5)+1) ∧
+    ∃ (before time : Nat) (fence : FirstEulerWidthState C k k₀)
+        (inlet : FirstEulerState C k k₀) (final : EulerOrientState k) (lane : EulerOrientOutput),
+      execute (firstEulerWidthTick live) (before+(n+1)) (.working seek) = (fence,[]) ∧
+      execute (firstEulerPrefixTick live) (3*n+3) (.prior fence) = (.ready inlet,[]) ∧
+      time ≤ (2*n+3)+(ConductorFixedScalarTape.affineCost n+1) ∧
+      execute (firstEulerOrientTick live) (time+(2*n+6)) (.prior (.prior (.ready inlet))) =
+        (.orient final,[]) ∧
+      final.phase = .ready lane ∧ final.outer.held = held ∧ final.outer.prime = prime ∧
+      final.outer.park = park ∧ final.outer.guide = [.start] ∧
+      (eulerOrientReadout final lane).rest = canonicalBits n u ∧
+      (∀ j, 4 ≤ j → j < 5 → ¬ PrimeFieldFactorization.SharedCMWitness.eligible p j) ∧
+      PrimeFieldFactorization.SharedCMWitness.search (fun j => decide (Nat.Prime j)) p B = some 5 ∧
+      u<p ∧ (u : ZMod p)^2 = -((5 : Nat) : ZMod p) ∧
+      2*(u : ZMod p) ≠ 0 ∧
+      ∀ v < u, (v : ZMod p)^2 ≠ -((5 : Nat) : ZMod p) := by
+  intro ws old B w h cold i t next boot opened held prime bits5 gate park seek y x u
+  obtain ⟨cf,hcf,F⟩ := mounted_cold_first_retry (C:=C) (k₀:=k₀)
+    live wire r out owner d bs z reply q cache dst
+  have E : execute (firstRetryTick live) cf cold = (next,[]) := F
+  have N : firstEulerPositive (execute (firstRetryTick live) cf cold).1 = false := by
+    exact (congrArg (fun res => firstEulerPositive res.1) E).trans
+      (show firstEulerPositive next = false from rfl)
+  have J := firstEuler_prefix_exact live boot cold cf N
+  refine ⟨⟨cf,hcf,?_⟩,?_⟩
+  · simpa only [E] using J
+  have bh : 8 ≤ B := by
+    dsimp [B,SharedSiteEndpoint.bound]
+    exact Nat.pow_le_pow_right (by decide : 0 < (2 : Nat)) (by omega : 3 ≤ k₀+2*bs.length+3)
+  have bw : 5 < 2^w := by
+    change 5 < 2^(k₀+2*bs.length+3+1)
+    rw [Nat.pow_succ]
+    change 5 < B*2
+    omega
+  have valid : ConductorTrialPrimeTape.nondivisors 5 2 := by
+    intro j hj hj'
+    have V : j=2 ∨ j=3 ∨ j=4 := by omega
+    rcases V with rfl | rfl | rfl <;> decide
+  have view : take h.old = some (held.serial,prime,[.start]) := by
+    change some (hold wire r out owner d ws z,r.frame.modulus,r.frame.left) =
+      some (hold wire r out owner d ws z,prime,[.start])
+    rw [hpHead,hGuide]
+  obtain ⟨Request,Seat⟩ := mounted_held_prime_seat live boot h held.serial prime [.start] view
+    w 5 (B+1) dst.counterSuffix dst.trialSuffix bw (by decide) valid
+  refine ⟨Request,Seat,?_⟩
+  obtain ⟨rows,frame,earlier,before,W,U,S⟩ :=
+    mounted_first_euler_prefix_extract_from_width_with_spare (C:=C) (k₀:=k₀)
+      live held park ps n w p 5 hpFit hpBig hp4 bw hNZ
+  let baseBits := canonicalBits n y
+  let priorBits := canonicalBits n (y^(p/4)%p)
+  let qBits := (encode n 0 0 p).map Digit.p
+  let e := (canonicalBits n (p/2)).reverse
+  let s := selectRoles frame.roles frame.tapes
+  let loaded : CycleFrame :=
+    ⟨frame.roles,issuePhysical frame.roles ⟨⟨s.t0.past,priorBits⟩,s.t1,s.t2⟩,
+      ⟨[],qBits⟩,⟨priorBits.reverse++earlier,baseBits⟩,frame.left,frame.here⟩
+  let outer : EulerRootOuter k :=
+    ⟨held,prime,[.start],park,⟨[],baseBits⟩,⟨e.reverse++[],[]⟩,[.start],rows.map .raw ++ [.stop]⟩
+  have Y : (selectRoles loaded.roles loaded.tapes).t0.rest = priorBits := by
+    simp only [loaded,select_issue]
+  have ok : decide ((p-5%p)^((p-1)/2)%p=1) = true := decide_eq_true positive
+  have A : outer.park.counter.right = RawCandidateCounter.rowsAt w 5 dst.counterSuffix := rfl
+  obtain ⟨_,time,final,lane,_,T,V,Ret,R⟩ :=
+    firstEulerOrient_complete_from_extracted (C:=C) (k₀:=k₀) live outer loaded n w p 5
+      hpFit hpBig hp4 (by decide) bw hNZ positive S rfl rfl Y rfl rfl dst.counterSuffix A
+  rw [ok] at W U
+  refine ⟨before,time,_,_,final,lane,W,U,T,?_,?_⟩
+  · exact V
+  have Vread : (eulerOrientReadout final lane).rest = canonicalBits n u := R
+  unfold EulerOrientReturn at Ret
+  have Hfinal : final.phase = .ready lane ∧ final.outer.held = held ∧
+      final.outer.prime = prime ∧ final.outer.park = park ∧ final.outer.guide = [.start] := by
+    rw [Ret]
+    exact ⟨rfl,rfl,rfl,rfl,rfl⟩
+  obtain ⟨Fphase,Fheld,Fprime,Fpark,Fguide⟩ := Hfinal
+  refine ⟨Fphase,Fheld,Fprime,Fpark,Fguide,Vread,?_⟩
+  have reject : ∀ j, 4 ≤ j → j < 5 → ¬ PrimeFieldFactorization.SharedCMWitness.eligible p j := by
+    intro j l r H
+    have eq : j=4 := by omega
+    subst j
+    exact (by decide : ¬Nat.Prime 4) H.2.2.1
+  have pp : 0<p := by omega
+  have hm : 5%p<p := Nat.mod_lt _ pp
+  have h5 : ((5 : Nat) : ZMod p) ≠ 0 := by
+    intro H
+    apply hNZ
+    simpa only [Nat.zero_mod] using
+      (ZMod.natCast_eq_natCast_iff' 5 0 p).mp (by simpa only [Nat.cast_zero] using H)
+  have hy : y<p := by dsimp [y]; omega
+  have yCast : (y : ZMod p) = -((5 : Nat) : ZMod p) := by
+    simp only [y,Nat.cast_sub (Nat.le_of_lt hm),ZMod.natCast_self,zero_sub,ZMod.natCast_mod]
+  have sq : x^2%p=y := eulerRoot_word_square p y hp4 hy positive
+  have xSq : (x : ZMod p)^2 = -((5 : Nat) : ZMod p) := by
+    simpa only [ZMod.natCast_mod,Nat.cast_pow,yCast] using congrArg (fun a : Nat => (a : ZMod p)) sq
+  have elig : PrimeFieldFactorization.SharedCMWitness.eligible p 5 :=
+    ⟨hpBig,by decide,by decide,h5,(PrimeFieldFactorization.SharedCMWitness.character_iff_square p hpBig h5).2
+      ⟨(x : ZMod p),by simpa only [pow_two] using xSq.symm⟩⟩
+  have probe (j : Nat) :
+      (PrimeFieldFactorization.SharedCMWitness.probe (fun j => decide (Nat.Prime j)) p (PrimeFieldFactorization.SharedCMWitness.target p) j).1 =
+        true ↔ PrimeFieldFactorization.SharedCMWitness.eligible p j :=
+    PrimeFieldFactorization.SharedCMWitness.probe_correct _ p j (fun _ => ⟨of_decide_eq_true,decide_eq_true⟩)
+  refine ⟨reject,?_,?_⟩
+  · change (List.range' 4 (B-3)).find?
+        (fun j => (PrimeFieldFactorization.SharedCMWitness.probe (fun j => decide (Nat.Prime j)) p
+          (PrimeFieldFactorization.SharedCMWitness.target p) j).1) = some 5
+    apply List.find?_range'_eq_some.mpr
+    refine ⟨(probe 5).2 elig,(PrimeFieldFactorization.SharedCMWitness.mem_candidates B 5).2 ⟨by decide,by omega⟩,?_⟩
+    intro j l r
+    cases Cj : (PrimeFieldFactorization.SharedCMWitness.probe (fun j => decide (Nat.Prime j)) p
+        (PrimeFieldFactorization.SharedCMWitness.target p) j).1 with
+    | false => rfl
+    | true => exact (reject j l r ((probe j).1 Cj)).elim
+  have xp : x<p := Nat.mod_lt _ pp
+  have xn : 0<x := by
+    by_contra H
+    have he : x=0 := by omega
+    rw [he,Nat.cast_zero,zero_pow (by decide : (2 : Nat) ≠ 0)] at xSq
+    exact h5 (neg_eq_zero.mp xSq.symm)
+  have xr : p-x<p := by omega
+  have nxCast : ((p-x : Nat) : ZMod p) = -(x : ZMod p) := by
+    simp only [Nat.cast_sub xp.le,ZMod.natCast_self,zero_sub]
+  have negSq : ((p-x : Nat) : ZMod p)^2 = -((5 : Nat) : ZMod p) := by
+    simpa only [nxCast,pow_two,neg_mul_neg] using xSq
+  have ul : u≤x := min_le_left _ _
+  have ur : u≤p-x := min_le_right _ _
+  have up : u<p := lt_of_le_of_lt ul xp
+  have usq : (u : ZMod p)^2 = -((5 : Nat) : ZMod p) := by
+    by_cases H : x≤p-x
+    · simpa only [u,min_eq_left H] using xSq
+    · simpa only [u,min_eq_right (by omega : p-x≤x)] using negSq
+  have nz2 : (2 : ZMod p) ≠ 0 := by
+    intro H
+    have he := (ZMod.natCast_eq_natCast_iff' 2 0 p).mp (by simpa using H)
+    rw [Nat.mod_eq_of_lt hpBig,Nat.zero_mod] at he
+    omega
+  refine ⟨up,usq,?_,?_⟩
+  · intro H
+    have nzU : (u : ZMod p) ≠ 0 := by
+      intro he
+      rw [he,zero_pow (by decide : (2 : Nat) ≠ 0)] at usq
+      exact h5 (neg_eq_zero.mp usq.symm)
+    exact nzU ((mul_eq_zero.mp H).resolve_left nz2)
+  · intro v hv vSq
+    have vp : v<p := lt_trans hv up
+    have prod : ((v : ZMod p)-(x : ZMod p))*((v : ZMod p)+(x : ZMod p))=0 := by
+      calc
+        _ = (v : ZMod p)^2-(x : ZMod p)^2 := by ring
+        _ = 0 := by rw [vSq,xSq,sub_self]
+    have refl {j : Nat} (jp : j<p) (E : (v : ZMod p) = (j : ZMod p)) : v=j := by
+      simpa only [Nat.mod_eq_of_lt vp,Nat.mod_eq_of_lt jp] using
+        (ZMod.natCast_eq_natCast_iff' v j p).mp E
+    rcases mul_eq_zero.mp prod with L | R'
+    · have eq := refl xp (sub_eq_zero.mp L)
+      omega
+    · have eq := refl xr ((eq_neg_of_add_eq_zero_left R').trans nxCast.symm)
+      omega
+
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialPrimeLookup
