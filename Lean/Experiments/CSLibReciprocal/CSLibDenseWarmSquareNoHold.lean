@@ -1941,4 +1941,84 @@ private theorem mountedWarmSquare_c2ToProbe₃ {k p : Nat} [Fact p.Prime] (hk : 
     exact Scratch j
 
 
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 1500000 in
+/-- Finish the physically admitted warm carry, keeping the meter and
+    the real packed FQ. The unmetered carry delegate first halts here;
+    the enclosing reset-capable machine is only at its live cut. -/
+private theorem mountedWarmSquare_probeToReady₃ {k p : Nat} [Fact p.Prime] (hk : 0<k) (Hk : 1<k)
+    (e : Nat) (R : Polynomial (ZMod p)) (zs ys : List (ZMod p))
+    (Len : zs.length=2*e+1)
+    (Value : PrimeFieldFactorization.PublicFactorOutputCodec.ofDense zs=R)
+    (Degree : R.natDegree<e+1)
+    (start : FixedBitMultitape.Config (WarmSquareSerialTag₃ k hk) (tapes₃ k+1))
+    (paid base : Nat) (on : Fin (tapes₃ k+1) → Tape Bool) :
+    let M := warmSquareNextC0Machine₃ hk Hk
+    let A := warmEntryMachine₃ hk Hk (warmCarry₃ k) .probe
+    let core : Fin (tapes₃ k) → Tape Bool := fun l => on l.castSucc
+    let tag : Phase₃ k hk ⊕ WarmCarry₃ → WarmSquareSerialTag₃ k hk := fun q => .inl (.inl q)
+    let rc := denseCoeffs R (e+1)
+    WarmSquareSerialLive M paid start (tag (.inr .probe),on) →
+    on (Fin.last (tapes₃ k))=Tape.mk₂ (List.replicate base true) [] →
+    (∀ v, on (outputAddress₃ k v).castSucc=macPackedTape ⟨(paddedCoefficients zs).reverse,[]⟩ v) →
+    (∀ v, on (address₃ k 5 v).castSucc=macPackedTape ⟨(paddedCoefficients ys).reverse,[]⟩ v) →
+    (∀ v, warmSquarePriorBoard₃ k on (highMarksAddress k v)=prepackedWordTape (List.replicate e true) [] v) →
+    (∀ v, on (address₃ k 6 v).castSucc=Tape.mk₁ []) →
+    ∃ (j : Nat) (out : Fin (tapes₃ k+1) → Tape Bool),
+      j≤warmCarryClock₃ (rawWidth p) e ∧
+      A.runToHalt j (.inr .probe,core)=some (j,(.inr .ready,fun l => out l.castSucc)) ∧
+      WarmSquareSerialLive M j (tag (.inr .probe),on) (tag (.inr .ready),out) ∧
+      WarmSquareSerialLive M (paid+j) start (tag (.inr .ready),out) ∧
+      out (Fin.last (tapes₃ k))=Tape.mk₂ (List.replicate (base+j) true) [] ∧
+      (∀ v, out (outputAddress₃ k v).castSucc=
+        macPackedTape ⟨[],paddedCoefficients (rc++List.replicate e 0)⟩ v) ∧
+      (∀ v, out (address₃ k 6 v).castSucc=prepackedWordTape [] (rawCoefficients rc) v) ∧
+      (∀ v, warmSquarePriorBoard₃ k out (highMarksAddress k v)=prepackedWordTape [] (List.replicate e true) v) ∧
+      ∀ v, out (address₃ k 5 v).castSucc=macPackedTape ⟨(paddedCoefficients ys).reverse,[]⟩ v := by
+  intro M A core tag rc Before Meter Packed FQ Count Blank
+  obtain ⟨j,z,Cap,Halt,OutA,OutD,OutCount,OutFQ,_⟩ :=
+    mountedWarmCarry_paddedSubtracted₃ k e R zs ys core Len Value Degree Packed FQ Count Blank
+  let C := warmCarry₃ k
+  let I : WarmCarry₃ → Phase₃ k hk ⊕ WarmCarry₃ := Sum.inr
+  obtain ⟨Run,Stop,Live⟩ := C.runToHalt_spec (.probe,core) (warmCarryClock₃ (rawWidth p) e)
+    j (.ready,z) Halt
+  have Project (u : FixedBitMultitape.Config WarmCarry₃ (tapes₃ k)) :
+      A.step (I u.1,u.2)=(C.step u).map (fun t => (I t.1,t.2)) := by
+    simp only [FixedBitMultitape.step,A,I,warmEntryMachine₃,Option.map_map]
+    rfl
+  have Step {s t : FixedBitMultitape.Config WarmCarry₃ (tapes₃ k)} (H : C.step s=some t) :
+      A.step (I s.1,s.2)=some (I t.1,t.2) := by
+    rw [Project, H, Option.map_some]
+  have Native := warmSquareSerial_lift C A I (fun H => Step H) j (.probe,core) Live
+  rw [Run] at Native
+  have StopEntry : A.step (I .ready,z)=none := by
+    rw [Project ((.ready,z) : FixedBitMultitape.Config WarmCarry₃ (tapes₃ k)),Stop,Option.map_none]
+  have HaltEntry := warmSquareSerial_firstHalt A Native StopEntry
+  let out := warmResetBank z (Tape.mk₂ (List.replicate (base+j) true) [])
+  have Bank : warmResetBank core (Tape.mk₂ (List.replicate base true) [])=on := by
+    funext l
+    refine Fin.lastCases ?_ (fun u => ?_) l
+    · simpa only [warmResetBank,Fin.lastCases_last] using Meter.symm
+    · simp only [warmResetBank,Fin.lastCases_castSucc,core]
+  have Tail := warmSquare_meteredSuffix₃ hk Hk base j (.inr .probe,core) (.inr .ready,z) Native
+  change WarmSquareSerialLive M j
+    (tag (.inr .probe),warmResetBank core (Tape.mk₂ (List.replicate base true) []))
+    (tag (.inr .ready),out) at Tail
+  rw [Bank] at Tail
+  have Read (l : Fin (tapes₃ k)) : out l.castSucc=z l := by
+    simp only [out,warmResetBank,Fin.lastCases_castSucc]
+  refine ⟨j,out,Cap,?_,Tail,warmSquareSerial_join M Before Tail,?_,?_,?_,?_,?_⟩
+  · rw [show (fun l : Fin (tapes₃ k) => out l.castSucc)=z from funext Read]
+    exact HaltEntry
+  · simp only [out,warmResetBank,Fin.lastCases_last]
+  · intro l
+    exact (Read _).trans (OutA l)
+  · intro l
+    exact (Read _).trans (OutD l)
+  · intro l
+    exact (Read (oldAddress (oldAddress (highMarksAddress k l)))).trans (OutCount l)
+  · intro l
+    exact (Read _).trans (OutFQ l)
+
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ColdFirstRelay.ColdFinalRelay

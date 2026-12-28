@@ -12644,6 +12644,71 @@ private theorem fixedF_warmPaddedExact₃ {p : Nat} [Fact p.Prime] (z : List (ZM
       exact H.trans (Polynomial.coeff_eq_zero_of_natDegree_lt (by omega))
 
 
+/-- Run the original mounted carry on a genuine padded subtraction.
+    The represented residue determines the low words; the paid machine
+    skips the occupied high zero records and leaves the actual FQ parked. -/
+theorem mountedWarmCarry_paddedSubtracted₃ {p : Nat} [Fact p.Prime] (k e : Nat)
+    (R : Polynomial (ZMod p)) (zs ys : List (ZMod p)) (b : Fin (tapes₃ k) → Tape Bool)
+    (Len : zs.length=2*e+1) (Value : ofDense zs=R) (Degree : R.natDegree<e+1)
+    (Packed : ∀ v, b (outputAddress₃ k v)=macPackedTape ⟨(paddedCoefficients zs).reverse,[]⟩ v)
+    (FQrow : ∀ v, b (address₃ k 5 v)=macPackedTape ⟨(paddedCoefficients ys).reverse,[]⟩ v)
+    (Count : ∀ v, b (oldAddress (oldAddress (highMarksAddress k v)))=
+      prepackedWordTape (List.replicate e true) [] v)
+    (Blank : ∀ v, b (address₃ k 6 v)=Tape.mk₁ []) :
+    let m := rawWidth p
+    let rc := denseCoeffs R (e+1)
+    ∃ (j : Nat) (out : Fin (tapes₃ k) → Tape Bool), j≤warmCarryClock₃ m e ∧
+      (warmCarry₃ k).runToHalt (warmCarryClock₃ m e) (.probe,b)=some (j,(.ready,out)) ∧
+      (∀ v, out (outputAddress₃ k v)=macPackedTape ⟨[],paddedCoefficients (rc++List.replicate e 0)⟩ v) ∧
+      (∀ v, out (address₃ k 6 v)=prepackedWordTape [] (rawCoefficients rc) v) ∧
+      (∀ v, out (oldAddress (oldAddress (highMarksAddress k v)))=
+        prepackedWordTape [] (List.replicate e true) v) ∧
+      (∀ v, out (address₃ k 5 v)=macPackedTape ⟨(paddedCoefficients ys).reverse,[]⟩ v) ∧
+      ∀ a, (warmCarryLanes₃ k).select a=none → out a=b a := by
+  intro m rc
+  let ws := rc.map rawWord
+  have ZS : zs=rc++List.replicate e 0 := fixedF_warmPaddedExact₃ zs R e Len Value Degree
+  have ZeroWord : rawWord (0 : ZMod p)=List.replicate m false := by
+    rw [rawWord,ZMod.val_zero]
+    have N : ∀ l : Nat, canonicalBits l 0=List.replicate l false := by
+      intro l
+      induction l with
+      | zero => rfl
+      | succ l ih =>
+        change false :: canonicalBits l 0=List.replicate (l+1) false
+        rw [ih,List.replicate_succ]
+    exact N m
+  have Words : paddedCoefficients zs=framedWords (ws++List.replicate e (List.replicate m false)) := by
+    rw [ZS]
+    simp only [paddedCoefficients,List.map_append,List.map_replicate,ZeroWord,ws]
+  obtain ⟨j,out,Cap,Halt,OutA,OutCount,OutD,Park⟩ :=
+    mountedWarmCarry₃ k m e b ws (by simp [ws,rc,denseCoeffs])
+      (by
+        intro a A
+        obtain ⟨c,_,rfl⟩ := List.mem_map.mp A
+        exact canonicalBits_length _ _)
+      (by intro v; rw [← Words]; exact Packed v)
+      Count Blank
+  have FQaway (v : Bool) : (warmCarryLanes₃ k).select (address₃ k 5 v)=none := by
+    cases E : (warmCarryLanes₃ k).select (address₃ k 5 v) with
+    | none => rfl
+    | some a =>
+      have H := (warmCarryLanes₃ k).exactSelect _ _ E
+      rcases J : pairs 3 a with ⟨i,u⟩
+      change warmCarryAddress₃ k (pairs 3 a).1 (pairs 3 a).2=address₃ k 5 v at H
+      rw [J] at H
+      have X := congrArg Fin.val H
+      change (warmCarryAddress₃ k i u).val=(address₃ k 5 v).val at X
+      have S : (address₃ k 5 v).val=3*engineSpan k+31+bitOffset v := by
+        cases v <;> rfl
+      rw [warmCarryAddressVal₃,S] at X
+      fin_cases i <;> cases u <;> cases v <;> simp [bitOffset] at X
+  refine ⟨j,out,Cap,Halt,?_,OutD,OutCount,?_,Park⟩
+  · intro v
+    simpa only [outputAddress₃,← Words,ZS] using OutA v
+  · intro v
+    exact (Park _ (FQaway v)).trans (FQrow v)
+
 private theorem fixedFReturnKeepsOuter₃ (k : Nat) (j : Fin 23)
     (Away : ∀ i : Fin 3, ∀ v, j.val≠(![16,12,4] : Fin 3 → Nat) i+bitOffset v) :
     (returnLanes₃ k).select (oldAddress (oldAddress (outerAddress k j)))=none := by
@@ -12910,7 +12975,6 @@ theorem mountedFixedFModProductCarryClockWithC0InputFQ₃ {k p : Nat} [Fact p.Pr
       (Blank 4 (Or.inl rfl)) (Blank 5 (Or.inr (Or.inl rfl))) (Blank 6 (Or.inr (Or.inr rfl)))
   let R := (x*y) %ₘ F
   let zs := xs.zipWith (· - ·) ys
-  let ws := rc.map rawWord
   let dt := (low.length+1+rA+1+rZ+1)+i+1
   have XL : xs.length=n := by simp [xs,denseCoeffs]
   have YL : ys.length=n := by simp [ys,denseCoeffs]
@@ -12924,51 +12988,15 @@ theorem mountedFixedFModProductCarryClockWithC0InputFQ₃ {k p : Nat} [Fact p.Pr
   have Degree : R.natDegree<e+1 := by
     rw [← DegreeF]
     exact Polynomial.natDegree_modByMonic_lt (x*y) MonicF Fne
-  have ZS : zs=rc++List.replicate e 0 := fixedF_warmPaddedExact₃ zs R e ZL Rvalue Degree
-  have ZeroWord : rawWord (0 : ZMod p)=List.replicate m false := by
-    rw [rawWord,ZMod.val_zero]
-    have N : ∀ l : Nat, canonicalBits l 0=List.replicate l false := by
-      intro l
-      induction l with
-      | zero => rfl
-      | succ l ih =>
-        change false :: canonicalBits l 0=List.replicate (l+1) false
-        rw [ih,List.replicate_succ]
-    exact N m
-  have Words : paddedCoefficients zs=framedWords (ws++List.replicate e (List.replicate m false)) := by
-    rw [ZS]
-    simp only [paddedCoefficients,List.map_append,List.map_replicate,ZeroWord,ws]
   have CountAt (v : Bool) : u (oldAddress (oldAddress (highMarksAddress k v)))=
       prepackedWordTape (List.replicate e true) [] v := by
     refine (Keep _ ?_).trans ((At _).trans (RetCount v))
     apply fixedFReturnKeepsOuter₃
     intro i u
     fin_cases i <;> cases v <;> cases u <;> decide
-  obtain ⟨j,out,JC,Carry,OutA,OutCount,OutD,Park⟩ :=
-    mountedWarmCarry₃ k m e u ws (by simp [ws,rc,denseCoeffs])
-      (by
-        intro a A
-        obtain ⟨c,_,rfl⟩ := List.mem_map.mp A
-        exact canonicalBits_length _ _)
-      (by intro v; rw [← Words]; exact Packed v)
-      CountAt (fun v => (Scratch v).trans (Blank 6 (Or.inr (Or.inr rfl)) v))
-  have FQaway (v : Bool) : (warmCarryLanes₃ k).select (address₃ k 5 v)=none := by
-    cases E : (warmCarryLanes₃ k).select (address₃ k 5 v) with
-    | none => rfl
-    | some a =>
-      have H := (warmCarryLanes₃ k).exactSelect _ _ E
-      rcases J : pairs 3 a with ⟨i,u⟩
-      change warmCarryAddress₃ k (pairs 3 a).1 (pairs 3 a).2=address₃ k 5 v at H
-      rw [J] at H
-      have X := congrArg Fin.val H
-      change (warmCarryAddress₃ k i u).val=(address₃ k 5 v).val at X
-      have S : (address₃ k 5 v).val=3*engineSpan k+31+bitOffset v := by
-        cases v <;> rfl
-      rw [warmCarryAddressVal₃,S] at X
-      fin_cases i <;> cases u <;> cases v <;> simp [bitOffset] at X
-  have FQout (v : Bool) : out (address₃ k 5 v) =
-      macPackedTape ⟨(paddedCoefficients ys).reverse,[]⟩ v :=
-    (Park _ (FQaway v)).trans (FQrow v)
+  obtain ⟨j,out,JC,Carry,OutA,OutD,OutCount,FQout,Park⟩ :=
+    mountedWarmCarry_paddedSubtracted₃ k e R zs ys u ZL Rvalue Degree Packed FQrow CountAt
+      (fun v => (Scratch v).trans (Blank 6 (Or.inr (Or.inr rfl)) v))
   have Join := mountedPrefix_join (machine₃ hk Hk) ⟨RunPrior,LivePrior⟩ Ready
   have Final := warmEntryMachine₃_finish hk Hk (warmCarry₃ k) .probe .ready (prior+dt)
     (warmCarryClock₃ m e) j (start₃ k hk,b₃) u out Join.1 Join.2 Carry
@@ -13055,8 +13083,7 @@ theorem mountedFixedFModProductCarryClockWithC0InputFQ₃ {k p : Nat} [Fact p.Pr
   · simpa only [XL] using BA
   · simpa only [YL] using BZ
   · simpa only [XL,xs,m,PublicNonmonicPowerIngress.mountedWidth] using BI
-  · intro v
-    simpa only [outputAddress₃,← Words,ZS] using OutA v
+  · exact OutA
   · intro i v
     change out (oldAddress (oldAddress (last (fixedPorts k) i v)))=_
     rw [SameLoanAddress]
