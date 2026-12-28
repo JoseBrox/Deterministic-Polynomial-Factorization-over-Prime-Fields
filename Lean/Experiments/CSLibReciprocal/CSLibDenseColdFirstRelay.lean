@@ -8832,6 +8832,843 @@ theorem mountedWarmCarry₃ (k m e : Nat) (b : Fin (tapes₃ k) → Tape Bool) (
   exact E
 
 
+/- The marker and residue retirement use the serializer's actual output board. -/
+
+inductive WarmMarkerPhase where
+  | erase | ready
+  deriving DecidableEq, Fintype
+
+/-- Only the old unary wire marker is read and moved. The false branch
+    is the paid caller boundary; it must not move any source tape. -/
+def warmMarkerRow {Q : Type} {N : Nat} (a : Fin N) (again ready : Q)
+    (h : Fin N → Bool) : Q × Row N :=
+  if h a then (again,put (hold h) a (false,some .right)) else (ready,hold h)
+
+private def warmMarkerMachine {N : Nat} (a : Fin N) : FixedBitMultitape WarmMarkerPhase N :=
+  ⟨inferInstance,fun q h =>
+    match q with
+    | .erase => some (warmMarkerRow a .erase .ready h)
+    | .ready => none⟩
+
+private theorem warmMarker_word_succ (n : Nat) :
+    ((Tape.mk₁ (List.replicate (n+1) true)).write false).move .right=
+      Tape.mk₁ (List.replicate n true) := by
+  have B : ListBlank.mk ([false] : List Bool)=ListBlank.mk [] :=
+    Quotient.sound' (Or.inr ⟨1,rfl⟩)
+  simp only [Tape.mk₁,List.replicate_succ,Tape.mk₂,Tape.write_mk',
+    ListBlank.tail_mk,List.tail_cons,ListBlank.cons_mk,Tape.move_right_mk',
+    ListBlank.head_mk,List.headI_cons,B]
+
+private theorem warmMarker_step_true {N : Nat} (a : Fin N) (b : Fin N → Tape Bool)
+    (H : (b a).head=true) :
+    (warmMarkerMachine a).step (.erase,b)=some
+      (.erase,Function.update b a (((b a).write false).move .right)) := by
+  unfold FixedBitMultitape.step
+  change (some (warmMarkerRow a WarmMarkerPhase.erase .ready (fun j => (b j).head))).map _=_
+  simp only [warmMarkerRow,H,ite_true,Option.map_some]
+  apply congrArg some
+  refine Prod.ext rfl (funext fun j => ?_)
+  change recordApply (put (hold (fun j => (b j).head)) a (false,some .right) j) (b j)=
+    Function.update b a (((b a).write false).move .right) j
+  by_cases J : j=a
+  · subst j
+    simp only [put,ite_true,Function.update_self,recordApply]
+  · simp only [put,ite_eq_right J,Function.update_of_ne J,hold,recordApply,Tape.write_self]
+
+private theorem warmMarker_step_false {N : Nat} (a : Fin N) (b : Fin N → Tape Bool)
+    (H : (b a).head=false) :
+    (warmMarkerMachine a).step (.erase,b)=some (.ready,b) := by
+  unfold FixedBitMultitape.step
+  change (some (warmMarkerRow a WarmMarkerPhase.erase .ready (fun j => (b j).head))).map _=_
+  simp only [warmMarkerRow,H,Bool.false_eq_true,ite_false,Option.map_some]
+  exact congrArg some (Prod.ext rfl (funext fun j => Tape.write_self (b j)))
+
+/-- Destructive forward scan. The erased prefix consists only of
+    physical false blanks, so the endpoint is literally `Tape.mk₁ []`;
+    there is no coordinate field to restore on this now-empty tape. -/
+private theorem warmMarker_first {N : Nat} (a : Fin N) (n : Nat) (b : Fin N → Tape Bool)
+    (M : b a=Tape.mk₁ (List.replicate n true)) :
+    (warmMarkerMachine a).runToHalt (n+1) (.erase,b)=
+      some (n+1,(.ready,Function.update b a (Tape.mk₁ []))) := by
+  induction n generalizing b with
+  | zero =>
+    have H : (b a).head=false := by rw [M]; rfl
+    have B : Function.update b a (Tape.mk₁ [])=b := by
+      funext j
+      by_cases J : j=a
+      · subst j
+        rw [Function.update_self,M]
+        rfl
+      · exact Function.update_of_ne J _ _
+    rw [B,FixedBitMultitape.runToHalt,warmMarker_step_false a b H]
+    rfl
+  | succ n ih =>
+    let z := Function.update b a (((b a).write false).move .right)
+    have H : (b a).head=true := by rw [M,List.replicate_succ]; rfl
+    have Z : z a=Tape.mk₁ (List.replicate n true) := by
+      dsimp only [z]
+      rw [Function.update_self,M,warmMarker_word_succ]
+    have R := ih z Z
+    have U : Function.update z a (Tape.mk₁ [])=
+        Function.update b a (Tape.mk₁ []) := by
+      dsimp only [z]
+      rw [Function.update_idem]
+    rw [U] at R
+    rw [FixedBitMultitape.runToHalt,warmMarker_step_true a b H]
+    change ((warmMarkerMachine a).runToHalt (n+1) (.erase,z)).map
+      (fun p => (p.1+1,p.2))=_
+    rw [R]
+    rfl
+
+/-- Transfer only actual live marker rows into the serializer's own
+    outer control. In particular `ready` need not halt that outer
+    machine, and no row of the next loader is consumed. -/
+theorem warmMarker_live_handoff {Q : Type} {N : Nat} (A : FixedBitMultitape Q N)
+    (a : Fin N) (serialized markerReady : Q)
+    (Row : ∀ h, A.transition serialized h=some (warmMarkerRow a serialized markerReady h))
+    (n : Nat) (b : Fin N → Tape Bool) (M : b a=Tape.mk₁ (List.replicate n true)) :
+    let z := Function.update b a (Tape.mk₁ [])
+    A.run (n+1) (serialized,b)=(markerReady,z) ∧
+    ∀ j<n+1, A.step (A.run j (serialized,b))≠none := by
+  intro z
+  let S := warmMarkerMachine a
+  let lift (u : FixedBitMultitape.Config WarmMarkerPhase N) :
+      FixedBitMultitape.Config Q N :=
+    ((match u.1 with | .erase => serialized | .ready => markerReady),u.2)
+  have Carry {s t : FixedBitMultitape.Config WarmMarkerPhase N}
+      (E : S.step s=some t) : A.step (lift s)=some (lift t) := by
+    rcases s with ⟨q,d⟩
+    cases q with
+    | ready => change none=some t at E; cases E
+    | erase =>
+      have X : A.step (serialized,d)=(S.step (.erase,d)).map lift := by
+        let h := fun j => (d j).head
+        unfold FixedBitMultitape.step
+        change (A.transition serialized h).map _=
+          ((some (warmMarkerRow a WarmMarkerPhase.erase .ready h)).map _).map lift
+        rw [Row]
+        cases H : h a <;> simp only [warmMarkerRow,H,Bool.false_eq_true,ite_true,ite_false,
+          Option.map_some,lift]
+      change A.step (serialized,d)=some (lift t)
+      rw [X,E]
+      rfl
+  obtain ⟨R,_,Live⟩ := S.runToHalt_spec (.erase,b) (n+1) (n+1) (.ready,z)
+    (warmMarker_first a n b M)
+  have V (i : Nat) (I : i≤n+1) :
+      A.run i (serialized,b)=lift (S.run i (.erase,b)) :=
+    live_prefix S A lift (fun E => Carry E) i (.erase,b) (fun j J => Live j (J.trans_le I))
+  refine ⟨(V _ le_rfl).trans (congrArg lift R),?_⟩
+  intro i I
+  rw [V i (Nat.le_of_lt I)]
+  cases E : S.step (S.run i (.erase,b)) with
+  | none => exact (Live i I E).elim
+  | some t =>
+    rw [Carry E]
+    exact Option.some_ne_none _
+
+/-- The extra rightmost tape is the already existing metered controller's
+    track, not a new allocation of this marker-only phase. -/
+def warmSerialMark₃ (k : Nat) : Fin (tapes₃ k+1) :=
+  (oldAddress (oldAddress (wireMarksAddress k))).castSucc
+
+def warmSerialC0Input₃ (k : Nat) : Fin (tapes₃ k+1) :=
+  (oldAddress (oldAddress (engineAddress k 0 1))).castSucc
+
+theorem warmSerial_wire_ne_mark₃ (k : Nat) : warmSerialC0Input₃ k≠warmSerialMark₃ k := by
+  intro E
+  have H := congrArg Fin.val E
+  change 0*engineSpan k+1=3*engineSpan k+22 at H
+  omega
+
+theorem warmSerial_tick_ne_mark₃ (k : Nat) : Fin.last (tapes₃ k)≠warmSerialMark₃ k := by
+  intro E
+  have H := congrArg Fin.val E
+  have L : (oldAddress (oldAddress (wireMarksAddress k))).val < tapes₃ k :=
+    (oldAddress (oldAddress (wireMarksAddress k))).isLt
+  change tapes₃ k=(oldAddress (oldAddress (wireMarksAddress k))).val at H
+  exact (Nat.ne_of_lt L) H.symm
+
+/-- Actual marker-only suffix from the ordinary serializer's reached
+    rewound two-tape observation. The literal C0 wire and its head are
+    unchanged, all off-marker owners are retained, and the marker is
+    virgin. This is not a claim that carry role 6 has been retired. -/
+theorem mountedWarmSerialMarker₃ (k : Nat) (p : List Bool)
+    (b : Fin (tapes₃ k+1) → Tape Bool)
+    (W : b (warmSerialC0Input₃ k)=Tape.mk₁ p)
+    (M : b (warmSerialMark₃ k)=Tape.mk₁ (List.replicate p.length true)) :
+    let z := Function.update b (warmSerialMark₃ k) (Tape.mk₁ [])
+    (warmMarkerMachine (warmSerialMark₃ k)).runToHalt (p.length+1) (.erase,b)=
+      some (p.length+1,(.ready,z)) ∧
+    z (warmSerialC0Input₃ k)=Tape.mk₁ p ∧ z (warmSerialMark₃ k)=Tape.mk₁ [] ∧
+    ∀ j, j≠warmSerialMark₃ k → z j=b j := by
+  intro z
+  refine ⟨warmMarker_first (warmSerialMark₃ k) p.length b M,?_,?_,?_⟩
+  · simpa only [z,Function.update_of_ne (warmSerial_wire_ne_mark₃ k)] using W
+  · change Function.update b (warmSerialMark₃ k) (Tape.mk₁ []) (warmSerialMark₃ k)=_
+    rw [Function.update_self]
+  · intros j J
+    exact Function.update_of_ne J _ _
+
+/- Marker and role 6 retire together on the same live rows. -/
+
+/-- The existing marker row still determines the clock. On a marked
+    row, retire one occupied cell of the already consumed role6 pair in
+    parallel. At its real blank, leave it parked. The unchanged final
+    marker boundary is the only readiness guard. -/
+def warmMarkerAndPairRow {Q : Type} {N : Nat} (m : Fin N) (a : Pair N)
+    (serialized markerReady : Q) (h : Fin N → Bool) : Option (Q × Row N) :=
+  let base := warmMarkerRow m serialized markerReady h
+  if h m then
+    some (base.1,if h (a false) then setPair base.2 a false false .right else base.2)
+  else if h (a false) || h (a true) then none else some base
+
+private theorem warmRetire_eraseHead (x : Bool) (xs : List Bool) :
+    ((Tape.mk₁ (x::xs)).write false).move .right=Tape.mk₁ xs := by
+  have B : ListBlank.mk ([false] : List Bool)=ListBlank.mk [] :=
+    Quotient.sound' (Or.inr ⟨1,rfl⟩)
+  simp only [Tape.mk₁,Tape.mk₂,Tape.write_mk',ListBlank.tail_mk,List.tail_cons,
+    ListBlank.cons_mk,Tape.move_right_mk',ListBlank.head_mk,List.headI_cons,B]
+
+private structure WarmRetireApart {N : Nat} (m : Fin N) (a : Pair N) : Prop where
+  mark : ∀ v, a v≠m
+  pair : a false≠a true
+
+private def WarmRetireFrame {N : Nat} (m : Fin N) (a : Pair N)
+    (b z : Fin N → Tape Bool) : Prop :=
+  ∀ j, j≠m → (∀ v, j≠a v) → z j=b j
+
+private theorem warmRetire_step {Q : Type} {N : Nat} (A : FixedBitMultitape Q N)
+    (b : Fin N → Tape Bool) (s t : Q) (row : Row N)
+    (E : A.transition s (fun j => (b j).head)=some (t,row)) :
+    A.step (s,b)=some (t,fun j => recordApply (row j) (b j)) := by
+  unfold FixedBitMultitape.step
+  change (A.transition s (fun j => (b j).head)).map _=_
+  rw [E]
+  rfl
+
+private def WarmRetireLive {Q : Type} {N : Nat} (A : FixedBitMultitape Q N)
+    (n : Nat) (s t : FixedBitMultitape.Config Q N) : Prop :=
+  A.run n s=t ∧ ∀ j<n, A.step (A.run j s)≠none
+
+private theorem warmRetire_cons {Q : Type} {N : Nat} (A : FixedBitMultitape Q N)
+    {n : Nat} {s t u : FixedBitMultitape.Config Q N}
+    (E : A.step s=some t) (T : WarmRetireLive A n t u) :
+    WarmRetireLive A (n+1) s u := by
+  refine ⟨by simpa only [FixedBitMultitape.run,FixedBitMultitape.advance,E,Option.getD_some]
+    using T.1,?_⟩
+  intro j J
+  cases j with
+  | zero =>
+    change A.step s≠none
+    rw [E]
+    exact Option.some_ne_none _
+  | succ j =>
+    simpa only [FixedBitMultitape.run,FixedBitMultitape.advance,E,Option.getD_some] using
+      T.2 j (Nat.lt_of_succ_lt_succ J)
+
+private theorem warmRetire_one {Q : Type} {N : Nat} (A : FixedBitMultitape Q N)
+    {s t : FixedBitMultitape.Config Q N} (E : A.step s=some t) :
+    WarmRetireLive A 1 s t :=
+  warmRetire_cons A E ⟨rfl,fun _ J => (Nat.not_lt_zero _ J).elim⟩
+
+/-- Proof is in the caller's actual controller. There is no separate
+    retirement machine, no local halt transported after markerReady,
+    and no extra clock for role6. -/
+private theorem warmMarkerAndPair_live {Q : Type} {N : Nat} (A : FixedBitMultitape Q N)
+    (m : Fin N) (a : Pair N) (D : WarmRetireApart m a) (serialized markerReady : Q)
+    (Go : ∀ h, A.transition serialized h=warmMarkerAndPairRow m a serialized markerReady h)
+    (n : Nat) (xs : List Bool) (b : Fin N → Tape Bool) (Fit : xs.length≤n)
+    (Mark : b m=Tape.mk₁ (List.replicate n true))
+    (Raw : ∀ v, b (a v)=prepackedWordTape [] xs v) :
+    ∃ z, WarmRetireLive A (n+1) (serialized,b) (markerReady,z) ∧
+      z m=Tape.mk₁ [] ∧ (∀ v, z (a v)=Tape.mk₁ []) ∧ WarmRetireFrame m a b z := by
+  induction n generalizing xs b with
+  | zero =>
+    have E : xs=[] := List.length_eq_zero_iff.mp (Nat.eq_zero_of_le_zero Fit)
+    subst xs
+    let h := fun j => (b j).head
+    have Hm : h m=false := by rw [show h m=(b m).head from rfl,Mark]; rfl
+    have Ha (v : Bool) : h (a v)=false := by
+      change (b (a v)).head=false
+      rw [Raw]
+      cases v <;> rfl
+    have G : A.transition serialized h=some (markerReady,hold h) := by
+      rw [Go]
+      simp only [warmMarkerAndPairRow,warmMarkerRow,Hm,Ha,Bool.false_eq_true,Bool.or_self,ite_false]
+    have J : A.step (serialized,b)=some (markerReady,b) := by
+      have K := warmRetire_step A b serialized markerReady (hold h) G
+      exact K.trans (congrArg (fun z => some (markerReady,z)) (funext fun j => Tape.write_self (b j)))
+    exact ⟨b,warmRetire_one A J,Mark,fun v => (Raw v).trans (by cases v <;> rfl),
+      fun _ _ _ => rfl⟩
+  | succ n ih =>
+    let h := fun j => (b j).head
+    let active := match xs with | [] => false | _::_ => true
+    let mr := put (hold h) m (false,some .right)
+    let row := if active then setPair mr a false false .right else mr
+    let z := fun j => recordApply (row j) (b j)
+    have Hm : h m=true := by rw [show h m=(b m).head from rfl,Mark,List.replicate_succ]; rfl
+    have Ha : h (a false)=active := by
+      change (b (a false)).head=active
+      rw [Raw,recordWordHead]
+      cases xs <;> rfl
+    have G : A.transition serialized h=some (serialized,row) := by
+      rw [Go]
+      simp only [warmMarkerAndPairRow,warmMarkerRow,Hm,Ha,ite_true,mr,row]
+    have Step : A.step (serialized,b)=some (serialized,z) := warmRetire_step A b _ _ row G
+    have Rm : row m=(false,some .right) := by
+      cases H : active <;> simp [row,H,mr,setPair,put,(D.mark false).symm,(D.mark true).symm]
+    have Ra (v : Bool) : row (a v)=if active then (false,some .right) else (h (a v),none) := by
+      cases H : active <;> cases v <;>
+        simp [row,H,mr,setPair,put,hold,D.mark,D.pair]
+    have M' : z m=Tape.mk₁ (List.replicate n true) := by
+      change recordApply (row m) (b m)=_
+      rw [Rm,Mark,List.replicate_succ]
+      exact warmRetire_eraseHead true (List.replicate n true)
+    have A' (v : Bool) : z (a v)=prepackedWordTape [] xs.tail v := by
+      change recordApply (row (a v)) (b (a v))=_
+      rw [Ra,Raw]
+      cases xs with
+      | nil =>
+        change (prepackedWordTape [] [] v).write (b (a v)).head=prepackedWordTape [] [] v
+        rw [Raw,Tape.write_self]
+      | cons x ys =>
+        change ((Tape.mk₁ (wordBitCode x v :: ys.map (fun t => wordBitCode t v))).write
+          false).move .right = Tape.mk₁ (ys.map (fun t => wordBitCode t v))
+        exact warmRetire_eraseHead (wordBitCode x v) (ys.map fun t => wordBitCode t v)
+    have K : WarmRetireFrame m a b z := by
+      intro j J U
+      change recordApply (row j) (b j)=b j
+      have R : row j=(h j,none) := by
+        cases H : active <;> simp [row,H,mr,put,setPair,hold,J,U false,U true]
+      rw [R]
+      exact Tape.write_self _
+    have S : xs.tail.length≤n := by
+      cases xs with
+      | nil => exact Nat.zero_le _
+      | cons x ys => exact Nat.le_of_succ_le_succ Fit
+    obtain ⟨out,L,P,V,F⟩ := ih xs.tail z S M' A'
+    exact ⟨out,warmRetire_cons A Step L,P,V,fun j J U => (F j J U).trans (K j J U)⟩
+
+/-- The selected warm operand pair, already allocated before the
+    first cold call, now distinct from the original marker and C0. -/
+def warmSerialOperand₃ (k : Nat) (v : Bool) : Fin (tapes₃ k+1) :=
+  (address₃ k 6 v).castSucc
+
+private theorem warmSerial_operand_retire_apart₃ (k : Nat) :
+    WarmRetireApart (warmSerialMark₃ k) (warmSerialOperand₃ k) := by
+  constructor
+  · intro v E
+    have H := congrArg Fin.val E
+    cases v
+    · change 3*engineSpan k+33=3*engineSpan k+22 at H
+      omega
+    · change 3*engineSpan k+34=3*engineSpan k+22 at H
+      omega
+  · intro E
+    have H := congrArg Fin.val E
+    change 3*engineSpan k+33=3*engineSpan k+34 at H
+    omega
+
+private theorem warmSerial_c0_ne_operand₃ (k : Nat) (v : Bool) :
+    warmSerialC0Input₃ k≠warmSerialOperand₃ k v := by
+  intro E
+  have H := congrArg Fin.val E
+  cases v
+  · change 0*engineSpan k+1=3*engineSpan k+33 at H
+    omega
+  · change 0*engineSpan k+1=3*engineSpan k+34 at H
+    omega
+
+private theorem warmSerial_divisor_frame₃ (k : Nat) (b z : Fin (tapes₃ k+1) → Tape Bool)
+    (K : WarmRetireFrame (warmSerialMark₃ k) (warmSerialOperand₃ k) b z) (v : Bool) :
+    z (oldAddress (divisorAddress k v)).castSucc=b (oldAddress (divisorAddress k v)).castSucc := by
+  apply K
+  · intro E
+    have H := congrArg Fin.val E
+    cases v
+    · change 3*engineSpan k+23=3*engineSpan k+22 at H
+      omega
+    · change 3*engineSpan k+24=3*engineSpan k+22 at H
+      omega
+  · intro u E
+    have H := congrArg Fin.val E
+    cases v <;> cases u
+    · change 3*engineSpan k+23=3*engineSpan k+33 at H; omega
+    · change 3*engineSpan k+23=3*engineSpan k+34 at H; omega
+    · change 3*engineSpan k+24=3*engineSpan k+33 at H; omega
+    · change 3*engineSpan k+24=3*engineSpan k+34 at H; omega
+
+/-- Occupancy witness for a genuine operand field, regardless of its
+    order or whether the other input was an independent fixed base. -/
+theorem warmSerial_fieldFits (xs : List Bool) (fields : List (List Bool)) (M : xs ∈ fields) :
+    xs.length≤(bootWire fields).length := by
+  induction fields with
+  | nil => exact (List.not_mem_nil M).elim
+  | cons hd tl ih =>
+    change xs.length≤(prepackedField hd++bootWire tl).length
+    rw [List.length_append,fieldEncodedLength]
+    rcases List.mem_cons.mp M with H | H
+    · subst hd; omega
+    · have R := ih H
+      omega
+
+/-- The exact final serialized wire survives, both consumed role6
+    rails and the old marker are now virgin, on the same board. The
+    charge is the original marker pass, not a second erase call. -/
+theorem mountedWarmSerialRetire₃ {Q : Type} (k : Nat)
+    (A : FixedBitMultitape Q (tapes₃ k+1)) (serialized markerReady : Q)
+    (Go : ∀ h, A.transition serialized h=
+      warmMarkerAndPairRow (warmSerialMark₃ k) (warmSerialOperand₃ k) serialized markerReady h)
+    (raw packet : List Bool) (b : Fin (tapes₃ k+1) → Tape Bool)
+    (Fit : raw.length≤packet.length)
+    (Wire : b (warmSerialC0Input₃ k)=Tape.mk₁ packet)
+    (Mark : b (warmSerialMark₃ k)=Tape.mk₁ (List.replicate packet.length true))
+    (Raw : ∀ v, b (warmSerialOperand₃ k v)=prepackedWordTape [] raw v) :
+    ∃ z, WarmRetireLive A (packet.length+1) (serialized,b) (markerReady,z) ∧
+      z (warmSerialC0Input₃ k)=Tape.mk₁ packet ∧ z (warmSerialMark₃ k)=Tape.mk₁ [] ∧
+      (∀ v, z (warmSerialOperand₃ k v)=Tape.mk₁ []) ∧
+      (∀ v, z (oldAddress (divisorAddress k v)).castSucc=
+        b (oldAddress (divisorAddress k v)).castSucc) ∧
+      WarmRetireFrame (warmSerialMark₃ k) (warmSerialOperand₃ k) b z := by
+  obtain ⟨z,L,M,V,K⟩ := warmMarkerAndPair_live A (warmSerialMark₃ k) (warmSerialOperand₃ k)
+    (warmSerial_operand_retire_apart₃ k) serialized markerReady Go packet.length raw b Fit Mark Raw
+  exact ⟨z,L,(K _ (warmSerial_wire_ne_mark₃ k) (warmSerial_c0_ne_operand₃ k)).trans Wire,M,V,
+    warmSerial_divisor_frame₃ k b z K,K⟩
+
+/- The serializer's board includes the existing reset-meter tape. -/
+
+open Polynomial
+open PrimeFieldFactorization.PublicFactorOutputCodec
+open PrimeFieldFactorization.PublicFactorInputCodec
+
+private structure WarmSerialSourceApart₃ (k : Nat) (a : Pair (tapes₃ k+1)) : Prop where
+  wire : ∀ v, warmSerialC0Input₃ k ≠ a v
+  mark : ∀ v, warmSerialMark₃ k ≠ a v
+  pair : a false ≠ a true
+
+set_option maxHeartbeats 1500000 in
+/-- An optional *already owned* fixed multiply operand. The disjointness
+from the actual residue makes the later destructive role6 retirement safe.
+The square path uses no such loan. -/
+structure WarmSerialBase₃ (k : Nat) where
+  address : Pair (tapes₃ k+1)
+  wire : ∀ v : Bool, warmSerialC0Input₃ k ≠ address v
+  mark : ∀ v : Bool, warmSerialMark₃ k ≠ address v
+  pair : address false ≠ address true
+  operand : ∀ v u : Bool, address v ≠ warmSerialOperand₃ k u
+
+private def warmSerialLoan₃ (k : Nat) (i : Fin 8) (v : Bool) : Fin (tapes₃ k+1) :=
+  (oldAddress (oldAddress (loanAtIndex k i v))).castSucc
+
+def warmSerialCount₃ (k : Nat) (v : Bool) : Fin (tapes₃ k+1) :=
+  (oldAddress (c2CountAddress k v)).castSucc
+
+/-- Logical parser positions, not physical owner identifiers. With no
+independent base, positions 0 and 1 visit the same physical pair twice. -/
+def warmSerialSource₃ (k : Nat) (base : Option (WarmSerialBase₃ k))
+    (j : Fin 9) : Pair (tapes₃ k+1) :=
+  match j.val with
+  | 0 => warmSerialOperand₃ k
+  | 1 => match base with
+    | none => warmSerialOperand₃ k
+    | some a => a.address
+  | 2 => warmSerialLoan₃ k 1
+  | 3 => warmSerialLoan₃ k 2
+  | 4 => warmSerialLoan₃ k 3
+  | 5 => warmSerialCount₃ k
+  | 6 => warmSerialLoan₃ k 5
+  | 7 => warmSerialLoan₃ k 6
+  | _ => warmSerialLoan₃ k 7
+
+private def warmSerialSourceOffset₃ (j : Fin 9) : Nat :=
+  match j.val with
+  | 0 | 1 => 33
+  | 2 => 2
+  | 3 => 4
+  | 4 => 6
+  | 5 => 25
+  | 6 => 10
+  | 7 => 12
+  | _ => 14
+
+private theorem warmSerialSourceVal₃ (k : Nat) (j : Fin 9) (v : Bool) :
+    (warmSerialSource₃ k none j v).val=3*engineSpan k+warmSerialSourceOffset₃ j+bitOffset v := by
+  fin_cases j <;> cases v <;> rfl
+
+private theorem warmSerialFixedApart₃ (k : Nat) (j : Fin 9) :
+    WarmSerialSourceApart₃ k (warmSerialSource₃ k none j) := by
+  constructor
+  · intro v E
+    have H := congrArg Fin.val E
+    change 0*engineSpan k+1=(warmSerialSource₃ k none j v).val at H
+    rw [warmSerialSourceVal₃] at H
+    fin_cases j <;> simp only [warmSerialSourceOffset₃] at H <;> omega
+  · intro v E
+    have H := congrArg Fin.val E
+    change 3*engineSpan k+22=(warmSerialSource₃ k none j v).val at H
+    rw [warmSerialSourceVal₃] at H
+    fin_cases j <;> cases v <;> simp only [warmSerialSourceOffset₃,bitOffset,ite_true,
+      Bool.false_eq_true,ite_false] at H <;> omega
+  · intro E
+    have H := congrArg Fin.val E
+    rw [warmSerialSourceVal₃,warmSerialSourceVal₃] at H
+    simp only [bitOffset,ite_true,Bool.false_eq_true,ite_false] at H
+    omega
+
+private theorem warmSerialSourceApart₃ (k : Nat) (base : Option (WarmSerialBase₃ k))
+    (j : Fin 9) : WarmSerialSourceApart₃ k (warmSerialSource₃ k base j) := by
+  cases base with
+  | none => exact warmSerialFixedApart₃ k j
+  | some a =>
+    by_cases J : j=1
+    · subst j
+      exact ⟨a.wire,a.mark,a.pair⟩
+    · have E : warmSerialSource₃ k (some a) j=warmSerialSource₃ k none j := by
+        fin_cases j <;> first | exact (J rfl).elim | rfl
+      rw [E]
+      exact warmSerialFixedApart₃ k j
+
+private def warmSerialWiden₃ {l n : Nat} (E : ResidentTapeLanes l n) :
+    ResidentTapeLanes l (n+1) where
+  address i := (E.address i).castSucc
+  select j := if H : j.val<n then E.select ⟨j.val,H⟩ else none
+  selected i := by
+    change (if H : (E.address i).val<n then E.select ⟨(E.address i).val,H⟩ else none)=some i
+    rw [dite_eq_left (E.address i).isLt]
+    exact E.selected i
+  exactSelect j i H := by
+    change (if J : j.val < n then E.select ⟨j.val,J⟩ else none)=some i at H
+    by_cases J : j.val < n
+    · rw [dite_eq_left J] at H
+      have Key : E.address i = ⟨j.val,J⟩ := E.exactSelect ⟨j.val,J⟩ i H
+      exact Fin.ext (congrArg (fun v : Fin n => v.val) Key)
+    · rw [dite_eq_right J] at H
+      cases H
+
+private def warmSerialPortIndex₃ (suffix : Bool) (i : Fin 8) : Fin 9 :=
+  if suffix then i.succ else 0
+
+private def warmSerialPorts₃ (k : Nat) (base : Option (WarmSerialBase₃ k)) (suffix : Bool) :
+    Ports k (tapes₃ k+1) :=
+  let append (i : Fin 8) :=
+    let j := warmSerialPortIndex₃ suffix i
+    let a := warmSerialSource₃ k base j
+    let G := warmSerialSourceApart₃ k base j
+    three (warmSerialC0Input₃ k) (a false) (a true) (G.wire false) (G.wire true) G.pair
+  { C0 := warmSerialWiden₃ (includeLanes (includeLanes (engine k 0)))
+    -- The old relay calls its output wire C1's input. Here its role is
+    -- the original *C0* input; no engine runs in the serializer.
+    C1 := warmSerialWiden₃ (includeLanes (includeLanes (engine k 0)))
+    C2 := warmSerialWiden₃ (includeLanes (includeLanes (engine k 2)))
+    decode := append 0
+    append := append
+    a := warmSerialOperand₃ k
+    tmp := fun v => (oldAddress (oldAddress (temporaryAddress k v))).castSucc
+    highMarks := fun v => (oldAddress (oldAddress (highMarksAddress k v))).castSucc
+    wmark := warmSerialMark₃ k }
+
+private theorem warmSerialLast₃ (k : Nat) (base : Option (WarmSerialBase₃ k))
+    (suffix : Bool) (i : Fin 8) (v : Bool) :
+    last (warmSerialPorts₃ k base suffix) i v=
+      warmSerialSource₃ k base (warmSerialPortIndex₃ suffix i) v := by
+  cases v <;> rfl
+
+private theorem warmSerialLayout₃ (k : Nat) (base : Option (WarmSerialBase₃ k))
+    (suffix : Bool) (i : Fin 8) :
+    FieldLayout (warmSerialPorts₃ k base suffix) i := by
+  refine ⟨rfl,warmSerial_wire_ne_mark₃ k,?_⟩
+  intro v
+  rw [warmSerialLast₃]
+  exact (warmSerialSourceApart₃ k base (warmSerialPortIndex₃ suffix i)).mark v
+
+inductive WarmSerialPhase₃ where
+  | prefix (phase : Mid)
+  | rest (phase : Mid)
+  | serialized
+  | markerReady
+  deriving DecidableEq, Fintype
+
+/-- Position zero uses the old last-field exit. The unchanged eight
+old field labels then drive actual logical positions one through eight. -/
+def warmSerialStart₃ : WarmSerialPhase₃ := .prefix (.field 7 false)
+
+private def warmSerialPrefixTag₃ (q : Mid) : WarmSerialPhase₃ :=
+  if q=.wireStart then .rest (.field 0 false) else .prefix q
+
+private def warmSerialRestTag₃ (q : Mid) : WarmSerialPhase₃ :=
+  if q=.issue then .serialized else .rest q
+
+private def warmSerialPrefixCore₃ (P : Ports k N) : FixedBitMultitape Mid N :=
+  ⟨inferInstance, fun q h => if q=.wireStart then none else advanceMid P q h⟩
+
+private theorem warmSerialPrefixRows₃ (P : Ports k N) :
+    FieldRows (warmSerialPrefixCore₃ P) P 7 .wireStart :=
+  ⟨fun _ _ => rfl,fun _ => rfl,fun _ => rfl⟩
+
+/-- The first paid field exit switches to the old eight-field loop in
+the same physical restore row. The original final rewind changes control
+directly to 'serialized'. There are no extra phase-advance rows. -/
+def warmSerialRow₃ (k : Nat) (base : Option (WarmSerialBase₃ k))
+    (q : WarmSerialPhase₃) (h : Fin (tapes₃ k+1) → Bool) :
+    Option (WarmSerialPhase₃ × Row (tapes₃ k+1)) :=
+  match q with
+  | .prefix r =>
+    ((warmSerialPrefixCore₃ (warmSerialPorts₃ k base false)).transition r h).map
+      (fun (t,row) => (warmSerialPrefixTag₃ t,row))
+  | .rest r =>
+    (advanceMid (warmSerialPorts₃ k base true) r h).map
+      (fun (t,row) => (warmSerialRestTag₃ t,row))
+  | .serialized =>
+    warmMarkerAndPairRow (warmSerialMark₃ k) (warmSerialOperand₃ k) .serialized .markerReady h
+  | .markerReady => none
+
+def warmSerialMachine₃ (k : Nat) (base : Option (WarmSerialBase₃ k)) :
+    FixedBitMultitape WarmSerialPhase₃ (tapes₃ k+1) :=
+  ⟨inferInstance,warmSerialRow₃ k base⟩
+
+private theorem warmSerialLift₃ (k : Nat) (base : Option (WarmSerialBase₃ k))
+    (A : FixedBitMultitape Mid (tapes₃ k+1)) (tag : Mid → WarmSerialPhase₃)
+    (Rows : ∀ {q t h r}, A.transition q h=some (t,r) →
+      warmSerialRow₃ k base (tag q) h=some (tag t,r))
+    {n : Nat} {s z : FixedBitMultitape.Config Mid (tapes₃ k+1)}
+    (L : fieldLive A n s z) :
+    WarmRetireLive (warmSerialMachine₃ k base) n (tag s.1,s.2) (tag z.1,z.2) := by
+  let B := warmSerialMachine₃ k base
+  let lift (u : FixedBitMultitape.Config Mid (tapes₃ k+1)) :
+      FixedBitMultitape.Config WarmSerialPhase₃ (tapes₃ k+1) := (tag u.1,u.2)
+  have Step {s t : FixedBitMultitape.Config Mid (tapes₃ k+1)}
+      (E : A.step s=some t) : B.step (lift s)=some (lift t) := by
+    rcases s with ⟨q,b⟩
+    unfold FixedBitMultitape.step at E ⊢
+    cases H : A.transition q (fun j => (b j).head) with
+    | none => rw [H] at E; cases E
+    | some a =>
+      rcases a with ⟨u,r⟩
+      rw [H] at E
+      cases E
+      change (warmSerialRow₃ k base (tag q) (fun j => (b j).head)).map _=_
+      rw [Rows H]
+      rfl
+  have Run (j : Nat) (J : j≤n) :
+      B.run j (lift s)=lift (A.run j s) :=
+    live_prefix A B lift (fun E => Step E) j s (fun a K => L.2 a (K.trans_le J))
+  change WarmRetireLive B n (lift s) (lift z)
+  refine ⟨(Run n le_rfl).trans (congrArg lift L.1),?_⟩
+  intro j J
+  rw [Run j J.le]
+  cases E : A.step (A.run j s) with
+  | none => exact (L.2 j J E).elim
+  | some t => rw [Step E]; exact Option.some_ne_none _
+
+private theorem warmSerialJoin₃ {k : Nat} {base : Option (WarmSerialBase₃ k)}
+    {i j : Nat} {s t u : FixedBitMultitape.Config WarmSerialPhase₃ (tapes₃ k+1)}
+    (P : WarmRetireLive (warmSerialMachine₃ k base) i s t)
+    (Q : WarmRetireLive (warmSerialMachine₃ k base) j t u) :
+    WarmRetireLive (warmSerialMachine₃ k base) (i+j) s u := by
+  refine ⟨by rw [FixedBitMultitape.run_add,P.1]; exact Q.1,?_⟩
+  intro l L
+  by_cases H : l < i
+  · exact P.2 l H
+  · have K : l - i < j := by omega
+    rw [show l = i + (l - i) by omega,FixedBitMultitape.run_add,P.1]
+    exact Q.2 _ K
+
+/-- All flags and coefficient digits are carried by the *physical*
+occupied pairs. Equal payload words do not imply equal addresses. -/
+def WarmSerialWords₃ (k : Nat) (base : Option (WarmSerialBase₃ k))
+    (b : Fin (tapes₃ k+1) → Tape Bool) (payload : Fin 9 → List Bool) : Prop :=
+  ∀ j v, b (warmSerialSource₃ k base j v)=prepackedWordTape [] (payload j) v
+
+private theorem warmSerialTicks_fields₃ (ws : Fin 8 → List Bool) (js : List (Fin 8)) :
+    listedFieldTicks ws js=3*(js.map (fun j => (ws j).length)).sum+3*js.length := by
+  induction js with
+  | nil => rfl
+  | cons j js IH =>
+    change (3*(ws j).length+3)+listedFieldTicks ws js=
+      3*((ws j).length+(js.map (fun i => (ws i).length)).sum)+3*(js.length+1)
+    rw [IH]
+    omega
+
+def warmSerialClock₃ (payload : Fin 9 → List Bool) : Nat := 5*denseFieldSize payload+38
+
+/-- The actual reset-board serializer. It stops before either the
+destructive marker/role6 retirement or the next C0 loader. No mounted
+word is recreated, including the meter, F/B, and every read loan. -/
+theorem mountedWarmSerial₃ (k : Nat) (base : Option (WarmSerialBase₃ k))
+    (b : Fin (tapes₃ k+1) → Tape Bool) (payload : Fin 9 → List Bool)
+    (Heads : WarmSerialWords₃ k base b payload)
+    (W : b (warmSerialC0Input₃ k)=Tape.mk₁ [])
+    (M : b (warmSerialMark₃ k)=Tape.mk₁ []) :
+    let packet := bootWire (List.ofFn payload)
+    ∃ z, WarmRetireLive (warmSerialMachine₃ k base) (warmSerialClock₃ payload)
+      (warmSerialStart₃,b) (.serialized,z) ∧
+      z (warmSerialC0Input₃ k)=Tape.mk₁ packet ∧
+      z (warmSerialMark₃ k)=Tape.mk₁ (List.replicate packet.length true) ∧
+      WarmSerialWords₃ k base z payload ∧
+      ∀ a, a≠warmSerialC0Input₃ k → a≠warmSerialMark₃ k → z a=b a := by
+  intro packet
+  let P := warmSerialPorts₃ k base false
+  let Q := warmSerialPorts₃ k base true
+  let A := warmSerialPrefixCore₃ P
+  let fields : Fin 8 → List Bool := fun i => payload i.succ
+  let js : List (Fin 8) := List.finRange 8
+  have Pview : FieldView P 7 b [] (payload 0) [] [] := by
+    refine ⟨?_,W,M⟩
+    intro v
+    rw [show last P 7 v=warmSerialSource₃ k base 0 v from warmSerialLast₃ k base false 7 v]
+    exact Heads 0 v
+  obtain ⟨c,L,C,Park₁⟩ := fieldExact A P 7 (warmSerialLayout₃ k base false 7)
+    (warmSerialPrefixRows₃ P) b (payload 0) [] [] Pview
+  have PrefixRow {q t h r} (H : A.transition q h=some (t,r)) :
+      warmSerialRow₃ k base (warmSerialPrefixTag₃ q) h=some (warmSerialPrefixTag₃ t,r) := by
+    by_cases J : q=.wireStart
+    · subst q
+      change none=some _ at H
+      cases H
+    · have E : (warmSerialPrefixCore₃ (warmSerialPorts₃ k base false)).transition q h=
+          some (t,r) := H
+      simp only [warmSerialPrefixTag₃,J,ite_false,warmSerialRow₃,E,Option.map_some]
+  have First := warmSerialLift₃ k base A warmSerialPrefixTag₃ (fun E => PrefixRow E) L
+  have First' : WarmRetireLive (warmSerialMachine₃ k base) (3*(payload 0).length+3)
+      (warmSerialStart₃,b) (.rest (.field 0 false),c) := First
+  have Parked : fieldLoanHeads Q fields c := by
+    intro i v
+    rw [show last Q i v=warmSerialSource₃ k base i.succ v from warmSerialLast₃ k base true i v]
+    have D := warmSerialSourceApart₃ k base i.succ
+    exact (Park₁ _ (D.wire v).symm (D.mark v).symm).trans (Heads i.succ v)
+  have Chain : fieldChain js=true := by decide
+  obtain ⟨d,R,Dw,Dm,Park₂⟩ := fieldListed (recordMachine Q) Q fieldNext
+    (warmSerialLayout₃ k base true) (recordFieldRows Q) fields js Chain c
+    ((prepackedField (payload 0)).reverse++[]) (List.replicate (2*(payload 0).length+1) true++[])
+    Parked C.data C.marks
+  have Split : packet=prepackedField (payload 0)++listedFieldBits fields js := by
+    dsimp only [packet]
+    rw [List.ofFn_succ]
+    simp only [bootWire,List.flatMap_cons,listedFieldBits,js,List.ofFn_eq_map,List.flatMap_map,
+      fields]
+  have RewindW : d (wire Q)=Tape.mk₂ packet.reverse [] := by
+    rw [Split,List.reverse_append]
+    simpa only [List.append_nil] using Dw
+  have RewindM : d Q.wmark=Tape.mk₂ (List.replicate packet.length true) [] := by
+    rw [Split,List.length_append,fieldEncodedLength,
+      Nat.add_comm (2*(payload 0).length+1),List.replicate_add]
+    simpa only [List.append_nil] using Dm
+  obtain ⟨z,End,Zw,Zm,Park₃⟩ := advanceMid_wire_exact Q (warmSerial_wire_ne_mark₃ k)
+    d packet RewindW RewindM
+  have RestRow {q t h r} (H : (recordMachine Q).transition q h=some (t,r)) :
+      warmSerialRow₃ k base (warmSerialRestTag₃ q) h=some (warmSerialRestTag₃ t,r) := by
+    by_cases J : q=.issue
+    · subst q
+      change none=some _ at H
+      cases H
+    · have E : advanceMid (warmSerialPorts₃ k base true) q h=some (t,r) := H
+      simp only [warmSerialRestTag₃,J,ite_false,warmSerialRow₃,E,Option.map_some]
+  have Tail : recordLive Q (listedFieldTicks fields js) (.field 0 false,c) (.wireStart,d) := R
+  have Rest := warmSerialLift₃ k base (recordMachine Q) warmSerialRestTag₃
+    (fun E => RestRow E) (recordLive_join Q Tail End)
+  have Rest' : WarmRetireLive (warmSerialMachine₃ k base)
+      (listedFieldTicks fields js+(packet.length+2))
+      (.rest (.field 0 false),c) (.serialized,z) := Rest
+  have Sum : denseFieldSize payload=(payload 0).length+(js.map (fun j => (fields j).length)).sum := by
+    rw [denseFieldSize,List.ofFn_succ]
+    simp only [List.map_cons,List.sum_cons,js,List.ofFn_eq_map,List.map_map,Function.comp_def,fields]
+  have Clock : (3*(payload 0).length+3)+(listedFieldTicks fields js+(packet.length+2))=
+      warmSerialClock₃ payload := by
+    rw [warmSerialTicks_fields₃,show js.length=8 by decide,
+      show packet.length=2*denseFieldSize payload+9 from denseFieldWireLength payload,warmSerialClock₃]
+    omega
+  have Joined := warmSerialJoin₃ First' Rest'
+  rw [Clock] at Joined
+  have Frame (j) (JW : j≠warmSerialC0Input₃ k) (JM : j≠warmSerialMark₃ k) :
+      z j=b j := (Park₃ j JW JM).trans ((Park₂ j JW JM).trans (Park₁ j JW JM))
+  refine ⟨z,Joined,Zw,Zm,?_,Frame⟩
+  intro i v
+  have D := warmSerialSourceApart₃ k base i
+  exact (Frame _ (D.wire v).symm (D.mark v).symm).trans (Heads i v)
+
+/-- The arithmetic loader's input word is in exactly the same padded
+coefficient format as the warm carry. Interior and high zero records
+are explicit width-m all-false records of the same word. -/
+theorem warmSerialOperand_pad₃ {p : Nat} [Fact p.Prime] (e : Nat) (R : (ZMod p)[X]) :
+    rawCoefficients (denseCoeffs R (e+1))=
+      (residentDenseCoefficients (rawWidth p) e R).flatten := by
+  change ((denseCoeffs R (e+1)).map (fun c : ZMod p => canonicalBits (rawWidth p) c.val)).flatten=_
+  simp only [residentDenseCoefficients,List.map_map,Function.comp_def]
+
+/-- These are the old outer loans, *not* the nine loader slots.
+Slot 4 here is the shorter product count, and is not borrowed. -/
+def warmSerialOldLoans₃ (p e a : Nat) (Bword : List Bool) : Fin 8 → List Bool :=
+  let m := rawWidth p
+  let w := m+a
+  ![Bword,canonicalBits w (2^w/p),canonicalBits (m+1) p,List.replicate w false,
+    List.replicate (2*e-1) true,List.replicate m false,List.replicate m false,List.replicate a false]
+
+/-- Native C0 encoding of the selected multiply or square. Both inputs
+use e+1 fixed-width records, even for the zero polynomial. -/
+def warmSerialFixedFPayload₃ {k p : Nat} [Fact p.Prime]
+    (e a : Nat) (R : (ZMod p)[X]) (rhs : Option (WarmSerialBase₃ k × (ZMod p)[X])) :
+    Fin 9 → List Bool :=
+  let m := rawWidth p
+  let w := m+a
+  let Y := match rhs with | none => R | some (_,G) => G
+  denseFieldPayload (residentDenseCoefficients m e R).flatten
+    (residentDenseCoefficients m e Y).flatten (canonicalBits w (2^w/p))
+    (canonicalBits (m+1) p) (List.replicate w false) (List.replicate (2*e+1) true)
+    (List.replicate m false) (List.replicate m false) (List.replicate a false)
+
+/-- Authenticate the nine emitted words from the same reached/reset
+physical board. In the square case both admissible positions use Raw;
+in the multiply case the separate Base is an explicit live premise.
+No fixed base is extracted from F, B, or a duplicate residue. -/
+theorem warmSerialFixedFWords₃ {k p : Nat} [Fact p.Prime] (e a : Nat)
+    (R : (ZMod p)[X]) (rhs : Option (WarmSerialBase₃ k × (ZMod p)[X]))
+    (b : Fin (tapes₃ k+1) → Tape Bool) (Bword : List Bool)
+    (Raw : ∀ v, b (warmSerialOperand₃ k v)=
+      prepackedWordTape [] (rawCoefficients (denseCoeffs R (e+1))) v)
+    (Base : ∀ U G, rhs=some (U,G) → ∀ v, b (U.address v)=
+      prepackedWordTape [] (rawCoefficients (denseCoeffs G (e+1))) v)
+    (Loans : originalLoanHeads k (warmSerialOldLoans₃ p e a Bword)
+      (fun j => b (oldAddress (oldAddress j)).castSucc))
+    (Count : ∀ v, b (warmSerialCount₃ k v)=prepackedWordTape [] (List.replicate (2*e+1) true) v) :
+    WarmSerialWords₃ k (rhs.map Prod.fst) b (warmSerialFixedFPayload₃ e a R rhs) := by
+  have Padded (v : Bool) : b (warmSerialOperand₃ k v)=
+      prepackedWordTape [] (residentDenseCoefficients (rawWidth p) e R).flatten v := by
+    rw [← warmSerialOperand_pad₃]
+    exact Raw v
+  have Loan (i : Fin 8) (v : Bool) :
+      b (warmSerialLoan₃ k i v)=prepackedWordTape [] (warmSerialOldLoans₃ p e a Bword i) v := by
+    cases v
+    · exact Loans i false
+    · exact Loans i true
+  intro j v
+  fin_cases j
+  · exact Padded v
+  · cases rhs with
+    | none => exact Padded v
+    | some U =>
+      rcases U with ⟨loan,G⟩
+      have H := Base loan G rfl v
+      rw [warmSerialOperand_pad₃] at H
+      exact H
+  · exact Loan 1 v
+  · exact Loan 2 v
+  · exact Loan 3 v
+  · exact Count v
+  · exact Loan 5 v
+  · exact Loan 6 v
+  · exact Loan 7 v
+
+/-- Sufficient marker extent for the fused role6 retirement, using
+literal logical field zero of the very same packet. -/
+theorem warmSerialOperand_fits₃ {k p : Nat} [Fact p.Prime] (e a : Nat)
+    (R : (ZMod p)[X]) (rhs : Option (WarmSerialBase₃ k × (ZMod p)[X])) :
+    (rawCoefficients (denseCoeffs R (e+1))).length≤
+      (bootWire (List.ofFn (warmSerialFixedFPayload₃ e a R rhs))).length := by
+  rw [warmSerialOperand_pad₃]
+  apply warmSerial_fieldFits
+  rw [List.ofFn_eq_map]
+  exact List.mem_map.mpr ⟨0,by decide,rfl⟩
+
 end ColdFinalRelay
 
 namespace F7Fixture
