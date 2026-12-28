@@ -200,11 +200,16 @@ def residentOperandBudget := residentOperandBudgetAt 2
 
 private abbrev F7ResidentBudget := residentOperandBudget 14 14 7 4 7 3 3
 
+/-- The selected native drain can reuse a Toom loan already released by
+the final trial product and untouched by correction. -/
+def residentDrainLoanIndex (k : Nat) : Fin (toomRoleLoanCount k) :=
+  ⟨0,by unfold toomRoleLoanCount; omega⟩
+
 set_option maxRecDepth 10000 in
 set_option maxHeartbeats 1300000 in
 /-- Fixed physical placement at each chosen arity, arbitrary packet lengths. The pre-existing
 literal raw multiplication and both reciprocal calls run on the same board. -/
-theorem mountedResidentOperandsAtWithCount {k n : Nat} (hk : 0<k) (Hk : 1<k)
+theorem mountedResidentOperandsAtWithDrain {k n : Nat} (hk : 0<k) (Hk : 1<k)
     (number : Fin n ≃ ToomFixedScheduleAddr k (ResidentPackedLane k))
     (x y seed div : List Bool) (w o p : Nat) (xs : List Nat) (tail : List Bool)
     (Right : y.length≤x.length)
@@ -223,7 +228,9 @@ theorem mountedResidentOperandsAtWithCount {k n : Nat} (hk : 0<k) (Hk : 1<k)
       toomFixedBatchOutput (residentCorrectionPorts k) number ready=
         some (fun v => toomStandardBitTape (wordBitMount ⟨[],bits⟩ v)) ∧
       WordBitView (out.bank ((residentLane k) 14)) ⟨[],bits⟩ ∧
-      WordBitView (out.bank (.inl 6)) ⟨List.replicate xs.length true,[]⟩ := by
+      WordBitView (out.bank (.inl 6)) ⟨List.replicate xs.length true,[]⟩ ∧
+      WordBitView (out.bank (.inl 9)) ⟨[],List.replicate o false⟩ ∧
+      WordBitView (out.bank (.inr (residentDrainLoanIndex k))) ⟨[],[]⟩ := by
   intro source start bits
   let ruler := List.replicate w false
   let ow := List.replicate o false
@@ -328,7 +335,13 @@ theorem mountedResidentOperandsAtWithCount {k n : Nat} (hk : 0<k) (Hk : 1<k)
   have Count : WordBitView (out.bank (.inl 6)) ⟨List.replicate xs.length true,[]⟩ := by
     rw [U.egress.other _ (by intro J; have Z := Sum.inl.inj J; exact (by decide : (6 : Fin 17) ≠ 14) Z)]
     simpa only [List.append_nil,residentLane] using U.corrected.countDone
-  refine ⟨out,⟨steps,?_,Run⟩,?_,Out,Count⟩
+  have DrainWidth : WordBitView (out.bank (.inl 9)) ⟨[],List.replicate o false⟩ := by
+    rw [U.egress.other _ (by intro J; have Z := Sum.inl.inj J; exact (by decide : (9 : Fin 17) ≠ 14) Z)]
+    exact U.corrected.working.outWidth
+  have DrainLoan : WordBitView (out.bank (.inr (residentDrainLoanIndex k))) ⟨[],[]⟩ := by
+    rw [U.other _ (by intro E; cases E) (by intro i E; fin_cases i <;> cases E)]
+    exact T.trial.loans (residentDrainLoanIndex k)
+  refine ⟨out,⟨steps,?_,Run⟩,?_,Out,Count,DrainWidth,DrainLoan⟩
   · have K : ticks≤xs.length*(7*w+8)+8 := by simpa only [ruler,List.length_replicate] using L
     change steps≤(toomFullAmbientRootPhysicalBudget k x.length y.length+1)+(ticks+1)+
       reciprocalBatchToomCorrectionBudget k wide.length seed.length xs.length ruler.length div.length 0 bits.length at Clock
@@ -337,6 +350,31 @@ theorem mountedResidentOperandsAtWithCount {k n : Nat} (hk : 0<k) (Hk : 1<k)
     exact Clock.trans (Nat.add_le_add_right (Nat.add_le_add_left (Nat.succ_le_succ K) _) _)
   · rw [toomFixedBatchOutput_ready]
     exact congrArg some (funext fun v => toomStandardWordTape_eq Out v)
+
+theorem mountedResidentOperandsAtWithCount {k n : Nat} (hk : 0<k) (Hk : 1<k)
+    (number : Fin n ≃ ToomFixedScheduleAddr k (ResidentPackedLane k))
+    (x y seed div : List Bool) (w o p : Nat) (xs : List Nat) (tail : List Bool)
+    (Right : y.length≤x.length)
+    (Slots : flatBaseMixedProduct x y=packFixedBlocks w xs++tail)
+    (RawValue : represented id (flatBaseMixedProduct x y)=represented id (packFixedBlocks w xs))
+    (Bound : ∀ i ∈ xs, i<2^w) (First : seed.length≤(2*w)*xs.length)
+    (Trial : div.length≤xs.length*w) (Small : o+1≤w) (Prime : 1<p) (Output : p≤2^o)
+    (Divisor : represented id div=p) (Seed : ReciprocalCertificate p w (represented id seed)) :
+    let source := (residentOperandStartAt k) (residentOperandFields x y seed div w xs.length o)
+    let start := ResidentPacket.convolution (toomFixedProductAmbient hk (residentPrimary k) number source)
+    let bits := packFixedBlocks o (xs.map (·%p))
+    ∃ (out : FlatAttachedRadixState k (ResidentPackedLane k)),
+      let ready := toomFixedBatchAmbient hk number (.correction (.ready out))
+      ChargedSegment (residentPacketTick hk Hk number (residentPrimary k) (residentSpreadPorts k) (residentBatchWires k))
+        start (.reciprocal ready) bits ((residentOperandBudgetAt k) x.length y.length seed.length div.length w xs.length o) ∧
+      toomFixedBatchOutput (residentCorrectionPorts k) number ready=
+        some (fun v => toomStandardBitTape (wordBitMount ⟨[],bits⟩ v)) ∧
+      WordBitView (out.bank ((residentLane k) 14)) ⟨[],bits⟩ ∧
+      WordBitView (out.bank (.inl 6)) ⟨List.replicate xs.length true,[]⟩ := by
+  obtain ⟨out,Run,Port,View,Count,_,_⟩ :=
+    mountedResidentOperandsAtWithDrain hk Hk number x y seed div w o p xs tail
+      Right Slots RawValue Bound First Trial Small Prime Output Divisor Seed
+  exact ⟨out,Run,Port,View,Count⟩
 
 theorem mountedResidentOperandsAt {k n : Nat} (hk : 0<k) (Hk : 1<k)
     (number : Fin n ≃ ToomFixedScheduleAddr k (ResidentPackedLane k))

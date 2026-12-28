@@ -1109,6 +1109,84 @@ set_option maxHeartbeats 1300000 in
 The entry board is the actual argument, not rebuilt from the payload.
 This is the paid multiplication and reduction suffix only; acquiring
 its exact packed operands and prepared registers is separate. -/
+theorem mountedLiveResidentArithmeticAtWithDrain {k : Nat} (hk : 0<k) (Hk : 1<k)
+    (entry : Fin (residentDenseTapeCount k) → Tape Bool)
+    (x y seed div : List Bool) (w o p : Nat) (ds : List Nat) (tail : List Bool)
+    (E : residentTapeView (residentDenseInclusion k)
+      ((residentEntryAt k hk (residentOperandFields x y seed div w ds.length o)).1,entry)=
+      residentEntryAt k hk (residentOperandFields x y seed div w ds.length o))
+    (Longer : y.length≤x.length)
+    (Slots : flatBaseMixedProduct x y=packFixedBlocks w ds++tail)
+    (Raw : represented id (flatBaseMixedProduct x y)=represented id (packFixedBlocks w ds))
+    (Bound : ∀ i ∈ ds, i<2^w) (First : seed.length≤(2*w)*ds.length)
+    (Trial : div.length≤ds.length*w) (Small : o+1≤w) (Prime : 1<p) (Output : p≤2^o)
+    (Divisor : represented id div=p) (Seed : ReciprocalCertificate p w (represented id seed)) :
+    let oldPayload := residentOperandFields x y seed div w ds.length o
+    let bits := packFixedBlocks o (ds.map (·%p))
+    let maxTicks := residentOperandBudgetAt k x.length y.length seed.length div.length w ds.length o
+    ∃ ticks≤maxTicks, ∃ (out : FixedBitMultitape.Config (ResidentControl k hk) (residentDenseTapeCount k))
+         (old : ToomFixedBatchState k (residentPackedTapeCount k) hk) (word : BaseBitPair),
+      (residentDenseMachineAt k hk Hk).run ticks ((residentEntryAt k hk oldPayload).1,entry)=out ∧
+      residentTapeView (residentDenseInclusion k) out=residentConfig (.reciprocal old) ∧
+      (∀ j, (residentDenseInclusion k).select j=none → out.2 j=entry j) ∧
+      (∀ v, out.2 ((residentDenseNumber k).symm (.inl (.inl 14,v)))=toomStandardBitTape (word v)) ∧
+      WordBitView word ⟨[],bits⟩ ∧ toomFixedBatchOutput (residentCorrectionAt k) (residentPackedNumber k) old=
+        some (fun v => toomStandardBitTape (word v)) ∧
+      (∀ v, out.2 ((residentDenseNumber k).symm (.inl (.inl 9,v)))=
+        prepackedWordTape [] (List.replicate o false) v) ∧
+      (∀ v, out.2 ((residentDenseNumber k).symm (.inl (.inr (residentDrainLoanIndex k),v)))=Tape.mk₁ []) ∧
+      ∀ v, out.2 ((residentDenseNumber k).symm (.inl (.inl 6,v)))=
+        prepackedWordTape (List.replicate ds.length true) [] v := by
+  intro oldPayload bits maxTicks
+  obtain ⟨result,⟨ticks,Bound,Run⟩,Observe,Word,Count,Width,Loan⟩ :=
+    mountedResidentOperandsAtWithDrain hk Hk (residentPackedNumber k) x y seed div w o p ds tail Longer Slots Raw Bound First Trial Small Prime Output Divisor Seed
+  let old := toomFixedBatchAmbient hk (residentPackedNumber k) (.correction (.ready result))
+  have Ref := residentMultitape_run hk Hk (residentPackedNumber k) (residentPrimaryAt k) (residentSpreadAt k) (residentWiresAt k) ticks
+    (.convolution (toomFixedProductAmbient hk (residentPrimaryAt k) (residentPackedNumber k) ((residentStartAt k) oldPayload)))
+  rw [Run] at Ref
+  have Ref' : ((residentMachineAt k) hk Hk).run ticks ((residentEntryAt k) hk oldPayload)=residentConfig (.reciprocal old) := Ref
+  let M := (residentDenseMachineAt k) hk Hk
+  let out := M.run ticks (((residentEntryAt k) hk oldPayload).1,entry)
+  obtain ⟨Projected,Preserved⟩ :=
+    residentTapeRun (residentDenseInclusion k) ((residentMachineAt k) hk Hk) (((residentEntryAt k) hk oldPayload).1,entry) ticks
+  rw [E,Ref'] at Projected
+  let word := result.bank ((residentCorrectionAt k) 9)
+  have On : WordBitView word ⟨[],bits⟩ := Word
+  have Observed : toomFixedBatchOutput (residentCorrectionAt k) (residentPackedNumber k) old=
+      some (fun v => toomStandardBitTape (word v)) :=
+    (toomFixedBatchOutput_ready hk (residentCorrectionAt k) (residentPackedNumber k) result)
+  have TapeAt (l : ResidentPackedLane k) (v : Bool) :
+      out.2 ((residentDenseNumber k).symm (residentDenseLiftAddr k (.inl (l,v))))=
+        toomStandardBitTape (result.bank l v) := by
+    let j := (residentPackedNumber k).symm (.inl (l,v))
+    have L := congrFun (congrArg Prod.snd Projected) j
+    have H : (residentDenseInclusion k).address j=
+        (residentDenseNumber k).symm (residentDenseLiftAddr k (.inl (l,v))) := by
+      change (residentDenseNumber k).symm (residentDenseLiftAddr k
+        ((residentPackedNumber k) ((residentPackedNumber k).symm (.inl (l,v)))))=_
+      rw [Equiv.apply_symm_apply]
+    change out.2 ((residentDenseInclusion k).address j)=old.tapes j at L
+    rw [H] at L
+    refine L.trans ?_
+    change toomStandardBitTape ((dense_origin FactorizationAlgebra.MountedToomFixedSchedule
+      PrimeFieldTapeLedger.ReducedAddTape.fixedBatchTape) result.bank result.stack result.depth
+        ((residentPackedNumber k) ((residentPackedNumber k).symm (.inl (l,v)))))=_
+    rw [Equiv.apply_symm_apply]; rfl
+  have Width' (v : Bool) : out.2 ((residentDenseNumber k).symm (.inl (.inl 9,v)))=
+      prepackedWordTape [] (List.replicate o false) v :=
+    (TapeAt (.inl 9) v).trans ((toomStandardWordTape_eq Width v).trans
+      (prepackedWordTape_eq [] (List.replicate o false) v).symm)
+  have Loan' (v : Bool) :
+      out.2 ((residentDenseNumber k).symm (.inl (.inr (residentDrainLoanIndex k),v)))=Tape.mk₁ [] :=
+    (TapeAt (.inr (residentDrainLoanIndex k)) v).trans (toomStandardWordTape_eq Loan v)
+  have Output' (v : Bool) : out.2 ((residentDenseNumber k).symm (.inl (.inl 14,v)))=
+      toomStandardBitTape (word v) := TapeAt ((residentCorrectionAt k) 9) v
+  have Count' (v : Bool) : out.2 ((residentDenseNumber k).symm (.inl (.inl 6,v)))=
+      prepackedWordTape (List.replicate ds.length true) [] v :=
+    (TapeAt (.inl 6) v).trans ((toomStandardWordTape_eq Count v).trans
+      (prepackedWordTape_eq (List.replicate ds.length true) [] v).symm)
+  exact ⟨ticks,Bound,out,old,word,rfl,Projected,Preserved,Output',On,Observed,Width',Loan',Count'⟩
+
 theorem mountedLiveResidentArithmeticAt {k : Nat} (hk : 0<k) (Hk : 1<k)
     (entry : Fin (residentDenseTapeCount k) → Tape Bool)
     (x y seed div : List Bool) (w o p : Nat) (ds : List Nat) (tail : List Bool)
@@ -1133,35 +1211,10 @@ theorem mountedLiveResidentArithmeticAt {k : Nat} (hk : 0<k) (Hk : 1<k)
       WordBitView word ⟨[],bits⟩ ∧ toomFixedBatchOutput (residentCorrectionAt k) (residentPackedNumber k) old=
         some (fun v => toomStandardBitTape (word v)) := by
   intro oldPayload bits maxTicks
-  obtain ⟨result,⟨ticks,Bound,Run⟩,Observe,Word⟩ :=
-    mountedResidentOperandsAt hk Hk (residentPackedNumber k) x y seed div w o p ds tail Longer Slots Raw Bound First Trial Small Prime Output Divisor Seed
-  let old := toomFixedBatchAmbient hk (residentPackedNumber k) (.correction (.ready result))
-  have Ref := residentMultitape_run hk Hk (residentPackedNumber k) (residentPrimaryAt k) (residentSpreadAt k) (residentWiresAt k) ticks
-    (.convolution (toomFixedProductAmbient hk (residentPrimaryAt k) (residentPackedNumber k) ((residentStartAt k) oldPayload)))
-  rw [Run] at Ref
-  have Ref' : ((residentMachineAt k) hk Hk).run ticks ((residentEntryAt k) hk oldPayload)=residentConfig (.reciprocal old) := Ref
-  let M := (residentDenseMachineAt k) hk Hk
-  let out := M.run ticks (((residentEntryAt k) hk oldPayload).1,entry)
-  obtain ⟨Projected,Preserved⟩ :=
-    residentTapeRun (residentDenseInclusion k) ((residentMachineAt k) hk Hk) (((residentEntryAt k) hk oldPayload).1,entry) ticks
-  rw [E,Ref'] at Projected
-  let word := result.bank ((residentCorrectionAt k) 9)
-  have On : WordBitView word ⟨[],bits⟩ := Word
-  have Observed : toomFixedBatchOutput (residentCorrectionAt k) (residentPackedNumber k) old=
-      some (fun v => toomStandardBitTape (word v)) :=
-    (toomFixedBatchOutput_ready hk (residentCorrectionAt k) (residentPackedNumber k) result)
-  refine ⟨ticks,Bound,out,old,word,rfl,Projected,Preserved,?_,On,Observed⟩
-  intro v
-  let i := (residentPackedNumber k).symm (.inl ((residentCorrectionAt k) 9,v))
-  have Port := congrFun (congrArg Prod.snd Projected) i
-  have Address : (residentDenseInclusion k).address i=(residentDenseNumber k).symm (.inl (.inl 14,v)) := by
-    change (residentDenseNumber k).symm ((residentDenseLiftAddr k) ((residentPackedNumber k) ((residentPackedNumber k).symm (.inl ((residentCorrectionAt k) 9,v)))))=_
-    rw [Equiv.apply_symm_apply]
-    rfl
-  change out.2 ((residentDenseInclusion k).address i)=old.tapes i at Port
-  rw [Address] at Port
-  exact Port.trans (toomFixedBatchOutput_pair (residentCorrectionAt k) (residentPackedNumber k) old _ Observed v)
-
+  obtain ⟨ticks,T,out,old,word,Run,Proj,Keep,On,View,Found,_,_,_⟩ :=
+    mountedLiveResidentArithmeticAtWithDrain hk Hk entry x y seed div w o p ds tail E Longer
+      Slots Raw Bound First Trial Small Prime Output Divisor Seed
+  exact ⟨ticks,T,out,old,word,Run,Proj,Keep,On,View,Found⟩
 
 set_option maxRecDepth 10000 in
 set_option maxHeartbeats 1300000 in
@@ -2160,6 +2213,62 @@ set_option maxHeartbeats 1300000 in
 /-- The polynomial-level result of arithmetic on the authenticated
 packed-ready board, independent of how that board was reached. The
 given bank is the one the original fixed machine actually advances. -/
+theorem mountedLiveDenseProductAtWithDrain {k p : Nat} [NeZero p] (hk : 0<k) (Hk : 1<k)
+    (entry : Fin (residentDenseTapeCount k) → Tape Bool)
+    (f g : Polynomial (ZMod p)) (w o D E : Nat) (seed div : List Bool)
+    (F : f.natDegree≤D) (G : g.natDegree≤E) (Order : E≤D)
+    (P : p≤2^w) (Safe : (min D E+1)*(p-1)^2<2^w) (Small : o+1≤w)
+    (Prime : 1<p) (Fits : p≤2^o) (First : seed.length≤(2*w)*(D+E+1))
+    (Trial : div.length≤(D+E+1)*w) (Divisor : represented id div=p)
+    (Seed : ReciprocalCertificate p w (represented id seed))
+    (Input :
+      let active := residentEntryAt k hk (residentOperandFields
+        (packedResidueBits w D f) (packedResidueBits w E g) seed div w (D+E+1) o)
+      residentTapeView (residentDenseInclusion k) (active.1,entry)=active) :
+    let n := D+E+1
+    let x := packedResidueBits w D f
+    let y := packedResidueBits w E g
+    let active := residentEntryAt k hk (residentOperandFields x y seed div w n o)
+    let bits := packFixedBlocks o ((denseCoeffs (f*g) n).map ZMod.val)
+    ∃ (ticks : ℕ) (out : FixedBitMultitape.Config (ResidentControl k hk) (residentDenseTapeCount k))
+         (old : ToomFixedBatchState k (residentPackedTapeCount k) hk) (word : BaseBitPair),
+      ticks≤residentOperandBudgetAt k (w*(D+1)) (w*(E+1)) seed.length div.length w n o ∧
+      (residentDenseMachineAt k hk Hk).run ticks (active.1,entry)=out ∧
+      residentTapeView (residentDenseInclusion k) out=residentConfig (.reciprocal old) ∧
+      (∀ j, (residentDenseInclusion k).select j=none → out.2 j=entry j) ∧
+      (∀ v, out.2 ((residentDenseNumber k).symm (.inl (.inl 14,v)))=toomStandardBitTape (word v)) ∧
+      WordBitView word ⟨[],bits⟩ ∧ toomFixedBatchOutput (residentCorrectionAt k) (residentPackedNumber k) old=
+        some (fun v => toomStandardBitTape (word v)) ∧
+      (∀ v, out.2 ((residentDenseNumber k).symm (.inl (.inl 9,v)))=
+        prepackedWordTape [] (List.replicate o false) v) ∧
+      (∀ v, out.2 ((residentDenseNumber k).symm (.inl (.inr (residentDrainLoanIndex k),v)))=Tape.mk₁ []) ∧
+      ∀ v, out.2 ((residentDenseNumber k).symm (.inl (.inl 6,v)))=
+        prepackedWordTape (List.replicate n true) [] v := by
+  intro n x y active bits
+  let ds := liftedProductDigits D E f g
+  have Pos : 0<w := by omega
+  obtain ⟨N,Bound,Slots,Raw,Correct⟩ := residentPackedDigits f g w D E F G Pos P Safe
+  have DN : ds.length=n := N
+  have XL : x.length=w*(D+1) := packedResidueBitsLength w D f
+  have YL : y.length=w*(E+1) := packedResidueBitsLength w E g
+  have Long : y.length≤x.length := by
+    rw [XL,YL]
+    exact Nat.mul_le_mul_left w (Nat.succ_le_succ Order)
+  have V : residentTapeView (residentDenseInclusion k)
+      ((residentEntryAt k hk (residentOperandFields x y seed div w ds.length o)).1,entry)=
+      residentEntryAt k hk (residentOperandFields x y seed div w ds.length o) := by
+    rw [DN]
+    exact Input
+  obtain ⟨j,J,out,old,word,R,H,K,On,W,O,Width,Loan,Count⟩ := mountedLiveResidentArithmeticAtWithDrain hk Hk entry x y seed div w o p
+    ds (List.replicate w false) V Long Slots Raw Bound (by rw [DN]; exact First)
+    (by rw [DN]; exact Trial) Small Prime Fits Divisor Seed
+  rw [XL,YL,DN] at J
+  rw [DN] at R
+  change WordBitView word ⟨[],packFixedBlocks o (ds.map (·%p))⟩ at W
+  rw [Correct] at W
+  rw [DN] at Count
+  exact ⟨j,out,old,word,J,R,H,K,On,W,O,Width,Loan,Count⟩
+
 theorem mountedLiveDenseProductAt {k p : Nat} [NeZero p] (hk : 0<k) (Hk : 1<k)
     (entry : Fin (residentDenseTapeCount k) → Tape Bool)
     (f g : Polynomial (ZMod p)) (w o D E : Nat) (seed div : List Bool)
@@ -2187,27 +2296,9 @@ theorem mountedLiveDenseProductAt {k p : Nat} [NeZero p] (hk : 0<k) (Hk : 1<k)
       WordBitView word ⟨[],bits⟩ ∧ toomFixedBatchOutput (residentCorrectionAt k) (residentPackedNumber k) old=
         some (fun v => toomStandardBitTape (word v)) := by
   intro n x y active bits
-  let ds := liftedProductDigits D E f g
-  have Pos : 0<w := by omega
-  obtain ⟨N,Bound,Slots,Raw,Correct⟩ := residentPackedDigits f g w D E F G Pos P Safe
-  have DN : ds.length=n := N
-  have XL : x.length=w*(D+1) := packedResidueBitsLength w D f
-  have YL : y.length=w*(E+1) := packedResidueBitsLength w E g
-  have Long : y.length≤x.length := by
-    rw [XL,YL]
-    exact Nat.mul_le_mul_left w (Nat.succ_le_succ Order)
-  have V : residentTapeView (residentDenseInclusion k)
-      ((residentEntryAt k hk (residentOperandFields x y seed div w ds.length o)).1,entry)=
-      residentEntryAt k hk (residentOperandFields x y seed div w ds.length o) := by
-    rw [DN]
-    exact Input
-  obtain ⟨j,J,out,old,word,R,H,K,On,W,O⟩ := mountedLiveResidentArithmeticAt hk Hk entry x y seed div w o p
-    ds (List.replicate w false) V Long Slots Raw Bound (by rw [DN]; exact First)
-    (by rw [DN]; exact Trial) Small Prime Fits Divisor Seed
-  rw [XL,YL,DN] at J
-  rw [DN] at R
-  change WordBitView word ⟨[],packFixedBlocks o (ds.map (·%p))⟩ at W
-  rw [Correct] at W
+  obtain ⟨j,out,old,word,J,R,H,K,On,W,O,_,_,_⟩ :=
+    mountedLiveDenseProductAtWithDrain hk Hk entry f g w o D E seed div F G Order P Safe Small
+      Prime Fits First Trial Divisor Seed Input
   exact ⟨j,out,old,word,J,R,H,K,On,W,O⟩
 
 set_option maxRecDepth 10000 in
