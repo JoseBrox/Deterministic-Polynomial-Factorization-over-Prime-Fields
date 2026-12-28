@@ -167,4 +167,223 @@ theorem run_exact (p : WordHead) (gs : List Cell) (h : Park)
   | zero => rfl
   | succ n ih => simp only [execute.eq_2,tick,ih]
 
+namespace SmallReciprocityFeed
+
+abbrev RState := ConductorRemainderTape.State
+abbrev Class := ConductorRemainderTape.Class
+
+/-- The trial divisor rows have moved to Work.small. These are exactly
+the old off-loan owners; in particular a's MSB head is not the dividend. -/
+structure Held where
+  counter : Counter
+  gate : ConductorGateTape.State
+  raw : RawCandidateLower.Cursor
+  aMSB : List Bool
+  ports : EulerInit.Ports
+  unused : BlankLeft
+
+structure Work where
+  prime : WordHead
+  guide : List Cell
+  small : RState
+
+/-- Native left read, using the same head convention as Seat.filling.
+The reducer has an empty input field. Only a ready row borrows a bit;
+all scan/back rows remain the original reducer rows. -/
+def feedTick (s : Work) : Work × List Class :=
+  match s.small.mode,s.guide with
+  | .ready _,.stop::gs =>
+    match s.prime.past with
+    | b::ps =>
+      (⟨⟨ps,b::s.prime.rest⟩,gs,{s.small with mode := .scan b false,input := []}⟩,[])
+    | [] => (s,[])
+  | .ready _,[.start] =>
+    let z := ConductorRemainderTape.tick {s.small with input := []}
+    ({s with small := z.1},z.2)
+  | .ready _,_ => (s,[])
+  | _,_ =>
+    let z := ConductorRemainderTape.tick {s.small with input := []}
+    ({s with small := z.1},z.2)
+
+private def view (past : List Bool) (r : RState) (low : List Bool) : Work :=
+  ⟨⟨r.input++past,low⟩,List.replicate r.input.length .stop++[.start],{r with input := []}⟩
+
+private def nextLow (r : RState) (low : List Bool) : List Bool :=
+  match r.mode,r.input with
+  | .ready _,b::_ => b::low
+  | _,_ => low
+
+private theorem view_step (past : List Bool) (r : RState) (low : List Bool) :
+    let z := ConductorRemainderTape.tick r
+    feedTick (view past r low) = (view past z.1 (nextLow r low),z.2) ∧
+    z.1.input.reverse ++ nextLow r low = r.input.reverse ++ low := by
+  rcases r with ⟨m,bs,l,r⟩
+  cases m with
+  | ready c =>
+    cases bs with
+    | nil => exact ⟨rfl,rfl⟩
+    | cons b bs =>
+      constructor
+      · simp only [view,feedTick,ConductorRemainderTape.tick,nextLow,List.length_cons,
+          List.replicate_succ,List.cons_append]
+      · simp only [ConductorRemainderTape.tick,nextLow,List.reverse_cons,
+          List.append_assoc,List.singleton_append]
+  | scan c b =>
+    cases r with
+    | nil => exact ⟨rfl,rfl⟩
+    | cons a r =>
+      cases a with
+      | stop => cases l <;> exact ⟨rfl,rfl⟩
+      | start | raw | done => exact ⟨rfl,rfl⟩
+  | back u f =>
+    cases r with
+    | nil => exact ⟨rfl,rfl⟩
+    | cons a r =>
+      cases a with
+      | done => cases l <;> exact ⟨rfl,rfl⟩
+      | start | stop | raw => exact ⟨rfl,rfl⟩
+  | done | bad => exact ⟨rfl,rfl⟩
+
+/-- The original reference input is proof data. Its unread suffix is
+the part of the actual p head still to the left of the current fence. -/
+private theorem view_execute (n : Nat) (past : List Bool) (r : RState) (low : List Bool) :
+    let z := execute ConductorRemainderTape.tick n r
+    ∃ back, execute feedTick n (view past r low) = (view past z.1 back,z.2) ∧
+      z.1.input.reverse++back = r.input.reverse++low := by
+  induction n generalizing r low with
+  | zero => exact ⟨low,rfl,rfl⟩
+  | succ n ih =>
+    let q := ConductorRemainderTape.tick r
+    let l := nextLow r low
+    have H := view_step past r low
+    have row : feedTick (view past r low) = (view past q.1 l,q.2) := H.1
+    obtain ⟨back,E,F⟩ := ih q.1 l
+    refine ⟨back,?_,F.trans H.2⟩
+    rw [execute.eq_2,row]
+    change ((execute feedTick n (view past q.1 l)).1,
+      q.2++(execute feedTick n (view past q.1 l)).2) =
+      (view past (execute ConductorRemainderTape.tick n q.1).1 back,
+        q.2++(execute ConductorRemainderTape.tick n q.1).2)
+    exact congrArg (fun u : Work × List Class => (u.1,q.2++u.2)) E
+
+inductive State where
+  | seeking (old : SharedSiteEulerSeat.State)
+  | work (held : Held) (state : Work)
+
+def carried (park : Park) (msb : List Bool) (u : EulerInit.Ports) (dst : BlankLeft) : Held :=
+  ⟨park.counter,park.gate,park.raw,msb,u,dst⟩
+
+private def workAt (p : WordHead) (g : List Cell) (park : Park) : Work :=
+  ⟨p,g,⟨.ready .zero,[],park.trialLeft,park.trialRight⟩⟩
+
+/-- Retain the old forward seek. At its high blank, the first real
+small-dividend row switches ownership. No full-size residue rows are
+written and no post-classification sign or retry is taken. -/
+def tick : State → State × List Class
+  | .seeking s@(.seek p g park msb u dst) =>
+    match p.rest with
+    | _::_ => (.seeking (SharedSiteEulerSeat.tick s).1,[])
+    | [] =>
+      let z := feedTick (workAt p g park)
+      (.work (carried park msb u dst) z.1,z.2)
+  | s@(.seeking _) => (s,[])
+  | .work h s =>
+    let z := feedTick s
+    (.work h z.1,z.2)
+
+private theorem seek_lift (bs ps : List Bool) (guide : List Cell) (park : Park)
+    (msb : List Bool) (u : EulerInit.Ports) (dst : BlankLeft) :
+    let old := SharedSiteEulerSeat.State.seek ⟨ps,bs⟩ guide park msb u dst
+    execute tick bs.length (.seeking old) =
+      (.seeking (execute SharedSiteEulerSeat.tick bs.length old).1,[]) := by
+  induction bs generalizing ps guide with
+  | nil => rfl
+  | cons b bs ih =>
+    let old := SharedSiteEulerSeat.State.seek ⟨ps,b::bs⟩ guide park msb u dst
+    let next := SharedSiteEulerSeat.State.seek ⟨b::ps,bs⟩ (.stop::guide) park msb u dst
+    have A : SharedSiteEulerSeat.tick old = (next,[]) := rfl
+    have B : tick (.seeking old) = (.seeking next,[]) := rfl
+    change execute tick (bs.length+1) (.seeking old) =
+      (.seeking (execute SharedSiteEulerSeat.tick (bs.length+1) old).1,[])
+    simp only [execute.eq_2,A,B,List.nil_append]
+    exact ih (b::ps) (.stop::guide)
+
+private theorem work_lift (n : Nat) (h : Held) (s : Work) :
+    execute tick n (.work h s) =
+      let z := execute feedTick n s
+      (.work h z.1,z.2) := by
+  induction n generalizing s with
+  | zero => rfl
+  | succ n ih =>
+    rw [execute.eq_2,execute.eq_2]
+    simp only [tick,ih]
+
+private theorem high_work (n : Nat) (ps : List Bool) (g : List Cell) (park : Park)
+    (msb : List Bool) (u : EulerInit.Ports) (dst : BlankLeft) :
+    execute tick (n+1) (.seeking (.seek ⟨ps,[]⟩ g park msb u dst)) =
+      let z := execute feedTick (n+1) (workAt ⟨ps,[]⟩ g park)
+      (.work (carried park msb u dst) z.1,z.2) := by
+  rw [execute.eq_2,execute.eq_2]
+  simp only [tick,work_lift]
+
+/-- From the literal true-trial seek, borrow its occupied a-rows for
+p mod a and restore the original p and guide. The small classifier's
+single emitted class is internal to this interface. The candidate MSB
+word and all off-loan owners remain untouched for the actual caller. -/
+theorem mounted_from_true_seek (nu w p a : Nat) (ps : List Bool)
+    (counter : Counter) (gate : ConductorGateTape.State) (raw : RawCandidateLower.Cursor)
+    (trialTail : List Cell) (u : EulerInit.Ports) (dst : BlankLeft)
+    (pFit : p<2^nu) (aFit : a<2^w) (aPos : 0<a) :
+    let prime : WordHead := ⟨ps,canonicalBits nu p⟩
+    let msb := (ConductorTrialPrimeTape.candidate w a).reverse
+    let park : Park := ⟨counter,gate,raw,[.start],(encode w 0 0 a).map .raw++ .stop::trialTail⟩
+    let held := carried park msb u dst
+    ∃ rows : List Digit, rows.length=w ∧ represented Digit.p rows=a ∧
+      represented Digit.x rows=p%a ∧
+      execute tick (nu+ConductorRemainderTape.cost w nu)
+        (.seeking (.seek prime [.start] park msb u dst)) =
+        (.work held ⟨prime,[.start],
+          ⟨.done (ConductorRemainderTape.classify (p%a)),[],[.start],rows.map .raw++ .stop::trialTail⟩⟩,
+          [ConductorRemainderTape.classify (p%a)]) := by
+  intro prime msb park held
+  let bs := canonicalBits nu p
+  let g : List Cell := List.replicate nu .stop++[.start]
+  let high := SharedSiteEulerSeat.State.seek ⟨bs.reverse++ps,[]⟩ g park msb u dst
+  have P := seek_lift bs ps [.start] park msb u dst
+  dsimp only at P
+  rw [seek_exact bs ps [.start] park msb u dst] at P
+  have Seek : execute tick nu (.seeking (.seek prime [.start] park msb u dst)) =
+      (.seeking high,[]) := by
+    simpa only [bs,canonicalBits_length,prime,g,high] using P
+  obtain ⟨rows,wl,mv,rv,C⟩ := ConductorRemainderTape.compute w nu p a trialTail pFit aFit aPos
+  obtain ⟨low,E,F⟩ := view_execute (ConductorRemainderTape.cost w nu) ps
+    (ConductorRemainderTape.start w nu p a trialTail) []
+  rw [C] at E F
+  have Low : low = bs := by
+    change ([] : List Bool).reverse++low = bs.reverse.reverse++[] at F
+    simpa only [List.reverse_nil,List.nil_append,List.reverse_reverse,List.append_nil] using F
+  rw [Low] at E
+  let endWork : Work :=
+    ⟨prime,[.start],
+      ⟨.done (ConductorRemainderTape.classify (p%a)),[],[.start],rows.map .raw++ .stop::trialTail⟩⟩
+  change execute feedTick (ConductorRemainderTape.cost w nu)
+      (view ps ⟨.ready .zero,bs.reverse,[.start],park.trialRight⟩ []) =
+      (view ps ⟨.done (ConductorRemainderTape.classify (p%a)),[],[.start],
+        rows.map .raw++ .stop::trialTail⟩ bs,[ConductorRemainderTape.classify (p%a)]) at E
+  have Run : execute feedTick (ConductorRemainderTape.cost w nu)
+      (workAt ⟨bs.reverse++ps,[]⟩ g park) =
+      (endWork,[ConductorRemainderTape.classify (p%a)]) := by
+    simpa only [view,List.length_nil,List.replicate_zero,List.length_reverse,List.nil_append,canonicalBits_length,
+      bs,prime,g,park,workAt,endWork] using E
+  have Next := high_work (nu*(2*w+3)) (bs.reverse++ps) g park msb u dst
+  change execute tick (ConductorRemainderTape.cost w nu) (.seeking high) =
+      (let z := execute feedTick (ConductorRemainderTape.cost w nu) (workAt ⟨bs.reverse++ps,[]⟩ g park)
+       (.work held z.1,z.2)) at Next
+  rw [Run] at Next
+  refine ⟨rows,wl,mv,rv,?_⟩
+  rw [execute_add,Seek]
+  exact Next
+
+end SmallReciprocityFeed
+
 end PrimeFieldSetupLedger.SharedSiteEulerSeat
