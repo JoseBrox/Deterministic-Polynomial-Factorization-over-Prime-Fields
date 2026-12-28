@@ -84,6 +84,125 @@ theorem reuse (n q : Nat) (rows : List Digit) (tail : List Cell)
   rw [next H,C]
   exact B
 
+/-- Only the first two occupied rows are special. The width is the
+original raw run through its existing stop, not an incoming numeral. -/
+inductive TwoPhase where
+  | low | second | high
+
+inductive ReseedState where
+  | writing (phase : TwoPhase) (left right : List Cell)
+  | original (s : State)
+
+/-- Transfer the actual trial return's divisor head, without remounting. -/
+def startTwo (left right : List Cell) : ReseedState := .writing .low left right
+
+private def twoNext : TwoPhase → TwoPhase
+  | .low => .second
+  | .second | .high => .high
+
+private def twoValue : TwoPhase → Nat
+  | .low => 2
+  | .second => 1
+  | .high => 0
+
+private def twoRow : TwoPhase → Digit
+  | .second => ⟨false,false,true⟩
+  | .low | .high => ⟨false,false,false⟩
+
+/-- Replace only the original forward row's written digit. Its actual
+move, stop turn, and complete backwards scan are the old operations.
+A stop before both special digits cannot enter the rewind. -/
+def reseedTwoTick : ReseedState → ReseedState × List Bool
+  | .writing p l (.raw _::r) =>
+    (.writing (twoNext p) (.raw (twoRow p)::l) r,[])
+  | .writing .high (a::l) (.stop::r) =>
+    let z := tick ⟨.forward,a::l,.stop::r⟩
+    (.original z.1,z.2)
+  | .original s =>
+    let z := tick s
+    (.original z.1,z.2)
+  | s => (s,[])
+
+private def twoWords : Nat → TwoPhase → List Digit
+  | 0,_ => []
+  | n+1,p => twoRow p::twoWords n (twoNext p)
+
+private def twoPhaseAfter : Nat → TwoPhase → TwoPhase
+  | 0,p => p
+  | n+1,p => twoPhaseAfter n (twoNext p)
+
+private theorem twoEncode (n : Nat) (p : TwoPhase) :
+    twoWords n p=encode n 0 0 (twoValue p) := by
+  induction n generalizing p with
+  | zero => rfl
+  | succ n ih =>
+    change twoRow p::twoWords n (twoNext p)=_
+    rw [ih]
+    cases p <;> rfl
+
+private theorem twoHigh (n : Nat) : twoPhaseAfter n .high=.high := by
+  induction n with
+  | zero => rfl
+  | succ n ih => exact ih
+
+private theorem twoFilled (w : Nat) (W : 2≤w) : twoPhaseAfter w .low=.high := by
+  rw [show w=(w-2)+2 by omega]
+  exact twoHigh (w-2)
+
+private theorem twoScan (rows : List Digit) (p : TwoPhase) (l r : List Cell) :
+    execute reseedTwoTick rows.length (.writing p l (rows.map .raw++r)) =
+      (.writing (twoPhaseAfter rows.length p)
+        ((twoWords rows.length p).reverse.map .raw++l) r,[]) := by
+  induction rows generalizing p l with
+  | nil => rfl
+  | cons d ds ih =>
+    have H : reseedTwoTick (.writing p l ((d::ds).map .raw++r)) =
+        (.writing (twoNext p) (.raw (twoRow p)::l) (ds.map .raw++r),[]) := rfl
+    rw [List.length_cons,execute.eq_2,H]
+    simp only [List.nil_append]
+    rw [ih]
+    simp [twoPhaseAfter,twoWords,List.reverse_cons,List.append_assoc]
+
+private theorem twoOriginal (s : State) (n : Nat) :
+    execute reseedTwoTick n (.original s) =
+      let z := execute tick n s
+      (.original z.1,z.2) := by
+  induction n generalizing s with
+  | zero => rfl
+  | succ n ih =>
+    rw [execute.eq_2,execute.eq_2]
+    simp only [reseedTwoTick,ih]
+
+/-- Same occupied rows and sentinels, but canonical divisor 2 even if
+the old trial discovered another divisor. This is the ordinary reset
+clock, not a second rewrite or a second rewind. -/
+theorem reuseTwo (w : Nat) (rows : List Digit) (tail : List Cell)
+    (L : rows.length=w) (W : 2≤w) :
+    execute reseedTwoTick (cost w) (startTwo [.start] (rows.map .raw++ .stop::tail)) =
+      (.original ⟨.ready,[.start],(encode w 0 0 2).map .raw++ .stop::tail⟩,[]) := by
+  let made := twoWords w .low
+  let left := made.reverse.map Cell.raw++[.start]
+  let r := Cell.stop::tail
+  let z := backAt made.reverse r
+  have E : made=encode w 0 0 2 := twoEncode w .low
+  have K : made.reverse.length=w := by simp only [List.length_reverse,E,encode_length]
+  have F := twoScan rows .low [.start] r
+  rw [L,twoFilled w W] at F
+  have H : reseedTwoTick (.writing .high left r) = (.original z,[]) := by
+    cases C : made.reverse <;> simp [left,r,z,backAt,reseedTwoTick,tick,C]
+  have B := back made.reverse r
+  rw [K,List.reverse_reverse] at B
+  change execute tick (w+1) z =
+    (⟨.ready,[.start],made.map .raw++r⟩,[]) at B
+  have J : execute reseedTwoTick (w+1) (.original z) =
+      (.original ⟨.ready,[.start],(encode w 0 0 2).map .raw++r⟩,[]) := by
+    rw [twoOriginal,B,E]
+  change execute reseedTwoTick (cost w) (.writing .low [.start] (rows.map .raw++r)) = _
+  rw [show cost w=w+((w+1)+1) by simp [cost]; omega,execute_add,F]
+  change execute reseedTwoTick ((w+1)+1) (.writing .high left r) = _
+  rw [execute.eq_2,H]
+  simpa only [List.nil_append] using J
+
 end Reset
 
 inductive Token where | sign (negative : Bool) | bit (value : Bool) | endField | stop

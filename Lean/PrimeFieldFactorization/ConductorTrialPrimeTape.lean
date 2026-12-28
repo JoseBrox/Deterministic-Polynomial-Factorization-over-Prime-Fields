@@ -399,6 +399,16 @@ private theorem division_run (w q d : Nat) (tail : List Cell)
 def nondivisors (q d : Nat) : Prop :=
   ∀ m, d≤m → m<q → q%m ≠ 0
 
+/-- Literal retained divisor columns on a false result. In the seeded
+degree use, starting at two makes this the least proper divisor. -/
+def FalseDivisor (w N lower : Nat) (tail : List Cell) (qp qr : List Bool)
+    (l r : List Cell) : Prop :=
+  ∃ (d : Nat) (rows : List Digit),
+    lower ≤ d ∧ d < N ∧ N % d = 0 ∧
+    (∀ a, lower ≤ a → a < d → N % a ≠ 0) ∧
+    rows.length = w ∧ represented Digit.p rows = d ∧
+    qp = candidate w N ∧ qr = [] ∧ l = [.start] ∧ r = rows.map .raw ++ .stop :: tail
+
 def roundBudget (w : Nat) := (ConductorRemainderTape.cost w w+1)+(Increment.cost w+1)
 
 def budget (w q : Nat) := (q-2)*roundBudget w
@@ -409,11 +419,18 @@ private theorem increase_budget {A : Type} {S : Type} {f : S → S × List A} {a
   obtain ⟨t,ht,E⟩ := H
   exact ⟨t,Nat.le_trans ht h,E⟩
 
+/-- Literal rewound dividend and divisor rows at the original true stop. -/
+private def positiveEnd (w q : Nat) (tail : List Cell) (qp qr : List Bool)
+    (l r : List Cell) : Prop :=
+  qp = [] ∧ qr = (candidate w q).reverse ∧ l = [.start] ∧
+    r = (encode w 0 0 q).map .raw ++ .stop :: tail
+
 private theorem loop (w q d : Nat) (tail : List Cell)
     (qfit : q<2^w) (d0 : 2≤d) (dq : d<q) :
     ∃ (b : Bool) (qp qr : List Bool) (l r : List Cell),
       (b=true ↔ nondivisors q d) ∧
-      (b=true → qp=[] ∧ qr=(candidate w q).reverse) ∧
+      (b=true → positiveEnd w q tail qp qr l r) ∧
+      (b=false → FalseDivisor w q d tail qp qr l r) ∧
       ChargedSegment tick (mounted w q d tail) (.done b qp qr l r) []
         ((q-d)*roundBudget w) := by
   generalize he : q-d=m
@@ -427,12 +444,16 @@ private theorem loop (w q d : Nat) (tail : List Cell)
     · have C : classify (q%d) = .zero := (ConductorRemainderTape.classify_zero _).mpr hz
       have T : ChargedSegment tick (mounted w q d tail) (.done false (candidate w q) [] l r) []
           (ConductorRemainderTape.cost w w+1) := by simpa only [C,divResume] using R
-      refine ⟨false,candidate w q,[],l,r,?_,(fun h => by cases h),increase_budget T ?_⟩
+      refine ⟨false,candidate w q,[],l,r,?_,(fun h => by cases h),?_,increase_budget T ?_⟩
       · constructor
         · intro h
           cases h
         · intro h
           exact (h d (Nat.le_refl _) dq hz).elim
+      · intro _
+        refine ⟨d,rows,Nat.le_refl _,dq,hz,?_,wl,mv,rfl,rfl,rfl,rfl⟩
+        intro a ha hb
+        exact (Nat.not_lt_of_ge ha hb).elim
       · change ConductorRemainderTape.cost w w+1 ≤ m*roundBudget w
         calc
           _ ≤ roundBudget w := by simp [roundBudget]
@@ -459,10 +480,13 @@ private theorem loop (w q d : Nat) (tail : List Cell)
             (.done true [] (candidate w q).reverse [.start] rs) [] (Increment.cost w+1) := by
           simpa [last,incResume,rs] using S
         have M : m=1 := by omega
-        refine ⟨true,[],(candidate w q).reverse,[.start],rs,?_,(fun _ => ⟨rfl,rfl⟩),?_⟩
+        refine ⟨true,[],(candidate w q).reverse,[.start],rs,?_,?_,
+          (fun h => by cases h),?_⟩
         · refine ⟨fun _ => EB.mpr ?_,fun _ => rfl⟩
           intro a ha hb
           omega
+        · intro _
+          exact ⟨rfl,rfl,rfl,by simp only [rs,last]⟩
         · simpa only [M,Nat.one_mul,roundBudget,List.nil_append] using R.join J
       · have dq' : d+1<q := by omega
         have J : ChargedSegment tick (.increment (Increment.start (candidate w q) l r))
@@ -471,11 +495,55 @@ private theorem loop (w q d : Nat) (tail : List Cell)
             (.division ⟨⟨.ready .zero,(candidate w q).reverse,[.start],
               (encode w 0 0 (d+1)).map .raw++ .stop::tail⟩,[]⟩) [] (Increment.cost w+1)
           simpa only [last,decide_false,incResume] using S
-        obtain ⟨b,qp,qr,sl,sr,B,U,H⟩ := ih (q-(d+1)) (by omega) (d+1) (by omega) dq' rfl
-        refine ⟨b,qp,qr,sl,sr,B.trans EB.symm,U,?_⟩
-        have M : m=1+(q-(d+1)) := by omega
-        rw [M,Nat.add_mul,Nat.one_mul]
-        simpa only [roundBudget,List.nil_append] using (R.join J).join H
+        obtain ⟨b,qp,qr,sl,sr,B,U,F,H⟩ := ih (q-(d+1)) (by omega) (d+1) (by omega) dq' rfl
+        refine ⟨b,qp,qr,sl,sr,B.trans EB.symm,U,?_,?_⟩
+        · intro hb
+          obtain ⟨a,rows,ha,aq,md,first,wl,v,E₀,E₁,E₂,E₃⟩ := F hb
+          refine ⟨a,rows,by omega,aq,md,?_,wl,v,E₀,E₁,E₂,E₃⟩
+          intro j hj ja
+          by_cases eq : j=d
+          · simpa only [eq] using hz
+          · exact first j (by omega) ja
+        · have M : m=1+(q-(d+1)) := by omega
+          rw [M,Nat.add_mul,Nat.one_mul]
+          simpa only [roundBudget,List.nil_append] using (R.join J).join H
+
+/-- Retain the actual right-fence candidate and divisor rows when the
+first divider finds zero. No successor trial divisor has been launched. -/
+theorem first_divisor_zero (w q : Nat) (tail : List Cell) (qfit : q < 2^w)
+    (big : 2 < q) (zero : q % 2 = 0) :
+    ∃ rows : List Digit, rows.length = w ∧ represented Digit.p rows = 2 ∧
+      ChargedSegment tick (mounted w q 2 tail)
+        (.done false (candidate w q) [] [.start] (rows.map .raw ++ .stop :: tail)) []
+        (ConductorRemainderTape.cost w w + 1) := by
+  obtain ⟨rows, size, modulus, run⟩ :=
+    division_run w q 2 tail qfit (by omega) (by decide)
+  have hz : classify (q % 2) = .zero :=
+    (ConductorRemainderTape.classify_zero _).mpr zero
+  exact ⟨rows, size, modulus, by simpa only [hz, divResume] using run⟩
+
+/-- The existing trial run, with its same false terminal divisor retained. -/
+theorem reference_run_heads_with_divisor (w N : Nat) (tail : List Cell)
+    (fit : N<2^w) (big : 2<N) :
+    ∃ (b : Bool) (qp qr : List Bool) (l r : List Cell),
+      (b=true ↔ nondivisors N 2) ∧
+      (b=true → qp=[] ∧ qr=(candidate w N).reverse) ∧
+      (b=false → FalseDivisor w N 2 tail qp qr l r) ∧
+      ChargedSegment tick (mounted w N 2 tail) (.done b qp qr l r) [] (budget w N) := by
+  obtain ⟨b,qp,qr,l,r,H,P,F,E⟩ := loop w N 2 tail fit (by omega) big
+  exact ⟨b,qp,qr,l,r,H,(fun h => ⟨(P h).1,(P h).2.1⟩),F,E⟩
+
+/-- The same positive execution, retaining the actual divisor rows at
+its true stop. The last increment left the trial divisor at q, not 2. -/
+theorem reference_run_prime (w q : Nat) (tail : List Cell)
+    (qfit : q<2^w) (qbig : 2<q) (valid : nondivisors q 2) :
+    ChargedSegment tick (mounted w q 2 tail)
+      (.done true [] (candidate w q).reverse [.start]
+        ((encode w 0 0 q).map .raw ++ .stop :: tail)) [] (budget w q) := by
+  obtain ⟨b,qp,qr,l,r,H,P,_,E⟩ := loop w q 2 tail qfit (by omega) qbig
+  have B : b = true := H.mpr valid
+  obtain ⟨rfl,rfl,rfl,rfl⟩ := P B
+  simpa only [B,budget] using E
 
 /-- Uniform reference primality on an authenticated bit-width w candidate
 q>2. Trial divisor 2 and q's bits are mounted; all following divisors
@@ -485,8 +553,9 @@ theorem reference_run_heads (w q : Nat) (tail : List Cell) (qfit : q<2^w) (qbig 
     ∃ (b : Bool) (qp qr : List Bool) (l r : List Cell),
       (b=true ↔ nondivisors q 2) ∧
       (b=true → qp=[] ∧ qr=(candidate w q).reverse) ∧
-      ChargedSegment tick (mounted w q 2 tail) (.done b qp qr l r) [] (budget w q) :=
-  loop w q 2 tail qfit (by omega) qbig
+      ChargedSegment tick (mounted w q 2 tail) (.done b qp qr l r) [] (budget w q) := by
+  obtain ⟨b,qp,qr,l,r,H,U,_,E⟩ := reference_run_heads_with_divisor w q tail qfit qbig
+  exact ⟨b,qp,qr,l,r,H,U,E⟩
 
 theorem reference_run (w q : Nat) (tail : List Cell) (qfit : q<2^w) (qbig : 2<q) :
     ∃ (b : Bool) (qp qr : List Bool) (l r : List Cell),

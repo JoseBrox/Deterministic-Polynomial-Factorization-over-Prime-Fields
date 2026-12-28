@@ -1,0 +1,1210 @@
+import FactorizationAlgebra.PublicPrimeKeyPulse
+import FactorizationAlgebra.PublicSerialIngress
+import PrimeFieldFactorization.SetupPredicateStream
+import PrimeFieldFactorization.SetupSharedSiteEndpoint
+import PrimeFieldFactorization.SetupRawCandidateFirstComposite
+import PrimeFieldFactorization.SetupSharedSiteEulerSeat
+import FactorizationAlgebra.SharedCMWitness
+
+/-!
+Private source-only candidate; not elaborated. The query has one
+fixed, independent blank lane at serial startup. The measured gate
+at the original large regular entrance loans the same modulus and
+guide, then uses the existing lookup on the returned query. The
+first cold or warm boundary stops this work: no CM payload, cold
+builder, odd-prime scheduler, or cache consumer is implemented.
+
+Base dependency for the exact key-pulse leaf:
+a799b5bc5e290d5f5586586c084beb56bcdf86b32a277ecfa026ac3815c95b50
+-/
+
+namespace PrimeFieldTapeLedger.ReducedAddTape.PublicSerialPrimeLookup
+
+open PrimeFieldSetupLedger
+open PublicHigherNormalizeRows (Row Fixed)
+open PublicHigherDerivativeShapeJoin (Lanes)
+open PublicSerialIngress (HigherState serialShapeStart serialShapeTick)
+
+abbrev Serial (C k : ℕ) := HigherState (PublicHigherDerivativeShapeJoin.State C k) k
+abbrev Event := Sum Bool ConductorCaller.Out
+
+/-- Already-owned lanes, not a decoded cache result. With no request,
+the old serial controller continues and never opens the spare query. -/
+structure Request where
+  cache : SearchTape.Head
+  park : PredicateStream.Stream
+
+/-- Everything at the original gate except the two heads loaned to
+the pulse. In particular there is no second copy of the modulus or
+guide in the parked row. The real stride output is not the query. -/
+structure Held (k : ℕ) where
+  wire : WordHead
+  strideOut : PackedHead
+  live : Lanes
+  degreeWidth : UnaryIndexTape.State
+  modulusWidth : UnaryIndexTape.State
+  board : WiredSchoolbookState k (Fin 6)
+  roles : TapeRoles
+  tapes : ThreeTapes
+  multiplier : WordHead
+  here : List Cell
+  master : WordHead
+  input : PackedHead
+  output : PackedHead
+  fixed : Fixed
+
+private def hold {k : ℕ} (wire : WordHead) (r : Row)
+    (out : PackedHead) (live : Lanes) (d w : UnaryIndexTape.State)
+    (z : WiredSchoolbookState k (Fin 6)) : Held k :=
+  ⟨wire,out,live,d,w,z,r.frame.roles,r.frame.tapes,r.frame.multiplier,r.frame.here,
+    r.master,r.input,r.output,r.fixed⟩
+
+private def originalGate {C k : ℕ} (h : Held k) (p : WordHead) (guide : List Cell) :
+    Serial C k :=
+  let r : Row := ⟨⟨h.roles,h.tapes,p,h.multiplier,guide,h.here⟩,
+    h.master,h.input,h.output,h.fixed⟩
+  let large : PublicHigherDerivativeRoute.State C k :=
+    .large (.regular r h.strideOut) h.degreeWidth h.modulusWidth h.board
+  .running h.wire (.prior (.prior (.prior (.prior large))) h.live)
+
+/-- The next old row would advance the existing stride join.
+Intercept only the measured large regular state, not the small
+regular state or any symbolic recomputation of the cutoff. -/
+private def take {C k : ℕ} : Serial C k → Option (Held k × WordHead × List Cell)
+  | .running wire (.prior (.prior (.prior (.prior (.large (.regular r out) d w z)))) live) =>
+      some (hold wire r out live d w z,r.frame.modulus,r.frame.left)
+  | _ => none
+
+inductive State (C k : ℕ) where
+  | prior (s : Serial C k) (query : SearchTape.Head) (request : Option Request)
+  | pulse (s : Held k) (request : Request) (work : PublicPrimeKeyPulse.State)
+  | lookup (resume : Serial C k) (workflow : PredicateStream.Workflow)
+
+/-- The only virgin query mount. No later mode clears or allocates it.
+The optional Request carries an already-mounted dictionary and input
+park, not a record claiming valid selected-site data. -/
+def start {C k : ℕ} (wire : List Bool) (a b : BaseBitPair)
+    (w : PublicHigherCutoffOperands.Work k) (request : Option Request := none) : State C k :=
+  .prior (serialShapeStart wire a b w) ⟨[],[]⟩ request
+
+def tick {C k : ℕ} (live : Lanes) : State C k → State C k × List Event
+  | .prior s query none =>
+      let q := serialShapeTick live s
+      (.prior q.1 query none,q.2.map Sum.inl)
+  | .prior s query (some request) =>
+      match take s with
+      | none =>
+          let q := serialShapeTick live s
+          (.prior q.1 query (some request),q.2.map Sum.inl)
+      | some (held,p,guide) =>
+          (.pulse held request ⟨.first,p,guide,query⟩,[])
+  | .pulse held request work =>
+      match work.mode with
+      | .done =>
+          let old : Serial C k := originalGate held work.source work.guide
+          let search : SearchTape.State := ⟨.cmp true,work.query,request.cache⟩
+          (.lookup old (PredicateStream.lookupFirst search request.park),[])
+      | _ =>
+          let a := PublicPrimeKeyPulse.tick work
+          (.pulse held request a.1,a.2.map Sum.inl)
+  | s@(.lookup old workflow) =>
+      match workflow with
+      | .lookup _ _ | .warmReturn _ _ =>
+          let a := PredicateStream.tick workflow
+          (.lookup old a.1,a.2.map Sum.inr)
+      | _ => (s,[])
+
+/-!
+Checking/ownership plan:
+
+* No-request projection is definitionally one old step with the
+  same events in the left sum. Induct with execute.eq_1/eq_2 and
+  List.map_append. A small or not-yet-classified requested state also
+  delegates without reading the spare lanes.
+* Use the exact serialShapeStart/serialShapeTick startup and the
+  literal matched tag. The old guard/stride/rows shape maps .prior
+  through four layers. The physical cutoff-to-stride theorem already
+  supplies Origin, modulus word, and one existing stride admission row.
+  Recover the pre-admission fence by cutting there (before_switch
+  or a local one-row splice), not by running the measured cutoff again.
+  Holding and returning the two pulse heads reconstructs originalGate
+  exactly; the old stride admission row can still be paid once.
+* Because the original Row is absent from Held while the source and
+  guide are out on loan, the restoration uses actual returned heads.
+  The prime identity comes from origin_reads and originRow, plus
+  PublicPrimeKeyPulse.native_prime. Starting the lookup takes the
+  literally returned query and original cache, not SearchTape.ready,
+  keyBits, pack, or a duplicate source mount. The two explicit new
+  switch rows add 2 to the native pulse clock 2L+4; no lookup tariff
+  is included in that sum.
+* In the lookup phase stop at the very first coldPrep, warmDone,
+  or lookupBad. For warm use lookupFirst_hit (a cold/bad state cannot
+  re-enter a warm path); for miss transport lookup_miss_exec's silent
+  single comparison/read-free sweep to missSentinel and the existing
+  one row into coldPrep, as in lookupFirst_miss. Do not copy
+  prepare_after_miss or continue the per-r index producer. Under the
+  original mounted dictionary hypotheses the warm clock is the
+  existing comparison plus readCost; the miss is comparison plus 1.
+  The warm frame is only a tagged event, not authenticated (a,u,t).
+  ColdPrep merely returns untouched park and rewound q/cache.
+  Resume is a parked old serial state in either case, not an
+  execution of the old continuation or a new main driver result.
+* This is eager on the measured large route when an actual Request
+  is present. Deferring to the first accepted firstComputedSplit
+  would avoid a query when all semantic jobs are singletons; there is
+  no checked mounted DDF/accepted-F odd-CM demand edge at present.
+  Do not invent that event or charge this as installation.
+-/
+
+open PublicNonmonicLinearOutput (wordCost)
+
+variable {C k : ℕ}
+
+/-- An absent request keeps the old driver and its ordered emissions, with
+no query reads, writes or added selector rows. -/
+theorem no_request_exact (live : Lanes) (n : ℕ) (s : Serial C k)
+    (q : SearchTape.Head) :
+    execute (tick live) n (.prior s q none) =
+      let a := execute (serialShapeTick live) n s
+      (.prior a.1 q none,a.2.map Sum.inl) := by
+  induction n generalizing s with
+  | zero => rfl
+  | succ n ih =>
+    simp only [execute.eq_2,tick,ih,List.map_append]
+
+/-- The literal measured large inlet immediately before the old stride
+admission, with its normalizer's actual row and all other owners. -/
+def measuredGate (wire : WordHead) (r : Row) (out : PackedHead)
+    (owner : Lanes) (d w : UnaryIndexTape.State)
+    (z : WiredSchoolbookState k (Fin 6)) : Serial C k :=
+  .running wire (.prior (.prior (.prior (.prior (.large (.regular r out) d w z)))) owner)
+
+private theorem join_empty {S E : Type*} (step : S → S × List E)
+    {a b c : S} {i j : ℕ} {es : List E}
+    (A : execute step i a = (b,[])) (B : execute step j b = (c,es)) :
+    execute step (i+j) a = (c,es) := by
+  simp only [execute_add,A,B,List.nil_append]
+
+private theorem restore_measuredGate (wire : WordHead) (r : Row) (out : PackedHead)
+    (owner : Lanes) (d w : UnaryIndexTape.State) (z : WiredSchoolbookState k (Fin 6)) :
+    originalGate (hold wire r out owner d w z) r.frame.modulus r.frame.left =
+      measuredGate (C := C) wire r out owner d w z := by
+  rcases r with ⟨⟨roles,tapes,p,mul,left,here⟩,master,input,output,fixed⟩
+  rfl
+
+/-- Proof-only remaining clock. It counts the saved pending bit and the
+real separator row before rewind. In particular a successful pulse cannot
+have been at its absorbing `.done` one tick early. -/
+private def pulseLeft (s : PublicPrimeKeyPulse.State) : ℕ :=
+  match s.mode with
+  | .first | .copy _ => 2*s.source.rest.length+s.guide.length+1
+  | .back => s.guide.length
+  | .done | .bad => 0
+
+private theorem pulse_bad_idle (s : PublicPrimeKeyPulse.State)
+    (bad : s.mode = .bad) (n : ℕ) :
+    execute PublicPrimeKeyPulse.tick n s = (s,[]) := by
+  have E : PublicPrimeKeyPulse.tick s = (s,[]) := by
+    simp only [PublicPrimeKeyPulse.tick,bad]
+  induction n with
+  | zero => rfl
+  | succ n ih => simp only [execute.eq_2,E,ih,List.nil_append]
+
+private theorem pulse_left_step (s : PublicPrimeKeyPulse.State) (done : s.mode ≠ .done)
+    (good : (PublicPrimeKeyPulse.tick s).1.mode ≠ .bad) :
+    pulseLeft s = pulseLeft (PublicPrimeKeyPulse.tick s).1 + 1 := by
+  rcases s with ⟨mode,⟨ps,rs⟩,guide,q⟩
+  cases mode with
+  | done => exact (done rfl).elim
+  | bad => exact (good rfl).elim
+  | first =>
+    cases rs with
+    | nil => cases E : q.cur <;> simp_all [PublicPrimeKeyPulse.tick]
+    | cons b bs =>
+      cases E : q.cur <;>
+        simp_all [PublicPrimeKeyPulse.tick,pulseLeft,WordHead.advance]
+      omega
+  | copy pending =>
+    cases rs with
+    | nil =>
+      cases E : q.cur <;> cases pending <;>
+        simp_all [PublicPrimeKeyPulse.tick,pulseLeft]
+    | cons b bs =>
+      cases E : q.cur <;>
+        simp_all [PublicPrimeKeyPulse.tick,pulseLeft,WordHead.advance]
+      omega
+  | back =>
+    cases guide with
+    | nil => exact (good rfl).elim
+    | cons c cs =>
+      cases c <;> cases cs <;> cases ps <;>
+        simp_all [PublicPrimeKeyPulse.tick,pulseLeft]
+
+private theorem pulse_live_step (live : Lanes) (holdRow : Held k) (req : Request)
+    (s : PublicPrimeKeyPulse.State) (done : s.mode ≠ .done) :
+    tick (C := C) live (.pulse holdRow req s) =
+      let a := PublicPrimeKeyPulse.tick s
+      (.pulse holdRow req a.1,a.2.map Sum.inl) := by
+  cases h : s.mode <;> first | exact (done h).elim | simp only [tick,h]
+
+private theorem pulse_lift (live : Lanes) (holdRow : Held k) (req : Request)
+    {s z : PublicPrimeKeyPulse.State} {n : ℕ}
+    (H : execute PublicPrimeKeyPulse.tick n s = (z,[])) (good : z.mode ≠ .bad)
+    (cap : n ≤ pulseLeft s) :
+    execute (tick (C := C) live) n (.pulse holdRow req s) = (.pulse holdRow req z,[]) := by
+  induction n generalizing s with
+  | zero =>
+    have E : s = z := (Prod.mk.inj H).1
+    subst s
+    rfl
+  | succ n ih =>
+    have nd : s.mode ≠ .done := by
+      intro hd
+      simp only [pulseLeft,hd] at cap; omega
+    cases T : PublicPrimeKeyPulse.tick s with
+    | mk a u =>
+      cases Q : execute PublicPrimeKeyPulse.tick n a with
+      | mk b v =>
+        have E : (b,u ++ v) = (z,([] : List Bool)) := by
+          simpa only [execute.eq_2,T,Q] using H
+        obtain ⟨hb,hu⟩ := Prod.mk.inj E
+        obtain ⟨rfl,rfl⟩ := List.append_eq_nil_iff.mp hu
+        subst b
+        have na : a.mode ≠ .bad := by
+          intro ba
+          rw [pulse_bad_idle a ba n] at Q
+          exact good ((Prod.mk.inj Q).1 ▸ ba)
+        have drop : pulseLeft s = pulseLeft a + 1 := by
+          have ha : (PublicPrimeKeyPulse.tick s).1.mode ≠ .bad := by
+            simpa only [T] using na
+          simpa only [T] using pulse_left_step s nd ha
+        have R := ih Q (by omega)
+        have step : tick (C := C) live (.pulse holdRow req s) = (.pulse holdRow req a,[]) := by
+          simpa only [T,List.map_nil] using pulse_live_step (C := C) live holdRow req s nd
+        simp only [execute.eq_2,step,R,List.nil_append]
+
+/-- Native pulse plus the actual request admission and lookup-entry rows.
+No lookup tick is included. -/
+def primeGateCost (p : ℕ) : ℕ :=
+  1+wordCost (PublicNonmonicPowerIngress.mountedWidth p)+1
+
+/-- Uses the original normalized row's modulus and left guide. The request
+already owns its cache and parked stream; neither is prepared by this
+segment. The literal returned query, not a reconstruction, enters lookup. -/
+theorem mounted_prime_lookup_start {p : ℕ} [Fact p.Prime] (hp : 2 < p)
+    (live owner : Lanes) (wire : WordHead) (r : Row) (out : PackedHead)
+    (d w : UnaryIndexTape.State) (z : WiredSchoolbookState k (Fin 6))
+    (pre : List (ZMod p)) (lead : ZMod p) (e : List Bool)
+    (H : PublicHigherDerivativeRoute.Origin pre lead e r)
+    (req : Request) (old : List FrontHitTape.Cell) :
+    let s := measuredGate (C := C) wire r out owner d w z
+    let m := SearchTape.ready (FrontHitTape.keyBits p) [] old
+    execute (tick live) (primeGateCost p) (.prior s ⟨[],[]⟩ (some req)) =
+      (.lookup s (PredicateStream.lookupFirst ⟨.cmp true,m.query,req.cache⟩ req.park),[]) := by
+  intro s m
+  let holdRow := hold wire r out owner d w z
+  let a : PublicPrimeKeyPulse.State := ⟨.first,r.frame.modulus,r.frame.left,⟨[],[]⟩⟩
+  let b : PublicPrimeKeyPulse.State := ⟨.done,r.frame.modulus,r.frame.left,m.query⟩
+  let t := wordCost (PublicNonmonicPowerIngress.mountedWidth p)
+  have hm := (PublicHigherDerivativeRoute.origin_reads pre lead e r H).1
+  have guide : r.frame.left = [.start] := by
+    obtain ⟨l,last,master,rfl,_,_,_⟩ := H
+    rfl
+  have E : execute PublicPrimeKeyPulse.tick t a = (b,[]) := by
+    simpa only [t,a,b,m,hm,guide] using PublicPrimeKeyPulse.native_prime p hp old
+  have cap : t ≤ pulseLeft a := by
+    simp only [t,a,hm,guide,pulseLeft,canonicalBits_length,wordCost,List.length_cons,
+      List.length_nil]
+    omega
+  have A : execute (tick live) 1 (.prior s ⟨[],[]⟩ (some req)) =
+      (.pulse holdRow req a,[]) := rfl
+  have B := pulse_lift (C := C) live holdRow req E
+    (by intro bad; cases bad) cap
+  have restore : originalGate (C := C) holdRow r.frame.modulus r.frame.left = s :=
+    restore_measuredGate wire r out owner d w z
+  have D : execute (tick live) 1 (.pulse holdRow req b) =
+      (.lookup s (PredicateStream.lookupFirst ⟨.cmp true,m.query,req.cache⟩ req.park),[]) := by
+    change (State.lookup (originalGate (C := C) holdRow r.frame.modulus r.frame.left)
+      (PredicateStream.lookupFirst ⟨.cmp true,m.query,req.cache⟩ req.park),[]) = _
+    rw [restore]
+  change execute (tick live) ((1+t)+1) _ = _
+  exact join_empty _ (join_empty _ A B) D
+
+/-- The autonomous preparation and caller families cannot enter the
+lookup family. The gate clamps the actual miss at cold entry. -/
+private def uncold : PredicateStream.Workflow → Prop
+  | .preparing _ _ | .caller _ | .coldPrep _ _ _ | .coldCaller _ _ => False
+  | _ => True
+
+private theorem uncold_predecessor (a : PredicateStream.Workflow)
+    (h : uncold (PredicateStream.tick a).1) : uncold a := by
+  cases a with
+  | preparing s c =>
+    let z := PredicateStream.delta s
+    change uncold
+      ((if z.mode = .ready then
+          PredicateStream.Workflow.caller (.find c z.right)
+        else .preparing z c),([] : List ConductorCaller.Out)).1 at h
+    split at h <;> exact h
+  | caller s => exact h
+  | coldPrep s q c =>
+    let z := PredicateStream.delta s
+    change uncold
+      ((if z.mode = .ready then
+          PredicateStream.Workflow.coldCaller (.produce (.boot z.right) q c) z.unread
+        else .coldPrep z q c),([] : List ConductorCaller.Out)).1 at h
+    split at h <;> exact h
+  | coldCaller s tail => exact h
+  | _ => trivial
+
+private theorem lookup_noncold_step (live : Lanes) (old : Serial C k)
+    (a : PredicateStream.Workflow) (h : uncold a) :
+    tick live (.lookup old a) =
+      let b := PredicateStream.tick a
+      (.lookup old b.1,b.2.map Sum.inr) := by
+  cases a <;> first | exact h.elim | rfl
+
+private theorem lookup_noncold_run (live : Lanes) (old : Serial C k)
+    {a b : PredicateStream.Workflow} {n : ℕ} {es : List ConductorCaller.Out}
+    (E : execute PredicateStream.tick n a = (b,es)) (hb : uncold b) :
+    execute (tick live) n (.lookup old a) = (.lookup old b,es.map Sum.inr) := by
+  induction n generalizing a es with
+  | zero =>
+    obtain ⟨rfl,rfl⟩ := Prod.mk.inj E
+    rfl
+  | succ n ih =>
+    cases T : PredicateStream.tick a with
+    | mk c u =>
+      cases Q : execute PredicateStream.tick n c with
+      | mk d v =>
+        have E' : (d,u ++ v) = (b,es) := by
+          simpa only [execute.eq_2,T,Q] using E
+        obtain ⟨hd,hes⟩ := Prod.mk.inj E'
+        subst d
+        have hc : uncold c := by
+          have backwards (s : PredicateStream.Workflow) (j : ℕ) :
+              uncold (execute PredicateStream.tick j s).1 → uncold s := by
+            induction j generalizing s with
+            | zero => exact fun h => h
+            | succ j ih =>
+              exact fun h => uncold_predecessor s (ih (PredicateStream.tick s).1 h)
+          apply backwards c n
+          simpa only [Q] using hb
+        have ha : uncold a := uncold_predecessor a (by simpa only [T] using hc)
+        have S : tick live (.lookup old a) = (.lookup old c,u.map Sum.inr) := by
+          simpa only [T] using lookup_noncold_step live old a ha
+        rw [execute.eq_2,S]
+        change ((execute (tick live) n (.lookup old c)).1,
+          u.map Sum.inr ++ (execute (tick live) n (.lookup old c)).2) = _
+        rw [ih Q,← hes,List.map_append]
+
+private theorem search_stopped (s : SearchTape.State)
+    (h : s.phase = .missReady ∨ s.phase = .reject) (n : ℕ) :
+    execute SearchTape.tick n s = (s,[]) := by
+  have E : SearchTape.tick s = (s,[]) := by
+    rcases h with e|e <;> simp only [SearchTape.tick,e]
+  induction n with
+  | zero => rfl
+  | succ n ih => simp only [execute.eq_2,E,ih,List.nil_append]
+
+/-- Embed the existing silent miss prefix, ending *on* the actual cache
+sentinel. No warm/cold handoff can have happened within that prefix:
+the two absorbing search phases are excluded by its exact endpoint. -/
+private theorem quiet_lookup_run (live : Lanes) (old : Serial C k)
+    (park : PredicateStream.Stream) {a b : SearchTape.State} {n : ℕ}
+    (E : execute SearchTape.tick n a = (b,[]))
+    (bm : b.phase ≠ .missReady) (br : b.phase ≠ .reject) :
+    execute (tick live) n (.lookup old (.lookup a park)) =
+      (.lookup old (.lookup b park),[]) := by
+  induction n generalizing a with
+  | zero =>
+    have eq : a = b := (Prod.mk.inj E).1
+    subst a
+    rfl
+  | succ n ih =>
+    cases T : SearchTape.tick a with
+    | mk c u =>
+      cases Q : execute SearchTape.tick n c with
+      | mk d v =>
+        have E' : (d,u ++ v) = (b,([] : List (Option Bool))) := by
+          simpa only [execute.eq_2,T,Q] using E
+        obtain ⟨hd,hu⟩ := Prod.mk.inj E'
+        obtain ⟨rfl,rfl⟩ := List.append_eq_nil_iff.mp hu
+        subst d
+        have safe (h : c.phase = .missReady ∨ c.phase = .reject) : False := by
+          rw [search_stopped c h n] at Q
+          rcases h with h|h
+          · exact bm ((Prod.mk.inj Q).1 ▸ h)
+          · exact br ((Prod.mk.inj Q).1 ▸ h)
+        have S : tick live (.lookup old (.lookup a park)) = (.lookup old (.lookup c park),[]) := by
+          have cm : c.phase ≠ .missReady := fun h => safe (Or.inl h)
+          have cr : c.phase ≠ .reject := fun h => safe (Or.inr h)
+          simp [tick,PredicateStream.tick,T,cm,cr]
+        simp only [execute.eq_2,S,ih Q,List.nil_append]
+
+variable {V : Type*}
+
+/-- Paid lookup followed by the real warm return. The installed record
+and its width are existing authenticated data, not outputs of setup. -/
+theorem mounted_prime_lookup_hit {p : ℕ} [Fact p.Prime] (hp : 2 < p)
+    (live owner : Lanes) (wire : WordHead) (r : Row) (out : PackedHead)
+    (d w : UnaryIndexTape.State) (z : WiredSchoolbookState k (Fin 6))
+    (pre : List (ZMod p)) (lead : ZMod p) (e : List Bool)
+    (H : PublicHigherDerivativeRoute.Origin pre lead e r)
+    (req : Request) (enc : V → List Bool) (width : ℕ → ℕ)
+    (records : List (ℕ × V)) (v : V)
+    (hw : ∀ a ∈ records, width a.1 = (enc a.2).length)
+    (found : (PrimeFieldSetupLedger.lookup (SearchTape.cmpCost width) p records).1 = some v)
+    (mounted : req.cache =
+      (SearchTape.ready (FrontHitTape.keyBits p) [] (FrontHitTape.pack enc records)).cache) :
+    let s := measuredGate (C := C) wire r out owner d w z
+    let m := SearchTape.ready (FrontHitTape.keyBits p) [] (FrontHitTape.pack enc records)
+    let t := (PrimeFieldSetupLedger.lookup (SearchTape.cmpCost width) p records).2 +
+      SearchTape.readCost enc p v
+    execute (tick live) (primeGateCost p+t) (.prior s ⟨[],[]⟩ (some req)) =
+      (.lookup s (.warmDone m.query req.cache req.park),
+        ((FrontHitTape.frame (enc v)).map ConductorCaller.Out.payload).map Sum.inr) := by
+  intro s m t
+  have A := mounted_prime_lookup_start (C := C) hp live owner wire r out d w z
+    pre lead e H req (FrontHitTape.pack enc records)
+  change req.cache = m.cache at mounted
+  have ready : (⟨.cmp true,m.query,req.cache⟩ : SearchTape.State) = m := by
+    simp only [mounted, m, SearchTape.ready]
+  change execute (tick live) (primeGateCost p) (.prior s ⟨[],[]⟩ (some req)) =
+    (.lookup s (PredicateStream.lookupFirst ⟨.cmp true,m.query,req.cache⟩ req.park),[]) at A
+  rw [ready] at A
+  have B := PredicateStream.lookupFirst_hit enc width p records v [] req.park hw found
+  have lift := lookup_noncold_run live s B (by trivial)
+  change execute (tick live) t (.lookup s (PredicateStream.lookupFirst m req.park)) =
+    (.lookup s (.warmDone m.query m.cache req.park),
+      ((FrontHitTape.frame (enc v)).map ConductorCaller.Out.payload).map Sum.inr) at lift
+  simpa only [mounted] using join_empty _ A lift
+
+/-- The charged miss stops before any read of the parked predicate stream.
+The one terminal row steps right of the original cache sentinel. -/
+theorem mounted_prime_lookup_miss {p : ℕ} [Fact p.Prime] (hp : 2 < p)
+    (live owner : Lanes) (wire : WordHead) (r : Row) (out : PackedHead)
+    (d w : UnaryIndexTape.State) (z : WiredSchoolbookState k (Fin 6))
+    (pre : List (ZMod p)) (lead : ZMod p) (e : List Bool)
+    (H : PublicHigherDerivativeRoute.Origin pre lead e r)
+    (req : Request) (enc : V → List Bool) (width : ℕ → ℕ)
+    (records : List (ℕ × V))
+    (hw : ∀ a ∈ records, width a.1 = (enc a.2).length)
+    (absent : p ∉ records.map Prod.fst)
+    (mounted : req.cache =
+      (SearchTape.ready (FrontHitTape.keyBits p) [] (FrontHitTape.pack enc records)).cache) :
+    let s := measuredGate (C := C) wire r out owner d w z
+    let m := SearchTape.ready (FrontHitTape.keyBits p) [] (FrontHitTape.pack enc records)
+    let t := (PrimeFieldSetupLedger.lookup (SearchTape.cmpCost width) p records).2
+    execute (tick live) ((primeGateCost p+t)+1) (.prior s ⟨[],[]⟩ (some req)) =
+      (.lookup s (.coldPrep req.park m.query req.cache),[]) := by
+  intro s m t
+  let miss := SearchTape.missSentinel (FrontHitTape.keyBits p) [] (FrontHitTape.pack enc records)
+  have A := mounted_prime_lookup_start (C := C) hp live owner wire r out d w z
+    pre lead e H req (FrontHitTape.pack enc records)
+  change req.cache = m.cache at mounted
+  have ready : (⟨.cmp true,m.query,req.cache⟩ : SearchTape.State) = m := by
+    simp only [mounted, m, SearchTape.ready]
+  change execute (tick live) (primeGateCost p) (.prior s ⟨[],[]⟩ (some req)) =
+    (.lookup s (PredicateStream.lookupFirst ⟨.cmp true,m.query,req.cache⟩ req.park),[]) at A
+  rw [ready] at A
+  have B : execute SearchTape.tick t m = (miss,[]) :=
+    SearchTape.lookup_miss_exec enc width p records [] hw absent
+  have Q := quiet_lookup_run live s req.park B
+    (by change SearchTape.Phase.missBack ≠ .missReady; decide)
+    (by change SearchTape.Phase.missBack ≠ .reject; decide)
+  have D : execute (tick live) 1 (.lookup s (.lookup miss req.park)) =
+      (.lookup s (.coldPrep req.park m.query m.cache),[]) := rfl
+  change execute (tick live) ((primeGateCost p+t)+1) _ = _
+  simpa only [mounted] using join_empty _ (join_empty _ A Q) D
+
+/-- Logical coverage needed for the eventual first-hit theorem, not an
+assumption of the tape writer. The proof from the retained Dirichlet-GRH
+estimate must select a fixed k and discharge this for admitted p. -/
+def SharedWindowAvailable (k p : Nat) : Prop :=
+  ∃ a : Nat, 4 ≤ a ∧
+    a ≤ 2^(k+3)*(PublicNonmonicPowerIngress.mountedWidth p)^2 ∧
+    PrimeFieldFactorization.SharedCMWitness.eligible p a
+
+/-- Only the counter/endpoint/trial writer phase is new. The sole live
+width cursor stays in the original serial continuation; no destination
+or computed endpoint is extracted from the still unopened reply park. -/
+structure ColdEndpoint (C k k₀ : Nat) where
+  old : Serial C k
+  replyPark : PredicateStream.Stream
+  query : SearchTape.Head
+  cache : SearchTape.Head
+  work : SharedSiteEndpoint.Job k₀
+
+/-- An optional cold-only admission to use as one real selector row.
+The blank hardware comes from the original startup reservation, not
+from this selector. All other states return none and keep old behavior. -/
+def beginColdEndpoint {C k k₀ : Nat} (s : State C k) (dst : SharedSiteEndpoint.Blank) :
+    Option (ColdEndpoint C k k₀) :=
+  match s with
+  | .lookup old (.coldPrep park q c) =>
+    match take old with
+    | some _ => some ⟨old,park,q,c,.boot dst⟩
+    | none => none
+  | _ => none
+
+/-- The selected original width slot is moved by the same local tick.
+Reconstructing the other fields does not mount a different width head
+or run any serial, lookup, response, trial or Euler step. -/
+def coldEndpointTick {C k k₀ : Nat} (s : ColdEndpoint C k k₀) :
+    ColdEndpoint C k k₀ × List Bool :=
+  match take s.old with
+  | none => (s,[])
+  | some (h,p,g) =>
+    let z := SharedSiteEndpoint.tick ⟨h.modulusWidth,s.work⟩
+    (⟨originalGate {h with modulusWidth := z.1.width} p g,
+      s.replyPark,s.query,s.cache,z.1.job⟩,z.2)
+
+variable {k₀ : Nat}
+
+/-- Literal post-miss admission. Its width and p are those of the old
+serialized measured gate, and the two already-rewound dictionary
+heads and response park are exactly the ones at that fence. -/
+theorem begin_measured_miss (wire : WordHead) (r : Row) (out : PackedHead)
+    (owner : Lanes) (d w : UnaryIndexTape.State) (z : WiredSchoolbookState k (Fin 6))
+    (park : PredicateStream.Stream) (q c : SearchTape.Head) (dst : SharedSiteEndpoint.Blank) :
+    let old := measuredGate (C := C) wire r out owner d w z
+    beginColdEndpoint (.lookup old (.coldPrep park q c)) dst =
+      some (⟨old,park,q,c,.boot dst⟩ : ColdEndpoint C k k₀) := by
+  rfl
+
+private theorem cold_step_on_measured (wire : WordHead) (r : Row) (out : PackedHead)
+    (owner : Lanes) (d w : UnaryIndexTape.State) (z : WiredSchoolbookState k (Fin 6))
+    (park : PredicateStream.Stream) (q c : SearchTape.Head) (job : SharedSiteEndpoint.Job k₀) :
+    coldEndpointTick (⟨measuredGate wire r out owner d w z,park,q,c,job⟩ : ColdEndpoint C k k₀) =
+      let a := SharedSiteEndpoint.tick ⟨w,job⟩
+      (⟨measuredGate wire r out owner d a.1.width z,park,q,c,a.1.job⟩,a.2) := by
+  rcases r with ⟨⟨roles,tapes,p,mul,left,here⟩,master,input,output,fixed⟩
+  rfl
+
+private theorem cold_run_on_measured (wire : WordHead) (r : Row) (out : PackedHead)
+    (owner : Lanes) (d w : UnaryIndexTape.State) (z : WiredSchoolbookState k (Fin 6))
+    (park : PredicateStream.Stream) (q c : SearchTape.Head) (job : SharedSiteEndpoint.Job k₀)
+    (n : Nat) :
+    execute coldEndpointTick n
+      (⟨measuredGate wire r out owner d w z,park,q,c,job⟩ : ColdEndpoint C k k₀) =
+      let a := execute SharedSiteEndpoint.tick n ⟨w,job⟩
+      (⟨measuredGate wire r out owner d a.1.width z,park,q,c,a.1.job⟩,a.2) := by
+  induction n generalizing w job with
+  | zero => rfl
+  | succ n ih =>
+    simp only [execute.eq_2,cold_step_on_measured,ih]
+
+/-- From the existing measured miss, perform only the endpoint writer.
+The original serial state, query, cache and predicate park are literal
+unchanged owners at the old width cursor. This is not a trial launch,
+a choice of site, or a full-interval execution. -/
+theorem cold_measured_endpoint (wire : WordHead) (r : Row) (out : PackedHead)
+    (owner : Lanes) (d : UnaryIndexTape.State) (bs : List Bool) (z : WiredSchoolbookState k (Fin 6))
+    (park : PredicateStream.Stream) (q c : SearchTape.Head) (dst : SharedSiteEndpoint.Blank) :
+    let old := measuredGate (C := C) wire r out owner d (UnaryIndexTape.ready [] bs) z
+    let size := SharedSiteEndpoint.span k₀ bs.length
+    let bound := SharedSiteEndpoint.bound k₀ bs.length
+    execute coldEndpointTick (3*bs.length+k₀+8)
+      (⟨old,park,q,c,.boot dst⟩ : ColdEndpoint C k k₀) =
+      (⟨old,park,q,c,.ready
+        (RawCandidateCounter.amount size 4 (bound+1) dst.counterSuffix [])
+        (RawCandidateTrial.DivisorPorts.two size dst.trialSuffix)⟩,[]) := by
+  intro old size bound
+  change execute coldEndpointTick (3*bs.length+k₀+8)
+    (⟨measuredGate wire r out owner d (UnaryIndexTape.ready [] bs) z,park,q,c,.boot dst⟩ :
+      ColdEndpoint C k k₀) = _
+  rw [cold_run_on_measured,SharedSiteEndpoint.mounted_endpoint]
+
+/-- Everything outside the one candidate loop is parked at the actual
+large miss; in particular this is not a second predicate writer. -/
+private structure FirstRetryHeld (C k : Nat) where
+  old : Serial C k
+  replyPark : PredicateStream.Stream
+  query : SearchTape.Head
+  cache : SearchTape.Head
+
+private def ColdEndpoint.retryHeld (s : ColdEndpoint C k k₀) : FirstRetryHeld C k :=
+  ⟨s.old, s.replyPark, s.query, s.cache⟩
+
+private structure FirstRetryPorts where
+  lower : EraseHead Bool
+  opposed : EraseHead Bool
+  divisor : RawCandidateTrial.DivisorPorts
+
+private inductive FirstRetryVisit where
+  | first | next
+
+/-- Only the original trial on 4 is driven here. After the one genuine
+reclaim the second word is driven all the way to its original trial
+inlet, then kept unopened. A general false loop would need to restore
+the trial divisor to 2, not just reset its residue columns. -/
+private inductive FirstRetryWork (C k k₀ : Nat) where
+  | author (s : ColdEndpoint C k k₀) (lower opposed : EraseHead Bool)
+  | form (h : FirstRetryHeld C k) (s : RawCandidateCounter.State)
+      (ports : FirstRetryPorts) (visit : FirstRetryVisit)
+  | rewind (h : FirstRetryHeld C k) (s : RawCandidateCounter.State)
+      (ports : FirstRetryPorts) (visit : FirstRetryVisit)
+  | checking (h : FirstRetryHeld C k) (i : RawCandidateFirstComposite.Inc)
+      (s : RawCandidateTrial.State)
+  | reclaim (h : FirstRetryHeld C k) (s : RawCandidateFirstComposite.State)
+  | nextTrial (h : FirstRetryHeld C k) (i : RawCandidateFirstComposite.Inc)
+      (s : RawCandidateTrial.State)
+
+private def firstRetryWorkTick : FirstRetryWork C k k₀ → FirstRetryWork C k k₀
+  | .author s lower opposed =>
+    match s.work with
+    | .ready writer divisor =>
+      .form s.retryHeld writer ⟨lower, opposed, divisor⟩ .first
+    | _ => .author (coldEndpointTick s).1 lower opposed
+  | .form h (.increment pending written) ports visit =>
+    .rewind h (.outputBack pending written []) ports visit
+  | .form h s ports visit => .form h (RawCandidateCounter.tick s).1 ports visit
+  | a@(.rewind h (.ready pending packet) ports visit) =>
+    match pending.mode, ports.lower, ports.opposed with
+    | .scan true true, ⟨.ready, [], []⟩, ⟨.ready, [], []⟩ =>
+      let t : RawCandidateTrial.State :=
+        .fanout (.loading ⟨[], packet⟩ ports.lower.past []) ⟨ports.opposed.rest⟩ ports.divisor
+      match visit with
+      | .first => .checking h pending t
+      | .next => .nextTrial h pending t
+    | _, _, _ => a
+  | .rewind h s ports visit => .rewind h (RawCandidateCounter.tick s).1 ports visit
+  | .checking h pending s =>
+    match s with
+    | .testing _ _ (.done false _ _ _ _) =>
+      .reclaim h (RawCandidateFirstComposite.tick (.rejected pending s)).1
+    | _ => .checking h pending (RawCandidateTrial.tick s).1
+  | .reclaim h s =>
+    match (RawCandidateFirstComposite.tick s).1 with
+    | .next port => .form h port.writer ⟨port.lower, port.opposed, port.divisor⟩ .next
+    | r => .reclaim h r
+  | a@(.nextTrial _ _ _) => a
+
+/-- Opt-in caller over the original serial gate. No query or cold head is
+re-mounted when the lookup finishes. These logical work heads are
+independent startup reservations, not extra serialized input fields. -/
+inductive FirstRetryState (C k k₀ : Nat) where
+  | prior (s : State C k) (dst : SharedSiteEndpoint.Blank)
+      (lower opposed : EraseHead Bool)
+  | active (s : FirstRetryWork C k k₀)
+  | resume (h : FirstRetryHeld C k) (i : RawCandidateCounter.Inc)
+      (s : RawCandidateTrial.State)
+
+/-- A live retry request can only lend the already rewound framed trial
+from the actual held ready state. The original controller charges the
+subsequent resume row; this selection writes no tape. -/
+def requestHeldRetry : FirstRetryState C k k₀ → Option (FirstRetryState C k k₀)
+  | .active (.nextTrial h i s) => some (.resume h i s)
+  | _ => none
+
+/-- Reserve the two trial fan-out lanes at the original ingress, not
+during either trial admission. The endpoint reservation also owns the
+original blank raw frame lane. -/
+def startFirstRetry (wire : List Bool) (a b : BaseBitPair)
+    (w : PublicHigherCutoffOperands.Work k) (request : Option Request)
+    (dst : SharedSiteEndpoint.Blank) : FirstRetryState C k k₀ :=
+  .prior (start wire a b w request) dst ⟨.ready, [], []⟩ ⟨.ready, [], []⟩
+
+/-- At the actual cold owner only, open the original endpoint author.
+Before that fence the old serial/lookup controller and external events
+are unchanged. The trial's own lower flag is internal control data,
+not a public factor or conductor reply. -/
+def firstRetryTick (live : Lanes) : FirstRetryState C k k₀ → FirstRetryState C k k₀ × List Event
+  | .prior s dst lower opposed =>
+    match beginColdEndpoint s dst with
+    | some e => (.active (.author e lower opposed), [])
+    | none =>
+      let z := tick live s
+      (.prior z.1 dst lower opposed, z.2)
+  | .active s => (.active (firstRetryWorkTick s), [])
+  | .resume h i s => (.active (.checking h i s), [])
+
+/-- One selector/the original physical transition, never a proof-side
+state replacement. -/
+private theorem retry_one (live : Lanes) {s z : FirstRetryState C k k₀}
+    (E : firstRetryTick live s = (z, [])) :
+    ChargedSegment (firstRetryTick live) s z [] 1 :=
+  ⟨1, Nat.le_refl _, by simp only [execute.eq_2, E, execute.eq_1, List.nil_append]⟩
+
+/-- Follow just to the old absorbing boundary, before taking its new
+selector. The proof uses the real local steps, not an equality after
+the selector or a padded clock. -/
+private theorem retry_before {S E W F : Type} (step : W → W × List F) (f : S → S × List E)
+    (ready : S → Bool) (wrap : S → W)
+    (idle : ∀ s, ready s = true → (f s).1 = s)
+    (go : ∀ s, ready s = false → step (wrap s) = (wrap (f s).1, []))
+    (s z : S) (n : Nat) (R : (execute f n s).1 = z) :
+    ChargedSegment step (wrap s) (wrap z) [] n := by
+  induction n generalizing s with
+  | zero =>
+    change s = z at R
+    subst z
+    exact ⟨0, Nat.le_refl _, rfl⟩
+  | succ n ih =>
+    cases K : ready s with
+    | true =>
+      have stay (j : Nat) : (execute f j s).1 = s := by
+        induction j with
+        | zero => rfl
+        | succ j ih' => simpa only [execute.eq_2, idle s K] using ih'
+      rw [stay] at R
+      subst z
+      exact ⟨0, Nat.zero_le _, rfl⟩
+    | false =>
+      change (execute f n (f s).1).1 = z at R
+      obtain ⟨j, hj, J⟩ := ih _ R
+      exact ⟨j+1, by omega, by simp only [execute.eq_2, go s K, J, List.nil_append]⟩
+
+private def retryBlank : EraseHead Bool := ⟨.ready, [], []⟩
+private def retryPorts (d : RawCandidateTrial.DivisorPorts) : FirstRetryPorts :=
+  ⟨retryBlank, retryBlank, d⟩
+
+private def retryPending (w a b : Nat) (tail : List Cell) : RawCandidateCounter.Inc :=
+  ConductorTrialPrimeTape.Increment.start (ConductorTrialPrimeTape.candidate w b)
+    [.start] (RawCandidateCounter.rowsAt w a tail)
+
+private def retryTrial (w a : Nat) (d : RawCandidateTrial.DivisorPorts) : RawCandidateTrial.State :=
+  RawCandidateTrial.start ⟨[], RawCandidateLower.frame (canonicalBits w a)⟩ [] d
+
+private def retryAdmitted (h : FirstRetryHeld C k) (v : FirstRetryVisit)
+    (i : RawCandidateCounter.Inc) (t : RawCandidateTrial.State) : FirstRetryWork C k k₀ :=
+  match v with
+  | .first => .checking h i t
+  | .next => .nextTrial h i t
+
+private def retryFrameCost (w : Nat) : Nat := (2*w+2)+1+(w+3)+1
+private def retryTrialCost (w : Nat) : Nat :=
+  ((2*w+4)+(w+1))+(ConductorRemainderTape.cost w w+1)
+private def retryRestoreCost (w : Nat) : Nat := 1+((2*w+2)+1)
+def sameOwnerFirstRetryCost (w : Nat) : Nat :=
+  ((retryFrameCost w + retryTrialCost w) + retryRestoreCost w) + retryFrameCost w
+
+private theorem retry_frame (live : Lanes) (h : FirstRetryHeld C k) (v : FirstRetryVisit)
+    (w a b : Nat) (tail : List Cell) (d : RawCandidateTrial.DivisorPorts) :
+    ChargedSegment (firstRetryTick (k₀ := k₀) live)
+      (.active (.form h (RawCandidateCounter.amount w a b tail []) (retryPorts d) v))
+      (.active (retryAdmitted h v (retryPending w a b tail) (retryTrial w a d)))
+      [] (retryFrameCost w) := by
+  let step := firstRetryTick (C := C) (k := k) (k₀ := k₀) live
+  let i := retryPending w a b tail
+  let f := RawCandidateLower.frame (canonicalBits w a)
+  let d' := retryPorts d
+  let form (s : RawCandidateCounter.State) : FirstRetryState C k k₀ := .active (.form h s d' v)
+  let rewind (s : RawCandidateCounter.State) : FirstRetryState C k k₀ := .active (.rewind h s d' v)
+  have A : ChargedSegment step (form (RawCandidateCounter.amount w a b tail []))
+      (form (.increment i f.reverse)) [] (2*w+2) :=
+    ⟨_, Nat.le_refl _, by
+      simpa only [retryPending, i, f, List.append_nil] using
+        RawCandidateCounter.one_frame_lift step form (by intros; rfl) (by intros; rfl) w a b tail []⟩
+  have B : ChargedSegment step (form (.increment i f.reverse))
+      (rewind (.outputBack i f.reverse [])) [] 1 := retry_one live rfl
+  have W : f.length = w+2 := by simp [f, RawCandidateLower.frame, canonicalBits, encode_length]
+  have C' : ChargedSegment step (rewind (.outputBack i f.reverse []))
+      (rewind (.ready i f)) [] (w+3) :=
+    ⟨_, Nat.le_refl _, by
+      simpa only [List.length_reverse, W, List.reverse_reverse, List.append_nil] using
+        RawCandidateCounter.output_rewind_lift step rewind (by intros; rfl) i f.reverse []⟩
+  have D : ChargedSegment step (rewind (.ready i f))
+      (.active (retryAdmitted h v i (retryTrial w a d))) [] 1 :=
+    retry_one live (by cases v <;> rfl)
+  simpa only [retryFrameCost, List.nil_append] using ((A.join B).join C').join D
+
+private def trialFalse : RawCandidateTrial.State → Bool
+  | .testing _ _ (.done false _ _ _ _) => true
+  | _ => false
+
+private theorem trial_false_idle (s : RawCandidateTrial.State) (H : trialFalse s = true) :
+    (RawCandidateTrial.tick s).1 = s := by
+  cases s with
+  | testing g c t =>
+    cases t with
+    | done => rfl
+    | division | increment => cases H
+  | fanout | lower | refused | malformed => cases H
+
+private theorem retry_check_step (live : Lanes) (h : FirstRetryHeld C k)
+    (i : RawCandidateCounter.Inc) (s : RawCandidateTrial.State) (H : trialFalse s = false) :
+    firstRetryTick live (.active (.checking h i s) : FirstRetryState C k k₀) =
+      (.active (.checking h i (RawCandidateTrial.tick s).1), []) := by
+  cases s with
+  | testing g c t =>
+    cases t with
+    | done b qp qr l r => cases b <;> first | rfl | cases H
+    | division | increment => rfl
+  | fanout | lower | refused | malformed => rfl
+
+private def retryReclaimView (h : FirstRetryHeld C k) :
+    RawCandidateFirstComposite.State → FirstRetryState C k k₀
+  | .next port => .active (.form h port.writer ⟨port.lower, port.opposed, port.divisor⟩ .next)
+  | r => .active (.reclaim h r)
+
+private def retryReclaimed : RawCandidateFirstComposite.State → Bool
+  | .next _ => true
+  | _ => false
+
+/-- Consume exactly one realised false trial with its literal spent
+heads. The physical caller's old frame writer is paid only for a+1. -/
+private theorem retry_checking_false (live : Lanes) (h : FirstRetryHeld C k)
+    (w a b : Nat) (counterTail trialTail : List Cell) (rows : List Digit)
+    (W : 2≤w) (size : rows.length=w) (hb : a+1<b) (fit : b<2^w) (cost : Nat)
+    (trial : ChargedSegment RawCandidateTrial.tick
+      (retryTrial w a (RawCandidateTrial.DivisorPorts.two w trialTail))
+      (RawCandidateFirstComposite.falseAt w a rows trialTail) [.lower true] cost) :
+    ChargedSegment (firstRetryTick (k₀ := k₀) live)
+      (.active (.checking h (retryPending w a b counterTail)
+        (retryTrial w a (RawCandidateTrial.DivisorPorts.two w trialTail))))
+      (.active (.nextTrial h (retryPending w (a+1) b counterTail)
+        (retryTrial w (a+1) (RawCandidateTrial.DivisorPorts.two w trialTail))))
+      [] ((cost+retryRestoreCost w)+retryFrameCost w) := by
+  let d := RawCandidateTrial.DivisorPorts.two w trialTail
+  let i := retryPending w a b counterTail
+  let z := RawCandidateFirstComposite.falseAt w a rows trialTail
+  obtain ⟨j,jFit,reached⟩ := trial
+  have reached' : (execute RawCandidateTrial.tick j (retryTrial w a d)).1=z :=
+    congrArg Prod.fst reached
+  have J := retry_before (firstRetryTick live) RawCandidateTrial.tick trialFalse
+    (fun s => (.active (.checking h i s) : FirstRetryState C k k₀))
+    trial_false_idle (retry_check_step live h i) _ _ _ reached'
+  obtain ⟨j',j'Fit,tested⟩ := J
+  have B : ChargedSegment (firstRetryTick live)
+      (.active (.checking h i (retryTrial w a d))) (.active (.checking h i z)) [] cost :=
+    ⟨j',Nat.le_trans j'Fit jFit,tested⟩
+  let rejected := RawCandidateFirstComposite.State.rejected i z
+  let entered := (RawCandidateFirstComposite.tick rejected).1
+  let port := RawCandidateFirstComposite.nextPort w (a+1) b counterTail trialTail
+  have release : ChargedSegment (firstRetryTick (k₀ := k₀) live)
+      (.active (.checking h i z)) (retryReclaimView h entered) [] 1 :=
+    retry_one live rfl
+  have old := RawCandidateFirstComposite.reuse_false_on_next w a b counterTail trialTail rows
+    size W hb fit
+  have finish : (execute RawCandidateFirstComposite.tick ((2*w+2)+1) entered).1 = .next port :=
+    congrArg Prod.fst old
+  have oneReclaim (s : RawCandidateFirstComposite.State) :
+      firstRetryTick (k₀ := k₀) live (.active (.reclaim h s)) =
+        (retryReclaimView h (RawCandidateFirstComposite.tick s).1, []) := by
+    change (FirstRetryState.active (C := C) (k := k) (k₀ := k₀)
+      (match (RawCandidateFirstComposite.tick s).1 with
+      | .next q => .form h q.writer ⟨q.lower, q.opposed, q.divisor⟩ .next
+      | r => .reclaim h r), []) = _
+    cases (RawCandidateFirstComposite.tick s).1 <;> rfl
+  have R := retry_before (firstRetryTick (k₀ := k₀) live)
+    RawCandidateFirstComposite.tick retryReclaimed (retryReclaimView h)
+    (by intro s H; cases s <;> first | rfl | cases H)
+    (by intro s H; cases s <;> first | exact oneReclaim _ | cases H)
+    _ _ _ finish
+  have C' : ChargedSegment (firstRetryTick (k₀ := k₀) live)
+      (.active (.checking h i z))
+      (.active (.form h (RawCandidateCounter.amount w (a+1) b counterTail []) (retryPorts d) .next))
+      [] (retryRestoreCost w) := by
+    simpa only [retryRestoreCost,retryReclaimView,port,RawCandidateFirstComposite.nextPort,
+      retryPorts,retryBlank,d,List.nil_append] using release.join R
+  have D := retry_frame (k₀ := k₀) live h .next w (a+1) b counterTail d
+  change ChargedSegment (firstRetryTick live) _ (.active (.nextTrial h _ _)) [] _ at D
+  simpa only [List.nil_append] using (B.join C').join D
+
+private theorem retry_mounted (live : Lanes) (h : FirstRetryHeld C k)
+    (w b : Nat) (counterTail trialTail : List Cell)
+    (W : 2 ≤ w) (hb : 5 < b) (fit : b < 2^w) :
+    ChargedSegment (firstRetryTick (k₀ := k₀) live)
+      (.active (.form h (RawCandidateCounter.amount w 4 b counterTail [])
+        (retryPorts (RawCandidateTrial.DivisorPorts.two w trialTail)) .first))
+      (.active (.nextTrial h (retryPending w 5 b counterTail)
+        (retryTrial w 5 (RawCandidateTrial.DivisorPorts.two w trialTail))))
+      [] (sameOwnerFirstRetryCost w) := by
+  let d := RawCandidateTrial.DivisorPorts.two w trialTail
+  have A := retry_frame (k₀ := k₀) live h .first w 4 b counterTail d
+  obtain ⟨rows,size,_,H⟩ := RawCandidateTrial.loaded_four_false w trialTail (by omega)
+  have B := retry_checking_false (k₀ := k₀) live h w 4 b counterTail trialTail rows W size hb fit
+    (retryTrialCost w) H
+  simpa only [sameOwnerFirstRetryCost,List.nil_append,Nat.add_assoc] using A.join B
+
+/-- Exact cap from the previous held, unopened trial inlet, with the
+one actual resume row. It does not pay for that frame a second time. -/
+def heldCompositeRetryCost (w a : Nat) : Nat :=
+  1+(((((2*w+4)+(w+1))+ConductorTrialPrimeTape.budget w a)+retryRestoreCost w)+retryFrameCost w)
+
+/-- One requested retry on an already held composite candidate;
+its returned divisor-two inlet is for the true successor, on the
+same old owner. A prime trial and the equality stop are outside
+this false/nonterminal receipt. -/
+theorem mounted_held_composite_retry (live : Lanes) (h : FirstRetryHeld C k)
+    (w a b : Nat) (counterTail trialTail : List Cell)
+    (W : 2≤w) (big : 2<a) (next : a+1<b) (fit : b<2^w)
+    (composite : ∃ d : Nat, 2≤d ∧ d<a ∧ a%d=0) :
+    let d := RawCandidateTrial.DivisorPorts.two w trialTail
+    let i := retryPending w a b counterTail
+    let trial := retryTrial w a d
+    let old : FirstRetryState C k k₀ := .active (.nextTrial h i trial)
+    let requested : FirstRetryState C k k₀ := .resume h i trial
+    requestHeldRetry old=some requested ∧
+      ChargedSegment (firstRetryTick live) requested
+        (.active (.nextTrial h (retryPending w (a+1) b counterTail) (retryTrial w (a+1) d)))
+        [] (heldCompositeRetryCost w a) := by
+  intro d i trial old requested
+  refine ⟨rfl,?_⟩
+  obtain ⟨rows,size,R⟩ := RawCandidateTrial.loaded_composite w a trialTail (by omega) big composite
+  have S : ChargedSegment (firstRetryTick live) requested (.active (.checking h i trial)) [] 1 :=
+    retry_one live rfl
+  have T := retry_checking_false (k₀ := k₀) live h w a b counterTail trialTail rows W size next fit
+    (((2*w+4)+(w+1))+ConductorTrialPrimeTape.budget w a) R
+  simpa only [heldCompositeRetryCost,List.nil_append] using S.join T
+
+private def endpointWritten {k₀ : Nat} (s : SharedSiteEndpoint.State k₀) : Bool :=
+  match s.job with
+  | .ready _ _ => true
+  | _ => false
+
+/-- Bounded same-machine receipt on the original measured miss:
+author once, execute candidate 4 and its genuine composite restore,
+then stop at the untouched next trial inlet. The original serial,
+query, dictionary and unused reply park are exactly the same h. -/
+theorem mounted_cold_first_retry (live : Lanes) (wire : WordHead) (r : Row)
+    (out : PackedHead) (owner : Lanes) (d : UnaryIndexTape.State) (bs : List Bool)
+    (z : WiredSchoolbookState k (Fin 6)) (park : PredicateStream.Stream)
+    (q c : SearchTape.Head) (dst : SharedSiteEndpoint.Blank) :
+    let ws := UnaryIndexTape.ready [] bs
+    let old := measuredGate (C := C) wire r out owner d ws z
+    let w := SharedSiteEndpoint.span k₀ bs.length
+    let b := SharedSiteEndpoint.bound k₀ bs.length + 1
+    let h : FirstRetryHeld C k := ⟨old, park, q, c⟩
+    ChargedSegment (firstRetryTick (k₀ := k₀) live)
+      (.prior (.lookup old (.coldPrep park q c)) dst retryBlank retryBlank)
+      (.active (.nextTrial h (retryPending w 5 b dst.counterSuffix)
+        (retryTrial w 5 (RawCandidateTrial.DivisorPorts.two w dst.trialSuffix))))
+      [] ((1 + (3*bs.length+k₀+8) + 1) + sameOwnerFirstRetryCost w) := by
+  intro ws old w b h
+  let wrap (s : SharedSiteEndpoint.State k₀) : FirstRetryState C k k₀ :=
+    .active (.author ⟨measuredGate wire r out owner d s.width z, park, q, c, s.job⟩
+      retryBlank retryBlank)
+  let cold : SharedSiteEndpoint.State k₀ := ⟨ws, .boot dst⟩
+  let ds := RawCandidateTrial.DivisorPorts.two w dst.trialSuffix
+  let g := RawCandidateCounter.amount w 4 b dst.counterSuffix []
+  let done : SharedSiteEndpoint.State k₀ := ⟨ws, .ready g ds⟩
+  have P : ChargedSegment (firstRetryTick live)
+      (.prior (.lookup old (.coldPrep park q c)) dst retryBlank retryBlank) (wrap cold) [] 1 :=
+    retry_one live rfl
+  have idle (s : SharedSiteEndpoint.State k₀) (H : endpointWritten s = true) :
+      (SharedSiteEndpoint.tick s).1 = s := by
+    rcases s with ⟨u,j⟩
+    cases j <;> first | rfl | cases H
+  have go (s : SharedSiteEndpoint.State k₀) (H : endpointWritten s = false) :
+      firstRetryTick live (wrap s) = (wrap (SharedSiteEndpoint.tick s).1, []) := by
+    rcases s with ⟨u,j⟩
+    cases j with
+    | ready a b => cases H
+    | boot | writing | bad =>
+      simp only [wrap, firstRetryTick, firstRetryWorkTick, cold_step_on_measured]
+  have author : (execute SharedSiteEndpoint.tick (3*bs.length+k₀+8) cold).1 = done :=
+    congrArg Prod.fst (SharedSiteEndpoint.mounted_endpoint k₀ bs dst)
+  have A := retry_before (firstRetryTick live) SharedSiteEndpoint.tick endpointWritten wrap idle go _ _ _ author
+  have B : ChargedSegment (firstRetryTick live) (wrap done)
+      (.active (.form h g (retryPorts ds) .first)) [] 1 := retry_one live rfl
+  have wFit : 2 ≤ w := by dsimp [w, SharedSiteEndpoint.span]; omega
+  have power : 8 ≤ SharedSiteEndpoint.bound k₀ bs.length := by
+    unfold SharedSiteEndpoint.bound
+    exact Nat.pow_le_pow_right (by decide : 0 < (2 : Nat)) (by omega : 3 ≤ k₀ + 2*bs.length + 3)
+  have bFit : 5 < b := by dsimp [b]; omega
+  have bwFit : b < 2^w := by
+    change SharedSiteEndpoint.bound k₀ bs.length + 1 < 2^(k₀+2*bs.length+3+1)
+    rw [Nat.pow_succ]
+    change SharedSiteEndpoint.bound k₀ bs.length + 1 < SharedSiteEndpoint.bound k₀ bs.length * 2
+    omega
+  have F := retry_mounted (k₀ := k₀) live h w b dst.counterSuffix dst.trialSuffix wFit bFit bwFit
+  simpa only [List.nil_append] using ((P.join A).join B).join F
+
+/-- Fixed spare tracks at the original startup, not returned cache data.
+The seven word heads are independent of the trial bank, the original
+modulus/guide, and the residue destination. -/
+structure FirstEulerReserve where
+  ports : EulerInit.Ports
+  residue : SharedSiteEulerSeat.BlankLeft
+
+def FirstEulerReserve.boot : FirstEulerReserve :=
+  ⟨EulerInit.ports .abc [] [] [] [] [] [] [] [], ⟨[]⟩⟩
+
+/-- Only the off-loan part of the old measured caller. The modulus and
+guide are absent until they are returned by the seat. -/
+structure FirstEulerHeld (k : Nat) where
+  serial : Held k
+  replyPark : PredicateStream.Stream
+  query : SearchTape.Head
+  cache : SearchTape.Head
+
+inductive FirstEulerState (C k k₀ : Nat) where
+  | retry (state : FirstRetryState C k k₀) (reserve : FirstEulerReserve)
+  | seating (hold : FirstEulerHeld k) (state : SharedSiteEulerSeat.State)
+
+def startFirstEuler (wire : List Bool) (a b : BaseBitPair)
+    (w : PublicHigherCutoffOperands.Work k) (request : Option Request)
+    (dst : SharedSiteEndpoint.Blank) : FirstEulerState C k k₀ :=
+  .retry (startFirstRetry wire a b w request dst) FirstEulerReserve.boot
+
+/-- Merely chooses the old paid resume row, on the same unopened frame. -/
+def requestFirstEuler : FirstEulerState C k k₀ → Option (FirstEulerState C k k₀)
+  | .retry s u => (requestHeldRetry s).map (fun q => .retry q u)
+  | .seating _ _ => none
+
+private def firstEulerAdmission (s : FirstRetryState C k k₀) (u : FirstEulerReserve) :
+    Option (FirstEulerHeld k × SharedSiteEulerSeat.State) :=
+  match s with
+  | .active (.checking h i q@(.testing _ _ (.done true [] _ _ _))) =>
+      match take h.old with
+      | some (owner,p,g) => some (⟨owner,h.replyPark,h.query,h.cache⟩,
+          .inlet p g i q u.ports u.residue)
+      | none => none
+  | _ => none
+
+/-- Do not park an extra inlet selector. The positive completion row is
+the seat's existing inlet move, taking the original opposed dividend and
+loaning the original p and guide. Other rows keep the original events. -/
+def firstEulerTick (live : Lanes) : FirstEulerState C k k₀ → FirstEulerState C k k₀ × List Event
+  | .retry s u =>
+    match firstEulerAdmission s u with
+    | none =>
+      let q := firstRetryTick live s
+      (.retry q.1 u,q.2)
+    | some (h,seat) => (.seating h (SharedSiteEulerSeat.tick seat).1,[])
+  | .seating h s => (.seating h (SharedSiteEulerSeat.tick s).1,[])
+
+private def firstEulerPositive : FirstRetryState C k k₀ → Bool
+  | .active (.checking _ _ (.testing _ _ (.done true [] _ _ _))) => true
+  | _ => false
+
+private theorem firstEuler_fence (live : Lanes) (u : FirstEulerReserve)
+    (s : FirstRetryState C k k₀) :
+    (firstEulerPositive s = true → firstRetryTick live s = (s,[])) ∧
+    (firstEulerPositive s = false → firstEulerAdmission s u = none) := by
+  cases s with
+  | active work =>
+    cases work with
+    | checking h i t =>
+      cases t with
+      | testing g c trial =>
+        cases trial with
+        | done b qp qr l r =>
+          cases b <;> cases qp <;> constructor <;> intro H <;> first | rfl | cases H
+        | division | increment =>
+          constructor <;> intro H <;> first | rfl | cases H
+      | fanout | lower | refused | malformed =>
+        constructor <;> intro H <;> first | rfl | cases H
+    | author | form | rewind | reclaim | nextTrial =>
+      constructor <;> intro H <;> first | rfl | cases H
+  | prior | resume =>
+    constructor <;> intro H <;> first | rfl | cases H
+
+/-- Preserve the exact old prefix and event order up to any nonpositive
+fence, including the measured miss and its returned unopened trial.
+The old true stop is absorbing, so it cannot hide earlier in this run. -/
+theorem firstEuler_prefix_exact (live : Lanes) (u : FirstEulerReserve)
+    (s : FirstRetryState C k k₀) (n : Nat)
+    (H : firstEulerPositive (execute (firstRetryTick live) n s).1 = false) :
+    execute (firstEulerTick live) n (.retry s u) =
+      let q := execute (firstRetryTick live) n s
+      (.retry q.1 u,q.2) := by
+  induction n generalizing s with
+  | zero => rfl
+  | succ n ih =>
+    cases e : firstEulerPositive s with
+    | false =>
+      have A := (firstEuler_fence live u s).2 e
+      change firstEulerPositive
+        (execute (firstRetryTick live) n (firstRetryTick live s).1).1 = false at H
+      simp only [execute.eq_2,firstEulerTick,A,ih _ H]
+    | true =>
+      have A := (firstEuler_fence live u s).1 e
+      have stay (j : Nat) : execute (firstRetryTick live) j s = (s,[]) := by
+        induction j with
+        | zero => rfl
+        | succ j ih' => simp only [execute.eq_2,A,ih',List.nil_append]
+      rw [stay,e] at H
+      cases H
+
+theorem firstEuler_positive_row (live : Lanes) (u : FirstEulerReserve)
+    (h : FirstRetryHeld C k) (owner : Held k) (p : WordHead) (g : List Cell)
+    (i : RawCandidateCounter.Inc) (old : ConductorGateTape.State)
+    (raw : RawCandidateLower.Cursor) (msb : List Bool) (l r : List Cell)
+    (H : take h.old = some (owner,p,g)) :
+    firstEulerTick live (.retry (.active (.checking h i (.testing old raw
+      (.done true [] msb l r)))) u : FirstEulerState C k k₀) =
+      (.seating ⟨owner,h.replyPark,h.query,h.cache⟩
+        (.seek p g ⟨i,old,raw,l,r⟩ msb u.ports u.residue),[]) := by
+  simp only [firstEulerTick,firstEulerAdmission,H,SharedSiteEulerSeat.tick]
+
+private def trialTerminal : RawCandidateTrial.State → Bool
+  | .testing _ _ (.done _ _ _ _ _) => true
+  | _ => false
+
+private theorem terminal_idle (s : RawCandidateTrial.State) (H : trialTerminal s = true) :
+    (RawCandidateTrial.tick s).1 = s := by
+  cases s with
+  | testing g c t =>
+    cases t with
+    | done => rfl
+    | division | increment => cases H
+  | fanout | lower | refused | malformed => cases H
+
+private theorem firstEuler_check_step (live : Lanes) (u : FirstEulerReserve)
+    (h : FirstRetryHeld C k) (i : RawCandidateCounter.Inc) (s : RawCandidateTrial.State)
+    (H : trialTerminal s = false) :
+    firstEulerTick live (.retry (.active (.checking h i s)) u : FirstEulerState C k k₀) =
+      (.retry (.active (.checking h i (RawCandidateTrial.tick s).1)) u,[]) := by
+  cases s with
+  | testing g c t =>
+    cases t with
+    | done => cases H
+    | division | increment => rfl
+  | fanout | lower | refused | malformed => rfl
+
+/-- Use the already-authored unopened prime frame (in particular the
+literal 5 returned by mounted_cold_first_retry). The old resume, original
+trial and old seat inlet each occur just once. The endpoint is the seek
+state, not an Euler bit or an assertion about whether it rejects. -/
+theorem mounted_held_prime_seat (live : Lanes) (u : FirstEulerReserve)
+    (h : FirstRetryHeld C k) (owner : Held k) (p : WordHead) (g : List Cell)
+    (view : take h.old = some (owner,p,g))
+    (w a b : Nat) (counterTail trialTail : List Cell) (fit : a<2^w) (big : 2<a)
+    (valid : ConductorTrialPrimeTape.nondivisors a 2) :
+    let i := retryPending w a b counterTail
+    let t := retryTrial w a (RawCandidateTrial.DivisorPorts.two w trialTail)
+    let bs := canonicalBits w a
+    let raw := RawCandidateLower.installed bs [] []
+    let gate : ConductorGateTape.State := .finished true [] [.lower ⟨.done true,bs.reverse,[]⟩]
+    let rs := (encode w 0 0 a).map .raw ++ .stop :: trialTail
+    let msb := (ConductorTrialPrimeTape.candidate w a).reverse
+    let opened : FirstEulerState C k k₀ := .retry (.resume h i t) u
+    requestFirstEuler (.retry (.active (.nextTrial h i t)) u) = some opened ∧
+      ChargedSegment (firstEulerTick live) opened
+        (.seating ⟨owner,h.replyPark,h.query,h.cache⟩
+          (.seek p g ⟨i,gate,raw,[.start],rs⟩ msb u.ports u.residue)) []
+        (1+((2*w+4)+(w+1)+ConductorTrialPrimeTape.budget w a)+1) := by
+  intro i t bs raw gate rs msb opened
+  refine ⟨rfl,?_⟩
+  let z : RawCandidateTrial.State := .testing gate raw (.done true [] msb [.start] rs)
+  let wrap (s : RawCandidateTrial.State) : FirstEulerState C k k₀ :=
+    .retry (.active (.checking h i s)) u
+  have P : ChargedSegment (firstEulerTick live) opened (wrap t) [] 1 :=
+    ⟨1,Nat.le_refl _,rfl⟩
+  have R : ChargedSegment RawCandidateTrial.tick t z [.lower true]
+      ((2*w+4)+(w+1)+ConductorTrialPrimeTape.budget w a) := by
+    have H := RawCandidateTrial.loaded_prime w a trialTail [] [] [] fit big valid
+    simp only [List.append_nil] at H
+    change ChargedSegment RawCandidateTrial.tick t z [.lower true]
+      ((2*w+4)+(w+1)+ConductorTrialPrimeTape.budget w a) at H
+    exact H
+  obtain ⟨n,hn,E⟩ := R
+  have T := retry_before (firstEulerTick live) RawCandidateTrial.tick trialTerminal wrap
+    terminal_idle (firstEuler_check_step live u h i) t z n (congrArg Prod.fst E)
+  obtain ⟨j,hj,J⟩ := T
+  have Q : ChargedSegment (firstEulerTick live) (wrap t) (wrap z) []
+      ((2*w+4)+(w+1)+ConductorTrialPrimeTape.budget w a) :=
+    ⟨j,Nat.le_trans hj hn,J⟩
+  have U : ChargedSegment (firstEulerTick live) (wrap z)
+      (.seating ⟨owner,h.replyPark,h.query,h.cache⟩
+        (.seek p g ⟨i,gate,raw,[.start],rs⟩ msb u.ports u.residue)) [] 1 := by
+    refine ⟨1,Nat.le_refl _,?_⟩
+    simp only [wrap,z,execute.eq_2,firstEuler_positive_row live u h owner p g i gate raw msb
+      [.start] rs view,execute.eq_1,List.nil_append]
+  simpa only [List.nil_append] using (P.join Q).join U
+
+end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialPrimeLookup

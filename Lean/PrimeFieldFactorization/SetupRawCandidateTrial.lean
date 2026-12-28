@@ -228,18 +228,14 @@ private theorem lower_answer (w q : Nat) (fit : q<2^w) (lo : 2≤q) :
     change 0<represented id bs
     cases b <;> simp [bitN] at Z <;> omega
 
-/-- Execute the actual reference trial, after the physically loaded
-frame and the actual lower probe. The supplied width bounds are the
-existing reference trial hypotheses, not a primality oracle. -/
-theorem loaded_trial (w q : Nat) (tail : List Cell) (todo : List Job) (past rest : List Token)
-    (fit : q<2^w) (big : 2<q) :
+private theorem loaded_trial_entry (w q : Nat) (tail : List Cell)
+    (todo : List Job) (past rest : List Token) (fit : q < 2^w) (big : 2 < q) :
     let bs := canonicalBits w q
     let s := RawCandidateLower.installed bs past rest
-    ∃ (b : Bool) (qp qr : List Bool) (l r : List Cell),
-      (b=true ↔ ConductorTrialPrimeTape.nondivisors q 2) ∧
-      ChargedSegment tick (start ⟨past,RawCandidateLower.frame bs++rest⟩ todo (DivisorPorts.two w tail))
-        (.testing (lowerFinish true bs.reverse todo) s (.done b qp qr l r))
-        [.lower true] ((2*w+4)+(w+1)+ConductorTrialPrimeTape.budget w q) := by
+    ChargedSegment tick
+      (start ⟨past, RawCandidateLower.frame bs ++ rest⟩ todo (DivisorPorts.two w tail))
+      (.testing (lowerFinish true bs.reverse todo) s (ConductorTrialPrimeTape.mounted w q 2 tail))
+      [.lower true] ((2 * w + 4) + (w + 1)) := by
   let bs := canonicalBits w q
   let s := RawCandidateLower.installed bs past rest
   let d := DivisorPorts.two w tail
@@ -253,11 +249,136 @@ theorem loaded_trial (w q : Nat) (tail : List Cell) (todo : List Job) (past rest
       (.testing (lowerFinish true bs.reverse todo) s (ConductorTrialPrimeTape.mounted w q 2 tail))
       [.lower true] (w+1) :=
     ⟨_,Nat.le_refl _,by simpa only [W,h,branch,↓reduceIte] using L⟩
-  obtain ⟨b,qp,qr,l,r,B,H⟩ := ConductorTrialPrimeTape.reference_run w q tail fit big
+  simpa only [List.nil_append] using P.join X
+
+/-- The actual first candidate 4 has already been consumed. The three
+spent words and the original divisor-two rows are all still present. -/
+theorem loaded_four_false (w : Nat) (tail : List Cell) (fit : 4 < 2^w) :
+    let bs := canonicalBits w 4
+    ∃ rows : List Digit, rows.length = w ∧ represented Digit.p rows = 2 ∧
+      ChargedSegment tick (start ⟨[], RawCandidateLower.frame bs⟩ [] (DivisorPorts.two w tail))
+        (.testing (.finished true [] [.lower ⟨.done true, bs.reverse, []⟩])
+          (RawCandidateLower.installed bs [] [])
+          (.done false (ConductorTrialPrimeTape.candidate w 4) [] [.start]
+            (rows.map .raw ++ .stop :: tail)))
+        [.lower true] (((2 * w + 4) + (w + 1)) + (ConductorRemainderTape.cost w w + 1)) := by
+  let bs := canonicalBits w 4
+  let source := RawCandidateLower.installed bs [] []
+  let gate : Gate := .finished true [] [.lower ⟨.done true, bs.reverse, []⟩]
+  have entry := loaded_trial_entry w 4 tail [] [] [] fit (by decide)
+  obtain ⟨rows, size, modulus, n, bound, run⟩ :=
+    ConductorTrialPrimeTape.first_divisor_zero w 4 tail fit (by decide) (by decide)
+  have trial : ChargedSegment tick
+      (.testing gate source (ConductorTrialPrimeTape.mounted w 4 2 tail))
+      (.testing gate source
+        (.done false (ConductorTrialPrimeTape.candidate w 4) [] [.start]
+          (rows.map .raw ++ .stop :: tail))) [] (ConductorRemainderTape.cost w w + 1) :=
+    ⟨n, bound, by simp only [trial_projection, run, List.map_nil]⟩
+  have E : ChargedSegment tick
+      (start ⟨[], RawCandidateLower.frame bs⟩ [] (DivisorPorts.two w tail))
+      (.testing gate source (ConductorTrialPrimeTape.mounted w 4 2 tail))
+      [.lower true] ((2 * w + 4) + (w + 1)) := by
+    simpa only [bs, source, gate, lowerFinish, ↓reduceIte, ConductorGateTape.begin,
+      List.append_nil] using entry
+  exact ⟨rows, size, modulus, by simpa only [gate, source, List.append_nil] using E.join trial⟩
+
+/-- On a composite admitted candidate, retain the actual returned
+trial rows, rather than substituting a freshly mounted divisor.
+The composite witness is proof-only and does not choose a transition. -/
+theorem loaded_composite (w a : Nat) (tail : List Cell) (fit : a<2^w) (big : 2<a)
+    (composite : ∃ d : Nat, 2≤d ∧ d<a ∧ a%d=0) :
+    let bs := canonicalBits w a
+    ∃ rows : List Digit, rows.length=w ∧
+      ChargedSegment tick (start ⟨[],RawCandidateLower.frame bs⟩ [] (DivisorPorts.two w tail))
+        (.testing (.finished true [] [.lower ⟨.done true,bs.reverse,[]⟩])
+          (RawCandidateLower.installed bs [] [])
+          (.done false (ConductorTrialPrimeTape.candidate w a) [] [.start]
+            (rows.map .raw++ .stop::tail)))
+        [.lower true] (((2*w+4)+(w+1))+ConductorTrialPrimeTape.budget w a) := by
+  let bs := canonicalBits w a
+  let s := RawCandidateLower.installed bs [] []
+  let gate : Gate := .finished true [] [.lower ⟨.done true,bs.reverse,[]⟩]
+  have entry := loaded_trial_entry w a tail [] [] [] fit big
+  obtain ⟨b,qp,qr,l,r,B,_,D,E⟩ :=
+    ConductorTrialPrimeTape.reference_run_heads_with_divisor w a tail fit big
+  have bf : b=false := by
+    rcases composite with ⟨d,hd,da,hz⟩
+    cases b with
+    | false => rfl
+    | true => exact False.elim ((B.mp rfl) d hd da hz)
+  subst b
+  obtain ⟨_,rows,_,_,_,_,W,_,rfl,rfl,rfl,rfl⟩ := D rfl
+  obtain ⟨n,h,E⟩ := E
+  have trial : ChargedSegment tick
+      (.testing gate s (ConductorTrialPrimeTape.mounted w a 2 tail))
+      (.testing gate s
+        (.done false (ConductorTrialPrimeTape.candidate w a) [] [.start]
+          (rows.map .raw++ .stop::tail))) [] (ConductorTrialPrimeTape.budget w a) :=
+    ⟨n,h,by simp only [trial_projection,E,List.map_nil]⟩
+  have mounted : ChargedSegment tick (start ⟨[],RawCandidateLower.frame bs⟩ [] (DivisorPorts.two w tail))
+      (.testing gate s (ConductorTrialPrimeTape.mounted w a 2 tail))
+      [.lower true] ((2*w+4)+(w+1)) := by
+    simpa only [bs,s,gate,lowerFinish,↓reduceIte,ConductorGateTape.begin,List.append_nil] using entry
+  exact ⟨rows,W,by simpa only [s,gate,List.append_nil] using mounted.join trial⟩
+
+/-- Execute the actual reference trial, after the physically loaded
+frame and the actual lower probe. The supplied width bounds are the
+existing reference trial hypotheses, not a primality oracle. -/
+theorem loaded_trial_heads (w q : Nat) (tail : List Cell) (todo : List Job) (past rest : List Token)
+    (fit : q<2^w) (big : 2<q) :
+    let bs := canonicalBits w q
+    let s := RawCandidateLower.installed bs past rest
+    ∃ (b : Bool) (qp qr : List Bool) (l r : List Cell),
+      (b=true ↔ ConductorTrialPrimeTape.nondivisors q 2) ∧
+      (b=true → qp=[] ∧ qr=(ConductorTrialPrimeTape.candidate w q).reverse) ∧
+      ChargedSegment tick (start ⟨past,RawCandidateLower.frame bs++rest⟩ todo (DivisorPorts.two w tail))
+        (.testing (lowerFinish true bs.reverse todo) s (.done b qp qr l r))
+        [.lower true] ((2*w+4)+(w+1)+ConductorTrialPrimeTape.budget w q) := by
+  let bs := canonicalBits w q
+  let s := RawCandidateLower.installed bs past rest
+  have entry := loaded_trial_entry w q tail todo past rest fit big
+  obtain ⟨b,qp,qr,l,r,B,head,H⟩ := ConductorTrialPrimeTape.reference_run_heads w q tail fit big
   obtain ⟨n,hn,E⟩ := H
   have T : ChargedSegment tick (.testing (lowerFinish true bs.reverse todo) s (ConductorTrialPrimeTape.mounted w q 2 tail))
       (.testing (lowerFinish true bs.reverse todo) s (.done b qp qr l r)) [] (ConductorTrialPrimeTape.budget w q) :=
     ⟨n,hn,by simp only [trial_projection,E,List.map_nil]⟩
-  exact ⟨b,qp,qr,l,r,B,by simpa only [List.nil_append,List.append_nil] using (P.join X).join T⟩
+  exact ⟨b,qp,qr,l,r,B,head,by simpa only [List.nil_append,List.append_nil] using entry.join T⟩
+
+/-- Same already mounted raw trial, with the exact positive terminal
+bank retained for a subsequent Euler loan. No new read or arithmetic. -/
+theorem loaded_prime (w q : Nat) (tail : List Cell) (todo : List Job)
+    (past rest : List Token) (fit : q<2^w) (big : 2<q)
+    (valid : ConductorTrialPrimeTape.nondivisors q 2) :
+    let bs := canonicalBits w q
+    let s := RawCandidateLower.installed bs past rest
+    ChargedSegment tick (start ⟨past,RawCandidateLower.frame bs++rest⟩ todo (DivisorPorts.two w tail))
+      (.testing (lowerFinish true bs.reverse todo) s
+        (.done true [] (ConductorTrialPrimeTape.candidate w q).reverse [.start]
+          ((encode w 0 0 q).map .raw ++ .stop :: tail)))
+      [.lower true] ((2*w+4)+(w+1)+ConductorTrialPrimeTape.budget w q) := by
+  intro bs s
+  let gate := lowerFinish true bs.reverse todo
+  have entry := loaded_trial_entry w q tail todo past rest fit big
+  obtain ⟨n,hn,E⟩ := ConductorTrialPrimeTape.reference_run_prime w q tail fit big valid
+  have T : ChargedSegment tick
+      (.testing gate s (ConductorTrialPrimeTape.mounted w q 2 tail))
+      (.testing gate s
+        (.done true [] (ConductorTrialPrimeTape.candidate w q).reverse [.start]
+          ((encode w 0 0 q).map .raw ++ .stop :: tail))) [] (ConductorTrialPrimeTape.budget w q) :=
+    ⟨n,hn,by simp only [trial_projection,E,List.map_nil]⟩
+  simpa only [List.append_nil,gate] using entry.join T
+
+theorem loaded_trial (w q : Nat) (tail : List Cell) (todo : List Job) (past rest : List Token)
+    (fit : q<2^w) (big : 2<q) :
+    let bs := canonicalBits w q
+    let s := RawCandidateLower.installed bs past rest
+    ∃ (b : Bool) (qp qr : List Bool) (l r : List Cell),
+      (b=true ↔ ConductorTrialPrimeTape.nondivisors q 2) ∧
+      ChargedSegment tick (start ⟨past,RawCandidateLower.frame bs++rest⟩ todo (DivisorPorts.two w tail))
+        (.testing (lowerFinish true bs.reverse todo) s (.done b qp qr l r))
+        [.lower true] ((2*w+4)+(w+1)+ConductorTrialPrimeTape.budget w q) := by
+  intro bs s
+  obtain ⟨b,qp,qr,l,r,B,_,H⟩ := loaded_trial_heads w q tail todo past rest fit big
+  exact ⟨b,qp,qr,l,r,B,H⟩
 
 end PrimeFieldSetupLedger.RawCandidateTrial
