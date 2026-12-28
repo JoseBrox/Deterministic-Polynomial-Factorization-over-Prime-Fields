@@ -1308,4 +1308,189 @@ theorem mounted_positive_euler_from_seek (live : Lanes) (held : FirstEulerHeld k
       hpFit hpBig hpOdd haFit hNZ
   exact ⟨rows,frame,out,clock,hc,hgate,hseat⟩
 
+
+/-- Opt-in continuation of the old Euler gate. A fence is only a
+physical cursor boundary; the odd-prefix interpretation is proved
+below for the admitted modulus. -/
+inductive FirstEulerWidthState (C k k₀ : Nat) where
+  | working (old : FirstEulerState C k k₀)
+  | fence (old : FirstEulerState C k k₀)
+  | malformed (old : FirstEulerState C k k₀)
+
+private def eulerWidthSeatAt (p base exp : WordHead) (gs l r : List Cell)
+    (park : SharedSiteEulerSeat.Park) (ok : Bool) (f : CycleFrame) :
+    SharedSiteEulerSeat.State :=
+  .run p gs park (.running (.done ok f base exp) l r)
+
+private def eulerWidthHeads (f : CycleFrame) (q k : WordHead) : CycleFrame :=
+  { f with modulus := q, multiplier := k }
+
+private theorem eulerWidthHeads_self (f : CycleFrame) :
+    eulerWidthHeads f f.modulus f.multiplier = f := by
+  cases f
+  rfl
+
+/-- At the original Euler stop, move the inner modulus right and the
+same multiplier left. The first pair moves on the first new row;
+exhausting the live ruler takes one separate stationary fence row. -/
+def firstEulerWidthTick (live : Lanes) :
+    FirstEulerWidthState C k k₀ → FirstEulerWidthState C k k₀ × List Event
+  | .working (s@(.seating hold (.run p gs park (.running (.done ok f base exp) l r)))) =>
+    match f.modulus.rest with
+    | [] => (.fence s,[])
+    | q::qs =>
+      match f.multiplier.past with
+      | [] => (.malformed s,[])
+      | b::bs =>
+        let f' := eulerWidthHeads f (f.modulus.advance q qs) ⟨bs,b::f.multiplier.rest⟩
+        (.working (.seating hold (eulerWidthSeatAt p base exp gs l r park ok f')),[])
+  | .working s =>
+    let z := firstEulerTick live s
+    (.working z.1,z.2)
+  | s@(.fence _) => (s,[])
+  | s@(.malformed _) => (s,[])
+
+private def eulerWidthReady : SharedSiteEulerSeat.State → Bool
+  | .run _ _ _ (.running (.done _ _ _ _) _ _) => true
+  | _ => false
+
+private theorem firstEulerWidth_cut (live : Lanes) (held : FirstEulerHeld k)
+    (s : SharedSiteEulerSeat.State) :
+    (eulerWidthReady s = true → (SharedSiteEulerSeat.tick s).1 = s) ∧
+    (eulerWidthReady s = false →
+      firstEulerWidthTick live (.working (.seating held s) : FirstEulerWidthState C k k₀) =
+        (.working (.seating held (SharedSiteEulerSeat.tick s).1),[])) := by
+  cases s with
+  | run p gs park e =>
+    cases e with
+    | running e l r =>
+      cases e <;> constructor <;> intro H <;> first | rfl | cases H
+    | old | forming =>
+      constructor <;> intro H <;> first | rfl | cases H
+  | inlet | seek | filling | bad =>
+    constructor <;> intro H <;> first | rfl | cases H
+
+private theorem firstEulerWidth_moves (live : Lanes) (held : FirstEulerHeld k)
+    (p base exp : WordHead) (gs l r : List Cell)
+    (park : SharedSiteEulerSeat.Park) (ok : Bool) (f : CycleFrame)
+    (qs moved qp deep rest : List Bool) (len : moved.length = qs.length) :
+    let entry := fun f' => (.working (.seating held (eulerWidthSeatAt p base exp gs l r park ok f')) :
+      FirstEulerWidthState C k k₀)
+    execute (firstEulerWidthTick live) qs.length (entry (eulerWidthHeads f ⟨qp,qs⟩ ⟨moved++deep,rest⟩)) =
+      (entry (eulerWidthHeads f ⟨qs.reverse++qp,[]⟩ ⟨deep,moved.reverse++rest⟩),[]) := by
+  intro entry
+  induction qs generalizing moved qp rest with
+  | nil =>
+    have H : moved = [] := List.length_eq_zero_iff.mp len
+    subst moved
+    rfl
+  | cons q qs ih =>
+    cases moved with
+    | nil =>
+      simp only [List.length_nil,List.length_cons] at len
+      omega
+    | cons b bs =>
+      have len' : bs.length = qs.length := by
+        simp only [List.length_cons] at len
+        omega
+      have K :
+          firstEulerWidthTick live (entry (eulerWidthHeads f ⟨qp,q::qs⟩ ⟨(b::bs)++deep,rest⟩)) =
+            (entry (eulerWidthHeads f ⟨q::qp,qs⟩ ⟨bs++deep,b::rest⟩),[]) := rfl
+      rw [List.length_cons,execute.eq_2,K]
+      change execute (firstEulerWidthTick live) qs.length
+        (entry (eulerWidthHeads f ⟨q::qp,qs⟩ ⟨bs++deep,b::rest⟩)) = _
+      rw [ih bs (q::qp) (b::rest) len']
+      simp only [List.reverse_cons,List.append_assoc,List.singleton_append]
+
+/-- From the existing seek endpoint, follow the old clock to the actual
+Euler stop and retreat across one record on that same frame. The old
+clock can bound the prefix even if it includes idle stops. The tail has
+exactly n paired moves and one fence probe; it does not extract the
+earlier word, compute a root, test the congruence, or emit a reply. -/
+theorem mounted_first_euler_width_retreat_from_seek (live : Lanes) (held : FirstEulerHeld k)
+    (park : SharedSiteEulerSeat.Park) (ps : List Bool) (n w p a : Nat)
+    (hpFit : p<2^n) (hpBig : 2<p) (hp4 : p%4=3) (haFit : a<2^w) (hNZ : a%p≠0) :
+    let prime : WordHead := ⟨ps,canonicalBits n p⟩
+    let boot := FirstEulerReserve.boot
+    let msb := (ConductorTrialPrimeTape.candidate w a).reverse
+    let s : SharedSiteEulerSeat.State := .seek prime [.start] park msb boot.ports boot.residue
+    let e := (canonicalBits n (p/2)).reverse
+    let ok := decide ((p-a%p)^((p-1)/2)%p=1)
+    let qBits := (encode n 0 0 p).map Digit.p
+    let baseBits := canonicalBits n (p-a%p)
+    let priorBits := canonicalBits n ((p-a%p)^(p/4)%p)
+    ∃ (rows : List Digit) (frame : CycleFrame) (out earlier : List Bool) (clock before : Nat),
+      let old : SharedSiteEulerSeat.State := .run prime [.start] park
+        (.running (.done ok frame ⟨[],baseBits⟩ ⟨e.reverse++[],[]⟩)
+          [.start] (rows.map .raw ++ [.stop]))
+      let moved : CycleFrame :=
+        { frame with modulus := ⟨qBits.reverse,[]⟩, multiplier := ⟨priorBits.reverse++earlier,baseBits⟩ }
+      let final : SharedSiteEulerSeat.State := .run prime [.start] park
+        (.running (.done ok moved ⟨[],baseBits⟩ ⟨e.reverse++[],[]⟩)
+          [.start] (rows.map .raw ++ [.stop]))
+      let entry : FirstEulerWidthState C k k₀ := .working (.seating held s)
+      clock ≤ ((n+1)+(n+1))+
+        (((ConductorRemainderTape.cost n w+1)+(EulerInit.remountCost n+1))+
+          (1+(EulerExponent.cost n+1))+(ResultReissue.powerBudget n e+(n+2))) ∧
+      before ≤ clock ∧
+      execute (firstEulerTick live) clock (.seating held s : FirstEulerState C k k₀) =
+        (.seating held old,[]) ∧
+      execute SharedSiteEulerSeat.tick clock s = (old,out++[ok]) ∧
+      frame.multiplier = ⟨baseBits.reverse++priorBits.reverse++earlier,[]⟩ ∧
+      frame.modulus = ⟨[],qBits⟩ ∧
+      execute (firstEulerWidthTick live) before entry = (.working (.seating held old),[]) ∧
+      execute (firstEulerWidthTick live) (n+1) (.working (.seating held old) : FirstEulerWidthState C k k₀) =
+        (.fence (.seating held final),[]) ∧
+      execute (firstEulerWidthTick live) (before+(n+1)) entry = (.fence (.seating held final),[]) := by
+  intro prime boot msb s e ok qBits baseBits priorBits
+  have hpOdd : p%2=1 := by omega
+  obtain ⟨rows,frame,out,clock,hc,hgate,hseat,hist⟩ :=
+    mounted_positive_euler_from_seek_with_odd_prefix live held park ps n w p a
+      hpFit hpBig hpOdd haFit hNZ
+  let base : WordHead := ⟨[],baseBits⟩
+  let exp : WordHead := ⟨e.reverse++[],[]⟩
+  let r : List Cell := rows.map .raw ++ [.stop]
+  let old := eulerWidthSeatAt prime base exp [.start] [.start] r park ok frame
+  change execute SharedSiteEulerSeat.tick clock s = (old,out++[ok]) at hseat
+  obtain ⟨before,hbefore,B⟩ :=
+    retry_before (firstEulerWidthTick live) SharedSiteEulerSeat.tick eulerWidthReady
+      (fun z => (.working (.seating held z) : FirstEulerWidthState C k k₀))
+      (fun z => (firstEulerWidth_cut (C:=C) (k₀:=k₀) live held z).1)
+      (fun z => (firstEulerWidth_cut (C:=C) (k₀:=k₀) live held z).2)
+      s old clock (congrArg Prod.fst hseat)
+  have receipt := hist hp4
+  change (∃ earlier : List Bool,
+    frame.multiplier = ⟨baseBits.reverse++priorBits.reverse++earlier,[]⟩ ∧
+    frame.modulus = ⟨[],qBits⟩ ∧
+    (selectRoles frame.roles frame.tapes).t0.rest = []) at receipt
+  obtain ⟨earlier,M,Q,_⟩ := receipt
+  have Hq : qBits.length = n := by simp only [qBits,List.length_map,encode_length]
+  have Hb : baseBits.reverse.length = qBits.length := by
+    rw [List.length_reverse,Hq]
+    exact canonicalBits_length n _
+  have inlet : eulerWidthHeads frame ⟨[],qBits⟩
+      ⟨baseBits.reverse++(priorBits.reverse++earlier),[]⟩ = frame := by
+    simpa only [Q,M,List.append_assoc] using eulerWidthHeads_self frame
+  let moved := eulerWidthHeads frame ⟨qBits.reverse,[]⟩ ⟨priorBits.reverse++earlier,baseBits⟩
+  let final := eulerWidthSeatAt prime base exp [.start] [.start] r park ok moved
+  let entry : FirstEulerWidthState C k k₀ := .working (.seating held s)
+  let center : FirstEulerWidthState C k k₀ := .working (.seating held old)
+  let turned : FirstEulerWidthState C k k₀ := .working (.seating held final)
+  have Moves : execute (firstEulerWidthTick live) n center = (turned,[]) := by
+    have H := firstEulerWidth_moves (C:=C) (k₀:=k₀) live held prime base exp [.start] [.start] r park ok
+      frame qBits baseBits.reverse [] (priorBits.reverse++earlier) [] Hb
+    dsimp only at H
+    rw [Hq,inlet] at H
+    simpa only [List.reverse_reverse,List.append_nil] using H
+  have Fence : firstEulerWidthTick live turned = (.fence (.seating held final),[]) := rfl
+  have Tail : execute (firstEulerWidthTick live) (n+1) center = (.fence (.seating held final),[]) := by
+    rw [execute_add,Moves]
+    change execute (firstEulerWidthTick live) 1 turned = _
+    simp only [execute.eq_2,Fence,execute.eq_1,List.nil_append]
+  have Both : execute (firstEulerWidthTick live) (before+(n+1)) entry = (.fence (.seating held final),[]) := by
+    rw [execute_add,B]
+    change execute (firstEulerWidthTick live) (n+1) center = _
+    exact Tail
+  exact ⟨rows,frame,out,earlier,clock,before,hc,hbefore,hgate,hseat,M,Q,B,Tail,Both⟩
+
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialPrimeLookup
