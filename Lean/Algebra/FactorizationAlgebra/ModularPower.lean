@@ -119,6 +119,82 @@ theorem ddf_polyModPow_correct {p : ℕ} [Fact p.Prime] (r : (ZMod p)[X])
     DDFSpec r 1 (ddfLoop polyModPow r.natDegree 1 r (polyModPow r (X %ₘ r) p)) :=
   ddf_start_correct polyModPow (fun r a e _ => polyModPow_correct r a e) r hm hs
 
+/-- Use one unary p-th power on the original modulus for the whole block.
+Only the gcd input and quotient shrink. In particular, the recursion never
+passes its shrinking polynomial to the power implementation. -/
+noncomputable def ddfFixed {p : ℕ} [Fact p.Prime] (F : (ZMod p)[X])
+    (powerF : (ZMod p)[X] → (ZMod p)[X]) : List (DDFBlock p) :=
+  ddfLoop (fun _ x _ => powerF x) F.natDegree 1 F (powerF (X %ₘ F))
+
+private theorem ddfFixed_loop_eq_polyModPow {p : ℕ} [Fact p.Prime]
+    (F : (ZMod p)[X]) (powerF : (ZMod p)[X] → (ZMod p)[X])
+    (hpow : ∀ x : (ZMod p)[X], x.degree < F.degree →
+      (powerF x).degree < F.degree ∧ F ∣ powerF x - x^p)
+    (fuel d : ℕ) (r u v : (ZMod p)[X]) (hrF : r ∣ F)
+    (hpos : 0 < d) (hm : r.Monic) (hs : r.Separable)
+    (hmin : ∀ g : (ZMod p)[X], Irreducible g → g ∣ r → d ≤ g.natDegree)
+    (du : u.degree < F.degree)
+    (hu : frobeniusResidueInvariant d F u) (hv : frobeniusResidueInvariant d r v) :
+    ddfLoop (fun _ x _ => powerF x) fuel d r u = ddfLoop polyModPow fuel d r v := by
+  induction fuel generalizing d r u v with
+  | zero => rfl
+  | succ fuel ih =>
+    by_cases hstop : 2*d > r.natDegree
+    · simp only [ddfLoop, ite_eq_left hstop]
+    let a := normalize (EuclideanDomain.gcd r (v - X))
+    let b := r /ₘ a
+    have Hfixed := degree_selection_gcd_of_congruent r (u - X) hm
+      (frobenius_residue_test_congruence (frobenius_residue_shrink hrF hu))
+    have Hold := degree_selection_gcd_of_congruent r (v - X) hm
+      (frobenius_residue_test_congruence hv)
+    have G : normalize (EuclideanDomain.gcd r (u - X)) =
+        normalize (EuclideanDomain.gcd r (v - X)) := Hfixed.trans Hold.symm
+    obtain ⟨_, hb, hab, _, hbs, _, hnext⟩ :=
+      degree_selection_computed_step r v hpos hm hs hmin hv
+    change b.Monic at hb
+    change a*b = r at hab
+    change b.Separable at hbs
+    change (∀ g : (ZMod p)[X], Irreducible g → g ∣ b → d+1 ≤ g.natDegree) at hnext
+    have hbd : b ∣ r := ⟨a, by simpa only [mul_comm] using hab.symm⟩
+    obtain ⟨du', huPow⟩ := hpow u du
+    have hu' : frobeniusResidueInvariant (d+1) F (powerF u) :=
+      frobenius_residue_step dvd_rfl hu huPow
+    have hv' : frobeniusResidueInvariant (d+1) b (polyModPow b v p) :=
+      frobenius_residue_step hbd hv (polyModPow_correct b v p)
+    have Tail := ih (d+1) b (powerF u) (polyModPow b v p) (hbd.trans hrF)
+      (Nat.succ_pos d) hb hbs hnext du' hu' hv'
+    simp only [ddfLoop, ite_eq_right hstop, G]
+    change (if a = 1 then ddfLoop (fun _ x _ => powerF x) fuel (d+1) b (powerF u)
+      else (d,a) :: ddfLoop (fun _ x _ => powerF x) fuel (d+1) b (powerF u)) =
+      (if a = 1 then ddfLoop polyModPow fuel (d+1) b (polyModPow b v p)
+      else (d,a) :: ddfLoop polyModPow fuel (d+1) b (polyModPow b v p))
+    rw [Tail]
+
+/-- The fixed-modulus caller returns the same ordered blocks as the existing
+shrinking-modulus caller. Its power port needs correctness only at exponent
+p and only on reduced inputs modulo the original F. -/
+theorem ddf_fixed_eq_polyModPow {p : ℕ} [Fact p.Prime] (F : (ZMod p)[X])
+    (powerF : (ZMod p)[X] → (ZMod p)[X]) (hpow : ∀ x : (ZMod p)[X], x.degree < F.degree →
+      (powerF x).degree < F.degree ∧ F ∣ powerF x - x^p)
+    (hm : F.Monic) (hs : F.Separable) :
+    ddfFixed F powerF = ddfLoop polyModPow F.natDegree 1 F (polyModPow F (X %ₘ F) p) := by
+  obtain ⟨D, Pow⟩ := hpow (X %ₘ F) (degree_modByMonic_lt _ hm)
+  have U : frobeniusResidueInvariant 1 F (powerF (X %ₘ F)) :=
+    frobenius_residue_step dvd_rfl (frobenius_residue_base F) Pow
+  have V : frobeniusResidueInvariant 1 F (polyModPow F (X %ₘ F) p) :=
+    frobenius_residue_step dvd_rfl (frobenius_residue_base F) (polyModPow_correct F (X %ₘ F) p)
+  unfold ddfFixed
+  exact ddfFixed_loop_eq_polyModPow F powerF hpow F.natDegree 1 F _ _
+    dvd_rfl (by decide) hm hs (fun g hg _ => hg.natDegree_pos) D U V
+
+theorem ddf_fixed_correct {p : ℕ} [Fact p.Prime] (F : (ZMod p)[X])
+    (powerF : (ZMod p)[X] → (ZMod p)[X]) (hpow : ∀ x : (ZMod p)[X], x.degree < F.degree →
+      (powerF x).degree < F.degree ∧ F ∣ powerF x - x^p)
+    (hm : F.Monic) (hs : F.Separable) :
+    DDFSpec F 1 (ddfFixed F powerF) := by
+  rw [ddf_fixed_eq_polyModPow F powerF hpow hm hs]
+  exact ddf_polyModPow_correct F hm hs
+
 -- Tiny kernel-evaluated checks of value, zero exponent, and operation count.
 example : binaryPowerWithCount (1 : ℕ) 2 (· * ·) 13 = (8192, 5) := by decide
 example : binaryPowerWithCount (1 : ℕ) 7 (· * ·) 0 = (1, 0) := by decide
