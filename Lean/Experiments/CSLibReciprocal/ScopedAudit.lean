@@ -474,3 +474,4 @@ import CSLibDenseMACPrefix
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ColdFirstRelay.firstRelay_uniform
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ColdFirstRelay.ColdSecondRelay.secondRelay_uniform
 #print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ColdFirstRelay.ColdFinalRelay.mountedFixedFModProduct
+#print axioms PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ColdFirstRelay.ColdFinalRelay.mountedFixedFModProductClock

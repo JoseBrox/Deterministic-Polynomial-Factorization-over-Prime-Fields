@@ -9642,6 +9642,144 @@ theorem fixedMonic_return_of_dense {p : Nat} [Fact p.Prime] (e : Nat) (he : 0<e)
 
 end FixedMonicReturnAlgebra
 
+namespace ColdFirstRelay.ColdSecondRelay
+open Turing Polynomial PrimeFieldFactorization.PublicFactorOutputCodec
+
+private theorem fixedFWordsLength {p : Nat} (m : Nat) (xs : List (ZMod p)) :
+    ((xs.map (fun x => canonicalBits m x.val)).flatten).length=m*xs.length := by
+  simpa only [packFixedBlocks,List.flatMap_def,List.map_map,Function.comp_def,List.length_map]
+    using packFixedBlocksLength m (xs.map ZMod.val)
+
+private theorem fixedFPadLength {p : Nat} (m d : Nat) (f : Polynomial (ZMod p)) :
+    (residentDenseCoefficients m d f).flatten.length=m*(d+1) := by
+  simpa only [residentDenseCoefficients,List.map_map,Function.comp_def] using
+    (fixedFWordsLength m (denseCoeffs f (d+1))).trans (by simp [denseCoeffs])
+
+private theorem fixedFSumMapLe {α : Type*} (L : List α) (f : α → Nat) (c : Nat)
+    (H : ∀ a ∈ L, f a≤c) : (L.map f).sum≤L.length*c := by
+  induction L with
+  | nil => simp
+  | cons x L ih =>
+    simp only [List.map_cons,List.sum_cons,List.length_cons,Nat.succ_mul]
+    rw [Nat.add_comm (L.length*c) c]
+    exact Nat.add_le_add (H x (by simp)) (ih (fun a A => H a (by simp [A])))
+
+private theorem fixedFProductCapBucket {p k m a D E N : Nat}
+    (K : 2≤k) (W : 1≤m+a) (Order : E≤D) (Slots : D+E+1≤N)
+    (f g : Polynomial (ZMod p)) (seed div : List Bool)
+    (S : seed.length≤(2*(m+a))*(D+E+1)) (V : div.length≤(D+E+1)*(m+a)) :
+    let w := m+a
+    let j := D+E+1
+    let msg := denseFieldPayload (residentDenseCoefficients m D f).flatten
+      (residentDenseCoefficients m E g).flatten seed div (List.replicate w false)
+      (List.replicate j true) (List.replicate m false)
+      (List.replicate m false) (List.replicate a false)
+    let raw := packFixedBlocks m ((denseCoeffs (f*g) j).map ZMod.val)
+    threeProductCap k m a D E seed div msg raw ≤
+      residentDenseSourceCoefficientAt k*(toomPointCount k)^(Nat.clog k (2*(N*w)+1)) := by
+  intro w j msg raw
+  have FieldSize : denseFieldSize msg = residentDenseInputSize m a m D E seed.length div.length := by
+    change ([ (residentDenseCoefficients m D f).flatten.length,
+      (residentDenseCoefficients m E g).flatten.length,seed.length,div.length,
+      (List.replicate w false).length,(List.replicate j true).length,
+      (List.replicate m false).length,(List.replicate m false).length,
+      (List.replicate a false).length ] : List Nat).sum=_
+    simp only [List.sum_cons,List.sum_nil,Nat.add_zero,List.length_replicate,fixedFPadLength,
+      residentDenseInputSize,w,j]
+    omega
+  have RawSize : raw.length=m*j := by simp [raw,packFixedBlocksLength,denseCoeffs]
+  have C : threeProductCap k m a D E seed div msg raw =
+      residentDenseSourceClockAt k m a m D E seed.length div.length := by
+    unfold threeProductCap residentDenseSourceClockAt
+    rw [FieldSize,RawSize]
+  rw [C]
+  have M : m≤m+a := Nat.le_add_right _ _
+  refine (residentDenseSourceClockAt_le_bucket K W Order M S V).trans ?_
+  have H : 2*(j*w)+1≤2*(N*w)+1 :=
+    Nat.add_le_add_right (Nat.mul_le_mul_left _ (Nat.mul_le_mul_right _ Slots)) _
+  have Base : 0<toomPointCount k := by unfold toomPointCount; omega
+  exact Nat.mul_le_mul_left _ (Nat.pow_le_pow_right Base (Nat.clog_mono_right k H))
+
+private theorem fixedFRelayCapLinear (m e N : Nat) (rawA rawP Uword Qword : List Bool)
+    (l₁ l₂ : Fin 8 → List Bool)
+    (En : e≤N) (Em : m*e≤N)
+    (RawA : rawA.length≤N) (RawP : rawP.length≤N)
+    (WU : Uword.length≤N) (WQ : Qword.length≤N)
+    (L₁ : ∀ i, (l₁ i).length≤N) (L₂ : ∀ i, (l₂ i).length≤N) :
+    let ws₁ := bootWire (Uword::List.ofFn l₁)
+    let ws₂ := bootWire (l₂ 0::Qword::secondSuffix.map l₂)
+    let R₁ := prepackedFieldTicks rawA+2+
+      ((rawA.length+1+(3*m+4)*e+
+        (2+listedFieldTicks l₁ (List.finRange 8))+(ws₁.length+2))+1)
+    let R₂ := (((2*ws₁.length+4)+(prepackedFieldTicks rawP+1))+
+      (e*(2*m+3)+2))+
+      ((3*(l₂ 0).length+3)+(3*m+4)*e+(2+listedFieldTicks l₂ secondSuffix))+
+      (ws₂.length+2+1)
+    R₁≤53*N+45 ∧ R₂≤96*N+70 := by
+  intro ws₁ ws₂ R₁ R₂
+  have P₁ : ws₁.length≤18*N+9 := by
+    dsimp only [ws₁]
+    rw [bootWireLength]
+    have H := fixedFSumMapLe (Uword::List.ofFn l₁) List.length N (by
+      intro x X
+      rcases List.mem_cons.mp X with rfl|X
+      · exact WU
+      · obtain ⟨i,rfl⟩ := List.mem_ofFn.mp X
+        exact L₁ i)
+    simp only [List.length_cons,List.length_ofFn] at H ⊢
+    omega
+  have Ls : secondSuffix.length=7 := by decide
+  have P₂ : ws₂.length≤18*N+9 := by
+    dsimp only [ws₂]
+    rw [bootWireLength]
+    have H := fixedFSumMapLe (l₂ 0::Qword::secondSuffix.map l₂) List.length N (by
+      intro x X
+      rcases List.mem_cons.mp X with rfl|X
+      · exact L₂ 0
+      · rcases List.mem_cons.mp X with rfl|X
+        · exact WQ
+        · obtain ⟨i,_,rfl⟩ := List.mem_map.mp X
+          exact L₂ i)
+    simp only [List.length_cons,List.length_map,Ls] at H ⊢
+    omega
+  have TL₁ : listedFieldTicks l₁ (List.finRange 8)≤24*N+24 := by
+    unfold listedFieldTicks
+    have H := fixedFSumMapLe (List.finRange 8) (fun i => 3*(l₁ i).length+3) (3*N+3)
+      (fun i _ => Nat.add_le_add_right (Nat.mul_le_mul_left 3 (L₁ i)) 3)
+    rw [List.length_finRange] at H
+    omega
+  have TL₂ : listedFieldTicks l₂ secondSuffix≤24*N+24 := by
+    unfold listedFieldTicks
+    have H := fixedFSumMapLe secondSuffix (fun i => 3*(l₂ i).length+3) (3*N+3)
+      (fun i _ => Nat.add_le_add_right (Nat.mul_le_mul_left 3 (L₂ i)) 3)
+    rw [Ls] at H
+    omega
+  have Pop : (3*m+4)*e≤7*N := by
+    rw [show (3*m+4)*e=3*(m*e)+4*e by ring]
+    omega
+  have Scan : e*(2*m+3)≤5*N := by
+    rw [show e*(2*m+3)=2*(m*e)+3*e by ring]
+    omega
+  have LF := L₂ 0
+  dsimp only [R₁,R₂]
+  unfold prepackedFieldTicks
+  constructor <;> omega
+
+open PrimeFieldFactorization.PublicFactorInputCodec
+
+private theorem fixedFPaddedLength {p : Nat} [Fact p.Prime] (xs : List (ZMod p)) :
+    (paddedCoefficients xs).length=(rawWidth p+2)*xs.length := by
+  induction xs with
+  | nil => rfl
+  | cons c cs ih =>
+    change (packet (rawWord c ++ [false]) ++ paddedCoefficients cs).length=_
+    rw [List.length_append,ih]
+    simp only [packet,List.length_append,List.length_map,List.length_cons,List.length_nil,
+      rawWord,canonicalBits_length]
+    ring
+
+end ColdFirstRelay.ColdSecondRelay
+
 namespace ColdFirstRelay.ColdFinalRelay
 
 open Turing Polynomial ColdSecondRelay
@@ -9655,10 +9793,10 @@ private theorem fixedFRawCells {p : Nat} [Fact p.Prime] (xs : List (ZMod p)) :
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1500000 in
-/-- One complete first halt of the mounted fixed-F source, starting
-from the actual equipped lower bank and the one original final reserve.
-The inverse congruence authenticates the result, not acquisition of B. -/
-theorem mountedFixedFModProduct {k p : Nat} [Fact p.Prime]
+/-- The same mounted fixed-F first halt, retaining a uniform source-step bound.
+The arity and equipped board are fixed by the caller. The bound does not
+charge acquisition of B or a separate binary-machine boot or export. -/
+theorem mountedFixedFModProductClock {k p : Nat} [Fact p.Prime]
     (hk : 0<k) (Hk : 1<k) (e a : Nat) (he : 0<e) (ha : 0<a)
     (x y F B : Polynomial (ZMod p))
     (DX : x.natDegree≤e) (DY : y.natDegree≤e)
@@ -9702,6 +9840,8 @@ theorem mountedFixedFModProduct {k p : Nat} [Fact p.Prime]
       (let low := rawCoefficients ((denseCoeffs (x*y) n).take (e+1))
        let dt := (low.length+1+rA+1+rZ+1)+j+1
        let t := (t₀+r₁+t₁+r₂+t₂)+dt
+       t≤(3*residentDenseSourceCoefficientAt k+210)*
+         (toomPointCount k)^(Nat.clog k (2*(n*w)+1)) ∧
        (machine₃ hk Hk).runToHalt t (start₃ k hk,initialBank₃ k s)=some (t,out)) ∧
       ((kept=[] ∧ out.1=.inr (.inr (.inr (.inr .tail)))) ∨
         (CanonicalDense kept ∧ ofDense kept≠0 ∧ out.1=.inr (.inr (.inr (.inr .done))))) ∧
@@ -9711,7 +9851,7 @@ theorem mountedFixedFModProduct {k p : Nat} [Fact p.Prime]
       ∀ v, out.2 (oldAddress (divisorAddress k v))=s (divisorAddress k v) := by
   intro m w n h seed div pad pay₀ l₁ b₀
     Wire0 Work0 Peers Loans StartA Tmp Mark Count Ftail CountTail QTail
-  obtain ⟨t₀,r₁,t₁,r₂,t₂,b,_,_,_,_,_,Trace,_,RetA,RetF,RetP,RetW,_,FQ,
+  obtain ⟨t₀,r₁,t₁,r₂,t₂,b,Cap0,CapR1,Cap1,CapR2,Cap2,Trace,_,RetA,RetF,RetP,RetW,_,FQ,
     _,DQ,High,Qread⟩ :=
     mountedFixedFThreeProducts hk Hk e a he ha x y F B DX DY DegreeF.le DB Safe s
       Wire0 Work0 Peers Loans StartA Tmp Mark Count Ftail CountTail QTail
@@ -9781,13 +9921,235 @@ theorem mountedFixedFModProduct {k p : Nat} [Fact p.Prime]
       · exact (NZ (R.trans K)).elim
   have XL : xs.length=n := by simp [xs,denseCoeffs]
   have YL : ys.length=n := by simp [ys,denseCoeffs]
-  refine ⟨t₀,r₁,t₁,r₂,t₂,rA,rZ,i,j,out,kept,?_,?_,?_,?_,Exact,Mode,R,Zero,Packed,?_⟩
+  let N := n*w
+  let H := Nat.clog k (2*N+1)
+  let G := (toomPointCount k)^H
+  let C := residentDenseSourceCoefficientAt k
+  have K : 2≤k := by omega
+  have hp : 1<p := (Fact.out : Nat.Prime p).one_lt
+  have Mp : 0<m := Nat.clog_pos (by decide) hp
+  have W2 : 2≤w := by dsimp [w]; omega
+  have W : 1≤m+a := by omega
+  have N0 : e+e+1=n := by dsimp [n]; omega
+  have N1 : e-1+(e-1)+1=h := by dsimp [h]; omega
+  have N2 : e+1+(e-1)+1=n := by dsimp [n]; omega
+  have HN : h≤n := by dsimp [h,n]; omega
+  have E1N : e+1≤n := by dsimp [n]; omega
+  have WN : w≤N := by
+    change w≤n*w
+    simpa only [one_mul] using Nat.mul_le_mul_right w (show 1≤n by dsimp [n]; omega)
+  have N2N : 2*n≤N := by
+    change 2*n≤n*w
+    rw [Nat.mul_comm 2 n]
+    exact Nat.mul_le_mul_left n W2
+  have nN : n≤N := by omega
+  have MW : m≤w := by dsimp [w]; omega
+  have AW : a≤w := by dsimp [w]; omega
+  have MW1 : m+1≤w := by dsimp [w]; omega
+  have N6 : 6≤N := Nat.mul_le_mul (by dsimp [n]; omega : 3≤n) W2
+  have MC (l : Nat) (L : l≤n) : m*l≤N := by
+    rw [Nat.mul_comm m]
+    exact Nat.mul_le_mul L MW
+  have SeedLen : seed.length=w := canonicalBits_length _ _
+  have DivLen : div.length=m+1 := canonicalBits_length _ _
+  have SF (l : Nat) (L : 0<l) : seed.length≤(2*(m+a))*l := by
+    rw [SeedLen]
+    exact (by dsimp [w]; omega : w≤2*(m+a)).trans
+      (by simpa only [Nat.mul_one] using Nat.mul_le_mul_left (2*(m+a)) (Nat.succ_le_of_lt L))
+  have VF (l : Nat) (L : 0<l) : div.length≤l*(m+a) := by
+    rw [DivLen]
+    exact MW1.trans
+      (by simpa only [Nat.one_mul] using Nat.mul_le_mul_right (m+a) (Nat.succ_le_of_lt L))
+  have P₀ := fixedFProductCapBucket (N:=n) K W (D:=e) (E:=e) le_rfl N0.le x y seed div
+    (SF _ (by omega)) (VF _ (by omega))
+  have P₁ := fixedFProductCapBucket (N:=n) K W (D:=e-1) (E:=e-1) le_rfl (N1.le.trans HN)
+    U B seed div (SF _ (by omega)) (VF _ (by omega))
+  have P₂ := fixedFProductCapBucket (N:=n) K W (D:=e+1) (E:=e-1) (by omega) N2.le
+    F Q seed div (SF _ (by omega)) (VF _ (by omega))
+  dsimp only at P₀ P₁ P₂
+  rw [N0] at P₀
+  rw [N1] at P₁
+  rw [N2] at P₂
+  have T₀ : t₀≤C*G := Cap0.trans P₀
+  have T₁ : t₁≤C*G := Cap1.trans P₁
+  have T₂ : t₂≤C*G := Cap2.trans P₂
+  let rawA := packFixedBlocks m (xs.map ZMod.val)
+  let rawP := packFixedBlocks m ((denseCoeffs P h).map ZMod.val)
+  let Uword := (((xs.drop (e+1)).reverse).map (fun c : ZMod p => canonicalBits m c.val)).flatten
+  let Qword := ((((denseCoeffs P h).take e).map
+    (fun c : ZMod p => canonicalBits m c.val)).reverse).flatten
+  let l₂ : Fin 8 → List Bool :=
+    ![pad F (e+1),seed,div,List.replicate w false,List.replicate n true,
+        List.replicate m false,List.replicate m false,List.replicate a false]
+  have OA : rawA.length≤N := by
+    rw [show rawA.length=m*n by simp [rawA,packFixedBlocksLength,XL]]
+    exact MC n le_rfl
+  have OP : rawP.length≤N := by
+    rw [show rawP.length=m*h by simp [rawP,packFixedBlocksLength,denseCoeffs]]
+    exact MC h HN
+  have UW : Uword.length≤N := by
+    have L : ((xs.drop (e+1)).reverse).length=e := by
+      simp only [List.length_reverse,List.length_drop,XL,n]
+      omega
+    change (((xs.drop (e+1)).reverse.map _).flatten).length≤N
+    rw [fixedFWordsLength,L]
+    exact MC _ (by dsimp [n]; omega)
+  have QW : Qword.length≤N := by
+    have L : ((denseCoeffs P h).take e).reverse.length=e := by
+      simp only [List.length_reverse,List.length_take,denseCoeffs,List.length_map,
+        List.length_range,Nat.min_eq_left (show e≤h by dsimp [h]; omega)]
+    dsimp only [Qword]
+    rw [← List.map_reverse,fixedFWordsLength,L]
+    exact MC _ (by dsimp [n]; omega)
+  have SeedN : seed.length≤N := SeedLen.le.trans WN
+  have DivN : div.length≤N := DivLen.le.trans (MW1.trans WN)
+  have MN : m≤N := MW.trans WN
+  have AN : a≤N := AW.trans WN
+  have Wn : (List.replicate w false).length≤N := by simpa only [List.length_replicate] using WN
+  have Mn : (List.replicate m false).length≤N := by simpa only [List.length_replicate] using MN
+  have An : (List.replicate a false).length≤N := by simpa only [List.length_replicate] using AN
+  have Hn : (List.replicate h true).length≤N :=
+    by simpa only [List.length_replicate] using HN.trans nN
+  have Nn : (List.replicate n true).length≤N := by simpa only [List.length_replicate] using nN
+  have BP : (pad B (e-1)).length≤N := by
+    change (residentDenseCoefficients m (e-1) B).flatten.length≤N
+    rw [fixedFPadLength]
+    exact MC _ (by dsimp [n]; omega)
+  have FP : (pad F (e+1)).length≤N := by
+    change (residentDenseCoefficients m (e+1) F).flatten.length≤N
+    rw [fixedFPadLength]
+    exact MC _ (by dsimp [n]; omega)
+  have L₁ (i : Fin 8) : (l₁ i).length≤N := by
+    fin_cases i
+    · exact BP
+    · exact SeedN
+    · exact DivN
+    · exact Wn
+    · exact Hn
+    · exact Mn
+    · exact Mn
+    · exact An
+  have L₂ (i : Fin 8) : (l₂ i).length≤N := by
+    fin_cases i
+    · exact FP
+    · exact SeedN
+    · exact DivN
+    · exact Wn
+    · exact Nn
+    · exact Mn
+    · exact Mn
+    · exact An
+  obtain ⟨RB1,RB2⟩ := fixedFRelayCapLinear m e N rawA rawP Uword Qword l₁ l₂
+    (by omega) (MC _ (by omega)) OA OP UW QW L₁ L₂
+  have RT₁ : r₁≤53*N+45 := CapR1.trans RB1
+  have RT₂ : r₂≤96*N+70 := CapR2.trans RB2
+  have LowLen : low.length=m*(e+1) := by
+    change (rawCoefficients (xs.take (e+1))).length=m*(e+1)
+    rw [fixedFRawCells,packFixedBlocksLength,List.length_map,List.length_take,XL,
+      Nat.min_eq_left E1N]
+  have LowN : low.length≤N := LowLen.le.trans (MC _ E1N)
+  have Mnn : m*n≤N := MC n le_rfl
+  have RA : rA≤(2*m+4)*n+1 := by simpa only [XL] using BA
+  have RZ : rZ≤(2*m+4)*n+1 := by simpa only [YL] using BZ
+  have RFrame : (2*m+4)*n+1≤4*N+1 := by
+    rw [show (2*m+4)*n+1=2*(m*n)+4*n+1 by ring]
+    omega
+  have Iraw : i≤(m+2)*n+3+n*(1+(PublicRemainderCancel.diffCost (m+1)+1)) := by
+    simpa only [fixedFPaddedLength,XL,m,PublicNonmonicPowerIngress.mountedWidth] using BI
+  rw [show (m+2)*n+3+n*(1+(PublicRemainderCancel.diffCost (m+1)+1)) =
+      4*(m*n)+10*n+3 by unfold PublicRemainderCancel.diffCost; ring] at Iraw
+  have IBound : i≤9*N+3 := by omega
+  have Jraw : j ≤ i+1+PublicRemainderDecision.tailCost (m+1) (((m+1)+1)*n) n := by
+    simpa only [XL,m,PublicNonmonicPowerIngress.mountedWidth] using BJ
+  rw [show PublicRemainderDecision.tailCost (m+1) (((m+1)+1)*n) n=
+      4*(m*n)+10*n+m+4 by
+    unfold PublicRemainderDecision.tailCost PublicHigherDerivativeTrim.zeroCost
+    ring] at Jraw
+  have JBound : j≤19*N+8 := by omega
+  have Dt : dt≤28*N+14 := by
+    have B₁ := RA.trans RFrame
+    have B₂ := RZ.trans RFrame
+    dsimp only [dt]
+    omega
+  have NG : N≤G := by
+    have Bk : 2*N+1≤k^H := Nat.le_pow_clog Hk _
+    have Bt : k≤toomPointCount k := by unfold toomPointCount; omega
+    exact (by omega : N≤2*N+1).trans (Bk.trans (Nat.pow_le_pow_left Bt _))
+  have Time : (t₀+r₁+t₁+r₂+t₂)+dt≤(3*C+210)*G := by
+    have S : (t₀+r₁+t₁+r₂+t₂)+dt≤3*(C*G)+210*N := by omega
+    exact S.trans (calc
+      3*(C*G)+210*N≤3*(C*G)+210*G := Nat.add_le_add_left (Nat.mul_le_mul_left _ NG) _
+      _=(3*C+210)*G := by ring)
+  refine ⟨t₀,r₁,t₁,r₂,t₂,rA,rZ,i,j,out,kept,?_,?_,?_,?_,⟨Time,Exact⟩,Mode,R,Zero,Packed,?_⟩
   · simpa only [XL] using BA
   · simpa only [YL] using BZ
   · simpa only [XL,xs,m,PublicNonmonicPowerIngress.mountedWidth] using BI
   · simpa only [XL,m,PublicNonmonicPowerIngress.mountedWidth] using BJ
   · intro v
     exact (FinalF v).trans ((At _).trans (RetF v))
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 1500000 in
+/-- One complete first halt of the mounted fixed-F source, starting
+from the actual equipped lower bank and the one original final reserve.
+The inverse congruence authenticates the result, not acquisition of B. -/
+theorem mountedFixedFModProduct {k p : Nat} [Fact p.Prime]
+    (hk : 0<k) (Hk : 1<k) (e a : Nat) (he : 0<e) (ha : 0<a)
+    (x y F B : Polynomial (ZMod p))
+    (DX : x.natDegree≤e) (DY : y.natDegree≤e)
+    (MonicF : F.Monic) (DegreeF : F.natDegree=e+1) (DB : B.natDegree≤e-1)
+    (InverseB : (X^e : (ZMod p)[X]) ∣ F.reflect (e+1)*B-1)
+    (Safe : (e+1)*(p-1)^2<2^(rawWidth p+a))
+    (s : Fin (tapes k) → Tape Bool) :
+    let m := rawWidth p
+    let w := m+a
+    let n := 2*e+1
+    let h := 2*e-1
+    let seed := canonicalBits w (2^w/p)
+    let div := canonicalBits (m+1) p
+    let pad := fun (f : Polynomial (ZMod p)) d => (residentDenseCoefficients m d f).flatten
+    let pay₀ := denseFieldPayload (pad x e) (pad y e) seed div (List.replicate w false)
+      (List.replicate n true) (List.replicate m false)
+      (List.replicate m false) (List.replicate a false)
+    let l₁ : Fin 8 → List Bool :=
+      ![pad B (e-1),seed,div,List.replicate w false,List.replicate h true,
+        List.replicate m false,List.replicate m false,List.replicate a false]
+    let b₀ := fun i : Fin (tapeCount k) => s (oldAddress i)
+    b₀ (engineAddress k 0 1)=Tape.mk₁ (bootWire (List.ofFn pay₀)) →
+    (∀ i : Fin (engineSpan k), i≠1 → b₀ (engineAddress k 0 i)=Tape.mk₁ []) →
+    (∀ (r : Fin 3), r≠0 → ∀ i : Fin (engineSpan k),
+      b₀ (engineAddress k r i)=Tape.mk₁ []) →
+    originalLoanHeads k l₁ b₀ →
+    (∀ v, b₀ (dividendAddress k v)=prepackedWordTape [] [] v) →
+    (∀ v, b₀ (temporaryAddress k v)=prepackedWordTape [] [] v) →
+    b₀ (wireMarksAddress k)=Tape.mk₁ [] →
+    (∀ v, b₀ (highMarksAddress k v)=prepackedWordTape [] (List.replicate e true) v) →
+    (∀ v, s (divisorAddress k v)=prepackedWordTape [] (pad F (e+1)) v) →
+    (∀ v, s (c2CountAddress k v)=prepackedWordTape [] (List.replicate n true) v) →
+    (∀ v, s (quotientAddress k v)=prepackedWordTape [] [] v) →
+    ∃ (t₀ r₁ t₁ r₂ t₂ rA rZ i j : Nat)
+        (out : FixedBitMultitape.Config (Phase₃ k hk) (tapes₃ k))
+        (kept : List (ZMod p)),
+      rA≤(2*m+4)*n+1 ∧ rZ≤(2*m+4)*n+1 ∧
+      i≤(paddedCoefficients (denseCoeffs (x*y) n)).length+3+
+        n*(1+(PublicRemainderCancel.diffCost (m+1)+1)) ∧
+      j ≤ i+1+PublicRemainderDecision.tailCost (m+1) (((m+1)+1)*n) n ∧
+      (let low := rawCoefficients ((denseCoeffs (x*y) n).take (e+1))
+       let dt := (low.length+1+rA+1+rZ+1)+j+1
+       let t := (t₀+r₁+t₁+r₂+t₂)+dt
+       (machine₃ hk Hk).runToHalt t (start₃ k hk,initialBank₃ k s)=some (t,out)) ∧
+      ((kept=[] ∧ out.1=.inr (.inr (.inr (.inr .tail)))) ∨
+        (CanonicalDense kept ∧ ofDense kept≠0 ∧ out.1=.inr (.inr (.inr (.inr .done))))) ∧
+      ofDense kept=(x*y) %ₘ F ∧
+      (kept=[] ↔ (x*y) %ₘ F=0) ∧
+      (∀ v, out.2 (outputAddress₃ k v)=macPackedTape ⟨[],paddedCoefficients kept⟩ v) ∧
+      ∀ v, out.2 (oldAddress (divisorAddress k v))=s (divisorAddress k v) := by
+  intro m w n h seed div pad pay₀ l₁ b₀
+    Wire0 Work0 Peers Loans StartA Tmp Mark Count Ftail CountTail QTail
+  obtain ⟨t₀,r₁,t₁,r₂,t₂,rA,rZ,i,j,out,kept,BA,BZ,BI,BJ,Timed,Mode,R,Zero,Packed,FinalF⟩ :=
+    mountedFixedFModProductClock hk Hk e a he ha x y F B DX DY MonicF DegreeF DB InverseB Safe s
+      Wire0 Work0 Peers Loans StartA Tmp Mark Count Ftail CountTail QTail
+  exact ⟨t₀,r₁,t₁,r₂,t₂,rA,rZ,i,j,out,kept,BA,BZ,BI,BJ,Timed.2,Mode,R,Zero,Packed,FinalF⟩
 
 end ColdFirstRelay.ColdFinalRelay
 
