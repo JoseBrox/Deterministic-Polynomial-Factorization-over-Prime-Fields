@@ -2208,4 +2208,1047 @@ theorem mounted_first_euler_root_from_extraction (live : Lanes) (held : FirstEul
   exact ⟨rows,frame,earlier,before,root,time,by simpa only [ok] using W,
     by simpa only [ok] using E,T,ht,P,sq⟩
 
+/-- Loaned words remain fields of the real product frame: no duplicate owner. -/
+private inductive EulerOrientScan where
+  | first (traceOne : Bool)
+  | even (borrow less : Bool)
+  | odd (borrow negate carry highSeen : Bool)
+
+private inductive EulerOrientEnd where
+  | even (original : Bool)
+  | odd (clearLow : Bool)
+
+private inductive EulerOrientOutput where
+  | original | appended
+
+private inductive EulerOrientPhase where
+  | aLow
+  | aHigh (b : Bool)
+  | aBackHigh (b : Bool)
+  | aBackLow (b : Bool)
+  | scan (s : EulerOrientScan)
+  | back (e : EulerOrientEnd)
+  | ready (lane : EulerOrientOutput)
+  | bad
+
+private structure EulerOrientState (k : Nat) where
+  phase : EulerOrientPhase
+  outer : EulerRootOuter k
+  frame : CycleFrame
+
+private def eulerOrientWord (s : EulerOrientState k) : WordHead :=
+  (selectRoles s.frame.roles s.frame.tapes).t0
+
+private def eulerOrientCounter (s : EulerOrientState k) (m : EulerOrientPhase)
+    (i : SharedSiteEulerSeat.Counter) : EulerOrientState k :=
+  {s with phase := m, outer := {s.outer with park := {s.outer.park with counter := i}}}
+
+private def eulerOrientAt (s : EulerOrientState k) (m : EulerOrientPhase)
+    (p x out : WordHead) (guide : List Cell) : EulerOrientState k :=
+  let f := s.frame
+  let o := {s.outer with prime := p, guide := guide}
+  let t := selectRoles f.roles f.tapes
+  let ts := issuePhysical f.roles {t with t0 := x}
+  ⟨m,o,{f with tapes := ts, multiplier := out}⟩
+
+/-- Paired physical column: the subtrahend is the actual root digit,
+not an encoded replacement. Odd trace needs no low output bit. -/
+private def eulerOrientColumn (m : EulerOrientScan) (p x : Bool) :
+    Option (EulerOrientScan × Option Bool) :=
+  match m with
+  | .first t =>
+    if p then
+      let d := xor3 p x false
+      let b := borrowOut p x false
+      if t then some (.odd b (!x) true false,none)
+      else some (.even b (borrowOut x d false),some d)
+    else none
+  | .even borrow less =>
+    let d := xor3 p x borrow
+    some (.even (borrowOut p x borrow) (borrowOut x d less),some d)
+  | .odd borrow negate carry high =>
+    let d := xor3 p x borrow
+    let a := if negate then d else x
+    some (.odd (borrowOut p x borrow) negate (a && carry) (high || a),some (Bool.xor a carry))
+
+private def eulerOrientSeal (m : EulerOrientScan) :
+    Option (EulerOrientEnd × Option Bool) :=
+  match m with
+  | .even false lt => some (.even lt,none)
+  | .odd false _ false high => some (.odd (!high),some false)
+  | _ => none
+
+private def eulerOrientWrite (dst : WordHead) (b : Option Bool) : WordHead :=
+  match b with
+  | none => dst
+  | some b => ⟨b::dst.past,[]⟩
+
+private def eulerOrientLeft (w : WordHead) : Option WordHead :=
+  match w.past with
+  | b::bs => some ⟨bs,b::w.rest⟩
+  | [] => none
+
+private def eulerOrientTick (s : EulerOrientState k) : EulerOrientState k × List Event :=
+  let i := s.outer.park.counter
+  let p := s.outer.prime
+  let x := eulerOrientWord s
+  let z := s.frame.multiplier
+  let g := s.outer.guide
+  let bad := ({s with phase := .bad},[])
+  match s.phase with
+  | .aLow =>
+    match i.right,z.rest,g with
+    | .raw d::ds,[],[.start] =>
+      (eulerOrientCounter s (.aHigh d.p) {i with left := .raw d::i.left, right := ds},[])
+    | _,_,_ => bad
+  | .aHigh b =>
+    match i.right with
+    | .raw d::ds =>
+      (eulerOrientCounter s (.aBackHigh (b && d.p)) {i with left := .raw d::i.left, right := ds},[])
+    | _ => bad
+  | .aBackHigh b =>
+    match i.left with
+    | .raw d::ds =>
+      (eulerOrientCounter s (.aBackLow b) {i with left := ds, right := .raw d::i.right},[])
+    | _ => bad
+  | .aBackLow b =>
+    match i.left with
+    | .raw d::ds =>
+      (eulerOrientCounter s (.scan (.first b)) {i with left := ds, right := .raw d::i.right},[])
+    | _ => bad
+  | .scan m =>
+    match p.rest,x.rest,z.rest with
+    | pb::ps,xb::xs,[] =>
+      match eulerOrientColumn m pb xb with
+      | some (m',b) =>
+        (eulerOrientAt s (.scan m') (p.advance pb ps) (x.advance xb xs)
+          (eulerOrientWrite z b) (.stop::g),[])
+      | none => bad
+    | [],[],[] =>
+      match eulerOrientSeal m with
+      | some (e,b) => (eulerOrientAt s (.back e) p x (eulerOrientWrite z b) g,[])
+      | none => bad
+    | _,_,_ => bad
+  | .back e =>
+    match g with
+    | .stop::gs =>
+      match eulerOrientLeft p,eulerOrientLeft x,eulerOrientLeft z with
+      | some p',some x',some z' => (eulerOrientAt s (.back e) p' x' z' gs,[])
+      | _,_,_ => bad
+    | [.start] =>
+      match e with
+      | .even b => ({s with phase := .ready (if b then .original else .appended)},[])
+      | .odd false => ({s with phase := .ready .appended},[])
+      | .odd true =>
+        match z.rest with
+        | true::rest => (eulerOrientAt s (.ready .appended) p x ⟨z.past,false::rest⟩ g,[])
+        | _ => bad
+    | _ => bad
+  | .ready _ | .bad => (s,[])
+
+/-- The optional extra controller begins with the genuine first counter
+read. The unchanged product/running/negative paths are delegated. -/
+private inductive FirstEulerOrientState (C k k₀ : Nat) where
+  | prior (s : FirstEulerRootState C k k₀)
+  | orient (s : EulerOrientState k)
+
+private def firstEulerOrientTick (live : Lanes) :
+    FirstEulerOrientState C k k₀ → FirstEulerOrientState C k k₀ × List Event
+  | .prior (.ready a f) =>
+    let z := eulerOrientTick ⟨.aLow,a,f⟩
+    (.orient z.1,z.2)
+  | .prior s =>
+    let z := firstEulerRootTick live s
+    (.prior z.1,z.2)
+  | .orient s =>
+    let z := eulerOrientTick s
+    (.orient z.1,z.2)
+
+/-- The single proof-side scan invariant. keep is the same suspended
+physical owner; the scanned/unchecked column lists occur only here.
+After T=true's first cell the one-bit deficit in out is intentional. -/
+private def EulerOrientScanView (keep s : EulerOrientState k) (m : EulerOrientScan)
+    (seen unread : List (Bool × Bool)) (out : List Bool) : Prop :=
+  s = eulerOrientAt keep (.scan m)
+    ⟨(seen.map Prod.fst).reverse++keep.outer.prime.past,unread.map Prod.fst⟩
+    ⟨(seen.map Prod.snd).reverse++(eulerOrientWord keep).past,unread.map Prod.snd⟩
+    ⟨out.reverse++keep.frame.multiplier.past,[]⟩
+    (List.replicate seen.length .stop++keep.outer.guide)
+
+/-- The result boundary; all three saved heads, both untouched data
+heads and the entire off-loan park remain in the values of keep. -/
+private def EulerOrientReturn (keep s : EulerOrientState k)
+    (lane : EulerOrientOutput) (out : List Bool) : Prop :=
+  s = ⟨.ready lane,keep.outer,{keep.frame with multiplier := ⟨keep.frame.multiplier.past,out⟩}⟩
+
+private theorem eulerOrient_return_heads (keep s : EulerOrientState k)
+    (lane : EulerOrientOutput) (out : List Bool) (R : EulerOrientReturn keep s lane out) :
+    s.outer.prime = keep.outer.prime ∧ s.outer.park.counter = keep.outer.park.counter ∧
+    eulerOrientWord s = eulerOrientWord keep ∧ s.outer.guide = keep.outer.guide ∧
+    s.frame.multiplier = ⟨keep.frame.multiplier.past,out⟩ := by
+  unfold EulerOrientReturn at R
+  subst s
+  exact ⟨rfl,rfl,rfl,rfl,rfl⟩
+
+private theorem eulerOrientAt_at (s : EulerOrientState k) (m m' : EulerOrientPhase)
+    (p x z p' x' z' : WordHead) (g g' : List Cell) :
+    eulerOrientAt (eulerOrientAt s m p x z g) m' p' x' z' g' =
+      eulerOrientAt s m' p' x' z' g' := by
+  simp only [eulerOrientAt,select_issue]
+
+private theorem eulerOrientAt_restore (s : EulerOrientState k)
+    (phase : EulerOrientPhase) (out : WordHead) :
+    eulerOrientAt s phase s.outer.prime (eulerOrientWord s) out s.outer.guide =
+      ⟨phase,s.outer,{s.frame with multiplier := out}⟩ := by
+  rcases s with ⟨m,o,⟨q,t,p,r,l,h⟩⟩
+  cases o
+  cases q <;> cases t <;> rfl
+
+private theorem eulerOrient_scan_column (keep s : EulerOrientState k)
+    (m m' : EulerOrientScan) (pb xb : Bool) (out : Option Bool)
+    (seen unread : List (Bool × Bool)) (bits : List Bool)
+    (V : EulerOrientScanView keep s m seen ((pb,xb)::unread) bits)
+    (F : eulerOrientColumn m pb xb = some (m',out)) :
+    ∃ z, eulerOrientTick s = (z,[]) ∧
+      EulerOrientScanView keep z m' (seen++[(pb,xb)]) unread (bits++out.toList) := by
+  unfold EulerOrientScanView at V
+  subst s
+  refine ⟨eulerOrientAt keep (.scan m')
+    ⟨pb::(seen.map Prod.fst).reverse++keep.outer.prime.past,unread.map Prod.fst⟩
+    ⟨xb::(seen.map Prod.snd).reverse++(eulerOrientWord keep).past,unread.map Prod.snd⟩
+    (eulerOrientWrite ⟨bits.reverse++keep.frame.multiplier.past,[]⟩ out)
+    (.stop::List.replicate seen.length .stop++keep.outer.guide),?_,?_⟩
+  · simp only [eulerOrientTick,eulerOrientAt,eulerOrientWord,select_issue,List.map_cons,
+      F,WordHead.advance,List.cons_append]
+  · cases out <;> simp [EulerOrientScanView,eulerOrientWrite,List.replicate_succ]
+
+/-- Arithmetic fiber of the mounted paired scan. The complement d is a
+proof word unless the trace-zero branch actually authored it. The odd
+equation includes the false digit from the separately charged seal. -/
+private def EulerOrientTailSpec (i z : EulerOrientScan)
+    (cols : List (Bool × Bool)) (d out : List Bool) : Prop :=
+  let P := cols.map Prod.fst
+  let X := cols.map Prod.snd
+  let N := (2 : Nat)^cols.length
+  let sub := fun (b b' : Bool) => represented id d + represented id X + bitN b =
+    represented id P + N*bitN b'
+  d.length = cols.length ∧ out.length = cols.length ∧
+  match i,z with
+  | .even b l,.even b' l' =>
+      sub b b' ∧ out = d ∧ l' = PublicHigherCutoffOrder.leBits X d l
+  | .odd b neg c hi,.odd b' neg' c' hi' =>
+      let S := if neg then d else X
+      sub b b' ∧ neg' = neg ∧
+      represented id (out ++ [false]) + N*bitN c' = represented id S + bitN c ∧
+      (hi' = true ↔ hi = true ∨ represented id S ≠ 0)
+  | _,_ => False
+
+/-- After the already-taken first paired column, follow the very same
+resident scan for the existing occupied suffix. No proof word is mounted. -/
+private theorem eulerOrient_scan_tail (keep s : EulerOrientState k) (i : EulerOrientScan)
+    (seen cols : List (Bool × Bool)) (authored : List Bool)
+    (nonFirst : match i with | .first _ => False | _ => True)
+    (view : EulerOrientScanView keep s i seen cols authored) :
+    ∃ (q : EulerOrientState k) (z : EulerOrientScan) (d out : List Bool),
+      execute eulerOrientTick cols.length s = (q,[]) ∧
+      EulerOrientScanView keep q z (seen ++ cols) [] (authored ++ out) ∧
+      EulerOrientTailSpec i z cols d out := by
+  have powStep (n : Nat) (b : Bool) :
+      (2 : Nat)^(n+1)*bitN b = 2*((2 : Nat)^n*bitN b) := by
+    rw [Nat.pow_succ]
+    ac_rfl
+  have minus (p x b : Bool) :
+      bitN (xor3 p x b) + bitN x + bitN b = bitN p + 2*bitN (borrowOut p x b) := by
+    simpa [addColumn,xor3] using (column_sub ⟨p,false,x⟩ false b)
+  induction cols generalizing s i seen authored with
+  | nil =>
+    cases i with
+    | first => exact False.elim nonFirst
+    | even b l =>
+      refine ⟨s,.even b l,[],[],rfl,?_,?_⟩
+      · simpa only [List.append_nil] using view
+      · simp [EulerOrientTailSpec,represented,PublicHigherCutoffOrder.leBits]
+    | odd b neg c hi =>
+      refine ⟨s,.odd b neg c hi,[],[],rfl,?_,?_⟩
+      · simpa only [List.append_nil] using view
+      · simp [EulerOrientTailSpec,represented,bitN]
+  | cons pair cols ih =>
+    obtain ⟨pb,xb⟩ := pair
+    cases i with
+    | first => exact False.elim nonFirst
+    | even b l =>
+      let d0 := xor3 pb xb b
+      let b1 := borrowOut pb xb b
+      let l1 := borrowOut xb d0 l
+      obtain ⟨mid,L,M⟩ := eulerOrient_scan_column keep s (.even b l) (.even b1 l1)
+        pb xb (some d0) seen cols authored view rfl
+      obtain ⟨q,z,d,out,E,V,H⟩ := ih (s:=mid) (i:=.even b1 l1)
+        (seen:=seen++[(pb,xb)]) (authored:=authored++[d0]) True.intro
+        (by simpa only [Option.toList_some] using M)
+      have R : execute eulerOrientTick ((pb,xb)::cols).length s = (q,[]) := by
+        simp only [List.length_cons,execute.eq_2,L,E,List.nil_append]
+      have W : EulerOrientScanView keep q z (seen++((pb,xb)::cols)) [] (authored++(d0::out)) := by
+        simpa only [List.append_assoc,List.singleton_append] using V
+      cases z with
+      | first t => simp [EulerOrientTailSpec] at H
+      | odd b' neg' c' hi' => simp [EulerOrientTailSpec] at H
+      | even b' l' =>
+        simp only [EulerOrientTailSpec] at H
+        obtain ⟨ld,lo,Hd,Ho,Hl⟩ := H
+        change represented id d + represented id (cols.map Prod.snd) + bitN b1 =
+          represented id (cols.map Prod.fst) + (2 : Nat)^cols.length*bitN b' at Hd
+        have C : PublicHigherCutoffOrder.leBits (xb::cols.map Prod.snd) (d0::d) l =
+            PublicHigherCutoffOrder.leBits (cols.map Prod.snd) d l1 := by
+          rw [PublicHigherCutoffOrder.leBits] ; rfl
+        refine ⟨q,.even b' l',d0::d,d0::out,R,W,?_⟩
+        simp only [EulerOrientTailSpec]
+        refine ⟨by simp only [List.length_cons,ld],by simp only [List.length_cons,lo],?_,
+          congrArg (List.cons d0) Ho,Hl.trans C.symm⟩
+        have D := minus pb xb b
+        change bitN d0 + bitN xb + bitN b = bitN pb + 2*bitN b1 at D
+        change represented id (d0::d) + represented id (xb::cols.map Prod.snd) + bitN b =
+          represented id (pb::cols.map Prod.fst) + (2 : Nat)^(cols.length+1)*bitN b'
+        simp only [represented,id_eq,powStep]
+        omega
+    | odd b neg c hi =>
+      let d0 := xor3 pb xb b
+      let b1 := borrowOut pb xb b
+      let s0 := if neg then d0 else xb
+      let v0 := Bool.xor s0 c
+      let c1 := s0 && c
+      let hi1 := hi || s0
+      obtain ⟨mid,L,M⟩ := eulerOrient_scan_column keep s (.odd b neg c hi) (.odd b1 neg c1 hi1)
+        pb xb (some v0) seen cols authored view rfl
+      obtain ⟨q,z,d,out,E,V,H⟩ := ih (s:=mid) (i:=.odd b1 neg c1 hi1)
+        (seen:=seen++[(pb,xb)]) (authored:=authored++[v0]) True.intro
+        (by simpa only [Option.toList_some] using M)
+      have R : execute eulerOrientTick ((pb,xb)::cols).length s = (q,[]) := by
+        simp only [List.length_cons,execute.eq_2,L,E,List.nil_append]
+      have W : EulerOrientScanView keep q z (seen++((pb,xb)::cols)) [] (authored++(v0::out)) := by
+        simpa only [List.append_assoc,List.singleton_append] using V
+      cases z with
+      | first t => simp [EulerOrientTailSpec] at H
+      | even b' l' => simp [EulerOrientTailSpec] at H
+      | odd b' neg' c' hi' =>
+        simp only [EulerOrientTailSpec] at H
+        obtain ⟨ld,lo,Hd,Hneg,Hv,Hhi⟩ := H
+        subst neg'
+        let selected := if neg then d else cols.map Prod.snd
+        have pick : (if neg then d0::d else xb::cols.map Prod.snd) = s0::selected := by
+          cases neg <;> rfl
+        have D := minus pb xb b
+        change bitN d0 + bitN xb + bitN b = bitN pb + 2*bitN b1 at D
+        change represented id d + represented id (cols.map Prod.snd) + bitN b1 =
+          represented id (cols.map Prod.fst) + (2 : Nat)^cols.length*bitN b' at Hd
+        have A : bitN v0 + 2*bitN c1 = bitN s0 + bitN c := by
+          simpa [v0,c1,addColumn,xor3,carryOut,bitN] using (column_add ⟨s0,false,false⟩ c false)
+        change represented id (out++[false]) + (2 : Nat)^cols.length*bitN c' =
+          represented id selected + bitN c1 at Hv
+        change hi' = true ↔ hi1 = true ∨ represented id selected ≠ 0 at Hhi
+        refine ⟨q,.odd b' neg c' hi',d0::d,v0::out,R,W,?_⟩
+        simp only [EulerOrientTailSpec]
+        refine ⟨by simp only [List.length_cons,ld],by simp only [List.length_cons,lo],?_,True.intro,?_,?_⟩
+        · change represented id (d0::d) + represented id (xb::cols.map Prod.snd) + bitN b =
+            represented id (pb::cols.map Prod.fst) + (2 : Nat)^(cols.length+1)*bitN b'
+          simp only [represented,id_eq,powStep]
+          omega
+        · change represented id ((v0::out)++[false]) + (2 : Nat)^(cols.length+1)*bitN c' =
+            represented id (if neg then d0::d else xb::cols.map Prod.snd) + bitN c
+          rw [pick]
+          simp only [List.cons_append,represented,id_eq,powStep]
+          omega
+        · change hi' = true ↔ hi = true ∨
+            represented id (if neg then d0::d else xb::cols.map Prod.snd) ≠ 0
+          rw [pick,Hhi]
+          change (hi || s0) = true ∨ represented id selected ≠ 0 ↔
+            hi = true ∨ bitN s0+2*represented id selected ≠ 0
+          cases hs : s0 <;> simp [bitN,Nat.add_eq_zero_iff]
+
+private def eulerOrientBackAt (keep : EulerOrientState k) (e : EulerOrientEnd)
+    (heads : List (Bool × Bool × Bool)) (pr xr zr : List Bool) : EulerOrientState k :=
+  eulerOrientAt keep (.back e)
+    ⟨(heads.map Prod.fst)++keep.outer.prime.past,pr⟩
+    ⟨(heads.map (fun d => d.2.1))++(eulerOrientWord keep).past,xr⟩
+    ⟨(heads.map (fun d => d.2.2))++keep.frame.multiplier.past,zr⟩
+    (List.replicate heads.length .stop++keep.outer.guide)
+
+/-- Real parallel rewind, left of exactly the occupied interval just
+written. Nothing in any historical prefix is read or changed. -/
+private theorem eulerOrient_back_run (keep : EulerOrientState k) (e : EulerOrientEnd)
+    (heads : List (Bool × Bool × Bool)) (pr xr zr : List Bool) :
+    execute eulerOrientTick heads.length (eulerOrientBackAt keep e heads pr xr zr) =
+      (eulerOrientBackAt keep e []
+        ((heads.map Prod.fst).reverse++pr)
+        ((heads.map (fun d => d.2.1)).reverse++xr)
+        ((heads.map (fun d => d.2.2)).reverse++zr),[]) := by
+  induction heads generalizing pr xr zr with
+  | nil => rfl
+  | cons c cs ih =>
+    have E : eulerOrientTick (eulerOrientBackAt keep e (c::cs) pr xr zr) =
+        (eulerOrientBackAt keep e cs (c.1::pr) (c.2.1::xr) (c.2.2::zr),[]) := by
+      let ps := cs.map Prod.fst ++ keep.outer.prime.past
+      let xs := cs.map (fun d => d.2.1) ++ (eulerOrientWord keep).past
+      let zs := cs.map (fun d => d.2.2) ++ keep.frame.multiplier.past
+      let gs := List.replicate cs.length .stop ++ keep.outer.guide
+      let src := eulerOrientAt keep (.back e)
+        ⟨c.1::ps,pr⟩ ⟨c.2.1::xs,xr⟩ ⟨c.2.2::zs,zr⟩ (.stop::gs)
+      have Src : eulerOrientBackAt keep e (c::cs) pr xr zr = src := by
+        simp only [eulerOrientBackAt,List.map_cons,List.cons_append,List.length_cons,List.replicate_succ]
+        rfl
+      have Word : eulerOrientWord src = ⟨c.2.1::xs,xr⟩ := by
+        change (selectRoles keep.frame.roles (issuePhysical keep.frame.roles
+          {selectRoles keep.frame.roles keep.frame.tapes with t0 := ⟨c.2.1::xs,xr⟩})).t0 = _
+        rw [select_issue]
+      have Step : eulerOrientTick src =
+          (eulerOrientAt src (.back e) ⟨ps,c.1::pr⟩ ⟨xs,c.2.1::xr⟩ ⟨zs,c.2.2::zr⟩ gs,[]) := by
+        unfold eulerOrientTick
+        rw [Word]
+        rfl
+      have Keep : eulerOrientAt src (.back e) ⟨ps,c.1::pr⟩ ⟨xs,c.2.1::xr⟩ ⟨zs,c.2.2::zr⟩ gs =
+          eulerOrientBackAt keep e cs (c.1::pr) (c.2.1::xr) (c.2.2::zr) :=
+        eulerOrientAt_at keep (.back e) (.back e)
+          ⟨c.1::ps,pr⟩ ⟨c.2.1::xs,xr⟩ ⟨c.2.2::zs,zr⟩
+          ⟨ps,c.1::pr⟩ ⟨xs,c.2.1::xr⟩ ⟨zs,c.2.2::zr⟩ (.stop::gs) gs
+      rw [Src,Step,Keep]
+    rw [List.length_cons,execute.eq_2,E]
+    simpa only [List.map_cons,List.reverse_cons,List.append_assoc,List.singleton_append,List.nil_append]
+      using ih (c.1::pr) (c.2.1::xr) (c.2.2::zr)
+
+private def eulerOrientEndLane : EulerOrientEnd → EulerOrientOutput
+  | .even pick => if pick then .original else .appended
+  | .odd _ => .appended
+
+private def eulerOrientEndBits (e : EulerOrientEnd) (out : List Bool) : List Bool :=
+  match e with
+  | .odd true => false::out.tail
+  | _ => out
+
+/-- This final controlled write happens after the parallel rewind. Its
+word is now explicit, enabling direct use of the same return receipt. -/
+private theorem eulerOrient_finish_restored (keep : EulerOrientState k)
+    (e : EulerOrientEnd) (out : List Bool) (G : keep.outer.guide = [.start])
+    (zero : e = .odd true → ∃ tail, out = true::tail) :
+    let lane := eulerOrientEndLane e
+    let bits := eulerOrientEndBits e out
+    let final : EulerOrientState k :=
+      ⟨.ready lane,keep.outer,{keep.frame with multiplier := ⟨keep.frame.multiplier.past,bits⟩}⟩
+    eulerOrientTick (eulerOrientAt keep (.back e) keep.outer.prime (eulerOrientWord keep)
+      ⟨keep.frame.multiplier.past,out⟩ keep.outer.guide) = (final,[]) ∧
+    EulerOrientReturn keep final lane bits := by
+  dsimp only
+  refine ⟨?_,rfl⟩
+  rw [eulerOrientAt_restore]
+  cases e with
+  | even pick =>
+    simp only [eulerOrientTick,G,eulerOrientEndLane,eulerOrientEndBits]
+  | odd clear =>
+    cases clear with
+    | false =>
+      simp only [eulerOrientTick,G,eulerOrientEndLane,eulerOrientEndBits]
+    | true =>
+      obtain ⟨tail,rfl⟩ := zero rfl
+      let src : EulerOrientState k :=
+        ⟨.back (.odd true),keep.outer,{keep.frame with multiplier := ⟨keep.frame.multiplier.past,true::tail⟩}⟩
+      have Step : eulerOrientTick src =
+          (eulerOrientAt src (.ready .appended) src.outer.prime (eulerOrientWord src)
+            ⟨src.frame.multiplier.past,false::tail⟩ src.outer.guide,[]) := by
+        simp only [eulerOrientTick,src,G]
+      change eulerOrientTick src = _
+      rw [Step,eulerOrientAt_restore]
+      rfl
+
+/-- Exactly the original candidate after two low-bit probes, not a
+second copy and not a read of the held endpoint head. -/
+private theorem eulerOrient_tag_reads (outer : EulerRootOuter k) (f : CycleFrame)
+    (lo hi : Digit) (tail : List Cell) (R : f.multiplier.rest = [])
+    (G : outer.guide = [.start]) (A : outer.park.counter.right = .raw lo::.raw hi::tail) :
+    execute eulerOrientTick 4 ⟨.aLow,outer,f⟩ =
+      (⟨.scan (.first (lo.p && hi.p)),outer,f⟩,[]) := by
+  rcases outer with ⟨held,prime,guide,⟨⟨mode,qp,qr,il,ir⟩,gate,raw,pl,pr⟩,base,exp,l,r⟩
+  rcases f with ⟨roles,tapes,modulus,⟨past,rest⟩,fl,fr⟩
+  change rest = [] at R
+  change guide = [.start] at G
+  change ir = .raw lo::.raw hi::tail at A
+  subst rest
+  subst guide
+  subst ir
+  rfl
+
+/-- At the real root return the first new row consumes the actual
+right-blank projection, not a projected/encoded replacement history. -/
+private theorem firstEulerOrient_begins_at_return (live : Lanes) (outer : EulerRootOuter k)
+    (g : CycleFrame) (d : Digit) (tail : List Cell)
+    (R : g.multiplier.rest = []) (G : outer.guide = [.start])
+    (A : outer.park.counter.right = .raw d::tail) :
+    firstEulerOrientTick live (.prior (.ready outer g) : FirstEulerOrientState C k k₀) =
+      let i := outer.park.counter
+      (.orient (eulerOrientCounter ⟨.aLow,outer,g⟩ (.aHigh d.p)
+        {i with left := .raw d::i.left, right := tail}),[]) := by
+  simp only [firstEulerOrientTick,eulerOrientTick,R,G,A]
+
+private def eulerOrientOldDone : FirstEulerRootState C k k₀ → Bool
+  | .ready _ _ => true
+  | _ => false
+
+/-- Event-preserving lift up to, but not through, the old absorbing
+ready. No universal silence assumption on unresolved old branches. -/
+private theorem firstEulerOrient_lift_root (live : Lanes)
+    (s z : FirstEulerRootState C k k₀) (n : Nat) (out : List Event)
+    (T : execute (firstEulerRootTick live) n s = (z,out)) :
+    ChargedSegment (firstEulerOrientTick live)
+      (FirstEulerOrientState.prior s) (.prior z) out n := by
+  induction n generalizing s z out with
+  | zero =>
+    change (s,[]) = (z,out) at T
+    obtain ⟨rfl,rfl⟩ := Prod.mk.inj T
+    exact ⟨0,Nat.le_refl _,rfl⟩
+  | succ n ih =>
+    cases B : eulerOrientOldDone s with
+    | true =>
+      have step : firstEulerRootTick live s = (s,[]) := by
+        cases s <;> first | rfl | cases B
+      have stay (j : Nat) : execute (firstEulerRootTick live) j s = (s,[]) := by
+        induction j with
+        | zero => rfl
+        | succ j ih => simp only [execute.eq_2,step,ih,List.nil_append]
+      obtain ⟨rfl,rfl⟩ := Prod.mk.inj ((stay (n+1)).symm.trans T)
+      exact ⟨0,Nat.zero_le _,rfl⟩
+    | false =>
+      let a := firstEulerRootTick live s
+      let b := execute (firstEulerRootTick live) n a.1
+      have W : firstEulerOrientTick live (.prior s) = (.prior a.1,a.2) := by
+        cases s <;> first | rfl | cases B
+      obtain ⟨j,H,J⟩ := ih a.1 b.1 b.2 rfl
+      have S : (b.1,a.2++b.2) = (z,out) := by
+        simpa only [a,b,execute.eq_2] using T
+      refine ⟨j+1,by omega,?_⟩
+      simpa only [execute.eq_2,W,J] using congrArg
+        (fun v : FirstEulerRootState C k k₀ × List Event => (FirstEulerOrientState.prior v.1,v.2)) S
+
+/-- The append blank is a consequence of the actual halt row on this
+same product, not an extra premise or a second call to multiplication. -/
+private def eulerOrientProductLive : FirstEulerRootState C k k₀ → Prop
+  | .prior _ => False
+  | .product _ (.halted g) => g.multiplier.rest = []
+  | .ready _ g => g.multiplier.rest = []
+  | .seeding _ _ | .product _ _ => True
+
+private theorem eulerOrientProductLive_step (live : Lanes) (s : FirstEulerRootState C k k₀)
+    (H : eulerOrientProductLive s) :
+    eulerOrientProductLive (firstEulerRootTick live s).1 := by
+  cases s with
+  | prior old => exact False.elim H
+  | ready outer g => exact H
+  | seeding held work =>
+    simp only [firstEulerRootTick]
+    split
+    · split <;> trivial
+    · trivial
+  | product outer work =>
+    cases work with
+    | halted g => exact H
+    | boundary f =>
+      cases E : f.multiplier.rest <;>
+        simp only [firstEulerRootTick,multiplierTick,E,eulerOrientProductLive]
+    | accumulate q s =>
+      simp only [firstEulerRootTick,multiplierTick]
+      split <;> trivial
+    | accBack q s oldAcc bit =>
+      simp only [firstEulerRootTick,multiplierTick]
+      split <;> trivial
+    | double q s acc bit =>
+      simp only [firstEulerRootTick,multiplierTick]
+      split <;> trivial
+    | powerBack q s oldPower acc bit =>
+      simp only [firstEulerRootTick,multiplierTick]
+      split <;> trivial
+
+private theorem eulerOrientProductLive_run (live : Lanes)
+    (s : FirstEulerRootState C k k₀) (n : Nat) (H : eulerOrientProductLive s) :
+    eulerOrientProductLive (execute (firstEulerRootTick live) n s).1 := by
+  induction n generalizing s with
+  | zero => exact H
+  | succ n ih =>
+    rw [execute.eq_2]
+    exact ih _ (eulerOrientProductLive_step live s H)
+
+private theorem eulerOrient_ready_blank (live : Lanes) (outer : EulerRootOuter k)
+    (f g : CycleFrame) (time : Nat)
+    (T : execute (firstEulerRootTick (C:=C) (k₀:=k₀) live) time
+      (.prior (.ready (.seating outer.held (eulerWidthSeatAt outer.prime outer.base outer.exponent
+        outer.guide outer.sourceLeft outer.sourceRight outer.park true f)))) = (.ready outer g,[])) :
+    g.multiplier.rest = [] := by
+  let inlet : FirstEulerState C k k₀ :=
+    .seating outer.held (eulerWidthSeatAt outer.prime outer.base outer.exponent
+      outer.guide outer.sourceLeft outer.sourceRight outer.park true f)
+  change execute (firstEulerRootTick live) time (.prior (.ready inlet)) = (.ready outer g,[]) at T
+  cases time with
+  | zero =>
+    change (FirstEulerRootState.prior (.ready inlet),[]) = (.ready outer g,[]) at T
+    cases T
+  | succ time =>
+    let s : FirstEulerRootState C k k₀ :=
+      .seeding (eulerRootSeedHold outer f) (ConductorPowerReclaim.Sweep.tick (eulerRootSeedStart f)).1
+    have First : firstEulerRootTick live (.prior (.ready inlet)) = (s,[]) := rfl
+    rw [execute.eq_2,First] at T
+    have A : (execute (firstEulerRootTick live) time s).1 = .ready outer g :=
+      congrArg Prod.fst T
+    have H := eulerOrientProductLive_run live s time (by trivial)
+    rw [A] at H
+    exact H
+
+/-- Does not take a supplied blank at the top. The borrowed append lane
+is justified by the actual halt guard on the run that returned g. -/
+private theorem firstEulerOrient_mount_from_extracted (live : Lanes) (outer : EulerRootOuter k)
+    (f : CycleFrame) (n p y h : Nat) (hq : p<2^n) (hy : y<p) (hh : h<p)
+    (S : ResultReissue.EulerSpareFrame n f)
+    (Q : f.modulus = ⟨[],(encode n 0 0 p).map Digit.p⟩)
+    (X : f.multiplier.rest = canonicalBits n y)
+    (Y : (selectRoles f.roles f.tapes).t0.rest = canonicalBits n h)
+    (d : Digit) (tail : List Cell) (G : outer.guide = [.start])
+    (A : outer.park.counter.right = .raw d::tail) :
+    let inlet : FirstEulerState C k k₀ :=
+      .seating outer.held (eulerWidthSeatAt outer.prime outer.base outer.exponent
+        outer.guide outer.sourceLeft outer.sourceRight outer.park true f)
+    ∃ (g : CycleFrame) (time : Nat),
+      (selectRoles g.roles g.tapes).t0.rest = canonicalBits n ((y*h)%p) ∧
+      time ≤ (2*n+3)+(ConductorFixedScalarTape.affineCost n+1) ∧
+      let i := outer.park.counter
+      execute (firstEulerOrientTick live) (time+1) (.prior (.prior (.ready inlet))) =
+        (.orient (eulerOrientCounter ⟨.aLow,outer,g⟩ (.aHigh d.p)
+          {i with left := .raw d::i.left, right := tail}),[]) := by
+  intro inlet
+  obtain ⟨g,bound,V,B,T⟩ := eulerRoot_at_extracted (C:=C) (k₀:=k₀)
+    live outer f n p y h hq hy hh S Q X Y
+  have R := eulerOrient_ready_blank (C:=C) (k₀:=k₀) live outer f g bound T
+  obtain ⟨time,H,E⟩ := firstEulerOrient_lift_root live (.prior (.ready inlet))
+    (.ready outer g) bound [] T
+  refine ⟨g,time,V,H.trans B,?_⟩
+  rw [execute_add,E]
+  simp only [execute.eq_2,firstEulerOrient_begins_at_return (C:=C) (k₀:=k₀) live outer g d tail R G A,
+    execute.eq_1,List.nil_append]
+
+private def eulerOrientReadout (s : EulerOrientState k) : EulerOrientOutput → WordHead
+  | .original => eulerOrientWord s
+  | .appended => s.frame.multiplier
+
+private def eulerOrientValue (traceOne : Bool) (p x : Nat) : Nat :=
+  if traceOne then
+    let s := if low x then x else p-x
+    if s = 1 then 0 else (s+1)/2
+  else min x (p-x)
+
+/-- Full suffix on the real root board, including the first paired
+column, the terminal padding cell and the actual repaired low bit.
+The original modulus, root and candidate owners return verbatim. -/
+private theorem eulerOrient_complete (outer : EulerRootOuter k) (f : CycleFrame)
+    (n p x : Nat) (big : 2<p) (odd : p%2=1) (pfit : p<2^n) (xpos : 0<x) (xlt : x<p)
+    (P : outer.prime.rest = canonicalBits n p)
+    (X : (selectRoles f.roles f.tapes).t0.rest = canonicalBits n x)
+    (R : f.multiplier.rest = []) (G : outer.guide = [.start])
+    (lo hi : Digit) (trail : List Cell) (A : outer.park.counter.right = .raw lo::.raw hi::trail) :
+    let keep : EulerOrientState k := ⟨.aLow,outer,f⟩
+    ∃ (final : EulerOrientState k) (lane : EulerOrientOutput) (appendBits : List Bool),
+      execute eulerOrientTick (2*n+6) keep = (final,[]) ∧
+      EulerOrientReturn keep final lane appendBits ∧
+      (eulerOrientReadout final lane).rest = canonicalBits n (eulerOrientValue (lo.p && hi.p) p x) := by
+  intro keep
+  have nz : n ≠ 0 := by
+    intro N
+    subst n
+    simp only [Nat.pow_zero] at pfit
+    omega
+  obtain ⟨m,rfl⟩ := Nat.exists_eq_succ_of_ne_zero nz
+  let ps := canonicalBits m (p/2)
+  let xs := canonicalBits m (x/2)
+  let xb := low x
+  let d0 := !xb
+  let tag := lo.p && hi.p
+  let pairs := List.zip ps xs
+  let all := (true,xb)::pairs
+  let pn := true::ps
+  let xn := xb::xs
+  have wp : ps.length=m := canonicalBits_length _ _
+  have wx : xs.length=m := canonicalBits_length _ _
+  have eqp : pairs.map Prod.fst=ps := List.map_fst_zip (wp.trans wx.symm).le
+  have eqx : pairs.map Prod.snd=xs := List.map_snd_zip (wx.trans wp.symm).le
+  have len : pairs.length=m := by simp only [pairs,List.length_zip,wp,wx,min_self]
+  have la : all.length=m+1 := by simp only [all,List.length_cons,len]
+  have Pl : low p=true := by simp only [low,odd,decide_true]
+  have Pbits : canonicalBits (m+1) p=pn := by
+    change low p::ps = pn
+    rw [Pl]
+  have Xbits : canonicalBits (m+1) x=xn := rfl
+  have pNum : represented id pn=p := by
+    rw [← Pbits,canonicalBits,represented_map]
+    exact (encode_read (m+1) p 0 0 pfit (Nat.two_pow_pos _) (Nat.two_pow_pos _)).1
+  have xNum : represented id xn=x := by
+    rw [← Xbits,canonicalBits,represented_map]
+    exact (encode_read (m+1) x 0 0 (xlt.trans pfit) (Nat.two_pow_pos _) (Nat.two_pow_pos _)).1
+  have canon (bs : List Bool) (u : Nat) (L : bs.length=m+1) (V : represented id bs=u)
+      (fit : u<2^(m+1)) : bs=canonicalBits (m+1) u := by
+    apply sameBits (L.trans (canonicalBits_length _ _).symm)
+    rw [canonicalBits,represented_map]
+    exact V.trans (encode_read (m+1) u 0 0 fit (Nat.two_pow_pos _) (Nat.two_pow_pos _)).1.symm
+  have Phead : (⟨outer.prime.past,pn⟩ : WordHead)=outer.prime := by
+    rw [← Pbits,← P]
+  have Xhead : (⟨(eulerOrientWord keep).past,xn⟩ : WordHead)=eulerOrientWord keep := by
+    rw [← Xbits,← X]; rfl
+  have Zhead : (⟨f.multiplier.past,[]⟩ : WordHead)=f.multiplier :=
+    (eulerPrefix_right_blank _ R).symm
+  let first : EulerOrientState k := ⟨.scan (.first tag),outer,f⟩
+  have Tags : execute eulerOrientTick 4 keep = (first,[]) :=
+    eulerOrient_tag_reads outer f lo hi trail R G A
+  have At : EulerOrientScanView keep first (.first tag) [] all [] := by
+    unfold EulerOrientScanView
+    simp only [all,List.map_nil,List.reverse_nil,List.nil_append,List.map_cons,eqp,eqx,
+      List.length_nil,List.replicate_zero]
+    change first = eulerOrientAt keep (.scan (.first tag))
+      ⟨outer.prime.past,pn⟩ ⟨(eulerOrientWord keep).past,xn⟩ ⟨f.multiplier.past,[]⟩ outer.guide
+    rw [Phead,Xhead,Zhead,eulerOrientAt_restore]
+  let i := if tag then EulerOrientScan.odd false (!xb) true false
+    else .even false (borrowOut xb d0 false)
+  let out0 : Option Bool := if tag then none else some d0
+  have I : match i with | .first _ => False | _ => True := by
+    by_cases HT : tag = true <;> simp [i,HT]
+  have C0 : eulerOrientColumn (.first tag) true xb = some (i,out0) := by
+    cases t : tag <;> cases b : xb <;> simp [eulerOrientColumn,i,out0,d0,t,b,xor3,borrowOut,carryOut]
+  obtain ⟨afterFirst,F,V0⟩ := eulerOrient_scan_column keep first (.first tag) i true xb out0
+    [] pairs [] At C0
+  obtain ⟨atFence,z,d,out,S,V,H⟩ := eulerOrient_scan_tail keep afterFirst i
+    [(true,xb)] pairs out0.toList I (by simpa only [List.nil_append] using V0)
+  have last : EulerOrientScanView keep atFence z all [] (out0.toList++out) := by
+    simpa only [all,List.singleton_append] using V
+  have FS : execute eulerOrientTick 1 first = (afterFirst,[]) := by
+    simp only [execute.eq_2,F,execute.eq_1,List.nil_append]
+  have NS : execute eulerOrientTick m afterFirst = (atFence,[]) := by simpa only [len] using S
+  have Front := join_empty eulerOrientTick (join_empty eulerOrientTick Tags FS) NS
+  have pow2 (c : Bool) : (2 : Nat)^(m+1)*bitN c = 2*((2 : Nat)^m*bitN c) := by
+    rw [Nat.pow_succ]
+    ac_rfl
+  have complement (bf : Bool) (ld : d.length=m)
+      (D : represented id d + represented id xs =
+        represented id ps +(2 : Nat)^m*bitN bf) :
+      bf=false ∧ represented id (d0::d)=p-x := by
+    have lowSum : bitN d0+bitN xb=1 := by cases a : xb <;> simp [d0,a,bitN]
+    have E : represented id (d0::d)+x = p+(2 : Nat)^(m+1)*bitN bf := by
+      rw [← xNum,← pNum,pow2]
+      simp only [pn,xn,represented,id_eq,show bitN true=1 from rfl]
+      omega
+    have Lt := represented_lt id (d0::d)
+    rw [List.length_cons,ld] at Lt
+    cases bf with
+    | false =>
+      refine ⟨rfl,?_⟩
+      simp only [show bitN false=0 from rfl,Nat.mul_zero,Nat.add_zero] at E
+      omega
+    | true =>
+      simp only [show bitN true=1 from rfl,Nat.mul_one] at E
+      omega
+  have drain (s : EulerOrientScan) (authored : List Bool) (e : EulerOrientEnd) (pad : Option Bool)
+      (V : EulerOrientScanView keep atFence s all [] authored)
+      (SealEq : eulerOrientSeal s=some (e,pad))
+      (writtenLen : (authored++pad.toList).length=m+1)
+      (Fix : e = .odd true → ∃ bs, authored++pad.toList=true::bs) :
+      let written := authored++pad.toList
+      let lane := eulerOrientEndLane e
+      let bits := eulerOrientEndBits e written
+      let final : EulerOrientState k :=
+        ⟨.ready lane,outer,{f with multiplier := ⟨f.multiplier.past,bits⟩}⟩
+      execute eulerOrientTick (1+(m+1)+1) atFence = (final,[]) ∧
+        EulerOrientReturn keep final lane bits := by
+    intro written lane bits final
+    have vp : all.map Prod.fst=pn := by simp only [all,List.map_cons,eqp,pn]
+    have vx : all.map Prod.snd=xn := by simp only [all,List.map_cons,eqx,xn]
+    have Qs : atFence = eulerOrientAt keep (.scan s)
+        ⟨pn.reverse++outer.prime.past,[]⟩ ⟨xn.reverse++(eulerOrientWord keep).past,[]⟩
+        ⟨authored.reverse++f.multiplier.past,[]⟩
+        (List.replicate (m+1) .stop++outer.guide) := by
+      simpa only [EulerOrientScanView,vp,vx,List.map_nil,la,keep] using V
+    let edge := eulerOrientAt keep (.back e)
+        ⟨pn.reverse++outer.prime.past,[]⟩ ⟨xn.reverse++(eulerOrientWord keep).past,[]⟩
+        ⟨written.reverse++f.multiplier.past,[]⟩
+        (List.replicate (m+1) .stop++outer.guide)
+    have SealStep : eulerOrientTick atFence = (edge,[]) := by
+      rw [Qs]
+      cases pad <;>
+        simp [edge,written,eulerOrientTick,eulerOrientAt,eulerOrientWord,select_issue,SealEq,
+          eulerOrientWrite,List.reverse_append,keep]
+    have Seal : execute eulerOrientTick 1 atFence = (edge,[]) := by
+      simp only [execute.eq_2,SealStep,execute.eq_1,List.nil_append]
+    let xp := List.zip xn.reverse written.reverse
+    let zs := List.zip pn.reverse xp
+    have Lp : pn.reverse.length=m+1 := by simp [pn,wp]
+    have Lx : xn.reverse.length=m+1 := by simp [xn,wx]
+    have Lw : written.reverse.length=m+1 := by simpa only [List.length_reverse] using writtenLen
+    have Lxp : xp.length=m+1 := by simp only [xp,List.length_zip,Lx,Lw,min_self]
+    have Lz : zs.length=m+1 := by simp only [zs,List.length_zip,Lp,Lxp,min_self]
+    have Zp : zs.map Prod.fst=pn.reverse := List.map_fst_zip (Lp.trans Lxp.symm).le
+    have Zq : zs.map Prod.snd=xp := List.map_snd_zip (Lxp.trans Lp.symm).le
+    have Zx : zs.map (fun d => d.2.1)=xn.reverse := by
+      change zs.map (Prod.fst ∘ Prod.snd)=_
+      rw [← List.map_map,Zq]
+      exact List.map_fst_zip (Lx.trans Lw.symm).le
+    have Zw : zs.map (fun d => d.2.2)=written.reverse := by
+      change zs.map (Prod.snd ∘ Prod.snd)=_
+      rw [← List.map_map,Zq]
+      exact List.map_snd_zip (Lw.trans Lx.symm).le
+    have edgeeq : eulerOrientBackAt keep e zs [] [] [] = edge := by
+      simp only [eulerOrientBackAt,Zp,Zx,Zw,Lz,keep,edge]
+    let restored := eulerOrientAt keep (.back e) outer.prime (eulerOrientWord keep)
+      ⟨f.multiplier.past,written⟩ outer.guide
+    have Back : execute eulerOrientTick (m+1) edge = (restored,[]) := by
+      have W := eulerOrient_back_run keep e zs [] [] []
+      rw [Lz,edgeeq] at W
+      simpa only [restored,eulerOrientBackAt,List.map_nil,List.nil_append,List.length_nil,
+        List.replicate_zero,Zp,Zx,Zw,List.reverse_reverse,List.append_nil,Phead,Xhead,keep] using W
+    have F := eulerOrient_finish_restored keep e written G Fix
+    have Stop : execute eulerOrientTick 1 restored = (final,[]) := by
+      have E : eulerOrientTick restored = (final,[]) := F.1
+      simp only [execute.eq_2,E,execute.eq_1,List.nil_append]
+    exact ⟨join_empty eulerOrientTick (join_empty eulerOrientTick Seal Back) Stop,F.2⟩
+  have tall : (4+1+m)+(1+(m+1)+1)=2*(m+1)+6 := by omega
+  cases ht : tag with
+  | false =>
+    have H' : EulerOrientTailSpec (.even false (borrowOut xb d0 false)) z pairs d out := by
+      simpa only [i,ht,Bool.false_eq_true,ite_false] using H
+    cases z with
+    | first t => simp [EulerOrientTailSpec] at H'
+    | odd b neg c hi => simp [EulerOrientTailSpec] at H'
+    | even bf lt =>
+      simp only [EulerOrientTailSpec] at H'
+      obtain ⟨ld,_,Hd,Ho,Hl⟩ := H'
+      subst out
+      have Dl : d.length=m := ld.trans len
+      obtain ⟨rfl,D⟩ := complement bf Dl (by
+        simpa only [eqp,eqx,len,show bitN false=0 from rfl,Nat.add_zero] using Hd)
+      have Vf : EulerOrientScanView keep atFence (.even false lt) all [] (d0::d) := by
+        simpa only [out0,ht,Bool.false_eq_true,ite_false,Option.toList_some,List.singleton_append] using last
+      have Dlen : (d0::d).length=m+1 := by simp only [List.length_cons,Dl]
+      have Lwhole : lt=PublicHigherCutoffOrder.leBits xn (d0::d) false := by
+        rw [eqx] at Hl
+        refine Hl.trans ?_
+        symm
+        change PublicHigherCutoffOrder.leBits (xb::xs) (d0::d) false =
+          PublicHigherCutoffOrder.leBits xs d (borrowOut xb d0 false)
+        rw [PublicHigherCutoffOrder.leBits]; rfl
+      have less : lt=true ↔ x<p-x := by
+        rw [Lwhole,PublicHigherCutoffOrder.leBits_spec,xNum,D]
+        simp only [show bitN false=0 from rfl,Nat.add_zero]
+      have dbits := canon (d0::d) (p-x) Dlen D (by omega)
+      have hit := drain (.even false lt) (d0::d) (.even lt) none Vf rfl
+        (by simpa only [Option.toList_none,List.append_nil] using Dlen)
+        (by intro h; cases h)
+      let lane := eulerOrientEndLane (.even lt)
+      let final : EulerOrientState k :=
+        ⟨.ready lane,outer,{f with multiplier := ⟨f.multiplier.past,d0::d⟩}⟩
+      have Qdone : execute eulerOrientTick (1+(m+1)+1) atFence = (final,[]) ∧
+          EulerOrientReturn keep final lane (d0::d) := by
+        simpa only [eulerOrientEndBits,Option.toList_none,List.append_nil,final,lane] using hit
+      refine ⟨final,lane,d0::d,?_,Qdone.2,?_⟩
+      · simpa only [tall] using join_empty eulerOrientTick Front Qdone.1
+      · change (eulerOrientReadout final lane).rest=canonicalBits (m+1) (eulerOrientValue tag p x)
+        have val : eulerOrientValue tag p x=min x (p-x) := by simp [eulerOrientValue,ht]
+        rw [val]
+        cases L : lt with
+        | false =>
+          have Gd : p-x≤x := Nat.le_of_not_gt (fun h => by have h' := less.mpr h; rw [L] at h'; cases h')
+          rw [min_eq_right Gd]
+          simpa only [final,lane,eulerOrientEndLane,L,Bool.false_eq_true,ite_false,eulerOrientReadout] using dbits
+        | true =>
+          rw [min_eq_left (less.mp L).le]
+          simpa [final,lane,eulerOrientEndLane,L,eulerOrientReadout,eulerOrientWord,keep] using X
+  | true =>
+    have H' : EulerOrientTailSpec (.odd false (!xb) true false) z pairs d out := by
+      simpa only [i,ht,ite_true] using H
+    cases z with
+    | first t => simp [EulerOrientTailSpec] at H'
+    | even b l => simp [EulerOrientTailSpec] at H'
+    | odd bf neg c' high =>
+      simp only [EulerOrientTailSpec] at H'
+      obtain ⟨ld,lo,Hd,Hneg,Hv,Hhi⟩ := H'
+      subst neg
+      obtain ⟨rfl,D⟩ := complement bf (ld.trans len) (by
+        simpa only [eqp,eqx,len,show bitN false=0 from rfl,Nat.add_zero] using Hd)
+      let selected := if !xb then d else xs
+      let y := if xb then x else p-x
+      let written := out++[false]
+      have Sy : represented id (true::selected)=y := by
+        cases Xb : xb with
+        | false => simpa [selected,y,d0,Xb] using D
+        | true => simpa [selected,y,xn,Xb] using xNum
+      have Ys : y=1+2*represented id selected := by
+        simpa only [represented,id_eq,show bitN true=1 from rfl] using Sy.symm
+      have yl : y<p := by dsimp [y]; split <;> omega
+      have small : represented id selected+1 < (2 : Nat)^m := by
+        have E : y+1<2^(m+1) := by omega
+        rw [Ys,Nat.pow_succ] at E
+        omega
+      have Wv : represented id written+(2 : Nat)^m*bitN c'=represented id selected+1 := by
+        simpa only [written,eqx,len,selected,show bitN true=1 from rfl] using Hv
+      have Hflag : high=true ↔ represented id selected≠0 := by
+        simpa only [eqx,selected,Bool.false_eq_true,false_or] using Hhi
+      have carryZero : c'=false := by
+        cases h : c' with
+        | false => rfl
+        | true =>
+          simp only [h,show bitN true=1 from rfl,Nat.mul_one] at Wv
+          omega
+      subst c'
+      have WriteValue : represented id written=represented id selected+1 := by
+        simpa only [show bitN false=0 from rfl,Nat.mul_zero,Nat.add_zero] using Wv
+      have Wlen : written.length=m+1 := by
+        simp only [written,List.length_append,lo,len,List.length_cons,List.length_nil]
+      have noHigh (J : high=false) : represented id selected=0 := by
+        by_contra NZ
+        have Y := Hflag.mpr NZ
+        rw [J] at Y
+        cases Y
+      have currentOne (J : high=false) : ∃ bs, written=true::bs ∧ represented id bs=0 := by
+        have One : represented id written=1 := by simpa only [noHigh J,Nat.zero_add] using WriteValue
+        cases Rb : written with
+        | nil => simp only [Rb,represented] at One; omega
+        | cons b bs =>
+          cases b with
+          | false =>
+            simp only [Rb,represented,id_eq,show bitN false=0 from rfl,Nat.zero_add] at One
+            omega
+          | true =>
+            refine ⟨bs,rfl,?_⟩
+            simp only [Rb,represented,id_eq,show bitN true=1 from rfl] at One
+            omega
+      have ValForm : eulerOrientValue tag p x = if y=1 then 0 else (y+1)/2 := by
+        simp only [eulerOrientValue,ht,ite_true,y,xb]
+      let e := EulerOrientEnd.odd (!high)
+      let bits := eulerOrientEndBits e written
+      have Fix : e = .odd true → ∃ bs, out++([false] : List Bool)=true::bs := by
+        intro J
+        have K : high=false := by
+          cases Hf : high with
+          | false => rfl
+          | true =>
+            simp [e,Hf] at J
+        obtain ⟨bs,L,_⟩ := currentOne K
+        exact ⟨bs,L⟩
+      have Vf : EulerOrientScanView keep atFence (.odd false (!xb) false high) all [] out := by
+        simpa only [out0,ht,ite_true,Option.toList_none,List.nil_append] using last
+      have run := drain (.odd false (!xb) false high) out e (some false) Vf rfl
+        (by simpa only [Option.toList_some,written] using Wlen)
+        (by simpa only [Option.toList_some] using Fix)
+      let final : EulerOrientState k :=
+        ⟨.ready .appended,outer,{f with multiplier := ⟨f.multiplier.past,bits⟩}⟩
+      have Qdone : execute eulerOrientTick (1+(m+1)+1) atFence = (final,[]) ∧
+          EulerOrientReturn keep final .appended bits := by
+        simpa only [Option.toList_some,eulerOrientEndLane,e,bits,written,final] using run
+      have Get : (eulerOrientReadout final .appended).rest=bits := rfl
+      refine ⟨final,.appended,bits,?_,Qdone.2,?_⟩
+      · simpa only [tall] using join_empty eulerOrientTick Front Qdone.1
+      · change (eulerOrientReadout final .appended).rest=
+          canonicalBits (m+1) (eulerOrientValue tag p x)
+        rw [Get,ValForm]
+        cases HH : high with
+        | false =>
+          have Z : y=1 := by rw [Ys,noHigh HH]
+          obtain ⟨bs,L,Zb⟩ := currentOne HH
+          have Bits : bits=false::bs := by simp [bits,e,HH,eulerOrientEndBits,L]
+          rw [ite_eq_left Z]
+          apply canon _ _ _ _ (Nat.two_pow_pos _)
+          · rw [Bits]
+            simpa only [L,List.length_cons] using Wlen
+          · simp only [Bits,represented,id_eq,show bitN false=0 from rfl,Zb,Nat.mul_zero,Nat.add_zero]
+        | true =>
+          have Nz : represented id selected≠0 := Hflag.mp HH
+          have Ne : y≠1 := by rw [Ys]; omega
+          have Half : (y+1)/2=represented id selected+1 := by rw [Ys]; omega
+          have Bits : bits=written := by simp [bits,e,HH,eulerOrientEndBits]
+          rw [ite_eq_right Ne,Half,Bits]
+          apply canon _ _ Wlen WriteValue
+          have Pos := Nat.two_pow_pos m
+          rw [Nat.pow_succ]
+          omega
+
+/-- The actual positive wrapper from the already reached extraction
+state. It loans the literal candidate's two columns and reuses the
+genuine closed-product ready head. It neither reruns Euler nor frames
+a cache packet. -/
+private theorem firstEulerOrient_complete_from_extracted (live : Lanes) (outer : EulerRootOuter k)
+    (f : CycleFrame) (n w p a : Nat) (hq : p<2^n) (hp : 2<p) (hp4 : p%4=3)
+    (ha : 3<a) (aw : a<2^w) (hNZ : a%p≠0)
+    (positive : (p-a%p)^((p-1)/2)%p=1)
+    (S : ResultReissue.EulerSpareFrame n f)
+    (Q : f.modulus = ⟨[],(encode n 0 0 p).map Digit.p⟩)
+    (X : f.multiplier.rest = canonicalBits n (p-a%p))
+    (Y : (selectRoles f.roles f.tapes).t0.rest = canonicalBits n ((p-a%p)^(p/4)%p))
+    (P : outer.prime.rest=canonicalBits n p) (G : outer.guide=[.start])
+    (tail : List Cell) (A : outer.park.counter.right=RawCandidateCounter.rowsAt w a tail) :
+    let inlet : FirstEulerState C k k₀ :=
+      .seating outer.held (eulerWidthSeatAt outer.prime outer.base outer.exponent
+        outer.guide outer.sourceLeft outer.sourceRight outer.park true f)
+    let y := p-a%p
+    let x := (y*(y^(p/4)%p))%p
+    ∃ (g : CycleFrame) (time : Nat) (final : EulerOrientState k) (lane : EulerOrientOutput)
+        (bits : List Bool),
+      time ≤ (2*n+3)+(ConductorFixedScalarTape.affineCost n+1) ∧
+      execute (firstEulerOrientTick live) (time+(2*n+6)) (.prior (.prior (.ready inlet))) =
+        (.orient final,[]) ∧
+      EulerOrientReturn ⟨.aLow,outer,g⟩ final lane bits ∧
+      (eulerOrientReadout final lane).rest=canonicalBits n (eulerOrientValue (decide (a%4=3)) p x) := by
+  intro inlet y x
+  have Ppos : 0<p := by omega
+  have Ya : a%p<p := Nat.mod_lt _ Ppos
+  have yl : y<p := by dsimp [y]; omega
+  have yp : 0<y := by dsimp [y]; omega
+  have hl : y^(p/4)%p<p := Nat.mod_lt _ Ppos
+  have xp : x<p := Nat.mod_lt _ Ppos
+  have sq : x^2%p=y := eulerRoot_word_square p y hp4 yl positive
+  have xnz : 0<x := by
+    by_contra H
+    have B : x=0 := by omega
+    rw [B] at sq
+    simp only [Nat.zero_pow (by decide : 0<2),Nat.zero_mod] at sq
+    omega
+  have podd : p%2=1 := by omega
+  have Wtwo : 2≤w := by
+    by_contra H
+    have B : w=0 ∨ w=1 := by omega
+    rcases B with rfl | rfl <;> norm_num at aw <;> omega
+  obtain ⟨v,W⟩ := Nat.exists_eq_add_of_le Wtwo
+  have W' : w=v+2 := by omega
+  rw [W'] at A
+  let lo : Digit := ⟨false,false,low a⟩
+  let hi : Digit := ⟨false,false,low (a/2)⟩
+  let trail := (encode v 0 0 (a/2/2)).map Cell.raw ++ .stop::tail
+  have AP : outer.park.counter.right = .raw lo::.raw hi::trail := by
+    simpa only [RawCandidateCounter.rowsAt,encode,List.map_cons,List.cons_append,lo,hi,trail,
+      Nat.zero_div,show low (0 : Nat)=false from rfl] using A
+  have Tag : (lo.p && hi.p)=decide (a%4=3) := by
+    change (low a && low (a/2))=_
+    apply Bool.eq_iff_iff.mpr
+    simp only [low,Bool.and_eq_true,decide_eq_true_eq]
+    omega
+  obtain ⟨g,bound,V,B,T⟩ := eulerRoot_at_extracted (C:=C) (k₀:=k₀)
+    live outer f n p y (y^(p/4)%p) hq yl hl S Q X Y
+  have blank := eulerOrient_ready_blank (C:=C) (k₀:=k₀) live outer f g bound T
+  have RX : (selectRoles g.roles g.tapes).t0.rest=canonicalBits n x := V
+  obtain ⟨final,lane,bits,E,F,K⟩ :=
+    eulerOrient_complete outer g n p x hp podd hq xnz xp P RX blank G lo hi trail AP
+  obtain ⟨time,H,Old⟩ := firstEulerOrient_lift_root live (.prior (.ready inlet))
+    (.ready outer g) bound [] T
+  have lift (j : Nat) (s : EulerOrientState k) :
+      execute (firstEulerOrientTick (C:=C) (k₀:=k₀) live) j (.orient s) =
+        let q := execute eulerOrientTick j s
+        (.orient q.1,q.2) := by
+    induction j generalizing s with
+    | zero => rfl
+    | succ j ih => simp only [execute.eq_2,firstEulerOrientTick,ih]
+  have entered (j : Nat) :
+      execute (firstEulerOrientTick (C:=C) (k₀:=k₀) live) (j+1) (.prior (.ready outer g)) =
+        let q := execute eulerOrientTick (j+1) ⟨.aLow,outer,g⟩
+        (.orient q.1,q.2) := by
+    simp only [execute.eq_2,firstEulerOrientTick,lift]
+  have En : execute (firstEulerOrientTick (C:=C) (k₀:=k₀) live) (2*n+6)
+      (.prior (.ready outer g)) = (.orient final,[]) := by
+    simpa only [show (2*n+5)+1=2*n+6 from by omega,E] using entered (2*n+5)
+  exact ⟨g,time,final,lane,bits,H.trans B,join_empty _ Old En,F,by simpa only [Tag] using K⟩
+
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialPrimeLookup
