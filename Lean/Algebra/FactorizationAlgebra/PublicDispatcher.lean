@@ -359,17 +359,22 @@ structure LargePreparation (p : ℕ) [Fact p.Prime] (Context : Type*)
       1 < b → splitter.ready (setup h) b
 
 noncomputable def solveLargeJob {Context : Type*} (splitter : BalancedSplitPort p Context)
-    (c : Context) (J : Job p) (hs : (canonicalFactors J.h).length^3 < p)
+    (c : Context) (J : Job p) (hN : J.h.natDegree < p)
+    (hs : (canonicalFactors J.h).length^3 < p)
     (hr : 1 < (canonicalFactors J.h).length → splitter.ready c (canonicalFactors J.h).length) :
     CertifiedLeaves J.h := by
-  let out := runFirstPassFL splitter c J.h J.pos
+  let out := runFirstPassQuotientFL splitter c J.h J.pos J.d
   let leaves := (out.map Result.factors).getD []
+  have same : out = runFirstPassFL splitter c J.h J.pos :=
+    runFirstPassQuotientFL_eq splitter c J.h J.monic J.sep.squarefree J.pos hN J.d J.dpos
+      (fun f _ hf hfdiv => J.degree f hf hfdiv)
   have H := runFirstPassFL_correct splitter c J.h J.monic J.sep.squarefree J.pos hs hr
+  rw [← same] at H
   refine ⟨leaves, ?_, ?_⟩
   all_goals obtain ⟨r,hrun,_,_,hprod,_,hmem,_⟩ := H
-  · simpa [leaves,out,hrun] using hprod
+  · simpa [leaves,hrun] using hprod
   · intro f hf
-    have hh := (hmem f).mp (by simpa [leaves,out,hrun] using hf)
+    have hh := (hmem f).mp (by simpa [leaves,hrun] using hf)
     exact ⟨hh.2.1,hh.1⟩
 
 noncomputable def assembleJobs (h : (ZMod p)[X]) (hm : h.Monic)
@@ -400,12 +405,19 @@ noncomputable def solveMonic {Context : Type*} (splitter : BalancedSplitPort p C
   · exact assembleJobs h hm (solveSmallJobs ws)
   · have hlarge : small C₀ p h.natDegree = false := Bool.eq_false_iff.mpr hsmall
     have hn : 2 ≤ h.natDegree := by omega
+    have hN : h.natDegree < p := by
+      have E := large_cube_guard C₀ p h.natDegree h.natDegree hC hlarge le_rfl
+      have H : h.natDegree^1 ≤ h.natDegree^3 :=
+        Nat.pow_le_pow_right (by omega) (by decide)
+      rw [pow_one] at H
+      exact H.trans_lt E
     let ctx := prep.setup h
     exact assembleJobs h hm (fun i =>
       let J := ws.get i
       have hcount : (canonicalFactors J.h).length ≤ h.natDegree :=
         J.canonicalLength_le.trans (jobs_degree_le h hm i)
-      solveLargeJob splitter ctx J (large_cube_guard C₀ p h.natDegree _ hC hlarge hcount)
+      solveLargeJob splitter ctx J ((jobs_degree_le h hm i).trans_lt hN)
+        (large_cube_guard C₀ p h.natDegree _ hC hlarge hcount)
         (fun hb => prep.ready h hm hn hlarge i hb))
 
 noncomputable def factor {Context : Type*} (splitter : BalancedSplitPort p Context)
