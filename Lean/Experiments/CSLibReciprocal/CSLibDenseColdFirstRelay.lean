@@ -12784,6 +12784,41 @@ private theorem fixedFReturnKeepsC0Input₃ (k : Nat) :
       · cases v <;> exact T.trans (Nat.le_add_right _ _)
     exact (Nat.not_lt_of_ge Away (X.symm ▸ Small)).elim
 
+/-- Only the resident words read by the next fixed-F serializer, in
+    the existing eight-loan layout and its separate long count. -/
+def WarmSerialOldFrame₃ (k : Nat) (b z : Fin (tapes₃ k) → Tape Bool) : Prop :=
+  (∀ i v, z (oldAddress (oldAddress (loanAtIndex k i v)))=
+    b (oldAddress (oldAddress (loanAtIndex k i v)))) ∧
+  ∀ v, z (oldAddress (c2CountAddress k v))=b (oldAddress (c2CountAddress k v))
+
+private theorem fixedFReturnSerializerFrame₃ (k : Nat) {b z : Fin (tapes₃ k) → Tape Bool}
+    (Width : ∀ v, z (address₃ k 2 v)=b (address₃ k 2 v))
+    (Prime : ∀ v, z (address₃ k 3 v)=b (address₃ k 3 v))
+    (Keep : ∀ j, (returnLanes₃ k).select j=none → z j=b j) :
+    WarmSerialOldFrame₃ k b z := by
+  refine ⟨?_,?_⟩
+  · intro i v
+    by_cases I₂ : i=2
+    · subst i
+      change z (oldAddress (oldAddress (loanAddress k .primeDivisor v)))=
+        b (oldAddress (oldAddress (loanAddress k .primeDivisor v)))
+      rw [← prime_address]
+      exact Prime v
+    by_cases I₆ : i=6
+    · subst i
+      change z (oldAddress (oldAddress (loanAddress k .coefficientWidth v)))=
+        b (oldAddress (oldAddress (loanAddress k .coefficientWidth v)))
+      rw [← ruler_address]
+      exact Width v
+    refine Keep _ (fixedFReturnKeepsOuter₃ k _ ?_)
+    intro q u
+    have A₂ : i.val≠2 := fun E => I₂ (Fin.ext E)
+    have A₆ : i.val≠6 := fun E => I₆ (Fin.ext E)
+    change 2*i.val+bitOffset v≠(![16,12,4] : Fin 3 → Nat) q+bitOffset u
+    fin_cases q <;> cases v <;> cases u <;> simp [bitOffset] <;> omega
+  · intro v
+    exact Keep _ (returnKeepsSecondLoans₃ k _ (by cases v <;> exact Nat.le_add_right _ _))
+
 /-- Both genuine packed subtraction and the original stationary entry
     run on the reached C2 answer. Stop at the carry's probe, before
     changing either its occupied e-count or its blank raw output. -/
@@ -12818,15 +12853,17 @@ theorem mountedWarmEntryAfterC2_probe₃ {k p : Nat} [Fact p.Prime] (hk : 0<k) (
         prepackedWordTape (List.replicate e true) [] v) ∧
       (∀ v, out (address₃ k 6 v)=Tape.mk₁ []) ∧
       out (oldAddress (oldAddress (engineAddress k 0 1)))=
-        b (oldAddress (oldAddress (engineAddress k 0 1))) := by
+        b (oldAddress (oldAddress (engineAddress k 0 1))) ∧
+      WarmSerialOldFrame₃ k b out := by
   intro M m zs
-  obtain ⟨rA,rZ,i,out,BA,BZ,BI,Ready,Value,Packed,_,_,FQrow,Scratch,Keep⟩ :=
+  obtain ⟨rA,rZ,i,out,BA,BZ,BI,Ready,Value,Packed,WidthBack,PrimeBack,FQrow,Scratch,Keep⟩ :=
     mountedColdRemainderReady₃ hk Hk b xs ys low high ruler Eq W Split A FQ Width OnP BlankA BlankFQ BlankS
   let dt := (low.length+1+rA+1+rZ+1)+i+1
   have Gate := warmEntryMachine₃_at_ready hk Hk (warmCarry₃ k) .probe dt
     (.inl (afterC2 k hk),b) out Ready.1 Ready.2
   refine ⟨rA,rZ,i,out,BA,BZ,BI,Gate,Value,Packed,FQrow,?_,
-    (fun v => (Scratch v).trans (BlankS v)),Keep _ (fixedFReturnKeepsC0Input₃ k)⟩
+    (fun v => (Scratch v).trans (BlankS v)),Keep _ (fixedFReturnKeepsC0Input₃ k),
+    fixedFReturnSerializerFrame₃ k WidthBack PrimeBack Keep⟩
   intro v
   refine (Keep _ ?_).trans (Count v)
   apply fixedFReturnKeepsOuter₃
@@ -12855,6 +12892,23 @@ private theorem fixedFWarmKeepsOld₃ (k : Nat) (j : Fin (tapes k))
     · change 3*engineSpan k+33+bitOffset v=j.val at X
       omega
 
+
+/-- The actual carry frame leaves all next serializer loans and the
+    long count on their original heads. -/
+theorem warmCarrySerializerFrame₃ (k : Nat) {b z : Fin (tapes₃ k) → Tape Bool}
+    (Keep : ∀ j, (warmCarryLanes₃ k).select j=none → z j=b j) :
+    WarmSerialOldFrame₃ k b z := by
+  refine ⟨?_,?_⟩
+  · intro i v
+    refine Keep _ (fixedFWarmKeepsOld₃ k _ ?_)
+    intro l H
+    have T := i.isLt
+    change 3*engineSpan k+(2*i.val+bitOffset v)=3*engineSpan k+20+bitOffset l at H
+    cases v <;> cases l <;> simp [bitOffset] at H <;> omega
+  · intro v
+    refine Keep _ (fixedFWarmKeepsOld₃ k _ ?_)
+    intro l H
+    cases v <;> cases l <;> simp [c2CountAddress,tailAddress,tapeCount,bitOffset] at H
 
 /-- The warm carry leaves the spent physical C0 wire on its old head. -/
 theorem warmCarryKeepsC0Input₃ (k : Nat) :
