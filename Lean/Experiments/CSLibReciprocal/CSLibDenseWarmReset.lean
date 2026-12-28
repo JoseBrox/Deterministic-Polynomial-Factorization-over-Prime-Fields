@@ -1216,4 +1216,235 @@ theorem mountedWarmDdfFirstResidualLoan₃ {k : Nat} (hk : 0<k) (Hk : 1<k)
       · change engineSpan k≤3*engineSpan k+32
         omega
 
+private def ddfBRWorkPair₃ (k : Nat) (x : Fin 21 × Bool) : Fin (tapesR₀ k+1) :=
+  (warmDdfC0LoanPorts₃ k).address ((residentDenseNumber k).symm (.inl (.inl x.1,x.2)))
+
+private theorem ddfBRWorkPair_low₃ (k : Nat) (x : Fin 21 × Bool) :
+    (ddfBRWorkPair₃ k x).val<engineSpan k := by
+  let i := (residentDenseNumber k).symm (.inl (.inl x.1,x.2))
+  have I := i.isLt
+  have E : (ddfBRWorkPair₃ k x).val=i.val+2 := warmDdfC0WorkAddress_value₃ k i
+  rw [E]
+  unfold engineSpan
+  omega
+
+private theorem ddfBRWorkPair_inj₃ (k : Nat) : Function.Injective (ddfBRWorkPair₃ k) := by
+  intro x y H
+  let i := (residentDenseNumber k).symm (.inl (.inl x.1,x.2))
+  let j := (residentDenseNumber k).symm (.inl (.inl y.1,y.2))
+  have I := (warmDdfC0LoanPorts₃ k).selected i
+  have E : (warmDdfC0LoanPorts₃ k).address i=(warmDdfC0LoanPorts₃ k).address j := H
+  rw [E,(warmDdfC0LoanPorts₃ k).selected j] at I
+  have P := Sum.inl.inj ((residentDenseNumber k).symm.injective (Option.some.inj I.symm))
+  have S := congrArg Prod.snd P
+  exact Prod.ext (Sum.inl.inj (congrArg Prod.fst P)) S
+
+private def ddfBRSourcePair₃ (k : Nat) (x : Bool × Bool) : Fin (tapesR₀ k+1) :=
+  ((ddfR0Cmp₃ k).address (macComparePort x.1 x.2)).castSucc
+
+private theorem ddfBRSourcePair_high₃ (k : Nat) (x : Bool × Bool) :
+    engineSpan k≤(ddfBRSourcePair₃ k x).val := by
+  rcases x with ⟨side,v⟩
+  simp only [ddfBRSourcePair₃,ddfR0Cmp_at₃]
+  cases side <;> cases v
+  · change engineSpan k≤3*engineSpan k+29; omega
+  · change engineSpan k≤3*engineSpan k+30; omega
+  · change engineSpan k≤tapes₃ k+0; simp only [tapes₃,tapes,tapeCount]; omega
+  · change engineSpan k≤tapes₃ k+1; simp only [tapes₃,tapes,tapeCount]; omega
+
+private theorem ddfBRSourcePair_inj₃ (k : Nat) : Function.Injective (ddfBRSourcePair₃ k) := by
+  intro x y H
+  have E : (ddfR0Cmp₃ k).address (macComparePort x.1 x.2)=
+      (ddfR0Cmp₃ k).address (macComparePort y.1 y.2) :=
+    Fin.ext (congrArg (fun z : Fin (tapesR₀ k+1) => z.val) H)
+  have I := (ddfR0Cmp₃ k).selected (macComparePort x.1 x.2)
+  rw [E,(ddfR0Cmp₃ k).selected (macComparePort y.1 y.2)] at I
+  exact (by decide : Function.Injective (fun q : Bool × Bool => macComparePort q.1 q.2))
+    (Option.some.inj I.symm)
+
+private def ddfBROwner₃ (k : Nat) (x : (Bool × Bool) ⊕ (Fin 21 × Bool)) :
+    Fin (tapesR₀ k+1) :=
+  x.elim (ddfBRSourcePair₃ k) (ddfBRWorkPair₃ k)
+
+private theorem ddfBROwner_inj₃ (k : Nat) : Function.Injective (ddfBROwner₃ k) := by
+  intro x y H
+  cases x with
+  | inl x =>
+    cases y with
+    | inl y => exact congrArg Sum.inl (ddfBRSourcePair_inj₃ k H)
+    | inr y =>
+      change ddfBRSourcePair₃ k x = ddfBRWorkPair₃ k y at H
+      have K := ddfBRWorkPair_low₃ k y
+      rw [← H] at K
+      exact ((not_lt_of_ge (ddfBRSourcePair_high₃ k x)) K).elim
+  | inr x =>
+    cases y with
+    | inl y =>
+      change ddfBRWorkPair₃ k x = ddfBRSourcePair₃ k y at H
+      have K := ddfBRWorkPair_low₃ k x
+      rw [H] at K
+      exact ((not_lt_of_ge (ddfBRSourcePair_high₃ k y)) K).elim
+    | inr y => exact congrArg Sum.inr (ddfBRWorkPair_inj₃ k H)
+
+private def ddfBRUnframeNumber : Fin 6 ≃ (Fin 3 × Bool) :=
+  (finProdFinEquiv (m:=3) (n:=2)).symm.trans (Equiv.prodCongr (Equiv.refl _) finTwoEquiv)
+
+private def ddfBRLeadNumber : Fin 4 ≃ (Bool × Bool) :=
+  (finProdFinEquiv (m:=2) (n:=2)).symm.trans (Equiv.prodCongr finTwoEquiv finTwoEquiv)
+
+private def ddfBRUnframeRole (i : Fin 3) (v : Bool) : (Bool × Bool) ⊕ (Fin 21 × Bool) :=
+  ![.inl (true,v),.inr (17,v),.inr (6,v)] i
+
+private def ddfBRLeadRole (side v : Bool) : (Bool × Bool) ⊕ (Fin 21 × Bool) :=
+  if side then .inr (18,v) else .inl (false,v)
+
+private def ddfBRUnframePorts₃ (k : Nat) : ResidentTapeLanes 6 (tapesR₀ k+1) :=
+  macStaticLanes (fun j => ddfBROwner₃ k (ddfBRUnframeRole (ddfBRUnframeNumber j).1
+    (ddfBRUnframeNumber j).2))
+    (by
+      intro i j E
+      apply ddfBRUnframeNumber.injective
+      exact (by decide : Function.Injective
+        (fun q : Fin 3 × Bool => ddfBRUnframeRole q.1 q.2)) (ddfBROwner_inj₃ k E))
+
+private def ddfBRLeadPorts₃ (k : Nat) : ResidentTapeLanes 4 (tapesR₀ k+1) :=
+  macStaticLanes (fun j => ddfBROwner₃ k (ddfBRLeadRole (ddfBRLeadNumber j).1 (ddfBRLeadNumber j).2))
+    (by
+      intro i j E
+      apply ddfBRLeadNumber.injective
+      exact (by decide : Function.Injective
+        (fun q : Bool × Bool => ddfBRLeadRole q.1 q.2)) (ddfBROwner_inj₃ k E))
+
+private theorem ddfBRUnframeAt₃ (k : Nat) (i : Fin 3) (v : Bool) :
+    (ddfBRUnframePorts₃ k).address (seedPort i v)=ddfBROwner₃ k (ddfBRUnframeRole i v) := by
+  change ddfBROwner₃ k (ddfBRUnframeRole
+    (ddfBRUnframeNumber (ddfBRUnframeNumber.symm (i,v))).1
+    (ddfBRUnframeNumber (ddfBRUnframeNumber.symm (i,v))).2)=_
+  rw [Equiv.apply_symm_apply]
+
+private theorem ddfBRLeadAt₃ (k : Nat) (side v : Bool) :
+    (ddfBRLeadPorts₃ k).address (macComparePort side v)=ddfBROwner₃ k (ddfBRLeadRole side v) := by
+  change ddfBROwner₃ k (ddfBRLeadRole
+    (ddfBRLeadNumber (ddfBRLeadNumber.symm (side,v))).1
+    (ddfBRLeadNumber (ddfBRLeadNumber.symm (side,v))).2)=_
+  rw [Equiv.apply_symm_apply]
+
+private theorem ddfBRPortsApart₃ (k : Nat) :
+    (∀ side v, (ddfBRUnframePorts₃ k).select ((ddfBRLeadPorts₃ k).address (macComparePort side v))=none) ∧
+    ∀ i v, (ddfBRLeadPorts₃ k).select ((ddfBRUnframePorts₃ k).address (seedPort i v))=none := by
+  have H (i : Fin 3) (v side u : Bool) : ddfBRUnframeRole i v≠ddfBRLeadRole side u := by
+    revert i v side u
+    decide
+  constructor
+  · intro side v
+    cases E : (ddfBRUnframePorts₃ k).select ((ddfBRLeadPorts₃ k).address (macComparePort side v)) with
+    | none => rfl
+    | some j =>
+      have K := (ddfBRUnframePorts₃ k).exactSelect _ _ E
+      have J : seedPort (ddfBRUnframeNumber j).1 (ddfBRUnframeNumber j).2=j :=
+        ddfBRUnframeNumber.symm_apply_apply j
+      rw [←J,ddfBRUnframeAt₃,ddfBRLeadAt₃] at K
+      exact (H _ _ _ _ (ddfBROwner_inj₃ k K)).elim
+  · intro i v
+    cases E : (ddfBRLeadPorts₃ k).select ((ddfBRUnframePorts₃ k).address (seedPort i v)) with
+    | none => rfl
+    | some j =>
+      have K := (ddfBRLeadPorts₃ k).exactSelect _ _ E
+      have J : macComparePort (ddfBRLeadNumber j).1 (ddfBRLeadNumber j).2=j :=
+        ddfBRLeadNumber.symm_apply_apply j
+      rw [←J,ddfBRUnframeAt₃,ddfBRLeadAt₃] at K
+      exact (H _ _ _ _ (ddfBROwner_inj₃ k K.symm)).elim
+
+/-- Raw R, the actual last test coefficient, and a real record count,
+all in the already loaned C0 bank. No modulus, setup word, or FQ cell is
+used for scratch. -/
+def warmDdfBRRaw₃ (k : Nat) :=
+  denseMACUnframeLead (ddfBRUnframePorts₃ k) (ddfBRLeadPorts₃ k)
+
+open PrimeFieldFactorization in
+/-- Consume precisely the clean C0 pair loan and the two readbacks at
+the selected comparison. The scalar word is for the leading coefficient
+of the same trimmed test; no scalar is supplied to the execution. -/
+theorem mountedWarmDdfBRRaw₃ {k p : Nat} [Fact p.Prime]
+    (bank : Fin (tapesR₀ k+1) → Tape Bool) (rs gs : List (ZMod p))
+    (Blank : ∀ i, bank ((warmDdfC0LoanPorts₃ k).address i)=Tape.mk₁ [])
+    (R : ∀ v, bank (ddfBRSourcePair₃ k (true,v))=macPackedTape
+      ⟨[],PublicFactorInputCodec.paddedCoefficients rs⟩ v)
+    (G : ∀ v, bank (ddfBRSourcePair₃ k (false,v))=macPackedTape
+      ⟨[],PublicFactorInputCodec.paddedCoefficients gs⟩ v)
+    (CanG : PublicFactorInputCodec.CanonicalDense gs) :
+    let w := PublicNonmonicPowerIngress.mountedWidth p
+    ∃ (t : Nat) (out : Fin (tapesR₀ k+1) → Tape Bool),
+      t≤2*(rs.length*(w+1)+1)+1+macLeadCost (PublicFactorInputCodec.paddedCoefficients gs.dropLast).length w ∧
+      (warmDdfBRRaw₃ k).runToHalt t (.inl .copy,bank)=some (t,(.inr .done,out)) ∧
+      (∀ v, out (ddfBRWorkPair₃ k (17,v))=seedPlace
+        ⟨[],rs.flatMap (fun x => canonicalBits w x.val)⟩ v) ∧
+      (∀ v, out (ddfBRWorkPair₃ k (6,v))=seedPlace ⟨[],List.replicate rs.length true⟩ v) ∧
+      (∀ v, out (ddfBRWorkPair₃ k (18,v))=seedPlace
+        ⟨[],canonicalBits w (PublicFactorOutputCodec.ofDense gs).leadingCoeff.val⟩ v) ∧
+      (∀ side v, out (ddfBRSourcePair₃ k (side,v))=bank (ddfBRSourcePair₃ k (side,v))) ∧
+      ∀ a, (ddfBRUnframePorts₃ k).select a=none → (ddfBRLeadPorts₃ k).select a=none →
+        out a=bank a := by
+  intro w
+  rcases List.eq_nil_or_concat gs with E | ⟨pre,b,E⟩
+  · subst gs
+    rcases CanG with H | H <;> simp at H
+  rw [List.concat_eq_append] at E
+  subst gs
+  have W : (PublicFactorOutputCodec.ofDense (pre++[b])).leadingCoeff=b := by
+    have D : (PublicFactorOutputCodec.ofDense (pre++[b])).natDegree=pre.length := by
+      simpa using PublicFactorInputCodec.ofDense_degree (pre++[b]) CanG
+    change (PublicFactorOutputCodec.ofDense (pre++[b])).coeff
+      (PublicFactorOutputCodec.ofDense (pre++[b])).natDegree=b
+    rw [D]
+    change ((pre++[b])[pre.length]?).getD 0=b
+    simp only [List.getElem?_concat_length, Option.getD_some]
+  have B (x : Fin 21 × Bool) : bank (ddfBRWorkPair₃ k x)=seedPlace ⟨[],[]⟩ x.2 :=
+    Blank _
+  have P (v : Bool) : bank ((ddfBRUnframePorts₃ k).address (seedPort 0 v))=
+      macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients rs⟩ v := by
+    rw [ddfBRUnframeAt₃]
+    exact R v
+  have Q (v : Bool) : bank ((ddfBRLeadPorts₃ k).address (macComparePort false v))=
+      macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients (pre++[b])⟩ v := by
+    rw [ddfBRLeadAt₃]
+    exact G v
+  have U (i : Fin 3) (I : i≠0) (v : Bool) :
+      bank ((ddfBRUnframePorts₃ k).address (seedPort i v))=seedPlace ⟨[],[]⟩ v := by
+    rw [ddfBRUnframeAt₃]
+    fin_cases i
+    · exact (I rfl).elim
+    · exact B (17,v)
+    · exact B (6,v)
+  have L (v : Bool) :
+      bank ((ddfBRLeadPorts₃ k).address (macComparePort true v))=seedPlace ⟨[],[]⟩ v := by
+    rw [ddfBRLeadAt₃]
+    exact B (18,v)
+  obtain ⟨t,out,J,Run,X,C,Y,R',G',Keep⟩ := mountedDenseMACUnframeLead
+    (ddfBRUnframePorts₃ k) (ddfBRLeadPorts₃ k) bank rs pre b P Q U L
+    (ddfBRPortsApart₃ k).1 (ddfBRPortsApart₃ k).2
+  refine ⟨t,out,?_,Run,?_,?_,?_,?_,Keep⟩
+  · simpa only [List.dropLast_concat] using J
+  · intro v
+    have P := X v
+    rw [ddfBRUnframeAt₃] at P
+    exact P
+  · intro v
+    have P := C v
+    rw [ddfBRUnframeAt₃] at P
+    exact P
+  · intro v
+    have P := Y v
+    rw [ddfBRLeadAt₃] at P
+    rw [W]
+    exact P
+  · intro side v
+    cases side
+    · have P := G' v
+      rw [ddfBRLeadAt₃] at P
+      exact P
+    · have P := R' v
+      rw [ddfBRUnframeAt₃] at P
+      exact P
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ColdFirstRelay.ColdFinalRelay

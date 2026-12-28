@@ -8095,6 +8095,80 @@ private theorem macPaidThen_finish {Q R : Type} {N : Nat}
   rw [Both] at Exact
   exact ⟨t,K,Exact⟩
 
+private def macUnframeLeadGate : DenseMACUnframePhase → Bool
+  | .ready => true
+  | _ => false
+
+/-- Count/unframe the parked polynomial, then read the actual last
+coefficient of the other polynomial. Both packed source heads return. -/
+def denseMACUnframeLead {N : Nat} (U : ResidentTapeLanes 6 N) (L : ResidentTapeLanes 4 N) :
+    FixedBitMultitape (DenseMACUnframePhase ⊕ DenseMACLeadPhase) N :=
+  macPaidThen (residentTapeMachine U denseMACUnframe)
+    (residentTapeMachine L denseMACLead) macUnframeLeadGate .seek
+
+/-- Exact first paid operand producer. The scalar is read from the test,
+not supplied to the controller. No arithmetic or second packed R is run. -/
+theorem mountedDenseMACUnframeLead {p N : Nat} [Fact p.Prime]
+    (U : ResidentTapeLanes 6 N) (L : ResidentTapeLanes 4 N) (bank : Fin N → Tape Bool)
+    (rs pre : List (ZMod p)) (a : ZMod p)
+    (R : ∀ v, bank (U.address (seedPort 0 v))=
+      macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients rs⟩ v)
+    (Test : ∀ v, bank (L.address (macComparePort false v))=
+      macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients (pre++[a])⟩ v)
+    (BlankR : ∀ i : Fin 3, i≠0 → ∀ v, bank (U.address (seedPort i v))=seedPlace ⟨[],[]⟩ v)
+    (BlankLead : ∀ v, bank (L.address (macComparePort true v))=seedPlace ⟨[],[]⟩ v)
+    (UL : ∀ side v, U.select (L.address (macComparePort side v))=none)
+    (LU : ∀ i v, L.select (U.address (seedPort i v))=none) :
+    let w := PublicNonmonicPowerIngress.mountedWidth p
+    ∃ (t : Nat) (out : Fin N → Tape Bool),
+      t≤2*(rs.length*(w+1)+1)+1+macLeadCost (PublicFactorInputCodec.paddedCoefficients pre).length w ∧
+      (denseMACUnframeLead U L).runToHalt t (.inl .copy,bank)=some (t,(.inr .done,out)) ∧
+      (∀ v, out (U.address (seedPort 1 v))=seedPlace
+        ⟨[],rs.flatMap (fun x => canonicalBits w x.val)⟩ v) ∧
+      (∀ v, out (U.address (seedPort 2 v))=seedPlace ⟨[],List.replicate rs.length true⟩ v) ∧
+      (∀ v, out (L.address (macComparePort true v))=seedPlace ⟨[],canonicalBits w a.val⟩ v) ∧
+      (∀ v, out (U.address (seedPort 0 v))=bank (U.address (seedPort 0 v))) ∧
+      (∀ v, out (L.address (macComparePort false v))=bank (L.address (macComparePort false v))) ∧
+      ∀ j, U.select j=none → L.select j=none → out j=bank j := by
+  intro w
+  let A := residentTapeMachine U denseMACUnframe
+  let B := residentTapeMachine L denseMACLead
+  let n := 2*(rs.length*(w+1)+1)
+  let ell := macLeadCost (PublicFactorInputCodec.paddedCoefficients pre).length
+    (canonicalBits w a.val).length
+  let mid := A.run n (.copy,bank)
+  let last := B.run ell (.seek,mid.2)
+  obtain ⟨ATag,AStop,AR,AX,AC,AF⟩ := mountedDenseMACUnframe U bank [] rs R BlankR
+  have Gate : macUnframeLeadGate mid.1=true :=
+    (congrArg macUnframeLeadGate ATag).trans rfl
+  obtain ⟨j,J,Enter⟩ := macPaidThen_first A B macUnframeLeadGate .seek
+    (.copy,bank) mid n rfl AStop Gate
+  obtain ⟨BTag,BStop,BTest,BS,BF⟩ := mountedDenseMACLeadCanonical L mid.2 pre a
+    (fun v => (AF _ (UL false v)).trans (Test v))
+    (fun v => (AF _ (UL true v)).trans (BlankLead v))
+  change last.1=.done at BTag
+  obtain ⟨l,K,BRun⟩ := B.runToHalt_of_run (.seek,mid.2) ell BStop
+  have LeadRun := (mac_origin CSLibReciprocalSeedTransfer
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedFirstHaltFuel)
+    B (.seek,mid.2) last ell l BRun
+  obtain ⟨t,T,Run⟩ := macPaidThen_finish A B macUnframeLeadGate .seek
+    (.copy,bank) mid.2 last j l Enter LeadRun
+  have Time : t≤n+1+ell := by omega
+  refine ⟨t,last.2,?_,?_,?_,?_,BS,?_,?_,?_⟩
+  · simpa only [n,ell,canonicalBits_length] using Time
+  · rw [BTag] at Run
+    exact Run
+  · intro v
+    exact (BF _ (LU 1 v)).trans (AX v)
+  · intro v
+    exact (BF _ (LU 2 v)).trans (AC v)
+  · intro v
+    exact (BF _ (LU 0 v)).trans (AR v)
+  · intro v
+    exact (BTest v).trans (AF _ (UL false v))
+  · intro j h g
+    exact (BF j g).trans (AF j h)
+
 open Polynomial in
 /-- Measured same-board monic cancellation from mounted raw coefficients.
 The fixed width board derives the address equations and packer noninterference. -/
