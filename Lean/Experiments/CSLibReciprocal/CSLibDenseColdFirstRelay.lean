@@ -11101,6 +11101,90 @@ private theorem fixedFLastOther (k : Nat) (i : Fin 8) (v : Bool)
     ite_eq_right (show i≠loanIndex .productCount from J)]
   cases v <;> rfl
 
+/-- Only the two actual second-stage loans change owners. -/
+def fixedFSecondLoans (loans : Fin 8 → List Bool) (Fword : List Bool) (n : Nat) :
+    Fin 8 → List Bool :=
+  fun i => if i=0 then Fword else if i=4 then List.replicate n true else loans i
+
+/-- The same second relay from its original numbered fixed-F head set.
+    No extra tape is selected to prepare the new loan table. -/
+theorem secondRelay_fixedF_atC1 (hk : 0<k) (Hk : 1<k)
+    (b : Fin (tapes k) → Tape Bool) (m n : Nat)
+    (blocks : List (List Bool)) (high : List Bool)
+    (loans : Fin 8 → List Bool) (Fword : List Bool)
+    (Lengths : ∀ bits ∈ blocks, bits.length=(loans 6).length) (Pos : blocks.flatten≠[])
+    (Mark : b (oldAddress (wireMarksAddress k))=Tape.mk₁ (List.replicate m true))
+    (Raw : b (oldAddress (engineAddress k 1 0))=Tape.mk₁ (prepackedField (blocks.flatten++high)))
+    (Q : ∀ v, b (quotientAddress k v)=prepackedWordTape [] [] v)
+    (Tmp : ∀ v, b (oldAddress (temporaryAddress k v))=prepackedWordTape [] [] v)
+    (Count : ∀ v, b (oldAddress (highMarksAddress k v))=
+      prepackedWordTape (List.replicate blocks.length true) [] v)
+    (Blank : b (oldAddress (engineAddress k 2 1))=Tape.mk₁ [])
+    (Old : originalLoanHeads k loans (fun q => b (oldAddress q)))
+    (F : ∀ v, b (divisorAddress k v)=prepackedWordTape [] Fword v)
+    (Long : ∀ v, b (c2CountAddress k v)=prepackedWordTape [] (List.replicate n true) v) :
+    let l₂ := fixedFSecondLoans loans Fword n
+    let packet := bootWire (l₂ 0 :: blocks.reverse.flatten :: secondSuffix.map l₂)
+    let scanTicks := blocks.length*(2*(l₂ 6).length+3)+2
+    let appendixTicks :=
+      (3*(l₂ 0).length+3)+(3*(l₂ 6).length+4)*blocks.reverse.length+
+        (2+listedFieldTicks l₂ secondSuffix)
+    ∃ (i : Nat) (out : Fin (tapes k) → Tape Bool),
+      i ≤ prepackedFieldTicks (blocks.flatten++high) ∧
+      scanLive hk Hk ((((2*m+4)+(i+1))+scanTicks)+appendixTicks+(packet.length+2+1))
+        (afterC1 k hk,b) (nextStart₂ k hk,out) ∧
+      out (oldAddress (engineAddress k 2 1))=Tape.mk₁ packet ∧
+      out (oldAddress (wireMarksAddress k))=Tape.mk₁ (List.replicate packet.length true) ∧
+      (∀ v, out (divisorAddress k v)=prepackedWordTape [] Fword v) ∧
+      (∀ v, out (c2CountAddress k v)=prepackedWordTape [] (List.replicate n true) v) ∧
+      (∀ v, out (oldAddress (dividendAddress k v))=b (oldAddress (dividendAddress k v))) ∧
+      (∀ j : Fin (engineSpan k), j≠1 →
+        out (oldAddress (engineAddress k 2 j))=b (oldAddress (engineAddress k 2 j))) ∧
+      (∀ v, out (oldAddress (highMarksAddress k v))=
+        prepackedWordTape (List.replicate blocks.length true) [] v) ∧
+      originalLoanHeads k loans (fun q => out (oldAddress q)) ∧
+      out (oldAddress (engineAddress k 0 1))=b (oldAddress (engineAddress k 0 1)) := by
+  intro l₂ packet scanTicks appendixTicks
+  have OrigLast (i : Fin 8) (v : Bool) : last (fixedPorts k) i v=loanAtIndex k i v := by
+    cases v <;> rfl
+  have Loans : fieldLoanHeads (ports2 k) l₂ b := by
+    intro i v
+    by_cases I : i=0
+    · subst i
+      cases v <;> exact F _
+    · by_cases J : i=4
+      · subst i
+        cases v <;> exact Long _
+      · rw [fixedFLastOther k i v I J]
+        have H := Old i v
+        change b (oldAddress (last (fixedPorts k) i v))=_ at H
+        rw [OrigLast] at H
+        simpa only [l₂,fixedFSecondLoans,ite_eq_right I,ite_eq_right J] using H
+  obtain ⟨i,out,Cap,Live,Wire,AtMark,Back,KeepF,KeepA,Peer,CountOut,Park,Input⟩ :=
+    secondRelay_uniform_withC0Input hk Hk b m blocks high l₂ Lengths Pos
+      Mark Raw Q Tmp Count Blank Loans
+  refine ⟨i,out,Cap,Live,Wire,AtMark,fun v => (KeepF v).trans (F v),?_,
+    KeepA,Peer,CountOut,?_,Input⟩
+  · intro v
+    cases v
+    · exact Back 4 false
+    · exact Back 4 true
+  · intro j v
+    by_cases J : j=0 ∨ j=4
+    · have H := Old j v
+      change b (oldAddress (last (fixedPorts k) j v))=_ at H
+      rw [OrigLast] at H
+      change out (oldAddress (last (fixedPorts k) j v))=_
+      rw [OrigLast]
+      exact (Park j J v).trans H
+    · have J₀ : j≠0 := fun E => J (Or.inl E)
+      have J₄ : j≠4 := fun E => J (Or.inr E)
+      have K := Back j v
+      rw [fixedFLastOther k j v J₀ J₄] at K
+      change out (oldAddress (last (fixedPorts k) j v))=_
+      rw [OrigLast]
+      simpa only [l₂,fixedFSecondLoans,ite_eq_right J₀,ite_eq_right J₄] using K
+
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1500000 in
 /-- Compose the five actual mounted segments on the initially expanded
@@ -13147,6 +13231,78 @@ theorem mountedFixedFModProductCarry₃ {k p : Nat} [Fact p.Prime]
       DX DY MonicF DegreeF DB InverseB Safe s
       Wire0 Work0 Peers Loans StartA Tmp Mark Count Ftail CountTail QTail
   exact ⟨t₀,r₁,t₁,r₂,t₂,rA,rZ,i,j,out,BA,BZ,BI,BJ,Run,OldA,Carry,CountOut,LoanOut,FOut,TailOut⟩
+
+/-- Transport a live second-level interval on the existing final
+    bank before the warm return selector. No actual halt is replayed. -/
+theorem warmEntrySecond_livePrefix₃ {k : Nat} (hk : 0<k) (Hk : 1<k)
+    (bank : Fin (tapes₃ k) → Tape Bool) (q : Phase₂ k hk) (ticks : Nat)
+    (out : FixedBitMultitape.Config (Phase₂ k hk) (tapes k))
+    (Live : scanLive hk Hk ticks (q,fun j => bank (oldAddress j)) out) :
+    let A := warmEntryMachine₃ hk Hk (warmCarry₃ k) .probe
+    let tag : Phase₂ k hk → Phase₃ k hk ⊕ WarmCarry₃ := fun r => .inl (.inl r)
+    ∃ z : Fin (tapes₃ k) → Tape Bool,
+      A.run ticks (tag q,bank)=(tag out.1,z) ∧
+      (∀ j < ticks, A.step (A.run j (tag q,bank))≠none) ∧
+      (∀ j : Fin (tapes k), z (oldAddress j)=out.2 j) ∧
+      ∀ j : Fin (tapes₃ k), tapes k ≤ j.val → z j=bank j := by
+  intro A tag
+  let L := priorLanes₃ k
+  let M := machine₂ hk Hk
+  let E := residentTapeMachine L M
+  let src : FixedBitMultitape.Config (Phase₂ k hk) (tapes₃ k) := (q,bank)
+  let emb (s : FixedBitMultitape.Config (Phase₂ k hk) (tapes₃ k)) :
+      FixedBitMultitape.Config (Phase₃ k hk ⊕ WarmCarry₃) (tapes₃ k) :=
+    (tag s.1,s.2)
+  have V (j : Nat) : residentTapeView L (E.run j src)=
+      M.run j (q,fun i => bank (oldAddress i)) :=
+    (residentTapeRun L M src j).1
+  have Idle (u : FixedBitMultitape.Config (Phase₂ k hk) (tapes₃ k)) :
+      E.step u=none ↔ M.step (residentTapeView L u)=none := by
+    simp only [E,FixedBitMultitape.step,residentTapeMachine,residentTapeView]
+    cases M.transition u.1 (fun j => (u.2 (L.address j)).head) <;> simp
+  have Local (j : Nat) (J : j < ticks) : E.step (E.run j src)≠none := by
+    intro H
+    have N := (Idle _).mp H
+    rw [V j] at N
+    exact Live.2 j J N
+  have Step {s t : FixedBitMultitape.Config (Phase₂ k hk) (tapes₃ k)}
+      (Hit : E.step s=some t) : A.step (emb s)=some (emb t) := by
+    let wrap (x : FixedBitMultitape.Config (Phase₃ k hk) (tapes₃ k)) :
+        FixedBitMultitape.Config (Phase₃ k hk ⊕ WarmCarry₃) (tapes₃ k) :=
+      (.inl x.1,x.2)
+    have S : A.step (emb s)=((machine₃ hk Hk).step (.inl s.1,s.2)).map wrap := by
+      simp only [FixedBitMultitape.step,A,emb,tag,warmEntryMachine₃,warmIsReady₃,
+        Bool.false_eq_true,ite_false,Option.map_map]
+      rfl
+    have Hit₃ := priorResidentStep₃ hk Hk (s:=s) (t:=t) Hit
+    rw [S,Hit₃]
+    rfl
+  have Prefix (j : Nat) (J : j ≤ ticks) : A.run j (emb src)=emb (E.run j src) :=
+    live_prefix E A emb (fun X => Step X) j src (fun i I => Local i (I.trans_le J))
+  let reached := E.run ticks src
+  have Read : residentTapeView L reached=out := (V ticks).trans Live.1
+  refine ⟨reached.2,(Prefix ticks le_rfl).trans ?_,?_,?_,?_⟩
+  · exact congrArg (fun r : Phase₂ k hk => (tag r,reached.2)) (congrArg Prod.fst Read)
+  · intro j J
+    change A.step (A.run j (emb src))≠none
+    rw [Prefix j J.le]
+    cases Hit : E.step (E.run j src) with
+    | none => exact (Local j J Hit).elim
+    | some t =>
+      rw [Step Hit]
+      exact Option.some_ne_none _
+  · intro j
+    exact congrFun (congrArg Prod.snd Read) j
+  · intro j H
+    apply (residentTapeRun L M src ticks).2
+    cases S : L.select j with
+    | none => rfl
+    | some i =>
+      have I := i.isLt
+      have K := congrArg Fin.val (L.exactSelect j i S)
+      change i.val=j.val at K
+      omega
+
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1500000 in

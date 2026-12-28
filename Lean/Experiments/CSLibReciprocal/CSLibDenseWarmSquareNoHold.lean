@@ -1545,4 +1545,181 @@ private theorem mountedWarmSquare_nextC1Product₃ {k p : Nat} [Fact p.Prime]
       some (⟨q.val-1*engineSpan k,by omega⟩ : Fin (engineSpan k)) else none)=none
     rw [dite_eq_right (by omega)]
 
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 1500000 in
+/-- Resume the live C1 answer with the real C2 relay. The original C2
+    `.issue` row belongs to this interval; no C2 engine row does. -/
+private theorem mountedWarmSquare_c1ToC2₃ {k p : Nat} [Fact p.Prime]
+    (hk : 0<k) (Hk : 1<k) (e : Nat) (he : 0<e) (P : Polynomial (ZMod p))
+    (start : FixedBitMultitape.Config (WarmSquareSerialTag₃ k hk) (tapes₃ k+1))
+    (paid base : Nat) (issued done : Fin (tapes₃ k+1) → Tape Bool)
+    (loans : Fin 8 → List Bool) (Fword packet₁ loA hiA spent : List Bool)
+    (Width : loans 6=List.replicate (rawWidth p) false)
+    (Issued : WarmSquareIssued₃ k e packet₁ loA hiA spent loans issued)
+    (FKeep : WarmSquareFKeep₃ k e Fword done)
+    (Frame : ∀ q : Fin (tapeCount k), q.val < engineSpan k ∨ 2*engineSpan k ≤ q.val →
+      warmSquarePriorBoard₃ k done q=warmSquarePriorBoard₃ k issued q)
+    (Meter : done (Fin.last (tapes₃ k))=Tape.mk₂ (List.replicate base true) []) :
+    let M := warmSquareNextC0Machine₃ hk Hk
+    let tag : Phase₂ k hk → WarmResetPhase₃ k hk := fun q => .inl (.inl (.inl q))
+    let m := rawWidth p
+    let h := 2*e-1
+    let cs := denseCoeffs P h
+    let enc := fun c : ZMod p => canonicalBits m c.val
+    let blocks := (cs.take e).map enc
+    let _high := ((cs.drop e).map enc).flatten
+    let bits := packFixedBlocks m (cs.map ZMod.val)
+    let l₂ := fixedFSecondLoans loans Fword (2*e+1)
+    let packet := bootWire (l₂ 0 :: blocks.reverse.flatten :: secondSuffix.map l₂)
+    let scanTicks := blocks.length*(2*(l₂ 6).length+3)+2
+    let appendixTicks :=
+      (3*(l₂ 0).length+3)+(3*(l₂ 6).length+4)*blocks.reverse.length+
+        (2+listedFieldTicks l₂ secondSuffix)
+    let r := fun i : Nat => (((2*packet₁.length+4)+(i+1))+scanTicks)+appendixTicks+(packet.length+2+1)
+    WarmSquareSerialLive M paid start (.inl (tag (afterC1 k hk)),done) →
+    warmSquarePriorBoard₃ k done (engineAddress k 1 0)=Tape.mk₁ (prepackedField bits) →
+    ∃ (i : Nat) (next : Fin (tapes₃ k+1) → Tape Bool),
+      i≤prepackedFieldTicks bits ∧
+      WarmSquareSerialLive M (r i) (.inl (tag (afterC1 k hk)),done)
+        (.inl (tag (nextStart₂ k hk)),next) ∧
+      WarmSquareSerialLive M (paid+r i) start (.inl (tag (nextStart₂ k hk)),next) ∧
+      next (Fin.last (tapes₃ k))=Tape.mk₂ (List.replicate (base+r i) true) [] ∧
+      warmSquarePriorBoard₃ k next (engineAddress k 2 1)=Tape.mk₁ packet ∧
+      (∀ j : Fin (engineSpan k), j≠1 → warmSquarePriorBoard₃ k next (engineAddress k 2 j)=Tape.mk₁ []) ∧
+      warmSquarePriorBoard₃ k next (wireMarksAddress k)=Tape.mk₁ (List.replicate packet.length true) ∧
+      (∀ v, warmSquarePriorBoard₃ k next (dividendAddress k v)=
+        (prepackedWordTape loA.reverse hiA v).move .left) ∧
+      (∀ v, warmSquarePriorBoard₃ k next (highMarksAddress k v)=
+        prepackedWordTape (List.replicate e true) [] v) ∧
+      originalLoanHeads k loans (warmSquarePriorBoard₃ k next) ∧
+      (∀ v, next (oldAddress (divisorAddress k v)).castSucc=prepackedWordTape [] Fword v) ∧
+      (∀ v, next (oldAddress (c2CountAddress k v)).castSucc=
+        prepackedWordTape [] (List.replicate (2*e+1) true) v) ∧
+      (∀ (j : Fin 7), j=4 ∨ j=5 ∨ j=6 → ∀ v, next (address₃ k j v).castSucc=Tape.mk₁ []) ∧
+      next (warmSerialC0Input₃ k)=Tape.mk₂ spent.reverse [] := by
+  intro M tag m h cs enc blocks high bits l₂ packet scanTicks appendixTicks r Before Answer
+  let core : Fin (tapes₃ k) → Tape Bool := fun l => done l.castSucc
+  let b : Fin (tapes k) → Tape Bool := fun l => core (oldAddress l)
+  have Outer (j : Fin (tapeCount k)) (H : 3*engineSpan k≤j.val) :
+      b (oldAddress j)=warmSquarePriorBoard₃ k issued j :=
+    Frame j (Or.inr (by omega))
+  have Peer (j : Fin (engineSpan k)) : b (oldAddress (engineAddress k 2 j))=Tape.mk₁ [] := by
+    refine (Frame _ (Or.inr ?_)).trans (Issued.c2 j)
+    change 2*engineSpan k≤2*engineSpan k+j.val
+    omega
+  have Mark : b (oldAddress (wireMarksAddress k))=Tape.mk₁ (List.replicate packet₁.length true) :=
+    (Outer _ (by change 3*engineSpan k≤3*engineSpan k+22; omega)).trans Issued.mark
+  have A (v : Bool) : b (oldAddress (dividendAddress k v))=
+      (prepackedWordTape loA.reverse hiA v).move .left := by
+    refine (Outer _ ?_).trans (Issued.dividend v)
+    cases v
+    · change 3*engineSpan k≤3*engineSpan k+16
+      omega
+    · change 3*engineSpan k≤3*engineSpan k+17
+      omega
+  have Tmp (v : Bool) : b (oldAddress (temporaryAddress k v))=prepackedWordTape [] [] v := by
+    refine (Outer _ ?_).trans (Issued.tmp v)
+    cases v
+    · change 3*engineSpan k≤3*engineSpan k+18
+      omega
+    · change 3*engineSpan k≤3*engineSpan k+19
+      omega
+  have Old : originalLoanHeads k loans (fun j => b (oldAddress j)) := by
+    intro i v
+    refine (Outer _ ?_).trans (Issued.loanHeads i v)
+    cases v
+    · change 3*engineSpan k≤3*engineSpan k+(2*i.val+0)
+      omega
+    · change 3*engineSpan k≤3*engineSpan k+(2*i.val+1)
+      omega
+  have Input : b (oldAddress (engineAddress k 0 1))=Tape.mk₂ spent.reverse [] := by
+    refine (Frame _ (Or.inl ?_)).trans Issued.spent
+    change 0*engineSpan k+1 % engineSpan k<engineSpan k
+    rw [Nat.zero_mul,Nat.zero_add]
+    exact Nat.mod_lt _ (by unfold engineSpan; omega)
+  have Len : blocks.length=e := by
+    simp only [blocks,List.length_map,List.length_take,cs,denseCoeffs,List.length_range,
+      Nat.min_eq_left (show e≤h by dsimp [h]; omega)]
+  have Count (v : Bool) : b (oldAddress (highMarksAddress k v))=
+      prepackedWordTape (List.replicate blocks.length true) [] v := by
+    rw [Len]
+    refine (Outer _ ?_).trans (Issued.high v)
+    cases v
+    · change 3*engineSpan k≤3*engineSpan k+20
+      omega
+    · change 3*engineSpan k≤3*engineSpan k+21
+      omega
+  have Lengths (xs : List Bool) (H : xs ∈ blocks) : xs.length=(loans 6).length := by
+    obtain ⟨c,_,rfl⟩ := List.mem_map.mp H
+    rw [Width,List.length_replicate]
+    exact canonicalBits_length _ _
+  have Pos : blocks.flatten≠[] := by
+    intro H
+    cases L : blocks with
+    | nil => rw [L,List.length_nil] at Len; omega
+    | cons x xs =>
+      have K := List.flatten_eq_nil_iff.mp H x (by rw [L]; simp)
+      have W := Lengths x (by rw [L]; simp)
+      rw [K,List.length_nil,Width,List.length_replicate] at W
+      have Mp : 0<m := Nat.clog_pos (by decide) (Fact.out : Nat.Prime p).one_lt
+      omega
+  have Pack : bits=blocks.flatten++high := by
+    have H := fixedMonic_packed_listing P m h e
+    dsimp only at H
+    rw [List.flatMap_def,← List.flatten_reverse,List.map_reverse,List.reverse_reverse] at H
+    exact H
+  obtain ⟨i,z,Cap,Relay,Wire,AtMark,F,Long,KeptA,KeptPeer,CountOut,Loans,KeptInput⟩ :=
+    secondRelay_fixedF_atC1 hk Hk b packet₁.length (2*e+1) blocks high loans Fword Lengths Pos
+      Mark (by rw [← Pack]; exact Answer) (fun v => by cases v <;> exact FKeep.quotient _)
+      Tmp Count (Peer 1) Old FKeep.divisor FKeep.count
+  obtain ⟨z₃,Run₃,Live₃,Read₃,Tail₃⟩ :=
+    warmEntrySecond_livePrefix₃ hk Hk core (afterC1 k hk) (r i) (nextStart₂ k hk,z) Relay
+  let s : FixedBitMultitape.Config (Phase₃ k hk ⊕ WarmCarry₃) (tapes₃ k) :=
+    (.inl (.inl (afterC1 k hk)),core)
+  let u : FixedBitMultitape.Config (Phase₃ k hk ⊕ WarmCarry₃) (tapes₃ k) :=
+    (.inl (.inl (nextStart₂ k hk)),z₃)
+  let next := warmResetBank z₃ (Tape.mk₂ (List.replicate (base+r i) true) [])
+  have Bank : warmResetBank core (Tape.mk₂ (List.replicate base true) [])=done := by
+    funext l
+    refine Fin.lastCases ?_ (fun q => ?_) l
+    · simpa only [warmResetBank,Fin.lastCases_last] using Meter.symm
+    · simp only [warmResetBank,Fin.lastCases_castSucc,core]
+  have Step := warmSquare_meteredSuffix₃ hk Hk base (r i) s u ⟨Run₃,Live₃⟩
+  change WarmSquareSerialLive M (r i)
+    (.inl (tag (afterC1 k hk)),warmResetBank core (Tape.mk₂ (List.replicate base true) []))
+    (.inl (tag (nextStart₂ k hk)),next) at Step
+  rw [Bank] at Step
+  have View (j : Fin (tapes k)) : next (oldAddress j).castSucc=z j := by
+    simp only [next,warmResetBank,Fin.lastCases_castSucc]
+    exact Read₃ j
+  have Prior (j : Fin (tapeCount k)) : warmSquarePriorBoard₃ k next j=z (oldAddress j) :=
+    View (oldAddress j)
+  refine ⟨i,next,?_,Step,warmSquareSerial_join M Before Step,?_,?_,?_,?_,?_,?_,
+    ?_,?_,?_,?_,?_⟩
+  · rw [Pack]
+    exact Cap
+  · simp only [next,warmResetBank,Fin.lastCases_last]
+  · exact (Prior _).trans Wire
+  · intro j J
+    exact (Prior _).trans ((KeptPeer j J).trans (Peer j))
+  · exact (Prior _).trans AtMark
+  · intro v
+    exact (Prior _).trans ((KeptA v).trans (A v))
+  · intro v
+    exact (Prior _).trans (by rw [← Len]; exact CountOut v)
+  · intro j v
+    exact (Prior _).trans (Loans j v)
+  · intro v
+    exact (View _).trans (F v)
+  · intro v
+    exact (View _).trans (Long v)
+  · intro j J v
+    have H : tapes k ≤ (address₃ k j v).val := by
+      rcases J with rfl|rfl|rfl <;> cases v <;> exact Nat.le_add_right _ _
+    change next (address₃ k j v).castSucc=Tape.mk₁ []
+    simp only [next,warmResetBank,Fin.lastCases_castSucc]
+    exact (Tail₃ _ H).trans (FKeep.returns j J v)
+  · exact (Prior (engineAddress k 0 1)).trans (KeptInput.trans Input)
+
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ColdFirstRelay.ColdFinalRelay
