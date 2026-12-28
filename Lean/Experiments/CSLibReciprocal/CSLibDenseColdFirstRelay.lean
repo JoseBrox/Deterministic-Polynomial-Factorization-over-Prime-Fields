@@ -11086,7 +11086,8 @@ namespace ColdFirstRelay.ColdSecondRelay
 
 open Turing Polynomial PrimeFieldFactorization.PublicFactorOutputCodec
 
-private def threeProductCap (k m a D E : Nat) (seed div : List Bool)
+/-- Loader, packer, mounted arithmetic and source drain cap for one product. -/
+def threeProductCap (k m a D E : Nat) (seed div : List Bool)
     (payload : Fin 9 → List Bool) (bits : List Bool) : Nat :=
   let w := m+a
   let n := D+E+1
@@ -12014,7 +12015,7 @@ set_option maxHeartbeats 1500000 in
 /-- Normalize the five caps of one already witnessed mounted prefix.
    This is independent of whether that same prefix enters cold trim
    or the warm carry. It runs neither terminal controller. -/
-private theorem fixedFPaidPrefixClock {k p : Nat} [Fact p.Prime]
+theorem fixedFPaidPrefixClock {k p : Nat} [Fact p.Prime]
     (Hk : 1<k) (e a : Nat) (he : 0<e) (ha : 0<a)
     (x y F B : Polynomial (ZMod p)) (t₀ r₁ t₁ r₂ t₂ : Nat) :
     let m := Nat.clog 2 p
@@ -12212,6 +12213,69 @@ private theorem fixedFReadyBill (m a n rA rZ i : Nat) (W2 : 2≤m+a)
   rw [show (m+2)*n+3+n*(1+(PublicRemainderCancel.diffCost (m+1)+1)) =
       4*(m*n)+10*n+3 by unfold PublicRemainderCancel.diffCost; ring] at Iraw
   exact ⟨N2,MN,RA.trans RF,RZ.trans RF,by omega⟩
+
+/-- Normalize the paid return-to-probe, probe gate, and warm carry
+from the actual prefix clock, with no charge for a cold trim. -/
+theorem fixedFWarmReadyClock {k p : Nat} [Fact p.Prime]
+    (e a : Nat) (he : 0<e) (ha : 0<a)
+    (xs : List (ZMod p)) (prior rA rZ i j : Nat) :
+    let m := rawWidth p
+    let n := 2*e+1
+    let N := n*(m+a)
+    let G := (toomPointCount k)^(Nat.clog k (2*N+1))
+    let C := residentDenseSourceCoefficientAt k
+    xs.length=n → 6≤N → N≤G → prior≤3*(C*G)+149*N+115 →
+    rA≤(2*m+4)*n+1 → rZ≤(2*m+4)*n+1 →
+    i≤(paddedCoefficients xs).length+3+n*(1+(PublicRemainderCancel.diffCost (m+1)+1)) →
+    j≤warmCarryClock₃ m e →
+    let low := rawCoefficients (xs.take (e+1))
+    let dt := (low.length+1+rA+1+rZ+1)+i+1
+    (prior+dt)+1+j≤(3*C+191)*G := by
+  intro m n N G C XL N6 NG PriorBound BA BZ BI JC low dt
+  have Mp : 0<m := Nat.clog_pos (by decide) (Fact.out : Nat.Prime p).one_lt
+  have W2 : 2≤m+a := by omega
+  have E1N : e+1≤n := by dsimp [n]; omega
+  have LowLen : low.length=m*(e+1) := by
+    change (rawCoefficients (xs.take (e+1))).length=m*(e+1)
+    rw [fixedFRawCells,packFixedBlocksLength,List.length_map,List.length_take,XL,
+      Nat.min_eq_left E1N]
+  have LowN : low.length≤N := LowLen.le.trans (by
+    change m*(e+1)≤n*(m+a)
+    rw [Nat.mul_comm m (e+1)]
+    exact Nat.mul_le_mul E1N (Nat.le_add_right _ _))
+  have Iraw : i≤(m+2)*n+3+n*(1+(PublicRemainderCancel.diffCost (m+1)+1)) := by
+    simpa only [fixedFPaddedLength,XL] using BI
+  obtain ⟨N2N,Mnn,FrameA,FrameZ,IBound⟩ :=
+    fixedFReadyBill m a n rA rZ i W2
+      BA BZ Iraw
+  have ReadyTime : dt≤18*N+9 := by
+    change (low.length+1+rA+1+rZ+1)+i+1≤18*N+9
+    calc
+      _ ≤ (N+1+(4*N+1)+1+(4*N+1)+1)+(9*N+3)+1 :=
+        Nat.add_le_add_right (Nat.add_le_add
+          (Nat.add_le_add_right (Nat.add_le_add
+            (Nat.add_le_add_right (Nat.add_le_add
+              (Nat.add_le_add_right LowN 1) FrameA) 1) FrameZ) 1) IBound) 1
+      _ = _ := by ring
+  have CarryForm : warmCarryClock₃ m e=m*n+5*(e+1) := by
+    unfold warmCarryClock₃
+    dsimp only [n]
+    ring
+  have CarryLinear : warmCarryClock₃ m e≤3*N := by
+    rw [CarryForm]
+    have H : 5*(e+1)≤4*n := by dsimp [n]; omega
+    calc
+      _ ≤ N+4*n := Nat.add_le_add Mnn H
+      _ = N+2*(2*n) := by ring
+      _ ≤ N+2*N := Nat.add_le_add_left (Nat.mul_le_mul_left 2 N2N) _
+      _ = _ := by ring
+  have CarryTime : j≤3*N := JC.trans CarryLinear
+  have SuffixTime : dt+1+j≤21*N+10 := by omega
+  calc
+    _ ≤3*(C*G)+170*N+125 := by omega
+    _ ≤3*(C*G)+191*N := by omega
+    _ ≤3*(C*G)+191*G := Nat.add_le_add_left (Nat.mul_le_mul_left _ NG) _
+    _ =(3*C+191)*G := by ring
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1500000 in
@@ -13106,51 +13170,10 @@ theorem mountedFixedFModProductCarryClockWithC0InputFQ₃ {k p : Nat} [Fact p.Pr
   obtain ⟨N6,NG,PriorBound⟩ :
       6≤N ∧ N≤G ∧ t₀+r₁+t₁+r₂+t₂≤3*(C*G)+149*N+115 :=
     fixedFPaidPrefixClock Hk e a he ha x y F B t₀ r₁ t₁ r₂ t₂ Cap0 CapR1 Cap1 CapR2 Cap2
-  have Mp : 0<m := Nat.clog_pos (by decide) (Fact.out : Nat.Prime p).one_lt
-  have W2 : 2≤m+a := by omega
-  have E1N : e+1≤n := by dsimp [n]; omega
-  have LowLen : low.length=m*(e+1) := by
-    change (rawCoefficients (xs.take (e+1))).length=m*(e+1)
-    rw [fixedFRawCells,packFixedBlocksLength,List.length_map,List.length_take,XL,
-      Nat.min_eq_left E1N]
-  have LowN : low.length≤N := LowLen.le.trans (by
-    change m*(e+1)≤n*(m+a)
-    rw [Nat.mul_comm m (e+1)]
-    exact Nat.mul_le_mul E1N (Nat.le_add_right _ _))
-  have Iraw : i≤(m+2)*n+3+n*(1+(PublicRemainderCancel.diffCost (m+1)+1)) := by
-    simpa only [fixedFPaddedLength,XL,m,PublicNonmonicPowerIngress.mountedWidth] using BI
-  obtain ⟨N2N,Mnn,FrameA,FrameZ,IBound⟩ :=
-    fixedFReadyBill m a n rA rZ i W2
-      (by simpa only [XL] using BA) (by simpa only [YL] using BZ) Iraw
-  have ReadyTime : dt≤18*N+9 := by
-    change (low.length+1+rA+1+rZ+1)+i+1≤18*N+9
-    calc
-      _ ≤ (N+1+(4*N+1)+1+(4*N+1)+1)+(9*N+3)+1 :=
-        Nat.add_le_add_right (Nat.add_le_add
-          (Nat.add_le_add_right (Nat.add_le_add
-            (Nat.add_le_add_right (Nat.add_le_add
-              (Nat.add_le_add_right LowN 1) FrameA) 1) FrameZ) 1) IBound) 1
-      _ = _ := by ring
-  have CarryForm : warmCarryClock₃ m e=m*n+5*(e+1) := by
-    unfold warmCarryClock₃
-    dsimp only [n]
-    ring
-  have CarryLinear : warmCarryClock₃ m e≤3*N := by
-    rw [CarryForm]
-    have H : 5*(e+1)≤4*n := by dsimp [n]; omega
-    calc
-      _ ≤ N+4*n := Nat.add_le_add Mnn H
-      _ = N+2*(2*n) := by ring
-      _ ≤ N+2*N := Nat.add_le_add_left (Nat.mul_le_mul_left 2 N2N) _
-      _ = _ := by ring
-  have CarryTime : j≤3*N := JC.trans CarryLinear
-  have SuffixTime : dt+1+j≤21*N+10 := by omega
-  have Time : ((t₀+r₁+t₁+r₂+t₂)+dt)+1+j≤(3*C+191)*G := by
-    calc
-      _ ≤3*(C*G)+170*N+125 := by omega
-      _ ≤3*(C*G)+191*N := by omega
-      _ ≤3*(C*G)+191*G := Nat.add_le_add_left (Nat.mul_le_mul_left _ NG) _
-      _ =(3*C+191)*G := by ring
+  have Time : (prior+dt)+1+j≤(3*C+191)*G :=
+    fixedFWarmReadyClock (k:=k) e a he ha xs prior rA rZ i j XL N6 NG PriorBound
+      (by simpa only [XL] using BA) (by simpa only [YL] using BZ)
+      (by simpa only [XL,n,PublicNonmonicPowerIngress.mountedWidth] using BI) JC
   refine ⟨t₀,r₁,t₁,r₂,t₂,rA,rZ,i,j,out,?_,?_,?_,JC,⟨Time,Final⟩,?_,OutD,OutCount,?_,?_,?_,?_,PaidLoad,FQout⟩
   · simpa only [XL] using BA
   · simpa only [YL] using BZ

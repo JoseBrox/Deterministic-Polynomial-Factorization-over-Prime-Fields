@@ -2241,6 +2241,13 @@ private theorem warmSquare_modDegree₃ {p e : Nat} [Fact p.Prime]
   rw [← DegreeF]
   exact Polynomial.natDegree_modByMonic_lt G MonicF Fne
 
+private def warmSquareRoundCap₃ (k p e a : Nat) : Nat :=
+  (12*residentDenseSourceCoefficientAt k+801)*
+    (toomPointCount k)^(Nat.clog k (2*((2*e+1)*(rawWidth p+a))+1))
+
+private abbrev warmSquareLiveClock {Q : Type} {N i : Nat} {M : FixedBitMultitape Q N}
+    {s t : FixedBitMultitape.Config Q N} (_ : WarmSquareSerialLive M i s t) : Nat := i
+
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1500000 in
 /-- The original admitted square, return, reset and serializer, shared
@@ -2266,9 +2273,13 @@ private theorem mountedWarmSquare_roundFromAdmitted₃ {k p : Nat} [Fact p.Prime
     (Virgin : ∀ l : Fin (tapes₃ k), warmResetDisposable₃ k l=true →
       l≠oldAddress (oldAddress (engineAddress k 0 1)) → marker l.castSucc=Tape.mk₁ []) :
     ∃ (T : Nat) (ready final : Fin (tapes₃ k+1) → Tape Bool),
+      (let pay₂ := warmSerialFixedFPayload₃ (k:=k) e a ((R*R) %ₘ F) none
+       T+(3*T+4)+(warmSerialClock₃ pay₂+((bootWire (List.ofFn pay₂)).length+1))≤
+         warmSquareRoundCap₃ k p e a) ∧
       WarmSquareRoundReceipt₃ hk Hk e a R F start old T marker ready final
         (fun next End => End ∧ WarmSquareMarkerRoundInv₃ e a ((R*R) %ₘ F) F B next) := by
   let m := rawWidth p
+  let w := m+a
   let n := 2*e+1
   let pad := fun (f : Polynomial (ZMod p)) d => (residentDenseCoefficients m d f).flatten
   let loans := warmSerialOldLoans₃ p e a (pad B (e-1))
@@ -2286,7 +2297,7 @@ private theorem mountedWarmSquare_roundFromAdmitted₃ {k p : Nat} [Fact p.Prime
     marker (pad F (e+1)) FKeep Owners Admitted Load
   have N : e+e+1=2*e+1 := by omega
   simp only [N] at C1
-  obtain ⟨i₀,j₀,r₁,t₁,issued,c1,_,_,_,_,_,C1live,C1meter,Answer,Issued,FNext,C1frame⟩ := C1
+  obtain ⟨i₀,j₀,r₁,t₁,issued,c1,PackCap,C0Cap,Relay1Cap,C1Cap,_,C1live,C1meter,Answer,Issued,FNext,C1frame⟩ := C1
   let xs := denseCoeffs (R*R) n
   let enc := fun c : ZMod p => canonicalBits m c.val
   let low := ((xs.take (e+1)).map enc).flatten
@@ -2296,27 +2307,103 @@ private theorem mountedWarmSquare_roundFromAdmitted₃ {k p : Nat} [Fact p.Prime
   let P := U*B
   let packet₁ := bootWire (blocks.flatten::List.ofFn loans)
   let spent := bootWire (List.ofFn pay)
-  obtain ⟨_,next,_,_,C2in,C2meter,C2wire,C2peers,_,A,Count,OldLoans,C2F,Long,Blank,Spent⟩ :=
+  obtain ⟨i₂,next,DecodeCap,C2Tail,C2in,C2meter,C2wire,C2peers,_,A,Count,OldLoans,C2F,Long,Blank,Spent⟩ :=
     mountedWarmSquare_c1ToC2₃ hk Hk e he P start (old+L+i₀+j₀+r₁+t₁) (L+i₀+j₀+r₁+t₁)
       issued c1 loans (pad F (e+1)) packet₁ low hi spent rfl Issued FNext C1frame C1meter
       C1live Answer
-  obtain ⟨_,_,_,_,_,probe,_,_,_,_,_,_,_,ToProbe,ProbeMeter,Value,Product,FQ,Counts,Scratch,Input,ProbeFrame⟩ :=
+  obtain ⟨t₂,rA,rZ,i,_,probe,C2Cap,FrameA,FrameZ,SubCap,_,_,_,ToProbe,ProbeMeter,Value,Product,FQ,Counts,Scratch,Input,ProbeFrame⟩ :=
     mountedWarmSquare_c2ToProbe₃ hk Hk e a he ha R F B DR MonicF DegreeF InverseB Safe
       start _ _ next spent C2in C2meter C2wire C2peers A Count OldLoans Blank Spent
   let Q := PrimeFieldFactorization.PublicFactorOutputCodec.ofDense (((denseCoeffs P (2*e-1)).take e).reverse)
   let ys := denseCoeffs (F*Q) n
   let zs := xs.zipWith (· - ·) ys
   have ZL : zs.length=2*e+1 := by simp [zs,xs,ys,n,denseCoeffs]
-  obtain ⟨_,ready,_,_,_,All,ReadyMeter,_,Raw,HighOut,_,ReadyInput,CarryFrame⟩ :=
+  obtain ⟨j,ready,CarryCap,_,_,All,ReadyMeter,_,Raw,HighOut,_,ReadyInput,CarryFrame⟩ :=
     mountedWarmSquare_probeToReady₃ hk Hk e R₂ zs ys ZL Value (Rlt (R*R))
       start _ _ probe spent ToProbe ProbeMeter Product FQ Counts Scratch Input
-  have Built : ∃ T : Nat, L≤T ∧
-      ready (Fin.last (tapes₃ k))=Tape.mk₂ (List.replicate T true) [] ∧
-      WarmSquareSerialLive M (old+T) start (.inl (.inl (.inr .ready)),ready) := by
-    refine ⟨_,?_,ReadyMeter,?_⟩
-    · omega
-    · simpa only [Nat.add_assoc] using All
-  obtain ⟨T,Loaded,Meter,Done⟩ := Built
+  let t₀ := L+i₀+j₀
+  let r₂ := warmSquareLiveClock (M:=M) C2Tail
+  let prior := t₀+r₁+t₁+r₂+t₂
+  let d := (low.length+1+rA+1+rZ+1)+i+1
+  let T := prior+(d+1)+j
+  have Loaded : L≤T := by
+    dsimp only [T,prior,t₀]
+    omega
+  have Meter : ready (Fin.last (tapes₃ k))=Tape.mk₂ (List.replicate T true) [] := ReadyMeter
+  have Done : WarmSquareSerialLive M (old+T) start (.inl (.inl (.inr .ready)),ready) := by
+    change WarmSquareSerialLive M (old+L+i₀+j₀+r₁+t₁+r₂+t₂+(d+1)+j)
+      start (.inl (.inl (.inr .ready)),ready) at All
+    simpa only [T,prior,t₀,Nat.add_assoc] using All
+  let packedN := n*w
+  let G := (toomPointCount k)^(Nat.clog k (2*packedN+1))
+  let C := residentDenseSourceCoefficientAt k
+  have XL : xs.length=n := by simp [xs,denseCoeffs]
+  have RawA : packFixedBlocks (Nat.clog 2 p) ((denseCoeffs (R*R) (2*e+1)).map ZMod.val)=low++hi :=
+    fixedMonic_packed_listing (R*R) m n (e+1)
+  have HA : blocks.length=e := by
+    simp only [blocks,List.length_map,List.length_reverse,List.length_drop,XL,n]
+    omega
+  have EP : e≤2*e-1 := by omega
+  have HP : (((denseCoeffs P (2*e-1)).take e).map enc).length=e := by
+    simp only [List.length_map,List.length_take,denseCoeffs,List.length_range,Nat.min_eq_left EP]
+  have Len₁ : (loans 6).length=m := by
+    change (List.replicate m false).length=m
+    exact List.length_replicate
+  have Len₂ : (fixedFSecondLoans loans (pad F (e+1)) n 6).length=m := Len₁
+  have Loans₂ : fixedFSecondLoans loans (pad F (e+1)) (2*e+1)=
+      (![(residentDenseCoefficients (Nat.clog 2 p) (e+1) F).flatten,
+        canonicalBits (Nat.clog 2 p+a) (2^(Nat.clog 2 p+a)/p),canonicalBits (Nat.clog 2 p+1) p,
+        List.replicate (Nat.clog 2 p+a) false,List.replicate (2*e+1) true,
+        List.replicate (Nat.clog 2 p) false,List.replicate (Nat.clog 2 p) false,
+        List.replicate a false] : Fin 8 → List Bool) := by
+    funext l
+    fin_cases l <;> rfl
+  have N₁ : e-1+(e-1)+1=2*e-1 := by omega
+  have N₂ : e+1+(e-1)+1=2*e+1 := by omega
+  have Prefix : 6≤packedN ∧ packedN≤G ∧ prior≤3*(C*G)+149*packedN+115 := by
+    refine fixedFPaidPrefixClock Hk e a he ha R R F B t₀ r₁ t₁ r₂ t₂ ?_ ?_ ?_ ?_ ?_
+    · rw [RawA]
+      simp only [threeProductCap,N,canonicalBits_length]
+      let Pack0 := residentDensePackingBudget m a (e+1) (e+1)+1
+      let Core0 := residentOperandBudgetAt k (w*(e+1)) (w*(e+1)) w (m+1) w n m
+      let Drain0 := 4*(low++hi).length+6
+      change L+i₀+j₀≤L+(Pack0+Core0)+Drain0
+      have P₀ : i₀≤Pack0 := PackCap
+      have M₀ : j₀≤Core0+Drain0 := C0Cap
+      simpa only [Pack0,Core0,Drain0,Nat.add_assoc] using
+        Nat.add_le_add (Nat.add_le_add_left P₀ L) M₀
+    · rw [RawA]
+      change r₁≤prepackedFieldTicks (low++hi)+2+
+        (((low++hi).length+1+(3*m+4)*e+
+          (2+listedFieldTicks loans (List.finRange 8))+(packet₁.length+2))+1)
+      change r₁≤prepackedFieldTicks (low++hi)+2+
+        (((low++hi).length+1+(3*(loans 6).length+4)*blocks.length+
+          (2+listedFieldTicks loans (List.finRange 8))+(packet₁.length+2))+1) at Relay1Cap
+      rwa [Len₁,HA] at Relay1Cap
+    · simpa only [threeProductCap,N₁,rawWidth] using C1Cap
+    · rw [← Loans₂]
+      let bs := ((denseCoeffs P (2*e-1)).take e).map enc
+      let ls := fixedFSecondLoans loans (pad F (e+1)) n
+      let wire := bootWire (ls 0::bs.reverse.flatten::secondSuffix.map ls)
+      let dec := prepackedFieldTicks (packFixedBlocks m ((denseCoeffs P (2*e-1)).map ZMod.val))
+      change (((2*packet₁.length+4)+(i₂+1))+(bs.length*(2*(ls 6).length+3)+2))+
+        ((3*(ls 0).length+3)+(3*(ls 6).length+4)*bs.reverse.length+(2+listedFieldTicks ls secondSuffix))+
+        (wire.length+2+1) ≤
+        (((2*packet₁.length+4)+(dec+1))+(e*(2*m+3)+2))+
+        ((3*(ls 0).length+3)+(3*m+4)*e+(2+listedFieldTicks ls secondSuffix))+(wire.length+2+1)
+      have BS : bs.length=e := HP
+      have BR : bs.reverse.length=e := by rw [List.length_reverse,BS]
+      have Width : (ls 6).length=m := Len₂
+      rw [BR,BS,Width]
+      have Dec : i₂≤dec := DecodeCap
+      exact Nat.add_le_add_right (Nat.add_le_add_right (Nat.add_le_add_right
+        (Nat.add_le_add_left (Nat.add_le_add_right Dec 1) _) _) _) _
+    · simpa only [threeProductCap,N₂,rawWidth] using C2Cap
+  obtain ⟨N6,NG,PriorBound⟩ := Prefix
+  have ReadyBound : T≤(3*C+191)*G := by
+    rw [show T=(prior+d)+1+j by simp only [T,Nat.add_assoc]]
+    exact fixedFWarmReadyClock (k:=k) e a he ha xs prior rA rZ i j XL N6 NG PriorBound
+      FrameA FrameZ SubCap CarryCap
   have Local : WarmSquareSerialLive M T (.inr .markerReady,marker)
       (.inl (.inl (.inr .ready)),ready) := by
     refine ⟨?_,?_⟩
@@ -2396,7 +2483,45 @@ private theorem mountedWarmSquare_roundFromAdmitted₃ {k p : Nat} [Fact p.Prime
   rw [Send.1] at Live
   change WarmSquareSerialLive M (warmSerialClock₃ pay₂) src (.inr .serialized,serialized) at Live
   have ResetLive := warmSquareSerial_join M Done Last
-  refine ⟨T,ready,final,Loaded,Marker,Local,Meter,ReadyInput,Reset,
+  have FieldLen : (pad R₂ e).length=m*(e+1) := by
+    change (residentDenseCoefficients m e R₂).flatten.length=m*(e+1)
+    simpa only [residentDenseCoefficients,packFixedBlocks,List.flatMap_def,List.length_map,
+      denseCoeffs,List.length_range] using
+      packFixedBlocksLength m ((denseCoeffs R₂ (e+1)).map ZMod.val)
+  have Size : denseFieldSize pay₂=m*n+6*m+3*a+n+1 := by
+    change ([(pad R₂ e).length,(pad R₂ e).length,(canonicalBits w (2^w/p)).length,
+      (canonicalBits (m+1) p).length,(List.replicate w false).length,
+      (List.replicate n true).length,(List.replicate m false).length,
+      (List.replicate m false).length,(List.replicate a false).length] : List Nat).sum=_
+    simp only [List.sum_cons,List.sum_nil,Nat.add_zero,FieldLen,canonicalBits_length,List.length_replicate]
+    dsimp only [w,n]
+    ring
+  have WidthPos : 0<m := Nat.clog_pos (by decide) (Fact.out : Nat.Prime p).one_lt
+  have W2 : 2≤w := by dsimp only [w]; omega
+  have MN : m*n≤packedN := by
+    rw [Nat.mul_comm m n]
+    exact Nat.mul_le_mul_left n (Nat.le_add_right _ _)
+  have WN : 6*w≤2*packedN := by
+    calc
+      _ = 2*(3*w) := by ring
+      _ ≤ 2*packedN := Nat.mul_le_mul_left _ (Nat.mul_le_mul_right w (by dsimp only [n]; omega))
+  have nN : n+1≤packedN := by
+    have H := Nat.mul_le_mul_left n W2
+    change n*2≤packedN at H
+    have K : 1≤n := by dsimp only [n]; omega
+    omega
+  have DBound : denseFieldSize pay₂≤4*packedN := by
+    rw [Size]
+    have W : w=m+a := rfl
+    omega
+  have Uniform : T+(3*T+4)+(warmSerialClock₃ pay₂+((bootWire (List.ofFn pay₂)).length+1))≤
+      warmSquareRoundCap₃ k p e a := by
+    rw [denseFieldWireLength,warmSerialClock₃]
+    calc
+      _ ≤ 4*((3*C+191)*G)+28*packedN+52 := by omega
+      _ ≤ 4*((3*C+191)*G)+37*G := by omega
+      _ = (12*C+801)*G := by ring
+  refine ⟨T,ready,final,Uniform,Loaded,Marker,Local,Meter,ReadyInput,Reset,
     ResetLive,Clear,Keep,Untick,FinalRaw,?_⟩
   have SerializedLive := warmSquareSerial_join M ResetLive Live
   let packet₂ := bootWire (List.ofFn pay₂)
@@ -2546,7 +2671,7 @@ private theorem mountedWarmSquare_nextResetReady₃ {k p : Nat} [Fact p.Prime]
   have Admitted₀ : WarmSquareC0Admitted₃ hk Hk start old marker := by
     let q := warmSquareNextC0AfterTag₃ k hk (marker (warmSerialC0Input₃ k)).head
     exact ⟨At₀,Fresh₀,(q,first₀),Native₀,Live₀⟩
-  obtain ⟨T,ready,final,Loaded,Marker,Local,Meter,ReadyInput,Reset,ResetLive,Clear,Keep,Untick,
+  obtain ⟨T,ready,final,_,Loaded,Marker,Local,Meter,ReadyInput,Reset,ResetLive,Clear,Keep,Untick,
     FinalRaw,serialized,Live,SerializedLive,Wire₂,Mark₂,Heads₂,Frame₂,marker₂,first,Tail,_⟩ :=
     mountedWarmSquare_roundFromAdmitted₃ hk Hk e a he ha R F B DR MonicF DegreeF DB InverseB
       Safe start old marker Admitted₀ Load Owners FKeep Virgin
@@ -2558,7 +2683,7 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1500000 in
 /-- One complete R,R round on a literal live marker. Its next loader
     tag row belongs to the next round, not this clock. -/
-private theorem mountedWarmSquare_round₃ {k p : Nat} [Fact p.Prime]
+private theorem mountedWarmSquare_roundClock₃ {k p : Nat} [Fact p.Prime]
     (hk : 0<k) (Hk : 1<k) (e a : Nat) (he : 0<e) (ha : 0<a)
     (R F B : Polynomial (ZMod p))
     (MonicF : F.Monic) (DegreeF : F.natDegree=e+1) (DB : B.natDegree≤e-1)
@@ -2576,7 +2701,8 @@ private theorem mountedWarmSquare_round₃ {k p : Nat} [Fact p.Prime]
       3*denseFieldSize pay+36≤T ∧
       WarmSquareSerialLive M (T+(3*T+4)+SClock)
         (.inr .markerReady,marker) (.inr .markerReady,next) ∧
-      WarmSquareMarkerRoundInv₃ e a R' F B next := by
+      WarmSquareMarkerRoundInv₃ e a R' F B next ∧
+      T+(3*T+4)+SClock≤warmSquareRoundCap₃ k p e a := by
   intro M pay R' pay' packet' SClock
   obtain ⟨DR,Wire,Fresh,Owners,FKeep,Virgin⟩ := Owned
   let start : FixedBitMultitape.Config (WarmSquareSerialTag₃ k hk) (tapes₃ k+1) :=
@@ -2610,14 +2736,39 @@ private theorem mountedWarmSquare_round₃ {k p : Nat} [Fact p.Prime]
       (warmSquareLoaderView₃ hk marker) (residentDenseLoadReadyAt k hk pay) := by
     rw [Init]
     exact mountedResidentDenseLoadOnlyAt k hk Hk pay
-  obtain ⟨T,_,_,Loaded,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,next,_,Tail,Own⟩ :=
+  obtain ⟨T,_,_,Uniform,Loaded,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,_,next,_,Tail,Own⟩ :=
     mountedWarmSquare_roundFromAdmitted₃ hk Hk e a he ha R F B DR MonicF DegreeF DB InverseB
       Safe start 0 marker Admit Load Owners FKeep Virgin
-  refine ⟨T,next,Loaded,?_,Own⟩
+  refine ⟨T,next,Loaded,?_,Own,Uniform⟩
   have Cut := Tail.2.1
   change WarmSquareSerialLive M (0+T+(3*T+4)+warmSerialClock₃ pay'+(packet'.length+1))
     (.inr .markerReady,marker) (.inr .markerReady,next) at Cut
   rw [Nat.zero_add,Nat.add_assoc (T+(3*T+4)) (warmSerialClock₃ pay') (packet'.length+1)] at Cut
+  exact Cut
+
+/-- Compatibility projection of the uniform-clock marker round. -/
+private theorem mountedWarmSquare_round₃ {k p : Nat} [Fact p.Prime]
+    (hk : 0<k) (Hk : 1<k) (e a : Nat) (he : 0<e) (ha : 0<a)
+    (R F B : Polynomial (ZMod p))
+    (MonicF : F.Monic) (DegreeF : F.natDegree=e+1) (DB : B.natDegree≤e-1)
+    (InverseB : (Polynomial.X^e : Polynomial (ZMod p)) ∣ F.reflect (e+1)*B-1)
+    (Safe : (e+1)*(p-1)^2<2^(rawWidth p+a))
+    (marker : Fin (tapes₃ k+1) → Tape Bool)
+    (Owned : WarmSquareMarkerRoundInv₃ e a R F B marker) :
+    let M := warmSquareNextC0Machine₃ hk Hk
+    let pay := warmSerialFixedFPayload₃ (k:=k) e a R none
+    let R' := (R*R) %ₘ F
+    let pay' := warmSerialFixedFPayload₃ (k:=k) e a R' none
+    let packet' := bootWire (List.ofFn pay')
+    let SClock := warmSerialClock₃ pay'+(packet'.length+1)
+    ∃ (T : Nat) (next : Fin (tapes₃ k+1) → Tape Bool),
+      3*denseFieldSize pay+36≤T ∧
+      WarmSquareSerialLive M (T+(3*T+4)+SClock)
+        (.inr .markerReady,marker) (.inr .markerReady,next) ∧
+      WarmSquareMarkerRoundInv₃ e a R' F B next := by
+  obtain ⟨T,next,Loaded,Cut,Own,_⟩ :=
+    mountedWarmSquare_roundClock₃ hk Hk e a he ha R F B MonicF DegreeF DB InverseB Safe marker Owned
+  refine ⟨T,next,Loaded,?_,Own⟩
   exact Cut
 
 
