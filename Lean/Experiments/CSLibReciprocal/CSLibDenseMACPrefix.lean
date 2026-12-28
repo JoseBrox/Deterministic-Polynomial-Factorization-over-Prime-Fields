@@ -4968,6 +4968,83 @@ private theorem macRecordPadded {p : Nat} [Fact p.Prime] (xs : List (ZMod p)) :
     rw [H,macRecordPacket,ih]
     rfl
 
+private theorem macMountedUnframeCells {N : Nat}
+    (ports : ResidentTapeLanes 6 N) (bank : Fin N → Tape Bool) (pre t : List PackedCell)
+    (Source : ∀ v, bank (ports.address (seedPort 0 v)) = macPackedTape ⟨pre,t⟩ v)
+    (Blank : ∀ i : Fin 3, i≠0 → ∀ v, bank (ports.address (seedPort i v))=seedPlace ⟨[],[]⟩ v) :
+    let M := residentTapeMachine ports denseMACUnframe
+    let out := M.run (2*(t.length+1)) (.copy,bank)
+    out.1=.ready ∧ M.step out=none ∧
+    (∀ v, out.2 (ports.address (seedPort 0 v))=bank (ports.address (seedPort 0 v))) ∧
+    (∀ v, out.2 (ports.address (seedPort 1 v))=seedPlace ⟨[],macRawCells t⟩ v) ∧
+    (∀ v, out.2 (ports.address (seedPort 2 v))=seedPlace ⟨[],macRecordCells t⟩ v) ∧
+    ∀ j, ports.select j=none → out.2 j=bank j := by
+  let bits := macRawCells t
+  let marks := macRecordCells t
+  let n := 2*(t.length+1)
+  have E₀ : n=t.length+1+(t.length+1) := by
+    dsimp only [n]
+    omega
+  have A : residentTapeView ports (DenseMACUnframePhase.copy,bank) =
+      macUnframeImg .copy false ⟨pre,t⟩ ⟨[],[]⟩ ⟨[],[]⟩ := by
+    refine Prod.ext rfl (frameExt fun i v => ?_)
+    change bank (ports.address (seedPort i v)) = _
+    rw [macUnframeAt]
+    fin_cases i
+    · exact Source v
+    · exact Blank 1 (by decide) v
+    · exact Blank 2 (by decide) v
+  have B : denseMACUnframe.run n (macUnframeImg .copy false ⟨pre,t⟩ ⟨[],[]⟩ ⟨[],[]⟩) =
+      macUnframeImg .ready false ⟨pre,t⟩ ⟨[],bits⟩ ⟨[],marks⟩ := by
+    rw [E₀,macUnframeExact]
+  intro M out
+  obtain ⟨R,K⟩ := residentTapeRun ports denseMACUnframe (.copy,bank) n
+  have H := R.trans ((congrArg (denseMACUnframe.run n) A).trans B)
+  have Tag : out.1=.ready := congrArg Prod.fst H
+  refine ⟨Tag,?_,?_,?_,?_,K⟩
+  · simp only [M,FixedBitMultitape.step,residentTapeMachine,Tag,denseMACUnframe]
+    rfl
+  · intro v
+    have U := congrFun (congrArg Prod.snd H) (seedPort 0 v)
+    rw [macUnframeAt] at U
+    exact U.trans (Source v).symm
+  · intro v
+    have U := congrFun (congrArg Prod.snd H) (seedPort 1 v)
+    rw [macUnframeAt] at U
+    exact U
+  · intro v
+    have U := congrFun (congrArg Prod.snd H) (seedPort 2 v)
+    rw [macUnframeAt] at U
+    exact U
+
+/-- The existing unframer also copies a data-only occupied word. The
+counter receives no marks, so the very same blank count pair can be
+reused on the next word. An already occupied source prefix is retained. -/
+theorem mountedDenseMACCopyRawSuffix {N : Nat}
+    (ports : ResidentTapeLanes 6 N) (bank : Fin N → Tape Bool) (pre bits : List Bool)
+    (Source : ∀ v, bank (ports.address (seedPort 0 v)) = seedPlace ⟨pre,bits⟩ v)
+    (Blank : ∀ i : Fin 3, i≠0 → ∀ v, bank (ports.address (seedPort i v))=seedPlace ⟨[],[]⟩ v) :
+    let M := residentTapeMachine ports denseMACUnframe
+    let out := M.run (2*(bits.length+1)) (.copy,bank)
+    out.1=.ready ∧ M.step out=none ∧
+    (∀ v, out.2 (ports.address (seedPort 0 v))=bank (ports.address (seedPort 0 v))) ∧
+    (∀ v, out.2 (ports.address (seedPort 1 v))=seedPlace ⟨[],bits⟩ v) ∧
+    (∀ v, out.2 (ports.address (seedPort 2 v))=seedPlace ⟨[],[]⟩ v) ∧
+    ∀ j, ports.select j=none → out.2 j=bank j := by
+  have E (v : Bool) : macPackedTape ⟨pre.map PackedCell.data,bits.map PackedCell.data⟩ v=
+      seedPlace ⟨pre,bits⟩ v := by
+    rw [(mac_origin CSLibReciprocalSeedTransfer PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedPlace_mk)]
+    simp [macPackedTape,List.map_map,macPackedCode,Function.comp_def]
+  have F (xs : List Bool) :
+      macRawCells (xs.map PackedCell.data)=xs ∧ macRecordCells (xs.map PackedCell.data)=[] := by
+    induction xs with
+    | nil => exact ⟨rfl,rfl⟩
+    | cons b bs ih =>
+        exact ⟨congrArg (List.cons b) ih.1,ih.2⟩
+  simpa only [List.length_map,(F bits).1,(F bits).2] using
+    (macMountedUnframeCells ports bank (pre.map PackedCell.data) (bits.map PackedCell.data)
+      (fun v => (Source v).trans (E v).symm) Blank)
+
 /-- Turn the actual aligned packed suffix into a physical raw coefficient
 stream and its physical unary count. The original source, including its
 earlier packed prefix, is restored at the same suffix head. The copied
@@ -4989,47 +5066,11 @@ theorem mountedDenseMACUnframe {p N : Nat} [Fact p.Prime]
     (∀ v, out.2 (ports.address (seedPort 1 v))=seedPlace ⟨[],bits⟩ v) ∧
     (∀ v, out.2 (ports.address (seedPort 2 v))=seedPlace ⟨[],marks⟩ v) ∧
     ∀ j, ports.select j=none → out.2 j=bank j := by
-  let t := PublicFactorInputCodec.paddedCoefficients xs
-  let w := PublicNonmonicPowerIngress.mountedWidth p
-  let bits := xs.flatMap (fun x => canonicalBits w x.val)
-  let marks := List.replicate xs.length true
-  let n := 2*(xs.length*(w+1)+1)
-  have L : t.length=xs.length*(w+1) := by
-    simpa only [w,PublicNonmonicPowerIngress.mountedWidth,Nat.mul_comm] using macComparePaddedLength xs
-  have E₀ : n=t.length+1+(t.length+1) := by
-    have H : n=2*(t.length+1) := congrArg (fun z : Nat => 2*(z+1)) L.symm
-    omega
-  have A : residentTapeView ports (DenseMACUnframePhase.copy,bank) =
-      macUnframeImg .copy false ⟨pre,t⟩ ⟨[],[]⟩ ⟨[],[]⟩ := by
-    refine Prod.ext rfl (frameExt fun i v => ?_)
-    change bank (ports.address (seedPort i v)) = _
-    rw [macUnframeAt]
-    fin_cases i
-    · exact Source v
-    · exact Blank 1 (by decide) v
-    · exact Blank 2 (by decide) v
-  have B : denseMACUnframe.run n (macUnframeImg .copy false ⟨pre,t⟩ ⟨[],[]⟩ ⟨[],[]⟩) =
-      macUnframeImg .ready false ⟨pre,t⟩ ⟨[],bits⟩ ⟨[],marks⟩ := by
-    rw [E₀,macUnframeExact,macRawPadded,macRecordPadded]
-  intro _ _ _ M out
-  obtain ⟨R,K⟩ := residentTapeRun ports denseMACUnframe (.copy,bank) n
-  have H := R.trans ((congrArg (denseMACUnframe.run n) A).trans B)
-  have Tag : out.1=.ready := congrArg Prod.fst H
-  refine ⟨Tag,?_,?_,?_,?_,K⟩
-  · simp only [M,FixedBitMultitape.step,residentTapeMachine,Tag,denseMACUnframe]
-    rfl
-  · intro v
-    have U := congrFun (congrArg Prod.snd H) (seedPort 0 v)
-    rw [macUnframeAt] at U
-    exact U.trans (Source v).symm
-  · intro v
-    have U := congrFun (congrArg Prod.snd H) (seedPort 1 v)
-    rw [macUnframeAt] at U
-    exact U
-  · intro v
-    have U := congrFun (congrArg Prod.snd H) (seedPort 2 v)
-    rw [macUnframeAt] at U
-    exact U
+  have L : (PublicFactorInputCodec.paddedCoefficients xs).length=
+      xs.length*(PublicNonmonicPowerIngress.mountedWidth p+1) := by
+    simpa only [PublicNonmonicPowerIngress.mountedWidth,Nat.mul_comm] using macComparePaddedLength xs
+  simpa only [L,macRawPadded,macRecordPadded] using
+    macMountedUnframeCells ports bank pre (PublicFactorInputCodec.paddedCoefficients xs) Source Blank
 
 private def macWidthFanNumber (r : Nat) : Fin ((r+1)*2) ≃ Fin (r+1) × Bool :=
   (finProdFinEquiv (m:=r+1) (n:=2)).symm.trans (Equiv.prodCongr (Equiv.refl _) finTwoEquiv)
@@ -8013,6 +8054,67 @@ theorem mountedDenseMACWidthPackReady {k : Nat} (hk : 0<k) (Hk : 1<k)
 
 private def macPackStop (n : Nat) : FixedBitMultitape Unit n :=
   ⟨inferInstance,fun _ _ => none⟩
+
+/-- The existing bare two-operand packer, with a stationary compute stop.
+The next caller can admit the actual arithmetic from the same packed bank. -/
+def denseMACPackEntryOnly (k : Nat) :
+    FixedBitMultitape (DenseInvokePhase Unit) (residentDenseTapeCount k) :=
+  denseInvokeMultitape (residentDenseNumber k) (macDenseInvokeLeft k) (macDenseInvokeRight k)
+    (macPackStop (residentDenseTapeCount k)) ()
+
+/-- The arithmetic entry view of the actual two packing passes. The
+nine-field image is only a comparison for the already prepared bank;
+no ordinary wire is booted and no arithmetic step is executed. -/
+theorem mountedDenseMACPackEntryOnly_ready {k : Nat} (hk : 0<k)
+    (bank : Fin (residentDenseTapeCount k) → Tape Bool)
+    (xs ys : List (List Bool)) (seed div width pad : List Bool) (w count o : Nat)
+    (On : ∀ j, bank j=(residentDenseLoadReadyAt k hk
+      (denseFieldPayload xs.flatten ys.flatten seed div (List.replicate w false)
+        (List.replicate count true) (List.replicate o false) width pad)).2 j.succ.succ)
+    (ShapeX : ∀ bits ∈ xs, bits.length=width.length)
+    (ShapeY : ∀ bits ∈ ys, bits.length=width.length) (Pos : 0<width.length) :
+    let px := radixPadded pad.length xs
+    let py := radixPadded pad.length ys
+    let active := macLiveEntry k hk (residentOperandFields px py seed div w count o)
+    ∃ (i : Nat) (packed : Fin (residentDenseTapeCount k) → Tape Bool),
+      i≤residentDensePackingBudget width.length pad.length xs.length ys.length+1 ∧
+      (denseMACPackEntryOnly k).runToHalt i (.pack (.left .choose),bank)=
+        some (i,(.compute (),packed)) ∧
+      residentTapeView (residentDenseInclusion k) (active.1,packed)=active := by
+  intro px py active
+  let pay := denseFieldPayload xs.flatten ys.flatten seed div (List.replicate w false)
+    (List.replicate count true) (List.replicate o false) width pad
+  let img := (mac_origin CSLibDenseOperandPack
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseFieldBankAt) k pay
+  have B : bank=img := funext On
+  have I : DenseLivePairInput k bank xs ys width pad := by
+    rw [B]
+    exact (mac_origin CSLibDenseOperandPack
+      PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseFieldLivePairInputAt) k xs ys width pad
+        seed div (List.replicate w false) (List.replicate count true) (List.replicate o false)
+  obtain ⟨i,packed,T,Run,X,Y,_,_,Keep⟩ :=
+    mountedLiveDenseInvokeAt k (macPackStop (residentDenseTapeCount k)) ()
+      bank xs ys width pad I ShapeX ShapeY Pos
+  have Stopped : (denseMACPackEntryOnly k).step
+      ((denseMACPackEntryOnly k).run i (.pack (.left .choose),bank))=none := by
+    change (denseMACPackEntryOnly k).run i (.pack (.left .choose),bank)=(.compute (),packed) at Run
+    rw [Run]
+    rfl
+  obtain ⟨j,J,Done⟩ := (denseMACPackEntryOnly k).runToHalt_of_run
+    (.pack (.left .choose),bank) i Stopped
+  change (denseMACPackEntryOnly k).run i (.pack (.left .choose),bank)=(.compute (),packed) at Run
+  rw [Run] at Done
+  have First := (mac_origin CSLibReciprocalSeedTransfer
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedFirstHaltFuel)
+    (denseMACPackEntryOnly k) (.pack (.left .choose),bank) (.compute (),packed) i j Done
+  refine ⟨j,packed,J.trans T,First,?_⟩
+  apply mountedDenseReadyViewAt k hk xs.flatten ys.flatten seed div width pad px py w count o packed
+    (wordBitMount ⟨[],px⟩) (wordBitMount ⟨[],py⟩)
+    (fun v => (X v).trans (prepackedWordTape_eq [] px v))
+    (fun v => (Y v).trans (prepackedWordTape_eq [] py v))
+    (wordBitMount_view _) (wordBitMount_view _)
+  intro a L R
+  exact (Keep a L R).trans (congrFun B _)
 
 private def macPackAdmit : DenseMACUnframePhase ⊕ DenseInvokePhase Unit → Bool
   | .inr (.compute ()) => true

@@ -1447,4 +1447,1267 @@ theorem mountedWarmDdfBRRaw₃ {k p : Nat} [Fact p.Prime]
       rw [ddfBRUnframeAt₃] at P
       exact P
 
+private def ddfBRSetupOldRole (i : Fin 5) : Fin 8 := ![1,3,2,5,7] i
+private def ddfBRSetupNewRole (i : Fin 5) : Fin 21 := ![1,4,7,9,20] i
+
+private def ddfBRSetupBorrow₃ (k : Nat) (i : Fin 8) (v : Bool) : Fin (tapesR₀ k+1) :=
+  ((ddfR0Core₃ k).address (oldAddress (oldAddress (loanAtIndex k i v)))).castSucc
+
+private theorem ddfBRSetupBorrowVal₃ (k : Nat) (i : Fin 8) (v : Bool) :
+    (ddfBRSetupBorrow₃ k i v).val=3*engineSpan k+(2*i.val+(if v then 1 else 0)) := by
+  cases v <;> rfl
+
+private def ddfBRSetupPick₃ (k : Nat) (i : Fin 8) :
+    Bool ⊕ (Fin 21 × Bool) → Fin (tapesR₀ k+1) :=
+  fun x => x.elim (ddfBRSetupBorrow₃ k i) (ddfBRWorkPair₃ k)
+
+private theorem ddfBRSetupPick_inj₃ (k : Nat) (i : Fin 8) :
+    Function.Injective (ddfBRSetupPick₃ k i) := by
+  have E (v : Bool) : engineSpan k≤(ddfBRSetupBorrow₃ k i v).val := by
+    rw [ddfBRSetupBorrowVal₃]
+    omega
+  intro x y H
+  cases x with
+  | inl v =>
+    cases y with
+    | inl u =>
+      apply congrArg Sum.inl
+      have K : (ddfBRSetupBorrow₃ k i v).val=(ddfBRSetupBorrow₃ k i u).val :=
+        congrArg Fin.val H
+      rw [ddfBRSetupBorrowVal₃,ddfBRSetupBorrowVal₃] at K
+      cases v <;> cases u
+      · rfl
+      · simp only [Bool.false_eq_true,ite_true,ite_false] at K
+        omega
+      · simp only [Bool.false_eq_true,ite_true,ite_false] at K
+        omega
+      · rfl
+    | inr y =>
+      change ddfBRSetupBorrow₃ k i v=ddfBRWorkPair₃ k y at H
+      have Low := ddfBRWorkPair_low₃ k y
+      rw [←H] at Low
+      exact ((not_lt_of_ge (E v)) Low).elim
+  | inr x =>
+    cases y with
+    | inl v =>
+      change ddfBRWorkPair₃ k x=ddfBRSetupBorrow₃ k i v at H
+      have Low := ddfBRWorkPair_low₃ k x
+      rw [H] at Low
+      exact ((not_lt_of_ge (E v)) Low).elim
+    | inr y => exact congrArg Sum.inr (ddfBRWorkPair_inj₃ k H)
+
+private def ddfBRSetupCopyRole (i : Fin 5) (q : Fin 3 × Bool) : Bool ⊕ (Fin 21 × Bool) :=
+  ![.inl q.2,.inr (ddfBRSetupNewRole i,q.2),.inr (0,q.2)] q.1
+
+private def ddfBRSetupCopyPorts₃ (k : Nat) (i : Fin 5) : ResidentTapeLanes 6 (tapesR₀ k+1) :=
+  macStaticLanes (fun j => ddfBRSetupPick₃ k (ddfBRSetupOldRole i)
+    (ddfBRSetupCopyRole i (ddfBRUnframeNumber j))) (by
+    intro x y E
+    apply ddfBRUnframeNumber.injective
+    have H : Function.Injective (ddfBRSetupCopyRole i) := by fin_cases i <;> decide
+    exact H (ddfBRSetupPick_inj₃ k (ddfBRSetupOldRole i) E))
+
+private theorem ddfBRSetupCopyPorts_at₃ (k : Nat) (i : Fin 5) (j : Fin 3) (v : Bool) :
+    (ddfBRSetupCopyPorts₃ k i).address (seedPort j v)=
+      ddfBRSetupPick₃ k (ddfBRSetupOldRole i) (ddfBRSetupCopyRole i (j,v)) := by
+  change ddfBRSetupPick₃ k (ddfBRSetupOldRole i) (ddfBRSetupCopyRole i
+    (ddfBRUnframeNumber (ddfBRUnframeNumber.symm (j,v))))=_
+  rw [Equiv.apply_symm_apply]
+
+private def ddfBRSetupWidthNumber : Fin 4 ≃ (Fin 2 × Bool) :=
+  (finProdFinEquiv (m:=2) (n:=2)).symm.trans (Equiv.prodCongr (Equiv.refl _) finTwoEquiv)
+
+private def ddfBRSetupWidthRole (q : Fin 2 × Bool) : Bool ⊕ (Fin 21 × Bool) :=
+  ![.inl q.2,.inr (19,q.2)] q.1
+
+private def ddfBRSetupWidthPorts₃ (k : Nat) : ResidentTapeLanes 4 (tapesR₀ k+1) :=
+  macStaticLanes (fun j => ddfBRSetupPick₃ k 2 (ddfBRSetupWidthRole (ddfBRSetupWidthNumber j)))
+    (by
+      intro x y E
+      apply ddfBRSetupWidthNumber.injective
+      exact (by decide : Function.Injective ddfBRSetupWidthRole) (ddfBRSetupPick_inj₃ k 2 E))
+
+private theorem ddfBRSetupWidthPorts_at₃ (k : Nat) (i : Fin 2) (v : Bool) :
+    (ddfBRSetupWidthPorts₃ k).address (macWidthFanPort 1 i v)=
+      ddfBRSetupPick₃ k 2 (ddfBRSetupWidthRole (i,v)) := by
+  change ddfBRSetupPick₃ k 2 (ddfBRSetupWidthRole
+    (ddfBRSetupWidthNumber (ddfBRSetupWidthNumber.symm (i,v))))=_
+  rw [Equiv.apply_symm_apply]
+
+/-- Fixed three kinds of stages. Each occurrence of copy is the same
+old unframing machine. Neither lengths nor coefficients are in control. -/
+abbrev WarmDdfBRSetupPhase :=
+  (Fin 5 × DenseMACUnframePhase) ⊕ (DenseMACUnframePhase ⊕ DenseInvokePhase Unit)
+
+private def ddfBRSetupPadMove₃ (k : Nat) (d : Dir) (h : Fin (tapesR₀ k+1) → Bool) :
+    Row (tapesR₀ k+1) := fun j =>
+  (h j,if j=ddfBRSetupBorrow₃ k 7 false ∨ j=ddfBRSetupBorrow₃ k 7 true then some d else none)
+
+/-- From the received raw operands: move/copy only the real old setup
+words, then take the unchanged packer to its ready control. The radix is
+unchanged. The fifth source begins after a checked occupied zero and
+is restored to its original fence by the actual width-switch row. -/
+def warmDdfBRSetup₃ (k : Nat) :
+    FixedBitMultitape WarmDdfBRSetupPhase (tapesR₀ k+1) where
+  controlFinite := by
+    let : Finite (DenseInvokePhase Unit) := (denseMACPackEntryOnly k).controlFinite
+    infer_instance
+  transition q h :=
+    match q with
+    | .inl (i,.ready) =>
+      if i=4 then some (.inr (.inl .copy),ddfBRSetupPadMove₃ k .left h)
+      else if i=3 then
+        if h (ddfBRSetupBorrow₃ k 7 false) && !(h (ddfBRSetupBorrow₃ k 7 true)) then
+          some (.inl (4,.copy),ddfBRSetupPadMove₃ k .right h)
+        else none
+      else if hI : i.val+1<5 then some (.inl (⟨i.val+1,hI⟩,.copy),fun j => (h j,none))
+      else none
+    | .inl (i,q) =>
+      ((residentTapeMachine (ddfBRSetupCopyPorts₃ k i) denseMACUnframe).transition q h).map
+        (fun z => (.inl (i,z.1),z.2))
+    | .inr (.inl .ready) => some (.inr (.inr (.pack (.left .choose))),fun j => (h j,none))
+    | .inr (.inl q) =>
+      ((residentTapeMachine (ddfBRSetupWidthPorts₃ k) (denseMACWidthFanout 1)).transition q h).map
+        (fun z => (.inr (.inl z.1),z.2))
+    | .inr (.inr q) =>
+      ((residentTapeMachine (warmDdfC0LoanPorts₃ k) (denseMACPackEntryOnly k)).transition q h).map
+        (fun z => (.inr (.inr z.1),z.2))
+
+/-- The selected raw outcome enters setup without repeating either
+operand producer. The one route row keeps its actual board. -/
+def warmDdfBRPacked₃ (k : Nat) :=
+  macPaidThen (warmDdfBRRaw₃ k) (warmDdfBRSetup₃ k)
+    (fun q => match q with | .inr .done => true | _ => false) (.inl (0,.copy))
+
+/-- Arithmetic-free paid schedule length before the old packer.
+The first four copies take whole source words. The fifth takes the
+suffix of the existing padding ruler. These are not new seed costs. -/
+def warmDdfBRSetupRows (m a : Nat) : Nat :=
+  let w := m+a
+  let u := m+1
+  2*(w+1)+2*(w+1)+2*(u+1)+2*(m+1)+2*((a-1)+1)+2*(u+1)+6
+
+private def ddfBROnWord₃ (k : Nat) (i : Fin 21) (xs : List Bool)
+    (b : Fin (tapesR₀ k+1) → Tape Bool) : Fin (tapesR₀ k+1) → Tape Bool :=
+  fun j => if j=ddfBRWorkPair₃ k (i,false) then seedPlace ⟨[],xs⟩ false
+    else if j=ddfBRWorkPair₃ k (i,true) then seedPlace ⟨[],xs⟩ true else b j
+
+private theorem ddfBROnWord_here₃ (k : Nat) (i j : Fin 21) (v : Bool) (xs : List Bool)
+    (b : Fin (tapesR₀ k+1) → Tape Bool) :
+    ddfBROnWord₃ k i xs b (ddfBRWorkPair₃ k (j,v))=
+      if j=i then seedPlace ⟨[],xs⟩ v else b (ddfBRWorkPair₃ k (j,v)) := by
+  by_cases J : j=i
+  · subst j
+    cases v
+    · simp [ddfBROnWord₃]
+    · have N : ddfBRWorkPair₃ k (i,true)≠ddfBRWorkPair₃ k (i,false) := by
+        intro h
+        have E : true=false := congrArg (fun z : Fin 21 × Bool => z.2)
+          (ddfBRWorkPair_inj₃ k h)
+        cases E
+      simp [ddfBROnWord₃,N]
+  · have N (u : Bool) : ddfBRWorkPair₃ k (j,v)≠ddfBRWorkPair₃ k (i,u) := by
+      intro h
+      exact J (congrArg (fun z : Fin 21 × Bool => z.1) (ddfBRWorkPair_inj₃ k h))
+    simp [ddfBROnWord₃,J,N]
+
+private theorem ddfBROnWord_outer₃ (k : Nat) (i : Fin 21) (xs : List Bool)
+    (b : Fin (tapesR₀ k+1) → Tape Bool) (a : Fin (tapesR₀ k+1))
+    (H : engineSpan k≤a.val) : ddfBROnWord₃ k i xs b a=b a := by
+  have E (v : Bool) : a≠ddfBRWorkPair₃ k (i,v) := by
+    intro Eq
+    have Low := ddfBRWorkPair_low₃ k (i,v)
+    rw [←Eq] at Low
+    exact (not_lt_of_ge H) Low
+  simp only [ddfBROnWord₃,E,ite_false]
+
+private theorem ddfBRSetupCopy_effect₃ (k : Nat) (i : Fin 5)
+    (b : Fin (tapesR₀ k+1) → Tape Bool) (pre bits : List Bool)
+    (Source : ∀ v, b (ddfBRSetupBorrow₃ k (ddfBRSetupOldRole i) v)=seedPlace ⟨pre,bits⟩ v)
+    (Dest : ∀ v, b (ddfBRWorkPair₃ k (ddfBRSetupNewRole i,v))=seedPlace ⟨[],[]⟩ v)
+    (Dummy : ∀ v, b (ddfBRWorkPair₃ k (0,v))=seedPlace ⟨[],[]⟩ v) :
+    let M := residentTapeMachine (ddfBRSetupCopyPorts₃ k i) denseMACUnframe
+    let out := M.run (2*(bits.length+1)) (.copy,b)
+    out.1=.ready ∧ M.step out=none ∧ out.2=ddfBROnWord₃ k (ddfBRSetupNewRole i) bits b := by
+  intro M out
+  let P := ddfBRSetupCopyPorts₃ k i
+  have S (v : Bool) : b (P.address (seedPort 0 v))=seedPlace ⟨pre,bits⟩ v := by
+    dsimp only [P]
+    rw [ddfBRSetupCopyPorts_at₃]
+    exact Source v
+  have B (j : Fin 3) (J : j≠0) (v : Bool) :
+      b (P.address (seedPort j v))=seedPlace ⟨[],[]⟩ v := by
+    dsimp only [P]
+    rw [ddfBRSetupCopyPorts_at₃]
+    fin_cases j
+    · exact (J rfl).elim
+    · exact Dest v
+    · exact Dummy v
+  obtain ⟨Tag,Stop,R,W,C,F⟩ := mountedDenseMACCopyRawSuffix P b pre bits S B
+  refine ⟨Tag,Stop,funext fun a => ?_⟩
+  have I : ddfBRSetupNewRole i≠0 := by fin_cases i <;> decide
+  cases E : P.select a with
+  | none =>
+    have H (v : Bool) : a≠ddfBRWorkPair₃ k (ddfBRSetupNewRole i,v) := by
+      intro Eq
+      have N := P.selected (seedPort 1 v)
+      have V : P.address (seedPort 1 v)=a := by
+        dsimp only [P]
+        rw [ddfBRSetupCopyPorts_at₃]
+        exact Eq.symm
+      rw [V,E] at N
+      cases N
+    simpa only [ddfBROnWord₃,H,ite_false] using F a E
+  | some j =>
+    have L := P.exactSelect a j E
+    let q := ddfBRUnframeNumber j
+    have Q : seedPort q.1 q.2=j := ddfBRUnframeNumber.symm_apply_apply j
+    rw [←L,←Q]
+    dsimp only [P]
+    rw [ddfBRSetupCopyPorts_at₃]
+    generalize q.2=v
+    generalize q.1=l
+    fin_cases l
+    · have R' := R v
+      dsimp only [P] at R'
+      rw [ddfBRSetupCopyPorts_at₃] at R'
+      exact R'.trans (ddfBROnWord_outer₃ k _ _ _ _
+        (by change engineSpan k≤(ddfBRSetupBorrow₃ k (ddfBRSetupOldRole i) v).val
+            rw [ddfBRSetupBorrowVal₃]; omega)).symm
+    · have W' := W v
+      dsimp only [P] at W'
+      rw [ddfBRSetupCopyPorts_at₃] at W'
+      exact W'.trans (by
+        change seedPlace ⟨[],bits⟩ v=ddfBROnWord₃ k (ddfBRSetupNewRole i) bits b
+          (ddfBRWorkPair₃ k (ddfBRSetupNewRole i,v))
+        rw [ddfBROnWord_here₃,ite_eq_left rfl])
+    · have C' := C v
+      dsimp only [P] at C'
+      rw [ddfBRSetupCopyPorts_at₃] at C'
+      exact C'.trans (by
+        change seedPlace ⟨[],[]⟩ v=ddfBROnWord₃ k (ddfBRSetupNewRole i) bits b
+          (ddfBRWorkPair₃ k (0,v))
+        rw [ddfBROnWord_here₃,ite_eq_right (Ne.symm I),Dummy])
+
+private theorem ddfBRSetupWidth_effect₃ (k : Nat)
+    (b : Fin (tapesR₀ k+1) → Tape Bool) (pword : List Bool)
+    (Source : ∀ v, b (ddfBRSetupBorrow₃ k 2 v)=seedPlace ⟨[],pword⟩ v)
+    (Dest : ∀ v, b (ddfBRWorkPair₃ k (19,v))=seedPlace ⟨[],[]⟩ v) :
+    let M := residentTapeMachine (ddfBRSetupWidthPorts₃ k) (denseMACWidthFanout 1)
+    let out := M.run (2*(pword.length+1)) (.copy,b)
+    out.1=.ready ∧ M.step out=none ∧
+      out.2=ddfBROnWord₃ k 19 (List.replicate pword.length false) b := by
+  intro M out
+  let P := ddfBRSetupWidthPorts₃ k
+  have S (v : Bool) : b (P.address (macWidthFanPort 1 0 v))=seedPlace ⟨[],pword⟩ v := by
+    dsimp only [P]
+    rw [ddfBRSetupWidthPorts_at₃]
+    exact Source v
+  have B (i : Fin 2) (I : i≠0) (v : Bool) :
+      b (P.address (macWidthFanPort 1 i v))=seedPlace ⟨[],[]⟩ v := by
+    dsimp only [P]
+    rw [ddfBRSetupWidthPorts_at₃]
+    fin_cases i
+    · exact (I rfl).elim
+    · exact Dest v
+  obtain ⟨Tag,Stop,R,W,F⟩ := mountedDenseMACWidthFanout 1 P b pword S B
+  refine ⟨Tag,Stop,funext fun a => ?_⟩
+  cases E : P.select a with
+  | none =>
+    have H (v : Bool) : a≠ddfBRWorkPair₃ k (19,v) := by
+      intro Eq
+      have N := P.selected (macWidthFanPort 1 1 v)
+      have V : P.address (macWidthFanPort 1 1 v)=a := by
+        dsimp only [P]
+        rw [ddfBRSetupWidthPorts_at₃]
+        exact Eq.symm
+      rw [V,E] at N
+      cases N
+    simpa only [ddfBROnWord₃,H,ite_false] using F a E
+  | some j =>
+    have L := P.exactSelect a j E
+    let q := ddfBRSetupWidthNumber j
+    have Q : macWidthFanPort 1 q.1 q.2=j := ddfBRSetupWidthNumber.symm_apply_apply j
+    rw [←L,←Q]
+    dsimp only [P]
+    rw [ddfBRSetupWidthPorts_at₃]
+    generalize q.2=v
+    generalize q.1=l
+    fin_cases l
+    · have R' := R v
+      dsimp only [P] at R'
+      rw [ddfBRSetupWidthPorts_at₃] at R'
+      exact R'.trans (ddfBROnWord_outer₃ k _ _ _ _
+        (by change engineSpan k≤(ddfBRSetupBorrow₃ k 2 v).val
+            rw [ddfBRSetupBorrowVal₃]; omega)).symm
+    · have W' := W 1 (by decide) v
+      dsimp only [P] at W'
+      rw [ddfBRSetupWidthPorts_at₃] at W'
+      exact W'.trans (by
+        change seedPlace ⟨[],List.replicate pword.length false⟩ v=
+          ddfBROnWord₃ k 19 (List.replicate pword.length false) b (ddfBRWorkPair₃ k (19,v))
+        rw [ddfBROnWord_here₃,ite_eq_left rfl])
+
+private def ddfBROnPrivate (m n : Lean.Name) : Lean.Name :=
+  (Lean.Name.num (`_private ++ m) 0) ++ n
+
+local macro "ddf_on_origin " m:ident x:ident : term =>
+  pure ⟨Lean.mkIdent (ddfBROnPrivate m.getId x.getId)⟩
+
+private def ddfBROnShape₃ (k : Nat) (seed prime : List Bool) (m a : Nat)
+    (b : Fin (tapesR₀ k+1) → Tape Bool) : Fin (tapesR₀ k+1) → Tape Bool :=
+  ddfBROnWord₃ k 19 (List.replicate (m+1) false)
+    (ddfBROnWord₃ k 20 (List.replicate (a-1) false)
+      (ddfBROnWord₃ k 9 (List.replicate m false)
+        (ddfBROnWord₃ k 7 prime (ddfBROnWord₃ k 4 (List.replicate (m+a) false)
+          (ddfBROnWord₃ k 1 seed b)))))
+
+private theorem ddfBROnWord_nonregister₃ (k : Nat) (i : Fin 21) (xs : List Bool)
+    (b : Fin (tapesR₀ k+1) → Tape Bool) (j : Fin (residentDenseTapeCount k))
+    (Away : ∀ v, residentDenseNumber k j≠.inl (.inl i,v)) :
+    ddfBROnWord₃ k i xs b ((warmDdfC0LoanPorts₃ k).address j)=
+      b ((warmDdfC0LoanPorts₃ k).address j) := by
+  have E (v : Bool) : (warmDdfC0LoanPorts₃ k).address j≠ddfBRWorkPair₃ k (i,v) := by
+    intro Eq
+    let r := (residentDenseNumber k).symm (.inl (.inl i,v))
+    have L := (warmDdfC0LoanPorts₃ k).selected j
+    change (warmDdfC0LoanPorts₃ k).address j=(warmDdfC0LoanPorts₃ k).address r at Eq
+    rw [Eq,(warmDdfC0LoanPorts₃ k).selected r] at L
+    have H := congrArg (residentDenseNumber k) (Option.some.inj L.symm)
+    exact Away v (H.trans ((residentDenseNumber k).apply_symm_apply _))
+  simp only [ddfBROnWord₃,E,ite_false]
+
+private theorem ddfBROnWord_nonregisterShape₃ (k : Nat) (seed prime : List Bool) (m a : Nat)
+    (b : Fin (tapesR₀ k+1) → Tape Bool) (j : Fin (residentDenseTapeCount k))
+    (Away : ∀ i v, residentDenseNumber k j≠.inl (.inl i,v)) :
+    ddfBROnShape₃ k seed prime m a b ((warmDdfC0LoanPorts₃ k).address j)=
+      b ((warmDdfC0LoanPorts₃ k).address j) := by
+  simp only [ddfBROnShape₃,ddfBROnWord_nonregister₃ _ _ _ _ _ (Away _)]
+
+private def ddfBROnFieldWord₃ (payload : Fin 9 → List Bool) (i : Fin 21) : List Bool :=
+  (![[],payload 2,[],[],payload 4,[],payload 5,payload 3,
+    [],payload 6,[],[],[],[],[],[],[],payload 0,payload 1,payload 7,payload 8] : Fin 21 → List Bool) i
+
+private theorem ddfBROnFieldLane₃ (k : Nat) (hk : 0<k)
+    (payload : Fin 9 → List Bool) (i : Fin 21) (v : Bool) :
+    (residentDenseLoadReadyAt k hk payload).2
+      ((residentDenseNumber k).symm (.inl (.inl i,v))).succ.succ=
+      seedPlace ⟨[],ddfBROnFieldWord₃ payload i⟩ v := by
+  change (ddf_on_origin CSLibDenseOperandPack
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseFieldBankAt) k payload
+      ((residentDenseNumber k).symm (.inl (.inl i,v)))=_
+  rw [(ddf_on_origin CSLibDenseOperandPack
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseFieldAddress)]
+  rfl
+
+private def ddfBROnBeforeIndex₃ : Fin 21 → Fin 10 :=
+  ![0,0,0,0,0,0,6,0,0,0,0,0,0,0,0,0,0,1,2,0,0]
+
+private def ddfBROnAfterIndex₃ : Fin 21 → Fin 10 :=
+  ![0,3,0,0,5,0,6,4,0,7,0,0,0,0,0,0,0,1,2,8,9]
+
+/-- Only indices are inspected by the finite decision. -/
+private theorem ddfBROnShape_index₃ : ∀ i : Fin 21,
+    (if i=19 then 8 else if i=20 then 9 else if i=9 then 7
+      else if i=7 then 4 else if i=4 then 5 else if i=1 then 3
+      else ddfBROnBeforeIndex₃ i)=ddfBROnAfterIndex₃ i := by
+  decide
+
+private theorem ddfBROnShape_eval₃ {α : Type} (word : Fin 10 → α) (i : Fin 21) :
+    (if i=19 then word 8 else if i=20 then word 9 else if i=9 then word 7
+      else if i=7 then word 4 else if i=4 then word 5 else if i=1 then word 3
+      else word (ddfBROnBeforeIndex₃ i))=word (ddfBROnAfterIndex₃ i) := by
+  have E := congrArg word (ddfBROnShape_index₃ i)
+  by_cases h19 : i=19
+  · rw [ite_eq_left h19] at E ⊢
+    exact E
+  rw [ite_eq_right h19] at E ⊢
+  by_cases h20 : i=20
+  · rw [ite_eq_left h20] at E ⊢
+    exact E
+  rw [ite_eq_right h20] at E ⊢
+  by_cases h9 : i=9
+  · rw [ite_eq_left h9] at E ⊢
+    exact E
+  rw [ite_eq_right h9] at E ⊢
+  by_cases h7 : i=7
+  · rw [ite_eq_left h7] at E ⊢
+    exact E
+  rw [ite_eq_right h7] at E ⊢
+  by_cases h4 : i=4
+  · rw [ite_eq_left h4] at E ⊢
+    exact E
+  rw [ite_eq_right h4] at E ⊢
+  by_cases h1 : i=1
+  · rw [ite_eq_left h1] at E ⊢
+    exact E
+  rw [ite_eq_right h1] at E ⊢
+  exact E
+
+private def ddfBROnSlotValues₃ (rawR rawB seed prime : List Bool) (m a L : Nat) :
+    Fin 10 → List Bool :=
+  ![[],rawR,rawB,seed,prime,List.replicate (m+a) false,List.replicate L true,
+    List.replicate m false,List.replicate (m+1) false,List.replicate (a-1) false]
+
+private theorem ddfBROnVecCons₃ {α β : Type} {n : Nat}
+    (f : α → β) (x : α) (xs : Fin n → α) :
+    f ∘ Matrix.vecCons x xs = Matrix.vecCons (f x) (f ∘ xs) :=
+  Fin.comp_cons f x xs
+
+private theorem ddfBROnVecEmpty₃ {α β : Type} (f : α → β) :
+    f ∘ (![] : Fin 0 → α) = (![] : Fin 0 → β) :=
+  by
+    funext i
+    exact Fin.elim0 i
+
+private theorem ddfBROnInletTable₃ (rawR rawB seed prime : List Bool) (m a L : Nat) :
+    ddfBROnSlotValues₃ rawR rawB seed prime m a L ∘ ddfBROnBeforeIndex₃ =
+      ddfBROnFieldWord₃ (denseFieldPayload rawR rawB [] [] [] (List.replicate L true) [] [] []) := by
+  simp only [ddfBROnBeforeIndex₃,ddfBROnVecCons₃,ddfBROnVecEmpty₃]
+  rfl
+
+private theorem ddfBROnReadyTable₃ (rawR rawB seed prime : List Bool) (m a L : Nat) :
+    ddfBROnSlotValues₃ rawR rawB seed prime m a L ∘ ddfBROnAfterIndex₃ =
+      ddfBROnFieldWord₃ (denseFieldPayload rawR rawB seed prime
+        (List.replicate (m+a) false) (List.replicate L true) (List.replicate m false)
+        (List.replicate (m+1) false) (List.replicate (a-1) false)) := by
+  simp only [ddfBROnAfterIndex₃,ddfBROnVecCons₃,ddfBROnVecEmpty₃]
+  rfl
+
+/-- Actual ordinary-pair update, with no numerical resident board in the proof. -/
+private theorem ddfBROnShape_register₃ (k : Nat)
+    (rawR rawB seed prime : List Bool) (m a L : Nat) (b : Fin (tapesR₀ k+1) → Tape Bool)
+    (j : Fin 21) (v : Bool)
+    (Read : b (ddfBRWorkPair₃ k (j,v))=seedPlace ⟨[],ddfBROnFieldWord₃
+      (denseFieldPayload rawR rawB [] [] [] (List.replicate L true) [] [] []) j⟩ v) :
+    ddfBROnShape₃ k seed prime m a b (ddfBRWorkPair₃ k (j,v))=
+      seedPlace ⟨[],ddfBROnFieldWord₃
+        (denseFieldPayload rawR rawB seed prime (List.replicate (m+a) false)
+          (List.replicate L true) (List.replicate m false) (List.replicate (m+1) false)
+          (List.replicate (a-1) false)) j⟩ v := by
+  let slot := ddfBROnSlotValues₃ rawR rawB seed prime m a L
+  have B : ddfBROnFieldWord₃
+      (denseFieldPayload rawR rawB [] [] [] (List.replicate L true) [] [] []) j=
+      slot (ddfBROnBeforeIndex₃ j) :=
+    (congrFun (ddfBROnInletTable₃ rawR rawB seed prime m a L) j).symm
+  have A : ddfBROnFieldWord₃
+      (denseFieldPayload rawR rawB seed prime (List.replicate (m+a) false)
+        (List.replicate L true) (List.replicate m false) (List.replicate (m+1) false)
+        (List.replicate (a-1) false)) j=slot (ddfBROnAfterIndex₃ j) :=
+    (congrFun (ddfBROnReadyTable₃ rawR rawB seed prime m a L) j).symm
+  rw [B] at Read
+  rw [A]
+  simp only [ddfBROnShape₃,ddfBROnWord_here₃,Read]
+  exact ddfBROnShape_eval₃ (fun l => seedPlace ⟨[],slot l⟩ v) j
+
+private theorem ddfBROnInstalledLoanEq₃ (k : Nat) (hk : 0<k) (src dst : Fin 9 → List Bool)
+    (loan : Fin (toomRoleLoanCount k)) (v : Bool) :
+    (residentDenseLoadReadyAt k hk src).2 ((residentDenseNumber k).symm (.inl (.inr loan,v))).succ.succ=
+      (residentDenseLoadReadyAt k hk dst).2 ((residentDenseNumber k).symm (.inl (.inr loan,v))).succ.succ := by
+  have Read (payload : Fin 9 → List Bool) :
+      (residentDenseLoadReadyAt k hk payload).2 ((residentDenseNumber k).symm (.inl (.inr loan,v))).succ.succ=
+        seedPlace ⟨[],[]⟩ v :=
+    (ddf_on_origin CSLibDenseOperandPack
+      PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseFieldAddress) k payload (.inr loan) v
+  exact (Read src).trans (Read dst).symm
+
+private theorem ddfBROnInstalledCarrierEq₃ (k : Nat) (hk : 0<k) (src dst : Fin 9 → List Bool)
+    (carrier : ToomContinuationLane k ⊕ Unit) :
+    (residentDenseLoadReadyAt k hk src).2 ((residentDenseNumber k).symm (.inr carrier)).succ.succ=
+      (residentDenseLoadReadyAt k hk dst).2 ((residentDenseNumber k).symm (.inr carrier)).succ.succ := by
+  have Read (payload : Fin 9 → List Bool) :
+      (residentDenseLoadReadyAt k hk payload).2 ((residentDenseNumber k).symm (.inr carrier)).succ.succ=
+        Tape.mk₁ [] :=
+    (ddf_on_origin CSLibDenseOperandPack
+      PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseFieldCarrier) k payload carrier
+  exact (Read src).trans (Read dst).symm
+
+/-- State equality for the actual setup bank. All entries come from one
+raw inlet and the six physical destination writes, not another loader. -/
+private theorem ddfBROnShape_eq₃ (k : Nat) (hk : 0<k)
+    (rawR rawB seed prime : List Bool) (m a L : Nat) (b : Fin (tapesR₀ k+1) → Tape Bool)
+    (OnRaw : ∀ i, b ((warmDdfC0LoanPorts₃ k).address i)=
+      (residentDenseLoadReadyAt k hk
+        (denseFieldPayload rawR rawB [] [] [] (List.replicate L true) [] [] [])).2 i.succ.succ) :
+    ∀ i, ddfBROnShape₃ k seed prime m a b ((warmDdfC0LoanPorts₃ k).address i)=
+      (residentDenseLoadReadyAt k hk (denseFieldPayload rawR rawB seed prime
+        (List.replicate (m+a) false) (List.replicate L true) (List.replicate m false)
+        (List.replicate (m+1) false) (List.replicate (a-1) false))).2 i.succ.succ := by
+  intro i
+  obtain ⟨q,rfl⟩ := (residentDenseNumber k).symm.surjective i
+  let src := denseFieldPayload rawR rawB [] [] [] (List.replicate L true) [] [] []
+  let dst := denseFieldPayload rawR rawB seed prime (List.replicate (m+a) false)
+    (List.replicate L true) (List.replicate m false) (List.replicate (m+1) false)
+    (List.replicate (a-1) false)
+  rcases q with ⟨l,v⟩ | carrier
+  · rcases l with j | loan
+    · have R := (OnRaw ((residentDenseNumber k).symm (.inl (.inl j,v)))).trans
+        (ddfBROnFieldLane₃ k hk src j v)
+      exact (ddfBROnShape_register₃ k rawR rawB seed prime m a L b j v R).trans
+        (ddfBROnFieldLane₃ k hk dst j v).symm
+    · let i := (residentDenseNumber k).symm (.inl (.inr loan,v))
+      have Away (j : Fin 21) (u : Bool) : residentDenseNumber k i≠.inl (.inl j,u) := by
+        dsimp only [i]
+        rw [Equiv.apply_symm_apply]
+        intro E
+        have K := Sum.inl.inj E
+        cases (congrArg (fun z : ResidentDenseLane k × Bool => z.1) K)
+      exact (ddfBROnWord_nonregisterShape₃ k seed prime m a b i Away).trans
+        ((OnRaw i).trans (ddfBROnInstalledLoanEq₃ k hk src dst loan v))
+  · let i := (residentDenseNumber k).symm (.inr carrier)
+    have Away (j : Fin 21) (v : Bool) : residentDenseNumber k i≠.inl (.inl j,v) := by
+      dsimp only [i]
+      rw [Equiv.apply_symm_apply]
+      intro E
+      cases E
+    exact (ddfBROnWord_nonregisterShape₃ k seed prime m a b i Away).trans
+      ((OnRaw i).trans (ddfBROnInstalledCarrierEq₃ k hk src dst carrier))
+
+private def ddfBROnPadShift₃ (k : Nat) (d : Dir) (b : Fin (tapesR₀ k+1) → Tape Bool) :
+    Fin (tapesR₀ k+1) → Tape Bool :=
+  fun j => if j=ddfBRSetupBorrow₃ k 7 false ∨ j=ddfBRSetupBorrow₃ k 7 true
+    then (b j).move d else b j
+
+private theorem ddfBROnPadShift_at₃ (k : Nat) (d : Dir) (b : Fin (tapesR₀ k+1) → Tape Bool)
+    (v : Bool) : ddfBROnPadShift₃ k d b (ddfBRSetupBorrow₃ k 7 v)=
+      (b (ddfBRSetupBorrow₃ k 7 v)).move d := by
+  cases v <;> simp [ddfBROnPadShift₃]
+
+private theorem ddfBROnPadShift_hold₃ (k : Nat) (d : Dir) (b : Fin (tapesR₀ k+1) → Tape Bool)
+    (j : Fin (tapesR₀ k+1)) (Away : ∀ v, j≠ddfBRSetupBorrow₃ k 7 v) :
+    ddfBROnPadShift₃ k d b j=b j := by
+  simp only [ddfBROnPadShift₃,Away,or_self,ite_false]
+
+private theorem ddfBROnPadShift_back₃ (k : Nat) (b : Fin (tapesR₀ k+1) → Tape Bool)
+    (xs : List Bool) :
+    ddfBROnPadShift₃ k .left (ddfBROnWord₃ k 20 xs (ddfBROnPadShift₃ k .right b))=
+      ddfBROnWord₃ k 20 xs b := by
+  funext j
+  have E (v u : Bool) : ddfBRWorkPair₃ k (20,v)≠ddfBRSetupBorrow₃ k 7 u := by
+    intro Eq
+    have H := ddfBRWorkPair_low₃ k (20,v)
+    rw [Eq,ddfBRSetupBorrowVal₃] at H
+    omega
+  by_cases q : j=ddfBRSetupBorrow₃ k 7 false ∨ j=ddfBRSetupBorrow₃ k 7 true
+  · have H (v : Bool) : j≠ddfBRWorkPair₃ k (20,v) := by
+      intro Eq
+      rcases q with X | X
+      · exact E v false (Eq.symm.trans X)
+      · exact E v true (Eq.symm.trans X)
+    simp only [ddfBROnPadShift₃,q,ite_true,ddfBROnWord₃,H,ite_false,Tape.move_right_left]
+  · simp only [ddfBROnPadShift₃,q,ite_false,ddfBROnWord₃]
+
+private theorem ddfBROnPadRight₃ (k : Nat) (b : Fin (tapesR₀ k+1) → Tape Bool) (xs : List Bool)
+    (H : ∀ v, b (ddfBRSetupBorrow₃ k 7 v)=seedPlace ⟨[],false::xs⟩ v) :
+    (warmDdfBRSetup₃ k).step (.inl (3,.ready),b)=
+      some (.inl (4,.copy),ddfBROnPadShift₃ k .right b) := by
+  have A : (b (ddfBRSetupBorrow₃ k 7 false)).head=true := by rw [H]; rfl
+  have B : (b (ddfBRSetupBorrow₃ k 7 true)).head=false := by rw [H]; rfl
+  have C : (3 : Fin 5)≠4 := by decide
+  simp only [FixedBitMultitape.step,warmDdfBRSetup₃,C,ite_false,ite_true,A,B,
+    Bool.not_false,Bool.and_self,Option.map_some]
+  refine congrArg some (Prod.ext rfl (funext fun j => ?_))
+  simp only [ddfBRSetupPadMove₃,ddfBROnPadShift₃,Tape.write_self]
+  by_cases J : j=ddfBRSetupBorrow₃ k 7 false ∨ j=ddfBRSetupBorrow₃ k 7 true
+  · simp only [J,ite_true]
+  · simp only [J,ite_false]
+
+private theorem ddfBROnPadLeft₃ (k : Nat) (b : Fin (tapesR₀ k+1) → Tape Bool) :
+    (warmDdfBRSetup₃ k).step (.inl (4,.ready),b)=some (.inr (.inl .copy),ddfBROnPadShift₃ k .left b) := by
+  simp only [FixedBitMultitape.step,warmDdfBRSetup₃,ite_true,Option.map_some]
+  refine congrArg some (Prod.ext rfl (funext fun j => ?_))
+  simp only [ddfBRSetupPadMove₃,ddfBROnPadShift₃,Tape.write_self]
+  by_cases J : j=ddfBRSetupBorrow₃ k 7 false ∨ j=ddfBRSetupBorrow₃ k 7 true
+  · simp only [J,ite_true]
+  · simp only [J,ite_false]
+
+private theorem ddfBROnPadSuffix₃ (k : Nat) (b : Fin (tapesR₀ k+1) → Tape Bool)
+    (xs : List Bool) (H : ∀ v, b (ddfBRSetupBorrow₃ k 7 v)=seedPlace ⟨[],false::xs⟩ v) (v : Bool) :
+    ddfBROnPadShift₃ k .right b (ddfBRSetupBorrow₃ k 7 v)=seedPlace ⟨[false],xs⟩ v := by
+  rw [ddfBROnPadShift_at₃,H]
+  exact (ddf_on_origin CSLibDenseMACPrefix
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macSeedRight) [] xs false v
+
+private theorem ddfBRSetupCopy_live₃ (k : Nat) (i : Fin 5) (b : Fin (tapesR₀ k+1) → Tape Bool)
+    (pre bits : List Bool)
+    (Src : ∀ v, b (ddfBRSetupBorrow₃ k (ddfBRSetupOldRole i) v)=seedPlace ⟨pre,bits⟩ v)
+    (Blank : ∀ v, b (ddfBRWorkPair₃ k (ddfBRSetupNewRole i,v))=seedPlace ⟨[],[]⟩ v)
+    (Dummy : ∀ v, b (ddfBRWorkPair₃ k (0,v))=seedPlace ⟨[],[]⟩ v) :
+    ∃ t≤2*(bits.length+1),
+      (warmDdfBRSetup₃ k).run t (.inl (i,.copy),b)=
+        (.inl (i,.ready),ddfBROnWord₃ k (ddfBRSetupNewRole i) bits b) := by
+  let A := residentTapeMachine (ddfBRSetupCopyPorts₃ k i) denseMACUnframe
+  let M := warmDdfBRSetup₃ k
+  let fuel := 2*(bits.length+1)
+  let start : FixedBitMultitape.Config DenseMACUnframePhase (tapesR₀ k+1) := (.copy,b)
+  let f (z : FixedBitMultitape.Config DenseMACUnframePhase (tapesR₀ k+1)) :
+      FixedBitMultitape.Config WarmDdfBRSetupPhase (tapesR₀ k+1) := (.inl (i,z.1),z.2)
+  obtain ⟨Tag,Stop,Bank⟩ := ddfBRSetupCopy_effect₃ k i b pre bits Src Blank Dummy
+  obtain ⟨t,T,Seen⟩ := A.runToHalt_of_run start fuel Stop
+  obtain ⟨End,_,Live⟩ := A.runToHalt_spec _ _ _ _ Seen
+  have Step {s z} (H : A.step s=some z) : M.step (f s)=some (f z) := by
+    rcases s with ⟨q,b⟩
+    cases q with
+    | ready => change none=some z at H; cases H
+    | copy =>
+      unfold FixedBitMultitape.step at H ⊢
+      change ((A.transition .copy (fun j => (b j).head)).map _).map _=some (f z)
+      simpa only [Option.map_map,Option.map_some,Function.comp_def] using congrArg (Option.map f) H
+    | back =>
+      unfold FixedBitMultitape.step at H ⊢
+      change ((A.transition .back (fun j => (b j).head)).map _).map _=some (f z)
+      simpa only [Option.map_map,Option.map_some,Function.comp_def] using congrArg (Option.map f) H
+  have Run := (ddf_on_origin CSLibDenseColdFirstRelay
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ColdFirstRelay.live_prefix) A M f
+      (fun H => Step H) t start Live
+  refine ⟨t,T,?_⟩
+  rw [Run,End]
+  exact Prod.ext (congrArg (fun q => Sum.inl (i,q)) Tag) Bank
+
+private theorem ddfBRSetupWidth_live₃ (k : Nat) (b : Fin (tapesR₀ k+1) → Tape Bool)
+    (pword : List Bool)
+    (Src : ∀ v, b (ddfBRSetupBorrow₃ k 2 v)=seedPlace ⟨[],pword⟩ v)
+    (Blank : ∀ v, b (ddfBRWorkPair₃ k (19,v))=seedPlace ⟨[],[]⟩ v) :
+    ∃ t≤2*(pword.length+1),
+      (warmDdfBRSetup₃ k).run t (.inr (.inl .copy),b)=
+        (.inr (.inl .ready),ddfBROnWord₃ k 19 (List.replicate pword.length false) b) := by
+  let A := residentTapeMachine (ddfBRSetupWidthPorts₃ k) (denseMACWidthFanout 1)
+  let M := warmDdfBRSetup₃ k
+  let fuel := 2*(pword.length+1)
+  let start : FixedBitMultitape.Config DenseMACUnframePhase (tapesR₀ k+1) := (.copy,b)
+  let f (z : FixedBitMultitape.Config DenseMACUnframePhase (tapesR₀ k+1)) :
+      FixedBitMultitape.Config WarmDdfBRSetupPhase (tapesR₀ k+1) := (.inr (.inl z.1),z.2)
+  obtain ⟨Tag,Stop,Bank⟩ := ddfBRSetupWidth_effect₃ k b pword Src Blank
+  obtain ⟨t,T,Seen⟩ := A.runToHalt_of_run start fuel Stop
+  obtain ⟨End,_,Live⟩ := A.runToHalt_spec _ _ _ _ Seen
+  have Step {s z} (H : A.step s=some z) : M.step (f s)=some (f z) := by
+    rcases s with ⟨q,b⟩
+    cases q with
+    | ready => change none=some z at H; cases H
+    | copy =>
+      unfold FixedBitMultitape.step at H ⊢
+      change ((A.transition .copy (fun j => (b j).head)).map _).map _=some (f z)
+      simpa only [Option.map_map,Option.map_some,Function.comp_def] using congrArg (Option.map f) H
+    | back =>
+      unfold FixedBitMultitape.step at H ⊢
+      change ((A.transition .back (fun j => (b j).head)).map _).map _=some (f z)
+      simpa only [Option.map_map,Option.map_some,Function.comp_def] using congrArg (Option.map f) H
+  have Run := (ddf_on_origin CSLibDenseColdFirstRelay
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ColdFirstRelay.live_prefix) A M f
+      (fun H => Step H) t start Live
+  refine ⟨t,T,?_⟩
+  rw [Run,End]
+  exact Prod.ext (congrArg (fun q => Sum.inr (Sum.inl q)) Tag) Bank
+
+private theorem ddfBROnWord_loan₃ (k : Nat) (i : Fin 21) (xs : List Bool)
+    (b : Fin (tapesR₀ k+1) → Tape Bool) (j : Fin 8) (v : Bool) :
+    ddfBROnWord₃ k i xs b (ddfBRSetupBorrow₃ k j v)=b (ddfBRSetupBorrow₃ k j v) := by
+  apply ddfBROnWord_outer₃
+  rw [ddfBRSetupBorrowVal₃]
+  omega
+
+private theorem ddfBROnPadShift_work₃ (k : Nat) (d : Dir)
+    (b : Fin (tapesR₀ k+1) → Tape Bool) (x : Fin 21 × Bool) :
+    ddfBROnPadShift₃ k d b (ddfBRWorkPair₃ k x)=b (ddfBRWorkPair₃ k x) := by
+  apply ddfBROnPadShift_hold₃
+  intro v E
+  have H := ddfBRWorkPair_low₃ k x
+  rw [E,ddfBRSetupBorrowVal₃] at H
+  omega
+
+private theorem ddfBROnCopyGo₃ (k : Nat) (j : Fin 5) (H : j.val<3)
+    (b : Fin (tapesR₀ k+1) → Tape Bool) :
+    (warmDdfBRSetup₃ k).run 1 (.inl (j,.ready),b)=
+      (.inl (⟨j.val+1,by omega⟩,.copy),b) := by
+  have A : j≠4 := fun E => by subst j; omega
+  have B : j≠3 := fun E => by subst j; omega
+  have C : j.val+1<5 := by omega
+  simp only [FixedBitMultitape.run,FixedBitMultitape.advance,FixedBitMultitape.step,
+    warmDdfBRSetup₃,A,B,ite_false,dite_eq_left C,Option.map_some,Option.getD_some,Tape.write_self]
+
+private theorem ddfBROnWidthGo₃ (k : Nat) (b : Fin (tapesR₀ k+1) → Tape Bool) :
+    (warmDdfBRSetup₃ k).run 1 (.inr (.inl .ready),b)=(.inr (.inr (.pack (.left .choose))),b) := by
+  simp [FixedBitMultitape.run,FixedBitMultitape.advance,FixedBitMultitape.step,warmDdfBRSetup₃,
+    Tape.write_self]
+
+/-- The selected setup produces the exact native pack inlet on its original
+board. Its raw inlet is the prior actual R/lc(g)/count receipt with all
+other C0 lanes still clean; its five source words remain literal old loans. -/
+theorem mountedWarmDdfBRSetup_on₃ (k : Nat) (hk : 0<k)
+    (b : Fin (tapesR₀ k+1) → Tape Bool)
+    (rawR rawB seed prime : List Bool) (m a L : Nat) (Pos : 0<a)
+    (SeedWidth : seed.length=m+a) (PrimeWidth : prime.length=m+1)
+    (Raw : ∀ i, b ((warmDdfC0LoanPorts₃ k).address i)=
+      (residentDenseLoadReadyAt k hk
+        (denseFieldPayload rawR rawB [] [] [] (List.replicate L true) [] [] [])).2 i.succ.succ)
+    (Loans : ∀ i : Fin 5, ∀ v, b (ddfBRSetupBorrow₃ k (ddfBRSetupOldRole i) v)=
+      seedPlace ⟨[],(![seed,List.replicate (m+a) false,prime,List.replicate m false,
+        List.replicate a false] : Fin 5 → List Bool) i⟩ v) :
+    let M := warmDdfBRSetup₃ k
+    ∃ (t : Nat) (out : Fin (tapesR₀ k+1) → Tape Bool),
+      t≤warmDdfBRSetupRows m a ∧
+      M.run t (.inl (0,.copy),b)=(.inr (.inr (.pack (.left .choose))),out) ∧
+      (∀ i, out ((warmDdfC0LoanPorts₃ k).address i)=
+        (residentDenseLoadReadyAt k hk (denseFieldPayload rawR rawB seed prime
+          (List.replicate (m+a) false) (List.replicate L true) (List.replicate m false)
+          (List.replicate (m+1) false) (List.replicate (a-1) false))).2 i.succ.succ) ∧
+      ∀ j, engineSpan k≤j.val → out j=b j := by
+  intro M
+  let w := List.replicate (m+a) false
+  let ow := List.replicate m false
+  let pad := List.replicate (a-1) false
+  let b1 := ddfBROnWord₃ k 1 seed b
+  let b2 := ddfBROnWord₃ k 4 w b1
+  let b3 := ddfBROnWord₃ k 7 prime b2
+  let b4 := ddfBROnWord₃ k 9 ow b3
+  let b4r := ddfBROnPadShift₃ k .right b4
+  let b5 := ddfBROnWord₃ k 20 pad b4r
+  let b6 := ddfBROnPadShift₃ k .left b5
+  let b7 := ddfBROnWord₃ k 19 (List.replicate (m+1) false) b6
+  have B0 (j : Fin 21) (H6 : j≠6) (H17 : j≠17) (H18 : j≠18) (v : Bool) :
+      b (ddfBRWorkPair₃ k (j,v))=seedPlace ⟨[],[]⟩ v := by
+    have H := Raw ((residentDenseNumber k).symm (.inl (.inl j,v)))
+    rw [ddfBROnFieldLane₃] at H
+    fin_cases j <;> first | exact (H6 rfl).elim | exact (H17 rfl).elim |
+      exact (H18 rfl).elim | exact H
+  obtain ⟨t0,T0,R0⟩ := ddfBRSetupCopy_live₃ k 0 b [] seed (Loans 0)
+    (B0 1 (by decide) (by decide) (by decide)) (B0 0 (by decide) (by decide) (by decide))
+  obtain ⟨t1,T1,R1⟩ := ddfBRSetupCopy_live₃ k 1 b1 [] w
+    (by intro v; simpa [b1,ddfBROnWord_loan₃] using Loans 1 v)
+    (by
+      intro v
+      change b1 (ddfBRWorkPair₃ k (4,v))=_
+      simpa [b1,ddfBROnWord_here₃] using B0 4 (by decide) (by decide) (by decide) v)
+    (by intro v; simpa [b1,ddfBROnWord_here₃] using B0 0 (by decide) (by decide) (by decide) v)
+  obtain ⟨t2,T2,R2⟩ := ddfBRSetupCopy_live₃ k 2 b2 [] prime
+    (by intro v; simpa [b1,b2,ddfBROnWord_loan₃] using Loans 2 v)
+    (by
+      intro v
+      change b2 (ddfBRWorkPair₃ k (7,v))=_
+      simpa [b1,b2,ddfBROnWord_here₃] using B0 7 (by decide) (by decide) (by decide) v)
+    (by intro v; simpa [b1,b2,ddfBROnWord_here₃] using B0 0 (by decide) (by decide) (by decide) v)
+  obtain ⟨t3,T3,R3⟩ := ddfBRSetupCopy_live₃ k 3 b3 [] ow
+    (by intro v; simpa [b1,b2,b3,ddfBROnWord_loan₃] using Loans 3 v)
+    (by
+      intro v
+      change b3 (ddfBRWorkPair₃ k (9,v))=_
+      simpa [b1,b2,b3,ddfBROnWord_here₃] using B0 9 (by decide) (by decide) (by decide) v)
+    (by intro v; simpa [b1,b2,b3,ddfBROnWord_here₃] using B0 0 (by decide) (by decide) (by decide) v)
+  have PE : List.replicate a false=false::pad := by
+    cases a with
+    | zero => omega
+    | succ a => simp only [pad, Nat.succ_sub_one,List.replicate_succ]
+  have Pad (v : Bool) : b4 (ddfBRSetupBorrow₃ k 7 v)=seedPlace ⟨[],false::pad⟩ v := by
+    have L4 : b (ddfBRSetupBorrow₃ k 7 v)=seedPlace ⟨[],List.replicate a false⟩ v := Loans 4 v
+    simpa [b1,b2,b3,b4,ddfBROnWord_loan₃,PE] using L4
+  obtain ⟨t4,T4,R4⟩ := ddfBRSetupCopy_live₃ k 4 b4r [false] pad
+    (ddfBROnPadSuffix₃ k b4 pad Pad)
+    (by
+      intro v
+      change b4r (ddfBRWorkPair₃ k (20,v))=_
+      simpa [b4r,b1,b2,b3,b4,ddfBROnPadShift_work₃,ddfBROnWord_here₃] using
+        B0 20 (by decide) (by decide) (by decide) v)
+    (by intro v; simpa [b4r,b1,b2,b3,b4,ddfBROnPadShift_work₃,ddfBROnWord_here₃] using
+      B0 0 (by decide) (by decide) (by decide) v)
+  have Back : b6=ddfBROnWord₃ k 20 pad b4 := ddfBROnPadShift_back₃ k b4 pad
+  obtain ⟨t5,T5,R5⟩ := ddfBRSetupWidth_live₃ k b6 prime
+    (by
+      intro v
+      rw [Back]
+      have L2 : b (ddfBRSetupBorrow₃ k 2 v)=seedPlace ⟨[],prime⟩ v := Loans 2 v
+      simpa [b1,b2,b3,b4,ddfBROnWord_loan₃] using L2)
+    (by intro v; rw [Back]; simpa [b1,b2,b3,b4,ddfBROnWord_here₃] using
+      B0 19 (by decide) (by decide) (by decide) v)
+  change M.run t0 (.inl (0,.copy),b)=(.inl (0,.ready),b1) at R0
+  change M.run t1 (.inl (1,.copy),b1)=(.inl (1,.ready),b2) at R1
+  change M.run t2 (.inl (2,.copy),b2)=(.inl (2,.ready),b3) at R2
+  change M.run t3 (.inl (3,.copy),b3)=(.inl (3,.ready),b4) at R3
+  change M.run t4 (.inl (4,.copy),b4r)=(.inl (4,.ready),b5) at R4
+  let b7raw := ddfBROnWord₃ k 19 (List.replicate prime.length false) b6
+  change M.run t5 (.inr (.inl .copy),b6)=(.inr (.inl .ready),b7raw) at R5
+  have Go0 : M.run 1 (.inl (0,.ready),b1)=(.inl (1,.copy),b1) :=
+    ddfBROnCopyGo₃ k 0 (by decide) b1
+  have Go1 : M.run 1 (.inl (1,.ready),b2)=(.inl (2,.copy),b2) :=
+    ddfBROnCopyGo₃ k 1 (by decide) b2
+  have Go2 : M.run 1 (.inl (2,.ready),b3)=(.inl (3,.copy),b3) :=
+    ddfBROnCopyGo₃ k 2 (by decide) b3
+  have Go3 : M.run 1 (.inl (3,.ready),b4)=(.inl (4,.copy),b4r) := by
+    change (M.step (.inl (3,.ready),b4)).getD _=_
+    rw [ddfBROnPadRight₃ k b4 pad Pad]
+    rfl
+  have Go4 : M.run 1 (.inl (4,.ready),b5)=(.inr (.inl .copy),b6) := by
+    change (M.step (.inl (4,.ready),b5)).getD
+      ((.inl (4,.ready),b5) : FixedBitMultitape.Config WarmDdfBRSetupPhase (tapesR₀ k+1))=_
+    rw [ddfBROnPadLeft₃ k b5]; rfl
+  have Go5 : M.run 1 (.inr (.inl .ready),b7raw)=(.inr (.inr (.pack (.left .choose))),b7raw) :=
+    ddfBROnWidthGo₃ k b7raw
+  have WidthEq : b7raw=b7 := by
+    change ddfBROnWord₃ k 19 (List.replicate prime.length false) b6=
+      ddfBROnWord₃ k 19 (List.replicate (m+1) false) b6
+    rw [PrimeWidth]
+  let t := t0+1+t1+1+t2+1+t3+1+t4+1+t5+1
+  have Run : M.run t (.inl (0,.copy),b)=(.inr (.inr (.pack (.left .choose))),b7) := by
+    dsimp only [t]
+    repeat rw [FixedBitMultitape.run_add]
+    rw [R0,Go0,R1,Go1,R2,Go2,R3,Go3,R4,Go4,R5,Go5,WidthEq]
+  have H7 : b7=ddfBROnShape₃ k seed prime m a b := by
+    change ddfBROnWord₃ k 19 (List.replicate (m+1) false) b6=_
+    rw [Back]; rfl
+  refine ⟨t,b7,?_,Run,?_,?_⟩
+  · simp only [w,ow,pad,List.length_replicate,SeedWidth,PrimeWidth] at T0 T1 T2 T3 T4 T5
+    dsimp only [t,warmDdfBRSetupRows]
+    omega
+  · rw [H7]
+    exact ddfBROnShape_eq₃ k hk rawR rawB seed prime m a L b Raw
+  · intro j J
+    rw [H7]
+    simp only [ddfBROnShape₃,ddfBROnWord_outer₃ _ _ _ _ _ J]
+
+private theorem ddfBRSetupPack_run₃ (k : Nat) (i : Nat)
+    (s : FixedBitMultitape.Config (DenseInvokePhase Unit) (tapesR₀ k+1)) :
+    let A := residentTapeMachine (warmDdfC0LoanPorts₃ k) (denseMACPackEntryOnly k)
+    let out := A.run i s
+    (warmDdfBRSetup₃ k).run i (.inr (.inr s.1),s.2)=(.inr (.inr out.1),out.2) := by
+  intro A
+  let f (z : FixedBitMultitape.Config (DenseInvokePhase Unit) (tapesR₀ k+1)) :
+      FixedBitMultitape.Config WarmDdfBRSetupPhase (tapesR₀ k+1) := (.inr (.inr z.1),z.2)
+  have S (z) : (warmDdfBRSetup₃ k).step (f z)=(A.step z).map f := by
+    rcases z with ⟨q,b⟩
+    simp only [f,A,FixedBitMultitape.step,warmDdfBRSetup₃,Option.map_map,Function.comp_def]
+  change (warmDdfBRSetup₃ k).run i (f s)=f (A.run i s)
+  induction i generalizing s with
+  | zero => rfl
+  | succ i ih =>
+    cases E : A.step s <;>
+      simp only [FixedBitMultitape.run,FixedBitMultitape.advance,S,E,Option.map_none,
+        Option.map_some,Option.getD_none,Option.getD_some,ih]
+
+/-- End at the packed-ready local controller and authenticate precisely
+the board it will offer to the native product. There is no arithmetic,
+new field loading, repeated raw capture, or second pack. -/
+theorem mountedWarmDdfBRSetup_ready₃ (k : Nat) (hk : 0<k)
+    (b : Fin (tapesR₀ k+1) → Tape Bool) (xs ys : List (List Bool))
+    (seed prime : List Bool) (m a L : Nat) (Pos : 0<a)
+    (SeedWidth : seed.length=m+a) (PrimeWidth : prime.length=m+1)
+    (Raw : ∀ i, b ((warmDdfC0LoanPorts₃ k).address i)=
+      (residentDenseLoadReadyAt k hk
+        (denseFieldPayload xs.flatten ys.flatten [] [] [] (List.replicate L true) [] [] [])).2 i.succ.succ)
+    (Loans : ∀ i : Fin 5, ∀ v, b (ddfBRSetupBorrow₃ k (ddfBRSetupOldRole i) v)=
+      seedPlace ⟨[],(![seed,List.replicate (m+a) false,prime,List.replicate m false,
+        List.replicate a false] : Fin 5 → List Bool) i⟩ v)
+    (ShapeX : ∀ bits ∈ xs, bits.length=m+1) (ShapeY : ∀ bits ∈ ys, bits.length=m+1) :
+    let px := radixPadded (a-1) xs
+    let py := radixPadded (a-1) ys
+    let active := (ddf_on_origin CSLibDenseOperandPack
+      PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentEntryAt) k hk
+      (residentOperandFields px py seed prime (m+a) L m)
+    ∃ (t : Nat) (out : Fin (tapesR₀ k+1) → Tape Bool),
+      t≤warmDdfBRSetupRows m a+(residentDensePackingBudget (m+1) (a-1) xs.length ys.length+1) ∧
+      (warmDdfBRSetup₃ k).runToHalt t (.inl (0,.copy),b)=
+        some (t,(.inr (.inr (.compute ())),out)) ∧
+      residentTapeView (residentDenseInclusion k)
+        (active.1,fun j => out ((warmDdfC0LoanPorts₃ k).address j))=active ∧
+      ∀ j, engineSpan k≤j.val → out j=b j := by
+  intro px py active
+  obtain ⟨t,prepared,T,Reached,On,Held⟩ := mountedWarmDdfBRSetup_on₃ k hk b xs.flatten ys.flatten
+    seed prime m a L Pos SeedWidth PrimeWidth Raw Loans
+  let P := warmDdfC0LoanPorts₃ k
+  let B := fun i => prepared (P.address i)
+  let A := residentTapeMachine P (denseMACPackEntryOnly k)
+  let M := warmDdfBRSetup₃ k
+  obtain ⟨i,packed,I,Pack,Ready⟩ := mountedDenseMACPackEntryOnly_ready (k:=k) hk B xs ys
+    seed prime (List.replicate (m+1) false) (List.replicate (a-1) false) (m+a) L m On
+    (by simpa only [List.length_replicate] using ShapeX) (by simpa only [List.length_replicate] using ShapeY)
+    (by simp only [List.length_replicate]; omega)
+  let dst := A.run i (.pack (.left .choose),prepared)
+  obtain ⟨E,Frame⟩ := residentTapeRun P (denseMACPackEntryOnly k)
+    (.pack (.left .choose),prepared) i
+  have View : residentTapeView P dst=(.compute (),packed) :=
+    E.trans ((denseMACPackEntryOnly k).runToHalt_spec _ _ _ _ Pack).1
+  have Tag : dst.1=.compute () := congrArg Prod.fst View
+  have All : M.run (t+i) (.inl (0,.copy),b)=(.inr (.inr (.compute ())),dst.2) := by
+    rw [FixedBitMultitape.run_add,Reached]
+    have K := ddfBRSetupPack_run₃ k i (.pack (.left .choose),prepared)
+    change M.run i (.inr (.inr (.pack (.left .choose))),prepared)=(.inr (.inr dst.1),dst.2) at K
+    rw [K,Tag]
+  have Done : M.step (M.run (t+i) (.inl (0,.copy),b))=none := by
+    rw [All]
+    rfl
+  obtain ⟨clock,Clock,Got⟩ := M.runToHalt_of_run (.inl (0,.copy),b) (t+i) Done
+  rw [All] at Got
+  have First := (ddf_on_origin CSLibReciprocalSeedTransfer
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedFirstHaltFuel)
+    M (.inl (0,.copy),b) (.inr (.inr (.compute ())),dst.2) (t+i) clock Got
+  have Bind : (fun j => dst.2 (P.address j))=packed := congrArg Prod.snd View
+  refine ⟨clock,dst.2,Clock.trans (Nat.add_le_add T ?_),First,?_,?_⟩
+  · simpa only [List.length_replicate] using I
+  · change residentTapeView (residentDenseInclusion k) (active.1,fun j => dst.2 (P.address j))=active
+    rw [Bind]
+    simpa only [List.length_replicate] using Ready
+  · intro j J
+    have D : P.select j=none := by
+      cases C : P.select j with
+      | none => rfl
+      | some v =>
+        have Eq := P.exactSelect _ _ C
+        have K := congrArg Fin.val Eq
+        change (warmDdfC0WorkAddress₃ k v).val=j.val at K
+        rw [warmDdfC0WorkAddress_value₃] at K
+        have H := v.isLt
+        change residentDenseTapeCount k+2≤j.val at J
+        omega
+    exact (Frame j D).trans (Held j J)
+
+private theorem ddfBRRawAvoid₃ (k : Nat) (a : Fin (tapesR₀ k+1))
+    (Src : ∀ side v, ddfBRSourcePair₃ k (side,v)≠a)
+    (Work : ∀ (i : Fin 21) v, (i=6 ∨ i=17 ∨ i=18) → ddfBRWorkPair₃ k (i,v)≠a) :
+    (ddfBRUnframePorts₃ k).select a=none ∧ (ddfBRLeadPorts₃ k).select a=none := by
+  constructor
+  · cases E : (ddfBRUnframePorts₃ k).select a with
+    | none => rfl
+    | some j =>
+      have K := (ddfBRUnframePorts₃ k).exactSelect _ _ E
+      let q := ddfBRUnframeNumber j
+      have J : seedPort q.1 q.2=j := ddfBRUnframeNumber.symm_apply_apply j
+      rw [←J,ddfBRUnframeAt₃] at K
+      generalize q.2=v at K
+      generalize q.1=i at K
+      fin_cases i
+      · exact (Src true v K).elim
+      · exact (Work 17 v (Or.inr (Or.inl rfl)) K).elim
+      · exact (Work 6 v (Or.inl rfl) K).elim
+  · cases E : (ddfBRLeadPorts₃ k).select a with
+    | none => rfl
+    | some j =>
+      have K := (ddfBRLeadPorts₃ k).exactSelect _ _ E
+      let q := ddfBRLeadNumber j
+      have J : macComparePort q.1 q.2=j := ddfBRLeadNumber.symm_apply_apply j
+      rw [←J,ddfBRLeadAt₃] at K
+      generalize q.2=v at K
+      generalize q.1=side at K
+      cases side
+      · exact (Src false v K).elim
+      · exact (Work 18 v (Or.inr (Or.inr rfl)) K).elim
+
+private theorem ddfBRRawAvoidCore₃ (k : Nat) (j : Fin (residentDenseTapeCount k))
+    (H : ∀ (i : Fin 21) v, (i=6 ∨ i=17 ∨ i=18) →
+      residentDenseNumber k j≠.inl (.inl i,v)) :
+    let a := (warmDdfC0LoanPorts₃ k).address j
+    (ddfBRUnframePorts₃ k).select a=none ∧ (ddfBRLeadPorts₃ k).select a=none := by
+  intro a
+  apply ddfBRRawAvoid₃
+  · intro side v E
+    have X : a.val<engineSpan k := by
+      change (warmDdfC0WorkAddress₃ k j).val<engineSpan k
+      rw [warmDdfC0WorkAddress_value₃]
+      unfold engineSpan
+      have J := j.isLt
+      omega
+    rw [←E] at X
+    exact (not_lt_of_ge (ddfBRSourcePair_high₃ k (side,v))) X
+  · intro i v I E
+    let l := (residentDenseNumber k).symm (.inl (.inl i,v))
+    have Sel := (warmDdfC0LoanPorts₃ k).selected l
+    change (warmDdfC0LoanPorts₃ k).address l=(warmDdfC0LoanPorts₃ k).address j at E
+    rw [E,(warmDdfC0LoanPorts₃ k).selected j] at Sel
+    exact H i v I ((congrArg (residentDenseNumber k) (Option.some.inj Sel)).trans
+      ((residentDenseNumber k).apply_symm_apply _))
+
+private theorem ddfBRRawAvoidBorrow₃ (k : Nat) (j : Fin 8) (v : Bool) :
+    let a := ddfBRSetupBorrow₃ k j v
+    (ddfBRUnframePorts₃ k).select a=none ∧ (ddfBRLeadPorts₃ k).select a=none := by
+  intro a
+  apply ddfBRRawAvoid₃
+  · intro side u E
+    have H := congrArg Fin.val E
+    change (ddfBRSourcePair₃ k (side,u)).val=(ddfBRSetupBorrow₃ k j v).val at H
+    rw [ddfBRSetupBorrowVal₃] at H
+    have J := j.isLt
+    cases side <;> cases u <;> cases v
+    · change 3*engineSpan k+29=3*engineSpan k+(2*j.val+0) at H; omega
+    · change 3*engineSpan k+29=3*engineSpan k+(2*j.val+1) at H; omega
+    · change 3*engineSpan k+30=3*engineSpan k+(2*j.val+0) at H; omega
+    · change 3*engineSpan k+30=3*engineSpan k+(2*j.val+1) at H; omega
+    · change tapes₃ k+0=3*engineSpan k+(2*j.val+0) at H
+      simp only [tapes₃,tapes,tapeCount] at H; omega
+    · change tapes₃ k+0=3*engineSpan k+(2*j.val+1) at H
+      simp only [tapes₃,tapes,tapeCount] at H; omega
+    · change tapes₃ k+1=3*engineSpan k+(2*j.val+0) at H
+      simp only [tapes₃,tapes,tapeCount] at H; omega
+    · change tapes₃ k+1=3*engineSpan k+(2*j.val+1) at H
+      simp only [tapes₃,tapes,tapeCount] at H; omega
+  · intro i u _ E
+    have H := ddfBRWorkPair_low₃ k (i,u)
+    rw [E] at H
+    change (ddfBRSetupBorrow₃ k j v).val<engineSpan k at H
+    rw [ddfBRSetupBorrowVal₃] at H
+    omega
+
+/-- Only the three actual produced native registers are occupied. The
+original clean bank and the observed raw readbacks supply the exact
+nine-field comparison, and the old outer loans are literal frame. -/
+theorem warmDdfBRRaw_fieldImage₃ (k : Nat) (hk : 0<k)
+    (b out : Fin (tapesR₀ k+1) → Tape Bool) (x y : List Bool) (L : Nat)
+    (Blank : ∀ i, b ((warmDdfC0LoanPorts₃ k).address i)=Tape.mk₁ [])
+    (X : ∀ v, out (ddfBRWorkPair₃ k (17,v))=seedPlace ⟨[],x⟩ v)
+    (C : ∀ v, out (ddfBRWorkPair₃ k (6,v))=seedPlace ⟨[],List.replicate L true⟩ v)
+    (Y : ∀ v, out (ddfBRWorkPair₃ k (18,v))=seedPlace ⟨[],y⟩ v)
+    (Keep : ∀ a, (ddfBRUnframePorts₃ k).select a=none → (ddfBRLeadPorts₃ k).select a=none →
+      out a=b a) :
+    (∀ i, out ((warmDdfC0LoanPorts₃ k).address i)=
+      (residentDenseLoadReadyAt k hk
+        (denseFieldPayload x y [] [] [] (List.replicate L true) [] [] [])).2 i.succ.succ) ∧
+    ∀ j v, out (ddfBRSetupBorrow₃ k j v)=b (ddfBRSetupBorrow₃ k j v) := by
+  refine ⟨?_,fun j v => Keep _ (ddfBRRawAvoidBorrow₃ k j v).1 (ddfBRRawAvoidBorrow₃ k j v).2⟩
+  intro i
+  let num := residentDenseNumber k
+  rcases E : num i with ⟨l,v⟩ | carrier
+  · rcases l with j | loan
+    · have J : num.symm (.inl (.inl j,v))=i :=
+        (congrArg num.symm E.symm).trans (num.symm_apply_apply i)
+      rw [←J,ddfBROnFieldLane₃]
+      change out (ddfBRWorkPair₃ k (j,v))=_
+      by_cases Z6 : j=6
+      · subst j; exact C v
+      by_cases Z17 : j=17
+      · subst j; exact X v
+      by_cases Z18 : j=18
+      · subst j; exact Y v
+      have H (l : Fin 21) (u : Bool) (A : l=6 ∨ l=17 ∨ l=18) :
+          num i≠.inl (.inl l,u) := by
+        intro K
+        have Eq := Sum.inl.inj (E.symm.trans K)
+        have P := Sum.inl.inj (congrArg Prod.fst Eq)
+        rcases A with A | A | A
+        · exact Z6 (P.trans A)
+        · exact Z17 (P.trans A)
+        · exact Z18 (P.trans A)
+      have V := ddfBRRawAvoidCore₃ k i H
+      have W := (Keep _ V.1 V.2).trans (Blank i)
+      rw [←J] at W
+      change out (ddfBRWorkPair₃ k (j,v))=Tape.mk₁ [] at W
+      fin_cases j <;> first | exact (Z6 rfl).elim | exact (Z17 rfl).elim |
+        exact (Z18 rfl).elim | exact W
+    · have H (j : Fin 21) (u : Bool) : num i≠.inl (.inl j,u) := by rw [E]; simp
+      have V := ddfBRRawAvoidCore₃ k i (fun j u _ => H j u)
+      rw [Keep _ V.1 V.2,Blank]
+      have J : num.symm (.inl (.inr loan,v))=i :=
+        (congrArg num.symm E.symm).trans (num.symm_apply_apply i)
+      rw [←J]
+      change Tape.mk₁ []=(ddf_on_origin CSLibDenseOperandPack
+        PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseFieldBankAt) k _
+        (num.symm (.inl (.inr loan,v)))
+      rw [(ddf_on_origin CSLibDenseOperandPack
+        PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseFieldAddress)]
+      rfl
+  · have H (j : Fin 21) (v : Bool) : num i≠.inl (.inl j,v) := by rw [E]; simp
+    have V := ddfBRRawAvoidCore₃ k i (fun j v _ => H j v)
+    rw [Keep _ V.1 V.2,Blank]
+    have J : num.symm (.inr carrier)=i :=
+      (congrArg num.symm E.symm).trans (num.symm_apply_apply i)
+    rw [←J]
+    change Tape.mk₁ []=(ddf_on_origin CSLibDenseOperandPack
+      PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseFieldBankAt) k _
+      (num.symm (.inr carrier))
+    rw [(ddf_on_origin CSLibDenseOperandPack
+      PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseFieldCarrier)]
+
+private abbrev ddfBRSubXPorts₃ :=
+  ddf_on_origin CSLibDenseColdFirstRelay
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ColdFirstRelay.ColdFinalRelay.ddfSubXPorts₃
+
+private def ddfBRSubXNumber : Fin 8 ≃ (Fin 4 × Bool) :=
+  (finProdFinEquiv (m:=4) (n:=2)).symm.trans (Equiv.prodCongr (Equiv.refl _) finTwoEquiv)
+
+private theorem ddfBRSubXLoanAway₃ (k : Nat) (j : Fin 8) (v : Bool) (J : j≠2) :
+    (ddfBRSubXPorts₃ k).select (oldAddress (oldAddress (loanAtIndex k j v)))=none := by
+  let a := oldAddress (oldAddress (loanAtIndex k j v))
+  change (ddfBRSubXPorts₃ k).select a=none
+  cases E : (ddfBRSubXPorts₃ k).select a with
+  | none => rfl
+  | some i =>
+    have H := (ddfBRSubXPorts₃ k).exactSelect a i E
+    let q := ddfBRSubXNumber i
+    have H0 : coldSubPort q.1 q.2=i := ddfBRSubXNumber.symm_apply_apply i
+    rw [←H0,(ddf_on_origin CSLibDenseColdFirstRelay
+      PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ColdFirstRelay.ColdFinalRelay.ddfSubXPort_at₃)] at H
+    let offs : Fin 4 → Nat := ![29,33,4,31]
+    have Val (i : Fin 4) (u : Bool) : (address₃ k ((![4,6,3,5] : Fin 4 → Fin 7) i) u).val=
+        3*engineSpan k+(offs i+(if u then 1 else 0)) := by
+      fin_cases i <;> cases u <;> rfl
+    have A : a.val=3*engineSpan k+(2*j.val+(if v then 1 else 0)) := by cases v <;> rfl
+    have K := congrArg Fin.val H
+    rw [Val,A] at K
+    have Off (i : Fin 4) : offs i=4 ∨ 29≤offs i := by fin_cases i <;> decide
+    have I := j.isLt
+    have N : j.val≠2 := fun h => J (Fin.ext h)
+    have U : (if q.2 then 1 else 0)≤1 := by cases q.2 <;> decide
+    have V : (if v then 1 else 0)≤1 := by cases v <;> decide
+    rcases Off q.1 with h | h <;> omega
+
+/-- Turn the old warm carry loan receipts into the five actual setup
+sources. DDF restores the original p head explicitly; its generic
+off-image frame is used only for the other four loans. Comparison, the
+narrow sweep, and the raw producer do not change any of these owners. -/
+theorem warmDdfBRSetupLoans_from_carry₃ {k m a p : Nat}
+    (ready trimmed : Fin (tapes₃ k) → Tape Bool) (compared : Fin (tapesR₀ k) → Tape Bool)
+    (swept raw : Fin (tapesR₀ k+1) → Tape Bool) (Bword counter : List Bool)
+    (Old : originalLoanHeads k
+      ![Bword,canonicalBits (m+a) (2^(m+a)/p),canonicalBits (m+1) p,List.replicate (m+a) false,
+        counter,List.replicate m false,List.replicate m false,List.replicate a false]
+      (fun l => ready (oldAddress (oldAddress l))))
+    (Prime : ∀ v, trimmed (address₃ k 3 v)=ready (address₃ k 3 v))
+    (DdfFrame : ∀ j, (ddfBRSubXPorts₃ k).select j=none → trimmed j=ready j)
+    (CompareFrame : ∀ j, compared ((ddfR0Core₃ k).address j)=trimmed j)
+    (SweepFrame : ∀ j, warmDdfC0WorkDisposable₃ k j=false → swept j.castSucc=compared j)
+    (RawLoans : ∀ i v, raw (ddfBRSetupBorrow₃ k i v)=swept (ddfBRSetupBorrow₃ k i v)) :
+    ∀ j : Fin 5, ∀ v, raw (ddfBRSetupBorrow₃ k (ddfBRSetupOldRole j) v)=
+      seedPlace ⟨[],(![canonicalBits (m+a) (2^(m+a)/p),List.replicate (m+a) false,
+        canonicalBits (m+1) p,List.replicate m false,List.replicate a false] : Fin 5 → List Bool) j⟩ v := by
+  intro j v
+  let i := ddfBRSetupOldRole j
+  let r := oldAddress (oldAddress (loanAtIndex k i v))
+  let t := (ddfR0Core₃ k).address r
+  have H : engineSpan k≤t.val := by
+    change engineSpan k≤(ddfBRSetupBorrow₃ k i v).val
+    rw [ddfBRSetupBorrowVal₃]
+    omega
+  have D : trimmed r=ready r := by
+    by_cases E : i=2
+    · have R : r=address₃ k 3 v := by dsimp only [r]; rw [E]; cases v <;> rfl
+      rw [R]
+      exact Prime v
+    · exact DdfFrame r (ddfBRSubXLoanAway₃ k i v E)
+  have Keep : raw t.castSucc=ready r :=
+    (RawLoans i v).trans
+      ((SweepFrame _ (warmDdfC0Work_disabled_above₃ k t H)).trans ((CompareFrame r).trans D))
+  change raw t.castSucc=_
+  rw [Keep]
+  have O : ready r=prepackedWordTape []
+      ((![Bword,canonicalBits (m+a) (2^(m+a)/p),canonicalBits (m+1) p,List.replicate (m+a) false,
+        counter,List.replicate m false,List.replicate m false,List.replicate a false] : Fin 8 → List Bool) i) v := by
+    cases v
+    · exact Old i false
+    · exact Old i true
+  rw [O]
+  fin_cases j <;> exact prepackedWordTape_eq _ _ _
+
+open PrimeFieldFactorization in
+/-- Starting at the actual selected loan cut, capture the same R and last
+test coefficient once and hand their reached board to the existing paid
+setup. The setup words are inherited from the earlier warm return; no new
+seed, modulus load, retired-axis sweep, or native product is performed. -/
+theorem mountedWarmDdfBRPacked₃ {k p : Nat} [Fact p.Prime] (hk : 0<k)
+    (a : Nat) (Pos : 0<a) (rs gs : List (ZMod p))
+    (ready trimmed : Fin (tapes₃ k) → Tape Bool) (compared : Fin (tapesR₀ k) → Tape Bool)
+    (swept : Fin (tapesR₀ k+1) → Tape Bool) (Bword counter : List Bool)
+    (Blank : ∀ i, swept ((warmDdfC0LoanPorts₃ k).address i)=Tape.mk₁ [])
+    (Residue : ∀ v, compared ((ddfR0Cmp₃ k).address (macComparePort true v))=
+      macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients rs⟩ v)
+    (Test : ∀ v, trimmed (address₃ k 4 v)=
+      macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients gs⟩ v)
+    (CanG : PublicFactorInputCodec.CanonicalDense gs)
+    (Old : originalLoanHeads k
+      ![Bword,
+        canonicalBits (PublicFactorInputCodec.rawWidth p+a) (2^(PublicFactorInputCodec.rawWidth p+a)/p),
+        canonicalBits (PublicFactorInputCodec.rawWidth p+1) p,
+        List.replicate (PublicFactorInputCodec.rawWidth p+a) false,counter,
+        List.replicate (PublicFactorInputCodec.rawWidth p) false,
+        List.replicate (PublicFactorInputCodec.rawWidth p) false,
+        List.replicate a false] (fun l => ready (oldAddress (oldAddress l))))
+    (Prime : ∀ v, trimmed (address₃ k 3 v)=ready (address₃ k 3 v))
+    (DdfFrame : ∀ j, (ddfBRSubXPorts₃ k).select j=none → trimmed j=ready j)
+    (CompareFrame : ∀ j, compared ((ddfR0Core₃ k).address j)=trimmed j)
+    (SweepFrame : ∀ j, warmDdfC0WorkDisposable₃ k j=false → swept j.castSucc=compared j) :
+    let m := PublicFactorInputCodec.rawWidth p
+    let L := rs.length
+    let xs := rs.map (fun x => canonicalBits (m+1) x.val)
+    let ys := [canonicalBits (m+1) (PublicFactorOutputCodec.ofDense gs).leadingCoeff.val]
+    let seed := canonicalBits (m+a) (2^(m+a)/p)
+    let prime := canonicalBits (m+1) p
+    let active := (ddf_on_origin CSLibDenseOperandPack
+      PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentEntryAt) k hk
+      (residentOperandFields (radixPadded (a-1) xs) (radixPadded (a-1) ys)
+        seed prime (m+a) L m)
+    ∃ (t : Nat) (out : Fin (tapesR₀ k+1) → Tape Bool),
+      t≤(2*(L*((m+1)+1)+1)+1+
+          macLeadCost (PublicFactorInputCodec.paddedCoefficients gs.dropLast).length (m+1))+1+
+          (warmDdfBRSetupRows m a+(residentDensePackingBudget (m+1) (a-1) L 1+1)) ∧
+      (warmDdfBRPacked₃ k).runToHalt t (.inl (.inl .copy),swept)=
+        some (t,(.inr (.inr (.inr (.compute ()))),out)) ∧
+      residentTapeView (residentDenseInclusion k)
+        (active.1,fun j => out ((warmDdfC0LoanPorts₃ k).address j))=active ∧
+      ∀ j, engineSpan k≤j.val → out j=swept j := by
+  intro m L xs ys seed prime active
+  have OnR (v : Bool) : swept (ddfBRSourcePair₃ k (true,v))=
+      macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients rs⟩ v :=
+    (SweepFrame _ (warmDdfC0Work_disabled_above₃ k _
+      (ddfBRSourcePair_high₃ k (true,v)))).trans (Residue v)
+  have OnG (v : Bool) : swept (ddfBRSourcePair₃ k (false,v))=
+      macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients gs⟩ v := by
+    refine (SweepFrame _ (warmDdfC0Work_disabled_above₃ k _
+      (ddfBRSourcePair_high₃ k (false,v)))).trans ?_
+    change compared ((ddfR0Cmp₃ k).address (macComparePort false v))=_
+    rw [ddfR0Cmp_at₃]
+    exact (CompareFrame (address₃ k 4 v)).trans (Test v)
+  obtain ⟨r,raw,Rcost,Rrun,X,C,Y,Source,Keep⟩ :=
+    mountedWarmDdfBRRaw₃ swept rs gs Blank OnR OnG CanG
+  have XR (v : Bool) : raw (ddfBRWorkPair₃ k (17,v))=seedPlace ⟨[],xs.flatten⟩ v := by
+    simpa only [xs,List.flatMap_def,m,PublicNonmonicPowerIngress.mountedWidth] using X v
+  have YR (v : Bool) : raw (ddfBRWorkPair₃ k (18,v))=seedPlace ⟨[],ys.flatten⟩ v := by
+    simpa only [ys,List.flatten_cons,List.flatten_nil,List.append_nil,
+      m,PublicNonmonicPowerIngress.mountedWidth] using Y v
+  obtain ⟨Raw,Borrow⟩ := warmDdfBRRaw_fieldImage₃ k hk swept raw xs.flatten ys.flatten L
+    Blank XR C YR Keep
+  have Loans := warmDdfBRSetupLoans_from_carry₃ ready trimmed compared swept raw Bword counter
+    Old Prime DdfFrame CompareFrame SweepFrame Borrow
+  have ShapeX (bits : List Bool) (H : bits∈xs) : bits.length=m+1 := by
+    change bits∈rs.map (fun x => canonicalBits (m+1) x.val) at H
+    rcases List.mem_map.mp H with ⟨x,_,rfl⟩
+    exact canonicalBits_length _ _
+  have ShapeY (bits : List Bool) (H : bits∈ys) : bits.length=m+1 := by
+    change bits∈[canonicalBits (m+1) (PublicFactorOutputCodec.ofDense gs).leadingCoeff.val] at H
+    rw [List.mem_singleton.mp H]
+    exact canonicalBits_length _ _
+  obtain ⟨q,out,Qcost,Qrun,On,Hold⟩ :=
+    mountedWarmDdfBRSetup_ready₃ k hk raw xs ys seed prime m a L Pos
+      (canonicalBits_length _ _) (canonicalBits_length _ _) Raw Loans ShapeX ShapeY
+  let A := warmDdfBRRaw₃ k
+  let D := warmDdfBRSetup₃ k
+  let go : DenseMACUnframePhase ⊕ DenseMACLeadPhase → Bool :=
+    fun q => match q with | .inr .done => true | _ => false
+  let start : WarmDdfBRSetupPhase := .inl (0,.copy)
+  let src : FixedBitMultitape.Config (DenseMACUnframePhase ⊕ DenseMACLeadPhase) (tapesR₀ k+1) :=
+    (.inl .copy,swept)
+  let mid : FixedBitMultitape.Config (DenseMACUnframePhase ⊕ DenseMACLeadPhase) (tapesR₀ k+1) :=
+    (.inr .done,raw)
+  let dst : FixedBitMultitape.Config WarmDdfBRSetupPhase (tapesR₀ k+1) :=
+    (.inr (.inr (.compute ())),out)
+  have Rfirst : A.runToHalt r src=some (r,mid) := Rrun
+  have Qfirst : D.runToHalt q (start,raw)=some (q,dst) := Qrun
+  obtain ⟨At,Stop,_⟩ := A.runToHalt_spec _ _ _ _ Rfirst
+  obtain ⟨u,U,Enter⟩ := (ddf_on_origin CSLibDenseMACPrefix
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macPaidThen_first)
+      A D go start src mid r At Stop rfl
+  obtain ⟨t,T,Run⟩ := (ddf_on_origin CSLibDenseMACPrefix
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macPaidThen_finish)
+      A D go start src raw dst u q Enter Qfirst
+  have RC : r≤2*(L*((m+1)+1)+1)+1+
+      macLeadCost (PublicFactorInputCodec.paddedCoefficients gs.dropLast).length (m+1) := by
+    simpa only [L,m,PublicNonmonicPowerIngress.mountedWidth] using Rcost
+  have QC : q≤warmDdfBRSetupRows m a+(residentDensePackingBudget (m+1) (a-1) L 1+1) := by
+    simpa only [xs,ys,List.length_map,List.length_singleton,L] using Qcost
+  refine ⟨t,out,by omega,Run,On,?_⟩
+  intro j J
+  refine (Hold j J).trans ?_
+  by_cases E : ∃ side v, ddfBRSourcePair₃ k (side,v)=j
+  · rcases E with ⟨side,v,rfl⟩
+    exact Source side v
+  · have H := ddfBRRawAvoid₃ k j (fun s v h => E ⟨s,v,h⟩) (by
+      intro i v _ H
+      have K := ddfBRWorkPair_low₃ k (i,v)
+      rw [H] at K
+      exact (not_lt_of_ge J) K)
+    exact Keep j H.1 H.2
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ColdFirstRelay.ColdFinalRelay
