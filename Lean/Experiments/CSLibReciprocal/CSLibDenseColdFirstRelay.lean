@@ -12784,19 +12784,20 @@ private theorem fixedFReturnKeepsC0Input₃ (k : Nat) :
       · cases v <;> exact T.trans (Nat.le_add_right _ _)
     exact (Nat.not_lt_of_ge Away (X.symm ▸ Small)).elim
 
-/-- Only the resident words read by the next fixed-F serializer, in
-    the existing eight-loan layout and its separate long count. -/
-def WarmSerialOldFrame₃ (k : Nat) (b z : Fin (tapes₃ k) → Tape Bool) : Prop :=
-  (∀ i v, z (oldAddress (oldAddress (loanAtIndex k i v)))=
-    b (oldAddress (oldAddress (loanAtIndex k i v)))) ∧
-  ∀ v, z (oldAddress (c2CountAddress k v))=b (oldAddress (c2CountAddress k v))
+/-- Exact old heads for the next fixed-F round: eight loans, its long
+    count, and the original stationary divisor. -/
+structure WarmSerialOldFrame₃ (k : Nat) (b z : Fin (tapes₃ k) → Tape Bool) : Prop where
+  loans : ∀ i v, z (oldAddress (oldAddress (loanAtIndex k i v)))=
+    b (oldAddress (oldAddress (loanAtIndex k i v)))
+  count : ∀ v, z (oldAddress (c2CountAddress k v))=b (oldAddress (c2CountAddress k v))
+  divisor : ∀ v, z (oldAddress (divisorAddress k v))=b (oldAddress (divisorAddress k v))
 
 private theorem fixedFReturnSerializerFrame₃ (k : Nat) {b z : Fin (tapes₃ k) → Tape Bool}
     (Width : ∀ v, z (address₃ k 2 v)=b (address₃ k 2 v))
     (Prime : ∀ v, z (address₃ k 3 v)=b (address₃ k 3 v))
     (Keep : ∀ j, (returnLanes₃ k).select j=none → z j=b j) :
     WarmSerialOldFrame₃ k b z := by
-  refine ⟨?_,?_⟩
+  refine ⟨?_,?_,?_⟩
   · intro i v
     by_cases I₂ : i=2
     · subst i
@@ -12816,6 +12817,8 @@ private theorem fixedFReturnSerializerFrame₃ (k : Nat) {b z : Fin (tapes₃ k)
     have A₆ : i.val≠6 := fun E => I₆ (Fin.ext E)
     change 2*i.val+bitOffset v≠(![16,12,4] : Fin 3 → Nat) q+bitOffset u
     fin_cases q <;> cases v <;> cases u <;> simp [bitOffset] <;> omega
+  · intro v
+    exact Keep _ (returnKeepsSecondLoans₃ k _ (by cases v <;> exact Nat.le_add_right _ _))
   · intro v
     exact Keep _ (returnKeepsSecondLoans₃ k _ (by cases v <;> exact Nat.le_add_right _ _))
 
@@ -12893,12 +12896,12 @@ private theorem fixedFWarmKeepsOld₃ (k : Nat) (j : Fin (tapes k))
       omega
 
 
-/-- The actual carry frame leaves all next serializer loans and the
-    long count on their original heads. -/
+/-- The actual carry leaves the old loans, long count and original
+    fixed divisor on their existing heads. -/
 theorem warmCarrySerializerFrame₃ (k : Nat) {b z : Fin (tapes₃ k) → Tape Bool}
     (Keep : ∀ j, (warmCarryLanes₃ k).select j=none → z j=b j) :
     WarmSerialOldFrame₃ k b z := by
-  refine ⟨?_,?_⟩
+  refine ⟨?_,?_,?_⟩
   · intro i v
     refine Keep _ (fixedFWarmKeepsOld₃ k _ ?_)
     intro l H
@@ -12909,6 +12912,10 @@ theorem warmCarrySerializerFrame₃ (k : Nat) {b z : Fin (tapes₃ k) → Tape B
     refine Keep _ (fixedFWarmKeepsOld₃ k _ ?_)
     intro l H
     cases v <;> cases l <;> simp [c2CountAddress,tailAddress,tapeCount,bitOffset] at H
+  · intro v
+    refine Keep _ (fixedFWarmKeepsOld₃ k _ ?_)
+    intro l H
+    cases v <;> cases l <;> simp [divisorAddress,tailAddress,tapeCount,bitOffset] at H
 
 /-- The warm carry leaves the spent physical C0 wire on its old head. -/
 theorem warmCarryKeepsC0Input₃ (k : Nat) :
