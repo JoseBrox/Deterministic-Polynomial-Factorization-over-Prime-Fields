@@ -350,4 +350,166 @@ private theorem mountedWarmSquareSerial_fixedF₃ {k p : Nat} [Fact p.Prime]
   exact ⟨T,ready,out,Timed.1,Exact.1,Exact.2,OWire,OMark,ORaw,Tick,
     fun q JW JM JR => (RetireFrame q JM JR).trans (SerialFrame q JW JM)⟩
 
+/-- Actual native C0 tag reader on the already metered board. -/
+private def warmSquareNextC0Start₃ (k : Nat) (hk : 0<k) : WarmResetPhase₃ k hk :=
+  .inl (.inl (start₃ k hk))
+
+private def warmSquareNextC0AfterTag₃ (k : Nat) (hk : 0<k) (bit : Bool) :
+    WarmResetPhase₃ k hk :=
+  let p : PrepackedLoadPhase := if bit then .digit else .back .rewindStart
+  let q : Phase k hk := .inl (.inl (.inl (0,p)))
+  .inl (.inl (.inl (.inl q)))
+
+/-- The only new dispatch is at markerReady, and it performs the first
+    native C0 loader row, including its original meter action. -/
+private def warmSquareNextC0Machine₃ {k : Nat} (hk : 0<k) (Hk : 1<k) :
+    FixedBitMultitape (WarmSquareSerialTag₃ k hk) (tapes₃ k+1) :=
+  let M := warmSquareSerialMachine₃ hk Hk
+  { M with transition := fun q h =>
+    match q with
+    | .inr .markerReady =>
+      ((warmResetMachine₃ hk Hk).transition (warmSquareNextC0Start₃ k hk) h).map
+        (fun (t,row) => (.inl t,row))
+    | _ => M.transition q h }
+
+private theorem warmSquareNextC0_gate₃ {k : Nat} (hk : 0<k) (Hk : 1<k)
+    (b : Fin (tapes₃ k+1) → Tape Bool) :
+    (warmSquareNextC0Machine₃ hk Hk).step (.inr .markerReady,b) =
+      ((warmResetMachine₃ hk Hk).step (warmSquareNextC0Start₃ k hk,b)).map
+        (fun (q,t) => (.inl q,t)) := by
+  simp only [FixedBitMultitape.step,warmSquareNextC0Machine₃,Option.map_map]
+  rfl
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 1500000 in
+private theorem warmSquareNextC0_tag₃ {k : Nat} (hk : 0<k) (Hk : 1<k)
+    (h : Fin (tapes₃ k+1) → Bool) :
+    ((warmResetMachine₃ hk Hk).transition (warmSquareNextC0Start₃ k hk) h).map Prod.fst =
+      some (warmSquareNextC0AfterTag₃ k hk (h (warmSerialC0Input₃ k))) := rfl
+
+private theorem warmSquareNextC0_meterRow₃ {k : Nat} (hk : 0<k) (Hk : 1<k)
+    (h : Fin (tapes₃ k+1) → Bool) (q : WarmResetPhase₃ k hk) (row : Row (tapes₃ k+1))
+    (E : (warmResetMachine₃ hk Hk).transition (warmSquareNextC0Start₃ k hk) h=some (q,row)) :
+    row (Fin.last (tapes₃ k))=(true,some Dir.right) := by
+  let A := warmEntryMachine₃ hk Hk (warmCarry₃ k) .probe
+  let heads : Fin (tapes₃ k) → Bool := fun i => h i.castSucc
+  change (match A.transition (.inl (start₃ k hk)) heads with
+    | some (s,r) => some (Sum.inl s,Fin.lastCases (true,some Dir.right) r)
+    | none => none) = some (q,row) at E
+  cases V : A.transition (.inl (start₃ k hk)) heads with
+  | none => rw [V] at E; cases E
+  | some u =>
+    rcases u with ⟨s,r⟩
+    rw [V] at E
+    have H : Fin.lastCases (true,some Dir.right) r=row :=
+      congrArg Prod.snd (Option.some.inj E)
+    rw [← H]
+    simp only [Fin.lastCases_last]
+
+private theorem warmSquareNextC0_livePrefixStep₃ {k : Nat} (hk : 0<k) (Hk : 1<k)
+    {s t : FixedBitMultitape.Config (WarmSquareSerialTag₃ k hk) (tapes₃ k+1)}
+    (E : (warmSquareSerialMachine₃ hk Hk).step s=some t) :
+    (warmSquareNextC0Machine₃ hk Hk).step s=some t := by
+  rcases s with ⟨p,b⟩
+  cases p with
+  | inl p => exact E
+  | inr p =>
+    cases p with
+    | «prefix» p => exact E
+    | rest p => exact E
+    | serialized => exact E
+    | markerReady =>
+      change none=some t at E
+      cases E
+
+/-- Consume the literal markerReady halt produced by the paid square
+    serializer. The same packet/cursor remains at the cut, and the next
+    clock tick is the first actual native C0 row, not a phase-only hold.
+    No subsequent loader row is asserted. -/
+private theorem mountedWarmSquare_nextC0Row₃ {k : Nat} (hk : 0<k) (Hk : 1<k)
+    (start : FixedBitMultitape.Config (WarmSquareSerialTag₃ k hk) (tapes₃ k+1))
+    (n : Nat) (ready out : Fin (tapes₃ k+1) → Tape Bool) (packet : List Bool)
+    (Paid : (warmSquareSerialMachine₃ hk Hk).runToHalt n start=some (n,(.inr .markerReady,out)))
+    (Wire : out (warmSerialC0Input₃ k)=Tape.mk₁ packet)
+    (Tick : ready (Fin.last (tapes₃ k))=Tape.mk₁ [])
+    (Park : ∀ i, i≠warmSerialC0Input₃ k → i≠warmSerialMark₃ k →
+      (∀ v, i≠warmSerialOperand₃ k v) → out i=ready i) :
+    let M := warmSquareNextC0Machine₃ hk Hk
+    let hbit := (out (warmSerialC0Input₃ k)).head
+    let st := warmSquareNextC0AfterTag₃ k hk hbit
+    ∃ b : Fin (tapes₃ k+1) → Tape Bool,
+      (warmResetMachine₃ hk Hk).step (warmSquareNextC0Start₃ k hk,out)=some (st,b) ∧
+      M.step (.inr .markerReady,out)=some (.inl st,b) ∧
+      M.run n start=(.inr .markerReady,out) ∧
+      (M.run n start).2 (warmSerialC0Input₃ k)=Tape.mk₁ packet ∧
+      WarmSquareSerialLive M (n+1) start (.inl st,b) ∧
+      out (Fin.last (tapes₃ k))=Tape.mk₁ [] ∧
+      b (Fin.last (tapes₃ k))=Tape.mk₂ [true] [] := by
+  intro M hbit st
+  let m := Fin.last (tapes₃ k)
+  have Apart (j : Fin (tapes₃ k)) : m≠j.castSucc := by
+    intro E
+    have H := congrArg Fin.val E
+    change tapes₃ k=j.val at H
+    exact (Nat.ne_of_lt j.isLt) H.symm
+  have Fresh : out m=Tape.mk₁ [] :=
+    (Park m (Apart _) (Apart _) (fun v => Apart (address₃ k 6 v))).trans Tick
+  let A := warmResetMachine₃ hk Hk
+  let h := fun j => (out j).head
+  let q₀ := warmSquareNextC0Start₃ k hk
+  have Tag := warmSquareNextC0_tag₃ hk Hk h
+  change ((A.transition q₀ h).map Prod.fst)=some st at Tag
+  cases E : A.transition q₀ h with
+  | none => rw [E] at Tag; cases Tag
+  | some u =>
+    rcases u with ⟨q,row⟩
+    have Q : q=st := by simpa only [E,Option.map_some,Option.some.injEq] using Tag
+    let b := fun i =>
+      let w := (out i).write (row i).1
+      match (row i).2 with
+      | none => w
+      | some d => w.move d
+    have Native : A.step (q₀,out)=some (st,b) := by
+      change ((A.transition q₀ h).map _) = _
+      rw [E,Q]
+      rfl
+    have New : M.step (.inr .markerReady,out)=some (.inl st,b) := by
+      rw [show M=warmSquareNextC0Machine₃ hk Hk from rfl,warmSquareNextC0_gate₃,Native]
+      rfl
+    have Mark : b m = Tape.mk₂ [true] [] := by
+      have Action : row m=(true,some Dir.right) := warmSquareNextC0_meterRow₃ hk Hk h q row E
+      change (match (row m).2 with
+        | none => (out m).write (row m).1
+        | some d => ((out m).write (row m).1).move d) = _
+      rw [Action,Fresh]
+      have Append (p : List Bool) :
+          ((Tape.mk₂ p []).write true).move .right=Tape.mk₂ (true::p) [] := by
+        simp only [Tape.mk₂,Tape.mk',Tape.write,Tape.move,ListBlank.cons_mk]
+        rfl
+      exact Append []
+    let O := warmSquareSerialMachine₃ hk Hk
+    obtain ⟨End,_,Live⟩ := O.runToHalt_spec start n n (.inr .markerReady,out) Paid
+    have P := warmSquareSerial_lift O M id (fun H => warmSquareNextC0_livePrefixStep₃ hk Hk H)
+      n start Live
+    rw [End] at P
+    change WarmSquareSerialLive M n start (.inr .markerReady,out) at P
+    have One : WarmSquareSerialLive M 1 (.inr .markerReady,out) (.inl st,b) := by
+      refine ⟨by simp only [FixedBitMultitape.run,FixedBitMultitape.advance,New,Option.getD_some],?_⟩
+      intro i I
+      have K : i=0 := by omega
+      subst i
+      change M.step (.inr .markerReady,out)≠none
+      rw [New]
+      exact Option.some_ne_none _
+    have Read : (M.run n start).2 (warmSerialC0Input₃ k)=Tape.mk₁ packet := by
+      rw [P.1]
+      exact Wire
+    exact ⟨b,Native,New,P.1,Read,warmSquareSerial_join M P One,Fresh,Mark⟩
+
+/- Apply to the same witnesses returned by mountedWarmSquareSerial_fixedF₃:
+   Paid = the markerReady first halt, Wire = its packet equality,
+   Tick/Park = its existing meter and off-three frame. The old measured
+   prefix stays n; the only additional live step is native C0 tag read.
+   No full reload, next arithmetic product or DDF dispatch is asserted. -/
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ColdFirstRelay.ColdFinalRelay
