@@ -165,6 +165,24 @@ theorem seed (old : WordHead) (n : Nat) (p : List Bool) (H : old.rest.length=n) 
   rw [L] at M
   exact M
 
+/-- Archive the actual old companion while authoring a zero on the
+existing blank append head. Uses the identical paid Sweep as seed. -/
+theorem seed_zero (old : WordHead) (n : Nat) (p : List Bool) (H : old.rest.length=n) :
+    execute tick (cost n) ⟨.forward,.retire old false,⟨p,[]⟩,[.start],[]⟩ =
+      (⟨.ready,.retire ⟨old.rest.reverse++old.past,[]⟩ false,
+        ⟨p,canonicalBits n 0⟩,[.start],[]⟩,[]) := by
+  have T := retired_reads old.rest old.past false
+  rw [H,identity_canonical] at T
+  let z : Source := .retire ⟨old.rest.reverse++old.past,[]⟩ false
+  have H' : Reads (.retire old false) (canonicalBits n 0) z := by
+    cases old
+    simpa [bitN,z] using T
+  have D : feed z=.endField z := rfl
+  have M := transfer H' D p
+  have L : (canonicalBits n 0).length=n := by simp [canonicalBits,encode_length]
+  rw [L] at M
+  exact M
+
 private theorem exponent_reads (bs : List Bool) (p rest : List Token) :
     Reads (.exponent ⟨p,bs.map .bit++ .close::rest⟩) bs
       (.exponent ⟨(bs.map .bit).reverse++p,.close::rest⟩) := by

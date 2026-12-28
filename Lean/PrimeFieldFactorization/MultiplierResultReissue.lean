@@ -621,6 +621,12 @@ theorem valueFold_pow (p y : Nat) (bs : List Bool) (e : Nat) :
     rw [valueFold,round_pow,ih]
     rfl
 
+/-- The nonselected operand heads and the scratch anchor of the actual
+Euler frame. This is a proof-only view, not a new layout. -/
+def EulerSpareFrame (n : Nat) (r : CycleFrame) : Prop :=
+  let t := selectRoles r.roles r.tapes
+  t.t1.rest.length = n ∧ t.t2.rest = [] ∧ r.left = [.start] ∧ r.here = []
+
 private theorem square_and_multiply_history (q : TapeRoles) (n p y : Nat)
     (pa py po pm seen bp ep bs : List Bool) (hp : p < 2^n) (p1 : 1<p) (hy : y<p) :
     let base : WordHead := ⟨bp,canonicalBits n y⟩
@@ -628,6 +634,7 @@ private theorem square_and_multiply_history (q : TapeRoles) (n p y : Nat)
       r.modulus = ⟨pm,(encode n 0 0 p).map Digit.p⟩ ∧
       (selectRoles r.roles r.tapes).t0.rest.length = n ∧
       represented id (selectRoles r.roles r.tapes).t0.rest = y^(exponentFold bs 0)%p ∧
+      EulerSpareFrame n r ∧
       ChargedSegment powerTick
         (.scan (cycleFrameAt q n 1 0 p pa py po pm seen []) base ⟨ep,bs⟩)
         (.done r base ⟨bs.reverse++ep,[]⟩) out (powerBudget n bs) := by
@@ -641,14 +648,15 @@ private theorem square_and_multiply_history (q : TapeRoles) (n p y : Nat)
     dsimp [a]
     rw [← h1,valueFold_pow]
   have hA : a < 2^n := V ▸ Nat.lt_trans (Nat.mod_lt _ hp0) hp
-  refine ⟨r,out,?_,?_,?_,?_,E⟩
+  refine ⟨r,out,?_,?_,?_,?_,?_,E⟩
   · exact congrArg (fun bits => (⟨bits,[]⟩ : WordHead)) hs
   · simp only [r,cycleFrameAt,canonical_modulus n a 0 x' 0 p]
   · simp [r,cycleFrameAt,select_issue,encode_length]
-  change represented id (selectRoles q' (issuePhysical q'
-    ⟨⟨pa',(encode n a x' p).map Digit.x⟩,⟨py',(encode n a x' p).map Digit.y⟩,⟨po',[]⟩⟩)).t0.rest = _
-  rw [select_issue,represented_map]
-  exact ((encode_read n a x' p hA (Nat.lt_trans hx' hp) hp).1).trans V
+  · change represented id (selectRoles q' (issuePhysical q'
+      ⟨⟨pa',(encode n a x' p).map Digit.x⟩,⟨py',(encode n a x' p).map Digit.y⟩,⟨po',[]⟩⟩)).t0.rest = _
+    rw [select_issue,represented_map]
+    exact ((encode_read n a x' p hA (Nat.lt_trans hx' hp) hp).1).trans V
+  · simp [EulerSpareFrame,r,cycleFrameAt,select_issue,encode_length]
 
 /-- Executable modular powering from a mounted one, fixed reduced base,
 and a mounted high-to-low exponent. The returned live word is the
@@ -661,7 +669,7 @@ theorem square_and_multiply (q : TapeRoles) (n p y : Nat)
       ChargedSegment powerTick
         (.scan (cycleFrameAt q n 1 0 p pa py po pm seen []) base ⟨ep,bs⟩)
         (.done r base ⟨bs.reverse++ep,[]⟩) out (powerBudget n bs) := by
-  obtain ⟨r,out,_,_,L,V,H⟩ :=
+  obtain ⟨r,out,_,_,L,V,_,H⟩ :=
     square_and_multiply_history q n p y pa py po pm seen bp ep bs hp p1 hy
   exact ⟨r,out,L,V,H⟩
 
@@ -672,6 +680,10 @@ private def place (r : CycleFrame) (h : WordHead) : CycleFrame :=
 
 private theorem read_place (r : CycleFrame) (h : WordHead) : operand (place r h) = h := by
   simp [operand,place,select_issue]
+
+private theorem eulerSpareFrame_place (n : Nat) (r : CycleFrame) (h : WordHead)
+    (F : EulerSpareFrame n r) : EulerSpareFrame n (place r h) := by
+  simpa only [EulerSpareFrame,place,select_issue] using F
 
 private theorem place_place (r : CycleFrame) (x y : WordHead) : place (place r x) y = place r y := by
   simp [place,select_issue]
@@ -804,6 +816,7 @@ private theorem mounted_euler_history (role : TapeRoles) (n q D : Nat)
     let ok := decide (y^((q-1)/2)%q=1)
     ∃ r out, r.multiplier = ⟨powerHistory n q y e 1 seen,[]⟩ ∧
       r.modulus = ⟨pm,(encode n 0 0 q).map Digit.p⟩ ∧ (operand r).rest = [] ∧
+      EulerSpareFrame n r ∧
       ChargedSegment eulerTick
       (.power (.scan (cycleFrameAt role n 1 0 q pa py po pm seen []) base ⟨ep,e⟩))
       (.done ok r base ⟨e.reverse++ep,[]⟩) (out++[ok]) (powerBudget n e + (n+2)) := by
@@ -812,7 +825,7 @@ private theorem mounted_euler_history (role : TapeRoles) (n q D : Nat)
   let base : WordHead := ⟨bp,canonicalBits n y⟩
   have yr : y < q := by dsimp [y]; omega
   have p1 : 1<q := by omega
-  obtain ⟨r,out,M,Q,L,V,H⟩ := square_and_multiply_history role n q y pa py po pm seen bp ep e hq p1 yr
+  obtain ⟨r,out,M,Q,L,V,S,H⟩ := square_and_multiply_history role n q y pa py po pm seen bp ep e hq p1 yr
   have expEq : exponentFold e 0 = (q-1)/2 := by
     change exponentFold (canonicalBits n (q/2)).reverse 0 = (q-1)/2
     rw [exponent_reverse,Nat.mul_zero,Nat.zero_add,canonical_val _ _ (by omega)]
@@ -827,7 +840,9 @@ private theorem mounted_euler_history (role : TapeRoles) (n q D : Nat)
   have B : ChargedSegment eulerTick (.low r base ⟨e.reverse++ep,[]⟩)
       (.done (decide (y^((q-1)/2)%q=1)) z base ⟨e.reverse++ep,[]⟩)
       [decide (y^((q-1)/2)%q=1)] (n+1) := ⟨n+1,Nat.le_refl _,C⟩
-  refine ⟨z,out,M,Q,?_,?_⟩
+  have K : EulerSpareFrame n z :=
+    eulerSpareFrame_place n r ⟨(operand r).rest.reverse++(operand r).past,[]⟩ S
+  refine ⟨z,out,M,Q,?_,K,?_⟩
   · change (operand (place r ⟨(operand r).rest.reverse++(operand r).past,[]⟩)).rest = []
     rw [read_place]
   · simpa only [Nat.add_assoc,Nat.add_comm 1 (n+1)] using A.join B
@@ -847,7 +862,7 @@ theorem mounted_euler (role : TapeRoles) (n q D : Nat)
     ∃ r out, ChargedSegment eulerTick
       (.power (.scan (cycleFrameAt role n 1 0 q pa py po pm seen []) base ⟨ep,e⟩))
       (.done ok r base ⟨e.reverse++ep,[]⟩) (out++[ok]) (powerBudget n e + (n+2)) := by
-  obtain ⟨r,out,_,_,_,E⟩ := mounted_euler_history role n q D pa py po pm seen bp ep hq qbig odd nonzero
+  obtain ⟨r,out,_,_,_,_,E⟩ := mounted_euler_history role n q D pa py po pm seen bp ep hq qbig odd nonzero
   exact ⟨r,out,E⟩
 
 private theorem euler_odd_prefix (n q : Nat) (hq : q<2^n) (h4 : q%4=3) :
@@ -872,6 +887,37 @@ private theorem euler_odd_prefix (n q : Nat) (hq : q<2^n) (h4 : q%4=3) :
 multiplier records are the base and the accumulator before the last
 square. The one-check moves only the result cursor. This preserves the
 same clock and endpoint, and performs no history read or root write. -/
+theorem mounted_euler_odd_prefix_with_spare (role : TapeRoles) (n q D : Nat)
+    (pa py po pm seen bp ep : List Bool)
+    (hq : q<2^n) (qbig : 2<q) (h4 : q%4=3) (nonzero : D%q ≠ 0) :
+    let y := q-D%q
+    let e := (canonicalBits n (q/2)).reverse
+    let base : WordHead := ⟨bp,canonicalBits n y⟩
+    let ok := decide (y^((q-1)/2)%q=1)
+    ∃ (r : CycleFrame) (out earlier : List Bool),
+      r.multiplier = ⟨(canonicalBits n y).reverse ++
+        (canonicalBits n (y^(q/4)%q)).reverse ++ earlier,[]⟩ ∧
+      r.modulus = ⟨pm,(encode n 0 0 q).map Digit.p⟩ ∧
+      (selectRoles r.roles r.tapes).t0.rest = [] ∧
+      EulerSpareFrame n r ∧
+      ChargedSegment eulerTick
+        (.power (.scan (cycleFrameAt role n 1 0 q pa py po pm seen []) base ⟨ep,e⟩))
+        (.done ok r base ⟨e.reverse++ep,[]⟩) (out++[ok]) (powerBudget n e + (n+2)) := by
+  intro y e base ok
+  have odd : q%2=1 := by omega
+  obtain ⟨pre,E,V⟩ := euler_odd_prefix n q hq h4
+  obtain ⟨r,out,M,Q,Z,S,H⟩ :=
+    mounted_euler_history role n q D pa py po pm seen bp ep hq qbig odd nonzero
+  have P : valueFold q y pre 1 = y^(q/4)%q := by
+    have E' := valueFold_pow q y pre 0
+    rw [V,Nat.pow_zero,Nat.mod_eq_of_lt (by omega : 1<q)] at E'
+    exact E'
+  refine ⟨r,out,powerHistory n q y pre 1 seen,?_,Q,Z,S,H⟩
+  change r.multiplier = ⟨powerHistory n q y (canonicalBits n (q/2)).reverse 1 seen,[]⟩ at M
+  rw [E,powerHistory_append_true,P] at M
+  exact M
+
+/-- The original odd-prefix receipt, projected from the same run. -/
 theorem mounted_euler_odd_prefix (role : TapeRoles) (n q D : Nat)
     (pa py po pm seen bp ep : List Bool)
     (hq : q<2^n) (qbig : 2<q) (h4 : q%4=3) (nonzero : D%q ≠ 0) :
@@ -887,18 +933,8 @@ theorem mounted_euler_odd_prefix (role : TapeRoles) (n q D : Nat)
       ChargedSegment eulerTick
         (.power (.scan (cycleFrameAt role n 1 0 q pa py po pm seen []) base ⟨ep,e⟩))
         (.done ok r base ⟨e.reverse++ep,[]⟩) (out++[ok]) (powerBudget n e + (n+2)) := by
-  intro y e base ok
-  have odd : q%2=1 := by omega
-  obtain ⟨pre,E,V⟩ := euler_odd_prefix n q hq h4
-  obtain ⟨r,out,M,Q,Z,H⟩ :=
-    mounted_euler_history role n q D pa py po pm seen bp ep hq qbig odd nonzero
-  have P : valueFold q y pre 1 = y^(q/4)%q := by
-    have E' := valueFold_pow q y pre 0
-    rw [V,Nat.pow_zero,Nat.mod_eq_of_lt (by omega : 1<q)] at E'
-    exact E'
-  refine ⟨r,out,powerHistory n q y pre 1 seen,?_,Q,Z,H⟩
-  change r.multiplier = ⟨powerHistory n q y (canonicalBits n (q/2)).reverse 1 seen,[]⟩ at M
-  rw [E,powerHistory_append_true,P] at M
-  exact M
+  obtain ⟨r,out,earlier,M,Q,Z,_,H⟩ :=
+    mounted_euler_odd_prefix_with_spare role n q D pa py po pm seen bp ep hq qbig h4 nonzero
+  exact ⟨r,out,earlier,M,Q,Z,H⟩
 
 end PrimeFieldTapeLedger.ReducedAddTape.ResultReissue

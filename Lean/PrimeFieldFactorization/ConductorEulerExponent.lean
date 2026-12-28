@@ -479,7 +479,7 @@ private theorem finish_prepared
     let base : WordHead := ⟨bp,canonicalBits n (q-D%q)⟩
     let ok := decide ((q-D%q)^((q-1)/2)%q=1)
     ∃ (r : CycleFrame) (out : List Bool),
-      (q%4=3 → OddPrefixFrame n q D pm r) ∧
+      (q%4=3 → OddPrefixFrame n q D pm r ∧ ResultReissue.EulerSpareFrame n r) ∧
       ChargedSegment control (.old s)
         (.running (.done ok r base ⟨e.reverse++ep,[]⟩) [.start] right)
         (out++[ok]) (B+(1+(cost n+1))+(powerBudget n e+(n+2))) := by
@@ -503,14 +503,14 @@ private theorem finish_prepared
       (.running (.power (.scan frame base ⟨ep,e⟩)) [.start] right) [] (cost n+1) := C
   let ok := decide ((q-D%q)^((q-1)/2)%q=1)
   have powered : ∃ (r : CycleFrame) (out : List Bool),
-      (q%4=3 → OddPrefixFrame n q D pm r) ∧
+      (q%4=3 → OddPrefixFrame n q D pm r ∧ ResultReissue.EulerSpareFrame n r) ∧
       ChargedSegment eulerTick (.power (.scan frame base ⟨ep,e⟩))
         (.done ok r base ⟨e.reverse++ep,[]⟩) (out++[ok]) (powerBudget n e+(n+2)) := by
     by_cases h4 : q%4=3
-    · obtain ⟨r,out,earlier,M,Q,Z,S⟩ :=
-        ResultReissue.mounted_euler_odd_prefix role n q D pa py po pm seen bp ep
+    · obtain ⟨r,out,earlier,M,Q,Z,F,S⟩ :=
+        ResultReissue.mounted_euler_odd_prefix_with_spare role n q D pa py po pm seen bp ep
           hq qbig h4 hNZ
-      exact ⟨r,out,fun _ => ⟨earlier,M,Q,Z⟩,S⟩
+      exact ⟨r,out,fun _ => ⟨⟨earlier,M,Q,Z⟩,F⟩,S⟩
     · obtain ⟨r,out,S⟩ :=
         ResultReissue.mounted_euler role n q D pa py po pm seen bp ep hq qbig odd hNZ
       exact ⟨r,out,fun h => False.elim (h4 h),S⟩
@@ -527,6 +527,25 @@ private theorem finish_prepared
 /-- The same live Euler run, retaining the odd-exponent history when
 q is 3 modulo 4. The refinement concerns its actual terminal frame;
 it adds no input tape or move. -/
+theorem live_euler_with_odd_prefix_and_spare (role : TapeRoles) (n w q D : Nat) (tail : List Cell)
+    (pa py po pm seen bp ep : List Bool)
+    (hq : q < 2^n) (qbig : 2<q) (odd : q%2=1) (hD : D < 2^w) (hNZ : D%q ≠ 0) :
+    let e := (canonicalBits n (q/2)).reverse
+    let u := EulerInit.ports role pa py po pm seen bp ep []
+    let base : WordHead := ⟨bp,canonicalBits n (q-D%q)⟩
+    let ok := decide ((q-D%q)^((q-1)/2)%q=1)
+    ∃ (rows : List Digit) (r : CycleFrame) (out : List Bool),
+      (q%4=3 → OddPrefixFrame n q D pm r ∧ ResultReissue.EulerSpareFrame n r) ∧
+      ChargedSegment control (.old (.reduction (ConductorRemainderTape.start n w D q tail) u))
+        (.running (.done ok r base ⟨e.reverse++ep,[]⟩) [.start] (rows.map .raw++ .stop::tail))
+        (out++[ok]) (((ConductorRemainderTape.cost n w+1)+(EulerInit.remountCost n+1))+
+          (1+(cost n+1))+(powerBudget n e+(n+2))) := by
+  obtain ⟨rows,H⟩ := EulerInit.prepared_euler role n w q D tail pa py po pm seen bp ep [] hq qbig hD hNZ
+  obtain ⟨r,out,hist,E⟩ := finish_prepared role n q D (rows.map .raw++ .stop::tail)
+    pa py po pm seen bp ep hq qbig odd hNZ _ _ H
+  exact ⟨rows,r,out,hist,E⟩
+
+/-- The original live prefix receipt, without the spare-head projection. -/
 theorem live_euler_with_odd_prefix (role : TapeRoles) (n w q D : Nat) (tail : List Cell)
     (pa py po pm seen bp ep : List Bool)
     (hq : q < 2^n) (qbig : 2<q) (odd : q%2=1) (hD : D < 2^w) (hNZ : D%q ≠ 0) :
@@ -540,10 +559,9 @@ theorem live_euler_with_odd_prefix (role : TapeRoles) (n w q D : Nat) (tail : Li
         (.running (.done ok r base ⟨e.reverse++ep,[]⟩) [.start] (rows.map .raw++ .stop::tail))
         (out++[ok]) (((ConductorRemainderTape.cost n w+1)+(EulerInit.remountCost n+1))+
           (1+(cost n+1))+(powerBudget n e+(n+2))) := by
-  obtain ⟨rows,H⟩ := EulerInit.prepared_euler role n w q D tail pa py po pm seen bp ep [] hq qbig hD hNZ
-  obtain ⟨r,out,hist,E⟩ := finish_prepared role n q D (rows.map .raw++ .stop::tail)
-    pa py po pm seen bp ep hq qbig odd hNZ _ _ H
-  exact ⟨rows,r,out,hist,E⟩
+  obtain ⟨rows,r,out,hist,E⟩ :=
+    live_euler_with_odd_prefix_and_spare role n w q D tail pa py po pm seen bp ep hq qbig odd hD hNZ
+  exact ⟨rows,r,out,fun h => (hist h).1,E⟩
 
 /-- Full common-clock core: no shifted exponent word is supplied.
 The previous initializer supplies the actual modulus head, and the
