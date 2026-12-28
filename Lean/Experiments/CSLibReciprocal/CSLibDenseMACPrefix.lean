@@ -11682,11 +11682,10 @@ private theorem coldSubMountedStops {N : Nat} (ports : ResidentTapeLanes 8 N)
 
 open PrimeFieldFactorization
 
-/-- Exact mounted post-framer subtraction on the original packed A/FQ
-pairs and original modulus with a true virgin scratch; the original
-macPaidTrim consumes the actual right-fenced computed A and retains the
-trimmer's nonzero witness on its `.done` branch. -/
-theorem mountedColdPackedSubtractTrimNonzero {p N : Nat} [Fact p.Prime]
+/-- Actual pre-trim subtraction receipt on the original packed pairs.
+The writable target keeps every padded coefficient, including high zeros,
+at its right fence. All other physical tapes return unchanged. -/
+theorem mountedColdPackedSubtractReady {p N : Nat} [Fact p.Prime]
     (ports : ResidentTapeLanes 8 N) (bank : Fin N → Tape Bool) (xs ys : List (ZMod p))
     (Eq : xs.length=ys.length)
     (OnA : ∀ v, bank (ports.address (coldSubPort 0 v))=
@@ -11698,25 +11697,21 @@ theorem mountedColdPackedSubtractTrimNonzero {p N : Nat} [Fact p.Prime]
     (OnS : ∀ v, bank (ports.address (coldSubPort 3 v))=Tape.mk₂ [] []) :
     let w := PublicNonmonicPowerIngress.mountedWidth p
     let B := residentTapeMachine ports coldPackedSubtract
-    let target := coldSubTargetPorts ports
-    ∃ (i : Nat) (u : FixedBitMultitape.Config ColdPackedSubPhase N) (j : Nat)
-        (out : FixedBitMultitape.Config (ColdPackedSubPhase ⊕ PublicHigherDerivativeTrim.Phase) N)
-        (kept : List (ZMod p)),
+    let zs := xs.zipWith (· - ·) ys
+    ∃ (i : Nat) (u : FixedBitMultitape.Config ColdPackedSubPhase N),
       i ≤ (PublicFactorInputCodec.paddedCoefficients xs).length+3+xs.length*(1+(diffCost w+1)) ∧
       B.runToHalt i (.probe,bank)=some (i,u) ∧ u.1=.ready ∧
-      j ≤ i+1+PublicRemainderDecision.tailCost w ((w+1)*xs.length) xs.length ∧
-      (coldPackedSubtractTrim ports).runToHalt j (.inl .probe,bank)=some (j,out) ∧
-      ((kept=[] ∧ out.1=.inr .tail) ∨
-        (PublicFactorInputCodec.CanonicalDense kept ∧ PublicFactorOutputCodec.ofDense kept≠0 ∧ out.1=.inr .done)) ∧
-      PublicFactorOutputCodec.ofDense kept=PublicFactorOutputCodec.ofDense xs-PublicFactorOutputCodec.ofDense ys ∧
-      (∀ v, out.2 (ports.address (coldSubPort 0 v))=
-        macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients kept⟩ v) ∧
-      (∀ a, ports.select a=none → u.2 a=bank a) ∧
-      (∀ a, target.select a=none → out.2 a=u.2 a) := by
-  intro w B target
+      (∀ v, u.2 (ports.address (coldSubPort 0 v))=
+        macPackedTape ⟨(PublicFactorInputCodec.paddedCoefficients zs).reverse,[]⟩ v) ∧
+      PublicFactorOutputCodec.ofDense zs=
+        PublicFactorOutputCodec.ofDense xs-PublicFactorOutputCodec.ofDense ys ∧
+      (∀ v, u.2 (ports.address (coldSubPort 1 v))=bank (ports.address (coldSubPort 1 v))) ∧
+      (∀ v, u.2 (ports.address (coldSubPort 2 v))=bank (ports.address (coldSubPort 2 v))) ∧
+      (∀ v, u.2 (ports.address (coldSubPort 3 v))=bank (ports.address (coldSubPort 3 v))) ∧
+      (∀ a, ports.select a=none → u.2 a=bank a) := by
+  intro w B zs
   let x := xs.map ZMod.val
   let y := ys.map ZMod.val
-  let zs := xs.zipWith (· - ·) ys
   let m : WordHead := ⟨[],canonicalBits w p⟩
   let h : WordHead := ⟨[],[]⟩
   have Padded (l : List (ZMod p)) : packets w (l.map ZMod.val)=PublicFactorInputCodec.paddedCoefficients l :=
@@ -11767,28 +11762,99 @@ theorem mountedColdPackedSubtractTrimNonzero {p N : Nat} [Fact p.Prime]
     apply (coldSubMountedStops ports u).2
     rw [At]
     rfl
-  obtain ⟨i,I,J⟩ := B.runToHalt_of_run s t Halt
-  have First := (mac_origin CSLibReciprocalSeedTransfer
-    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedFirstHaltFuel) B s u t i J
+  have Xa : packets w x=PublicFactorInputCodec.paddedCoefficients xs := Padded xs
+  have Ya : packets w y=PublicFactorInputCodec.paddedCoefficients ys := Padded ys
+  have Live (j : Nat) (Before : j<t) : B.step (B.run j s)≠none := by
+    intro W
+    have Vj := (coldSubMountedStops ports (B.run j s)).1 W
+    rw [(residentTapeRun ports coldPackedSubtract s j).1,Init] at Vj
+    have Lj := Local.2 j Before
+    apply Lj
+    simpa only [Xa,Ya,m,h] using Vj
+  have First : B.runToHalt t s=some (t,u) := by
+    obtain ⟨i,I,J⟩ := B.runToHalt_of_run s t Halt
+    obtain ⟨Run,Stop,_⟩ := B.runToHalt_spec _ _ _ _ J
+    have E : i=t := by
+      by_contra Different
+      exact Live i (lt_of_le_of_ne I Different) (Run.symm ▸ Stop)
+    simpa only [E] using J
+  have View (i : Fin 4) (v : Bool) :
+      u.2 (ports.address (coldSubPort i v))=
+        (coldSubView .ready false ⟨(PublicFactorInputCodec.paddedCoefficients zs).reverse,[]⟩
+          ⟨(PublicFactorInputCodec.paddedCoefficients ys).reverse,[]⟩ m h).2 (coldSubPort i v) :=
+    congrArg (fun c : FixedBitMultitape.Config ColdPackedSubPhase 8 => c.2 (coldSubPort i v)) At
+  have Poly : PublicFactorOutputCodec.ofDense zs=
+      PublicFactorOutputCodec.ofDense xs-PublicFactorOutputCodec.ofDense ys := by
+    simpa [zs] using PublicRemainderCancel.affine_update [] xs ys Eq
+  refine ⟨t,u,?_,First,Tag,?_,Poly,?_,?_,?_,
+    (residentTapeRun ports coldPackedSubtract s t).2⟩
+  · simpa only [Xa,x,List.length_map] using T
+  · intro v
+    have Z := View 0 v
+    rw [coldSubViewAt] at Z
+    exact Z
+  · intro v
+    have Z := View 1 v
+    rw [coldSubViewAt] at Z
+    exact Z.trans (OnG v).symm
+  · intro v
+    have Z := View 2 v
+    rw [coldSubViewAt] at Z
+    change u.2 (ports.address (coldSubPort 2 v))=macPackedTape (coldDiffWord ⟨[],canonicalBits w p⟩) v at Z
+    rw [coldSubWordTape] at Z
+    exact Z.trans (OnP v).symm
+  · intro v
+    have Z := View 3 v
+    rw [coldSubViewAt] at Z
+    change u.2 (ports.address (coldSubPort 3 v))=macPackedTape (coldDiffWord ⟨[],[]⟩) v at Z
+    rw [coldSubWordTape] at Z
+    exact Z.trans (OnS v).symm
+
+/-- Exact mounted post-framer subtraction on the original packed A/FQ
+pairs and original modulus with a true virgin scratch; the original
+macPaidTrim consumes the actual right-fenced computed A and retains the
+trimmer's nonzero witness on its `.done` branch. -/
+theorem mountedColdPackedSubtractTrimNonzero {p N : Nat} [Fact p.Prime]
+    (ports : ResidentTapeLanes 8 N) (bank : Fin N → Tape Bool) (xs ys : List (ZMod p))
+    (Eq : xs.length=ys.length)
+    (OnA : ∀ v, bank (ports.address (coldSubPort 0 v))=
+      macPackedTape ⟨(PublicFactorInputCodec.paddedCoefficients xs).reverse,[]⟩ v)
+    (OnG : ∀ v, bank (ports.address (coldSubPort 1 v))=
+      macPackedTape ⟨(PublicFactorInputCodec.paddedCoefficients ys).reverse,[]⟩ v)
+    (OnP : ∀ v, bank (ports.address (coldSubPort 2 v))=
+      prepackedWordTape [] (canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p) v)
+    (OnS : ∀ v, bank (ports.address (coldSubPort 3 v))=Tape.mk₂ [] []) :
+    let w := PublicNonmonicPowerIngress.mountedWidth p
+    let B := residentTapeMachine ports coldPackedSubtract
+    let target := coldSubTargetPorts ports
+    ∃ (i : Nat) (u : FixedBitMultitape.Config ColdPackedSubPhase N) (j : Nat)
+        (out : FixedBitMultitape.Config (ColdPackedSubPhase ⊕ PublicHigherDerivativeTrim.Phase) N)
+        (kept : List (ZMod p)),
+      i ≤ (PublicFactorInputCodec.paddedCoefficients xs).length+3+xs.length*(1+(diffCost w+1)) ∧
+      B.runToHalt i (.probe,bank)=some (i,u) ∧ u.1=.ready ∧
+      j ≤ i+1+PublicRemainderDecision.tailCost w ((w+1)*xs.length) xs.length ∧
+      (coldPackedSubtractTrim ports).runToHalt j (.inl .probe,bank)=some (j,out) ∧
+      ((kept=[] ∧ out.1=.inr .tail) ∨
+        (PublicFactorInputCodec.CanonicalDense kept ∧ PublicFactorOutputCodec.ofDense kept≠0 ∧ out.1=.inr .done)) ∧
+      PublicFactorOutputCodec.ofDense kept=PublicFactorOutputCodec.ofDense xs-PublicFactorOutputCodec.ofDense ys ∧
+      (∀ v, out.2 (ports.address (coldSubPort 0 v))=
+        macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients kept⟩ v) ∧
+      (∀ a, ports.select a=none → u.2 a=bank a) ∧
+      (∀ a, target.select a=none → out.2 a=u.2 a) := by
+  intro w B target
+  let zs := xs.zipWith (· - ·) ys
+  let s : FixedBitMultitape.Config ColdPackedSubPhase N := (.probe,bank)
+  obtain ⟨i,u,Cost,First,Tag,Ready,Poly,_,_,_,Frame⟩ :=
+    mountedColdPackedSubtractReady ports bank xs ys Eq OnA OnG OnP OnS
   have OnZ (v : Bool) : u.2 (target.address (finTwoEquiv.symm v))=
       macPackedTape ⟨(PublicFactorInputCodec.paddedCoefficients zs).reverse,[]⟩ v := by
-    have Q := congrArg (fun c : FixedBitMultitape.Config ColdPackedSubPhase 8 => c.2 (coldSubPort 0 v)) At
-    rw [coldSubViewAt] at Q
-    change u.2 (ports.address (coldSubPort 0 v))=
-      macPackedTape ⟨(PublicFactorInputCodec.paddedCoefficients zs).reverse,[]⟩ v at Q
     change u.2 (ports.address (coldSubPort 0 (finTwoEquiv (finTwoEquiv.symm v))))=_
     rw [Equiv.apply_symm_apply]
-    exact Q
+    exact Ready v
   obtain ⟨j,out,kept,Jbound,Run,Shape,Same,Read,Other⟩ :=
     mountedDenseMACTrimCanonicalNonzero B target coldSubAdmit s u i zs First (by rw [Tag]; rfl) OnZ
   have Size : zs.length=xs.length := by simp [zs,List.length_zipWith,Eq]
-  have Poly : PublicFactorOutputCodec.ofDense zs=PublicFactorOutputCodec.ofDense xs-PublicFactorOutputCodec.ofDense ys := by
-    simpa [zs] using PublicRemainderCancel.affine_update [] xs ys Eq
-  refine ⟨i,u,j,out,kept,?_,First,Tag,?_,Run,Shape,Same.trans Poly,?_,
-    (residentTapeRun ports coldPackedSubtract s t).2,Other⟩
-  · have T' : t≤(PublicFactorInputCodec.paddedCoefficients xs).length+3+xs.length*(1+(diffCost w+1)) := by
-      simpa only [Padded xs,x,List.length_map] using T
-    exact I.trans T'
+  refine ⟨i,u,j,out,kept,Cost,First,Tag,?_,Run,Shape,Same.trans Poly,?_,Frame,Other⟩
   · simpa only [Size] using Jbound
   · intro v
     have R := Read v
