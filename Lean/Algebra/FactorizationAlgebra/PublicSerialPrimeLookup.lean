@@ -1407,6 +1407,98 @@ Euler stop and retreat across one record on that same frame. The old
 clock can bound the prefix even if it includes idle stops. The tail has
 exactly n paired moves and one fence probe; it does not extract the
 earlier word, compute a root, test the congruence, or emit a reply. -/
+theorem mounted_first_euler_width_retreat_from_seek_with_result_fence (live : Lanes) (held : FirstEulerHeld k)
+    (park : SharedSiteEulerSeat.Park) (ps : List Bool) (n w p a : Nat)
+    (hpFit : p<2^n) (hpBig : 2<p) (hp4 : p%4=3) (haFit : a<2^w) (hNZ : a%p≠0) :
+    let prime : WordHead := ⟨ps,canonicalBits n p⟩
+    let boot := FirstEulerReserve.boot
+    let msb := (ConductorTrialPrimeTape.candidate w a).reverse
+    let s : SharedSiteEulerSeat.State := .seek prime [.start] park msb boot.ports boot.residue
+    let e := (canonicalBits n (p/2)).reverse
+    let ok := decide ((p-a%p)^((p-1)/2)%p=1)
+    let qBits := (encode n 0 0 p).map Digit.p
+    let baseBits := canonicalBits n (p-a%p)
+    let priorBits := canonicalBits n ((p-a%p)^(p/4)%p)
+    ∃ (rows : List Digit) (frame : CycleFrame) (out earlier : List Bool) (clock before : Nat),
+      let old : SharedSiteEulerSeat.State := .run prime [.start] park
+        (.running (.done ok frame ⟨[],baseBits⟩ ⟨e.reverse++[],[]⟩)
+          [.start] (rows.map .raw ++ [.stop]))
+      let moved : CycleFrame :=
+        { frame with modulus := ⟨qBits.reverse,[]⟩, multiplier := ⟨priorBits.reverse++earlier,baseBits⟩ }
+      let final : SharedSiteEulerSeat.State := .run prime [.start] park
+        (.running (.done ok moved ⟨[],baseBits⟩ ⟨e.reverse++[],[]⟩)
+          [.start] (rows.map .raw ++ [.stop]))
+      let entry : FirstEulerWidthState C k k₀ := .working (.seating held s)
+      clock ≤ ((n+1)+(n+1))+
+        (((ConductorRemainderTape.cost n w+1)+(EulerInit.remountCost n+1))+
+          (1+(EulerExponent.cost n+1))+(ResultReissue.powerBudget n e+(n+2))) ∧
+      before ≤ clock ∧
+      execute (firstEulerTick live) clock (.seating held s : FirstEulerState C k k₀) =
+        (.seating held old,[]) ∧
+      execute SharedSiteEulerSeat.tick clock s = (old,out++[ok]) ∧
+      frame.multiplier = ⟨baseBits.reverse++priorBits.reverse++earlier,[]⟩ ∧
+      frame.modulus = ⟨[],qBits⟩ ∧
+      (selectRoles frame.roles frame.tapes).t0.rest = [] ∧
+      execute (firstEulerWidthTick live) before entry = (.working (.seating held old),[]) ∧
+      execute (firstEulerWidthTick live) (n+1) (.working (.seating held old) : FirstEulerWidthState C k k₀) =
+        (.fence (.seating held final),[]) ∧
+      execute (firstEulerWidthTick live) (before+(n+1)) entry = (.fence (.seating held final),[]) := by
+  intro prime boot msb s e ok qBits baseBits priorBits
+  have hpOdd : p%2=1 := by omega
+  obtain ⟨rows,frame,out,clock,hc,hgate,hseat,hist⟩ :=
+    mounted_positive_euler_from_seek_with_odd_prefix live held park ps n w p a
+      hpFit hpBig hpOdd haFit hNZ
+  let base : WordHead := ⟨[],baseBits⟩
+  let exp : WordHead := ⟨e.reverse++[],[]⟩
+  let r : List Cell := rows.map .raw ++ [.stop]
+  let old := eulerWidthSeatAt prime base exp [.start] [.start] r park ok frame
+  change execute SharedSiteEulerSeat.tick clock s = (old,out++[ok]) at hseat
+  obtain ⟨before,hbefore,B⟩ :=
+    retry_before (firstEulerWidthTick live) SharedSiteEulerSeat.tick eulerWidthReady
+      (fun z => (.working (.seating held z) : FirstEulerWidthState C k k₀))
+      (fun z => (firstEulerWidth_cut (C:=C) (k₀:=k₀) live held z).1)
+      (fun z => (firstEulerWidth_cut (C:=C) (k₀:=k₀) live held z).2)
+      s old clock (congrArg Prod.fst hseat)
+  have receipt := hist hp4
+  change (∃ earlier : List Bool,
+    frame.multiplier = ⟨baseBits.reverse++priorBits.reverse++earlier,[]⟩ ∧
+    frame.modulus = ⟨[],qBits⟩ ∧
+    (selectRoles frame.roles frame.tapes).t0.rest = []) at receipt
+  obtain ⟨earlier,M,Q,Z⟩ := receipt
+  have Hq : qBits.length = n := by simp only [qBits,List.length_map,encode_length]
+  have Hb : baseBits.reverse.length = qBits.length := by
+    rw [List.length_reverse,Hq]
+    exact canonicalBits_length n _
+  have inlet : eulerWidthHeads frame ⟨[],qBits⟩
+      ⟨baseBits.reverse++(priorBits.reverse++earlier),[]⟩ = frame := by
+    simpa only [Q,M,List.append_assoc] using eulerWidthHeads_self frame
+  let moved := eulerWidthHeads frame ⟨qBits.reverse,[]⟩ ⟨priorBits.reverse++earlier,baseBits⟩
+  let final := eulerWidthSeatAt prime base exp [.start] [.start] r park ok moved
+  let entry : FirstEulerWidthState C k k₀ := .working (.seating held s)
+  let center : FirstEulerWidthState C k k₀ := .working (.seating held old)
+  let turned : FirstEulerWidthState C k k₀ := .working (.seating held final)
+  have Moves : execute (firstEulerWidthTick live) n center = (turned,[]) := by
+    have H := firstEulerWidth_moves (C:=C) (k₀:=k₀) live held prime base exp [.start] [.start] r park ok
+      frame qBits baseBits.reverse [] (priorBits.reverse++earlier) [] Hb
+    dsimp only at H
+    rw [Hq,inlet] at H
+    simpa only [List.reverse_reverse,List.append_nil] using H
+  have Fence : firstEulerWidthTick live turned = (.fence (.seating held final),[]) := rfl
+  have Tail : execute (firstEulerWidthTick live) (n+1) center = (.fence (.seating held final),[]) := by
+    rw [execute_add,Moves]
+    change execute (firstEulerWidthTick live) 1 turned = _
+    simp only [execute.eq_2,Fence,execute.eq_1,List.nil_append]
+  have Both : execute (firstEulerWidthTick live) (before+(n+1)) entry = (.fence (.seating held final),[]) := by
+    rw [execute_add,B]
+    change execute (firstEulerWidthTick live) (n+1) center = _
+    exact Tail
+  exact ⟨rows,frame,out,earlier,clock,before,hc,hbefore,hgate,hseat,M,Q,Z,B,Tail,Both⟩
+
+/-- From the existing seek endpoint, follow the old clock to the actual
+Euler stop and retreat across one record on that same frame. The old
+clock can bound the prefix even if it includes idle stops. The tail has
+exactly n paired moves and one fence probe; it does not extract the
+earlier word, compute a root, test the congruence, or emit a reply. -/
 theorem mounted_first_euler_width_retreat_from_seek (live : Lanes) (held : FirstEulerHeld k)
     (park : SharedSiteEulerSeat.Park) (ps : List Bool) (n w p a : Nat)
     (hpFit : p<2^n) (hpBig : 2<p) (hp4 : p%4=3) (haFit : a<2^w) (hNZ : a%p≠0) :
@@ -1442,55 +1534,321 @@ theorem mounted_first_euler_width_retreat_from_seek (live : Lanes) (held : First
       execute (firstEulerWidthTick live) (n+1) (.working (.seating held old) : FirstEulerWidthState C k k₀) =
         (.fence (.seating held final),[]) ∧
       execute (firstEulerWidthTick live) (before+(n+1)) entry = (.fence (.seating held final),[]) := by
-  intro prime boot msb s e ok qBits baseBits priorBits
-  have hpOdd : p%2=1 := by omega
-  obtain ⟨rows,frame,out,clock,hc,hgate,hseat,hist⟩ :=
-    mounted_positive_euler_from_seek_with_odd_prefix live held park ps n w p a
-      hpFit hpBig hpOdd haFit hNZ
-  let base : WordHead := ⟨[],baseBits⟩
-  let exp : WordHead := ⟨e.reverse++[],[]⟩
-  let r : List Cell := rows.map .raw ++ [.stop]
-  let old := eulerWidthSeatAt prime base exp [.start] [.start] r park ok frame
-  change execute SharedSiteEulerSeat.tick clock s = (old,out++[ok]) at hseat
-  obtain ⟨before,hbefore,B⟩ :=
-    retry_before (firstEulerWidthTick live) SharedSiteEulerSeat.tick eulerWidthReady
-      (fun z => (.working (.seating held z) : FirstEulerWidthState C k k₀))
-      (fun z => (firstEulerWidth_cut (C:=C) (k₀:=k₀) live held z).1)
-      (fun z => (firstEulerWidth_cut (C:=C) (k₀:=k₀) live held z).2)
-      s old clock (congrArg Prod.fst hseat)
-  have receipt := hist hp4
-  change (∃ earlier : List Bool,
-    frame.multiplier = ⟨baseBits.reverse++priorBits.reverse++earlier,[]⟩ ∧
-    frame.modulus = ⟨[],qBits⟩ ∧
-    (selectRoles frame.roles frame.tapes).t0.rest = []) at receipt
-  obtain ⟨earlier,M,Q,_⟩ := receipt
-  have Hq : qBits.length = n := by simp only [qBits,List.length_map,encode_length]
-  have Hb : baseBits.reverse.length = qBits.length := by
-    rw [List.length_reverse,Hq]
-    exact canonicalBits_length n _
-  have inlet : eulerWidthHeads frame ⟨[],qBits⟩
-      ⟨baseBits.reverse++(priorBits.reverse++earlier),[]⟩ = frame := by
-    simpa only [Q,M,List.append_assoc] using eulerWidthHeads_self frame
-  let moved := eulerWidthHeads frame ⟨qBits.reverse,[]⟩ ⟨priorBits.reverse++earlier,baseBits⟩
-  let final := eulerWidthSeatAt prime base exp [.start] [.start] r park ok moved
-  let entry : FirstEulerWidthState C k k₀ := .working (.seating held s)
-  let center : FirstEulerWidthState C k k₀ := .working (.seating held old)
-  let turned : FirstEulerWidthState C k k₀ := .working (.seating held final)
-  have Moves : execute (firstEulerWidthTick live) n center = (turned,[]) := by
-    have H := firstEulerWidth_moves (C:=C) (k₀:=k₀) live held prime base exp [.start] [.start] r park ok
-      frame qBits baseBits.reverse [] (priorBits.reverse++earlier) [] Hb
-    dsimp only at H
-    rw [Hq,inlet] at H
-    simpa only [List.reverse_reverse,List.append_nil] using H
-  have Fence : firstEulerWidthTick live turned = (.fence (.seating held final),[]) := rfl
-  have Tail : execute (firstEulerWidthTick live) (n+1) center = (.fence (.seating held final),[]) := by
-    rw [execute_add,Moves]
-    change execute (firstEulerWidthTick live) 1 turned = _
-    simp only [execute.eq_2,Fence,execute.eq_1,List.nil_append]
-  have Both : execute (firstEulerWidthTick live) (before+(n+1)) entry = (.fence (.seating held final),[]) := by
-    rw [execute_add,B]
-    change execute (firstEulerWidthTick live) (n+1) center = _
-    exact Tail
+  obtain ⟨rows,frame,out,earlier,clock,before,hc,hbefore,hgate,hseat,M,Q,_,B,Tail,Both⟩ :=
+    mounted_first_euler_width_retreat_from_seek_with_result_fence live held park ps n w p a
+      hpFit hpBig hp4 haFit hNZ
   exact ⟨rows,frame,out,earlier,clock,before,hc,hbefore,hgate,hseat,M,Q,B,Tail,Both⟩
+
+
+private inductive EulerPrefixMode where
+  | back | copy | rewind | ready | malformed
+
+private structure EulerPrefixWork where
+  mode : EulerPrefixMode
+  ruler : WordHead
+  history : WordHead
+  target : WordHead
+
+private def eulerPrefixWorkTick (s : EulerPrefixWork) : EulerPrefixWork × List Event :=
+  match s.mode with
+  | .back =>
+    match s.ruler.past with
+    | [] => ({s with mode := .copy},[])
+    | q::qp =>
+      match s.history.past with
+      | [] => ({s with mode := .malformed},[])
+      | b::bp => (⟨.back,⟨qp,q::s.ruler.rest⟩,⟨bp,b::s.history.rest⟩,s.target⟩,[])
+  | .copy =>
+    match s.ruler.rest with
+    | [] => ({s with mode := .rewind},[])
+    | q::qs =>
+      match s.history.rest,s.target.rest with
+      | b::bs,[] =>
+        (⟨.copy,s.ruler.advance q qs,s.history.advance b bs,⟨b::s.target.past,[]⟩⟩,[])
+      | _,_ => ({s with mode := .malformed},[])
+  | .rewind =>
+    match s.ruler.past with
+    | [] => ({s with mode := .ready},[])
+    | q::qp =>
+      match s.target.past with
+      | [] => ({s with mode := .malformed},[])
+      | b::bp => (⟨.rewind,⟨qp,q::s.ruler.rest⟩,s.history,⟨bp,b::s.target.rest⟩⟩,[])
+  | .ready | .malformed => (s,[])
+
+/-- Only heads not worked on by the three local passes are parked. -/
+private structure EulerPrefixPark (k : Nat) where
+  held : FirstEulerHeld k
+  prime : WordHead
+  guide : List Cell
+  park : SharedSiteEulerSeat.Park
+  ok : Bool
+  base : WordHead
+  exp : WordHead
+  sourceLeft : List Cell
+  sourceRight : List Cell
+  roles : TapeRoles
+  other1 : WordHead
+  other2 : WordHead
+  left : List Cell
+  here : List Cell
+
+private def eulerPrefixPark (held : FirstEulerHeld k) (p base exp : WordHead)
+    (gs l r : List Cell) (park : SharedSiteEulerSeat.Park) (ok : Bool) (f : CycleFrame) :
+    EulerPrefixPark k :=
+  let t := selectRoles f.roles f.tapes
+  ⟨held,p,gs,park,ok,base,exp,l,r,f.roles,t.t1,t.t2,f.left,f.here⟩
+
+private def EulerPrefixPark.put (h : EulerPrefixPark k) (s : EulerPrefixWork) :
+    FirstEulerState C k k₀ :=
+  let f : CycleFrame :=
+    ⟨h.roles,issuePhysical h.roles ⟨s.target,h.other1,h.other2⟩,s.ruler,s.history,h.left,h.here⟩
+  .seating h.held (eulerWidthSeatAt h.prime h.base h.exp h.guide h.sourceLeft h.sourceRight h.park h.ok f)
+
+private def eulerPrefixMount (f : CycleFrame) : EulerPrefixWork :=
+  ⟨.back,f.modulus,f.multiplier,(selectRoles f.roles f.tapes).t0⟩
+
+inductive FirstEulerPrefixState (C k k₀ : Nat) where
+  | prior (old : FirstEulerWidthState C k k₀)
+  | active (held : EulerPrefixPark k) (work : EulerPrefixWork)
+  | ready (old : FirstEulerState C k k₀)
+  | malformed (old : FirstEulerState C k k₀)
+
+private def eulerPrefixAt (held : EulerPrefixPark k) (s : EulerPrefixWork) :
+    FirstEulerPrefixState C k k₀ :=
+  match s.mode with
+  | .ready => .ready (held.put s)
+  | .malformed => .malformed (held.put s)
+  | .back | .copy | .rewind => .active held s
+
+/-- Borrow the literal width-fence heads. The first extraction row
+already moves the two live heads; no inlet, remount or setup row is
+inserted. Keep the old base, exponent, result past and external owners. -/
+def firstEulerPrefixTick (live : Lanes) :
+    FirstEulerPrefixState C k k₀ → FirstEulerPrefixState C k k₀ × List Event
+  | .prior (.fence (.seating held (.run p gs park (.running (.done ok f base exp) l r)))) =>
+    let z := eulerPrefixWorkTick (eulerPrefixMount f)
+    (eulerPrefixAt (eulerPrefixPark held p base exp gs l r park ok f) z.1,z.2)
+  | .prior s =>
+    let z := firstEulerWidthTick live s
+    (.prior z.1,z.2)
+  | .active held s =>
+    let z := eulerPrefixWorkTick s
+    (eulerPrefixAt held z.1,z.2)
+  | s@(.ready _) => (s,[])
+  | s@(.malformed _) => (s,[])
+
+private theorem eulerPrefix_at_step (live : Lanes) (held : EulerPrefixPark k) (s : EulerPrefixWork) :
+    firstEulerPrefixTick live (eulerPrefixAt held s : FirstEulerPrefixState C k k₀) =
+      let z := eulerPrefixWorkTick s
+      (eulerPrefixAt held z.1,z.2) := by
+  cases h : s.mode <;> simp only [eulerPrefixAt,h,firstEulerPrefixTick,eulerPrefixWorkTick]
+
+private theorem eulerPrefix_at_run (live : Lanes) (held : EulerPrefixPark k) (s : EulerPrefixWork) (j : Nat) :
+    execute (firstEulerPrefixTick live) j (eulerPrefixAt held s : FirstEulerPrefixState C k k₀) =
+      let z := execute eulerPrefixWorkTick j s
+      (eulerPrefixAt held z.1,z.2) := by
+  induction j generalizing s with
+  | zero => rfl
+  | succ j ih =>
+    cases K : eulerPrefixWorkTick s with
+    | mk next out =>
+      simp only [execute.eq_2,eulerPrefix_at_step,K,ih]
+
+private theorem eulerPrefix_fence_lift (live : Lanes) (held : FirstEulerHeld k)
+    (p base exp : WordHead) (gs l r : List Cell) (park : SharedSiteEulerSeat.Park)
+    (ok : Bool) (f : CycleFrame) (j : Nat) :
+    let old := eulerWidthSeatAt p base exp gs l r park ok f
+    let h := eulerPrefixPark held p base exp gs l r park ok f
+    execute (firstEulerPrefixTick live) (j+1) (.prior (.fence (.seating held old)) : FirstEulerPrefixState C k k₀) =
+      let z := execute eulerPrefixWorkTick (j+1) (eulerPrefixMount f)
+      (eulerPrefixAt h z.1,z.2) := by
+  intro old h
+  cases K : eulerPrefixWorkTick (eulerPrefixMount f) with
+  | mk next out =>
+    simp only [old,h,eulerWidthSeatAt,execute.eq_2,firstEulerPrefixTick,K,eulerPrefix_at_run]
+
+private def eulerPrefixLeftAt : Bool → WordHead → WordHead → WordHead → EulerPrefixWork
+  | false,q,walk,parked => ⟨.back,q,walk,parked⟩
+  | true,q,walk,parked => ⟨.rewind,q,parked,walk⟩
+
+private theorem eulerPrefix_left (rewind : Bool) (qs bs qp qr bp br : List Bool) (parked : WordHead)
+    (len : bs.length = qs.length) :
+    execute eulerPrefixWorkTick qs.length
+      (eulerPrefixLeftAt rewind ⟨qs++qp,qr⟩ ⟨bs++bp,br⟩ parked) =
+      (eulerPrefixLeftAt rewind ⟨qp,qs.reverse++qr⟩ ⟨bp,bs.reverse++br⟩ parked,[]) := by
+  induction qs generalizing bs qr br with
+  | nil =>
+    have H : bs = [] := List.length_eq_zero_iff.mp len
+    subst bs
+    rfl
+  | cons q qs ih =>
+    cases bs with
+    | nil =>
+      simp only [List.length_nil,List.length_cons] at len
+      omega
+    | cons b bs =>
+      have len' : bs.length = qs.length := by
+        simp only [List.length_cons] at len
+        omega
+      have K : eulerPrefixWorkTick
+          (eulerPrefixLeftAt rewind ⟨(q::qs)++qp,qr⟩ ⟨(b::bs)++bp,br⟩ parked) =
+          (eulerPrefixLeftAt rewind ⟨qs++qp,q::qr⟩ ⟨bs++bp,b::br⟩ parked,[]) := by
+        cases rewind <;> rfl
+      rw [List.length_cons,execute.eq_2,K]
+      change execute eulerPrefixWorkTick qs.length
+        (eulerPrefixLeftAt rewind ⟨qs++qp,q::qr⟩ ⟨bs++bp,b::br⟩ parked) = _
+      rw [ih bs (q::qr) (b::br) len']
+      simp only [List.reverse_cons,List.append_assoc,List.singleton_append]
+
+private theorem eulerPrefix_copy (qs bs qp bp br dp : List Bool)
+    (len : bs.length = qs.length) :
+    execute eulerPrefixWorkTick qs.length ⟨.copy,⟨qp,qs⟩,⟨bp,bs++br⟩,⟨dp,[]⟩⟩ =
+      (⟨.copy,⟨qs.reverse++qp,[]⟩,⟨bs.reverse++bp,br⟩,⟨bs.reverse++dp,[]⟩⟩,[]) := by
+  induction qs generalizing bs qp bp dp with
+  | nil =>
+    have H : bs = [] := List.length_eq_zero_iff.mp len
+    subst bs
+    rfl
+  | cons q qs ih =>
+    cases bs with
+    | nil =>
+      simp only [List.length_nil,List.length_cons] at len
+      omega
+    | cons b bs =>
+      have len' : bs.length = qs.length := by
+        simp only [List.length_cons] at len
+        omega
+      have K : eulerPrefixWorkTick ⟨.copy,⟨qp,q::qs⟩,⟨bp,(b::bs)++br⟩,⟨dp,[]⟩⟩ =
+          (⟨.copy,⟨q::qp,qs⟩,⟨b::bp,bs++br⟩,⟨b::dp,[]⟩⟩,[]) := rfl
+      rw [List.length_cons,execute.eq_2,K]
+      change execute eulerPrefixWorkTick qs.length
+        ⟨.copy,⟨q::qp,qs⟩,⟨b::bp,bs++br⟩,⟨b::dp,[]⟩⟩ = _
+      rw [ih bs (q::qp) (b::bp) (b::dp) len']
+      simp only [List.reverse_cons,List.append_assoc,List.singleton_append]
+
+private theorem eulerPrefix_join {s t u : EulerPrefixWork} {i j : Nat}
+    (A : execute eulerPrefixWorkTick i s = (t,[]))
+    (B : execute eulerPrefixWorkTick j t = (u,[])) :
+    execute eulerPrefixWorkTick (i+j) s = (u,[]) := by
+  simp only [execute_add,A,B,List.nil_append]
+
+private theorem eulerPrefix_work_exact (qBits prefixBits earlier baseBits oldPast : List Bool)
+    (n : Nat) (hq : qBits.length=n) (hb : prefixBits.length=n) :
+    execute eulerPrefixWorkTick (3*n+3)
+      ⟨.back,⟨qBits.reverse,[]⟩,⟨prefixBits.reverse++earlier,baseBits⟩,⟨oldPast,[]⟩⟩ =
+      (⟨.ready,⟨[],qBits⟩,⟨prefixBits.reverse++earlier,baseBits⟩,⟨oldPast,prefixBits⟩⟩,[]) := by
+  have fit : prefixBits.length=qBits.length := hb.trans hq.symm
+  have revFit : prefixBits.reverse.length=qBits.reverse.length := by
+    simpa only [List.length_reverse] using fit
+  let behind : WordHead := ⟨earlier,prefixBits++baseBits⟩
+  let boundary : WordHead := ⟨prefixBits.reverse++earlier,baseBits⟩
+  let dst : WordHead := ⟨oldPast,[]⟩
+  let copied : WordHead := ⟨prefixBits.reverse++oldPast,[]⟩
+  let qlow : WordHead := ⟨[],qBits⟩
+  let qhigh : WordHead := ⟨qBits.reverse,[]⟩
+  have A : execute eulerPrefixWorkTick n ⟨.back,qhigh,boundary,dst⟩ =
+      (⟨.back,qlow,behind,dst⟩,[]) := by
+    simpa only [eulerPrefixLeftAt,List.length_reverse,hq,
+      List.append_nil,List.reverse_reverse] using
+      eulerPrefix_left false qBits.reverse prefixBits.reverse [] [] earlier baseBits dst revFit
+  have A' : execute eulerPrefixWorkTick 1 ⟨.back,qlow,behind,dst⟩ =
+      (⟨.copy,qlow,behind,dst⟩,[]) := rfl
+  have B : execute eulerPrefixWorkTick n ⟨.copy,qlow,behind,dst⟩ =
+      (⟨.copy,qhigh,boundary,copied⟩,[]) := by
+    simpa only [hq,List.append_nil] using eulerPrefix_copy qBits prefixBits [] earlier baseBits oldPast fit
+  have B' : execute eulerPrefixWorkTick 1 ⟨.copy,qhigh,boundary,copied⟩ =
+      (⟨.rewind,qhigh,boundary,copied⟩,[]) := rfl
+  have C : execute eulerPrefixWorkTick n ⟨.rewind,qhigh,boundary,copied⟩ =
+      (⟨.rewind,qlow,boundary,⟨oldPast,prefixBits⟩⟩,[]) := by
+    simpa only [eulerPrefixLeftAt,List.length_reverse,hq,List.append_nil,List.reverse_reverse] using
+      eulerPrefix_left true qBits.reverse prefixBits.reverse [] [] oldPast [] boundary revFit
+  have C' : execute eulerPrefixWorkTick 1 ⟨.rewind,qlow,boundary,⟨oldPast,prefixBits⟩⟩ =
+      (⟨.ready,qlow,boundary,⟨oldPast,prefixBits⟩⟩,[]) := rfl
+  have total : n+(1+(n+(1+(n+1)))) = 3*n+3 := by omega
+  simpa only [total] using eulerPrefix_join A (eulerPrefix_join A'
+    (eulerPrefix_join B (eulerPrefix_join B' (eulerPrefix_join C C'))))
+
+private theorem eulerPrefix_right_blank (h : WordHead) (blank : h.rest = []) :
+    h = ⟨h.past,[]⟩ := by
+  cases h
+  cases blank
+  rfl
+
+/-- Exact suffix at the reached width fence. The three width passes
+use only the original inner modulus, history and selected result
+head. Only the fresh right suffix of that result head is written;
+its old result remains in precisely the same past. -/
+theorem mounted_first_euler_prefix_at_fence (live : Lanes) (held : FirstEulerHeld k)
+    (p base exp : WordHead) (gs l r : List Cell) (park : SharedSiteEulerSeat.Park)
+    (ok : Bool) (f : CycleFrame) (qBits prefixBits earlier baseBits : List Bool) (n : Nat)
+    (hq : qBits.length=n) (hb : prefixBits.length=n)
+    (Q : f.modulus = ⟨qBits.reverse,[]⟩)
+    (M : f.multiplier = ⟨prefixBits.reverse++earlier,baseBits⟩)
+    (Z : (selectRoles f.roles f.tapes).t0.rest = []) :
+    let t := selectRoles f.roles f.tapes
+    let final : CycleFrame :=
+      ⟨f.roles,issuePhysical f.roles ⟨⟨t.t0.past,prefixBits⟩,t.t1,t.t2⟩,
+        ⟨[],qBits⟩,f.multiplier,f.left,f.here⟩
+    execute (firstEulerPrefixTick live) (3*n+3)
+      (.prior (.fence (.seating held (eulerWidthSeatAt p base exp gs l r park ok f))) :
+        FirstEulerPrefixState C k k₀) =
+      (.ready (.seating held (eulerWidthSeatAt p base exp gs l r park ok final)),[]) := by
+  intro t final
+  have D : (selectRoles f.roles f.tapes).t0 = ⟨t.t0.past,[]⟩ :=
+    eulerPrefix_right_blank _ Z
+  have H : eulerPrefixMount f =
+      ⟨.back,⟨qBits.reverse,[]⟩,⟨prefixBits.reverse++earlier,baseBits⟩,⟨t.t0.past,[]⟩⟩ := by
+    simp only [eulerPrefixMount,Q,M,D]
+  have F := eulerPrefix_work_exact qBits prefixBits earlier baseBits t.t0.past n hq hb
+  have J := eulerPrefix_fence_lift (C:=C) (k₀:=k₀) live held p base exp gs l r park ok f (3*n+2)
+  have size : 3*n+2+1 = 3*n+3 := by omega
+  dsimp only at J
+  rw [size,H,F] at J
+  simpa only [eulerPrefixAt,EulerPrefixPark.put,eulerPrefixPark,final,t,M] using J
+
+/-- The admitted original Euler path supplies both the recorded prefix
+and the right-fenced selected result head used at the next inlet.
+These are adjacent physical boundaries; the suffix is the one
+charged extraction and performs no modular multiplication. -/
+theorem mounted_first_euler_prefix_extract_from_width (live : Lanes) (held : FirstEulerHeld k)
+    (park : SharedSiteEulerSeat.Park) (ps : List Bool) (n w p a : Nat)
+    (hpFit : p<2^n) (hpBig : 2<p) (hp4 : p%4=3) (haFit : a<2^w) (hNZ : a%p≠0) :
+    let prime : WordHead := ⟨ps,canonicalBits n p⟩
+    let boot := FirstEulerReserve.boot
+    let msb := (ConductorTrialPrimeTape.candidate w a).reverse
+    let s : SharedSiteEulerSeat.State := .seek prime [.start] park msb boot.ports boot.residue
+    let e := (canonicalBits n (p/2)).reverse
+    let ok := decide ((p-a%p)^((p-1)/2)%p=1)
+    let qBits := (encode n 0 0 p).map Digit.p
+    let baseBits := canonicalBits n (p-a%p)
+    let priorBits := canonicalBits n ((p-a%p)^(p/4)%p)
+    ∃ (rows : List Digit) (frame : CycleFrame) (earlier : List Bool) (before : Nat),
+      let moved : CycleFrame :=
+        ⟨frame.roles,frame.tapes,⟨qBits.reverse,[]⟩,⟨priorBits.reverse++earlier,baseBits⟩,
+          frame.left,frame.here⟩
+      let t := selectRoles frame.roles frame.tapes
+      let loaded : CycleFrame :=
+        ⟨frame.roles,issuePhysical frame.roles ⟨⟨t.t0.past,priorBits⟩,t.t1,t.t2⟩,
+          ⟨[],qBits⟩,moved.multiplier,frame.left,frame.here⟩
+      let seatAt := fun f =>
+        eulerWidthSeatAt prime ⟨[],baseBits⟩ ⟨e.reverse++[],[]⟩ [.start] [.start]
+          (rows.map .raw ++ [.stop]) park ok f
+      let fence : FirstEulerWidthState C k k₀ := .fence (.seating held (seatAt moved))
+      execute (firstEulerWidthTick live) (before+(n+1)) (.working (.seating held s)) = (fence,[]) ∧
+      execute (firstEulerPrefixTick live) (3*n+3) (.prior fence) =
+        (.ready (.seating held (seatAt loaded)),[]) := by
+  intro prime boot msb s e ok qBits baseBits priorBits
+  obtain ⟨rows,frame,_,earlier,_,before,_,_,_,_,_,_,Z,_,_,B⟩ :=
+    mounted_first_euler_width_retreat_from_seek_with_result_fence (C:=C) (k₀:=k₀) live held park ps n w p a
+      hpFit hpBig hp4 haFit hNZ
+  let moved : CycleFrame :=
+    ⟨frame.roles,frame.tapes,⟨qBits.reverse,[]⟩,⟨priorBits.reverse++earlier,baseBits⟩,
+      frame.left,frame.here⟩
+  have Hq : qBits.length=n := by simp only [qBits,List.length_map,encode_length]
+  have Hb : priorBits.length=n := canonicalBits_length n _
+  have J := mounted_first_euler_prefix_at_fence (C:=C) (k₀:=k₀) live held prime ⟨[],baseBits⟩
+    ⟨e.reverse++[],[]⟩ [.start] [.start] (rows.map .raw ++ [.stop]) park ok
+    moved qBits priorBits earlier baseBits n Hq Hb rfl rfl Z
+  exact ⟨rows,frame,earlier,before,B,J⟩
 
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialPrimeLookup
