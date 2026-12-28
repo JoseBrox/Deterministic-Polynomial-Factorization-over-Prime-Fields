@@ -677,6 +677,20 @@ theorem mountedLiveDensePairAt (k : Nat) (bank : Fin (residentDenseTapeCount k) 
     exact (B 3 v).trans (toomStandardWordTape_eq BD v)
 
 
+private theorem denseFieldLivePairInputAt (k : Nat) (xs ys : List (List Bool))
+    (w p seed div rw marks ow : List Bool) :
+    DenseLivePairInput k (denseFieldBankAt k
+      (denseFieldPayload xs.flatten ys.flatten seed div rw marks ow w p)) xs ys w p := by
+  let payload := denseFieldPayload xs.flatten ys.flatten seed div rw marks ow w p
+  intro i v
+  fin_cases i
+  · exact denseFieldAddress k payload (.inl 17) v
+  · exact denseFieldAddress k payload (.inl 19) v
+  · exact denseFieldAddress k payload (.inl 15) v
+  · exact denseFieldAddress k payload (.inl 20) v
+  · exact denseFieldAddress k payload (.inl 18) v
+  · exact denseFieldAddress k payload (.inl 16) v
+
 set_option maxRecDepth 10000 in
 /-- Both arbitrary dense streams use the same mounted rulers and live
 numbered tape bank. It never writes a parked physical pair or resets a
@@ -697,15 +711,8 @@ theorem mountedResidentDensePairAt (k : Nat) (xs ys : List (List Bool)) (w p see
       (∀ v, out ((residentDenseNumber k).symm (.inl (.inl 19,v)))=prepackedWordTape [] w v) ∧
       (∀ v, out ((residentDenseNumber k).symm (.inl (.inl 20,v)))=prepackedWordTape [] p v) := by
   intro payload
-  apply mountedLiveDensePairAt k (denseFieldBankAt k payload) xs ys w p _ ShapeX ShapeY Pos
-  intro i v
-  fin_cases i
-  · exact denseFieldAddress k payload (.inl 17) v
-  · exact denseFieldAddress k payload (.inl 19) v
-  · exact denseFieldAddress k payload (.inl 15) v
-  · exact denseFieldAddress k payload (.inl 20) v
-  · exact denseFieldAddress k payload (.inl 18) v
-  · exact denseFieldAddress k payload (.inl 16) v
+  exact mountedLiveDensePairAt k (denseFieldBankAt k payload) xs ys w p
+    (denseFieldLivePairInputAt k xs ys w p seed div rw marks ow) ShapeX ShapeY Pos
 
 
 set_option maxRecDepth 10000 in
@@ -1746,6 +1753,109 @@ theorem mountedResidentDenseLoadOnlyAt (k : Nat) (hk : 0<k) (Hk : 1<k)
         (prepackedOutputLift (Tape.mk₁ []) beginLoad))≠none
     rw [prepackedOutput_runOld L (residentDenseDrain k) _ beginLoad j
       (fun i I => Live i (I.trans J)),prepackedOutput_liftStep]
+    exact Option.some_ne_none _
+
+/-- Native compute-entry observation after the two original pack passes.
+    The actual ordinary input and output tapes are not moved here. -/
+def residentDenseComputeEntryAt (k : Nat) (hk : 0<k)
+    (loaded : FixedBitMultitape.Config
+      (PrepackedControl 9 (DenseInvokePhase (ResidentControl k hk)) ⊕ PrepackedDrainPhase)
+      (residentDenseTapeCount k+2))
+    (packed : Fin (residentDenseTapeCount k) → Tape Bool) :
+    FixedBitMultitape.Config
+      (PrepackedControl 9 (DenseInvokePhase (ResidentControl k hk)) ⊕ PrepackedDrainPhase)
+      (residentDenseTapeCount k+2) :=
+  prepackedOutputLift (loaded.2 0)
+    (prepackedLift (loaded.2 1) (.compute (.inl (.front .enter,residentLayoutAt k)),packed))
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 1500000 in
+/-- Use the existing whole packer on the actually loaded resident view.
+    Stops at the original arithmetic entry; no arithmetic row is taken. -/
+theorem mountedResidentDensePackAfterLoadAt (k : Nat) (hk : 0<k) (Hk : 1<k)
+    (xs ys : List (List Bool)) (width pad seed div rw marks ow : List Bool)
+    (loaded : FixedBitMultitape.Config
+      (PrepackedControl 9 (DenseInvokePhase (ResidentControl k hk)) ⊕ PrepackedDrainPhase)
+      (residentDenseTapeCount k+2))
+    (On : loaded=residentDenseLoadReadyAt k hk
+      (denseFieldPayload xs.flatten ys.flatten seed div rw marks ow width pad))
+    (ShapeX : ∀ bits ∈ xs, bits.length=width.length)
+    (ShapeY : ∀ bits ∈ ys, bits.length=width.length) (Pos : 0<width.length) :
+    let C := residentDenseSource k hk Hk
+    ∃ (i : Nat) (packed : Fin (residentDenseTapeCount k) → Tape Bool),
+      i≤residentDensePackingBudget width.length pad.length xs.length ys.length+1 ∧
+      C.run i loaded=residentDenseComputeEntryAt k hk loaded packed ∧
+      (∀ j < i, C.step (C.run j loaded)≠none) ∧
+      (∀ v, packed ((residentDenseNumber k).symm (.inl (.inl 15,v)))=
+        prepackedWordTape [] (radixPadded pad.length xs) v) ∧
+      ∀ v, packed ((residentDenseNumber k).symm (.inl (.inl 16,v)))=
+        prepackedWordTape [] (radixPadded pad.length ys) v := by
+  intro C
+  let bank : Fin (residentDenseTapeCount k) → Tape Bool := fun j => loaded.2 j.succ.succ
+  let pay := denseFieldPayload xs.flatten ys.flatten seed div rw marks ow width pad
+  have Bank : bank=denseFieldBankAt k pay := by
+    funext j
+    exact congrFun (congrArg Prod.snd On) j.succ.succ
+  have Input : DenseLivePairInput k bank xs ys width pad := by
+    rw [Bank]
+    exact denseFieldLivePairInputAt k xs ys width pad seed div rw marks ow
+  let enter : ResidentControl k hk := .inl (.front .enter,residentLayoutAt k)
+  obtain ⟨i,packed,Cost,Pack,X,Y,_,_,_⟩ := mountedLiveDenseInvokeAt k
+    (residentDenseMachineAt k hk Hk) enter bank xs ys width pad Input ShapeX ShapeY Pos
+  let A := residentDenseCore k hk Hk
+  let boot : FixedBitMultitape.Config (DenseInvokePhase (ResidentControl k hk)) (residentDenseTapeCount k) :=
+    (.pack (.left .choose),bank)
+  have Arrived : A.run i boot=(.compute enter,packed) := Pack
+  have ReadyLive : A.step (.compute enter,packed)≠none := by
+    intro N
+    change some _=none at N
+    cases N
+  have Live (j : Nat) (J : j < i) : A.step (A.run j boot)≠none := by
+    intro N
+    have H := denseSourceFreezeFrom A boot j i J.le N
+    rw [Arrived] at H
+    exact ReadyLive (H.symm ▸ N)
+  let L := residentDenseLoader k hk Hk
+  let src := prepackedLift (m:=9) (loaded.2 1) boot
+  let shell (s : FixedBitMultitape.Config
+      (PrepackedControl 9 (DenseInvokePhase (ResidentControl k hk)) ⊕ PrepackedDrainPhase)
+      (residentDenseTapeCount k+2)) : FixedBitMultitape.Config
+      (PrepackedControl 9 (DenseInvokePhase (ResidentControl k hk)) ⊕ PrepackedDrainPhase)
+      (residentDenseTapeCount k+2) :=
+    prepackedOutputLift (s.2 0) (prepackedLift (m:=9) (s.2 1)
+      (.pack (.left .choose),fun j => s.2 j.succ.succ))
+  have Ref : residentDenseLoadReadyAt k hk pay=shell (residentDenseLoadReadyAt k hk pay) := rfl
+  have Init : loaded=prepackedOutputLift (loaded.2 0) src :=
+    On.trans (Ref.trans (congrArg shell On.symm))
+  have Lift (j : Nat) :
+      L.run j src=prepackedLift (m:=9) (loaded.2 1) (A.run j boot) :=
+    prepackedMultitape_liftRun A (.pack (.left .choose))
+      (fun p v => residentDenseLoadPort k (p,v)) (loaded.2 1) boot j
+  have LoaderLive (j : Nat) (J : j < i) : L.step (L.run j src)≠none := by
+    have Step : L.step (prepackedLift (m:=9) (loaded.2 1) (A.run j boot))=
+        (A.step (A.run j boot)).map (prepackedLift (m:=9) (loaded.2 1)) :=
+      prepackedMultitape_liftStep A (.pack (.left .choose))
+        (fun p v => residentDenseLoadPort k (p,v)) (loaded.2 1) (A.run j boot)
+    rw [Lift j,Step]
+    cases E : A.step (A.run j boot) with
+    | none => exact (Live j J E).elim
+    | some u => exact Option.some_ne_none _
+  have At (j : Nat) (J : j ≤ i) :
+      C.run j loaded=prepackedOutputLift (loaded.2 0) (prepackedLift (m:=9) (loaded.2 1) (A.run j boot)) := by
+    calc
+      C.run j loaded = C.run j (prepackedOutputLift (loaded.2 0) src) :=
+        congrArg (C.run j) Init
+      _ = prepackedOutputLift (loaded.2 0) (L.run j src) :=
+        prepackedOutput_runOld L (residentDenseDrain k) (loaded.2 0) src j (fun l H => LoaderLive l (H.trans_le J))
+      _ = _ := congrArg (prepackedOutputLift (loaded.2 0)) (Lift j)
+  refine ⟨i,packed,Cost,?_,?_,X,Y⟩
+  · exact (At i le_rfl).trans
+      (congrArg (fun s => prepackedOutputLift (loaded.2 0) (prepackedLift (m:=9) (loaded.2 1) s)) Arrived)
+  · intro j J
+    rw [At j J.le]
+    change (prepackedOutputMultitape L (residentDenseDrain k)).step
+      (prepackedOutputLift (loaded.2 0) (prepackedLift (m:=9) (loaded.2 1) (A.run j boot)))≠none
+    rw [prepackedOutput_liftStep]
     exact Option.some_ne_none _
 
 set_option maxRecDepth 10000 in

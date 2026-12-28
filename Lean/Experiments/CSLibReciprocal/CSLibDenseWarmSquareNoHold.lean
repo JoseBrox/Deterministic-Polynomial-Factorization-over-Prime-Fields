@@ -607,12 +607,13 @@ private theorem warmSquareNextC0_nativeStep₃ {k : Nat} (hk : 0<k) (Hk : 1<k)
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1500000 in
-/-- The actual next-loader interval on the original meter-extended bank.
-    The existing first row consumes the transition from markerReady.
-    The remaining native interval has L−1 rows, not a second load of L. -/
-private theorem mountedWarmSquare_nextC0Load₃ {k : Nat} (hk : 0<k) (Hk : 1<k)
+/-- Reuse the same metered phase splice for any positive live engine-0
+    prefix. The first existing C0 row consumes markerReady, so the
+    remaining native interval has L−1 rows. -/
+private theorem mountedWarmSquare_nextC0Prefix₃ {k : Nat} (hk : 0<k) (Hk : 1<k)
     (start : FixedBitMultitape.Config (WarmSquareSerialTag₃ k hk) (tapes₃ k+1))
     (n : Nat) (ready out : Fin (tapes₃ k+1) → Tape Bool) (pay : Fin 9 → List Bool)
+    (L : Nat) (loaded : FixedBitMultitape.Config (SourceQ k hk) (engineSpan k)) (Lpos : 0 < L)
     (Paid : (warmSquareSerialMachine₃ hk Hk).runToHalt n start=some (n,(.inr .markerReady,out)))
     (Wire : out (warmSerialC0Input₃ k)=Tape.mk₁ (bootWire (List.ofFn pay)))
     (Tick : ready (Fin.last (tapes₃ k))=Tape.mk₁ [])
@@ -620,12 +621,9 @@ private theorem mountedWarmSquare_nextC0Load₃ {k : Nat} (hk : 0<k) (Hk : 1<k)
       (∀ v, i≠warmSerialOperand₃ k v) → out i=ready i)
     (Load : let C := residentDenseSource k hk Hk
             let init := warmSquareLoaderView₃ hk out
-            let L := 3*denseFieldSize pay+36
-            C.run L init=residentDenseLoadReadyAt k hk pay ∧
+            C.run L init=loaded ∧
               ∀ j < L, C.step (C.run j init)≠none) :
     let M := warmSquareNextC0Machine₃ hk Hk
-    let L := 3*denseFieldSize pay+36
-    let loaded := residentDenseLoadReadyAt k hk pay
     let tag : SourceQ k hk → WarmResetPhase₃ k hk :=
       fun q => .inl (.inl (.inl (.inl (.inl q))))
     ∃ (first : FixedBitMultitape.Config (WarmResetPhase₃ k hk) (tapes₃ k+1))
@@ -636,7 +634,7 @@ private theorem mountedWarmSquare_nextC0Load₃ {k : Nat} (hk : 0<k) (Hk : 1<k)
       WarmSquareSerialLive M (n+L) start (.inl (tag loaded.1),last) ∧
       last (Fin.last (tapes₃ k))=Tape.mk₂ (List.replicate L true) [] ∧
       ∀ i, last (warmSquareEngineZeroAddr₃ k i)=loaded.2 i := by
-  intro M L loaded tag
+  intro M tag
   obtain ⟨b,Native,Gate,At,_,FirstLive,Fresh,_⟩ :=
     mountedWarmSquare_nextC0Row₃ hk Hk start n ready out (bootWire (List.ofFn pay))
       Paid Wire Tick Park
@@ -670,9 +668,6 @@ private theorem mountedWarmSquare_nextC0Load₃ {k : Nat} (hk : 0<k) (Hk : 1<k)
   have Hit : N.step (q₀,out)=some first := Native
   have Cut (j : Nat) : N.run (j+1) (q₀,out)=N.run j first := by
     simp only [FixedBitMultitape.run,FixedBitMultitape.advance,Hit,Option.getD_some]
-  have Lpos : 0 < L := by
-    dsimp only [L]
-    omega
   have Tail : WarmSquareSerialLive N (L-1) first fin := by
     constructor
     · rw [← Cut,show (L-1)+1=L by omega]
@@ -693,6 +688,136 @@ private theorem mountedWarmSquare_nextC0Load₃ {k : Nat} (hk : 0<k) (Hk : 1<k)
     change last (oldAddress (oldAddress (engineAddress k 0 i))).castSucc=loaded.2 i
     simp only [last,warmResetBank,Fin.lastCases_castSucc]
     exact Read i
+
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 1500000 in
+/-- The actual next-loader interval on the original meter-extended bank.
+    The existing first row consumes the transition from markerReady.
+    The remaining native interval has L−1 rows, not a second load of L. -/
+private theorem mountedWarmSquare_nextC0Load₃ {k : Nat} (hk : 0<k) (Hk : 1<k)
+    (start : FixedBitMultitape.Config (WarmSquareSerialTag₃ k hk) (tapes₃ k+1))
+    (n : Nat) (ready out : Fin (tapes₃ k+1) → Tape Bool) (pay : Fin 9 → List Bool)
+    (Paid : (warmSquareSerialMachine₃ hk Hk).runToHalt n start=some (n,(.inr .markerReady,out)))
+    (Wire : out (warmSerialC0Input₃ k)=Tape.mk₁ (bootWire (List.ofFn pay)))
+    (Tick : ready (Fin.last (tapes₃ k))=Tape.mk₁ [])
+    (Park : ∀ i, i≠warmSerialC0Input₃ k → i≠warmSerialMark₃ k →
+      (∀ v, i≠warmSerialOperand₃ k v) → out i=ready i)
+    (Load : let C := residentDenseSource k hk Hk
+            let init := warmSquareLoaderView₃ hk out
+            let L := 3*denseFieldSize pay+36
+            C.run L init=residentDenseLoadReadyAt k hk pay ∧
+              ∀ j < L, C.step (C.run j init)≠none) :
+    let M := warmSquareNextC0Machine₃ hk Hk
+    let L := 3*denseFieldSize pay+36
+    let loaded := residentDenseLoadReadyAt k hk pay
+    let tag : SourceQ k hk → WarmResetPhase₃ k hk :=
+      fun q => .inl (.inl (.inl (.inl (.inl q))))
+    ∃ (first : FixedBitMultitape.Config (WarmResetPhase₃ k hk) (tapes₃ k+1))
+      (last : Fin (tapes₃ k+1) → Tape Bool),
+      M.run n start=(.inr .markerReady,out) ∧
+      M.step (.inr .markerReady,out)=some (.inl first.1,first.2) ∧
+      M.run (n+1) start=(.inl first.1,first.2) ∧
+      WarmSquareSerialLive M (n+L) start (.inl (tag loaded.1),last) ∧
+      last (Fin.last (tapes₃ k))=Tape.mk₂ (List.replicate L true) [] ∧
+      ∀ i, last (warmSquareEngineZeroAddr₃ k i)=loaded.2 i := by
+  intro M L loaded tag
+  have H : 0 < L := by
+    dsimp only [L]
+    omega
+  exact mountedWarmSquare_nextC0Prefix₃ hk Hk start n ready out pay L loaded H Paid Wire Tick Park Load
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 1500000 in
+/-- On the original loaded square, run both existing packing passes and
+    their original compute-entry row. Resume from the already certified
+    loaded cut on the same board and meter; do not reload the packet. -/
+private theorem mountedWarmSquare_nextC0Packed₃ {k p : Nat} [Fact p.Prime] (hk : 0<k) (Hk : 1<k)
+    (e a : Nat) (R : Polynomial (ZMod p))
+    (start : FixedBitMultitape.Config (WarmSquareSerialTag₃ k hk) (tapes₃ k+1))
+    (n : Nat) (ready out : Fin (tapes₃ k+1) → Tape Bool) :
+    let pay := warmSerialFixedFPayload₃ (k:=k) e a R none
+    let L := 3*denseFieldSize pay+36
+    let C := residentDenseSource k hk Hk
+    let init := warmSquareLoaderView₃ hk out
+    let loaded := residentDenseLoadReadyAt k hk pay
+    (warmSquareSerialMachine₃ hk Hk).runToHalt n start=some (n,(.inr .markerReady,out)) →
+    out (warmSerialC0Input₃ k)=Tape.mk₁ (bootWire (List.ofFn pay)) →
+    ready (Fin.last (tapes₃ k))=Tape.mk₁ [] →
+    (∀ i, i≠warmSerialC0Input₃ k → i≠warmSerialMark₃ k →
+      (∀ v, i≠warmSerialOperand₃ k v) → out i=ready i) →
+    (C.run L init=loaded ∧ ∀ j < L, C.step (C.run j init)≠none) →
+    let M := warmSquareNextC0Machine₃ hk Hk
+    let tag : SourceQ k hk → WarmResetPhase₃ k hk :=
+      fun q => .inl (.inl (.inl (.inl (.inl q))))
+    let m := rawWidth p
+    ∃ (i : Nat) (cut last : Fin (tapes₃ k+1) → Tape Bool)
+      (packed : Fin (residentDenseTapeCount k) → Tape Bool),
+      let actual : FixedBitMultitape.Config (SourceQ k hk) (engineSpan k) :=
+        (loaded.1,fun j => cut (warmSquareEngineZeroAddr₃ k j))
+      let finish := residentDenseComputeEntryAt k hk actual packed
+      i≤residentDensePackingBudget m a (e+1) (e+1)+1 ∧
+      M.run (n+L) start=(.inl (tag loaded.1),cut) ∧
+      cut (Fin.last (tapes₃ k))=Tape.mk₂ (List.replicate L true) [] ∧
+      WarmSquareSerialLive M i (.inl (tag loaded.1),cut) (.inl (tag finish.1),last) ∧
+      WarmSquareSerialLive M (n+L+i) start (.inl (tag finish.1),last) ∧
+      last (Fin.last (tapes₃ k))=Tape.mk₂ (List.replicate (L+i) true) [] ∧
+      (∀ j, last (warmSquareEngineZeroAddr₃ k j)=finish.2 j) ∧
+      (∀ v, packed ((residentDenseNumber k).symm (.inl (.inl 15,v)))=
+        prepackedWordTape [] (radixPadded a (residentDenseCoefficients m e R)) v) ∧
+      ∀ v, packed ((residentDenseNumber k).symm (.inl (.inl 16,v)))=
+        prepackedWordTape [] (radixPadded a (residentDenseCoefficients m e R)) v := by
+  intro pay L C init loaded Paid Wire Tick Park Load M tag m
+  obtain ⟨_,cut,_,_,_,AtLoad,MeterLoad,ReadLoad⟩ :=
+    mountedWarmSquare_nextC0Load₃ hk Hk start n ready out pay Paid Wire Tick Park Load
+  let actual : FixedBitMultitape.Config (SourceQ k hk) (engineSpan k) :=
+    (loaded.1,fun j => cut (warmSquareEngineZeroAddr₃ k j))
+  have Read : actual=loaded := Prod.ext rfl (funext ReadLoad)
+  let xs := residentDenseCoefficients m e R
+  let width := List.replicate m false
+  let pad := List.replicate a false
+  let w := m+a
+  have Shape (bs : List Bool) (B : bs ∈ xs) : bs.length=width.length := by
+    change bs ∈ (((denseCoeffs R (e+1)).map ZMod.val).map (canonicalBits m)) at B
+    obtain ⟨x,_,rfl⟩ := List.mem_map.mp B
+    rw [canonicalBits_length]
+    simp only [width,List.length_replicate]
+  have Pos : 0 < width.length := by
+    simpa only [width,List.length_replicate,m,rawWidth] using
+      (Nat.clog_pos (by decide : 1<2) (Fact.out : p.Prime).one_lt)
+  obtain ⟨i,packed,Cost,Pack,PackLive,X,Y⟩ := mountedResidentDensePackAfterLoadAt k hk Hk
+    xs xs width pad (canonicalBits w (2^w/p)) (canonicalBits (m+1) p)
+    (List.replicate w false) (List.replicate (2*e+1) true) width actual Read Shape Shape Pos
+  let finish := residentDenseComputeEntryAt k hk actual packed
+  have LPack : WarmSquareSerialLive C i loaded finish := by
+    rw [← Read]
+    exact ⟨Pack,PackLive⟩
+  have Local : WarmSquareSerialLive C (L+i) init finish :=
+    warmSquareSerial_join C Load LPack
+  have LP : 0 < L+i := by
+    dsimp only [L]
+    omega
+  obtain ⟨_,last,_,_,_,Both,Meter,ReadLast⟩ :=
+    mountedWarmSquare_nextC0Prefix₃ hk Hk start n ready out pay (L+i) finish LP Paid Wire Tick Park Local
+  rw [← Nat.add_assoc] at Both
+  have FromCut (j : Nat) :
+      M.run j (.inl (tag loaded.1),cut)=M.run (n+L+j) start := by
+    rw [FixedBitMultitape.run_add,AtLoad.1]
+  have Suffix : WarmSquareSerialLive M i (.inl (tag loaded.1),cut) (.inl (tag finish.1),last) := by
+    constructor
+    · rw [FromCut]
+      exact Both.1
+    · intro j J
+      rw [FromCut]
+      exact Both.2 (n+L+j) (by omega)
+  have Count : xs.length=e+1 := by simp [xs,residentDenseCoefficients,denseCoeffs]
+  have Cap : i≤residentDensePackingBudget m a (e+1) (e+1)+1 := by
+    simpa only [width,pad,List.length_replicate,Count] using Cost
+  refine ⟨i,cut,last,packed,Cap,AtLoad.1,MeterLoad,Suffix,Both,Meter,ReadLast,?_,?_⟩
+  · intro v
+    simpa only [pad,List.length_replicate,xs] using X v
+  · intro v
+    simpa only [pad,List.length_replicate,xs] using Y v
 
 
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ColdFirstRelay.ColdFinalRelay
