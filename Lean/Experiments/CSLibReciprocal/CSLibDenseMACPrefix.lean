@@ -11895,4 +11895,749 @@ theorem mountedColdPackedSubtractTrim {p N : Nat} [Fact p.Prime]
     Shape.elim Or.inl (fun ⟨Canonical,_,Done⟩ => Or.inr ⟨Canonical,Done⟩),
     Value,Read,SubFrame,TrimFrame⟩
 
+inductive DdfOnePhase where
+  | skip (seen : Bool)
+  | scan (first borrow carry : Bool)
+  | back (borrow : Bool)
+  | replay | suffix
+  deriving DecidableEq, Fintype
+
+private def ddfOneCore : FixedBitMultitape DdfOnePhase 8 where
+  controlFinite := inferInstance
+  transition q h :=
+    let rd (i : Fin 4) := macPackedRead fun v => h (coldSubPort i v)
+    let row (a p s : Option Dir) (x z : Option (Option PackedCell)) :=
+      coldSubRow h ![a,none,p,s] ![x,none,none,z]
+    let l := some Dir.left
+    let r := some Dir.right
+    match q with
+    | .skip seen =>
+      match rd 0 with
+      | some (.data _) => some (.skip true,row r none none none none)
+      | some .sep => if seen then some (.scan true false false,row r none none none none) else none
+      | none => none
+    | .scan first b c =>
+      match rd 0,rd 2,rd 3 with
+      | some (.data x),some (.data p),none =>
+        let a := PublicRemainderCancel.column x first p b c
+        some (.scan false a.borrow a.carry,
+          row r r r (some (some (.data a.lo))) (some (some (.data a.hi))))
+      | some .sep,none,none => some (.back b,row l l l none none)
+      | _,_,_ => none
+    | .back use =>
+      match rd 2 with
+      | none => some (.replay,row r r r none none)
+      | some (.data _) =>
+        match rd 0,rd 3 with
+        | some (.data x),some (.data y) =>
+          some (.back use,row l l l (some (some (.data (if use then y else x)))) (some none))
+        | _,_ => none
+      | some .sep => none
+    | .replay =>
+      match rd 0 with
+      | some (.data _) => some (.replay,row r none none none none)
+      | some .sep => some (.suffix,row r none none none none)
+      | none => none
+    | .suffix =>
+      (rd 0).map fun _ => (.suffix,row r none none none none)
+
+
+/-- The DDF target is slot 0. Only its authentic suffix halt admits the old paid trim. -/
+def ddfRole4SubX {N : Nat} (ports : ResidentTapeLanes 8 N) :
+    FixedBitMultitape (DdfOnePhase ⊕ PublicHigherDerivativeTrim.Phase) N :=
+  macPaidTrim (residentTapeMachine ports ddfOneCore) (coldSubTargetPorts ports)
+    (fun | .suffix => true | _ => false)
+
+private def ddfOnePhaseOf (s : Diff) : DdfOnePhase :=
+  match s.mode with
+  | .forward b c => .scan s.modulus.past.isEmpty b c
+  | .back use => .back use
+  | .replay => .replay
+  | .done => .suffix
+  | .bad => .skip false
+
+private def ddfOneWord (old : List PackedCell) (s : Diff) (i : Fin 4) : PackedHead :=
+  if i=3 then ⟨s.scratch.past.map PackedCell.data++old,s.scratch.rest.map PackedCell.data⟩
+  else coldDiffRole s i
+
+private def ddfOneTape (old : List PackedCell) (park : Bool → Tape Bool)
+    (s : Diff) (i : Fin 4) (v : Bool) : Tape Bool :=
+  if i=1 then park v else
+  let t := macPackedTape (ddfOneWord old s i) v
+  if coldDiffOffset s i then t.move .left else t
+
+private def ddfOneImage (old : List PackedCell) (park : Bool → Tape Bool)
+    (s : Diff) : FixedBitMultitape.Config DdfOnePhase 8 :=
+  (ddfOnePhaseOf s,fun j => ddfOneTape old park s (coldSubNumber j).1 (coldSubNumber j).2)
+
+private theorem ddfOneRead (old : List PackedCell) (park : Bool → Tape Bool)
+    (s : Diff) (i : Fin 4) (I : i≠1) :
+    macPackedRead (fun v => ((ddfOneImage old park s).2 (coldSubPort i v)).head) =
+      if coldDiffOffset s i then (ddfOneWord old s i).past.head?
+      else (ddfOneWord old s i).rest.head? := by
+  simp only [ddfOneImage,coldSubPort,Equiv.apply_symm_apply,ddfOneTape,I,ite_false]
+  split
+  · exact macPackedReadLeft _
+  · exact macPackedReadRight _
+
+private theorem ddfOneDrive (old : List PackedCell) (park : Bool → Tape Bool)
+    (s z : Diff) (d : Fin 4 → Option Dir) (w : Fin 4 → Option (Option PackedCell))
+    (E : ddfOneCore.transition (ddfOneImage old park s).1
+      (fun j => ((ddfOneImage old park s).2 j).head) =
+      some (ddfOnePhaseOf z,coldSubRow (fun j => ((ddfOneImage old park s).2 j).head) d w))
+    (H : ∀ i v, coldDiffEffect (ddfOneTape old park s i v) v (d i) (w i) =
+      ddfOneTape old park z i v) :
+    ddfOneCore.step (ddfOneImage old park s)=some (ddfOneImage old park z) := by
+  change (ddfOneCore.transition _ _).map _=_
+  rw [E]
+  apply congrArg some
+  refine Prod.ext rfl (funext fun j => ?_)
+  let i := (coldSubNumber j).1
+  let v := (coldSubNumber j).2
+  have K := H i v
+  let x := match w i with
+    | none => (ddfOneTape old park s i v).head
+    | some none => false
+    | some (some a) => macPackedCode a v
+  change macApply (ddfOneTape old park s i v) (x,d i)=ddfOneTape old park z i v
+  rw [← K]
+  cases W : w i with
+  | none =>
+    cases d i with
+    | none =>
+      change (ddfOneTape old park s i v).write x=_
+      simp only [x,W,coldDiffEffect,Tape.write_self]
+    | some m =>
+      change ((ddfOneTape old park s i v).write x).move m=_
+      simp only [x,W,coldDiffEffect,Tape.write_self]
+  | some c => cases c <;> cases d i <;> simp only [x,W,coldDiffEffect] <;> rfl
+
+private theorem ddfOneBackFence (old : List PackedCell) (park : Bool → Tape Bool)
+    (use : Bool) (a g : PackedHead) (ps : List Bool) :
+    let s : Diff := ⟨.back use,a,g,⟨[],ps⟩,⟨[],[]⟩⟩
+    ddfOneCore.step (ddfOneImage old park s)=
+      some (ddfOneImage old park (diffTick s).1) := by
+  intro s
+  apply ddfOneDrive (d:=![some .right,none,some .right,some .right]) (w:=![none,none,none,none])
+  · change ddfOneCore.transition (ddfOnePhaseOf s) _ = _
+    simp only [ddfOneCore,s,ddfOnePhaseOf]
+    rw [ddfOneRead old park s 2 (by decide)]
+    rfl
+  · intro i v
+    fin_cases i <;> simp [s,ddfOneTape,ddfOneWord,coldDiffOffset,coldDiffRole,coldDiffWord,
+      coldDiffEffect,diffTick,Tape.move_left_right]
+
+private def ddfGhostCells : Bool → List Bool → List PackedCell
+  | _, [] => [.sep]
+  | first, _::ps => .data first :: ddfGhostCells false ps
+
+private def ddfGhost (s : Diff) : Prop :=
+  match s.mode with
+  | .forward .. => s.divisor.rest = ddfGhostCells s.modulus.past.isEmpty s.modulus.rest
+  | _ => True
+
+private theorem ddfGhostZeros (ps : List Bool) :
+    ddfGhostCells false ps = packet (List.replicate ps.length false) := by
+  induction ps with
+  | nil => rfl
+  | cons p ps ih => simp [ddfGhostCells,packet,List.replicate_succ,ih]
+
+private theorem ddfOneZeroBits (n : Nat) : canonicalBits n 0 = List.replicate n false := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    have E : canonicalBits (n+1) 0 = false::canonicalBits n 0 := rfl
+    rw [E,ih,List.replicate_succ]
+
+private theorem ddfGhostStart (w p : Nat) :
+    ddfGhostCells true (canonicalBits w p) = packet (canonicalBits w 1) := by
+  cases w with
+  | zero => rfl
+  | succ n =>
+    cases H : canonicalBits (n+1) p with
+    | nil =>
+      have L := canonicalBits_length (n+1) p
+      rw [H] at L
+      simp at L
+    | cons b ps =>
+      have L : ps.length=n := by
+        have L := canonicalBits_length (n+1) p
+        rw [H,List.length_cons] at L
+        exact Nat.succ.inj L
+      have E : canonicalBits (n+1) 1 = true::canonicalBits n 0 := rfl
+      simp [ddfGhostCells,ddfGhostZeros,E,ddfOneZeroBits,L,packet]
+
+private theorem ddfOneScanBit (old : List PackedCell) (park : Bool → Tape Bool)
+    (x p b c : Bool) (lp lu gp gu : List PackedCell) (mp pr hist : List Bool) :
+    let s : Diff := ⟨.forward b c,⟨lp,.data x::lu⟩,⟨gp,.data mp.isEmpty::gu⟩,
+      ⟨mp,p::pr⟩,⟨hist,[]⟩⟩
+    ddfOneCore.step (ddfOneImage old park s)=
+      some (ddfOneImage old park (diffTick s).1) := by
+  intro s
+  let a := PublicRemainderCancel.column x mp.isEmpty p b c
+  apply ddfOneDrive (d:=![some .right,none,some .right,some .right])
+    (w:=![some (some (.data a.lo)),none,none,some (some (.data a.hi))])
+  · change ddfOneCore.transition (ddfOnePhaseOf s) _ = _
+    simp only [ddfOneCore,s,ddfOnePhaseOf]
+    rw [ddfOneRead old park s 0 (by decide),ddfOneRead old park s 2 (by decide),
+      ddfOneRead old park s 3 (by decide)]
+    rfl
+  · intro i v
+    fin_cases i <;> simp [s,a,ddfOneTape,ddfOneWord,coldDiffOffset,coldDiffRole,
+      coldDiffWord,diffTick,WordHead.advance,coldDiffEffect,
+      coldPackedOverwrite,macPackedRight,macPackedAppend]
+
+private theorem ddfOneDelimiter (old : List PackedCell) (park : Bool → Tape Bool)
+    (b c : Bool) (lp lu gp gu : List PackedCell) (mp hist : List Bool) :
+    let s : Diff := ⟨.forward b c,⟨lp,.sep::lu⟩,⟨gp,.sep::gu⟩,⟨mp,[]⟩,⟨hist,[]⟩⟩
+    ddfOneCore.step (ddfOneImage old park s)=
+      some (ddfOneImage old park (diffTick s).1) := by
+  intro s
+  apply ddfOneDrive (d:=![some .left,none,some .left,some .left]) (w:=![none,none,none,none])
+  · change ddfOneCore.transition (ddfOnePhaseOf s) _ = _
+    simp only [ddfOneCore,s,ddfOnePhaseOf]
+    rw [ddfOneRead old park s 0 (by decide),ddfOneRead old park s 2 (by decide),
+      ddfOneRead old park s 3 (by decide)]
+    rfl
+  · intro i v
+    fin_cases i <;> simp [s,ddfOneTape,ddfOneWord,coldDiffOffset,coldDiffRole,
+      coldDiffWord,diffTick,coldDiffEffect]
+
+private theorem ddfOneBackBit (old : List PackedCell) (park : Bool → Tape Bool)
+    (use x p y : Bool) (lp lu : List PackedCell) (g : PackedHead) (mp pr hist : List Bool) :
+    let s : Diff := ⟨.back use,⟨.data x::lp,lu⟩,g,⟨p::mp,pr⟩,⟨y::hist,[]⟩⟩
+    ddfOneCore.step (ddfOneImage old park s)=
+      some (ddfOneImage old park (diffTick s).1) := by
+  intro s
+  apply ddfOneDrive (d:=![some .left,none,some .left,some .left])
+    (w:=![some (some (.data (if use then y else x))),none,none,some none])
+  · change ddfOneCore.transition (ddfOnePhaseOf s) _ = _
+    simp only [ddfOneCore,s,ddfOnePhaseOf]
+    rw [ddfOneRead old park s 2 (by decide),ddfOneRead old park s 0 (by decide),
+      ddfOneRead old park s 3 (by decide)]
+    rfl
+  · intro i v
+    fin_cases i <;>
+      first
+      | (simp [s,ddfOneTape,ddfOneWord,coldDiffEffect,coldDiffOffset,coldDiffRole,
+          coldDiffWord,diffTick,coldPackedOverwrite,macPackedLeft]; done)
+      | (change
+          (((macPackedTape ⟨.data y::(hist.map PackedCell.data++old),[]⟩ v).move .left).write false).move .left =
+          (macPackedTape ⟨hist.map PackedCell.data++old,[]⟩ v).move .left
+         exact macPackedEraseLeft (hist.map PackedCell.data++old) (.data y) v)
+
+private theorem ddfOneReplay (old : List PackedCell) (park : Bool → Tape Bool)
+    (a : PackedCell) (l r : List PackedCell) (g : PackedHead) (p h : WordHead) :
+    let s : Diff := ⟨.replay,⟨l,a::r⟩,g,p,h⟩
+    ddfOneCore.step (ddfOneImage old park s)=
+      some (ddfOneImage old park (diffTick s).1) := by
+  intro s
+  cases a <;>
+    (apply ddfOneDrive (d:=![some .right,none,none,none]) (w:=![none,none,none,none])
+     · change ddfOneCore.transition (ddfOnePhaseOf s) _ = _
+       simp only [ddfOneCore,s,ddfOnePhaseOf]
+       rw [ddfOneRead old park s 0 (by decide)]
+       rfl
+     · intro i v
+       fin_cases i <;> simp [s,ddfOneTape,ddfOneWord,coldDiffEffect,coldDiffOffset,
+         coldDiffRole,coldDiffWord,diffTick,macPackedRight])
+
+private theorem ddfOneStep (old : List PackedCell) (park : Bool → Tape Bool)
+    (s : Diff) (G : coldDiffVirgin s) (V : ddfGhost s)
+    (Live : s.mode ≠ .done) (Good : (diffTick s).1.mode ≠ .bad) :
+    ddfOneCore.step (ddfOneImage old park s)=some (ddfOneImage old park (diffTick s).1) ∧
+      coldDiffVirgin (diffTick s).1 ∧ ddfGhost (diffTick s).1 := by
+  have K := (coldDiffStep s G Live Good).2
+  suffices H : ddfOneCore.step (ddfOneImage old park s)=
+      some (ddfOneImage old park (diffTick s).1) ∧ ddfGhost (diffTick s).1 by
+    exact ⟨H.1,K,H.2⟩
+  rcases s with ⟨mode,⟨lp,lu⟩,⟨gp,gu⟩,⟨mp,pr⟩,⟨hist,sr⟩⟩
+  obtain ⟨E,L⟩ : sr=[] ∧ hist.length=mp.length := G
+  subst sr
+  cases mode with
+  | forward b c =>
+    cases pr with
+    | nil =>
+      change gu=[.sep] at V
+      subst gu
+      cases lu with
+      | nil => exact (Good rfl).elim
+      | cons a lu =>
+        cases a with
+        | sep => exact ⟨ddfOneDelimiter old park b c lp lu gp [] mp hist,True.intro⟩
+        | data x => exact (Good rfl).elim
+    | cons p pr =>
+      change gu=.data mp.isEmpty::ddfGhostCells false pr at V
+      subst gu
+      cases lu with
+      | nil => exact (Good rfl).elim
+      | cons a lu =>
+        cases a with
+        | sep => exact (Good rfl).elim
+        | data x =>
+          refine ⟨ddfOneScanBit old park x p b c lp lu gp (ddfGhostCells false pr) mp pr hist,?_⟩
+          rfl
+  | back use =>
+    cases mp with
+    | nil =>
+      have E : hist=[] := List.length_eq_zero_iff.mp L
+      subst hist
+      exact ⟨ddfOneBackFence old park use ⟨lp,lu⟩ ⟨gp,gu⟩ pr,True.intro⟩
+    | cons p mp =>
+      cases lp with
+      | nil => exact (Good rfl).elim
+      | cons x lp =>
+        cases x with
+        | sep => exact (Good rfl).elim
+        | data x =>
+          cases hist with
+          | nil => exact (Good rfl).elim
+          | cons y hist =>
+            exact ⟨ddfOneBackBit old park use x p y lp lu ⟨gp,gu⟩ mp pr hist,True.intro⟩
+  | replay =>
+    cases lu with
+    | nil => exact (Good rfl).elim
+    | cons a lu =>
+      refine ⟨ddfOneReplay old park a lp lu ⟨gp,gu⟩ ⟨mp,pr⟩ ⟨hist,[]⟩,?_⟩
+      cases a <;> exact True.intro
+  | done => exact (Live rfl).elim
+  | bad => exact (Good rfl).elim
+
+-- Ends LIVE in .suffix. Do not attach this using a halt at the replay boundary.
+private theorem ddfOneTrace (old : List PackedCell) (park : Bool → Tape Bool)
+    (s z : Diff) (n : Nat) (G : coldDiffVirgin s) (V : ddfGhost s)
+    (R : (execute diffTick n s).1=z) (Z : z.mode=.done) :
+    ∃ t≤n, ddfOneCore.run t (ddfOneImage old park s)=ddfOneImage old park z ∧
+      ∀ j<t, ddfOneCore.step (ddfOneCore.run j (ddfOneImage old park s))≠none := by
+  induction n generalizing s with
+  | zero =>
+    have H : s=z := R
+    subst z
+    exact ⟨0,Nat.le_refl _,rfl,fun _ J => (Nat.not_lt_zero _ J).elim⟩
+  | succ n ih =>
+    by_cases D : s.mode=.done
+    · rw [coldDiffIdle s (.inl D)] at R
+      subst z
+      exact ⟨0,Nat.zero_le _,rfl,fun _ J => (Nat.not_lt_zero _ J).elim⟩
+    · let q := (diffTick s).1
+      have T : (execute diffTick n q).1=z := by
+        simpa only [execute.eq_2] using R
+      have N : q.mode≠.bad := by
+        intro B
+        rw [coldDiffIdle q (.inr B)] at T
+        rw [T,Z] at B
+        cases B
+      obtain ⟨Step,G',V'⟩ := ddfOneStep old park s G V D N
+      obtain ⟨t,K,Run,Live⟩ := ih q G' V' T
+      refine ⟨t+1,Nat.succ_le_succ K,?_,?_⟩
+      · simpa only [FixedBitMultitape.run,FixedBitMultitape.advance,Step,Option.getD_some] using Run
+      · intro j J
+        cases j with
+        | zero =>
+          change ddfOneCore.step (ddfOneImage old park s)≠none
+          rw [Step]
+          exact Option.some_ne_none _
+        | succ j =>
+          simpa only [FixedBitMultitape.run,FixedBitMultitape.advance,Step,Option.getD_some]
+            using Live j (Nat.lt_of_succ_lt_succ J)
+
+private theorem ddfOnePaid (old : List PackedCell) (park : Bool → Tape Bool)
+    (w p x : Nat) (hp : 1<p) (fit : p<2^w) (hx : x<p) (lp lu : List PackedCell) :
+    let s : Diff := ⟨.forward false false,⟨lp,packet (canonicalBits w x)++lu⟩,
+      ⟨[],packet (canonicalBits w 1)⟩,⟨[],canonicalBits w p⟩,⟨[],[]⟩⟩
+    let z : Diff := ⟨.done,⟨(packet (canonicalBits w (PublicRemainderCancel.subValue p x 1))).reverse++lp,lu⟩,
+      ⟨(packet (canonicalBits w 1)).reverse,[]⟩,⟨[],canonicalBits w p⟩,⟨[],[]⟩⟩
+    ∃ t≤diffCost w,
+      ddfOneCore.run t (ddfOneImage old park s)=ddfOneImage old park z ∧
+      ∀ j<t, ddfOneCore.step (ddfOneCore.run j (ddfOneImage old park s))≠none := by
+  intro s z
+  have H : execute diffTick (diffCost w) s=(z,[]) := by
+    simpa only [s,z,List.append_nil] using
+      PublicRemainderCancel.diff_exact w p x 1 (by omega) fit hx hp lp lu [] [] []
+  have G : coldDiffVirgin s := ⟨rfl,rfl⟩
+  have V : ddfGhost s := by
+    change packet (canonicalBits w 1) = ddfGhostCells true (canonicalBits w p)
+    exact (ddfGhostStart w p).symm
+  exact ddfOneTrace old park s z _ G V (congrArg Prod.fst H) rfl
+
+private theorem ddfOneMountedNone {N : Nat} (P : ResidentTapeLanes 8 N)
+    (s : FixedBitMultitape.Config DdfOnePhase N) :
+    (residentTapeMachine P ddfOneCore).step s=none ↔
+      ddfOneCore.step (residentTapeView P s)=none := by
+  let q := ddfOneCore.transition s.1 (fun i => (s.2 (P.address i)).head)
+  change ((q.map _).map _=none) ↔ (q.map _=none)
+  cases q <;> simp only [Option.map_none,Option.map_some,reduceCtorEq]
+
+
+private def ddfOneFlat (old : List PackedCell) (park : Bool → Tape Bool) (mu : List Bool)
+    (q : DdfOnePhase) (l r : List PackedCell) :
+    FixedBitMultitape.Config DdfOnePhase 8 :=
+  (q,(ddfOneImage old park
+    ⟨.done,⟨l,r⟩,⟨[],[]⟩,⟨[],mu⟩,⟨[],[]⟩⟩).2)
+
+private theorem ddfOneFlatRead (old : List PackedCell) (park : Bool → Tape Bool)
+    (mu : List Bool) (q : DdfOnePhase) (l r : List PackedCell) :
+    macPackedRead (fun v => ((ddfOneFlat old park mu q l r).2 (coldSubPort 0 v)).head)=r.head? := by
+  let s : Diff := ⟨.done,⟨l,r⟩,⟨[],[]⟩,⟨[],mu⟩,⟨[],[]⟩⟩
+  change macPackedRead (fun v => ((ddfOneImage old park s).2 (coldSubPort 0 v)).head)=_
+  exact ddfOneRead old park s 0 (by decide)
+
+private theorem ddfOneFlatTape (old : List PackedCell) (park : Bool → Tape Bool)
+    (mu : List Bool) (q : DdfOnePhase) (l r : List PackedCell)
+    (i : Fin 4) (v : Bool) :
+    (ddfOneFlat old park mu q l r).2 (coldSubPort i v) =
+      ddfOneTape old park ⟨.done,⟨l,r⟩,⟨[],[]⟩,⟨[],mu⟩,⟨[],[]⟩⟩ i v := by
+  simp only [ddfOneFlat,ddfOneImage,coldSubPort,Equiv.apply_symm_apply]
+
+private def ddfOneRightRow (h : Fin 8 → Bool) : Fin 8 → Bool × Option Dir :=
+  coldSubRow h ![some .right,none,none,none] ![none,none,none,none]
+
+private theorem ddfOneFlatStep (old : List PackedCell) (park : Bool → Tape Bool)
+    (mu : List Bool) (q q' : DdfOnePhase) (l r : List PackedCell) (a : PackedCell)
+    (Row : ∀ h, macPackedRead (fun v => h (coldSubPort 0 v))=some a →
+      ddfOneCore.transition q h=some (q',ddfOneRightRow h)) :
+    ddfOneCore.step (ddfOneFlat old park mu q l (a::r)) =
+      some (ddfOneFlat old park mu q' (a::l) r) := by
+  let s := ddfOneFlat old park mu q l (a::r)
+  have E := Row (fun j => (s.2 j).head)
+    (ddfOneFlatRead old park mu q l (a::r))
+  change (ddfOneCore.transition q (fun j => (s.2 j).head)).map _=_
+  rw [E]
+  apply congrArg some
+  refine Prod.ext rfl (funext fun j => ?_)
+  obtain ⟨⟨i,v⟩,rfl⟩ := coldSubNumber.symm.surjective j
+  change macApply (s.2 (coldSubPort i v))
+    (ddfOneRightRow (fun j => (s.2 j).head) (coldSubPort i v)) =
+      (ddfOneFlat old park mu q' (a::l) r).2 (coldSubPort i v)
+  simp only [s,ddfOneRightRow,coldSubPort,coldSubRow,ddfOneFlat,ddfOneImage,
+    Equiv.apply_symm_apply]
+  fin_cases i
+  · exact (congrArg (fun t : Tape Bool => t.move .right) (Tape.write_self _)).trans
+      (macPackedRight l r a v)
+  · exact Tape.write_self _
+  · exact Tape.write_self _
+  · exact Tape.write_self _
+
+private def ddfNativeLive {Q : Type} {N : Nat} (M : FixedBitMultitape Q N) (n : Nat)
+    (s z : FixedBitMultitape.Config Q N) : Prop :=
+  M.run n s=z ∧ ∀ j<n, M.step (M.run j s)≠none
+
+private theorem ddfNativeLive_cons {Q : Type} {N : Nat} (M : FixedBitMultitape Q N)
+    {n : Nat} {s t z : FixedBitMultitape.Config Q N}
+    (Step : M.step s=some t) (Run : ddfNativeLive M n t z) :
+    ddfNativeLive M (n+1) s z := by
+  refine ⟨by simpa only [FixedBitMultitape.run,FixedBitMultitape.advance,Step,Option.getD_some]
+    using Run.1,?_⟩
+  intro j J
+  cases j with
+  | zero =>
+    change M.step s≠none
+    rw [Step]
+    exact Option.some_ne_none _
+  | succ j =>
+    simpa only [FixedBitMultitape.run,FixedBitMultitape.advance,Step,Option.getD_some]
+      using Run.2 j (Nat.lt_of_succ_lt_succ J)
+
+private theorem ddfNativeLive_join {Q : Type} {N : Nat} (M : FixedBitMultitape Q N)
+    {i j : Nat} {s t z : FixedBitMultitape.Config Q N}
+    (A : ddfNativeLive M i s t) (B : ddfNativeLive M j t z) :
+    ddfNativeLive M (i+j) s z := by
+  refine ⟨by rw [FixedBitMultitape.run_add,A.1]; exact B.1,?_⟩
+  intro l L
+  by_cases H : l < i
+  · exact A.2 l H
+  · have K : l-i<j := by omega
+    rw [show l=i+(l-i) by omega,FixedBitMultitape.run_add,A.1]
+    exact B.2 _ K
+
+private theorem ddfNativeLive_then_first {Q : Type} {N : Nat} (M : FixedBitMultitape Q N)
+    {i j : Nat} {s t z : FixedBitMultitape.Config Q N}
+    (A : ddfNativeLive M i s t) (B : M.runToHalt j t=some (j,z)) :
+    M.runToHalt (i+j) s=some (i+j,z) := by
+  induction i generalizing s with
+  | zero =>
+    have E : s=t := A.1
+    simpa only [Nat.zero_add,E] using B
+  | succ i ih =>
+    cases E : M.step s with
+    | none => exact (A.2 0 (Nat.zero_lt_succ i) E).elim
+    | some u =>
+      have F (r : Nat) : M.run (r+1) s=M.run r u := by
+        simp only [FixedBitMultitape.run,FixedBitMultitape.advance,E,Option.getD_some]
+      have T : ddfNativeLive M i u t := by
+        refine ⟨(F i).symm.trans A.1,?_⟩
+        intro r R
+        rw [←F]
+        exact A.2 (r+1) (Nat.succ_lt_succ R)
+      rw [Nat.succ_add,FixedBitMultitape.runToHalt,E]
+      change (M.runToHalt (i+j) u).map (fun c => (c.1+1,c.2))=_
+      rw [ih T]
+      rfl
+
+private theorem ddfOneSkip (old : List PackedCell) (park : Bool → Tape Bool)
+    (mu bs : List Bool) (l r : List PackedCell) (seen : Bool)
+    (Nonempty : bs=[] → seen=true) :
+    ddfNativeLive ddfOneCore (bs.length+1)
+      (ddfOneFlat old park mu (.skip seen) l (packet bs++r))
+      (ddfOneFlat old park mu (.scan true false false) ((packet bs).reverse++l) r) := by
+  induction bs generalizing l seen with
+  | nil =>
+    have S := Nonempty rfl
+    subst seen
+    have H := ddfOneFlatStep old park mu (.skip true) (.scan true false false) l r .sep
+      (by intro h R; simp [ddfOneCore,ddfOneRightRow,R])
+    let z := ddfOneFlat old park mu (.scan true false false) (.sep::l) r
+    have Z : ddfNativeLive ddfOneCore 0 z z :=
+      ⟨rfl,fun _ J => (Nat.not_lt_zero _ J).elim⟩
+    simpa [packet,z] using ddfNativeLive_cons ddfOneCore H Z
+  | cons a bs ih =>
+    have H := ddfOneFlatStep old park mu (.skip seen) (.skip true)
+      l (packet bs++r) (.data a)
+      (by intro h R; simp [ddfOneCore,ddfOneRightRow,R])
+    have T := ih (.data a::l) true (by intro; rfl)
+    have E : packet (a::bs)=.data a::packet bs := rfl
+    simpa only [E,List.length_cons,List.cons_append,List.reverse_cons,List.append_assoc,
+      List.singleton_append,List.nil_append] using ddfNativeLive_cons ddfOneCore H T
+
+private theorem ddfOneSuffixFirst (old : List PackedCell) (park : Bool → Tape Bool)
+    (mu : List Bool) (l r : List PackedCell) :
+    ddfOneCore.runToHalt r.length (ddfOneFlat old park mu .suffix l r)=
+      some (r.length,ddfOneFlat old park mu .suffix (r.reverse++l) []) := by
+  induction r generalizing l with
+  | nil =>
+    let s := ddfOneFlat old park mu .suffix l []
+    have H : ddfOneCore.step s=none := by
+      have R : macPackedRead (fun v => (s.2 (coldSubPort 0 v)).head)=none :=
+        ddfOneFlatRead old park mu .suffix l []
+      change (ddfOneCore.transition .suffix (fun j => (s.2 j).head)).map _=none
+      simp only [ddfOneCore,R,Option.map_none]
+    simp only [s,List.length_nil,List.reverse_nil,List.nil_append,FixedBitMultitape.runToHalt,H]
+  | cons a r ih =>
+    have H := ddfOneFlatStep old park mu .suffix .suffix l r a
+      (by intro h R; simp [ddfOneCore,ddfOneRightRow,R])
+    simp only [List.length_cons,FixedBitMultitape.runToHalt,H,ih (a::l),Option.map_some,
+      List.reverse_cons,List.append_assoc,List.singleton_append]
+
+private theorem ddfOneLocalFirst (old : List PackedCell) (park : Bool → Tape Bool)
+    (w p x₀ x₁ : Nat) (hp : 1<p) (fit : p<2^w) (hx : x₁<p) (r : List PackedCell) :
+    let mu := canonicalBits w p
+    let a := packet (canonicalBits w x₀)
+    let b := packet (canonicalBits w x₁)
+    let c := packet (canonicalBits w (PublicRemainderCancel.subValue p x₁ 1))
+    ∃ t, 0<t ∧ t≤(w+1)+diffCost w+r.length ∧
+      ddfOneCore.runToHalt t (ddfOneFlat old park mu (.skip false) [] (a++b++r)) =
+        some (t,ddfOneFlat old park mu .suffix ((a++c++r).reverse) []) := by
+  intro mu a b c
+  have W : 0<w := by
+    cases w with
+    | zero => simp at fit; omega
+    | succ n => exact Nat.succ_pos n
+  have NE : canonicalBits w x₀=[] → false=true := by
+    intro E
+    have L := canonicalBits_length w x₀
+    rw [E,List.length_nil] at L
+    omega
+  have Skip := ddfOneSkip old park mu (canonicalBits w x₀) [] (b++r) false NE
+  obtain ⟨j,J,Run,Live⟩ := ddfOnePaid old park w p x₁ hp fit hx a.reverse r
+  have View :
+      ddfOneImage old park
+        ⟨.forward false false,⟨a.reverse,b++r⟩,⟨[],packet (canonicalBits w 1)⟩,⟨[],mu⟩,⟨[],[]⟩⟩ =
+        ddfOneFlat old park mu (.scan true false false) a.reverse (b++r) ∧
+      ddfOneImage old park
+        ⟨.done,⟨c.reverse++a.reverse,r⟩,⟨(packet (canonicalBits w 1)).reverse,[]⟩,⟨[],mu⟩,⟨[],[]⟩⟩ =
+        ddfOneFlat old park mu .suffix (c.reverse++a.reverse) r := by
+    constructor <;> refine Prod.ext rfl (funext fun j => ?_)
+    all_goals
+      obtain ⟨⟨i,v⟩,rfl⟩ := coldSubNumber.symm.surjective j
+      simp only [ddfOneImage,ddfOneFlat,Equiv.apply_symm_apply]
+      fin_cases i <;> rfl
+  have Scan : ddfNativeLive ddfOneCore j
+      (ddfOneFlat old park mu (.scan true false false) a.reverse (b++r))
+      (ddfOneFlat old park mu .suffix (c.reverse++a.reverse) r) := by
+    rw [←View.1,←View.2]
+    exact ⟨Run,Live⟩
+  have Skip' : ddfNativeLive ddfOneCore (w+1)
+      (ddfOneFlat old park mu (.skip false) [] (a++b++r))
+      (ddfOneFlat old park mu (.scan true false false) a.reverse (b++r)) := by
+    simpa only [a,List.append_assoc,List.append_nil,canonicalBits_length] using Skip
+  have Before := ddfNativeLive_join ddfOneCore Skip' Scan
+  have Finish := ddfOneSuffixFirst old park mu (c.reverse++a.reverse) r
+  refine ⟨(w+1)+j+r.length,by omega,by omega,?_⟩
+  simpa only [List.reverse_append,List.append_assoc] using
+    ddfNativeLive_then_first ddfOneCore Before Finish
+
+private theorem ddfOneStaticFirst {N : Nat} (P : ResidentTapeLanes 8 N)
+    (s : FixedBitMultitape.Config DdfOnePhase N)
+    (t : Nat) (u : FixedBitMultitape.Config DdfOnePhase 8)
+    (K : ddfOneCore.runToHalt t (residentTapeView P s) = some (t,u)) :
+    let A := residentTapeMachine P ddfOneCore
+    ∃ z, A.runToHalt t s=some (t,z) ∧ residentTapeView P z=u ∧
+      ∀ a, P.select a=none → z.2 a=s.2 a := by
+  intro A
+  obtain ⟨Run,Stop,Live⟩ := ddfOneCore.runToHalt_spec _ _ _ _ K
+  let z := A.run t s
+  obtain ⟨At,Park⟩ := residentTapeRun P ddfOneCore s t
+  have View : residentTapeView P z=u := At.trans Run
+  have End : A.step z=none := (ddfOneMountedNone P z).2 (View.symm ▸ Stop)
+  obtain ⟨i,I,J⟩ := A.runToHalt_of_run s t End
+  have E : i=t := by
+    refine le_antisymm I ?_
+    by_contra Bad
+    have H : i<t := Nat.lt_of_not_ge Bad
+    obtain ⟨Reach,Stop',_⟩ := A.runToHalt_spec _ _ _ _ J
+    have X : A.step (A.run i s)=none := Reach.symm ▸ Stop'
+    have V := (residentTapeRun P ddfOneCore s i).1
+    exact Live i H (V ▸ (ddfOneMountedNone P (A.run i s)).1 X)
+  exact ⟨z,by simpa only [E] using J,View,Park⟩
+
+private theorem ddfActualPadded {p : Nat} [Fact p.Prime] (x : ZMod p) (xs : List (ZMod p)) :
+    PublicFactorInputCodec.paddedCoefficients (x::xs) =
+      packet (canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) x.val) ++
+        PublicFactorInputCodec.paddedCoefficients xs := by
+  change packet (PublicFactorInputCodec.rawWord x++[false]) ++
+    PublicFactorInputCodec.paddedCoefficients xs=_
+  rw [PublicNonmonicPowerIngress.padded_word]
+
+private theorem ddfTargetOff {N : Nat} (P : ResidentTapeLanes 8 N)
+    (a : Fin N) (Away : ∀ v, P.address (coldSubPort 0 v)≠a) :
+    (coldSubTargetPorts P).select a=none := by
+  cases E : (coldSubTargetPorts P).select a with
+  | none => rfl
+  | some i =>
+    have H := (coldSubTargetPorts P).exactSelect a i E
+    exact (Away (finTwoEquiv i) H).elim
+
+/-- Execute the actual role-4 child, from the left-fenced warm return,
+through the existing paid trim. Other occupied slots return exactly. -/
+theorem mountedDdfRole4SubX {p N : Nat} [Fact p.Prime] (P : ResidentTapeLanes 8 N)
+    (b : Fin N → Tape Bool) (x₀ x₁ : ZMod p) (xs : List (ZMod p)) (old : List PackedCell)
+    (On : ∀ v, b (P.address (coldSubPort 0 v)) =
+      macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients (x₀::x₁::xs)⟩ v)
+    (Prime : ∀ v, b (P.address (coldSubPort 2 v)) =
+      prepackedWordTape [] (canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p) v)
+    (FQ : ∀ v, b (P.address (coldSubPort 3 v)) = macPackedTape ⟨old,[]⟩ v) :
+    let w := PublicNonmonicPowerIngress.mountedWidth p
+    let zs := x₀::(x₁-1)::xs
+    ∃ (j : Nat) (out : FixedBitMultitape.Config
+        (DdfOnePhase ⊕ PublicHigherDerivativeTrim.Phase) N) (kept : List (ZMod p)),
+      0<j ∧ j≤(w+1)+diffCost w+(PublicFactorInputCodec.paddedCoefficients xs).length+1+
+        PublicRemainderDecision.tailCost w ((w+1)*zs.length) zs.length ∧
+      (ddfRole4SubX P).runToHalt j (.inl (.skip false),b)=some (j,out) ∧
+      ((kept=[] ∧ out.1=.inr .tail) ∨
+        (PublicFactorInputCodec.CanonicalDense kept ∧ PublicFactorOutputCodec.ofDense kept≠0 ∧
+          out.1=.inr .done)) ∧
+      PublicFactorOutputCodec.ofDense kept=PublicFactorOutputCodec.ofDense zs ∧
+      (∀ v, out.2 (P.address (coldSubPort 0 v)) =
+        macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients kept⟩ v) ∧
+      (∀ (i : Fin 4) (v : Bool), i≠0 →
+        out.2 (P.address (coldSubPort i v))=b (P.address (coldSubPort i v))) ∧
+      ∀ a, P.select a=none → out.2 a=b a := by
+  intro w zs
+  let A := residentTapeMachine P ddfOneCore
+  let T := coldSubTargetPorts P
+  let s : FixedBitMultitape.Config DdfOnePhase N := (.skip false,b)
+  let mu := canonicalBits w p
+  let tail := PublicFactorInputCodec.paddedCoefficients xs
+  let park := fun v => b (P.address (coldSubPort 1 v))
+  let a := packet (canonicalBits w x₀.val)
+  let c := packet (canonicalBits w (PublicRemainderCancel.subValue p x₁.val 1))
+  have hp : 1<p := (Fact.out : p.Prime).one_lt
+  have Start : residentTapeView P s =
+      ddfOneFlat old park mu (.skip false) [] (a++packet (canonicalBits w x₁.val)++tail) := by
+    refine Prod.ext rfl (funext fun j => ?_)
+    obtain ⟨⟨i,v⟩,rfl⟩ := coldSubNumber.symm.surjective j
+    change b (P.address (coldSubPort i v))=
+      (ddfOneFlat old park mu (.skip false) [] (a++packet (canonicalBits w x₁.val)++tail)).2
+        (coldSubPort i v)
+    rw [ddfOneFlatTape]
+    fin_cases i
+    · change b (P.address (coldSubPort 0 v)) =
+        macPackedTape ⟨[],a++packet (canonicalBits w x₁.val)++tail⟩ v
+      simpa only [a,tail,w,ddfActualPadded,List.append_assoc] using On v
+    · rfl
+    · change b (P.address (coldSubPort 2 v))=macPackedTape (coldDiffWord ⟨[],mu⟩) v
+      rw [coldSubWordTape]
+      exact Prime v
+    · exact FQ v
+  obtain ⟨i,I,ICap,Local⟩ := ddfOneLocalFirst old park w p x₀.val x₁.val hp
+    (PublicNonmonicPowerIngress.mountedWidth_fits p) (ZMod.val_lt x₁) tail
+  change ddfOneCore.runToHalt i
+      (ddfOneFlat old park mu (.skip false) [] (a++packet (canonicalBits w x₁.val)++tail)) =
+      some (i,ddfOneFlat old park mu .suffix ((a++c++tail).reverse) []) at Local
+  rw [←Start] at Local
+  obtain ⟨mid,First,At,PrePark⟩ := ddfOneStaticFirst P s i _ Local
+  have ReadAt (j : Fin 4) (v : Bool) : mid.2 (P.address (coldSubPort j v)) =
+      ddfOneTape old park ⟨.done,⟨(a++c++tail).reverse,[]⟩,⟨[],[]⟩,⟨[],mu⟩,⟨[],[]⟩⟩ j v := by
+    simpa only [residentTapeView,ddfOneFlatTape] using
+      congrFun (congrArg Prod.snd At) (coldSubPort j v)
+  have One : (1 : ZMod p).val=1 := by
+    simpa only [Nat.cast_one] using (ZMod.val_natCast_of_lt hp)
+  have Sub : PublicRemainderCancel.subValue p x₁.val 1=(x₁-1).val := by
+    have H := (mac_origin FactorizationAlgebra.PublicRemainderCancel
+      PrimeFieldTapeLedger.ReducedAddTape.PublicRemainderCancel.sub_val) x₁ 1
+    simpa only [One] using H
+  have Words : a++c++tail=PublicFactorInputCodec.paddedCoefficients zs := by
+    simp only [a,c,tail,zs,w,ddfActualPadded,Sub,List.append_assoc]
+  have Fence (v : Bool) : mid.2 (T.address (finTwoEquiv.symm v)) =
+      macPackedTape ⟨(PublicFactorInputCodec.paddedCoefficients zs).reverse,[]⟩ v := by
+    change mid.2 (P.address (coldSubPort 0 (finTwoEquiv (finTwoEquiv.symm v))))=_
+    rw [Equiv.apply_symm_apply,←Words]
+    exact ReadAt 0 v
+  have Same (j : Fin 4) (v : Bool) (H : j≠0) :
+      mid.2 (P.address (coldSubPort j v))=b (P.address (coldSubPort j v)) := by
+    fin_cases j
+    · exact (H rfl).elim
+    · exact ReadAt 1 v
+    · have R : mid.2 (P.address (coldSubPort 2 v))=
+          macPackedTape (coldDiffWord ⟨[],mu⟩) v := ReadAt 2 v
+      exact (R.trans (coldSubWordTape [] mu v)).trans (Prime v).symm
+    · have R : mid.2 (P.address (coldSubPort 3 v))=
+          macPackedTape ⟨old,[]⟩ v := ReadAt 3 v
+      exact R.trans (FQ v).symm
+  have Tag : mid.1=.suffix := congrArg Prod.fst At
+  let admit : DdfOnePhase → Bool := fun | .suffix => true | _ => false
+  have Gate : admit mid.1=true := by rw [Tag]
+  obtain ⟨j,out,kept,Cap,Run,Shape,Value,Read,PostPark⟩ :=
+    mountedDenseMACTrimCanonicalNonzero A T admit s mid i zs First Gate Fence
+  have FirstLive : A.step s≠none := (A.runToHalt_spec _ _ _ _ First).2.2 0 I
+  have TrimLive : (ddfRole4SubX P).step (.inl (.skip false),b)≠none := by
+    have H : A.transition s.1 (fun j => (s.2 j).head) ≠ none := by
+      intro E
+      exact FirstLive (by simp only [FixedBitMultitape.step,E,Option.map_none])
+    cases E : A.transition s.1 (fun j => (s.2 j).head) with
+    | none => exact (H E).elim
+    | some row =>
+      rcases row with ⟨q,row⟩
+      change ((macPaidTrim A T admit).transition (.inl s.1) (fun j => (s.2 j).head)).map _≠none
+      simp only [macPaidTrim,E,Option.map_some]
+      exact Option.some_ne_none _
+  have Jpos : 0<j := by
+    by_contra H
+    have Z : j=0 := by omega
+    obtain ⟨R,Halt,_⟩ := (ddfRole4SubX P).runToHalt_spec _ _ _ _ Run
+    have R' : (.inl (.skip false),b)=out :=
+      by simpa only [Z,FixedBitMultitape.run] using R
+    exact TrimLive (R'.symm ▸ Halt)
+  change j ≤ i+1+PublicRemainderDecision.tailCost w ((w+1)*zs.length) zs.length at Cap
+  change i ≤ w+1+diffCost w+(PublicFactorInputCodec.paddedCoefficients xs).length at ICap
+  have OuterRead (v : Bool) : out.2 (P.address (coldSubPort 0 v)) =
+      macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients kept⟩ v := by
+    have R := Read v
+    change out.2 (P.address (coldSubPort 0 (finTwoEquiv (finTwoEquiv.symm v))))=_ at R
+    rwa [Equiv.apply_symm_apply] at R
+  refine ⟨j,out,kept,Jpos,by omega,Run,Shape,Value,OuterRead,?_,?_⟩
+  · intro j v H
+    have V (z : Bool) : P.address (coldSubPort 0 z) ≠ P.address (coldSubPort j v) := by
+      intro E
+      have K := congrArg (fun i => (coldSubNumber i).1) (macAddressInj P E)
+      exact H (by simpa only [coldSubPort,Equiv.apply_symm_apply] using K.symm)
+    exact (PostPark _ (ddfTargetOff P _ V)).trans (Same j v H)
+  · intro a H
+    have V (v : Bool) : P.address (coldSubPort 0 v)≠a := by
+      intro E
+      have K := P.selected (coldSubPort 0 v)
+      rw [E,H] at K
+      cases K
+    exact (PostPark a (ddfTargetOff P a V)).trans (PrePark a H)
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter

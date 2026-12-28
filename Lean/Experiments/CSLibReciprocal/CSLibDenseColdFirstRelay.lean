@@ -12645,10 +12645,8 @@ private theorem fixedFReturnKeepsC0Input₃ (k : Nat) :
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1500000 in
-/-- One complete warm return on the original equipped product bank. No cold trim,
-   work reset, or next modular product is run. The same warm first halt
-   retains both the spent C0 receipt and its uniform source clock. -/
-theorem mountedFixedFModProductCarryClockWithC0Input₃ {k p : Nat} [Fact p.Prime]
+/-- The same warm first halt, retaining the actual packed FQ fence as well. -/
+theorem mountedFixedFModProductCarryClockWithC0InputFQ₃ {k p : Nat} [Fact p.Prime]
     (hk : 0<k) (Hk : 1<k) (e a : Nat) (he : 0<e) (ha : 0<a)
     (x y F B : Polynomial (ZMod p))
     (DX : x.natDegree≤e) (DY : y.natDegree≤e)
@@ -12704,7 +12702,12 @@ theorem mountedFixedFModProductCarryClockWithC0Input₃ {k p : Nat} [Fact p.Prim
       (∀ v, out (oldAddress (c2CountAddress k v))=prepackedWordTape [] (List.replicate n true) v) ∧
       out (oldAddress (oldAddress (engineAddress k 0 1)))=
         Tape.mk₂ (bootWire (List.ofFn pay₀)).reverse [] ∧
-      3*denseFieldSize pay₀+36≤t₀ := by
+      3*denseFieldSize pay₀+36≤t₀ ∧
+      (let xs := denseCoeffs (x*y) n
+       let U := ofDense ((xs.drop (e+1)).reverse)
+       let Q := ofDense (((denseCoeffs (U*B) h).take e).reverse)
+       ∀ v, out (address₃ k 5 v)=
+         macPackedTape ⟨(paddedCoefficients (denseCoeffs (F*Q) n)).reverse,[]⟩ v) := by
   intro m w n h seed div pad pay₀ l₁ b₀
     Wire0 Work0 Peers Loans StartA Tmp Mark Count Ftail CountTail QTail rc
   obtain ⟨t₀,r₁,t₁,r₂,t₂,b,Cap0,CapR1,Cap1,CapR2,Cap2,Trace,_,RetA,RetF,RetP,RetW,_,FQ,
@@ -12757,7 +12760,7 @@ theorem mountedFixedFModProductCarryClockWithC0Input₃ {k p : Nat} [Fact p.Prim
       rcases I with rfl|rfl|rfl <;> cases v <;> exact Nat.le_add_right _ _
     exact (Fresh _ H).trans (by
       simp only [boot,b₃,initialBank₃,dite_eq_right (not_lt_of_ge H)])
-  obtain ⟨rA,rZ,i,u,BA,BZ,BI,Ready,Value,Packed,WidthBack,PrimeBack,_,Scratch,Keep⟩ :=
+  obtain ⟨rA,rZ,i,u,BA,BZ,BI,Ready,Value,Packed,WidthBack,PrimeBack,FQrow,Scratch,Keep⟩ :=
     mountedColdRemainderReady₃ hk Hk z.2 xs ys low high ruler Eq W Split Aready FQready Wready Pready
       (Blank 4 (Or.inl rfl)) (Blank 5 (Or.inr (Or.inl rfl))) (Blank 6 (Or.inr (Or.inr rfl)))
   let R := (x*y) %ₘ F
@@ -12804,6 +12807,23 @@ theorem mountedFixedFModProductCarryClockWithC0Input₃ {k p : Nat} [Fact p.Prim
         exact canonicalBits_length _ _)
       (by intro v; rw [← Words]; exact Packed v)
       CountAt (fun v => (Scratch v).trans (Blank 6 (Or.inr (Or.inr rfl)) v))
+  have FQaway (v : Bool) : (warmCarryLanes₃ k).select (address₃ k 5 v)=none := by
+    cases E : (warmCarryLanes₃ k).select (address₃ k 5 v) with
+    | none => rfl
+    | some a =>
+      have H := (warmCarryLanes₃ k).exactSelect _ _ E
+      rcases J : pairs 3 a with ⟨i,u⟩
+      change warmCarryAddress₃ k (pairs 3 a).1 (pairs 3 a).2=address₃ k 5 v at H
+      rw [J] at H
+      have X := congrArg Fin.val H
+      change (warmCarryAddress₃ k i u).val=(address₃ k 5 v).val at X
+      have S : (address₃ k 5 v).val=3*engineSpan k+31+bitOffset v := by
+        cases v <;> rfl
+      rw [warmCarryAddressVal₃,S] at X
+      fin_cases i <;> cases u <;> cases v <;> simp [bitOffset] at X
+  have FQout (v : Bool) : out (address₃ k 5 v) =
+      macPackedTape ⟨(paddedCoefficients ys).reverse,[]⟩ v :=
+    (Park _ (FQaway v)).trans (FQrow v)
   have Join := mountedPrefix_join (machine₃ hk Hk) ⟨RunPrior,LivePrior⟩ Ready
   have Final := warmEntryMachine₃_finish hk Hk (warmCarry₃ k) .probe .ready (prior+dt)
     (warmCarryClock₃ m e) j (start₃ k hk,b₃) u out Join.1 Join.2 Carry
@@ -12886,7 +12906,7 @@ theorem mountedFixedFModProductCarryClockWithC0Input₃ {k p : Nat} [Fact p.Prim
       _ ≤3*(C*G)+191*N := by omega
       _ ≤3*(C*G)+191*G := Nat.add_le_add_left (Nat.mul_le_mul_left _ NG) _
       _ =(3*C+191)*G := by ring
-  refine ⟨t₀,r₁,t₁,r₂,t₂,rA,rZ,i,j,out,?_,?_,?_,JC,⟨Time,Final⟩,?_,OutD,OutCount,?_,?_,?_,?_,PaidLoad⟩
+  refine ⟨t₀,r₁,t₁,r₂,t₂,rA,rZ,i,j,out,?_,?_,?_,JC,⟨Time,Final⟩,?_,OutD,OutCount,?_,?_,?_,?_,PaidLoad,FQout⟩
   · simpa only [XL] using BA
   · simpa only [YL] using BZ
   · simpa only [XL,xs,m,PublicNonmonicPowerIngress.mountedWidth] using BI
@@ -12922,6 +12942,78 @@ theorem mountedFixedFModProductCarryClockWithC0Input₃ {k p : Nat} [Fact p.Prim
       omega
     exact (Park _ Away).trans ((Keep _ (fixedFReturnKeepsC0Input₃ k)).trans
       ((At _).trans RetInput))
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 1500000 in
+/-- One complete warm return on the original equipped product bank. No cold trim,
+   work reset, or next modular product is run. The same warm first halt
+   retains both the spent C0 receipt and its uniform source clock. -/
+theorem mountedFixedFModProductCarryClockWithC0Input₃ {k p : Nat} [Fact p.Prime]
+    (hk : 0<k) (Hk : 1<k) (e a : Nat) (he : 0<e) (ha : 0<a)
+    (x y F B : Polynomial (ZMod p))
+    (DX : x.natDegree≤e) (DY : y.natDegree≤e)
+    (MonicF : F.Monic) (DegreeF : F.natDegree=e+1) (DB : B.natDegree≤e-1)
+    (InverseB : (X^e : (ZMod p)[X]) ∣ F.reflect (e+1)*B-1)
+    (Safe : (e+1)*(p-1)^2<2^(rawWidth p+a))
+    (s : Fin (tapes k) → Tape Bool) :
+    let m := rawWidth p
+    let w := m+a
+    let n := 2*e+1
+    let h := 2*e-1
+    let seed := canonicalBits w (2^w/p)
+    let div := canonicalBits (m+1) p
+    let pad := fun (f : Polynomial (ZMod p)) d => (residentDenseCoefficients m d f).flatten
+    let pay₀ := denseFieldPayload (pad x e) (pad y e) seed div (List.replicate w false)
+      (List.replicate n true) (List.replicate m false)
+      (List.replicate m false) (List.replicate a false)
+    let l₁ : Fin 8 → List Bool :=
+      ![pad B (e-1),seed,div,List.replicate w false,List.replicate h true,
+        List.replicate m false,List.replicate m false,List.replicate a false]
+    let b₀ := fun i : Fin (tapeCount k) => s (oldAddress i)
+    b₀ (engineAddress k 0 1)=Tape.mk₁ (bootWire (List.ofFn pay₀)) →
+    (∀ i : Fin (engineSpan k), i≠1 → b₀ (engineAddress k 0 i)=Tape.mk₁ []) →
+    (∀ (r : Fin 3), r≠0 → ∀ i : Fin (engineSpan k),
+      b₀ (engineAddress k r i)=Tape.mk₁ []) →
+    originalLoanHeads k l₁ b₀ →
+    (∀ v, b₀ (dividendAddress k v)=prepackedWordTape [] [] v) →
+    (∀ v, b₀ (temporaryAddress k v)=prepackedWordTape [] [] v) →
+    b₀ (wireMarksAddress k)=Tape.mk₁ [] →
+    (∀ v, b₀ (highMarksAddress k v)=prepackedWordTape [] (List.replicate e true) v) →
+    (∀ v, s (divisorAddress k v)=prepackedWordTape [] (pad F (e+1)) v) →
+    (∀ v, s (c2CountAddress k v)=prepackedWordTape [] (List.replicate n true) v) →
+    (∀ v, s (quotientAddress k v)=prepackedWordTape [] [] v) →
+    let rc := denseCoeffs ((x*y) %ₘ F) (e+1)
+    ∃ (t₀ r₁ t₁ r₂ t₂ rA rZ i j : Nat) (out : Fin (tapes₃ k) → Tape Bool),
+      rA≤(2*m+4)*n+1 ∧ rZ≤(2*m+4)*n+1 ∧
+      i≤(paddedCoefficients (denseCoeffs (x*y) n)).length+3+
+        n*(1+(PublicRemainderCancel.diffCost (m+1)+1)) ∧
+      j≤warmCarryClock₃ m e ∧
+      (let low := rawCoefficients ((denseCoeffs (x*y) n).take (e+1))
+       let dt := (low.length+1+rA+1+rZ+1)+i+1
+       let t := ((t₀+r₁+t₁+r₂+t₂)+dt)+1+j
+       t≤(3*residentDenseSourceCoefficientAt k+191)*
+         (toomPointCount k)^(Nat.clog k (2*(n*w)+1)) ∧
+       (warmEntryMachine₃ hk Hk (warmCarry₃ k) .probe).runToHalt t
+         (.inl (start₃ k hk),initialBank₃ k s)=some (t,(.inr .ready,out))) ∧
+      (∀ v, out (outputAddress₃ k v)=macPackedTape ⟨[],paddedCoefficients (rc++List.replicate e 0)⟩ v) ∧
+      (∀ v, out (address₃ k 6 v)=prepackedWordTape [] (rawCoefficients rc) v) ∧
+      (∀ v, out (oldAddress (oldAddress (highMarksAddress k v)))=
+        prepackedWordTape [] (List.replicate e true) v) ∧
+      originalLoanHeads k l₁ (fun f => out (oldAddress (oldAddress f))) ∧
+      (∀ v, out (oldAddress (divisorAddress k v))=s (divisorAddress k v)) ∧
+      (∀ v, out (oldAddress (c2CountAddress k v))=prepackedWordTape [] (List.replicate n true) v) ∧
+      out (oldAddress (oldAddress (engineAddress k 0 1)))=
+        Tape.mk₂ (bootWire (List.ofFn pay₀)).reverse [] ∧
+      3*denseFieldSize pay₀+36≤t₀ := by
+  intro m w n h seed div pad pay₀ l₁ b₀
+    Wire0 Work0 Peers Loans StartA Tmp Mark Count Ftail CountTail QTail rc
+  obtain ⟨t₀,r₁,t₁,r₂,t₂,rA,rZ,i,j,out,BA,BZ,BI,BJ,Timed,OldA,Carry,
+    CountOut,LoanOut,FOut,TailOut,Spent,PaidLoad,_⟩ :=
+    mountedFixedFModProductCarryClockWithC0InputFQ₃ hk Hk e a he ha x y F B
+      DX DY MonicF DegreeF DB InverseB Safe s
+      Wire0 Work0 Peers Loans StartA Tmp Mark Count Ftail CountTail QTail
+  exact ⟨t₀,r₁,t₁,r₂,t₂,rA,rZ,i,j,out,BA,BZ,BI,BJ,Timed,OldA,Carry,
+    CountOut,LoanOut,FOut,TailOut,Spent,PaidLoad⟩
 
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1500000 in
@@ -13178,6 +13270,215 @@ theorem warmEntryC0_livePrefix₃ {k : Nat} (hk : 0<k) (Hk : 1<k)
     rw [V₂,Prefix ticks le_rfl] at H₂
     exact H₃.trans (H₂.trans (congrFun (congrArg Prod.snd ((View ticks).trans Done)) i))
 
+
+/-- Physical local roles: test word, held raw residue, prime ruler, old packed FQ. -/
+private def ddfSubXPorts₃ (k : Nat) : ResidentTapeLanes 8 (tapes₃ k) :=
+  mapped k ⟨![4,6,3,5],by decide⟩
+
+/-- At the actual warm ready board the genuine first packed-skip row is
+    already the next row. No stationary handoff or local replay halt. -/
+def warmFixedFDdfSubX₃ {k : Nat} (hk : 0<k) (Hk : 1<k) :
+    FixedBitMultitape ((Phase₃ k hk ⊕ WarmCarry₃) ⊕
+      (DdfOnePhase ⊕ PublicHigherDerivativeTrim.Phase)) (tapes₃ k) :=
+  let A := warmEntryMachine₃ hk Hk (warmCarry₃ k) .probe
+  let D := ddfRole4SubX (ddfSubXPorts₃ k)
+  { controlFinite := by
+      let : Finite (Phase₃ k hk ⊕ WarmCarry₃) := A.controlFinite
+      let : Finite (DdfOnePhase ⊕ PublicHigherDerivativeTrim.Phase) := D.controlFinite
+      infer_instance
+    transition := fun q h =>
+      let next := fun r => (D.transition r h).map fun (r',row) => (.inr r',row)
+      match q with
+      | .inl a =>
+        match A.transition a h with
+        | some (r,row) => some (.inl r,row)
+        | none =>
+          match a with
+          | .inr .ready => next (.inl (.skip false))
+          | _ => none
+      | .inr d => next d }
+
+private abbrev DdfWarmQ₃ (k : Nat) (hk : 0<k) := Phase₃ k hk ⊕ WarmCarry₃
+private abbrev DdfWarmBody := DdfOnePhase ⊕ PublicHigherDerivativeTrim.Phase
+
+private theorem ddfSubXPort_at₃ (k : Nat) (i : Fin 4) (v : Bool) :
+    (ddfSubXPorts₃ k).address (coldSubPort i v)=address₃ k ((![4,6,3,5] : Fin 4 → Fin 7) i) v := by
+  have E : pairs 4 (coldSubPort i v)=(i,v) := (pairs 4).apply_symm_apply (i,v)
+  change address₃ k ((![4,6,3,5] : Fin 4 → Fin 7) (pairs 4 (coldSubPort i v)).1)
+    (pairs 4 (coldSubPort i v)).2=_
+  rw [E]
+
+private theorem ddfWarmLeftStep₃ {k : Nat} (hk : 0<k) (Hk : 1<k)
+    (s z : FixedBitMultitape.Config (DdfWarmQ₃ k hk) (tapes₃ k))
+    (H : (warmEntryMachine₃ hk Hk (warmCarry₃ k) .probe).step s=some z) :
+    (warmFixedFDdfSubX₃ hk Hk).step (.inl s.1,s.2)=some (.inl z.1,z.2) := by
+  rcases s with ⟨q,b⟩
+  let A := warmEntryMachine₃ hk Hk (warmCarry₃ k) .probe
+  cases E : A.transition q (fun i => (b i).head) with
+  | none => simp only [A,FixedBitMultitape.step,E,Option.map_none,reduceCtorEq] at H
+  | some z' =>
+    rcases z' with ⟨r,row⟩
+    simp only [A,FixedBitMultitape.step,E,Option.map_some,Option.some.injEq] at H
+    rw [←H]
+    simp only [A,FixedBitMultitape.step,warmFixedFDdfSubX₃,E,Option.map_some]
+
+private theorem ddfWarmRightStep₃ {k : Nat} (hk : 0<k) (Hk : 1<k)
+    (s : FixedBitMultitape.Config DdfWarmBody (tapes₃ k)) :
+    (warmFixedFDdfSubX₃ hk Hk).step (.inr s.1,s.2)=
+      ((ddfRole4SubX (ddfSubXPorts₃ k)).step s).map (fun c => (.inr c.1,c.2)) := by
+  simp only [FixedBitMultitape.step,warmFixedFDdfSubX₃,Option.map_map]
+  rfl
+
+private theorem ddfWarmGateStep₃ {k : Nat} (hk : 0<k) (Hk : 1<k)
+    (b : Fin (tapes₃ k) → Tape Bool)
+    (H : (warmEntryMachine₃ hk Hk (warmCarry₃ k) .probe).step (.inr .ready,b)=none) :
+    (warmFixedFDdfSubX₃ hk Hk).step (.inl (.inr .ready),b)=
+      ((ddfRole4SubX (ddfSubXPorts₃ k)).step (.inl (.skip false),b)).map
+        (fun c => (.inr c.1,c.2)) := by
+  have E : (warmEntryMachine₃ hk Hk (warmCarry₃ k) .probe).transition
+      (.inr .ready) (fun j => (b j).head)=none := by
+    simpa only [FixedBitMultitape.step,Option.map_eq_none_iff] using H
+  simp only [FixedBitMultitape.step,warmFixedFDdfSubX₃,E,Option.map_map]
+  rfl
+
+private theorem ddfWarmRightFirst₃ {k : Nat} (hk : 0<k) (Hk : 1<k)
+    (n : Nat) (s : FixedBitMultitape.Config DdfWarmBody (tapes₃ k)) :
+    (warmFixedFDdfSubX₃ hk Hk).runToHalt n (.inr s.1,s.2)=
+      ((ddfRole4SubX (ddfSubXPorts₃ k)).runToHalt n s).map
+        (fun c => (c.1,(.inr c.2.1,c.2.2))) := by
+  induction n generalizing s with
+  | zero =>
+    cases E : (ddfRole4SubX (ddfSubXPorts₃ k)).step s <;>
+      simp only [FixedBitMultitape.runToHalt,ddfWarmRightStep₃,E,Option.map_none,Option.map_some]
+  | succ n ih =>
+    cases E : (ddfRole4SubX (ddfSubXPorts₃ k)).step s with
+    | none => simp only [FixedBitMultitape.runToHalt,ddfWarmRightStep₃,E,Option.map_none,Option.map_some]
+    | some t =>
+      simp only [FixedBitMultitape.runToHalt,ddfWarmRightStep₃,E,Option.map_some,ih,Option.map_map]
+      rfl
+
+private theorem ddfWarmReadyFirst₃ {k : Nat} (hk : 0<k) (Hk : 1<k)
+    (b : Fin (tapes₃ k) → Tape Bool) (j : Nat)
+    (z : FixedBitMultitape.Config DdfWarmBody (tapes₃ k))
+    (H : (warmEntryMachine₃ hk Hk (warmCarry₃ k) .probe).step (.inr .ready,b)=none)
+    (P : 0<j)
+    (Run : (ddfRole4SubX (ddfSubXPorts₃ k)).runToHalt j (.inl (.skip false),b)=some (j,z)) :
+    (warmFixedFDdfSubX₃ hk Hk).runToHalt j (.inl (.inr .ready),b)=some (j,(.inr z.1,z.2)) := by
+  cases j with
+  | zero => omega
+  | succ j =>
+    let D := ddfRole4SubX (ddfSubXPorts₃ k)
+    change D.runToHalt (j+1) (.inl (.skip false),b)=some (j+1,z) at Run
+    cases E : D.step (.inl (.skip false),b) with
+    | none =>
+      simp only [FixedBitMultitape.runToHalt,E,Option.some.injEq,Prod.mk.injEq,
+        Nat.zero_ne_add_one,false_and] at Run
+    | some u =>
+      cases F : D.runToHalt j u with
+      | none =>
+        simp only [FixedBitMultitape.runToHalt,E,F,Option.map_none,reduceCtorEq] at Run
+      | some ans =>
+        rcases ans with ⟨t,c⟩
+        simp only [FixedBitMultitape.runToHalt,E,F,Option.map_some,Option.some.injEq,
+          Prod.mk.injEq,Nat.succ.injEq] at Run
+        have K : D.runToHalt j u=some (j,z) := by rw [F,Run.1,Run.2]
+        have Gate := ddfWarmGateStep₃ hk Hk b H
+        change (warmFixedFDdfSubX₃ hk Hk).step (.inl (.inr .ready),b)=
+          (D.step (.inl (.skip false),b)).map (fun c => (.inr c.1,c.2)) at Gate
+        have Tail := ddfWarmRightFirst₃ hk Hk j u
+        change (warmFixedFDdfSubX₃ hk Hk).runToHalt j (.inr u.1,u.2)=
+          (D.runToHalt j u).map (fun c => (c.1,(.inr c.2.1,c.2.2))) at Tail
+        simp only [FixedBitMultitape.runToHalt,Gate,E,Option.map_some,Tail,K]
+
+private theorem ddfWarmCarryThenChild₃ {k : Nat} (hk : 0<k) (Hk : 1<k)
+    (s : FixedBitMultitape.Config (DdfWarmQ₃ k hk) (tapes₃ k))
+    (b : Fin (tapes₃ k) → Tape Bool) (i j : Nat)
+    (z : FixedBitMultitape.Config DdfWarmBody (tapes₃ k))
+    (Warm : (warmEntryMachine₃ hk Hk (warmCarry₃ k) .probe).runToHalt i s=
+      some (i,(.inr .ready,b)))
+    (P : 0<j)
+    (Run : (ddfRole4SubX (ddfSubXPorts₃ k)).runToHalt j (.inl (.skip false),b)=some (j,z)) :
+    (warmFixedFDdfSubX₃ hk Hk).runToHalt (i+j) (.inl s.1,s.2)=
+      some (i+j,(.inr z.1,z.2)) := by
+  let A := warmEntryMachine₃ hk Hk (warmCarry₃ k) .probe
+  change A.runToHalt i s=some (i,(.inr .ready,b)) at Warm
+  induction i generalizing s with
+  | zero =>
+    have H := (A.runToHalt_spec _ _ _ _ Warm).1
+    change s=(.inr .ready,b) at H
+    subst s
+    have Stop := (A.runToHalt_spec _ _ _ _ Warm).2.1
+    simpa only [Nat.zero_add] using ddfWarmReadyFirst₃ hk Hk b j z Stop P Run
+  | succ i ih =>
+    cases E : A.step s with
+    | none =>
+      simp only [FixedBitMultitape.runToHalt,E,Option.some.injEq,
+        Prod.mk.injEq,Nat.zero_ne_add_one,false_and] at Warm
+    | some u =>
+      cases F : A.runToHalt i u with
+      | none => simp only [FixedBitMultitape.runToHalt,E,F,Option.map_none,reduceCtorEq] at Warm
+      | some ans =>
+        rcases ans with ⟨t,c⟩
+        simp only [FixedBitMultitape.runToHalt,E,F,Option.map_some,Option.some.injEq,
+          Prod.mk.injEq,Nat.succ.injEq] at Warm
+        have K : A.runToHalt i u=some (i,(.inr .ready,b)) := by rw [F,Warm.1,Warm.2]
+        rw [Nat.succ_add,FixedBitMultitape.runToHalt,ddfWarmLeftStep₃ hk Hk s u E]
+        change ((warmFixedFDdfSubX₃ hk Hk).runToHalt (i+j) (.inl u.1,u.2)).map
+          (fun c => (c.1+1,c.2))=_
+        rw [ih u K]
+        rfl
+
+/-- Consume the literal fixed-F warm observation from its original
+    startup, then its first actual DDF branch on the same board. -/
+theorem mountedWarmFixedFDdfSubX_at_carry₃ {k p : Nat} [Fact p.Prime]
+    (hk : 0<k) (Hk : 1<k) (s : Fin (tapes k) → Tape Bool)
+    (i : Nat) (b : Fin (tapes₃ k) → Tape Bool)
+    (Warm : (warmEntryMachine₃ hk Hk (warmCarry₃ k) .probe).runToHalt i
+      (.inl (start₃ k hk),initialBank₃ k s)=some (i,(.inr .ready,b)))
+    (x₀ x₁ : ZMod p) (xs : List (ZMod p)) (old : List PackedCell)
+    (On : ∀ v, b (address₃ k 4 v)=macPackedTape ⟨[],paddedCoefficients (x₀::x₁::xs)⟩ v)
+    (Prime : ∀ v, b (address₃ k 3 v)=prepackedWordTape []
+      (canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p) v)
+    (FQ : ∀ v, b (address₃ k 5 v)=macPackedTape ⟨old,[]⟩ v) :
+    let w := PublicNonmonicPowerIngress.mountedWidth p
+    let zs := x₀::(x₁-1)::xs
+    ∃ (j : Nat) (out : FixedBitMultitape.Config DdfWarmBody (tapes₃ k))
+      (kept : List (ZMod p)),
+      j≤(w+1)+PublicRemainderCancel.diffCost w+(paddedCoefficients xs).length+1+
+        PublicRemainderDecision.tailCost w ((w+1)*zs.length) zs.length ∧
+      (warmFixedFDdfSubX₃ hk Hk).runToHalt (i+j)
+        (.inl (.inl (start₃ k hk)),initialBank₃ k s)=some (i+j,(.inr out.1,out.2)) ∧
+      ((kept=[] ∧ out.1=.inr .tail) ∨
+        (PrimeFieldFactorization.PublicFactorInputCodec.CanonicalDense kept ∧
+          ofDense kept≠0 ∧ out.1=.inr .done)) ∧
+      ofDense kept=ofDense zs ∧
+      (∀ v, out.2 (address₃ k 4 v)=macPackedTape ⟨[],paddedCoefficients kept⟩ v) ∧
+      (∀ v, out.2 (address₃ k 6 v)=b (address₃ k 6 v)) ∧
+      (∀ v, out.2 (address₃ k 3 v)=b (address₃ k 3 v)) ∧
+      (∀ v, out.2 (address₃ k 5 v)=b (address₃ k 5 v)) ∧
+      ∀ a, (ddfSubXPorts₃ k).select a=none → out.2 a=b a := by
+  intro w zs
+  let P := ddfSubXPorts₃ k
+  obtain ⟨j,out,kept,Pos,Bound,Run,Shape,Value,Read,Hold,Park⟩ :=
+    mountedDdfRole4SubX P b x₀ x₁ xs old
+      (by intro v; rw [ddfSubXPort_at₃]; exact On v)
+      (by intro v; rw [ddfSubXPort_at₃]; exact Prime v)
+      (by intro v; rw [ddfSubXPort_at₃]; exact FQ v)
+  have Joined := ddfWarmCarryThenChild₃ hk Hk
+    (.inl (start₃ k hk),initialBank₃ k s) b i j out Warm Pos Run
+  refine ⟨j,out,kept,Bound,Joined,Shape,Value,?_,?_,?_,?_,Park⟩
+  · intro v
+    simpa only [P,ddfSubXPort_at₃,
+      show (![4,6,3,5] : Fin 4 → Fin 7) 0 = 4 from by decide] using Read v
+  · intro v
+    simpa only [P,ddfSubXPort_at₃,
+      show (![4,6,3,5] : Fin 4 → Fin 7) 1 = 6 from by decide] using Hold 1 v (by decide)
+  · intro v
+    simpa only [P,ddfSubXPort_at₃,
+      show (![4,6,3,5] : Fin 4 → Fin 7) 2 = 3 from by decide] using Hold 2 v (by decide)
+  · intro v
+    simpa only [P,ddfSubXPort_at₃,
+      show (![4,6,3,5] : Fin 4 → Fin 7) 3 = 5 from by decide] using Hold 3 v (by decide)
 
 end ColdFirstRelay.ColdFinalRelay
 
