@@ -4,6 +4,7 @@ import PrimeFieldFactorization.SetupPredicateStream
 import PrimeFieldFactorization.SetupSharedSiteEndpoint
 import PrimeFieldFactorization.SetupRawCandidateFirstComposite
 import PrimeFieldFactorization.SetupSharedSiteEulerSeat
+import PrimeFieldFactorization.SetupSharedSiteSmallEuler
 import PrimeFieldFactorization.ConductorPowerReclaim
 import FactorizationAlgebra.SharedCMWitness
 
@@ -1460,6 +1461,110 @@ private def firstEulerRearmingTick (live : Lanes) :
     (.following z.1,z.2)
   | .cleaning s => eulerRearmWorkTick s
   | s@(.exhausted _ _ _ _ _) => (s,[])
+
+namespace CorrectedSmallRefusal
+
+private abbrev Native := SharedSiteEulerSeat.SmallReciprocityEuler.State
+private abbrev NativePark := SharedSiteEulerSeat.SmallReciprocityEuler.Parked
+
+/-- Only the trial reset owns the actual saved residue columns. The
+large residue destination stays virgin. The original p and its outer
+guide do not join either Euler eraser. -/
+private structure Work (k : Nat) where
+  outer : FirstEulerHeld k
+  prime : WordHead
+  guide : List Cell
+  unused : SharedSiteEulerSeat.BlankLeft
+  trial : RawCandidateFirstComposite.State
+  bank : EulerBankReclaim
+  mark : EraseHead EulerExponent.Mark
+
+private def atFalse (outer : FirstEulerHeld k) (p : NativePark) (lp : List Bool)
+    (ml mr : List EulerExponent.Mark) (f : CycleFrame) (base exp : WordHead)
+    (l r : List Cell) : Work k :=
+  ⟨outer,p.prime,p.guide,p.unused,
+    .restoring ⟨⟨.gather,p.raw.past,[]⟩,⟨.gather,lp,[]⟩,⟨.gather,[],p.aMSB⟩,
+      ConductorUniformSignedIngress.Reset.startTwo l r,p.counter⟩,
+    beginEulerBankReclaim (.occupied f base exp),⟨.gather,ml,mr⟩⟩
+
+private def inlet (outer : FirstEulerHeld k) : Native → Option (Work k)
+  | .ready p false ml mr f base exp l r =>
+    match p.gate,p.raw.rest with
+    | .finished true [] [.lower ⟨.done true,lp,[]⟩],[] =>
+      some (atFalse outer p lp ml mr f base exp l r)
+    | _,_ => none
+  | _ => none
+
+private def product (s : Work k) : Work k :=
+  { s with
+    trial := (RawCandidateFirstComposite.tick s.trial).1
+    bank := (eulerBankReclaimTick s.bank).1
+    mark := (eraseHeadTick s.mark).1 }
+
+private inductive State (k : Nat) where
+  | native (outer : FirstEulerHeld k) (s : Native)
+  | cleaning (s : Work k)
+
+private def view (outer : FirstEulerHeld k) (s : Native) : State k :=
+  match inlet outer s with
+  | some w => .cleaning w
+  | none => .native outer s
+
+/-- Retag the actual corrected terminal row, not a second comparison.
+The following row already does parallel work on disjoint owners. -/
+private def step : State k → State k × List Event
+  | .native outer s =>
+    (view outer (SharedSiteEulerSeat.SmallReciprocityEuler.tick s).1,[])
+  | .cleaning w => (.cleaning (product w),[])
+
+private theorem ready_idle (outer : FirstEulerHeld k) (s : Native)
+    (K : (inlet outer s).isSome = true) :
+    (SharedSiteEulerSeat.SmallReciprocityEuler.tick s).1 = s := by
+  cases s with
+  | ready => rfl
+  | inlet | high | native | zero | bad => simp [inlet] at K
+
+private theorem to_small_row (outer : FirstEulerHeld k) (s : Native)
+    (K : (inlet outer s).isSome = false) :
+    step (view outer s) =
+      (view outer (SharedSiteEulerSeat.SmallReciprocityEuler.tick s).1,[]) := by
+  cases H : inlet outer s with
+  | none => simp only [view,H,step]
+  | some w => simp [H] at K
+
+/-- Consume the checked local negative verdict on its literal returned
+frame. The same row installs the actual restoring head, and the next
+row is the first paid parallel reset. No repeated arithmetic or read. -/
+private theorem mounted_corrected_false_reclaim (outer : FirstEulerHeld k)
+    (start : Native) (p : NativePark) (lp : List Bool)
+    (ml mr : List EulerExponent.Mark) (f : CycleFrame) (base exp : WordHead)
+    (l r : List Cell) (B : Nat)
+    (gate : p.gate = .finished true [] [.lower ⟨.done true,lp,[]⟩])
+    (raw : p.raw.rest = [])
+    (trace : ChargedSegment SharedSiteEulerSeat.SmallReciprocityEuler.tick start
+      (.ready p false ml mr f base exp l r) [] B) :
+    let w := atFalse outer p lp ml mr f base exp l r
+    ChargedSegment step (view outer start) (.cleaning w) [] B ∧
+      ChargedSegment step (view outer start) (.cleaning (product w)) [] (B+1) := by
+  intro w
+  obtain ⟨n,nb,E⟩ := trace
+  let endState : Native := .ready p false ml mr f base exp l r
+  have E' : (execute SharedSiteEulerSeat.SmallReciprocityEuler.tick n start).1 = endState :=
+    congrArg Prod.fst E
+  have ret : view outer endState = .cleaning w := by
+    simp [view,inlet,endState,gate,raw,w]
+  have lift := retry_before step SharedSiteEulerSeat.SmallReciprocityEuler.tick
+    (fun s => (inlet outer s).isSome) (view outer)
+    (ready_idle outer) (to_small_row outer) start endState n E'
+  rw [ret] at lift
+  obtain ⟨j,jb,L⟩ := lift
+  have A : ChargedSegment step (view outer start) (.cleaning w) [] B :=
+    ⟨j,jb.trans nb,L⟩
+  have D : ChargedSegment step (.cleaning w) (.cleaning (product w)) [] 1 :=
+    ⟨1,Nat.le_refl _,rfl⟩
+  exact ⟨A,A.join D⟩
+
+end CorrectedSmallRefusal
 
 /-- The old trial suffix expressed on its actual restoring inlet.
 The compatibility false state is used only in this proof's rewrite;
