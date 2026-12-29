@@ -7638,6 +7638,53 @@ theorem mounted_binary_first_odd_observed {C k k₀ : Nat}
     refine ⟨out,.nonzero (if c then siteBit else !siteBit),A.join B,rfl, Z,?_⟩
     by_cases P : p%4=3 <;> simp [siteBit,aTag,pTag,P,SharedSiteEulerSeat.SmallReciprocityEuler.corrected]
 
+/-- Mathematical interpretation of the original odd probe's two kinds
+of observed reply. The receipt and all native rows are unchanged. -/
+def BinaryOddMeaning : Prop :=
+  ∀ p : Nat, p.Prime → 2 < p →
+    (p % 3 = 0 → p = 3 ∧ ¬ PrimeFieldFactorization.RationalNonsquare.eligible p 3) ∧
+    ∀ bit : Bool, p % 3 ≠ 0 →
+      bit = (if p%4=3 then !(decide ((3-p%3)^((3-1)/2)%3=1))
+        else decide ((3-p%3)^((3-1)/2)%3=1)) →
+      (bit = true ↔ PrimeFieldFactorization.RationalNonsquare.eligible p 3)
+
+/-- Attach the semantic interpretation to the already observed bit.
+The zero branch remains a tagged zero and never uses a complemented bit. -/
+theorem mounted_binary_first_odd_observed_using (meaning : BinaryOddMeaning) {C k k₀ : Nat}
+    (live : Lanes) (held : FirstRetryHeld C k) (site binary : SharedSiteEndpoint.Blank)
+    (bits : List Bool) (owner : Held k) (ps : List Bool) (nu p : Nat) [Fact p.Prime]
+    (hp : 2<p) (pFit : p<2^nu)
+    (view : take held.old = some (owner,⟨ps,canonicalBits nu p⟩,[.start])) :
+    let w := SharedSiteEndpoint.span k₀ bits.length
+    let stop := SharedSiteEndpoint.bound k₀ bits.length+1
+    let h : BinaryNonsquareHold C k :=
+      ⟨held,site,⟨[.start],RawCandidateCounter.rowsAt w 4 binary.counterSuffix⟩⟩
+    let rejected : BinaryNonsquareAdmission C k k₀ :=
+      .issued h (retryPending w 2 stop binary.trialSuffix)
+        (RawCandidateLower.frame (canonicalBits w 2)).reverse
+    let priorCap := ((((2*w+2)+1)+(2*w+2))+((2*w+2)+1))+
+      ((((2*w+4)+(w+1)+ConductorTrialPrimeTape.budget w 3)+1)+
+        (nu+ConductorRemainderTape.cost w nu))
+    let ok := decide ((3-p%3)^((3-1)/2)%3=1)
+    ∃ (out : BinaryParityLoan C k k₀) (answer : BinaryParityAnswer),
+      ChargedSegment (binaryParityTick live) (.prior (.watch (.ready rejected false) binaryOddBoot))
+        out [] (priorCap+SharedSiteEulerSeat.SmallReciprocityEuler.suffixBudget w 3) ∧
+      binaryParityAnswer out = some answer ∧
+      (match answer with
+        | .zero => p%3=0
+        | .nonzero bit => p%3≠0 ∧ bit = if p%4=3 then !ok else ok) ∧
+      (match answer with
+        | .zero => p=3 ∧ ¬ PrimeFieldFactorization.RationalNonsquare.eligible p 3
+        | .nonzero bit => bit=true ↔ PrimeFieldFactorization.RationalNonsquare.eligible p 3) := by
+  intro _ _ _ _ _ _
+  obtain ⟨out,answer,trace,seen,reading⟩ :=
+    mounted_binary_first_odd_observed (k₀:=k₀) live held site binary bits owner ps nu p hp pFit view
+  have spec := meaning p (Fact.out : p.Prime) hp
+  refine ⟨out,answer,trace,seen,reading,?_⟩
+  cases answer with
+  | zero => exact spec.1 reading
+  | nonzero bit => exact spec.2 bit reading.1 reading.2
+
 end CorrectedSmallRefusal.SuccessorMarkLoan
 
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialPrimeLookup
