@@ -140,6 +140,62 @@ theorem width_exact (r : Row) (d : UnaryIndexTape.State) (a b : Bool) (xs : List
     List.cons_append,List.append_nil,hR] at hB
   exact join (join hS hC) hB
 
+private theorem width_inc_tail_true (xs : List Bool) :
+    ∃ ys, inc (xs ++ [true]) = ys ++ [true] := by
+  induction xs with
+  | nil => exact ⟨[false],rfl⟩
+  | cons b xs ih =>
+    cases b with
+    | false => exact ⟨true::xs,rfl⟩
+    | true =>
+      obtain ⟨ys,E⟩ := ih
+      exact ⟨false::ys,congrArg (List.cons false) E⟩
+
+private theorem width_repeat_tail_true (j : Nat) (xs : List Bool) :
+    ∃ ys, repeatInc j (xs ++ [true]) = ys ++ [true] := by
+  induction j generalizing xs with
+  | zero => exact ⟨xs,rfl⟩
+  | succ j ih =>
+    obtain ⟨ys,E⟩ := width_inc_tail_true xs
+    simpa only [repeatInc,E] using ih ys
+
+private theorem width_tail_true_bounds (xs : List Bool) :
+    2^xs.length ≤ UnaryIndexTape.value (xs ++ [true]) ∧
+      UnaryIndexTape.value (xs ++ [true]) < 2^(xs.length+1) := by
+  induction xs with
+  | nil => decide
+  | cons b xs ih =>
+    change 2^(xs.length+1) ≤ (if b then 1 else 0)+2*UnaryIndexTape.value (xs++[true]) ∧
+      (if b then 1 else 0)+2*UnaryIndexTape.value (xs++[true]) < 2^(xs.length+1+1)
+    have hbit : (if b then 1 else 0 : Nat) ≤ 1 := by cases b <;> decide
+    simp only [Nat.pow_succ] at ih ⊢
+    omega
+
+/-- Exact first counting run, with the size bound on the same returned ruler. -/
+theorem width_exact_short (r : Row) (d : UnaryIndexTape.State) (a b : Bool) (xs : List Bool)
+    (hh : r.frame.modulus = ⟨[],a::b::xs⟩) :
+    let bs := repeatInc xs.length [false,true]
+    let m := xs.length+2
+    execute tick (widthCost xs.length) (.prior (.size r d) (start [])) =
+      (.sized r d (ready [] bs),[]) ∧
+    UnaryIndexTape.value bs = m ∧ m < 2^bs.length ∧ 2^bs.length ≤ 2*m := by
+  intro bs m
+  have V : UnaryIndexTape.value bs=m := by
+    change UnaryIndexTape.value (repeatInc xs.length [false,true])=xs.length+2
+    rw [UnaryIndexTape.repeatInc_value]
+    change 2+xs.length=xs.length+2
+    omega
+  obtain ⟨pre,E⟩ := width_repeat_tail_true xs.length [false]
+  change bs = pre ++ [true] at E
+  have L : bs.length=pre.length+1 := by simp [E]
+  have H := width_tail_true_bounds pre
+  rw [← E,V] at H
+  refine ⟨width_exact r d a b xs hh,V,?_,?_⟩
+  · rw [L]
+    exact H.2
+  · rw [L,Nat.pow_succ]
+    omega
+
 theorem modulus_two_suffix (r : Row) (d : UnaryIndexTape.State)
     (hh : r.frame.modulus = ⟨[],[false,true]⟩) :
     execute tick 9 (.prior (.size r d) (start [])) = (.sized r d (ready [] [false,true]),[]) :=
