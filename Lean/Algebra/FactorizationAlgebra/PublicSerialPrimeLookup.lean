@@ -8248,6 +8248,133 @@ theorem mounted_binary_refusal_unopened_five {C k k₀ : Nat} (live : Lanes)
   · have K : keep = h := by simp only [keep,successorHeld,h,Owner,Prime,Guide]
     simpa only [wrap,unopened,d,K,Unused,List.nil_append] using Trace
 
+/-- The optional same-board continuation. The site reservation and the
+returned Mark remain parked while the old held trial enters its seat. -/
+private inductive BinaryFiveForward (C k k₀ : Nat) where
+  | prior (s : BinaryRefusalNext C k k₀)
+  | seated (site : SharedSiteEndpoint.Blank) (mark : EraseHead EulerExponent.Mark)
+      (s : FirstEulerState C k k₀)
+
+private def binaryFiveRequest (s : BinaryRefusalNext C k k₀) :
+    Option (SharedSiteEndpoint.Blank × EraseHead EulerExponent.Mark × FirstEulerState C k k₀) :=
+  match s with
+  | .next site (.retry mark u (.active (.nextTrial held i q))) =>
+      (requestFirstEuler (.retry (.active (.nextTrial held i q)) u)).map
+        (fun s => (site,mark,s))
+  | _ => none
+
+private def binaryFiveAt (s : BinaryRefusalNext C k k₀) : BinaryFiveForward C k k₀ :=
+  match binaryFiveRequest s with
+  | none => .prior s
+  | some (site,mark,q) => .seated site mark q
+
+/-- Retag the reached unopened trial, not the query or the owner.
+The following transition is the original paid resume row. -/
+private def binaryFiveForwardTick (live : Lanes) :
+    BinaryFiveForward C k k₀ → BinaryFiveForward C k k₀ × List Event
+  | .prior s =>
+      let z := binaryRefusalTick live s
+      (binaryFiveAt z.1,z.2)
+  | .seated site mark s =>
+      let z := firstEulerTick live s
+      (.seated site mark z.1,z.2)
+
+private theorem binaryFiveRequest_idle (live : Lanes) (s : BinaryRefusalNext C k k₀)
+    (H : (binaryFiveRequest s).isSome = true) : binaryRefusalTick live s = (s,[]) := by
+  cases s with
+  | terminal | reclaim => cases H
+  | next site s =>
+    cases s with
+    | release | feed => cases H
+    | retry mark u s =>
+      cases s with
+      | prior | resume => cases H
+      | active s => cases s <;> first | rfl | cases H
+
+private theorem binaryFive_lift_prior (live : Lanes) (s t : BinaryRefusalNext C k k₀)
+    (cap : Nat) (T : ChargedSegment (binaryRefusalTick live) s t [] cap) :
+    ChargedSegment (binaryFiveForwardTick live) (binaryFiveAt s) (binaryFiveAt t) [] cap := by
+  obtain ⟨j,hj,E⟩ := T
+  have Go (q : BinaryRefusalNext C k k₀) (H : (binaryFiveRequest q).isSome = false) :
+      binaryFiveForwardTick live (binaryFiveAt q) =
+        (binaryFiveAt (binaryRefusalTick live q).1,(binaryRefusalTick live q).2) := by
+    cases Q : binaryFiveRequest q with
+    | none => simp only [binaryFiveAt,Q,binaryFiveForwardTick]
+    | some q =>
+      have bad : (true : Bool) = false := (congrArg Option.isSome Q).symm.trans H
+      cases bad
+  obtain ⟨i,hi,R⟩ := winnerLiftBefore (binaryRefusalTick live) (binaryFiveForwardTick live)
+    binaryFiveAt (fun q => (binaryFiveRequest q).isSome) (binaryFiveRequest_idle live)
+    Go j s t [] E
+  exact ⟨i,hi.trans hj,R⟩
+
+private theorem binaryFive_lift_seat (live : Lanes) (site : SharedSiteEndpoint.Blank)
+    (mark : EraseHead EulerExponent.Mark) (s : FirstEulerState C k k₀) (j : Nat) :
+    execute (binaryFiveForwardTick live) j (.seated site mark s) =
+      let z := execute (firstEulerTick live) j s
+      (.seated site mark z.1,z.2) := by
+  induction j generalizing s with
+  | zero => rfl
+  | succ j ih => simp only [execute.eq_2,binaryFiveForwardTick,ih]
+
+/-- Open the real candidate five on the original binary refusal owner,
+then reach the existing full-prime seek. Not the measured raw miss path:
+neither the lookup, endpoint author, trial four, nor the resume row is
+repeated. This supplies no full-prime verdict or orientation. -/
+theorem mounted_binary_refusal_five_forward {C k k₀ : Nat} (live : Lanes)
+    (out : BinaryParityLoan C k k₀) (site binary : SharedSiteEndpoint.Blank)
+    (outer : FirstEulerHeld k) (p : WordHead) (unused : SharedSiteEulerSeat.BlankLeft)
+    (bits : List Bool) (zero : Bool)
+    (H : BinaryRefusalReceipt live out site outer p unused
+      (SharedSiteEndpoint.span k₀ bits.length) (SharedSiteEndpoint.bound k₀ bits.length+1)
+      binary.trialSuffix binary.counterSuffix zero) :
+    let w := SharedSiteEndpoint.span k₀ bits.length
+    let stop := SharedSiteEndpoint.bound k₀ bits.length+1
+    let counter := retryPending w 5 stop binary.trialSuffix
+    let b := canonicalBits w 5
+    let park : SharedSiteEulerSeat.Park :=
+      ⟨counter,.finished true [] [.lower ⟨.done true,b.reverse,[]⟩],
+        RawCandidateLower.installed b [] [],[.start],
+        (encode w 0 0 5).map .raw ++ .stop :: binary.counterSuffix⟩
+    ∃ s : Work k, binaryRefusalIn out = some (site,s) ∧
+      ChargedSegment (binaryFiveForwardTick live) (.prior (.terminal out))
+        (.seated site ⟨.ready,[],[]⟩ (.seating outer
+          (.seek p [.start] park (ConductorTrialPrimeTape.candidate w 5).reverse
+            FirstEulerReserve.boot.ports unused))) []
+        (((if zero then 2*w+4 else binaryRefusalCap w s+1)+sameOwnerFirstRetryCost w)+
+          (1+((2*w+4)+(w+1)+ConductorTrialPrimeTape.budget w 5)+1)) := by
+  intro w stop counter b park
+  obtain ⟨s,I,A⟩ := mounted_binary_refusal_unopened_five (C:=C) (k₀:=k₀)
+    live out site binary outer p unused bits zero H
+  let held : FirstRetryHeld C k :=
+    ⟨originalGate outer.serial p [.start],outer.replyPark,outer.query,outer.cache⟩
+  let u : FirstEulerReserve := ⟨FirstEulerReserve.boot.ports,unused⟩
+  have view : take held.old = some (outer.serial,p,[.start]) := by
+    rcases outer with ⟨serial,reply,query,cache⟩
+    cases serial
+    rfl
+  have fit : 5<2^w := by
+    exact lt_of_lt_of_le (by decide : 5<(2:Nat)^4)
+      (Nat.pow_le_pow_right (by decide : 0<(2:Nat)) (by
+        change 4≤k₀+2*bits.length+4
+        omega))
+  have valid : ConductorTrialPrimeTape.nondivisors 5 2 := by
+    intro q hq hq'
+    have V : q=2 ∨ q=3 ∨ q=4 := by omega
+    rcases V with rfl | rfl | rfl <;> decide
+  obtain ⟨_,B⟩ := mounted_held_prime_seat (C:=C) (k₀:=k₀) live u held outer.serial
+    p [.start] view w 5 stop binary.trialSuffix binary.counterSuffix fit (by decide) valid
+  have L := binaryFive_lift_prior live _ _ _ A
+  obtain ⟨j,hj,E⟩ := B
+  let opened : FirstEulerState C k k₀ := .retry
+    (.resume held counter (retryTrial w 5 (RawCandidateTrial.DivisorPorts.two w binary.counterSuffix))) u
+  let seek : FirstEulerState C k k₀ := .seating outer
+    (.seek p [.start] park (ConductorTrialPrimeTape.candidate w 5).reverse u.ports u.residue)
+  have Trace : execute (firstEulerTick live) j opened = (seek,[]) := E
+  have R := binaryFive_lift_seat live site ⟨.ready,[],[]⟩ opened j
+  rw [Trace] at R
+  exact ⟨s,I,L.join ⟨j,hj,R⟩⟩
+
 /-- Complete the observed first odd probe on the actual binary run.
 This states the physical corrected bit, not a second rational test.
 The zero row is a separate terminal observation with Mark unspent. -/
