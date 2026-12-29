@@ -391,6 +391,39 @@ private theorem product_eq (l : Lane) (n q x y : Nat) (acc factor : WordHead)
   cases factor
   simp_all [issueProduct,productShell,laneFrame,putRoot,cycleFrameAt,select_issue,← eqX,← eqY,eqP n 0 0 y q]
 
+/-- The mounted product, retaining the already-proved returned ruler fence. -/
+theorem attached_product_with_ruler (l : Lane) (n q x y : Nat) (acc factor : WordHead)
+    (qfit : q<2^n) (hx : x<q) (hy : y<q)
+    (X : acc.rest=canonicalBits n x) (Y : factor.rest=canonicalBits n y) :
+    ∃ r : CycleFrame, (affineSlot r).rest=canonicalBits n ((x*y)%q) ∧
+      r.multiplier.past=acc.rest.reverse++acc.past ∧ r.multiplier.rest=[] ∧
+      ∃ (k : Nat), k≤affineCost n ∧ ∃ out,
+        execute multiplierTick k (.boundary (issueProduct (productShell l n q) acc factor)) =
+          (.halted r,out) ∧ r.left = [.start] ∧ r.here = [] := by
+  let bs := canonicalBits n x
+  let s := cycleFrameAt l.role n 0 y q l.accPast factor.past l.outPast l.modPast acc.past bs
+  let r := runFramed n bs.length s
+  have Bl : bs.length=n := by simp [bs,canonicalBits,encode_length]
+  have Bv : represented id bs=x := canonical_val _ _ (Nat.lt_trans hx qfit)
+  have qpos : 0<q := by omega
+  obtain ⟨k,hk,out,E⟩ :=
+    closedMultiplier l.role n 0 y q l.accPast factor.past l.outPast l.modPast acc.past bs qfit qpos hy
+  obtain ⟨V,HP,HR,RL,RR,_⟩ :=
+    runFramed_exact l.role n 0 y q l.accPast factor.past l.outPast l.modPast acc.past bs qfit qpos hy
+  change represented id (affineSlot r).rest=residueFold q bs 0 y at V
+  rw [affine_value q 0 y bs qpos,Bv,Nat.zero_add,Nat.mul_comm y x] at V
+  have W := acc_width l.role n 0 y q l.accPast factor.past l.outPast l.modPast acc.past bs qfit qpos hy
+  have M : (affineSlot r).rest=canonicalBits n ((x*y)%q) := by
+    apply sameBits
+    · simpa only [canonicalBits,List.length_map,encode_length] using W
+    · exact V.trans (canonical_val _ _ (Nat.lt_trans (Nat.mod_lt _ qpos) qfit)).symm
+  have cost : k≤affineCost n := by simpa only [affineCost,Bl] using hk
+  have E' : execute multiplierTick k (.boundary (issueProduct (productShell l n q) acc factor)) =
+      (.halted r,out) := by
+    rw [product_eq l n q x y acc factor X Y]
+    exact E
+  exact ⟨r,M,by simpa only [X] using HP,HR,k,cost,out,E',RL,RR⟩
+
 /-- Multiplication of the actual two incoming mounted heads, using the
 closed modular multiplier and a real zero bank. The old accumulator's
 read cursor is retained as the consumed multiplier word; its old prefix
@@ -403,26 +436,9 @@ theorem attached_product (l : Lane) (n q x y : Nat) (acc factor : WordHead)
       ∃ (k : Nat), k≤affineCost n ∧ ∃ out,
         execute multiplierTick k (.boundary (issueProduct (productShell l n q) acc factor)) =
           (.halted r,out) := by
-  let bs := canonicalBits n x
-  let s := cycleFrameAt l.role n 0 y q l.accPast factor.past l.outPast l.modPast acc.past bs
-  let r := runFramed n bs.length s
-  have Bl : bs.length=n := by simp [bs,canonicalBits,encode_length]
-  have Bv : represented id bs=x := canonical_val _ _ (Nat.lt_trans hx qfit)
-  have qpos : 0<q := by omega
-  obtain ⟨k,hk,out,E⟩ :=
-    closedMultiplier l.role n 0 y q l.accPast factor.past l.outPast l.modPast acc.past bs qfit qpos hy
-  obtain ⟨V,HP,HR,_,_,_⟩ :=
-    runFramed_exact l.role n 0 y q l.accPast factor.past l.outPast l.modPast acc.past bs qfit qpos hy
-  change represented id (affineSlot r).rest=residueFold q bs 0 y at V
-  rw [affine_value q 0 y bs qpos,Bv,Nat.zero_add,Nat.mul_comm y x] at V
-  have W := acc_width l.role n 0 y q l.accPast factor.past l.outPast l.modPast acc.past bs qfit qpos hy
-  have M : (affineSlot r).rest=canonicalBits n ((x*y)%q) := by
-    apply sameBits
-    · simpa only [canonicalBits,List.length_map,encode_length] using W
-    · exact V.trans (canonical_val _ _ (Nat.lt_trans (Nat.mod_lt _ qpos) qfit)).symm
-  have cost : k≤affineCost n := by simpa only [affineCost,Bl] using hk
-  exact ⟨r,M,by simpa only [X] using HP,HR,k,cost,out,by rw [product_eq l n q x y acc factor X Y]; exact E⟩
-
+  obtain ⟨r,V,HP,HR,k,hk,out,E,_,_⟩ :=
+    attached_product_with_ruler l n q x y acc factor qfit hx hy X Y
+  exact ⟨r,V,HP,HR,k,hk,out,E⟩
 
 /-- Dormant affine workspace with its two coefficient ports empty.
 Roots have their own distinct heads, pending the actual sign selection. -/

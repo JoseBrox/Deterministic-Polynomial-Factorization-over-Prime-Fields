@@ -3663,7 +3663,8 @@ private theorem eulerRoot_at_extracted (live : Lanes) (outer : EulerRootOuter k)
     ∃ (g : CycleFrame) (time : Nat),
       (selectRoles g.roles g.tapes).t0.rest = canonicalBits n ((y*h)%p) ∧
       time ≤ (2*n+3)+(ConductorFixedScalarTape.affineCost n+1) ∧
-      execute (firstEulerRootTick live) time (.prior (.ready inlet)) = (.ready outer g,[]) := by
+      execute (firstEulerRootTick live) time (.prior (.ready inlet)) = (.ready outer g,[]) ∧
+      g.left = [.start] ∧ g.here = [] := by
   intro inlet
   let t := selectRoles f.roles f.tapes
   change t.t1.rest.length=n ∧ t.t2.rest=[] ∧ f.left=[.start] ∧ f.here=[] at S
@@ -3698,8 +3699,8 @@ private theorem eulerRoot_at_extracted (live : Lanes) (outer : EulerRootOuter k)
   have Issue : ChargedSegment (firstEulerRootTick (C := C) (k₀ := k₀) live) (.seeding hold z)
       (.product outer (.boundary next)) [] 1 := ⟨1,Nat.le_refl _,rfl⟩
   let lane := eulerRootProofLane f.roles zero old t.t0 f.modulus f.multiplier outer.base outer.exponent
-  obtain ⟨g,G,_,_,elapsed,helapsed,_,E⟩ :=
-    ConductorFixedScalarTape.attached_product lane n p y h f.multiplier t.t0 hq hy hh X Y
+  obtain ⟨g,G,_,_,elapsed,helapsed,_,E,RL,RR⟩ :=
+    ConductorFixedScalarTape.attached_product_with_ruler lane n p y h f.multiplier t.t0 hq hy hh X Y
   have inlet_eq :
       ConductorFixedScalarTape.issueProduct (ConductorFixedScalarTape.productShell lane n p)
         f.multiplier t.t0 = next :=
@@ -3713,7 +3714,7 @@ private theorem eulerRoot_at_extracted (live : Lanes) (outer : EulerRootOuter k)
   have Stop : ChargedSegment (firstEulerRootTick (C := C) (k₀ := k₀) live) (.product outer (.halted g))
       (.ready outer g) [] 1 := ⟨1,Nat.le_refl _,rfl⟩
   obtain ⟨time,ht,T⟩ := Seed.join (Issue.join (P.join Stop))
-  exact ⟨g,time,G,by omega,T⟩
+  exact ⟨g,time,G,by omega,T,RL,RR⟩
 
 /-- On the admitted literal true Euler outcome, the actual extraction
 feeds one same-bank modular product and returns a word squaring to the
@@ -3768,7 +3769,7 @@ theorem mounted_first_euler_root_from_extraction (live : Lanes) (held : FirstEul
   have hh : h<p := Nat.mod_lt _ (by omega)
   have Y : (selectRoles loaded.roles loaded.tapes).t0.rest = canonicalBits n h := by
     simp only [loaded,select_issue,priorBits]
-  obtain ⟨root,time,P,ht,T⟩ :=
+  obtain ⟨root,time,P,ht,T,_⟩ :=
     eulerRoot_at_extracted (C:=C) (k₀:=k₀) live outer loaded n p y h hpFit hy hh S rfl rfl Y
   have ok : decide ((p-a%p)^((p-1)/2)%p=1) = true := decide_eq_true positive
   have sq : u^2%p=y := eulerRoot_word_square p y hp4 hy positive
@@ -4385,7 +4386,7 @@ private theorem firstEulerOrient_mount_from_extracted (live : Lanes) (outer : Eu
         (.orient (eulerOrientCounter ⟨.aLow,outer,g⟩ (.aHigh d.p)
           {i with left := .raw d::i.left, right := tail}),[]) := by
   intro inlet
-  obtain ⟨g,bound,V,B,T⟩ := eulerRoot_at_extracted (C:=C) (k₀:=k₀)
+  obtain ⟨g,bound,V,B,T,_⟩ := eulerRoot_at_extracted (C:=C) (k₀:=k₀)
     live outer f n p y h hq hy hh S Q X Y
   have R := eulerOrient_ready_blank (C:=C) (k₀:=k₀) live outer f g bound T
   obtain ⟨time,H,E⟩ := firstEulerOrient_lift_root live (.prior (.ready inlet))
@@ -4759,7 +4760,8 @@ private theorem firstEulerOrient_complete_from_extracted (live : Lanes) (outer :
       execute (firstEulerOrientTick live) (time+(2*n+6)) (.prior (.prior (.ready inlet))) =
         (.orient final,[]) ∧
       EulerOrientReturn ⟨.aLow,outer,g⟩ final lane bits ∧
-      (eulerOrientReadout final lane).rest=canonicalBits n (eulerOrientValue (decide (a%4=3)) p x) := by
+      (eulerOrientReadout final lane).rest=canonicalBits n (eulerOrientValue (decide (a%4=3)) p x) ∧
+      final.frame.left = [.start] ∧ final.frame.here = [] := by
   intro inlet y x
   have Ppos : 0<p := by omega
   have Ya : a%p<p := Nat.mod_lt _ Ppos
@@ -4793,7 +4795,7 @@ private theorem firstEulerOrient_complete_from_extracted (live : Lanes) (outer :
     apply Bool.eq_iff_iff.mpr
     simp only [low,Bool.and_eq_true,decide_eq_true_eq]
     omega
-  obtain ⟨g,bound,V,B,T⟩ := eulerRoot_at_extracted (C:=C) (k₀:=k₀)
+  obtain ⟨g,bound,V,B,T,RL,RR⟩ := eulerRoot_at_extracted (C:=C) (k₀:=k₀)
     live outer f n p y (y^(p/4)%p) hq yl hl S Q X Y
   have blank := eulerOrient_ready_blank (C:=C) (k₀:=k₀) live outer f g bound T
   have RX : (selectRoles g.roles g.tapes).t0.rest=canonicalBits n x := V
@@ -4816,7 +4818,13 @@ private theorem firstEulerOrient_complete_from_extracted (live : Lanes) (outer :
   have En : execute (firstEulerOrientTick (C:=C) (k₀:=k₀) live) (2*n+6)
       (.prior (.ready outer g)) = (.orient final,[]) := by
     simpa only [show (2*n+5)+1=2*n+6 from by omega,E] using entered (2*n+5)
-  exact ⟨g,time,final,lane,bits,H.trans B,join_empty _ Old En,F,by simpa only [Tag] using K⟩
+  have Ruler : final.frame.left = [.start] ∧ final.frame.here = [] := by
+    have O := F
+    unfold EulerOrientReturn at O
+    rw [O]
+    exact ⟨RL,RR⟩
+  exact ⟨g,time,final,lane,bits,H.trans B,join_empty _ Old En,F,
+    (by simpa only [Tag] using K),Ruler⟩
 
 namespace CorrectedSmallRefusal.SuccessorMarkLoan
 
@@ -6041,7 +6049,9 @@ private theorem mounted_saved_winner_orientation_with_discriminant (live : Lanes
           ChargedSegment (winnerFormTick (C:=C) (k₀:=k₀) live)
             (.prior (.prior (.prior (.prior (.prior s.verdict)))) ⟨.ready,[],[]⟩)
             (.work ⟨.ready,winnerResidueKeep final lane ml mr,winnerDAt w a,winnerFormAt w a⟩) []
-            (((((originalClock+1)+(2*rows.length+5))+1)+(2*w+5))+(2*w+5)) := by
+            (((((originalClock+1)+(2*rows.length+5))+1)+(2*w+5))+(2*w+5)) ∧
+          (winnerResidueKeep final lane ml mr).frame.left = [.start] ∧
+          (winnerResidueKeep final lane ml mr).frame.here = [] := by
   intro y x originalClock
   obtain ⟨nz,positive⟩ := winnerPositive_from_eligible p a three eligible
   let prime : WordHead := ⟨s.keep.prime.past,canonicalBits n p⟩
@@ -6103,7 +6113,7 @@ private theorem mounted_saved_winner_orientation_with_discriminant (live : Lanes
   have Y : (selectRoles loaded.roles loaded.tapes).t0.rest = priorBits := by
     simp only [loaded,select_issue]
   have U : outer.park.counter.right = RawCandidateCounter.rowsAt w a counterTail := counter
-  obtain ⟨_,time,final,lane,_,timeCap,T,Return,Read⟩ :=
+  obtain ⟨_,time,final,lane,_,timeCap,T,Return,Read,RL,RR⟩ :=
     firstEulerOrient_complete_from_extracted (C:=C) (k₀:=k₀) live outer loaded n w p a
       pFit eligible.1 three eligible.2.1 aFit nz positive J rfl rfl Y rfl rfl counterTail U
   have G : ChargedSegment (firstEulerOrientTick live) (.prior (.prior Extracted))
@@ -6145,7 +6155,7 @@ private theorem mounted_saved_winner_orientation_with_discriminant (live : Lanes
     w a counterTail Counter Guide aFit eligible.2.1 _ J₁
   have J₃ := winnerForm_after (C:=C) (k₀:=k₀) live _ _ w a _ aFit eligible.2.1 J₂
   exact ⟨final,lane,ml,mr,J₀,Own.1,Own.2.1,Own.2.2.1,Own.2.2.2.1,Own.2.2.2.2,
-    Read,rows,Source.1,Source.2,J₁,J₂,J₃⟩
+    Read,rows,Source.1,Source.2,J₁,J₂,J₃,RL,RR⟩
 
 /-- The unchanged erase-only receipt is the same witness with the optional
 D transition forgotten. -/
@@ -6329,7 +6339,7 @@ theorem mounted_cold_five_first_orientation (live : Lanes) (wire : WordHead) (r 
     simp only [loaded,select_issue]
   have ok : decide ((p-5%p)^((p-1)/2)%p=1) = true := decide_eq_true positive
   have A : outer.park.counter.right = RawCandidateCounter.rowsAt w 5 dst.counterSuffix := rfl
-  obtain ⟨_,time,final,lane,_,T,V,Ret,R⟩ :=
+  obtain ⟨_,time,final,lane,_,T,V,Ret,R,_⟩ :=
     firstEulerOrient_complete_from_extracted (C:=C) (k₀:=k₀) live outer loaded n w p 5
       hpFit hpBig hp4 (by decide) bw hNZ positive S rfl rfl Y rfl rfl dst.counterSuffix A
   rw [ok] at W U
