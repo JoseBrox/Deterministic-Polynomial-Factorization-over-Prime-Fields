@@ -13101,4 +13101,386 @@ theorem mountedDenseMACDdfInitialResidual_continue {N : Nat} {Q : Type}
     (.inl (.inl .start),b) z.2 out g l Enter Next
   exact ⟨t,by omega,Run⟩
 
+private def macBRCutRole (k : Nat) (i : Fin 4) : Option (ResidentDenseLane k) :=
+  ![some (.inr (residentDrainLoanIndex k)),none,some (.inl 7),some (.inl 10)] i
+
+private theorem macBRCutRole_injective (k : Nat) : Function.Injective (macBRCutRole k) := by
+  intro i j H
+  let code : Option (ResidentDenseLane k) → Nat
+    | none => 21
+    | some (.inl r) => r.val
+    | some (.inr _) => 22
+  have C (r : Fin 4) : code (macBRCutRole k r)=(![22,21,7,10] : Fin 4 → Nat) r := by
+    fin_cases r <;> rfl
+  exact (by decide : Function.Injective (![22,21,7,10] : Fin 4 → Nat))
+    (by simpa only [C] using congrArg code H)
+
+private def macBRCutAddr {k N : Nat} (ambient : ResidentTapeLanes (residentDenseTapeCount k) N)
+    (divisor : Bool ↪ Fin N) (i : Fin 4) (v : Bool) : Fin N :=
+  match macBRCutRole k i with
+  | none => divisor v
+  | some d => ambient.address ((residentDenseNumber k).symm (.inl (d,v)))
+
+/-- The selected product loan, original trimmed divisor pair, and the
+same arithmetic return's modulus and blank correction scratch. -/
+def denseMACBRCutPorts {k N : Nat} (ambient : ResidentTapeLanes (residentDenseTapeCount k) N)
+    (divisor : Bool ↪ Fin N) (off : ∀ v, ambient.select (divisor v)=none) :
+    ResidentTapeLanes 8 N :=
+  macStaticLanes (fun j => macBRCutAddr ambient divisor (coldSubNumber j).1 (coldSubNumber j).2) (by
+    intro i j E
+    change macBRCutAddr ambient divisor (coldSubNumber i).1 (coldSubNumber i).2=
+      macBRCutAddr ambient divisor (coldSubNumber j).1 (coldSubNumber j).2 at E
+    apply coldSubNumber.injective
+    rcases I : coldSubNumber i with ⟨a,u⟩
+    rcases J : coldSubNumber j with ⟨b,v⟩
+    rw [I,J] at E
+    cases X : macBRCutRole k a with
+    | none =>
+      cases Y : macBRCutRole k b with
+      | none =>
+        simp only [macBRCutAddr,X,Y] at E
+        exact Prod.ext (macBRCutRole_injective k (X.trans Y.symm)) (divisor.injective E)
+      | some y =>
+        simp only [macBRCutAddr,X,Y] at E
+        have C := congrArg ambient.select E
+        rw [off,ambient.selected] at C
+        cases C
+    | some x =>
+      cases Y : macBRCutRole k b with
+      | none =>
+        simp only [macBRCutAddr,X,Y] at E
+        have C := congrArg ambient.select E
+        rw [ambient.selected,off] at C
+        cases C
+      | some y =>
+        simp only [macBRCutAddr,X,Y] at E
+        have C := Sum.inl.inj ((residentDenseNumber k).symm.injective (macAddressInj ambient E))
+        have D : x = y := congrArg (fun z : ResidentDenseLane k × Bool => z.1) C
+        have UV : u = v := congrArg (fun z : ResidentDenseLane k × Bool => z.2) C
+        have AB : a = b := macBRCutRole_injective k (by rw [X,Y,D])
+        exact Prod.ext AB UV)
+
+private theorem macBRCutPortAt {k N : Nat} (ambient : ResidentTapeLanes (residentDenseTapeCount k) N)
+    (divisor : Bool ↪ Fin N) (off : ∀ v, ambient.select (divisor v)=none) (i : Fin 4) (v : Bool) :
+    (denseMACBRCutPorts ambient divisor off).address (coldSubPort i v)=macBRCutAddr ambient divisor i v := by
+  change macBRCutAddr ambient divisor (coldSubNumber (coldSubNumber.symm (i,v))).1
+    (coldSubNumber (coldSubNumber.symm (i,v))).2=_
+  rw [Equiv.apply_symm_apply]
+
+/-- No coordinate outside both the local arithmetic board and the test
+pair is selected by the first cut. -/
+theorem denseMACBRCutPorts_away {k N : Nat} (ambient : ResidentTapeLanes (residentDenseTapeCount k) N)
+    (divisor : Bool ↪ Fin N) (off : ∀ v, ambient.select (divisor v)=none) (a : Fin N)
+    (A : ambient.select a=none) (G : ∀ v, a≠divisor v) :
+    (denseMACBRCutPorts ambient divisor off).select a=none := by
+  cases E : (denseMACBRCutPorts ambient divisor off).select a with
+  | none => rfl
+  | some i =>
+    have H := (denseMACBRCutPorts ambient divisor off).exactSelect a i E
+    let r := coldSubNumber i
+    have I : coldSubPort r.1 r.2=i := coldSubNumber.symm_apply_apply i
+    rw [←I,macBRCutPortAt] at H
+    cases C : macBRCutRole k r.1 with
+    | none =>
+      exact (G r.2 (by simpa only [macBRCutAddr,C] using H.symm)).elim
+    | some j =>
+      have P : ambient.address ((residentDenseNumber k).symm (.inl (j,r.2)))=a := by
+        simpa only [macBRCutAddr,C] using H
+      rw [←P,ambient.selected] at A
+      cases A
+
+private def macBRCutAlignRole (side : Bool) : Fin 4 := if side then 1 else 0
+
+private def macBRCutAlignPorts {N : Nat} (ports : ResidentTapeLanes 8 N) : ResidentTapeLanes 4 N :=
+  macStaticLanes (fun j => ports.address
+    (coldSubPort (macBRCutAlignRole (macCompareLane j).1) (macCompareLane j).2)) (by
+      intro i j E
+      change ports.address (coldSubPort (macBRCutAlignRole (macCompareLane i).1) (macCompareLane i).2)=
+        ports.address (coldSubPort (macBRCutAlignRole (macCompareLane j).1) (macCompareLane j).2) at E
+      apply macCompareLane.injective
+      rcases I : macCompareLane i with ⟨s,u⟩
+      rcases J : macCompareLane j with ⟨t,v⟩
+      rw [I,J] at E
+      have A := coldSubNumber.symm.injective (macAddressInj ports E)
+      have B : macBRCutAlignRole s=macBRCutAlignRole t := congrArg Prod.fst A
+      have UV : u = v := congrArg (fun z : Fin 4 × Bool => z.2) A
+      exact Prod.ext ((by decide : Function.Injective macBRCutAlignRole) B) UV)
+
+private theorem macBRCutAlignAt {N : Nat} (ports : ResidentTapeLanes 8 N) (side v : Bool) :
+    (macBRCutAlignPorts ports).address (macComparePort side v)=
+      ports.address (coldSubPort (macBRCutAlignRole side) v) := by
+  change ports.address (coldSubPort
+    (macBRCutAlignRole (macCompareLane (macCompareLane.symm (side,v))).1)
+    (macCompareLane (macCompareLane.symm (side,v))).2)=_
+  rw [Equiv.apply_symm_apply]
+
+private theorem macBRCutAlignFrame {N : Nat} (ports : ResidentTapeLanes 8 N) (j : Fin N)
+    (H : ports.select j=none) : (macBRCutAlignPorts ports).select j=none := by
+  cases E : (macBRCutAlignPorts ports).select j with
+  | none => rfl
+  | some i =>
+    have Q := (macBRCutAlignPorts ports).exactSelect j i E
+    rw [←macCompareLane.symm_apply_apply i] at Q
+    change (macBRCutAlignPorts ports).address
+      (macComparePort (macCompareLane i).1 (macCompareLane i).2)=j at Q
+    rw [macBRCutAlignAt] at Q
+    rw [←Q,ports.selected] at H
+    cases H
+
+private theorem macBRCutAlignRuler {N : Nat} (ports : ResidentTapeLanes 8 N)
+    (i : Fin 4) (I : i=2 ∨ i=3) (v : Bool) :
+    (macBRCutAlignPorts ports).select (ports.address (coldSubPort i v))=none := by
+  cases E : (macBRCutAlignPorts ports).select (ports.address (coldSubPort i v)) with
+  | none => rfl
+  | some j =>
+    have Q := (macBRCutAlignPorts ports).exactSelect _ _ E
+    rw [←macCompareLane.symm_apply_apply j] at Q
+    change (macBRCutAlignPorts ports).address
+      (macComparePort (macCompareLane j).1 (macCompareLane j).2)=ports.address (coldSubPort i v) at Q
+    rw [macBRCutAlignAt] at Q
+    have H : macBRCutAlignRole (macCompareLane j).1=i :=
+      congrArg Prod.fst (coldSubNumber.symm.injective (macAddressInj ports Q))
+    generalize (macCompareLane j).1=s at H
+    rcases I with rfl | rfl <;> cases s
+    · exact False.elim ((by decide : (0 : Fin 4)≠2) H)
+    · exact False.elim ((by decide : (1 : Fin 4)≠2) H)
+    · exact False.elim ((by decide : (0 : Fin 4)≠3) H)
+    · exact False.elim ((by decide : (1 : Fin 4)≠3) H)
+
+private def macBRAligned : MACAlignMode → Bool
+  | .ready => true
+  | _ => false
+
+private def macBRSubReady : MACAlignMode ⊕ ColdPackedSubPhase → Bool
+  | .inr .ready => true
+  | _ => false
+
+private def denseMACBRAlignedSub {N : Nat} (ports : ResidentTapeLanes 8 N) :=
+  macPaidThen (residentTapeMachine (macBRCutAlignPorts ports) denseMACAlign)
+    (residentTapeMachine ports coldPackedSubtract) macBRAligned .choose
+
+/-- Cancel the aligned suffix in place, then trim that same writable pair.
+No serializer, numerator unframe, or product is run here. -/
+def denseMACBRFirstCutCore {N : Nat} (ports : ResidentTapeLanes 8 N) :=
+  macPaidTrim (denseMACBRAlignedSub ports) (coldSubTargetPorts ports) macBRSubReady
+
+private theorem macBRAlignFromRight {N : Nat} (ports : ResidentTapeLanes 4 N)
+    (bank : Fin N → Tape Bool) (low high gs : List PackedCell) (L : high.length=gs.length)
+    (On : ∀ side v, bank (ports.address (macComparePort side v))=
+      macPackedTape (if side then ⟨[],gs⟩ else ⟨(low++high).reverse,[]⟩) v) :
+    let A := residentTapeMachine ports denseMACAlign
+    let x := A.run (2*(gs.length+1)) (.seekDivisor,bank)
+    x.1=.ready ∧ A.step x=none ∧
+      (∀ side v, x.2 (ports.address (macComparePort side v))=
+        macPackedTape (if side then ⟨[],gs⟩ else ⟨low.reverse,high⟩) v) ∧
+      ∀ a, ports.select a=none → x.2 a=bank a := by
+  intro A x
+  let s : MACAlign := ⟨.seekDivisor,⟨(low++high).reverse,[]⟩,⟨[],gs⟩⟩
+  let t : MACAlign := ⟨.retreat,⟨(low++high).reverse,[]⟩,⟨gs.reverse,[]⟩⟩
+  let z : MACAlign := ⟨.ready,⟨low.reverse,high⟩,⟨[],gs⟩⟩
+  have B :
+      execute PublicRemainderCancel.alignTick (gs.length+1) s=(t,[]) := by
+    simpa only [s,t,List.append_nil] using
+      (mac_origin FactorizationAlgebra.PublicRemainderCancel
+        PrimeFieldTapeLedger.ReducedAddTape.PublicRemainderCancel.scanDivisor)
+        [] gs (⟨(low++high).reverse,[]⟩ : PackedHead)
+  have C :
+      execute PublicRemainderCancel.alignTick (gs.length+1) t=(z,[]) := by
+    simpa only [t,z,List.length_reverse,List.reverse_reverse,List.append_nil,List.reverse_append] using
+      (mac_origin FactorizationAlgebra.PublicRemainderCancel
+        PrimeFieldTapeLedger.ReducedAddTape.PublicRemainderCancel.retreat)
+        high.reverse gs.reverse low.reverse [] [] (by simpa only [List.length_reverse] using L)
+  have Init : residentTapeView ports (.seekDivisor,bank)=macAlignImage s := by
+    refine Prod.ext rfl (funext fun j => ?_)
+    have H := On (macCompareLane j).1 (macCompareLane j).2
+    change bank (ports.address (macCompareLane.symm (macCompareLane j)))=_ at H
+    rw [Equiv.symm_apply_apply] at H
+    cases K : (macCompareLane j).1 <;> simpa only [s,macAlignImage,macCompareImage,
+      residentTapeView,macCompareTape,macAlignOffset,K,Bool.false_eq_true,ite_true,ite_false] using H
+  have Run : denseMACAlign.run (2*(gs.length+1)) (macAlignImage s)=macAlignImage z := by
+    have E₁ : denseMACAlign.run (gs.length+1) (macAlignImage s)=macAlignImage t := by
+      rw [macAlignExecute,B]
+    have E₂ : denseMACAlign.run (gs.length+1) (macAlignImage t)=macAlignImage z := by
+      rw [macAlignExecute,C]
+    rw [two_mul,FixedBitMultitape.run_add,E₁,E₂]
+  have View : residentTapeView ports x=macAlignImage z :=
+    ((residentTapeRun ports denseMACAlign (.seekDivisor,bank) _).1.trans
+      ((congrArg (denseMACAlign.run _) Init).trans Run))
+  have Tag : x.1=.ready := congrArg Prod.fst View
+  refine ⟨Tag,?_,?_,(residentTapeRun ports denseMACAlign (.seekDivisor,bank) _).2⟩
+  · rw [show x=(.ready,x.2) from Prod.ext Tag rfl]
+    rfl
+  · intro side v
+    have H := congrFun (congrArg Prod.snd View) (macComparePort side v)
+    cases side <;> simpa only [macAlignImage,macAlignOffset,macComparePort,macCompareImage,
+      macCompareTape,residentTapeView,z,Equiv.apply_symm_apply,Bool.false_eq_true,ite_true,ite_false] using H
+
+private theorem macBRCutTrimOff {N : Nat} (ports : ResidentTapeLanes 8 N)
+    (a : Fin N) (A : ∀ v, a≠ports.address (coldSubPort 0 v)) :
+    (coldSubTargetPorts ports).select a=none := by
+  cases E : (coldSubTargetPorts ports).select a with
+  | none => rfl
+  | some i =>
+    have H := (coldSubTargetPorts ports).exactSelect a i E
+    exact (A (finTwoEquiv i) H.symm).elim
+
+set_option maxRecDepth 10000 in
+set_option maxHeartbeats 1500000 in
+theorem mountedDenseMACBRFirstCutCore {p N : Nat} [Fact p.Prime]
+    (ports : ResidentTapeLanes 8 N) (bank : Fin N → Tape Bool) (low high gs : List (ZMod p))
+    (L : high.length=gs.length)
+    (X : ∀ v, bank (ports.address (coldSubPort 0 v))=
+      macPackedTape ⟨(PublicFactorInputCodec.paddedCoefficients (low++high)).reverse,[]⟩ v)
+    (G : ∀ v, bank (ports.address (coldSubPort 1 v))=
+      macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients gs⟩ v)
+    (P : ∀ v, bank (ports.address (coldSubPort 2 v))=
+      prepackedWordTape [] (canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p) v)
+    (H : ∀ v, bank (ports.address (coldSubPort 3 v))=Tape.mk₁ []) :
+    let w := PublicNonmonicPowerIngress.mountedWidth p
+    ∃ (j : Nat) (out : FixedBitMultitape.Config
+        ((MACAlignMode ⊕ ColdPackedSubPhase) ⊕ PublicHigherDerivativeTrim.Phase) N)
+        (kept : List (ZMod p)),
+      j ≤ 2*((PublicFactorInputCodec.paddedCoefficients gs).length+1)+
+        gs.length*(1+(diffCost w+1))+3+
+        PublicRemainderDecision.tailCost w ((w+1)*(low++high).length) (low++high).length ∧
+      (denseMACBRFirstCutCore ports).runToHalt j (.inl (.inl .seekDivisor),bank)=some (j,out) ∧
+      ((kept=[] ∧ out.1=.inr .tail) ∨ (PublicFactorInputCodec.CanonicalDense kept ∧
+        PublicFactorOutputCodec.ofDense kept≠0 ∧ out.1=.inr .done)) ∧
+      PublicFactorOutputCodec.ofDense kept=PublicFactorOutputCodec.ofDense (low++high.zipWith (· - ·) gs) ∧
+      (∀ v, out.2 (ports.address (coldSubPort 0 v))=
+        macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients kept⟩ v) ∧
+      (∀ v, out.2 (ports.address (coldSubPort 1 v))=
+        macPackedTape ⟨(PublicFactorInputCodec.paddedCoefficients gs).reverse,[]⟩ v) ∧
+      ∀ a, ports.select a=none → out.2 a=bank a := by
+  intro w
+  let C := @PublicFactorInputCodec.paddedCoefficients p
+  let u := low++high.zipWith (· - ·) gs
+  let la := macBRCutAlignPorts ports
+  let A := residentTapeMachine la denseMACAlign
+  let B := residentTapeMachine ports coldPackedSubtract
+  let AB := denseMACBRAlignedSub ports
+  let s : FixedBitMultitape.Config MACAlignMode N := (.seekDivisor,bank)
+  let a := 2*((C gs).length+1)
+  let mid := A.run a s
+  have CE (a b : List (ZMod p)) : C (a++b)=C a++C b := by
+    simp only [C,PublicFactorInputCodec.paddedCoefficients,framedWords,List.map_append,List.flatMap_append]
+  have AlignOn (side v : Bool) : bank (la.address (macComparePort side v))=
+      macPackedTape (if side then ⟨[],C gs⟩ else ⟨(C low++C high).reverse,[]⟩) v := by
+    change bank ((macBRCutAlignPorts ports).address (macComparePort side v))=_
+    rw [macBRCutAlignAt]
+    cases side
+    · simpa only [macBRCutAlignRole,Bool.false_eq_true,ite_false,←CE] using X v
+    · exact G v
+  have Len : (C high).length=(C gs).length := by simp only [C,macComparePaddedLength,L]
+  obtain ⟨AT,AH,Placed,AFrame⟩ := macBRAlignFromRight la bank (C low) (C high) (C gs) Len AlignOn
+  have Alive : macBRAligned mid.1=true := by rw [AT]; rfl
+  obtain ⟨i,I,Enter⟩ := macPaidThen_first A B macBRAligned .choose s mid a rfl AH Alive
+  let r : WordHead := ⟨[],canonicalBits w p⟩
+  let h : WordHead := ⟨[],[]⟩
+  let b : FixedBitMultitape.Config ColdPackedSubPhase N := (.choose,mid.2)
+  have Init : residentTapeView ports b=coldSubView .choose false ⟨(C low).reverse,C high⟩ ⟨[],C gs⟩ r h := by
+    refine Prod.ext rfl (funext fun j => ?_)
+    rw [←coldSubNumber.symm_apply_apply j]
+    change mid.2 (ports.address (coldSubPort (coldSubNumber j).1 (coldSubNumber j).2))=
+      (coldSubView .choose false ⟨(C low).reverse,C high⟩ ⟨[],C gs⟩ r h).2
+        (coldSubPort (coldSubNumber j).1 (coldSubNumber j).2)
+    rw [coldSubViewAt]
+    generalize (coldSubNumber j).1=d
+    generalize (coldSubNumber j).2=v
+    fin_cases d
+    · have E := Placed false v
+      change mid.2 ((macBRCutAlignPorts ports).address (macComparePort false v))=_ at E
+      rw [macBRCutAlignAt] at E
+      exact E
+    · have E := Placed true v
+      change mid.2 ((macBRCutAlignPorts ports).address (macComparePort true v))=_ at E
+      rw [macBRCutAlignAt] at E
+      exact E
+    · change mid.2 (ports.address (coldSubPort 2 v))=macPackedTape (coldDiffWord r) v
+      rw [show macPackedTape (coldDiffWord r) v=prepackedWordTape [] (canonicalBits w p) v from
+        coldSubWordTape _ _ _]
+      exact (AFrame _ (macBRCutAlignRuler ports 2 (.inl rfl) v)).trans (P v)
+    · change mid.2 (ports.address (coldSubPort 3 v))=macPackedTape (coldDiffWord h) v
+      exact (AFrame _ (macBRCutAlignRuler ports 3 (.inr rfl) v)).trans (H v)
+  have Padded (l : List (ZMod p)) : packets w (l.map ZMod.val)=C l :=
+    (mac_origin FactorizationAlgebra.PublicRemainderCancel
+      PrimeFieldTapeLedger.ReducedAddTape.PublicRemainderCancel.paddedPackets) l
+  have D : packets w (zipSub p (high.map ZMod.val) (gs.map ZMod.val))=C (high.zipWith (· - ·) gs) := by
+    rw [(mac_origin FactorizationAlgebra.PublicRemainderCancel
+      PrimeFieldTapeLedger.ReducedAddTape.PublicRemainderCancel.mapped_diff) high gs]
+    exact Padded (high.zipWith (· - ·) gs)
+  have V (l : List (ZMod p)) : ∀ n ∈ l.map ZMod.val, n<p := by
+    intro n E
+    obtain ⟨c,_,rfl⟩ := List.mem_map.mp E
+    exact ZMod.val_lt c
+  obtain ⟨q,Q,Sub⟩ := coldSubStream w p (high.map ZMod.val) (gs.map ZMod.val)
+    (by simpa only [List.length_map] using L) (Fact.out : p.Prime).pos
+    (PublicNonmonicPowerIngress.mountedWidth_fits p) (V high) (V gs) (C low).reverse [] [] []
+  have Pure : coldSubLive q
+      (coldSubView .choose false ⟨(C low).reverse,C high⟩ ⟨[],C gs⟩ r h)
+      (coldSubView .choose false ⟨(C u).reverse,[]⟩ ⟨(C gs).reverse,[]⟩ r h) := by
+    have H' := Sub
+    simp only [Padded,D,List.append_nil] at H'
+    simpa only [u,CE,List.reverse_append,r,h] using H'
+  have Body := coldSubLive_join Pure (coldSubReady (C u).reverse (C gs).reverse r h)
+  let dst := B.run (q+1) b
+  have View : residentTapeView ports dst=
+      coldSubView .ready false ⟨(C u).reverse,[]⟩ ⟨(C gs).reverse,[]⟩ r h :=
+    (residentTapeRun ports coldPackedSubtract b (q+1)).1.trans
+      ((congrArg (coldPackedSubtract.run (q+1)) Init).trans Body.1)
+  have Ready : dst.1=.ready := congrArg Prod.fst View
+  have Whole : AB.run (i+(q+1)) (.inl .seekDivisor,bank)=(.inr .ready,dst.2) := by
+    change (macPaidThen A B macBRAligned .choose).run (i+(q+1)) (.inl .seekDivisor,bank)=_
+    rw [FixedBitMultitape.run_add,Enter]
+    have K := macPaidThen_last A B macBRAligned .choose (q+1) b
+    change (macPaidThen A B macBRAligned .choose).run (q+1) (.inr .choose,mid.2)=
+      (.inr dst.1,dst.2) at K
+    rw [K,Ready]
+  have Halt : AB.step (.inr .ready,dst.2)=none := rfl
+  obtain ⟨t,T,Trace⟩ := AB.runToHalt_of_run (.inl .seekDivisor,bank) (i+(q+1)) (Whole.symm ▸ Halt)
+  have First := (mac_origin CSLibReciprocalSeedTransfer
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedFirstHaltFuel) AB
+      (.inl .seekDivisor,bank) _ _ t Trace
+  rw [Whole] at First
+  have OnZ (v : Bool) : dst.2 ((coldSubTargetPorts ports).address (finTwoEquiv.symm v))=
+      macPackedTape ⟨(C u).reverse,[]⟩ v := by
+    have E := congrFun (congrArg Prod.snd View) (coldSubPort 0 v)
+    change dst.2 (ports.address (coldSubPort 0 v))=_ at E
+    rw [coldSubViewAt] at E
+    change dst.2 (ports.address (coldSubPort 0 (finTwoEquiv (finTwoEquiv.symm v))))=_
+    rw [Equiv.apply_symm_apply]
+    exact E
+  obtain ⟨j,out,kept,J,Done,Shape,Value,Read,TFrame⟩ :=
+    mountedDenseMACTrimCanonicalNonzero AB (coldSubTargetPorts ports) macBRSubReady
+      (.inl .seekDivisor,bank) (.inr .ready,dst.2) t u First rfl OnZ
+  refine ⟨j,out,kept,?_,Done,Shape,Value,?_,?_,?_⟩
+  · have U : u.length=(low++high).length := by simp [u,List.length_zipWith,L]
+    change j ≤ t+1+PublicRemainderDecision.tailCost w ((w+1)*u.length) u.length at J
+    rw [U] at J
+    simp only [List.length_map, L] at Q
+    change i ≤ 2*((PublicFactorInputCodec.paddedCoefficients gs).length+1)+1 at I
+    omega
+  · intro v
+    have E := Read v
+    change out.2 (ports.address (coldSubPort 0 (finTwoEquiv (finTwoEquiv.symm v))))=_ at E
+    rwa [Equiv.apply_symm_apply] at E
+  · intro v
+    have A0 (u : Bool) : ports.address (coldSubPort 1 v)≠ports.address (coldSubPort 0 u) := by
+      intro E
+      have K := congrArg Prod.fst (coldSubNumber.symm.injective (macAddressInj ports E))
+      exact (by decide : (1 : Fin 4)≠0) K
+    have B0 := TFrame _ (macBRCutTrimOff ports _ A0)
+    have E := congrFun (congrArg Prod.snd View) (coldSubPort 1 v)
+    change dst.2 (ports.address (coldSubPort 1 v))=_ at E
+    rw [coldSubViewAt] at E
+    exact B0.trans E
+  · intro v H
+    have A0 (w : Bool) : v≠ports.address (coldSubPort 0 w) := by
+      intro E
+      rw [E,ports.selected] at H
+      cases H
+    exact (TFrame _ (macBRCutTrimOff ports _ A0)).trans
+      (((residentTapeRun ports coldPackedSubtract b (q+1)).2 v H).trans
+        (AFrame v (macBRCutAlignFrame ports v H)))
+
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter
