@@ -5585,6 +5585,410 @@ private theorem winnerD_after (live : Lanes)
     rw [winnerDWork_run,winnerD_actual h w a tail A G fit big]
   exact (before.join arm).join write
 
+/- Source-only add-only insertion for public 88ac3a7af5d2fb4e90eb5680129876035c73a1f3,
+   Gate blob bfd261eebc9855243abfde39b7b7616466d93f45. Insert in
+   CorrectedSmallRefusal.SuccessorMarkLoan after winnerD_after, before winnerFullCap.
+   No imports or public changes. This draft has not been run through Lean. -/
+
+private inductive WinnerFormPhase where
+  | low (tau : Bool) | high (tau : Bool)
+  | emit (tau first carry : Bool) | back | ready | bad
+
+private structure WinnerFormWork (k : Nat) where
+  phase : WinnerFormPhase
+  keep : WinnerResidueKeep k
+  d : EraseHead Cell
+  out : EraseHead Cell
+
+private inductive WinnerFormState (C k k₀ : Nat) where
+  | prior (s : WinnerDState C k k₀) (reserve : EraseHead Cell)
+  | work (s : WinnerFormWork k)
+
+private def winnerFormR (r : EraseHead Cell) (c : Cell) (tail : List Cell) : EraseHead Cell :=
+  ⟨.ready,c::r.past,tail⟩
+
+private def winnerFormL : EraseHead Cell → Option (EraseHead Cell)
+  | ⟨_,c::p,r⟩ => some ⟨.ready,p,c::r⟩
+  | _ => none
+
+private def winnerFormDigit (tau first carry b : Bool) : Digit :=
+  ⟨first,first && tau,Bool.xor b carry⟩
+
+private def winnerFormSign : Digit := ⟨false,false,false⟩
+
+/-- Only the two actual form heads move. In particular, keep is never rebuilt
+from p, a, u, a cache hit, or any of the earlier verdict data. -/
+private def winnerFormWorkTick (s : WinnerFormWork k) : WinnerFormWork k × List Event :=
+  let bad := ({s with phase := .bad},[])
+  match s.phase with
+  | .low tau =>
+    match s.d.rest,s.out.past,s.out.rest with
+    | .raw ⟨false,false,b⟩::tail,[],[] =>
+      if b = tau then
+        (⟨.high tau,s.keep,winnerFormR s.d (winnerDCol b) tail,winnerFormR s.out .start []⟩,[])
+      else bad
+    | _,_,_ => bad
+  | .high tau =>
+    match s.d.rest,s.out.rest with
+    | .raw ⟨false,false,b⟩::tail,[] =>
+      if b = tau then
+        (⟨.emit tau true tau,s.keep,winnerFormR s.d (winnerDCol b) tail,
+          winnerFormR s.out (.raw winnerFormSign) []⟩,[])
+      else bad
+    | _,_ => bad
+  | .emit tau first carry =>
+    match s.d.rest,s.out.rest with
+    | .raw ⟨false,false,b⟩::tail,[] =>
+      (⟨.emit tau false (b && carry),s.keep,winnerFormR s.d (winnerDCol b) tail,
+        winnerFormR s.out (.raw (winnerFormDigit tau first carry b)) []⟩,[])
+    | .stop::_,[] =>
+      if !first && !carry then
+        match winnerFormL s.d,winnerFormL {s.out with rest := [.stop]} with
+        | some d,some out => (⟨.back,s.keep,d,out⟩,[])
+        | _,_ => bad
+      else bad
+    | _,_ => bad
+  | .back =>
+    match s.out.rest with
+    | .start::tail => (⟨.ready,s.keep,s.d,winnerFormR s.out .start tail⟩,[])
+    | .raw _::_ =>
+      match winnerFormL s.d,winnerFormL s.out with
+      | some d,some out => (⟨.back,s.keep,d,out⟩,[])
+      | _,_ => bad
+    | _ => bad
+  | .ready | .bad => (s,[])
+
+/-- The extra rail is parked throughout prior, not allocated at D-done.
+The first low-bit read is also the admission row. -/
+private def winnerFormTick (live : Lanes) : WinnerFormState C k k₀ →
+    WinnerFormState C k k₀ × List Event
+  | .prior (.work ⟨.done tau,h,d⟩) reserve@⟨.ready,[],[]⟩ =>
+    let z := winnerFormWorkTick ⟨.low tau,h,d,reserve⟩
+    (.work z.1,z.2)
+  | .prior s reserve =>
+    let z := winnerDTick live s
+    (.prior z.1 reserve,z.2)
+  | .work s =>
+    let z := winnerFormWorkTick s
+    (.work z.1,z.2)
+
+private def winnerFormCols (tau : Bool) : Bool → Bool → List Bool → List Digit × Bool
+  | _,c,[] => ([],c)
+  | first,c,b::bs =>
+    let z := winnerFormCols tau false (b && c) bs
+    (winnerFormDigit tau first c b::z.1,z.2)
+
+private theorem winnerFormCols_exact (tau first c : Bool) (bs : List Bool) :
+    let z := winnerFormCols tau first c bs
+    z.1.length = bs.length ∧
+      represented Digit.x z.1 = (if bs = [] then 0 else bitN first) ∧
+      represented Digit.y z.1 = (if bs = [] then 0 else bitN (first && tau)) ∧
+      represented Digit.p z.1 + 2^bs.length * bitN z.2 = represented id bs + bitN c := by
+  induction bs generalizing first c with
+  | nil => simp [winnerFormCols,represented]
+  | cons b bs ih =>
+    have H := ih false (b && c)
+    dsimp only at H
+    rcases H with ⟨L,A,B,Q⟩
+    have A₀ : represented Digit.x (winnerFormCols tau false (b && c) bs).1 = 0 := by
+      rw [A]
+      split <;> rfl
+    have B₀ : represented Digit.y (winnerFormCols tau false (b && c) bs).1 = 0 := by
+      rw [B]
+      split <;> rfl
+    have U : bitN (Bool.xor b c)+2*bitN (b && c)=bitN b+bitN c := by
+      cases b <;> cases c <;> decide
+    refine ⟨congrArg (fun n => n+1) L,?_,?_,?_⟩
+    · simp only [winnerFormCols,winnerFormDigit,represented,A₀,List.cons_ne_nil,
+        ite_false,Nat.mul_zero,Nat.add_zero]
+    · simp only [winnerFormCols,winnerFormDigit,represented,B₀,List.cons_ne_nil,
+        ite_false,Nat.mul_zero,Nat.add_zero]
+    · simp only [winnerFormCols,winnerFormDigit,represented,List.length_cons,id_eq]
+      rw [pow_succ,Nat.mul_comm (2^bs.length) 2,Nat.mul_assoc]
+      omega
+
+private theorem winnerForm_emit (live : Lanes) (h : WinnerResidueKeep k)
+    (tau first c : Bool) (bs : List Bool) (dp op tail : List Cell) :
+    let z := winnerFormCols tau first c bs
+    execute (winnerFormTick (C:=C) (k₀:=k₀) live) bs.length
+      (.work ⟨.emit tau first c,h,⟨.ready,dp,bs.map winnerDCol++tail⟩,⟨.ready,op,[]⟩⟩) =
+      (.work ⟨.emit tau (if bs=[] then first else false) z.2,h,
+        ⟨.ready,bs.reverse.map winnerDCol++dp,tail⟩,
+        ⟨.ready,z.1.reverse.map Cell.raw++op,[]⟩⟩,[]) := by
+  induction bs generalizing first c dp op with
+  | nil => rfl
+  | cons b bs ih =>
+    have T : winnerFormTick (C:=C) (k₀:=k₀) live
+        (.work ⟨.emit tau first c,h,⟨.ready,dp,winnerDCol b::(bs.map winnerDCol++tail)⟩,
+          ⟨.ready,op,[]⟩⟩) =
+        (.work ⟨.emit tau false (b && c),h,
+          ⟨.ready,winnerDCol b::dp,bs.map winnerDCol++tail⟩,
+          ⟨.ready,.raw (winnerFormDigit tau first c b)::op,[]⟩⟩,[]) := rfl
+    simp only [List.length_cons,List.map_cons,List.cons_append,execute.eq_2,T,
+      ih,List.nil_append,winnerFormCols,List.cons_ne_nil,ite_false,ite_self,
+      List.reverse_cons,List.map_append,List.map_nil,List.append_assoc]
+
+private theorem winnerForm_back (live : Lanes) (h : WinnerResidueKeep k)
+    (xs : List Bool) (ys : List Digit) (L : xs.length = ys.length)
+    (dp op dr rr : List Cell) (x : Bool) (y : Digit) :
+    execute (winnerFormTick (C:=C) (k₀:=k₀) live) xs.length
+      (.work ⟨.back,h,⟨.ready,xs.map winnerDCol++dp,winnerDCol x::dr⟩,
+        ⟨.ready,ys.map Cell.raw++op,.raw y::rr⟩⟩) =
+      (.work ⟨.back,h,⟨.ready,dp,xs.reverse.map winnerDCol++winnerDCol x::dr⟩,
+        ⟨.ready,op,ys.reverse.map Cell.raw++ .raw y::rr⟩⟩,[]) := by
+  induction xs generalizing ys x y dr rr with
+  | nil =>
+    cases ys with
+    | nil => rfl
+    | cons b ys => simp at L
+  | cons b xs ih =>
+    cases ys with
+    | nil => simp at L
+    | cons d ys =>
+      have LL : xs.length = ys.length := by simpa using L
+      have T : winnerFormTick (C:=C) (k₀:=k₀) live
+          (.work ⟨.back,h,
+            ⟨.ready,winnerDCol b::(xs.map winnerDCol++dp),winnerDCol x::dr⟩,
+            ⟨.ready,.raw d::(ys.map Cell.raw++op),.raw y::rr⟩⟩) =
+          (.work ⟨.back,h,⟨.ready,xs.map winnerDCol++dp,winnerDCol b::winnerDCol x::dr⟩,
+            ⟨.ready,ys.map Cell.raw++op,.raw d:: .raw y::rr⟩⟩,[]) := rfl
+      simp only [List.length_cons,List.map_cons,List.cons_append,execute.eq_2,T,
+        ih ys LL,List.nil_append,List.reverse_cons,List.map_append,List.map_nil,List.append_assoc]
+
+private def winnerFormHi (w a : Nat) : List Bool :=
+  canonicalBits w (winnerDValue a/4)
+
+private def winnerFormRow (w a : Nat) : List Digit :=
+  (winnerFormCols (decide (a%4=3)) true (decide (a%4=3)) (winnerFormHi w a)).1
+
+private def winnerFormAt (w a : Nat) : EraseHead Cell :=
+  ⟨.ready,[.start],.raw winnerFormSign :: (winnerFormRow w a).map Cell.raw ++ [.stop]⟩
+
+private theorem winnerFormNum (w a : Nat) (fit : a<2^w) :
+    let tau := decide (a%4=3)
+    let D := winnerDValue a
+    D%4 = 3*bitN tau ∧ D/4+bitN tau < 2^w ∧
+    D/4+bitN tau = (D+bitN tau)/4 := by
+  dsimp only
+  by_cases H : a%4=3
+  · have DD : winnerDValue a = a := by simp [winnerDValue,H]
+    have Bt : bitN (decide (a%4=3)) = 1 := by simp [bitN,H]
+    rw [DD,Bt]
+    exact ⟨H,by omega,by omega⟩
+  · have DD : winnerDValue a = 4*a := by simp [winnerDValue,H]
+    have Bt : bitN (decide (a%4=3)) = 0 := by simp [bitN,H]
+    rw [DD,Bt]
+    exact ⟨by omega,by omega,by omega⟩
+
+private theorem winnerFormHi_read (w a : Nat) (fit : a<2^w) :
+    represented id (winnerFormHi w a) = winnerDValue a/4 := by
+  have H : winnerDValue a/4 + bitN (decide (a%4=3)) < 2^w :=
+    (winnerFormNum w a fit).2.1
+  have F : winnerDValue a/4 < 2^w := by omega
+  simpa only [winnerFormHi,canonicalBits,represented_map,id_eq] using
+    (encode_read w (winnerDValue a/4) 0 0 F (Nat.two_pow_pos _) (Nat.two_pow_pos _)).1
+
+private theorem winnerFormD_shape (w a : Nat) (fit : a<2^w) :
+    let tau := decide (a%4=3)
+    winnerDAt w a = ⟨.ready,[.start],winnerDCol tau::winnerDCol tau::
+      ((winnerFormHi w a).map winnerDCol++[.stop])⟩ := by
+  intro tau
+  let D := winnerDValue a
+  have F : D < 2^(w+2) := by
+    rw [pow_add]
+    change winnerDValue a < 2^w*4
+    unfold winnerDValue
+    split <;> omega
+  have V : represented id (canonicalBits (w+2) D) = D := by
+    simpa only [canonicalBits,represented_map,id_eq] using
+      (encode_read (w+2) D 0 0 F (Nat.two_pow_pos _) (Nat.two_pow_pos _)).1
+  have M : D%4 = 3*bitN tau := (winnerFormNum w a fit).1
+  have S : canonicalBits (w+2) D = tau::tau::winnerFormHi w a := by
+    apply sameBits
+    · simp only [winnerFormHi,canonicalBits_length,List.length_cons]
+    · rw [V]
+      simp only [represented,id_eq,winnerFormHi_read w a fit]
+      change D = bitN tau + 2*(bitN tau + 2*(D/4))
+      omega
+  change (⟨.ready,[.start],(canonicalBits (w+2) D).map winnerDCol++[.stop]⟩ :
+    EraseHead Cell) = _
+  simp only [S,List.map_cons,List.cons_append]
+
+private theorem winnerFormRows_exact (w a : Nat) (fit : a<2^w) (big : 3<a) :
+    let tau := decide (a%4=3)
+    let D := winnerDValue a
+    let row := winnerFormRow w a
+    row.length = w ∧ represented Digit.x row = 1 ∧ represented Digit.y row = bitN tau ∧
+    represented Digit.p row = (D+bitN tau)/4 ∧
+    (winnerFormCols tau true tau (winnerFormHi w a)).2 = false := by
+  intro tau D row
+  have W : 0<w := by
+    by_contra H
+    have Z : w=0 := by omega
+    subst w
+    simp at fit
+    omega
+  have L : (winnerFormHi w a).length=w := canonicalBits_length _ _
+  have N : winnerFormHi w a ≠ [] := by intro E; rw [E] at L; simp at L; omega
+  have H := winnerFormCols_exact tau true tau (winnerFormHi w a)
+  dsimp only at H
+  rcases H with ⟨Hlen,A,B,Q⟩
+  rw [ite_eq_right N] at A B
+  rw [L,winnerFormHi_read w a fit] at Q
+  have HS : D/4+bitN tau <2^w := (winnerFormNum w a fit).2.1
+  have EQ : D/4+bitN tau = (D+bitN tau)/4 := (winnerFormNum w a fit).2.2
+  have Z : (winnerFormCols tau true tau (winnerFormHi w a)).2 = false := by
+    cases E : (winnerFormCols tau true tau (winnerFormHi w a)).2 with
+    | false => rfl
+    | true =>
+      simp only [E,show bitN true=1 from rfl,Nat.mul_one] at Q
+      omega
+  rw [Z] at Q
+  change represented Digit.p row + 2^w * bitN false = D/4+bitN tau at Q
+  have P : represented Digit.p row = D/4+bitN tau := by
+    simpa only [show bitN false=0 from rfl,Nat.mul_zero,Nat.add_zero] using Q
+  exact ⟨Hlen.trans L,A,B,P.trans EQ,Z⟩
+
+set_option maxHeartbeats 800000 in
+private theorem winnerForm_on_D (live : Lanes) (h : WinnerResidueKeep k)
+    (w a : Nat) (fit : a<2^w) (big : 3<a) :
+    execute (winnerFormTick (C:=C) (k₀:=k₀) live) (2*w+5)
+      (.prior (.work ⟨.done (decide (a%4=3)),h,winnerDAt w a⟩) ⟨.ready,[],[]⟩) =
+      (.work ⟨.ready,h,winnerDAt w a,winnerFormAt w a⟩,[]) := by
+  let tau := decide (a%4=3)
+  let hi := winnerFormHi w a
+  let row := winnerFormRow w a
+  let dp := [winnerDCol tau,winnerDCol tau,.start]
+  let op : List Cell := [.raw winnerFormSign,.start]
+  let src : EraseHead Cell := ⟨.ready,[.start],winnerDCol tau::winnerDCol tau::
+    (hi.map winnerDCol++[.stop])⟩
+  have Src : winnerDAt w a = src := winnerFormD_shape w a fit
+  have HL : hi.length=w := canonicalBits_length _ _
+  obtain ⟨RL,_,_,_,Carry⟩ := winnerFormRows_exact w a fit big
+  change row.length=w at RL
+  change (winnerFormCols tau true tau hi).2=false at Carry
+  have W : 0<w := by
+    refine Nat.pos_of_ne_zero ?_
+    intro Z
+    have A : a<1 := by simpa only [Z,pow_zero] using fit
+    omega
+  have N : hi ≠ [] := by intro E; rw [E] at HL; simp at HL; omega
+  let mid : WinnerFormState C k k₀ := .work ⟨.emit tau true tau,h,
+    ⟨.ready,dp,hi.map winnerDCol++[.stop]⟩,⟨.ready,op,[]⟩⟩
+  let stop : WinnerFormState C k k₀ := .work ⟨.emit tau false false,h,
+    ⟨.ready,hi.reverse.map winnerDCol++dp,[.stop]⟩,
+    ⟨.ready,row.reverse.map Cell.raw++op,[]⟩⟩
+  have First : execute (winnerFormTick live) 2
+      (.prior (.work ⟨.done tau,h,src⟩) ⟨.ready,[],[]⟩) = (mid,[]) := by
+    simp [execute,winnerFormTick,winnerFormWorkTick,winnerFormR,winnerDCol,src,mid,dp,op]
+  have Fwd : execute (winnerFormTick live) w mid = (stop,[]) := by
+    have E := winnerForm_emit (C:=C) (k₀:=k₀) live h tau true tau hi dp op [.stop]
+    dsimp only at E
+    rw [HL,ite_eq_right N,Carry] at E
+    exact E
+  cases E : hi.reverse with
+  | nil =>
+    have L := congrArg List.length E
+    simp only [List.length_reverse,HL,List.length_nil] at L
+    omega
+  | cons x xs =>
+    cases R : row.reverse with
+    | nil =>
+      have L := congrArg List.length R
+      simp only [List.length_reverse,RL,List.length_nil] at L
+      omega
+    | cons y ys =>
+      have X : xs.length+1=w := by
+        have L := congrArg List.length E
+        simpa only [List.length_reverse,HL,List.length_cons] using L.symm
+      have Y : ys.length+1=w := by
+        have L := congrArg List.length R
+        simpa only [List.length_reverse,RL,List.length_cons] using L.symm
+      let aligned : WinnerFormState C k k₀ := .work ⟨.back,h,
+        ⟨.ready,xs.map winnerDCol++dp,winnerDCol x::[.stop]⟩,
+        ⟨.ready,ys.map Cell.raw++op,.raw y::[.stop]⟩⟩
+      have Seal : execute (winnerFormTick live) 1 stop = (aligned,[]) := by
+        simp only [stop,E,R,List.map_cons,List.cons_append,aligned]
+        rfl
+      have DE : xs.reverse.map winnerDCol++winnerDCol x::[.stop] =
+          hi.map winnerDCol++[.stop] := by
+        have J := congrArg List.reverse E
+        simp only [List.reverse_reverse,List.reverse_cons] at J
+        rw [J,List.map_append,List.map_singleton,List.append_assoc,List.singleton_append]
+      have RE : ys.reverse.map Cell.raw++ .raw y::[.stop] =
+          row.map Cell.raw++[.stop] := by
+        have J := congrArg List.reverse R
+        simp only [List.reverse_reverse,List.reverse_cons] at J
+        rw [J,List.map_append,List.map_singleton,List.append_assoc,List.singleton_append]
+      let tail : WinnerFormState C k k₀ := .work ⟨.back,h,
+        ⟨.ready,dp,hi.map winnerDCol++[.stop]⟩,
+        ⟨.ready,op,row.map Cell.raw++[.stop]⟩⟩
+      have Back : execute (winnerFormTick live) xs.length aligned = (tail,[]) := by
+        have J := winnerForm_back (C:=C) (k₀:=k₀) live h xs ys (by omega)
+          dp op [.stop] [.stop] x y
+        rw [DE,RE] at J
+        exact J
+      have Last : execute (winnerFormTick live) 3 tail =
+          (.work ⟨.ready,h,src,winnerFormAt w a⟩,[]) := by
+        have Nrow : row ≠ [] := by
+          intro Z
+          have ZW : 0=w := by simpa only [Z,List.length_nil] using RL
+          omega
+        obtain ⟨y',ys',Erow⟩ := List.exists_cons_of_ne_nil Nrow
+        have O : winnerFormAt w a =
+            ⟨.ready,[Cell.start],Cell.raw winnerFormSign::((y'::ys').map Cell.raw++[Cell.stop])⟩ := by
+          change (⟨.ready,[Cell.start],Cell.raw winnerFormSign::(row.map Cell.raw++[Cell.stop])⟩ :
+            EraseHead Cell) = _
+          rw [Erow]
+        simp only [tail,O,Erow]
+        rfl
+      have J₀ := join_empty (winnerFormTick live) First Fwd
+      have J₁ := join_empty (winnerFormTick live) J₀ Seal
+      have J₂ := join_empty (winnerFormTick live) J₁ Back
+      have J₃ := join_empty (winnerFormTick live) J₂ Last
+      have T : 2+w+1+xs.length+3=2*w+5 := by omega
+      rw [T,← Src] at J₃
+      exact J₃
+
+private def winnerFormDFinished : WinnerDState C k k₀ → Bool
+  | .work ⟨.done _,_,_⟩ => true
+  | _ => false
+
+/-- Lift the literal winning segment with its virgin rail parked from start;
+the sole new segment opens the completed D on the same board. -/
+private theorem winnerForm_after (live : Lanes) (start : WinnerDState C k k₀)
+    (h : WinnerResidueKeep k) (w a cap : Nat) (fit : a<2^w) (big : 3<a)
+    (T : ChargedSegment (winnerDTick live) start
+      (.work ⟨.done (decide (a%4=3)),h,winnerDAt w a⟩) [] cap) :
+    ChargedSegment (winnerFormTick live) (.prior start ⟨.ready,[],[]⟩)
+      (.work ⟨.ready,h,winnerDAt w a,winnerFormAt w a⟩) [] (cap+(2*w+5)) := by
+  let wrap (s : WinnerDState C k k₀) : WinnerFormState C k k₀ := .prior s ⟨.ready,[],[]⟩
+  have idle (s : WinnerDState C k k₀) (H : winnerFormDFinished s=true) :
+      winnerDTick live s = (s,[]) := by
+    cases s with
+    | prior _ => cases H
+    | work s =>
+      rcases s with ⟨m,h,d⟩
+      cases m <;> first | rfl | cases H
+  have go (s : WinnerDState C k k₀) (H : winnerFormDFinished s=false) :
+      winnerFormTick live (wrap s) = (wrap (winnerDTick live s).1,(winnerDTick live s).2) := by
+    cases s with
+    | prior _ => rfl
+    | work s =>
+      rcases s with ⟨m,h,d⟩
+      cases m <;> first | rfl | cases H
+  obtain ⟨n,L,E⟩ := T
+  obtain ⟨j,J,U⟩ := winnerLiftBefore (winnerDTick live) (winnerFormTick live)
+    wrap winnerFormDFinished idle go n start _ [] E
+  have A : ChargedSegment (winnerFormTick live) (wrap start)
+      (wrap (.work ⟨.done (decide (a%4=3)),h,winnerDAt w a⟩)) [] cap :=
+    ⟨j,J.trans L,U⟩
+  have B : ChargedSegment (winnerFormTick live)
+      (wrap (.work ⟨.done (decide (a%4=3)),h,winnerDAt w a⟩))
+      (.work ⟨.ready,h,winnerDAt w a,winnerFormAt w a⟩) [] (2*w+5) :=
+    ⟨_,le_rfl,winnerForm_on_D live h w a fit big⟩
+  exact A.join B
+
 private def winnerFullCap (n w p : Nat) : Nat :=
   ((n+1)+(n+1))+
     (((ConductorRemainderTape.cost n w+1)+(EulerInit.remountCost n+1))+
@@ -5633,7 +6037,11 @@ private theorem mounted_saved_winner_orientation_with_discriminant (live : Lanes
           ChargedSegment (winnerDTick (C:=C) (k₀:=k₀) live)
             (.prior (.prior (.prior (.prior s.verdict))))
             (.work ⟨.done (decide (a%4=3)),winnerResidueKeep final lane ml mr,winnerDAt w a⟩) []
-            ((((originalClock+1)+(2*rows.length+5))+1)+(2*w+5)) := by
+            ((((originalClock+1)+(2*rows.length+5))+1)+(2*w+5)) ∧
+          ChargedSegment (winnerFormTick (C:=C) (k₀:=k₀) live)
+            (.prior (.prior (.prior (.prior (.prior s.verdict)))) ⟨.ready,[],[]⟩)
+            (.work ⟨.ready,winnerResidueKeep final lane ml mr,winnerDAt w a,winnerFormAt w a⟩) []
+            (((((originalClock+1)+(2*rows.length+5))+1)+(2*w+5))+(2*w+5)) := by
   intro y x originalClock
   obtain ⟨nz,positive⟩ := winnerPositive_from_eligible p a three eligible
   let prime : WordHead := ⟨s.keep.prime.past,canonicalBits n p⟩
@@ -5735,8 +6143,9 @@ private theorem mounted_saved_winner_orientation_with_discriminant (live : Lanes
   have J₂ := winnerD_after (C:=C) (k₀:=k₀) live
     (.prior (.prior (.prior s.verdict))) (winnerResidueKeep final lane ml mr)
     w a counterTail Counter Guide aFit eligible.2.1 _ J₁
+  have J₃ := winnerForm_after (C:=C) (k₀:=k₀) live _ _ w a _ aFit eligible.2.1 J₂
   exact ⟨final,lane,ml,mr,J₀,Own.1,Own.2.1,Own.2.2.1,Own.2.2.2.1,Own.2.2.2.2,
-    Read,rows,Source.1,Source.2,J₁,J₂⟩
+    Read,rows,Source.1,Source.2,J₁,J₂,J₃⟩
 
 /-- The unchanged erase-only receipt is the same witness with the optional
 D transition forgotten. -/
