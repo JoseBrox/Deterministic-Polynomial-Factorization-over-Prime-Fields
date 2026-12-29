@@ -6845,6 +6845,406 @@ theorem mountedWarmDdfFirstResidualLeftHGJoined₃ {k p : Nat} [Fact p.Prime]
   intro a b Safe CutOff LOff ROff NotMark
   exact (Frame b.castSucc CutOff LOff ROff NotMark).trans ((Keep b Safe).trans (Core a))
 
+/- Child degree ruler only. This fragment is to go after the verified
+   proportional-cut declarations inside DdfBRProduct. It does not change
+   either parent's controller or admit a recursive call. -/
+private inductive DdfHGChildMarkPhase where
+  | start | skip | pair (second : Bool) | restore
+  deriving DecidableEq, Fintype
+
+private def ddfHGChildMarkRow (h : Fin 4 → Bool) (da dc : Option Dir)
+    (put : Bool) (j : Fin 4) : Bool × Option Dir :=
+  if (ddfBRLeadNumber j).1 then (if put then true else h j,dc) else (h j,da)
+
+/-- Read only parent occupancy; skip one mark and write every second
+    remaining mark backward into the child word. The bottom turn
+    restores the child immediately and starts the parent return. -/
+private def ddfHGChildMarkCore : FixedBitMultitape DdfHGChildMarkPhase 4 where
+  controlFinite := inferInstance
+  transition q h :=
+    let occupied := h (macComparePort false false)
+    let row := ddfHGChildMarkRow h
+    match q with
+    | .start => some (.skip,row (some .left) (some .left) false)
+    | .skip => if occupied then some (.pair false,row (some .left) none false) else none
+    | .pair second =>
+      if occupied then some (.pair (!second),row (some .left) (if second then some .left else none) second)
+      else some (.restore,row (some .right) (some .right) false)
+    | .restore => if occupied then some (.restore,row (some .right) none false) else none
+
+private def ddfHGChildMarkImg (q : DdfHGChildMarkPhase) (a c : Bool → Tape Bool) :
+    FixedBitMultitape.Config DdfHGChildMarkPhase 4 :=
+  (q,fun j =>
+    let u := ddfBRLeadNumber j
+    if u.1 then c u.2 else a u.2)
+
+private theorem ddfHGChildMarkAt (q : DdfHGChildMarkPhase) (a c : Bool → Tape Bool) (side v : Bool) :
+    (ddfHGChildMarkImg q a c).2 (macComparePort side v)=if side then c v else a v := by
+  change (if (ddfBRLeadNumber (ddfBRLeadNumber.symm (side,v))).1 then
+    c (ddfBRLeadNumber (ddfBRLeadNumber.symm (side,v))).2 else
+    a (ddfBRLeadNumber (ddfBRLeadNumber.symm (side,v))).2)=_
+  rw [Equiv.apply_symm_apply]
+
+private theorem ddfHGChildMarkDrive (q r : DdfHGChildMarkPhase)
+    (a c a' c' : Bool → Tape Bool) (da dc : Option Dir) (put : Bool)
+    (Row : let h := fun j => ((ddfHGChildMarkImg q a c).2 j).head
+      ddfHGChildMarkCore.transition q h=some (r,ddfHGChildMarkRow h da dc put))
+    (A : ∀ v, warmResetApply ((a v).head,da) (a v)=a' v)
+    (C : ∀ v, warmResetApply ((if put then true else (c v).head),dc) (c v)=c' v) :
+    ddfHGChildMarkCore.step (ddfHGChildMarkImg q a c)=some (ddfHGChildMarkImg r a' c') := by
+  change (ddfHGChildMarkCore.transition q (fun j => ((ddfHGChildMarkImg q a c).2 j).head)).map
+    (fun (t,row) => (t,fun j => warmResetApply (row j) ((ddfHGChildMarkImg q a c).2 j)))=_
+  rw [Row]
+  simp only [Option.map_some]
+  apply congrArg some
+  refine Prod.ext rfl (funext fun j => ?_)
+  obtain ⟨⟨side,v⟩,rfl⟩ := ddfBRLeadNumber.symm.surjective j
+  cases side
+  · simpa [ddfHGChildMarkImg,ddfHGChildMarkRow,Equiv.apply_symm_apply] using A v
+  · simpa [ddfHGChildMarkImg,ddfHGChildMarkRow,Equiv.apply_symm_apply] using C v
+
+private abbrev ddfHGMarkW (p r : List Bool) (v : Bool) := seedPlace ⟨p,r⟩ v
+private abbrev ddfHGMarkL (p r : List Bool) (v : Bool) := (ddfHGMarkW p r v).move .left
+private theorem ddfHGMarkCons {n : Nat}
+    {s t z : FixedBitMultitape.Config DdfHGChildMarkPhase 4}
+    (Step : ddfHGChildMarkCore.step s=some t)
+    (Run : warmSweepLive ddfHGChildMarkCore n t z) : warmSweepLive ddfHGChildMarkCore (n+1) s z :=
+  (ddf_on_origin CSLibDenseMACPrefix
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ddfNativeLive_cons) ddfHGChildMarkCore Step Run
+
+private theorem ddfHGMarkJoin {i j : Nat}
+    {s t z : FixedBitMultitape.Config DdfHGChildMarkPhase 4}
+    (L : warmSweepLive ddfHGChildMarkCore i s t) (R : warmSweepLive ddfHGChildMarkCore j t z) :
+    warmSweepLive ddfHGChildMarkCore (i+j) s z :=
+  (ddf_on_origin CSLibDenseMACPrefix
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ddfNativeLive_join) ddfHGChildMarkCore L R
+
+private theorem ddfHGMarkParentHead (q : DdfHGChildMarkPhase) (p r : List Bool) (c : Bool → Tape Bool) :
+    ((ddfHGChildMarkImg q (ddfHGMarkL p r) c).2 (macComparePort false false)).head = !p.isEmpty := by
+  have E : (ddfHGChildMarkImg q (ddfHGMarkL p r) c).2 (macComparePort false false)=ddfHGMarkL p r false :=
+    ddfHGChildMarkAt q (ddfHGMarkL p r) c false false
+  rw [E]
+  cases p <;> rfl
+
+private theorem ddfHGMarkReturnHead (p r : List Bool) (c : Bool → Tape Bool) :
+    ((ddfHGChildMarkImg .restore (ddfHGMarkW p r) c).2 (macComparePort false false)).head = !r.isEmpty := by
+  have E : (ddfHGChildMarkImg .restore (ddfHGMarkW p r) c).2 (macComparePort false false)=ddfHGMarkW p r false :=
+    ddfHGChildMarkAt .restore (ddfHGMarkW p r) c false false
+  rw [E]
+  cases r <;> rfl
+
+private theorem ddfHGMarkCopyStep (p r cs : List Bool) (h : Bool) :
+    ddfHGChildMarkCore.step (ddfHGChildMarkImg (.pair h) (ddfHGMarkL (true::p) r) (ddfHGMarkL [] cs))=
+      some (ddfHGChildMarkImg (.pair (!h)) (ddfHGMarkL p (true::r))
+        (ddfHGMarkL [] (if h then true::cs else cs))) := by
+  apply ddfHGChildMarkDrive _ _ _ _ _ _ (some .left) (if h then some .left else none) h
+  · have H := ddfHGMarkParentHead (.pair h) (true::p) r (ddfHGMarkL [] cs)
+    change ((ddfHGChildMarkImg (.pair h) (ddfHGMarkL (true::p) r) (ddfHGMarkL [] cs)).2
+      (macComparePort false false)).head=true at H
+    simp only [ddfHGChildMarkCore,H,ite_true]
+  · intro v
+    simpa only [warmResetApply,Tape.write_self] using
+      congrArg (fun t : Tape Bool => t.move .left) ((ddf_hgcd_origin CSLibReciprocalSeedTransfer
+        PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedLeft) p r true v)
+  · intro v
+    cases h
+    · exact Tape.write_self _
+    · exact ddfHGCDFirstMarkPrepend cs v
+
+private theorem ddfHGMarkSkipStep (p r cs : List Bool) :
+    ddfHGChildMarkCore.step (ddfHGChildMarkImg .skip (ddfHGMarkL (true::p) r) (ddfHGMarkL [] cs))=
+      some (ddfHGChildMarkImg (.pair false) (ddfHGMarkL p (true::r)) (ddfHGMarkL [] cs)) := by
+  apply ddfHGChildMarkDrive _ _ _ _ _ _ (some .left) none false
+  · have H := ddfHGMarkParentHead .skip (true::p) r (ddfHGMarkL [] cs)
+    change ((ddfHGChildMarkImg .skip (ddfHGMarkL (true::p) r) (ddfHGMarkL [] cs)).2
+      (macComparePort false false)).head=true at H
+    simp only [ddfHGChildMarkCore,H,ite_true]
+  · intro v
+    simpa only [warmResetApply,Tape.write_self] using
+      congrArg (fun t : Tape Bool => t.move .left) ((ddf_hgcd_origin CSLibReciprocalSeedTransfer
+        PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedLeft) p r true v)
+  · intro v
+    exact Tape.write_self _
+
+private theorem ddfHGMarkTurn (r cs : List Bool) (h : Bool) :
+    ddfHGChildMarkCore.step (ddfHGChildMarkImg (.pair h) (ddfHGMarkL [] r) (ddfHGMarkL [] cs))=
+      some (ddfHGChildMarkImg .restore (ddfHGMarkW [] r) (ddfHGMarkW [] cs)) := by
+  apply ddfHGChildMarkDrive _ _ _ _ _ _ (some .right) (some .right) false
+  · have H := ddfHGMarkParentHead (.pair h) [] r (ddfHGMarkL [] cs)
+    change ((ddfHGChildMarkImg (.pair h) (ddfHGMarkL [] r) (ddfHGMarkL [] cs)).2
+      (macComparePort false false)).head=false at H
+    simp only [ddfHGChildMarkCore,H,Bool.false_eq_true,ite_false]
+  · intro v
+    simpa only [warmResetApply,Tape.write_self] using Tape.move_left_right (ddfHGMarkW [] r v)
+  · intro v
+    simpa only [warmResetApply,Bool.false_eq_true,ite_false,Tape.write_self] using
+      Tape.move_left_right (ddfHGMarkW [] cs v)
+
+private theorem ddfHGMarkReturnStep (p r cs : List Bool) :
+    ddfHGChildMarkCore.step (ddfHGChildMarkImg .restore (ddfHGMarkW p (true::r)) (ddfHGMarkW [] cs))=
+      some (ddfHGChildMarkImg .restore (ddfHGMarkW (true::p) r) (ddfHGMarkW [] cs)) := by
+  apply ddfHGChildMarkDrive _ _ _ _ _ _ (some .right) none false
+  · have H := ddfHGMarkReturnHead p (true::r) (ddfHGMarkW [] cs)
+    change ((ddfHGChildMarkImg .restore (ddfHGMarkW p (true::r)) (ddfHGMarkW [] cs)).2
+      (macComparePort false false)).head=true at H
+    simp only [ddfHGChildMarkCore,H,ite_true]
+  · intro v
+    simpa only [warmResetApply,Tape.write_self] using (ddf_hgcd_origin CSLibReciprocalSeedTransfer
+      PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedRight) p r true v
+  · intro v
+    exact Tape.write_self _
+
+private def ddfHGMarkHalf (n : Nat) (h : Bool) : Nat := (n+(if h then 1 else 0))/2
+
+private theorem ddfHGMarkPairs (n u : Nat) (r : List Bool) (h : Bool) :
+    ∃ h', warmSweepLive ddfHGChildMarkCore n
+      (ddfHGChildMarkImg (.pair h) (ddfHGMarkL (List.replicate n true) r)
+        (ddfHGMarkL [] (List.replicate u true)))
+      (ddfHGChildMarkImg (.pair h') (ddfHGMarkL [] (List.replicate n true++r))
+        (ddfHGMarkL [] (List.replicate (u+ddfHGMarkHalf n h) true))) := by
+  induction n generalizing u r h with
+  | zero =>
+    have Z : ddfHGMarkHalf 0 h=0 := by cases h <;> rfl
+    refine ⟨h,?_⟩
+    simp only [Z,Nat.add_zero,List.replicate_zero,List.nil_append]
+    exact ⟨rfl,fun _ H => (Nat.not_lt_zero _ H).elim⟩
+  | succ n ih =>
+    let u' := if h then u+1 else u
+    have Add : (if h then true::List.replicate u true else List.replicate u true)=List.replicate u' true := by
+      cases h <;> rfl
+    have S := ddfHGMarkCopyStep (List.replicate n true) r (List.replicate u true) h
+    rw [Add] at S
+    obtain ⟨f,T⟩ := ih u' (true::r) (!h)
+    have U := ddfHGMarkCons S T
+    have P : List.replicate n true++true::r=List.replicate (n+1) true++r := by
+      simp only [List.replicate_succ',List.append_assoc,List.singleton_append]
+    have Q : u'+ddfHGMarkHalf n (!h)=u+ddfHGMarkHalf (n+1) h := by
+      (cases h <;> simp [u',ddfHGMarkHalf]); omega
+    rw [P,Q] at U
+    exact ⟨f,U⟩
+
+private theorem ddfHGMarkReturn (n : Nat) (p cs : List Bool) :
+    warmSweepLive ddfHGChildMarkCore n
+      (ddfHGChildMarkImg .restore (ddfHGMarkW p (List.replicate n true)) (ddfHGMarkW [] cs))
+      (ddfHGChildMarkImg .restore (ddfHGMarkW (List.replicate n true++p) []) (ddfHGMarkW [] cs)) := by
+  induction n generalizing p with
+  | zero => exact ⟨rfl,fun _ H => (Nat.not_lt_zero _ H).elim⟩
+  | succ n ih =>
+    have U := ddfHGMarkCons
+      (ddfHGMarkReturnStep p (List.replicate n true) cs) (ih (true::p))
+    have P : List.replicate n true++true::p=List.replicate (n+1) true++p := by
+      simp only [List.replicate_succ',List.append_assoc,List.singleton_append]
+    rw [P] at U
+    exact U
+
+private theorem ddfHGMarkTrajectory (e : Nat) (Pos : 0<e) :
+    let a := List.replicate e true
+    let c := List.replicate ((e-1)/2) true
+    let dst := ddfHGChildMarkImg .restore (ddfHGMarkW a []) (ddfHGMarkW [] c)
+    warmSweepLive ddfHGChildMarkCore (2*e+2)
+      (ddfHGChildMarkImg .start (ddfHGMarkW a []) (ddfHGMarkW [] [])) dst ∧
+    ddfHGChildMarkCore.step dst=none := by
+  cases e with
+  | zero => omega
+  | succ n =>
+    intro a c dst
+    have Start :
+        ddfHGChildMarkCore.step (ddfHGChildMarkImg .start (ddfHGMarkW a []) (ddfHGMarkW [] []))=
+          some (ddfHGChildMarkImg .skip (ddfHGMarkL a []) (ddfHGMarkL [] [])) := by
+      apply ddfHGChildMarkDrive _ _ _ _ _ _ (some .left) (some .left) false
+      · rfl
+      · intro v
+        simp only [warmResetApply,Tape.write_self]
+      · intro v
+        simp only [warmResetApply,Bool.false_eq_true,ite_false,Tape.write_self]
+    have Skip := ddfHGMarkSkipStep (List.replicate n true) [] []
+    obtain ⟨q,P⟩ := ddfHGMarkPairs n 0 [true] false
+    have L : List.replicate n true++[true]=a := List.replicate_succ'.symm
+    have J : List.replicate (0+ddfHGMarkHalf n false) true=c := by
+      change List.replicate (0+ddfHGMarkHalf n false) true=List.replicate (n/2) true
+      simp only [ddfHGMarkHalf,Bool.false_eq_true,ite_false,Nat.add_zero,Nat.zero_add]
+    rw [L,J] at P
+    have Ret := ddfHGMarkReturn (n+1) [] c
+    have Back : warmSweepLive ddfHGChildMarkCore (n+1)
+        (ddfHGChildMarkImg .restore (ddfHGMarkW [] a) (ddfHGMarkW [] c)) dst := by
+      simpa only [a,dst,List.append_nil] using Ret
+    have S := ddfHGMarkCons (ddfHGMarkTurn a c q) Back
+    have R := ddfHGMarkCons Start
+      (ddfHGMarkCons Skip (ddfHGMarkJoin P S))
+    have Time : (n+(n+1+1)+1)+1=2*(n+1)+2 := by omega
+    refine ⟨?_,?_⟩
+    · simpa only [Time,dst] using R
+    · have H := ddfHGMarkReturnHead a [] (ddfHGMarkW [] c)
+      change ((ddfHGChildMarkImg .restore (ddfHGMarkW a []) (ddfHGMarkW [] c)).2
+        (macComparePort false false)).head=false at H
+      change (ddfHGChildMarkCore.transition .restore
+        (fun j => ((ddfHGChildMarkImg .restore (ddfHGMarkW a []) (ddfHGMarkW [] c)).2 j).head)).map _=none
+      simp only [ddfHGChildMarkCore,H,Bool.false_eq_true,ite_false,Option.map_none]
+
+private def ddfHGChildMarkAddr₃ (k : Nat) (u : Bool × Bool) : Fin (tapesR₀ k+1) :=
+  if u.1 then ddfBRWorkPair₃ k (16,u.2) else ddfLeftHGMarkOwner₃ k u.2
+
+private theorem ddfHGChildMarkParentHigh₃ (k : Nat) (v : Bool) :
+    engineSpan k≤(ddfLeftHGMarkOwner₃ k v).val := by
+  change engineSpan k≤(ddfLeftHGOwner₃ k 2 v).val
+  rw [ddfLeftHGOwner_value₃]
+  change engineSpan k≤3*engineSpan k+20+(if v then 1 else 0)
+  omega
+
+private theorem ddfHGChildMarkAddr_inj₃ (k : Nat) : Function.Injective (ddfHGChildMarkAddr₃ k) := by
+  rintro ⟨s,v⟩ ⟨t,w⟩ H
+  cases s <;> cases t
+  · have E (u : Bool) : (ddfLeftHGCutPorts₃ k).address (seedPort 2 u)=ddfLeftHGMarkOwner₃ k u :=
+      ddfLeftHGCutAt₃ k 2 u
+    have I := (ddfLeftHGCutPorts₃ k).selected (seedPort 2 v)
+    change ddfLeftHGMarkOwner₃ k v=ddfLeftHGMarkOwner₃ k w at H
+    rw [E v,H,←E w,(ddfLeftHGCutPorts₃ k).selected] at I
+    have J := ddfBRUnframeNumber.symm.injective (Option.some.inj I.symm)
+    exact congrArg (fun u : Fin 3 × Bool => (false,u.2)) J
+  · change ddfLeftHGMarkOwner₃ k v=ddfBRWorkPair₃ k (16,w) at H
+    have Q := ddfBRWorkPair_low₃ k (16,w)
+    rw [←H] at Q
+    exact ((not_lt_of_ge (ddfHGChildMarkParentHigh₃ k v)) Q).elim
+  · change ddfBRWorkPair₃ k (16,v)=ddfLeftHGMarkOwner₃ k w at H
+    have Q := ddfBRWorkPair_low₃ k (16,v)
+    rw [H] at Q
+    exact ((not_lt_of_ge (ddfHGChildMarkParentHigh₃ k w)) Q).elim
+  · change ddfBRWorkPair₃ k (16,v)=ddfBRWorkPair₃ k (16,w) at H
+    exact congrArg (fun u : Fin 21 × Bool => (true,u.2)) (ddfBRWorkPair_inj₃ k H)
+
+private def ddfHGChildMarkPorts₃ (k : Nat) : ResidentTapeLanes 4 (tapesR₀ k+1) :=
+  macStaticLanes (fun j => ddfHGChildMarkAddr₃ k (ddfBRLeadNumber j))
+    (fun _ _ H => ddfBRLeadNumber.injective (ddfHGChildMarkAddr_inj₃ k H))
+
+private theorem ddfHGChildMarkPortAt₃ (k : Nat) (s v : Bool) :
+    (ddfHGChildMarkPorts₃ k).address (macComparePort s v)=ddfHGChildMarkAddr₃ k (s,v) := by
+  change ddfHGChildMarkAddr₃ k (ddfBRLeadNumber (ddfBRLeadNumber.symm (s,v)))=_
+  rw [Equiv.apply_symm_apply]
+
+private theorem ddfHGChildMarkOffWork₃ (k : Nat) (i : Fin 21) (N : i≠16) (v : Bool) :
+    (ddfHGChildMarkPorts₃ k).select (ddfBRWorkPair₃ k (i,v))=none := by
+  apply ddfBRPortOff
+  intro j H
+  obtain ⟨⟨side,u⟩,rfl⟩ := ddfBRLeadNumber.symm.surjective j
+  change (ddfHGChildMarkPorts₃ k).address (macComparePort side u)=_ at H
+  rw [ddfHGChildMarkPortAt₃] at H
+  cases side
+  · change ddfLeftHGMarkOwner₃ k u=ddfBRWorkPair₃ k (i,v) at H
+    have Q := ddfBRWorkPair_low₃ k (i,v)
+    rw [←H] at Q
+    exact (not_lt_of_ge (ddfHGChildMarkParentHigh₃ k u)) Q
+  · change ddfBRWorkPair₃ k (16,u)=ddfBRWorkPair₃ k (i,v) at H
+    exact N (congrArg (fun a : Fin 21 × Bool => a.1) (ddfBRWorkPair_inj₃ k H)).symm
+
+private theorem ddfHGChildMarkOffPacked₃ (k : Nat) (side v : Bool) :
+    (ddfHGChildMarkPorts₃ k).select (ddfBRSourcePair₃ k (side,v))=none := by
+  apply ddfBRPortOff
+  intro j H
+  obtain ⟨⟨s,u⟩,rfl⟩ := ddfBRLeadNumber.symm.surjective j
+  change (ddfHGChildMarkPorts₃ k).address (macComparePort s u)=_ at H
+  rw [ddfHGChildMarkPortAt₃] at H
+  cases s
+  · change ddfLeftHGMarkOwner₃ k u=ddfBRSourcePair₃ k (side,v) at H
+    let i : Fin 3 := if side then 0 else 1
+    have E : (ddfLeftHGCutPorts₃ k).address (seedPort i v)=ddfBRSourcePair₃ k (side,v) := by
+      cases side
+      · exact ddfLeftHGCutAt₃ k 1 v
+      · exact ddfLeftHGCutAt₃ k 0 v
+    have T : (ddfLeftHGCutPorts₃ k).address (seedPort 2 u)=ddfLeftHGMarkOwner₃ k u :=
+      ddfLeftHGCutAt₃ k 2 u
+    have S := (ddfLeftHGCutPorts₃ k).selected (seedPort 2 u)
+    rw [T,H,←E,(ddfLeftHGCutPorts₃ k).selected] at S
+    have X : (2 : Fin 3)=i := congrArg (fun a : Fin 3 × Bool => a.1)
+      (ddfBRUnframeNumber.symm.injective (Option.some.inj S.symm))
+    have N : (2 : Fin 3)≠i := by cases side <;> decide
+    exact N X
+  · change ddfBRWorkPair₃ k (16,u)=ddfBRSourcePair₃ k (side,v) at H
+    have Q := ddfBRWorkPair_low₃ k (16,u)
+    rw [H] at Q
+    exact (not_lt_of_ge (ddfBRSourcePair_high₃ k (side,v))) Q
+
+/-- Only the original high-mark owner and real work16 are selected.
+    The input is the spent ruler and the original blank work16
+    receipt at the measured cut. It does not initialize new tapes. -/
+private theorem mountedWarmDdfHGChildMarkAtCut₃ {k p : Nat} [Fact p.Prime]
+    (e : Nat) (Pos : 0<e) (bank : Fin (tapesR₀ k+1) → Tape Bool) (xs ys : List (ZMod p))
+    (CountA : xs.length=e+2)
+    (A : ∀ v, bank (ddfBRSourcePair₃ k (true,v))=macPackedTape ⟨[],ddfLeftHGPad xs⟩ v)
+    (B : ∀ v, bank (ddfBRSourcePair₃ k (false,v))=macPackedTape ⟨[],ddfLeftHGPad ys⟩ v)
+    (C : ∀ v, bank (ddfLeftHGMarkOwner₃ k v)=prepackedWordTape [] (List.replicate e true) v)
+    (Blank : ∀ i, bank ((warmDdfC0LoanPorts₃ k).address i)=Tape.mk₁ []) :
+    let K := (e/2+1)*(PublicFactorInputCodec.rawWidth p+2)
+    let cut := ((warmDdfLeftHGToFirstCopy₃ k).run K (.inl .start,bank)).2
+    let P := ddfHGChildMarkPorts₃ k
+    let M := residentTapeMachine P ddfHGChildMarkCore
+    let out := M.run (2*e+2) (.start,cut)
+    M.runToHalt (2*e+2) (.start,cut)=some (2*e+2,out) ∧ out.1=.restore ∧
+    (∀ v, out.2 (ddfLeftHGMarkOwner₃ k v)=prepackedWordTape (List.replicate e true) [] v) ∧
+    (∀ v, out.2 (ddfBRWorkPair₃ k (16,v))=
+      prepackedWordTape [] (List.replicate (e-(e/2+1)) true) v) ∧
+    (∀ (i : Fin 21), i≠16 → ∀ v, out.2 (ddfBRWorkPair₃ k (i,v))=Tape.mk₁ []) ∧
+    (∀ side v, out.2 (ddfBRSourcePair₃ k (side,v))=cut (ddfBRSourcePair₃ k (side,v))) ∧
+    ∀ a, P.select a=none → out.2 a=cut a := by
+  intro K cut P M out
+  obtain ⟨_,_,_,Spent,Frame,_⟩ := mountedWarmDdfLeftHGCut₃ (k:=k) e Pos bank xs ys CountA A B C
+  have Work := (ddfLeftHGCut_loanFrame₃ k bank cut Frame).1
+  have Clear (i : Fin 21) (v : Bool) : cut (ddfBRWorkPair₃ k (i,v))=Tape.mk₁ [] :=
+    (Work _).trans (Blank _)
+  let a := List.replicate e true
+  let c := List.replicate ((e-1)/2) true
+  let init := ddfHGChildMarkImg .start (ddfHGMarkW a []) (ddfHGMarkW [] [])
+  let dst := ddfHGChildMarkImg .restore (ddfHGMarkW a []) (ddfHGMarkW [] c)
+  let s : FixedBitMultitape.Config DdfHGChildMarkPhase (tapesR₀ k+1) := (.start,cut)
+  have On : residentTapeView P s=init := by
+    refine Prod.ext rfl (funext fun j => ?_)
+    obtain ⟨⟨side,v⟩,rfl⟩ := ddfBRLeadNumber.symm.surjective j
+    change cut ((ddfHGChildMarkPorts₃ k).address (macComparePort side v))=
+      (ddfHGChildMarkImg .start (ddfHGMarkW a []) (ddfHGMarkW [] [])).2 (macComparePort side v)
+    rw [ddfHGChildMarkPortAt₃,ddfHGChildMarkAt]
+    cases side
+    · exact (Spent v).trans (prepackedWordTape_eq a [] v)
+    · exact Clear 16 v
+  obtain ⟨Local,Stop⟩ := ddfHGMarkTrajectory e Pos
+  have Read (i : Nat) : residentTapeView P (M.run i s)=ddfHGChildMarkCore.run i init :=
+    ((residentTapeRun P ddfHGChildMarkCore s i).1).trans (congrArg (ddfHGChildMarkCore.run i) On)
+  have Exact : residentTapeView P out=dst := (Read (2*e+2)).trans Local.1
+  have NoneEq (t : FixedBitMultitape.Config DdfHGChildMarkPhase (tapesR₀ k+1)) :
+      M.step t=none ↔ ddfHGChildMarkCore.step (residentTapeView P t)=none := by
+    rcases t with ⟨q,d⟩
+    simp only [M,residentTapeMachine,residentTapeView,FixedBitMultitape.step,Option.map_eq_none_iff]
+  have Done : M.step out=none := (NoneEq out).mpr (by rw [Exact]; exact Stop)
+  have Live : warmSweepLive M (2*e+2) s out := by
+    refine ⟨rfl,?_⟩
+    intro i I Dead
+    have D := (NoneEq _).mp Dead
+    rw [Read] at D
+    exact Local.2 i I D
+  have End : M.runToHalt 0 out=some (0,out) := by
+    simp only [FixedBitMultitape.runToHalt,Done]
+  have Full := (ddf_on_origin CSLibDenseMACPrefix
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ddfNativeLive_then_first) M Live End
+  have Half : (e-1)/2=e-(e/2+1) := by omega
+  have Keep := (residentTapeRun P ddfHGChildMarkCore s (2*e+2)).2
+  refine ⟨by simpa only [Nat.add_zero] using Full,congrArg Prod.fst Exact,?_,?_,?_,?_,Keep⟩
+  · intro v
+    have E := congrFun (congrArg Prod.snd Exact) (macComparePort false v)
+    change out.2 ((ddfHGChildMarkPorts₃ k).address (macComparePort false v))=
+      (ddfHGChildMarkImg .restore (ddfHGMarkW a []) (ddfHGMarkW [] c)).2 (macComparePort false v) at E
+    rw [ddfHGChildMarkPortAt₃,ddfHGChildMarkAt] at E
+    exact E.trans (prepackedWordTape_eq a [] v).symm
+  · intro v
+    have E := congrFun (congrArg Prod.snd Exact) (macComparePort true v)
+    change out.2 ((ddfHGChildMarkPorts₃ k).address (macComparePort true v))=
+      (ddfHGChildMarkImg .restore (ddfHGMarkW a []) (ddfHGMarkW [] c)).2 (macComparePort true v) at E
+    rw [ddfHGChildMarkPortAt₃,ddfHGChildMarkAt] at E
+    have Q := E.trans (prepackedWordTape_eq [] c v).symm
+    change out.2 (ddfBRWorkPair₃ k (16,v))=prepackedWordTape [] c v at Q
+    simpa only [c,Half] using Q
+  · intro i I v
+    exact (Keep _ (ddfHGChildMarkOffWork₃ k i I v)).trans (Clear i v)
+  · intro side v
+    exact Keep _ (ddfHGChildMarkOffPacked₃ k side v)
+
 end DdfBRProduct
 
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ColdFirstRelay.ColdFinalRelay
