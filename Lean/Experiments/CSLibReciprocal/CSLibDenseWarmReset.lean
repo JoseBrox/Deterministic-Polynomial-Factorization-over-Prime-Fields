@@ -1482,12 +1482,13 @@ private theorem ddfHGCDFirstMarkOffSource₃ (k : Nat) (side v : Bool) :
 
 open PrimeFieldFactorization in
 /-- Reach the real right COPY after the old paid left unframe and one
-    moving successor row. No right operand or product is acquired here. -/
-private theorem mountedDdfHGCDFirstRightStart₃ {k p : Nat} [Fact p.Prime]
-    (bank : Fin (tapesR₀ k+1) → Tape Bool) (rs : List (ZMod p))
+    moving successor row. The original source returns to its literal
+    suffix head, including any earlier packed history. -/
+private theorem mountedDdfHGCDFirstRightStartAt₃ {k p : Nat} [Fact p.Prime]
+    (bank : Fin (tapesR₀ k+1) → Tape Bool) (pre : List PackedCell) (rs : List (ZMod p))
     (Blank : ∀ i, bank ((warmDdfC0LoanPorts₃ k).address i)=Tape.mk₁ [])
     (R : ∀ v, bank (ddfBRSourcePair₃ k (true,v))=macPackedTape
-      ⟨[],PublicFactorInputCodec.paddedCoefficients rs⟩ v) :
+      ⟨pre,PublicFactorInputCodec.paddedCoefficients rs⟩ v) :
     let W := PublicNonmonicPowerIngress.mountedWidth p
     ∃ (j : Nat) (out : Fin (tapesR₀ k+1) → Tape Bool),
       j≤2*(rs.length*(W+1)+1)+1 ∧
@@ -1506,7 +1507,7 @@ private theorem mountedDdfHGCDFirstRightStart₃ {k p : Nat} [Fact p.Prime]
   let z := A.run n (.copy,bank)
   let out := ddfHGCDFirstRightBank₃ k z.2
   have H (v : Bool) : bank (P.address (seedPort 0 v)) =
-      macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients rs⟩ v := by
+      macPackedTape ⟨pre,PublicFactorInputCodec.paddedCoefficients rs⟩ v := by
     rw [ddfBRUnframeAt₃]
     exact R v
   have B (i : Fin 3) (I : i≠0) (v : Bool) :
@@ -1516,7 +1517,7 @@ private theorem mountedDdfHGCDFirstRightStart₃ {k p : Nat} [Fact p.Prime]
     · exact (I rfl).elim
     · exact Blank _
     · exact Blank _
-  obtain ⟨Tag,Stop,Owner,Raw,Count,Frame⟩ := mountedDenseMACUnframe P bank [] rs H B
+  obtain ⟨Tag,Stop,Owner,Raw,Count,Frame⟩ := mountedDenseMACUnframe P bank pre rs H B
   have E (u v : FixedBitMultitape.Config DenseMACUnframePhase (tapesR₀ k+1))
       (S : A.step u=some v) : M.advance (.inl u.1,u.2)=(.inl v.1,v.2) := by
     exact (ddf_hgcd_origin CSLibDenseMACPrefix
@@ -1556,6 +1557,25 @@ private theorem mountedDdfHGCDFirstRightStart₃ {k p : Nat} [Fact p.Prime]
     exact H
   · intro a A' M'
     simpa only [out,ddfHGCDFirstRightBank₃,M',ite_false] using Frame a A'
+
+open PrimeFieldFactorization in
+private theorem mountedDdfHGCDFirstRightStart₃ {k p : Nat} [Fact p.Prime]
+    (bank : Fin (tapesR₀ k+1) → Tape Bool) (rs : List (ZMod p))
+    (Blank : ∀ i, bank ((warmDdfC0LoanPorts₃ k).address i)=Tape.mk₁ [])
+    (R : ∀ v, bank (ddfBRSourcePair₃ k (true,v))=macPackedTape
+      ⟨[],PublicFactorInputCodec.paddedCoefficients rs⟩ v) :
+    let W := PublicNonmonicPowerIngress.mountedWidth p
+    ∃ (j : Nat) (out : Fin (tapesR₀ k+1) → Tape Bool),
+      j≤2*(rs.length*(W+1)+1)+1 ∧
+      (ddfHGCDFirstRaw₃ k).run j (.inl .copy,bank)=(.inr (.inl (false,.copy)),out) ∧
+      (∀ v, out (ddfBRWorkPair₃ k (17,v))=seedPlace
+        ⟨[],rs.flatMap (fun x => canonicalBits W x.val)⟩ v) ∧
+      (∀ v, out (ddfHGCDFirstMark₃ k v)=
+        (seedPlace ⟨[],List.replicate rs.length true⟩ v).move .left) ∧
+      (∀ v, out (ddfBRSourcePair₃ k (true,v))=bank (ddfBRSourcePair₃ k (true,v))) ∧
+      ∀ a, (ddfBRUnframePorts₃ k).select a=none → ¬ddfHGCDFirstOnMark₃ k a → out a=bank a :=
+  mountedDdfHGCDFirstRightStartAt₃ bank [] rs Blank R
+
 
 private theorem ddfHGCDFirstSelectOffMark₃ (k : Nat) (v : Bool) :
     (ddfHGCDFirstRightPorts₃ k).select (ddfHGCDFirstMark₃ k v)=none := by
@@ -2058,11 +2078,13 @@ private theorem ddfHGCDFirstRight_copyBack₃ (k : Nat)
 open PrimeFieldFactorization in
 /-- From the literal occupied right input, run the old unframer, produce
     the joined count on its independent pair, then erase only the returned
-    temporary count. The first erase-gather row is the ready successor. -/
-private theorem mountedDdfHGCDFirstRightClean₃ {k p : Nat} [Fact p.Prime]
-    (b : Fin (tapesR₀ k+1) → Tape Bool) (s : Nat) (gs : List (ZMod p)) (Nonempty : gs≠[])
+    temporary count. The first erase-gather row is the ready successor.
+    The original packed source returns with its literal earlier history. -/
+private theorem mountedDdfHGCDFirstRightCleanAt₃ {k p : Nat} [Fact p.Prime]
+    (b : Fin (tapesR₀ k+1) → Tape Bool) (s : Nat) (pre : List PackedCell)
+    (gs : List (ZMod p)) (Nonempty : gs≠[])
     (On : residentTapeView (ddfHGCDFirstRightPorts₃ k) (.copy,b)=
-      ddfHGCDFirstImage .copy false ⟨[],PublicFactorInputCodec.paddedCoefficients gs⟩ ⟨[],[]⟩ ⟨[],[]⟩)
+      ddfHGCDFirstImage .copy false ⟨pre,PublicFactorInputCodec.paddedCoefficients gs⟩ ⟨[],[]⟩ ⟨[],[]⟩)
     (Mark : ∀ v, b (ddfHGCDFirstMark₃ k v)=(seedPlace ⟨[],List.replicate s true⟩ v).move .left) :
     let P := ddfHGCDFirstRightPorts₃ k
     let cells := PublicFactorInputCodec.paddedCoefficients gs
@@ -2071,7 +2093,7 @@ private theorem mountedDdfHGCDFirstRightClean₃ {k p : Nat} [Fact p.Prime]
       (ddfHGCDFirstRaw₃ k).runToHalt j (.inr (.inl (false,.copy)),b)=
         some (j,(.inr (.inr .ready),out)) ∧
       residentTapeView P (.ready,out)=ddfHGCDFirstImage .ready false
-        ⟨[],cells⟩ ⟨[],ddfHGCDFirstRawCells cells⟩ ⟨[],[]⟩ ∧
+        ⟨pre,cells⟩ ⟨[],ddfHGCDFirstRawCells cells⟩ ⟨[],[]⟩ ∧
       (∀ v, out (ddfHGCDFirstMark₃ k v)=seedPlace ⟨[],List.replicate (s+gs.length-1) true⟩ v) ∧
       ∀ a, P.select a=none → ¬ddfHGCDFirstOnMark₃ k a → out a=b a := by
   intro P cells
@@ -2095,16 +2117,16 @@ private theorem mountedDdfHGCDFirstRightClean₃ {k p : Nat} [Fact p.Prime]
     have H := congrArg List.length E
     simp only [marks,List.length_replicate,List.length_nil] at H
     omega
-  obtain ⟨mid,Copy,View,Count,Frame⟩ := ddfHGCDFirstRight_copyBack₃ k b [] cells On
+  obtain ⟨mid,Copy,View,Count,Frame⟩ := ddfHGCDFirstRight_copyBack₃ k b pre cells On
   have BackView : residentTapeView P (.back,mid)=ddfHGCDFirstImage .back true
-      ⟨cells.reverse++[],[]⟩ ⟨ddfHGCDFirstRawCells cells.reverse,[]⟩
+      ⟨cells.reverse++pre,[]⟩ ⟨ddfHGCDFirstRawCells cells.reverse,[]⟩
       ⟨ddfHGCDFirstMarkCells cells.reverse,[]⟩ := by
     rw [RV,CV]
     exact View
-  obtain ⟨done,Back,Old,Joined,Keep⟩ := ddfHGCDFirstRight_backs₃ k [] cells.reverse [] [] []
+  obtain ⟨done,Back,Old,Joined,Keep⟩ := ddfHGCDFirstRight_backs₃ k pre cells.reverse [] [] []
     (List.replicate s true) false mid (Or.inr Hit) BackView (fun v => (Count v).trans (Mark v))
   have Right : residentTapeView P (.ready,done)=ddfHGCDFirstImage .ready false
-      ⟨[],cells⟩ ⟨[],ddfHGCDFirstRawCells cells⟩ ⟨[],marks⟩ := by
+      ⟨pre,cells⟩ ⟨[],ddfHGCDFirstRawCells cells⟩ ⟨[],marks⟩ := by
     simpa only [RV,CRev,marks,List.reverse_reverse,List.reverse_replicate,List.append_nil] using Old
   have J (v : Bool) : done (ddfHGCDFirstMark₃ k v)=
       seedPlace ⟨[],List.replicate (s+gs.length-1) true⟩ v := by
@@ -2259,11 +2281,11 @@ private theorem mountedDdfHGCDFirstRightClean₃ {k p : Nat} [Fact p.Prime]
   refine ⟨i,out,I,Actual,?_,?_,?_⟩
   · have F (i : Fin 3) (v : Bool) :
         out (P.address (seedPort i v))=
-          (ddfHGCDFirstImage .ready false ⟨[],cells⟩ ⟨[],ddfHGCDFirstRawCells cells⟩ ⟨[],[]⟩).2
+          (ddfHGCDFirstImage .ready false ⟨pre,cells⟩ ⟨[],ddfHGCDFirstRawCells cells⟩ ⟨[],[]⟩).2
             (seedPort i v) := by
       fin_cases i
       · change out (P.address (seedPort 0 v)) =
-          (ddfHGCDFirstImage .ready false ⟨[],cells⟩ ⟨[],ddfHGCDFirstRawCells cells⟩ ⟨[],[]⟩).2
+          (ddfHGCDFirstImage .ready false ⟨pre,cells⟩ ⟨[],ddfHGCDFirstRawCells cells⟩ ⟨[],[]⟩).2
             (seedPort 0 v)
         rw [Off _ (Other 0 (by decide) v false) (Other 0 (by decide) v true)]
         have H := congrArg (fun z : FixedBitMultitape.Config DenseMACUnframePhase 6 =>
@@ -2273,7 +2295,7 @@ private theorem mountedDdfHGCDFirstRightClean₃ {k p : Nat} [Fact p.Prime]
           PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macUnframeAt)] at H ⊢
         exact H
       · change out (P.address (seedPort 1 v)) =
-          (ddfHGCDFirstImage .ready false ⟨[],cells⟩ ⟨[],ddfHGCDFirstRawCells cells⟩ ⟨[],[]⟩).2
+          (ddfHGCDFirstImage .ready false ⟨pre,cells⟩ ⟨[],ddfHGCDFirstRawCells cells⟩ ⟨[],[]⟩).2
             (seedPort 1 v)
         rw [Off _ (Other 1 (by decide) v false) (Other 1 (by decide) v true)]
         have H := congrArg (fun z : FixedBitMultitape.Config DenseMACUnframePhase 6 =>
@@ -2306,6 +2328,70 @@ private theorem mountedDdfHGCDFirstRightClean₃ {k p : Nat} [Fact p.Prime]
       rw [H,←TmpPort v,P.selected] at A
       cases A
     exact (Off _ (E false) (E true)).trans ((Keep _ A B).trans (Frame _ A B))
+
+
+open PrimeFieldFactorization in
+private theorem mountedDdfHGCDFirstRightClean₃ {k p : Nat} [Fact p.Prime]
+    (b : Fin (tapesR₀ k+1) → Tape Bool) (s : Nat) (gs : List (ZMod p)) (Nonempty : gs≠[])
+    (On : residentTapeView (ddfHGCDFirstRightPorts₃ k) (.copy,b)=
+      ddfHGCDFirstImage .copy false ⟨[],PublicFactorInputCodec.paddedCoefficients gs⟩ ⟨[],[]⟩ ⟨[],[]⟩)
+    (Mark : ∀ v, b (ddfHGCDFirstMark₃ k v)=(seedPlace ⟨[],List.replicate s true⟩ v).move .left) :
+    let P := ddfHGCDFirstRightPorts₃ k
+    let cells := PublicFactorInputCodec.paddedCoefficients gs
+    ∃ (j : Nat) (out : Fin (tapesR₀ k+1) → Tape Bool),
+      j≤2*(cells.length+1)+(2*gs.length+2) ∧
+      (ddfHGCDFirstRaw₃ k).runToHalt j (.inr (.inl (false,.copy)),b)=
+        some (j,(.inr (.inr .ready),out)) ∧
+      residentTapeView P (.ready,out)=ddfHGCDFirstImage .ready false
+        ⟨[],cells⟩ ⟨[],ddfHGCDFirstRawCells cells⟩ ⟨[],[]⟩ ∧
+      (∀ v, out (ddfHGCDFirstMark₃ k v)=seedPlace ⟨[],List.replicate (s+gs.length-1) true⟩ v) ∧
+      ∀ a, P.select a=none → ¬ddfHGCDFirstOnMark₃ k a → out a=b a :=
+  mountedDdfHGCDFirstRightCleanAt₃ b s [] gs Nonempty On Mark
+
+
+open PrimeFieldFactorization in
+/-- The left pass leaves all three right ports untouched: the parked
+    source and two originally blank native work pairs. The joined count
+    is outside their view and is obtained separately from the paid gate. -/
+private theorem ddfHGCDFirstRightInputOfFrameAt₃ {k p : Nat} [Fact p.Prime]
+    (bank mid : Fin (tapesR₀ k+1) → Tape Bool) (pre : List PackedCell) (gs : List (ZMod p))
+    (Blank : ∀ i, bank ((warmDdfC0LoanPorts₃ k).address i)=Tape.mk₁ [])
+    (G : ∀ v, bank (ddfBRSourcePair₃ k (false,v))=
+      macPackedTape ⟨pre,PublicFactorInputCodec.paddedCoefficients gs⟩ v)
+    (Frame : ∀ a, (ddfBRUnframePorts₃ k).select a=none →
+      ¬ddfHGCDFirstOnMark₃ k a → mid a=bank a) :
+    let target := ddfHGCDFirstImage .copy false
+      ⟨pre,PublicFactorInputCodec.paddedCoefficients gs⟩ ⟨[],[]⟩ ⟨[],[]⟩
+    residentTapeView (ddfHGCDFirstRightPorts₃ k) (.copy,mid)=target := by
+  intro target
+  have Apart (i j : Fin 3) (v u : Bool) : ddfBRUnframeRole i v≠ddfHGCDFirstRightRole j u := by
+    revert i j v u
+    decide
+  have Off (i : Fin 3) (v : Bool) :
+      (ddfBRUnframePorts₃ k).select ((ddfHGCDFirstRightPorts₃ k).address (seedPort i v))=none := by
+    cases E : (ddfBRUnframePorts₃ k).select ((ddfHGCDFirstRightPorts₃ k).address (seedPort i v)) with
+    | none => rfl
+    | some j =>
+      have A := (ddfBRUnframePorts₃ k).exactSelect _ _ E
+      have J : seedPort (ddfBRUnframeNumber j).1 (ddfBRUnframeNumber j).2=j :=
+        ddfBRUnframeNumber.symm_apply_apply j
+      rw [←J,ddfBRUnframeAt₃,ddfHGCDFirstRightAt₃] at A
+      exact (Apart _ _ _ _ (ddfBROwner_inj₃ k A)).elim
+  have At (i : Fin 3) (v : Bool) :
+      mid ((ddfHGCDFirstRightPorts₃ k).address (seedPort i v))=
+        target.2 (seedPort i v) := by
+    rw [Frame _ (Off i v) (ddfHGCDFirstMarkOffRight₃ k (seedPort i v)),ddfHGCDFirstRightAt₃]
+    simp only [target,(ddf_hgcd_origin CSLibDenseMACPrefix
+      PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macUnframeAt)]
+    fin_cases i
+    · exact G v
+    · exact Blank _
+    · exact Blank _
+  refine Prod.ext rfl (funext fun j => ?_)
+  let u := ddfBRUnframeNumber j
+  have J : seedPort u.1 u.2=j := ddfBRUnframeNumber.symm_apply_apply j
+  rw [←J]
+  exact At u.1 u.2
 
 
 /-- Raw R, the actual last test coefficient, and a real record count,
