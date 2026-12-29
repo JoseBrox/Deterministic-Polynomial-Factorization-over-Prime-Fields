@@ -8854,6 +8854,593 @@ theorem mounted_binary_five_metadata_after_root {C k k₀ : Nat} (live : Lanes)
     cases lane <;> rfl
   exact ⟨entry,rfl,read,((arm.join wipe).join take).join endRun⟩
 
+private def schoolbookAccumulationDone : SchoolbookProductState → Bool
+  | .choose _ right _ _ _ _ => right.rest.isEmpty
+  | _ => false
+
+private def schoolbookAccumulationTick (s : SchoolbookProductState) :
+    SchoolbookProductState × List Bool :=
+  if schoolbookAccumulationDone s then (s,[]) else schoolbookProductTick s
+
+private theorem schoolbookAccumulationIdle (s : SchoolbookProductState)
+    (H : schoolbookAccumulationDone s = true) : schoolbookAccumulationTick s = (s,[]) := by
+  simp only [schoolbookAccumulationTick,H,ite_true]
+
+/-- Seed, multiply, and retired tail are successive phases. In particular
+the old empty-right choice cannot leave for copy and later return to choose. -/
+private def binaryFiveSchoolbookRank : SchoolbookProductState → Nat
+  | .seed _ _ _ => 0
+  | .choose _ _ _ _ _ _ | .add _ _ _ _ _ | .delay _ _ _ _ _ _ => 1
+  | .copy _ _ _ _ | .wipe _ _ _ | .ready _ => 2
+
+private theorem binaryFiveSchoolbookRank_step (s : SchoolbookProductState) :
+    binaryFiveSchoolbookRank s ≤ binaryFiveSchoolbookRank (schoolbookProductTick s).1 := by
+  cases s with
+  | seed => exact Nat.zero_le _
+  | choose left right acc ruler delay product =>
+    rcases right with ⟨past,rest⟩
+    cases rest with
+    | nil => exact (by decide : (1 : Nat) ≤ 2)
+    | cons b bs => exact Nat.le_refl 1
+  | add b a right ruler product =>
+    rcases a with ⟨phase,acc,delay,sample⟩
+    cases phase <;> exact Nat.le_refl 1
+  | delay d left right acc ruler product =>
+    rcases d with ⟨phase,shift⟩
+    cases phase <;> exact Nat.le_refl 1
+  | copy q left right delay =>
+    rcases q with ⟨phase,word,width,chunk⟩
+    cases phase <;> exact Nat.le_refl 2
+  | wipe =>
+    simp only [schoolbookProductTick]
+    split <;> exact Nat.le_refl 2
+  | ready => exact Nat.le_refl 2
+
+private theorem binaryFiveSchoolbookRank_run (j : Nat) (s : SchoolbookProductState) :
+    binaryFiveSchoolbookRank s ≤ binaryFiveSchoolbookRank (execute schoolbookProductTick j s).1 := by
+  induction j generalizing s with
+  | zero => exact Nat.le_refl _
+  | succ j ih => exact (binaryFiveSchoolbookRank_step s).trans (ih (schoolbookProductTick s).1)
+
+/-- Proof-only view of the same multiply rows on the actual right history
+and parked outer ruler. The active shift ruler inside delay is untouched. -/
+private def binaryFiveSchoolbookFrame (history : List Bool) (park : WordHead) :
+    SchoolbookProductState → SchoolbookProductState
+  | .choose left right acc _ shift product =>
+    .choose left ⟨right.past++history,right.rest⟩ acc park shift product
+  | .add b a right _ product =>
+    .add b a ⟨right.past++history,right.rest⟩ park product
+  | .delay d left right acc _ product =>
+    .delay d left ⟨right.past++history,right.rest⟩ acc park product
+  | s => s
+
+private theorem binaryFiveSchoolbookFrame_step (history : List Bool) (park : WordHead)
+    (s : SchoolbookProductState) (H : binaryFiveSchoolbookRank s=1)
+    (N : binaryFiveSchoolbookRank (schoolbookProductTick s).1=1) :
+    schoolbookAccumulationTick (binaryFiveSchoolbookFrame history park s) =
+      let q := schoolbookProductTick s
+      (binaryFiveSchoolbookFrame history park q.1,q.2) := by
+  cases s with
+  | choose left right acc ruler shift product =>
+    rcases right with ⟨past,rest⟩
+    cases rest with
+    | nil =>
+      change (2 : Nat)=1 at N
+      omega
+    | cons b bs => rfl
+  | add b a right ruler product =>
+    rcases a with ⟨phase,acc,delay,sample⟩
+    cases phase <;> rfl
+  | delay d left right acc ruler product =>
+    rcases d with ⟨phase,shift⟩
+    cases phase <;> rfl
+  | seed =>
+    change (0 : Nat)=1 at H
+    omega
+  | copy | wipe | ready =>
+    change (2 : Nat)=1 at H
+    omega
+
+private theorem binaryFiveSchoolbookFrame_run (history : List Bool) (park : WordHead)
+    (j : Nat) (s : SchoolbookProductState) (H : binaryFiveSchoolbookRank s=1)
+    (T : binaryFiveSchoolbookRank (execute schoolbookProductTick j s).1=1) :
+    execute schoolbookAccumulationTick j (binaryFiveSchoolbookFrame history park s) =
+      let q := execute schoolbookProductTick j s
+      (binaryFiveSchoolbookFrame history park q.1,q.2) := by
+  induction j generalizing s with
+  | zero => rfl
+  | succ j ih =>
+    let q := schoolbookProductTick s
+    have HR : binaryFiveSchoolbookRank (execute schoolbookProductTick j q.1).1=1 := T
+    have Lo : 1 ≤ binaryFiveSchoolbookRank q.1 := by
+      simpa only [H] using binaryFiveSchoolbookRank_step s
+    have Hi : binaryFiveSchoolbookRank q.1 ≤ 1 := by
+      simpa only [HR] using binaryFiveSchoolbookRank_run j q.1
+    have Mid : binaryFiveSchoolbookRank q.1=1 := Nat.le_antisymm Hi Lo
+    have Row := binaryFiveSchoolbookFrame_step history park s H Mid
+    change schoolbookAccumulationTick (binaryFiveSchoolbookFrame history park s) =
+      (binaryFiveSchoolbookFrame history park q.1,q.2) at Row
+    rw [execute.eq_2,Row]
+    change ((execute schoolbookAccumulationTick j (binaryFiveSchoolbookFrame history park q.1)).1,
+      q.2++(execute schoolbookAccumulationTick j (binaryFiveSchoolbookFrame history park q.1)).2) =
+      (binaryFiveSchoolbookFrame history park (execute schoolbookProductTick j q.1).1,
+        q.2++(execute schoolbookProductTick j q.1).2)
+    rw [ih q.1 Mid HR]
+
+private def binaryFiveSchoolbookReference (xs pre todo : List Bool) (Y : Nat)
+    (product : WordHead) : SchoolbookProductState :=
+  .choose ⟨[],xs⟩ ⟨pre.reverse,todo⟩
+    ⟨[],canonicalBits (xs.length+Y+1) (represented id xs*represented id pre)⟩
+    ⟨[],List.replicate (xs.length+Y) true⟩ ⟨[],List.replicate pre.length true⟩ product
+
+/-- Literal public one-row receipt, joined without exposing the private
+Base helper. These are proof views, never a mounted reference program. -/
+private theorem binaryFiveSchoolbookReferenceRows (xs pre todo : List Bool) (Y : Nat)
+    (product : WordHead) (len : pre.length+todo.length=Y) :
+    ChargedSegment schoolbookProductTick (binaryFiveSchoolbookReference xs pre todo Y product)
+      (binaryFiveSchoolbookReference xs (pre++todo) [] Y product) []
+      (todo.length*(2*(xs.length+Y)+2*Y+10)) := by
+  induction todo generalizing pre with
+  | nil => exact ⟨0,Nat.zero_le _,by simp [execute]⟩
+  | cons b todo ih =>
+    have A : ChargedSegment schoolbookProductTick
+        (binaryFiveSchoolbookReference xs pre (b::todo) Y product)
+        (binaryFiveSchoolbookReference xs (pre++[b]) todo Y product) []
+        (2*(xs.length+Y)+2*pre.length+10) :=
+      mountedSchoolbookRow xs pre todo b Y product len
+    have L : (pre++[b]).length+todo.length=Y := by simp at len ⊢; omega
+    obtain ⟨j,hj,J⟩ := A.join (ih (pre++[b]) L)
+    refine ⟨j,?_,?_⟩
+    · rw [List.length_cons,Nat.succ_mul]
+      have P : pre.length ≤ Y := by simp at len; omega
+      omega
+    · simpa only [List.append_assoc,List.singleton_append,List.nil_append] using J
+
+private theorem binaryFiveSchoolbookZero (n : Nat) :
+    canonicalBits n 0 = List.replicate n false := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    change false :: canonicalBits n 0 = List.replicate (n+1) false
+    rw [List.replicate_succ,ih]
+
+/-- The witness time is the original one-row loop's exact elapsed time;
+there is no copy, output rotation or reinitialization of the parked words. -/
+private theorem mountedSchoolbookAccumulation (xs ys history : List Bool) (parkA parkB : WordHead) :
+    let n := xs.length+ys.length
+    ChargedSegment schoolbookAccumulationTick
+      (.choose ⟨[],xs⟩ ⟨history,ys⟩ ⟨[],List.replicate (n+1) false⟩ parkA
+        ⟨[],[]⟩ parkB)
+      (.choose ⟨[],xs⟩ ⟨ys.reverse++history,[]⟩
+        ⟨[],canonicalBits (n+1) (represented id xs*represented id ys)⟩ parkA
+        ⟨[],List.replicate ys.length true⟩ parkB)
+      [] (ys.length*(2*n+2*ys.length+10)) := by
+  intro n
+  let src := binaryFiveSchoolbookReference xs [] ys ys.length parkB
+  let dst := binaryFiveSchoolbookReference xs ys [] ys.length parkB
+  obtain ⟨j,hj,R⟩ := binaryFiveSchoolbookReferenceRows xs [] ys ys.length parkB (by simp)
+  have E : execute schoolbookProductTick j src = (dst,[]) := by
+    simpa only [src,dst,List.nil_append] using R
+  have T : binaryFiveSchoolbookRank (execute schoolbookProductTick j src).1=1 := by
+    rw [E]
+    rfl
+  have Run := binaryFiveSchoolbookFrame_run history parkA j src rfl T
+  rw [E] at Run
+  refine ⟨j,hj,?_⟩
+  simpa only [src,dst,binaryFiveSchoolbookReference,binaryFiveSchoolbookFrame,List.reverse_nil,
+    List.nil_append,List.length_nil,List.replicate_zero,represented,Nat.mul_zero,
+    binaryFiveSchoolbookZero,n] using Run
+
+/-- Only fields still needed after the first canonical root. The released
+Euler exponent and logical operands t1/t2 are not copied into the park. -/
+private structure BinaryFiveSquarePark (k : Nat) where
+  site : SharedSiteEndpoint.Blank
+  held : FirstEulerHeld k
+  prime : WordHead
+  trial : SharedSiteEulerSeat.Park
+  roles : TapeRoles
+  lane : EulerOrientOutput
+  other : WordHead
+  markLeft : List EulerExponent.Mark
+  markRight : List EulerExponent.Mark
+  disc : EraseHead Cell
+  form : EraseHead Cell
+
+private def binaryFiveSquarePark (site : SharedSiteEndpoint.Blank) (h : BinaryFiveMetaHold k)
+    (d f : EraseHead Cell) : BinaryFiveSquarePark k :=
+  let other := match h.lane with
+    | .original => h.multiplier
+    | .appended => (selectRoles h.roles h.operands).t0
+  ⟨site,h.held,h.prime,h.park,h.roles,h.lane,other,h.markLeft,h.markRight,d,f⟩
+
+private abbrev BinaryFiveSquareWipe :=
+  EraseHead Bool × EraseHead Bool × EraseHead Bool
+
+private def binaryFiveWordReclaim (w : WordHead) : EraseHead Bool := ⟨.gather,w.past,w.rest⟩
+
+private def binaryFiveSquareWipeIn (h : BinaryFiveMetaHold k) : BinaryFiveSquareWipe :=
+  let ts := selectRoles h.roles h.operands
+  (binaryFiveWordReclaim ts.t1,binaryFiveWordReclaim ts.t2,binaryFiveWordReclaim h.exponent)
+
+private def binaryFiveSquareWipeTick (s : BinaryFiveSquareWipe) : BinaryFiveSquareWipe × List Bool :=
+  (((eraseHeadTick s.1).1,(eraseHeadTick s.2.1).1,(eraseHeadTick s.2.2).1),[])
+
+private def binaryFiveWordClean : EraseHead Bool → Bool
+  | ⟨.ready,[],[]⟩ => true
+  | _ => false
+
+private def binaryFiveSquareWiped (s : BinaryFiveSquareWipe) : Bool :=
+  (binaryFiveWordClean s.1 && binaryFiveWordClean s.2.1) && binaryFiveWordClean s.2.2
+
+private inductive BinaryFiveSquareSeedPhase where
+  | scan | extra | signBack | back | extraBack | ready
+
+private structure BinaryFiveSquareSeed where
+  phase : BinaryFiveSquareSeedPhase
+  root : WordHead
+  sample : WordHead
+  delay : WordHead
+  acc : WordHead
+  guide : List Cell
+
+private def binaryFiveWordLeft (h : WordHead) : WordHead :=
+  match h.past with
+  | b::bs => ⟨bs,b::h.rest⟩
+  | [] => h
+
+private def binaryFiveBlankWrite (h : WordHead) (b : Bool) : WordHead :=
+  ⟨b::h.past,[]⟩
+
+private def binaryFiveSquareSeedTick (s : BinaryFiveSquareSeed) :
+    BinaryFiveSquareSeed × List Bool :=
+  ((match s.phase with
+    | .scan =>
+      match s.root.rest,s.sample.rest,s.acc.rest with
+      | b::bs,[],[] =>
+        {s with phase := .extra,root := s.root.advance b bs,sample := binaryFiveBlankWrite s.sample b,acc := binaryFiveBlankWrite s.acc false,guide := .stop::s.guide}
+      | [],[],[] => {s with phase := .signBack,acc := binaryFiveBlankWrite s.acc false}
+      | _,_,_ => s
+    | .extra =>
+      match s.acc.rest with
+      | [] => {s with phase := .scan,acc := binaryFiveBlankWrite s.acc false}
+      | _::_ => s
+    | .signBack => {s with phase := .back,acc := binaryFiveWordLeft s.acc}
+    | .back =>
+      match s.guide,s.root.past,s.sample.past,s.acc.past with
+      | .stop::gs,_::_,_::_,_::_ =>
+        {s with phase := .extraBack,root := binaryFiveWordLeft s.root,sample := binaryFiveWordLeft s.sample,acc := binaryFiveWordLeft s.acc,guide := gs}
+      | [.start],_,_,_ => {s with phase := .ready}
+      | _,_,_,_ => s
+    | .extraBack => {s with phase := .back,acc := binaryFiveWordLeft s.acc}
+    | .ready => s),[])
+
+private def binaryFiveSquareSeedReady (s : BinaryFiveSquareSeed) : Bool :=
+  match s.phase with | .ready => true | _ => false
+
+private structure BinaryFiveSquareReturn where
+  root : WordHead
+  sample : WordHead
+  delay : WordHead
+  acc : WordHead
+  modulus : WordHead
+  base : WordHead
+
+private def binaryFiveSquareReturnTick (s : BinaryFiveSquareReturn) :
+    BinaryFiveSquareReturn × List Bool :=
+  match s.delay.rest,s.root.past with
+  | true::ds,_::_ =>
+    ({s with root := binaryFiveWordLeft s.root,delay := s.delay.advance true ds},[])
+  | _,_ => (s,[])
+
+private def binaryFiveSquareReturnReady (s : BinaryFiveSquareReturn) : Bool :=
+  s.delay.rest.isEmpty
+
+private abbrev BinaryFiveSquareClear := EraseHead Bool × EraseHead Bool
+
+private def binaryFiveSquareClearTick (s : BinaryFiveSquareClear) : BinaryFiveSquareClear × List Bool :=
+  (((eraseHeadTick s.1).1,(eraseHeadTick s.2).1),[])
+
+private def binaryFiveSquareCleared (s : BinaryFiveSquareClear) : Bool :=
+  binaryFiveWordClean s.1 && binaryFiveWordClean s.2
+
+private inductive BinaryFiveSquare (k : Nat) where
+  | prior (s : BinaryFiveMeta k)
+  | wiping (park : BinaryFiveSquarePark k) (p base root : WordHead) (guide : List Cell)
+      (w : BinaryFiveSquareWipe)
+  | seeding (park : BinaryFiveSquarePark k) (p base : WordHead) (s : BinaryFiveSquareSeed)
+  | running (park : BinaryFiveSquarePark k) (guide : List Cell) (s : SchoolbookProductState)
+  | returning (park : BinaryFiveSquarePark k) (guide : List Cell) (s : BinaryFiveSquareReturn)
+  | cleaning (park : BinaryFiveSquarePark k) (guide : List Cell) (p base root acc : WordHead)
+      (work : BinaryFiveSquareClear)
+  | ready (park : BinaryFiveSquarePark k) (guide : List Cell) (p base root acc : WordHead)
+      (sample delay : WordHead)
+
+/-- On the reached metadata row only, recycle the old Euler t1/t2 and
+exponent as sample/delay/accumulator. During multiplication, p and base
+sit in the two dormant reference ports; the pre-copy stop never opens them. -/
+private def binaryFiveSquareTick (live : Lanes) :
+    BinaryFiveSquare k → BinaryFiveSquare k × List Event
+  | .prior (.form site h .ready d f) =>
+    (.wiping (binaryFiveSquarePark site h d f) h.modulus h.base (binaryFiveMetaReadout h)
+      h.guide (binaryFiveSquareWipeIn h),[])
+  | .prior s =>
+    let z := binaryFiveMetaTick live s
+    (.prior z.1,z.2)
+  | .wiping park p base root guide w =>
+    if binaryFiveSquareWiped w then
+      (.seeding park p base ⟨.scan,root,⟨w.1.past,w.1.rest⟩,
+        ⟨w.2.1.past,w.2.1.rest⟩,⟨w.2.2.past,w.2.2.rest⟩,guide⟩,[])
+    else (.wiping park p base root guide (binaryFiveSquareWipeTick w).1,[])
+  | .seeding park p base s =>
+    if binaryFiveSquareSeedReady s then
+      (.running park s.guide (.choose s.sample s.root s.acc p s.delay base),[])
+    else (.seeding park p base (binaryFiveSquareSeedTick s).1,[])
+  | .running park guide s =>
+    if schoolbookAccumulationDone s then
+      match s with
+      | .choose sample root acc p delay base =>
+        (.returning park guide ⟨root,sample,delay,acc,p,base⟩,[])
+      | _ => (.running park guide s,[])
+    else (.running park guide (schoolbookAccumulationTick s).1,[])
+  | .returning park guide s =>
+    if binaryFiveSquareReturnReady s then
+      (.cleaning park guide s.modulus s.base s.root s.acc
+        (binaryFiveWordReclaim s.sample,binaryFiveWordReclaim s.delay),[])
+    else (.returning park guide (binaryFiveSquareReturnTick s).1,[])
+  | .cleaning park guide p base root acc w =>
+    if binaryFiveSquareCleared w then
+      (.ready park guide p base root acc ⟨w.1.past,w.1.rest⟩ ⟨w.2.past,w.2.rest⟩,[])
+    else (.cleaning park guide p base root acc (binaryFiveSquareClearTick w).1,[])
+  | s@(.ready _ _ _ _ _ _ _ _) => (s,[])
+
+private theorem binaryFiveSquareWipe_run (s : BinaryFiveSquareWipe) (i : Nat) :
+    execute binaryFiveSquareWipeTick i s =
+      (((execute eraseHeadTick i s.1).1,(execute eraseHeadTick i s.2.1).1,
+        (execute eraseHeadTick i s.2.2).1),[]) := by
+  induction i generalizing s with
+  | zero => cases s; rfl
+  | succ i ih => simp only [execute.eq_2,binaryFiveSquareWipeTick,ih,List.nil_append]
+
+private theorem binaryFiveSquareClear_run (s : BinaryFiveSquareClear) (i : Nat) :
+    execute binaryFiveSquareClearTick i s =
+      (((execute eraseHeadTick i s.1).1,(execute eraseHeadTick i s.2).1),[]) := by
+  induction i generalizing s with
+  | zero => cases s; rfl
+  | succ i ih => simp only [execute.eq_2,binaryFiveSquareClearTick,ih,List.nil_append]
+
+private def binaryFiveSquareWipeCost (h : BinaryFiveMetaHold k) : Nat :=
+  let t := selectRoles h.roles h.operands
+  max (eraseCost t.t1.past t.t1.rest)
+    (max (eraseCost t.t2.past t.t2.rest) (eraseCost h.exponent.past h.exponent.rest))
+
+private def binaryFiveSquareClearCost (xs : List Bool) : Nat :=
+  max (eraseCost ([] : List Bool) xs) (eraseCost (List.replicate xs.length true) [])
+
+private theorem binaryFiveSquareSeed_forward
+    (xs rp sp ap : List Bool) (delay : WordHead) (guide : List Cell) :
+    execute binaryFiveSquareSeedTick (2*xs.length+2)
+      ⟨.scan,⟨rp,xs⟩,⟨sp,[]⟩,delay,⟨ap,[]⟩,guide⟩ =
+      (⟨.back,⟨xs.reverse++rp,[]⟩,⟨xs.reverse++sp,[]⟩,delay,
+        ⟨List.replicate (2*xs.length) false++ap,[false]⟩,
+        List.replicate xs.length .stop++guide⟩,[]) := by
+  induction xs generalizing rp sp ap guide with
+  | nil => rfl
+  | cons b bs ih =>
+    let s : BinaryFiveSquareSeed := ⟨.scan,⟨rp,b::bs⟩,⟨sp,[]⟩,delay,⟨ap,[]⟩,guide⟩
+    let t : BinaryFiveSquareSeed := ⟨.scan,⟨b::rp,bs⟩,⟨b::sp,[]⟩,delay,
+      ⟨false::false::ap,[]⟩,.stop::guide⟩
+    have H : execute binaryFiveSquareSeedTick 2 s = (t,[]) := rfl
+    change execute binaryFiveSquareSeedTick (2*(b::bs).length+2) s = _
+    rw [show 2*(b::bs).length+2 = 2+(2*bs.length+2) by simp; omega,execute_add,H]
+    simp only [List.nil_append,t,ih,List.reverse_cons,List.append_assoc,List.singleton_append,
+      List.length_cons]
+    have Z : List.replicate (2*(bs.length+1)) false =
+        List.replicate (2*bs.length) false++[false,false] := by
+      rw [show 2*(bs.length+1) = 2*bs.length+2 by omega,List.replicate_add]
+      rfl
+    simp [Z,List.replicate_succ',List.append_assoc]
+
+private theorem binaryFiveSquareSeed_back
+    (bs rp sp ap r s a : List Bool) (delay : WordHead) :
+    execute binaryFiveSquareSeedTick (2*bs.length+1)
+      ⟨.back,⟨bs++rp,r⟩,⟨bs++sp,s⟩,delay,⟨List.replicate (2*bs.length) false++ap,a⟩,
+        List.replicate bs.length .stop++[.start]⟩ =
+      (⟨.ready,⟨rp,bs.reverse++r⟩,⟨sp,bs.reverse++s⟩,delay,
+        ⟨ap,List.replicate (2*bs.length) false++a⟩,[.start]⟩,[]) := by
+  induction bs generalizing r s a with
+  | nil => rfl
+  | cons b bs ih =>
+    let u : BinaryFiveSquareSeed :=
+      ⟨.back,⟨(b::bs)++rp,r⟩,⟨(b::bs)++sp,s⟩,delay,
+        ⟨List.replicate (2*(b::bs).length) false++ap,a⟩,
+        List.replicate (b::bs).length .stop++[.start]⟩
+    let v : BinaryFiveSquareSeed :=
+      ⟨.back,⟨bs++rp,b::r⟩,⟨bs++sp,b::s⟩,delay,⟨List.replicate (2*bs.length) false++ap,
+        false::false::a⟩,List.replicate bs.length .stop++[.start]⟩
+    have H : execute binaryFiveSquareSeedTick 2 u = (v,[]) := by
+      have Q : List.replicate (2*(b::bs).length) false =
+          false::false::List.replicate (2*bs.length) false := by
+        rw [show 2*(b::bs).length = 2*bs.length+2 by simp; omega]
+        rfl
+      unfold u
+      rw [Q]
+      rfl
+    change execute binaryFiveSquareSeedTick (2*(b::bs).length+1) u = _
+    rw [show 2*(b::bs).length+1 = 2+(2*bs.length+1) by simp; omega,execute_add,H]
+    simp only [List.nil_append,v,ih,List.reverse_cons,List.append_assoc,List.singleton_append,
+      List.length_cons]
+    rw [show 2*(bs.length+1) = 2*bs.length+2 by omega,List.replicate_add]
+    simp only [List.append_assoc]
+    rw [show List.replicate 2 false ++ a = false::false::a from rfl]
+
+private theorem binaryFiveSquareSeed_exact (bits past : List Bool) :
+    execute binaryFiveSquareSeedTick (4*bits.length+3)
+      ⟨.scan,⟨past,bits⟩,⟨[],[]⟩,⟨[],[]⟩,⟨[],[]⟩,[.start]⟩ =
+      (⟨.ready,⟨past,bits⟩,⟨[],bits⟩,⟨[],[]⟩,⟨[],List.replicate (2*bits.length+1) false⟩,
+        [.start]⟩,[]) := by
+  rw [show 4*bits.length+3 = (2*bits.length+2)+(2*bits.length+1) by omega,execute_add,
+    binaryFiveSquareSeed_forward]
+  have B := binaryFiveSquareSeed_back bits.reverse past [] [] [] [] [false] ⟨[],[]⟩
+  simp only [List.length_reverse,List.reverse_reverse,List.append_nil] at B ⊢
+  rw [← List.replicate_succ'] at B
+  simpa only [List.nil_append] using B
+
+private theorem binaryFiveSquareReturn_run
+    (bs past unread dp : List Bool) (sample acc p base : WordHead) :
+    execute binaryFiveSquareReturnTick bs.length
+      ⟨⟨bs++past,unread⟩,sample,⟨dp,List.replicate bs.length true⟩,acc,p,base⟩ =
+      (⟨⟨past,bs.reverse++unread⟩,sample,⟨List.replicate bs.length true++dp,[]⟩,acc,p,base⟩,[]) := by
+  induction bs generalizing unread dp with
+  | nil => rfl
+  | cons b bs ih =>
+    rw [List.length_cons,execute.eq_2]
+    have Mark : List.replicate bs.length true++true::dp = true::(List.replicate bs.length true++dp) := by
+      change List.replicate bs.length true++([true]++dp) = _
+      rw [← List.append_assoc,← List.replicate_succ',List.replicate_succ]
+      rfl
+    simp only [List.cons_append,List.replicate_succ,binaryFiveSquareReturnTick,binaryFiveWordLeft,
+      WordHead.advance,List.nil_append,ih,List.reverse_cons,List.append_assoc,Mark]
+
+private theorem binaryFiveWordClean_eq (s : EraseHead Bool) (H : binaryFiveWordClean s = true) :
+    s = ⟨.ready,[],[]⟩ := by
+  rcases s with ⟨m,l,r⟩
+  cases m <;> cases l <;> cases r <;> first | rfl | cases H
+
+private theorem binaryFiveSquareWipe_idle (s : BinaryFiveSquareWipe)
+    (H : binaryFiveSquareWiped s = true) : (binaryFiveSquareWipeTick s).1 = s := by
+  rcases s with ⟨a,b,c⟩
+  simp only [binaryFiveSquareWiped,Bool.and_eq_true] at H
+  rw [binaryFiveWordClean_eq a H.1.1,binaryFiveWordClean_eq b H.1.2,binaryFiveWordClean_eq c H.2]
+  rfl
+
+private theorem binaryFiveSquareClear_idle (s : BinaryFiveSquareClear)
+    (H : binaryFiveSquareCleared s = true) : (binaryFiveSquareClearTick s).1 = s := by
+  rcases s with ⟨a,b⟩
+  simp only [binaryFiveSquareCleared,Bool.and_eq_true] at H
+  rw [binaryFiveWordClean_eq a H.1,binaryFiveWordClean_eq b H.2]
+  rfl
+
+private theorem binaryFiveSquareSeed_idle (s : BinaryFiveSquareSeed)
+    (H : binaryFiveSquareSeedReady s = true) : (binaryFiveSquareSeedTick s).1 = s := by
+  cases s with
+  | mk phase r l d a g => cases phase <;> first | rfl | cases H
+
+private theorem binaryFiveSquareReturn_idle (s : BinaryFiveSquareReturn)
+    (H : binaryFiveSquareReturnReady s = true) : (binaryFiveSquareReturnTick s).1 = s := by
+  cases R : s.delay.rest with
+  | nil => simp only [binaryFiveSquareReturnTick,R]
+  | cons b bs => simp only [binaryFiveSquareReturnReady,R,List.isEmpty_cons,Bool.false_eq_true] at H
+
+/-- From the literal formed board, this borrows only the three spent
+Euler owners. The selected root and companion return untouched, and the
+actual old exponent lane now holds the unsigned square with its high
+zero. No additional product lane, reread of p, or old output-copy row. -/
+theorem mounted_binary_five_square_after_metadata (live : Lanes)
+    (site : SharedSiteEndpoint.Blank) (h : BinaryFiveMetaHold k) (d f : EraseHead Cell)
+    (guide : h.guide = [.start]) :
+    let root := binaryFiveMetaReadout h
+    let bits := root.rest
+    let n := bits.length
+    let sq := canonicalBits (2*n+1) (represented id bits*represented id bits)
+    ChargedSegment (binaryFiveSquareTick live) (.prior (.form site h .ready d f))
+      (.ready (binaryFiveSquarePark site h d f) [.start] h.modulus h.base root ⟨[],sq⟩
+        ⟨[],[]⟩ ⟨[],[]⟩) []
+      (((1+binaryFiveSquareWipeCost h)+1)+(4*n+3)+1+
+        n*(6*n+10)+1+n+1+binaryFiveSquareClearCost bits+1) := by
+  intro root bits n sq
+  let park := binaryFiveSquarePark site h d f
+  let tick := binaryFiveSquareTick (k:=k) live
+  let cell : EraseHead Bool := ⟨.ready,[],[]⟩
+  let blank : WordHead := ⟨[],[]⟩
+  let w := binaryFiveSquareWipeIn h
+  let cap := binaryFiveSquareWipeCost h
+  let q := selectRoles h.roles h.operands
+  let wiping := fun v : BinaryFiveSquareWipe => BinaryFiveSquare.wiping park h.modulus h.base root h.guide v
+  let seeding := fun v : BinaryFiveSquareSeed => BinaryFiveSquare.seeding park h.modulus h.base v
+  let running := fun v : SchoolbookProductState => BinaryFiveSquare.running park [.start] v
+  let returning := fun v : BinaryFiveSquareReturn => BinaryFiveSquare.returning park [.start] v
+  let cleaning := fun v : BinaryFiveSquareClear =>
+    BinaryFiveSquare.cleaning park [.start] h.modulus h.base root ⟨[],sq⟩ v
+  have W : execute binaryFiveSquareWipeTick cap w = ((cell,cell,cell),[]) := by
+    rw [binaryFiveSquareWipe_run]
+    change (((execute eraseHeadTick cap ⟨.gather,q.t1.past,q.t1.rest⟩).1,
+      (execute eraseHeadTick cap ⟨.gather,q.t2.past,q.t2.rest⟩).1,
+      (execute eraseHeadTick cap ⟨.gather,h.exponent.past,h.exponent.rest⟩).1),[]) = _
+    rw [eraseHeadAtCap _ _ _ (show eraseCost q.t1.past q.t1.rest ≤ cap from le_max_left _ _),
+      eraseHeadAtCap _ _ _ (show eraseCost q.t2.past q.t2.rest ≤ cap from
+        (le_max_left _ _).trans (le_max_right _ _)),
+      eraseHeadAtCap _ _ _ (show eraseCost h.exponent.past h.exponent.rest ≤ cap from
+        (le_max_right _ _).trans (le_max_right _ _))]
+  have A : ChargedSegment tick (.prior (.form site h .ready d f)) (wiping w) [] 1 :=
+    ⟨1,le_rfl,rfl⟩
+  have B := retry_before tick binaryFiveSquareWipeTick binaryFiveSquareWiped wiping
+    binaryFiveSquareWipe_idle
+    (by intro s E; simp only [tick,wiping,binaryFiveSquareTick,E,Bool.false_eq_true,ite_false])
+    w (cell,cell,cell) cap (congrArg Prod.fst W)
+  let seed : BinaryFiveSquareSeed := ⟨.scan,root,blank,blank,blank,[.start]⟩
+  let seeded : BinaryFiveSquareSeed :=
+    ⟨.ready,root,⟨[],bits⟩,blank,⟨[],List.replicate (2*n+1) false⟩,[.start]⟩
+  have C : ChargedSegment tick (wiping (cell,cell,cell)) (seeding seed) [] 1 := by
+    refine ⟨1,le_rfl,?_⟩
+    change (seeding ⟨.scan,root,blank,blank,blank,h.guide⟩,[]) = _
+    rw [guide]
+  have eta (v : WordHead) : (⟨v.past,v.rest⟩ : WordHead) = v := by
+    cases v
+    rfl
+  have head : (⟨root.past,bits⟩ : WordHead) = root := eta root
+  have S : execute binaryFiveSquareSeedTick (4*n+3) seed = (seeded,[]) := by
+    simpa only [seed,seeded,blank,n,head] using binaryFiveSquareSeed_exact bits root.past
+  have D := retry_before tick binaryFiveSquareSeedTick binaryFiveSquareSeedReady seeding
+    binaryFiveSquareSeed_idle
+    (by intro s E; simp only [tick,seeding,binaryFiveSquareTick,E,Bool.false_eq_true,ite_false])
+    seed seeded (4*n+3) (congrArg Prod.fst S)
+  let inlet : SchoolbookProductState := .choose ⟨[],bits⟩ root
+    ⟨[],List.replicate (2*n+1) false⟩ h.modulus blank h.base
+  let stopped : SchoolbookProductState := .choose ⟨[],bits⟩ ⟨bits.reverse++root.past,[]⟩
+    ⟨[],sq⟩ h.modulus ⟨[],List.replicate n true⟩ h.base
+  have E : ChargedSegment tick (seeding seeded) (running inlet) [] 1 := ⟨1,le_rfl,rfl⟩
+  have T : ChargedSegment schoolbookAccumulationTick inlet stopped [] (n*(6*n+10)) := by
+    simpa only [inlet,stopped,sq,n,blank,head,
+      show bits.length+bits.length = 2*bits.length by omega,
+      show 2*(2*bits.length)+2*bits.length+10 = 6*bits.length+10 by omega]
+      using mountedSchoolbookAccumulation bits bits root.past h.modulus h.base
+  obtain ⟨i,hi,U⟩ := T
+  have F : ChargedSegment tick (running inlet) (running stopped) [] (n*(6*n+10)) := by
+    obtain ⟨j,hj,V⟩ := retry_before tick schoolbookAccumulationTick schoolbookAccumulationDone running
+      (fun s H => congrArg Prod.fst (schoolbookAccumulationIdle s H))
+      (by intro s H; simp only [tick,running,binaryFiveSquareTick,H,Bool.false_eq_true,ite_false])
+      inlet stopped i (congrArg Prod.fst U)
+    exact ⟨j,hj.trans hi,V⟩
+  let beginRet : BinaryFiveSquareReturn :=
+    ⟨⟨bits.reverse++root.past,[]⟩,⟨[],bits⟩,⟨[],List.replicate n true⟩,⟨[],sq⟩,h.modulus,h.base⟩
+  let endRet : BinaryFiveSquareReturn :=
+    ⟨root,⟨[],bits⟩,⟨List.replicate n true,[]⟩,⟨[],sq⟩,h.modulus,h.base⟩
+  have G : ChargedSegment tick (running stopped) (returning beginRet) [] 1 := ⟨1,le_rfl,rfl⟩
+  have R : execute binaryFiveSquareReturnTick n beginRet = (endRet,[]) := by
+    simpa only [beginRet,endRet,n,head,List.reverse_reverse,List.length_reverse,List.append_nil]
+      using binaryFiveSquareReturn_run bits.reverse root.past [] [] ⟨[],bits⟩ ⟨[],sq⟩ h.modulus h.base
+  have H := retry_before tick binaryFiveSquareReturnTick binaryFiveSquareReturnReady returning
+    binaryFiveSquareReturn_idle
+    (by intro s V; simp only [tick,returning,binaryFiveSquareTick,V,Bool.false_eq_true,ite_false])
+    beginRet endRet n (congrArg Prod.fst R)
+  let clear : BinaryFiveSquareClear :=
+    (binaryFiveWordReclaim ⟨[],bits⟩,binaryFiveWordReclaim ⟨List.replicate n true,[]⟩)
+  let c := binaryFiveSquareClearCost bits
+  have I : ChargedSegment tick (returning endRet) (cleaning clear) [] 1 := ⟨1,le_rfl,rfl⟩
+  have Z : execute binaryFiveSquareClearTick c clear = ((cell,cell),[]) := by
+    rw [binaryFiveSquareClear_run]
+    change (((execute eraseHeadTick c ⟨.gather,[],bits⟩).1,
+      (execute eraseHeadTick c ⟨.gather,List.replicate n true,[]⟩).1),[]) = _
+    rw [eraseHeadAtCap _ _ _ (show eraseCost ([] : List Bool) bits ≤ c from le_max_left _ _),
+      eraseHeadAtCap _ _ _ (show eraseCost (List.replicate n true) [] ≤ c from le_max_right _ _)]
+  have J := retry_before tick binaryFiveSquareClearTick binaryFiveSquareCleared cleaning
+    binaryFiveSquareClear_idle
+    (by intro s V; simp only [tick,cleaning,binaryFiveSquareTick,V,Bool.false_eq_true,ite_false])
+    clear (cell,cell) c (congrArg Prod.fst Z)
+  have K : ChargedSegment tick (cleaning (cell,cell))
+      (.ready park [.start] h.modulus h.base root ⟨[],sq⟩ blank blank) [] 1 := ⟨1,le_rfl,rfl⟩
+  exact (((((((((A.join B).join C).join D).join E).join F).join G).join H).join I).join J).join K
+
 /-- Complete the observed first odd probe on the actual binary run.
 This states the physical corrected bit, not a second rational test.
 The zero row is a separate terminal observation with Mark unspent. -/
