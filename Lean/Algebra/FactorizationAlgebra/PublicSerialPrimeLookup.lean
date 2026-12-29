@@ -1694,6 +1694,67 @@ private theorem successor_check_step (live : Lanes) (m : EraseHead EulerExponent
       (.retry m u (.active (.checking h i (RawCandidateTrial.tick s).1)),[]) := by
   simp only [successorStep,firstEuler_check_step live u h i s H]
 
+/-- The suffix already used by the successor path, starting after
+its resume row. A caller that owns the actual checking inlet must not
+pay for, or execute, another resume. -/
+private theorem successor_already_checking_true_seek {C k k₀ : Nat}
+    (live : Lanes) (m : EraseHead EulerExponent.Mark) (u : FirstEulerReserve)
+    (h : FirstRetryHeld C k) (owner : Held k) (p : WordHead) (guide : List Cell)
+    (i : RawCandidateCounter.Inc) (w a : Nat) (tail : List Cell)
+    (view : take h.old = some (owner,p,guide))
+    (fit : a<2^w) (big : 2<a) (valid : ConductorTrialPrimeTape.nondivisors a 2) :
+    let t := retryTrial w a (RawCandidateTrial.DivisorPorts.two w tail)
+    let bs := canonicalBits w a
+    let gate : ConductorGateTape.State := .finished true [] [.lower ⟨.done true,bs.reverse,[]⟩]
+    let raw := RawCandidateLower.installed bs [] []
+    let msb := (ConductorTrialPrimeTape.candidate w a).reverse
+    let rs := (encode w 0 0 a).map .raw ++ .stop::tail
+    ChargedSegment (successorStep (C:=C) (k₀:=k₀) live)
+      (.retry m u (.active (.checking h i t)))
+      (.feed m ⟨owner,h.replyPark,h.query,h.cache⟩
+        (.seeking (.seek p guide ⟨i,gate,raw,[.start],rs⟩ msb u.ports u.residue))) []
+      (((2*w+4)+(w+1)+ConductorTrialPrimeTape.budget w a)+1) := by
+  intro t bs gate raw msb rs
+  let z : RawCandidateTrial.State := .testing gate raw (.done true [] msb [.start] rs)
+  let checking (q : RawCandidateTrial.State) : SuccessorFeed C k k₀ :=
+    .retry m u (.active (.checking h i q))
+  have N : ChargedSegment RawCandidateTrial.tick t z [.lower true]
+      ((2*w+4)+(w+1)+ConductorTrialPrimeTape.budget w a) := by
+    have H := RawCandidateTrial.loaded_prime w a tail [] [] [] fit big valid
+    simp only [List.append_nil] at H
+    exact H
+  obtain ⟨n,nc,K⟩ := N
+  obtain ⟨j,jc,G⟩ := retry_before (successorStep live) RawCandidateTrial.tick trialTerminal
+    checking terminal_idle (successor_check_step live m u h i) t z n (congrArg Prod.fst K)
+  have D : ChargedSegment (successorStep live) (checking t) (checking z) []
+      ((2*w+4)+(w+1)+ConductorTrialPrimeTape.budget w a) :=
+    ⟨j,jc.trans nc,G⟩
+  let seat : SharedSiteEulerSeat.State := .seek p guide ⟨i,gate,raw,[.start],rs⟩ msb u.ports u.residue
+  let outer : FirstEulerHeld k := ⟨owner,h.replyPark,h.query,h.cache⟩
+  have row := firstEuler_positive_row (k₀:=k₀) live u h owner p guide
+    i gate raw msb [.start] rs view
+  have F : successorStep live (checking z) = (.feed m outer (.seeking seat),[]) := by
+    change
+      ((match (firstEulerTick (C:=C) (k₀:=k₀) live (.retry (.active (.checking h i z)) u)).1 with
+        | .retry q v => (.retry m v q,[])
+        | .seating owner q => (.feed m owner (.seeking q),[])) :
+        SuccessorFeed C k k₀ × List Event) = _
+    change firstEulerTick live (.retry (.active (.checking h i z)) u) = _ at row
+    rw [row]
+  have H : ChargedSegment (successorStep live) (checking z)
+      (.feed m outer (.seeking seat)) [] 1 :=
+    ⟨1,Nat.le_refl _,by simp only [execute.eq_2,F,execute.eq_1,List.nil_append]⟩
+  exact D.join H
+
+private theorem successor_feed_execute {C k k₀ : Nat} (live : Lanes)
+    (m : EraseHead EulerExponent.Mark) (outer : FirstEulerHeld k)
+    (s : SharedSiteEulerSeat.SmallReciprocityFeed.State) (n : Nat) :
+    execute (successorStep (C:=C) (k₀:=k₀) live) n (.feed m outer s) =
+      (.feed m outer (execute SharedSiteEulerSeat.SmallReciprocityFeed.tick n s).1,[]) := by
+  induction n generalizing s with
+  | zero => rfl
+  | succ n ih => simp only [execute.eq_2,successorStep,ih,List.nil_append]
+
 /-- From the literal cleared successor port, take one real release,
 write and rewind the original next frame, then run its true trial and
 lend the returned seek into small Feed. The old selector is exposed,
@@ -1742,36 +1803,19 @@ private theorem mounted_successor_true_small_feed (live : Lanes) (s : Work k)
   have B' : ChargedSegment (successorStep live) (wrap old) unopened [] (retryFrameCost w) :=
     ⟨j,jb.trans nb,J⟩
   refine ⟨A.join B',rfl,?_⟩
-  let z : RawCandidateTrial.State := .testing gate raw (.done true [] msb [.start] rs)
-  let checking (q : RawCandidateTrial.State) := wrap (.active (.checking h i q))
-  have Cstep : ChargedSegment (successorStep live) opened (checking t) [] 1 :=
+  have Cstep : ChargedSegment (successorStep live) opened (wrap (.active (.checking h i t))) [] 1 :=
     ⟨1,Nat.le_refl _,rfl⟩
-  have N : ChargedSegment RawCandidateTrial.tick t z [.lower true]
-      ((2*w+4)+(w+1)+ConductorTrialPrimeTape.budget w a) := by
-    have H := RawCandidateTrial.loaded_prime w a trialTail [] [] [] fit big valid
-    simp only [List.append_nil] at H
-    exact H
-  obtain ⟨n,nc,K⟩ := N
-  obtain ⟨j,jc,G⟩ := retry_before (successorStep live) RawCandidateTrial.tick trialTerminal
-    checking terminal_idle (successor_check_step live s.mark u h i) t z n (congrArg Prod.fst K)
-  have D : ChargedSegment (successorStep live) (checking t) (checking z) []
-      ((2*w+4)+(w+1)+ConductorTrialPrimeTape.budget w a) :=
-    ⟨j,jc.trans nc,G⟩
-  have takeOwned : take h.old = some (s.outer.serial,s.prime,s.guide) := rfl
-  have row := firstEuler_positive_row (k₀:=k₀) live u h s.outer.serial s.prime s.guide
-    i gate raw msb [.start] rs takeOwned
-  have F : successorStep live (checking z) = (.feed s.mark s.outer (.seeking seat),[]) := by
-    change
-      ((match (firstEulerTick (C:=C) (k₀:=k₀) live (.retry (.active (.checking h i z)) u)).1 with
-        | .retry q v => (.retry s.mark v q,[])
-        | .seating owner q => (.feed s.mark owner (.seeking q),[])) :
-        SuccessorFeed C k k₀ × List Event) = _
-    change firstEulerTick live (.retry (.active (.checking h i z)) u) = _ at row
-    rw [row]; rfl
-  have H : ChargedSegment (successorStep live) (checking z)
-      (.feed s.mark s.outer (.seeking seat)) [] 1 :=
-    ⟨1,Nat.le_refl _,by simp only [execute.eq_2,F,execute.eq_1,List.nil_append]⟩
-  exact (Cstep.join D).join H
+  have ownerEq : (⟨s.outer.serial,h.replyPark,h.query,h.cache⟩ : FirstEulerHeld k) = s.outer := by
+    change (⟨s.outer.serial,s.outer.replyPark,s.outer.query,s.outer.cache⟩ : FirstEulerHeld k) = s.outer
+    cases s.outer
+    rfl
+  have D : ChargedSegment (successorStep live) (wrap (.active (.checking h i t)))
+      (.feed s.mark ⟨s.outer.serial,h.replyPark,h.query,h.cache⟩ (.seeking seat)) []
+      (((2*w+4)+(w+1)+ConductorTrialPrimeTape.budget w a)+1) :=
+    successor_already_checking_true_seek (k₀:=k₀) live s.mark u h
+      s.outer.serial s.prime s.guide i w a trialTail rfl fit big valid
+  rw [ownerEq] at D
+  simpa only [Nat.add_assoc,List.nil_append] using Cstep.join D
 
 namespace SuccessorMarkLoan
 
@@ -7001,7 +7045,9 @@ private def binaryOddAdmissionTick (live : Lanes) :
           (.rewind h (.ready i frame) ⟨u.lower,u.opposed,d⟩ .first) with
       | q@(.checking _ _ _) => (.admitted site (.retry u.mark u.euler (.active q)),[])
       | _ => (s,[])
-  | s@(.admitted _ _) => (s,[])
+  | .admitted site s =>
+    let z := CorrectedSmallRefusal.successorStep live s
+    (.admitted site z.1,z.2)
 
 private theorem binaryOddPair_run (n : Nat) (s : BinaryOddPair) :
     execute binaryOddPairTick n s =
@@ -7126,5 +7172,91 @@ theorem mounted_binary_first_odd_admission {C k k₀ : Nat}
   have C' : ChargedSegment step (probe (.ready s false)) (probe (.nextFrame frame)) []
       (((2*w+2)+1)+(2*w+2)) := ⟨j,jb.trans nb,J⟩
   exact ⟨localRun,C'.join localRun⟩
+
+private theorem binaryOdd_admitted_run {C k k₀ : Nat} (live : Lanes)
+    (site : SharedSiteEndpoint.Blank) (s : CorrectedSmallRefusal.SuccessorFeed C k k₀) (n : Nat) :
+    execute (binaryOddAdmissionTick live) n (.admitted site s) =
+      let z := execute (CorrectedSmallRefusal.successorStep live) n s
+      (.admitted site z.1,z.2) := by
+  induction n generalizing s with
+  | zero => rfl
+  | succ n ih => simp only [execute.eq_2,binaryOddAdmissionTick,ih]
+
+/-- Consume the literal first odd checking state already returned by
+the binary admission theorem. The general trial certifies 3 in
+place, then the existing small feed borrows and restores the same p
+while retaining the actual a-MSB and the untouched Euler reserve. -/
+theorem mounted_binary_first_odd_residue {C k k₀ : Nat}
+    (live : Lanes) (held : FirstRetryHeld C k) (site binary : SharedSiteEndpoint.Blank)
+    (bits : List Bool) (owner : Held k) (ps : List Bool) (nu p : Nat) (pFit : p<2^nu)
+    (view : take held.old = some (owner,⟨ps,canonicalBits nu p⟩,[.start])) :
+    let w := SharedSiteEndpoint.span k₀ bits.length
+    let stop := SharedSiteEndpoint.bound k₀ bits.length+1
+    let h : BinaryNonsquareHold C k :=
+      ⟨held,site,⟨[.start],RawCandidateCounter.rowsAt w 4 binary.counterSuffix⟩⟩
+    let aFrame := RawCandidateLower.frame (canonicalBits w 3)
+    let i := retryPending w 3 stop binary.trialSuffix
+    let rejected : BinaryNonsquareAdmission C k k₀ :=
+      .issued h (retryPending w 2 stop binary.trialSuffix)
+        (RawCandidateLower.frame (canonicalBits w 2)).reverse
+    let trial := RawCandidateTrial.start ⟨[],aFrame⟩ [] (RawCandidateTrial.DivisorPorts.two w binary.counterSuffix)
+    let inlet : BinaryOddAdmission C k k₀ := .admitted site
+      (.retry binaryOddBoot.mark binaryOddBoot.euler (.active (.checking held i trial)))
+    let prime : WordHead := ⟨ps,canonicalBits nu p⟩
+    let outer : FirstEulerHeld k := ⟨owner,held.replyPark,held.query,held.cache⟩
+    let aPark : SharedSiteEulerSeat.Park :=
+      ⟨i,.finished true [] [.lower ⟨.done true,(canonicalBits w 3).reverse,[]⟩],
+        RawCandidateLower.installed (canonicalBits w 3) [] [],[.start],
+        (encode w 0 0 3).map .raw++ .stop::binary.counterSuffix⟩
+    let keep := SharedSiteEulerSeat.SmallReciprocityFeed.carried aPark
+      (ConductorTrialPrimeTape.candidate w 3).reverse binaryOddBoot.euler.ports binaryOddBoot.euler.residue
+    let cls := ConductorRemainderTape.classify (p%3)
+    let body := (((2*w+4)+(w+1)+ConductorTrialPrimeTape.budget w 3)+1)+
+      (nu+ConductorRemainderTape.cost w nu)
+    ∃ (rows : List Digit), rows.length=w ∧ represented Digit.p rows=3 ∧ represented Digit.x rows=p%3 ∧
+      let out : BinaryOddAdmission C k k₀ := .admitted site
+        (.feed binaryOddBoot.mark outer (.work keep
+          ⟨prime,[.start],⟨.done cls,[],[.start],rows.map .raw++ .stop::binary.counterSuffix⟩⟩))
+      ChargedSegment (binaryOddAdmissionTick live) inlet out [] body ∧
+      ChargedSegment (binaryOddAdmissionTick live) (.watch (.ready rejected false) binaryOddBoot)
+        out [] (((((2*w+2)+1)+(2*w+2))+((2*w+2)+1))+body) := by
+  intro w stop h aFrame i rejected trial inlet prime outer aPark keep cls body
+  have W : 3≤w := by dsimp [w,SharedSiteEndpoint.span]; omega
+  have bound : 8≤(2:Nat)^w := Nat.pow_le_pow_right (by decide : 0 < (2 : Nat)) W
+  have fit : 3<2^w := by omega
+  have valid : ConductorTrialPrimeTape.nondivisors 3 2 := by
+    intro j lo hi
+    have J : j=2 := by omega
+    subst j
+    decide
+  let u := binaryOddBoot.euler
+  let m := binaryOddBoot.mark
+  let msb := (ConductorTrialPrimeTape.candidate w 3).reverse
+  let seek := SharedSiteEulerSeat.State.seek prime [.start] aPark msb u.ports u.residue
+  let feedState (rows : List Digit) : CorrectedSmallRefusal.SuccessorFeed C k k₀ :=
+    .feed m outer (.work keep
+      ⟨prime,[.start],⟨.done cls,[],[.start],rows.map .raw++ .stop::binary.counterSuffix⟩⟩)
+  let startTrial : CorrectedSmallRefusal.SuccessorFeed C k k₀ := .retry m u (.active (.checking held i trial))
+  have A : ChargedSegment (CorrectedSmallRefusal.successorStep live) startTrial
+      (.feed m outer (.seeking seek)) [] (((2*w+4)+(w+1)+ConductorTrialPrimeTape.budget w 3)+1) :=
+    CorrectedSmallRefusal.successor_already_checking_true_seek (k₀:=k₀) live m u
+      held owner prime [.start] i w 3 binary.counterSuffix view fit (by decide) valid
+  obtain ⟨rows,L,modulus,residue,R⟩ :=
+    SharedSiteEulerSeat.SmallReciprocityFeed.mounted_from_true_seek nu w p 3 ps i aPark.gate aPark.raw
+      binary.counterSuffix u.ports u.residue pFit fit (by decide)
+  have Run : execute SharedSiteEulerSeat.SmallReciprocityFeed.tick (nu+ConductorRemainderTape.cost w nu)
+      (.seeking seek) =
+      (.work keep ⟨prime,[.start],⟨.done cls,[],[.start],rows.map .raw++ .stop::binary.counterSuffix⟩⟩,[cls]) := R
+  have B : ChargedSegment (CorrectedSmallRefusal.successorStep live) (.feed m outer (.seeking seek))
+      (feedState rows) [] (nu+ConductorRemainderTape.cost w nu) := by
+    refine ⟨_,Nat.le_refl _,?_⟩
+    rw [CorrectedSmallRefusal.successor_feed_execute,Run]
+  obtain ⟨n,nb,E⟩ := A.join B
+  have On : ChargedSegment (binaryOddAdmissionTick live) inlet (.admitted site (feedState rows)) [] body := by
+    refine ⟨n,nb,?_⟩
+    change execute (binaryOddAdmissionTick live) n (.admitted site startTrial) = _
+    simp only [binaryOdd_admitted_run,E,List.nil_append]
+  have Prior := (mounted_binary_first_odd_admission (k₀:=k₀) live held site binary bits).2
+  exact ⟨rows,L,modulus,residue,On,Prior.join On⟩
 
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialPrimeLookup
