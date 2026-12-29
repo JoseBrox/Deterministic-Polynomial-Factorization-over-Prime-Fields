@@ -5142,6 +5142,115 @@ private theorem winnerPositive_from_eligible (p a : Nat) [Fact p.Prime] (three :
   have E := (ZMod.natCast_eq_natCast_iff' ((p-a%p)^((p-1)/2)) 1 p).mp B
   exact ⟨R,by simpa only [Nat.mod_eq_of_lt (by omega : 1<p)] using E⟩
 
+/-- Everything on the exact winner board except the one full residue rail
+being erased. The private small residue in park is not lent. -/
+private structure WinnerResidueKeep (k : Nat) where
+  held : FirstEulerHeld k
+  prime : WordHead
+  guide : List Cell
+  park : SharedSiteEulerSeat.Park
+  base : WordHead
+  exponent : WordHead
+  frame : CycleFrame
+  lane : EulerOrientOutput
+  markLeft : List EulerExponent.Mark
+  markRight : List EulerExponent.Mark
+
+private def winnerResidueKeep (f : EulerOrientState k) (lane : EulerOrientOutput)
+    (ml mr : List EulerExponent.Mark) : WinnerResidueKeep k :=
+  ⟨f.outer.held,f.outer.prime,f.outer.guide,f.outer.park,f.outer.base,f.outer.exponent,
+    f.frame,lane,ml,mr⟩
+
+private inductive WinnerResidueRelease (C k k₀ : Nat) where
+  | prior (s : WinnerOrientation C k k₀)
+  | erasing (keep : WinnerResidueKeep k) (rail : EraseHead Cell)
+
+private def winnerResidueFence : WinnerOrientation C k k₀ → Bool
+  | .orient (.orient ⟨.ready _,_,_⟩) _ _ => true
+  | _ => false
+
+private def winnerResidueTick (live : Lanes) :
+    WinnerResidueRelease C k k₀ → WinnerResidueRelease C k k₀ × List Event
+  | .prior (.orient (.orient f@⟨.ready lane,_,_⟩) ml mr) =>
+      (.erasing (winnerResidueKeep f lane ml mr)
+        ⟨.gather,f.outer.sourceLeft,f.outer.sourceRight⟩,[])
+  | .prior s =>
+      let z := winnerOrientationTick live s
+      (.prior z.1,z.2)
+  | .erasing h r => (.erasing h (eraseHeadTick r).1,[])
+
+private theorem winnerResidueFence_idle (live : Lanes)
+    (s : WinnerOrientation C k k₀) (h : winnerResidueFence s = true) :
+    winnerOrientationTick live s = (s,[]) := by
+  cases s with
+  | prior _ => cases h
+  | euler _ _ => cases h
+  | orient s ml mr =>
+    cases s with
+    | prior _ => cases h
+    | orient f =>
+      rcases f with ⟨phase,o,g⟩
+      cases phase <;> first | rfl | cases h
+
+private theorem winnerResidueFence_go (live : Lanes)
+    (s : WinnerOrientation C k k₀) (h : winnerResidueFence s = false) :
+    winnerResidueTick live (.prior s) =
+      (.prior (winnerOrientationTick live s).1,(winnerOrientationTick live s).2) := by
+  cases s with
+  | prior _ => rfl
+  | euler _ _ => rfl
+  | orient s ml mr =>
+    cases s with
+    | prior _ => rfl
+    | orient f =>
+      rcases f with ⟨phase,o,g⟩
+      cases phase <;> first | rfl | cases h
+
+private theorem winnerResidueErase_run (live : Lanes) (h : WinnerResidueKeep k)
+    (s : EraseHead Cell) (j : Nat) :
+    execute (winnerResidueTick (C:=C) (k₀:=k₀) live) j (.erasing h s) =
+      (.erasing h (execute eraseHeadTick j s).1,[]) := by
+  induction j generalizing s with
+  | zero => rfl
+  | succ j ih =>
+    simp only [execute.eq_2,winnerResidueTick,ih,List.nil_append]
+
+private theorem winnerResidue_after (live : Lanes)
+    (start : WinnerOrientation C k k₀) (final : EulerOrientState k)
+    (lane : EulerOrientOutput) (ml mr : List EulerExponent.Mark)
+    (h : final.phase = .ready lane) (cap : Nat)
+    (H : ChargedSegment (winnerOrientationTick live) start
+      (.orient (.orient final) ml mr) [] cap) :
+    ChargedSegment (winnerResidueTick (C:=C) (k₀:=k₀) live) (.prior start)
+      (.erasing (winnerResidueKeep final lane ml mr) ⟨.ready,[],[]⟩) []
+      ((cap+1)+eraseCost final.outer.sourceLeft final.outer.sourceRight) := by
+  let held := winnerResidueKeep final lane ml mr
+  let rail : EraseHead Cell := ⟨.gather,final.outer.sourceLeft,final.outer.sourceRight⟩
+  obtain ⟨n,hn,E⟩ := H
+  have lifted := winnerLiftBefore (winnerOrientationTick live) (winnerResidueTick live)
+    WinnerResidueRelease.prior winnerResidueFence
+    (winnerResidueFence_idle live) (winnerResidueFence_go live) n start _ [] E
+  have before : ChargedSegment (winnerResidueTick live) (.prior start)
+      (.prior (.orient (.orient final) ml mr)) [] cap := by
+    obtain ⟨j,hj,J⟩ := lifted
+    exact ⟨j,hj.trans hn,J⟩
+  have arm : winnerResidueTick (C:=C) (k₀:=k₀) live
+      (.prior (.orient (.orient final) ml mr)) = (.erasing held rail,[]) := by
+    rcases final with ⟨phase,o,g⟩
+    change phase = .ready lane at h
+    subst phase
+    rfl
+  have one : ChargedSegment (winnerResidueTick (C:=C) (k₀:=k₀) live)
+      (.prior (.orient (.orient final) ml mr)) (.erasing held rail) [] 1 :=
+    ⟨1,le_rfl,by simp [execute,arm]⟩
+  have wipe : ChargedSegment (winnerResidueTick (C:=C) (k₀:=k₀) live)
+      (.erasing held rail) (.erasing held ⟨.ready,[],[]⟩) []
+      (eraseCost final.outer.sourceLeft final.outer.sourceRight) := by
+    refine ⟨_,le_rfl,?_⟩
+    rw [winnerResidueErase_run,show rail =
+      ⟨.gather,final.outer.sourceLeft,final.outer.sourceRight⟩ from rfl,eraseHeadRun]
+  exact (before.join one).join wipe
+
 private def winnerFullCap (n w p : Nat) : Nat :=
   ((n+1)+(n+1))+
     (((ConductorRemainderTape.cost n w+1)+(EulerInit.remountCost n+1))+
@@ -5153,7 +5262,7 @@ heads, with its reclaimed Mark lent and returned, then the original
 width/extract/product/orientation. The arithmetic premise is the
 semantic eligibility of this reached winner, not a supplied work
 state, readback or arithmetic result. -/
-private theorem mounted_saved_winner_orientation (live : Lanes) (s : WinnerSnapshot k)
+private theorem mounted_saved_winner_orientation_with_residue_release (live : Lanes) (s : WinnerSnapshot k)
     (n w p a cap : Nat) [Fact p.Prime]
     (pHead : s.keep.prime.rest = canonicalBits n p)
     (guide : s.keep.guide = [.start])
@@ -5169,17 +5278,25 @@ private theorem mounted_saved_winner_orientation (live : Lanes) (s : WinnerSnaps
     (markCap : eraseCost s.markLeft s.markRight ≤ cap) :
     let y := p-a%p
     let x := (y*(y^(p/4)%p))%p
+    let originalClock := (((2+cap)+1)+
+      (winnerFullCap n w p+(n+1)+(3*n+3)+
+        (((2*n+3)+(ConductorFixedScalarTape.affineCost n+1))+(2*n+6))))
     ∃ (final : EulerOrientState k) (lane : EulerOrientOutput) (ml mr : List EulerExponent.Mark),
       ChargedSegment (winnerOrientationTick (C:=C) (k₀:=k₀) live) (.prior (.prior s.verdict))
         (.orient (.orient final) ml mr) []
-        (((2+cap)+1)+
-          (winnerFullCap n w p+(n+1)+(3*n+3)+
-            (((2*n+3)+(ConductorFixedScalarTape.affineCost n+1))+(2*n+6)))) ∧
+        originalClock ∧
       final.phase = .ready lane ∧ final.outer.held = s.held ∧
       final.outer.prime = s.keep.prime ∧ final.outer.park = s.park.trial ∧
       final.outer.guide = s.keep.guide ∧
-      (eulerOrientReadout final lane).rest = canonicalBits n (eulerOrientValue (decide (a%4=3)) p x) := by
-  intro y x
+      (eulerOrientReadout final lane).rest = canonicalBits n (eulerOrientValue (decide (a%4=3)) p x)
+       ∧ ∃ rows : List Digit,
+         final.outer.sourceLeft = [.start] ∧
+         final.outer.sourceRight = rows.map Cell.raw ++ [.stop] ∧
+         ChargedSegment (winnerResidueTick (C:=C) (k₀:=k₀) live)
+           (.prior (.prior (.prior s.verdict)))
+           (.erasing (winnerResidueKeep final lane ml mr) ⟨.ready,[],[]⟩) []
+           ((originalClock+1)+(2*rows.length+5)) := by
+  intro y x originalClock
   obtain ⟨nz,positive⟩ := winnerPositive_from_eligible p a three eligible
   let prime : WordHead := ⟨s.keep.prime.past,canonicalBits n p⟩
   have Prime : s.keep.prime = prime := by
@@ -5255,7 +5372,58 @@ private theorem mounted_saved_winner_orientation (live : Lanes) (s : WinnerSnaps
     unfold EulerOrientReturn at Return
     rw [Return]
     exact ⟨rfl,rfl,Prime.symm,rfl,guide.symm⟩
-  exact ⟨final,lane,ml,mr,⟨ticks,by omega,Trace⟩,Own.1,Own.2.1,Own.2.2.1,Own.2.2.2.1,Own.2.2.2.2,Read⟩
+  have Source : final.outer.sourceLeft = [.start] ∧
+      final.outer.sourceRight = rows.map Cell.raw ++ [.stop] := by
+    unfold EulerOrientReturn at Return
+    rw [Return]
+    exact ⟨rfl,rfl⟩
+  have J₀ : ChargedSegment (winnerOrientationTick (C:=C) (k₀:=k₀) live)
+      (.prior (.prior s.verdict)) (.orient (.orient final) ml mr) [] originalClock :=
+    ⟨ticks,by dsimp only [originalClock]; omega,Trace⟩
+  have J₁ := winnerResidue_after (C:=C) (k₀:=k₀) live
+    (.prior (.prior s.verdict)) final lane ml mr Own.1 originalClock J₀
+  have Cost : eraseCost final.outer.sourceLeft final.outer.sourceRight = 2*rows.length+5 := by
+    rw [Source.1,Source.2]
+    simp only [eraseCost,List.length_cons,List.length_nil,List.length_append,List.length_map]
+    omega
+  rw [Cost] at J₁
+  exact ⟨final,lane,ml,mr,J₀,Own.1,Own.2.1,Own.2.2.1,Own.2.2.2.1,Own.2.2.2.2,
+    Read,rows,Source.1,Source.2,J₁⟩
+
+/-- The original same-winner receipt, projected from the same execution
+and witness. The optional rail release is forgotten here. -/
+private theorem mounted_saved_winner_orientation (live : Lanes) (s : WinnerSnapshot k)
+    (n w p a cap : Nat) [Fact p.Prime]
+    (pHead : s.keep.prime.rest = canonicalBits n p)
+    (guide : s.keep.guide = [.start])
+    (aMSB : s.keep.aMSB = (ConductorTrialPrimeTape.candidate w a).reverse)
+    (unused : s.keep.unused = FirstEulerReserve.boot.residue)
+    (counterTail : List Cell) (counter : s.keep.counter.right = RawCandidateCounter.rowsAt w a counterTail)
+    (pFit : p<2^n) (three : p%4=3) (aFit : a<2^w)
+    (eligible : PrimeFieldFactorization.SharedCMWitness.eligible p a)
+    (words : Fin 7 → EraseHead Bool)
+    (bankIn : s.clean.bank = .wiping words ⟨.gather,s.frame.left,s.frame.here⟩)
+    (wordCap : ∀ i, ∃ l r, words i = ⟨.gather,l,r⟩ ∧ eraseCost l r ≤ cap)
+    (rulerCap : eraseCost s.frame.left s.frame.here ≤ cap)
+    (markCap : eraseCost s.markLeft s.markRight ≤ cap) :
+    let y := p-a%p
+    let x := (y*(y^(p/4)%p))%p
+    ∃ (final : EulerOrientState k) (lane : EulerOrientOutput) (ml mr : List EulerExponent.Mark),
+      ChargedSegment (winnerOrientationTick (C:=C) (k₀:=k₀) live) (.prior (.prior s.verdict))
+        (.orient (.orient final) ml mr) []
+        (((2+cap)+1)+
+          (winnerFullCap n w p+(n+1)+(3*n+3)+
+            (((2*n+3)+(ConductorFixedScalarTape.affineCost n+1))+(2*n+6)))) ∧
+      final.phase = .ready lane ∧ final.outer.held = s.held ∧
+      final.outer.prime = s.keep.prime ∧ final.outer.park = s.park.trial ∧
+      final.outer.guide = s.keep.guide ∧
+      (eulerOrientReadout final lane).rest = canonicalBits n (eulerOrientValue (decide (a%4=3)) p x) := by
+  intro y x
+  obtain ⟨final,lane,ml,mr,run,phase,held,prime,park,guid,readout,_⟩ :=
+    mounted_saved_winner_orientation_with_residue_release (C:=C) (k₀:=k₀)
+      live s n w p a cap pHead guide aMSB unused counterTail counter pFit three aFit
+      eligible words bankIn wordCap rulerCap markCap
+  exact ⟨final,lane,ml,mr,run,phase,held,prime,park,guid,readout⟩
 
 end CorrectedSmallRefusal.SuccessorMarkLoan
 
