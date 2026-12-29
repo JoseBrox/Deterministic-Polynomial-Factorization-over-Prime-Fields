@@ -223,6 +223,10 @@ private theorem not_done_early (ps raw : List Bool) (i : Nat) (hi : i < loadBudg
   have Hm := congrArg (fun q : Loader × List Bool => q.1.mode) H
   simp [hiDone] at Hm
 
+theorem loader_not_done_early (ps raw : List Bool) (i : Nat) (hi : i < loadBudget ps raw) :
+    (execute loadTick i (initial (wire ps raw))).1.mode ≠ .done :=
+  not_done_early ps raw i hi
+
 def launchBudget (ps raw : List Bool) : Nat := loadBudget ps raw + 1
 
 theorem launchBudget_linear (ps raw : List Bool) :
