@@ -1214,6 +1214,9 @@ inductive NativeLeadingCabTail where
   | doubleCopy (pending mult : Bool)
   | doubleBack (pending mult : Bool)
   | doubleAdd (pending mult carry borrow : Bool)
+  | doubleRewind (pending mult useDiff : Bool)
+  | doubleEmit (pending mult useDiff : Bool)
+  | doubleDone (pending mult : Bool)
   | halted (pending : Bool)
   | malformed
 
@@ -1273,11 +1276,39 @@ private def nativeLeadingCabScanColumn (pending mult carry borrow : Bool) (x : D
     Turing.Action 19 Bool NativeLeadingCabMode :=
   nativeLeadingCabAddColumn (.add pending mult) carry borrow x
 
+private def nativeLeadingCabEmitColumnAt (port : Fin 19) (q : NativeLeadingCabTail) (bit : Bool) :
+    Turing.Action 19 Bool NativeLeadingCabMode :=
+  let a := nativeLeadingCabGuideMove q .pos false
+  { a with workTapes := fun i =>
+      if i = port then (some (some bit),.pos) else a.workTapes i }
+
 private def nativeLeadingCabEmitColumn (pending mult useDiff bit : Bool) :
     Turing.Action 19 Bool NativeLeadingCabMode :=
-  let a := nativeLeadingCabGuideMove (.accEmit pending mult useDiff) .pos false
-  { a with workTapes := fun i =>
-      if i = 9 then (some (some bit),.pos) else a.workTapes i }
+  nativeLeadingCabEmitColumnAt 9 (.accEmit pending mult useDiff) bit
+
+private def nativeLeadingCabOutputRow (port : Fin 19) (qe qd : NativeLeadingCabTail) (u : Bool)
+    (work : Fin 19 → Option Bool) : Turing.Action 19 Bool NativeLeadingCabMode :=
+  match nativeLeadingPowerGuideSymbols work with
+  | some (some (.done d)) =>
+    if (work port).isNone then nativeLeadingCabEmitColumnAt port qe (selected u d)
+    else nativeLeadingCabHold .malformed
+  | some (some .stop) => nativeLeadingCabHold qd
+  | _ => nativeLeadingCabHold .malformed
+
+private def nativeLeadingCabFinishPort (double : Bool) : Fin 19 :=
+  if double then 12 else 9
+
+private def nativeLeadingCabFinishScan (double pending mult carry borrow : Bool) : NativeLeadingCabTail :=
+  if double then .doubleAdd pending mult carry borrow else .add pending mult carry borrow
+
+private def nativeLeadingCabFinishRewind (double pending mult u : Bool) : NativeLeadingCabTail :=
+  if double then .doubleRewind pending mult u else .accRewind pending mult u
+
+private def nativeLeadingCabFinishEmit (double pending mult u : Bool) : NativeLeadingCabTail :=
+  if double then .doubleEmit pending mult u else .accEmit pending mult u
+
+private def nativeLeadingCabFinishDone (double pending mult : Bool) : NativeLeadingCabTail :=
+  if double then .doubleDone pending mult else .accDone pending mult
 
 private def nativeLeadingCabReturnPop (pending mult stop : Bool) :
     Turing.Action 19 Bool NativeLeadingCabMode :=
@@ -1321,12 +1352,7 @@ def nativeLeadingCabRow (q : NativeLeadingCabMode) (input : Option Bool)
     | some (some .start) => nativeLeadingCabGuideMove (.accEmit pending mult u) .pos false
     | _ => nativeLeadingCabHold .malformed
   | .inr (.accEmit pending mult u) =>
-    match nativeLeadingPowerGuideSymbols work with
-    | some (some (.done d)) =>
-      if (work 9).isNone then nativeLeadingCabEmitColumn pending mult u (selected u d)
-      else nativeLeadingCabHold .malformed
-    | some (some .stop) => nativeLeadingCabHold (.accDone pending mult)
-    | _ => nativeLeadingCabHold .malformed
+    nativeLeadingCabOutputRow 9 (.accEmit pending mult u) (.accDone pending mult) u work
   | .inr (.accDone pending mult) => nativeLeadingCabHold (.accBackStart pending mult)
   | .inr (.accBackStart pending mult) =>
     match nativeLeadingPowerGuideSymbols work with
@@ -1354,7 +1380,16 @@ def nativeLeadingCabRow (q : NativeLeadingCabMode) (input : Option Bool)
     match nativeLeadingPowerGuideSymbols work with
     | some (some (.raw d)) =>
       nativeLeadingCabAddColumn (.doubleAdd pending mult) carry borrow d
+    | some (some .stop) =>
+      nativeLeadingCabGuideMove (.doubleRewind pending mult (chooseDiff carry borrow)) .neg false
     | _ => nativeLeadingCabHold (.doubleAdd pending mult carry borrow)
+  | .inr (.doubleRewind pending mult u) =>
+    match nativeLeadingPowerGuideSymbols work with
+    | some (some (.done _)) => nativeLeadingCabGuideMove (.doubleRewind pending mult u) .neg false
+    | some (some .start) => nativeLeadingCabGuideMove (.doubleEmit pending mult u) .pos false
+    | _ => nativeLeadingCabHold .malformed
+  | .inr (.doubleEmit pending mult u) =>
+    nativeLeadingCabOutputRow 12 (.doubleEmit pending mult u) (.doubleDone pending mult) u work
   | .inr rest => nativeLeadingCabHold rest
 
 def nativeLeadingCabMachine : Turing.MultiTapeTM 19 Bool NativeLeadingCabMode :=
@@ -2459,6 +2494,106 @@ private theorem nativeLeadingCab_appendAt_self {bits : List Bool}
       exact P.symm
     · simp only [nativeLeadingCabAppendAt,ite_eq_right H]
 
+private def nativeLeadingCabEmitAt {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingPowerMode bits) (port : Fin 19) (out : List Bool)
+    (q : NativeLeadingCabTail) (n g : Nat) (cs : List Cell) : Turing.Cfg 19 Bool NativeLeadingCabMode bits :=
+  let v := nativeLeadingCabGateAt c q n g cs
+  { v with
+    workTapes := fun i => if i = port then cell out else v.workTapes i
+    workTapePos := fun i => if i = port then (out.length : Int) else v.workTapePos i }
+
+private theorem nativeLeadingCab_emitAtNine {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingPowerMode bits) (out : List Bool)
+    (q : NativeLeadingCabTail) (n g : Nat) (cs : List Cell) :
+    nativeLeadingCabEmitAt c 9 out q n g cs =
+      nativeLeadingCabGateAt (nativeLeadingCabAppendAt c out) q n g cs := by
+  refine Turing.Cfg.ext rfl rfl ?_ ?_ rfl
+  · funext i
+    fin_cases i <;> rfl
+  · funext i
+    fin_cases i <;> rfl
+
+private theorem nativeLeadingCab_emitAtSelf {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingPowerMode bits) (port : Fin 19) (out : List Bool)
+    (q : NativeLeadingCabTail) (n g : Nat) (cs : List Cell)
+    (T : (nativeLeadingCabGateAt c q n g cs).workTapes port = cell out)
+    (P : (nativeLeadingCabGateAt c q n g cs).workTapePos port = (out.length : Int)) :
+    nativeLeadingCabEmitAt c port out q n g cs = nativeLeadingCabGateAt c q n g cs := by
+  refine Turing.Cfg.ext rfl rfl ?_ ?_ rfl
+  · funext i
+    by_cases I : i = port
+    · subst i
+      simpa only [nativeLeadingCabEmitAt,ite_true] using T.symm
+    · simp only [nativeLeadingCabEmitAt,ite_eq_right I]
+  · funext i
+    by_cases I : i = port
+    · subst i
+      simpa only [nativeLeadingCabEmitAt,ite_true] using P.symm
+    · simp only [nativeLeadingCabEmitAt,ite_eq_right I]
+
+private theorem nativeLeadingCab_emitGuideRead {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingPowerMode bits) (port : Fin 19) (hp : port.val < 14)
+    (out : List Bool) (q : NativeLeadingCabTail) (n g : Nat) (cs : List Cell) :
+    nativeLeadingPowerGuideSymbols (nativeLeadingCabEmitAt c port out q n g cs).workTapeSymbols =
+      some (cs[g]?) := by
+  have E (i : Fin 5) : (Fin.natAdd 14 i : Fin 19) ≠ port := by
+    intro I
+    have H := congrArg Fin.val I
+    change 14+i.val = port.val at H
+    omega
+  unfold nativeLeadingPowerGuideSymbols
+  rw [show (fun i : Fin 5 => (nativeLeadingCabEmitAt c port out q n g cs).workTapeSymbols
+      (Fin.natAdd 14 i)) = fun i : Fin 5 =>
+        (nativeLeadingCabGateAt c q n g cs).workTapeSymbols (Fin.natAdd 14 i) from by
+          funext i
+          simp only [Turing.Cfg.workTapeSymbols,nativeLeadingCabEmitAt,ite_eq_right (E i)]]
+  exact nativeLeadingCab_gateGuideRead c q n g cs
+
+private theorem nativeLeadingCab_emitApplyAt {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingPowerMode bits) (port : Fin 19)
+    (out : List Bool) (q : NativeLeadingCabTail) (bit : Bool) (n g : Nat) (cs : List Cell) :
+    (nativeLeadingCabEmitColumnAt port q bit).apply (nativeLeadingCabEmitAt c port out q n g cs) =
+      nativeLeadingCabEmitAt c port (out++[bit]) q n (g+1) cs := by
+  let v := nativeLeadingCabEmitAt c port out q n g cs
+  let w := nativeLeadingCabEmitAt c port (out++[bit]) q n (g+1) cs
+  let a := nativeLeadingCabEmitColumnAt port q bit
+  let r := nativeLeadingCabGuideMove q .pos false
+  let v₀ := nativeLeadingCabGateAt c q n g cs
+  let w₀ := nativeLeadingCabGateAt c q n (g+1) cs
+  have E (A : Turing.Action 19 Bool NativeLeadingCabMode)
+      (z : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (i : Fin 19) :
+      ((A.apply z).workTapes i,(A.apply z).workTapePos i) =
+        nativeLeadingPrepEffect (A.workTapes i) (z.workTapes i,z.workTapePos i) := by
+    cases H : (A.workTapes i).1 <;> simp only [Turing.Action.apply,nativeLeadingPrepEffect,H]
+  have Guide : r.apply v₀ = w₀ :=
+    nativeLeadingCab_guideShift c q q n g (g+1) cs .pos (by simp [SignType.cast])
+  have Lane (i : Fin 19) : ((a.apply v).workTapes i,(a.apply v).workTapePos i) =
+      (w.workTapes i,w.workTapePos i) := by
+    rw [E]
+    by_cases I : i = port
+    · subst i
+      have A : a.workTapes port = (some (some bit),.pos) := by
+        simp only [a,nativeLeadingCabEmitColumnAt,ite_true]
+      have V : (v.workTapes port,v.workTapePos port) = (cell out,(out.length : Int)) := by
+        simp only [v,nativeLeadingCabEmitAt,ite_true]
+      have W : (w.workTapes port,w.workTapePos port) = (cell (out++[bit]),((out++[bit]).length : Int)) := by
+        simp only [w,nativeLeadingCabEmitAt,ite_true]
+      rw [A,V,W]
+      change (Function.update (cell out) (out.length : Int) (some bit),(out.length : Int)+1) =
+        (cell (out++[bit]),((out++[bit]).length : Int))
+      refine Prod.ext (nativeLeadingPrep_cellSnoc out bit) ?_
+      simp
+    · have R : a.workTapes i = r.workTapes i := by
+        simp only [a,r,nativeLeadingCabEmitColumnAt,ite_eq_right I]
+      have V : (v.workTapes i,v.workTapePos i) = (v₀.workTapes i,v₀.workTapePos i) := by
+        simp only [v,v₀,nativeLeadingCabEmitAt,ite_eq_right I]
+      have W : (w.workTapes i,w.workTapePos i) = (w₀.workTapes i,w₀.workTapePos i) := by
+        simp only [w,w₀,nativeLeadingCabEmitAt,ite_eq_right I]
+      rw [R,V,W,← E r v₀ i,Guide]
+  exact Turing.Cfg.ext rfl (Turing.moveInputPos_zero _)
+    (funext fun i => congrArg Prod.fst (Lane i)) (funext fun i => congrArg Prod.snd (Lane i))
+    (List.append_nil _)
+
 private theorem nativeLeadingCab_emitApply {bits : List Bool}
     (c : Turing.Cfg 19 Bool NativeLeadingPowerMode bits) (out : List Bool)
     (pending mult u bit : Bool) (n g : Nat) (cs : List Cell) :
@@ -2466,39 +2601,8 @@ private theorem nativeLeadingCab_emitApply {bits : List Bool}
         (nativeLeadingCabGateAt (nativeLeadingCabAppendAt c out) (.accEmit pending mult u) n g cs) =
       nativeLeadingCabGateAt (nativeLeadingCabAppendAt c (out++[bit])) (.accEmit pending mult u)
         n (g+1) cs := by
-  let q := NativeLeadingCabTail.accEmit pending mult u
-  let v := nativeLeadingCabGateAt (nativeLeadingCabAppendAt c out) q n g cs
-  let w := nativeLeadingCabGateAt (nativeLeadingCabAppendAt c (out++[bit])) q n g cs
-  let a := nativeLeadingCabEmitColumn pending mult u bit
-  let r := nativeLeadingCabGuideMove q .pos false
-  have E (A : Turing.Action 19 Bool NativeLeadingCabMode)
-      (z : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (i : Fin 19) :
-      ((A.apply z).workTapes i,(A.apply z).workTapePos i) =
-        nativeLeadingPrepEffect (A.workTapes i) (z.workTapes i,z.workTapePos i) := by
-    cases H : (A.workTapes i).1 <;> simp only [Turing.Action.apply,nativeLeadingPrepEffect,H]
-  have Lane (i : Fin 19) :
-      ((a.apply v).workTapes i,(a.apply v).workTapePos i) =
-      ((r.apply w).workTapes i,(r.apply w).workTapePos i) := by
-    rw [E,E]
-    by_cases I : i = 9
-    · subst i
-      change (Function.update (cell out) (out.length : Int) (some bit),(out.length : Int)+1) =
-        (cell (out++[bit]),((out++[bit]).length : Int)+0)
-      refine Prod.ext (nativeLeadingPrep_cellSnoc out bit) ?_
-      simp
-    · have R : a.workTapes i = r.workTapes i := by
-        simp only [a,r,q,nativeLeadingCabEmitColumn,ite_eq_right I]
-      have T : (v.workTapes i,v.workTapePos i) = (w.workTapes i,w.workTapePos i) := by
-        by_cases H : 14 ≤ i.val
-        · simp only [v,w,nativeLeadingCabGateAt,dite_eq_left H,ite_eq_left H]
-        · simp only [v,w,nativeLeadingCabGateAt,dite_eq_right H,ite_eq_right H,
-            nativeLeadingCabAppendAt,ite_eq_right I]
-      rw [R,T]
-  have Same : a.apply v = r.apply w :=
-    Turing.Cfg.ext rfl rfl (funext fun i => congrArg Prod.fst (Lane i))
-      (funext fun i => congrArg Prod.snd (Lane i)) rfl
-  exact Same.trans (nativeLeadingCab_guideShift (nativeLeadingCabAppendAt c (out++[bit]))
-    q q n g (g+1) cs .pos (by simp [SignType.cast]))
+  simpa only [nativeLeadingCabEmitColumn,nativeLeadingCab_emitAtNine] using
+    nativeLeadingCab_emitApplyAt c 9 out (.accEmit pending mult u) bit n g cs
 
 private def nativeLeadingCabDoneStrip (cs : List PairBit) : List Cell :=
   ([Cell.start] ++ cs.map Cell.done) ++ [Cell.stop]
@@ -2515,37 +2619,103 @@ private theorem nativeLeadingCab_doneStripStop (cs : List PairBit) :
   have L : ([Cell.start] ++ cs.map Cell.done).length = cs.length+1 := by simp
   rw [← L,List.getElem?_append_right (Nat.le_refl _),Nat.sub_self,List.getElem?_cons_zero]
 
-private theorem nativeLeadingCab_rewindChosen {bits : List Bool}
-    (c : Turing.Cfg 19 Bool NativeLeadingPowerMode bits) (pending mult u : Bool)
+private theorem nativeLeadingCab_rewindChosenWith {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingPowerMode bits) (qb qe : NativeLeadingCabTail)
+    (Done : ∀ (input : Option Bool) (work : Fin 19 → Option Bool) (d : PairBit),
+      nativeLeadingPowerGuideSymbols work = some (some (.done d)) →
+      nativeLeadingCabRow (.inr qb) input work = nativeLeadingCabGuideMove qb .neg false)
+    (Start : ∀ (input : Option Bool) (work : Fin 19 → Option Bool),
+      nativeLeadingPowerGuideSymbols work = some (some .start) →
+      nativeLeadingCabRow (.inr qb) input work = nativeLeadingCabGuideMove qe .pos false)
     (n : Nat) (cs : List PairBit) (j : Nat) (J : j ≤ cs.length) :
     nativeLeadingCabMachine.runFrom
-      (nativeLeadingCabGateAt c (.accRewind pending mult u) n j (nativeLeadingCabDoneStrip cs)) (j+1) =
-      nativeLeadingCabGateAt c (.accEmit pending mult u) n 1 (nativeLeadingCabDoneStrip cs) := by
+      (nativeLeadingCabGateAt c qb n j (nativeLeadingCabDoneStrip cs)) (j+1) =
+      nativeLeadingCabGateAt c qe n 1 (nativeLeadingCabDoneStrip cs) := by
   induction j with
   | zero =>
-    let v := nativeLeadingCabGateAt c (.accRewind pending mult u) n 0 (nativeLeadingCabDoneStrip cs)
+    let v := nativeLeadingCabGateAt c qb n 0 (nativeLeadingCabDoneStrip cs)
     have G : nativeLeadingPowerGuideSymbols v.workTapeSymbols = some (some .start) :=
       (nativeLeadingCab_gateGuideRead c _ _ _ _).trans (by rfl)
     change nativeLeadingCabMachine.step v = _
-    rw [nativeLeadingCab_stepAt v _ rfl]
-    simp only [nativeLeadingCabRow,G]
+    rw [nativeLeadingCab_stepAt v _ rfl,Start _ _ G]
     exact nativeLeadingCab_guideShift c _ _ _ _ _ _ .pos rfl
   | succ j ih =>
-    let v := nativeLeadingCabGateAt c (.accRewind pending mult u) n (j+1) (nativeLeadingCabDoneStrip cs)
+    let v := nativeLeadingCabGateAt c qb n (j+1) (nativeLeadingCabDoneStrip cs)
     have K : j < cs.length := J
     have H : (nativeLeadingCabDoneStrip cs)[j+1]? = some (.done cs[j]) := by
       rw [nativeLeadingCab_doneStripCell cs j K,List.getElem?_eq_getElem K,Option.map_some]
     have G : nativeLeadingPowerGuideSymbols v.workTapeSymbols = some (some (.done cs[j])) :=
       (nativeLeadingCab_gateGuideRead c _ _ _ _).trans (congrArg some H)
     have S : nativeLeadingCabMachine.step v =
-        nativeLeadingCabGateAt c (.accRewind pending mult u) n j (nativeLeadingCabDoneStrip cs) := by
-      rw [nativeLeadingCab_stepAt v _ rfl]
-      simp only [nativeLeadingCabRow,G]
+        nativeLeadingCabGateAt c qb n j (nativeLeadingCabDoneStrip cs) := by
+      rw [nativeLeadingCab_stepAt v _ rfl,Done _ _ _ G]
       exact nativeLeadingCab_guideShift c _ _ _ _ _ _ .neg (by simp [SignType.cast])
     simp only [Turing.MultiTapeTM.runFrom,Function.iterate_succ_apply]
     change nativeLeadingCabMachine.runFrom (nativeLeadingCabMachine.step v) (j+1) = _
     rw [S]
     exact ih (by omega)
+
+private theorem nativeLeadingCab_rewindChosen {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingPowerMode bits) (pending mult u : Bool)
+    (n : Nat) (cs : List PairBit) (j : Nat) (J : j ≤ cs.length) :
+    nativeLeadingCabMachine.runFrom
+      (nativeLeadingCabGateAt c (.accRewind pending mult u) n j (nativeLeadingCabDoneStrip cs)) (j+1) =
+      nativeLeadingCabGateAt c (.accEmit pending mult u) n 1 (nativeLeadingCabDoneStrip cs) :=
+  nativeLeadingCab_rewindChosenWith c (.accRewind pending mult u) (.accEmit pending mult u)
+    (by intro i w d H; simp only [nativeLeadingCabRow,H])
+    (by intro i w H; simp only [nativeLeadingCabRow,H]) n cs j J
+
+private theorem nativeLeadingCab_emitSuffixAt {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingPowerMode bits) (port : Fin 19) (hp : port.val < 14)
+    (out : List Bool) (qe qd : NativeLeadingCabTail) (u : Bool)
+    (Rows : ∀ (input : Option Bool) (work : Fin 19 → Option Bool),
+      nativeLeadingCabRow (.inr qe) input work = nativeLeadingCabOutputRow port qe qd u work) (n : Nat) (pre rest : List PairBit) :
+    nativeLeadingCabMachine.runFrom
+      (nativeLeadingCabEmitAt c port (out ++ pre.map (selected u))
+        qe n (pre.length+1) (nativeLeadingCabDoneStrip (pre++rest)))
+      (rest.length+1) =
+      nativeLeadingCabEmitAt c port (out ++ (pre++rest).map (selected u))
+        qd n ((pre++rest).length+1) (nativeLeadingCabDoneStrip (pre++rest)) := by
+  induction rest generalizing pre with
+  | nil =>
+    simp only [List.append_nil,List.length_nil]
+    let v := nativeLeadingCabEmitAt c port (out ++ pre.map (selected u))
+      qe n (pre.length+1) (nativeLeadingCabDoneStrip pre)
+    have G : nativeLeadingPowerGuideSymbols v.workTapeSymbols = some (some .stop) :=
+      (nativeLeadingCab_emitGuideRead c port hp _ _ _ _ _).trans (congrArg some (nativeLeadingCab_doneStripStop pre))
+    change nativeLeadingCabMachine.step v = _
+    rw [nativeLeadingCab_stepAt v _ rfl,Rows]
+    simp only [nativeLeadingCabOutputRow,G,nativeLeadingCab_hold_eq]
+    rfl
+  | cons d rest ih =>
+    let word := out ++ pre.map (selected u)
+    let cells := nativeLeadingCabDoneStrip (pre++d::rest)
+    let v := nativeLeadingCabEmitAt c port word
+      qe n (pre.length+1) cells
+    have H : (pre++d::rest)[pre.length]? = some d := by
+      rw [List.getElem?_append_right (Nat.le_refl _),Nat.sub_self,List.getElem?_cons_zero]
+    have K : pre.length < (pre++d::rest).length := by simp
+    have J : cells[pre.length+1]? = some (.done d) := by
+      change (nativeLeadingCabDoneStrip (pre++d::rest))[pre.length+1]? = _
+      rw [nativeLeadingCab_doneStripCell _ _ K,H,Option.map_some]
+    have G : nativeLeadingPowerGuideSymbols v.workTapeSymbols = some (some (.done d)) :=
+      (nativeLeadingCab_emitGuideRead c port hp _ _ _ _ _).trans (congrArg some J)
+    have Blank : v.workTapeSymbols port = none := by
+      simp only [v,Turing.Cfg.workTapeSymbols,nativeLeadingCabEmitAt]
+      rw [nativeLeadingPrep_cellIsTape]
+      exact nativeLeadingPrep_tapeEnd word some
+    have S : nativeLeadingCabMachine.step v =
+        nativeLeadingCabEmitAt c port (out ++ (pre++[d]).map (selected u))
+          qe n ((pre++[d]).length+1) (nativeLeadingCabDoneStrip ((pre++[d])++rest)) := by
+      rw [nativeLeadingCab_stepAt v _ rfl,Rows]
+      simp only [nativeLeadingCabOutputRow,G,Blank,Option.isNone_none,ite_true]
+      have E := nativeLeadingCab_emitApplyAt c port word qe (selected u d) n (pre.length+1) cells
+      simpa only [v,word,cells,List.map_append,List.map_singleton,List.append_assoc,List.singleton_append,
+        List.length_append,List.length_singleton] using E
+    simp only [List.length_cons,Turing.MultiTapeTM.runFrom,Function.iterate_succ_apply]
+    change nativeLeadingCabMachine.runFrom (nativeLeadingCabMachine.step v) (rest.length+1) = _
+    rw [S]
+    simpa only [List.append_assoc,List.singleton_append] using ih (pre++[d])
 
 private theorem nativeLeadingCab_emitSuffix {bits : List Bool}
     (c : Turing.Cfg 19 Bool NativeLeadingPowerMode bits) (out : List Bool)
@@ -2556,46 +2726,70 @@ private theorem nativeLeadingCab_emitSuffix {bits : List Bool}
       (rest.length+1) =
       nativeLeadingCabGateAt (nativeLeadingCabAppendAt c (out ++ (pre++rest).map (selected u)))
         (.accDone pending mult) n ((pre++rest).length+1) (nativeLeadingCabDoneStrip (pre++rest)) := by
-  induction rest generalizing pre with
-  | nil =>
-    simp only [List.append_nil,List.length_nil]
-    let v := nativeLeadingCabGateAt (nativeLeadingCabAppendAt c (out ++ pre.map (selected u)))
-      (.accEmit pending mult u) n (pre.length+1) (nativeLeadingCabDoneStrip pre)
-    have G : nativeLeadingPowerGuideSymbols v.workTapeSymbols = some (some .stop) :=
-      (nativeLeadingCab_gateGuideRead _ _ _ _ _).trans (congrArg some (nativeLeadingCab_doneStripStop pre))
-    change nativeLeadingCabMachine.step v = _
-    rw [nativeLeadingCab_stepAt v _ rfl]
-    simp only [nativeLeadingCabRow,G,nativeLeadingCab_hold_eq]
-    rfl
-  | cons d rest ih =>
-    let word := out ++ pre.map (selected u)
-    let cells := nativeLeadingCabDoneStrip (pre++d::rest)
-    let v := nativeLeadingCabGateAt (nativeLeadingCabAppendAt c word)
-      (.accEmit pending mult u) n (pre.length+1) cells
-    have H : (pre++d::rest)[pre.length]? = some d := by
-      rw [List.getElem?_append_right (Nat.le_refl _),Nat.sub_self,List.getElem?_cons_zero]
-    have K : pre.length < (pre++d::rest).length := by simp
-    have J : cells[pre.length+1]? = some (.done d) := by
-      change (nativeLeadingCabDoneStrip (pre++d::rest))[pre.length+1]? = _
-      rw [nativeLeadingCab_doneStripCell _ _ K,H,Option.map_some]
-    have G : nativeLeadingPowerGuideSymbols v.workTapeSymbols = some (some (.done d)) :=
-      (nativeLeadingCab_gateGuideRead _ _ _ _ _).trans (congrArg some J)
-    have Blank : v.workTapeSymbols 9 = none := by
-      change cell word (word.length : Int) = none
-      rw [nativeLeadingPrep_cellIsTape]
-      exact nativeLeadingPrep_tapeEnd word some
-    have S : nativeLeadingCabMachine.step v =
-        nativeLeadingCabGateAt (nativeLeadingCabAppendAt c (out ++ (pre++[d]).map (selected u)))
-          (.accEmit pending mult u) n ((pre++[d]).length+1) (nativeLeadingCabDoneStrip ((pre++[d])++rest)) := by
-      rw [nativeLeadingCab_stepAt v _ rfl]
-      simp only [nativeLeadingCabRow,G,Blank,Option.isNone_none,ite_true]
-      have E := nativeLeadingCab_emitApply c word pending mult u (selected u d) n (pre.length+1) cells
-      simpa only [v,word,cells,List.map_append,List.map_singleton,List.append_assoc,List.singleton_append,
-        List.length_append,List.length_singleton] using E
-    simp only [List.length_cons,Turing.MultiTapeTM.runFrom,Function.iterate_succ_apply]
-    change nativeLeadingCabMachine.runFrom (nativeLeadingCabMachine.step v) (rest.length+1) = _
-    rw [S]
-    simpa only [List.append_assoc,List.singleton_append] using ih (pre++[d])
+  simpa only [nativeLeadingCab_emitAtNine] using
+    nativeLeadingCab_emitSuffixAt c 9 (by decide) out (.accEmit pending mult u) (.accDone pending mult) u
+      (by intros; rfl) n pre rest
+
+private theorem nativeLeadingCab_finishSuffixWith {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingPowerMode bits) (out : List Bool)
+    (double pending mult carry borrow : Bool) (n : Nat) (cs : List PairBit) (N : cs.length = n)
+    (T : (nativeLeadingCabGateAt c (nativeLeadingCabFinishEmit double pending mult (chooseDiff carry borrow))
+      n 1 (nativeLeadingCabDoneStrip cs)).workTapes (nativeLeadingCabFinishPort double) = cell out)
+    (P : (nativeLeadingCabGateAt c (nativeLeadingCabFinishEmit double pending mult (chooseDiff carry borrow))
+      n 1 (nativeLeadingCabDoneStrip cs)).workTapePos (nativeLeadingCabFinishPort double) = (out.length : Int)) :
+    let u := chooseDiff carry borrow
+    nativeLeadingCabMachine.runFrom
+      (nativeLeadingCabGateAt c (nativeLeadingCabFinishScan double pending mult carry borrow)
+        n (n+1) (nativeLeadingCabDoneStrip cs)) (2*n+3) =
+      nativeLeadingCabEmitAt c (nativeLeadingCabFinishPort double) (out ++ cs.map (selected u))
+        (nativeLeadingCabFinishDone double pending mult) n (n+1) (nativeLeadingCabDoneStrip cs) := by
+  dsimp only
+  let u := chooseDiff carry borrow
+  let cells := nativeLeadingCabDoneStrip cs
+  let qb := nativeLeadingCabFinishRewind double pending mult u
+  let qe := nativeLeadingCabFinishEmit double pending mult u
+  let qd := nativeLeadingCabFinishDone double pending mult
+  let port := nativeLeadingCabFinishPort double
+  let v := nativeLeadingCabGateAt c
+    (nativeLeadingCabFinishScan double pending mult carry borrow) n (n+1) cells
+  have H : cells[n+1]? = some .stop := by
+    change (nativeLeadingCabDoneStrip cs)[n+1]? = _
+    rw [← N]
+    exact nativeLeadingCab_doneStripStop cs
+  have G : nativeLeadingPowerGuideSymbols v.workTapeSymbols = some (some .stop) :=
+    (nativeLeadingCab_gateGuideRead _ _ _ _ _).trans (congrArg some H)
+  have ScanRow : nativeLeadingCabRow
+      (.inr (nativeLeadingCabFinishScan double pending mult carry borrow)) v.inputSymbol v.workTapeSymbols =
+      nativeLeadingCabGuideMove qb .neg false := by
+    cases double <;> simp [nativeLeadingCabFinishScan,nativeLeadingCabRow,G,qb,u,nativeLeadingCabFinishRewind]
+  have S : nativeLeadingCabMachine.step v = nativeLeadingCabGateAt c qb n n cells := by
+    rw [nativeLeadingCab_stepAt v _ rfl,ScanRow]
+    exact nativeLeadingCab_guideShift c _ _ _ _ _ _ .neg (by simp [SignType.cast])
+  have Raw (i : Option Bool) (w : Fin 19 → Option Bool) (d : PairBit)
+      (D : nativeLeadingPowerGuideSymbols w = some (some (.done d))) :
+      nativeLeadingCabRow (.inr qb) i w = nativeLeadingCabGuideMove qb .neg false := by
+    cases double <;> simp [qb,nativeLeadingCabFinishRewind,nativeLeadingCabRow,D]
+  have Start (i : Option Bool) (w : Fin 19 → Option Bool)
+      (D : nativeLeadingPowerGuideSymbols w = some (some .start)) :
+      nativeLeadingCabRow (.inr qb) i w = nativeLeadingCabGuideMove qe .pos false := by
+    cases double <;> simp [qb,qe,nativeLeadingCabFinishRewind,nativeLeadingCabFinishEmit,nativeLeadingCabRow,D]
+  have R := nativeLeadingCab_rewindChosenWith c qb qe Raw Start n cs n (Nat.le_of_eq N.symm)
+  have Hp : port.val < 14 := by cases double <;> decide
+  have Emit (i : Option Bool) (w : Fin 19 → Option Bool) :
+      nativeLeadingCabRow (.inr qe) i w = nativeLeadingCabOutputRow port qe qd u w := by
+    cases double <;> rfl
+  have Self : nativeLeadingCabEmitAt c port out qe n 1 cells = nativeLeadingCabGateAt c qe n 1 cells :=
+    nativeLeadingCab_emitAtSelf c port out qe n 1 cells T P
+  have Out := nativeLeadingCab_emitSuffixAt c port Hp out qe qd u Emit n [] cs
+  simp only [List.nil_append,List.map_nil,List.append_nil,List.length_nil,N] at Out
+  change nativeLeadingCabMachine.runFrom (nativeLeadingCabEmitAt c port out qe n 1 cells) (n+1) = _ at Out
+  rw [Self] at Out
+  change nativeLeadingCabMachine.runFrom v (2*n+3) = _
+  rw [show 2*n+3 = (1+(n+1))+(n+1) by omega,
+    nativeLeadingCab_gateRunAdd v (1+(n+1)) (n+1),nativeLeadingCab_gateRunAdd v 1 (n+1)]
+  change nativeLeadingCabMachine.runFrom (nativeLeadingCabMachine.runFrom (nativeLeadingCabMachine.step v) (n+1)) (n+1) = _
+  rw [S,R]
+  exact Out
 
 private theorem nativeLeadingCab_reducedSuffix {bits : List Bool}
     (c : Turing.Cfg 19 Bool NativeLeadingPowerMode bits) (out : List Bool)
@@ -2608,30 +2802,9 @@ private theorem nativeLeadingCab_reducedSuffix {bits : List Bool}
       nativeLeadingCabGateAt (nativeLeadingCabAppendAt c (out ++ cs.map (selected u)))
         (.accDone pending mult) n (n+1) (nativeLeadingCabDoneStrip cs) := by
   dsimp only
-  let u := chooseDiff carry borrow
-  let cells := nativeLeadingCabDoneStrip cs
-  let v := nativeLeadingCabGateAt c (.add pending mult carry borrow) n (n+1) cells
-  have H : cells[n+1]? = some .stop := by
-    change (nativeLeadingCabDoneStrip cs)[n+1]? = _
-    rw [← N]
-    exact nativeLeadingCab_doneStripStop cs
-  have G : nativeLeadingPowerGuideSymbols v.workTapeSymbols = some (some .stop) :=
-    (nativeLeadingCab_gateGuideRead _ _ _ _ _).trans (congrArg some H)
-  have S : nativeLeadingCabMachine.step v =
-      nativeLeadingCabGateAt c (.accRewind pending mult u) n n cells := by
-    rw [nativeLeadingCab_stepAt v _ rfl]
-    simp only [nativeLeadingCabRow,G,u]
-    exact nativeLeadingCab_guideShift c _ _ _ _ _ _ .neg (by simp [SignType.cast])
-  have R := nativeLeadingCab_rewindChosen c pending mult u n cs n (Nat.le_of_eq N.symm)
-  have Out := nativeLeadingCab_emitSuffix c out pending mult u n [] cs
-  simp only [List.nil_append,List.map_nil,List.append_nil,List.length_nil,N,
-    nativeLeadingCab_appendAt_self c out T P] at Out
-  change nativeLeadingCabMachine.runFrom v (2*n+3) = _
-  rw [show 2*n+3 = (1+(n+1))+(n+1) by omega,
-    nativeLeadingCab_gateRunAdd v (1+(n+1)) (n+1),nativeLeadingCab_gateRunAdd v 1 (n+1)]
-  change nativeLeadingCabMachine.runFrom (nativeLeadingCabMachine.runFrom (nativeLeadingCabMachine.step v) (n+1)) (n+1) = _
-  rw [S,R]
-  exact Out
+  have H := nativeLeadingCab_finishSuffixWith c out false pending mult carry borrow n cs N
+    (by exact T) (by exact P)
+  exact H.trans (nativeLeadingCab_emitAtNine c _ _ n (n+1) _)
 
 private theorem nativeLeadingCab_selectReference (cs : List PairBit) (carry borrow : Bool)
     (outPast : List Bool) :
@@ -3337,10 +3510,7 @@ private theorem nativeLeadingCab_doubleLoad {bits : List Bool}
   rw [nativeLeadingCab_doubleTurn c b m ds B]
   exact Back
 
-/-- The actual next double loads one power head and scans the common adder
-up to its unconsumed stop. Both arithmetic result ports are still parked;
-the doubled word has not yet been emitted. -/
-theorem nativeLeadingCab_doubleScan_encoded_from_findTop (f : (ZMod p)[X])
+private theorem nativeLeadingCab_doubleScan_withReference (f : (ZMod p)[X])
     (hf : 2 ≤ f.natDegree) :
     let ps := canonicalBits (rawWidth p+1) p
     let n := ps.length
@@ -3361,8 +3531,8 @@ theorem nativeLeadingCab_doubleScan_encoded_from_findTop (f : (ZMod p)[X])
       let c := nativeLeadingPowerMachine.runFrom s k
       let K := k+4+(2*n+1)+n+(2*n+3)+(n+3)
       let after := nativeLeadingCabMachine.runFrom (nativeLeadingCabEmbed s) (K+(3*n+3))
-      c.state = some (.inr (.prepareReady b)) ∧ ref.mode = .scan sc.carry sc.borrow ∧
-      ref.outPast = former.reverse ∧
+      c.state = some (.inr (.prepareReady b)) ∧
+      ref = ⟨.scan sc.carry sc.borrow,sc.cells.reverse.map Cell.done ++ [.start],[.stop],former.reverse⟩ ∧
       after = nativeLeadingCabGateAt
         (nativeLeadingCabDoubleAnchor (nativeLeadingCabAppendAt c (old++emitted)) n)
         (.doubleAdd b true sc.carry sc.borrow) n (n+1) (ref.left.reverse ++ ref.here) ∧
@@ -3485,9 +3655,189 @@ theorem nativeLeadingCab_doubleScan_encoded_from_findTop (f : (ZMod p)[X])
     simp only [w,nativeLeadingCabDoubleAnchor,nativeLeadingCabReturnAt,nativeLeadingCabGateAt,
       dite_eq_right (Nat.not_le_of_lt Hi)]
   have Out : after.output = c.output := by rw [Run]; rfl
-  exact ⟨k,b,Hk,Rc,congrArg PrimeFieldTapeLedger.ReducedAddTape.Heads.mode Ref,
-    congrArg PrimeFieldTapeLedger.ReducedAddTape.Heads.outPast Ref,End,Stop,
+  exact ⟨k,b,Hk,Rc,Ref,End,Stop,
     (Same 8 (by decide)).trans Q8,(Same 12 (by decide)).trans Q12,
     (Same 0 (by decide)).trans Q0,(Same 1 (by decide)).trans Q1,(Same 9 (by decide)).trans Q9,Out⟩
+
+/-- The actual next double loads one power head and scans the common adder
+up to its unconsumed stop. Both arithmetic result ports are still parked;
+the doubled word has not yet been emitted. -/
+theorem nativeLeadingCab_doubleScan_encoded_from_findTop (f : (ZMod p)[X])
+    (hf : 2 ≤ f.natDegree) :
+    let ps := canonicalBits (rawWidth p+1) p
+    let n := ps.length
+    let T := ((paddedCoefficients (dense f)).length+1)+(2*n+1)
+    let s := nativeLeadingPowerReserve (nativeLeadingExponentStart f)
+    let ds := PrimeFieldTapeLedger.ReducedAddTape.encode n 0 1 p
+    let powers := ds.map Digit.y
+    let former := ds.map Digit.x
+    let old := canonicalBits n 0
+    let a := scanColumns (ds.map (gateDigit true)) false false
+    let emitted := a.cells.map (selected (chooseDiff a.carry a.borrow))
+    let dd := ds.map (fun d => (⟨d.y,d.y,d.p⟩ : Digit))
+    let sc := scanColumns dd false false
+    let h := (execute handoffTick (n+2)
+      (handoffStart a.cells ⟨emitted.reverse++old.reverse,[]⟩ ⟨powers.reverse,[]⟩ ⟨ps.reverse,[]⟩)).1
+    let ref := (execute doubleTick (3*n+2) (handoffDouble h ⟨former.reverse,[]⟩)).1.work
+    ∃ (k : Nat) (b : Bool), k ≤ (T+2)+(2*n+1) ∧
+      let c := nativeLeadingPowerMachine.runFrom s k
+      let K := k+4+(2*n+1)+n+(2*n+3)+(n+3)
+      let after := nativeLeadingCabMachine.runFrom (nativeLeadingCabEmbed s) (K+(3*n+3))
+      c.state = some (.inr (.prepareReady b)) ∧ ref.mode = .scan sc.carry sc.borrow ∧
+      ref.outPast = former.reverse ∧
+      after = nativeLeadingCabGateAt
+        (nativeLeadingCabDoubleAnchor (nativeLeadingCabAppendAt c (old++emitted)) n)
+        (.doubleAdd b true sc.carry sc.borrow) n (n+1) (ref.left.reverse ++ ref.here) ∧
+      nativeLeadingPowerGuideSymbols after.workTapeSymbols = some (some .stop) ∧
+      after.workTapes 8 = cell powers ∧ after.workTapes 12 = cell former ∧
+      after.workTapes 0 = (fun j => (cell ps j).map (fun _ => true)) ∧
+      after.workTapes 1 = (fun j => dataRail (cell ps j)) ∧
+      after.workTapes 9 = cell (old++emitted) ∧ after.output = c.output := by
+  dsimp only
+  obtain ⟨k,b,Hk,Rc,Ref,End,Stop,X,F,P0,P1,A,Out⟩ := nativeLeadingCab_doubleScan_withReference f hf
+  exact ⟨k,b,Hk,Rc,congrArg PrimeFieldTapeLedger.ReducedAddTape.Heads.mode Ref,
+    congrArg PrimeFieldTapeLedger.ReducedAddTape.Heads.outPast Ref,End,Stop,X,F,P0,P1,A,Out⟩
+
+private theorem nativeLeadingCab_doubleDigits (n a x p : Nat) :
+    (PrimeFieldTapeLedger.ReducedAddTape.encode n a x p).map (fun d => (⟨d.y,d.y,d.p⟩ : Digit)) =
+      PrimeFieldTapeLedger.ReducedAddTape.encode n x x p := by
+  induction n generalizing a x p with
+  | zero => rfl
+  | succ n ih =>
+    exact congrArg (List.cons (⟨low x,low x,low p⟩ : Digit)) (ih (a/2) (x/2) (p/2))
+
+/-- The measured first double emits to the former accumulator's append
+port (12), leaving the new accumulator (9) and the old power (8) at
+their existing boundaries. The doubled word is not yet rewound or
+committed as a next multiplier operand. -/
+theorem nativeLeadingCab_doubledPower_encoded_from_findTop (f : (ZMod p)[X])
+    (hf : 2 ≤ f.natDegree) :
+    let ps := canonicalBits (rawWidth p+1) p
+    let n := ps.length
+    let T := ((paddedCoefficients (dense f)).length+1)+(2*n+1)
+    let s := nativeLeadingPowerReserve (nativeLeadingExponentStart f)
+    let ds := PrimeFieldTapeLedger.ReducedAddTape.encode n 0 1 p
+    let powers := ds.map Digit.y
+    let former := ds.map Digit.x
+    let old := canonicalBits n 0
+    let a := scanColumns (ds.map (gateDigit true)) false false
+    let emitted := a.cells.map (selected (chooseDiff a.carry a.borrow))
+    let dd := ds.map (fun d => (⟨d.y,d.y,d.p⟩ : Digit))
+    let sc := scanColumns dd false false
+    let u := chooseDiff sc.carry sc.borrow
+    let doubled := sc.cells.map (selected u)
+    let h := (execute handoffTick (n+2)
+      (handoffStart a.cells ⟨emitted.reverse++old.reverse,[]⟩ ⟨powers.reverse,[]⟩ ⟨ps.reverse,[]⟩)).1
+    let ref := (execute doubleTick (3*n+2) (handoffDouble h ⟨former.reverse,[]⟩)).1.work
+    ∃ (k : Nat) (b : Bool), k ≤ (T+2)+(2*n+1) ∧
+      let c := nativeLeadingPowerMachine.runFrom s k
+      let K := k+4+(2*n+1)+n+(2*n+3)+(n+3)+(3*n+3)
+      let stop := nativeLeadingCabMachine.runFrom (nativeLeadingCabEmbed s) K
+      let after := nativeLeadingCabMachine.runFrom (nativeLeadingCabEmbed s) (K+(2*n+3))
+      c.state = some (.inr (.prepareReady b)) ∧
+      after = nativeLeadingCabEmitAt
+        (nativeLeadingCabDoubleAnchor (nativeLeadingCabAppendAt c (old++emitted)) n)
+        12 (former++doubled) (.doubleDone b true) n (n+1) (nativeLeadingCabDoneStrip sc.cells) ∧
+      after.workTapes 8 = cell powers ∧ after.workTapePos 8 = (n : Int) ∧
+      after.workTapes 9 = cell (old++emitted) ∧ after.workTapePos 9 = (n : Int) ∧
+      after.workTapes 12 = cell (former++doubled) ∧ after.workTapePos 12 = ((2*n : Nat) : Int) ∧
+      (∀ i : Fin 19, i.val < 14 → i ≠ 12 →
+        (after.workTapes i,after.workTapePos i) = (stop.workTapes i,stop.workTapePos i)) ∧
+      after.output = c.output ∧
+      execute PrimeFieldTapeLedger.ReducedAddTape.tick (2*n+3) ref =
+        (PrimeFieldTapeLedger.ReducedAddTape.finalState sc.cells u [] former.reverse,doubled) ∧
+      represented id doubled = (1+1)%p := by
+  dsimp only
+  let ps := canonicalBits (rawWidth p+1) p
+  let n := ps.length
+  let s := nativeLeadingPowerReserve (nativeLeadingExponentStart f)
+  let ds := PrimeFieldTapeLedger.ReducedAddTape.encode n 0 1 p
+  let powers := ds.map Digit.y
+  let former := ds.map Digit.x
+  let old := canonicalBits n 0
+  let a := scanColumns (ds.map (gateDigit true)) false false
+  let emitted := a.cells.map (selected (chooseDiff a.carry a.borrow))
+  let dd := ds.map (fun d => (⟨d.y,d.y,d.p⟩ : Digit))
+  let sc := scanColumns dd false false
+  let u := chooseDiff sc.carry sc.borrow
+  let doubled := sc.cells.map (selected u)
+  let h := (execute handoffTick (n+2)
+    (handoffStart a.cells ⟨emitted.reverse++old.reverse,[]⟩ ⟨powers.reverse,[]⟩ ⟨ps.reverse,[]⟩)).1
+  let ref := (execute doubleTick (3*n+2) (handoffDouble h ⟨former.reverse,[]⟩)).1.work
+  have DLen : dd.length = n := by simp only [dd,ds,List.length_map,encode_length]
+  have N : sc.cells.length = n := (scanColumns_length dd false false).trans DLen
+  have FLen : former.length = n := by simp only [former,ds,List.length_map,encode_length]
+  have SLen : doubled.length = n := by simp only [doubled,List.length_map,N]
+  obtain ⟨k,b,Hk,Rc,RF,Reached,_,A8,A12,_,_,A9,_⟩ :=
+    nativeLeadingCab_doubleScan_withReference f hf
+  let c := nativeLeadingPowerMachine.runFrom s k
+  let w := nativeLeadingCabDoubleAnchor (nativeLeadingCabAppendAt c (old++emitted)) n
+  let K := k+4+(2*n+1)+n+(2*n+3)+(n+3)+(3*n+3)
+  let stop := nativeLeadingCabMachine.runFrom (nativeLeadingCabEmbed s) K
+  let after := nativeLeadingCabMachine.runFrom (nativeLeadingCabEmbed s) (K+(2*n+3))
+  let cells := nativeLeadingCabDoneStrip sc.cells
+  have R : ref = ⟨.scan sc.carry sc.borrow,sc.cells.reverse.map Cell.done ++ [.start],[.stop],former.reverse⟩ := RF
+  have Strip : ref.left.reverse ++ ref.here = cells := by
+    rw [R]
+    simp only [cells,nativeLeadingCabDoneStrip,List.reverse_append,List.map_reverse,List.reverse_reverse,
+      List.reverse_singleton,List.append_assoc]
+  have E : stop = nativeLeadingCabGateAt w (.doubleAdd b true sc.carry sc.borrow) n (n+1) cells := by
+    have H : stop = nativeLeadingCabGateAt w (.doubleAdd b true sc.carry sc.borrow) n (n+1)
+        (ref.left.reverse ++ ref.here) := Reached
+    rw [Strip] at H
+    exact H
+  have F12 : w.workTapes 12 = cell former := by
+    have A : stop.workTapes 12 = cell former := A12
+    rw [E] at A
+    exact A
+  have F : (nativeLeadingCabGateAt w (.doubleEmit b true u) n 1 cells).workTapes 12 = cell former := F12
+  have Pos : (nativeLeadingCabGateAt w (.doubleEmit b true u) n 1 cells).workTapePos 12 = (former.length : Int) := by
+    change (n : Int) = (former.length : Int)
+    rw [FLen]
+  have Actual : after = nativeLeadingCabEmitAt w 12 (former++doubled) (.doubleDone b true) n (n+1) cells := by
+    change nativeLeadingCabMachine.runFrom (nativeLeadingCabEmbed s) (K+(2*n+3)) = _
+    rw [nativeLeadingCab_gateRunAdd (nativeLeadingCabEmbed s) K (2*n+3)]
+    change nativeLeadingCabMachine.runFrom stop (2*n+3) = _
+    rw [E]
+    exact nativeLeadingCab_finishSuffixWith w former true b true sc.carry sc.borrow n sc.cells N F Pos
+  have Keep (i : Fin 19) (Hi : i.val < 14) (I : i ≠ 12) :
+      (after.workTapes i,after.workTapePos i) = (stop.workTapes i,stop.workTapePos i) := by
+    rw [Actual,E]
+    simp only [nativeLeadingCabEmitAt,ite_eq_right I,nativeLeadingCabGateAt,
+      dite_eq_right (Nat.not_le_of_lt Hi),ite_eq_right (Nat.not_le_of_lt Hi)]
+  have Q8 : after.workTapes 8 = cell powers :=
+    (congrArg Prod.fst (Keep 8 (by decide) (by decide))).trans A8
+  have Q9 : after.workTapes 9 = cell (old++emitted) :=
+    (congrArg Prod.fst (Keep 9 (by decide) (by decide))).trans A9
+  have P8 : after.workTapePos 8 = (n : Int) := by rw [Actual]; rfl
+  have P9 : after.workTapePos 9 = (n : Int) := by rw [Actual]; rfl
+  have Q12 : after.workTapes 12 = cell (former++doubled) := by rw [Actual]; rfl
+  have P12 : after.workTapePos 12 = ((2*n : Nat) : Int) := by
+    rw [Actual]
+    change ((former++doubled).length : Int) = _
+    rw [List.length_append,FLen,SLen]
+    omega
+  have Out : after.output = c.output := by rw [Actual]; rfl
+  have RefRun : execute PrimeFieldTapeLedger.ReducedAddTape.tick (2*n+3) ref =
+        (PrimeFieldTapeLedger.ReducedAddTape.finalState sc.cells u [] former.reverse,doubled) := by
+    rw [R]
+    simpa only [N,u,doubled] using
+      nativeLeadingCab_selectReference sc.cells sc.carry sc.borrow former.reverse
+  have Val : represented id doubled = (1+1)%p := by
+    have W : n = rawWidth p+1 := canonicalBits_length _ _
+    have Base : p ≤ 2^rawWidth p := Nat.le_pow_clog (by decide) p
+    have Fit : p < 2^n := by
+      rw [W,Nat.pow_succ]
+      have PosPow : 0 < 2^rawWidth p := Nat.two_pow_pos _
+      omega
+    have One : 1 < p := (Fact.out : p.Prime).one_lt
+    have Digits : dd = PrimeFieldTapeLedger.ReducedAddTape.encode n 1 1 p :=
+      nativeLeadingCab_doubleDigits n 0 1 p
+    obtain ⟨X,Y,P⟩ := encode_read n 1 1 p (One.trans Fit) (One.trans Fit) Fit
+    rw [← Digits] at X Y P
+    have HX : represented Digit.x dd < represented Digit.p dd := by rw [X,P]; exact One
+    have HY : represented Digit.y dd < represented Digit.p dd := by rw [Y,P]; exact One
+    simpa only [doubled,u,sc,X,Y,P] using reduced_value dd HX HY
+  exact ⟨k,b,Hk,Rc,Actual,Q8,P8,Q9,P9,Q12,P12,Keep,Out,RefRun,Val⟩
 
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress.NativeLoader
