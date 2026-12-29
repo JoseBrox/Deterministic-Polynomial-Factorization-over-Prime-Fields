@@ -447,6 +447,17 @@ private theorem framingCfg_start {ps raw : List Bool} {c : NativeCfg (wire ps ra
     · rfl
     · rfl
 
+private theorem loaderFramer_beforeOutputBack (m : Nat) (ps : List Bool) (ws : List (List Bool))
+    (hm : 0 < m) (hp : ps.length = m+1) (hw : ∀ bits ∈ ws, bits.length = m) :
+    loaderFramerMachine.runFrom
+      (Turing.Cfg.init (k := 6) (.inl .tag : LoaderFramerMode) (wire ps ws.flatten))
+      (launchBudget ps ws.flatten + (2*m+5)*ws.length) =
+    framingCfg ps ws.flatten .start 0 (ws.flatten.length : Int) (framedWords ws) := by
+  have H := loaderFramer_at_start ps ws.flatten
+  dsimp only at H
+  rw [nativeRun_add, H.2, framingCfg_start H.1]
+  simpa using native_frameWords m ps ws.flatten ws [] [] hm hp hw rfl
+
 /-- Literal right-fenced packed word on the same board that started on
 the actual public input. The prime is unchanged and left-fenced, the
 raw bits are unchanged and right-fenced, and the original external
@@ -457,14 +468,7 @@ theorem loaderFramer_at_outputBack (m : Nat) (ps : List Bool) (ws : List (List B
       (Turing.Cfg.init (k := 6) (.inl .tag : LoaderFramerMode) (wire ps ws.flatten))
       (launchBudget ps ws.flatten + ((2*m+5)*ws.length+1)) =
     framingCfg ps ws.flatten .outputBack 0 (ws.flatten.length : Int) (framedWords ws) := by
-  have H := loaderFramer_at_start ps ws.flatten
-  dsimp only at H
-  have F :
-      loaderFramerMachine.runFrom (framingCfg ps ws.flatten .start 0 0 [])
-        ((2*m+5)*ws.length) =
-      framingCfg ps ws.flatten .start 0 (ws.flatten.length : Int) (framedWords ws) := by
-    simpa using native_frameWords m ps ws.flatten ws [] [] hm hp hw rfl
-  rw [nativeRun_add, H.2, framingCfg_start H.1, nativeRun_add, F, nativeRun_one]
+  rw [← Nat.add_assoc, nativeRun_add, loaderFramer_beforeOutputBack m ps ws hm hp hw, nativeRun_one]
   have R := raw_end ps ws.flatten .start 0 (framedWords ws)
   have E := framingCfg_step (ps := ps) (raw := ws.flatten) (q := .start) (q' := .outputBack)
     (p := 0) (x := (ws.flatten.length : Int)) (out := framedWords ws)
@@ -473,5 +477,45 @@ theorem loaderFramer_at_outputBack (m : Nat) (ps : List Bool) (ws : List (List B
       rw [R]
       rfl)
   simpa [SignType.cast] using E
+
+private theorem loaderFramer_outputBack_idle {w : List Bool}
+    {c : Turing.Cfg 6 Bool LoaderFramerMode w} (h : c.state = some (.inr .outputBack)) :
+    loaderFramerMachine.step c = c := by
+  rw [Turing.MultiTapeTM.step_of_state h]
+  simp only [loaderFramerMachine, Turing.MultiTapeTM.tr_ofTr, loaderFramerRow]
+  refine Turing.Cfg.ext h.symm ?_ ?_ ?_ ?_
+  · change Turing.moveInputPos c.inputPos 0 = c.inputPos
+    exact Turing.moveInputPos_zero _
+  · funext i
+    simp [Turing.Action.apply, framingAction]
+  · funext i
+    simp [Turing.Action.apply, framingAction]
+  · simp [Turing.Action.apply, framingAction]
+
+private theorem loaderFramer_outputBack_idleRun {w : List Bool}
+    {c : Turing.Cfg 6 Bool LoaderFramerMode w} (h : c.state = some (.inr .outputBack)) (j : Nat) :
+    loaderFramerMachine.runFrom c j = c := by
+  induction j with
+  | zero => rfl
+  | succ j ih =>
+    rw [Turing.MultiTapeTM.runFrom, Function.iterate_succ_apply, loaderFramer_outputBack_idle h]
+    exact ih
+
+/-- The framed fence is not observed before the original last live row.
+This is the guard used by the range controller's literal prefix lift. -/
+theorem loaderFramer_not_outputBack_early (m : Nat) (ps : List Bool) (ws : List (List Bool))
+    (hm : 0 < m) (hp : ps.length = m+1) (hw : ∀ bits ∈ ws, bits.length = m)
+    (i : Nat) (hi : i ≤ launchBudget ps ws.flatten + (2*m+5)*ws.length) :
+    (loaderFramerMachine.runFrom
+      (Turing.Cfg.init (k := 6) (.inl .tag : LoaderFramerMode) (wire ps ws.flatten)) i).state ≠
+      some (.inr .outputBack) := by
+  intro hiOut
+  have P := loaderFramer_beforeOutputBack m ps ws hm hp hw
+  have H : launchBudget ps ws.flatten + (2*m+5)*ws.length =
+      i+(launchBudget ps ws.flatten + (2*m+5)*ws.length-i) := by omega
+  rw [H, nativeRun_add, loaderFramer_outputBack_idleRun hiOut] at P
+  have E := congrArg Turing.Cfg.state P
+  rw [hiOut] at E
+  cases E
 
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress.NativeLoader

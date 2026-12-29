@@ -642,4 +642,153 @@ theorem loaderRange_framed_accept (m : Nat) (ps : List Bool) (ws : List (List Bo
   rw [E] at A
   simpa only [padded, List.length_map] using A
 
+/- Append to the accepted NativeLoaderRange module. Requires only the
+   proof export loaderFramer_not_outputBack_early from its old provider. -/
+
+private theorem loaderRange_step_beforeOutputBack {w : List Bool}
+    {c : Turing.Cfg 6 Bool LoaderFramerMode w}
+    (h : c.state ≠ some (.inr .outputBack)) :
+    loaderRangeMachine.step (c.mapState (Option.map Sum.inl)) =
+      (loaderFramerMachine.step c).mapState (Option.map Sum.inl) := by
+  cases e : c.state with
+  | none =>
+    have he : (c.mapState (Option.map Sum.inl) :
+        Turing.Cfg 6 Bool LoaderRangeMode w).state = none := by simp [Turing.Cfg.mapState, e]
+    rw [Turing.MultiTapeTM.step_of_halt (tm := loaderFramerMachine) e,
+      Turing.MultiTapeTM.step_of_halt (tm := loaderRangeMachine) he]
+  | some q =>
+    have he : (c.mapState (Option.map Sum.inl) :
+        Turing.Cfg 6 Bool LoaderRangeMode w).state = some (.inl q) := by
+      simp [Turing.Cfg.mapState, e]
+    rw [Turing.MultiTapeTM.step_of_state (tm := loaderFramerMachine) e,
+      Turing.MultiTapeTM.step_of_state (tm := loaderRangeMachine) he]
+    simp only [loaderRangeMachine, loaderFramerMachine, Turing.MultiTapeTM.tr_ofTr]
+    cases q with
+    | inl t => rfl
+    | inr t => cases t <;> first | exact False.elim (h e) | rfl
+
+/-- Literal old native prefix, on the same six work lanes and unchanged
+external input. The inclusion changes only the finite control type.
+The new controller cannot divert into rewind before the old fence. -/
+theorem loaderRange_prefix (m : Nat) (ps : List Bool) (ws : List (List Bool))
+    (hm : 0 < m) (hp : ps.length = m+1) (hw : ∀ bits ∈ ws, bits.length = m)
+    (i : Nat) (hi : i ≤ launchBudget ps ws.flatten + ((2*m+5)*ws.length+1)) :
+    loaderRangeMachine.runFrom
+      (Turing.Cfg.init (k := 6) (.inl (.inl .tag) : LoaderRangeMode) (wire ps ws.flatten)) i =
+    Turing.Cfg.mapState (Option.map Sum.inl) (loaderFramerMachine.runFrom
+      (Turing.Cfg.init (k := 6) (.inl .tag : LoaderFramerMode) (wire ps ws.flatten)) i) := by
+  induction i with
+  | zero => rfl
+  | succ i ih =>
+    simp only [Turing.MultiTapeTM.runFrom, Function.iterate_succ_apply']
+    change loaderRangeMachine.step (loaderRangeMachine.runFrom
+        (Turing.Cfg.init (k := 6) (.inl (.inl .tag) : LoaderRangeMode)
+          (wire ps ws.flatten)) i) =
+      Turing.Cfg.mapState (Option.map Sum.inl) (loaderFramerMachine.step
+        (loaderFramerMachine.runFrom
+          (Turing.Cfg.init (k := 6) (.inl .tag : LoaderFramerMode) (wire ps ws.flatten)) i))
+    rw [ih (by omega)]
+    exact loaderRange_step_beforeOutputBack
+      (loaderFramer_not_outputBack_early m ps ws hm hp hw i (by omega))
+
+/-- The actual public wire, through the previously verified framer and
+the paid range gate, lands at a live accepted boundary on one board.
+The hypotheses describe legal encoded data; they are not controller
+inputs, and the proof does not remount the prime or packed word. -/
+theorem loaderRange_wire_accept (m : Nat) (ps : List Bool) (ws : List (List Bool))
+    (hm : 0 < m) (hp : ps.length = m+1) (hw : ∀ word ∈ ws, word.length = m)
+    (hv : ∀ word ∈ ws, represented id (word ++ [false]) < represented id ps)
+    (hc : (PublicPackedRangeGate.rowShape .empty (ws.map fun w => w ++ [false])).accepts = true) :
+    let raw := ws.flatten
+    let out := framedWords ws
+    loaderRangeMachine.runFrom
+      (Turing.Cfg.init (k := 6) (.inl (.inl .tag) : LoaderRangeMode) (wire ps raw))
+      ((launchBudget ps raw + ((2*m+5)*ws.length+1)) +
+        ((out.length+2)+PublicPackedRangeGate.gateSteps ps.length ws.length)) =
+    nativeRangeCfg ps raw out
+      (.inr (.gate .ready (PublicPackedRangeGate.rowShape .empty (ws.map fun w => w ++ [false])))) 0 0 := by
+  dsimp only
+  rw [nativeRange_runAdd, loaderRange_prefix m ps ws hm hp hw _ le_rfl,
+    loaderFramer_at_outputBack m ps ws hm hp hw]
+  exact loaderRange_framed_accept m ps ws hm hp hw hv hc
+
+/- Optional zero-new-provider specialization, after loaderRange_wire_accept.
+   Eliminate its width/range/shape predicates for the actual public encode. -/
+
+section EncodedInput
+
+open PrimeFieldFactorization Polynomial PublicFactorInputCodec PublicFactorOutputCodec
+
+private theorem nativeRange_rawPaddedValue {p : Nat} [Fact p.Prime] (c : ZMod p) :
+    represented id (rawWord c ++ [false]) = c.val := by
+  have pad (bs : List Bool) : represented id (bs ++ [false]) = represented id bs := by
+    induction bs with
+    | nil => rfl
+    | cons b bs ih => simp only [List.cons_append, represented, ih]
+  have fit : c.val < 2^rawWidth p :=
+    (ZMod.val_lt c).trans_le (Nat.le_pow_clog (by decide) p)
+  rw [pad, rawWord, readCanonicalBits _ _ fit]
+
+private theorem nativeRange_denseShape {p : Nat} [Fact p.Prime] (f : (ZMod p)[X]) :
+    (PublicPackedRangeGate.rowShape .empty
+      (((dense f).map rawWord).map fun w => w ++ [false])).accepts = true := by
+  let F : Fin (f.natDegree+1) → List Bool := fun i => rawWord (f.coeff i.val) ++ [false]
+  have Hd : (((dense f).map rawWord).map fun w => w ++ [false]) = List.ofFn F := by
+    simp [dense, F, Function.comp_def]
+  rw [Hd, PublicPackedRangeGate.shape_accepts_iff]
+  by_cases hn : f.natDegree = 0
+  · exact Or.inl (by simp [hn])
+  · apply Or.inr
+    have Hn : List.ofFn F ≠ [] := by
+      intro H
+      have E := congrArg List.length H
+      simp at E
+    refine ⟨by simp; omega, ?_⟩
+    have last : (List.ofFn F).getLastD [] = rawWord (f.coeff f.natDegree) ++ [false] := by
+      rw [List.getLastD_eq_getLast?, List.getLast?_eq_some_getLast Hn, Option.getD_some,
+        List.getLast_ofFn Hn]
+      simp [F]
+    rw [last, nativeRange_rawPaddedValue]
+    intro H
+    have hf : f = 0 := leadingCoeff_eq_zero.mp ((ZMod.val_eq_zero _).mp H)
+    exact hn (by simp [hf])
+
+/-- Every actual canonical public encoded input reaches the accepted
+native boundary. The admitted coefficient words have not been
+reconstructed or remounted by the machine. -/
+theorem loaderRange_encoded_accept {p : Nat} [Fact p.Prime] (f : (ZMod p)[X]) :
+    let m := rawWidth p
+    let ps := canonicalBits (m+1) p
+    let raw := encodeRaw f
+    let out := paddedCoefficients (dense f)
+    let ws := (dense f).map rawWord
+    loaderRangeMachine.runFrom
+      (Turing.Cfg.init (k := 6) (.inl (.inl .tag) : LoaderRangeMode) (PublicSerialIngress.encode f))
+      ((launchBudget ps raw + ((2*m+5)*ws.length+1)) +
+        ((out.length+2)+PublicPackedRangeGate.gateSteps ps.length ws.length)) =
+    nativeRangeCfg ps raw out
+      (.inr (.gate .ready (PublicPackedRangeGate.rowShape .empty (ws.map fun w => w ++ [false])))) 0 0 := by
+  dsimp only
+  let m := rawWidth p
+  let ps := canonicalBits (m+1) p
+  let ws := (dense f).map rawWord
+  have hm : 0 < m := Nat.clog_pos (by decide) (Fact.out : p.Prime).one_lt
+  have hp : ps.length = m+1 := canonicalBits_length _ _
+  have fit : p < 2^(m+1) := by
+    rw [Nat.pow_succ]
+    have H : p ≤ 2^m := Nat.le_pow_clog (by decide) p
+    have P := Nat.two_pow_pos m
+    omega
+  have W (w : List Bool) (hw : w ∈ ws) : w.length = m := by
+    obtain ⟨c, _, rfl⟩ := List.mem_map.mp hw
+    exact canonicalBits_length _ _
+  have V (w : List Bool) (hw : w ∈ ws) : represented id (w ++ [false]) < represented id ps := by
+    obtain ⟨c, _, rfl⟩ := List.mem_map.mp hw
+    change represented id (rawWord c ++ [false]) < represented id (canonicalBits (m+1) p)
+    rw [nativeRange_rawPaddedValue, readCanonicalBits _ _ fit]
+    exact ZMod.val_lt c
+  exact loaderRange_wire_accept m ps ws hm hp W V (nativeRange_denseShape f)
+
+end EncodedInput
+
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress.NativeLoader
