@@ -7979,14 +7979,20 @@ private inductive BinaryRefusalNext (C k k₀ : Nat) where
   | reclaim (site : SharedSiteEndpoint.Blank) (s : CorrectedSmallRefusal.State k)
   | next (site : SharedSiteEndpoint.Blank) (s : SuccessorFeed C k k₀)
 
+private def binaryRefusalFirstVisit : SuccessorFeed C k k₀ → SuccessorFeed C k k₀
+  | .retry mark reserve (.active (.form h writer ports .next)) =>
+    .retry mark reserve (.active (.form h writer ports .first))
+  | port => port
+
 private def binaryRefusalAdvance (site : SharedSiteEndpoint.Blank)
     (s : CorrectedSmallRefusal.State k) : BinaryRefusalNext C k k₀ × List Event :=
   match binaryRefusalRelease s with
-  | some port => (.next site port,[])
+  | some port => (.next site (binaryRefusalFirstVisit port),[])
   | none => (.reclaim site (CorrectedSmallRefusal.step s).1,[])
 
-/-- Reuse the old simultaneous reclaim and its real release. The author
-itself remains unopened. A ready non-refusal is left on the old path. -/
+/-- Reuse the old simultaneous reclaim and its real release. The same
+release row selects the existing checking path for the first new frame;
+the successor's trial remains unopened. A non-refusal stays on the old path. -/
 private def binaryRefusalTick (live : Lanes) :
     BinaryRefusalNext C k k₀ → BinaryRefusalNext C k k₀ × List Event
   | .terminal q =>
@@ -7996,6 +8002,8 @@ private def binaryRefusalTick (live : Lanes) :
       let z := binaryParityTick live q
       (.terminal z.1,z.2)
   | .reclaim site s => binaryRefusalAdvance site s
+  | .next site (.retry mark reserve (.active q)) =>
+    (.next site (.retry mark reserve (.active (firstRetryWorkTick q))),[])
   | s@(.next _ _) => (s,[])
 
 private theorem binaryRefusalRelease_idle {C k k₀ : Nat} (s : CorrectedSmallRefusal.State k)
@@ -8033,7 +8041,8 @@ private theorem binaryRefusal_to_release {C k k₀ : Nat} (live : Lanes)
     (cap : Nat) (port : SuccessorFeed C k k₀)
     (I : binaryRefusalIn inlet = some (site,s))
     (R : binaryRefusalRelease (.cleaning (cleanedAt cap s)) = some port) :
-    ChargedSegment (binaryRefusalTick live) (.terminal inlet) (.next site port) [] (cap+1) := by
+    ChargedSegment (binaryRefusalTick live) (.terminal inlet)
+      (.next site (binaryRefusalFirstVisit port)) [] (cap+1) := by
   let step := binaryRefusalTick (C:=C) (k:=k) (k₀:=k₀) live
   let wrap (q : CorrectedSmallRefusal.State k) : BinaryRefusalNext C k k₀ := .reclaim site q
   have go (q : CorrectedSmallRefusal.State k)
@@ -8046,7 +8055,8 @@ private theorem binaryRefusal_to_release {C k k₀ : Nat} (live : Lanes)
     (fun q => (binaryRefusalRelease (C:=C) (k₀:=k₀) q).isSome)
     wrap (binaryRefusalRelease_idle (C:=C) (k₀:=k₀)) go
     (.cleaning s) (.cleaning (cleanedAt cap s)) cap (congrArg Prod.fst (cleaning_run s cap))
-  have final : execute step 1 (wrap (.cleaning (cleanedAt cap s))) = (.next site port,[]) := by
+  have final : execute step 1 (wrap (.cleaning (cleanedAt cap s))) =
+      (.next site (binaryRefusalFirstVisit port),[]) := by
     simp only [execute.eq_2,execute.eq_1,step,wrap,binaryRefusalTick,binaryRefusalAdvance,R,List.nil_append]
   have first : step (.terminal inlet) = step (wrap (.cleaning s)) := by
     simp only [step,wrap,binaryRefusalTick,I]
@@ -8152,8 +8162,91 @@ private def BinaryRefusalReceipt (live : Lanes) (out : BinaryParityLoan C k k₀
     s.outer = outer ∧ s.prime = p ∧ s.guide = [.start] ∧ s.unused = unused ∧
     (zero=true → s.bank = .unused FirstEulerReserve.boot.ports ∧ s.mark = ⟨.ready,[],[]⟩) ∧
     ChargedSegment (binaryRefusalTick live) (.terminal out)
-      (.next site (binaryRefusalAuthor s (RawCandidateFirstComposite.nextPort w 4 stop ct tt))) []
+      (.next site (binaryRefusalFirstVisit
+        (binaryRefusalAuthor s (RawCandidateFirstComposite.nextPort w 4 stop ct tt)))) []
       (binaryRefusalCap w s+1)
+
+/-- From the actual refused-3 stop, open literal 4 on the restored
+binary frame, reject it, and stop with literal 5 still unopened.
+The original serial and restored prime/guide stay parked throughout. -/
+theorem mounted_binary_refusal_unopened_five {C k k₀ : Nat} (live : Lanes)
+    (out : BinaryParityLoan C k k₀) (site binary : SharedSiteEndpoint.Blank)
+    (outer : FirstEulerHeld k) (p : WordHead) (unused : SharedSiteEulerSeat.BlankLeft)
+    (bits : List Bool) (zero : Bool)
+    (H : BinaryRefusalReceipt live out site outer p unused
+      (SharedSiteEndpoint.span k₀ bits.length) (SharedSiteEndpoint.bound k₀ bits.length+1)
+      binary.trialSuffix binary.counterSuffix zero) :
+    let w := SharedSiteEndpoint.span k₀ bits.length
+    let stop := SharedSiteEndpoint.bound k₀ bits.length+1
+    let ct := binary.trialSuffix
+    let tt := binary.counterSuffix
+    let h : FirstRetryHeld C k :=
+      ⟨originalGate outer.serial p [.start],outer.replyPark,outer.query,outer.cache⟩
+    ∃ s : Work k, binaryRefusalIn out = some (site,s) ∧
+      ChargedSegment (binaryRefusalTick live) (.terminal out)
+        (.next site (.retry ⟨.ready,[],[]⟩ ⟨FirstEulerReserve.boot.ports,unused⟩
+          (.active (.nextTrial h (retryPending w 5 stop ct)
+            (retryTrial w 5 (RawCandidateTrial.DivisorPorts.two w tt)))))) []
+        ((if zero then 2*w+4 else binaryRefusalCap w s+1)+sameOwnerFirstRetryCost w) := by
+  intro w stop ct tt h
+  obtain ⟨s,In,Owner,Prime,Guide,Unused,Scratch,Release⟩ := H
+  let step := binaryRefusalTick (C:=C) (k:=k) (k₀:=k₀) live
+  let keep := successorHeld (C:=C) s
+  let d := RawCandidateTrial.DivisorPorts.two w tt
+  let wrap (q : FirstRetryWork C k k₀) : BinaryRefusalNext C k k₀ :=
+    .next site (.retry ⟨.ready,[],[]⟩ ⟨FirstEulerReserve.boot.ports,s.unused⟩ (.active q))
+  let form : FirstRetryWork C k k₀ :=
+    .form keep (RawCandidateCounter.amount w 4 stop ct []) (retryPorts d) .first
+  let unopened : FirstRetryWork C k k₀ := .nextTrial keep (retryPending w 5 stop ct) (retryTrial w 5 d)
+  have Follow (j : Nat) (q : FirstRetryWork C k k₀) :
+      ∃ v, execute (firstRetryTick live) j (.active q) = (.active v,[]) ∧
+        execute step j (wrap q) = (wrap v,[]) := by
+    induction j generalizing q with
+    | zero => exact ⟨q,rfl,rfl⟩
+    | succ j ih =>
+      obtain ⟨v,P,Q⟩ := ih (firstRetryWorkTick q)
+      have Old : firstRetryTick live (.active q) = (.active (firstRetryWorkTick q),[]) := rfl
+      have Next : step (wrap q) = (wrap (firstRetryWorkTick q),[]) := rfl
+      exact ⟨v,by simp only [execute.eq_2,Old,P,List.nil_append],
+        by simp only [execute.eq_2,Next,Q,List.nil_append]⟩
+  have width : 2 ≤ w := by dsimp [w,SharedSiteEndpoint.span]; omega
+  have limit : 8 ≤ SharedSiteEndpoint.bound k₀ bits.length := by
+    unfold SharedSiteEndpoint.bound
+    exact Nat.pow_le_pow_right (by decide : 0 < (2 : Nat)) (by omega : 3 ≤ k₀+2*bits.length+3)
+  have next : 5 < stop := by dsimp [stop]; omega
+  have fit : stop < 2^w := by
+    change SharedSiteEndpoint.bound k₀ bits.length + 1 < 2^(k₀+2*bits.length+3+1)
+    rw [Nat.pow_succ]
+    change SharedSiteEndpoint.bound k₀ bits.length + 1 < SharedSiteEndpoint.bound k₀ bits.length * 2
+    omega
+  have Course : ChargedSegment (firstRetryTick live) (.active form) (.active unopened) []
+      (sameOwnerFirstRetryCost w) :=
+    retry_mounted (k₀:=k₀) live keep w stop ct tt width next fit
+  obtain ⟨j,J,E⟩ := Course
+  obtain ⟨v,P,Q⟩ := Follow j form
+  have V : v=unopened := FirstRetryState.active.inj (congrArg Prod.fst (P.symm.trans E))
+  subst v
+  have Run : ChargedSegment step
+      (.next site (binaryRefusalFirstVisit
+        (binaryRefusalAuthor s (RawCandidateFirstComposite.nextPort w 4 stop ct tt))))
+      (wrap unopened) [] (sameOwnerFirstRetryCost w) := ⟨j,J,Q⟩
+  obtain ⟨i,I,Trace⟩ := Release.join Run
+  refine ⟨s,In,i,?_,?_⟩
+  · change i ≤ (binaryRefusalCap w s+1)+sameOwnerFirstRetryCost w at I
+    apply I.trans
+    by_cases Z : zero=true
+    · obtain ⟨Bank,Mark⟩ := Scratch Z
+      have Cap : binaryRefusalCap w s=2*w+3 := by
+        rw [binaryRefusalCap,Bank,Mark]
+        change max (2*w+2+1) (max 2 0)=_
+        rw [show max (2 : Nat) 0=2 by decide]
+        exact (max_eq_left (show 2≤2*w+2+1 by omega)).trans (by omega)
+      simpa only [ite_eq_left Z,Cap] using
+        (show (2*w+3+1)+sameOwnerFirstRetryCost w ≤ (2*w+4)+sameOwnerFirstRetryCost w from by omega)
+    · simpa only [ite_eq_right Z] using
+        (Nat.le_refl ((binaryRefusalCap w s+1)+sameOwnerFirstRetryCost w))
+  · have K : keep = h := by simp only [keep,successorHeld,h,Owner,Prime,Guide]
+    simpa only [wrap,unopened,d,K,Unused,List.nil_append] using Trace
 
 /-- Complete the observed first odd probe on the actual binary run.
 This states the physical corrected bit, not a second rational test.
