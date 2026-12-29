@@ -69,9 +69,9 @@ def routeBudget (pre : List (ZMod p)) (lead : ZMod p) (e : List Bool) (C : ℕ) 
     +1+compareCost (PublicNonmonicPowerIngress.mountedWidth p) threshold.length+1
 
 /-- Assemble the already checked cutoff stages while retaining the
-normalizer's actual layout witness. The normalizer appears once, at
-the beginning of the same execution. -/
-theorem raw_cutoff_origin {k : ℕ} (C : ℕ) (pre : List (ZMod p)) (lead : ZMod p)
+normalizer's actual layout witness and the short modulus ruler returned
+by the original width counter. The normalizer appears once. -/
+theorem raw_cutoff_origin_short {k : ℕ} (C : ℕ) (pre : List (ZMod p)) (lead : ZMod p)
     (h : 2 ≤ pre.length) (hl : lead ≠ 0)
     (a b : BaseBitPair) (w : Work k) (X : WordBitView a ⟨[],[]⟩) (Y : WordBitView b ⟨[],[]⟩)
     (B : ∀ j, WordBitView (w.pair j) ⟨[],[]⟩) :
@@ -82,7 +82,10 @@ theorem raw_cutoff_origin {k : ℕ} (C : ℕ) (pre : List (ZMod p)) (lead : ZMod
         (PublicHigherCutoffRoute.route (small C p pre.length) ⟨[],[]⟩ r (ready [] xs) (ready [] ys) z)
         out (routeBudget pre lead e C xs ys) ∧ PublicHigherCutoffScale.TagPairBlank z ∧
       PublicHigherCutoffScale.RetainedScaleWithin C z
-        (fun bits => bits.length ≤ 4*(pre.length+PublicNonmonicPowerIngress.mountedWidth p+6)) := by
+        (fun bits => bits.length ≤ 4*(pre.length+PublicNonmonicPowerIngress.mountedWidth p+6)) ∧
+      (value ys = PublicNonmonicPowerIngress.mountedWidth p ∧
+        PublicNonmonicPowerIngress.mountedWidth p < 2^ys.length ∧
+        2^ys.length ≤ 2*PublicNonmonicPowerIngress.mountedWidth p) := by
   let m := PublicNonmonicPowerIngress.mountedWidth p
   let n₀ := pre.length-1
   have hn : n₀+1 = pre.length := by dsimp [n₀]; omega
@@ -102,9 +105,10 @@ theorem raw_cutoff_origin {k : ℕ} (C : ℕ) (pre : List (ZMod p)) (lead : ZMod
   change value xs = (n₀+1)+1 at hx
   change xs.length ≤ (n₀+1)+1 at dExtent
   rw [hn] at hx dExtent deg
-  obtain ⟨ys,hy,wExtent,width⟩ :=
-    PublicHigherCutoffWidth.from_degree_extent _ r (ready [] xs) out _ word (hlen.symm ▸ hm) deg hMod
-  rw [hlen] at hy wExtent width
+  obtain ⟨ys,hy,_,short,width⟩ :=
+    PublicHigherCutoffWidth.from_degree_extent_short _ r (ready [] xs) out _ word
+      (hlen.symm ▸ hm) deg hMod
+  rw [hlen] at hy short width
   obtain ⟨seed,ph,hX,hY,hB,_,_,load⟩ := PublicHigherCutoffOperands.sized_to_schoolbook_seed _
     r xs ys out a b w _ width X Y B
   obtain ⟨u,T,HM⟩ := PublicHigherCutoffProduct.from_operands _ _ r xs ys out seed load ph hX hY hB
@@ -155,7 +159,23 @@ theorem raw_cutoff_origin {k : ℕ} (C : ℕ) (pre : List (ZMod p)) (lead : ZMod
     (valid := fun bits => bits.length ≤ 4*(pre.length+m+6)) views hZ hOff extent
   exact ⟨e,r,out,xs,ys,z',hOrg,
     PublicHigherCutoffRoute.from_comparison _ _ r (ready [] xs) (ready [] ys) z'
-      (small C p pre.length) ⟨[],[]⟩ out HOrder,tag',retained⟩
+      (small C p pre.length) ⟨[],[]⟩ out HOrder,tag',retained,⟨hy,short⟩⟩
+
+/-- The legacy origin receipt forgets only the counted modulus-width facts. -/
+theorem raw_cutoff_origin {k : ℕ} (C : ℕ) (pre : List (ZMod p)) (lead : ZMod p)
+    (h : 2 ≤ pre.length) (hl : lead ≠ 0)
+    (a b : BaseBitPair) (w : Work k) (X : WordBitView a ⟨[],[]⟩) (Y : WordBitView b ⟨[],[]⟩)
+    (B : ∀ j, WordBitView (w.pair j) ⟨[],[]⟩) :
+    ∃ (e : List Bool) (r : Row) (out xs ys : List Bool) (z : WiredSchoolbookState k (Fin 6)),
+      Origin pre lead e r ∧
+      ChargedSegment PublicHigherCutoffRoute.tick
+        (PublicHigherCutoffRoute.fromRaw C p (PublicHigherLeadingCapture.words pre lead).flatten a b w)
+        (PublicHigherCutoffRoute.route (small C p pre.length) ⟨[],[]⟩ r (ready [] xs) (ready [] ys) z)
+        out (routeBudget pre lead e C xs ys) ∧ PublicHigherCutoffScale.TagPairBlank z ∧
+      PublicHigherCutoffScale.RetainedScaleWithin C z
+        (fun bits => bits.length ≤ 4*(pre.length+PublicNonmonicPowerIngress.mountedWidth p+6)) := by
+  obtain ⟨e,r,out,xs,ys,z,H,R,T,V,_⟩ := raw_cutoff_origin_short C pre lead h hl a b w X Y B
+  exact ⟨e,r,out,xs,ys,z,H,R,T,V⟩
 
 end Origin
 
@@ -244,6 +264,48 @@ variable {p k : ℕ} [Fact p.Prime]
 def fromRaw (C p : ℕ) (src : List Bool) (a b : BaseBitPair) (w : Work k) : State C k :=
   .prior (PublicHigherCutoffRoute.fromRaw C p src a b w)
 
+/-- Keep the measured modulus ruler from raw input through the selected
+derivative branch, with the original emissions and charge. -/
+theorem raw_derivative_route_short (C : ℕ) (hC : 1 ≤ C) (pre : List (ZMod p)) (lead : ZMod p)
+    (h : 2 ≤ pre.length) (hl : lead ≠ 0)
+    (a b : BaseBitPair) (w : Work k) (X : WordBitView a ⟨[],[]⟩) (Y : WordBitView b ⟨[],[]⟩)
+    (B : ∀ j, WordBitView (w.pair j) ⟨[],[]⟩) :
+    ∃ (e : List Bool) (r : Row) (out xs ys : List Bool) (z : WiredSchoolbookState k (Fin 6)),
+      let ys' := (normalizedCoeffs pre lead).map ZMod.val
+      let flag := small C p pre.length
+      let zero := !derivativeSeen p 0 ys'
+      Origin pre lead e r ∧
+      (zero = true ↔ (ofDense (normalizedCoeffs pre lead)).derivative = 0) ∧
+      (flag = false → zero = false) ∧
+      ChargedSegment tick (fromRaw C p (PublicHigherLeadingCapture.words pre lead).flatten a b w)
+        (reached flag zero r (ready [] xs) (ready [] ys) z) out
+        (routeBudget pre lead e C xs ys+1+
+          (if flag then scanBudget (PublicNonmonicPowerIngress.mountedWidth p) r ys' else 0)) ∧
+      PublicHigherCutoffScale.TagPairBlank z ∧ PublicHigherCutoffScale.RetainedScaleWithin C z
+        (fun bits => bits.length ≤ 4*(pre.length+PublicNonmonicPowerIngress.mountedWidth p+6)) ∧
+      (value ys = PublicNonmonicPowerIngress.mountedWidth p ∧
+        PublicNonmonicPowerIngress.mountedWidth p < 2^ys.length ∧
+        2^ys.length ≤ 2*PublicNonmonicPowerIngress.mountedWidth p) := by
+  let ys' := (normalizedCoeffs pre lead).map ZMod.val
+  obtain ⟨e,r,out,xs,ys,z,H,R,T,V,short⟩ := raw_cutoff_origin_short C pre lead h hl a b w X Y B
+  obtain ⟨hMod,hP,hBlank⟩ := origin_reads pre lead e r H
+  have fit := PublicNonmonicPowerIngress.mountedWidth_fits p
+  have ha : ∀ a ∈ ys', a < p := by
+    intro a ha
+    obtain ⟨b,_,rfl⟩ := List.mem_map.mp ha
+    exact ZMod.val_lt b
+  have hZero : (!derivativeSeen p 0 ys') = true ↔ (ofDense (normalizedCoeffs pre lead)).derivative = 0 := by
+    rw [Bool.not_eq_true']
+    exact PublicHigherDerivativeGuard.derivative_zero _
+  refine ⟨e,r,out,xs,ys,z,H,hZero,?_,
+    from_routed _ _ r (ready [] xs) (ready [] ys) z (small C p pre.length) out
+      (PublicNonmonicPowerIngress.mountedWidth p) p ys' (Fact.out : p.Prime).pos fit ha hP hMod hBlank R,T,V,short⟩
+  intro F
+  apply Bool.eq_false_iff.mpr
+  intro Z
+  exact PublicHigherCutoffRoute.large_normalized_derivative_ne_zero C hC pre lead h hl F (hZero.mp Z)
+
+/-- The legacy derivative-route receipt forgets only the measured-width facts. -/
 theorem raw_derivative_route (C : ℕ) (hC : 1 ≤ C) (pre : List (ZMod p)) (lead : ZMod p)
     (h : 2 ≤ pre.length) (hl : lead ≠ 0)
     (a b : BaseBitPair) (w : Work k) (X : WordBitView a ⟨[],[]⟩) (Y : WordBitView b ⟨[],[]⟩)
@@ -261,24 +323,9 @@ theorem raw_derivative_route (C : ℕ) (hC : 1 ≤ C) (pre : List (ZMod p)) (lea
           (if flag then scanBudget (PublicNonmonicPowerIngress.mountedWidth p) r ys' else 0)) ∧
       PublicHigherCutoffScale.TagPairBlank z ∧ PublicHigherCutoffScale.RetainedScaleWithin C z
         (fun bits => bits.length ≤ 4*(pre.length+PublicNonmonicPowerIngress.mountedWidth p+6)) := by
-  let ys' := (normalizedCoeffs pre lead).map ZMod.val
-  obtain ⟨e,r,out,xs,ys,z,H,R,tag⟩ := raw_cutoff_origin C pre lead h hl a b w X Y B
-  obtain ⟨hMod,hP,hBlank⟩ := origin_reads pre lead e r H
-  have fit := PublicNonmonicPowerIngress.mountedWidth_fits p
-  have ha : ∀ a ∈ ys', a < p := by
-    intro a ha
-    obtain ⟨b,_,rfl⟩ := List.mem_map.mp ha
-    exact ZMod.val_lt b
-  have hZero : (!derivativeSeen p 0 ys') = true ↔ (ofDense (normalizedCoeffs pre lead)).derivative = 0 := by
-    rw [Bool.not_eq_true']
-    exact PublicHigherDerivativeGuard.derivative_zero _
-  refine ⟨e,r,out,xs,ys,z,H,hZero,?_,
-    from_routed _ _ r (ready [] xs) (ready [] ys) z (small C p pre.length) out
-      (PublicNonmonicPowerIngress.mountedWidth p) p ys' (Fact.out : p.Prime).pos fit ha hP hMod hBlank R,tag⟩
-  intro F
-  apply Bool.eq_false_iff.mpr
-  intro Z
-  exact PublicHigherCutoffRoute.large_normalized_derivative_ne_zero C hC pre lead h hl F (hZero.mp Z)
+  obtain ⟨e,r,out,xs,ys,z,H,Z,N,R,T,V,_⟩ :=
+    raw_derivative_route_short C hC pre lead h hl a b w X Y B
+  exact ⟨e,r,out,xs,ys,z,H,Z,N,R,T,V⟩
 
 end Raw
 end PrimeFieldTapeLedger.ReducedAddTape.PublicHigherDerivativeRoute
