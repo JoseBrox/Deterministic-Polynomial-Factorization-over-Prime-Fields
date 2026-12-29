@@ -2067,6 +2067,237 @@ private theorem mounted_saved_marked_verdict (live : Lanes) (outer : FirstEulerH
   rw [finish] at last
   exact ⟨n,m-(n+1),ml,mr,g,by omega,P',firstRow,last⟩
 
+/-- The selected native terminal owns the real small arithmetic words
+and the returned Mark. A tag probe still owns all of these until the
+congruence branch is selected. -/
+private structure WinnerSnapshot (k : Nat) where
+  held : FirstEulerHeld k
+  keep : NativePark
+  markLeft : List EulerExponent.Mark
+  markRight : List EulerExponent.Mark
+  frame : CycleFrame
+  base : WordHead
+  exponent : WordHead
+  sourceLeft : List Cell
+  sourceRight : List Cell
+
+private def WinnerSnapshot.verdict (s : WinnerSnapshot k) : LoanState C k k₀ :=
+  .issued s.held (.ready s.keep true s.markLeft s.markRight s.frame s.base s.exponent
+    s.sourceLeft s.sourceRight)
+
+private structure WinnerPark (k : Nat) where
+  held : FirstEulerHeld k
+  prime : WordHead
+  guide : List Cell
+  trial : SharedSiteEulerSeat.Park
+  msb : List Bool
+  unused : SharedSiteEulerSeat.BlankLeft
+
+private def WinnerSnapshot.park (s : WinnerSnapshot k) : WinnerPark k :=
+  ⟨s.held,s.keep.prime,s.keep.guide,
+    ⟨s.keep.counter,s.keep.gate,s.keep.raw,s.sourceLeft,s.sourceRight⟩,
+    s.keep.aMSB,s.keep.unused⟩
+
+private structure WinnerCleanup where
+  bank : EulerBankReclaim
+  mark : EraseHead EulerExponent.Mark
+
+private def WinnerSnapshot.clean (s : WinnerSnapshot k) : WinnerCleanup :=
+  ⟨beginEulerBankReclaim (.occupied s.frame s.base s.exponent),
+    ⟨.gather,s.markLeft,s.markRight⟩⟩
+
+private def WinnerPark.seek (s : WinnerPark k) (ports : EulerInit.Ports) :
+    FirstEulerState C k k₀ :=
+  .seating s.held (.seek s.prime s.guide s.trial s.msb ports s.unused)
+
+private def winnerCleanTick (s : WinnerCleanup) : WinnerCleanup × List Event :=
+  (⟨(eulerBankReclaimTick s.bank).1,(eraseHeadTick s.mark).1⟩,[])
+
+private def winnerPorts (s : WinnerCleanup) : Option EulerInit.Ports :=
+  match s.bank,s.mark with
+  | b@(.wiping _ _),⟨.ready,[],[]⟩ => eulerBankReclaimed b
+  | _,_ => none
+
+private inductive WinnerState (C k k₀ : Nat) where
+  | prior (s : LoanState C k k₀)
+  | readHigh (s : WinnerSnapshot k)
+  | wiping (park : WinnerPark k) (s : WinnerCleanup)
+  | unsupported (s : LoanState C k k₀)
+  | seated (s : FirstEulerState C k k₀) (mark : EraseHead EulerExponent.Mark)
+
+/-- Probe the original p word in two physical rows. The high-tag row
+restores the p head before any cleanup. Only the supported winner
+reclaims the arithmetic bank and its actual Mark; the occupied small
+residue remains in the retained Park. The returned state stops before
+the original full-width seat's first seek row. -/
+private def winnerTick (live : Lanes) : WinnerState C k k₀ → WinnerState C k k₀ × List Event
+  | .prior (old@(.issued h (.ready p true ml mr f base exponent l r))) =>
+    match p.prime.rest with
+    | true::rs =>
+      (.readHigh ⟨h,{p with prime := p.prime.advance true rs},ml,mr,f,base,exponent,l,r⟩,[])
+    | _ => (.unsupported old,[])
+  | .prior old =>
+    let z := loanStep live old
+    (.prior z.1,z.2)
+  | .readHigh s =>
+    match s.keep.prime.past with
+    | [] => (.unsupported s.verdict,[])
+    | b::bp =>
+      let restored := {s with keep := {s.keep with prime := ⟨bp,b::s.keep.prime.rest⟩}}
+      match s.keep.prime.rest with
+      | true::_ => (.wiping restored.park restored.clean,[])
+      | _ => (.unsupported restored.verdict,[])
+  | .wiping parked s =>
+    match winnerPorts s with
+    | some ports => (.seated (parked.seek ports) s.mark,[])
+    | none => (.wiping parked (winnerCleanTick s).1,[])
+  | s@(.unsupported _) => (s,[])
+  | s@(.seated _ _) => (s,[])
+
+private theorem winnerClearWord_choice (s : EraseHead Bool) :
+    eulerClearedWord s = none ∨
+      (s = ⟨.ready,[],[]⟩ ∧ eulerClearedWord s = some ⟨[],[]⟩) := by
+  rcases s with ⟨m,l,r⟩
+  cases m <;> cases l <;> cases r <;> first | exact Or.inl rfl | exact Or.inr ⟨rfl,rfl⟩
+
+private theorem winnerWiped (words : Fin 7 → EraseHead Bool) (ruler : EraseHead Cell)
+    (ports : EulerInit.Ports) (E : eulerBankReclaimed (.wiping words ruler) = some ports) :
+    words = (fun _ => ⟨.ready,[],[]⟩) ∧ ruler = ⟨.ready,[],[]⟩ ∧
+      ports = FirstEulerReserve.boot.ports := by
+  rcases ruler with ⟨m,l,r⟩
+  cases m <;> cases l <;> cases r <;> simp only [eulerBankReclaimed] at E <;> try contradiction
+  rcases winnerClearWord_choice (words 0) with z0|⟨w0,z0⟩ <;> simp [z0] at E
+  rcases winnerClearWord_choice (words 1) with z1|⟨w1,z1⟩ <;> simp [z1] at E
+  rcases winnerClearWord_choice (words 2) with z2|⟨w2,z2⟩ <;> simp [z2] at E
+  rcases winnerClearWord_choice (words 3) with z3|⟨w3,z3⟩ <;> simp [z3] at E
+  rcases winnerClearWord_choice (words 4) with z4|⟨w4,z4⟩ <;> simp [z4] at E
+  rcases winnerClearWord_choice (words 5) with z5|⟨w5,z5⟩ <;> simp [z5] at E
+  rcases winnerClearWord_choice (words 6) with z6|⟨w6,z6⟩ <;> simp [z6] at E
+  refine ⟨funext (fun i => ?_),rfl,?_⟩
+  · have hi := i.isLt
+    have H : i.val=0 ∨ i.val=1 ∨ i.val=2 ∨ i.val=3 ∨ i.val=4 ∨ i.val=5 ∨ i.val=6 := by omega
+    rcases H with h|h|h|h|h|h|h
+    · exact (congrArg words (Fin.ext (b:=0) h)).trans w0
+    · exact (congrArg words (Fin.ext (b:=1) h)).trans w1
+    · exact (congrArg words (Fin.ext (b:=2) h)).trans w2
+    · exact (congrArg words (Fin.ext (b:=3) h)).trans w3
+    · exact (congrArg words (Fin.ext (b:=4) h)).trans w4
+    · exact (congrArg words (Fin.ext (b:=5) h)).trans w5
+    · exact (congrArg words (Fin.ext (b:=6) h)).trans w6
+  · exact E.symm
+
+private theorem winnerCleanReady (s : WinnerCleanup) (u : EulerInit.Ports)
+    (H : winnerPorts s = some u) :
+    (winnerCleanTick s).1 = s ∧ s.mark = ⟨.ready,[],[]⟩ ∧ u = FirstEulerReserve.boot.ports := by
+  rcases s with ⟨s,⟨m,ml,mr⟩⟩
+  cases s with
+  | unused _ => simp [winnerPorts] at H
+  | wiping words ruler =>
+    cases m <;> cases ml <;> cases mr <;> simp only [winnerPorts] at H <;> try contradiction
+    obtain ⟨W,R,U⟩ := winnerWiped words ruler u H
+    subst words
+    subst ruler
+    exact ⟨rfl,rfl,U⟩
+
+private def winnerCleanAt (n : Nat) (s : WinnerCleanup) : WinnerCleanup :=
+  ⟨(execute eulerBankReclaimTick n s.bank).1,(execute eraseHeadTick n s.mark).1⟩
+
+private theorem winnerClean_run (s : WinnerCleanup) (n : Nat) :
+    execute winnerCleanTick n s = (winnerCleanAt n s,[]) := by
+  induction n generalizing s with
+  | zero => cases s; rfl
+  | succ n ih =>
+    rw [execute.eq_2]
+    change execute winnerCleanTick n (winnerCleanTick s).1 = _
+    rw [ih]
+    cases s
+    rfl
+
+private theorem winnerPrime_low_tags (n p : Nat) (fit : p<2^n) (three : p%4=3) :
+    ∃ bits, canonicalBits n p = true::true::bits := by
+  have two : 2≤n := by
+    by_contra small
+    have H : n=0 ∨ n=1 := by omega
+    rcases H with rfl | rfl <;> norm_num at fit <;> omega
+  obtain ⟨v,hv⟩ := Nat.exists_eq_add_of_le two
+  have N : n=v+2 := by omega
+  have A : low p = true := decide_eq_true (by omega)
+  have B : low (p/2) = true := decide_eq_true (by omega)
+  rw [N]
+  refine ⟨canonicalBits v (p/2/2),?_⟩
+  change low p :: low (p/2) :: _ = _
+  rw [A,B]
+  simp only [Nat.zero_div,canonicalBits]
+
+private theorem winnerProbe (live : Lanes) (s : WinnerSnapshot k) (bits : List Bool)
+    (tag : s.keep.prime.rest = true::true::bits) :
+    execute (winnerTick (C:=C) (k₀:=k₀) live) 2 (.prior s.verdict) =
+      (.wiping s.park s.clean,[]) := by
+  rcases s with ⟨held,⟨counter,gate,raw,msb,unused,⟨past,rest⟩,guide⟩,ml,mr,f,base,exp,l,r⟩
+  change rest = true::true::bits at tag
+  subst rest
+  rfl
+
+private theorem winnerProbe_one_mod_four (live : Lanes) (s : WinnerSnapshot k) (bits : List Bool)
+    (tag : s.keep.prime.rest = true::false::bits) :
+    execute (winnerTick (C:=C) (k₀:=k₀) live) 2 (.prior s.verdict) =
+      (.unsupported s.verdict,[]) := by
+  rcases s with ⟨held,⟨counter,gate,raw,msb,unused,⟨past,rest⟩,guide⟩,ml,mr,f,base,exp,l,r⟩
+  change rest = true::false::bits at tag
+  subst rest
+  rfl
+
+/-- From the existing corrected true receipt, probe the literal p tag,
+erase only the actual small bank and its Mark in parallel, and release
+the same parked p, guide and unspent candidate to the original positive
+seek. No trial, small feed or full-width Euler row is repeated here.
+The supplied cap is on the actual reached head extents. -/
+private theorem mounted_saved_winner_seek (live : Lanes) (s : WinnerSnapshot k)
+    (n p cap : Nat) (pHead : s.keep.prime.rest = canonicalBits n p)
+    (fit : p<2^n) (three : p%4=3) (words : Fin 7 → EraseHead Bool)
+    (bankIn : s.clean.bank = .wiping words ⟨.gather,s.frame.left,s.frame.here⟩)
+    (wordCap : ∀ i, ∃ l r, words i = ⟨.gather,l,r⟩ ∧ eraseCost l r ≤ cap)
+    (rulerCap : eraseCost s.frame.left s.frame.here ≤ cap)
+    (markCap : eraseCost s.markLeft s.markRight ≤ cap) :
+    ChargedSegment (winnerTick (C:=C) (k₀:=k₀) live) (.prior s.verdict)
+      (.seated (s.park.seek FirstEulerReserve.boot.ports) ⟨.ready,[],[]⟩) [] ((2+cap)+1) := by
+  obtain ⟨bits,tag⟩ := winnerPrime_low_tags n p fit three
+  let wrap (w : WinnerCleanup) : WinnerState C k k₀ := .wiping s.park w
+  have A : ChargedSegment (winnerTick live) (.prior s.verdict) (wrap s.clean) [] 2 :=
+    ⟨2,Nat.le_refl _,winnerProbe live s bits (pHead.trans tag)⟩
+  let out := winnerCleanAt cap s.clean
+  have W : execute winnerCleanTick cap s.clean = (out,[]) := winnerClean_run _ _
+  have K : eulerBankReclaimed out.bank = some FirstEulerReserve.boot.ports := by
+    change eulerBankReclaimed (execute eulerBankReclaimTick cap s.clean.bank).1 = _
+    rw [bankIn]
+    exact eulerBankReclaimed_at words s.frame.left s.frame.here cap wordCap rulerCap
+  have B : ∃ ws rr, out.bank = .wiping ws rr := by
+    change ∃ ws rr, (execute eulerBankReclaimTick cap s.clean.bank).1 = .wiping ws rr
+    rw [bankIn,eulerBankReclaim_run]
+    exact ⟨_,_,rfl⟩
+  have M : out.mark = ⟨.ready,[],[]⟩ :=
+    congrArg Prod.fst (eraseHeadAtCap s.markLeft s.markRight cap markCap)
+  have R : winnerPorts out = some FirstEulerReserve.boot.ports := by
+    obtain ⟨ws,rr,E⟩ := B
+    simpa only [winnerPorts,E,M] using K
+  have idle (w : WinnerCleanup) (H : (winnerPorts w).isSome = true) :
+      (winnerCleanTick w).1 = w := by
+    cases E : winnerPorts w with
+    | none => simp [E] at H
+    | some u => exact (winnerCleanReady w u E).1
+  have go (w : WinnerCleanup) (H : (winnerPorts w).isSome = false) :
+      winnerTick live (wrap w) = (wrap (winnerCleanTick w).1,[]) := by
+    cases E : winnerPorts w with
+    | none => simp only [wrap,winnerTick,E]
+    | some _ => simp [E] at H
+  have S : ChargedSegment (winnerTick live) (wrap s.clean) (wrap out) [] cap :=
+    retry_before (winnerTick live) winnerCleanTick (fun w => (winnerPorts w).isSome)
+      wrap idle go s.clean out cap (congrArg Prod.fst W)
+  have T : ChargedSegment (winnerTick live) (wrap out)
+      (.seated (s.park.seek FirstEulerReserve.boot.ports) ⟨.ready,[],[]⟩) [] 1 :=
+    ⟨1,Nat.le_refl _,by simp only [execute.eq_2,wrap,winnerTick,R,M,execute.eq_1,List.nil_append]⟩
+  exact (A.join S).join T
+
 end SuccessorMarkLoan
 
 end CorrectedSmallRefusal
