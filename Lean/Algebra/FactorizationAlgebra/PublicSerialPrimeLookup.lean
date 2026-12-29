@@ -1773,6 +1773,136 @@ private theorem mounted_successor_true_small_feed (live : Lanes) (s : Work k)
     ⟨1,Nat.le_refl _,by simp only [execute.eq_2,F,execute.eq_1,List.nil_append]⟩
   exact (Cstep.join D).join H
 
+namespace SuccessorMarkLoan
+
+private inductive LoanState (C k k₀ : Nat) where
+  | following (old : SuccessorFeed C k k₀)
+  | waiting (outer : FirstEulerHeld k) (mark : EraseHead EulerExponent.Mark) (s : Native)
+  | issued (outer : FirstEulerHeld k) (s : Native)
+
+private def follow (s : SuccessorFeed C k k₀) : LoanState C k k₀ :=
+  match s with
+  | .feed mark outer next@(.work _ w) =>
+    match w.small.mode with
+    | .done _ => .waiting outer mark (.inlet next)
+    | _ => .following s
+  | _ => .following s
+
+/-- Only at the existing arm row are the real marker sides loaned to
+forming. The issued state has no second parked marker. -/
+private def armedBoot (p : NativePark) (flip : Bool) (mark : EraseHead EulerExponent.Mark)
+    (f : CycleFrame) (base exp : WordHead) (l r : List Cell) : Native :=
+  .native p flip .pending
+    (.forming ⟨.boot,f.modulus,exp,mark.past,mark.rest⟩ (EulerExponent.takeFrame f base l r))
+
+private def loanStep (live : Lanes) : LoanState C k k₀ → LoanState C k k₀ × List Event
+  | .following s =>
+    let z := successorStep live s
+    (follow z.1,z.2)
+  | .waiting outer mark
+      (.native p flip .pending (.old (s@(.evaluation (.power (.scan f base exp)) l r)))) =>
+    match exp.rest with
+    | [] => (.issued outer (armedBoot p flip mark f base exp l r),[])
+    | _::_ => (.waiting outer mark (.native p flip .pending (.old (EulerInit.control s).1)),[])
+  | .waiting outer mark s =>
+    (.waiting outer mark (SharedSiteEulerSeat.SmallReciprocityEuler.tick s).1,[])
+  | s@(.issued _ _) => (s,[])
+
+private def initializing (outer : FirstEulerHeld k) (mark : EraseHead EulerExponent.Mark)
+    (p : NativePark) (flip : Bool) (u : EulerInit.Inactive) (s : EulerInit.Work) :
+    LoanState C k k₀ :=
+  .waiting outer mark (.native p flip .pending (.old (.initialization s u)))
+
+private theorem initializer_row (live : Lanes) (outer : FirstEulerHeld k)
+    (mark : EraseHead EulerExponent.Mark) (p : NativePark) (flip : Bool)
+    (u : EulerInit.Inactive) (s : EulerInit.Work) :
+    loanStep live (initializing outer mark p flip u s : LoanState C k k₀) =
+      (.waiting outer mark (.native p flip .pending (.old (EulerInit.control (.initialization s u)).1)),[]) :=
+  rfl
+
+private theorem init_idle (s : EulerInit.Work) (h : decide (s.m = .ready) = true) :
+    (EulerInit.tick s).1 = s := by
+  have E : s.m = .ready := of_decide_eq_true h
+  simp only [EulerInit.tick,E]
+
+private theorem initializer_active (live : Lanes) (outer : FirstEulerHeld k)
+    (mark : EraseHead EulerExponent.Mark) (p : NativePark) (flip : Bool)
+    (u : EulerInit.Inactive) (s : EulerInit.Work) (h : decide (s.m = .ready) = false) :
+    loanStep live (initializing outer mark p flip u s : LoanState C k k₀) =
+      (initializing outer mark p flip u (EulerInit.tick s).1,[]) := by
+  have E : s.m ≠ .ready := by
+    intro E
+    simp [E] at h
+  rw [initializer_row]
+  simp only [EulerInit.control,E,ite_false,initializing]
+
+/-- From the literal nonzero saved feed board, keep the restored Mark
+through the existing initializer. The last row is the actual exponent
+arm; no Euler powers or extra marker writes have run. -/
+private theorem mounted_saved_marked_boot (live : Lanes) (outer : FirstEulerHeld k)
+    (mark : EraseHead EulerExponent.Mark) (h : SharedSiteEulerSeat.SmallReciprocityFeed.Held)
+    (role : TapeRoles) (cls : SharedSiteEulerSeat.SmallReciprocityFeed.Class)
+    (w a rho : Nat) (past : List Bool) (b c : Bool) (bs : List Bool) (guide : List Cell)
+    (d e : Digit) (es : List Digit) (tail : List Cell)
+    (pa py po pm seen bp ep : List Bool)
+    (ports : h.ports = EulerInit.ports role pa py po pm seen bp ep [])
+    (nz : cls ≠ .zero) (W : (d::e::es).length = w)
+    (M : represented Digit.p (d::e::es) = a) (R : represented Digit.x (d::e::es) = rho)
+    (big : 1<a) (fit : a<2^w) (lo : 0<rho) (hi : rho<a) :
+    let prime : WordHead := ⟨past,b::c::bs⟩
+    let s := SharedSiteEulerSeat.SmallReciprocityEuler.saved cls prime guide (d::e::es) tail
+    let p := SharedSiteEulerSeat.SmallReciprocityEuler.parked h prime guide
+    let flip := c || e.p
+    let f := cycleFrameAt role w 1 0 a pa py po pm seen []
+    let base : WordHead := ⟨bp,canonicalBits w (a-rho)⟩
+    let exp : WordHead := ⟨ep,[]⟩
+    let r := (d::e::es).map .raw++ .stop::tail
+    ChargedSegment (loanStep (C:=C) (k₀:=k₀) live)
+      (follow (.feed mark outer (.work h s)))
+      (.issued outer (armedBoot p flip mark f base exp [.start] r)) []
+      (((2+EulerInit.remountCost w)+1)+1) ∧
+    (mark = ⟨.ready,[],[]⟩ →
+      armedBoot p flip mark f base exp [.start] r =
+        (SharedSiteEulerSeat.SmallReciprocityEuler.tick
+          (.native p flip .pending (.old (.evaluation (.power (.scan f base exp)) [.start] r)))).1) := by
+  intro prime s p flip f base exp r
+  let u := EulerInit.ports role pa py po pm seen bp ep []
+  let wrap (z : EulerInit.Work) : LoanState C k k₀ := initializing outer mark p flip u.inactive z
+  let start := EulerInit.start (d::e::es) tail bp pm pa py
+  have T : execute (loanStep (C:=C) (k₀:=k₀) live) 2 (follow (.feed mark outer (.work h s))) =
+      (initializing outer mark p flip h.ports.inactive (EulerInit.residueEntry s.small h.ports),[]) := by
+    cases cls with
+    | zero => exact (nz rfl).elim
+    | one | other => rfl
+  rw [ports] at T
+  have A : ChargedSegment (loanStep live) (follow (.feed mark outer (.work h s))) (wrap start) [] 2 :=
+    ⟨2,Nat.le_refl _,T⟩
+  obtain ⟨z,H,Z,L,RR,N,I⟩ := EulerInit.mount_from_residue role (d::e::es) w a rho tail
+    bp pm pa py po seen W M R big fit lo hi
+  obtain ⟨j,jb,J⟩ := retry_before (loanStep live) EulerInit.tick
+    (fun s => decide (s.m = .ready)) wrap init_idle
+    (initializer_active live outer mark p flip u.inactive)
+    start z (EulerInit.remountCost w) (congrArg Prod.fst H)
+  have B : ChargedSegment (loanStep live) (wrap start) (wrap z) [] (EulerInit.remountCost w) :=
+    ⟨j,jb,J⟩
+  let armed : Native := .native p flip .pending (.old (.evaluation (.power (.scan f base exp)) [.start] r))
+  have eval : EulerInit.readyEntry z u.inactive = .power (.scan f base exp) := by
+    simp [EulerInit.readyEntry,u,EulerInit.ports,EulerInit.Ports.inactive,N,I,f,base,exp]
+  have Cstep : loanStep live (wrap z) = (.waiting outer mark armed,[]) := by
+    change loanStep live (initializing outer mark p flip u.inactive z) = _
+    rw [initializer_row]
+    simp only [EulerInit.control,Z,ite_true,eval,L,RR,armed,r]
+  have Cseg : ChargedSegment (loanStep live) (wrap z) (.waiting outer mark armed) [] 1 :=
+    ⟨1,Nat.le_refl _,by simp only [execute.eq_2,Cstep,execute.eq_1,List.nil_append]⟩
+  have D : ChargedSegment (loanStep (C:=C) (k₀:=k₀) live) (.waiting outer mark armed)
+      (.issued outer (armedBoot p flip mark f base exp [.start] r)) [] 1 :=
+    ⟨1,Nat.le_refl _,rfl⟩
+  refine ⟨((A.join B).join Cseg).join D,?_⟩
+  intro blank
+  subst mark; rfl
+
+end SuccessorMarkLoan
+
 end CorrectedSmallRefusal
 
 /-- The old trial suffix expressed on its actual restoring inlet.
