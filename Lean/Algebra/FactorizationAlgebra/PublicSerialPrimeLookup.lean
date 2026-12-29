@@ -1806,7 +1806,8 @@ private def loanStep (live : Lanes) : LoanState C k k₀ → LoanState C k k₀ 
     | _::_ => (.waiting outer mark (.native p flip .pending (.old (EulerInit.control s).1)),[])
   | .waiting outer mark s =>
     (.waiting outer mark (SharedSiteEulerSeat.SmallReciprocityEuler.tick s).1,[])
-  | s@(.issued _ _) => (s,[])
+  | .issued outer s =>
+    (.issued outer (SharedSiteEulerSeat.SmallReciprocityEuler.tick s).1,[])
 
 private def initializing (outer : FirstEulerHeld k) (mark : EraseHead EulerExponent.Mark)
     (p : NativePark) (flip : Bool) (u : EulerInit.Inactive) (s : EulerInit.Work) :
@@ -1900,6 +1901,171 @@ private theorem mounted_saved_marked_boot (live : Lanes) (outer : FirstEulerHeld
   refine ⟨((A.join B).join Cseg).join D,?_⟩
   intro blank
   subst mark; rfl
+
+/-- Relate a loaned run to the original native clock. The parked branch
+retains the actual guide; the issued branch has no second copy. -/
+private def tracks (outer : FirstEulerHeld k) (mark : EraseHead EulerExponent.Mark)
+    (q : LoanState C k k₀) (s : Native) : Prop :=
+  q = .waiting outer mark s ∨ q = .issued outer s
+
+private theorem tracks_step (live : Lanes) (outer : FirstEulerHeld k)
+    (mark : EraseHead EulerExponent.Mark) (blank : mark = ⟨.ready,[],[]⟩)
+    (q : LoanState C k k₀) (s : Native) (H : tracks outer mark q s) :
+    tracks outer mark (loanStep live q).1
+      (SharedSiteEulerSeat.SmallReciprocityEuler.tick s).1 := by
+  rcases H with rfl | rfl
+  · subst mark
+    cases s with
+    | inlet | high | ready | zero | bad => exact Or.inl rfl
+    | native p f m s =>
+      cases m with
+      | stored => exact Or.inl rfl
+      | pending =>
+        cases s with
+        | forming | running => exact Or.inl rfl
+        | old s =>
+          cases s with
+          | reduction | initialization | refused => exact Or.inl rfl
+          | evaluation s l r =>
+            cases s with
+            | low | high | done => exact Or.inl rfl
+            | power t =>
+              cases t with
+              | prepare | multiply | done => exact Or.inl rfl
+              | scan frame base exp =>
+                cases exp with
+                | mk ep rest =>
+                  cases rest with
+                  | nil => exact Or.inr rfl
+                  | cons => exact Or.inl rfl
+  · exact Or.inr rfl
+
+private theorem tracks_run (live : Lanes) (outer : FirstEulerHeld k)
+    (mark : EraseHead EulerExponent.Mark) (blank : mark = ⟨.ready,[],[]⟩)
+    (q : LoanState C k k₀) (s : Native) (n : Nat) (H : tracks outer mark q s) :
+    tracks outer mark (execute (loanStep live) n q).1
+      (execute SharedSiteEulerSeat.SmallReciprocityEuler.tick n s).1 := by
+  induction n generalizing q s with
+  | zero => exact H
+  | succ n ih =>
+    change tracks outer mark (execute (loanStep live) n (loanStep live q).1).1
+      (execute SharedSiteEulerSeat.SmallReciprocityEuler.tick n
+        (SharedSiteEulerSeat.SmallReciprocityEuler.tick s).1).1
+    exact ih _ _ (tracks_step live outer mark blank q s H)
+
+private theorem issued_run (live : Lanes) (outer : FirstEulerHeld k) (s : Native) (n : Nat) :
+    execute (loanStep (C:=C) (k₀:=k₀) live) n (.issued outer s) =
+      (.issued outer (execute SharedSiteEulerSeat.SmallReciprocityEuler.tick n s).1,[]) := by
+  induction n generalizing s with
+  | zero => rfl
+  | succ n ih => simp only [execute.eq_2,loanStep,ih,List.nil_append]
+
+/-- Strip the already performed marked-boot prefix from the exact old
+nonzero native verdict. The first marker write and the returned
+corrected verdict are on the same path, with the old total clock cap. -/
+private theorem mounted_saved_marked_verdict (live : Lanes) (outer : FirstEulerHeld k)
+    (mark : EraseHead EulerExponent.Mark) (h : SharedSiteEulerSeat.SmallReciprocityFeed.Held)
+    (role : TapeRoles) (w p a : Nat) (past : List Bool) (b c : Bool) (bs : List Bool)
+    (guide : List Cell) (d e : Digit) (es : List Digit) (tail : List Cell)
+    (pa py po pm seen bp ep : List Bool)
+    (ports : h.ports = EulerInit.ports role pa py po pm seen bp ep [])
+    (blank : mark = ⟨.ready,[],[]⟩)
+    (W : (d::e::es).length = w) (M : represented Digit.p (d::e::es) = a)
+    (R : represented Digit.x (d::e::es) = p%a)
+    (fit : a<2^w) (big : 2<a) (odd : a%2=1) (nz : p%a≠0) :
+    let prime : WordHead := ⟨past,b::c::bs⟩
+    let cls := ConductorRemainderTape.classify (p%a)
+    let s := SharedSiteEulerSeat.SmallReciprocityEuler.saved cls prime guide (d::e::es) tail
+    let keep := SharedSiteEulerSeat.SmallReciprocityEuler.parked h prime guide
+    let flip := c || e.p
+    let f := cycleFrameAt role w 1 0 a pa py po pm seen []
+    let base : WordHead := ⟨bp,canonicalBits w (a-p%a)⟩
+    let exp : WordHead := ⟨ep,[]⟩
+    let r := (d::e::es).map .raw++ .stop::tail
+    let boot := armedBoot keep flip mark f base exp [.start] r
+    let first : Native := .native keep flip .pending
+      (.forming ⟨.first,f.modulus,exp,[.start],[]⟩ (EulerExponent.takeFrame f base [.start] r))
+    let start : LoanState C k k₀ := follow (.feed mark outer (.work h s))
+    ∃ (before after : Nat) (ml mr : List EulerExponent.Mark) (g : CycleFrame),
+      let ready : Native := .ready keep
+        (SharedSiteEulerSeat.SmallReciprocityEuler.corrected flip (decide ((a-p%a)^((a-1)/2)%a=1)))
+        ml mr g base ⟨canonicalBits w (a/2)++ep,[]⟩ [.start] r
+      before+1+after ≤ SharedSiteEulerSeat.SmallReciprocityEuler.suffixBudget w a ∧
+      execute (loanStep live) before start = (.issued outer boot,[]) ∧
+      execute (loanStep (C:=C) (k₀:=k₀) live) 1 (.issued outer boot) = (.issued outer first,[]) ∧
+      execute (loanStep (C:=C) (k₀:=k₀) live) after (.issued outer first) = (.issued outer ready,[]) := by
+  intro prime cls s keep flip f base exp r boot first start
+  let oldStart : Native := .inlet (.work h s)
+  have noZero : cls ≠ .zero := fun q => nz ((ConductorRemainderTape.classify_zero _).mp q)
+  obtain ⟨Prefix,_⟩ := mounted_saved_marked_boot (C:=C) (k₀:=k₀) live outer mark h role cls
+    w a (p%a) past b c bs guide d e es tail pa py po pm seen bp ep
+    ports noZero W M R (by omega) fit (Nat.pos_of_ne_zero nz) (Nat.mod_lt _ (by omega))
+  obtain ⟨n,_,P⟩ := Prefix
+  have P' : execute (loanStep live) n start = (.issued outer boot,[]) := P
+  have track := tracks_run live outer mark blank (start : LoanState C k k₀) oldStart n (Or.inl rfl)
+  rw [P'] at track
+  have pre : (execute SharedSiteEulerSeat.SmallReciprocityEuler.tick n oldStart).1 = boot := by
+    rcases track with X | X
+    · cases X
+    · have Y := congrArg (fun q : LoanState C k k₀ =>
+          match q with
+          | .issued _ x => some x
+          | _ => none) X
+      exact (Option.some.inj Y).symm
+  obtain ⟨ml,mr,g,Whole⟩ :=
+    SharedSiteEulerSeat.SmallReciprocityEuler.mounted_saved_nonzero h role w p a
+      past b c bs guide d e es tail pa py po pm seen bp ep ports W M R fit big odd nz
+  let ready : Native := .ready keep
+    (SharedSiteEulerSeat.SmallReciprocityEuler.corrected flip (decide ((a-p%a)^((a-1)/2)%a=1)))
+    ml mr g base ⟨canonicalBits w (a/2)++ep,[]⟩ [.start] r
+  have W' : ChargedSegment SharedSiteEulerSeat.SmallReciprocityEuler.tick oldStart ready []
+      (SharedSiteEulerSeat.SmallReciprocityEuler.suffixBudget w a) := Whole
+  obtain ⟨m,mb,E⟩ := W'
+  have idle (j : Nat) :
+      execute SharedSiteEulerSeat.SmallReciprocityEuler.tick j ready = (ready,[]) := by
+    have row : SharedSiteEulerSeat.SmallReciprocityEuler.tick ready = (ready,[]) := rfl
+    induction j with
+    | zero => rfl
+    | succ j ih => simp only [execute.eq_2,row,ih,List.nil_append]
+  have lt : n<m := by
+    by_contra hn
+    have F : (execute SharedSiteEulerSeat.SmallReciprocityEuler.tick n oldStart).1 = ready := by
+      rw [show n=m+(n-m) by omega,execute_add,E]
+      exact congrArg Prod.fst (idle (n-m))
+    have impossible : boot = ready := pre.symm.trans F
+    have clash := congrArg (fun s : Native =>
+      match s with
+      | .ready _ _ _ _ _ _ _ _ _ => true
+      | _ => false) impossible
+    change false = true at clash
+    cases clash
+  have wrote : (SharedSiteEulerSeat.SmallReciprocityEuler.tick boot).1 = first := by
+    subst mark
+    rfl
+  have firstRow : execute (loanStep (C:=C) (k₀:=k₀) live) 1 (.issued outer boot) =
+      (.issued outer first,[]) := by
+    have once := issued_run (C:=C) (k₀:=k₀) live outer boot 1
+    change execute (loanStep (C:=C) (k₀:=k₀) live) 1 (.issued outer boot) =
+      (.issued outer (SharedSiteEulerSeat.SmallReciprocityEuler.tick boot).1,[]) at once
+    rw [wrote] at once
+    exact once
+  have preFirst :
+      (execute SharedSiteEulerSeat.SmallReciprocityEuler.tick (n+1) oldStart).1 = first := by
+    rw [execute_add]
+    change (SharedSiteEulerSeat.SmallReciprocityEuler.tick
+      (execute SharedSiteEulerSeat.SmallReciprocityEuler.tick n oldStart).1).1 = _
+    rw [pre]
+    exact wrote
+  have finish : (execute SharedSiteEulerSeat.SmallReciprocityEuler.tick (m-(n+1)) first).1 = ready := by
+    have Q := congrArg Prod.fst E
+    rw [show m=(n+1)+(m-(n+1)) by omega,execute_add] at Q
+    change (execute SharedSiteEulerSeat.SmallReciprocityEuler.tick (m-(n+1))
+      (execute SharedSiteEulerSeat.SmallReciprocityEuler.tick (n+1) oldStart).1).1 = ready at Q
+    rw [preFirst] at Q
+    exact Q
+  have last := issued_run (C:=C) (k₀:=k₀) live outer first (m-(n+1))
+  rw [finish] at last
+  exact ⟨n,m-(n+1),ml,mr,g,by omega,P',firstRow,last⟩
 
 end SuccessorMarkLoan
 
