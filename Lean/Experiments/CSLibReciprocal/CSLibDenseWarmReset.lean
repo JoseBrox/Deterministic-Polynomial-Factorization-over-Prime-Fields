@@ -5739,6 +5739,602 @@ theorem mountedWarmDdfBRLargerUnframe₃ {k p : Nat} [Fact p.Prime] (hk : 0<k) (
       rw [S,(warmDdfC0LoanPorts₃ k).selected] at H
       cases H
 
+/-! First left half-GCD cut on the actual DDF loan board.
+The runtime has no degree or width parameter. The source of the ruler
+and the polynomial meaning of the reached split belong to the caller. -/
+
+inductive DdfLeftHGCutPhase where
+  | start | first | second (hasB one : Bool)
+  | body (hasB again : Bool) | cut
+  deriving DecidableEq, Fintype
+
+private def ddfLeftHGIsData : Option PackedCell → Bool
+  | some (.data _) => true
+  | _ => false
+
+private def ddfLeftHGIsSep : Option PackedCell → Bool
+  | some .sep => true
+  | _ => false
+
+private def ddfLeftHGMark : Option PackedCell → Option Bool
+  | some (.data true) => some true
+  | none => some false
+  | _ => none
+
+private def ddfLeftHGRead (h : Fin 6 → Bool) (i : Fin 3) : Option PackedCell :=
+  macPackedRead (fun v => h (seedPort i v))
+
+private def ddfLeftHGRow (h : Fin 6 → Bool) (b c : Bool) (j : Fin 6) : Bool × Option Dir :=
+  let i := (ddfBRUnframeNumber j).1
+  (h j, if i=0 ∨ (i=1 ∧ b=true) ∨ (i=2 ∧ c=true) then some .right else none)
+
+private def ddfLeftHGFirst (h : Fin 6 → Bool) :
+    Option (DdfLeftHGCutPhase × (Fin 6 → Bool × Option Dir)) := do
+  let c ← ddfLeftHGMark (ddfLeftHGRead h 2)
+  let b ← match ddfLeftHGRead h 1 with
+    | some (.data _) => some true
+    | none => some false
+    | some .sep => none
+  if ddfLeftHGIsData (ddfLeftHGRead h 0) then
+    some (.second b c,ddfLeftHGRow h b c)
+  else none
+
+private def ddfLeftHGCutCore : FixedBitMultitape DdfLeftHGCutPhase 6 where
+  controlFinite := inferInstance
+  transition q h :=
+    let a := ddfLeftHGRead h 0
+    let b := ddfLeftHGRead h 1
+    let c := ddfLeftHGRead h 2
+    let matchB := fun hasB (ok : Option PackedCell → Bool) =>
+      if hasB then ok b else b.isNone
+    match q with
+    | .start => if ddfLeftHGMark c=some true then ddfLeftHGFirst h else none
+    | .first => ddfLeftHGFirst h
+    | .second hasB one => do
+      let two ← ddfLeftHGMark c
+      if ddfLeftHGIsData a && matchB hasB ddfLeftHGIsData && (!two || one) then
+        some (.body hasB two,ddfLeftHGRow h hasB two)
+      else none
+    | .body hasB again =>
+      if ddfLeftHGIsData a && matchB hasB ddfLeftHGIsData then
+        some (.body hasB again,ddfLeftHGRow h hasB false)
+      else if ddfLeftHGIsSep a && matchB hasB ddfLeftHGIsSep then
+        some (if again then .first else .cut,ddfLeftHGRow h hasB false)
+      else none
+    | .cut => none
+
+private def ddfLeftHGMarkOwner₃ (k : Nat) (v : Bool) : Fin (tapesR₀ k+1) :=
+  ((ddfR0Core₃ k).address (oldAddress (oldAddress (highMarksAddress k v)))).castSucc
+
+private def ddfLeftHGOwner₃ (k : Nat) (i : Fin 3) (v : Bool) : Fin (tapesR₀ k+1) :=
+  (![ddfBRSourcePair₃ k (true,v),ddfBRSourcePair₃ k (false,v),ddfLeftHGMarkOwner₃ k v] :
+    Fin 3 → Fin (tapesR₀ k+1)) i
+
+private theorem ddfLeftHGOwner_value₃ (k : Nat) (i : Fin 3) (v : Bool) :
+    (ddfLeftHGOwner₃ k i v).val=
+      3*engineSpan k+(![35,29,20] : Fin 3 → Nat) i+(if v then 1 else 0) := by
+  fin_cases i <;> cases v <;> rfl
+
+private def ddfLeftHGCutPorts₃ (k : Nat) : ResidentTapeLanes 6 (tapesR₀ k+1) :=
+  macStaticLanes (fun j => ddfLeftHGOwner₃ k (ddfBRUnframeNumber j).1
+    (ddfBRUnframeNumber j).2) (by
+      intro i j H
+      apply ddfBRUnframeNumber.injective
+      have K := congrArg Fin.val H
+      change (ddfLeftHGOwner₃ k (ddfBRUnframeNumber i).1 (ddfBRUnframeNumber i).2).val=
+        (ddfLeftHGOwner₃ k (ddfBRUnframeNumber j).1 (ddfBRUnframeNumber j).2).val at K
+      simp only [ddfLeftHGOwner_value₃] at K
+      have Apart : Function.Injective (fun x : Fin 3 × Bool =>
+        (![35,29,20] : Fin 3 → Nat) x.1+(if x.2 then 1 else 0)) := by decide
+      apply Apart
+      dsimp only
+      omega)
+
+/-- At the reached cut, and not on its preceding separator row, the
+actual B head can dispatch directly into the existing A unframe. -/
+def warmDdfLeftHGToFirstCopy₃ (k : Nat) :
+    FixedBitMultitape (DdfLeftHGCutPhase ⊕ DenseMACUnframePhase) (tapesR₀ k+1) where
+  controlFinite := inferInstance
+  transition q h :=
+    let Cut := residentTapeMachine (ddfLeftHGCutPorts₃ k) ddfLeftHGCutCore
+    let Copy := residentTapeMachine (ddfBRUnframePorts₃ k) denseMACUnframe
+    let next := fun z => (Copy.transition z h).map fun (r,row) => (.inr r,row)
+    match q with
+    | .inl .cut =>
+      if ddfLeftHGIsData (macPackedRead (fun v => h (ddfBRSourcePair₃ k (false,v)))) then
+        next .copy
+      else none
+    | .inl z => (Cut.transition z h).map fun (r,row) => (.inl r,row)
+    | .inr z => next z
+
+/-- One existing stationary gate at the actual paid C0 loan stop. The
+positive branch from the resulting cut to A's copy is already fused. -/
+def warmDdfFirstResidualLeftHG₃ {k : Nat} (hk : 0<k) (Hk : 1<k) :=
+  macPaidThen (warmDdfFirstResidualLoan₃ hk Hk) (warmDdfLeftHGToFirstCopy₃ k)
+    (fun q => match q with | .inr .resetReady => true | _ => false) (.inl .start)
+
+private abbrev ddfLeftHGCfg := FixedBitMultitape.Config DdfLeftHGCutPhase 6
+
+private def ddfLeftHGImg (q : DdfLeftHGCutPhase) (a b c : PackedHead) : ddfLeftHGCfg :=
+  (q,fun j => macPackedTape ((![a,b,c] : Fin 3 → PackedHead) (ddfBRUnframeNumber j).1)
+    (ddfBRUnframeNumber j).2)
+
+private theorem ddfLeftHGNumber (i : Fin 3) (v : Bool) :
+    ddfBRUnframeNumber (seedPort i v)=(i,v) :=
+  ddfBRUnframeNumber.apply_symm_apply _
+
+private theorem ddfLeftHGImg_read (q : DdfLeftHGCutPhase) (a b c : PackedHead) (i : Fin 3) :
+    ddfLeftHGRead (fun j => ((ddfLeftHGImg q a b c).2 j).head) i =
+      ((![a,b,c] : Fin 3 → PackedHead) i).rest.head? := by
+  change macPackedRead (fun v =>
+    (macPackedTape ((![a,b,c] : Fin 3 → PackedHead) (ddfBRUnframeNumber (seedPort i v)).1)
+      (ddfBRUnframeNumber (seedPort i v)).2).head)=_
+  simp only [ddfLeftHGNumber]
+  exact (ddf_on_origin CSLibDenseMACPrefix
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macPackedReadRight) _
+
+private def ddfLeftHGShift (w : PackedHead) (go : Bool) : PackedHead :=
+  if go then
+    match w.rest with
+    | [] => w
+    | x::xs => ⟨x::w.past,xs⟩
+  else w
+
+private theorem ddfLeftHGShift_correct (w : PackedHead) (v go : Bool)
+    (On : go=true → w.rest≠[]) :
+    (if go then (macPackedTape w v).move .right else macPackedTape w v) =
+      macPackedTape (ddfLeftHGShift w go) v := by
+  cases go with
+  | false => rfl
+  | true =>
+    rcases w with ⟨past,rest⟩
+    cases rest with
+    | nil => exact (On rfl rfl).elim
+    | cons x xs =>
+      exact (ddf_on_origin CSLibDenseMACPrefix
+        PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macPackedRight) past xs x v
+
+private theorem ddfLeftHGDrive (q q' : DdfLeftHGCutPhase) (a b c : PackedHead)
+    (mb mc : Bool) (A : a.rest≠[]) (B : mb=true → b.rest≠[]) (C : mc=true → c.rest≠[])
+    (E : let h := fun j => ((ddfLeftHGImg q a b c).2 j).head
+      ddfLeftHGCutCore.transition q h=some (q',ddfLeftHGRow h mb mc)) :
+    ddfLeftHGCutCore.step (ddfLeftHGImg q a b c)=
+      some (ddfLeftHGImg q' (ddfLeftHGShift a true) (ddfLeftHGShift b mb) (ddfLeftHGShift c mc)) := by
+  change (ddfLeftHGCutCore.transition q (fun j => ((ddfLeftHGImg q a b c).2 j).head)).map _=_
+  rw [E]
+  apply congrArg some
+  refine Prod.ext rfl (funext fun j => ?_)
+  obtain ⟨⟨i,v⟩,rfl⟩ := ddfBRUnframeNumber.symm.surjective j
+  change warmResetApply (ddfLeftHGRow (fun j => ((ddfLeftHGImg q a b c).2 j).head)
+    mb mc (ddfBRUnframeNumber.symm (i,v))) ((ddfLeftHGImg q a b c).2 (ddfBRUnframeNumber.symm (i,v))) = _
+  simp only [ddfLeftHGRow,ddfLeftHGImg,Equiv.apply_symm_apply,warmResetApply,Tape.write_self]
+  fin_cases i
+  · exact ddfLeftHGShift_correct a v true (fun _ => A)
+  · cases mb
+    · exact ddfLeftHGShift_correct b v false B
+    · exact ddfLeftHGShift_correct b v true B
+  · cases mc
+    · exact ddfLeftHGShift_correct c v false C
+    · exact ddfLeftHGShift_correct c v true C
+
+private abbrev ddfLeftHGLive :=
+  (ddf_on_origin CSLibDenseMACPrefix
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ddfNativeLive) ddfLeftHGCutCore
+
+private theorem ddfLeftHGLive_cons {n : Nat} {s u z : ddfLeftHGCfg}
+    (Step : ddfLeftHGCutCore.step s=some u) (Tail : ddfLeftHGLive n u z) :
+    ddfLeftHGLive (n+1) s z :=
+  (ddf_on_origin CSLibDenseMACPrefix
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ddfNativeLive_cons) ddfLeftHGCutCore Step Tail
+
+private def ddfLeftHGB (hasB : Bool) (pre : List PackedCell) (bits : List Bool)
+    (tail : List PackedCell) : PackedHead :=
+  ⟨pre,if hasB then packet bits++tail else []⟩
+
+private def ddfLeftHGBEnd (hasB : Bool) (pre : List PackedCell) (bits : List Bool)
+    (tail : List PackedCell) : PackedHead :=
+  if hasB then ⟨(packet bits).reverse++pre,tail⟩ else ⟨pre,[]⟩
+
+private def ddfLeftHGBPush (hasB : Bool) (pre : List PackedCell) (bit : Bool) : List PackedCell :=
+  if hasB then .data bit::pre else pre
+
+private theorem ddfLeftHGBodyLive (as bs : List Bool) (hasB again : Bool)
+    (ap bp atail btail : List PackedCell) (count : PackedHead) (Len : bs.length=as.length) :
+    ddfLeftHGLive (as.length+1)
+      (ddfLeftHGImg (.body hasB again) ⟨ap,packet as++atail⟩
+        (ddfLeftHGB hasB bp bs btail) count)
+      (ddfLeftHGImg (if again then .first else .cut) ⟨(packet as).reverse++ap,atail⟩
+        (ddfLeftHGBEnd hasB bp bs btail) count) := by
+  induction as generalizing bs ap bp with
+  | nil =>
+    have E : bs=[] := List.length_eq_zero_iff.mp Len
+    subst bs
+    let q := DdfLeftHGCutPhase.body hasB again
+    let z := if again then DdfLeftHGCutPhase.first else .cut
+    let u : PackedHead := ⟨ap,.sep::atail⟩
+    let v := ddfLeftHGB hasB bp [] btail
+    have H := ddfLeftHGDrive q z u v count hasB false
+      (by simp [u])
+      (by cases hasB <;> simp [v,ddfLeftHGB,packet])
+      (by simp)
+      (by
+        dsimp only [q]
+        cases hasB <;> simp [z,ddfLeftHGCutCore,ddfLeftHGImg_read,u,v,ddfLeftHGB,
+          packet,ddfLeftHGIsData,ddfLeftHGIsSep])
+    have Step : ddfLeftHGCutCore.step (ddfLeftHGImg q u v count)=
+        some (ddfLeftHGImg z ⟨.sep::ap,atail⟩ (ddfLeftHGBEnd hasB bp [] btail) count) := by
+      cases hasB <;> simpa [u,v,ddfLeftHGB,ddfLeftHGBEnd,ddfLeftHGShift,packet] using H
+    exact ddfLeftHGLive_cons Step ⟨rfl,fun _ h => (Nat.not_lt_zero _ h).elim⟩
+  | cons a as ih =>
+    cases bs with
+    | nil => simp at Len
+    | cons b bs =>
+      have Len' : bs.length=as.length := Nat.succ.inj Len
+      let q := DdfLeftHGCutPhase.body hasB again
+      let u : PackedHead := ⟨ap,.data a::(packet as++atail)⟩
+      let v := ddfLeftHGB hasB bp (b::bs) btail
+      have H := ddfLeftHGDrive q q u v count hasB false
+        (by simp [u])
+        (by cases hasB <;> simp [v,ddfLeftHGB,packet])
+        (by simp)
+        (by
+          dsimp only [q]
+          cases hasB <;> simp [ddfLeftHGCutCore,ddfLeftHGImg_read,u,v,ddfLeftHGB,
+            packet,ddfLeftHGIsData])
+      have Step : ddfLeftHGCutCore.step (ddfLeftHGImg q u v count)=
+          some (ddfLeftHGImg q ⟨.data a::ap,packet as++atail⟩
+            (ddfLeftHGB hasB (ddfLeftHGBPush hasB bp b) bs btail) count) := by
+        cases hasB <;> simpa [u,v,ddfLeftHGB,ddfLeftHGBPush,ddfLeftHGShift,packet] using H
+      have Next := ddfLeftHGLive_cons Step (ih bs (.data a::ap) (ddfLeftHGBPush hasB bp b) Len')
+      cases hasB <;>
+        simpa [q,u,v,ddfLeftHGB,ddfLeftHGBEnd,ddfLeftHGBPush,packet,List.reverse_cons,
+          List.append_assoc] using Next
+
+private def ddfLeftHGMarks (n : Nat) : List PackedCell :=
+  List.replicate n (.data true)
+
+private theorem ddfLeftHGMark_read (n : Nat) :
+    ddfLeftHGMark (ddfLeftHGMarks n).head?=some (decide (0<n)) := by
+  cases n <;> rfl
+
+private theorem ddfLeftHGMark_shift (pre : List PackedCell) (n : Nat) :
+    ddfLeftHGShift ⟨pre,ddfLeftHGMarks n⟩ (decide (0<n)) =
+      ⟨ddfLeftHGMarks (min 1 n)++pre,ddfLeftHGMarks (n-1)⟩ := by
+  cases n <;> rfl
+
+private theorem ddfLeftHGMark_nonempty {n : Nat} (H : decide (0<n)=true) :
+    ddfLeftHGMarks n≠[] := by
+  intro E
+  have Z := (List.replicate_eq_nil_iff _).mp E
+  exact (Nat.not_lt_zero 0) (Z ▸ (of_decide_eq_true H : 0<n))
+
+private theorem ddfLeftHGFirstTwo (a₀ a₁ b₀ b₁ : Bool) (as bs : List Bool)
+    (hasB start : Bool) (ap bp cp atail btail : List PackedCell)
+    (n : Nat) (Guard : start=true → 0<n) :
+    ddfLeftHGLive 2
+      (ddfLeftHGImg (if start then .start else .first) ⟨ap,packet (a₀::a₁::as)++atail⟩
+        (ddfLeftHGB hasB bp (b₀::b₁::bs) btail) ⟨cp,ddfLeftHGMarks n⟩)
+      (ddfLeftHGImg (.body hasB (decide (2≤n))) ⟨.data a₁::.data a₀::ap,packet as++atail⟩
+        (ddfLeftHGB hasB (ddfLeftHGBPush hasB (ddfLeftHGBPush hasB bp b₀) b₁) bs btail)
+        ⟨ddfLeftHGMarks (min 2 n)++cp,ddfLeftHGMarks (n-2)⟩) := by
+  let q := if start then DdfLeftHGCutPhase.start else .first
+  let one := decide (0<n)
+  let again := decide (2≤n)
+  let a : PackedHead := ⟨ap,packet (a₀::a₁::as)++atail⟩
+  let b := ddfLeftHGB hasB bp (b₀::b₁::bs) btail
+  let c : PackedHead := ⟨cp,ddfLeftHGMarks n⟩
+  let a' : PackedHead := ⟨.data a₀::ap,packet (a₁::as)++atail⟩
+  let b' := ddfLeftHGB hasB (ddfLeftHGBPush hasB bp b₀) (b₁::bs) btail
+  let c' : PackedHead := ⟨ddfLeftHGMarks (min 1 n)++cp,ddfLeftHGMarks (n-1)⟩
+  have H := ddfLeftHGDrive q (.second hasB one) a b c hasB one
+    (by simp [a,packet])
+    (by cases hasB <;> simp [b,ddfLeftHGB,packet])
+    ddfLeftHGMark_nonempty
+    (by
+      cases start
+      · cases hasB <;> simp [q,one,a,b,c,ddfLeftHGCutCore,ddfLeftHGFirst,ddfLeftHGImg_read,
+          ddfLeftHGB,ddfLeftHGMark_read,ddfLeftHGIsData,packet]
+      · have P := Guard rfl
+        cases hasB <;> simp [q,one,a,b,c,P,ddfLeftHGCutCore,ddfLeftHGFirst,ddfLeftHGImg_read,
+          ddfLeftHGB,ddfLeftHGMark_read,ddfLeftHGIsData,packet])
+  have First : ddfLeftHGCutCore.step (ddfLeftHGImg q a b c)=
+      some (ddfLeftHGImg (.second hasB one) a' b' c') := by
+    have Shift : ddfLeftHGShift c one=c' := ddfLeftHGMark_shift cp n
+    rw [Shift] at H
+    cases hasB <;> simpa [a,a',b,b',ddfLeftHGShift,ddfLeftHGB,ddfLeftHGBPush,packet] using H
+  have ReadLen : 0<n-1 ↔ 2≤n := by omega
+  have Guard' : n≤1 ∨ one=true := by
+    by_cases H : n≤1
+    · exact Or.inl H
+    · have P : 0<n := by omega
+      exact Or.inr (decide_eq_true P)
+  have CRead : decide (0<n-1)=again := by
+    simp only [again,ReadLen]
+  have H' := ddfLeftHGDrive (.second hasB one) (.body hasB again) a' b' c' hasB again
+    (by simp [a',packet])
+    (by cases hasB <;> simp [b',ddfLeftHGB,packet])
+    (by intro R; exact ddfLeftHGMark_nonempty (CRead.trans R))
+    (by
+      cases hasB <;> simp [a',b',c',ddfLeftHGCutCore,ddfLeftHGImg_read,ddfLeftHGB,
+        ddfLeftHGMark_read,ddfLeftHGIsData,packet]
+      all_goals exact ⟨Guard',rfl,rfl⟩)
+  have Shift' : ddfLeftHGShift c' again=
+      ⟨ddfLeftHGMarks (min 2 n)++cp,ddfLeftHGMarks (n-2)⟩ := by
+    have R : min 1 (n-1)+min 1 n=min 2 n := by omega
+    rw [←CRead]
+    have H := ddfLeftHGMark_shift (ddfLeftHGMarks (min 1 n)++cp) (n-1)
+    have S : n-1-1=n-2 := by omega
+    simpa only [c',←List.append_assoc,ddfLeftHGMarks,←List.replicate_add,R,S] using H
+  rw [Shift'] at H'
+  have Second : ddfLeftHGCutCore.step (ddfLeftHGImg (.second hasB one) a' b' c')=
+      some (ddfLeftHGImg (.body hasB again) ⟨.data a₁::.data a₀::ap,packet as++atail⟩
+        (ddfLeftHGB hasB (ddfLeftHGBPush hasB (ddfLeftHGBPush hasB bp b₀) b₁) bs btail)
+        ⟨ddfLeftHGMarks (min 2 n)++cp,ddfLeftHGMarks (n-2)⟩) := by
+    cases hasB <;> simpa [a',b',ddfLeftHGShift,ddfLeftHGB,ddfLeftHGBPush,packet] using H'
+  exact ddfLeftHGLive_cons First (ddfLeftHGLive_cons Second
+    ⟨rfl,fun _ h => (Nat.not_lt_zero _ h).elim⟩)
+
+private theorem ddfLeftHGRecord (a b : List Bool) (hasB start : Bool)
+    (ap bp cp atail btail : List PackedCell) (n : Nat)
+    (Len : b.length=a.length) (Wide : 2≤a.length) (Guard : start=true → 0<n) :
+    ddfLeftHGLive (a.length+1)
+      (ddfLeftHGImg (if start then .start else .first) ⟨ap,packet a++atail⟩
+        (ddfLeftHGB hasB bp b btail) ⟨cp,ddfLeftHGMarks n⟩)
+      (ddfLeftHGImg (if 2≤n then .first else .cut) ⟨(packet a).reverse++ap,atail⟩
+        (ddfLeftHGBEnd hasB bp b btail)
+        ⟨ddfLeftHGMarks (min 2 n)++cp,ddfLeftHGMarks (n-2)⟩) := by
+  rcases a with _|⟨a₀,_|⟨a₁,as⟩⟩
+  · simp at Wide
+  · simp at Wide
+  rcases b with _|⟨b₀,_|⟨b₁,bs⟩⟩
+  · simp at Len
+  · simp at Len
+  have Same : bs.length=as.length := Nat.succ.inj (Nat.succ.inj Len)
+  have T := ddfLeftHGFirstTwo a₀ a₁ b₀ b₁ as bs hasB start ap bp cp atail btail n Guard
+  have B := ddfLeftHGBodyLive as bs hasB (decide (2≤n))
+    (.data a₁::.data a₀::ap) (ddfLeftHGBPush hasB (ddfLeftHGBPush hasB bp b₀) b₁)
+    atail btail ⟨ddfLeftHGMarks (min 2 n)++cp,ddfLeftHGMarks (n-2)⟩ Same
+  have R := (ddf_on_origin CSLibDenseMACPrefix
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ddfNativeLive_join) ddfLeftHGCutCore T B
+  cases hasB <;> simpa [ddfLeftHGBEnd,ddfLeftHGBPush,packet,List.reverse_cons,
+    List.append_assoc,Nat.add_assoc,Nat.add_comm,Nat.add_left_comm] using R
+
+private abbrev ddfLeftHGPad {p : Nat} (cs : List (ZMod p)) : List PackedCell :=
+  PublicFactorInputCodec.paddedCoefficients cs
+
+private theorem ddfLeftHGPad_nil {p : Nat} : ddfLeftHGPad ([] : List (ZMod p))=[] := rfl
+
+private def ddfLeftHGWord {p : Nat} [Fact p.Prime] (x : ZMod p) : List Bool :=
+  canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) x.val
+
+private theorem ddfLeftHGPad_cons {p : Nat} [Fact p.Prime] (a : ZMod p) (xs : List (ZMod p)) :
+    ddfLeftHGPad (a::xs)=packet (ddfLeftHGWord a)++ddfLeftHGPad xs := by
+  change packet (PublicFactorInputCodec.rawWord a++[false])++ddfLeftHGPad xs=_
+  simp only [ddfLeftHGWord,PublicNonmonicPowerIngress.padded_word]
+
+private theorem ddfLeftHGPad_single {p : Nat} [Fact p.Prime] (a : ZMod p) :
+    ddfLeftHGPad [a]=packet (ddfLeftHGWord a) := by
+  simp only [ddfLeftHGPad_cons,ddfLeftHGPad_nil,List.append_nil]
+
+private theorem ddfLeftHGWord_length {p : Nat} [Fact p.Prime] (x : ZMod p) :
+    (ddfLeftHGWord x).length=PublicFactorInputCodec.rawWidth p+1 :=
+  canonicalBits_length _ _
+
+private theorem ddfLeftHGCoreCut {p : Nat} [Fact p.Prime] (e : Nat) (start : Bool)
+    (xs ys : List (ZMod p)) (ap bp cp : List PackedCell)
+    (Enough : e/2+1≤xs.length) (Guard : start=true → 0<e) :
+    let m := e/2+1
+    let W := PublicFactorInputCodec.rawWidth p+2
+    ddfLeftHGLive (m*W)
+      (ddfLeftHGImg (if start then .start else .first) ⟨ap,ddfLeftHGPad xs⟩
+        ⟨bp,ddfLeftHGPad ys⟩ ⟨cp,ddfLeftHGMarks e⟩)
+      (ddfLeftHGImg .cut ⟨(ddfLeftHGPad (xs.take m)).reverse++ap,ddfLeftHGPad (xs.drop m)⟩
+        ⟨(ddfLeftHGPad (ys.take m)).reverse++bp,ddfLeftHGPad (ys.drop m)⟩
+        ⟨ddfLeftHGMarks e++cp,[]⟩) := by
+  induction e using Nat.strong_induction_on generalizing start xs ys ap bp cp with
+  | ind e IH =>
+    dsimp only
+    cases xs with
+    | nil => simp at Enough
+    | cons a xs =>
+      let W := PublicFactorInputCodec.rawWidth p+2
+      let b := ys.head?.getD a
+      let hasB := !ys.isEmpty
+      have Wide : 2≤(ddfLeftHGWord a).length := by
+        rw [ddfLeftHGWord_length]
+        have P : 0<PublicFactorInputCodec.rawWidth p :=
+          Nat.clog_pos (by decide) (Fact.out : p.Prime).one_lt
+        omega
+      have Bin : ddfLeftHGB hasB bp (ddfLeftHGWord b) (ddfLeftHGPad ys.tail)=
+          ⟨bp,ddfLeftHGPad ys⟩ := by
+        cases ys with
+        | nil => rfl
+        | cons y ys =>
+          change (⟨bp,packet (ddfLeftHGWord y)++ddfLeftHGPad ys⟩ : PackedHead)=
+            ⟨bp,ddfLeftHGPad (y::ys)⟩
+          rw [ddfLeftHGPad_cons]
+      have Bout : ddfLeftHGBEnd hasB bp (ddfLeftHGWord b) (ddfLeftHGPad ys.tail)=
+          ⟨(ddfLeftHGPad (ys.take 1)).reverse++bp,ddfLeftHGPad ys.tail⟩ := by
+        cases ys with
+        | nil => rfl
+        | cons y ys =>
+          change (⟨(packet (ddfLeftHGWord y)).reverse++bp,ddfLeftHGPad ys⟩ : PackedHead)=
+            ⟨(ddfLeftHGPad [y]).reverse++bp,ddfLeftHGPad ys⟩
+          rw [ddfLeftHGPad_single]
+      have J := ddfLeftHGRecord (ddfLeftHGWord a) (ddfLeftHGWord b) hasB start ap bp cp
+        (ddfLeftHGPad xs) (ddfLeftHGPad ys.tail) e
+        (by rw [ddfLeftHGWord_length,ddfLeftHGWord_length]) Wide Guard
+      have Span : (ddfLeftHGWord a).length+1=W := by simp only [W,ddfLeftHGWord_length,Nat.add_assoc]
+      rw [Bin,Bout,Span,←ddfLeftHGPad_cons] at J
+      by_cases Next : 2≤e
+      · let m' := (e-2)/2+1
+        have EqM : e/2+1=m'+1 := by dsimp only [m']; omega
+        have Enough' : m'≤xs.length := by
+          rw [EqM,List.length_cons] at Enough
+          exact Nat.le_of_succ_le_succ Enough
+        have K := IH (e-2) (by omega) false xs ys.tail
+          ((packet (ddfLeftHGWord a)).reverse++ap)
+          ((ddfLeftHGPad (ys.take 1)).reverse++bp) (ddfLeftHGMarks (min 2 e)++cp)
+          Enough' (by simp)
+        have J' : ddfLeftHGLive W
+            (ddfLeftHGImg (if start then .start else .first) ⟨ap,ddfLeftHGPad (a::xs)⟩
+              ⟨bp,ddfLeftHGPad ys⟩ ⟨cp,ddfLeftHGMarks e⟩)
+            (ddfLeftHGImg .first ⟨(packet (ddfLeftHGWord a)).reverse++ap,ddfLeftHGPad xs⟩
+              ⟨(ddfLeftHGPad (ys.take 1)).reverse++bp,ddfLeftHGPad ys.tail⟩
+              ⟨ddfLeftHGMarks (min 2 e)++cp,ddfLeftHGMarks (e-2)⟩) := by simpa only [ite_eq_left Next] using J
+        have T := (ddf_on_origin CSLibDenseMACPrefix
+          PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ddfNativeLive_join) ddfLeftHGCutCore J' K
+        have Clock : W+m'*W=(e/2+1)*W :=
+          (Nat.add_comm W (m'*W)).trans
+            ((Nat.succ_mul m' W).symm.trans (congrArg (fun x => x*W) EqM.symm))
+        have Btake (j : Nat) :
+            (ddfLeftHGPad (ys.tail.take j)).reverse++((ddfLeftHGPad (ys.take 1)).reverse++bp)=
+              (ddfLeftHGPad (ys.take (j+1))).reverse++bp := by
+          cases ys with
+          | nil => simp only [List.tail_nil,List.take_nil,ddfLeftHGPad_nil,List.reverse_nil,List.nil_append]
+          | cons y ys =>
+            change (ddfLeftHGPad (ys.take j)).reverse++((ddfLeftHGPad [y]).reverse++bp)=
+              (ddfLeftHGPad (y::ys.take j)).reverse++bp
+            rw [ddfLeftHGPad_single,ddfLeftHGPad_cons,List.reverse_append,List.append_assoc]
+        have Bdrop (j : Nat) : ys.tail.drop j=ys.drop (j+1) := by cases ys <;> simp
+        have Cback : ddfLeftHGMarks (e-2)++(ddfLeftHGMarks (min 2 e)++cp)=ddfLeftHGMarks e++cp := by
+          have E : e-2+min 2 e=e := by omega
+          simp only [←List.append_assoc,ddfLeftHGMarks,←List.replicate_add,E]
+        change ddfLeftHGLive (W+m'*W) _ (ddfLeftHGImg .cut
+          ⟨(ddfLeftHGPad (xs.take m')).reverse++((packet (ddfLeftHGWord a)).reverse++ap),
+            ddfLeftHGPad (xs.drop m')⟩
+          ⟨(ddfLeftHGPad (ys.tail.take m')).reverse++((ddfLeftHGPad (ys.take 1)).reverse++bp),
+            ddfLeftHGPad (ys.tail.drop m')⟩
+          ⟨ddfLeftHGMarks (e-2)++(ddfLeftHGMarks (min 2 e)++cp),[]⟩) at T
+        rw [Clock,EqM,Btake,Bdrop,Cback] at T
+        rw [EqM]
+        simpa only [W,List.take_succ_cons,List.drop_succ_cons,ddfLeftHGPad_cons,List.reverse_append,
+          List.append_assoc] using T
+      · have Small : e/2+1=1 := by omega
+        have Min : min 2 e=e := by omega
+        have Zero : e-2=0 := by omega
+        have EmptyMark : ddfLeftHGMarks 0=[] := rfl
+        have Btail : ys.drop 1=ys.tail := by cases ys <;> rfl
+        rw [Small,Nat.one_mul,Btail]
+        simpa only [W,ite_eq_right Next,Min,Zero,EmptyMark,List.take_succ_cons,List.take_zero,
+          List.drop_succ_cons,List.drop_zero,ddfLeftHGPad_single] using J
+
+private theorem ddfLeftHGCutAt₃ (k : Nat) (i : Fin 3) (v : Bool) :
+    (ddfLeftHGCutPorts₃ k).address (seedPort i v)=ddfLeftHGOwner₃ k i v := by
+  change ddfLeftHGOwner₃ k (ddfBRUnframeNumber (seedPort i v)).1
+    (ddfBRUnframeNumber (seedPort i v)).2=_
+  rw [ddfLeftHGNumber]
+
+private theorem ddfLeftHGMark_tape (l r : Nat) (v : Bool) :
+    macPackedTape ⟨ddfLeftHGMarks l,ddfLeftHGMarks r⟩ v =
+      prepackedWordTape (List.replicate l true) (List.replicate r true) v := by
+  rw [prepackedWordTape_eq]
+  simpa only [seedPlace,ddfLeftHGMarks,List.map_replicate] using
+    (ddf_on_origin CSLibDenseMACPrefix PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macDdfR0Raw)
+      (List.replicate l true) (List.replicate r true) v
+
+/-- Exact first left cut on the mounted initial R₀/g board. This stops
+the observation before the next row reads B or spends either copy. -/
+theorem mountedWarmDdfLeftHGCut₃ {k p : Nat} [Fact p.Prime] (e : Nat) (Pos : 0<e)
+    (bank : Fin (tapesR₀ k+1) → Tape Bool) (xs ys : List (ZMod p))
+    (CountA : xs.length=e+2)
+    (A : ∀ v, bank (ddfBRSourcePair₃ k (true,v))=macPackedTape ⟨[],ddfLeftHGPad xs⟩ v)
+    (B : ∀ v, bank (ddfBRSourcePair₃ k (false,v))=macPackedTape ⟨[],ddfLeftHGPad ys⟩ v)
+    (C : ∀ v, bank (ddfLeftHGMarkOwner₃ k v)=prepackedWordTape [] (List.replicate e true) v) :
+    let m := e/2+1
+    let K := m*(PublicFactorInputCodec.rawWidth p+2)
+    let M := warmDdfLeftHGToFirstCopy₃ k
+    let z := M.run K (.inl .start,bank)
+    z.1=.inl .cut ∧
+    (∀ v, z.2 (ddfBRSourcePair₃ k (true,v))=
+      macPackedTape ⟨(ddfLeftHGPad (xs.take m)).reverse,ddfLeftHGPad (xs.drop m)⟩ v) ∧
+    (∀ v, z.2 (ddfBRSourcePair₃ k (false,v))=
+      macPackedTape ⟨(ddfLeftHGPad (ys.take m)).reverse,ddfLeftHGPad (ys.drop m)⟩ v) ∧
+    (∀ v, z.2 (ddfLeftHGMarkOwner₃ k v)=prepackedWordTape (List.replicate e true) [] v) ∧
+    (∀ a, (ddfLeftHGCutPorts₃ k).select a=none → z.2 a=bank a) ∧
+    ∀ i<K, M.step (M.run i (.inl .start,bank))≠none := by
+  intro m K M z
+  let P := ddfLeftHGCutPorts₃ k
+  let U := residentTapeMachine P ddfLeftHGCutCore
+  let s : FixedBitMultitape.Config DdfLeftHGCutPhase (tapesR₀ k+1) := (.start,bank)
+  let src := ddfLeftHGImg .start ⟨[],ddfLeftHGPad xs⟩ ⟨[],ddfLeftHGPad ys⟩ ⟨[],ddfLeftHGMarks e⟩
+  let aa : PackedHead := ⟨(ddfLeftHGPad (xs.take m)).reverse,ddfLeftHGPad (xs.drop m)⟩
+  let bb : PackedHead := ⟨(ddfLeftHGPad (ys.take m)).reverse,ddfLeftHGPad (ys.drop m)⟩
+  let cc : PackedHead := ⟨ddfLeftHGMarks e,[]⟩
+  have On : residentTapeView P s=src := by
+    refine Prod.ext rfl (funext fun j => ?_)
+    obtain ⟨⟨i,v⟩,rfl⟩ := ddfBRUnframeNumber.symm.surjective j
+    change bank (ddfLeftHGOwner₃ k (ddfBRUnframeNumber (ddfBRUnframeNumber.symm (i,v))).1
+      (ddfBRUnframeNumber (ddfBRUnframeNumber.symm (i,v))).2) = _
+    simp only [src,ddfLeftHGImg,Equiv.apply_symm_apply]
+    fin_cases i
+    · exact A v
+    · exact B v
+    · exact (C v).trans (ddfLeftHGMark_tape 0 e v).symm
+  have L : e/2+1≤xs.length := by omega
+  have H : ddfLeftHGLive K src (ddfLeftHGImg .cut aa bb cc) := by
+    simpa only [K,m,aa,bb,cc,src,List.append_nil,ite_true] using
+      ddfLeftHGCoreCut e true xs ys [] [] [] L (fun _ => Pos)
+  have Reach (i : Nat) : residentTapeView P (U.run i s)=ddfLeftHGCutCore.run i src :=
+    ((residentTapeRun P ddfLeftHGCutCore s i).1).trans
+      (congrArg (ddfLeftHGCutCore.run i) On)
+  have Read : residentTapeView P (U.run K s)=ddfLeftHGImg .cut aa bb cc :=
+    (Reach K).trans H.1
+  have NoRow (w : FixedBitMultitape.Config DdfLeftHGCutPhase (tapesR₀ k+1)) :
+      U.step w=none ↔ ddfLeftHGCutCore.step (residentTapeView P w)=none := by
+    rcases w with ⟨q,b⟩
+    simp only [U,residentTapeMachine,residentTapeView,FixedBitMultitape.step,Option.map_eq_none_iff]
+  have Alive (i : Nat) (I : i<K) : U.step (U.run i s)≠none := by
+    intro N
+    have X := (NoRow _).mp N
+    rw [Reach i] at X
+    exact H.2 i I X
+  let embed (u : FixedBitMultitape.Config DdfLeftHGCutPhase (tapesR₀ k+1)) :
+      FixedBitMultitape.Config (DdfLeftHGCutPhase ⊕ DenseMACUnframePhase) (tapesR₀ k+1) :=
+    (.inl u.1,u.2)
+  have Follow {u v : FixedBitMultitape.Config DdfLeftHGCutPhase (tapesR₀ k+1)}
+      (E : U.step u=some v) : M.step (embed u)=some (embed v) := by
+    rcases u with ⟨q,b⟩
+    have Noncut : q≠.cut := by
+      intro N
+      subst q
+      simp only [U,residentTapeMachine,FixedBitMultitape.step,ddfLeftHGCutCore,
+        Option.map_none,reduceCtorEq] at E
+    have Trans (h : Fin (tapesR₀ k+1) → Bool) :
+        M.transition (.inl q) h=(U.transition q h).map (fun r => (.inl r.1,r.2)) := by
+      cases q <;> first | rfl | exact False.elim (Noncut rfl)
+    have R : M.step (embed (q,b))=(U.step (q,b)).map embed := by
+      simp only [embed,FixedBitMultitape.step,Trans,Option.map_map,Function.comp_def]
+    rw [R,E]
+    rfl
+  have Prefix (i : Nat) (I : i≤K) : M.run i (embed s)=embed (U.run i s) :=
+    (ddf_on_origin CSLibDenseColdFirstRelay
+      PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ColdFirstRelay.live_prefix)
+      U M embed (fun E => Follow E) i s (fun j J => Alive j (J.trans_le I))
+  have Run : z=embed (U.run K s) := Prefix K le_rfl
+  have Head (i : Fin 3) (v : Bool) :
+      z.2 (ddfLeftHGOwner₃ k i v)=macPackedTape ((![aa,bb,cc] : Fin 3 → PackedHead) i) v := by
+    have X := congrFun (congrArg Prod.snd Read) (seedPort i v)
+    rw [Run]
+    change (U.run K s).2 (ddfLeftHGOwner₃ k i v)=_
+    simpa only [residentTapeView,P,ddfLeftHGCutAt₃,ddfLeftHGImg,ddfLeftHGNumber] using X
+  refine ⟨?_,fun v => Head 0 v,fun v => Head 1 v,?_,?_,?_⟩
+  · rw [Run]
+    exact congrArg Sum.inl (congrArg Prod.fst Read)
+  · intro v
+    exact (Head 2 v).trans (ddfLeftHGMark_tape e 0 v)
+  · intro a Out
+    rw [Run]
+    exact (residentTapeRun P ddfLeftHGCutCore s K).2 a Out
+  · intro i I Dead
+    change M.step (M.run i (embed s))=none at Dead
+    rw [Prefix i I.le] at Dead
+    cases E : U.step (U.run i s) with
+    | none => exact Alive i I E
+    | some out =>
+      rw [Follow E] at Dead
+      cases Dead
+
 end DdfBRProduct
 
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ColdFirstRelay.ColdFinalRelay
