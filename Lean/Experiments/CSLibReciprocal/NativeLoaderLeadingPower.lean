@@ -47,6 +47,19 @@ def nativeLeadingPowerFirst (b : Bool) : Turing.Action 19 Bool NativeLeadingPowe
     else if 14 ≤ i.val then (none,.pos)
     else (none,0),none,some (.inr (.prepareCopy b))⟩
 
+/-- One paid .square/.copy data row; the leading base is not read. -/
+def nativeLeadingPowerPrepareColumn (pending a : Bool) :
+    Turing.Action 19 Bool NativeLeadingPowerMode :=
+  ⟨0,fun i =>
+    if i.val = 12 then (some (some false),.pos)
+    else if i.val = 13 then (some (some a),.pos)
+    else if 14 ≤ i.val then (some (some false),.pos)
+    else if i.val = 8 ∨ i.val = 9 then (none,.pos)
+    else (none,0),none,some (.inr (.prepareCopy pending))⟩
+
+private def nativeLeadingPowerGuideSymbols (work : Fin 19 → Option Bool) : Option (Option Cell) :=
+  nativeLeadingGuideRead (fun i => work (Fin.natAdd 14 i))
+
 def nativeLeadingPowerRow (q : NativeLeadingPowerMode) (input : Option Bool)
     (work : Fin 19 → Option Bool) : Turing.Action 19 Bool NativeLeadingPowerMode :=
   match q with
@@ -59,6 +72,10 @@ def nativeLeadingPowerRow (q : NativeLeadingPowerMode) (input : Option Bool)
         nativeLeadingPowerFirst b
       else nativeLeadingPowerIdle .malformed
   | .inl q => nativeLeadingPowerLower (loaderBootExponentRow q input (fun i => work (i.castAdd 7)))
+  | .inr (.prepareCopy pending) =>
+    match work 8,work 9,work 12,work 13,nativeLeadingPowerGuideSymbols work with
+    | some a,some _,none,none,some none => nativeLeadingPowerPrepareColumn pending a
+    | _,_,_,_,_ => nativeLeadingPowerIdle .malformed
   | .inr q => nativeLeadingPowerIdle q
 
 def nativeLeadingPowerMachine : Turing.MultiTapeTM 19 Bool NativeLeadingPowerMode :=
@@ -282,5 +299,135 @@ theorem nativeLeadingPower_first_encoded_from_findTop (f : (ZMod p)[X])
   refine ⟨j,b,Hj,HB,Actual,?_⟩
   rw [Actual]
   exact nativeLeadingPower_firstGuide z b
+
+
+/-- The physically observed first prepare data column; the same encoded
+pending bit remains live while no second exponent bit is consumed. -/
+structure NativeLeadingPrepareFirstColumn {bits : List Bool}
+    (before after : Turing.Cfg 19 Bool NativeLeadingPowerMode bits) (pending : Bool) : Prop where
+  control : after.state = some (.inr (.prepareCopy pending))
+  input : after.inputPos = before.inputPos
+  output : after.output = before.output
+  oldWordTapes : ∀ i : Fin 12, after.workTapes (i.castAdd 7) = before.workTapes (i.castAdd 7)
+  parked : ∀ i : Fin 12, i.val < 8 ∨ 10 ≤ i.val →
+    after.workTapePos (i.castAdd 7) = before.workTapePos (i.castAdd 7)
+  oneHead : after.workTapePos 8 = 1
+  retiredHead : after.workTapePos 9 = 1
+  appendHead : after.workTapePos 12 = 1
+  multiplierHead : after.workTapePos 13 = 1
+  appendBit : after.workTapes 12 0 = some false
+  multiplierBit : after.workTapes 13 0 = some true
+  guideHead : ∀ i : Fin 5, after.workTapePos (Fin.natAdd 14 i) = 2
+  start : nativeLeadingGuideAt after 0 = some (some .start)
+  dummy : nativeLeadingGuideAt after 1 = some (some (.done ⟨⟨false,false,false⟩,false,false⟩))
+  guideFrontier : nativeLeadingGuideAt after 2 = some none
+
+private theorem nativeLeadingPower_prepareFirstFields {bits : List Bool}
+    (z : Turing.Cfg 12 Bool LoaderBootMode bits) (b : Bool)
+    (H8 : z.workTapePos 8 = 0) (H9 : z.workTapePos 9 = 0) :
+    let before := (nativeLeadingPowerFirst b).apply (nativeLeadingPowerReserve z)
+    NativeLeadingPrepareFirstColumn before ((nativeLeadingPowerPrepareColumn b true).apply before) b := by
+  dsimp only
+  refine
+    { control := rfl
+      input := Turing.moveInputPos_zero _
+      output := List.append_nil _
+      oldWordTapes := ?_
+      parked := ?_
+      oneHead := by
+        change z.workTapePos 8 + 0 + 1 = 1
+        rw [Int.add_zero,H8,Int.zero_add]
+      retiredHead := by
+        change z.workTapePos 9 + 0 + 1 = 1
+        rw [Int.add_zero,H9,Int.zero_add]
+      appendHead := rfl
+      multiplierHead := rfl
+      appendBit := rfl
+      multiplierBit := rfl
+      guideHead := ?_
+      start := rfl
+      dummy := rfl
+      guideFrontier := rfl }
+  · intro i
+    fin_cases i <;> rfl
+  · intro i H
+    fin_cases i <;> first
+      | exact Int.add_zero _
+      | exfalso; change (8 : Nat) < 8 ∨ 10 ≤ 8 at H; omega
+      | exfalso; change (9 : Nat) < 8 ∨ 10 ≤ 9 at H; omega
+  · intro i
+    fin_cases i <;> rfl
+
+/-- At the next exact row after the actual guide admission, take the
+first data column of ResultReissue's square preparation. The occupied
+multiplier input is read from the one seed, not from either the leading
+coefficient or the live pending exponent bit. No remount is executed. -/
+theorem nativeLeadingPower_prepareFirst_encoded_from_findTop (f : (ZMod p)[X])
+    (hf : 2 ≤ f.natDegree) :
+    let ps := canonicalBits (rawWidth p+1) p
+    let e := (subtract ps .first false).1
+    let s := nativeLeadingExponentStart f
+    let T := ((paddedCoefficients (dense f)).length+1)+(2*ps.length+1)
+    ∃ (j : Nat) (b : Bool), j ≤ T ∧ e.reverse[0]? = some b ∧
+      let before := nativeLeadingPowerMachine.runFrom (nativeLeadingPowerReserve s) (j+1)
+      let after := nativeLeadingPowerMachine.runFrom (nativeLeadingPowerReserve s) (j+2)
+      after = (nativeLeadingPowerPrepareColumn b true).apply before ∧
+      NativeLeadingPrepareFirstColumn before after b := by
+  dsimp only
+  let ps := canonicalBits (rawWidth p+1) p
+  let e := (subtract ps .first false).1
+  let s := nativeLeadingExponentStart f
+  let T := ((paddedCoefficients (dense f)).length+1)+(2*ps.length+1)
+  let z := loaderBootExponentMachine.runFrom s T
+  have E := loaderBootExponent_encoded_from_findTop f hf
+  obtain ⟨j,b,Hj,HB,Entrance,_⟩ := nativeLeadingPower_first_encoded_from_findTop f hf
+  let ent := (nativeLeadingPowerFirst b).apply (nativeLeadingPowerReserve z)
+  have Entry : nativeLeadingPowerMachine.runFrom (nativeLeadingPowerReserve s) (j+1) = ent := Entrance
+  have H8 : z.workTapePos 8 = 0 :=
+    congrArg (fun c : Turing.Cfg 11 Bool LoaderBootMode (PublicSerialIngress.encode f) =>
+      c.workTapePos 8) E.1
+  have H9 : z.workTapePos 9 = 0 :=
+    congrArg (fun c : Turing.Cfg 11 Bool LoaderBootMode (PublicSerialIngress.encode f) =>
+      c.workTapePos 9) E.1
+  have W8 : z.workTapes 8 = cell (PublicNonmonicPowerIngress.ModulusSeed.ones ps .first) :=
+    congrArg (fun c : Turing.Cfg 11 Bool LoaderBootMode (PublicSerialIngress.encode f) =>
+      c.workTapes 8) E.1
+  have W9 : z.workTapes 9 = cell (List.replicate ps.length false) :=
+    congrArg (fun c : Turing.Cfg 11 Bool LoaderBootMode (PublicSerialIngress.encode f) =>
+      c.workTapes 9) E.1
+  have hp : 0 < ps.length := by simp [ps,canonicalBits_length]
+  obtain ⟨r,rs,P⟩ : ∃ r rs, ps = r::rs := by
+    cases L : ps with
+    | nil => simp [L] at hp
+    | cons r rs => exact ⟨r,rs,rfl⟩
+  have P8 : ent.workTapeSymbols 8 = some true := by
+    change z.workTapes 8 (z.workTapePos 8 + 0) = some true
+    rw [Int.add_zero,W8,H8,P,PublicNonmonicPowerIngress.ModulusSeed.ones_cons]
+    rfl
+  have P9 : ent.workTapeSymbols 9 = some false := by
+    change z.workTapes 9 (z.workTapePos 9 + 0) = some false
+    rw [Int.add_zero,W9,H9,P]
+    rfl
+  have P12 : ent.workTapeSymbols 12 = none := rfl
+  have P13 : ent.workTapeSymbols 13 = none := rfl
+  have PG : nativeLeadingPowerGuideSymbols ent.workTapeSymbols = some none := rfl
+  have Row : nativeLeadingPowerRow (.inr (.prepareCopy b)) ent.inputSymbol ent.workTapeSymbols =
+      nativeLeadingPowerPrepareColumn b true := by
+    simp only [nativeLeadingPowerRow,P8,P9,P12,P13,PG]
+  have Step : nativeLeadingPowerMachine.step ent =
+      (nativeLeadingPowerPrepareColumn b true).apply ent := by
+    rw [Turing.MultiTapeTM.step_of_state (tm := nativeLeadingPowerMachine) (show
+      ent.state = some (.inr (.prepareCopy b)) from rfl)]
+    simp only [nativeLeadingPowerMachine,Turing.MultiTapeTM.tr_ofTr,Row]
+  have Next : nativeLeadingPowerMachine.runFrom (nativeLeadingPowerReserve s) (j+2) =
+      (nativeLeadingPowerPrepareColumn b true).apply ent := by
+    have H : nativeLeadingPowerMachine.runFrom (nativeLeadingPowerReserve s) ((j+1)+1) =
+        nativeLeadingPowerMachine.step (nativeLeadingPowerMachine.runFrom (nativeLeadingPowerReserve s) (j+1)) := by
+      simp only [Turing.MultiTapeTM.runFrom,Function.iterate_succ_apply']
+    rw [show j+2 = (j+1)+1 by omega,H,Entry,Step]
+  change ∃ (j : Nat) (b : Bool), j ≤ T ∧ e.reverse[0]? = some b ∧ _
+  refine ⟨j,b,Hj,HB,?_⟩
+  rw [Entry,Next]
+  exact ⟨rfl,nativeLeadingPower_prepareFirstFields z b H8 H9⟩
 
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress.NativeLoader
