@@ -7901,6 +7901,89 @@ theorem mounted_binary_first_odd_observed_using (meaning : BinaryOddMeaning) {C 
   | zero => exact spec.1 reading
   | nonzero bit => exact spec.2 bit reading.1 reading.2
 
+/-- Start at the already issued candidate-2 frame. Its actual readout
+selects either the existing two-ready stop or the old false-two path
+to the observed odd reply. Only the literal earlier false reply is
+used for firstness; the endpoint author is outside this clock. -/
+theorem mounted_binary_first_odd_firstness_using (twoMeaning : BinaryTwoMeaning)
+    (oddMeaning : BinaryOddMeaning) {C k k₀ p : Nat} [Fact p.Prime] (hp : 2<p)
+    (live : Lanes) (wire : WordHead) (r : Row) (out : PackedHead) (owner : Lanes)
+    (degree : UnaryIndexTape.State) (bits : List Bool) (z : WiredSchoolbookState k (Fin 6))
+    (park : PredicateStream.Stream) (q cache : SearchTape.Head) (site binary : SharedSiteEndpoint.Blank)
+    (pre : List (ZMod p)) (lead : ZMod p) (e : List Bool)
+    (H : PublicHigherDerivativeRoute.Origin pre lead e r) :
+    let old := measuredGate (C:=C) wire r out owner degree (UnaryIndexTape.ready [] bits) z
+    let w := SharedSiteEndpoint.span k₀ bits.length
+    let stop := SharedSiteEndpoint.bound k₀ bits.length+1
+    let held : FirstRetryHeld C k := ⟨old,park,q,cache⟩
+    let h : BinaryNonsquareHold C k :=
+      ⟨held,site,⟨[.start],RawCandidateCounter.rowsAt w 4 binary.counterSuffix⟩⟩
+    let inlet : BinaryNonsquareAdmission C k k₀ :=
+      .issued h (retryPending w 2 stop binary.trialSuffix)
+        (RawCandidateLower.frame (canonicalBits w 2)).reverse
+    let start : BinaryParityLoan C k k₀ := .prior (.watch (.start inlet) binaryOddBoot)
+    let nu := PublicNonmonicPowerIngress.mountedWidth p
+    let priorCap := ((((2*w+2)+1)+(2*w+2))+((2*w+2)+1))+
+      ((((2*w+4)+(w+1)+ConductorTrialPrimeTape.budget w 3)+1)+
+        (nu+ConductorRemainderTape.cost w nu))
+    ∃ hit : Bool, (hit=true ↔ PrimeFieldFactorization.RationalNonsquare.eligible p 2) ∧
+      (match hit with
+        | true => ChargedSegment (binaryParityTick live) start
+            (.prior (.watch (.ready inlet true) binaryOddBoot)) [] 4
+        | false =>
+          ∃ (outcome : BinaryParityLoan C k k₀) (answer : BinaryParityAnswer),
+            ChargedSegment (binaryParityTick live) start outcome []
+              (4+(priorCap+SharedSiteEulerSeat.SmallReciprocityEuler.suffixBudget w 3)) ∧
+            binaryParityAnswer outcome = some answer ∧
+            3 < stop ∧
+            (∀ a : Nat, 2≤a → a<3 → ¬ PrimeFieldFactorization.RationalNonsquare.eligible p a) ∧
+            (match answer with
+              | .zero => p=3 ∧ ¬ PrimeFieldFactorization.RationalNonsquare.eligible p 3
+              | .nonzero bit => bit=true ↔ PrimeFieldFactorization.RationalNonsquare.eligible p 3)) := by
+  intro old w stop held h inlet start nu priorCap
+  obtain ⟨hit,E,two⟩ :=
+    (mounted_binary_nonsquare_two_using (C:=C) (k₀:=k₀) twoMeaning hp wire r out owner degree
+      bits z park q cache site binary pre lead e H).2
+  let watch (x : BinaryTwoProbe C k k₀) : BinaryOddAdmission C k k₀ := .watch x binaryOddBoot
+  let step := binaryOddAdmissionTick (C:=C) (k:=k) (k₀:=k₀) live
+  have idle (x : BinaryTwoProbe C k k₀) (F : binaryOddFrameFence x = true) :
+      (binaryTwoProbeTick x).1 = x := by
+    cases x <;> first | rfl | cases F
+  have go (x : BinaryTwoProbe C k k₀) (F : binaryOddFrameFence x = false) :
+      step (watch x) = (watch (binaryTwoProbeTick x).1,[]) := by
+    cases x <;> first | rfl | cases F
+  have exactTwo : (execute binaryTwoProbeTick 4 (.start inlet)).1 = .ready inlet hit :=
+    congrArg Prod.fst E
+  have A : ChargedSegment (binaryParityTick live) start (.prior (watch (.ready inlet hit))) [] 4 :=
+    binaryParity_lift_binary live (retry_before step binaryTwoProbeTick binaryOddFrameFence
+      watch idle go (.start inlet) (.ready inlet hit) 4 exactTwo)
+  refine ⟨hit,two,?_⟩
+  cases hit with
+  | true => exact A
+  | false =>
+    let hrow := hold wire r out owner degree (UnaryIndexTape.ready [] bits) z
+    have modulus := (PublicHigherDerivativeRoute.origin_reads pre lead e r H).1
+    have guide : r.frame.left = [.start] := by
+      obtain ⟨lay,last,master,rfl,_,_,_⟩ := H
+      rfl
+    have view : take held.old = some (hrow,⟨[],canonicalBits nu p⟩,[.start]) := by
+      change some (hrow,r.frame.modulus,r.frame.left) = _
+      rw [modulus,guide]
+    obtain ⟨outcome,answer,B,seen,_reading,meaning⟩ :=
+      mounted_binary_first_odd_observed_using (k₀:=k₀) oddMeaning live held site binary bits hrow []
+        nu p hp (PublicNonmonicPowerIngress.mountedWidth_fits p) view
+    have R : ChargedSegment (binaryParityTick live) (.prior (watch (.ready inlet false))) outcome []
+        (priorCap+SharedSiteEulerSeat.SmallReciprocityEuler.suffixBudget w 3) := B
+    refine ⟨outcome,answer,A.join R,seen,?_,?_,meaning⟩
+    · have pow : 4 ≤ (2:Nat)^(k₀+2*bits.length+3) :=
+        Nat.pow_le_pow_right (by decide : 0 < (2:Nat)) (by omega : 2≤k₀+2*bits.length+3)
+      change 3 < 2^(k₀+2*bits.length+3)+1
+      omega
+    · intro a lo hi accept
+      have J : a=2 := by omega
+      subst a
+      exact Bool.false_ne_true (two.mpr accept)
+
 end CorrectedSmallRefusal.SuccessorMarkLoan
 
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialPrimeLookup

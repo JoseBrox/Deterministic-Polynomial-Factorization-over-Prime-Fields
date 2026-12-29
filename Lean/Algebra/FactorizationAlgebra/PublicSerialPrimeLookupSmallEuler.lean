@@ -125,10 +125,9 @@ end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialPrimeLookup.CorrectedSmallRe
 
 namespace PrimeFieldTapeLedger.ReducedAddTape.PublicSerialPrimeLookup
 
-/-- Interpret the actual restored candidate-2 verdict via the
-checked supplement for 2. No odd-prime trial modulo 2 is run. -/
-abbrev mounted_binary_nonsquare_two :=
-  @mounted_binary_nonsquare_two_using (by
+/-- The arithmetic meaning used by both projections of the same
+candidate-2 readout. -/
+private theorem binaryTwoMeaningChecked : BinaryTwoMeaning := by
     intro p prime hp
     let _ : Fact p.Prime := ⟨prime⟩
     have odd : p%2=1 := prime.mod_two_eq_one_iff_ne_two.mpr (by omega)
@@ -148,6 +147,17 @@ abbrev mounted_binary_nonsquare_two :=
       omega
     · rintro ⟨_,_,nonsquare⟩
       have notSquareClass : ¬ (p%8=1 ∨ p%8=7) := fun h => nonsquare (sq.mpr h)
-      omega)
+      omega
+
+/-- Interpret the actual restored candidate-2 verdict via the
+checked supplement for 2. No odd-prime trial modulo 2 is run. -/
+abbrev mounted_binary_nonsquare_two :=
+  @mounted_binary_nonsquare_two_using binaryTwoMeaningChecked
+
+/-- From the original issued frame, the measured false-two reply
+certifies firstness if the actual candidate-3 reply accepts. -/
+abbrev mounted_binary_first_odd_firstness :=
+  @CorrectedSmallRefusal.SuccessorMarkLoan.mounted_binary_first_odd_firstness_using
+    binaryTwoMeaningChecked PrimeFieldFactorization.RationalNonsquare.first_odd_meaning
 
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialPrimeLookup
