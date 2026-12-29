@@ -4818,6 +4818,447 @@ private theorem firstEulerOrient_complete_from_extracted (live : Lanes) (outer :
     simpa only [show (2*n+5)+1=2*n+6 from by omega,E] using entered (2*n+5)
   exact ⟨g,time,final,lane,bits,H.trans B,join_empty _ Old En,F,by simpa only [Tag] using K⟩
 
+namespace CorrectedSmallRefusal.SuccessorMarkLoan
+
+private inductive FullMark where
+  | parked (mark : EraseHead EulerExponent.Mark)
+  | loaned
+  | returned (left right : List EulerExponent.Mark)
+
+private def fullMarkReady : EraseHead EulerExponent.Mark := ⟨.ready,[],[]⟩
+
+private def fullMarkFit (s : EulerExponent.State) (mark : FullMark) : Prop :=
+  match s with
+  | .old _ => mark = .parked fullMarkReady
+  | .forming _ _ => mark = .loaned
+  | .running _ _ _ => ∃ l r, mark = .returned l r
+
+/-- Only the original Euler arm and resume transfer the Mark. The
+first loans the actual erased guide into forming; the second retains
+the actual spent guide before the old projection forgets it. -/
+private def fullMarkStep (s : EulerExponent.State) (mark : FullMark) :
+    EulerExponent.State × FullMark :=
+  match s,mark with
+  | .old (.evaluation (.power (.scan f base exp)) l r),.parked m =>
+    match exp.rest with
+    | [] =>
+      (.forming ⟨.boot,f.modulus,exp,m.past,m.rest⟩ (EulerExponent.takeFrame f base l r),.loaned)
+    | _::_ => ((EulerExponent.control s).1,mark)
+  | .forming w _,.loaned =>
+    ((EulerExponent.control s).1,if w.m = .ready then .returned w.left w.right else .loaned)
+  | _,_ => ((EulerExponent.control s).1,mark)
+
+private theorem fullMarkStep_exact (s : EulerExponent.State) (mark : FullMark)
+    (H : fullMarkFit s mark) :
+    (fullMarkStep s mark).1 = (EulerExponent.control s).1 ∧
+      fullMarkFit (fullMarkStep s mark).1 (fullMarkStep s mark).2 := by
+  cases s with
+  | old s =>
+    change mark = .parked fullMarkReady at H
+    subst mark
+    cases s with
+    | reduction | initialization | refused => exact ⟨rfl,rfl⟩
+    | evaluation e l r =>
+      cases e with
+      | low | high | done => exact ⟨rfl,rfl⟩
+      | power t =>
+        cases t with
+        | prepare | multiply | done => exact ⟨rfl,rfl⟩
+        | scan f base exp =>
+          rcases exp with ⟨ep,rest⟩
+          cases rest <;> exact ⟨rfl,rfl⟩
+  | forming w c =>
+    change mark = .loaned at H
+    subst mark
+    by_cases E : w.m = .ready
+    · simp only [fullMarkStep,EulerExponent.control,E,ite_true,fullMarkFit];
+        exact ⟨True.intro,w.left,w.right,rfl⟩
+    · simp only [fullMarkStep,EulerExponent.control,E,ite_false,fullMarkFit];
+        constructor <;> trivial
+  | running s l r =>
+    exact ⟨rfl,H⟩
+
+private abbrev FullSeat := SharedSiteEulerSeat.State × FullMark
+
+private def fullSeatFit (s : FullSeat) : Prop :=
+  match s.1 with
+  | .run _ _ _ e => fullMarkFit e s.2
+  | _ => s.2 = .parked fullMarkReady
+
+private def fullSeatTick (s : FullSeat) : FullSeat × List Event :=
+  match s.1 with
+  | .run p g h e =>
+    let z := fullMarkStep e s.2
+    ((.run p g h z.1,z.2),[])
+  | z => (((SharedSiteEulerSeat.tick z).1,s.2),[])
+
+private theorem fullSeatStep_exact (s : FullSeat) (H : fullSeatFit s) :
+    (fullSeatTick s).1.1 = (SharedSiteEulerSeat.tick s.1).1 ∧
+      fullSeatFit (fullSeatTick s).1 := by
+  rcases s with ⟨s,m⟩
+  cases s with
+  | run p g h e =>
+    obtain ⟨P,Q⟩ := fullMarkStep_exact e m H
+    exact ⟨congrArg (SharedSiteEulerSeat.State.run p g h) P,Q⟩
+  | inlet p g i trial ports fresh =>
+    change m = .parked fullMarkReady at H
+    subst m
+    cases trial with
+    | testing old raw t =>
+      cases t with
+      | done b bp br l r => cases b <;> cases bp <;> exact ⟨rfl,rfl⟩
+      | division | increment => exact ⟨rfl,rfl⟩
+    | fanout | lower | refused | malformed => exact ⟨rfl,rfl⟩
+  | seek p g h msb ports dst =>
+    change m = .parked fullMarkReady at H
+    subst m
+    cases q : p.rest <;> simp only [fullSeatTick,SharedSiteEulerSeat.tick,q,fullSeatFit] <;>
+      constructor <;> trivial
+  | filling p g h msb ports right =>
+    change m = .parked fullMarkReady at H
+    subst m
+    cases g with
+    | nil => exact ⟨rfl,rfl⟩
+    | cons c g =>
+      cases c with
+      | stop =>
+        cases q : p.past <;> simp only [fullSeatTick,SharedSiteEulerSeat.tick,q,fullSeatFit] <;>
+          constructor <;> trivial
+      | start => cases g <;> exact ⟨rfl,rfl⟩
+      | raw | done => exact ⟨rfl,rfl⟩
+  | bad =>
+    exact ⟨rfl,H⟩
+
+private theorem fullSeat_run (s : FullSeat) (j : Nat) (H : fullSeatFit s) :
+    (execute fullSeatTick j s).1.1 = (execute SharedSiteEulerSeat.tick j s.1).1 ∧
+      fullSeatFit (execute fullSeatTick j s).1 := by
+  induction j generalizing s with
+  | zero => exact ⟨rfl,H⟩
+  | succ j ih =>
+    obtain ⟨A,B⟩ := fullSeatStep_exact s H
+    obtain ⟨P,Q⟩ := ih (fullSeatTick s).1 B
+    refine ⟨?_,Q⟩
+    change (execute fullSeatTick j (fullSeatTick s).1).1.1 =
+      (execute SharedSiteEulerSeat.tick j (SharedSiteEulerSeat.tick s.1).1).1
+    rw [← A]
+    exact P
+
+private theorem fullSeatStop (s : FullSeat) (H : eulerWidthReady s.1 = true) :
+    (fullSeatTick s).1 = s := by
+  rcases s with ⟨s,m⟩
+  cases s with
+  | run p g h e =>
+    cases e with
+    | old | forming => cases H
+    | running t l r =>
+      cases t <;> first | rfl | cases H
+  | inlet | seek | filling | bad => cases H
+
+private def fullOuterEntry (held : FirstEulerHeld k) (s : SharedSiteEulerSeat.State) :
+    FirstEulerOrientState C k k₀ :=
+  .prior (.prior (.prior (.working (.seating held s))))
+
+private inductive WinnerOrientation (C k k₀ : Nat) where
+  | prior (s : WinnerState C k k₀)
+  | euler (held : FirstEulerHeld k) (s : FullSeat)
+  | orient (s : FirstEulerOrientState C k k₀) (ml mr : List EulerExponent.Mark)
+
+private def winnerOrientationIn (s : WinnerState C k k₀) : WinnerOrientation C k k₀ :=
+  match s with
+  | .seated (.seating held s) mark => .euler held (s,.parked mark)
+  | _ => .prior s
+
+private def winnerOrientationAt (held : FirstEulerHeld k) (s : FullSeat) :
+    WinnerOrientation C k k₀ :=
+  match eulerWidthReady s.1,s.2 with
+  | true,.returned ml mr => .orient (fullOuterEntry held s.1) ml mr
+  | _,_ => .euler held s
+
+/-- Old winner cleanup, one full Euler, then the original orientation
+suffix. Retag the actual terminal rows, with neither a dispatch tick at
+the old seek nor a new tick between Euler and the width retreat. -/
+private def winnerOrientationTick (live : Lanes) :
+    WinnerOrientation C k k₀ → WinnerOrientation C k k₀ × List Event
+  | .prior s =>
+    let z := winnerTick live s
+    (winnerOrientationIn z.1,z.2)
+  | .euler held s => (winnerOrientationAt held (fullSeatTick s).1,[])
+  | .orient s ml mr =>
+    let z := firstEulerOrientTick live s
+    (.orient z.1 ml mr,z.2)
+
+private theorem winnerOrientation_run (live : Lanes) (s : FirstEulerOrientState C k k₀)
+    (ml mr : List EulerExponent.Mark) (j : Nat) :
+    execute (winnerOrientationTick live) j (.orient s ml mr) =
+      let z := execute (firstEulerOrientTick live) j s
+      (.orient z.1 ml mr,z.2) := by
+  induction j generalizing s with
+  | zero => rfl
+  | succ j ih => simp only [execute.eq_2,winnerOrientationTick,ih]
+
+private theorem winnerOrientation_to_done (live : Lanes) (held : FirstEulerHeld k)
+    (start stop : SharedSiteEulerSeat.State) (clock : Nat)
+    (before : eulerWidthReady start = false) (after : eulerWidthReady stop = true)
+    (E : (execute SharedSiteEulerSeat.tick clock start).1 = stop) :
+    fullSeatFit (start,.parked fullMarkReady) →
+    ∃ ml mr, ChargedSegment (winnerOrientationTick (C:=C) (k₀:=k₀) live)
+      (.euler held (start,.parked fullMarkReady))
+      (.orient (fullOuterEntry held stop) ml mr) [] clock := by
+  intro H
+  let input : FullSeat := (start,.parked fullMarkReady)
+  let done := (execute fullSeatTick clock input).1
+  obtain ⟨P,Q⟩ := fullSeat_run input clock H
+  have P' : done.1 = stop := P.trans E
+  have re : ∃ ml mr, done.2 = .returned ml mr := by
+    change fullSeatFit (done.1,done.2) at Q
+    rw [P'] at Q
+    cases stop with
+    | run p g h e =>
+      cases e with
+      | running => exact Q
+      | forming | old => cases after
+    | inlet | seek | filling | bad => cases after
+  obtain ⟨ml,mr,M⟩ := re
+  let wrap (s : FullSeat) : WinnerOrientation C k k₀ := winnerOrientationAt held s
+  have go (s : FullSeat) (F : eulerWidthReady s.1 = false) :
+      winnerOrientationTick live (wrap s) = (wrap (fullSeatTick s).1,[]) := by
+    simp only [wrap,winnerOrientationAt,F,winnerOrientationTick]
+  have D : wrap done = .orient (fullOuterEntry held stop) ml mr := by
+    simp only [wrap,winnerOrientationAt,P',M,after]
+  have J := retry_before (winnerOrientationTick live) fullSeatTick
+    (fun s => eulerWidthReady s.1) wrap fullSeatStop go input done clock rfl
+  have I : wrap input = .euler held input := by
+    simp only [wrap,input,winnerOrientationAt,before]
+  rw [I,D] at J
+  exact ⟨ml,mr,J⟩
+
+
+/-- Event-preserving lift up to an old absorbing fence, not past it. -/
+private theorem winnerLiftBefore {S W : Type} (f : S → S × List Event)
+    (step : W → W × List Event) (wrap : S → W) (done : S → Bool)
+    (idle : ∀ s, done s = true → f s = (s,[]))
+    (go : ∀ s, done s = false → step (wrap s) = (wrap (f s).1,(f s).2))
+    (n : Nat) (s z : S) (out : List Event)
+    (T : execute f n s = (z,out)) :
+    ChargedSegment step (wrap s) (wrap z) out n := by
+  induction n generalizing s z out with
+  | zero =>
+    change (s,[]) = (z,out) at T
+    obtain ⟨rfl,rfl⟩ := Prod.mk.inj T
+    exact ⟨0,Nat.le_refl _,rfl⟩
+  | succ n ih =>
+    cases B : done s with
+    | true =>
+      have stay (j : Nat) : execute f j s = (s,[]) := by
+        induction j with
+        | zero => rfl
+        | succ j ih => simp only [execute.eq_2,idle s B,ih,List.nil_append]
+      obtain ⟨rfl,rfl⟩ := Prod.mk.inj ((stay (n+1)).symm.trans T)
+      exact ⟨0,Nat.zero_le _,rfl⟩
+    | false =>
+      let a := f s
+      let b := execute f n a.1
+      obtain ⟨j,H,J⟩ := ih a.1 b.1 b.2 rfl
+      have U : (b.1,a.2++b.2) = (z,out) := by
+        simpa only [a,b,execute.eq_2] using T
+      refine ⟨j+1,by omega,?_⟩
+      rw [execute.eq_2,go s B]
+      change ((execute step j (wrap a.1)).1,a.2 ++ (execute step j (wrap a.1)).2) = _
+      rw [J]
+      exact congrArg (fun q : S × List Event => (wrap q.1,q.2)) U
+
+private def winnerCleanupDone : WinnerState C k k₀ → Bool
+  | .seated (.seating _ _) _ => true
+  | _ => false
+
+private theorem winnerOrientation_lift_cleanup (live : Lanes) (s z : WinnerState C k k₀)
+    (cap : Nat) (T : ChargedSegment (winnerTick live) s z [] cap) :
+    ChargedSegment (winnerOrientationTick live) (winnerOrientationIn s) (winnerOrientationIn z) [] cap := by
+  obtain ⟨n,nb,E⟩ := T
+  have I (q : WinnerState C k k₀) (H : winnerCleanupDone q = true) : winnerTick live q = (q,[]) := by
+    cases q <;> first | rfl | cases H
+  have G (q : WinnerState C k k₀) (H : winnerCleanupDone q = false) :
+      winnerOrientationTick live (winnerOrientationIn q) =
+        (winnerOrientationIn (winnerTick live q).1,(winnerTick live q).2) := by
+    cases q with
+    | seated s mark => cases s <;> first | rfl | cases H
+    | prior | readHigh | wiping | unsupported => rfl
+  obtain ⟨j,jb,J⟩ := winnerLiftBefore (winnerTick live) (winnerOrientationTick live)
+    winnerOrientationIn winnerCleanupDone I G n s z [] E
+  exact ⟨j,jb.trans nb,J⟩
+
+private def widthStop : FirstEulerWidthState C k k₀ → Bool
+  | .fence _ => true
+  | _ => false
+
+private theorem winnerOuter_width (live : Lanes) (s z : FirstEulerWidthState C k k₀)
+    (n : Nat) (T : execute (firstEulerWidthTick live) n s = (z,[])) :
+    ChargedSegment (firstEulerOrientTick live) (.prior (.prior (.prior s)))
+      (.prior (.prior (.prior z))) [] n := by
+  let wrap (q : FirstEulerWidthState C k k₀) : FirstEulerOrientState C k k₀ :=
+    .prior (.prior (.prior q))
+  exact winnerLiftBefore (firstEulerWidthTick live) (firstEulerOrientTick live) wrap widthStop
+    (by intro q H; cases q <;> first | rfl | cases H)
+    (by intro q H; cases q <;> first | rfl | cases H) n s z [] T
+
+private def prefixStop : FirstEulerPrefixState C k k₀ → Bool
+  | .ready _ => true
+  | _ => false
+
+private theorem winnerOuter_prefix (live : Lanes) (s z : FirstEulerPrefixState C k k₀)
+    (n : Nat) (T : execute (firstEulerPrefixTick live) n s = (z,[])) :
+    ChargedSegment (firstEulerOrientTick live) (.prior (.prior s)) (.prior (.prior z)) [] n := by
+  let wrap (q : FirstEulerPrefixState C k k₀) : FirstEulerOrientState C k k₀ := .prior (.prior q)
+  exact winnerLiftBefore (firstEulerPrefixTick live) (firstEulerOrientTick live) wrap prefixStop
+    (by intro q H; cases q <;> first | rfl | cases H)
+    (by intro q H; cases q <;> first | rfl | cases H) n s z [] T
+
+private theorem winnerOrientation_lift_tail (live : Lanes) (s z : FirstEulerOrientState C k k₀)
+    (ml mr : List EulerExponent.Mark) (cap : Nat)
+    (T : ChargedSegment (firstEulerOrientTick live) s z [] cap) :
+    ChargedSegment (winnerOrientationTick live) (.orient s ml mr) (.orient z ml mr) [] cap := by
+  obtain ⟨j,jb,E⟩ := T
+  exact ⟨j,jb,by rw [winnerOrientation_run,E]⟩
+
+private theorem winnerPositive_from_eligible (p a : Nat) [Fact p.Prime] (three : p%4=3)
+    (H : PrimeFieldFactorization.SharedCMWitness.eligible p a) :
+    a%p ≠ 0 ∧ (p-a%p)^((p-1)/2)%p = 1 := by
+  have hp := H.1
+  have A : (a : ZMod p) ≠ 0 := H.2.2.2.1
+  have R : a%p ≠ 0 := by
+    intro e
+    apply A
+    simpa only [ZMod.natCast_mod,Nat.cast_zero] using congrArg (fun q : Nat => (q : ZMod p)) e
+  have L : a%p<p := Nat.mod_lt _ (by omega)
+  have Y : ((p-a%p : Nat) : ZMod p) = -(a : ZMod p) := by
+    simp only [Nat.cast_sub (Nat.le_of_lt L),ZMod.natCast_self,zero_sub,ZMod.natCast_mod]
+  have C : ringChar (ZMod p) ≠ 2 := by rw [ZMod.ringChar_zmod_n]; omega
+  have Q := (PrimeFieldFactorization.SharedCMWitness.character_iff_square p hp A).mp H.2.2.2.2
+  have F := (FiniteField.isSquare_iff C (neg_ne_zero.mpr A)).mp Q
+  rw [ZMod.card] at F
+  have B : (((p-a%p)^((p-1)/2) : Nat) : ZMod p) = ((1 : Nat) : ZMod p) := by
+    rw [Nat.cast_pow,Y,Nat.cast_one,show (p-1)/2=p/2 by omega]
+    exact F
+  have E := (ZMod.natCast_eq_natCast_iff' ((p-a%p)^((p-1)/2)) 1 p).mp B
+  exact ⟨R,by simpa only [Nat.mod_eq_of_lt (by omega : 1<p)] using E⟩
+
+private def winnerFullCap (n w p : Nat) : Nat :=
+  ((n+1)+(n+1))+
+    (((ConductorRemainderTape.cost n w+1)+(EulerInit.remountCost n+1))+
+      (1+(EulerExponent.cost n+1))+
+      (ResultReissue.powerBudget n (canonicalBits n (p/2)).reverse+(n+2)))
+
+/-- The measured p≡3 winner pays one full Euler on the actual p/a
+heads, with its reclaimed Mark lent and returned, then the original
+width/extract/product/orientation. The arithmetic premise is the
+semantic eligibility of this reached winner, not a supplied work
+state, readback or arithmetic result. -/
+private theorem mounted_saved_winner_orientation (live : Lanes) (s : WinnerSnapshot k)
+    (n w p a cap : Nat) [Fact p.Prime]
+    (pHead : s.keep.prime.rest = canonicalBits n p)
+    (guide : s.keep.guide = [.start])
+    (aMSB : s.keep.aMSB = (ConductorTrialPrimeTape.candidate w a).reverse)
+    (unused : s.keep.unused = FirstEulerReserve.boot.residue)
+    (counterTail : List Cell) (counter : s.keep.counter.right = RawCandidateCounter.rowsAt w a counterTail)
+    (pFit : p<2^n) (three : p%4=3) (aFit : a<2^w)
+    (eligible : PrimeFieldFactorization.SharedCMWitness.eligible p a)
+    (words : Fin 7 → EraseHead Bool)
+    (bankIn : s.clean.bank = .wiping words ⟨.gather,s.frame.left,s.frame.here⟩)
+    (wordCap : ∀ i, ∃ l r, words i = ⟨.gather,l,r⟩ ∧ eraseCost l r ≤ cap)
+    (rulerCap : eraseCost s.frame.left s.frame.here ≤ cap)
+    (markCap : eraseCost s.markLeft s.markRight ≤ cap) :
+    let y := p-a%p
+    let x := (y*(y^(p/4)%p))%p
+    ∃ (final : EulerOrientState k) (lane : EulerOrientOutput) (ml mr : List EulerExponent.Mark),
+      ChargedSegment (winnerOrientationTick (C:=C) (k₀:=k₀) live) (.prior (.prior s.verdict))
+        (.orient (.orient final) ml mr) []
+        (((2+cap)+1)+
+          (winnerFullCap n w p+(n+1)+(3*n+3)+
+            (((2*n+3)+(ConductorFixedScalarTape.affineCost n+1))+(2*n+6)))) ∧
+      final.phase = .ready lane ∧ final.outer.held = s.held ∧
+      final.outer.prime = s.keep.prime ∧ final.outer.park = s.park.trial ∧
+      final.outer.guide = s.keep.guide ∧
+      (eulerOrientReadout final lane).rest = canonicalBits n (eulerOrientValue (decide (a%4=3)) p x) := by
+  intro y x
+  obtain ⟨nz,positive⟩ := winnerPositive_from_eligible p a three eligible
+  let prime : WordHead := ⟨s.keep.prime.past,canonicalBits n p⟩
+  have Prime : s.keep.prime = prime := by
+    change s.keep.prime = ⟨s.keep.prime.past,canonicalBits n p⟩
+    rw [← pHead]
+  let park := s.park.trial
+  let inlet : SharedSiteEulerSeat.State :=
+    .seek prime [.start] park (ConductorTrialPrimeTape.candidate w a).reverse
+      FirstEulerReserve.boot.ports FirstEulerReserve.boot.residue
+  have Clean := mounted_saved_winner_seek (C:=C) (k₀:=k₀) live s n p cap pHead pFit three words
+    bankIn wordCap rulerCap markCap
+  have L := winnerOrientation_lift_cleanup (C:=C) (k₀:=k₀) live _ _ _ Clean
+  have A : ChargedSegment (winnerOrientationTick (C:=C) (k₀:=k₀) live) (.prior (.prior s.verdict))
+      (.euler s.held (inlet,.parked fullMarkReady)) [] ((2+cap)+1) := by
+    change ChargedSegment (winnerOrientationTick (C:=C) (k₀:=k₀) live) (.prior (.prior s.verdict))
+      (.euler s.held (.seek s.keep.prime s.keep.guide park s.keep.aMSB
+        FirstEulerReserve.boot.ports s.keep.unused,.parked fullMarkReady)) [] ((2+cap)+1) at L
+    rw [Prime,guide,aMSB,unused] at L
+    exact L
+  obtain ⟨rows,frame,out,earlier,clock,_,clockCap,_,_,run,_,_,Z,S,_,retreat,_⟩ :=
+    mounted_first_euler_width_retreat_from_seek_with_result_and_spare (C:=C) (k₀:=k₀)
+      live s.held park s.keep.prime.past n w p a pFit eligible.1 three aFit nz
+  let baseBits := canonicalBits n y
+  let qBits := (encode n 0 0 p).map Digit.p
+  let priorBits := canonicalBits n (y^(p/4)%p)
+  let base : WordHead := ⟨[],baseBits⟩
+  let e := (canonicalBits n (p/2)).reverse
+  let exp : WordHead := ⟨e.reverse++[],[]⟩
+  let source : List Cell := rows.map .raw ++ [.stop]
+  let seatAt := fun b f => eulerWidthSeatAt prime base exp [.start] [.start] source park b f
+  let moved : CycleFrame :=
+    {frame with modulus := ⟨qBits.reverse,[]⟩,multiplier := ⟨priorBits.reverse++earlier,baseBits⟩}
+  have ok : decide ((p-a%p)^((p-1)/2)%p=1) = true := decide_eq_true positive
+  have R : (execute SharedSiteEulerSeat.tick clock inlet).1 = seatAt true frame := by
+    simpa only [inlet,seatAt,eulerWidthSeatAt,prime,base,exp,e,source,baseBits,y,ok] using
+      congrArg Prod.fst run
+  obtain ⟨ml,mr,B⟩ := winnerOrientation_to_done (C:=C) (k₀:=k₀) live s.held inlet
+    (seatAt true frame) clock rfl rfl R rfl
+  let Old : FirstEulerWidthState C k k₀ := .working (.seating s.held (seatAt true frame))
+  let Fence : FirstEulerWidthState C k k₀ := .fence (.seating s.held (seatAt true moved))
+  have D : execute (firstEulerWidthTick live) (n+1) Old = (Fence,[]) := by
+    simpa only [Old,Fence,seatAt,eulerWidthSeatAt,prime,base,exp,e,source,moved,
+      qBits,priorBits,baseBits,y,ok] using retreat
+  have W := winnerOuter_width live Old Fence (n+1) D
+  let t := selectRoles frame.roles frame.tapes
+  let loaded : CycleFrame :=
+    ⟨frame.roles,issuePhysical frame.roles ⟨⟨t.t0.past,priorBits⟩,t.t1,t.t2⟩,
+      ⟨[],qBits⟩,moved.multiplier,frame.left,frame.here⟩
+  let Extracted : FirstEulerPrefixState C k k₀ := .ready (.seating s.held (seatAt true loaded))
+  have E : execute (firstEulerPrefixTick live) (3*n+3) (.prior Fence) = (Extracted,[]) :=
+    mounted_first_euler_prefix_at_fence live s.held prime base exp [.start] [.start] source park true
+      moved qBits priorBits earlier baseBits n
+      (by simp only [qBits,List.length_map,encode_length]) (canonicalBits_length n _) rfl rfl Z
+  have F := winnerOuter_prefix live (.prior Fence) Extracted (3*n+3) E
+  let outer : EulerRootOuter k := ⟨s.held,prime,[.start],park,base,exp,[.start],source⟩
+  have J : ResultReissue.EulerSpareFrame n loaded := by
+    simpa only [loaded,ResultReissue.EulerSpareFrame,select_issue,t] using S
+  have Y : (selectRoles loaded.roles loaded.tapes).t0.rest = priorBits := by
+    simp only [loaded,select_issue]
+  have U : outer.park.counter.right = RawCandidateCounter.rowsAt w a counterTail := counter
+  obtain ⟨_,time,final,lane,_,timeCap,T,Return,Read⟩ :=
+    firstEulerOrient_complete_from_extracted (C:=C) (k₀:=k₀) live outer loaded n w p a
+      pFit eligible.1 three eligible.2.1 aFit nz positive J rfl rfl Y rfl rfl counterTail U
+  have G : ChargedSegment (firstEulerOrientTick live) (.prior (.prior Extracted))
+      (.orient final) [] (time+(2*n+6)) := ⟨_,Nat.le_refl _,T⟩
+  have Tail := winnerOrientation_lift_tail live _ _ ml mr _ ((W.join F).join G)
+  have Native := B.join Tail
+  obtain ⟨ticks,H,Trace⟩ := A.join Native
+  have Cap : clock ≤ winnerFullCap n w p := clockCap
+  have Own : final.phase = .ready lane ∧ final.outer.held = s.held ∧
+      final.outer.prime = s.keep.prime ∧ final.outer.park = s.park.trial ∧
+      final.outer.guide = s.keep.guide := by
+    unfold EulerOrientReturn at Return
+    rw [Return]
+    exact ⟨rfl,rfl,Prime.symm,rfl,guide.symm⟩
+  exact ⟨final,lane,ml,mr,⟨ticks,by omega,Trace⟩,Own.1,Own.2.1,Own.2.2.1,Own.2.2.2.1,Own.2.2.2.2,Read⟩
+
+end CorrectedSmallRefusal.SuccessorMarkLoan
+
 /-- The measured miss that rejected literal composite `4`, opened its actual
 successor `5`, and returned a positive oriented root on the same board.
 The explicit old request selector is between two charged native segments;
