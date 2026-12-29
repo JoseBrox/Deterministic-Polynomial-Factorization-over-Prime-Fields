@@ -8507,6 +8507,652 @@ theorem mountedWarmDdfFirstResidualLeftHGChildBeta₃ {k p : Nat} [Fact p.Prime]
   · intro a d Safe O₁ O₂ O₃ Off
     exact (Keep d.castSucc Off).trans (Frame a Safe O₁ O₂ O₃)
 
+/-- Return only across the counted child interval. -/
+inductive DdfHGChildRestorePhase
+  | seek | back | ready
+  deriving DecidableEq, Fintype
+
+private def ddfHGChildRestoreRow (h : Fin 6 → Bool) (d : Dir) (mark : Bool)
+    (j : Fin 6) : Bool × Option Dir :=
+  (h j,if (ddfBRUnframeNumber j).1=2 then (if mark then some d else none) else some d)
+
+private def ddfHGChildRestoreCore : FixedBitMultitape DdfHGChildRestorePhase 6 where
+  controlFinite := inferInstance
+  transition q h :=
+    let a := ddfLeftHGRead h 0
+    let b := ddfLeftHGRead h 1
+    let c := ddfLeftHGRead h 2
+    let row := ddfHGChildRestoreRow h
+    match q with
+    | .seek => if ddfLeftHGIsData a && ddfLeftHGIsData b && c.isNone then
+        some (.back,row .left true) else none
+    | .back =>
+      if ddfLeftHGIsData a && ddfLeftHGIsData b then some (.back,row .left false)
+      else if ddfLeftHGIsSep a && ddfLeftHGIsSep b then
+        match ddfLeftHGMark c with
+        | some true => some (.back,row .left true)
+        | some false => some (.ready,row .right true)
+        | none => none
+      else none
+    | .ready => none
+
+private abbrev ddfHGChildRestoreCfg := FixedBitMultitape.Config DdfHGChildRestorePhase 6
+
+private def ddfHGChildRestoreImg (q : DdfHGChildRestorePhase) (a b c : Bool → Tape Bool) :
+    ddfHGChildRestoreCfg :=
+  (q,fun j => (![a,b,c] : Fin 3 → Bool → Tape Bool) (ddfBRUnframeNumber j).1
+    (ddfBRUnframeNumber j).2)
+
+private def ddfHGChildRestoreLeft (w : PackedHead) (v : Bool) : Tape Bool :=
+  (macPackedTape w v).move .left
+
+private def ddfHGChildRestoreBack (ap ar bp br : List PackedCell) (n d : Nat) :
+    ddfHGChildRestoreCfg :=
+  ddfHGChildRestoreImg .back (ddfHGChildRestoreLeft ⟨ap,ar⟩)
+    (ddfHGChildRestoreLeft ⟨bp,br⟩)
+    (ddfHGChildRestoreLeft ⟨ddfLeftHGMarks n,ddfLeftHGMarks d⟩)
+
+private theorem ddfHGChildRestoreRead (q : DdfHGChildRestorePhase) (a b c : Bool → Tape Bool)
+    (i : Fin 3) :
+    ddfLeftHGRead (fun j => ((ddfHGChildRestoreImg q a b c).2 j).head) i =
+      macPackedRead (fun v => ((![a,b,c] : Fin 3 → Bool → Tape Bool) i v).head) := by
+  simp only [ddfHGChildRestoreImg,ddfLeftHGRead,ddfLeftHGNumber]
+
+private theorem ddfHGChildRestoreReadBack (ap ar bp br : List PackedCell) (n d : Nat) :
+    let h := fun j => ((ddfHGChildRestoreBack ap ar bp br n d).2 j).head
+    ddfLeftHGRead h 0=ap.head? ∧ ddfLeftHGRead h 1=bp.head? ∧
+      ddfLeftHGMark (ddfLeftHGRead h 2)=some (decide (0<n)) := by
+  dsimp only [ddfHGChildRestoreBack]
+  refine ⟨?_,?_,?_⟩
+  · rw [ddfHGChildRestoreRead]
+    exact (ddf_on_origin CSLibDenseMACPrefix
+      PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macPackedReadLeft) ⟨ap,ar⟩
+  · rw [ddfHGChildRestoreRead]
+    exact (ddf_on_origin CSLibDenseMACPrefix
+      PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macPackedReadLeft) ⟨bp,br⟩
+  · rw [ddfHGChildRestoreRead]
+    change ddfLeftHGMark (macPackedRead (fun v =>
+      ((macPackedTape ⟨ddfLeftHGMarks n,ddfLeftHGMarks d⟩ v).move .left).head))=_
+    rw [(ddf_on_origin CSLibDenseMACPrefix
+      PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macPackedReadLeft)]
+    exact ddfLeftHGMark_read n
+
+private theorem ddfHGChildRestoreDrive (q q' : DdfHGChildRestorePhase)
+    (a b c a' b' c' : Bool → Tape Bool) (d : Dir) (mark : Bool)
+    (T : let h := fun j => ((ddfHGChildRestoreImg q a b c).2 j).head
+      ddfHGChildRestoreCore.transition q h=some (q',ddfHGChildRestoreRow h d mark))
+    (A : ∀ v, (a v).move d=a' v) (B : ∀ v, (b v).move d=b' v)
+    (C : ∀ v, (if mark then (c v).move d else c v)=c' v) :
+    ddfHGChildRestoreCore.step (ddfHGChildRestoreImg q a b c)=
+      some (ddfHGChildRestoreImg q' a' b' c') := by
+  change (ddfHGChildRestoreCore.transition q (fun j => ((ddfHGChildRestoreImg q a b c).2 j).head)).map
+    (fun (t,row) => (t,fun j => warmResetApply (row j) ((ddfHGChildRestoreImg q a b c).2 j)))=_
+  rw [T,Option.map_some]
+  apply congrArg some
+  refine Prod.ext rfl (funext fun j => ?_)
+  obtain ⟨⟨i,v⟩,rfl⟩ := ddfBRUnframeNumber.symm.surjective j
+  simp only [ddfHGChildRestoreRow,ddfHGChildRestoreImg,Equiv.apply_symm_apply,warmResetApply,Tape.write_self]
+  fin_cases i
+  · exact A v
+  · exact B v
+  · cases mark
+    · exact C v
+    · exact C v
+
+private theorem ddfHGChildRestoreLeftCons (a : PackedCell) (l r : List PackedCell) (v : Bool) :
+    (ddfHGChildRestoreLeft ⟨a::l,r⟩ v).move .left=
+      ddfHGChildRestoreLeft ⟨l,a::r⟩ v :=
+  congrArg (fun t : Tape Bool => t.move .left) ((ddf_on_origin CSLibDenseMACPrefix
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macPackedLeft) l r a v)
+
+private theorem ddfHGChildRestoreLeftMark (n d : Nat) (v : Bool) :
+    (ddfHGChildRestoreLeft ⟨ddfLeftHGMarks (n+1),ddfLeftHGMarks d⟩ v).move .left=
+      ddfHGChildRestoreLeft ⟨ddfLeftHGMarks n,ddfLeftHGMarks (d+1)⟩ v := by
+  simpa only [ddfLeftHGMarks,List.replicate_succ] using
+    ddfHGChildRestoreLeftCons (.data true) (ddfLeftHGMarks n) (ddfLeftHGMarks d) v
+
+private theorem ddfHGChildRestoreData (a b : Bool) (ap ar bp br : List PackedCell) (n d : Nat) :
+    ddfHGChildRestoreCore.step (ddfHGChildRestoreBack (.data a::ap) ar (.data b::bp) br n d)=
+      some (ddfHGChildRestoreBack ap (.data a::ar) bp (.data b::br) n d) := by
+  obtain ⟨A,B,_⟩ := ddfHGChildRestoreReadBack (.data a::ap) ar (.data b::bp) br n d
+  change ddfHGChildRestoreCore.step (ddfHGChildRestoreImg _ _ _ _)=
+    some (ddfHGChildRestoreImg _ _ _ _)
+  refine ddfHGChildRestoreDrive _ _ _ _ _ _ _ _ .left false ?_
+    (ddfHGChildRestoreLeftCons (.data a) ap ar) (ddfHGChildRestoreLeftCons (.data b) bp br) (fun _ => rfl)
+  let h := fun j => ((ddfHGChildRestoreBack (.data a::ap) ar (.data b::bp) br n d).2 j).head
+  change ddfHGChildRestoreCore.transition .back h=some (.back,ddfHGChildRestoreRow h .left false)
+  change ddfLeftHGRead h 0=some (.data a) at A
+  change ddfLeftHGRead h 1=some (.data b) at B
+  simp [ddfHGChildRestoreCore,A,B,ddfLeftHGIsData]
+
+private theorem ddfHGChildRestoreSep (ap ar bp br : List PackedCell) (n d : Nat) :
+    ddfHGChildRestoreCore.step (ddfHGChildRestoreBack (.sep::ap) ar (.sep::bp) br (n+1) d)=
+      some (ddfHGChildRestoreBack ap (.sep::ar) bp (.sep::br) n (d+1)) := by
+  obtain ⟨A,B,C⟩ := ddfHGChildRestoreReadBack (.sep::ap) ar (.sep::bp) br (n+1) d
+  change ddfHGChildRestoreCore.step (ddfHGChildRestoreImg _ _ _ _)=
+    some (ddfHGChildRestoreImg _ _ _ _)
+  refine ddfHGChildRestoreDrive _ _ _ _ _ _ _ _ .left true ?_
+    (ddfHGChildRestoreLeftCons .sep ap ar) (ddfHGChildRestoreLeftCons .sep bp br)
+    (ddfHGChildRestoreLeftMark n d)
+  let h := fun j => ((ddfHGChildRestoreBack (.sep::ap) ar (.sep::bp) br (n+1) d).2 j).head
+  change ddfHGChildRestoreCore.transition .back h=some (.back,ddfHGChildRestoreRow h .left true)
+  change ddfLeftHGRead h 0=some .sep at A
+  change ddfLeftHGRead h 1=some .sep at B
+  change ddfLeftHGMark (ddfLeftHGRead h 2)=some (decide (0<n+1)) at C
+  simp [ddfHGChildRestoreCore,A,B,C,ddfLeftHGIsData,ddfLeftHGIsSep]
+
+private def ddfHGChildRestoreSepBit (a : PackedCell) : Bool :=
+  ddfLeftHGIsSep (some a)
+
+private theorem ddfHGChildRestorePadShape {p : Nat} [Fact p.Prime] (xs : List (ZMod p)) :
+    (ddfLeftHGPad xs).map ddfHGChildRestoreSepBit=
+      (List.replicate xs.length (List.replicate (PublicFactorInputCodec.rawWidth p+1) false++
+        [true])).flatten := by
+  induction xs with
+  | nil => rfl
+  | cons a xs ih =>
+    rw [ddfLeftHGPad_cons,List.map_append,ih]
+    simp only [packet,List.map_append,List.map_map,Function.comp_def,
+      ddfHGChildRestoreSepBit,ddfLeftHGIsSep,List.map_const',ddfLeftHGWord_length,List.map_cons,
+      List.map_nil,List.length_cons,List.replicate_succ,List.flatten_cons,List.append_assoc]
+
+private theorem ddfHGChildRestoreMarksCount (w n : Nat) :
+    (List.replicate n (List.replicate w false++[true])).flatten.count true=n := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    simp [List.replicate_succ,List.count_replicate,ih]
+
+private theorem ddfHGChildRestoreCells (xs ys ap ar bp br : List PackedCell) (d : Nat)
+    (Same : xs.map ddfHGChildRestoreSepBit=ys.map ddfHGChildRestoreSepBit) :
+    let n := (xs.map ddfHGChildRestoreSepBit).count true
+    warmSweepLive ddfHGChildRestoreCore xs.length
+      (ddfHGChildRestoreBack (xs++ap) ar (ys++bp) br n d)
+      (ddfHGChildRestoreBack ap (xs.reverse++ar) bp (ys.reverse++br) 0 (n+d)) := by
+  induction xs generalizing ys ar br d with
+  | nil =>
+    cases ys with
+    | nil =>
+      have H : warmSweepLive ddfHGChildRestoreCore 0
+          (ddfHGChildRestoreBack ap ar bp br 0 d) (ddfHGChildRestoreBack ap ar bp br 0 d) :=
+        ⟨rfl,fun _ I => (Nat.not_lt_zero _ I).elim⟩
+      simpa using H
+    | cons y ys => simp at Same
+  | cons x xs ih =>
+    cases ys with
+    | nil => simp at Same
+    | cons y ys =>
+      have Head : ddfHGChildRestoreSepBit x=ddfHGChildRestoreSepBit y := (List.cons.inj Same).1
+      have Tail : xs.map ddfHGChildRestoreSepBit=ys.map ddfHGChildRestoreSepBit := (List.cons.inj Same).2
+      cases x with
+      | data a =>
+        cases y with
+        | data b =>
+          have Step := ddfHGChildRestoreData a b (xs++ap) ar (ys++bp) br
+            ((xs.map ddfHGChildRestoreSepBit).count true) d
+          have H := warmSweep_join ddfHGChildRestoreCore (warmSweep_one ddfHGChildRestoreCore Step)
+            (ih ys (.data a::ar) (.data b::br) d Tail)
+          simpa [ddfHGChildRestoreSepBit,ddfLeftHGIsSep,List.reverse_cons,List.append_assoc,Nat.add_comm] using H
+        | sep => cases Head
+      | sep =>
+        cases y with
+        | data b => cases Head
+        | sep =>
+          have Step := ddfHGChildRestoreSep (xs++ap) ar (ys++bp) br
+            ((xs.map ddfHGChildRestoreSepBit).count true) d
+          have H := warmSweep_join ddfHGChildRestoreCore (warmSweep_one ddfHGChildRestoreCore Step)
+            (ih ys (.sep::ar) (.sep::br) (d+1) Tail)
+          simpa [ddfHGChildRestoreSepBit,ddfLeftHGIsSep,List.reverse_cons,List.append_assoc,
+            Nat.add_assoc,Nat.add_comm,Nat.add_left_comm] using H
+
+private theorem ddfHGChildRestoreSeek (a b : PackedHead) (n : Nat)
+    (A : ddfLeftHGIsData a.rest.head?=true) (B : ddfLeftHGIsData b.rest.head?=true) :
+    ddfHGChildRestoreCore.step (ddfHGChildRestoreImg .seek (macPackedTape a) (macPackedTape b)
+      (macPackedTape ⟨ddfLeftHGMarks n,[]⟩))=
+      some (ddfHGChildRestoreBack a.past a.rest b.past b.rest n 0) := by
+  refine ddfHGChildRestoreDrive _ _ _ _ _ _ _ _ .left true ?_ (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
+  let c : PackedHead := ⟨ddfLeftHGMarks n,[]⟩
+  let h := fun j => ((ddfHGChildRestoreImg .seek (macPackedTape a) (macPackedTape b) (macPackedTape c)).2 j).head
+  change ddfHGChildRestoreCore.transition .seek h=some (.back,ddfHGChildRestoreRow h .left true)
+  have See (i : Fin 3) : ddfLeftHGRead h i=((![a,b,c] : Fin 3 → PackedHead) i).rest.head? := by
+    change ddfLeftHGRead (fun j => ((ddfHGChildRestoreImg .seek
+      (macPackedTape a) (macPackedTape b) (macPackedTape c)).2 j).head) i=_
+    rw [ddfHGChildRestoreRead]
+    have Read := (ddf_on_origin CSLibDenseMACPrefix
+      PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macPackedReadRight)
+    fin_cases i
+    · exact Read a
+    · exact Read b
+    · exact Read c
+  have Ha : ddfLeftHGRead h 0=a.rest.head? := See 0
+  have Hb : ddfLeftHGRead h 1=b.rest.head? := See 1
+  have Hc : ddfLeftHGRead h 2=none := See 2
+  simp [ddfHGChildRestoreCore,Ha,Hb,Hc,A,B]
+
+private theorem ddfHGChildRestoreTurn (ap ar bp br : List PackedCell) (n : Nat) :
+    ddfHGChildRestoreCore.step (ddfHGChildRestoreBack (.sep::ap) ar (.sep::bp) br 0 n)=
+      some (ddfHGChildRestoreImg .ready (macPackedTape ⟨.sep::ap,ar⟩)
+        (macPackedTape ⟨.sep::bp,br⟩) (macPackedTape ⟨[],ddfLeftHGMarks n⟩)) := by
+  obtain ⟨A,B,C⟩ := ddfHGChildRestoreReadBack (.sep::ap) ar (.sep::bp) br 0 n
+  refine ddfHGChildRestoreDrive _ _ _ _ _ _ _ _ .right true ?_
+    (fun v => Tape.move_left_right _) (fun v => Tape.move_left_right _) (fun v => by
+      rw [ite_eq_left rfl]
+      exact Tape.move_left_right (macPackedTape ⟨[],ddfLeftHGMarks n⟩ v))
+  let h := fun j => ((ddfHGChildRestoreBack (.sep::ap) ar (.sep::bp) br 0 n).2 j).head
+  change ddfHGChildRestoreCore.transition .back h=some (.ready,ddfHGChildRestoreRow h .right true)
+  change ddfLeftHGRead h 0=some .sep at A
+  change ddfLeftHGRead h 1=some .sep at B
+  change ddfLeftHGMark (ddfLeftHGRead h 2)=some false at C
+  simp [ddfHGChildRestoreCore,A,B,C,ddfLeftHGIsData,ddfLeftHGIsSep]
+
+private theorem ddfHGChildRestorePadAppend {p : Nat} (xs ys : List (ZMod p)) :
+    ddfLeftHGPad (xs++ys)=ddfLeftHGPad xs++ddfLeftHGPad ys := by
+  change PublicFactorInputCodec.paddedCoefficients (xs++ys)=
+    PublicFactorInputCodec.paddedCoefficients xs++PublicFactorInputCodec.paddedCoefficients ys
+  simp only [PublicFactorInputCodec.paddedCoefficients,framedWords,List.map_append,List.flatMap_append]
+
+private theorem ddfHGChildRestorePastSep {p : Nat} [Fact p.Prime] (xs : List (ZMod p))
+    (Pos : xs≠[]) : ∃ ap, (ddfLeftHGPad xs).reverse=.sep::ap := by
+  induction xs using List.reverseRecOn with
+  | nil => exact (Pos rfl).elim
+  | append_singleton ys a _ =>
+    refine ⟨((ddfLeftHGWord a).map .data).reverse++(ddfLeftHGPad ys).reverse,?_⟩
+    rw [ddfHGChildRestorePadAppend,ddfLeftHGPad_single]
+    simp only [packet,List.reverse_append,List.reverse_singleton,List.cons_append,List.nil_append]
+
+private theorem ddfHGChildRestorePadData {p : Nat} [Fact p.Prime] (xs : List (ZMod p)) (Pos : xs≠[]) :
+    ddfLeftHGIsData (ddfLeftHGPad xs).head?=true := by
+  cases xs with
+  | nil => exact (Pos rfl).elim
+  | cons a xs =>
+    rw [ddfLeftHGPad_cons]
+    cases E : ddfLeftHGWord a with
+    | nil =>
+      have W := ddfLeftHGWord_length a
+      rw [E,List.length_nil] at W
+      omega
+    | cons b bs => rfl
+
+private theorem ddfHGChildRestoreLocal {p : Nat} [Fact p.Prime] (ap bp : List PackedCell)
+    (xs ys ax bx : List (ZMod p)) (Len : xs.length=ys.length) (A : ax≠[]) (B : bx≠[]) :
+    let n := xs.length
+    let W := PublicFactorInputCodec.rawWidth p+2
+    let src := ddfHGChildRestoreImg .seek
+      (macPackedTape ⟨(ddfLeftHGPad xs).reverse++(.sep::ap),ddfLeftHGPad ax⟩)
+      (macPackedTape ⟨(ddfLeftHGPad ys).reverse++(.sep::bp),ddfLeftHGPad bx⟩)
+      (macPackedTape ⟨ddfLeftHGMarks n,[]⟩)
+    let dst := ddfHGChildRestoreImg .ready
+      (macPackedTape ⟨.sep::ap,ddfLeftHGPad (xs++ax)⟩)
+      (macPackedTape ⟨.sep::bp,ddfLeftHGPad (ys++bx)⟩)
+      (macPackedTape ⟨[],ddfLeftHGMarks n⟩)
+    warmSweepLive ddfHGChildRestoreCore (n*W+2) src dst := by
+  intro n W src dst
+  have Shape : (ddfLeftHGPad xs).reverse.map ddfHGChildRestoreSepBit=
+      (ddfLeftHGPad ys).reverse.map ddfHGChildRestoreSepBit := by
+    rw [List.map_reverse,List.map_reverse,ddfHGChildRestorePadShape,ddfHGChildRestorePadShape,Len]
+  have Count : ((ddfLeftHGPad xs).reverse.map ddfHGChildRestoreSepBit).count true=n := by
+    rw [List.map_reverse,List.count_reverse,ddfHGChildRestorePadShape]
+    exact ddfHGChildRestoreMarksCount _ _
+  have Length : (ddfLeftHGPad xs).reverse.length=n*W := by
+    rw [List.length_reverse,Nat.mul_comm]
+    exact (ddf_on_origin FactorizationAlgebra.PublicFactorInputCodec
+      PrimeFieldFactorization.PublicFactorInputCodec.paddedCoefficients_length) xs
+  have Seek := ddfHGChildRestoreSeek
+    ⟨(ddfLeftHGPad xs).reverse++(.sep::ap),ddfLeftHGPad ax⟩
+    ⟨(ddfLeftHGPad ys).reverse++(.sep::bp),ddfLeftHGPad bx⟩ n
+    (ddfHGChildRestorePadData ax A) (ddfHGChildRestorePadData bx B)
+  have Turn := ddfHGChildRestoreTurn ap (ddfLeftHGPad xs++ddfLeftHGPad ax)
+    bp (ddfLeftHGPad ys++ddfLeftHGPad bx) n
+  have Walk := ddfHGChildRestoreCells (ddfLeftHGPad xs).reverse (ddfLeftHGPad ys).reverse
+    (.sep::ap) (ddfLeftHGPad ax) (.sep::bp) (ddfLeftHGPad bx) 0 Shape
+  simp only [Length,Count,List.reverse_reverse,Nat.add_zero] at Walk
+  have H := warmSweep_join ddfHGChildRestoreCore (warmSweep_one ddfHGChildRestoreCore Seek)
+    (warmSweep_join ddfHGChildRestoreCore Walk (warmSweep_one ddfHGChildRestoreCore Turn))
+  have Time : 1+(n*W+1)=n*W+2 := by omega
+  simpa only [src,dst,ddfHGChildRestorePadAppend,Time] using H
+
+private theorem ddfHGChildRestoreMounted₃ {k p : Nat} [Fact p.Prime]
+    (b : Fin (tapesR₀ k+1) → Tape Bool) (ap bp : List PackedCell) (xs ys ax bx : List (ZMod p))
+    (Len : xs.length=ys.length) (AN : ax≠[]) (BN : bx≠[])
+    (A : ∀ v, b (ddfBRSourcePair₃ k (true,v))=
+      macPackedTape ⟨(ddfLeftHGPad xs).reverse++(.sep::ap),ddfLeftHGPad ax⟩ v)
+    (B : ∀ v, b (ddfBRSourcePair₃ k (false,v))=
+      macPackedTape ⟨(ddfLeftHGPad ys).reverse++(.sep::bp),ddfLeftHGPad bx⟩ v)
+    (C : ∀ v, b (ddfBRWorkPair₃ k (16,v))=
+      prepackedWordTape (List.replicate xs.length true) [] v) :
+    let t := xs.length*(PublicFactorInputCodec.rawWidth p+2)+2
+    let P := ddfHGChildCutPorts₃ k
+    let M := residentTapeMachine P ddfHGChildRestoreCore
+    ∃ out : Fin (tapesR₀ k+1) → Tape Bool,
+      M.runToHalt t (.seek,b)=some (t,(.ready,out)) ∧
+      (∀ v, out (ddfBRSourcePair₃ k (true,v))=macPackedTape ⟨.sep::ap,ddfLeftHGPad (xs++ax)⟩ v) ∧
+      (∀ v, out (ddfBRSourcePair₃ k (false,v))=macPackedTape ⟨.sep::bp,ddfLeftHGPad (ys++bx)⟩ v) ∧
+      (∀ v, out (ddfBRWorkPair₃ k (16,v))=prepackedWordTape [] (List.replicate xs.length true) v) ∧
+      ∀ a, P.select a=none → out a=b a := by
+  intro t P M
+  let s : FixedBitMultitape.Config DdfHGChildRestorePhase (tapesR₀ k+1) := (.seek,b)
+  let a₀ : PackedHead := ⟨(ddfLeftHGPad xs).reverse++(.sep::ap),ddfLeftHGPad ax⟩
+  let b₀ : PackedHead := ⟨(ddfLeftHGPad ys).reverse++(.sep::bp),ddfLeftHGPad bx⟩
+  let c₀ : PackedHead := ⟨ddfLeftHGMarks xs.length,[]⟩
+  let a₁ : PackedHead := ⟨.sep::ap,ddfLeftHGPad (xs++ax)⟩
+  let b₁ : PackedHead := ⟨.sep::bp,ddfLeftHGPad (ys++bx)⟩
+  let c₁ : PackedHead := ⟨[],ddfLeftHGMarks xs.length⟩
+  let src := ddfHGChildRestoreImg .seek (macPackedTape a₀) (macPackedTape b₀) (macPackedTape c₀)
+  let dst := ddfHGChildRestoreImg .ready (macPackedTape a₁) (macPackedTape b₁) (macPackedTape c₁)
+  have On : residentTapeView P s=src := by
+    refine Prod.ext rfl (funext fun j => ?_)
+    obtain ⟨⟨i,v⟩,rfl⟩ := ddfBRUnframeNumber.symm.surjective j
+    change b ((ddfHGChildCutPorts₃ k).address (seedPort i v))=
+      (![macPackedTape a₀,macPackedTape b₀,macPackedTape c₀] : Fin 3 → Bool → Tape Bool)
+        (ddfBRUnframeNumber (seedPort i v)).1 (ddfBRUnframeNumber (seedPort i v)).2
+    rw [ddfHGChildCutAt₃,ddfLeftHGNumber]
+    fin_cases i
+    · exact A v
+    · exact B v
+    · exact (C v).trans (ddfLeftHGMark_tape xs.length 0 v).symm
+  have Low : warmSweepLive ddfHGChildRestoreCore t src dst := ddfHGChildRestoreLocal ap bp xs ys ax bx Len AN BN
+  have View (i : Nat) : residentTapeView P (M.run i s)=ddfHGChildRestoreCore.run i src :=
+    ((residentTapeRun P ddfHGChildRestoreCore s i).1).trans
+      (congrArg (ddfHGChildRestoreCore.run i) On)
+  let z := M.run t s
+  have EQ : residentTapeView P z=dst := (View t).trans Low.1
+  have Tag : z.1=.ready := congrArg Prod.fst EQ
+  have Stop : M.step z=none := by
+    simp only [M,FixedBitMultitape.step,residentTapeMachine,Tag,ddfHGChildRestoreCore,Option.map_none]
+  have Live : warmSweepLive M t s (.ready,z.2) := by
+    refine ⟨Prod.ext Tag rfl,?_⟩
+    intro i I Dead
+    have H (u : FixedBitMultitape.Config DdfHGChildRestorePhase (tapesR₀ k+1)) :
+        M.step u=none ↔ ddfHGChildRestoreCore.step (residentTapeView P u)=none := by
+      rcases u with ⟨q,d⟩
+      simp only [M,residentTapeMachine,residentTapeView,FixedBitMultitape.step,Option.map_eq_none_iff]
+    have X := (H _).mp Dead
+    rw [View] at X
+    exact Low.2 i I X
+  have Z : z=(.ready,z.2) := Prod.ext Tag rfl
+  have Last : M.step (.ready,z.2)=none := by simpa only [←Z] using Stop
+  have TapeAt (i : Fin 3) (v : Bool) :
+      z.2 (ddfBROwner₃ k (ddfHGChildCutRole i v))=
+        (![macPackedTape a₁,macPackedTape b₁,macPackedTape c₁] : Fin 3 → Bool → Tape Bool) i v := by
+    have E := congrFun (congrArg Prod.snd EQ) (seedPort i v)
+    simpa only [residentTapeView,P,ddfHGChildCutAt₃,dst,ddfHGChildRestoreImg,ddfLeftHGNumber] using E
+  exact ⟨z.2,warmSweep_firstHalt M _ _ _ Live Last,fun v => TapeAt 0 v,fun v => TapeAt 1 v,
+    fun v => (TapeAt 2 v).trans (ddfLeftHGMark_tape 0 xs.length v),
+    (residentTapeRun P ddfHGChildRestoreCore s t).2⟩
+
+private def ddfHGChildRestoreExtend {Q : Type} {N : Nat}
+    (A : FixedBitMultitape Q N) (B : FixedBitMultitape DdfHGChildRestorePhase N)
+    (admit : Q → Bool) : FixedBitMultitape (Q ⊕ DdfHGChildRestorePhase) N where
+  controlFinite := by
+    let : Finite Q := A.controlFinite
+    infer_instance
+  transition q h :=
+    let next := fun r => (B.transition r h).map fun (t,row) => (.inr t,row)
+    match q with
+    | .inl r =>
+      match A.transition r h with
+      | some (t,row) => some (.inl t,row)
+      | none => if admit r then next .seek else none
+    | .inr r => next r
+
+private theorem ddfHGChildRestoreJoined {Q : Type} {N : Nat}
+    (A : FixedBitMultitape Q N) (B : FixedBitMultitape DdfHGChildRestorePhase N) (admit : Q → Bool)
+    {t j : Nat} {s mid : FixedBitMultitape.Config Q N}
+    {out : Fin N → Tape Bool} (T : A.runToHalt t s=some (t,mid)) (Cut : admit mid.1=true)
+    (J : 0<j) (R : B.runToHalt j (.seek,mid.2)=some (j,(.ready,out))) :
+    (ddfHGChildRestoreExtend A B admit).runToHalt (t+j) (.inl s.1,s.2)=some (t+j,(.inr .ready,out)) := by
+  let M := ddfHGChildRestoreExtend A B admit
+  let left (u : FixedBitMultitape.Config Q N) : FixedBitMultitape.Config (Q ⊕ DdfHGChildRestorePhase) N :=
+    (.inl u.1,u.2)
+  let right (u : FixedBitMultitape.Config DdfHGChildRestorePhase N) :
+      FixedBitMultitape.Config (Q ⊕ DdfHGChildRestorePhase) N := (.inr u.1,u.2)
+  have LStep {u v} (H : A.step u=some v) : M.step (left u)=some (left v) := by
+    rcases u with ⟨q,b⟩
+    cases E : A.transition q (fun j => (b j).head) with
+    | none => simp only [FixedBitMultitape.step,E,Option.map_none,reduceCtorEq] at H
+    | some row =>
+      rcases row with ⟨q',row⟩
+      simp only [FixedBitMultitape.step,E,Option.map_some,Option.some.injEq] at H
+      rw [←H]
+      simp only [M,left,ddfHGChildRestoreExtend,FixedBitMultitape.step,E,Option.map_some]
+  have RStep (u : FixedBitMultitape.Config DdfHGChildRestorePhase N) :
+      M.step (right u)=(B.step u).map right := by
+    rcases u with ⟨q,d⟩
+    simp only [M,right,ddfHGChildRestoreExtend,FixedBitMultitape.step,Option.map_map,Function.comp_def]
+  obtain ⟨LAt,LStop,LLive⟩ := A.runToHalt_spec _ _ _ _ T
+  have Prefix := ddfHGLiftLive₃ A M left (fun E => LStep E) ⟨LAt,LLive⟩
+  let start : FixedBitMultitape.Config DdfHGChildRestorePhase N := (.seek,mid.2)
+  obtain ⟨RAt,RStop,RLive⟩ := B.runToHalt_spec start j j (.ready,out) R
+  obtain ⟨v,First⟩ : ∃ v, B.step start=some v := by
+    cases E : B.step start with
+    | none => exact (RLive 0 J E).elim
+    | some v => exact ⟨v,rfl⟩
+  have Before : A.transition mid.1 (fun i => (mid.2 i).head)=none := Option.map_eq_none_iff.mp LStop
+  have GateMap : M.step (left mid)=(B.step start).map right := by
+    simp only [M,left,right,start,ddfHGChildRestoreExtend,FixedBitMultitape.step,Before,Cut,ite_true,
+      Option.map_map,Function.comp_def]
+  have Gate : M.step (left mid)=some (right v) := by rw [GateMap,First,Option.map_some]
+  have After (i : Nat) : B.run i v=B.run (i+1) start := by
+    simp only [FixedBitMultitape.run,FixedBitMultitape.advance,First,Option.getD_some]
+  have Tail : warmSweepLive B (j-1) v (.ready,out) := by
+    refine ⟨?_,?_⟩
+    · rw [After,show j-1+1=j by omega]
+      exact RAt
+    · intro i I
+      rw [After]
+      exact RLive _ (by omega)
+  have Lift := ddfHGLiftLive₃ B M right (fun {u _v} E => by rw [RStep u,E,Option.map_some]) Tail
+  have Suffix := warmSweep_join M (warmSweep_one M Gate) Lift
+  simp only [show 1+(j-1)=j by omega] at Suffix
+  have Stop : M.step (right (.ready,out))=none := by rw [RStep,RStop,Option.map_none]
+  exact warmSweep_firstHalt M _ _ _ (warmSweep_join M Prefix Suffix) Stop
+
+/-- Fuse the old β halt with the first real left row on the original child
+    interval. The local six ports never select β or its one-mark loan. -/
+def warmDdfFirstResidualLeftHGChildInterval₃ {k : Nat} (hk : 0<k) (Hk : 1<k) :=
+  ddfHGChildRestoreExtend (warmDdfFirstResidualLeftHGChildBeta₃ hk Hk)
+    (residentTapeMachine (ddfHGChildCutPorts₃ k) ddfHGChildRestoreCore)
+    (fun q => match q with | .inr .ready => true | _ => false)
+
+private theorem ddfHGChildRestoreOff₃ (k : Nat) (a : Fin (tapesR₀ k+1))
+    (W : ∀ v, ddfBRWorkPair₃ k (16,v)≠a)
+    (S : ∀ side v, ddfBRSourcePair₃ k (side,v)≠a) :
+    (ddfHGChildCutPorts₃ k).select a=none := by
+  apply ddfBRPortOff
+  intro j E
+  obtain ⟨⟨i,v⟩,rfl⟩ := ddfBRUnframeNumber.symm.surjective j
+  change (ddfHGChildCutPorts₃ k).address (seedPort i v)=a at E
+  rw [ddfHGChildCutAt₃] at E
+  fin_cases i
+  · exact S true v E
+  · exact S false v E
+  · exact W v E
+
+private theorem ddfHGChildRestoreOffWork₃ (k : Nat) (i : Fin 21) (H : i≠16) (v : Bool) :
+    (ddfHGChildCutPorts₃ k).select (ddfBRWorkPair₃ k (i,v))=none := by
+  apply ddfHGChildRestoreOff₃
+  · intro u E
+    exact H (congrArg (fun x : Fin 21 × Bool => x.1) (ddfBRWorkPair_inj₃ k E)).symm
+  · intro side u E
+    have L := ddfBRWorkPair_low₃ k (i,v)
+    rw [←E] at L
+    exact (not_lt_of_ge (ddfBRSourcePair_high₃ k (side,u))) L
+
+private theorem ddfHGChildRestoreOffParent₃ (k : Nat) (v : Bool) :
+    (ddfHGChildCutPorts₃ k).select (ddfLeftHGMarkOwner₃ k v)=none := by
+  apply ddfHGChildRestoreOff₃
+  · intro u E
+    have L := ddfBRWorkPair_low₃ k (16,u)
+    rw [E] at L
+    exact (not_lt_of_ge (ddfHGChildMarkParentHigh₃ k v)) L
+  · intro side u E
+    have H := congrArg (fun a : Fin (tapesR₀ k+1) => a.val) E
+    cases side
+    · change (ddfLeftHGOwner₃ k 1 u).val=(ddfLeftHGOwner₃ k 2 v).val at H
+      rw [ddfLeftHGOwner_value₃,ddfLeftHGOwner_value₃] at H
+      change 3*engineSpan k+29+(if u then 1 else 0)=3*engineSpan k+20+(if v then 1 else 0) at H
+      have L : (if v then 1 else 0 : Nat)≤1 := by cases v <;> decide
+      omega
+    · change (ddfLeftHGOwner₃ k 0 u).val=(ddfLeftHGOwner₃ k 2 v).val at H
+      rw [ddfLeftHGOwner_value₃,ddfLeftHGOwner_value₃] at H
+      change 3*engineSpan k+35+(if u then 1 else 0)=3*engineSpan k+20+(if v then 1 else 0) at H
+      have L : (if v then 1 else 0 : Nat)≤1 := by cases v <;> decide
+      omega
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 1500000 in
+/-- The measured β capture returns the original packed child interval
+    via its own ruler, never revisiting the older prefix. -/
+theorem mountedWarmDdfFirstResidualLeftHGChildInterval₃ {k p : Nat} [Fact p.Prime]
+    (hk : 0<k) (Hk : 1<k) (e : Nat) (Pos : 0<e)
+    (F : Polynomial (ZMod p)) (Monic : F.Monic) (Degree : F.natDegree=e+1)
+    (s : Fin (tapes k) → Tape Bool)
+    (Ftail : ∀ v, s (divisorAddress k v)=prepackedWordTape []
+      (residentDenseCoefficients (PublicFactorInputCodec.rawWidth p) (e+1) F).flatten v)
+    (Width : ∀ v, initialBank₃ k s (address₃ k 2 v)=prepackedWordTape []
+      (List.replicate (PublicFactorInputCodec.rawWidth p) false) v)
+    (Work0 : ∀ i : Fin (engineSpan k), i≠1 →
+      s (oldAddress (engineAddress k 0 i))=Tape.mk₁ [])
+    (n : Nat) (old : Fin (tapes₃ k) → Tape Bool) (kept : List (ZMod p))
+    (Trace : (warmFixedFDdfSubX₃ hk Hk).runToHalt n
+      (.inl (.inl (start₃ k hk)),initialBank₃ k s)=some (n,(.inr (.inr .done),old)))
+    (Can : PublicFactorInputCodec.CanonicalDense kept)
+    (Read : ∀ v, old (address₃ k 4 v)=macPackedTape ⟨[],ddfLeftHGPad kept⟩ v)
+    (Count : ∀ v, old (oldAddress (oldAddress (highMarksAddress k v)))=
+      prepackedWordTape [] (List.replicate e true) v)
+    (Less : (PublicFactorOutputCodec.ofDense kept).natDegree<F.natDegree)
+    (Tiny : e-(e/2+1)=1 ∨ e-(e/2+1)=2)
+    (PosChildB : (e-(e/2+1))/2+1<(kept.drop (e/2+1)).length) :
+    let rs := denseCoeffs F (e+2)
+    let m := e/2+1
+    let W := PublicFactorInputCodec.rawWidth p+2
+    let K := m*W
+    let e' := e-m
+    let m' := e'/2+1
+    let J := 2*e+2+m'*W
+    let C := W*min kept.length (e+2)
+    let input := warmResetBank (ddfR0InitialBank₃ k s) (Tape.mk₁ [])
+    let w := PublicNonmonicPowerIngress.mountedWidth p
+    ∃ (prep cmp t j : Nat) (β : ZMod p) (captured out : Fin (tapesR₀ k+1) → Tape Bool),
+      β≠0 ∧ (kept.drop m).drop m'=[β] ∧
+      prep≤(4*PublicFactorInputCodec.rawWidth p+6)*(e+2)+7 ∧
+      0<cmp ∧ cmp≤(C+1)+(C+1) ∧ t≤prep+1+n+cmp ∧ j≤2*(w+2) ∧
+      (let T := (t+(3*t+4)+1)+(K+J)+ddfHGChildPositiveClock e'+1+j
+       (warmDdfFirstResidualLeftHGChildBeta₃ hk Hk).runToHalt T
+         (.inl (.inl (.inl (.inl (.inl (.inl (.inl .start)))))),input)=
+         some (T,(.inr .ready,captured)) ∧
+       (warmDdfFirstResidualLeftHGChildInterval₃ hk Hk).runToHalt (T+(m'*W+2))
+         (.inl (.inl (.inl (.inl (.inl (.inl (.inl (.inl .start))))))),input)=
+         some (T+(m'*W+2),(.inr .ready,out))) ∧
+      (∀ v, out (ddfBRSourcePair₃ k (true,v))=
+        macPackedTape ⟨(ddfLeftHGPad (rs.take m)).reverse,ddfLeftHGPad (rs.drop m)⟩ v) ∧
+      (∀ v, out (ddfBRSourcePair₃ k (false,v))=
+        macPackedTape ⟨(ddfLeftHGPad (kept.take m)).reverse,ddfLeftHGPad (kept.drop m)⟩ v) ∧
+      (∀ v, out (ddfBRWorkPair₃ k (16,v))=prepackedWordTape [] (List.replicate e' true) v) ∧
+      (∀ v, out (ddfBRWorkPair₃ k (18,v))=seedPlace ⟨[],canonicalBits w β.val⟩ v) ∧
+      (∀ v, out (ddfBRWorkPair₃ k (0,v))=seedPlace ⟨[],[true]⟩ v) ∧
+      (∀ v, out (ddfLeftHGMarkOwner₃ k v)=prepackedWordTape (List.replicate e true) [] v) ∧
+      ∀ a, (ddfHGChildCutPorts₃ k).select a=none → out a=captured a := by
+  intro rs m W K e' m' J C input w
+  obtain ⟨prep,cmp,t,j,β,b,captured,NZ,Single,Prep,PosCmp,Cmp,T,Cap,⟨_,Run⟩,
+    Beta,Mark,A,B,Work16,Parent,_,_⟩ :=
+    mountedWarmDdfFirstResidualLeftHGChildBeta₃ hk Hk e Pos F Monic Degree s Ftail Width
+      Work0 n old kept Trace Can Read Count Less Tiny PosChildB
+  have E' : m'=e' := by
+    rcases (show e'=1 ∨ e'=2 from Tiny) with E | E <;> simp [m',E]
+  have PosM : 0<m := by dsimp [m]; omega
+  have Mle : m≤e := by dsimp [m]; omega
+  have LenR : rs.length=e+2 := by simp [rs,denseCoeffs]
+  have LenA : (rs.drop m).length=e'+2 := by
+    rw [List.length_drop,LenR]
+    change e+2-m=e-m+2
+    omega
+  have More : m'<(kept.drop m).length := PosChildB
+  have Mkeep : m≤kept.length := by rw [List.length_drop] at More; omega
+  have PrefixA : rs.take m≠[] := by
+    intro N
+    have H := congrArg List.length N
+    have E : m≤rs.length := by omega
+    rw [List.length_take,Nat.min_eq_left E,List.length_nil] at H
+    omega
+  have PrefixB : kept.take m≠[] := by
+    intro N
+    have H := congrArg List.length N
+    rw [List.length_take,Nat.min_eq_left Mkeep,List.length_nil] at H
+    omega
+  obtain ⟨ap,AP⟩ := ddfHGChildRestorePastSep (rs.take m) PrefixA
+  obtain ⟨bp,BP⟩ := ddfHGChildRestorePastSep (kept.take m) PrefixB
+  let xs := (rs.drop m).take m'
+  let ys := (kept.drop m).take m'
+  let ax := (rs.drop m).drop m'
+  let bx := (kept.drop m).drop m'
+  have X : xs.length=m' := by
+    change ((rs.drop m).take m').length=m'
+    exact List.length_take_of_le (show m'≤(rs.drop m).length by omega)
+  have Y : ys.length=m' := by
+    change ((kept.drop m).take m').length=m'
+    exact List.length_take_of_le More.le
+  have Ax : ax≠[] := by
+    intro N
+    have H := congrArg List.length N
+    change ((rs.drop m).drop m').length=0 at H
+    rw [List.length_drop,LenA] at H
+    omega
+  have Bx : bx≠[] := by
+    change bx=[β] at Single
+    rw [Single]
+    exact List.cons_ne_nil β []
+  have RA (v : Bool) : captured (ddfBRSourcePair₃ k (true,v))=
+      macPackedTape ⟨(ddfLeftHGPad xs).reverse++(.sep::ap),ddfLeftHGPad ax⟩ v := by
+    have H := A v
+    change captured (ddfBRSourcePair₃ k (true,v))=
+      macPackedTape ⟨(ddfLeftHGPad xs).reverse++(ddfLeftHGPad (rs.take m)).reverse,ddfLeftHGPad ax⟩ v at H
+    rw [AP] at H
+    exact H
+  have RB (v : Bool) : captured (ddfBRSourcePair₃ k (false,v))=
+      macPackedTape ⟨(ddfLeftHGPad ys).reverse++(.sep::bp),ddfLeftHGPad bx⟩ v := by
+    have H := B v
+    change captured (ddfBRSourcePair₃ k (false,v))=
+      macPackedTape ⟨(ddfLeftHGPad ys).reverse++(ddfLeftHGPad (kept.take m)).reverse,ddfLeftHGPad [β]⟩ v at H
+    rw [BP] at H
+    change bx=[β] at Single
+    rw [Single]
+    exact H
+  have RC (v : Bool) : captured (ddfBRWorkPair₃ k (16,v))=
+      prepackedWordTape (List.replicate xs.length true) [] v := by
+    rw [X,E']
+    exact Work16 v
+  obtain ⟨out,Restore,Aout,Bout,Marks,Keep⟩ :=
+    ddfHGChildRestoreMounted₃ captured ap bp xs ys ax bx (X.trans Y.symm) Ax Bx RA RB RC
+  have Jpos : 0<xs.length*(PublicFactorInputCodec.rawWidth p+2)+2 := by omega
+  have Whole := ddfHGChildRestoreJoined (warmDdfFirstResidualLeftHGChildBeta₃ hk Hk)
+    (residentTapeMachine (ddfHGChildCutPorts₃ k) ddfHGChildRestoreCore)
+    (fun q => match q with | .inr .ready => true | _ => false) Run rfl Jpos Restore
+  have Xjoin : xs++ax=rs.drop m := List.take_append_drop _ _
+  have Yjoin : ys++bx=kept.drop m := List.take_append_drop _ _
+  refine ⟨prep,cmp,t,j,β,captured,out,NZ,Single,Prep,PosCmp,Cmp,T,Cap,⟨Run,?_⟩,?_,?_,?_,?_,?_,?_,Keep⟩
+  · unfold warmDdfFirstResidualLeftHGChildInterval₃
+    rw [X] at Whole
+    exact Whole
+  · intro v
+    have H := Aout v
+    rw [Xjoin,←AP] at H
+    exact H
+  · intro v
+    have H := Bout v
+    rw [Yjoin,←BP] at H
+    exact H
+  · intro v
+    have H := Marks v
+    rw [X,E'] at H
+    exact H
+  · intro v
+    exact (Keep _ (ddfHGChildRestoreOffWork₃ k 18 (by decide) v)).trans (Beta v)
+  · intro v
+    exact (Keep _ (ddfHGChildRestoreOffWork₃ k 0 (by decide) v)).trans (Mark v)
+  · intro v
+    exact (Keep _ (ddfHGChildRestoreOffParent₃ k v)).trans (Parent v)
+
 end DdfBRProduct
 
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ColdFirstRelay.ColdFinalRelay
