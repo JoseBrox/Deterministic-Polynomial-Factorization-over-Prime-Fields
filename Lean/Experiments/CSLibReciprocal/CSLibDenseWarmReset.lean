@@ -1355,6 +1355,959 @@ private theorem ddfBRPortsApart₃ (k : Nat) :
       rw [←J,ddfBRUnframeAt₃,ddfBRLeadAt₃] at K
       exact (H _ _ _ _ (ddfBROwner_inj₃ k K.symm)).elim
 
+local macro "ddf_hgcd_origin " m:ident x:ident : term =>
+  pure ⟨Lean.mkIdent ((Lean.Name.num (`_private ++ m.getId) 0) ++ x.getId)⟩
+
+private def ddfHGCDFirstRightRole (i : Fin 3) (v : Bool) :
+    (Bool × Bool) ⊕ (Fin 21 × Bool) :=
+  ![.inl (false,v),.inr (18,v),.inr (0,v)] i
+
+private def ddfHGCDFirstRightPorts₃ (k : Nat) : ResidentTapeLanes 6 (tapesR₀ k+1) :=
+  macStaticLanes (fun j => ddfBROwner₃ k (ddfHGCDFirstRightRole (ddfBRUnframeNumber j).1
+    (ddfBRUnframeNumber j).2))
+    (by
+      intro i j E
+      apply ddfBRUnframeNumber.injective
+      exact (by decide : Function.Injective
+        (fun q : Fin 3 × Bool => ddfHGCDFirstRightRole q.1 q.2)) (ddfBROwner_inj₃ k E))
+
+private theorem ddfHGCDFirstRightAt₃ (k : Nat) (i : Fin 3) (v : Bool) :
+    (ddfHGCDFirstRightPorts₃ k).address (seedPort i v)=ddfBROwner₃ k (ddfHGCDFirstRightRole i v) := by
+  change ddfBROwner₃ k (ddfHGCDFirstRightRole
+    (ddfBRUnframeNumber (ddfBRUnframeNumber.symm (i,v))).1
+    (ddfBRUnframeNumber (ddfBRUnframeNumber.symm (i,v))).2)=_
+  rw [Equiv.apply_symm_apply]
+
+private abbrev DdfHGCDFirstPhase :=
+  DenseMACUnframePhase ⊕ ((Bool × DenseMACUnframePhase) ⊕ FlatBaseWipeLanePhase)
+
+private def ddfHGCDFirstMark₃ (k : Nat) (v : Bool) : Fin (tapesR₀ k+1) :=
+  ddfBRWorkPair₃ k (6,v)
+
+private def ddfHGCDFirstOnMark₃ (k : Nat) (j : Fin (tapesR₀ k+1)) : Prop :=
+  j=ddfHGCDFirstMark₃ k false ∨ j=ddfHGCDFirstMark₃ k true
+
+private instance ddfHGCDFirstDecideMark₃ (k : Nat) (j : Fin (tapesR₀ k+1)) :
+    Decidable (ddfHGCDFirstOnMark₃ k j) := by
+  unfold ddfHGCDFirstOnMark₃
+  infer_instance
+
+private def ddfHGCDFirstHit (q r : DenseMACUnframePhase) (d : Option Dir) : Bool :=
+  match q,r,d with | .back,.back,some .left => true | _,_,_ => false
+
+private def ddfHGCDFirstFinish (q r : DenseMACUnframePhase) : Bool :=
+  match q,r with | .back,.ready => true | _,_ => false
+
+private def ddfHGCDFirstWipeRow₃ (k : Nat) (q : FlatBaseWipeLanePhase)
+    (h : Fin (tapesR₀ k+1) → Bool) : FlatBaseWipeLanePhase × Row (tapesR₀ k+1) :=
+  let p := fun v => ddfBRWorkPair₃ k (0,v)
+  let plan := correctionWipeHeadPlan (h (p false)) q
+  (plan.1,fun j =>
+    let lane := if j=p false then some false else if j=p true then some true else none
+    (ddf_hgcd_origin FactorizationAlgebra.MountedToomFixedSchedule
+      PrimeFieldTapeLedger.ReducedAddTape.toomConventionalAction)
+      (h j) (lane.bind (reciprocalHighHeadInstruction plan.2 (fun v => h (p v)))))
+
+/-- Both source passes are the original unframer. The right backward
+    pass alone prepends to the already live count, excluding its first
+    separator. The first cleanup row is the original gather row. -/
+private def ddfHGCDFirstRaw₃ (k : Nat) :
+    FixedBitMultitape DdfHGCDFirstPhase (tapesR₀ k+1) where
+  controlFinite := by
+    let : Finite FlatBaseWipeLanePhase :=
+      ddf_hgcd_origin CSLibDenseMACPrefix PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macCountFinite
+    infer_instance
+  transition q h :=
+    let L := residentTapeMachine (ddfBRUnframePorts₃ k) denseMACUnframe
+    let P := ddfHGCDFirstRightPorts₃ k
+    let R := residentTapeMachine P denseMACUnframe
+    match q with
+    | .inl q =>
+      match L.transition q h with
+      | some (r,row) => some (.inl r,row)
+      | none =>
+        match q with
+        | .ready => some (.inr (.inl (false,.copy)),fun j =>
+            (h j,if ddfHGCDFirstOnMark₃ k j then some .left else none))
+        | _ => none
+    | .inr (.inl (seen,.ready)) =>
+      if seen then
+        let z := ddfHGCDFirstWipeRow₃ k .gather h
+        some (.inr (.inr z.1),z.2)
+      else none
+    | .inr (.inl (seen,q)) =>
+      (R.transition q h).map fun (r,row) =>
+        let sep := ddfHGCDFirstHit q r (row (P.address (seedPort 2 false))).2
+        let finish := ddfHGCDFirstFinish q r
+        (.inr (.inl (seen || sep,r)),fun j =>
+          if ddfHGCDFirstOnMark₃ k j then
+            if finish then (h j,some .right)
+            else if seen && sep then (true,some .left) else (h j,none)
+          else row j)
+    | .inr (.inr .ready) => none
+    | .inr (.inr q) =>
+      let z := ddfHGCDFirstWipeRow₃ k q h
+      some (.inr (.inr z.1),z.2)
+
+private def ddfHGCDFirstRightBank₃ (k : Nat) (b : Fin (tapesR₀ k+1) → Tape Bool) :
+    Fin (tapesR₀ k+1) → Tape Bool :=
+  fun j => if ddfHGCDFirstOnMark₃ k j then (b j).move .left else b j
+
+private theorem ddfHGCDFirstRightGate₃ (k : Nat) (b : Fin (tapesR₀ k+1) → Tape Bool) :
+    (ddfHGCDFirstRaw₃ k).step (.inl .ready,b) =
+      some (.inr (.inl (false,.copy)),ddfHGCDFirstRightBank₃ k b) := by
+  change some ((.inr (.inl (false,.copy)) : DdfHGCDFirstPhase),fun j =>
+    warmResetApply ((b j).head,if ddfHGCDFirstOnMark₃ k j then some .left else none) (b j)) = _
+  apply congrArg some
+  refine Prod.ext rfl (funext fun j => ?_)
+  by_cases J : ddfHGCDFirstOnMark₃ k j <;>
+    simp only [ddfHGCDFirstRightBank₃,J,ite_true,ite_false,warmResetApply,Tape.write_self]
+
+private theorem ddfHGCDFirstMarkOffWork₃ (k : Nat) (i : Fin 21) (H : i≠6) (v : Bool) :
+    ¬ddfHGCDFirstOnMark₃ k (ddfBRWorkPair₃ k (i,v)) := by
+  have E (u : Bool) : ddfBRWorkPair₃ k (i,v)≠ddfHGCDFirstMark₃ k u := by
+    intro K
+    exact H (congrArg (fun q : Fin 21 × Bool => q.1) (ddfBRWorkPair_inj₃ k K))
+  exact fun H' => H'.elim (E false) (E true)
+
+private theorem ddfHGCDFirstMarkOffSource₃ (k : Nat) (side v : Bool) :
+    ¬ddfHGCDFirstOnMark₃ k (ddfBRSourcePair₃ k (side,v)) := by
+  have E (u : Bool) : ddfBRSourcePair₃ k (side,v)≠ddfHGCDFirstMark₃ k u := by
+    intro K
+    have H := ddfBRWorkPair_low₃ k (6,u)
+    change (ddfHGCDFirstMark₃ k u).val<engineSpan k at H
+    rw [←K] at H
+    exact (not_lt_of_ge (ddfBRSourcePair_high₃ k (side,v))) H
+  exact fun H' => H'.elim (E false) (E true)
+
+open PrimeFieldFactorization in
+/-- Reach the real right COPY after the old paid left unframe and one
+    moving successor row. No right operand or product is acquired here. -/
+private theorem mountedDdfHGCDFirstRightStart₃ {k p : Nat} [Fact p.Prime]
+    (bank : Fin (tapesR₀ k+1) → Tape Bool) (rs : List (ZMod p))
+    (Blank : ∀ i, bank ((warmDdfC0LoanPorts₃ k).address i)=Tape.mk₁ [])
+    (R : ∀ v, bank (ddfBRSourcePair₃ k (true,v))=macPackedTape
+      ⟨[],PublicFactorInputCodec.paddedCoefficients rs⟩ v) :
+    let W := PublicNonmonicPowerIngress.mountedWidth p
+    ∃ (j : Nat) (out : Fin (tapesR₀ k+1) → Tape Bool),
+      j≤2*(rs.length*(W+1)+1)+1 ∧
+      (ddfHGCDFirstRaw₃ k).run j (.inl .copy,bank)=(.inr (.inl (false,.copy)),out) ∧
+      (∀ v, out (ddfBRWorkPair₃ k (17,v))=seedPlace
+        ⟨[],rs.flatMap (fun x => canonicalBits W x.val)⟩ v) ∧
+      (∀ v, out (ddfHGCDFirstMark₃ k v)=
+        (seedPlace ⟨[],List.replicate rs.length true⟩ v).move .left) ∧
+      (∀ v, out (ddfBRSourcePair₃ k (true,v))=bank (ddfBRSourcePair₃ k (true,v))) ∧
+      ∀ a, (ddfBRUnframePorts₃ k).select a=none → ¬ddfHGCDFirstOnMark₃ k a → out a=bank a := by
+  intro W
+  let P := ddfBRUnframePorts₃ k
+  let A := residentTapeMachine P denseMACUnframe
+  let M := ddfHGCDFirstRaw₃ k
+  let n := 2*(rs.length*(W+1)+1)
+  let z := A.run n (.copy,bank)
+  let out := ddfHGCDFirstRightBank₃ k z.2
+  have H (v : Bool) : bank (P.address (seedPort 0 v)) =
+      macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients rs⟩ v := by
+    rw [ddfBRUnframeAt₃]
+    exact R v
+  have B (i : Fin 3) (I : i≠0) (v : Bool) :
+      bank (P.address (seedPort i v))=seedPlace ⟨[],[]⟩ v := by
+    rw [ddfBRUnframeAt₃]
+    fin_cases i
+    · exact (I rfl).elim
+    · exact Blank _
+    · exact Blank _
+  obtain ⟨Tag,Stop,Owner,Raw,Count,Frame⟩ := mountedDenseMACUnframe P bank [] rs H B
+  have E (u v : FixedBitMultitape.Config DenseMACUnframePhase (tapesR₀ k+1))
+      (S : A.step u=some v) : M.advance (.inl u.1,u.2)=(.inl v.1,v.2) := by
+    exact (ddf_hgcd_origin CSLibDenseMACPrefix
+      PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macMonicEmbedStep) A M Sum.inl
+      (by
+        intro q h r row Step
+        simp only [A,P,M,ddfHGCDFirstRaw₃,Step]) u v S
+  have Gate : M.advance (.inl z.1,z.2)=(.inr (.inl (false,.copy)),out) := by
+    change z.1=.ready at Tag
+    rw [Tag]
+    change ((ddfHGCDFirstRaw₃ k).step (.inl .ready,z.2)).getD _=_
+    rw [ddfHGCDFirstRightGate₃]
+    rfl
+  obtain ⟨j,J,Run⟩ := (ddf_hgcd_origin CSLibDenseMACPrefix
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.foldRouteRun) A M Sum.inl E
+      (.copy,bank) n z rfl Stop (.inr (.inl (false,.copy)),out) Gate
+  refine ⟨j,out,J,Run,?_,?_,?_,?_⟩
+  · intro v
+    have H := Raw v
+    rw [ddfBRUnframeAt₃] at H
+    simp only [out,ddfHGCDFirstRightBank₃,
+      ddfHGCDFirstMarkOffWork₃ k 17 (by decide) v,ite_false]
+    exact H
+  · intro v
+    have H := Count v
+    rw [ddfBRUnframeAt₃] at H
+    have I : ddfHGCDFirstOnMark₃ k (ddfHGCDFirstMark₃ k v) := by
+      cases v
+      · exact Or.inl rfl
+      · exact Or.inr rfl
+    simp only [out,ddfHGCDFirstRightBank₃,I,ite_true]
+    exact congrArg (fun t : Tape Bool => t.move .left) H
+  · intro v
+    have H := Owner v
+    rw [ddfBRUnframeAt₃] at H
+    simp only [out,ddfHGCDFirstRightBank₃,ddfHGCDFirstMarkOffSource₃ k true v,ite_false]
+    exact H
+  · intro a A' M'
+    simpa only [out,ddfHGCDFirstRightBank₃,M',ite_false] using Frame a A'
+
+private theorem ddfHGCDFirstSelectOffMark₃ (k : Nat) (v : Bool) :
+    (ddfHGCDFirstRightPorts₃ k).select (ddfHGCDFirstMark₃ k v)=none := by
+  let P := ddfHGCDFirstRightPorts₃ k
+  change P.select (ddfHGCDFirstMark₃ k v)=none
+  cases E : P.select (ddfHGCDFirstMark₃ k v) with
+  | none => rfl
+  | some j =>
+    have H := P.exactSelect _ _ E
+    let u := ddfBRUnframeNumber j
+    have Hport : seedPort u.1 u.2=j := ddfBRUnframeNumber.symm_apply_apply j
+    rw [←Hport] at H
+    change (ddfHGCDFirstRightPorts₃ k).address (seedPort u.1 u.2)=_ at H
+    rw [ddfHGCDFirstRightAt₃] at H
+    change ddfBROwner₃ k (ddfHGCDFirstRightRole u.1 u.2)=ddfBROwner₃ k (.inr (6,v)) at H
+    have Apart (i : Fin 3) (a b : Bool) :
+        ddfHGCDFirstRightRole i a≠.inr (6,b) := by
+      revert i a b
+      decide
+    exact (Apart u.1 u.2 v (ddfBROwner_inj₃ k H)).elim
+
+private theorem ddfHGCDFirstMarkOffRight₃ (k : Nat) (j : Fin 6) :
+    ¬ddfHGCDFirstOnMark₃ k ((ddfHGCDFirstRightPorts₃ k).address j) := by
+  have H (v : Bool) : (ddfHGCDFirstRightPorts₃ k).address j≠ddfHGCDFirstMark₃ k v := by
+    intro E
+    have S := (ddfHGCDFirstRightPorts₃ k).selected j
+    rw [E,ddfHGCDFirstSelectOffMark₃] at S
+    cases S
+  exact fun E => E.elim (H false) (H true)
+
+/-- One actual right-unframer row in the upper controller. The six old
+    projected tapes execute exactly the old row; the extra pair follows
+    only the count-bearing rows and the real final turn. -/
+private theorem ddfHGCDFirstRight_commute₃ (k : Nat)
+    (b : Fin (tapesR₀ k+1) → Tape Bool) (seen : Bool)
+    (q r : DenseMACUnframePhase) (a : Row 6)
+    (LiveQ : q≠.ready)
+    (E : denseMACUnframe.transition q
+      (fun i => (b ((ddfHGCDFirstRightPorts₃ k).address i)).head)=some (r,a)) :
+    let P := ddfHGCDFirstRightPorts₃ k
+    let hit := ddfHGCDFirstHit q r (a (seedPort 2 false)).2
+    let finish := ddfHGCDFirstFinish q r
+    ∃ out : Fin (tapesR₀ k+1) → Tape Bool,
+      (ddfHGCDFirstRaw₃ k).step (.inr (.inl (seen,q)),b)=
+        some (.inr (.inl (seen || hit,r)),out) ∧
+      residentTapeView P (r,out)=denseMACUnframe.advance (residentTapeView P (q,b)) ∧
+      (∀ v, out (ddfHGCDFirstMark₃ k v)=
+        if finish then (b (ddfHGCDFirstMark₃ k v)).move .right
+        else if seen && hit then ((b (ddfHGCDFirstMark₃ k v)).write true).move .left
+        else b (ddfHGCDFirstMark₃ k v)) ∧
+      ∀ j, P.select j=none → ¬ddfHGCDFirstOnMark₃ k j → out j=b j := by
+  intro P hit finish
+  let h := fun j : Fin (tapesR₀ k+1) => (b j).head
+  let a₀ : Row (tapesR₀ k+1) := fun j =>
+    match P.select j with | some i => a i | none => (h j,none)
+  let a₁ : Row (tapesR₀ k+1) := fun j =>
+    if ddfHGCDFirstOnMark₃ k j then
+      if finish then (h j,some .right)
+      else if seen && hit then (true,some .left) else (h j,none)
+    else a₀ j
+  let out := fun j => warmResetApply (a₁ j) (b j)
+  have On (i : Fin 6) : a₀ (P.address i)=a i := by
+    simp only [a₀,P.selected]
+  have EL : denseMACUnframe.transition q (fun i => (b (P.address i)).head)=some (r,a) := E
+  have Low : (residentTapeMachine P denseMACUnframe).transition q h=some (r,a₀) := by
+    change (denseMACUnframe.transition q
+      (fun i => (b (P.address i)).head)).map _=_
+    simp only [EL,Option.map_some]
+    refine congrArg (fun row : Row (tapesR₀ k+1) => some (r,row)) (funext fun j => ?_)
+    unfold a₀
+    cases P.select j <;> rfl
+  have High : (ddfHGCDFirstRaw₃ k).transition (.inr (.inl (seen,q))) h=
+      some (.inr (.inl (seen || hit,r)),a₁) := by
+    cases q with
+    | ready => exact (LiveQ rfl).elim
+    | copy =>
+      change ((residentTapeMachine P denseMACUnframe).transition .copy h).map _=_
+      rw [Low]; rfl
+    | back =>
+      change ((residentTapeMachine P denseMACUnframe).transition .back h).map _=_
+      have A : a₀ ((ddfHGCDFirstRightPorts₃ k).address (seedPort 2 false))=a (seedPort 2 false) := On _
+      simp only [Low,Option.map_some,A,a₁,hit,finish]
+  refine ⟨out,?_,?_,?_,?_⟩
+  · change ((ddfHGCDFirstRaw₃ k).transition (.inr (.inl (seen,q))) h).map _=_
+    rw [High]; rfl
+  · have H (i : Fin 6) : a₁ (P.address i)=a i := by
+      have K : ¬ddfHGCDFirstOnMark₃ k (P.address i) := ddfHGCDFirstMarkOffRight₃ k i
+      simpa only [a₁,K,ite_false] using On i
+    have Step : denseMACUnframe.step (q,fun i => b (P.address i))=
+        some (r,fun i => warmResetApply (a i) (b (P.address i))) := by
+      change (denseMACUnframe.transition q (fun i => (b (P.address i)).head)).map _=_
+      rw [EL]; rfl
+    change (r,fun i => out (P.address i))=
+      (denseMACUnframe.step (q,fun i => b (P.address i))).getD _
+    rw [Step]
+    refine Prod.ext rfl (funext fun i => ?_)
+    change warmResetApply (a₁ (P.address i)) (b (P.address i))=_
+    simp only [H i,Option.getD_some]
+  · intro v
+    have J : ddfHGCDFirstOnMark₃ k (ddfHGCDFirstMark₃ k v) := by
+      cases v
+      · exact Or.inl rfl
+      · exact Or.inr rfl
+    by_cases F : finish
+    · simp [out,a₁,J,F,warmResetApply,h]
+    · by_cases C : seen && hit
+      · simp [out,a₁,J,F,C,warmResetApply]
+      · simp [out,a₁,J,F,C,warmResetApply,h]
+  · intro j J M
+    simp only [out,a₁,M,ite_false,a₀,J,warmResetApply,h,Tape.write_self]
+
+private theorem ddfHGCDFirstMarkPrepend (bits : List Bool) (v : Bool) :
+    (((seedPlace ⟨[],bits⟩ v).move .left).write true).move .left =
+      (seedPlace ⟨[],true::bits⟩ v).move .left := by
+  have Code : wordBitCode true v=true := by cases v <;> rfl
+  have H : ((seedPlace ⟨[],bits⟩ v).move .left).write true =
+      seedPlace ⟨[],true::bits⟩ v := by
+    simp only [(ddf_hgcd_origin CSLibReciprocalSeedTransfer
+      PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedPlace_mk),Tape.mk₂,List.map_nil,
+      List.map_cons,Code,Tape.move_left_mk',ListBlank.tail_mk,List.tail_nil,
+      ListBlank.head_mk,List.headI_nil,Tape.write_mk',ListBlank.cons_mk]
+    rfl
+  exact congrArg (fun t : Tape Bool => t.move .left) H
+
+private abbrev ddfHGCDFirstOldRow :=
+  ddf_hgcd_origin CSLibDenseMACPrefix PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macUnframeRow
+
+/-- A separator is detected by the old live backward row, not by a
+    Boolean data digit or a charged reread. The first such row only
+    sets the latch; later such rows prepend one real count cell. -/
+private theorem ddfHGCDFirstRight_sep₃ (k : Nat)
+    (b : Fin (tapesR₀ k+1) → Tape Bool) (seen : Bool) (bits : List Bool)
+    (S : macPackedRead (fun v =>
+      (b ((ddfHGCDFirstRightPorts₃ k).address (seedPort 0 v))).head)=some .sep)
+    (C : (b ((ddfHGCDFirstRightPorts₃ k).address (seedPort 2 false))).head=true)
+    (On : ∀ v, b (ddfHGCDFirstMark₃ k v)=(seedPlace ⟨[],bits⟩ v).move .left) :
+    let P := ddfHGCDFirstRightPorts₃ k
+    ∃ out : Fin (tapesR₀ k+1) → Tape Bool,
+      (ddfHGCDFirstRaw₃ k).step (.inr (.inl (seen,.back)),b)=some (.inr (.inl (true,.back)),out) ∧
+      residentTapeView P (.back,out)=denseMACUnframe.advance (residentTapeView P (.back,b)) ∧
+      (∀ v, out (ddfHGCDFirstMark₃ k v)=
+        (seedPlace ⟨[],if seen then true::bits else bits⟩ v).move .left) ∧
+      ∀ j, P.select j=none → ¬ddfHGCDFirstOnMark₃ k j → out j=b j := by
+  intro P
+  let h := fun j : Fin 6 => (b (P.address j)).head
+  let a := ddfHGCDFirstOldRow h (some .left) none (some .left) none none
+  have E : denseMACUnframe.transition .back h=some (.back,a) := by
+    change macPackedRead (fun v => h (seedPort 0 v))=some .sep at S
+    change h (seedPort 2 false)=true at C
+    cases L : h (seedPort 1 false) <;> simp [denseMACUnframe,a,S,C,L]
+  have L : (a (seedPort 2 false)).2=some .left := rfl
+  obtain ⟨out,Run,Old,Mark,Keep⟩ :=
+    ddfHGCDFirstRight_commute₃ k b seen .back .back a (by decide) E
+  refine ⟨out,?_,Old,?_,Keep⟩
+  · cases seen <;> simpa [ddfHGCDFirstHit,L] using Run
+  · intro v
+    have H := Mark v
+    cases seen with
+    | false => simpa [ddfHGCDFirstHit,ddfHGCDFirstFinish,L,On v] using H
+    | true => simpa [ddfHGCDFirstHit,ddfHGCDFirstFinish,L,On v,ddfHGCDFirstMarkPrepend] using H
+
+/-- The original return row with both scratch probes empty restores
+    count6’s left fence simultaneously. It is not a top-level halt. -/
+private theorem ddfHGCDFirstRight_turn₃ (k : Nat)
+    (b : Fin (tapesR₀ k+1) → Tape Bool) (bits : List Bool)
+    (R : (b ((ddfHGCDFirstRightPorts₃ k).address (seedPort 1 false))).head=false)
+    (C : (b ((ddfHGCDFirstRightPorts₃ k).address (seedPort 2 false))).head=false)
+    (On : ∀ v, b (ddfHGCDFirstMark₃ k v)=(seedPlace ⟨[],bits⟩ v).move .left) :
+    let P := ddfHGCDFirstRightPorts₃ k
+    ∃ out : Fin (tapesR₀ k+1) → Tape Bool,
+      (ddfHGCDFirstRaw₃ k).step (.inr (.inl (true,.back)),b)=some (.inr (.inl (true,.ready)),out) ∧
+      residentTapeView P (.ready,out)=denseMACUnframe.advance (residentTapeView P (.back,b)) ∧
+      (∀ v, out (ddfHGCDFirstMark₃ k v)=seedPlace ⟨[],bits⟩ v) ∧
+      ∀ j, P.select j=none → ¬ddfHGCDFirstOnMark₃ k j → out j=b j := by
+  intro P
+  let h := fun j : Fin 6 => (b (P.address j)).head
+  let a := ddfHGCDFirstOldRow h (some .right) (some .right) (some .right) none none
+  have E : denseMACUnframe.transition .back h=some (.ready,a) := by
+    change h (seedPort 1 false)=false at R
+    change h (seedPort 2 false)=false at C
+    simp [denseMACUnframe,a,R,C]
+  obtain ⟨out,Run,Old,Mark,Keep⟩ :=
+    ddfHGCDFirstRight_commute₃ k b true .back .ready a (by decide) E
+  refine ⟨out,by simpa using Run,Old,?_,Keep⟩
+  intro v
+  simpa [ddfHGCDFirstFinish,On v] using Mark v
+
+
+private abbrev ddfHGCDFirstImage :=
+  ddf_hgcd_origin CSLibDenseMACPrefix PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macUnframeImg
+
+private abbrev ddfHGCDFirstRawCells :=
+  ddf_hgcd_origin CSLibDenseMACPrefix PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macRawCells
+
+private abbrev ddfHGCDFirstMarkCells :=
+  ddf_hgcd_origin CSLibDenseMACPrefix PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macRecordCells
+
+private abbrev ddfHGCDFirstRead :=
+  ddf_hgcd_origin CSLibDenseMACPrefix PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macUnframeRead
+
+private abbrev ddfHGCDFirstOcc :=
+  ddf_hgcd_origin CSLibDenseMACPrefix PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macUnframeOcc
+
+private abbrev ddfHGCDFirstOldBack :=
+  ddf_hgcd_origin CSLibDenseMACPrefix PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macUnframeBack
+
+private abbrev ddfHGCDFirstOldDone :=
+  ddf_hgcd_origin CSLibDenseMACPrefix PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macUnframeDone
+
+/-- The actual right backward pass. The literal preceding packed history
+    stays in place. Count6 gains all encountered separator marks except
+    the first one if it was not already seen. The final row restores the
+    two stream fences and the joined count. This is a live cut, not halt. -/
+private theorem ddfHGCDFirstRight_backs₃ (k : Nat) (e l : List PackedCell) :
+    ∀ (t : List PackedCell) (rp cp bits : List Bool) (seen : Bool)
+      (b : Fin (tapesR₀ k+1) → Tape Bool),
+    let P := ddfHGCDFirstRightPorts₃ k
+    (seen=true ∨ ddfHGCDFirstMarkCells l≠[]) →
+    residentTapeView P (.back,b)=ddfHGCDFirstImage .back true ⟨l++e,t⟩
+      ⟨ddfHGCDFirstRawCells l,rp⟩ ⟨ddfHGCDFirstMarkCells l,cp⟩ →
+    (∀ v, b (ddfHGCDFirstMark₃ k v)=(seedPlace ⟨[],bits⟩ v).move .left) →
+    ∃ out : Fin (tapesR₀ k+1) → Tape Bool,
+      warmSweepLive (ddfHGCDFirstRaw₃ k) (l.length+1)
+        (.inr (.inl (seen,.back)),b) (.inr (.inl (true,.ready)),out) ∧
+      residentTapeView P (.ready,out)=ddfHGCDFirstImage .ready false ⟨e,l.reverse++t⟩
+        ⟨[],(ddfHGCDFirstRawCells l).reverse++rp⟩
+        ⟨[],(ddfHGCDFirstMarkCells l).reverse++cp⟩ ∧
+      (∀ v, out (ddfHGCDFirstMark₃ k v)=seedPlace
+        ⟨[],((ddfHGCDFirstMarkCells l).drop (if seen then 0 else 1)).reverse++bits⟩ v) ∧
+      ∀ j, P.select j=none → ¬ddfHGCDFirstOnMark₃ k j → out j=b j := by
+  let M := ddfHGCDFirstRaw₃ k
+  have One {u v : FixedBitMultitape.Config DdfHGCDFirstPhase (tapesR₀ k+1)}
+      (H : M.step u=some v) : warmSweepLive M 1 u v := by
+    refine ⟨?_,?_⟩
+    · change (M.step u).getD u=v
+      rw [H]
+      rfl
+    · intro i I
+      have E : i=0 := by omega
+      subst i
+      change M.step u≠none
+      rw [H]
+      exact Option.some_ne_none _
+  induction l with
+  | nil =>
+    intro t rp cp bits seen b P Hit View On
+    have Hit' : seen=true := by
+      rcases Hit with F | F
+      · exact F
+      · exact (F rfl).elim
+    subst seen
+    change residentTapeView P (.back,b)=ddfHGCDFirstImage .back true
+      ⟨e,t⟩ ⟨[],rp⟩ ⟨[],cp⟩ at View
+    have R : (b (P.address (seedPort 1 false))).head=false := by
+      exact (congrArg (fun z : FixedBitMultitape.Config DenseMACUnframePhase 6 =>
+        (z.2 (seedPort 1 false)).head) View).trans
+          (ddfHGCDFirstOcc .back ⟨e,t⟩ ⟨[],rp⟩ ⟨[],cp⟩ false)
+    have C : (b (P.address (seedPort 2 false))).head=false := by
+      exact (congrArg (fun z : FixedBitMultitape.Config DenseMACUnframePhase 6 =>
+        (z.2 (seedPort 2 false)).head) View).trans
+          (ddfHGCDFirstOcc .back ⟨e,t⟩ ⟨[],rp⟩ ⟨[],cp⟩ true)
+    obtain ⟨out,Row,Old,Mark,Keep⟩ := ddfHGCDFirstRight_turn₃ k b bits R C On
+    have O := (Old.trans (congrArg denseMACUnframe.advance View)).trans
+      (ddfHGCDFirstOldDone ⟨e,t⟩ rp cp)
+    exact ⟨out,One Row,O,Mark,Keep⟩
+  | cons x l ih =>
+    intro t rp cp bits seen b P Hit View On
+    cases x with
+    | data d =>
+      change residentTapeView P (.back,b)=ddfHGCDFirstImage .back true
+        ⟨.data d::(l++e),t⟩ ⟨d::ddfHGCDFirstRawCells l,rp⟩ ⟨ddfHGCDFirstMarkCells l,cp⟩ at View
+      let h := fun j : Fin 6 => (b (P.address j)).head
+      let a := ddfHGCDFirstOldRow h (some .left) (some .left) none none none
+      have Read : macPackedRead (fun v => h (seedPort 0 v))=some (.data d) := by
+        exact (congrArg (fun z : FixedBitMultitape.Config DenseMACUnframePhase 6 =>
+          macPackedRead (fun v => (z.2 (seedPort 0 v)).head)) View).trans
+            (ddfHGCDFirstRead .back true ⟨.data d::(l++e),t⟩
+              ⟨d::ddfHGCDFirstRawCells l,rp⟩ ⟨ddfHGCDFirstMarkCells l,cp⟩)
+      have R : h (seedPort 1 false)=true := by
+        exact (congrArg (fun z : FixedBitMultitape.Config DenseMACUnframePhase 6 =>
+          (z.2 (seedPort 1 false)).head) View).trans
+            (ddfHGCDFirstOcc .back ⟨.data d::(l++e),t⟩
+              ⟨d::ddfHGCDFirstRawCells l,rp⟩ ⟨ddfHGCDFirstMarkCells l,cp⟩ false)
+      have E : denseMACUnframe.transition .back h=some (.back,a) := by
+        simp [denseMACUnframe,a,Read,R]
+      have L : (a (seedPort 2 false)).2=none := rfl
+      obtain ⟨mid,A,D,C,K⟩ := ddfHGCDFirstRight_commute₃ k b seen .back .back a (by decide) E
+      have Row : M.step (.inr (.inl (seen,.back)),b)=some (.inr (.inl (seen,.back)),mid) := by
+        simpa [ddfHGCDFirstHit,L] using A
+      have Mid : residentTapeView P (.back,mid)=ddfHGCDFirstImage .back true
+          ⟨l++e,.data d::t⟩ ⟨ddfHGCDFirstRawCells l,d::rp⟩ ⟨ddfHGCDFirstMarkCells l,cp⟩ :=
+        (D.trans (congrArg denseMACUnframe.advance View)).trans
+          (ddfHGCDFirstOldBack (.data d) (l++e) t
+            (ddfHGCDFirstRawCells l) (ddfHGCDFirstMarkCells l) rp cp)
+      have Mark (v : Bool) : mid (ddfHGCDFirstMark₃ k v)=(seedPlace ⟨[],bits⟩ v).move .left := by
+        simpa [ddfHGCDFirstHit,ddfHGCDFirstFinish,L,On v] using C v
+      obtain ⟨out,Next,Old,Count,Keep⟩ := ih (.data d::t) (d::rp) cp bits seen mid Hit Mid Mark
+      have Run := warmSweep_join M (One Row) Next
+      have Time : 1+(l.length+1)=(.data d::l : List PackedCell).length+1 := by
+        simp only [List.length_cons]
+        omega
+      refine ⟨out,Time ▸ Run,?_,Count,fun j J H => (Keep j J H).trans (K j J H)⟩
+      change residentTapeView P (.ready,out)=ddfHGCDFirstImage .ready false
+        ⟨e,(PackedCell.data d::l).reverse++t⟩
+        ⟨[],(d::ddfHGCDFirstRawCells l).reverse++rp⟩
+        ⟨[],(ddfHGCDFirstMarkCells l).reverse++cp⟩
+      simpa only [List.reverse_cons,List.append_assoc,List.singleton_append] using Old
+    | sep =>
+      change residentTapeView P (.back,b)=ddfHGCDFirstImage .back true
+        ⟨.sep::(l++e),t⟩ ⟨ddfHGCDFirstRawCells l,rp⟩ ⟨true::ddfHGCDFirstMarkCells l,cp⟩ at View
+      have Read : macPackedRead (fun v => (b (P.address (seedPort 0 v))).head)=some .sep := by
+        exact (congrArg (fun z : FixedBitMultitape.Config DenseMACUnframePhase 6 =>
+          macPackedRead (fun v => (z.2 (seedPort 0 v)).head)) View).trans
+            (ddfHGCDFirstRead .back true ⟨.sep::(l++e),t⟩
+              ⟨ddfHGCDFirstRawCells l,rp⟩ ⟨true::ddfHGCDFirstMarkCells l,cp⟩)
+      have C : (b (P.address (seedPort 2 false))).head=true := by
+        exact (congrArg (fun z : FixedBitMultitape.Config DenseMACUnframePhase 6 =>
+          (z.2 (seedPort 2 false)).head) View).trans
+            (ddfHGCDFirstOcc .back ⟨.sep::(l++e),t⟩
+              ⟨ddfHGCDFirstRawCells l,rp⟩ ⟨true::ddfHGCDFirstMarkCells l,cp⟩ true)
+      obtain ⟨mid,Row,D,Mark,K⟩ := ddfHGCDFirstRight_sep₃ k b seen bits Read C On
+      have Mid : residentTapeView P (.back,mid)=ddfHGCDFirstImage .back true
+          ⟨l++e,.sep::t⟩ ⟨ddfHGCDFirstRawCells l,rp⟩ ⟨ddfHGCDFirstMarkCells l,true::cp⟩ :=
+        (D.trans (congrArg denseMACUnframe.advance View)).trans
+          (ddfHGCDFirstOldBack .sep (l++e) t
+            (ddfHGCDFirstRawCells l) (ddfHGCDFirstMarkCells l) rp cp)
+      obtain ⟨out,Next,Old,Count,Keep⟩ :=
+        ih (.sep::t) rp (true::cp) (if seen then true::bits else bits) true mid (Or.inl rfl) Mid Mark
+      have Run := warmSweep_join M (One Row) Next
+      have Time : 1+(l.length+1)=(.sep::l : List PackedCell).length+1 := by
+        simp only [List.length_cons]
+        omega
+      refine ⟨out,Time ▸ Run,?_,?_,fun j J H => (Keep j J H).trans (K j J H)⟩
+      · change residentTapeView P (.ready,out)=ddfHGCDFirstImage .ready false
+          ⟨e,(PackedCell.sep::l).reverse++t⟩
+          ⟨[],(ddfHGCDFirstRawCells l).reverse++rp⟩
+          ⟨[],(true::ddfHGCDFirstMarkCells l).reverse++cp⟩
+        simpa only [List.reverse_cons,List.append_assoc,List.singleton_append] using Old
+      · intro v
+        change out (ddfHGCDFirstMark₃ k v)=seedPlace
+          ⟨[],((true::ddfHGCDFirstMarkCells l).drop (if seen then 0 else 1)).reverse++bits⟩ v
+        cases seen with
+        | false => exact Count v
+        | true => simpa [List.reverse_cons,List.append_assoc] using Count v
+
+
+private abbrev ddfHGCDFirstOldCopies :=
+  ddf_hgcd_origin CSLibDenseMACPrefix PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macUnframeCopies
+
+private abbrev ddfHGCDFirstOldCopyTurn :=
+  ddf_hgcd_origin CSLibDenseMACPrefix PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macUnframeTurn
+
+private theorem ddfHGCDFirstCopyHasRow (h : Fin 6 → Bool) :
+    ∃ (q : DenseMACUnframePhase) (a : Row 6),
+      denseMACUnframe.transition .copy h=some (q,a) := by
+  cases E : macPackedRead (fun v => h (seedPort 0 v)) with
+  | none =>
+    exact ⟨.back,ddfHGCDFirstOldRow h (some .left) (some .left) (some .left) none none,
+      by simp only [denseMACUnframe,E]⟩
+  | some c =>
+    cases c with
+    | data x =>
+      exact ⟨.copy,ddfHGCDFirstOldRow h (some .right) (some .right) none (some x) none,
+        by simp only [denseMACUnframe,E]⟩
+    | sep =>
+      exact ⟨.copy,ddfHGCDFirstOldRow h (some .right) none (some .right) none (some true),
+        by simp only [denseMACUnframe,E]⟩
+
+private theorem ddfHGCDFirstNoCopyRow (q : DenseMACUnframePhase) (h : Fin 6 → Bool)
+    (Q : q≠.copy) (a : Row 6) : denseMACUnframe.transition q h≠some (.copy,a) := by
+  intro E
+  cases q with
+  | copy => exact Q rfl
+  | ready => cases E
+  | back =>
+    cases R : h (seedPort 1 false) <;> cases C : h (seedPort 2 false)
+    all_goals
+      cases S : macPackedRead (fun v => h (seedPort 0 v)) with
+      | none => simp [denseMACUnframe, *] at E
+      | some x => cases x <;> simp [denseMACUnframe, *] at E
+
+/-- Neither the right return nor the stop can return to copy. Thus the
+    old exact prefix ending in copy never left copy. No new scan of cells. -/
+private theorem ddfHGCDFirstRunNoCopy (i : Nat)
+    (u : FixedBitMultitape.Config DenseMACUnframePhase 6) (U : u.1≠.copy) :
+    (denseMACUnframe.run i u).1≠.copy := by
+  induction i generalizing u with
+  | zero => exact U
+  | succ i ih =>
+    change (denseMACUnframe.run i (denseMACUnframe.advance u)).1≠.copy
+    apply ih
+    rcases u with ⟨q,b⟩
+    cases E : denseMACUnframe.transition q (fun j => (b j).head) with
+    | none => simpa only [FixedBitMultitape.advance,FixedBitMultitape.step,Prod.fst,Prod.snd,
+        E,Option.map_none,Option.getD_none] using U
+    | some z =>
+      rcases z with ⟨r,a⟩
+      simp only [FixedBitMultitape.advance,FixedBitMultitape.step,E,Option.map_some,Option.getD_some]
+      intro V
+      subst r
+      exact ddfHGCDFirstNoCopyRow q _ U a E
+
+private theorem ddfHGCDFirstOne₃ (k : Nat)
+    {s u : FixedBitMultitape.Config DdfHGCDFirstPhase (tapesR₀ k+1)}
+    (H : (ddfHGCDFirstRaw₃ k).step s=some u) :
+    warmSweepLive (ddfHGCDFirstRaw₃ k) 1 s u := by
+  refine ⟨?_,?_⟩
+  · change ((ddfHGCDFirstRaw₃ k).step s).getD s=u
+    rw [H]
+    rfl
+  · intro j J
+    have E : j=0 := by omega
+    subst j
+    change (ddfHGCDFirstRaw₃ k).step s≠none
+    rw [H]
+    exact Option.some_ne_none _
+
+/-- Transport the old live copy prefix rather than repeating the old
+    packed-list copy proof. The pair6 mirror is stationary throughout. -/
+private theorem ddfHGCDFirstRight_copyPrefix₃ (k i : Nat)
+    (b : Fin (tapesR₀ k+1) → Tape Bool) (seen : Bool) :
+    let P := ddfHGCDFirstRightPorts₃ k
+    (denseMACUnframe.run i (residentTapeView P (.copy,b))).1=.copy →
+    ∃ out : Fin (tapesR₀ k+1) → Tape Bool,
+      warmSweepLive (ddfHGCDFirstRaw₃ k) i
+        (.inr (.inl (seen,.copy)),b) (.inr (.inl (seen,.copy)),out) ∧
+      residentTapeView P (.copy,out)=denseMACUnframe.run i (residentTapeView P (.copy,b)) ∧
+      (∀ v, out (ddfHGCDFirstMark₃ k v)=b (ddfHGCDFirstMark₃ k v)) ∧
+      ∀ j, P.select j=none → ¬ddfHGCDFirstOnMark₃ k j → out j=b j := by
+  intro P Tag
+  induction i generalizing b with
+  | zero =>
+    exact ⟨b,⟨rfl,fun _ H => (Nat.not_lt_zero _ H).elim⟩,rfl,fun _ => rfl,fun _ _ _ => rfl⟩
+  | succ i ih =>
+    obtain ⟨r,a,E⟩ := ddfHGCDFirstCopyHasRow (fun j => (b (P.address j)).head)
+    obtain ⟨mid,A,D,C,K⟩ := ddfHGCDFirstRight_commute₃ k b seen .copy r a (by decide) E
+    have T : (denseMACUnframe.run i (residentTapeView P (r,mid))).1=.copy := by
+      rw [D]
+      exact Tag
+    have R : r=.copy := by
+      by_contra Bad
+      exact ddfHGCDFirstRunNoCopy i (residentTapeView P (r,mid)) Bad T
+    subst r
+    have Row : (ddfHGCDFirstRaw₃ k).step (.inr (.inl (seen,.copy)),b)=
+        some (.inr (.inl (seen,.copy)),mid) := by
+      simpa only [ddfHGCDFirstHit,Bool.or_false] using A
+    obtain ⟨out,Next,View,Count,Keep⟩ := ih mid T
+    have Live := warmSweep_join (ddfHGCDFirstRaw₃ k) (ddfHGCDFirstOne₃ k Row) Next
+    refine ⟨out,?_,View.trans (congrArg (denseMACUnframe.run i) D),?_,?_⟩
+    · simpa only [Nat.one_add] using Live
+    · intro v
+      exact (Count v).trans (by simpa [ddfHGCDFirstHit,ddfHGCDFirstFinish] using C v)
+    · intro j J H
+      exact (Keep j J H).trans (K j J H)
+
+/-- The original occupied right packet advances through the old copy
+    prefix and one real right-blank turn. The result is the literal
+    backward image for ddfHGCDFirstRight_backs₃, not a phase-only claim. -/
+private theorem ddfHGCDFirstRight_copyBack₃ (k : Nat)
+    (b : Fin (tapesR₀ k+1) → Tape Bool) (e t : List PackedCell)
+    (On : residentTapeView (ddfHGCDFirstRightPorts₃ k) (.copy,b)=
+      ddfHGCDFirstImage .copy false ⟨e,t⟩ ⟨[],[]⟩ ⟨[],[]⟩) :
+    let P := ddfHGCDFirstRightPorts₃ k
+    ∃ out : Fin (tapesR₀ k+1) → Tape Bool,
+      warmSweepLive (ddfHGCDFirstRaw₃ k) (t.length+1)
+        (.inr (.inl (false,.copy)),b) (.inr (.inl (false,.back)),out) ∧
+      residentTapeView P (.back,out)=ddfHGCDFirstImage .back true ⟨t.reverse++e,[]⟩
+        ⟨(ddfHGCDFirstRawCells t).reverse,[]⟩ ⟨(ddfHGCDFirstMarkCells t).reverse,[]⟩ ∧
+      (∀ v, out (ddfHGCDFirstMark₃ k v)=b (ddfHGCDFirstMark₃ k v)) ∧
+      ∀ j, P.select j=none → ¬ddfHGCDFirstOnMark₃ k j → out j=b j := by
+  intro P
+  let z := ddfHGCDFirstImage .copy false ⟨t.reverse++e,[]⟩
+    ⟨(ddfHGCDFirstRawCells t).reverse,[]⟩ ⟨(ddfHGCDFirstMarkCells t).reverse,[]⟩
+  have Copied : denseMACUnframe.run t.length (residentTapeView P (.copy,b))=z := by
+    rw [On]
+    simpa only [z,List.append_nil] using ddfHGCDFirstOldCopies t e [] []
+  obtain ⟨mid,Run,Old,Count,Keep⟩ := ddfHGCDFirstRight_copyPrefix₃ k t.length b false
+    (congrArg Prod.fst Copied)
+  have View : residentTapeView P (.copy,mid)=z := Old.trans Copied
+  let h := fun j : Fin 6 => (mid (P.address j)).head
+  let a := ddfHGCDFirstOldRow h (some .left) (some .left) (some .left) none none
+  have Read : macPackedRead (fun v => h (seedPort 0 v))=none := by
+    exact (congrArg (fun u : FixedBitMultitape.Config DenseMACUnframePhase 6 =>
+      macPackedRead (fun v => (u.2 (seedPort 0 v)).head)) View).trans
+        (ddfHGCDFirstRead .copy false ⟨t.reverse++e,[]⟩
+          ⟨(ddfHGCDFirstRawCells t).reverse,[]⟩ ⟨(ddfHGCDFirstMarkCells t).reverse,[]⟩)
+  have Turn : denseMACUnframe.transition .copy h=some (.back,a) := by
+    simp only [denseMACUnframe,Read,a]
+  obtain ⟨out,Step,Turned,Park,Off⟩ :=
+    ddfHGCDFirstRight_commute₃ k mid false .copy .back a (by decide) Turn
+  have Final : residentTapeView P (.back,out)=ddfHGCDFirstImage .back true ⟨t.reverse++e,[]⟩
+      ⟨(ddfHGCDFirstRawCells t).reverse,[]⟩ ⟨(ddfHGCDFirstMarkCells t).reverse,[]⟩ :=
+    (Turned.trans (congrArg denseMACUnframe.advance View)).trans
+      (ddfHGCDFirstOldCopyTurn (t.reverse++e) (ddfHGCDFirstRawCells t).reverse
+        (ddfHGCDFirstMarkCells t).reverse)
+  exact ⟨out,warmSweep_join (ddfHGCDFirstRaw₃ k) Run (ddfHGCDFirstOne₃ k Step),Final,
+    fun v => (Park v).trans (Count v),fun j J H => (Off j J H).trans (Keep j J H)⟩
+
+
+open PrimeFieldFactorization in
+/-- From the literal occupied right input, run the old unframer, produce
+    the joined count on its independent pair, then erase only the returned
+    temporary count. The first erase-gather row is the ready successor. -/
+private theorem mountedDdfHGCDFirstRightClean₃ {k p : Nat} [Fact p.Prime]
+    (b : Fin (tapesR₀ k+1) → Tape Bool) (s : Nat) (gs : List (ZMod p)) (Nonempty : gs≠[])
+    (On : residentTapeView (ddfHGCDFirstRightPorts₃ k) (.copy,b)=
+      ddfHGCDFirstImage .copy false ⟨[],PublicFactorInputCodec.paddedCoefficients gs⟩ ⟨[],[]⟩ ⟨[],[]⟩)
+    (Mark : ∀ v, b (ddfHGCDFirstMark₃ k v)=(seedPlace ⟨[],List.replicate s true⟩ v).move .left) :
+    let P := ddfHGCDFirstRightPorts₃ k
+    let cells := PublicFactorInputCodec.paddedCoefficients gs
+    ∃ (j : Nat) (out : Fin (tapesR₀ k+1) → Tape Bool),
+      j≤2*(cells.length+1)+(2*gs.length+2) ∧
+      (ddfHGCDFirstRaw₃ k).runToHalt j (.inr (.inl (false,.copy)),b)=
+        some (j,(.inr (.inr .ready),out)) ∧
+      residentTapeView P (.ready,out)=ddfHGCDFirstImage .ready false
+        ⟨[],cells⟩ ⟨[],ddfHGCDFirstRawCells cells⟩ ⟨[],[]⟩ ∧
+      (∀ v, out (ddfHGCDFirstMark₃ k v)=seedPlace ⟨[],List.replicate (s+gs.length-1) true⟩ v) ∧
+      ∀ a, P.select a=none → ¬ddfHGCDFirstOnMark₃ k a → out a=b a := by
+  intro P cells
+  let M := ddfHGCDFirstRaw₃ k
+  let tmp := fun v => ddfBRWorkPair₃ k (0,v)
+  let marks := List.replicate gs.length true
+  let s₀ : FixedBitMultitape.Config DdfHGCDFirstPhase (tapesR₀ k+1) := (.inr (.inl (false,.copy)),b)
+  have RV : ddfHGCDFirstRawCells cells.reverse=(ddfHGCDFirstRawCells cells).reverse :=
+    List.filterMap_reverse
+  have CV : ddfHGCDFirstMarkCells cells.reverse=(ddfHGCDFirstMarkCells cells).reverse :=
+    List.filterMap_reverse
+  have CM : ddfHGCDFirstMarkCells cells=marks :=
+    (ddf_hgcd_origin CSLibDenseMACPrefix PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macRecordPadded) gs
+  have CRev : ddfHGCDFirstMarkCells cells.reverse=marks := by
+    rw [CV,CM]
+    exact List.reverse_replicate
+  have L : 0<gs.length := List.length_pos_iff.mpr Nonempty
+  have Hit : ddfHGCDFirstMarkCells cells.reverse≠[] := by
+    rw [CRev]
+    intro E
+    have H := congrArg List.length E
+    simp only [marks,List.length_replicate,List.length_nil] at H
+    omega
+  obtain ⟨mid,Copy,View,Count,Frame⟩ := ddfHGCDFirstRight_copyBack₃ k b [] cells On
+  have BackView : residentTapeView P (.back,mid)=ddfHGCDFirstImage .back true
+      ⟨cells.reverse++[],[]⟩ ⟨ddfHGCDFirstRawCells cells.reverse,[]⟩
+      ⟨ddfHGCDFirstMarkCells cells.reverse,[]⟩ := by
+    rw [RV,CV]
+    exact View
+  obtain ⟨done,Back,Old,Joined,Keep⟩ := ddfHGCDFirstRight_backs₃ k [] cells.reverse [] [] []
+    (List.replicate s true) false mid (Or.inr Hit) BackView (fun v => (Count v).trans (Mark v))
+  have Right : residentTapeView P (.ready,done)=ddfHGCDFirstImage .ready false
+      ⟨[],cells⟩ ⟨[],ddfHGCDFirstRawCells cells⟩ ⟨[],marks⟩ := by
+    simpa only [RV,CRev,marks,List.reverse_reverse,List.reverse_replicate,List.append_nil] using Old
+  have J (v : Bool) : done (ddfHGCDFirstMark₃ k v)=
+      seedPlace ⟨[],List.replicate (s+gs.length-1) true⟩ v := by
+    have A := Joined v
+    have H : ((ddfHGCDFirstMarkCells cells.reverse).drop 1).reverse++List.replicate s true=
+        List.replicate (s+gs.length-1) true := by
+      rw [CRev]
+      cases E : gs.length with
+      | zero => omega
+      | succ n =>
+        have N : s+(n+1)-1=n+s := by omega
+        simp only [marks,E,List.replicate_succ,List.drop_succ_cons,List.drop_zero,
+          List.reverse_replicate,N,List.replicate_add]
+    change done (ddfHGCDFirstMark₃ k v)=
+      seedPlace ⟨[],((ddfHGCDFirstMarkCells cells.reverse).drop 1).reverse++List.replicate s true⟩ v at A
+    rw [H] at A
+    exact A
+  have TmpPort (v : Bool) : P.address (seedPort 2 v)=tmp v :=
+    ddfHGCDFirstRightAt₃ k 2 v
+  have T (v : Bool) : done (tmp v)=seedPlace ⟨[],marks⟩ v := by
+    have R := congrArg (fun q : FixedBitMultitape.Config DenseMACUnframePhase 6 =>
+      q.2 (seedPort 2 v)) Right
+    change done (P.address (seedPort 2 v))=_ at R
+    rw [TmpPort,(ddf_hgcd_origin CSLibDenseMACPrefix
+      PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macUnframeAt)] at R
+    exact R
+  -- The old wipe proof takes DenseMACFoldPorts, but uses only its count
+  -- field. These existing high addresses are proof parameters, not read.
+  let high := fun i : Fin 12 => (⟨engineSpan k+i.val,by
+    have H := i.isLt
+    change engineSpan k+i.val<3*engineSpan k+38
+    omega⟩ : Fin (tapesR₀ k+1))
+  let words := macStaticLanes high (by
+    intro i j E
+    apply Fin.ext
+    have H := congrArg (fun a : Fin (tapesR₀ k+1) => a.val) E
+    change engineSpan k+i.val=engineSpan k+j.val at H
+    omega)
+  let Q : DenseMACFoldPorts (tapesR₀ k+1) :=
+    ⟨words,⟨tmp,fun _ _ H => congrArg (fun w : Fin 21 × Bool => w.2)
+      (ddfBRWorkPair_inj₃ k H)⟩,by
+      intro v
+      change words.select (tmp v)=none
+      cases E : words.select (tmp v) with
+      | none => rfl
+      | some a =>
+        have H := congrArg (fun j : Fin (tapesR₀ k+1) => j.val) (words.exactSelect _ _ E)
+        have L := ddfBRWorkPair_low₃ k (0,v)
+        change engineSpan k+a.val=(tmp v).val at H
+        change (tmp v).val<engineSpan k at L
+        omega⟩
+  let W := (ddf_hgcd_origin CSLibDenseMACPrefix
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macCountRewind) Q
+  let image := (ddf_hgcd_origin CSLibDenseMACPrefix
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macCountImage) Q done
+  let tag (q : FlatBaseWipeLanePhase) : DdfHGCDFirstPhase := .inr (.inr q)
+  let lift (q : FixedBitMultitape.Config FlatBaseWipeLanePhase (tapesR₀ k+1)) :
+      FixedBitMultitape.Config DdfHGCDFirstPhase (tapesR₀ k+1) := (tag q.1,q.2)
+  have Map (q : FlatBaseWipeLanePhase) (h : Fin (tapesR₀ k+1) → Bool) :
+      M.transition (tag q) h=(W.transition q h).map (fun r => (tag r.1,r.2)) := by
+    cases q <;> rfl
+  have First (h : Fin (tapesR₀ k+1) → Bool) :
+      M.transition (.inr (.inl (true,.ready))) h=
+        (W.transition .gather h).map (fun r => (tag r.1,r.2)) := rfl
+  have Advance (z : FixedBitMultitape.Config FlatBaseWipeLanePhase (tapesR₀ k+1)) :
+      M.advance (lift z)=lift (W.advance z) := by
+    rcases z with ⟨q,d⟩
+    cases E : W.transition q (fun a => (d a).head) <;>
+      simp only [lift,FixedBitMultitape.advance,FixedBitMultitape.step,
+        Map,E,Option.map_none,Option.map_some,Option.getD_none,Option.getD_some]
+  have Transfer (i : Nat) (z : FixedBitMultitape.Config FlatBaseWipeLanePhase (tapesR₀ k+1)) :
+      M.run i (lift z)=lift (W.run i z) := by
+    induction i generalizing z with
+    | zero => rfl
+    | succ i ih =>
+      change M.run i (M.advance (lift z))=lift (W.run i (W.advance z))
+      rw [Advance,ih]
+  have Start : M.advance (.inr (.inl (true,.ready)),done)=lift (W.advance (.gather,done)) := by
+    have E : W.transition .gather (fun a => (done a).head)=
+        some (ddfHGCDFirstWipeRow₃ k .gather (fun a => (done a).head)) := rfl
+    simp only [lift,FixedBitMultitape.advance,FixedBitMultitape.step,First,E,
+      Option.map_some,Option.getD_some]
+  let w : WordHead := ⟨[],marks⟩
+  let I : Fin (tapesR₀ k+1) → Option Bool :=
+    (ddf_hgcd_origin CSLibDenseMACPrefix
+      PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macCountIndex) Q
+  have ImageAt (z : FlatBaseWipeLane) (v : Bool) :
+      (image z).2 (tmp v)=toomStandardBitTape (z.pair v) := by
+    have H : I (tmp v)=some v := (ddf_hgcd_origin CSLibDenseMACPrefix
+      PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macCountIndexAt) Q v
+    change (match I (tmp v) with | none => done (tmp v) | some a => toomStandardBitTape (z.pair a))=_
+    rw [H]
+  have ImageOff (z : FlatBaseWipeLane) (j : Fin (tapesR₀ k+1))
+      (H₀ : j≠tmp false) (H₁ : j≠tmp true) : (image z).2 j=done j := by
+    change (match I j with | none => done j | some a => toomStandardBitTape (z.pair a))=_
+    have H : I j=none := by
+      change (if j=tmp false then some false else if j=tmp true then some true else none)=none
+      rw [ite_eq_right H₀,ite_eq_right H₁]
+    rw [H]
+  have Init : image ⟨.gather,wordBitMount w⟩=(.gather,done) := by
+    refine Prod.ext rfl (funext fun j => ?_)
+    by_cases H₀ : j=tmp false
+    · rw [H₀,ImageAt]
+      exact (T false).symm
+    · by_cases H₁ : j=tmp true
+      · rw [H₁,ImageAt]
+        exact (T true).symm
+      · exact ImageOff _ _ H₀ H₁
+  obtain ⟨r,ER,Blank⟩ := flatBaseWipeEraseRun (wordBitMount w) [] marks (wordBitMount_view w)
+  let cost := 2*gs.length+2
+  have Cost : eraseCost ([] : List Bool) marks=cost := by
+    simp [eraseCost,marks,cost]
+  rw [Cost] at ER
+  have Paid : W.run cost (.gather,done)=image ⟨.ready,r⟩ := by
+    have E := (ddf_hgcd_origin CSLibDenseMACPrefix
+      PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macCountRun) Q done ⟨.gather,wordBitMount w⟩ cost
+    change W.run cost (image ⟨.gather,wordBitMount w⟩)=
+      image (execute flatBaseWipeLaneTick cost ⟨.gather,wordBitMount w⟩).1 at E
+    rw [Init,ER] at E
+    exact E
+  let out := (image ⟨.ready,r⟩).2
+  have Clean : M.run cost (.inr (.inl (true,.ready)),done)=(.inr (.inr .ready),out) := by
+    have K : cost=(2*gs.length+1)+1 := by dsimp [cost]
+    rw [K] at Paid ⊢
+    change M.run (2*gs.length+1) (M.advance (.inr (.inl (true,.ready)),done))=_
+    rw [Start,Transfer]
+    exact congrArg lift Paid
+  have F := warmSweep_join M Copy Back
+  have Whole : M.run (2*(cells.length+1)+cost) s₀=(.inr (.inr .ready),out) := by
+    have N : 2*(cells.length+1)=(cells.length+1)+(cells.reverse.length+1) := by
+      simp only [List.length_reverse]
+      omega
+    rw [N,FixedBitMultitape.run_add,F.1,Clean]
+  have Stop : M.step (.inr (.inr .ready),out)=none := rfl
+  obtain ⟨i,I,Run⟩ := M.runToHalt_of_run s₀ (2*(cells.length+1)+cost)
+    (by rw [Whole]; exact Stop)
+  have Actual := (ddf_hgcd_origin CSLibReciprocalSeedTransfer
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedFirstHaltFuel) M s₀ (M.run (2*(cells.length+1)+cost) s₀)
+      (2*(cells.length+1)+cost) i Run
+  rw [Whole] at Actual
+  have Off (j : Fin (tapesR₀ k+1)) (A : j≠tmp false) (B : j≠tmp true) : out j=done j :=
+    ImageOff _ _ A B
+  have Other (i : Fin 3) (N : i≠2) (v u : Bool) : P.address (seedPort i v)≠tmp u := by
+    intro E
+    change (ddfHGCDFirstRightPorts₃ k).address (seedPort i v)=tmp u at E
+    rw [ddfHGCDFirstRightAt₃] at E
+    have A (a : Fin 3) (v u : Bool) (N : a≠2) :
+        ddfHGCDFirstRightRole a v≠.inr (0,u) := by
+      revert a v u
+      decide
+    exact A i v u N (ddfBROwner_inj₃ k E)
+  refine ⟨i,out,I,Actual,?_,?_,?_⟩
+  · have F (i : Fin 3) (v : Bool) :
+        out (P.address (seedPort i v))=
+          (ddfHGCDFirstImage .ready false ⟨[],cells⟩ ⟨[],ddfHGCDFirstRawCells cells⟩ ⟨[],[]⟩).2
+            (seedPort i v) := by
+      fin_cases i
+      · change out (P.address (seedPort 0 v)) =
+          (ddfHGCDFirstImage .ready false ⟨[],cells⟩ ⟨[],ddfHGCDFirstRawCells cells⟩ ⟨[],[]⟩).2
+            (seedPort 0 v)
+        rw [Off _ (Other 0 (by decide) v false) (Other 0 (by decide) v true)]
+        have H := congrArg (fun z : FixedBitMultitape.Config DenseMACUnframePhase 6 =>
+          z.2 (seedPort 0 v)) Right
+        change done (P.address (seedPort 0 v))=_ at H
+        rw [(ddf_hgcd_origin CSLibDenseMACPrefix
+          PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macUnframeAt)] at H ⊢
+        exact H
+      · change out (P.address (seedPort 1 v)) =
+          (ddfHGCDFirstImage .ready false ⟨[],cells⟩ ⟨[],ddfHGCDFirstRawCells cells⟩ ⟨[],[]⟩).2
+            (seedPort 1 v)
+        rw [Off _ (Other 1 (by decide) v false) (Other 1 (by decide) v true)]
+        have H := congrArg (fun z : FixedBitMultitape.Config DenseMACUnframePhase 6 =>
+          z.2 (seedPort 1 v)) Right
+        change done (P.address (seedPort 1 v))=_ at H
+        rw [(ddf_hgcd_origin CSLibDenseMACPrefix
+          PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macUnframeAt)] at H ⊢
+        exact H
+      · change (image ⟨.ready,r⟩).2 (P.address (seedPort 2 v))=_
+        rw [TmpPort,ImageAt,(ddf_hgcd_origin CSLibDenseMACPrefix
+          PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macUnframeAt)]
+        exact toomStandardWordTape_eq Blank v
+    refine Prod.ext rfl (funext fun i => ?_)
+    let u := ddfBRUnframeNumber i
+    have U : seedPort u.1 u.2=i := ddfBRUnframeNumber.symm_apply_apply i
+    rw [←U]
+    exact F u.1 u.2
+  · intro v
+    have A (u : Bool) : ddfHGCDFirstMark₃ k v≠tmp u := by
+      intro E
+      have N := ddfHGCDFirstMarkOffWork₃ k 0 (by decide) u
+      exact N (by
+        cases v
+        · exact Or.inl E.symm
+        · exact Or.inr E.symm)
+    exact (Off _ (A false) (A true)).trans (J v)
+  · intro a A B
+    have E (v : Bool) : a≠tmp v := by
+      intro H
+      rw [H,←TmpPort v,P.selected] at A
+      cases A
+    exact (Off _ (E false) (E true)).trans ((Keep _ A B).trans (Frame _ A B))
+
+
 /-- Raw R, the actual last test coefficient, and a real record count,
 all in the already loaned C0 bank. No modulus, setup word, or FQ cell is
 used for scratch. -/
