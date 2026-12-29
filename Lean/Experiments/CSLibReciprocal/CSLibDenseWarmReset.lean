@@ -7245,6 +7245,353 @@ private theorem mountedWarmDdfHGChildMarkAtCut₃ {k p : Nat} [Fact p.Prime]
   · intro side v
     exact Keep _ (ddfHGChildMarkOffPacked₃ k side v)
 
+/-- The child uses the parent's original packed owners at the current
+    suffixes. Only the ruler address changes, to the paid work16 word. -/
+private def ddfHGChildCutRole (i : Fin 3) (v : Bool) : (Bool × Bool) ⊕ (Fin 21 × Bool) :=
+  ![.inl (true,v),.inl (false,v),.inr (16,v)] i
+
+private def ddfHGChildCutPorts₃ (k : Nat) : ResidentTapeLanes 6 (tapesR₀ k+1) :=
+  macStaticLanes (fun j => ddfBROwner₃ k (ddfHGChildCutRole (ddfBRUnframeNumber j).1
+    (ddfBRUnframeNumber j).2)) (by
+      intro i j E
+      apply ddfBRUnframeNumber.injective
+      exact (by decide : Function.Injective
+        (fun u : Fin 3 × Bool => ddfHGChildCutRole u.1 u.2)) (ddfBROwner_inj₃ k E))
+
+private theorem ddfHGChildCutAt₃ (k : Nat) (i : Fin 3) (v : Bool) :
+    (ddfHGChildCutPorts₃ k).address (seedPort i v)=ddfBROwner₃ k (ddfHGChildCutRole i v) := by
+  change ddfBROwner₃ k (ddfHGChildCutRole (ddfBRUnframeNumber (ddfBRUnframeNumber.symm (i,v))).1
+    (ddfBRUnframeNumber (ddfBRUnframeNumber.symm (i,v))).2)=_
+  rw [Equiv.apply_symm_apply]
+
+/-- At the original ruler's physical stop, take the existing child
+    start row itself. There is no intervening stationary tag row. -/
+private def warmDdfHGChildPackedEntry₃ (k : Nat) :
+    FixedBitMultitape (DdfHGChildMarkPhase ⊕ DdfLeftHGCutPhase) (tapesR₀ k+1) where
+  controlFinite := inferInstance
+  transition q h :=
+    let R := residentTapeMachine (ddfHGChildMarkPorts₃ k) ddfHGChildMarkCore
+    let C := residentTapeMachine (ddfHGChildCutPorts₃ k) ddfLeftHGCutCore
+    let child := fun q => (C.transition q h).map fun (r,row) => (.inr r,row)
+    match q with
+    | .inl r =>
+      match R.transition r h with
+      | some (s,row) => some (.inl s,row)
+      | none => match r with | .restore => child .start | _ => none
+    | .inr q => child q
+
+/-- After the measured parent cut, traverse the actual ruler and
+    execute the first original packed child scan row. The before-row
+    equality has both literal pasts, not re-mounted high words. -/
+private theorem mountedWarmDdfHGChildPackedRow₃ {k p : Nat} [Fact p.Prime]
+    (e : Nat) (Pos : 0<e) (Child : 0<e-(e/2+1))
+    (bank : Fin (tapesR₀ k+1) → Tape Bool) (xs ys : List (ZMod p))
+    (CountA : xs.length=e+2)
+    (A : ∀ v, bank (ddfBRSourcePair₃ k (true,v))=macPackedTape ⟨[],ddfLeftHGPad xs⟩ v)
+    (B : ∀ v, bank (ddfBRSourcePair₃ k (false,v))=macPackedTape ⟨[],ddfLeftHGPad ys⟩ v)
+    (C : ∀ v, bank (ddfLeftHGMarkOwner₃ k v)=prepackedWordTape [] (List.replicate e true) v)
+    (Blank : ∀ i, bank ((warmDdfC0LoanPorts₃ k).address i)=Tape.mk₁ []) :
+    let m := e/2+1
+    let e' := e-m
+    let K := m*(PublicFactorInputCodec.rawWidth p+2)
+    let cut := ((warmDdfLeftHGToFirstCopy₃ k).run K (.inl .start,bank)).2
+    let P := ddfHGChildCutPorts₃ k
+    let R := residentTapeMachine (ddfHGChildMarkPorts₃ k) ddfHGChildMarkCore
+    let t := 2*e+2
+    let b := (R.run t (.start,cut)).2
+    let M := warmDdfHGChildPackedEntry₃ k
+    residentTapeView P (.start,b)=ddfLeftHGImg .start
+      ⟨(ddfLeftHGPad (xs.take m)).reverse,ddfLeftHGPad (xs.drop m)⟩
+      ⟨(ddfLeftHGPad (ys.take m)).reverse,ddfLeftHGPad (ys.drop m)⟩
+      ⟨[],ddfLeftHGMarks e'⟩ ∧
+    ∃ (q : DdfLeftHGCutPhase) (out : Fin (tapesR₀ k+1) → Tape Bool),
+      warmSweepLive M (t+1) (.inl .start,cut) (.inr q,out) ∧
+      (residentTapeMachine P ddfLeftHGCutCore).step (.start,b)=some (q,out) ∧
+      ∀ a, P.select a=none → out a=b a := by
+  intro m e' K cut P R t b M
+  let D := residentTapeMachine P ddfLeftHGCutCore
+  let as := xs.drop m
+  let bs := ys.drop m
+  let ap := (ddfLeftHGPad (xs.take m)).reverse
+  let bp := (ddfLeftHGPad (ys.take m)).reverse
+  let src := ddfLeftHGImg .start ⟨ap,ddfLeftHGPad as⟩ ⟨bp,ddfLeftHGPad bs⟩ ⟨[],ddfLeftHGMarks e'⟩
+  obtain ⟨_,ReadA,ReadB,_,_,_⟩ := mountedWarmDdfLeftHGCut₃ (k:=k) e Pos bank xs ys CountA A B C
+  obtain ⟨Seen,Tag,_,Work16,_,Keep,_⟩ :=
+    mountedWarmDdfHGChildMarkAtCut₃ (k:=k) e Pos bank xs ys CountA A B C Blank
+  have On : residentTapeView P (.start,b)=src := by
+    refine Prod.ext rfl (funext fun j => ?_)
+    obtain ⟨⟨i,v⟩,rfl⟩ := ddfBRUnframeNumber.symm.surjective j
+    change b ((ddfHGChildCutPorts₃ k).address (seedPort i v))=
+      macPackedTape ((![⟨ap,ddfLeftHGPad as⟩,⟨bp,ddfLeftHGPad bs⟩,
+        ⟨[],ddfLeftHGMarks e'⟩] : Fin 3 → PackedHead) (ddfBRUnframeNumber (seedPort i v)).1)
+        (ddfBRUnframeNumber (seedPort i v)).2
+    rw [ddfHGChildCutAt₃,ddfLeftHGNumber]
+    fin_cases i
+    · exact (Keep true v).trans (ReadA v)
+    · exact (Keep false v).trans (ReadB v)
+    · exact (Work16 v).trans (ddfLeftHGMark_tape 0 e' v).symm
+  have Enough : e'/2+1≤as.length := by
+    change (e-m)/2+1≤(xs.drop m).length
+    rw [List.length_drop,CountA]
+    have L : m≤e := by dsimp [m]; omega
+    omega
+  have ChildLength : 0<(e'/2+1)*(PublicFactorInputCodec.rawWidth p+2) := by
+    exact Nat.mul_pos (by omega) (by omega)
+  have LowLive : ddfLeftHGCutCore.step src≠none := by
+    have T := ddfLeftHGCoreCut e' true as bs ap bp [] Enough (fun _ => Child)
+    exact T.2 0 ChildLength
+  have DLive : D.step (.start,b)≠none := by
+    intro Dead
+    have E : ddfLeftHGCutCore.step (residentTapeView P (.start,b))=none := by
+      simpa only [D,residentTapeMachine,residentTapeView,FixedBitMultitape.step,Option.map_eq_none_iff]
+        using Dead
+    rw [On] at E
+    exact LowLive E
+  obtain ⟨q,out,First⟩ : ∃ q out, D.step (.start,b)=some (q,out) := by
+    cases E : D.step (.start,b) with
+    | none => exact (DLive E).elim
+    | some z => rcases z with ⟨q,out⟩; exact ⟨q,out,rfl⟩
+  have Seen' : R.runToHalt t (.start,cut)=some (t,(.restore,b)) := by
+    have E : R.run t (.start,cut)=(.restore,b) := Prod.ext Tag rfl
+    rw [←E]
+    exact Seen
+  obtain ⟨RAt,RStop,RLive⟩ := R.runToHalt_spec _ _ _ _ Seen'
+  let lift (u : FixedBitMultitape.Config DdfHGChildMarkPhase (tapesR₀ k+1)) :
+      FixedBitMultitape.Config (DdfHGChildMarkPhase ⊕ DdfLeftHGCutPhase) (tapesR₀ k+1) :=
+    (.inl u.1,u.2)
+  have Follow {u v} (S : R.step u=some v) : M.step (lift u)=some (lift v) := by
+    rcases u with ⟨r,d⟩
+    let h := fun j : Fin (tapesR₀ k+1) => (d j).head
+    cases E : R.transition r h with
+    | none =>
+      change (R.transition r h).map _=some v at S
+      rw [E] at S
+      cases S
+    | some z =>
+      rcases z with ⟨q,row⟩
+      have U : M.transition (.inl r) h=some (.inl q,row) := by
+        have E' : (residentTapeMachine (ddfHGChildMarkPorts₃ k) ddfHGChildMarkCore).transition r h=
+            some (q,row) := E
+        simp only [M,warmDdfHGChildPackedEntry₃,E']
+      have T : M.step (lift (r,d))=(R.step (r,d)).map lift := by
+        change (M.transition (.inl r) h).map _=((R.transition r h).map _).map _
+        simp only [U,E,Option.map_some,lift]
+      rw [T,S]
+      rfl
+  have Prefix (i : Nat) (I : i≤t) : M.run i (lift (.start,cut))=lift (R.run i (.start,cut)) :=
+    (ddf_on_origin CSLibDenseColdFirstRelay
+      PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ColdFirstRelay.live_prefix)
+      R M lift (fun H => Follow H) i (.start,cut) (fun j J => RLive j (J.trans_le I))
+  have Before : warmSweepLive M t (lift (.start,cut)) (.inl .restore,b) := by
+    refine ⟨(Prefix t le_rfl).trans (congrArg lift RAt),?_⟩
+    intro i I Dead
+    rw [Prefix i I.le] at Dead
+    cases E : R.step (R.run i (.start,cut)) with
+    | none => exact RLive i I E
+    | some u =>
+      rw [Follow E] at Dead
+      cases Dead
+  have Gate : M.step (.inl .restore,b)=some (.inr q,out) := by
+    have E : (residentTapeMachine (ddfHGChildMarkPorts₃ k) ddfHGChildMarkCore).transition
+        .restore (fun a => (b a).head)=none := Option.map_eq_none_iff.mp RStop
+    have J : M.step (.inl .restore,b)=(D.step (.start,b)).map (fun z => (.inr z.1,z.2)) := by
+      simp only [M,D,P,warmDdfHGChildPackedEntry₃,FixedBitMultitape.step,E,Option.map_map,Function.comp_def]
+    rw [J,First]
+    rfl
+  have One : warmSweepLive M 1 (.inl .restore,b) (.inr q,out) := by
+    refine ⟨?_,?_⟩
+    · change (M.step (.inl .restore,b)).getD (.inl .restore,b)=_
+      simp only [Gate,Option.getD_some]
+    · intro i I
+      have E : i=0 := by omega
+      subst i
+      change M.step (.inl .restore,b)≠none
+      rw [Gate]
+      exact Option.some_ne_none _
+  refine ⟨On,q,out,warmSweep_join M Before One,First,?_⟩
+  intro a Away
+  have E := (residentTapeAdvance P ddfLeftHGCutCore (.start,b)).2 a Away
+  change (D.advance (.start,b)).2 a=b a at E
+  simpa only [FixedBitMultitape.advance,First,Option.getD_some] using E
+
+/-- Finish the original child packed cut from the measured parent cut.
+    The first child row is the already-metered ruler-stop successor. Only
+    its remaining rows are appended, leaving both inherited packed pasts
+    on the actual owner tapes and the child ruler spent on work16. -/
+theorem mountedWarmDdfHGChildPackedCut₃ {k p : Nat} [Fact p.Prime]
+    (e : Nat) (Pos : 0<e) (Child : 0<e-(e/2+1))
+    (bank : Fin (tapesR₀ k+1) → Tape Bool) (xs ys : List (ZMod p))
+    (CountA : xs.length=e+2)
+    (A : ∀ v, bank (ddfBRSourcePair₃ k (true,v))=macPackedTape ⟨[],ddfLeftHGPad xs⟩ v)
+    (B : ∀ v, bank (ddfBRSourcePair₃ k (false,v))=macPackedTape ⟨[],ddfLeftHGPad ys⟩ v)
+    (C : ∀ v, bank (ddfLeftHGMarkOwner₃ k v)=prepackedWordTape [] (List.replicate e true) v)
+    (Blank : ∀ i, bank ((warmDdfC0LoanPorts₃ k).address i)=Tape.mk₁ []) :
+    let m := e/2+1
+    let e' := e-m
+    let K := m*(PublicFactorInputCodec.rawWidth p+2)
+    let cut := ((warmDdfLeftHGToFirstCopy₃ k).run K (.inl .start,bank)).2
+    let m' := e'/2+1
+    let K' := m'*(PublicFactorInputCodec.rawWidth p+2)
+    let t := 2*e+2
+    let P := ddfHGChildCutPorts₃ k
+    let R := ddfHGChildMarkPorts₃ k
+    let M := warmDdfHGChildPackedEntry₃ k
+    ∃ out : Fin (tapesR₀ k+1) → Tape Bool,
+      M.runToHalt (t+K') (.inl .start,cut)=some (t+K',(.inr .cut,out)) ∧
+      (∀ v, out (ddfBRSourcePair₃ k (true,v))=
+        macPackedTape ⟨(ddfLeftHGPad ((xs.drop m).take m')).reverse++
+          (ddfLeftHGPad (xs.take m)).reverse,ddfLeftHGPad ((xs.drop m).drop m')⟩ v) ∧
+      (∀ v, out (ddfBRSourcePair₃ k (false,v))=
+        macPackedTape ⟨(ddfLeftHGPad ((ys.drop m).take m')).reverse++
+          (ddfLeftHGPad (ys.take m)).reverse,ddfLeftHGPad ((ys.drop m).drop m')⟩ v) ∧
+      (∀ v, out (ddfBRWorkPair₃ k (16,v))=prepackedWordTape (List.replicate e' true) [] v) ∧
+      (∀ v, out (ddfLeftHGMarkOwner₃ k v)=prepackedWordTape (List.replicate e true) [] v) ∧
+      (∀ (i : Fin 21), i≠16 → ∀ v, out (ddfBRWorkPair₃ k (i,v))=Tape.mk₁ []) ∧
+      ∀ a, R.select a=none → P.select a=none → out a=cut a := by
+  intro m e' K cut m' K' t P R M
+  let b := ((residentTapeMachine R ddfHGChildMarkCore).run t (.start,cut)).2
+  let D := residentTapeMachine P ddfLeftHGCutCore
+  let s : FixedBitMultitape.Config DdfLeftHGCutPhase (tapesR₀ k+1) := (.start,b)
+  let as := xs.drop m
+  let bs := ys.drop m
+  let ap := (ddfLeftHGPad (xs.take m)).reverse
+  let bp := (ddfLeftHGPad (ys.take m)).reverse
+  let src := ddfLeftHGImg .start ⟨ap,ddfLeftHGPad as⟩ ⟨bp,ddfLeftHGPad bs⟩ ⟨[],ddfLeftHGMarks e'⟩
+  let aa : PackedHead := ⟨(ddfLeftHGPad (as.take m')).reverse++ap,ddfLeftHGPad (as.drop m')⟩
+  let bb : PackedHead := ⟨(ddfLeftHGPad (bs.take m')).reverse++bp,ddfLeftHGPad (bs.drop m')⟩
+  let cc : PackedHead := ⟨ddfLeftHGMarks e',[]⟩
+  obtain ⟨On,q,u,Prefix,First,_⟩ :=
+    mountedWarmDdfHGChildPackedRow₃ (k:=k) e Pos Child bank xs ys CountA A B C Blank
+  change residentTapeView P s=src at On
+  change warmSweepLive M (t+1) (.inl .start,cut) (.inr q,u) at Prefix
+  change D.step s=some (q,u) at First
+  have Enough : e'/2+1≤as.length := by
+    change (e-m)/2+1≤(xs.drop m).length
+    rw [List.length_drop,CountA]
+    have L : m≤e := by dsimp [m]; omega
+    omega
+  have PosK : 0<K' := by
+    change 0<(e'/2+1)*(PublicFactorInputCodec.rawWidth p+2)
+    exact Nat.mul_pos (by omega) (by omega)
+  have Low : ddfLeftHGLive K' src (ddfLeftHGImg .cut aa bb cc) := by
+    simpa only [K',m',src,aa,bb,cc,List.append_nil,ite_true] using
+      ddfLeftHGCoreCut e' true as bs ap bp [] Enough (fun _ => Child)
+  have View (i : Nat) : residentTapeView P (D.run i s)=ddfLeftHGCutCore.run i src :=
+    ((residentTapeRun P ddfLeftHGCutCore s i).1).trans
+      (congrArg (ddfLeftHGCutCore.run i) On)
+  have NoRow (w : FixedBitMultitape.Config DdfLeftHGCutPhase (tapesR₀ k+1)) :
+      D.step w=none ↔ ddfLeftHGCutCore.step (residentTapeView P w)=none := by
+    rcases w with ⟨r,d⟩
+    simp only [D,residentTapeMachine,residentTapeView,FixedBitMultitape.step,Option.map_eq_none_iff]
+  have Alive (i : Nat) (I : i<K') : D.step (D.run i s)≠none := by
+    intro N
+    have E := (NoRow _).mp N
+    rw [View] at E
+    exact Low.2 i I E
+  let emb (w : FixedBitMultitape.Config DdfLeftHGCutPhase (tapesR₀ k+1)) :
+      FixedBitMultitape.Config (DdfHGChildMarkPhase ⊕ DdfLeftHGCutPhase) (tapesR₀ k+1) :=
+    (.inr w.1,w.2)
+  have Step (w : FixedBitMultitape.Config DdfLeftHGCutPhase (tapesR₀ k+1)) :
+      M.step (emb w)=(D.step w).map emb := by
+    rcases w with ⟨r,d⟩
+    simp only [M,D,P,emb,warmDdfHGChildPackedEntry₃,FixedBitMultitape.step,
+      Option.map_map,Function.comp_def]
+  have After (i : Nat) : D.run i (q,u)=D.run (i+1) s := by
+    simp only [FixedBitMultitape.run,FixedBitMultitape.advance,First,Option.getD_some]
+  have TailAlive (i : Nat) (I : i<K'-1) : D.step (D.run i (q,u))≠none := by
+    rw [After]
+    exact Alive _ (by omega)
+  have Lift (i : Nat) (I : i≤K'-1) :
+      M.run i (emb (q,u))=emb (D.run i (q,u)) :=
+    (ddf_on_origin CSLibDenseColdFirstRelay
+      PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ColdFirstRelay.live_prefix)
+      D M emb (fun {x y} E => by rw [Step,E,Option.map_some]) i (q,u)
+      (fun j J => TailAlive j (J.trans_le I))
+  let z := D.run K' s
+  have Split : K'-1+1=K' := by omega
+  have Tail : warmSweepLive M (K'-1) (.inr q,u) (emb z) := by
+    change warmSweepLive M (K'-1) (emb (q,u)) (emb z)
+    refine ⟨?_,?_⟩
+    · rw [Lift _ le_rfl,After,Split]
+    · intro i I
+      rw [Lift i I.le,Step]
+      exact fun E => TailAlive i I (Option.map_eq_none_iff.mp E)
+  have Joined := warmSweep_join M Prefix Tail
+  have Clock : (t+1)+(K'-1)=t+K' := by omega
+  rw [Clock] at Joined
+  have Read : residentTapeView P z=ddfLeftHGImg .cut aa bb cc := (View K').trans Low.1
+  have Tag : z.1=.cut := congrArg Prod.fst Read
+  have Stop : M.step (emb z)=none := by
+    change M.step (.inr z.1,z.2)=none
+    rw [Tag]
+    simp only [M,warmDdfHGChildPackedEntry₃,residentTapeMachine,ddfLeftHGCutCore,
+      FixedBitMultitape.step,Option.map_none]
+  have End : emb z=(.inr .cut,z.2) := Prod.ext (congrArg Sum.inr Tag) rfl
+  have Zero : M.runToHalt 0 (emb z)=some (0,emb z) := by
+    simp only [FixedBitMultitape.runToHalt,Stop]
+  have Halt := (ddf_on_origin CSLibDenseMACPrefix
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ddfNativeLive_then_first) M Joined Zero
+  simp only [Nat.add_zero,End] at Halt
+  have Head (i : Fin 3) (v : Bool) :
+      z.2 (ddfBROwner₃ k (ddfHGChildCutRole i v))=
+        macPackedTape ((![aa,bb,cc] : Fin 3 → PackedHead) i) v := by
+    have X := congrFun (congrArg Prod.snd Read) (seedPort i v)
+    simpa only [residentTapeView,P,ddfHGChildCutAt₃,ddfLeftHGImg,ddfLeftHGNumber] using X
+  have OffChild (a : Fin (tapesR₀ k+1))
+      (W : ∀ v, ddfBRWorkPair₃ k (16,v)≠a)
+      (S : ∀ side v, ddfBRSourcePair₃ k (side,v)≠a) : P.select a=none := by
+    apply ddfBRPortOff
+    intro j E
+    obtain ⟨⟨i,v⟩,rfl⟩ := ddfBRUnframeNumber.symm.surjective j
+    change (ddfHGChildCutPorts₃ k).address (seedPort i v)=a at E
+    rw [ddfHGChildCutAt₃] at E
+    fin_cases i
+    · exact S true v E
+    · exact S false v E
+    · exact W v E
+  have OffParent (v : Bool) : P.select (ddfLeftHGMarkOwner₃ k v)=none := by
+    apply OffChild
+    · intro u E
+      have L := ddfBRWorkPair_low₃ k (16,u)
+      rw [E] at L
+      exact (not_lt_of_ge (ddfHGChildMarkParentHigh₃ k v)) L
+    · intro side u E
+      have V := congrArg (fun a : Fin (tapesR₀ k+1) => a.val) E
+      cases side
+      · change (ddfLeftHGOwner₃ k 1 u).val=(ddfLeftHGOwner₃ k 2 v).val at V
+        rw [ddfLeftHGOwner_value₃,ddfLeftHGOwner_value₃] at V
+        change 3*engineSpan k+29+(if u then 1 else 0)=
+          3*engineSpan k+20+(if v then 1 else 0) at V
+        have J : (if v then 1 else 0 : Nat)≤1 := by cases v <;> decide
+        omega
+      · change (ddfLeftHGOwner₃ k 0 u).val=(ddfLeftHGOwner₃ k 2 v).val at V
+        rw [ddfLeftHGOwner_value₃,ddfLeftHGOwner_value₃] at V
+        change 3*engineSpan k+35+(if u then 1 else 0)=
+          3*engineSpan k+20+(if v then 1 else 0) at V
+        have J : (if v then 1 else 0 : Nat)≤1 := by cases v <;> decide
+        omega
+  have OffWork (i : Fin 21) (N : i≠16) (v : Bool) :
+      P.select (ddfBRWorkPair₃ k (i,v))=none := by
+    apply OffChild
+    · intro u E
+      exact N (congrArg (fun a : Fin 21 × Bool => a.1) (ddfBRWorkPair_inj₃ k E)).symm
+    · intro side u E
+      have H := ddfBRWorkPair_low₃ k (i,v)
+      rw [←E] at H
+      exact (not_lt_of_ge (ddfBRSourcePair_high₃ k (side,u))) H
+  obtain ⟨_,_,Parent,_,Other,_,Keep⟩ :=
+    mountedWarmDdfHGChildMarkAtCut₃ (k:=k) e Pos bank xs ys CountA A B C Blank
+  have Frame := (residentTapeRun P ddfLeftHGCutCore s K').2
+  refine ⟨z.2,Halt,fun v => Head 0 v,fun v => Head 1 v,?_,?_,?_,?_⟩
+  · intro v
+    exact (Head 2 v).trans (ddfLeftHGMark_tape e' 0 v)
+  · intro v
+    exact (Frame _ (OffParent v)).trans (Parent v)
+  · intro i N v
+    exact (Frame _ (OffWork i N v)).trans (Other i N v)
+  · intro a HR HP
+    exact (Frame a HP).trans (Keep a HR)
+
 end DdfBRProduct
 
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ColdFirstRelay.ColdFinalRelay
