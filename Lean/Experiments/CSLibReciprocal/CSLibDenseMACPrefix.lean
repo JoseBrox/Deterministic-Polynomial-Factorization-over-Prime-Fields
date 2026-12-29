@@ -8303,6 +8303,60 @@ def denseMACPackEntryOnly (k : Nat) :
 /-- The arithmetic entry view of the actual two packing passes. The
 nine-field image is only a comparison for the already prepared bank;
 no ordinary wire is booted and no arithmetic step is executed. -/
+theorem mountedDenseMACPackEntryOnly_ready_withRightSpent {k : Nat} (hk : 0<k)
+    (bank : Fin (residentDenseTapeCount k) → Tape Bool)
+    (xs ys : List (List Bool)) (seed div width pad : List Bool) (w count o : Nat)
+    (On : ∀ j, bank j=(residentDenseLoadReadyAt k hk
+      (denseFieldPayload xs.flatten ys.flatten seed div (List.replicate w false)
+        (List.replicate count true) (List.replicate o false) width pad)).2 j.succ.succ)
+    (ShapeX : ∀ bits ∈ xs, bits.length=width.length)
+    (ShapeY : ∀ bits ∈ ys, bits.length=width.length) (Pos : 0<width.length) :
+    let px := radixPadded pad.length xs
+    let py := radixPadded pad.length ys
+    let active := macLiveEntry k hk (residentOperandFields px py seed div w count o)
+    ∃ (i : Nat) (packed : Fin (residentDenseTapeCount k) → Tape Bool),
+      i≤residentDensePackingBudget width.length pad.length xs.length ys.length+1 ∧
+      (denseMACPackEntryOnly k).runToHalt i (.pack (.left .choose),bank)=
+        some (i,(.compute (),packed)) ∧
+      residentTapeView (residentDenseInclusion k) (active.1,packed)=active ∧
+      ∀ v, packed ((residentDenseNumber k).symm (.inl (.inl 18,v)))=
+        prepackedWordTape ys.flatten.reverse [] v := by
+  intro px py active
+  let pay := denseFieldPayload xs.flatten ys.flatten seed div (List.replicate w false)
+    (List.replicate count true) (List.replicate o false) width pad
+  let img := (mac_origin CSLibDenseOperandPack
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseFieldBankAt) k pay
+  have B : bank=img := funext On
+  have I : DenseLivePairInput k bank xs ys width pad := by
+    rw [B]
+    exact (mac_origin CSLibDenseOperandPack
+      PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseFieldLivePairInputAt) k xs ys width pad
+        seed div (List.replicate w false) (List.replicate count true) (List.replicate o false)
+  obtain ⟨i,packed,T,Run,X,Y,_,_,Keep,Spent⟩ :=
+    mountedLiveDenseInvokeAt_withRightSpent k (macPackStop (residentDenseTapeCount k)) ()
+      bank xs ys width pad I ShapeX ShapeY Pos
+  have Stopped : (denseMACPackEntryOnly k).step
+      ((denseMACPackEntryOnly k).run i (.pack (.left .choose),bank))=none := by
+    change (denseMACPackEntryOnly k).run i (.pack (.left .choose),bank)=(.compute (),packed) at Run
+    rw [Run]
+    rfl
+  obtain ⟨j,J,Done⟩ := (denseMACPackEntryOnly k).runToHalt_of_run
+    (.pack (.left .choose),bank) i Stopped
+  change (denseMACPackEntryOnly k).run i (.pack (.left .choose),bank)=(.compute (),packed) at Run
+  rw [Run] at Done
+  have First := (mac_origin CSLibReciprocalSeedTransfer
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedFirstHaltFuel)
+    (denseMACPackEntryOnly k) (.pack (.left .choose),bank) (.compute (),packed) i j Done
+  refine ⟨j,packed,J.trans T,First,?_,Spent⟩
+  apply mountedDenseReadyViewAt k hk xs.flatten ys.flatten seed div width pad px py w count o packed
+    (wordBitMount ⟨[],px⟩) (wordBitMount ⟨[],py⟩)
+    (fun v => (X v).trans (prepackedWordTape_eq [] px v))
+    (fun v => (Y v).trans (prepackedWordTape_eq [] py v))
+    (wordBitMount_view _) (wordBitMount_view _)
+  intro a L R
+  exact (Keep a L R).trans (congrFun B _)
+
+/-- The legacy readback from the same stronger physical witness. -/
 theorem mountedDenseMACPackEntryOnly_ready {k : Nat} (hk : 0<k)
     (bank : Fin (residentDenseTapeCount k) → Tape Bool)
     (xs ys : List (List Bool)) (seed div width pad : List Bool) (w count o : Nat)
@@ -8319,40 +8373,11 @@ theorem mountedDenseMACPackEntryOnly_ready {k : Nat} (hk : 0<k)
       (denseMACPackEntryOnly k).runToHalt i (.pack (.left .choose),bank)=
         some (i,(.compute (),packed)) ∧
       residentTapeView (residentDenseInclusion k) (active.1,packed)=active := by
-  intro px py active
-  let pay := denseFieldPayload xs.flatten ys.flatten seed div (List.replicate w false)
-    (List.replicate count true) (List.replicate o false) width pad
-  let img := (mac_origin CSLibDenseOperandPack
-    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseFieldBankAt) k pay
-  have B : bank=img := funext On
-  have I : DenseLivePairInput k bank xs ys width pad := by
-    rw [B]
-    exact (mac_origin CSLibDenseOperandPack
-      PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseFieldLivePairInputAt) k xs ys width pad
-        seed div (List.replicate w false) (List.replicate count true) (List.replicate o false)
-  obtain ⟨i,packed,T,Run,X,Y,_,_,Keep⟩ :=
-    mountedLiveDenseInvokeAt k (macPackStop (residentDenseTapeCount k)) ()
-      bank xs ys width pad I ShapeX ShapeY Pos
-  have Stopped : (denseMACPackEntryOnly k).step
-      ((denseMACPackEntryOnly k).run i (.pack (.left .choose),bank))=none := by
-    change (denseMACPackEntryOnly k).run i (.pack (.left .choose),bank)=(.compute (),packed) at Run
-    rw [Run]
-    rfl
-  obtain ⟨j,J,Done⟩ := (denseMACPackEntryOnly k).runToHalt_of_run
-    (.pack (.left .choose),bank) i Stopped
-  change (denseMACPackEntryOnly k).run i (.pack (.left .choose),bank)=(.compute (),packed) at Run
-  rw [Run] at Done
-  have First := (mac_origin CSLibReciprocalSeedTransfer
-    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedFirstHaltFuel)
-    (denseMACPackEntryOnly k) (.pack (.left .choose),bank) (.compute (),packed) i j Done
-  refine ⟨j,packed,J.trans T,First,?_⟩
-  apply mountedDenseReadyViewAt k hk xs.flatten ys.flatten seed div width pad px py w count o packed
-    (wordBitMount ⟨[],px⟩) (wordBitMount ⟨[],py⟩)
-    (fun v => (X v).trans (prepackedWordTape_eq [] px v))
-    (fun v => (Y v).trans (prepackedWordTape_eq [] py v))
-    (wordBitMount_view _) (wordBitMount_view _)
-  intro a L R
-  exact (Keep a L R).trans (congrFun B _)
+  dsimp only
+  obtain ⟨i,packed,I,Run,Ready,_⟩ :=
+    mountedDenseMACPackEntryOnly_ready_withRightSpent hk bank xs ys seed div width pad w count o
+      On ShapeX ShapeY Pos
+  exact ⟨i,packed,I,Run,Ready⟩
 
 private def macPackAdmit : DenseMACUnframePhase ⊕ DenseInvokePhase Unit → Bool
   | .inr (.compute ()) => true

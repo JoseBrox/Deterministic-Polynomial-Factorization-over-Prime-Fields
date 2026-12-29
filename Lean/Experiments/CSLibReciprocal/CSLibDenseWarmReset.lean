@@ -1,4 +1,5 @@
 import CSLibDenseColdFirstRelay
+import FactorizationAlgebra.NumberedOccupiedOverwrite
 
 namespace PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ColdFirstRelay.ColdFinalRelay
 
@@ -3324,7 +3325,7 @@ private theorem ddfBRSetupPack_run₃ (k : Nat) (i : Nat)
 /-- End at the packed-ready local controller and authenticate precisely
 the board it will offer to the native product. There is no arithmetic,
 new field loading, repeated raw capture, or second pack. -/
-theorem mountedWarmDdfBRSetup_ready₃ (k : Nat) (hk : 0<k)
+theorem mountedWarmDdfBRSetup_readyWithRightSpent₃ (k : Nat) (hk : 0<k)
     (b : Fin (tapesR₀ k+1) → Tape Bool) (xs ys : List (List Bool))
     (seed prime : List Bool) (m a L : Nat) (Pos : 0<a)
     (SeedWidth : seed.length=m+a) (PrimeWidth : prime.length=m+1)
@@ -3346,7 +3347,8 @@ theorem mountedWarmDdfBRSetup_ready₃ (k : Nat) (hk : 0<k)
         some (t,(.inr (.inr (.compute ())),out)) ∧
       residentTapeView (residentDenseInclusion k)
         (active.1,fun j => out ((warmDdfC0LoanPorts₃ k).address j))=active ∧
-      ∀ j, engineSpan k≤j.val → out j=b j := by
+      (∀ j, engineSpan k≤j.val → out j=b j) ∧
+      ∀ v, out (ddfBRWorkPair₃ k (18,v))=prepackedWordTape ys.flatten.reverse [] v := by
   intro px py active
   obtain ⟨t,prepared,T,Reached,On,Held⟩ := mountedWarmDdfBRSetup_on₃ k hk b xs.flatten ys.flatten
     seed prime m a L Pos SeedWidth PrimeWidth Raw Loans
@@ -3354,7 +3356,7 @@ theorem mountedWarmDdfBRSetup_ready₃ (k : Nat) (hk : 0<k)
   let B := fun i => prepared (P.address i)
   let A := residentTapeMachine P (denseMACPackEntryOnly k)
   let M := warmDdfBRSetup₃ k
-  obtain ⟨i,packed,I,Pack,Ready⟩ := mountedDenseMACPackEntryOnly_ready (k:=k) hk B xs ys
+  obtain ⟨i,packed,I,Pack,Ready,Spent⟩ := mountedDenseMACPackEntryOnly_ready_withRightSpent (k:=k) hk B xs ys
     seed prime (List.replicate (m+1) false) (List.replicate (a-1) false) (m+a) L m On
     (by simpa only [List.length_replicate] using ShapeX) (by simpa only [List.length_replicate] using ShapeY)
     (by simp only [List.length_replicate]; omega)
@@ -3378,7 +3380,7 @@ theorem mountedWarmDdfBRSetup_ready₃ (k : Nat) (hk : 0<k)
     PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedFirstHaltFuel)
     M (.inl (0,.copy),b) (.inr (.inr (.compute ())),dst.2) (t+i) clock Got
   have Bind : (fun j => dst.2 (P.address j))=packed := congrArg Prod.snd View
-  refine ⟨clock,dst.2,Clock.trans (Nat.add_le_add T ?_),First,?_,?_⟩
+  refine ⟨clock,dst.2,Clock.trans (Nat.add_le_add T ?_),First,?_,?_,?_⟩
   · simpa only [List.length_replicate] using I
   · change residentTapeView (residentDenseInclusion k) (active.1,fun j => dst.2 (P.address j))=active
     rw [Bind]
@@ -3396,6 +3398,40 @@ theorem mountedWarmDdfBRSetup_ready₃ (k : Nat) (hk : 0<k)
         change residentDenseTapeCount k+2≤j.val at J
         omega
     exact (Frame j D).trans (Held j J)
+  · intro v
+    change (fun j => dst.2 (P.address j)) ((residentDenseNumber k).symm (.inl (.inl 18,v)))=_
+    rw [Bind]
+    exact Spent v
+
+/-- The legacy readback from the same stronger physical witness. -/
+theorem mountedWarmDdfBRSetup_ready₃ (k : Nat) (hk : 0<k)
+    (b : Fin (tapesR₀ k+1) → Tape Bool) (xs ys : List (List Bool))
+    (seed prime : List Bool) (m a L : Nat) (Pos : 0<a)
+    (SeedWidth : seed.length=m+a) (PrimeWidth : prime.length=m+1)
+    (Raw : ∀ i, b ((warmDdfC0LoanPorts₃ k).address i)=
+      (residentDenseLoadReadyAt k hk
+        (denseFieldPayload xs.flatten ys.flatten [] [] [] (List.replicate L true) [] [] [])).2 i.succ.succ)
+    (Loans : ∀ i : Fin 5, ∀ v, b (ddfBRSetupBorrow₃ k (ddfBRSetupOldRole i) v)=
+      seedPlace ⟨[],(![seed,List.replicate (m+a) false,prime,List.replicate m false,
+        List.replicate a false] : Fin 5 → List Bool) i⟩ v)
+    (ShapeX : ∀ bits ∈ xs, bits.length=m+1) (ShapeY : ∀ bits ∈ ys, bits.length=m+1) :
+    let px := radixPadded (a-1) xs
+    let py := radixPadded (a-1) ys
+    let active := (ddf_on_origin CSLibDenseOperandPack
+      PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.residentEntryAt) k hk
+      (residentOperandFields px py seed prime (m+a) L m)
+    ∃ (t : Nat) (out : Fin (tapesR₀ k+1) → Tape Bool),
+      t≤warmDdfBRSetupRows m a+(residentDensePackingBudget (m+1) (a-1) xs.length ys.length+1) ∧
+      (warmDdfBRSetup₃ k).runToHalt t (.inl (0,.copy),b)=
+        some (t,(.inr (.inr (.compute ())),out)) ∧
+      residentTapeView (residentDenseInclusion k)
+        (active.1,fun j => out ((warmDdfC0LoanPorts₃ k).address j))=active ∧
+      ∀ j, engineSpan k≤j.val → out j=b j := by
+  dsimp only
+  obtain ⟨t,out,T,Run,Ready,Frame,_⟩ :=
+    mountedWarmDdfBRSetup_readyWithRightSpent₃ k hk b xs ys seed prime m a L Pos SeedWidth
+      PrimeWidth Raw Loans ShapeX ShapeY
+  exact ⟨t,out,T,Run,Ready,Frame⟩
 
 private theorem ddfBRRawAvoid₃ (k : Nat) (a : Fin (tapesR₀ k+1))
     (Src : ∀ side v, ddfBRSourcePair₃ k (side,v)≠a)
@@ -3485,19 +3521,17 @@ private theorem ddfBRRawAvoidBorrow₃ (k : Nat) (j : Fin 8) (v : Bool) :
 /-- Only the three actual produced native registers are occupied. The
 original clean bank and the observed raw readbacks supply the exact
 nine-field comparison, and the old outer loans are literal frame. -/
-theorem warmDdfBRRaw_fieldImage₃ (k : Nat) (hk : 0<k)
-    (b out : Fin (tapesR₀ k+1) → Tape Bool) (x y : List Bool) (L : Nat)
-    (Blank : ∀ i, b ((warmDdfC0LoanPorts₃ k).address i)=Tape.mk₁ [])
+private theorem ddfHGRaw_fieldImage₃ (k : Nat) (hk : 0<k)
+    (out : Fin (tapesR₀ k+1) → Tape Bool) (x y : List Bool) (L : Nat)
     (X : ∀ v, out (ddfBRWorkPair₃ k (17,v))=seedPlace ⟨[],x⟩ v)
     (C : ∀ v, out (ddfBRWorkPair₃ k (6,v))=seedPlace ⟨[],List.replicate L true⟩ v)
     (Y : ∀ v, out (ddfBRWorkPair₃ k (18,v))=seedPlace ⟨[],y⟩ v)
-    (Keep : ∀ a, (ddfBRUnframePorts₃ k).select a=none → (ddfBRLeadPorts₃ k).select a=none →
-      out a=b a) :
-    (∀ i, out ((warmDdfC0LoanPorts₃ k).address i)=
+    (Blank : ∀ i, (∀ j v, (j=6 ∨ j=17 ∨ j=18) →
+          residentDenseNumber k i≠.inl (.inl j,v)) →
+      out ((warmDdfC0LoanPorts₃ k).address i)=Tape.mk₁ []) :
+    ∀ i, out ((warmDdfC0LoanPorts₃ k).address i)=
       (residentDenseLoadReadyAt k hk
-        (denseFieldPayload x y [] [] [] (List.replicate L true) [] [] [])).2 i.succ.succ) ∧
-    ∀ j v, out (ddfBRSetupBorrow₃ k j v)=b (ddfBRSetupBorrow₃ k j v) := by
-  refine ⟨?_,fun j v => Keep _ (ddfBRRawAvoidBorrow₃ k j v).1 (ddfBRRawAvoidBorrow₃ k j v).2⟩
+        (denseFieldPayload x y [] [] [] (List.replicate L true) [] [] [])).2 i.succ.succ := by
   intro i
   let num := residentDenseNumber k
   rcases E : num i with ⟨l,v⟩ | carrier
@@ -3521,15 +3555,13 @@ theorem warmDdfBRRaw_fieldImage₃ (k : Nat) (hk : 0<k)
         · exact Z6 (P.trans A)
         · exact Z17 (P.trans A)
         · exact Z18 (P.trans A)
-      have V := ddfBRRawAvoidCore₃ k i H
-      have W := (Keep _ V.1 V.2).trans (Blank i)
+      have W := Blank i H
       rw [←J] at W
       change out (ddfBRWorkPair₃ k (j,v))=Tape.mk₁ [] at W
       fin_cases j <;> first | exact (Z6 rfl).elim | exact (Z17 rfl).elim |
         exact (Z18 rfl).elim | exact W
     · have H (j : Fin 21) (u : Bool) : num i≠.inl (.inl j,u) := by rw [E]; simp
-      have V := ddfBRRawAvoidCore₃ k i (fun j u _ => H j u)
-      rw [Keep _ V.1 V.2,Blank]
+      rw [Blank i (fun j u _ => H j u)]
       have J : num.symm (.inl (.inr loan,v))=i :=
         (congrArg num.symm E.symm).trans (num.symm_apply_apply i)
       rw [←J]
@@ -3540,8 +3572,7 @@ theorem warmDdfBRRaw_fieldImage₃ (k : Nat) (hk : 0<k)
         PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseFieldAddress)]
       rfl
   · have H (j : Fin 21) (v : Bool) : num i≠.inl (.inl j,v) := by rw [E]; simp
-    have V := ddfBRRawAvoidCore₃ k i (fun j v _ => H j v)
-    rw [Keep _ V.1 V.2,Blank]
+    rw [Blank i (fun j v _ => H j v)]
     have J : num.symm (.inr carrier)=i :=
       (congrArg num.symm E.symm).trans (num.symm_apply_apply i)
     rw [←J]
@@ -3550,6 +3581,25 @@ theorem warmDdfBRRaw_fieldImage₃ (k : Nat) (hk : 0<k)
       (num.symm (.inr carrier))
     rw [(ddf_on_origin CSLibDenseOperandPack
       PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseFieldCarrier)]
+
+/-- The legacy raw input uses its original frame and original clean loan. -/
+theorem warmDdfBRRaw_fieldImage₃ (k : Nat) (hk : 0<k)
+    (b out : Fin (tapesR₀ k+1) → Tape Bool) (x y : List Bool) (L : Nat)
+    (Blank : ∀ i, b ((warmDdfC0LoanPorts₃ k).address i)=Tape.mk₁ [])
+    (X : ∀ v, out (ddfBRWorkPair₃ k (17,v))=seedPlace ⟨[],x⟩ v)
+    (C : ∀ v, out (ddfBRWorkPair₃ k (6,v))=seedPlace ⟨[],List.replicate L true⟩ v)
+    (Y : ∀ v, out (ddfBRWorkPair₃ k (18,v))=seedPlace ⟨[],y⟩ v)
+    (Keep : ∀ a, (ddfBRUnframePorts₃ k).select a=none → (ddfBRLeadPorts₃ k).select a=none →
+      out a=b a) :
+    (∀ i, out ((warmDdfC0LoanPorts₃ k).address i)=
+      (residentDenseLoadReadyAt k hk
+        (denseFieldPayload x y [] [] [] (List.replicate L true) [] [] [])).2 i.succ.succ) ∧
+    ∀ j v, out (ddfBRSetupBorrow₃ k j v)=b (ddfBRSetupBorrow₃ k j v) := by
+  refine ⟨ddfHGRaw_fieldImage₃ k hk out x y L X C Y ?_,
+    fun j v => Keep _ (ddfBRRawAvoidBorrow₃ k j v).1 (ddfBRRawAvoidBorrow₃ k j v).2⟩
+  intro i H
+  have V := ddfBRRawAvoidCore₃ k i H
+  exact (Keep _ V.1 V.2).trans (Blank i)
 
 private abbrev ddfBRSubXPorts₃ :=
   ddf_on_origin CSLibDenseColdFirstRelay
@@ -3867,12 +3917,9 @@ private def ddfBRDrainCore₃ {k N : Nat} (hk : 0<k) (Hk : 1<k)
 
 set_option maxRecDepth 10000 in
 set_option maxHeartbeats 1500000 in
-/-- The selected bR word is the ordinary polynomial product by the
-actual trimmed test leading coefficient, not reduction modulo fixed F.
-At entry both packed words are the already authenticated bank; this
-theorem performs no second load or pack, and no caller-supplied drain
-output or blank pair is used. -/
-private theorem mountedDdfBRDrainCore₃ {k p N : Nat} [Fact p.Prime] (hk : 0<k) (Hk : 1<k)
+/-- The old native arithmetic alone, before its ordinary drain or a
+different physical consumer. The reached board and clock are shared. -/
+private theorem mountedDdfBRArithmeticCore₃ {k p N : Nat} [Fact p.Prime] (hk : 0<k) (Hk : 1<k)
     (ambient : ResidentTapeLanes (residentDenseTapeCount k) N)
     (bank : Fin N → Tape Bool) (rs gs : List (ZMod p)) (a : Nat)
     (Pos : 0<a) (Nonempty : rs≠[])
@@ -3897,22 +3944,25 @@ private theorem mountedDdfBRDrainCore₃ {k p N : Nat} [Fact p.Prime] (hk : 0<k)
     let active := ddfBRLiveEntry₃ k hk (residentOperandFields x y (canonicalBits w (2^w/p))
       (canonicalBits (m+1) p) w n m)
     let cs := rs.map (· * beta)
-    ∃ (t : Nat) (out : Fin N → Tape Bool),
-      t≤residentOperandBudgetAt k (w*n) w w (m+1) w n m+1+((2*m+4)*n+1) ∧
-      (ddfBRDrainCore₃ hk Hk ambient).runToHalt t (.inl active.1,bank)=
-        some (t,(.inr .outputBack,out)) ∧
-      (∀ v, out (ambient.address ((ddfBRDrainPorts₃ k).address (seedPort 2 v)))=
-        macPackedTape ⟨(PublicFactorInputCodec.paddedCoefficients cs).reverse,[]⟩ v) ∧
-      (∀ v, out (ambient.address ((ddfBRDrainPorts₃ k).address (seedPort 1 v)))=
-        seedPlace ⟨[],List.replicate m false⟩ v) ∧
-      (∀ v, out (ambient.address ((residentDenseNumber k).symm (.inl (.inl 6,v))))=
+    let A := residentTapeMachine ambient (ddfBRLiveKernel₃ k hk Hk)
+    ∃ (q : Nat) (z : FixedBitMultitape.Config (ResidentControl k hk) (residentDenseTapeCount k)),
+      let reached := A.run q (active.1,bank)
+      q≤residentOperandBudgetAt k (w*n) w w (m+1) w n m ∧
+      residentTapeView ambient reached=z ∧ A.step reached=none ∧
+      ddfBRLiveReady₃ k hk reached.1=true ∧
+      (∀ v, z.2 ((residentDenseNumber k).symm (.inl (.inl 14,v)))=
+        seedPlace ⟨[],(cs.map (fun c => canonicalBits m c.val)).flatten⟩ v) ∧
+      (∀ v, z.2 ((residentDenseNumber k).symm (.inl (.inl 9,v)))=
+        prepackedWordTape [] (List.replicate m false) v) ∧
+      (∀ (j : Fin (toomRoleLoanCount k)) v,
+        z.2 ((residentDenseNumber k).symm (.inl (.inr j,v)))=Tape.mk₁ []) ∧
+      (∀ v, z.2 ((residentDenseNumber k).symm (.inl (.inl 6,v)))=
         prepackedWordTape (List.replicate n true) [] v) ∧
-      (∀ j, ambient.select j=none → out j=bank j) ∧
-      (∀ v, out (ambient.address ((residentDenseNumber k).symm (.inl (.inl 7,v))))=
+      (∀ v, z.2 ((residentDenseNumber k).symm (.inl (.inl 7,v)))=
         prepackedWordTape [] (canonicalBits (m+1) p) v) ∧
-      (∀ v, out (ambient.address ((residentDenseNumber k).symm (.inl (.inl 10,v))))=Tape.mk₁ []) ∧
-      DdfBRSpareLoans (k:=k) ambient out := by
-  intro m w n beta x y active cs
+      (∀ v, z.2 ((residentDenseNumber k).symm (.inl (.inl 10,v)))=Tape.mk₁ []) ∧
+      ∀ j, (residentDenseInclusion k).select j=none → z.2 j=bank (ambient.address j) := by
+  intro m w n beta x y active cs A
   let f := PublicFactorOutputCodec.ofDense rs
   let g : Polynomial (ZMod p) := C beta
   let d := n-1
@@ -3925,7 +3975,6 @@ private theorem mountedDdfBRDrainCore₃ {k p N : Nat} [Fact p.Prime] (hk : 0<k)
   have ND' : d+0+1=n := ND
   have Prime : 1<p := (Fact.out : p.Prime).one_lt
   let : NeZero p := ⟨by omega⟩
-  have M0 : 0<m := Nat.clog_pos (by decide) Prime
   have Fits : p≤2^m := Nat.le_pow_clog (by decide) p
   have Small : m+1≤w := by dsimp [w]; omega
   have Wide : p≤2^w := Fits.trans (Nat.pow_le_pow_right (by decide) (by omega))
@@ -3980,7 +4029,7 @@ private theorem mountedDdfBRDrainCore₃ {k p N : Nat} [Fact p.Prime] (hk : 0<k)
       residentTapeView (residentDenseInclusion k) (entry.1,loc)=entry := by
     rw [←PX,←PY,ND']
     exact Input
-  obtain ⟨q,z,old,word,Q,Run,Proj,_,Pair,Value,Output,Width,Loans,Count,CutPrime,CutBlank⟩ :=
+  obtain ⟨q,z,old,word,Q,Run,Proj,Park,Pair,Value,Output,Width,Loans,Count,CutPrime,CutBlank⟩ :=
     mountedLiveDenseProductAtWithSpareLoans hk Hk loc f g w m d 0 seed div Deg
       (by simp [g]) (Nat.zero_le _) Wide (by simpa only [Nat.min_zero,Nat.zero_add,one_mul] using Safe)
       Small Prime Fits First Trial (PublicFactorOutputCodec.readCanonicalBits _ _ FitsU)
@@ -3993,10 +4042,6 @@ private theorem mountedDdfBRDrainCore₃ {k p N : Nat} [Fact p.Prime] (hk : 0<k)
       ((cs.map ZMod.val).map (canonicalBits m)).flatten
     simp only [List.map_map,Function.comp_def]
   let Core := ddfBRLiveKernel₃ k hk Hk
-  let A := residentTapeMachine ambient Core
-  let P := ddfBRDrainPorts₃ k
-  let F := residentTapeMachine P denseMACFrame
-  let D := residentTapeMachine ambient F
   let start : FixedBitMultitape.Config (ResidentControl k hk) N := (active.1,bank)
   let reached := A.run q start
   have R : residentTapeView ambient reached=z := by
@@ -4017,6 +4062,77 @@ private theorem mountedDdfBRDrainCore₃ {k p N : Nat} [Fact p.Prime] (hk : 0<k)
     have H : reached.1=z.1 := congrArg Prod.fst R
     rw [H]
     exact Gate
+
+  have Budget : q≤residentOperandBudgetAt k (w*n) w w (m+1) w n m := by
+    change q≤residentOperandBudgetAt k (w*(d+1)) (w*1) seed.length div.length w (d+1) m at Q
+    rw [ND,Nat.mul_one,show seed.length=w from canonicalBits_length _ _,
+      show div.length=m+1 from canonicalBits_length _ _] at Q
+    exact Q
+  exact ⟨q,z,Budget,R,AStop,G,(fun v => by
+    rw [Flat]
+    exact (Pair v).trans (toomStandardWordTape_eq Value v)),
+    Width,Loans,Count,CutPrime,CutBlank,Park⟩
+
+set_option maxRecDepth 10000 in
+set_option maxHeartbeats 1500000 in
+/-- The selected bR word is the ordinary polynomial product by the
+actual trimmed test leading coefficient, not reduction modulo fixed F.
+At entry both packed words are the already authenticated bank; this
+theorem performs no second load or pack, and no caller-supplied drain
+output or blank pair is used. -/
+private theorem mountedDdfBRDrainCore₃ {k p N : Nat} [Fact p.Prime] (hk : 0<k) (Hk : 1<k)
+    (ambient : ResidentTapeLanes (residentDenseTapeCount k) N)
+    (bank : Fin N → Tape Bool) (rs gs : List (ZMod p)) (a : Nat)
+    (Pos : 0<a) (Nonempty : rs≠[])
+    (Safe : (p-1)^2<2^(PublicFactorInputCodec.rawWidth p+a))
+    (Input :
+      let m := PublicFactorInputCodec.rawWidth p
+      let w := m+a
+      let n := rs.length
+      let beta := (PublicFactorOutputCodec.ofDense gs).leadingCoeff
+      let x := radixPadded (a-1) (rs.map fun z => canonicalBits (m+1) z.val)
+      let y := radixPadded (a-1) [canonicalBits (m+1) beta.val]
+      let active := ddfBRLiveEntry₃ k hk (residentOperandFields x y (canonicalBits w (2^w/p))
+        (canonicalBits (m+1) p) w n m)
+      residentTapeView (residentDenseInclusion k)
+        (residentTapeView ambient (active.1,bank))=active) :
+    let m := PublicFactorInputCodec.rawWidth p
+    let w := m+a
+    let n := rs.length
+    let beta := (PublicFactorOutputCodec.ofDense gs).leadingCoeff
+    let x := radixPadded (a-1) (rs.map fun z => canonicalBits (m+1) z.val)
+    let y := radixPadded (a-1) [canonicalBits (m+1) beta.val]
+    let active := ddfBRLiveEntry₃ k hk (residentOperandFields x y (canonicalBits w (2^w/p))
+      (canonicalBits (m+1) p) w n m)
+    let cs := rs.map (· * beta)
+    ∃ (t : Nat) (out : Fin N → Tape Bool),
+      t≤residentOperandBudgetAt k (w*n) w w (m+1) w n m+1+((2*m+4)*n+1) ∧
+      (ddfBRDrainCore₃ hk Hk ambient).runToHalt t (.inl active.1,bank)=
+        some (t,(.inr .outputBack,out)) ∧
+      (∀ v, out (ambient.address ((ddfBRDrainPorts₃ k).address (seedPort 2 v)))=
+        macPackedTape ⟨(PublicFactorInputCodec.paddedCoefficients cs).reverse,[]⟩ v) ∧
+      (∀ v, out (ambient.address ((ddfBRDrainPorts₃ k).address (seedPort 1 v)))=
+        seedPlace ⟨[],List.replicate m false⟩ v) ∧
+      (∀ v, out (ambient.address ((residentDenseNumber k).symm (.inl (.inl 6,v))))=
+        prepackedWordTape (List.replicate n true) [] v) ∧
+      (∀ j, ambient.select j=none → out j=bank j) ∧
+      (∀ v, out (ambient.address ((residentDenseNumber k).symm (.inl (.inl 7,v))))=
+        prepackedWordTape [] (canonicalBits (m+1) p) v) ∧
+      (∀ v, out (ambient.address ((residentDenseNumber k).symm (.inl (.inl 10,v))))=Tape.mk₁ []) ∧
+      DdfBRSpareLoans (k:=k) ambient out := by
+  intro m w n beta x y active cs
+  let Core := ddfBRLiveKernel₃ k hk Hk
+  let A := residentTapeMachine ambient Core
+  let P := ddfBRDrainPorts₃ k
+  let F := residentTapeMachine P denseMACFrame
+  let D := residentTapeMachine ambient F
+  let ws := cs.map (fun z => canonicalBits m z.val)
+  let start : FixedBitMultitape.Config (ResidentControl k hk) N := (active.1,bank)
+  obtain ⟨q,z,Q,R,AStop,G,Raw14,Width,Loans,Count,CutPrime,CutBlank,_⟩ :=
+    mountedDdfBRArithmeticCore₃ hk Hk ambient bank rs gs a Pos Nonempty Safe Input
+  let reached := A.run q start
+  have Prime : 1<p := (Fact.out : p.Prime).one_lt
+  have M0 : 0<m := Nat.clog_pos (by decide) Prime
   obtain ⟨j,J,Enter⟩ := (ddf_on_origin CSLibDenseMACPrefix
     PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macPaidThen_first)
       A D (ddfBRLiveReady₃ k hk) .start start reached q rfl AStop G
@@ -4032,8 +4148,7 @@ private theorem mountedDdfBRDrainCore₃ {k p N : Nat} [Fact p.Prime] (hk : 0<k)
     fin_cases i
     · change z.2 ((residentDenseNumber k).symm (.inl (.inl 14,v)))=
         seedPlace ⟨[],ws.flatten⟩ v
-      rw [Flat]
-      exact (Pair v).trans (toomStandardWordTape_eq Value v)
+      exact Raw14 v
     · change z.2 ((residentDenseNumber k).symm (.inl (.inl 9,v)))=
         seedPlace ⟨[],r⟩ v
       exact (Width v).trans (prepackedWordTape_eq [] r v)
@@ -4077,14 +4192,11 @@ private theorem mountedDdfBRDrainCore₃ {k p N : Nat} [Fact p.Prime] (hk : 0<k)
     change u.2 (ambient.address l)=(F.run c (.start,z.2)).2 l at K
     exact K.trans (TailKeep l (ddfBRDrainOrdinaryOff₃ k i N14 N9 v))
   refine ⟨t,u.2,?_,FirstDone,?_,?_,?_,?_,?_,?_,?_⟩
-  · change q≤residentOperandBudgetAt k (w*(d+1)) (w*1) seed.length div.length w (d+1) m at Q
-    rw [ND,Nat.mul_one,show seed.length=w from canonicalBits_length _ _,
-      show div.length=m+1 from canonicalBits_length _ _] at Q
-    have C : c=(2*m+4)*n+1 := by
+  · have C : c=(2*m+4)*n+1 := by
       unfold c ws cs n
       simp only [List.length_map]
     rw [C] at L
-    omega
+    exact T.trans (Nat.add_le_add (J.trans (Nat.add_le_add_right Q 1)) L)
   · intro v
     have K := congrFun (congrArg Prod.snd TailU) (seedPort 2 v)
     change u.2 (ambient.address (P.address (seedPort 2 v)))=
@@ -6780,6 +6892,20 @@ private theorem mountedWarmDdfLeftHGLoanInput₃ {k p : Nat} [Fact p.Prime]
   intro a b Safe
   exact (Keep b Safe).trans (Core a)
 
+private def DdfHGNativeBlankExcept₃ (k : Nat) (bank : Fin (tapesR₀ k+1) → Tape Bool)
+    (excepts : Fin 21 → Prop) : Prop :=
+  ∀ i, (∀ j v, excepts j →
+    (warmDdfC0LoanPorts₃ k).address i≠ddfBRWorkPair₃ k (j,v)) →
+    bank ((warmDdfC0LoanPorts₃ k).address i)=Tape.mk₁ []
+
+private theorem ddfHGNativeAddressLow₃ (k : Nat) (i : Fin (residentDenseTapeCount k)) :
+    ((warmDdfC0LoanPorts₃ k).address i).val<engineSpan k := by
+  change (warmDdfC0WorkAddress₃ k i).val<engineSpan k
+  rw [warmDdfC0WorkAddress_value₃]
+  have H := i.isLt
+  unfold engineSpan
+  omega
+
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1500000 in
 /-- Use the same observed nonzero trim to derive the accepted comparison
@@ -7824,6 +7950,20 @@ private theorem ddfHGPaidThen_halt₃ {Q R : Type} {N : Nat}
   have Done : G.step (right out)=none := by rw [RStep,RStop,Option.map_none]
   exact warmSweep_firstHalt G _ _ _ (warmSweep_join G (warmSweep_join G L (warmSweep_one G Gate)) RR) Done
 
+private theorem ddfHGChildRestoreOff₃ (k : Nat) (a : Fin (tapesR₀ k+1))
+    (W : ∀ v, ddfBRWorkPair₃ k (16,v)≠a)
+    (S : ∀ side v, ddfBRSourcePair₃ k (side,v)≠a) :
+    (ddfHGChildCutPorts₃ k).select a=none := by
+  apply ddfBRPortOff
+  intro j E
+  obtain ⟨⟨i,v⟩,rfl⟩ := ddfBRUnframeNumber.symm.surjective j
+  change (ddfHGChildCutPorts₃ k).address (seedPort i v)=a at E
+  rw [ddfHGChildCutAt₃] at E
+  fin_cases i
+  · exact S true v E
+  · exact S false v E
+  · exact W v E
+
 /-- The measured warm residual loan, the original parent cut, and its
     positive child cut on one board. No preparation of separate raw words. -/
 def warmDdfFirstResidualLeftHGChild₃ {k : Nat} (hk : 0<k) (Hk : 1<k) :=
@@ -7834,6 +7974,104 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1500000 in
 /-- The actual positive parent cut enters the measured child cut
     directly, preserving the original packed histories and owners. -/
+theorem mountedWarmDdfFirstResidualLeftHGChildWithWork₃ {k p : Nat} [Fact p.Prime]
+    (hk : 0<k) (Hk : 1<k) (e : Nat) (Pos : 0<e)
+    (F : Polynomial (ZMod p)) (Monic : F.Monic) (Degree : F.natDegree=e+1)
+    (s : Fin (tapes k) → Tape Bool)
+    (Ftail : ∀ v, s (divisorAddress k v)=prepackedWordTape []
+      (residentDenseCoefficients (PublicFactorInputCodec.rawWidth p) (e+1) F).flatten v)
+    (Width : ∀ v, initialBank₃ k s (address₃ k 2 v)=prepackedWordTape []
+      (List.replicate (PublicFactorInputCodec.rawWidth p) false) v)
+    (Work0 : ∀ i : Fin (engineSpan k), i≠1 →
+      s (oldAddress (engineAddress k 0 i))=Tape.mk₁ [])
+    (n : Nat) (old : Fin (tapes₃ k) → Tape Bool) (kept : List (ZMod p))
+    (Trace : (warmFixedFDdfSubX₃ hk Hk).runToHalt n
+      (.inl (.inl (start₃ k hk)),initialBank₃ k s)=some (n,(.inr (.inr .done),old)))
+    (Can : PublicFactorInputCodec.CanonicalDense kept)
+    (Read : ∀ v, old (address₃ k 4 v)=macPackedTape ⟨[],ddfLeftHGPad kept⟩ v)
+    (Count : ∀ v, old (oldAddress (oldAddress (highMarksAddress k v)))=
+      prepackedWordTape [] (List.replicate e true) v)
+    (Less : (PublicFactorOutputCodec.ofDense kept).natDegree<F.natDegree)
+    (PosB : e/2+1<kept.length) (Child : 0<e-(e/2+1)) :
+    let rs := denseCoeffs F (e+2)
+    let m := e/2+1
+    let W := PublicFactorInputCodec.rawWidth p+2
+    let K := m*W
+    let e' := e-m
+    let m' := e'/2+1
+    let J := 2*e+2+m'*W
+    let C := W*min kept.length (e+2)
+    let input := warmResetBank (ddfR0InitialBank₃ k s) (Tape.mk₁ [])
+    ∃ (prep cmp t : Nat) (out : Fin (tapesR₀ k+1) → Tape Bool),
+      prep≤(4*PublicFactorInputCodec.rawWidth p+6)*(e+2)+7 ∧
+      0<cmp ∧ cmp≤(C+1)+(C+1) ∧ t≤prep+1+n+cmp ∧
+      (let T := (t+(3*t+4)+1)+(K+J)
+       (warmDdfFirstResidualLeftHGChild₃ hk Hk).runToHalt T
+         (.inl (.inl (.inl (.inl (.inl .start)))),input)=
+       some (T,(.inr (.inr (.inr .cut)),out))) ∧
+      (∀ v, out (ddfBRSourcePair₃ k (true,v))=
+        macPackedTape ⟨(ddfLeftHGPad ((rs.drop m).take m')).reverse++
+          (ddfLeftHGPad (rs.take m)).reverse,ddfLeftHGPad ((rs.drop m).drop m')⟩ v) ∧
+      (∀ v, out (ddfBRSourcePair₃ k (false,v))=
+        macPackedTape ⟨(ddfLeftHGPad ((kept.drop m).take m')).reverse++
+          (ddfLeftHGPad (kept.take m)).reverse,ddfLeftHGPad ((kept.drop m).drop m')⟩ v) ∧
+      (∀ v, out (ddfBRWorkPair₃ k (16,v))=prepackedWordTape (List.replicate e' true) [] v) ∧
+      (∀ v, out (ddfLeftHGMarkOwner₃ k v)=prepackedWordTape (List.replicate e true) [] v) ∧
+      (∀ (i : Fin 21), i≠16 → ∀ v, out (ddfBRWorkPair₃ k (i,v))=Tape.mk₁ []) ∧
+      (∀ a : Fin (tapes₃ k),
+        let b := (ddfR0Core₃ k).address a
+        warmDdfC0WorkDisposable₃ k b=false →
+        (ddfLeftHGCutPorts₃ k).select b.castSucc=none →
+        (ddfHGChildMarkPorts₃ k).select b.castSucc=none →
+        (ddfHGChildCutPorts₃ k).select b.castSucc=none →
+        out b.castSucc=old a) ∧
+      DdfHGNativeBlankExcept₃ k out (· = 16) := by
+  intro rs m W K e' m' J C input
+  obtain ⟨prep,cmp,t,loan,Prep,PosCmp,Cmp,T,Loan,Blank,OnR,OnG,OnCount,Len,Keep⟩ :=
+    mountedWarmDdfLeftHGLoanInput₃ hk Hk e F Monic Degree s Ftail Width Work0 n old kept Trace Can Read Count Less
+  let cut := ((warmDdfLeftHGToFirstCopy₃ k).run K (.inl .start,loan)).2
+  obtain ⟨_,_,ReadB,_,Frame,_,Pure⟩ :=
+    mountedWarmDdfLeftHGCutWithPure₃ (k:=k) e Pos loan rs kept Len OnR OnG OnCount
+  have Nonempty : kept.drop m≠[] := by
+    intro N
+    have H := congrArg List.length N
+    change (kept.drop m).length=0 at H
+    rw [List.length_drop] at H
+    change m<kept.length at PosB
+    omega
+  have Positive := ddfLeftHGCut_positiveB₃ cut (ddfLeftHGPad (kept.take m)).reverse
+    (kept.drop m) Nonempty ReadB
+  obtain ⟨out,HH,ChildA,ChildB,Work16,Parent,Other,ChildFrame⟩ :=
+    mountedWarmDdfHGChildPackedCut₃ (k:=k) e Pos Child loan rs kept Len OnR OnG OnCount Blank
+  have Jpos : 0<J := by dsimp [J]; omega
+  have Joined := ddfHGParentChild_halt₃ k K J loan cut out Pure Positive Jpos HH
+  have Whole := ddfHGPaidThen_halt₃ (warmDdfFirstResidualLoan₃ hk Hk)
+    (warmDdfLeftHGChildStage₃ k)
+    (fun q => match q with | .inr .resetReady => true | _ => false) (.inl .start)
+    Loan rfl Joined
+  refine ⟨prep,cmp,t,out,Prep,PosCmp,Cmp,T,Whole,ChildA,ChildB,Work16,Parent,Other,?_,?_⟩
+  · intro a b Safe CutOff RulerOff ChildOff
+    exact (ChildFrame b.castSucc RulerOff ChildOff).trans
+      ((Frame b.castSucc CutOff).trans (Keep a Safe))
+  · intro i Away
+    let a := (warmDdfC0LoanPorts₃ k).address i
+    have L := ddfHGNativeAddressLow₃ k i
+    have Mark : (ddfHGChildMarkPorts₃ k).select a=none := by
+      apply ddfBRPortOff
+      intro j E
+      obtain ⟨⟨side,v⟩,rfl⟩ := ddfBRLeadNumber.symm.surjective j
+      change (ddfHGChildMarkPorts₃ k).address (macComparePort side v)=a at E
+      rw [ddfHGChildMarkPortAt₃] at E
+      cases side
+      · change ddfLeftHGMarkOwner₃ k v=a at E
+        exact (not_lt_of_ge (ddfHGChildMarkParentHigh₃ k v)) (E.symm ▸ L)
+      · exact Away 16 v rfl E.symm
+    have ChildOff := ddfHGChildRestoreOff₃ k a (fun v E => Away 16 v rfl E.symm)
+      (fun side v E => (not_lt_of_ge (ddfBRSourcePair_high₃ k (side,v))) (E.symm ▸ L))
+    exact (ChildFrame a Mark ChildOff).trans
+      (((ddfLeftHGCut_loanFrame₃ k loan cut Frame).1 i).trans (Blank i))
+
+/-- The legacy readback from the same stronger physical witness. -/
 theorem mountedWarmDdfFirstResidualLeftHGChild₃ {k p : Nat} [Fact p.Prime]
     (hk : 0<k) (Hk : 1<k) (e : Nat) (Pos : 0<e)
     (F : Polynomial (ZMod p)) (Monic : F.Monic) (Degree : F.natDegree=e+1)
@@ -7885,33 +8123,11 @@ theorem mountedWarmDdfFirstResidualLeftHGChild₃ {k p : Nat} [Fact p.Prime]
         (ddfHGChildMarkPorts₃ k).select b.castSucc=none →
         (ddfHGChildCutPorts₃ k).select b.castSucc=none →
         out b.castSucc=old a := by
-  intro rs m W K e' m' J C input
-  obtain ⟨prep,cmp,t,loan,Prep,PosCmp,Cmp,T,Loan,Blank,OnR,OnG,OnCount,Len,Keep⟩ :=
-    mountedWarmDdfLeftHGLoanInput₃ hk Hk e F Monic Degree s Ftail Width Work0 n old kept Trace Can Read Count Less
-  let cut := ((warmDdfLeftHGToFirstCopy₃ k).run K (.inl .start,loan)).2
-  obtain ⟨_,_,ReadB,_,Frame,_,Pure⟩ :=
-    mountedWarmDdfLeftHGCutWithPure₃ (k:=k) e Pos loan rs kept Len OnR OnG OnCount
-  have Nonempty : kept.drop m≠[] := by
-    intro N
-    have H := congrArg List.length N
-    change (kept.drop m).length=0 at H
-    rw [List.length_drop] at H
-    change m<kept.length at PosB
-    omega
-  have Positive := ddfLeftHGCut_positiveB₃ cut (ddfLeftHGPad (kept.take m)).reverse
-    (kept.drop m) Nonempty ReadB
-  obtain ⟨out,HH,ChildA,ChildB,Work16,Parent,Other,ChildFrame⟩ :=
-    mountedWarmDdfHGChildPackedCut₃ (k:=k) e Pos Child loan rs kept Len OnR OnG OnCount Blank
-  have Jpos : 0<J := by dsimp [J]; omega
-  have Joined := ddfHGParentChild_halt₃ k K J loan cut out Pure Positive Jpos HH
-  have Whole := ddfHGPaidThen_halt₃ (warmDdfFirstResidualLoan₃ hk Hk)
-    (warmDdfLeftHGChildStage₃ k)
-    (fun q => match q with | .inr .resetReady => true | _ => false) (.inl .start)
-    Loan rfl Joined
-  refine ⟨prep,cmp,t,out,Prep,PosCmp,Cmp,T,Whole,ChildA,ChildB,Work16,Parent,Other,?_⟩
-  intro a b Safe CutOff RulerOff ChildOff
-  exact (ChildFrame b.castSucc RulerOff ChildOff).trans
-    ((Frame b.castSucc CutOff).trans (Keep a Safe))
+  dsimp only
+  obtain ⟨prep,cmp,t,out,Prep,PosCmp,Cmp,T,Run,A,B,Work16,Parent,Other,Frame,_⟩ :=
+    mountedWarmDdfFirstResidualLeftHGChildWithWork₃ hk Hk e Pos F Monic Degree s Ftail Width
+      Work0 n old kept Trace Can Read Count Less PosB Child
+  exact ⟨prep,cmp,t,out,Prep,PosCmp,Cmp,T,Run,A,B,Work16,Parent,Other,Frame⟩
 
 /-- A finite identity return, not a serialized matrix. -/
 inductive DdfHGChildLeafPhase
@@ -8379,6 +8595,140 @@ set_option maxHeartbeats 1500000 in
 /-- The measured positive child cut authenticates its small ruler,
     restores it, and unframes the actual final right coefficient.
     The original packed A and B, including both histories, are retained. -/
+theorem mountedWarmDdfFirstResidualLeftHGChildBetaWithWork₃ {k p : Nat} [Fact p.Prime]
+    (hk : 0<k) (Hk : 1<k) (e : Nat) (Pos : 0<e)
+    (F : Polynomial (ZMod p)) (Monic : F.Monic) (Degree : F.natDegree=e+1)
+    (s : Fin (tapes k) → Tape Bool)
+    (Ftail : ∀ v, s (divisorAddress k v)=prepackedWordTape []
+      (residentDenseCoefficients (PublicFactorInputCodec.rawWidth p) (e+1) F).flatten v)
+    (Width : ∀ v, initialBank₃ k s (address₃ k 2 v)=prepackedWordTape []
+      (List.replicate (PublicFactorInputCodec.rawWidth p) false) v)
+    (Work0 : ∀ i : Fin (engineSpan k), i≠1 →
+      s (oldAddress (engineAddress k 0 i))=Tape.mk₁ [])
+    (n : Nat) (old : Fin (tapes₃ k) → Tape Bool) (kept : List (ZMod p))
+    (Trace : (warmFixedFDdfSubX₃ hk Hk).runToHalt n
+      (.inl (.inl (start₃ k hk)),initialBank₃ k s)=some (n,(.inr (.inr .done),old)))
+    (Can : PublicFactorInputCodec.CanonicalDense kept)
+    (Read : ∀ v, old (address₃ k 4 v)=macPackedTape ⟨[],ddfLeftHGPad kept⟩ v)
+    (Count : ∀ v, old (oldAddress (oldAddress (highMarksAddress k v)))=
+      prepackedWordTape [] (List.replicate e true) v)
+    (Less : (PublicFactorOutputCodec.ofDense kept).natDegree<F.natDegree)
+    (Tiny : e-(e/2+1)=1 ∨ e-(e/2+1)=2)
+    (PosChildB : (e-(e/2+1))/2+1<(kept.drop (e/2+1)).length) :
+    let rs := denseCoeffs F (e+2)
+    let m := e/2+1
+    let W := PublicFactorInputCodec.rawWidth p+2
+    let K := m*W
+    let e' := e-m
+    let m' := e'/2+1
+    let J := 2*e+2+m'*W
+    let C := W*min kept.length (e+2)
+    let input := warmResetBank (ddfR0InitialBank₃ k s) (Tape.mk₁ [])
+    let w := PublicNonmonicPowerIngress.mountedWidth p
+    ∃ (prep cmp t j : Nat) (β : ZMod p) (b out : Fin (tapesR₀ k+1) → Tape Bool),
+      β≠0 ∧ (kept.drop m).drop m'=[β] ∧
+      prep≤(4*PublicFactorInputCodec.rawWidth p+6)*(e+2)+7 ∧
+      0<cmp ∧ cmp≤(C+1)+(C+1) ∧ t≤prep+1+n+cmp ∧ j≤2*(w+2) ∧
+      (let T := (t+(3*t+4)+1)+(K+J)+ddfHGChildPositiveClock e'
+       (warmDdfFirstResidualLeftHGChildPositive₃ hk Hk).runToHalt T
+         (.inl (.inl (.inl (.inl (.inl (.inl .start))))),input)=some (T,(.inr .ready,b)) ∧
+       (warmDdfFirstResidualLeftHGChildBeta₃ hk Hk).runToHalt (T+1+j)
+         (.inl (.inl (.inl (.inl (.inl (.inl (.inl .start)))))),input)=
+         some (T+1+j,(.inr .ready,out))) ∧
+      (∀ v, out (ddfBRWorkPair₃ k (18,v))=seedPlace ⟨[],canonicalBits w β.val⟩ v) ∧
+      (∀ v, out (ddfBRWorkPair₃ k (0,v))=seedPlace ⟨[],[true]⟩ v) ∧
+      (∀ v, out (ddfBRSourcePair₃ k (true,v))=
+        macPackedTape ⟨(ddfLeftHGPad ((rs.drop m).take m')).reverse++
+          (ddfLeftHGPad (rs.take m)).reverse,ddfLeftHGPad ((rs.drop m).drop m')⟩ v) ∧
+      (∀ v, out (ddfBRSourcePair₃ k (false,v))=
+        macPackedTape ⟨(ddfLeftHGPad ((kept.drop m).take m')).reverse++
+          (ddfLeftHGPad (kept.take m)).reverse,ddfLeftHGPad [β]⟩ v) ∧
+      (∀ v, out (ddfBRWorkPair₃ k (16,v))=prepackedWordTape (List.replicate e' true) [] v) ∧
+      (∀ v, out (ddfLeftHGMarkOwner₃ k v)=prepackedWordTape (List.replicate e true) [] v) ∧
+      (∀ a, (∀ v, a≠ddfBRWorkPair₃ k (18,v) ∧ a≠ddfBRWorkPair₃ k (0,v)) → out a=b a) ∧
+      (∀ a : Fin (tapes₃ k),
+        let t := (ddfR0Core₃ k).address a
+        warmDdfC0WorkDisposable₃ k t=false →
+        (ddfLeftHGCutPorts₃ k).select t.castSucc=none →
+        (ddfHGChildMarkPorts₃ k).select t.castSucc=none →
+        (ddfHGChildCutPorts₃ k).select t.castSucc=none →
+        (∀ v, t.castSucc≠ddfBRWorkPair₃ k (18,v) ∧ t.castSucc≠ddfBRWorkPair₃ k (0,v)) →
+        out t.castSucc=old a) ∧
+      DdfHGNativeBlankExcept₃ k out (fun i => i=16 ∨ i=18 ∨ i=0) := by
+  intro rs m W K e' m' J C input w
+  have Child : 0<e-(e/2+1) := by rcases Tiny with E | E <;> omega
+  have M' : m'=e' := by
+    rcases (show e'=1 ∨ e'=2 from Tiny) with E | E <;> simp [m',E]
+  have Span : m+e'=e := by
+    have H : m≤e := by dsimp [m]; omega
+    change m+(e-m)=e
+    omega
+  have More : m'<(kept.drop m).length := PosChildB
+  rw [List.length_drop] at More
+  have LT : m+m'<kept.length := by omega
+  have PosB : e/2+1<kept.length := by change m<kept.length; omega
+  have Upper : kept.length≤e+1 := by
+    have H := Less
+    rw [PublicFactorInputCodec.ofDense_degree kept Can,Degree] at H
+    omega
+  have Len : (m+m')+1=kept.length := by omega
+  let β := kept[m+m']'LT
+  have Single : (kept.drop m).drop m'=[β] := by
+    rw [List.drop_drop,List.drop_eq_getElem_cons LT,List.drop_eq_nil_of_le Len.ge]
+  have NZ : β≠0 := by
+    rcases Can with Empty | ⟨_,H⟩
+    · omega
+    · have E : kept.length-1=m+m' := by omega
+      rw [E,List.getElem?_eq_getElem LT] at H
+      exact H
+  obtain ⟨prep,cmp,t,b,Prep,PosCmp,Cmp,T,Seen,A,B,Work16,Parent,Blank,Frame,Virgin⟩ :=
+    mountedWarmDdfFirstResidualLeftHGChildWithWork₃ hk Hk e Pos F Monic Degree s Ftail Width
+      Work0 n old kept Trace Can Read Count Less PosB Child
+  let pre := (ddfLeftHGPad ((kept.drop m).take m')).reverse++(ddfLeftHGPad (kept.take m)).reverse
+  have RB (v : Bool) : b (ddfBRSourcePair₃ k (false,v))=macPackedTape ⟨pre,ddfLeftHGPad [β]⟩ v := by
+    have H := B v
+    change b (ddfBRSourcePair₃ k (false,v))=macPackedTape ⟨pre,ddfLeftHGPad ((kept.drop m).drop m')⟩ v at H
+    rw [Single] at H
+    exact H
+  have Positive := ddfLeftHGCut_positiveB₃ b pre [β] (by simp) RB
+  have Gate := ddfHGChildPositiveHalt₃ (warmDdfFirstResidualLeftHGChild₃ hk Hk)
+    (fun q => match q with | .inr (.inr (.inr .cut)) => true | _ => false)
+    Tiny Seen rfl Positive Work16
+  obtain ⟨j,out,Cap,Unframe,Raw,Marks,Keep⟩ := ddfHGChildPositiveCapture₃ b pre β RB Blank
+  have Whole := ddfHGPaidThen_halt₃ (warmDdfFirstResidualLeftHGChildPositive₃ hk Hk)
+    (residentTapeMachine (ddfHGCDFirstRightPorts₃ k) denseMACUnframe)
+    (fun q => match q with | .inr .ready => true | _ => false) .copy Gate rfl Unframe
+  have HighOff (a : Fin (tapesR₀ k+1)) (H : engineSpan k≤a.val) (i : Fin 21) (v : Bool) :
+      a≠ddfBRWorkPair₃ k (i,v) := by
+    intro E
+    have P := ddfBRWorkPair_low₃ k (i,v)
+    rw [←E] at P
+    exact (not_lt_of_ge H) P
+  have WorkOff (i : Fin 21) (H : (16 : Fin 21)≠i) (v u : Bool) :
+      ddfBRWorkPair₃ k (16,v)≠ddfBRWorkPair₃ k (i,u) := by
+    intro E
+    exact H (congrArg (fun x : Fin 21 × Bool => x.1) (ddfBRWorkPair_inj₃ k E))
+  refine ⟨prep,cmp,t,j,β,b,out,NZ,Single,Prep,PosCmp,Cmp,T,Cap,⟨Gate,Whole⟩,
+    Raw,Marks,?_,?_,?_,?_,Keep,?_,?_⟩
+  · intro v
+    have H := HighOff _ (ddfBRSourcePair_high₃ k (true,v))
+    exact (Keep _ (fun u => ⟨H 18 u,H 0 u⟩)).trans (A v)
+  · intro v
+    have H := HighOff _ (ddfBRSourcePair_high₃ k (false,v))
+    exact (Keep _ (fun u => ⟨H 18 u,H 0 u⟩)).trans (RB v)
+  · intro v
+    exact (Keep _ (fun u => ⟨WorkOff 18 (by decide) v u,WorkOff 0 (by decide) v u⟩)).trans (Work16 v)
+  · intro v
+    have H := HighOff _ (ddfHGChildMarkParentHigh₃ k v)
+    exact (Keep _ (fun u => ⟨H 18 u,H 0 u⟩)).trans (Parent v)
+  · intro a d Safe O₁ O₂ O₃ Off
+    exact (Keep d.castSucc Off).trans (Frame a Safe O₁ O₂ O₃)
+  · intro i Away
+    apply Eq.trans (Keep _ (fun v => ⟨Away 18 v (Or.inr (Or.inl rfl)),
+      Away 0 v (Or.inr (Or.inr rfl))⟩))
+    exact Virgin i (fun j v J => Away j v (Or.inl J))
+
+/-- The legacy readback from the same stronger physical witness. -/
 theorem mountedWarmDdfFirstResidualLeftHGChildBeta₃ {k p : Nat} [Fact p.Prime]
     (hk : 0<k) (Hk : 1<k) (e : Nat) (Pos : 0<e)
     (F : Polynomial (ZMod p)) (Monic : F.Monic) (Degree : F.natDegree=e+1)
@@ -8438,74 +8788,13 @@ theorem mountedWarmDdfFirstResidualLeftHGChildBeta₃ {k p : Nat} [Fact p.Prime]
         (ddfHGChildCutPorts₃ k).select t.castSucc=none →
         (∀ v, t.castSucc≠ddfBRWorkPair₃ k (18,v) ∧ t.castSucc≠ddfBRWorkPair₃ k (0,v)) →
         out t.castSucc=old a := by
-  intro rs m W K e' m' J C input w
-  have Child : 0<e-(e/2+1) := by rcases Tiny with E | E <;> omega
-  have M' : m'=e' := by
-    rcases (show e'=1 ∨ e'=2 from Tiny) with E | E <;> simp [m',E]
-  have Span : m+e'=e := by
-    have H : m≤e := by dsimp [m]; omega
-    change m+(e-m)=e
-    omega
-  have More : m'<(kept.drop m).length := PosChildB
-  rw [List.length_drop] at More
-  have LT : m+m'<kept.length := by omega
-  have PosB : e/2+1<kept.length := by change m<kept.length; omega
-  have Upper : kept.length≤e+1 := by
-    have H := Less
-    rw [PublicFactorInputCodec.ofDense_degree kept Can,Degree] at H
-    omega
-  have Len : (m+m')+1=kept.length := by omega
-  let β := kept[m+m']'LT
-  have Single : (kept.drop m).drop m'=[β] := by
-    rw [List.drop_drop,List.drop_eq_getElem_cons LT,List.drop_eq_nil_of_le Len.ge]
-  have NZ : β≠0 := by
-    rcases Can with Empty | ⟨_,H⟩
-    · omega
-    · have E : kept.length-1=m+m' := by omega
-      rw [E,List.getElem?_eq_getElem LT] at H
-      exact H
-  obtain ⟨prep,cmp,t,b,Prep,PosCmp,Cmp,T,Seen,A,B,Work16,Parent,Blank,Frame⟩ :=
-    mountedWarmDdfFirstResidualLeftHGChild₃ hk Hk e Pos F Monic Degree s Ftail Width
-      Work0 n old kept Trace Can Read Count Less PosB Child
-  let pre := (ddfLeftHGPad ((kept.drop m).take m')).reverse++(ddfLeftHGPad (kept.take m)).reverse
-  have RB (v : Bool) : b (ddfBRSourcePair₃ k (false,v))=macPackedTape ⟨pre,ddfLeftHGPad [β]⟩ v := by
-    have H := B v
-    change b (ddfBRSourcePair₃ k (false,v))=macPackedTape ⟨pre,ddfLeftHGPad ((kept.drop m).drop m')⟩ v at H
-    rw [Single] at H
-    exact H
-  have Positive := ddfLeftHGCut_positiveB₃ b pre [β] (by simp) RB
-  have Gate := ddfHGChildPositiveHalt₃ (warmDdfFirstResidualLeftHGChild₃ hk Hk)
-    (fun q => match q with | .inr (.inr (.inr .cut)) => true | _ => false)
-    Tiny Seen rfl Positive Work16
-  obtain ⟨j,out,Cap,Unframe,Raw,Marks,Keep⟩ := ddfHGChildPositiveCapture₃ b pre β RB Blank
-  have Whole := ddfHGPaidThen_halt₃ (warmDdfFirstResidualLeftHGChildPositive₃ hk Hk)
-    (residentTapeMachine (ddfHGCDFirstRightPorts₃ k) denseMACUnframe)
-    (fun q => match q with | .inr .ready => true | _ => false) .copy Gate rfl Unframe
-  have HighOff (a : Fin (tapesR₀ k+1)) (H : engineSpan k≤a.val) (i : Fin 21) (v : Bool) :
-      a≠ddfBRWorkPair₃ k (i,v) := by
-    intro E
-    have P := ddfBRWorkPair_low₃ k (i,v)
-    rw [←E] at P
-    exact (not_lt_of_ge H) P
-  have WorkOff (i : Fin 21) (H : (16 : Fin 21)≠i) (v u : Bool) :
-      ddfBRWorkPair₃ k (16,v)≠ddfBRWorkPair₃ k (i,u) := by
-    intro E
-    exact H (congrArg (fun x : Fin 21 × Bool => x.1) (ddfBRWorkPair_inj₃ k E))
-  refine ⟨prep,cmp,t,j,β,b,out,NZ,Single,Prep,PosCmp,Cmp,T,Cap,⟨Gate,Whole⟩,
-    Raw,Marks,?_,?_,?_,?_,Keep,?_⟩
-  · intro v
-    have H := HighOff _ (ddfBRSourcePair_high₃ k (true,v))
-    exact (Keep _ (fun u => ⟨H 18 u,H 0 u⟩)).trans (A v)
-  · intro v
-    have H := HighOff _ (ddfBRSourcePair_high₃ k (false,v))
-    exact (Keep _ (fun u => ⟨H 18 u,H 0 u⟩)).trans (RB v)
-  · intro v
-    exact (Keep _ (fun u => ⟨WorkOff 18 (by decide) v u,WorkOff 0 (by decide) v u⟩)).trans (Work16 v)
-  · intro v
-    have H := HighOff _ (ddfHGChildMarkParentHigh₃ k v)
-    exact (Keep _ (fun u => ⟨H 18 u,H 0 u⟩)).trans (Parent v)
-  · intro a d Safe O₁ O₂ O₃ Off
-    exact (Keep d.castSucc Off).trans (Frame a Safe O₁ O₂ O₃)
+  dsimp only
+  obtain ⟨prep,cmp,t,j,β,b,out,NZ,Single,Prep,PosCmp,Cmp,T,Cap,Run,
+    Raw,Marks,A,B,Work16,Parent,Keep,Frame,_⟩ :=
+    mountedWarmDdfFirstResidualLeftHGChildBetaWithWork₃ hk Hk e Pos F Monic Degree s Ftail Width
+      Work0 n old kept Trace Can Read Count Less Tiny PosChildB
+  exact ⟨prep,cmp,t,j,β,b,out,NZ,Single,Prep,PosCmp,Cmp,T,Cap,Run,
+    Raw,Marks,A,B,Work16,Parent,Keep,Frame⟩
 
 /-- Return only across the counted child interval. -/
 inductive DdfHGChildRestorePhase
@@ -8954,20 +9243,6 @@ def warmDdfFirstResidualLeftHGChildInterval₃ {k : Nat} (hk : 0<k) (Hk : 1<k) :
     (residentTapeMachine (ddfHGChildCutPorts₃ k) ddfHGChildRestoreCore)
     (fun q => match q with | .inr .ready => true | _ => false)
 
-private theorem ddfHGChildRestoreOff₃ (k : Nat) (a : Fin (tapesR₀ k+1))
-    (W : ∀ v, ddfBRWorkPair₃ k (16,v)≠a)
-    (S : ∀ side v, ddfBRSourcePair₃ k (side,v)≠a) :
-    (ddfHGChildCutPorts₃ k).select a=none := by
-  apply ddfBRPortOff
-  intro j E
-  obtain ⟨⟨i,v⟩,rfl⟩ := ddfBRUnframeNumber.symm.surjective j
-  change (ddfHGChildCutPorts₃ k).address (seedPort i v)=a at E
-  rw [ddfHGChildCutAt₃] at E
-  fin_cases i
-  · exact S true v E
-  · exact S false v E
-  · exact W v E
-
 private theorem ddfHGChildRestoreOffWork₃ (k : Nat) (i : Fin 21) (H : i≠16) (v : Bool) :
     (ddfHGChildCutPorts₃ k).select (ddfBRWorkPair₃ k (i,v))=none := by
   apply ddfHGChildRestoreOff₃
@@ -9003,7 +9278,7 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 1500000 in
 /-- The measured β capture returns the original packed child interval
     via its own ruler, never revisiting the older prefix. -/
-theorem mountedWarmDdfFirstResidualLeftHGChildInterval₃ {k p : Nat} [Fact p.Prime]
+theorem mountedWarmDdfFirstResidualLeftHGChildIntervalWithWork₃ {k p : Nat} [Fact p.Prime]
     (hk : 0<k) (Hk : 1<k) (e : Nat) (Pos : 0<e)
     (F : Polynomial (ZMod p)) (Monic : F.Monic) (Degree : F.natDegree=e+1)
     (s : Fin (tapes k) → Tape Bool)
@@ -9052,11 +9327,20 @@ theorem mountedWarmDdfFirstResidualLeftHGChildInterval₃ {k p : Nat} [Fact p.Pr
       (∀ v, out (ddfBRWorkPair₃ k (18,v))=seedPlace ⟨[],canonicalBits w β.val⟩ v) ∧
       (∀ v, out (ddfBRWorkPair₃ k (0,v))=seedPlace ⟨[],[true]⟩ v) ∧
       (∀ v, out (ddfLeftHGMarkOwner₃ k v)=prepackedWordTape (List.replicate e true) [] v) ∧
-      ∀ a, (ddfHGChildCutPorts₃ k).select a=none → out a=captured a := by
+      (∀ a, (ddfHGChildCutPorts₃ k).select a=none → out a=captured a) ∧
+      (∀ a : Fin (tapes₃ k),
+        let t := (ddfR0Core₃ k).address a
+        warmDdfC0WorkDisposable₃ k t=false →
+        (ddfLeftHGCutPorts₃ k).select t.castSucc=none →
+        (ddfHGChildMarkPorts₃ k).select t.castSucc=none →
+        (ddfHGChildCutPorts₃ k).select t.castSucc=none →
+        (∀ v, t.castSucc≠ddfBRWorkPair₃ k (18,v) ∧ t.castSucc≠ddfBRWorkPair₃ k (0,v)) →
+        out t.castSucc=old a) ∧
+      DdfHGNativeBlankExcept₃ k out (fun i => i=16 ∨ i=18 ∨ i=0) := by
   intro rs m W K e' m' J C input w
   obtain ⟨prep,cmp,t,j,β,b,captured,NZ,Single,Prep,PosCmp,Cmp,T,Cap,⟨_,Run⟩,
-    Beta,Mark,A,B,Work16,Parent,_,_⟩ :=
-    mountedWarmDdfFirstResidualLeftHGChildBeta₃ hk Hk e Pos F Monic Degree s Ftail Width
+    Beta,Mark,A,B,Work16,Parent,_,Held,Virgin⟩ :=
+    mountedWarmDdfFirstResidualLeftHGChildBetaWithWork₃ hk Hk e Pos F Monic Degree s Ftail Width
       Work0 n old kept Trace Can Read Count Less Tiny PosChildB
   have E' : m'=e' := by
     rcases (show e'=1 ∨ e'=2 from Tiny) with E | E <;> simp [m',E]
@@ -9130,7 +9414,7 @@ theorem mountedWarmDdfFirstResidualLeftHGChildInterval₃ {k p : Nat} [Fact p.Pr
     (fun q => match q with | .inr .ready => true | _ => false) Run rfl Jpos Restore
   have Xjoin : xs++ax=rs.drop m := List.take_append_drop _ _
   have Yjoin : ys++bx=kept.drop m := List.take_append_drop _ _
-  refine ⟨prep,cmp,t,j,β,captured,out,NZ,Single,Prep,PosCmp,Cmp,T,Cap,⟨Run,?_⟩,?_,?_,?_,?_,?_,?_,Keep⟩
+  refine ⟨prep,cmp,t,j,β,captured,out,NZ,Single,Prep,PosCmp,Cmp,T,Cap,⟨Run,?_⟩,?_,?_,?_,?_,?_,?_,Keep,?_,?_⟩
   · unfold warmDdfFirstResidualLeftHGChildInterval₃
     rw [X] at Whole
     exact Whole
@@ -9152,6 +9436,973 @@ theorem mountedWarmDdfFirstResidualLeftHGChildInterval₃ {k p : Nat} [Fact p.Pr
     exact (Keep _ (ddfHGChildRestoreOffWork₃ k 0 (by decide) v)).trans (Mark v)
   · intro v
     exact (Keep _ (ddfHGChildRestoreOffParent₃ k v)).trans (Parent v)
+  · intro a t Safe CutOff RulerOff ChildOff Off
+    exact (Keep t.castSucc ChildOff).trans (Held a Safe CutOff RulerOff ChildOff Off)
+  · intro i Away
+    let a := (warmDdfC0LoanPorts₃ k).address i
+    have L := ddfHGNativeAddressLow₃ k i
+    have Off := ddfHGChildRestoreOff₃ k a (fun v E => Away 16 v (Or.inl rfl) E.symm)
+      (fun side v E => (not_lt_of_ge (ddfBRSourcePair_high₃ k (side,v))) (E.symm ▸ L))
+    exact (Keep a Off).trans (Virgin i Away)
+
+/-- The legacy readback from the same stronger physical witness. -/
+theorem mountedWarmDdfFirstResidualLeftHGChildInterval₃ {k p : Nat} [Fact p.Prime]
+    (hk : 0<k) (Hk : 1<k) (e : Nat) (Pos : 0<e)
+    (F : Polynomial (ZMod p)) (Monic : F.Monic) (Degree : F.natDegree=e+1)
+    (s : Fin (tapes k) → Tape Bool)
+    (Ftail : ∀ v, s (divisorAddress k v)=prepackedWordTape []
+      (residentDenseCoefficients (PublicFactorInputCodec.rawWidth p) (e+1) F).flatten v)
+    (Width : ∀ v, initialBank₃ k s (address₃ k 2 v)=prepackedWordTape []
+      (List.replicate (PublicFactorInputCodec.rawWidth p) false) v)
+    (Work0 : ∀ i : Fin (engineSpan k), i≠1 →
+      s (oldAddress (engineAddress k 0 i))=Tape.mk₁ [])
+    (n : Nat) (old : Fin (tapes₃ k) → Tape Bool) (kept : List (ZMod p))
+    (Trace : (warmFixedFDdfSubX₃ hk Hk).runToHalt n
+      (.inl (.inl (start₃ k hk)),initialBank₃ k s)=some (n,(.inr (.inr .done),old)))
+    (Can : PublicFactorInputCodec.CanonicalDense kept)
+    (Read : ∀ v, old (address₃ k 4 v)=macPackedTape ⟨[],ddfLeftHGPad kept⟩ v)
+    (Count : ∀ v, old (oldAddress (oldAddress (highMarksAddress k v)))=
+      prepackedWordTape [] (List.replicate e true) v)
+    (Less : (PublicFactorOutputCodec.ofDense kept).natDegree<F.natDegree)
+    (Tiny : e-(e/2+1)=1 ∨ e-(e/2+1)=2)
+    (PosChildB : (e-(e/2+1))/2+1<(kept.drop (e/2+1)).length) :
+    let rs := denseCoeffs F (e+2)
+    let m := e/2+1
+    let W := PublicFactorInputCodec.rawWidth p+2
+    let K := m*W
+    let e' := e-m
+    let m' := e'/2+1
+    let J := 2*e+2+m'*W
+    let C := W*min kept.length (e+2)
+    let input := warmResetBank (ddfR0InitialBank₃ k s) (Tape.mk₁ [])
+    let w := PublicNonmonicPowerIngress.mountedWidth p
+    ∃ (prep cmp t j : Nat) (β : ZMod p) (captured out : Fin (tapesR₀ k+1) → Tape Bool),
+      β≠0 ∧ (kept.drop m).drop m'=[β] ∧
+      prep≤(4*PublicFactorInputCodec.rawWidth p+6)*(e+2)+7 ∧
+      0<cmp ∧ cmp≤(C+1)+(C+1) ∧ t≤prep+1+n+cmp ∧ j≤2*(w+2) ∧
+      (let T := (t+(3*t+4)+1)+(K+J)+ddfHGChildPositiveClock e'+1+j
+       (warmDdfFirstResidualLeftHGChildBeta₃ hk Hk).runToHalt T
+         (.inl (.inl (.inl (.inl (.inl (.inl (.inl .start)))))),input)=
+         some (T,(.inr .ready,captured)) ∧
+       (warmDdfFirstResidualLeftHGChildInterval₃ hk Hk).runToHalt (T+(m'*W+2))
+         (.inl (.inl (.inl (.inl (.inl (.inl (.inl (.inl .start))))))),input)=
+         some (T+(m'*W+2),(.inr .ready,out))) ∧
+      (∀ v, out (ddfBRSourcePair₃ k (true,v))=
+        macPackedTape ⟨(ddfLeftHGPad (rs.take m)).reverse,ddfLeftHGPad (rs.drop m)⟩ v) ∧
+      (∀ v, out (ddfBRSourcePair₃ k (false,v))=
+        macPackedTape ⟨(ddfLeftHGPad (kept.take m)).reverse,ddfLeftHGPad (kept.drop m)⟩ v) ∧
+      (∀ v, out (ddfBRWorkPair₃ k (16,v))=prepackedWordTape [] (List.replicate e' true) v) ∧
+      (∀ v, out (ddfBRWorkPair₃ k (18,v))=seedPlace ⟨[],canonicalBits w β.val⟩ v) ∧
+      (∀ v, out (ddfBRWorkPair₃ k (0,v))=seedPlace ⟨[],[true]⟩ v) ∧
+      (∀ v, out (ddfLeftHGMarkOwner₃ k v)=prepackedWordTape (List.replicate e true) [] v) ∧
+      ∀ a, (ddfHGChildCutPorts₃ k).select a=none → out a=captured a := by
+  dsimp only
+  obtain ⟨prep,cmp,t,j,β,captured,out,NZ,Single,Prep,PosCmp,Cmp,T,Cap,Run,
+    A,B,Work16,Beta,Mark,Parent,Keep,_,_⟩ :=
+    mountedWarmDdfFirstResidualLeftHGChildIntervalWithWork₃ hk Hk e Pos F Monic Degree s
+      Ftail Width Work0 n old kept Trace Can Read Count Less Tiny PosChildB
+  exact ⟨prep,cmp,t,j,β,captured,out,NZ,Single,Prep,PosCmp,Cmp,T,Cap,Run,
+    A,B,Work16,Beta,Mark,Parent,Keep⟩
+
+
+private def ddfHGWordPorts₃ (k : Nat) (r : Fin 21) : DenseMACFoldPorts (tapesR₀ k+1) :=
+  let high := fun i : Fin 12 => (⟨engineSpan k+i.val,by
+    have H := i.isLt
+    change engineSpan k+i.val<3*engineSpan k+38
+    omega⟩ : Fin (tapesR₀ k+1))
+  let words := macStaticLanes high (by
+    intro i j E
+    apply Fin.ext
+    have H := congrArg (fun a : Fin (tapesR₀ k+1) => a.val) E
+    change engineSpan k+i.val=engineSpan k+j.val at H
+    omega)
+  ⟨words,⟨fun v => ddfBRWorkPair₃ k (r,v),fun _ _ H =>
+    congrArg (fun w : Fin 21 × Bool => w.2) (ddfBRWorkPair_inj₃ k H)⟩,by
+    intro v
+    apply ddfBRPortOff
+    intro j E
+    have H := congrArg (fun a : Fin (tapesR₀ k+1) => a.val) E
+    have L := ddfBRWorkPair_low₃ k (r,v)
+    change engineSpan k+j.val=(ddfBRWorkPair₃ k (r,v)).val at H
+    omega⟩
+
+private abbrev ddfHGWordSweep₃ (k : Nat) (r : Fin 21) :=
+  (ddf_on_origin CSLibDenseMACPrefix PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macCountRewind)
+    (ddfHGWordPorts₃ k r)
+
+-- One shared physical embedding serves the two erases and the final rewind.
+private theorem ddfHGWordPaid₃ (k : Nat) (r : Fin 21)
+    (b : Fin (tapesR₀ k+1) → Tape Bool) (start : FlatBaseWipeLanePhase)
+    (xi xo : WordHead) (fuel : Nat) (w : BaseBitPair)
+    (On : ∀ v, b (ddfBRWorkPair₃ k (r,v))=prepackedWordTape xi.past xi.rest v)
+    (Exec : execute flatBaseWipeLaneTick fuel ⟨start,wordBitMount xi⟩=(⟨.ready,w⟩,[]))
+    (View : WordBitView w xo) :
+    ∃ j≤fuel, ∃ out,
+      (ddfHGWordSweep₃ k r).runToHalt j (start,b)=some (j,(.ready,out)) ∧
+      (∀ v, out (ddfBRWorkPair₃ k (r,v))=prepackedWordTape xo.past xo.rest v) ∧
+      ∀ a, (∀ v, a≠ddfBRWorkPair₃ k (r,v)) → out a=b a := by
+  let Q := ddfHGWordPorts₃ k r
+  let M := ddfHGWordSweep₃ k r
+  let I := (ddf_on_origin CSLibDenseMACPrefix
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macCountIndex) Q
+  let image := (ddf_on_origin CSLibDenseMACPrefix
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macCountImage) Q b
+  have At (s : FlatBaseWipeLane) (v : Bool) :
+      (image s).2 (ddfBRWorkPair₃ k (r,v))=toomStandardBitTape (s.pair v) := by
+    have E : I (ddfBRWorkPair₃ k (r,v))=some v :=
+      (ddf_on_origin CSLibDenseMACPrefix
+        PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macCountIndexAt) Q v
+    change (match I (ddfBRWorkPair₃ k (r,v)) with
+      | none => b (ddfBRWorkPair₃ k (r,v))
+      | some u => toomStandardBitTape (s.pair u))=_
+    rw [E]
+  have Off (s : FlatBaseWipeLane) (a : Fin (tapesR₀ k+1))
+      (Away : ∀ v, a≠ddfBRWorkPair₃ k (r,v)) : (image s).2 a=b a := by
+    have E : I a=none := by
+      change (if a=ddfBRWorkPair₃ k (r,false) then some false else
+        if a=ddfBRWorkPair₃ k (r,true) then some true else none)=none
+      rw [ite_eq_right (Away false),ite_eq_right (Away true)]
+    change (match I a with | none => b a | some u => toomStandardBitTape (s.pair u))=b a
+    rw [E]
+  have Init : image ⟨start,wordBitMount xi⟩=(start,b) := by
+    refine Prod.ext rfl (funext fun a => ?_)
+    by_cases E : a=ddfBRWorkPair₃ k (r,false)
+    · rw [E,At]
+      exact (toomStandardWordTape_eq (wordBitMount_view xi) false).trans
+        ((On false).trans (prepackedWordTape_eq _ _ _)).symm
+    by_cases E' : a=ddfBRWorkPair₃ k (r,true)
+    · rw [E',At]
+      exact (toomStandardWordTape_eq (wordBitMount_view xi) true).trans
+        ((On true).trans (prepackedWordTape_eq _ _ _)).symm
+    exact Off _ a (fun v => by cases v <;> first | exact E | exact E')
+  let out := (image ⟨.ready,w⟩).2
+  have Run : M.run fuel (start,b)=(.ready,out) := by
+    have E := (ddf_on_origin CSLibDenseMACPrefix
+      PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macCountRun) Q b ⟨start,wordBitMount xi⟩ fuel
+    change M.run fuel (image ⟨start,wordBitMount xi⟩)=
+      image (execute flatBaseWipeLaneTick fuel ⟨start,wordBitMount xi⟩).1 at E
+    rw [Init,Exec] at E
+    exact E
+  obtain ⟨j,J,Hit⟩ := M.runToHalt_of_run (start,b) fuel (by rw [Run]; rfl)
+  have Seen := (ddf_on_origin CSLibReciprocalSeedTransfer
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedFirstHaltFuel) M
+    (start,b) (M.run fuel (start,b)) fuel j Hit
+  rw [Run] at Seen
+  refine ⟨j,J,out,Seen,?_,Off _⟩
+  intro v
+  exact (At _ v).trans ((toomStandardWordTape_eq View v).trans (prepackedWordTape_eq _ _ _).symm)
+
+private theorem ddfHGWordErase₃ (k : Nat) (r : Fin 21) (b : Fin (tapesR₀ k+1) → Tape Bool)
+    (bs : List Bool) (On : ∀ v, b (ddfBRWorkPair₃ k (r,v))=prepackedWordTape [] bs v) :
+    ∃ j≤2*bs.length+2, ∃ out,
+      (ddfHGWordSweep₃ k r).runToHalt j (.gather,b)=some (j,(.ready,out)) ∧
+      (∀ v, out (ddfBRWorkPair₃ k (r,v))=Tape.mk₁ []) ∧
+      ∀ a, (∀ v, a≠ddfBRWorkPair₃ k (r,v)) → out a=b a := by
+  obtain ⟨w,Exec,View⟩ :=
+    flatBaseWipeEraseRun (wordBitMount ⟨[],bs⟩) [] bs (wordBitMount_view _)
+  have L : eraseCost ([] : List Bool) bs=2*bs.length+2 := by simp [eraseCost]
+  rw [L] at Exec
+  obtain ⟨j,J,out,Run,Read,Hold⟩ :=
+    ddfHGWordPaid₃ k r b .gather ⟨[],bs⟩ ⟨[],[]⟩ _ w On Exec View
+  exact ⟨j,J,out,Run,fun v => (Read v).trans (by cases v <;> rfl),Hold⟩
+
+private theorem ddfHGWordRewind₃ (k : Nat) (r : Fin 21) (b : Fin (tapesR₀ k+1) → Tape Bool)
+    (bs : List Bool) (On : ∀ v, b (ddfBRWorkPair₃ k (r,v))=prepackedWordTape bs.reverse [] v) :
+    ∃ j≤bs.length+2, ∃ out,
+      (ddfHGWordSweep₃ k r).runToHalt j (.rewindStart,b)=some (j,(.ready,out)) ∧
+      (∀ v, out (ddfBRWorkPair₃ k (r,v))=prepackedWordTape [] bs v) ∧
+      ∀ a, (∀ v, a≠ddfBRWorkPair₃ k (r,v)) → out a=b a := by
+  obtain ⟨w,Exec,View⟩ :=
+    flatBaseWipeRewindRun (wordBitMount ⟨bs.reverse,[]⟩) bs.reverse (wordBitMount_view _)
+  rw [List.length_reverse] at Exec
+  exact ddfHGWordPaid₃ k r b .rewindStart ⟨bs.reverse,[]⟩ ⟨[],bs⟩ _ w On Exec
+    (by simpa only [List.reverse_reverse] using View)
+
+private def ddfHGSquareCopyPorts₃ (k : Nat) (roles : Fin 3 ↪ Fin 21) :
+    ResidentTapeLanes 6 (tapesR₀ k+1) :=
+  macStaticLanes (fun j => ddfBRWorkPair₃ k (roles (ddfBRUnframeNumber j).1,(ddfBRUnframeNumber j).2))
+    (by
+      intro i j E
+      have P := ddfBRWorkPair_inj₃ k E
+      have Hi := roles.injective (congrArg (fun z : Fin 21 × Bool => z.1) P)
+      have Hv := congrArg (fun z : Fin 21 × Bool => z.2) P
+      exact ddfBRUnframeNumber.injective (Prod.ext Hi Hv))
+
+private theorem ddfHGSquareCopyPortAt₃ (k : Nat) (roles : Fin 3 ↪ Fin 21) (i : Fin 3) (v : Bool) :
+    (ddfHGSquareCopyPorts₃ k roles).address (seedPort i v)=ddfBRWorkPair₃ k (roles i,v) := by
+  change ddfBRWorkPair₃ k
+    (roles (ddfBRUnframeNumber (ddfBRUnframeNumber.symm (i,v))).1,
+      (ddfBRUnframeNumber (ddfBRUnframeNumber.symm (i,v))).2)=_
+  rw [Equiv.apply_symm_apply]
+
+private abbrev ddfHGSquareCopy₃ (k : Nat) (roles : Fin 3 ↪ Fin 21) :=
+  residentTapeMachine (ddfHGSquareCopyPorts₃ k roles) denseMACUnframe
+
+private def ddfHGSquareBetaRoles : Fin 3 ↪ Fin 21 := ⟨![18,17,10],by decide⟩
+private def ddfHGSquareCountRoles : Fin 3 ↪ Fin 21 := ⟨![0,6,10],by decide⟩
+
+private theorem mountedDdfHGSquareCopy₃ (k : Nat) (roles : Fin 3 ↪ Fin 21)
+    (b : Fin (tapesR₀ k+1) → Tape Bool) (bits : List Bool)
+    (Src : ∀ v, b (ddfBRWorkPair₃ k (roles 0,v))=prepackedWordTape [] bits v)
+    (Dst : ∀ i : Fin 3, i≠0 → ∀ v, b (ddfBRWorkPair₃ k (roles i,v))=Tape.mk₁ []) :
+    ∃ j≤2*(bits.length+1), ∃ out,
+      (ddfHGSquareCopy₃ k roles).runToHalt j (.copy,b)=some (j,(.ready,out)) ∧
+      (∀ v, out (ddfBRWorkPair₃ k (roles 1,v))=prepackedWordTape [] bits v) ∧
+      ∀ a, (∀ v, a≠ddfBRWorkPair₃ k (roles 1,v)) → out a=b a := by
+  let P := ddfHGSquareCopyPorts₃ k roles
+  let M := ddfHGSquareCopy₃ k roles
+  let fuel := 2*(bits.length+1)
+  let z := M.run fuel (.copy,b)
+  obtain ⟨Tag,Stop,Back,Copy,Empty,Keep⟩ := mountedDenseMACCopyRawSuffix P b [] bits
+    (fun v => by rw [ddfHGSquareCopyPortAt₃]; exact (Src v).trans (prepackedWordTape_eq _ _ _))
+    (fun i J v => by rw [ddfHGSquareCopyPortAt₃]; exact Dst i J v)
+  obtain ⟨j,J,Seen⟩ := M.runToHalt_of_run (.copy,b) fuel Stop
+  have H := (ddf_on_origin CSLibReciprocalSeedTransfer
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedFirstHaltFuel) M (.copy,b) z fuel j Seen
+  rw [show z=(.ready,z.2) from Prod.ext Tag rfl] at H
+  refine ⟨j,J,z.2,H,?_,?_⟩
+  · intro v
+    have E := Copy v
+    rw [ddfHGSquareCopyPortAt₃] at E
+    exact E.trans (prepackedWordTape_eq _ _ _).symm
+  · intro a Away
+    cases C : P.select a with
+    | none => exact Keep a C
+    | some j =>
+      have E := P.exactSelect a j C
+      obtain ⟨⟨i,v⟩,rfl⟩ := ddfBRUnframeNumber.symm.surjective j
+      change P.address (seedPort i v)=a at E
+      rw [ddfHGSquareCopyPortAt₃] at E
+      fin_cases i
+      · rw [←E,←ddfHGSquareCopyPortAt₃]
+        exact Back v
+      · exact (Away v E.symm).elim
+      · have U := Empty v
+        rw [ddfHGSquareCopyPortAt₃] at U
+        rw [←E]
+        exact U.trans (Dst 2 (by decide) v).symm
+
+
+private theorem ddfHGWorkNot₃ (k : Nat) {i j : Fin 21} (H : i≠j) (v u : Bool) :
+    ddfBRWorkPair₃ k (i,v)≠ddfBRWorkPair₃ k (j,u) :=
+  fun E => H (congrArg (fun q : Fin 21 × Bool => q.1) (ddfBRWorkPair_inj₃ k E))
+
+private def ddfHGSquareRaw₃ (k : Nat) :=
+  let C := macPaidThen (ddfHGSquareCopy₃ k ddfHGSquareBetaRoles)
+    (ddfHGSquareCopy₃ k ddfHGSquareCountRoles)
+    (fun q => match q with | .ready => true | _ => false) .copy
+  let E := macPaidThen C (ddfHGWordSweep₃ k 0)
+    (fun q => match q with | .inr .ready => true | _ => false) .gather
+  macPaidThen E (ddfHGWordSweep₃ k 16)
+    (fun q => match q with | .inr .ready => true | _ => false) .gather
+
+private theorem mountedDdfHGSquareRaw₃ (k : Nat) (hk : 0<k)
+    (b : Fin (tapesR₀ k+1) → Tape Bool) (bits : List Bool) (e' : Nat)
+    (Beta : ∀ v, b (ddfBRWorkPair₃ k (18,v))=prepackedWordTape [] bits v)
+    (Mark : ∀ v, b (ddfBRWorkPair₃ k (0,v))=prepackedWordTape [] [true] v)
+    (Ruler : ∀ v, b (ddfBRWorkPair₃ k (16,v))=prepackedWordTape [] (List.replicate e' true) v)
+    (Virgin : DdfHGNativeBlankExcept₃ k b (fun i => i=16 ∨ i=18 ∨ i=0)) :
+    ∃ j≤2*(bits.length+1)+4+4+(2*e'+2)+3, ∃ out,
+      (ddfHGSquareRaw₃ k).runToHalt j (.inl (.inl (.inl .copy)),b)=some (j,(.inr .ready,out)) ∧
+      (∀ i, out ((warmDdfC0LoanPorts₃ k).address i)=
+        (residentDenseLoadReadyAt k hk
+          (denseFieldPayload bits bits [] [] [] [true] [] [] [])).2 i.succ.succ) ∧
+      ∀ a, engineSpan k≤a.val → out a=b a := by
+  have Blank (i : Fin 21) (H : i≠16 ∧ i≠18 ∧ i≠0) (v : Bool) :
+      b (ddfBRWorkPair₃ k (i,v))=Tape.mk₁ [] := by
+    refine Virgin ((residentDenseNumber k).symm (.inl (.inl i,v))) ?_
+    intro j u J
+    rcases J with rfl | rfl | rfl
+    · exact ddfHGWorkNot₃ k H.1 v u
+    · exact ddfHGWorkNot₃ k H.2.1 v u
+    · exact ddfHGWorkNot₃ k H.2.2 v u
+  obtain ⟨j₁,J₁,b₁,C₁,Raw₁,Hold₁⟩ :=
+    mountedDdfHGSquareCopy₃ k ddfHGSquareBetaRoles b bits Beta (by
+      intro i H v
+      fin_cases i
+      · exact (H rfl).elim
+      · exact Blank 17 (by decide) v
+      · exact Blank 10 (by decide) v)
+  obtain ⟨j₂,J₂,b₂,C₂,Raw₂,Hold₂⟩ :=
+    mountedDdfHGSquareCopy₃ k ddfHGSquareCountRoles b₁ [true]
+      (fun v => (Hold₁ _ (ddfHGWorkNot₃ k (i:=0) (j:=17) (by decide) v)).trans (Mark v)) (by
+        intro i H v
+        fin_cases i
+        · exact (H rfl).elim
+        · exact (Hold₁ _ (ddfHGWorkNot₃ k (i:=6) (j:=17) (by decide) v)).trans
+            (Blank 6 (by decide) v)
+        · exact (Hold₁ _ (ddfHGWorkNot₃ k (i:=10) (j:=17) (by decide) v)).trans
+            (Blank 10 (by decide) v))
+  obtain ⟨j₃,J₃,b₃,C₃,Clear₃,Hold₃⟩ :=
+    ddfHGWordErase₃ k 0 b₂ [true] (fun v =>
+      (Hold₂ _ (ddfHGWorkNot₃ k (i:=0) (j:=6) (by decide) v)).trans
+        ((Hold₁ _ (ddfHGWorkNot₃ k (i:=0) (j:=17) (by decide) v)).trans (Mark v)))
+  obtain ⟨j₄,J₄,out,C₄,Clear₄,Hold₄⟩ :=
+    ddfHGWordErase₃ k 16 b₃ (List.replicate e' true) (fun v =>
+      (Hold₃ _ (ddfHGWorkNot₃ k (i:=16) (j:=0) (by decide) v)).trans
+        ((Hold₂ _ (ddfHGWorkNot₃ k (i:=16) (j:=6) (by decide) v)).trans
+          ((Hold₁ _ (ddfHGWorkNot₃ k (i:=16) (j:=17) (by decide) v)).trans (Ruler v))))
+  have Low (r : Fin 21) (v : Bool)
+      (A : r≠6) (B : r≠0) (C : r≠16) :
+      out (ddfBRWorkPair₃ k (r,v))=b₁ (ddfBRWorkPair₃ k (r,v)) :=
+    (Hold₄ _ (ddfHGWorkNot₃ k C v)).trans
+      ((Hold₃ _ (ddfHGWorkNot₃ k B v)).trans (Hold₂ _ (ddfHGWorkNot₃ k A v)))
+  have X (v : Bool) : out (ddfBRWorkPair₃ k (17,v))=seedPlace ⟨[],bits⟩ v :=
+    (Low 17 v (by decide) (by decide) (by decide)).trans
+      ((Raw₁ v).trans (prepackedWordTape_eq _ _ _))
+  have Y (v : Bool) : out (ddfBRWorkPair₃ k (18,v))=seedPlace ⟨[],bits⟩ v :=
+    (Low 18 v (by decide) (by decide) (by decide)).trans
+      ((Hold₁ _ (ddfHGWorkNot₃ k (i:=18) (j:=17) (by decide) v)).trans
+        ((Beta v).trans (prepackedWordTape_eq _ _ _)))
+  have Count (v : Bool) : out (ddfBRWorkPair₃ k (6,v))=seedPlace ⟨[],List.replicate 1 true⟩ v :=
+    (Hold₄ _ (ddfHGWorkNot₃ k (i:=6) (j:=16) (by decide) v)).trans
+      ((Hold₃ _ (ddfHGWorkNot₃ k (i:=6) (j:=0) (by decide) v)).trans
+        ((Raw₂ v).trans (prepackedWordTape_eq _ _ _)))
+  have Core : ∀ i, out ((warmDdfC0LoanPorts₃ k).address i)=
+        (residentDenseLoadReadyAt k hk
+          (denseFieldPayload bits bits [] [] [] [true] [] [] [])).2 i.succ.succ := by
+    apply ddfHGRaw_fieldImage₃ k hk out bits bits 1 X Count Y
+    intro i Ex
+    let a := (warmDdfC0LoanPorts₃ k).address i
+    have Non (r : Fin 21) (v : Bool) (H : r=6 ∨ r=17 ∨ r=18) :
+        a≠ddfBRWorkPair₃ k (r,v) := by
+      intro E
+      have A := (warmDdfC0LoanPorts₃ k).selected i
+      change (warmDdfC0LoanPorts₃ k).address i= (warmDdfC0LoanPorts₃ k).address
+        ((residentDenseNumber k).symm (.inl (.inl r,v))) at E
+      rw [E,(warmDdfC0LoanPorts₃ k).selected] at A
+      exact Ex r v H (by rw [←Option.some.inj A,Equiv.apply_symm_apply])
+    by_cases C₁₆ : ∃ v, a=ddfBRWorkPair₃ k (16,v)
+    · obtain ⟨v,E⟩ := C₁₆
+      rw [show (warmDdfC0LoanPorts₃ k).address i=a from rfl,E]
+      exact Clear₄ v
+    have Hold16 (v : Bool) : a≠ddfBRWorkPair₃ k (16,v) := fun E => C₁₆ ⟨v,E⟩
+    by_cases C₀ : ∃ v, a=ddfBRWorkPair₃ k (0,v)
+    · obtain ⟨v,E⟩ := C₀
+      change out a=Tape.mk₁ []
+      rw [Hold₄ a Hold16,E]
+      exact Clear₃ v
+    have Hold0 (v : Bool) : a≠ddfBRWorkPair₃ k (0,v) := fun E => C₀ ⟨v,E⟩
+    have V : b a=Tape.mk₁ [] := by
+      apply Virgin i
+      intro r v A
+      rcases A with rfl | rfl | rfl
+      · exact Hold16 v
+      · exact Non 18 v (Or.inr (Or.inr rfl))
+      · exact Hold0 v
+    exact (Hold₄ _ Hold16).trans ((Hold₃ _ Hold0).trans
+      ((Hold₂ _ (fun v => Non 6 v (Or.inl rfl))).trans
+        ((Hold₁ _ (fun v => Non 17 v (Or.inr (Or.inl rfl)))).trans V)))
+  have R₁ := ddfHGPaidThen_halt₃ (ddfHGSquareCopy₃ k ddfHGSquareBetaRoles)
+    (ddfHGSquareCopy₃ k ddfHGSquareCountRoles)
+    (fun q => match q with | .ready => true | _ => false) .copy C₁ rfl C₂
+  have R₂ := ddfHGPaidThen_halt₃ _ (ddfHGWordSweep₃ k 0)
+    (fun q => match q with | .inr .ready => true | _ => false) .gather R₁ rfl C₃
+  have R₃ := ddfHGPaidThen_halt₃ _ (ddfHGWordSweep₃ k 16)
+    (fun q => match q with | .inr .ready => true | _ => false) .gather R₂ rfl C₄
+  rw [List.length_replicate] at J₄
+  simp only [List.length_cons,List.length_nil] at J₂ J₃
+  refine ⟨((j₁+1+j₂)+1+j₃)+1+j₄,by omega,out,R₃,Core,?_⟩
+  intro a E
+  have High (r : Fin 21) (v : Bool) : a≠ddfBRWorkPair₃ k (r,v) := by
+    intro S
+    exact (not_lt_of_ge E) (S.symm ▸ ddfBRWorkPair_low₃ k (r,v))
+  exact (Hold₄ a (High 16)).trans ((Hold₃ a (High 0)).trans
+    ((Hold₂ a (High 6)).trans (Hold₁ a (High 17))))
+
+
+private def ddfHGSquareWriteRoles : Fin 3 ↪ Fin 21 := ⟨![14,18,9],by decide⟩
+
+private def ddfHGSquareWritePorts₃ (k : Nat) :
+    NumberedOccupiedOverwrite.LaneSelection (tapesR₀ k+1) :=
+  let P := ddfHGSquareCopyPorts₃ k ddfHGSquareWriteRoles
+  ⟨⟨P.address,fun i j E => by
+      have O := congrArg P.select E
+      simpa only [P.selected,Option.some.injEq] using O⟩,
+    P.select,fun i j => ⟨fun E => (P.exactSelect i j E).symm,
+      fun E => by rw [E]; exact P.selected j⟩⟩
+
+private theorem ddfHGSquareWritePortAt₃ (k : Nat) (i : Fin 3) (v : Bool) :
+    (ddfHGSquareWritePorts₃ k).address (NumberedOccupiedOverwrite.port i v)=
+      ddfBRWorkPair₃ k (ddfHGSquareWriteRoles i,v) :=
+  ddfHGSquareCopyPortAt₃ k ddfHGSquareWriteRoles i v
+
+private theorem mountedDdfHGSquareWrite₃ {p : Nat} [Fact p.Prime] (k : Nat) (β : ZMod p)
+    (b : Fin (tapesR₀ k+1) → Tape Bool)
+    (Raw : ∀ v, b (ddfBRWorkPair₃ k (14,v))=prepackedWordTape [] (PublicFactorInputCodec.rawWord (β*β)) v)
+    (Dst : ∀ v, b (ddfBRWorkPair₃ k (18,v))=prepackedWordTape []
+      (canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) β.val) v)
+    (Width : ∀ v, b (ddfBRWorkPair₃ k (9,v))=prepackedWordTape []
+      (List.replicate (PublicFactorInputCodec.rawWidth p) false) v) :
+    let m := PublicFactorInputCodec.rawWidth p
+    ∃ out,
+      (NumberedOccupiedOverwrite.onBank (ddfHGSquareWritePorts₃ k)).runToHalt (2*m+2) (0,b)=
+        some (2*m+2,(2,out)) ∧
+      (∀ v, out (ddfBRWorkPair₃ k (18,v))=prepackedWordTape []
+        (canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) (β*β).val) v) ∧
+      (∀ v, out (ddfBRWorkPair₃ k (14,v))=prepackedWordTape [] (PublicFactorInputCodec.rawWord (β*β)) v) ∧
+      ∀ a, engineSpan k≤a.val → out a=b a := by
+  intro m
+  let P := ddfHGSquareWritePorts₃ k
+  let old := PublicFactorInputCodec.rawWord β
+  let bits := PublicFactorInputCodec.rawWord (β*β)
+  let r := List.replicate m false
+  let bankAt := (ddf_on_origin FactorizationAlgebra.NumberedOccupiedOverwrite
+    PrimeFieldTapeLedger.ReducedAddTape.NumberedOccupiedOverwrite.bank_port)
+  let number := (ddf_on_origin FactorizationAlgebra.NumberedOccupiedOverwrite
+    PrimeFieldTapeLedger.ReducedAddTape.NumberedOccupiedOverwrite.numbering)
+  have On : NumberedOccupiedOverwrite.project P (0,b)=
+      NumberedOccupiedOverwrite.copyCfg ⟨[],bits++[]⟩ ⟨[],old++[false]⟩ ⟨[],r⟩ := by
+    refine Prod.ext rfl (funext fun j => ?_)
+    obtain ⟨⟨i,v⟩,rfl⟩ := number.symm.surjective j
+    change b (P.address (NumberedOccupiedOverwrite.port i v))=_
+    rw [ddfHGSquareWritePortAt₃]
+    change b (ddfBRWorkPair₃ k (ddfHGSquareWriteRoles i,v))=
+      (ddf_on_origin FactorizationAlgebra.NumberedOccupiedOverwrite
+        PrimeFieldTapeLedger.ReducedAddTape.NumberedOccupiedOverwrite.bank)
+        (prepackedWordTape [] (bits++[])) (prepackedWordTape [] (old++[false]))
+        (prepackedWordTape [] r) (NumberedOccupiedOverwrite.port i v)
+    rw [bankAt]
+    fin_cases i
+    · change b (ddfBRWorkPair₃ k (14,v))=prepackedWordTape [] (bits++[]) v
+      rw [List.append_nil]
+      exact Raw v
+    · change b (ddfBRWorkPair₃ k (18,v))=prepackedWordTape [] (old++[false]) v
+      have E := Dst v
+      rw [←PublicNonmonicPowerIngress.padded_word β] at E
+      exact E
+    · exact Width v
+  have B : bits.length=r.length := by simp [bits,r,PublicFactorInputCodec.rawWord,canonicalBits_length,m]
+  have O : old.length=r.length := by simp [old,r,PublicFactorInputCodec.rawWord,canonicalBits_length,m]
+  obtain ⟨z,Run,Read,Hold⟩ := NumberedOccupiedOverwrite.mountedOverwriteOnBank P (0,b)
+    r bits old [] [] [] [false] B O On
+  have Tag : z.1=2 := congrArg Prod.fst Read
+  refine ⟨z.2,?_,?_,?_,?_⟩
+  · have E : z=(2,z.2) := Prod.ext Tag rfl
+    rw [E] at Run
+    simpa only [r,List.length_replicate] using Run
+  · intro v
+    have H := congrFun (congrArg Prod.snd Read) (NumberedOccupiedOverwrite.port 1 v)
+    change z.2 (P.address (NumberedOccupiedOverwrite.port 1 v))=_ at H
+    rw [ddfHGSquareWritePortAt₃] at H
+    change z.2 (ddfBRWorkPair₃ k (18,v))=
+      (ddf_on_origin FactorizationAlgebra.NumberedOccupiedOverwrite
+        PrimeFieldTapeLedger.ReducedAddTape.NumberedOccupiedOverwrite.bank)
+        _ _ _ (NumberedOccupiedOverwrite.port 1 v) at H
+    rw [bankAt] at H
+    change z.2 (ddfBRWorkPair₃ k (18,v))=prepackedWordTape [] (bits++[false]) v at H
+    exact H.trans (congrArg (fun bs => prepackedWordTape [] bs v)
+      (PublicNonmonicPowerIngress.padded_word (β*β)))
+  · intro v
+    have H := congrFun (congrArg Prod.snd Read) (NumberedOccupiedOverwrite.port 0 v)
+    change z.2 (P.address (NumberedOccupiedOverwrite.port 0 v))=
+      (ddf_on_origin FactorizationAlgebra.NumberedOccupiedOverwrite
+        PrimeFieldTapeLedger.ReducedAddTape.NumberedOccupiedOverwrite.bank)
+        _ _ _ (NumberedOccupiedOverwrite.port 0 v) at H
+    rw [ddfHGSquareWritePortAt₃,bankAt] at H
+    change z.2 (ddfBRWorkPair₃ k (14,v))=prepackedWordTape [] (bits++[]) v at H
+    simpa only [List.append_nil] using H
+  · intro a A
+    apply Hold
+    apply ddfBRPortOff (ddfHGSquareCopyPorts₃ k ddfHGSquareWriteRoles)
+    intro j E
+    have L := ddfBRWorkPair_low₃ k (ddfHGSquareWriteRoles (ddfBRUnframeNumber j).1,(ddfBRUnframeNumber j).2)
+    exact (not_lt_of_ge A) (E ▸ L)
+
+private def ddfHGSquareProduct₃ {k : Nat} (hk : 0<k) (Hk : 1<k) :=
+  let A := residentTapeMachine (warmDdfC0LoanPorts₃ k) (ddfBRLiveKernel₃ k hk Hk)
+  let B := macPaidThen A (ddfHGWordSweep₃ k 18) (ddfBRLiveReady₃ k hk) .rewindStart
+  macPaidThen B (NumberedOccupiedOverwrite.onBank (ddfHGSquareWritePorts₃ k))
+    (fun q => match q with | .inr .ready => true | _ => false) 0
+
+set_option maxRecDepth 10000 in
+set_option maxHeartbeats 1500000 in
+private theorem mountedDdfHGSquareProduct₃ {k p : Nat} [Fact p.Prime] (hk : 0<k) (Hk : 1<k)
+    (a : Nat) (Pos : 0<a) (β : ZMod p)
+    (Safe : (p-1)^2<2^(PublicFactorInputCodec.rawWidth p+a))
+    (b : Fin (tapesR₀ k+1) → Tape Bool)
+    (Spent : ∀ v, b (ddfBRWorkPair₃ k (18,v))=prepackedWordTape
+      (canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) β.val).reverse [] v)
+    (Input :
+      let m := PublicFactorInputCodec.rawWidth p
+      let w := m+a
+      let d := radixPadded (a-1) [canonicalBits (m+1) β.val]
+      let active := ddfBRLiveEntry₃ k hk (residentOperandFields d d (canonicalBits w (2^w/p))
+        (canonicalBits (m+1) p) w 1 m)
+      residentTapeView (residentDenseInclusion k)
+        (active.1,fun j => b ((warmDdfC0LoanPorts₃ k).address j))=active) :
+    let m := PublicFactorInputCodec.rawWidth p
+    let w := m+a
+    ∃ t≤residentOperandBudgetAt k w w w (m+1) w 1 m+(3*m+7), ∃ out,
+      (ddfHGSquareProduct₃ hk Hk).runToHalt t (.inl (.inl (ddfBRActualEnter₃ k hk)),b)=
+        some (t,(.inr 2,out)) ∧
+      (∀ v, out (ddfBRWorkPair₃ k (18,v))=prepackedWordTape []
+        (canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) (β*β).val) v) ∧
+      (∀ v, out (ddfBRWorkPair₃ k (14,v))=prepackedWordTape [] (PublicFactorInputCodec.rawWord (β*β)) v) ∧
+      ∀ i : Fin (tapesR₀ k+1), engineSpan k ≤ i.val → out i=b i := by
+  intro m w
+  let P := warmDdfC0LoanPorts₃ k
+  let Core := ddfBRLiveKernel₃ k hk Hk
+  let A := residentTapeMachine P Core
+  let loc := fun j => b (P.address j)
+  let d := radixPadded (a-1) [canonicalBits (m+1) β.val]
+  let seed := canonicalBits w (2^w/p)
+  let div := canonicalBits (m+1) p
+  let active := ddfBRLiveEntry₃ k hk (residentOperandFields d d seed div w 1 m)
+  have Single : PublicFactorOutputCodec.ofDense [β]=C β := by
+    ext i
+    change ([β] : List (ZMod p))[i]?.getD 0=(C β).coeff i
+    rw [coeff_C]
+    cases i <;> simp
+  have Lead : (PublicFactorOutputCodec.ofDense [β]).leadingCoeff=β := by rw [Single]; simp
+  let d₀ := radixPadded (a-1)
+    [canonicalBits (m+1) (PublicFactorOutputCodec.ofDense [β]).leadingCoeff.val]
+  let entry₀ := ddfBRLiveEntry₃ k hk (residentOperandFields d d₀ seed div w 1 m)
+  have D₀ : d₀=d := by
+    dsimp only [d₀,d]
+    rw [Lead]
+  have Entry : entry₀=active := congrArg
+    (fun ys => ddfBRLiveEntry₃ k hk (residentOperandFields d ys seed div w 1 m)) D₀
+  have In : residentTapeView (residentDenseInclusion k)
+      (residentTapeView P (entry₀.1,b))=entry₀ := by
+    rw [Entry]
+    change residentTapeView (residentDenseInclusion k) (active.1,loc)=active
+    exact Input
+  obtain ⟨q,z,Q,R,Stop,Admit,Raw,Width,_,_,_,_,Park⟩ :=
+    mountedDdfBRArithmeticCore₃ hk Hk P b [β] [β] a Pos (by simp) Safe In
+  let src : FixedBitMultitape.Config (ResidentControl k hk) (tapesR₀ k+1) := (active.1,b)
+  let z' := A.run q src
+  have At : A.run q (entry₀.1,b)=z' :=
+    congrArg (fun c : FixedBitMultitape.Config (ResidentControl k hk) (residentPackedTapeCount k) =>
+      A.run q (c.1,b)) Entry
+  change residentTapeView P (A.run q (entry₀.1,b))=z at R
+  change A.step (A.run q (entry₀.1,b))=none at Stop
+  change ddfBRLiveReady₃ k hk (A.run q (entry₀.1,b)).1=true at Admit
+  rw [At] at R Stop Admit
+  have Tag : residentTapeView P z'=z := R
+  have Stop' : A.step z'=none := Stop
+  have Admit' : ddfBRLiveReady₃ k hk z'.1=true := Admit
+  obtain ⟨j,J,H0⟩ := A.runToHalt_of_run src q Stop'
+  have First := (ddf_on_origin CSLibReciprocalSeedTransfer
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedFirstHaltFuel) A src z' q j H0
+  have On (i : Fin 21) (v : Bool) :
+      z'.2 (ddfBRWorkPair₃ k (i,v))=z.2 ((residentDenseNumber k).symm (.inl (.inl i,v))) :=
+    congrFun (congrArg Prod.snd Tag) ((residentDenseNumber k).symm (.inl (.inl i,v)))
+  let bs := canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) β.val
+  have Old (v : Bool) : z'.2 (ddfBRWorkPair₃ k (18,v))=prepackedWordTape bs.reverse [] v :=
+    (On 18 v).trans ((Park _ (residentDenseInclusion_extra k 18 (by decide) v)).trans (Spent v))
+  obtain ⟨l,L,u,Back,Left,Hold⟩ := ddfHGWordRewind₃ k 18 z'.2 bs Old
+  have BLen : bs.length=m+1 := canonicalBits_length _ _
+  rw [BLen] at L
+  have R14 (v : Bool) : u (ddfBRWorkPair₃ k (14,v))=prepackedWordTape []
+      (PublicFactorInputCodec.rawWord (β*β)) v := by
+    have H := Raw v
+    simp only [Lead,List.map_cons,List.map_nil,List.flatten_cons,List.flatten_nil,List.append_nil] at H
+    change z.2 ((residentDenseNumber k).symm (.inl (.inl 14,v)))=
+      seedPlace ⟨[],PublicFactorInputCodec.rawWord (β*β)⟩ v at H
+    exact (Hold _ (ddfHGWorkNot₃ k (i:=14) (j:=18) (by decide) v)).trans
+      ((On 14 v).trans (H.trans
+        (prepackedWordTape_eq [] (PublicFactorInputCodec.rawWord (β*β)) v).symm))
+  have R9 (v : Bool) : u (ddfBRWorkPair₃ k (9,v))=prepackedWordTape [] (List.replicate m false) v :=
+    (Hold _ (ddfHGWorkNot₃ k (i:=9) (j:=18) (by decide) v)).trans ((On 9 v).trans (Width v))
+  obtain ⟨out,Write,Read,RawOut,ParkOut⟩ := mountedDdfHGSquareWrite₃ k β u R14 Left R9
+  have Mid := ddfHGPaidThen_halt₃ A (ddfHGWordSweep₃ k 18) (ddfBRLiveReady₃ k hk) .rewindStart
+    First Admit' Back
+  have Done := ddfHGPaidThen_halt₃ _ (NumberedOccupiedOverwrite.onBank (ddfHGSquareWritePorts₃ k))
+    (fun q => match q with | .inr .ready => true | _ => false) 0 Mid rfl Write
+  change q≤residentOperandBudgetAt k (w*1) w w (m+1) w 1 m at Q
+  have Q' : q≤residentOperandBudgetAt k w w w (m+1) w 1 m := by simpa only [Nat.mul_one] using Q
+  refine ⟨(j+1+l)+1+(2*m+2),by omega,out,?_,Read,RawOut,?_⟩
+  · exact Done
+  · intro i HI
+    have N (v : Bool) : i≠ddfBRWorkPair₃ k (18,v) := fun E =>
+      (not_lt_of_ge HI) (E.symm ▸ ddfBRWorkPair_low₃ k (18,v))
+    exact (ParkOut i HI).trans ((Hold i N).trans
+      ((residentTapeRun P Core src q).2 i (warmDdfBRAboveOff₃ k i HI)))
+
+
+private def ddfHGSquareSetupWords (m a p : Nat) : Fin 5 → List Bool :=
+  ![canonicalBits (m+a) (2^(m+a)/p),List.replicate (m+a) false,
+    canonicalBits (m+1) p,List.replicate m false,List.replicate a false]
+
+private def DdfHGSquareOldSetup₃ (k p a : Nat) (old : Fin (tapes₃ k) → Tape Bool) : Prop :=
+  ∀ i : Fin 5, ∀ v, old (oldAddress (oldAddress (loanAtIndex k (ddfBRSetupOldRole i) v)))=
+    prepackedWordTape [] (ddfHGSquareSetupWords (PublicFactorInputCodec.rawWidth p) a p i) v
+
+private theorem ddfHGSquareOldSetupFromCarry₃ {k m a p : Nat}
+    (ready old : Fin (tapes₃ k) → Tape Bool) (Bword counter : List Bool)
+    (Old : originalLoanHeads k
+      ![Bword,canonicalBits (m+a) (2^(m+a)/p),canonicalBits (m+1) p,List.replicate (m+a) false,
+        counter,List.replicate m false,List.replicate m false,List.replicate a false]
+      (fun l => ready (oldAddress (oldAddress l))))
+    (Prime : ∀ v, old (address₃ k 3 v)=ready (address₃ k 3 v))
+    (Park : ∀ j, (ddfBRSubXPorts₃ k).select j=none → old j=ready j) :
+    ∀ i : Fin 5, ∀ v, old (oldAddress (oldAddress (loanAtIndex k (ddfBRSetupOldRole i) v)))=
+      prepackedWordTape [] (ddfHGSquareSetupWords m a p i) v := by
+  intro i v
+  let j := ddfBRSetupOldRole i
+  let loc := oldAddress (oldAddress (loanAtIndex k j v))
+  have Hold : old loc=ready loc := by
+    by_cases E : j=2
+    · have R : loc=address₃ k 3 v := by dsimp only [loc]; rw [E]; cases v <;> rfl
+      rw [R]
+      exact Prime v
+    · exact Park loc (ddfBRSubXLoanAway₃ k j v E)
+  refine Hold.trans ?_
+  have S : ready loc=prepackedWordTape []
+      ((![Bword,canonicalBits (m+a) (2^(m+a)/p),canonicalBits (m+1) p,List.replicate (m+a) false,
+        counter,List.replicate m false,List.replicate m false,List.replicate a false] : Fin 8 → List Bool) j) v := by
+    cases v
+    · exact Old j false
+    · exact Old j true
+  exact S.trans (by fin_cases i <;> rfl)
+
+private theorem ddfHGSquareSetupFrame₃ (k : Nat) (i : Fin 8) (v : Bool) :
+    let a := oldAddress (oldAddress (loanAtIndex k i v))
+    let t := (ddfR0Core₃ k).address a
+    warmDdfC0WorkDisposable₃ k t=false ∧
+    (ddfLeftHGCutPorts₃ k).select t.castSucc=none ∧
+    (ddfHGChildMarkPorts₃ k).select t.castSucc=none ∧
+    (ddfHGChildCutPorts₃ k).select t.castSucc=none ∧
+    ∀ u, t.castSucc≠ddfBRWorkPair₃ k (18,u) ∧ t.castSucc≠ddfBRWorkPair₃ k (0,u) := by
+  intro a t
+  let q := ddfBRSetupBorrow₃ k i v
+  have H := ddfBRSetupBorrowVal₃ k i v
+  change q.val=3*engineSpan k+(2*i.val+(if v then 1 else 0)) at H
+  have V : (if v then 1 else 0 : Nat)≤1 := by cases v <;> decide
+  have I := i.isLt
+  have Hi : engineSpan k≤q.val := by omega
+  have Low (j : Fin 21) (u : Bool) : q≠ddfBRWorkPair₃ k (j,u) := fun E =>
+    (not_lt_of_ge Hi) (E.symm ▸ ddfBRWorkPair_low₃ k (j,u))
+  have Parent (u : Bool) : ddfLeftHGMarkOwner₃ k u≠q := by
+    intro E
+    have X := ddfLeftHGOwner_value₃ k 2 u
+    change (ddfLeftHGMarkOwner₃ k u).val=3*engineSpan k+20+(if u then 1 else 0) at X
+    rw [E] at X
+    omega
+  have Source (side u : Bool) : ddfBRSourcePair₃ k (side,u)≠q := by
+    intro E
+    have W := congrArg (fun z : Fin (tapesR₀ k+1) => z.val) E
+    cases side
+    · change (ddfLeftHGOwner₃ k 1 u).val=q.val at W
+      rw [ddfLeftHGOwner_value₃] at W
+      change 3*engineSpan k+29+(if u then 1 else 0)=q.val at W
+      omega
+    · change (ddfLeftHGOwner₃ k 0 u).val=q.val at W
+      rw [ddfLeftHGOwner_value₃] at W
+      change 3*engineSpan k+35+(if u then 1 else 0)=q.val at W
+      omega
+  refine ⟨warmDdfC0Work_disabled_above₃ k t Hi,?_,?_,
+    ddfHGChildRestoreOff₃ k q (fun u => (Low 16 u).symm) Source,fun u => ⟨Low 18 u,Low 0 u⟩⟩
+  · apply ddfBRPortOff
+    intro j E
+    obtain ⟨⟨r,u⟩,rfl⟩ := ddfBRUnframeNumber.symm.surjective j
+    change (ddfLeftHGCutPorts₃ k).address (seedPort r u)=q at E
+    rw [ddfLeftHGCutAt₃] at E
+    fin_cases r
+    · exact Source true u E
+    · exact Source false u E
+    · exact Parent u E
+  · apply ddfBRPortOff
+    intro j E
+    obtain ⟨⟨side,u⟩,rfl⟩ := ddfBRLeadNumber.symm.surjective j
+    change (ddfHGChildMarkPorts₃ k).address (macComparePort side u)=q at E
+    rw [ddfHGChildMarkPortAt₃] at E
+    cases side
+    · exact Parent u E
+    · exact Low 16 u E.symm
+
+private def ddfHGSquareFromInterval₃ {k : Nat} (hk : 0<k) (Hk : 1<k) :=
+  let A := macPaidThen (ddfHGSquareRaw₃ k) (warmDdfBRSetup₃ k)
+    (fun q => match q with | .inr .ready => true | _ => false) (.inl (0,.copy))
+  macPaidThen A (ddfHGSquareProduct₃ hk Hk)
+    (fun q => match q with | .inr (.inr (.inr (.compute ()))) => true | _ => false)
+    (.inl (.inl (ddfBRActualEnter₃ k hk)))
+
+private def ddfHGChildSquareClock (k m a e' : Nat) : Nat :=
+  let w := m+a
+  (2*(m+2)+4+4+(2*e'+2)+3)+1+
+    (warmDdfBRSetupRows m a+(residentDensePackingBudget (m+1) (a-1) 1 1+1))+1+
+    (residentOperandBudgetAt k w w w (m+1) w 1 m+(3*m+7))
+
+private abbrev DdfHGSquarePreparePhase :=
+  (((DenseMACUnframePhase ⊕ DenseMACUnframePhase) ⊕ FlatBaseWipeLanePhase) ⊕
+    FlatBaseWipeLanePhase) ⊕ WarmDdfBRSetupPhase
+
+private abbrev ddfHGSquarePrepare₃ (k : Nat) :
+    FixedBitMultitape DdfHGSquarePreparePhase (tapesR₀ k+1) :=
+  macPaidThen (ddfHGSquareRaw₃ k) (warmDdfBRSetup₃ k)
+    (fun q => match q with | .inr .ready => true | _ => false) (.inl (0,.copy))
+
+private abbrev ddfHGSquarePrepareClock (m a e' : Nat) : Nat :=
+  (2*(m+2)+4+4+(2*e'+2)+3)+1+
+    (warmDdfBRSetupRows m a+(residentDensePackingBudget (m+1) (a-1) 1 1+1))
+
+private theorem ddfHGSquarePrepareHalt₃ (k : Nat)
+    (r s : Nat) (b raw packed : Fin (tapesR₀ k+1) → Tape Bool)
+    (Raw : (ddfHGSquareRaw₃ k).runToHalt r (.inl (.inl (.inl .copy)),b)=
+      some (r,(.inr .ready,raw)))
+    (Pack : (warmDdfBRSetup₃ k).runToHalt s (.inl (0,.copy),raw)=
+      some (s,(.inr (.inr (.compute ())),packed))) :
+    (ddfHGSquarePrepare₃ k).runToHalt (r+1+s)
+      (.inl (.inl (.inl (.inl .copy))),b)=
+      some (r+1+s,(.inr (.inr (.inr (.compute ()))),packed)) :=
+  ddfHGPaidThen_halt₃ (ddfHGSquareRaw₃ k) (warmDdfBRSetup₃ k)
+    (fun q => match q with | .inr .ready => true | _ => false) (.inl (0,.copy))
+    (l:=r) (r:=s) (s:=(.inl (.inl (.inl .copy)),b))
+    (mid:=(.inr .ready,raw)) (out:=(.inr (.inr (.compute ())),packed)) Raw rfl Pack
+
+set_option maxRecDepth 10000 in
+set_option maxHeartbeats 1500000 in
+/-- Keep the measured raw and setup rows on their original board, at
+the exact packed-ready cut. The arithmetic run starts only afterward. -/
+private theorem mountedDdfHGSquarePrepareFromInterval₃ {k : Nat}
+    (hk : 0<k) (m a p : Nat) (Apos : 0<a) (bits : List Bool) (BitsWidth : bits.length=m+1)
+    (e' : Nat) (b : Fin (tapesR₀ k+1) → Tape Bool)
+    (Beta : ∀ v, b (ddfBRWorkPair₃ k (18,v))=prepackedWordTape [] bits v)
+    (Mark : ∀ v, b (ddfBRWorkPair₃ k (0,v))=prepackedWordTape [] [true] v)
+    (Ruler : ∀ v, b (ddfBRWorkPair₃ k (16,v))=prepackedWordTape [] (List.replicate e' true) v)
+    (Virgin : DdfHGNativeBlankExcept₃ k b (fun i => i=16 ∨ i=18 ∨ i=0))
+    (Loans : ∀ i : Fin 5, ∀ v, b (ddfBRSetupBorrow₃ k (ddfBRSetupOldRole i) v)=
+      prepackedWordTape [] (ddfHGSquareSetupWords m a p i) v) :
+    let w := m+a
+    let seed := canonicalBits w (2^w/p)
+    let prime := canonicalBits (m+1) p
+    let d := radixPadded (a-1) [bits]
+    let active := ddfBRLiveEntry₃ k hk (residentOperandFields d d seed prime w 1 m)
+    ∃ (t : Nat) (packed : Fin (tapesR₀ k+1) → Tape Bool),
+      t≤ddfHGSquarePrepareClock m a e' ∧
+      (ddfHGSquarePrepare₃ k).runToHalt t (.inl (.inl (.inl (.inl .copy))),b)=
+        some (t,(.inr (.inr (.inr (.compute ()))),packed)) ∧
+      (∀ v, packed (ddfBRWorkPair₃ k (18,v))=prepackedWordTape bits.reverse [] v) ∧
+      residentTapeView (residentDenseInclusion k)
+        (active.1,fun j => packed ((warmDdfC0LoanPorts₃ k).address j))=active ∧
+      ∀ i : Fin (tapesR₀ k+1), engineSpan k ≤ i.val → packed i=b i := by
+  intro w seed prime d active
+  obtain ⟨r,R,raw,Raw,Image,ParkRaw⟩ :=
+    mountedDdfHGSquareRaw₃ k hk b bits e' Beta Mark Ruler Virgin
+  have DonorHigh (i : Fin 5) (v : Bool) : engineSpan k≤(ddfBRSetupBorrow₃ k (ddfBRSetupOldRole i) v).val := by
+    rw [ddfBRSetupBorrowVal₃]
+    have H : engineSpan k ≤ 3*engineSpan k := by
+      simpa only [one_mul] using (Nat.mul_le_mul_right (engineSpan k) (show (1 : Nat) ≤ 3 by decide))
+    exact H.trans (Nat.le_add_right _ _)
+  have Source (i : Fin 5) (v : Bool) :
+      raw (ddfBRSetupBorrow₃ k (ddfBRSetupOldRole i) v)=
+        seedPlace ⟨[],ddfHGSquareSetupWords m a p i⟩ v :=
+    (ParkRaw _ (DonorHigh i v)).trans
+      ((Loans i v).trans (prepackedWordTape_eq [] (ddfHGSquareSetupWords m a p i) v))
+  have Size : ∀ l ∈ [bits], List.length l=m+1 := by
+    intro l H
+    have E : l=bits := List.mem_singleton.mp H
+    rw [E]
+    exact BitsWidth
+  have SeedWidth : seed.length=m+a := canonicalBits_length (m+a) (2^w/p)
+  have PrimeWidth : prime.length=m+1 := canonicalBits_length (m+1) p
+  have Flat : ([bits] : List (List Bool)).flatten=bits := by
+    simp only [List.flatten_cons,List.flatten_nil,List.append_nil]
+  have SetupImage : ∀ i, raw ((warmDdfC0LoanPorts₃ k).address i)=
+      (residentDenseLoadReadyAt k hk
+        (denseFieldPayload ([bits] : List (List Bool)).flatten ([bits] : List (List Bool)).flatten
+          [] [] [] (List.replicate 1 true) [] [] [])).2 i.succ.succ := by
+    intro i
+    rw [Flat]
+    exact Image i
+  obtain ⟨s,packed,S,Pack,In,ParkPack,Spent⟩ :=
+    mountedWarmDdfBRSetup_readyWithRightSpent₃ k hk raw [bits] [bits] seed prime m a 1
+      Apos SeedWidth PrimeWidth SetupImage Source Size Size
+  have Packed := ddfHGSquarePrepareHalt₃ k r s b raw packed Raw Pack
+  rw [BitsWidth] at R
+  have S' : s≤warmDdfBRSetupRows m a+(residentDensePackingBudget (m+1) (a-1) 1 1+1) := by
+    simpa only [List.length_singleton] using S
+  have Bound : r+1+s≤ddfHGSquarePrepareClock m a e' :=
+    Nat.add_le_add (Nat.add_le_add_right R 1) S'
+  refine ⟨r+1+s,packed,Bound,Packed,?_,In,fun j J => (ParkPack j J).trans (ParkRaw j J)⟩
+  intro v
+  simpa only [List.flatten_cons,List.flatten_nil,List.append_nil] using Spent v
+
+set_option maxRecDepth 10000 in
+set_option maxHeartbeats 3500000 in
+private theorem mountedDdfHGSquareFromInterval₃ {k p : Nat} [Fact p.Prime] (hk : 0<k) (Hk : 1<k)
+    (a : Nat) (Apos : 0<a) (β : ZMod p) (e' : Nat)
+    (Safe : (p-1)^2<2^(PublicFactorInputCodec.rawWidth p+a))
+    (b : Fin (tapesR₀ k+1) → Tape Bool)
+    (Beta : ∀ v, b (ddfBRWorkPair₃ k (18,v))=seedPlace
+      ⟨[],canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) β.val⟩ v)
+    (Mark : ∀ v, b (ddfBRWorkPair₃ k (0,v))=seedPlace ⟨[],[true]⟩ v)
+    (Ruler : ∀ v, b (ddfBRWorkPair₃ k (16,v))=prepackedWordTape [] (List.replicate e' true) v)
+    (Virgin : DdfHGNativeBlankExcept₃ k b (fun i => i=16 ∨ i=18 ∨ i=0))
+    (Loans : ∀ i : Fin 5, ∀ v, b (ddfBRSetupBorrow₃ k (ddfBRSetupOldRole i) v)=
+      prepackedWordTape [] (ddfHGSquareSetupWords (PublicFactorInputCodec.rawWidth p) a p i) v) :
+    ∃ t≤ddfHGChildSquareClock k (PublicFactorInputCodec.rawWidth p) a e', ∃ out,
+      (ddfHGSquareFromInterval₃ hk Hk).runToHalt t (.inl (.inl (.inl (.inl (.inl .copy)))),b)=
+        some (t,(.inr (.inr 2),out)) ∧
+      (∀ v, out (ddfBRWorkPair₃ k (18,v))=prepackedWordTape []
+        (canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) (β*β).val) v) ∧
+      (∀ v, out (ddfBRWorkPair₃ k (14,v))=prepackedWordTape [] (PublicFactorInputCodec.rawWord (β*β)) v) ∧
+      ∀ i : Fin (tapesR₀ k+1), engineSpan k ≤ i.val → out i=b i := by
+  let m := PublicFactorInputCodec.rawWidth p
+  let w := m+a
+  let bits := canonicalBits (m+1) β.val
+  have BetaRaw (v : Bool) : b (ddfBRWorkPair₃ k (18,v))=prepackedWordTape [] bits v :=
+    (Beta v).trans (prepackedWordTape_eq [] bits v).symm
+  have MarkRaw (v : Bool) : b (ddfBRWorkPair₃ k (0,v))=prepackedWordTape [] [true] v :=
+    (Mark v).trans (prepackedWordTape_eq [] [true] v).symm
+  obtain ⟨r,packed,R,Packed,Spent,In,Park⟩ :=
+    mountedDdfHGSquarePrepareFromInterval₃ hk m a p Apos bits (canonicalBits_length (m+1) β.val)
+      e' b BetaRaw MarkRaw Ruler Virgin Loans
+  obtain ⟨q,Q,out,Square,Read,RawOut,Hold⟩ :=
+    mountedDdfHGSquareProduct₃ hk Hk a Apos β Safe packed Spent In
+  have Q' : q≤residentOperandBudgetAt k w w w (m+1) w 1 m+(3*m+7) := Q
+  have Bound : r+1+q≤ddfHGChildSquareClock k m a e' := by
+    change r+1+q≤ddfHGSquarePrepareClock m a e'+1+
+      (residentOperandBudgetAt k w w w (m+1) w 1 m+(3*m+7))
+    exact Nat.add_le_add (Nat.add_le_add_right R 1) Q'
+  have Done := ddfHGPaidThen_halt₃ (ddfHGSquarePrepare₃ k) (ddfHGSquareProduct₃ hk Hk)
+    (fun q => match q with | .inr (.inr (.inr (.compute ()))) => true | _ => false)
+    (.inl (.inl (ddfBRActualEnter₃ k hk)))
+    (l:=r) (r:=q) (s:=(.inl (.inl (.inl (.inl .copy))),b))
+    (mid:=(.inr (.inr (.inr (.compute ()))),packed)) (out:=(.inr 2,out)) Packed rfl Square
+  exact ⟨r+1+q,Bound,out,Done,Read,RawOut,fun j J => (Hold j J).trans (Park j J)⟩
+
+
+private def warmDdfFirstResidualLeftHGChildSquare₃ {k : Nat} (hk : 0<k) (Hk : 1<k) :=
+  macPaidThen (warmDdfFirstResidualLeftHGChildInterval₃ hk Hk) (ddfHGSquareFromInterval₃ hk Hk)
+    (fun q => match q with | .inr .ready => true | _ => false)
+    (.inl (.inl (.inl (.inl (.inl .copy)))))
+
+private theorem ddfHGSquareSetupOfObserved₃ {k p : Nat} [Fact p.Prime] (hk : 0<k) (Hk : 1<k)
+    (s : Fin (tapes k) → Tape Bool) (a i n : Nat)
+    (ready old : Fin (tapes₃ k) → Tape Bool)
+    (x₀ x₁ : ZMod p) (xs : List (ZMod p)) (fq : List PackedCell)
+    (bw counter : List Bool)
+    (Warm : (warmEntryMachine₃ hk Hk (warmCarry₃ k) .probe).runToHalt i
+      (.inl (start₃ k hk),initialBank₃ k s)=some (i,(.inr .ready,ready)))
+    (On : ∀ v, ready (address₃ k 4 v)=
+      macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients (x₀::x₁::xs)⟩ v)
+    (Prime : ∀ v, ready (address₃ k 3 v)=prepackedWordTape []
+      (canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p) v)
+    (FQ : ∀ v, ready (address₃ k 5 v)=macPackedTape ⟨fq,[]⟩ v)
+    (Old : let m := PublicFactorInputCodec.rawWidth p
+      originalLoanHeads k
+        ![bw,canonicalBits (m+a) (2^(m+a)/p),canonicalBits (m+1) p,List.replicate (m+a) false,
+          counter,List.replicate m false,List.replicate m false,List.replicate a false]
+        (fun l => ready (oldAddress (oldAddress l))))
+    (Trace : (warmFixedFDdfSubX₃ hk Hk).runToHalt n
+      (.inl (.inl (start₃ k hk)),initialBank₃ k s)=some (n,(.inr (.inr .done),old))) :
+    DdfHGSquareOldSetup₃ k p a old := by
+  obtain ⟨j,out,_,_,Run,_,_,_,_,PrimeBack,_,Keep⟩ :=
+    mountedWarmFixedFDdfSubX_at_carry₃ hk Hk s i ready Warm x₀ x₁ xs fq On Prime FQ
+  let M := warmFixedFDdfSubX₃ hk Hk
+  obtain ⟨At,Stop,Live⟩ := M.runToHalt_spec _ _ _ _ Trace
+  obtain ⟨At',Stop',Live'⟩ := M.runToHalt_spec _ _ _ _ Run
+  have Time : n=i+j := by
+    rcases lt_trichotomy n (i+j) with H | H | H
+    · exact (Live' n H (At.symm ▸ Stop)).elim
+    · exact H
+    · exact (Live (i+j) H (At'.symm ▸ Stop')).elim
+  have View : out.2=old := by
+    rw [←Time,At] at At'
+    exact (congrArg Prod.snd At').symm
+  rw [←View]
+  exact ddfHGSquareOldSetupFromCarry₃ ready out.2 bw counter Old PrimeBack Keep
+
+set_option maxRecDepth 10000 in
+set_option maxHeartbeats 1500000 in
+/-- The measured bounded positive child uses the original β and native
+calibration, without a new wire or replaying the parent cut. Its next
+reached work18 head is the same physical word, containing occupied β². -/
+theorem mountedWarmDdfFirstResidualLeftHGChildSquare₃ {k p : Nat} [Fact p.Prime]
+    (hk : 0<k) (Hk : 1<k) (e a : Nat) (Pos : 0<e) (Apos : 0<a)
+    (F : Polynomial (ZMod p)) (Monic : F.Monic) (Degree : F.natDegree=e+1)
+    (Safe : (e+1)*(p-1)^2<2^(PublicFactorInputCodec.rawWidth p+a))
+    (s : Fin (tapes k) → Tape Bool)
+    (Ftail : ∀ v, s (divisorAddress k v)=prepackedWordTape []
+      (residentDenseCoefficients (PublicFactorInputCodec.rawWidth p) (e+1) F).flatten v)
+    (Width : ∀ v, initialBank₃ k s (address₃ k 2 v)=prepackedWordTape []
+      (List.replicate (PublicFactorInputCodec.rawWidth p) false) v)
+    (Work0 : ∀ i : Fin (engineSpan k), i≠1 →
+      s (oldAddress (engineAddress k 0 i))=Tape.mk₁ [])
+    (i n : Nat) (ready old : Fin (tapes₃ k) → Tape Bool)
+    (x₀ x₁ : ZMod p) (xs kept : List (ZMod p)) (fq : List PackedCell) (bw counter : List Bool)
+    (Warm : (warmEntryMachine₃ hk Hk (warmCarry₃ k) .probe).runToHalt i
+      (.inl (start₃ k hk),initialBank₃ k s)=some (i,(.inr .ready,ready)))
+    (WarmOn : ∀ v, ready (address₃ k 4 v)=
+      macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients (x₀::x₁::xs)⟩ v)
+    (Prime : ∀ v, ready (address₃ k 3 v)=prepackedWordTape []
+      (canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p) v)
+    (FQ : ∀ v, ready (address₃ k 5 v)=macPackedTape ⟨fq,[]⟩ v)
+    (Old : let m := PublicFactorInputCodec.rawWidth p
+      originalLoanHeads k
+        ![bw,canonicalBits (m+a) (2^(m+a)/p),canonicalBits (m+1) p,List.replicate (m+a) false,
+          counter,List.replicate m false,List.replicate m false,List.replicate a false]
+        (fun l => ready (oldAddress (oldAddress l))))
+    (Trace : (warmFixedFDdfSubX₃ hk Hk).runToHalt n
+      (.inl (.inl (start₃ k hk)),initialBank₃ k s)=some (n,(.inr (.inr .done),old)))
+    (Can : PublicFactorInputCodec.CanonicalDense kept)
+    (Read : ∀ v, old (address₃ k 4 v)=macPackedTape ⟨[],ddfLeftHGPad kept⟩ v)
+    (Count : ∀ v, old (oldAddress (oldAddress (highMarksAddress k v)))=
+      prepackedWordTape [] (List.replicate e true) v)
+    (Less : (PublicFactorOutputCodec.ofDense kept).natDegree<F.natDegree)
+    (Tiny : e-(e/2+1)=1 ∨ e-(e/2+1)=2)
+    (PosChildB : (e-(e/2+1))/2+1<(kept.drop (e/2+1)).length) :
+    let rs := denseCoeffs F (e+2)
+    let m := e/2+1
+    let W := PublicFactorInputCodec.rawWidth p+2
+    let K := m*W
+    let e' := e-m
+    let m' := e'/2+1
+    let J := 2*e+2+m'*W
+    let C := W*min kept.length (e+2)
+    let input := warmResetBank (ddfR0InitialBank₃ k s) (Tape.mk₁ [])
+    let w := PublicNonmonicPowerIngress.mountedWidth p
+    ∃ (prep cmp t j q : Nat) (β : ZMod p) (mid out : Fin (tapesR₀ k+1) → Tape Bool),
+      β≠0 ∧ (kept.drop m).drop m'=[β] ∧
+      prep≤(4*PublicFactorInputCodec.rawWidth p+6)*(e+2)+7 ∧
+      0<cmp ∧ cmp≤(C+1)+(C+1) ∧ t≤prep+1+n+cmp ∧ j≤2*(w+2) ∧
+      q≤ddfHGChildSquareClock k (PublicFactorInputCodec.rawWidth p) a e' ∧
+      (let T := (t+(3*t+4)+1)+(K+J)+ddfHGChildPositiveClock e'+1+j+(m'*W+2)
+       (warmDdfFirstResidualLeftHGChildInterval₃ hk Hk).runToHalt T
+         (.inl (.inl (.inl (.inl (.inl (.inl (.inl (.inl .start))))))),input)=
+         some (T,(.inr .ready,mid)) ∧
+       (warmDdfFirstResidualLeftHGChildSquare₃ hk Hk).runToHalt (T+1+q)
+         (.inl (.inl (.inl (.inl (.inl (.inl (.inl (.inl (.inl .start)))))))),input)=
+         some (T+1+q,(.inr (.inr (.inr 2)),out))) ∧
+      (∀ v, out (ddfBRWorkPair₃ k (18,v))=prepackedWordTape [] (canonicalBits w (β*β).val) v) ∧
+      (∀ v, out (ddfBRWorkPair₃ k (14,v))=prepackedWordTape [] (PublicFactorInputCodec.rawWord (β*β)) v) ∧
+      (∀ v, out (ddfBRSourcePair₃ k (true,v))=
+        macPackedTape ⟨(ddfLeftHGPad (rs.take m)).reverse,ddfLeftHGPad (rs.drop m)⟩ v) ∧
+      (∀ v, out (ddfBRSourcePair₃ k (false,v))=
+        macPackedTape ⟨(ddfLeftHGPad (kept.take m)).reverse,ddfLeftHGPad (kept.drop m)⟩ v) ∧
+      (∀ v, out (ddfLeftHGMarkOwner₃ k v)=prepackedWordTape (List.replicate e true) [] v) ∧
+      ∀ l, engineSpan k≤l.val → out l=mid l := by
+  intro rs m W K e' m' J C input w
+  obtain ⟨prep,cmp,t,j,β,_,mid,NZ,Single,P,E,Cmp,T,Cap,⟨_,Interval⟩,
+    A,B,Ruler,Beta,Mark,Parent,_,Park,Virgin⟩ :=
+    mountedWarmDdfFirstResidualLeftHGChildIntervalWithWork₃ hk Hk e Pos F Monic Degree s
+      Ftail Width Work0 n old kept Trace Can Read Count Less Tiny PosChildB
+  have Setup : DdfHGSquareOldSetup₃ k p a old :=
+    ddfHGSquareSetupOfObserved₃ hk Hk s a i n ready old x₀ x₁ xs fq bw counter
+      Warm WarmOn Prime FQ Old Trace
+  have Donors (d : Fin 5) (v : Bool) :
+      mid (ddfBRSetupBorrow₃ k (ddfBRSetupOldRole d) v)=prepackedWordTape []
+        (ddfHGSquareSetupWords (PublicFactorInputCodec.rawWidth p) a p d) v := by
+    let a₀ := oldAddress (oldAddress (loanAtIndex k (ddfBRSetupOldRole d) v))
+    obtain ⟨H,Cut,ChildMark,ChildCut,Off⟩ := ddfHGSquareSetupFrame₃ k (ddfBRSetupOldRole d) v
+    exact (Park a₀ H Cut ChildMark ChildCut Off).trans (Setup d v)
+  have SmallSafe : (p-1)^2<2^(PublicFactorInputCodec.rawWidth p+a) := by
+    have bound : 1*(p-1)^2 ≤ (e+1)*(p-1)^2 :=
+      Nat.mul_le_mul_right ((p-1)^2) (Nat.succ_le_succ (Nat.zero_le e))
+    rw [one_mul] at bound
+    exact lt_of_le_of_lt bound Safe
+  obtain ⟨q,Q,out,Square,Write,RawOut,Hold⟩ :=
+    mountedDdfHGSquareFromInterval₃ hk Hk a Apos β e' SmallSafe mid Beta Mark Ruler Virgin Donors
+  have Whole := ddfHGPaidThen_halt₃ (warmDdfFirstResidualLeftHGChildInterval₃ hk Hk)
+    (ddfHGSquareFromInterval₃ hk Hk)
+    (fun q => match q with | .inr .ready => true | _ => false) _ Interval rfl Square
+  exact ⟨prep,cmp,t,j,q,β,mid,out,NZ,Single,P,E,Cmp,T,Cap,Q,⟨Interval,Whole⟩,Write,RawOut,
+    (fun v => (Hold _ (ddfBRSourcePair_high₃ k (true,v))).trans (A v)),
+    (fun v => (Hold _ (ddfBRSourcePair_high₃ k (false,v))).trans (B v)),
+    (fun v => (Hold _ (ddfHGChildMarkParentHigh₃ k v)).trans (Parent v)),Hold⟩
 
 end DdfBRProduct
 
