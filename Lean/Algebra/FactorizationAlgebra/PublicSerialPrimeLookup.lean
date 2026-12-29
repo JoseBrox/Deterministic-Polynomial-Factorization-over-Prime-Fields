@@ -7732,10 +7732,220 @@ theorem mounted_binary_parity_after_boot {C k k₀ : Nat}
   rw [E] at L
   exact L
 
+/-- Zero has never loaned its Euler words or Mark. Its saved small
+rows are exactly the trial divisor being reclaimed. -/
+private def binaryZeroRestore (outer : FirstEulerHeld k) (m : EraseHead EulerExponent.Mark)
+    (h : SharedSiteEulerSeat.SmallReciprocityFeed.Held)
+    (s : SharedSiteEulerSeat.SmallReciprocityFeed.Work) (lp : List Bool) : Work k :=
+  ⟨outer,s.prime,s.guide,h.unused,
+    .restoring ⟨⟨.gather,h.raw.past,[]⟩,⟨.gather,lp,[]⟩,⟨.gather,[],h.aMSB⟩,
+      ConductorUniformSignedIngress.Reset.startTwo s.small.left s.small.right,h.counter⟩,
+    .unused h.ports,m⟩
+
+private def binaryRefusalIn : BinaryParityLoan C k k₀ → Option (SharedSiteEndpoint.Blank × Work k)
+  | .running site (some P) (.issued outer (.ready h b ml mr f base exp l r)) =>
+    if (if P then b else !b) then none else
+    match h.gate,h.raw.rest with
+    | .finished true [] [.lower ⟨.done true,lp,[]⟩],[] =>
+      some (site,atFalse outer h lp ml mr f base exp l r)
+    | _,_ => none
+  | .running site _ (.waiting outer m (.zero h s)) =>
+    match h.gate,h.raw.rest with
+    | .finished true [] [.lower ⟨.done true,lp,[]⟩],[] =>
+      some (site,binaryZeroRestore outer m h s lp)
+    | _,_ => none
+  | _ => none
+
+private def binaryRefusalRelease :
+    CorrectedSmallRefusal.State k → Option (SuccessorFeed C k k₀)
+  | .cleaning w => successorRelease w
+  | _ => none
+
+private inductive BinaryRefusalNext (C k k₀ : Nat) where
+  | terminal (s : BinaryParityLoan C k k₀)
+  | reclaim (site : SharedSiteEndpoint.Blank) (s : CorrectedSmallRefusal.State k)
+  | next (site : SharedSiteEndpoint.Blank) (s : SuccessorFeed C k k₀)
+
+private def binaryRefusalAdvance (site : SharedSiteEndpoint.Blank)
+    (s : CorrectedSmallRefusal.State k) : BinaryRefusalNext C k k₀ × List Event :=
+  match binaryRefusalRelease s with
+  | some port => (.next site port,[])
+  | none => (.reclaim site (CorrectedSmallRefusal.step s).1,[])
+
+/-- Reuse the old simultaneous reclaim and its real release. The author
+itself remains unopened. A ready non-refusal is left on the old path. -/
+private def binaryRefusalTick (live : Lanes) :
+    BinaryRefusalNext C k k₀ → BinaryRefusalNext C k k₀ × List Event
+  | .terminal q =>
+    match binaryRefusalIn q with
+    | some (site,s) => binaryRefusalAdvance site (.cleaning s)
+    | none =>
+      let z := binaryParityTick live q
+      (.terminal z.1,z.2)
+  | .reclaim site s => binaryRefusalAdvance site s
+  | s@(.next _ _) => (s,[])
+
+private theorem binaryRefusalRelease_idle {C k k₀ : Nat} (s : CorrectedSmallRefusal.State k)
+    (H : (binaryRefusalRelease (C:=C) (k₀:=k₀) s).isSome = true) :
+    (CorrectedSmallRefusal.step s).1 = s := by
+  cases s with
+  | native => cases H
+  | cleaning w =>
+    cases B : eulerBankReclaimed w.bank with
+    | none => simp [binaryRefusalRelease,successorRelease,B] at H
+    | some ports =>
+      cases T : w.trial with
+      | rejected | restoring => simp [binaryRefusalRelease,successorRelease,B,T] at H
+      | next port =>
+        cases M : w.mark with
+        | mk phase left right =>
+          cases phase <;> cases left <;> cases right <;>
+            simp [binaryRefusalRelease,successorRelease,B,T,M] at H
+          have trialIdle : (RawCandidateFirstComposite.tick w.trial).1 = w.trial := by
+            rw [T]; rfl
+          have markIdle : (eraseHeadTick w.mark).1 = w.mark := by
+            rw [M]; rfl
+          have bankIdle : (eulerBankReclaimTick w.bank).1 = w.bank := by
+            cases Q : w.bank with
+            | unused => rfl
+            | wiping words ruler =>
+              rw [Q] at B
+              obtain ⟨W,R,_⟩ := winnerWiped words ruler ports B
+              rw [W,R]; rfl
+          change CorrectedSmallRefusal.State.cleaning (product w) = _
+          simp only [product,trialIdle,markIdle,bankIdle]
+
+private theorem binaryRefusal_to_release {C k k₀ : Nat} (live : Lanes)
+    (inlet : BinaryParityLoan C k k₀) (site : SharedSiteEndpoint.Blank) (s : Work k)
+    (cap : Nat) (port : SuccessorFeed C k k₀)
+    (I : binaryRefusalIn inlet = some (site,s))
+    (R : binaryRefusalRelease (.cleaning (cleanedAt cap s)) = some port) :
+    ChargedSegment (binaryRefusalTick live) (.terminal inlet) (.next site port) [] (cap+1) := by
+  let step := binaryRefusalTick (C:=C) (k:=k) (k₀:=k₀) live
+  let wrap (q : CorrectedSmallRefusal.State k) : BinaryRefusalNext C k k₀ := .reclaim site q
+  have go (q : CorrectedSmallRefusal.State k)
+      (H : (binaryRefusalRelease (C:=C) (k₀:=k₀) q).isSome = false) :
+      step (wrap q) = (wrap (CorrectedSmallRefusal.step q).1,[]) := by
+    cases Q : binaryRefusalRelease (C:=C) (k₀:=k₀) q with
+    | none => simp only [step,wrap,binaryRefusalTick,binaryRefusalAdvance,Q]
+    | some _ => simp [Q] at H
+  obtain ⟨j,J,E⟩ := retry_before step CorrectedSmallRefusal.step
+    (fun q => (binaryRefusalRelease (C:=C) (k₀:=k₀) q).isSome)
+    wrap (binaryRefusalRelease_idle (C:=C) (k₀:=k₀)) go
+    (.cleaning s) (.cleaning (cleanedAt cap s)) cap (congrArg Prod.fst (cleaning_run s cap))
+  have final : execute step 1 (wrap (.cleaning (cleanedAt cap s))) = (.next site port,[]) := by
+    simp only [execute.eq_2,execute.eq_1,step,wrap,binaryRefusalTick,binaryRefusalAdvance,R,List.nil_append]
+  have first : step (.terminal inlet) = step (wrap (.cleaning s)) := by
+    simp only [step,wrap,binaryRefusalTick,I]
+  refine ⟨j+1,Nat.succ_le_succ J,?_⟩
+  change execute step (j+1) (.terminal inlet) = _
+  rw [execute.eq_2,first]
+  simpa only [execute.eq_2] using join_empty step E final
+
+private def binaryRefusalScratch (s : Work k) : Prop :=
+  (match s.bank with
+    | .unused ports => ports = FirstEulerReserve.boot.ports
+    | .wiping words ruler => ruler.phase = .gather ∧ ∀ i, (words i).phase = .gather) ∧
+  (s.mark = ⟨.ready,[],[]⟩ ∨ s.mark.phase = .gather)
+
+private def binaryRefusalHeadCost {α : Type} (s : EraseHead α) : Nat := eraseCost s.past s.rest
+
+private def binaryRefusalCap (w : Nat) (s : Work k) : Nat :=
+  max (2*w+2+1) (max (binaryRefusalHeadCost s.mark)
+    (match s.bank with
+      | .unused _ => 0
+      | .wiping words ruler => max (binaryRefusalHeadCost ruler)
+          (Finset.univ.sup (fun i => binaryRefusalHeadCost (words i)))))
+
+private theorem binaryRefusalGather {α : Type} (s : EraseHead α) (H : s.phase = .gather) :
+    s = ⟨.gather,s.past,s.rest⟩ := by
+  cases s
+  cases H
+  rfl
+
+private def binaryRefusalAuthor (s : Work k) (port : RawCandidateFirstComposite.Next) :
+    SuccessorFeed C k k₀ :=
+  .retry ⟨.ready,[],[]⟩ ⟨FirstEulerReserve.boot.ports,s.unused⟩
+    (.active (.form (successorHeld s) port.writer ⟨port.lower,port.opposed,port.divisor⟩ .next))
+
+private theorem binaryRefusalRelease_at {C k k₀ : Nat} (s : Work k)
+    (w a stop : Nat) (ct tt : List Cell) (rows : List Digit)
+    (L : rows.length=w) (width : 2≤w) (next : a+1<stop) (fit : stop<2^w)
+    (T : s.trial = .restoring (RawCandidateFirstComposite.restoringAt w a stop ct tt rows []
+      (ConductorTrialPrimeTape.candidate w a).reverse))
+    (S : binaryRefusalScratch s) :
+    let port := RawCandidateFirstComposite.nextPort w (a+1) stop ct tt
+    binaryRefusalRelease (.cleaning (cleanedAt (binaryRefusalCap w s) s)) =
+      some (binaryRefusalAuthor (C:=C) (k₀:=k₀) s port) := by
+  intro port
+  let cap := binaryRefusalCap w s
+  let out := cleanedAt cap s
+  have rawCap : 2*w+2+1≤cap := le_max_left _ _
+  have W : execute RawCandidateFirstComposite.tick (2*w+2+1) s.trial = (.next port,[]) := by
+    rw [T]
+    exact RawCandidateFirstComposite.reuse_unspent_on_next w a stop ct tt rows L width next fit
+  have raw : out.trial = .next port :=
+    congrArg Prod.fst (raw_next_at_cap s.trial port (2*w+2+1) cap rawCap W)
+  have mark : out.mark = ⟨.ready,[],[]⟩ := by
+    change (execute eraseHeadTick cap s.mark).1 = _
+    rcases S.2 with M | M
+    · have stay (n : Nat) : (execute eraseHeadTick n (⟨.ready,[],[]⟩ :
+          EraseHead EulerExponent.Mark)).1 = ⟨.ready,[],[]⟩ := by
+        induction n with
+        | zero => rfl
+        | succ n ih => simpa only [execute.eq_2,eraseHeadTick] using ih
+      rw [M]
+      exact stay cap
+    · have markCap : eraseCost s.mark.past s.mark.rest ≤ cap :=
+        (le_max_left _ _).trans (le_max_right _ _)
+      have A := congrArg Prod.fst (eraseHeadAtCap s.mark.past s.mark.rest cap markCap)
+      rw [← binaryRefusalGather s.mark M] at A
+      exact A
+  have bank : eulerBankReclaimed out.bank = some FirstEulerReserve.boot.ports := by
+    change eulerBankReclaimed (execute eulerBankReclaimTick cap s.bank).1 = _
+    have S₀ := S.1
+    cases E : s.bank with
+    | unused ports =>
+      have P : ports = FirstEulerReserve.boot.ports := by simpa only [E] using S₀
+      have stay (n : Nat) : (execute eulerBankReclaimTick n (.unused ports)).1 = .unused ports := by
+        induction n with
+        | zero => rfl
+        | succ n ih => simpa only [execute.eq_2,eulerBankReclaimTick] using ih
+      rw [stay,eulerBankReclaimed,P]
+    | wiping words ruler =>
+      have G : ruler.phase = .gather ∧ ∀ i, (words i).phase = .gather := by
+        simpa only [E] using S₀
+      have V : max (binaryRefusalHeadCost ruler)
+          (Finset.univ.sup (fun i => binaryRefusalHeadCost (words i))) ≤ cap := by
+        simp only [cap,binaryRefusalCap,E]
+        exact (le_max_right _ _).trans (le_max_right _ _)
+      have L₁ : eraseCost ruler.past ruler.rest ≤ cap := (le_max_left _ _).trans V
+      have L₂ (i : Fin 7) : eraseCost (words i).past (words i).rest ≤ cap :=
+        (Finset.le_sup (f:=fun i => binaryRefusalHeadCost (words i)) (Finset.mem_univ i)).trans
+          ((le_max_right _ _).trans V)
+      have W₁ (i : Fin 7) : ∃ l r, words i = ⟨.gather,l,r⟩ ∧ eraseCost l r ≤ cap :=
+        ⟨_,_,binaryRefusalGather _ (G.2 i), L₂ i⟩
+      have A := eulerBankReclaimed_at words ruler.past ruler.rest cap W₁ L₁
+      rw [← binaryRefusalGather ruler G.1] at A
+      exact A
+  change successorRelease out = _
+  unfold successorRelease
+  rw [bank,raw,mark]; rfl
+
+private def BinaryRefusalReceipt (live : Lanes) (out : BinaryParityLoan C k k₀)
+    (site : SharedSiteEndpoint.Blank) (outer : FirstEulerHeld k) (p : WordHead)
+    (unused : SharedSiteEulerSeat.BlankLeft) (w stop : Nat) (ct tt : List Cell) (zero : Bool) : Prop :=
+  ∃ s : Work k, binaryRefusalIn out = some (site,s) ∧
+    s.outer = outer ∧ s.prime = p ∧ s.guide = [.start] ∧ s.unused = unused ∧
+    (zero=true → s.bank = .unused FirstEulerReserve.boot.ports ∧ s.mark = ⟨.ready,[],[]⟩) ∧
+    ChargedSegment (binaryRefusalTick live) (.terminal out)
+      (.next site (binaryRefusalAuthor s (RawCandidateFirstComposite.nextPort w 4 stop ct tt))) []
+      (binaryRefusalCap w s+1)
+
 /-- Complete the observed first odd probe on the actual binary run.
 This states the physical corrected bit, not a second rational test.
 The zero row is a separate terminal observation with Mark unspent. -/
-theorem mounted_binary_first_odd_observed {C k k₀ : Nat}
+theorem mounted_binary_first_odd_observed_with_next {C k k₀ : Nat}
     (live : Lanes) (held : FirstRetryHeld C k) (site binary : SharedSiteEndpoint.Blank)
     (bits : List Bool) (owner : Held k) (ps : List Bool) (nu p : Nat) [Fact p.Prime]
     (hp : 2<p) (pFit : p<2^nu)
@@ -7757,8 +7967,28 @@ theorem mounted_binary_first_odd_observed {C k k₀ : Nat}
       binaryParityAnswer out = some answer ∧
       (match answer with
         | .zero => p%3=0
-        | .nonzero bit => p%3≠0 ∧ bit = if p%4=3 then !ok else ok) := by
+        | .nonzero bit => p%3≠0 ∧ bit = if p%4=3 then !ok else ok) ∧
+      (match answer with
+        | .zero =>
+          BinaryRefusalReceipt live out site ⟨owner,held.replyPark,held.query,held.cache⟩
+            ⟨ps,canonicalBits nu p⟩ binaryOddBoot.euler.residue w stop
+            binary.trialSuffix binary.counterSuffix true
+        | .nonzero false =>
+          BinaryRefusalReceipt live out site ⟨owner,held.replyPark,held.query,held.cache⟩
+            ⟨ps,canonicalBits nu p⟩ binaryOddBoot.euler.residue w stop
+            binary.trialSuffix binary.counterSuffix false
+        | .nonzero true => True) := by
   intro w stop h rejected priorCap ok
+  have resetWidth : 2≤w := by dsimp [w,SharedSiteEndpoint.span]; omega
+  have endpointLarge : 8≤(2:Nat)^(k₀+2*bits.length+3) :=
+    Nat.pow_le_pow_right (by decide : 0 < (2:Nat)) (by omega : 3≤k₀+2*bits.length+3)
+  have resetNext : 3+1<stop := by
+    change 3+1<2^(k₀+2*bits.length+3)+1
+    omega
+  have resetFit : stop<2^w := by
+    change 2^(k₀+2*bits.length+3)+1<2^(k₀+2*bits.length+3+1)
+    rw [Nat.pow_succ 2 (k₀+2*bits.length+3)]
+    omega
   let i := retryPending w 3 stop binary.trialSuffix
   let prime : WordHead := ⟨ps,canonicalBits nu p⟩
   let outer : FirstEulerHeld k := ⟨owner,held.replyPark,held.query,held.cache⟩
@@ -7771,6 +8001,18 @@ theorem mounted_binary_first_odd_observed {C k k₀ : Nat}
       (encode w 0 0 3).map .raw++ .stop::t⟩
   let keep := SharedSiteEulerSeat.SmallReciprocityFeed.carried park
     (ConductorTrialPrimeTape.candidate w 3).reverse u.ports u.residue
+  have restoring (rs : List Digit) :
+      RawCandidateFirstComposite.State.restoring
+        ⟨⟨.gather,keep.raw.past,[]⟩,⟨.gather,(canonicalBits w 3).reverse,[]⟩,
+          ⟨.gather,[],keep.aMSB⟩,
+          ConductorUniformSignedIngress.Reset.startTwo [.start] (rs.map .raw++ .stop::t),
+          keep.counter⟩ =
+        .restoring (RawCandidateFirstComposite.restoringAt w 3 stop binary.trialSuffix t rs []
+          (ConductorTrialPrimeTape.candidate w 3).reverse) := by
+    have past : keep.raw.past = (RawCandidateLower.frame (canonicalBits w 3)).reverse := by
+      change (RawCandidateLower.frame (canonicalBits w 3)).reverse++[] = _
+      exact List.append_nil _
+    rw [past]; rfl
   let cls := ConductorRemainderTape.classify (p%3)
   let saved (rows : List Digit) := SharedSiteEulerSeat.SmallReciprocityEuler.saved cls prime [.start] rows t
   let feed (rows : List Digit) : SuccessorFeed C k k₀ := .feed m outer (.work keep (saved rows))
@@ -7791,7 +8033,16 @@ theorem mounted_binary_first_odd_observed {C k k₀ : Nat}
         (SharedSiteEulerSeat.SmallReciprocityEuler.suffixBudget w 3) :=
       ⟨1,by unfold SharedSiteEulerSeat.SmallReciprocityEuler.suffixBudget; omega,
         by simp only [execute.eq_2,row,execute.eq_1,List.nil_append]⟩
-    exact ⟨out,.zero,A.join B,rfl,Z⟩
+    let s := binaryZeroRestore outer m keep (saved rows) (canonicalBits w 3).reverse
+    have I : binaryRefusalIn out = some (site,s) := rfl
+    have T : s.trial = .restoring (RawCandidateFirstComposite.restoringAt w 3 stop
+        binary.trialSuffix t rows [] (ConductorTrialPrimeTape.candidate w 3).reverse) :=
+      restoring rows
+    have S : binaryRefusalScratch s := ⟨rfl,Or.inl rfl⟩
+    have U := binaryRefusalRelease_at (C:=C) (k₀:=k₀) s w 3 stop binary.trialSuffix t
+      rows L resetWidth resetNext resetFit T S
+    exact ⟨out,.zero,A.join B,rfl,Z,
+      ⟨s,I,rfl,rfl,rfl,rfl,fun _ => ⟨rfl,rfl⟩,binaryRefusal_to_release live out site s _ _ I U⟩⟩
   · have wide : 3≤w := by dsimp [w,SharedSiteEndpoint.span]; omega
     have pow : 8≤(2:Nat)^w := Nat.pow_le_pow_right (by decide : 0 < (2 : Nat)) wide
     have fit : 3<2^w := by omega
@@ -7851,8 +8102,64 @@ theorem mounted_binary_first_odd_observed {C k k₀ : Nat}
       ⟨before+1+after,capB,join_empty (loanStep live) (join_empty (loanStep live) pre first) last⟩
     have B := binaryParity_lift_issued live site m outer keep cls ps b c bs d e es t native _ noZero full
     let out : BinaryParityLoan C k k₀ := .running site (some c) (.issued outer native)
-    refine ⟨out,.nonzero (if c then siteBit else !siteBit),A.join B,rfl, Z,?_⟩
-    by_cases P : p%4=3 <;> simp [siteBit,aTag,pTag,P,SharedSiteEulerSeat.SmallReciprocityEuler.corrected]
+    let bit := if c then siteBit else !siteBit
+    have obs : bit = if p%4=3 then !ok else ok := by
+      by_cases P : p%4=3 <;> simp [bit,siteBit,aTag,pTag,P,SharedSiteEulerSeat.SmallReciprocityEuler.corrected]
+    refine ⟨out,.nonzero bit,A.join B,rfl,⟨Z,obs⟩,?_⟩
+    cases E : bit with
+    | true => trivial
+    | false =>
+      let s := atFalse outer (SharedSiteEulerSeat.SmallReciprocityEuler.parked keep prime' [.start])
+        (canonicalBits w 3).reverse ml mr g ⟨[],canonicalBits w (3-p%3)⟩
+        ⟨canonicalBits w (3/2)++[],[]⟩ [.start] ((d::e::es).map .raw++ .stop::t)
+      have rejectedBit : (if c then siteBit else !siteBit) = false := E
+      have I : binaryRefusalIn out = some (site,s) := by
+        simp only [out,native,binaryRefusalIn,rejectedBit,Bool.false_eq_true,ite_false,
+          SharedSiteEulerSeat.SmallReciprocityEuler.parked,keep,
+          SharedSiteEulerSeat.SmallReciprocityFeed.carried,park,RawCandidateLower.installed,s]
+      have T : s.trial = .restoring (RawCandidateFirstComposite.restoringAt w 3 stop
+          binary.trialSuffix t (d::e::es) [] (ConductorTrialPrimeTape.candidate w 3).reverse) :=
+        restoring (d::e::es)
+      have S : binaryRefusalScratch s := by
+        refine ⟨⟨rfl,?_⟩,Or.inr rfl⟩
+        intro j
+        fin_cases j <;> rfl
+      have U := binaryRefusalRelease_at (C:=C) (k₀:=k₀) s w 3 stop binary.trialSuffix t
+        (d::e::es) L resetWidth resetNext resetFit T S
+      refine ⟨s,I,rfl,word.symm,rfl,rfl,?_,binaryRefusal_to_release live out site s _ _ I U⟩
+      intro impossible
+      cases impossible
+
+/-- The earlier observation-only interface is a projection of the
+same run, with no reset or author charged by this theorem. -/
+theorem mounted_binary_first_odd_observed {C k k₀ : Nat}
+    (live : Lanes) (held : FirstRetryHeld C k) (site binary : SharedSiteEndpoint.Blank)
+    (bits : List Bool) (owner : Held k) (ps : List Bool) (nu p : Nat) [Fact p.Prime]
+    (hp : 2<p) (pFit : p<2^nu)
+    (view : take held.old = some (owner,⟨ps,canonicalBits nu p⟩,[.start])) :
+    let w := SharedSiteEndpoint.span k₀ bits.length
+    let stop := SharedSiteEndpoint.bound k₀ bits.length+1
+    let h : BinaryNonsquareHold C k :=
+      ⟨held,site,⟨[.start],RawCandidateCounter.rowsAt w 4 binary.counterSuffix⟩⟩
+    let rejected : BinaryNonsquareAdmission C k k₀ :=
+      .issued h (retryPending w 2 stop binary.trialSuffix)
+        (RawCandidateLower.frame (canonicalBits w 2)).reverse
+    let priorCap := ((((2*w+2)+1)+(2*w+2))+((2*w+2)+1))+
+      ((((2*w+4)+(w+1)+ConductorTrialPrimeTape.budget w 3)+1)+
+        (nu+ConductorRemainderTape.cost w nu))
+    let ok := decide ((3-p%3)^((3-1)/2)%3=1)
+    ∃ (out : BinaryParityLoan C k k₀) (answer : BinaryParityAnswer),
+      ChargedSegment (binaryParityTick live) (.prior (.watch (.ready rejected false) binaryOddBoot))
+        out [] (priorCap+SharedSiteEulerSeat.SmallReciprocityEuler.suffixBudget w 3) ∧
+      binaryParityAnswer out = some answer ∧
+      (match answer with
+        | .zero => p%3=0
+        | .nonzero bit => p%3≠0 ∧ bit = if p%4=3 then !ok else ok) := by
+  intro _ _ _ _ _ _
+  obtain ⟨out,answer,trace,seen,reading,_⟩ :=
+    mounted_binary_first_odd_observed_with_next (k₀:=k₀) live held site binary bits owner ps nu p
+      hp pFit view
+  exact ⟨out,answer,trace,seen,reading⟩
 
 /-- Mathematical interpretation of the original odd probe's two kinds
 of observed reply. The receipt and all native rows are unchanged. -/
