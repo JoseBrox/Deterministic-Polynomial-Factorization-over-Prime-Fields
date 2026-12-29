@@ -6397,6 +6397,104 @@ theorem mounted_raw_large_first_retry
   simpa only [List.append_nil,wrap,lane,startRow,PublicSerialIngress.shapeRawStart,
     PublicHigherDerivativeStrideJoin.fromRaw] using (Dprefix.join Q).join A
 
+/-- Prewrap the raw run in its existing Euler reserve and open the very
+same first retry's prime-5 frame. The receiver is only the native seek
+inlet: neither the Euler verdict nor a shared site has been selected. -/
+theorem mounted_raw_large_first_prime_seat
+    {C k k₀ p : Nat} {V : Type*} [Fact p.Prime] (live : Lanes)
+    (hp : 2 < p) (hC : 1 ≤ C) (pre : List (ZMod p)) (lead : ZMod p)
+    (h : 2 ≤ pre.length) (hl : lead ≠ 0)
+    (large : PrimeFieldFactorization.PublicDispatcher.small C p pre.length = false)
+    (a b : BaseBitPair) (work : PublicHigherCutoffOperands.Work k)
+    (X : WordBitView a ⟨[],[]⟩) (Y : WordBitView b ⟨[],[]⟩)
+    (B : ∀ j, WordBitView (work.pair j) ⟨[],[]⟩)
+    (req : Request) (enc : V → List Bool) (width : Nat → Nat)
+    (records : List (Nat × V)) (hw : ∀ v ∈ records, width v.1 = (enc v.2).length)
+    (absent : p ∉ records.map Prod.fst)
+    (mounted : req.cache =
+      (SearchTape.ready (FrontHitTape.keyBits p) [] (FrontHitTape.pack enc records)).cache)
+    (dst : SharedSiteEndpoint.Blank) :
+    let raw := (PublicHigherLeadingCapture.words pre lead).flatten
+    let ps := canonicalBits (PrimeFieldFactorization.PublicFactorInputCodec.rawWidth p+1) p
+    let wire : WordHead := ⟨[],PublicSerialIngress.wire ps raw⟩
+    let query := (SearchTape.ready (FrontHitTape.keyBits p) [] (FrontHitTape.pack enc records)).query
+    let missCost := (primeGateCost p +
+      (PrimeFieldSetupLedger.lookup (SearchTape.cmpCost width) p records).2) + 1
+    ∃ (e : List Bool) (r : Row) (events xs ys : List Bool)
+      (z : WiredSchoolbookState k (Fin 6)),
+      let d := UnaryIndexTape.ready [] xs
+      let ws := UnaryIndexTape.ready [] ys
+      let old := measuredGate (C := C) wire r ⟨[],[]⟩ live d ws z
+      let held : FirstRetryHeld C k := ⟨old,req.park,query,req.cache⟩
+      let serial := hold wire r ⟨[],[]⟩ live d ws z
+      let w := SharedSiteEndpoint.span k₀ ys.length
+      let stop := SharedSiteEndpoint.bound k₀ ys.length + 1
+      let m := PublicNonmonicPowerIngress.mountedWidth p
+      let boot := FirstEulerReserve.boot
+      let i := retryPending w 5 stop dst.counterSuffix
+      let t := retryTrial w 5 (RawCandidateTrial.DivisorPorts.two w dst.trialSuffix)
+      let next : FirstRetryState C k k₀ := .active (.nextTrial held i t)
+      let opened : FirstEulerState C k k₀ := .retry (.resume held i t) boot
+      let bits := canonicalBits w 5
+      let gate : ConductorGateTape.State := .finished true [] [.lower ⟨.done true,bits.reverse,[]⟩]
+      let park : SharedSiteEulerSeat.Park :=
+        ⟨i,gate,RawCandidateLower.installed bits [] [],[.start],
+          (encode w 0 0 5).map .raw ++ .stop :: dst.trialSuffix⟩
+      let seek : FirstEulerState C k k₀ :=
+        .seating ⟨serial,req.park,query,req.cache⟩
+          (.seek r.frame.modulus r.frame.left park (ConductorTrialPrimeTape.candidate w 5).reverse
+            boot.ports boot.residue)
+      PublicHigherDerivativeRoute.Origin pre lead e r ∧
+      (UnaryIndexTape.value ys = m ∧ m < 2^ys.length ∧ 2^ys.length ≤ 2*m) ∧
+      ChargedSegment (firstEulerTick live)
+        (.retry (.prior (.prior
+          (.running wire (PublicSerialIngress.shapeRawStart C p raw a b work live))
+          ⟨[],[]⟩ (some req)) dst retryBlank retryBlank) boot) (.retry next boot)
+        (events.map Sum.inl)
+        (((PublicHigherDerivativeRoute.routeBudget pre lead e C xs ys+1)+missCost) +
+          ((1+(3*ys.length+k₀+8)+1)+sameOwnerFirstRetryCost w)) ∧
+      requestFirstEuler (.retry next boot) = some opened ∧
+      ChargedSegment (firstEulerTick live) opened seek []
+        (1+((2*w+4)+(w+1)+ConductorTrialPrimeTape.budget w 5)+1) := by
+  intro raw ps wire query missCost
+  obtain ⟨e,r,events,xs,ys,z,origin,short,T⟩ :=
+    mounted_raw_large_first_retry (C := C) (k₀ := k₀) live
+      hp hC pre lead h hl large a b work X Y B req enc width records hw absent mounted dst
+  let d := UnaryIndexTape.ready [] xs
+  let ws := UnaryIndexTape.ready [] ys
+  let old := measuredGate (C := C) wire r ⟨[],[]⟩ live d ws z
+  let held : FirstRetryHeld C k := ⟨old,req.park,query,req.cache⟩
+  let serial := hold wire r ⟨[],[]⟩ live d ws z
+  let w := SharedSiteEndpoint.span k₀ ys.length
+  let stop := SharedSiteEndpoint.bound k₀ ys.length + 1
+  let boot := FirstEulerReserve.boot
+  let i := retryPending w 5 stop dst.counterSuffix
+  let t := retryTrial w 5 (RawCandidateTrial.DivisorPorts.two w dst.trialSuffix)
+  let next : FirstRetryState C k k₀ := .active (.nextTrial held i t)
+  let start : FirstRetryState C k k₀ :=
+    .prior (.prior (.running wire (PublicSerialIngress.shapeRawStart C p raw a b work live))
+      ⟨[],[]⟩ (some req)) dst retryBlank retryBlank
+  obtain ⟨j,hj,J⟩ := T
+  have E : execute (firstRetryTick live) j start = (next,events.map Sum.inl) := J
+  have noPositive : firstEulerPositive (execute (firstRetryTick live) j start).1 = false :=
+    (congrArg (fun res => firstEulerPositive res.1) E).trans
+      (show firstEulerPositive next = false from rfl)
+  have prefixRun := firstEuler_prefix_exact live boot start j noPositive
+  have fit : 5 < 2^w := by
+    exact lt_of_lt_of_le (by decide : 5 < (2 : Nat)^4)
+      (Nat.pow_le_pow_right (by decide : 0 < (2 : Nat)) (by
+        change 4 ≤ k₀+2*ys.length+4
+        omega))
+  have valid : ConductorTrialPrimeTape.nondivisors 5 2 := by
+    intro q hq hq'
+    have V : q=2 ∨ q=3 ∨ q=4 := by omega
+    rcases V with rfl | rfl | rfl <;> decide
+  have view : take held.old = some (serial,r.frame.modulus,r.frame.left) := rfl
+  obtain ⟨request,seat⟩ := mounted_held_prime_seat (C := C) (k₀ := k₀) live boot held serial
+    r.frame.modulus r.frame.left view w 5 stop dst.counterSuffix dst.trialSuffix fit (by decide) valid
+  refine ⟨e,r,events,xs,ys,z,origin,short,⟨j,hj,?_⟩,request,seat⟩
+  simpa only [E] using prefixRun
+
 end CorrectedSmallRefusal.SuccessorMarkLoan
 
 /-- The measured miss that rejected literal composite `4`, opened its actual
