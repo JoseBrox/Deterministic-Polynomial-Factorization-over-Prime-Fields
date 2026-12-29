@@ -6240,4 +6240,148 @@ private theorem mounted_binary_nonsquare_first_frame (wire : WordHead) (r : Row)
     simpa only [List.append_nil,counter] using F
   exact (A.join B).join D
 
+/-- While the original modulus is out on loan, the held row does not
+contain a second prime head. The existing counter (including the
+exclusive endpoint), candidate frame, and all other owners stay parked. -/
+private structure BinaryTwoPark (k : Nat) where
+  row : Held k
+  guide : List Cell
+  replyPark : PredicateStream.Stream
+  query : SearchTape.Head
+  cache : SearchTape.Head
+  site : SharedSiteEndpoint.Blank
+  four : RawCandidateTrial.DivisorPorts
+  counter : RawCandidateCounter.Inc
+  frame : List RawCandidateCounter.Token
+
+private def BinaryTwoPark.restore (s : BinaryTwoPark k) (p : WordHead) :
+    BinaryNonsquareAdmission C k k₀ :=
+  .issued ⟨⟨originalGate s.row p s.guide,s.replyPark,s.query,s.cache⟩,s.site,s.four⟩
+    s.counter s.frame
+
+private inductive BinaryTwoProbe (C k k₀ : Nat) where
+  | start (s : BinaryNonsquareAdmission C k k₀)
+  | middle (park : BinaryTwoPark k) (p : WordHead)
+  | high (park : BinaryTwoPark k) (p : WordHead) (mid : Bool)
+  | back (park : BinaryTwoPark k) (p : WordHead) (verdict : Bool)
+  | ready (s : BinaryNonsquareAdmission C k k₀) (verdict : Bool)
+  | badStart (s : BinaryNonsquareAdmission C k k₀)
+  | badMoved (park : BinaryTwoPark k) (p : WordHead)
+
+/-- On the reached candidate-2 frame, read p0/p1 with two right
+moves, sample occupied p2 on the first left move, and take one last
+left move. No arithmetic or output lane is opened. -/
+private def binaryTwoProbeTick :
+    BinaryTwoProbe C k k₀ → BinaryTwoProbe C k k₀ × List Bool
+  | .start (old@(.issued h i frame)) =>
+    match take h.held.old with
+    | some (row,p,guide) =>
+      match p.rest with
+      | true::rs =>
+        (.middle ⟨row,guide,h.held.replyPark,h.held.query,h.held.cache,h.site,h.four,i,frame⟩
+          (p.advance true rs),[])
+      | _ => (.badStart old,[])
+    | none => (.badStart old,[])
+  | .start old => (.badStart old,[])
+  | .middle park p =>
+    match p.rest with
+    | b::bs => (.high park (p.advance b bs) b,[])
+    | [] => (.badMoved park p,[])
+  | .high park p mid =>
+    match p.past,p.rest with
+    | b::bp,c::_ => (.back park ⟨bp,b::p.rest⟩ (Bool.xor mid c),[])
+    | _,_ => (.badMoved park p,[])
+  | .back park p verdict =>
+    match p.past with
+    | b::bp => (.ready (park.restore ⟨bp,b::p.rest⟩) verdict,[])
+    | [] => (.badMoved park p,[])
+  | s@(.ready _ _) => (s,[])
+  | s@(.badStart _) => (s,[])
+  | s@(.badMoved _ _) => (s,[])
+
+private theorem binaryTwo_probe_exact (s : BinaryNonsquareHold C k)
+    (counter : RawCandidateCounter.Inc) (frame : List RawCandidateCounter.Token)
+    (row : Held k) (guide : List Cell) (past : List Bool) (b c : Bool) (tail : List Bool)
+    (get : take s.held.old = some (row,⟨past,true::b::c::tail⟩,guide))
+    (put : originalGate (C:=C) row ⟨past,true::b::c::tail⟩ guide = s.held.old) :
+    execute (binaryTwoProbeTick (C:=C) (k₀:=k₀)) 4 (.start (.issued s counter frame)) =
+      (.ready (.issued s counter frame) (Bool.xor b c),[]) := by
+  rcases s with ⟨⟨old,reply,q,cache⟩,site,four⟩
+  change take old = _ at get
+  change originalGate row ⟨past,true::b::c::tail⟩ guide = old at put
+  simp only [execute.eq_2,execute.eq_1,binaryTwoProbeTick,get,WordHead.advance,
+    BinaryTwoPark.restore,put,List.nil_append]
+
+def BinaryTwoMeaning : Prop :=
+  ∀ p : Nat, p.Prime → 2<p →
+    ((p%8=3 ∨ p%8=5) ↔ PrimeFieldFactorization.RationalNonsquare.eligible p 2)
+
+private theorem binaryTwo_low_meaning (p : Nat) (odd : p%2=1) :
+    Bool.xor (low (p/2)) (low (p/2/2)) = decide (p%8=3 ∨ p%8=5) := by
+  have E : (p%8=3 ∨ p%8=5) ↔
+      ((p/2)%2=1 ∧ ¬ (p/2/2)%2=1) ∨ (¬ (p/2)%2=1 ∧ (p/2/2)%2=1) := by omega
+  apply Bool.eq_iff_iff.mpr
+  rw [decide_eq_true_eq,E]
+  by_cases b : (p/2)%2=1 <;> by_cases c : (p/2/2)%2=1 <;> simp [low,b,c]
+
+/-- At the original prime-owning large miss, the existing paid author
+and writer reach their literal first frame. The new leaf reads only
+the original p and restores that same frame in exactly four silent
+rows. The arithmetic meaning is proof-only, not a second query. -/
+theorem mounted_binary_nonsquare_two_using (meaning : BinaryTwoMeaning)
+    {C k k₀ p : Nat} [Fact p.Prime] (hp : 2<p)
+    (wire : WordHead) (r : Row) (out : PackedHead) (owner : Lanes)
+    (degree : UnaryIndexTape.State) (bits : List Bool) (z : WiredSchoolbookState k (Fin 6))
+    (park : PredicateStream.Stream) (q cache : SearchTape.Head) (site binary : SharedSiteEndpoint.Blank)
+    (pre : List (ZMod p)) (lead : ZMod p) (e : List Bool)
+    (H : PublicHigherDerivativeRoute.Origin pre lead e r) :
+    let old := measuredGate (C:=C) wire r out owner degree (UnaryIndexTape.ready [] bits) z
+    let width := SharedSiteEndpoint.span k₀ bits.length
+    let stop := SharedSiteEndpoint.bound k₀ bits.length+1
+    let held : BinaryNonsquareHold C k :=
+      ⟨⟨old,park,q,cache⟩,site,⟨[.start],RawCandidateCounter.rowsAt width 4 binary.counterSuffix⟩⟩
+    let counter := ConductorTrialPrimeTape.Increment.start (ConductorTrialPrimeTape.candidate width stop)
+      [.start] (RawCandidateCounter.rowsAt width 2 binary.trialSuffix)
+    let inlet : BinaryNonsquareAdmission C k k₀ :=
+      .issued held counter (RawCandidateLower.frame (canonicalBits width 2)).reverse
+    ChargedSegment binaryNonsquareAdmissionTick
+      (.prior (.lookup old (.coldPrep park q cache)) site binary) inlet []
+      ((1+(3*bits.length+k₀+8))+(2*width+2)) ∧
+    ∃ hit : Bool, execute binaryTwoProbeTick 4 (.start inlet) = (.ready inlet hit,[]) ∧
+      (hit = true ↔ PrimeFieldFactorization.RationalNonsquare.eligible p 2) := by
+  intro old width stop held counter inlet
+  let n := PublicNonmonicPowerIngress.mountedWidth p
+  let hrow := hold wire r out owner degree (UnaryIndexTape.ready [] bits) z
+  have pp : p.Prime := Fact.out
+  have odd : p%2=1 := pp.mod_two_eq_one_iff_ne_two.mpr (by omega)
+  have size : 3≤n := by
+    have W : 1 < Nat.clog 2 p :=
+      (Nat.lt_clog_iff_pow_lt (by decide : 1 < (2 : Nat))).mpr (by simpa only [pow_one] using hp)
+    change 3 ≤ Nat.clog 2 p + 1
+    omega
+  obtain ⟨v,hv⟩ := Nat.exists_eq_add_of_le size
+  have N : n=v+3 := by omega
+  let tail := canonicalBits v (p/2/2/2)
+  have word : canonicalBits n p = true::low (p/2)::low (p/2/2)::tail := by
+    rw [N]
+    change low p :: low (p/2) :: low (p/2/2) :: _ = _
+    simp only [show low p = true from decide_eq_true odd, Nat.zero_div,canonicalBits,tail]
+  have physical : r.frame.modulus = (⟨[],true::low (p/2)::low (p/2/2)::tail⟩ : WordHead) := by
+    rw [(PublicHigherDerivativeRoute.origin_reads pre lead e r H).1]
+    exact congrArg (WordHead.mk []) word
+  have get : take (C:=C) old =
+      some (hrow,⟨[],true::low (p/2)::low (p/2/2)::tail⟩,r.frame.left) := by
+    change some (hrow,r.frame.modulus,r.frame.left) = _
+    rw [physical]
+  have put : originalGate (C:=C) hrow ⟨[],true::low (p/2)::low (p/2/2)::tail⟩ r.frame.left = old := by
+    rw [← physical]
+    exact restore_measuredGate wire r out owner degree (UnaryIndexTape.ready [] bits) z
+  refine ⟨mounted_binary_nonsquare_first_frame (C:=C) (k₀:=k₀) wire r out owner degree bits z park q cache
+    site binary,Bool.xor (low (p/2)) (low (p/2/2)),?_,?_⟩
+  · exact binaryTwo_probe_exact (k₀:=k₀) held counter
+      (RawCandidateLower.frame (canonicalBits width 2)).reverse hrow r.frame.left []
+      (low (p/2)) (low (p/2/2)) tail get put
+  · rw [binaryTwo_low_meaning p odd,decide_eq_true_eq]
+    exact meaning p pp hp
+
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialPrimeLookup
