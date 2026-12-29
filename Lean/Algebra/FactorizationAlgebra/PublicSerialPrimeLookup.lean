@@ -7259,4 +7259,385 @@ theorem mounted_binary_first_odd_residue {C k k₀ : Nat}
   have Prior := (mounted_binary_first_odd_admission (k₀:=k₀) live held site binary bits).2
   exact ⟨rows,L,modulus,residue,On,Prior.join On⟩
 
+namespace CorrectedSmallRefusal.SuccessorMarkLoan
+
+/-- An opt-in consumer of an actual saved small residue. The original
+admitted controller remains unchanged; the site never joins the loan. -/
+private inductive BinaryParityLoan (C k k₀ : Nat) where
+  | prior (s : BinaryOddAdmission C k k₀)
+  | running (site : SharedSiteEndpoint.Blank) (tag : Option Bool) (s : LoanState C k k₀)
+
+private def binaryParityView :
+    BinaryOddAdmission C k k₀ → Option (SharedSiteEndpoint.Blank × LoanState C k k₀)
+  | .admitted site old@(.feed _ _ (.work _ w)) =>
+    match w.small.mode,w.small.input with
+    | .done _,[] => some (site,follow old)
+    | _,_ => none
+  | _ => none
+
+/-- This is the symbol the old high row already reads at the current
+p head. Retain it only on a successful entry to native initialization;
+later rows cannot replace the saved tag. -/
+private def binaryParityTag (tag : Option Bool) (old next : LoanState C k k₀) : Option Bool :=
+  match tag with
+  | some _ => tag
+  | none =>
+    match old,next with
+    | .waiting _ _ (.high _ w),.waiting _ _ (.native _ _ _ _) => w.prime.rest.head?
+    | _,_ => none
+
+private def binaryParityTick (live : Lanes) :
+    BinaryParityLoan C k k₀ → BinaryParityLoan C k k₀ × List Event
+  | .prior s =>
+    match binaryParityView s with
+    | some (site,old) =>
+      let z := loanStep live old
+      (.running site none z.1,z.2)
+    | none =>
+      let z := binaryOddAdmissionTick live s
+      (.prior z.1,z.2)
+  | .running site tag s =>
+    let z := loanStep live s
+    (.running site (binaryParityTag tag s z.1) z.1,z.2)
+
+private theorem binaryParity_old_idle (s : BinaryOddAdmission C k k₀) (live : Lanes)
+    (H : (binaryParityView s).isSome = true) : binaryOddAdmissionTick live s = (s,[]) := by
+  cases s with
+  | admitted site old =>
+    cases old with
+    | feed m outer feed =>
+      cases feed with
+      | work h w =>
+        rcases w with ⟨p,g,⟨mode,ins,l,r⟩⟩
+        cases mode <;> cases ins <;> first | rfl | cases H
+      | seeking => cases H
+    | release | retry => cases H
+  | dispatch | framing | watch | preTrial => cases H
+
+private def binaryParityIssued : LoanState C k k₀ → Bool
+  | .issued _ _ => true
+  | _ => false
+
+private theorem binaryParity_capture {C k k₀ : Nat} (live : Lanes)
+    (site : SharedSiteEndpoint.Blank) (m : EraseHead EulerExponent.Mark) (outer : FirstEulerHeld k)
+    (h : SharedSiteEulerSeat.SmallReciprocityFeed.Held) (cls : SharedSiteEulerSeat.SmallReciprocityFeed.Class)
+    (past : List Bool) (b c : Bool) (bs : List Bool) (d e : Digit) (es : List Digit)
+    (tail : List Cell) (noZero : cls ≠ .zero) :
+    let s := SharedSiteEulerSeat.SmallReciprocityEuler.saved cls ⟨past,b::c::bs⟩ [.start] (d::e::es) tail
+    let feed : SuccessorFeed C k k₀ := .feed m outer (.work h s)
+    let native := follow feed
+    let mid := (execute (loanStep live) 2 native).1
+    execute (binaryParityTick live) 2 (.prior (.admitted site feed)) = (.running site (some c) mid,[]) ∧
+    execute (loanStep live) 2 native = (mid,[]) ∧
+    binaryParityIssued native = false ∧ binaryParityIssued (loanStep live native).1 = false := by
+  intro s feed native mid
+  cases cls with
+  | zero => exact (noZero rfl).elim
+  | one | other => exact ⟨rfl,rfl,rfl,rfl⟩
+
+private theorem binaryParity_latched_run (live : Lanes) (site : SharedSiteEndpoint.Blank)
+    (b : Bool) (s : LoanState C k k₀) (n : Nat) :
+    execute (binaryParityTick live) n (.running site (some b) s) =
+      let z := execute (loanStep live) n s
+      (.running site (some b) z.1,z.2) := by
+  induction n generalizing s with
+  | zero => rfl
+  | succ n ih => simp only [execute.eq_2,binaryParityTick,binaryParityTag,ih]
+
+private theorem binaryParity_lift_binary {C k k₀ : Nat} (live : Lanes)
+    {inlet stop : BinaryOddAdmission C k k₀} {cap : Nat}
+    (T : ChargedSegment (binaryOddAdmissionTick live) inlet stop [] cap) :
+    ChargedSegment (binaryParityTick live) (.prior inlet) (.prior stop) [] cap := by
+  let step := binaryParityTick (C:=C) (k:=k) (k₀:=k₀) live
+  have lead (q : BinaryOddAdmission C k k₀) (H : (binaryParityView q).isSome = false) :
+      step (.prior q) = (.prior (binaryOddAdmissionTick live q).1,(binaryOddAdmissionTick live q).2) := by
+    cases E : binaryParityView q with
+    | none => simp only [step,binaryParityTick,E]
+    | some v =>
+      have bad : (true : Bool) = false := (congrArg Option.isSome E).symm.trans H
+      cases bad
+  obtain ⟨n,nb,E⟩ := T
+  obtain ⟨j,jb,J⟩ := winnerLiftBefore (binaryOddAdmissionTick live) step
+    BinaryParityLoan.prior (fun q => (binaryParityView q).isSome)
+    (fun q H => binaryParity_old_idle q live H) lead n inlet stop [] E
+  exact ⟨j,jb.trans nb,J⟩
+
+private theorem binaryParity_lift_issued {C k k₀ : Nat} (live : Lanes)
+    (site : SharedSiteEndpoint.Blank) (m : EraseHead EulerExponent.Mark) (outer : FirstEulerHeld k)
+    (h : SharedSiteEulerSeat.SmallReciprocityFeed.Held) (cls : SharedSiteEulerSeat.SmallReciprocityFeed.Class)
+    (past : List Bool) (b c : Bool) (bs : List Bool) (d e : Digit) (es : List Digit)
+    (tail : List Cell) (target : Native) (cap : Nat) (noZero : cls ≠ .zero)
+    (T : ChargedSegment (loanStep (C:=C) (k₀:=k₀) live)
+      (follow (.feed m outer (.work h
+        (SharedSiteEulerSeat.SmallReciprocityEuler.saved cls ⟨past,b::c::bs⟩ [.start] (d::e::es) tail))))
+      (.issued outer target) [] cap) :
+    let s := SharedSiteEulerSeat.SmallReciprocityEuler.saved cls ⟨past,b::c::bs⟩ [.start] (d::e::es) tail
+    ChargedSegment (binaryParityTick (C:=C) (k₀:=k₀) live) (.prior (.admitted site (.feed m outer (.work h s))))
+      (.running site (some c) (.issued outer target)) [] cap := by
+  intro s
+  let start : LoanState C k k₀ := follow (.feed m outer (.work h s))
+  let mid := (execute (loanStep live) 2 start).1
+  let step := binaryParityTick (C:=C) (k:=k) (k₀:=k₀) live
+  obtain ⟨first,oldTwo,before,one⟩ :=
+    binaryParity_capture (C:=C) (k₀:=k₀) live site m outer h cls past b c bs d e es tail noZero
+  obtain ⟨q,qb,Q⟩ := T
+  have Q' : execute (loanStep live) q start = (.issued outer target,[]) := Q
+  have enough : 2≤q := by
+    by_contra less
+    have short : q=0 ∨ q=1 := by omega
+    rcases short with rfl | rfl
+    · have clash : binaryParityIssued start = true :=
+        congrArg (fun z => binaryParityIssued z.1) Q'
+      exact Bool.false_ne_true (before.symm.trans clash)
+    · have clash : binaryParityIssued (loanStep live start).1 = true :=
+        congrArg (fun z => binaryParityIssued z.1) Q'
+      exact Bool.false_ne_true (one.symm.trans clash)
+  have rest : execute (loanStep live) (q-2) mid = (.issued outer target,[]) := by
+    rw [show q=2+(q-2) by omega,execute_add,oldTwo] at Q'
+    simpa only [List.nil_append] using Q'
+  refine ⟨2+(q-2),by omega,?_⟩
+  have L := binaryParity_latched_run (C:=C) (k₀:=k₀) live site c mid (q-2)
+  rw [rest] at L
+  exact join_empty step first L
+
+/-- Consume the actual saved-work result of the running binary path,
+not a new residue input. This is the receipt shape of the existing
+candidate-three feed theorem, with the old generic nonzero arm.
+The tag is sampled in the original high row, and the same existing
+initializer and Mark arm run to their literal boot. -/
+theorem mounted_binary_live_residue_marked_prefix {C k k₀ : Nat}
+    (live : Lanes) (inlet : BinaryOddAdmission C k k₀) (site : SharedSiteEndpoint.Blank)
+    (m : EraseHead EulerExponent.Mark) (outer : FirstEulerHeld k)
+    (h : SharedSiteEulerSeat.SmallReciprocityFeed.Held) (role : TapeRoles)
+    (w p a cap : Nat) (past : List Bool) (b c : Bool) (bs : List Bool) (tail : List Cell)
+    (pa py po pm seen bp ep : List Bool)
+    (ports : h.ports = EulerInit.ports role pa py po pm seen bp ep [])
+    (big : 2<a) (fit : a<2^w) (nz : p%a≠0)
+    (receipt : ∃ rows : List Digit, rows.length=w ∧ represented Digit.p rows=a ∧
+      represented Digit.x rows=p%a ∧
+      let prime : WordHead := ⟨past,b::c::bs⟩
+      let saved := SharedSiteEulerSeat.SmallReciprocityEuler.saved
+        (ConductorRemainderTape.classify (p%a)) prime [.start] rows tail
+      ChargedSegment (binaryOddAdmissionTick live) inlet (.admitted site (.feed m outer (.work h saved))) [] cap) :
+    ∃ (d e : Digit) (es : List Digit),
+      (d::e::es).length=w ∧ represented Digit.p (d::e::es)=a ∧
+      represented Digit.x (d::e::es)=p%a ∧
+      let prime : WordHead := ⟨past,b::c::bs⟩
+      let parked := SharedSiteEulerSeat.SmallReciprocityEuler.parked h prime [.start]
+      let f := cycleFrameAt role w 1 0 a pa py po pm seen []
+      let base : WordHead := ⟨bp,canonicalBits w (a-p%a)⟩
+      let exp : WordHead := ⟨ep,[]⟩
+      let r := (d::e::es).map .raw++ .stop::tail
+      ChargedSegment (binaryParityTick live) (.prior inlet)
+        (.running site (some c) (.issued outer (armedBoot parked (c || e.p) m f base exp [.start] r))) []
+        (cap+(((2+EulerInit.remountCost w)+1)+1)) := by
+  obtain ⟨rows,W,M,R,T⟩ := receipt
+  have two : 2≤w := by
+    by_contra no
+    have H : w=0 ∨ w=1 := by omega
+    rcases H with rfl | rfl <;> norm_num at fit <;> omega
+  obtain ⟨d,e,es,J⟩ : ∃ d e es, rows=d::e::es := by
+    cases rows with
+    | nil => simp at W; omega
+    | cons d ds =>
+      cases ds with
+      | nil => simp at W; omega
+      | cons e es => exact ⟨d,e,es,rfl⟩
+  subst rows
+  refine ⟨d,e,es,W,M,R,?_⟩
+  dsimp only
+  let prime : WordHead := ⟨past,b::c::bs⟩
+  let cls := ConductorRemainderTape.classify (p%a)
+  let s := SharedSiteEulerSeat.SmallReciprocityEuler.saved cls prime [.start] (d::e::es) tail
+  let stop : BinaryOddAdmission C k k₀ := .admitted site (.feed m outer (.work h s))
+  let pkeep := SharedSiteEulerSeat.SmallReciprocityEuler.parked h prime [.start]
+  let f := cycleFrameAt role w 1 0 a pa py po pm seen []
+  let boot := armedBoot pkeep (c || e.p) m f ⟨bp,canonicalBits w (a-p%a)⟩ ⟨ep,[]⟩
+    [.start] ((d::e::es).map .raw++ .stop::tail)
+  have noZero : cls ≠ .zero := fun H => nz ((ConductorRemainderTape.classify_zero _).mp H)
+  have oldPrefix : ChargedSegment (binaryOddAdmissionTick live) inlet stop [] cap := T
+  have A := binaryParity_lift_binary live oldPrefix
+  obtain ⟨old,_⟩ := mounted_saved_marked_boot (C:=C) (k₀:=k₀) live outer m h role cls
+    w a (p%a) past b c bs [.start] d e es tail pa py po pm seen bp ep ports noZero W M R
+    (by omega) fit (Nat.pos_of_ne_zero nz) (Nat.mod_lt _ (by omega))
+  have B := binaryParity_lift_issued live site m outer h cls past b c bs d e es tail boot _ noZero old
+  exact A.join B
+
+/-- A real zero refusal is not a nonzero sign with a missing tag. -/
+private inductive BinaryParityAnswer where
+  | zero
+  | nonzero (verdict : Bool)
+
+private def binaryParityAnswer : BinaryParityLoan C k k₀ → Option BinaryParityAnswer
+  | .running _ _ (.waiting _ _ (.zero _ _)) => some .zero
+  | .running _ (some pTag) (.issued _ (.ready _ siteBit _ _ _ _ _ _ _)) =>
+    some (.nonzero (if pTag then siteBit else !siteBit))
+  | _ => none
+
+/-- Only consume the two checked segments *after* the actual marked
+boot: the original first marker write and its original suffix. The
+preexisting parity latch is never resampled or replaced. -/
+theorem mounted_binary_parity_after_boot {C k k₀ : Nat}
+    (live : Lanes) (site : SharedSiteEndpoint.Blank) (outer : FirstEulerHeld k)
+    (mark : EraseHead EulerExponent.Mark) (h : SharedSiteEulerSeat.SmallReciprocityFeed.Held)
+    (role : TapeRoles) (w p a : Nat) (past : List Bool) (b c : Bool) (bs : List Bool)
+    (guide : List Cell) (d e : Digit) (es : List Digit) (tail : List Cell)
+    (pa py po pm seen bp ep : List Bool)
+    (ports : h.ports = EulerInit.ports role pa py po pm seen bp ep [])
+    (blank : mark = ⟨.ready,[],[]⟩)
+    (W : (d::e::es).length = w) (M : represented Digit.p (d::e::es) = a)
+    (R : represented Digit.x (d::e::es) = p%a)
+    (fit : a<2^w) (big : 2<a) (odd : a%2=1) (nz : p%a≠0) :
+    let keep := SharedSiteEulerSeat.SmallReciprocityEuler.parked h ⟨past,b::c::bs⟩ guide
+    let flip := c || e.p
+    let f := cycleFrameAt role w 1 0 a pa py po pm seen []
+    let base : WordHead := ⟨bp,canonicalBits w (a-p%a)⟩
+    let exp : WordHead := ⟨ep,[]⟩
+    let r := (d::e::es).map .raw++ .stop::tail
+    let boot := armedBoot keep flip mark f base exp [.start] r
+    let siteBit := SharedSiteEulerSeat.SmallReciprocityEuler.corrected flip
+      (decide ((a-p%a)^((a-1)/2)%a=1))
+    ∃ (before after : Nat) (ml mr : List EulerExponent.Mark) (g : CycleFrame),
+      let ready : Native := .ready keep siteBit ml mr g base ⟨canonicalBits w (a/2)++ep,[]⟩ [.start] r
+      let out : BinaryParityLoan C k k₀ := .running site (some c) (.issued outer ready)
+      before+1+after ≤ SharedSiteEulerSeat.SmallReciprocityEuler.suffixBudget w a ∧
+      execute (binaryParityTick live) (1+after) (.running site (some c) (.issued outer boot)) = (out,[]) ∧
+      binaryParityAnswer out = some (.nonzero (if c then siteBit else !siteBit)) := by
+  intro keep flip f base exp r boot siteBit
+  obtain ⟨before,after,ml,mr,g,B,_,first,last⟩ :=
+    mounted_saved_marked_verdict (C:=C) (k₀:=k₀) live outer mark h role w p a past b c bs
+      guide d e es tail pa py po pm seen bp ep ports blank W M R fit big odd nz
+  let ready : Native := .ready keep siteBit ml mr g base ⟨canonicalBits w (a/2)++ep,[]⟩ [.start] r
+  have E : execute (loanStep (C:=C) (k₀:=k₀) live) (1+after) (.issued outer boot) =
+      (.issued outer ready,[]) :=
+    join_empty (loanStep (C:=C) (k₀:=k₀) live) first last
+  refine ⟨before,after,ml,mr,g,B,?_,rfl⟩
+  have L := binaryParity_latched_run (C:=C) (k₀:=k₀) live site c (.issued outer boot) (1+after)
+  rw [E] at L
+  exact L
+
+/-- Complete the observed first odd probe on the actual binary run.
+This states the physical corrected bit, not a second rational test.
+The zero row is a separate terminal observation with Mark unspent. -/
+theorem mounted_binary_first_odd_observed {C k k₀ : Nat}
+    (live : Lanes) (held : FirstRetryHeld C k) (site binary : SharedSiteEndpoint.Blank)
+    (bits : List Bool) (owner : Held k) (ps : List Bool) (nu p : Nat) [Fact p.Prime]
+    (hp : 2<p) (pFit : p<2^nu)
+    (view : take held.old = some (owner,⟨ps,canonicalBits nu p⟩,[.start])) :
+    let w := SharedSiteEndpoint.span k₀ bits.length
+    let stop := SharedSiteEndpoint.bound k₀ bits.length+1
+    let h : BinaryNonsquareHold C k :=
+      ⟨held,site,⟨[.start],RawCandidateCounter.rowsAt w 4 binary.counterSuffix⟩⟩
+    let rejected : BinaryNonsquareAdmission C k k₀ :=
+      .issued h (retryPending w 2 stop binary.trialSuffix)
+        (RawCandidateLower.frame (canonicalBits w 2)).reverse
+    let priorCap := ((((2*w+2)+1)+(2*w+2))+((2*w+2)+1))+
+      ((((2*w+4)+(w+1)+ConductorTrialPrimeTape.budget w 3)+1)+
+        (nu+ConductorRemainderTape.cost w nu))
+    let ok := decide ((3-p%3)^((3-1)/2)%3=1)
+    ∃ (out : BinaryParityLoan C k k₀) (answer : BinaryParityAnswer),
+      ChargedSegment (binaryParityTick live) (.prior (.watch (.ready rejected false) binaryOddBoot))
+        out [] (priorCap+SharedSiteEulerSeat.SmallReciprocityEuler.suffixBudget w 3) ∧
+      binaryParityAnswer out = some answer ∧
+      (match answer with
+        | .zero => p%3=0
+        | .nonzero bit => p%3≠0 ∧ bit = if p%4=3 then !ok else ok) := by
+  intro w stop h rejected priorCap ok
+  let i := retryPending w 3 stop binary.trialSuffix
+  let prime : WordHead := ⟨ps,canonicalBits nu p⟩
+  let outer : FirstEulerHeld k := ⟨owner,held.replyPark,held.query,held.cache⟩
+  let u := binaryOddBoot.euler
+  let m := binaryOddBoot.mark
+  let t := binary.counterSuffix
+  let park : SharedSiteEulerSeat.Park :=
+    ⟨i,.finished true [] [.lower ⟨.done true,(canonicalBits w 3).reverse,[]⟩],
+      RawCandidateLower.installed (canonicalBits w 3) [] [],[.start],
+      (encode w 0 0 3).map .raw++ .stop::t⟩
+  let keep := SharedSiteEulerSeat.SmallReciprocityFeed.carried park
+    (ConductorTrialPrimeTape.candidate w 3).reverse u.ports u.residue
+  let cls := ConductorRemainderTape.classify (p%3)
+  let saved (rows : List Digit) := SharedSiteEulerSeat.SmallReciprocityEuler.saved cls prime [.start] rows t
+  let feed (rows : List Digit) : SuccessorFeed C k k₀ := .feed m outer (.work keep (saved rows))
+  let step := binaryParityTick (C:=C) (k:=k) (k₀:=k₀) live
+  obtain ⟨rows,L,M,R,_,real⟩ :=
+    mounted_binary_first_odd_residue (k₀:=k₀) live held site binary bits owner ps nu p pFit view
+  have P : ChargedSegment (binaryOddAdmissionTick live) (.watch (.ready rejected false) binaryOddBoot)
+      (.admitted site (feed rows)) [] priorCap := real
+  have A := binaryParity_lift_binary live P
+  by_cases Z : p%3=0
+  · have classZero : cls = .zero := (ConductorRemainderTape.classify_zero _).mpr Z
+    let out : BinaryParityLoan C k k₀ := .running site none (.waiting outer m (.zero keep (saved rows)))
+    have row : step (.prior (.admitted site (feed rows))) = (out,[]) := by
+      simp only [step,binaryParityTick,feed,binaryParityView,follow,saved,
+        SharedSiteEulerSeat.SmallReciprocityEuler.saved,classZero,loanStep,
+        SharedSiteEulerSeat.SmallReciprocityEuler.tick,out]
+    have B : ChargedSegment step (.prior (.admitted site (feed rows))) out []
+        (SharedSiteEulerSeat.SmallReciprocityEuler.suffixBudget w 3) :=
+      ⟨1,by unfold SharedSiteEulerSeat.SmallReciprocityEuler.suffixBudget; omega,
+        by simp only [execute.eq_2,row,execute.eq_1,List.nil_append]⟩
+    exact ⟨out,.zero,A.join B,rfl,Z⟩
+  · have wide : 3≤w := by dsimp [w,SharedSiteEndpoint.span]; omega
+    have pow : 8≤(2:Nat)^w := Nat.pow_le_pow_right (by decide : 0 < (2 : Nat)) wide
+    have fit : 3<2^w := by omega
+    have wideP : 2≤nu := by
+      by_contra small
+      have S : nu=0 ∨ nu=1 := by omega
+      rcases S with rfl | rfl <;> norm_num at pFit <;> omega
+    obtain ⟨v,hv⟩ := Nat.exists_eq_add_of_le wideP
+    have N : nu=v+2 := by omega
+    let b := low p
+    let c := low (p/2)
+    let bs := canonicalBits v (p/2/2)
+    have word : prime = ⟨ps,b::c::bs⟩ := by
+      change WordHead.mk ps (canonicalBits nu p) = _
+      rw [N]
+      refine congrArg (WordHead.mk ps) ?_
+      change low p :: low (p/2) :: _ = _
+      simp only [b,c,bs,Nat.zero_div,canonicalBits]
+    have pOdd : p%2=1 := ((Fact.out : p.Prime).mod_two_eq_one_iff_ne_two).mpr (by omega)
+    have pTag : c=decide (p%4=3) := by
+      apply Bool.eq_iff_iff.mpr
+      change decide ((p/2)%2=1) = true ↔ decide (p%4=3) = true
+      simp only [decide_eq_true_eq]
+      omega
+    obtain ⟨d,e,es,J⟩ : ∃ d e es, rows=d::e::es := by
+      cases rows with
+      | nil => simp at L; omega
+      | cons d ds =>
+        cases ds with
+        | nil => simp at L; omega
+        | cons e es => exact ⟨d,e,es,rfl⟩
+    subst rows
+    have aTag : e.p = true := by
+      change bitN d.p + 2*(bitN e.p + 2*represented Digit.p es) = 3 at M
+      cases E : e.p with
+      | true => rfl
+      | false => cases D : d.p <;> simp [D,E,bitN] at M <;> omega
+    have noZero : cls≠.zero := fun E => Z ((ConductorRemainderTape.classify_zero _).mp E)
+    let prime' : WordHead := ⟨ps,b::c::bs⟩
+    let saved' := SharedSiteEulerSeat.SmallReciprocityEuler.saved cls prime' [.start] (d::e::es) t
+    let feed' : SuccessorFeed C k k₀ := .feed m outer (.work keep saved')
+    have same : feed (d::e::es) = feed' := by
+      change SuccessorFeed.feed m outer (.work keep
+        (SharedSiteEulerSeat.SmallReciprocityEuler.saved cls prime [.start] (d::e::es) t)) = _
+      rw [word]
+    rw [same] at A
+    have ports : keep.ports = EulerInit.ports .abc [] [] [] [] [] [] [] [] := rfl
+    obtain ⟨before,after,ml,mr,g,capB,pre,first,last⟩ :=
+      mounted_saved_marked_verdict (C:=C) (k₀:=k₀) live outer m keep .abc w p 3 ps b c bs [.start]
+        d e es t [] [] [] [] [] [] [] ports rfl L M R fit (by decide) (by decide) Z
+    let siteBit := SharedSiteEulerSeat.SmallReciprocityEuler.corrected (c || e.p) ok
+    let native : Native := .ready (SharedSiteEulerSeat.SmallReciprocityEuler.parked keep prime' [.start])
+      siteBit ml mr g ⟨[],canonicalBits w (3-p%3)⟩ ⟨canonicalBits w (3/2)++[],[]⟩
+      [.start] ((d::e::es).map .raw++ .stop::t)
+    have full : ChargedSegment (loanStep (C:=C) (k₀:=k₀) live) (follow feed')
+        (.issued outer native) [] (SharedSiteEulerSeat.SmallReciprocityEuler.suffixBudget w 3) :=
+      ⟨before+1+after,capB,join_empty (loanStep live) (join_empty (loanStep live) pre first) last⟩
+    have B := binaryParity_lift_issued live site m outer keep cls ps b c bs d e es t native _ noZero full
+    let out : BinaryParityLoan C k k₀ := .running site (some c) (.issued outer native)
+    refine ⟨out,.nonzero (if c then siteBit else !siteBit),A.join B,rfl, Z,?_⟩
+    by_cases P : p%4=3 <;> simp [siteBit,aTag,pTag,P,SharedSiteEulerSeat.SmallReciprocityEuler.corrected]
+
+end CorrectedSmallRefusal.SuccessorMarkLoan
+
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialPrimeLookup
