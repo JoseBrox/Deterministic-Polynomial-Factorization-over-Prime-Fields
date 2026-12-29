@@ -6259,6 +6259,17 @@ private def BinaryTwoPark.restore (s : BinaryTwoPark k) (p : WordHead) :
   .issued ⟨⟨originalGate s.row p s.guide,s.replyPark,s.query,s.cache⟩,s.site,s.four⟩
     s.counter s.frame
 
+private abbrev BinaryTwoReclaim :=
+  RawCandidateCounter.Inc × EraseHead RawCandidateCounter.Token
+
+private def binaryTwoReclaimTick (s : BinaryTwoReclaim) : BinaryTwoReclaim × List Bool :=
+  (⟨(ConductorTrialPrimeTape.Increment.tick s.1).1,(eraseHeadTick s.2).1⟩,[])
+
+private def binaryTwoReclaimDone (s : BinaryTwoReclaim) : Bool :=
+  match s.1.mode,s.2 with
+  | .ready _,⟨.ready,[],[]⟩ => true
+  | _,_ => false
+
 private inductive BinaryTwoProbe (C k k₀ : Nat) where
   | start (s : BinaryNonsquareAdmission C k k₀)
   | middle (park : BinaryTwoPark k) (p : WordHead)
@@ -6267,10 +6278,21 @@ private inductive BinaryTwoProbe (C k k₀ : Nat) where
   | ready (s : BinaryNonsquareAdmission C k k₀) (verdict : Bool)
   | badStart (s : BinaryNonsquareAdmission C k k₀)
   | badMoved (park : BinaryTwoPark k) (p : WordHead)
+  | retry (held : BinaryNonsquareHold C k) (s : BinaryTwoReclaim)
+  | nextWrite (held : BinaryNonsquareHold C k) (s : RawCandidateCounter.State)
+  | nextFrame (s : BinaryNonsquareAdmission C k k₀)
+  | nextStopped (held : BinaryNonsquareHold C k) (s : RawCandidateCounter.State)
+
+private def binaryTwoNextAt (h : BinaryNonsquareHold C k) :
+    RawCandidateCounter.State → BinaryTwoProbe C k k₀
+  | .increment i frame => .nextFrame (.issued h i frame)
+  | s@(.write _ _ _ _) => .nextWrite h s
+  | s@(.counterBack _ _ _ _) => .nextWrite h s
+  | s => .nextStopped h s
 
 /-- On the reached candidate-2 frame, read p0/p1 with two right
 moves, sample occupied p2 on the first left move, and take one last
-left move. No arithmetic or output lane is opened. -/
+left move. This first verdict opens no arithmetic or output lane. -/
 private def binaryTwoProbeTick :
     BinaryTwoProbe C k k₀ → BinaryTwoProbe C k k₀ × List Bool
   | .start (old@(.issued h i frame)) =>
@@ -6295,6 +6317,15 @@ private def binaryTwoProbeTick :
     match p.past with
     | b::bp => (.ready (park.restore ⟨bp,b::p.rest⟩) verdict,[])
     | [] => (.badMoved park p,[])
+  | .ready (.issued h i frame) false =>
+    (.retry h (binaryTwoReclaimTick ⟨i,⟨.gather,frame,[]⟩⟩).1,[])
+  | .retry h s =>
+    match binaryTwoReclaimDone s with
+    | true => (binaryTwoNextAt h (RawCandidateCounter.after s.1 []),[])
+    | false => (.retry h (binaryTwoReclaimTick s).1,[])
+  | .nextWrite h s => (binaryTwoNextAt h (RawCandidateCounter.tick s).1,[])
+  | s@(.nextFrame _) => (s,[])
+  | s@(.nextStopped _ _) => (s,[])
   | s@(.ready _ _) => (s,[])
   | s@(.badStart _) => (s,[])
   | s@(.badMoved _ _) => (s,[])
@@ -6383,5 +6414,105 @@ theorem mounted_binary_nonsquare_two_using (meaning : BinaryTwoMeaning)
       (low (p/2)) (low (p/2/2)) tail get put
   · rw [binaryTwo_low_meaning p odd,decide_eq_true_eq]
     exact meaning p pp hp
+
+private theorem binaryTwoReclaim_idle (s : BinaryTwoReclaim)
+    (H : binaryTwoReclaimDone s = true) : (binaryTwoReclaimTick s).1 = s := by
+  rcases s with ⟨⟨mode,qp,qr,l,r⟩,⟨phase,past,rest⟩⟩
+  cases mode <;> cases phase <;> cases past <;> cases rest <;> first | rfl | cases H
+
+private theorem binaryTwoReclaim_run (n : Nat) (s : BinaryTwoReclaim) :
+    execute binaryTwoReclaimTick n s =
+      (⟨(execute ConductorTrialPrimeTape.Increment.tick n s.1).1,
+        (execute eraseHeadTick n s.2).1⟩,[]) := by
+  induction n generalizing s with
+  | zero => cases s; rfl
+  | succ n ih =>
+    rw [execute.eq_2]
+    change execute binaryTwoReclaimTick n (binaryTwoReclaimTick s).1 = _
+    rw [ih]
+    cases s
+    rfl
+
+/-- Starting at the actual restored false reply for candidate 2,
+reclaim its occupied raw frame while advancing the same live counter
+against the same endpoint. The original writer emits the literal next
+frame in the now-clear slot. No p read or test of 3 is included. -/
+theorem mounted_binary_nonsquare_two_false_to_three {C k k₀ : Nat}
+    (h : BinaryNonsquareHold C k) (bits : List Bool) (tail : List Cell) :
+    let w := SharedSiteEndpoint.span k₀ bits.length
+    let stop := SharedSiteEndpoint.bound k₀ bits.length+1
+    let f₂ := RawCandidateLower.frame (canonicalBits w 2)
+    let f₃ := RawCandidateLower.frame (canonicalBits w 3)
+    let s : BinaryNonsquareAdmission C k k₀ := .issued h (retryPending w 2 stop tail) f₂.reverse
+    let t : BinaryNonsquareAdmission C k k₀ := .issued h (retryPending w 3 stop tail) f₃.reverse
+    ChargedSegment binaryTwoProbeTick (.ready s false) (.nextFrame t) []
+      (((2*w+2)+1)+(2*w+2)) := by
+  intro w stop f₂ f₃ s t
+  let i₃ : RawCandidateCounter.Inc :=
+    ⟨.ready false,[],(ConductorTrialPrimeTape.candidate w stop).reverse,[.start],
+      RawCandidateCounter.rowsAt w 3 tail⟩
+  let a : BinaryTwoReclaim := ⟨retryPending w 2 stop tail,⟨.gather,f₂.reverse,[]⟩⟩
+  let b : BinaryTwoReclaim := ⟨i₃,⟨.ready,[],[]⟩⟩
+  let wrap (q : BinaryTwoReclaim) : BinaryTwoProbe C k k₀ := .retry h q
+  let writer (q : RawCandidateCounter.State) : BinaryTwoProbe C k k₀ := binaryTwoNextAt h q
+  have W : 2≤w := by dsimp [w,SharedSiteEndpoint.span]; omega
+  have B : 8 ≤ SharedSiteEndpoint.bound k₀ bits.length := by
+    unfold SharedSiteEndpoint.bound
+    exact Nat.pow_le_pow_right (by decide : 0 < (2 : Nat)) (by omega : 3≤k₀+2*bits.length+3)
+  have st : 3<stop := by dsimp [stop]; omega
+  have fit : stop<2^w := by
+    change SharedSiteEndpoint.bound k₀ bits.length+1 < 2^(k₀+2*bits.length+3+1)
+    rw [Nat.pow_succ]
+    change SharedSiteEndpoint.bound k₀ bits.length+1 < SharedSiteEndpoint.bound k₀ bits.length*2
+    omega
+  have v : represented Digit.p (encode w 0 0 2) = 2 :=
+    (encode_read w 0 0 2 (Nat.two_pow_pos _) (Nat.two_pow_pos _) (by omega)).2.2
+  have ne : 2+1≠stop := by omega
+  have Count : execute ConductorTrialPrimeTape.Increment.tick (2*w+2) a.1 = (i₃,[]) := by
+    change execute ConductorTrialPrimeTape.Increment.tick (2*w+2) (retryPending w 2 stop tail) = _
+    simpa only [retryPending,i₃,ConductorTrialPrimeTape.Increment.cost,RawCandidateCounter.rowsAt,
+      ne,decide_false] using
+      ConductorTrialPrimeTape.Increment.run w stop 2 (encode w 0 0 2) tail
+        (encode_length _ _ _ _) v fit (by omega)
+  have Clear : execute eraseHeadTick (2*w+2) a.2 = (b.2,[]) := by
+    change execute eraseHeadTick (2*w+2) ⟨.gather,f₂.reverse,[]⟩ = (⟨.ready,[],[]⟩,[])
+    apply eraseHeadAtCap
+    simp only [eraseCost,f₂,RawCandidateLower.frame,canonicalBits_length,List.length_reverse,
+      List.length_append,List.length_map,List.length_cons,List.length_nil,Nat.mul_zero,Nat.add_zero]
+    omega
+  have P : execute binaryTwoReclaimTick (2*w+2) a = (b,[]) := by
+    rw [binaryTwoReclaim_run,Count,Clear]
+  have follow (q : BinaryTwoReclaim) (N : binaryTwoReclaimDone q = false) :
+      binaryTwoProbeTick (wrap q) = (wrap (binaryTwoReclaimTick q).1,[]) := by
+    simp only [wrap,binaryTwoProbeTick,N]
+  have J := retry_before binaryTwoProbeTick binaryTwoReclaimTick binaryTwoReclaimDone
+    wrap binaryTwoReclaim_idle follow a b _ (congrArg Prod.fst P)
+  have enter : binaryTwoProbeTick (.ready s false) = binaryTwoProbeTick (wrap a) := rfl
+  have A : ChargedSegment binaryTwoProbeTick (.ready s false) (wrap b) [] (2*w+2) := by
+    obtain ⟨j,hj,E⟩ := J
+    cases j with
+    | zero =>
+      have Q : wrap a = wrap b := congrArg Prod.fst E
+      have no : (false : Bool) = true :=
+        congrArg (fun u => match u with
+          | .retry _ q => binaryTwoReclaimDone q
+          | _ => false) Q
+      cases no
+    | succ j =>
+      refine ⟨j+1,hj,?_⟩
+      rw [execute.eq_2,enter]
+      exact E
+  have release : ChargedSegment binaryTwoProbeTick (wrap b)
+      (writer (RawCandidateCounter.amount w 3 stop tail [])) [] 1 :=
+    ⟨1,Nat.le_refl _,rfl⟩
+  have writeFrame : ChargedSegment binaryTwoProbeTick (writer (RawCandidateCounter.amount w 3 stop tail []))
+      (.nextFrame t) [] (2*w+2) := by
+    refine ⟨2*w+2,Nat.le_refl _,?_⟩
+    change execute binaryTwoProbeTick (2*w+2) (writer (RawCandidateCounter.amount w 3 stop tail [])) =
+      (writer (.increment (retryPending w 3 stop tail) f₃.reverse),[])
+    simpa only [retryPending,f₃,List.append_nil] using
+      RawCandidateCounter.one_frame_lift binaryTwoProbeTick writer
+        (by intros; rfl) (by intros; rfl) w 3 stop tail []
+  exact (A.join release).join writeFrame
 
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialPrimeLookup
