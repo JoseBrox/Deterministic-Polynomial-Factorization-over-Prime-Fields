@@ -6672,6 +6672,179 @@ private theorem mountedWarmDdfLeftHGPositiveJoined₃ {k p : Nat} [Fact p.Prime]
   · intro a CutOff LOff ROff NotMark
     exact (RightFrame a ROff NotMark).trans ((LeftFrame a LOff NotMark).trans (Frame a CutOff))
 
+/-- The measured first warm residual loan, followed on the same board by
+the positive proportional cut and the two paid suffix passes. The old
+comparison must accept and the actual right suffix must still be live. -/
+def warmDdfFirstResidualLeftHGJoined₃ {k : Nat} (hk : 0<k) (Hk : 1<k) :=
+  macPaidThen (warmDdfFirstResidualLoan₃ hk Hk) (warmDdfLeftHGJoinedStage₃ k)
+    (fun q => match q with | .inr .resetReady => true | _ => false) (.inl .start)
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 1500000 in
+/-- Use the same observed nonzero trim to derive the accepted comparison
+and its paid C0 loan. The ruler, the two trimmed sources and all other
+held heads come from that course; no loan board is an input. -/
+theorem mountedWarmDdfFirstResidualLeftHGJoined₃ {k p : Nat} [Fact p.Prime]
+    (hk : 0<k) (Hk : 1<k) (e : Nat) (Pos : 0<e)
+    (F : Polynomial (ZMod p)) (Monic : F.Monic) (Degree : F.natDegree=e+1)
+    (s : Fin (tapes k) → Tape Bool)
+    (Ftail : ∀ v, s (divisorAddress k v)=prepackedWordTape []
+      (residentDenseCoefficients (PublicFactorInputCodec.rawWidth p) (e+1) F).flatten v)
+    (Width : ∀ v, initialBank₃ k s (address₃ k 2 v)=prepackedWordTape []
+      (List.replicate (PublicFactorInputCodec.rawWidth p) false) v)
+    (Work0 : ∀ i : Fin (engineSpan k), i≠1 →
+      s (oldAddress (engineAddress k 0 i))=Tape.mk₁ [])
+    (n : Nat) (old : Fin (tapes₃ k) → Tape Bool) (kept : List (ZMod p))
+    (Trace : (warmFixedFDdfSubX₃ hk Hk).runToHalt n
+      (.inl (.inl (start₃ k hk)),initialBank₃ k s)=some (n,(.inr (.inr .done),old)))
+    (Can : PublicFactorInputCodec.CanonicalDense kept)
+    (Read : ∀ v, old (address₃ k 4 v)=macPackedTape ⟨[],ddfLeftHGPad kept⟩ v)
+    (Count : ∀ v, old (oldAddress (oldAddress (highMarksAddress k v)))=
+      prepackedWordTape [] (List.replicate e true) v)
+    (Less : (PublicFactorOutputCodec.ofDense kept).natDegree<F.natDegree)
+    (PosB : e/2+1<kept.length) :
+    let rs := denseCoeffs F (e+2)
+    let m := e/2+1
+    let W := PublicFactorInputCodec.rawWidth p+2
+    let K := m*W
+    let as := rs.drop m
+    let bs := kept.drop m
+    let preA := (ddfLeftHGPad (rs.take m)).reverse
+    let preB := (ddfLeftHGPad (kept.take m)).reverse
+    let C := W*min kept.length (e+2)
+    let input := warmResetBank (ddfR0InitialBank₃ k s) (Tape.mk₁ [])
+    ∃ (prep cmp t jL jR : Nat) (out : Fin (tapesR₀ k+1) → Tape Bool),
+      prep≤(4*PublicFactorInputCodec.rawWidth p+6)*(e+2)+7 ∧
+      0<cmp ∧ cmp≤(C+1)+(C+1) ∧ t≤prep+1+n+cmp ∧
+      jL≤2*(as.length*W+1)+1 ∧ jR≤2*((ddfLeftHGPad bs).length+1)+(2*bs.length+2) ∧
+      (let T := (t+(3*t+4)+1)+(K+(jL+jR))
+       (warmDdfFirstResidualLeftHGJoined₃ hk Hk).runToHalt T
+         (.inl (.inl (.inl (.inl (.inl .start)))),input)=
+       some (T,(.inr (.inr (.inr (.inr .ready))),out))) ∧
+      (∀ v, out (ddfBRSourcePair₃ k (true,v))=macPackedTape ⟨preA,ddfLeftHGPad as⟩ v) ∧
+      (∀ v, out (ddfBRWorkPair₃ k (17,v))=seedPlace
+        ⟨[],as.flatMap (fun x => canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) x.val)⟩ v) ∧
+      residentTapeView (ddfHGCDFirstRightPorts₃ k) (.ready,out)=ddfHGCDFirstImage .ready false
+        ⟨preB,ddfLeftHGPad bs⟩ ⟨[],ddfHGCDFirstRawCells (ddfLeftHGPad bs)⟩ ⟨[],[]⟩ ∧
+      (∀ v, out (ddfHGCDFirstMark₃ k v)=seedPlace ⟨[],List.replicate (as.length+bs.length-1) true⟩ v) ∧
+      ∀ a : Fin (tapes₃ k),
+        let b := (ddfR0Core₃ k).address a
+        warmDdfC0WorkDisposable₃ k b=false →
+        (ddfLeftHGCutPorts₃ k).select b.castSucc=none → (ddfBRUnframePorts₃ k).select b.castSucc=none →
+        (ddfHGCDFirstRightPorts₃ k).select b.castSucc=none → ¬ddfHGCDFirstOnMark₃ k b.castSucc →
+        out b.castSucc=old a := by
+  intro rs m W K as bs preA preB C input
+  obtain ⟨prep,cmp,t,compared,Prep,PosCmp,Cmp,T,Compare,Core,AtR⟩ :=
+    mountedWarmDdfFirstResidualCompare₃ hk Hk e F Monic Degree s Ftail Width n old kept Trace Can Read
+  rw [decide_eq_true Less] at Compare
+  obtain ⟨loan,_,Loan,Blank,Keep,_,_,_⟩ :=
+    mountedWarmDdfFirstResidualLoan₃ hk Hk s Work0 t compared Compare
+  have OnR (v : Bool) : loan (ddfBRSourcePair₃ k (true,v))=
+      macPackedTape ⟨[],ddfLeftHGPad rs⟩ v := by
+    refine (Keep _ (warmDdfC0Work_disabled_above₃ k _
+      (ddfBRSourcePair_high₃ k (true,v)))).trans ?_
+    change compared ((ddfR0Cmp₃ k).address (macComparePort true v))=_
+    simpa only [ddfR0Cmp_at₃,ite_true] using AtR v
+  have OnG (v : Bool) : loan (ddfBRSourcePair₃ k (false,v))=
+      macPackedTape ⟨[],ddfLeftHGPad kept⟩ v := by
+    refine (Keep _ (warmDdfC0Work_disabled_above₃ k _
+      (ddfBRSourcePair_high₃ k (false,v)))).trans ?_
+    change compared ((ddfR0Cmp₃ k).address (macComparePort false v))=_
+    rw [ddfR0Cmp_at₃]
+    exact (Core (address₃ k 4 v)).trans (Read v)
+  have OnCount (v : Bool) : loan (ddfLeftHGMarkOwner₃ k v)=
+      prepackedWordTape [] (List.replicate e true) v := by
+    let a := oldAddress (oldAddress (highMarksAddress k v))
+    let b := (ddfR0Core₃ k).address a
+    have H := ddfLeftHGOwner_value₃ k 2 v
+    change b.val=3*engineSpan k+20+(if v then 1 else 0) at H
+    change loan b.castSucc=_
+    exact (Keep b (warmDdfC0Work_disabled_above₃ k b (by omega))).trans ((Core a).trans (Count v))
+  have Len : rs.length=e+2 := by simp [rs,denseCoeffs]
+  obtain ⟨jL,jR,out,JL,JR,Joined,ARaw,RawA,Right,Marks,Frame⟩ :=
+    mountedWarmDdfLeftHGPositiveJoined₃ (k:=k) e Pos loan rs kept Len PosB OnR OnG OnCount Blank
+  let A := warmDdfFirstResidualLoan₃ hk Hk
+  let B := warmDdfLeftHGJoinedStage₃ k
+  let M := warmDdfFirstResidualLeftHGJoined₃ hk Hk
+  let l := t+(3*t+4)
+  let r := K+(jL+jR)
+  have Lfirst : A.runToHalt l (.inl (.inl (.inl (.inl .start))),input)=
+      some (l,(.inr .resetReady,loan)) := Loan
+  have Rfirst : B.runToHalt r (.inl .start,loan)=some (r,(.inr (.inr (.inr .ready)),out)) := Joined
+  obtain ⟨LAt,LStop,LLive⟩ := A.runToHalt_spec _ _ _ _ Lfirst
+  obtain ⟨RAt,RStop,RLive⟩ := B.runToHalt_spec _ _ _ _ Rfirst
+  have LStep {u v} (H : A.step u=some v) : M.step (.inl u.1,u.2)=some (.inl v.1,v.2) := by
+    rcases u with ⟨q,b⟩
+    cases E : A.transition q (fun j => (b j).head) with
+    | none => simp only [FixedBitMultitape.step,E,Option.map_none,reduceCtorEq] at H
+    | some row =>
+      rcases row with ⟨q',row⟩
+      simp only [FixedBitMultitape.step,E,Option.map_some,Option.some.injEq] at H
+      rw [←H]
+      have E' : (warmDdfFirstResidualLoan₃ hk Hk).transition q (fun j => (b j).head)=
+          some (q',row) := E
+      simp only [M,warmDdfFirstResidualLeftHGJoined₃,macPaidThen,FixedBitMultitape.step,E',Option.map_some]
+  have RStep (z : FixedBitMultitape.Config (DdfLeftHGCutPhase ⊕ DdfHGCDFirstPhase) (tapesR₀ k+1)) :
+      M.step (.inr z.1,z.2)=(B.step z).map (fun q => (.inr q.1,q.2)) := by
+    rcases z with ⟨q,b⟩
+    change ((B.transition q (fun j => (b j).head)).map _).map _=
+      ((B.transition q (fun j => (b j).head)).map _).map _
+    cases B.transition q (fun j => (b j).head) <;> rfl
+  have LPrefix (i : Nat) (I : i≤l) :
+      M.run i (.inl (.inl (.inl (.inl (.inl .start)))),input)=
+        (.inl (A.run i (.inl (.inl (.inl (.inl .start))),input)).1,
+          (A.run i (.inl (.inl (.inl (.inl .start))),input)).2) :=
+    (ddf_on_origin CSLibDenseColdFirstRelay
+      PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ColdFirstRelay.live_prefix) A M
+        (fun z => (.inl z.1,z.2)) (fun H => LStep H) i
+        (.inl (.inl (.inl (.inl .start))),input) (fun j J => LLive j (J.trans_le I))
+  have RPrefix (i : Nat) (I : i≤r) :
+      M.run i (.inr (.inl .start),loan)=
+        (.inr (B.run i (.inl .start,loan)).1,(B.run i (.inl .start,loan)).2) :=
+    (ddf_on_origin CSLibDenseColdFirstRelay
+      PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ColdFirstRelay.live_prefix) B M
+        (fun z => (.inr z.1,z.2)) (fun {u _v} H => by simp only [RStep u,H,Option.map_some]) i
+        (.inl .start,loan) (fun j J => RLive j (J.trans_le I))
+  have LLive' : warmSweepLive M l (.inl (.inl (.inl (.inl (.inl .start)))),input)
+      (.inl (.inr .resetReady),loan) := by
+    refine ⟨(LPrefix l le_rfl).trans ?_,?_⟩
+    · rw [LAt]
+    · intro i I Dead
+      rw [LPrefix i I.le] at Dead
+      cases E : A.step (A.run i (.inl (.inl (.inl (.inl .start))),input)) with
+      | none => exact LLive i I E
+      | some z => rw [LStep E] at Dead; cases Dead
+  have Gate : M.step (.inl (.inr .resetReady),loan)=some (.inr (.inl .start),loan) := by
+    have E : (warmDdfFirstResidualLoan₃ hk Hk).transition (.inr .resetReady)
+        (fun j => (loan j).head)=none :=
+      Option.map_eq_none_iff.mp LStop
+    simp only [M,warmDdfFirstResidualLeftHGJoined₃,macPaidThen,FixedBitMultitape.step,E,ite_true,Option.map_some]
+    exact congrArg some (Prod.ext rfl (funext fun j => Tape.write_self _))
+  have GateLive : warmSweepLive M 1 (.inl (.inr .resetReady),loan) (.inr (.inl .start),loan) := by
+    refine ⟨?_,?_⟩
+    · change (M.step (.inl (.inr .resetReady),loan)).getD (.inl (.inr .resetReady),loan) = _
+      simp only [Gate,Option.getD_some]
+    · intro i I
+      have E : i=0 := by omega
+      subst i
+      change M.step (.inl (.inr .resetReady),loan)≠none
+      rw [Gate]
+      exact Option.some_ne_none _
+  have RLive' : warmSweepLive M r (.inr (.inl .start),loan)
+      (.inr (.inr (.inr (.inr .ready))),out) := by
+    refine ⟨(RPrefix r le_rfl).trans ?_,?_⟩
+    · rw [RAt]
+    · intro i I Dead
+      rw [RPrefix i I.le,RStep (B.run i (.inl .start,loan)),Option.map_eq_none_iff] at Dead
+      exact RLive i I Dead
+  have Final : M.step (.inr (.inr (.inr (.inr .ready))),out)=none := by
+    simp only [RStep (.inr (.inr (.inr .ready)),out),RStop,Option.map_none]
+  have Whole := warmSweep_firstHalt M _ _ _
+    (warmSweep_join M (warmSweep_join M LLive' GateLive) RLive') Final
+  refine ⟨prep,cmp,t,jL,jR,out,Prep,PosCmp,Cmp,T,JL,JR,Whole,ARaw,RawA,Right,Marks,?_⟩
+  intro a b Safe CutOff LOff ROff NotMark
+  exact (Frame b.castSucc CutOff LOff ROff NotMark).trans ((Keep b Safe).trans (Core a))
+
 end DdfBRProduct
 
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ColdFirstRelay.ColdFinalRelay
