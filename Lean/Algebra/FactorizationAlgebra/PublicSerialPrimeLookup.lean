@@ -6015,4 +6015,112 @@ theorem mounted_cold_five_first_orientation (live : Lanes) (wire : WordHead) (r 
     · have eq := refl xr ((eq_neg_of_add_eq_zero_left R').trans nxCast.symm)
       omega
 
+namespace CorrectedSmallRefusal.SuccessorMarkLoan
+
+private abbrev markedDecision (p a : Nat) (pTag aTag : Bool) : Bool :=
+  SharedSiteEulerSeat.SmallReciprocityEuler.corrected (pTag || aTag)
+    (decide ((a-p%a)^((a-1)/2)%a=1))
+
+/-- The arithmetic interpretation of the one observed small verdict on
+the supported congruence branch. This is a proof input to the receiver,
+not a callback or test executed by the tape controller. -/
+abbrev P3WinnerMeaning : Prop :=
+  ∀ (p a : Nat) (aTag : Bool),
+    Nat.Prime p → Nat.Prime a → 2<p → 3<a → p%4=3 → p%a≠0 →
+    SharedSiteEulerSeat.SmallReciprocityEuler.corrected (true || aTag)
+      (decide ((a-p%a)^((a-1)/2)%a=1)) = true →
+    PrimeFieldFactorization.SharedCMWitness.eligible p a
+
+private def markedWinnerDone : LoanState C k k₀ → Bool
+  | .issued _ (.ready _ true _ _ _ _ _ _ _) => true
+  | _ => false
+
+private theorem winnerOrientation_lift_marked (live : Lanes) (s z : LoanState C k k₀)
+    (cap : Nat) (T : ChargedSegment (loanStep live) s z [] cap) :
+    ChargedSegment (winnerOrientationTick live) (.prior (.prior s)) (.prior (.prior z)) [] cap := by
+  obtain ⟨n,nb,E⟩ := T
+  let wrap (q : LoanState C k k₀) : WinnerOrientation C k k₀ := .prior (.prior q)
+  have idle (q : LoanState C k k₀) (H : markedWinnerDone q = true) :
+      loanStep live q = (q,[]) := by
+    cases q with
+    | following | waiting => cases H
+    | issued outer native =>
+      cases native with
+      | ready => rfl
+      | inlet | high | native | zero | bad => cases H
+  have go (q : LoanState C k k₀) (H : markedWinnerDone q = false) :
+      winnerOrientationTick live (wrap q) = (wrap (loanStep live q).1,(loanStep live q).2) := by
+    cases q with
+    | following | waiting => rfl
+    | issued outer native =>
+      cases native with
+      | ready p ok ml mr f base exp l r =>
+        cases ok <;> first | rfl | cases H
+      | inlet | high | native | zero | bad => rfl
+  obtain ⟨j,jb,J⟩ :=
+    winnerLiftBefore (loanStep live) (winnerOrientationTick live) wrap markedWinnerDone idle go n s z [] E
+  exact ⟨j,jb.trans nb,J⟩
+
+/-- Continue the exact current marked winner on the same controller.
+The prefixRun is the already charged marked-verdict receipt; its literal
+Boolean, not a second candidate test, is the input to the proof-only
+meaning. No earlier rejection or firstness is asserted. -/
+theorem mounted_marked_winner_orientation_using (meaning : P3WinnerMeaning)
+    {C k k₀ : Nat} (live : Lanes) (start : LoanState C k k₀) (s : WinnerSnapshot k)
+    (n w p a prefixCap cap : Nat) [Fact p.Prime]
+    (b c aTag : Bool) (bits : List Bool)
+    (pCells : s.keep.prime.rest = b::c::bits)
+    (pHead : s.keep.prime.rest = canonicalBits n p)
+    (pFit : p<2^n) (hp : 2<p) (three : p%4=3)
+    (aFit : a<2^w) (ha : 3<a) (admitted : ConductorTrialPrimeTape.nondivisors a 2)
+    (nz : p%a≠0)
+    (prefixRun : ChargedSegment (loanStep (C:=C) (k₀:=k₀) live) start
+      (.issued s.held (.ready s.keep (markedDecision p a c aTag)
+        s.markLeft s.markRight s.frame s.base s.exponent s.sourceLeft s.sourceRight)) [] prefixCap)
+    (observed : markedDecision p a c aTag = true)
+    (guide : s.keep.guide = [.start])
+    (aMSB : s.keep.aMSB = (ConductorTrialPrimeTape.candidate w a).reverse)
+    (unused : s.keep.unused = FirstEulerReserve.boot.residue)
+    (counterTail : List Cell) (counter : s.keep.counter.right = RawCandidateCounter.rowsAt w a counterTail)
+    (words : Fin 7 → EraseHead Bool)
+    (bankIn : s.clean.bank = .wiping words ⟨.gather,s.frame.left,s.frame.here⟩)
+    (wordCap : ∀ i, ∃ l r, words i = ⟨.gather,l,r⟩ ∧ eraseCost l r ≤ cap)
+    (rulerCap : eraseCost s.frame.left s.frame.here ≤ cap)
+    (markCap : eraseCost s.markLeft s.markRight ≤ cap) :
+    let y := p-a%p
+    let x := (y*(y^(p/4)%p))%p
+    PrimeFieldFactorization.SharedCMWitness.eligible p a ∧
+    ∃ (final : EulerOrientState k) (lane : EulerOrientOutput) (ml mr : List EulerExponent.Mark),
+      ChargedSegment (winnerOrientationTick (C:=C) (k₀:=k₀) live) (.prior (.prior start))
+        (.orient (.orient final) ml mr) []
+        (prefixCap+(((2+cap)+1)+
+          (winnerFullCap n w p+(n+1)+(3*n+3)+
+            (((2*n+3)+(ConductorFixedScalarTape.affineCost n+1))+(2*n+6))))) ∧
+      final.phase = .ready lane ∧ final.outer.held = s.held ∧
+      final.outer.prime = s.keep.prime ∧ final.outer.park = s.park.trial ∧
+      final.outer.guide = s.keep.guide ∧
+      (eulerOrientReadout final lane).rest = canonicalBits n (eulerOrientValue (decide (a%4=3)) p x) := by
+  intro y x
+  obtain ⟨tail,tag⟩ := winnerPrime_low_tags n p pFit three
+  have E : b::c::bits = true::true::tail := pCells.symm.trans (pHead.trans tag)
+  have high : c = true := (List.cons.inj (List.cons.inj E).2).1
+  have ap : Nat.Prime a := by
+    rw [Nat.prime_def_lt']
+    refine ⟨by omega,?_⟩
+    intro m lo hi dvd
+    exact admitted m lo hi (Nat.dvd_iff_mod_eq_zero.mp dvd)
+  have accepted : markedDecision p a true aTag = true := by
+    simpa only [high] using observed
+  have eligible := meaning p a aTag (Fact.out : Nat.Prime p) ap hp ha three nz accepted
+  have A : ChargedSegment (loanStep (C:=C) (k₀:=k₀) live) start s.verdict [] prefixCap := by
+    rw [observed] at prefixRun
+    exact prefixRun
+  have B := winnerOrientation_lift_marked (C:=C) (k₀:=k₀) live start s.verdict prefixCap A
+  obtain ⟨final,lane,ml,mr,F,Own⟩ :=
+    mounted_saved_winner_orientation (C:=C) (k₀:=k₀) live s n w p a cap pHead guide aMSB unused
+      counterTail counter pFit three aFit eligible words bankIn wordCap rulerCap markCap
+  exact ⟨eligible,final,lane,ml,mr,B.join F,Own⟩
+
+end CorrectedSmallRefusal.SuccessorMarkLoan
+
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialPrimeLookup
