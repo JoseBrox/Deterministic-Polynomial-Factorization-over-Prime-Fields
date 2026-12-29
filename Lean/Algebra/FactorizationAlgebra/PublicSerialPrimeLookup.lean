@@ -1641,6 +1641,138 @@ private theorem mounted_corrected_cleanup_to_next (outer : FirstEulerHeld k)
     congrArg Prod.fst (eraseHeadAtCap ml mr cap markCap)
   exact ⟨cleaning_run init cap,T,EB,EM,rfl,rfl,rfl,rfl⟩
 
+/-- The returned blank exponent marker remains a real parked lane.
+The old retry constructor does not have a field for it. -/
+private inductive SuccessorFeed (C k k₀ : Nat) where
+  | release (w : Work k)
+  | retry (mark : EraseHead EulerExponent.Mark) (u : FirstEulerReserve)
+      (s : FirstRetryState C k k₀)
+  | feed (mark : EraseHead EulerExponent.Mark) (outer : FirstEulerHeld k)
+      (s : SharedSiteEulerSeat.SmallReciprocityFeed.State)
+
+private def successorHeld (s : Work k) : FirstRetryHeld C k :=
+  ⟨originalGate s.outer.serial s.prime s.guide,
+    s.outer.replyPark,s.outer.query,s.outer.cache⟩
+
+private def successorRelease (s : Work k) : Option (SuccessorFeed C k k₀) := do
+  let ports ← eulerBankReclaimed s.bank
+  match s.trial,s.mark with
+  | .next port,⟨.ready,[],[]⟩ =>
+    some (.retry s.mark ⟨ports,s.unused⟩ (.active (.form (successorHeld s)
+      port.writer ⟨port.lower,port.opposed,port.divisor⟩ .next)))
+  | _,_ => none
+
+private def successorRequest : SuccessorFeed C k k₀ → Option (SuccessorFeed C k k₀)
+  | .retry m u s => (requestHeldRetry s).map (fun q => .retry m u q)
+  | _ => none
+
+/-- Only the already-cleaned local branch reaches this release. The
+first true seat row becomes the new feed inlet, not an old Euler
+continuation. All recorded events of this local branch are internal. -/
+private def successorStep (live : Lanes) :
+    SuccessorFeed C k k₀ → SuccessorFeed C k k₀ × List Event
+  | a@(.release s) =>
+    match successorRelease s with
+    | some q => (q,[])
+    | none => (a,[])
+  | .retry m u s =>
+    match (firstEulerTick live (.retry s u)).1 with
+    | .retry q v => (.retry m v q,[])
+    | .seating h seat => (.feed m h (.seeking seat),[])
+  | .feed m h s =>
+    (.feed m h (SharedSiteEulerSeat.SmallReciprocityFeed.tick s).1,[])
+
+private theorem successor_before_positive (live : Lanes) (m : EraseHead EulerExponent.Mark)
+    (u : FirstEulerReserve) (s : FirstRetryState C k k₀) (H : firstEulerPositive s = false) :
+    successorStep live (.retry m u s) = (.retry m u (firstRetryTick live s).1,[]) := by
+  simp only [successorStep,firstEulerTick,(firstEuler_fence live u s).2 H]
+
+private theorem successor_check_step (live : Lanes) (m : EraseHead EulerExponent.Mark)
+    (u : FirstEulerReserve) (h : FirstRetryHeld C k) (i : RawCandidateCounter.Inc)
+    (s : RawCandidateTrial.State) (H : trialTerminal s = false) :
+    successorStep live (.retry m u (.active (.checking h i s)) : SuccessorFeed C k k₀) =
+      (.retry m u (.active (.checking h i (RawCandidateTrial.tick s).1)),[]) := by
+  simp only [successorStep,firstEuler_check_step live u h i s H]
+
+/-- From the literal cleared successor port, take one real release,
+write and rewind the original next frame, then run its true trial and
+lend the returned seek into small Feed. The old selector is exposed,
+as in mounted_held_prime_seat; its resume is counted. -/
+private theorem mounted_successor_true_small_feed (live : Lanes) (s : Work k)
+    (w a endpoint : Nat) (counterTail trialTail : List Cell)
+    (port : s.trial =
+      .next (RawCandidateFirstComposite.nextPort w a endpoint counterTail trialTail))
+    (bank : eulerBankReclaimed s.bank = some FirstEulerReserve.boot.ports)
+    (mark : s.mark = ⟨.ready,[],[]⟩)
+    (fit : a<2^w) (big : 2<a) (valid : ConductorTrialPrimeTape.nondivisors a 2) :
+    let h := successorHeld (C:=C) s
+    let u : FirstEulerReserve := ⟨FirstEulerReserve.boot.ports,s.unused⟩
+    let d := RawCandidateTrial.DivisorPorts.two w trialTail
+    let i := retryPending w a endpoint counterTail
+    let t := retryTrial w a d
+    let unopened : SuccessorFeed C k k₀ := .retry s.mark u (.active (.nextTrial h i t))
+    let opened : SuccessorFeed C k k₀ := .retry s.mark u (.resume h i t)
+    let bs := canonicalBits w a
+    let gate : ConductorGateTape.State := .finished true [] [.lower ⟨.done true,bs.reverse,[]⟩]
+    let raw := RawCandidateLower.installed bs [] []
+    let msb := (ConductorTrialPrimeTape.candidate w a).reverse
+    let rs := (encode w 0 0 a).map .raw++ .stop::trialTail
+    let seat : SharedSiteEulerSeat.State :=
+      .seek s.prime s.guide ⟨i,gate,raw,[.start],rs⟩ msb u.ports u.residue
+    ChargedSegment (successorStep live) (.release s) unopened [] (1+retryFrameCost w) ∧
+      successorRequest unopened = some opened ∧
+      ChargedSegment (successorStep live) opened (.feed s.mark s.outer (.seeking seat)) []
+        (1+((2*w+4)+(w+1)+ConductorTrialPrimeTape.budget w a)+1) := by
+  intro h u d i t unopened opened bs gate raw msb rs seat
+  let wrap (q : FirstRetryState C k k₀) : SuccessorFeed C k k₀ := .retry s.mark u q
+  let old : FirstRetryState C k k₀ :=
+    .active (.form h (RawCandidateCounter.amount w a endpoint counterTail []) (retryPorts d) .next)
+  let written : FirstRetryState C k k₀ := .active (.nextTrial h i t)
+  have rel : successorStep live (.release s) = (wrap old,[]) := by
+    simp [successorStep,successorRelease,port,bank,mark,wrap,old,u,d,h,
+      RawCandidateFirstComposite.nextPort,retryPorts,retryBlank]
+  have A : ChargedSegment (successorStep live) (.release s) (wrap old) [] 1 :=
+    ⟨1,Nat.le_refl _,by simp only [execute.eq_2,rel,execute.eq_1,List.nil_append]⟩
+  have B : ChargedSegment (firstRetryTick live) old written [] (retryFrameCost w) :=
+    retry_frame (k₀:=k₀) live h .next w a endpoint counterTail d
+  obtain ⟨n,nb,E⟩ := B
+  obtain ⟨j,jb,J⟩ := retry_before (successorStep live) (firstRetryTick live)
+    firstEulerPositive wrap (fun q H => congrArg Prod.fst ((firstEuler_fence live u q).1 H))
+    (successor_before_positive live s.mark u) old written n (congrArg Prod.fst E)
+  have B' : ChargedSegment (successorStep live) (wrap old) unopened [] (retryFrameCost w) :=
+    ⟨j,jb.trans nb,J⟩
+  refine ⟨A.join B',rfl,?_⟩
+  let z : RawCandidateTrial.State := .testing gate raw (.done true [] msb [.start] rs)
+  let checking (q : RawCandidateTrial.State) := wrap (.active (.checking h i q))
+  have Cstep : ChargedSegment (successorStep live) opened (checking t) [] 1 :=
+    ⟨1,Nat.le_refl _,rfl⟩
+  have N : ChargedSegment RawCandidateTrial.tick t z [.lower true]
+      ((2*w+4)+(w+1)+ConductorTrialPrimeTape.budget w a) := by
+    have H := RawCandidateTrial.loaded_prime w a trialTail [] [] [] fit big valid
+    simp only [List.append_nil] at H
+    exact H
+  obtain ⟨n,nc,K⟩ := N
+  obtain ⟨j,jc,G⟩ := retry_before (successorStep live) RawCandidateTrial.tick trialTerminal
+    checking terminal_idle (successor_check_step live s.mark u h i) t z n (congrArg Prod.fst K)
+  have D : ChargedSegment (successorStep live) (checking t) (checking z) []
+      ((2*w+4)+(w+1)+ConductorTrialPrimeTape.budget w a) :=
+    ⟨j,jc.trans nc,G⟩
+  have takeOwned : take h.old = some (s.outer.serial,s.prime,s.guide) := rfl
+  have row := firstEuler_positive_row (k₀:=k₀) live u h s.outer.serial s.prime s.guide
+    i gate raw msb [.start] rs takeOwned
+  have F : successorStep live (checking z) = (.feed s.mark s.outer (.seeking seat),[]) := by
+    change
+      ((match (firstEulerTick (C:=C) (k₀:=k₀) live (.retry (.active (.checking h i z)) u)).1 with
+        | .retry q v => (.retry s.mark v q,[])
+        | .seating owner q => (.feed s.mark owner (.seeking q),[])) :
+        SuccessorFeed C k k₀ × List Event) = _
+    change firstEulerTick live (.retry (.active (.checking h i z)) u) = _ at row
+    rw [row]; rfl
+  have H : ChargedSegment (successorStep live) (checking z)
+      (.feed s.mark s.outer (.seeking seat)) [] 1 :=
+    ⟨1,Nat.le_refl _,by simp only [execute.eq_2,F,execute.eq_1,List.nil_append]⟩
+  exact (Cstep.join D).join H
+
 end CorrectedSmallRefusal
 
 /-- The old trial suffix expressed on its actual restoring inlet.
