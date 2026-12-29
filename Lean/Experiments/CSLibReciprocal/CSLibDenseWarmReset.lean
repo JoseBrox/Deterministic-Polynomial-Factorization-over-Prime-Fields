@@ -3223,7 +3223,7 @@ set_option maxHeartbeats 1500000 in
 once, and its own framed word, local modulus, and restored scratch enter
 the first fraction-free cut. The test readback is the original compared
 pair, not a separately mounted divisor. This stops at the actual trim. -/
-theorem mountedWarmDdfBRFirstCut₃ {k p : Nat} [Fact p.Prime] (hk : 0<k) (Hk : 1<k)
+theorem mountedWarmDdfBRFirstCutWithLoans₃ {k p : Nat} [Fact p.Prime] (hk : 0<k) (Hk : 1<k)
     (a : Nat) (Pos : 0<a) (rs gs : List (ZMod p)) (Nonempty : rs≠[])
     (Safe : (p-1)^2<2^(PublicFactorInputCodec.rawWidth p+a))
     (CanR : PublicFactorInputCodec.CanonicalDense rs) (CanG : PublicFactorInputCodec.CanonicalDense gs)
@@ -3268,7 +3268,8 @@ theorem mountedWarmDdfBRFirstCut₃ {k p : Nat} [Fact p.Prime] (hk : 0<k) (Hk : 
         macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients kept⟩ v) ∧
       (∀ v, out.2 (warmDdfBRDivisorOwner₃ k v)=
         macPackedTape ⟨(PublicFactorInputCodec.paddedCoefficients gs).reverse,[]⟩ v) ∧
-      ∀ j, engineSpan k≤j.val → (∀ v, j≠warmDdfBRDivisorOwner₃ k v) → out.2 j=swept j := by
+      (∀ j, engineSpan k≤j.val → (∀ v, j≠warmDdfBRDivisorOwner₃ k v) → out.2 j=swept j) ∧
+      DenseMACBRCutLoans p (warmDdfBRFirstCutPorts₃ k) out.2 := by
   intro m w n W H g
   let A := warmDdfBRProduct₃ hk Hk
   let ambient := warmDdfC0LoanPorts₃ k
@@ -3336,8 +3337,8 @@ theorem mountedWarmDdfBRFirstCut₃ {k p : Nat} [Fact p.Prime] (hk : 0<k) (Hk : 
     change bank ((denseMACBRCutPorts ambient divisor (warmDdfBRDivisorOff₃ k)).address (coldSubPort 3 v))=_
     rw [Addr]
     exact Blank v
-  obtain ⟨q,out,kept,Bound,Done,Shape,Value,Read,Gread,Park⟩ :=
-    mountedDenseMACBRFirstCutCore ports bank (low.map (· * b)) (high.map (· * b)) gs
+  obtain ⟨q,out,kept,Bound,Done,Shape,Value,Read,Gread,Park,Loans⟩ :=
+    mountedDenseMACBRFirstCutCoreWithLoans ports bank (low.map (· * b)) (high.map (· * b)) gs
       (by simpa only [List.length_map] using HighLen) X₀ G₀ P₀ Z₀
   let s : FixedBitMultitape.Config (DdfBRProductPhase₃ k hk) (tapesR₀ k+1) :=
     (.inl (.inl (.inl .copy)),swept)
@@ -3359,7 +3360,7 @@ theorem mountedWarmDdfBRFirstCut₃ {k p : Nat} [Fact p.Prime] (hk : 0<k) (Hk : 
     rw [PublicRemainderCancel.cross_formula _ _ _ _ HighLen,Join,LowLen]
   rw [Len] at Bound
   refine ⟨j,(.inr out.1,out.2),kept,J.trans (Nat.add_le_add (U.trans (Nat.succ_le_succ Clock)) Bound),
-    Finish,?_,Formula,?_,?_,?_,?_,?_⟩
+    Finish,?_,Formula,?_,?_,?_,?_,?_,Loans⟩
   · rcases Shape with ⟨Z,T⟩ | ⟨Can,NZ,T⟩
     · exact .inl ⟨Z,congrArg Sum.inr T⟩
     · exact .inr ⟨Can,NZ,congrArg Sum.inr T⟩
@@ -3381,6 +3382,59 @@ theorem mountedWarmDdfBRFirstCut₃ {k p : Nat} [Fact p.Prime] (hk : 0<k) (Hk : 
   · intro j High Other
     exact (Park j (denseMACBRCutPorts_away ambient divisor (warmDdfBRDivisorOff₃ k) j
       (warmDdfBRAboveOff₃ k j High) Other)).trans (Frame j High)
+
+/-- Original mounted first-cut projection, without the post-cut loan readbacks. -/
+theorem mountedWarmDdfBRFirstCut₃ {k p : Nat} [Fact p.Prime] (hk : 0<k) (Hk : 1<k)
+    (a : Nat) (Pos : 0<a) (rs gs : List (ZMod p)) (Nonempty : rs≠[])
+    (Safe : (p-1)^2<2^(PublicFactorInputCodec.rawWidth p+a))
+    (CanR : PublicFactorInputCodec.CanonicalDense rs) (CanG : PublicFactorInputCodec.CanonicalDense gs)
+    (MonicR : (PublicFactorOutputCodec.ofDense rs).Monic)
+    (NonzeroG : PublicFactorOutputCodec.ofDense gs≠0)
+    (Less : (PublicFactorOutputCodec.ofDense gs).natDegree < (PublicFactorOutputCodec.ofDense rs).natDegree)
+    (i : Nat) (trimmed : Fin (tapes₃ k) → Tape Bool) (compared : Fin (tapesR₀ k) → Tape Bool)
+    (swept packed : Fin (tapesR₀ k+1) → Tape Bool)
+    (Test : ∀ v, trimmed (address₃ k 4 v)=
+      macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients gs⟩ v)
+    (CompareFrame : ∀ j, compared ((ddfR0Core₃ k).address j)=trimmed j)
+    (SweepFrame : ∀ j, warmDdfC0WorkDisposable₃ k j=false → swept j.castSucc=compared j)
+    (Packed : (warmDdfBRPacked₃ k).runToHalt i (.inl (.inl .copy),swept)=
+      some (i,(.inr (.inr (.inr (.compute ()))),packed)))
+    (Prepared :
+      let active := ddfBRLiveEntry₃ k hk (ddfBRActualPayload₃ rs gs a)
+      residentTapeView (residentDenseInclusion k)
+        (active.1,fun j => packed ((warmDdfC0LoanPorts₃ k).address j))=active)
+    (Before : ∀ j, engineSpan k≤j.val → packed j=swept j) :
+    let m := PublicFactorInputCodec.rawWidth p
+    let w := m+a
+    let n := rs.length
+    let W := PublicNonmonicPowerIngress.mountedWidth p
+    let H := PublicFactorOutputCodec.ofDense rs
+    let g := PublicFactorOutputCodec.ofDense gs
+    ∃ (j : Nat) (out : FixedBitMultitape.Config (DdfBRProductPhase₃ k hk ⊕ DdfBRFirstCutPhase₃)
+        (tapesR₀ k+1)) (kept : List (ZMod p)),
+      j ≤ (i+1+(residentOperandBudgetAt k (w*n) w w (m+1) w n m+1+((2*m+4)*n+1)))+1+
+        (2*((PublicFactorInputCodec.paddedCoefficients gs).length+1)+
+          gs.length*(1+(PublicRemainderCancel.diffCost W+1))+3+
+          PublicRemainderDecision.tailCost W ((W+1)*n) n) ∧
+      (warmDdfBRFirstCut₃ hk Hk).runToHalt j (.inl (.inl (.inl (.inl .copy))),swept)=some (j,out) ∧
+      ((kept=[] ∧ out.1=.inr (.inr .tail)) ∨
+        (PublicFactorInputCodec.CanonicalDense kept ∧ PublicFactorOutputCodec.ofDense kept≠0 ∧
+          out.1=.inr (.inr .done))) ∧
+      PublicFactorOutputCodec.ofDense kept=H*C g.leadingCoeff-X^(H.natDegree-g.natDegree)*g ∧
+      (PublicFactorOutputCodec.ofDense kept).natDegree < H.natDegree ∧
+      normalize (EuclideanDomain.gcd g (PublicFactorOutputCodec.ofDense kept))=
+        normalize (EuclideanDomain.gcd H g) ∧
+      (∀ v, out.2 ((warmDdfC0LoanPorts₃ k).address
+          ((residentDenseNumber k).symm (.inl (.inr (residentDrainLoanIndex k),v))))=
+        macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients kept⟩ v) ∧
+      (∀ v, out.2 (warmDdfBRDivisorOwner₃ k v)=
+        macPackedTape ⟨(PublicFactorInputCodec.paddedCoefficients gs).reverse,[]⟩ v) ∧
+      ∀ j, engineSpan k≤j.val → (∀ v, j≠warmDdfBRDivisorOwner₃ k v) → out.2 j=swept j := by
+  intro m w n W H g
+  obtain ⟨j,out,kept,J,Trace,Shape,Value,Drop,Gcd,Read,Gread,Park,_⟩ :=
+    mountedWarmDdfBRFirstCutWithLoans₃ hk Hk a Pos rs gs Nonempty Safe CanR CanG MonicR NonzeroG Less
+      i trimmed compared swept packed Test CompareFrame SweepFrame Packed Prepared Before
+  exact ⟨j,out,kept,J,Trace,Shape,Value,Drop,Gcd,Read,Gread,Park⟩
 
 private def warmDdfBRGRewindPorts₃ (k : Nat) : ResidentTapeLanes 2 (tapesR₀ k+1) :=
   macStaticLanes (fun j => warmDdfBRDivisorOwner₃ k (finTwoEquiv j))
@@ -3527,6 +3581,221 @@ theorem mountedWarmDdfBRPostCutCompare₃ {k p : Nat} [Fact p.Prime] (hk : 0<k) 
     exact (CK (G v)).trans E
   · intro j Away
     exact (CK j).trans (Held j (Off j Away))
+
+private abbrev DdfBRPostComparePhase₃ (k : Nat) (hk : 0<k) :=
+  (DdfBRProductPhase₃ k hk ⊕ DdfBRFirstCutPhase₃) ⊕ (MacDdfR0Rewind ⊕ DenseMACComparePhase)
+
+private def warmDdfBRPostLeadPorts₃ (k : Nat) (smaller : Bool) :=
+  (ddf_on_origin CSLibDenseMACPrefix PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macBRCutLeadPorts)
+    (warmDdfBRFirstCutPorts₃ k) smaller
+
+/-- Dispatch from the literal completed comparison. The stored comparison
+bit selects the same left-fenced smaller (or tied) row, not a copied
+divisor, and both alternatives use the original cleared scratch. -/
+def warmDdfBRPostCutLead₃ {k : Nat} (hk : 0<k) (Hk : 1<k) :
+    FixedBitMultitape (DdfBRPostComparePhase₃ k hk ⊕ (Bool × DenseMACLeadPhase)) (tapesR₀ k+1) where
+  controlFinite := by
+    let : Finite (DdfBRPostComparePhase₃ k hk) := (warmDdfBRPostCutCompare₃ hk Hk).controlFinite
+    infer_instance
+  transition q h := match q with
+    | .inl a => match (warmDdfBRPostCutCompare₃ hk Hk).transition a h with
+      | some (r,row) => some (.inl r,row)
+      | none => match a with
+        | .inr (.inr (.done smaller)) => some (.inr (smaller,.seek),fun j => (h j,none))
+        | _ => none
+    | .inr (smaller,a) =>
+      ((residentTapeMachine (warmDdfBRPostLeadPorts₃ k smaller) denseMACLead).transition a h).map
+        fun z => (.inr (smaller,z.1),z.2)
+
+set_option maxRecDepth 10000 in
+set_option maxHeartbeats 1500000 in
+/-- The nonconstant-side receipt of the actual post-cut comparer followed
+by one paid admission and the existing mounted leading capture. The
+quotient and normalization routes do not form part of this phase. -/
+theorem mountedWarmDdfBRPostCutLead₃ {k p : Nat} [Fact p.Prime] (hk : 0<k) (Hk : 1<k)
+    (swept : Fin (tapesR₀ k+1) → Tape Bool) (t : Nat)
+    (cut : FixedBitMultitape.Config (DdfBRProductPhase₃ k hk ⊕ DdfBRFirstCutPhase₃) (tapesR₀ k+1))
+    (kept gs pre : List (ZMod p)) (b : ZMod p)
+    (Run : (warmDdfBRFirstCut₃ hk Hk).runToHalt t (.inl (.inl (.inl (.inl .copy))),swept)=
+      some (t,cut))
+    (Positive : cut.1=.inr (.inr .done))
+    (CanX : PublicFactorInputCodec.CanonicalDense kept) (CanG : PublicFactorInputCodec.CanonicalDense gs)
+    (OnX : ∀ v, cut.2 ((warmDdfC0LoanPorts₃ k).address
+        ((residentDenseNumber k).symm (.inl (.inr (residentDrainLoanIndex k),v))))=
+      macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients kept⟩ v)
+    (OnG : ∀ v, cut.2 (warmDdfBRDivisorOwner₃ k v)=
+      macPackedTape ⟨(PublicFactorInputCodec.paddedCoefficients gs).reverse,[]⟩ v)
+    (Loans : DenseMACBRCutLoans p (warmDdfBRFirstCutPorts₃ k) cut.2)
+    (Split : (if decide
+      ((PublicFactorOutputCodec.ofDense kept).natDegree < (PublicFactorOutputCodec.ofDense gs).natDegree)
+        then kept else gs)=pre++[b]) (Proper : pre≠[]) :
+    let a := (PublicFactorInputCodec.rawWidth p+2)*min kept.length gs.length
+    let smaller := decide
+      ((PublicFactorOutputCodec.ofDense kept).natDegree < (PublicFactorOutputCodec.ofDense gs).natDegree)
+    let ds := if smaller then kept else gs
+    let w := PublicNonmonicPowerIngress.mountedWidth p
+    ∃ (j : Nat) (out : Fin (tapesR₀ k+1) → Tape Bool),
+      j ≤ t+1+(((PublicFactorInputCodec.paddedCoefficients gs).length+2)+1+((a+1)+(a+1)))+
+        1+macLeadCost (PublicFactorInputCodec.paddedCoefficients pre).length w ∧
+      (warmDdfBRPostCutLead₃ hk Hk).runToHalt j
+        (.inl (.inl (.inl (.inl (.inl (.inl .copy))))),swept)=some (j,(.inr (smaller,.done),out)) ∧
+      0<(PublicFactorOutputCodec.ofDense ds).natDegree ∧
+      (∀ v, out ((warmDdfBRFirstCutPorts₃ k).address (coldSubPort 3 v))=
+        seedPlace ⟨[],canonicalBits w (PublicFactorOutputCodec.ofDense ds).leadingCoeff.val⟩ v) ∧
+      (∀ v, out ((warmDdfBRFirstCutPorts₃ k).address (coldSubPort 2 v))=
+        prepackedWordTape [] (canonicalBits w p) v) ∧
+      (∀ v, out (warmDdfBRDivisorOwner₃ k v)=
+        macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients gs⟩ v) ∧
+      (∀ v, out ((warmDdfBRFirstCutPorts₃ k).address (coldSubPort 0 v))=
+        macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients kept⟩ v) ∧
+      ∀ j, (∀ v, j≠warmDdfBRDivisorOwner₃ k v) →
+        (∀ v, j≠(warmDdfBRFirstCutPorts₃ k).address (coldSubPort 3 v)) → out j=cut.2 j := by
+  intro a smaller ds w
+  let A := warmDdfBRPostCutCompare₃ hk Hk
+  let M := warmDdfBRPostCutLead₃ hk Hk
+  let P := warmDdfBRFirstCutPorts₃ k
+  let L := warmDdfBRPostLeadPorts₃ k smaller
+  let C := residentTapeMachine L denseMACLead
+  let s : FixedBitMultitape.Config (DdfBRPostComparePhase₃ k hk) (tapesR₀ k+1) :=
+    (.inl (.inl (.inl (.inl (.inl .copy)))),swept)
+  have GAt (v : Bool) : P.address (coldSubPort 1 v)=warmDdfBRDivisorOwner₃ k v :=
+    (ddf_on_origin CSLibDenseMACPrefix PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macBRCutPortAt)
+      (warmDdfC0LoanPorts₃ k) (warmDdfBRDivisorOwner₃ k) (warmDdfBRDivisorOff₃ k) 1 v
+  have XAt (v : Bool) : P.address (coldSubPort 0 v)=(warmDdfC0LoanPorts₃ k).address
+      ((residentDenseNumber k).symm (.inl (.inr (residentDrainLoanIndex k),v))) :=
+    (ddf_on_origin CSLibDenseMACPrefix PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macBRCutPortAt)
+      (warmDdfC0LoanPorts₃ k) (warmDdfBRDivisorOwner₃ k) (warmDdfBRDivisorOff₃ k) 0 v
+  have Apart {i j : Fin 4} (N : i≠j) (v u : Bool) :
+      P.address (coldSubPort i v)≠P.address (coldSubPort j u) :=
+    (ddf_on_origin CSLibDenseMACPrefix PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macBRCutRoleNe)
+      P N v u
+  have LAt (side v : Bool) : L.address (macComparePort side v)=
+      P.address (coldSubPort (if side then 3 else if smaller then 0 else 1) v) :=
+    (ddf_on_origin CSLibDenseMACPrefix PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macBRCutLeadAt)
+      P smaller side v
+  obtain ⟨q,bank,Q,Seen,G,Park⟩ :=
+    mountedWarmDdfBRPostCutCompare₃ hk Hk swept t cut kept gs Run Positive CanX CanG OnX OnG
+  let z : FixedBitMultitape.Config (DdfBRPostComparePhase₃ k hk) (tapesR₀ k+1) :=
+    (.inr (.inr (.done smaller)),bank)
+  have SeenA : A.runToHalt q s=some (q,z) := Seen
+  have LeftX (v : Bool) : bank (P.address (coldSubPort 0 v))=
+      macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients kept⟩ v := by
+    refine (Park _ (fun u => ?_)).trans ((congrArg cut.2 (XAt v)).trans (OnX v))
+    rw [←GAt]
+    exact Apart (by decide : (0 : Fin 4)≠1) v u
+  have LeftG (v : Bool) : bank (P.address (coldSubPort 1 v))=
+      macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients gs⟩ v :=
+    (congrArg bank (GAt v)).trans (G v)
+  have Selected (v : Bool) : bank (L.address (macComparePort false v))=
+      macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients (pre++[b])⟩ v := by
+    rw [LAt,←Split]
+    change bank (P.address (coldSubPort (if smaller then 0 else 1) v))=
+      macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients (if smaller then kept else gs)⟩ v
+    by_cases K : smaller=true
+    · rw [ite_eq_left K,ite_eq_left K]
+      exact LeftX v
+    · rw [ite_eq_right K,ite_eq_right K]
+      exact LeftG v
+  have Blank (v : Bool) : bank (L.address (macComparePort true v))=seedPlace ⟨[],[]⟩ v := by
+    rw [LAt]
+    change bank (P.address (coldSubPort 3 v))=_
+    refine (Park _ (fun u => ?_)).trans ((Loans.2 v).trans ?_)
+    · rw [←GAt]
+      exact Apart (by decide : (3 : Fin 4)≠1) v u
+    · cases v <;> rfl
+  let bits := canonicalBits w b.val
+  let n := macLeadCost (PublicFactorInputCodec.paddedCoefficients pre).length bits.length
+  let u := C.run n (.seek,bank)
+  obtain ⟨Tag,Stop,Restore,Result,Frame⟩ := mountedDenseMACLeadCanonical L bank pre b Selected Blank
+  have UTag : u.1=.done := Tag
+  have UStop : C.step u=none := Stop
+  have TailFrame (j : Fin (tapesR₀ k+1)) (Away : ∀ v, j≠P.address (coldSubPort 3 v)) :
+      u.2 j=bank j :=
+    (ddf_on_origin CSLibDenseMACPrefix PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macBRCutLead_onlyScratch)
+      P smaller u.2 bank Restore Frame j Away
+  have Gate : M.advance (.inl z.1,z.2)=(.inr (smaller,.seek),bank) := by
+    simp only [M,warmDdfBRPostCutLead₃,FixedBitMultitape.advance,FixedBitMultitape.step]
+    exact Prod.ext rfl (funext fun j => Tape.write_self _)
+  have Enter : M.run (q+1) (.inl s.1,s.2)=(.inr (smaller,.seek),bank) := by
+    apply (ddf_on_origin CSLibDenseMACPrefix PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.foldRoute)
+      A M Sum.inl _ s z q _ SeenA Gate
+    apply (ddf_on_origin CSLibDenseMACPrefix PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macMonicEmbedStep)
+    intro x h y row E
+    change (warmDdfBRPostCutCompare₃ hk Hk).transition x h=some (y,row) at E
+    simp only [M,warmDdfBRPostCutLead₃,E]
+  have Follows (x : FixedBitMultitape.Config DenseMACLeadPhase (tapesR₀ k+1)) :
+      M.step (.inr (smaller,x.1),x.2)=
+        (C.step x).map (fun c => (.inr (smaller,c.1),c.2)) := by
+    simp only [FixedBitMultitape.step,M,warmDdfBRPostCutLead₃,C,Option.map_map]
+    rfl
+  have Tail (l : Nat) (x : FixedBitMultitape.Config DenseMACLeadPhase (tapesR₀ k+1)) :
+      M.run l (.inr (smaller,x.1),x.2)=
+        (.inr (smaller,(C.run l x).1),(C.run l x).2) := by
+    induction l generalizing x with
+    | zero => rfl
+    | succ l IH =>
+      cases E : C.step x <;>
+        simp only [FixedBitMultitape.run,FixedBitMultitape.advance,Follows,E,
+          Option.map_none,Option.map_some,Option.getD_none,Option.getD_some,IH]
+  let out : FixedBitMultitape.Config (DdfBRPostComparePhase₃ k hk ⊕ (Bool × DenseMACLeadPhase))
+      (tapesR₀ k+1) := (.inr (smaller,.done),u.2)
+  have Full : M.run (q+1+n) (.inl s.1,s.2)=out := by
+    rw [FixedBitMultitape.run_add,Enter]
+    have K := Tail n (.seek,bank)
+    change M.run n (.inr (smaller,.seek),bank)=(.inr (smaller,u.1),u.2) at K
+    rw [K,UTag]
+  have Halt : M.step out=none := by
+    have E := Follows u
+    rw [UStop,Option.map_none,UTag] at E
+    exact E
+  obtain ⟨j,J,Done⟩ := M.runToHalt_of_run (.inl s.1,s.2) (q+1+n) (Full.symm ▸ Halt)
+  have End := (ddf_on_origin CSLibReciprocalSeedTransfer
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedFirstHaltFuel) M
+      (.inl s.1,s.2) _ _ j Done
+  rw [Full] at End
+  have Bound : q ≤ t+1+(((PublicFactorInputCodec.paddedCoefficients gs).length+2)+1+((a+1)+(a+1))) := Q
+  have N : n=macLeadCost (PublicFactorInputCodec.paddedCoefficients pre).length w := by
+    simp only [n,bits,canonicalBits_length]
+  have Split' : ds=pre++[b] := Split
+  have Can : PublicFactorInputCodec.CanonicalDense (pre++[b]) := by
+    rw [←Split']
+    change PublicFactorInputCodec.CanonicalDense (if smaller then kept else gs)
+    by_cases K : smaller=true
+    · rw [ite_eq_left K]
+      exact CanX
+    · rw [ite_eq_right K]
+      exact CanG
+  have D : (PublicFactorOutputCodec.ofDense (pre++[b])).natDegree=pre.length := by
+    simpa using PublicFactorInputCodec.ofDense_degree (pre++[b]) Can
+  have Leading : (PublicFactorOutputCodec.ofDense ds).leadingCoeff=b := by
+    rw [Split']
+    change (PublicFactorOutputCodec.ofDense (pre++[b])).coeff
+      (PublicFactorOutputCodec.ofDense (pre++[b])).natDegree=b
+    rw [D]
+    change ((pre++[b])[pre.length]?).getD 0=b
+    simp only [List.getElem?_concat_length,Option.getD_some]
+  refine ⟨j,u.2,J.trans (by rw [N]; exact Nat.add_le_add_right (Nat.add_le_add_right Bound 1) _),
+    End,?_,?_,?_,?_,?_,?_⟩
+  · rw [Split',D]
+    exact List.length_pos_iff.mpr Proper
+  · intro v
+    have E := Result v
+    change u.2 (L.address (macComparePort true v)) = seedPlace ⟨[],bits⟩ v at E
+    rw [LAt] at E
+    rw [Leading]
+    exact E
+  · intro v
+    refine (TailFrame _ (Apart (by decide : (2 : Fin 4)≠3) v)).trans ((Park _ ?_).trans (Loans.1 v))
+    intro u
+    rw [←GAt]
+    exact Apart (by decide : (2 : Fin 4)≠1) v u
+  · intro v
+    rw [←GAt]
+    exact (TailFrame _ (Apart (by decide : (1 : Fin 4)≠3) v)).trans (LeftG v)
+  · intro v
+    exact (TailFrame _ (Apart (by decide : (0 : Fin 4)≠3) v)).trans (LeftX v)
+  · intro j A B
+    exact (TailFrame j B).trans (Park j A)
 
 end DdfBRProduct
 
