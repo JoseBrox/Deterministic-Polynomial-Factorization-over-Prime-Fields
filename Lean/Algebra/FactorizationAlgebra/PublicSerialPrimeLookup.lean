@@ -8624,6 +8624,236 @@ theorem mounted_binary_five_true_orientation {C k k₀ : Nat} (live : Lanes)
   exact ⟨final,lane,⟨2+j,Nat.add_le_add_left hj 2,join_empty _ Into Run⟩,
     own.1,own.2,RL,RR,read,lt_of_le_of_lt (min_le_left _ _) xp,usq⟩
 
+/-- Five retained Boolean heads, but no owned multiplier ruler. The
+ruler moves into the Form destination in the very first row. -/
+private structure BinaryFiveMetaHold (k : Nat) where
+  held : FirstEulerHeld k
+  prime : WordHead
+  guide : List Cell
+  park : SharedSiteEulerSeat.Park
+  base : WordHead
+  exponent : WordHead
+  roles : TapeRoles
+  operands : ThreeTapes
+  modulus : WordHead
+  multiplier : WordHead
+  lane : EulerOrientOutput
+  markLeft : List EulerExponent.Mark
+  markRight : List EulerExponent.Mark
+
+private def binaryFiveMetaHold (h : WinnerResidueKeep k) : BinaryFiveMetaHold k :=
+  ⟨h.held,h.prime,h.guide,h.park,h.base,h.exponent,h.frame.roles,h.frame.tapes,
+    h.frame.modulus,h.frame.multiplier,h.lane,h.markLeft,h.markRight⟩
+
+/-- Transient computational view of the old authors. Neither reads the
+omitted ruler, and this view is not stored in the new controller. -/
+private def BinaryFiveMetaHold.view (h : BinaryFiveMetaHold k) : WinnerResidueKeep k :=
+  ⟨h.held,h.prime,h.guide,h.park,h.base,h.exponent,
+    ⟨h.roles,h.operands,h.modulus,h.multiplier,[],[]⟩,h.lane,h.markLeft,h.markRight⟩
+
+private def binaryFiveMetaReadout (h : BinaryFiveMetaHold k) : WordHead :=
+  match h.lane with
+  | .original => (selectRoles h.roles h.operands).t0
+  | .appended => h.multiplier
+
+private theorem binaryFiveMetaHold_view (h : WinnerResidueKeep k)
+    (L : h.frame.left = []) (R : h.frame.here = []) : (binaryFiveMetaHold h).view = h := by
+  rcases h with ⟨held,p,g,park,b,e,f,lane,ml,mr⟩
+  rcases f with ⟨roles,tapes,q,m,l,r⟩
+  change l=[] at L
+  change r=[] at R
+  subst l
+  subst r
+  rfl
+
+private abbrev BinaryFiveMetaPair := EraseHead Cell × EraseHead Cell
+
+private def binaryFiveMetaPairTick (s : BinaryFiveMetaPair) : BinaryFiveMetaPair × List Bool :=
+  (((eraseHeadTick s.1).1,(eraseHeadTick s.2).1),[])
+
+private def binaryFiveMetaPairReady : BinaryFiveMetaPair → Bool
+  | (⟨.ready,[],[]⟩,⟨.ready,[],[]⟩) => true
+  | _ => false
+
+private theorem binaryFiveMetaPair_run (s : BinaryFiveMetaPair) (j : Nat) :
+    execute binaryFiveMetaPairTick j s =
+      (((execute eraseHeadTick j s.1).1,(execute eraseHeadTick j s.2).1),[]) := by
+  induction j generalizing s with
+  | zero => cases s; rfl
+  | succ j ih =>
+    rw [execute.eq_2]
+    simp only [binaryFiveMetaPairTick,ih,execute.eq_2,List.nil_append]
+
+private inductive BinaryFiveMeta (k : Nat) where
+  | root (site : SharedSiteEndpoint.Blank) (f : EulerOrientState k) (ml mr : List EulerExponent.Mark)
+  | wipe (site : SharedSiteEndpoint.Blank) (h : BinaryFiveMetaHold k) (s : BinaryFiveMetaPair)
+  | d (site : SharedSiteEndpoint.Blank) (h : BinaryFiveMetaHold k)
+      (phase : WinnerDPhase) (rail reserve : EraseHead Cell)
+  | form (site : SharedSiteEndpoint.Blank) (h : BinaryFiveMetaHold k)
+      (phase : WinnerFormPhase) (d out : EraseHead Cell)
+  | bad (site : SharedSiteEndpoint.Blank)
+
+private def binaryFiveMetaIn {C k k₀ : Nat} :
+    BinaryFiveRoot C k k₀ → Option (BinaryFiveMeta k)
+  | .orient site (.orient f@⟨.ready _,_,_⟩) ml mr => some (.root site f ml mr)
+  | _ => none
+
+private def binaryFiveMetaEmbed (site : SharedSiteEndpoint.Blank) :
+    WinnerFormState C k k₀ → BinaryFiveMeta k
+  | .prior (.work d) reserve => .d site (binaryFiveMetaHold d.keep) d.phase d.rail reserve
+  | .work s => .form site (binaryFiveMetaHold s.keep) s.phase s.d s.out
+  | .prior (.prior _) _ => .bad site
+
+private def binaryFiveMetaFollow (live : Lanes) (site : SharedSiteEndpoint.Blank)
+    (s : WinnerFormState C k k₀) : BinaryFiveMeta k × List Event :=
+  let z := winnerFormTick live s
+  (binaryFiveMetaEmbed site z.1,z.2)
+
+private def binaryFiveMetaTick (live : Lanes) : BinaryFiveMeta k → BinaryFiveMeta k × List Event
+  | .root site f@⟨.ready lane,_,_⟩ ml mr =>
+    (.wipe site (binaryFiveMetaHold (winnerResidueKeep f lane ml mr))
+      (⟨.gather,f.outer.sourceLeft,f.outer.sourceRight⟩,
+       ⟨.gather,f.frame.left,f.frame.here⟩),[])
+  | s@(.root _ _ _ _) => (s,[])
+  | .wipe site h s =>
+    if binaryFiveMetaPairReady s then (.d site h .low s.1 s.2,[])
+    else (.wipe site h (binaryFiveMetaPairTick s).1,[])
+  | .d site h phase rail reserve =>
+    binaryFiveMetaFollow live site
+      (.prior (.work ⟨phase,h.view,rail⟩) reserve : WinnerFormState 0 k 0)
+  | .form site h phase d out =>
+    binaryFiveMetaFollow live site (.work ⟨phase,h.view,d,out⟩ : WinnerFormState 0 k 0)
+  | s@(.bad _) => (s,[])
+
+private def binaryFiveMetaGood : WinnerFormState C k k₀ → Prop
+  | .prior (.work d) _ => d.keep.frame.left=[] ∧ d.keep.frame.here=[]
+  | .work s => s.keep.frame.left=[] ∧ s.keep.frame.here=[]
+  | .prior (.prior _) _ => False
+
+private theorem binaryFiveMetaDFrame (s : WinnerDWork k) :
+    (winnerDWorkTick s).1.keep.frame = s.keep.frame := by
+  cases mode : s.phase <;> simp only [winnerDWorkTick,mode] <;> repeat' first | rfl | split
+
+private theorem binaryFiveMetaFormKeep (s : WinnerFormWork k) :
+    (winnerFormWorkTick s).1.keep = s.keep := by
+  unfold winnerFormWorkTick
+  repeat' first | rfl | split
+
+private theorem binaryFiveMetaGood_step (live : Lanes) (s : WinnerFormState C k k₀)
+    (H : binaryFiveMetaGood s) : binaryFiveMetaGood (winnerFormTick live s).1 := by
+  cases s with
+  | work s => simpa only [winnerFormTick,binaryFiveMetaGood,binaryFiveMetaFormKeep] using H
+  | prior s reserve =>
+    cases s with
+    | prior => cases H
+    | work s =>
+      rcases s with ⟨phase,h,d⟩
+      cases phase with
+      | done tau =>
+        rcases reserve with ⟨m,l,r⟩
+        cases m <;> cases l <;> cases r <;>
+          first
+          | exact H
+          | simpa only [winnerFormTick,binaryFiveMetaGood,binaryFiveMetaFormKeep] using H
+      | low | high | seek | hiZero | back | loZero | «seal» | bad =>
+        simpa only [winnerFormTick,winnerDTick,binaryFiveMetaGood,binaryFiveMetaDFrame] using H
+
+private theorem binaryFiveMetaLift (live : Lanes) (site : SharedSiteEndpoint.Blank)
+    (s : WinnerFormState 0 k 0) (j : Nat) (H : binaryFiveMetaGood s) :
+    execute (binaryFiveMetaTick live) j (binaryFiveMetaEmbed site s) =
+      let z := execute (winnerFormTick live) j s
+      (binaryFiveMetaEmbed site z.1,z.2) := by
+  have Go (q : WinnerFormState 0 k 0) (I : binaryFiveMetaGood q) :
+      binaryFiveMetaTick live (binaryFiveMetaEmbed site q) = binaryFiveMetaFollow live site q := by
+    cases q with
+    | work q =>
+      rcases q with ⟨phase,h,d,out⟩
+      change h.frame.left=[] ∧ h.frame.here=[] at I
+      simp only [binaryFiveMetaEmbed,binaryFiveMetaTick,binaryFiveMetaHold_view h I.1 I.2]
+    | prior q r =>
+      cases q with
+      | prior => cases I
+      | work q =>
+        rcases q with ⟨phase,h,d⟩
+        change h.frame.left=[] ∧ h.frame.here=[] at I
+        simp only [binaryFiveMetaEmbed,binaryFiveMetaTick,binaryFiveMetaHold_view h I.1 I.2]
+  induction j generalizing s with
+  | zero => rfl
+  | succ j ih =>
+    rw [execute.eq_2,Go s H]
+    simp only [binaryFiveMetaFollow,ih _ (binaryFiveMetaGood_step live s H),execute.eq_2]
+
+/-- Earlier root-ready replaces its spent residue and multiplier ruler
+by the actual D and Form rails. Neither the old prime nor u is read by
+these authors. The old frame's ruler is no longer available. -/
+theorem mounted_binary_five_metadata_after_root {C k k₀ : Nat} (live : Lanes)
+    (site : SharedSiteEndpoint.Blank) (f : EulerOrientState k) (lane : EulerOrientOutput)
+    (ml mr : List EulerExponent.Mark) (phase : f.phase = .ready lane)
+    (L : f.frame.left = [.start]) (R : f.frame.here = [])
+    (source : f.outer.sourceLeft = [.start]) (guide : f.outer.guide = [.start])
+    (w : Nat) (tail : List Cell) (counter : f.outer.park.counter.right = RawCandidateCounter.rowsAt w 5 tail)
+    (fit : 5<2^w) :
+    let root : BinaryFiveRoot C k k₀ := .orient site (.orient f) ml mr
+    let h := binaryFiveMetaHold (winnerResidueKeep f lane ml mr)
+    let cap := eraseCost f.outer.sourceLeft f.outer.sourceRight
+    binaryFiveMetaIn root = some (.root site f ml mr) ∧
+    h.base = f.outer.base ∧ binaryFiveMetaReadout h = eulerOrientReadout f lane ∧
+    ChargedSegment (binaryFiveMetaTick live) (.root site f ml mr)
+      (.form site h .ready (winnerDAt w 5) (winnerFormAt w 5)) []
+      (((1+cap)+1)+((2*w+5)+(2*w+5))) := by
+  intro root h cap
+  let a : BinaryFiveMetaPair :=
+    (⟨.gather,f.outer.sourceLeft,f.outer.sourceRight⟩,⟨.gather,f.frame.left,f.frame.here⟩)
+  let b : BinaryFiveMetaPair := (⟨.ready,[],[]⟩,⟨.ready,[],[]⟩)
+  have entry : binaryFiveMetaIn root = some (.root site f ml mr) := by
+    rcases f with ⟨p,o,b⟩
+    change p = .ready lane at phase
+    subst p
+    rfl
+  have arm : ChargedSegment (binaryFiveMetaTick live) (.root site f ml mr) (.wipe site h a) [] 1 := by
+    rcases f with ⟨p,o,b⟩
+    change p = .ready lane at phase
+    subst p
+    exact ⟨1,le_rfl,rfl⟩
+  have ruler : eraseCost f.frame.left f.frame.here ≤ cap := by
+    dsimp only [cap]
+    rw [L,R,source]
+    simp only [eraseCost,List.length_cons,List.length_nil,Nat.mul_zero]
+    omega
+  have cleared : execute binaryFiveMetaPairTick cap a = (b,[]) := by
+    rw [binaryFiveMetaPair_run]
+    change (((execute eraseHeadTick cap ⟨.gather,f.outer.sourceLeft,f.outer.sourceRight⟩).1,
+      (execute eraseHeadTick cap ⟨.gather,f.frame.left,f.frame.here⟩).1),[]) = _
+    rw [eraseHeadAtCap _ _ _ (show eraseCost f.outer.sourceLeft f.outer.sourceRight≤cap from le_rfl),
+      eraseHeadAtCap _ _ _ ruler]
+  have idle (s : BinaryFiveMetaPair) (H : binaryFiveMetaPairReady s = true) :
+      (binaryFiveMetaPairTick s).1=s := by
+    rcases s with ⟨⟨m,l,r⟩,⟨m',l',r'⟩⟩
+    cases m <;> cases l <;> cases r <;> cases m' <;> cases l' <;> cases r' <;>
+      first | rfl | cases H
+  have wipe : ChargedSegment (binaryFiveMetaTick live) (.wipe site h a) (.wipe site h b) [] cap :=
+    retry_before (binaryFiveMetaTick live) binaryFiveMetaPairTick binaryFiveMetaPairReady
+      (.wipe site h) idle (by intro s E; simp only [binaryFiveMetaTick,E,Bool.false_eq_true,ite_false])
+      a b cap (congrArg Prod.fst cleared)
+  let blank : EraseHead Cell := ⟨.ready,[],[]⟩
+  let start : WinnerDState 0 k 0 := .work ⟨.low,h.view,blank⟩
+  have take : ChargedSegment (binaryFiveMetaTick live) (.wipe site h b)
+      (binaryFiveMetaEmbed site (.prior start blank)) [] 1 :=
+    ⟨1,le_rfl,rfl⟩
+  have D : ChargedSegment (winnerDTick live) start
+      (.work ⟨.done (decide ((5:Nat)%4=3)),h.view,winnerDAt w 5⟩) [] (2*w+5) := by
+    refine ⟨_,le_rfl,?_⟩
+    rw [winnerDWork_run,winnerD_actual h.view w 5 tail counter guide fit (by decide)]
+  obtain ⟨j,hj,E⟩ := winnerForm_after live start h.view w 5 _ fit (by decide) D
+  have F := binaryFiveMetaLift live site (.prior start blank) j (by exact ⟨rfl,rfl⟩)
+  rw [E] at F
+  have endRun : ChargedSegment (binaryFiveMetaTick live) (binaryFiveMetaEmbed site (.prior start blank))
+      (.form site h .ready (winnerDAt w 5) (winnerFormAt w 5)) [] ((2*w+5)+(2*w+5)) :=
+    ⟨j,hj,F⟩
+  have read : binaryFiveMetaReadout h = eulerOrientReadout f lane := by
+    cases lane <;> rfl
+  exact ⟨entry,rfl,read,((arm.join wipe).join take).join endRun⟩
+
 /-- Complete the observed first odd probe on the actual binary run.
 This states the physical corrected bit, not a second rational test.
 The zero row is a separate terminal observation with Mark unspent. -/
