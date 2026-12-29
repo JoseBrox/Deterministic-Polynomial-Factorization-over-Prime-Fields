@@ -3382,6 +3382,152 @@ theorem mountedWarmDdfBRFirstCut₃ {k p : Nat} [Fact p.Prime] (hk : 0<k) (Hk : 
     exact (Park j (denseMACBRCutPorts_away ambient divisor (warmDdfBRDivisorOff₃ k) j
       (warmDdfBRAboveOff₃ k j High) Other)).trans (Frame j High)
 
+private def warmDdfBRGRewindPorts₃ (k : Nat) : ResidentTapeLanes 2 (tapesR₀ k+1) :=
+  macStaticLanes (fun j => warmDdfBRDivisorOwner₃ k (finTwoEquiv j))
+    ((warmDdfBRDivisorOwner₃ k).injective.comp finTwoEquiv.injective)
+
+private def warmDdfBRGRewind₃ (k : Nat) :=
+  residentTapeMachine (warmDdfBRGRewindPorts₃ k)
+    (ddf_on_origin CSLibDenseMACPrefix PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macDdfR0Rewind)
+
+private def warmDdfBRPostComparePorts₃ (k : Nat) : ResidentTapeLanes 4 (tapesR₀ k+1) :=
+  (ddf_on_origin CSLibDenseMACPrefix PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macBRCutAlignPorts)
+    (warmDdfBRFirstCutPorts₃ k)
+
+private def warmDdfBRGRewound₃ : MacDdfR0Rewind → Bool
+  | .inr .done => true
+  | _ => false
+
+private def warmDdfBRCompareOldG₃ (k : Nat) :=
+  macPaidThen (warmDdfBRGRewind₃ k) (residentTapeMachine (warmDdfBRPostComparePorts₃ k) denseMACCompare)
+    warmDdfBRGRewound₃ .scan
+
+private def warmDdfBRFirstCutPositive₃ {k : Nat} {hk : 0<k} :
+    (DdfBRProductPhase₃ k hk ⊕ DdfBRFirstCutPhase₃) → Bool
+  | .inr (.inr .done) => true
+  | _ => false
+
+/-- After a positive first cut, rewind only its original right-fenced
+test and classify the two canonical rows with the existing comparator.
+The old all-zero halt is not admitted. -/
+def warmDdfBRPostCutCompare₃ {k : Nat} (hk : 0<k) (Hk : 1<k) :=
+  macPaidThen (warmDdfBRFirstCut₃ hk Hk) (warmDdfBRCompareOldG₃ k)
+    (fun q => warmDdfBRFirstCutPositive₃ q) (.inl (.inl ()))
+
+set_option maxRecDepth 10000 in
+set_option maxHeartbeats 1500000 in
+/-- The selected old-g rewind and comparator use the same observed
+positive cut. The result stays on its untouched left-fenced pair, the
+test is now left-fenced, and none of the other heads has changed. -/
+theorem mountedWarmDdfBRPostCutCompare₃ {k p : Nat} [Fact p.Prime] (hk : 0<k) (Hk : 1<k)
+    (swept : Fin (tapesR₀ k+1) → Tape Bool) (t : Nat)
+    (cut : FixedBitMultitape.Config (DdfBRProductPhase₃ k hk ⊕ DdfBRFirstCutPhase₃) (tapesR₀ k+1))
+    (kept gs : List (ZMod p))
+    (Run : (warmDdfBRFirstCut₃ hk Hk).runToHalt t (.inl (.inl (.inl (.inl .copy))),swept)=
+      some (t,cut))
+    (Positive : cut.1=.inr (.inr .done))
+    (CanX : PublicFactorInputCodec.CanonicalDense kept) (CanG : PublicFactorInputCodec.CanonicalDense gs)
+    (OnX : ∀ v, cut.2 ((warmDdfC0LoanPorts₃ k).address
+        ((residentDenseNumber k).symm (.inl (.inr (residentDrainLoanIndex k),v))))=
+      macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients kept⟩ v)
+    (OnG : ∀ v, cut.2 (warmDdfBRDivisorOwner₃ k v)=
+      macPackedTape ⟨(PublicFactorInputCodec.paddedCoefficients gs).reverse,[]⟩ v) :
+    let a := (PublicFactorInputCodec.rawWidth p+2)*min kept.length gs.length
+    let smaller := decide
+      ((PublicFactorOutputCodec.ofDense kept).natDegree < (PublicFactorOutputCodec.ofDense gs).natDegree)
+    ∃ (j : Nat) (out : Fin (tapesR₀ k+1) → Tape Bool),
+      j ≤ t+1+(((PublicFactorInputCodec.paddedCoefficients gs).length+2)+1+((a+1)+(a+1))) ∧
+      (warmDdfBRPostCutCompare₃ hk Hk).runToHalt j (.inl (.inl (.inl (.inl (.inl .copy)))),swept)=
+        some (j,(.inr (.inr (.done smaller)),out)) ∧
+      (∀ v, out (warmDdfBRDivisorOwner₃ k v)=macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients gs⟩ v) ∧
+      ∀ j, (∀ v, j≠warmDdfBRDivisorOwner₃ k v) → out j=cut.2 j := by
+  intro a smaller
+  let L := warmDdfBRGRewindPorts₃ k
+  let M := warmDdfBRGRewind₃ k
+  let P := warmDdfBRPostComparePorts₃ k
+  let C := residentTapeMachine P denseMACCompare
+  let G := warmDdfBRDivisorOwner₃ k
+  let D := warmDdfC0LoanPorts₃ k
+  let X := fun v : Bool => D.address ((residentDenseNumber k).symm (.inl (.inr (residentDrainLoanIndex k),v)))
+  let cs := PublicFactorInputCodec.paddedCoefficients gs
+  have GAt (v : Bool) : L.address (finTwoEquiv.symm v)=G v := by
+    change G (finTwoEquiv (finTwoEquiv.symm v))=G v
+    rw [Equiv.apply_symm_apply]
+  have Off (j : Fin (tapesR₀ k+1)) (Away : ∀ v, j≠G v) : L.select j=none := by
+    cases E : L.select j with
+    | none => rfl
+    | some i => exact (Away (finTwoEquiv i) (L.exactSelect j i E).symm).elim
+  have XA (v u : Bool) : X v≠G u := by
+    intro E
+    have H := D.selected ((residentDenseNumber k).symm (.inl (.inr (residentDrainLoanIndex k),v)))
+    change D.select (X v)=_ at H
+    rw [E,show D.select (G u)=none from warmDdfBRDivisorOff₃ k u] at H
+    cases H
+  have At (side v : Bool) : P.address (macComparePort side v)=if side then G v else X v := by
+    change ((ddf_on_origin CSLibDenseMACPrefix
+      PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macBRCutAlignPorts)
+        (warmDdfBRFirstCutPorts₃ k)).address (macComparePort side v)=_
+    rw [(ddf_on_origin CSLibDenseMACPrefix
+      PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macBRCutAlignAt)]
+    cases side
+    · exact (ddf_on_origin CSLibDenseMACPrefix PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macBRCutPortAt)
+        D G (warmDdfBRDivisorOff₃ k) 0 v
+    · exact (ddf_on_origin CSLibDenseMACPrefix PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macBRCutPortAt)
+        D G (warmDdfBRDivisorOff₃ k) 1 v
+  obtain ⟨r,z,R,Rewind,Tag,LeftG,Held⟩ :=
+    (ddf_on_origin CSLibDenseMACPrefix PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.mountedMacDdfR0Rewind)
+      L cut.2 cs (by intro v; rw [GAt]; exact OnG v)
+  have On (side v : Bool) : z.2 (P.address (macComparePort side v))=
+      macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients (if side then gs else kept)⟩ v := by
+    rw [At]
+    cases side
+    · exact (Held (X v) (Off _ (XA v))).trans (OnX v)
+    · have E := LeftG v
+      rwa [GAt] at E
+  let c := (a+1)+(a+1)
+  let o := C.run c (.scan,z.2)
+  obtain ⟨CT,CH,CK⟩ := mountedDenseMACCompare P z.2 kept gs CanX CanG On
+  have Ch : C.step o=none := CH
+  obtain ⟨b,B,End⟩ := C.runToHalt_of_run (.scan,z.2) c Ch
+  have First := (ddf_on_origin CSLibReciprocalSeedTransfer
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedFirstHaltFuel) C (.scan,z.2) o c b End
+  have MR : M.runToHalt r (.inl (),cut.2)=some (r,z) := Rewind
+  obtain ⟨AtR,HaltR,_⟩ := M.runToHalt_spec _ _ _ _ MR
+  obtain ⟨m,MM,EnterR⟩ := (ddf_on_origin CSLibDenseMACPrefix
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macPaidThen_first)
+      M C warmDdfBRGRewound₃ .scan (.inl (),cut.2) z r AtR HaltR (by rw [Tag]; rfl)
+  obtain ⟨n,NN,DoneR⟩ := (ddf_on_origin CSLibDenseMACPrefix
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macPaidThen_finish)
+      M C warmDdfBRGRewound₃ .scan (.inl (),cut.2) z.2 o m b EnterR First
+  let A := warmDdfBRFirstCut₃ hk Hk
+  let start : FixedBitMultitape.Config (DdfBRProductPhase₃ k hk ⊕ DdfBRFirstCutPhase₃) (tapesR₀ k+1) :=
+    (.inl (.inl (.inl (.inl .copy))),swept)
+  let k₀ : MacDdfR0Rewind ⊕ DenseMACComparePhase := .inl (.inl ())
+  let go : (DdfBRProductPhase₃ k hk ⊕ DdfBRFirstCutPhase₃) → Bool := fun q => warmDdfBRFirstCutPositive₃ q
+  have FA : A.runToHalt t start=some (t,cut) := Run
+  obtain ⟨AtA,HaltA,_⟩ := A.runToHalt_spec _ _ _ _ FA
+  obtain ⟨l,LL,EnterA⟩ := (ddf_on_origin CSLibDenseMACPrefix
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macPaidThen_first)
+      A (warmDdfBRCompareOldG₃ k) go k₀ start cut t AtA HaltA (by rw [Positive]; rfl)
+  have TagC : o.1=.done smaller := CT
+  have DR : (warmDdfBRCompareOldG₃ k).runToHalt n (k₀,cut.2)=some (n,(.inr (.done smaller),o.2)) := by
+    rw [←TagC]
+    exact DoneR
+  obtain ⟨j,J,Finish⟩ := (ddf_on_origin CSLibDenseMACPrefix
+    PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macPaidThen_finish)
+      A (warmDdfBRCompareOldG₃ k) go k₀ start cut.2 (.inr (.done smaller),o.2)
+      l n EnterA DR
+  have R' : r≤cs.length+2 := R
+  have B' : b≤(a+1)+(a+1) := B
+  have Bound : n≤(cs.length+2)+1+((a+1)+(a+1)) := by omega
+  refine ⟨j,o.2,J.trans (Nat.add_le_add LL Bound),Finish,?_,?_⟩
+  · intro v
+    have E := LeftG v
+    rw [GAt] at E
+    exact (CK (G v)).trans E
+  · intro j Away
+    exact (CK j).trans (Held j (Off j Away))
+
 end DdfBRProduct
 
 end PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ColdFirstRelay.ColdFinalRelay
