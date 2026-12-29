@@ -1564,6 +1564,83 @@ private theorem mounted_corrected_false_reclaim (outer : FirstEulerHeld k)
     ⟨1,Nat.le_refl _,rfl⟩
   exact ⟨A,A.join D⟩
 
+/-- Read the actual independent cleanup clocks at one common cap.
+No additional residue owner is introduced. -/
+private def cleanedAt (n : Nat) (s : Work k) : Work k :=
+  { s with
+    trial := (execute RawCandidateFirstComposite.tick n s.trial).1
+    bank := (execute eulerBankReclaimTick n s.bank).1
+    mark := (execute eraseHeadTick n s.mark).1 }
+
+private theorem cleaning_run (s : Work k) (n : Nat) :
+    execute step n (.cleaning s) = (.cleaning (cleanedAt n s),[]) := by
+  induction n generalizing s with
+  | zero => cases s; rfl
+  | succ n ih =>
+    rw [execute.eq_2,step]
+    change execute step n (.cleaning (product s)) = _
+    rw [ih]
+    cases s
+    rfl
+
+private theorem next_idle (port : RawCandidateFirstComposite.Next) (n : Nat) :
+    execute RawCandidateFirstComposite.tick n (.next port) = (.next port,[]) := by
+  induction n with
+  | zero => rfl
+  | succ n ih => simp only [execute.eq_2,RawCandidateFirstComposite.tick,ih,List.nil_append]
+
+private theorem raw_next_at_cap (trial : RawCandidateFirstComposite.State)
+    (port : RawCandidateFirstComposite.Next) (n cap : Nat) (N : n ≤ cap)
+    (E : execute RawCandidateFirstComposite.tick n trial = (.next port,[])) :
+    execute RawCandidateFirstComposite.tick cap trial = (.next port,[]) := by
+  rw [show cap = n+(cap-n) by omega,execute_add,E]
+  exact next_idle port (cap-n)
+
+/-- Complete the authenticated corrected-false cleanup on the very
+same lanes. This exposes the real raw successor port and all cleared
+Euler owners, not a free release into the outer next writer. -/
+private theorem mounted_corrected_cleanup_to_next (outer : FirstEulerHeld k)
+    (p : NativePark) (lp : List Bool) (ml mr : List EulerExponent.Mark)
+    (f : CycleFrame) (base exp : WordHead) (l r : List Cell)
+    (w a endpoint cap : Nat) (counterTail trialTail : List Cell) (rows : List Digit)
+    (words : Fin 7 → EraseHead Bool)
+    (rawIn : (atFalse outer p lp ml mr f base exp l r).trial =
+      .restoring (RawCandidateFirstComposite.restoringAt w a endpoint counterTail trialTail rows []
+        (ConductorTrialPrimeTape.candidate w a).reverse))
+    (bankIn : (atFalse outer p lp ml mr f base exp l r).bank =
+      .wiping words ⟨.gather,f.left,f.here⟩)
+    (width : 2 ≤ w) (W : rows.length = w) (next : a+1 < endpoint) (fit : endpoint < 2^w)
+    (rawCap : 2*w+2+1 ≤ cap)
+    (wordCap : ∀ i, ∃ x y, words i = ⟨.gather,x,y⟩ ∧ eraseCost x y ≤ cap)
+    (rulerCap : eraseCost f.left f.here ≤ cap)
+    (markCap : eraseCost ml mr ≤ cap) :
+    let init := atFalse outer p lp ml mr f base exp l r
+    let out := cleanedAt cap init
+    execute step cap (.cleaning init) = (.cleaning out,[]) ∧
+      out.trial = .next (RawCandidateFirstComposite.nextPort w (a+1) endpoint counterTail trialTail) ∧
+      eulerBankReclaimed out.bank = some FirstEulerReserve.boot.ports ∧
+      out.mark = ⟨.ready,[],[]⟩ ∧
+      out.outer = outer ∧ out.prime = p.prime ∧ out.guide = p.guide ∧ out.unused = p.unused := by
+  intro init out
+  have Q : execute RawCandidateFirstComposite.tick (2*w+2+1) init.trial =
+      (.next (RawCandidateFirstComposite.nextPort w (a+1) endpoint counterTail trialTail),[]) := by
+    change execute RawCandidateFirstComposite.tick (2*w+2+1)
+      (atFalse outer p lp ml mr f base exp l r).trial = _
+    rw [rawIn]
+    exact RawCandidateFirstComposite.reuse_unspent_on_next w a endpoint counterTail trialTail
+      rows W width next fit
+  have T : out.trial =
+      .next (RawCandidateFirstComposite.nextPort w (a+1) endpoint counterTail trialTail) :=
+    congrArg Prod.fst (raw_next_at_cap init.trial _ _ cap rawCap Q)
+  have EB : eulerBankReclaimed out.bank = some FirstEulerReserve.boot.ports := by
+    change eulerBankReclaimed
+      (execute eulerBankReclaimTick cap (atFalse outer p lp ml mr f base exp l r).bank).1 = _
+    rw [bankIn]
+    exact eulerBankReclaimed_at words f.left f.here cap wordCap rulerCap
+  have EM : out.mark = ⟨.ready,[],[]⟩ :=
+    congrArg Prod.fst (eraseHeadAtCap ml mr cap markCap)
+  exact ⟨cleaning_run init cap,T,EB,EM,rfl,rfl,rfl,rfl⟩
+
 end CorrectedSmallRefusal
 
 /-- The old trial suffix expressed on its actual restoring inlet.

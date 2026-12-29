@@ -170,14 +170,25 @@ def nextPort (w a endpoint : Nat) (counterTail trialTail : List Cell) : Next :=
 def fivePort (w endpoint : Nat) (counterTail trialTail : List Cell) : Next :=
   nextPort w 5 endpoint counterTail trialTail
 
-/-- Same authenticated endpoint and counter; the next writer starts
-on its actually cleared raw tape with the actual successor.
-The returned divisor is freshly normalized to 2 on the same rows,
-whether or not the old found divisor was 2. -/
-theorem reuse_false_on_next (w a endpoint : Nat) (counterTail trialTail : List Cell)
-    (rows : List Digit) (W : rows.length = w)
+/-- Proof view of the restoring inlet with the actual opposed cursor
+split. The left/right divisor rows are one owner and are reseeded in
+place, not separately erased. -/
+def restoringAt (w a endpoint : Nat) (counterTail trialTail : List Cell)
+    (rows : List Digit) (opPast opRest : List Bool) : Work :=
+  let bs := canonicalBits w a
+  ⟨⟨.gather, (RawCandidateLower.frame bs).reverse, []⟩,
+    ⟨.gather, bs.reverse, []⟩, ⟨.gather, opPast, opRest⟩,
+    Reset.startTwo [.start] (rows.map .raw ++ .stop :: trialTail),
+    parkedAt w a endpoint counterTail⟩
+
+/-- Starting directly on the real restoring inlet adds no false-trial
+admission row. The same product works for spent or unspent opposed heads. -/
+theorem reuse_restoring_on_next (w a endpoint : Nat) (counterTail trialTail : List Cell)
+    (rows : List Digit) (opPast opRest : List Bool) (W : rows.length = w)
+    (opFit : eraseCost opPast opRest ≤ 2*w+2)
     (width : 2 ≤ w) (next : a+1 < endpoint) (bound : endpoint < 2^w) :
-    execute tick (reuseCost w) (.rejected (parkedAt w a endpoint counterTail) (falseAt w a rows trialTail)) =
+    execute tick (2*w+2+1)
+      (.restoring (restoringAt w a endpoint counterTail trialTail rows opPast opRest)) =
       (.next (nextPort w (a+1) endpoint counterTail trialTail), []) := by
   let bs := canonicalBits w a
   let frame := RawCandidateLower.frame bs
@@ -187,15 +198,8 @@ theorem reuse_false_on_next (w a endpoint : Nat) (counterTail trialTail : List C
   let bounded := RawCandidateCounter.haltedAt w (a+1) endpoint counterTail
   let divisor : Reset.ReseedState :=
     .original ⟨.ready, [.start], (encode w 0 0 2).map .raw ++ .stop :: trialTail⟩
-  let old : Work :=
-    ⟨⟨.gather, frame.reverse, []⟩, ⟨.gather, bs.reverse, []⟩,
-      ⟨.gather, ConductorTrialPrimeTape.candidate w a, []⟩,
-      Reset.startTwo [.start] (rows.map .raw ++ .stop :: trialTail),
-      parkedAt w a endpoint counterTail⟩
+  let old := restoringAt w a endpoint counterTail trialTail rows opPast opRest
   let done : Work := ⟨blankRaw, blank, blank, divisor, bounded⟩
-  have enter : tick (.rejected (parkedAt w a endpoint counterTail) (falseAt w a rows trialTail)) =
-      (.restoring old, []) := by
-    simp [tick, falseAt, RawCandidateLower.installed, old, frame, bs]
   have Ar : execute eraseHeadTick k ⟨.gather, frame.reverse, []⟩ = (blankRaw, []) :=
     eraseHeadAtCap _ _ _ (by
       simp only [eraseCost, List.length_reverse, List.length_nil, Nat.mul_zero, Nat.add_zero,
@@ -207,12 +211,8 @@ theorem reuse_false_on_next (w a endpoint : Nat) (counterTail trialTail : List C
       simp only [eraseCost, bs, k, List.length_reverse, List.length_nil, Nat.mul_zero, Nat.add_zero,
         canonicalBits, List.length_map, encode_length]
       omega)
-  have Op : execute eraseHeadTick k
-      ⟨.gather, ConductorTrialPrimeTape.candidate w a, []⟩ = (blank, []) :=
-    eraseHeadAtCap _ _ _ (by
-      simp only [eraseCost, ConductorTrialPrimeTape.candidate, List.length_map, encode_length,
-        List.length_nil, Nat.mul_zero, Nat.add_zero, k]
-      omega)
+  have Op : execute eraseHeadTick k ⟨.gather, opPast, opRest⟩ = (blank, []) :=
+    eraseHeadAtCap _ _ _ opFit
   have Div : execute Reset.reseedTwoTick k
       (Reset.startTwo [.start] (rows.map .raw ++ .stop :: trialTail)) =
       (divisor, []) := Reset.reuseTwo w rows trialTail W width
@@ -228,14 +228,47 @@ theorem reuse_false_on_next (w a endpoint : Nat) (counterTail trialTail : List C
         (encode_length _ _ _ _) d bound (by omega)
   have Run : execute productTick k old = (done, []) := by
     rw [product_run]
-    simp only [old, Ar, Lo, Op, Div, Count, done]
+    simp only [bs, frame] at Ar Lo
+    simp only [old, restoringAt, Ar, Lo, Op, Div, Count, done]
   have send : tick (.restoring done) = (.next (nextPort w (a+1) endpoint counterTail trialTail), []) := by
     simp [tick, done, issue, settled, divisorReady, blank, blankRaw, divisor, bounded, nextPort, N,
       RawCandidateCounter.haltedAt, RawCandidateCounter.amount, RawCandidateCounter.rowsAt,
       RawCandidateTrial.DivisorPorts.two]
-  rw [show reuseCost w = (k + 1) + 1 by simp [reuseCost, k], execute.eq_2, enter]
   change execute tick (k + 1) (.restoring old) = _
   rw [after_product old k, Run] <;> exact send
+
+/-- The opposed word is still at its real MSB after a reciprocal
+small-prime probe. Its two-pass erase runs in the original product cap. -/
+theorem reuse_unspent_on_next (w a endpoint : Nat) (counterTail trialTail : List Cell)
+    (rows : List Digit) (W : rows.length = w)
+    (width : 2 ≤ w) (next : a+1 < endpoint) (bound : endpoint < 2^w) :
+    execute tick (2*w+2+1)
+      (.restoring (restoringAt w a endpoint counterTail trialTail rows []
+        (ConductorTrialPrimeTape.candidate w a).reverse)) =
+      (.next (nextPort w (a+1) endpoint counterTail trialTail), []) := by
+  apply reuse_restoring_on_next _ _ _ _ _ _ _ _ W _ width next bound
+  simp [eraseCost, ConductorTrialPrimeTape.candidate, encode_length]
+
+/-- Same authenticated endpoint and counter; the next writer starts
+on its actually cleared raw tape with the actual successor.
+The returned divisor is freshly normalized to 2 on the same rows,
+whether or not the old found divisor was 2. -/
+theorem reuse_false_on_next (w a endpoint : Nat) (counterTail trialTail : List Cell)
+    (rows : List Digit) (W : rows.length = w)
+    (width : 2 ≤ w) (next : a+1 < endpoint) (bound : endpoint < 2^w) :
+    execute tick (reuseCost w) (.rejected (parkedAt w a endpoint counterTail) (falseAt w a rows trialTail)) =
+      (.next (nextPort w (a+1) endpoint counterTail trialTail), []) := by
+  let opp := ConductorTrialPrimeTape.candidate w a
+  have enter : tick (.rejected (parkedAt w a endpoint counterTail) (falseAt w a rows trialTail)) =
+      (.restoring (restoringAt w a endpoint counterTail trialTail rows opp []), []) := by
+    simp [tick, falseAt, RawCandidateLower.installed, restoringAt, opp]
+  have fit : eraseCost opp ([] : List Bool) ≤ 2*w+2 := by
+    simp only [eraseCost, opp, ConductorTrialPrimeTape.candidate, List.length_map, encode_length,
+      List.length_nil, Nat.mul_zero, Nat.add_zero]
+    omega
+  have R := reuse_restoring_on_next w a endpoint counterTail trialTail rows opp [] W fit width next bound
+  rw [show reuseCost w = (2*w+2+1)+1 by simp [reuseCost], execute.eq_2, enter]
+  exact R
 
 /-- Old first-cut API: the same public exit and its original cap. -/
 theorem reuse_four_on_five (w endpoint : Nat) (counterTail trialTail : List Cell)
