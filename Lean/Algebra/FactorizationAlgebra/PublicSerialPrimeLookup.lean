@@ -6123,4 +6123,121 @@ theorem mounted_marked_winner_orientation_using (meaning : P3WinnerMeaning)
 
 end CorrectedSmallRefusal.SuccessorMarkLoan
 
+/-- The scan owns only its separately reserved endpoint workspace.
+The old CM reservation and the unused physical four rows stay parked. -/
+private structure BinaryNonsquareHold (C k : Nat) where
+  held : FirstRetryHeld C k
+  site : SharedSiteEndpoint.Blank
+  four : RawCandidateTrial.DivisorPorts
+
+private inductive BinaryNonsquareAdmission (C k k₀ : Nat) where
+  | prior (s : State C k) (site binary : SharedSiteEndpoint.Blank)
+  | author (site : SharedSiteEndpoint.Blank) (s : ColdEndpoint C k k₀)
+  | writing (held : BinaryNonsquareHold C k) (s : RawCandidateCounter.State)
+  | issued (held : BinaryNonsquareHold C k) (counter : RawCandidateCounter.Inc)
+      (frame : List RawCandidateCounter.Token)
+
+private def binaryNonsquareAuthorAt (site : SharedSiteEndpoint.Blank) (s : ColdEndpoint C k k₀) :
+    BinaryNonsquareAdmission C k k₀ :=
+  match s.work with
+  | .ready (.write l r endpoint out) two =>
+    .writing ⟨s.retryHeld,site,⟨l,r⟩⟩ (.write two.left two.right endpoint out)
+  | _ => .author site s
+
+private def binaryNonsquareFrameAt (held : BinaryNonsquareHold C k) (s : RawCandidateCounter.State) :
+    BinaryNonsquareAdmission C k k₀ :=
+  match s with
+  | .increment i frame => .issued held i frame
+  | _ => .writing held s
+
+/-- Use the old endpoint author on the measured cold width. Its
+separately written two rows become the binary counter on the actual
+ready row; transfer the immutable endpoint rather than copying it.
+The existing writer stops before increment or any residue test. -/
+private def binaryNonsquareAdmissionTick :
+    BinaryNonsquareAdmission C k k₀ → BinaryNonsquareAdmission C k k₀ × List Bool
+  | .prior s site binary =>
+    match beginColdEndpoint s binary with
+    | some a => (.author site a,[])
+    | none => (.prior s site binary,[])
+  | .author site s =>
+    let z := coldEndpointTick s
+    (binaryNonsquareAuthorAt site z.1,z.2)
+  | .writing held s =>
+    (binaryNonsquareFrameAt held (RawCandidateCounter.tick s).1,[])
+  | s@(.issued _ _ _) => (s,[])
+
+private def binaryNonsquareEndpointDone (s : SharedSiteEndpoint.State k₀) : Bool :=
+  match s.job with
+  | .ready _ _ => true
+  | _ => false
+
+/-- First literal binary candidate frame on the same cold measured
+prime, before any probe, test, or increment. This uses a distinct
+binary reservation, and the original site reservation remains virgin.
+In particular it does not depend on a previously rejected candidate
+or on the congruence branch the later site will use. -/
+private theorem mounted_binary_nonsquare_first_frame (wire : WordHead) (r : Row)
+    (out : PackedHead) (owner : Lanes) (degree : UnaryIndexTape.State) (bits : List Bool)
+    (z : WiredSchoolbookState k (Fin 6)) (park : PredicateStream.Stream)
+    (q cache : SearchTape.Head) (site binary : SharedSiteEndpoint.Blank) :
+    let old := measuredGate (C:=C) wire r out owner degree (UnaryIndexTape.ready [] bits) z
+    let width := SharedSiteEndpoint.span k₀ bits.length
+    let stop := SharedSiteEndpoint.bound k₀ bits.length+1
+    let held : BinaryNonsquareHold C k :=
+      ⟨⟨old,park,q,cache⟩,site,⟨[.start],RawCandidateCounter.rowsAt width 4 binary.counterSuffix⟩⟩
+    let counter := ConductorTrialPrimeTape.Increment.start (ConductorTrialPrimeTape.candidate width stop)
+      [.start] (RawCandidateCounter.rowsAt width 2 binary.trialSuffix)
+    ChargedSegment (binaryNonsquareAdmissionTick (C:=C) (k₀:=k₀))
+      (.prior (.lookup old (.coldPrep park q cache)) site binary)
+      (.issued held counter (RawCandidateLower.frame (canonicalBits width 2)).reverse) []
+      ((1+(3*bits.length+k₀+8))+(2*width+2)) := by
+  intro old width stop held counter
+  let w := UnaryIndexTape.ready [] bits
+  let a : SharedSiteEndpoint.State k₀ := ⟨w,.boot binary⟩
+  let b : SharedSiteEndpoint.State k₀ :=
+    ⟨w,.ready (RawCandidateCounter.amount width 4 stop binary.counterSuffix [])
+      (RawCandidateTrial.DivisorPorts.two width binary.trialSuffix)⟩
+  let author (s : SharedSiteEndpoint.State k₀) : ColdEndpoint C k k₀ :=
+    ⟨measuredGate wire r out owner degree s.width z,park,q,cache,s.job⟩
+  let wrap (s : SharedSiteEndpoint.State k₀) : BinaryNonsquareAdmission C k k₀ :=
+    binaryNonsquareAuthorAt site (author s)
+  have idle (s : SharedSiteEndpoint.State k₀) (H : binaryNonsquareEndpointDone s = true) :
+      (SharedSiteEndpoint.tick s).1 = s := by
+    rcases s with ⟨ws,job⟩
+    cases job <;> first | rfl | cases H
+  have before (s : SharedSiteEndpoint.State k₀) (H : binaryNonsquareEndpointDone s = false) :
+      wrap s = .author site (author s) := by
+    rcases s with ⟨ws,job⟩
+    cases job <;> first | rfl | cases H
+  have go (s : SharedSiteEndpoint.State k₀) (H : binaryNonsquareEndpointDone s = false) :
+      binaryNonsquareAdmissionTick (wrap s) = (wrap (SharedSiteEndpoint.tick s).1,[]) := by
+    rw [before s H]
+    change (let t := coldEndpointTick (author s)
+      (binaryNonsquareAuthorAt site t.1,t.2)) = _
+    rcases s with ⟨ws,job⟩
+    simp only [author,cold_step_on_measured,wrap]; rfl
+  have E : execute SharedSiteEndpoint.tick (3*bits.length+k₀+8) a = (b,[]) :=
+    SharedSiteEndpoint.mounted_endpoint k₀ bits binary
+  have A : ChargedSegment binaryNonsquareAdmissionTick
+      (.prior (.lookup old (.coldPrep park q cache)) site binary) (wrap a) [] 1 :=
+    ⟨1,Nat.le_refl _,rfl⟩
+  have B : ChargedSegment binaryNonsquareAdmissionTick (wrap a) (wrap b) [] (3*bits.length+k₀+8) :=
+    retry_before binaryNonsquareAdmissionTick SharedSiteEndpoint.tick binaryNonsquareEndpointDone
+      wrap idle go a b _ (congrArg Prod.fst E)
+  let embed (s : RawCandidateCounter.State) : BinaryNonsquareAdmission C k k₀ :=
+    binaryNonsquareFrameAt held s
+  have F := RawCandidateCounter.one_frame_lift binaryNonsquareAdmissionTick embed
+    (by intro l r e o; rfl) (by intro l r e o; rfl) width 2 stop binary.trialSuffix []
+  have Start : wrap b = embed (RawCandidateCounter.amount width 2 stop binary.trialSuffix []) := by
+    rfl
+  have Stop : embed (.increment counter (RawCandidateLower.frame (canonicalBits width 2)).reverse) =
+      .issued held counter (RawCandidateLower.frame (canonicalBits width 2)).reverse := rfl
+  have D : ChargedSegment binaryNonsquareAdmissionTick (wrap b)
+      (.issued held counter (RawCandidateLower.frame (canonicalBits width 2)).reverse) [] (2*width+2) := by
+    refine ⟨2*width+2,Nat.le_refl _,?_⟩
+    rw [Start,← Stop]
+    simpa only [List.append_nil,counter] using F
+  exact (A.join B).join D
+
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialPrimeLookup
