@@ -6924,4 +6924,197 @@ theorem mounted_binary_nonsquare_two_false_to_three {C k k₀ : Nat}
         (by intros; rfl) (by intros; rfl) w 3 stop tail []
   exact (A.join release).join writeFrame
 
+/-- These independent heads are reserved at the original serial start,
+not by the first trial. The trial divisor is still the separate rail
+written by the binary author, and is not part of this blank reserve. -/
+private structure BinaryOddReserve where
+  lower : EraseHead Bool
+  opposed : EraseHead Bool
+  euler : FirstEulerReserve
+  mark : EraseHead EulerExponent.Mark
+
+private def binaryOddBoot : BinaryOddReserve :=
+  ⟨retryBlank,retryBlank,FirstEulerReserve.boot,⟨.ready,[],[]⟩⟩
+
+private abbrev BinaryOddReset := ConductorUniformSignedIngress.Reset.ReseedState
+private abbrev BinaryOddPair := RawCandidateCounter.State × BinaryOddReset
+
+private def binaryOddPairTick (s : BinaryOddPair) : BinaryOddPair × List Bool :=
+  (⟨(RawCandidateCounter.tick s.1).1,
+    (ConductorUniformSignedIngress.Reset.reseedTwoTick s.2).1⟩,[])
+
+private def binaryOddPairView (s : BinaryOddPair) :
+    Option (RawCandidateCounter.Inc × List RawCandidateCounter.Token × RawCandidateTrial.DivisorPorts) :=
+  match s with
+  | (.ready i frame,.original ⟨.ready,l,r⟩) => some (i,frame,⟨l,r⟩)
+  | _ => none
+
+private inductive BinaryOddAdmission (C k k₀ : Nat) where
+  | dispatch (s : State C k) (site binary : SharedSiteEndpoint.Blank) (u : BinaryOddReserve)
+  | framing (s : BinaryNonsquareAdmission C k k₀) (u : BinaryOddReserve)
+  | watch (s : BinaryTwoProbe C k k₀) (u : BinaryOddReserve)
+  | preTrial (h : FirstRetryHeld C k) (site : SharedSiteEndpoint.Blank)
+      (u : BinaryOddReserve) (s : BinaryOddPair)
+  | admitted (site : SharedSiteEndpoint.Blank) (s : CorrectedSmallRefusal.SuccessorFeed C k k₀)
+
+private def startBinaryOddAdmission (wire : List Bool) (a b : BaseBitPair)
+    (w : PublicHigherCutoffOperands.Work k) (req : Option Request)
+    (site binary : SharedSiteEndpoint.Blank) : BinaryOddAdmission C k k₀ :=
+  .dispatch (start wire a b w req) site binary binaryOddBoot
+
+/-- Only the measured cold gate opens the original binary author.
+At the reached next frame, rewind its actual raw cursor while
+reseedTwo restores the separate authored-four rails. The last row
+is the old rewind-to-checking row, not another frame producer. -/
+private def binaryOddAdmissionTick (live : Lanes) :
+    BinaryOddAdmission C k k₀ → BinaryOddAdmission C k k₀ × List Event
+  | .dispatch s site binary u =>
+    match beginColdEndpoint s binary with
+    | some a => (.framing (.author site a) u,[])
+    | none =>
+      let z := tick live s
+      (.dispatch z.1 site binary u,z.2)
+  | .framing s u =>
+    match (binaryNonsquareAdmissionTick s).1 with
+    | q@(.issued _ _ _) => (.watch (.start q) u,[])
+    | q => (.framing q u,[])
+  | .watch (.nextFrame (.issued h i frame)) u =>
+    let q := (binaryOddPairTick ⟨.outputBack i frame [],
+      ConductorUniformSignedIngress.Reset.startTwo h.four.left h.four.right⟩).1
+    (.preTrial h.held h.site u q,[])
+  | .watch s u => (.watch (binaryTwoProbeTick s).1 u,[])
+  | s@(.preTrial h site u work) =>
+    match binaryOddPairView work with
+    | none => (.preTrial h site u (binaryOddPairTick work).1,[])
+    | some (i,frame,d) =>
+      match firstRetryWorkTick (C:=C) (k₀:=k₀)
+          (.rewind h (.ready i frame) ⟨u.lower,u.opposed,d⟩ .first) with
+      | q@(.checking _ _ _) => (.admitted site (.retry u.mark u.euler (.active q)),[])
+      | _ => (s,[])
+  | s@(.admitted _ _) => (s,[])
+
+private theorem binaryOddPair_run (n : Nat) (s : BinaryOddPair) :
+    execute binaryOddPairTick n s =
+      (⟨(execute RawCandidateCounter.tick n s.1).1,
+        (execute ConductorUniformSignedIngress.Reset.reseedTwoTick n s.2).1⟩,[]) := by
+  induction n generalizing s with
+  | zero => cases s; rfl
+  | succ n ih =>
+    rw [execute.eq_2]
+    change execute binaryOddPairTick n (binaryOddPairTick s).1 = _
+    rw [ih]
+    cases s
+    rfl
+
+private theorem binaryOddPair_idle (s : BinaryOddPair) (H : (binaryOddPairView s).isSome = true) :
+    (binaryOddPairTick s).1 = s := by
+  rcases s with ⟨q,d⟩
+  cases q with
+  | ready i frame =>
+    cases d with
+    | writing => cases H
+    | original t =>
+      rcases t with ⟨m,l,r⟩
+      cases m <;> first | rfl | cases H
+  | write | counterBack | increment | lastTag | outputBack | bad | badIncrement =>
+    cases d <;> cases H
+
+private def binaryOddFrameFence : BinaryTwoProbe C k k₀ → Bool
+  | .nextFrame _ => true
+  | _ => false
+
+/-- The same restored false reply of 2 reaches its original next
+frame, then enters the existing trial checking controller on the
+simultaneously restored raw cursor and divisor. The auxiliary heads
+in both start views are the still-unused serial startup reserve.
+The local cap does not include a trial or any later verdict. -/
+theorem mounted_binary_first_odd_admission {C k k₀ : Nat}
+    (live : Lanes) (held : FirstRetryHeld C k) (site binary : SharedSiteEndpoint.Blank)
+    (bits : List Bool) :
+    let w := SharedSiteEndpoint.span k₀ bits.length
+    let stop := SharedSiteEndpoint.bound k₀ bits.length+1
+    let h : BinaryNonsquareHold C k :=
+      ⟨held,site,⟨[.start],RawCandidateCounter.rowsAt w 4 binary.counterSuffix⟩⟩
+    let f₂ := RawCandidateLower.frame (canonicalBits w 2)
+    let f₃ := RawCandidateLower.frame (canonicalBits w 3)
+    let i := retryPending w 3 stop binary.trialSuffix
+    let s : BinaryNonsquareAdmission C k k₀ :=
+      .issued h (retryPending w 2 stop binary.trialSuffix) f₂.reverse
+    let frame : BinaryNonsquareAdmission C k k₀ := .issued h i f₃.reverse
+    let d := RawCandidateTrial.DivisorPorts.two w binary.counterSuffix
+    let trial := RawCandidateTrial.start ⟨[],f₃⟩ [] d
+    let endState : BinaryOddAdmission C k k₀ := .admitted site
+      (.retry binaryOddBoot.mark binaryOddBoot.euler (.active (.checking held i trial)))
+    ChargedSegment (binaryOddAdmissionTick live) (.watch (.nextFrame frame) binaryOddBoot)
+        endState [] ((2*w+2)+1) ∧
+    ChargedSegment (binaryOddAdmissionTick live) (.watch (.ready s false) binaryOddBoot)
+        endState [] ((((2*w+2)+1)+(2*w+2))+((2*w+2)+1)) := by
+  intro w stop h f₂ f₃ i s frame d trial endState
+  let step := binaryOddAdmissionTick (C:=C) (k:=k) (k₀:=k₀) live
+  let a : BinaryOddPair := ⟨.outputBack i f₃.reverse [],
+    ConductorUniformSignedIngress.Reset.startTwo h.four.left h.four.right⟩
+  let b : BinaryOddPair := ⟨.ready i f₃,.original ⟨.ready,d.left,d.right⟩⟩
+  let wrap (q : BinaryOddPair) : BinaryOddAdmission C k k₀ := .preTrial held site binaryOddBoot q
+  have W : 2≤w := by dsimp [w,SharedSiteEndpoint.span]; omega
+  have F : f₃.length=w+2 := by simp [f₃,RawCandidateLower.frame,canonicalBits_length]
+  have rewind : execute RawCandidateCounter.tick (w+3) a.1 = (b.1,[]) := by
+    simpa only [a,b,F,List.length_reverse,List.reverse_reverse,List.append_nil] using
+      RawCandidateCounter.output_rewind i f₃.reverse []
+  have readyIdle (n : Nat) : execute RawCandidateCounter.tick n b.1 = (b.1,[]) := by
+    induction n with
+    | zero => rfl
+    | succ n ih =>
+      have row : RawCandidateCounter.tick b.1 = (b.1,[]) := rfl
+      simp only [execute.eq_2,row,ih,List.nil_append]
+  have R : execute RawCandidateCounter.tick (2*w+2) a.1 = (b.1,[]) := by
+    rw [show 2*w+2=(w+3)+(2*w+2-(w+3)) by omega,execute_add,rewind]
+    simp only [readyIdle,List.nil_append]
+  have D : execute ConductorUniformSignedIngress.Reset.reseedTwoTick (2*w+2) a.2 = (b.2,[]) :=
+    ConductorUniformSignedIngress.Reset.reuseTwo w (encode w 0 0 4) binary.counterSuffix
+      (encode_length _ _ _ _) W
+  have P : execute binaryOddPairTick (2*w+2) a = (b,[]) := by
+    rw [binaryOddPair_run,R,D]
+  have follow (q : BinaryOddPair) (H : (binaryOddPairView q).isSome = false) :
+      step (wrap q) = (wrap (binaryOddPairTick q).1,[]) := by
+    cases E : binaryOddPairView q with
+    | none => simp only [step,wrap,binaryOddAdmissionTick,E]
+    | some p =>
+      have bad : (true : Bool) = false := (congrArg Option.isSome E).symm.trans H
+      cases bad
+  have U := retry_before step binaryOddPairTick (fun q => (binaryOddPairView q).isSome)
+    wrap binaryOddPair_idle follow a b _ (congrArg Prod.fst P)
+  have enter : step (.watch (.nextFrame frame) binaryOddBoot) = step (wrap a) := rfl
+  have A : ChargedSegment step (.watch (.nextFrame frame) binaryOddBoot) (wrap b) [] (2*w+2) := by
+    obtain ⟨j,hj,E⟩ := U
+    cases j with
+    | zero =>
+      have Q : wrap a = wrap b := congrArg Prod.fst E
+      have impossible : (false : Bool) = true :=
+        congrArg (fun z => match z with
+          | .preTrial _ _ _ q => (binaryOddPairView q).isSome
+          | _ => false) Q
+      cases impossible
+    | succ j =>
+      refine ⟨j+1,hj,?_⟩
+      rw [execute.eq_2,enter]
+      exact E
+  have B : ChargedSegment step (wrap b) endState [] 1 := ⟨1,Nat.le_refl _,rfl⟩
+  have localRun := A.join B
+  let probe (q : BinaryTwoProbe C k k₀) : BinaryOddAdmission C k k₀ := .watch q binaryOddBoot
+  have idle (q : BinaryTwoProbe C k k₀) (H : binaryOddFrameFence q = true) :
+      (binaryTwoProbeTick q).1 = q := by
+    cases q <;> first | rfl | cases H
+  have advance (q : BinaryTwoProbe C k k₀) (H : binaryOddFrameFence q = false) :
+      step (probe q) = (probe (binaryTwoProbeTick q).1,[]) := by
+    cases q <;> first | rfl | cases H
+  obtain ⟨n,nb,E⟩ :=
+    mounted_binary_nonsquare_two_false_to_three (k₀:=k₀) h bits binary.trialSuffix
+  have old : (execute binaryTwoProbeTick n (.ready s false)).1 = .nextFrame frame :=
+    congrArg Prod.fst E
+  obtain ⟨j,jb,J⟩ := retry_before step binaryTwoProbeTick binaryOddFrameFence probe idle advance
+    (.ready s false) (.nextFrame frame) n old
+  have C' : ChargedSegment step (probe (.ready s false)) (probe (.nextFrame frame)) []
+      (((2*w+2)+1)+(2*w+2)) := ⟨j,jb.trans nb,J⟩
+  exact ⟨localRun,C'.join localRun⟩
+
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialPrimeLookup
