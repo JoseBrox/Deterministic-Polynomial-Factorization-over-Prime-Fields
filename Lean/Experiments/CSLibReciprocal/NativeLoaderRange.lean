@@ -254,18 +254,27 @@ private theorem drop_head_at {v : List Bool} {i : Nat} {b : Bool} {bs : List Boo
   rw [h] at E
   simpa using E.symm
 
-/-- Only the occupied data rows of this first packet; the actual machine
-reads both bits and runs the same borrow/nonzero update as the old gate. -/
-private theorem nativeRange_scanData (ps raw word : List Bool) (tail : List PackedCell)
+private theorem nativeRange_packedPrefix (ps raw : List Bool) (pre out : List PackedCell)
+    (q : LoaderRangeMode) (p : Int) (i : Nat) :
+    nativePackedSymbol (nativeRangeCfg ps raw (pre ++ out) q p
+      ((pre.length+i : Nat) : Int)).workTapeSymbols =
+    nativePackedSymbol (nativeRangeCfg ps raw out q p (i : Int)).workTapeSymbols := by
+  rw [nativeRange_packedHere, nativeRange_packedHere, packedAt_nat, packedAt_nat,
+    List.getElem?_append_right (by omega)]
+  rw [show pre.length+i-pre.length = i by omega]
+
+/-- The same occupied data rows at any already consumed packed prefix.
+The simultaneously read prime head still starts at the word's bit 0. -/
+private theorem nativeRange_scanData (ps raw word : List Bool) (pre tail : List PackedCell)
     (xs ys : List Bool) (i : Nat) (borrow nz : Bool) (sh : Shape)
     (hx : word.drop i = xs) (hy : ps.drop i = ys) (hlen : xs.length = ys.length) :
     loaderRangeMachine.runFrom
-      (nativeRangeCfg ps raw (packet word ++ tail) (.inr (.gate (.scan borrow nz) sh))
-        (i : Int) (i : Int)) xs.length =
-    nativeRangeCfg ps raw (packet word ++ tail)
+      (nativeRangeCfg ps raw (pre ++ (packet word ++ tail))
+        (.inr (.gate (.scan borrow nz) sh)) (i : Int) ((pre.length+i : Nat) : Int)) xs.length =
+    nativeRangeCfg ps raw (pre ++ (packet word ++ tail))
       (.inr (.gate (.scan (PublicPackedRangeGate.borrowScan xs ys borrow)
         (PublicPackedRangeGate.seenScan xs nz)) sh)) ((i+xs.length : Nat) : Int)
-          ((i+xs.length : Nat) : Int) := by
+          ((pre.length+(i+xs.length) : Nat) : Int) := by
   induction xs generalizing ys i borrow nz with
   | nil =>
     cases ys with
@@ -280,29 +289,39 @@ private theorem nativeRange_scanData (ps raw word : List Bool) (tail : List Pack
         have E := congrArg List.length hx
         simp at E
         omega
-      have X := nativeRange_packet_data ps raw word tail (.inr (.gate (.scan borrow nz) sh))
-        i hw (drop_head_at hx)
-      have Y := nativeRange_prime_data ps raw (packet word ++ tail)
-        (.inr (.gate (.scan borrow nz) sh)) i (drop_head_at hy)
-      have E := nativeRange_cfgStep (ps := ps) (raw := raw) (out := packet word ++ tail)
-        (q := .inr (.gate (.scan borrow nz) sh))
-        (q' := .gate (.scan (borrowOut x y borrow) (nz || x)) sh)
-        (p := (i : Int)) (z := (i : Int)) (pm := .pos) (cm := .pos)
-        (by simp [loaderRangeRow, X, Y.1, Y.2])
+      let q : LoaderRangeMode := .inr (.gate (.scan borrow nz) sh)
+      let out := pre ++ (packet word ++ tail)
+      have X : nativePackedSymbol (nativeRangeCfg ps raw out q (i : Int)
+          ((pre.length+i : Nat) : Int)).workTapeSymbols = some (PackedCell.data x) :=
+        (nativeRange_packedPrefix ps raw pre (packet word ++ tail) q (i : Int) i).trans
+          (nativeRange_packet_data ps raw word tail q i hw (drop_head_at hx))
+      have Y : ((nativeRangeCfg ps raw out q (i : Int)
+          ((pre.length+i : Nat) : Int)).workTapeSymbols 0).isSome = true ∧
+        ((nativeRangeCfg ps raw out q (i : Int)
+          ((pre.length+i : Nat) : Int)).workTapeSymbols 1).isSome = y :=
+        nativeRange_prime_data ps raw (packet word ++ tail) q i (drop_head_at hy)
+      have E := nativeRange_cfgStep (ps := ps) (raw := raw) (out := out)
+        (q := q) (q' := .gate (.scan (borrowOut x y borrow) (nz || x)) sh)
+        (p := (i : Int)) (z := ((pre.length+i : Nat) : Int)) (pm := .pos) (cm := .pos)
+        (by
+          simp only [q, Int.natCast_add] at X Y
+          simp [q, loaderRangeRow, X, Y.1, Y.2])
       have S : loaderRangeMachine.step
-          (nativeRangeCfg ps raw (packet word ++ tail) (.inr (.gate (.scan borrow nz) sh))
-            (i : Int) (i : Int)) =
-        nativeRangeCfg ps raw (packet word ++ tail)
+          (nativeRangeCfg ps raw out q (i : Int) ((pre.length+i : Nat) : Int)) =
+        nativeRangeCfg ps raw out
           (.inr (.gate (.scan (borrowOut x y borrow) (nz || x)) sh))
-            ((i+1 : Nat) : Int) ((i+1 : Nat) : Int) := by
-        simpa [SignType.cast] using E
+            ((i+1 : Nat) : Int) ((pre.length+(i+1) : Nat) : Int) := by
+        simpa [SignType.cast, add_assoc] using E
+      change loaderRangeMachine.runFrom
+        (nativeRangeCfg ps raw out q (i : Int) ((pre.length+i : Nat) : Int))
+        (x :: xs).length = _
       rw [show (x :: xs).length = 1+xs.length by simp [Nat.add_comm],
         nativeRange_runAdd, nativeRange_runOne, S]
       have hx' : word.drop (i+1) = xs := by rw [List.drop_add_one_eq_tail_drop, hx]; rfl
       have hy' : ps.drop (i+1) = ys := by rw [List.drop_add_one_eq_tail_drop, hy]; rfl
       have L : xs.length = ys.length := by simpa using hlen
-      simpa only [PublicPackedRangeGate.borrowScan, PublicPackedRangeGate.seenScan, Nat.add_assoc] using
-        ih ys (i+1) (borrowOut x y borrow) (nz || x) hx' hy' L
+      simpa only [out, PublicPackedRangeGate.borrowScan, PublicPackedRangeGate.seenScan,
+        Nat.add_assoc] using ih ys (i+1) (borrowOut x y borrow) (nz || x) hx' hy' L
 
 /-- The native analogue of `PublicPackedRangeGate.word_reject_range`
 for the actual first record. The original prime and packed cells stay
@@ -338,7 +357,7 @@ theorem loaderRange_firstPacket_reject (ps raw word : List Bool) (tail : List Pa
         (.inr (.gate (.scan (PublicPackedRangeGate.borrowScan word ps false)
           (PublicPackedRangeGate.seenScan word false)) .empty))
         (word.length : Int) (word.length : Int) := by
-    simpa using nativeRange_scanData ps raw word tail word ps 0 false false .empty rfl rfl hwidth
+    simpa using nativeRange_scanData ps raw word [] tail word ps 0 false false .empty rfl rfl hwidth
   have hb : PublicPackedRangeGate.borrowScan word ps false = false := by
     apply Bool.eq_false_iff.mpr
     intro ht
@@ -374,5 +393,253 @@ theorem loaderRange_framed_first_reject (m : Nat) (ps first : List Bool)
   rw [nativeRange_runAdd, loaderRange_outputBack_to_between]
   exact loaderRange_firstPacket_reject ps (first :: later).flatten
     (first ++ [false]) (framedWords later) (by omega) (by simp [hp, hf]) hbad
+
+/- Positive suffix only. Requires the generalized nativeRange_scanData
+   in this same module; the runtime rows are unchanged. -/
+
+private theorem nativeRange_restoreNat {w : List Bool}
+    (c : Int → Turing.Cfg 6 Bool LoaderRangeMode w)
+    (stop : Turing.Cfg 6 Bool LoaderRangeMode w) (N j : Nat) (hj : j ≤ N)
+    (left : ∀ i : Nat, i < N → loaderRangeMachine.step (c (i : Int)) = c ((i : Int)-1))
+    (turn : loaderRangeMachine.step (c (-1)) = stop) :
+    loaderRangeMachine.runFrom (c ((j : Int)-1)) (j+1) = stop := by
+  induction j with
+  | zero => simpa [nativeRange_runOne] using turn
+  | succ j ih =>
+    rw [show ((j.succ : Nat) : Int)-1 = (j : Int) by omega,
+      show j.succ+1 = 1+(j+1) by omega, nativeRange_runAdd, nativeRange_runOne,
+      left j (by omega)]
+    exact ih (by omega)
+
+private theorem nativeRange_prime_restore (ps raw : List Bool) (out : List PackedCell)
+    (z : Int) (sh : Shape) :
+    loaderRangeMachine.runFrom
+      (nativeRangeCfg ps raw out (.inr (.gate .backMod sh)) ((ps.length : Int)-1) z)
+      (ps.length+1) =
+    nativeRangeCfg ps raw out (.inr (.gate .between sh)) 0 z := by
+  apply nativeRange_restoreNat (fun p => nativeRangeCfg ps raw out (.inr (.gate .backMod sh)) p z)
+    _ ps.length ps.length le_rfl
+  · intro i hi
+    have H : ((nativeRangeCfg ps raw out (.inr (.gate .backMod sh)) (i : Int) z).workTapeSymbols 0).isSome = true := by
+      change ((cell ps (i : Int)).map (fun _ => true)).isSome = true
+      simp [cell, hi]
+    have E := nativeRange_cfgStep (ps := ps) (raw := raw) (out := out)
+      (q := .inr (.gate .backMod sh)) (q' := .gate .backMod sh)
+      (p := (i : Int)) (z := z) (pm := .neg) (cm := 0)
+      (by simp [loaderRangeRow, H])
+    simpa [SignType.cast, sub_eq_add_neg] using E
+  · have H : ((nativeRangeCfg ps raw out (.inr (.gate .backMod sh)) (-1) z).workTapeSymbols 0).isSome = false := by
+      change ((cell ps (-1)).map (fun _ => true)).isSome = false
+      simp [cell]
+    have E := nativeRange_cfgStep (ps := ps) (raw := raw) (out := out)
+      (q := .inr (.gate .backMod sh)) (q' := .gate .between sh)
+      (p := -1) (z := z) (pm := .pos) (cm := 0) (by simp [loaderRangeRow, H])
+    simpa [SignType.cast] using E
+
+private theorem nativeRange_packed_restore (ps raw : List Bool) (out : List PackedCell)
+    (sh : Shape) :
+    loaderRangeMachine.runFrom
+      (nativeRangeCfg ps raw out (.inr (.gate .backPacked sh)) 0 ((out.length : Int)-1))
+      (out.length+1) =
+    nativeRangeCfg ps raw out (.inr (.gate .ready sh)) 0 0 := by
+  apply nativeRange_restoreNat (fun z => nativeRangeCfg ps raw out (.inr (.gate .backPacked sh)) 0 z)
+    _ out.length out.length le_rfl
+  · intro i hi
+    have H : (nativePackedSymbol
+        (nativeRangeCfg ps raw out (.inr (.gate .backPacked sh)) 0 (i : Int)).workTapeSymbols).isSome =
+        true := by
+      rw [nativeRange_packedHere, packedAt_nat]
+      simp [hi]
+    have E := nativeRange_cfgStep (ps := ps) (raw := raw) (out := out)
+      (q := .inr (.gate .backPacked sh)) (q' := .gate .backPacked sh)
+      (p := 0) (z := (i : Int)) (pm := 0) (cm := .neg)
+      (by simp [loaderRangeRow, H])
+    simpa [SignType.cast, sub_eq_add_neg] using E
+  · have H := nativeRange_packedHere ps raw out (.inr (.gate .backPacked sh)) 0 (-1)
+    have E := nativeRange_cfgStep (ps := ps) (raw := raw) (out := out)
+      (q := .inr (.gate .backPacked sh)) (q' := .gate .ready sh)
+      (p := 0) (z := -1) (pm := 0) (cm := .pos)
+      (by simp [loaderRangeRow, H, packedAt])
+    simpa [SignType.cast] using E
+
+/-- An accepted record consumes its own delimiter, pays the restore
+of its unchanged prime, and leaves the next cell on the same board. -/
+private theorem nativeRange_wordAccept (ps raw word : List Bool) (pre tail : List PackedCell)
+    (sh : Shape) (hp : 0 < ps.length) (hwidth : word.length = ps.length)
+    (hval : represented id word < represented id ps) :
+    loaderRangeMachine.runFrom
+      (nativeRangeCfg ps raw (pre ++ (packet word ++ tail)) (.inr (.gate .between sh))
+        0 (pre.length : Int)) (2*ps.length+3) =
+    nativeRangeCfg ps raw (pre ++ (packet word ++ tail))
+      (.inr (.gate .between (sh.note (PublicPackedRangeGate.seenScan word false))))
+      0 ((pre ++ packet word).length : Int) := by
+  let out := pre ++ (packet word ++ tail)
+  let z : Int := (pre.length+word.length : Nat)
+  let nz := PublicPackedRangeGate.seenScan word false
+  let sh' := sh.note nz
+  have hx : ∃ x, nativePackedSymbol
+      (nativeRangeCfg ps raw out (.inr (.gate .between sh)) 0 (pre.length : Int)).workTapeSymbols =
+        some (PackedCell.data x) := by
+    have H := nativeRange_packedPrefix ps raw pre (packet word ++ tail) (.inr (.gate .between sh)) 0 0
+    simp only [Nat.add_zero, Nat.cast_zero] at H
+    rw [show nativePackedSymbol (nativeRangeCfg ps raw out (.inr (.gate .between sh))
+        0 (pre.length : Int)).workTapeSymbols =
+        nativePackedSymbol (nativeRangeCfg ps raw (packet word ++ tail)
+          (.inr (.gate .between sh)) 0 0).workTapeSymbols from H]
+    cases word with
+    | nil => simp at hwidth; omega
+    | cons x xs =>
+      exact ⟨x, nativeRange_packet_data ps raw (x::xs) tail
+        (.inr (.gate .between sh)) 0 (by simp) rfl⟩
+  obtain ⟨x, Hx⟩ := hx
+  have EA := nativeRange_cfgStep (ps := ps) (raw := raw) (out := out)
+    (q := .inr (.gate .between sh)) (q' := .gate (.scan false false) sh)
+    (p := 0) (z := (pre.length : Int)) (pm := 0) (cm := 0)
+    (by simp [loaderRangeRow, Hx])
+  have A : loaderRangeMachine.step
+      (nativeRangeCfg ps raw out (.inr (.gate .between sh)) 0 (pre.length : Int)) =
+    nativeRangeCfg ps raw out (.inr (.gate (.scan false false) sh)) 0 (pre.length : Int) := by
+    simpa [SignType.cast] using EA
+  have hb : PublicPackedRangeGate.borrowScan word ps false = true :=
+    (PublicPackedRangeGate.borrowScan_correct word ps hwidth false).2 (by simpa [bitN] using hval)
+  have C : loaderRangeMachine.runFrom
+      (nativeRangeCfg ps raw out (.inr (.gate (.scan false false) sh)) 0 (pre.length : Int))
+      word.length =
+    nativeRangeCfg ps raw out (.inr (.gate (.scan true nz) sh)) (ps.length : Int) z := by
+    simpa [out, hb, hwidth, z, nz] using
+      nativeRange_scanData ps raw word pre tail word ps 0 false false sh rfl rfl hwidth
+  have P : ((nativeRangeCfg ps raw out (.inr (.gate (.scan true nz) sh)) (ps.length : Int) z).workTapeSymbols 0).isSome = false := by
+    change ((cell ps (ps.length : Int)).map (fun _ => true)).isSome = false
+    simp [cell]
+  have R : nativePackedSymbol
+      (nativeRangeCfg ps raw out (.inr (.gate (.scan true nz) sh)) (ps.length : Int) z).workTapeSymbols =
+        some PackedCell.sep :=
+    (nativeRange_packedPrefix ps raw pre (packet word ++ tail)
+        (.inr (.gate (.scan true nz) sh)) (ps.length : Int) word.length).trans
+      (nativeRange_packet_sep ps raw word tail (.inr (.gate (.scan true nz) sh)) (ps.length : Int))
+  have ED := nativeRange_cfgStep (ps := ps) (raw := raw) (out := out)
+    (q := .inr (.gate (.scan true nz) sh)) (q' := .gate .backMod sh')
+    (p := (ps.length : Int)) (z := z) (pm := .neg) (cm := .pos)
+    (by simp [loaderRangeRow, R, P, sh'])
+  have D : loaderRangeMachine.step
+      (nativeRangeCfg ps raw out (.inr (.gate (.scan true nz) sh)) (ps.length : Int) z) =
+    nativeRangeCfg ps raw out (.inr (.gate .backMod sh'))
+      ((ps.length : Int)-1) ((pre ++ packet word).length : Int) := by
+    simpa [SignType.cast, sub_eq_add_neg, z, packet, add_assoc] using ED
+  change loaderRangeMachine.runFrom
+    (nativeRangeCfg ps raw out (.inr (.gate .between sh)) 0 (pre.length : Int))
+      (2*ps.length+3) = _
+  rw [show 2*ps.length+3 = 1+(word.length+(1+(ps.length+1))) by omega,
+    nativeRange_runAdd, nativeRange_runOne, A, nativeRange_runAdd, C,
+    nativeRange_runAdd, nativeRange_runOne, D]
+  exact nativeRange_prime_restore ps raw out ((pre ++ packet word).length : Int) sh'
+
+private theorem nativeRange_acceptRows (ps raw : List Bool) (ws : List (List Bool))
+    (pre tail : List PackedCell) (sh : Shape) (hp : 0 < ps.length)
+    (hw : ∀ word ∈ ws, word.length = ps.length ∧ represented id word < represented id ps) :
+    loaderRangeMachine.runFrom (nativeRangeCfg ps raw
+      (pre ++ (PublicPackedRangeGate.rows ws ++ tail)) (.inr (.gate .between sh))
+      0 (pre.length : Int)) ((2*ps.length+3)*ws.length) =
+    nativeRangeCfg ps raw (pre ++ (PublicPackedRangeGate.rows ws ++ tail))
+      (.inr (.gate .between (PublicPackedRangeGate.rowShape sh ws))) 0
+      ((pre ++ PublicPackedRangeGate.rows ws).length : Int) := by
+  induction ws generalizing pre sh with
+  | nil => simp [PublicPackedRangeGate.rows, PublicPackedRangeGate.rowShape,
+      Turing.MultiTapeTM.runFrom]
+  | cons w ws ih =>
+    obtain ⟨hwidth, hval⟩ := hw w List.mem_cons_self
+    have ht (x : List Bool) (hx : x ∈ ws) : x.length = ps.length ∧ represented id x < represented id ps :=
+      hw x (List.mem_cons_of_mem _ hx)
+    have Hout : PublicPackedRangeGate.rows (w::ws) ++ tail =
+        packet w ++ (PublicPackedRangeGate.rows ws ++ tail) := by
+      change (packet w ++ PublicPackedRangeGate.rows ws) ++ tail = _
+      exact List.append_assoc _ _ _
+    rw [show (2*ps.length+3)*(w::ws).length = (2*ps.length+3)+(2*ps.length+3)*ws.length by
+      simp [Nat.mul_succ, Nat.add_comm], nativeRange_runAdd, Hout,
+      nativeRange_wordAccept ps raw w pre (PublicPackedRangeGate.rows ws ++ tail) sh hp hwidth hval]
+    simpa [PublicPackedRangeGate.rows, PublicPackedRangeGate.rowShape, List.append_assoc] using
+      ih (pre ++ packet w) (sh.note (PublicPackedRangeGate.seenScan w false)) ht
+
+private theorem nativeRange_rows_length (n : Nat) (ws : List (List Bool))
+    (hw : ∀ word ∈ ws, word.length = n) :
+    (PublicPackedRangeGate.rows ws).length = (n+1)*ws.length := by
+  induction ws with
+  | nil => simp [PublicPackedRangeGate.rows]
+  | cons w ws ih =>
+    have H := ih (fun v hv => hw v (List.mem_cons_of_mem _ hv))
+    change (packet w ++ PublicPackedRangeGate.rows ws).length = _
+    simp only [List.length_append, packet, List.length_map, List.length_nil,
+      hw w List.mem_cons_self, H, List.length_cons, Nat.mul_succ]
+    omega
+
+/-- Same accepted gate clock as the public checker, starting at its
+actual left-fenced native inlet. No synthetic flag or duplicate scan. -/
+theorem loaderRange_gate_accept (ps raw : List Bool) (ws : List (List Bool))
+    (hp : 0 < ps.length)
+    (hw : ∀ word ∈ ws, word.length = ps.length ∧ represented id word < represented id ps)
+    (hc : (PublicPackedRangeGate.rowShape .empty ws).accepts = true) :
+    loaderRangeMachine.runFrom
+      (nativeRangeCfg ps raw (PublicPackedRangeGate.rows ws) (.inr (.gate .between .empty)) 0 0)
+      (PublicPackedRangeGate.gateSteps ps.length ws.length) =
+    nativeRangeCfg ps raw (PublicPackedRangeGate.rows ws)
+      (.inr (.gate .ready (PublicPackedRangeGate.rowShape .empty ws))) 0 0 := by
+  let out := PublicPackedRangeGate.rows ws
+  let sh := PublicPackedRangeGate.rowShape .empty ws
+  have C : loaderRangeMachine.runFrom
+      (nativeRangeCfg ps raw out (.inr (.gate .between .empty)) 0 0)
+        ((2*ps.length+3)*ws.length) =
+    nativeRangeCfg ps raw out (.inr (.gate .between sh)) 0 (out.length : Int) := by
+    simpa [out, sh] using nativeRange_acceptRows ps raw ws [] [] .empty hp hw
+  have T : nativePackedSymbol
+      (nativeRangeCfg ps raw out (.inr (.gate .between sh)) 0 (out.length : Int)).workTapeSymbols =
+        none := by
+    rw [nativeRange_packedHere, packedAt_nat]
+    exact List.getElem?_eq_none (Nat.le_refl _)
+  have E := nativeRange_cfgStep (ps := ps) (raw := raw) (out := out)
+    (q := .inr (.gate .between sh)) (q' := .gate .backPacked sh)
+    (p := 0) (z := (out.length : Int)) (pm := 0) (cm := .neg)
+    (by simp [loaderRangeRow, T, show sh.accepts = true from hc])
+  have S : loaderRangeMachine.step
+      (nativeRangeCfg ps raw out (.inr (.gate .between sh)) 0 (out.length : Int)) =
+    nativeRangeCfg ps raw out (.inr (.gate .backPacked sh)) 0 ((out.length : Int)-1) := by
+    simpa [SignType.cast, sub_eq_add_neg] using E
+  have clock : PublicPackedRangeGate.gateSteps ps.length ws.length =
+      (2*ps.length+3)*ws.length + (1+(out.length+1)) := by
+    rw [show out.length = (ps.length+1)*ws.length from
+      nativeRange_rows_length ps.length ws (fun w h => (hw w h).1)]
+    unfold PublicPackedRangeGate.gateSteps
+    ring
+  change loaderRangeMachine.runFrom
+    (nativeRangeCfg ps raw out (.inr (.gate .between .empty)) 0 0)
+    (PublicPackedRangeGate.gateSteps ps.length ws.length) = _
+  rw [clock, nativeRange_runAdd, C, nativeRange_runAdd, nativeRange_runOne, S]
+  exact nativeRange_packed_restore ps raw out sh
+
+/-- Same physical framed snapshot as the earlier first-record rejection,
+now paying the inlet rewind and the original accepting gate clock. The
+range/shape hypotheses prove which live decisions occur; they are not
+used as input to any native row. -/
+theorem loaderRange_framed_accept (m : Nat) (ps : List Bool) (ws : List (List Bool))
+    (hm : 0 < m) (hp : ps.length = m+1) (hw : ∀ word ∈ ws, word.length = m)
+    (hv : ∀ word ∈ ws, represented id (word ++ [false]) < represented id ps)
+    (hc : (PublicPackedRangeGate.rowShape .empty (ws.map fun w => w ++ [false])).accepts = true) :
+    let raw := ws.flatten
+    let out := framedWords ws
+    loaderRangeMachine.runFrom
+      ((framingCfg ps raw .outputBack 0 (raw.length : Int) out).mapState (Option.map Sum.inl))
+      ((out.length+2)+PublicPackedRangeGate.gateSteps ps.length ws.length) =
+    nativeRangeCfg ps raw out
+      (.inr (.gate .ready (PublicPackedRangeGate.rowShape .empty (ws.map fun w => w ++ [false])))) 0 0 := by
+  dsimp only
+  rw [nativeRange_runAdd, loaderRange_outputBack_to_between]
+  let padded := ws.map fun w => w ++ [false]
+  have E : PublicPackedRangeGate.rows padded = framedWords ws := by
+    simp only [padded, PublicPackedRangeGate.rows, framedWords, List.flatMap_map]
+  have H (w : List Bool) (hw' : w ∈ padded) : w.length = ps.length ∧ represented id w < represented id ps := by
+    obtain ⟨u, hu, rfl⟩ := List.mem_map.mp hw'
+    exact ⟨by simp [hw u hu, hp], hv u hu⟩
+  have A := loaderRange_gate_accept ps ws.flatten padded (by omega) H hc
+  rw [E] at A
+  simpa only [padded, List.length_map] using A
 
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress.NativeLoader
