@@ -5251,6 +5251,340 @@ private theorem winnerResidue_after (live : Lanes)
       ⟨.gather,final.outer.sourceLeft,final.outer.sourceRight⟩ from rfl,eraseHeadRun]
   exact (before.join one).join wipe
 
+private inductive WinnerDPhase where
+  | low | high (bit : Bool) | seek (tau : Bool)
+  | hiZero (second : Bool) | back (tau : Bool) | loZero (second : Bool)
+  | seal (tau : Bool) | done (tau : Bool) | bad
+
+private structure WinnerDWork (k : Nat) where
+  phase : WinnerDPhase
+  keep : WinnerResidueKeep k
+  rail : EraseHead Cell
+
+private def winnerDCursor (h : WinnerResidueKeep k) (l r gs : List Cell) :
+    WinnerResidueKeep k :=
+  {h with guide := gs, park := {h.park with counter :=
+    {h.park.counter with left := l, right := r}}}
+
+private theorem winnerDCursor_self (h : WinnerResidueKeep k) :
+    winnerDCursor h h.park.counter.left h.park.counter.right h.guide = h := by
+  rcases h with ⟨held,p,g,park,base,exp,f,lane,ml,mr⟩
+  rcases park with ⟨c,gt,raw,tl,tr⟩
+  cases c
+  rfl
+
+@[simp] private theorem winnerDCursor_twice (h : WinnerResidueKeep k)
+    (l r gs l' r' gs' : List Cell) :
+    winnerDCursor (winnerDCursor h l r gs) l' r' gs' =
+      winnerDCursor h l' r' gs' := rfl
+
+private def winnerDCol (b : Bool) : Cell := .raw ⟨false,false,b⟩
+
+/-- During writing, the list is the material strictly to the right of
+the current blank, as in SharedSiteEulerSeat.filling. A write moves left.
+The seal writes the start and settles right in a separate row. -/
+private def winnerDWrite (v : EraseHead Cell) (c : Cell) : EraseHead Cell :=
+  {v with rest := c::v.rest}
+
+private def winnerDForward (h : WinnerResidueKeep k) (d : Digit) (tail : List Cell) :
+    WinnerResidueKeep k :=
+  winnerDCursor h (.raw d::h.park.counter.left) tail (.stop::h.guide)
+
+private def winnerDWorkTick (s : WinnerDWork k) : WinnerDWork k × List Event :=
+  let h := s.keep
+  let c := h.park.counter
+  let bad := ({s with phase := .bad},[])
+  match s.phase with
+  | .low =>
+    match c.right with
+    | .raw d::r => (⟨.high d.p,winnerDForward h d r,s.rail⟩,[])
+    | _ => bad
+  | .high b =>
+    match c.right with
+    | .raw d::r => (⟨.seek (b && d.p),winnerDForward h d r,s.rail⟩,[])
+    | _ => bad
+  | .seek tau =>
+    match c.right with
+    | .raw d::r => (⟨.seek tau,winnerDForward h d r,s.rail⟩,[])
+    | .stop::_ =>
+      (⟨if tau then .hiZero false else .back false,h,winnerDWrite s.rail .stop⟩,[])
+    | _ => bad
+  | .hiZero second =>
+    (⟨if second then .back true else .hiZero true,h,winnerDWrite s.rail (winnerDCol false)⟩,[])
+  | .back tau =>
+    match h.guide with
+    | .stop::gs =>
+      match c.left with
+      | .raw d::l =>
+        (⟨.back tau,winnerDCursor h l (.raw d::c.right) gs,
+          winnerDWrite s.rail (winnerDCol d.p)⟩,[])
+      | _ => bad
+    | [.start] => ({s with phase := if tau then .seal true else .loZero false},[])
+    | _ => bad
+  | .loZero second =>
+    (⟨if second then .seal false else .loZero true,h,winnerDWrite s.rail (winnerDCol false)⟩,[])
+  | .seal tau => (⟨.done tau,h,⟨.ready,[.start],s.rail.rest⟩⟩,[])
+  | .done _ | .bad => (s,[])
+
+/-- New logic opens only the actual old erase halt. No arbitrary words
+are supplied to the D writer, and the same rail field moves into work. -/
+private inductive WinnerDState (C k k₀ : Nat) where
+  | prior (s : WinnerResidueRelease C k k₀)
+  | work (s : WinnerDWork k)
+
+private def winnerDTick (live : Lanes) :
+    WinnerDState C k k₀ → WinnerDState C k k₀ × List Event
+  | .prior (.erasing h r@⟨.ready,[],[]⟩) => (.work ⟨.low,h,r⟩,[])
+  | .prior s =>
+    let z := winnerResidueTick live s
+    (.prior z.1,z.2)
+  | .work s =>
+    let z := winnerDWorkTick s
+    (.work z.1,z.2)
+
+private def winnerDBits (tau : Bool) (bs : List Bool) : List Bool :=
+  if tau then bs++[false,false] else [false,false]++bs
+
+private def winnerDFinal (tau : Bool) (bs : List Bool) : EraseHead Cell :=
+  ⟨.ready,[.start],(winnerDBits tau bs).map winnerDCol ++ [.stop]⟩
+
+private theorem winnerD_seek (tau : Bool) (h : WinnerResidueKeep k) (ds : List Digit)
+    (l r gs : List Cell) (v : EraseHead Cell) :
+    execute winnerDWorkTick ds.length
+      ⟨.seek tau,winnerDCursor h l (ds.map Cell.raw++r) gs,v⟩ =
+      (⟨.seek tau,winnerDCursor h (ds.reverse.map Cell.raw++l) r
+          (List.replicate ds.length .stop++gs),v⟩,[]) := by
+  induction ds generalizing l gs with
+  | nil => rfl
+  | cons d ds ih =>
+    rw [List.length_cons,execute.eq_2]
+    have first : winnerDWorkTick
+        ⟨.seek tau,winnerDCursor h l ((d::ds).map Cell.raw++r) gs,v⟩ =
+        (⟨.seek tau,winnerDCursor h (.raw d::l) (ds.map Cell.raw++r) (.stop::gs),v⟩,[]) :=
+      rfl
+    simp only [first,ih,List.nil_append]
+    simp [List.reverse_cons,List.replicate_succ',List.append_assoc]
+
+private theorem winnerD_back (tau : Bool) (h : WinnerResidueKeep k) (ds : List Digit)
+    (l r gs out : List Cell) :
+    execute winnerDWorkTick ds.length
+      ⟨.back tau,winnerDCursor h (ds.map Cell.raw++l) r
+        (List.replicate ds.length .stop++gs),⟨.ready,[],out⟩⟩ =
+      (⟨.back tau,winnerDCursor h l (ds.reverse.map Cell.raw++r) gs,
+        ⟨.ready,[],ds.reverse.map (fun d => winnerDCol d.p)++out⟩⟩,[]) := by
+  induction ds generalizing r out with
+  | nil => rfl
+  | cons d ds ih =>
+    rw [List.length_cons,execute.eq_2]
+    have first : winnerDWorkTick
+        ⟨.back tau,winnerDCursor h ((d::ds).map Cell.raw++l) r
+          (List.replicate (ds.length+1) .stop++gs),⟨.ready,[],out⟩⟩ =
+        (⟨.back tau,winnerDCursor h (ds.map Cell.raw++l) (.raw d::r)
+          (List.replicate ds.length .stop++gs),⟨.ready,[],winnerDCol d.p::out⟩⟩,[]) :=
+      rfl
+    simp only [first,ih,List.nil_append]
+    simp [List.reverse_cons,List.append_assoc]
+
+private theorem winnerD_rows (h : WinnerResidueKeep k) (d e : Digit)
+    (es : List Digit) (tail : List Cell)
+    (A : h.park.counter.right = (d::e::es).map Cell.raw++ .stop::tail)
+    (G : h.guide = [.start]) :
+    execute winnerDWorkTick (2*(d::e::es).length+5) ⟨.low,h,⟨.ready,[],[]⟩⟩ =
+      (⟨.done (d.p && e.p),h,winnerDFinal (d.p && e.p) ((d::e::es).map Digit.p)⟩,[]) := by
+  let ds := d::e::es
+  let r := Cell.stop::tail
+  let l := h.park.counter.left
+  let tau := d.p && e.p
+  let v : EraseHead Cell := ⟨.ready,[],[]⟩
+  let c := winnerDCursor h (ds.reverse.map Cell.raw++l) r
+    (List.replicate ds.length .stop++[.start])
+  have In : winnerDCursor h l (ds.map Cell.raw++r) [.start] = h := by
+    change winnerDCursor h l ((d::e::es).map Cell.raw++ .stop::tail) [.start] = h
+    rw [← A,← G,winnerDCursor_self]
+  have first : execute winnerDWorkTick 2
+      ⟨.low,winnerDCursor h l (ds.map Cell.raw++r) [.start],v⟩ =
+      (⟨.seek tau,winnerDCursor h (.raw e::.raw d::l)
+        (es.map Cell.raw++r) [.stop,.stop,.start],v⟩,[]) := rfl
+  rw [In] at first
+  have rest := winnerD_seek tau h es (.raw e::.raw d::l) r [.stop,.stop,.start] v
+  have scan : execute winnerDWorkTick (2+es.length) ⟨.low,h,v⟩ =
+      (⟨.seek tau,c,v⟩,[]) := by
+    simpa [c,ds,List.reverse_cons,List.replicate_succ',List.append_assoc] using
+      join_empty winnerDWorkTick first rest
+  have back (t : Bool) (out : List Cell) :
+      execute winnerDWorkTick ds.length ⟨.back t,c,⟨.ready,[],out⟩⟩ =
+        (⟨.back t,h,⟨.ready,[],ds.map (fun d => winnerDCol d.p)++out⟩⟩,[]) := by
+    have B := winnerD_back t h ds.reverse l r [.start] out
+    rw [List.length_reverse] at B
+    simpa only [c,List.reverse_reverse,In] using B
+  cases t : tau with
+  | false =>
+    let out : List Cell := [.stop]
+    have seat : execute winnerDWorkTick 1 ⟨.seek tau,c,v⟩ =
+        (⟨.back false,c,⟨.ready,[],out⟩⟩,[]) := by
+      simpa only [t] using (show execute winnerDWorkTick 1 ⟨.seek false,c,v⟩ =
+        (⟨.back false,c,⟨.ready,[],out⟩⟩,[]) from rfl)
+    have sealed : execute winnerDWorkTick 4
+        ⟨.back false,h,⟨.ready,[],ds.map (fun d => winnerDCol d.p)++out⟩⟩ =
+        (⟨.done tau,h,winnerDFinal tau (ds.map Digit.p)⟩,[]) := by
+      simp [execute,winnerDWorkTick,G,t,winnerDWrite,winnerDFinal,winnerDBits,out,
+        List.map_map,Function.comp_def]
+    have J := join_empty winnerDWorkTick
+      (join_empty winnerDWorkTick (join_empty winnerDWorkTick scan seat) (back false out)) sealed
+    have N : ((2+es.length)+1)+ds.length+4 = 2*ds.length+5 := by
+      simp only [ds,List.length_cons]
+      omega
+    rw [N] at J
+    exact J
+  | true =>
+    let out := [winnerDCol false,winnerDCol false,Cell.stop]
+    have seat : execute winnerDWorkTick 3 ⟨.seek tau,c,v⟩ =
+        (⟨.back true,c,⟨.ready,[],out⟩⟩,[]) := by
+      simpa only [t] using (show execute winnerDWorkTick 3 ⟨.seek true,c,v⟩ =
+        (⟨.back true,c,⟨.ready,[],out⟩⟩,[]) from rfl)
+    have sealed : execute winnerDWorkTick 2
+        ⟨.back true,h,⟨.ready,[],ds.map (fun d => winnerDCol d.p)++out⟩⟩ =
+        (⟨.done tau,h,winnerDFinal tau (ds.map Digit.p)⟩,[]) := by
+      simp [execute,winnerDWorkTick,G,t,winnerDFinal,winnerDBits,out,
+        List.map_map,Function.comp_def,List.append_assoc]
+    have J := join_empty winnerDWorkTick
+      (join_empty winnerDWorkTick (join_empty winnerDWorkTick scan seat) (back true out)) sealed
+    have N : ((2+es.length)+3)+ds.length+2 = 2*ds.length+5 := by
+      simp only [ds,List.length_cons]
+      omega
+    rw [N] at J
+    exact J
+
+private def winnerDValue (a : Nat) : Nat := if a%4=3 then a else 4*a
+
+private def winnerDAt (w a : Nat) : EraseHead Cell :=
+  ⟨.ready,[.start],(canonicalBits (w+2) (winnerDValue a)).map winnerDCol++[.stop]⟩
+
+private theorem winnerD_append_zeros (s : List Bool) :
+    represented id (s++[false,false]) = represented id s := by
+  induction s with
+  | nil => rfl
+  | cons b s ih => simp [represented,ih]
+
+private theorem winnerD_actual (h : WinnerResidueKeep k) (w a : Nat) (tail : List Cell)
+    (A : h.park.counter.right = RawCandidateCounter.rowsAt w a tail)
+    (G : h.guide = [.start]) (fit : a<2^w) (big : 3<a) :
+    execute winnerDWorkTick (2*w+5) ⟨.low,h,⟨.ready,[],[]⟩⟩ =
+      (⟨.done (decide (a%4=3)),h,winnerDAt w a⟩,[]) := by
+  have two : 2≤w := by
+    by_contra H
+    have K : w=0 ∨ w=1 := by omega
+    rcases K with rfl | rfl <;> norm_num at fit <;> omega
+  obtain ⟨v,V⟩ := Nat.exists_eq_add_of_le two
+  have W : w=v+2 := by omega
+  let d : Digit := ⟨false,false,low a⟩
+  let e : Digit := ⟨false,false,low (a/2)⟩
+  let es := encode v 0 0 (a/2/2)
+  have Rows : encode w 0 0 a = d::e::es := by
+    rw [W]
+    simp only [d,e,es,encode,Nat.zero_div,show low (0 : Nat)=false from rfl]
+  have Tag : (d.p && e.p) = decide (a%4=3) := by
+    change (low a && low (a/2)) = _
+    apply Bool.eq_iff_iff.mpr
+    simp only [low,Bool.and_eq_true,decide_eq_true_eq]
+    omega
+  let bs := (encode w 0 0 a).map Digit.p
+  let tau := decide (a%4=3)
+  have Length : bs.length=w := by simp only [bs,List.length_map,encode_length]
+  have Vbs : represented id bs=a := by
+    simpa only [bs,represented_map,id_eq] using
+      (encode_read w 0 0 a (Nat.two_pow_pos _) (Nat.two_pow_pos _) fit).2.2
+  have Width : (winnerDBits tau bs).length=w+2 := by
+    cases tau with
+    | false =>
+      simp [winnerDBits,Length,Nat.add_comm]
+      omega
+    | true => simp [winnerDBits,Length]
+  have Value : represented id (winnerDBits tau bs)=winnerDValue a := by
+    by_cases H : a%4=3
+    · simp [winnerDBits,winnerDValue,tau,H,winnerD_append_zeros,Vbs]
+    · simp [winnerDBits,winnerDValue,tau,H,represented,bitN,Vbs]
+      omega
+  have FitD : winnerDValue a<2^(w+2) := by
+    rw [pow_add]
+    change winnerDValue a < 2^w*4
+    unfold winnerDValue
+    split <;> omega
+  have Bits : winnerDBits tau bs=canonicalBits (w+2) (winnerDValue a) := by
+    apply sameBits
+    · rw [Width,canonicalBits_length]
+    · rw [Value]
+      symm
+      simpa only [canonicalBits,represented_map,id_eq] using
+        (encode_read (w+2) (winnerDValue a) 0 0 FitD (Nat.two_pow_pos _) (Nat.two_pow_pos _)).1
+  have A' : h.park.counter.right = (d::e::es).map Cell.raw++ .stop::tail := by
+    simpa only [RawCandidateCounter.rowsAt,Rows] using A
+  have L : (d::e::es).length=w := by rw [← Rows,encode_length]
+  have R := winnerD_rows h d e es tail A' G
+  rw [L,Tag,← Rows] at R
+  change execute winnerDWorkTick (2*w+5) ⟨.low,h,⟨.ready,[],[]⟩⟩ =
+    (⟨.done tau,h,winnerDFinal tau bs⟩,[]) at R
+  rw [winnerDFinal,Bits] at R
+  exact R
+
+private def winnerDFence : WinnerResidueRelease C k k₀ → Bool
+  | .erasing _ ⟨.ready,[],[]⟩ => true
+  | _ => false
+
+private theorem winnerDFence_idle (live : Lanes)
+    (s : WinnerResidueRelease C k k₀) (h : winnerDFence s = true) :
+    winnerResidueTick live s = (s,[]) := by
+  cases s with
+  | prior _ => cases h
+  | erasing keeper r =>
+    rcases r with ⟨phase,l,r⟩
+    cases phase <;> cases l <;> cases r <;> first | rfl | cases h
+
+private theorem winnerDFence_go (live : Lanes)
+    (s : WinnerResidueRelease C k k₀) (h : winnerDFence s = false) :
+    winnerDTick live (.prior s) =
+      (.prior (winnerResidueTick live s).1,(winnerResidueTick live s).2) := by
+  cases s with
+  | prior _ => rfl
+  | erasing keeper r =>
+    rcases r with ⟨phase,l,r⟩
+    cases phase <;> cases l <;> cases r <;> first | rfl | cases h
+
+private theorem winnerDWork_run (live : Lanes) (s : WinnerDWork k) (n : Nat) :
+    execute (winnerDTick (C:=C) (k₀:=k₀) live) n (.work s) =
+      let z := execute winnerDWorkTick n s
+      (.work z.1,z.2) := by
+  induction n generalizing s with
+  | zero => rfl
+  | succ n ih => simp only [execute.eq_2,winnerDTick,ih]
+
+private theorem winnerD_after (live : Lanes)
+    (s : WinnerResidueRelease C k k₀) (h : WinnerResidueKeep k)
+    (w a : Nat) (tail : List Cell)
+    (A : h.park.counter.right=RawCandidateCounter.rowsAt w a tail)
+    (G : h.guide=[.start]) (fit : a<2^w) (big : 3<a) (cap : Nat)
+    (H : ChargedSegment (winnerResidueTick live) s
+      (.erasing h ⟨.ready,[],[]⟩) [] cap) :
+    ChargedSegment (winnerDTick (C:=C) (k₀:=k₀) live) (.prior s)
+      (.work ⟨.done (decide (a%4=3)),h,winnerDAt w a⟩) [] ((cap+1)+(2*w+5)) := by
+  obtain ⟨n,hn,E⟩ := H
+  have lifted := winnerLiftBefore (winnerResidueTick live) (winnerDTick live)
+    WinnerDState.prior winnerDFence (winnerDFence_idle live) (winnerDFence_go live)
+    n s _ [] E
+  have before : ChargedSegment (winnerDTick live) (.prior s)
+      (.prior (.erasing h ⟨.ready,[],[]⟩)) [] cap := by
+    obtain ⟨j,hj,J⟩ := lifted
+    exact ⟨j,hj.trans hn,J⟩
+  have arm : ChargedSegment (winnerDTick (C:=C) (k₀:=k₀) live)
+      (.prior (.erasing h ⟨.ready,[],[]⟩)) (.work ⟨.low,h,⟨.ready,[],[]⟩⟩) [] 1 :=
+    ⟨1,le_rfl,rfl⟩
+  have write : ChargedSegment (winnerDTick (C:=C) (k₀:=k₀) live)
+      (.work ⟨.low,h,⟨.ready,[],[]⟩⟩)
+      (.work ⟨.done (decide (a%4=3)),h,winnerDAt w a⟩) [] (2*w+5) := by
+    refine ⟨_,le_rfl,?_⟩
+    rw [winnerDWork_run,winnerD_actual h w a tail A G fit big]
+  exact (before.join arm).join write
+
 private def winnerFullCap (n w p : Nat) : Nat :=
   ((n+1)+(n+1))+
     (((ConductorRemainderTape.cost n w+1)+(EulerInit.remountCost n+1))+
@@ -5262,7 +5596,7 @@ heads, with its reclaimed Mark lent and returned, then the original
 width/extract/product/orientation. The arithmetic premise is the
 semantic eligibility of this reached winner, not a supplied work
 state, readback or arithmetic result. -/
-private theorem mounted_saved_winner_orientation_with_residue_release (live : Lanes) (s : WinnerSnapshot k)
+private theorem mounted_saved_winner_orientation_with_discriminant (live : Lanes) (s : WinnerSnapshot k)
     (n w p a cap : Nat) [Fact p.Prime]
     (pHead : s.keep.prime.rest = canonicalBits n p)
     (guide : s.keep.guide = [.start])
@@ -5295,7 +5629,11 @@ private theorem mounted_saved_winner_orientation_with_residue_release (live : La
          ChargedSegment (winnerResidueTick (C:=C) (k₀:=k₀) live)
            (.prior (.prior (.prior s.verdict)))
            (.erasing (winnerResidueKeep final lane ml mr) ⟨.ready,[],[]⟩) []
-           ((originalClock+1)+(2*rows.length+5)) := by
+           ((originalClock+1)+(2*rows.length+5)) ∧
+          ChargedSegment (winnerDTick (C:=C) (k₀:=k₀) live)
+            (.prior (.prior (.prior (.prior s.verdict))))
+            (.work ⟨.done (decide (a%4=3)),winnerResidueKeep final lane ml mr,winnerDAt w a⟩) []
+            ((((originalClock+1)+(2*rows.length+5))+1)+(2*w+5)) := by
   intro y x originalClock
   obtain ⟨nz,positive⟩ := winnerPositive_from_eligible p a three eligible
   let prime : WordHead := ⟨s.keep.prime.past,canonicalBits n p⟩
@@ -5387,8 +5725,61 @@ private theorem mounted_saved_winner_orientation_with_residue_release (live : La
     simp only [eraseCost,List.length_cons,List.length_nil,List.length_append,List.length_map]
     omega
   rw [Cost] at J₁
+  have Counter : (winnerResidueKeep final lane ml mr).park.counter.right =
+      RawCandidateCounter.rowsAt w a counterTail := by
+    change final.outer.park.counter.right = _
+    rw [Own.2.2.2.1]
+    exact counter
+  have Guide : (winnerResidueKeep final lane ml mr).guide=[.start] :=
+    Own.2.2.2.2.trans guide
+  have J₂ := winnerD_after (C:=C) (k₀:=k₀) live
+    (.prior (.prior (.prior s.verdict))) (winnerResidueKeep final lane ml mr)
+    w a counterTail Counter Guide aFit eligible.2.1 _ J₁
   exact ⟨final,lane,ml,mr,J₀,Own.1,Own.2.1,Own.2.2.1,Own.2.2.2.1,Own.2.2.2.2,
-    Read,rows,Source.1,Source.2,J₁⟩
+    Read,rows,Source.1,Source.2,J₁,J₂⟩
+
+/-- The unchanged erase-only receipt is the same witness with the optional
+D transition forgotten. -/
+private theorem mounted_saved_winner_orientation_with_residue_release (live : Lanes) (s : WinnerSnapshot k)
+    (n w p a cap : Nat) [Fact p.Prime]
+    (pHead : s.keep.prime.rest = canonicalBits n p)
+    (guide : s.keep.guide = [.start])
+    (aMSB : s.keep.aMSB = (ConductorTrialPrimeTape.candidate w a).reverse)
+    (unused : s.keep.unused = FirstEulerReserve.boot.residue)
+    (counterTail : List Cell) (counter : s.keep.counter.right = RawCandidateCounter.rowsAt w a counterTail)
+    (pFit : p<2^n) (three : p%4=3) (aFit : a<2^w)
+    (eligible : PrimeFieldFactorization.SharedCMWitness.eligible p a)
+    (words : Fin 7 → EraseHead Bool)
+    (bankIn : s.clean.bank = .wiping words ⟨.gather,s.frame.left,s.frame.here⟩)
+    (wordCap : ∀ i, ∃ l r, words i = ⟨.gather,l,r⟩ ∧ eraseCost l r ≤ cap)
+    (rulerCap : eraseCost s.frame.left s.frame.here ≤ cap)
+    (markCap : eraseCost s.markLeft s.markRight ≤ cap) :
+    let y := p-a%p
+    let x := (y*(y^(p/4)%p))%p
+    let originalClock := (((2+cap)+1)+
+      (winnerFullCap n w p+(n+1)+(3*n+3)+
+        (((2*n+3)+(ConductorFixedScalarTape.affineCost n+1))+(2*n+6))))
+    ∃ (final : EulerOrientState k) (lane : EulerOrientOutput) (ml mr : List EulerExponent.Mark),
+      ChargedSegment (winnerOrientationTick (C:=C) (k₀:=k₀) live) (.prior (.prior s.verdict))
+        (.orient (.orient final) ml mr) []
+        originalClock ∧
+      final.phase = .ready lane ∧ final.outer.held = s.held ∧
+      final.outer.prime = s.keep.prime ∧ final.outer.park = s.park.trial ∧
+      final.outer.guide = s.keep.guide ∧
+      (eulerOrientReadout final lane).rest = canonicalBits n (eulerOrientValue (decide (a%4=3)) p x)
+       ∧ ∃ rows : List Digit,
+         final.outer.sourceLeft = [.start] ∧
+         final.outer.sourceRight = rows.map Cell.raw ++ [.stop] ∧
+         ChargedSegment (winnerResidueTick (C:=C) (k₀:=k₀) live)
+           (.prior (.prior (.prior s.verdict)))
+           (.erasing (winnerResidueKeep final lane ml mr) ⟨.ready,[],[]⟩) []
+           ((originalClock+1)+(2*rows.length+5)) := by
+  intro y x originalClock
+  obtain ⟨final,lane,ml,mr,run,phase,held,prime,park,guid,readout,rows,left,right,release,_⟩ :=
+    mounted_saved_winner_orientation_with_discriminant (C:=C) (k₀:=k₀)
+      live s n w p a cap pHead guide aMSB unused counterTail counter pFit three aFit
+      eligible words bankIn wordCap rulerCap markCap
+  exact ⟨final,lane,ml,mr,run,phase,held,prime,park,guid,readout,rows,left,right,release⟩
 
 /-- The original same-winner receipt, projected from the same execution
 and witness. The optional rail release is forgotten here. -/
