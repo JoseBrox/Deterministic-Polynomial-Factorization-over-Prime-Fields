@@ -8375,6 +8375,80 @@ theorem mounted_binary_refusal_five_forward {C k k₀ : Nat} (live : Lanes)
   rw [Trace] at R
   exact ⟨s,I,L.join ⟨j,hj,R⟩⟩
 
+/-- The site and serial owner stay parked. The native seat alone may
+borrow the actual Mark, and its stopped form holds that Mark's return. -/
+private structure BinaryFiveNative (k : Nat) where
+  site : SharedSiteEndpoint.Blank
+  held : FirstEulerHeld k
+  seat : FullSeat
+
+private def binaryFiveNativeIn (s : BinaryFiveForward C k k₀) : Option (BinaryFiveNative k) :=
+  match s with
+  | .seated site mark (.seating held q@(.seek _ _ _ _ _ _)) =>
+    some ⟨site,held,(q,.parked mark)⟩
+  | _ => none
+
+private def binaryFiveNativeTick (s : BinaryFiveNative k) : BinaryFiveNative k × List Event :=
+  ({s with seat := (fullSeatTick s.seat).1},[])
+
+private def binaryFiveNativeVerdict (s : BinaryFiveNative k) : Option Bool :=
+  match s.seat with
+  | (.run _ _ _ (.running (.done b _ _ _) _ _),.returned _ _) => some b
+  | _ => none
+
+/-- From the literal full-prime seek returned by the binary forwarder,
+execute the old nonzero Euler call once with the actual retained Mark.
+Both Boolean outcomes stop; no conditional root rows are executed.
+On the admitted 3-mod-4 prime the same stop retains its odd prefix
+and the actual spare lanes for the separate true continuation. -/
+theorem mounted_binary_five_native_verdict_from_seek {C k k₀ : Nat} (live : Lanes)
+    (site : SharedSiteEndpoint.Blank) (held : FirstEulerHeld k)
+    (park : SharedSiteEulerSeat.Park) (ps : List Bool) (n w p : Nat)
+    (fit : p<2^n) (hp : 2<p) (odd : p%2=1) (afit : 5<2^w) (nz : 5%p≠0) :
+    let prime : WordHead := ⟨ps,canonicalBits n p⟩
+    let seek : SharedSiteEulerSeat.State := .seek prime [.start] park
+      (ConductorTrialPrimeTape.candidate w 5).reverse
+      FirstEulerReserve.boot.ports FirstEulerReserve.boot.residue
+    let old : BinaryFiveForward C k k₀ := .seated site fullMarkReady (.seating held seek)
+    let input : BinaryFiveNative k := ⟨site,held,(seek,.parked fullMarkReady)⟩
+    let ok := decide ((p-5%p)^((p-1)/2)%p=1)
+    binaryFiveNativeIn old = some input ∧
+      ∃ (rows : List Digit) (frame : CycleFrame) (ml mr : List EulerExponent.Mark),
+        let stop := eulerWidthSeatAt prime ⟨[],canonicalBits n (p-5%p)⟩
+          ⟨canonicalBits n (p/2)++[],[]⟩ [.start] [.start] (rows.map .raw ++ [.stop]) park ok frame
+        let final : BinaryFiveNative k := ⟨site,held,(stop,.returned ml mr)⟩
+        ChargedSegment binaryFiveNativeTick input final [] (winnerFullCap n w p) ∧
+        binaryFiveNativeVerdict final = some ok ∧ binaryFiveNativeTick final = (final,[]) ∧
+        (p%4=3 → EulerExponent.OddPrefixFrame n p 5 [] frame ∧
+          ResultReissue.EulerSpareFrame n frame) := by
+  intro prime seek old input ok
+  obtain ⟨rows,frame,out,clock,cap,_,E,hist⟩ :=
+    mounted_positive_euler_from_seek_with_odd_prefix_and_spare (C:=C) (k₀:=k₀) live
+      held park ps n w p 5 fit hp odd afit nz
+  let stop := eulerWidthSeatAt prime ⟨[],canonicalBits n (p-5%p)⟩
+    ⟨canonicalBits n (p/2)++[],[]⟩ [.start] [.start] (rows.map .raw ++ [.stop]) park ok frame
+  have E' : (execute SharedSiteEulerSeat.tick clock seek).1 = stop := by
+    simpa only [stop,eulerWidthSeatAt,List.reverse_reverse] using (congrArg Prod.fst E)
+  let a : FullSeat := (seek,.parked fullMarkReady)
+  let d := (execute fullSeatTick clock a).1
+  obtain ⟨P,F⟩ := fullSeat_run a clock (by rfl)
+  have reached : d.1 = stop := P.trans E'
+  have Q : fullSeatFit (d.1,d.2) := F
+  rw [reached] at Q
+  obtain ⟨ml,mr,M⟩ : ∃ ml mr, d.2 = .returned ml mr := Q
+  have D : d = (stop,.returned ml mr) := Prod.ext reached M
+  let wrap (q : FullSeat) : BinaryFiveNative k := ⟨site,held,q⟩
+  have Run : ChargedSegment binaryFiveNativeTick (wrap a) (wrap d) [] clock :=
+    retry_before binaryFiveNativeTick fullSeatTick (fun q => eulerWidthReady q.1)
+      wrap fullSeatStop (by intros; rfl) a d clock rfl
+  rw [D] at Run
+  obtain ⟨j,hj,T⟩ := Run
+  refine ⟨rfl,rows,frame,ml,mr,⟨j,hj.trans cap,T⟩,rfl,?_,hist⟩
+  have idle := fullSeatStop (stop,.returned ml mr) rfl
+  change (⟨site,held,(fullSeatTick (stop,.returned ml mr)).1⟩,[]) =
+    ((⟨site,held,(stop,.returned ml mr)⟩ : BinaryFiveNative k),[])
+  rw [idle]
+
 /-- Complete the observed first odd probe on the actual binary run.
 This states the physical corrected bit, not a second rational test.
 The zero row is a separate terminal observation with Mark unspent. -/
