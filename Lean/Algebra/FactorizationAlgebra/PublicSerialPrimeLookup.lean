@@ -6495,6 +6495,219 @@ theorem mounted_raw_large_first_prime_seat
   refine ⟨e,r,events,xs,ys,z,origin,short,⟨j,hj,?_⟩,request,seat⟩
   simpa only [E] using prefixRun
 
+/-- Test the actual prime-5 seek once. Return its live verdict before
+retreating; only its true branch inherits the existing orientation
+suffix. This does not select a child conductor or build a field. -/
+theorem mounted_raw_large_first_true_site
+    {C k k₀ p : Nat} {V : Type*} [Fact p.Prime] (live : Lanes)
+    (hp : 2 < p) (three : p%4=3) (hC : 1 ≤ C) (pre : List (ZMod p)) (lead : ZMod p)
+    (h : 2 ≤ pre.length) (hl : lead ≠ 0)
+    (large : PrimeFieldFactorization.PublicDispatcher.small C p pre.length = false)
+    (a b : BaseBitPair) (work : PublicHigherCutoffOperands.Work k)
+    (X : WordBitView a ⟨[],[]⟩) (Y : WordBitView b ⟨[],[]⟩)
+    (B : ∀ j, WordBitView (work.pair j) ⟨[],[]⟩)
+    (req : Request) (enc : V → List Bool) (width : Nat → Nat)
+    (records : List (Nat × V)) (hw : ∀ v ∈ records, width v.1 = (enc v.2).length)
+    (absent : p ∉ records.map Prod.fst)
+    (mounted : req.cache =
+      (SearchTape.ready (FrontHitTape.keyBits p) [] (FrontHitTape.pack enc records)).cache)
+    (dst : SharedSiteEndpoint.Blank) :
+    let raw := (PublicHigherLeadingCapture.words pre lead).flatten
+    let ps := canonicalBits (PrimeFieldFactorization.PublicFactorInputCodec.rawWidth p+1) p
+    let wire : WordHead := ⟨[],PublicSerialIngress.wire ps raw⟩
+    let query := (SearchTape.ready (FrontHitTape.keyBits p) [] (FrontHitTape.pack enc records)).query
+    let n := PublicNonmonicPowerIngress.mountedWidth p
+    let missCost := (primeGateCost p +
+      (PrimeFieldSetupLedger.lookup (SearchTape.cmpCost width) p records).2) + 1
+    ∃ (e : List Bool) (r : Row) (events xs ys : List Bool)
+      (z : WiredSchoolbookState k (Fin 6)),
+      let d := UnaryIndexTape.ready [] xs
+      let ws := UnaryIndexTape.ready [] ys
+      let old := measuredGate (C := C) wire r ⟨[],[]⟩ live d ws z
+      let held : FirstRetryHeld C k := ⟨old,req.park,query,req.cache⟩
+      let serial := hold wire r ⟨[],[]⟩ live d ws z
+      let w := SharedSiteEndpoint.span k₀ ys.length
+      let stop := SharedSiteEndpoint.bound k₀ ys.length + 1
+      let m := PublicNonmonicPowerIngress.mountedWidth p
+      let boot := FirstEulerReserve.boot
+      let i := retryPending w 5 stop dst.counterSuffix
+      let t := retryTrial w 5 (RawCandidateTrial.DivisorPorts.two w dst.trialSuffix)
+      let next : FirstRetryState C k k₀ := .active (.nextTrial held i t)
+      let opened : FirstEulerState C k k₀ := .retry (.resume held i t) boot
+      let bits := canonicalBits w 5
+      let gate : ConductorGateTape.State := .finished true [] [.lower ⟨.done true,bits.reverse,[]⟩]
+      let park : SharedSiteEulerSeat.Park :=
+        ⟨i,gate,RawCandidateLower.installed bits [] [],[.start],
+          (encode w 0 0 5).map .raw ++ .stop :: dst.trialSuffix⟩
+      let keep : FirstEulerHeld k := ⟨serial,req.park,query,req.cache⟩
+      let seek : FirstEulerState C k k₀ :=
+        .seating keep
+          (.seek r.frame.modulus r.frame.left park (ConductorTrialPrimeTape.candidate w 5).reverse
+            boot.ports boot.residue)
+      PublicHigherDerivativeRoute.Origin pre lead e r ∧
+      (UnaryIndexTape.value ys = m ∧ m < 2^ys.length ∧ 2^ys.length ≤ 2*m) ∧
+      ChargedSegment (firstEulerTick live)
+        (.retry (.prior (.prior
+          (.running wire (PublicSerialIngress.shapeRawStart C p raw a b work live))
+          ⟨[],[]⟩ (some req)) dst retryBlank retryBlank) boot) (.retry next boot)
+        (events.map Sum.inl)
+        (((PublicHigherDerivativeRoute.routeBudget pre lead e C xs ys+1)+missCost) +
+          ((1+(3*ys.length+k₀+8)+1)+sameOwnerFirstRetryCost w)) ∧
+      requestFirstEuler (.retry next boot) = some opened ∧
+      ChargedSegment (firstEulerTick live) opened seek []
+        (1+((2*w+4)+(w+1)+ConductorTrialPrimeTape.budget w 5)+1) ∧
+      ∃ (rows : List Digit) (frame : CycleFrame) (before : Nat),
+        let y := p-5%p
+        let ok := decide (y^((p-1)/2)%p=1)
+        let base : WordHead := ⟨[],canonicalBits n y⟩
+        let exp : WordHead := ⟨canonicalBits n (p/2)++[],[]⟩
+        let cols := rows.map .raw ++ [.stop]
+        let stopped := fun f => (.seating keep
+          (eulerWidthSeatAt r.frame.modulus base exp r.frame.left [.start] cols park ok f) :
+            FirstEulerState C k k₀)
+        let atBit := FirstEulerWidthState.working (stopped frame)
+        before ≤ winnerFullCap n w p ∧
+        execute (firstEulerWidthTick live) before (.working seek) = (atBit,[]) ∧
+        (ok = true →
+          ∃ (fence : FirstEulerWidthState C k k₀) (inlet : FirstEulerState C k k₀)
+            (time : Nat) (final : EulerOrientState k) (lane : EulerOrientOutput),
+          let x := (y*(y^(p/4)%p))%p
+          let u := min x (p-x)
+          execute (firstEulerWidthTick live) (n+1) atBit = (fence,[]) ∧
+          execute (firstEulerPrefixTick live) (3*n+3) (.prior fence) = (.ready inlet,[]) ∧
+          time ≤ (2*n+3)+(ConductorFixedScalarTape.affineCost n+1) ∧
+          execute (firstEulerOrientTick live) (time+(2*n+6)) (.prior (.prior (.ready inlet))) =
+            (.orient final,[]) ∧
+          final.phase = .ready lane ∧ final.outer.held = keep ∧
+          final.outer.held.serial.modulusWidth = ws ∧
+          final.outer.prime = r.frame.modulus ∧ final.outer.park = park ∧
+          final.outer.guide = r.frame.left ∧
+          (eulerOrientReadout final lane).rest = canonicalBits n u ∧
+          PrimeFieldFactorization.SharedCMWitness.eligible p 5 ∧
+          u<p ∧ (u : ZMod p)^2 = -((5 : Nat) : ZMod p) ∧ 2*(u : ZMod p) ≠ 0) := by
+  intro raw ps wire query n missCost
+  obtain ⟨e,r,events,xs,ys,z,origin,short,rawRun,opened,seat⟩ :=
+    mounted_raw_large_first_prime_seat (C := C) (k₀ := k₀) live
+      hp hC pre lead h hl large a b work X Y B req enc width records hw absent mounted dst
+  let d := UnaryIndexTape.ready [] xs
+  let ws := UnaryIndexTape.ready [] ys
+  let w := SharedSiteEndpoint.span k₀ ys.length
+  let keep : FirstEulerHeld k := ⟨hold wire r ⟨[],[]⟩ live d ws z,req.park,query,req.cache⟩
+  let bits := canonicalBits w 5
+  let gate : ConductorGateTape.State := .finished true [] [.lower ⟨.done true,bits.reverse,[]⟩]
+  let park : SharedSiteEulerSeat.Park :=
+    ⟨retryPending w 5 (SharedSiteEndpoint.bound k₀ ys.length+1) dst.counterSuffix,
+      gate,RawCandidateLower.installed bits [] [],[.start],
+      (encode w 0 0 5).map .raw ++ .stop :: dst.trialSuffix⟩
+  have P : r.frame.modulus = ⟨[],canonicalBits n p⟩ :=
+    (PublicHigherDerivativeRoute.origin_reads pre lead e r origin).1
+  have G : r.frame.left=[.start] := by
+    obtain ⟨layout,last,master,rfl,_,_,_⟩ := origin
+    rfl
+  have fit : p < 2^n := PublicNonmonicPowerIngress.mountedWidth_fits p
+  have afit : 5 < 2^w := by
+    exact lt_of_lt_of_le (by decide : 5 < (2 : Nat)^4)
+      (Nat.pow_le_pow_right (by decide : 0 < (2 : Nat)) (by
+        change 4 ≤ k₀+2*ys.length+4
+        omega))
+  have nz : 5%p ≠ 0 := by
+    intro N
+    rcases (Nat.dvd_prime (by decide : Nat.Prime 5)).mp (Nat.dvd_iff_mod_eq_zero.mpr N) with H | H
+    · omega
+    · omega
+  obtain ⟨rows,frame,_,earlier,clock,before,hc,hbefore,_,_,_,_,Z,S,Before,Tail,_⟩ :=
+    mounted_first_euler_width_retreat_from_seek_with_result_and_spare (C := C) (k₀ := k₀)
+      live keep park [] n w p 5 fit hp three afit nz
+  rw [List.reverse_reverse] at Before Tail
+  refine ⟨e,r,events,xs,ys,z,origin,short,rawRun,opened,seat,
+    rows,frame,before,hbefore.trans hc,?_,?_⟩
+  · simpa only [P,G,eulerWidthSeatAt] using Before
+  intro accepted
+  let prime : WordHead := ⟨[],canonicalBits n p⟩
+  let y := p-5%p
+  let ok := decide (y^((p-1)/2)%p=1)
+  have yes : ok=true := accepted
+  have positive : y^((p-1)/2)%p=1 := of_decide_eq_true yes
+  let qBits := (encode n 0 0 p).map Digit.p
+  let baseBits := canonicalBits n y
+  let priorBits := canonicalBits n (y^(p/4)%p)
+  let cols : List Cell := rows.map .raw ++ [.stop]
+  let base : WordHead := ⟨[],baseBits⟩
+  let exp : WordHead := ⟨canonicalBits n (p/2)++[],[]⟩
+  let f : CycleFrame :=
+    ⟨frame.roles,frame.tapes,⟨qBits.reverse,[]⟩,⟨priorBits.reverse++earlier,baseBits⟩,
+      frame.left,frame.here⟩
+  let t := selectRoles frame.roles frame.tapes
+  let loaded : CycleFrame :=
+    ⟨frame.roles,issuePhysical frame.roles ⟨⟨t.t0.past,priorBits⟩,t.t1,t.t2⟩,
+      ⟨[],qBits⟩,⟨priorBits.reverse++earlier,baseBits⟩,frame.left,frame.here⟩
+  let outer : EulerRootOuter k := ⟨keep,prime,[.start],park,base,exp,[.start],cols⟩
+  let seatAt := fun g => eulerWidthSeatAt prime base exp [.start] [.start] cols park ok g
+  let fence : FirstEulerWidthState C k k₀ := .fence (.seating keep (seatAt f))
+  let inlet : FirstEulerState C k k₀ := .seating keep (seatAt loaded)
+  have hq : qBits.length=n := by simp only [qBits,List.length_map,encode_length]
+  have hb : priorBits.length=n := canonicalBits_length n _
+  have extract : execute (firstEulerPrefixTick live) (3*n+3) (.prior fence)
+      = (.ready inlet,[]) :=
+    mounted_first_euler_prefix_at_fence live keep prime base exp [.start] [.start] cols park ok f
+      qBits priorBits earlier baseBits n hq hb rfl rfl Z
+  have spare : ResultReissue.EulerSpareFrame n loaded := by
+    simpa only [loaded,ResultReissue.EulerSpareFrame,select_issue,t] using S
+  have Yread : (selectRoles loaded.roles loaded.tapes).t0.rest = priorBits := by
+    simp only [loaded,select_issue]
+  have cells : outer.park.counter.right = RawCandidateCounter.rowsAt w 5 dst.counterSuffix := rfl
+  obtain ⟨_,time,final,lane,_,clockCap,Orient,Ret,Read,_,_⟩ :=
+    firstEulerOrient_complete_from_extracted (C := C) (k₀ := k₀) live outer loaded n w p 5
+      fit hp three (by decide) afit nz positive spare rfl rfl Yread rfl rfl dst.counterSuffix cells
+  have oriented : execute (firstEulerOrientTick live) (time+(2*n+6))
+      (.prior (.prior (.ready inlet))) = (.orient final,[]) := by
+    simpa only [inlet,seatAt,yes] using Orient
+  have own : final.phase = .ready lane ∧ final.outer.held = keep ∧
+      final.outer.held.serial.modulusWidth = ws ∧ final.outer.prime = r.frame.modulus ∧
+      final.outer.park = park ∧ final.outer.guide = r.frame.left := by
+    unfold EulerOrientReturn at Ret
+    rw [Ret,P,G]
+    exact ⟨rfl,rfl,rfl,rfl,rfl,rfl⟩
+  obtain ⟨phase,hKeep,hWidth,hPrime,hPark,hGuide⟩ := own
+  refine ⟨fence,inlet,time,final,lane,?_,extract,clockCap,oriented,
+    phase,hKeep,hWidth,hPrime,hPark,hGuide,Read,?_⟩
+  · simpa only [P,G,fence,seatAt,eulerWidthSeatAt] using Tail
+  let x := (y*(y^(p/4)%p))%p
+  let u := min x (p-x)
+  have pp : 0<p := by omega
+  have hm := Nat.mod_lt 5 pp
+  have hy : y<p := by dsimp [y]; omega
+  have h5 : ((5 : Nat) : ZMod p) ≠ 0 := by
+    intro H
+    apply nz
+    simpa only [Nat.zero_mod] using
+      (ZMod.natCast_eq_natCast_iff' 5 0 p).mp (by simpa only [Nat.cast_zero] using H)
+  have yCast : (y : ZMod p) = -((5 : Nat) : ZMod p) := by
+    simp only [y,Nat.cast_sub (Nat.le_of_lt hm),ZMod.natCast_self,zero_sub,ZMod.natCast_mod]
+  have sq : x^2%p=y := eulerRoot_word_square p y three hy positive
+  have xSq : (x : ZMod p)^2 = -((5 : Nat) : ZMod p) := by
+    simpa only [ZMod.natCast_mod,Nat.cast_pow,yCast] using congrArg (fun q : Nat => (q : ZMod p)) sq
+  have xp : x<p := Nat.mod_lt _ pp
+  have negSq : ((p-x : Nat) : ZMod p)^2 = -((5 : Nat) : ZMod p) := by
+    simpa only [Nat.cast_sub xp.le,ZMod.natCast_self,zero_sub,pow_two,neg_mul_neg] using xSq
+  have usq : (u : ZMod p)^2 = -((5 : Nat) : ZMod p) := by
+    by_cases H : x≤p-x
+    · simpa only [u,min_eq_left H] using xSq
+    · simpa only [u,min_eq_right (by omega : p-x≤x)] using negSq
+  have neTwo : (2 : ZMod p) ≠ 0 := by
+    intro H
+    have H' := (ZMod.natCast_eq_natCast_iff' 2 0 p).mp (by simpa using H)
+    rw [Nat.mod_eq_of_lt hp,Nat.zero_mod] at H'
+    omega
+  have neU : (u : ZMod p) ≠ 0 := by
+    intro H
+    rw [H,zero_pow (by decide : (2 : Nat) ≠ 0)] at usq
+    exact h5 (neg_eq_zero.mp usq.symm)
+  exact ⟨⟨hp,by decide,by decide,h5,
+    (PrimeFieldFactorization.SharedCMWitness.character_iff_square p hp h5).2
+      ⟨u,by simpa only [pow_two] using usq.symm⟩⟩,
+    lt_of_le_of_lt (min_le_left _ _) xp,usq,mul_ne_zero neTwo neU⟩
+
 end CorrectedSmallRefusal.SuccessorMarkLoan
 
 /-- The measured miss that rejected literal composite `4`, opened its actual
