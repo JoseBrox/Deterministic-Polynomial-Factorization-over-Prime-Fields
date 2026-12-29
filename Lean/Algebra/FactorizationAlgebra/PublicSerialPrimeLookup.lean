@@ -6279,6 +6279,124 @@ private theorem mounted_saved_winner_orientation (live : Lanes) (s : WinnerSnaps
       eligible words bankIn wordCap rulerCap markCap
   exact ⟨final,lane,ml,mr,run,phase,held,prime,park,guid,readout⟩
 
+/-- From the literal `serial_shape_launch` return, retain the actual raw
+width through the large gate, the original cache miss and the first retry.
+No stride row, second author, or second query is taken. -/
+theorem mounted_raw_large_first_retry
+    {C k k₀ p : Nat} {V : Type*} [Fact p.Prime] (live : Lanes)
+    (hp : 2 < p) (hC : 1 ≤ C) (pre : List (ZMod p)) (lead : ZMod p)
+    (h : 2 ≤ pre.length) (hl : lead ≠ 0)
+    (large : PrimeFieldFactorization.PublicDispatcher.small C p pre.length = false)
+    (a b : BaseBitPair) (work : PublicHigherCutoffOperands.Work k)
+    (X : WordBitView a ⟨[],[]⟩) (Y : WordBitView b ⟨[],[]⟩)
+    (B : ∀ j, WordBitView (work.pair j) ⟨[],[]⟩)
+    (req : Request) (enc : V → List Bool) (width : Nat → Nat)
+    (records : List (Nat × V)) (hw : ∀ v ∈ records, width v.1 = (enc v.2).length)
+    (absent : p ∉ records.map Prod.fst)
+    (mounted : req.cache =
+      (SearchTape.ready (FrontHitTape.keyBits p) [] (FrontHitTape.pack enc records)).cache)
+    (dst : SharedSiteEndpoint.Blank) :
+    let raw := (PublicHigherLeadingCapture.words pre lead).flatten
+    let ps := canonicalBits (PrimeFieldFactorization.PublicFactorInputCodec.rawWidth p+1) p
+    let wire : WordHead := ⟨[],PublicSerialIngress.wire ps raw⟩
+    let query := (SearchTape.ready (FrontHitTape.keyBits p) [] (FrontHitTape.pack enc records)).query
+    let missCost := (primeGateCost p +
+      (PrimeFieldSetupLedger.lookup (SearchTape.cmpCost width) p records).2) + 1
+    ∃ (e : List Bool) (r : Row) (events xs ys : List Bool)
+      (z : WiredSchoolbookState k (Fin 6)),
+      let ws := UnaryIndexTape.ready [] ys
+      let old := measuredGate (C := C) wire r ⟨[],[]⟩ live (UnaryIndexTape.ready [] xs) ws z
+      let held : FirstRetryHeld C k := ⟨old,req.park,query,req.cache⟩
+      let w := SharedSiteEndpoint.span k₀ ys.length
+      let stop := SharedSiteEndpoint.bound k₀ ys.length + 1
+      let m := PublicNonmonicPowerIngress.mountedWidth p
+      PublicHigherDerivativeRoute.Origin pre lead e r ∧
+      (UnaryIndexTape.value ys = m ∧ m < 2^ys.length ∧ 2^ys.length ≤ 2*m) ∧
+      ChargedSegment (firstRetryTick (C := C) (k₀ := k₀) live)
+        (.prior (.prior
+          (.running wire (PublicSerialIngress.shapeRawStart C p raw a b work live))
+          ⟨[],[]⟩ (some req)) dst retryBlank retryBlank)
+        (.active (.nextTrial held (retryPending w 5 stop dst.counterSuffix)
+          (retryTrial w 5 (RawCandidateTrial.DivisorPorts.two w dst.trialSuffix))))
+        (events.map Sum.inl)
+        (((PublicHigherDerivativeRoute.routeBudget pre lead e C xs ys+1)+missCost) +
+          ((1+(3*ys.length+k₀+8)+1)+sameOwnerFirstRetryCost w)) := by
+  intro raw ps wire query missCost
+  obtain ⟨e,r,events,xs,ys,z,origin,_,_,rawRun,_,_,short⟩ :=
+    PublicHigherDerivativeRoute.raw_derivative_route_short C hC pre lead h hl a b work X Y B
+  let d := UnaryIndexTape.ready [] xs
+  let ws := UnaryIndexTape.ready [] ys
+  let old := measuredGate (C := C) wire r ⟨[],[]⟩ live d ws z
+  let largeRow : PublicHigherDerivativeRoute.State C k := .large (.regular r ⟨[],[]⟩) d ws z
+  let startRow := PublicHigherDerivativeRoute.fromRaw C p raw a b work
+  have reached : ChargedSegment PublicHigherDerivativeRoute.tick startRow largeRow events
+      (PublicHigherDerivativeRoute.routeBudget pre lead e C xs ys+1) := by
+    simpa only [large,PublicHigherDerivativeRoute.reached,Bool.false_eq_true,ite_false,Nat.add_zero,
+      startRow,largeRow,d,ws] using rawRun
+  let wrap (s : PublicSerialPrimeLookup.State C k) : FirstRetryState C k k₀ :=
+    .prior s dst retryBlank retryBlank
+  let lane (s : PublicHigherDerivativeRoute.State C k) : PublicSerialPrimeLookup.State C k :=
+    .prior (.running wire (.prior (.prior (.prior (.prior s))) live)) ⟨[],[]⟩ (some req)
+  let derivativeEvent (s : PublicHigherDerivativeRoute.State C k) :
+      PublicHigherDerivativeRoute.State C k × List Event :=
+    let next := PublicHigherDerivativeRoute.tick s
+    (next.1,next.2.map Sum.inl)
+  let derivativeStop : PublicHigherDerivativeRoute.State C k → Bool
+    | .large _ _ _ _ | .small (.ready _ _) _ _ _ _ => true
+    | _ => false
+  have derivativeIdle (s : PublicHigherDerivativeRoute.State C k) (H : derivativeStop s = true) :
+      derivativeEvent s = (s,[]) := by
+    cases s with
+    | prior _ => cases H
+    | large _ _ _ _ => rfl
+    | small s _ _ _ _ => cases s <;> first | rfl | cases H
+  have derivativeGo (s : PublicHigherDerivativeRoute.State C k) (H : derivativeStop s = false) :
+      firstRetryTick live (wrap (lane s)) =
+        (wrap (lane (derivativeEvent s).1),(derivativeEvent s).2) := by
+    cases s with
+    | prior _ => rfl
+    | large _ _ _ _ => cases H
+    | small s _ _ _ _ => cases s <;> first | rfl | cases H
+  have mapRun (j : Nat) (s : PublicHigherDerivativeRoute.State C k) :
+      execute derivativeEvent j s =
+        ((execute PublicHigherDerivativeRoute.tick j s).1,
+          (execute PublicHigherDerivativeRoute.tick j s).2.map Sum.inl) := by
+    induction j generalizing s with
+    | zero => rfl
+    | succ j ih => simp only [execute.eq_2,derivativeEvent,ih,List.map_append]
+  obtain ⟨j,hj,J⟩ := reached
+  have E : execute derivativeEvent j startRow = (largeRow,events.map Sum.inl) := by
+    rw [mapRun,J]
+  obtain ⟨i,hi,P⟩ := winnerLiftBefore derivativeEvent (firstRetryTick live)
+    (fun s => wrap (lane s)) derivativeStop derivativeIdle derivativeGo j startRow largeRow _ E
+  have Dprefix : ChargedSegment (firstRetryTick live) (wrap (lane startRow))
+      (wrap (.prior old ⟨[],[]⟩ (some req))) (events.map Sum.inl)
+      (PublicHigherDerivativeRoute.routeBudget pre lead e C xs ys+1) :=
+    ⟨i,hi.trans hj,P⟩
+  let coldStop : PublicSerialPrimeLookup.State C k → Bool
+    | .lookup _ (.coldPrep _ _ _) => true
+    | _ => false
+  have coldIdle (s : PublicSerialPrimeLookup.State C k) (H : coldStop s = true) : tick live s = (s,[]) := by
+    cases s with
+    | prior | pulse => cases H
+    | lookup old a => cases a <;> first | rfl | cases H
+  have coldGo (s : PublicSerialPrimeLookup.State C k) (H : coldStop s = false) :
+      firstRetryTick live (wrap s) = (wrap (tick live s).1,(tick live s).2) := by
+    cases s with
+    | prior | pulse => rfl
+    | lookup old a => cases a <;> first | rfl | cases H
+  have miss := mounted_prime_lookup_miss (C := C) hp live live wire r ⟨[],[]⟩ d ws z
+    pre lead e origin req enc width records hw absent mounted
+  have Q : ChargedSegment (firstRetryTick live) (wrap (.prior old ⟨[],[]⟩ (some req)))
+      (wrap (.lookup old (.coldPrep req.park query req.cache))) [] missCost :=
+    winnerLiftBefore (tick live) (firstRetryTick live) wrap coldStop coldIdle coldGo
+      missCost _ _ [] miss
+  have A := mounted_cold_first_retry (C := C) (k₀ := k₀) live wire r ⟨[],[]⟩ live d ys z
+    req.park query req.cache dst
+  refine ⟨e,r,events,xs,ys,z,origin,short,?_⟩
+  simpa only [List.append_nil,wrap,lane,startRow,PublicSerialIngress.shapeRawStart,
+    PublicHigherDerivativeStrideJoin.fromRaw] using (Dprefix.join Q).join A
+
 end CorrectedSmallRefusal.SuccessorMarkLoan
 
 /-- The measured miss that rejected literal composite `4`, opened its actual
