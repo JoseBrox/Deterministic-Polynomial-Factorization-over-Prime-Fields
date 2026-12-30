@@ -606,9 +606,9 @@ theorem anchored_plateau_after_seal
     (fun j => Classical.choice (each j)) reader level cap
 
 set_option maxHeartbeats 2600000 in
-/-- Uniform seals supply the next actual issued banks without an
-equal-depth assumption. Both routes use the same guard and solver. -/
-theorem anchored_after_uniform_seal
+/-- Keep the same issued vector on readiness together with its first
+aggregate history transport. The proof does not run the guard again. -/
+theorem anchored_after_uniform_seal_with_firstLive
     (f : DenseMaskRow (ZMod p) s) (hf : φ f = A.original.source)
     (tp : Fin m → K₀)
     (hprod : A.original.source.map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j)))
@@ -629,7 +629,15 @@ theorem anchored_after_uniform_seal
       ProperSplit A.original.source (φ g) (φ h)) ∨
     (∃ (cs : Fin m → Fresh J Q) (r : SolverReply T c),
       a = .inr (cs,some r) ∧ PrimaryReachedDrive.driveAt T c old level cap = some r ∧
-      (∀ j, (r.1 j).2 = (cs j).1) ∧ AnchoredObservedOn A f tp hprod start nextPort level cap V r) := by
+      (∀ j, (r.1 j).2 = (cs j).1) ∧ AnchoredObservedOn A f tp hprod start nextPort level cap V r ∧
+       (let _ := PrimaryWindowChart.coverFact A ell
+        let _ := PrimaryWindowChart.coverFiniteDim A ell
+        let _ := PrimaryWindowChart.coverGalois A ell
+        let _ := PrimaryWindowChart.coverFact A (ell+1)
+        let _ := PrimaryWindowChart.coverFiniteDim A (ell+1)
+        let _ := PrimaryWindowChart.coverGalois A (ell+1)
+        MountedOwnerLive.Live (chart A ell) 1 (∑ j, W j) →
+          MountedOwnerLive.Live D 1 (∑ j, V j))) := by
   let iI := PrimaryWindowChart.coverFact A ell
   let iD := PrimaryWindowChart.coverFiniteDim A ell
   let iG := PrimaryWindowChart.coverGalois A ell
@@ -656,8 +664,53 @@ theorem anchored_after_uniform_seal
     rw [hOwners] at H
     exact H
   choose V h using each
-  exact ⟨V,anchored_after_issued A f hf tp hprod start nextPort old hA V
-    (fun j => Classical.choice (h j)) reader level cap⟩
+  let I := fun j => Classical.choice (h j)
+  refine ⟨V,?_⟩
+  rcases anchored_after_issued A f hf tp hprod start nextPort old hA V I reader level cap with
+    found | ⟨cs,r,hr,hd,he,obs⟩
+  · exact .inl found
+  · refine .inr ⟨cs,r,hr,hd,he,obs,?_⟩
+    exact @GrowthGeometry.live_one_from_uniform_issues K₀ _ _ p n ell d s m T G F
+      iI iG iD cI cD cG (chart A ell) D (PrimaryWindowChart.separable A ell) ds
+      (PrimaryWindowChart.tame A ell) dq (fun j => (old j).1)
+      (PrimaryWindowChart.source_step A ell) (PrimaryWindowChart.deck_step A ell)
+      (fun j => (old j).2) W V (fun j => (hBanks j).1)
+      (fun j => @PrimaryReachedDrive.Issued.geom K₀ _ _ p n ell T s m F d
+        cI cD cG D ds dq (old j).1 (old j).2 (V j) own (I j))
+      (fun j => @PrimaryReachedDrive.Issued.geometry K₀ _ _ p n ell T s m F d
+        cI cD cG D ds dq (old j).1 (old j).2 (V j) own (I j))
+
+set_option maxHeartbeats 2600000 in
+/-- Uniform seals supply the next actual issued banks without an
+equal-depth assumption. Both routes use the same guard and solver. -/
+theorem anchored_after_uniform_seal
+    (f : DenseMaskRow (ZMod p) s) (hf : φ f = A.original.source)
+    (tp : Fin m → K₀)
+    (hprod : A.original.source.map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j)))
+    (start : Fin m) (nextPort : RetainedScalarRootPort J Q) (old : Banks KO n s m)
+    (hA : Anchored (nativeWord A ell f) (chart A ell).zeta d (owners A ell tp) old)
+    (W : Fin m → SplitCoverDivisor G Q)
+    (hBanks : let _ := PrimaryWindowChart.coverFact A ell
+      let _ := PrimaryWindowChart.coverFiniteDim A ell
+      let _ := PrimaryWindowChart.coverGalois A ell
+      ∀ j, MountedOwnerSeal.RoundedBank (chart A ell) (PrimaryWindowChart.separable A ell)
+        (PrimaryWindowChart.tame A ell) (MountedOwnerSeal.aggregatePacket (old j).2) (W j) ∧
+        MountedFirstIssued.Readback (chart A ell) (PrimaryWindowChart.separable A ell) (old j).2 (W j))
+    (reader : PrimeFieldScalarReader (K := J) p) (level cap : ℕ) :
+    ∃ V : Fin m → SplitCoverDivisor F Q,
+    let c := PrimaryAnchoredDrive.ctx A ell f tp start nextPort
+    let a := drive T reader c (Fintype.card J) old level cap
+    (∃ (i : Fin m) (x : Fresh J Q) (g h : DenseMaskRow (ZMod p) s), a = .inl (.inr (i,x,g,h)) ∧
+      ProperSplit A.original.source (φ g) (φ h)) ∨
+    (∃ (cs : Fin m → Fresh J Q) (r : SolverReply T c),
+      a = .inr (cs,some r) ∧ PrimaryReachedDrive.driveAt T c old level cap = some r ∧
+      (∀ j, (r.1 j).2 = (cs j).1) ∧ AnchoredObservedOn A f tp hprod start nextPort level cap V r) := by
+  obtain ⟨V,H⟩ := anchored_after_uniform_seal_with_firstLive A f hf tp hprod start
+    nextPort old hA W hBanks reader level cap
+  refine ⟨V,?_⟩
+  rcases H with found | ⟨cs,r,hr,hd,he,obs,_⟩
+  · exact .inl found
+  · exact .inr ⟨cs,r,hr,hd,he,obs⟩
 
 
 end

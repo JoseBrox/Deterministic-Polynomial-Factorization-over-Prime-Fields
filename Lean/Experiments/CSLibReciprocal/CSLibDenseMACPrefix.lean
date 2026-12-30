@@ -13654,15 +13654,84 @@ private theorem macBRCutLead_onlyScratch {N : Nat} (ports : ResidentTapeLanes 8 
       rw [K,macBRCutLeadAt] at At
       exact (Away _ (show j=ports.address (coldSubPort 3 (macCompareLane i).2) from At.symm)).elim
 
+private theorem macBRAlignFromSplit {N : Nat} (ports : ResidentTapeLanes 4 N)
+    (bank : Fin N → Tape Bool) (ap ar bp br low high gs : List PackedCell)
+    (TA : ar.reverse++ap=high.reverse++low.reverse) (TB : br.reverse++bp=gs.reverse)
+    (L : high.length=gs.length)
+    (On : ∀ side v, bank (ports.address (macComparePort side v))=
+      macPackedTape (if side then ⟨bp,br⟩ else ⟨ap,ar⟩) v) :
+    let A := residentTapeMachine ports denseMACAlign
+    let x := A.run ((ar.length+1)+(br.length+1)+(gs.length+1)) (.seekTarget,bank)
+    x.1=.ready ∧ A.step x=none ∧
+      (∀ side v, x.2 (ports.address (macComparePort side v))=
+        macPackedTape (if side then ⟨[],gs⟩ else ⟨low.reverse,high⟩) v) ∧
+      ∀ a, ports.select a=none → x.2 a=bank a := by
+  intro A x
+  let s : MACAlign := ⟨.seekTarget,⟨ap,ar⟩,⟨bp,br⟩⟩
+  let t : MACAlign := ⟨.seekDivisor,⟨high.reverse++low.reverse,[]⟩,⟨bp,br⟩⟩
+  let u : MACAlign := ⟨.retreat,⟨high.reverse++low.reverse,[]⟩,⟨gs.reverse,[]⟩⟩
+  let z : MACAlign := ⟨.ready,⟨low.reverse,high⟩,⟨[],gs⟩⟩
+  have E₁ : execute PublicRemainderCancel.alignTick (ar.length+1) s=(t,[]) := by
+    simpa only [s,t,TA] using
+      (mac_origin FactorizationAlgebra.PublicRemainderCancel
+        PrimeFieldTapeLedger.ReducedAddTape.PublicRemainderCancel.scanTarget)
+        ap ar (⟨bp,br⟩ : PackedHead)
+  have E₂ : execute PublicRemainderCancel.alignTick (br.length+1) t=(u,[]) := by
+    simpa only [t,u,TB] using
+      (mac_origin FactorizationAlgebra.PublicRemainderCancel
+        PrimeFieldTapeLedger.ReducedAddTape.PublicRemainderCancel.scanDivisor)
+        bp br (⟨high.reverse++low.reverse,[]⟩ : PackedHead)
+  have E₃ : execute PublicRemainderCancel.alignTick (gs.length+1) u=(z,[]) := by
+    simpa only [u,z,List.length_reverse,List.reverse_reverse,List.append_nil] using
+      (mac_origin FactorizationAlgebra.PublicRemainderCancel
+        PrimeFieldTapeLedger.ReducedAddTape.PublicRemainderCancel.retreat)
+        high.reverse gs.reverse low.reverse [] [] (by simpa only [List.length_reverse] using L)
+  have Init : residentTapeView ports (.seekTarget,bank)=macAlignImage s := by
+    refine Prod.ext rfl (funext fun j => ?_)
+    have H := On (macCompareLane j).1 (macCompareLane j).2
+    change bank (ports.address (macCompareLane.symm (macCompareLane j)))=_ at H
+    rw [Equiv.symm_apply_apply] at H
+    cases K : (macCompareLane j).1 <;> simpa only [s,macAlignImage,macCompareImage,
+      residentTapeView,macCompareTape,macAlignOffset,K,Bool.false_eq_true,ite_true,ite_false] using H
+  have A₁ : denseMACAlign.run (ar.length+1) (macAlignImage s)=macAlignImage t := by
+    rw [macAlignExecute,E₁]
+  have A₂ : denseMACAlign.run (br.length+1) (macAlignImage t)=macAlignImage u := by
+    rw [macAlignExecute,E₂]
+  have A₃ : denseMACAlign.run (gs.length+1) (macAlignImage u)=macAlignImage z := by
+    rw [macAlignExecute,E₃]
+  have Run : denseMACAlign.run ((ar.length+1)+(br.length+1)+(gs.length+1)) (macAlignImage s)=
+      macAlignImage z := by
+    rw [show (ar.length+1)+(br.length+1)+(gs.length+1)=
+      (ar.length+1)+((br.length+1)+(gs.length+1)) from Nat.add_assoc _ _ _]
+    rw [FixedBitMultitape.run_add,A₁,FixedBitMultitape.run_add,A₂,A₃]
+  have View : residentTapeView ports x=macAlignImage z :=
+    ((residentTapeRun ports denseMACAlign (.seekTarget,bank) _).1.trans
+      ((congrArg (denseMACAlign.run _) Init).trans Run))
+  have Tag : x.1=.ready := congrArg Prod.fst View
+  refine ⟨Tag,?_,?_,(residentTapeRun ports denseMACAlign (.seekTarget,bank) _).2⟩
+  · rw [show x=(.ready,x.2) from Prod.ext Tag rfl]
+    rfl
+  · intro side v
+    have H := congrFun (congrArg Prod.snd View) (macComparePort side v)
+    cases side <;> simpa only [macAlignImage,macAlignOffset,macComparePort,macCompareImage,
+      macCompareTape,residentTapeView,z,Equiv.apply_symm_apply,Bool.false_eq_true,ite_true,ite_false] using H
+
 set_option maxRecDepth 10000 in
 set_option maxHeartbeats 1500000 in
-theorem mountedDenseMACBRFirstCutCoreWithLoansAndVisit {p N : Nat} [Fact p.Prime]
+private theorem mountedDenseMACBRFirstCutCoreOfAlign {p N : Nat} [Fact p.Prime]
     (ports : ResidentTapeLanes 8 N) (bank : Fin N → Tape Bool) (low high gs : List (ZMod p))
     (L : high.length=gs.length)
-    (X : ∀ v, bank (ports.address (coldSubPort 0 v))=
-      macPackedTape ⟨(PublicFactorInputCodec.paddedCoefficients (low++high)).reverse,[]⟩ v)
-    (G : ∀ v, bank (ports.address (coldSubPort 1 v))=
-      macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients gs⟩ v)
+    (start : MACAlignMode) (a : Nat)
+    (Align :
+      let la := macBRCutAlignPorts ports
+      let A := residentTapeMachine la denseMACAlign
+      let mid := A.run a (start,bank)
+      mid.1=.ready ∧ A.step mid=none ∧
+        (∀ side v, mid.2 (la.address (macComparePort side v))=
+          macPackedTape (if side then ⟨[],PublicFactorInputCodec.paddedCoefficients gs⟩ else
+            ⟨(PublicFactorInputCodec.paddedCoefficients low).reverse,
+              PublicFactorInputCodec.paddedCoefficients high⟩) v) ∧
+        ∀ j, la.select j=none → mid.2 j=bank j)
     (P : ∀ v, bank (ports.address (coldSubPort 2 v))=
       prepackedWordTape [] (canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p) v)
     (H : ∀ v, bank (ports.address (coldSubPort 3 v))=Tape.mk₁ []) :
@@ -13670,10 +13739,10 @@ theorem mountedDenseMACBRFirstCutCoreWithLoansAndVisit {p N : Nat} [Fact p.Prime
     ∃ (j : Nat) (out : FixedBitMultitape.Config
         ((MACAlignMode ⊕ ColdPackedSubPhase) ⊕ PublicHigherDerivativeTrim.Phase) N)
         (kept : List (ZMod p)),
-      j ≤ 2*((PublicFactorInputCodec.paddedCoefficients gs).length+1)+
+      j ≤ a+
         gs.length*(1+(diffCost w+1))+3+
         PublicRemainderDecision.tailCost w ((w+1)*(low++high).length) (low++high).length ∧
-      (denseMACBRFirstCutCore ports).runToHalt j (.inl (.inl .seekDivisor),bank)=some (j,out) ∧
+      (denseMACBRFirstCutCore ports).runToHalt j (.inl (.inl start),bank)=some (j,out) ∧
       ((kept=[] ∧ out.1=.inr .tail) ∨ (PublicFactorInputCodec.CanonicalDense kept ∧
         PublicFactorOutputCodec.ofDense kept≠0 ∧ out.1=.inr .done)) ∧
       PublicFactorOutputCodec.ofDense kept=PublicFactorOutputCodec.ofDense (low++high.zipWith (· - ·) gs) ∧
@@ -13683,7 +13752,11 @@ theorem mountedDenseMACBRFirstCutCoreWithLoansAndVisit {p N : Nat} [Fact p.Prime
         macPackedTape ⟨(PublicFactorInputCodec.paddedCoefficients gs).reverse,[]⟩ v) ∧
       (∀ a, ports.select a=none → out.2 a=bank a) ∧ DenseMACBRCutLoans p ports out.2 ∧
       (out.1=.inr .done → DenseMACPositiveTrimVisit Sum.inr
-        (denseMACBRFirstCutCore ports) (.inl (.inl .seekDivisor),bank) kept.length) := by
+        (denseMACBRFirstCutCore ports) (.inl (.inl start),bank) kept.length) ∧
+      ∃ (t : Nat) (dst : FixedBitMultitape.Config (MACAlignMode ⊕ ColdPackedSubPhase) N),
+        (denseMACBRAlignedSub ports).runToHalt t (.inl start,bank)=some (t,dst) ∧ dst.1=.inr .ready ∧
+        ∀ v, dst.2 ((coldSubTargetPorts ports).address (finTwoEquiv.symm v))=
+          macPackedTape ⟨(PublicFactorInputCodec.paddedCoefficients (low++high.zipWith (· - ·) gs)).reverse,[]⟩ v := by
   intro w
   let C := @PublicFactorInputCodec.paddedCoefficients p
   let u := low++high.zipWith (· - ·) gs
@@ -13691,20 +13764,11 @@ theorem mountedDenseMACBRFirstCutCoreWithLoansAndVisit {p N : Nat} [Fact p.Prime
   let A := residentTapeMachine la denseMACAlign
   let B := residentTapeMachine ports coldPackedSubtract
   let AB := denseMACBRAlignedSub ports
-  let s : FixedBitMultitape.Config MACAlignMode N := (.seekDivisor,bank)
-  let a := 2*((C gs).length+1)
+  let s : FixedBitMultitape.Config MACAlignMode N := (start,bank)
   let mid := A.run a s
   have CE (a b : List (ZMod p)) : C (a++b)=C a++C b := by
     simp only [C,PublicFactorInputCodec.paddedCoefficients,framedWords,List.map_append,List.flatMap_append]
-  have AlignOn (side v : Bool) : bank (la.address (macComparePort side v))=
-      macPackedTape (if side then ⟨[],C gs⟩ else ⟨(C low++C high).reverse,[]⟩) v := by
-    change bank ((macBRCutAlignPorts ports).address (macComparePort side v))=_
-    rw [macBRCutAlignAt]
-    cases side
-    · simpa only [macBRCutAlignRole,Bool.false_eq_true,ite_false,←CE] using X v
-    · exact G v
-  have Len : (C high).length=(C gs).length := by simp only [C,macComparePaddedLength,L]
-  obtain ⟨AT,AH,Placed,AFrame⟩ := macBRAlignFromRight la bank (C low) (C high) (C gs) Len AlignOn
+  obtain ⟨AT,AH,Placed,AFrame⟩ := Align
   have Alive : macBRAligned mid.1=true := by rw [AT]; rfl
   obtain ⟨i,I,Enter⟩ := macPaidThen_first A B macBRAligned .choose s mid a rfl AH Alive
   let r : WordHead := ⟨[],canonicalBits w p⟩
@@ -13761,18 +13825,18 @@ theorem mountedDenseMACBRFirstCutCoreWithLoansAndVisit {p N : Nat} [Fact p.Prime
     (residentTapeRun ports coldPackedSubtract b (q+1)).1.trans
       ((congrArg (coldPackedSubtract.run (q+1)) Init).trans Body.1)
   have Ready : dst.1=.ready := congrArg Prod.fst View
-  have Whole : AB.run (i+(q+1)) (.inl .seekDivisor,bank)=(.inr .ready,dst.2) := by
-    change (macPaidThen A B macBRAligned .choose).run (i+(q+1)) (.inl .seekDivisor,bank)=_
+  have Whole : AB.run (i+(q+1)) (.inl start,bank)=(.inr .ready,dst.2) := by
+    change (macPaidThen A B macBRAligned .choose).run (i+(q+1)) (.inl start,bank)=_
     rw [FixedBitMultitape.run_add,Enter]
     have K := macPaidThen_last A B macBRAligned .choose (q+1) b
     change (macPaidThen A B macBRAligned .choose).run (q+1) (.inr .choose,mid.2)=
       (.inr dst.1,dst.2) at K
     rw [K,Ready]
   have Halt : AB.step (.inr .ready,dst.2)=none := rfl
-  obtain ⟨t,T,Trace⟩ := AB.runToHalt_of_run (.inl .seekDivisor,bank) (i+(q+1)) (Whole.symm ▸ Halt)
+  obtain ⟨t,T,Trace⟩ := AB.runToHalt_of_run (.inl start,bank) (i+(q+1)) (Whole.symm ▸ Halt)
   have First := (mac_origin CSLibReciprocalSeedTransfer
     PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.seedFirstHaltFuel) AB
-      (.inl .seekDivisor,bank) _ _ t Trace
+      (.inl start,bank) _ _ t Trace
   rw [Whole] at First
   have OnZ (v : Bool) : dst.2 ((coldSubTargetPorts ports).address (finTwoEquiv.symm v))=
       macPackedTape ⟨(C u).reverse,[]⟩ v := by
@@ -13784,13 +13848,14 @@ theorem mountedDenseMACBRFirstCutCoreWithLoansAndVisit {p N : Nat} [Fact p.Prime
     exact E
   obtain ⟨j,out,kept,J,Done,Shape,Value,Read,TFrame,Visit⟩ :=
     mountedDenseMACTrimCanonicalNonzeroWithVisit AB (coldSubTargetPorts ports) macBRSubReady
-      (.inl .seekDivisor,bank) (.inr .ready,dst.2) t u First rfl OnZ
-  refine ⟨j,out,kept,?_,Done,Shape,Value,?_,?_,?_,?_,Visit⟩
+      (.inl start,bank) (.inr .ready,dst.2) t u First rfl OnZ
+  refine ⟨j,out,kept,?_,Done,Shape,Value,?_,?_,?_,?_,Visit,
+    ⟨t,(.inr .ready,dst.2),First,rfl,OnZ⟩⟩
   · have U : u.length=(low++high).length := by simp [u,List.length_zipWith,L]
     change j ≤ t+1+PublicRemainderDecision.tailCost w ((w+1)*u.length) u.length at J
     rw [U] at J
     simp only [List.length_map, L] at Q
-    change i ≤ 2*((PublicFactorInputCodec.paddedCoefficients gs).length+1)+1 at I
+    change i ≤ a+1 at I
     omega
   · intro v
     have E := Read v
@@ -13831,6 +13896,103 @@ theorem mountedDenseMACBRFirstCutCoreWithLoansAndVisit {p N : Nat} [Fact p.Prime
       have B : macPackedTape (coldDiffWord h) v=Tape.mk₁ [] := by cases v <;> rfl
       exact (TFrame _ (macBRCutTrimOff ports _ (macBRCutRoleNe ports (by decide : (3 : Fin 4)≠0) v))).trans
         (E.trans B)
+
+set_option maxRecDepth 10000 in
+set_option maxHeartbeats 1500000 in
+theorem mountedDenseMACBRFirstCutCoreWithLoansAndVisit {p N : Nat} [Fact p.Prime]
+    (ports : ResidentTapeLanes 8 N) (bank : Fin N → Tape Bool) (low high gs : List (ZMod p))
+    (L : high.length=gs.length)
+    (X : ∀ v, bank (ports.address (coldSubPort 0 v))=
+      macPackedTape ⟨(PublicFactorInputCodec.paddedCoefficients (low++high)).reverse,[]⟩ v)
+    (G : ∀ v, bank (ports.address (coldSubPort 1 v))=
+      macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients gs⟩ v)
+    (P : ∀ v, bank (ports.address (coldSubPort 2 v))=
+      prepackedWordTape [] (canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p) v)
+    (H : ∀ v, bank (ports.address (coldSubPort 3 v))=Tape.mk₁ []) :
+    let w := PublicNonmonicPowerIngress.mountedWidth p
+    ∃ (j : Nat) (out : FixedBitMultitape.Config
+        ((MACAlignMode ⊕ ColdPackedSubPhase) ⊕ PublicHigherDerivativeTrim.Phase) N)
+        (kept : List (ZMod p)),
+      j ≤ 2*((PublicFactorInputCodec.paddedCoefficients gs).length+1)+
+        gs.length*(1+(diffCost w+1))+3+
+        PublicRemainderDecision.tailCost w ((w+1)*(low++high).length) (low++high).length ∧
+      (denseMACBRFirstCutCore ports).runToHalt j (.inl (.inl .seekDivisor),bank)=some (j,out) ∧
+      ((kept=[] ∧ out.1=.inr .tail) ∨ (PublicFactorInputCodec.CanonicalDense kept ∧
+        PublicFactorOutputCodec.ofDense kept≠0 ∧ out.1=.inr .done)) ∧
+      PublicFactorOutputCodec.ofDense kept=PublicFactorOutputCodec.ofDense (low++high.zipWith (· - ·) gs) ∧
+      (∀ v, out.2 (ports.address (coldSubPort 0 v))=
+        macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients kept⟩ v) ∧
+      (∀ v, out.2 (ports.address (coldSubPort 1 v))=
+        macPackedTape ⟨(PublicFactorInputCodec.paddedCoefficients gs).reverse,[]⟩ v) ∧
+      (∀ a, ports.select a=none → out.2 a=bank a) ∧ DenseMACBRCutLoans p ports out.2 ∧
+      (out.1=.inr .done → DenseMACPositiveTrimVisit Sum.inr
+        (denseMACBRFirstCutCore ports) (.inl (.inl .seekDivisor),bank) kept.length) := by
+  let C := @PublicFactorInputCodec.paddedCoefficients p
+  let la := macBRCutAlignPorts ports
+  have CE (a b : List (ZMod p)) : C (a++b)=C a++C b := by
+    simp only [C,PublicFactorInputCodec.paddedCoefficients,framedWords,List.map_append,List.flatMap_append]
+  have AlignOn (side v : Bool) : bank (la.address (macComparePort side v))=
+      macPackedTape (if side then ⟨[],C gs⟩ else ⟨(C low++C high).reverse,[]⟩) v := by
+    change bank ((macBRCutAlignPorts ports).address (macComparePort side v))=_
+    rw [macBRCutAlignAt]
+    cases side
+    · simpa only [macBRCutAlignRole,Bool.false_eq_true,ite_false,←CE] using X v
+    · exact G v
+  have Len : (C high).length=(C gs).length := by simp only [C,macComparePaddedLength,L]
+  obtain ⟨j,out,kept,J,Run,Shape,Value,Read,Div,Park,Loans,Visit,_⟩ :=
+    mountedDenseMACBRFirstCutCoreOfAlign ports bank low high gs L .seekDivisor
+      (2*((C gs).length+1)) (macBRAlignFromRight la bank (C low) (C high) (C gs) Len AlignOn) P H
+  exact ⟨j,out,kept,J,Run,Shape,Value,Read,Div,Park,Loans,Visit⟩
+
+set_option maxRecDepth 10000 in
+set_option maxHeartbeats 1500000 in
+theorem mountedDenseMACBRFirstCutCoreFromSplitWithLoansAndVisit {p N : Nat} [Fact p.Prime]
+    (ports : ResidentTapeLanes 8 N) (bank : Fin N → Tape Bool) (low high gs : List (ZMod p))
+    (L : high.length=gs.length)
+    (ap ar bp br : List PackedCell)
+    (TA : ar.reverse++ap=(PublicFactorInputCodec.paddedCoefficients high).reverse++
+      (PublicFactorInputCodec.paddedCoefficients low).reverse)
+    (TB : br.reverse++bp=(PublicFactorInputCodec.paddedCoefficients gs).reverse)
+    (X : ∀ v, bank (ports.address (coldSubPort 0 v))=macPackedTape ⟨ap,ar⟩ v)
+    (G : ∀ v, bank (ports.address (coldSubPort 1 v))=macPackedTape ⟨bp,br⟩ v)
+    (P : ∀ v, bank (ports.address (coldSubPort 2 v))=
+      prepackedWordTape [] (canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p) v)
+    (H : ∀ v, bank (ports.address (coldSubPort 3 v))=Tape.mk₁ []) :
+    let w := PublicNonmonicPowerIngress.mountedWidth p
+    ∃ (j : Nat) (out : FixedBitMultitape.Config
+        ((MACAlignMode ⊕ ColdPackedSubPhase) ⊕ PublicHigherDerivativeTrim.Phase) N)
+        (kept : List (ZMod p)),
+      j ≤ (ar.length+1)+(br.length+1)+((PublicFactorInputCodec.paddedCoefficients gs).length+1)+
+        gs.length*(1+(diffCost w+1))+3+
+        PublicRemainderDecision.tailCost w ((w+1)*(low++high).length) (low++high).length ∧
+      (denseMACBRFirstCutCore ports).runToHalt j (.inl (.inl .seekTarget),bank)=some (j,out) ∧
+      ((kept=[] ∧ out.1=.inr .tail) ∨ (PublicFactorInputCodec.CanonicalDense kept ∧
+        PublicFactorOutputCodec.ofDense kept≠0 ∧ out.1=.inr .done)) ∧
+      PublicFactorOutputCodec.ofDense kept=PublicFactorOutputCodec.ofDense (low++high.zipWith (· - ·) gs) ∧
+      (∀ v, out.2 (ports.address (coldSubPort 0 v))=
+        macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients kept⟩ v) ∧
+      (∀ v, out.2 (ports.address (coldSubPort 1 v))=
+        macPackedTape ⟨(PublicFactorInputCodec.paddedCoefficients gs).reverse,[]⟩ v) ∧
+      (∀ a, ports.select a=none → out.2 a=bank a) ∧ DenseMACBRCutLoans p ports out.2 ∧
+      (out.1=.inr .done → DenseMACPositiveTrimVisit Sum.inr
+        (denseMACBRFirstCutCore ports) (.inl (.inl .seekTarget),bank) kept.length) ∧
+      ∃ (t : Nat) (dst : FixedBitMultitape.Config (MACAlignMode ⊕ ColdPackedSubPhase) N),
+        (denseMACBRAlignedSub ports).runToHalt t (.inl .seekTarget,bank)=some (t,dst) ∧ dst.1=.inr .ready ∧
+        ∀ v, dst.2 ((coldSubTargetPorts ports).address (finTwoEquiv.symm v))=
+          macPackedTape ⟨(PublicFactorInputCodec.paddedCoefficients (low++high.zipWith (· - ·) gs)).reverse,[]⟩ v := by
+  let C := @PublicFactorInputCodec.paddedCoefficients p
+  let la := macBRCutAlignPorts ports
+  have AlignOn (side v : Bool) : bank (la.address (macComparePort side v))=
+      macPackedTape (if side then ⟨bp,br⟩ else ⟨ap,ar⟩) v := by
+    change bank ((macBRCutAlignPorts ports).address (macComparePort side v))=_
+    rw [macBRCutAlignAt]
+    cases side
+    · exact X v
+    · exact G v
+  have Len : (C high).length=(C gs).length := by simp only [C,macComparePaddedLength,L]
+  exact mountedDenseMACBRFirstCutCoreOfAlign ports bank low high gs L .seekTarget
+    ((ar.length+1)+(br.length+1)+((C gs).length+1))
+    (macBRAlignFromSplit la bank ap ar bp br (C low) (C high) (C gs) TA TB Len AlignOn) P H
 
 /-- The existing loaned cut receipt, omitting only the intermediate visit. -/
 theorem mountedDenseMACBRFirstCutCoreWithLoans {p N : Nat} [Fact p.Prime]

@@ -109,6 +109,187 @@ private theorem finite_coeff_of_ideal (U Z : V₀)
   change ((U (.inl a)).toNat : ℤ) = ((Z (.inl a)).toNat : ℤ) at H
   simpa only [Int.toNat_of_nonneg (hU a),Int.toNat_of_nonneg (hV a)] using H
 
+omit [IsGalois (RatFunc K) (CoverFunctionField F (n+1))]
+  [IsGalois (RatFunc E) (CoverFunctionField (F.map e) (n+1))]
+  [FiniteDimensional (RatFunc K) (CoverFunctionField F (n+1))]
+  [FiniteDimensional (RatFunc E) (CoverFunctionField (F.map e) (n+1))] in
+private theorem coverMap_affine (a : B) :
+    letI : Algebra K E := e.toAlgebra
+    FixedCoverCoordinates.coverMap (E := E) F Q (algebraMap B L a) =
+      algebraMap B₀ L₀ (ρ a) := by
+  let _ : Algebra K E := e.toAlgebra
+  change _ = _
+  have hbase (x : K[X]) :
+      FixedCoverCoordinates.coverMap (E := E) F Q
+        (algebraMap B L (algebraMap K[X] B x)) =
+      algebraMap B₀ L₀ (algebraMap E[X] B₀ (x.map e)) := by
+    rw [← IsScalarTower.algebraMap_apply K[X] B L,
+      ← IsScalarTower.algebraMap_apply E[X] B₀ L₀,
+      IsScalarTower.algebraMap_apply K[X] (RatFunc K) L,
+      IsScalarTower.algebraMap_apply E[X] (RatFunc E) L₀]
+    change FixedCoverCoordinates.coverMap (E := E) F Q
+        (AdjoinRoot.of _ (algebraMap K[X] (RatFunc K) x)) =
+      AdjoinRoot.of _ (algebraMap E[X] (RatFunc E) (x.map e))
+    let base₀ : RatFunc E →+* L₀ := AdjoinRoot.of (coverKummerPolynomial F₀ Q)
+    calc
+      _ = base₀ (FixedCoverCoordinates.ratMap (algebraMap K E)
+          (algebraMap K[X] (RatFunc K) x)) :=
+        FixedCoverCoordinates.coverMap_of (E := E) F Q _
+      _ = base₀ (algebraMap E[X] (RatFunc E) (x.map (algebraMap K E))) :=
+        congrArg base₀ (FixedCoverCoordinates.ratMap_polynomial (algebraMap K E) x)
+      _ = _ := congrArg (fun p : E[X] => base₀ (algebraMap E[X] (RatFunc E) p))
+        (congrArg (fun θ : K →+* E => x.map θ) (RingHom.algebraMap_toAlgebra e))
+  obtain ⟨v,rfl⟩ := (β).equivFun.symm.surjective a
+  rw [AffineFieldExtension.affineMap_coords e F Q D.zeta (splitInfinity_primitive D)
+    hq hs.squarefree D₀.zeta (splitInfinity_primitive D₀) hq₀ hs₀.squarefree v]
+  let emb : B →+* L := algebraMap B L
+  let emb₀ : B₀ →+* L₀ := algebraMap B₀ L₀
+  let M : L →+* L₀ := FixedCoverCoordinates.coverMap (E := E) F Q
+  let sumHom : B →+ L₀ := (M.comp emb).toAddMonoidHom
+  let sumHom₀ : B₀ →+ L₀ := emb₀.toAddMonoidHom
+  rw [Module.Basis.equivFun_symm_apply, Module.Basis.equivFun_symm_apply]
+  change sumHom (∑ i, v i • (β) i) = sumHom₀ (∑ i, (v i).map e • (β₀) i)
+  rw [map_sum sumHom, map_sum sumHom₀]
+  apply Finset.sum_congr rfl
+  intro i _
+  have hb : M (emb ((β) i)) = emb₀ ((β₀) i) := by
+    change M (algebraMap B L ((β) i)) = algebraMap B₀ L₀ ((β₀) i)
+    have hY : M (AdjoinRoot.root (coverKummerPolynomial F Q)) =
+        AdjoinRoot.root (coverKummerPolynomial F₀ Q) :=
+      FixedCoverCoordinates.coverMap_y (E := E) F Q
+    rw [affineMonomialBasis_value, affineMonomialBasis_value, map_pow M, hY]
+  rw [Algebra.smul_def (v i) ((β) i), Algebra.smul_def ((v i).map e) ((β₀) i)]
+  change M (emb (algebraMap K[X] B (v i) * (β) i)) =
+    emb₀ (algebraMap E[X] B₀ ((v i).map e) * (β₀) i)
+  rw [emb.map_mul, M.map_mul, emb₀.map_mul]
+  exact congrArg₂ (· * ·) (hbase (v i)) hb
+
+omit [IsGalois (RatFunc K) (CoverFunctionField F (n+1))]
+  [IsGalois (RatFunc E) (CoverFunctionField (F.map e) (n+1))]
+  [FiniteDimensional (RatFunc K) (CoverFunctionField F (n+1))]
+  [FiniteDimensional (RatFunc E) (CoverFunctionField (F.map e) (n+1))] in
+private theorem map_affineLatticeMapsInto (I J : Ideal B) (c : L)
+    (h : AffineLatticeMapsInto I J c) :
+    letI : Algebra K E := e.toAlgebra
+    AffineLatticeMapsInto (I.map ρ) (J.map ρ)
+      (FixedCoverCoordinates.coverMap (E := E) F Q c) := by
+  let _ : Algebra K E := e.toAlgebra
+  let c₀ := FixedCoverCoordinates.coverMap (E := E) F Q c
+  change AffineLatticeMapsInto (I.map ρ) (J.map ρ) c₀
+  let emb : B₀ →+* L₀ := algebraMap B₀ L₀
+  let S : Ideal B₀ :=
+    { carrier := {x | ∃ y : B₀, y ∈ J.map ρ ∧ emb y = c₀ * emb x}
+      zero_mem' := ⟨0, (J.map ρ).zero_mem, by rw [emb.map_zero, mul_zero]⟩
+      add_mem' := fun {x z} hx hz => by
+        obtain ⟨y,hy,hxy⟩ := hx
+        obtain ⟨w,hw,hzw⟩ := hz
+        refine ⟨y+w, (J.map ρ).add_mem hy hw, ?_⟩
+        rw [emb.map_add y w, emb.map_add x z, hxy, hzw, mul_add]
+      smul_mem' := fun r x hx => by
+        obtain ⟨y,hy,hxy⟩ := hx
+        refine ⟨r*y, (J.map ρ).mul_mem_left r hy, ?_⟩
+        change emb (r*y) = c₀ * emb (r*x)
+        rw [emb.map_mul r y, emb.map_mul r x, hxy]
+        ac_rfl }
+  have le : I.map ρ ≤ S := Ideal.map_le_iff_le_comap.mpr (fun x hx => by
+    obtain ⟨y,hy,hxy⟩ := h x hx
+    refine ⟨ρ y, Ideal.mem_map_of_mem ρ hy, ?_⟩
+    change algebraMap B₀ L₀ (ρ y) =
+      FixedCoverCoordinates.coverMap (E := E) F Q c * algebraMap B₀ L₀ (ρ x)
+    rw [← coverMap_affine e D hs hq D₀ hs₀ hq₀ y,
+      ← coverMap_affine e D hs hq D₀ hs₀ hq₀ x, hxy, map_mul])
+  intro x hx
+  exact le hx
+
+local notation "δ" => coverPrincipalFinsuppDeck D
+local notation "δ₀" => coverPrincipalFinsuppDeck D₀
+
+/-- The actual old unit with the first-seal second deck difference has
+that same signed finite balance on the exactly extended effective ideal. -/
+theorem first_live_finite_of_ideal_map (hz : e D.zeta = D₀.zeta)
+    (W : V) (U : V₀) (hW : ∀ x : P, 0 ≤ W (.inl x))
+    (hU : ∀ x : P₀, 0 ≤ U (.inl x))
+    (hMap : (effectiveAffineIdeal (roundedOrbitExponents W)).map ρ =
+      effectiveAffineIdeal (roundedOrbitExponents U))
+    (c : Lˣ)
+    (hOld : ∀ x : P, coverPrincipalFinsupp D c (.inl x) =
+      W (.inl x) + (δ^[2] W) (.inl x) -
+        ((δ^[1] W) (.inl x) + (δ^[1] W) (.inl x))) :
+    letI : Algebra K E := e.toAlgebra
+    ∀ x : P₀,
+      coverPrincipalFinsupp D₀
+        (Units.map (FixedCoverCoordinates.coverMap (E := E) F Q).toMonoidHom c) (.inl x) =
+      U (.inl x) + (δ₀^[2] U) (.inl x) -
+        ((δ₀^[1] U) (.inl x) + (δ₀^[1] U) (.inl x)) := by
+  let _ : Algebra K E := e.toAlgebra
+  let M := FixedCoverCoordinates.coverMap (E := E) F Q
+  let c₀ : L₀ˣ := Units.map M.toMonoidHom c
+  let A := roundedOrbitExponents W + roundedOrbitExponents (δ^[2] W)
+  let Bn := roundedOrbitExponents (δ^[1] W) + roundedOrbitExponents (δ^[1] W)
+  let A₀ := roundedOrbitExponents U + roundedOrbitExponents (δ₀^[2] U)
+  let Bn₀ := roundedOrbitExponents (δ₀^[1] U) + roundedOrbitExponents (δ₀^[1] U)
+  have hDeck (j : ℕ) :
+      (effectiveAffineIdeal (roundedOrbitExponents (δ^[j] W))).map ρ =
+        effectiveAffineIdeal (roundedOrbitExponents (δ₀^[j] U)) := by
+    rw [← carriedNormPrefixDeck_exact D W j, ← carriedNormPrefixDeck_exact D₀ U j]
+    induction j with
+    | zero => exact hMap
+    | succ j ih =>
+      rw [Function.iterate_succ_apply', Function.iterate_succ_apply',
+        ideal_deck_map e D hs hq D₀ hs₀ hq₀ hz, ih]
+  have hA : (effectiveAffineIdeal A).map ρ = effectiveAffineIdeal A₀ := by
+    dsimp only [A, A₀]
+    rw [effectiveAffineIdeal_add_exponents, effectiveAffineIdeal_add_exponents,
+      Ideal.map_mul, hMap, hDeck 2]
+  have hB : (effectiveAffineIdeal Bn).map ρ = effectiveAffineIdeal Bn₀ := by
+    dsimp only [Bn, Bn₀]
+    rw [effectiveAffineIdeal_add_exponents, effectiveAffineIdeal_add_exponents,
+      Ideal.map_mul, hDeck 1]
+  have castW (j : ℕ) (x : P) : (roundedOrbitExponents (δ^[j] W) x : ℤ) =
+      (δ^[j] W) (.inl x) :=
+    Int.toNat_of_nonneg (carriedNormPrefixDeck_nonnegative D W hW j x)
+  have castU (j : ℕ) (x : P₀) : (roundedOrbitExponents (δ₀^[j] U) x : ℤ) =
+      (δ₀^[j] U) (.inl x) :=
+    Int.toNat_of_nonneg (carriedNormPrefixDeck_nonnegative D₀ U hU j x)
+  have oldEq (x : P) : coverAffinePrincipalCoeff F Q (c : L) x =
+      (A x : ℤ) - (Bn x : ℤ) := by
+    have H := hOld x
+    rw [coverPrincipalFinsupp_apply] at H
+    change coverAffinePrincipalCoeff F Q (c : L) x = _ at H
+    simpa only [A, Bn, add_apply, Nat.cast_add, castW 1, castW 2,
+      show (roundedOrbitExponents W x : ℤ) = W (.inl x) from castW 0 x] using H
+  have invOld (x : P) : coverAffinePrincipalCoeff F Q (↑(c⁻¹) : L) x =
+      -coverAffinePrincipalCoeff F Q (c : L) x :=
+    congrArg (fun V' : V => V' (.inl x))
+      (congrArg Multiplicative.toAdd (map_inv (coverPrincipalFinsuppHom D) c))
+  have invNew (x : P₀) : coverAffinePrincipalCoeff F₀ Q (↑(c₀⁻¹) : L₀) x =
+      -coverAffinePrincipalCoeff F₀ Q (c₀ : L₀) x :=
+    congrArg (fun V' : V₀ => V' (.inl x))
+      (congrArg Multiplicative.toAdd (map_inv (coverPrincipalFinsuppHom D₀) c₀))
+  have fw := (affineLatticeMapsInto_iff Bn (effectiveAffineIdeal A) A
+    (effectiveAffineIdeal_mem_iff_orders A) (c : L) (Units.ne_zero c)).mpr
+      (fun x => by rw [oldEq x]; omega)
+  have bw := (affineLatticeMapsInto_iff A (effectiveAffineIdeal Bn) Bn
+    (effectiveAffineIdeal_mem_iff_orders Bn) (↑(c⁻¹) : L) (Units.ne_zero (c⁻¹))).mpr
+      (fun x => by rw [invOld x, oldEq x]; omega)
+  have fw₀ := map_affineLatticeMapsInto e D hs hq D₀ hs₀ hq₀ _ _ _ fw
+  have bw₀ := map_affineLatticeMapsInto e D hs hq D₀ hs₀ hq₀ _ _ _ bw
+  change AffineLatticeMapsInto _ _ (c₀ : L₀) at fw₀
+  change AffineLatticeMapsInto _ _ (↑(c₀⁻¹) : L₀) at bw₀
+  rw [hB, hA] at fw₀
+  rw [hA, hB] at bw₀
+  intro x
+  have le₁ := (affineLatticeMapsInto_iff Bn₀ (effectiveAffineIdeal A₀) A₀
+    (effectiveAffineIdeal_mem_iff_orders A₀) (c₀ : L₀) (Units.ne_zero c₀)).mp fw₀ x
+  have le₂ := (affineLatticeMapsInto_iff A₀ (effectiveAffineIdeal Bn₀) Bn₀
+    (effectiveAffineIdeal_mem_iff_orders Bn₀) (↑(c₀⁻¹) : L₀) (Units.ne_zero (c₀⁻¹))).mp bw₀ x
+  rw [invNew x] at le₂
+  have eq : coverAffinePrincipalCoeff F₀ Q (c₀ : L₀) x = (A₀ x : ℤ) - (Bn₀ x : ℤ) := by
+    omega
+  change coverAffinePrincipalCoeff F₀ Q (c₀ : L₀) x = _
+  simpa only [A₀, Bn₀, add_apply, Nat.cast_add, castU 1, castU 2,
+    show (roundedOrbitExponents U x : ℤ) = U (.inl x) from castU 0 x] using eq
+
 set_option maxHeartbeats 1300000 in
 theorem transport_uniform (hz : e D.zeta = D₀.zeta) (p : FinishedFieldHandoff.Finished K Q u s)
     (W : V) (pole : ℤ)
@@ -322,6 +503,126 @@ theorem issue_from_uniform_seal
     rw [hOrders (tp i) hr₀ hr]
     exact (hRead.orders (tp i) hr₀).trans (ite_eq_right (fun h => hne (congrArg (scalar T) h)))
   exact ⟨U,⟨⟨j,G,out,target,hRun,hSem,hG,hTarget,hOff⟩⟩⟩
+
+/-- The same entered uniform issues carry the first aggregate's signed
+witness across the literal adjacent field. No guard or norm is executed. -/
+theorem live_one_from_uniform_issues {sizes : Fin m → ℕ}
+    (hP : P.map (scalar T) = F) (hz : scalar T D₀.zeta = D.zeta)
+    (b : (i : Fin m) → Finished K Q (sizes i) s)
+    (W : Fin m → SplitCoverDivisor P Q) (U : Fin m → SplitCoverDivisor F Q)
+    (hBanks : ∀ i, RoundedBank D₀ hs₀ hq₀ (aggregatePacket (b i)) (W i))
+    (g : Fin m → K[X])
+    (hGeom : ∀ i, NextGeometry T D hs hq (b i) (U i) (g i))
+    (prev : MountedOwnerLive.Live D₀ 1 (∑ i, W i)) :
+    MountedOwnerLive.Live D 1 (∑ i, U i) := by
+  classical
+  subst F
+  let e := scalar T
+  let _ : Algebra K E := e.toAlgebra
+  let _ : Fact (Nat.Prime Q) := ⟨T.prime⟩
+  let ρ := AffineFieldExtension.affineMap e P Q D₀.zeta (splitInfinity_primitive D₀)
+    hq₀ hs₀.squarefree D.zeta (splitInfinity_primitive D) hq hs.squarefree
+  let I₁ := fun X : SplitCoverDivisor P Q => effectiveAffineIdeal (roundedOrbitExponents X)
+  let I₂ := fun X : SplitCoverDivisor (P.map e) Q => effectiveAffineIdeal (roundedOrbitExponents X)
+  have oldEff (i : Fin m) := (hBanks i).uniform.choose_spec.2.2.1
+  have newEff (i : Fin m) := (hGeom i).effective
+  have hUE (i : Fin m) : (I₁ (W i)).map ρ = I₂ (U i) := by
+    have H := AffineFieldExtension.finished_span e D₀ hs₀ hq₀ D hs hq
+      (b i) (I₁ (W i)) (hBanks i).auth.span
+    apply Ideal.ext
+    intro x
+    change x ∈ ((I₁ (W i)).map ρ).restrictScalars E[X] ↔
+      x ∈ (I₂ (U i)).restrictScalars E[X]
+    rw [← H, (hGeom i).span]
+  have sumMap (J : Finset (Fin m)) :
+      (∀ a, 0 ≤ (∑ i ∈ J, W i) (.inl a)) ∧
+      (∀ a, 0 ≤ (∑ i ∈ J, U i) (.inl a)) ∧
+      (I₁ (∑ i ∈ J, W i)).map ρ = I₂ (∑ i ∈ J, U i) := by
+    induction J using Finset.induction_on with
+    | empty =>
+      have hz₁ : roundedOrbitExponents (0 : SplitCoverDivisor P Q) = 0 := by ext a; rfl
+      have hz₂ : roundedOrbitExponents (0 : SplitCoverDivisor (P.map e) Q) = 0 := by ext a; rfl
+      simp [I₁, I₂, hz₁, hz₂, effectiveAffineIdeal, Ideal.one_eq_top, Ideal.map_top]
+    | insert i J hi ih =>
+      obtain ⟨hW,hU,hM⟩ := ih
+      simp only [Finset.sum_insert hi]
+      refine ⟨fun a => add_nonneg (oldEff i a) (hW a),
+        fun a => add_nonneg (newEff i a) (hU a), ?_⟩
+      change (effectiveAffineIdeal (roundedOrbitExponents (W i + ∑ j ∈ J, W j))).map ρ =
+        effectiveAffineIdeal (roundedOrbitExponents (U i + ∑ j ∈ J, U j))
+      rw [roundedOrbitExp_add_finite _ _ (oldEff i) hW,
+        roundedOrbitExp_add_finite _ _ (newEff i) hU,
+        effectiveAffineIdeal_add_exponents, effectiveAffineIdeal_add_exponents, Ideal.map_mul]
+      exact congrArg₂ (· * ·) (hUE i) hM
+  let X := ∑ i, W i
+  let Y := ∑ i, U i
+  obtain ⟨hX,hY,hXY⟩ := sumMap Finset.univ
+  have hSheets (i : Fin Q) : Y (.inr i) = X (.inr i) := by
+    simp only [X, Y, _root_.sum_apply]
+    apply Finset.sum_congr rfl
+    intro j _
+    exact ((hGeom j).sheets i).trans ((hBanks j).auth.sheets i)
+  let δ₁ := coverPrincipalFinsuppDeck D₀
+  let δ₂ := coverPrincipalFinsuppDeck D
+  let lam1 := principalLambda δ₁.toAddMonoidHom
+  let lam2 := principalLambda δ₂.toAddMonoidHom
+  have expand {ι : Type} (σ : (ι →₀ ℤ) →+ (ι →₀ ℤ)) (x : ι →₀ ℤ) (i : ι) :
+      ((principalLambda σ)^[2] x) i =
+        x i + (σ^[2] x) i - ((σ^[1] x) i + (σ^[1] x) i) := by
+    simp only [Function.iterate_succ_apply', Function.iterate_zero_apply, principalLambda,
+      AddMonoidHom.sub_apply, AddMonoidHom.id_apply, map_sub, sub_apply]
+    abel
+  have normSeed₁ : retainedInfinityAt D₀ P.natDegree 0 = P.natDegree • terminalInfinitySeed D₀ :=
+    terminalInfinityChain_normalized D₀ P.natDegree 0 (Nat.zero_le _)
+  have normSeed₂ : retainedInfinityAt D (P.map e).natDegree 0 =
+      (P.map e).natDegree • terminalInfinitySeed D :=
+    terminalInfinityChain_normalized D (P.map e).natDegree 0 (Nat.zero_le _)
+  have seedFin₁ (a : HeightOneSpectrum (CoverAffineIntegral P Q)) :
+      retainedInfinityAt D₀ P.natDegree 0 (.inl a) = 0 := by
+    rw [normSeed₁]
+    change P.natDegree • terminalInfinitySeed D₀ (.inl a) = 0
+    simp [terminalInfinitySeed, sub_apply, coverPrincipalFinsuppDeck_apply,
+      coverPrincipalDeckIndex]
+  have seedFin₂ (a : HeightOneSpectrum (CoverAffineIntegral (P.map e) Q)) :
+      retainedInfinityAt D (P.map e).natDegree 0 (.inl a) = 0 := by
+    rw [normSeed₂]
+    change (P.map e).natDegree • terminalInfinitySeed D (.inl a) = 0
+    simp [terminalInfinitySeed, sub_apply, coverPrincipalFinsuppDeck_apply,
+      coverPrincipalDeckIndex]
+  have seedSheet (j : Fin Q) : retainedInfinityAt D (P.map e).natDegree 0 (.inr j) =
+      retainedInfinityAt D₀ P.natDegree 0 (.inr j) := by
+    rw [normSeed₁, normSeed₂]
+    change (P.map e).natDegree • terminalInfinitySeed D (.inr j) =
+      P.natDegree • terminalInfinitySeed D₀ (.inr j)
+    rw [Polynomial.natDegree_map_eq_of_injective e.injective,
+      ScalarInfinityTransfer.terminal_seed_sheet D₀ D j]
+  obtain ⟨c,hc⟩ := prev
+  change coverPrincipalFinsupp D₀ c =
+    lam1^[2] X - retainedInfinityAt D₀ P.natDegree 0 at hc
+  let c' := Units.map (FixedCoverCoordinates.coverMap («E» := E) P Q).toMonoidHom c
+  refine ⟨c',?_⟩
+  change coverPrincipalFinsupp D c' =
+    lam2^[2] Y - retainedInfinityAt D (P.map e).natDegree 0
+  ext x
+  cases x with
+  | inl a =>
+    have H := first_live_finite_of_ideal_map e D₀ hs₀ hq₀ D hs hq hz X Y hX hY hXY c
+      (fun p => by
+        have h := DFunLike.congr_fun hc (.inl p)
+        rw [sub_apply, seedFin₁ p, sub_zero] at h
+        exact h.trans (expand δ₁.toAddMonoidHom X (.inl p)))
+    rw [sub_apply, seedFin₂ a, sub_zero]
+    exact (H a).trans (expand δ₂.toAddMonoidHom Y (.inl a)).symm
+  | inr j =>
+    have hIter : (lam2^[2] Y) (.inr j) = (lam1^[2] X) (.inr j) :=
+      ScalarInfinityTransfer.shifted_sheet_iterates D₀ D X Y 0
+        (fun i => (hSheets i).trans (add_zero _).symm) 1 j
+    calc
+      _ = coverPrincipalFinsupp D₀ c (.inr j) :=
+        ScalarInfinityTransfer.order_transport D₀ D hq hz j (c : CoverFunctionField P Q)
+      _ = (lam1^[2] X - retainedInfinityAt D₀ P.natDegree 0) (.inr j) :=
+        DFunLike.congr_fun hc (.inr j)
+      _ = _ := by rw [sub_apply, sub_apply, hIter, seedSheet j]
 
 end
 end PrimeFieldFactorization.RiemannRoch.GrowthGeometry

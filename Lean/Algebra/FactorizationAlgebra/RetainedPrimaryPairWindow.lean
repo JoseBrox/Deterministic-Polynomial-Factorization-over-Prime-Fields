@@ -986,6 +986,189 @@ noncomputable def collectAfterFirstSealGuarded
       | _ => none
   | _ => none
 
+/-- Read the two factor words of the literal level-three ready reply when
+its solver stopped early. Strict field growth does not require transporting
+a signed history for these tags. -/
+theorem collectAfterFirstSealGuarded_levelThree_ready_early
+    (hE : 1 < orderOf (p : ZMod Q))
+    (fallback : RetainedScalarRootPort (PrimaryFirstWindow.Coefficient A) Q)
+    (hf : denseCertificatePolynomial f = h)
+    (hprod : (h).map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j)))
+    (finiteChart : Fintype (Next (tower A 2)))
+    (ch₃ : CharP (Next (tower A 2)) p)
+    (bank : MountedOwnerLoop.Banks (PrimaryFirstWindow.Coefficient A) n s (a+1))
+    (first : FirstPairReceive.runGradeZeroAtDegree (firstChart A f tp start hE fallback)
+      p (cardWord p n) (Q*d)
+      (firstIngress_scheduled A f tp start hE fallback hf) = some (.inr bank))
+    (cs : Fin (a+1) → IssuedPowerPreflight.Fresh (Next (tower A 2)) Q)
+    (r : reachedReply A f tp start port 2)
+    (ready : let _ : DecidableEq (Next (tower A 2)) := Classical.decEq _
+      IssuedPowerPreflight.drive (tower A 2) (reader 2)
+        (reachedContext A f tp start port 2) (reachedCard p n 2) bank 3 cap = .inr (cs,some r))
+    {w g b : (Next (tower A 2))[X]}
+    (early : PrimaryReachedNative.earlyWords r.2 = some (w,g,b)) :
+    collectAfterFirstSealGuarded A f tp start port reader hE fallback hf =
+      some (readPrimeFieldPolynomial p (reader 2) g,readPrimeFieldPolynomial p (reader 2) b) ∧
+    ProperSplit h (readPrimeFieldPolynomial p (reader 2) g)
+      (readPrimeFieldPolynomial p (reader 2) b) := by
+  let _ : Fintype (Next (tower A 2)) := finiteChart
+  let _ : CharP (Next (tower A 2)) p := ch₃
+  let _ : DecidableEq (Next (tower A 2)) := Classical.decEq _
+  let refReply := PrimaryReachedDrive.driveWindowAtCap (tower A 2)
+    (nextChart A f tp start (port 2)) bank cap
+  have refRun : runCertified A f tp start hE fallback (port 2) hf = some (.inr (bank,refReply)) := by
+    simp only [runCertified,first,Option.map_some,afterAtDegree,refReply]
+  have entryCap : PrimaryReachedDrive.windowCap (tower A 2)
+      (nextChart A f tp start (port 2)).cover = cap := by
+    let word₃ := nativeWord A 3 f
+    have hw := nativeWord_exact A 3 f hf
+    change PrimaryReachedDrive.windowCap (tower A 2) word₃ = cap
+    calc
+      _ = _ := PrimaryReachedDrive.windowCap_exact (tower A 2) word₃
+      _ = cap := by erw [hw,PrimaryWindowChart.degree]
+  have H := continued_native_uniform A f tp start hE fallback (port 2) hf hprod bank
+    refReply refRun (reader 2)
+  dsimp only at H ready
+  rw [← reachedCard_exact A 2,entryCap] at H
+  dsimp only [nextChart,reachedContext,PrimaryAnchoredDrive.ctx,PrimaryReachedDrive.ctx] at H ready
+  rcases H with ⟨_,_,_,_,stop,_⟩ | ⟨_,r',U,drive,_,_,obs⟩
+  · cases stop.symm.trans ready
+  have same : r' = r :=
+    Option.some.inj ((Prod.mk.inj (Sum.inr.inj (drive.symm.trans ready))).2)
+  subst r'
+  obtain ⟨c,read,proper,_⟩ :=
+    IssuedPowerPreflight.anchored_observed_early A f tp hprod start (port 2) 3 cap U r obs
+      (reader 2) early
+  have words : PrimaryReachedNative.readEarly p (reader 2) r.2 =
+      some (readPrimeFieldPolynomial p (reader 2) g,readPrimeFieldPolynomial p (reader 2) b) := by
+    simp only [PrimaryReachedNative.readEarly,early,Option.map_some]
+  obtain ⟨readG,readB⟩ := Prod.mk.inj (Option.some.inj (words.symm.trans read))
+  refine ⟨?_, by simpa only [readG,readB] using proper⟩
+  have takeEarly :
+      collectReachedAtCard A f tp start port reader (reachedCard p n) cap (cap-3) 2 r =
+        PrimaryReachedNative.readEarly p (reader 2) r.2 := by
+    cases tag : r.2 with
+    | widthSplit _ _ _ => rw [collectReachedAtCard,tag]
+    | rank _ _ _ _ _ _ => rw [collectReachedAtCard,tag]
+    | homogenizer _ _ _ _ _ => rw [collectReachedAtCard,tag]
+    | empty _ => rw [tag] at early; cases early
+    | next _ _ _ _ _ => rw [tag] at early; cases early
+    | terminal _ _ _ _ _ => rw [tag] at early; cases early
+  unfold collectAfterFirstSealGuarded
+  dsimp only
+  erw [first]
+  dsimp only [reachedContext,PrimaryAnchoredDrive.ctx,PrimaryReachedDrive.ctx] at ready ⊢
+  erw [ready]
+  exact takeEarly.trans words
+
+/-- Read the actual level-three terminal reply after the original first
+seal. At a strict coefficient increase the incoming aggregate is the
+image of the old witness, on the very vector sent to the guarded solver. -/
+theorem collectAfterFirstSealGuarded_levelThree_terminal
+    (hE : 1 < orderOf (p : ZMod Q))
+    (fallback : RetainedScalarRootPort (PrimaryFirstWindow.Coefficient A) Q)
+    (hf : denseCertificatePolynomial f = h)
+    (hprod : (h).map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j)))
+    (finiteChart : Fintype (Next (tower A 2)))
+    (ch₃ : CharP (Next (tower A 2)) p)
+    (bank : MountedOwnerLoop.Banks (PrimaryFirstWindow.Coefficient A) n s (a+1))
+    (first : FirstPairReceive.runGradeZeroAtDegree (PrimaryPairWindow.firstChart A f tp start hE fallback)
+      p (PrimaryPairWindow.cardWord p n) (Q*d)
+      (PrimaryPairWindow.firstIngress_scheduled A f tp start hE fallback hf) = some (.inr bank))
+    (cs : Fin (a+1) → IssuedPowerPreflight.Fresh (Next (tower A 2)) Q)
+    (r : reachedReply A f tp start port 2)
+    (ready : let _ : DecidableEq (Next (tower A 2)) := Classical.decEq _
+      IssuedPowerPreflight.drive (tower A 2) (reader 2)
+        (reachedContext A f tp start port 2) (reachedCard p n 2) bank 3 cap = .inr (cs,some r))
+    (w : Fin Q × Fin Q → ℕ) (free checks : ℕ)
+    (cells : ∀ i, MountedOwnerSeal.Sealed (Next (tower A 2)) n s (r.1 i).2.v d (source A 3) w)
+    (hTag : r.2 = .terminal 3 w free checks cells) :
+    ∃ g b, collectAfterFirstSealGuarded A f tp start port reader hE fallback hf = some (g,b) ∧
+      ProperSplit h g b := by
+  let c₀ := PrimaryPairWindow.firstChart A f tp start hE fallback
+  let cert := PrimaryPairWindow.firstIngress_scheduled A f tp start hE fallback hf
+  let _ : Fintype (Next (tower A 2)) := finiteChart
+  let _ : CharP (Next (tower A 2)) p := ch₃
+  let _ : DecidableEq (Next (tower A 2)) := Classical.decEq _
+  have hDegree : denseMaskDegree c₀.cover = Q*d := calc
+    _ = (denseCertificatePolynomial c₀.cover).natDegree := denseMaskDegree_exact _
+    _ = c₀.F.natDegree := congrArg Polynomial.natDegree cert.cover
+    _ = _ := cert.width.symm
+  have hFirstRun : FirstPairReceive.run c₀ p (PrimaryPairWindow.cardWord p n) = some (.inr bank) := calc
+    _ = FirstPairReceive.runAtDegree c₀ p (PrimaryPairWindow.cardWord p n) (Q*d) := by
+      unfold FirstPairReceive.run
+      rw [hDegree]
+    _ = _ := (FirstPairReceive.runGradeZeroAtDegree_eq c₀ p (PrimaryPairWindow.cardWord p n)
+      (Q*d) cert).symm.trans first
+  have hFirst : MountedOwnerLoop.first c₀ = some (.inr bank) :=
+    (PrimaryPairWindow.first_exact A f tp start hE fallback hf hprod).symm.trans hFirstRun
+  have hWidth : 1 < s := PrimaryPairWindow.firstIngress_word_width A cert
+  let firstPort := FirstPairAssembly.compatiblePolicy Fact.out hE fallback
+  let hA := PrimaryAnchoredDrive.first_anchored c₀ bank hFirst
+  obtain ⟨r₀,hRun,hExact⟩ := PrimaryFirstOwners.first_issued A tp firstPort (nativeWord A 2 f)
+    (nativeWord_exact A 2 f hf) hWidth hprod start
+  have hr₀ : r₀ = .inr bank := Option.some.inj (hRun.symm.trans hFirst)
+  subst r₀
+  obtain ⟨W,_,hBanks,hSum⟩ := hExact
+  have hCard := reachedCard_exact A 2
+  obtain ⟨V,H⟩ := IssuedPowerPreflight.anchored_after_uniform_seal_with_firstLive A
+    f hf tp hprod start (port 2) bank hA W (fun j => ⟨(hBanks j).2.1,(hBanks j).2.2.2.2⟩)
+    (reader 2) 3 cap
+  dsimp only at H ready
+  rw [← hCard] at H
+  rcases H with ⟨_,_,_,_,hDrive,_⟩ | ⟨cs',r',hDrive,_,_,obs,hLive⟩
+  · cases hDrive.symm.trans ready
+  have hr' : r' = r := Option.some.inj ((Prod.mk.inj (Sum.inr.inj (hDrive.symm.trans ready))).2)
+  subst r'
+  let I₃ := PrimaryWindowChart.coverFact A 3
+  let D₃ := PrimaryWindowChart.coverFiniteDim A 3
+  let G₃ := PrimaryWindowChart.coverGalois A 3
+  let word₃ := nativeWord A 3 f
+  have hw := nativeWord_exact A 3 f hf
+  have hc : PrimaryReachedDrive.windowCap (tower A 2) word₃ = cap := calc
+    _ = _ := PrimaryReachedDrive.windowCap_exact (tower A 2) word₃
+    _ = cap := by erw [hw,PrimaryWindowChart.degree]
+  have hWindow : 3 ≤ 2+1 ∧ 2+1 ≤ PrimaryReachedDrive.windowCap (tower A 2) word₃ :=
+    ⟨by decide, hc.symm ▸ reachedCap_ge_three A⟩
+  obtain ⟨rows,ob⟩ := obs
+  rw [hTag, ← hc] at ob
+  have hne : h ≠ 1 := by
+    intro hy
+    have H := A.original.degree
+    rw [hy,natDegree_one] at H
+    exact (Nat.mul_pos (Nat.succ_pos n) A.original.degree_pos).ne' H.symm
+  obtain ⟨_,_,_,_,out,_,_,_,_,hNative,hProper,_⟩ :=
+    @PrimaryTerminal.native_of_observed K₀ _ _ p n 2 (tower A 2) d s a _ finiteChart ch₃ _ h
+      I₃ D₃ G₃ (chart A 3) (PrimaryWindowChart.tame A 3)
+      A.original.monic A.original.splits A.original.separable hne word₃ hw hWindow
+      (owners A 3 tp) _ V rows start r.1 w free checks cells ob (hLive hSum) (port 2) (reader 2)
+  let decode : SignedOuterNative.NativeOut (Next (tower A 2)) p Q → (ZMod p)[X] × (ZMod p)[X] :=
+    fun x => match x.2.2 with
+    | .inl (g,b) | .inr (_,_,g,b) => (g,b)
+  have hCollect : collectAfterFirstSealGuarded A f tp start port reader hE fallback hf = some (decode out) := by
+    unfold collectAfterFirstSealGuarded
+    dsimp only
+    erw [first]
+    dsimp only [reachedContext,PrimaryAnchoredDrive.ctx,PrimaryReachedDrive.ctx] at ready ⊢
+    erw [ready]
+    change collectReachedAtCard A f tp start port reader (reachedCard p n) cap (cap-3) 2 r =
+      some (decode out)
+    rw [collectReachedAtCard,hTag]
+    dsimp only [reachedContext,PrimaryAnchoredDrive.ctx,PrimaryReachedDrive.ctx]
+    delta PrimaryTerminal.nativeOf at hNative
+    have card₃ : @Fintype.card (Next (tower A 2)) finiteChart = reachedCard p n 2 := hCard.symm
+    rw [card₃] at hNative
+    simp only [Nat.reduceAdd] at hNative
+    conv_lhs =>
+      arg 2
+      simp only [Nat.reduceAdd]
+      erw [hNative]
+    simp only [Option.map_some]
+    rcases hOut : out.2.2 with ⟨g,b⟩ | ⟨γ,i,g,b⟩ <;> simp only [decode,hOut]
+  refine ⟨(decode out).1,(decode out).2,hCollect,?_⟩
+  rcases hOut : out.2.2 with ⟨g,b⟩ | ⟨γ,i,g,b⟩ <;>
+    simpa only [decode, markedNativeReplyProper, hOut] using hProper
+
 /-- Consume the literal first seal in the level-three guard. Its
 split is the collector's exact native result. On readiness the very
 same reply enters the collector with its individual signed history.

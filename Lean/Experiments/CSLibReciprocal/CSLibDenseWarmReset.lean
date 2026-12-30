@@ -8595,6 +8595,149 @@ set_option maxHeartbeats 1500000 in
 /-- The measured positive child cut authenticates its small ruler,
     restores it, and unframes the actual final right coefficient.
     The original packed A and B, including both histories, are retained. -/
+private theorem mountedWarmDdfFirstResidualLeftHGChildBetaRawReceipt₃ {k p : Nat} [Fact p.Prime]
+    (hk : 0<k) (Hk : 1<k) (e : Nat) (Pos : 0<e)
+    (F : Polynomial (ZMod p)) (Monic : F.Monic) (Degree : F.natDegree=e+1)
+    (s : Fin (tapes k) → Tape Bool)
+    (Ftail : ∀ v, s (divisorAddress k v)=prepackedWordTape []
+      (residentDenseCoefficients (PublicFactorInputCodec.rawWidth p) (e+1) F).flatten v)
+    (Width : ∀ v, initialBank₃ k s (address₃ k 2 v)=prepackedWordTape []
+      (List.replicate (PublicFactorInputCodec.rawWidth p) false) v)
+    (Work0 : ∀ i : Fin (engineSpan k), i≠1 →
+      s (oldAddress (engineAddress k 0 i))=Tape.mk₁ [])
+    (n : Nat) (old : Fin (tapes₃ k) → Tape Bool) (kept : List (ZMod p))
+    (Trace : (warmFixedFDdfSubX₃ hk Hk).runToHalt n
+      (.inl (.inl (start₃ k hk)),initialBank₃ k s)=some (n,(.inr (.inr .done),old)))
+    (Can : PublicFactorInputCodec.CanonicalDense kept)
+    (Read : ∀ v, old (address₃ k 4 v)=macPackedTape ⟨[],ddfLeftHGPad kept⟩ v)
+    (Count : ∀ v, old (oldAddress (oldAddress (highMarksAddress k v)))=
+      prepackedWordTape [] (List.replicate e true) v)
+    (Less : (PublicFactorOutputCodec.ofDense kept).natDegree<F.natDegree)
+    (Tiny : e-(e/2+1)=1 ∨ e-(e/2+1)=2)
+    (PosChildB : (e-(e/2+1))/2+1<(kept.drop (e/2+1)).length) :
+    let rs := denseCoeffs F (e+2)
+    let m := e/2+1
+    let W := PublicFactorInputCodec.rawWidth p+2
+    let K := m*W
+    let e' := e-m
+    let m' := e'/2+1
+    let J := 2*e+2+m'*W
+    let C := W*min kept.length (e+2)
+    let input := warmResetBank (ddfR0InitialBank₃ k s) (Tape.mk₁ [])
+    let w := PublicNonmonicPowerIngress.mountedWidth p
+    ∃ (prep cmp t j : Nat) (β : ZMod p) (b out : Fin (tapesR₀ k+1) → Tape Bool),
+      β≠0 ∧ (kept.drop m).drop m'=[β] ∧
+      prep≤(4*PublicFactorInputCodec.rawWidth p+6)*(e+2)+7 ∧
+      0<cmp ∧ cmp≤(C+1)+(C+1) ∧ t≤prep+1+n+cmp ∧ j≤2*(w+2) ∧
+      (let T := (t+(3*t+4)+1)+(K+J)+ddfHGChildPositiveClock e'
+       (warmDdfFirstResidualLeftHGChildPositive₃ hk Hk).runToHalt T
+         (.inl (.inl (.inl (.inl (.inl (.inl .start))))),input)=some (T,(.inr .ready,b)) ∧
+       (warmDdfFirstResidualLeftHGChildBeta₃ hk Hk).runToHalt (T+1+j)
+         (.inl (.inl (.inl (.inl (.inl (.inl (.inl .start)))))),input)=
+         some (T+1+j,(.inr .ready,out))) ∧
+      (∀ v, out (ddfBRWorkPair₃ k (18,v))=seedPlace ⟨[],canonicalBits w β.val⟩ v) ∧
+      (∀ v, out (ddfBRWorkPair₃ k (0,v))=seedPlace ⟨[],[true]⟩ v) ∧
+      (∀ v, out (ddfBRSourcePair₃ k (true,v))=
+        macPackedTape ⟨(ddfLeftHGPad ((rs.drop m).take m')).reverse++
+          (ddfLeftHGPad (rs.take m)).reverse,ddfLeftHGPad ((rs.drop m).drop m')⟩ v) ∧
+      (∀ v, out (ddfBRSourcePair₃ k (false,v))=
+        macPackedTape ⟨(ddfLeftHGPad ((kept.drop m).take m')).reverse++
+          (ddfLeftHGPad (kept.take m)).reverse,ddfLeftHGPad [β]⟩ v) ∧
+      (∀ v, out (ddfBRWorkPair₃ k (16,v))=prepackedWordTape (List.replicate e' true) [] v) ∧
+      (∀ v, out (ddfLeftHGMarkOwner₃ k v)=prepackedWordTape (List.replicate e true) [] v) ∧
+      (∀ a, (∀ v, a≠ddfBRWorkPair₃ k (18,v) ∧ a≠ddfBRWorkPair₃ k (0,v)) → out a=b a) ∧
+      (∀ a : Fin (tapes₃ k),
+        let t := (ddfR0Core₃ k).address a
+        warmDdfC0WorkDisposable₃ k t=false →
+        (ddfLeftHGCutPorts₃ k).select t.castSucc=none →
+        (ddfHGChildMarkPorts₃ k).select t.castSucc=none →
+        (ddfHGChildCutPorts₃ k).select t.castSucc=none →
+        (∀ v, t.castSucc≠ddfBRWorkPair₃ k (18,v) ∧ t.castSucc≠ddfBRWorkPair₃ k (0,v)) →
+        out t.castSucc=old a) ∧
+      DdfHGNativeBlankExcept₃ k out (fun i => i=16 ∨ i=18 ∨ i=0) ∧
+      ∃ pre : List PackedCell,
+        (∀ v, b (ddfBRSourcePair₃ k (false,v))=macPackedTape ⟨pre,ddfLeftHGPad [β]⟩ v) ∧
+        (∀ (i : Fin 21), i≠16 → ∀ v, b (ddfBRWorkPair₃ k (i,v))=Tape.mk₁ []) ∧
+        (residentTapeMachine (ddfHGCDFirstRightPorts₃ k) denseMACUnframe).runToHalt j
+          (.copy,b)=some (j,(.ready,out)) := by
+  intro rs m W K e' m' J C input w
+  have Child : 0<e-(e/2+1) := by rcases Tiny with E | E <;> omega
+  have M' : m'=e' := by
+    rcases (show e'=1 ∨ e'=2 from Tiny) with E | E <;> simp [m',E]
+  have Span : m+e'=e := by
+    have H : m≤e := by dsimp [m]; omega
+    change m+(e-m)=e
+    omega
+  have More : m'<(kept.drop m).length := PosChildB
+  rw [List.length_drop] at More
+  have LT : m+m'<kept.length := by omega
+  have PosB : e/2+1<kept.length := by change m<kept.length; omega
+  have Upper : kept.length≤e+1 := by
+    have H := Less
+    rw [PublicFactorInputCodec.ofDense_degree kept Can,Degree] at H
+    omega
+  have Len : (m+m')+1=kept.length := by omega
+  let β := kept[m+m']'LT
+  have Single : (kept.drop m).drop m'=[β] := by
+    rw [List.drop_drop,List.drop_eq_getElem_cons LT,List.drop_eq_nil_of_le Len.ge]
+  have NZ : β≠0 := by
+    rcases Can with Empty | ⟨_,H⟩
+    · omega
+    · have E : kept.length-1=m+m' := by omega
+      rw [E,List.getElem?_eq_getElem LT] at H
+      exact H
+  obtain ⟨prep,cmp,t,b,Prep,PosCmp,Cmp,T,Seen,A,B,Work16,Parent,Blank,Frame,Virgin⟩ :=
+    mountedWarmDdfFirstResidualLeftHGChildWithWork₃ hk Hk e Pos F Monic Degree s Ftail Width
+      Work0 n old kept Trace Can Read Count Less PosB Child
+  let pre := (ddfLeftHGPad ((kept.drop m).take m')).reverse++(ddfLeftHGPad (kept.take m)).reverse
+  have RB (v : Bool) : b (ddfBRSourcePair₃ k (false,v))=macPackedTape ⟨pre,ddfLeftHGPad [β]⟩ v := by
+    have H := B v
+    change b (ddfBRSourcePair₃ k (false,v))=macPackedTape ⟨pre,ddfLeftHGPad ((kept.drop m).drop m')⟩ v at H
+    rw [Single] at H
+    exact H
+  have Positive := ddfLeftHGCut_positiveB₃ b pre [β] (by simp) RB
+  have Gate := ddfHGChildPositiveHalt₃ (warmDdfFirstResidualLeftHGChild₃ hk Hk)
+    (fun q => match q with | .inr (.inr (.inr .cut)) => true | _ => false)
+    Tiny Seen rfl Positive Work16
+  obtain ⟨j,out,Cap,Unframe,Raw,Marks,Keep⟩ := ddfHGChildPositiveCapture₃ b pre β RB Blank
+  have Whole := ddfHGPaidThen_halt₃ (warmDdfFirstResidualLeftHGChildPositive₃ hk Hk)
+    (residentTapeMachine (ddfHGCDFirstRightPorts₃ k) denseMACUnframe)
+    (fun q => match q with | .inr .ready => true | _ => false) .copy Gate rfl Unframe
+  have HighOff (a : Fin (tapesR₀ k+1)) (H : engineSpan k≤a.val) (i : Fin 21) (v : Bool) :
+      a≠ddfBRWorkPair₃ k (i,v) := by
+    intro E
+    have P := ddfBRWorkPair_low₃ k (i,v)
+    rw [←E] at P
+    exact (not_lt_of_ge H) P
+  have WorkOff (i : Fin 21) (H : (16 : Fin 21)≠i) (v u : Bool) :
+      ddfBRWorkPair₃ k (16,v)≠ddfBRWorkPair₃ k (i,u) := by
+    intro E
+    exact H (congrArg (fun x : Fin 21 × Bool => x.1) (ddfBRWorkPair_inj₃ k E))
+  refine ⟨prep,cmp,t,j,β,b,out,NZ,Single,Prep,PosCmp,Cmp,T,Cap,⟨Gate,Whole⟩,
+    Raw,Marks,?_,?_,?_,?_,Keep,?_,?_,⟨pre,RB,Blank,Unframe⟩⟩
+  · intro v
+    have H := HighOff _ (ddfBRSourcePair_high₃ k (true,v))
+    exact (Keep _ (fun u => ⟨H 18 u,H 0 u⟩)).trans (A v)
+  · intro v
+    have H := HighOff _ (ddfBRSourcePair_high₃ k (false,v))
+    exact (Keep _ (fun u => ⟨H 18 u,H 0 u⟩)).trans (RB v)
+  · intro v
+    exact (Keep _ (fun u => ⟨WorkOff 18 (by decide) v u,WorkOff 0 (by decide) v u⟩)).trans (Work16 v)
+  · intro v
+    have H := HighOff _ (ddfHGChildMarkParentHigh₃ k v)
+    exact (Keep _ (fun u => ⟨H 18 u,H 0 u⟩)).trans (Parent v)
+  · intro a d Safe O₁ O₂ O₃ Off
+    exact (Keep d.castSucc Off).trans (Frame a Safe O₁ O₂ O₃)
+  · intro i Away
+    apply Eq.trans (Keep _ (fun v => ⟨Away 18 v (Or.inr (Or.inl rfl)),
+      Away 0 v (Or.inr (Or.inr rfl))⟩))
+    exact Virgin i (fun j v J => Away j v (Or.inl J))
+
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 1500000 in
+/-- The measured positive child cut authenticates its small ruler,
+    restores it, and unframes the actual final right coefficient.
+    The original packed A and B, including both histories, are retained. -/
 theorem mountedWarmDdfFirstResidualLeftHGChildBetaWithWork₃ {k p : Nat} [Fact p.Prime]
     (hk : 0<k) (Hk : 1<k) (e : Nat) (Pos : 0<e)
     (F : Polynomial (ZMod p)) (Monic : F.Monic) (Degree : F.natDegree=e+1)
@@ -8656,77 +8799,12 @@ theorem mountedWarmDdfFirstResidualLeftHGChildBetaWithWork₃ {k p : Nat} [Fact 
         out t.castSucc=old a) ∧
       DdfHGNativeBlankExcept₃ k out (fun i => i=16 ∨ i=18 ∨ i=0) := by
   intro rs m W K e' m' J C input w
-  have Child : 0<e-(e/2+1) := by rcases Tiny with E | E <;> omega
-  have M' : m'=e' := by
-    rcases (show e'=1 ∨ e'=2 from Tiny) with E | E <;> simp [m',E]
-  have Span : m+e'=e := by
-    have H : m≤e := by dsimp [m]; omega
-    change m+(e-m)=e
-    omega
-  have More : m'<(kept.drop m).length := PosChildB
-  rw [List.length_drop] at More
-  have LT : m+m'<kept.length := by omega
-  have PosB : e/2+1<kept.length := by change m<kept.length; omega
-  have Upper : kept.length≤e+1 := by
-    have H := Less
-    rw [PublicFactorInputCodec.ofDense_degree kept Can,Degree] at H
-    omega
-  have Len : (m+m')+1=kept.length := by omega
-  let β := kept[m+m']'LT
-  have Single : (kept.drop m).drop m'=[β] := by
-    rw [List.drop_drop,List.drop_eq_getElem_cons LT,List.drop_eq_nil_of_le Len.ge]
-  have NZ : β≠0 := by
-    rcases Can with Empty | ⟨_,H⟩
-    · omega
-    · have E : kept.length-1=m+m' := by omega
-      rw [E,List.getElem?_eq_getElem LT] at H
-      exact H
-  obtain ⟨prep,cmp,t,b,Prep,PosCmp,Cmp,T,Seen,A,B,Work16,Parent,Blank,Frame,Virgin⟩ :=
-    mountedWarmDdfFirstResidualLeftHGChildWithWork₃ hk Hk e Pos F Monic Degree s Ftail Width
-      Work0 n old kept Trace Can Read Count Less PosB Child
-  let pre := (ddfLeftHGPad ((kept.drop m).take m')).reverse++(ddfLeftHGPad (kept.take m)).reverse
-  have RB (v : Bool) : b (ddfBRSourcePair₃ k (false,v))=macPackedTape ⟨pre,ddfLeftHGPad [β]⟩ v := by
-    have H := B v
-    change b (ddfBRSourcePair₃ k (false,v))=macPackedTape ⟨pre,ddfLeftHGPad ((kept.drop m).drop m')⟩ v at H
-    rw [Single] at H
-    exact H
-  have Positive := ddfLeftHGCut_positiveB₃ b pre [β] (by simp) RB
-  have Gate := ddfHGChildPositiveHalt₃ (warmDdfFirstResidualLeftHGChild₃ hk Hk)
-    (fun q => match q with | .inr (.inr (.inr .cut)) => true | _ => false)
-    Tiny Seen rfl Positive Work16
-  obtain ⟨j,out,Cap,Unframe,Raw,Marks,Keep⟩ := ddfHGChildPositiveCapture₃ b pre β RB Blank
-  have Whole := ddfHGPaidThen_halt₃ (warmDdfFirstResidualLeftHGChildPositive₃ hk Hk)
-    (residentTapeMachine (ddfHGCDFirstRightPorts₃ k) denseMACUnframe)
-    (fun q => match q with | .inr .ready => true | _ => false) .copy Gate rfl Unframe
-  have HighOff (a : Fin (tapesR₀ k+1)) (H : engineSpan k≤a.val) (i : Fin 21) (v : Bool) :
-      a≠ddfBRWorkPair₃ k (i,v) := by
-    intro E
-    have P := ddfBRWorkPair_low₃ k (i,v)
-    rw [←E] at P
-    exact (not_lt_of_ge H) P
-  have WorkOff (i : Fin 21) (H : (16 : Fin 21)≠i) (v u : Bool) :
-      ddfBRWorkPair₃ k (16,v)≠ddfBRWorkPair₃ k (i,u) := by
-    intro E
-    exact H (congrArg (fun x : Fin 21 × Bool => x.1) (ddfBRWorkPair_inj₃ k E))
-  refine ⟨prep,cmp,t,j,β,b,out,NZ,Single,Prep,PosCmp,Cmp,T,Cap,⟨Gate,Whole⟩,
-    Raw,Marks,?_,?_,?_,?_,Keep,?_,?_⟩
-  · intro v
-    have H := HighOff _ (ddfBRSourcePair_high₃ k (true,v))
-    exact (Keep _ (fun u => ⟨H 18 u,H 0 u⟩)).trans (A v)
-  · intro v
-    have H := HighOff _ (ddfBRSourcePair_high₃ k (false,v))
-    exact (Keep _ (fun u => ⟨H 18 u,H 0 u⟩)).trans (RB v)
-  · intro v
-    exact (Keep _ (fun u => ⟨WorkOff 18 (by decide) v u,WorkOff 0 (by decide) v u⟩)).trans (Work16 v)
-  · intro v
-    have H := HighOff _ (ddfHGChildMarkParentHigh₃ k v)
-    exact (Keep _ (fun u => ⟨H 18 u,H 0 u⟩)).trans (Parent v)
-  · intro a d Safe O₁ O₂ O₃ Off
-    exact (Keep d.castSucc Off).trans (Frame a Safe O₁ O₂ O₃)
-  · intro i Away
-    apply Eq.trans (Keep _ (fun v => ⟨Away 18 v (Or.inr (Or.inl rfl)),
-      Away 0 v (Or.inr (Or.inr rfl))⟩))
-    exact Virgin i (fun j v J => Away j v (Or.inl J))
+  obtain ⟨prep,cmp,t,j,β,b,out,NZ,Single,Prep,PosCmp,Cmp,T,Cap,Gate,Raw,Marks,
+    A,B,Work16,Parent,Keep,Park,Virgin,_⟩ :=
+    mountedWarmDdfFirstResidualLeftHGChildBetaRawReceipt₃ hk Hk e Pos F Monic Degree s Ftail Width
+      Work0 n old kept Trace Can Read Count Less Tiny PosChildB
+  exact ⟨prep,cmp,t,j,β,b,out,NZ,Single,Prep,PosCmp,Cmp,T,Cap,Gate,Raw,Marks,
+    A,B,Work16,Parent,Keep,Park,Virgin⟩
 
 /-- The legacy readback from the same stronger physical witness. -/
 theorem mountedWarmDdfFirstResidualLeftHGChildBeta₃ {k p : Nat} [Fact p.Prime]
@@ -10403,6 +10481,1081 @@ theorem mountedWarmDdfFirstResidualLeftHGChildSquare₃ {k p : Nat} [Fact p.Prim
     (fun v => (Hold _ (ddfBRSourcePair_high₃ k (true,v))).trans (A v)),
     (fun v => (Hold _ (ddfBRSourcePair_high₃ k (false,v))).trans (B v)),
     (fun v => (Hold _ (ddfHGChildMarkParentHigh₃ k v)).trans (Parent v)),Hold⟩
+
+private def ddfHGObserve₃ {Q S : Type} {N : Nat} [Finite S]
+    (M : FixedBitMultitape Q N) (update : S → Q → Q → (Fin N → Bool) → S) :
+    FixedBitMultitape (Q × S) N where
+  controlFinite := by
+    let : Finite Q := M.controlFinite
+    infer_instance
+  transition := fun (q,t) h =>
+    (M.transition q h).map fun (r,row) => ((r,update t q r h),row)
+
+private def ddfHGForgo₃ {Q S : Type} {N : Nat}
+    (c : FixedBitMultitape.Config (Q × S) N) : FixedBitMultitape.Config Q N :=
+  (c.1.1,c.2)
+
+private theorem ddfHGObserve_step₃ {Q S : Type} {N : Nat} [Finite S]
+    (M : FixedBitMultitape Q N) (update : S → Q → Q → (Fin N → Bool) → S)
+    (c : FixedBitMultitape.Config (Q × S) N) :
+    ((ddfHGObserve₃ M update).step c).map ddfHGForgo₃ = M.step (ddfHGForgo₃ c) := by
+  rcases c with ⟨⟨q,t⟩,b⟩
+  cases E : M.transition q (fun j => (b j).head) with
+  | none => simp only [ddfHGForgo₃,ddfHGObserve₃,FixedBitMultitape.step,E,Option.map_none]
+  | some z =>
+    rcases z with ⟨r,row⟩
+    simp only [ddfHGForgo₃,ddfHGObserve₃,FixedBitMultitape.step,E,Option.map_some]
+
+private theorem ddfHGObserve_run₃ {Q S : Type} {N : Nat} [Finite S]
+    (M : FixedBitMultitape Q N) (update : S → Q → Q → (Fin N → Bool) → S)
+    (n : Nat) (c : FixedBitMultitape.Config (Q × S) N) :
+    ddfHGForgo₃ ((ddfHGObserve₃ M update).run n c)=M.run n (ddfHGForgo₃ c) := by
+  induction n generalizing c with
+  | zero => rfl
+  | succ n ih =>
+    have A : ddfHGForgo₃ ((ddfHGObserve₃ M update).advance c)=M.advance (ddfHGForgo₃ c) := by
+      have K := ddfHGObserve_step₃ M update c
+      cases E : (ddfHGObserve₃ M update).step c with
+      | none =>
+        have R : M.step (ddfHGForgo₃ c)=none := by
+          rw [E,Option.map_none] at K
+          exact K.symm
+        simp only [FixedBitMultitape.advance,E,R,Option.getD_none]
+      | some z =>
+        have R : M.step (ddfHGForgo₃ c)=some (ddfHGForgo₃ z) := by
+          rw [E,Option.map_some] at K
+          exact K.symm
+        simp only [FixedBitMultitape.advance,E,R,Option.getD_some]
+    change ddfHGForgo₃ ((ddfHGObserve₃ M update).run n ((ddfHGObserve₃ M update).advance c))=
+      M.run n (M.advance (ddfHGForgo₃ c))
+    rw [ih,A]
+
+private def ddfHGMonicUnitTag₃ {N : Nat} (P : ResidentTapeLanes 6 N)
+    (t : Bool × Bool) (q _ : DenseMACUnframePhase) (h : Fin N → Bool) : Bool × Bool :=
+  match q, macPackedRead (fun v => h (P.address (seedPort 0 v))) with
+  | .copy, some (.data b) => (true,if t.1 then t.2 && !b else b)
+  | _, _ => t
+
+private def ddfHGMonicTrimTag₃ {N : Nat} (t : Bool × Bool)
+    (q r : DdfBRFirstCutPhase₃) (_ : Fin N → Bool) : Bool × Bool :=
+  match q,r with
+  | .inr .eraseSep,.inr .eraseBits => (true,t.1)
+  | _,_ => t
+
+private def ddfHGMonicRole₃ (i : Fin 4) (v : Bool) :
+    ((Bool × Bool) ⊕ (Fin 21 × Bool)) ⊕ Bool :=
+  ![.inl (.inl (true,v)),.inl (.inl (false,v)),.inr v,.inl (.inr (17,v))] i
+
+private def ddfHGMonicOwner₃ (k : Nat) :
+    (((Bool × Bool) ⊕ (Fin 21 × Bool)) ⊕ Bool) → Fin (tapesR₀ k+1) :=
+  Sum.elim (ddfBROwner₃ k) (ddfBRSetupBorrow₃ k 2)
+
+private theorem ddfHGMonicOwnerOff₃ (k : Nat)
+    (x : (Bool × Bool) ⊕ (Fin 21 × Bool)) (u : Bool) :
+    ddfBROwner₃ k x ≠ ddfBRSetupBorrow₃ k 2 u := by
+  intro E
+  have B := ddfBRSetupBorrowVal₃ k 2 u
+  have Small : (if u then 1 else 0 : Nat)≤1 := by cases u <;> decide
+  rcases x with ⟨side,v⟩ | x
+  · have Far : 3*engineSpan k+29≤(ddfBRSourcePair₃ k (side,v)).val := by
+      simp only [ddfBRSourcePair₃,ddfR0Cmp_at₃]
+      cases side <;> cases v
+      · change 3*engineSpan k+29≤3*engineSpan k+29; omega
+      · change 3*engineSpan k+29≤3*engineSpan k+30; omega
+      · change 3*engineSpan k+29≤tapes₃ k+0
+        simp only [tapes₃,tapes,tapeCount]; omega
+      · change 3*engineSpan k+29≤tapes₃ k+1
+        simp only [tapes₃,tapes,tapeCount]; omega
+    change ddfBRSourcePair₃ k (side,v)=ddfBRSetupBorrow₃ k 2 u at E
+    rw [E] at Far
+    omega
+  · have Low := ddfBRWorkPair_low₃ k x
+    change ddfBRWorkPair₃ k x=ddfBRSetupBorrow₃ k 2 u at E
+    rw [E] at Low
+    omega
+
+private theorem ddfHGMonicOwner_inj₃ (k : Nat) : Function.Injective (ddfHGMonicOwner₃ k) := by
+  intro x y E
+  rcases x with x | v <;> rcases y with y | u
+  · exact congrArg Sum.inl (ddfBROwner_inj₃ k E)
+  · exact (ddfHGMonicOwnerOff₃ k x u E).elim
+  · exact (ddfHGMonicOwnerOff₃ k y v E.symm).elim
+  · have H := congrArg Fin.val E
+    change (ddfBRSetupBorrow₃ k 2 v).val=(ddfBRSetupBorrow₃ k 2 u).val at H
+    rw [ddfBRSetupBorrowVal₃,ddfBRSetupBorrowVal₃] at H
+    cases v <;> cases u <;>
+      simp only [Bool.false_eq_true,ite_true,ite_false] at H <;> first | rfl | omega
+
+private abbrev ddfHGMonicCutNumber₃ : Fin 8 ≃ Fin 4 × Bool :=
+  ddf_on_origin CSLibDenseMACPrefix PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.coldSubNumber
+
+private def ddfHGMonicPorts₃ (k : Nat) : ResidentTapeLanes 8 (tapesR₀ k+1) :=
+  macStaticLanes (fun j =>
+    ddfHGMonicOwner₃ k
+      (ddfHGMonicRole₃ (ddfHGMonicCutNumber₃ j).1 (ddfHGMonicCutNumber₃ j).2)) (by
+    intro i j E
+    apply ddfHGMonicCutNumber₃.injective
+    exact (by decide : Function.Injective (fun r : Fin 4 × Bool => ddfHGMonicRole₃ r.1 r.2))
+      (ddfHGMonicOwner_inj₃ k E))
+
+private theorem ddfHGMonicPorts_at₃ (k : Nat) (i : Fin 4) (v : Bool) :
+    (ddfHGMonicPorts₃ k).address (coldSubPort i v)=ddfHGMonicOwner₃ k (ddfHGMonicRole₃ i v) := by
+  change ddfHGMonicOwner₃ k
+    (ddfHGMonicRole₃ (ddfHGMonicCutNumber₃ (ddfHGMonicCutNumber₃.symm (i,v))).1
+      (ddfHGMonicCutNumber₃ (ddfHGMonicCutNumber₃.symm (i,v))).2)=_
+  rw [Equiv.apply_symm_apply]
+
+private def ddfHGMonicAdmit₃ {Q : Type} : Q ⊕ (DenseMACUnframePhase × (Bool × Bool)) → Bool
+  | .inr (.ready,(true,true)) => true
+  | _ => false
+
+private def warmDdfMonicParentFirstCut₃ {k : Nat} (hk : 0<k) (Hk : 1<k) :=
+  let U := ddfHGCDFirstRightPorts₃ k
+  let P := ddfHGMonicPorts₃ k
+  let A := macPaidThen (warmDdfFirstResidualLeftHGChildPositive₃ hk Hk)
+    (ddfHGObserve₃ (residentTapeMachine U denseMACUnframe) (ddfHGMonicUnitTag₃ U))
+    (fun q => match q with | .inr .ready => true | _ => false)
+    (.copy,(false,false))
+  macPaidThen A
+    (ddfHGObserve₃ (denseMACBRFirstCutCore P) ddfHGMonicTrimTag₃)
+    ddfHGMonicAdmit₃
+    (.inl (.inl .seekTarget),(false,false))
+
+private abbrev ddfHGBetaImage₃ :=
+  ddf_on_origin CSLibDenseMACPrefix PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macUnframeImg
+private abbrev ddfHGBetaRaw₃ :=
+  ddf_on_origin CSLibDenseMACPrefix PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macRawCells
+private abbrev ddfHGBetaMarks₃ :=
+  ddf_on_origin CSLibDenseMACPrefix PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macRecordCells
+private abbrev ddfHGBetaMachine₃ {N : Nat} (P : ResidentTapeLanes 6 N) :=
+  ddfHGObserve₃ (residentTapeMachine P denseMACUnframe) (ddfHGMonicUnitTag₃ P)
+
+private def ddfHGBetaCell₃ (t : Bool × Bool) : PackedCell → Bool × Bool
+  | .data b => (true,if t.1 then t.2 && !b else b)
+  | .sep => t
+
+-- One observer update, not another tape step. In .copy the old
+-- unframer always takes a transition; otherwise the tag is inert.
+private theorem ddfHGBetaAdvanceTag₃ {N : Nat} (P : ResidentTapeLanes 6 N)
+    (z : FixedBitMultitape.Config (DenseMACUnframePhase × (Bool × Bool)) N) :
+    ((ddfHGBetaMachine₃ P).advance z).1.2 =
+      ddfHGMonicUnitTag₃ P z.1.2 z.1.1 z.1.1 (fun j => (z.2 j).head) := by
+  rcases z with ⟨⟨q,t⟩,b⟩
+  cases q with
+  | copy =>
+    cases E : macPackedRead (fun v => (b (P.address (seedPort 0 v))).head) with
+    | none =>
+      simp only [ddfHGBetaMachine₃,ddfHGObserve₃,ddfHGMonicUnitTag₃,FixedBitMultitape.advance,
+        FixedBitMultitape.step,residentTapeMachine,denseMACUnframe,E,Option.map_some,Option.getD_some]
+    | some x =>
+      cases x <;>
+        simp only [ddfHGBetaMachine₃,ddfHGObserve₃,ddfHGMonicUnitTag₃,FixedBitMultitape.advance,
+          FixedBitMultitape.step,residentTapeMachine,denseMACUnframe,E,Option.map_some,Option.getD_some]
+  | back =>
+    cases E : (residentTapeMachine P denseMACUnframe).transition .back (fun j => (b j).head) with
+    | none =>
+      simp only [ddfHGBetaMachine₃,ddfHGObserve₃,ddfHGMonicUnitTag₃,FixedBitMultitape.advance,
+        FixedBitMultitape.step,E,Option.map_none,Option.getD_none]
+    | some x =>
+      rcases x with ⟨q,row⟩
+      simp only [ddfHGBetaMachine₃,ddfHGObserve₃,ddfHGMonicUnitTag₃,FixedBitMultitape.advance,
+        FixedBitMultitape.step,E,Option.map_some,Option.getD_some]
+  | ready => rfl
+
+private theorem ddfHGBetaAdvanceView₃ {N : Nat} (P : ResidentTapeLanes 6 N)
+    (z : FixedBitMultitape.Config (DenseMACUnframePhase × (Bool × Bool)) N) :
+    residentTapeView P (ddfHGForgo₃ ((ddfHGBetaMachine₃ P).advance z))=
+      denseMACUnframe.advance (residentTapeView P (ddfHGForgo₃ z)) := by
+  have H := ddfHGObserve_run₃ (residentTapeMachine P denseMACUnframe) (ddfHGMonicUnitTag₃ P) 1 z
+  change ddfHGForgo₃ ((ddfHGBetaMachine₃ P).advance z) =
+    (residentTapeMachine P denseMACUnframe).advance (ddfHGForgo₃ z) at H
+  rw [H]
+  exact (residentTapeAdvance P denseMACUnframe _).1
+
+-- The only induction over the input packet: the projected old copy
+-- step advances actual resident heads, and the same row updates the tag.
+private theorem ddfHGBetaCopyTag₃ {N : Nat} (P : ResidentTapeLanes 6 N)
+    (cells tail l : List PackedCell) (raw count : List Bool) (t : Bool × Bool)
+    (bank : Fin N → Tape Bool)
+    (On : residentTapeView P (.copy,bank)=
+      ddfHGBetaImage₃ .copy false ⟨l,cells++tail⟩ ⟨raw,[]⟩ ⟨count,[]⟩) :
+    ((ddfHGBetaMachine₃ P).run cells.length ((.copy,t),bank)).1.2=
+      cells.foldl ddfHGBetaCell₃ t := by
+  induction cells generalizing l raw count t bank with
+  | nil => rfl
+  | cons x cells ih =>
+    let O := ddfHGBetaMachine₃ P
+    let u := O.advance ((.copy,t),bank)
+    have V := ddfHGBetaAdvanceView₃ P ((.copy,t),bank)
+    change residentTapeView P (ddfHGForgo₃ u)=denseMACUnframe.advance
+      (residentTapeView P (.copy,bank)) at V
+    rw [On,List.cons_append,
+      (ddf_on_origin CSLibDenseMACPrefix PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macUnframeCopy)] at V
+    have Q : u.1.1=.copy := congrArg Prod.fst V
+    have Read : macPackedRead (fun v => (bank (P.address (seedPort 0 v))).head)=some x := by
+      have R := congrArg
+        (fun z : FixedBitMultitape.Config DenseMACUnframePhase 6 =>
+          macPackedRead (fun v => (z.2 (seedPort 0 v)).head)) On
+      exact R.trans ((ddfHGCDFirstRead .copy false ⟨l,(x::cells)++tail⟩
+        ⟨raw,[]⟩ ⟨count,[]⟩).trans rfl)
+    have F : u.1.2=ddfHGBetaCell₃ t x := by
+      dsimp only [u,O]
+      rw [ddfHGBetaAdvanceTag₃]
+      cases x <;> simp only [ddfHGMonicUnitTag₃,Read,ddfHGBetaCell₃]
+    have U : u=((.copy,ddfHGBetaCell₃ t x),u.2) :=
+      Prod.ext (Prod.ext Q F) rfl
+    change residentTapeView P (u.1.1,u.2)=_ at V
+    rw [Q] at V
+    change (O.run cells.length u).1.2=cells.foldl ddfHGBetaCell₃ (ddfHGBetaCell₃ t x)
+    rw [U]
+    exact ih (x::l) (ddfHGBetaRaw₃ [x]++raw) (ddfHGBetaMarks₃ [x]++count)
+      (ddfHGBetaCell₃ t x) u.2 V
+
+private theorem ddfHGBetaBackNeverCopy₃ (h : Fin 6 → Bool) (row : Row 6) :
+    denseMACUnframe.transition .back h ≠ some (.copy,row) := by
+  intro E
+  simp only [denseMACUnframe] at E
+  split at E
+  · cases E
+  · split at E
+    · split at E <;> cases E
+    · split at E <;> cases E
+    · cases E
+
+private theorem ddfHGBetaReturnTag₃ {N : Nat} (P : ResidentTapeLanes 6 N) (n : Nat)
+    (z : FixedBitMultitape.Config (DenseMACUnframePhase × (Bool × Bool)) N)
+    (H : z.1.1≠.copy) :
+    ((ddfHGBetaMachine₃ P).run n z).1.2=z.1.2 := by
+  induction n generalizing z with
+  | zero => rfl
+  | succ n ih =>
+    let O := ddfHGBetaMachine₃ P
+    have Keep : (O.advance z).1.2=z.1.2 := by
+      dsimp only [O]
+      rw [ddfHGBetaAdvanceTag₃]
+      cases E : z.1.1 with
+      | copy => exact (H E).elim
+      | back => rfl
+      | ready => rfl
+    have Away : (O.advance z).1.1≠.copy := by
+      have V := congrArg Prod.fst (ddfHGBetaAdvanceView₃ P z)
+      change (O.advance z).1.1 =
+        (denseMACUnframe.advance (residentTapeView P (ddfHGForgo₃ z))).1 at V
+      rw [V]
+      rcases z with ⟨⟨q,t⟩,b⟩
+      cases q with
+      | copy => exact (H rfl).elim
+      | ready => change DenseMACUnframePhase.ready ≠ .copy; decide
+      | back =>
+        let h := fun j : Fin 6 => (b (P.address j)).head
+        change (denseMACUnframe.advance (.back,fun j => b (P.address j))).1 ≠ .copy
+        cases E : denseMACUnframe.transition .back h with
+        | none =>
+          have Tr : denseMACUnframe.transition .back (fun j => (b (P.address j)).head)=none := E
+          simpa only [FixedBitMultitape.advance,FixedBitMultitape.step,Tr,Option.map_none,
+            Option.getD_none] using (by decide : DenseMACUnframePhase.back ≠ .copy)
+        | some x =>
+          rcases x with ⟨q,row⟩
+          have Basis : q≠.copy := by
+            intro Eq
+            subst q
+            exact ddfHGBetaBackNeverCopy₃ h row E
+          have Tr : denseMACUnframe.transition .back (fun j => (b (P.address j)).head)=some (q,row) := E
+          simpa only [FixedBitMultitape.advance,FixedBitMultitape.step,Tr,Option.map_some,
+            Option.getD_some,Prod.fst] using Basis
+    change (O.run n (O.advance z)).1.2=z.1.2
+    exact (ih (O.advance z) Away).trans Keep
+
+private theorem ddfHGBetaSeenTail₃ (bits : List Bool) (ok : Bool) :
+    (bits.map PackedCell.data).foldl ddfHGBetaCell₃ (true,ok)=
+      (true,ok && !(bits.any id)) := by
+  induction bits generalizing ok with
+  | nil => cases ok <;> rfl
+  | cons b bits ih =>
+    cases b <;> cases ok <;> simp [ddfHGBetaCell₃,ih]
+
+private theorem ddfHGBetaWholeValue₃ (bits : List Bool) (Nonempty : bits≠[]) :
+    (packet bits).foldl ddfHGBetaCell₃ (false,false)=
+      (true,decide (represented id bits=1)) := by
+  cases bits with
+  | nil => exact (Nonempty rfl).elim
+  | cons b bits =>
+    simp only [packet,List.foldl_append,List.map_cons,List.foldl_cons,ddfHGBetaCell₃,Bool.false_eq_true,
+      ite_false,List.foldl_nil,ddfHGBetaSeenTail₃]
+    cases b with
+    | false =>
+      have F : represented id (false::bits)≠1 := by
+        change 0+2*represented id bits≠1
+        omega
+      simp only [F,decide_false,Bool.false_and]
+    | true =>
+      have Z :=
+        (ddf_on_origin FactorizationAlgebra.PublicHigherDerivativeTrim
+          PrimeFieldTapeLedger.ReducedAddTape.PublicHigherDerivativeTrim.any_id_zero) bits
+      have Eq : represented id (true::bits)=1 ↔ represented id bits=0 := by
+        change 1+2*represented id bits=1 ↔ represented id bits=0
+        omega
+      cases H : bits.any id with
+      | false => simp only [Bool.not_false,Bool.true_and,Eq,(Z.mp H),decide_true]
+      | true =>
+        have N : represented id bits≠0 := by
+          intro K
+          have Bad := Z.mpr K
+          rw [H] at Bad
+          cases Bad
+        simp only [Bool.not_true,Bool.true_and,Eq,N,decide_false]
+
+-- No new measured stage. Relabel the old actually reached j, from
+-- the same source bank to the same out bank.
+private theorem ddfHGBetaSingletonAtHalt₃ {p N : Nat} [Fact p.Prime]
+    (P : ResidentTapeLanes 6 N) (b out : Fin N → Tape Bool) (pre : List PackedCell)
+    (β : ZMod p) (j : Nat)
+    (Source : ∀ v, b (P.address (seedPort 0 v))=macPackedTape ⟨pre,ddfLeftHGPad [β]⟩ v)
+    (Blank : ∀ i : Fin 3, i≠0 → ∀ v, b (P.address (seedPort i v))=seedPlace ⟨[],[]⟩ v)
+    (Clock : j≤2*(PublicNonmonicPowerIngress.mountedWidth p+2))
+    (Old : (residentTapeMachine P denseMACUnframe).runToHalt j (.copy,b)=some (j,(.ready,out))) :
+    (ddfHGBetaMachine₃ P).runToHalt j ((.copy,(false,false)),b)=
+      some (j,((.ready,(true,decide (β=1))),out)) := by
+  let w := PublicNonmonicPowerIngress.mountedWidth p
+  let bits := canonicalBits w β.val
+  let cs := packet bits
+  let M := residentTapeMachine P denseMACUnframe
+  let O := ddfHGBetaMachine₃ P
+  let s : FixedBitMultitape.Config (DenseMACUnframePhase × (Bool × Bool)) N :=
+    ((.copy,(false,false)),b)
+  let z := O.run j s
+  have CLen : cs.length=w+1 := by
+    simp only [cs,bits,packet,List.length_append,List.length_map,List.length_singleton,
+      canonicalBits_length]
+  have Init : residentTapeView P (.copy,b)=
+      ddfHGBetaImage₃ .copy false ⟨pre,cs⟩ ⟨[],[]⟩ ⟨[],[]⟩ := by
+    refine Prod.ext rfl ((ddf_on_origin CSLibDenseMACPrefix
+      PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.frameExt) fun i v => ?_)
+    change b (P.address (seedPort i v))=_
+    rw [(ddf_on_origin CSLibDenseMACPrefix PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macUnframeAt)]
+    fin_cases i
+    · change b (P.address (seedPort 0 v))=macPackedTape ⟨pre,cs⟩ v
+      simpa only [cs,bits,w,ddfLeftHGPad_single,ddfLeftHGWord] using Source v
+    · exact Blank 1 (by decide) v
+    · exact Blank 2 (by decide) v
+  let x := O.run cs.length s
+  have Fold : x.1.2=cs.foldl ddfHGBetaCell₃ (false,false) := by
+    exact ddfHGBetaCopyTag₃ P cs [] pre [] [] (false,false) b
+      (by simpa only [List.append_nil] using Init)
+  have PI (n : Nat) : ddfHGForgo₃ (O.run n s)=M.run n (.copy,b) :=
+    ddfHGObserve_run₃ M (ddfHGMonicUnitTag₃ P) n s
+  have XV : residentTapeView P (ddfHGForgo₃ x)=
+      ddfHGBetaImage₃ .copy false ⟨cs.reverse++pre,[]⟩
+        ⟨(ddfHGBetaRaw₃ cs).reverse,[]⟩ ⟨(ddfHGBetaMarks₃ cs).reverse,[]⟩ := by
+    rw [show ddfHGForgo₃ x=M.run cs.length (.copy,b) from PI _,
+      (residentTapeRun P denseMACUnframe (.copy,b) cs.length).1,Init]
+    simpa only [List.append_nil] using
+      (ddf_on_origin CSLibDenseMACPrefix PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macUnframeCopies)
+        cs pre [] []
+  have XQ : x.1.1=.copy := congrArg Prod.fst XV
+  have XR : macPackedRead (fun v => (x.2 (P.address (seedPort 0 v))).head)=none := by
+    exact (congrArg (fun c : FixedBitMultitape.Config DenseMACUnframePhase 6 =>
+      macPackedRead (fun v => (c.2 (seedPort 0 v)).head)) XV).trans
+      ((ddfHGCDFirstRead .copy false ⟨cs.reverse++pre,[]⟩
+        ⟨(ddfHGBetaRaw₃ cs).reverse,[]⟩ ⟨(ddfHGBetaMarks₃ cs).reverse,[]⟩).trans rfl)
+  let y := O.advance x
+  have YQ : y.1.1=.back := by
+    have V := ddfHGBetaAdvanceView₃ P x
+    rw [XV,(ddf_on_origin CSLibDenseMACPrefix
+      PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macUnframeTurn)] at V
+    exact congrArg Prod.fst V
+  have YF : y.1.2=x.1.2 := by
+    dsimp only [y,O]
+    rw [ddfHGBetaAdvanceTag₃]
+    simp only [ddfHGMonicUnitTag₃,XQ,XR]
+  have YRun : O.run (cs.length+1) s=y := by
+    rw [FixedBitMultitape.run_add]
+    rfl
+  have Budget : 2*(w+2)=(cs.length+1)+(cs.length+1) := by rw [CLen]; omega
+  have BudgetFlag : (O.run (2*(w+2)) s).1.2=x.1.2 := by
+    rw [Budget,FixedBitMultitape.run_add,YRun]
+    exact (ddfHGBetaReturnTag₃ P _ y (by rw [YQ]; decide)).trans YF
+  have Pos : bits≠[] := by
+    intro E
+    have L := congrArg List.length E
+    simp only [bits,canonicalBits_length,List.length_nil] at L
+    change PublicFactorInputCodec.rawWidth p+1=0 at L
+    omega
+  have Dec := ddfHGBetaWholeValue₃ bits Pos
+  have Vβ : represented id bits=β.val :=
+    PublicFactorOutputCodec.readCanonicalBits w β.val
+      ((ZMod.val_lt β).trans (PublicNonmonicPowerIngress.mountedWidth_fits p))
+  have V1 : (1 : ZMod p).val=1 :=
+    (ZMod.val_one_eq_one_mod p).trans (Nat.mod_eq_of_lt (Fact.out : p.Prime).one_lt)
+  have BV : β.val=1 ↔ β=1 :=
+    ⟨fun h => ZMod.val_injective p (h.trans V1.symm),fun h => h ▸ V1⟩
+  have Decision : decide (represented id bits=1)=decide (β=1) :=
+    decide_eq_decide.mpr ((show represented id bits=1 ↔ β.val=1 by rw [Vβ]).trans BV)
+  rw [Decision] at Dec
+  have ExactFlag : (O.run (2*(w+2)) s).1.2=(true,decide (β=1)) :=
+    BudgetFlag.trans (Fold.trans Dec)
+
+  obtain ⟨At,Stop,Live⟩ := M.runToHalt_spec _ _ _ _ Old
+  have Seen : ddfHGForgo₃ z=(.ready,out) := (PI j).trans At
+  have ZStop : O.step z=none := by
+    have K := ddfHGObserve_step₃ M (ddfHGMonicUnitTag₃ P) z
+    change (O.step z).map ddfHGForgo₃=M.step (ddfHGForgo₃ z) at K
+    rw [Seen,Stop] at K
+    exact Option.map_eq_none_iff.mp K
+  have Freeze (k : Nat) : O.run k z=z := by
+    induction k with
+    | zero => rfl
+    | succ k ih =>
+      rw [FixedBitMultitape.run,show O.advance z=z by
+        simp only [FixedBitMultitape.advance,ZStop,Option.getD_none],ih]
+  have Same : O.run (2*(w+2)) s=z := by
+    have Bound : j≤2*(w+2) := Clock
+    rw [show 2*(w+2)=j+(2*(w+2)-j) from by omega,FixedBitMultitape.run_add]
+    exact Freeze _
+  have ZFlag : z.1.2=(true,decide (β=1)) := Same ▸ ExactFlag
+  have SeenTag := congrArg Prod.fst Seen
+  have SeenBank := congrArg Prod.snd Seen
+  have ZEq : z=((.ready,(true,decide (β=1))),out) :=
+    Prod.ext (Prod.ext SeenTag ZFlag) SeenBank
+  have HLive : warmSweepLive O j s z := by
+    refine ⟨rfl,fun i hi Dead => Live i hi ?_⟩
+    have K := ddfHGObserve_step₃ M (ddfHGMonicUnitTag₃ P) (O.run i s)
+    change (O.step (O.run i s)).map ddfHGForgo₃=M.step (ddfHGForgo₃ (O.run i s)) at K
+    rw [PI i,Dead,Option.map_none] at K
+    exact K.symm
+  exact (warmSweep_firstHalt O s z j HLive ZStop).trans
+    (congrArg (fun u => some (j,u)) ZEq)
+
+private abbrev ddfHGTrimImage₃ :=
+  ddf_on_origin CSLibDenseMACPrefix PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macTailImage
+private abbrev ddfHGTrimGood₃ :=
+  ddf_on_origin CSLibDenseMACPrefix PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macTailGood
+private abbrev ddfHGTrimMachine₃ {N : Nat} (P : ResidentTapeLanes 8 N) :=
+  ddfHGObserve₃ (denseMACBRFirstCutCore P) ddfHGMonicTrimTag₃
+
+private def ddfHGTrimSep₃ : PackedCell → Bool
+  | .sep => true
+  | .data _ => false
+
+private def ddfHGTrimCount₃ (s : PublicHigherDerivativeTrim.Trim) : Nat :=
+  s.word.past.countP ddfHGTrimSep₃ + s.word.rest.countP ddfHGTrimSep₃
+
+private def ddfHGTrimHit₃ : PublicHigherDerivativeTrim.Phase →
+    PublicHigherDerivativeTrim.Phase → Nat
+  | .eraseSep,.eraseBits => 1
+  | _,_ => 0
+
+private def ddfHGTrimFlags₃ (n : Nat) : Bool × Bool :=
+  (decide (1≤n),decide (2≤n))
+
+-- This is just the old Trim transition's separator-count projection.
+-- Moving a separator between past/rest does not erase it.
+set_option linter.unusedSimpArgs false in
+private theorem ddfHGTrimCountStep₃ (s : PublicHigherDerivativeTrim.Trim) :
+    let t := (PublicRemainderDecision.tailTick s).1
+    ddfHGTrimCount₃ s=ddfHGTrimCount₃ t+ddfHGTrimHit₃ s.phase t.phase := by
+  rcases s with ⟨q,⟨l,r⟩⟩
+  cases q <;> cases l <;> cases r <;>
+    (try cases ‹PackedCell›) <;> (try cases ‹PackedCell›) <;>
+    (repeat first | cases ‹Bool›)
+  all_goals
+    simp [ddfHGTrimCount₃,ddfHGTrimHit₃,ddfHGTrimSep₃,PublicRemainderDecision.tailTick,
+      PublicRemainderDecision.erased,PublicHigherDerivativeTrim.trimTick,List.countP_cons]
+  all_goals
+    first
+    | omega
+    | split <;> simp_all [ddfHGTrimCount₃,ddfHGTrimHit₃,ddfHGTrimSep₃,List.countP_cons]
+
+private theorem ddfHGTrimFlagsStep₃ (n : Nat) (q r : PublicHigherDerivativeTrim.Phase)
+    {N : Nat} (h : Fin N → Bool) :
+    ddfHGMonicTrimTag₃ (ddfHGTrimFlags₃ n) (.inr q) (.inr r) h=
+      ddfHGTrimFlags₃ (n+ddfHGTrimHit₃ q r) := by
+  have P : 1≤n+1 := by omega
+  have Q : 2≤n+1 ↔ 1≤n := by omega
+  cases q <;> cases r <;>
+    simp [ddfHGMonicTrimTag₃,ddfHGTrimFlags₃,ddfHGTrimHit₃,P,Q]
+
+private theorem ddfHGTrimSameTag₃ {N : Nat} (t : Bool × Bool) (q : DdfBRFirstCutPhase₃)
+    (h : Fin N → Bool) :
+    ddfHGMonicTrimTag₃ t q q h=t := by
+  cases q with
+  | inl a => rfl
+  | inr a => cases a <;> rfl
+
+private theorem ddfHGTrimAdvanceTag₃ {N : Nat} (P : ResidentTapeLanes 8 N)
+    (z : FixedBitMultitape.Config (DdfBRFirstCutPhase₃ × (Bool × Bool)) N) :
+    ((ddfHGTrimMachine₃ P).advance z).1.2=
+      ddfHGMonicTrimTag₃ z.1.2 z.1.1
+        ((denseMACBRFirstCutCore P).advance (ddfHGForgo₃ z)).1
+        (fun j => (z.2 j).head) := by
+  rcases z with ⟨⟨q,t⟩,b⟩
+  cases E : (denseMACBRFirstCutCore P).transition q (fun j => (b j).head) with
+  | none =>
+    simp only [ddfHGTrimMachine₃,ddfHGObserve₃,ddfHGForgo₃,FixedBitMultitape.advance,
+      FixedBitMultitape.step,E,Option.map_none,Option.getD_none,ddfHGTrimSameTag₃]
+  | some x =>
+    rcases x with ⟨r,row⟩
+    simp only [ddfHGTrimMachine₃,ddfHGObserve₃,ddfHGForgo₃,FixedBitMultitape.advance,
+      FixedBitMultitape.step,E,Option.map_some,Option.getD_some]
+
+-- Old *joined* cut on its right branch: same physical tail step.
+private theorem ddfHGTrimOldRight₃ {N : Nat} (P : ResidentTapeLanes 8 N)
+    (q : PublicHigherDerivativeTrim.Phase) (b : Fin N → Tape Bool) :
+    let u := (residentTapeMachine (coldSubTargetPorts P) denseMACTail).advance (q,b)
+    (denseMACBRFirstCutCore P).advance (.inr q,b)=(.inr u.1,u.2) := by
+  let R := residentTapeMachine (coldSubTargetPorts P) denseMACTail
+  have E : (denseMACBRFirstCutCore P).step (.inr q,b)=
+      (R.step (q,b)).map (fun c => (.inr c.1,c.2)) := by
+    simp only [denseMACBRFirstCutCore,macPaidTrim,FixedBitMultitape.step,R,Option.map_map]
+    rfl
+  change (denseMACBRFirstCutCore P).advance (.inr q,b)=
+    (.inr (R.advance (q,b)).1,(R.advance (q,b)).2)
+  cases S : R.step (q,b) <;>
+    simp only [FixedBitMultitape.advance,E,S,Option.map_none,Option.map_some,
+      Option.getD_none,Option.getD_some]
+
+-- Follow the already proved old local tape image, keeping its single
+-- separator measure as proof state; no ghost machine/duplicate trace.
+private theorem ddfHGTrimTrackCensus₃ {N : Nat} (P : ResidentTapeLanes 8 N) (n C : Nat)
+    (z : FixedBitMultitape.Config (DdfBRFirstCutPhase₃ × (Bool × Bool)) N)
+    (s : PublicHigherDerivativeTrim.Trim)
+    (Q : z.1.1=.inr s.phase) (G : ddfHGTrimGood₃ s)
+    (On : residentTapeView (coldSubTargetPorts P) (s.phase,z.2)=ddfHGTrimImage₃ s)
+    (Fit : ddfHGTrimCount₃ s≤C) (Flag : z.1.2=ddfHGTrimFlags₃ (C-ddfHGTrimCount₃ s)) :
+    let x := (execute PublicRemainderDecision.tailTick n s).1
+    let u := (ddfHGTrimMachine₃ P).run n z
+    u.1.1=.inr x.phase ∧ residentTapeView (coldSubTargetPorts P) (x.phase,u.2)=ddfHGTrimImage₃ x ∧
+      u.1.2=ddfHGTrimFlags₃ (C-ddfHGTrimCount₃ x) := by
+  induction n generalizing z s with
+  | zero => exact ⟨Q,On,Flag⟩
+  | succ n ih =>
+    let O := ddfHGTrimMachine₃ P
+    let A := denseMACBRFirstCutCore P
+    let ports := coldSubTargetPorts P
+    let W := (residentTapeMachine ports denseMACTail).advance (s.phase,z.2)
+    let t := (PublicRemainderDecision.tailTick s).1
+    let v := O.advance z
+    have Project := ddfHGObserve_run₃ A (ddfHGMonicTrimTag₃ (N:=N)) 1 z
+    change ddfHGForgo₃ v=A.advance (z.1.1,z.2) at Project
+    have Adv : A.advance (z.1.1,z.2)=(.inr W.1,W.2) := by
+      rw [Q]
+      exact ddfHGTrimOldRight₃ P s.phase z.2
+    rw [Adv] at Project
+    have M := (ddf_on_origin CSLibDenseMACPrefix
+      PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macTailStep) s G
+    have WV : residentTapeView ports W=ddfHGTrimImage₃ t :=
+      (residentTapeAdvance ports denseMACTail (s.phase,z.2)).1.trans
+        ((congrArg denseMACTail.advance On).trans M.1)
+    have WT : W.1=t.phase := congrArg Prod.fst WV
+    have VQ : v.1.1=.inr t.phase :=
+      (congrArg Prod.fst Project).trans (congrArg Sum.inr WT)
+    have VOn : residentTapeView ports (t.phase,v.2)=ddfHGTrimImage₃ t := by
+      have B : v.2=W.2 := congrArg Prod.snd Project
+      rw [B,←WT]
+      exact WV
+    have Count : ddfHGTrimCount₃ s=ddfHGTrimCount₃ t+ddfHGTrimHit₃ s.phase t.phase :=
+      ddfHGTrimCountStep₃ s
+    have TF : ddfHGTrimCount₃ t≤C := by omega
+    have VF : v.1.2=ddfHGTrimFlags₃ (C-ddfHGTrimCount₃ t) := by
+      have OldQ : (A.advance (ddfHGForgo₃ z)).1=.inr t.phase :=
+        (congrArg Prod.fst Adv).trans (congrArg Sum.inr WT)
+      have F := ddfHGTrimAdvanceTag₃ P z
+      rw [Q,OldQ,Flag,ddfHGTrimFlagsStep₃] at F
+      have E : (C-ddfHGTrimCount₃ s)+ddfHGTrimHit₃ s.phase t.phase=C-ddfHGTrimCount₃ t := by omega
+      exact F.trans (congrArg ddfHGTrimFlags₃ E)
+    simpa only [FixedBitMultitape.run,execute.eq_2,t,v,O] using
+      ih v t VQ M.2 VOn TF VF
+
+private theorem ddfHGTrimSepPacket₃ (bs : List Bool) :
+    (packet bs).countP ddfHGTrimSep₃=1 := by
+  induction bs with
+  | nil => rfl
+  | cons b bs ih =>
+    change (.data b::packet bs).countP ddfHGTrimSep₃=1
+    simpa only [List.countP_cons,ddfHGTrimSep₃,Bool.false_eq_true,ite_false,Nat.add_zero] using ih
+
+private theorem ddfHGTrimSepPad₃ {p : Nat} [Fact p.Prime] (xs : List (ZMod p)) :
+    (ddfLeftHGPad xs).countP ddfHGTrimSep₃=xs.length := by
+  induction xs with
+  | nil => rfl
+  | cons b xs ih =>
+    rw [ddfLeftHGPad_cons,List.countP_append,ddfHGTrimSepPacket₃,ih,List.length_cons]
+    omega
+
+private theorem ddfHGTrimSaturated₃ {N : Nat} (P : ResidentTapeLanes 8 N)
+    (n : Nat) (z : FixedBitMultitape.Config (DdfBRFirstCutPhase₃ × (Bool × Bool)) N)
+    (F : z.1.2=(true,true)) :
+    ((ddfHGTrimMachine₃ P).run n z).1.2=(true,true) := by
+  induction n generalizing z with
+  | zero => exact F
+  | succ n ih =>
+    apply ih
+    rw [ddfHGTrimAdvanceTag₃,F]
+    have K (a b : DdfBRFirstCutPhase₃) (h : Fin N → Bool) :
+        ddfHGMonicTrimTag₃ (true,true) a b h=(true,true) := by
+      cases a with
+      | inl a => rfl
+      | inr a =>
+        cases b with
+        | inl b => cases a <;> rfl
+        | inr b => cases a <;> cases b <;> rfl
+    exact K _ _ _
+
+/- Actual tail inlet. The suffix [c,0] is made by the two current
+   coefficients of the single subtraction; it is not separately mounted. -/
+private theorem ddfHGQ0TailRead₃ {p N : Nat} [Fact p.Prime]
+    (P : ResidentTapeLanes 8 N) (pre : List (ZMod p)) (c : ZMod p)
+    (z : FixedBitMultitape.Config (DdfBRFirstCutPhase₃ × (Bool × Bool)) N)
+    (Q : z.1.1=.inr .tail) (Flag : z.1.2=(false,false))
+    (On : ∀ v, z.2 ((coldSubTargetPorts P).address (finTwoEquiv.symm v))=
+      (macPackedTape ⟨(ddfLeftHGPad ((pre++[c])++[0])).reverse,[]⟩ v).move .left) :
+    ∃ n, ∀ extra, ((ddfHGTrimMachine₃ P).run (n+extra) z).1.2=
+      (true,decide (c=0)) := by
+  let w := PublicNonmonicPowerIngress.mountedWidth p
+  let src : PublicHigherDerivativeTrim.Trim :=
+    ⟨.tail,⟨(ddfLeftHGPad ((pre++[c])++[0])).reverse,[]⟩⟩
+  let C := pre.length+2
+  have Origin : ddfHGTrimCount₃ src=C := by
+    simp [src,C,ddfHGTrimCount₃,ddfHGTrimSepPad₃]
+  have Image : residentTapeView (coldSubTargetPorts P) (src.phase,z.2)=ddfHGTrimImage₃ src :=
+    (ddf_on_origin CSLibDenseMACPrefix PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macTailBoardImage)
+      (coldSubTargetPorts P) z.2 src.word On
+  have Pos : 0<w := by change 0<PublicFactorInputCodec.rawWidth p+1; omega
+  have Boundary : PublicHigherDerivativeTrim.boundary (ddfLeftHGPad pre).reverse=true :=
+    (ddf_on_origin FactorizationAlgebra.PublicHigherDerivativeTrim
+      PrimeFieldTapeLedger.ReducedAddTape.PublicHigherDerivativeTrim.padded_boundary) pre
+  have ZeroWord : ddfLeftHGPad [(0 : ZMod p)]=PublicHigherDerivativeTrim.zeroSuffix w 1 := by
+    have H : ddfLeftHGPad (List.replicate 1 (0 : ZMod p))=PublicHigherDerivativeTrim.zeroSuffix w 1 :=
+      (ddf_on_origin FactorizationAlgebra.PublicHigherDerivativeTrim
+        PrimeFieldTapeLedger.ReducedAddTape.PublicHigherDerivativeTrim.padded_zeros) 1
+    simpa only [List.replicate_one] using H
+  have All (n : Nat) := ddfHGTrimTrackCensus₃ P n C z src Q rfl Image
+    Origin.le (by rw [Flag,Origin,Nat.sub_self]; rfl)
+  let A := ddfLeftHGPad pre
+  by_cases Z : c=0
+  · subst c
+    let n := 2*PublicHigherDerivativeTrim.zeroCost w
+    let dst : PublicHigherDerivativeTrim.Trim := ⟨.tail,⟨A.reverse,[]⟩⟩
+    have Pad : ddfLeftHGPad ((pre++[0])++[(0 : ZMod p)])=
+        A++PublicHigherDerivativeTrim.zeroSuffix w 2 := by
+      rw [ddfHGChildRestorePadAppend,ddfHGChildRestorePadAppend,ZeroWord]
+      simp only [A,PublicHigherDerivativeTrim.zeroSuffix,List.nil_append,List.append_assoc]
+    have Run : execute PublicRemainderDecision.tailTick n src=(dst,[]) := by
+      apply (ddf_on_origin FactorizationAlgebra.PublicRemainderDecision
+        PrimeFieldTapeLedger.ReducedAddTape.PublicRemainderDecision.tailLift)
+      · simpa only [src,dst,n,Pad,List.reverse_append] using
+          PublicHigherDerivativeTrim.removeZeros w 2 A.reverse Pos Boundary
+      · intro B; cases B
+    have Hit := (All n).2.2
+    rw [Run] at Hit
+    have Count : ddfHGTrimCount₃ dst=pre.length := by
+      simp only [dst,ddfHGTrimCount₃,List.countP_reverse,List.countP_nil,Nat.add_zero,A,ddfHGTrimSepPad₃]
+    rw [Count,show C-pre.length=2 by dsimp [C]; omega] at Hit
+    refine ⟨n,fun extra => ?_⟩
+    rw [FixedBitMultitape.run_add]
+    simpa using ddfHGTrimSaturated₃ P extra _
+      (show ((ddfHGTrimMachine₃ P).run n z).1.2=(true,true) from Hit)
+  · let bs := canonicalBits w c.val
+    let n := PublicRemainderDecision.tailCost w A.length 1
+    let dst : PublicHigherDerivativeTrim.Trim := ⟨.done,⟨[],A++packet bs⟩⟩
+    have Pad : ddfLeftHGPad ((pre++[c])++[0])=
+        (A++packet bs)++PublicHigherDerivativeTrim.zeroSuffix w 1 := by
+      rw [ddfHGChildRestorePadAppend,ddfHGChildRestorePadAppend,ddfLeftHGPad_single,ZeroWord]; rfl
+    have NZ : bs.any id=true :=
+      (ddf_on_origin FactorizationAlgebra.PublicHigherDerivativeTrim
+        PrimeFieldTapeLedger.ReducedAddTape.PublicHigherDerivativeTrim.a_bits_nz) c Z
+    have Run : execute PublicRemainderDecision.tailTick n src=(dst,[]) := by
+      simpa only [src,dst,Pad,n] using
+        PublicRemainderDecision.tail_keep w 1 A bs (canonicalBits_length _ _) Pos Boundary NZ
+    obtain ⟨Done,_,Hit⟩ := All n
+    rw [Run] at Done Hit
+    have Count : ddfHGTrimCount₃ dst=pre.length+1 := by
+      simp only [dst,ddfHGTrimCount₃,List.countP_nil,Nat.zero_add,List.countP_append,
+        ddfHGTrimSepPacket₃,A,ddfHGTrimSepPad₃]
+    rw [Count,show C-(pre.length+1)=1 by dsimp [C]; omega] at Hit
+    let q := (ddfHGTrimMachine₃ P).run n z
+    have Stop : (ddfHGTrimMachine₃ P).step q=none := by
+      have Tag : q.1.1=.inr .done := Done
+      have Cold : q=((.inr .done,q.1.2),q.2) := Prod.ext (Prod.ext Tag rfl) rfl
+      rw [Cold]; rfl
+    have Freeze (m : Nat) : (ddfHGTrimMachine₃ P).run m q=q := by
+      induction m with
+      | zero => rfl
+      | succ m ih =>
+        rw [FixedBitMultitape.run,show (ddfHGTrimMachine₃ P).advance q=q by
+          simp only [FixedBitMultitape.advance,Stop,Option.getD_none],ih]
+    refine ⟨n,fun extra => ?_⟩
+    rw [FixedBitMultitape.run_add,show (ddfHGTrimMachine₃ P).run n z=q from rfl,Freeze]
+    simpa [ddfHGTrimFlags₃,Z] using Hit
+
+private abbrev ddfHGTrimAlignedSub₃ {N : Nat} (P : ResidentTapeLanes 8 N) :=
+  (ddf_on_origin CSLibDenseMACPrefix PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.denseMACBRAlignedSub) P
+private abbrev ddfHGTrimProbe₃ {N : Nat} (P : ResidentTapeLanes 2 N) (b : Fin N → Tape Bool) :=
+  (ddf_on_origin CSLibDenseMACPrefix PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macLeftProbe) P b
+
+-- This is the actual first-cut result. The ready subtraction is the
+-- First/OnZ pair inside the shared existing core proof, not another inlet program.
+private theorem ddfHGQ0CutSameStop₃ {p N : Nat} [Fact p.Prime]
+    (P : ResidentTapeLanes 8 N) (b : Fin N → Tape Bool) (pre : List (ZMod p))
+    (c : ZMod p) (i j : Nat)
+    (mid : FixedBitMultitape.Config (PublicRemainderCancel.AlignMode ⊕ ColdPackedSubPhase) N)
+    (out : FixedBitMultitape.Config DdfBRFirstCutPhase₃ N)
+    (First : (ddfHGTrimAlignedSub₃ P).runToHalt i (.inl .seekTarget,b)=some (i,mid))
+    (Ready : mid.1=.inr .ready)
+    (OnZ : ∀ v, mid.2 ((coldSubTargetPorts P).address (finTwoEquiv.symm v))=
+      macPackedTape ⟨(ddfLeftHGPad ((pre++[c])++[0])).reverse,[]⟩ v)
+    (Old : (denseMACBRFirstCutCore P).runToHalt j (.inl (.inl .seekTarget),b)=some (j,out)) :
+    (ddfHGTrimMachine₃ P).runToHalt j ((.inl (.inl .seekTarget),(false,false)),b)=
+      some (j,((out.1,(true,decide (c=0))),out.2)) := by
+  let A := ddfHGTrimAlignedSub₃ P
+  let O := ddfHGTrimMachine₃ P
+  let M := denseMACBRFirstCutCore P
+  let T := coldSubTargetPorts P
+  let emb (a : FixedBitMultitape.Config (PublicRemainderCancel.AlignMode ⊕ ColdPackedSubPhase) N) :
+      FixedBitMultitape.Config (DdfBRFirstCutPhase₃ × (Bool × Bool)) N :=
+    ((.inl a.1,(false,false)),a.2)
+  let src := emb (.inl .seekTarget,b)
+  let entry : FixedBitMultitape.Config (DdfBRFirstCutPhase₃ × (Bool × Bool)) N :=
+    ((.inr .tail,(false,false)),ddfHGTrimProbe₃ T mid.2)
+  obtain ⟨In,Idle,WasLive⟩ := A.runToHalt_spec _ _ _ _ First
+  have Follow {u v} (H : A.step u=some v) : O.step (emb u)=some (emb v) := by
+    rcases u with ⟨q,bank⟩
+    cases E : A.transition q (fun k => (bank k).head) with
+    | none => simp only [FixedBitMultitape.step,E,Option.map_none,reduceCtorEq] at H
+    | some x =>
+      rcases x with ⟨r,row⟩
+      simp only [FixedBitMultitape.step,E,Option.map_some,Option.some.injEq] at H
+      rw [←H]
+      change (O.transition (.inl q,(false,false)) (fun k => (bank k).head)).map _=_
+      have E' : (ddfHGTrimAlignedSub₃ P).transition q (fun k => (bank k).head)=some (r,row) := E
+      simp only [O,ddfHGObserve₃,denseMACBRFirstCutCore,macPaidTrim,
+        E',Option.map_some,ddfHGMonicTrimTag₃,emb]
+  have Prefix := ddfHGLiftLive₃ A O emb (fun E => Follow E) ⟨In,WasLive⟩
+  have No : (ddfHGTrimAlignedSub₃ P).transition mid.1 (fun k => (mid.2 k).head)=none :=
+    Option.map_eq_none_iff.mp Idle
+  have Gate : O.advance (emb mid)=entry := by
+    have Go :
+      (ddf_on_origin CSLibDenseMACPrefix PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macBRSubReady)
+        mid.1=true := by rw [Ready]; rfl
+    simp only [O,ddfHGObserve₃,denseMACBRFirstCutCore,macPaidTrim,emb,
+      FixedBitMultitape.advance,FixedBitMultitape.step,No,Go,ite_true,Option.map_some,
+      Option.getD_some,ddfHGMonicTrimTag₃]
+    refine Prod.ext rfl (funext fun k => ?_)
+    change _ = (if (T.select k).isSome then (mid.2 k).move .left else mid.2 k)
+    by_cases J : (T.select k).isSome <;> simp [T,J,Tape.write_self]
+  have Enter : O.run (i+1) src=entry := by
+    change O.run (i+1) (emb (.inl .seekTarget,b))=entry
+    rw [FixedBitMultitape.run_add,Prefix.1]
+    exact Gate
+  have Phys (v : Bool) : entry.2 (T.address (finTwoEquiv.symm v))=
+      (macPackedTape ⟨(ddfLeftHGPad ((pre++[c])++[0])).reverse,[]⟩ v).move .left :=
+    ((ddf_on_origin CSLibDenseMACPrefix PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.macProbeAtPair)
+      T mid.2 v).trans (congrArg (fun u : Tape Bool => u.move .left) (OnZ v))
+  obtain ⟨n,Tail⟩ := ddfHGQ0TailRead₃ P pre c entry rfl rfl Phys
+
+  let dst := O.run j src
+  have Forget (t : Nat) : ddfHGForgo₃ (O.run t src)=M.run t (.inl (.inl .seekTarget),b) :=
+    ddfHGObserve_run₃ M (ddfHGMonicTrimTag₃ (N:=N)) t src
+  obtain ⟨At,Stop,Live⟩ := M.runToHalt_spec _ _ _ _ Old
+  have Dst : ddfHGForgo₃ dst=out := (Forget j).trans At
+  have Stop' : O.step dst=none := by
+    have W := ddfHGObserve_step₃ M (ddfHGMonicTrimTag₃ (N:=N)) dst
+    change (O.step dst).map ddfHGForgo₃=M.step (ddfHGForgo₃ dst) at W
+    rw [Dst,Stop] at W
+    exact Option.map_eq_none_iff.mp W
+  have Idle' (t : Nat) : O.run t dst=dst := by
+    induction t with
+    | zero => rfl
+    | succ t ih =>
+      rw [FixedBitMultitape.run,show O.advance dst=dst by
+        simp only [FixedBitMultitape.advance,Stop',Option.getD_none],ih]
+  -- Use the same observed first halt even if one of the proof budgets
+  -- extends beyond it; stopped states are definitionally idle.
+  have Big : O.run ((i+1)+(n+j)) src=dst := by
+    rw [show (i+1)+(n+j)=j+((i+1)+n) by omega,FixedBitMultitape.run_add]
+    exact Idle' _
+  have Viewed : O.run ((i+1)+(n+j)) src=O.run (n+j) entry := by
+    rw [FixedBitMultitape.run_add,Enter]
+  have Tagged : dst.1.2=(true,decide (c=0)) :=
+    (congrArg (fun a => a.1.2) (Big.symm.trans Viewed)).trans (Tail j)
+  have DstTag := congrArg Prod.fst Dst
+  have DstBank := congrArg Prod.snd Dst
+  have Dst' : dst=((out.1,(true,decide (c=0))),out.2) :=
+    Prod.ext (Prod.ext DstTag Tagged) DstBank
+  have Live' : warmSweepLive O j src dst := by
+    refine ⟨rfl,fun t ht Dead => Live t ht ?_⟩
+    have W := ddfHGObserve_step₃ M (ddfHGMonicTrimTag₃ (N:=N)) (O.run t src)
+    change (O.step (O.run t src)).map ddfHGForgo₃=M.step (ddfHGForgo₃ (O.run t src)) at W
+    rw [Dead,Option.map_none,Forget] at W
+    exact W.symm
+  exact (warmSweep_firstHalt O src dst j Live' Stop').trans (congrArg (fun x => some (j,x)) Dst')
+
+private theorem ddfHGRejectPaidThen₃ {Q R : Type} {N : Nat}
+    (A : FixedBitMultitape Q N) (B : FixedBitMultitape R N)
+    (admit : Q → Bool) (start : R) {j : Nat} {s z : FixedBitMultitape.Config Q N}
+    (Run : A.runToHalt j s=some (j,z)) (Reject : admit z.1=false) :
+    (macPaidThen A B admit start).runToHalt j (.inl s.1,s.2)=some (j,(.inl z.1,z.2)) := by
+  let M := macPaidThen A B admit start
+  let emb (u : FixedBitMultitape.Config Q N) : FixedBitMultitape.Config (Q ⊕ R) N :=
+    (.inl u.1,u.2)
+  obtain ⟨At,Stop,Live⟩ := A.runToHalt_spec _ _ _ _ Run
+  have Go {u v} (H : A.step u=some v) : M.step (emb u)=some (emb v) := by
+    rcases u with ⟨q,b⟩
+    cases E : A.transition q (fun k => (b k).head) with
+    | none => simp only [FixedBitMultitape.step,E,Option.map_none,reduceCtorEq] at H
+    | some x =>
+      rcases x with ⟨r,row⟩
+      simp only [FixedBitMultitape.step,E,Option.map_some,Option.some.injEq] at H
+      rw [←H]
+      simp only [M,emb,FixedBitMultitape.step,E,macPaidThen,Option.map_some]
+  have End : M.step (emb z)=none := by
+    have H : A.transition z.1 (fun k => (z.2 k).head)=none := Option.map_eq_none_iff.mp Stop
+    simp only [M,emb,FixedBitMultitape.step,macPaidThen,H,Reject,Bool.false_eq_true,ite_false,Option.map_none]
+  exact warmSweep_firstHalt M _ _ _ (ddfHGLiftLive₃ A M emb (fun E => Go E) ⟨At,Live⟩) End
+
+private theorem ddfHGMonicJoinCapturedPads₃ {p : Nat} (cs : List (ZMod p)) (m m' : Nat) :
+    (ddfLeftHGPad ((cs.drop m).drop m')).reverse++
+      ((ddfLeftHGPad ((cs.drop m).take m')).reverse++(ddfLeftHGPad (cs.take m)).reverse)=
+      (ddfLeftHGPad cs).reverse := by
+  calc
+    _ = (ddfLeftHGPad (cs.take m++(((cs.drop m).take m')++((cs.drop m).drop m')))).reverse := by
+      simp only [ddfHGChildRestorePadAppend,List.reverse_append,List.append_assoc]
+    _ = _ := by simp only [List.take_append_drop]
+
+private def ddfHGConfigLike₃ {Q : Type} {N : Nat} (_ : FixedBitMultitape Q N)
+    (s : FixedBitMultitape.Config Q N) := s
+
+set_option maxRecDepth 10000 in
+set_option maxHeartbeats 1500000 in
+/-- The guarded original-parent monic cut from the same reached warm
+configuration. A nonunit keeps the original unframe board. A unit
+returns the first actual subtraction, retaining the exact next-degree
+zero flag without a second measured cut. -/
+theorem mountedWarmDdfMonicParentFirstCut₃ {k p : Nat} [Fact p.Prime]
+    (hk : 0<k) (Hk : 1<k) (e : Nat) (Pos : 0<e)
+    (F : Polynomial (ZMod p)) (Monic : F.Monic) (Degree : F.natDegree=e+1)
+    (s : Fin (tapes k) → Tape Bool)
+    (Ftail : ∀ v, s (divisorAddress k v)=prepackedWordTape []
+      (residentDenseCoefficients (PublicFactorInputCodec.rawWidth p) (e+1) F).flatten v)
+    (Width : ∀ v, initialBank₃ k s (address₃ k 2 v)=prepackedWordTape []
+      (List.replicate (PublicFactorInputCodec.rawWidth p) false) v)
+    (Work0 : ∀ i : Fin (engineSpan k), i≠1 →
+      s (oldAddress (engineAddress k 0 i))=Tape.mk₁ [])
+    (n : Nat) (old : Fin (tapes₃ k) → Tape Bool) (kept : List (ZMod p))
+    (Trace : (warmFixedFDdfSubX₃ hk Hk).runToHalt n
+      (.inl (.inl (start₃ k hk)),initialBank₃ k s)=some (n,(.inr (.inr .done),old)))
+    (Can : PublicFactorInputCodec.CanonicalDense kept)
+    (Read : ∀ v, old (address₃ k 4 v)=macPackedTape ⟨[],ddfLeftHGPad kept⟩ v)
+    (Count : ∀ v, old (oldAddress (oldAddress (highMarksAddress k v)))=
+      prepackedWordTape [] (List.replicate e true) v)
+    (Less : (PublicFactorOutputCodec.ofDense kept).natDegree<F.natDegree)
+    (Tiny : e-(e/2+1)=1 ∨ e-(e/2+1)=2)
+    (PosChildB : (e-(e/2+1))/2+1<(kept.drop (e/2+1)).length)
+    (i : Nat) (ready : Fin (tapes₃ k) → Tape Bool)
+    (x₀ x₁ : ZMod p) (xs : List (ZMod p)) (fq : List PackedCell)
+    (Warm : (warmEntryMachine₃ hk Hk (warmCarry₃ k) .probe).runToHalt i
+      (.inl (start₃ k hk),initialBank₃ k s)=some (i,(.inr .ready,ready)))
+    (WarmOn : ∀ v, ready (address₃ k 4 v)=
+      macPackedTape ⟨[],PublicFactorInputCodec.paddedCoefficients (x₀::x₁::xs)⟩ v)
+    (Prime : ∀ v, ready (address₃ k 3 v)=prepackedWordTape []
+      (canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p) v)
+    (FQ : ∀ v, ready (address₃ k 5 v)=macPackedTape ⟨fq,[]⟩ v) :
+    let M := warmDdfMonicParentFirstCut₃ hk Hk
+    let P := ddfHGMonicPorts₃ k
+    let B := PublicFactorOutputCodec.ofDense kept
+    let c := F.coeff e-B.coeff (e-1)
+    let input := warmResetBank (ddfR0InitialBank₃ k s) (Tape.mk₁ [])
+    let start := ddfHGConfigLike₃ M (.inl (.inl (.inl (.inl (.inl (.inl (.inl (.inl .start))))))),input)
+    ∃ (l : Nat) (β : ZMod p) (captured : Fin (tapesR₀ k+1) → Tape Bool),
+      β≠0 ∧ (kept.drop (e/2+1)).drop ((e-(e/2+1))/2+1)=[β] ∧
+      (β≠1 → M.runToHalt l start=some (l,(.inl (.inr (.ready,(true,false))),captured))) ∧
+      (β=1 → ∃ (j : Nat) (out : FixedBitMultitape.Config DdfBRFirstCutPhase₃ (tapesR₀ k+1))
+        (rr : List (ZMod p)),
+        M.runToHalt (l+1+j) start=some (l+1+j,(.inr (out.1,(true,decide (c=0))),out.2)) ∧
+        ((rr=[] ∧ out.1=.inr .tail) ∨ (PublicFactorInputCodec.CanonicalDense rr ∧
+          PublicFactorOutputCodec.ofDense rr≠0 ∧ out.1=.inr .done)) ∧
+        PublicFactorOutputCodec.ofDense rr=F-Polynomial.X*B ∧
+        (∀ v, out.2 (P.address (coldSubPort 0 v))=macPackedTape ⟨[],ddfLeftHGPad rr⟩ v) ∧
+        (∀ v, out.2 (P.address (coldSubPort 1 v))=macPackedTape ⟨(ddfLeftHGPad kept).reverse,[]⟩ v) ∧
+        (∀ a, P.select a=none → out.2 a=captured a) ∧ DenseMACBRCutLoans p P out.2) := by
+  intro M P B c input start
+  let rs := denseCoeffs F (e+2)
+  let m := e/2+1
+  let W := PublicFactorInputCodec.rawWidth p+2
+  let K := m*W
+  let e' := e-m
+  let m' := e'/2+1
+  let J := 2*e+2+m'*W
+  let U := ddfHGCDFirstRightPorts₃ k
+  obtain ⟨_,_,t,j,β,b,captured,NZ,Single,_,_,_,_,Cap,⟨Gate,_⟩,_,_,A,Bread,_,_,_,Park,Virgin,
+    ⟨pre,RB,Blank,Unframe⟩⟩ :=
+    mountedWarmDdfFirstResidualLeftHGChildBetaRawReceipt₃ hk Hk e Pos F Monic Degree s Ftail Width
+      Work0 n old kept Trace Can Read Count Less Tiny PosChildB
+  let T := (t+(3*t+4)+1)+(K+J)+ddfHGChildPositiveClock e'
+  have Source (v : Bool) : b (U.address (seedPort 0 v))=macPackedTape ⟨pre,ddfLeftHGPad [β]⟩ v := by
+    change b ((ddfHGCDFirstRightPorts₃ k).address (seedPort 0 v))=_
+    rw [ddfHGCDFirstRightAt₃]
+    exact RB v
+  have Clear (d : Fin 3) (D : d≠0) (v : Bool) :
+      b (U.address (seedPort d v))=seedPlace ⟨[],[]⟩ v := by
+    change b ((ddfHGCDFirstRightPorts₃ k).address (seedPort d v))=_
+    rw [ddfHGCDFirstRightAt₃]
+    fin_cases d
+    · exact (D rfl).elim
+    · exact Blank 18 (by decide) v
+    · exact Blank 0 (by decide) v
+  have Tagged := ddfHGBetaSingletonAtHalt₃ U b captured pre β j Source Clear Cap Unframe
+  let L := macPaidThen (warmDdfFirstResidualLeftHGChildPositive₃ hk Hk) (ddfHGBetaMachine₃ U)
+    (fun q => match q with | .inr .ready => true | _ => false) (.copy,(false,false))
+  let Right := ddfHGTrimMachine₃ P
+  let first : DdfBRFirstCutPhase₃ × (Bool × Bool) :=
+    (.inl (.inl .seekTarget),(false,false))
+  have Lrun := ddfHGPaidThen_halt₃ (warmDdfFirstResidualLeftHGChildPositive₃ hk Hk) (ddfHGBetaMachine₃ U)
+    (fun q => match q with | .inr .ready => true | _ => false) (.copy,(false,false)) Gate rfl Tagged
+  refine ⟨T+1+j,β,captured,NZ,Single,?_,?_⟩
+  · intro No
+    have F := ddfHGRejectPaidThen₃ L Right ddfHGMonicAdmit₃ first Lrun (by simp [ddfHGMonicAdmit₃,No])
+    have F' : M.runToHalt (T+1+j) start=
+        some (T+1+j,(.inl (.inr (.ready,(true,decide (β=1)))),captured)) := F
+    simpa only [No,decide_false] using F'
+  · intro Unit
+    have EqSmall : m'=e' := by rcases (show e'=1 ∨ e'=2 from Tiny) with E | E <;> simp [m',E]
+    have Span : m+m'=e := by
+      rw [EqSmall]
+      have H : m≤e := by dsimp [m]; omega
+      change m+(e-m)=e
+      omega
+    have LenA : rs.length=e+2 := by simp [rs,denseCoeffs]
+    have LenB : kept.length=e+1 := by
+      have E := congrArg List.length Single
+      simp only [List.length_drop,List.length_singleton] at E
+      omega
+    have DegB : B.natDegree=e := by
+      change (PublicFactorOutputCodec.ofDense kept).natDegree=e
+      rw [PublicFactorInputCodec.ofDense_degree kept Can,LenB]
+      omega
+    have MonB : B.Monic := by
+      have Part : kept.drop e=[β] := by
+        have E : (kept.drop m).drop m'=[β] := Single
+        rw [List.drop_drop,Span] at E
+        exact E
+      have Readβ := congrArg List.head? Part
+      simp only [List.head?_drop,List.head?_cons] at Readβ
+      change B.leadingCoeff=1
+      rw [←Polynomial.coeff_natDegree,DegB]
+      change (kept[e]?).getD 0=1
+      rw [Readβ,Option.getD_some,Unit]
+    let ap := (ddfLeftHGPad ((rs.drop m).take m')).reverse++(ddfLeftHGPad (rs.take m)).reverse
+    let ar := ddfLeftHGPad ((rs.drop m).drop m')
+    let bp := (ddfLeftHGPad ((kept.drop m).take m')).reverse++(ddfLeftHGPad (kept.take m)).reverse
+    let br := ddfLeftHGPad [β]
+    let lo := rs.take 1
+    let hi := rs.drop 1
+    have Same : hi.length=kept.length := by
+      change (rs.drop 1).length=kept.length
+      rw [List.length_drop,LenA,LenB]
+      omega
+    have TA : ar.reverse++ap=(ddfLeftHGPad hi).reverse++(ddfLeftHGPad lo).reverse := by
+      calc
+        _ = (ddfLeftHGPad rs).reverse := ddfHGMonicJoinCapturedPads₃ rs m m'
+        _ = _ := by
+          rw [←List.reverse_append,←ddfHGChildRestorePadAppend]
+          simp only [lo,hi,List.take_append_drop]
+    have TB : br.reverse++bp=(ddfLeftHGPad kept).reverse := by
+      have E := ddfHGMonicJoinCapturedPads₃ kept m m'
+      rw [Single] at E
+      exact E
+    have AtA (v : Bool) : captured (P.address (coldSubPort 0 v))=macPackedTape ⟨ap,ar⟩ v := by
+      change captured ((ddfHGMonicPorts₃ k).address (coldSubPort 0 v))=_
+      rw [ddfHGMonicPorts_at₃]
+      exact A v
+    have AtB (v : Bool) : captured (P.address (coldSubPort 1 v))=macPackedTape ⟨bp,br⟩ v := by
+      change captured ((ddfHGMonicPorts₃ k).address (coldSubPort 1 v))=_
+      rw [ddfHGMonicPorts_at₃]
+      exact Bread v
+    have OldP (v : Bool) : old (address₃ k 3 v)=
+        prepackedWordTape [] (canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p) v := by
+      obtain ⟨q,u,_,_,Run,_,_,_,_,PrimeBack,_,_⟩ :=
+        mountedWarmFixedFDdfSubX_at_carry₃ hk Hk s i ready Warm x₀ x₁ xs fq WarmOn Prime FQ
+      let S := warmFixedFDdfSubX₃ hk Hk
+      obtain ⟨At,Stop,Live⟩ := S.runToHalt_spec _ _ _ _ Trace
+      obtain ⟨At',Stop',Live'⟩ := S.runToHalt_spec _ _ _ _ Run
+      have Time : n=i+q := by
+        rcases lt_trichotomy n (i+q) with H | H | H
+        · exact (Live' n H (At.symm ▸ Stop)).elim
+        · exact H
+        · exact (Live (i+q) H (At'.symm ▸ Stop')).elim
+      have Board : u.2=old := by
+        rw [←Time,At] at At'
+        exact (congrArg Prod.snd At').symm
+      exact (congrArg (fun o => o (address₃ k 3 v)) Board.symm).trans
+        ((PrimeBack v).trans (Prime v))
+    have AtP (v : Bool) : captured (P.address (coldSubPort 2 v))=
+        prepackedWordTape [] (canonicalBits (PublicNonmonicPowerIngress.mountedWidth p) p) v := by
+      change captured ((ddfHGMonicPorts₃ k).address (coldSubPort 2 v))=_
+      rw [ddfHGMonicPorts_at₃]
+      let a := oldAddress (oldAddress (loanAtIndex k 2 v))
+      obtain ⟨H,Cut,ChildMark,ChildCut,Off⟩ := ddfHGSquareSetupFrame₃ k 2 v
+      have At : a=address₃ k 3 v := by cases v <;> rfl
+      exact (Park a H Cut ChildMark ChildCut Off).trans (by simpa only [At] using OldP v)
+    have AtS (v : Bool) : captured (P.address (coldSubPort 3 v))=Tape.mk₁ [] := by
+      change captured ((ddfHGMonicPorts₃ k).address (coldSubPort 3 v))=_
+      rw [ddfHGMonicPorts_at₃]
+      change captured (ddfBRWorkPair₃ k (17,v))=_
+      refine Virgin ((residentDenseNumber k).symm (.inl (.inl 17,v))) ?_
+      intro d u H
+      change ddfBRWorkPair₃ k (17,v)≠ddfBRWorkPair₃ k (d,u)
+      rcases H with rfl | rfl | rfl <;> exact ddfHGWorkNot₃ k (by decide) v u
+    obtain ⟨cut,out,rr,_,Done,Shape,Value,Write,Divisor,Other,Loans,_,⟨t₀,mid,First,Ready,OnZ⟩⟩ :=
+      mountedDenseMACBRFirstCutCoreFromSplitWithLoansAndVisit P captured lo hi kept Same
+        ap ar bp br TA TB AtA AtB AtP AtS
+    let zs := lo++hi.zipWith (· - ·) kept
+    have Fread : PublicFactorOutputCodec.ofDense rs=F :=
+      (ddf_on_origin CSLibDenseColdFirstRelay PrimeFieldTapeLedger.ReducedAddTape.CSLibAdapter.ofDense_fixedPadded)
+        F (e+2) (by omega)
+    have Poly : PublicFactorOutputCodec.ofDense zs=F-Polynomial.X*B := by
+      have L₁ : lo.length=1 := by
+        dsimp only [lo]
+        rw [List.length_take,LenA,Nat.min_eq_left (by omega)]
+      have E := PublicRemainderCancel.cross_formula lo hi kept (1 : ZMod p) Same
+      have Id (ys : List (ZMod p)) : ys.map (fun x => x)=ys := by simp
+      have Rejoin : lo++hi=rs := List.take_append_drop 1 rs
+      simp only [PublicRemainderCancel.crossCoeffs,Polynomial.C_1,mul_one,Id,L₁,pow_one,Rejoin,Fread] at E
+      exact E
+    have ZLen : zs.length=e+2 := by
+      change (lo++hi.zipWith (· - ·) kept).length=e+2
+      rw [List.length_append,List.length_zipWith,Same,Nat.min_self]
+      have E := congrArg List.length (List.take_append_drop 1 rs)
+      rw [List.length_append,LenA] at E
+      change lo.length+hi.length=e+2 at E
+      simpa only [Same] using E
+    have E₀ : e<zs.length := by omega
+    have E₁ : e+1<zs.length := by omega
+    have FTop : F.coeff (e+1)=1 := by rw [←Degree,Polynomial.coeff_natDegree,Monic.leadingCoeff]
+    have BTop : B.coeff e=1 := by rw [←DegB,Polynomial.coeff_natDegree,MonB.leadingCoeff]
+    have XNext : (Polynomial.X*B).coeff e=B.coeff (e-1) := by
+      simpa only [show e-1+1=e by omega] using Polynomial.coeff_X_mul B (e-1)
+    have RC : zs[e]'E₀=c := by
+      have E : (PublicFactorOutputCodec.ofDense zs).coeff e=c := by
+        rw [Poly,Polynomial.coeff_sub,XNext]
+      change (zs[e]?).getD 0=c at E
+      simpa only [List.getElem?_eq_getElem E₀,Option.getD_some] using E
+    have RZ : zs[e+1]'E₁=0 := by
+      have E : (PublicFactorOutputCodec.ofDense zs).coeff (e+1)=0 := by
+        rw [Poly,Polynomial.coeff_sub,Polynomial.coeff_X_mul,FTop,BTop,sub_self]
+      change (zs[e+1]?).getD 0=0 at E
+      simpa only [List.getElem?_eq_getElem E₁,Option.getD_some] using E
+    have Tail : zs.drop e=[c,0] := by
+      rw [List.drop_eq_getElem_cons E₀,List.drop_eq_getElem_cons E₁,
+        List.drop_eq_nil_of_le (show zs.length≤e+1+1 by omega),RC,RZ]
+    have Rows : zs=((zs.take e)++[c])++[0] := by
+      calc
+        zs=zs.take e++zs.drop e := (List.take_append_drop e zs).symm
+        _=_ := by rw [Tail]; simp only [List.append_assoc,List.singleton_append]
+    have Measured := ddfHGQ0CutSameStop₃ P captured (zs.take e) c t₀ cut mid out First Ready
+      (by simpa only [←Rows] using OnZ) Done
+    have Joined := ddfHGPaidThen_halt₃ L Right ddfHGMonicAdmit₃ first Lrun (by simp [ddfHGMonicAdmit₃,Unit]) Measured
+    exact ⟨cut,out,rr,Joined,Shape,Value.trans Poly,Write,Divisor,Other,Loans⟩
 
 end DdfBRProduct
 

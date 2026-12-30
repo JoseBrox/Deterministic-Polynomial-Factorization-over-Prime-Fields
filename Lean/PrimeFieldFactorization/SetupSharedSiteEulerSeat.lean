@@ -37,6 +37,40 @@ inductive State where
 
 private def column (b : Bool) : Cell := .raw ⟨false,false,b⟩
 
+namespace ModulusSeat
+
+/-- The two original modulus rows with their continuations abstracted.
+No trial dividend or Euler operand belongs to this part of the call. -/
+def seekRow {R : Type} (p : WordHead) (guide : List Cell) (dst : BlankLeft)
+    (advance : WordHead → List Cell → R) (beginFill : List Cell → R) : R :=
+  match p.rest with
+  | b::bs => advance (p.advance b bs) (.stop::guide)
+  | [] => beginFill (.stop::dst.suffix)
+
+def fillRow {R : Type} (p : WordHead) (guide rows : List Cell)
+    (fill : WordHead → List Cell → List Cell → R) (finish bad : R) : R :=
+  match guide,p.past with
+  | .stop::gs,b::bs => fill ⟨bs,b::p.rest⟩ gs (column b::rows)
+  | [.start],_ => finish
+  | _,_ => bad
+
+inductive State where
+  | seek (p : WordHead) (guide : List Cell) (dst : BlankLeft)
+  | filling (p : WordHead) (guide rows : List Cell)
+  | ready (p : WordHead) (guide left right : List Cell)
+  | bad (p : WordHead) (guide rows : List Cell)
+
+/-- The divider-ready exit of the original seek/fill rows. The last row
+writes the divisor start and settles right; the guide remains independent. -/
+def tick : State → State × List Bool
+  | .seek p guide dst =>
+    (seekRow p guide dst (fun q g => .seek q g dst) (fun r => .filling p guide r),[])
+  | .filling p guide rows =>
+    (fillRow p guide rows .filling (.ready p guide [.start] rows) (.bad p guide rows),[])
+  | s => (s,[])
+
+end ModulusSeat
+
 /-- At the verified positive trial fence the candidate head is already
 at its MSB. Seat it in place, rather than recopying the counter. To
 write the fresh zero-residue columns, read the original modulus back
@@ -48,29 +82,28 @@ def tick : State → State × List Bool
     (.seek p gs ⟨i,old,raw,l,r⟩ msb u fresh,[])
   | s@(.inlet _ _ _ _ _ _) => (s,[])
   | .seek p gs h msb u dst =>
-    match p.rest with
-    | b::bs => (.seek (p.advance b bs) (.stop::gs) h msb u dst,[])
-    | [] => (.filling p gs h msb u (.stop::dst.suffix),[])
+    (ModulusSeat.seekRow p gs dst (fun q g => .seek q g h msb u dst)
+      (fun r => .filling p gs h msb u r),[])
   | .filling p gs h msb u rows =>
-    match gs,p.past with
-    | .stop::ts,b::bs => (.filling ⟨bs,b::p.rest⟩ ts h msb u (column b::rows),[])
-    | [.start],_ =>
-      (.run p gs h (.old (.reduction ⟨.ready .zero,msb,[.start],rows⟩ u)),[])
-    | _,_ => (.bad p gs h msb u rows,[])
+    (ModulusSeat.fillRow p gs rows (fun q g r => .filling q g h msb u r)
+      (.run p gs h (.old (.reduction ⟨.ready .zero,msb,[.start],rows⟩ u)))
+      (.bad p gs h msb u rows),[])
   | .run p gs h e =>
     let z := EulerExponent.control e
     (.run p gs h z.1,z.2)
   | s@(.bad _ _ _ _ _ _) => (s,[])
 
-private theorem next {a b : State} (E : tick a = (b,[])) (n : Nat) :
-    execute tick (n+1) a = execute tick n b := by
+private theorem next {S T : Type} {step : S → S × List T} {a b : S}
+    (E : step a = (b,[])) (n : Nat) :
+    execute step (n+1) a = execute step n b := by
   simp only [execute.eq_2,E,List.nil_append]
 
-private theorem join_empty {a b c : State} {i j : Nat}
-    (A : execute tick i a = (b,[])) (B : execute tick j b = (c,[])) :
-    execute tick (i+j) a = (c,[]) := by
+private theorem join_empty {S T : Type} {step : S → S × List T}
+    {a b c : S} {i j : Nat}
+    (A : execute step i a = (b,[])) (B : execute step j b = (c,[])) :
+    execute step (i+j) a = (c,[]) := by
   rw [execute_add,A]
-  change ((execute tick j b).1,(execute tick j b).2) = (c,[])
+  change ((execute step j b).1,(execute step j b).2) = (c,[])
   rw [B]
 
 private theorem seek_exact (bs ps : List Bool) (gs : List Cell) (h : Park)
@@ -110,6 +143,66 @@ private theorem column_word (n p : Nat) :
     change column (low p)::(canonicalBits n (p/2)).map column =
       Cell.raw ⟨false,false,low p⟩::(encode n 0 0 (p/2)).map Cell.raw
     exact congrArg (List.cons (column (low p))) (ih (p/2))
+
+namespace ModulusSeat
+
+/-- Reuse the exact rows under an outer caller that may leave .ready
+immediately. The proof never asks its terminal row to stutter. -/
+theorem mounted_in {S E : Type} (step : S → S × List E) (wrap : State → S)
+    (goSeek : ∀ p g d, step (wrap (.seek p g d)) = (wrap (tick (.seek p g d)).1,[]))
+    (goFill : ∀ p g rows, step (wrap (.filling p g rows)) = (wrap (tick (.filling p g rows)).1,[]))
+    (n p : Nat) (past : List Bool) (dst : BlankLeft) :
+    let prime : WordHead := ⟨past,canonicalBits n p⟩
+    execute step ((n+1)+(n+1)) (wrap (.seek prime [.start] dst)) =
+      (wrap (.ready prime [.start] [.start] ((encode n 0 0 p).map .raw++ .stop::dst.suffix)),[]) := by
+  intro prime
+  have seek (bs ps : List Bool) (g : List Cell) :
+      execute step bs.length (wrap (.seek ⟨ps,bs⟩ g dst)) =
+        (wrap (.seek ⟨bs.reverse++ps,[]⟩ (List.replicate bs.length .stop++g) dst),[]) := by
+    induction bs generalizing ps g with
+    | nil => rfl
+    | cons b bs ih =>
+      have A : step (wrap (.seek ⟨ps,b::bs⟩ g dst)) =
+          (wrap (.seek ⟨b::ps,bs⟩ (.stop::g) dst),[]) := goSeek _ _ _
+      rw [List.length_cons,next A,ih]
+      simp only [List.reverse_cons,List.replicate_succ',List.append_assoc,
+        List.singleton_append]
+  have fill (bs ps rs : List Bool) (right : List Cell) :
+      execute step (bs.length+1)
+        (wrap (.filling ⟨bs++ps,rs⟩ (List.replicate bs.length .stop++[.start]) right)) =
+        (wrap (.ready ⟨ps,bs.reverse++rs⟩ [.start] [.start] (bs.reverse.map column++right)),[]) := by
+    induction bs generalizing rs right with
+    | nil =>
+      have A : step (wrap (.filling ⟨ps,rs⟩ [.start] right)) =
+          (wrap (.ready ⟨ps,rs⟩ [.start] [.start] right),[]) := goFill _ _ _
+      exact next A 0
+    | cons b bs ih =>
+      have A : step
+          (wrap (.filling ⟨(b::bs)++ps,rs⟩ (List.replicate (b::bs).length .stop++[.start]) right)) =
+          (wrap (.filling ⟨bs++ps,b::rs⟩ (List.replicate bs.length .stop++[.start])
+            (column b::right)),[]) := goFill _ _ _
+      rw [show (b::bs).length+1 = (bs.length+1)+1 from rfl,next A,ih]
+      simp only [List.reverse_cons,List.map_append,List.map_cons,List.map_nil,
+        List.append_assoc,List.singleton_append]
+  let bits := canonicalBits n p
+  let high : State := .seek ⟨bits.reverse++past,[]⟩
+    (List.replicate n .stop++[.start]) dst
+  let filling : State := .filling ⟨bits.reverse++past,[]⟩
+    (List.replicate n .stop++[.start]) (.stop::dst.suffix)
+  have A : execute step n (wrap (.seek prime [.start] dst)) = (wrap high,[]) := by
+    simpa only [prime,high,bits,canonicalBits_length] using seek bits past [.start]
+  have B : step (wrap high) = (wrap filling,[]) := goSeek _ _ _
+  have C : execute step (n+1) (wrap filling) =
+      (wrap (.ready prime [.start] [.start] ((encode n 0 0 p).map .raw++ .stop::dst.suffix)),[]) := by
+    simpa only [filling,prime,bits,List.reverse_reverse,List.length_reverse,canonicalBits_length,
+      List.append_nil,column_word] using fill bits.reverse past [] (.stop::dst.suffix)
+  have Tail : execute step ((n+1)+1) (wrap high) =
+      (wrap (.ready prime [.start] [.start] ((encode n 0 0 p).map .raw++ .stop::dst.suffix)),[]) := by
+    exact (next B (n+1)).trans C
+  rw [show (n+1)+(n+1)=n+((n+1)+1) by omega]
+  exact join_empty A Tail
+
+end ModulusSeat
 
 /-- Includes the true trial-to-seat dispatch, the two modulus passes
 and both marker rows. No trial, counter, or Euler bit is in this cost. -/

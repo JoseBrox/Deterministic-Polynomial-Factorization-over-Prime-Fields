@@ -4980,7 +4980,8 @@ private theorem fullSeatStep_exact (s : FullSeat) (H : fullSeatFit s) :
   | seek p g h msb ports dst =>
     change m = .parked fullMarkReady at H
     subst m
-    cases q : p.rest <;> simp only [fullSeatTick,SharedSiteEulerSeat.tick,q,fullSeatFit] <;>
+    cases q : p.rest <;> simp only [fullSeatTick,SharedSiteEulerSeat.tick,
+      SharedSiteEulerSeat.ModulusSeat.seekRow,q,fullSeatFit] <;>
       constructor <;> trivial
   | filling p g h msb ports right =>
     change m = .parked fullMarkReady at H
@@ -4990,7 +4991,8 @@ private theorem fullSeatStep_exact (s : FullSeat) (H : fullSeatFit s) :
     | cons c g =>
       cases c with
       | stop =>
-        cases q : p.past <;> simp only [fullSeatTick,SharedSiteEulerSeat.tick,q,fullSeatFit] <;>
+        cases q : p.past <;> simp only [fullSeatTick,SharedSiteEulerSeat.tick,
+          SharedSiteEulerSeat.ModulusSeat.fillRow,q,fullSeatFit] <;>
           constructor <;> trivial
       | start => cases g <;> exact ⟨rfl,rfl⟩
       | raw | done => exact ⟨rfl,rfl⟩
@@ -9440,6 +9442,407 @@ theorem mounted_binary_five_square_after_metadata (live : Lanes)
   have K : ChargedSegment tick (cleaning (cell,cell))
       (.ready park [.start] h.modulus h.base root ⟨[],sq⟩ blank blank) [] 1 := ⟨1,le_rfl,rfl⟩
   exact (((((((((A.join B).join C).join D).join E).join F).join G).join H).join I).join J).join K
+
+private def binaryFiveNumeratorCarry : FixedSignedCarry (5 : Int) := ⟨11,by decide⟩
+
+private inductive BinaryFiveNumeratorPhase where
+  | scan (carry : FixedSignedCarry (5 : Int))
+  | fence
+  | bad
+
+private structure BinaryFiveNumeratorSeek where
+  phase : BinaryFiveNumeratorPhase
+  acc : WordHead
+  guide : List Cell
+
+/-- Add five on the already necessary seek to the dividend's high
+fence. Each occupied cell is overwritten on its original tape; the
+restored guide records only the positions actually traversed. -/
+private def binaryFiveNumeratorSeekTick (s : BinaryFiveNumeratorSeek) :
+    BinaryFiveNumeratorSeek × List Bool :=
+  ((match s.phase with
+    | .scan carry =>
+      match s.acc.rest with
+      | a::as =>
+        let z := fixedSignedColumn carry a false
+        ⟨.scan z.2,⟨z.1::s.acc.past,as⟩,.stop::s.guide⟩
+      | [] =>
+        {s with phase := if fixedCarryValue carry = 0 then .fence else .bad}
+    | _ => s),[])
+
+private theorem binaryFiveNumeratorColumn_nonneg :
+    ∀ (c : FixedSignedCarry (5 : Int)) (b : Bool), 0 ≤ fixedCarryValue c →
+      0 ≤ fixedCarryValue (fixedSignedColumn c b false).2 := by decide
+
+private theorem binaryFiveNumeratorSeek_run (bs past : List Bool) (guide : List Cell)
+    (carry : FixedSignedCarry (5 : Int)) :
+    let z := fixedSignedScan bs [] carry
+    execute binaryFiveNumeratorSeekTick bs.length ⟨.scan carry,⟨past,bs⟩,guide⟩ =
+      (⟨.scan z.2,⟨z.1.reverse++past,[]⟩,List.replicate bs.length .stop++guide⟩,[]) ∧
+    z.1.length=bs.length ∧ (0 ≤ fixedCarryValue carry → 0 ≤ fixedCarryValue z.2) := by
+  induction bs generalizing past guide carry with
+  | nil => exact ⟨rfl,rfl,fun h => h⟩
+  | cons a as ih =>
+    let b := fixedSignedColumn carry a false
+    have row : binaryFiveNumeratorSeekTick ⟨.scan carry,⟨past,a::as⟩,guide⟩ =
+        (⟨.scan b.2,⟨b.1::past,as⟩,.stop::guide⟩,[]) := rfl
+    obtain ⟨R,L,N⟩ := ih (b.1::past) (.stop::guide) b.2
+    refine ⟨?_,?_,?_⟩
+    · simp only [List.length_cons,execute.eq_2,row,R,List.nil_append,fixedSignedScan,
+        List.headD_nil,List.tail_nil,List.reverse_cons,List.replicate_succ',List.append_assoc,
+        List.singleton_append,b]
+    · simpa only [fixedSignedScan,List.headD_nil,List.tail_nil,List.length_cons,b] using
+        congrArg Nat.succ L
+    · exact fun h => N (binaryFiveNumeratorColumn_nonneg carry a h)
+
+private theorem binaryFiveNumeratorSeek_exact (bits : List Bool)
+    (fit : represented id bits+5 < 2^bits.length) :
+    let z := (fixedSignedScan bits [] binaryFiveNumeratorCarry).1
+    execute binaryFiveNumeratorSeekTick (bits.length+1)
+        ⟨.scan binaryFiveNumeratorCarry,⟨[],bits⟩,[.start]⟩ =
+      (⟨.fence,⟨z.reverse,[]⟩,List.replicate bits.length .stop++[.start]⟩,[]) ∧
+      z.length=bits.length ∧ represented id z=represented id bits+5 := by
+  intro z
+  let sum := fixedSignedScan bits [] binaryFiveNumeratorCarry
+  let marked : List Cell := List.replicate bits.length .stop++[.start]
+  obtain ⟨T,L,N⟩ := binaryFiveNumeratorSeek_run bits [] [.start] binaryFiveNumeratorCarry
+  have A := fixedSignedScanValue bits [] binaryFiveNumeratorCarry
+  change (represented id sum.1 : Int) + (2 : Int)^bits.length * fixedCarryValue sum.2 =
+    (represented id bits : Int) + 5*(represented id (([] : List Bool).take bits.length) : Int) +
+      fixedCarryValue binaryFiveNumeratorCarry at A
+  simp only [List.take_nil,represented,Int.natCast_zero,mul_zero,add_zero,
+    show fixedCarryValue binaryFiveNumeratorCarry=5 by decide] at A
+  have M : (represented id bits : Int)+5 < (2 : Int)^bits.length := by exact_mod_cast fit
+  have N₀ : 0 ≤ fixedCarryValue sum.2 := N (by decide)
+  have Z : fixedCarryValue sum.2=0 := by
+    by_contra C
+    have H : 1 ≤ fixedCarryValue sum.2 := by omega
+    have pow : 0 < (2 : Int)^bits.length := Int.pow_pos (by decide : 0 < (2 : Int))
+    have P := mul_le_mul_of_nonneg_left H pow.le
+    rw [mul_one] at P
+    have Q : 0 ≤ (represented id sum.1 : Int) := Int.natCast_nonneg _
+    omega
+  have T' : execute binaryFiveNumeratorSeekTick bits.length
+      ⟨.scan binaryFiveNumeratorCarry,⟨[],bits⟩,[.start]⟩ =
+      (⟨.scan sum.2,⟨z.reverse,[]⟩,marked⟩,[]) := by
+    simpa only [List.append_nil] using T
+  have F : binaryFiveNumeratorSeekTick ⟨.scan sum.2,⟨z.reverse,[]⟩,marked⟩ =
+      (⟨.fence,⟨z.reverse,[]⟩,marked⟩,[]) := by
+    simp only [binaryFiveNumeratorSeekTick,Z,ite_true]
+  refine ⟨?_,L,?_⟩
+  · have F' : execute binaryFiveNumeratorSeekTick 1
+        ⟨.scan sum.2,⟨z.reverse,[]⟩,marked⟩ =
+        (⟨.fence,⟨z.reverse,[]⟩,marked⟩,[]) := by
+      rw [execute.eq_2,F]
+      rfl
+    exact join_empty _ T' F'
+  · rw [Z,mul_zero,add_zero] at A
+    exact_mod_cast A
+
+private abbrev BinaryFivePSeat := SharedSiteEulerSeat.ModulusSeat.State
+
+/-- Only the off-loan fields. The original prime and virgin trial
+suffix have physically moved to the p-seat; the other site suffix
+keeps its independent address. The accumulator is owned by the phase. -/
+private structure BinaryFiveDividerKeep (k : Nat) where
+  counterSuffix : List Cell
+  caller : FirstEulerHeld k
+  trial : SharedSiteEulerSeat.Park
+  roles : TapeRoles
+  lane : EulerOrientOutput
+  other : WordHead
+  markLeft : List EulerExponent.Mark
+  markRight : List EulerExponent.Mark
+  disc : EraseHead Cell
+  form : EraseHead Cell
+  innerModulus : WordHead
+  base : WordHead
+  root : WordHead
+  sample : WordHead
+  delay : WordHead
+
+private def binaryFiveDividerKeep (park : BinaryFiveSquarePark k)
+    (inner base root sample delay : WordHead) : BinaryFiveDividerKeep k :=
+  ⟨park.site.counterSuffix,park.held,park.trial,park.roles,park.lane,park.other,
+    park.markLeft,park.markRight,park.disc,park.form,inner,base,root,sample,delay⟩
+
+private inductive BinaryFiveDividerInlet (k : Nat) where
+  | prior (s : BinaryFiveSquare k)
+  | seating (keep : BinaryFiveDividerKeep k) (acc : WordHead) (work : BinaryFivePSeat)
+  | numerator (keep : BinaryFiveDividerKeep k) (prime : WordHead)
+      (divisorLeft divisorRight : List Cell) (seek : BinaryFiveNumeratorSeek)
+
+/-- The first p-seat row follows the original square and the first
+numerator row follows the original p-seat. The same guide is handed
+back before its next use; neither arm inserts an idle transition. -/
+private def binaryFiveDividerInletTick (live : Lanes) :
+    BinaryFiveDividerInlet k → BinaryFiveDividerInlet k × List Event
+  | .prior (.ready park guide inner base root acc sample delay) =>
+    (.seating (binaryFiveDividerKeep park inner base root sample delay) acc
+      (SharedSiteEulerSeat.ModulusSeat.tick
+        (.seek park.prime guide ⟨park.site.trialSuffix⟩)).1,[])
+  | .prior s =>
+    let z := binaryFiveSquareTick live s
+    (.prior z.1,z.2)
+  | .seating keep acc (.ready prime guide left right) =>
+    (.numerator keep prime left right
+      (binaryFiveNumeratorSeekTick ⟨.scan binaryFiveNumeratorCarry,acc,guide⟩).1,[])
+  | .seating keep acc s => (.seating keep acc (SharedSiteEulerSeat.ModulusSeat.tick s).1,[])
+  | .numerator keep prime left right seek =>
+    (.numerator keep prime left right (binaryFiveNumeratorSeekTick seek).1,[])
+
+private theorem binaryFiveDividerNumerator_lift (live : Lanes) (keep : BinaryFiveDividerKeep k)
+    (prime : WordHead) (left right : List Cell) (s : BinaryFiveNumeratorSeek) (j : Nat) :
+    execute (binaryFiveDividerInletTick live) j (.numerator keep prime left right s) =
+      (.numerator keep prime left right (execute binaryFiveNumeratorSeekTick j s).1,[]) := by
+  induction j generalizing s with
+  | zero => rfl
+  | succ j ih =>
+    simp only [execute.eq_2,binaryFiveDividerInletTick,ih,List.nil_append]
+
+/-- At the unchanged actual square return, seat just the authenticated
+prime into its virgin divisor track and restore its head and guide.
+Then spend that same guide on the original fused numerator seek.
+Both quotient outputs and the selected root stay physically parked.
+This is the actual divider inlet, not a division receipt. -/
+theorem mounted_binary_five_divider_inlet (live : Lanes) (park : BinaryFiveSquarePark k)
+    (inner base root sample delay : WordHead) (bits : List Bool) (n p : Nat)
+    (P : park.prime.rest=canonicalBits n p) (fit : represented id bits+5 < 2^bits.length) :
+    let z := (fixedSignedScan bits [] binaryFiveNumeratorCarry).1
+    let keep := binaryFiveDividerKeep park inner base root sample delay
+    let rows := (encode n 0 0 p).map Cell.raw++ .stop::park.site.trialSuffix
+    z.length=bits.length ∧ represented id z=represented id bits+5 ∧
+    execute (binaryFiveDividerInletTick live) (((n+1)+(n+1))+(bits.length+1))
+      (.prior (.ready park [.start] inner base root ⟨[],bits⟩ sample delay)) =
+      (.numerator keep park.prime [.start] rows
+        ⟨.fence,⟨z.reverse,[]⟩,List.replicate bits.length .stop++[.start]⟩,[]) := by
+  intro z keep rows
+  let tick := binaryFiveDividerInletTick (k:=k) live
+  let acc : WordHead := ⟨[],bits⟩
+  let wrap := fun s : BinaryFivePSeat => BinaryFiveDividerInlet.seating keep acc s
+  let reached : BinaryFivePSeat := .ready park.prime [.start] [.start] rows
+  have eta (w : WordHead) : (⟨w.past,w.rest⟩ : WordHead) = w := by cases w; rfl
+  have Prime : (⟨park.prime.past,canonicalBits n p⟩ : WordHead) = park.prime := by
+    simpa only [P] using eta park.prime
+  have Seat : execute tick ((n+1)+(n+1))
+      (wrap (.seek park.prime [.start] ⟨park.site.trialSuffix⟩)) = (wrap reached,[]) := by
+    simpa only [Prime,reached,rows] using SharedSiteEulerSeat.ModulusSeat.mounted_in
+      tick wrap (by intros; rfl) (by intros; rfl) n p park.prime.past ⟨park.site.trialSuffix⟩
+  have A : execute tick ((n+1)+(n+1))
+      (.prior (.ready park [.start] inner base root acc sample delay)) = (wrap reached,[]) := by
+    rw [show (n+1)+(n+1)=(2*n+1)+1 by omega,execute.eq_2] at Seat ⊢
+    exact Seat
+  obtain ⟨N,L,V⟩ := binaryFiveNumeratorSeek_exact bits fit
+  have B : execute tick (bits.length+1) (wrap reached) =
+      (.numerator keep park.prime [.start] rows
+        ⟨.fence,⟨z.reverse,[]⟩,List.replicate bits.length .stop++[.start]⟩,[]) := by
+    rw [execute.eq_2] at N ⊢
+    simp only [tick,wrap,reached,binaryFiveDividerInletTick,binaryFiveDividerNumerator_lift,
+      List.nil_append]
+    exact congrArg (fun q : BinaryFiveNumeratorSeek × List Bool =>
+      (BinaryFiveDividerInlet.numerator keep park.prime [.start] rows q.1, ([] : List Event))) N
+  exact ⟨L,V,join_empty tick A B⟩
+
+private structure BinaryFiveDivisionWork where
+  mode : ConductorRemainderTape.Mode
+  acc : WordHead
+  guide : List Cell
+  divisorLeft : List Cell
+  divisorRight : List Cell
+  sample : WordHead
+  delay : WordHead
+
+/-- Only ready consumes a numerator cell. The old quotient row owns all
+carry/borrow, quotient writes and divisor restore steps. The accumulator's
+right half is the actual spent-input prefix, not an extra output track. -/
+private def binaryFiveDivisionRow (s : BinaryFiveDivisionWork) :
+    BinaryFiveDivisionWork × List Bool :=
+  let step := fun _ : Unit =>
+    let z := ConductorRemainderTape.Quotient.drive
+      ⟨⟨s.mode,[],s.divisorLeft,s.divisorRight⟩,[],s.sample.past,s.delay.past⟩
+    ({s with
+      mode := z.1.core.mode
+      divisorLeft := z.1.core.left
+      divisorRight := z.1.core.right
+      sample := {s.sample with past := z.1.expLeft}
+      delay := {s.delay with past := z.1.expRight}},z.2)
+  match s.mode with
+  | .ready _ =>
+    match s.guide,s.acc.past with
+    | .stop::gs,b::bs =>
+      ({s with mode := .scan b false, acc := ⟨bs,b::s.acc.rest⟩, guide := gs},[])
+    | [.start],[] => step ()
+    | _,_ => ({s with mode := .bad},[])
+  | _ => step ()
+
+/-- Proof view only. Neither this conversion nor a list length is
+executed by the physical divider. -/
+private def binaryFiveDivisionView (q : ConductorRemainderTape.Quotient.Work) :
+    BinaryFiveDivisionWork :=
+  ⟨q.core.mode,⟨q.core.input,q.qPast⟩,List.replicate q.core.input.length .stop++[.start],
+    q.core.left,q.core.right,⟨q.expLeft,[]⟩,⟨q.expRight,[]⟩⟩
+
+private theorem binaryFiveDivisionView_step (q : ConductorRemainderTape.Quotient.Work) :
+    binaryFiveDivisionRow (binaryFiveDivisionView q) =
+      let z := ConductorRemainderTape.Quotient.drive q
+      (binaryFiveDivisionView z.1,z.2) := by
+  rcases q with ⟨⟨mode,bs,l,r⟩,low,sample,delay⟩
+  cases mode with
+  | ready f =>
+    cases bs with
+    | nil => rfl
+    | cons b bs =>
+      simp only [binaryFiveDivisionView,List.length_cons,List.replicate_succ,List.cons_append]
+      rfl
+  | scan c b =>
+    cases r with
+    | nil => rfl
+    | cons a r =>
+      cases a with
+      | stop => cases l <;> rfl
+      | start | raw | done => rfl
+  | back b f =>
+    cases r with
+    | nil => rfl
+    | cons a r =>
+      cases a with
+      | done => cases l <;> rfl
+      | start | stop | raw => rfl
+  | done | bad => rfl
+
+private theorem binaryFiveDivisionView_run (j : Nat)
+    (q : ConductorRemainderTape.Quotient.Work) :
+    execute binaryFiveDivisionRow j (binaryFiveDivisionView q) =
+      let z := execute ConductorRemainderTape.Quotient.drive j q
+      (binaryFiveDivisionView z.1,z.2) := by
+  induction j generalizing q with
+  | zero => rfl
+  | succ j ih =>
+    simp only [execute.eq_2,binaryFiveDivisionView_step,ih]
+
+private theorem binaryFiveDivisionBits_self (bs : List Bool) :
+    canonicalBits bs.length (represented id bs) = bs := by
+  induction bs with
+  | nil => rfl
+  | cons b bs ih =>
+    rw [List.length_cons]
+    change low (bitN b+2*represented id bs) ::
+      canonicalBits bs.length ((bitN b+2*represented id bs)/2) = b::bs
+    have Hb : bitN b ≤ 1 := by cases b <;> decide
+    have E : (bitN b+2*represented id bs)/2 = represented id bs := by omega
+    have M : (bitN b+2*represented id bs)%2 = bitN b := by omega
+    have B : low (bitN b+2*represented id bs) = b := by
+      unfold low
+      rw [M]
+      cases b <;> rfl
+    rw [E,B,ih]
+
+/-- Off-loan park: selected root, original p (on the outer constructor),
+and all other owners survive. There are no duplicate sample/delay fields. -/
+private structure BinaryFiveDividePark (k : Nat) where
+  counterSuffix : List Cell
+  caller : FirstEulerHeld k
+  trial : SharedSiteEulerSeat.Park
+  roles : TapeRoles
+  lane : EulerOrientOutput
+  other : WordHead
+  markLeft : List EulerExponent.Mark
+  markRight : List EulerExponent.Mark
+  disc : EraseHead Cell
+  form : EraseHead Cell
+  innerModulus : WordHead
+  base : WordHead
+  root : WordHead
+
+private def binaryFiveDividePark (h : BinaryFiveDividerKeep k) : BinaryFiveDividePark k :=
+  ⟨h.counterSuffix,h.caller,h.trial,h.roles,h.lane,h.other,h.markLeft,h.markRight,
+    h.disc,h.form,h.innerModulus,h.base,h.root⟩
+
+private inductive BinaryFiveDividing (k : Nat) where
+  | prior (s : BinaryFiveDividerInlet k)
+  | work (keep : BinaryFiveDividePark k) (prime : WordHead) (work : BinaryFiveDivisionWork)
+
+/-- At the actual numerator fence, the next row is already the first
+division row. Quotient bits are on the two owned heads; they are not
+published as external scheduler/lookup events. -/
+private def binaryFiveDividingTick (live : Lanes) :
+    BinaryFiveDividing k → BinaryFiveDividing k × List Event
+  | s@(.prior (.numerator keep prime left right ⟨.fence,acc,guide⟩)) =>
+    match keep.sample.rest,keep.delay.rest with
+    | [],[] =>
+      let z := binaryFiveDivisionRow ⟨.ready .zero,acc,guide,left,right,keep.sample,keep.delay⟩
+      (.work (binaryFiveDividePark keep) prime z.1,[])
+    | _,_ => (s,[])
+  | .prior s =>
+    let z := binaryFiveDividerInletTick live s
+    (.prior z.1,z.2)
+  | .work keep prime s =>
+    (.work keep prime (binaryFiveDivisionRow s).1,[])
+
+private theorem binaryFiveDividing_work (live : Lanes) (keep : BinaryFiveDividePark k)
+    (prime : WordHead) (s : BinaryFiveDivisionWork) (j : Nat) :
+    execute (binaryFiveDividingTick live) j (.work keep prime s) =
+      (.work keep prime (execute binaryFiveDivisionRow j s).1,[]) := by
+  induction j generalizing s with
+  | zero => rfl
+  | succ j ih => simp only [execute.eq_2,binaryFiveDividingTick,ih,List.nil_append]
+
+/-- Exact division from the literal `mounted_binary_five_divider_inlet`
+postimage. The original p and selected u stay parked. Each blank quotient
+head is now at its right-blank fence with the same w padded quotient bits;
+the unchanged numerator is rewound. This is not a framed quotient codec. -/
+theorem mounted_binary_five_division_at_inlet (live : Lanes) (park : BinaryFiveSquarePark k)
+    (inner base root : WordHead) (z : List Bool) (n p : Nat) (P : p<2^n) (pos : 0<p) :
+    let w := z.length
+    let m := represented id z
+    let cl := ConductorRemainderTape.classify (m%p)
+    let keep := binaryFiveDividerKeep park inner base root ⟨[],[]⟩ ⟨[],[]⟩
+    let rows := (encode n 0 0 p).map Cell.raw++ .stop::park.site.trialSuffix
+    ∃ (out : List Bool) (ds : List Digit),
+      out.length=w ∧ ConductorRemainderTape.horner out 0=m/p ∧
+      ds.length=n ∧ represented Digit.p ds=p ∧ represented Digit.x ds=m%p ∧
+      execute (binaryFiveDividingTick live) (ConductorRemainderTape.cost n w)
+        (.prior (.numerator keep park.prime [.start] rows
+          ⟨.fence,⟨z.reverse,[]⟩,List.replicate w .stop++[.start]⟩)) =
+        (.work (binaryFiveDividePark keep) park.prime
+          ⟨.done cl,⟨[],z⟩,[.start],[.start],ds.map Cell.raw++ .stop::park.site.trialSuffix,
+            ⟨out.reverse,[]⟩,⟨out.reverse,[]⟩⟩,[]) := by
+  intro w m cl keep rows
+  let ref : ConductorRemainderTape.Quotient.Work :=
+    ⟨ConductorRemainderTape.start n w m p park.site.trialSuffix,[],[],[]⟩
+  let src : BinaryFiveDivisionWork :=
+    ⟨.ready .zero,⟨z.reverse,[]⟩,List.replicate w .stop++[.start],[.start],rows,⟨[],[]⟩,⟨[],[]⟩⟩
+  have E : canonicalBits w m=z := binaryFiveDivisionBits_self z
+  have S : binaryFiveDivisionView ref=src := by
+    change (⟨.ready .zero,⟨(canonicalBits w m).reverse,[]⟩,
+      List.replicate (canonicalBits w m).reverse.length .stop++[.start],
+      [.start],rows,⟨[],[]⟩,⟨[],[]⟩⟩ : BinaryFiveDivisionWork) = src
+    simp only [E,List.length_reverse,src,w]
+  obtain ⟨out,ds,W,Q,D,M,R,F⟩ := ConductorRemainderTape.Quotient.drive_run n w m p
+    park.site.trialSuffix [] [] [] (represented_lt id z) P pos
+  change execute ConductorRemainderTape.Quotient.drive (ConductorRemainderTape.cost n w) ref = _ at F
+  have K := binaryFiveDivisionView_run (ConductorRemainderTape.cost n w) ref
+  rw [F,S] at K
+  change execute binaryFiveDivisionRow (ConductorRemainderTape.cost n w) src =
+    (⟨.done cl,⟨[],canonicalBits w m++[]⟩,[.start],[.start],ds.map Cell.raw++ .stop::park.site.trialSuffix,
+       ⟨out.reverse++[],[]⟩,⟨out.reverse++[],[]⟩⟩,out) at K
+  rw [E] at K
+  simp only [List.append_nil] at K
+  refine ⟨out,ds,W,Q,D,M,R,?_⟩
+  let j := w*(2*n+3)
+  change execute (binaryFiveDividingTick live) (j+1) _ = _
+  have J : execute (binaryFiveDividingTick live) (j+1)
+      (.prior (.numerator keep park.prime [.start] rows
+        ⟨.fence,⟨z.reverse,[]⟩,List.replicate w .stop++[.start]⟩)) =
+      (.work (binaryFiveDividePark keep) park.prime (execute binaryFiveDivisionRow (j+1) src).1,[]) := by
+    rw [execute.eq_2]
+    change execute (binaryFiveDividingTick live) j
+        (.work (binaryFiveDividePark keep) park.prime (binaryFiveDivisionRow src).1) = _
+    exact (binaryFiveDividing_work live (binaryFiveDividePark keep) park.prime
+      (binaryFiveDivisionRow src).1 j).trans (by rfl)
+  rw [J]
+  change execute binaryFiveDivisionRow (j+1) src = _ at K
+  rw [K]
 
 /-- Complete the observed first odd probe on the actual binary run.
 This states the physical corrected bit, not a second rational test.
