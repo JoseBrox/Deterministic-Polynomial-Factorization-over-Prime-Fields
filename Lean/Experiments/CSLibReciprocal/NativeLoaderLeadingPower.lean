@@ -1199,6 +1199,17 @@ theorem nativeLeadingPower_prepare_encoded_from_findTop (f : (ZMod p)[X])
     exact Tail
   exact ⟨j,b,w,Hj,HB,Full,Ready,Base,Issued⟩
 
+inductive NativeLeadingRolePhase where
+  | loadDouble
+  | back
+  | scan (carry borrow : Bool)
+  | rewind (useDiff : Bool)
+  | emit (useDiff : Bool)
+  | done
+  | returnStart
+  | returnSweep
+  | returnReady
+
 inductive NativeLeadingCabTail where
   | boundary (pending : Bool)
   | latch (pending : Bool)
@@ -1221,6 +1232,9 @@ inductive NativeLeadingCabTail where
   | powerBackSweep (pending mult : Bool)
   | powerBackReady (pending mult : Bool)
   | rotatedBoundary (pending : Bool) (roles : TapeRoles)
+  | rotatedLatch (pending : Bool) (roles : TapeRoles)
+  | rotatedCopy (pending : Bool) (roles : TapeRoles) (mult : Bool)
+  | rotatedCore (pending : Bool) (roles : TapeRoles) (mult doubling : Bool) (phase : NativeLeadingRolePhase)
   | halted (pending : Bool)
   | malformed
 
@@ -1239,20 +1253,32 @@ private def nativeLeadingCabHold (q : NativeLeadingCabTail) :
     Turing.Action 19 Bool NativeLeadingCabMode :=
   ⟨0,fun _ => (none,0),none,some (.inr q)⟩
 
-private def nativeLeadingCabLatch (pending mult : Bool) :
+private def nativeLeadingCabLatchAt (q : NativeLeadingCabTail) :
     Turing.Action 19 Bool NativeLeadingCabMode :=
-  ⟨0,fun i => (none, if i.val = 13 then .pos else 0),none,
-    some (.inr (.copy pending mult))⟩
+  ⟨0,fun i => (none, if i.val = 13 then .pos else 0),none,some (.inr q)⟩
 
-private def nativeLeadingCabColumn (pending mult : Bool) (incoming : Digit) :
-    Turing.Action 19 Bool NativeLeadingCabMode :=
+private def nativeLeadingCabLatch (pending mult : Bool) : Turing.Action 19 Bool NativeLeadingCabMode :=
+  nativeLeadingCabLatchAt (.copy pending mult)
+
+private def nativeLeadingCabRoleReaders (q : TapeRoles) : Fin 19 × Fin 19 :=
+  match q with
+  | .abc => (8,9)
+  | .cab => (12,8)
+  | .bca => (9,12)
+
+private def nativeLeadingCabRawColumn (q : NativeLeadingCabTail) (acc pow : Fin 19)
+    (mult : Bool) (incoming : Digit) : Turing.Action 19 Bool NativeLeadingCabMode :=
   let d := gateDigit mult incoming
   ⟨0,fun i =>
     if i.val = 14 then (some (some d.x),.pos)
     else if i.val = 15 then (some (some d.y),.pos)
     else if i.val = 16 then (some (some d.p),.pos)
-    else if 14 ≤ i.val ∨ i.val < 2 ∨ i.val = 8 ∨ i.val = 12 then (none,.pos)
-    else (none,0),none,some (.inr (.copy pending mult))⟩
+    else if 14 ≤ i.val ∨ i.val < 2 ∨ i.val = pow.val ∨ i.val = acc.val then (none,.pos)
+    else (none,0),none,some (.inr q)⟩
+
+private def nativeLeadingCabColumn (pending mult : Bool) (incoming : Digit) :
+    Turing.Action 19 Bool NativeLeadingCabMode :=
+  nativeLeadingCabRawColumn (.copy pending mult) 12 8 mult incoming
 
 private def nativeLeadingCabGuideMove (q : NativeLeadingCabTail) (d : SignType)
     (writeStop : Bool) : Turing.Action 19 Bool NativeLeadingCabMode :=
@@ -1320,16 +1346,83 @@ private def nativeLeadingCabSweepReader (power : Bool) (i : Fin 19) : Prop :=
 private instance (power : Bool) (i : Fin 19) : Decidable (nativeLeadingCabSweepReader power i) := by
   cases power <;> unfold nativeLeadingCabSweepReader <;> infer_instance
 
+private def nativeLeadingCabPopWork (moves : Fin 19 → Bool) (stop : Bool) (i : Fin 19) : NativePrepOp :=
+  if 14 ≤ i.val then (if stop && (i.val != 18) then none else some none,.neg)
+  else if !stop && moves i then (none,.neg)
+  else (none,0)
+
+private def nativeLeadingCabPopWith (moves : Fin 19 → Bool) (q : NativeLeadingCabTail) (stop : Bool) :
+    Turing.Action 19 Bool NativeLeadingCabMode :=
+  ⟨0,nativeLeadingCabPopWork moves stop,none,some (.inr q)⟩
+
 private def nativeLeadingCabReturnPopAt (power : Bool) (q : NativeLeadingCabTail) (stop : Bool) :
     Turing.Action 19 Bool NativeLeadingCabMode :=
-  ⟨0,fun i =>
-    if 14 ≤ i.val then (if stop && (i.val != 18) then none else some none,.neg)
-    else if !stop && (decide (nativeLeadingCabSweepReader power i)) then (none,.neg)
-    else (none,0),none,some (.inr q)⟩
+  nativeLeadingCabPopWith (fun i => decide (nativeLeadingCabSweepReader power i)) q stop
 
 private def nativeLeadingCabReturnPop (pending mult stop : Bool) :
     Turing.Action 19 Bool NativeLeadingCabMode :=
   nativeLeadingCabReturnPopAt false (.accBackSweep pending mult) stop
+
+private def nativeLeadingCabRoleAppend (q : TapeRoles) : Fin 19 :=
+  match q with
+  | .abc => 12
+  | .cab => 9
+  | .bca => 8
+
+private def nativeLeadingCabRoleBackMoves (q : TapeRoles) (doubling : Bool) (i : Fin 19) : Bool :=
+  if i.val < 2 then true
+  else if doubling then i == (nativeLeadingCabRoleReaders q).1
+  else i == (nativeLeadingCabRoleReaders q).2 || i == nativeLeadingCabRoleAppend q
+
+/-- The same finite body for both adder passes and every order of physical
+heads. Width and past lengths are proof data, never control-state data. -/
+private def nativeLeadingCabRotatedRow (pending : Bool) (roles : TapeRoles) (m doubling : Bool)
+    (phase : NativeLeadingRolePhase) (work : Fin 19 → Option Bool) :
+    Turing.Action 19 Bool NativeLeadingCabMode :=
+  let q := NativeLeadingCabTail.rotatedCore pending roles m doubling
+  let lanes := nativeLeadingCabRoleReaders roles
+  let backMoves := nativeLeadingCabRoleBackMoves roles doubling
+  match phase with
+  | .loadDouble =>
+    if doubling then
+      match work lanes.2, work 0, nativeLeadingPowerGuideSymbols work with
+      | some x,some _,some none =>
+        nativeLeadingCabRawColumn (q .loadDouble) lanes.2 lanes.2 true ⟨x,x,(work 1).isSome⟩
+      | none,none,some none => nativeLeadingCabGuideMove (q .back) .neg true
+      | _,_,_ => nativeLeadingCabHold .malformed
+    else nativeLeadingCabHold .malformed
+  | .back =>
+    match nativeLeadingPowerGuideSymbols work with
+    | some (some (.raw _)) => nativeLeadingCabGuideMove (q .back) .neg false
+    | some (some .start) => nativeLeadingCabGuideMove (q (.scan false false)) .pos false
+    | _ => nativeLeadingCabHold .malformed
+  | .scan carry borrow =>
+    match nativeLeadingPowerGuideSymbols work with
+    | some (some (.raw d)) => nativeLeadingCabAddColumn (fun c z => q (.scan c z)) carry borrow d
+    | some (some .stop) =>
+      nativeLeadingCabGuideMove (q (.rewind (chooseDiff carry borrow))) .neg false
+    | _ => nativeLeadingCabHold .malformed
+  | .rewind u =>
+    match nativeLeadingPowerGuideSymbols work with
+    | some (some (.done _)) => nativeLeadingCabGuideMove (q (.rewind u)) .neg false
+    | some (some .start) => nativeLeadingCabGuideMove (q (.emit u)) .pos false
+    | _ => nativeLeadingCabHold .malformed
+  | .emit u =>
+    let port := if doubling then lanes.1 else nativeLeadingCabRoleAppend roles
+    nativeLeadingCabOutputRow port (q (.emit u)) (q .done) u work
+  | .done => nativeLeadingCabHold (q .returnStart)
+  | .returnStart =>
+    match nativeLeadingPowerGuideSymbols work with
+    | some (some .stop) => nativeLeadingCabPopWith backMoves (q .returnSweep) true
+    | _ => nativeLeadingCabHold .malformed
+  | .returnSweep =>
+    match nativeLeadingPowerGuideSymbols work with
+    | some (some (.done _)) => nativeLeadingCabPopWith backMoves (q .returnSweep) false
+    | some (some .start) => nativeLeadingCabGuideMove (q .returnReady) .pos false
+    | _ => nativeLeadingCabHold .malformed
+  | .returnReady =>
+    if doubling then nativeLeadingCabHold (.rotatedBoundary pending roles.next)
+    else nativeLeadingCabHold (.rotatedCore pending roles m true .loadDouble)
 
 def nativeLeadingCabRow (q : NativeLeadingCabMode) (input : Option Bool)
     (work : Fin 19 → Option Bool) : Turing.Action 19 Bool NativeLeadingCabMode :=
@@ -1415,6 +1508,23 @@ def nativeLeadingCabRow (q : NativeLeadingCabMode) (input : Option Bool)
     | some (some .start) => nativeLeadingCabGuideMove (.powerBackReady pending mult) .pos false
     | _ => nativeLeadingCabHold .malformed
   | .inr (.powerBackReady pending _) => nativeLeadingCabHold (.rotatedBoundary pending .bca)
+  | .inr (.rotatedBoundary pending roles) =>
+    if (work 13).isSome then nativeLeadingCabHold (.rotatedLatch pending roles)
+    else nativeLeadingCabHold (.halted pending)
+  | .inr (.rotatedLatch pending roles) =>
+    match work 13 with
+    | some m => nativeLeadingCabLatchAt (.rotatedCopy pending roles m)
+    | none => nativeLeadingCabHold .malformed
+  | .inr (.rotatedCopy pending roles m) =>
+    let lanes := nativeLeadingCabRoleReaders roles
+    match work lanes.1,work lanes.2,work 0,nativeLeadingPowerGuideSymbols work with
+    | some a,some x,some _,some none =>
+      nativeLeadingCabRawColumn (.rotatedCopy pending roles m) lanes.1 lanes.2 m ⟨a,x,(work 1).isSome⟩
+    | none,none,none,some none =>
+      nativeLeadingCabGuideMove (.rotatedCore pending roles m false .back) .neg true
+    | _,_,_,_ => nativeLeadingCabHold .malformed
+  | .inr (.rotatedCore pending roles m doubling phase) =>
+    nativeLeadingCabRotatedRow pending roles m doubling phase work
   | .inr rest => nativeLeadingCabHold rest
 
 def nativeLeadingCabMachine : Turing.MultiTapeTM 19 Bool NativeLeadingCabMode :=
@@ -1514,14 +1624,20 @@ private theorem nativeLeadingCab_hold_eq {bits : List Bool}
     exact Int.add_zero _
   · exact List.append_nil _
 
-private theorem nativeLeadingCab_latchSymbol {bits : List Bool}
-    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (b m : Bool)
+private theorem nativeLeadingCab_latchAtSymbol {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (q : NativeLeadingCabTail)
     (i : Fin 19) (I : i.val ≠ 13) :
-    ((nativeLeadingCabLatch b m).apply c).workTapeSymbols i = c.workTapeSymbols i := by
+    ((nativeLeadingCabLatchAt q).apply c).workTapeSymbols i = c.workTapeSymbols i := by
   change c.workTapes i
     (c.workTapePos i + ((if i.val = 13 then .pos else 0 : SignType).cast : Int)) =
     c.workTapes i (c.workTapePos i)
   simp [I,SignType.cast]
+
+private theorem nativeLeadingCab_latchSymbol {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (b m : Bool)
+    (i : Fin 19) (I : i.val ≠ 13) :
+    ((nativeLeadingCabLatch b m).apply c).workTapeSymbols i = c.workTapeSymbols i :=
+  nativeLeadingCab_latchAtSymbol c (.copy b m) i I
 
 private theorem nativeLeadingCab_fourRows {bits : List Bool}
     (c : Turing.Cfg 19 Bool NativeLeadingPowerMode bits) (b r : Bool)
@@ -4189,5 +4305,4476 @@ theorem nativeLeadingCab_powerBack_encoded_from_findTop (f : (ZMod p)[X])
     (congrArg Prod.fst (Keep 8 (by decide) (by decide) (by decide))).trans A8,
     (congrArg Prod.snd (Keep 8 (by decide) (by decide) (by decide))).trans P8,
     A0',P0',A1',P1',Keep,Out,Ref,Val⟩
+
+private theorem nativeLeadingCab_liveMultiplierWord (f : (ZMod p)[X]) (hf : 2 ≤ f.natDegree)
+    (k : Nat) (b : Bool)
+    (Ready : (nativeLeadingPowerMachine.runFrom (nativeLeadingPowerReserve (nativeLeadingExponentStart f)) k).state =
+      some (.inr (.prepareReady b))) :
+    let ps := canonicalBits (rawWidth p+1) p
+    let n := ps.length
+    let c := nativeLeadingPowerMachine.runFrom (nativeLeadingPowerReserve (nativeLeadingExponentStart f)) k
+    c.workTapes 13 = cell (canonicalBits n 1) ∧ c.workTapePos 13 = 0 := by
+  dsimp only
+  let ps := canonicalBits (rawWidth p+1) p
+  let n := ps.length
+  let T := ((paddedCoefficients (dense f)).length+1)+(2*n+1)
+  let s := nativeLeadingPowerReserve (nativeLeadingExponentStart f)
+  let z := loaderBootExponentMachine.runFrom (nativeLeadingExponentStart f) T
+  let c := nativeLeadingPowerMachine.runFrom s k
+  obtain ⟨j,b',w,_,_,HA,WReady,_,Issued⟩ := nativeLeadingPower_prepare_encoded_from_findTop f hf
+  let K := (j+2)+(2*n+1)
+  let atK := nativeLeadingPowerMachine.runFrom s K
+  let ent := (nativeLeadingPowerFirst b').apply (nativeLeadingPowerReserve z)
+  have V : atK = nativeLeadingPrepView ent b' w := HA
+  have R : atK.state = some (.inr (.prepareReady b')) := by
+    rw [V]
+    simp only [nativeLeadingPrepView,nativeLeadingPrepMode,WReady]
+  have E : c = nativeLeadingPrepView ent b' w :=
+    (nativeLeadingCab_readyUnique s k K b b' Ready R).trans V
+  have M : w.multiplier = ⟨[],canonicalBits n 1⟩ := congrArg CycleFrame.multiplier Issued
+  change c.workTapes 13 = _ ∧ c.workTapePos 13 = _
+  rw [E]
+  change cell (nativeLeadingPrepWhole w.multiplier) = _ ∧ (w.multiplier.past.length : Int) = _
+  exact ⟨congrArg (fun x : WordHead => cell (nativeLeadingPrepWhole x)) M,
+    congrArg (fun x : WordHead => (x.past.length : Int)) M⟩
+
+
+/-- Logical projection used only in the proof of the role-indexed loop.
+Each physical word keeps its own past and cursor; changing roles does
+not change this array of physical words. -/
+private structure NativeLeadingRoleShadow where
+  tag : NativeLeadingCabTail
+  tapes : ThreeTapes
+  modulus : WordHead
+  multiplier : WordHead
+  left : List Cell
+  here : List Cell
+
+private def nativeLeadingCabRoleAddTag (pending : Bool) (q : TapeRoles)
+    (m doubling : Bool) (ph : LoadMode) (work : PrimeFieldTapeLedger.ReducedAddTape.Mode) :
+    NativeLeadingCabTail :=
+  let core := NativeLeadingCabTail.rotatedCore pending q m doubling
+  match ph with
+  | .copy => if doubling then core .loadDouble else .rotatedCopy pending q m
+  | .back => core .back
+  | .add =>
+    match work with
+    | .scan c b => core (.scan c b)
+    | .rewind u => core (.rewind u)
+    | .emit u => core (.emit u)
+    | .halt => core .done
+    | .bad => .malformed
+  | .bad => .malformed
+
+private def nativeLeadingCabRoleReturnTag (pending : Bool) (q : TapeRoles)
+    (m doubling : Bool) (ph : HandoffMode) : NativeLeadingCabTail :=
+  let core := NativeLeadingCabTail.rotatedCore pending q m doubling
+  match ph with
+  | .start => core .returnStart
+  | .sweep => core .returnSweep
+  | .ready => core .returnReady
+  | .bad => .malformed
+
+private def nativeLeadingCabRoleShadow (pending m : Bool) : MultiplierState → NativeLeadingRoleShadow
+  | .boundary s => ⟨.rotatedBoundary pending s.roles,s.tapes,s.modulus,s.multiplier,s.left,s.here⟩
+  | .accumulate q s =>
+    let w := s.adder.work
+    let ph := match s.latched with
+      | none => .rotatedLatch pending q
+      | some b => nativeLeadingCabRoleAddTag pending q b false s.adder.phase w.mode
+    ⟨ph,issuePhysical q ⟨s.adder.x,s.adder.y,⟨w.outPast,[]⟩⟩,s.adder.p,s.reader,w.left,w.here⟩
+  | .accBack q s oldAcc bit =>
+    ⟨nativeLeadingCabRoleReturnTag pending q m false s.mode,
+      issuePhysical q ⟨oldAcc,s.power,s.acc⟩,s.modWord,bit,s.left,s.here⟩
+  | .double q s acc bit =>
+    ⟨nativeLeadingCabRoleAddTag pending q m true s.phase s.work.mode,
+      issuePhysical q ⟨⟨s.work.outPast,[]⟩,s.source,acc⟩,s.modulus,bit,s.work.left,s.work.here⟩
+  | .powerBack q s oldPower acc bit =>
+    ⟨nativeLeadingCabRoleReturnTag pending q m true s.mode,
+      issuePhysical q ⟨s.power,oldPower,acc⟩,s.modulus,bit,s.left,s.here⟩
+  | .halted s => ⟨.halted pending,s.tapes,s.modulus,s.multiplier,s.left,s.here⟩
+
+private def NativeLeadingRoleShadow.word (s : NativeLeadingRoleShadow) (i : Fin 19) : Option WordHead :=
+  if i.val = 8 then some s.tapes.t0
+  else if i.val = 9 then some s.tapes.t1
+  else if i.val = 12 then some s.tapes.t2
+  else if i.val = 13 then some s.multiplier
+  else none
+
+private def nativeLeadingCabRoleView {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending m : Bool)
+    (r : MultiplierState) : Turing.Cfg 19 Bool NativeLeadingCabMode bits :=
+  let s := nativeLeadingCabRoleShadow pending m r
+  let ps := cell (nativeLeadingPrepWhole s.modulus)
+  { c with
+    state := some (.inr s.tag)
+    workTapes := fun i =>
+      if i.val = 0 then fun j => (ps j).map (fun _ => true)
+      else if i.val = 1 then fun j => dataRail (ps j)
+      else match s.word i with
+        | some w => cell (nativeLeadingPrepWhole w)
+        | none =>
+          if H : 14 ≤ i.val then
+            nativeLeadingPrepGuideTape (s.left.reverse ++ s.here) ⟨i.val-14,by have := i.isLt; omega⟩
+          else c.workTapes i
+    workTapePos := fun i =>
+      if i.val < 2 then (s.modulus.past.length : Int)
+      else match s.word i with
+        | some w => (w.past.length : Int)
+        | none => if 14 ≤ i.val then (s.left.length : Int) else c.workTapePos i }
+
+private theorem nativeLeadingCab_roleCommit_atView {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending m : Bool) (q : TapeRoles)
+    (s : DoubleRoute) (oldPower acc bit : WordHead) (Ready : s.mode = .ready) :
+    nativeLeadingCabMachine.step
+      (nativeLeadingCabRoleView c pending m (.powerBack q s oldPower acc bit)) =
+      nativeLeadingCabRoleView c pending m (.boundary (commitCycle q s oldPower acc bit)) := by
+  let v := nativeLeadingCabRoleView c pending m (.powerBack q s oldPower acc bit)
+  have V : v.state = some (.inr (.rotatedCore pending q m true .returnReady)) := by
+    change (some (.inr (nativeLeadingCabRoleReturnTag pending q m true s.mode)) :
+      Option NativeLeadingCabMode) = _
+    exact congrArg (fun h : HandoffMode =>
+      (some (.inr (nativeLeadingCabRoleReturnTag pending q m true h)) : Option NativeLeadingCabMode)) Ready
+  change nativeLeadingCabMachine.step v = _
+  refine (nativeLeadingCab_stepAt v _ V).trans ?_
+  have R : nativeLeadingCabRow (.inr (.rotatedCore pending q m true .returnReady))
+      v.inputSymbol v.workTapeSymbols = nativeLeadingCabHold (.rotatedBoundary pending q.next) := rfl
+  rw [R]
+  exact (nativeLeadingCab_hold_eq v _).trans (Turing.Cfg.ext rfl rfl rfl rfl rfl)
+
+/-- The four ways an actual role word can move. A reader never loses
+the earlier prefix; an append writes exactly the occupied next bit. -/
+private inductive NativeLeadingRoleWordEdge : NativePrepOp → WordHead → WordHead → Prop where
+  | hold (w : WordHead) : NativeLeadingRoleWordEdge (none,0) w w
+  | advance (past rest : List Bool) (b : Bool) :
+      NativeLeadingRoleWordEdge (none,.pos) ⟨past,b::rest⟩ ⟨b::past,rest⟩
+  | retreat (past rest : List Bool) (b : Bool) :
+      NativeLeadingRoleWordEdge (none,.neg) ⟨b::past,rest⟩ ⟨past,b::rest⟩
+  | append (past : List Bool) (b : Bool) :
+      NativeLeadingRoleWordEdge (some (some b),.pos) ⟨past,[]⟩ ⟨b::past,[]⟩
+
+private theorem nativeLeadingCab_roleWordEffect {op : NativePrepOp} {u v : WordHead}
+    (H : NativeLeadingRoleWordEdge op u v) :
+    nativeLeadingPrepEffect op (nativeLeadingPrepWordLane u) = nativeLeadingPrepWordLane v := by
+  cases H with
+  | hold w => exact nativeLeadingPrep_hold _
+  | advance past rest b =>
+    change (cell (past.reverse ++ b::rest),(past.length : Int)+1) =
+      (cell ((b::past).reverse ++ rest),((b::past).length : Int))
+    refine Prod.ext (congrArg cell (by simp [List.reverse_cons,List.append_assoc])) ?_
+    change (past.length : Int)+1 = ((past.length+1 : Nat) : Int)
+    omega
+  | retreat past rest b =>
+    change (cell ((b::past).reverse ++ rest),((b::past).length : Int)+(-1)) =
+      (cell (past.reverse ++ b::rest),(past.length : Int))
+    refine Prod.ext (congrArg cell (by simp [List.reverse_cons,List.append_assoc])) ?_
+    change ((past.length+1 : Nat) : Int)+(-1) = (past.length : Int)
+    omega
+  | append past b =>
+    simp only [nativeLeadingPrepEffect,nativeLeadingPrepWordLane,nativeLeadingPrepWhole,List.append_nil]
+    refine Prod.ext ?_ ?_
+    · have R := nativeLeadingPrep_cellSnoc past.reverse b
+      simpa only [List.length_reverse,List.reverse_cons] using R
+    · change (past.length : Int)+1 = ((past.length+1 : Nat) : Int)
+      omega
+
+/-- All configuration fields used by a projected native row come from
+one action. No selected word or coefficient is computed by this proof
+interface. -/
+private theorem nativeLeadingCab_roleApply {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending m : Bool)
+    (u v : MultiplierState) (a : Turing.Action 19 Bool NativeLeadingCabMode)
+    (S : a.state = (nativeLeadingCabRoleView c pending m v).state)
+    (I : a.inputTape = 0) (O : a.output = none)
+    (E : ∀ i : Fin 19,
+      let x := nativeLeadingCabRoleView c pending m u
+      let y := nativeLeadingCabRoleView c pending m v
+      nativeLeadingPrepEffect (a.workTapes i) (x.workTapes i,x.workTapePos i) =
+        (y.workTapes i,y.workTapePos i)) :
+    a.apply (nativeLeadingCabRoleView c pending m u) = nativeLeadingCabRoleView c pending m v := by
+  let x := nativeLeadingCabRoleView c pending m u
+  have P (i : Fin 19) : ((a.apply x).workTapes i,(a.apply x).workTapePos i) =
+      nativeLeadingPrepEffect (a.workTapes i) (x.workTapes i,x.workTapePos i) := by
+    cases H : (a.workTapes i).1 <;> simp only [Turing.Action.apply,nativeLeadingPrepEffect,H]
+  refine Turing.Cfg.ext S ?_ (funext fun i => congrArg Prod.fst ((P i).trans (E i)))
+    (funext fun i => congrArg Prod.snd ((P i).trans (E i))) ?_
+  · change Turing.moveInputPos c.inputPos a.inputTape = c.inputPos
+    rw [I,Turing.moveInputPos_zero]
+  · change c.output ++ a.output.toList = c.output
+    rw [O]
+    exact List.append_nil _
+
+private theorem nativeLeadingCab_roleGuideRead {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending m : Bool) (r : MultiplierState) :
+    let s := nativeLeadingCabRoleShadow pending m r
+    nativeLeadingPowerGuideSymbols (nativeLeadingCabRoleView c pending m r).workTapeSymbols =
+      some s.here.head? := by
+  dsimp only
+  let s := nativeLeadingCabRoleShadow pending m r
+  let v := nativeLeadingCabRoleView c pending m r
+  have E (i : Fin 5) : v.workTapeSymbols (Fin.natAdd 14 i) =
+      (s.here.head?).bind (fun a => nativeLeadingPrepGuideBit a i) := by
+    have H : v.workTapeSymbols (Fin.natAdd 14 i) =
+        nativeLeadingPrepGuideTape (s.left.reverse ++ s.here) i (s.left.length : Int) := by
+      fin_cases i <;> rfl
+    rw [H,nativeLeadingPrepGuideTape,ite_eq_right (by omega : ¬ (s.left.length : Int) < 0),
+      Int.toNat_natCast,List.getElem?_append_right (by simp)]
+    simp [List.head?_eq_getElem?]
+  unfold nativeLeadingPowerGuideSymbols
+  rw [show (fun i : Fin 5 => v.workTapeSymbols (Fin.natAdd 14 i)) = _ from funext E]
+  exact nativeLeadingPrep_readGuide _
+
+private theorem nativeLeadingCab_rolePrimeRetreat (project : Option Bool → Option Bool)
+    (past rest : List Bool) (b : Bool) :
+    nativeLeadingPrepEffect (none,.neg)
+      ((fun z => project (cell (nativeLeadingPrepWhole ⟨b::past,rest⟩) z)),((b::past).length : Int)) =
+      ((fun z => project (cell (nativeLeadingPrepWhole ⟨past,b::rest⟩) z)),(past.length : Int)) := by
+  have H := nativeLeadingCab_roleWordEffect (.retreat past rest b)
+  exact congrArg (fun w : NativePrepLane => ((fun z => project (w.1 z)),w.2)) H
+
+/-- A legal destructive data pop. The old prefix lengths, restored
+suffixes and parked word are independent, including across role change. -/
+private structure NativeLeadingRolePop where
+  leftTop : Cell
+  leftPast : List Cell
+  digit : PairBit
+  outPast : List Bool
+  outRest : List Bool
+  outLast : Bool
+  readPast : List Bool
+  readRest : List Bool
+  readLast : Bool
+  primePast : List Bool
+  primeRest : List Bool
+  primeLast : Bool
+  parked : WordHead
+  multiplier : WordHead
+
+private def NativeLeadingRolePop.before (x : NativeLeadingRolePop) (q : TapeRoles) (doubling : Bool) :
+    MultiplierState :=
+  let l := x.leftTop::x.leftPast
+  let h := [Cell.done x.digit]
+  let o : WordHead := ⟨x.outLast::x.outPast,x.outRest⟩
+  let p : WordHead := ⟨x.primeLast::x.primePast,x.primeRest⟩
+  if doubling then
+    .powerBack q ⟨.sweep,l,h,o,p⟩ x.parked ⟨x.readPast,x.readRest⟩ x.multiplier
+  else
+    .accBack q ⟨.sweep,l,h,o,⟨x.readLast::x.readPast,x.readRest⟩,p⟩ x.parked x.multiplier
+
+/-- Literal pop on the same board for both halves, reusing one erasure
+and the independent WordHead retreat law. The singleton guide tail is
+part of the legal shape, not an extra unproved native execution premise. -/
+private theorem nativeLeadingCab_roleDataPop {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending m : Bool)
+    (x : NativeLeadingRolePop) (q : TapeRoles) (doubling : Bool) :
+    let r := x.before q doubling
+    nativeLeadingCabMachine.step (nativeLeadingCabRoleView c pending m r) =
+      nativeLeadingCabRoleView c pending m (multiplierTick r).1 := by
+  dsimp only
+  let r := x.before q doubling
+  let r' := (multiplierTick r).1
+  let tag := NativeLeadingCabTail.rotatedCore pending q m doubling .returnSweep
+  let a := nativeLeadingCabPopWith (nativeLeadingCabRoleBackMoves q doubling) tag false
+  let v := nativeLeadingCabRoleView c pending m r
+  let w := nativeLeadingCabRoleView c pending m r'
+  have V : v.state = some (.inr tag) := by cases doubling <;> rfl
+  have W : a.state = w.state := by cases doubling <;> rfl
+  have Read : nativeLeadingPowerGuideSymbols v.workTapeSymbols = some (some (.done x.digit)) :=
+    (nativeLeadingCab_roleGuideRead c pending m r).trans (by cases doubling <;> rfl)
+  have Row : nativeLeadingCabRow (.inr tag) v.inputSymbol v.workTapeSymbols = a := by
+    simp only [tag,a,nativeLeadingCabRow,nativeLeadingCabRotatedRow,Read]
+  change nativeLeadingCabMachine.step v = w
+  rw [nativeLeadingCab_stepAt v _ V,Row]
+  refine nativeLeadingCab_roleApply c pending m r r' a W rfl rfl ?_
+  let pre := x.leftPast.reverse ++ [x.leftTop]
+  have C : (x.leftTop::x.leftPast).reverse ++ [Cell.done x.digit] = pre++[Cell.done x.digit] := by
+    simp only [pre,List.reverse_cons]
+  have PL : pre.length = x.leftPast.length+1 := by
+    simp only [pre,List.length_append,List.length_reverse,List.length_singleton]
+  have Guide (i : Fin 5) :
+      nativeLeadingPrepEffect (a.workTapes (Fin.natAdd 14 i))
+        (v.workTapes (Fin.natAdd 14 i),v.workTapePos (Fin.natAdd 14 i)) =
+        (w.workTapes (Fin.natAdd 14 i),w.workTapePos (Fin.natAdd 14 i)) := by
+    have A : a.workTapes (Fin.natAdd 14 i) =
+        ((nativeLeadingPrepGuideBit (.done x.digit) i).map (fun _ => none),.neg) := by
+      fin_cases i <;> rfl
+    have Vg : (v.workTapes (Fin.natAdd 14 i),v.workTapePos (Fin.natAdd 14 i)) =
+        (nativeLeadingPrepGuideTape ((x.leftTop::x.leftPast).reverse ++ [Cell.done x.digit]) i,
+          ((x.leftTop::x.leftPast).length : Int)) := by
+      cases doubling <;> fin_cases i <;> rfl
+    have Wg : (w.workTapes (Fin.natAdd 14 i),w.workTapePos (Fin.natAdd 14 i)) =
+        (nativeLeadingPrepGuideTape pre i,(x.leftPast.length : Int)) := by
+      cases doubling <;> fin_cases i <;> rfl
+    rw [A,Vg,Wg,C]
+    have K := nativeLeadingCab_returnErase pre (.done x.digit) i
+    rw [PL] at K
+    have Z : ((x.leftPast.length+1 : Nat) : Int)-1 = (x.leftPast.length : Int) := by omega
+    rw [Z] at K
+    exact K
+  intro i
+  change nativeLeadingPrepEffect (a.workTapes i) (v.workTapes i,v.workTapePos i) =
+    (w.workTapes i,w.workTapePos i)
+  cases doubling <;> cases q <;> fin_cases i <;> first
+    | exact Guide 0 | exact Guide 1 | exact Guide 2 | exact Guide 3 | exact Guide 4
+    | exact nativeLeadingPrep_hold _
+    | exact nativeLeadingCab_roleWordEffect (.retreat x.outPast x.outRest x.outLast)
+    | exact nativeLeadingCab_roleWordEffect (.retreat x.readPast x.readRest x.readLast)
+    | exact nativeLeadingCab_rolePrimeRetreat (Option.map (fun _ : Bool => true)) x.primePast x.primeRest x.primeLast
+    | exact nativeLeadingCab_rolePrimeRetreat dataRail x.primePast x.primeRest x.primeLast
+
+/-- Kept words for either already-loaded add phase. In the double half
+the accumulator field is the parked new accumulator; the power field
+is the one genuine source, and the original accumulator lane appends. -/
+private structure NativeLeadingRoleWork where
+  roles : TapeRoles
+  double : Bool
+  mult : Bool
+  acc : WordHead
+  power : WordHead
+  prime : WordHead
+  reader : WordHead
+
+private def NativeLeadingRoleWork.state (f : NativeLeadingRoleWork)
+    (w : PrimeFieldTapeLedger.ReducedAddTape.Heads) : MultiplierState :=
+  if f.double then
+    .double f.roles ⟨.add,f.power,f.prime,w⟩ f.acc f.reader
+  else .accumulate f.roles ⟨some f.mult,f.reader,⟨.add,f.acc,f.power,f.prime,w⟩⟩
+
+private def NativeLeadingRoleWork.view {bits : List Bool} (f : NativeLeadingRoleWork)
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending : Bool)
+    (w : PrimeFieldTapeLedger.ReducedAddTape.Heads) : Turing.Cfg 19 Bool NativeLeadingCabMode bits :=
+  nativeLeadingCabRoleView c pending f.mult (f.state w)
+
+private def NativeLeadingRoleWork.port (f : NativeLeadingRoleWork) : Fin 19 :=
+  if f.double then (nativeLeadingCabRoleReaders f.roles).1 else nativeLeadingCabRoleAppend f.roles
+
+private def NativeLeadingRoleWork.tag (f : NativeLeadingRoleWork) (pending : Bool)
+    (mode : PrimeFieldTapeLedger.ReducedAddTape.Mode) : NativeLeadingCabTail :=
+  nativeLeadingCabRoleAddTag pending f.roles f.mult f.double .add mode
+
+private theorem nativeLeadingCab_workTag {bits : List Bool} (f : NativeLeadingRoleWork)
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending : Bool)
+    (w : PrimeFieldTapeLedger.ReducedAddTape.Heads) :
+    (f.view c pending w).state = some (.inr (f.tag pending w.mode)) := by
+  rcases f with ⟨q,d,m,a,x,p,b⟩
+  cases d <;> rfl
+
+private theorem nativeLeadingCab_workGuide {bits : List Bool} (f : NativeLeadingRoleWork)
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending : Bool)
+    (w : PrimeFieldTapeLedger.ReducedAddTape.Heads) :
+    nativeLeadingPowerGuideSymbols (f.view c pending w).workTapeSymbols = some w.here.head? := by
+  refine (nativeLeadingCab_roleGuideRead c pending f.mult (f.state w)).trans ?_
+  rcases f with ⟨q,d,m,a,x,p,b⟩
+  cases d <;> rfl
+
+private theorem nativeLeadingCab_workGuideLane {bits : List Bool} (f : NativeLeadingRoleWork)
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending : Bool)
+    (w : PrimeFieldTapeLedger.ReducedAddTape.Heads) (i : Fin 5) :
+    ((f.view c pending w).workTapes (Fin.natAdd 14 i),(f.view c pending w).workTapePos (Fin.natAdd 14 i)) =
+      (nativeLeadingPrepGuideTape (w.left.reverse ++ w.here) i,(w.left.length : Int)) := by
+  rcases f with ⟨q,d,m,a,x,p,b⟩
+  cases d <;> fin_cases i <;> rfl
+
+private theorem nativeLeadingCab_workPort_lt (f : NativeLeadingRoleWork) : f.port.val < 14 := by
+  rcases f with ⟨q,d,m,a,x,p,b⟩
+  cases d <;> cases q <;> first
+    | exact (by decide : (8 : Nat) < 14)
+    | exact (by decide : (9 : Nat) < 14)
+    | exact (by decide : (12 : Nat) < 14)
+
+private def nativeLeadingCabWorkAnchor {bits : List Bool} (f : NativeLeadingRoleWork)
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending : Bool) :=
+  f.view c pending ⟨.halt,[],[],[]⟩
+
+private theorem nativeLeadingCab_workLow {bits : List Bool} (f : NativeLeadingRoleWork)
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending : Bool)
+    (w : PrimeFieldTapeLedger.ReducedAddTape.Heads) (i : Fin 19) (Hi : i.val < 14) :
+    ((f.view c pending w).workTapes i,(f.view c pending w).workTapePos i) =
+      if i = f.port then nativeLeadingPrepWordLane ⟨w.outPast,[]⟩
+      else ((nativeLeadingCabWorkAnchor f c pending).workTapes i,
+        (nativeLeadingCabWorkAnchor f c pending).workTapePos i) := by
+  rcases f with ⟨q,d,m,a,x,p,b⟩
+  cases d <;> cases q <;> fin_cases i <;> first | rfl | (exfalso; revert Hi; decide)
+
+private theorem nativeLeadingCab_workBlank {bits : List Bool} (f : NativeLeadingRoleWork)
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending : Bool)
+    (w : PrimeFieldTapeLedger.ReducedAddTape.Heads) :
+    (f.view c pending w).workTapeSymbols f.port = none := by
+  have E := nativeLeadingCab_workLow f c pending w f.port (nativeLeadingCab_workPort_lt f)
+  rw [ite_eq_left rfl] at E
+  change (f.view c pending w).workTapes f.port ((f.view c pending w).workTapePos f.port) = _
+  exact (congrArg (fun lane : NativePrepLane => lane.1 lane.2) E).trans
+    (nativeLeadingPrep_wordHead ⟨w.outPast,[]⟩)
+
+/-- All arithmetic rows have one low effect: keep all five logical
+words, except for an optional occupied append on the selected port.
+The guide effect is separate and carries no word-history assumption. -/
+private theorem nativeLeadingCab_workAction {bits : List Bool} (f : NativeLeadingRoleWork)
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending : Bool)
+    (x y : PrimeFieldTapeLedger.ReducedAddTape.Heads) (a : Turing.Action 19 Bool NativeLeadingCabMode)
+    (write : Option Bool)
+    (S : a.state = some (.inr (f.tag pending y.mode))) (In : a.inputTape = 0) (Out : a.output = none)
+    (Past : y.outPast = write.toList ++ x.outPast)
+    (Low : ∀ i : Fin 19, i.val < 14 →
+      a.workTapes i =
+        if i = f.port then (write.map some,if write.isSome then .pos else 0) else (none,0))
+    (Guide : ∀ i : Fin 5, nativeLeadingPrepEffect (a.workTapes (Fin.natAdd 14 i))
+      (nativeLeadingPrepGuideTape (x.left.reverse ++ x.here) i,(x.left.length : Int)) =
+      (nativeLeadingPrepGuideTape (y.left.reverse ++ y.here) i,(y.left.length : Int))) :
+    a.apply (f.view c pending x) = f.view c pending y := by
+  refine nativeLeadingCab_roleApply c pending f.mult (f.state x) (f.state y) a
+    (S.trans (nativeLeadingCab_workTag f c pending y).symm) In Out ?_
+  intro i
+  change nativeLeadingPrepEffect (a.workTapes i) ((f.view c pending x).workTapes i,(f.view c pending x).workTapePos i) =
+    ((f.view c pending y).workTapes i,(f.view c pending y).workTapePos i)
+  by_cases H : i.val < 14
+  · rw [Low i H,nativeLeadingCab_workLow f c pending x i H,nativeLeadingCab_workLow f c pending y i H]
+    by_cases I : i = f.port
+    · simp only [ite_eq_left I]
+      cases write with
+      | none =>
+        have P : y.outPast = x.outPast := Past
+        rw [P]
+        exact nativeLeadingPrep_hold _
+      | some b =>
+        have P : y.outPast = b::x.outPast := Past
+        rw [P]
+        exact nativeLeadingCab_roleWordEffect (.append x.outPast b)
+    · simp only [ite_eq_right I,nativeLeadingPrep_hold]
+  · let j : Fin 5 := ⟨i.val-14,by have := i.isLt; omega⟩
+    have J : (Fin.natAdd 14 j : Fin 19) = i := by
+      apply Fin.ext
+      change 14+(i.val-14) = i.val
+      omega
+    rw [← J,nativeLeadingCab_workGuideLane f c pending x j,nativeLeadingCab_workGuideLane f c pending y j]
+    exact Guide j
+
+private theorem nativeLeadingCab_workMove {bits : List Bool} (f : NativeLeadingRoleWork)
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending : Bool)
+    (x y : PrimeFieldTapeLedger.ReducedAddTape.Heads) (d : SignType)
+    (Strip : x.left.reverse ++ x.here = y.left.reverse ++ y.here)
+    (Pos : (x.left.length : Int)+(d.cast : Int) = (y.left.length : Int))
+    (Past : y.outPast = x.outPast)
+    (Row : nativeLeadingCabRow (.inr (f.tag pending x.mode)) (f.view c pending x).inputSymbol
+      (f.view c pending x).workTapeSymbols = nativeLeadingCabGuideMove (f.tag pending y.mode) d false) :
+    nativeLeadingCabMachine.step (f.view c pending x) = f.view c pending y := by
+  rw [nativeLeadingCab_stepAt _ _ (nativeLeadingCab_workTag f c pending x),Row]
+  refine nativeLeadingCab_workAction f c pending x y _ none rfl rfl rfl Past ?_ ?_
+  · intro i Hi
+    have H : ¬ 14 ≤ i.val := Nat.not_le_of_lt Hi
+    simp [nativeLeadingCabGuideMove,H]
+  · intro i
+    have A : (nativeLeadingCabGuideMove (f.tag pending y.mode) d false).workTapes
+        (Fin.natAdd 14 i) = (none,d) := by fin_cases i <;> rfl
+    rw [A,Strip]
+    exact Prod.ext rfl Pos
+
+private theorem nativeLeadingCab_workScanColumn {bits : List Bool} (f : NativeLeadingRoleWork)
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending : Bool)
+    (l rest : List Cell) (out : List Bool) (carry borrow : Bool) (d : Digit) :
+    let a := addColumn d carry borrow
+    nativeLeadingCabMachine.step (f.view c pending ⟨.scan carry borrow,l,.raw d::rest,out⟩) =
+      f.view c pending ⟨.scan a.2.1 a.2.2,.done a.1::l,rest,out⟩ := by
+  dsimp only
+  let a := addColumn d carry borrow
+  let x : PrimeFieldTapeLedger.ReducedAddTape.Heads := ⟨.scan carry borrow,l,.raw d::rest,out⟩
+  let y : PrimeFieldTapeLedger.ReducedAddTape.Heads := ⟨.scan a.2.1 a.2.2,.done a.1::l,rest,out⟩
+  let act := nativeLeadingCabAddColumn (fun cb bb => f.tag pending (.scan cb bb)) carry borrow d
+  have G : nativeLeadingPowerGuideSymbols (f.view c pending x).workTapeSymbols = some (some (.raw d)) :=
+    (nativeLeadingCab_workGuide f c pending x).trans rfl
+  have Row : nativeLeadingCabRow (.inr (f.tag pending x.mode)) (f.view c pending x).inputSymbol
+      (f.view c pending x).workTapeSymbols = act := by
+    simp only [x,act,NativeLeadingRoleWork.tag,nativeLeadingCabRoleAddTag,
+      nativeLeadingCabRow,nativeLeadingCabRotatedRow,G]
+  change nativeLeadingCabMachine.step (f.view c pending x) = f.view c pending y
+  rw [nativeLeadingCab_stepAt _ _ (nativeLeadingCab_workTag f c pending x),Row]
+  refine nativeLeadingCab_workAction f c pending x y act none rfl rfl rfl rfl ?_ ?_
+  · intro i Hi
+    have H14 : ¬ 14 ≤ i.val := Nat.not_le_of_lt Hi
+    have H17 : ¬ i.val = 17 := by omega
+    have H18 : ¬ i.val = 18 := by omega
+    simp [act,nativeLeadingCabAddColumn,H14,H17,H18]
+  · intro i
+    have Work : act.workTapes (Fin.natAdd 14 i) =
+        (nativeLeadingCabScanColumn pending f.mult carry borrow d).workTapes (Fin.natAdd 14 i) := rfl
+    rw [Work]
+    have H := nativeLeadingCab_scanGuide pending f.mult carry borrow l.reverse rest d i
+    simpa only [x,y,a,List.reverse_cons,List.append_assoc,List.singleton_append,List.length_reverse,
+      List.length_cons] using H
+
+private theorem nativeLeadingCab_workEmitColumn {bits : List Bool} (f : NativeLeadingRoleWork)
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending : Bool)
+    (l rest : List Cell) (out : List Bool) (u : Bool) (d : PairBit) :
+    nativeLeadingCabMachine.step (f.view c pending ⟨.emit u,l,.done d::rest,out⟩) =
+      f.view c pending ⟨.emit u,.done d::l,rest,selected u d::out⟩ := by
+  let x : PrimeFieldTapeLedger.ReducedAddTape.Heads := ⟨.emit u,l,.done d::rest,out⟩
+  let y : PrimeFieldTapeLedger.ReducedAddTape.Heads := ⟨.emit u,.done d::l,rest,selected u d::out⟩
+  let a := nativeLeadingCabEmitColumnAt f.port (f.tag pending x.mode) (selected u d)
+  have G : nativeLeadingPowerGuideSymbols (f.view c pending x).workTapeSymbols = some (some (.done d)) :=
+    (nativeLeadingCab_workGuide f c pending x).trans rfl
+  have Blank := nativeLeadingCab_workBlank f c pending x
+  have Row : nativeLeadingCabRow (.inr (f.tag pending x.mode)) (f.view c pending x).inputSymbol
+      (f.view c pending x).workTapeSymbols = a := by
+    change nativeLeadingCabRow (.inr (f.tag pending (.emit u))) (f.view c pending x).inputSymbol
+      (f.view c pending x).workTapeSymbols = a
+    simp only [NativeLeadingRoleWork.tag,nativeLeadingCabRoleAddTag,nativeLeadingCabRow,
+      nativeLeadingCabRotatedRow,nativeLeadingCabOutputRow,G]
+    change (if ((f.view c pending x).workTapeSymbols f.port).isNone then a
+      else nativeLeadingCabHold .malformed) = a
+    rw [Blank]
+    rfl
+  change nativeLeadingCabMachine.step (f.view c pending x) = f.view c pending y
+  rw [nativeLeadingCab_stepAt _ _ (nativeLeadingCab_workTag f c pending x),Row]
+  refine nativeLeadingCab_workAction f c pending x y a (some (selected u d)) rfl rfl rfl rfl ?_ ?_
+  · intro i Hi
+    have H : ¬ 14 ≤ i.val := Nat.not_le_of_lt Hi
+    by_cases I : i = f.port <;> simp [a,nativeLeadingCabEmitColumnAt,nativeLeadingCabGuideMove,I,H]
+  · intro i
+    have I : (Fin.natAdd 14 i : Fin 19) ≠ f.port := by
+      intro J
+      have E := congrArg Fin.val J
+      change 14+i.val = f.port.val at E
+      have F := nativeLeadingCab_workPort_lt f
+      omega
+    have A : a.workTapes (Fin.natAdd 14 i) = (none,.pos) := by
+      simp [a,nativeLeadingCabEmitColumnAt,nativeLeadingCabGuideMove,I]
+    rw [A]
+    have T : x.left.reverse ++ x.here = y.left.reverse ++ y.here := by
+      simp only [x,y,List.reverse_cons,List.append_assoc,List.singleton_append]
+    rw [T]
+    refine Prod.ext rfl ?_
+    change (l.length : Int)+1 = ((l.length+1 : Nat) : Int)
+    omega
+
+private theorem nativeLeadingCab_workEmitStop {bits : List Bool} (f : NativeLeadingRoleWork)
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending : Bool)
+    (l rest : List Cell) (out : List Bool) (u : Bool) :
+    nativeLeadingCabMachine.step (f.view c pending ⟨.emit u,l,.stop::rest,out⟩) =
+      f.view c pending ⟨.halt,l,.stop::rest,out⟩ := by
+  let x : PrimeFieldTapeLedger.ReducedAddTape.Heads := ⟨.emit u,l,.stop::rest,out⟩
+  let y : PrimeFieldTapeLedger.ReducedAddTape.Heads := ⟨.halt,l,.stop::rest,out⟩
+  let a := nativeLeadingCabHold (f.tag pending y.mode)
+  have G : nativeLeadingPowerGuideSymbols (f.view c pending x).workTapeSymbols = some (some .stop) :=
+    (nativeLeadingCab_workGuide f c pending x).trans rfl
+  have Row : nativeLeadingCabRow (.inr (f.tag pending x.mode)) (f.view c pending x).inputSymbol
+      (f.view c pending x).workTapeSymbols = a := by
+    simp only [x,y,a,NativeLeadingRoleWork.tag,nativeLeadingCabRoleAddTag,
+      nativeLeadingCabRow,nativeLeadingCabRotatedRow,nativeLeadingCabOutputRow,G]
+  change nativeLeadingCabMachine.step (f.view c pending x) = f.view c pending y
+  rw [nativeLeadingCab_stepAt _ _ (nativeLeadingCab_workTag f c pending x),Row]
+  refine nativeLeadingCab_workAction f c pending x y a none rfl rfl rfl rfl ?_ ?_
+  · intro i _
+    by_cases I : i = f.port <;> simp [a,nativeLeadingCabHold,I]
+  · intro i
+    exact nativeLeadingPrep_hold _
+
+private theorem nativeLeadingCab_workScanRun {bits : List Bool} (f : NativeLeadingRoleWork)
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending : Bool)
+    (ds : List Digit) (carry borrow : Bool) (l r : List Cell) (out : List Bool) :
+    let a := scanColumns ds carry borrow
+    nativeLeadingCabMachine.runFrom (f.view c pending ⟨.scan carry borrow,l,ds.map .raw ++ r,out⟩)
+        ds.length =
+      f.view c pending ⟨.scan a.carry a.borrow,a.cells.reverse.map .done ++ l,r,out⟩ := by
+  induction ds generalizing carry borrow l with
+  | nil => rfl
+  | cons d ds ih =>
+    let a := addColumn d carry borrow
+    rw [List.length_cons,show ds.length+1 = 1+ds.length by omega,
+      nativeLeadingCab_gateRunAdd _ 1 ds.length]
+    change nativeLeadingCabMachine.runFrom (nativeLeadingCabMachine.step
+      (f.view c pending ⟨.scan carry borrow,l,.raw d::(ds.map Cell.raw ++ r),out⟩)) ds.length = _
+    rw [nativeLeadingCab_workScanColumn f c pending l (ds.map Cell.raw ++ r) out carry borrow d]
+    simpa [scanColumns,a,List.reverse_cons,List.map_append,List.append_assoc] using
+      ih a.2.1 a.2.2 (.done a.1::l)
+
+private theorem nativeLeadingCab_workRewindRun {bits : List Bool} (f : NativeLeadingRoleWork)
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending : Bool)
+    (saved : List PairBit) (u : Bool) (tail : List Cell) (out : List Bool) :
+    nativeLeadingCabMachine.runFrom (f.view c pending (rewindAt saved u tail out)) (saved.length+1) =
+      f.view c pending ⟨.emit u,[.start],saved.reverse.map .done ++ tail,out⟩ := by
+  induction saved generalizing tail with
+  | nil =>
+    let x := rewindAt [] u tail out
+    let y : PrimeFieldTapeLedger.ReducedAddTape.Heads := ⟨.emit u,[.start],tail,out⟩
+    have G : nativeLeadingPowerGuideSymbols (f.view c pending x).workTapeSymbols = some (some .start) :=
+      (nativeLeadingCab_workGuide f c pending x).trans rfl
+    change nativeLeadingCabMachine.step (f.view c pending x) = f.view c pending y
+    refine nativeLeadingCab_workMove f c pending x y .pos rfl rfl rfl ?_
+    change nativeLeadingCabRow (.inr (f.tag pending (.rewind u))) (f.view c pending x).inputSymbol
+      (f.view c pending x).workTapeSymbols = nativeLeadingCabGuideMove (f.tag pending (.emit u)) .pos false
+    simp only [NativeLeadingRoleWork.tag,nativeLeadingCabRoleAddTag,
+      nativeLeadingCabRow,nativeLeadingCabRotatedRow,G]
+  | cons d ds ih =>
+    let x := rewindAt (d::ds) u tail out
+    let y := rewindAt ds u (.done d::tail) out
+    have G : nativeLeadingPowerGuideSymbols (f.view c pending x).workTapeSymbols = some (some (.done d)) :=
+      (nativeLeadingCab_workGuide f c pending x).trans rfl
+    have Strip : x.left.reverse ++ x.here = y.left.reverse ++ y.here := by
+      cases ds <;> simp [x,y,rewindAt,List.reverse_append,List.reverse_cons,List.append_assoc]
+    have Pos : (x.left.length : Int)+(SignType.neg.cast : Int) = (y.left.length : Int) := by
+      cases ds <;> simp [x,y,rewindAt,SignType.cast]
+    have Past : y.outPast = x.outPast := by cases ds <;> rfl
+    have S : nativeLeadingCabMachine.step (f.view c pending x) = f.view c pending y := by
+      refine nativeLeadingCab_workMove f c pending x y .neg Strip Pos Past ?_
+      cases ds <;>
+        change nativeLeadingCabRow (.inr (f.tag pending (.rewind u))) (f.view c pending x).inputSymbol
+          (f.view c pending x).workTapeSymbols =
+          nativeLeadingCabGuideMove (f.tag pending (.rewind u)) .neg false
+      all_goals simp only [NativeLeadingRoleWork.tag,nativeLeadingCabRoleAddTag,
+        nativeLeadingCabRow,nativeLeadingCabRotatedRow,G]
+    simp only [List.length_cons,Turing.MultiTapeTM.runFrom,Function.iterate_succ_apply]
+    change nativeLeadingCabMachine.runFrom (nativeLeadingCabMachine.step (f.view c pending x))
+      (ds.length+1) = _
+    rw [S]
+    simpa [x,y,List.reverse_cons,List.map_append,List.append_assoc] using ih (.done d::tail)
+
+private theorem nativeLeadingCab_workEmitRun {bits : List Bool} (f : NativeLeadingRoleWork)
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending : Bool)
+    (ds : List PairBit) (u : Bool) (l tail : List Cell) (out : List Bool) :
+    nativeLeadingCabMachine.runFrom (f.view c pending ⟨.emit u,l,ds.map .done ++ .stop::tail,out⟩)
+        (ds.length+1) =
+      f.view c pending ⟨.halt,ds.reverse.map .done ++ l,.stop::tail,
+        (ds.map (selected u)).reverse ++ out⟩ := by
+  induction ds generalizing l out with
+  | nil =>
+    exact nativeLeadingCab_workEmitStop f c pending l tail out u
+  | cons d ds ih =>
+    rw [List.length_cons,show ds.length+1+1 = 1+(ds.length+1) by omega,
+      nativeLeadingCab_gateRunAdd _ 1 (ds.length+1)]
+    change nativeLeadingCabMachine.runFrom (nativeLeadingCabMachine.step
+      (f.view c pending ⟨.emit u,l,.done d::(ds.map Cell.done ++ .stop::tail),out⟩)) (ds.length+1) = _
+    rw [nativeLeadingCab_workEmitColumn f c pending l (ds.map Cell.done ++ .stop::tail) out u d]
+    simpa [List.reverse_cons,List.map_append,List.append_assoc] using
+      ih (.done d::l) (selected u d::out)
+
+/-- One actual shared adder phase for the exact initial/terminal layout in
+both halves of framedCycleStages. The reference tape advances only the
+proof shadow; the native run uses the role-selected physical heads.
+The two histories of the parked words are unchanged and unrelated. -/
+private theorem nativeLeadingCab_roleWorkRun {bits : List Bool} (f : NativeLeadingRoleWork)
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending : Bool)
+    (ds : List Digit) (out : List Bool) :
+    let x := PrimeFieldTapeLedger.ReducedAddTape.initial ds [] out
+    nativeLeadingCabMachine.runFrom (f.view c pending x) (3*ds.length+3) =
+      f.view c pending (execute PrimeFieldTapeLedger.ReducedAddTape.tick (3*ds.length+3) x).1 := by
+  dsimp only
+  let x := PrimeFieldTapeLedger.ReducedAddTape.initial ds [] out
+  let a := scanColumns ds false false
+  let u := chooseDiff a.carry a.borrow
+  let s : PrimeFieldTapeLedger.ReducedAddTape.Heads :=
+    ⟨.scan a.carry a.borrow,a.cells.reverse.map .done ++ [.start],[.stop],out⟩
+  let t := rewindAt a.cells.reverse u [.stop] out
+  let e : PrimeFieldTapeLedger.ReducedAddTape.Heads :=
+    ⟨.emit u,[.start],a.cells.map .done ++ [.stop],out⟩
+  let last := PrimeFieldTapeLedger.ReducedAddTape.finalState a.cells u [] out
+  have Len : a.cells.length = ds.length := scanColumns_length ds false false
+  have Scan : nativeLeadingCabMachine.runFrom (f.view c pending x) ds.length = f.view c pending s :=
+    nativeLeadingCab_workScanRun f c pending ds false false [.start] [.stop] out
+  have G : nativeLeadingPowerGuideSymbols (f.view c pending s).workTapeSymbols = some (some .stop) :=
+    (nativeLeadingCab_workGuide f c pending s).trans rfl
+  have Strip : s.left.reverse ++ s.here = t.left.reverse ++ t.here := by
+    cases C : a.cells.reverse <;> simp [s,t,rewindAt,C,List.reverse_append,List.reverse_cons,List.append_assoc]
+  have Pos : (s.left.length : Int)+(SignType.neg.cast : Int) = (t.left.length : Int) := by
+    cases C : a.cells.reverse <;> simp [s,t,rewindAt,C,SignType.cast]
+  have Past : t.outPast = s.outPast := by cases C : a.cells.reverse <;> simp [s,t,rewindAt,C]
+  have Choice : nativeLeadingCabMachine.step (f.view c pending s) = f.view c pending t := by
+    refine nativeLeadingCab_workMove f c pending s t .neg Strip Pos Past ?_
+    have Mode : t.mode = .rewind u := by
+      cases C : a.cells.reverse <;> simp only [t,rewindAt,C]
+    rw [Mode]
+    change nativeLeadingCabRow (.inr (f.tag pending (.scan a.carry a.borrow))) (f.view c pending s).inputSymbol
+      (f.view c pending s).workTapeSymbols = nativeLeadingCabGuideMove (f.tag pending (.rewind u)) .neg false
+    simp only [NativeLeadingRoleWork.tag,nativeLeadingCabRoleAddTag,
+      nativeLeadingCabRow,nativeLeadingCabRotatedRow,G,u]
+  have Rewind : nativeLeadingCabMachine.runFrom (f.view c pending t) (ds.length+1) = f.view c pending e := by
+    have H := nativeLeadingCab_workRewindRun f c pending a.cells.reverse u [.stop] out
+    simpa only [t,e,List.length_reverse,List.reverse_reverse,Len] using H
+  have Emit : nativeLeadingCabMachine.runFrom (f.view c pending e) (ds.length+1) = f.view c pending last := by
+    have H := nativeLeadingCab_workEmitRun f c pending a.cells u [.start] [] out
+    simpa only [e,last,PrimeFieldTapeLedger.ReducedAddTape.finalState,Len,List.cons_append,List.nil_append] using H
+  have All : nativeLeadingCabMachine.runFrom (f.view c pending x) (3*ds.length+3) =
+      f.view c pending last := by
+    rw [show 3*ds.length+3 = ds.length+(1+((ds.length+1)+(ds.length+1))) by omega,
+      nativeLeadingCab_gateRunAdd (f.view c pending x) ds.length _,Scan,
+      nativeLeadingCab_gateRunAdd (f.view c pending s) 1 _]
+    change nativeLeadingCabMachine.runFrom (nativeLeadingCabMachine.step (f.view c pending s))
+      ((ds.length+1)+(ds.length+1)) = _
+    rw [Choice,nativeLeadingCab_gateRunAdd (f.view c pending t) (ds.length+1) (ds.length+1),Rewind]
+    exact Emit
+  have Ref := runMachine ds [] out
+  exact All.trans (congrArg (f.view c pending) (congrArg Prod.fst Ref)).symm
+
+
+/-- Shared proof-only readback for both stage cuts. It retains the
+original independent histories and the actual intermediate handoff. -/
+private theorem nativeLeadingCab_roleStageReferences (m : Bool)
+    (q : TapeRoles) (n a x p : Nat) (pa py po pm seen tail : List Bool) :
+    let s := cycleFrameAt q n a x p pa py po pm seen (m::tail)
+    let stages := framedCycleStages n s
+    let aa := stages.1.1
+    let ar := stages.2.1.1
+    let dout := stages.2.2.1.1
+    let ds := PrimeFieldTapeLedger.ReducedAddTape.encode n a x p
+    let raw := ds.map (gateDigit m)
+    let dd := ds.map (fun d => (⟨d.y,d.y,d.p⟩ : Digit))
+    let pA : WordHead := ⟨(ds.map Digit.p).reverse++pm,[]⟩
+    let xA : WordHead := ⟨(ds.map Digit.x).reverse++pa,[]⟩
+    let yA : WordHead := ⟨(ds.map Digit.y).reverse++py,[]⟩
+    let bit : WordHead := ⟨m::seen,tail⟩
+    let wA := PrimeFieldTapeLedger.ReducedAddTape.initial raw [] po
+    let dstart := handoffDouble ar aa.adder.x
+    let wD := PrimeFieldTapeLedger.ReducedAddTape.initial dd [] xA.past
+    execute bitTick (2*n+3) (framedBitView s) = (⟨some m,bit,⟨.add,xA,yA,pA,wA⟩⟩,[]) ∧
+    aa = ⟨some m,bit,⟨.add,xA,yA,pA,(execute PrimeFieldTapeLedger.ReducedAddTape.tick (3*n+3) wA).1⟩⟩ ∧
+    doubleGhost dstart = copyFrom dd py py pm [.start] xA.past ∧
+    (execute doubleTick (2*n+2) dstart).1 = ⟨.add,yA,pA,wD⟩ ∧
+    dout = ⟨.add,yA,pA,(execute PrimeFieldTapeLedger.ReducedAddTape.tick (3*n+3) wD).1⟩ := by
+  dsimp only
+  let s := cycleFrameAt q n a x p pa py po pm seen (m::tail)
+  let stages := framedCycleStages n s
+  let aa := stages.1.1
+  let ar := stages.2.1.1
+  let dout := stages.2.2.1.1
+  let D := (execute doubleTick (2*n+2) (handoffDouble ar aa.adder.x)).1
+  let ds := PrimeFieldTapeLedger.ReducedAddTape.encode n a x p
+  let raw := ds.map (gateDigit m)
+  let dd := ds.map (fun d => (⟨d.y,d.y,d.p⟩ : Digit))
+  let pA : WordHead := ⟨(ds.map Digit.p).reverse++pm,[]⟩
+  let xA : WordHead := ⟨(ds.map Digit.x).reverse++pa,[]⟩
+  let yA : WordHead := ⟨(ds.map Digit.y).reverse++py,[]⟩
+  let bit : WordHead := ⟨m::seen,tail⟩
+  let wA := PrimeFieldTapeLedger.ReducedAddTape.initial raw [] po
+  have Len : ds.length = n := encode_length _ _ _ _
+  have RawLen : raw.length = n := (List.length_map _).trans Len
+  have DoubleLen : dd.length = n := (List.length_map _).trans Len
+  have LoadA : execute bitTick (2*n+3) (framedBitView s) =
+      (⟨some m,bit,⟨.add,xA,yA,pA,wA⟩⟩,[]) := by
+    have H := framedGatedLoad m ds pa py pm po
+    rw [Len] at H
+    rw [show 2*n+3 = (2*n+2)+1 by omega,execute.eq_2]
+    simp only [s,framedBitView,cycleFrameAt,select_issue,bitTick,WordHead.advance,List.nil_append]
+    rw [latchedRun]
+    change (let t := execute (gatedTick m) (2*n+2) (copyFrom ds pa py pm [.start] po);
+      ((⟨some m,bit,t.1⟩ : BitBlock),t.2)) = _
+    rw [H]
+  have EndA : aa =
+      ⟨some m,bit,⟨.add,xA,yA,pA,(execute PrimeFieldTapeLedger.ReducedAddTape.tick (3*n+3) wA).1⟩⟩ := by
+    change (execute bitTick (5*n+6) (framedBitView s)).1 = _
+    rw [show 5*n+6 = (2*n+3)+(3*n+3) by omega,execute_add,LoadA]
+    change (execute bitTick (3*n+3) (⟨some m,bit,⟨.add,xA,yA,pA,wA⟩⟩ : BitBlock)).1 = _
+    rw [latchedRun,gatedAddRun]
+  let sc := scanColumns raw false false
+  let u := chooseDiff sc.carry sc.borrow
+  let emitted := sc.cells.map (selected u)
+  have SL : sc.cells.length = n := (scanColumns_length raw false false).trans RawLen
+  have EL : emitted.length = n := (List.length_map _).trans SL
+  have HA : (execute PrimeFieldTapeLedger.ReducedAddTape.tick (3*n+3) wA).1 =
+      PrimeFieldTapeLedger.ReducedAddTape.finalState sc.cells u [] po := by
+    have H := runMachine raw [] po
+    rw [RawLen] at H
+    exact congrArg Prod.fst H
+  have R : ar = ⟨.ready,[.start],[],⟨po,emitted⟩,⟨py,ds.map Digit.y⟩,⟨pm,ds.map Digit.p⟩⟩ := by
+    change (execute handoffTick (n+2) (handoffFrom aa)).1 = _
+    rw [EndA,HA]
+    have H := handoffRun sc.cells emitted (ds.map Digit.y) (ds.map Digit.p) po py pm
+      (EL.trans SL.symm) (((List.length_map _).trans Len).trans SL.symm)
+      (((List.length_map _).trans Len).trans SL.symm)
+    rw [SL] at H
+    exact congrArg Prod.fst H
+  have DX : dd.map Digit.x = ds.map Digit.y := by simp only [dd,List.map_map,Function.comp_def]
+  have DY : dd.map Digit.y = ds.map Digit.y := by simp only [dd,List.map_map,Function.comp_def]
+  have DP : dd.map Digit.p = ds.map Digit.p := by simp only [dd,List.map_map,Function.comp_def]
+  let dstart := handoffDouble ar aa.adder.x
+  let wD := PrimeFieldTapeLedger.ReducedAddTape.initial dd [] xA.past
+  have Ghost : doubleGhost dstart = copyFrom dd py py pm [.start] xA.past := by
+    unfold dstart
+    rw [R,EndA]
+    simp only [handoffDouble,doubleGhost,copyFrom,DX,DY,DP]
+  have MountedLoad : execute mountedTick (2*n+2) (doubleGhost dstart) =
+      (⟨.add,yA,yA,pA,wD⟩,[]) := by
+    have SameTick : gatedTick true = mountedTick := by
+      funext v
+      rcases v with ⟨mode,⟨xp,xr⟩,⟨yp,yr⟩,⟨pp,pr⟩,⟨w,l,z,o⟩⟩
+      cases mode <;> cases xr <;> cases yr <;> cases pr <;> cases z <;> rfl
+    have SameDigit : gateDigit true = (id : Digit → Digit) := by
+      funext d
+      cases d
+      rfl
+    have H := framedGatedLoad true dd py py pm xA.past
+    rw [SameTick,DoubleLen,DX,DY,DP,SameDigit,List.map_id] at H
+    rw [Ghost]
+    exact H
+  have Dload : D = ⟨.add,yA,pA,wD⟩ := by
+    have H := doubleRun_commutes (2*n+2) dstart
+    rw [MountedLoad] at H
+    exact (congrArg (fun z : Mounted × List Bool =>
+      (⟨z.1.phase,z.1.y,z.1.p,z.1.work⟩ : DoubleMount)) H).symm
+  have MountedEnd : execute mountedTick (5*n+5) (doubleGhost dstart) =
+      (⟨.add,yA,yA,pA,(execute PrimeFieldTapeLedger.ReducedAddTape.tick (3*n+3) wD).1⟩,
+        (execute PrimeFieldTapeLedger.ReducedAddTape.tick (3*n+3) wD).2) := by
+    rw [show 5*n+5 = (2*n+2)+(3*n+3) by omega,execute_add,MountedLoad]
+    simp only [mountedAddRun,List.nil_append]
+  have Dend : dout =
+      ⟨.add,yA,pA,(execute PrimeFieldTapeLedger.ReducedAddTape.tick (3*n+3) wD).1⟩ := by
+    have H := doubleRun_commutes (5*n+5) dstart
+    rw [MountedEnd] at H
+    exact (congrArg (fun z : Mounted × List Bool =>
+      (⟨z.1.phase,z.1.y,z.1.p,z.1.work⟩ : DoubleMount)) H).symm
+  exact ⟨LoadA,EndA,Ghost,Dload,Dend⟩
+
+/-- The arithmetic intervals of the two exact framed stages on the
+single role view. This does not assume or rerun a native load: the
+caller must supply its reached start view for each interval. -/
+private theorem nativeLeadingCab_roleTwoWorkStages {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending m : Bool)
+    (q : TapeRoles) (n a x p : Nat) (pa py po pm seen tail : List Bool) :
+    let s := cycleFrameAt q n a x p pa py po pm seen (m::tail)
+    let stages := framedCycleStages n s
+    let aa := stages.1.1
+    let ar := stages.2.1.1
+    let dd := stages.2.2.1.1
+    let A := (execute bitTick (2*n+3) (framedBitView s)).1
+    let D := (execute doubleTick (2*n+2) (handoffDouble ar aa.adder.x)).1
+    nativeLeadingCabMachine.runFrom (nativeLeadingCabRoleView c pending m (.accumulate q A)) (3*n+3) =
+      nativeLeadingCabRoleView c pending m (.accumulate q aa) ∧
+    nativeLeadingCabMachine.runFrom (nativeLeadingCabRoleView c pending m (.double q D ar.acc aa.reader)) (3*n+3) =
+      nativeLeadingCabRoleView c pending m (.double q dd ar.acc aa.reader) := by
+  dsimp only
+  let s := cycleFrameAt q n a x p pa py po pm seen (m::tail)
+  let stages := framedCycleStages n s
+  let aa := stages.1.1
+  let ar := stages.2.1.1
+  let dout := stages.2.2.1.1
+  let A := (execute bitTick (2*n+3) (framedBitView s)).1
+  let D := (execute doubleTick (2*n+2) (handoffDouble ar aa.adder.x)).1
+  let ds := PrimeFieldTapeLedger.ReducedAddTape.encode n a x p
+  let raw := ds.map (gateDigit m)
+  let dd := ds.map (fun d => (⟨d.y,d.y,d.p⟩ : Digit))
+  let pA : WordHead := ⟨(ds.map Digit.p).reverse++pm,[]⟩
+  let xA : WordHead := ⟨(ds.map Digit.x).reverse++pa,[]⟩
+  let yA : WordHead := ⟨(ds.map Digit.y).reverse++py,[]⟩
+  let bit : WordHead := ⟨m::seen,tail⟩
+  let wA := PrimeFieldTapeLedger.ReducedAddTape.initial raw [] po
+  let wD := PrimeFieldTapeLedger.ReducedAddTape.initial dd [] xA.past
+  let fA : NativeLeadingRoleWork := ⟨q,false,m,xA,yA,pA,bit⟩
+  let fD : NativeLeadingRoleWork := ⟨q,true,m,ar.acc,yA,pA,aa.reader⟩
+  have Len : ds.length = n := encode_length _ _ _ _
+  have RawLen : raw.length = n := (List.length_map _).trans Len
+  have DoubleLen : dd.length = n := (List.length_map _).trans Len
+  obtain ⟨LoadA,EndA,_,Dload,Dend⟩ := nativeLeadingCab_roleStageReferences m q n a x p pa py po pm seen tail
+  have R : A = ⟨some m,bit,⟨.add,xA,yA,pA,wA⟩⟩ := congrArg Prod.fst LoadA
+  have E : aa = ⟨some m,bit,⟨.add,xA,yA,pA,
+      (execute PrimeFieldTapeLedger.ReducedAddTape.tick (3*n+3) wA).1⟩⟩ := EndA
+  have U : D = ⟨.add,yA,pA,wD⟩ := Dload
+  have V : dout = ⟨.add,yA,pA,(execute PrimeFieldTapeLedger.ReducedAddTape.tick (3*n+3) wD).1⟩ := Dend
+  constructor
+  · change nativeLeadingCabMachine.runFrom (nativeLeadingCabRoleView c pending m (.accumulate q A))
+        (3*n+3) = nativeLeadingCabRoleView c pending m (.accumulate q aa)
+    rw [R,E]
+    have H := nativeLeadingCab_roleWorkRun fA c pending raw po
+    rw [RawLen] at H
+    exact H
+  · change nativeLeadingCabMachine.runFrom (nativeLeadingCabRoleView c pending m (.double q D ar.acc aa.reader))
+        (3*n+3) = nativeLeadingCabRoleView c pending m (.double q dout ar.acc aa.reader)
+    rw [U,V]
+    have H := nativeLeadingCab_roleWorkRun fD c pending dd xA.past
+    rw [DoubleLen] at H
+    exact H
+
+/-- The same loaded words/cursors for both actual load halves. The
+parked word is used only by the double projection, not as a reader. -/
+private structure NativeLeadingRoleLoad where
+  roles : TapeRoles
+  double : Bool
+  mult : Bool
+  parked : WordHead
+  reader : WordHead
+
+private def NativeLeadingRoleLoad.state (f : NativeLeadingRoleLoad) (u : Mounted) : MultiplierState :=
+  if f.double then
+    .double f.roles ⟨u.phase,u.y,u.p,u.work⟩ f.parked f.reader
+  else .accumulate f.roles ⟨some f.mult,f.reader,u⟩
+
+private def NativeLeadingRoleLoad.view {bits : List Bool} (f : NativeLeadingRoleLoad)
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending : Bool) (u : Mounted) :=
+  nativeLeadingCabRoleView c pending f.mult (f.state u)
+
+private def NativeLeadingRoleLoad.tag (f : NativeLeadingRoleLoad) (pending : Bool)
+    (ph : LoadMode) (md : PrimeFieldTapeLedger.ReducedAddTape.Mode) : NativeLeadingCabTail :=
+  nativeLeadingCabRoleAddTag pending f.roles f.mult f.double ph md
+
+private def NativeLeadingRoleLoad.gate (f : NativeLeadingRoleLoad) : Bool :=
+  if f.double then true else f.mult
+
+private def NativeLeadingRoleLoad.column (f : NativeLeadingRoleLoad) (pending : Bool) (d : Digit) :
+    Turing.Action 19 Bool NativeLeadingCabMode :=
+  let q := f.tag pending .copy (.scan false false)
+  let r := nativeLeadingCabRoleReaders f.roles
+  if f.double then nativeLeadingCabRawColumn q r.2 r.2 true d
+  else nativeLeadingCabRawColumn q r.1 r.2 f.mult d
+
+private theorem nativeLeadingCab_loadTag {bits : List Bool} (f : NativeLeadingRoleLoad)
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending : Bool) (u : Mounted) :
+    (f.view c pending u).state = some (.inr (f.tag pending u.phase u.work.mode)) := by
+  rcases f with ⟨q,d,m,w,r⟩
+  cases d <;> rfl
+
+private theorem nativeLeadingCab_loadGuideRead {bits : List Bool} (f : NativeLeadingRoleLoad)
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending : Bool) (u : Mounted) :
+    nativeLeadingPowerGuideSymbols (f.view c pending u).workTapeSymbols = some u.work.here.head? := by
+  refine (nativeLeadingCab_roleGuideRead c pending f.mult (f.state u)).trans ?_
+  rcases f with ⟨q,d,m,w,r⟩
+  cases d <;> rfl
+
+private theorem nativeLeadingCab_loadGuideLane {bits : List Bool} (f : NativeLeadingRoleLoad)
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending : Bool) (u : Mounted) (i : Fin 5) :
+    ((f.view c pending u).workTapes (Fin.natAdd 14 i),(f.view c pending u).workTapePos (Fin.natAdd 14 i)) =
+      (nativeLeadingPrepGuideTape (u.work.left.reverse ++ u.work.here) i,(u.work.left.length : Int)) := by
+  rcases f with ⟨q,d,m,w,r⟩
+  cases d <;> fin_cases i <;> rfl
+
+private theorem nativeLeadingCab_loadAccRead {bits : List Bool} (f : NativeLeadingRoleLoad)
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending : Bool) (u : Mounted) (H : f.double = false) :
+    (f.view c pending u).workTapeSymbols (nativeLeadingCabRoleReaders f.roles).1 = u.x.rest.head? := by
+  rcases f with ⟨q,d,m,w,r⟩
+  change d = false at H
+  subst d
+  cases q <;> exact nativeLeadingPrep_wordHead u.x
+
+private theorem nativeLeadingCab_loadPowerRead {bits : List Bool} (f : NativeLeadingRoleLoad)
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending : Bool) (u : Mounted) :
+    (f.view c pending u).workTapeSymbols (nativeLeadingCabRoleReaders f.roles).2 = u.y.rest.head? := by
+  rcases f with ⟨q,d,m,w,r⟩
+  cases d <;> cases q <;> exact nativeLeadingPrep_wordHead u.y
+
+private theorem nativeLeadingCab_loadPrimeRead {bits : List Bool} (f : NativeLeadingRoleLoad)
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending : Bool) (u : Mounted) :
+    (f.view c pending u).workTapeSymbols 0 = (u.p.rest.head?).map (fun _ => true) ∧
+    (f.view c pending u).workTapeSymbols 1 = dataRail (u.p.rest.head?) := by
+  rcases f with ⟨q,d,m,w,r⟩
+  cases d <;> exact ⟨congrArg (Option.map (fun _ : Bool => true)) (nativeLeadingPrep_wordHead u.p),
+    congrArg dataRail (nativeLeadingPrep_wordHead u.p)⟩
+
+private theorem nativeLeadingCab_rolePrimeAdvance (project : Option Bool → Option Bool)
+    (past rest : List Bool) (b : Bool) :
+    nativeLeadingPrepEffect (none,.pos)
+      ((fun z => project (cell (nativeLeadingPrepWhole ⟨past,b::rest⟩) z)),(past.length : Int)) =
+      ((fun z => project (cell (nativeLeadingPrepWhole ⟨b::past,rest⟩) z)),((b::past).length : Int)) := by
+  have H := nativeLeadingCab_roleWordEffect (.advance past rest b)
+  exact congrArg (fun w : NativePrepLane => ((fun z => project (w.1 z)),w.2)) H
+
+private theorem nativeLeadingCab_loadCopyColumn {bits : List Bool} (f : NativeLeadingRoleLoad)
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending : Bool) (d : Digit) (ds : List Digit)
+    (xp yp pp : List Bool) (l : List Cell) (out : List Bool) (Diag : f.double = true → d.x = d.y) :
+    nativeLeadingCabMachine.step (f.view c pending (copyFrom (d::ds) xp yp pp l out)) =
+      f.view c pending (copyFrom ds (d.x::xp) (d.y::yp) (d.p::pp) (.raw (gateDigit f.gate d)::l) out) := by
+  let u := copyFrom (d::ds) xp yp pp l out
+  let v := copyFrom ds (d.x::xp) (d.y::yp) (d.p::pp) (.raw (gateDigit f.gate d)::l) out
+  let a := f.column pending d
+  have Y : (f.view c pending u).workTapeSymbols (nativeLeadingCabRoleReaders f.roles).2 =
+      some d.y := nativeLeadingCab_loadPowerRead f c pending u
+  have P₀ : (f.view c pending u).workTapeSymbols 0 = some true :=
+    (nativeLeadingCab_loadPrimeRead f c pending u).1
+  have P₁ : ((f.view c pending u).workTapeSymbols 1).isSome = d.p := by
+    refine (congrArg Option.isSome (nativeLeadingCab_loadPrimeRead f c pending u).2).trans ?_
+    change (dataRail (some d.p)).isSome = d.p
+    cases d.p <;> rfl
+  have G : nativeLeadingPowerGuideSymbols (f.view c pending u).workTapeSymbols = some none :=
+    nativeLeadingCab_loadGuideRead f c pending u
+  have Row : nativeLeadingCabRow (.inr (f.tag pending u.phase u.work.mode))
+      (f.view c pending u).inputSymbol (f.view c pending u).workTapeSymbols = a := by
+    change nativeLeadingCabRow (.inr (f.tag pending .copy (.scan false false)))
+      (f.view c pending u).inputSymbol (f.view c pending u).workTapeSymbols = a
+    cases D : f.double with
+    | false =>
+      have X : (f.view c pending u).workTapeSymbols (nativeLeadingCabRoleReaders f.roles).1 =
+          some d.x := nativeLeadingCab_loadAccRead f c pending u D
+      cases d
+      simp only [a,NativeLeadingRoleLoad.tag,NativeLeadingRoleLoad.column,
+        nativeLeadingCabRoleAddTag,D,Bool.false_eq_true,ite_false,nativeLeadingCabRow,X,Y,P₀,P₁,G]
+    | true =>
+      have HD := Diag D
+      cases d with
+      | mk dx dy dp =>
+        change dx = dy at HD
+        subst dx
+        simp only [a,NativeLeadingRoleLoad.tag,NativeLeadingRoleLoad.column,
+          nativeLeadingCabRoleAddTag,D,ite_true,nativeLeadingCabRow,nativeLeadingCabRotatedRow,Y,P₀,P₁,G]
+  change nativeLeadingCabMachine.step (f.view c pending u) = f.view c pending v
+  rw [nativeLeadingCab_stepAt _ _ (nativeLeadingCab_loadTag f c pending u),Row]
+  have S : a.state = (f.view c pending v).state := by
+    rcases f with ⟨q,b,m,w,r⟩
+    cases b <;> rfl
+  have I : a.inputTape = 0 := by rcases f with ⟨q,b,m,w,r⟩; cases b <;> rfl
+  have O : a.output = none := by rcases f with ⟨q,b,m,w,r⟩; cases b <;> rfl
+  refine nativeLeadingCab_roleApply c pending f.mult (f.state u) (f.state v) a S I O ?_
+  have Guide (i : Fin 5) : nativeLeadingPrepEffect (a.workTapes (Fin.natAdd 14 i))
+      ((f.view c pending u).workTapes (Fin.natAdd 14 i),(f.view c pending u).workTapePos (Fin.natAdd 14 i)) =
+      ((f.view c pending v).workTapes (Fin.natAdd 14 i),(f.view c pending v).workTapePos (Fin.natAdd 14 i)) := by
+    rw [nativeLeadingCab_loadGuideLane f c pending u i,nativeLeadingCab_loadGuideLane f c pending v i]
+    have A : a.workTapes (Fin.natAdd 14 i) =
+        ((nativeLeadingPrepGuideBit (.raw (gateDigit f.gate d)) i).map some,.pos) := by
+      rcases f with ⟨q,b,m,w,r⟩
+      cases b <;> fin_cases i <;> rfl
+    rw [A]
+    have K := nativeLeadingCab_guideSnoc l.reverse (.raw (gateDigit f.gate d)) i .pos
+    simpa [u,v,copyFrom,List.reverse_cons,SignType.cast] using K
+  intro i
+  change nativeLeadingPrepEffect (a.workTapes i) ((f.view c pending u).workTapes i,(f.view c pending u).workTapePos i) =
+    ((f.view c pending v).workTapes i,(f.view c pending v).workTapePos i)
+  rcases f with ⟨q,b,m,w,r⟩
+  cases b <;> cases q <;> fin_cases i <;> first
+    | exact Guide 0 | exact Guide 1 | exact Guide 2 | exact Guide 3 | exact Guide 4
+    | exact nativeLeadingPrep_hold _
+    | exact nativeLeadingCab_roleWordEffect (.advance xp (ds.map Digit.x) d.x)
+    | exact nativeLeadingCab_roleWordEffect (.advance yp (ds.map Digit.y) d.y)
+    | exact nativeLeadingCab_rolePrimeAdvance (Option.map (fun _ : Bool => true)) pp (ds.map Digit.p) d.p
+    | exact nativeLeadingCab_rolePrimeAdvance dataRail pp (ds.map Digit.p) d.p
+
+private theorem nativeLeadingCab_loadCopyRun {bits : List Bool} (f : NativeLeadingRoleLoad)
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending : Bool) (ds : List Digit)
+    (xp yp pp : List Bool) (l : List Cell) (out : List Bool)
+    (D : f.double = true → ∀ d ∈ ds, d.x = d.y) :
+    nativeLeadingCabMachine.runFrom (f.view c pending (copyFrom ds xp yp pp l out)) ds.length =
+      f.view c pending (copyFrom [] ((ds.map Digit.x).reverse++xp) ((ds.map Digit.y).reverse++yp)
+        ((ds.map Digit.p).reverse++pp) (ds.reverse.map (Cell.raw ∘ gateDigit f.gate)++l) out) := by
+  induction ds generalizing xp yp pp l with
+  | nil => rfl
+  | cons d ds ih =>
+    have H := nativeLeadingCab_loadCopyColumn f c pending d ds xp yp pp l out
+      (fun B => D B d List.mem_cons_self)
+    simp only [List.length_cons,Turing.MultiTapeTM.runFrom,Function.iterate_succ_apply]
+    change nativeLeadingCabMachine.runFrom (nativeLeadingCabMachine.step
+      (f.view c pending (copyFrom (d::ds) xp yp pp l out))) ds.length = _
+    rw [H]
+    have K := ih (d.x::xp) (d.y::yp) (d.p::pp) (.raw (gateDigit f.gate d)::l)
+      (fun B v V => D B v (List.mem_cons_of_mem _ V))
+    simpa [List.reverse_cons,List.map_append,List.append_assoc,Function.comp_def] using K
+
+/-- Only the guide changes in the load turn/back interval. The low
+position proof is the same arbitrary-history projection as in the
+already loaded arithmetic phase. -/
+private theorem nativeLeadingCab_loadGuideAction {bits : List Bool} (f : NativeLeadingRoleLoad)
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending : Bool)
+    (ph ph' : LoadMode) (x y p : WordHead) (w w' : PrimeFieldTapeLedger.ReducedAddTape.Heads)
+    (a : Turing.Action 19 Bool NativeLeadingCabMode)
+    (S : a.state = some (.inr (f.tag pending ph' w'.mode))) (I : a.inputTape = 0) (O : a.output = none)
+    (Past : w'.outPast = w.outPast)
+    (Hold : ∀ i : Fin 19, i.val < 14 → a.workTapes i = (none,0))
+    (Guide : ∀ i : Fin 5, nativeLeadingPrepEffect (a.workTapes (Fin.natAdd 14 i))
+      (nativeLeadingPrepGuideTape (w.left.reverse ++ w.here) i,(w.left.length : Int)) =
+      (nativeLeadingPrepGuideTape (w'.left.reverse ++ w'.here) i,(w'.left.length : Int))) :
+    a.apply (f.view c pending ⟨ph,x,y,p,w⟩) = f.view c pending ⟨ph',x,y,p,w'⟩ := by
+  let u : Mounted := ⟨ph,x,y,p,w⟩
+  let v : Mounted := ⟨ph',x,y,p,w'⟩
+  have Tag : a.state = (f.view c pending v).state :=
+    S.trans (nativeLeadingCab_loadTag f c pending v).symm
+  refine nativeLeadingCab_roleApply c pending f.mult (f.state u) (f.state v) a Tag I O ?_
+  intro i
+  change nativeLeadingPrepEffect (a.workTapes i) ((f.view c pending u).workTapes i,(f.view c pending u).workTapePos i) =
+    ((f.view c pending v).workTapes i,(f.view c pending v).workTapePos i)
+  by_cases H : i.val < 14
+  · let fw : NativeLeadingRoleWork :=
+      ⟨f.roles,f.double,f.mult,if f.double then f.parked else x,y,p,f.reader⟩
+    have B : ((f.view c pending u).workTapes i,(f.view c pending u).workTapePos i) =
+        ((fw.view c pending w).workTapes i,(fw.view c pending w).workTapePos i) := by
+      rcases f with ⟨q,d,m,b,r⟩
+      cases d <;> rfl
+    have E : ((f.view c pending v).workTapes i,(f.view c pending v).workTapePos i) =
+        ((fw.view c pending w').workTapes i,(fw.view c pending w').workTapePos i) := by
+      rcases f with ⟨q,d,m,b,r⟩
+      cases d <;> rfl
+    rw [Hold i H,B,E,nativeLeadingCab_workLow fw c pending w i H,
+      nativeLeadingCab_workLow fw c pending w' i H,Past]
+    exact nativeLeadingPrep_hold _
+  · let j : Fin 5 := ⟨i.val-14,by have := i.isLt; omega⟩
+    have J : (Fin.natAdd 14 j : Fin 19) = i := by
+      apply Fin.ext
+      change 14+(i.val-14) = i.val
+      omega
+    rw [← J,nativeLeadingCab_loadGuideLane f c pending u j,nativeLeadingCab_loadGuideLane f c pending v j]
+    exact Guide j
+
+private theorem nativeLeadingCab_loadTurn {bits : List Bool} (f : NativeLeadingRoleLoad)
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending : Bool)
+    (xp yp pp : List Bool) (h : Cell) (l : List Cell) (out : List Bool) :
+    nativeLeadingCabMachine.step (f.view c pending (copyFrom [] xp yp pp (h::l) out)) =
+      f.view c pending ⟨.back,⟨xp,[]⟩,⟨yp,[]⟩,⟨pp,[]⟩,⟨.scan false false,l,[h,.stop],out⟩⟩ := by
+  let u := copyFrom [] xp yp pp (h::l) out
+  let w : PrimeFieldTapeLedger.ReducedAddTape.Heads := ⟨.scan false false,l,[h,.stop],out⟩
+  let a := nativeLeadingCabGuideMove (f.tag pending .back w.mode) .neg true
+  have Y : (f.view c pending u).workTapeSymbols (nativeLeadingCabRoleReaders f.roles).2 =
+      none := nativeLeadingCab_loadPowerRead f c pending u
+  have P : (f.view c pending u).workTapeSymbols 0 = none :=
+    (nativeLeadingCab_loadPrimeRead f c pending u).1
+  have G : nativeLeadingPowerGuideSymbols (f.view c pending u).workTapeSymbols = some none :=
+    nativeLeadingCab_loadGuideRead f c pending u
+  have Row : nativeLeadingCabRow (.inr (f.tag pending u.phase u.work.mode))
+      (f.view c pending u).inputSymbol (f.view c pending u).workTapeSymbols = a := by
+    change nativeLeadingCabRow (.inr (f.tag pending .copy (.scan false false)))
+      (f.view c pending u).inputSymbol (f.view c pending u).workTapeSymbols =
+      nativeLeadingCabGuideMove (f.tag pending .back (.scan false false)) .neg true
+    cases D : f.double with
+    | false =>
+      have X : (f.view c pending u).workTapeSymbols (nativeLeadingCabRoleReaders f.roles).1 =
+          none := nativeLeadingCab_loadAccRead f c pending u D
+      simp only [NativeLeadingRoleLoad.tag,nativeLeadingCabRoleAddTag,
+        D,Bool.false_eq_true,ite_false,nativeLeadingCabRow,X,Y,P,G]
+    | true =>
+      simp only [NativeLeadingRoleLoad.tag,nativeLeadingCabRoleAddTag,
+        D,ite_true,nativeLeadingCabRow,nativeLeadingCabRotatedRow,Y,P,G]
+  change nativeLeadingCabMachine.step (f.view c pending u) = _
+  rw [nativeLeadingCab_stepAt _ _ (nativeLeadingCab_loadTag f c pending u),Row]
+  refine nativeLeadingCab_loadGuideAction f c pending .copy .back ⟨xp,[]⟩ ⟨yp,[]⟩ ⟨pp,[]⟩
+    u.work w a rfl rfl rfl rfl ?_ ?_
+  · intro i Hi
+    have H : ¬ 14 ≤ i.val := Nat.not_le_of_lt Hi
+    simp [a,nativeLeadingCabGuideMove,H]
+  · intro i
+    have Op : a.workTapes (Fin.natAdd 14 i) =
+      ((nativeLeadingPrepGuideBit .stop i).map some,.neg) := by fin_cases i <;> rfl
+    rw [Op]
+    have K := nativeLeadingCab_guideSnoc (h::l).reverse .stop i .neg
+    have F : (((h::l).reverse.length : Nat) : Int)+(SignType.neg.cast : Int) = (l.length : Int) := by
+      simp [SignType.cast]
+    rw [F] at K
+    simpa [u,w,copyFrom,List.reverse_cons,List.append_assoc] using K
+
+private theorem nativeLeadingCab_loadGuideMove {bits : List Bool} (f : NativeLeadingRoleLoad)
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending : Bool)
+    (ph ph' : LoadMode) (x y p : WordHead) (w w' : PrimeFieldTapeLedger.ReducedAddTape.Heads)
+    (d : SignType) (Past : w'.outPast = w.outPast)
+    (Strip : w.left.reverse ++ w.here = w'.left.reverse ++ w'.here)
+    (Pos : (w.left.length : Int)+(d.cast : Int) = (w'.left.length : Int))
+    (Row : nativeLeadingCabRow (.inr (f.tag pending ph w.mode)) (f.view c pending ⟨ph,x,y,p,w⟩).inputSymbol
+      (f.view c pending ⟨ph,x,y,p,w⟩).workTapeSymbols = nativeLeadingCabGuideMove (f.tag pending ph' w'.mode) d false) :
+    nativeLeadingCabMachine.step (f.view c pending ⟨ph,x,y,p,w⟩) =
+      f.view c pending ⟨ph',x,y,p,w'⟩ := by
+  rw [nativeLeadingCab_stepAt _ _ (nativeLeadingCab_loadTag f c pending _),Row]
+  refine nativeLeadingCab_loadGuideAction f c pending ph ph' x y p w w' _ rfl rfl rfl Past ?_ ?_
+  · intro i Hi
+    have H : ¬ 14 ≤ i.val := Nat.not_le_of_lt Hi
+    simp [nativeLeadingCabGuideMove,H]
+  · intro i
+    have A : (nativeLeadingCabGuideMove (f.tag pending ph' w'.mode) d false).workTapes
+        (Fin.natAdd 14 i) = (none,d) := by fin_cases i <;> rfl
+    rw [A,Strip]
+    exact Prod.ext rfl Pos
+
+private theorem nativeLeadingCab_loadBackRun {bits : List Bool} (f : NativeLeadingRoleLoad)
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending : Bool)
+    (saved : List Digit) (tail : List Cell) (x y p : WordHead) (out : List Bool) :
+    nativeLeadingCabMachine.runFrom (f.view c pending (loadingBack saved tail x y p out)) (saved.length+1) =
+      f.view c pending ⟨.add,x,y,p,⟨.scan false false,[.start],saved.reverse.map .raw ++ tail,out⟩⟩ := by
+  induction saved generalizing tail with
+  | nil =>
+    let u := loadingBack [] tail x y p out
+    let v : Mounted := ⟨.add,x,y,p,⟨.scan false false,[.start],tail,out⟩⟩
+    have H : nativeLeadingPowerGuideSymbols (f.view c pending u).workTapeSymbols = some (some .start) :=
+      nativeLeadingCab_loadGuideRead f c pending u
+    change nativeLeadingCabMachine.step (f.view c pending u) = f.view c pending v
+    refine nativeLeadingCab_loadGuideMove f c pending .back .add x y p u.work v.work
+      .pos rfl rfl rfl ?_
+    change nativeLeadingCabRow (.inr (f.tag pending .back (.scan false false)))
+      (f.view c pending u).inputSymbol (f.view c pending u).workTapeSymbols =
+      nativeLeadingCabGuideMove (f.tag pending .add (.scan false false)) .pos false
+    simp only [NativeLeadingRoleLoad.tag,nativeLeadingCabRoleAddTag,
+      nativeLeadingCabRow,nativeLeadingCabRotatedRow,H]
+  | cons d ds ih =>
+    let u := loadingBack (d::ds) tail x y p out
+    let v := loadingBack ds (.raw d::tail) x y p out
+    have H : nativeLeadingPowerGuideSymbols (f.view c pending u).workTapeSymbols = some (some (.raw d)) :=
+      nativeLeadingCab_loadGuideRead f c pending u
+    have V : v = ⟨.back,x,y,p,v.work⟩ := by cases ds <;> rfl
+    have Past : v.work.outPast = u.work.outPast := by cases ds <;> rfl
+    have Strip : u.work.left.reverse ++ u.work.here = v.work.left.reverse ++ v.work.here := by
+      cases ds <;> simp [u,v,loadingBack,List.reverse_append,List.reverse_cons,List.append_assoc]
+    have Pos : (u.work.left.length : Int)+(SignType.neg.cast : Int) = (v.work.left.length : Int) := by
+      cases ds <;> simp [u,v,loadingBack,SignType.cast]
+    have Step : nativeLeadingCabMachine.step (f.view c pending u) = f.view c pending v := by
+      have R := nativeLeadingCab_loadGuideMove f c pending .back .back x y p u.work v.work
+        .neg Past Strip Pos
+        (by
+          cases ds <;>
+            change nativeLeadingCabRow (.inr (f.tag pending .back (.scan false false)))
+              (f.view c pending u).inputSymbol (f.view c pending u).workTapeSymbols =
+              nativeLeadingCabGuideMove (f.tag pending .back (.scan false false)) .neg false
+          all_goals simp only [NativeLeadingRoleLoad.tag,nativeLeadingCabRoleAddTag,
+            nativeLeadingCabRow,nativeLeadingCabRotatedRow,H])
+      exact R.trans (congrArg (f.view c pending) V).symm
+    simp only [List.length_cons,Turing.MultiTapeTM.runFrom,Function.iterate_succ_apply]
+    change nativeLeadingCabMachine.runFrom (nativeLeadingCabMachine.step (f.view c pending u))
+      (ds.length+1) = _
+    rw [Step]
+    simpa [u,v,List.reverse_cons,List.map_append,List.append_assoc] using ih (.raw d::tail)
+
+/-- One actual shared load, including the stop turn and all guide-only
+back rows. The histories are independent; only the double half requires
+the duplicate proof-reader digits to agree, not a second physical read. -/
+private theorem nativeLeadingCab_roleLoadRun {bits : List Bool} (f : NativeLeadingRoleLoad)
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending : Bool) (ds : List Digit)
+    (xp yp pp out : List Bool) (D : f.double = true → ∀ d ∈ ds, d.x = d.y) :
+    nativeLeadingCabMachine.runFrom (f.view c pending (copyFrom ds xp yp pp [.start] out)) (2*ds.length+2) =
+      f.view c pending ⟨.add,⟨(ds.map Digit.x).reverse++xp,[]⟩,⟨(ds.map Digit.y).reverse++yp,[]⟩,
+        ⟨(ds.map Digit.p).reverse++pp,[]⟩,
+        PrimeFieldTapeLedger.ReducedAddTape.initial (ds.map (gateDigit f.gate)) [] out⟩ := by
+  let a := (ds.map Digit.x).reverse++xp
+  let y := (ds.map Digit.y).reverse++yp
+  let p := (ds.map Digit.p).reverse++pp
+  let g := (ds.map (gateDigit f.gate)).reverse
+  let u := copyFrom [] a y p (g.map .raw ++ [.start]) out
+  let v := loadingBack g [.stop] ⟨a,[]⟩ ⟨y,[]⟩ ⟨p,[]⟩ out
+  have C : nativeLeadingCabMachine.runFrom (f.view c pending (copyFrom ds xp yp pp [.start] out)) ds.length =
+      f.view c pending u := by
+    have H := nativeLeadingCab_loadCopyRun f c pending ds xp yp pp [.start] out D
+    simpa only [u,a,y,p,g,List.map_reverse,List.map_map] using H
+  have Turn : nativeLeadingCabMachine.step (f.view c pending u) = f.view c pending v := by
+    cases E : g with
+    | nil =>
+      simpa only [u,v,E,loadingBack,List.map_nil,List.nil_append] using
+        nativeLeadingCab_loadTurn f c pending a y p .start [] out
+    | cons h t =>
+      simpa only [u,v,E,loadingBack,List.map_cons,List.cons_append] using
+        nativeLeadingCab_loadTurn f c pending a y p (.raw h) (t.map .raw ++ [.start]) out
+  have L : g.length = ds.length := by simp only [g,List.length_reverse,List.length_map]
+  have B := nativeLeadingCab_loadBackRun f c pending g [.stop] ⟨a,[]⟩ ⟨y,[]⟩ ⟨p,[]⟩ out
+  rw [L] at B
+  rw [show 2*ds.length+2 = ds.length+(1+(ds.length+1)) by omega,
+    nativeLeadingCab_gateRunAdd _ ds.length _,C,nativeLeadingCab_gateRunAdd _ 1 (ds.length+1)]
+  change nativeLeadingCabMachine.runFrom (nativeLeadingCabMachine.step (f.view c pending u)) (ds.length+1) = _
+  rw [Turn]
+  simpa only [v,g,PrimeFieldTapeLedger.ReducedAddTape.initial,List.reverse_reverse] using B
+
+private def nativeLeadingCabRoleInput (q : TapeRoles) (ds : List Digit)
+    (pa py pm po seen : List Bool) (remaining : List Bool) : CycleFrame :=
+  ⟨q,issuePhysical q ⟨⟨pa,ds.map Digit.x⟩,⟨py,ds.map Digit.y⟩,⟨po,[]⟩⟩,
+    ⟨pm,ds.map Digit.p⟩,⟨seen,remaining⟩,[.start],[]⟩
+
+/-- Only the occupied boundary and latch needed by the first of the
+two load ranges. At the second load, the same committed bit is already
+latched and these rows are not run again. -/
+private theorem nativeLeadingCab_roleOpen {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending m : Bool)
+    (q : TapeRoles) (ds : List Digit) (pa py pm po seen tail : List Bool) :
+    let s := nativeLeadingCabRoleInput q ds pa py pm po seen (m::tail)
+    let f : NativeLeadingRoleLoad := ⟨q,false,m,⟨po,[]⟩,⟨m::seen,tail⟩⟩
+    nativeLeadingCabMachine.runFrom (nativeLeadingCabRoleView c pending m (.boundary s)) 2 =
+      f.view c pending (copyFrom ds pa py pm [.start] po) := by
+  dsimp only
+  let s := nativeLeadingCabRoleInput q ds pa py pm po seen (m::tail)
+  let r := MultiplierState.boundary s
+  let t := MultiplierState.accumulate q (framedBitView s)
+  let u := MultiplierState.accumulate q ⟨some m,⟨m::seen,tail⟩,copyFrom ds pa py pm [.start] po⟩
+  let v := nativeLeadingCabRoleView c pending m r
+  let w := nativeLeadingCabRoleView c pending m t
+  let z := nativeLeadingCabRoleView c pending m u
+  have B : v.workTapeSymbols 13 = some m := nativeLeadingPrep_wordHead ⟨seen,m::tail⟩
+  have B' : w.workTapeSymbols 13 = some m := nativeLeadingPrep_wordHead ⟨seen,m::tail⟩
+  have Start : nativeLeadingCabMachine.step v = w := by
+    have H : nativeLeadingCabRow (.inr (.rotatedBoundary pending q)) v.inputSymbol v.workTapeSymbols =
+        nativeLeadingCabHold (.rotatedLatch pending q) := by
+      simp only [nativeLeadingCabRow,B,Option.isSome_some,ite_true]
+    have State : v.state = some (.inr (.rotatedBoundary pending q)) := rfl
+    rw [nativeLeadingCab_stepAt v _ State,H]
+    refine (nativeLeadingCab_hold_eq v _).trans ?_
+    cases q <;> rfl
+  have Latch : nativeLeadingCabMachine.step w = z := by
+    let a := nativeLeadingCabLatchAt (.rotatedCopy pending q m)
+    have H : nativeLeadingCabRow (.inr (.rotatedLatch pending q)) w.inputSymbol w.workTapeSymbols = a := by
+      simp only [a,nativeLeadingCabRow,B']
+    have State : w.state = some (.inr (.rotatedLatch pending q)) := rfl
+    rw [nativeLeadingCab_stepAt w _ State,H]
+    refine nativeLeadingCab_roleApply c pending m t u a rfl rfl rfl ?_
+    intro i
+    change nativeLeadingPrepEffect (a.workTapes i) (w.workTapes i,w.workTapePos i) =
+      (z.workTapes i,z.workTapePos i)
+    cases q <;> fin_cases i <;> first
+      | exact nativeLeadingPrep_hold _
+      | exact nativeLeadingCab_roleWordEffect (.advance seen tail m)
+  change nativeLeadingCabMachine.step (nativeLeadingCabMachine.step v) = _
+  rw [Start]
+  exact Latch
+
+/-- The two actual role-indexed load-to-add intervals of the same
+framed cycle. The first includes the occupied boundary and latch.
+The second starts at the real double copy entry after its paid switch. -/
+private theorem nativeLeadingCab_roleTwoLoadStages {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending m : Bool)
+    (q : TapeRoles) (n a x p : Nat) (pa py po pm seen tail : List Bool) :
+    let s := cycleFrameAt q n a x p pa py po pm seen (m::tail)
+    let stages := framedCycleStages n s
+    let aa := stages.1.1
+    let ar := stages.2.1.1
+    let dstart := handoffDouble ar aa.adder.x
+    let A := (execute bitTick (2*n+3) (framedBitView s)).1
+    let D := (execute doubleTick (2*n+2) dstart).1
+    nativeLeadingCabMachine.runFrom (nativeLeadingCabRoleView c pending m (.boundary s)) (2*n+4) =
+      nativeLeadingCabRoleView c pending m (.accumulate q A) ∧
+    nativeLeadingCabMachine.runFrom (nativeLeadingCabRoleView c pending m (.double q dstart ar.acc aa.reader))
+      (2*n+2) = nativeLeadingCabRoleView c pending m (.double q D ar.acc aa.reader) := by
+  dsimp only
+  let s := cycleFrameAt q n a x p pa py po pm seen (m::tail)
+  let stages := framedCycleStages n s
+  let aa := stages.1.1
+  let ar := stages.2.1.1
+  let dstart := handoffDouble ar aa.adder.x
+  let A := (execute bitTick (2*n+3) (framedBitView s)).1
+  let D := (execute doubleTick (2*n+2) dstart).1
+  let ds := PrimeFieldTapeLedger.ReducedAddTape.encode n a x p
+  let raw := ds.map (gateDigit m)
+  let dd := ds.map (fun d => (⟨d.y,d.y,d.p⟩ : Digit))
+  let pA : WordHead := ⟨(ds.map Digit.p).reverse++pm,[]⟩
+  let xA : WordHead := ⟨(ds.map Digit.x).reverse++pa,[]⟩
+  let yA : WordHead := ⟨(ds.map Digit.y).reverse++py,[]⟩
+  let bit : WordHead := ⟨m::seen,tail⟩
+  let wA := PrimeFieldTapeLedger.ReducedAddTape.initial raw [] po
+  let wD := PrimeFieldTapeLedger.ReducedAddTape.initial dd [] xA.past
+  let fA : NativeLeadingRoleLoad := ⟨q,false,m,⟨po,[]⟩,bit⟩
+  let fD : NativeLeadingRoleLoad := ⟨q,true,m,ar.acc,aa.reader⟩
+  have Len : ds.length = n := encode_length _ _ _ _
+  have DoubleLen : dd.length = n := (List.length_map _).trans Len
+  obtain ⟨E,_,G,F,_⟩ := nativeLeadingCab_roleStageReferences m q n a x p pa py po pm seen tail
+  constructor
+  · let v := nativeLeadingCabRoleView c pending m (.boundary s)
+    have Open : nativeLeadingCabMachine.runFrom v 2 =
+        fA.view c pending (copyFrom ds pa py pm [.start] po) :=
+      nativeLeadingCab_roleOpen c pending m q ds pa py pm po seen tail
+    have H := nativeLeadingCab_roleLoadRun fA c pending ds pa py pm po
+      (by intro B; cases B)
+    rw [Len] at H
+    have V : A = ⟨some m,bit,⟨.add,xA,yA,pA,wA⟩⟩ := congrArg Prod.fst E
+    change nativeLeadingCabMachine.runFrom v (2*n+4) = nativeLeadingCabRoleView c pending m (.accumulate q A)
+    rw [show 2*n+4 = 2+(2*n+2) by omega,nativeLeadingCab_gateRunAdd v 2 (2*n+2),Open,V]
+    exact H
+  · have Diag : fD.double = true → ∀ e ∈ dd, e.x = e.y := by
+      intro _ e E
+      obtain ⟨z,_,rfl⟩ := List.mem_map.mp E
+      rfl
+    have H := nativeLeadingCab_roleLoadRun fD c pending dd py py pm xA.past Diag
+    rw [DoubleLen] at H
+    have DY : dd.map Digit.y = ds.map Digit.y := by simp only [dd,List.map_map,Function.comp_def]
+    have DP : dd.map Digit.p = ds.map Digit.p := by simp only [dd,List.map_map,Function.comp_def]
+    have Unit (z : Digit) : gateDigit fD.gate z = z := by cases z; rfl
+    have Digits : dd.map (gateDigit fD.gate) = dd := by
+      have U : gateDigit fD.gate = id := funext Unit
+      rw [U,List.map_id]
+    have Source : fD.state (copyFrom dd py py pm [.start] xA.past) =
+        .double q dstart ar.acc aa.reader := by
+      have G' : doubleGhost dstart = copyFrom dd py py pm [.start] xA.past := G
+      rw [← G']
+      rfl
+    change nativeLeadingCabMachine.runFrom (nativeLeadingCabRoleView c pending m (.double q dstart ar.acc aa.reader))
+        (2*n+2) = nativeLeadingCabRoleView c pending m (.double q D ar.acc aa.reader)
+    have L : D = ⟨.add,yA,pA,wD⟩ := F
+    rw [← Source,L]
+    simpa only [NativeLeadingRoleLoad.view,NativeLeadingRoleLoad.state,fD,ite_true,DY,DP,Digits] using H
+
+
+/-- The two returns share a proof view of the same sweep. For the power
+return, the ghost power of Handoff is ignored; the old power and the
+new accumulator stay on their distinct parked physical heads. -/
+private structure NativeLeadingRoleReturn where
+  roles : TapeRoles
+  double : Bool
+  mult : Bool
+  parked : WordHead
+  accumulator : WordHead
+  reader : WordHead
+
+private def NativeLeadingRoleReturn.state (f : NativeLeadingRoleReturn) (u : Handoff) :
+    MultiplierState :=
+  if f.double then
+    .powerBack f.roles ⟨u.mode,u.left,u.here,u.acc,u.modWord⟩ f.parked f.accumulator f.reader
+  else .accBack f.roles u f.parked f.reader
+
+private def NativeLeadingRoleReturn.view {bits : List Bool} (f : NativeLeadingRoleReturn)
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending : Bool) (u : Handoff) :=
+  nativeLeadingCabRoleView c pending f.mult (f.state u)
+
+private def NativeLeadingRoleReturn.tag (f : NativeLeadingRoleReturn) (pending : Bool)
+    (ph : HandoffMode) : NativeLeadingCabTail :=
+  nativeLeadingCabRoleReturnTag pending f.roles f.mult f.double ph
+
+private theorem nativeLeadingCab_roleReturnTag {bits : List Bool} (f : NativeLeadingRoleReturn)
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending : Bool) (u : Handoff) :
+    (f.view c pending u).state = some (.inr (f.tag pending u.mode)) := by
+  rcases f with ⟨q,d,m,w,a,b⟩
+  cases d <;> rfl
+
+private theorem nativeLeadingCab_roleReturnGuide {bits : List Bool} (f : NativeLeadingRoleReturn)
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending : Bool) (u : Handoff) :
+    nativeLeadingPowerGuideSymbols (f.view c pending u).workTapeSymbols = some u.here.head? := by
+  refine (nativeLeadingCab_roleGuideRead c pending f.mult (f.state u)).trans ?_
+  rcases f with ⟨q,d,m,w,a,b⟩
+  cases d <;> rfl
+
+private theorem nativeLeadingCab_roleReturnLane {bits : List Bool} (f : NativeLeadingRoleReturn)
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending : Bool) (u : Handoff) (i : Fin 5) :
+    ((f.view c pending u).workTapes (Fin.natAdd 14 i),(f.view c pending u).workTapePos (Fin.natAdd 14 i)) =
+      (nativeLeadingPrepGuideTape (u.left.reverse++u.here) i,(u.left.length : Int)) := by
+  rcases f with ⟨q,d,m,w,a,b⟩
+  cases d <;> fin_cases i <;> rfl
+
+/-- Turn and release change the guide alone. Stop erasure is at one
+certified EOF cell, not a bulk deletion of an arbitrary guide tail. -/
+private theorem nativeLeadingCab_roleReturnGuideAction {bits : List Bool} (f : NativeLeadingRoleReturn)
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending : Bool)
+    (ph ph' : HandoffMode) (l h l' h' : List Cell) (o x p : WordHead)
+    (a : Turing.Action 19 Bool NativeLeadingCabMode)
+    (S : a.state = some (.inr (f.tag pending ph'))) (I : a.inputTape = 0) (O : a.output = none)
+    (Low : ∀ i : Fin 19, i.val < 14 → a.workTapes i = (none,0))
+    (Guide : ∀ i : Fin 5, nativeLeadingPrepEffect (a.workTapes (Fin.natAdd 14 i))
+      (nativeLeadingPrepGuideTape (l.reverse++h) i,(l.length : Int)) =
+      (nativeLeadingPrepGuideTape (l'.reverse++h') i,(l'.length : Int))) :
+    a.apply (f.view c pending ⟨ph,l,h,o,x,p⟩) = f.view c pending ⟨ph',l',h',o,x,p⟩ := by
+  refine nativeLeadingCab_roleApply c pending f.mult (f.state ⟨ph,l,h,o,x,p⟩)
+    (f.state ⟨ph',l',h',o,x,p⟩) a
+    (S.trans (nativeLeadingCab_roleReturnTag f c pending (⟨ph',l',h',o,x,p⟩ : Handoff)).symm) I O ?_
+  let u : Handoff := ⟨ph,l,h,o,x,p⟩
+  let v : Handoff := ⟨ph',l',h',o,x,p⟩
+  intro i
+  change nativeLeadingPrepEffect (a.workTapes i)
+      ((f.view c pending u).workTapes i,(f.view c pending u).workTapePos i) =
+    ((f.view c pending v).workTapes i,(f.view c pending v).workTapePos i)
+  by_cases H : i.val < 14
+  · rw [Low i H]
+    rcases f with ⟨q,d,m,w,b,e⟩
+    cases d <;> fin_cases i <;> first | exact nativeLeadingPrep_hold _ | (exfalso; revert H; decide)
+  · let j : Fin 5 := ⟨i.val-14,by have := i.isLt; omega⟩
+    have J : (Fin.natAdd 14 j : Fin 19) = i := by
+      apply Fin.ext
+      change 14+(i.val-14) = i.val
+      omega
+    rw [← J,nativeLeadingCab_roleReturnLane f c pending u j,nativeLeadingCab_roleReturnLane f c pending v j]
+    exact Guide j
+
+private theorem nativeLeadingCab_roleReturnTurn {bits : List Bool} (f : NativeLeadingRoleReturn)
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending : Bool)
+    (h : Cell) (l : List Cell) (o x p : WordHead) :
+    nativeLeadingCabMachine.step (f.view c pending ⟨.start,h::l,[.stop],o,x,p⟩) =
+      f.view c pending ⟨.sweep,l,[h],o,x,p⟩ := by
+  let u : Handoff := ⟨.start,h::l,[.stop],o,x,p⟩
+  let a := nativeLeadingCabPopWith (nativeLeadingCabRoleBackMoves f.roles f.double) (f.tag pending .sweep) true
+  have G : nativeLeadingPowerGuideSymbols (f.view c pending u).workTapeSymbols = some (some .stop) :=
+    nativeLeadingCab_roleReturnGuide f c pending u
+  change nativeLeadingCabMachine.step (f.view c pending u) = _
+  rw [nativeLeadingCab_stepAt _ _ (nativeLeadingCab_roleReturnTag f c pending u)]
+  have Row : nativeLeadingCabRow (.inr (f.tag pending .start)) (f.view c pending u).inputSymbol
+      (f.view c pending u).workTapeSymbols = a := by
+    simp only [NativeLeadingRoleReturn.tag,nativeLeadingCabRoleReturnTag,nativeLeadingCabRow,
+      nativeLeadingCabRotatedRow,G,a]
+  change (nativeLeadingCabRow (.inr (f.tag pending .start)) (f.view c pending u).inputSymbol
+    (f.view c pending u).workTapeSymbols).apply (f.view c pending u) = _
+  rw [Row]
+  refine nativeLeadingCab_roleReturnGuideAction f c pending .start .sweep (h::l) [.stop] l [h] o x p
+    a rfl rfl rfl ?_ ?_
+  · intro i Hi
+    have H : ¬ 14 ≤ i.val := Nat.not_le_of_lt Hi
+    simp [a,nativeLeadingCabPopWith,nativeLeadingCabPopWork,H]
+  · intro i
+    have A : a.workTapes (Fin.natAdd 14 i) =
+        ((nativeLeadingPrepGuideBit .stop i).map (fun _ => none),.neg) := by
+      fin_cases i <;> rfl
+    rw [A]
+    have K := nativeLeadingCab_returnErase (l.reverse++[h]) .stop i
+    have P : ((l.reverse++[h]).length : Int)-1 = (l.length : Int) := by
+      simp only [List.length_append,List.length_reverse,List.length_singleton]
+      omega
+    rw [P] at K
+    have Len : (l.reverse++[h]).length = l.length+1 := by simp
+    rw [Len] at K
+    simpa only [List.reverse_cons,List.length_cons] using K
+
+private theorem nativeLeadingCab_roleReturnRelease {bits : List Bool} (f : NativeLeadingRoleReturn)
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending : Bool) (o x p : WordHead) :
+    nativeLeadingCabMachine.step (f.view c pending ⟨.sweep,[],[.start],o,x,p⟩) =
+      f.view c pending ⟨.ready,[.start],[],o,x,p⟩ := by
+  let u : Handoff := ⟨.sweep,[],[.start],o,x,p⟩
+  let a := nativeLeadingCabGuideMove (f.tag pending .ready) .pos false
+  have G : nativeLeadingPowerGuideSymbols (f.view c pending u).workTapeSymbols = some (some .start) :=
+    nativeLeadingCab_roleReturnGuide f c pending u
+  change nativeLeadingCabMachine.step (f.view c pending u) = _
+  rw [nativeLeadingCab_stepAt _ _ (nativeLeadingCab_roleReturnTag f c pending u)]
+  have Row : nativeLeadingCabRow (.inr (f.tag pending .sweep)) (f.view c pending u).inputSymbol
+      (f.view c pending u).workTapeSymbols = a := by
+    simp only [NativeLeadingRoleReturn.tag,nativeLeadingCabRoleReturnTag,nativeLeadingCabRow,
+      nativeLeadingCabRotatedRow,G,a]
+  change (nativeLeadingCabRow (.inr (f.tag pending .sweep)) (f.view c pending u).inputSymbol
+    (f.view c pending u).workTapeSymbols).apply (f.view c pending u) = _
+  rw [Row]
+  refine nativeLeadingCab_roleReturnGuideAction f c pending .sweep .ready [] [.start] [.start] [] o x p
+    a rfl rfl rfl ?_ ?_
+  · intro i Hi
+    have H : ¬ 14 ≤ i.val := Nat.not_le_of_lt Hi
+    simp [a,nativeLeadingCabGuideMove,H]
+  · intro i
+    have A : a.workTapes (Fin.natAdd 14 i) = (none,.pos) := by fin_cases i <;> rfl
+    rw [A]
+    rfl
+
+/-- All legal done cells are popped in reverse, until the sole start
+cell remains. Each moved word owns its own independent prefix and the
+parked heads are not assigned a fictitious common cursor. -/
+private theorem nativeLeadingCab_roleReturnSweep {bits : List Bool} (f : NativeLeadingRoleReturn)
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending : Bool)
+    (cs : List PairBit) (as bs ms pa pb pm ra rb rm : List Bool)
+    (Ha : as.length = cs.length) (Hb : bs.length = cs.length) (Hm : ms.length = cs.length) :
+    nativeLeadingCabMachine.runFrom
+      (f.view c pending (backFrame cs ⟨as++pa,ra⟩ ⟨bs++pb,rb⟩ ⟨ms++pm,rm⟩)) (cs.length+1) =
+      f.view c pending ⟨.ready,[.start],[],⟨pa,as.reverse++ra⟩,⟨pb,bs.reverse++rb⟩,⟨pm,ms.reverse++rm⟩⟩ := by
+  induction cs generalizing as bs ms ra rb rm with
+  | nil =>
+    cases as <;> cases bs <;> cases ms
+    all_goals first | exact nativeLeadingCab_roleReturnRelease f c pending _ _ _ | simp_all
+  | cons d ds ih =>
+    cases as with
+    | nil => simp at Ha
+    | cons a ats =>
+      cases bs with
+      | nil => simp at Hb
+      | cons b bts =>
+        cases ms with
+        | nil => simp at Hm
+        | cons m mts =>
+          let u := backFrame (d::ds) ⟨(a::ats)++pa,ra⟩ ⟨(b::bts)++pb,rb⟩ ⟨(m::mts)++pm,rm⟩
+          let v := backFrame ds ⟨ats++pa,a::ra⟩ ⟨bts++pb,b::rb⟩ ⟨mts++pm,m::rm⟩
+          let F (z : Cell) (ls : List Cell) (xp xr : List Bool) (xb : Bool) : NativeLeadingRolePop :=
+            ⟨z,ls,d,ats++pa,ra,a,xp,xr,xb,mts++pm,rm,m,f.parked,f.reader⟩
+          have Pop (z : Cell) (ls : List Cell) (E : ds.map Cell.done ++ [.start] = z::ls) :
+              nativeLeadingCabMachine.step (f.view c pending u) = f.view c pending v := by
+            rcases f with ⟨q,double,bit,park,⟨ap,ar⟩,r⟩
+            cases double with
+            | false =>
+              let e := F z ls (bts++pb) rb b
+              have U : (⟨q,false,bit,park,⟨ap,ar⟩,r⟩ : NativeLeadingRoleReturn).state u = e.before q false := by
+                let h (l : List Cell) : Handoff :=
+                  ⟨.sweep,l,[.done d],⟨(a::ats)++pa,ra⟩,⟨(b::bts)++pb,rb⟩,⟨(m::mts)++pm,rm⟩⟩
+                change (⟨q,false,bit,park,⟨ap,ar⟩,r⟩ : NativeLeadingRoleReturn).state
+                  (h (ds.map .done ++ [.start])) =
+                    (⟨q,false,bit,park,⟨ap,ar⟩,r⟩ : NativeLeadingRoleReturn).state (h (z::ls))
+                exact congrArg (fun l => (⟨q,false,bit,park,⟨ap,ar⟩,r⟩ : NativeLeadingRoleReturn).state (h l)) E
+              have V : (multiplierTick (e.before q false)).1 =
+                  (⟨q,false,bit,park,⟨ap,ar⟩,r⟩ : NativeLeadingRoleReturn).state v := by
+                cases ds <;> simp only [List.map_nil,List.nil_append,List.map_cons,List.cons_append] at E
+                all_goals injection E with Z L
+                all_goals (subst z; subst ls; rfl)
+              change nativeLeadingCabMachine.step (nativeLeadingCabRoleView c pending bit
+                  ((⟨q,false,bit,park,⟨ap,ar⟩,r⟩ : NativeLeadingRoleReturn).state u)) =
+                nativeLeadingCabRoleView c pending bit ((⟨q,false,bit,park,⟨ap,ar⟩,r⟩ : NativeLeadingRoleReturn).state v)
+              rw [U,← V]
+              exact nativeLeadingCab_roleDataPop c pending bit e q false
+            | true =>
+              let e := F z ls ap ar false
+              have U : (⟨q,true,bit,park,⟨ap,ar⟩,r⟩ : NativeLeadingRoleReturn).state u = e.before q true := by
+                let h (l : List Cell) : Handoff :=
+                  ⟨.sweep,l,[.done d],⟨(a::ats)++pa,ra⟩,⟨(b::bts)++pb,rb⟩,⟨(m::mts)++pm,rm⟩⟩
+                change (⟨q,true,bit,park,⟨ap,ar⟩,r⟩ : NativeLeadingRoleReturn).state
+                  (h (ds.map .done ++ [.start])) =
+                    (⟨q,true,bit,park,⟨ap,ar⟩,r⟩ : NativeLeadingRoleReturn).state (h (z::ls))
+                exact congrArg (fun l => (⟨q,true,bit,park,⟨ap,ar⟩,r⟩ : NativeLeadingRoleReturn).state (h l)) E
+              have V : (multiplierTick (e.before q true)).1 =
+                  (⟨q,true,bit,park,⟨ap,ar⟩,r⟩ : NativeLeadingRoleReturn).state v := by
+                cases ds <;> simp only [List.map_nil,List.nil_append,List.map_cons,List.cons_append] at E
+                all_goals injection E with Z L
+                all_goals (subst z; subst ls; rfl)
+              change nativeLeadingCabMachine.step (nativeLeadingCabRoleView c pending bit
+                  ((⟨q,true,bit,park,⟨ap,ar⟩,r⟩ : NativeLeadingRoleReturn).state u)) =
+                nativeLeadingCabRoleView c pending bit ((⟨q,true,bit,park,⟨ap,ar⟩,r⟩ : NativeLeadingRoleReturn).state v)
+              rw [U,← V]
+              exact nativeLeadingCab_roleDataPop c pending bit e q true
+          have Step : nativeLeadingCabMachine.step (f.view c pending u) = f.view c pending v := by
+            cases ds with
+            | nil => exact Pop .start [] rfl
+            | cons s ss => exact Pop (.done s) (ss.map .done ++ [.start]) rfl
+          rw [show (d::ds).length+1 = 1+(ds.length+1) by simp only [List.length_cons]; omega,
+            nativeLeadingCab_gateRunAdd _ 1 (ds.length+1)]
+          change nativeLeadingCabMachine.runFrom (nativeLeadingCabMachine.step (f.view c pending u)) (ds.length+1) = _
+          rw [Step]
+          simpa only [List.reverse_cons,List.append_assoc,List.singleton_append] using
+            ih ats bts mts (a::ra) (b::rb) (m::rm)
+              (Nat.succ.inj Ha) (Nat.succ.inj Hb) (Nat.succ.inj Hm)
+
+private theorem nativeLeadingCab_roleReturnRun {bits : List Bool} (f : NativeLeadingRoleReturn)
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending : Bool)
+    (cs : List PairBit) (as bs ms pa pb pm : List Bool)
+    (Ha : as.length = cs.length) (Hb : bs.length = cs.length) (Hm : ms.length = cs.length) :
+    nativeLeadingCabMachine.runFrom
+      (f.view c pending (handoffStart cs ⟨as.reverse++pa,[]⟩ ⟨bs.reverse++pb,[]⟩ ⟨ms.reverse++pm,[]⟩))
+      (cs.length+2) =
+      f.view c pending ⟨.ready,[.start],[],⟨pa,as⟩,⟨pb,bs⟩,⟨pm,ms⟩⟩ := by
+  let o : WordHead := ⟨as.reverse++pa,[]⟩
+  let x : WordHead := ⟨bs.reverse++pb,[]⟩
+  let p : WordHead := ⟨ms.reverse++pm,[]⟩
+  have Step : nativeLeadingCabMachine.step (f.view c pending (handoffStart cs o x p)) =
+      f.view c pending (backFrame cs.reverse o x p) := by
+    unfold handoffStart
+    cases cs.reverse with
+    | nil => exact nativeLeadingCab_roleReturnTurn f c pending .start [] o x p
+    | cons t ts => exact nativeLeadingCab_roleReturnTurn f c pending (.done t) (ts.map .done ++ [.start]) o x p
+  have H := nativeLeadingCab_roleReturnSweep f c pending cs.reverse as.reverse bs.reverse ms.reverse
+    pa pb pm [] [] []
+    (by simpa only [List.length_reverse] using Ha)
+    (by simpa only [List.length_reverse] using Hb)
+    (by simpa only [List.length_reverse] using Hm)
+  simp only [List.length_reverse,List.reverse_reverse,List.append_nil] at H
+  rw [show cs.length+2 = 1+(cs.length+1) by omega,nativeLeadingCab_gateRunAdd _ 1 (cs.length+1)]
+  change nativeLeadingCabMachine.runFrom
+    (nativeLeadingCabMachine.step (f.view c pending (handoffStart cs o x p))) (cs.length+1) = _
+  rw [Step]
+  exact H
+
+private def NativeLeadingRoleReturn.emitted (f : NativeLeadingRoleReturn) (l : List Cell)
+    (out : List Bool) (x p : WordHead) : MultiplierState :=
+  let work : PrimeFieldTapeLedger.ReducedAddTape.Heads := ⟨.halt,l,[.stop],out⟩
+  if f.double then .double f.roles ⟨.add,f.parked,p,work⟩ f.accumulator f.reader
+  else .accumulate f.roles ⟨some f.mult,f.reader,⟨.add,f.parked,x,p,work⟩⟩
+
+private theorem nativeLeadingCab_roleReturnEnter {bits : List Bool} (f : NativeLeadingRoleReturn)
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending : Bool) (l : List Cell)
+    (out : List Bool) (x p : WordHead) :
+    nativeLeadingCabMachine.step (nativeLeadingCabRoleView c pending f.mult (f.emitted l out x p)) =
+      f.view c pending ⟨.start,l,[.stop],⟨out,[]⟩,x,p⟩ := by
+  let v := nativeLeadingCabRoleView c pending f.mult (f.emitted l out x p)
+  let tag := NativeLeadingCabTail.rotatedCore pending f.roles f.mult f.double
+  have V : v.state = some (.inr (tag .done)) := by
+    rcases f with ⟨q,d,m,w,a,b⟩
+    cases d <;> rfl
+  have Row : nativeLeadingCabRow (.inr (tag .done)) v.inputSymbol v.workTapeSymbols =
+      nativeLeadingCabHold (tag .returnStart) := rfl
+  change nativeLeadingCabMachine.step v = _
+  rw [nativeLeadingCab_stepAt v _ V,Row]
+  refine (nativeLeadingCab_hold_eq v _).trans ?_
+  rcases f with ⟨q,d,m,w,a,b⟩
+  cases d <;> rfl
+
+/-- The append word for doubling is the former accumulator, with its
+actual blank right side. Required at this switch, not at every return
+row; it follows from the real load layout of the completed first half. -/
+private theorem nativeLeadingCab_roleReadyDouble {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending m : Bool) (q : TapeRoles)
+    (u : Handoff) (former bit : WordHead) (Ready : u.mode = .ready) (Blank : former.rest = []) :
+    nativeLeadingCabMachine.step (nativeLeadingCabRoleView c pending m (.accBack q u former bit)) =
+      nativeLeadingCabRoleView c pending m (.double q (handoffDouble u former) u.acc bit) := by
+  rcases former with ⟨past,rest⟩
+  change rest = [] at Blank
+  subst rest
+  let v := nativeLeadingCabRoleView c pending m (.accBack q u ⟨past,[]⟩ bit)
+  have V : v.state = some (.inr (.rotatedCore pending q m false .returnReady)) := by
+    change (some (.inr (nativeLeadingCabRoleReturnTag pending q m false u.mode)) :
+      Option NativeLeadingCabMode) = _
+    exact congrArg (fun h : HandoffMode =>
+      (some (.inr (nativeLeadingCabRoleReturnTag pending q m false h)) : Option NativeLeadingCabMode)) Ready
+  change nativeLeadingCabMachine.step v = _
+  refine (nativeLeadingCab_stepAt v _ V).trans ?_
+  exact (nativeLeadingCab_hold_eq v _).trans (Turing.Cfg.ext rfl rfl rfl rfl rfl)
+
+/-- Same 1+n+2+1 paid ticks across both physical returns. The first
+ends at the real double copy entry, the second is the role commit in
+nextCycle, with neither phase performing a replay or external output. -/
+private theorem nativeLeadingCab_roleTwoReturns {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending m : Bool)
+    (q : TapeRoles) (n a x p : Nat) (pa py po pm seen tail : List Bool) :
+    let s := cycleFrameAt q n a x p pa py po pm seen (m::tail)
+    let stages := framedCycleStages n s
+    let aa := stages.1.1
+    let ar := stages.2.1.1
+    let d := stages.2.2.1.1
+    let dstart := handoffDouble ar aa.adder.x
+    nativeLeadingCabMachine.runFrom (nativeLeadingCabRoleView c pending m (.accumulate q aa)) (n+4) =
+      nativeLeadingCabRoleView c pending m (.double q dstart ar.acc aa.reader) ∧
+    nativeLeadingCabMachine.runFrom (nativeLeadingCabRoleView c pending m (.double q d ar.acc aa.reader)) (n+4) =
+      nativeLeadingCabRoleView c pending m (.boundary (nextCycle n s)) := by
+  dsimp only
+  let s := cycleFrameAt q n a x p pa py po pm seen (m::tail)
+  let stages := framedCycleStages n s
+  let aa := stages.1.1
+  let ar := stages.2.1.1
+  let d := stages.2.2.1.1
+  let dr := stages.2.2.2.1
+  let start := handoffDouble ar aa.adder.x
+  let ds := PrimeFieldTapeLedger.ReducedAddTape.encode n a x p
+  let raw := ds.map (gateDigit m)
+  let dd := ds.map (fun d => (⟨d.y,d.y,d.p⟩ : Digit))
+  let pA : WordHead := ⟨(ds.map Digit.p).reverse++pm,[]⟩
+  let xA : WordHead := ⟨(ds.map Digit.x).reverse++pa,[]⟩
+  let yA : WordHead := ⟨(ds.map Digit.y).reverse++py,[]⟩
+  let bit : WordHead := ⟨m::seen,tail⟩
+  let wA := PrimeFieldTapeLedger.ReducedAddTape.initial raw [] po
+  let wD := PrimeFieldTapeLedger.ReducedAddTape.initial dd [] xA.past
+  let scA := scanColumns raw false false
+  let scD := scanColumns dd false false
+  let uA := chooseDiff scA.carry scA.borrow
+  let uD := chooseDiff scD.carry scD.borrow
+  let outA := scA.cells.map (selected uA)
+  let outD := scD.cells.map (selected uD)
+  have Len : ds.length = n := encode_length _ _ _ _
+  have RawLen : raw.length = n := (List.length_map _).trans Len
+  have DiagLen : dd.length = n := (List.length_map _).trans Len
+  have ACells : scA.cells.length = n := (scanColumns_length raw false false).trans RawLen
+  have DCells : scD.cells.length = n := (scanColumns_length dd false false).trans DiagLen
+  obtain ⟨_,EndA,_,_,EndD⟩ := nativeLeadingCab_roleStageReferences m q n a x p pa py po pm seen tail
+  have HA : (execute PrimeFieldTapeLedger.ReducedAddTape.tick (3*n+3) wA).1 =
+      PrimeFieldTapeLedger.ReducedAddTape.finalState scA.cells uA [] po := by
+    have H := runMachine raw [] po
+    rw [RawLen] at H
+    exact congrArg Prod.fst H
+  have HD : (execute PrimeFieldTapeLedger.ReducedAddTape.tick (3*n+3) wD).1 =
+      PrimeFieldTapeLedger.ReducedAddTape.finalState scD.cells uD [] xA.past := by
+    have H := runMachine dd [] xA.past
+    rw [DiagLen] at H
+    exact congrArg Prod.fst H
+  have AA : aa = ⟨some m,bit,⟨.add,xA,yA,pA,
+      PrimeFieldTapeLedger.ReducedAddTape.finalState scA.cells uA [] po⟩⟩ := by
+    rw [← HA]
+    exact EndA
+  have DD : d = ⟨.add,yA,pA,PrimeFieldTapeLedger.ReducedAddTape.finalState scD.cells uD [] xA.past⟩ := by
+    rw [← HD]
+    exact EndD
+  let a0 := handoffStart scA.cells ⟨outA.reverse++po,[]⟩ yA pA
+  let d0 : DoubleRoute := routeDouble d
+  let rA : Handoff := ⟨.ready,[.start],[],⟨po,outA⟩,⟨py,ds.map Digit.y⟩,⟨pm,ds.map Digit.p⟩⟩
+  let rD : DoubleRoute := ⟨.ready,[.start],[],⟨xA.past,outD⟩,⟨pm,ds.map Digit.p⟩⟩
+  let fA : NativeLeadingRoleReturn := ⟨q,false,m,aa.adder.x,ar.acc,aa.reader⟩
+  let fD : NativeLeadingRoleReturn := ⟨q,true,m,d.source,ar.acc,aa.reader⟩
+  have LA : outA.length = scA.cells.length := List.length_map _
+  have LD : outD.length = scD.cells.length := List.length_map _
+  have RA : ar = rA := by
+    change (execute handoffTick (n+2) (handoffFrom aa)).1 = rA
+    have B : handoffFrom aa = a0 := by
+      exact congrArg handoffFrom AA
+    rw [B]
+    have H := handoffRun scA.cells outA (ds.map Digit.y) (ds.map Digit.p) po py pm LA
+      (((List.length_map _).trans Len).trans ACells.symm)
+      (((List.length_map _).trans Len).trans ACells.symm)
+    rw [ACells] at H
+    exact congrArg Prod.fst H
+  have GD : routeGhost d0 = handoffStart scD.cells ⟨outD.reverse++xA.past,[]⟩ pA pA := by
+    change routeGhost (routeDouble d) = _
+    exact congrArg (fun z : DoubleMount => routeGhost (routeDouble z)) DD
+  have RD : dr = rD := by
+    have R : execute handoffTick (n+2) (routeGhost d0) = (routeGhost dr,(execute doubleRouteTick (n+2) d0).2) :=
+      doubleRouteRun_commutes (n+2) d0
+    rw [GD] at R
+    have H := handoffRun scD.cells outD (ds.map Digit.p) (ds.map Digit.p) xA.past pm pm LD
+      (((List.length_map _).trans Len).trans DCells.symm)
+      (((List.length_map _).trans Len).trans DCells.symm)
+    rw [DCells] at H
+    rw [H] at R
+    exact (congrArg (fun e : Handoff × List Bool =>
+      (⟨e.1.mode,e.1.left,e.1.here,e.1.acc,e.1.modWord⟩ : DoubleRoute)) R).symm
+  have AE : fA.emitted (scA.cells.reverse.map .done ++ [.start]) (outA.reverse++po) yA pA =
+      .accumulate q aa := by
+    change (⟨q,false,m,aa.adder.x,ar.acc,aa.reader⟩ : NativeLeadingRoleReturn).emitted
+        (scA.cells.reverse.map .done ++ [.start]) (outA.reverse++po) yA pA = _
+    rw [AA]
+    rfl
+  have DE : fD.emitted (scD.cells.reverse.map .done ++ [.start]) (outD.reverse++xA.past) pA pA =
+      .double q d ar.acc aa.reader := by
+    change (⟨q,true,m,d.source,ar.acc,aa.reader⟩ : NativeLeadingRoleReturn).emitted
+        (scD.cells.reverse.map .done ++ [.start]) (outD.reverse++xA.past) pA pA = _
+    rw [DD]
+    rfl
+  have REA : nativeLeadingCabMachine.step (nativeLeadingCabRoleView c pending m (.accumulate q aa)) =
+      fA.view c pending a0 := by
+    rw [← AE]
+    exact nativeLeadingCab_roleReturnEnter fA c pending _ _ _ _
+  have RED : nativeLeadingCabMachine.step (nativeLeadingCabRoleView c pending m (.double q d ar.acc aa.reader)) =
+      fD.view c pending (handoffStart scD.cells ⟨outD.reverse++xA.past,[]⟩ pA pA) := by
+    rw [← DE]
+    exact nativeLeadingCab_roleReturnEnter fD c pending _ _ _ _
+  have SA := nativeLeadingCab_roleReturnRun fA c pending scA.cells outA (ds.map Digit.y) (ds.map Digit.p)
+    po py pm LA (((List.length_map _).trans Len).trans ACells.symm)
+    (((List.length_map _).trans Len).trans ACells.symm)
+  rw [ACells] at SA
+  have SD := nativeLeadingCab_roleReturnRun fD c pending scD.cells outD (ds.map Digit.p) (ds.map Digit.p)
+    xA.past pm pm LD (((List.length_map _).trans Len).trans DCells.symm)
+    (((List.length_map _).trans Len).trans DCells.symm)
+  rw [DCells] at SD
+  have NextA : nativeLeadingCabMachine.step (fA.view c pending rA) =
+      nativeLeadingCabRoleView c pending m (.double q start ar.acc aa.reader) := by
+    rw [← RA]
+    exact nativeLeadingCab_roleReadyDouble c pending m q ar aa.adder.x aa.reader
+      (congrArg Handoff.mode RA) (congrArg (fun z : BitBlock => z.adder.x.rest) AA)
+  have Commit : nativeLeadingCabMachine.step (fD.view c pending (routeGhost rD)) =
+      nativeLeadingCabRoleView c pending m (.boundary (nextCycle n s)) := by
+    rw [← RD]
+    exact nativeLeadingCab_roleCommit_atView c pending m q dr d.source ar.acc aa.reader
+      (congrArg DoubleRoute.mode RD)
+  constructor
+  · change nativeLeadingCabMachine.runFrom (nativeLeadingCabRoleView c pending m (.accumulate q aa)) (n+4) = _
+    rw [show n+4 = 1+((n+2)+1) by omega,nativeLeadingCab_gateRunAdd _ 1 ((n+2)+1)]
+    change nativeLeadingCabMachine.runFrom (nativeLeadingCabMachine.step
+      (nativeLeadingCabRoleView c pending m (.accumulate q aa))) ((n+2)+1) = _
+    rw [REA,nativeLeadingCab_gateRunAdd _ (n+2) 1]
+    change nativeLeadingCabMachine.step (nativeLeadingCabMachine.runFrom (fA.view c pending a0) (n+2)) = _
+    change nativeLeadingCabMachine.runFrom (fA.view c pending a0) (n+2) = fA.view c pending rA at SA
+    rw [SA]
+    exact NextA
+  · change nativeLeadingCabMachine.runFrom (nativeLeadingCabRoleView c pending m (.double q d ar.acc aa.reader)) (n+4) = _
+    rw [show n+4 = 1+((n+2)+1) by omega,nativeLeadingCab_gateRunAdd _ 1 ((n+2)+1)]
+    change nativeLeadingCabMachine.runFrom (nativeLeadingCabMachine.step
+      (nativeLeadingCabRoleView c pending m (.double q d ar.acc aa.reader))) ((n+2)+1) = _
+    rw [RED,nativeLeadingCab_gateRunAdd _ (n+2) 1]
+    change nativeLeadingCabMachine.step (nativeLeadingCabMachine.runFrom (fD.view c pending
+      (handoffStart scD.cells ⟨outD.reverse++xA.past,[]⟩ pA pA)) (n+2)) = _
+    change nativeLeadingCabMachine.runFrom (fD.view c pending
+      (handoffStart scD.cells ⟨outD.reverse++xA.past,[]⟩ pA pA)) (n+2) =
+      fD.view c pending (routeGhost rD) at SD
+    rw [SD]
+    exact Commit
+
+/-- The occupied role cycle traverses each reached interval once.
+Absolute word positions and physical successors are literal RoleViews,
+not a new pre-layout or an extra execution hypothesis. -/
+private theorem nativeLeadingCab_roleCycleRun {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending m : Bool)
+    (q : TapeRoles) (n a x p : Nat) (pa py po pm seen tail : List Bool) :
+    let s := cycleFrameAt q n a x p pa py po pm seen (m::tail)
+    nativeLeadingCabMachine.runFrom (nativeLeadingCabRoleView c pending m (.boundary s)) (12*n+20) =
+      nativeLeadingCabRoleView c pending m (.boundary (nextCycle n s)) := by
+  dsimp only
+  obtain ⟨L₁,L₂⟩ := nativeLeadingCab_roleTwoLoadStages c pending m q n a x p pa py po pm seen tail
+  obtain ⟨W₁,W₂⟩ := nativeLeadingCab_roleTwoWorkStages c pending m q n a x p pa py po pm seen tail
+  obtain ⟨R₁,R₂⟩ := nativeLeadingCab_roleTwoReturns c pending m q n a x p pa py po pm seen tail
+  rw [show 12*n+20 = (2*n+4)+((3*n+3)+((n+4)+((2*n+2)+((3*n+3)+(n+4))))) by omega,
+    nativeLeadingCab_gateRunAdd _ (2*n+4) _,L₁,
+    nativeLeadingCab_gateRunAdd _ (3*n+3) _,W₁,nativeLeadingCab_gateRunAdd _ (n+4) _,R₁,
+    nativeLeadingCab_gateRunAdd _ (2*n+2) _,L₂,nativeLeadingCab_gateRunAdd _ (3*n+3) _,W₂]
+  exact R₂
+
+
+
+/-- The issued exponent rail, immediately after its first paid bit.
+The tape contents and signed cursor are the actual physical ones. -/
+private def NativeLeadingSignedExponent {bits : List Bool} {Q : Type}
+    (p : Nat) (c : Turing.Cfg 19 Bool Q bits) : Prop :=
+  let ps := canonicalBits (rawWidth p+1) p
+  let e := (subtract ps .first false).1.reverse
+  c.workTapePos 11 = 2-(ps.length : Int) ∧
+  ∀ i : Nat, c.workTapes 11 (c.workTapePos 11+(i : Int)) = e[i+1]?
+
+private theorem nativeLeadingSignedExponent_transfer {bits : List Bool} {Q R : Type}
+    (p : Nat) (u : Turing.Cfg 19 Bool Q bits) (v : Turing.Cfg 19 Bool R bits)
+    (H : (u.workTapes 11,u.workTapePos 11) = (v.workTapes 11,v.workTapePos 11))
+    (V : NativeLeadingSignedExponent p v) : NativeLeadingSignedExponent p u := by
+  obtain ⟨Pos,Read⟩ := V
+  have HT : u.workTapes 11 = v.workTapes 11 := congrArg Prod.fst H
+  have HP : u.workTapePos 11 = v.workTapePos 11 := congrArg Prod.snd H
+  refine ⟨HP.trans Pos,?_⟩
+  intro i
+  rw [HT,HP]
+  exact Read i
+
+private theorem nativeLeadingCab_preparedExponentOwner (f : (ZMod p)[X]) (hf : 2 ≤ f.natDegree)
+    (k : Nat) (b : Bool)
+    (Ready : (nativeLeadingPowerMachine.runFrom (nativeLeadingPowerReserve (nativeLeadingExponentStart f)) k).state =
+      some (.inr (.prepareReady b))) :
+    NativeLeadingSignedExponent p
+      (nativeLeadingPowerMachine.runFrom (nativeLeadingPowerReserve (nativeLeadingExponentStart f)) k) := by
+  let ps := canonicalBits (rawWidth p+1) p
+  let n := ps.length
+  let e := (subtract ps .first false).1.reverse
+  let s := nativeLeadingPowerReserve (nativeLeadingExponentStart f)
+  let c := nativeLeadingPowerMachine.runFrom s k
+  let T := ((paddedCoefficients (dense f)).length+1)+(2*n+1)
+  let z := loaderBootExponentMachine.runFrom (nativeLeadingExponentStart f) T
+  obtain ⟨j,b',w,_,_,V,Mode,_,_⟩ := nativeLeadingPower_prepare_encoded_from_findTop f hf
+  let K := (j+2)+(2*n+1)
+  let u := nativeLeadingPowerMachine.runFrom s K
+  let ent := (nativeLeadingPowerFirst b').apply (nativeLeadingPowerReserve z)
+  have Mount : u = nativeLeadingPrepView ent b' w := V
+  have Q : u.state = some (.inr (.prepareReady b')) := by
+    rw [Mount]
+    simp only [nativeLeadingPrepView,nativeLeadingPrepMode,Mode]
+  have C : c = nativeLeadingPrepView ent b' w :=
+    (nativeLeadingCab_readyUnique s k K b b' Ready Q).trans Mount
+  have H := congrArg (fun h => (h.workTapes 11,h.workTapePos 11)) C
+  change (c.workTapes 11,c.workTapePos 11) = (z.workTapes 11,z.workTapePos 11+1) at H
+  have Z := loaderBootExponent_encoded_from_findTop f hf
+  have Shift : z.workTapePos 11 = 1-(n : Int) := Z.2.1
+  have Read (i : Nat) : z.workTapes 11 (z.workTapePos 11+(i : Int)) = e[i]? := Z.2.2 i
+  change c.workTapePos 11 = 2-(n : Int) ∧
+    ∀ i : Nat, c.workTapes 11 (c.workTapePos 11+(i : Int)) = e[i+1]?
+  have HT : c.workTapes 11 = z.workTapes 11 := congrArg Prod.fst H
+  have HP : c.workTapePos 11 = z.workTapePos 11+1 := congrArg Prod.snd H
+  refine ⟨?_,?_⟩
+  · rw [HP,Shift]
+    omega
+  · intro i
+    rw [HT,HP]
+    have Index : z.workTapePos 11+1+(i : Int) = z.workTapePos 11+((i+1 : Nat) : Int) := by omega
+    rw [Index]
+    exact Read (i+1)
+
+/-- The physically captured leading word and its original signed origin. -/
+private def NativeLeadingSignedLeading {bits : List Bool} {Q : Type}
+    (f : (ZMod p)[X]) (c : Turing.Cfg 19 Bool Q bits) : Prop :=
+  let bs := rawWord f.leadingCoeff ++ [false]
+  (c.workTapes 7,c.workTapePos 7) = (reverseLeadingBank bs.reverse,1-(bs.length : Int))
+
+/-- The genuine prepared configuration retains the shifted leading
+bank from the paid findTop/captured and completed boot transcript. -/
+private theorem nativeLeadingCab_preparedLeadingOwner (f : (ZMod p)[X]) (hf : 2 ≤ f.natDegree)
+    (k : Nat) (b : Bool)
+    (Ready : (nativeLeadingPowerMachine.runFrom (nativeLeadingPowerReserve (nativeLeadingExponentStart f)) k).state =
+      some (.inr (.prepareReady b))) :
+    let s := nativeLeadingPowerReserve (nativeLeadingExponentStart f)
+    let c := nativeLeadingPowerMachine.runFrom s k
+    let bs := rawWord f.leadingCoeff ++ [false]
+    (c.workTapes 7,c.workTapePos 7) = (reverseLeadingBank bs.reverse,1-(bs.length : Int)) := by
+  dsimp only
+  let ps := canonicalBits (rawWidth p+1) p
+  let n := ps.length
+  let s := nativeLeadingPowerReserve (nativeLeadingExponentStart f)
+  let c := nativeLeadingPowerMachine.runFrom s k
+  let T := ((paddedCoefficients (dense f)).length+1)+(2*n+1)
+  let z := loaderBootExponentMachine.runFrom (nativeLeadingExponentStart f) T
+  let bs := rawWord f.leadingCoeff ++ [false]
+  obtain ⟨j,b',w,_,_,V,Mode,_,_⟩ := nativeLeadingPower_prepare_encoded_from_findTop f hf
+  let K := (j+2)+(2*n+1)
+  let u := nativeLeadingPowerMachine.runFrom s K
+  let ent := (nativeLeadingPowerFirst b').apply (nativeLeadingPowerReserve z)
+  have Mount : u = nativeLeadingPrepView ent b' w := V
+  have Q : u.state = some (.inr (.prepareReady b')) := by
+    rw [Mount]
+    simp only [nativeLeadingPrepView,nativeLeadingPrepMode,Mode]
+  have C : c = nativeLeadingPrepView ent b' w :=
+    (nativeLeadingCab_readyUnique s k K b b' Ready Q).trans Mount
+  have Forward : (c.workTapes 7,c.workTapePos 7) = (z.workTapes 7,z.workTapePos 7) := by
+    have H := congrArg (fun h => (h.workTapes 7,h.workTapePos 7)) C
+    change (c.workTapes 7,c.workTapePos 7) = (z.workTapes 7,z.workTapePos 7+0) at H
+    exact H.trans (Prod.ext rfl (Int.add_zero _))
+  have Z := loaderBootExponent_encoded_from_findTop f hf
+  have Source := congrArg (fun h : Turing.Cfg 11 Bool LoaderBootMode (PublicSerialIngress.encode f) =>
+    (h.workTapes 7,h.workTapePos 7)) Z.1
+  change (z.workTapes 7,z.workTapePos 7) = _ at Source
+  rw [loaderLeadCopy_encoded_after_findTop f hf,loaderLeading_encoded_from_higher f hf,
+    loaderBranch_encoded_from_ready f,loaderDegree_encoded_accept f] at Source
+  exact Forward.trans Source
+
+/-- Consume the first paid BCA boundary of the original encoded run.
+The four live word cursors and the immutable prime are identified on
+that board, rather than loaded again. The same run then completes the
+occupied BCA cycle, including the actual ABC role commit. -/
+private theorem nativeLeadingCab_bcaCycleWithExponent (f : (ZMod p)[X])
+    (hf : 2 ≤ f.natDegree) :
+    let ps := canonicalBits (rawWidth p+1) p
+    let n := ps.length
+    let T := ((paddedCoefficients (dense f)).length+1)+(2*n+1)
+    let s := nativeLeadingPowerReserve (nativeLeadingExponentStart f)
+    let ds := PrimeFieldTapeLedger.ReducedAddTape.encode n 0 1 p
+    let pa := (canonicalBits n 0).reverse
+    let py := (ds.map Digit.x).reverse
+    let po := (ds.map Digit.y).reverse
+    let tail := canonicalBits (n-2) 0
+    let B := cycleFrameAt .bca n 1 ((1+1)%p) p pa py po [] [true] (false::tail)
+    ∃ (k : Nat) (b : Bool), k ≤ (T+2)+(2*n+1) ∧
+      let c := nativeLeadingPowerMachine.runFrom s k
+      let K := k+4+(2*n+1)+n+(2*n+3)+(n+3)+(3*n+3)+(2*n+3)+(n+4)
+      let after := nativeLeadingCabMachine.runFrom (nativeLeadingCabEmbed s) K
+      c.state = some (.inr (.prepareReady b)) ∧
+      after = nativeLeadingCabRoleView after b false (.boundary B) ∧
+      nativeLeadingCabMachine.runFrom (nativeLeadingCabEmbed s) (K+(12*n+20)) =
+        nativeLeadingCabRoleView after b false (.boundary (nextCycle n B)) ∧
+      NativeLeadingSignedExponent p after ∧ NativeLeadingSignedLeading f after := by
+  dsimp only
+  let ps := canonicalBits (rawWidth p+1) p
+  let n := ps.length
+  let s := nativeLeadingPowerReserve (nativeLeadingExponentStart f)
+  let ds := PrimeFieldTapeLedger.ReducedAddTape.encode n 0 1 p
+  let powers := ds.map Digit.y
+  let former := ds.map Digit.x
+  let old := canonicalBits n 0
+  let a := scanColumns (ds.map (gateDigit true)) false false
+  let emitted := a.cells.map (selected (chooseDiff a.carry a.borrow))
+  let dd := ds.map (fun d => (⟨d.y,d.y,d.p⟩ : Digit))
+  let sc := scanColumns dd false false
+  let doubled := sc.cells.map (selected (chooseDiff sc.carry sc.borrow))
+  let tail := canonicalBits (n-2) 0
+  let B := cycleFrameAt .bca n 1 ((1+1)%p) p old.reverse former.reverse powers.reverse [] [true] (false::tail)
+  obtain ⟨k,b,Hk,Rc,Commit,W9,P9,W12,P12,W8,P8,W0,P0,W1,P1,_,_,_,_⟩ :=
+    nativeLeadingCab_powerBack_encoded_from_findTop f hf
+  let c := nativeLeadingPowerMachine.runFrom s k
+  let K := k+4+(2*n+1)+n+(2*n+3)+(n+3)+(3*n+3)+(2*n+3)+(n+4)
+  let after := nativeLeadingCabMachine.runFrom (nativeLeadingCabEmbed s) K
+  let anchor := nativeLeadingCabPowerBacking (nativeLeadingCabDoubleAnchor
+    (nativeLeadingCabAppendAt c (old++emitted)) n) (former++doubled)
+  have Reach : after = nativeLeadingCabSweepAt true anchor (.rotatedBoundary b .bca) n 0 1 [.start] := Commit
+  have N : n = rawWidth p+1 := canonicalBits_length _ _
+  have W : 0 < rawWidth p := Nat.clog_pos (by decide) (Fact.out : p.Prime).one_lt
+  have N2 : 2 ≤ n := by omega
+  have One : 1 < p := (Fact.out : p.Prime).one_lt
+  have Zero : 0 < p := (Fact.out : p.Prime).pos
+  have Fit : p < 2^n := by
+    rw [N]
+    exact PublicNonmonicPowerIngress.mountedWidth_fits p
+  have Reader : canonicalBits n 1 = true::false::tail :=
+    (congrArg (fun w : Nat => canonicalBits w 1) (show n = (n-2)+2 by omega)).trans rfl
+  obtain ⟨MP,MI⟩ := nativeLeadingCab_liveMultiplierWord f hf k b Rc
+  have Q13 : after.workTapes 13 = cell (canonicalBits n 1) := by
+    rw [Reach]
+    exact MP
+  have J13 : after.workTapePos 13 = 1 := by
+    rw [Reach]
+    change c.workTapePos 13+1 = _
+    exact (congrArg (fun z : Int => z+1) MI).trans rfl
+
+  -- Compare the already emitted words using exact bit decoding, not
+  -- a second native arithmetic trajectory or a reconstructed head.
+  have Emit (x y : Nat) (Hx : x < p) (Hy : y < p) :
+      let d := PrimeFieldTapeLedger.ReducedAddTape.encode n x y p
+      let r := scanColumns d false false
+      r.cells.map (selected (chooseDiff r.carry r.borrow)) = canonicalBits n ((x+y)%p) := by
+    dsimp only
+    let d := PrimeFieldTapeLedger.ReducedAddTape.encode n x y p
+    let r := scanColumns d false false
+    let v := r.cells.map (selected (chooseDiff r.carry r.borrow))
+    let z := (x+y)%p
+    obtain ⟨Dx,Dy,Dp⟩ := encode_read n x y p (Hx.trans Fit) (Hy.trans Fit) Fit
+    have V : represented id v = z := by
+      have H := reduced_value d
+        (by rw [Dx,Dp]; exact Hx) (by rw [Dy,Dp]; exact Hy)
+      change represented id v = (represented Digit.x d + represented Digit.y d) % represented Digit.p d at H
+      rw [Dx,Dy,Dp] at H
+      exact H
+    have Z : represented id (canonicalBits n z) = z := by
+      unfold canonicalBits
+      rw [represented_map]
+      exact (encode_read n z 0 0 ((Nat.mod_lt _ Zero).trans Fit)
+        (Nat.two_pow_pos _) (Nat.two_pow_pos _)).1
+    change v = canonicalBits n z
+    refine sameBits ?_ (V.trans Z.symm)
+    change (r.cells.map (selected (chooseDiff r.carry r.borrow))).length = (canonicalBits n z).length
+    rw [List.length_map,canonicalBits_length]
+    exact (scanColumns_length d false false).trans (encode_length _ _ _ _)
+  have Ea : emitted = canonicalBits n 1 := by
+    have G : ds.map (gateDigit true) = ds := by
+      simpa only [ds,bitN,ite_true,Nat.one_mul] using gateDigits_encode true n 0 1 p
+    change (let r := scanColumns (ds.map (gateDigit true)) false false
+      r.cells.map (selected (chooseDiff r.carry r.borrow))) = _
+    rw [G]
+    have Z : (0+1)%p = 1 := Nat.mod_eq_of_lt One
+    exact (Emit 0 1 Zero One).trans (congrArg (canonicalBits n) Z)
+  have Ebase : doubled = canonicalBits n ((1+1)%p) := by
+    have D : dd = PrimeFieldTapeLedger.ReducedAddTape.encode n 1 1 p :=
+      nativeLeadingCab_doubleDigits n 0 1 p
+    change (let r := scanColumns dd false false
+      r.cells.map (selected (chooseDiff r.carry r.borrow))) = _
+    rw [D]
+    exact Emit 1 1 One One
+  let digits := PrimeFieldTapeLedger.ReducedAddTape.encode n 1 ((1+1)%p) p
+  have X : digits.map Digit.x = emitted :=
+    (encoded_left n 1 ((1+1)%p) p).trans Ea.symm
+  have Y : digits.map Digit.y = doubled := by
+    have D := congrArg (List.map Digit.y) (nativeLeadingCab_doubleDigits n 1 ((1+1)%p) p)
+    have G : digits.map Digit.y =
+        (PrimeFieldTapeLedger.ReducedAddTape.encode n ((1+1)%p) ((1+1)%p) p).map Digit.y := by
+      simpa only [digits,List.map_map,Function.comp_def] using D
+    exact G.trans ((diagonalEncode n ((1+1)%p) p).symm.trans
+      ((encoded_left n ((1+1)%p) ((1+1)%p) p).trans Ebase.symm))
+  have P : digits.map Digit.p = ps := by
+    change (PrimeFieldTapeLedger.ReducedAddTape.encode n 1 ((1+1)%p) p).map Digit.p = _
+    rw [nativeLeadingCab_digitP,N]
+  let F : CycleFrame :=
+    ⟨.bca,⟨⟨powers.reverse,[]⟩,⟨old.reverse,emitted⟩,⟨former.reverse,doubled⟩⟩,
+      ⟨[],ps⟩,⟨[true],false::tail⟩,[.start],[]⟩
+  have Frame : B = F := by
+    change (⟨.bca,⟨⟨powers.reverse,[]⟩,⟨old.reverse,digits.map Digit.x⟩,⟨former.reverse,digits.map Digit.y⟩⟩,
+      ⟨[],digits.map Digit.p⟩,⟨[true],false::tail⟩,[.start],[]⟩ : CycleFrame) = F
+    rw [X,Y,P]
+  let v := nativeLeadingCabRoleView after b false (.boundary F)
+  have V0 : v.workTapes 0 = (fun j => (cell ps j).map (fun _ => true)) := rfl
+  have V1 : v.workTapes 1 = (fun j => dataRail (cell ps j)) := rfl
+  have V8 : v.workTapes 8 = cell powers := by
+    change cell (powers.reverse.reverse++[]) = _
+    rw [List.reverse_reverse,List.append_nil]
+  have V9 : v.workTapes 9 = cell (old++emitted) := by
+    change cell (old.reverse.reverse++emitted) = _
+    rw [List.reverse_reverse]
+  have V12 : v.workTapes 12 = cell (former++doubled) := by
+    change cell (former.reverse.reverse++doubled) = _
+    rw [List.reverse_reverse]
+  have V13 : v.workTapes 13 = cell (canonicalBits n 1) := congrArg cell Reader.symm
+  have J8 : v.workTapePos 8 = (n : Int) := by
+    change (powers.reverse.length : Int) = _
+    simp only [powers,ds,List.length_reverse,List.length_map,encode_length]
+  have J9 : v.workTapePos 9 = (n : Int) := by
+    change (old.reverse.length : Int) = _
+    simp only [old,List.length_reverse,canonicalBits_length]
+  have J12 : v.workTapePos 12 = (n : Int) := by
+    change (former.reverse.length : Int) = _
+    simp only [former,ds,List.length_reverse,List.length_map,encode_length]
+  have Guide (i : Fin 5) :
+      (after.workTapes (Fin.natAdd 14 i),after.workTapePos (Fin.natAdd 14 i)) =
+      (v.workTapes (Fin.natAdd 14 i),v.workTapePos (Fin.natAdd 14 i)) := by
+    have H := congrArg (fun z : Turing.Cfg 19 Bool NativeLeadingCabMode (PublicSerialIngress.encode f) =>
+      (z.workTapes (Fin.natAdd 14 i),z.workTapePos (Fin.natAdd 14 i))) Reach
+    exact H.trans (by fin_cases i <;> rfl)
+  have S : after.state = v.state := by
+    have H := congrArg Turing.Cfg.state Reach
+    exact H
+  have L (i : Fin 19) : after.workTapes i = v.workTapes i := by
+    fin_cases i <;> first
+      | rfl
+      | exact W0.trans V0.symm | exact W1.trans V1.symm
+      | exact W8.trans V8.symm | exact W9.trans V9.symm
+      | exact W12.trans V12.symm | exact Q13.trans V13.symm
+      | exact congrArg Prod.fst (Guide 0) | exact congrArg Prod.fst (Guide 1)
+      | exact congrArg Prod.fst (Guide 2) | exact congrArg Prod.fst (Guide 3)
+      | exact congrArg Prod.fst (Guide 4)
+  have J (i : Fin 19) : after.workTapePos i = v.workTapePos i := by
+    fin_cases i <;> first
+      | rfl
+      | exact P0 | exact P1
+      | exact P8.trans J8.symm | exact P9.trans J9.symm | exact P12.trans J12.symm | exact J13
+      | exact congrArg Prod.snd (Guide 0) | exact congrArg Prod.snd (Guide 1)
+      | exact congrArg Prod.snd (Guide 2) | exact congrArg Prod.snd (Guide 3)
+      | exact congrArg Prod.snd (Guide 4)
+  have Align : after = nativeLeadingCabRoleView after b false (.boundary B) := by
+    rw [Frame]
+    exact Turing.Cfg.ext S rfl (funext L) (funext J) rfl
+  have Cycle : nativeLeadingCabMachine.runFrom (nativeLeadingCabEmbed s) (K+(12*n+20)) =
+      nativeLeadingCabRoleView after b false (.boundary (nextCycle n B)) :=
+    (nativeLeadingCab_gateRunAdd (nativeLeadingCabEmbed s) K (12*n+20)).trans
+      ((congrArg (fun z => nativeLeadingCabMachine.runFrom z (12*n+20)) Align).trans
+        (nativeLeadingCab_roleCycleRun after b false .bca n 1 ((1+1)%p) p
+          old.reverse former.reverse powers.reverse [] [true] tail))
+  have E : NativeLeadingSignedExponent p after :=
+    nativeLeadingSignedExponent_transfer p after c
+      (congrArg (fun z => (z.workTapes 11,z.workTapePos 11)) Reach)
+      (nativeLeadingCab_preparedExponentOwner f hf k b Rc)
+  have Lead : NativeLeadingSignedLeading f after := by
+    have H : (after.workTapes 7,after.workTapePos 7) = (c.workTapes 7,c.workTapePos 7) :=
+      congrArg (fun z => (z.workTapes 7,z.workTapePos 7)) Reach
+    exact H.trans (nativeLeadingCab_preparedLeadingOwner f hf k b Rc)
+  exact ⟨k,b,Hk,Rc,Align,Cycle,E,Lead⟩
+
+/-- Same existing first BCA result, projecting its parked exponent receipt. -/
+theorem nativeLeadingCab_bcaCycle_encoded_from_findTop (f : (ZMod p)[X])
+    (hf : 2 ≤ f.natDegree) :
+    let ps := canonicalBits (rawWidth p+1) p
+    let n := ps.length
+    let T := ((paddedCoefficients (dense f)).length+1)+(2*n+1)
+    let s := nativeLeadingPowerReserve (nativeLeadingExponentStart f)
+    let ds := PrimeFieldTapeLedger.ReducedAddTape.encode n 0 1 p
+    let pa := (canonicalBits n 0).reverse
+    let py := (ds.map Digit.x).reverse
+    let po := (ds.map Digit.y).reverse
+    let tail := canonicalBits (n-2) 0
+    let B := cycleFrameAt .bca n 1 ((1+1)%p) p pa py po [] [true] (false::tail)
+    ∃ (k : Nat) (b : Bool), k ≤ (T+2)+(2*n+1) ∧
+      let c := nativeLeadingPowerMachine.runFrom s k
+      let K := k+4+(2*n+1)+n+(2*n+3)+(n+3)+(3*n+3)+(2*n+3)+(n+4)
+      let after := nativeLeadingCabMachine.runFrom (nativeLeadingCabEmbed s) K
+      c.state = some (.inr (.prepareReady b)) ∧
+      after = nativeLeadingCabRoleView after b false (.boundary B) ∧
+      nativeLeadingCabMachine.runFrom (nativeLeadingCabEmbed s) (K+(12*n+20)) =
+        nativeLeadingCabRoleView after b false (.boundary (nextCycle n B)) := by
+  obtain ⟨k,b,Hk,Rc,Align,Cycle,_,_⟩ := nativeLeadingCab_bcaCycleWithExponent f hf
+  exact ⟨k,b,Hk,Rc,Align,Cycle⟩
+
+
+/-- The remaining bit list indexes the proof, not a counted loop in
+the machine. Only the occupied cycle decodes a bit. The role and all
+five independent histories are carried by the exact next frame. -/
+private theorem nativeLeadingCab_roleLoopToEmpty {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending : Bool)
+    (q : TapeRoles) (n a x p : Nat) (pa py po pm seen remaining : List Bool)
+    (Fit : p < 2^n) (A : a < p) (X : x < p) :
+    let s := cycleFrameAt q n a x p pa py po pm seen remaining
+    nativeLeadingCabMachine.runFrom (nativeLeadingCabRoleView c pending false (.boundary s))
+      ((12*n+20)*remaining.length) =
+      nativeLeadingCabRoleView c pending false (.boundary (runFramed n remaining.length s)) := by
+  induction remaining generalizing q a x pa py po seen with
+  | nil => rfl
+  | cons b tail ih =>
+    let s := cycleFrameAt q n a x p pa py po pm seen (b::tail)
+    let d := (a+bitN b*x)%p
+    let y := (x+x)%p
+    let atNext := cycleFrameAt q.next n d y p po ((canonicalBits n a).reverse++pa)
+      ((canonicalBits n x).reverse++py) pm (b::seen) tail
+    have Hpos : 0 < p := by omega
+    have Next : nextCycle n s = atNext :=
+      framedCycleNext q n a x p pa py po pm seen b tail Fit A X
+    have Cycle : nativeLeadingCabMachine.runFrom (nativeLeadingCabRoleView c pending false (.boundary s))
+        (12*n+20) = nativeLeadingCabRoleView c pending false (.boundary (nextCycle n s)) :=
+      nativeLeadingCab_roleCycleRun c pending b q n a x p pa py po pm seen tail
+    have Tail : nativeLeadingCabMachine.runFrom (nativeLeadingCabRoleView c pending false (.boundary atNext))
+        ((12*n+20)*tail.length) =
+          nativeLeadingCabRoleView c pending false (.boundary (runFramed n tail.length atNext)) :=
+      ih q.next d y po ((canonicalBits n a).reverse++pa) ((canonicalBits n x).reverse++py)
+        (b::seen) (Nat.mod_lt _ Hpos) (Nat.mod_lt _ Hpos)
+    have R : runFramed n (b::tail).length s = runFramed n tail.length atNext := by
+      change runFramed n tail.length (nextCycle n s) = _
+      rw [Next]
+    change nativeLeadingCabMachine.runFrom (nativeLeadingCabRoleView c pending false (.boundary s))
+        ((12*n+20)*(b::tail).length) =
+      nativeLeadingCabRoleView c pending false (.boundary (runFramed n (b::tail).length s))
+    rw [show (12*n+20)*(b::tail).length = (12*n+20)+(12*n+20)*tail.length by
+      rw [List.length_cons,Nat.mul_succ,Nat.add_comm],
+      nativeLeadingCab_gateRunAdd _ (12*n+20) _,Cycle,Next,R]
+    exact Tail
+
+/-- Blank multiplier is an actual inspected native cell. The EOF row
+keeps the decoded frame but drops the finite role from its control tag. -/
+private theorem nativeLeadingCab_roleEmptyStep {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending : Bool) (r : CycleFrame)
+    (E : r.multiplier.rest = []) :
+    nativeLeadingCabMachine.step (nativeLeadingCabRoleView c pending false (.boundary r)) =
+      nativeLeadingCabRoleView c pending false (.halted r) := by
+  let v := nativeLeadingCabRoleView c pending false (.boundary r)
+  have Read : v.workTapeSymbols 13 = none :=
+    (nativeLeadingPrep_wordHead r.multiplier).trans
+      (congrArg (fun bs : List Bool => bs.head?) E)
+  have Row : nativeLeadingCabRow (.inr (.rotatedBoundary pending r.roles)) v.inputSymbol v.workTapeSymbols =
+      nativeLeadingCabHold (.halted pending) := by
+    rw [nativeLeadingCabRow,Read]
+    rfl
+  change nativeLeadingCabMachine.step v = _
+  rw [nativeLeadingCab_stepAt v (.inr (.rotatedBoundary pending r.roles)) rfl,Row,nativeLeadingCab_hold_eq]
+  exact Turing.Cfg.ext rfl rfl rfl rfl rfl
+
+private theorem nativeLeadingCab_roleResultRead {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending : Bool) (r : CycleFrame) :
+    let out := nativeLeadingCabRoleView c pending false (.halted r)
+    let wire := (selectRoles r.roles r.tapes).t0
+    let j := (nativeLeadingCabRoleReaders r.roles).1
+    out.workTapes j = cell (wire.past.reverse++wire.rest) ∧ out.workTapePos j = (wire.past.length : Int) := by
+  rcases r with ⟨q,t,p,m,l,h⟩
+  cases q <;> exact ⟨rfl,rfl⟩
+
+private theorem nativeLeadingCab_haltRemains {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending : Bool) (n : Nat)
+    (H : c.state = some (.inr (.halted pending))) :
+    nativeLeadingCabMachine.runFrom c n = c := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    simp only [Turing.MultiTapeTM.runFrom,Function.iterate_succ_apply']
+    change nativeLeadingCabMachine.step (nativeLeadingCabMachine.runFrom c n) = _
+    rw [ih,nativeLeadingCab_stepAt c _ H]
+    exact (nativeLeadingCab_hold_eq c (.halted pending)).trans (Turing.Cfg.ext H.symm rfl rfl rfl rfl)
+
+/-- From the literal paid findTop inlet through the first native
+square, not through the next outer exponent job. The cut just before
+the actual multiplier EOF retains the physical role for its consumer;
+the existing absorbing state then records only the pending exponent bit. -/
+private theorem nativeLeadingCab_firstSquareTerminalWithExponent (f : (ZMod p)[X])
+    (hf : 2 ≤ f.natDegree) :
+    let ps := canonicalBits (rawWidth p+1) p
+    let n := ps.length
+    let e := (subtract ps .first false).1
+    let T := ((paddedCoefficients (dense f)).length+1)+(2*n+1)
+    let s := nativeLeadingPowerReserve (nativeLeadingExponentStart f)
+    let ds := PrimeFieldTapeLedger.ReducedAddTape.encode n 0 1 p
+    let pa := (canonicalBits n 0).reverse
+    let py := (ds.map Digit.x).reverse
+    let po := (ds.map Digit.y).reverse
+    let remaining := false::canonicalBits (n-2) 0
+    let B := cycleFrameAt .bca n 1 ((1+1)%p) p pa py po [] [true] remaining
+    let r := runFramed n remaining.length B
+    let w := (selectRoles r.roles r.tapes).t0
+    let j := (nativeLeadingCabRoleReaders r.roles).1
+    ∃ (k : Nat) (b : Bool), k ≤ (T+2)+(2*n+1) ∧ e.reverse[0]? = some b ∧
+      let K := k+4+(2*n+1)+n+(2*n+3)+(n+3)+(3*n+3)+(2*n+3)+(n+4)
+      let after := nativeLeadingCabMachine.runFrom (nativeLeadingCabEmbed s) K
+      let boundary := k+((12*n+20)*n+1)
+      let endAt := boundary+1
+      let out := nativeLeadingCabMachine.runFrom (nativeLeadingCabEmbed s) endAt
+      nativeLeadingCabMachine.runFrom (nativeLeadingCabEmbed s) boundary =
+        nativeLeadingCabRoleView after b false (.boundary r) ∧
+      out = nativeLeadingCabRoleView after b false (.halted r) ∧
+      (∀ i < endAt, ∀ b', (nativeLeadingCabMachine.runFrom (nativeLeadingCabEmbed s) i).state ≠
+        some (.inr (.halted b'))) ∧
+      out.workTapes j = cell (w.past.reverse++w.rest) ∧ out.workTapePos j = (w.past.length : Int) ∧
+      represented id w.rest = 1 ∧ r.multiplier.past = (canonicalBits n 1).reverse ∧ r.multiplier.rest = [] ∧
+      (out.workTapes 7,out.workTapePos 7) = (after.workTapes 7,after.workTapePos 7) ∧
+      (out.workTapes 11,out.workTapePos 11) = (after.workTapes 11,after.workTapePos 11) ∧
+      NativeLeadingSignedExponent p (nativeLeadingCabMachine.runFrom (nativeLeadingCabEmbed s) boundary) ∧
+      NativeLeadingSignedLeading f (nativeLeadingCabMachine.runFrom (nativeLeadingCabEmbed s) boundary) := by
+  dsimp only
+  let ps := canonicalBits (rawWidth p+1) p
+  let n := ps.length
+  let e := (subtract ps .first false).1
+  let s := nativeLeadingPowerReserve (nativeLeadingExponentStart f)
+  let ds := PrimeFieldTapeLedger.ReducedAddTape.encode n 0 1 p
+  let pa := (canonicalBits n 0).reverse
+  let py := (ds.map Digit.x).reverse
+  let po := (ds.map Digit.y).reverse
+  let tail := canonicalBits (n-2) 0
+  let remaining := false::tail
+  let B := cycleFrameAt .bca n 1 ((1+1)%p) p pa py po [] [true] remaining
+  let r := runFramed n remaining.length B
+  let g := nativeLeadingCabEmbed s
+  let C := 12*n+20
+  obtain ⟨k,b,Hk,Rc,Align,_,Carry,Lead⟩ := nativeLeadingCab_bcaCycleWithExponent f hf
+  let K := k+4+(2*n+1)+n+(2*n+3)+(n+3)+(3*n+3)+(2*n+3)+(n+4)
+  let after := nativeLeadingCabMachine.runFrom g K
+  let boundary := k+(C*n+1)
+  let out := nativeLeadingCabMachine.runFrom g (boundary+1)
+  have N : n = rawWidth p+1 := canonicalBits_length _ _
+  have W : 0 < rawWidth p := Nat.clog_pos (by decide) (Fact.out : p.Prime).one_lt
+  have N2 : 2 ≤ n := by omega
+  have One : 1 < p := (Fact.out : p.Prime).one_lt
+  have Zero : 0 < p := (Fact.out : p.Prime).pos
+  have Fit : p < 2^n := by rw [N]; exact PublicNonmonicPowerIngress.mountedWidth_fits p
+  have HR : remaining.length+1 = n := by
+    simp only [remaining,tail,List.length_cons,canonicalBits_length]
+    omega
+  have HC : C*remaining.length+C = C*n :=
+    (Nat.mul_succ C remaining.length).symm.trans (congrArg (fun z : Nat => C*z) HR)
+  have Paid : boundary = K+C*remaining.length := by
+    dsimp only [C] at HC
+    dsimp only [boundary,K,C]
+    omega
+  have LeadingBit : e.reverse[0]? = some b := by
+    obtain ⟨j,b',w,_,First,Mount,Ready,_,_⟩ := nativeLeadingPower_prepare_encoded_from_findTop f hf
+    let u := nativeLeadingPowerMachine.runFrom s ((j+2)+(2*n+1))
+    have U : u.state = some (.inr (.prepareReady b')) := by
+      change (nativeLeadingPowerMachine.runFrom s ((j+2)+(2*n+1))).state = _
+      rw [Mount]
+      simp only [nativeLeadingPrepView,nativeLeadingPrepMode,Ready]
+    have Same := nativeLeadingCab_readyUnique s k ((j+2)+(2*n+1)) b b' Rc U
+    have Bstate : (some (.inr (.prepareReady b)) : Option NativeLeadingPowerMode) =
+        some (.inr (.prepareReady b')) :=
+      Rc.symm.trans ((congrArg Turing.Cfg.state Same).trans U)
+    let read : Option NativeLeadingPowerMode → Option Bool := fun x =>
+      match x with | some (.inr (.prepareReady t)) => some t | _ => none
+    have SameBit : some b = some b' := congrArg read Bstate
+    exact First.trans SameBit.symm
+  have Value := runFramed_exact .bca n 1 ((1+1)%p) p pa py po [] [true] remaining
+    Fit One (Nat.mod_lt _ Zero)
+  obtain ⟨Val,Past,Empty,_,_,_⟩ := Value
+  have R : nativeLeadingCabMachine.runFrom after (C*remaining.length) =
+      nativeLeadingCabRoleView after b false (.boundary r) := by
+    have E : after = nativeLeadingCabRoleView after b false (.boundary B) := Align
+    exact (congrArg (fun z => nativeLeadingCabMachine.runFrom z (C*remaining.length)) E).trans
+      (nativeLeadingCab_roleLoopToEmpty after b .bca n 1 ((1+1)%p) p pa py po [] [true] remaining
+        Fit One (Nat.mod_lt _ Zero))
+  have Before : nativeLeadingCabMachine.runFrom g boundary =
+      nativeLeadingCabRoleView after b false (.boundary r) := by
+    rw [Paid,nativeLeadingCab_gateRunAdd g K (C*remaining.length)]
+    exact R
+  have Terminal : out = nativeLeadingCabRoleView after b false (.halted r) :=
+    (nativeLeadingCab_gateRunAdd g boundary 1).trans
+      ((congrArg nativeLeadingCabMachine.step Before).trans
+        (nativeLeadingCab_roleEmptyStep after b r Empty))
+  have First (i : Nat) (Hi : i < boundary+1) (b' : Bool)
+      (H : (nativeLeadingCabMachine.runFrom g i).state = some (.inr (.halted b'))) : False := by
+    have Z : boundary = i+(boundary-i) := by omega
+    have S : nativeLeadingCabMachine.runFrom g boundary = nativeLeadingCabMachine.runFrom g i :=
+      (congrArg (fun z : Nat => nativeLeadingCabMachine.runFrom g z) Z).trans
+        ((nativeLeadingCab_gateRunAdd g i (boundary-i)).trans
+          (nativeLeadingCab_haltRemains (nativeLeadingCabMachine.runFrom g i) b' (boundary-i) H))
+    have Contra : (some (.inr (.rotatedBoundary b r.roles)) : Option NativeLeadingCabMode) =
+        some (.inr (.halted b')) :=
+      (congrArg Turing.Cfg.state (Before.symm.trans S)).trans H
+    cases Contra
+  have U1 (w x : Nat) : residueFold p (canonicalBits w 0) 1 x = 1 := by
+    induction w generalizing x with
+    | zero => rfl
+    | succ w ih =>
+      change residueFold p (canonicalBits w 0) ((1+0*x)%p) ((x+x)%p) = 1
+      simpa only [Nat.zero_mul,Nat.add_zero,Nat.mod_eq_of_lt One] using ih ((x+x)%p)
+  have V1 : residueFold p remaining 1 ((1+1)%p) = 1 := by
+    change residueFold p tail ((1+0*((1+1)%p))%p) _ = 1
+    simpa only [Nat.zero_mul,Nat.add_zero,Nat.mod_eq_of_lt One] using
+      U1 (n-2) ((((1+1)%p)+((1+1)%p))%p)
+  have Word : r.multiplier.past = (canonicalBits n 1).reverse := by
+    have Reader : canonicalBits n 1 = true::remaining :=
+      (congrArg (fun w : Nat => canonicalBits w 1) (show n = (n-2)+2 by omega)).trans rfl
+    have H : (canonicalBits n 1).reverse = remaining.reverse++[true] := by
+      simpa only [List.reverse_cons] using congrArg List.reverse Reader
+    exact Past.trans H.symm
+  obtain ⟨Wire,Pos⟩ := nativeLeadingCab_roleResultRead after b r
+  have A7 : (out.workTapes 7,out.workTapePos 7) = (after.workTapes 7,after.workTapePos 7) :=
+    congrArg (fun z => (z.workTapes 7,z.workTapePos 7)) Terminal
+  have A11 : (out.workTapes 11,out.workTapePos 11) = (after.workTapes 11,after.workTapePos 11) :=
+    congrArg (fun z => (z.workTapes 11,z.workTapePos 11)) Terminal
+  have H₇ : ((nativeLeadingCabMachine.runFrom g boundary).workTapes 7,
+      (nativeLeadingCabMachine.runFrom g boundary).workTapePos 7) = (after.workTapes 7,after.workTapePos 7) :=
+    congrArg (fun z => (z.workTapes 7,z.workTapePos 7)) Before
+  have BoundaryLead' : NativeLeadingSignedLeading f (nativeLeadingCabMachine.runFrom g boundary) :=
+    H₇.trans Lead
+  exact ⟨k,b,Hk,LeadingBit,Before,Terminal,First,
+    (congrArg (fun z => z.workTapes (nativeLeadingCabRoleReaders r.roles).1) Terminal).trans Wire,
+    (congrArg (fun z => z.workTapePos (nativeLeadingCabRoleReaders r.roles).1) Terminal).trans Pos,
+    Val.trans V1,Word,Empty,A7,A11,
+    nativeLeadingSignedExponent_transfer p (nativeLeadingCabMachine.runFrom g boundary) after
+      (congrArg (fun z => (z.workTapes 11,z.workTapePos 11)) Before) Carry,
+    BoundaryLead'⟩
+
+/-- The prior first-square endpoint remains the projection of the same
+native run. Its internal proof also retains the signed exponent. -/
+theorem nativeLeadingCab_firstSquareTerminal_encoded_from_findTop (f : (ZMod p)[X])
+    (hf : 2 ≤ f.natDegree) :
+    let ps := canonicalBits (rawWidth p+1) p
+    let n := ps.length
+    let e := (subtract ps .first false).1
+    let T := ((paddedCoefficients (dense f)).length+1)+(2*n+1)
+    let s := nativeLeadingPowerReserve (nativeLeadingExponentStart f)
+    let ds := PrimeFieldTapeLedger.ReducedAddTape.encode n 0 1 p
+    let pa := (canonicalBits n 0).reverse
+    let py := (ds.map Digit.x).reverse
+    let po := (ds.map Digit.y).reverse
+    let remaining := false::canonicalBits (n-2) 0
+    let B := cycleFrameAt .bca n 1 ((1+1)%p) p pa py po [] [true] remaining
+    let r := runFramed n remaining.length B
+    let w := (selectRoles r.roles r.tapes).t0
+    let j := (nativeLeadingCabRoleReaders r.roles).1
+    ∃ (k : Nat) (b : Bool), k ≤ (T+2)+(2*n+1) ∧ e.reverse[0]? = some b ∧
+      let K := k+4+(2*n+1)+n+(2*n+3)+(n+3)+(3*n+3)+(2*n+3)+(n+4)
+      let after := nativeLeadingCabMachine.runFrom (nativeLeadingCabEmbed s) K
+      let boundary := k+((12*n+20)*n+1)
+      let endAt := boundary+1
+      let out := nativeLeadingCabMachine.runFrom (nativeLeadingCabEmbed s) endAt
+      nativeLeadingCabMachine.runFrom (nativeLeadingCabEmbed s) boundary =
+        nativeLeadingCabRoleView after b false (.boundary r) ∧
+      out = nativeLeadingCabRoleView after b false (.halted r) ∧
+      (∀ i < endAt, ∀ b', (nativeLeadingCabMachine.runFrom (nativeLeadingCabEmbed s) i).state ≠
+        some (.inr (.halted b'))) ∧
+      out.workTapes j = cell (w.past.reverse++w.rest) ∧ out.workTapePos j = (w.past.length : Int) ∧
+      represented id w.rest = 1 ∧ r.multiplier.past = (canonicalBits n 1).reverse ∧ r.multiplier.rest = [] ∧
+      (out.workTapes 7,out.workTapePos 7) = (after.workTapes 7,after.workTapePos 7) ∧
+      (out.workTapes 11,out.workTapePos 11) = (after.workTapes 11,after.workTapePos 11) := by
+  obtain ⟨k,b,Hk,Bit,Before,Out,First,Wire,Pos,Val,Word,Empty,A7,A11,_,_⟩ :=
+    nativeLeadingCab_firstSquareTerminalWithExponent f hf
+  exact ⟨k,b,Hk,Bit,Before,Out,First,Wire,Pos,Val,Word,Empty,A7,A11⟩
+
+
+/-- The extra finite states are genuine inlet states. They do not
+claim that the two operand words have been reissued or multiplied. -/
+inductive NativeLeadingOuterInlet where
+  | fixed (roles : TapeRoles) (lowAcc lowBase : Bool)
+  | fixedForward (roles : TapeRoles)
+  | fixedBack (roles : TapeRoles)
+  | square (roles : TapeRoles) (pending : Bool)
+  | squareBack (roles : TapeRoles) (pending : Bool)
+  | exponentEnd (roles : TapeRoles)
+  | malformed (roles : TapeRoles)
+
+abbrev NativeLeadingOuterMode := NativeLeadingCabMode ⊕ NativeLeadingOuterInlet
+
+private def nativeLeadingOuterLift (a : Turing.Action 19 Bool NativeLeadingCabMode) :
+    Turing.Action 19 Bool NativeLeadingOuterMode :=
+  ⟨a.inputTape,a.workTapes,a.output,a.state.map Sum.inl⟩
+
+private def nativeLeadingOuterMove (q : NativeLeadingOuterInlet) (advance : Bool) :
+    Turing.Action 19 Bool NativeLeadingOuterMode :=
+  ⟨0,fun i => (none,if advance && (i == 11) then .pos else 0),none,some (.inr q)⟩
+
+/-- Dispatch on the original role-bearing board, at the multiplier EOF.
+The true arm captures two occupied physical first cells, with no lane-11
+test or movement. The false arm alone may consume one exponent bit.
+An occupied false bit is not EOF in either arm. -/
+def nativeLeadingOuterTake (q : TapeRoles) (pending : Bool) (work : Fin 19 → Option Bool) :
+    Turing.Action 19 Bool NativeLeadingOuterMode :=
+  if pending then
+    match work (nativeLeadingCabRoleReaders q).1,work 7 with
+    | some a,some l => nativeLeadingOuterMove (.fixed q a l) false
+    | _,_ => nativeLeadingOuterMove (.malformed q) false
+  else
+    match work 11 with
+    | some b => nativeLeadingOuterMove (.square q b) true
+    | none => nativeLeadingOuterMove (.exponentEnd q) false
+
+
+
+/-- The selected square reissue takes its digits from the actual
+live result. Its fixed peer uses the same physical writer, but moves
+signed lane 7 and takes its digit from there. -/
+private def nativeLeadingOuterReissueColumn (q : TapeRoles) (fixed : Bool) (digit : Bool)
+    (next : NativeLeadingOuterInlet) : Turing.Action 19 Bool NativeLeadingOuterMode :=
+  let ports := nativeLeadingCabRoleReaders q
+  ⟨0,fun i =>
+    if i = nativeLeadingCabRoleAppend q then (some (some false),.pos)
+    else if i.val = 13 then (some (some digit),.pos)
+    else if 14 ≤ i.val then (some (some false),.pos)
+    else if i = ports.1 ∨ i = ports.2 ∨ (i.val = 7 ∧ fixed = true) then (none,.pos)
+    else (none,0),none,some (.inr next)⟩
+
+private def nativeLeadingOuterFixedColumn (q : TapeRoles) (lowBase : Bool) :
+    Turing.Action 19 Bool NativeLeadingOuterMode :=
+  nativeLeadingOuterReissueColumn q true lowBase (.fixedForward q)
+
+private def nativeLeadingOuterSquareTurn (q : TapeRoles) (pending : Bool) :
+    Turing.Action 19 Bool NativeLeadingOuterMode :=
+  ⟨0,fun i => (none,if 14 ≤ i.val then .neg else 0),none,some (.inr (.squareBack q pending))⟩
+
+private def nativeLeadingOuterSquarePop (q : TapeRoles) (pending : Bool) :
+    Turing.Action 19 Bool NativeLeadingOuterMode :=
+  let moves := fun i : Fin 19 =>
+    i == (nativeLeadingCabRoleReaders q).1 || i == nativeLeadingCabRoleAppend q || i == 13
+  ⟨0,nativeLeadingCabPopWork moves false,none,some (.inr (.squareBack q pending))⟩
+
+private def nativeLeadingOuterSquareRelease (q : TapeRoles) (pending : Bool) :
+    Turing.Action 19 Bool NativeLeadingOuterMode :=
+  ⟨0,fun i => (none,if 14 ≤ i.val then .pos else 0),none,
+    some (.inl (.inr (.rotatedBoundary pending q.next)))⟩
+
+private def nativeLeadingOuterSquareCopy (q : TapeRoles) (pending : Bool)
+    (work : Fin 19 → Option Bool) : Turing.Action 19 Bool NativeLeadingOuterMode :=
+  let ports := nativeLeadingCabRoleReaders q
+  match work ports.1,work ports.2,work (nativeLeadingCabRoleAppend q),work 13,
+      nativeLeadingPowerGuideSymbols work with
+  | some a,some _,none,none,some none => nativeLeadingOuterReissueColumn q false a (.square q pending)
+  | none,none,none,none,some none => nativeLeadingOuterSquareTurn q pending
+  | _,_,_,_,_ => nativeLeadingOuterMove (.malformed q) false
+
+private def nativeLeadingOuterSquareBack (q : TapeRoles) (pending : Bool)
+    (work : Fin 19 → Option Bool) : Turing.Action 19 Bool NativeLeadingOuterMode :=
+  match nativeLeadingPowerGuideSymbols work with
+  | some (some (.done _)) => nativeLeadingOuterSquarePop q pending
+  | some (some .start) => nativeLeadingOuterSquareRelease q pending
+  | _ => nativeLeadingOuterMove (.malformed q) false
+
+private def nativeLeadingOuterFixedRow (q : TapeRoles) (lowBase : Bool)
+    (work : Fin 19 → Option Bool) : Turing.Action 19 Bool NativeLeadingOuterMode :=
+  match work (nativeLeadingCabRoleReaders q).2,work (nativeLeadingCabRoleAppend q),work 13,
+      nativeLeadingPowerGuideSymbols work with
+  | some _,none,none,some none => nativeLeadingOuterFixedColumn q lowBase
+  | _,_,_,_ => nativeLeadingOuterMove (.malformed q) false
+
+
+private def nativeLeadingOuterFixedTurn (q : TapeRoles) :
+    Turing.Action 19 Bool NativeLeadingOuterMode :=
+  {nativeLeadingOuterSquareTurn q false with state := some (.inr (.fixedBack q))}
+
+private def nativeLeadingOuterFixedPop (q : TapeRoles) :
+    Turing.Action 19 Bool NativeLeadingOuterMode :=
+  let move := fun i : Fin 19 =>
+    i == (nativeLeadingCabRoleReaders q).1 || i == nativeLeadingCabRoleAppend q || i == 13 || i == 7
+  {nativeLeadingOuterSquarePop q false with
+    workTapes := nativeLeadingCabPopWork move false
+    state := some (.inr (.fixedBack q))}
+
+private def nativeLeadingOuterFixedCopy (q : TapeRoles) (work : Fin 19 → Option Bool) :
+    Turing.Action 19 Bool NativeLeadingOuterMode :=
+  let ports := nativeLeadingCabRoleReaders q
+  match work ports.1,work ports.2,work 7,work (nativeLeadingCabRoleAppend q),work 13,
+      nativeLeadingPowerGuideSymbols work with
+  | some _,some _,some l,none,none,some none => nativeLeadingOuterFixedColumn q l
+  | none,none,none,none,none,some none => nativeLeadingOuterFixedTurn q
+  | _,_,_,_,_,_ => nativeLeadingOuterMove (.malformed q) false
+
+private def nativeLeadingOuterFixedBack (q : TapeRoles) (work : Fin 19 → Option Bool) :
+    Turing.Action 19 Bool NativeLeadingOuterMode :=
+  match nativeLeadingPowerGuideSymbols work with
+  | some (some (.done _)) => nativeLeadingOuterFixedPop q
+  | some (some .start) => nativeLeadingOuterSquareRelease q false
+  | _ => nativeLeadingOuterMove (.malformed q) false
+
+def nativeLeadingOuterRow (q : NativeLeadingOuterMode) (input : Option Bool)
+    (work : Fin 19 → Option Bool) : Turing.Action 19 Bool NativeLeadingOuterMode :=
+  match q with
+  | .inl (.inr (.rotatedBoundary pending roles)) =>
+    match work 13 with
+    | none => nativeLeadingOuterTake roles pending work
+    | some _ => nativeLeadingOuterLift (nativeLeadingCabRow (.inr (.rotatedBoundary pending roles)) input work)
+  | .inl old => nativeLeadingOuterLift (nativeLeadingCabRow old input work)
+  | .inr (.fixed roles _ lowBase) => nativeLeadingOuterFixedRow roles lowBase work
+  | .inr (.fixedForward roles) => nativeLeadingOuterFixedCopy roles work
+  | .inr (.fixedBack roles) => nativeLeadingOuterFixedBack roles work
+  | .inr (.square roles pending) => nativeLeadingOuterSquareCopy roles pending work
+  | .inr (.squareBack roles pending) => nativeLeadingOuterSquareBack roles pending work
+  | .inr inlet => nativeLeadingOuterMove inlet false
+
+def nativeLeadingOuterMachine : Turing.MultiTapeTM 19 Bool NativeLeadingOuterMode :=
+  Turing.MultiTapeTM.ofTr
+    (.inl (.inl (.inl (.inl (.inl (.inl (.inl (.inl (.inl .tag))))))))) nativeLeadingOuterRow
+
+def nativeLeadingOuterEmbed {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) : Turing.Cfg 19 Bool NativeLeadingOuterMode bits :=
+  c.mapState (Option.map Sum.inl)
+
+private theorem nativeLeadingOuter_liftApply {bits : List Bool}
+    (a : Turing.Action 19 Bool NativeLeadingCabMode) (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) :
+    (nativeLeadingOuterLift a).apply (nativeLeadingOuterEmbed c) =
+      nativeLeadingOuterEmbed (a.apply c) :=
+  Turing.Cfg.ext rfl rfl rfl rfl rfl
+
+private theorem nativeLeadingOuter_normalRow {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (q : NativeLeadingCabMode)
+    (Q : c.state = some q)
+    (No : ∀ b, (nativeLeadingCabMachine.step c).state ≠ some (.inr (.halted b))) :
+    nativeLeadingOuterRow (.inl q) c.inputSymbol c.workTapeSymbols =
+      nativeLeadingOuterLift (nativeLeadingCabRow q c.inputSymbol c.workTapeSymbols) := by
+  cases q with
+  | inl old => rfl
+  | inr t =>
+    cases t <;> try rfl
+    rename_i pending roles
+    cases A : c.workTapeSymbols 13 with
+    | some b => simp only [nativeLeadingOuterRow,A]
+    | none =>
+      exfalso
+      apply No pending
+      have Row : nativeLeadingCabRow (.inr (.rotatedBoundary pending roles)) c.inputSymbol c.workTapeSymbols =
+          nativeLeadingCabHold (.halted pending) := by
+        rw [nativeLeadingCabRow,A]
+        rfl
+      exact congrArg Turing.Cfg.state ((nativeLeadingCab_stepAt c _ Q).trans
+        ((congrArg (fun z => z.apply c) Row).trans (nativeLeadingCab_hold_eq c (.halted pending))))
+
+private theorem nativeLeadingOuter_liftStep {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits)
+    (No : ∀ b, (nativeLeadingCabMachine.step c).state ≠ some (.inr (.halted b))) :
+    nativeLeadingOuterMachine.step (nativeLeadingOuterEmbed c) =
+      nativeLeadingOuterEmbed (nativeLeadingCabMachine.step c) := by
+  cases Q : c.state with
+  | none =>
+    have H : (nativeLeadingOuterEmbed c).state = none := by
+      simp only [nativeLeadingOuterEmbed,Turing.Cfg.mapState,Q,Option.map_none]
+    rw [Turing.MultiTapeTM.step_of_halt (tm := nativeLeadingOuterMachine) H,
+      Turing.MultiTapeTM.step_of_halt (tm := nativeLeadingCabMachine) Q]
+  | some q =>
+    have H : (nativeLeadingOuterEmbed c).state = some (.inl q) := by
+      simp only [nativeLeadingOuterEmbed,Turing.Cfg.mapState,Q,Option.map_some]
+    rw [Turing.MultiTapeTM.step_of_state (tm := nativeLeadingOuterMachine) H,nativeLeadingCab_stepAt c q Q]
+    simp only [nativeLeadingOuterMachine,Turing.MultiTapeTM.tr_ofTr]
+    change (nativeLeadingOuterRow (.inl q) c.inputSymbol c.workTapeSymbols).apply
+        (nativeLeadingOuterEmbed c) =
+      nativeLeadingOuterEmbed ((nativeLeadingCabRow q c.inputSymbol c.workTapeSymbols).apply c)
+    rw [nativeLeadingOuter_normalRow c q Q No]
+    exact nativeLeadingOuter_liftApply _ c
+
+/-- Agreement up to the actual cut uses old firstness, not a replay of
+any load, addition, return or multiplier cycle. -/
+private theorem nativeLeadingOuter_liftToCut {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (n : Nat)
+    (No : ∀ i ≤ n, ∀ b, (nativeLeadingCabMachine.runFrom c i).state ≠ some (.inr (.halted b))) :
+    nativeLeadingOuterMachine.runFrom (nativeLeadingOuterEmbed c) n =
+      nativeLeadingOuterEmbed (nativeLeadingCabMachine.runFrom c n) := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    simp only [Turing.MultiTapeTM.runFrom,Function.iterate_succ_apply']
+    change nativeLeadingOuterMachine.step (nativeLeadingOuterMachine.runFrom (nativeLeadingOuterEmbed c) n) =
+      nativeLeadingOuterEmbed (nativeLeadingCabMachine.step (nativeLeadingCabMachine.runFrom c n))
+    rw [ih (fun i h b => No i (by omega) b)]
+    refine nativeLeadingOuter_liftStep _ (fun b H => No (n+1) (by omega) b ?_)
+    simpa only [Turing.MultiTapeTM.runFrom,Function.iterate_succ_apply'] using H
+
+private theorem nativeLeadingOuter_atCut {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (q : TapeRoles) (pending : Bool)
+    (Q : c.state = some (.inr (.rotatedBoundary pending q))) (Blank : c.workTapeSymbols 13 = none) :
+    nativeLeadingOuterMachine.step (nativeLeadingOuterEmbed c) =
+      (nativeLeadingOuterTake q pending c.workTapeSymbols).apply (nativeLeadingOuterEmbed c) := by
+  have H : (nativeLeadingOuterEmbed c).state = some (.inl (.inr (.rotatedBoundary pending q))) := by
+    simp only [nativeLeadingOuterEmbed,Turing.Cfg.mapState,Q,Option.map_some]
+  rw [Turing.MultiTapeTM.step_of_state (tm := nativeLeadingOuterMachine) H]
+  simp only [nativeLeadingOuterMachine,Turing.MultiTapeTM.tr_ofTr]
+  change (nativeLeadingOuterRow (.inl (.inr (.rotatedBoundary pending q))) c.inputSymbol c.workTapeSymbols).apply
+    (nativeLeadingOuterEmbed c) = _
+  rw [nativeLeadingOuterRow,Blank]
+
+private theorem nativeLeadingOuter_takeFields {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (q : TapeRoles) (pending : Bool) :
+    let a := nativeLeadingOuterTake q pending c.workTapeSymbols
+    let out := a.apply (nativeLeadingOuterEmbed c)
+    out.workTapes = c.workTapes ∧ out.inputPos = c.inputPos ∧ out.output = c.output ∧
+    ∀ i : Fin 19, out.workTapePos i = c.workTapePos i+
+      (if !pending && (c.workTapeSymbols 11).isSome && (i == 11) then 1 else 0 : Int) := by
+  let a := nativeLeadingOuterTake q pending c.workTapeSymbols
+  have Frame : a.inputTape = 0 ∧ a.output = none ∧
+      ∀ i : Fin 19, a.workTapes i =
+        (none,if !pending && (c.workTapeSymbols 11).isSome && (i == 11) then .pos else 0) := by
+    cases pending with
+    | false =>
+      cases H : c.workTapeSymbols 11 <;> simp [a,nativeLeadingOuterTake,nativeLeadingOuterMove,H]
+    | true =>
+      cases A : c.workTapeSymbols (nativeLeadingCabRoleReaders q).1 <;>
+        cases L : c.workTapeSymbols 7 <;> simp [a,nativeLeadingOuterTake,nativeLeadingOuterMove,A,L]
+  obtain ⟨I,O,E⟩ := Frame
+  change (a.apply (nativeLeadingOuterEmbed c)).workTapes = c.workTapes ∧
+    (a.apply (nativeLeadingOuterEmbed c)).inputPos = c.inputPos ∧
+    (a.apply (nativeLeadingOuterEmbed c)).output = c.output ∧ _
+  refine ⟨?_,?_,?_,?_⟩
+  · funext i
+    have A : (a.workTapes i).1 = none := congrArg Prod.fst (E i)
+    simp only [Turing.Action.apply,A,nativeLeadingOuterEmbed,Turing.Cfg.mapState]
+  · change Turing.moveInputPos c.inputPos a.inputTape = c.inputPos
+    rw [I,Turing.moveInputPos_zero]
+  · change c.output++a.output.toList = c.output
+    rw [O]
+    exact List.append_nil _
+  · intro i
+    change c.workTapePos i+((a.workTapes i).2.cast : Int) = _
+    rw [E]
+    cases (!pending && (c.workTapeSymbols 11).isSome && (i == 11)) <;> rfl
+
+private theorem nativeLeadingOuter_accHead {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending : Bool) (r : CycleFrame) :
+    (nativeLeadingCabRoleView c pending false (.boundary r)).workTapeSymbols
+        (nativeLeadingCabRoleReaders r.roles).1 = (selectRoles r.roles r.tapes).t0.rest.head? := by
+  rcases r with ⟨q,t,p,m,l,h⟩
+  cases q <;> exact nativeLeadingPrep_wordHead _
+
+
+
+/-- The state replacement is a proof projection of the same board. In
+particular the exponent head of the actual square inlet is the anchor
+head, after its one paid read. No index is mapped back to a zero origin. -/
+private def nativeLeadingOuterUnstate {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingOuterMode bits) : Turing.Cfg 19 Bool NativeLeadingCabMode bits :=
+  c.mapState (fun _ => none)
+
+private def nativeLeadingOuterSquareTag (w : ResultReissue.Work) (b : Bool) : NativeLeadingOuterMode :=
+  match w.mode with
+  | .copy => .inr (.square w.priorRoles b)
+  | .back => .inr (.squareBack w.priorRoles b)
+  | .ready => .inl (.inr (.rotatedBoundary b w.priorRoles.next))
+  | .bad => .inr (.malformed w.priorRoles)
+
+private def nativeLeadingOuterSquareView {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingOuterMode bits) (b : Bool) (w : ResultReissue.Work) :=
+  (nativeLeadingOuterEmbed (nativeLeadingCabRoleView (nativeLeadingOuterUnstate c) b false
+    (.boundary (ResultReissue.issue w)))).withState (some (nativeLeadingOuterSquareTag w b))
+
+private theorem nativeLeadingOuterSquare_readView {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingOuterMode bits) (b : Bool) (w : ResultReissue.Work) :
+    let v := nativeLeadingOuterSquareView c b w
+    let q := w.priorRoles
+    v.workTapeSymbols (nativeLeadingCabRoleReaders q).1 = w.power.rest.head? ∧
+    v.workTapeSymbols (nativeLeadingCabRoleReaders q).2 = w.retired.rest.head? ∧
+    v.workTapeSymbols (nativeLeadingCabRoleAppend q) = w.zero.rest.head? ∧
+    v.workTapeSymbols 13 = w.multiplier.rest.head? ∧
+    nativeLeadingPowerGuideSymbols v.workTapeSymbols = some w.here.head? := by
+  refine ⟨?_,?_,?_,nativeLeadingPrep_wordHead _,?_⟩
+  · rcases w with ⟨m,f,q,x,y,z,mu,base,p,l,h⟩
+    cases q <;> exact nativeLeadingPrep_wordHead _
+  · rcases w with ⟨m,f,q,x,y,z,mu,base,p,l,h⟩
+    cases q <;> exact nativeLeadingPrep_wordHead _
+  · rcases w with ⟨m,f,q,x,y,z,mu,base,p,l,h⟩
+    cases q <;> exact nativeLeadingPrep_wordHead _
+  · exact nativeLeadingCab_roleGuideRead (nativeLeadingOuterUnstate c) b false
+      (.boundary (ResultReissue.issue w))
+
+private inductive NativeOuterSquareEdge where
+  | copy (a : Bool)
+  | turn
+  | pop
+  | release
+
+private def NativeOuterSquareEdge.action (edge : NativeOuterSquareEdge) (q : TapeRoles) (b : Bool) :
+    Turing.Action 19 Bool NativeLeadingOuterMode :=
+  match edge with
+  | .copy a => nativeLeadingOuterReissueColumn q false a (.square q b)
+  | .turn => nativeLeadingOuterSquareTurn q b
+  | .pop => nativeLeadingOuterSquarePop q b
+  | .release => nativeLeadingOuterSquareRelease q b
+
+private theorem nativeLeadingOuterSquare_apply {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingOuterMode bits) (b : Bool) (w w' : ResultReissue.Work)
+    (edge : NativeOuterSquareEdge) (Roles : w'.priorRoles = w.priorRoles)
+    (Modulus : w'.modulus = w.modulus)
+    (Mode : (edge.action w.priorRoles b).state = some (nativeLeadingOuterSquareTag w' b))
+    (P : nativeLeadingPrepEffect ((edge.action w.priorRoles b).workTapes (nativeLeadingCabRoleReaders w.priorRoles).1)
+      (nativeLeadingPrepWordLane w.power) = nativeLeadingPrepWordLane w'.power)
+    (Y : nativeLeadingPrepEffect ((edge.action w.priorRoles b).workTapes (nativeLeadingCabRoleReaders w.priorRoles).2)
+      (nativeLeadingPrepWordLane w.retired) = nativeLeadingPrepWordLane w'.retired)
+    (A : nativeLeadingPrepEffect ((edge.action w.priorRoles b).workTapes (nativeLeadingCabRoleAppend w.priorRoles))
+      (nativeLeadingPrepWordLane w.zero) = nativeLeadingPrepWordLane w'.zero)
+    (M : nativeLeadingPrepEffect ((edge.action w.priorRoles b).workTapes 13)
+      (nativeLeadingPrepWordLane w.multiplier) = nativeLeadingPrepWordLane w'.multiplier)
+    (G : ∀ i, nativeLeadingPrepEffect ((edge.action w.priorRoles b).workTapes (Fin.natAdd 14 i))
+      (nativeLeadingPrepGuideLane w i) = nativeLeadingPrepGuideLane w' i) :
+    (edge.action w.priorRoles b).apply (nativeLeadingOuterSquareView c b w) =
+      nativeLeadingOuterSquareView c b w' := by
+  let a := edge.action w.priorRoles b
+  let v := nativeLeadingOuterSquareView c b w
+  let v' := nativeLeadingOuterSquareView c b w'
+  have I : a.inputTape = 0 := by cases edge <;> rfl
+  have O : a.output = none := by cases edge <;> rfl
+  have Observe (i : Fin 19) :
+      ((a.apply v).workTapes i,(a.apply v).workTapePos i) =
+        nativeLeadingPrepEffect (a.workTapes i) (v.workTapes i,v.workTapePos i) := by
+    cases H : (a.workTapes i).1 <;> simp only [Turing.Action.apply,nativeLeadingPrepEffect,H]
+  have E (i : Fin 19) : ((a.apply v).workTapes i,(a.apply v).workTapePos i) =
+      (v'.workTapes i,v'.workTapePos i) := by
+    rw [Observe]
+    rcases w with ⟨md,f,q,x,y,z,mu,base,p,l,h⟩
+    rcases w' with ⟨md',f',q',x',y',z',mu',base',p',l',h'⟩
+    change q' = q at Roles
+    change p' = p at Modulus
+    subst q' p'
+    cases q <;> fin_cases i <;> first
+      | exact P | exact Y | exact A | exact M
+      | exact G 0 | exact G 1 | exact G 2 | exact G 3 | exact G 4
+      | (cases edge <;> exact nativeLeadingPrep_hold _)
+  refine Turing.Cfg.ext Mode ?_ (funext fun i => congrArg Prod.fst (E i))
+      (funext fun i => congrArg Prod.snd (E i)) ?_
+  · change Turing.moveInputPos c.inputPos a.inputTape = c.inputPos
+    rw [I,Turing.moveInputPos_zero]
+  · change c.output++a.output.toList = c.output
+    rw [O]
+    exact List.append_nil _
+
+private theorem nativeLeadingOuterSquare_fire {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingOuterMode bits) (b : Bool)
+    (w w' : ResultReissue.Work) (edge : NativeOuterSquareEdge)
+    (Row : let v := nativeLeadingOuterSquareView c b w
+      nativeLeadingOuterRow (nativeLeadingOuterSquareTag w b) v.inputSymbol v.workTapeSymbols =
+        edge.action w.priorRoles b)
+    (Next : (edge.action w.priorRoles b).apply (nativeLeadingOuterSquareView c b w) =
+      nativeLeadingOuterSquareView c b w') :
+    nativeLeadingOuterMachine.step (nativeLeadingOuterSquareView c b w) = nativeLeadingOuterSquareView c b w' := by
+  rw [Turing.MultiTapeTM.step_of_state (tm := nativeLeadingOuterMachine)
+    (show (nativeLeadingOuterSquareView c b w).state = some (nativeLeadingOuterSquareTag w b) from rfl)]
+  simp only [nativeLeadingOuterMachine,Turing.MultiTapeTM.tr_ofTr,Row]
+  exact Next
+
+/-- Check only displacement from the three independent starting pasts.
+The dummy guide depth, not a physical absolute tape position, is the
+shared clock for the reverse motion. -/
+private def NativeLeadingOuterSquareSafe (ap zp mp : Nat) (w : ResultReissue.Work) : Prop :=
+  w.flavor = .square ∧
+  match w.mode with
+  | .copy =>
+    w.power.rest.length = w.retired.rest.length ∧ w.zero.rest = [] ∧ w.multiplier.rest = [] ∧
+    w.here = [] ∧ ∃ j, w.power.past.length = ap+j ∧ w.zero.past.length = zp+j ∧
+      w.multiplier.past.length = mp+j ∧ w.left = List.replicate j nativeLeadingPrepDummy ++ [.start]
+  | .back =>
+    ∃ j, w.power.past.length = ap+j ∧ w.zero.past.length = zp+j ∧
+      w.multiplier.past.length = mp+j ∧ (w.left,w.here) = nativeLeadingPrepBackGuide j
+  | .ready => True
+  | .bad => False
+
+private def nativeLeadingOuterSquareFuel (w : ResultReissue.Work) : Nat :=
+  match w.mode with
+  | .copy => 2*w.power.rest.length+(w.left.length-1)+2
+  | .back => w.left.length+1
+  | .ready | .bad => 0
+
+private theorem nativeLeadingOuterSquare_step {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingOuterMode bits) (b : Bool)
+    (ap zp mp : Nat) (w : ResultReissue.Work) (Safe : NativeLeadingOuterSquareSafe ap zp mp w)
+    (Live : 0 < nativeLeadingOuterSquareFuel w) :
+    nativeLeadingOuterMachine.step (nativeLeadingOuterSquareView c b w) =
+        nativeLeadingOuterSquareView c b (ResultReissue.tick w).1 ∧
+      NativeLeadingOuterSquareSafe ap zp mp (ResultReissue.tick w).1 ∧
+      nativeLeadingOuterSquareFuel (ResultReissue.tick w).1+1 = nativeLeadingOuterSquareFuel w := by
+  unfold NativeLeadingOuterSquareSafe at Safe
+  obtain ⟨F,Q⟩ := Safe
+  obtain ⟨R8,R9,R12,R13,RG⟩ := nativeLeadingOuterSquare_readView c b w
+  cases Mode : w.mode with
+  | copy =>
+    simp only [Mode] at Q
+    obtain ⟨Len,A,M,G,j,PA,ZA,MA,L⟩ := Q
+    cases P : w.power.rest with
+    | nil =>
+      have Y : w.retired.rest = [] := List.length_eq_zero_iff.mp (by simpa only [P,List.length_nil] using Len.symm)
+      obtain ⟨h,t,L',K⟩ := nativeLeadingPrep_guideUncons w j L
+      have Tick : ResultReissue.tick w = (nativeLeadingPrepTurn w h t,[]) := by
+        simp [ResultReissue.tick,Mode,P,Y,A,M,G,F,L',nativeLeadingPrepTurn]
+      rw [Tick]
+      refine ⟨?_,⟨F,j,PA,ZA,MA,K⟩,?_⟩
+      · apply nativeLeadingOuterSquare_fire c b w _ .turn
+        · simp only [nativeLeadingOuterSquareTag,Mode,nativeLeadingOuterRow,nativeLeadingOuterSquareCopy,
+            R8,R9,R12,R13,RG,P,Y,A,M,G,List.head?_nil,NativeOuterSquareEdge.action]
+        · refine nativeLeadingOuterSquare_apply c b w _ .turn rfl rfl rfl ?_ ?_ ?_ ?_ ?_
+          · cases q : w.priorRoles <;> exact nativeLeadingPrep_hold _
+          · cases q : w.priorRoles <;> exact nativeLeadingPrep_hold _
+          · cases q : w.priorRoles <;> exact nativeLeadingPrep_hold _
+          · exact nativeLeadingPrep_hold _
+          · intro i
+            simp [NativeOuterSquareEdge.action,nativeLeadingOuterSquareTurn,nativeLeadingPrepEffect,
+              nativeLeadingPrepGuideLane,nativeLeadingPrepTurn,L',G,List.reverse_cons,SignType.cast]
+      · simp only [nativeLeadingOuterSquareFuel,nativeLeadingPrepTurn,Mode,P,List.length_nil,L',List.length_cons]
+        omega
+    | cons a xs =>
+      cases Y : w.retired.rest with
+      | nil => simp [P,Y] at Len
+      | cons y ys =>
+        have N : xs.length = ys.length := by simpa [P,Y] using Len
+        have Tick : ResultReissue.tick w = (nativeLeadingPrepCopyNext w a y xs ys,[]) := by
+          rcases w with ⟨md,fl,roles,power,retired,zero,mul,base,modulus,left,here⟩
+          rcases power with ⟨pp,pr⟩
+          rcases retired with ⟨yp,yr⟩
+          rcases zero with ⟨zp,zr⟩
+          rcases mul with ⟨mp',mr⟩
+          change md = .copy at Mode
+          change fl = .square at F
+          change pr = a :: xs at P
+          change yr = y :: ys at Y
+          change zr = [] at A
+          change mr = [] at M
+          change here = [] at G
+          subst md fl pr yr zr mr here
+          rfl
+        rw [Tick]
+        refine ⟨?_,?_,?_⟩
+        · apply nativeLeadingOuterSquare_fire c b w _ (.copy a)
+          · simp only [nativeLeadingOuterSquareTag,Mode,nativeLeadingOuterRow,nativeLeadingOuterSquareCopy,
+              R8,R9,R12,R13,RG,P,Y,A,M,G,List.head?_cons,List.head?_nil,NativeOuterSquareEdge.action]
+          · refine nativeLeadingOuterSquare_apply c b w _ (.copy a) rfl rfl
+              (by simp [nativeLeadingOuterSquareTag,Mode,nativeLeadingPrepCopyNext,NativeOuterSquareEdge.action,
+                nativeLeadingOuterReissueColumn]) ?_ ?_ ?_ ?_ ?_
+            · cases q : w.priorRoles <;> exact nativeLeadingPrep_wordAdvance _ _ _ P
+            · cases q : w.priorRoles <;> exact nativeLeadingPrep_wordAdvance _ _ _ Y
+            · cases q : w.priorRoles <;> exact nativeLeadingPrep_wordAppend _ _ A
+            · cases q : w.priorRoles <;> exact nativeLeadingPrep_wordAppend _ _ M
+            · intro i
+              have B : Function.update (nativeLeadingPrepGuideTape w.left.reverse i) (w.left.length : Int)
+                  (some false) = nativeLeadingPrepGuideTape (w.left.reverse++[nativeLeadingPrepDummy]) i := by
+                simpa only [List.length_reverse] using nativeLeadingPrep_guSnoc w.left.reverse i
+              have E : ((NativeOuterSquareEdge.copy a).action w.priorRoles b).workTapes (Fin.natAdd 14 i) =
+                  (some (some false),.pos) := by cases q : w.priorRoles <;> fin_cases i <;> rfl
+              rw [E]
+              refine Prod.ext ?_ ?_
+              · change Function.update (nativeLeadingPrepGuideTape (w.left.reverse++w.here) i)
+                    (w.left.length : Int) (some false) =
+                  nativeLeadingPrepGuideTape ((nativeLeadingPrepDummy::w.left).reverse++w.here) i
+                simp only [G,List.reverse_cons,List.append_nil]
+                exact B
+              · change (w.left.length : Int)+1 = ((nativeLeadingPrepDummy::w.left).length : Int)
+                simp
+        · have Left : nativeLeadingPrepDummy::w.left =
+              List.replicate (j+1) nativeLeadingPrepDummy ++ [.start] := by
+            simpa only [List.replicate_succ,List.cons_append] using congrArg (List.cons nativeLeadingPrepDummy) L
+          simp only [NativeLeadingOuterSquareSafe,nativeLeadingPrepCopyNext,Mode]
+          exact ⟨F,N,True.intro,True.intro,G,j+1,
+            congrArg (· + 1) PA,congrArg (· + 1) ZA,congrArg (· + 1) MA,Left⟩
+        · have Left : 1 ≤ w.left.length := by rw [L]; simp [List.length_append]
+          simp only [nativeLeadingOuterSquareFuel,nativeLeadingPrepCopyNext,Mode,
+            WordHead.advance,P,List.length_cons]
+          omega
+  | back =>
+    simp only [Mode] at Q
+    obtain ⟨j,PA,ZA,MA,LG⟩ := Q
+    cases j with
+    | zero =>
+      have G : w.here = [.start] := congrArg Prod.snd LG
+      have Left : w.left = [] := congrArg Prod.fst LG
+      have Tick : ResultReissue.tick w = (nativeLeadingPrepFinish w,[]) := by
+        simp [ResultReissue.tick,Mode,G,nativeLeadingPrepFinish]
+      rw [Tick]
+      refine ⟨?_,⟨F,True.intro⟩,?_⟩
+      · apply nativeLeadingOuterSquare_fire c b w _ .release
+        · simp only [nativeLeadingOuterSquareTag,Mode,nativeLeadingOuterRow,nativeLeadingOuterSquareBack,
+            RG,G,List.head?_cons,NativeOuterSquareEdge.action]
+        · refine nativeLeadingOuterSquare_apply c b w _ .release rfl rfl rfl ?_ ?_ ?_ ?_ ?_
+          · cases q : w.priorRoles <;> exact nativeLeadingPrep_hold _
+          · cases q : w.priorRoles <;> exact nativeLeadingPrep_hold _
+          · cases q : w.priorRoles <;> exact nativeLeadingPrep_hold _
+          · exact nativeLeadingPrep_hold _
+          · intro i
+            simp [NativeOuterSquareEdge.action,nativeLeadingOuterSquareRelease,nativeLeadingPrepEffect,
+              nativeLeadingPrepGuideLane,nativeLeadingPrepFinish,G,Left,SignType.cast]
+      · simp only [nativeLeadingOuterSquareFuel,nativeLeadingPrepFinish,Mode,Left,List.length_nil]
+    | succ k =>
+      have L : w.left = List.replicate k nativeLeadingPrepDummy ++ [.start] := congrArg Prod.fst LG
+      have G : w.here = [nativeLeadingPrepDummy] := congrArg Prod.snd LG
+      obtain ⟨h,t,L',Lower⟩ := nativeLeadingPrep_guideUncons w k L
+      obtain ⟨bp,pp,P⟩ := List.exists_cons_of_ne_nil (show w.power.past ≠ [] from by
+          intro H
+          simp only [H,List.length_nil] at PA
+          omega)
+      obtain ⟨bz,pz,A⟩ := List.exists_cons_of_ne_nil (show w.zero.past ≠ [] from by
+          intro H
+          simp only [H,List.length_nil] at ZA
+          omega)
+      obtain ⟨bm,pm,M⟩ := List.exists_cons_of_ne_nil (show w.multiplier.past ≠ [] from by
+          intro H
+          simp only [H,List.length_nil] at MA
+          omega)
+      have KP : pp.length = ap+k := by simp only [P,List.length_cons] at PA; omega
+      have KA : pz.length = zp+k := by simp only [A,List.length_cons] at ZA; omega
+      have KM : pm.length = mp+k := by simp only [M,List.length_cons] at MA; omega
+      have Tick : ResultReissue.tick w = (nativeLeadingPrepPopNext w bp bz bm pp pz pm h t,[]) := by
+        rcases w with ⟨md,fl,roles,power,retired,zero,mul,base,modulus,left,here⟩
+        rcases power with ⟨p0,pr⟩
+        rcases zero with ⟨z0,zr⟩
+        rcases mul with ⟨m0,mr⟩
+        change md = .back at Mode
+        change fl = .square at F
+        change p0 = bp :: pp at P
+        change z0 = bz :: pz at A
+        change m0 = bm :: pm at M
+        change left = h :: t at L'
+        change here = [nativeLeadingPrepDummy] at G
+        subst md fl p0 z0 m0 left here
+        rfl
+      rw [Tick]
+      refine ⟨?_,?_,?_⟩
+      · apply nativeLeadingOuterSquare_fire c b w _ .pop
+        · simp only [nativeLeadingOuterSquareTag,Mode,nativeLeadingOuterRow,nativeLeadingOuterSquareBack,
+              RG,G,List.head?_cons,nativeLeadingPrepDummy,NativeOuterSquareEdge.action]
+        · refine nativeLeadingOuterSquare_apply c b w _ .pop rfl rfl
+            (by simp [nativeLeadingOuterSquareTag,Mode,nativeLeadingPrepPopNext,
+              NativeOuterSquareEdge.action,nativeLeadingOuterSquarePop]) ?_ ?_ ?_ ?_ ?_
+          · cases q : w.priorRoles <;> exact nativeLeadingPrep_wordBack _ _ _ P
+          · cases q : w.priorRoles <;> exact nativeLeadingPrep_hold _
+          · cases q : w.priorRoles <;> exact nativeLeadingPrep_wordBack _ _ _ A
+          · cases q : w.priorRoles <;> exact nativeLeadingPrep_wordBack _ _ _ M
+          · intro i
+            have E : (NativeOuterSquareEdge.pop.action w.priorRoles b).workTapes (Fin.natAdd 14 i) =
+                (some none,.neg) := by fin_cases i <;> rfl
+            rw [E]
+            refine Prod.ext ?_ ?_
+            · change Function.update (nativeLeadingPrepGuideTape (w.left.reverse++w.here) i)
+                (w.left.length : Int) none = nativeLeadingPrepGuideTape (t.reverse++[h]) i
+              rw [L',G]
+              have H := nativeLeadingPrep_guErase (h::t).reverse i
+              rw [List.length_reverse] at H
+              simpa only [List.reverse_cons] using H
+            · change (w.left.length : Int)+(-1) = (t.length : Int)
+              rw [L',List.length_cons]
+              omega
+      · change NativeLeadingOuterSquareSafe ap zp mp (nativeLeadingPrepPopNext w bp bz bm pp pz pm h t)
+        unfold NativeLeadingOuterSquareSafe
+        have Back : (nativeLeadingPrepPopNext w bp bz bm pp pz pm h t).mode = .back := Mode
+        rw [Back]
+        exact ⟨F,k,KP,KA,KM,Lower⟩
+      · simp only [nativeLeadingOuterSquareFuel,nativeLeadingPrepPopNext,Mode,L',List.length_cons]
+  | ready => simp [nativeLeadingOuterSquareFuel,Mode] at Live
+  | bad => simp [nativeLeadingOuterSquareFuel,Mode] at Live
+
+private theorem nativeLeadingOuterSquare_run {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingOuterMode bits) (b : Bool)
+    (ap zp mp n : Nat) (w : ResultReissue.Work) (Safe : NativeLeadingOuterSquareSafe ap zp mp w)
+    (Exact : nativeLeadingOuterSquareFuel w = n) :
+    nativeLeadingOuterMachine.runFrom (nativeLeadingOuterSquareView c b w) n =
+      nativeLeadingOuterSquareView c b (execute ResultReissue.tick n w).1 := by
+  induction n generalizing w with
+  | zero => rfl
+  | succ n ih =>
+    obtain ⟨Step,S,R⟩ := nativeLeadingOuterSquare_step c b ap zp mp w Safe (by rw [Exact]; omega)
+    simp only [Turing.MultiTapeTM.runFrom,Function.iterate_succ_apply,execute.eq_2]
+    change nativeLeadingOuterMachine.runFrom (nativeLeadingOuterMachine.step (nativeLeadingOuterSquareView c b w)) n =
+      nativeLeadingOuterSquareView c b (execute ResultReissue.tick n (ResultReissue.tick w).1).1
+    rw [Step]
+    exact ih _ S (by omega)
+
+private theorem nativeLeadingOuter_runAdd {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingOuterMode bits) (n m : Nat) :
+    nativeLeadingOuterMachine.runFrom c (n+m) =
+      nativeLeadingOuterMachine.runFrom (nativeLeadingOuterMachine.runFrom c n) m := by
+  simp only [Turing.MultiTapeTM.runFrom]
+  rw [Nat.add_comm n m,Function.iterate_add_apply]
+
+/-- Consume the literal false-pending boundary and its already mounted
+next exponent digit. The measured admission is one exponent read and
+the entire 2n+2 square reissue. The output is the real next multiplier
+boundary on the same board. The canonical frame is the proven layout
+of the completed multiplier, not a way to mount an arbitrary caller. -/
+theorem nativeLeadingOuter_squareReissue_fromIssuedBoundary {bits : List Bool}
+    (v : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (q : TapeRoles)
+    (b : Bool) (n a x p base : Nat) (pa py po pm seen bp : List Bool)
+    (Frame : let r := cycleFrameAt q n a x p pa py po pm seen []
+      v = nativeLeadingCabRoleView v false false (.boundary r))
+    (Next : v.workTapeSymbols 11 = some b) :
+    let inlet := (nativeLeadingOuterTake q false v.workTapeSymbols).apply (nativeLeadingOuterEmbed v)
+    let r' := cycleFrameAt q.next n 0 a p po pa ((canonicalBits n x).reverse++py)
+      pm seen (canonicalBits n a)
+    let out := nativeLeadingOuterMachine.runFrom (nativeLeadingOuterEmbed v) (1+(2*n+2))
+    out = nativeLeadingOuterEmbed (nativeLeadingCabRoleView (nativeLeadingOuterUnstate inlet) b false (.boundary r')) ∧
+    (out.workTapes 11,out.workTapePos 11) = (v.workTapes 11,v.workTapePos 11+1) ∧
+    (out.workTapes 7,out.workTapePos 7) = (v.workTapes 7,v.workTapePos 7) := by
+  dsimp only at Frame ⊢
+  let r := cycleFrameAt q n a x p pa py po pm seen []
+  let w := ResultReissue.begin .square r ⟨bp,canonicalBits n base⟩
+  let inlet := (nativeLeadingOuterTake q false v.workTapeSymbols).apply (nativeLeadingOuterEmbed v)
+  let r' := cycleFrameAt q.next n 0 a p po pa ((canonicalBits n x).reverse++py)
+    pm seen (canonicalBits n a)
+  let out := nativeLeadingOuterMachine.runFrom (nativeLeadingOuterEmbed v) (1+(2*n+2))
+  have V : v = nativeLeadingCabRoleView v false false (.boundary r) := Frame
+  have Q : v.state = some (.inr (.rotatedBoundary false q)) :=
+    congrArg Turing.Cfg.state V
+  have Empty : v.workTapeSymbols 13 = none :=
+    (congrArg (fun z => z.workTapeSymbols 13) V).trans (nativeLeadingPrep_wordHead ⟨seen,[]⟩)
+  have Read : nativeLeadingOuterMachine.step (nativeLeadingOuterEmbed v) = inlet :=
+    nativeLeadingOuter_atCut v q false Q Empty
+  obtain ⟨T,_,_,Move⟩ := nativeLeadingOuter_takeFields v q false
+  have Holds (i : Fin 19) (H : i ≠ 11) : inlet.workTapePos i = v.workTapePos i := by
+    have Hi : (i == (11 : Fin 19)) = false := by simp [H]
+    have R := Move i
+    rw [Next,Hi] at R
+    exact R.trans (Int.add_zero _)
+  have E11 : inlet.workTapePos 11 = v.workTapePos 11+1 := by
+    have R := Move (11 : Fin 19)
+    rw [Next] at R
+    exact R
+  have A : ResultReissue.issue w = { r with roles := q.next } := by
+    simp only [w,ResultReissue.issue,ResultReissue.begin,r,cycleFrameAt,select_issue]
+  have P (i : Fin 19) : (nativeLeadingOuterSquareView inlet b w).workTapes i = inlet.workTapes i := by
+    have H := congrFun (congrArg Turing.Cfg.workTapes V) i
+    change (nativeLeadingOuterEmbed (nativeLeadingCabRoleView (nativeLeadingOuterUnstate inlet) b false
+      (.boundary (ResultReissue.issue w)))).workTapes i = _
+    rw [A]
+    cases q <;> fin_cases i <;> first | rfl | exact H.symm.trans (congrFun T _).symm
+  have O (i : Fin 19) : (nativeLeadingOuterSquareView inlet b w).workTapePos i = inlet.workTapePos i := by
+    have H := congrFun (congrArg Turing.Cfg.workTapePos V) i
+    change (nativeLeadingOuterEmbed (nativeLeadingCabRoleView (nativeLeadingOuterUnstate inlet) b false
+      (.boundary (ResultReissue.issue w)))).workTapePos i = _
+    rw [A]
+    cases q <;> fin_cases i <;> first | rfl | exact H.symm.trans (Holds _ (by decide)).symm
+  have Tag : inlet.state = (nativeLeadingOuterSquareView inlet b w).state := by
+    simp [inlet,nativeLeadingOuterTake,nativeLeadingOuterMove,Next,Turing.Action.apply,
+      nativeLeadingOuterSquareView,nativeLeadingOuterSquareTag,w,ResultReissue.begin,r,cycleFrameAt]
+  have Here : inlet = nativeLeadingOuterSquareView inlet b w :=
+    Turing.Cfg.ext Tag rfl (funext fun i => (P i).symm) (funext fun i => (O i).symm) rfl
+  have Safe : NativeLeadingOuterSquareSafe pa.length po.length seen.length w := by
+    cases q <;> refine ⟨rfl,?_,rfl,rfl,rfl,0,rfl,rfl,rfl,rfl⟩ <;>
+      simp only [w,ResultReissue.begin,r,cycleFrameAt,select_issue,List.length_map,encode_length]
+  have Fuel : nativeLeadingOuterSquareFuel w = 2*n+2 := by
+    simp [nativeLeadingOuterSquareFuel,w,ResultReissue.begin,r,cycleFrameAt,select_issue,encode_length]
+  obtain ⟨z,Logic,Mode,_,Issue⟩ := ResultReissue.remount .square q n a x p base pa py po pm seen bp
+  have Cast : (execute ResultReissue.tick (2*n+2) w).1 = z := congrArg Prod.fst Logic
+  have Final : nativeLeadingOuterSquareView inlet b z =
+      nativeLeadingOuterEmbed (nativeLeadingCabRoleView (nativeLeadingOuterUnstate inlet) b false (.boundary r')) := by
+    change ResultReissue.issue z = r' at Issue
+    unfold nativeLeadingOuterSquareView
+    rw [Issue]
+    refine Turing.Cfg.ext ?_ rfl rfl rfl rfl
+    simp only [nativeLeadingOuterSquareTag,Mode,r',cycleFrameAt,nativeLeadingOuterEmbed,
+      Turing.Cfg.mapState,nativeLeadingCabRoleView,nativeLeadingCabRoleShadow,Option.map_some]
+    have H : z.priorRoles.next = q.next := congrArg CycleFrame.roles Issue
+    rw [H]
+    rfl
+  have Paid : out = nativeLeadingOuterEmbed
+      (nativeLeadingCabRoleView (nativeLeadingOuterUnstate inlet) b false (.boundary r')) := by
+    change nativeLeadingOuterMachine.runFrom (nativeLeadingOuterEmbed v) (1+(2*n+2)) = _
+    rw [nativeLeadingOuter_runAdd _ 1 (2*n+2)]
+    have Read' : nativeLeadingOuterMachine.step (nativeLeadingOuterEmbed v) = inlet := Read
+    change nativeLeadingOuterMachine.runFrom (nativeLeadingOuterMachine.step (nativeLeadingOuterEmbed v)) (2*n+2) = _
+    have Continue : nativeLeadingOuterMachine.runFrom inlet (2*n+2) =
+        nativeLeadingOuterSquareView inlet b z :=
+      (congrArg (fun t => nativeLeadingOuterMachine.runFrom t (2*n+2)) Here).trans
+        ((nativeLeadingOuterSquare_run inlet b pa.length po.length seen.length (2*n+2) w Safe Fuel).trans
+          (congrArg (nativeLeadingOuterSquareView inlet b) Cast))
+    exact (congrArg (fun t => nativeLeadingOuterMachine.runFrom t (2*n+2)) Read').trans
+      (Continue.trans Final)
+  refine ⟨Paid,?_,?_⟩
+  · have H : (out.workTapes 11,out.workTapePos 11) = (inlet.workTapes 11,inlet.workTapePos 11) :=
+      congrArg (fun z => (z.workTapes 11,z.workTapePos 11)) Paid
+    exact H.trans (Prod.ext (congrFun T 11) E11)
+  · have H : (out.workTapes 7,out.workTapePos 7) = (inlet.workTapes 7,inlet.workTapePos 7) :=
+      congrArg (fun z => (z.workTapes 7,z.workTapePos 7)) Paid
+    exact H.trans (Prod.ext (congrFun T 7) (Holds 7 (by decide)))
+
+
+/-- Only the modulus history is not exported by the checked halted
+affine receipt. Its one-cycle equation retains that exact history. -/
+private theorem nativeLeadingCab_framedModulusPast (q : TapeRoles) (n a x p : Nat)
+    (pa py po pm seen bits : List Bool) (Fit : p < 2^n) (A : a < p) (X : x < p) :
+    (runFramed n bits.length (cycleFrameAt q n a x p pa py po pm seen bits)).modulus.past = pm := by
+  induction bits generalizing q a x pa py po seen with
+  | nil => rfl
+  | cons b tail ih =>
+    change (runFramed n tail.length
+      (nextCycle n (cycleFrameAt q n a x p pa py po pm seen (b::tail)))).modulus.past = pm
+    rw [framedCycleNext q n a x p pa py po pm seen b tail Fit A X]
+    have Pos : 0 < p := by omega
+    exact ih q.next ((a+bitN b*x)%p) ((x+x)%p) po ((canonicalBits n a).reverse++pa)
+      ((canonicalBits n x).reverse++py) (b::seen) (Nat.mod_lt _ Pos) (Nat.mod_lt _ Pos)
+
+/-- Read the checked affine result on the very same reference frame.
+Align halted observations at a common proof clock; no new native run
+or paid padding is introduced. -/
+private theorem nativeLeadingCab_finishedCanonical (q : TapeRoles) (n a x p b : Nat)
+    (pa py po pm seen : List Bool) (Fit : p < 2^n) (A : a < p) (X : x < p) (B : b < p) :
+    let bs := canonicalBits n b
+    ∃ (q' : TapeRoles) (x' : Nat) (pa' py' po' : List Bool), x' < p ∧
+      runFramed n bs.length (cycleFrameAt q n a x p pa py po pm seen bs) =
+        cycleFrameAt q' n ((a+x*b)%p) x' p pa' py' po' pm (bs.reverse++seen) [] := by
+  dsimp only
+  let bs := canonicalBits n b
+  let s := cycleFrameAt q n a x p pa py po pm seen bs
+  let r := runFramed n bs.length s
+  obtain ⟨z,V,H,i,_,u,E⟩ :=
+    ConductorFixedScalarTape.mounted_affine_ready q n p a b x pa py po pm seen Fit A B X
+  obtain ⟨j,_,v,F⟩ := closedMultiplier q n a x p pa py po pm seen bs Fit A X
+  change execute multiplierTick i (.boundary s) = (.halted z,u) at E
+  change execute multiplierTick j (.boundary s) = (.halted r,v) at F
+  have E' : (execute multiplierTick (i+j) (.boundary s)).1 = .halted z := by
+    rw [execute_add,E]
+    change (execute multiplierTick j (.halted z)).1 = .halted z
+    rw [haltedStutter]
+  have F' : (execute multiplierTick (i+j) (.boundary s)).1 = .halted r := by
+    rw [Nat.add_comm i j,execute_add,F]
+    change (execute multiplierTick i (.halted r)).1 = .halted r
+    rw [haltedStutter]
+  have Same : z = r := MultiplierState.halted.inj (E'.symm.trans F')
+  rw [Same] at V H
+  rcases H with ⟨q',a',x',pa',py',po',pm',seen',A',X',Layout⟩
+  have Head : canonicalBits n a' = canonicalBits n ((a+x*b)%p) := by
+    change (PrimeFieldTapeLedger.ReducedAddTape.encode n a' 0 0).map Digit.x = _
+    simpa only [ConductorFixedScalarTape.affineSlot,Layout,cycleFrameAt,select_issue,encoded_left] using V
+  have Pos : 0 < p := by omega
+  have R : (a+x*b)%p < p := Nat.mod_lt _ Pos
+  have Val : a' = (a+x*b)%p :=
+    (readCanonicalBits n a' (A'.trans Fit)).symm.trans
+      ((congrArg (fun ws : List Bool => represented id ws) Head).trans
+        (readCanonicalBits n ((a+x*b)%p) (R.trans Fit)))
+  have Mod : r.modulus.past = pm :=
+    nativeLeadingCab_framedModulusPast q n a x p pa py po pm seen bs Fit A X
+  have Past : r.multiplier.past = bs.reverse++seen :=
+    (runFramed_exact q n a x p pa py po pm seen bs Fit A X).2.1
+  have M : pm' = pm :=
+    (congrArg (fun t : CycleFrame => t.modulus.past) Layout).symm.trans Mod
+  have S : seen' = bs.reverse++seen :=
+    (congrArg (fun t : CycleFrame => t.multiplier.past) Layout).symm.trans Past
+  rw [Val,M,S] at Layout
+  exact ⟨q',x',pa',py',po',X',Layout⟩
+
+/-- The extra high cell in the issued exponent is occupied false.
+This follows from the actual checked subtract-two word, including p=2. -/
+private theorem nativeLeadingOuter_paddedFirstFalse (p : Nat) [Fact p.Prime] :
+    let ps := canonicalBits (rawWidth p+1) p
+    ((subtract ps .first false).1.reverse)[0]? = some false := by
+  dsimp only
+  let m := rawWidth p
+  let ps := canonicalBits (m+1) p
+  let d := (subtract ps .first false).1
+  let e := d.reverse
+  have Width : e.length = m+1 := by
+    simp only [e,d,ps,List.length_reverse,subtract_width,canonicalBits_length]
+  have P2 : 2 ≤ p := (Fact.out : p.Prime).two_le
+  have Ceiling : p ≤ 2^m := Nat.le_pow_clog (by decide) p
+  have Fit : p < 2^(m+1) := PublicNonmonicPowerIngress.mountedWidth_fits p
+  have Fold : ResultReissue.exponentFold e 0 = p-2 :=
+    (PublicNonmonicPowerIngress.prepared_issue ⟨⟨[],[]⟩,⟨[],[]⟩,⟨[],[]⟩⟩
+      [] (m+1) p 0 Fit P2).2.2
+  change e[0]? = some false
+  cases E : e with
+  | nil => simp only [E,List.length_nil] at Width; omega
+  | cons b tail =>
+    cases b with
+    | false => rfl
+    | true =>
+      have L : tail.length = m := by
+        simp only [E,List.length_cons] at Width
+        omega
+      have Top : ResultReissue.exponentFold tail 1 = p-2 := by
+        rw [E] at Fold
+        exact Fold
+      have H := PublicNonmonicPowerIngress.reverseExponent tail.reverse 1
+      rw [List.reverse_reverse,List.length_reverse,Nat.mul_one,L,Top] at H
+      omega
+
+private theorem nativeLeadingCab_boundaryView_idem {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (b : Bool) (r : CycleFrame) :
+    nativeLeadingCabRoleView (nativeLeadingCabRoleView c b false (.boundary r)) b false (.boundary r) =
+      nativeLeadingCabRoleView c b false (.boundary r) := by
+  refine Turing.Cfg.ext rfl rfl ?_ ?_ rfl
+  · funext i
+    fin_cases i <;> rfl
+  · funext i
+    fin_cases i <;> rfl
+
+/-- Connect original findTop to the next square's complete admitted
+multiplier boundary. The canonical prior layout is a readback of the
+actual finished multiplier, and the next pending bit is the genuine
+occupied cell on the inherited signed exponent rail. -/
+private theorem nativeLeadingOuter_secondSquareAdmittedWithLeading
+    (f : (ZMod p)[X]) (hf : 2 ≤ f.natDegree) :
+    let ps := canonicalBits (rawWidth p+1) p
+    let n := ps.length
+    let T := ((paddedCoefficients (dense f)).length+1)+(2*n+1)
+    let e := (subtract ps .first false).1.reverse
+    let g := nativeLeadingCabEmbed (nativeLeadingPowerReserve (nativeLeadingExponentStart f))
+    ∃ (k : Nat) (q : TapeRoles) (x : Nat) (pa py po : List Bool) (b : Bool),
+      k ≤ (T+2)+(2*n+1) ∧ x < p ∧ e[1]? = some b ∧
+      let J := k+((12*n+20)*n+1)
+      let v := nativeLeadingCabMachine.runFrom g J
+      let seen := (canonicalBits n 1).reverse
+      let prior := cycleFrameAt q n 1 x p pa py po [] seen []
+      let inlet := (nativeLeadingOuterTake q false v.workTapeSymbols).apply (nativeLeadingOuterEmbed v)
+      let next := cycleFrameAt q.next n 0 1 p po pa ((canonicalBits n x).reverse++py)
+        [] seen (canonicalBits n 1)
+      let out := nativeLeadingOuterMachine.runFrom (nativeLeadingOuterEmbed g) (J+(1+(2*n+2)))
+      v = nativeLeadingCabRoleView v false false (.boundary prior) ∧
+      NativeLeadingSignedExponent p v ∧ v.workTapeSymbols 11 = some b ∧
+      out = nativeLeadingOuterEmbed (nativeLeadingCabRoleView (nativeLeadingOuterUnstate inlet) b false (.boundary next)) ∧
+      out.workTapes 11 = v.workTapes 11 ∧ out.workTapePos 11 = 3-(n : Int) ∧
+      (∀ i : Nat, out.workTapes 11 (out.workTapePos 11+(i : Int)) = e[i+2]?) ∧ NativeLeadingSignedLeading f out := by
+  dsimp only
+  let ps := canonicalBits (rawWidth p+1) p
+  let n := ps.length
+  let e := (subtract ps .first false).1.reverse
+  let g := nativeLeadingCabEmbed (nativeLeadingPowerReserve (nativeLeadingExponentStart f))
+  let ds := PrimeFieldTapeLedger.ReducedAddTape.encode n 0 1 p
+  let pa := (canonicalBits n 0).reverse
+  let py := (ds.map Digit.x).reverse
+  let po := (ds.map Digit.y).reverse
+  let remaining := false::canonicalBits (n-2) 0
+  let B := cycleFrameAt .bca n 1 ((1+1)%p) p pa py po [] [true] remaining
+  let r := runFramed n remaining.length B
+  obtain ⟨k,b₀,Hk,First,Before,_,No,_,_,_,_,_,_,_,Exp,Lead⟩ :=
+    nativeLeadingCab_firstSquareTerminalWithExponent f hf
+  have Pending : b₀ = false := Option.some.inj (First.symm.trans (nativeLeadingOuter_paddedFirstFalse p))
+  subst b₀
+  let K := k+4+(2*n+1)+n+(2*n+3)+(n+3)+(3*n+3)+(2*n+3)+(n+4)
+  let after := nativeLeadingCabMachine.runFrom g K
+  let J := k+((12*n+20)*n+1)
+  let v := nativeLeadingCabMachine.runFrom g J
+  let seen := (canonicalBits n 1).reverse
+  have Cut : v = nativeLeadingCabRoleView after false false (.boundary r) := Before
+  have Hold : NativeLeadingSignedExponent p v := Exp
+  have N : n = rawWidth p+1 := canonicalBits_length _ _
+  have W : 0 < rawWidth p := Nat.clog_pos (by decide) (Fact.out : p.Prime).one_lt
+  have Fit : p < 2^n := by rw [N]; exact PublicNonmonicPowerIngress.mountedWidth_fits p
+  have One : 1 < p := (Fact.out : p.Prime).one_lt
+  have Zero : 0 < p := (Fact.out : p.Prime).pos
+  have Head : canonicalBits n 1 = true::remaining :=
+    (congrArg (fun w : Nat => canonicalBits w 1) (show n = (n-2)+2 by omega)).trans rfl
+  have DX : ds.map Digit.x = canonicalBits n 0 := encoded_left n 0 1 p
+  have DY : ds.map Digit.y = canonicalBits n 1 := by
+    have H := congrArg (List.map Digit.y) (nativeLeadingCab_doubleDigits n 0 1 p)
+    have D : ds.map Digit.y =
+        (PrimeFieldTapeLedger.ReducedAddTape.encode n 1 1 p).map Digit.y := by
+      simpa only [ds,List.map_map,Function.comp_def] using H
+    exact D.trans ((diagonalEncode n 1 p).symm.trans (encoded_left n 1 1 p))
+  let C := cycleFrameAt .cab n 0 1 p [] [] pa [] [] (canonicalBits n 1)
+  have Turn : nextCycle n C = B := by
+    change nextCycle n (cycleFrameAt .cab n 0 1 p [] [] pa [] [] (canonicalBits n 1)) = B
+    rw [Head,framedCycleNext .cab n 0 1 p [] [] pa [] [] true remaining Fit Zero One]
+    have Value : (0+bitN true*1)%p = 1 := Nat.mod_eq_of_lt One
+    change cycleFrameAt .bca n ((0+bitN true*1)%p) ((1+1)%p) p pa
+        ((canonicalBits n 0).reverse++[]) ((canonicalBits n 1).reverse++[]) [] [true] remaining =
+      cycleFrameAt .bca n 1 ((1+1)%p) p pa (ds.map Digit.x).reverse (ds.map Digit.y).reverse [] [true] remaining
+    simp only [Value,List.append_nil,DX,DY]
+  have Forward : runFramed n (canonicalBits n 1).length C = r := by
+    have Len : (canonicalBits n 1).length = remaining.length+1 := congrArg List.length Head
+    rw [Len]
+    have Read : C.multiplier.rest = true::remaining := Head
+    change (match C.multiplier.rest with
+      | [] => C
+      | _ :: _ => runFramed n remaining.length (nextCycle n C)) = r
+    rw [Read,Turn]
+  obtain ⟨q,x,pa',py',po',X,F⟩ :=
+    nativeLeadingCab_finishedCanonical .cab n 0 1 p 1 [] [] pa [] [] Fit Zero One One
+  have Layout : r = cycleFrameAt q n 1 x p pa' py' po' [] seen [] := by
+    have Value : (0+1*1)%p = 1 := Nat.mod_eq_of_lt One
+    change runFramed n (canonicalBits n 1).length C =
+      cycleFrameAt q n ((0+1*1)%p) x p pa' py' po' [] ((canonicalBits n 1).reverse++[]) [] at F
+    rw [Forward,Value,List.append_nil] at F
+    exact F
+  let prior := cycleFrameAt q n 1 x p pa' py' po' [] seen []
+  have Reanchor : v = nativeLeadingCabRoleView v false false (.boundary r) :=
+    Cut.trans ((nativeLeadingCab_boundaryView_idem after false r).symm.trans
+      (congrArg (fun z => nativeLeadingCabRoleView z false false (.boundary r)) Cut.symm))
+  have Prior : v = nativeLeadingCabRoleView v false false (.boundary prior) :=
+    Reanchor.trans (congrArg (fun z => nativeLeadingCabRoleView v false false (.boundary z)) Layout)
+  have Width : e.length = n := by simp only [e,n,List.length_reverse,subtract_width]
+  have Occupied : 1 < e.length := by omega
+  let b := e[1]'Occupied
+  have NextBit : e[1]? = some b := List.getElem?_eq_getElem Occupied
+  have H (i : Nat) : v.workTapes 11 (v.workTapePos 11+(i : Int)) = e[i+1]? := Hold.2 i
+  have Observe : v.workTapeSymbols 11 = some b := by
+    change v.workTapes 11 (v.workTapePos 11) = _
+    simpa only [Int.natCast_zero,Int.add_zero,Nat.zero_add,NextBit] using H 0
+  let inlet := (nativeLeadingOuterTake q false v.workTapeSymbols).apply (nativeLeadingOuterEmbed v)
+  let next := cycleFrameAt q.next n 0 1 p po' pa' ((canonicalBits n x).reverse++py')
+    [] seen (canonicalBits n 1)
+  let out := nativeLeadingOuterMachine.runFrom (nativeLeadingOuterEmbed g) (J+(1+(2*n+2)))
+  obtain ⟨Go,Rail,LeadFrame⟩ := nativeLeadingOuter_squareReissue_fromIssuedBoundary v q b n 1 x p
+    f.leadingCoeff.val pa' py' po' [] seen [] Prior Observe
+  have No' (i : Nat) (h : i ≤ J) (b' : Bool) :
+      (nativeLeadingCabMachine.runFrom g i).state ≠ some (.inr (.halted b')) :=
+    No i (show i < J+1 from Nat.lt_succ_of_le h) b'
+  have Prefix : nativeLeadingOuterMachine.runFrom (nativeLeadingOuterEmbed g) J = nativeLeadingOuterEmbed v :=
+    nativeLeadingOuter_liftToCut g J No'
+  let localOut := nativeLeadingOuterMachine.runFrom (nativeLeadingOuterEmbed v) (1+(2*n+2))
+  have Join : out = localOut :=
+    (nativeLeadingOuter_runAdd (nativeLeadingOuterEmbed g) J (1+(2*n+2))).trans
+      (congrArg (fun z => nativeLeadingOuterMachine.runFrom z (1+(2*n+2))) Prefix)
+  have Paid : out = nativeLeadingOuterEmbed
+      (nativeLeadingCabRoleView (nativeLeadingOuterUnstate inlet) b false (.boundary next)) := Join.trans Go
+  have Carry : (out.workTapes 11,out.workTapePos 11) = (v.workTapes 11,v.workTapePos 11+1) :=
+    (congrArg (fun z => (z.workTapes 11,z.workTapePos 11)) Join).trans Rail
+  have LeadView : (v.workTapes 7,v.workTapePos 7) =
+      (reverseLeadingBank (rawWord f.leadingCoeff ++ [false]).reverse,
+        1-((rawWord f.leadingCoeff ++ [false]).length : Int)) := Lead
+  have OutLead : NativeLeadingSignedLeading f out := by
+    have H₇ : (out.workTapes 7,out.workTapePos 7) = (localOut.workTapes 7,localOut.workTapePos 7) :=
+      congrArg (fun z => (z.workTapes 7,z.workTapePos 7)) Join
+    exact H₇.trans (LeadFrame.trans LeadView)
+  refine ⟨k,q,x,pa',py',po',b,Hk,X,NextBit,Prior,Hold,Observe,Paid,congrArg Prod.fst Carry,?_,?_,OutLead⟩
+  · change out.workTapePos 11 = 3-(n : Int)
+    have HP : out.workTapePos 11 = v.workTapePos 11+1 := congrArg Prod.snd Carry
+    have VP : v.workTapePos 11 = 2-(n : Int) := Hold.1
+    rw [HP,VP]
+    omega
+  · intro i
+    change out.workTapes 11 (out.workTapePos 11+(i : Int)) = e[i+2]?
+    have HT : out.workTapes 11 = v.workTapes 11 := congrArg Prod.fst Carry
+    have HP : out.workTapePos 11 = v.workTapePos 11+1 := congrArg Prod.snd Carry
+    rw [HT,HP]
+    have Index : v.workTapePos 11+1+(i : Int) = v.workTapePos 11+((i+1 : Nat) : Int) := by omega
+    rw [Index]
+    exact H (i+1)
+
+
+/-- Same original second-square admission; retain the old public projection. -/
+theorem nativeLeadingOuter_secondSquareAdmitted_encoded_from_findTop
+    (f : (ZMod p)[X]) (hf : 2 ≤ f.natDegree) :
+    let ps := canonicalBits (rawWidth p+1) p
+    let n := ps.length
+    let T := ((paddedCoefficients (dense f)).length+1)+(2*n+1)
+    let e := (subtract ps .first false).1.reverse
+    let g := nativeLeadingCabEmbed (nativeLeadingPowerReserve (nativeLeadingExponentStart f))
+    ∃ (k : Nat) (q : TapeRoles) (x : Nat) (pa py po : List Bool) (b : Bool),
+      k ≤ (T+2)+(2*n+1) ∧ x < p ∧ e[1]? = some b ∧
+      let J := k+((12*n+20)*n+1)
+      let v := nativeLeadingCabMachine.runFrom g J
+      let seen := (canonicalBits n 1).reverse
+      let prior := cycleFrameAt q n 1 x p pa py po [] seen []
+      let inlet := (nativeLeadingOuterTake q false v.workTapeSymbols).apply (nativeLeadingOuterEmbed v)
+      let next := cycleFrameAt q.next n 0 1 p po pa ((canonicalBits n x).reverse++py)
+        [] seen (canonicalBits n 1)
+      let out := nativeLeadingOuterMachine.runFrom (nativeLeadingOuterEmbed g) (J+(1+(2*n+2)))
+      v = nativeLeadingCabRoleView v false false (.boundary prior) ∧
+      NativeLeadingSignedExponent p v ∧ v.workTapeSymbols 11 = some b ∧
+      out = nativeLeadingOuterEmbed (nativeLeadingCabRoleView (nativeLeadingOuterUnstate inlet) b false (.boundary next)) ∧
+      out.workTapes 11 = v.workTapes 11 ∧ out.workTapePos 11 = 3-(n : Int) ∧
+      ∀ i : Nat, out.workTapes 11 (out.workTapePos 11+(i : Int)) = e[i+2]? := by
+  obtain ⟨k,q,x,pa,py,po,b,Hk,X,Next,Prior,Hold,Observe,Paid,Tape,Pos,Read,_⟩ :=
+    nativeLeadingOuter_secondSquareAdmittedWithLeading f hf
+  exact ⟨k,q,x,pa,py,po,b,Hk,X,Next,Prior,Hold,Observe,Paid,Tape,Pos,Read⟩
+
+/-- Only iterate the already authenticated CAB rows up to a nonhalted
+boundary. An earlier intercepted blank row would have halted CAB
+forever, so the enclosing controller is the exact same prefix. -/
+private theorem nativeLeadingOuter_liftEndBoundary {bits : List Bool}
+    (c d : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (m : Nat) (q : TapeRoles) (b : Bool)
+    (Run : nativeLeadingCabMachine.runFrom c m = d)
+    (Q : d.state = some (.inr (.rotatedBoundary b q))) :
+    nativeLeadingOuterMachine.runFrom (nativeLeadingOuterEmbed c) m = nativeLeadingOuterEmbed d := by
+  have No (i : Nat) (Hi : i ≤ m) (b' : Bool)
+      (H : (nativeLeadingCabMachine.runFrom c i).state = some (.inr (.halted b'))) : False := by
+    have Z : m = i+(m-i) := by omega
+    have Eq : nativeLeadingCabMachine.runFrom c m = nativeLeadingCabMachine.runFrom c i :=
+      (congrArg (fun z : Nat => nativeLeadingCabMachine.runFrom c z) Z).trans
+        ((nativeLeadingCab_gateRunAdd c i (m-i)).trans
+          (nativeLeadingCab_haltRemains (nativeLeadingCabMachine.runFrom c i) b' (m-i) H))
+    have Contra : (some (.inr (.rotatedBoundary b q)) : Option NativeLeadingCabMode) =
+        some (.inr (.halted b')) :=
+      Q.symm.trans ((congrArg Turing.Cfg.state (Run.symm.trans Eq)).trans H)
+    cases Contra
+  exact (nativeLeadingOuter_liftToCut c m No).trans (congrArg nativeLeadingOuterEmbed Run)
+
+/-- The original admitted second square executes every occupied
+multiplier cycle before the next wrapper dispatch. Its final physical
+role is retained and the same original lane-11 owner is still parked,
+even when the second exponent bit requests a later fixed multiply. -/
+private theorem nativeLeadingOuter_secondSquareTerminalWithLeading
+    (f : (ZMod p)[X]) (hf : 2 ≤ f.natDegree) :
+    let ps := canonicalBits (rawWidth p+1) p
+    let n := ps.length
+    let T := ((paddedCoefficients (dense f)).length+1)+(2*n+1)
+    let e := (subtract ps .first false).1.reverse
+    let g := nativeLeadingCabEmbed (nativeLeadingPowerReserve (nativeLeadingExponentStart f))
+    ∃ (k : Nat) (q₀ q : TapeRoles) (b : Bool) (x : Nat) (pa py po : List Bool),
+      k ≤ (T+2)+(2*n+1) ∧ x < p ∧ e[1]? = some b ∧
+      let J := k+((12*n+20)*n+1)
+      let v := nativeLeadingCabMachine.runFrom g J
+      let inlet := (nativeLeadingOuterTake q₀ false v.workTapeSymbols).apply (nativeLeadingOuterEmbed v)
+      let seen := (canonicalBits n 1).reverse
+      let r := cycleFrameAt q n 1 x p pa py po [] (seen++seen) []
+      let last := nativeLeadingCabRoleView (nativeLeadingOuterUnstate inlet) b false (.boundary r)
+      let H := J+(1+(2*n+2))+(12*n+20)*n
+      let ready := nativeLeadingOuterMachine.runFrom (nativeLeadingOuterEmbed g) H
+      ready = nativeLeadingOuterEmbed last ∧ last.workTapeSymbols 13 = none ∧
+      (∀ i : Nat, ready.workTapes 11 (ready.workTapePos 11+(i : Int)) = e[i+2]?) ∧
+      ready.workTapePos 11 = 3-(n : Int) ∧
+      nativeLeadingOuterMachine.runFrom (nativeLeadingOuterEmbed g) (H+1) =
+        (nativeLeadingOuterTake q b last.workTapeSymbols).apply (nativeLeadingOuterEmbed last) ∧
+      NativeLeadingSignedLeading f last := by
+  dsimp only
+  let ps := canonicalBits (rawWidth p+1) p
+  let n := ps.length
+  let e := (subtract ps .first false).1.reverse
+  let g := nativeLeadingCabEmbed (nativeLeadingPowerReserve (nativeLeadingExponentStart f))
+  let word := canonicalBits n 1
+  let seen := word.reverse
+  obtain ⟨k,q₀,x₀,pa₀,py₀,po₀,b,Hk,_,Bit,_,_,_,Mounted,_,Rail,RailRead,Lead⟩ :=
+    nativeLeadingOuter_secondSquareAdmittedWithLeading f hf
+  let J := k+((12*n+20)*n+1)
+  let v := nativeLeadingCabMachine.runFrom g J
+  let inlet := (nativeLeadingOuterTake q₀ false v.workTapeSymbols).apply (nativeLeadingOuterEmbed v)
+  let next := cycleFrameAt q₀.next n 0 1 p po₀ pa₀ ((canonicalBits n x₀).reverse++py₀)
+    [] seen word
+  let anchor := nativeLeadingOuterUnstate inlet
+  let start := nativeLeadingCabRoleView anchor b false (.boundary next)
+  let S := J+(1+(2*n+2))
+  let M := (12*n+20)*n
+  let H := S+M
+  let initial := nativeLeadingOuterEmbed g
+  let a := nativeLeadingOuterMachine.runFrom initial S
+  let r := runFramed n word.length next
+  let last := nativeLeadingCabRoleView anchor b false (.boundary r)
+  have On : a = nativeLeadingOuterEmbed start := Mounted
+  have N : n = rawWidth p+1 := canonicalBits_length _ _
+  have Fit : p < 2^n := by rw [N]; exact PublicNonmonicPowerIngress.mountedWidth_fits p
+  have One : 1 < p := (Fact.out : p.Prime).one_lt
+  have Zero : 0 < p := (Fact.out : p.Prime).pos
+  have Width : word.length = n := canonicalBits_length _ _
+  have Local : nativeLeadingCabMachine.runFrom start M = last := by
+    have Run := nativeLeadingCab_roleLoopToEmpty anchor b q₀.next n 0 1 p po₀ pa₀
+      ((canonicalBits n x₀).reverse++py₀) [] seen word Fit Zero One
+    change nativeLeadingCabMachine.runFrom start ((12*n+20)*word.length) = last at Run
+    rw [Width] at Run
+    exact Run
+  have End : last.state = some (.inr (.rotatedBoundary b r.roles)) := rfl
+  have Lift : nativeLeadingOuterMachine.runFrom (nativeLeadingOuterEmbed start) M =
+      nativeLeadingOuterEmbed last :=
+    nativeLeadingOuter_liftEndBoundary start last M r.roles b Local End
+  have Paid : nativeLeadingOuterMachine.runFrom initial H = nativeLeadingOuterEmbed last :=
+    (nativeLeadingOuter_runAdd initial S M).trans
+      ((congrArg (fun z => nativeLeadingOuterMachine.runFrom z M) On).trans Lift)
+  obtain ⟨q,x,pa,py,po,X,Layout⟩ :=
+    nativeLeadingCab_finishedCanonical q₀.next n 0 1 p 1 po₀ pa₀ ((canonicalBits n x₀).reverse++py₀)
+      [] seen Fit Zero One One
+  let r' := cycleFrameAt q n 1 x p pa py po [] (seen++seen) []
+  have F : r = r' := by
+    have Value : (0+1*1)%p = 1 := Nat.mod_eq_of_lt One
+    change r = cycleFrameAt q n ((0+1*1)%p) x p pa py po [] (word.reverse++seen) [] at Layout
+    rw [Value] at Layout
+    exact Layout
+  let last' := nativeLeadingCabRoleView anchor b false (.boundary r')
+  have L : last = last' := congrArg (fun z => nativeLeadingCabRoleView anchor b false (.boundary z)) F
+  have Ready : nativeLeadingOuterMachine.runFrom initial H = nativeLeadingOuterEmbed last' :=
+    Paid.trans (congrArg nativeLeadingOuterEmbed L)
+  have Blank : last'.workTapeSymbols 13 = none := nativeLeadingPrep_wordHead ⟨seen++seen,[]⟩
+  have Again : nativeLeadingOuterMachine.runFrom initial (H+1) =
+      (nativeLeadingOuterTake q b last'.workTapeSymbols).apply (nativeLeadingOuterEmbed last') :=
+    (nativeLeadingOuter_runAdd initial H 1).trans
+      ((congrArg nativeLeadingOuterMachine.step Ready).trans
+        (nativeLeadingOuter_atCut last' q b rfl Blank))
+  have Keep : ((nativeLeadingOuterMachine.runFrom initial H).workTapes 11,
+      (nativeLeadingOuterMachine.runFrom initial H).workTapePos 11) = (a.workTapes 11,a.workTapePos 11) :=
+    (congrArg (fun z => (z.workTapes 11,z.workTapePos 11)) Ready).trans
+      (congrArg (fun z => (z.workTapes 11,z.workTapePos 11)) On).symm
+  have LP : NativeLeadingSignedLeading f last' := by
+    have H₇ : (last'.workTapes 7,last'.workTapePos 7) = (a.workTapes 7,a.workTapePos 7) :=
+      (congrArg (fun z => (z.workTapes 7,z.workTapePos 7)) On).symm
+    exact H₇.trans Lead
+  refine ⟨k,q₀,q,b,x,pa,py,po,Hk,X,Bit,Ready,Blank,?_,(congrArg Prod.snd Keep).trans Rail,Again,LP⟩
+  intro i
+  change (nativeLeadingOuterMachine.runFrom initial H).workTapes 11
+    ((nativeLeadingOuterMachine.runFrom initial H).workTapePos 11+(i : Int)) = e[i+2]?
+  have HT : (nativeLeadingOuterMachine.runFrom initial H).workTapes 11 = a.workTapes 11 := congrArg Prod.fst Keep
+  have HP : (nativeLeadingOuterMachine.runFrom initial H).workTapePos 11 = a.workTapePos 11 := congrArg Prod.snd Keep
+  rw [HT,HP]
+  exact RailRead i
+
+/-- Same prior terminal theorem, projecting the inherited leading owner. -/
+theorem nativeLeadingOuter_secondSquareTerminal_encoded_from_findTop
+    (f : (ZMod p)[X]) (hf : 2 ≤ f.natDegree) :
+    let ps := canonicalBits (rawWidth p+1) p
+    let n := ps.length
+    let T := ((paddedCoefficients (dense f)).length+1)+(2*n+1)
+    let e := (subtract ps .first false).1.reverse
+    let g := nativeLeadingCabEmbed (nativeLeadingPowerReserve (nativeLeadingExponentStart f))
+    ∃ (k : Nat) (q₀ q : TapeRoles) (b : Bool) (x : Nat) (pa py po : List Bool),
+      k ≤ (T+2)+(2*n+1) ∧ x < p ∧ e[1]? = some b ∧
+      let J := k+((12*n+20)*n+1)
+      let v := nativeLeadingCabMachine.runFrom g J
+      let inlet := (nativeLeadingOuterTake q₀ false v.workTapeSymbols).apply (nativeLeadingOuterEmbed v)
+      let seen := (canonicalBits n 1).reverse
+      let r := cycleFrameAt q n 1 x p pa py po [] (seen++seen) []
+      let last := nativeLeadingCabRoleView (nativeLeadingOuterUnstate inlet) b false (.boundary r)
+      let H := J+(1+(2*n+2))+(12*n+20)*n
+      let ready := nativeLeadingOuterMachine.runFrom (nativeLeadingOuterEmbed g) H
+      ready = nativeLeadingOuterEmbed last ∧ last.workTapeSymbols 13 = none ∧
+      (∀ i : Nat, ready.workTapes 11 (ready.workTapePos 11+(i : Int)) = e[i+2]?) ∧
+      ready.workTapePos 11 = 3-(n : Int) ∧
+      nativeLeadingOuterMachine.runFrom (nativeLeadingOuterEmbed g) (H+1) =
+        (nativeLeadingOuterTake q b last.workTapeSymbols).apply (nativeLeadingOuterEmbed last) := by
+  obtain ⟨k,q₀,q,b,x,pa,py,po,Hk,X,Bit,Ready,Blank,Rail,Pos,Again,_⟩ :=
+    nativeLeadingOuter_secondSquareTerminalWithLeading f hf
+  exact ⟨k,q₀,q,b,x,pa,py,po,Hk,X,Bit,Ready,Blank,Rail,Pos,Again⟩
+
+/-- The first normal retirement has exactly the three literal dispatch
+outcomes. The true arm uses the original captured leading coefficient;
+the two false arms distinguish an occupied next exponent digit from EOF. -/
+theorem nativeLeadingOuter_secondSquareDispatch_encoded_from_findTop
+    (f : (ZMod p)[X]) (hf : 2 ≤ f.natDegree) :
+    let ps := canonicalBits (rawWidth p+1) p
+    let n := ps.length
+    let T := ((paddedCoefficients (dense f)).length+1)+(2*n+1)
+    let e := (subtract ps .first false).1.reverse
+    let g := nativeLeadingCabEmbed (nativeLeadingPowerReserve (nativeLeadingExponentStart f))
+    let lead := rawWord f.leadingCoeff ++ [false]
+    ∃ (k : Nat) (q₀ q : TapeRoles) (b low : Bool) (x : Nat) (pa py po : List Bool),
+      k ≤ (T+2)+(2*n+1) ∧ x < p ∧ e[1]? = some b ∧ lead[0]? = some low ∧
+      let J := k+((12*n+20)*n+1)
+      let v := nativeLeadingCabMachine.runFrom g J
+      let inlet := (nativeLeadingOuterTake q₀ false v.workTapeSymbols).apply (nativeLeadingOuterEmbed v)
+      let seen := (canonicalBits n 1).reverse
+      let r := cycleFrameAt q n 1 x p pa py po [] (seen++seen) []
+      let last := nativeLeadingCabRoleView (nativeLeadingOuterUnstate inlet) b false (.boundary r)
+      let H := J+(1+(2*n+2))+(12*n+20)*n
+      let out := nativeLeadingOuterMachine.runFrom (nativeLeadingOuterEmbed g) (H+1)
+      out.state = (if b then some (.inr (.fixed q true low))
+        else match e[2]? with
+        | some d => some (.inr (.square q d))
+        | none => some (.inr (.exponentEnd q))) ∧
+      NativeLeadingSignedLeading f last ∧ last.workTapePos 11 = 3-(n : Int) ∧
+      out.workTapes = last.workTapes ∧ out.inputPos = last.inputPos ∧ out.output = last.output ∧
+      ∀ i : Fin 19, out.workTapePos i = last.workTapePos i+
+        (if !b && (e[2]?).isSome && (i == 11) then 1 else 0 : Int) := by
+  dsimp only
+  let ps := canonicalBits (rawWidth p+1) p
+  let n := ps.length
+  let e := (subtract ps .first false).1.reverse
+  let g := nativeLeadingCabEmbed (nativeLeadingPowerReserve (nativeLeadingExponentStart f))
+  let lead := rawWord f.leadingCoeff ++ [false]
+  obtain ⟨k,q₀,q,b,x,pa,py,po,Hk,X,Bit,Ready,_,Exp,Pos,Again,Leading⟩ :=
+    nativeLeadingOuter_secondSquareTerminalWithLeading f hf
+  let J := k+((12*n+20)*n+1)
+  let v := nativeLeadingCabMachine.runFrom g J
+  let inlet := (nativeLeadingOuterTake q₀ false v.workTapeSymbols).apply (nativeLeadingOuterEmbed v)
+  let seen := (canonicalBits n 1).reverse
+  let r := cycleFrameAt q n 1 x p pa py po [] (seen++seen) []
+  let last := nativeLeadingCabRoleView (nativeLeadingOuterUnstate inlet) b false (.boundary r)
+  let H := J+(1+(2*n+2))+(12*n+20)*n
+  let out := nativeLeadingOuterMachine.runFrom (nativeLeadingOuterEmbed g) (H+1)
+  have Reach : nativeLeadingOuterMachine.runFrom (nativeLeadingOuterEmbed g) H =
+      nativeLeadingOuterEmbed last := Ready
+  have Dispatch : out = (nativeLeadingOuterTake q b last.workTapeSymbols).apply (nativeLeadingOuterEmbed last) := Again
+  have LP : (last.workTapes 7,last.workTapePos 7) = (reverseLeadingBank lead.reverse,1-(lead.length : Int)) :=
+    Leading
+  have LeadNonempty : 0 < lead.length := by simp [lead]
+  let low := lead[0]'LeadNonempty
+  have Low : lead[0]? = some low := List.getElem?_eq_getElem LeadNonempty
+  have ReadLead : last.workTapeSymbols 7 = some low := by
+    change last.workTapes 7 (last.workTapePos 7) = _
+    have LT : last.workTapes 7 = reverseLeadingBank lead.reverse := congrArg Prod.fst LP
+    have LP₀ : last.workTapePos 7 = 1-(lead.length : Int) := congrArg Prod.snd LP
+    rw [LT,LP₀]
+    have R : reverseLeadingBank lead.reverse (1-(lead.length : Int)) = lead[0]? := by
+      simpa only [Int.natCast_zero,Int.add_zero] using reverseLeadingBank_read lead 0
+    exact R.trans Low
+  have N : n = rawWidth p+1 := canonicalBits_length _ _
+  have Acc : last.workTapeSymbols (nativeLeadingCabRoleReaders q).1 = some true := by
+    have H : (canonicalBits n 1).head? = some true :=
+      (congrArg (fun j : Nat => (canonicalBits j 1).head?) N).trans rfl
+    have V : ((PrimeFieldTapeLedger.ReducedAddTape.encode n 1 x p).map Digit.x).head? = some true :=
+      (congrArg List.head? (encoded_left n 1 x p)).trans H
+    have R := nativeLeadingOuter_accHead (nativeLeadingOuterUnstate inlet) b r
+    simp only [r,cycleFrameAt,select_issue] at R
+    exact R.trans V
+  have Read11 : last.workTapeSymbols 11 = e[2]? := by
+    have R : (nativeLeadingOuterMachine.runFrom (nativeLeadingOuterEmbed g) H).workTapeSymbols 11 = e[2]? := by
+      change (nativeLeadingOuterMachine.runFrom (nativeLeadingOuterEmbed g) H).workTapes 11
+        ((nativeLeadingOuterMachine.runFrom (nativeLeadingOuterEmbed g) H).workTapePos 11) = _
+      simpa only [Int.natCast_zero,Int.add_zero,Nat.zero_add] using Exp 0
+    exact ((congrArg (fun z => z.workTapeSymbols 11) Reach).symm).trans R
+  have Park : last.workTapePos 11 = 3-(n : Int) :=
+    (congrArg (fun z => z.workTapePos 11) Reach).symm.trans Pos
+  obtain ⟨Tapes,In,Out,Move⟩ := nativeLeadingOuter_takeFields last q b
+  refine ⟨k,q₀,q,b,low,x,pa,py,po,Hk,X,Bit,Low,?_,Leading,Park,?_,?_,?_,?_⟩
+  · change out.state = (if b then some (.inr (.fixed q true low))
+      else match e[2]? with
+      | some d => some (.inr (.square q d))
+      | none => some (.inr (.exponentEnd q)))
+    rw [Dispatch]
+    cases b with
+    | false =>
+      cases E : e[2]? <;> simp [nativeLeadingOuterTake,nativeLeadingOuterMove,Turing.Action.apply,Read11,E]
+    | true =>
+      simp [nativeLeadingOuterTake,nativeLeadingOuterMove,Turing.Action.apply,Acc,ReadLead]
+  · exact (congrArg Turing.Cfg.workTapes Dispatch).trans Tapes
+  · exact (congrArg Turing.Cfg.inputPos Dispatch).trans In
+  · exact (congrArg Turing.Cfg.output Dispatch).trans Out
+  · intro i
+    exact (congrArg (fun z => z.workTapePos i) Dispatch).trans (by simpa only [Read11] using Move i)
+
+
+/-- The arithmetic rails and guide are exactly the shared square view.
+Only the fixed branch adds a signed displacement on the old leading
+rail. The ambient tape itself is never rewritten or replaced. -/
+private def nativeLeadingOuterFixedTag (w : ResultReissue.Work) (cache : Option (Bool × Bool)) :
+    NativeLeadingOuterMode :=
+  match cache with
+  | some (a,l) => .inr (.fixed w.priorRoles a l)
+  | none => match w.mode with
+    | .copy => .inr (.fixedForward w.priorRoles)
+    | .back => .inr (.fixedBack w.priorRoles)
+    | .ready => .inl (.inr (.rotatedBoundary false w.priorRoles.next))
+    | .bad => .inr (.malformed w.priorRoles)
+
+private def nativeLeadingOuterFixedView {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingOuterMode bits) (w : ResultReissue.Work)
+    (cache : Option (Bool × Bool)) :=
+  let v := nativeLeadingOuterSquareView c false w
+  {v with
+    state := some (nativeLeadingOuterFixedTag w cache)
+    workTapePos := fun i =>
+      if i.val = 7 then c.workTapePos 7+(w.base.past.length : Int) else v.workTapePos i}
+
+private def NativeOuterSquareEdge.fixedAction (edge : NativeOuterSquareEdge) (q : TapeRoles) :
+    Turing.Action 19 Bool NativeLeadingOuterMode :=
+  match edge with
+  | .copy l => nativeLeadingOuterFixedColumn q l
+  | .turn => nativeLeadingOuterFixedTurn q
+  | .pop => nativeLeadingOuterFixedPop q
+  | .release => nativeLeadingOuterSquareRelease q false
+
+private theorem nativeLeadingOuterFixed_sameWork (edge : NativeOuterSquareEdge) (q : TapeRoles)
+    (i : Fin 19) (H : i ≠ 7) :
+    (edge.fixedAction q).workTapes i = (edge.action q false).workTapes i := by
+  cases edge <;> cases q <;> fin_cases i <;> first | rfl | (exfalso; revert H; decide)
+
+private theorem nativeLeadingOuterFixed_effect7 (edge : NativeOuterSquareEdge) (q : TapeRoles) :
+    (edge.fixedAction q).workTapes 7 = (none,match edge with | .copy _ => .pos | .pop => .neg | _ => 0) := by
+  cases edge <;> cases q <;> rfl
+
+private theorem nativeLeadingOuterFixed_shapeApply {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingOuterMode bits) (w w' : ResultReissue.Work)
+    (cache : Option (Bool × Bool)) (edge : NativeOuterSquareEdge)
+    (Base : (edge.action w.priorRoles false).apply (nativeLeadingOuterSquareView c false w) =
+      nativeLeadingOuterSquareView c false w')
+    (Mode : (edge.fixedAction w.priorRoles).state = some (nativeLeadingOuterFixedTag w' none))
+    (LP : (c.workTapePos 7+(w.base.past.length : Int))+
+      (((edge.fixedAction w.priorRoles).workTapes 7).2.cast : Int) = c.workTapePos 7+(w'.base.past.length : Int)) :
+    (edge.fixedAction w.priorRoles).apply (nativeLeadingOuterFixedView c w cache) =
+      nativeLeadingOuterFixedView c w' none := by
+  let a := edge.fixedAction w.priorRoles
+  let v := nativeLeadingOuterFixedView c w cache
+  let z := nativeLeadingOuterFixedView c w' none
+  let u := nativeLeadingOuterSquareView c false w
+  let u' := nativeLeadingOuterSquareView c false w'
+  let a₀ := edge.action w.priorRoles false
+  have I : a.inputTape = 0 := by cases edge <;> rfl
+  have O : a.output = none := by cases edge <;> rfl
+  have E (i : Fin 19) :
+      ((a.apply v).workTapes i,(a.apply v).workTapePos i) = (z.workTapes i,z.workTapePos i) := by
+    have Do :
+        ((a.apply v).workTapes i,(a.apply v).workTapePos i) =
+          nativeLeadingPrepEffect (a.workTapes i) (v.workTapes i,v.workTapePos i) := by
+      cases S : (a.workTapes i).1 <;> simp only [Turing.Action.apply,nativeLeadingPrepEffect,S]
+    rw [Do]
+    by_cases H : i = 7
+    · subst i
+      refine Prod.ext ?_ LP
+      have A : (a.workTapes 7).1 = none := congrArg Prod.fst (nativeLeadingOuterFixed_effect7 edge w.priorRoles)
+      change (nativeLeadingPrepEffect (a.workTapes 7) (c.workTapes 7,v.workTapePos 7)).1 = c.workTapes 7
+      unfold nativeLeadingPrepEffect
+      rw [A]
+    · have h : i.val ≠ 7 := fun h => H (Fin.ext h)
+      have V : (v.workTapes i,v.workTapePos i) = (u.workTapes i,u.workTapePos i) := by
+        simp only [v,u,nativeLeadingOuterFixedView,ite_eq_right h]
+      have W : (z.workTapes i,z.workTapePos i) = (u'.workTapes i,u'.workTapePos i) := by
+        simp only [z,u',nativeLeadingOuterFixedView,ite_eq_right h]
+      rw [nativeLeadingOuterFixed_sameWork edge w.priorRoles i H,V,W]
+      have Apply :
+          ((a₀.apply u).workTapes i,(a₀.apply u).workTapePos i) =
+            nativeLeadingPrepEffect (a₀.workTapes i) (u.workTapes i,u.workTapePos i) := by
+        cases S : (a₀.workTapes i).1 <;> simp only [Turing.Action.apply,nativeLeadingPrepEffect,S]
+      exact Apply.symm.trans (congrArg (fun c => (c.workTapes i,c.workTapePos i)) Base)
+  refine Turing.Cfg.ext Mode ?_ (funext fun i => congrArg Prod.fst (E i))
+      (funext fun i => congrArg Prod.snd (E i)) ?_
+  · change Turing.moveInputPos c.inputPos a.inputTape = c.inputPos
+    rw [I,Turing.moveInputPos_zero]
+  · change c.output++a.output.toList = c.output
+    rw [O]
+    exact List.append_nil _
+
+private theorem nativeLeadingOuterFixed_fire {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingOuterMode bits) (w w' : ResultReissue.Work)
+    (cache : Option (Bool × Bool)) (edge : NativeOuterSquareEdge)
+    (Row : let v := nativeLeadingOuterFixedView c w cache
+      nativeLeadingOuterRow (nativeLeadingOuterFixedTag w cache) v.inputSymbol v.workTapeSymbols =
+        edge.fixedAction w.priorRoles)
+    (Next : (edge.fixedAction w.priorRoles).apply (nativeLeadingOuterFixedView c w cache) =
+      nativeLeadingOuterFixedView c w' none) :
+    nativeLeadingOuterMachine.step (nativeLeadingOuterFixedView c w cache) = nativeLeadingOuterFixedView c w' none := by
+  rw [Turing.MultiTapeTM.step_of_state (tm := nativeLeadingOuterMachine)
+    (show (nativeLeadingOuterFixedView c w cache).state = some (nativeLeadingOuterFixedTag w cache) from rfl)]
+  simp only [nativeLeadingOuterMachine,Turing.MultiTapeTM.tr_ofTr,Row]
+  exact Next
+
+private theorem nativeLeadingOuterFixed_readView {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingOuterMode bits) (w : ResultReissue.Work)
+    (cache : Option (Bool × Bool)) (bs : List Bool)
+    (Seed : (c.workTapes 7,c.workTapePos 7) = (reverseLeadingBank bs.reverse,1-(bs.length : Int)))
+    (Same : nativeLeadingPrepWhole w.base = bs) :
+    let v := nativeLeadingOuterFixedView c w cache
+    let q := w.priorRoles
+    v.workTapeSymbols (nativeLeadingCabRoleReaders q).1 = w.power.rest.head? ∧
+    v.workTapeSymbols (nativeLeadingCabRoleReaders q).2 = w.retired.rest.head? ∧
+    v.workTapeSymbols (nativeLeadingCabRoleAppend q) = w.zero.rest.head? ∧
+    v.workTapeSymbols 13 = w.multiplier.rest.head? ∧
+    nativeLeadingPowerGuideSymbols v.workTapeSymbols = some w.here.head? ∧
+    v.workTapeSymbols 7 = w.base.rest.head? := by
+  have No7 (i : Fin 19) (H : i.val ≠ 7) :
+      (nativeLeadingOuterFixedView c w cache).workTapeSymbols i =
+        (nativeLeadingOuterSquareView c false w).workTapeSymbols i := by
+    simp only [Turing.Cfg.workTapeSymbols,nativeLeadingOuterFixedView,ite_eq_right H]
+  obtain ⟨P,Y,A,M,G⟩ := nativeLeadingOuterSquare_readView c false w
+  refine ⟨(No7 _ (by cases q : w.priorRoles <;> decide)).trans P,
+    (No7 _ (by cases q : w.priorRoles <;> decide)).trans Y,
+    (No7 _ (by cases q : w.priorRoles <;> decide)).trans A,
+    (No7 _ (by decide)).trans M,?_,?_⟩
+  · have H (j : Fin 5) : (nativeLeadingOuterFixedView c w cache).workTapeSymbols (Fin.natAdd 14 j) =
+        (nativeLeadingOuterSquareView c false w).workTapeSymbols (Fin.natAdd 14 j) :=
+      No7 _ (by change 14+j.val ≠ 7; omega)
+    unfold nativeLeadingPowerGuideSymbols at G ⊢
+    rw [funext H]
+    exact G
+  · change c.workTapes 7 (c.workTapePos 7+(w.base.past.length : Int)) = _
+    have ST : c.workTapes 7 = reverseLeadingBank bs.reverse := congrArg Prod.fst Seed
+    have SP : c.workTapePos 7 = 1-(bs.length : Int) := congrArg Prod.snd Seed
+    rw [ST,SP,reverseLeadingBank_read]
+    have R := nativeLeadingPrep_wordHead w.base
+    rw [Same,nativeLeadingCab_cellNat] at R
+    exact R
+
+private def NativeLeadingOuterFixedSafe (ap zp mp : Nat) (bs : List Bool) (w : ResultReissue.Work) : Prop :=
+  w.flavor = .fixed ∧ nativeLeadingPrepWhole w.base = bs ∧
+  match w.mode with
+  | .copy =>
+    w.power.rest.length = w.retired.rest.length ∧ w.power.rest.length = w.base.rest.length ∧
+    w.zero.rest = [] ∧ w.multiplier.rest = [] ∧ w.here = [] ∧ ∃ j,
+      w.power.past.length = ap+j ∧ w.zero.past.length = zp+j ∧ w.multiplier.past.length = mp+j ∧
+      w.base.past.length = j ∧ w.left = List.replicate j nativeLeadingPrepDummy ++ [.start]
+  | .back => ∃ j,
+    w.power.past.length = ap+j ∧ w.zero.past.length = zp+j ∧ w.multiplier.past.length = mp+j ∧
+    w.base.past.length = j ∧ (w.left,w.here) = nativeLeadingPrepBackGuide j
+  | .ready => True
+  | .bad => False
+
+private def nativeLeadingOuterFixedCopyNext (w : ResultReissue.Work)
+    (a y l : Bool) (xs ys ls : List Bool) : ResultReissue.Work :=
+  {nativeLeadingPrepCopyNext w a y xs ys with
+    base := w.base.advance l ls
+    multiplier := ⟨l::w.multiplier.past,[]⟩}
+
+private def nativeLeadingOuterFixedPopNext (w : ResultReissue.Work)
+    (bp bz bm bl : Bool) (pp pz pm pl : List Bool) (h : Cell) (t : List Cell) : ResultReissue.Work :=
+  {nativeLeadingPrepPopNext w bp bz bm pp pz pm h t with base := ⟨pl,bl::w.base.rest⟩}
+
+private def NativeLeadingOuterFixedCache (cache : Option (Bool × Bool)) (w : ResultReissue.Work) : Prop :=
+  ∀ a l, cache = some (a,l) → w.mode = .copy ∧ w.power.rest.head? = some a ∧ w.base.rest.head? = some l
+
+private theorem nativeLeadingOuterFixed_step {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingOuterMode bits) (ap zp mp : Nat) (bs : List Bool)
+    (w : ResultReissue.Work) (cache : Option (Bool × Bool))
+    (Seed : (c.workTapes 7,c.workTapePos 7) = (reverseLeadingBank bs.reverse,1-(bs.length : Int)))
+    (Safe : NativeLeadingOuterFixedSafe ap zp mp bs w) (Cache : NativeLeadingOuterFixedCache cache w)
+    (Live : 0 < nativeLeadingOuterSquareFuel w) :
+    nativeLeadingOuterMachine.step (nativeLeadingOuterFixedView c w cache) =
+        nativeLeadingOuterFixedView c (ResultReissue.tick w).1 none ∧
+      NativeLeadingOuterFixedSafe ap zp mp bs (ResultReissue.tick w).1 ∧
+      nativeLeadingOuterSquareFuel (ResultReissue.tick w).1+1 = nativeLeadingOuterSquareFuel w := by
+  obtain ⟨F,Same,Q⟩ := Safe
+  obtain ⟨R8,R9,R12,R13,RG,RL⟩ := nativeLeadingOuterFixed_readView c w cache bs Seed Same
+  cases Mode : w.mode with
+  | copy =>
+    simp only [Mode] at Q
+    obtain ⟨Len,BaseLen,A,M,G,j,PA,ZA,MA,LA,L⟩ := Q
+    cases P : w.power.rest with
+    | nil =>
+      have Y : w.retired.rest = [] := List.length_eq_zero_iff.mp
+        (by simpa only [P,List.length_nil] using Len.symm)
+      have B : w.base.rest = [] := List.length_eq_zero_iff.mp
+        (by simpa only [P,List.length_nil] using BaseLen.symm)
+      have NC : cache = none := by
+        cases cache with
+        | none => rfl
+        | some z =>
+          rcases z with ⟨a,l⟩
+          have H := (Cache a l rfl).2.1
+          simp [P] at H
+      obtain ⟨h,t,L',K⟩ := nativeLeadingPrep_guideUncons w j L
+      have Tick : ResultReissue.tick w = (nativeLeadingPrepTurn w h t,[]) := by
+        simp [ResultReissue.tick,Mode,P,Y,B,A,M,G,F,L',nativeLeadingPrepTurn]
+      rw [Tick]
+      refine ⟨?_,⟨F,Same,j,PA,ZA,MA,LA,K⟩,?_⟩
+      · apply nativeLeadingOuterFixed_fire c w _ cache .turn
+        · rw [NC] at R8 R9 R12 R13 RG RL
+          simp only [nativeLeadingOuterFixedTag,NC,Mode,nativeLeadingOuterRow,nativeLeadingOuterFixedCopy,
+            R8,R9,R12,R13,RG,RL,P,Y,B,A,M,G,List.head?_nil,NativeOuterSquareEdge.fixedAction]
+        · refine nativeLeadingOuterFixed_shapeApply c w _ cache .turn ?_ rfl ?_
+          · refine nativeLeadingOuterSquare_apply c false w _ .turn rfl rfl rfl ?_ ?_ ?_ ?_ ?_
+            · cases q : w.priorRoles <;> exact nativeLeadingPrep_hold _
+            · cases q : w.priorRoles <;> exact nativeLeadingPrep_hold _
+            · cases q : w.priorRoles <;> exact nativeLeadingPrep_hold _
+            · exact nativeLeadingPrep_hold _
+            · intro i
+              simp [NativeOuterSquareEdge.action,nativeLeadingOuterSquareTurn,nativeLeadingPrepEffect,
+                nativeLeadingPrepGuideLane,nativeLeadingPrepTurn,L',G,List.reverse_cons,SignType.cast]
+          · simp [nativeLeadingOuterFixed_effect7,nativeLeadingPrepTurn,SignType.cast]
+      · simp only [nativeLeadingOuterSquareFuel,nativeLeadingPrepTurn,Mode,P,List.length_nil,L',List.length_cons]
+        omega
+    | cons a xs =>
+      cases Y : w.retired.rest with
+      | nil => simp [P,Y] at Len
+      | cons y ys =>
+        cases B : w.base.rest with
+        | nil => simp [P,B] at BaseLen
+        | cons l ls =>
+          let w' := nativeLeadingOuterFixedCopyNext w a y l xs ys ls
+          have NY : xs.length = ys.length := by simpa [P,Y] using Len
+          have NB : xs.length = ls.length := by simpa [P,B] using BaseLen
+          have Tick : ResultReissue.tick w = (w',[]) := by
+            rcases w with ⟨md,fl,roles,power,retired,zero,mul,base,modulus,left,here⟩
+            rcases power with ⟨pp,pr⟩
+            rcases retired with ⟨yp,yr⟩
+            rcases zero with ⟨zp,zr⟩
+            rcases mul with ⟨mp',mr⟩
+            rcases base with ⟨bp,br⟩
+            change md = .copy at Mode
+            change fl = .fixed at F
+            change pr = a :: xs at P
+            change yr = y :: ys at Y
+            change zr = [] at A
+            change mr = [] at M
+            change br = l :: ls at B
+            change here = [] at G
+            subst md fl pr yr zr mr br here
+            rfl
+          rw [Tick]
+          refine ⟨?_,?_,?_⟩
+          · apply nativeLeadingOuterFixed_fire c w w' cache (.copy l)
+            · cases CacheEq : cache with
+              | none =>
+                rw [CacheEq] at R8 R9 R12 R13 RG RL
+                simp only [nativeLeadingOuterFixedTag,Mode,nativeLeadingOuterRow,nativeLeadingOuterFixedCopy,
+                  R8,R9,R12,R13,RG,RL,P,Y,B,A,M,G,List.head?_cons,List.head?_nil,NativeOuterSquareEdge.fixedAction]
+              | some z =>
+                rcases z with ⟨a',l'⟩
+                have EQ := Cache a' l' CacheEq
+                have Ea : a = a' := Option.some.inj (by simpa only [P,List.head?_cons] using EQ.2.1)
+                have El : l = l' := Option.some.inj (by simpa only [B,List.head?_cons] using EQ.2.2)
+                subst a' l'
+                rw [CacheEq] at R9 R12 R13 RG
+                simp only [nativeLeadingOuterFixedTag,nativeLeadingOuterRow,nativeLeadingOuterFixedRow,
+                  R9,R12,R13,RG,Y,A,M,G,List.head?_cons,List.head?_nil,NativeOuterSquareEdge.fixedAction]
+            · refine nativeLeadingOuterFixed_shapeApply c w w' cache (.copy l) ?_ ?_ ?_
+              · refine nativeLeadingOuterSquare_apply c false w w' (.copy l) rfl rfl
+                  (by simp [w',nativeLeadingOuterFixedCopyNext,nativeLeadingPrepCopyNext,Mode,
+                    nativeLeadingOuterSquareTag,NativeOuterSquareEdge.action,nativeLeadingOuterReissueColumn])
+                  ?_ ?_ ?_ ?_ ?_
+                · cases q : w.priorRoles <;> exact nativeLeadingPrep_wordAdvance _ _ _ P
+                · cases q : w.priorRoles <;> exact nativeLeadingPrep_wordAdvance _ _ _ Y
+                · cases q : w.priorRoles <;> exact nativeLeadingPrep_wordAppend _ _ A
+                · cases q : w.priorRoles <;> exact nativeLeadingPrep_wordAppend _ _ M
+                · intro i
+                  have H : Function.update (nativeLeadingPrepGuideTape w.left.reverse i) (w.left.length : Int)
+                      (some false) = nativeLeadingPrepGuideTape (w.left.reverse++[nativeLeadingPrepDummy]) i := by
+                    simpa only [List.length_reverse] using nativeLeadingPrep_guSnoc w.left.reverse i
+                  have E : ((NativeOuterSquareEdge.copy l).action w.priorRoles false).workTapes (Fin.natAdd 14 i) =
+                      (some (some false),.pos) := by cases q : w.priorRoles <;> fin_cases i <;> rfl
+                  rw [E]
+                  refine Prod.ext ?_ ?_
+                  · change Function.update (nativeLeadingPrepGuideTape (w.left.reverse++w.here) i)
+                        (w.left.length : Int) (some false) =
+                      nativeLeadingPrepGuideTape ((nativeLeadingPrepDummy::w.left).reverse++w.here) i
+                    simp only [G,List.reverse_cons,List.append_nil]
+                    exact H
+                  · change (w.left.length : Int)+1 = ((nativeLeadingPrepDummy::w.left).length : Int)
+                    simp
+              · simp [w',nativeLeadingOuterFixedCopyNext,nativeLeadingPrepCopyNext,Mode,
+                  nativeLeadingOuterFixedTag,NativeOuterSquareEdge.fixedAction,
+                  nativeLeadingOuterFixedColumn,nativeLeadingOuterReissueColumn]
+              · rw [nativeLeadingOuterFixed_effect7]
+                change c.workTapePos 7+(w.base.past.length : Int)+1 =
+                  c.workTapePos 7+((l::w.base.past).length : Int)
+                simp only [List.length_cons]
+                omega
+          · have L' : nativeLeadingPrepDummy::w.left =
+                  List.replicate (j+1) nativeLeadingPrepDummy ++ [.start] := by
+              simpa only [List.replicate_succ,List.cons_append] using congrArg (List.cons nativeLeadingPrepDummy) L
+            have Same' : nativeLeadingPrepWhole w'.base = bs := by
+              have H : nativeLeadingPrepWhole w'.base = nativeLeadingPrepWhole w.base := by
+                change (l::w.base.past).reverse++ls = w.base.past.reverse++w.base.rest
+                simp only [B,List.reverse_cons,List.append_assoc,List.singleton_append]
+              exact H.trans Same
+            simp only [NativeLeadingOuterFixedSafe,w',nativeLeadingOuterFixedCopyNext,nativeLeadingPrepCopyNext,Mode]
+            exact ⟨F,Same',NY,NB,True.intro,True.intro,G,j+1,
+              congrArg (· + 1) PA,congrArg (· + 1) ZA,congrArg (· + 1) MA,congrArg (· + 1) LA,L'⟩
+          · have L1 : 1 ≤ w.left.length := by rw [L]; simp [List.length_append]
+            simp only [nativeLeadingOuterSquareFuel,w',nativeLeadingOuterFixedCopyNext,
+              nativeLeadingPrepCopyNext,Mode,WordHead.advance,P,List.length_cons]
+            omega
+  | back =>
+    simp only [Mode] at Q
+    obtain ⟨j,PA,ZA,MA,LA,LG⟩ := Q
+    have NC : cache = none := by
+      cases cache with
+      | none => rfl
+      | some z =>
+        rcases z with ⟨a,l⟩
+        have H := (Cache a l rfl).1
+        rw [Mode] at H
+        cases H
+    rw [NC] at RG
+    cases j with
+    | zero =>
+      have G : w.here = [.start] := congrArg Prod.snd LG
+      have Left : w.left = [] := congrArg Prod.fst LG
+      have Tick : ResultReissue.tick w = (nativeLeadingPrepFinish w,[]) := by
+        simp [ResultReissue.tick,Mode,G,nativeLeadingPrepFinish]
+      rw [Tick]
+      refine ⟨?_,⟨F,Same,True.intro⟩,?_⟩
+      · apply nativeLeadingOuterFixed_fire c w _ cache .release
+        · simp only [nativeLeadingOuterFixedTag,NC,Mode,nativeLeadingOuterRow,nativeLeadingOuterFixedBack,
+            RG,G,List.head?_cons,NativeOuterSquareEdge.fixedAction]
+        · refine nativeLeadingOuterFixed_shapeApply c w _ cache .release ?_ rfl ?_
+          · refine nativeLeadingOuterSquare_apply c false w _ .release rfl rfl rfl ?_ ?_ ?_ ?_ ?_
+            · cases q : w.priorRoles <;> exact nativeLeadingPrep_hold _
+            · cases q : w.priorRoles <;> exact nativeLeadingPrep_hold _
+            · cases q : w.priorRoles <;> exact nativeLeadingPrep_hold _
+            · exact nativeLeadingPrep_hold _
+            · intro i
+              simp [NativeOuterSquareEdge.action,nativeLeadingOuterSquareRelease,nativeLeadingPrepEffect,
+                nativeLeadingPrepGuideLane,nativeLeadingPrepFinish,G,Left,SignType.cast]
+          · simp [nativeLeadingOuterFixed_effect7,nativeLeadingPrepFinish,SignType.cast]
+      · simp only [nativeLeadingOuterSquareFuel,nativeLeadingPrepFinish,Mode,Left,List.length_nil]
+    | succ k =>
+      have L : w.left = List.replicate k nativeLeadingPrepDummy ++ [.start] := congrArg Prod.fst LG
+      have G : w.here = [nativeLeadingPrepDummy] := congrArg Prod.snd LG
+      obtain ⟨h,t,L',Lower⟩ := nativeLeadingPrep_guideUncons w k L
+      obtain ⟨bp,pp,P⟩ := List.exists_cons_of_ne_nil (show w.power.past ≠ [] from by
+          intro H; simp only [H,List.length_nil] at PA; omega)
+      obtain ⟨bz,pz,A⟩ := List.exists_cons_of_ne_nil (show w.zero.past ≠ [] from by
+          intro H; simp only [H,List.length_nil] at ZA; omega)
+      obtain ⟨bm,pm,M⟩ := List.exists_cons_of_ne_nil (show w.multiplier.past ≠ [] from by
+          intro H; simp only [H,List.length_nil] at MA; omega)
+      obtain ⟨bl,pl,B⟩ := List.exists_cons_of_ne_nil (show w.base.past ≠ [] from by
+          intro H; simp only [H,List.length_nil] at LA; omega)
+      have KP : pp.length = ap+k := by simp only [P,List.length_cons] at PA; omega
+      have KA : pz.length = zp+k := by simp only [A,List.length_cons] at ZA; omega
+      have KM : pm.length = mp+k := by simp only [M,List.length_cons] at MA; omega
+      have KL : pl.length = k := by simp only [B,List.length_cons] at LA; omega
+      let w' := nativeLeadingOuterFixedPopNext w bp bz bm bl pp pz pm pl h t
+      have Tick : ResultReissue.tick w = (w',[]) := by
+        rcases w with ⟨md,fl,roles,power,retired,zero,mul,base,modulus,left,here⟩
+        rcases power with ⟨p0,pr⟩
+        rcases zero with ⟨z0,zr⟩
+        rcases mul with ⟨m0,mr⟩
+        rcases base with ⟨b0,br⟩
+        change md = .back at Mode
+        change fl = .fixed at F
+        change p0 = bp :: pp at P
+        change z0 = bz :: pz at A
+        change m0 = bm :: pm at M
+        change b0 = bl :: pl at B
+        change left = h :: t at L'
+        change here = [nativeLeadingPrepDummy] at G
+        subst md fl p0 z0 m0 b0 left here
+        rfl
+      have S : nativeLeadingPrepWhole w'.base = bs := by
+        have H : nativeLeadingPrepWhole w'.base = nativeLeadingPrepWhole w.base := by
+          change pl.reverse++bl::w.base.rest = w.base.past.reverse++w.base.rest
+          simp only [B,List.reverse_cons,List.append_assoc,List.singleton_append]
+        exact H.trans Same
+      rw [Tick]
+      refine ⟨?_,?_,?_⟩
+      · apply nativeLeadingOuterFixed_fire c w w' cache .pop
+        · simp only [nativeLeadingOuterFixedTag,NC,Mode,nativeLeadingOuterRow,nativeLeadingOuterFixedBack,
+              RG,G,List.head?_cons,nativeLeadingPrepDummy,NativeOuterSquareEdge.fixedAction]
+        · refine nativeLeadingOuterFixed_shapeApply c w w' cache .pop ?_ ?_ ?_
+          · refine nativeLeadingOuterSquare_apply c false w w' .pop rfl rfl
+              (by simp [w',nativeLeadingOuterFixedPopNext,nativeLeadingPrepPopNext,Mode,
+                nativeLeadingOuterSquareTag,NativeOuterSquareEdge.action,nativeLeadingOuterSquarePop])
+                ?_ ?_ ?_ ?_ ?_
+            · cases q : w.priorRoles <;> exact nativeLeadingPrep_wordBack _ _ _ P
+            · cases q : w.priorRoles <;> exact nativeLeadingPrep_hold _
+            · cases q : w.priorRoles <;> exact nativeLeadingPrep_wordBack _ _ _ A
+            · cases q : w.priorRoles <;> exact nativeLeadingPrep_wordBack _ _ _ M
+            · intro i
+              have E : (NativeOuterSquareEdge.pop.action w.priorRoles false).workTapes (Fin.natAdd 14 i) =
+                  (some none,.neg) := by fin_cases i <;> rfl
+              rw [E]
+              refine Prod.ext ?_ ?_
+              · change Function.update (nativeLeadingPrepGuideTape (w.left.reverse++w.here) i)
+                  (w.left.length : Int) none = nativeLeadingPrepGuideTape (t.reverse++[h]) i
+                rw [L',G]
+                have H := nativeLeadingPrep_guErase (h::t).reverse i
+                rw [List.length_reverse] at H
+                simpa only [List.reverse_cons] using H
+              · change (w.left.length : Int)+(-1) = (t.length : Int)
+                rw [L',List.length_cons]
+                omega
+          · simp [w',nativeLeadingOuterFixedPopNext,nativeLeadingPrepPopNext,Mode,
+              nativeLeadingOuterFixedTag,NativeOuterSquareEdge.fixedAction,nativeLeadingOuterFixedPop]
+          · simp only [nativeLeadingOuterFixed_effect7,w',nativeLeadingOuterFixedPopNext,B,List.length_cons,
+              SignType.cast]
+            omega
+      · change NativeLeadingOuterFixedSafe ap zp mp bs w'
+        unfold NativeLeadingOuterFixedSafe
+        have Back : w'.mode = .back := Mode
+        rw [Back]
+        exact ⟨F,S,k,KP,KA,KM,KL,Lower⟩
+      · simp only [nativeLeadingOuterSquareFuel,w',nativeLeadingOuterFixedPopNext,nativeLeadingPrepPopNext,
+          Mode,L',List.length_cons]
+  | ready => simp [nativeLeadingOuterSquareFuel,Mode] at Live
+  | bad => simp [nativeLeadingOuterSquareFuel,Mode] at Live
+
+private theorem nativeLeadingOuterFixed_run {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingOuterMode bits) (ap zp mp n : Nat) (bs : List Bool)
+    (w : ResultReissue.Work) (cache : Option (Bool × Bool))
+    (Seed : (c.workTapes 7,c.workTapePos 7) = (reverseLeadingBank bs.reverse,1-(bs.length : Int)))
+    (Safe : NativeLeadingOuterFixedSafe ap zp mp bs w) (Cache : NativeLeadingOuterFixedCache cache w)
+    (Exact : nativeLeadingOuterSquareFuel w = n) :
+    nativeLeadingOuterMachine.runFrom (nativeLeadingOuterFixedView c w cache) n =
+      nativeLeadingOuterFixedView c (execute ResultReissue.tick n w).1
+        (if n = 0 then cache else none) := by
+  induction n generalizing w cache with
+  | zero => rfl
+  | succ n ih =>
+    obtain ⟨Step,S,R⟩ :=
+      nativeLeadingOuterFixed_step c ap zp mp bs w cache Seed Safe Cache (by rw [Exact]; omega)
+    simp only [Turing.MultiTapeTM.runFrom,Function.iterate_succ_apply,execute.eq_2,Nat.succ_ne_zero,ite_false]
+    change nativeLeadingOuterMachine.runFrom
+      (nativeLeadingOuterMachine.step (nativeLeadingOuterFixedView c w cache)) n =
+        nativeLeadingOuterFixedView c (execute ResultReissue.tick n (ResultReissue.tick w).1).1 none
+    rw [Step]
+    have C : NativeLeadingOuterFixedCache none (ResultReissue.tick w).1 := by intro a l H; cases H
+    simpa only [ite_self] using ih (ResultReissue.tick w).1 none S C (by omega)
+
+/-- Consume the actual cached true dispatch and all paid fixed
+reissue rows, without a new setup clock or any exponent read. -/
+private theorem nativeLeadingOuter_fixedReissue_fromIssuedBoundary (f : (ZMod p)[X])
+    (v : Turing.Cfg 19 Bool NativeLeadingCabMode (PublicSerialIngress.encode f))
+    (q : TapeRoles) (n a x : Nat) (pa py po pm seen : List Bool)
+    (N : n = PublicNonmonicPowerIngress.mountedWidth p)
+    (Frame : let r := cycleFrameAt q n a x p pa py po pm seen []
+      v = nativeLeadingCabRoleView v true false (.boundary r))
+    (Lead : NativeLeadingSignedLeading f v) :
+    let inlet := (nativeLeadingOuterTake q true v.workTapeSymbols).apply (nativeLeadingOuterEmbed v)
+    let target := cycleFrameAt q.next n 0 a p po pa ((canonicalBits n x).reverse++py)
+      pm seen (canonicalBits n f.leadingCoeff.val)
+    let out := nativeLeadingOuterMachine.runFrom (nativeLeadingOuterEmbed v) (1+(2*n+2))
+    out = nativeLeadingOuterEmbed (nativeLeadingCabRoleView (nativeLeadingOuterUnstate inlet) false false
+      (.boundary target)) ∧
+    (out.workTapes 11,out.workTapePos 11) = (v.workTapes 11,v.workTapePos 11) ∧
+    NativeLeadingSignedLeading f out := by
+  dsimp only at Frame ⊢
+  let r := cycleFrameAt q n a x p pa py po pm seen []
+  let bs := rawWord f.leadingCoeff ++ [false]
+  let w := ResultReissue.begin .fixed r ⟨[],bs⟩
+  let inlet := (nativeLeadingOuterTake q true v.workTapeSymbols).apply (nativeLeadingOuterEmbed v)
+  let target := cycleFrameAt q.next n 0 a p po pa ((canonicalBits n x).reverse++py)
+    pm seen (canonicalBits n f.leadingCoeff.val)
+  let out := nativeLeadingOuterMachine.runFrom (nativeLeadingOuterEmbed v) (1+(2*n+2))
+  have V : v = nativeLeadingCabRoleView v true false (.boundary r) := Frame
+  have B : bs = canonicalBits n f.leadingCoeff.val := by rw [N]; exact PublicNonmonicPowerIngress.padded_word _
+  have Pn : 0 < n := by rw [N]; unfold PublicNonmonicPowerIngress.mountedWidth; omega
+  have Q : v.state = some (.inr (.rotatedBoundary true q)) := congrArg Turing.Cfg.state V
+  have Empty : v.workTapeSymbols 13 = none :=
+    (congrArg (fun z => z.workTapeSymbols 13) V).trans (nativeLeadingPrep_wordHead ⟨seen,[]⟩)
+  let xs := (PrimeFieldTapeLedger.ReducedAddTape.encode n a x p).map Digit.x
+  have Xp : 0 < xs.length := by simpa only [xs,List.length_map,encode_length] using Pn
+  have Lp : 0 < bs.length := by simp [bs]
+  let a₀ := xs[0]'Xp
+  let l := bs[0]'Lp
+  have XH : xs.head? = some a₀ := by
+    simpa only [List.head?_eq_getElem?] using (List.getElem?_eq_getElem Xp : xs[0]? = some a₀)
+  have LH : bs.head? = some l := by
+    simpa only [List.head?_eq_getElem?] using (List.getElem?_eq_getElem Lp : bs[0]? = some l)
+  have Acc : v.workTapeSymbols (nativeLeadingCabRoleReaders q).1 = some a₀ := by
+    have H := (congrArg (fun z => z.workTapeSymbols (nativeLeadingCabRoleReaders q).1) V).trans
+      (nativeLeadingOuter_accHead v true r)
+    simp only [r,cycleFrameAt,select_issue] at H
+    exact H.trans XH
+  have LP : (v.workTapes 7,v.workTapePos 7) = (reverseLeadingBank bs.reverse,1-(bs.length : Int)) := Lead
+  have Low : v.workTapeSymbols 7 = some l := by
+    change v.workTapes 7 (v.workTapePos 7) = _
+    have LT : v.workTapes 7 = reverseLeadingBank bs.reverse := congrArg Prod.fst LP
+    have LP₀ : v.workTapePos 7 = 1-(bs.length : Int) := congrArg Prod.snd LP
+    rw [LT,LP₀]
+    have H : reverseLeadingBank bs.reverse (1-(bs.length : Int)) = bs.head? := by
+      simpa only [Int.natCast_zero,Int.add_zero,List.head?_eq_getElem?] using reverseLeadingBank_read bs 0
+    exact H.trans LH
+  have Read : nativeLeadingOuterMachine.step (nativeLeadingOuterEmbed v) = inlet :=
+    nativeLeadingOuter_atCut v q true Q Empty
+  obtain ⟨T,_,_,Move⟩ := nativeLeadingOuter_takeFields v q true
+  have Holds (i : Fin 19) : inlet.workTapePos i = v.workTapePos i :=
+    (Move i).trans (Int.add_zero _)
+  have Seed : (inlet.workTapes 7,inlet.workTapePos 7) =
+      (reverseLeadingBank bs.reverse,1-(bs.length : Int)) :=
+    (Prod.ext (congrFun T 7) (Holds 7)).trans LP
+  have Issue : ResultReissue.issue w = {r with roles := q.next} := by
+    simp only [w,ResultReissue.issue,ResultReissue.begin,r,cycleFrameAt,select_issue]
+  let cache : Option (Bool × Bool) := some (a₀,l)
+  have Maker : NativeLeadingOuterFixedCache cache w := by
+    intro a₁ l₁ Found
+    have H : (a₀,l) = (a₁,l₁) := Option.some.inj Found
+    have E₁ : a₀ = a₁ := congrArg Prod.fst H
+    have E₂ : l = l₁ := congrArg Prod.snd H
+    refine ⟨rfl,?_,?_⟩
+    · simpa only [w,ResultReissue.begin,r,cycleFrameAt,select_issue,xs,E₁] using XH
+    · exact LH.trans (congrArg some E₂)
+  have Tapes (i : Fin 19) : (nativeLeadingOuterFixedView inlet w cache).workTapes i = inlet.workTapes i := by
+    have H := congrFun (congrArg Turing.Cfg.workTapes V) i
+    change (nativeLeadingOuterEmbed (nativeLeadingCabRoleView (nativeLeadingOuterUnstate inlet) false false
+      (.boundary (ResultReissue.issue w)))).workTapes i = _
+    rw [Issue]
+    cases q <;> fin_cases i <;> first | rfl | exact H.symm.trans (congrFun T _).symm
+  have Place (i : Fin 19) : (nativeLeadingOuterFixedView inlet w cache).workTapePos i = inlet.workTapePos i := by
+    have H := congrFun (congrArg Turing.Cfg.workTapePos V) i
+    unfold nativeLeadingOuterFixedView nativeLeadingOuterSquareView
+    rw [Issue]
+    cases q <;> fin_cases i <;> first
+      | rfl
+      | exact Int.add_zero _
+      | exact H.symm.trans (Holds _).symm
+  have Tag : inlet.state = (nativeLeadingOuterFixedView inlet w cache).state := by
+    simp [inlet,nativeLeadingOuterTake,nativeLeadingOuterMove,Acc,Low,Turing.Action.apply,
+      nativeLeadingOuterFixedView,nativeLeadingOuterFixedTag,cache,w,ResultReissue.begin,r,cycleFrameAt]
+  have Here : inlet = nativeLeadingOuterFixedView inlet w cache :=
+    Turing.Cfg.ext Tag rfl (funext fun i => (Tapes i).symm) (funext fun i => (Place i).symm) rfl
+  have Safe : NativeLeadingOuterFixedSafe pa.length po.length seen.length bs w := by
+    cases q <;> refine ⟨rfl,rfl,?_,?_,rfl,rfl,rfl,0,rfl,rfl,rfl,rfl,rfl⟩ <;>
+      simp only [w,ResultReissue.begin,r,cycleFrameAt,select_issue,List.length_map,encode_length,B,canonicalBits_length]
+  have Fuel : nativeLeadingOuterSquareFuel w = 2*n+2 := by
+    simp [nativeLeadingOuterSquareFuel,w,ResultReissue.begin,r,cycleFrameAt,select_issue,encode_length]
+  obtain ⟨z,Logic,Mode,Base,R⟩ := ResultReissue.remount .fixed q n a x p f.leadingCoeff.val pa py po pm seen []
+  have Cast : (execute ResultReissue.tick (2*n+2) w).1 = z := by
+    have L := congrArg Prod.fst Logic
+    simpa only [w,r,B] using L
+  have Ready : ResultReissue.issue z = target := R
+  have Final : nativeLeadingOuterFixedView inlet z none =
+      nativeLeadingOuterEmbed (nativeLeadingCabRoleView (nativeLeadingOuterUnstate inlet) false false
+        (.boundary target)) := by
+    unfold nativeLeadingOuterFixedView nativeLeadingOuterSquareView
+    rw [Ready]
+    have State : z.priorRoles.next = q.next := congrArg CycleFrame.roles Ready
+    refine Turing.Cfg.ext ?_ rfl rfl ?_ rfl
+    · simp only [nativeLeadingOuterFixedTag,Mode,State,target,cycleFrameAt,nativeLeadingOuterEmbed,
+        Turing.Cfg.mapState,nativeLeadingCabRoleView,nativeLeadingCabRoleShadow,Option.map_some]
+    · funext i
+      fin_cases i <;> first
+      | rfl
+      | change inlet.workTapePos 7+(z.base.past.length : Int) = inlet.workTapePos 7
+        have BP : z.base.past.length = 0 := congrArg (fun t : WordHead => t.past.length) Base
+        exact (congrArg (fun j : Nat => inlet.workTapePos 7+(j : Int)) BP).trans (Int.add_zero _)
+  have Continue : nativeLeadingOuterMachine.runFrom (nativeLeadingOuterFixedView inlet w cache) (2*n+2) =
+      nativeLeadingOuterFixedView inlet z none := by
+    have L := nativeLeadingOuterFixed_run inlet pa.length po.length seen.length (2*n+2) bs w cache Seed Safe Maker Fuel
+    rw [Cast,ite_eq_right (by omega : 2*n+2 ≠ 0)] at L
+    exact L
+  have Paid : out = nativeLeadingOuterEmbed
+      (nativeLeadingCabRoleView (nativeLeadingOuterUnstate inlet) false false (.boundary target)) :=
+    (nativeLeadingOuter_runAdd (nativeLeadingOuterEmbed v) 1 (2*n+2)).trans
+      ((congrArg (fun z => nativeLeadingOuterMachine.runFrom z (2*n+2)) Read).trans
+        ((congrArg (fun z => nativeLeadingOuterMachine.runFrom z (2*n+2)) Here).trans (Continue.trans Final)))
+  have H₇ : (out.workTapes 7,out.workTapePos 7) = (inlet.workTapes 7,inlet.workTapePos 7) :=
+    congrArg (fun z => (z.workTapes 7,z.workTapePos 7)) Paid
+  have H₁₁ : (out.workTapes 11,out.workTapePos 11) = (inlet.workTapes 11,inlet.workTapePos 11) :=
+    congrArg (fun z => (z.workTapes 11,z.workTapePos 11)) Paid
+  exact ⟨Paid,H₁₁.trans (Prod.ext (congrFun T 11) (Holds 11)),H₇.trans Seed⟩
+
+/-- The first genuinely true outer bit, when the issued input has it
+at index one, reaches the full fixed multiplier admission on the
+original board. This does not yet execute the fixed multiplication. -/
+theorem nativeLeadingOuter_firstFixedAdmitted_encoded_from_findTop
+    (f : (ZMod p)[X]) (hf : 2 ≤ f.natDegree)
+    (TrueBit : ((subtract (canonicalBits (rawWidth p+1) p) .first false).1.reverse)[1]? = some true) :
+    let ps := canonicalBits (rawWidth p+1) p
+    let n := ps.length
+    let T := ((paddedCoefficients (dense f)).length+1)+(2*n+1)
+    let e := (subtract ps .first false).1.reverse
+    let g := nativeLeadingCabEmbed (nativeLeadingPowerReserve (nativeLeadingExponentStart f))
+    ∃ (k : Nat) (q₀ q : TapeRoles) (x : Nat) (pa py po : List Bool),
+      k ≤ (T+2)+(2*n+1) ∧ x < p ∧
+      let J := k+((12*n+20)*n+1)
+      let v := nativeLeadingCabMachine.runFrom g J
+      let first := (nativeLeadingOuterTake q₀ false v.workTapeSymbols).apply (nativeLeadingOuterEmbed v)
+      let seen := (canonicalBits n 1).reverse
+      let r := cycleFrameAt q n 1 x p pa py po [] (seen++seen) []
+      let last := nativeLeadingCabRoleView (nativeLeadingOuterUnstate first) true false (.boundary r)
+      let inlet := (nativeLeadingOuterTake q true last.workTapeSymbols).apply (nativeLeadingOuterEmbed last)
+      let H := J+(1+(2*n+2))+(12*n+20)*n
+      let target := cycleFrameAt q.next n 0 1 p po pa ((canonicalBits n x).reverse++py)
+        [] (seen++seen) (canonicalBits n f.leadingCoeff.val)
+      let out := nativeLeadingOuterMachine.runFrom (nativeLeadingOuterEmbed g) (H+(1+(2*n+2)))
+      out = nativeLeadingOuterEmbed (nativeLeadingCabRoleView (nativeLeadingOuterUnstate inlet) false false
+        (.boundary target)) ∧ NativeLeadingSignedLeading f out ∧
+      out.workTapePos 11 = 3-(n : Int) ∧
+      ∀ i : Nat, out.workTapes 11 (out.workTapePos 11+(i : Int)) = e[i+2]? := by
+  dsimp only
+  let ps := canonicalBits (rawWidth p+1) p
+  let n := ps.length
+  let e := (subtract ps .first false).1.reverse
+  let g := nativeLeadingCabEmbed (nativeLeadingPowerReserve (nativeLeadingExponentStart f))
+  let initial := nativeLeadingOuterEmbed g
+  let seen := (canonicalBits n 1).reverse
+  obtain ⟨k,q₀,q,b,x,pa,py,po,Hk,X,Bit,Ready,_,Exp,Pos,_,Lead⟩ :=
+    nativeLeadingOuter_secondSquareTerminalWithLeading f hf
+  have B : b = true := Option.some.inj (Bit.symm.trans TrueBit)
+  subst b
+  let J := k+((12*n+20)*n+1)
+  let v := nativeLeadingCabMachine.runFrom g J
+  let first := (nativeLeadingOuterTake q₀ false v.workTapeSymbols).apply (nativeLeadingOuterEmbed v)
+  let r := cycleFrameAt q n 1 x p pa py po [] (seen++seen) []
+  let anchor := nativeLeadingOuterUnstate first
+  let last := nativeLeadingCabRoleView anchor true false (.boundary r)
+  let inlet := (nativeLeadingOuterTake q true last.workTapeSymbols).apply (nativeLeadingOuterEmbed last)
+  let H := J+(1+(2*n+2))+(12*n+20)*n
+  let target := cycleFrameAt q.next n 0 1 p po pa ((canonicalBits n x).reverse++py)
+    [] (seen++seen) (canonicalBits n f.leadingCoeff.val)
+  let out := nativeLeadingOuterMachine.runFrom initial (H+(1+(2*n+2)))
+  have F : last = nativeLeadingCabRoleView last true false (.boundary r) :=
+    (nativeLeadingCab_boundaryView_idem anchor true r).symm
+  have N : n = PublicNonmonicPowerIngress.mountedWidth p := canonicalBits_length _ _
+  obtain ⟨Go,Park,LP⟩ := nativeLeadingOuter_fixedReissue_fromIssuedBoundary f last q n 1 x
+    pa py po [] (seen++seen) N F Lead
+  have Reach : nativeLeadingOuterMachine.runFrom initial H = nativeLeadingOuterEmbed last := Ready
+  let localOut := nativeLeadingOuterMachine.runFrom (nativeLeadingOuterEmbed last) (1+(2*n+2))
+  have Join : out = localOut :=
+    (nativeLeadingOuter_runAdd initial H (1+(2*n+2))).trans
+      (congrArg (fun z => nativeLeadingOuterMachine.runFrom z (1+(2*n+2))) Reach)
+  have Paid : out = nativeLeadingOuterEmbed (nativeLeadingCabRoleView (nativeLeadingOuterUnstate inlet) false false
+      (.boundary target)) := Join.trans Go
+  have Keep : (out.workTapes 11,out.workTapePos 11) =
+      ((nativeLeadingOuterMachine.runFrom initial H).workTapes 11,
+        (nativeLeadingOuterMachine.runFrom initial H).workTapePos 11) :=
+    (congrArg (fun z => (z.workTapes 11,z.workTapePos 11)) Join).trans
+      (Park.trans (congrArg (fun z => (z.workTapes 11,z.workTapePos 11)) Reach).symm)
+  have OutLead : NativeLeadingSignedLeading f out := by
+    have H₇ : (out.workTapes 7,out.workTapePos 7) = (localOut.workTapes 7,localOut.workTapePos 7) :=
+      congrArg (fun z => (z.workTapes 7,z.workTapePos 7)) Join
+    exact H₇.trans LP
+  refine ⟨k,q₀,q,x,pa,py,po,Hk,X,Paid,OutLead,(congrArg Prod.snd Keep).trans Pos,?_⟩
+  intro i
+  change out.workTapes 11 (out.workTapePos 11+(i : Int)) = e[i+2]?
+  have HT : out.workTapes 11 = (nativeLeadingOuterMachine.runFrom initial H).workTapes 11 := congrArg Prod.fst Keep
+  have HP : out.workTapePos 11 = (nativeLeadingOuterMachine.runFrom initial H).workTapePos 11 := congrArg Prod.snd Keep
+  rw [HT,HP]
+  exact Exp i
+
+
+/-- Run the occupied multiplier word already mounted in the canonical
+frame. The enclosing controller intercepts no row before its real
+blank boundary; no copied word, exponent or second trace is required. -/
+private theorem nativeLeadingOuter_roleLoopToEmpty {bits : List Bool}
+    (c : Turing.Cfg 19 Bool NativeLeadingCabMode bits) (pending : Bool)
+    (q : TapeRoles) (n a x p : Nat) (pa py po pm seen word : List Bool)
+    (Fit : p < 2^n) (A : a < p) (X : x < p) :
+    let s := cycleFrameAt q n a x p pa py po pm seen word
+    let r := runFramed n word.length s
+    nativeLeadingOuterMachine.runFrom (nativeLeadingOuterEmbed
+      (nativeLeadingCabRoleView c pending false (.boundary s))) ((12*n+20)*word.length) =
+      nativeLeadingOuterEmbed (nativeLeadingCabRoleView c pending false (.boundary r)) := by
+  dsimp only
+  exact nativeLeadingOuter_liftEndBoundary _ _ _ _ pending
+    (nativeLeadingCab_roleLoopToEmpty c pending q n a x p pa py po pm seen word Fit A X) rfl
+
+/-- Consume the first genuinely true fixed job on the original encoded
+board. The multiplier is the paid rail-7 copy from the preceding reissue;
+the signed leading and exponent rails stay parked during this product. -/
+theorem nativeLeadingOuter_firstFixedProduct_encoded_from_findTop
+    (f : (ZMod p)[X]) (hf : 2 ≤ f.natDegree)
+    (TrueBit : ((subtract (canonicalBits (rawWidth p+1) p) .first false).1.reverse)[1]? = some true) :
+    let ps := canonicalBits (rawWidth p+1) p
+    let n := ps.length
+    let T := ((paddedCoefficients (dense f)).length+1)+(2*n+1)
+    let e := (subtract ps .first false).1.reverse
+    let g := nativeLeadingCabEmbed (nativeLeadingPowerReserve (nativeLeadingExponentStart f))
+    ∃ (k : Nat) (q₀ q q' : TapeRoles) (x x' : Nat) (pa py po pa' py' po' : List Bool),
+      k ≤ (T+2)+(2*n+1) ∧ x' < p ∧
+      let J := k+((12*n+20)*n+1)
+      let v := nativeLeadingCabMachine.runFrom g J
+      let first := (nativeLeadingOuterTake q₀ false v.workTapeSymbols).apply (nativeLeadingOuterEmbed v)
+      let seen := (canonicalBits n 1).reverse
+      let r := cycleFrameAt q n 1 x p pa py po [] (seen++seen) []
+      let last := nativeLeadingCabRoleView (nativeLeadingOuterUnstate first) true false (.boundary r)
+      let inlet := (nativeLeadingOuterTake q true last.workTapeSymbols).apply (nativeLeadingOuterEmbed last)
+      let H := J+(1+(2*n+2))+(12*n+20)*n
+      let word := canonicalBits n f.leadingCoeff.val
+      let finished := cycleFrameAt q' n f.leadingCoeff.val x' p pa' py' po'
+        [] (word.reverse++(seen++seen)) []
+      let ready := nativeLeadingCabRoleView (nativeLeadingOuterUnstate inlet) false false (.boundary finished)
+      let C := H+(1+(2*n+2))+(12*n+20)*n
+      let out := nativeLeadingOuterMachine.runFrom (nativeLeadingOuterEmbed g) C
+      out = nativeLeadingOuterEmbed ready ∧ ready.workTapeSymbols 13 = none ∧
+      out.workTapes (nativeLeadingCabRoleReaders q').1 = cell (pa'.reverse++word) ∧
+      out.workTapePos (nativeLeadingCabRoleReaders q').1 = (pa'.length : Int) ∧
+      NativeLeadingSignedLeading f out ∧ out.workTapePos 11 = 3-(n : Int) ∧
+      ∀ i : Nat, out.workTapes 11 (out.workTapePos 11+(i : Int)) = e[i+2]? := by
+  dsimp only
+  let ps := canonicalBits (rawWidth p+1) p
+  let n := ps.length
+  let e := (subtract ps .first false).1.reverse
+  let g := nativeLeadingCabEmbed (nativeLeadingPowerReserve (nativeLeadingExponentStart f))
+  let initial := nativeLeadingOuterEmbed g
+  let seen := (canonicalBits n 1).reverse
+  let word := canonicalBits n f.leadingCoeff.val
+  obtain ⟨k,q₀,q,x,pa,py,po,Hk,_,Mounted,LP,Pos,Exp⟩ :=
+    nativeLeadingOuter_firstFixedAdmitted_encoded_from_findTop f hf TrueBit
+  let J := k+((12*n+20)*n+1)
+  let v := nativeLeadingCabMachine.runFrom g J
+  let first := (nativeLeadingOuterTake q₀ false v.workTapeSymbols).apply (nativeLeadingOuterEmbed v)
+  let r := cycleFrameAt q n 1 x p pa py po [] (seen++seen) []
+  let last := nativeLeadingCabRoleView (nativeLeadingOuterUnstate first) true false (.boundary r)
+  let inlet := (nativeLeadingOuterTake q true last.workTapeSymbols).apply (nativeLeadingOuterEmbed last)
+  let anchor := nativeLeadingOuterUnstate inlet
+  let H := J+(1+(2*n+2))+(12*n+20)*n
+  let S := H+(1+(2*n+2))
+  let M := (12*n+20)*n
+  let C := S+M
+  let target := cycleFrameAt q.next n 0 1 p po pa ((canonicalBits n x).reverse++py) [] (seen++seen) word
+  let start := nativeLeadingCabRoleView anchor false false (.boundary target)
+  let a := nativeLeadingOuterMachine.runFrom initial S
+  let rEnd := runFramed n word.length target
+  let atEnd := nativeLeadingCabRoleView anchor false false (.boundary rEnd)
+  let out := nativeLeadingOuterMachine.runFrom initial C
+  have On : a = nativeLeadingOuterEmbed start := Mounted
+  have N : n = rawWidth p+1 := canonicalBits_length _ _
+  have Fit : p < 2^n := by rw [N]; exact PublicNonmonicPowerIngress.mountedWidth_fits p
+  have Zero : 0 < p := (Fact.out : p.Prime).pos
+  have One : 1 < p := (Fact.out : p.Prime).one_lt
+  have Lval : f.leadingCoeff.val < p := ZMod.val_lt _
+  have W : word.length = n := canonicalBits_length _ _
+  have Run : nativeLeadingOuterMachine.runFrom (nativeLeadingOuterEmbed start) M =
+      nativeLeadingOuterEmbed atEnd := by
+    have X := nativeLeadingOuter_roleLoopToEmpty anchor false q.next n 0 1 p po pa
+      ((canonicalBits n x).reverse++py) [] (seen++seen) word Fit Zero One
+    change nativeLeadingOuterMachine.runFrom (nativeLeadingOuterEmbed start)
+      ((12*n+20)*word.length) = nativeLeadingOuterEmbed atEnd at X
+    rw [W] at X
+    exact X
+  have Paid : out = nativeLeadingOuterEmbed atEnd :=
+    (nativeLeadingOuter_runAdd initial S M).trans
+      ((congrArg (fun z => nativeLeadingOuterMachine.runFrom z M) On).trans Run)
+  obtain ⟨q',x',pa',py',po',X,Layout⟩ :=
+    nativeLeadingCab_finishedCanonical q.next n 0 1 p f.leadingCoeff.val
+      po pa ((canonicalBits n x).reverse++py) [] (seen++seen) Fit Zero One Lval
+  let finished := cycleFrameAt q' n f.leadingCoeff.val x' p pa' py' po'
+    [] (word.reverse++(seen++seen)) []
+  have F : rEnd = finished := by
+    have Value : (0+1*f.leadingCoeff.val)%p = f.leadingCoeff.val := by
+      rw [Nat.one_mul,Nat.zero_add,Nat.mod_eq_of_lt Lval]
+    change rEnd = cycleFrameAt q' n ((0+1*f.leadingCoeff.val)%p) x' p pa' py' po'
+      [] (word.reverse++(seen++seen)) [] at Layout
+    rw [Value] at Layout
+    exact Layout
+  let ready := nativeLeadingCabRoleView anchor false false (.boundary finished)
+  have Reach : out = nativeLeadingOuterEmbed ready :=
+    Paid.trans (congrArg (fun z => nativeLeadingOuterEmbed
+      (nativeLeadingCabRoleView anchor false false (.boundary z))) F)
+  have Blank : ready.workTapeSymbols 13 = none :=
+    nativeLeadingPrep_wordHead ⟨word.reverse++(seen++seen),[]⟩
+  have Lane : ready.workTapes (nativeLeadingCabRoleReaders q').1 = cell (pa'.reverse++word) := by
+    have D := encoded_left n f.leadingCoeff.val x' p
+    cases q' <;> change cell (pa'.reverse++
+      (PrimeFieldTapeLedger.ReducedAddTape.encode n f.leadingCoeff.val x' p).map Digit.x) = _
+    all_goals exact congrArg (fun w : List Bool => cell (pa'.reverse++w)) D
+  have P : ready.workTapePos (nativeLeadingCabRoleReaders q').1 = (pa'.length : Int) := by cases q' <;> rfl
+  have LPkeep : (out.workTapes 7,out.workTapePos 7) = (a.workTapes 7,a.workTapePos 7) :=
+    (congrArg (fun z => (z.workTapes 7,z.workTapePos 7)) Reach).trans
+      (congrArg (fun z => (z.workTapes 7,z.workTapePos 7)) On).symm
+  have Keep : (out.workTapes 11,out.workTapePos 11) = (a.workTapes 11,a.workTapePos 11) :=
+    (congrArg (fun z => (z.workTapes 11,z.workTapePos 11)) Reach).trans
+      (congrArg (fun z => (z.workTapes 11,z.workTapePos 11)) On).symm
+  have OutLead : NativeLeadingSignedLeading f out := LPkeep.trans LP
+  refine ⟨k,q₀,q,q',x,x',pa,py,po,pa',py',po',Hk,X,Reach,Blank,?_,?_,OutLead,?_,?_⟩
+  · exact (congrArg (fun z => z.workTapes (nativeLeadingCabRoleReaders q').1) Reach).trans Lane
+  · exact (congrArg (fun z => z.workTapePos (nativeLeadingCabRoleReaders q').1) Reach).trans P
+  · exact (congrArg Prod.snd Keep).trans Pos
+  · intro i
+    change out.workTapes 11 (out.workTapePos 11+(i : Int)) = e[i+2]?
+    have HT : out.workTapes 11 = a.workTapes 11 := congrArg Prod.fst Keep
+    have HP : out.workTapePos 11 = a.workTapePos 11 := congrArg Prod.snd Keep
+    rw [HT,HP]
+    exact Exp i
 
 end PrimeFieldTapeLedger.ReducedAddTape.PublicSerialIngress.NativeLoader
