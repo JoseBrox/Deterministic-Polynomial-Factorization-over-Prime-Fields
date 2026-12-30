@@ -3,6 +3,7 @@ module
 public import FactorizationAlgebra.RetainedIssuedFiniteOrbitTransport
 public import FactorizationAlgebra.RetainedUniformOrbitPrincipal
 public import FactorizationAlgebra.RetainedSealedOrbitRead
+public import FactorizationAlgebra.RetainedIssuedSignedOrbit
 
 @[expose] public section
 
@@ -291,6 +292,90 @@ theorem first_live_finite_of_ideal_map (hz : e D.zeta = D₀.zeta)
     show (roundedOrbitExponents U x : ℤ) = U (.inl x) from castU 0 x] using eq
 
 set_option maxHeartbeats 1300000 in
+open IssuedSignedOrbitTransport (pair cross_of_finite map_cross signed_orders) in
+private theorem live_finite_iterate_of_ideal_map (hz : e D.zeta = D₀.zeta)
+    (W : V) (U : V₀) (hW : ∀ x : P, 0 ≤ W (.inl x))
+    (hU : ∀ x : P₀, 0 ≤ U (.inl x))
+    (hMap : (effectiveAffineIdeal (roundedOrbitExponents W)).map ρ =
+      effectiveAffineIdeal (roundedOrbitExponents U))
+    (k : ℕ) (c : Lˣ)
+    (hOld : ∀ x : P, coverPrincipalFinsupp D c (.inl x) =
+      ((principalLambda (coverPrincipalFinsuppDeck D).toAddMonoidHom)^[k] W) (.inl x)) :
+    let _ : Algebra K E := e.toAlgebra
+    ∀ x : P₀,
+      coverPrincipalFinsupp D₀
+        (Units.map (FixedCoverCoordinates.coverMap (E := E) F Q).toMonoidHom c) (.inl x) =
+      ((principalLambda (coverPrincipalFinsuppDeck D₀).toAddMonoidHom)^[k] U) (.inl x) := by
+  classical
+  let _ : Algebra K E := e.toAlgebra
+  let _ : IsFractionRing B L :=
+    integralClosure.isFractionRing_of_finite_extension (RatFunc K) L
+  let _ : IsFractionRing B₀ L₀ :=
+    integralClosure.isFractionRing_of_finite_extension (RatFunc E) L₀
+  let _ : IsDedekindDomain B₀ := integralClosure.isDedekindDomain E[X] (RatFunc E) L₀
+  let M := FixedCoverCoordinates.coverMap (E := E) F Q
+  obtain ⟨a,b,hb,hab⟩ := IsFractionRing.div_surjective B (c : L)
+  have ha : a ≠ 0 := by
+    intro h
+    exact c.ne_zero (hab.symm.trans (by simp [h]))
+  have hb₁ := nonZeroDivisors.ne_zero hb
+  have hCross := cross_of_finite D W hW k a b ha hb₁ (fun x => by
+    rw [hab]
+    have H := hOld x
+    rw [coverPrincipalFinsupp_apply] at H
+    change coverAffinePrincipalCoeff F Q (c : L) x = _ at H
+    exact H)
+  have hCross₀ := map_cross e D hs hq D₀ hs₀ hq₀ hz
+    (effectiveAffineIdeal (roundedOrbitExponents W)) k a b hCross
+  rw [hMap] at hCross₀
+  let R := pair D₀ (effectiveAffineIdeal (roundedOrbitExponents U)) k
+  obtain ⟨hPos,hNeg,hSigned⟩ := signed_orders D₀ U hU k
+  have image_ne (z : B) (hz₁ : z ≠ 0) : ρ z ≠ 0 := by
+    intro hz₂
+    apply hz₁
+    apply IsIntegralClosure.algebraMap_injective B K[X] L
+    apply M.injective
+    simpa only [hz₂,map_zero] using coverMap_affine e D hs hq D₀ hs₀ hq₀ z
+  have ha₀ := image_ne a ha
+  have hb₀ := image_ne b hb₁
+  have hRatio : M (c : L) = algebraMap B₀ L₀ (ρ a) / algebraMap B₀ L₀ (ρ b) := by
+    rw [← hab,map_div₀]
+    exact congrArg₂ (fun x y : L₀ => x / y)
+      (coverMap_affine e D hs hq D₀ hs₀ hq₀ a) (coverMap_affine e D hs hq D₀ hs₀ hq₀ b)
+  dsimp only
+  intro x
+  let Ia : Ideal B₀ := Ideal.span {ρ a}
+  let Ib : Ideal B₀ := Ideal.span {ρ b}
+  have hIa : Ia ≠ ⊥ := fun h => ha₀ (Ideal.span_singleton_eq_bot.mp h)
+  have hIb : Ib ≠ ⊥ := fun h => hb₀ (Ideal.span_singleton_eq_bot.mp h)
+  let v (I : Ideal B₀) : ℤ :=
+    FractionalIdeal.count L₀ x (I : FractionalIdeal (nonZeroDivisors B₀) L₀)
+  have v_mul (I J : Ideal B₀) (hI : I ≠ ⊥) (hJ : J ≠ ⊥) :
+      v (I * J) = v I + v J := by
+    dsimp only [v]
+    rw [FractionalIdeal.coeIdeal_mul, FractionalIdeal.count_mul L₀ x
+      (FractionalIdeal.coeIdeal_ne_zero.mpr hI) (FractionalIdeal.coeIdeal_ne_zero.mpr hJ)]
+  have hAdd := congrArg v hCross₀
+  change v (Ia * R.2) = v (Ib * R.1) at hAdd
+  rw [v_mul _ _ hIa hNeg, v_mul _ _ hIb hPos] at hAdd
+  have hDiff := hSigned x
+  change v R.1 - v R.2 =
+    ((principalLambda (coverPrincipalFinsuppDeck D₀).toAddMonoidHom)^[k] U) (.inl x) at hDiff
+  have hCoeff := finitePrincipalCoeff_div_factors (ρ a) (ρ b) ha₀ hb₀ x
+  have hIa₀ : Ia ≠ 0 := by rwa [Ideal.zero_eq_bot]
+  have hIb₀ : Ib ≠ 0 := by rwa [Ideal.zero_eq_bot]
+  rw [← FractionalIdeal.count_coeIdeal L₀ x hIa₀,
+    ← FractionalIdeal.count_coeIdeal L₀ x hIb₀] at hCoeff
+  change coverAffinePrincipalCoeff F₀ Q (M (c : L)) x = _
+  rw [hRatio]
+  change coverAffinePrincipalCoeff F₀ Q _ x = v Ia - v Ib at hCoeff
+  have hBalance : v Ia - v Ib = v R.1 - v R.2 := by
+    have H : v Ia + v R.2 = v Ib + v R.1 := hAdd
+    simpa only [add_sub_add_right_eq_sub, add_sub_add_left_eq_sub] using
+      congrArg (fun z : ℤ => z - (v Ib + v R.2)) H
+  exact hCoeff.trans (hBalance.trans hDiff)
+
+set_option maxHeartbeats 1300000 in
 theorem transport_uniform (hz : e D.zeta = D₀.zeta) (p : FinishedFieldHandoff.Finished K Q u s)
     (W : V) (pole : ℤ)
     (hSpan : Submodule.span K[X] (Set.range fun i => readOld (DenseRefreshPivot.rows p.seed i)) =
@@ -504,17 +589,17 @@ theorem issue_from_uniform_seal
     exact (hRead.orders (tp i) hr₀).trans (ite_eq_right (fun h => hne (congrArg (scalar T) h)))
   exact ⟨U,⟨⟨j,G,out,target,hRun,hSem,hG,hTarget,hOff⟩⟩⟩
 
-/-- The same entered uniform issues carry the first aggregate's signed
+/-- The same entered uniform issues carry the aggregate's indexed signed
 witness across the literal adjacent field. No guard or norm is executed. -/
-theorem live_one_from_uniform_issues {sizes : Fin m → ℕ}
+theorem live_from_uniform_issues {sizes : Fin m → ℕ}
     (hP : P.map (scalar T) = F) (hz : scalar T D₀.zeta = D.zeta)
     (b : (i : Fin m) → Finished K Q (sizes i) s)
     (W : Fin m → SplitCoverDivisor P Q) (U : Fin m → SplitCoverDivisor F Q)
     (hBanks : ∀ i, RoundedBank D₀ hs₀ hq₀ (aggregatePacket (b i)) (W i))
     (g : Fin m → K[X])
     (hGeom : ∀ i, NextGeometry T D hs hq (b i) (U i) (g i))
-    (prev : MountedOwnerLive.Live D₀ 1 (∑ i, W i)) :
-    MountedOwnerLive.Live D 1 (∑ i, U i) := by
+    (k : ℕ) (prev : MountedOwnerLive.Live D₀ k (∑ i, W i)) :
+    MountedOwnerLive.Live D k (∑ i, U i) := by
   classical
   subst F
   let e := scalar T
@@ -566,12 +651,6 @@ theorem live_one_from_uniform_issues {sizes : Fin m → ℕ}
   let δ₂ := coverPrincipalFinsuppDeck D
   let lam1 := principalLambda δ₁.toAddMonoidHom
   let lam2 := principalLambda δ₂.toAddMonoidHom
-  have expand {ι : Type} (σ : (ι →₀ ℤ) →+ (ι →₀ ℤ)) (x : ι →₀ ℤ) (i : ι) :
-      ((principalLambda σ)^[2] x) i =
-        x i + (σ^[2] x) i - ((σ^[1] x) i + (σ^[1] x) i) := by
-    simp only [Function.iterate_succ_apply', Function.iterate_zero_apply, principalLambda,
-      AddMonoidHom.sub_apply, AddMonoidHom.id_apply, map_sub, sub_apply]
-    abel
   have normSeed₁ : retainedInfinityAt D₀ P.natDegree 0 = P.natDegree • terminalInfinitySeed D₀ :=
     terminalInfinityChain_normalized D₀ P.natDegree 0 (Nat.zero_le _)
   have normSeed₂ : retainedInfinityAt D (P.map e).natDegree 0 =
@@ -598,31 +677,44 @@ theorem live_one_from_uniform_issues {sizes : Fin m → ℕ}
       ScalarInfinityTransfer.terminal_seed_sheet D₀ D j]
   obtain ⟨c,hc⟩ := prev
   change coverPrincipalFinsupp D₀ c =
-    lam1^[2] X - retainedInfinityAt D₀ P.natDegree 0 at hc
+    lam1^[k+1] X - retainedInfinityAt D₀ P.natDegree 0 at hc
   let c' := Units.map (FixedCoverCoordinates.coverMap («E» := E) P Q).toMonoidHom c
   refine ⟨c',?_⟩
   change coverPrincipalFinsupp D c' =
-    lam2^[2] Y - retainedInfinityAt D (P.map e).natDegree 0
+    lam2^[k+1] Y - retainedInfinityAt D (P.map e).natDegree 0
   ext x
   cases x with
   | inl a =>
-    have H := first_live_finite_of_ideal_map e D₀ hs₀ hq₀ D hs hq hz X Y hX hY hXY c
+    have H := live_finite_iterate_of_ideal_map e D₀ hs₀ hq₀ D hs hq hz X Y hX hY hXY (k+1) c
       (fun p => by
         have h := DFunLike.congr_fun hc (.inl p)
         rw [sub_apply, seedFin₁ p, sub_zero] at h
-        exact h.trans (expand δ₁.toAddMonoidHom X (.inl p)))
+        exact h)
     rw [sub_apply, seedFin₂ a, sub_zero]
-    exact (H a).trans (expand δ₂.toAddMonoidHom Y (.inl a)).symm
+    exact H a
   | inr j =>
-    have hIter : (lam2^[2] Y) (.inr j) = (lam1^[2] X) (.inr j) :=
+    have hIter : (lam2^[k+1] Y) (.inr j) = (lam1^[k+1] X) (.inr j) :=
       ScalarInfinityTransfer.shifted_sheet_iterates D₀ D X Y 0
-        (fun i => (hSheets i).trans (add_zero _).symm) 1 j
+        (fun i => (hSheets i).trans (add_zero _).symm) k j
     calc
       _ = coverPrincipalFinsupp D₀ c (.inr j) :=
         ScalarInfinityTransfer.order_transport D₀ D hq hz j (c : CoverFunctionField P Q)
-      _ = (lam1^[2] X - retainedInfinityAt D₀ P.natDegree 0) (.inr j) :=
+      _ = (lam1^[k+1] X - retainedInfinityAt D₀ P.natDegree 0) (.inr j) :=
         DFunLike.congr_fun hc (.inr j)
       _ = _ := by rw [sub_apply, sub_apply, hIter, seedSheet j]
+
+/-- The same entered uniform issues carry the first aggregate's signed
+witness across the literal adjacent field. No guard or norm is executed. -/
+theorem live_one_from_uniform_issues {sizes : Fin m → ℕ}
+    (hP : P.map (scalar T) = F) (hz : scalar T D₀.zeta = D.zeta)
+    (b : (i : Fin m) → Finished K Q (sizes i) s)
+    (W : Fin m → SplitCoverDivisor P Q) (U : Fin m → SplitCoverDivisor F Q)
+    (hBanks : ∀ i, RoundedBank D₀ hs₀ hq₀ (aggregatePacket (b i)) (W i))
+    (g : Fin m → K[X])
+    (hGeom : ∀ i, NextGeometry T D hs hq (b i) (U i) (g i))
+    (prev : MountedOwnerLive.Live D₀ 1 (∑ i, W i)) :
+    MountedOwnerLive.Live D 1 (∑ i, U i) :=
+  live_from_uniform_issues T D₀ D hs₀ hs hq₀ hq hP hz b W U hBanks g hGeom 1 prev
 
 end
 end PrimeFieldFactorization.RiemannRoch.GrowthGeometry

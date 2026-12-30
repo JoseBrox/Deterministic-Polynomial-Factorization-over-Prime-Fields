@@ -606,9 +606,9 @@ theorem anchored_plateau_after_seal
     (fun j => Classical.choice (each j)) reader level cap
 
 set_option maxHeartbeats 2600000 in
-/-- Keep the same issued vector on readiness together with its first
+/-- Keep the same issued vector on readiness together with its indexed
 aggregate history transport. The proof does not run the guard again. -/
-theorem anchored_after_uniform_seal_with_firstLive
+theorem anchored_after_uniform_seal_with_live
     (f : DenseMaskRow (ZMod p) s) (hf : φ f = A.original.source)
     (tp : Fin m → K₀)
     (hprod : A.original.source.map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j)))
@@ -621,7 +621,7 @@ theorem anchored_after_uniform_seal_with_firstLive
       ∀ j, MountedOwnerSeal.RoundedBank (chart A ell) (PrimaryWindowChart.separable A ell)
         (PrimaryWindowChart.tame A ell) (MountedOwnerSeal.aggregatePacket (old j).2) (W j) ∧
         MountedFirstIssued.Readback (chart A ell) (PrimaryWindowChart.separable A ell) (old j).2 (W j))
-    (reader : PrimeFieldScalarReader (K := J) p) (level cap : ℕ) :
+    (reader : PrimeFieldScalarReader (K := J) p) (level cap k : ℕ) :
     ∃ V : Fin m → SplitCoverDivisor F Q,
     let c := PrimaryAnchoredDrive.ctx A ell f tp start nextPort
     let a := drive T reader c (Fintype.card J) old level cap
@@ -636,8 +636,8 @@ theorem anchored_after_uniform_seal_with_firstLive
         let _ := PrimaryWindowChart.coverFact A (ell+1)
         let _ := PrimaryWindowChart.coverFiniteDim A (ell+1)
         let _ := PrimaryWindowChart.coverGalois A (ell+1)
-        MountedOwnerLive.Live (chart A ell) 1 (∑ j, W j) →
-          MountedOwnerLive.Live D 1 (∑ j, V j))) := by
+        MountedOwnerLive.Live (chart A ell) k (∑ j, W j) →
+          MountedOwnerLive.Live D k (∑ j, V j))) := by
   let iI := PrimaryWindowChart.coverFact A ell
   let iD := PrimaryWindowChart.coverFiniteDim A ell
   let iG := PrimaryWindowChart.coverGalois A ell
@@ -670,7 +670,7 @@ theorem anchored_after_uniform_seal_with_firstLive
     found | ⟨cs,r,hr,hd,he,obs⟩
   · exact .inl found
   · refine .inr ⟨cs,r,hr,hd,he,obs,?_⟩
-    exact @GrowthGeometry.live_one_from_uniform_issues K₀ _ _ p n ell d s m T G F
+    exact @GrowthGeometry.live_from_uniform_issues K₀ _ _ p n ell d s m T G F
       iI iG iD cI cD cG (chart A ell) D (PrimaryWindowChart.separable A ell) ds
       (PrimaryWindowChart.tame A ell) dq (fun j => (old j).1)
       (PrimaryWindowChart.source_step A ell) (PrimaryWindowChart.deck_step A ell)
@@ -678,7 +678,42 @@ theorem anchored_after_uniform_seal_with_firstLive
       (fun j => @PrimaryReachedDrive.Issued.geom K₀ _ _ p n ell T s m F d
         cI cD cG D ds dq (old j).1 (old j).2 (V j) own (I j))
       (fun j => @PrimaryReachedDrive.Issued.geometry K₀ _ _ p n ell T s m F d
-        cI cD cG D ds dq (old j).1 (old j).2 (V j) own (I j))
+        cI cD cG D ds dq (old j).1 (old j).2 (V j) own (I j)) k
+
+set_option maxHeartbeats 2600000 in
+/-- Keep the same issued vector on readiness together with its first
+aggregate history transport. The proof does not run the guard again. -/
+theorem anchored_after_uniform_seal_with_firstLive
+    (f : DenseMaskRow (ZMod p) s) (hf : φ f = A.original.source)
+    (tp : Fin m → K₀)
+    (hprod : A.original.source.map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j)))
+    (start : Fin m) (nextPort : RetainedScalarRootPort J Q) (old : Banks KO n s m)
+    (hA : Anchored (nativeWord A ell f) (chart A ell).zeta d (owners A ell tp) old)
+    (W : Fin m → SplitCoverDivisor G Q)
+    (hBanks : let _ := PrimaryWindowChart.coverFact A ell
+      let _ := PrimaryWindowChart.coverFiniteDim A ell
+      let _ := PrimaryWindowChart.coverGalois A ell
+      ∀ j, MountedOwnerSeal.RoundedBank (chart A ell) (PrimaryWindowChart.separable A ell)
+        (PrimaryWindowChart.tame A ell) (MountedOwnerSeal.aggregatePacket (old j).2) (W j) ∧
+        MountedFirstIssued.Readback (chart A ell) (PrimaryWindowChart.separable A ell) (old j).2 (W j))
+    (reader : PrimeFieldScalarReader (K := J) p) (level cap : ℕ) :
+    ∃ V : Fin m → SplitCoverDivisor F Q,
+    let c := PrimaryAnchoredDrive.ctx A ell f tp start nextPort
+    let a := drive T reader c (Fintype.card J) old level cap
+    (∃ (i : Fin m) (x : Fresh J Q) (g h : DenseMaskRow (ZMod p) s), a = .inl (.inr (i,x,g,h)) ∧
+      ProperSplit A.original.source (φ g) (φ h)) ∨
+    (∃ (cs : Fin m → Fresh J Q) (r : SolverReply T c),
+      a = .inr (cs,some r) ∧ PrimaryReachedDrive.driveAt T c old level cap = some r ∧
+      (∀ j, (r.1 j).2 = (cs j).1) ∧ AnchoredObservedOn A f tp hprod start nextPort level cap V r ∧
+       (let _ := PrimaryWindowChart.coverFact A ell
+        let _ := PrimaryWindowChart.coverFiniteDim A ell
+        let _ := PrimaryWindowChart.coverGalois A ell
+        let _ := PrimaryWindowChart.coverFact A (ell+1)
+        let _ := PrimaryWindowChart.coverFiniteDim A (ell+1)
+        let _ := PrimaryWindowChart.coverGalois A (ell+1)
+        MountedOwnerLive.Live (chart A ell) 1 (∑ j, W j) →
+          MountedOwnerLive.Live D 1 (∑ j, V j))) :=
+  anchored_after_uniform_seal_with_live A f hf tp hprod start nextPort old hA W hBanks reader level cap 1
 
 set_option maxHeartbeats 2600000 in
 /-- Uniform seals supply the next actual issued banks without an
@@ -953,6 +988,49 @@ theorem observed_next_plateau
 
 set_option maxHeartbeats 2100000 in
 /-- The same observed next tag advances all original owners without a
+plateau premise; on readiness carry the original aggregate history
+through the same seal and issue that supplied the next solve. -/
+theorem observed_next_uniform_with_live
+    (hf : φ f = A.original.source)
+    (start : Fin m) (nextPort : RetainedScalarRootPort K₂ Q)
+    (W : Fin m → SplitCoverDivisor G Q)
+    (rows : ∀ t : ↥(G).roots.toFinset, PostFirstNormRows D₁ s₁ labels (W (e t)))
+    (pre : Fin m → PrimaryReachedDrive.Slot K₁ n s m)
+    (w : Fin Q × Fin Q → ℕ) (free checks cap : ℕ)
+    (cells : ∀ j, MountedOwnerSeal.Sealed K₁ n s (pre j).2.v d G w)
+    (obs : MountedOwnerSeal.Observed D₁ s₁ q₁ labels (Fact.out : Nat.Prime Q) rows
+      (Fact.out : Nat.Prime Q).one_lt word labels start (fun j => (pre j).1) e
+      (fun j => (pre j).2) (ell+1) cap (.next (ell+1) w free checks cells))
+    (reader : PrimeFieldScalarReader (K := K₂) p) (k : ℕ) :
+    let old : Banks K₁ n s m := fun j => ⟨_,(cells j).2⟩
+    let c := PrimaryAnchoredDrive.ctx A (ell+1) f tp start nextPort
+    let a := drive T₁ reader c (Fintype.card K₂) old (ell+2) cap
+    ell+2 ≤ cap ∧
+    ((∃ (i : Fin m) (x : Fresh K₂ Q) (g h : DenseMaskRow (ZMod p) s),
+      a = .inl (.inr (i,x,g,h)) ∧ ProperSplit A.original.source (φ g) (φ h)) ∨
+    (∃ (cs : Fin m → Fresh K₂ Q) (r : SolverReply T₁ c)
+        (U : Fin m → SplitCoverDivisor (source A (ell+2)) Q),
+      a = .inr (cs,some r) ∧ PrimaryReachedDrive.driveAt T₁ c old (ell+2) cap = some r ∧
+      (∀ j, (r.1 j).2 = (cs j).1) ∧
+      AnchoredObservedOn A f tp hprod start nextPort (ell+2) cap U r ∧
+      (MountedOwnerLive.Live D₁ k (∑ j, W j) →
+        let _ := PrimaryWindowChart.coverFact A (ell+2)
+        let _ := PrimaryWindowChart.coverFiniteDim A (ell+2)
+        let _ := PrimaryWindowChart.coverGalois A (ell+2)
+        MountedOwnerLive.Live D₂ (k+1) (∑ j, U j)))) := by
+  let old : Banks K₁ n s m := fun j => ⟨_,(cells j).2⟩
+  obtain ⟨hCap,hA,V,u,hEdge⟩ := next_seal_receipts A f tp hprod hf start W rows pre w free checks cap cells obs
+  obtain ⟨U,h⟩ := anchored_after_uniform_seal_with_live A f hf tp hprod start nextPort old hA V
+    (fun j => (hEdge j).2) reader (ell+2) cap (k+1)
+  refine ⟨hCap,?_⟩
+  rcases h with h | ⟨cs,r,hr,hOld,hcs,hObs,transport⟩
+  · exact .inl h
+  · refine .inr ⟨cs,r,U,hr,hOld,hcs,hObs,?_⟩
+    intro live
+    exact transport ((MountedOwnerLive.live_sum_edge D₁ _ k W V u (fun j => (hEdge j).1)).mp live)
+
+set_option maxHeartbeats 2100000 in
+/-- The same observed next tag advances all original owners without a
 plateau premise. On readiness the live captures feed the old solver;
 no cross-growth history claim is made by this continuation. -/
 theorem observed_next_uniform
@@ -978,12 +1056,10 @@ theorem observed_next_uniform
       a = .inr (cs,some r) ∧ PrimaryReachedDrive.driveAt T₁ c old (ell+2) cap = some r ∧
       (∀ j, (r.1 j).2 = (cs j).1) ∧
       AnchoredObservedOn A f tp hprod start nextPort (ell+2) cap U r)) := by
-  let old : Banks K₁ n s m := fun j => ⟨_,(cells j).2⟩
-  obtain ⟨hCap,hA,V,_,hEdge⟩ := next_seal_receipts A f tp hprod hf start W rows pre w free checks cap cells obs
-  obtain ⟨U,h⟩ := anchored_after_uniform_seal A f hf tp hprod start nextPort old hA V
-    (fun j => (hEdge j).2) reader (ell+2) cap
+  obtain ⟨hCap,H⟩ := observed_next_uniform_with_live A f tp hprod hf start nextPort W rows pre
+    w free checks cap cells obs reader 1
   refine ⟨hCap,?_⟩
-  rcases h with h | ⟨cs,r,hr,hOld,hcs,hObs⟩
+  rcases H with h | ⟨cs,r,U,hr,hOld,hcs,hObs,_⟩
   · exact .inl h
   · exact .inr ⟨cs,r,U,hr,hOld,hcs,hObs⟩
 

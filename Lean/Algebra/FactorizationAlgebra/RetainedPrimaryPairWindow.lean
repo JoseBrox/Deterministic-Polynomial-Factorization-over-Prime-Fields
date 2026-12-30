@@ -839,6 +839,61 @@ theorem collectReached_next_plateau_of_live
       simpa only [hstep] using (nextEach (ell+1-2) each).2
 
 
+/-- The actual next guard either returns a proper split or enters the
+same collector with its exact ready reply and one aggregate signed history. -/
+theorem collectReached_next_uniform_of_live
+    (hf : denseCertificatePolynomial f = h)
+    (hprod : (h).map (algebraMap (ZMod p) K₀) = ∏ j, (X-C (tp j)))
+    (window : 3 ≤ ell+1)
+    (r : reachedReply A f tp start port ell)
+    (W : Fin (a+1) → SplitCoverDivisor F Q)
+    (obs : IssuedPowerPreflight.AnchoredObservedOn A f tp hprod start (port ell) (ell+1) cap W r)
+    (live : let _ := PrimaryWindowChart.coverFact A (ell+1)
+      let _ := PrimaryWindowChart.coverFiniteDim A (ell+1)
+      let _ := PrimaryWindowChart.coverGalois A (ell+1)
+      MountedOwnerLive.Live D (ell+1-2) (∑ j, W j))
+    (w : Fin Q × Fin Q → ℕ) (free checks fuel : ℕ)
+    (cells : ∀ i, MountedOwnerSeal.Sealed KK n s (r.1 i).2.v d F w)
+    (tag : r.2 = .next (ell+1) w free checks cells) :
+    ell+2 ≤ cap ∧
+    ((∃ g b, collectReachedAtCard A f tp start port reader (reachedCard p n) cap (fuel+1) ell r =
+        some (g,b) ∧ ProperSplit h g b) ∨
+      (∃ (r' : reachedReply A f tp start port (ell+1))
+        (U : Fin (a+1) → SplitCoverDivisor (source A (ell+2)) Q),
+        collectReachedAtCard A f tp start port reader (reachedCard p n) cap (fuel+1) ell r =
+          collectReachedAtCard A f tp start port reader (reachedCard p n) cap fuel (ell+1) r' ∧
+        IssuedPowerPreflight.AnchoredObservedOn A f tp hprod start (port (ell+1)) (ell+2) cap U r' ∧
+        (let _ := PrimaryWindowChart.coverFact A (ell+2)
+         let _ := PrimaryWindowChart.coverFiniteDim A (ell+2)
+         let _ := PrimaryWindowChart.coverGalois A (ell+2)
+         MountedOwnerLive.Live (chart A (ell+2)) (ell+2-2) (∑ j, U j)))) := by
+  let _ : Finite (Next (tower A (ell+1))) := Nat.finite_of_card_ne_zero (by
+    change Nat.card (PrimaryCoefficientHandoff.Window p Q (ell+1+1) (tower A (ell+1)).omega) ≠ 0
+    rw [PrimaryBinomialField.card_at (Fact.out : Nat.Prime Q)]
+    exact pow_ne_zero _ (Nat.card_pos (α := K₀)).ne')
+  let _ : Fintype (Next (tower A (ell+1))) := Fintype.ofFinite _
+  let _ : CharP (Next (tower A (ell+1))) p :=
+    charP_of_injective_algebraMap (algebraMap (ZMod p) (Next (tower A (ell+1)))).injective p
+  have card := reachedCard_exact A (ell+1)
+  obtain ⟨rows,ob⟩ := obs
+  rw [tag] at ob
+  obtain ⟨hCap,H⟩ := IssuedPowerPreflight.observed_next_uniform_with_live (ell := ell)
+    A f tp hprod hf start (port (ell+1)) W rows r.1 w free checks cap cells ob (reader (ell+1)) (ell+1-2)
+  refine ⟨hCap,?_⟩
+  rcases H with ⟨_,_,g,b,drive,proper⟩ | ⟨cs,r',U,drive,_,_,found,nextLive⟩
+  · refine .inl ⟨denseCertificatePolynomial g,denseCertificatePolynomial b,?_,proper⟩
+    rw [collectReachedAtCard,tag]
+    dsimp only [reachedContext,PrimaryAnchoredDrive.ctx,PrimaryReachedDrive.ctx] at drive ⊢
+    rw [← card] at drive
+    erw [drive]
+  · refine .inr ⟨r',U,?_,found,?_⟩
+    · rw [collectReachedAtCard,tag]
+      dsimp only [reachedContext,PrimaryAnchoredDrive.ctx,PrimaryReachedDrive.ctx] at drive ⊢
+      rw [← card] at drive
+      erw [drive]
+    · have hstep : ell+1-2+1=ell+2-2 := by omega
+      simpa only [hstep] using nextLive live
+
 private def reachedTagAt (r : reachedReply A f tp start port ell) : Prop :=
   match r.2 with
   | .next level _ _ _ _ => level=ell+1 ∧ ell+1<cap

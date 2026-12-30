@@ -522,6 +522,18 @@ theorem first_divisor_zero (w q : Nat) (tail : List Cell) (qfit : q < 2^w)
     (ConductorRemainderTape.classify_zero _).mpr zero
   exact ⟨rows, size, modulus, by simpa only [hz, divResume] using run⟩
 
+/-- The same reference run retains the complete true bank and the
+existing false-divisor receipt, without presupposing which stop occurs. -/
+theorem reference_run_heads_with_stops (w N : Nat) (tail : List Cell)
+    (fit : N<2^w) (big : 2<N) :
+    ∃ (b : Bool) (qp qr : List Bool) (l r : List Cell),
+      (b=true ↔ nondivisors N 2) ∧
+      (b=true → qp=[] ∧ qr=(candidate w N).reverse ∧ l=[.start] ∧
+        r=(encode w 0 0 N).map .raw ++ .stop :: tail) ∧
+      (b=false → FalseDivisor w N 2 tail qp qr l r) ∧
+      ChargedSegment tick (mounted w N 2 tail) (.done b qp qr l r) [] (budget w N) := by
+  exact loop w N 2 tail fit (Nat.le_refl _) big
+
 /-- The existing trial run, with its same false terminal divisor retained. -/
 theorem reference_run_heads_with_divisor (w N : Nat) (tail : List Cell)
     (fit : N<2^w) (big : 2<N) :
@@ -530,7 +542,7 @@ theorem reference_run_heads_with_divisor (w N : Nat) (tail : List Cell)
       (b=true → qp=[] ∧ qr=(candidate w N).reverse) ∧
       (b=false → FalseDivisor w N 2 tail qp qr l r) ∧
       ChargedSegment tick (mounted w N 2 tail) (.done b qp qr l r) [] (budget w N) := by
-  obtain ⟨b,qp,qr,l,r,H,P,F,E⟩ := loop w N 2 tail fit (by omega) big
+  obtain ⟨b,qp,qr,l,r,H,P,F,E⟩ := reference_run_heads_with_stops w N tail fit big
   exact ⟨b,qp,qr,l,r,H,(fun h => ⟨(P h).1,(P h).2.1⟩),F,E⟩
 
 /-- The same positive execution, retaining the actual divisor rows at
